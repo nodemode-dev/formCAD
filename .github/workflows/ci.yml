@@ -48,7 +48,13 @@ jobs:
       - run: pip install --require-hashes -r requirements.lock
       - run: python -m compileall -q app formcad_engine.py
       - run: python formcad_engine.py --selfcheck
+        env:
+          HOME: ${{ runner.temp }}/formcad-selfcheck-home
+          FORMCAD_DATA_DIR: ${{ runner.temp }}/formcad-selfcheck-data
       - name: Boot the engine and probe it
+        env:
+          HOME: ${{ runner.temp }}/formcad-probe-home
+          FORMCAD_DATA_DIR: ${{ runner.temp }}/formcad-probe-data
         run: |
           python -m uvicorn app.main:app --host 127.0.0.1 --port 8290 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8290/api/health && break; sleep 1; done
