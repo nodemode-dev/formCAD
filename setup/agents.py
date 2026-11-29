@@ -39,7 +39,8 @@ LAUNCH = os.path.join(ROOT, LAUNCHER + (".bat" if os.name == "nt" else ""))
 ARGS = ["mcp"]
 LOOKUP_REL = "backend/app/services/agent_lookup.py"
 LOOKUP = os.path.join(BACKEND, "app", "services", "agent_lookup.py")
-LOOKUP_HASHES = {"1.0.1": "62667f9b68b7d101e1896ce617240424e33b7e498c560bc79d45f0ab26c77d51"}
+LOOKUP_HASHES = {"1.0.1": "62667f9b68b7d101e1896ce617240424e33b7e498c560bc79d45f0ab26c77d51",
+                 "1.0.2": "a9f23a5ece7c6a3d344eeac44246e6aa06d311be6420275375938eb4ae8a6b2a"}
 OVERRIDE = {"claude": ("FORMCAD_CLAUDE_BIN",)}
 
 

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Windows agent starts skip the command interpreter where they can (app/services/agent_lookup.py 1.0.2, setup/agents.py)
+
+The command interpreter and a batch file's `%*` read `& | < > ^ ( ) ! %` and quotes as their own even inside quotes, so quoting cannot carry a word through unchanged. `start_argv` now reads an npm-style `.cmd` shim (only the shim's own `dp0`, `_prog` and `PATHEXT` variables, exactly one target ending `.js`, `.cjs`, `.mjs` or `.exe` followed by `%*`) and starts that target directly with an argument list: the script with the `node.exe` beside the shim or on PATH, or the program. Any other `.cmd` or `.bat` still goes through `cmd.exe /d /c`, and `cmd_safe` raises `StartRefused` (an `OSError`, so the terminal route answers "could not start" and a check reports broken) for any word holding one of those characters, a double quote or a control character, spaced or not, and for a spaced program path together with another spaced or empty word. The message tells the caller to pass long text through standard input or a file. The shared finder moves to 1.0.2 with its hash recorded in `setup/agents.py`; the app version is unchanged.
+
 ## Saving over a DXF, DWG or DWT keeps a backup (app/doc/service.py, app/doc/container.py)
 
 With ISAVEBAK on, `save_foreign` now copies the file it is about to replace to `<name>.<ext>.bak` through `container.keep_backup`, the same helper and naming the .fcad save uses, so the "kept" note in the save check is true for every format. A backup that cannot be written stops the save rather than replacing the original without one. A DWG written through LibreDWG is still R2000; the backup is the untouched original.
