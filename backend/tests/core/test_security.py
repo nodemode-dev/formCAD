@@ -1,3 +1,4 @@
+import json
 import re
 import shutil
 
@@ -152,3 +153,52 @@ def test_the_event_stream_with_the_key_announces_a_new_document(engine, docs):
             if message.get("type") == "docs" and message.get("id") == made.id:
                 break
         assert message["reason"] == "open" and message["id"] == made.id
+
+
+def test_an_agent_cannot_start_a_drawing_from_a_template_outside_the_granted_folders(engine, doc, fixtures, tmp_path, data_dir):
+    before = [d["id"] for d in engine.docs()]
+    template = str(fixtures / "doc-basic.fcad")
+    with agent.granted_folders(data_dir, [tmp_path]), agent.tab_token() as token:
+        made, failed = agent.call(engine, token, "formcad_new_document", {"template": template})
+        ran, ran_failed = agent.call(engine, token, "formcad_execute", {"command": "new", "document": doc.id, "args": {"template": template}})
+    assert failed and OUTSIDE in made["error"]
+    assert ran_failed and OUTSIDE in json.dumps(ran)
+    assert [d["id"] for d in engine.docs()] == before
+
+
+def test_an_agent_starts_a_drawing_from_a_built_in_template_or_one_in_a_granted_folder(engine, fixtures, tmp_path, data_dir):
+    source = tmp_path / "basic.fcad"
+    shutil.copy(fixtures / "doc-basic.fcad", source)
+    with agent.granted_folders(data_dir, [tmp_path]), agent.tab_token() as token:
+        plain, plain_failed = agent.call(engine, token, "formcad_new_document", {"template": "part"})
+        copied, copied_failed = agent.call(engine, token, "formcad_new_document", {"template": str(source)})
+    try:
+        assert not plain_failed and plain["kind"] == "part"
+        assert not copied_failed and copied["entities"] == 11
+    finally:
+        for made in (plain, copied):
+            if "id" in made:
+                engine.raw("POST", "/api/docs/%s/close" % made["id"], json={"force": True})
+
+
+@pytest.mark.parametrize("name", ["SAVEFILEPATH", "QNEWTEMPLATE"])
+def test_an_agent_cannot_point_a_file_variable_outside_the_granted_folders(engine, doc, fixtures, tmp_path, data_dir, name):
+    granted = tmp_path / "granted"
+    granted.mkdir()
+    outside = str(tmp_path / "elsewhere") if name == "SAVEFILEPATH" else str(fixtures / "doc-basic.fcad")
+    before = engine.get("/api/sysvars/%s" % name)["value"]
+    with agent.granted_folders(data_dir, [granted]), agent.tab_token() as token:
+        out, failed = agent.call(engine, token, "formcad_set_variable", {"document": doc.id, "name": name, "value": outside})
+    assert failed and OUTSIDE in out["error"]
+    assert engine.get("/api/sysvars/%s" % name)["value"] == before
+
+
+def test_an_agent_points_the_autosave_folder_inside_a_granted_folder(engine, doc, tmp_path, data_dir):
+    inside = str(tmp_path / "autosave")
+    before = engine.get("/api/sysvars/SAVEFILEPATH")["value"]
+    try:
+        with agent.granted_folders(data_dir, [tmp_path]), agent.tab_token() as token:
+            out, failed = agent.call(engine, token, "formcad_set_variable", {"document": doc.id, "name": "SAVEFILEPATH", "value": inside})
+        assert not failed and out["value"] == inside
+    finally:
+        engine.put("/api/sysvars/SAVEFILEPATH", {"value": before})

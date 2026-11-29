@@ -189,7 +189,9 @@ export class NodeView {
   }
 
   private fillPort(cell: HTMLElement, p: PortRecord, side: 'in' | 'out'): void {
-    const dot = el(`<span class="gx-dot" data-side="${side}" data-port="${p.name}"></span>`);
+    const dot = el('<span class="gx-dot"></span>');
+    dot.dataset.side = side;
+    dot.dataset.port = p.name;
     const label = el('<span class="gx-pl"></span>');
     label.dataset.side = side;
     label.dataset.port = p.name;

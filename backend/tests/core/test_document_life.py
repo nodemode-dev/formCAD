@@ -50,6 +50,35 @@ def test_save_under_a_new_name_writes_both_files_and_the_document_follows_the_ne
     assert len(docs.open(second).entities("line")) == 3
 
 
+@pytest.mark.parametrize("ext", [".fcad", ".dxf"])
+def test_saving_over_a_file_keeps_the_previous_file_as_a_backup(docs, tmp_path, ext):
+    doc = docs()
+    doc.type("LINE", "0,0", "30,40", "")
+    path = tmp_path / ("sample" + ext)
+    doc.save(path)
+    first = path.read_bytes()
+    doc.type("LINE", "100,0", "100,10", "")
+    doc.save()
+    backup = tmp_path / ("sample" + ext + ".bak")
+    assert backup.read_bytes() == first
+    assert path.read_bytes() != first
+    assert len(docs.open(backup.rename(tmp_path / ("restored" + ext))).entities("line")) == 1
+
+
+def test_saving_over_a_dxf_with_backups_off_keeps_no_backup(engine, docs, tmp_path):
+    doc = docs()
+    doc.type("LINE", "0,0", "30,40", "")
+    path = tmp_path / "sample.dxf"
+    doc.save(path)
+    engine.put("/api/sysvars/ISAVEBAK", {"value": 0})
+    try:
+        doc.type("LINE", "100,0", "100,10", "")
+        doc.save()
+    finally:
+        engine.put("/api/sysvars/ISAVEBAK", {"value": 1})
+    assert not (tmp_path / "sample.dxf.bak").exists()
+
+
 def test_an_untitled_drawing_cannot_be_saved_without_a_path(doc):
     doc.type("LINE", "0,0", "1,1", "")
     with pytest.raises(Refused) as refused:

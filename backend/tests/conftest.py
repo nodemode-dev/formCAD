@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -9,7 +10,33 @@ import pytest
 BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parent
 FIXTURES = REPO / "fixtures"
-DATA = Path(os.environ.get("FORMCAD_TEST_DATA") or tempfile.mkdtemp(prefix="formcad-tests-"))
+REAL_HOME = Path.home().resolve()
+HOME_VARIABLES = ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
+
+
+def _stand_in_home() -> tuple[Path, dict]:
+    home = Path(tempfile.mkdtemp(prefix="formcad-tests-home-")).resolve()
+    places = {"HOME": home, "USERPROFILE": home, "LOCALAPPDATA": home / "AppData" / "Local", "APPDATA": home / "AppData" / "Roaming",
+              "XDG_DATA_HOME": home / ".local" / "share", "XDG_CONFIG_HOME": home / ".config", "XDG_CACHE_HOME": home / ".cache",
+              "XDG_STATE_HOME": home / ".local" / "state"}
+    before = {name: os.environ.get(name) for name in HOME_VARIABLES}
+    os.environ.update({name: str(places[name]) for name in HOME_VARIABLES})
+    return home, before
+
+
+STAND_IN_HOME, _HOME_BEFORE = _stand_in_home()
+
+
+def pytest_unconfigure(config):
+    for name, value in _HOME_BEFORE.items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    shutil.rmtree(STAND_IN_HOME, ignore_errors=True)
+
+
+DATA =Path(os.environ.get("FORMCAD_TEST_DATA") or tempfile.mkdtemp(prefix="formcad-tests-"))
 DATA.mkdir(parents=True, exist_ok=True)
 os.environ["FORMCAD_DATA_DIR"] = str(DATA)
 os.environ["FORMCAD_LIBRARY_DIR"] = str(DATA / "Projects")

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Names from a document are set as text (part/config-ui.ts, graph/node-view.ts)
+
+Design Table column headings and graph port dots were built by putting the label or port name into the HTML handed to `el()`. Both come from the opened file (table keys and the saved ports of a node whose type is not installed), so the heading span is now created empty and filled by `setText`, and the dot gets `data-side` and `data-port` through `dataset`. Any text from a document or the engine goes in through `setText`, `dataset` or `escapeHtml`, never into an `el()` template.
+
 ## CV2 v0.30.0 curve extraction and deform menus (view3d/extract-ui.ts, main.ts, ui/menu-spec.ts, ui/i18n/keys.ts, ui/i18n/tables/*.d.ts)
 
 The Curve menu gains Project onto Surface, Project Curves along View, Pull onto Surface, Contour and Extract Isocurve; Modify gains a Deform submenu (Bend, Flow along Curve, Flow along Surface, Cage, Cage Edit, Remove Cage). `extract-ui.ts` registers `u96-project-view`: it takes the selected curves and bodies from the selection bus and the 3D view, reads the camera's world direction, and runs `crvproject` with it; without a 3D view it says to open one rather than guessing a direction. The 12 labels are keys 1732 to 1743 in part d. The cage has no handles in the 3D view; its points are moved from the command line. The menus were not opened in a browser in this release.

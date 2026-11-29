@@ -84,7 +84,7 @@ export class DesignTableDialog extends Dialog {
     const heads = [{ id: '__name', label: 'Configuration' }, { id: '__desc', label: 'Description' }, ...this.cols.map((c) => ({ id: c.id, label: c.kind === 'suppress' ? `${t('Suppress')} ${c.label}` : c.kind === 'material' ? `${t('Material')} ${c.label}` : c.label }))];
     patchList(this.head, heads, {
       key: (h) => h.id,
-      create: (h) => el<HTMLElement>(`<span class="dt-h">${h.label}</span>`),
+      create: () => el<HTMLElement>('<span class="dt-h"></span>'),
       update: (n, h) => setText(n, h.id.startsWith('__') ? t(h.label) : h.label),
     });
     patchList(this.body_, this.rows, {
