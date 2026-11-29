@@ -162,7 +162,7 @@ export class MassDialog extends Dialog {
     for (const h of [...this.chosen]) if (!this.bodies.some((b) => b.handle === h)) this.chosen.delete(h);
     patchList<BodyRow>(this.bodyList, this.bodies, {
       key: (b) => String(b.handle),
-      create: (b) => el<HTMLElement>(`<label class="mp-check"><input type="checkbox" data-h="${b.handle}"><span></span></label>`),
+      create: (b) => { const n = el<HTMLElement>('<label class="mp-check"><input type="checkbox"><span></span></label>'); q<HTMLInputElement>(n, 'input').dataset.h = String(b.handle); return n; },
       update: (n, b) => { setText(q(n, 'span'), b.name); const c = q<HTMLInputElement>(n, 'input'); const on = this.chosen.has(b.handle); if (c.checked !== on) c.checked = on; },
     });
     this.open();

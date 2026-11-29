@@ -109,7 +109,7 @@ export class RefSlotView {
     if (this.boxes) {
       patchList<Feature>(this.boxes, cands, {
         key: (c) => c.id,
-        create: (c) => el<HTMLElement>(`<label class="pp-check pp-chk"><input type="checkbox" data-id="${c.id}"><span></span></label>`),
+        create: (c) => { const n = el<HTMLElement>('<label class="pp-check pp-chk"><input type="checkbox"><span></span></label>'); q<HTMLInputElement>(n, 'input').dataset.id = c.id; return n; },
         update: (n, c) => { setText(q(n, 'span'), c.label); const b = q<HTMLInputElement>(n, 'input'); const on = this.order.includes(c.id); if (b.checked !== on) b.checked = on; },
       });
     }
