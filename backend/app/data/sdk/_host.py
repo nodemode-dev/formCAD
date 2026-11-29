@@ -627,10 +627,21 @@ def _confine(grants):
 
 def _hello(writer, confined):
     if writer is None:
-        return
+        return True
     line = (json.dumps({"hello": {"confined": confined}}) + "\n").encode("utf-8")
     while line:
         line = line[os.write(writer, line):]
+    reader = int(os.environ["FORMCAD_CHANNEL"].split(",")[0])
+    answer = b""
+    while not answer.endswith(b"\n") and len(answer) < 256:
+        part = os.read(reader, 1)
+        if not part:
+            break
+        answer += part
+    try:
+        return json.loads(answer.decode("utf-8")) == {"go": True}
+    except ValueError:
+        return False
 
 
 def main():
@@ -654,7 +665,9 @@ def main():
     _limits(bool(grants.get("subprocess")))
     confined = _confine(grants)
     _install(grants)
-    _hello(writer, confined)
+    if not _hello(writer, confined):
+        sys.stderr.write("FormCAD did not start the macro; it was not run.\n")
+        return 4
     del grants
     sys.argv = [name]
     try:

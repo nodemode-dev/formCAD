@@ -84,7 +84,7 @@ def _landlock(ctypes, libc, reads: list, writes: list, flags: frozenset) -> dict
             if read_rights:
                 _add(ctypes, libc, ruleset, path, read_rights)
         for path in writes:
-            _add(ctypes, libc, ruleset, path, handled)
+            _add(ctypes, libc, ruleset, path, handled & ~EXECUTE)
         if libc.prctl(NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
             return nothing("The system refused to fix the macro's privileges; the macro runs with the in-process checks only.")
         if _syscall(ctypes, libc, RESTRICT, ruleset, 0) != 0:

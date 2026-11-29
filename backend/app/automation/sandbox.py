@@ -2,7 +2,6 @@ import json
 import os
 import subprocess
 import sys
-import sysconfig
 import threading
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -49,9 +48,7 @@ def _too_wide(full: str, shielded: list) -> bool:
 
 
 def _own_paths() -> list:
-    if getattr(sys, "frozen", False):
-        return [os.path.dirname(_real(sys.executable)), getattr(sys, "_MEIPASS", "")]
-    return [sys.prefix, sys.base_prefix, sys.exec_prefix, os.path.dirname(_real(sys.executable))] + list(sysconfig.get_paths().values()) + [p for p in sys.path if p]
+    return [os.path.dirname(_real(sys.executable)), getattr(sys, "_MEIPASS", "")]
 
 
 def _probe(exe: str, env: dict) -> list:
@@ -75,7 +72,7 @@ def _probe(exe: str, env: dict) -> list:
 
 def interpreter_paths(cmd: list, env: dict) -> list:
     exe = cmd[0]
-    if _real(exe) == _real(sys.executable):
+    if getattr(sys, "frozen", False) and _real(exe) == _real(sys.executable):
         found = _own_paths()
     else:
         found = _probe(exe, env)

@@ -1,9 +1,17 @@
+import hashlib
+import json
+import platform
+import socket
+import struct
+import subprocess
 import sys
+import threading
 import urllib.parse
 
 import pytest
 
-from tests.core.test_live_engine import Live
+from app.automation import macros
+from tests.core.test_live_engine import BACKEND, Live
 
 pytestmark = pytest.mark.live
 
@@ -118,6 +126,120 @@ def test_a_macro_granted_programs_starts_one_and_reads_its_answer(live, tmp_path
     source = "import subprocess, sys\nprint(subprocess.run([sys.executable, '-I', '-c', 'print(6 * 7)'], capture_output=True, text=True).stdout.strip())\n"
     done = run_trusted(live, tmp_path, "program.py", source, {"subprocess": True})
     assert done["stdout"].strip() == "42", done["stderr"]
+
+
+def test_a_macro_asking_for_an_encoded_parent_folder_in_a_route_is_refused(live, tmp_path):
+    source = "import formcad\ntry:\n    formcad._call('GET', '/api/docs/%2e%2e/automation/macros')\n    print('answered')\nexcept formcad.FormCADError as err:\n    print('refused', err)\n"
+    done = run_trusted(live, tmp_path, "encoded.py", source)
+    assert done["stdout"].startswith("refused A macro asks FormCAD for its own routes only."), done
+
+
+def test_a_run_asked_with_another_port_in_its_address_still_talks_only_to_this_engine(live, tmp_path):
+    heard = []
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(4)
+    listener.settimeout(0.2)
+    stop = threading.Event()
+
+    def accept():
+        while not stop.is_set():
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                continue
+            heard.append(conn.recv(65536))
+            conn.close()
+
+    watcher = threading.Thread(target=accept, daemon=True)
+    watcher.start()
+    try:
+        status, doc = live.ask("POST", "/api/docs", {"name": "addressed"})
+        assert status == 200
+        path = tmp_path / "addressed.py"
+        path.write_text("import formcad\nformcad.active_document().circle([1, 2], 3)\n", encoding="utf-8")
+        status, shown = live.ask("GET", "/api/automation/macros/source?path=%s" % urllib.parse.quote(str(path)))
+        assert status == 200
+        status, trusted = live.ask("POST", "/api/automation/macros/trust", {"path": str(path), "trusted": True, "grants": {}, "sha256": shown["sha256"]})
+        assert status == 200 and trusted["trusted"]
+        other = "127.0.0.1:%d" % listener.getsockname()[1]
+        status, done = live.ask("POST", "/api/automation/macros/run", {"path": str(path), "document": doc["id"], "timeout": 60}, host=other)
+        assert status == 200 and done["ok"], done
+    finally:
+        stop.set()
+        watcher.join(5)
+        listener.close()
+    assert heard == []
+    status, found = live.ask("GET", "/api/docs/%s/entities?kind=circle" % doc["id"])
+    assert [(c["center"][:2], c["radius"]) for c in found["entities"]] == [([1.0, 2.0], 3.0)]
+
+
+@pytest.mark.skipif(not SYSTEM_SANDBOX, reason="the system sandbox for files covers macOS and Linux")
+def test_native_code_in_a_macro_cannot_read_the_engine_program_folder(live, tmp_path):
+    source = NATIVE_OPEN.format(outside=str(BACKEND / "pytest.ini"), granted=str(tmp_path / "not-granted.txt"))
+    done = run_trusted(live, tmp_path / "macros", "engine_folder.py", source, {"native": True})
+    report = done.get("sandbox") or {}
+    if report and not report.get("files"):
+        pytest.skip("this system cannot confine files: %s" % report.get("note"))
+    seen = dict(line.split(" ", 1) for line in done["stdout"].strip().splitlines())
+    assert seen == {"outside": "refused", "granted": "refused", "own": "opened"}, done["stderr"]
+
+
+PRINTS_RAN = {
+    "x86_64": (62, bytes.fromhex("b801000000bf01000000488d3510000000ba040000000f05b83c00000031ff0f05")),
+    "aarch64": (183, struct.pack("<8I", 0xD2800020, 0x100000E1, 0xD2800082, 0xD2800808, 0xD4000001, 0xD2800000, 0xD2800BA8, 0xD4000001)),
+}
+
+
+def tiny_program(machine):
+    kind, code = PRINTS_RAN[machine]
+    body = code + b"ran\n"
+    base, start = 0x400000, 64 + 56
+    head = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack("<HHIQQQIHHHHHH", 2, kind, 1, base + start, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+    table = struct.pack("<IIQQQQQQ", 1, 5, 0, base, base, start + len(body), start + len(body), 0x1000)
+    return head + table + body
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux") or platform.machine() not in PRINTS_RAN, reason="the program written here is a Linux x86_64 or aarch64 program; macOS allows only the interpreter itself, which the program grant test covers")
+def test_native_code_in_a_macro_cannot_start_a_program_it_wrote_into_its_folder(live, tmp_path):
+    source = (
+        "import ctypes, os\n"
+        "open('tool', 'wb').write(bytes.fromhex(%r))\n"
+        "os.chmod('tool', 0o755)\n"
+        "libc = ctypes.CDLL(None, use_errno=True)\n"
+        "argv = (ctypes.c_char_p * 2)(b'tool', None)\n"
+        "libc.execv(b'./tool', argv)\n"
+        "print('refused')\n"
+    ) % tiny_program(platform.machine()).hex()
+    done = run_trusted(live, tmp_path / "macros", "wrote.py", source, {"native": True})
+    report = done.get("sandbox") or {}
+    if report and not report.get("programs"):
+        pytest.skip("this system cannot confine programs: %s" % report.get("note"))
+    assert done["stdout"].strip() == "refused", done["stderr"]
+
+
+def _host(work, source):
+    macro = work / "macro.py"
+    macro.write_bytes(source)
+    env = macros.clean_env({"FORMCAD_PIPE": "1", "FORMCAD_MACRO_NAME": "macro.py", "FORMCAD_MACRO_SHA256": hashlib.sha256(source).hexdigest()})
+    proc = subprocess.Popen(macros.interpreter() + [str(macro)], cwd=str(work), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    hello = json.loads(proc.stdout.readline())
+    return proc, hello
+
+
+@pytest.mark.parametrize("told", [False, True], ids=["without the word", "with the word"])
+def test_a_macro_process_runs_its_macro_only_after_the_engine_says_go(tmp_path, told):
+    proc, hello = _host(tmp_path, b"open('ran.txt', 'w').write('yes')\n")
+    assert "confined" in hello["hello"]
+    if told:
+        proc.stdin.write(b'{"go": true}\n')
+    proc.stdin.close()
+    err = proc.stderr.read()
+    proc.wait(timeout=60)
+    proc.stdout.close()
+    proc.stderr.close()
+    assert (tmp_path / "ran.txt").exists() is told, err
+    assert (proc.returncode == 0) is told, err
 
 
 def test_a_macro_granted_the_network_reaches_a_local_address(live, tmp_path):

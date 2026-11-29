@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Macro pipe start and address (app/routers/automation.py, app/automation/relay.py, sandbox.py, app/data/sdk/_host.py, _confine.py)
+
+- The relay answers the hello line with `{"go": true}`, and the host runs the macro only after reading it; any other answer or a closed pipe ends the host with exit 4 before the macro's first line. The relay starts after the Windows job object is assigned, so the macro never runs outside the job. This replaces starting the process suspended.
+- `POST /api/automation/macros/run` takes the relay address from the server's own listening socket (`scope["server"]`), not from the request's `Host` header, which the guard accepts with any loopback port. The header is used only when the server address is missing.
+- `relay.refusal` also checks the percent-decoded path for dot segments, double slashes and backslashes, since the server decodes the path before routing.
+- macOS reads for the interpreter now always come from the probe (`-I`), also for the engine's own interpreter, so the engine's working folder and script folder (on the engine's `sys.path` but not on an isolated interpreter's) are no longer readable. A frozen engine still uses its executable folder and `_MEIPASS`.
+- Landlock: the macro's own folder and the granted folders get every handled right except execute, so with native code a macro cannot run a program it wrote there. With the programs grant execute is not handled at all, as before.
+
 ## Python macros run behind a pipe and a system sandbox (app/automation/macros.py, sandbox.py, relay.py, app/data/sdk/_host.py, _confine.py, formcad.py)
 
 The macro process no longer gets `FORMCAD_URL`, `FORMCAD_TOKEN` or `FORMCAD_PORT`. The engine starts it with its standard input and output as pipes; `_host.py` duplicates both to private descriptors, points descriptor 1 at `<work>/.stdout` and 0 at the null device, and hands the pair to the SDK as `FORMCAD_CHANNEL`. The first line from the host is `{"hello": {"confined": ...}}`; anything else stops the run. Every later line is `{id, method, path, body}`, and `relay.Relay` answers `{id, status, data (base64) | detail}` after forwarding to the engine's own HTTP routes with the run key, so `guard._scoped`, the macro route table and the granted-folder context apply exactly as before. `relay.refusal` takes only `/api/...` paths with no dot segments, double slashes, backslashes, fragments or control characters. Requests are capped at 16 MB and answers at 64 MB. The SDK keeps its HTTP path for a script started outside FormCAD with an address and key of its own.

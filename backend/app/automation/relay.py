@@ -2,6 +2,7 @@ import base64
 import json
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 MAX_REQUEST = 16 << 20
@@ -16,8 +17,9 @@ def refusal(path) -> str:
     if any(ord(c) <= 32 or ord(c) == 127 for c in path) or "#" in path or "\\" in path:
         return "A macro asks FormCAD for its own routes only."
     head = path.split("?", 1)[0]
-    if any(part in (".", "..") for part in head.split("/")) or "//" in head:
-        return "A macro asks FormCAD for its own routes only."
+    for form in (head, urllib.parse.unquote(head)):
+        if any(part in (".", "..") for part in form.split("/")) or "//" in form or "\\" in form:
+            return "A macro asks FormCAD for its own routes only."
     return ""
 
 
@@ -108,6 +110,8 @@ class Relay(threading.Thread):
                     first = False
                     if isinstance(message, dict) and isinstance(message.get("hello"), dict):
                         self.hello = message["hello"]
+                        if not self._send({"go": True}):
+                            return
                         continue
                     self.broken = "The macro process did not start the way FormCAD starts it."
                     if self.stop is not None:

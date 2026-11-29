@@ -38,7 +38,7 @@ The macro process holds no engine address and no key. Its SDK calls go as JSON l
 | --- | --- |
 | macOS | `sandbox-exec` with a deny-by-default profile: reads of the Python install, the SDK, the macro's own folder and the granted folders; writes to the macro's own folder and the granted folders; no network and no other programs unless granted. |
 | Linux | Landlock (where the kernel has it) limits files to the same folders, and from Landlock ABI 4 the network; a seccomp filter refuses new sockets unless the network is granted. Without either, a separate process with the in-process checks only. |
-| Windows | A job object: memory, processor time, one process unless programs are granted, killed with FormCAD, and no clipboard, desktop or system settings. Files and the network are checked inside the process only; a restricted token is not used yet. |
+| Windows | A job object: memory, processor time, one process unless programs are granted, killed with FormCAD, and no clipboard, desktop or system settings. The macro starts only after its process has joined the job. Files and the network are checked inside the process only; a restricted token is not used yet. |
 
 A run's result carries `sandbox` with `system`, `files`, `network` and `programs` saying what was in force.
 
