@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Templates and file variables follow the folder grants (app/doc/templates.py, app/sysvars/registry.py)
+
+`templates.refusal` is the one check for a template reference: built-in ids, bare names that do not resolve and files in `<data>/templates` pass; any other file goes through `barred.path_refusal`, so an outside agent or a macro gets the usual "outside the folders granted" answer. `load_file` calls it, which covers `formcad_new_document`, the `new` and `qnew` commands and a default typed at the prompt. `set_var` checks `SAVEFILEPATH` and `QNEWTEMPLATE` the same way before storing them, since both are profile variables that outlive the session. The window itself is never refused.
+
 ## Macro host keeps its grant checks out of the macro's reach (app/data/sdk/_host.py)
 
 The grants and the read and write folders used to be module globals the audit hook read on every check, so a macro running in the same interpreter could widen them. `_guard(grants)` now builds the hook and the path check once, from immutable values bound as default arguments (no module state, no closure cells), and is called twice so the stat wrappers never share objects with the hook. The hook also refuses `gc` object walks, trace and profile hooks, `sys._current_frames`, monitoring callbacks and replacing a function's code or defaults. This is still an in-process check: a macro that rewrites standard library internals the checks call can get past it, and only an operating system sandbox around the macro process would close that.

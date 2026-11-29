@@ -57,12 +57,34 @@ def file_for(ref: str):
     return None
 
 
+def refusal(ref: str) -> str:
+    import os
+
+    from app.cmd import barred
+
+    r = os.path.expanduser((ref or "").strip())
+    if not r or r == "." or lookup(r) is not None:
+        return ""
+    path = file_for(r)
+    if path is None:
+        if not os.path.dirname(r):
+            return ""
+        path = os.path.realpath(r)
+    root = os.path.realpath(folder())
+    if path.startswith(root.rstrip(os.sep) + os.sep):
+        return ""
+    return barred.path_refusal(path)
+
+
 def load_file(ref: str):
     import os
 
     path = file_for(ref)
     if path is None:
         return None
+    why = refusal(path)
+    if why:
+        raise ValueError(why)
     ext = os.path.splitext(path)[1].lower()
     if ext == ".fcad":
         from app.doc import container

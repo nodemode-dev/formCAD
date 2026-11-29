@@ -9,6 +9,7 @@ from app.doc import events
 from app.sysvars.defs import BY_NAME, LW_SET, VARS, VarDef
 
 FROZEN = {"ACADVER"}
+PATH_VARS = {"SAVEFILEPATH", "QNEWTEMPLATE"}
 COLOR_NAMES = {"red": 1, "yellow": 2, "green": 3, "cyan": 4, "blue": 5, "magenta": 6, "white": 7}
 _NUM = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
 
@@ -239,6 +240,19 @@ def _check(vd: VarDef, v, doc):
     return v
 
 
+def _path_refusal(key: str, value) -> str:
+    text = str(value or "").strip()
+    if key not in PATH_VARS or not text:
+        return ""
+    if key == "QNEWTEMPLATE":
+        from app.doc import templates
+
+        return templates.refusal(text)
+    from app.cmd import barred
+
+    return barred.path_refusal(os.path.expanduser(text))
+
+
 def _bad(vd: VarDef, err: SysvarError):
     msg = str(err)
     if msg.startswith("invalid value") or msg == "no drawing open":
@@ -365,6 +379,9 @@ def set_var(doc, name: str, value, radians: bool = False, create: bool = True):
         v = _check(vd, v, doc)
     except SysvarError as err:
         raise _bad(vd, err)
+    why = _path_refusal(key, v)
+    if why:
+        raise SysvarError(why)
     if vd.scope == "session":
         with _lock:
             _session[key] = v
