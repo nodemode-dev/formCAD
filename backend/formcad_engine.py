@@ -21,6 +21,7 @@ def selfcheck() -> int:
 
     info["formcad"] = __version__
     info["dist_bundled"] = os.path.isdir(os.path.join(resource_dir(), "frontend_dist"))
+    info["notices_bundled"] = os.path.isfile(os.path.join(resource_dir(), "THIRD-PARTY-NOTICES.txt"))
     try:
         import importlib
 
@@ -45,7 +46,8 @@ def selfcheck() -> int:
         print(json.dumps(info))
         return 1
     print(json.dumps(info))
-    return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" else 1
+    notices_ok = info["notices_bundled"] or not getattr(sys, "frozen", False)
+    return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" and notices_ok else 1
 
 
 def watch_parent() -> None:

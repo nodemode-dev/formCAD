@@ -58,6 +58,7 @@ rm -rf build/pyinstaller dist-engine
 PYTHONPATH="$src/backend${PYTHONPATH:+$sep$PYTHONPATH}" pyinstaller --noconfirm --clean --onedir --name formcad-engine \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
   --add-data "$src/frontend/dist${sep}frontend_dist" \
+  --add-data "$src/THIRD-PARTY-NOTICES.txt${sep}." \
   --paths "$src/backend" --collect-submodules app --collect-submodules uvicorn --collect-submodules keyring \
   --hidden-import numpy --hidden-import ezdxf --hidden-import scipy.optimize --hidden-import scipy.spatial --hidden-import scipy.sparse.csgraph --hidden-import scipy.ndimage --hidden-import pyclipper --collect-submodules fontTools --collect-all skfem --collect-all uharfbuzz --hidden-import manifold3d --collect-all fast_simplification --collect-all blake3 --collect-all pypdfium2 --collect-all pypdfium2_raw --hidden-import sqlite3 --hidden-import mujoco --collect-binaries mujoco \
   "${extra[@]}" \

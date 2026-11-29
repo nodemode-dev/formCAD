@@ -1,3 +1,4 @@
+import { api } from '../io/api';
 import { VERSION } from '../version';
 import type { Commands } from './commands';
 import { el, patchList, q, setHidden, setText } from './dom';
@@ -16,7 +17,8 @@ export function showAbout(engineVersion: string | null): void {
       el('<p class="cv-about-name">FormCAD <span>by NodeMode</span></p>'),
       el('<p class="cv-note cv-about-line" data-line="app"></p>'),
       el('<p class="cv-note cv-about-line" data-line="engine"></p>'),
-      el('<p class="cv-note">Parametric drafting and modeling.</p>'));
+      el('<p class="cv-note">Parametric drafting and modeling.</p>'),
+      thirdPartyNotices());
     aboutEngine = q(about.body, '[data-line="engine"]');
     setText(q(about.body, '[data-line="app"]'), `${t('Version')} ${VERSION}`);
     about.button('Close', 'primary', () => about?.close());
@@ -25,6 +27,25 @@ export function showAbout(engineVersion: string | null): void {
     setText(aboutEngine, engineVersion ? `${t('Engine')} ${engineVersion}` : t('Engine offline'));
   }
   about.open();
+}
+
+const NOTICES_FAILED = 'The notices could not be loaded. THIRD-PARTY-NOTICES.txt in the app folder holds the same text.';
+
+function thirdPartyNotices(): HTMLElement {
+  const section = el<HTMLDetailsElement>('<details class="cv-about-notices"><summary>Licences and third-party notices</summary><pre class="cv-about-notices-text" tabindex="0">Loading the notices...</pre></details>');
+  const text = q(section, '.cv-about-notices-text');
+  let asked = false;
+  section.addEventListener('toggle', () => {
+    if (!section.open || asked) return;
+    asked = true;
+    api.notices()
+      .then((body) => setText(text, body))
+      .catch(() => {
+        asked = false;
+        setText(text, NOTICES_FAILED);
+      });
+  });
+  return section;
 }
 
 let reference: Dialog | null = null;

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## About FormCAD shows the third-party notices (ui/info-dialogs.ts, io/api.ts, styles/menu.css)
+
+The About dialog gains a closed "Licences and third-party notices" section. The text (about 1.5 MB) is asked of `GET /api/notices` only the first time the section opens, and is set as text into a `pre` of fixed height that already holds a loading line, so opening it moves nothing below it. A failed load says the file in the app folder holds the same text and asks again on the next open. Colours, spacing, radius and font sizes are tokens. FormCAD has no Settings > About page, so the Help menu's About dialog is the place for it.
+
 ## Names from a document are set as text (part/config-ui.ts, graph/node-view.ts)
 
 Design Table column headings and graph port dots were built by putting the label or port name into the HTML handed to `el()`. Both come from the opened file (table keys and the saved ports of a node whose type is not installed), so the heading span is now created empty and filled by `setText`, and the dot gets `data-side` and `data-port` through `dataset`. Any text from a document or the engine goes in through `setText`, `dataset` or `escapeHtml`, never into an `el()` template.
