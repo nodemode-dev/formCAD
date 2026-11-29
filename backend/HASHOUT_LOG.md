@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Saving over a DXF, DWG or DWT keeps a backup (app/doc/service.py, app/doc/container.py)
+
+With ISAVEBAK on, `save_foreign` now copies the file it is about to replace to `<name>.<ext>.bak` through `container.keep_backup`, the same helper and naming the .fcad save uses, so the "kept" note in the save check is true for every format. A backup that cannot be written stops the save rather than replacing the original without one. A DWG written through LibreDWG is still R2000; the backup is the untouched original.
+
 ## Templates and file variables follow the folder grants (app/doc/templates.py, app/sysvars/registry.py)
 
 `templates.refusal` is the one check for a template reference: built-in ids, bare names that do not resolve and files in `<data>/templates` pass; any other file goes through `barred.path_refusal`, so an outside agent or a macro gets the usual "outside the folders granted" answer. `load_file` calls it, which covers `formcad_new_document`, the `new` and `qnew` commands and a default typed at the prompt. `set_var` checks `SAVEFILEPATH` and `QNEWTEMPLATE` the same way before storing them, since both are profile variables that outlive the session. The window itself is never refused.

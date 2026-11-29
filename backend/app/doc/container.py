@@ -130,13 +130,19 @@ def save(path: str, drawing: Drawing, title: str, created: str, backup: bool = T
     data = encode(drawing, title, created, kind)
     try:
         if backup and os.path.isfile(dest) and _complete(dest):
-            with open(dest, "rb") as fh:
-                old = fh.read()
-            atomic_write(dest + ".bak", old)
+            keep_backup(dest)
         atomic_write(dest, data)
     except OSError as err:
         raise ContainerError("Could not write the file: " + str(err), "io")
     return dest
+
+
+def keep_backup(dest: str) -> None:
+    if not os.path.isfile(dest):
+        return
+    with open(dest, "rb") as fh:
+        old = fh.read()
+    atomic_write(dest + ".bak", old)
 
 
 def read_manifest(zf: zipfile.ZipFile) -> dict:

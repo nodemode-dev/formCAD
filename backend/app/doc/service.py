@@ -178,6 +178,11 @@ class Service:
             if savecheck.guard(doc):
                 raise DocumentFault(savecheck.guard(doc), 409)
             doc.undo.end_group()
+            if int(sv.session_value("ISAVEBAK")):
+                try:
+                    container.keep_backup(os.path.realpath(os.path.expanduser(target)))
+                except OSError as err:
+                    raise DocumentFault("Could not keep a backup of the file: " + str(err))
             try:
                 report = files.save_document(doc, target, version, binary)
             except InterchangeError as err:
