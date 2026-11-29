@@ -8,7 +8,6 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIMITS = json.loads(os.environ.get("FORMCAD_LIMITS") or "{}")
-ENGINE_PORT = int(os.environ.get("FORMCAD_PORT") or 0)
 WORKDIR = os.path.realpath(os.getcwd())
 WINDOWS = os.name == "nt"
 LOCAL = frozenset({"127.0.0.1", "::1", "localhost"})
@@ -198,7 +197,7 @@ def _checks(flags, reads, writes, libs, resolve, fd_folder, sep, windows, encodi
     return inside, located, system, reading, writing, native
 
 
-def _judge(flags, reading, writing, guarded_codes, guarded_objects, port):
+def _judge(flags, reading, writing, guarded_codes, guarded_objects):
     def opened(args, reading=reading, writing=writing, mask=WRITE_FLAGS, type=type, len=len, int=int, str=str):
         target = args[0] if args else None
         if type(target) is int:
@@ -242,7 +241,7 @@ def _judge(flags, reading, writing, guarded_codes, guarded_objects, port):
                 return ""
         return ""
 
-    def networked(event, args, flags=flags, port=port, host_name=host_name, local=LOCAL, lookups=LOOKUPS, type=type, len=len, tuple=tuple, int=int):
+    def networked(event, args, flags=flags, host_name=host_name, local=LOCAL, lookups=LOOKUPS):
         if "network" in flags:
             return ""
         if event in lookups:
@@ -253,12 +252,6 @@ def _judge(flags, reading, writing, guarded_codes, guarded_objects, port):
             if name in local:
                 return ""
             return "looking up %s" % (name or "a host name")
-        if event == "socket.bind":
-            return "using the network"
-        target = args[1] if len(args) > 1 else None
-        if type(target) is tuple and len(target) >= 2 and type(target[1]) is int and host_name(target[0]) in local:
-            if not port or target[1] == port:
-                return ""
         return "using the network"
 
     def framed(frame, codes=guarded_codes):
@@ -563,7 +556,7 @@ def _install(grants):
 
     codes = {resolve.__code__, fd_folder.__code__, vault_code, *wrapper_codes, *(f.__code__ for f in checks)}
     guarded = {id(vault), *(id(f) for f in replacements.values())}
-    hook, parts = _judge(flags, reading, writing, codes, guarded, ENGINE_PORT)
+    hook, parts = _judge(flags, reading, writing, codes, guarded)
     codes.update(f.__code__ for f in parts)
     replacements["signal"] = _signal_shim(replacements["signal"], parts[4])
     guarded.add(id(replacements["signal"]))
@@ -604,10 +597,47 @@ def _limits(subprocess_granted):
         put("RLIMIT_NPROC", LIMITS.get("processes"))
 
 
+def _channel():
+    if os.environ.get("FORMCAD_PIPE") != "1":
+        return None
+    reader, writer = os.dup(0), os.dup(1)
+    output = os.open(os.path.join(WORKDIR, ".stdout"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.dup2(output, 1)
+    os.close(output)
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    os.environ.pop("FORMCAD_PIPE", None)
+    os.environ["FORMCAD_CHANNEL"] = "%d,%d" % (reader, writer)
+    return writer
+
+
+def _confine(grants):
+    if not sys.platform.startswith("linux"):
+        return {}
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import _confine
+
+    flags = frozenset(k for k in FLAGS if grants.get(k))
+    report = _confine.linux(_read_paths(grants), _write_paths(grants), flags)
+    sys.modules.pop("_confine", None)
+    return report
+
+
+def _hello(writer, confined):
+    if writer is None:
+        return
+    line = (json.dumps({"hello": {"confined": confined}}) + "\n").encode("utf-8")
+    while line:
+        line = line[os.write(writer, line):]
+
+
 def main():
     if len(sys.argv) < 2:
         sys.stderr.write("usage: _host.py macro.py\n")
         return 2
+    writer = _channel()
     macro = os.path.realpath(sys.argv[1])
     name = os.environ.get("FORMCAD_MACRO_NAME") or macro
     want = os.environ.get("FORMCAD_MACRO_SHA256", "")
@@ -622,7 +652,9 @@ def main():
         sys.path.insert(0, HERE)
     grants = json.loads(os.environ.get("FORMCAD_GRANTS") or "{}")
     _limits(bool(grants.get("subprocess")))
+    confined = _confine(grants)
     _install(grants)
+    _hello(writer, confined)
     del grants
     sys.argv = [name]
     try:

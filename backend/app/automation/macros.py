@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 
+from app.automation import relay, sandbox
 from app.core import config, guard
 from app.doc import container
 
@@ -188,9 +189,23 @@ def clean_env(extra: dict) -> dict:
     return env
 
 
-def _job_object(proc, limits: dict) -> bool:
-    if os.name != "nt":
+def _desktop_limits(k32, job) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    class Restrictions(ctypes.Structure):
+        _fields_ = [("UIRestrictionsClass", wintypes.DWORD)]
+
+    try:
+        held = Restrictions(0xFF)
+        return bool(k32.SetInformationJobObject(job, 4, ctypes.byref(held), ctypes.sizeof(held)))
+    except Exception:
         return False
+
+
+def _job_object(proc, limits: dict) -> dict:
+    if os.name != "nt":
+        return {}
     try:
         import ctypes
         from ctypes import wintypes
@@ -208,7 +223,7 @@ def _job_object(proc, limits: dict) -> bool:
 
         job = k32.CreateJobObjectW(None, None)
         if not job:
-            return False
+            return {}
         info = Extended()
         info.Basic.LimitFlags = 0x2000 | 0x100 | 0x4
         if limits.get("processes") is not None:
@@ -217,14 +232,15 @@ def _job_object(proc, limits: dict) -> bool:
         info.Basic.PerJobUserTimeLimit = int(limits["cpuSeconds"]) * 10_000_000
         info.ProcessMemoryLimit = int(limits["memoryBytes"])
         if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
-            return False
+            return {}
+        desktop = _desktop_limits(k32, job)
         handle = int(proc._handle)
         if not k32.AssignProcessToJobObject(job, handle):
-            return False
+            return {}
         proc._formcad_job = job
-        return True
+        return {"limits": True, "desktop": desktop}
     except Exception:
-        return False
+        return {}
 
 
 def _kill(proc) -> None:
@@ -276,15 +292,15 @@ def run(path: str, base_url: str, doc_id: str = "", timeout: float | None = None
     limits["cpuSeconds"] = int(min(limits["cpuSeconds"], wait + 5))
     if info["grants"].get("subprocess"):
         limits["processes"] = None
-    port = int(base_url.rsplit(":", 1)[1].split("/")[0])
     token = guard.issue_run_token(SCOPE, info["grants"].get("files", []))
-    work = tempfile.mkdtemp(prefix="formcad-macro-")
+    work = os.path.realpath(tempfile.mkdtemp(prefix="formcad-macro-"))
     out_path, err_path = os.path.join(work, ".stdout"), os.path.join(work, ".stderr")
     copy_path = os.path.join(work, "macro.py")
     with open(copy_path, "wb") as fh:
         fh.write(data)
-    env = clean_env({"FORMCAD_MACRO_NAME": info["path"], "FORMCAD_MACRO_SHA256": digest, "FORMCAD_URL": base_url, "FORMCAD_TOKEN": token, "FORMCAD_DOC": doc_id, "FORMCAD_PORT": port, "FORMCAD_LIMITS": json.dumps(limits), "FORMCAD_GRANTS": json.dumps(info["grants"]), "FORMCAD_CALL_TIMEOUT": min(wait, 120)})
+    env = clean_env({"FORMCAD_MACRO_NAME": info["path"], "FORMCAD_MACRO_SHA256": digest, "FORMCAD_PIPE": "1", "FORMCAD_DOC": doc_id, "FORMCAD_LIMITS": json.dumps(limits), "FORMCAD_GRANTS": json.dumps(info["grants"])})
     cmd = interpreter() + [copy_path] + [str(a) for a in (args or [])]
+    cmd, confinement = sandbox.confine(cmd, work, info["grants"], clean_env({}))
     flags = {}
     if os.name == "nt":
         flags["creationflags"] = 0x00000200 | 0x08000000
@@ -294,9 +310,11 @@ def run(path: str, base_url: str, doc_id: str = "", timeout: float | None = None
     timed_out = False
     job = False
     try:
-        with open(out_path, "wb") as so, open(err_path, "wb") as se:
-            proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=so, stderr=se, close_fds=True, shell=False, **flags)
+        with open(err_path, "wb") as se:
+            proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=se, close_fds=True, shell=False, **flags)
             job = _job_object(proc, limits)
+            link = relay.Relay(proc, base_url, token, min(wait, 120.0), _kill)
+            link.start()
             try:
                 code = proc.wait(timeout=wait)
             except subprocess.TimeoutExpired:
@@ -305,7 +323,28 @@ def run(path: str, base_url: str, doc_id: str = "", timeout: float | None = None
                 code = proc.wait(timeout=10)
             if not timed_out:
                 _kill(proc)
-        return {"ok": code == 0 and not timed_out, "exit": code, "timedOut": timed_out, "seconds": round(time.monotonic() - started, 3), "stdout": _tail(out_path), "stderr": _tail(err_path), "limits": {**limits, "jobObject": job, "rlimits": os.name == "posix"}, "macro": info["path"], "sha256": info["sha256"]}
+            link.join(10)
+            for pipe in (proc.stdin, proc.stdout):
+                try:
+                    pipe.close()
+                except (OSError, ValueError):
+                    pass
+        report = _confinement(confinement, link.hello, job)
+        stderr = _tail(err_path) + ("\n" + link.broken if link.broken else "")
+        return {"ok": code == 0 and not timed_out and not link.broken, "exit": code, "timedOut": timed_out, "seconds": round(time.monotonic() - started, 3), "stdout": _tail(out_path), "stderr": stderr, "limits": {**limits, "jobObject": bool(job), "rlimits": os.name == "posix"}, "sandbox": report, "macro": info["path"], "sha256": info["sha256"]}
     finally:
         guard.revoke_run_token(token)
         shutil.rmtree(work, ignore_errors=True)
+
+
+def _confinement(planned: dict, hello: dict, job) -> dict:
+    report = dict(planned)
+    confined = hello.get("confined") if isinstance(hello, dict) else None
+    if planned.get("system") == "none" and isinstance(confined, dict) and confined.get("system") not in (None, "none"):
+        report = {key: confined.get(key, report.get(key)) for key in ("system", "files", "network", "programs", "note")}
+    if os.name == "nt":
+        report["programs"] = bool(job) and report.get("programs", False)
+        report["desktop"] = bool(job) and bool(job.get("desktop"))
+        if not job:
+            report["system"] = "none"
+    return report

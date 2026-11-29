@@ -32,6 +32,16 @@ An audit before each release re-reads this surface; an earlier audit found a mac
 
 Python macros run in a separate process with a scrubbed environment, a time limit, resource limits, and a guard on files, network, subprocesses and native code. Trust is per file and bound to the hash of its source: change one byte and the macro asks again. The grants (`--grant-files DIR`, `--grant-network`, `--grant-subprocess` on the CLI) are explicit and per run.
 
+The macro process holds no engine address and no key. Its SDK calls go as JSON lines over a pipe to the engine, which checks each path is one of the engine's own routes and forwards it with the run's short-lived key, so the route rules for macros apply unchanged. The system fences the process in as well, and the checks inside the process stay as a second layer:
+
+| System | What the system enforces |
+| --- | --- |
+| macOS | `sandbox-exec` with a deny-by-default profile: reads of the Python install, the SDK, the macro's own folder and the granted folders; writes to the macro's own folder and the granted folders; no network and no other programs unless granted. |
+| Linux | Landlock (where the kernel has it) limits files to the same folders, and from Landlock ABI 4 the network; a seccomp filter refuses new sockets unless the network is granted. Without either, a separate process with the in-process checks only. |
+| Windows | A job object: memory, processor time, one process unless programs are granted, killed with FormCAD, and no clipboard, desktop or system settings. Files and the network are checked inside the process only; a restricted token is not used yet. |
+
+A run's result carries `sandbox` with `system`, `files`, `network` and `programs` saying what was in force.
+
 ## Granted folders
 
 A macro or agent may read and write files only inside folders it was granted. For a macro the grant is the run's own list. For agents it is the `agentFolders` setting, which only you can change in the window. Paths are resolved to their real location before the check, so a link out of a granted folder does not escape it. Output extensions are forced by the engine.
