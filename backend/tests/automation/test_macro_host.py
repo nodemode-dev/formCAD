@@ -207,6 +207,17 @@ attempt("loop", lambda: open("loop_a", "w"))
     assert lines_of(done).get("loop") == "refused", done.stderr
 
 
+def test_listing_the_current_folder_after_moving_outside_is_refused(tmp_path):
+    outside = outside_file(tmp_path)
+    source = TRY_EACH + "os.chdir(%r)\n" % str(outside.parent) + """
+attempt("listdir", lambda: os.listdir())
+attempt("scandir", lambda: list(os.scandir()))
+"""
+    done = run_macro(tmp_path / "work", source)
+    seen = lines_of(done)
+    assert (seen.get("listdir"), seen.get("scandir")) == ("refused", "refused"), done.stderr
+
+
 def test_changes_through_a_folder_handle_follow_the_folder_it_names(tmp_path):
     outside = outside_file(tmp_path)
     source = TRY_EACH + "OUT = %r\n" % str(outside) + """

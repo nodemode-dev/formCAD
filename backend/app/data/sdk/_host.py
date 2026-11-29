@@ -29,7 +29,7 @@ FUNCTION_STATE = frozenset({"__code__", "__defaults__", "__kwdefaults__"})
 NATIVE_MODULES = frozenset({"ctypes", "_ctypes", "_ctypes_test", "_testcapi", "_testinternalcapi", "_testmultiphase", "_testsinglephase",
                             "_testbuffer", "_testimportmultiple", "_testclinic", "_xxtestfuzz"})
 KEPT_MODULES = frozenset({"posix", "nt", "_imp", "_signal", "_posixsubprocess"})
-INFO = ("stat", "lstat", "access", "readlink", "statvfs", "pathconf", "getxattr", "listxattr", "_getfinalpathname", "_getvolumepathname",
+INFO = ("stat", "lstat", "access", "readlink", "statvfs", "pathconf", "getxattr", "listxattr", "_getfinalpathname", "_getvolumepathname", "_getdiskusage",
         "_path_exists", "_path_lexists", "_path_isdir", "_path_isfile", "_path_islink", "_path_isjunction", "_path_isdevdrive")
 SPECIAL = frozenset({"create_builtin", "exec_builtin", "create_dynamic", "fork_exec", "signal"})
 FLAGS = ("anyRead", "subprocess", "network", "native")
@@ -168,7 +168,7 @@ def _checks(flags, reads, writes, libs, resolve, fd_folder, sep, windows, encodi
 
     def reading(path, dir_fd=None, what="reading", flags=flags, reads=reads, located=located, inside=inside, system=system, unchecked=UNCHECKED):
         if path is None:
-            return ""
+            path = "."
         full = located(path, dir_fd)
         if not full:
             return unchecked
