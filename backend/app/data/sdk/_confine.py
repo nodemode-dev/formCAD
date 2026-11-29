@@ -10,8 +10,14 @@ SCOPE_ABSTRACT_UNIX, SCOPE_SIGNAL = 1, 2
 CREATE, ADD_RULE, RESTRICT = 444, 445, 446
 PATH_BENEATH = 1
 NO_NEW_PRIVS, SET_SECCOMP, FILTER_MODE = 38, 22, 2
-ARCHES = {"x86_64": (0xC000003E, 41), "aarch64": (0xC00000B7, 198)}
-IO_URING_SETUP = 425
+ARCHES = {
+    "x86_64": {"arch": 0xC000003E, "socket": 41, "clone": 56, "forks": (57, 58)},
+    "aarch64": {"arch": 0xC00000B7, "socket": 198, "clone": 220, "forks": ()},
+}
+IO_URING_SETUP, CLONE3 = 425, 435
+CLONE_THREAD = 0x00010000
+LOAD, JUMP_EQUAL, JUMP_AT_LEAST, JUMP_BITS, RETURN = 0x20, 0x15, 0x35, 0x45, 0x06
+DENY, NO_CALL, ALLOW = 0x00050000 | 1, 0x00050000 | 38, 0x7FFF0000
 LINUX_READS = ("/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/hosts", "/etc/nsswitch.conf", "/etc/host.conf",
                "/etc/gai.conf", "/etc/localtime", "/proc/self", "/sys/devices/system/cpu")
 PROGRAM_READS = ("/bin", "/sbin", "/usr", "/etc", "/lib", "/lib64")
@@ -94,23 +100,38 @@ def _landlock(ctypes, libc, reads: list, writes: list, flags: frozenset) -> dict
     return {"system": "landlock", "files": True, "network": bool(net), "programs": "subprocess" not in flags, "note": "Landlock ABI %d" % abi}
 
 
-def _seccomp(ctypes, libc) -> bool:
-    found = ARCHES.get(os.uname().machine)
-    if found is None:
+def _assemble(steps: list) -> list:
+    places, count = {}, 0
+    for step in steps:
+        if isinstance(step, str):
+            places[step] = count
+        else:
+            count += 1
+    rows = []
+    for step in [s for s in steps if not isinstance(s, str)]:
+        code, yes, no, value = step
+        here = len(rows) + 1
+        rows.append((code, places[yes] - here if yes else 0, places[no] - here if no else 0, value))
+    return rows
+
+
+def _rules(calls: dict, network: bool, processes: bool) -> list:
+    steps = [(LOAD, None, None, 4), (JUMP_EQUAL, None, "deny", calls["arch"]), (LOAD, None, None, 0), (JUMP_AT_LEAST, "deny", None, 0x40000000)]
+    if network:
+        steps += [(JUMP_EQUAL, "deny", None, calls["socket"]), (JUMP_EQUAL, "deny", None, IO_URING_SETUP)]
+    if not processes:
+        return _assemble(steps + [(RETURN, None, None, ALLOW), "deny", (RETURN, None, None, DENY)])
+    steps += [(JUMP_EQUAL, "deny", None, number) for number in calls["forks"]]
+    steps += [(JUMP_EQUAL, "no call", None, CLONE3), (JUMP_EQUAL, "clone", None, calls["clone"]), (RETURN, None, None, ALLOW)]
+    steps += ["clone", (LOAD, None, None, 16), (JUMP_BITS, "thread", "deny", CLONE_THREAD), "thread", (RETURN, None, None, ALLOW)]
+    return _assemble(steps + ["deny", (RETURN, None, None, DENY), "no call", (RETURN, None, None, NO_CALL)])
+
+
+def _seccomp(ctypes, libc, network: bool, processes: bool) -> bool:
+    calls = ARCHES.get(os.uname().machine)
+    if calls is None or not (network or processes):
         return False
-    arch, socket_call = found
-    deny, allow = 0x00050000 | 1, 0x7FFF0000
-    program = [
-        (0x20, 0, 0, 4),
-        (0x15, 1, 0, arch),
-        (0x06, 0, 0, deny),
-        (0x20, 0, 0, 0),
-        (0x35, 3, 0, 0x40000000),
-        (0x15, 2, 0, socket_call),
-        (0x15, 1, 0, IO_URING_SETUP),
-        (0x06, 0, 0, allow),
-        (0x06, 0, 0, deny),
-    ]
+    program = _rules(calls, network, processes)
 
     class Filter(ctypes.Structure):
         _fields_ = [("code", ctypes.c_uint16), ("jt", ctypes.c_uint8), ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32)]
@@ -130,7 +151,7 @@ def _forget_ctypes() -> None:
         sys.modules.pop(name, None)
 
 
-def linux(reads: list, writes: list, flags: frozenset) -> dict:
+def linux(reads: list, writes: list, flags: frozenset, processes: bool = False) -> dict:
     if not sys.platform.startswith("linux"):
         return nothing()
     try:
@@ -142,9 +163,11 @@ def linux(reads: list, writes: list, flags: frozenset) -> dict:
         libc.syscall.restype = ctypes.c_long
         libc.prctl.restype = ctypes.c_int
         libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
-        report = _landlock(ctypes, libc, reads, writes, flags)
-        if "network" not in flags and _seccomp(ctypes, libc):
-            report = {**report, "network": True, "system": report["system"] if report["system"] != "none" else "seccomp"}
+        report = {**_landlock(ctypes, libc, reads, writes, flags), "processes": False}
+        network = "network" not in flags
+        if _seccomp(ctypes, libc, network, processes):
+            system = report["system"] if report["system"] != "none" else "seccomp"
+            report = {**report, "network": report["network"] or network, "processes": processes, "system": system}
         return report
     except Exception:
         return nothing("Confining the macro process failed; the macro runs with the in-process checks only.")

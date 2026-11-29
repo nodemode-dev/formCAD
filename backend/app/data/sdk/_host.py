@@ -567,34 +567,34 @@ def _install(grants):
     sys.addaudithook(hook)
 
 
-def _limits(subprocess_granted):
-    if os.name != "posix":
+def _limit(name, value):
+    if value is None or os.name != "posix":
         return
     try:
         import resource
-    except ImportError:
-        return
 
-    def put(name, value):
-        if value is None:
-            return
-        try:
-            limit = getattr(resource, name)
-            soft, hard = resource.getrlimit(limit)
-            value = int(value)
-            if hard != resource.RLIM_INFINITY:
-                value = min(value, hard)
-            resource.setrlimit(limit, (value, value if hard == resource.RLIM_INFINITY else hard))
-        except (ValueError, OSError, AttributeError):
-            pass
+        limit = getattr(resource, name)
+        soft, hard = resource.getrlimit(limit)
+        value = int(value)
+        if hard != resource.RLIM_INFINITY:
+            value = min(value, hard)
+        resource.setrlimit(limit, (value, value if hard == resource.RLIM_INFINITY else hard))
+    except (ImportError, ValueError, OSError, AttributeError):
+        pass
 
-    put("RLIMIT_CPU", LIMITS.get("cpuSeconds"))
-    put("RLIMIT_AS", LIMITS.get("memoryBytes"))
-    put("RLIMIT_FSIZE", LIMITS.get("fileBytes"))
-    put("RLIMIT_NOFILE", LIMITS.get("openFiles"))
-    put("RLIMIT_CORE", 0)
-    if not subprocess_granted and LIMITS.get("processes") is not None:
-        put("RLIMIT_NPROC", LIMITS.get("processes"))
+
+def _no_processes(subprocess_granted):
+    return not subprocess_granted and LIMITS.get("processes") is not None
+
+
+def _limits(subprocess_granted):
+    _limit("RLIMIT_CPU", LIMITS.get("cpuSeconds"))
+    _limit("RLIMIT_AS", LIMITS.get("memoryBytes"))
+    _limit("RLIMIT_FSIZE", LIMITS.get("fileBytes"))
+    _limit("RLIMIT_NOFILE", LIMITS.get("openFiles"))
+    _limit("RLIMIT_CORE", 0)
+    if _no_processes(subprocess_granted) and not sys.platform.startswith("linux"):
+        _limit("RLIMIT_NPROC", LIMITS.get("processes"))
 
 
 def _channel():
@@ -620,8 +620,11 @@ def _confine(grants):
     import _confine
 
     flags = frozenset(k for k in FLAGS if grants.get(k))
-    report = _confine.linux(_read_paths(grants), _write_paths(grants), flags)
+    wanted = _no_processes(bool(grants.get("subprocess")))
+    report = _confine.linux(_read_paths(grants), _write_paths(grants), flags, wanted)
     sys.modules.pop("_confine", None)
+    if wanted and not report.get("processes"):
+        _limit("RLIMIT_NPROC", LIMITS.get("processes"))
     return report
 
 

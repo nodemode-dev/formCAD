@@ -185,6 +185,61 @@ def test_native_code_in_a_macro_cannot_read_the_engine_program_folder(live, tmp_
     assert seen == {"outside": "refused", "granted": "refused", "own": "opened"}, done["stderr"]
 
 
+THREADED_NATIVE = """
+import ctypes, json, os, socket, struct, sys, threading
+libc = ctypes.CDLL(None, use_errno=True)
+libc.open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+libc.connect.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+seen = {{}}
+def write(label, path):
+    seen[label] = "opened" if libc.open(path.encode(), os.O_WRONLY | os.O_CREAT, 0o600) >= 0 else "refused"
+def reach(port):
+    fd = libc.socket(socket.AF_INET, socket.SOCK_STREAM, 0)
+    head = struct.pack("BB", 16, socket.AF_INET) if sys.platform == "darwin" else struct.pack("<H", socket.AF_INET)
+    address = head + struct.pack(">H", port) + socket.inet_aton("127.0.0.1") + bytes(8)
+    seen["network"] = "connected" if fd >= 0 and libc.connect(fd, address, len(address)) == 0 else "refused"
+def work():
+    write("outside", {outside!r})
+    write("granted", {granted!r})
+    reach({port})
+worker = threading.Thread(target=work)
+worker.start()
+worker.join()
+print(json.dumps(seen, sort_keys=True))
+"""
+
+STARTS_A_PROCESS = """
+import ctypes
+libc = ctypes.CDLL(None, use_errno=True)
+pid = libc.fork()
+if pid == 0:
+    libc._exit(0)
+print("started" if pid > 0 else "refused")
+"""
+
+
+@pytest.mark.skipif(not SYSTEM_SANDBOX, reason="the system sandbox for files and the network covers macOS and Linux")
+def test_a_thread_started_by_native_code_in_a_macro_still_meets_the_folder_and_network_limits(live, tmp_path):
+    outside = tmp_path / "private" / "made.txt"
+    outside.parent.mkdir()
+    granted = tmp_path / "granted"
+    granted.mkdir()
+    source = THREADED_NATIVE.format(outside=str(outside), granted=str(granted / "made.txt"), port=live.port)
+    done = run_trusted(live, tmp_path / "macros", "threaded.py", source, {"native": True, "files": [str(granted)]})
+    report = done.get("sandbox") or {}
+    if report and not (report.get("files") and report.get("network")):
+        pytest.skip("this system cannot confine files and the network: %s" % report.get("note"))
+    assert done["ok"], done["stderr"]
+    assert json.loads(done["stdout"]) == {"granted": "opened", "network": "refused", "outside": "refused"}
+    assert (granted / "made.txt").exists() and not outside.exists()
+
+
+@pytest.mark.skipif(not SYSTEM_SANDBOX, reason="the system sandbox for processes covers macOS and Linux")
+def test_native_code_in_a_macro_cannot_start_another_process_without_the_programs_grant(live, tmp_path):
+    done = run_trusted(live, tmp_path / "macros", "fork.py", STARTS_A_PROCESS, {"native": True})
+    assert done["stdout"].strip() == "refused", done["stderr"]
+
+
 PRINTS_RAN = {
     "x86_64": (62, bytes.fromhex("b801000000bf01000000488d3510000000ba040000000f05b83c00000031ff0f05")),
     "aarch64": (183, struct.pack("<8I", 0xD2800020, 0x100000E1, 0xD2800082, 0xD2800808, 0xD4000001, 0xD2800000, 0xD2800BA8, 0xD4000001)),

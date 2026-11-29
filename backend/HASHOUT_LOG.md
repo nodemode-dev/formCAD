@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Macro threads on Linux (app/data/sdk/_host.py, _confine.py)
+
+- On Linux `RLIMIT_NPROC` counts every thread of the user, not only processes, so the one-process limit made `threading.Thread.start` fail with "can't start new thread" in the CI test job. Linux no longer sets `RLIMIT_NPROC`; the seccomp filter blocks new processes instead: `fork` and `vfork` (x86_64) return EPERM, `clone` returns EPERM unless its flags carry `CLONE_THREAD`, and `clone3` returns ENOSYS because seccomp cannot read its argument structure, so the C library falls back to `clone` for threads. Without the programs grant the filter is installed even when the network is granted.
+- When the filter cannot be installed (no seccomp, another architecture), the host sets `RLIMIT_NPROC` as before, so processes stay blocked and threads fail on that system. macOS keeps `RLIMIT_NPROC`, which counts processes only there.
+- The hello report carries `processes`. The filter table was checked on macOS by running the assembled program through a small classic BPF interpreter for both architectures and every flag combination; the Linux run is the CI test job.
+
 ## Macro pipe start and address (app/routers/automation.py, app/automation/relay.py, sandbox.py, app/data/sdk/_host.py, _confine.py)
 
 - The relay answers the hello line with `{"go": true}`, and the host runs the macro only after reading it; any other answer or a closed pipe ends the host with exit 4 before the macro's first line. The relay starts after the Windows job object is assigned, so the macro never runs outside the job. This replaces starting the process suspended.
