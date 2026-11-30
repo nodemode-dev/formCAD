@@ -89,14 +89,14 @@ def test_an_npm_program_shim_starts_the_program_it_names(tmp_path):
 def test_a_script_shim_without_node_falls_back_to_the_checked_command_interpreter(tmp_path):
     env = fake_env(tmp_path, with_node=False)
     shim = npm_folder(tmp_path, NPM_SCRIPT_SHIM, "tool.js")
-    assert agent_lookup.start_argv([str(shim), "--version"], env, "win32") == [env["COMSPEC"], "/d", "/c", str(shim), "--version"]
+    assert agent_lookup.start_argv([str(shim), "--version"], env, "win32") == [env["COMSPEC"], "/c", str(shim), "--version"]
 
 
 def test_a_batch_file_of_another_shape_goes_through_the_command_interpreter_with_plain_words(tmp_path):
     env = fake_env(tmp_path)
     batch = runnable_file(tmp_path / "bin" / "tool.cmd", OTHER_BATCH)
     argv = agent_lookup.start_argv([str(batch), "auth", "status"], env, "win32")
-    assert argv == [env["COMSPEC"], "/d", "/c", str(batch), "auth", "status"]
+    assert argv == [env["COMSPEC"], "/c", str(batch), "auth", "status"]
 
 
 @pytest.mark.parametrize("word", ["a&b", "a|b", "a<b", "a>b", "a^b", "(a)", "a!b", "%PATH%", 'say "hi"', "line\nbreak", "tab\there", "bell\x07", "del\x7f",
@@ -104,7 +104,7 @@ def test_a_batch_file_of_another_shape_goes_through_the_command_interpreter_with
 def test_the_command_interpreter_is_refused_any_word_it_would_read_as_its_own(tmp_path, word):
     env = fake_env(tmp_path)
     batch = runnable_file(tmp_path / "bin" / "tool.cmd", OTHER_BATCH)
-    with pytest.raises(agent_lookup.StartRefused, match="standard input or a file"):
+    with pytest.raises(agent_lookup.CommandLineRefused, match="standard input or a file"):
         agent_lookup.start_argv([str(batch), "--", word], env, "win32")
 
 
@@ -112,18 +112,93 @@ def test_a_spaced_program_path_with_another_spaced_word_is_refused(tmp_path):
     env = fake_env(tmp_path)
     batch = runnable_file(tmp_path / "my tools" / "tool.cmd", OTHER_BATCH)
     assert agent_lookup.start_argv([str(batch), "--version"], env, "win32")[-2:] == [str(batch), "--version"]
-    with pytest.raises(agent_lookup.StartRefused):
+    with pytest.raises(agent_lookup.CommandLineRefused):
         agent_lookup.start_argv([str(batch), "two words"], env, "win32")
-    with pytest.raises(agent_lookup.StartRefused):
+    with pytest.raises(agent_lookup.CommandLineRefused):
         agent_lookup.start_argv([str(batch), ""], env, "win32")
+    with pytest.raises(agent_lookup.CommandLineRefused):
+        agent_lookup.start_argv([r"C:\Users\a@b c\tool.cmd", "--version"], env, "win32")
 
 
 def test_a_refused_start_is_reported_as_a_failed_start(tmp_path):
     env = fake_env(tmp_path)
     batch = runnable_file(tmp_path / "bin" / "tool.cmd", OTHER_BATCH)
-    assert isinstance(agent_lookup.StartRefused("x"), OSError)
+    assert isinstance(agent_lookup.CommandLineRefused("x"), OSError)
     with pytest.raises(OSError):
         agent_lookup.start_argv([str(batch), "a&b"], env, "win32")
+
+
+PNPM_SHIM = """@SETLOCAL\r
+@IF NOT DEFINED NODE_PATH (\r
+  @SET "NODE_PATH=C:\\pnpm\\global\\5\\node_modules"\r
+) ELSE (\r
+  @SET "NODE_PATH=%NODE_PATH%;C:\\pnpm\\global\\5\\node_modules"\r
+)\r
+@IF EXIST "%~dp0\\node.exe" (\r
+  "%~dp0\\node.exe"  "%~dp0\\global\\5\\node_modules\\tool\\cli.js" %*\r
+) ELSE (\r
+  @SET PATHEXT=%PATHEXT:;.JS;=;%\r
+  node  "%~dp0\\global\\5\\node_modules\\tool\\cli.js" %*\r
+)\r
+"""
+
+BUN_SHIM = '@"%~dp0\\bun.exe" "%~dp0\\install\\global\\node_modules\\tool\\cli.js" %*\r\n'
+
+
+@pytest.mark.parametrize("name", ["tool.CMD", "tool.Cmd", "tool.cmd.", "tool.cmd ", "tool.bat"])
+def test_an_npm_shim_in_any_letter_case_or_with_trailing_dots_or_spaces_skips_the_command_interpreter(tmp_path, name):
+    env = fake_env(tmp_path)
+    shim = npm_folder(tmp_path, NPM_SCRIPT_SHIM, "tool.js").rename(tmp_path / "npm" / name)
+    argv = agent_lookup.start_argv([str(shim), "--", 'a "b" & c'], env, "win32")
+    assert os.path.basename(argv[0]) in ("node.exe", "node")
+    assert argv[2:] == ["--", 'a "b" & c']
+
+
+def test_a_pnpm_shim_that_sets_node_path_starts_node_and_its_script(tmp_path):
+    env = fake_env(tmp_path)
+    shim = runnable_file(tmp_path / "pnpm" / "tool.cmd", PNPM_SHIM)
+    script = runnable_file(tmp_path / "pnpm" / "global" / "5" / "node_modules" / "tool" / "cli.js")
+    argv = agent_lookup.start_argv([str(shim), "a & b"], env, "win32")
+    assert os.path.basename(argv[0]) in ("node.exe", "node")
+    assert argv[1:] == [str(script), "a & b"]
+
+
+def test_a_bun_shim_starts_the_bun_beside_it_and_its_script(tmp_path):
+    env = fake_env(tmp_path)
+    shim = runnable_file(tmp_path / "bun" / "tool.cmd", BUN_SHIM)
+    script = runnable_file(tmp_path / "bun" / "install" / "global" / "node_modules" / "tool" / "cli.js")
+    bun = runnable_file(tmp_path / "bun" / "bun.exe")
+    assert agent_lookup.start_argv([str(shim), "100%"], env, "win32") == [str(bun), str(script), "100%"]
+
+
+def test_a_shim_that_sets_a_variable_of_its_own_goes_through_the_checked_command_interpreter(tmp_path):
+    env = fake_env(tmp_path)
+    shim = runnable_file(tmp_path / "bin" / "agy.cmd", '@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%~dp0\\App.exe" %*\r\n')
+    runnable_file(tmp_path / "bin" / "App.exe")
+    assert agent_lookup.shim_target(str(shim), env) is None
+    with pytest.raises(agent_lookup.CommandLineRefused):
+        agent_lookup.start_argv([str(shim), "a&b"], env, "win32")
+
+
+@pytest.mark.parametrize("char", list('&|<>^()!%"') + ["\x01"])
+def test_the_program_path_itself_is_held_to_the_command_interpreter_rule(tmp_path, char):
+    env = fake_env(tmp_path)
+    with pytest.raises(agent_lookup.CommandLineRefused, match="path of this program"):
+        agent_lookup.start_argv([f"C:\\to{char}ol\\tool.cmd", "--version"], env, "win32")
+
+
+def test_the_recorded_hash_matches_the_shared_finder():
+    import hashlib
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    spec = importlib.util.spec_from_file_location("formcad_setup_agents", root / "setup" / "agents.py")
+    setup_agents = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(setup_agents)
+    raw = (root / "backend" / "app" / "services" / "agent_lookup.py").read_bytes()
+    assert setup_agents.LOOKUP_HASHES[agent_lookup.VERSION] == hashlib.sha256(raw).hexdigest()
+    assert setup_agents.lookup_problems() == []
 
 
 def test_an_exe_on_windows_is_started_as_given(tmp_path):

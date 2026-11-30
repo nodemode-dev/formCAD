@@ -2,6 +2,13 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The engine serves the third-party notices (app/routers/system.py, app/core/config.py, formcad_engine.py, tests/core/test_notices.py)
+
+`GET /api/notices` answers `THIRD-PARTY-NOTICES.txt` as plain text, behind the session key like every window route, with `Cache-Control: no-store`. `config.notices_path()` is the copy inside a frozen engine (`_MEIPASS`) and the repository root otherwise. A missing file answers 404 "not in this build", never an invented text; a file over 16 MiB answers 500. `--selfcheck` reports `notices_bundled` and fails for a frozen engine without the file. `setup/HASHOUT_LOG.md` says how the file is made.
+
+## The shared finder is 1.1.0, one Windows starter for npm, pnpm and bun shims (app/services/agent_lookup.py 1.1.0, setup/agents.py)
+
+`agent_lookup.py` is now the family's 1.1.0, copied byte for byte from FormVis (SHA-256 313fcd40...1da8e, recorded in `LOOKUP_HASHES` beside the earlier versions and checked by `agents check`). FormCAD kept no wrapper of its own around `start_argv`, so nothing else was removed. What changes here: a shim is read by its name as Windows opens it (any letter case, trailing dots or spaces, a `::$DATA` stream name); pnpm shims (which set `NODE_PATH`, not carried over) and bun shims are followed as well as npm ones, with one runner across the shim's lines; through `cmd.exe` the program path is held to the same character rule as the words, and a spaced program path may not hold `@`. The refusal is now `CommandLineRefused` (still an `OSError`, so the terminal route and the checks answer as before). The command interpreter is started with `/c` alone, as in the other family apps; 1.0.2 here also passed `/d`. `tests/core/test_agent_start.py` follows the new name and covers the new shims, the program-path rule and the recorded hash. The app version is unchanged.
 ## Macro threads on Linux (app/data/sdk/_host.py, _confine.py)
 
 - On Linux `RLIMIT_NPROC` counts every thread of the user, not only processes, so the one-process limit made `threading.Thread.start` fail with "can't start new thread" in the CI test job. Linux no longer sets `RLIMIT_NPROC`; the seccomp filter blocks new processes instead: `fork` and `vfork` (x86_64) return EPERM, `clone` returns EPERM unless its flags carry `CLONE_THREAD`, and `clone3` returns ENOSYS because seccomp cannot read its argument structure, so the C library falls back to `clone` for threads. Without the programs grant the filter is installed even when the network is granted.

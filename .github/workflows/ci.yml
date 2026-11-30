@@ -142,6 +142,8 @@ jobs:
           fc_venv
           pip install -r backend/requirements-test.txt
           python -m playwright install --with-deps chromium
+      - name: Third-party notices cover what ships
+        run: python3 setup/notices.py --check
       - name: Interface logic
         run: ./formCAD test unit
       - name: Engine

@@ -95,6 +95,14 @@ def dist_dir() -> Path | None:
     return folder if (folder / "index.html").is_file() else None
 
 
+NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
+
+
+def notices_path() -> Path:
+    bundled = getattr(sys, "_MEIPASS", "")
+    return Path(bundled) / NOTICES_NAME if getattr(sys, "frozen", False) and bundled else REPO_DIR / NOTICES_NAME
+
+
 def is_desktop() -> bool:
     return os.environ.get("FORMCAD_DESKTOP") == "1"
 
