@@ -1,4 +1,4 @@
-import { flagMore, moreHint } from '../../ui/menu';
+import { barFloor, flagMore, menuCap, moreHint } from '../../ui/menu';
 
 export interface MenuEntry {
   label?: string;
@@ -93,11 +93,13 @@ class Panel {
   place(x: number, y: number): void {
     this.root.style.visibility = 'hidden';
     this.root.hidden = false;
+    const floor = barFloor();
+    this.root.style.maxHeight = `${menuCap(floor)}px`;
     this.list.scrollTop = 0;
     const w = this.root.offsetWidth;
     const h = this.root.offsetHeight;
     const left = Math.max(4, Math.min(x + w <= window.innerWidth - 4 ? x : x - w, window.innerWidth - w - 4));
-    const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+    const top = Math.max(floor, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
     this.root.style.left = `${Math.round(left)}px`;
     this.root.style.top = `${Math.round(top)}px`;
     flagMore(this.root, this.list, true);

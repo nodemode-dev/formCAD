@@ -33,7 +33,7 @@
 .pt-drop { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ok); pointer-events: none; z-index: var(--z-raised); }
 .pt-drop[hidden] { display: none; }
 .pt-drop.is-no { background: var(--danger); }
-.pt-menu { position: fixed; z-index: var(--z-context); display: grid; min-width: 168px; padding: var(--space-1); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--surface-1); box-shadow: var(--shadow-sm); }
+.pt-menu { position: fixed; z-index: var(--z-context); display: grid; min-width: 168px; overflow-y: auto; padding: var(--space-1); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--surface-1); box-shadow: var(--shadow-sm); }
 .pt-menu[hidden] { display: none; }
 .pt-menu button { height: 26px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
 .pt-menu button:hover { background: var(--bg-hover); }
