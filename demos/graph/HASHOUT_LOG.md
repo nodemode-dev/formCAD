@@ -2,6 +2,14 @@
 
 Living record of decisions for the node graph demo, newest first. Read before editing. The shim and the recorder are `demo/`'s; see `demo/HASHOUT_LOG.md`.
 
+## G7 v0.32.0, the page bundles the dock stylesheet (vite.config.mjs)
+
+The page plugin now rewrites `/src/dock/` links as well as `/src/styles/`, so `dock.css` is bundled instead of left as a link that does not exist beside the demo. See D3 in `demo/HASHOUT_LOG.md`.
+
+```js
+.replace(/href="\/src\/styles\//g, 'href="../../frontend/src/styles/')
+```
+
 ## G6, one reveal after the editor has painted
 
 Under 4x CPU the page showed a layout shift of 0.00386 (`div.gx-grid`) on both load and reload. The app revealed `#app` at `body.app-ready`, and `gr-open` then opened the editor about 100 ms later. The demo page's head rule is now `body.app-ready.demo-ready #app { visibility: visible; }`, rewritten in `vite.config.mjs`. `src/main.ts` runs `gr-open` once the app is ready and adds `demo-ready` two animation frames after the editor has a graph record and a `.gx-node` in the layout. If the editor has not painted 4 s after app-ready, the class is added anyway, and a 30 s timer adds it in any case, so the page never stays blank. Measured with the throttle check (`--cpu 4 --reload`): 0 on load and on reload, no console errors.

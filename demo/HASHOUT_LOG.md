@@ -2,6 +2,14 @@
 
 Living record of decisions for the 2D drafting demo, its replay shim and its recorder, newest first. Read before editing.
 
+## D3 v0.32.0, the page bundles the dock stylesheet (vite.config.mjs)
+
+Since 0.20.0 `frontend/index.html` also links `/src/dock/dock.css`. The page plugin rewrote only `/src/styles/` links, so a rebuild left `/src/dock/dock.css` as a runtime link that does not exist beside the demo, and the dock lost its styles. The rewrite now covers both folders. The same change is in `demos/part` and `demos/graph`.
+
+```js
+.replace(/href="\/src\/styles\//g, 'href="../frontend/src/styles/')
+```
+
 ## D2, the recorder serves three demos (tools/record)
 
 `--script <file.mjs>` runs a module's default export after the built-in steps with `{ cdp, click, key, rects, idle, sleep, log }`, so the part and graph demos drive the views they need (the 3D view and feature tree, the graph editor) from a small steps file of their own instead of a second recorder. `--script` and `--screenshot` are resolved against the folder the recorder was started in, like `--doc` and `--out`; before, they were resolved after the recorder had changed into `frontend/` to start Vite, so a relative path pointed there.
