@@ -124,8 +124,15 @@ def macro_trust(body: TrustBody) -> dict:
 
 @router.post("/macros/run")
 def macro_run(body: RunBody, request: Request) -> dict:
-    base = "http://%s" % request.headers.get("host", "127.0.0.1")
-    return _run(lambda: macros.run(body.path, base, body.document or "", body.timeout))
+    return _run(lambda: macros.run(body.path, _own_address(request), body.document or "", body.timeout))
+
+
+def _own_address(request: Request) -> str:
+    server = request.scope.get("server") or ()
+    if len(server) == 2 and isinstance(server[1], int) and server[1] > 0:
+        host = "[::1]" if server[0] == "::1" else "127.0.0.1"
+        return "http://%s:%d" % (host, server[1])
+    return "http://%s" % request.headers.get("host", "127.0.0.1")
 
 
 @router.put("/macros/limits")

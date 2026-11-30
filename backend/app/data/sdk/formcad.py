@@ -1,9 +1,13 @@
+import base64
 import json
 import os
+import threading
 import urllib.error
 import urllib.request
 
 API_VERSION = 1
+MAX_ANSWER = 96 << 20
+_PIPE = {"pair": None, "lock": threading.Lock(), "id": 0}
 URL = os.environ.get("FORMCAD_URL", "").rstrip("/")
 TOKEN = os.environ.get("FORMCAD_TOKEN", "")
 TIMEOUT = float(os.environ.get("FORMCAD_CALL_TIMEOUT", "60") or 60)
@@ -14,7 +18,46 @@ class FormCADError(Exception):
     pass
 
 
+def _channel():
+    if _PIPE["pair"] is None:
+        given = os.environ.get("FORMCAD_CHANNEL", "")
+        if not given:
+            return None
+        reader, writer = (int(v) for v in given.split(","))
+        _PIPE["pair"] = (os.fdopen(reader, "rb", buffering=65536), os.fdopen(writer, "wb", buffering=0))
+    return _PIPE["pair"]
+
+
+def _piped(pair, method, path, body, raw):
+    reader, writer = pair
+    with _PIPE["lock"]:
+        _PIPE["id"] += 1
+        line = json.dumps({"id": _PIPE["id"], "method": method, "path": path, "body": body}).encode("utf-8") + b"\n"
+        try:
+            writer.write(line)
+            answer = reader.readline(MAX_ANSWER)
+        except (OSError, ValueError) as err:
+            raise FormCADError("FormCAD did not answer: %s" % err)
+    if not answer.endswith(b"\n"):
+        raise FormCADError("FormCAD did not answer.")
+    reply = json.loads(answer.decode("utf-8"))
+    status = reply.get("status", 0)
+    if status == 401:
+        raise FormCADError("FormCAD does not let a macro call %s. Macros draw and edit; saving, opening, exporting, printing and settings are done from the FormCAD window." % path.split("?")[0])
+    if status == 0:
+        raise FormCADError("FormCAD did not answer: %s" % reply.get("detail", ""))
+    if not 200 <= status < 300:
+        raise FormCADError(str(reply.get("detail", "")))
+    payload = base64.b64decode(reply.get("data", ""))
+    if raw:
+        return payload
+    return json.loads(payload.decode("utf-8")) if payload else {}
+
+
 def _call(method, path, body=None, raw=False):
+    pair = _channel()
+    if pair is not None:
+        return _piped(pair, method, path, body, raw)
     if not URL or not TOKEN:
         raise FormCADError("This script is not connected to FormCAD. Run it from FormCAD, or with formcad-engine run --python-macro FILE.")
     data = None if body is None else json.dumps(body).encode("utf-8")

@@ -8,7 +8,6 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIMITS = json.loads(os.environ.get("FORMCAD_LIMITS") or "{}")
-ENGINE_PORT = int(os.environ.get("FORMCAD_PORT") or 0)
 WORKDIR = os.path.realpath(os.getcwd())
 WINDOWS = os.name == "nt"
 LOCAL = frozenset({"127.0.0.1", "::1", "localhost"})
@@ -198,7 +197,7 @@ def _checks(flags, reads, writes, libs, resolve, fd_folder, sep, windows, encodi
     return inside, located, system, reading, writing, native
 
 
-def _judge(flags, reading, writing, guarded_codes, guarded_objects, port):
+def _judge(flags, reading, writing, guarded_codes, guarded_objects):
     def opened(args, reading=reading, writing=writing, mask=WRITE_FLAGS, type=type, len=len, int=int, str=str):
         target = args[0] if args else None
         if type(target) is int:
@@ -242,7 +241,7 @@ def _judge(flags, reading, writing, guarded_codes, guarded_objects, port):
                 return ""
         return ""
 
-    def networked(event, args, flags=flags, port=port, host_name=host_name, local=LOCAL, lookups=LOOKUPS, type=type, len=len, tuple=tuple, int=int):
+    def networked(event, args, flags=flags, host_name=host_name, local=LOCAL, lookups=LOOKUPS):
         if "network" in flags:
             return ""
         if event in lookups:
@@ -253,12 +252,6 @@ def _judge(flags, reading, writing, guarded_codes, guarded_objects, port):
             if name in local:
                 return ""
             return "looking up %s" % (name or "a host name")
-        if event == "socket.bind":
-            return "using the network"
-        target = args[1] if len(args) > 1 else None
-        if type(target) is tuple and len(target) >= 2 and type(target[1]) is int and host_name(target[0]) in local:
-            if not port or target[1] == port:
-                return ""
         return "using the network"
 
     def framed(frame, codes=guarded_codes):
@@ -563,7 +556,7 @@ def _install(grants):
 
     codes = {resolve.__code__, fd_folder.__code__, vault_code, *wrapper_codes, *(f.__code__ for f in checks)}
     guarded = {id(vault), *(id(f) for f in replacements.values())}
-    hook, parts = _judge(flags, reading, writing, codes, guarded, ENGINE_PORT)
+    hook, parts = _judge(flags, reading, writing, codes, guarded)
     codes.update(f.__code__ for f in parts)
     replacements["signal"] = _signal_shim(replacements["signal"], parts[4])
     guarded.add(id(replacements["signal"]))
@@ -574,40 +567,91 @@ def _install(grants):
     sys.addaudithook(hook)
 
 
-def _limits(subprocess_granted):
-    if os.name != "posix":
+def _limit(name, value):
+    if value is None or os.name != "posix":
         return
     try:
         import resource
-    except ImportError:
-        return
 
-    def put(name, value):
-        if value is None:
-            return
-        try:
-            limit = getattr(resource, name)
-            soft, hard = resource.getrlimit(limit)
-            value = int(value)
-            if hard != resource.RLIM_INFINITY:
-                value = min(value, hard)
-            resource.setrlimit(limit, (value, value if hard == resource.RLIM_INFINITY else hard))
-        except (ValueError, OSError, AttributeError):
-            pass
+        limit = getattr(resource, name)
+        soft, hard = resource.getrlimit(limit)
+        value = int(value)
+        if hard != resource.RLIM_INFINITY:
+            value = min(value, hard)
+        resource.setrlimit(limit, (value, value if hard == resource.RLIM_INFINITY else hard))
+    except (ImportError, ValueError, OSError, AttributeError):
+        pass
 
-    put("RLIMIT_CPU", LIMITS.get("cpuSeconds"))
-    put("RLIMIT_AS", LIMITS.get("memoryBytes"))
-    put("RLIMIT_FSIZE", LIMITS.get("fileBytes"))
-    put("RLIMIT_NOFILE", LIMITS.get("openFiles"))
-    put("RLIMIT_CORE", 0)
-    if not subprocess_granted and LIMITS.get("processes") is not None:
-        put("RLIMIT_NPROC", LIMITS.get("processes"))
+
+def _no_processes(subprocess_granted):
+    return not subprocess_granted and LIMITS.get("processes") is not None
+
+
+def _limits(subprocess_granted):
+    _limit("RLIMIT_CPU", LIMITS.get("cpuSeconds"))
+    _limit("RLIMIT_AS", LIMITS.get("memoryBytes"))
+    _limit("RLIMIT_FSIZE", LIMITS.get("fileBytes"))
+    _limit("RLIMIT_NOFILE", LIMITS.get("openFiles"))
+    _limit("RLIMIT_CORE", 0)
+    if _no_processes(subprocess_granted) and not sys.platform.startswith("linux"):
+        _limit("RLIMIT_NPROC", LIMITS.get("processes"))
+
+
+def _channel():
+    if os.environ.get("FORMCAD_PIPE") != "1":
+        return None
+    reader, writer = os.dup(0), os.dup(1)
+    output = os.open(os.path.join(WORKDIR, ".stdout"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.dup2(output, 1)
+    os.close(output)
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    os.environ.pop("FORMCAD_PIPE", None)
+    os.environ["FORMCAD_CHANNEL"] = "%d,%d" % (reader, writer)
+    return writer
+
+
+def _confine(grants):
+    if not sys.platform.startswith("linux"):
+        return {}
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import _confine
+
+    flags = frozenset(k for k in FLAGS if grants.get(k))
+    wanted = _no_processes(bool(grants.get("subprocess")))
+    report = _confine.linux(_read_paths(grants), _write_paths(grants), flags, wanted)
+    sys.modules.pop("_confine", None)
+    if wanted and not report.get("processes"):
+        _limit("RLIMIT_NPROC", LIMITS.get("processes"))
+    return report
+
+
+def _hello(writer, confined):
+    if writer is None:
+        return True
+    line = (json.dumps({"hello": {"confined": confined}}) + "\n").encode("utf-8")
+    while line:
+        line = line[os.write(writer, line):]
+    reader = int(os.environ["FORMCAD_CHANNEL"].split(",")[0])
+    answer = b""
+    while not answer.endswith(b"\n") and len(answer) < 256:
+        part = os.read(reader, 1)
+        if not part:
+            break
+        answer += part
+    try:
+        return json.loads(answer.decode("utf-8")) == {"go": True}
+    except ValueError:
+        return False
 
 
 def main():
     if len(sys.argv) < 2:
         sys.stderr.write("usage: _host.py macro.py\n")
         return 2
+    writer = _channel()
     macro = os.path.realpath(sys.argv[1])
     name = os.environ.get("FORMCAD_MACRO_NAME") or macro
     want = os.environ.get("FORMCAD_MACRO_SHA256", "")
@@ -622,7 +666,11 @@ def main():
         sys.path.insert(0, HERE)
     grants = json.loads(os.environ.get("FORMCAD_GRANTS") or "{}")
     _limits(bool(grants.get("subprocess")))
+    confined = _confine(grants)
     _install(grants)
+    if not _hello(writer, confined):
+        sys.stderr.write("FormCAD did not start the macro; it was not run.\n")
+        return 4
     del grants
     sys.argv = [name]
     try:
