@@ -102,7 +102,7 @@ def crate_sections(offline: bool) -> List[Section]:
     for crate in crates:
         info = notices_crates.describe(crate, metadata)
         sections.append(Section("crate", crate[0], crate[1], info["licence"], info["source"], info["files"],
-                                CRATE_NOTES.get(info["state"], "")))
+                                info.get("note") or CRATE_NOTES.get(info["state"], "")))
     return sections
 
 

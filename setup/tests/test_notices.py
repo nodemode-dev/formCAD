@@ -73,3 +73,36 @@ def test_the_desktop_bundle_copies_the_notices_from_the_tree_into_the_app():
     conf = json.loads((REPO / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
     copied = {(REPO / "src-tauri" / source).resolve(): target for source, target in conf["bundle"]["resources"].items()}
     assert copied.get(NOTICES.resolve()) == "THIRD-PARTY-NOTICES.txt"
+
+
+def test_every_crate_in_the_notices_carries_a_licence_text():
+    crates = [s for s in notices.parse(NOTICES.read_text(encoding="utf-8")) if s.kind == "crate"]
+    assert crates and [f"{s.name} {s.version}" for s in crates if not s.files] == []
+
+
+def test_a_crate_filled_from_the_vendored_texts_names_its_source():
+    sections = {(s.kind, s.name): s for s in notices.parse(NOTICES.read_text(encoding="utf-8"))}
+    ndk = sections[("crate", "ndk-context")]
+    assert [name for name, _body in ndk.files] == ["LICENSE-APACHE", "LICENSE-MIT", "SOURCE.txt"]
+    assert "upstream licence file from https://github.com/rust-windowing/android-ndk-rs at " in ndk.note
+    selectors = sections[("crate", "selectors")]
+    assert "reconstructed from the SPDX MPL-2.0 text" in selectors.note
+    assert "Mozilla Public License" in selectors.files[0][1]
+
+
+def test_vendored_texts_read_the_licence_files_and_their_source(tmp_path):
+    folder = tmp_path / "demo-1.0.0"
+    folder.mkdir()
+    (folder / "LICENSE").write_text("licence text\n", encoding="utf-8")
+    (folder / "SOURCE.txt").write_text("Upstream licence files.\nRepository: https://example.invalid/demo\nRef: abc123\n",
+                                       encoding="utf-8")
+    files, note = notices.notices_crates.vendored_texts(("demo", "1.0.0"), str(tmp_path))
+    assert [name for name, _body in files] == ["LICENSE", "SOURCE.txt"]
+    assert "from https://example.invalid/demo at abc123" in note
+    assert notices.notices_crates.vendored_texts(("other", "1.0.0"), str(tmp_path)) is None
+
+
+def test_every_vendored_folder_belongs_to_a_crate_that_ships():
+    shipped = {f"{name}-{version}" for name, version in notices.notices_crates.locked_crates(notices.TAURI)}
+    folders = {p.name for p in (REPO / "setup" / "licence_texts" / "crate").iterdir() if p.is_dir()}
+    assert folders and folders <= shipped
