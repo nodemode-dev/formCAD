@@ -37,8 +37,8 @@ something outside it could get in:
   tab, the window's own token or the engine's settings reaching a program's
   environment or command line, or the terminal routes accepting a tab's or a macro's token.
 - **Scripting**: the LISP dialect, macros and Python macros reaching outside the
-  isolated process they run in, and a plug-in loading when its recorded hash does
-  not match.
+  isolated process they run in or the system sandbox around it, and a plug-in
+  loading when its recorded hash does not match.
 - **Files**: opening or importing a drawing or model (`.fcad`, DXF, SVG, STEP, IGES,
   3DM, STL, OBJ, PLY, 3MF, GLB), a node graph or a template in a way that crashes
   the engine, exhausts memory or writes outside the folder it was asked to write to.
