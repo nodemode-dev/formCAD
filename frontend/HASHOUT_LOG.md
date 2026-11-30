@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## MB1 v0.32.0 menu bar menus stay under the bar and take a 75% cap (ui/menu.ts)
+
+FORM-MENU-OVERLAP-FIX 1.2.0, section 3. `MenuBar.open` placed its menus with `PopupMenu.openAt`, the right-click routine: a menu that did not fit below its point was flipped above it and clamped to 4 px from the window top, so a menu longer than the room under the bar covered the bar. The stylesheet's `calc(100vh - var(--space-2))` cap is larger than that room, so it did not help. Submenus had the same fault in `openBeside`.
+
+Removed:
+
+```ts
+b.menu.openAt(r.left, r.bottom + 4);
+```
+
+```ts
+this.panel.scrollTop = 0;
+const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
+
+Now `MenuBar.open` calls `openUnder(x, y)`: the top is the button's bottom plus 4 and nothing moves it; `floor` keeps that edge on the menu. `menuCap(top)` is `min(75% of innerHeight, innerHeight - top - 4)`, set as the inline `max-height` while the panel is still `visibility: hidden`, before it is measured, so the menu never paints at another size first; the rest scrolls. A submenu reads its root's `floor`, takes `menuCap(floor)` before measuring and never goes above the floor; it still opens beside its row. The bar closes its menu on window resize, so the cap follows the window height.
+
 ## About FormCAD shows the third-party notices (ui/info-dialogs.ts, io/api.ts, styles/menu.css)
 
 The About dialog gains a closed "Licences and third-party notices" section. The text (about 1.5 MB) is asked of `GET /api/notices` only the first time the section opens, and is set as text into a `pre` of fixed height that already holds a loading line, so opening it moves nothing below it. A failed load says the file in the app folder holds the same text and asks again on the next open. Colours, spacing, radius and font sizes are tokens. FormCAD has no Settings > About page, so the Help menu's About dialog is the place for it.
