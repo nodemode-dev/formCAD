@@ -1,3 +1,5 @@
+import { flagMore, moreHint } from '../../ui/menu';
+
 export interface MenuEntry {
   label?: string;
   sep?: boolean;
@@ -14,6 +16,7 @@ const SUB_SLOTS = 28;
 
 class Panel {
   readonly root: HTMLElement;
+  private readonly list: HTMLElement;
   private readonly rows: HTMLButtonElement[] = [];
   private readonly labels: HTMLElement[] = [];
   private readonly arrows: HTMLElement[] = [];
@@ -25,6 +28,11 @@ class Panel {
     this.root.className = 'cv-menu cv-canvas-menu';
     this.root.setAttribute('role', 'menu');
     this.root.hidden = true;
+    this.list = document.createElement('div');
+    this.list.className = 'cv-menu-list';
+    this.list.setAttribute('role', 'none');
+    this.root.append(this.list, moreHint());
+    this.list.addEventListener('scroll', () => flagMore(this.root, this.list), { passive: true });
     for (let i = 0; i < slots; i++) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -74,7 +82,7 @@ class Panel {
         if (s) used.push(s);
       } else used.push(this.rows[i]);
     });
-    this.root.replaceChildren(...used);
+    this.list.replaceChildren(...used);
   }
 
   rowFor(entry: MenuEntry): HTMLButtonElement | null {
@@ -85,12 +93,14 @@ class Panel {
   place(x: number, y: number): void {
     this.root.style.visibility = 'hidden';
     this.root.hidden = false;
+    this.list.scrollTop = 0;
     const w = this.root.offsetWidth;
     const h = this.root.offsetHeight;
     const left = Math.max(4, Math.min(x + w <= window.innerWidth - 4 ? x : x - w, window.innerWidth - w - 4));
     const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
     this.root.style.left = `${Math.round(left)}px`;
     this.root.style.top = `${Math.round(top)}px`;
+    flagMore(this.root, this.list, true);
     this.root.style.visibility = '';
   }
 

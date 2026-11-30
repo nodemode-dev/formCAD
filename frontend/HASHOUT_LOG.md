@@ -2,6 +2,28 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## MB2 v0.32.0 the more-below hint on cut-off menus (ui/menu.ts, canvas/interact/menu.ts, styles/menu.css)
+
+FORM-MENU-OVERLAP-FIX 1.2.0, section 3a. Menus are see-through glass, so a gradient over the rows would show as a band and a mask on the scrolling panel would fade the glass, border and shadow too. The `.cv-menu` panel is now a card that does not scroll, holding `.cv-menu-list` (the rows, which scroll and carry the mask) and `.cv-menu-more` (the pill). `max-height` stays on the card. Every place that put rows on the panel or read them from it now uses the list: `setItems`, `items()`, `subTop` and each `scrollTop = 0`. The canvas right-click menu (`Panel` in `canvas/interact/menu.ts`) shares the `.cv-menu` class, so it gets the same list and pill. Nothing outside these two files reads the rows from the panel; the e2e helpers find rows by role inside `.cv-menu[role=menu]`, and the list has `role="none"`.
+
+Removed:
+
+```ts
+this.panel = el<HTMLElement>('<div class="cv-menu" role="menu" hidden></div>');
+this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.subTop) this.closeSub(); }, { passive: true });
+this.panel.replaceChildren();
+this.panel.appendChild(node);
+return Array.from(this.panel.children).filter(...);
+this.subTop = this.panel.scrollTop;
+this.panel.scrollTop = 0;
+```
+
+```ts
+this.root.replaceChildren(...used);
+```
+
+`flagMore(panel, list, instant)` sets `has-more` while rows remain below (more than 1 px). Every open calls it with `instant` just before `visibility` is cleared: `no-fade` turns the transitions off, the computed opacity is read so the state lands, and `no-fade` comes off, so a menu opens with the hint already in place and never fades in. The list's `scroll` calls it without `instant`, so the hint fades out in 160 ms at the last row and back in over 490 ms (the transition of the state being entered runs). `--menu-more` is a registered `@property` so the mask animates; with reduced motion there is no fade. `scroll-padding-block-end` keeps a row focused by the arrow keys out of the fade. In `PopupMenu` the hint runs only for menus with a floor (all of them from MB3).
+
 ## MB1 v0.32.0 menu bar menus stay under the bar and take a 75% cap (ui/menu.ts)
 
 FORM-MENU-OVERLAP-FIX 1.2.0, section 3. `MenuBar.open` placed its menus with `PopupMenu.openAt`, the right-click routine: a menu that did not fit below its point was flipped above it and clamped to 4 px from the window top, so a menu longer than the room under the bar covered the bar. The stylesheet's `calc(100vh - var(--space-2))` cap is larger than that room, so it did not help. Submenus had the same fault in `openBeside`.
