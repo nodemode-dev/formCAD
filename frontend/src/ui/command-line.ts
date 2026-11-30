@@ -3,6 +3,7 @@ import { anyDialogOpen } from './dialogs';
 import { interceptCommand } from './dialogs/intercept';
 import { el, patchList, q, setClass, setHidden, setText, store, stored } from './dom';
 import { icon } from './icons';
+import { barFloor, flagMore, menuCap, moreHint } from './menu';
 import { sysvars } from './sysvar-store';
 import { toast } from './toast';
 
@@ -54,6 +55,7 @@ export class CommandLine {
   private readonly ac: HTMLElement;
   private readonly acRows: HTMLButtonElement[] = [];
   private readonly menu: HTMLElement;
+  private readonly menuList: HTMLElement;
   private readonly recentSlots: HTMLButtonElement[] = [];
   private readonly kwSlots: HTMLButtonElement[] = [];
   private readonly lineButtons = new Map<number, HTMLButtonElement>();
@@ -135,6 +137,10 @@ export class CommandLine {
     this.menu.appendChild(el('<div class="cv-cmd-menu-sep"></div>'));
     this.copyButton = this.menuItem('Copy History', () => { void this.copyHistory(); });
     this.menuItem('Clear Command History', () => this.clearHistory());
+    this.menuList = el('<div class="cv-menu-list" role="none"></div>');
+    this.menuList.append(...Array.from(this.menu.childNodes));
+    this.menu.append(this.menuList, moreHint());
+    this.menuList.addEventListener('scroll', () => flagMore(this.menu, this.menuList), { passive: true });
     const overlay = document.getElementById('overlay-root') ?? document.body;
     overlay.append(this.pop, this.ac, this.menu);
 
@@ -575,9 +581,13 @@ export class CommandLine {
   private openMenu(x: number, y: number): void {
     this.render();
     setHidden(this.menu, false);
+    const floor = barFloor();
+    this.menu.style.maxHeight = `${menuCap(floor)}px`;
+    this.menuList.scrollTop = 0;
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
     this.menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - w - 4))}px`;
-    this.menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - h - 4))}px`;
+    this.menu.style.top = `${Math.max(floor, Math.min(y, window.innerHeight - h - 4))}px`;
+    flagMore(this.menu, this.menuList, true);
   }
 
   private closeMenu(): void {

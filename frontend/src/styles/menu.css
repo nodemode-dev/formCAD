@@ -5,6 +5,15 @@
 
 .cv-menu { position: fixed; z-index: var(--z-menu); min-width: 232px; max-width: 380px; max-height: calc(100vh - var(--space-2)); overflow-y: auto; padding: var(--space-1); border-radius: var(--radius-md); color: var(--text-primary); user-select: none; -webkit-user-select: none; }
 .cv-menu[hidden] { display: none; }
+@property --menu-more { syntax: '<number>'; inherits: false; initial-value: 0; }
+.cv-menu:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.cv-menu-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --menu-more: 0; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--menu-more))) calc(100% - min(22px, 10%))); mask-image: linear-gradient(to bottom, #000 calc(100% - min(88px, 40%)), rgb(0 0 0 / calc(1 - var(--menu-more))) calc(100% - min(22px, 10%))); transition: --menu-more 160ms ease-out; }
+.cv-menu-more { position: absolute; left: 50%; bottom: 6px; width: 56px; height: 12px; margin-left: -28px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--glass-bg); color: var(--text-secondary); pointer-events: none; opacity: 0; transition: opacity 160ms ease-out; }
+.cv-menu-more svg { width: 12px; height: 8px; }
+.has-more > .cv-menu-list { --menu-more: 1; scroll-padding-block-end: min(88px, 40%); transition-duration: 490ms; }
+.has-more > .cv-menu-more { opacity: 1; transition-duration: 490ms; }
+.no-fade > .cv-menu-list, .no-fade > .cv-menu-more { transition: none; }
+@media (prefers-reduced-motion: reduce) { .cv-menu-list, .cv-menu-more { transition: none; } }
 .cv-menu-item { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); width: 100%; height: 26px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-13); text-align: left; white-space: nowrap; cursor: pointer; }
 .cv-menu-item:hover, .cv-menu-item:focus-visible, .cv-menu-item.is-open { outline: 0; background: var(--accent-soft); }
 .cv-menu-item:disabled { color: var(--text-muted); opacity: 0.6; cursor: default; background: transparent; }

@@ -2,6 +2,14 @@
 
 Living record of decisions for the parametric part demo, newest first. Read before editing. The shim and the recorder belong to `demo/`; their decisions are in `demo/HASHOUT_LOG.md`.
 
+## P2 v0.32.0, the page bundles the dock stylesheet (vite.config.mjs)
+
+The page plugin now rewrites `/src/dock/` links as well as `/src/styles/`, so `dock.css` is bundled instead of left as a link that does not exist beside the demo. See D3 in `demo/HASHOUT_LOG.md`.
+
+```js
+.replace(/href="\/src\/styles\//g, 'href="../../frontend/src/styles/')
+```
+
 ## P1, demo 2 of 3: the Part workspace over a recorded engine (demos/part/ new)
 
 What it is. The same construction as `demo/`: the real window bundled from `frontend/` with `frontend/src/main` as the app entry, behind the shared replay shim, built to one classic deferred script so it opens from `file://`. `vite.config.mjs` is `demo/vite.config.mjs` one folder deeper, with the title "FormCAD demo: parametric part" and ports 5392 and 5492; the symbol escaping plugin is kept. Nothing in `demo/`, `frontend/` or `backend/` was edited.

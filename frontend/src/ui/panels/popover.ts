@@ -1,4 +1,5 @@
 import { el } from '../dom';
+import { barFloor } from '../menu';
 
 const open = new Set<Popover>();
 let wired = false;
@@ -38,7 +39,7 @@ export class Popover {
     const w = this.root.offsetWidth, h = this.root.offsetHeight;
     const left = Math.max(4, Math.min(r.left, window.innerWidth - w - 4));
     const below = r.bottom + 2 + h <= window.innerHeight - 4;
-    const top = below ? r.bottom + 2 : Math.max(4, r.top - h - 2);
+    const top = below ? r.bottom + 2 : Math.max(barFloor(), r.top - h - 2);
     this.root.style.left = `${left}px`;
     this.root.style.top = `${top}px`;
     this.root.style.visibility = '';

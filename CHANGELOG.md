@@ -2,7 +2,16 @@
 
 Versions follow `v*.*.*`. Dates are UTC.
 
-## 0.31.0 · 2026-11-23
+## 0.32.0 · 2026-11-30
+
+- Menus from the menu bar always open just under it and are at most three quarters of the window tall; what does not fit scrolls. Before, a menu longer than the room under the bar was moved up over the bar, to the top of the window. Their submenus keep under the bar too.
+- A menu that is cut off shows a soft fade and a small pill with a down arrow at its bottom while more rows are below. Both go at the last row and come back when you scroll up. A menu that fits shows nothing.
+- Right-click menus (the drawing, the file tabs, the Properties panel, the command line, the feature tree, the layer and layout lists) still open at the pointer, but never above the menu bar's bottom edge, take the same three-quarter limit, and the long ones show the same fade and pill. Before, a long right-click menu in a short window could cover the menu bar.
+- Python macros run in a system sandbox and reach the engine only through a pipe: sandbox-exec on macOS, Landlock and a seccomp filter on Linux where available, a restricted job object on Windows. Each run reports what was enforced. Macro paths are resolved and checked more strictly.
+- Saving over a DXF, DWG or DWT file keeps a backup of the old file.
+- Help, About FormCAD shows the licence texts of everything the app contains.
+- Agent folders: templates and the autosave and template variables stay inside the granted folders, and on Windows npm, pnpm and bun shims start their own program.
+- Labels and port names read from a document are shown as text.
 
 - FormCAD has tests. `./formCAD test` runs five layers: interface logic (vitest), the engine and the kernel and mesher workers (pytest against the real app), the app in a browser (Playwright) and the setup scripts. `./formCAD test engine` runs one layer. `docs/TESTING.md` says how to run them and what a test must do to be accepted.
 - 1,468 cases run the app and check what a user or a calling program would notice: geometry against closed forms, exported files read back by independent readers for DXF, G-code, Gerber, drill, mesh, PDF and SVG files, undo and save round trips, refusals, and what the window draws.

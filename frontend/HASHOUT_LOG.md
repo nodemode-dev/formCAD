@@ -2,6 +2,74 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## MB3 v0.32.0 right-click menus keep under the menu bar, take the cap and the hint (ui/menu.ts, canvas/interact/menu.ts, part/tree-panel.ts, ui/command-line.ts, ui/panels/popover.ts, styles/part.css, styles/cmdline.css, styles/menu.css)
+
+FORM-MENU-OVERLAP-FIX 1.2.0, section 3b. Every menu opened at a point clamped its top to 4 px from the window top, with at most the stylesheet's cap, so a long right-click menu in a short window was placed over the menu bar. They keep opening at the pointer (below and right of it, or flipped above or left), and now: `barFloor()` is the bottom of `.cv-menubar` plus 4, or 4 when the bar is not drawn (`has-native-menus`, `is-menubar-hidden`: its height is 0); the top is never above it; `menuCap(floor)` is set as the inline `max-height` before the menu is measured.
+
+- `PopupMenu.openAt` (the file tab menu, the Properties panel menu) sets `floor`, so it and its submenus also get the hint of MB2.
+- The canvas right-click menu (`Panel.place`, main menu and its side menu) gets floor and cap; the hint came with MB2.
+- The command line menu (`openMenu` in `ui/command-line.ts`, up to 8 recent commands and 5 more rows, about 420 px) gets floor, cap and hint. Its rows are wrapped once into a `.cv-menu-list` where the menu is built, the pill is added after it, and the list's `scroll` runs `flagMore`; the card `.cv-cmd-menu` no longer scrolls (`overflow: hidden`), the list is a flex column whose rows are `flex: none`, so nothing shrinks and the look is the same. The hint selectors in `styles/menu.css` are `.has-more > .cv-menu-list` and `.no-fade > ...`, no longer tied to `.cv-menu`, so this card uses them as they are.
+- The feature tree menu (`openMenu` in `part/tree-panel.ts`) gets floor and cap; `.pt-menu` scrolls past the cap (`overflow-y: auto`). It is 5 fixed rows (about 170 px), cut off only in windows under about 230 px tall, so it gets no hint.
+- `Popover.show`, used by the layer, layer manager and layout tab right-click menus at a 1 px anchor under the pointer: a flipped popover stops at the floor. Its own `max-height: 60vh` is below the 75% cap, so it is unchanged.
+
+Not changed: the graph editor menu (`graph/popups.ts`) is placed inside the graph canvas bounds, which lie under the bar; the tool rail flyout opens beside its rail button, not at a point.
+
+Removed:
+
+```ts
+const top = Math.max(4, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
+```
+
+```ts
+const top = Math.max(4, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
+```
+
+```ts
+menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - h - 4))}px`;
+this.menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - h - 4))}px`;
+const top = below ? r.bottom + 2 : Math.max(4, r.top - h - 2);
+```
+
+## MB2 v0.32.0 the more-below hint on cut-off menus (ui/menu.ts, canvas/interact/menu.ts, styles/menu.css)
+
+FORM-MENU-OVERLAP-FIX 1.2.0, section 3a. Menus are see-through glass, so a gradient over the rows would show as a band and a mask on the scrolling panel would fade the glass, border and shadow too. The `.cv-menu` panel is now a card that does not scroll, holding `.cv-menu-list` (the rows, which scroll and carry the mask) and `.cv-menu-more` (the pill). `max-height` stays on the card. Every place that put rows on the panel or read them from it now uses the list: `setItems`, `items()`, `subTop` and each `scrollTop = 0`. The canvas right-click menu (`Panel` in `canvas/interact/menu.ts`) shares the `.cv-menu` class, so it gets the same list and pill. Nothing outside these two files reads the rows from the panel; the e2e helpers find rows by role inside `.cv-menu[role=menu]`, and the list has `role="none"`.
+
+Removed:
+
+```ts
+this.panel = el<HTMLElement>('<div class="cv-menu" role="menu" hidden></div>');
+this.panel.addEventListener('scroll', () => { if (this.panel.scrollTop !== this.subTop) this.closeSub(); }, { passive: true });
+this.panel.replaceChildren();
+this.panel.appendChild(node);
+return Array.from(this.panel.children).filter(...);
+this.subTop = this.panel.scrollTop;
+this.panel.scrollTop = 0;
+```
+
+```ts
+this.root.replaceChildren(...used);
+```
+
+`flagMore(panel, list, instant)` sets `has-more` while rows remain below (more than 1 px). Every open calls it with `instant` just before `visibility` is cleared: `no-fade` turns the transitions off, the computed opacity is read so the state lands, and `no-fade` comes off, so a menu opens with the hint already in place and never fades in. The list's `scroll` calls it without `instant`, so the hint fades out in 160 ms at the last row and back in over 490 ms (the transition of the state being entered runs). `--menu-more` is a registered `@property` so the mask animates; with reduced motion there is no fade. `scroll-padding-block-end` keeps a row focused by the arrow keys out of the fade. In `PopupMenu` the hint runs only for menus with a floor (all of them from MB3).
+
+## MB1 v0.32.0 menu bar menus stay under the bar and take a 75% cap (ui/menu.ts)
+
+FORM-MENU-OVERLAP-FIX 1.2.0, section 3. `MenuBar.open` placed its menus with `PopupMenu.openAt`, the right-click routine: a menu that did not fit below its point was flipped above it and clamped to 4 px from the window top, so a menu longer than the room under the bar covered the bar. The stylesheet's `calc(100vh - var(--space-2))` cap is larger than that room, so it did not help. Submenus had the same fault in `openBeside`.
+
+Removed:
+
+```ts
+b.menu.openAt(r.left, r.bottom + 4);
+```
+
+```ts
+this.panel.scrollTop = 0;
+const w = this.panel.offsetWidth, h = this.panel.offsetHeight, pad = 4;
+const y = Math.max(pad, Math.min(row.top - pad, window.innerHeight - h - pad));
+```
+
+Now `MenuBar.open` calls `openUnder(x, y)`: the top is the button's bottom plus 4 and nothing moves it; `floor` keeps that edge on the menu. `menuCap(top)` is `min(75% of innerHeight, innerHeight - top - 4)`, set as the inline `max-height` while the panel is still `visibility: hidden`, before it is measured, so the menu never paints at another size first; the rest scrolls. A submenu reads its root's `floor`, takes `menuCap(floor)` before measuring and never goes above the floor; it still opens beside its row. The bar closes its menu on window resize, so the cap follows the window height.
+
 ## About FormCAD shows the third-party notices (ui/info-dialogs.ts, io/api.ts, styles/menu.css)
 
 The About dialog gains a closed "Licences and third-party notices" section. The text (about 1.5 MB) is asked of `GET /api/notices` only the first time the section opens, and is set as text into a `pre` of fixed height that already holds a loading line, so opening it moves nothing below it. A failed load says the file in the app folder holds the same text and asks again on the next open. Colours, spacing, radius and font sizes are tokens. FormCAD has no Settings > About page, so the Help menu's About dialog is the place for it.

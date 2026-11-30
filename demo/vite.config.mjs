@@ -19,7 +19,7 @@ const appShell = () => ({
     return readFileSync(appPage, 'utf8')
       .replace('<script type="module" src="/src/main.ts"></script>', '<script type="module" src="./src/main.ts"></script>')
       .replace(/\s*<link rel="(?:icon|apple-touch-icon|preload)"[^>]*>/g, '')
-      .replace(/href="\/src\/styles\//g, 'href="../frontend/src/styles/')
+      .replace(/href="\/src\/(styles|dock)\//g, 'href="../frontend/src/$1/')
       .replace(/<title>[^<]*<\/title>/, '<title>FormCAD demo: 2D drafting</title>\n  <link rel="icon" href="favicon.png" type="image/png">');
   },
 });
