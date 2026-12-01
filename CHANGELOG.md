@@ -2,6 +2,12 @@
 
 Versions follow `v*.*.*`. Dates are UTC.
 
+## 0.32.1 · 2026-11-30
+
+A small fix release for Windows. 0.32.0 was never published, so this release also carries everything listed under 0.32.0 below.
+
+- On Windows the app builds again. The step that packs the engine stopped with "unrecognized arguments", because the licence notices file and the option after it ran together into one argument.
+
 ## 0.32.0 · 2026-11-30
 
 - Menus from the menu bar always open just under it and are at most three quarters of the window tall; what does not fit scrolls. Before, a menu longer than the room under the bar was moved up over the bar, to the top of the window. Their submenus keep under the bar too.
