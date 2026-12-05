@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://formai.studio/"><b>Download FormCAD on formai.studio</b></a> ·
+  <a href="https://formai.tools/"><b>Download FormCAD on formai.tools</b></a> ·
   <a href="#run-it-from-source">Run it from source</a>
 </p>
 
@@ -125,9 +125,9 @@ Nothing else is sent. The engine listens on 127.0.0.1 only.
 
 | Platform | Download | Release |
 |---|---|---|
-| macOS | [Download FormCAD for macOS](https://formai.studio/get/formcad/macos) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
-| Windows | [Download FormCAD for Windows](https://formai.studio/get/formcad/windows) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
-| Linux | [Download FormCAD for Linux](https://formai.studio/get/formcad/linux) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
+| macOS | [Download FormCAD for macOS](https://formai.tools/get/formcad/macos) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
+| Windows | [Download FormCAD for Windows](https://formai.tools/get/formcad/windows) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
+| Linux | [Download FormCAD for Linux](https://formai.tools/get/formcad/linux) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
 
 All FormCAD builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
