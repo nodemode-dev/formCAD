@@ -17,6 +17,7 @@ KEY_FILE = "agents.key"
 PROFILE_HEADER = "x-formcad-mcp-profile"
 AGENT_HEADER = "x-formcad-agent"
 ASK_SECONDS = 90.0
+MAX_PATH_LINES = 6
 OFFERS = ["deny", "once", "always"]
 PATHLIKE = re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
 RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
@@ -144,7 +145,10 @@ def describe_args(args: dict) -> list:
         return []
     paths = {k: v for k, v in given.items() if PATHLIKE.search(str(k))}
     rest = {k: v for k, v in given.items() if k not in paths}
-    lines = ["Arguments the agent sent:"] + ["%s: %s" % (k, plain(v)[:1000]) for k, v in paths.items()]
+    shown = list(paths.items())[:MAX_PATH_LINES]
+    lines = ["Arguments the agent sent:"] + ["%s: %s" % (plain(str(k))[1:-1][:60], plain(v)[:1000]) for k, v in shown]
+    if len(paths) > MAX_PATH_LINES:
+        lines.append("%d more file or folder arguments not shown" % (len(paths) - MAX_PATH_LINES))
     if rest:
         text = plain(rest)
         lines.append(text if len(text) <= 240 else "%s... (%d more characters not shown)" % (text[:240], len(text) - 240))
