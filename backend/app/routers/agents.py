@@ -7,7 +7,7 @@ from app.automation import agents
 
 router = APIRouter(tags=["agents"])
 WINDOW_ONLY = "Only the FormCAD window can change who may act on your drawings or answer an agent's request."
-CLAIMED = "The window key was already given to a FormCAD window. Restart FormCAD to give it to this one."
+HEADLESS = "FormCAD is running without its window, so there is no window to answer agents."
 
 
 class AgentSettings(BaseModel):
@@ -42,7 +42,7 @@ def window_key(request: Request) -> dict:
         raise HTTPException(403, WINDOW_ONLY)
     key = agents.claim_window_key()
     if key is None:
-        raise HTTPException(409, CLAIMED)
+        raise HTTPException(409, HEADLESS)
     return {"key": key, "header": agents.WINDOW_HEADER}
 
 

@@ -74,12 +74,29 @@ async function key(): Promise<string | null> {
   return windowKey;
 }
 
+function forgetKey(): void {
+  windowKey = null;
+  try { sessionStorage.removeItem(KEY_STORE); } catch { /* nothing kept */ }
+}
+
+async function asWindow<T>(run: (k: string | null) => Promise<T>, stale: (out: T) => boolean): Promise<T> {
+  const held = await key();
+  try {
+    const out = await run(held);
+    if (!held || !stale(out)) return out;
+  } catch (err) {
+    if (!held || !(err instanceof ApiError && err.status === 403)) throw err;
+  }
+  forgetKey();
+  return run(await key());
+}
+
 export const agentsApi = {
-  get: async (): Promise<AgentsState> => send('GET', BASE, undefined, await key()),
-  set: async (patch: AgentsPatch): Promise<AgentsState> => send('PUT', BASE, patch, await key()),
+  get: (): Promise<AgentsState> => asWindow((k) => send<AgentsState>('GET', BASE, undefined, k), (out) => out.requests === undefined),
+  set: (patch: AgentsPatch): Promise<AgentsState> => asWindow((k) => send<AgentsState>('PUT', BASE, patch, k), () => false),
   answer: async (id: string, answer: ConsentChoice): Promise<void> => {
     try {
-      await send('POST', `${BASE}/consent/${encodeURIComponent(id)}`, { answer }, await key());
+      await asWindow((k) => send('POST', `${BASE}/consent/${encodeURIComponent(id)}`, { answer }, k), () => false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) return;
       throw err;

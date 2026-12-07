@@ -38,23 +38,25 @@ _waiting: dict[str, dict] = {}
 HEADLESS = {"on": False}
 WINDOW_HEADER = "x-formcad-window"
 RANK = {"restricted": 0, "standard": 1, "full": 2}
-_window = {"digest": None}
+WINDOW_KEYS_KEPT = 16
+_window = {"digests": []}
 
 
 def claim_window_key() -> str | None:
+    if HEADLESS["on"]:
+        return None
+    key = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(key.encode("utf-8")).digest()
     with _lock:
-        if _window["digest"] is not None:
-            return None
-        key = secrets.token_urlsafe(32)
-        _window["digest"] = hashlib.sha256(key.encode("utf-8")).digest()
-        return key
+        _window["digests"] = [*_window["digests"], digest][-WINDOW_KEYS_KEPT:]
+    return key
 
 
 def window_ok(given: str | None) -> bool:
-    digest = _window["digest"]
-    if not given or digest is None:
+    if not given:
         return False
-    return hmac.compare_digest(hashlib.sha256(given.encode("utf-8")).digest(), digest)
+    digest = hashlib.sha256(given.encode("utf-8")).digest()
+    return any(hmac.compare_digest(digest, kept) for kept in _window["digests"])
 
 
 class SettingError(ValueError):
