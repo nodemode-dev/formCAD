@@ -192,5 +192,6 @@ export interface CanvasApi {
   marked(): number;
   barFor(h: Handle): ConstraintBar | null;
   stats():{ items: number; chunks: number; builds: number; frames: number };
+  snapshot(): HTMLCanvasElement[];
   on<K extends keyof CanvasEvents>(event: K, fn: (e: CanvasEvents[K]) => void): () => void;
 }

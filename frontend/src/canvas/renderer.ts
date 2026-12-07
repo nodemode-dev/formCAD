@@ -201,6 +201,14 @@ export class Renderer implements CanvasApi {
     this.markAll();
   }
 
+  snapshot(): HTMLCanvasElement[] {
+    this.dirtyBg = true;
+    this.dirtyScene = true;
+    this.dirtyTop = true;
+    this.runFrame();
+    return [this.bg, this.main, this.top];
+  }
+
   private markAll(): void {
     this.dirtyBg = true;
     this.dirtyScene = true;

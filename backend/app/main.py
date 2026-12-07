@@ -22,6 +22,7 @@ ROUTERS = [
     ("app.routers.system", "/api"),
     ("app.routers.kernel", "/api/kernel"),
     ("app.routers.events", "/api"),
+    ("app.routers.window", "/api"),
     ("app.routers.docs", "/api/docs"),
     ("app.routers.display", "/api/docs"),
     ("app.routers.commands", "/api/commands"),

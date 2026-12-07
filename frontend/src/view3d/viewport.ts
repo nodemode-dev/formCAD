@@ -720,6 +720,11 @@ export class Viewport3D {
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderNow(); });
   }
 
+  snapshot(): HTMLCanvasElement {
+    this.renderNow(true);
+    return this.canvas;
+  }
+
   renderNow(force = false): void {
     if (!this.isActive && !force) return;
     const t0 = performance.now();

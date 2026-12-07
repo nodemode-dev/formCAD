@@ -29,5 +29,6 @@ import './p15/register';
 import './an1/register';
 import './render/register';
 import './agent-dock';
+import './agent-window';
 
 void startLanguage().finally(() => { startApp(); startPageTranslator(); });
