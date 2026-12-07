@@ -6,6 +6,7 @@ import { docStore } from '../ui/doc-store';
 import { el, q, setClass, setDisabled, setTitle } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
+import { MODEL, serves } from '../ui/panel-gate';
 import { toast } from '../ui/toast';
 import { onView3d, view3d } from '../view3d/mount';
 import { part } from './api';
@@ -100,9 +101,9 @@ function autoEnter(): void {
     const id = docStore.activeId;
     const c = view3d();
     const tree = partStore.tree;
-    if (!id || !c || !tree || seen.has(id)) return;
+    if (!id || !c || (serves(MODEL) && !tree) || seen.has(id)) return;
     seen.add(id);
-    let wanted = tree.features.length > 0;
+    let wanted = (tree?.features.length ?? 0) > 0;
     if (!wanted) {
       try { wanted = (await part.bodies(id)).some((b) => (b.summary.solids ?? 0) > 0); } catch { wanted = false; }
       if (docStore.activeId !== id) return;
