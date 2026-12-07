@@ -2,6 +2,16 @@
 
 Versions follow `v*.*.*`. Dates are UTC.
 
+## 0.32.2 · 2026-12-07
+
+- A drawing that holds solids, such as an imported STEP file, opens in the 3D view. Before, its solids never reached the canvas.
+- Agents connected over MCP can see what you see. New tools return the window's state and a picture of it, render the 3D bodies without a window, read any of the engine's document views as data, list bodies, interference, the feature tree, the assembly, faces and edges with lasting ids, sixteen checks, and what changed since a revision. Import notes, units and warnings come back with every answer that describes a document.
+- Every MCP tool has a title and says whether it only reads, can be undone, is safe to repeat and reaches the network.
+- An agent outside FormCAD now asks before it changes anything. A question in the window names the agent and what it wants to do, with its arguments: Deny, Allow once, or Always allow. Reading never asks, and agent tabs inside FormCAD are not asked.
+- Settings, Agents, Permissions: choose whether outside agents are asked each time, allowed or blocked, which tools they are offered (Standard, Full or Restricted, which keeps files and folders out of their reach), and what happens when no window is open.
+- Agent activity, a new tab beside the terminals in the dock, lists every agent call with its time, the agent, the tool and how long it took. Refused calls show the reason the agent was given.
+- Agents and macros reading through the engine keep their own limits on every internal route, so they cannot reach a view that names files or folders.
+
 ## 0.32.1 · 2026-11-30
 
 A small fix release for Windows. 0.32.0 was never published, so this release also carries everything listed under 0.32.0 below.
