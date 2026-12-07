@@ -22,8 +22,19 @@ def _token() -> str:
     return guard.TOKEN
 
 
+def _as_caller(app, caller: str, files: tuple):
+    async def run(scope, receive, send):
+        if scope.get("type") == "http":
+            scope = dict(scope, formcad_caller=caller, formcad_files=files)
+        await app(scope, receive, send)
+
+    return run
+
+
 async def _send(method: str, path: str, params: dict | None, body) -> httpx.Response:
-    transport = httpx.ASGITransport(app=_app())
+    from app.core import guard
+
+    transport = httpx.ASGITransport(app=_as_caller(_app(), guard.CALLER.get(), guard.FILES.get()))
     async with httpx.AsyncClient(transport=transport, base_url=HOST, timeout=300.0) as client:
         return await client.request(method, path, params=params or None, json=body, headers={"X-FormCAD-Token": _token()})
 
