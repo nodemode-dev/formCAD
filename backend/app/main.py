@@ -89,6 +89,7 @@ ROUTERS = [
     ("app.routers.toolbox", "/api"),
     ("app.routers.inspection", "/api/docs"),
     ("app.routers.automation", "/api/automation"),
+    ("app.routers.agents", "/api/automation"),
     ("app.routers.terminal", "/api"),
     ("app.demos.router", "/api/demos"),
     ("app.routers.mcp", ""),

@@ -16,15 +16,21 @@ def _emit(out, text: str) -> None:
 
 
 def serve_headless(mode: str = "all") -> int:
+    from app.automation import agents
     from app.automation.mcp import Server
 
     out = sys.stdout
     sys.stdout = sys.stderr
+    agents.HEADLESS["on"] = True
     server = Server(mode)
     for line in sys.stdin:
         line = line.strip()
         if not line:
             continue
+        try:
+            server.client = client_name(json.loads(line)) or server.client
+        except ValueError:
+            pass
         reply = server.handle_text(line)
         if reply is not None:
             _emit(out, reply)
@@ -62,13 +68,22 @@ def _error(rid, code: int, message: str) -> str:
     return json.dumps({"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": message}})
 
 
-def forward(url: str, token: str, text: str, version: str = "") -> tuple[str | None, bool]:
+def client_name(msg) -> str:
+    params = msg.get("params") if isinstance(msg, dict) and msg.get("method") == "initialize" else None
+    info = params.get("clientInfo") if isinstance(params, dict) else None
+    name = info.get("name") if isinstance(info, dict) else None
+    return "".join(c for c in name if c.isprintable())[:80].strip() if isinstance(name, str) else ""
+
+
+def forward(url: str, token: str, text: str, version: str = "", agent: str = "") -> tuple[str | None, bool]:
     req = urllib.request.Request(url + "/mcp", data=text.encode("utf-8"), method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("Accept", "application/json")
     req.add_header("X-FormCAD-Token", token)
     if version:
         req.add_header("MCP-Protocol-Version", version)
+    if agent and agent.isascii():
+        req.add_header("X-FormCAD-Agent", agent)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
             body = res.read().decode("utf-8")
@@ -90,6 +105,7 @@ def serve_bridge(connect: str = "") -> int:
     out = sys.stdout
     sys.stdout = sys.stderr
     version = ""
+    agent = ""
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -109,7 +125,8 @@ def serve_bridge(connect: str = "") -> int:
             continue
         if method == "initialize" and isinstance(msg.get("params"), dict):
             version = str(msg["params"].get("protocolVersion", ""))
-        body, ok = forward(url, token, line, version)
+            agent = client_name(msg) or agent
+        body, ok = forward(url, token, line, version, agent)
         if rid is None:
             continue
         if ok:

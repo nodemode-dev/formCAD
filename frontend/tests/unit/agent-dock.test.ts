@@ -107,7 +107,7 @@ describe('the agent dock tabs', () => {
     return { dock, sent };
   }
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
-  const titles = (dock: { root: HTMLElement }): string[] => [...dock.root.querySelectorAll('.ft-dock-tab .ft-dock-tab-title')].map((n) => n.textContent ?? '');
+  const titles = (dock: { root: HTMLElement }): string[] => [...dock.root.querySelectorAll('.ft-dock-tab:not(.is-app) .ft-dock-tab-title')].map((n) => n.textContent ?? '');
 
   it('opening the dock starts one shell tab, showing an agent adds its tab in front, and switching back selects the shell', async () => {
     const { dock } = await mounted();
