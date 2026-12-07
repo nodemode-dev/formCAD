@@ -28,13 +28,16 @@ async def _send(method: str, path: str, params: dict | None, body) -> httpx.Resp
         return await client.request(method, path, params=params or None, json=body, headers={"X-FormCAD-Token": _token()})
 
 
-AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video"})
+AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video", "export", "import", "link", "materiallib", "save", "saveas", "save-check", "plot", "3dm"})
+PATHLIKE = re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
 
 
-def permitted(method: str, path: str) -> bool:
+def permitted(method: str, path: str, params: dict | None = None) -> bool:
     from app.core import guard
 
     who = guard.CALLER.get()
+    if who and any(PATHLIKE.search(str(k)) for k in (params or {})):
+        return False
     if who == "macro":
         return guard._macro_route_ok(path, method)
     if who == "agent":
@@ -44,8 +47,10 @@ def permitted(method: str, path: str) -> bool:
 
 
 def call(method: str, path: str, params: dict | None = None, body=None) -> httpx.Response:
-    if not permitted(method, path):
-        raise OpError("%s names files and folders, so it is not open to agents or macros; a person can read it in the window." % path.split("/", 4)[-1])
+    if not permitted(method, path, None) or not permitted(method, path, params):
+        if permitted(method, path, None):
+            raise OpError("A query parameter that names a file or folder is not open to agents or macros.")
+        raise OpError("%s names files or folders, so it is not open to agents or macros; a person can read it in the window." % path.split("/", 4)[-1])
     return anyio.run(_send, method, path, params, body)
 
 
