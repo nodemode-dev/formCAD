@@ -107,7 +107,7 @@ describe('the agent dock tabs', () => {
     return { dock, sent };
   }
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
-  const titles = (dock: { root: HTMLElement }): string[] => [...dock.root.querySelectorAll('.ft-dock-tab .ft-dock-tab-title')].map((n) => n.textContent ?? '');
+  const titles = (dock: { root: HTMLElement }): string[] => [...dock.root.querySelectorAll('.ft-dock-tab:not(.is-app) .ft-dock-tab-title')].map((n) => n.textContent ?? '');
 
   it('opening the dock starts one shell tab, showing an agent adds its tab in front, and switching back selects the shell', async () => {
     const { dock } = await mounted();
@@ -160,6 +160,91 @@ describe('the agent dock tabs', () => {
     dock.toggle(true);
     await settle();
     expect(readState(store, 'formCAD.agentDock', undefined, { h: 280, w: 440 }).open).toBe(true);
+  });
+});
+
+describe('outside agents asking in the window', () => {
+  const ask = (id: string) => ({ id, agent: 'codex', what: 'draw a line', offers: ['deny', 'once', 'always'] as const, always: 'all' as const, expires: Date.now() + 60000, escape: 'deny' as const });
+  const flush = async (): Promise<void> => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+  it('shows again the questions the engine is still waiting on and takes one away when the engine says it is gone', async () => {
+    const a = await adapter();
+    const { events } = await import('../../src/io/events');
+    engine((method, url) => (method === 'GET' && url === '/api/automation/agents'
+      ? jsonResponse(200, { choice: 'ask', changedOutside: false, profile: 'standard', headless: 'allow', requests: [ask('r1')] })
+      : jsonResponse(404, { detail: 'Not Found' })));
+    const added: string[] = [];
+    const gone: string[] = [];
+    a.consent?.subscribe((r) => added.push(r.id), (id) => gone.push(id));
+    await flush();
+    expect(added).toEqual(['r1']);
+    events.inject({ type: 'consent', event: 'asked', request: ask('r2') });
+    events.inject({ type: 'consent', event: 'withdrawn', id: 'r1' });
+    events.inject({ type: 'consent', event: 'answered', id: 'r2', answer: 'once', choice: 'ask' });
+    expect(added).toEqual(['r1', 'r2']);
+    expect(gone).toEqual(['r1', 'r2']);
+  });
+
+  it('answering a question the engine no longer waits on is not an error, and the answer goes in the body', async () => {
+    const a = await adapter();
+    const sent = engine(() => jsonResponse(404, { detail: 'That request is no longer waiting' }));
+    await expect(a.consent?.answer('r9', 'deny')).resolves.toBeUndefined();
+    expect(sent[0]).toMatchObject({ method: 'POST', url: '/api/automation/agents/consent/r9', body: { answer: 'deny' } });
+  });
+
+  it('the standing choice reads the engine and a change is sent as the choice alone', async () => {
+    const a = await adapter();
+    const sent = engine((method) => jsonResponse(200, { choice: method === 'PUT' ? 'blocked' : 'allowed', changedOutside: true, profile: 'full', headless: 'refuse', requests: [] }));
+    expect(await a.storedChoice?.get()).toEqual({ value: 'allowed', changedOutside: true });
+    await a.storedChoice?.set('blocked');
+    expect(sent[1]).toMatchObject({ method: 'PUT', url: '/api/automation/agents', body: { choice: 'blocked' } });
+  });
+});
+
+describe('the agent activity tab', () => {
+  const call = (over: Partial<{ source: 'outside' | 'tab'; ok: boolean; note: string; ms: number }> = {}) => ({ type: 'agenttraffic' as const, source: 'outside' as const, client: 'codex', name: 'formcad_draw', title: 'Draw', ok: true, ms: 12, at: Date.UTC(2026, 0, 1, 9, 5, 7), ...over });
+
+  it('lists calls made before it was opened, marks a refusal with its reason, and clearing empties it', async () => {
+    const a = await adapter();
+    const { events } = await import('../../src/io/events');
+    events.inject(call());
+    events.inject(call({ source: 'tab', ok: false, note: 'Outside agents are blocked.', ms: 3 }));
+    const host = document.createElement('div');
+    document.body.append(host);
+    const tab = a.tabs().own?.find((x) => x.id === 'activity');
+    tab?.mount(host);
+    const rows = [...host.querySelectorAll('.aa-row')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelector('.aa-ms')?.textContent).toBe('12 ms');
+    expect(rows[1].classList.contains('is-bad')).toBe(true);
+    expect(rows[1].querySelector('.aa-ms')?.textContent).toBe('refused');
+    expect(rows[1].querySelector('.aa-note')?.textContent).toBe('Outside agents are blocked.');
+    expect(host.querySelector('.aa-count')?.textContent).toBe('2 calls');
+    host.querySelector<HTMLButtonElement>('.aa-clear')?.click();
+    expect(host.querySelectorAll('.aa-row')).toHaveLength(0);
+    expect((host.querySelector('.aa-empty') as HTMLElement).hidden).toBe(false);
+  });
+
+  it('keeps only the latest 500 calls', async () => {
+    const a = await adapter();
+    const { events } = await import('../../src/io/events');
+    for (let i = 0; i < 520; i++) events.inject(call({ ms: i }));
+    const host = document.createElement('div');
+    a.tabs().own?.find((x) => x.id === 'activity')?.mount(host);
+    const rows = host.querySelectorAll('.aa-row');
+    expect(rows).toHaveLength(500);
+    expect(rows[0].querySelector('.aa-ms')?.textContent).toBe('20 ms');
+  });
+
+  it('hiding a source is remembered for the next time the tab opens', async () => {
+    const a = await adapter();
+    const host = document.createElement('div');
+    a.tabs().own?.find((x) => x.id === 'activity')?.mount(host);
+    host.querySelector<HTMLButtonElement>('.aa-filter.is-tab')?.click();
+    const again = document.createElement('div');
+    a.tabs().own?.find((x) => x.id === 'activity')?.mount(again);
+    expect(again.querySelector('.aa-filter.is-tab')?.getAttribute('aria-pressed')).toBe('false');
+    expect(again.querySelector('.aa')?.classList.contains('hide-tab')).toBe(true);
   });
 });
 

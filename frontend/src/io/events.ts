@@ -1,4 +1,6 @@
+import type { ConsentRequest } from '../dock/adapter';
 import { token, type DocSummary, type KernelStatus } from './api';
+import type { AgentsChoice, AgentsHeadless, AgentsProfile } from './api-agents';
 
 export interface DocEvent { type: 'doc'; id: string; rev: number; [key: string]: unknown }
 export interface DocsEvent { type: 'docs'; docs?: DocSummary[]; [key: string]: unknown }
@@ -24,12 +26,20 @@ export interface PcbJobEvent { type: 'pcbjob'; id: string; command?: string; sta
 
 export interface WindowEvent { type: 'window'; request: 'state' | 'capture'; rid: string; target?: 'auto' | '3d' | '2d'; size?: number; [key: string]: unknown }
 
-export type EngineEvent =DocEvent | DocsEvent | SysvarEvent | KernelEvent | JobEvent | GraphEvent | MeshJobEvent | MotionEvent | CamEvent | AdditiveEvent | SimJobEvent | TopoJobEvent | PcbJobEvent | WindowEvent;
+export type ConsentEvent =
+  | { type: 'consent'; event: 'asked'; request: ConsentRequest }
+  | { type: 'consent'; event: 'withdrawn'; id: string }
+  | { type: 'consent'; event: 'answered'; id: string; answer: string; choice: string }
+  | { type: 'consent'; event: 'choice'; choice: AgentsChoice; profile: AgentsProfile; headless: AgentsHeadless; changedOutside: boolean };
+
+export interface AgentTrafficEvent { type: 'agenttraffic'; source: 'outside' | 'tab'; client: string; name: string; title: string; ok: boolean; ms: number; at: number; note?: string }
+
+export type EngineEvent =DocEvent | DocsEvent | SysvarEvent | KernelEvent | JobEvent | GraphEvent | MeshJobEvent | MotionEvent | CamEvent | AdditiveEvent | SimJobEvent | TopoJobEvent | PcbJobEvent | WindowEvent | ConsentEvent | AgentTrafficEvent;
 export type EventType = EngineEvent['type'];
 export type EventOf<T extends EventType> = Extract<EngineEvent, { type: T }>;
 export type LinkState = 'idle' | 'connecting' | 'open' | 'closed';
 
-const EVENT_TYPES: ReadonlySet<string> = new Set(['doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob', 'window']);
+const EVENT_TYPES: ReadonlySet<string> = new Set(['doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob', 'window', 'consent', 'agenttraffic']);
 const BACKOFF_MIN = 500;
 const BACKOFF_MAX = 10000;
 
