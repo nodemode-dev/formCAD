@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## formcad_display_list names the bodies it leaves out · v0.32.2 (app/automation/mcp.py, app/automation/ops.py)
+
+Issue #31. A STEP file opened through `open_foreign` is a `drawing` document; its solids are `solidbody` entities, which have no 2D display builder and are drawn only by the 3D view from `/scene`. `formcad_display_list` therefore answered 0 items and null extents for a file holding valid solids, which an agent read as success. It now adds `bodies_3d` (per kind, `solidbody` and `meshbody`: count and visible) and a `note` when the model space holds any; a drawing without bodies answers exactly as before. Layout spaces are not counted, since bodies live in model space. The 2D list itself is unchanged: drawing solids on the 2D canvas would be a second renderer for what the 3D view already does.
+
+Checked: `bracket.step` from `fixtures/` gives 0 items, `bodies_3d.solidbody.count` 1, matching `GET /bodies`; a drawing with one typed LINE gives no `bodies_3d` and no note.
+
 ## The engine serves the third-party notices (app/routers/system.py, app/core/config.py, formcad_engine.py, tests/core/test_notices.py)
 
 `GET /api/notices` answers `THIRD-PARTY-NOTICES.txt` as plain text, behind the session key like every window route, with `Cache-Control: no-store`. `config.notices_path()` is the copy inside a frozen engine (`_MEIPASS`) and the repository root otherwise. A missing file answers 404 "not in this build", never an invented text; a file over 16 MiB answers 500. `--selfcheck` reports `notices_bundled` and fails for a frozen engine without the file. `setup/HASHOUT_LOG.md` says how the file is made.

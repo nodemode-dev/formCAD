@@ -256,6 +256,21 @@ def display_list(doc, space: str = "model") -> str:
             raise OpError("No such space.")
 
 
+def body_counts(doc, space: str = "model") -> dict:
+    if str(space or "model").casefold() != "model":
+        return {}
+    out: dict = {}
+    with doc.lock:
+        d = doc.drawing
+        for e in d.entities():
+            if e.kind not in ("solidbody", "meshbody"):
+                continue
+            row = out.setdefault(e.kind, {"count": 0, "visible": 0})
+            row["count"] += 1
+            row["visible"] += 1 if d.visible(e) else 0
+    return out
+
+
 def checked_output(path: str, allowed: tuple) -> str:
     full = os.path.abspath(os.path.expanduser(str(path or "").strip()))
     if not path or os.path.isdir(full):
