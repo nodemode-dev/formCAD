@@ -215,7 +215,15 @@ def summary(doc) -> dict:
                 "currentLayer": d.current_layer(),
             }
         )
+        notes = import_notes(doc)
+        if notes:
+            info["import_notes"] = notes
         return info
+
+
+def import_notes(doc) -> dict | None:
+    notes = getattr(doc, "import_notes", None)
+    return notes if notes else None
 
 
 def selection(doc) -> list:

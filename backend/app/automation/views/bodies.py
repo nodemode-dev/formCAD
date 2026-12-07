@@ -34,6 +34,9 @@ def listing(doc, handles=None, mass: bool = False, density: float | None = None)
         missing = sorted(wanted - {r["handle"] for r in rows})
         raise OpError("No body has handle %s." % ", ".join(str(h) for h in missing))
     out = {"rev": doc.rev, "mm_per_unit": unit, "count": len(rows), "bodies": rows}
+    notes = ops.import_notes(doc)
+    if notes:
+        out["import_notes"] = notes
     if mass:
         solids = [e for e in ents if e.kind == "solidbody"]
         if len(solids) > MAX_MASS:

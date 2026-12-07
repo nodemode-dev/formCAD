@@ -102,7 +102,14 @@ def t_list_commands(a):
 def t_list_documents(a):
     from app.doc.service import service
 
-    return _result({"documents": service.summaries(), "active": service.active_id})
+    docs = []
+    for s in service.summaries():
+        try:
+            notes = ops.import_notes(service.get(s["id"]))
+        except Exception:
+            notes = None
+        docs.append(dict(s, import_notes=notes) if notes else s)
+    return _result({"documents": docs, "active": service.active_id})
 
 
 def t_new_document(a):
