@@ -1,0 +1,99 @@
+import json
+import re
+
+import anyio
+import httpx
+
+from app.automation.ops import OpError
+
+HOST = "http://127.0.0.1"
+DOC_ROUTE = re.compile(r"^/api/docs/\{doc_id\}(/.*)?$")
+
+
+def _app():
+    from app.main import app
+
+    return app
+
+
+def _token() -> str:
+    from app.core import guard
+
+    return guard.TOKEN
+
+
+def _as_caller(app, caller: str, files: tuple):
+    async def run(scope, receive, send):
+        if scope.get("type") == "http":
+            scope = dict(scope, formcad_caller=caller, formcad_files=files)
+        await app(scope, receive, send)
+
+    return run
+
+
+async def _send(method: str, path: str, params: dict | None, body) -> httpx.Response:
+    from app.core import guard
+
+    transport = httpx.ASGITransport(app=_as_caller(_app(), guard.CALLER.get(), guard.FILES.get()))
+    async with httpx.AsyncClient(transport=transport, base_url=HOST, timeout=300.0) as client:
+        return await client.request(method, path, params=params or None, json=body, headers={"X-FormCAD-Token": _token()})
+
+
+AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video", "export", "import", "link", "materiallib", "save", "saveas", "save-check", "plot", "3dm"})
+PATHLIKE = re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
+
+
+def permitted(method: str, path: str, params: dict | None = None) -> bool:
+    from app.core import guard
+
+    who = guard.CALLER.get()
+    if who and any(PATHLIKE.search(str(k)) for k in (params or {})):
+        return False
+    if who == "macro":
+        return guard._macro_route_ok(path, method)
+    if who == "agent":
+        parts = [p for p in path.split("/") if p]
+        return not any(p in AGENT_DENIED for p in parts[3:])
+    return True
+
+
+def call(method: str, path: str, params: dict | None = None, body=None) -> httpx.Response:
+    if not permitted(method, path, None) or not permitted(method, path, params):
+        if permitted(method, path, None):
+            raise OpError("A query parameter that names a file or folder is not open to agents or macros.")
+        raise OpError("%s names files or folders, so it is not open to agents or macros; a person can read it in the window." % path.split("/", 4)[-1])
+    return anyio.run(_send, method, path, params, body)
+
+
+def detail(res: httpx.Response) -> str:
+    try:
+        found = res.json()
+        if isinstance(found, dict) and "detail" in found:
+            return str(found["detail"])
+    except ValueError:
+        pass
+    return res.text[:2000] or "The engine answered %d." % res.status_code
+
+
+def json_of(method: str, path: str, params: dict | None = None, body=None):
+    res = call(method, path, params, body)
+    if res.status_code >= 400:
+        raise OpError(detail(res))
+    if not res.headers.get("content-type", "").startswith("application/json"):
+        raise OpError("The route answered %s, not JSON." % (res.headers.get("content-type") or "no content type"))
+    return res.json()
+
+
+def doc_routes() -> list:
+    out = []
+    for path, methods in (_app().openapi().get("paths") or {}).items():
+        if "get" not in methods:
+            continue
+        m = DOC_ROUTE.match(path)
+        if m:
+            out.append((m.group(1) or "/").lstrip("/"))
+    return sorted(set(out))
+
+
+def pretty(value) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)

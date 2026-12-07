@@ -215,7 +215,15 @@ def summary(doc) -> dict:
                 "currentLayer": d.current_layer(),
             }
         )
+        notes = import_notes(doc)
+        if notes:
+            info["import_notes"] = notes
         return info
+
+
+def import_notes(doc) -> dict | None:
+    notes = getattr(doc, "import_notes", None)
+    return notes if notes else None
 
 
 def selection(doc) -> list:
@@ -254,6 +262,21 @@ def display_list(doc, space: str = "model") -> str:
             return display.build(doc, None, space)
         except display.NoSuchSpace:
             raise OpError("No such space.")
+
+
+def body_counts(doc, space: str = "model") -> dict:
+    if str(space or "model").casefold() != "model":
+        return {}
+    out: dict = {}
+    with doc.lock:
+        d = doc.drawing
+        for e in d.entities():
+            if e.kind not in ("solidbody", "meshbody"):
+                continue
+            row = out.setdefault(e.kind, {"count": 0, "visible": 0})
+            row["count"] += 1
+            row["visible"] += 1 if d.visible(e) else 0
+    return out
 
 
 def checked_output(path: str, allowed: tuple) -> str:

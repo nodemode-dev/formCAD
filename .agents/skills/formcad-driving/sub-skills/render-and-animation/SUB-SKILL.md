@@ -12,6 +12,8 @@ Be exact about the boundary: the path-traced render mode, appearances, environme
 | Wanted | Tool | Notes |
 | --- | --- | --- |
 | A picture of the drawing | `formcad_render` | A PNG of the 2D display list, optionally a model-space `window` [x1, y1, x2, y2] and a `size` in pixels. It is a drafting image, not a shaded or path-traced one. |
+| A shaded picture of the 3D bodies | `formcad_render_3d` | Orthographic, from `view` (iso, front, top, right and the rest) or any `direction`; `style` shaded_edges, shaded or wireframe; an optional `section` plane. No window needed. It checks shape, not appearance. |
+| What the window shows | `formcad_window_capture` | A PNG of the window's 3D view or 2D canvas at its own camera and display mode. Needs a FormCAD window; `formcad_window_state` reads its camera, tab and mode. |
 | The plot as an image | `cmd_preview` | The current layout as it would plot. |
 | A PDF, PNG or SVG file | `formcad_export` | The path must lie in a granted folder; the extension picks the format. |
 | An exploded view | `cmd_explodeview` | Named steps that move components along a direction by a distance; arguments `action`, `id`, `view`, `step`, `index`, `t`, `save_as`. Read the result's `state` after each call. |

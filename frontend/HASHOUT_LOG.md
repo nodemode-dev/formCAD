@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The window answers agents with its state and a picture · v0.32.2 (agent-window.ts, io/events.ts, canvas/renderer.ts, canvas/types.ts, view3d/viewport.ts, main.ts)
+
+Issue #31. `agent-window.ts` listens for the new `window` engine event and posts the answer to `/api/window/replies/{rid}`: `state` (active document, kind, space, 2D or 3D, the 3D camera, display mode, pick level and grid, the 2D centre and height, workspace, window size and focus, whether a command runs) or `capture` (a PNG). The 2D canvas and the 3D viewport keep `preserveDrawingBuffer: false`, so `Renderer.snapshot()` and `Viewport3D.snapshot()` draw a frame synchronously and the bridge copies the layers into one 2D canvas in the same task; no buffer flag changed, so no frame cost when no agent asks. A 2D capture while the 3D view covers the canvas is refused with the reason rather than returning the hidden canvas. Nothing is added to the DOM and nothing re-renders outside the request.
+
+## A drawing that holds solids opens in the 3D view · v0.32.2 (part/register.ts)
+
+Issue #31. `autoEnter` waited for `partStore.tree`, and the part store loads only for `MODEL` kinds (part, assembly, surface, form). A STEP, IGES or 3DM file opens as a `drawing`, so the tree never came, the 3D view never turned on, and the window showed an empty 2D grid over valid solids. The engine log of the report shows 26 display requests and no `/scene` request. Now only `MODEL` documents wait for the tree; any other document goes straight to the `GET /bodies` check and enters the 3D view when a body has solids. Each document is still checked once, so leaving the 3D view sticks. Cost: one `GET /bodies` when a drawing is first activated.
+
+Checked in Chromium against a live engine and kernel: `bracket.step` opened through `/api/docs/open` turns the 3D toggle on and requests `/scene` (the same check times out on the previous code); the full browser suite has the same 29 failures and 7 passes before and after the change on this machine, all of them "a new drawing not met", unrelated to this change.
+
 ## MB3 v0.32.0 right-click menus keep under the menu bar, take the cap and the hint (ui/menu.ts, canvas/interact/menu.ts, part/tree-panel.ts, ui/command-line.ts, ui/panels/popover.ts, styles/part.css, styles/cmdline.css, styles/menu.css)
 
 FORM-MENU-OVERLAP-FIX 1.2.0, section 3b. Every menu opened at a point clamped its top to 4 px from the window top, with at most the stylesheet's cap, so a long right-click menu in a short window was placed over the menu bar. They keep opening at the pointer (below and right of it, or flipped above or left), and now: `barFloor()` is the bottom of `.cv-menubar` plus 4, or 4 when the bar is not drawn (`has-native-menus`, `is-menubar-hidden`: its height is 0); the top is never above it; `menuCap(floor)` is set as the inline `max-height` before the menu is measured.

@@ -22,12 +22,14 @@ export interface TopoJobEvent { type: 'topojob'; id: string; job?: string; study
 
 export interface PcbJobEvent { type: 'pcbjob'; id: string; command?: string; state?: string; phase?: string; progress?: number; message?: string; [key: string]: unknown }
 
-export type EngineEvent =DocEvent | DocsEvent | SysvarEvent | KernelEvent | JobEvent | GraphEvent | MeshJobEvent | MotionEvent | CamEvent | AdditiveEvent | SimJobEvent | TopoJobEvent | PcbJobEvent;
+export interface WindowEvent { type: 'window'; request: 'state' | 'capture'; rid: string; target?: 'auto' | '3d' | '2d'; size?: number; [key: string]: unknown }
+
+export type EngineEvent =DocEvent | DocsEvent | SysvarEvent | KernelEvent | JobEvent | GraphEvent | MeshJobEvent | MotionEvent | CamEvent | AdditiveEvent | SimJobEvent | TopoJobEvent | PcbJobEvent | WindowEvent;
 export type EventType = EngineEvent['type'];
 export type EventOf<T extends EventType> = Extract<EngineEvent, { type: T }>;
 export type LinkState = 'idle' | 'connecting' | 'open' | 'closed';
 
-const EVENT_TYPES: ReadonlySet<string> = new Set(['doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob']);
+const EVENT_TYPES: ReadonlySet<string> = new Set(['doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob', 'window']);
 const BACKOFF_MIN = 500;
 const BACKOFF_MAX = 10000;
 
