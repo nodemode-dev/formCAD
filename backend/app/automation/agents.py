@@ -132,14 +132,23 @@ def public(request: dict) -> dict:
     return {k: request[k] for k in ("id", "agent", "what", "offers", "always", "expires", "escape", "notes") if k in request}
 
 
-def describe_args(args: dict) -> str:
+def describe_args(args: dict) -> list:
     import json
 
-    shown = {k: v for k, v in args.items() if k != "document"}
-    if not shown:
-        return ""
-    text = json.dumps(shown, ensure_ascii=False, separators=(", ", ": "))
-    return "With " + (text if len(text) <= 240 else text[:237] + "...")
+    def plain(value) -> str:
+        text = json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+        return "".join(c if c.isprintable() else " " for c in text)
+
+    given = {k: v for k, v in args.items() if k != "document"}
+    if not given:
+        return []
+    paths = {k: v for k, v in given.items() if PATHLIKE.search(str(k))}
+    rest = {k: v for k, v in given.items() if k not in paths}
+    lines = ["Arguments the agent sent:"] + ["%s: %s" % (k, plain(v)[:1000]) for k, v in paths.items()]
+    if rest:
+        text = plain(rest)
+        lines.append(text if len(text) <= 240 else "%s... (%d more characters not shown)" % (text[:240], len(text) - 240))
+    return lines
 
 
 def pending() -> list:
@@ -151,7 +160,7 @@ def blocked() -> bool:
     return state()["choice"] == "blocked"
 
 
-def permit(agent: str, what: str, wait_s: float = ASK_SECONDS, notes: str = "") -> str | None:
+def permit(agent: str, what: str, wait_s: float = ASK_SECONDS, notes: list | None = None) -> str | None:
     now = state()
     if now["choice"] == "blocked":
         return BLOCKED
@@ -165,7 +174,7 @@ def permit(agent: str, what: str, wait_s: float = ASK_SECONDS, notes: str = "") 
     request = {"id": rid, "agent": (agent or "")[:80], "what": what[:300], "offers": list(OFFERS), "always": "all",
                "expires": int((time.time() + wait_s) * 1000), "escape": "deny", "done": threading.Event(), "answer": None}
     if notes:
-        request["notes"] = [notes[:300]]
+        request["notes"] = list(notes)
     with _lock:
         _waiting[rid] = request
     _publish({"type": "consent", "event": "asked", "request": public(request)})
