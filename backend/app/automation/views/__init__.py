@@ -1,6 +1,6 @@
 import importlib
 
-MODULES = ("read", "render3d", "window")
+MODULES = ("read", "render3d", "window", "bodies")
 
 
 def tools() -> list:
