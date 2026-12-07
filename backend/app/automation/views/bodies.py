@@ -62,8 +62,11 @@ def interference(doc, handles=None, clearance=None) -> dict:
         bodies = [e for e in d.ordered_entities() if e.kind == "solidbody" and d.visible(e) and (wanted is None or e.handle in wanted)]
         if len(bodies) < 2:
             raise OpError("Interference needs at least two visible solid bodies.")
+        from app.mates.interf import MAX_ITEMS, matrix12
+
+        if len(bodies) > MAX_ITEMS:
+            raise OpError("More than %d bodies cannot be checked together; pass handles." % MAX_ITEMS)
         mmu = work.mm(d)
-        from app.mates.interf import matrix12
         from app.solid import surfwork
 
         tol = surfwork.model_tolerance(d)["tol"]
