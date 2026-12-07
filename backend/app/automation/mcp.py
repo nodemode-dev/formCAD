@@ -360,6 +360,18 @@ _tools_cache: list | None = None
 _lock = threading.Lock()
 
 
+_fixed_all: list | None = None
+
+
+def fixed_tools() -> list:
+    global _fixed_all
+    if _fixed_all is None:
+        from app.automation import views
+
+        _fixed_all = list(FIXED) + views.tools()
+    return _fixed_all
+
+
 def reset_tools() -> None:
     global _tools_cache
     with _lock:
@@ -370,7 +382,7 @@ def tool_list(mode: str = "core") -> list:
     global _tools_cache
     with _lock:
         if _tools_cache is None:
-            fixed = [{"name": n, "title": n.replace("formcad_", "").replace("_", " ").capitalize(), "description": d, "inputSchema": s, "annotations": a} for n, d, s, a, _ in FIXED]
+            fixed = [{"name": n, "title": n.replace("formcad_", "").replace("_", " ").capitalize(), "description": d, "inputSchema": s, "annotations": a} for n, d, s, a, _ in fixed_tools()]
             _tools_cache = sorted(fixed, key=lambda t: t["name"]) + forms.command_tools()
         tools = _tools_cache
     if mode == "core":
@@ -388,7 +400,7 @@ class Server:
     def __init__(self, mode: str = "core"):
         self.mode = mode
         self.legacy = False
-        self.handlers = {n: h for n, _, _, _, h in FIXED}
+        self.handlers = {n: h for n, _, _, _, h in fixed_tools()}
 
     def capabilities(self) -> dict:
         return {"tools": {"listChanged": False}, "resources": {"listChanged": False, "subscribe": False}}
