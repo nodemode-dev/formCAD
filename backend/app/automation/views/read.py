@@ -35,7 +35,7 @@ def _allowed(route: str) -> bool:
 
 def read(args: dict) -> dict:
     if args.get("list"):
-        return {"routes": local.doc_routes()}
+        return {"routes": [r for r in local.doc_routes() if local.permitted("GET", "/api/docs/_/" + r)]}
     route = str(args.get("route") or "")
     doc = ops.document(str(args.get("document") or ""))
     if not _allowed(route):

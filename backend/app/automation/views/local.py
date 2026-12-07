@@ -28,7 +28,24 @@ async def _send(method: str, path: str, params: dict | None, body) -> httpx.Resp
         return await client.request(method, path, params=params or None, json=body, headers={"X-FormCAD-Token": _token()})
 
 
+AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video"})
+
+
+def permitted(method: str, path: str) -> bool:
+    from app.core import guard
+
+    who = guard.CALLER.get()
+    if who == "macro":
+        return guard._macro_route_ok(path, method)
+    if who == "agent":
+        parts = [p for p in path.split("/") if p]
+        return not any(p in AGENT_DENIED for p in parts[3:])
+    return True
+
+
 def call(method: str, path: str, params: dict | None = None, body=None) -> httpx.Response:
+    if not permitted(method, path):
+        raise OpError("%s names files and folders, so it is not open to agents or macros; a person can read it in the window." % path.split("/", 4)[-1])
     return anyio.run(_send, method, path, params, body)
 
 
