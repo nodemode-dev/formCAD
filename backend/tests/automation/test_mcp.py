@@ -2,7 +2,14 @@ import re
 
 import pytest
 
-from tests.automation.mcp_client import VERSION, message, post, rpc, tool, tools
+from tests.automation.mcp_client import VERSION, message, outside_agents, post, rpc, tool, tools
+
+
+@pytest.fixture(autouse=True)
+def agents_allowed(engine):
+    outside_agents(engine, "allowed")
+    yield
+    outside_agents(engine, "ask")
 
 
 def shape(e: dict) -> tuple:
@@ -73,7 +80,7 @@ def test_the_default_tool_list_holds_the_fixed_tools_and_the_common_drafting_com
 
 def test_the_full_tool_list_has_one_tool_per_catalogued_command_and_none_for_barred_ones(engine, repo):
     plain, starred = catalogue(repo)
-    names = {t["name"] for t in tools(engine, "/mcp?tools=all")}
+    names = {t["name"] for t in tools(engine, "/mcp?tools=all&profile=full")}
     assert sorted(c for c in plain if tool_name(c) not in names) == []
     assert sorted(c for c in starred if tool_name(c) in names) == []
 

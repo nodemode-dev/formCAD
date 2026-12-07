@@ -1,8 +1,9 @@
 import json
 import threading
+import time
 
 from app import __version__
-from app.automation import forms, ops
+from app.automation import agents, forms, ops
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -28,6 +29,8 @@ INSTRUCTIONS = (
     "changed since a rev you saw. Read models as data: formcad_bodies (validity, bounds, mass), formcad_interference, "
     "formcad_feature_tree, formcad_assembly, formcad_topology (face and edge pids to name in feature refs), formcad_checks, and "
     "formcad_read for any other panel's data. Edits are undoable with formcad_undo. "
+    "A tool that changes something may first ask the person in the FormCAD window; if they decline or nobody answers, the "
+    "result says so and whether to retry. Batch your changes into fewer calls (formcad_script) so they are asked about once. "
     "Long work runs as a job: formcad_sim_start or formcad_cam_start returns a job id at once; poll formcad_job_status until its "
     "state is done, failed or cancelled, and read the result there. formcad_graph_run solves a node graph without the window. "
     "Files: a path you pass must lie inside a granted folder (formcad_status lists them and names the settings file where a person grants more); anything else is refused with the reason. "
@@ -415,10 +418,24 @@ RESOURCES = [
 
 
 class Server:
-    def __init__(self, mode: str = "core"):
+    def __init__(self, mode: str = "core", profile: str | None = None, client: str = "", tab: bool = False):
         self.mode = mode
         self.legacy = False
         self.handlers = {n: h for n, _, _, _, h in fixed_tools()}
+        self.profile = profile or agents.choose_profile("", tab)
+        self.client = client
+        self.tab = tab
+
+    def tools(self, mode: str) -> list:
+        return [t for t in tool_list(mode) if agents.offered(t, self.profile)]
+
+    def gate(self, tool: dict, args: dict) -> str | None:
+        if agents.blocked():
+            return agents.BLOCKED
+        refused = agents.path_refusal(tool, args, self.profile)
+        if refused or self.tab or (tool.get("annotations") or {}).get("readOnlyHint"):
+            return refused
+        return agents.permit(self.client, agents.asked_what(tool))
 
     def capabilities(self) -> dict:
         return {"tools": {"listChanged": False}, "resources": {"listChanged": False, "subscribe": False}}
@@ -460,9 +477,24 @@ class Server:
             tool = next((t for t in tool_list("all") if t["name"] == name), None)
         if tool is None:
             raise RpcError(INVALID_PARAMS, "Unknown tool: %s. formcad_list_commands finds commands by word; formcad_execute runs any of them by id." % name)
+        if not agents.offered(tool, self.profile):
+            raise RpcError(INVALID_PARAMS, "No tool named %s in the %s MCP profile. formcad_execute runs commands by id in the standard profile; the person chooses the profile in Settings, Agents." % (name, self.profile))
         bad = forms.validate(args, tool["inputSchema"])
         if bad:
             raise RpcError(INVALID_PARAMS, bad)
+        started = time.monotonic()
+        refusal = self.gate(tool, args)
+        if refusal:
+            self.report(tool, name, False, started, refusal)
+            return _result({"ok": False, "error": refusal}, True)
+        out = self.run_tool(tool, name, args)
+        self.report(tool, name, not out.get("isError"), started)
+        return out
+
+    def report(self, tool: dict, name: str, ok: bool, started: float, note: str = "") -> None:
+        agents.traffic("tab" if self.tab else "outside", self.client or ("agent tab" if self.tab else ""), tool, name, ok, int((time.monotonic() - started) * 1000), note)
+
+    def run_tool(self, tool: dict, name: str, args: dict) -> dict:
         try:
             handler = self.handlers.get(name)
             if handler is not None:
@@ -494,9 +526,9 @@ class Server:
 
     def dispatch(self, method: str, params: dict, era: str) -> dict:
         if method == "tools/list":
-            out = {"tools": tool_list(self.mode)}
+            out = {"tools": self.tools(self.mode)}
             if era == "modern":
-                out.update({"ttlMs": 60000, "cacheScope": "public"})
+                out.update({"ttlMs": 60000, "cacheScope": "private"})
             return out
         if method == "tools/call":
             return self.call_tool(params)

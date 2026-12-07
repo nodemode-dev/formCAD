@@ -28,3 +28,11 @@ def tool(engine, name: str, arguments: dict | None = None, path: str = "/mcp") -
 
 def tools(engine, path: str = "/mcp") -> list:
     return rpc(engine, "tools/list", {}, path=path)["result"]["tools"]
+
+
+def outside_agents(engine, choice: str) -> dict:
+    from tests.support.engine import HOST
+
+    r = engine.raw("PUT", "/api/automation/agents", json={"choice": choice}, headers={"origin": HOST})
+    assert r.status_code == 200, r.text
+    return r.json()
