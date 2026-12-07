@@ -47,4 +47,4 @@ def tools() -> list:
         "rev gives you the value to pass next time. Use it after an edit to check that only what you meant changed. Example: {since:12}."
     )
     schema = _obj({"since": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}, "document": DOC}, ["since"])
-    return [("formcad_changes", desc, schema, _ann(read=True), handler)]
+    return [("formcad_changes", desc, schema, _ann("Read what changed since a rev", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

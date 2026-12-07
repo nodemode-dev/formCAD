@@ -119,6 +119,6 @@ def tools() -> list:
         "body, or the ones in handles. Needs the kernel. Example: {clearance:0.5}."
     )
     return [
-        ("formcad_bodies", bodies_desc, _obj({"handles": handles, "mass": {"type": "boolean"}, "density": {"type": "number", "exclusiveMinimum": 0}, "document": DOC}), _ann(read=True), t_bodies),
-        ("formcad_interference", interf_desc, _obj({"handles": handles, "clearance": {"type": "number", "minimum": 0}, "document": DOC}), _ann(read=True), t_interference),
+        ("formcad_bodies", bodies_desc, _obj({"handles": handles, "mass": {"type": "boolean"}, "density": {"type": "number", "exclusiveMinimum": 0}, "document": DOC}), _ann("Read the 3D bodies", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bodies),
+        ("formcad_interference", interf_desc, _obj({"handles": handles, "clearance": {"type": "number", "minimum": 0}, "document": DOC}), _ann("Check bodies for interference", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_interference),
     ]

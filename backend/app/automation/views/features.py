@@ -59,4 +59,4 @@ def tools() -> list:
         "formcad_execute, then read the tree again."
     )
     schema = _obj({"params": {"type": "boolean"}, "feature": {"type": "string"}, "types": {"type": "boolean"}, "document": DOC})
-    return [("formcad_feature_tree", desc, schema, _ann(read=True), handler)]
+    return [("formcad_feature_tree", desc, schema, _ann("Read the feature tree", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

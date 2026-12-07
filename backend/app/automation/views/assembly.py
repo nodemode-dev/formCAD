@@ -34,4 +34,4 @@ def tools() -> list:
         "the components for overlaps. Example: {include:['status','bom']}."
     )
     schema = _obj({"include": {"type": "array", "items": {"type": "string", "enum": list(PARTS)}}, "document": DOC})
-    return [("formcad_assembly", desc, schema, _ann(read=True), handler)]
+    return [("formcad_assembly", desc, schema, _ann("Read the assembly", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

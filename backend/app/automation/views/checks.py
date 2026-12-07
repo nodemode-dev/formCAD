@@ -51,4 +51,4 @@ def tools() -> list:
         " Body validity is in formcad_bodies. Example: {checks:['dfm','sketch_constraints']}."
     )
     schema = _obj({"checks": {"type": "array", "items": {"type": "string", "enum": list(CHECKS)}, "minItems": 1}, "document": DOC}, ["checks"])
-    return [("formcad_checks", desc, schema, _ann(read=True), handler)]
+    return [("formcad_checks", desc, schema, _ann("Run model checks", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

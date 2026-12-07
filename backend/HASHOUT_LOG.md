@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Every MCP tool declares a title and all four hints where it is defined · v0.32.2 (app/automation/mcp.py, app/automation/views/)
+
+`_ann(title, *, readOnlyHint, destructiveHint, idempotentHint, openWorldHint)` takes every hint as a required keyword with no default and refuses to load a tool with a missing title, a non-boolean hint, or one both read-only and destructive. The old `_ann()` defaulted to false, so the JSON was right but a scanner reading the code found no hints; formshot was reported for exactly that by an MCP scanner (M8ven) and fixed it the same way in its 0.15.2. Titles are written, not derived from the tool name, and `tools/list` gives the same title at the top level and in the annotations.
+
+Destructive now means a change the document's undo cannot take back, as in formshot: save, export, close, cancel a job, set a system variable (outside the undo history), and the command line, script, execute and graph tools, which can run any of those. Undo and redo were destructive and are not now: each takes the other back. Open and new add a document and replace nothing. openWorldHint is false everywhere; nothing reaches beyond this computer. The `cmd_` tools already carried all four from `forms.command_tools`; all 740 were checked for a title and four booleans.
+
 ## Agents see the model as data and the window as it is · v0.32.2 (app/automation/views/, app/routers/window.py, app/automation/mcp.py, app/automation/ops.py)
 
 Issue #31 follow-up. Twelve read tools live in `app/automation/views/`, one module per topic, each exposing `tools()`; `mcp.fixed_tools()` appends them to `FIXED` lazily so the package imports `mcp` helpers without a circular import and `mcp.py` stays under the size limit.

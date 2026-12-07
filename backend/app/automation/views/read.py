@@ -59,4 +59,4 @@ def tools() -> list:
         return _result(read(a))
 
     schema = _obj({"route": {"type": "string"}, "query": {"type": "object"}, "list": {"type": "boolean"}, "document": DOC})
-    return [("formcad_read", DESCRIPTION, schema, _ann(read=True), handler)]
+    return [("formcad_read", DESCRIPTION, schema, _ann("Read a document view", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

@@ -107,6 +107,6 @@ def tools() -> list:
     )
     capture_schema = _obj({"target": {"type": "string", "enum": ["auto", "3d", "2d"]}, "size": {"type": "integer", "minimum": 200, "maximum": 4000}})
     return [
-        ("formcad_window_state", state_desc, _obj({}), _ann(read=True), t_state),
-        ("formcad_window_capture", capture_desc, capture_schema, _ann(read=True), t_capture),
+        ("formcad_window_state", state_desc, _obj({}), _ann("Read the window's state", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_state),
+        ("formcad_window_capture", capture_desc, capture_schema, _ann("Capture the window", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_capture),
     ]

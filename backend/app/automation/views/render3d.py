@@ -191,4 +191,4 @@ def tools() -> list:
         "section plane. Use it to check 3D work; formcad_render draws only 2D linework and formcad_window_capture shows the window "
         "itself. Example: {view:'iso'} or {view:'front', section:{origin:[0,0,0], normal:[0,1,0]}}."
     )
-    return [("formcad_render_3d", desc, schema, _ann(read=True), handler)]
+    return [("formcad_render_3d", desc, schema, _ann("Render the 3D bodies", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

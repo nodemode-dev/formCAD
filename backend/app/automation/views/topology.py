@@ -124,4 +124,4 @@ def tools() -> list:
         "surface": {"type": "string", "enum": list(meshes.SURFACE_KINDS)}, "curve": {"type": "string", "enum": list(meshes.CURVE_KINDS)},
         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}, "document": DOC,
     }, ["handle"])
-    return [("formcad_topology", desc, schema, _ann(read=True), handler)]
+    return [("formcad_topology", desc, schema, _ann("List faces and edges", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]
