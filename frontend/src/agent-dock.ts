@@ -53,7 +53,7 @@ function subscribeConsent(add: (request: ConsentRequest) => void, withdraw: (id:
   const drop = (id: string): void => { shown.delete(id); withdraw(id); };
   const recover = async (): Promise<void> => {
     let waiting: ConsentRequest[];
-    try { waiting = (await agentsApi.get()).requests; } catch { return; }
+    try { waiting = (await agentsApi.get()).requests ?? []; } catch { return; }
     const live = new Set(waiting.map((r) => r.id));
     for (const id of [...shown]) if (!live.has(id)) drop(id);
     for (const r of waiting) { shown.add(r.id); add(r); }

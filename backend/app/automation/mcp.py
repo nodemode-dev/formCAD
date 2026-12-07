@@ -435,7 +435,7 @@ class Server:
         refused = agents.path_refusal(tool, args, self.profile)
         if refused or self.tab or (tool.get("annotations") or {}).get("readOnlyHint"):
             return refused
-        return agents.permit(self.client, agents.asked_what(tool))
+        return agents.permit(self.client, agents.asked_what(tool), notes=agents.describe_args(args))
 
     def capabilities(self) -> dict:
         return {"tools": {"listChanged": False}, "resources": {"listChanged": False, "subscribe": False}}

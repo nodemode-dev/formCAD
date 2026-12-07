@@ -33,6 +33,25 @@ RESTRICTED = ("The restricted tool profile does not let an agent choose files or
 _lock = threading.RLock()
 _waiting: dict[str, dict] = {}
 HEADLESS = {"on": False}
+WINDOW_HEADER = "x-formcad-window"
+RANK = {"restricted": 0, "standard": 1, "full": 2}
+_window = {"digest": None}
+
+
+def claim_window_key() -> str | None:
+    with _lock:
+        if _window["digest"] is not None:
+            return None
+        key = secrets.token_urlsafe(32)
+        _window["digest"] = hashlib.sha256(key.encode("utf-8")).digest()
+        return key
+
+
+def window_ok(given: str | None) -> bool:
+    digest = _window["digest"]
+    if not given or digest is None:
+        return False
+    return hmac.compare_digest(hashlib.sha256(given.encode("utf-8")).digest(), digest)
 
 
 class SettingError(ValueError):
@@ -110,7 +129,17 @@ def _window_live() -> bool:
 
 
 def public(request: dict) -> dict:
-    return {k: request[k] for k in ("id", "agent", "what", "offers", "always", "expires", "escape")}
+    return {k: request[k] for k in ("id", "agent", "what", "offers", "always", "expires", "escape", "notes") if k in request}
+
+
+def describe_args(args: dict) -> str:
+    import json
+
+    shown = {k: v for k, v in args.items() if k != "document"}
+    if not shown:
+        return ""
+    text = json.dumps(shown, ensure_ascii=False, separators=(", ", ": "))
+    return "With " + (text if len(text) <= 240 else text[:237] + "...")
 
 
 def pending() -> list:
@@ -122,7 +151,7 @@ def blocked() -> bool:
     return state()["choice"] == "blocked"
 
 
-def permit(agent: str, what: str, wait_s: float = ASK_SECONDS) -> str | None:
+def permit(agent: str, what: str, wait_s: float = ASK_SECONDS, notes: str = "") -> str | None:
     now = state()
     if now["choice"] == "blocked":
         return BLOCKED
@@ -135,6 +164,8 @@ def permit(agent: str, what: str, wait_s: float = ASK_SECONDS) -> str | None:
     rid = secrets.token_urlsafe(12)
     request = {"id": rid, "agent": (agent or "")[:80], "what": what[:300], "offers": list(OFFERS), "always": "all",
                "expires": int((time.time() + wait_s) * 1000), "escape": "deny", "done": threading.Event(), "answer": None}
+    if notes:
+        request["notes"] = [notes[:300]]
     with _lock:
         _waiting[rid] = request
     _publish({"type": "consent", "event": "asked", "request": public(request)})
@@ -168,13 +199,12 @@ def answer(rid: str, reply: str) -> dict | None:
 
 def choose_profile(asked: str, tab: bool) -> str:
     asked = (asked or "").strip().lower()
-    if asked:
-        if asked not in PROFILES:
-            raise SettingError("Unknown MCP profile %r: the profiles are standard, full and restricted." % asked)
+    if asked and asked not in PROFILES:
+        raise SettingError("Unknown MCP profile %r: the profiles are standard, full and restricted." % asked)
+    ceiling = "full" if tab else state()["profile"]
+    if asked and RANK[asked] < RANK[ceiling]:
         return asked
-    if tab:
-        return "full"
-    return state()["profile"]
+    return ceiling
 
 
 def _path_schema(tool: dict) -> bool:
