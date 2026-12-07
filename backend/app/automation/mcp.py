@@ -435,6 +435,9 @@ class Server:
         refused = agents.path_refusal(tool, args, self.profile)
         if refused or self.tab or (tool.get("annotations") or {}).get("readOnlyHint"):
             return refused
+        crowded = agents.too_many_paths(args)
+        if crowded and agents.state()["choice"] == "ask" and not agents.HEADLESS["on"]:
+            return crowded
         return agents.permit(self.client, agents.asked_what(tool), notes=agents.describe_args(args))
 
     def capabilities(self) -> dict:

@@ -28,6 +28,8 @@ NO_ANSWER = "Nobody answered the permission question in the FormCAD window. Ask 
 DECLINED = "The person declined this request in the FormCAD window. Do not retry unless they ask you to."
 HEADLESS_REFUSED = ("FormCAD is running without its window and the person's settings refuse changes from outside agents then "
                     "(Settings, Agents, When no window is open). Reading still works; ask the person to allow agents, then retry.")
+TOO_MANY_PATHS = ("This call names %d files or folders; FormCAD asks the person only about calls with %d or fewer, so every one can be shown. "
+                  "Split the work into smaller calls.")
 RESTRICTED = ("The restricted tool profile does not let an agent choose files or folders: %s is not available. "
               "Ask the person to choose the Standard or Full profile in Settings, Agents, if this is needed.")
 
@@ -145,14 +147,18 @@ def describe_args(args: dict) -> list:
         return []
     paths = {k: v for k, v in given.items() if PATHLIKE.search(str(k))}
     rest = {k: v for k, v in given.items() if k not in paths}
-    shown = list(paths.items())[:MAX_PATH_LINES]
-    lines = ["Arguments the agent sent:"] + ["%s: %s" % (plain(str(k))[1:-1][:60], plain(v)[:1000]) for k, v in shown]
-    if len(paths) > MAX_PATH_LINES:
-        lines.append("%d more file or folder arguments not shown" % (len(paths) - MAX_PATH_LINES))
+    lines = ["Arguments the agent sent:"] + ["%s: %s" % (plain(str(k))[1:-1][:60], plain(v)[:1000]) for k, v in paths.items()]
     if rest:
         text = plain(rest)
         lines.append(text if len(text) <= 240 else "%s... (%d more characters not shown)" % (text[:240], len(text) - 240))
     return lines
+
+
+def too_many_paths(args: dict) -> str | None:
+    count = sum(1 for k in args if str(k) != "document" and PATHLIKE.search(str(k)))
+    if count <= MAX_PATH_LINES:
+        return None
+    return TOO_MANY_PATHS % (count, MAX_PATH_LINES)
 
 
 def pending() -> list:
