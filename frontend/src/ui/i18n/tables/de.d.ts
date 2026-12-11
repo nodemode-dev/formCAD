@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Antigravity installieren",
   1757: "Grok installieren",
   1758: "Führt das offizielle Installationsprogramm des Herstellers für dieses Programm in einem neuen Tab des Agenten-Docks aus und zeigt den Befehl an.",
+  1759: "FormCAD wurde zu Ihrem Anwendungsmenü hinzugefügt. Sie können es jetzt entfernen oder dies jederzeit in den Einstellungen ausschalten.",
+  1760: "Zum Anwendungsmenü hinzufügen (AppImage)",
 };
 export default T;

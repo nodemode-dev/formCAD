@@ -18,6 +18,7 @@ import { pluginNodeRows } from '../graphx/plugin-nodes';
 import { sysvars } from './sysvar-store';
 import { DEFAULT_ACCENT, DEFAULT_THEME, STORAGE_KEY, THEMES, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml } from './themes';
 import { toast } from './toast';
+import { onDesktopEntry, setDesktopEntry } from './desktop-entry';
 
 export interface SettingsDeps {
   commands: Commands;
@@ -152,7 +153,8 @@ export class SettingsDialog extends Dialog {
       grp('Startup',
         this.pToggle('Show Home at launch', 'autoShowHome'),
         this.pToggle('Show Home when the last drawing closes', 'homeOnLastClose'),
-        this.pToggle('Restore the last session', 'restoreSession')),
+        this.pToggle('Restore the last session', 'restoreSession'),
+        this.menuEntryRow()),
       grp('Behavior',
         this.pSlider('Recent files listed', 'recentFileCount', 0, 100, 1, DEFAULT_PREFS.recentFileCount),
         nt('How many recent files Home and the File menu list. Zero lists none.')),
@@ -516,6 +518,13 @@ export class SettingsDialog extends Dialog {
   private animationRow(): HTMLElement {
     const row = selectRow('Animation effects', ANIMATION_MODES, (v) => this.change({ animationMode: v === 'on' || v === 'off' ? v : 'system', animations: v !== 'off', reduceMotion: false }));
     return this.bindP(row, (p) => p.animationMode as string);
+  }
+
+  private menuEntryRow(): HTMLElement {
+    const row = toggleRow('Add to the applications menu (AppImage)', (on) => { void setDesktopEntry(on); });
+    setHidden(row.el, true);
+    onDesktopEntry((s) => { setHidden(row.el, !s.appimage); row.set(s.enabled); });
+    return row.el;
   }
 
   private scaleRow(): HTMLElement {

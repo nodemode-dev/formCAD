@@ -1758,4 +1758,6 @@ export const KEYS: readonly string[] = [
   "Install Antigravity",
   "Install Grok",
   "Run the maker's official installer for this program in a new tab of the agent dock, with the command shown.",
+  "FormCAD was added to your applications menu. You can remove it now or turn this off at any time in Settings.",
+  "Add to the applications menu (AppImage)",
 ];

@@ -27,6 +27,8 @@
     "allow-set-window-title",
     "allow-text-edit",
     "allow-take-pending-opens",
-    "allow-confirm-exit"
+    "allow-confirm-exit",
+    "allow-desktop-entry-status",
+    "allow-desktop-entry-set"
   ]
 }

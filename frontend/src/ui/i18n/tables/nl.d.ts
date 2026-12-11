@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Antigravity installeren",
   1757: "Grok installeren",
   1758: "Voert het officiële installatieprogramma van de maker van dit programma uit in een nieuw tabblad van het agentdock, met de opdracht zichtbaar.",
+  1759: "FormCAD is toegevoegd aan je toepassingenmenu. Je kunt het nu verwijderen of dit op elk moment uitzetten in Instellingen.",
+  1760: "Toevoegen aan het toepassingenmenu (AppImage)",
 };
 export default T;

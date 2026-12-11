@@ -4,6 +4,8 @@ const APP_COMMANDS: &[&str] = &[
     "text_edit",
     "take_pending_opens",
     "confirm_exit",
+    "desktop_entry_status",
+    "desktop_entry_set",
 ];
 
 fn main() {

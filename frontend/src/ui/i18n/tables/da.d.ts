@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Installer Antigravity",
   1757: "Installer Grok",
   1758: "Kør producentens officielle installationsprogram for dette program i en ny fane i agentdocken, med kommandoen vist.",
+  1759: "FormCAD blev føjet til din programmenu. Du kan fjerne det nu eller slå det fra når som helst under Indstillinger.",
+  1760: "Føj til programmenuen (AppImage)",
 };
 export default T;

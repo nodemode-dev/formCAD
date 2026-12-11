@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Instaliraj Antigravity",
   1757: "Instaliraj Grok",
   1758: "Pokreće zvanični instalacioni program proizvođača za ovaj program u novoj kartici doka agenata, uz prikazanu komandu.",
+  1759: "FormCAD je dodat u meni aplikacija. Možete ga ukloniti sada ili ovo isključiti bilo kada u Podešavanjima.",
+  1760: "Dodaj u meni aplikacija (AppImage)",
 };
 export default T;

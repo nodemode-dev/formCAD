@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The applications menu notice and setting · v0.33.0 (ui/desktop-entry.ts, ui/settings-dialog.ts, main.ts)
+
+`ui/desktop-entry.ts` asks the shell for `desktop_entry_status` once the shell is mounted (only inside the desktop app). When the outcome is `added`, one notice goes through the app's own toast with a Remove action (`desktop_entry_set(false)`), kept until dismissed (`ms: 0`), so nobody misses it. Preferences, General, Startup has "Add to the applications menu (AppImage)": the row is built hidden and shown only when the status says the app runs from an AppImage, which is known before the dialog can open, so nothing moves while it is open. Two new rows in every table; Remove already had one.
+
 ## Install buttons and Install commands · v0.33.0 (agent-dock.ts, io/terminal-api.ts)
 
 The adapter gives `install(kind, {cols, rows})`, which posts to `/api/agents/install` and returns the tab record, so dock 2.3.0 shows Install in the More agents rows and in Claude Code's not-installed note, and opens the program when the install tab ends. The palette has Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (group Window), each calling `dock.install(kind)`, which opens the dock if it is closed. Six new rows (1753 to 1758) in every table.

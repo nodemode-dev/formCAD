@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "安裝 Antigravity",
   1757: "安裝 Grok",
   1758: "在代理程式停駐列的新分頁中執行該程式開發者的官方安裝程式，並顯示命令。",
+  1759: "FormCAD 已加入應用程式選單。您可以現在移除它，或隨時在設定中關閉此功能。",
+  1760: "加入應用程式選單 (AppImage)",
 };
 export default T;

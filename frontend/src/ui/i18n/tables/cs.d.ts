@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Nainstalovat Antigravity",
   1757: "Nainstalovat Grok",
   1758: "Spustí oficiální instalátor tohoto programu od jeho výrobce na nové kartě doku agentů a zobrazí příkaz.",
+  1759: "FormCAD byl přidán do nabídky aplikací. Můžete ho hned odebrat nebo to kdykoli vypnout v Nastavení.",
+  1760: "Přidat do nabídky aplikací (AppImage)",
 };
 export default T;

@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Zainstaluj Antigravity",
   1757: "Zainstaluj Grok",
   1758: "Uruchamia oficjalny instalator tego programu od jego producenta w nowej karcie doku agentów, pokazując polecenie.",
+  1759: "FormCAD został dodany do menu aplikacji. Możesz go teraz usunąć albo w każdej chwili wyłączyć to w Ustawieniach.",
+  1760: "Dodaj do menu aplikacji (AppImage)",
 };
 export default T;

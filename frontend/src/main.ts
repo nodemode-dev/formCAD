@@ -30,5 +30,6 @@ import './an1/register';
 import './render/register';
 import './agent-dock';
 import './agent-window';
+import './ui/desktop-entry';
 
 void startLanguage().finally(() => { startApp(); startPageTranslator(); });

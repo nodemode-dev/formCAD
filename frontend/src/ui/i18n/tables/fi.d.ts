@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Asenna Antigravity",
   1757: "Asenna Grok",
   1758: "Suorittaa tämän ohjelman valmistajan virallisen asennusohjelman agenttitelakan uudessa välilehdessä ja näyttää komennon.",
+  1759: "FormCAD lisättiin sovellusvalikkoon. Voit poistaa sen nyt tai poistaa tämän käytöstä milloin tahansa asetuksista.",
+  1760: "Lisää sovellusvalikkoon (AppImage)",
 };
 export default T;

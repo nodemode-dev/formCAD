@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The AppImage in the applications menu · v0.33.0 (src/desktop_entry.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`desktop_entry.rs` is the family's module, copied whole. `DESKTOP` names `ai.nodemode.formcad` (the bundle identifier), FormCAD, the catalogue summary and `Graphics;Engineering;`. `sync` runs first in `setup` on Linux, after the Wayland restart in `main()` has happened: from an AppImage (`APPIMAGE` set) it writes `~/.local/share/applications/ai.nodemode.formcad.desktop` with the icons, refreshes it when the file moved, and does nothing when the person turned it off (a `desktop-entry-off` file in the config folder) or outside an AppImage. `desktop_entry_status` and `desktop_entry_set(on)` are app commands with allow permissions; off Linux they answer `{outcome: none, appimage: false, enabled: false, path: ""}`.
+
 ## The AppImage on Wayland desktops · v0.33.0 (src/system_wayland.rs, src/main.rs)
 
 `system_wayland.rs` is the family's module (FormVis 2.10.1) with `FORMCAD_BUNDLED_WAYLAND` and `formcad:` in its message. The AppImage carries libwayland-client, -cursor, -egl and -server from the build machine; the system's Mesa EGL driver loads libwayland-client too and on a newer system needs its own newer copy, so WebKitGTK stopped at start with EGL_BAD_PARAMETER. `use_system_wayland()` runs first in `main()` on Linux, before `reveal::mark_launch`, and starts the window once more with the system's copies in `LD_PRELOAD` when `APPDIR` is set and the bundle carries them. `FORMCAD_BUNDLED_WAYLAND=1` keeps the bundled copies. deb, rpm and Flatpak have no `APPDIR` and are untouched.

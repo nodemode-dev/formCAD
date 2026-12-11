@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Antigravity telepítése",
   1757: "Grok telepítése",
   1758: "A program készítőjének hivatalos telepítőjét futtatja az ügynök dokk egy új lapján, a parancs megjelenítésével.",
+  1759: "A FormCAD bekerült az alkalmazások menüjébe. Most eltávolíthatod, vagy a Beállításokban bármikor kikapcsolhatod.",
+  1760: "Hozzáadás az alkalmazások menüjéhez (AppImage)",
 };
 export default T;

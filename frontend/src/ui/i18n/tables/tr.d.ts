@@ -185,5 +185,7 @@ const T: Record<number, string> = {
   1756: "Antigravity uygulamasını kur",
   1757: "Grok uygulamasını kur",
   1758: "Bu programın üreticisinin resmî yükleyicisini ajan dokunda yeni bir sekmede, komutu göstererek çalıştırır.",
+  1759: "FormCAD uygulamalar menünüze eklendi. Şimdi kaldırabilir veya bunu istediğiniz zaman Ayarlar'dan kapatabilirsiniz.",
+  1760: "Uygulamalar menüsüne ekle (AppImage)",
 };
 export default T;
