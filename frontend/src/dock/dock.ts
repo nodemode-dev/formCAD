@@ -87,7 +87,7 @@ export class Dock<K extends string = never> {
       <div class="ft-dock-menu-row ft-dock-menu-links"><button type="button" class="${c.button} ft-dock-menu-settings" data-dock-part="menu.settings" role="menuitem">${s('outsideAgents')}</button><button type="button" class="${c.button} ft-dock-menu-tour" data-dock-part="menu.guide" role="menuitem">${s('showAround')}</button></div>
     </div>
     <div class="ft-dock-stage" data-dock-part="screen"><p class="ft-dock-empty ${c.note}" hidden>${s('empty')}</p>
-      <div class="ft-dock-note" role="status" hidden><span class="ft-dock-note-text"></span><code class="ft-dock-note-cmd" hidden></code><button type="button" class="${c.button} ft-dock-note-copy" data-dock-part="note.copy" hidden>${s('copy')}</button><button type="button" class="${c.primaryButton} ft-dock-note-install" data-dock-part="note.install" hidden></button><button type="button" class="${ib} ft-dock-note-x" data-dock-part="note.dismiss" title="${s('dismiss')}" aria-label="${s('dismiss')}">${icon('close', 12)}</button></div></div>
+      <div class="ft-dock-note" role="status" hidden><span class="ft-dock-note-text"></span><code class="ft-dock-note-cmd" hidden></code><button type="button" class="${c.button} ft-dock-note-copy" data-dock-part="note.copy" hidden>${s('copy')}</button><button type="button" class="${c.button} ${c.primaryButton} ft-dock-note-install" data-dock-part="note.install" hidden></button><button type="button" class="${ib} ft-dock-note-x" data-dock-part="note.dismiss" title="${s('dismiss')}" aria-label="${s('dismiss')}">${icon('close', 12)}</button></div></div>
     <form class="ft-dock-ask" autocomplete="off">
       <span class="ft-dock-ask-mark">${icon('agent', 15)}</span>
       <input class="${c.input} ft-dock-ask-input" data-dock-part="ask" type="text" spellcheck="false" placeholder="${s('askPlaceholder')}" aria-label="${s('askLabel')}">
@@ -230,7 +230,7 @@ export class Dock<K extends string = never> {
       if (this.kinds.has(kind.id)) continue;
       const name = this.label(kind);
       const button = el<HTMLButtonElement>(`<button type="button" class="${c.iconButton} ft-dock-ibtn ft-dock-${kind.id}" hidden>${icon(kind.icon, 15)}</button>`);
-      const row = el(`<div class="ft-dock-menu-row"><button type="button" class="${c.button} ft-dock-menu-go" role="menuitem">${icon(kind.icon, 13)}<span></span></button><p class="ft-dock-menu-how ${c.note}"></p><code class="ft-dock-menu-cmd"></code><button type="button" class="${c.primaryButton} ft-dock-menu-install" hidden></button></div>`);
+      const row = el(`<div class="ft-dock-menu-row"><button type="button" class="${c.button} ft-dock-menu-go" role="menuitem">${icon(kind.icon, 13)}<span></span></button><p class="ft-dock-menu-how ${c.note}"></p><code class="ft-dock-menu-cmd"></code><button type="button" class="${c.button} ${c.primaryButton} ft-dock-menu-install" hidden></button></div>`);
       button.title = name;
       button.setAttribute('aria-label', name);
       row.dataset.kind = kind.id;
