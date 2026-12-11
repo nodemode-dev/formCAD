@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Kafes",
   1742: "Kafesi düzenle",
   1743: "Kafesi kaldır",
+  1744: "Grok",
+  1745: "{program} henüz bu bilgisayarda değil. Buradan tek tıklamayla kurun veya aşağıdaki komutu çalıştırın; ilk seferde oturum açmanızı ister.",
+  1746: "{program} uygulamasını kur",
+  1747: "{program} yeni bir sekmede kuruluyor. Bittiğinde burada açılır.",
+  1748: "{program} kuruldu. İlk seferde oturum açmanızı isteyebilir.",
+  1749: "Claude Code kurulu değil. Buradan tek tıklamayla kurun veya aşağıdaki komutu çalıştırın; ilk seferde oturum açmanızı ister.",
+  1750: "Claude Code kurulu. Buradaki robot düğmesi onu açar; ilk seferde oturum açmanızı isteyebilir. Codex, Cursor, Antigravity ve Grok bu bilgisayardaysa her biri burada kendi düğmesini alır; eksik olanları Daha fazla ajan kurar.",
+  1751: "Claude Code kurulu ve oturum açık. Buradaki robot düğmesi, ona daha büyük bir iş vermek istediğinizde onu açar. Codex, Cursor, Antigravity ve Grok bu bilgisayardaysa her biri burada kendi düğmesini alır; eksik olanları Daha fazla ajan kurar.",
 };
 export default T;

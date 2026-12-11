@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Bur",
   1742: "Redigér bur",
   1743: "Fjern bur",
+  1744: "Grok",
+  1745: "{program} findes ikke på denne computer endnu. Installer det her med ét klik, eller kør kommandoen nedenfor; første gang beder det dig om at logge ind.",
+  1746: "Installer {program}",
+  1747: "{program} installeres i en ny fane. Det åbner her, når det er færdigt.",
+  1748: "{program} er installeret. Første gang beder det dig måske om at logge ind.",
+  1749: "Claude Code er ikke installeret. Installer det her med ét klik, eller kør kommandoen nedenfor; første gang beder det dig om at logge ind.",
+  1750: "Claude Code er installeret. Robotknappen her åbner det; første gang beder det dig måske om at logge ind. Codex, Cursor, Antigravity og Grok får hver deres egen knap her, når de findes på denne computer, og Flere agenter installerer dem, der mangler.",
+  1751: "Claude Code er installeret, og du er logget ind. Robotknappen her åbner det, når du vil have det til at tage en større opgave. Codex, Cursor, Antigravity og Grok får hver deres egen knap her, når de findes på denne computer, og Flere agenter installerer dem, der mangler.",
 };
 export default T;

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Dock module 2.3.0 · v0.33.0 (dock/, ui/i18n/, tests/unit/agent-dock.test.ts)
+
+`dock/` is the family's module 2.3.0 copied whole, `MANIFEST.json` and `CONTRACT.md` included, not edited: Grok, Install buttons when the adapter gives `install`, and Claude Code as the first tab when the dock opens with no tab and Claude Code is installed. The engine's `agent_programs.CONTRACT` and the recorded dock tabs in `setup/agents.py` (now with `grok`) follow. The adapter translates the module's English through `t()`, so the eight new or changed sentences (Grok, Install {program}, Installing, installed, the two not-installed notes and the two tour bodies) are new rows 1744 to 1751 in all 27 full tables; the old rows stay because rows are positional. Three tab tests expected a shell first; they now expect Claude Code first (the engine stand-in reports it installed) and open the shell by hand.
+
 ## Outside agents ask in the window, the settings say who may act, and the dock shows every call · v0.32.2 (agent-dock.ts, io/api-agents.ts, io/events.ts, ui/auto/agent-rows.ts, ui/auto/agent-activity.ts, ui/settings-dialog.ts, styles/agents.css, index.html)
 
 Ported from the FormShot design, against the engine routes `/api/automation/agents` (GET, PUT), `/api/automation/agents/consent/{id}` (POST) and the new `consent` and `agenttraffic` engine events.

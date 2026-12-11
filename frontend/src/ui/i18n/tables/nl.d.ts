@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Kooi",
   1742: "Kooi bewerken",
   1743: "Kooi verwijderen",
+  1744: "Grok",
+  1745: "{program} staat nog niet op deze computer. Installeer het hier met één klik, of voer de opdracht hieronder uit; de eerste keer wordt je gevraagd je aan te melden.",
+  1746: "{program} installeren",
+  1747: "{program} wordt geïnstalleerd in een nieuw tabblad. Het opent hier zodra het klaar is.",
+  1748: "{program} is geïnstalleerd. De eerste keer wordt je mogelijk gevraagd je aan te melden.",
+  1749: "Claude Code is niet geïnstalleerd. Installeer het hier met één klik, of voer de opdracht hieronder uit; de eerste keer wordt je gevraagd je aan te melden.",
+  1750: "Claude Code is geïnstalleerd. De robotknop hier opent het; de eerste keer vraagt het mogelijk om je aan te melden. Codex, Cursor, Antigravity en Grok krijgen hier elk een eigen knop als ze op deze computer staan, en Meer agenten installeert de ontbrekende.",
+  1751: "Claude Code is geïnstalleerd en je bent aangemeld. De robotknop hier opent het als je er een grotere klus aan wilt geven. Codex, Cursor, Antigravity en Grok krijgen hier elk een eigen knop als ze op deze computer staan, en Meer agenten installeert de ontbrekende.",
 };
 export default T;

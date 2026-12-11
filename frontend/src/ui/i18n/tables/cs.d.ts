@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Klec",
   1742: "Upravit klec",
   1743: "Odstranit klec",
+  1744: "Grok",
+  1745: "{program} v tomto počítači zatím není. Nainstalujte jej zde jedním kliknutím, nebo spusťte příkaz níže; poprvé vás požádá o přihlášení.",
+  1746: "Nainstalovat {program}",
+  1747: "{program} se instaluje na nové kartě. Až bude hotovo, otevře se zde.",
+  1748: "{program} je nainstalován. Poprvé vás může požádat o přihlášení.",
+  1749: "Claude Code není nainstalován. Nainstalujte jej zde jedním kliknutím, nebo spusťte příkaz níže; poprvé vás požádá o přihlášení.",
+  1750: "Claude Code je nainstalován. Tlačítko s robotem zde jej otevře; poprvé se vás může zeptat na přihlášení. Codex, Cursor, Antigravity a Grok zde dostanou vlastní tlačítko, pokud jsou v tomto počítači, a Další agenti nainstalují ty, které chybějí.",
+  1751: "Claude Code je nainstalován a přihlášen. Tlačítko s robotem zde jej otevře, když mu chcete svěřit větší úkol. Codex, Cursor, Antigravity a Grok zde dostanou vlastní tlačítko, pokud jsou v tomto počítači, a Další agenti nainstalují ty, které chybějí.",
 };
 export default T;

@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Häkki",
   1742: "Muokkaa häkkiä",
   1743: "Poista häkki",
+  1744: "Grok",
+  1745: "{program} ei ole vielä tässä tietokoneessa. Asenna se tästä yhdellä napsautuksella tai suorita alla oleva komento; ensimmäisellä kerralla se pyytää kirjautumaan sisään.",
+  1746: "Asenna {program}",
+  1747: "{program} asennetaan uudessa välilehdessä. Se avautuu tähän, kun asennus on valmis.",
+  1748: "{program} on asennettu. Ensimmäisellä kerralla se saattaa pyytää kirjautumaan sisään.",
+  1749: "Claude Codea ei ole asennettu. Asenna se tästä yhdellä napsautuksella tai suorita alla oleva komento; ensimmäisellä kerralla se pyytää kirjautumaan sisään.",
+  1750: "Claude Code on asennettu. Tässä oleva robottipainike avaa sen; ensimmäisellä kerralla se saattaa pyytää kirjautumaan sisään. Codex, Cursor, Antigravity ja Grok saavat kukin oman painikkeensa tähän, kun ne ovat tässä tietokoneessa, ja Lisää agentteja asentaa puuttuvat.",
+  1751: "Claude Code on asennettu ja olet kirjautunut sisään. Tässä oleva robottipainike avaa sen, kun haluat sen hoitavan isomman tehtävän. Codex, Cursor, Antigravity ja Grok saavat kukin oman painikkeensa tähän, kun ne ovat tässä tietokoneessa, ja Lisää agentteja asentaa puuttuvat.",
 };
 export default T;

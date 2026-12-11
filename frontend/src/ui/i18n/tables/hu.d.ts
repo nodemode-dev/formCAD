@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Ketrec",
   1742: "Ketrec szerkesztése",
   1743: "Ketrec eltávolítása",
+  1744: "Grok",
+  1745: "A(z) {program} még nincs ezen a számítógépen. Telepítsd itt egy kattintással, vagy futtasd az alábbi parancsot; első alkalommal bejelentkezést kér.",
+  1746: "{program} telepítése",
+  1747: "A(z) {program} telepítése egy új lapon folyik. Ha elkészült, itt nyílik meg.",
+  1748: "A(z) {program} telepítve van. Első alkalommal bejelentkezést kérhet.",
+  1749: "A Claude Code nincs telepítve. Telepítsd itt egy kattintással, vagy futtasd az alábbi parancsot; első alkalommal bejelentkezést kér.",
+  1750: "A Claude Code telepítve van. Az itt lévő robotgomb megnyitja; első alkalommal bejelentkezést kérhet. A Codex, a Cursor, az Antigravity és a Grok mind kap itt egy saját gombot, ha jelen vannak ezen a számítógépen, a hiányzókat pedig a További ügynökök telepíti.",
+  1751: "A Claude Code telepítve van, és be van jelentkezve. Az itt lévő robotgomb megnyitja, ha nagyobb feladatot szeretnél rábízni. A Codex, a Cursor, az Antigravity és a Grok mind kap itt egy saját gombot, ha jelen vannak ezen a számítógépen, a hiányzókat pedig a További ügynökök telepíti.",
 };
 export default T;

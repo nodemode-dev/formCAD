@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Kavez",
   1742: "Uredi kavez",
   1743: "Ukloni kavez",
+  1744: "Grok",
+  1745: "{program} još nije na ovom računaru. Instalirajte ga ovde jednim klikom ili pokrenite komandu ispod; prvi put će zatražiti da se prijavite.",
+  1746: "Instaliraj {program}",
+  1747: "{program} se instalira u novoj kartici. Otvoriće se ovde kada se završi.",
+  1748: "{program} je instaliran. Prvi put može da zatraži da se prijavite.",
+  1749: "Claude Code nije instaliran. Instalirajte ga ovde jednim klikom ili pokrenite komandu ispod; prvi put će zatražiti da se prijavite.",
+  1750: "Claude Code je instaliran. Dugme sa robotom ovde ga otvara. Prvi put može da zatraži da se prijavite. Codex, Cursor, Antigravity i Grok dobijaju svaki svoje dugme ovde kada su na ovom računaru, a Još agenata instalira one koji nedostaju.",
+  1751: "Claude Code je instaliran i prijavljen. Dugme sa robotom ovde ga otvara kada želite da preuzme veći posao. Codex, Cursor, Antigravity i Grok dobijaju svaki svoje dugme ovde kada su na ovom računaru, a Još agenata instalira one koji nedostaju.",
 };
 export default T;

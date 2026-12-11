@@ -109,41 +109,41 @@ describe('the agent dock tabs', () => {
   const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
   const titles = (dock: { root: HTMLElement }): string[] => [...dock.root.querySelectorAll('.ft-dock-tab:not(.is-app) .ft-dock-tab-title')].map((n) => n.textContent ?? '');
 
-  it('opening the dock starts one shell tab, showing an agent adds its tab in front, and switching back selects the shell', async () => {
+  it('opening the dock starts Claude Code when it is installed, showing an agent adds its tab in front, and switching back selects Claude Code', async () => {
     const { dock } = await mounted();
     dock.toggle(true);
     await settle();
     expect(dock.isOpen()).toBe(true);
-    expect(dock.activeKind()).toBe('shell');
+    expect(dock.activeKind()).toBe('claude');
     await dock.show('codex');
     await settle();
     expect(dock.activeKind()).toBe('codex');
-    expect(titles(dock)).toEqual(['shell', 'codex']);
-    await dock.show('shell');
-    expect(dock.activeKind()).toBe('shell');
+    expect(titles(dock)).toEqual(['claude', 'codex']);
+    await dock.show('claude');
+    expect(dock.activeKind()).toBe('claude');
     const selected = [...dock.root.querySelectorAll('.ft-dock-tab[aria-selected="true"] .ft-dock-tab-title')].map((n) => n.textContent);
-    expect(selected).toEqual(['shell']);
+    expect(selected).toEqual(['claude']);
   });
 
   it('closing a tab ends its program on the engine and selects the remaining tab', async () => {
     const { dock, sent } = await mounted();
     dock.toggle(true);
     await settle();
-    await dock.show('claude');
+    await dock.show('shell');
     await settle();
     const tab = [...dock.root.querySelectorAll<HTMLElement>('.ft-dock-tab')].find((n) => n.textContent === 'claude');
     tab?.querySelector<HTMLElement>('.ft-dock-tab-x')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
     expect(titles(dock)).toEqual(['shell']);
     expect(dock.activeKind()).toBe('shell');
-    expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/terminal/t2']);
+    expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/terminal/t1']);
   });
 
   it('each tab stream is opened on its own terminal route carrying the window key', async () => {
     const { dock } = await mounted();
     dock.toggle(true);
     await settle();
-    await dock.show('claude');
+    await dock.show('shell');
     await settle();
     expect(FakeSocket.urls.map((u) => new URL(u).pathname)).toEqual(['/api/terminal/t1/stream', '/api/terminal/t2/stream']);
     expect(FakeSocket.urls.every((u) => new URL(u).searchParams.get('token') === 'window-key')).toBe(true);

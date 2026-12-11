@@ -1,6 +1,6 @@
 # The dock's engine contract
 
-Module version 2.2.1. This file travels with the shared dock folder and is the same in every app.
+Module version 2.3.0. This file travels with the shared dock folder and is the same in every app.
 
 The dock's frontend never talks to an engine. It calls the functions of `DockAdapter` (adapter.ts), and each app's adapter turns them into its engine's routes, sockets or event streams. This file says what an engine has to provide so that an adapter can deliver each function, in words that do not depend on the engine's language. Paths, header names and transports are each app's own. Where a clause says "the adapter", the engine may do the work instead; where it says "the engine", the adapter cannot make it up.
 
@@ -71,6 +71,15 @@ An adapter written for 2.1.0 compiles and behaves as before: copying the 2.2.0 f
 ## Module 2.2.1
 
 The guide's two sentences for a computer that has Claude Code (`tourInstalledBody` and `tourReadyBody`) now end by naming the other three programs: "Codex, Cursor and Antigravity each get a button of their own here when they are on this computer." Nothing else in the folder changed, and an adapter written for 2.2.0 needs no change; an app that translates the module's sentences translates these two again.
+
+## Module 2.3.0
+
+- **Grok.** `agents.ts` lists `grok` (Grok, xAI's `grok` program, Grok Build) after Antigravity, with its own picture and the sentences of the other programs. An adapter offers it like any further kind: it lists `grok` in `tabs().builtin`, reports it in `agentStatus()` and opens it with `terminal.open('grok', ...)`. It reads its MCP servers like Claude Code does, so the tab's entry follows clause 11.
+- **Installing from the dock.** The adapter may give `install(kind, { cols, rows })`. It starts the maker's install command for that program on this computer in a new terminal tab (PowerShell on Windows, the login shell elsewhere), shows the command it runs, and returns the tab's record; it refuses a kind it has no command for. When it is given, a program that is not on the computer gets an Install button in its More agents row (`menu.install.[kind]`), and Claude Code's not-installed note gets one too (`note.install`). When the install tab ends, the module asks `agentStatus()` again, and when the program is now there it opens it in a new tab. Only one install runs at a time. An adapter without `install` sees no change.
+- **Claude Code first.** When the dock opens with no tab and Chat was not the last tab shown, it opens Claude Code when the adapter offers it and it is installed, and a shell otherwise.
+- **Words.** New: `grok`, `install`, `installing`, `installed`. Changed: `programMissing`, `notInstalled`, `tourInstalledBody`, `tourReadyBody`. An app that translates the module's sentences translates these.
+
+An adapter written for 2.2.x compiles and behaves as before apart from the first tab.
 
 ## The manifest
 

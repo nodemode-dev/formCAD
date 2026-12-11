@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Sangkar",
   1742: "Edit Sangkar",
   1743: "Hapus Sangkar",
+  1744: "Grok",
+  1745: "{program} belum ada di komputer ini. Instal di sini dengan satu klik, atau jalankan perintah di bawah; pertama kali, Anda akan diminta masuk.",
+  1746: "Instal {program}",
+  1747: "Menginstal {program} di tab baru. Program akan terbuka di sini setelah selesai.",
+  1748: "{program} sudah terinstal. Pertama kali, Anda mungkin diminta masuk.",
+  1749: "Claude Code belum terinstal. Instal di sini dengan satu klik, atau jalankan perintah di bawah; pertama kali, Anda akan diminta masuk.",
+  1750: "Claude Code sudah terinstal. Tombol robot di sini membukanya; pertama kali, Anda mungkin diminta masuk. Codex, Cursor, Antigravity, dan Grok masing-masing mendapat tombol sendiri di sini jika ada di komputer ini, dan Agen lainnya menginstal yang belum ada.",
+  1751: "Claude Code sudah terinstal dan masuk. Tombol robot di sini membukanya saat Anda ingin menyerahkan pekerjaan yang lebih besar. Codex, Cursor, Antigravity, dan Grok masing-masing mendapat tombol sendiri di sini jika ada di komputer ini, dan Agen lainnya menginstal yang belum ada.",
 };
 export default T;

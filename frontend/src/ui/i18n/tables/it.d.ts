@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Gabbia",
   1742: "Modifica gabbia",
   1743: "Rimuovi gabbia",
+  1744: "Grok",
+  1745: "{program} non è ancora su questo computer. Installalo qui con un clic oppure esegui il comando qui sotto; la prima volta ti chiederà di accedere.",
+  1746: "Installa {program}",
+  1747: "Installazione di {program} in una nuova scheda. Si apre qui quando ha finito.",
+  1748: "{program} è installato. La prima volta potrebbe chiederti di accedere.",
+  1749: "Claude Code non è installato. Installalo qui con un clic oppure esegui il comando qui sotto; la prima volta ti chiederà di accedere.",
+  1750: "Claude Code è installato. Il pulsante con il robot qui lo apre; la prima volta potrebbe chiederti di accedere. Codex, Cursor, Antigravity e Grok hanno ciascuno un pulsante dedicato qui, se sono presenti su questo computer, e Altri agenti installa quelli mancanti.",
+  1751: "Claude Code è installato e hai eseguito l'accesso. Il pulsante con il robot qui lo apre quando vuoi affidargli un lavoro più grande. Codex, Cursor, Antigravity e Grok hanno ciascuno un pulsante dedicato qui, se sono presenti su questo computer, e Altri agenti installa quelli mancanti.",
 };
 export default T;

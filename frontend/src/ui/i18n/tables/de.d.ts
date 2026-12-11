@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Käfig",
   1742: "Käfig bearbeiten",
   1743: "Käfig entfernen",
+  1744: "Grok",
+  1745: "{program} ist noch nicht auf diesem Computer. Installieren Sie es hier mit einem Klick oder führen Sie den Befehl unten aus; beim ersten Mal werden Sie um die Anmeldung gebeten.",
+  1746: "{program} installieren",
+  1747: "{program} wird in einem neuen Tab installiert. Es öffnet sich hier, wenn es fertig ist.",
+  1748: "{program} ist installiert. Beim ersten Mal werden Sie eventuell um die Anmeldung gebeten.",
+  1749: "Claude Code ist nicht installiert. Installieren Sie es hier mit einem Klick oder führen Sie den Befehl unten aus; beim ersten Mal werden Sie um die Anmeldung gebeten.",
+  1750: "Claude Code ist installiert. Die Roboter-Schaltfläche hier öffnet es; beim ersten Mal fragt es eventuell nach der Anmeldung. Codex, Cursor, Antigravity und Grok erhalten hier jeweils eine eigene Schaltfläche, wenn sie auf diesem Computer vorhanden sind, und Weitere Agenten installiert die fehlenden.",
+  1751: "Claude Code ist installiert und angemeldet. Die Roboter-Schaltfläche hier öffnet es, wenn es einen größeren Auftrag übernehmen soll. Codex, Cursor, Antigravity und Grok erhalten hier jeweils eine eigene Schaltfläche, wenn sie auf diesem Computer vorhanden sind, und Weitere Agenten installiert die fehlenden.",
 };
 export default T;

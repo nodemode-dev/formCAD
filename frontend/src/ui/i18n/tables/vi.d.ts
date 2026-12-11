@@ -170,5 +170,13 @@ const T: Record<number, string> = {
   1741: "Lồng",
   1742: "Chỉnh sửa lồng",
   1743: "Gỡ bỏ lồng",
+  1744: "Grok",
+  1745: "{program} chưa có trên máy tính này. Hãy cài đặt tại đây chỉ với một cú nhấp, hoặc chạy lệnh bên dưới; lần đầu nó sẽ yêu cầu bạn đăng nhập.",
+  1746: "Cài đặt {program}",
+  1747: "Đang cài đặt {program} trong một thẻ mới. Nó sẽ mở ở đây khi xong.",
+  1748: "{program} đã được cài đặt. Lần đầu có thể yêu cầu bạn đăng nhập.",
+  1749: "Claude Code chưa được cài đặt. Hãy cài đặt tại đây chỉ với một cú nhấp, hoặc chạy lệnh bên dưới; lần đầu nó sẽ yêu cầu bạn đăng nhập.",
+  1750: "Claude Code đã được cài đặt. Nút robot ở đây sẽ mở nó; lần đầu có thể yêu cầu bạn đăng nhập. Codex, Cursor, Antigravity và Grok mỗi công cụ có một nút riêng ở đây khi có trên máy tính này, và Thêm tác nhân sẽ cài đặt những công cụ còn thiếu.",
+  1751: "Claude Code đã được cài đặt và đăng nhập. Nút robot ở đây sẽ mở nó khi bạn muốn giao việc lớn hơn. Codex, Cursor, Antigravity và Grok mỗi công cụ có một nút riêng ở đây khi có trên máy tính này, và Thêm tác nhân sẽ cài đặt những công cụ còn thiếu.",
 };
 export default T;

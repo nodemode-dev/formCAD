@@ -1743,4 +1743,12 @@ export const KEYS: readonly string[] = [
   "Cage",
   "Cage Edit",
   "Remove Cage",
+  "Grok",
+  "{program} is not on this computer yet. Install it here with one click, or run the command below; it asks you to sign in the first time.",
+  "Install {program}",
+  "Installing {program} in a new tab. It opens here when it is done.",
+  "{program} is installed. It may ask you to sign in the first time.",
+  "Claude Code is not installed. Install it here with one click, or run the command below; it asks you to sign in the first time.",
+  "Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity and Grok each get a button of their own here when they are on this computer, and More agents installs any that are missing.",
+  "Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity and Grok each get a button of their own here when they are on this computer, and More agents installs any that are missing.",
 ];
