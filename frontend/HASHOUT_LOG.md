@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Home side panel and About · v0.33.0 (ui/home.ts, ui/info-dialogs.ts, styles/menu.css)
+
+The Home side panel already opened with FormDeck's header (the app icon, the name, "by nodemode.ai"); its name now reads FormCAD, as the app is named everywhere else. About FormCAD had "by NodeMode" and no mark: it now shows the same icon, FormCAD and "by nodemode.ai" (kept untranslated like the Home header), and still reads `Version` from `src/version.ts` with the engine's version under it.
+
 ## 26 themes, FORM-DARK for new users, readable text on the accent · v0.33.0 (ui/themes.ts, index.html, ui/settings-dialog.ts, ui/prefs.ts, ui/titlebar-tools.ts, styles/)
 
 - Offered: exactly 26, `OFFERED` in `themes.ts`. The app's 13 own themes (90s, Duck, Pro Dark, Pro Medium Gray, Pro Light Gray, Pro Light, Classic, Solarized Dark, Adwaita Light, Adwaita Dark, Breeze Dark, Soft Light, Soft Dark) stay; the family set gives FORM-DARK, Studio Dark, NodeMode Dark, Light, GitHub Dark, Midnight Blue, Forest, Sand, AMOLED Black, Paper, Mist, Sage and Blossom. 13 are light.
