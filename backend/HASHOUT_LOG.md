@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## A prompt for a running Claude Code tab is pasted · v0.33.0 (app/services/agent_programs.py)
+
+Asking from the dock while a Claude Code tab already runs typed the prompt into it with its line breaks as plain newlines and a carriage return, so a prompt of several lines was sent at its first line. It now goes as one bracketed paste (`ESC [200~` ... `ESC [201~`) followed by Enter, the same way a refused first prompt is typed.
+
 ## Install buttons · v0.33.0 (app/services/agent_programs.py, app/services/terminal.py, app/routers/terminal.py)
 
 `POST /api/agents/install {kind, cols, rows}` opens a shell tab titled "Install <Program>" in the home folder that runs `agent_lookup.install_argv(kind)`: PowerShell with the maker's PowerShell line on Windows (an .exe, so cmd.exe never reads it), the login shell with `-l -c` and the maker's line elsewhere. The line is put at the top of the tab's scrollback (`Session.lead`, `PS>` or `$` before it) so the person sees what runs. An unknown kind answers 404, a kind with no line for this system 400; a second press while that install tab runs returns the same tab. When the tab ends or closes, the finder's caches and the status cache are cleared, so the dock's next status call finds the new program. Only the window's own token reaches the route: tab and macro tokens stay on their own prefixes. `/api/automation/agents` is the outside-agent settings; this route sits beside `/api/agents/status`.

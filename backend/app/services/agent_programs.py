@@ -312,7 +312,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
         if kind == "claude" and prompt and not resume:
             running = terminal.live("claude")
             if running is not None:
-                terminal.write(running.id, prompt.replace("\r\n", "\n").replace("\r", "\n") + "\r")
+                terminal.write(running.id, PASTE[0] + prompt.replace("\r\n", "\n").replace("\r", "\n") + PASTE[1] + "\r")
                 return running.describe()
         found = usable(kind)
         if found.state != "runs" or not found.path:

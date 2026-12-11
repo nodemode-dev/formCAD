@@ -92,7 +92,7 @@
 .cv-path-ctl .cv-input { flex: 1 1 auto; min-width: 0; }
 .cv-button-ctl { display: flex; justify-content: flex-end; }
 .cv-prefs-scale { display: flex; flex-direction: column; gap: var(--space-1); }
-.cv-prefs-scale .cv-seg { flex-wrap: wrap; justify-content: flex-end; }
+.cv-prefs-scale .cv-seg button { padding: 0 var(--space-2); white-space: nowrap; }
 .cv-prefs-list { display: flex; flex-direction: column; gap: 2px; min-height: calc(var(--ctl) * 2); }
 .cv-prefs-list .cv-list-row { grid-template-columns: 22px minmax(0, 1fr) auto; }
 .cv-prefs-list .cv-list-icon { display: inline-flex; color: var(--text-secondary); }

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Interface size chips at 150 % · v0.33.0 (styles/settings.css)
+
+At 150 % the six preset chips wrapped into two rows inside the control column. They keep one row now: narrower side padding inside this control only and no wrapping of a chip's text. Checked in headless Chromium at 75 % and 150 %: the control stays inside its group and no chip text is clipped.
+
 ## Home side panel and About · v0.33.0 (ui/home.ts, ui/info-dialogs.ts, styles/menu.css)
 
 The Home side panel already opened with FormDeck's header (the app icon, the name, "by nodemode.ai"); its name now reads FormCAD, as the app is named everywhere else. About FormCAD had "by NodeMode" and no mark: it now shows the same icon, FormCAD and "by nodemode.ai" (kept untranslated like the Home header), and still reads `Version` from `src/version.ts` with the engine's version under it.
