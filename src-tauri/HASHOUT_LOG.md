@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The AppImage on Wayland desktops · v0.33.0 (src/system_wayland.rs, src/main.rs)
+
+`system_wayland.rs` is the family's module (FormVis 2.10.1) with `FORMCAD_BUNDLED_WAYLAND` and `formcad:` in its message. The AppImage carries libwayland-client, -cursor, -egl and -server from the build machine; the system's Mesa EGL driver loads libwayland-client too and on a newer system needs its own newer copy, so WebKitGTK stopped at start with EGL_BAD_PARAMETER. `use_system_wayland()` runs first in `main()` on Linux, before `reveal::mark_launch`, and starts the window once more with the system's copies in `LD_PRELOAD` when `APPDIR` is set and the bundle carries them. `FORMCAD_BUNDLED_WAYLAND=1` keeps the bundled copies. deb, rpm and Flatpak have no `APPDIR` and are untouched.
+
 ## The Windows installer ends the engine first · v0.33.0 (windows/hooks.nsh, tauri.conf.json)
 
 The engine is not a Tauri sidecar here: it ships as the `engine` resource folder and runs as `formcad-engine.exe` from the install folder, so an update or uninstall while it ran left locked files and a stray installer error. `windows/hooks.nsh` (the family's, from formpdf) runs `taskkill /F /T /IM formcad-engine.exe` before install and before uninstall, discards the exit code (none running is fine), and waits 800 ms for the files to unlock; `bundle.windows.nsis.installerHooks` points at it. `/T` also ends the kernel and mesher workers the engine started; those live in the data folder, not the install folder.
