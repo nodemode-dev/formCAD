@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 
 describe('the agent dock adapter', () => {
-  it.each(['claude', 'codex', 'cursor', 'antigravity'] as const)('opening a %s tab asks the engine to launch that agent with the window key in the header only', async (kind) => {
+  it.each(['claude', 'codex', 'cursor', 'antigravity', 'grok'] as const)('opening a %s tab asks the engine to launch that agent with the window key in the header only', async (kind) => {
     const a = await adapter();
     const sent = terminalEngine();
     const rec = await a.terminal.open(kind, { cols: 120, rows: 30, prompt: 'draw a 40 by 20 rectangle' });
@@ -88,9 +88,9 @@ describe('the agent dock adapter', () => {
     expect(a.errors.message(new ApiError(status, message))).toBe(message);
   });
 
-  it('lists the four agent programs and not the plain shell among the launchable agents', async () => {
+  it('lists the five agent programs and not the plain shell among the launchable agents', async () => {
     const a = await adapter();
-    expect(agentKinds(a.tabs().builtin).map((k) => k.id)).toEqual(['claude', 'codex', 'cursor', 'antigravity']);
+    expect(agentKinds(a.tabs().builtin).map((k) => k.id)).toEqual(['claude', 'codex', 'cursor', 'antigravity', 'grok']);
   });
 });
 

@@ -18,7 +18,7 @@ except ImportError:
 SCROLLBACK = 256 * 1024
 MIN_COLS, MIN_ROWS = 10, 4
 MAX_SESSIONS = 16
-RESTARTABLE = ("shell", "claude", "codex", "cursor", "antigravity")
+RESTARTABLE = ("shell", "claude", "codex", "cursor", "antigravity", "grok")
 ENGINE_SECRETS = ("FORMCAD_TOKEN", "FORMCAD_GRANTS", "FORMCAD_MACRO_NAME")
 
 

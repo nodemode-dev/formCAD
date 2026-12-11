@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Grok in the dock · v0.33.0 (agent-dock.ts, io/terminal-api.ts)
+
+`Extra` is `'antigravity' | 'grok'`, `tabs().builtin` lists `grok` after Antigravity, and `agentStatus()` passes the engine's `grok` record through. The Agent Dock command's description names five programs (new row 1752 in every table; the old row stays). The unit and e2e lists of launchable kinds include `grok`.
+
 ## Dock module 2.3.0 · v0.33.0 (dock/, ui/i18n/, tests/unit/agent-dock.test.ts)
 
 `dock/` is the family's module 2.3.0 copied whole, `MANIFEST.json` and `CONTRACT.md` included, not edited: Grok, Install buttons when the adapter gives `install`, and Claude Code as the first tab when the dock opens with no tab and Claude Code is installed. The engine's `agent_programs.CONTRACT` and the recorded dock tabs in `setup/agents.py` (now with `grok`) follow. The adapter translates the module's English through `t()`, so the eight new or changed sentences (Grok, Install {program}, Installing, installed, the two not-installed notes and the two tour bodies) are new rows 1744 to 1751 in all 27 full tables; the old rows stay because rows are positional. Three tab tests expected a shell first; they now expect Claude Code first (the engine stand-in reports it installed) and open the shell by hand.

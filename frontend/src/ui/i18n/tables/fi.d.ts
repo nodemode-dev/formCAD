@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "Claude Codea ei ole asennettu. Asenna se tästä yhdellä napsautuksella tai suorita alla oleva komento; ensimmäisellä kerralla se pyytää kirjautumaan sisään.",
   1750: "Claude Code on asennettu. Tässä oleva robottipainike avaa sen; ensimmäisellä kerralla se saattaa pyytää kirjautumaan sisään. Codex, Cursor, Antigravity ja Grok saavat kukin oman painikkeensa tähän, kun ne ovat tässä tietokoneessa, ja Lisää agentteja asentaa puuttuvat.",
   1751: "Claude Code on asennettu ja olet kirjautunut sisään. Tässä oleva robottipainike avaa sen, kun haluat sen hoitavan isomman tehtävän. Codex, Cursor, Antigravity ja Grok saavat kukin oman painikkeensa tähän, kun ne ovat tässä tietokoneessa, ja Lisää agentteja asentaa puuttuvat.",
+  1752: "Näytä tai piilota agenttitelakka: pääte, Claude Code, Codex, Cursor, Antigravity ja Grok FormCAD-ohjelmaan yhdistettyinä. Välilehdet jatkavat toimintaa, vaikka se on piilotettu.",
 };
 export default T;

@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "A Claude Code nincs telepítve. Telepítsd itt egy kattintással, vagy futtasd az alábbi parancsot; első alkalommal bejelentkezést kér.",
   1750: "A Claude Code telepítve van. Az itt lévő robotgomb megnyitja; első alkalommal bejelentkezést kérhet. A Codex, a Cursor, az Antigravity és a Grok mind kap itt egy saját gombot, ha jelen vannak ezen a számítógépen, a hiányzókat pedig a További ügynökök telepíti.",
   1751: "A Claude Code telepítve van, és be van jelentkezve. Az itt lévő robotgomb megnyitja, ha nagyobb feladatot szeretnél rábízni. A Codex, a Cursor, az Antigravity és a Grok mind kap itt egy saját gombot, ha jelen vannak ezen a számítógépen, a hiányzókat pedig a További ügynökök telepíti.",
+  1752: "Az ügynök dokk megjelenítése vagy elrejtése: egy terminál, a Claude Code, a Codex, a Cursor, az Antigravity és a Grok a FormCAD-hez csatlakoztatva. A fülek elrejtve is tovább futnak.",
 };
 export default T;

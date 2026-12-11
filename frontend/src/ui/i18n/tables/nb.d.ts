@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "Claude Code er ikke installert. Installer den her med ett klikk, eller kjør kommandoen nedenfor; første gang ber den deg logge på.",
   1750: "Claude Code er installert. Robotknappen her åpner den; første gang kan den be deg logge på. Codex, Cursor, Antigravity og Grok får hver sin knapp her når de finnes på denne datamaskinen, og Flere agenter installerer dem som mangler.",
   1751: "Claude Code er installert og pålogget. Robotknappen her åpner den når du vil la den ta en større jobb. Codex, Cursor, Antigravity og Grok får hver sin knapp her når de finnes på denne datamaskinen, og Flere agenter installerer dem som mangler.",
+  1752: "Vis eller skjul agentdokken: en terminal, Claude Code, Codex, Cursor, Antigravity og Grok med FormCAD tilkoblet. Fanene fortsetter å kjøre mens den er skjult.",
 };
 export default T;

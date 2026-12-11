@@ -1,6 +1,6 @@
 ---
 name: agent-dock
-description: Explains working from a tab of FormCAD's agent dock, where Claude Code, Codex, Cursor or Antigravity runs inside the window. Use when an agent was started from the dock, when edits should appear in the open window, or when a tab's calls are refused.
+description: Explains working from a tab of FormCAD's agent dock, where Claude Code, Codex, Cursor, Antigravity or Grok runs inside the window. Use when an agent was started from the dock, when edits should appear in the open window, or when a tab's calls are refused.
 ---
 
 # The agent dock

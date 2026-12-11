@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Grok, the fifth agent program · v0.33.0 (app/services/agent_programs.py, app/services/terminal.py, app/routers/terminal.py)
+
+`grok` joins `KINDS` (so `/api/agents/status` reports it), `OVERRIDES` (`FORMCAD_GROK_BIN`), `RESTARTABLE` and the `kind` of `POST /api/terminal/agent`. Grok Build reads project `.mcp.json` files in Claude Code's form, so a Grok tab runs in a folder of its own, `<data>/agent-tabs/grok/`, like Antigravity's: `write_grok` puts `formcad_tab` (`type` http, the `/mcp` URL and the tab token in `X-FormCAD-Token`) into that folder's `.mcp.json` at mode 0600 and keeps every other entry; `remove_grok` takes it out when the tab closes, only while the entry still holds that tab's token. The token is in a file here, not the environment, because Grok's file form has no variable expansion that this app could rely on. `./formCAD agents install` does not register Grok for use outside the app (logged in the sprint's bug log).
+
 ## Shared finder 1.2.0 · v0.33.0 (app/services/agent_lookup.py, ../setup/agents.py)
 
 `agent_lookup.py` is the family's 1.2.0 copied whole (sha256 `83cce4f6...`). New in it: Grok (`grok`, folders `~/.grok/bin`, `%USERPROFILE%\.grok\bin`, `%LOCALAPPDATA%\Programs\grok`) with xAI's install lines, Cursor's own Windows install line, `install_argv(kind)` (PowerShell on Windows, the login shell elsewhere), and in `start_argv` the 8.3 short-name retry when the program path and another word both hold a space. `LOOKUP_HASHES` in `setup/agents.py` keeps 1.0.1 to 1.1.0 and adds 1.2.0.

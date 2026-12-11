@@ -74,7 +74,7 @@ def test_the_agent_dock_offers_each_agent_program_as_the_engine_finds_it_install
     _dismiss_guide(page)
     page.locator(".ft-dock-more").click()
     assert page.locator(".ft-dock-claude").is_visible()
-    for kind in ("codex", "cursor", "antigravity"):
+    for kind in ("codex", "cursor", "antigravity", "grok"):
         row = page.locator(".ft-dock-menu-row[data-kind='%s']" % kind)
         until(lambda: row.is_visible(), 5, what="%s row" % kind)
         go = row.locator(".ft-dock-menu-go")

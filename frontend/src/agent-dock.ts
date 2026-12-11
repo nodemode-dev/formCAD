@@ -10,7 +10,7 @@ import { commands } from './ui/commands';
 import { isMac } from './ui/dom';
 import { t } from './ui/i18n';
 
-type Extra = 'antigravity';
+type Extra = 'antigravity' | 'grok';
 
 const LEAD = "Ask Claude Code about your drawing. It works through FormCAD's commands, and every change shows in the window.";
 
@@ -75,7 +75,7 @@ export function formcadAgentDock(): DockAdapter<Extra> {
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
-    tabs: () => ({ builtin: ['shell', 'claude', 'codex', 'cursor', 'antigravity'], own: [activityTab] }),
+    tabs: () => ({ builtin: ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'], own: [activityTab] }),
     classes: { iconButton: 'cv-tt-btn', button: 'cv-btn', primaryButton: 'cv-btn cv-btn-primary', input: 'cv-input', select: 'cv-input', note: 'cv-note' },
     t: (_key, english) => t(english.replace(/\{(app|noun|start)\}/g, (_m, name: string) => ({ app: 'FormCAD', noun: 'drawing', start: './formCAD' })[name] ?? '')),
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -127,7 +127,7 @@ onShellMounted(({ hosts }) => {
       label: 'Agent Dock',
       icon: 'terminal',
       group: 'Window',
-      description: 'Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor and Antigravity with FormCAD connected. Tabs keep running while it is hidden.',
+      description: 'Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok with FormCAD connected. Tabs keep running while it is hidden.',
       checked: () => dock.isOpen(),
       run: () => { dock.toggle(); },
     },

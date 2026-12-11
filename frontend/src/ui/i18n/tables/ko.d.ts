@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "Claude Code가 설치되어 있지 않습니다. 여기에서 한 번의 클릭으로 설치하거나 아래 명령을 실행하세요. 처음에는 로그인을 요청합니다.",
   1750: "Claude Code가 설치되어 있습니다. 여기의 로봇 버튼으로 열 수 있으며, 처음에는 로그인을 요청할 수 있습니다. 이 컴퓨터에 Codex, Cursor, Antigravity, Grok이 있으면 각각의 전용 버튼도 여기에 표시되며, 없는 것은 더 많은 에이전트에서 설치할 수 있습니다.",
   1751: "Claude Code가 설치되어 있고 로그인되어 있습니다. 더 큰 작업을 맡기고 싶을 때 여기의 로봇 버튼으로 엽니다. 이 컴퓨터에 Codex, Cursor, Antigravity, Grok이 있으면 각각의 전용 버튼도 여기에 표시되며, 없는 것은 더 많은 에이전트에서 설치할 수 있습니다.",
+  1752: "에이전트 도크를 표시하거나 숨깁니다. 터미널과 FormCAD에 연결된 Claude Code, Codex, Cursor, Antigravity, Grok이 들어 있습니다. 숨겨져 있는 동안에도 탭은 계속 실행됩니다.",
 };
 export default T;

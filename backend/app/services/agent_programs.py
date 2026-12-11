@@ -11,8 +11,10 @@ from app.core import config, guard
 from app.services import agent_lookup, terminal
 
 CONTRACT = "2.3.0"
-KINDS = ("claude", "codex", "cursor", "antigravity")
-OVERRIDES = {"claude": ("FORMCAD_CLAUDE_BIN",), "codex": ("FORMCAD_CODEX_BIN",), "cursor": ("FORMCAD_CURSOR_BIN",), "antigravity": ("FORMCAD_ANTIGRAVITY_BIN",)}
+KINDS = ("claude", "codex", "cursor", "antigravity", "grok")
+OWN_FOLDER = ("antigravity", "grok")
+OVERRIDES = {"claude": ("FORMCAD_CLAUDE_BIN",), "codex": ("FORMCAD_CODEX_BIN",), "cursor": ("FORMCAD_CURSOR_BIN",), "antigravity": ("FORMCAD_ANTIGRAVITY_BIN",),
+             "grok": ("FORMCAD_GROK_BIN",)}
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 CACHE_SECONDS = 60.0
@@ -121,6 +123,38 @@ def remove_antigravity(folder: Path, token: str) -> None:
         return
 
 
+def grok_file(folder: Path) -> Path:
+    return folder / ".mcp.json"
+
+
+def write_grok(folder: Path, port: int, token: str) -> None:
+    path = grok_file(folder)
+    data = _servers(path)
+    data.setdefault("mcpServers", {})[SERVER] = {"type": "http", "url": mcp_url(port), "headers": {HEADER: token}}
+    _write_private(path, data)
+
+
+def remove_grok(folder: Path, token: str) -> None:
+    path = grok_file(folder)
+    try:
+        data = _servers(path)
+        entry = data.get("mcpServers", {}).get(SERVER)
+        if not isinstance(entry, dict) or (entry.get("headers") or {}).get(HEADER) != token:
+            return
+        del data["mcpServers"][SERVER]
+        _write_private(path, data)
+    except (OSError, ValueError):
+        return
+
+
+def write_own(kind: str, folder: Path, port: int, token: str) -> None:
+    (write_grok if kind == "grok" else write_antigravity)(folder, port, token)
+
+
+def remove_own(kind: str, folder: Path, token: str) -> None:
+    (remove_grok if kind == "grok" else remove_antigravity)(folder, token)
+
+
 def write_cursor(folder: Path) -> None:
     path = folder / ".cursor" / "mcp.json"
     entry = {"url": "${env:" + MCP_URL_VAR + "}", "headers": {HEADER: "${env:" + TOKEN_VAR + "}"}}
@@ -163,7 +197,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
             raise LookupError(said(found))
         extra = claude_args(port, prompt, resume) if kind == "claude" else codex_args(port) if kind == "codex" else []
         argv = agent_lookup.start_argv([found.path, *extra])
-        own = tab_folder(kind) if kind == "antigravity" else None
+        own = tab_folder(kind) if kind in OWN_FOLDER else None
         folder = own or Path(terminal.workdir())
         token = guard.issue_run_token(SCOPE)
         env = agent_lookup.child_env(found.path, base=terminal.base_env(), extra={TOKEN_VAR: token, MCP_URL_VAR: mcp_url(port)}, shell_timeout=SHELL_WAIT)
@@ -171,14 +205,14 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
             if kind == "cursor":
                 write_cursor(folder)
             if own:
-                write_antigravity(own, port, token)
+                write_own(kind, own, port, token)
             session = terminal.open_session(str(folder), cols, rows, found.title, argv, env, kind)
         except BaseException:
             guard.revoke_run_token(token)
             if own:
-                remove_antigravity(own, token)
+                remove_own(kind, own, token)
             raise
         session.on_close.append(lambda: guard.revoke_run_token(token))
         if own:
-            session.on_close.append(lambda: remove_antigravity(own, token))
+            session.on_close.append(lambda: remove_own(kind, own, token))
         return session.describe()

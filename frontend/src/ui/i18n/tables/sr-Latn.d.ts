@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "Claude Code nije instaliran. Instalirajte ga ovde jednim klikom ili pokrenite komandu ispod; prvi put će zatražiti da se prijavite.",
   1750: "Claude Code je instaliran. Dugme sa robotom ovde ga otvara. Prvi put može da zatraži da se prijavite. Codex, Cursor, Antigravity i Grok dobijaju svaki svoje dugme ovde kada su na ovom računaru, a Još agenata instalira one koji nedostaju.",
   1751: "Claude Code je instaliran i prijavljen. Dugme sa robotom ovde ga otvara kada želite da preuzme veći posao. Codex, Cursor, Antigravity i Grok dobijaju svaki svoje dugme ovde kada su na ovom računaru, a Još agenata instalira one koji nedostaju.",
+  1752: "Prikaži ili sakrij dok agenata: terminal, Claude Code, Codex, Cursor, Antigravity i Grok sa povezanim programom FormCAD. Kartice nastavljaju da rade dok je dok sakriven.",
 };
 export default T;

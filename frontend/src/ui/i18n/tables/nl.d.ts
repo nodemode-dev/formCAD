@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "Claude Code is niet geïnstalleerd. Installeer het hier met één klik, of voer de opdracht hieronder uit; de eerste keer wordt je gevraagd je aan te melden.",
   1750: "Claude Code is geïnstalleerd. De robotknop hier opent het; de eerste keer vraagt het mogelijk om je aan te melden. Codex, Cursor, Antigravity en Grok krijgen hier elk een eigen knop als ze op deze computer staan, en Meer agenten installeert de ontbrekende.",
   1751: "Claude Code is geïnstalleerd en je bent aangemeld. De robotknop hier opent het als je er een grotere klus aan wilt geven. Codex, Cursor, Antigravity en Grok krijgen hier elk een eigen knop als ze op deze computer staan, en Meer agenten installeert de ontbrekende.",
+  1752: "Toon of verberg het agentdock: een terminal, Claude Code, Codex, Cursor, Antigravity en Grok met FormCAD verbonden. Tabbladen blijven draaien terwijl het verborgen is.",
 };
 export default T;

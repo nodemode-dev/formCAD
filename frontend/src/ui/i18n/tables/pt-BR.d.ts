@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "O Claude Code não está instalado. Instale-o aqui com um clique ou execute o comando abaixo; na primeira vez, ele pede que você faça login.",
   1750: "O Claude Code está instalado. O botão do robô aqui o abre; na primeira vez, ele pode pedir que você faça login. Codex, Cursor, Antigravity e Grok ganham aqui um botão próprio quando estão neste computador, e Mais agentes instala os que faltarem.",
   1751: "O Claude Code está instalado e com login feito. O botão do robô aqui o abre quando você quiser que ele assuma um trabalho maior. Codex, Cursor, Antigravity e Grok ganham aqui um botão próprio quando estão neste computador, e Mais agentes instala os que faltarem.",
+  1752: "Mostra ou oculta o dock de agentes: um terminal, Claude Code, Codex, Cursor, Antigravity e Grok com o FormCAD conectado. As abas continuam em execução enquanto ele está oculto.",
 };
 export default T;

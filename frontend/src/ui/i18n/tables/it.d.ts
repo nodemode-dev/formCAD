@@ -178,5 +178,6 @@ const T: Record<number, string> = {
   1749: "Claude Code non è installato. Installalo qui con un clic oppure esegui il comando qui sotto; la prima volta ti chiederà di accedere.",
   1750: "Claude Code è installato. Il pulsante con il robot qui lo apre; la prima volta potrebbe chiederti di accedere. Codex, Cursor, Antigravity e Grok hanno ciascuno un pulsante dedicato qui, se sono presenti su questo computer, e Altri agenti installa quelli mancanti.",
   1751: "Claude Code è installato e hai eseguito l'accesso. Il pulsante con il robot qui lo apre quando vuoi affidargli un lavoro più grande. Codex, Cursor, Antigravity e Grok hanno ciascuno un pulsante dedicato qui, se sono presenti su questo computer, e Altri agenti installa quelli mancanti.",
+  1752: "Mostra o nascondi il dock agenti: un terminale, Claude Code, Codex, Cursor, Antigravity e Grok con FormCAD connesso. Le schede continuano a funzionare mentre è nascosto.",
 };
 export default T;
