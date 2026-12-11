@@ -26,7 +26,7 @@ usage: ./formCAD [command] [options]
   mcp                   the engine's MCP server over stdio
   agents sync|check|install [--dry-run]
                         mirror skills into .claude/skills and .agents/skills and write agents/manifest.json;
-                        check the kit; register FormCAD with Claude Code, Codex, Cursor and Antigravity
+                        check the kit; register FormCAD with Claude Code, Codex, Cursor, Antigravity and Grok Build
   clean [--all]         remove build output (--all also venvs and node_modules)
   version               the version and build (also --version)
   help                  this text

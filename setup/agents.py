@@ -44,6 +44,7 @@ LOOKUP_HASHES = {"1.0.1": "62667f9b68b7d101e1896ce617240424e33b7e498c560bc79d45f
                  "1.1.0": "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e",
                  "1.2.0": "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b"}
 OVERRIDE = {"claude": ("FORMCAD_CLAUDE_BIN",)}
+CLIENTS = ["claude", "codex", "cursor", "antigravity", "grok"]
 
 
 def files_under(base):
@@ -515,11 +516,81 @@ def install_antigravity(home, dry, said):
         said.append(f"  an older file was seen at {older} and left alone; the documented file is {cfg}")
 
 
+def grok_tables(text):
+    name = rf"(?:{re.escape(SERVER)}|\"{re.escape(SERVER)}\"|'{re.escape(SERVER)}')"
+    ours_head = re.compile(rf"[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*{name}[ \t]*(?:\.[^\]\r\n]*)?\][ \t]*(?:#[^\r\n]*)?\r?$")
+    starts = [m.start() for m in re.finditer(r"(?m)^[ \t]*\[", text)] + [len(text)]
+    found = []
+    for a, b in zip(starts, starts[1:]):
+        lines = text[a:b].splitlines(keepends=True)
+        if not ours_head.match(lines[0].rstrip("\n")):
+            continue
+        while len(lines) > 1 and (not lines[-1].strip() or lines[-1].lstrip().startswith("#")):
+            lines.pop()
+        found.append((a, a + sum(len(line) for line in lines)))
+    return found
+
+
+def install_grok(home, dry, said):
+    import tomllib
+
+    said.append("Grok Build:")
+    cfg = Path(os.environ.get("GROK_HOME") or home / ".grok") / "config.toml"
+    try:
+        text = cfg.read_bytes().decode("utf-8") if cfg.exists() else ""
+        data = tomllib.loads(text)
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        said.append(f"  {cfg} is not a TOML file FormCAD can read; left alone")
+        return
+    servers = data.get("mcp_servers", {})
+    if not isinstance(servers, dict):
+        said.append(f"  {cfg} has an mcp_servers entry FormCAD cannot read; left alone")
+        return
+    have = servers.get(SERVER)
+    tables = grok_tables(text)
+    enabled = have.get("enabled", True) if isinstance(have, dict) and isinstance(have.get("enabled", True), bool) else True
+    entry = {"command": LAUNCH, "args": ARGS, "startup_timeout_sec": 90, "tool_timeout_sec": 1800, "enabled": enabled}
+    if have is not None and not ours(have):
+        said.append(f"  {cfg} has a server named {SERVER} that FormCAD did not write; left alone")
+    elif have == entry:
+        said.append(f"  MCP server {SERVER} already in {cfg}")
+    elif have is not None and not tables:
+        said.append(f"  {cfg} holds the {SERVER} server inside another table; left alone")
+    else:
+        block = (f'[mcp_servers.{SERVER}]\ncommand = {json.dumps(LAUNCH, ensure_ascii=False)}\nargs = {json.dumps(ARGS, ensure_ascii=False)}\n'
+                 f'startup_timeout_sec = 90\ntool_timeout_sec = 1800\nenabled = {"true" if enabled else "false"}\n')
+        nl = "\r\n" if "\r\n" in text else "\n"
+        block = block.replace("\n", nl)
+        if tables:
+            kept = text[:tables[0][0]] + "".join(text[b:c] for (_a, b), (c, _d) in zip(tables, tables[1:]) if text[b:c].strip()) + text[tables[-1][1]:]
+            rest = kept[tables[0][0]:]
+            new = kept[:tables[0][0]] + block + ("" if not rest or rest.startswith(("\n", "\r\n")) else nl) + rest
+        else:
+            new = (text.rstrip("\r\n") + nl + nl if text.strip() else "") + block
+        try:
+            after = tomllib.loads(new)
+        except tomllib.TOMLDecodeError:
+            after = None
+        if after is None or after.get("mcp_servers", {}).get(SERVER) != entry or {k: v for k, v in after.items() if k != "mcp_servers"} != {
+                k: v for k, v in data.items() if k != "mcp_servers"} or {k: v for k, v in after["mcp_servers"].items() if k != SERVER} != {
+                k: v for k, v in servers.items() if k != SERVER}:
+            said.append(f"  {cfg} could not be changed without touching other entries; left alone")
+            return
+        said.append(f"  MCP server {SERVER} -> {cfg}")
+        if not dry:
+            backup(cfg, dry)
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            part = cfg.with_name(cfg.name + f".part-{os.getpid()}")
+            part.write_bytes(new.encode("utf-8"))
+            os.replace(part, cfg)
+    copy_skills(home / ".agents" / "skills", dry, said)
+
+
 def install(clients, dry):
     home = Path(os.environ.get("HOME", str(Path.home())))
     said = []
-    for client in clients or ["claude", "codex", "cursor", "antigravity"]:
-        {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity}[client](home, dry, said)
+    for client in clients or CLIENTS:
+        {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity, "grok": install_grok}[client](home, dry, said)
     print(("Would do (dry run):\n" if dry else "") + "\n".join(said))
     if not dry:
         print("\nRestart the clients. FormCAD's engine must be running for an agent to reach it.")
@@ -532,8 +603,8 @@ def main():
     sync_parser = sub.add_parser("sync", help="mirror skills into .claude/skills and .agents/skills and write agents/manifest.json")
     sync_parser.add_argument("--check", action="store_true", help="only check, as agents check does")
     sub.add_parser("check", help="check the mirrors, the skills, the MCP configs, the manifest, the dock module and the finder")
-    inst = sub.add_parser("install", help="register FormCAD's MCP server with Claude Code, Codex, Cursor and Antigravity for this user")
-    inst.add_argument("clients", nargs="*", choices=["claude", "codex", "cursor", "antigravity"], help="which clients (default all four)")
+    inst = sub.add_parser("install", help="register FormCAD's MCP server with Claude Code, Codex, Cursor, Antigravity and Grok Build for this user")
+    inst.add_argument("clients", nargs="*", choices=CLIENTS, help="which clients (default all five)")
     inst.add_argument("--dry-run", action="store_true", help="say what would change and change nothing")
     args = parser.parse_args()
     if args.action == "install":
