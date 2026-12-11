@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import subprocess
 import threading
 import time
@@ -26,8 +27,11 @@ SCOPE = ("/mcp",)
 NOTE = ("You are running in a tab of the agent dock inside FormCAD, the drafting and modelling app open on this computer. "
         "The formcad_tab MCP server is that window's engine: its formcad_* tools act on the drawings open there, and the person sees every change. "
         "Use the formcad-driving skill when it is available.")
+BESIDE = ".formcad-tab"
+PASTE = ("\x1b[200~", "\x1b[201~")
 _cache: dict = {"at": 0.0, "value": None}
 _open_lock = threading.Lock()
+_files: dict[str, list[Path]] = {}
 
 
 def mcp_url(port: int) -> str:
@@ -168,9 +172,51 @@ def write_cursor(folder: Path) -> None:
     _write_private(path, data)
 
 
-def claude_args(port: int, prompt: str | None, resume: str | None) -> list[str]:
-    config_json = json.dumps({"mcpServers": {SERVER: {"type": "http", "url": mcp_url(port), "headers": {HEADER: "${" + TOKEN_VAR + "}"}}}})
-    args = ["--mcp-config", config_json, "--allowedTools", f"mcp__{SERVER}", "--append-system-prompt", NOTE]
+def _new_private(path: Path, text: str) -> Path:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+def tab_file(token: str, stem: str, suffix: str, text: str) -> str:
+    path = _new_private(config.data_dir() / "agent-tabs" / "claude" / f"{stem}-{secrets.token_hex(8)}{suffix}", text)
+    _files.setdefault(token, []).append(path)
+    return str(path)
+
+
+def drop_files(token: str) -> None:
+    for gone in _files.pop(token, []):
+        try:
+            gone.unlink()
+            if gone.parent.name == BESIDE:
+                gone.parent.rmdir()
+        except OSError:
+            pass
+
+
+def spaced(word: str) -> bool:
+    return any(c in word for c in " \t")
+
+
+def beside(folder: Path, token: str, *paths: str) -> list[str]:
+    home = folder / BESIDE
+    home.mkdir(mode=0o700, exist_ok=True)
+    out = []
+    for path in paths:
+        source = Path(path)
+        copy = _new_private(home / f"{secrets.token_hex(8)}{source.suffix}", source.read_text(encoding="utf-8"))
+        _files.setdefault(token, []).append(copy)
+        out.append(os.path.join(BESIDE, copy.name))
+    return out
+
+
+def claude_config(port: int) -> str:
+    return json.dumps({"mcpServers": {SERVER: {"type": "http", "url": mcp_url(port), "headers": {HEADER: "${" + TOKEN_VAR + "}"}}}})
+
+
+def claude_args(mcp_file: str, prompt: str | None, resume: str | None, note: str | None = None) -> list[str]:
+    args = ["--mcp-config", mcp_file, "--allowedTools", f"mcp__{SERVER}"] + (["--append-system-prompt-file", note] if note else ["--append-system-prompt", NOTE])
     if resume:
         args += ["--resume", resume]
     if prompt:
@@ -178,9 +224,57 @@ def claude_args(port: int, prompt: str | None, resume: str | None) -> list[str]:
     return args
 
 
-def codex_args(port: int) -> list[str]:
+def claude_launch(path: str, port: int, prompt: str | None, resume: str | None, token: str, folder: Path) -> tuple[list[str], str | None]:
+    mcp_file = tab_file(token, "mcp", ".json", claude_config(port))
+    try:
+        return agent_lookup.start_argv([path, *claude_args(mcp_file, prompt, resume)]), None
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    note = tab_file(token, "note", ".txt", NOTE)
+    path, mcp_file, note = agent_lookup.short_name(path), agent_lookup.short_name(mcp_file), agent_lookup.short_name(note)
+    if spaced(mcp_file) or spaced(note):
+        mcp_file, note = beside(folder, token, mcp_file, note)
+    try:
+        return agent_lookup.start_argv([path, *claude_args(mcp_file, prompt, resume, note)]), None
+    except agent_lookup.CommandLineRefused:
+        if not prompt:
+            raise
+    return agent_lookup.start_argv([path, *claude_args(mcp_file, None, resume, note)]), prompt
+
+
+def codex_args(port: int, bare: bool = False) -> list[str]:
+    if bare:
+        return ["-c", f"mcp_servers.{SERVER}.url={mcp_url(port)}", "-c", f"mcp_servers.{SERVER}.env_http_headers.{HEADER}={TOKEN_VAR}"]
     return ["-c", f'mcp_servers.{SERVER}.url="{mcp_url(port)}"',
             "-c", f'mcp_servers.{SERVER}.env_http_headers={{"{HEADER}"="{TOKEN_VAR}"}}']
+
+
+def program_argv(kind: str, path: str, port: int, prompt: str | None, resume: str | None, token: str, folder: Path) -> tuple[list[str], str | None]:
+    if kind == "claude":
+        return claude_launch(path, port, prompt, resume, token, folder)
+    if kind != "codex":
+        return agent_lookup.start_argv([path]), None
+    try:
+        return agent_lookup.start_argv([path, *codex_args(port)]), None
+    except agent_lookup.CommandLineRefused:
+        if not agent_lookup.windows():
+            raise
+    return agent_lookup.start_argv([path, *codex_args(port, bare=True)]), None
+
+
+def type_when_ready(session: terminal.Session, text: str, limit: float = 45.0) -> None:
+    def wait() -> None:
+        started, seen, still = time.time(), "", 0.0
+        while session.alive and time.time() - started < limit:
+            time.sleep(0.3)
+            now = session.scrollback()[-2000:]
+            still = still + 0.3 if now and now == seen else 0.0
+            seen = now
+            if still >= 1.5:
+                terminal.write(session.id, PASTE[0] + text.replace("\r\n", "\n").replace("\r", "\n") + PASTE[1] + "\r")
+                return
+    threading.Thread(target=wait, name=f"first-message-{session.id}", daemon=True).start()
 
 
 def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> dict:
@@ -195,13 +289,12 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
         found = usable(kind)
         if found.state != "runs" or not found.path:
             raise LookupError(said(found))
-        extra = claude_args(port, prompt, resume) if kind == "claude" else codex_args(port) if kind == "codex" else []
-        argv = agent_lookup.start_argv([found.path, *extra])
         own = tab_folder(kind) if kind in OWN_FOLDER else None
         folder = own or Path(terminal.workdir())
         token = guard.issue_run_token(SCOPE)
         env = agent_lookup.child_env(found.path, base=terminal.base_env(), extra={TOKEN_VAR: token, MCP_URL_VAR: mcp_url(port)}, shell_timeout=SHELL_WAIT)
         try:
+            argv, later = program_argv(kind, found.path, port, prompt, resume, token, folder)
             if kind == "cursor":
                 write_cursor(folder)
             if own:
@@ -209,10 +302,14 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
             session = terminal.open_session(str(folder), cols, rows, found.title, argv, env, kind)
         except BaseException:
             guard.revoke_run_token(token)
+            drop_files(token)
             if own:
                 remove_own(kind, own, token)
             raise
         session.on_close.append(lambda: guard.revoke_run_token(token))
+        session.on_close.append(lambda: drop_files(token))
         if own:
             session.on_close.append(lambda: remove_own(kind, own, token))
+        if later:
+            type_when_ready(session, later)
         return session.describe()
