@@ -19,6 +19,7 @@ import { sysvars } from './sysvar-store';
 import { DEFAULT_ACCENT, DEFAULT_THEME, STORAGE_KEY, THEMES, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml } from './themes';
 import { toast } from './toast';
 import { onDesktopEntry, setDesktopEntry } from './desktop-entry';
+import { readScale, setScale } from './ui-scale';
 
 export interface SettingsDeps {
   commands: Commands;
@@ -528,7 +529,7 @@ export class SettingsDialog extends Dialog {
   }
 
   private scaleRow(): HTMLElement {
-    return this.bindP(selectRow('Interface scale', SCALES, (v) => this.change({ uiScale: Number(v) })), (p) => String(p.uiScale));
+    return this.bindV(selectRow('Interface scale', SCALES, (v) => { void setScale(Number(v) / 100); }), () => String(Math.round(readScale() * 100)));
   }
 
   private textSizeRow(): HTMLElement {

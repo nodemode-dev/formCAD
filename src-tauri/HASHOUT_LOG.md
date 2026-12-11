@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## Interface size is the window's page zoom · v0.33.0 (src/ui_scale.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`ui_scale.rs` is the family's module. The scale lives in `ui-scale.json` in the app's config folder and is set on the main window's web view from `on_page_load`, ahead of the existing traffic-light handler, so a reload paints at the saved size. `ui_scale_get` and `ui_scale_set` are app commands with allow permissions, and `core:webview:allow-set-webview-zoom` is listed. Page zoom keeps text sharp, and each monitor's system scaling still applies on top.
+
 ## The AppImage in the applications menu · v0.33.0 (src/desktop_entry.rs, src/main.rs, build.rs, capabilities/default.json)
 
 `desktop_entry.rs` is the family's module, copied whole. `DESKTOP` names `ai.nodemode.formcad` (the bundle identifier), FormCAD, the catalogue summary and `Graphics;Engineering;`. `sync` runs first in `setup` on Linux, after the Wayland restart in `main()` has happened: from an AppImage (`APPIMAGE` set) it writes `~/.local/share/applications/ai.nodemode.formcad.desktop` with the icons, refreshes it when the file moved, and does nothing when the person turned it off (a `desktop-entry-off` file in the config folder) or outside an AppImage. `desktop_entry_status` and `desktop_entry_set(on)` are app commands with allow permissions; off Linux they answer `{outcome: none, appimage: false, enabled: false, path: ""}`.

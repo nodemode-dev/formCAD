@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Interface size, the engine · v0.33.0 (ui/ui-scale.ts, ui/interface-size.ts, ui/prefs.ts, main.ts)
+
+`ui/ui-scale.ts` is the family's module, copied whole: in the desktop app it asks the shell to set the page zoom, in a browser tab it sets CSS `zoom` on the root element. `startScale()` runs first in `main.ts`, before the language loads. Removed: the older "Interface scale", which set `zoom` on `body` from `prefs.uiScale` (75 to 300 %) on every prefs change. A person who had chosen a size keeps it: when the family key `formai.uiScale` is not stored yet and `prefs.uiScale` is not 100, it is carried over once as `uiScale / 100`, clamped to the family's 50 to 200 %. `prefs.uiScale` stays in the record so older copies of the app still read it. No code read the body zoom for coordinates.
+
 ## The applications menu notice and setting · v0.33.0 (ui/desktop-entry.ts, ui/settings-dialog.ts, main.ts)
 
 `ui/desktop-entry.ts` asks the shell for `desktop_entry_status` once the shell is mounted (only inside the desktop app). When the outcome is `added`, one notice goes through the app's own toast with a Remove action (`desktop_entry_set(false)`), kept until dismissed (`ms: 0`), so nobody misses it. Preferences, General, Startup has "Add to the applications menu (AppImage)": the row is built hidden and shown only when the status says the app runs from an AppImage, which is known before the dialog can open, so nothing moves while it is open. Two new rows in every table; Remove already had one.
