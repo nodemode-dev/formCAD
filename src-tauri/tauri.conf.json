@@ -41,6 +41,9 @@
       "hardenedRuntime": true,
       "entitlements": "entitlements.plist"
     },
+    "windows": {
+      "nsis": { "installerHooks": "./windows/hooks.nsh" }
+    },
     "fileAssociations": [
       { "ext": ["fcad"], "name": "FormCAD Project", "description": "FormCAD project", "role": "Editor", "mimeType": "application/x-formcad" },
       { "ext": ["dxf"], "name": "DXF Drawing", "description": "DXF drawing FormCAD can open", "role": "Viewer" }

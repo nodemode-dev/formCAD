@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The Windows installer ends the engine first · v0.33.0 (windows/hooks.nsh, tauri.conf.json)
+
+The engine is not a Tauri sidecar here: it ships as the `engine` resource folder and runs as `formcad-engine.exe` from the install folder, so an update or uninstall while it ran left locked files and a stray installer error. `windows/hooks.nsh` (the family's, from formpdf) runs `taskkill /F /T /IM formcad-engine.exe` before install and before uninstall, discards the exit code (none running is fine), and waits 800 ms for the files to unlock; `bundle.windows.nsis.installerHooks` points at it. `/T` also ends the kernel and mesher workers the engine started; those live in the data folder, not the install folder.
+
 ## SH2 v0.21.0 the window stays on the engine and receives the session key from the shell (src/main.rs, capabilities/default.json)
 
 Navigation. The capability must list `http://127.0.0.1:*`: the engine takes port 0 and the real port is known only at run time, and a capability file cannot be written then. So any loopback page loaded into the `main` window would have had `core:window:allow-create`, `core:webview:allow-create-webview-window` and `shell:allow-open`. `stays_home` in the navigation handler refuses every address whose origin is not `http://127.0.0.1:<the engine's port>`. Two schemes pass besides: `data:`, because the shell itself navigates to a `data:` page when the web view stops twice (`window_state::on_renderer_stopped`), and `about:`. The `formcad-shell:` choices of that page are handled before the check, as before. Windows the page opens itself (the render window, `render-<job>`) have labels the capability does not name, so they hold no permissions. The page has no frames and never navigates itself (searched: no iframe, no `location.href =`).
