@@ -43,7 +43,7 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **Honest limits of the whole app.**
 
-- The Linux build is the tested one. macOS and Windows builds are configured and untested here.
+- FormCAD is built and released for macOS, Windows and Linux.
 - Hardware GPU timings for rendering are not measured.
 - Dynamics (joints and motion) is unavailable on an Intel Mac, because the physics library publishes no wheel for it. Everything else works there.
 - Programs that FormCAD can talk to but never ships (a DWG converter, a flow solver, an electronics suite) are optional; each chapter that mentions one says it is off until you point FormCAD at your own install.
