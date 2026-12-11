@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Suorittaa tämän ohjelman valmistajan virallisen asennusohjelman agenttitelakan uudessa välilehdessä ja näyttää komennon.",
   1759: "FormCAD lisättiin sovellusvalikkoon. Voit poistaa sen nyt tai poistaa tämän käytöstä milloin tahansa asetuksista.",
   1760: "Lisää sovellusvalikkoon (AppImage)",
+  1761: "Käyttöliittymän koko",
+  1762: "Käyttöliittymän koko",
+  1763: "Mukautettu koko (%)",
+  1764: "Lähennä",
+  1765: "Loitonna",
+  1766: "Todellinen koko",
+  1767: "Suurentaa koko käyttöliittymää, enintään 200 %.",
+  1768: "Pienentää koko käyttöliittymää, vähintään 50 %.",
+  1769: "Näyttää käyttöliittymän 100 %:n koossa.",
 };
 export default T;

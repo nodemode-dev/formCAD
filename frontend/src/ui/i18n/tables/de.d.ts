@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Führt das offizielle Installationsprogramm des Herstellers für dieses Programm in einem neuen Tab des Agenten-Docks aus und zeigt den Befehl an.",
   1759: "FormCAD wurde zu Ihrem Anwendungsmenü hinzugefügt. Sie können es jetzt entfernen oder dies jederzeit in den Einstellungen ausschalten.",
   1760: "Zum Anwendungsmenü hinzufügen (AppImage)",
+  1761: "Größe der Oberfläche",
+  1762: "Größe der Oberfläche",
+  1763: "Eigene Größe (%)",
+  1764: "Vergrößern",
+  1765: "Verkleinern",
+  1766: "Originalgröße",
+  1767: "Vergrößert die gesamte Oberfläche, bis zu 200 %.",
+  1768: "Verkleinert die gesamte Oberfläche, bis auf 50 %.",
+  1769: "Zeigt die Oberfläche bei 100 %.",
 };
 export default T;

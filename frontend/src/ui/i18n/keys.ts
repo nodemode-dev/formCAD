@@ -1760,4 +1760,13 @@ export const KEYS: readonly string[] = [
   "Run the maker's official installer for this program in a new tab of the agent dock, with the command shown.",
   "FormCAD was added to your applications menu. You can remove it now or turn this off at any time in Settings.",
   "Add to the applications menu (AppImage)",
+  "Interface size",
+  "Interface Size",
+  "Custom size (%)",
+  "Zoom In",
+  "Zoom Out",
+  "Actual Size",
+  "Make the whole interface larger, up to 200 %.",
+  "Make the whole interface smaller, down to 50 %.",
+  "Show the interface at 100 %.",
 ];

@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Spustí oficiální instalátor tohoto programu od jeho výrobce na nové kartě doku agentů a zobrazí příkaz.",
   1759: "FormCAD byl přidán do nabídky aplikací. Můžete ho hned odebrat nebo to kdykoli vypnout v Nastavení.",
   1760: "Přidat do nabídky aplikací (AppImage)",
+  1761: "Velikost rozhraní",
+  1762: "Velikost rozhraní",
+  1763: "Vlastní velikost (%)",
+  1764: "Přiblížit",
+  1765: "Oddálit",
+  1766: "Skutečná velikost",
+  1767: "Zvětší celé rozhraní, až na 200 %.",
+  1768: "Zmenší celé rozhraní, až na 50 %.",
+  1769: "Zobrazí rozhraní na 100 %.",
 };
 export default T;

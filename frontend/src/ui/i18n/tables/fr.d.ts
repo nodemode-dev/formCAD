@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Exécute le programme d'installation officiel de l'éditeur de ce programme dans un nouvel onglet du dock des agents, en affichant la commande.",
   1759: "FormCAD a été ajouté à votre menu des applications. Vous pouvez le retirer maintenant ou désactiver cela à tout moment dans les Réglages.",
   1760: "Ajouter au menu des applications (AppImage)",
+  1761: "Taille de l'interface",
+  1762: "Taille de l'interface",
+  1763: "Taille personnalisée (%)",
+  1764: "Zoom avant",
+  1765: "Zoom arrière",
+  1766: "Taille réelle",
+  1767: "Agrandit toute l'interface, jusqu'à 200 %.",
+  1768: "Réduit toute l'interface, jusqu'à 50 %.",
+  1769: "Affiche l'interface à 100 %.",
 };
 export default T;

@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Voert het officiële installatieprogramma van de maker van dit programma uit in een nieuw tabblad van het agentdock, met de opdracht zichtbaar.",
   1759: "FormCAD is toegevoegd aan je toepassingenmenu. Je kunt het nu verwijderen of dit op elk moment uitzetten in Instellingen.",
   1760: "Toevoegen aan het toepassingenmenu (AppImage)",
+  1761: "Grootte van de interface",
+  1762: "Grootte van de interface",
+  1763: "Aangepaste grootte (%)",
+  1764: "Inzoomen",
+  1765: "Uitzoomen",
+  1766: "Werkelijke grootte",
+  1767: "Maakt de hele interface groter, tot 200 %.",
+  1768: "Maakt de hele interface kleiner, tot 50 %.",
+  1769: "Toont de interface op 100 %.",
 };
 export default T;

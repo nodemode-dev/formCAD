@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "A program készítőjének hivatalos telepítőjét futtatja az ügynök dokk egy új lapján, a parancs megjelenítésével.",
   1759: "A FormCAD bekerült az alkalmazások menüjébe. Most eltávolíthatod, vagy a Beállításokban bármikor kikapcsolhatod.",
   1760: "Hozzáadás az alkalmazások menüjéhez (AppImage)",
+  1761: "Felület mérete",
+  1762: "Felület mérete",
+  1763: "Egyéni méret (%)",
+  1764: "Nagyítás",
+  1765: "Kicsinyítés",
+  1766: "Tényleges méret",
+  1767: "Az egész felületet nagyobbra állítja, legfeljebb 200 %-ra.",
+  1768: "Az egész felületet kisebbre állítja, legfeljebb 50 %-ig.",
+  1769: "A felületet 100 %-on mutatja.",
 };
 export default T;

@@ -19,7 +19,7 @@ import { sysvars } from './sysvar-store';
 import { DEFAULT_ACCENT, DEFAULT_THEME, STORAGE_KEY, THEMES, readChoice, setAccent, setIntensity, setTheme, themeSwatchesHtml } from './themes';
 import { toast } from './toast';
 import { onDesktopEntry, setDesktopEntry } from './desktop-entry';
-import { readScale, setScale } from './ui-scale';
+import { readScale, setScale, UI_SCALE_EVENT, UI_SCALE_MAX, UI_SCALE_MIN, UI_SCALE_PRESETS } from './ui-scale';
 
 export interface SettingsDeps {
   commands: Commands;
@@ -77,7 +77,7 @@ const FILTER_ROWS: ReadonlyArray<readonly [string, number]> = [
 ];
 
 const POLAR_ANGLES: ReadonlyArray<readonly [string, string]> = [['90', '90'], ['45', '45'], ['30', '30'], ['22.5', '22.5'], ['18', '18'], ['15', '15'], ['10', '10'], ['5', '5']];
-const SCALES: ReadonlyArray<readonly [string, string]> = ['75', '100', '125', '150', '175', '200', '250', '300'].map((n) => [n, `${n} %`] as const);
+const SCALES: ReadonlyArray<readonly [string, string]> = UI_SCALE_PRESETS.map((s) => [String(s), `${Math.round(s * 100)}%`] as const);
 const LINEAR_UNITS: ReadonlyArray<readonly [string, string]> = [['1', 'Scientific'], ['2', 'Decimal'], ['3', 'Engineering'], ['4', 'Architectural'], ['5', 'Fractional']];
 const ANGULAR_UNITS: ReadonlyArray<readonly [string, string]> = [['0', 'Decimal degrees'], ['1', 'Degrees, minutes, seconds'], ['2', 'Gradians'], ['3', 'Radians'], ['4', 'Surveyor’s units']];
 
@@ -529,7 +529,14 @@ export class SettingsDialog extends Dialog {
   }
 
   private scaleRow(): HTMLElement {
-    return this.bindV(selectRow('Interface scale', SCALES, (v) => { void setScale(Number(v) / 100); }), () => String(Math.round(readScale() * 100)));
+    const box = el('<div class="cv-prefs-scale"></div>');
+    const presets = segRow('Interface size', SCALES, (v) => { void setScale(Number(v)); });
+    const custom = numberRow('Custom size (%)', { min: UI_SCALE_MIN * 100, max: UI_SCALE_MAX * 100, step: 5 }, (v) => { void setScale(v / 100); });
+    const paint = (): void => { const s = readScale(); presets.set(String(s)); custom.set(Math.round(s * 100)); };
+    paint();
+    document.addEventListener(UI_SCALE_EVENT, paint);
+    box.append(presets.el, custom.el);
+    return box;
   }
 
   private textSizeRow(): HTMLElement {

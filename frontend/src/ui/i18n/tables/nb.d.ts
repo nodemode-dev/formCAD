@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Kjør produsentens offisielle installasjonsprogram for dette programmet i en ny fane i agentdokken, med kommandoen vist.",
   1759: "FormCAD ble lagt til i programmenyen. Du kan fjerne det nå eller slå dette av når som helst i Innstillinger.",
   1760: "Legg til i programmenyen (AppImage)",
+  1761: "Grensesnittstørrelse",
+  1762: "Grensesnittstørrelse",
+  1763: "Egendefinert størrelse (%)",
+  1764: "Zoom inn",
+  1765: "Zoom ut",
+  1766: "Faktisk størrelse",
+  1767: "Gjør hele grensesnittet større, opptil 200 %.",
+  1768: "Gjør hele grensesnittet mindre, ned til 50 %.",
+  1769: "Viser grensesnittet ved 100 %.",
 };
 export default T;

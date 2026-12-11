@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Kör tillverkarens officiella installationsprogram för det här programmet i en ny flik i agentdockan, med kommandot synligt.",
   1759: "FormCAD har lagts till i programmenyn. Du kan ta bort det nu eller stänga av det när som helst i Inställningar.",
   1760: "Lägg till i programmenyn (AppImage)",
+  1761: "Gränssnittets storlek",
+  1762: "Gränssnittets storlek",
+  1763: "Anpassad storlek (%)",
+  1764: "Zooma in",
+  1765: "Zooma ut",
+  1766: "Verklig storlek",
+  1767: "Gör hela gränssnittet större, upp till 200 %.",
+  1768: "Gör hela gränssnittet mindre, ned till 50 %.",
+  1769: "Visar gränssnittet i 100 %.",
 };
 export default T;

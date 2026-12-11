@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Interface size, the controls · v0.33.0 (ui/settings-dialog.ts, ui/interface-size.ts, ui/menu-spec.ts, styles/settings.css)
+
+Preferences, Interface (and Display, where the old select also sat) show "Interface size": six preset chips (75, 90, 100, 110, 125, 150 %) and "Custom size (%)" from 50 to 200 in steps of 5. Both copies listen for `formai:ui-scale` and set only the chip state and the number. View, Interface Size has Zoom In, Zoom Out and Actual Size (commands `ui-zoom-in`, `ui-zoom-out`, `ui-zoom-reset`, also in the palette) with Ctrl or Cmd and `=`, `-`, `0`. No canvas zoom uses those chords (the graph editor zooms on `=` and `-` without a modifier), so they are free. `scaleChord` handles them in a capture listener and marks the event handled, so the command table's own key dispatch does not run them a second time; the keys are on the commands so menus show them. Nine new rows in every table.
+
 ## Interface size, the engine · v0.33.0 (ui/ui-scale.ts, ui/interface-size.ts, ui/prefs.ts, main.ts)
 
 `ui/ui-scale.ts` is the family's module, copied whole: in the desktop app it asks the shell to set the page zoom, in a browser tab it sets CSS `zoom` on the root element. `startScale()` runs first in `main.ts`, before the language loads. Removed: the older "Interface scale", which set `zoom` on `body` from `prefs.uiScale` (75 to 300 %) on every prefs change. A person who had chosen a size keeps it: when the family key `formai.uiScale` is not stored yet and `prefs.uiScale` is not 100, it is carried over once as `uiScale / 100`, clamped to the family's 50 to 200 %. `prefs.uiScale` stays in the record so older copies of the app still read it. No code read the body zoom for coordinates.

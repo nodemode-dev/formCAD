@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Ejecuta el instalador oficial del fabricante de este programa en una pestaña nueva del dock de agentes, mostrando el comando.",
   1759: "FormCAD se añadió a tu menú de aplicaciones. Puedes quitarlo ahora o desactivarlo cuando quieras en Ajustes.",
   1760: "Añadir al menú de aplicaciones (AppImage)",
+  1761: "Tamaño de la interfaz",
+  1762: "Tamaño de la interfaz",
+  1763: "Tamaño personalizado (%)",
+  1764: "Ampliar",
+  1765: "Reducir",
+  1766: "Tamaño real",
+  1767: "Agranda toda la interfaz, hasta el 200 %.",
+  1768: "Reduce toda la interfaz, hasta el 50 %.",
+  1769: "Muestra la interfaz al 100 %.",
 };
 export default T;

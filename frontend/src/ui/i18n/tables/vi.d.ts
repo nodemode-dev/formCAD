@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Chạy trình cài đặt chính thức của nhà phát triển chương trình này trong một thẻ mới của dock tác nhân, có hiển thị lệnh.",
   1759: "FormCAD đã được thêm vào menu ứng dụng. Bạn có thể gỡ nó ngay bây giờ hoặc tắt tính năng này bất cứ lúc nào trong Cài đặt.",
   1760: "Thêm vào menu ứng dụng (AppImage)",
+  1761: "Kích thước giao diện",
+  1762: "Kích thước giao diện",
+  1763: "Kích thước tùy chỉnh (%)",
+  1764: "Phóng to",
+  1765: "Thu nhỏ",
+  1766: "Kích thước thực",
+  1767: "Phóng to toàn bộ giao diện, tối đa 200 %.",
+  1768: "Thu nhỏ toàn bộ giao diện, tối thiểu 50 %.",
+  1769: "Hiển thị giao diện ở 100 %.",
 };
 export default T;

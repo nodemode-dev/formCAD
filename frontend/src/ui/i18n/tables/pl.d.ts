@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Uruchamia oficjalny instalator tego programu od jego producenta w nowej karcie doku agentów, pokazując polecenie.",
   1759: "FormCAD został dodany do menu aplikacji. Możesz go teraz usunąć albo w każdej chwili wyłączyć to w Ustawieniach.",
   1760: "Dodaj do menu aplikacji (AppImage)",
+  1761: "Rozmiar interfejsu",
+  1762: "Rozmiar interfejsu",
+  1763: "Rozmiar niestandardowy (%)",
+  1764: "Powiększ",
+  1765: "Pomniejsz",
+  1766: "Rzeczywisty rozmiar",
+  1767: "Powiększa cały interfejs, do 200 %.",
+  1768: "Pomniejsza cały interfejs, do 50 %.",
+  1769: "Pokazuje interfejs w rozmiarze 100 %.",
 };
 export default T;

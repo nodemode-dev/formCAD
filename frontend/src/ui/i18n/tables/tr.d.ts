@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Bu programın üreticisinin resmî yükleyicisini ajan dokunda yeni bir sekmede, komutu göstererek çalıştırır.",
   1759: "FormCAD uygulamalar menünüze eklendi. Şimdi kaldırabilir veya bunu istediğiniz zaman Ayarlar'dan kapatabilirsiniz.",
   1760: "Uygulamalar menüsüne ekle (AppImage)",
+  1761: "Arayüz boyutu",
+  1762: "Arayüz Boyutu",
+  1763: "Özel boyut (%)",
+  1764: "Yakınlaştır",
+  1765: "Uzaklaştır",
+  1766: "Gerçek Boyut",
+  1767: "Tüm arayüzü %200'e kadar büyütür.",
+  1768: "Tüm arayüzü %50'ye kadar küçültür.",
+  1769: "Arayüzü %100 boyutunda gösterir.",
 };
 export default T;

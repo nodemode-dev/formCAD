@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Executa o instalador oficial do fabricante deste programa em uma nova aba do dock de agentes, mostrando o comando.",
   1759: "O FormCAD foi adicionado ao menu de aplicativos. Você pode removê-lo agora ou desativar isso a qualquer momento nas Configurações.",
   1760: "Adicionar ao menu de aplicativos (AppImage)",
+  1761: "Tamanho da interface",
+  1762: "Tamanho da Interface",
+  1763: "Tamanho personalizado (%)",
+  1764: "Ampliar",
+  1765: "Reduzir",
+  1766: "Tamanho Real",
+  1767: "Aumenta toda a interface, até 200 %.",
+  1768: "Diminui toda a interface, até 50 %.",
+  1769: "Mostra a interface em 100 %.",
 };
 export default T;

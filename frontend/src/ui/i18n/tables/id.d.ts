@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Jalankan penginstal resmi dari pembuat program ini di tab baru dock agen, dengan perintahnya ditampilkan.",
   1759: "FormCAD telah ditambahkan ke menu aplikasi Anda. Anda dapat menghapusnya sekarang atau mematikannya kapan saja di Pengaturan.",
   1760: "Tambahkan ke menu aplikasi (AppImage)",
+  1761: "Ukuran antarmuka",
+  1762: "Ukuran Antarmuka",
+  1763: "Ukuran khusus (%)",
+  1764: "Perbesar",
+  1765: "Perkecil",
+  1766: "Ukuran Sebenarnya",
+  1767: "Perbesar seluruh antarmuka, hingga 200 %.",
+  1768: "Perkecil seluruh antarmuka, hingga 50 %.",
+  1769: "Tampilkan antarmuka pada 100 %.",
 };
 export default T;

@@ -187,5 +187,14 @@ const T: Record<number, string> = {
   1758: "Pokreće zvanični instalacioni program proizvođača za ovaj program u novoj kartici doka agenata, uz prikazanu komandu.",
   1759: "FormCAD je dodat u meni aplikacija. Možete ga ukloniti sada ili ovo isključiti bilo kada u Podešavanjima.",
   1760: "Dodaj u meni aplikacija (AppImage)",
+  1761: "Veličina interfejsa",
+  1762: "Veličina interfejsa",
+  1763: "Prilagođena veličina (%)",
+  1764: "Uvećaj",
+  1765: "Umanji",
+  1766: "Stvarna veličina",
+  1767: "Povećava ceo interfejs, do 200 %.",
+  1768: "Smanjuje ceo interfejs, do 50 %.",
+  1769: "Prikazuje interfejs na 100 %.",
 };
 export default T;
