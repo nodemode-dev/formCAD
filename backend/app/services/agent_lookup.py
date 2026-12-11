@@ -1,5 +1,5 @@
-"""One finder and one starter for the agent programs a Form engine runs for the person: Claude Code, Codex, Cursor's agent
-and Antigravity, held as a table (PROGRAMS) so another program is one more entry.
+"""One finder and one starter for the agent programs a Form engine runs for the person: Claude Code, Codex, Cursor's agent,
+Antigravity and Grok, held as a table (PROGRAMS) so another program is one more entry.
 
 A program started from the Dock, the Finder, the Start menu or a desktop launcher gets the system's short PATH, not the one a
 terminal has, so a bare PATH search reports programs installed by Homebrew, npm, a version manager or into the home folder as
@@ -26,7 +26,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 PROGRAMS: dict = {
     "claude": {"title": "Claude Code", "names": ("claude",), "setting": "claudeBin",
                "install": "curl -fsSL https://claude.ai/install.sh | bash", "install_windows": "irm https://claude.ai/install.ps1 | iex",
@@ -34,10 +34,14 @@ PROGRAMS: dict = {
     "codex": {"title": "Codex", "names": ("codex",), "setting": "codexBin", "install": "npm install -g @openai/codex",
               "windows": ("local:Programs/OpenAI/Codex/bin",), "mac_files": ("Codex.app/Contents/Resources/codex", "Codex.app/Contents/Resources/bin/codex")},
     "cursor": {"title": "Cursor", "names": ("cursor-agent", "agent"), "setting": "cursorBin", "install": "curl https://cursor.com/install -fsS | bash",
+               "install_windows": "irm 'https://cursor.com/install?win32=true' | iex",
                "home": (".local/share/cursor-agent/versions/*",), "windows": ("local:cursor-agent",), "real": {"agent": "cursor"}},
     "antigravity": {"title": "Antigravity", "names": ("agy",), "setting": "antigravityBin",
                     "install": "curl -fsSL https://antigravity.google/cli/install.sh | bash", "install_windows": "irm https://antigravity.google/cli/install.ps1 | iex",
                     "windows_search": ("antigravity", "agy")},
+    "grok": {"title": "Grok", "names": ("grok",), "setting": "grokBin",
+             "install": "curl -fsSL https://x.ai/cli/install.sh | bash", "install_windows": "irm https://x.ai/cli/install.ps1 | iex",
+             "home": (".grok/bin",), "windows": ("home:.grok/bin", "local:Programs/grok")},
 }
 KEEP_ENV = frozenset({"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CONFIG_DIR"})
 LIBRARY_VARS = ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH")
@@ -76,6 +80,18 @@ def register(key: str, title: str, names: tuple | list, **more) -> None:
 def install(program: str, platform: str | None = None) -> str:
     spec = PROGRAMS[program]
     return (spec.get("install_windows") if windows(platform) else "") or spec.get("install", "")
+
+
+def install_argv(program: str, env: dict | None = None, platform: str | None = None) -> list[str]:
+    """The words that run a program's install line in a terminal tab: PowerShell on Windows (the line is a PowerShell
+    line there, and PowerShell is an .exe, so no command interpreter reads it), the login shell elsewhere. Empty when the
+    table has no line for this system."""
+    line = install(program, platform)
+    if not line:
+        return []
+    if windows(platform):
+        return ["powershell.exe", "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", line]
+    return [login_shell(env, platform), "-l", "-c", line]
 
 
 def forget() -> None:
@@ -452,11 +468,31 @@ def cmd_safe(words: list[str]) -> None:
                                  f"@ is in it or another word has a space or is empty. {REFUSAL}")
 
 
+def short_name(path: str) -> str:
+    """The Windows short (8.3) name of an existing file or folder, or the path unchanged: elsewhere, when the path does not
+    exist, when the volume keeps no short names, or when the short name still has a space."""
+    if os.name != "nt" or not os.path.exists(path):
+        return path
+    try:
+        import ctypes
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(path), None, 0)
+        if not size:
+            return path
+        buf = ctypes.create_unicode_buffer(size)
+        if not ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, size):
+            return path
+        return buf.value if buf.value and not _CMD_QUOTED.search(buf.value) else path
+    except (AttributeError, OSError, ValueError):
+        return path
+
+
 def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) -> list[str]:
     """How a program is started, the same for a tab, Chat and a check: through the person's login shell on macOS and Linux
     (exec, so the process is the program), directly on Windows. An npm, pnpm or bun .cmd shim is started as the node or bun
     script or the program it names, with the words as an argv list; any other .cmd or .bat (any letter case, trailing dots
-    or spaces) goes through the command interpreter, only with words it passes through unchanged."""
+    or spaces) goes through the command interpreter, only with words it passes through unchanged. When the program's path
+    and another word both have a space (C:\\Users\\Jane Doe\\...), every such word that names a file or folder is given by
+    its short name (8.3) first, which has no space; the words are refused only when that is not enough."""
     words = [str(c) for c in cmd]
     env = os.environ if env is None else env
     if windows(platform):
@@ -465,7 +501,14 @@ def start_argv(cmd: list, env: dict | None = None, platform: str | None = None) 
         direct = shim_target(words[0], env)
         if direct and not batch_file(direct[0]):
             return [*direct, *words[1:]]
-        cmd_safe(words)
+        try:
+            cmd_safe(words)
+        except CommandLineRefused:
+            shorter = [short_name(w) if _CMD_QUOTED.search(w) else w for w in words]
+            if shorter == words:
+                raise
+            cmd_safe(shorter)
+            words = shorter
         return [env.get("COMSPEC") or "cmd.exe", "/c", *words]
     shell = login_shell(env, platform)
     fish = Path(shell).name == "fish"

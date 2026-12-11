@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Shared finder 1.2.0 · v0.33.0 (app/services/agent_lookup.py, ../setup/agents.py)
+
+`agent_lookup.py` is the family's 1.2.0 copied whole (sha256 `83cce4f6...`). New in it: Grok (`grok`, folders `~/.grok/bin`, `%USERPROFILE%\.grok\bin`, `%LOCALAPPDATA%\Programs\grok`) with xAI's install lines, Cursor's own Windows install line, `install_argv(kind)` (PowerShell on Windows, the login shell elsewhere), and in `start_argv` the 8.3 short-name retry when the program path and another word both hold a space. `LOOKUP_HASHES` in `setup/agents.py` keeps 1.0.1 to 1.1.0 and adds 1.2.0.
+
 ## Outside agents ask first, choose a tool profile, and show what they did · v0.32.2 (app/automation/agents.py, app/routers/agents.py, app/automation/mcp.py, app/routers/mcp.py, app/automation/stdio.py)
 
 Ported from the sister app's design (the form-mcp contract) to the dock module's consent clause 15.
