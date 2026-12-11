@@ -2,6 +2,28 @@
 
 Versions follow `v*.*.*`. Dates are UTC.
 
+## 0.33.0 · 2026-12-11
+
+Added
+
+- Grok is the fifth agent program in the agent dock, beside Claude Code, Codex, Cursor and Antigravity. Its tab is connected to this window like the others.
+- Install buttons: when one of the five programs is missing, the dock (and the Install commands in the command palette) runs its maker's official installer in a new tab, with the command shown, and opens the program when it is done.
+- The dock opens on Claude Code when it is installed, and on a terminal otherwise.
+- Interface size: Preferences has presets from 75 to 150 % and a custom size from 50 to 200 %, View has an Interface Size menu with Zoom In, Zoom Out and Actual Size, and Ctrl or Cmd with `=`, `-` and `0` do the same. In the desktop app it is the window's own zoom, so text stays sharp, and it is applied before the window first paints. A size you chose before keeps applying.
+- 26 themes, among them FORM-DARK and four new light ones (Paper, Mist, Sage and Blossom). New users start with FORM-DARK and FormCAD's violet accent. If you already chose a theme or an accent, it stays as it is, and you can switch at any time. Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green and High Contrast are no longer offered, but keep working for anyone who uses one.
+- Text on accent-coloured buttons and tabs turns black or white by contrast, so it stays readable on any accent.
+- Linux AppImage: FormCAD adds itself to your applications menu, with its icon, the first time it starts. A notice says so with a Remove button, and Preferences, General can turn it off at any time.
+- The Home side panel and About show the FormCAD mark, FormCAD and "by nodemode.ai"; About shows the version.
+
+Fixed
+
+- Linux AppImage no longer crashes at start on Wayland desktops; it uses the system's Wayland libraries when present; FORMCAD_BUNDLED_WAYLAND=1 keeps the AppImage's own copies; deb, rpm and Flatpak are not affected.
+- On Windows, Claude Code starts from a `.cmd` launcher again: its connection settings and instructions go in private files instead of words the command interpreter refused, paths with spaces fall back to short names, and a first prompt that cannot pass is typed into the tab when it is ready. Codex gets its settings in a form the command interpreter passes.
+- On Windows, the terminal tab starts when `COMSPEC` is quoted or missing.
+- The Windows installer ends a running engine before it replaces or removes its files, so an update no longer stops with a file-in-use error.
+- A prompt sent to a Claude Code tab that is already running arrives whole, even when it has several lines.
+- The agent finder is the family's 1.2.0 and the agent dock is the family's module 2.3.0.
+
 ## 0.32.2 · 2026-12-07
 
 - A drawing that holds solids, such as an imported STEP file, opens in the 3D view. Before, its solids never reached the canvas.

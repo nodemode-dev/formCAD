@@ -1,7 +1,7 @@
 {
   "format_version": 2,
   "id": "formcad",
-  "version": "0.32.2",
+  "version": "0.33.0",
   "agents": {
     "mcp": {
       "available": true,
