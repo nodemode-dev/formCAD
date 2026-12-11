@@ -489,7 +489,7 @@ export class SettingsDialog extends Dialog {
   }
 
   private pairSelect(label: string, light: boolean, key: 'themeLight' | 'themeDark'): HTMLElement {
-    const options = Object.entries(THEMES).filter(([, th]) => !!th.light === light).map(([id, th]) => [id, th.label] as const);
+    const options = Object.entries(THEMES).filter(([id, th]) => (!th.retired || id === this.prefs[key]) && !!th.light === light).map(([id, th]) => [id, th.label] as const);
     const row = selectRow(label, options, (v) => {
       this.change({ [key]: v } as Partial<Prefs>);
       if (this.prefs.themeMode === 'fixed' && !!THEMES[readChoice().theme]?.light === light) setTheme(v);

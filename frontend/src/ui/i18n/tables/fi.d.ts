@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Suurentaa koko käyttöliittymää, enintään 200 %.",
   1768: "Pienentää koko käyttöliittymää, vähintään 50 %.",
   1769: "Näyttää käyttöliittymän 100 %:n koossa.",
+  1770: "FORM-DARK",
+  1771: "Paperi (vaalea)",
+  1772: "Usva (vaalea)",
+  1773: "Salvia (vaalea)",
+  1774: "Kukka (vaalea)",
 };
 export default T;

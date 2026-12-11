@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Ingrandisce l'intera interfaccia, fino al 200 %.",
   1768: "Riduce l'intera interfaccia, fino al 50 %.",
   1769: "Mostra l'interfaccia al 100 %.",
+  1770: "FORM-DARK",
+  1771: "Carta (chiaro)",
+  1772: "Nebbia (chiaro)",
+  1773: "Salvia (chiaro)",
+  1774: "Fiore (chiaro)",
 };
 export default T;

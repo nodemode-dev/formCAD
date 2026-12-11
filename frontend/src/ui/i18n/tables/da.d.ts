@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Gør hele brugerfladen større, op til 200 %.",
   1768: "Gør hele brugerfladen mindre, ned til 50 %.",
   1769: "Viser brugerfladen ved 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papir (lys)",
+  1772: "Tåge (lys)",
+  1773: "Salvie (lys)",
+  1774: "Blomst (lys)",
 };
 export default T;

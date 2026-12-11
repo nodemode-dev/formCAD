@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Phóng to toàn bộ giao diện, tối đa 200 %.",
   1768: "Thu nhỏ toàn bộ giao diện, tối thiểu 50 %.",
   1769: "Hiển thị giao diện ở 100 %.",
+  1770: "FORM-DARK",
+  1771: "Giấy (sáng)",
+  1772: "Sương mù (sáng)",
+  1773: "Xô thơm (sáng)",
+  1774: "Hoa (sáng)",
 };
 export default T;

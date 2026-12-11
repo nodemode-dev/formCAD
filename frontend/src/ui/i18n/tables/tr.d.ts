@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Tüm arayüzü %200'e kadar büyütür.",
   1768: "Tüm arayüzü %50'ye kadar küçültür.",
   1769: "Arayüzü %100 boyutunda gösterir.",
+  1770: "FORM-DARK",
+  1771: "Kâğıt (açık)",
+  1772: "Sis (açık)",
+  1773: "Adaçayı (açık)",
+  1774: "Çiçek (açık)",
 };
 export default T;

@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Gör hela gränssnittet större, upp till 200 %.",
   1768: "Gör hela gränssnittet mindre, ned till 50 %.",
   1769: "Visar gränssnittet i 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papper (ljus)",
+  1772: "Dimma (ljus)",
+  1773: "Salvia (ljus)",
+  1774: "Blom (ljus)",
 };
 export default T;

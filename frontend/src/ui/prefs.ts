@@ -57,7 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   reduceMotion: false,
   themeMode: 'fixed',
   themeLight: 'light',
-  themeDark: 'studio',
+  themeDark: 'form-dark',
   noticeSeconds: 0,
   recentFileCount: 20,
   showCommandLine: true,

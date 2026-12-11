@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Povećava ceo interfejs, do 200 %.",
   1768: "Smanjuje ceo interfejs, do 50 %.",
   1769: "Prikazuje interfejs na 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papir (svetla)",
+  1772: "Magla (svetla)",
+  1773: "Žalfija (svetla)",
+  1774: "Cvet (svetla)",
 };
 export default T;

@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Maakt de hele interface groter, tot 200 %.",
   1768: "Maakt de hele interface kleiner, tot 50 %.",
   1769: "Toont de interface op 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papier (licht)",
+  1772: "Nevel (licht)",
+  1773: "Salie (licht)",
+  1774: "Bloesem (licht)",
 };
 export default T;

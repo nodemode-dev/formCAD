@@ -1769,4 +1769,9 @@ export const KEYS: readonly string[] = [
   "Make the whole interface larger, up to 200 %.",
   "Make the whole interface smaller, down to 50 %.",
   "Show the interface at 100 %.",
+  "FORM-DARK",
+  "Paper (light)",
+  "Mist (light)",
+  "Sage (light)",
+  "Blossom (light)",
 ];

@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Perbesar seluruh antarmuka, hingga 200 %.",
   1768: "Perkecil seluruh antarmuka, hingga 50 %.",
   1769: "Tampilkan antarmuka pada 100 %.",
+  1770: "FORM-DARK",
+  1771: "Kertas (terang)",
+  1772: "Kabut (terang)",
+  1773: "Sage (terang)",
+  1774: "Bunga (terang)",
 };
 export default T;

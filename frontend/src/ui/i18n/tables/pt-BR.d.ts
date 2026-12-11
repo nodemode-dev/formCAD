@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Aumenta toda a interface, até 200 %.",
   1768: "Diminui toda a interface, até 50 %.",
   1769: "Mostra a interface em 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papel (claro)",
+  1772: "Névoa (claro)",
+  1773: "Sálvia (claro)",
+  1774: "Flor (claro)",
 };
 export default T;

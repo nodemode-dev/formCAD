@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Az egész felületet nagyobbra állítja, legfeljebb 200 %-ra.",
   1768: "Az egész felületet kisebbre állítja, legfeljebb 50 %-ig.",
   1769: "A felületet 100 %-on mutatja.",
+  1770: "FORM-DARK",
+  1771: "Papír (világos)",
+  1772: "Köd (világos)",
+  1773: "Zsálya (világos)",
+  1774: "Virág (világos)",
 };
 export default T;

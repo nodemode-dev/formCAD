@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Vergrößert die gesamte Oberfläche, bis zu 200 %.",
   1768: "Verkleinert die gesamte Oberfläche, bis auf 50 %.",
   1769: "Zeigt die Oberfläche bei 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papier (hell)",
+  1772: "Nebel (hell)",
+  1773: "Salbei (hell)",
+  1774: "Blüte (hell)",
 };
 export default T;

@@ -196,5 +196,10 @@ const T: Record<number, string> = {
   1767: "Zvětší celé rozhraní, až na 200 %.",
   1768: "Zmenší celé rozhraní, až na 50 %.",
   1769: "Zobrazí rozhraní na 100 %.",
+  1770: "FORM-DARK",
+  1771: "Papírová (světlá)",
+  1772: "Mlžná (světlá)",
+  1773: "Šalvějová (světlá)",
+  1774: "Květová (světlá)",
 };
 export default T;

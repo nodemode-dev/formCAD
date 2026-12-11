@@ -28,7 +28,7 @@
 .pt-bar { position: relative; display: block; height: 0; margin: 0; cursor: ns-resize; touch-action: none; z-index: var(--z-raised); }
 .pt-bar-line { position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: var(--accent-color); border-radius: var(--radius-pill); }
 .pt-bar-line::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
-.pt-bar-grip { position: absolute; right: var(--space-2); top: -8px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--accent-color); color: var(--text-on-accent); }
+.pt-bar-grip { position: absolute; right: var(--space-2); top: -8px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--accent-color); color: var(--accent-contrast); }
 .pt-bar.is-dragging .pt-bar-line { height: 4px; }
 .pt-drop { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ok); pointer-events: none; z-index: var(--z-raised); }
 .pt-drop[hidden] { display: none; }
