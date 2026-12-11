@@ -57,7 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   reduceMotion: false,
   themeMode: 'fixed',
   themeLight: 'light',
-  themeDark: 'studio',
+  themeDark: 'form-dark',
   noticeSeconds: 0,
   recentFileCount: 20,
   showCommandLine: true,
@@ -173,7 +173,6 @@ export function updatePrefs(patch: Partial<Prefs>): Prefs {
 
 export function applyLookPrefs(p: Prefs = loadPrefs()): void {
   const root = document.documentElement;
-  document.body.style.zoom = p.uiScale === 100 ? '' : String(p.uiScale / 100);
   root.style.setProperty('--fs-12', `${p.fontSize}px`);
   const calm = p.animationMode === 'off' || (p.animationMode === 'system' && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   document.body.classList.toggle('animations-disabled', calm || !p.animations || p.reduceMotion);

@@ -2,6 +2,47 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Interface size chips at 150 % · v0.33.0 (styles/settings.css)
+
+At 150 % the six preset chips wrapped into two rows inside the control column. They keep one row now: narrower side padding inside this control only and no wrapping of a chip's text. Checked in headless Chromium at 75 % and 150 %: the control stays inside its group and no chip text is clipped.
+
+## Home side panel and About · v0.33.0 (ui/home.ts, ui/info-dialogs.ts, styles/menu.css)
+
+The Home side panel already opened with FormDeck's header (the app icon, the name, "by nodemode.ai"); its name now reads FormCAD, as the app is named everywhere else. About FormCAD had "by NodeMode" and no mark: it now shows the same icon, FormCAD and "by nodemode.ai" (kept untranslated like the Home header), and still reads `Version` from `src/version.ts` with the engine's version under it.
+
+## 26 themes, FORM-DARK for new users, readable text on the accent · v0.33.0 (ui/themes.ts, index.html, ui/settings-dialog.ts, ui/prefs.ts, ui/titlebar-tools.ts, styles/)
+
+- Offered: exactly 26, `OFFERED` in `themes.ts`. The app's 13 own themes (90s, Duck, Pro Dark, Pro Medium Gray, Pro Light Gray, Pro Light, Classic, Solarized Dark, Adwaita Light, Adwaita Dark, Breeze Dark, Soft Light, Soft Dark) stay; the family set gives FORM-DARK, Studio Dark, NodeMode Dark, Light, GitHub Dark, Midnight Blue, Forest, Sand, AMOLED Black, Paper, Mist, Sage and Blossom. 13 are light.
+- Ember, Violet Haze, Slate, Mono Ink, Deep Ocean, Rose Noir, Terminal Green and High Contrast are family dark themes dropped from the end of the family list to make room: marked `retired`, so the swatch grid and the light and dark pickers no longer offer them (a picker still lists one that is that person's saved choice), but they stay in `THEMES` and the boot script, and anyone who chose one keeps it.
+- New users: FORM-DARK (a copy of FormPortal's AMOLED theme) and `#9a7bd8`, FormCAD's hue in `design/app-hues.json`, which was already the accent default. The dark half of the system-matching pair defaults to FORM-DARK too. A saved record keeps its theme and accent; a saved record with no usable theme means Studio Dark (`SAVED_DEFAULT_THEME`), what it meant when it was saved. `APPEARANCE` stays 4, so no choice is reset. The inline boot script in `index.html` follows the same rules before first paint. The title bar's light and dark button goes back to the person's chosen dark theme rather than always Studio Dark.
+- AMOLED Black is true black on every surface: `--bg-tertiary` is `#000000` now, and under `data-oled` `--surface-raised` is the node colour instead of a grey mix.
+- Readable ink: `--accent-ink` already means accent-tinted text here and `--text-on-accent` also sits on the success and danger fills, so the black or white chosen by `accentInk()` (contrast against the accent) is `--accent-contrast`, set by `applyTheme` and the boot script, and used by every element whose background is the accent: primary buttons, the selected Preferences rail tab, the chosen command-line option and the part bar grip.
+- Five new rows in every table (FORM-DARK and the four light names, following each language's "Sand (light)").
+
+## Interface size, the controls · v0.33.0 (ui/settings-dialog.ts, ui/interface-size.ts, ui/menu-spec.ts, styles/settings.css)
+
+Preferences, Interface (and Display, where the old select also sat) show "Interface size": six preset chips (75, 90, 100, 110, 125, 150 %) and "Custom size (%)" from 50 to 200 in steps of 5. Both copies listen for `formai:ui-scale` and set only the chip state and the number. View, Interface Size has Zoom In, Zoom Out and Actual Size (commands `ui-zoom-in`, `ui-zoom-out`, `ui-zoom-reset`, also in the palette) with Ctrl or Cmd and `=`, `-`, `0`. No canvas zoom uses those chords (the graph editor zooms on `=` and `-` without a modifier), so they are free. `scaleChord` handles them in a capture listener and marks the event handled, so the command table's own key dispatch does not run them a second time; the keys are on the commands so menus show them. Nine new rows in every table.
+
+## Interface size, the engine · v0.33.0 (ui/ui-scale.ts, ui/interface-size.ts, ui/prefs.ts, main.ts)
+
+`ui/ui-scale.ts` is the family's module, copied whole: in the desktop app it asks the shell to set the page zoom, in a browser tab it sets CSS `zoom` on the root element. `startScale()` runs first in `main.ts`, before the language loads. Removed: the older "Interface scale", which set `zoom` on `body` from `prefs.uiScale` (75 to 300 %) on every prefs change. A person who had chosen a size keeps it: when the family key `formai.uiScale` is not stored yet and `prefs.uiScale` is not 100, it is carried over once as `uiScale / 100`, clamped to the family's 50 to 200 %. `prefs.uiScale` stays in the record so older copies of the app still read it. No code read the body zoom for coordinates.
+
+## The applications menu notice and setting · v0.33.0 (ui/desktop-entry.ts, ui/settings-dialog.ts, main.ts)
+
+`ui/desktop-entry.ts` asks the shell for `desktop_entry_status` once the shell is mounted (only inside the desktop app). When the outcome is `added`, one notice goes through the app's own toast with a Remove action (`desktop_entry_set(false)`), kept until dismissed (`ms: 0`), so nobody misses it. Preferences, General, Startup has "Add to the applications menu (AppImage)": the row is built hidden and shown only when the status says the app runs from an AppImage, which is known before the dialog can open, so nothing moves while it is open. Two new rows in every table; Remove already had one.
+
+## Install buttons and Install commands · v0.33.0 (agent-dock.ts, io/terminal-api.ts)
+
+The adapter gives `install(kind, {cols, rows})`, which posts to `/api/agents/install` and returns the tab record, so dock 2.3.0 shows Install in the More agents rows and in Claude Code's not-installed note, and opens the program when the install tab ends. The palette has Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (group Window), each calling `dock.install(kind)`, which opens the dock if it is closed. Six new rows (1753 to 1758) in every table.
+
+## Grok in the dock · v0.33.0 (agent-dock.ts, io/terminal-api.ts)
+
+`Extra` is `'antigravity' | 'grok'`, `tabs().builtin` lists `grok` after Antigravity, and `agentStatus()` passes the engine's `grok` record through. The Agent Dock command's description names five programs (new row 1752 in every table; the old row stays). The unit and e2e lists of launchable kinds include `grok`.
+
+## Dock module 2.3.0 · v0.33.0 (dock/, ui/i18n/, tests/unit/agent-dock.test.ts)
+
+`dock/` is the family's module 2.3.0 copied whole, `MANIFEST.json` and `CONTRACT.md` included, not edited: Grok, Install buttons when the adapter gives `install`, and Claude Code as the first tab when the dock opens with no tab and Claude Code is installed. The engine's `agent_programs.CONTRACT` and the recorded dock tabs in `setup/agents.py` (now with `grok`) follow. The adapter translates the module's English through `t()`, so the eight new or changed sentences (Grok, Install {program}, Installing, installed, the two not-installed notes and the two tour bodies) are new rows 1744 to 1751 in all 27 full tables; the old rows stay because rows are positional. Three tab tests expected a shell first; they now expect Claude Code first (the engine stand-in reports it installed) and open the shell by hand.
+
 ## Outside agents ask in the window, the settings say who may act, and the dock shows every call · v0.32.2 (agent-dock.ts, io/api-agents.ts, io/events.ts, ui/auto/agent-rows.ts, ui/auto/agent-activity.ts, ui/settings-dialog.ts, styles/agents.css, index.html)
 
 Ported from the FormShot design, against the engine routes `/api/automation/agents` (GET, PUT), `/api/automation/agents/consent/{id}` (POST) and the new `consent` and `agenttraffic` engine events.

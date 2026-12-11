@@ -148,8 +148,8 @@ html[dir='rtl'] :is(.cv-stage, .cv-cmdline, .cv-cmd-pop, .ft-term) { direction: 
 .cv-btn:hover { background: var(--border-light); color: var(--text-primary); }
 .cv-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 .cv-btn:disabled { opacity: 0.45; cursor: default; }
-.cv-btn-primary { background: var(--accent-color); border-color: transparent; color: var(--text-on-accent); }
-.cv-btn-primary:hover { background: var(--accent-color-hover); color: var(--text-on-accent); }
+.cv-btn-primary { background: var(--accent-color); border-color: transparent; color: var(--accent-contrast); }
+.cv-btn-primary:hover { background: var(--accent-color-hover); color: var(--accent-contrast); }
 .cv-btn-ghost { background: transparent; border-color: transparent; }
 .cv-btn-danger { background: transparent; border-color: var(--danger-fill); color: var(--danger-soft); }
 .cv-btn-danger:hover { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--text-on-accent); }

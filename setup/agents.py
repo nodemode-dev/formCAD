@@ -30,7 +30,7 @@ MCP_STDIO = os.path.join(ROOT, "setup", "mcp")
 VERSION_FILE = os.path.join(ROOT, "frontend", "src", "version.ts")
 README = os.path.join(ROOT, "README.md")
 README_COUNT = re.compile(r"offers (\d+) tools by default and (\d+) with `--tools all`")
-DOCK = {"present": True, "name": "agent dock", "positions": ["bottom", "right"], "tabs": ["terminal", "claude-code", "codex", "cursor", "antigravity"]}
+DOCK = {"present": True, "name": "agent dock", "positions": ["bottom", "right"], "tabs": ["terminal", "claude-code", "codex", "cursor", "antigravity", "grok"]}
 DOCK_DIR = os.path.join(ROOT, "frontend", "src", "dock")
 DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
@@ -41,7 +41,8 @@ LOOKUP_REL = "backend/app/services/agent_lookup.py"
 LOOKUP = os.path.join(BACKEND, "app", "services", "agent_lookup.py")
 LOOKUP_HASHES = {"1.0.1": "62667f9b68b7d101e1896ce617240424e33b7e498c560bc79d45f0ab26c77d51",
                  "1.0.2": "a9f23a5ece7c6a3d344eeac44246e6aa06d311be6420275375938eb4ae8a6b2a",
-                 "1.1.0": "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e"}
+                 "1.1.0": "313fcd40541199c920314516026a0b225aeb4915e9a5dc26bf51d1ba05f1da8e",
+                 "1.2.0": "83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b"}
 OVERRIDE = {"claude": ("FORMCAD_CLAUDE_BIN",)}
 
 

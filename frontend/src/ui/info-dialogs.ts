@@ -14,7 +14,7 @@ export function showAbout(engineVersion: string | null): void {
   if (!about) {
     about = new Dialog('About FormCAD', 420);
     about.body.append(
-      el('<p class="cv-about-name">FormCAD <span>by NodeMode</span></p>'),
+      el(`<p class="cv-about-name" translate="no"><img class="cv-about-mark" src="${import.meta.env.BASE_URL}favicon.png" width="28" height="28" alt="" draggable="false">FormCAD <span>by nodemode.ai</span></p>`),
       el('<p class="cv-note cv-about-line" data-line="app"></p>'),
       el('<p class="cv-note cv-about-line" data-line="engine"></p>'),
       el('<p class="cv-note">Parametric drafting and modeling.</p>'),

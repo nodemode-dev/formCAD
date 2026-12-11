@@ -8,10 +8,15 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod packaged;
 mod reveal;
+#[cfg(target_os = "linux")]
+mod system_wayland;
 mod text_edit;
 mod traffic_lights;
+mod ui_scale;
 #[cfg(windows)]
 mod win_job;
 mod window_state;
@@ -31,6 +36,40 @@ struct ExitGate(AtomicBool);
 const FALLBACK_SIZE: (f64, f64) = (1323.0, 860.0);
 const MIN_SIZE: (f64, f64) = (980.0, 640.0);
 const SCREEN_FRACTION: f64 = 0.9;
+
+#[cfg(target_os = "linux")]
+const DESKTOP: desktop_entry::Spec = desktop_entry::Spec {
+    id: "ai.nodemode.formcad",
+    name: "FormCAD",
+    comment: "FormCAD is the CAD studio of the Form family: 2D drafting, parametric parts, NURBS surfaces and automation on an OpenCascade engine, with no account. Agents drive it over MCP.",
+    categories: "Graphics;Engineering;",
+};
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_status(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>) -> desktop_entry::Status {
+    desktop_entry::status(&app, &state, &DESKTOP)
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn desktop_entry_set(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>, on: bool) -> Result<desktop_entry::Status, String> {
+    desktop_entry::set_enabled(&app, &DESKTOP, on)?;
+    Ok(desktop_entry::status(&app, &state, &DESKTOP))
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_status() -> serde_json::Value {
+    serde_json::json!({ "outcome": "none", "appimage": false, "enabled": false, "path": "" })
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+fn desktop_entry_set(on: bool) -> serde_json::Value {
+    let _ = on;
+    desktop_entry_status()
+}
 
 fn kill_backend(handle: &tauri::AppHandle) {
     let state = handle.state::<Backend>();
@@ -227,12 +266,16 @@ fn single_instance() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    system_wayland::use_system_wayland();
     reveal::mark_launch();
     #[cfg(windows)]
     portable_web_view_data();
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(window_state::on_renderer_stopped);
+    #[cfg(target_os = "linux")]
+    let builder = builder.manage(desktop_entry::DesktopEntry::default());
     let app = builder
         .plugin(single_instance())
         .manage(OpenQueue(Mutex::new(Opens::default())))
@@ -256,12 +299,18 @@ fn main() {
             confirm_exit,
             traffic_lights::set_window_title,
             reveal::app_ready,
-            text_edit::text_edit
+            text_edit::text_edit,
+            desktop_entry_status,
+            desktop_entry_set,
+            ui_scale::ui_scale_get,
+            ui_scale::ui_scale_set
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Backend(Mutex::new(None)))
         .setup(|app| {
+            #[cfg(target_os = "linux")]
+            desktop_entry::sync(app.handle(), &DESKTOP);
             let handle = app.handle().clone();
             reveal::round_splash(&handle);
             let launch_args: Vec<String> = std::env::args().collect();
@@ -374,6 +423,7 @@ fn main() {
                         #[cfg(target_os = "macos")]
                         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
                         let builder = builder.on_page_load(|window, payload| {
+                            ui_scale::apply(window.as_ref());
                             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                                 traffic_lights::place(&window.as_ref().window());
                             }

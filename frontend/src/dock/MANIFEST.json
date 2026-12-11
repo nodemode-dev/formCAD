@@ -1,20 +1,20 @@
 {
   "module": "dock",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "files": {
-    "CONTRACT.md": "9791fa9d5eb7ef7e09543d34c2d097cfe6559b7fa1792f251afb9abfa7ac0bd7",
-    "adapter.ts": "1128c16892424485fe68bb2bf92ebc7229a9c2ff749db2fcd2419662d9c3ada9",
-    "agents.ts": "db666d1042555f8bbda4a697dbfc475df23779d0c5a25abd532bcfa43ae81043",
+    "CONTRACT.md": "0869ef88a68e468774d29cef053b05b3ba44fb84909922a1579b4d5e867683fd",
+    "adapter.ts": "a07816b37e3e7511c4f5eeda7648d35ef127cdb551cb9485fec6fa036b0a783e",
+    "agents.ts": "0cac544d9b9c943bd502cbd5b3e11311e289a0de7a3dfd063c998bfed728732d",
     "chat.ts": "994878030b9fbff729734d34e2baa5b018e7d0b8555c24bfb7c98962c50446fa",
     "consent.ts": "922a2c9fb6a3d83a6b70f1bb02918646ae180f5ed1ed7325e71b2caf01358737",
-    "dock.css": "ffdb5be7e849c393f173fac9cd0fb0503c0ef4e53e4c1c86a8e198abfbbdb8d2",
-    "dock.ts": "abbb2929d52d592eb2730a8a90763e8caf333c458250fc89a08d637489ef4571",
+    "dock.css": "cdf700d9e4bf0604dbbef88944789521ca5df989b67145ed65d054833d3aa640",
+    "dock.ts": "72feec4b300665c430ca6272586bb6d80bed837f9fd61ce101320c351a05f079",
     "dom.ts": "dc2adf64e70e600f28eaa2d84eed0b4ad7deadb6e200cd489ee7abb583269e62",
-    "icons.ts": "2e3ec58ea5ccaae4243d72d55da10c39611bd02f486cdcd5b11b9459c6beb402",
+    "icons.ts": "637e4544ce4347df142283e9cfde23a6ee8a26dd65d9596eff10882c835696e9",
     "keys.ts": "1adfc7daefa35b0e6eb8957250dca3926ded1c59fd51db7d60da6346caf0d561",
     "placement.ts": "0f7e03ef0b720af07995111f30dcb5ed124529d44cf5cb67ae4bfb1f96c7f880",
     "state.ts": "bef508e8343737f67adfbd7ae8cb8efb446968dfd4e7e0aff37da11f996955d7",
-    "strings.ts": "3654a59c4d005125e248dd322f467d4ad3c513f4fd86f6dfe76f5565408ac50e",
+    "strings.ts": "635b9b28d0d6c291e3f873cf43aec38608319dab175a245c557adf327949a1f5",
     "terminal.ts": "8bf886a7ad4dc69323e803acc13641a66e1d8614e9b85a6a60977fa30d8a56fc",
     "tour.ts": "2f83994051f4370c5d1630a827b4539eb12fd50e7fe9531f5641a4bf75615782"
   }

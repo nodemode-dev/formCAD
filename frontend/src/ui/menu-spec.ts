@@ -73,6 +73,7 @@ const view = (): MenuItem[] => section('View', () => [
   S('Show Annotative Objects', E('All Scales', 'annoallvisible', 'all'), E('Current Scale Only', 'annoallvisible', 'current')),
   SEP, S('3D View', ...V3_MENU), S('Render', 'rn-toggle', 'rn-panel', SEP, 'rn-image', 'rn-turntable'), SEP, 'toggle-viewcube', 'toggle-ucs-icon', SEP,
   S('Interface Theme', 'theme-system', 'theme-light', 'theme-dark'),
+  S('Interface Size', 'ui-zoom-in', 'ui-zoom-out', 'ui-zoom-reset'),
   S('Accessibility', E('Show System Cursor', 'systemcursor'), S('Animation Effects', 'anim-system', 'anim-on', 'anim-off')),
   SEP, 'custom-title-bar', 'menus-in-window',
 ]);

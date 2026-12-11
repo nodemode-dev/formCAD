@@ -108,14 +108,17 @@ def test_the_command_interpreter_is_refused_any_word_it_would_read_as_its_own(tm
         agent_lookup.start_argv([str(batch), "--", word], env, "win32")
 
 
-def test_a_spaced_program_path_with_another_spaced_word_is_refused(tmp_path):
+def test_a_spaced_program_path_with_another_spaced_word_is_refused_unless_it_has_a_short_name(tmp_path):
     env = fake_env(tmp_path)
     batch = runnable_file(tmp_path / "my tools" / "tool.cmd", OTHER_BATCH)
     assert agent_lookup.start_argv([str(batch), "--version"], env, "win32")[-2:] == [str(batch), "--version"]
-    with pytest.raises(agent_lookup.CommandLineRefused):
-        agent_lookup.start_argv([str(batch), "two words"], env, "win32")
-    with pytest.raises(agent_lookup.CommandLineRefused):
-        agent_lookup.start_argv([str(batch), ""], env, "win32")
+    short = agent_lookup.short_name(str(batch))
+    for word in ("two words", ""):
+        if short == str(batch):
+            with pytest.raises(agent_lookup.CommandLineRefused):
+                agent_lookup.start_argv([str(batch), word], env, "win32")
+        else:
+            assert agent_lookup.start_argv([str(batch), word], env, "win32")[-2:] == [short, word]
     with pytest.raises(agent_lookup.CommandLineRefused):
         agent_lookup.start_argv([r"C:\Users\a@b c\tool.cmd", "--version"], env, "win32")
 

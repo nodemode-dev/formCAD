@@ -19,6 +19,7 @@
     "core:window:allow-set-size",
     "core:event:default",
     "core:webview:allow-create-webview-window",
+    "core:webview:allow-set-webview-zoom",
     "core:window:allow-create",
     "dialog:allow-open",
     "dialog:allow-save",
@@ -27,6 +28,10 @@
     "allow-set-window-title",
     "allow-text-edit",
     "allow-take-pending-opens",
-    "allow-confirm-exit"
+    "allow-confirm-exit",
+    "allow-desktop-entry-status",
+    "allow-desktop-entry-set",
+    "allow-ui-scale-get",
+    "allow-ui-scale-set"
   ]
 }

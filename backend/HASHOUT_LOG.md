@@ -2,6 +2,30 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## A prompt for a running Claude Code tab is pasted · v0.33.0 (app/services/agent_programs.py)
+
+Asking from the dock while a Claude Code tab already runs typed the prompt into it with its line breaks as plain newlines and a carriage return, so a prompt of several lines was sent at its first line. It now goes as one bracketed paste (`ESC [200~` ... `ESC [201~`) followed by Enter, the same way a refused first prompt is typed.
+
+## Install buttons · v0.33.0 (app/services/agent_programs.py, app/services/terminal.py, app/routers/terminal.py)
+
+`POST /api/agents/install {kind, cols, rows}` opens a shell tab titled "Install <Program>" in the home folder that runs `agent_lookup.install_argv(kind)`: PowerShell with the maker's PowerShell line on Windows (an .exe, so cmd.exe never reads it), the login shell with `-l -c` and the maker's line elsewhere. The line is put at the top of the tab's scrollback (`Session.lead`, `PS>` or `$` before it) so the person sees what runs. An unknown kind answers 404, a kind with no line for this system 400; a second press while that install tab runs returns the same tab. When the tab ends or closes, the finder's caches and the status cache are cleared, so the dock's next status call finds the new program. Only the window's own token reaches the route: tab and macro tokens stay on their own prefixes. `/api/automation/agents` is the outside-agent settings; this route sits beside `/api/agents/status`.
+
+## The terminal tab on Windows · v0.33.0 (app/services/terminal.py)
+
+Read through: a shell tab starts the person's shell alone (no words of the app's), with the tab's folder given as the pseudo terminal's working folder, never through a `cd` on a command line, so a folder with spaces needs nothing. Changed: `COMSPEC` was used as found; a value in quotes, an empty one or one naming a missing file left the tab unable to start. `windows_shell()` takes `COMSPEC` without its quotes when it names a file, then `cmd.exe` on PATH, then `powershell.exe`.
+
+## Program starts that cmd.exe cannot break · v0.33.0 (app/services/agent_programs.py)
+
+Windows starts a `.cmd` launcher that is not an npm, pnpm or bun shim through cmd.exe, and the shared finder refuses any word holding `& | < > ^ ( ) ! % "` there. Claude Code's MCP settings went as inline JSON after `--mcp-config`, so every such start was refused. Now, on every system, `claude_launch` writes them to a new 0600 file under `<data>/agent-tabs/claude/` (the token stays in the environment as `${FORMCAD_TAB_TOKEN}`) and passes its path. When the words are still refused on Windows, the formpdf route follows: the note goes into a second 0600 file passed with `--append-system-prompt-file`, the program and file paths take their 8.3 short names, files whose names still hold a space are copied into `.formcad-tab/` in the tab's folder and passed relatively, and a first prompt that cannot pass is left off the line and typed into the tab as a bracketed paste once its output has been still for 1.5 s (`type_when_ready`). Every file is removed when the tab closes or fails to start. Codex's two `-c` settings hold double quotes; when they are refused, the same settings go in bare form (`mcp_servers.formcad_tab.url=<url>` and `...env_http_headers.X-FormCAD-Token=FORMCAD_TAB_TOKEN`), which Codex reads as plain strings because they are not TOML. Cursor, Antigravity and Grok start with their path alone and read their settings from files. There is no Chat engine in this app (the dock's Chat is not offered), so no Chat start exists to change.
+
+## Grok, the fifth agent program · v0.33.0 (app/services/agent_programs.py, app/services/terminal.py, app/routers/terminal.py)
+
+`grok` joins `KINDS` (so `/api/agents/status` reports it), `OVERRIDES` (`FORMCAD_GROK_BIN`), `RESTARTABLE` and the `kind` of `POST /api/terminal/agent`. Grok Build reads project `.mcp.json` files in Claude Code's form, so a Grok tab runs in a folder of its own, `<data>/agent-tabs/grok/`, like Antigravity's: `write_grok` puts `formcad_tab` (`type` http, the `/mcp` URL and the tab token in `X-FormCAD-Token`) into that folder's `.mcp.json` at mode 0600 and keeps every other entry; `remove_grok` takes it out when the tab closes, only while the entry still holds that tab's token. The token is in a file here, not the environment, because Grok's file form has no variable expansion that this app could rely on. `./formCAD agents install` does not register Grok for use outside the app (logged in the sprint's bug log).
+
+## Shared finder 1.2.0 · v0.33.0 (app/services/agent_lookup.py, ../setup/agents.py)
+
+`agent_lookup.py` is the family's 1.2.0 copied whole (sha256 `83cce4f6...`). New in it: Grok (`grok`, folders `~/.grok/bin`, `%USERPROFILE%\.grok\bin`, `%LOCALAPPDATA%\Programs\grok`) with xAI's install lines, Cursor's own Windows install line, `install_argv(kind)` (PowerShell on Windows, the login shell elsewhere), and in `start_argv` the 8.3 short-name retry when the program path and another word both hold a space. `LOOKUP_HASHES` in `setup/agents.py` keeps 1.0.1 to 1.1.0 and adds 1.2.0.
+
 ## Outside agents ask first, choose a tool profile, and show what they did · v0.32.2 (app/automation/agents.py, app/routers/agents.py, app/automation/mcp.py, app/routers/mcp.py, app/automation/stdio.py)
 
 Ported from the sister app's design (the form-mcp contract) to the dock module's consent clause 15.

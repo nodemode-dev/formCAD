@@ -1,6 +1,6 @@
 ---
 name: agent-dock
-description: Explains working from a tab of FormCAD's agent dock, where Claude Code, Codex, Cursor or Antigravity runs inside the window. Use when an agent was started from the dock, when edits should appear in the open window, or when a tab's calls are refused.
+description: Explains working from a tab of FormCAD's agent dock, where Claude Code, Codex, Cursor, Antigravity or Grok runs inside the window. Use when an agent was started from the dock, when edits should appear in the open window, or when a tab's calls are refused.
 ---
 
 # The agent dock
@@ -24,5 +24,5 @@ The agent dock is a panel of the FormCAD window (Window, Agent Dock; Ctrl+J, Cmd
 
 ## When something is missing
 
-- A program that is not installed shows its install line in the dock. FormCAD does not run it; the person does.
+- A program that is not installed shows its install line and an Install button in the dock. Only the person starts it: the maker's installer runs in a terminal tab that shows the command.
 - `formcad_status` says the kernel or the mesher is not installed: the person uses Install kernel in the status bar or Install mesher in the Studies panel. Wait for them, then call `formcad_status` again.

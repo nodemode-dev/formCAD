@@ -65,6 +65,7 @@
   --bg-hover: rgba(255, 255, 255, 0.06);
   --bg-scrim: rgba(0, 0, 0, 0.6);
   --text-on-accent: #fff;
+  --accent-contrast: #fff;
   --text-on-cta: #000;
   --border-soft: rgba(255, 255, 255, 0.08);
   --accent-tint: color-mix(in srgb, var(--accent-color) 6%, transparent);
@@ -189,6 +190,7 @@
   --bg-hover: rgba(255, 255, 255, 0.1);
   --border-soft: rgba(255, 255, 255, 0.12);
   --surface-1: var(--bg-primary);
+  --surface-raised: var(--bg-node);
   --line-0: var(--border-color);
   --canvas-bg-model: #000000;
   --canvas-grid: rgba(255, 255, 255, 0.1);

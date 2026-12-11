@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## Interface size is the window's page zoom · v0.33.0 (src/ui_scale.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`ui_scale.rs` is the family's module. The scale lives in `ui-scale.json` in the app's config folder and is set on the main window's web view from `on_page_load`, ahead of the existing traffic-light handler, so a reload paints at the saved size. `ui_scale_get` and `ui_scale_set` are app commands with allow permissions, and `core:webview:allow-set-webview-zoom` is listed. Page zoom keeps text sharp, and each monitor's system scaling still applies on top.
+
+## The AppImage in the applications menu · v0.33.0 (src/desktop_entry.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`desktop_entry.rs` is the family's module, copied whole. `DESKTOP` names `ai.nodemode.formcad` (the bundle identifier), FormCAD, the catalogue summary and `Graphics;Engineering;`. `sync` runs first in `setup` on Linux, after the Wayland restart in `main()` has happened: from an AppImage (`APPIMAGE` set) it writes `~/.local/share/applications/ai.nodemode.formcad.desktop` with the icons, refreshes it when the file moved, and does nothing when the person turned it off (a `desktop-entry-off` file in the config folder) or outside an AppImage. `desktop_entry_status` and `desktop_entry_set(on)` are app commands with allow permissions; off Linux they answer `{outcome: none, appimage: false, enabled: false, path: ""}`.
+
+## The AppImage on Wayland desktops · v0.33.0 (src/system_wayland.rs, src/main.rs)
+
+`system_wayland.rs` is the family's module (FormVis 2.10.1) with `FORMCAD_BUNDLED_WAYLAND` and `formcad:` in its message. The AppImage carries libwayland-client, -cursor, -egl and -server from the build machine; the system's Mesa EGL driver loads libwayland-client too and on a newer system needs its own newer copy, so WebKitGTK stopped at start with EGL_BAD_PARAMETER. `use_system_wayland()` runs first in `main()` on Linux, before `reveal::mark_launch`, and starts the window once more with the system's copies in `LD_PRELOAD` when `APPDIR` is set and the bundle carries them. `FORMCAD_BUNDLED_WAYLAND=1` keeps the bundled copies. deb, rpm and Flatpak have no `APPDIR` and are untouched.
+
+## The Windows installer ends the engine first · v0.33.0 (windows/hooks.nsh, tauri.conf.json)
+
+The engine is not a Tauri sidecar here: it ships as the `engine` resource folder and runs as `formcad-engine.exe` from the install folder, so an update or uninstall while it ran left locked files and a stray installer error. `windows/hooks.nsh` (the family's, from formpdf) runs `taskkill /F /T /IM formcad-engine.exe` before install and before uninstall, discards the exit code (none running is fine), and waits 800 ms for the files to unlock; `bundle.windows.nsis.installerHooks` points at it. `/T` also ends the kernel and mesher workers the engine started; those live in the data folder, not the install folder.
+
 ## SH2 v0.21.0 the window stays on the engine and receives the session key from the shell (src/main.rs, capabilities/default.json)
 
 Navigation. The capability must list `http://127.0.0.1:*`: the engine takes port 0 and the real port is known only at run time, and a capability file cannot be written then. So any loopback page loaded into the `main` window would have had `core:window:allow-create`, `core:webview:allow-create-webview-window` and `shell:allow-open`. `stays_home` in the navigation handler refuses every address whose origin is not `http://127.0.0.1:<the engine's port>`. Two schemes pass besides: `data:`, because the shell itself navigates to a `data:` page when the web view stops twice (`window_state::on_renderer_stopped`), and `about:`. The `formcad-shell:` choices of that page are handled before the check, as before. Windows the page opens itself (the render window, `render-<job>`) have labels the capability does not name, so they hold no permissions. The page has no frames and never navigates itself (searched: no iframe, no `location.href =`).

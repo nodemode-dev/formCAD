@@ -79,7 +79,7 @@ export class HomeScreen {
     const filesPage = (p: FilesTab, extra = ''): string => `<div class="cv-home-page" data-page="${p}" hidden><div class="cv-home-head"><div><h1 class="cv-home-title">${PAGE_TEXT[p].title}</h1><p class="cv-home-sub">${PAGE_TEXT[p].sub}</p></div>${extra}</div><div class="cv-home-slot" data-slot="${p}"></div></div>`;
     const mark = `<img class="cv-home-mark" src="${import.meta.env.BASE_URL}favicon.png" width="26" height="26" alt="" draggable="false">`;
     this.root.innerHTML = `<nav class="cv-home-nav" aria-label="Home">
-      <div class="cv-home-brand" translate="no">${mark}formCAD <span>by nodemode.ai</span></div>
+      <div class="cv-home-brand" translate="no">${mark}FormCAD <span>by nodemode.ai</span></div>
       ${nav}
       <div class="cv-home-open" hidden><div class="cv-home-nav-sep"></div><div class="cv-home-nav-title">Open drawings</div><div class="cv-home-open-list"></div></div>
       <div class="cv-home-nav-sep"></div>

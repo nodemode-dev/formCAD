@@ -3,6 +3,7 @@ import { el, q, setClass, setHidden, setText, stored, store } from './dom';
 import { enhanceSelect } from './dropdown';
 import { t } from './i18n';
 import { icon } from './icons';
+import { loadPrefs } from './prefs';
 import { readChoice, setTheme } from './themes';
 
 export interface Workspace { id: string; label: string }
@@ -61,7 +62,7 @@ export class TitleTools {
       setHidden(q(theme, '.cv-tt-moon'), !light);
       theme.setAttribute('aria-pressed', String(light));
     };
-    theme.addEventListener('click', () => { setTheme(readChoice().theme === 'light' ? 'studio' : 'light'); syncTheme(); });
+    theme.addEventListener('click', () => { setTheme(readChoice().theme === 'light' ? loadPrefs().themeDark : 'light'); syncTheme(); });
     document.addEventListener('nm:ui-settings-changed', syncTheme);
     syncTheme();
 

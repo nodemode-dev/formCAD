@@ -55,4 +55,4 @@
 .cv-cmd-menu-lines > div { display: flex; gap: 2px; }
 .cv-cmd-menu-line { min-width: 24px; height: 24px; padding: 0 var(--space-1); border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
 .cv-cmd-menu-line:hover { background: var(--bg-hover); color: var(--text-primary); }
-.cv-cmd-menu-line.is-chosen { background: var(--accent-color); border-color: transparent; color: var(--text-on-accent); }
+.cv-cmd-menu-line.is-chosen { background: var(--accent-color); border-color: transparent; color: var(--accent-contrast); }

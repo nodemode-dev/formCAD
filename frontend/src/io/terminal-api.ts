@@ -1,9 +1,9 @@
 import { call, token } from './api';
 
-export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity';
+export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok';
 export interface TermRecord { id: string; title: string; alive: boolean; kind: TermKind; tip?: string }
 export interface ProgramStatus { installed: boolean; version: string | null; install: string; signedIn: boolean | null; title?: string; note?: string }
-export interface AgentReport { contract?: string; claude?: ProgramStatus; codex?: ProgramStatus; cursor?: ProgramStatus; antigravity?: ProgramStatus }
+export interface AgentReport { contract?: string; claude?: ProgramStatus; codex?: ProgramStatus; cursor?: ProgramStatus; antigravity?: ProgramStatus; grok?: ProgramStatus }
 export interface TermOpen { cols: number; rows: number; prompt?: string; resume?: string }
 
 const enc = encodeURIComponent;
@@ -22,4 +22,5 @@ export const terminalApi = {
   restart: async (id: string): Promise<void> => { await call('POST', `/api/terminal/${enc(id)}/restart`); },
   close: async (id: string): Promise<void> => { await call('DELETE', `/api/terminal/${enc(id)}`); },
   status: (): Promise<AgentReport> => call('GET', '/api/agents/status'),
+  install: (kind: string, cols: number, rows: number): Promise<TermRecord> => call('POST', '/api/agents/install', { kind, cols, rows }),
 };

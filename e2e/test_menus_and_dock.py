@@ -54,13 +54,18 @@ def test_the_agent_dock_opens_from_the_window_menu_runs_echo_in_its_terminal_and
     dock = page.locator(".ft-dock")
     dock.wait_for(state="visible", timeout=10000)
     tab = page.locator(".ft-dock-tab[data-dock-part='tab.shell']")
+    first = page.locator(".ft-dock-tab[data-dock-part='tab.shell'], .ft-dock-tab[data-dock-part='tab.claude']")
+    until(lambda: first.count() >= 1, 10, what="first tab")
+    if tab.count() == 0:
+        _dismiss_guide(page)
+        page.locator(".ft-dock [data-dock-part='new']").click()
     until(lambda: tab.count() == 1, 10, what="terminal tab")
     assert tab.first.inner_text().strip().startswith("Terminal")
     until(lambda: api.get("/api/terminal")["terminals"], 10, what="engine terminal")
     _dismiss_guide(page)
-    page.locator(".ft-dock .xterm").first.click()
+    page.locator(".ft-dock .xterm:visible").first.click()
     page.keyboard.type("echo lane13_$((6*7))_done\n")
-    rows = page.locator(".ft-dock .xterm-rows")
+    rows = page.locator(".ft-dock .xterm-rows:visible").first
     until(lambda: "lane13_42_done" in rows.inner_text(), 10, what="echo output")
     page.locator(".ft-dock-hide").click()
     dock.wait_for(state="hidden", timeout=5000)
@@ -74,7 +79,7 @@ def test_the_agent_dock_offers_each_agent_program_as_the_engine_finds_it_install
     _dismiss_guide(page)
     page.locator(".ft-dock-more").click()
     assert page.locator(".ft-dock-claude").is_visible()
-    for kind in ("codex", "cursor", "antigravity"):
+    for kind in ("codex", "cursor", "antigravity", "grok"):
         row = page.locator(".ft-dock-menu-row[data-kind='%s']" % kind)
         until(lambda: row.is_visible(), 5, what="%s row" % kind)
         go = row.locator(".ft-dock-menu-go")

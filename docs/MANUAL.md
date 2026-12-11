@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.32.2. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.33.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -43,7 +43,7 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **Honest limits of the whole app.**
 
-- The Linux build is the tested one. macOS and Windows builds are configured and untested here.
+- FormCAD is built and released for macOS, Windows and Linux.
 - Hardware GPU timings for rendering are not measured.
 - Dynamics (joints and motion) is unavailable on an Intel Mac, because the physics library publishes no wheel for it. Everything else works there.
 - Programs that FormCAD can talk to but never ships (a DWG converter, a flow solver, an electronics suite) are optional; each chapter that mentions one says it is off until you point FormCAD at your own install.

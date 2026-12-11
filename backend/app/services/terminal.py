@@ -18,7 +18,7 @@ except ImportError:
 SCROLLBACK = 256 * 1024
 MIN_COLS, MIN_ROWS = 10, 4
 MAX_SESSIONS = 16
-RESTARTABLE = ("shell", "claude", "codex", "cursor", "antigravity")
+RESTARTABLE = ("shell", "claude", "codex", "cursor", "antigravity", "grok")
 ENGINE_SECRETS = ("FORMCAD_TOKEN", "FORMCAD_GRANTS", "FORMCAD_MACRO_NAME")
 
 
@@ -51,6 +51,11 @@ class Session:
             while self.size > SCROLLBACK and len(self.chunks) > 1:
                 self.size -= len(self.chunks.popleft())
 
+    def lead(self, text: str) -> None:
+        with self.lock:
+            self.chunks.appendleft(text)
+            self.size += len(text)
+
     def scrollback(self) -> str:
         with self.lock:
             return "".join(self.chunks)
@@ -76,9 +81,16 @@ def note_port(port: int | None) -> int:
     return _port["value"]
 
 
+def windows_shell() -> str:
+    named = os.environ.get("COMSPEC", "").strip().strip('"').strip()
+    if named and os.path.isfile(named):
+        return named
+    return shutil.which("cmd.exe") or shutil.which("powershell.exe") or "cmd.exe"
+
+
 def login_shell() -> list[str]:
     if os.name == "nt":
-        return [os.environ.get("COMSPEC", "cmd.exe")]
+        return [windows_shell()]
     shell = os.environ.get("SHELL") or shutil.which("bash") or "/bin/sh"
     return [shell, "-l"]
 
