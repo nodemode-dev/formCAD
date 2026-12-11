@@ -91,7 +91,7 @@
 
 ```sh
 ./formCAD mcp                                  # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
-./formCAD agents install [--dry-run]           # register that server with all four programs for this user
+./formCAD agents install [--dry-run]           # register that server with all five programs for this user
 ./formCAD agents sync | check                  # mirror skills/ into .claude/skills and .agents/skills, check the kit
 python backend/formcad_engine.py commands      # print the command catalogue as JSON
 python backend/formcad_engine.py info FILE     # JSON summary of a drawing, headless
