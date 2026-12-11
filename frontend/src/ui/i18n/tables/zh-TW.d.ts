@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code 已安裝。這裡的機器人按鈕可開啟它；第一次使用時可能會要求您登入。如果這台電腦上有 Codex、Cursor、Antigravity 和 Grok，它們也會在這裡各有一個按鈕；缺少的可以透過「更多代理程式」安裝。",
   1751: "Claude Code 已安裝並已登入。需要處理較大的工作時，按這裡的機器人按鈕即可開啟。如果這台電腦上有 Codex、Cursor、Antigravity 和 Grok，它們也會在這裡各有一個按鈕；缺少的可以透過「更多代理程式」安裝。",
   1752: "顯示或隱藏代理程式停駐列：包含終端機以及已連線 FormCAD 的 Claude Code、Codex、Cursor、Antigravity 和 Grok。隱藏時各索引標籤會繼續執行。",
+  1753: "安裝 Claude Code",
+  1754: "安裝 Codex",
+  1755: "安裝 Cursor",
+  1756: "安裝 Antigravity",
+  1757: "安裝 Grok",
+  1758: "在代理程式停駐列的新分頁中執行該程式開發者的官方安裝程式，並顯示命令。",
 };
 export default T;

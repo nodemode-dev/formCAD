@@ -66,9 +66,11 @@ started by you:
 - **Render environments**: a larger copy of an environment is one HDR file from Poly
   Haven (`dl.polyhaven.org`), checked with SHA-256 and its size against the
   catalogue the app ships. No other host is accepted.
-- **The agent dock's install lines**: when Claude Code, Codex, Cursor or Antigravity
-  is missing, the dock shows the line that installs it. FormCAD never runs that
-  line. A program you start in a tab talks to its own service as it does anywhere.
+- **The agent dock's install lines**: when Claude Code, Codex, Cursor, Antigravity or
+  Grok is missing, the dock shows the line that installs it and an Install button.
+  FormCAD runs that line only when you press Install (or choose an Install command),
+  in a terminal tab that shows it; the maker's own installer then contacts its maker.
+  A program you start in a tab talks to its own service as it does anywhere.
 
 Nothing else is sent. A request from FormCAD to any other address is a
 vulnerability, and so is any of the three happening without you asking for it.

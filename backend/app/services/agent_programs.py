@@ -277,6 +277,34 @@ def type_when_ready(session: terminal.Session, text: str, limit: float = 45.0) -
     threading.Thread(target=wait, name=f"first-message-{session.id}", daemon=True).start()
 
 
+def _forget_when_done(session: terminal.Session) -> None:
+    def wait() -> None:
+        while session.alive and session.id in terminal.SESSIONS:
+            time.sleep(1.0)
+        agent_lookup.forget()
+        _cache["value"] = None
+    threading.Thread(target=wait, name=f"install-{session.id}", daemon=True).start()
+
+
+def install_tab(kind: str, cols: int, rows: int) -> dict:
+    if kind not in KINDS:
+        raise KeyError(kind)
+    title = agent_lookup.PROGRAMS[kind]["title"]
+    env = terminal.base_env()
+    argv = agent_lookup.install_argv(kind, env)
+    if not argv:
+        raise ValueError(f"FormCAD has no install command for {title} on this computer.")
+    with _open_lock:
+        running = next((s for s in terminal.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == f"Install {title}"), None)
+        if running is not None:
+            return running.describe()
+        session = terminal.open_session(str(Path.home()), cols, rows, f"Install {title}", argv, env, "shell")
+    line = agent_lookup.install(kind)
+    session.lead(f"{'PS>' if agent_lookup.windows() else '$'} {line}\r\n")
+    _forget_when_done(session)
+    return session.describe() | {"install": line}
+
+
 def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> dict:
     if kind not in KINDS:
         raise ValueError(f"No agent program called {kind}")

@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code đã được cài đặt. Nút robot ở đây sẽ mở nó; lần đầu có thể yêu cầu bạn đăng nhập. Codex, Cursor, Antigravity và Grok mỗi công cụ có một nút riêng ở đây khi có trên máy tính này, và Thêm tác nhân sẽ cài đặt những công cụ còn thiếu.",
   1751: "Claude Code đã được cài đặt và đăng nhập. Nút robot ở đây sẽ mở nó khi bạn muốn giao việc lớn hơn. Codex, Cursor, Antigravity và Grok mỗi công cụ có một nút riêng ở đây khi có trên máy tính này, và Thêm tác nhân sẽ cài đặt những công cụ còn thiếu.",
   1752: "Hiện hoặc ẩn dock tác nhân: một terminal, Claude Code, Codex, Cursor, Antigravity và Grok được kết nối với FormCAD. Các thẻ vẫn chạy khi bị ẩn.",
+  1753: "Cài đặt Claude Code",
+  1754: "Cài đặt Codex",
+  1755: "Cài đặt Cursor",
+  1756: "Cài đặt Antigravity",
+  1757: "Cài đặt Grok",
+  1758: "Chạy trình cài đặt chính thức của nhà phát triển chương trình này trong một thẻ mới của dock tác nhân, có hiển thị lệnh.",
 };
 export default T;

@@ -22,4 +22,5 @@ export const terminalApi = {
   restart: async (id: string): Promise<void> => { await call('POST', `/api/terminal/${enc(id)}/restart`); },
   close: async (id: string): Promise<void> => { await call('DELETE', `/api/terminal/${enc(id)}`); },
   status: (): Promise<AgentReport> => call('GET', '/api/agents/status'),
+  install: (kind: string, cols: number, rows: number): Promise<TermRecord> => call('POST', '/api/agents/install', { kind, cols, rows }),
 };

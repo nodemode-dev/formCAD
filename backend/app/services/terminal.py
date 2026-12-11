@@ -51,6 +51,11 @@ class Session:
             while self.size > SCROLLBACK and len(self.chunks) > 1:
                 self.size -= len(self.chunks.popleft())
 
+    def lead(self, text: str) -> None:
+        with self.lock:
+            self.chunks.appendleft(text)
+            self.size += len(text)
+
     def scrollback(self) -> str:
         with self.lock:
             return "".join(self.chunks)

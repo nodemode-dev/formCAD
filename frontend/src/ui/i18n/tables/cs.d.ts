@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code je nainstalován. Tlačítko s robotem zde jej otevře; poprvé se vás může zeptat na přihlášení. Codex, Cursor, Antigravity a Grok zde dostanou vlastní tlačítko, pokud jsou v tomto počítači, a Další agenti nainstalují ty, které chybějí.",
   1751: "Claude Code je nainstalován a přihlášen. Tlačítko s robotem zde jej otevře, když mu chcete svěřit větší úkol. Codex, Cursor, Antigravity a Grok zde dostanou vlastní tlačítko, pokud jsou v tomto počítači, a Další agenti nainstalují ty, které chybějí.",
   1752: "Zobrazit nebo skrýt dok agentů: terminál, Claude Code, Codex, Cursor, Antigravity a Grok s připojeným FormCAD. Karty běží dál, i když je dok skrytý.",
+  1753: "Nainstalovat Claude Code",
+  1754: "Nainstalovat Codex",
+  1755: "Nainstalovat Cursor",
+  1756: "Nainstalovat Antigravity",
+  1757: "Nainstalovat Grok",
+  1758: "Spustí oficiální instalátor tohoto programu od jeho výrobce na nové kartě doku agentů a zobrazí příkaz.",
 };
 export default T;

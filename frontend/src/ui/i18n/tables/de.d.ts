@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code ist installiert. Die Roboter-Schaltfläche hier öffnet es; beim ersten Mal fragt es eventuell nach der Anmeldung. Codex, Cursor, Antigravity und Grok erhalten hier jeweils eine eigene Schaltfläche, wenn sie auf diesem Computer vorhanden sind, und Weitere Agenten installiert die fehlenden.",
   1751: "Claude Code ist installiert und angemeldet. Die Roboter-Schaltfläche hier öffnet es, wenn es einen größeren Auftrag übernehmen soll. Codex, Cursor, Antigravity und Grok erhalten hier jeweils eine eigene Schaltfläche, wenn sie auf diesem Computer vorhanden sind, und Weitere Agenten installiert die fehlenden.",
   1752: "Blendet das Agenten-Dock ein oder aus: ein Terminal, Claude Code, Codex, Cursor, Antigravity und Grok mit verbundenem FormCAD. Tabs laufen weiter, solange es ausgeblendet ist.",
+  1753: "Claude Code installieren",
+  1754: "Codex installieren",
+  1755: "Cursor installieren",
+  1756: "Antigravity installieren",
+  1757: "Grok installieren",
+  1758: "Führt das offizielle Installationsprogramm des Herstellers für dieses Programm in einem neuen Tab des Agenten-Docks aus und zeigt den Befehl an.",
 };
 export default T;

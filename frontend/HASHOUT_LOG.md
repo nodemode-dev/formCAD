@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Install buttons and Install commands · v0.33.0 (agent-dock.ts, io/terminal-api.ts)
+
+The adapter gives `install(kind, {cols, rows})`, which posts to `/api/agents/install` and returns the tab record, so dock 2.3.0 shows Install in the More agents rows and in Claude Code's not-installed note, and opens the program when the install tab ends. The palette has Install Claude Code, Install Codex, Install Cursor, Install Antigravity and Install Grok (group Window), each calling `dock.install(kind)`, which opens the dock if it is closed. Six new rows (1753 to 1758) in every table.
+
 ## Grok in the dock · v0.33.0 (agent-dock.ts, io/terminal-api.ts)
 
 `Extra` is `'antigravity' | 'grok'`, `tabs().builtin` lists `grok` after Antigravity, and `agentStatus()` passes the engine's `grok` record through. The Agent Dock command's description names five programs (new row 1752 in every table; the old row stays). The unit and e2e lists of launchable kinds include `grok`.

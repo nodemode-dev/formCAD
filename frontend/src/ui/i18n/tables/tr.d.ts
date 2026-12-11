@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code kurulu. Buradaki robot düğmesi onu açar; ilk seferde oturum açmanızı isteyebilir. Codex, Cursor, Antigravity ve Grok bu bilgisayardaysa her biri burada kendi düğmesini alır; eksik olanları Daha fazla ajan kurar.",
   1751: "Claude Code kurulu ve oturum açık. Buradaki robot düğmesi, ona daha büyük bir iş vermek istediğinizde onu açar. Codex, Cursor, Antigravity ve Grok bu bilgisayardaysa her biri burada kendi düğmesini alır; eksik olanları Daha fazla ajan kurar.",
   1752: "Ajan dokunu göster veya gizle: FormCAD bağlı bir terminal, Claude Code, Codex, Cursor, Antigravity ve Grok. Gizliyken sekmeler çalışmaya devam eder.",
+  1753: "Claude Code uygulamasını kur",
+  1754: "Codex uygulamasını kur",
+  1755: "Cursor uygulamasını kur",
+  1756: "Antigravity uygulamasını kur",
+  1757: "Grok uygulamasını kur",
+  1758: "Bu programın üreticisinin resmî yükleyicisini ajan dokunda yeni bir sekmede, komutu göstererek çalıştırır.",
 };
 export default T;

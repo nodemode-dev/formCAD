@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code 已安装。这里的机器人按钮可打开它；首次使用时可能会要求您登录。如果此电脑上有 Codex、Cursor、Antigravity 和 Grok，它们也会在这里各有一个按钮；缺少的可以通过“更多智能体”安装。",
   1751: "Claude Code 已安装并已登录。需要处理较大的任务时，点击这里的机器人按钮即可打开它。如果此电脑上有 Codex、Cursor、Antigravity 和 Grok，它们也会在这里各有一个按钮；缺少的可以通过“更多智能体”安装。",
   1752: "显示或隐藏智能体停靠栏：包含终端以及已连接 FormCAD 的 Claude Code、Codex、Cursor、Antigravity 和 Grok。隐藏时各选项卡继续运行。",
+  1753: "安装 Claude Code",
+  1754: "安装 Codex",
+  1755: "安装 Cursor",
+  1756: "安装 Antigravity",
+  1757: "安装 Grok",
+  1758: "在智能体停靠栏的新标签页中运行该程序开发者的官方安装程序，并显示命令。",
 };
 export default T;

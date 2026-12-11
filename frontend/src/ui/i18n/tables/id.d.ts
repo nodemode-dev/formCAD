@@ -179,5 +179,11 @@ const T: Record<number, string> = {
   1750: "Claude Code sudah terinstal. Tombol robot di sini membukanya; pertama kali, Anda mungkin diminta masuk. Codex, Cursor, Antigravity, dan Grok masing-masing mendapat tombol sendiri di sini jika ada di komputer ini, dan Agen lainnya menginstal yang belum ada.",
   1751: "Claude Code sudah terinstal dan masuk. Tombol robot di sini membukanya saat Anda ingin menyerahkan pekerjaan yang lebih besar. Codex, Cursor, Antigravity, dan Grok masing-masing mendapat tombol sendiri di sini jika ada di komputer ini, dan Agen lainnya menginstal yang belum ada.",
   1752: "Tampilkan atau sembunyikan dock agen: terminal, Claude Code, Codex, Cursor, Antigravity, dan Grok dengan FormCAD terhubung. Tab tetap berjalan saat disembunyikan.",
+  1753: "Instal Claude Code",
+  1754: "Instal Codex",
+  1755: "Instal Cursor",
+  1756: "Instal Antigravity",
+  1757: "Instal Grok",
+  1758: "Jalankan penginstal resmi dari pembuat program ini di tab baru dock agen, dengan perintahnya ditampilkan.",
 };
 export default T;

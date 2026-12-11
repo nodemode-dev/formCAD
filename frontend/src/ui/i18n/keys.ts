@@ -1752,4 +1752,10 @@ export const KEYS: readonly string[] = [
   "Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity and Grok each get a button of their own here when they are on this computer, and More agents installs any that are missing.",
   "Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity and Grok each get a button of their own here when they are on this computer, and More agents installs any that are missing.",
   "Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok with FormCAD connected. Tabs keep running while it is hidden.",
+  "Install Claude Code",
+  "Install Codex",
+  "Install Cursor",
+  "Install Antigravity",
+  "Install Grok",
+  "Run the maker's official installer for this program in a new tab of the agent dock, with the command shown.",
 ];
