@@ -2,6 +2,12 @@
 
 Versions follow `v*.*.*`. Dates are UTC.
 
+## 0.34.0 · 2026-12-11
+
+Added
+
+- `./formCAD agents install` registers FormCAD's MCP server with Grok Build too, as `[mcp_servers.formcad]` in `~/.grok/config.toml` (or `$GROK_HOME/config.toml`), so Grok Build started outside the app's own tab reaches FormCAD. Every other table and comment in that file is kept, the file is backed up before it changes and is replaced in one step, a `formcad` server FormCAD did not write is left alone, and a server you turned off stays off. `./formCAD agents install grok` registers it alone.
+
 ## 0.33.0 · 2026-12-11
 
 Added
