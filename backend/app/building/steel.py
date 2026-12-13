@@ -377,10 +377,10 @@ def norm_rebar(h: dict, raw: dict, e: dict) -> dict:
     return e
 
 
-def shape_code(bar: list) -> str:
+def shape_class(bar: list) -> str:
     pts = [np.asarray(p, float) for p in bar]
     if len(pts) == 2:
-        return "00"
+        return "straight"
     closed = len(pts) >= 5 and np.linalg.norm(pts[0] - pts[-1]) < 1.0
     turns = []
     for i in range(1, len(pts) - 1):
@@ -389,12 +389,29 @@ def shape_code(bar: list) -> str:
         turns.append(math.degrees(math.acos(max(-1.0, min(1.0, c)))))
     right = all(abs(t - 90.0) < 3.0 for t in turns)
     if closed and right and len(pts) == 5:
-        return "51"
+        return "closed_rectangle"
     if right and len(turns) == 1:
-        return "11"
+        return "one_right_angle"
     if right and len(turns) == 2:
-        return "21"
-    return "99"
+        return "two_right_angles"
+    return "other"
+
+
+def shape_tables() -> dict:
+    import json
+    from pathlib import Path
+
+    out = {}
+    for f in sorted((Path(__file__).resolve().parent.parent / "data" / "rebar").glob("*.json")):
+        t = json.loads(f.read_text(encoding="utf-8"))
+        out[t["id"]] = t
+    return out
+
+
+def shape_code(bar: list, table: str = "bs8666") -> str:
+    t = shape_tables().get(table) or shape_tables()["bs8666"]
+    cls = shape_class(bar)
+    return t["classes"].get(cls) or t["classes"]["other"]
 
 
 def bar_length(bar: list) -> float:
@@ -423,7 +440,8 @@ def bending_schedule(h: dict) -> dict:
                          "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "laps": g["pieces"] - 1, "element": e["id"]})
             total += each * g["n"]
             mass += each * g["n"] * kg_m
-    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D}
+    t = shape_tables()["bs8666"]
+    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "shape_codes": t["name"], "shape_codes_status": t["status"]}
 
 
 def model_rebar_length(h: dict) -> float:
