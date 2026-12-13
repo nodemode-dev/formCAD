@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Systems, Perform and Team panels · v0.43.0 (p16/systems-panel.ts, p16/perform-panel.ts, p16/team-panel.ts, p16/store.ts, p16/register.ts)
+
+`bim.docCall` is the one helper for document routes that the newer panels use. Systems and Perform data load with the other headers only once one of those areas has been opened, so the other areas do not pay for them. The energy run button disables itself for the length of the run and while EnergyPlus is missing; results are painted from the stored result, so a reload shows the last run. The Team panel shows the host token once in its report box and clears the join token field after joining; while linked it asks the engine to sync every 4 s (skipped while the window is hidden or a sync is in flight) and refreshes the model only when something arrived.
+
 ## The BIM studio, Concept area · v0.42.0 (p16/concept-panel.ts, p16/store.ts, p16/model-layer.ts, p16/stage.ts, p16/register.ts, styles/tokens.css, canvas/media.ts)
 
 The Concept panel calls the concept routes through `bim.conceptCall`; reads that change nothing (faces, sun study, stroke cleanup, export) pass `refresh = false` so the panel does not trigger a reload of every header. The time slider sends the sun after 250 ms of rest. Scenes store the rig's camera spec and are shown with `rig.setSpec(..., true)`, the rig's own animated move. The white model is a material switch in the model layer (vertex colours off, `--concept-white`), applied to every part except the concept model `C` so shadows keep their colour, and reapplied when a part reloads.
