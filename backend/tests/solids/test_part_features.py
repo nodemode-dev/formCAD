@@ -162,7 +162,6 @@ def test_mirroring_the_whole_body_across_its_side_face_with_merge_doubles_it_int
 
 
 @pytest.mark.kernel
-@pytest.mark.xfail(strict=True, reason="DEFECT: a body mirror without Merge replaces the part body with its mirror image, so the original half disappears and the volume stays 8000; a mirror adds a reflected copy, and Merge only decides whether the copy is fused with the original, so the part should hold 16000 mm3 either way")
 def test_mirroring_the_whole_body_without_merge_keeps_the_original_beside_its_mirror_image(doc):
     cube(doc)
     kit.add(doc, "mirror", {"mode": "body", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0]}})
