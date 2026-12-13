@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## A larger mesh detail is finer · v0.35.0 (app/solid/work.py)
+
+`detail_params` multiplied the chord tolerance by `detail`, so MESHFROMSOLID's "larger is finer" gave coarser meshes. The linear tolerance is now the box diagonal times 0.0008 divided by the detail (floor 0.001 mm), and from detail 1 up the angular tolerance is 0.3 rad divided by the detail; below 1 it stays 0.4 and 0.5 rad. Detail 1, which the window, the scene, the board and analysis use, gives exactly the tolerances it gave before. The strict xfail on the detail test is gone.
+
 ## STL and OBJ exports say they carry no unit · v0.35.0 (app/cmd/commands/fileio.py)
 
 The manual promised a unit warning on every import and export of a unitless mesh format; imports gave it, exports did not. `export_threedm_mesh` now adds a warning naming the format and how many millimetres one file unit stands for (`unit_mm` from `meshes/files.write_file`), next to the triangle count note. The strict xfail on the export unit test is gone.

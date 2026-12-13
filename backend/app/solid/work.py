@@ -252,7 +252,8 @@ def bounds_units(d, body) -> list | None:
 def detail_params(summary: dict, detail: float) -> tuple:
     box = summary.get("bbox") or [0, 0, 0, 1, 1, 1]
     diag = math.dist(box[:3], box[3:])
-    return max(diag * 0.0008 * detail, 1e-3), 0.3 if detail >= 1.0 else 0.5 if detail < 0.5 else 0.4
+    detail = max(float(detail), 1e-3)
+    return max(diag * 0.0008 / detail, 1e-3), 0.3 / detail if detail >= 1.0 else 0.5 if detail < 0.5 else 0.4
 
 
 def detail_tag(detail: float) -> str:
