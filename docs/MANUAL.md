@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff, Steel and Site areas.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff, Steel, Site and Concept areas.
 
 ### 25.1 Coordinate
 
@@ -420,3 +420,13 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Main commands.** `bsurface`, `blandxml`. Agents: `site_edit`.
 
 **Limits.** Spirals are clothoids. Corridors use one assembly along the whole alignment, sampled every 5 m by default. The rain run is a fill-and-flow on the grid, not a hydraulic model: it has no rainfall rate, infiltration or pipe flow. Network checks are rule checks of geometry, not a flow analysis. A cloud is thinned to about 300,000 points for the view and 200,000 for a surface.
+
+### 25.9 Concept
+
+**What it does.** Early design before the building exists. Masses are drawn from an outline, a height and a number of storeys. Push and pull moves a mass's top or one of its side faces; giving a stretch along a side face pulls only that part out into a wing (a box becomes an L) or pushes it in as a notch, and the mass stays one closed outline. Make building turns a mass into storeys, external walls, slabs and a roof in the Model area. The sun is placed by latitude, longitude, date, time and UTC offset, with true north set against the project; shadows of masses, walls, slabs and roofs are cast on the ground as outlines in the view, and a sun study lists altitude and azimuth at chosen times. Scenes keep a camera and a style (shaded, white model or materials) and are stepped through as a presentation. Trees, people and cars made by FormCAD give scale. Guides measure the distance between two points and stay in the view. A rough stroke is cleaned into a line, arc, circle or polyline, with next steps offered (make a mass from a closed outline, repeat a line at the same spacing, close a line into a square). A photo becomes a tileable texture with its average colour. COLLADA export writes the building, the site and the concept items in metres.
+
+**How to start.** Pick the Concept tab. The Concept panel holds Masses, Sun and shadows, Scenes and style, Entourage, guides and sketch, and Materials and export.
+
+**Main commands.** `bpushpull`, `bmassbuild`, `bdae`. Agents: `concept_edit`.
+
+**Limits.** Push and pull works on masses (extruded outlines), not on the faces of any solid; a push that would split the mass or leave a hole is refused. Shadows are outlines on the ground plane at level 0 computed from the sun, not shadow maps in the viewport or the path tracer, and they fall on the ground only, not on other elements. Walking with gravity, inference snapping, groups, exploded views and fly-throughs are not part of this version. Sketch cleanup works on strokes given as points; drawing strokes in the view comes later.
