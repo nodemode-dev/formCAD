@@ -192,6 +192,9 @@
 .bim-table { width: 100%; border-collapse: collapse; font-size: var(--fs-11); table-layout: auto; }
 .bim-table th { position: sticky; top: 0; z-index: var(--z-local-2); background: var(--surface-1); color: var(--text-secondary); font-weight: 600; text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); white-space: nowrap; }
 .bim-table td { height: var(--ctl-sm); padding: 0 var(--space-2); border-bottom: 1px solid var(--line-1); color: var(--text-primary); white-space: nowrap; }
+.bim-table.bim-map { table-layout: fixed; }
+.bim-map td { overflow: hidden; text-overflow: ellipsis; }
+.bim-map td > .cv-dd-btn { width: 100%; height: var(--ctl-sm); font-size: var(--fs-11); }
 .bim-cell { width: 72px; height: calc(var(--ctl-sm) - 4px); padding: 0 var(--space-1); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; }
 .bim-cell:hover, .bim-cell:focus { border-color: var(--line-1); background: var(--surface-1); outline: none; }
 .cv-stage > .bim-sheet {

@@ -60,7 +60,7 @@ export function performPanel(): DockPanel {
 
       const lb = section('Life cycle');
       const lrep = reportBox(5);
-      const mwrap = el('<div class="bim-table-wrap"><table class="bim-table"><tbody></tbody></table></div>');
+      const mwrap = el('<div class="bim-table-wrap"><table class="bim-table bim-map"><tbody></tbody></table></div>');
       const searchQ = textField('Search the factor library', '');
       const picks = new Map<string, Json[]>();
       const mats = keyedList<Json>(mwrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td><select class="cv-input"></select></td></tr>'), (tr, m) => {
