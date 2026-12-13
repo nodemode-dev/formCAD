@@ -137,6 +137,11 @@ def _summary(h: dict, doc) -> dict:
     crec = rconcept.native_summary(doc)
     if crec:
         models.append(crec)
+    from app.routers import systems as rsystems
+
+    yrec = rsystems.native_summary(doc)
+    if yrec:
+        models.append(yrec)
     return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": bim.status()}
 
 
@@ -249,6 +254,10 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
             from app.routers import concept as rconcept
 
             return federation.encode(rconcept.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
+        if mid == "Y":
+            from app.routers import systems as rsystems
+
+            return federation.encode(rsystems.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -274,6 +283,11 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
 
             arrays = rconcept.arrays(doc)
             return {"model": mid, "key": "concept-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        if mid == "Y":
+            from app.routers import systems as rsystems
+
+            arrays = rsystems.arrays(doc)
+            return {"model": mid, "key": "systems-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
