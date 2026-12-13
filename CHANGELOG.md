@@ -2,6 +2,15 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.40.0 · 2026-12-13
+
+Added
+
+- The Steel area of the BIM studio: catalogue profiles (IPE, HEA, HEB, hollow sections and your own) on columns and beams, sloped rafters, bolted end plates that drill the column and base plates, copy to similar joints and connection rules.
+- Reinforcement: slab meshes clipped to the outline, bending schedules with shape codes, laps, cover checks and congestion, exported to CSV or XLSX or placed on a sheet.
+- Shop drawings of members with holes and dimensions; DSTV NC1 files per member and plate; steel plates and rebar in the IFC export; an erection sequence shown step by step; the analytical model as JSON.
+- Commands `BCONNECT`, `BREBARMESH`, `BNC1` and the MCP tool `steel_edit`.
+
 ## 0.39.0 · 2026-12-13
 
 Added

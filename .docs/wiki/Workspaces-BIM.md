@@ -10,6 +10,7 @@ The BIM studio is one workspace with an area per kind of building task, chosen f
 | Data | find elements from a sentence, schedules that edit the model, CSV and XLSX export, formula properties, value history, shared attributes, COBie, optional bSDD lookup; Coordinate gains clash checks to BCF, model checks, version compare and watched links | v0.38.0 |
 | Review | PDF, DXF and DWG sets, sheet numbers, markups, linked callouts, stamps, shared tool sets, punch lists to CSV, XLSX and BCF, sheet compare with a description in words, voice notes | v0.39.0 |
 | Takeoff | calibration, lengths, areas, counts, symbol counting across a set, costs with labour and waste, remembered prices, quantities from the building, CSV and XLSX; live part cost in the status bar | v0.39.0 |
+| Steel | catalogue profiles, sloped rafters, bolted end plates and base plates, copy to similar joints and connection rules, slab meshes, bending schedules with shape codes, laps, cover and congestion, shop drawings, DSTV NC1, IFC steel and rebar, erection sequence, analytical model | v0.40.0 |
 
 ## Where to start
 
@@ -17,4 +18,4 @@ Open an `.ifc` file with File Open, or create a BIM project from Templates. The 
 
 ## For agents
 
-`bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `building_add`, `building_query`, `building_export`, `sheets_edit`, `sheets_publish`, `building_find`, `building_data`, `coord_run`, `review_edit`, `takeoff_edit`. The `formcad-driving` skill has a `bim` sub-skill.
+`bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `building_add`, `building_query`, `building_export`, `sheets_edit`, `sheets_publish`, `building_find`, `building_data`, `coord_run`, `review_edit`, `takeoff_edit`, `steel_edit`. The `formcad-driving` skill has a `bim` sub-skill.

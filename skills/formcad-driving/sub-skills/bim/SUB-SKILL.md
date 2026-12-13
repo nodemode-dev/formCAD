@@ -1,6 +1,6 @@
 ---
 name: bim
-description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), publish its drawing set (plans, sections, elevations, schedules), query and schedule its data, run clash checks, review and take off drawing sets, federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
+description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), publish its drawing set (plans, sections, elevations, schedules), query and schedule its data, run clash checks, review and take off drawing sets, detail steel and rebar, federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
 ---
 
 # BIM
@@ -39,6 +39,10 @@ The project's own building lives beside the federated models as the model `B`. `
 ## Review and takeoff
 
 `review_edit` adds a PDF, DXF or DWG set, finds a sheet by number, places markups and punch items, exports the punch list (CSV, XLSX or BCF) and compares two sheets in words. `takeoff_edit` measures lengths, areas and counts on calibrated sheets, counts a symbol across a set, adds quantities from the building and exports the list. Points are millimetres from the sheet's top-left corner. Calibrate before measuring (`review_edit` with `calibrate`); a quantity of null means the sheet has no scale.
+
+## Steel and rebar
+
+Give columns and beams a catalogue profile by name (`steel_edit` with `profiles` lists them); a rafter is a beam with `z` and `z2`. Add one connection, check it, then `rule` with `like` to copy it to the other matching joints. `mesh` reinforces a slab; `schedule` returns the bending schedule with the cover check, whose total should match the model's bar length. `nc1` writes one file per member and plate; say that the files should be checked on the fabricator's machine before cutting.
 
 ## Order of work
 

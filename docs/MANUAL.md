@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review and Takeoff areas.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff and Steel areas.
 
 ### 25.1 Coordinate
 
@@ -400,3 +400,13 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Agents.** `takeoff_edit`.
 
 **Limits.** Accuracy follows the click: at a typical window size one pixel is about 0.3 mm of an A3 sheet. Symbol counting matches the drawing as it looks on the page at 100 dpi; a symbol drawn rotated or at another size is not counted as the same. Assemblies are a name on an item rather than a recipe of parts.
+
+### 25.7 Steel
+
+**What it does.** Steel members and reinforcement in the building. Columns and beams take a profile from the catalogue (IPE, HEA and HEB I-sections, square and circular hollow sections, and any profile you add to `profiles.json` in your FormCAD data folder); a beam can slope from one height to another, as a portal rafter does. Bolted end plates join a column and a beam and drill the column's flange; base plates sit under columns; Copy to similar joints puts the picked connection on every other column and beam that meet the same way, and a connection rule can limit that to profiles starting with given letters. Reinforcement: a mesh of bars in two directions fills a slab at a spacing, diameter and cover, clipped to the slab outline; any bar set can be given point by point. The bending schedule lists every bar mark with its shape code (00 straight, 11 one bend, 21 U, 51 closed link, 99 other), number, length, total and mass, splits bars longer than 12 m with laps of 40 diameters, checks cover against the host slab's faces and marks congested sets; it exports to CSV or XLSX and can be placed on a sheet. Shop drawings show a member's side and flange with its holes and dimension chains. NC1 export writes one DSTV NC1 file per catalogue member and per plate. Number erection order and move the slider to see the frame go up step by step. The analytical model (nodes, members and supports, with beam ends snapped to the column axes) exports as JSON for the structural work.
+
+**How to start.** Pick the Steel tab. The Steel and rebar panel holds Members, Connections, Reinforcement and Fabrication and erection; picking a column, beam or slab in the view fills its id.
+
+**Main commands.** `bconnect`, `brebarmesh`, `bnc1`; columns and beams through `bcolumn` and `bbeam` with a profile name. Agents: `steel_edit`.
+
+**Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes follow the common two-digit scheme for the five shapes above; others are 99. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
