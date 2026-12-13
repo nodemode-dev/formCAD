@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## US Eastern without a time zone database · v0.42.0 (app/core/eastern.py, app/building/data.py, app/building/sheets.py)
+
+Windows has no system time zone database, and `tzdata` is not a dependency, so `ZoneInfo("America/New_York")` raised at import and took the whole command registry down with it (CI's `agents check` on Windows). `core/eastern.py` uses the database where it exists and otherwise a built-in US Eastern zone with the rules in force since 2007 (second Sunday of March 02:00 to first Sunday of November 02:00, fold set in the repeated hour). Checked against the database every 15 minutes from 2024 to 2029: no differences in wall time, offset or fold. A frozen engine without the database uses the same fallback. Adding `tzdata` instead was not done: one more shipped package and notice row for two time stamps.
+
 ## The BIM studio, Site area · v0.41.0 (app/site/, app/routers/site.py, app/routers/bim.py, app/bim/store.py, app/cmd/commands/site.py, app/automation/views/bim.py)
 
 The site lives in its own `SITE` header in the BIM project, beside `BIM` and `BUILDING`, with a schema number that refuses newer files. Coordinates are millimetres in the project frame, like the building. The site shows in the 3D view as the pseudo-model `S` through the same mesh and elements routes as `B`; its arrays are rebuilt once per document revision and kept for the last four (`routers/site.py arrays`). When the federation has no origin yet, the first site change sets it from the site mesh, so survey coordinates far from zero stay precise in float32.

@@ -4,13 +4,12 @@ import math
 import os
 import re
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from app.building import geometry as G
 from app.building import model as M
 from app.building import rooms
+from app.core.eastern import EASTERN
 
-EASTERN = ZoneInfo("America/New_York")
 MAX_HISTORY = 50
 MAX_EXPR = 24
 MAX_DEFS = 400
