@@ -7,6 +7,8 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from app.bim import federation, store
+from app.building import model as bmodel
+from app.building import service as bservice
 from app.bim.federation import FederationError
 from app.bim.store import BimStoreError
 from app.core import guard
@@ -17,7 +19,7 @@ from app.services import bim
 
 router = APIRouter(tags=["bim"])
 
-FAILURES = (BimStoreError, FederationError, OutputRefused, ValueError, KeyError, CommandFailed)
+FAILURES = (BimStoreError, FederationError, OutputRefused, ValueError, KeyError, CommandFailed, bmodel.BuildingError)
 BCF_STATUS = ("Open", "In Progress", "Resolved", "Closed")
 BCF_TYPES = ("Issue", "Clash", "Request", "Remark", "Fault", "Inquiry")
 MAX_TOPICS = 2000
@@ -122,6 +124,9 @@ def _summary(h: dict, doc) -> dict:
     for mid in h["order"]:
         m = h["models"][mid]
         models.append({k: m[k] for k in ("id", "name", "path", "visible", "opacity")} | {"edits": len(m["journal"]), "exists": os.path.isfile(m["path"])})
+    hb = bmodel.header(doc.drawing)
+    if bservice.has_geometry(hb):
+        models.insert(0, {"id": bservice.MODEL_ID, "name": (hb.get("project") or {}).get("name") or "Building model", "path": "", "visible": hb.get("visible", True), "opacity": 1.0, "edits": 0, "exists": True, "native": True})
     return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": bim.status()}
 
 
@@ -184,7 +189,19 @@ def open_as_project(path: str) -> dict:
 
 @router.patch("/docs/{doc_id}/bim/models/{mid}")
 def edit_model(doc_id: str, mid: str, body: Body) -> dict:
-    return _edit(doc_id, "BIMMODEL", lambda h, d: store.set_model(h, mid, body.model_extra or {}))
+    def run(h, d):
+        if mid == bservice.MODEL_ID:
+            hb = bmodel.ensure(d.drawing)
+            v = body.model_extra or {}
+            if "visible" in v:
+                hb["visible"] = bool(v["visible"])
+            if v.get("name"):
+                hb["project"]["name"] = str(v["name"])[:120]
+            bmodel.save(d.drawing, hb)
+            return {"id": mid, "visible": hb.get("visible", True)}
+        return store.set_model(h, mid, body.model_extra or {})
+
+    return _edit(doc_id, "BIMMODEL", run)
 
 
 @router.delete("/docs/{doc_id}/bim/models/{mid}")
@@ -194,9 +211,18 @@ def remove_model(doc_id: str, mid: str) -> dict:
     return out
 
 
+def _native(doc, h: dict, mode: str, storey: str, kinds: str):
+    hb = bmodel.header(doc.drawing)
+    key, arrays = bservice.arrays(doc.id, hb, mode if mode in ("material", "renovation") else "material", storey, [k for k in kinds.split(",") if k] if kinds else None)
+    return key, arrays, h["origin"] or [0.0, 0.0, 0.0]
+
+
 @router.get("/docs/{doc_id}/bim/models/{mid}/mesh")
-def mesh(doc_id: str, mid: str) -> Response:
+def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "") -> Response:
     def run(h, doc):
+        if mid == bservice.MODEL_ID:
+            _key, arrays, origin = _native(doc, h, mode, storey, kinds)
+            return federation.encode(arrays, origin)
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -207,8 +233,11 @@ def mesh(doc_id: str, mid: str) -> Response:
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/elements")
-def elements(doc_id: str, mid: str) -> dict:
+def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "") -> dict:
     def run(h, doc):
+        if mid == bservice.MODEL_ID:
+            key, arrays, origin = _native(doc, h, mode, storey, kinds)
+            return {"model": mid, "key": key, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, origin)}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -220,6 +249,9 @@ def elements(doc_id: str, mid: str) -> dict:
 @router.get("/docs/{doc_id}/bim/models/{mid}/tree")
 def tree(doc_id: str, mid: str) -> dict:
     def run(h, doc):
+        if mid == bservice.MODEL_ID:
+            hb = bmodel.header(doc.drawing)
+            return {"model": mid, "summary": {"counts": bservice.summary(hb)["counts"]}, **bservice.tree(hb)}
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
         out = bim.call("tree", {"model": cur["handle"]})
@@ -234,6 +266,9 @@ def props(doc_id: str, mid: str, body: IdsBody) -> dict:
         raise HTTPException(400, "Ask for at most %d elements at once." % MAX_IDS)
 
     def run(h, doc):
+        if mid == bservice.MODEL_ID:
+            hb = bmodel.header(doc.drawing)
+            return {"model": mid, "elements": [bservice.props(hb, str(i)) for i in body.ids]}
         cur = federation.live(doc.id, store.model(h, mid))
         return {"model": mid, "elements": bim.call("props", {"model": cur["handle"], "ids": body.ids})["elements"]}
 
@@ -273,7 +308,49 @@ def _entry(handle: str, raw: dict) -> dict:
         return {"op": "delete", "guids": guids}
     if op == "georef":
         return {"op": "georef", "crs": raw.get("crs") or {}, "map_conversion": raw.get("map_conversion") or {}}
+    if op == "place":
+        return _placement(raw)
     raise BimStoreError("Unknown edit %s." % op)
+
+
+def _placement(raw: dict) -> dict:
+    from app.building import objects
+
+    cls = str(raw.get("ifc_class") or "IfcFurniture")
+    origin = raw.get("_origin") or [0.0, 0.0, 0.0]
+    at = bmodel.pt(raw.get("at"), "at")
+    tmp = bmodel.blank()
+    tmp["storeys"][0]["elevation"] = float(raw.get("z", 0.0)) + origin[2]
+    e = {"kind": "object", "definition": str(raw.get("object") or ""), "params": dict(raw.get("params") or {}), "at": [at[0] + origin[0], at[1] + origin[1]], "rotation": float(raw.get("rotation", 0.0)), "storey": "L0", "offset": 0.0}
+    s = objects.solid(tmp, e)
+    if s.is_empty():
+        raise BimStoreError("The object %s made no solid." % e["definition"])
+    m = s.to_mesh()
+    import numpy as np
+
+    return {"op": "place", "ifc_class": cls, "name": str(raw.get("name") or e["definition"].capitalize())[:120], "storey": raw.get("storey") or None,
+            "mesh": {"verts": np.asarray(m.vert_properties, np.float64)[:, :3].round(3).tolist(), "tris": np.asarray(m.tri_verts, np.int64).tolist()}, "psets": {"FormCAD_Object": {"Definition": e["definition"]}}}
+
+
+def _native_edit(doc, raw: dict) -> dict:
+    hb = bmodel.ensure(doc.drawing)
+    op = raw.get("op")
+    eid = str(raw.get("guid") or raw.get("id") or "")
+    if op == "pset":
+        if str(raw.get("pset") or "") == "FormCAD_Parameters":
+            out = bmodel.edit(hb, eid, dict(raw.get("values") or {}))
+        else:
+            out = bmodel.set_pset(hb, eid, str(raw.get("pset") or ""), raw.get("values") or {})
+    elif op == "attr":
+        if raw.get("name") != "Name":
+            raise BimStoreError("The building model keeps Name; other attributes are written on export.")
+        out = bmodel.edit(hb, eid, {"name": raw.get("value") or ""})
+    elif op == "delete":
+        out = {"deleted": bmodel.remove(hb, [str(g) for g in raw.get("guids") or []])}
+    else:
+        raise BimStoreError("Unknown edit %s." % op)
+    bmodel.save(doc.drawing, hb)
+    return {"op": op, "native": True, "result": out}
 
 
 @router.post("/docs/{doc_id}/bim/models/{mid}/edit")
@@ -281,9 +358,11 @@ def edit(doc_id: str, mid: str, body: Body) -> dict:
     raw = body.model_extra or {}
 
     def run(h, doc):
+        if mid == bservice.MODEL_ID:
+            return _native_edit(doc, raw)
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
-        entry = store.push(h, mid, _entry(cur["handle"], raw))
+        entry = store.push(h, mid, _entry(cur["handle"], {**raw, "_origin": h.get("origin") or [0.0, 0.0, 0.0]}))
         federation.live(doc.id, rec)
         return entry
 

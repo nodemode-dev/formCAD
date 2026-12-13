@@ -2,6 +2,20 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The BIM studio, Model area · v0.36.0 (app/building/, app/routers/building.py, app/cmd/commands/building.py, app/routers/bim.py, app/bim/federation.py, app/automation/views/bim.py)
+
+The native building lives in the header `BUILDING` of the BIM project: storeys, grid lines, elements keyed by id (`W1`, `S2`, `D3`), design options, object definitions and exchange mappings. It is plain data, so the document's undo, save and reopen cover it with no extra code; the exit check saved a two-storey sample to `.fcad`, reopened it and compared the element records byte for byte.
+
+Geometry is made in the engine with manifold3d (already a dependency): walls are offset bands of their axis (arcs sampled every 6 degrees) extruded between base and top, with openings subtracted as boxes; roofs are prisms trimmed by one plane per eave edge (hip) or one edge (single slope) and hollowed by the same trim lowered by the roof thickness; columns and beams extrude rect, circle or I sections; stairs, railings and curtain walls are unions of boxes. Joins: each wall end that touches another wall on the same storey is extended by half that wall's thickness, which closes L and T corners without priority rules (the manual says layers are not cleaned at junctions).
+
+Spaces from walls polygonise the wall axes on a storey (split at every crossing, walk faces by turning to the clockwise neighbour, keep the positive ones) and inset each face by half the mean thickness of its walls with pyclipper.
+
+Parametric objects are node graphs. `objects.Builder` writes a graph definition with sliders for parameters and outputs named `<part>_profile`, `<part>_base`, `<part>_height`; the starter table, cabinet and bed are built that way at first use and run headless through `graph.runner.run`. A user's own `.graph` file with the same output names becomes a library object. Port ids carry their side (`n7_i_value`, `n7_o_value`) because the output node has an input and an output both named `value`, and a shared id made the loader drop the wire.
+
+The building is the model `B` in the Coordinate routes: summary lists it first, mesh, elements, tree and props read it from the header, and edits go to the header (`FormCAD_Parameters` is the element record itself, so typing a new thickness in the properties panel edits the wall). Element numbers in the mesh follow the sorted ids, the same numbering the tree uses, so a pick in either finds the other.
+
+IFC export goes through the worker's `build_ifc`: walls as swept solids from `add_wall_representation`, slabs and spaces from `add_slab_representation`, columns from profiles, the rest as faceted breps; doors and windows fill `IfcOpeningElement` voids; layers become an `IfcMaterialLayerSet`; renovation status goes to `Pset_*Common.Status` (IFC4 and later); GlobalIds are UUID5 of the project and element id so a re-export keeps them. An exchange mapping renames classes, predefined types and `Pset.Property` pairs. The federation journal gained `place` (a library object put into an opened IFC model as a typed element); it cannot be inverted, so undo reopens and replays.
+
 ## The BIM studio, Coordinate area · v0.35.0 (app/bim/, app/routers/bim.py, app/services/bim.py, app/automation/views/bim.py, app/data/bim-licence.json, app/doc/templates.py, app/routers/docs.py, app/core/outputs.py)
 
 A BIM project is a document of kind `bim`; its header `BIM` holds the federated models (path, name, visibility, opacity), a journal of unsaved edits per model, the BCF topics and the last ten IDS runs. The IFC files stay where they are; the engine never imports IfcOpenShell. Everything IFC goes to the BIM worker (`bim/`, its own log) through `services/bim.py`, which resolves `FORMCAD_BIM`, then `<data>/bim/<release>`, then `bim/venv`, exactly like the mesher.

@@ -66,6 +66,28 @@ def tools() -> list:
         body = {k: a[k] for k in ("title", "description", "type", "status", "model", "selection", "comment") if k in a}
         return _result(local.json_of("POST", _path(doc, "/bcf/topics"), body=body))
 
+    def t_build(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        tail = {"storey": "storeys", "grid": "grids", "element": "elements", "elements": "elements/batch", "spaces": "spaces", "mass": "mass", "option": "options"}.get(what)
+        if what == "mass_to_building":
+            return _result(local.json_of("POST", "/api/docs/%s/building/mass/%s/convert" % (doc.id, str(a.get("mass") or "")), body=dict(a.get("values") or {})))
+        if not tail:
+            raise OpError("what is storey, grid, element, elements, spaces, mass, mass_to_building or option.")
+        return _result(local.json_of("POST", "/api/docs/%s/building/%s" % (doc.id, tail), body=dict(a.get("values") or {})))
+
+    def t_building(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "summary")
+        path = {"summary": "", "check": "/check", "objects": "/objects"}.get(what)
+        if path is None:
+            raise OpError("what is summary, check or objects.")
+        return _result(local.json_of("GET", "/api/docs/%s/building%s" % (doc.id, path)))
+
+    def t_bexport(a):
+        doc = _doc(a)
+        return _result(local.json_of("POST", "/api/docs/%s/building/export" % doc.id, body={"path": str(a.get("path") or ""), "schema_name": str(a.get("schema") or "IFC4"), "mvd": str(a.get("mvd") or "reference"), "mapping": str(a.get("mapping") or "")}))
+
     edit_schema = _obj({
         "model": model,
         "op": {"type": "string", "enum": ["pset", "attr", "delete"]},
@@ -93,4 +115,12 @@ def tools() -> list:
         ("bcf_add", "Add a BCF topic to the project, optionally pointing at elements by GlobalId; it is saved with the project and written out with the BCF Save command. Example: {title:'Door clashes with duct', type:'Clash', model:'M1', selection:['2O2Fr$t4X7Zf8NOew3FLOH'], comment:'Found by the clash check.'}.",
          _obj({"title": {"type": "string"}, "description": {"type": "string"}, "type": {"type": "string", "enum": ["Issue", "Clash", "Request", "Remark", "Fault", "Inquiry"]}, "status": {"type": "string", "enum": ["Open", "In Progress", "Resolved", "Closed"]}, "model": model, "selection": {"type": "array", "items": {"type": "string"}}, "comment": {"type": "string"}, "document": DOC}, ["title"]),
          _ann("Add a BCF topic", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_bcf_add),
+        ("building_add", "Author the project's own building model (BIM studio, Model area). what: 'storey' {name, height, elevation}; 'grid' {axis x|y, name, offset}; 'element' one element record; 'elements' {elements:[records]} up to 2000; 'spaces' {storey} finds rooms enclosed by walls; 'mass' {programme:[{name, area m2}], storeys, at}; 'mass_to_building' with mass id; 'option' {set, name}. An element record has kind (wall, slab, roof, column, beam, stair, railing, curtain, door, window, space, mass, object, freeform), storey, and its own fields in mm: wall {start, end, thickness, height, external, layers}, slab or space {outline}, roof {outline, roof flat|single|hip, slope}, column {at or grid:[x,y]}, door or window {host wall id, at, width, height, sill}, object {definition table|cabinet|bed, at, params}. Example: {what:'element', values:{kind:'wall', storey:'L0', start:[0,0], end:[6000,0], thickness:200, external:true}}.",
+         _obj({"what": {"type": "string", "enum": ["storey", "grid", "element", "elements", "spaces", "mass", "mass_to_building", "option"]}, "values": {"type": "object"}, "mass": {"type": "string"}, "document": DOC}, ["what"]),
+         _ann("Add to the building model", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_build),
+        ("building_query", "Read the project's own building model: what 'summary' (storeys, grids, every element with spaces' areas and walls' lengths), 'check' (spaces without names, hosted elements without a wall), 'objects' (the parametric object library and its parameters).",
+         _obj({"what": {"type": "string", "enum": ["summary", "check", "objects"]}, "document": DOC}), _ann("Read the building model", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_building),
+        ("building_export", "Write the building model as IFC through the BIM worker: schema IFC4 (default), IFC2X3 or IFC4X3; mvd reference or design; mapping names a saved exchange mapping. The path must be in a granted folder. Returns {path, elements, openings, counts, mvd}.",
+         _obj({"path": {"type": "string"}, "schema": {"type": "string", "enum": ["IFC4", "IFC2X3", "IFC4X3"]}, "mvd": {"type": "string", "enum": ["reference", "design"]}, "mapping": {"type": "string"}, "document": DOC}, ["path"]),
+         _ann("Export the building as IFC", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bexport),
     ]

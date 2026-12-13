@@ -59,6 +59,7 @@ ROUTERS = [
     ("app.routers.subd", "/api/docs"),
     ("app.routers.holes", "/api/holes"),
     ("app.routers.bim", "/api"),
+    ("app.routers.building", "/api"),
     ("app.routers.pmi", "/api/docs"),
     ("app.routers.vault", "/api/vault"),
     ("app.routers.vaultdoc", "/api/docs"),
