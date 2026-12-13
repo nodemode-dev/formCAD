@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Steel area · v0.40.0 (p16/steel-panel.ts, p16/store.ts, styles/p16.css)
+
+The Steel and rebar panel works on the building through the steel routes. Picking a column, beam or slab fills the matching id field unless that field has focus. The erection slider sets `bim.upto`, which `meshQuery` sends as `upto`; the elements key changes with it, so the layer reloads only when the step changes. Congestion reuses the find colouring (one tint source at a time). The bending schedule table is keyed by element, shape and length and updated in place.
+
 ## The BIM studio, Review and Takeoff areas · v0.39.0 (p16/review-view.ts, p16/review-panel.ts, p16/takeoff-panel.ts, p16/cost-status.ts, p16/stage.ts, p16/store.ts, styles/p16.css, styles/tokens.css)
 
 The Review and Takeoff tabs share one overlay: a frame sized to the page's aspect inside the stage (a ResizeObserver writes only the frame's width and height when they change), the page image underneath and an SVG with the page's millimetre viewBox on top. Markups, takeoff items, punch pins and voice pins are SVG children rebuilt from the review summary on each change; the draft of the tool in use is a separate group repainted on pointer moves, so moving the pointer touches only that group. The page image is swapped only after the new one decodes, like the sheet preview; a compare shows the comparison image in the same frame.

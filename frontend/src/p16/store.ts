@@ -12,6 +12,7 @@ export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['data', 'Data'],
   ['review', 'Review'],
   ['takeoff', 'Takeoff'],
+  ['steel', 'Steel'],
 ];
 
 export type TintSource = '' | 'find' | 'compare' | 'clash';
@@ -43,6 +44,7 @@ class BimStore {
   rtool = '';
   rdraft: number[][] = [];
   rcompare: { a_set: string; a_page: number; b_set: string; b_page: number } | null = null;
+  upto = 0;
   found: string[] = [];
   tintSource: TintSource = '';
   private coordSig = '';
@@ -170,6 +172,7 @@ class BimStore {
     const kinds = ((this.building?.kinds ?? []) as string[]).filter((k) => !this.hiddenKinds.has(k));
     const p = new URLSearchParams({ mode: this.colour, storey: this.storey });
     if (this.hiddenKinds.size) p.set('kinds', kinds.join(','));
+    if (this.upto > 0) p.set('upto', String(this.upto));
     return `?${p.toString()}`;
   }
 

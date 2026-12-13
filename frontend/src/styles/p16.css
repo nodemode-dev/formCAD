@@ -181,6 +181,7 @@
 .rv-play { fill: var(--canvas-paper); }
 .rv-draft-line { fill: none; stroke: var(--bim-select); stroke-width: 0.5; stroke-dasharray: 1.5 1; }
 .rv-draft-dot { fill: var(--bim-select); }
+.bim-range { width: 100%; accent-color: var(--accent-color); }
 .bim-toolrow { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bim-rsets { height: 84px; }
 .bim-punch { height: 120px; }
