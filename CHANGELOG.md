@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.44.0 · 2026-12-13
+
+Added
+
+- Embodied carbon factor library for the Perform area: 481 generic ÖKOBAUDAT datasets (release OBD_2024_III) ship with FormCAD, and the CLF North American Material Baselines spreadsheet and openEPD declarations can be imported.
+- Each material in the model is mapped to a factor, with suggestions and library search in the Perform panel; your own table still wins where it lists a material, and results name their sources.
+- `setup/fetch_oekobaudat.py` refreshes the bundled table from the public ÖKOBAUDAT service.
+
+Changed
+
+- Rebar shape codes come from a per-standard data file; the bending schedule names the code list (BS 8666:2020 numbering, partial).
+
 ## 0.43.0 · 2026-12-13
 
 Added
