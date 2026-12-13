@@ -8,6 +8,7 @@ import { bim, type Json } from './store';
 
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
 const JSONF: FileKind[] = [{ name: 'Analytical model', extensions: ['json'] }];
+const CODES: FileKind[] = [{ name: 'Shape code table', extensions: ['csv', 'json'] }];
 
 function xy(s: string): number[] | null {
   const v = s.split(',').map((x) => Number(x.trim()));
@@ -67,7 +68,33 @@ export function steelPanel(): DockPanel {
       const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
       const heads = ['Mark', 'Size', 'No.', 'Length m', 'Shape', 'Total m', 'kg'];
       (wrap.querySelector('thead tr') as HTMLElement).replaceChildren(...heads.map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-      const rrep = reportBox(3);
+      const rrep = reportBox(4);
+      const codes = selectCtl('Shape codes', [], () => void bim.build('POST', 'steel/shape-codes', { table: codes.get() }).then(() => void loadSchedule()));
+      let tablesSig = '';
+      const loadTables = async (): Promise<void> => {
+        const r = await req<Json>('GET', '/api/rebar/shape-tables').catch(() => null);
+        if (!r) return;
+        const list = (r.tables ?? []) as Json[];
+        const sig = list.map((x) => `${x.id}:${x.name}`).join('|');
+        if (sig === tablesSig) return;
+        tablesSig = sig;
+        const sel = codes.input as HTMLSelectElement;
+        const cur = String(sched?.shape_table ?? sel.value ?? '');
+        sel.replaceChildren(...list.map((x) => new Option(x.source === 'imported' ? `${x.name} (${t('imported')})` : String(x.name), String(x.id))));
+        if (cur) sel.value = cur;
+      };
+      const importCodes = (): void => void pickPath('open', 'Import a Shape Code Table', '', CODES, 'Import').then(async (p) => {
+        if (!p) return;
+        try {
+          const r = await req<Json>('POST', '/api/rebar/shape-tables/import', { path: p });
+          await loadTables();
+          codes.set(String(r.id));
+          await bim.build('POST', 'steel/shape-codes', { table: r.id });
+          await loadSchedule();
+          const missing = (r.unmapped ?? []) as string[];
+          if (missing.length) rrep.set([`${t('Imported')} ${r.name}. ${t('Not in the file, scheduled with its other code or the formCAD name')}: ${missing.join(', ')}`]);
+        } catch (e) { rrep.set([text(e)], true); }
+      });
       const renderRows = keyedList<Json>(wrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
         const cells = [r.mark, `H${r.size}`, r.number, r.length_m, r.shape, r.total_m, r.mass_kg];
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
@@ -78,8 +105,9 @@ export function steelPanel(): DockPanel {
         try {
           sched = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/schedule`);
           renderRows((sched.rows ?? []) as Json[]);
+          if (sched.shape_table) codes.set(String(sched.shape_table));
           const cover = (sched.cover ?? []) as Json[];
-          rrep.set([`${t('Total')} ${sched.total_m} m · ${sched.mass_kg} kg (${t('model')} ${sched.model_total_m} m)`, cover.length ? `${cover.length} ${t('sets break the cover')}: ${cover.map((c) => c.element).join(', ')}` : t('Cover is kept everywhere.'), `${t('Stock length')} ${sched.stock_m} m, ${t('laps')} ${sched.lap}`], cover.length > 0);
+          rrep.set([`${t('Total')} ${sched.total_m} m · ${sched.mass_kg} kg (${t('model')} ${sched.model_total_m} m)`, cover.length ? `${cover.length} ${t('sets break the cover')}: ${cover.map((c) => c.element).join(', ')}` : t('Cover is kept everywhere.'), `${t('Stock length')} ${sched.stock_m} m, ${t('laps')} ${sched.lap}`, `${t('Shape codes')}: ${sched.shape_codes} (${t(String(sched.shape_codes_status))})`], cover.length > 0);
         } catch (e) { rrep.set([text(e)], true); }
       };
       const congest = (): void => {
@@ -88,7 +116,7 @@ export function steelPanel(): DockPanel {
         bim.setTint('find');
       };
       rb.body.append(slab.el, sp.el, bd.el, cov.el, lay.el, buttons(button('Add mesh', () => void bim.build('POST', 'steel/mesh', { slab: slab.get(), spacing: sp.get(), diameter: bd.get(), cover: cov.get(), layer: lay.get() }).then(() => void loadSchedule()), 'primary')),
-        wrap, rrep.el, buttons(button('Show congestion', congest), button('Export schedule...', () => void pickPath('save', 'Export Bending Schedule', 'bending-schedule.xlsx', TABLE, 'Export').then(async (p) => {
+        codes.el, buttons(button('Import shape codes...', importCodes)), wrap, rrep.el, buttons(button('Show congestion', congest), button('Export schedule...', () => void pickPath('save', 'Export Bending Schedule', 'bending-schedule.xlsx', TABLE, 'Export').then(async (p) => {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/schedule/export`, { path: p }).catch((e) => { rrep.set([text(e)], true); return null; });
           if (r) rrep.set([`${r.path} · ${r.rows} ${t('rows')}`]);
@@ -125,7 +153,7 @@ export function steelPanel(): DockPanel {
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;
         if (step.max !== String(steps)) step.max = String(steps);
         const r = String(bim.building?.rev ?? '');
-        if (r !== rev) { rev = r; void loadSchedule(); }
+        if (r !== rev) { rev = r; void loadTables().then(() => loadSchedule()); }
       };
       bim.onPick(() => {
         const g = bim.pick?.model === 'B' ? bim.pick.guid : '';

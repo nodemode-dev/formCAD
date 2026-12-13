@@ -42,6 +42,15 @@ class Nc1Body(BaseModel):
     ids: list[str] = []
 
 
+class TableBody(BaseModel):
+    table: str
+
+
+class ExportBody(BaseModel):
+    path: str
+    table: str = ""
+
+
 def _guard(path: str) -> None:
     from app.cmd import barred
 
@@ -86,13 +95,49 @@ def mesh(doc_id: str, body: MeshBody) -> dict:
     return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in S.mesh_for(h, body.slab, body.spacing, body.diameter, body.cover, body.layer)])
 
 
+@router.get("/rebar/shape-tables")
+def shape_tables() -> dict:
+    return {"default": S.DEFAULT_TABLE, "classes": list(S.SHAPE_CLASSES),
+            "tables": [{k: t.get(k) for k in ("id", "name", "status", "note", "source", "classes")} for t in S.shape_tables().values()]}
+
+
+@router.post("/rebar/shape-tables/import")
+def shape_table_import(body: PathBody) -> dict:
+    _guard(body.path)
+    try:
+        return S.import_shape_table(body.path)
+    except S.SteelError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.delete("/rebar/shape-tables/{tid}")
+def shape_table_remove(tid: str) -> dict:
+    try:
+        S.remove_shape_table(tid)
+    except S.SteelError as err:
+        raise HTTPException(404, str(err))
+    return {"removed": tid}
+
+
+@router.post("/docs/{doc_id}/building/steel/shape-codes")
+def set_shape_codes(doc_id: str, body: TableBody) -> dict:
+    if body.table not in S.shape_tables():
+        raise HTTPException(404, "No shape code table %s." % body.table)
+
+    def run(h, d):
+        h["project"]["shape_codes"] = body.table
+        return body.table
+
+    return edit(doc_id, "BPROJECT", run)
+
+
 @router.get("/docs/{doc_id}/building/steel/schedule")
-def schedule(doc_id: str) -> dict:
-    return read(doc_id, lambda h, d: {**S.bending_schedule(h), "model_total_m": round(S.model_rebar_length(h), 3), "cover": S.cover_check(h), "congestion": S.congestion(h)})
+def schedule(doc_id: str, table: str = "") -> dict:
+    return read(doc_id, lambda h, d: {**S.bending_schedule(h, table), "model_total_m": round(S.model_rebar_length(h), 3), "cover": S.cover_check(h), "congestion": S.congestion(h)})
 
 
 @router.post("/docs/{doc_id}/building/steel/schedule/export")
-def schedule_export(doc_id: str, body: PathBody) -> dict:
+def schedule_export(doc_id: str, body: ExportBody) -> dict:
     try:
         target = checked(body.path, (".csv", ".xlsx"), ".xlsx")
     except OutputRefused as err:
@@ -102,8 +147,8 @@ def schedule_export(doc_id: str, body: PathBody) -> dict:
     def run(h, d):
         from app.review import store as RS
 
-        s = S.bending_schedule(h)
-        head = ["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Laps"]
+        s = S.bending_schedule(h, body.table)
+        head =["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Laps"]
         rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], r["laps"]] for r in s["rows"]]
         rows.append(["", "Total", "", "", "", "", s["total_m"], s["mass_kg"], ""])
         RS.write_rows(target, rows, "Bending schedule")

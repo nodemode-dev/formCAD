@@ -2,6 +2,17 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.45.0 · 2026-12-13
+
+Added
+
+- Shape code tables you can import for bending schedules: a CSV or JSON file mapping formCAD's shape classes to the codes of a standard you hold, with a template in `docs/examples/shape-codes-template.csv`. The table is chosen per project in the Steel panel or through `steel_edit`.
+
+Changed
+
+- Bending schedules use formCAD's own open shape names (S, L, U, Z, LINK, X) by default. No national standard's codes ship with formCAD, so the partial BS 8666 table from 0.44.0 is removed.
+- Bars with two right angles are told apart as U (same side) or Z (opposite sides).
+
 ## 0.44.0 · 2026-12-13
 
 Added

@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.44.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.45.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -409,7 +409,7 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Main commands.** `bconnect`, `brebarmesh`, `bnc1`; columns and beams through `bcolumn` and `bbeam` with a profile name. Agents: `steel_edit`.
 
-**Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes use the BS 8666:2020 numbering for the five shapes above; others are 99, and the schedule says the code list is partial. Shape code lists are data files in `backend/app/data/rebar/`, one per standard, so a fuller BS 8666 list or a US bend-type list can be added once checked against the published standard. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
+**Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes use formCAD's own open names by default: S straight, L one right angle, U two right angles on the same side, Z two right angles on opposite sides, LINK a closed rectangle, X anything else. National standards such as BS 8666 or the US bend types are not open, so formCAD ships none of them but reads any you hold: fill in `docs/examples/shape-codes-template.csv` (one code per shape class) from your own copy of the standard, then Import shape codes in the Reinforcement section and pick it as the project's Shape codes. A shape your file leaves out is scheduled with its `other` code, or with the formCAD name if there is none. Imported tables are kept in the `rebar/` folder of your formCAD data folder and serve every project. Shapes beyond these six classes, such as hooks, cranks and spirals, are recognised as other. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
 
 ### 25.8 Site
 

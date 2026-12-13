@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Steel panel shape code tables · v0.45.0 (p16/steel-panel.ts)
+
+The Reinforcement section gains a Shape codes select and an Import shape codes button above the schedule. The select's options are rebuilt only when the list of table ids and names changes, and its value follows the schedule's `shape_table` through `setValue`, which never fires a change, so loading a schedule cannot write the project back. Changing the select is an undoable building edit, then the schedule reloads. The report box reserves four lines, the fourth naming the table and its status, so the panel does not grow when it appears. Tables load once per building revision, just before the schedule.
+
 ## Perform panel life cycle library · v0.44.0 (p16/perform-panel.ts)
 
 The life cycle section lists the model's materials with one select each, filled from the current factor, the engine's suggestions and the last library search; a select is rebuilt only when its option list changes. The list loads once per document and building revision, and only once performance data has loaded, so no request goes out without a document (the browser checks for failed requests caught an empty document id). Imports go to the library routes, which are not per document.
