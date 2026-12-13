@@ -45,6 +45,7 @@ export class ModelLayer implements ViewLayer {
   private pickColour = new THREE.Color();
   private loading = new Set<string>();
   private readonly points = new Map<string, THREE.Points>();
+  private white = false;
   private again = new Map<string, Json>();
   private tints: Map<string, string> | null = null;
   private down: { x: number; y: number; t: number } | null = null;
@@ -81,6 +82,25 @@ export class ModelLayer implements ViewLayer {
   palette(): void { this.pickColour.setHex(tokenHex('--bim-select', MEDIA.bimSelect, document.body)); }
 
   setShown(on: boolean): void { if (this.group.visible !== on) { this.group.visible = on; this.vp.invalidate(); } }
+
+  setWhite(on: boolean): void {
+    if (this.white === on) return;
+    this.white = on;
+    this.applyWhite();
+    this.vp.invalidate();
+  }
+
+  private applyWhite(): void {
+    const c = new THREE.Color().setHex(tokenHex('--concept-white', MEDIA.conceptWhite, document.body));
+    for (const [id, p] of this.parts) {
+      const mat = p.mesh.material as THREE.MeshLambertMaterial;
+      const on = this.white && id !== 'C';
+      if (mat.vertexColors === !on && (!on || mat.color.equals(c))) continue;
+      mat.vertexColors = !on;
+      mat.color.copy(on ? c : new THREE.Color(1, 1, 1));
+      mat.needsUpdate = true;
+    }
+  }
 
   async clouds(list: Json[], shown: boolean): Promise<void> {
     const want = new Set(list.map((c) => String(c.id)));
@@ -171,6 +191,7 @@ export class ModelLayer implements ViewLayer {
       mesh.userData.model = id;
       const elements = ((els.elements ?? []) as Json[]).map((x) => ({ id: Number(x.id), guid: String(x.guid), cls: String(x.class) }));
       this.parts.set(id, { mesh, key, t0: d.t0, tn: d.tn, base, idx: d.idx, elements, min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] });
+      if (this.white) this.applyWhite();
       if (this.tints?.size) this.paintTint(id);
       if (this.selected?.model === id) this.paintSelection(this.selected, true);
     } finally {

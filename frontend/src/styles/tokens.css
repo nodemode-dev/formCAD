@@ -192,6 +192,7 @@
   --bim-paper-ink: #1f2937;
   --site-low: #3d7a4c;
   --site-high: #c8a870;
+  --concept-white: #f2f2ee;
 }
 
 :root[data-oled] {
