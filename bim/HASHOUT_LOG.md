@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW6 v0.43.0 services export
+
+- `services_ifc` writes a separate IFC4X3_ADD2 file in metres: duct and pipe segments, air handlers, fans, pumps, boilers, chillers, air terminals and tanks as meshes from the backend, contained in the IfcSite and assigned to one IfcDistributionSystem per system. Classes are checked against a fixed list. Linked into the federation, the file takes part in clash checks like any other model.
+
 ## BW5 v0.41.0 site export
 
 - `site_ifc` writes a separate IFC4X3_ADD2 file in metres: terrain as IfcGeographicElement TERRAIN with a triangulated face set, contained in the IfcSite, and each alignment through `ifcopenshell.api.alignment.create`, which makes the horizontal layout, the vertical layout when there is a profile, and the geometric representation. Horizontal segments are LINE, CIRCULARARC and CLOTHOID with signed radii (positive turns left, zero is straight); the backend gives each segment its start point and direction so the worker does no geometry of its own. Vertical segments are CONSTANTGRADIENT between profile points. The start station is a stationing referent at distance 0.
