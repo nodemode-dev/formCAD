@@ -38,6 +38,8 @@ export const MEDIA = {
   bimAdded: [34, 197, 94, 1] as Rgba,
   bimChanged: [251, 191, 36, 1] as Rgba,
   bimClash: [239, 68, 68, 1] as Rgba,
+  siteLow: [61, 122, 76, 1] as Rgba,
+  siteHigh: [200, 168, 112, 1] as Rgba,
   analysisOk: [34, 197, 94, 1] as Rgba,
   analysisWarn: [251, 191, 36, 1] as Rgba,
   analysisDanger: [239, 68, 68, 1] as Rgba,

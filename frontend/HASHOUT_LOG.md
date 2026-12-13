@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Site area · v0.41.0 (p16/site-panel.ts, p16/store.ts, p16/model-layer.ts, p16/stage.ts, p16/register.ts, styles/p16.css, styles/tokens.css, canvas/media.ts)
+
+The Site panel talks to the site routes through `bim.siteCall` (changes, then one refresh) and `bim.siteGet` (reads). The store loads `site` with the other headers in one refresh. Alignment elements are typed as lines of text (`line L`, `arc L left R`, `spiral L left R1 R2`, `inf` for straight) because a row editor per element type would be a larger panel for the same data; picking an alignment fills the fields from the stored one. The panel's selects are rebuilt only when the list of clouds, alignments or display settings changes, compared as one string.
+
+Surfaces, corridors, pads, networks, rain and routes all arrive in the Site pseudo-model `S` as one mesh, so they load, hide and pick like any model. Point clouds are separate `THREE.Points` per cloud in the model layer, coloured from `--site-low` to `--site-high` by height, created once per cloud id and removed when the cloud goes; their visibility follows the Site model's eye. Point size is 2 px without attenuation.
+
 ## The BIM studio, Steel area · v0.40.0 (p16/steel-panel.ts, p16/store.ts, styles/p16.css)
 
 The Steel and rebar panel works on the building through the steel routes. Picking a column, beam or slab fills the matching id field unless that field has focus. The erection slider sets `bim.upto`, which `meshQuery` sends as `upto`; the elements key changes with it, so the layer reloads only when the step changes. Congestion reuses the find colouring (one tint source at a time). The bending schedule table is keyed by element, shape and length and updated in place.

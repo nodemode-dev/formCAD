@@ -190,6 +190,8 @@
   --bim-changed: #fbbf24;
   --bim-clash: #ef4444;
   --bim-paper-ink: #1f2937;
+  --site-low: #3d7a4c;
+  --site-high: #c8a870;
 }
 
 :root[data-oled] {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tokenHex } from '../canvas/ink';
 import { MEDIA } from '../canvas/media';
-import { buffer, req } from '../u8/net';
+import { buffer, docUrl, req } from '../u8/net';
 import type { ViewLayer } from '../view3d/layer';
 import type { Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
@@ -44,6 +44,7 @@ export class ModelLayer implements ViewLayer {
   private selected: Pick | null = null;
   private pickColour = new THREE.Color();
   private loading = new Set<string>();
+  private readonly points = new Map<string, THREE.Points>();
   private again = new Map<string, Json>();
   private tints: Map<string, string> | null = null;
   private down: { x: number; y: number; t: number } | null = null;
@@ -80,6 +81,43 @@ export class ModelLayer implements ViewLayer {
   palette(): void { this.pickColour.setHex(tokenHex('--bim-select', MEDIA.bimSelect, document.body)); }
 
   setShown(on: boolean): void { if (this.group.visible !== on) { this.group.visible = on; this.vp.invalidate(); } }
+
+  async clouds(list: Json[], shown: boolean): Promise<void> {
+    const want = new Set(list.map((c) => String(c.id)));
+    for (const [id, p] of this.points) {
+      if (!want.has(id)) { this.group.remove(p); p.geometry.dispose(); (p.material as THREE.Material).dispose(); this.points.delete(id); }
+    }
+    for (const c of list) {
+      const id = String(c.id);
+      if (this.points.has(id) || this.loading.has(`P:${id}`)) continue;
+      this.loading.add(`P:${id}`);
+      try {
+        const buf = await buffer(docUrl(bim.docId, `site/clouds/${encodeURIComponent(id)}/points`));
+        if (!buf || !want.has(id)) continue;
+        const raw = new Float32Array(buf);
+        const n = raw.length / 4;
+        const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+        const lo = new THREE.Color().setHex(tokenHex('--site-low', MEDIA.siteLow, document.body)), hi = new THREE.Color().setHex(tokenHex('--site-high', MEDIA.siteHigh, document.body));
+        for (let i = 0; i < n; i++) {
+          pos[i * 3] = raw[i * 4]; pos[i * 3 + 1] = raw[i * 4 + 1]; pos[i * 3 + 2] = raw[i * 4 + 2];
+          const t = raw[i * 4 + 3];
+          col[i * 3] = lo.r + (hi.r - lo.r) * t; col[i * 3 + 1] = lo.g + (hi.g - lo.g) * t; col[i * 3 + 2] = lo.b + (hi.b - lo.b) * t;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geo.computeBoundingBox();
+        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true }));
+        pts.userData.cloud = id;
+        this.points.set(id, pts);
+        this.group.add(pts);
+      } finally {
+        this.loading.delete(`P:${id}`);
+      }
+    }
+    for (const p of this.points.values()) p.visible = shown;
+    this.vp.invalidate();
+  }
 
   async sync(models: Json[], force = false): Promise<void> {
     const want = new Set(models.map((m) => String(m.id)));
@@ -260,5 +298,7 @@ export class ModelLayer implements ViewLayer {
   dispose(): void {
     for (const p of this.parts.values()) { p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); }
     this.parts.clear();
+    for (const p of this.points.values()) { p.geometry.dispose(); (p.material as THREE.Material).dispose(); }
+    this.points.clear();
   }
 }

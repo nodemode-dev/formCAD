@@ -207,3 +207,5 @@
 .bim-sheet-img.is-off { visibility: hidden; }
 .bim-sheet-note { position: absolute; left: var(--space-4); bottom: var(--space-4); color: var(--text-secondary); font-size: var(--fs-12); }
 .bim-kinds { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2); }
+.bim-lines-field { align-items: start; }
+.bim-lines { height: auto; min-height: calc(var(--ctl-sm) * 3); padding: var(--space-1) var(--space-2); resize: vertical; font-family: var(--font-mono); font-size: var(--fs-11); line-height: 1.5; }

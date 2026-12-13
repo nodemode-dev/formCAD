@@ -5,7 +5,7 @@ import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
 import type { ModelLayer } from './model-layer';
 import { reviewView } from './review-view';
-import { AREAS, bim } from './store';
+import { AREAS, bim, type Json } from './store';
 import { TOOLS, tools } from './tools';
 
 class BimStage {
@@ -168,6 +168,7 @@ class BimStage {
   private async sync(): Promise<void> {
     if (!this.open || !this.layer || !bim.sum) return;
     await this.layer.sync(bim.models());
+    await this.layer.clouds((bim.site?.clouds ?? []) as Json[], bim.model('S')?.visible !== false);
     const key = bim.docId;
     if (!this.fitted.has(key) && this.layer.parts.size) { this.fitted.add(key); this.vp?.fitLayers(); }
   }

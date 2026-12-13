@@ -13,6 +13,7 @@ export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['review', 'Review'],
   ['takeoff', 'Takeoff'],
   ['steel', 'Steel'],
+  ['site', 'Site'],
 ];
 
 export type TintSource = '' | 'find' | 'compare' | 'clash';
@@ -39,6 +40,7 @@ class BimStore {
   sheet = '';
   coord: Json | null = null;
   review: Json | null = null;
+  site: Json | null = null;
   rset = '';
   rpage = 1;
   rtool = '';
@@ -85,9 +87,10 @@ class BimStore {
     const seq = ++this.seq;
     const id = this.docId;
     try {
-      const [sum, building, sheets, coord, review] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state')), req<Json>('GET', docUrl(id, 'review'))]);
+      const [sum, building, sheets, coord, review, site] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state')), req<Json>('GET', docUrl(id, 'review')), req<Json>('GET', docUrl(id, 'site'))]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
+      this.site = site;
       this.review = review;
       const rs = (review.sets ?? []) as Json[];
       if (!rs.some((s) => s.id === this.rset)) { this.rset = String(rs[0]?.id ?? ''); this.rpage = 1; }
@@ -185,6 +188,21 @@ class BimStore {
       toast(text(e), 'error');
       return null;
     }
+  }
+
+  async siteCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `site/${tail}` : 'site'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  async siteGet<T = Json>(tail: string): Promise<T | null> {
+    try { return await req<T>('GET', docUrl(this.docId, `site/${tail}`)); } catch (e) { toast(text(e), 'error'); return null; }
   }
 
   async sheetCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
