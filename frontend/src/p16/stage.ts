@@ -20,6 +20,7 @@ class BimStage {
   private sheetImg!: HTMLImageElement;
   private sheetNote!: HTMLElement;
   private sheetKey = '';
+  private tintSig = '';
   private sheetSeq = 0;
   private sheetUrl = '';
   private turned3d = false;
@@ -82,7 +83,7 @@ class BimStage {
       else if (a === 'clear') bim.setPick(null);
       else if (a === 'finish') tools.finish();
     });
-    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); });
+    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); });
     bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
     this.paint();
   }
@@ -118,6 +119,15 @@ class BimStage {
     this.paint();
     void this.loadSheet();
     await bim.call('POST', 'area', { area: id });
+  }
+
+  private applyTint(): void {
+    if (!this.layer) return;
+    const map = bim.tintMap();
+    const sig = map ? `${bim.tintSource}|${[...map.entries()].map((e) => e.join(':')).join(',')}` : '';
+    if (sig === this.tintSig) return;
+    this.tintSig = sig;
+    this.layer.tint(map);
   }
 
   private async loadSheet(): Promise<void> {

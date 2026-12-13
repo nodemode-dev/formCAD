@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Data area and coordination · v0.38.0 (p16/data-panel.ts, p16/coord-panel.ts, p16/model-layer.ts, p16/store.ts, p16/stage.ts, styles/p16.css, styles/tokens.css, canvas/media.ts)
+
+Colouring by result (found elements, clashes, compare) is one map of GlobalId to colour token held by the layer. Painting resets each part's colour buffer from its base colours and writes the mapped elements, then puts the selection back on top; a part that reloads repaints its tint. The stage only calls the layer when the map's signature changes, so a refresh that changes nothing repaints nothing. New tokens `--bim-added`, `--bim-changed`, `--bim-clash` with matching media fallbacks.
+
+The schedule is a fixed-height scrolling table. Rows are keyed by element id and updated in place; an editable cell is an input that is written only when it is not focused and its text differs, so a refresh while typing does not take the text away. The header row is rebuilt only when the column set changes (another schedule kind).
+
+Linked files: the store polls `bim/state` every 8 seconds while a BIM document is open and the page is visible, compares the link list as a string, and refreshes only when it changed.
+
 ## The BIM studio, Sheets area · v0.37.0 (p16/sheets-panel.ts, p16/stage.ts, p16/store.ts, styles/p16.css)
 
 The Sheets tab covers the 3D view with the chosen sheet as an image. The engine draws the sheet as SVG; the stage fetches it as bytes with the window key, makes an object URL, decodes it in a detached image, and only then swaps the visible image's source and revokes the old URL, so a redraw never shows an empty frame. The image box fills the stage area and the picture is fitted with `object-fit: contain`, so a new sheet of another paper size changes nothing around it. A redraw happens when the key changes: document, sheet, the building's hash from the sheets summary, and the sheet set itself; every edit already refreshes the summaries, which is how a wall moved in the Model area reaches the sheet.

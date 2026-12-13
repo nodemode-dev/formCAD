@@ -8,6 +8,7 @@ import type { Viewport3D } from '../view3d/viewport';
 import { bim, type Json, type Pick } from './store';
 
 const MAGIC = 0x4d494246;
+const TINT_FALLBACK: Record<string, typeof MEDIA.bimSelect> = { '--bim-select': MEDIA.bimSelect, '--bim-added': MEDIA.bimAdded, '--bim-changed': MEDIA.bimChanged, '--bim-clash': MEDIA.bimClash };
 
 interface Element { id: number; guid: string; cls: string }
 
@@ -44,6 +45,7 @@ export class ModelLayer implements ViewLayer {
   private pickColour = new THREE.Color();
   private loading = new Set<string>();
   private again = new Map<string, Json>();
+  private tints: Map<string, string> | null = null;
   private down: { x: number; y: number; t: number } | null = null;
   private readonly ray = new THREE.Raycaster();
   clickHook: ((px: number, py: number) => boolean) | null = null;
@@ -131,6 +133,7 @@ export class ModelLayer implements ViewLayer {
       mesh.userData.model = id;
       const elements = ((els.elements ?? []) as Json[]).map((x) => ({ id: Number(x.id), guid: String(x.guid), cls: String(x.class) }));
       this.parts.set(id, { mesh, key, t0: d.t0, tn: d.tn, base, idx: d.idx, elements, min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] });
+      if (this.tints?.size) this.paintTint(id);
       if (this.selected?.model === id) this.paintSelection(this.selected, true);
     } finally {
       this.loading.delete(id);
@@ -192,6 +195,35 @@ export class ModelLayer implements ViewLayer {
     this.vp.invalidate();
   }
 
+  tint(map: Map<string, string> | null): void {
+    const before = this.tints;
+    if (!map?.size && !before?.size) return;
+    this.tints = map;
+    for (const id of this.parts.keys()) this.paintTint(id);
+    if (this.selected) this.paintSelection(this.selected, true);
+    this.vp.invalidate();
+  }
+
+  private paintTint(id: string): void {
+    const part = this.parts.get(id);
+    if (!part) return;
+    const col = part.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const arr = col.array as Float32Array;
+    arr.set(part.base);
+    const want = this.tints;
+    if (want && want.size) {
+      const cache = new Map<string, THREE.Color>();
+      part.elements.forEach((x, e) => {
+        const token = want.get(x.guid);
+        if (!token) return;
+        let c = cache.get(token);
+        if (!c) { c = new THREE.Color().setHex(tokenHex(token, TINT_FALLBACK[token] ?? MEDIA.bimSelect, document.body)); cache.set(token, c); }
+        for (let t = part.t0[e]; t < part.t0[e] + part.tn[e]; t++) for (let k = 0; k < 3; k++) { const v = part.idx[t * 3 + k]; arr[v * 3] = c.r; arr[v * 3 + 1] = c.g; arr[v * 3 + 2] = c.b; }
+      });
+    }
+    col.needsUpdate = true;
+  }
+
   private paintSelection(p: Pick, on: boolean): void {
     const part = this.parts.get(p.model);
     if (!part) return;
@@ -207,6 +239,7 @@ export class ModelLayer implements ViewLayer {
       }
     }
     col.needsUpdate = true;
+    if (!on && this.tints?.has(part.elements[e].guid)) this.paintTint(p.model);
   }
 
   focus(p: Pick): void {

@@ -186,6 +186,9 @@
   --ec-comp: #2b2f36;
   --bim-select: #ff8a3d;
   --bim-element: #c7c9cf;
+  --bim-added: #22c55e;
+  --bim-changed: #fbbf24;
+  --bim-clash: #ef4444;
 }
 
 :root[data-oled] {

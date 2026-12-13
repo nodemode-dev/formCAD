@@ -9,7 +9,10 @@ export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['coordinate', 'Coordinate'],
   ['model', 'Model'],
   ['sheets', 'Sheets'],
+  ['data', 'Data'],
 ];
+
+export type TintSource = '' | 'find' | 'compare' | 'clash';
 
 export const NATIVE = 'B';
 
@@ -31,6 +34,11 @@ class BimStore {
   hiddenKinds = new Set<string>(['space']);
   sheets: Json | null = null;
   sheet = '';
+  coord: Json | null = null;
+  found: string[] = [];
+  tintSource: TintSource = '';
+  private coordSig = '';
+  private poll = 0;
   private readonly subs = new Set<() => void>();
   private readonly pickSubs = new Set<() => void>();
   private timer = 0;
@@ -67,9 +75,12 @@ class BimStore {
     const seq = ++this.seq;
     const id = this.docId;
     try {
-      const [sum, building, sheets] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets'))]);
+      const [sum, building, sheets, coord] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state'))]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
+      this.coord = coord;
+      this.coordSig = JSON.stringify(coord.links ?? []);
+      this.watch();
       this.building = building;
       this.sheets = sheets;
       const list = (sheets.sheets ?? []) as Json[];
@@ -171,6 +182,41 @@ class BimStore {
       toast(text(e), 'error');
       return null;
     }
+  }
+
+  private watch(): void {
+    if (this.poll) return;
+    this.poll = window.setInterval(() => {
+      if (!this.isBim() || !this.docId || document.hidden) return;
+      const id = this.docId;
+      void req<Json>('GET', this.url('state')).then((st) => {
+        if (id !== this.docId) return;
+        const sig = JSON.stringify(st.links ?? []);
+        if (sig === this.coordSig) return;
+        this.coordSig = sig;
+        this.coord = { ...(this.coord ?? {}), links: st.links };
+        if (((st.links ?? []) as Json[]).some((l) => l.changed)) this.schedule(0); else this.emit();
+      }).catch(() => undefined);
+    }, 8000);
+  }
+
+  setTint(source: TintSource, found?: string[]): void {
+    if (found) this.found = found;
+    this.tintSource = source;
+    this.emit();
+  }
+
+  tintMap(): Map<string, string> | null {
+    const m = new Map<string, string>();
+    if (this.tintSource === 'find') for (const g of this.found) m.set(g, '--bim-select');
+    else if (this.tintSource === 'compare') {
+      const c = this.coord?.compare as Json | undefined;
+      for (const g of (c?.added ?? []) as string[]) m.set(g, '--bim-added');
+      for (const g of (c?.changed ?? []) as string[]) m.set(g, '--bim-changed');
+    } else if (this.tintSource === 'clash') {
+      for (const r of ((this.coord?.clash as Json | undefined)?.results ?? []) as Json[]) { m.set(String(r.a), '--bim-clash'); m.set(String(r.b), '--bim-clash'); }
+    }
+    return m.size ? m : null;
   }
 
   setSheet(id: string): void {

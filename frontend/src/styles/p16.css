@@ -156,6 +156,13 @@
 .bim-views { height: 168px; }
 .bim-slot { display: grid; align-content: center; height: var(--ctl-md); }
 .bim-slot > .is-gone { display: none; }
+.bim-found, .bim-clashes { height: 108px; }
+.bim-table-wrap { height: 196px; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
+.bim-table { width: 100%; border-collapse: collapse; font-size: var(--fs-11); table-layout: auto; }
+.bim-table th { position: sticky; top: 0; z-index: var(--z-local-2); background: var(--surface-1); color: var(--text-secondary); font-weight: 600; text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); white-space: nowrap; }
+.bim-table td { height: var(--ctl-sm); padding: 0 var(--space-2); border-bottom: 1px solid var(--line-1); color: var(--text-primary); white-space: nowrap; }
+.bim-cell { width: 72px; height: calc(var(--ctl-sm) - 4px); padding: 0 var(--space-1); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; }
+.bim-cell:hover, .bim-cell:focus { border-color: var(--line-1); background: var(--surface-1); outline: none; }
 .cv-stage > .bim-sheet {
   position: absolute;
   inset: var(--ctl-lg) 0 0 0;
