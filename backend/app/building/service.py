@@ -64,7 +64,11 @@ def props(h: dict, eid: str) -> dict:
     except Exception:
         pass
     params = {k: v for k, v in e.items() if k not in ("psets", "mesh", "id", "name", "kind") and isinstance(v, (int, float, str, bool))}
-    return {"id": numbers(h).get(e["id"], 0), "guid": e["id"], "class": G.IFC[e["kind"]] if e["kind"] not in ("object", "freeform") else e.get("ifc_class"), "name": e.get("name") or "", "attributes": attrs,
+    if e.get("expr"):
+        from app.building import data
+
+        q["FormCAD_Expressions"] = data.expressions(h, e)
+    return {"history": list(e.get("history") or [])[-20:],"id": numbers(h).get(e["id"], 0), "guid": e["id"], "class": G.IFC[e["kind"]] if e["kind"] not in ("object", "freeform") else e.get("ifc_class"), "name": e.get("name") or "", "attributes": attrs,
             "psets": {**e.get("psets", {}), "FormCAD_Parameters": params}, "qtos": q, "type": None, "container": {"class": "IfcBuildingStorey", "name": M.storey(h, e["storey"])["name"]}, "native": True}
 
 

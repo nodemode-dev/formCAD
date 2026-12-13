@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The BIM studio, Data area and coordination · v0.38.0 (app/building/data.py, app/building/query.py, app/doc/xlsxwrite.py, app/routers/bimdata.py, app/routers/coord.py, app/cmd/commands/bimdata.py, app/bim/federation.py)
+
+Find is a small parser, not a model: it picks element kinds, statuses, external or internal, a storey ("on level 1"), "named ...", and comparisons ("wider than 900", "over 40 m2") with units, and runs them against the header. It returns what it understood in words so a wrong reading is visible. Agents get the same through `building_find`.
+
+Schedules are views of the header with an editable flag per column. An edit goes through `model.edit`, so the door in the view changes on the next mesh fetch, and `data.record` appends {prop, old, new, source, when} to the element's `history` (last 50, US Eastern). `model.edit` used to rebuild an element from its normalised fields only, which would have dropped `expr` and `history`; it now carries the keys in `model.KEPT` across edits and across the re-normalising of hosted doors and windows.
+
+Formula properties use the calculator's evaluator (`calc.engine.evaluate`, no Python eval) over the element's numbers plus measured length, area, perimeter and volume.
+
+Shared attributes live in `attributes.json` in the data folder, so every project sees the same list; applying them adds missing values only and records each in history.
+
+XLSX is written by a 60-line writer (inline strings, one part per sheet) rather than a new dependency; the existing reader reads it back. COBie is written from the building: Contact, Facility, Floor, Space, Zone, Type, Component, System, Attribute.
+
+Clash, checks and compare run in the worker (`bim_coord.py`). The native building takes part by being exported to a temporary IFC file and opened for the run, then closed and deleted. Clash points come back in world millimetres; the topic's camera is placed 4 m back along a fixed downward diagonal and aimed at the point minus the project origin, the same frame the view uses, so Go to view lands on it. The last run is kept in the BIM header as `clash`; a compare as `compare`. `GET bim/state` returns those and, per linked file, whether it changed on disk since it was opened (`federation.changed_on_disk`); the window polls it every 8 seconds and refreshes when a link changed, and the federation's existing mtime check reopens the file.
+
+bSDD: off unless `bsdd.json` in the data folder says otherwise; only a request without an agent caller can turn it on. The search goes to buildingSMART's public `Class/Search/v1` with the text and, when given, one IFC class.
+
 ## The BIM studio, Sheets area · v0.37.0 (app/building/drawings.py, app/building/sheets.py, app/routers/sheets.py, app/cmd/commands/sheets.py, app/automation/views/bim.py)
 
 Views are never stored as geometry. The header `SHEETS` keeps view definitions (type, storey or line or side, scale, detail, renovation filter), sheets (number, name, paper, placed views and their positions), override rules and title fields; every preview and publish draws the views from `BUILDING` as it is at that moment. That is what makes "moving one wall updates every view" true without a hook: there is nothing stale to invalidate. Element solids are cached by a hash of the building record (four entries), so a sheet of six views builds the solids once.

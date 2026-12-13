@@ -122,6 +122,12 @@ def forget(doc_id: str, mid: str | None = None) -> None:
                 os.remove(cur["mesh"])
 
 
+def changed_on_disk(doc_id: str, rec: dict) -> bool:
+    with _lock:
+        cur = _live.get((doc_id, rec["id"]))
+        return cur is not None and cur["path"] == rec["path"] and cur["mtime"] != _mtime(rec["path"])
+
+
 def mark_saved(doc_id: str, mid: str, path: str) -> None:
     with _lock:
         cur = _live.get((doc_id, mid))

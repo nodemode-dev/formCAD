@@ -11,6 +11,7 @@ STATUS = ("new", "existing", "demolish", "temporary")
 ROOFS = ("flat", "single", "hip")
 PROFILES = ("rect", "circle", "i")
 HOSTED = ("door", "window")
+KEPT = ("expr", "history")
 LIMIT = 1.0e7
 
 
@@ -333,11 +334,14 @@ def edit(h: dict, eid: str, values: dict) -> dict:
     e = normalise(h, merged)
     e["id"] = eid
     e["name"] = e["name"] or old["name"]
+    for k in KEPT:
+        if merged.get(k):
+            e[k] = merged[k]
     h["elements"][eid] = e
     for child in list(h["elements"].values()):
         if child.get("host") == eid:
             try:
-                h["elements"][child["id"]] = {**normalise(h, child), "id": child["id"], "name": child["name"]}
+                h["elements"][child["id"]] = {**normalise(h, child), "id": child["id"], "name": child["name"], **{k: child[k] for k in KEPT if child.get(k)}}
             except BuildingError:
                 del h["elements"][child["id"]]
     return e

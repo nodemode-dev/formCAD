@@ -5,7 +5,7 @@ SCHEMA = 1
 HEADER = "BIM"
 MAX_MODELS = 32
 MAX_JOURNAL = 5000
-AREAS = ("coordinate", "model", "sheets")
+AREAS = ("coordinate", "model", "sheets", "data")
 OPS = ("pset", "attr", "delete", "georef", "place")
 ATTRS = ("Name", "Description", "ObjectType", "Tag", "LongName")
 

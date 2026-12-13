@@ -109,6 +109,49 @@ def tools() -> list:
             return _result(local.json_of("PUT", base + "/titles", body=vals))
         raise OpError("what is list, make_set, view, sheet, place, rules or titles.")
 
+    def t_coord(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/bim/" % doc.id
+        if what == "clash":
+            return _result(local.json_of("POST", base + "clash", body=vals))
+        if what == "checks":
+            return _result(local.json_of("POST", base + "checks", body={"model": str(vals.get("model") or "")}))
+        if what == "compare":
+            return _result(local.json_of("POST", base + "compare", body={"model": str(vals.get("model") or ""), "path": str(vals.get("path") or "")}))
+        if what == "state":
+            return _result(local.json_of("GET", base + "state"))
+        raise OpError("what is clash, checks, compare or state.")
+
+    def t_find(a):
+        doc = _doc(a)
+        return _result(local.json_of("POST", "/api/docs/%s/building/find" % doc.id, body={"text": str(a.get("text") or "")}))
+
+    def t_data(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/building/" % doc.id
+        kind = str(vals.get("kind") or "door")
+        if what == "schedule":
+            return _result(local.json_of("GET", base + "schedules/" + kind))
+        if what == "edit_cell":
+            return _result(local.json_of("PATCH", base + "schedules/" + kind, body={"id": str(vals.get("id") or ""), "key": str(vals.get("key") or ""), "value": vals.get("value")}))
+        if what == "export":
+            return _result(local.json_of("POST", base + "schedules/%s/export" % kind, body={"path": str(vals.get("path") or "")}))
+        if what == "expression":
+            return _result(local.json_of("POST", base + "expressions", body={"id": str(vals.get("id") or ""), "name": str(vals.get("name") or ""), "formula": str(vals.get("formula") or "")}))
+        if what == "value":
+            return _result(local.json_of("POST", base + "values", body={"id": str(vals.get("id") or ""), "prop": str(vals.get("prop") or ""), "value": vals.get("value"), "source": "agent"}))
+        if what == "history":
+            return _result(local.json_of("GET", base + "elements/%s/history" % str(vals.get("id") or "")))
+        if what == "apply_attributes":
+            return _result(local.json_of("POST", base + "attributes/apply"))
+        if what == "cobie":
+            return _result(local.json_of("POST", base + "cobie", body={"path": str(vals.get("path") or "")}))
+        raise OpError("what is schedule, edit_cell, export, expression, value, history, apply_attributes or cobie.")
+
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -154,4 +197,12 @@ def tools() -> list:
         ("sheets_publish", "Publish sheets: format pdf writes one PDF with every sheet at path; dxf or dwg write one file per sheet into the folder at path (DWG needs the converter set in the interchange settings). sheets limits it to some sheet numbers. The path must be in a granted folder.",
          _obj({"format": {"type": "string", "enum": ["pdf", "dxf", "dwg"]}, "path": {"type": "string"}, "sheets": {"type": "array", "items": {"type": "string"}}, "document": DOC}, ["path"]),
          _ann("Publish the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_publish),
+        ("coord_run", "Coordination over the federated models. what 'clash' (values {a, b, mode intersection|clearance|collision, tolerance mm, clearance mm, a_classes, b_classes, topics}) finds clashes between model a and model b (or within a) and, with topics true, adds a BCF topic per clash aimed at it; model 'B' is the project's own building. 'checks' ({model}) reports duplicate GlobalIds, missing names, elements not on a storey, duplicates and elements off their storey. 'compare' ({model, path}) compares a federated model with a newer file: added, deleted, changed GlobalIds. 'state' returns the last clash run, the compare and which linked files changed on disk.",
+         _obj({"what": {"type": "string", "enum": ["clash", "checks", "compare", "state"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Run coordination checks", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_coord),
+        ("building_find", "Find building elements from a plain sentence, such as 'doors wider than 900 on level 1', 'external walls', 'rooms over 40 m2' or 'demolished walls'. Returns {ids, count, understood}; say what was understood. Lengths are mm unless a unit is given.",
+         _obj({"text": {"type": "string"}, "document": DOC}, ["text"]), _ann("Find building elements", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_find),
+        ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook.",
+         _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Read and edit building data", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_data),
     ]
