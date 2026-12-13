@@ -257,6 +257,51 @@ def tools() -> list:
             return _result(local.json_of("POST", base + posts[what], body=vals))
         raise OpError("what is list, faces, pushpull, make_building, sun, study, style, scene, entourage, guide, sketch, material or dae.")
 
+    def t_systems(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/systems" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what in ("system", "run", "equipment"):
+            return _result(local.json_of("POST", base + {"system": "/systems", "run": "/runs", "equipment": "/equipment"}[what], body=vals))
+        if what == "size":
+            return _result(local.json_of("POST", base + "/runs/%s/size" % str(vals.get("id") or ""), body=vals))
+        if what == "calc":
+            return _result(local.json_of("POST", "/api/systems/size", body=vals))
+        if what == "ifc":
+            return _result(local.json_of("POST", base + "/ifc", body=vals))
+        raise OpError("what is list, system, run, equipment, size, calc or ifc.")
+
+    def t_perform(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/perform" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "quantities":
+            return _result(local.json_of("GET", base + "/quantities"))
+        if what in ("settings", "gbxml", "energy", "lifecycle"):
+            return _result(local.json_of("POST", base + "/" + what, body=vals))
+        raise OpError("what is list, settings, gbxml, energy, lifecycle or quantities.")
+
+    def t_team(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/team" % doc.id
+        if what == "status":
+            return _result(local.json_of("GET", base))
+        if what in ("sync", "leave"):
+            return _result(local.json_of("POST", base + "/" + what, body={}))
+        if what in ("reserve", "release"):
+            return _result(local.json_of("POST", base + "/" + what, body={"ids": vals.get("ids") or []}))
+        if what == "join":
+            return _result(local.json_of("POST", base + "/join", body=vals))
+        raise OpError("what is status, join, sync, reserve, release or leave.")
+
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -325,4 +370,13 @@ def tools() -> list:
         ("concept_edit", "Early design in the BIM project, in millimetres. Masses are building elements (building_add with kind mass, outline, height, storeys). what 'list' returns sun, scenes, entourage, materials, guides and masses; 'faces' ({mass}) numbers the side faces; 'pushpull' ({mass, face top or a number, distance, start and end along the face to pull only part of it}); 'make_building' ({mass, wall_thickness, slab_thickness, roof}) turns a mass into storeys, walls, slabs and a roof; 'sun' ({lat, lon, date YYYY-MM-DD, time HH:MM, utc_offset, north, shadows}); 'study' ({times, date}) gives altitude, azimuth and shadow outlines per time; 'style' ({style shaded|white|material, edges}); 'scene' ({name, camera {position, target}, style}); 'entourage' ({kind tree|person|car, at, rotation, scale}); 'guide' ({from, to}); 'sketch' ({points}) cleans a stroke into a line, arc, circle or polyline and suggests next steps; 'material' ({path .png .jpg, name}) makes a tileable texture; 'dae' ({path}) writes COLLADA.",
          _obj({"what": {"type": "string", "enum": ["list", "faces", "pushpull", "make_building", "sun", "study", "style", "scene", "entourage", "guide", "sketch", "material", "dae"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Shape the concept", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_concept),
+        ("systems_edit", "Building services in the BIM project, in millimetres; flows are m³/s for ducts and l/s for pipes. what 'list' returns the systems browser; 'system' ({name, type supply|return|exhaust|heating|chilled|domestic|drainage|sprinkler}); 'run' ({kind duct|pipe, system, path [[x,y,z],...], flow, shape round|rect, d, w, h, dn}); 'size' ({id, rate Pa/m, aspect, vmax m/s}) sizes a run from its flow; 'calc' ({kind round|rect|pipe, flow, rate, aspect, vmax}) sizes without a run; 'equipment' ({kind, system, at, size, name}); 'ifc' ({path, link}) writes IFC 4.3 services and links them into Coordinate for clash checks.",
+         _obj({"what": {"type": "string", "enum": ["list", "system", "run", "equipment", "size", "calc", "ifc"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit building services", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_systems),
+        ("perform_edit", "Building performance. what 'list' returns the thermal model summary, whether EnergyPlus was found, and the last energy and life cycle results; 'settings' ({lat, lon, postcode, weather .epw path, energyplus path}); 'gbxml' ({path .xml}) writes gbXML 7.03; 'energy' ({weather, heating, cooling}) runs an annual EnergyPlus simulation when EnergyPlus is installed (it takes up to a few minutes); 'lifecycle' ({path}) applies the owner's factor table (CSV with material, unit m3|m2|kg, factor, density) to the model quantities; 'quantities' lists them. Report figures from the results, never estimates.",
+         _obj({"what": {"type": "string", "enum": ["list", "settings", "gbxml", "energy", "lifecycle", "quantities"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Analyse performance", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_perform),
+        ("team_edit", "Shared BIM projects on the owner's own network. what 'status' shows users and reservations; 'join' ({url, token, user}) links this project to a team server (a project token is a secret: only use one the user gave); 'sync' pulls other people's changes; 'reserve' and 'release' ({ids}) hold elements so others cannot change them; 'leave' unlinks. Edits to elements another user reserved are refused.",
+         _obj({"what": {"type": "string", "enum": ["status", "join", "sync", "reserve", "release", "leave"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Work on a shared project", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True), t_team),
     ]

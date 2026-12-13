@@ -93,6 +93,56 @@ def site_ifc(params: dict) -> dict:
     return {"path": out, "bytes": os.path.getsize(out), "schema": "IFC4X3_ADD2", "counts": counts, "alignments": made}
 
 
+SERVICES = ("IfcDuctSegment", "IfcPipeSegment", "IfcUnitaryEquipment", "IfcFan", "IfcPump", "IfcBoiler", "IfcChiller", "IfcAirTerminal", "IfcTank")
+
+
+def services_ifc(params: dict) -> dict:
+    out = str(params.get("out") or "")
+    if not out.lower().endswith((".ifc", ".ifczip")):
+        raise ValueError("The IFC export goes to an .ifc or .ifczip file.")
+    key = str(params.get("key") or "formcad")
+    f = ifcopenshell.api.project.create_file(version="IFC4X3_ADD2")
+    project = ifcopenshell.api.root.create_entity(f, ifc_class="IfcProject", name=str(params.get("name") or "FormCAD services"))
+    project.GlobalId = bim_build.stable_guid(key, "project")
+    ifcopenshell.api.unit.assign_unit(f, length={"is_metric": True, "raw": "METERS"})
+    model = ifcopenshell.api.context.add_context(f, context_type="Model")
+    body = ifcopenshell.api.context.add_context(f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model)
+    site = ifcopenshell.api.root.create_entity(f, ifc_class="IfcSite", name="Site")
+    site.GlobalId = bim_build.stable_guid(key, "site")
+    ifcopenshell.api.aggregate.assign_object(f, products=[site], relating_object=project)
+    groups, members, counts = {}, {}, {}
+    for s in params.get("systems") or []:
+        g = ifcopenshell.api.root.create_entity(f, ifc_class="IfcDistributionSystem", name=str(s["name"])[:60])
+        g.GlobalId = bim_build.stable_guid(key, "system:" + s["id"])
+        groups[s["id"]] = g
+        members[s["id"]] = []
+    placed = []
+    for it in params.get("items") or []:
+        cls = it["class"]
+        if cls not in SERVICES:
+            raise ValueError("%s is not a services class." % cls)
+        el = ifcopenshell.api.root.create_entity(f, ifc_class=cls, name=str(it.get("name") or it["id"])[:80])
+        el.GlobalId = bim_build.stable_guid(key, "item:" + it["id"])
+        v = (np.asarray(it["verts"], float) * SI).tolist()
+        rep = ifcopenshell.api.geometry.add_mesh_representation(f, context=body, vertices=[v], faces=[[list(map(int, t)) for t in it["tris"]]])
+        ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4))
+        ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
+        placed.append(el)
+        if it.get("system") in members:
+            members[it["system"]].append(el)
+        counts[cls] = counts.get(cls, 0) + 1
+    if placed:
+        f.createIfcRelContainedInSpatialStructure(ifcopenshell.guid.new(), None, None, None, placed, site)
+    for sid, g in groups.items():
+        if members[sid]:
+            f.createIfcRelAssignsToGroup(ifcopenshell.guid.new(), None, None, None, members[sid], None, g)
+    stem, ext = os.path.splitext(out)
+    tmp = stem + ".part" + ext
+    f.write(tmp, format=".ifc", zipped=ext.lower() == ".ifczip")
+    os.replace(tmp, out)
+    return {"path": out, "bytes": os.path.getsize(out), "schema": "IFC4X3_ADD2", "counts": counts, "systems": len(groups)}
+
+
 def site_read(params: dict) -> dict:
     f = ifcopenshell.open(str(params["path"]))
     out = []
