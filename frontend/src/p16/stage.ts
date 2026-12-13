@@ -1,3 +1,4 @@
+import { buffer, docUrl } from '../u8/net';
 import { commands } from '../ui/commands';
 import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
@@ -15,6 +16,12 @@ class BimStage {
   private tabBtns = new Map<string, HTMLButtonElement>();
   private toolBtns = new Map<string, HTMLButtonElement>();
   private storeySel!: HTMLSelectElement;
+  private sheetBox!: HTMLElement;
+  private sheetImg!: HTMLImageElement;
+  private sheetNote!: HTMLElement;
+  private sheetKey = '';
+  private sheetSeq = 0;
+  private sheetUrl = '';
   private turned3d = false;
   private fitted = new Set<string>();
   private open = false;
@@ -34,6 +41,10 @@ class BimStage {
     );
     this.root = root;
     stage.appendChild(root);
+    this.sheetBox = el('<div class="bim-sheet is-off" aria-label="Sheet preview"><img class="bim-sheet-img" alt=""><span class="bim-sheet-note"></span></div>');
+    this.sheetImg = q<HTMLImageElement>(this.sheetBox, 'img');
+    this.sheetNote = q(this.sheetBox, '.bim-sheet-note');
+    stage.appendChild(this.sheetBox);
     this.stat = q(root, '.bim-stat');
     const tabs = q(root, '.bim-tabs');
     for (const [id, label] of AREAS) {
@@ -71,7 +82,7 @@ class BimStage {
       else if (a === 'clear') bim.setPick(null);
       else if (a === 'finish') tools.finish();
     });
-    bim.onChange(() => { this.paint(); void this.sync(); });
+    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); });
     bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
     this.paint();
   }
@@ -105,7 +116,41 @@ class BimStage {
     if (tools.tool) tools.cancel();
     bim.area = id;
     this.paint();
+    void this.loadSheet();
     await bim.call('POST', 'area', { area: id });
+  }
+
+  private async loadSheet(): Promise<void> {
+    if (!this.open || bim.area !== 'sheets') return;
+    const sh = bim.sheets;
+    if (!bim.sheet || !sh) {
+      this.sheetKey = '';
+      setText(this.sheetNote, t('No sheets yet. Make the sheet set in the Sheets panel.'));
+      setClass(this.sheetImg, 'is-off', true);
+      return;
+    }
+    const key = `${bim.docId}|${bim.sheet}|${sh.building}|${JSON.stringify([sh.views, sh.sheets, sh.rules, sh.titles])}`;
+    if (key === this.sheetKey) return;
+    this.sheetKey = key;
+    const seq = ++this.sheetSeq;
+    try {
+      const data = await buffer(docUrl(bim.docId, `sheets/sheets/${encodeURIComponent(bim.sheet)}/preview.svg`));
+      if (seq !== this.sheetSeq || !data) return;
+      const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }));
+      const probe = new Image();
+      probe.src = url;
+      await probe.decode();
+      if (seq !== this.sheetSeq) { URL.revokeObjectURL(url); return; }
+      this.sheetImg.src = url;
+      if (this.sheetUrl) URL.revokeObjectURL(this.sheetUrl);
+      this.sheetUrl = url;
+      setClass(this.sheetImg, 'is-off', false);
+      setText(this.sheetNote, '');
+    } catch (e) {
+      if (seq !== this.sheetSeq) return;
+      this.sheetKey = '';
+      setText(this.sheetNote, e instanceof Error ? e.message : String(e));
+    }
   }
 
   private async sync(): Promise<void> {
@@ -121,6 +166,7 @@ class BimStage {
     for (const [id, b] of this.tabBtns) { setClass(b, 'is-on', id === bim.area); b.setAttribute('aria-selected', String(id === bim.area)); }
     root.dataset.area = bim.area;
     setClass(q(root, '.bim-modelbar'), 'is-off', bim.area !== 'model');
+    setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
     for (const [id, b] of this.toolBtns) setClass(b, 'is-on', tools.tool === id);
     const storeys = (bim.building?.storeys ?? []) as Array<{ id: string; name: string }>;
     const sig = storeys.map((s) => `${s.id}|${s.name}`).join(',');

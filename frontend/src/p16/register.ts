@@ -8,6 +8,7 @@ import { issuesPanel } from './issues-panel';
 import { pickIfc } from './kit';
 import { ModelLayer } from './model-layer';
 import { modelPanel } from './model-panel';
+import { sheetsPanel } from './sheets-panel';
 import { addModel, modelsPanel } from './models-panel';
 import { propsPanel } from './props-panel';
 import { bimStage } from './stage';
@@ -16,7 +17,7 @@ import { treePanel } from './tree-panel';
 
 const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
 const isB = (): boolean => !!docStore.current() && bim.isBim();
-const PANELS = ['bimmodels', 'bimtree', 'bimprops', 'bimissues', 'bimbuild'];
+const PANELS = ['bimmodels', 'bimtree', 'bimprops', 'bimissues', 'bimbuild', 'bimsheets'];
 
 function attach(vp: Viewport3D): void {
   if (bimStage.layer) return;
@@ -35,6 +36,7 @@ registerDockPanel(treePanel());
 registerDockPanel(propsPanel());
 registerDockPanel(issuesPanel());
 registerDockPanel(modelPanel());
+registerDockPanel(sheetsPanel());
 
 async function addToProject(): Promise<void> {
   if (isB()) { await addModel(); return; }

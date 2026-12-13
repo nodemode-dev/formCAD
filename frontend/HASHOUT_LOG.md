@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Sheets area · v0.37.0 (p16/sheets-panel.ts, p16/stage.ts, p16/store.ts, styles/p16.css)
+
+The Sheets tab covers the 3D view with the chosen sheet as an image. The engine draws the sheet as SVG; the stage fetches it as bytes with the window key, makes an object URL, decodes it in a detached image, and only then swaps the visible image's source and revokes the old URL, so a redraw never shows an empty frame. The image box fills the stage area and the picture is fitted with `object-fit: contain`, so a new sheet of another paper size changes nothing around it. A redraw happens when the key changes: document, sheet, the building's hash from the sheets summary, and the sheet set itself; every edit already refreshes the summaries, which is how a wall moved in the Model area reaches the sheet.
+
+The view form keeps the storey, side, schedule and section line fields in one slot of fixed height and shows only the one the type needs, so changing the type moves nothing below. The lists have fixed heights like the other BIM lists.
+
 ## The BIM studio, Model area · v0.36.0 (p16/tools.ts, p16/model-panel.ts, p16/stage.ts, p16/model-layer.ts, p16/store.ts, styles/p16.css)
 
 The Model tab adds a bar to the stage: storey filter, colour by material or renovation status, and the drawing tools. A tool installs `clickHook` and `moveHook` on the model layer; a click is cast onto the horizontal plane at the active storey's elevation (minus the project origin) and sent as millimetres in world coordinates. Walls are sent one segment at a time as they are clicked, so undo removes the last segment; outlines (slab, roof, space, railing) are sent on Enter or Finish. Doors and windows send the clicked point as `near` and the engine finds the wall.

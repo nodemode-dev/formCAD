@@ -8,6 +8,7 @@ export type Json = Record<string, any>;
 export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['coordinate', 'Coordinate'],
   ['model', 'Model'],
+  ['sheets', 'Sheets'],
 ];
 
 export const NATIVE = 'B';
@@ -28,6 +29,8 @@ class BimStore {
   storey = '';
   colour: 'material' | 'renovation' = 'material';
   hiddenKinds = new Set<string>(['space']);
+  sheets: Json | null = null;
+  sheet = '';
   private readonly subs = new Set<() => void>();
   private readonly pickSubs = new Set<() => void>();
   private timer = 0;
@@ -64,10 +67,13 @@ class BimStore {
     const seq = ++this.seq;
     const id = this.docId;
     try {
-      const [sum, building] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building'))]);
+      const [sum, building, sheets] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets'))]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
       this.building = building;
+      this.sheets = sheets;
+      const list = (sheets.sheets ?? []) as Json[];
+      if (!list.some((s) => s.id === this.sheet)) this.sheet = String(list[0]?.id ?? '');
       if (this.storey && !((building.storeys ?? []) as Json[]).some((s) => s.id === this.storey)) this.storey = '';
       this.worker = sum.worker ?? null;
       this.area = String(sum.area ?? 'coordinate');
@@ -154,6 +160,23 @@ class BimStore {
       toast(text(e), 'error');
       return null;
     }
+  }
+
+  async sheetCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `sheets/${tail}` : 'sheets'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  setSheet(id: string): void {
+    if (id === this.sheet) return;
+    this.sheet = id;
+    this.emit();
   }
 
   setView(v: { storey?: string; colour?: 'material' | 'renovation'; hide?: string; show?: string }): void {
