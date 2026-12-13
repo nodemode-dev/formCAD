@@ -2,6 +2,20 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The BIM studio, Review and Takeoff areas · v0.39.0 (app/review/, app/routers/review.py, app/core/outputs.py)
+
+A review lives in the header `REVIEW` of the BIM project: sets (path, kind, pages with size in mm, label, scale and how it was set), markups, punch items, voice notes, takeoff items. All sheet coordinates are millimetres from the page's top-left corner, the frame the page image is drawn in, so the window converts a click with one division.
+
+Pages: PDF through pypdfium2 (already a dependency for underlays), rendered on request at a chosen dpi with a small cache keyed by path, mtime, page and dpi; DXF and DWG are opened as drawings and drawn through the plot rasteriser with a window of the drawing's extents, so one drawing unit maps to a known number of millimetres and the sheet is calibrated from its units. Labels come from the page text (the last sheet-number pattern) and a 1:n in the text pre-sets the scale; PDFs whose text is drawn as strokes have neither, which is the case for FormCAD's own published sheets.
+
+Takeoff: lengths and areas are computed from page millimetres times the page scale; counts are points. Symbol counting renders every page at 100 dpi, takes the boxed region of one page as a template and finds normalised cross-correlation peaks (scipy fftconvolve, already a dependency) above 0.82 with a local-maximum filter the size of half the template, which counted the 7 planted symbols on a three-sheet test set exactly. Costs: quantity times (1 + waste) times unit cost plus labour per unit; prices typed for an item name are kept in `prices.json` in the data folder and offered the next time.
+
+Sheet compare: both pages to grey at 80 dpi, ink below 0.6, colour by which page has ink; changed regions are labelled connected components of the difference grown by 3 mm, and the description names how many regions sit in which ninth of the sheet and which words appear in only one page's text.
+
+Punch lists go to BCF through the worker's `bcf_write` with the item id as a label; the Coordinate area's BCF open reads them back. Voice notes are stored as files in `voice/<document>` in the data folder and served back as audio; nothing leaves the computer.
+
+`core/outputs.EXPECT` gains `.xlsx` (zip) and `.csv` (text): before, writing over our own XLSX was refused as a different kind of file because unknown extensions expected text.
+
 ## The BIM studio, Data area and coordination · v0.38.0 (app/building/data.py, app/building/query.py, app/doc/xlsxwrite.py, app/routers/bimdata.py, app/routers/coord.py, app/cmd/commands/bimdata.py, app/bim/federation.py)
 
 Find is a small parser, not a model: it picks element kinds, statuses, external or internal, a storey ("on level 1"), "named ...", and comparisons ("wider than 900", "over 40 m2") with units, and runs them against the header. It returns what it understood in words so a wrong reading is visible. Agents get the same through `building_find`.

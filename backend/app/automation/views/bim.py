@@ -152,6 +152,52 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "cobie", body={"path": str(vals.get("path") or "")}))
         raise OpError("what is schedule, edit_cell, export, expression, value, history, apply_attributes or cobie.")
 
+    def t_review(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/review" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "add_set":
+            return _result(local.json_of("POST", base + "/sets", body={"path": str(vals.get("path") or ""), "name": str(vals.get("name") or "")}))
+        if what == "find_sheet":
+            return _result(local.json_of("GET", base + "/sets/%s/find?label=%s" % (str(vals.get("set") or ""), str(vals.get("label") or ""))))
+        if what == "calibrate":
+            return _result(local.json_of("POST", base + "/sets/%s/pages/%d/calibrate" % (str(vals.get("set") or ""), int(vals.get("page") or 1)), body=vals))
+        if what == "mark":
+            return _result(local.json_of("POST", base + "/marks", body=vals))
+        if what == "punch":
+            return _result(local.json_of("POST", base + "/punch", body=vals))
+        if what == "punch_edit":
+            return _result(local.json_of("PATCH", base + "/punch/%s" % str(vals.get("id") or ""), body=vals))
+        if what == "punch_export":
+            return _result(local.json_of("POST", base + "/punch/export", body={"path": str(vals.get("path") or "")}))
+        if what == "punch_bcf":
+            return _result(local.json_of("POST", base + "/punch/bcf", body={"path": str(vals.get("path") or "")}))
+        if what == "compare":
+            return _result(local.json_of("POST", base + "/compare", body=vals))
+        raise OpError("what is list, add_set, find_sheet, calibrate, mark, punch, punch_edit, punch_export, punch_bcf or compare.")
+
+    def t_takeoff(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/review/takeoff" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", "/api/docs/%s/review" % doc.id)["takeoff"])
+        if what == "item":
+            return _result(local.json_of("POST", base + "/items", body=vals))
+        if what == "edit":
+            return _result(local.json_of("PATCH", base + "/items/%s" % str(vals.get("id") or ""), body=vals))
+        if what == "count":
+            return _result(local.json_of("POST", base + "/count", body=vals))
+        if what == "model":
+            return _result(local.json_of("POST", base + "/model"))
+        if what == "export":
+            return _result(local.json_of("POST", base + "/export", body={"path": str(vals.get("path") or "")}))
+        raise OpError("what is list, item, edit, count, model or export.")
+
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -205,4 +251,10 @@ def tools() -> list:
         ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook.",
          _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Read and edit building data", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_data),
+        ("review_edit", "Drawing review in the BIM project. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|text|stamp|callout|highlight, set, page, pts, text, link {set, page} for callouts}); 'punch' ({title, status, assignee, due, set, page, at, photo, note}); 'punch_edit' ({id, status, ...}); 'punch_export' ({path .csv or .xlsx}); 'punch_bcf' ({path .bcf}); 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
+         _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "calibrate", "mark", "punch", "punch_edit", "punch_export", "punch_bcf", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Review drawing sets", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_review),
+        ("takeoff_edit", "Quantity takeoff in the BIM project. what 'item' ({kind length|area|count, name, set, page, pts in sheet mm, unit_cost, labour, waste %, mark, assembly}); 'edit' ({id, ...}); 'count' ({set, page, box [x0,y0,x1,y1] around one symbol, name}) counts that symbol on every page; 'model' replaces the model items with quantities from the building; 'export' ({path .csv or .xlsx}); 'list' returns items, quantities and the total. Calibrate a sheet with review_edit first.",
+         _obj({"what": {"type": "string", "enum": ["list", "item", "edit", "count", "model", "export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Take off quantities", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_takeoff),
     ]
