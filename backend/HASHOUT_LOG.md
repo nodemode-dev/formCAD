@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## STL and OBJ exports say they carry no unit · v0.35.0 (app/cmd/commands/fileio.py)
+
+The manual promised a unit warning on every import and export of a unitless mesh format; imports gave it, exports did not. `export_threedm_mesh` now adds a warning naming the format and how many millimetres one file unit stands for (`unit_mm` from `meshes/files.write_file`), next to the triangle count note. The strict xfail on the export unit test is gone.
+
 ## Release 12 keeps polyline arcs · v0.35.0 (app/interchange/dxf_write.py)
 
 R12 has no LWPOLYLINE, and the writer used to turn one into a 3D POLYLINE through `r12_fallback`, which has no bulges, so arcs became chords and widths were lost. An R12 export now writes it as a 2D POLYLINE (`w_polyline2d`): flags 1 and 128 as on the light polyline, elevation on the POLYLINE, and per VERTEX the bulge (42) and start and end widths (40, 41) when set; a constant width goes on the POLYLINE's default widths. `dxf_read.r_polyline` already reads 2D polylines with bulges and widths, so the round trip keeps them. The `lwpolyline` branch in `r12_fallback` was removed. The strict xfail on the R12 bulge test is gone.
