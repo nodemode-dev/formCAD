@@ -19,7 +19,6 @@ def cube(doc, size=20.0):
 
 
 @pytest.mark.kernel
-@pytest.mark.xfail(strict=True, reason="DEFECT: typing FEATEXTRUDE, the sketch name and a depth ends the command with no feature and no message, because the depth prompt result is checked for kind 'value' while a typed distance arrives as 'distance'; manual chapter 6 lists featextrude as the feature command that follows a sketch")
 def test_typing_featextrude_with_a_sketch_and_a_depth_builds_the_extruded_solid(doc):
     kit.metric(doc)
     label = kit.rectangle(doc, 0, 0, 40, 20)

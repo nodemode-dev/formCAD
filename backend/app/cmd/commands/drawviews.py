@@ -1,7 +1,9 @@
+from types import SimpleNamespace
+
 from app.cmd import barred
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
-from app.doc import layouts
+from app.doc import geom, layouts
 from app.solid.work import SolidError
 from app.views import hook, model, ops
 from app.views.model import ViewError
@@ -132,7 +134,9 @@ def viewdetail(ctx):
     if c.kind != "point":
         return
     r = yield ctx.distance("Radius of the detail circle", positive=True, base=c.value)
-    if r.kind != "value":
+    if r.kind == "point":
+        r = SimpleNamespace(kind="number", value=geom.dist(c.value, r.value))
+    if r.kind != "number" or r.value <= 0:
         return
     parent = run(ops.find, ctx.doc.drawing, pn.value)
     k = float(parent.scale) / (parent.unit_mm or 1.0)
