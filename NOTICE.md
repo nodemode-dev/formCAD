@@ -57,7 +57,7 @@ This list is the human ledger. The full licence texts (copyright lines, conditio
 | scipy.spatial in the kernel worker (BSD-3-Clause) | already present as a dependency of build123d; `kernel/kernel_proxy.py` takes convex hulls with it, so the kernel freeze scripts name `--hidden-import scipy.spatial` | `setup/freeze_kernel`, `setup/freeze_kernel.bat` |
 | formcad-stroke single-stroke drafting font, drawn for FormCAD | Apache-2.0 (original work, no third-party glyph data) | `backend/app/data/fonts/formcad-stroke.json` |
 | PyInstaller 6.22.3 | GPL-2.0-or-later with bootloader exception | build tool only; the bootloader exception covers the frozen engine |
-| pytest 9.1.1, playwright 1.63.0, pytest-rerunfailures 16.7, pillow 12.3.0 | MIT, Apache-2.0, MPL-2.0 (used unedited), MIT-CMU | test tools in `backend/requirements-test.txt` for `backend/tests`, `setup/tests` and `e2e`, not shipped and never frozen into the engine |
+| pytest 9.1.1, playwright 1.63.0, pytest-rerunfailures 16.7, pillow 12.3.0, httpx2 2.18.1 (with httpcore2 2.18.1 and truststore 0.10.5) | MIT, Apache-2.0, MPL-2.0 (used unedited), MIT-CMU, BSD-3-Clause (httpx2, httpcore2), MIT (truststore) | test tools in `backend/requirements-test.txt` for `backend/tests`, `setup/tests` and `e2e`, not shipped and never frozen into the engine |
 
 ### Desktop shell
 
