@@ -16,7 +16,8 @@ from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_BSplineSurface, GeomAbs_Cone, GeomA
 from OCP.BRep import BRep_Tool
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX
 from OCP.TopExp import TopExp
-from OCP.TopoDS import TopoDS
+from OCP.BRep import BRep_Builder
+from OCP.TopoDS import TopoDS, TopoDS_Compound
 from OCP.collections import Array1_gp_Pnt2d as Pnt2dArray
 from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as AncestorMap
 from OCP.collections import List_TopoDS_Shape as ShapeList
@@ -768,6 +769,17 @@ def mirror_trsf(p):
     return t
 
 
+class _Kept:
+    def IsDeleted(self, _sub):
+        return False
+
+    def Modified(self, _sub):
+        return []
+
+    def Generated(self, _sub):
+        return []
+
+
 def copy_with_history(seed_id, trsf):
     seed = store.shape_of(seed_id)
     maker = BRepBuilderAPI_Transform(seed, trsf, True)
@@ -905,7 +917,18 @@ def mirror(p):
             cleanup([ident])
             return failure("The mirrored copy is not a valid solid.")
         if not p.get("merge"):
-            return {"ok": True, "kind": "mirror", "mode": "body", "id": ident, "summary": store.summarize(shape), "history": {"inputs": [{"id": source, **hist}]}, "errors": [], "warnings": [], "failed": {"edges": [], "faces": []}}
+            both = TopoDS_Compound()
+            builder = BRep_Builder()
+            builder.MakeCompound(both)
+            builder.Add(both, store.shape_of(base_id))
+            builder.Add(both, shape)
+            out_ident = store.put(both)
+            out_maps = store.maps_of(out_ident)
+            kept = ops.input_history(_Kept(), store.shape_of(base_id), store.maps_of(base_id), out_maps)
+            copied = ops.input_history(_Kept(), shape, store.maps_of(ident), out_maps)
+            inputs = [{"id": base_id, "role": "base", **kept}, {"id": ident, "role": "instance", "instance": 1, **copied}]
+            cleanup([ident])
+            return {"ok": True, "kind": "mirror", "mode": "body", "id": out_ident, "summary": store.summarize(both), "history": {"inputs": inputs}, "instance_faces": {"1": compose(hist, copied)}, "errors": [], "warnings": [], "failed": {"edges": [], "faces": []}}
         maker, result = combine(base_id, [ident], "fuse", bool(p.get("unify", True)))
         if result is None or not valid_solid(result):
             cleanup([ident])

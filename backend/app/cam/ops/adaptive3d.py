@@ -12,6 +12,45 @@ from app.cam.registry import Field, OpType, register
 from app.cam3d import contours, opkit, paths3d
 
 
+def nearest_on(rings, c):
+    best, bd = c, float("inf")
+    for r in rings:
+        a = np.asarray(r, dtype=float)
+        b = np.roll(a, -1, axis=0)
+        d = b - a
+        ll = (d * d).sum(axis=1)
+        t = np.clip(((c[0] - a[:, 0]) * d[:, 0] + (c[1] - a[:, 1]) * d[:, 1]) / np.where(ll > 1e-18, ll, 1.0), 0.0, 1.0)
+        q = a + d * t[:, None]
+        dist = np.hypot(q[:, 0] - c[0], q[:, 1] - c[1])
+        k = int(np.argmin(dist))
+        if dist[k] < bd:
+            best, bd = (float(q[k, 0]), float(q[k, 1])), float(dist[k])
+    return best
+
+
+def clamp_to(rings, pts, depth: int = 4) -> list:
+    """The planner works on a grid, so a chain can stand up to a cell inside the barrier; each point outside the
+    allowed centres goes to the nearest point of their boundary, and a chord that leaves them gets boundary points."""
+    if not rings:
+        return pts
+    fixed = [p if geom.inside(p[:2], rings) else nearest_on(rings, p[:2]) for p in pts]
+    out = [fixed[0]]
+
+    def fill(a, b, k):
+        m = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+        if k <= 0 or math.dist(a[:2], b[:2]) < 0.05 or geom.inside(m, rings):
+            return
+        m = nearest_on(rings, m)
+        fill(a, m, k - 1)
+        out.append(m)
+        fill(m, b, k - 1)
+
+    for a, b in zip(fixed, fixed[1:]):
+        fill(a, b, depth)
+        out.append(b)
+    return out
+
+
 def loops_to_rings(loops, closed_only=True):
     rings = []
     for pts, closed in loops:
@@ -85,13 +124,17 @@ def generate(ctx):
         z_from = min(h.feed, h.top + 1.0) if prev_z is None else prev_z
         for ci, ch in enumerate(pl.chains):
             ctx.check()
-            pts = geom.simplify(ch["pts"], tol)
+            pts = clamp_to(cen, geom.simplify(ch["pts"], tol))
             a = pts[0]
             if ci > 0 and ch["link"] == "stay" and pen.pos is not None and abs(pen.pos[2] - z) < 1e-9:
                 pen.feed(a[0], a[1], z, f["vf_cut"], "link")
             else:
                 pen.over(a[0], a[1], max(h.retract, z_from + 0.5))
                 kind, c, hr_, ang = ch["entry"]
+                if kind == "helix":
+                    hr_ = next((hr_ * k for k in (1.0, 0.75, 0.5, 0.3) if all(geom.inside((c[0] + hr_ * k * math.cos(w), c[1] + hr_ * k * math.sin(w)), cen) for w in np.linspace(0.0, 2.0 * math.pi, 48, endpoint=False))), None)
+                    if hr_ is None:
+                        kind = "plunge"
                 if kind == "helix":
                     common.helix_at(pen, c[0], c[1], hr_, z_from, z, f["vf_ramp"], p["ramp_angle"], ang)
                 else:

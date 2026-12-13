@@ -37,6 +37,9 @@ def selfcheck() -> int:
         from app.services import mesher
 
         info["mesher_record"] = "ok" if mesher.record().get("program") == "formcad-mesher" else "missing"
+        from app.services import bim
+
+        info["bim_record"] = "ok" if bim.record().get("program") == "formcad-bim" else "missing"
         import app.sim.registry as sim_registry
 
         sim_registry.load()
@@ -47,7 +50,7 @@ def selfcheck() -> int:
         return 1
     print(json.dumps(info))
     notices_ok = info["notices_bundled"] or not getattr(sys, "frozen", False)
-    return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" and notices_ok else 1
+    return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" and info["bim_record"] == "ok" and notices_ok else 1
 
 
 def watch_parent() -> None:
@@ -183,7 +186,10 @@ def main() -> int:
     from app.main import app as fastapi_app
 
     if guard.stdout_mode():
-        print(guard.KEY_LINE + guard.TOKEN, flush=True)
+        from app.core import window_key
+
+        print(window_key.TOKEN_LINE + guard.TOKEN, flush=True)
+        print(window_key.LINE + window_key.KEY, flush=True)
     port = int(os.environ.get("FORMCAD_PORT", "0") or 0)
     host = os.environ.get("FORMCAD_HOST", "127.0.0.1")
     if host.strip().lower() not in guard.LOOPBACK:

@@ -4,10 +4,10 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.automation import agents
+from app.core import window_key
 
 router = APIRouter(tags=["agents"])
 WINDOW_ONLY = "Only the FormCAD window can change who may act on your drawings or answer an agent's request."
-HEADLESS = "FormCAD is running without its window, so there is no window to answer agents."
 
 
 class AgentSettings(BaseModel):
@@ -21,7 +21,7 @@ class Answer(BaseModel):
 
 
 def _is_window(request: Request) -> bool:
-    return not request.scope.get("formcad_caller") and agents.window_ok(request.headers.get(agents.WINDOW_HEADER))
+    return not request.scope.get("formcad_caller") and window_key.held(request.headers)
 
 
 def _from_window(request: Request) -> None:
@@ -34,16 +34,6 @@ def _view(window: bool) -> dict:
     if window:
         out["requests"] = agents.pending()
     return out
-
-
-@router.post("/agents/window-key")
-def window_key(request: Request) -> dict:
-    if request.scope.get("formcad_caller") or not request.headers.get("origin"):
-        raise HTTPException(403, WINDOW_ONLY)
-    key = agents.claim_window_key()
-    if key is None:
-        raise HTTPException(409, HEADLESS)
-    return {"key": key, "header": agents.WINDOW_HEADER}
 
 
 @router.get("/agents")

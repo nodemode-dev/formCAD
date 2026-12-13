@@ -20,6 +20,7 @@ export const WORKSPACES: readonly Workspace[] = [
   { id: 'simulate', label: 'Simulate' },
   { id: 'render', label: 'Render' },
   { id: 'electronics', label: 'Electronics' },
+  { id: 'bim', label: 'BIM' },
 ];
 
 const SEARCH_SLOTS = 8;

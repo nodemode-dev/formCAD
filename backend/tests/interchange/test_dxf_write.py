@@ -149,7 +149,6 @@ def test_release_12_writes_an_ellipse_as_a_polyline_whose_vertices_lie_on_the_el
         assert ((x - 50) / 20) ** 2 + ((y - 50) / 10) ** 2 == pytest.approx(1.0, abs=1e-9)
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: a release 12 export turns a polyline into a 3D polyline and drops the bulge, so a semicircular segment becomes a straight chord; release 12 polylines carry bulges (group 42 on VERTEX) and fixtures/dxf/SURVIVAL.md says R12 keeps the geometry R12 can hold")
 def test_release_12_keeps_the_arc_segment_of_a_polyline(doc, tmp_path):
     metric(doc)
     ok(doc, "pline", vertices=[{"point": [0, 0], "bulge": 0}, {"point": [10, 0], "bulge": 1}, {"point": [10, 10]}])

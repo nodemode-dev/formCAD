@@ -138,6 +138,7 @@ jobs:
           setup/install_frontend
           setup/install_kernel
           setup/install_mesher
+          setup/install_bim
           source setup/lib.sh
           fc_venv
           pip install -r backend/requirements-test.txt
@@ -148,7 +149,7 @@ jobs:
         run: ./formCAD test unit
       - name: Engine
         run: ./formCAD test engine
-      - name: Kernel and mesher workers
+      - name: Kernel, mesher and BIM workers
         env:
           FORMCAD_TEST_WORKERS: required
         run: ./formCAD test workers

@@ -11,3 +11,4 @@ One page per group. Each page says what the workspaces do and where to start; `d
 | [[Workspaces-Simulation-and-Generative-Design]] | simulation, flow, topology and generative design |
 | [[Workspaces-Electronics-and-Routing]] | schematics, boards, harnesses, tubes |
 | [[Workspaces-Graph-and-Automation]] | the graph, LISP, scripts, macros, plugins, CLI, MCP |
+| [[Workspaces-BIM]] | the BIM studio and its areas: IFC coordination, IDS, BCF |

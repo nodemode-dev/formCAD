@@ -93,7 +93,7 @@ def ask_sketch_depth(ctx, label):
     if sk.kind != "text":
         return None, None
     dist = yield ctx.distance(label, positive=True)
-    if dist.kind != "value":
+    if dist.kind != "number":
         return None, None
     return sk.value, dist.value
 
@@ -190,7 +190,7 @@ def featedit(ctx):
     if key.kind != "text":
         return
     val = yield ctx.number("Value")
-    if val.kind != "value":
+    if val.kind != "number":
         return
     out = run(tree.edit_feature, ctx.doc, find_feature(ctx.doc, fid.value), None, {str(key.value): val.value})
     ctx.say(brief(out)["message"])

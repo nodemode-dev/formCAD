@@ -32,11 +32,11 @@ def _as_caller(app, caller: str, files: tuple):
 
 
 async def _send(method: str, path: str, params: dict | None, body) -> httpx.Response:
-    from app.core import guard
+    from app.core import guard, window_key
 
     transport = httpx.ASGITransport(app=_as_caller(_app(), guard.CALLER.get(), guard.FILES.get()))
     async with httpx.AsyncClient(transport=transport, base_url=HOST, timeout=300.0) as client:
-        return await client.request(method, path, params=params or None, json=body, headers={"X-FormCAD-Token": _token()})
+        return await client.request(method, path, params=params or None, json=body, headers={"X-FormCAD-Token": _token(), window_key.INTERNAL_HEADER: window_key.INTERNAL})
 
 
 AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video", "export", "import", "link", "materiallib", "save", "saveas", "save-check", "plot", "3dm"})

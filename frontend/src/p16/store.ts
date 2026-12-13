@@ -1,0 +1,141 @@
+import { events } from '../io/events';
+import { docStore } from '../ui/doc-store';
+import { toast } from '../ui/toast';
+import { docUrl, req, text } from '../u8/net';
+
+export type Json = Record<string, any>;
+
+export const AREAS: ReadonlyArray<readonly [string, string]> = [
+  ['coordinate', 'Coordinate'],
+];
+
+export interface Pick { model: string; id: number; guid: string; cls: string }
+
+class BimStore {
+  docId = '';
+  sum: Json | null = null;
+  worker: Json | null = null;
+  loaded = false;
+  error = '';
+  area = 'coordinate';
+  pick: Pick | null = null;
+  props: Json | null = null;
+  trees = new Map<string, Json>();
+  private readonly subs = new Set<() => void>();
+  private readonly pickSubs = new Set<() => void>();
+  private timer = 0;
+  private seq = 0;
+  private propSeq = 0;
+
+  onChange(fn: () => void): void { this.subs.add(fn); }
+  onPick(fn: () => void): void { this.pickSubs.add(fn); }
+  emit(): void { for (const f of this.subs) f(); }
+
+  isBim(): boolean { return docStore.current()?.kind === 'bim'; }
+  url(tail = ''): string { return docUrl(this.docId, tail ? `bim/${tail}` : 'bim'); }
+  models(): Json[] { return (this.sum?.models ?? []) as Json[]; }
+  model(id: string): Json | undefined { return this.models().find((m) => m.id === id); }
+
+  switchDoc(): void {
+    const id = docStore.activeId ?? '';
+    if (id === this.docId) { if (!this.loaded && this.isBim()) this.schedule(0); return; }
+    this.docId = id;
+    this.sum = null; this.loaded = false; this.error = ''; this.pick = null; this.props = null;
+    this.trees.clear();
+    this.emit();
+    for (const f of this.pickSubs) f();
+    if (this.isBim()) this.schedule(0);
+  }
+
+  schedule(delay = 80): void {
+    if (this.timer || !this.isBim()) return;
+    this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh(); }, delay);
+  }
+
+  async refresh(): Promise<void> {
+    if (!this.docId || !this.isBim()) return;
+    const seq = ++this.seq;
+    const id = this.docId;
+    try {
+      const sum = await req<Json>('GET', this.url());
+      if (seq !== this.seq || id !== this.docId) return;
+      this.sum = sum;
+      this.worker = sum.worker ?? null;
+      this.area = String(sum.area ?? 'coordinate');
+      this.error = '';
+      if (this.pick && !this.model(this.pick.model)) this.setPick(null);
+    } catch (e) {
+      this.error = text(e);
+    }
+    this.loaded = true;
+    this.emit();
+    if (this.pick) void this.loadProps();
+  }
+
+  async call<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, this.url(tail), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  async workerStatus(): Promise<void> {
+    try { this.worker = await req<Json>('GET', '/api/bim/worker'); this.emit(); } catch { /* keep the last status */ }
+  }
+
+  async installWorker(): Promise<void> {
+    try { this.worker = await req<Json>('POST', '/api/bim/worker/install'); this.emit(); } catch (e) { toast(text(e), 'error'); }
+  }
+
+  setPick(p: Pick | null): void {
+    const same = (p === null && this.pick === null) || (p && this.pick && p.model === this.pick.model && p.id === this.pick.id);
+    if (same) return;
+    this.pick = p;
+    this.props = null;
+    for (const f of this.pickSubs) f();
+    if (p) void this.loadProps();
+  }
+
+  async loadProps(): Promise<void> {
+    const p = this.pick;
+    if (!p) return;
+    const seq = ++this.propSeq;
+    try {
+      const r = await req<Json>('POST', this.url(`models/${encodeURIComponent(p.model)}/props`), { ids: [p.guid || p.id] });
+      if (seq !== this.propSeq) return;
+      this.props = ((r.elements ?? []) as Json[])[0] ?? null;
+    } catch (e) {
+      if (seq !== this.propSeq) return;
+      this.props = null;
+      this.error = text(e);
+    }
+    for (const f of this.pickSubs) f();
+  }
+
+  async tree(model: string, force = false): Promise<Json | null> {
+    if (!force && this.trees.has(model)) return this.trees.get(model) ?? null;
+    try {
+      const r = await req<Json>('GET', this.url(`models/${encodeURIComponent(model)}/tree`));
+      this.trees.set(model, r);
+      return r;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  async edit(model: string, body: Json): Promise<boolean> {
+    const r = await this.call('POST', `models/${encodeURIComponent(model)}/edit`, body);
+    if (r) { this.trees.delete(model); if (this.pick?.model === model) void this.loadProps(); }
+    return !!r;
+  }
+}
+
+export const bim = new BimStore();
+
+events.on('doc', (e) => { if (e.id === docStore.activeId && bim.isBim()) { bim.trees.clear(); bim.schedule(); } });
+events.on('bimworker', (e) => { bim.worker = e; bim.emit(); if (e.available) bim.schedule(0); });

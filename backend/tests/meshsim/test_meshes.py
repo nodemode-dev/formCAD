@@ -134,7 +134,6 @@ def test_a_box_mesh_converted_to_a_solid_and_back_keeps_its_volume_and_six_faces
     assert h.open_edges(tris) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: MESHFROMSOLID prompts 'Detail (1 is the display detail, larger is finer)', but a detail of 4 gives the same or fewer triangles than 1, because the chord tolerance grows with detail (solid/work.py detail_params); larger should be finer.")
 def test_a_larger_mesh_from_solid_detail_gives_a_finer_mesh(doc, tmp_path):
     h.metric(doc)
     s = h.handle_of(doc.command("sphere", center=[0, 0, 0], radius=10.0))

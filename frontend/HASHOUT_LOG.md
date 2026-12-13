@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Coordinate area · v0.35.0 (p16/, styles/p16.css, ui/titlebar-tools.ts, ui/home.ts, ui/file-dialogs.ts, ui/icons.ts, io/events.ts, canvas/media.ts, styles/tokens.css)
+
+One studio, `bim`, with area tabs in its stage bar; each later area adds a tab to `AREAS` in `p16/store.ts` rather than a new studio. The pack follows Electronics (p14b): a stage bar mounted once into the stage, panels registered with the dock, a MutationObserver on `data-workspace`, and a 3D layer added to the shared viewport. A BIM document switches the studio picker to BIM once per document.
+
+`ModelLayer` draws one mesh per federated model with vertex colours from the IFC styles; picking raycasts the visible meshes and maps the face index to its element by a binary search over each element's first triangle, so no per-element objects exist. Selection repaints only the picked element's vertex colours from a kept copy. The layer listens to its own pointer down and up on the viewport canvas and ignores drags, so orbiting never picks.
+
+Lists (models, tree, properties, topics) go through `keyedList` in `p16/kit.ts`: rows are created once per key, updated in place and moved only when the order changes, so a refresh after an edit touches the changed text nodes only. Every list and note has a fixed height, and controls are disabled rather than hidden, so nothing below moves when an element is picked (checked at 4x CPU and network throttling: the next panel header moved 0 px).
+
+The dock shows every registered panel in every studio and sorts unknown panels by `order` (10000 plus it). The BIM panels first had orders 0 to 3, which put them above Properties and Layers in the Drafting studio and pushed the Properties colour control out of a test's reach; they now take 60 to 63, after the Part studio's panels (44 to 51).
+
+## The dock's Properties panel shows · v0.35.0 (styles/part.css)
+
+The dock's Properties panel body takes the class `pp` for its rows and fields, and the Part studio's floating feature pane (`<aside class="pp">` in `part/feature-editor.ts`) used the same class for its own positioned, hidden-until-open box, so `.pp { visibility: hidden }` in `part.css` hid the dock panel's whole body. The two box rules are scoped to `aside.pp` now; the shared `pp-*` row and field rules stay shared. The strict xfail on the browser test that recolours a line from the panel is gone.
+
+## The window key · v0.35.0 (io/window-key.ts, main.ts, io/events.ts, io/terminal-api.ts, io/api-agents.ts)
+
+`io/window-key.ts`, imported first in `main.ts`, takes the window key the desktop shell injects (`window.__FORMCAD_WINDOW_KEY`, deleted once read), or reuses the one kept in `sessionStorage` after asking `GET /api/window/key` whether it still holds, or claims one with `POST /api/window/key`. It then wraps `window.fetch` so every same-origin request carries `X-FormCAD-Window-Key`, waiting for the key first; this covers the twenty-odd modules that call the engine without changing any of them. The two websockets add `?key=` through `socketUrl`, and the event stream opens only once the key is settled. `io/api-agents.ts` lost its own claim, retry and `X-FormCAD-Window` header: the wrapper sends the one key. A second page run from source gets no key, so the engine refuses its requests and says why.
+
 ## Interface size chips at 150 % · v0.33.0 (styles/settings.css)
 
 At 150 % the six preset chips wrapped into two rows inside the control column. They keep one row now: narrower side padding inside this control only and no wrapping of a chip's text. Checked in headless Chromium at 75 % and 150 %: the control stays inside its group and no chip text is clipped.

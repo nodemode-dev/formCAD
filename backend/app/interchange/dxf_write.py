@@ -551,7 +551,9 @@ class Writer:
                 return self.w_unknown(e, lay)
             self.r.drop(e.kind)
             return
-        if self.rank < R2000 and e.kind in ("mtext", "spline", "ellipse", "hatch", "leader", "mleader", "mline", "wipeout", "ray", "xline", "table", "assoc_array", "helix", "region", "lwpolyline"):
+        if self.rank < R2000 and e.kind == "lwpolyline":
+            fn = self.w_polyline2d
+        if self.rank < R2000 and e.kind in ("mtext", "spline", "ellipse", "hatch", "leader", "mleader", "mline", "wipeout", "ray", "xline", "table", "assoc_array", "helix", "region"):
             fn = self.r12_fallback(e)
             if fn is None:
                 self.r.drop(e.kind)
@@ -585,10 +587,6 @@ class Writer:
             self.copy_common(e, x)
             return x
 
-        if e.kind == "lwpolyline":
-            x = Polyline3d(points=[[v["p"][0], v["p"][1], e.elevation] for v in e.vertices], closed=e.closed)
-            self.copy_common(e, x)
-            return [x]
         if e.kind in ("ellipse", "spline", "helix"):
             if e.kind == "ellipse":
                 pts = e.sample(96)
@@ -654,6 +652,21 @@ class Writer:
             a["const_width"] = float(e.const_width)
         ent = self.new(lay, "LWPOLYLINE", a, e)
         ent.set_points([(float(v["p"][0]), float(v["p"][1]), float(v.get("sw", 0.0)), float(v.get("ew", 0.0)), float(v.get("bulge", 0.0))) for v in e.vertices], format="xyseb")
+        return ent
+
+    def w_polyline2d(self, e, lay):
+        flags = (1 if e.closed else 0) | (128 if e.linetype_gen else 0)
+        a = {"flags": flags, "elevation": (0.0, 0.0, float(e.elevation))}
+        if e.const_width:
+            a["default_start_width"] = float(e.const_width)
+            a["default_end_width"] = float(e.const_width)
+        ent = self.new(lay, "POLYLINE", a, e)
+        for v in e.vertices:
+            va = {"layer": e.layer or "0", "bulge": float(v.get("bulge", 0.0) or 0.0)}
+            if v.get("sw") or v.get("ew"):
+                va["start_width"] = float(v.get("sw", 0.0))
+                va["end_width"] = float(v.get("ew", 0.0))
+            ent.append_vertex((float(v["p"][0]), float(v["p"][1]), float(e.elevation)), dxfattribs=va)
         return ent
 
     def w_polyline3d(self, e, lay):

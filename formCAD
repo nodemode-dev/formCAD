@@ -13,6 +13,7 @@ usage: ./formCAD [command] [options]
   install-desktop       install PyInstaller and check the Rust and Tauri toolchain
   install-kernel        create kernel/venv and install kernel/requirements_kernel.txt (development)
   install-mesher        create mesher/venv and install mesher/requirements_mesher.txt (development)
+  install-bim           create bim/venv and install bim/requirements_bim.txt (development)
   backend               boot the engine only
   frontend              boot the frontend only
   build                 production build of the frontend into frontend/dist
@@ -20,6 +21,7 @@ usage: ./formCAD [command] [options]
   freeze                freeze the engine (PyInstaller onedir) into src-tauri/engine
   freeze-kernel         freeze the geometry kernel worker into kernel/dist (never bundled into the app)
   freeze-mesher         freeze the mesher worker into mesher/dist (never bundled into the app)
+  freeze-bim            freeze the BIM worker into bim/dist (never bundled into the app)
   desktop dev|build     run or bundle the desktop app
   doctor                check the toolchain, installs and ports
   test [layer] [args]   run the tests: unit, engine, workers, browser, scripts, or all of them; args go to the runner
@@ -40,6 +42,7 @@ case "$cmd" in
   install-desktop) exec setup/install_desktop "$@" ;;
   install-kernel) exec setup/install_kernel "$@" ;;
   install-mesher) exec setup/install_mesher "$@" ;;
+  install-bim) exec setup/install_bim "$@" ;;
   backend) exec setup/boot_backend "$@" ;;
   frontend) exec setup/boot_frontend "$@" ;;
   build) exec setup/build_frontend "$@" ;;
@@ -47,6 +50,7 @@ case "$cmd" in
   freeze) exec setup/freeze_backend "$@" ;;
   freeze-kernel) exec setup/freeze_kernel "$@" ;;
   freeze-mesher) exec setup/freeze_mesher "$@" ;;
+  freeze-bim) exec setup/freeze_bim "$@" ;;
   desktop)
     sub="${1:-dev}"
     [ $# -gt 0 ] && shift

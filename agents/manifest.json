@@ -4,6 +4,12 @@
   "app": "formcad",
   "mcp": {
     "tools": [
+      "bcf_add",
+      "bcf_list",
+      "bim_open",
+      "bim_query",
+      "bim_save",
+      "bim_set_properties",
       "formcad_assembly",
       "formcad_bodies",
       "formcad_cam_start",
@@ -43,6 +49,7 @@
       "formcad_undo",
       "formcad_window_capture",
       "formcad_window_state",
+      "ids_check",
       "cmd_arc",
       "cmd_circle",
       "cmd_copy",
@@ -62,6 +69,12 @@
       "cmd_zoom"
     ],
     "all_tools": [
+      "bcf_add",
+      "bcf_list",
+      "bim_open",
+      "bim_query",
+      "bim_save",
+      "bim_set_properties",
       "formcad_assembly",
       "formcad_bodies",
       "formcad_cam_start",
@@ -101,6 +114,7 @@
       "formcad_undo",
       "formcad_window_capture",
       "formcad_window_state",
+      "ids_check",
       "cmd__array",
       "cmd__attdef",
       "cmd__attedit",
@@ -804,6 +818,8 @@
       "cmd_zoom"
     ],
     "read_only": [
+      "bcf_list",
+      "bim_query",
       "formcad_assembly",
       "formcad_bodies",
       "formcad_changes",
@@ -855,6 +871,10 @@
       "cmd_zoom"
     ],
     "confined": [
+      "bcf_add",
+      "bim_open",
+      "bim_save",
+      "bim_set_properties",
       "formcad_cam_start",
       "formcad_cancel",
       "formcad_close_document",
@@ -872,6 +892,7 @@
       "formcad_set_variable",
       "formcad_sim_start",
       "formcad_undo",
+      "ids_check",
       "cmd__array",
       "cmd__attdef",
       "cmd__attedit",
@@ -1558,6 +1579,7 @@
       "sub_skills": [
         "agent-dock",
         "assemblies-and-motion",
+        "bim",
         "connect-and-trust",
         "drafting-2d",
         "drawings-and-output",

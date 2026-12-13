@@ -30,17 +30,8 @@ def tools(engine, path: str = "/mcp") -> list:
     return rpc(engine, "tools/list", {}, path=path)["result"]["tools"]
 
 
-WINDOW = {}
-
-
 def window_headers(engine) -> dict:
-    from tests.support.engine import HOST
-
-    if "key" not in WINDOW:
-        r = engine.raw("POST", "/api/automation/agents/window-key", json={}, headers={"origin": HOST})
-        assert r.status_code == 200, r.text
-        WINDOW["key"] = r.json()["key"]
-    return {"x-formcad-window": WINDOW["key"]}
+    return {"x-formcad-window-key": engine.window}
 
 
 def outside_agents(engine, choice: str, profile: str = "standard") -> dict:

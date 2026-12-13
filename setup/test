@@ -21,12 +21,12 @@ fi
 if wants engine; then
   needs_pytest
   cd "$FORMCAD_ROOT/backend"
-  run "engine (pytest, no worker needed)" "$py" -m pytest tests -m "not kernel and not mesher" "$@"
+  run "engine (pytest, no worker needed)" "$py" -m pytest tests -m "not kernel and not mesher and not bim" "$@"
 fi
 if wants workers; then
   needs_pytest
   cd "$FORMCAD_ROOT/backend"
-  run "kernel and mesher workers (pytest)" "$py" -m pytest tests -m "kernel or mesher" "$@"
+  run "kernel, mesher and BIM workers (pytest)" "$py" -m pytest tests -m "kernel or mesher or bim" "$@"
 fi
 if wants scripts; then
   needs_pytest

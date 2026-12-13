@@ -1,6 +1,35 @@
 # Changelog
 
-Versions follow `v*.*.*`. Dates are UTC.
+Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
+
+## 0.35.0 · 2026-12-12
+
+Added
+
+- The BIM studio, with its first area, Coordinate. Open IFC2X3, IFC4 and IFC4X3 files (`.ifc`, `.ifczip`, `.ifcxml`) from File Open, by drag and drop or from the new BIM project template; federate up to 32 models in one 3D view; read the spatial tree; pick an element in the view or the tree; edit its attributes and property sets or delete it, each edit one undo step; write georeferencing; save back to `.ifc` or `.ifczip`.
+- IDS checks of the federated models, with per-specification counts and failing elements, and the failures written as BCF on request.
+- BCF topics kept with the project: add one at the current view with the picked element, set its status, comment, go back to its view, open and save BCF 2.1 and 3.0.
+- The BIM worker, a separate program built on IfcOpenShell that FormCAD downloads on first use (Install BIM worker) and runs as its own process; `./formCAD install-bim` and `freeze-bim` in a checkout.
+- Seven MCP tools for agents: `bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`; `formcad_status` reports the BIM worker.
+
+Changed
+
+- Security: every `/api` route needs the key of the FormCAD window; the session token now reaches `/mcp` only, so an outside agent always meets the permission question. Running from source, a second window is refused with a note.
+
+Fixed
+
+- FROM with a relative offset measured the offset from the base point twice.
+- Regions, hatches and loops with arcs reported a slightly small area.
+- A release 12 DXF export turned polylines into 3D polylines and dropped their arcs and widths.
+- STL and OBJ exports now warn that the file carries no unit, as the manual says.
+- A larger mesh detail gave a coarser mesh.
+- Typed depths and values were ignored by the sketch feature commands and FEATEDIT.
+- A body mirror without merge replaced the body instead of adding the copy.
+- Pockets with a wide stepover left cusps in the corners; corner passes now clear them.
+- Waterline finishing and 3D adaptive roughing could cut into a closed part.
+- A copper pour sat a few thousandths of a millimetre inside its clearance at rounded corners.
+- LIMCHECK now refuses points outside the drawing limits.
+- The dock's Properties panel showed no body.
 
 ## 0.34.0 · 2026-12-11
 

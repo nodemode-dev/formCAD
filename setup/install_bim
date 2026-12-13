@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+py="$(fc_python)" || fc_die "Python 3.12 or newer is required"
+[ -f "$FORMCAD_ROOT/bim/requirements_bim.txt" ] || fc_die "bim/requirements_bim.txt is missing"
+cd "$FORMCAD_ROOT/bim"
+[ -f venv/bin/activate ] || [ -f venv/Scripts/activate ] || "$py" -m venv venv
+fc_bim_venv
+python -m pip install pip==26.3
+if [ "${FORMCAD_LOCKED:-0}" = 1 ]; then
+  [ -f requirements_bim.lock ] || fc_die "bim/requirements_bim.lock is missing"
+  pip install --no-deps -r requirements_bim.lock
+  pip check
+else
+  pip install -r requirements_bim.txt
+fi
+python formcad_bim.py --selfcheck
+fc_say "BIM worker installed in bim/venv (development only; the app downloads the frozen worker on first use)"

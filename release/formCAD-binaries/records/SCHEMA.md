@@ -1,6 +1,6 @@
 # Record layout (schema 2)
 
-One record per program: `occt-licence.json` for `formcad-kernel`, `mesher-licence.json` for `formcad-mesher`. The files here are empty skeletons; `tools/update_record.py` fills one `targets` entry per platform triple from a staged build, and `tools/pack_release.py` verifies every pin before it writes an archive.
+One record per program: `occt-licence.json` for `formcad-kernel`, `mesher-licence.json` for `formcad-mesher`, `bim-licence.json` for `formcad-bim`, `dwg-licence.json` for `formcad-dwg-tools` (whose first file is `dwg2dxf`). The files here are empty skeletons; `tools/update_record.py` fills one `targets` entry per platform triple from a staged build, and `tools/pack_release.py` verifies every pin before it writes an archive.
 
 | Key | Meaning |
 | --- | --- |

@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.34.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.35.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -30,6 +30,7 @@ Where a chapter says "a first version", it means the feature works end to end on
 22. Toolbox
 23. Inspection and costing
 24. Limits that apply everywhere
+25. BIM
 
 ## 1. Conventions and first steps
 
@@ -323,7 +324,23 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 24. Limits that apply everywhere
 
-- Every file path is validated; outputs get their extension forced. Every route needs the session token.
+- Every file path is validated; outputs get their extension forced. Every route needs the session token, and every `/api` route but `/api/health` also needs the window key, which only the FormCAD window holds; outside agents reach the engine through `/mcp`.
 - Every job that computes has caps checked before it starts, and Cancel where it runs long.
 - Where data would need a standards table, FormCAD ships a formula or an empty table you fill, never a copy of a table.
 - Numbers from first-version solvers and estimates are labelled in the interface. Treat them as guidance; verify what matters by your own means.
+
+## 25. BIM
+
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate area.
+
+### 25.1 Coordinate
+
+**What it does.** Federate IFC models (IFC2X3, IFC4 and IFC4X3; `.ifc`, `.ifczip`, `.ifcxml`) in one 3D view, read their spatial tree, pick an element in the view or the tree, read and edit its attributes and property sets, delete elements, write georeferencing (IFC4 and later), and save a model back to `.ifc` or `.ifczip`. Check the models against an IDS file and write the failures as BCF. Keep BCF topics with the project: add one at the current view with the picked element, set its status, comment on it, go back to its view, and open or save BCF 2.1 and 3.0 files.
+
+**How to start.** Open an `.ifc` file with File Open, or create a BIM project from the Templates page, then Add IFC model. The first use asks for the BIM worker: Install BIM worker in the BIM models panel downloads it (in a repository checkout, `./formCAD install-bim`). Panels: BIM models, Model tree, IFC properties, Issues and checks.
+
+**Edits and undo.** Each edit is one undo step and stays unsaved until you save the model; the models panel shows how many are waiting. Undo works across saves for property and attribute edits; an element you deleted and saved stays deleted.
+
+**Agents.** `bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`; `formcad_status` reports the worker.
+
+**Limits.** The BIM worker is a separate GPL program (IfcOpenShell with its geometry and BCF libraries) that FormCAD runs as its own process; it is never part of the app. A project federates up to 32 models of up to 250,000 products each. Coordinates are shown relative to the first model's lowest corner so large georeferenced numbers keep their precision. Saving rewrites the whole IFC file; FormCAD does not merge changes made to the same file elsewhere in the meantime.

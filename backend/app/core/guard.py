@@ -12,7 +12,6 @@ TOKEN_FILE = "session.token"
 OPEN_PATHS = {"/api/health"}
 TOKEN = secrets.token_urlsafe(32)
 KEY_ENV = "FORMCAD_WINDOW_KEY_STDOUT"
-KEY_LINE = "formcad-window-key: "
 PAGE = {"given": False, "withheld": 0}
 
 

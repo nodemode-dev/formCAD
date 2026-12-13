@@ -29,8 +29,13 @@ def _env(data, port):
     env = dict(os.environ)
     env.pop("FORMCAD_LOCKED", None)
     env.pop("FORMCAD_TEST_DATA", None)
-    env.update({"FORMCAD_DATA_DIR": str(data), "FORMCAD_PORT": str(port), "FORMCAD_DIST": str(data / "no-frontend"), "FORMCAD_LIBRARY_DIR": str(data / "Projects")})
+    env.update({"FORMCAD_DATA_DIR": str(data), "FORMCAD_PORT": str(port), "FORMCAD_DIST": str(data / "no-frontend"), "FORMCAD_LIBRARY_DIR": str(data / "Projects"), "FORMCAD_WINDOW_KEY_STDOUT": "1"})
     return env
+
+
+def _window_key(data):
+    keys = [line.split(": ", 1)[1].strip() for line in (data / "engine-output.txt").read_text(errors="replace").splitlines() if line.startswith("formcad-window-key: ")]
+    return keys[-1] if keys else ""
 
 
 class Live:
@@ -49,11 +54,14 @@ class Live:
             self.stop()
             pytest.fail("the engine did not come up within 60 seconds")
         self.key = (data / "session.token").read_text(encoding="utf-8").strip()
+        self.window = _window_key(data)
 
-    def ask(self, method, path, body=None, key="session", host=None):
+    def ask(self, method, path, body=None, key="session", host=None, window=True):
         headers = {"content-type": "application/json"}
         if key == "session":
             key = self.key
+            if window and self.window:
+                headers["X-FormCAD-Window-Key"] = self.window
         if key:
             headers["X-FormCAD-Token"] = key
         if host:
@@ -96,10 +104,16 @@ def test_the_engine_writes_its_port_file_with_its_port_and_process_id(live):
     assert record == {"pid": live.proc.pid, "port": live.port}
 
 
-def test_the_session_key_file_opens_window_routes_and_requests_without_it_are_refused(live):
+def test_the_window_key_opens_window_routes_the_session_key_alone_does_not_and_requests_without_it_are_refused(live):
     assert live.ask("GET", "/api/health", key=None) == (200, {"ok": True, "version": live.ask("GET", "/api/health")[1]["version"]})
+    assert live.window
     status, body = live.ask("GET", "/api/docs")
     assert status == 200 and body["docs"] == []
+    status, body = live.ask("GET", "/api/docs", window=False)
+    assert status == 403 and "/mcp" in body["detail"]
+    assert live.ask("POST", "/api/docs", {"name": "agent"}, window=False)[0] == 403
+    assert live.ask("POST", "/api/window/key", key=None)[0] == 401
+    assert live.ask("POST", "/api/window/key")[0] == 404
     assert live.ask("GET", "/api/docs", key=None)[0] == 401
     assert live.ask("GET", "/api/docs", key="guessed")[0] == 401
     assert live.ask("GET", "/api/docs", host="evil.example:%d" % live.port)[0] == 403
@@ -142,11 +156,11 @@ def test_a_second_engine_on_the_same_data_folder_refuses_to_start_and_the_first_
     assert json.loads((live.data / "engine.port").read_text(encoding="utf-8"))["pid"] == live.proc.pid
 
 
-def test_selfcheck_exits_zero_and_reports_the_app_kernel_and_mesher_ready(tmp_path):
+def test_selfcheck_exits_zero_and_reports_the_app_kernel_mesher_and_bim_ready(tmp_path):
     done = subprocess.run([sys.executable, str(ENGINE), "--selfcheck"], cwd=str(BACKEND), env=_env(tmp_path, _free_port()), capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stdout + done.stderr
     report = json.loads(done.stdout.strip().splitlines()[-1])
-    assert report["app"] == "ok" and report["kernel_record"] == "ok" and report["mesher_record"] == "ok"
+    assert report["app"] == "ok" and report["kernel_record"] == "ok" and report["mesher_record"] == "ok" and report["bim_record"] == "ok"
 
 
 def _content(engine, doc_id):

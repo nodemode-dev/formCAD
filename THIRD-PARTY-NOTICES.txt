@@ -25564,6 +25564,12 @@ Source: https://polyhaven.com/license
 Note: Bundled: kloofendal_48d_partly_cloudy_1k.hdr, kloofendal_overcast_1k.hdr, studio_small_08_1k.hdr in backend/app/data/render/env. Poly Haven publishes every HDRI under CC0-1.0 (public domain dedication, no attribution required); larger sizes are downloaded on request from dl.polyhaven.org with the catalogue size and SHA-256 checked. NOTICE.md names the authors.
 
 ==============================================================================
+binary: formcad-bim 0.9.0
+Licence: GPL-3.0-or-later
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0
+Note: Not bundled and not published yet. When published, formcad-bim is an optional separate program downloaded from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0; its archive carries the licence text, a written offer for the source and the notices of what it contains. Source: https://github.com/IfcOpenShell/IfcOpenShell. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
+
+==============================================================================
 binary: formcad-dwg-tools 0.14
 Licence: GPL-3.0-or-later
 Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/dwg-0.14

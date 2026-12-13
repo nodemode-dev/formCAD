@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The window gets the window key · v0.35.0 (src/main.rs)
+
+The engine now prints two lines before it listens: `formcad-session-token: ...` (which used to come as `formcad-window-key: ...`) and `formcad-window-key: ...`, the key every `/api` route needs. The shell reads both and its initialization script sets `window.__FORMCAD_TOKEN` and `window.__FORMCAD_WINDOW_KEY` for its own origin only. The shell never writes the engine's output to a log, so neither line is kept anywhere.
+
 ## Interface size is the window's page zoom · v0.33.0 (src/ui_scale.rs, src/main.rs, build.rs, capabilities/default.json)
 
 `ui_scale.rs` is the family's module. The scale lives in `ui-scale.json` in the app's config folder and is set on the main window's web view from `on_page_load`, ahead of the existing traffic-light handler, so a reload paints at the saved size. `ui_scale_get` and `ui_scale_set` are app commands with allow permissions, and `core:webview:allow-set-webview-zoom` is listed. Page zoom keeps text sharp, and each monitor's system scaling still applies on top.

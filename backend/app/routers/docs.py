@@ -72,6 +72,10 @@ def new_doc(body: Optional[NewBody] = None) -> dict:
 
 @router.post("/open")
 def open_doc(body: PathBody) -> dict:
+    if (body.path or "").strip().lower().endswith((".ifc", ".ifczip", ".ifcxml")):
+        from app.routers import bim
+
+        return bim.open_as_project(body.path or "")
     return _wrap(lambda: service.open(body.path or "").summary())
 
 

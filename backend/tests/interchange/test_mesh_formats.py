@@ -71,7 +71,6 @@ def test_importing_a_unitless_mesh_format_warns_that_the_file_carries_no_unit(do
     assert any("unit" in w.lower() for w in out["report"]["warnings"])
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: exporting STL or OBJ gives no warning that the format carries no unit; docs/MANUAL.md chapter 4 says mesh formats that carry no unit (STL, OBJ) produce a warning on every import and export")
 @pytest.mark.parametrize("ext", ["stl", "obj"])
 def test_exporting_a_unitless_mesh_format_warns_that_the_file_carries_no_unit(docs, tmp_path, ext):
     _, out = box(docs, tmp_path, ext, "")

@@ -53,6 +53,7 @@ WORKERS_REQUIRED = os.environ.get("FORMCAD_TEST_WORKERS") == "required"
 def pytest_configure(config):
     config.addinivalue_line("markers", "kernel: needs the geometry kernel worker")
     config.addinivalue_line("markers", "mesher: needs the mesher worker")
+    config.addinivalue_line("markers", "bim: needs the BIM worker")
     config.addinivalue_line("markers", "live: starts the real engine process")
     config.addinivalue_line("markers", "slow: takes more than ten seconds")
 
@@ -76,11 +77,11 @@ def fixtures() -> Path:
 def engine():
     from fastapi.testclient import TestClient
 
-    from app.core import guard
+    from app.core import guard, window_key
     from app.main import app
 
     with TestClient(app, base_url=HOST) as client:
-        yield Engine(client, guard.TOKEN)
+        yield Engine(client, guard.TOKEN, window_key.KEY)
 
 
 @pytest.fixture()
@@ -145,9 +146,25 @@ def mesher(engine):
     _missing("mesher", "./formCAD install-mesher")
 
 
+@pytest.fixture(scope="session")
+def bim(engine):
+    from app.services import bim as service
+
+    deadline = time.monotonic() + 120.0
+    while time.monotonic() < deadline:
+        if service.probe(force=True):
+            return service
+        if service.resolve() is None:
+            break
+        time.sleep(1.0)
+    _missing("bim", "./formCAD install-bim")
+
+
 @pytest.fixture(autouse=True)
 def _worker_markers(request):
     if request.node.get_closest_marker("kernel"):
         request.getfixturevalue("kernel")
     if request.node.get_closest_marker("mesher"):
         request.getfixturevalue("mesher")
+    if request.node.get_closest_marker("bim"):
+        request.getfixturevalue("bim")

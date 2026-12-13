@@ -12,6 +12,7 @@ if [ -f "$FORMCAD_ROOT/backend/venv/bin/activate" ] || [ -f "$FORMCAD_ROOT/backe
 if [ -d "$FORMCAD_ROOT/frontend/node_modules" ]; then ok "frontend node_modules"; else warn "frontend deps" "run ./formCAD install"; fi
 if [ -f "$FORMCAD_ROOT/kernel/venv/bin/activate" ] || [ -f "$FORMCAD_ROOT/kernel/venv/Scripts/activate" ]; then ok "kernel dev venv"; else warn "kernel dev venv" "run ./formCAD install-kernel (the app runs its 2D features without it)"; fi
 if [ -f "$FORMCAD_ROOT/mesher/venv/bin/activate" ] || [ -f "$FORMCAD_ROOT/mesher/venv/Scripts/activate" ]; then ok "mesher dev venv"; else warn "mesher dev venv" "run ./formCAD install-mesher (simulation studies need the mesher)"; fi
+if [ -f "$FORMCAD_ROOT/bim/venv/bin/activate" ] || [ -f "$FORMCAD_ROOT/bim/venv/Scripts/activate" ]; then ok "BIM dev venv"; else warn "BIM dev venv" "run ./formCAD install-bim (the BIM studio needs the BIM worker)"; fi
 fc_rust_env
 if command -v cargo >/dev/null 2>&1; then ok "rust $(rustc --version | awk '{print $2}') for desktop builds"; else warn "rust" "desktop builds need https://rustup.rs"; fi
 if [ "$(fc_os)" = linux ]; then

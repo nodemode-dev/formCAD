@@ -45,7 +45,6 @@ def test_the_poured_region_in_the_gerber_has_the_fill_area_the_board_reports(doc
     assert not inside(contours, (21.0, 10.0)) and inside(contours, (5.0, 5.0))
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: the pour's clearance cut-out around a pad of another net is an inscribed polygon, so the copper written to the Gerber comes about 0.003 mm inside the 0.3 mm clearance the zone states at each rounded corner; clearance is a minimum and the cut-out should be circumscribed (zone clearance setting, design rule check chapter 19)")
 def test_the_pour_keeps_its_clearance_from_a_pad_of_another_net(doc, tmp_path):
     _g, contours = poured(doc, tmp_path)
     corners = [(20.5, 9.5), (21.5, 9.5), (21.5, 10.5), (20.5, 10.5)]

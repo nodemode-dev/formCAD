@@ -8,6 +8,9 @@ kernel/dist-kernel/
 mesher/venv/
 mesher/build/
 mesher/dist/
+bim/venv/
+bim/build/
+bim/dist/
 dwg/build/
 dwg/dist/
 backend/build/

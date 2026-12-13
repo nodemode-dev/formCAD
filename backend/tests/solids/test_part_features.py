@@ -19,7 +19,6 @@ def cube(doc, size=20.0):
 
 
 @pytest.mark.kernel
-@pytest.mark.xfail(strict=True, reason="DEFECT: typing FEATEXTRUDE, the sketch name and a depth ends the command with no feature and no message, because the depth prompt result is checked for kind 'value' while a typed distance arrives as 'distance'; manual chapter 6 lists featextrude as the feature command that follows a sketch")
 def test_typing_featextrude_with_a_sketch_and_a_depth_builds_the_extruded_solid(doc):
     kit.metric(doc)
     label = kit.rectangle(doc, 0, 0, 40, 20)
@@ -163,7 +162,6 @@ def test_mirroring_the_whole_body_across_its_side_face_with_merge_doubles_it_int
 
 
 @pytest.mark.kernel
-@pytest.mark.xfail(strict=True, reason="DEFECT: a body mirror without Merge replaces the part body with its mirror image, so the original half disappears and the volume stays 8000; a mirror adds a reflected copy, and Merge only decides whether the copy is fused with the original, so the part should hold 16000 mm3 either way")
 def test_mirroring_the_whole_body_without_merge_keeps_the_original_beside_its_mirror_image(doc):
     cube(doc)
     kit.add(doc, "mirror", {"mode": "body", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0]}})

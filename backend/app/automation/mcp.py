@@ -243,7 +243,7 @@ def t_graph_run(a):
 
 def t_status(a):
     from app.cmd import barred
-    from app.services import kernel, mesher
+    from app.services import bim, kernel, mesher
 
     def part(s: dict, where: str) -> dict:
         state = "installed" if s.get("available") else "installing" if s.get("installing") else "not installed"
@@ -263,6 +263,7 @@ def t_status(a):
         "version": __version__,
         "kernel": part(kernel.status(), "A person installs it with Install kernel in the status bar of the FormCAD window."),
         "mesher": part(mesher.status(), "A person installs it with Install mesher in the Studies panel of the FormCAD window."),
+        "bim": part(bim.status(), "A person installs it with Install BIM worker in the BIM studio of the FormCAD window."),
         "granted_folders": barred._granted(None, "agent"),
         "folder_rule": "A path you pass must lie inside a granted folder. A person grants a folder by adding it to the agentFolders list in the settings file named here.",
         "settings_file": str(_settings_file()),
@@ -347,7 +348,7 @@ def t_job_cancel(a):
 
 
 FIXED = [
-    ("formcad_status", "Read what this FormCAD can do right now: its version, whether the 3D kernel and the mesher are installed (state is installed, installing or not installed, with how a person installs a missing one), the folders you may read and write, and how many documents are open. Call it first. Returns {version, kernel:{state,version,message}, mesher:{state,version,message}, granted_folders:[paths], folder_rule, settings_file, documents, active_document}.", _obj({}), _ann("Read FormCAD's status", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_status),
+    ("formcad_status", "Read what this FormCAD can do right now: its version, whether the 3D kernel, the mesher and the BIM worker are installed (state is installed, installing or not installed, with how a person installs a missing one), the folders you may read and write, and how many documents are open. Call it first. Returns {version, kernel:{state,version,message}, mesher:{state,version,message}, bim:{state,version,message}, granted_folders:[paths], folder_rule, settings_file, documents, active_document}.", _obj({}), _ann("Read FormCAD's status", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_status),
     ("formcad_sim_start", "Start a simulation study as a background job and return at once. mode run meshes and solves; mode mesh only meshes. Needs the mesher (see formcad_status). Returns {job, kind:'sim', state, finished, progress, phase, message, study, result}; poll formcad_job_status with the job id until finished is true. Example: {study:'S1'}.", _obj({"study": {"type": "string", "description": "The study id, as the sim commands and formcad_inspect list it."}, "mode": {"type": "string", "enum": ["run", "mesh"]}, "document": DOC}, ["study"]), _ann("Start a simulation job", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_sim_start),
     ("formcad_cam_start", "Generate toolpaths as a background job and return at once: every operation of a setup, the listed operations, or all of them when neither is given. Returns {job, kind:'cam', state, finished, progress, message, operations, detail, results}; poll formcad_job_status with the job id until finished is true. Example: {setup:'Setup1'}.", _obj({"setup": {"type": "string"}, "operations": {"type": "array", "items": {"type": "string"}}, "document": DOC}), _ann("Start a toolpath job", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_cam_start),
     ("formcad_job_status", "Read one job started by formcad_sim_start or formcad_cam_start. state is queued, running, done, failed or cancelled; finished is true for the last three; progress runs from 0 to 1. A finished study carries its result summary in result; finished toolpaths carry one entry per operation in results. Does not block: call it again after a short wait while finished is false.", _obj({"job": {"type": "string"}}, ["job"]), _ann("Read a job's progress", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_job_status),

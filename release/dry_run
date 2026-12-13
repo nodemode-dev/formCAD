@@ -9,15 +9,15 @@ freeze=no
 repro=no
 usage() {
   cat <<'EOF'
-release/dry_run: build the kernel or mesher archive, its record and checksums locally.
+release/dry_run: build the kernel, mesher or BIM worker archive, its record and checksums locally.
 
-  --kind kernel|mesher   which program (default kernel)
+  --kind kernel|mesher|bim   which program (default kernel)
   --out DIR              where to write: absent, empty or an earlier dry run folder (default a new mktemp folder); never inside or above the repo, never the home folder
   --release R            release number (default: the OpenCascade or Netgen version of the pins)
-  --freeze               run ./formCAD freeze-kernel (or freeze-mesher) when the frozen folder is missing
+  --freeze               run ./formCAD freeze-kernel (or freeze-mesher, freeze-bim) when the frozen folder is missing
   --repro                pack twice and require identical archives
 
-Uses the existing kernel/dist or mesher/dist. Nothing is signed, fetched or published.
+Uses the existing kernel/dist, mesher/dist or bim/dist. Nothing is signed, fetched or published.
 EOF
 }
 while [ $# -gt 0 ]; do
@@ -38,7 +38,8 @@ tools="$FORMCAD_ROOT/release/formCAD-binaries/tools"
 case "$kind" in
   kernel) prog=formcad-kernel; tag=occt; record=occt-licence.json; : "${release:=8.0.1}"; venv="$FORMCAD_ROOT/kernel/venv"; src="$FORMCAD_ROOT/kernel/dist/formcad-kernel"; freezer=freeze-kernel; worker="$FORMCAD_ROOT/kernel"/*.py ;;
   mesher) prog=formcad-mesher; tag=mesher; record=mesher-licence.json; : "${release:=6.2.2608}"; venv="$FORMCAD_ROOT/mesher/venv"; src="$FORMCAD_ROOT/mesher/dist/formcad-mesher"; freezer=freeze-mesher; worker="$FORMCAD_ROOT/mesher"/*.py ;;
-  *) fc_die "kind must be kernel or mesher" ;;
+  bim) prog=formcad-bim; tag=bim; record=bim-licence.json; : "${release:=0.9.0}"; venv="$FORMCAD_ROOT/bim/venv"; src="$FORMCAD_ROOT/bim/dist/formcad-bim"; freezer=freeze-bim; worker="$FORMCAD_ROOT/bim"/*.py ;;
+  *) fc_die "kind must be kernel, mesher or bim" ;;
 esac
 
 if [ ! -x "$src/$prog" ] && [ ! -x "$src/$prog.exe" ]; then
@@ -55,6 +56,7 @@ else: print('x86_64-unknown-linux-gnu')
 ")"
 folder="$tag-lgpl-$release-$triple"
 [ "$kind" = mesher ] && folder="mesher-lgpl-$release-$triple"
+[ "$kind" = bim ] && folder="bim-gpl-$release-$triple"
 
 [ -n "$out" ] || out="$(mktemp -d "${TMPDIR:-/tmp}/formcad-release-dryrun.XXXXXX")"
 out="$("$py" -I -c "import os, sys; print(os.path.realpath(os.path.abspath(sys.argv[1])))" "$out")"

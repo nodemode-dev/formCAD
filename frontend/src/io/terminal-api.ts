@@ -1,4 +1,5 @@
 import { call, token } from './api';
+import { socketUrl } from './window-key';
 
 export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok';
 export interface TermRecord { id: string; title: string; alive: boolean; kind: TermKind; tip?: string }
@@ -11,7 +12,7 @@ const enc = encodeURIComponent;
 export function termSocket(id: string): WebSocket {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const tok = token();
-  return new WebSocket(`${scheme}://${location.host}/api/terminal/${enc(id)}/stream${tok ? `?token=${enc(tok)}` : ''}`);
+  return new WebSocket(socketUrl(`${scheme}://${location.host}/api/terminal/${enc(id)}/stream${tok ? `?token=${enc(tok)}` : ''}`));
 }
 
 export const terminalApi = {

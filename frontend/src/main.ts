@@ -1,3 +1,4 @@
+import './io/window-key';
 import { startScale } from './ui/interface-size';
 import { startApp } from './app';
 import './ui/shell-part1';
@@ -27,6 +28,7 @@ import './p13/register';
 import './p14a/register';
 import './p14b/register';
 import './p15/register';
+import './p16/register';
 import './an1/register';
 import './render/register';
 import './agent-dock';

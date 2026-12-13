@@ -126,13 +126,25 @@ def servers():
             _stop(proc)
 
 
+WINDOW = {"key": ""}
+
+
+def window_key(token: str) -> str:
+    if not WINDOW["key"]:
+        req = urllib.request.Request(API + "/api/window/key", data=b"{}", method="POST", headers={"X-FormCAD-Token": token, "Content-Type": "application/json", "Origin": URL.rstrip("/")})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            WINDOW["key"] = json.loads(r.read())["key"]
+    return WINDOW["key"]
+
+
 class Api:
     def __init__(self) -> None:
         self.token = (DATA / "session.token").read_text(encoding="utf-8").strip()
+        self.window = window_key(self.token)
 
     def call(self, method: str, path: str, body=None):
         data = None if body is None else json.dumps(body).encode("utf-8")
-        req = urllib.request.Request(API + path, data=data, method=method, headers={"X-FormCAD-Token": self.token, "Content-Type": "application/json"})
+        req = urllib.request.Request(API + path, data=data, method=method, headers={"X-FormCAD-Token": self.token, "X-FormCAD-Window-Key": self.window, "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
             return json.loads(raw) if r.headers.get("content-type", "").startswith("application/json") else raw
@@ -189,8 +201,9 @@ def browser(servers):
 
 
 @pytest.fixture()
-def context(browser):
+def context(browser, api):
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    ctx.add_init_script("window.__FORMCAD_WINDOW_KEY = %s;" % json.dumps(api.window))
     yield ctx
     ctx.close()
 

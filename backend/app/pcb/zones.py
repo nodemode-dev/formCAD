@@ -87,7 +87,7 @@ def fill_zone(h: dict, zone: dict, earlier: list, items: list) -> dict:
         base = combine(base, inner, pc.CT_INTERSECTION)
     cuts = [up(c) for c in h["board"]["cutouts"]]
     if cuts:
-        grown = offset(cuts, eff["edge_clearance"])
+        grown = offset(cuts, eff["edge_clearance"] + ARC / SC)
         base = combine(base, grown, pc.CT_DIFFERENCE)
     for k in h["keepouts"]:
         if k.get("pours") and layer in k["layers"]:
@@ -121,8 +121,8 @@ def fill_zone(h: dict, zone: dict, earlier: list, items: list) -> dict:
         for fp in earlier_polys:
             obstacles.append(up(fp["outline"]))
     fixed = union(obstacles)
-    avoid = offset(fixed, clr) if fixed else []
-    ring_ob = offset(union(rings), zone["gap"]) if rings else []
+    avoid = offset(fixed, clr + ARC / SC) if fixed else []
+    ring_ob = offset(union(rings), zone["gap"] + ARC / SC) if rings else []
     region = combine(base, union(avoid + ring_ob), pc.CT_DIFFERENCE) if (avoid or ring_ob) else base
     allowed = combine(base, avoid, pc.CT_DIFFERENCE) if avoid else base
     mw = zone["min_width"]

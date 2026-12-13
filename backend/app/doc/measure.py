@@ -32,11 +32,7 @@ def polygon_measure(verts, closed=True):
             length, seg = segment_info(a["p"], b["p"], a.get("bulge", 0.0) or 0.0)
             perim += length
             seg_area += seg
-    area = s / 2.0
-    if area < 0:
-        area = -area
-        seg_area = -seg_area
-    return area + seg_area, perim
+    return abs(s / 2.0 + seg_area), perim
 
 
 def ellipse_perimeter(a: float, b: float, t0: float = 0.0, t1: float = math.tau, steps: int = 4000) -> float:
@@ -92,17 +88,18 @@ def _inside(pt, poly):
 
 
 def loops_measure(loops):
-    polys = [_sample_loop(lp) for lp in loops if len(lp.get("vertices", [])) >= 2]
+    kept = [lp for lp in loops if len(lp.get("vertices", [])) >= 2]
+    polys = [_sample_loop(lp) for lp in kept]
     if not polys:
         raise NoArea()
     area = 0.0
     perim = 0.0
     for i, poly in enumerate(polys):
         depth = sum(1 for j, other in enumerate(polys) if j != i and _inside(poly[0], other))
-        a = _poly_area(poly)
+        a, p = polygon_measure(kept[i]["vertices"], True)
+        a = abs(a)
         area += a if depth % 2 == 0 else -a
-        for k in range(len(poly)):
-            perim += geom.dist(poly[k], poly[(k + 1) % len(poly)])
+        perim += p
     return area, perim
 
 

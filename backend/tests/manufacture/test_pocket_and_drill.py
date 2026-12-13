@@ -35,7 +35,7 @@ def test_a_pocket_toolpath_never_comes_closer_to_the_wall_than_the_tool_radius(m
         assert inside(p, POCKET) and dist_to_polygon(p, POCKET) >= R - 1e-3
 
 
-@pytest.mark.parametrize("stepover", [1.5, 2.5, 4.0, pytest.param(5.5, marks=pytest.mark.xfail(strict=True, reason="DEFECT: a pocket accepts any stepover below 0.99 of the tool diameter but its nested offsets leave uncut cusps in the floor corners once the stepover exceeds the tool radius times the square root of two (5.5 mm with a 6 mm tool leaves points 3.18 mm from any tool centre); the pocket is described as clearing the region, so it should add corner passes or refuse the stepover"))])
+@pytest.mark.parametrize("stepover", [1.5, 2.5, 4.0, 5.5])
 def test_a_pocket_clears_every_point_of_the_floor_a_round_tool_can_reach(mill, stepover):
     pocket(mill, stepover=stepover, stepdown=6.0, entry="plunge")
     program, _ = mill.post()

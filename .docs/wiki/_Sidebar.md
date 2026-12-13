@@ -11,6 +11,7 @@
   - [[Workspaces-Simulation-and-Generative-Design]]
   - [[Workspaces-Electronics-and-Routing]]
   - [[Workspaces-Graph-and-Automation]]
+  - [[Workspaces-BIM]]
 - [[Automation-and-Agents]]
 - [[Building-and-Releasing]]
 - [[Licensing-and-Data-Provenance]]

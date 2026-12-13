@@ -1,5 +1,7 @@
 import math
 
+import pyclipper
+
 from app.cam import geom, limits
 from app.cam import toolpath as T
 from app.cam.limits import CamError
@@ -46,6 +48,59 @@ def build_layers(ctx, locus: list, stepover: float) -> list:
     return layers
 
 
+def swept(paths, radius: float, closed: bool = True) -> list:
+    ip = [[(int(round(p[0] * geom.SCALE)), int(round(p[1] * geom.SCALE))) for p in r] for r in paths if len(r) >= (3 if closed else 2)]
+    if not ip:
+        return []
+    po = pyclipper.PyclipperOffset(2.0, max(1.0, 0.002 * geom.SCALE))
+    po.AddPaths(ip, pyclipper.JT_ROUND, pyclipper.ET_CLOSEDLINE if closed else pyclipper.ET_OPENROUND)
+    return geom.from_int(po.Execute(radius * geom.SCALE))
+
+
+def nearest_on(rings, c):
+    best, bd = None, float("inf")
+    for r in rings:
+        n = len(r)
+        for i in range(n):
+            a, b = r[i], r[(i + 1) % n]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            ll = dx * dx + dy * dy
+            t = 0.0 if ll < 1e-18 else max(0.0, min(1.0, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / ll))
+            q = (a[0] + dx * t, a[1] + dy * t)
+            d = math.dist(q, c)
+            if d < bd:
+                best, bd = q, d
+    return best
+
+
+def corner_strokes(ctx, locus: list, layers: list, radius: float, rounds: int = 4) -> list:
+    paths = [r for layer in layers for r in layer]
+    cleared = swept(paths, radius)
+    strokes = []
+    for _ in range(rounds):
+        ctx.check()
+        left = geom.offset(geom.difference(locus, cleared), -5e-4)
+        if not left:
+            break
+        added = []
+        for piece in left:
+            if not geom.is_ccw(piece):
+                continue
+            c = (sum(q[0] for q in piece) / len(piece), sum(q[1] for q in piece) / len(piece))
+            if not geom.inside(c, locus):
+                c = min(piece, key=lambda q: math.dist(q, c))
+            a = nearest_on(paths, c)
+            if a is None or not common.segment_inside(locus, a, c, step=0.1):
+                continue
+            strokes.append((a, c))
+            limits.need(len(strokes), "passes", "Pocket corner passes")
+            added.append([a, c])
+        if not added:
+            break
+        cleared = geom.union(cleared, swept(added, radius, closed=False))
+    return strokes
+
+
 def link_ok(locus, a, b, limit) -> bool:
     return math.dist(a, b) <= limit and common.segment_inside(locus, a, b)
 
@@ -60,7 +115,7 @@ def descend(pen, a, h, z_from, li, f):
     pen.feed(a[0], a[1], z_from, f["vf_plunge"], "plunge")
 
 
-def cut_pocket(ctx, locus: list, layers: list, zs: list, f: dict, stepover: float, wall: list | None):
+def cut_pocket(ctx, locus: list, layers: list, zs: list, f: dict, stepover: float, wall: list | None, strokes: list | None = None):
     p = ctx.p
     h = ctx.h
     moves = common.start_moves(ctx, f)
@@ -107,6 +162,16 @@ def cut_pocket(ctx, locus: list, layers: list, zs: list, f: dict, stepover: floa
             common.cut_polyline(pen, pts, z, f["vf_cut"], "cut", p["arc_tolerance"])
             done += 1
             ctx.progress(done / max(total_rings, 1))
+        for a, c in strokes or ():
+            ctx.check()
+            last = pen.pos
+            if last is not None and link_ok(locus, last[:2], a, link_max):
+                pen.feed(a[0], a[1], z, f["vf_cut"], "link")
+            else:
+                descend(pen, a, h, z_from, li, f)
+                pen.feed(a[0], a[1], z, f["vf_plunge"], "plunge")
+            pen.feed(c[0], c[1], z, f["vf_cut"], "cut")
+            pen.feed(a[0], a[1], z, f["vf_cut"], "cut")
         if wall:
             wr = common.order_rings([list(r if climb else geom.reverse(r)) for r in wall], pen.pos[:2])
             for ring in wr:
@@ -135,8 +200,9 @@ def generate(ctx):
     if p["finish_walls"] and stl > 0:
         w = region.offset(-t.radius)
         wall = w.rings if not w.empty() else None
-    moves = cut_pocket(ctx, locus, layers, zs, f, stepover, wall)
-    ctx.meta = {"layers": len(layers), "levels": len(zs), "stepover": stepover, "stepdown": (ctx.h.top - bottom) / len(zs)}
+    strokes = corner_strokes(ctx, locus, layers, t.radius) if stepover > t.radius * math.sqrt(2.0) - 1e-9 else []
+    moves = cut_pocket(ctx, locus, layers, zs, f, stepover, wall, strokes)
+    ctx.meta = {"layers": len(layers), "levels": len(zs), "stepover": stepover, "stepdown": (ctx.h.top - bottom) / len(zs), "corner_passes": len(strokes)}
     return T.Toolpath(moves, ctx.meta)
 
 

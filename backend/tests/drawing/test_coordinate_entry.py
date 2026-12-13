@@ -65,7 +65,6 @@ def test_angle_override_then_a_bare_distance_places_the_point_along_that_angle(d
     assert geometry.same_point(doc.only("line")["end"], want)
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: after FROM, a relative offset @5,-2 is taken from the previous point and then added to the base again (100,100 start gives 115,108); the <Offset> prompt means base plus offset, 15,8.")
 def test_from_modifier_offsets_the_point_from_a_base(doc):
     doc.type("LINE", "100,100", "FROM", "10,10", "@5,-2", "")
     assert geometry.same_point(doc.only("line")["end"], (15.0, 8.0))

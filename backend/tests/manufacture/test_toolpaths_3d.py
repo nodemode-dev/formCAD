@@ -78,7 +78,6 @@ def gouges(points, stock, tol):
 
 
 @pytest.mark.parametrize("stock", [0.5, 1.5])
-@pytest.mark.xfail(strict=True, reason="DEFECT: 3D adaptive roughing of a closed box enters a lower level with a helix or plunge at about (40, 40), inside the box footprint 20..80 by 20..60, cutting up to 15 mm into the part; roughing must leave the stated stock on the model everywhere (op description: keeps the tool out of the model)")
 def test_3d_roughing_leaves_at_least_the_stated_stock_on_every_side_and_the_top_of_a_box(boss, stock):
     boss.op("adaptive3d", 1, None, {"stepdown": 5.0, "stock_to_leave": stock, "optimal_load": 2.0})
     program, _ = boss.post()
@@ -97,7 +96,6 @@ def test_3d_roughing_never_cuts_below_the_lowest_point_of_the_part_and_never_rap
 
 
 @pytest.mark.parametrize("stock", [0.0, 0.6])
-@pytest.mark.xfail(strict=True, reason="DEFECT: waterline finishing of a closed box mesh also runs loops and links inside the solid (tool centre up to 3.6 mm inside the walls at z -12), gouging the part; a finishing pass must keep the tool one radius plus the stock outside the model")
 def test_waterline_finishing_of_a_box_keeps_the_tool_one_radius_plus_stock_outside_its_walls(boss, stock):
     boss.op("waterline", 1, None, {"stepdown": 4.0, "stock_to_leave": stock, "tolerance": 0.01})
     program, _ = boss.post()

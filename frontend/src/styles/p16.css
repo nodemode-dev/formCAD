@@ -1,0 +1,146 @@
+.cv-stage > .bim-root {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--ctl-lg);
+  display: none;
+  flex-direction: column;
+  isolation: isolate;
+  pointer-events: none;
+  color: var(--text-primary);
+  font-size: var(--fs-12);
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: var(--z-chrome);
+}
+.cv-stage.is-bim > .bim-root { display: flex; }
+.cv-stage.is-bim > .cv-canvas-host { visibility: hidden; pointer-events: none; }
+
+.bim-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--ctl-lg);
+  padding: 0 var(--space-3);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line-1);
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.bim-sep { width: 1px; height: var(--space-4); background: var(--line-1); flex: none; }
+.bim-grow { flex: 1 1 auto; min-width: 0; }
+.bim-tabs { display: flex; gap: 2px; flex: none; }
+.bim-tab, .bim-btn, .bim-mini {
+  height: var(--ctl-md);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  flex: none;
+}
+.bim-mini { height: var(--ctl-sm); padding: 0 var(--space-1); font-size: var(--fs-11); }
+.bim-tab:hover, .bim-btn:hover, .bim-mini:hover { background: var(--bg-hover); color: var(--text-primary); }
+.bim-mini:disabled { opacity: 0.4; cursor: default; background: transparent; }
+.bim-tab.is-on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text-primary); }
+.bim-stat { flex: none; min-width: 190px; text-align: right; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+
+.bim-panel { display: grid; gap: var(--space-2); }
+.bim-panel .is-off { visibility: hidden; }
+.bim-note { height: 1.4em; color: var(--text-secondary); font-size: var(--fs-12); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bim-note.is-empty { visibility: hidden; }
+.bim-note.is-bad { color: var(--danger-text); }
+
+.bim-list {
+  display: grid;
+  align-content: start;
+  height: 132px;
+  overflow-y: auto;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-field);
+}
+.bim-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line-1);
+  cursor: pointer;
+}
+.bim-row:last-child { border-bottom: 0; }
+.bim-row:hover { background: var(--bg-hover); }
+.bim-row.is-on { background: var(--accent-soft); }
+.bim-row.is-missing .bim-name { color: var(--text-secondary); text-decoration: line-through; }
+.bim-row.is-dirty .bim-meta { color: var(--accent-color); }
+.bim-vis { grid-row: 1; margin: 0; }
+.bim-name { grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bim-meta { grid-row: 1; color: var(--text-secondary); font-size: var(--fs-11); }
+.bim-acts { grid-column: 2 / 4; grid-row: 2; display: flex; gap: 2px; justify-content: flex-end; }
+
+.bim-tree {
+  display: grid;
+  align-content: start;
+  height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-field);
+  contain: content;
+}
+.bim-node {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 22px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--bim-depth, 0) * var(--space-3));
+  cursor: pointer;
+}
+.bim-node:hover { background: var(--bg-hover); }
+.bim-node.is-on { background: var(--accent-soft); }
+.bim-node.is-group { cursor: default; color: var(--text-secondary); font-weight: 600; }
+.bim-node-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bim-node-cls { color: var(--text-secondary); font-size: var(--fs-11); }
+
+.bim-props { display: grid; align-content: start; gap: 2px; height: 220px; overflow-y: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); padding: 2px; }
+.bim-prop {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--ctl-sm);
+}
+.bim-prop-set, .bim-prop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-11); }
+.bim-prop-set { color: var(--text-secondary); }
+.bim-prop-val { height: var(--ctl-sm); min-width: 0; }
+.bim-prop.is-qto .bim-prop-val { color: var(--text-secondary); }
+
+.bim-topics { height: 200px; }
+.bim-topic { border-bottom: 1px solid var(--line-1); }
+.bim-topic:last-child { border-bottom: 0; }
+.bim-topic-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  cursor: pointer;
+}
+.bim-topic-head:hover { background: var(--bg-hover); }
+.bim-topic-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bim-topic-status { color: var(--text-secondary); font-size: var(--fs-11); }
+.bim-topic[data-status="Resolved"] .bim-topic-title, .bim-topic[data-status="Closed"] .bim-topic-title { color: var(--text-secondary); }
+.bim-topic-body { display: none; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2); }
+.bim-topic.is-open .bim-topic-body { display: grid; }
+.bim-topic-desc, .bim-topic-comments { color: var(--text-secondary); font-size: var(--fs-11); white-space: pre-wrap; }
+.bim-topic-desc:empty, .bim-topic-comments:empty { display: none; }
+.bim-topic-acts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
+.bim-topic-set, .bim-topic-say { height: var(--ctl-sm); min-width: 0; }
+.bim-topic-set { width: 96px; }

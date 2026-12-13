@@ -3,7 +3,7 @@ import pytest
 from conftest import READY
 from helpers import in_view, new_drawing, panel_label, pick_workspace, until
 
-WORKSPACES = ["Drafting", "Part", "Assembly", "Surface", "Form", "Drawing", "Graph", "Manufacture", "Simulate", "Render", "Electronics"]
+WORKSPACES = ["Drafting", "Part", "Assembly", "Surface", "Form", "Drawing", "Graph", "Manufacture", "Simulate", "Render", "Electronics", "BIM"]
 
 
 def test_every_workspace_in_the_picker_can_be_chosen_without_error_and_is_kept_after_a_reload(page, api):

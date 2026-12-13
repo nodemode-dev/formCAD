@@ -14,6 +14,7 @@ HEADLESS_CHOICES = ("allow", "refuse")
 DEFAULTS = {"choice": "ask", "profile": "standard", "headless": "allow"}
 KEY = "agents"
 KEY_FILE = "agents.key"
+SEAL_NAME = "agents-seal"
 PROFILE_HEADER = "x-formcad-mcp-profile"
 AGENT_HEADER = "x-formcad-agent"
 ASK_SECONDS = 90.0
@@ -36,46 +37,39 @@ RESTRICTED = ("The restricted tool profile does not let an agent choose files or
 _lock = threading.RLock()
 _waiting: dict[str, dict] = {}
 HEADLESS = {"on": False}
-WINDOW_HEADER = "x-formcad-window"
 RANK = {"restricted": 0, "standard": 1, "full": 2}
-WINDOW_KEYS_KEPT = 16
-_window = {"digests": []}
-
-
-def claim_window_key() -> str | None:
-    if HEADLESS["on"]:
-        return None
-    key = secrets.token_urlsafe(32)
-    digest = hashlib.sha256(key.encode("utf-8")).digest()
-    with _lock:
-        _window["digests"] = [*_window["digests"], digest][-WINDOW_KEYS_KEPT:]
-    return key
-
-
-def window_ok(given: str | None) -> bool:
-    if not given:
-        return False
-    digest = hashlib.sha256(given.encode("utf-8")).digest()
-    return any(hmac.compare_digest(digest, kept) for kept in _window["digests"])
 
 
 class SettingError(ValueError):
     pass
 
 
+_SEAL = {"key": None}
+
+
 def _key() -> bytes:
-    path = config.data_dir() / KEY_FILE
+    from app.services import secrets as store
+
     with _lock:
+        if _SEAL["key"]:
+            return _SEAL["key"]
+        found = store.get(SEAL_NAME)
+        if found and re.fullmatch(r"[0-9a-f]{64,}", found):
+            _SEAL["key"] = bytes.fromhex(found)
+            return _SEAL["key"]
+        path = config.data_dir() / KEY_FILE
         try:
-            found = path.read_bytes()
-            if len(found) >= 32:
-                return found
+            made = path.read_bytes()
+        except OSError:
+            made = b""
+        if len(made) < 32:
+            made = secrets.token_bytes(32)
+        store.put(SEAL_NAME, made.hex())
+        try:
+            path.unlink()
         except OSError:
             pass
-        made = secrets.token_bytes(32)
-        from app.doc import container
-
-        container.atomic_write(str(path), made, 0o600)
+        _SEAL["key"] = made
         return made
 
 

@@ -19,7 +19,9 @@ Worker method tables live in `kernel/README.md` and `mesher/README.md`; method c
 2. An installed release under `[data folder]/kernel/[release]/`, choosing `FORMCAD_KERNEL_RELEASE` or else the last release folder. Label `installed`.
 3. The repository script `kernel/formcad_kernel.py` with `kernel/venv`. Label `dev`.
 
-`backend/app/services/mesher.py` mirrors this with `FORMCAD_MESHER`, `FORMCAD_MESHER_RELEASE` and `mesher/venv`.
+`backend/app/services/mesher.py` mirrors this with `FORMCAD_MESHER`, `FORMCAD_MESHER_RELEASE` and `mesher/venv`, and `backend/app/services/bim.py` with `FORMCAD_BIM`, `FORMCAD_BIM_RELEASE` and `bim/venv`.
+
+The BIM worker (`bim/formcad_bim.py`, program `formcad-bim`) speaks the same protocol. It carries IfcOpenShell, whose wheel bundles GPL geometry plugins, and bcf-client (GPL-3.0), so it is published as a GPL archive (`bim-gpl-<release>-<triple>`) and only ever runs as its own process; the engine never imports it. Its methods are in `bim/README.md`; dev install `./formCAD install-bim`, selfcheck `bim/venv/bin/python bim/formcad_bim.py --selfcheck`, engine selfcheck key `bim_record`. Its record `bim-licence.json` has no files until the first release is built, so Install BIM worker says no build is published and the dev venv is the way to run it.
 
 ## Inspect and repair
 

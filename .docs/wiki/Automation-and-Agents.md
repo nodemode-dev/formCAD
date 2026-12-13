@@ -19,7 +19,7 @@ There are two trust classes.
 1. **The window.** You, at the keyboard. You can run any command.
 2. **Macros and agents.** Anything that arrives by a macro, a plugin's script, the control protocol or MCP.
 
-The lower class is checked in two places: `backend/app/cmd/barred.py` (which commands a macro or an agent may run at all) and `backend/app/core/guard.py` (which routes a per-run macro token may reach, and whether it may read or write). Rules that matter:
+The lower class is checked in three places: `backend/app/cmd/barred.py` (which commands a macro or an agent may run at all), `backend/app/core/guard.py` (which routes a per-run macro token may reach, and whether it may read or write) and `backend/app/core/window_key.py` (every `/api` route but `/api/health` and `/api/window/key` needs the window key, which only the window holds, so the session key in `session.token` reaches `/mcp` alone and an outside agent always meets the permission question). Rules that matter:
 
 - Commands that change settings, material libraries, tolerances, plugin enabling, converter paths or vault administration are barred for macros and agents.
 - Every new command or route that reads or writes a file, starts a process or changes settings is classified when it lands. A route that is not classified is not callable by the lower class.

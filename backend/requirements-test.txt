@@ -2,3 +2,4 @@ pytest==9.1.1   # test only, not shipped; MIT
 pytest-rerunfailures==16.7   # the browser shards retry a failed test once, reported as RERUN; test only, not shipped, unedited; MPL-2.0
 playwright==1.63.0   # browser tests in e2e/; test only, not shipped; Apache-2.0
 pillow==12.3.0   # the browser tests read canvas pixels from screenshots; test only, not shipped; MIT-CMU
+httpx2==2.18.1   # the HTTP client Starlette's test client asks for in place of httpx (which stays in requirements.txt for the worker downloads); test only, not shipped; BSD-3-Clause, pulls httpcore2 (BSD-3-Clause) and truststore (MIT)
