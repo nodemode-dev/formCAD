@@ -1,6 +1,9 @@
+import csv
 import json
 import math
 import os
+import re
+from pathlib import Path
 
 import numpy as np
 
@@ -397,28 +400,108 @@ def shape_class(bar: list) -> str:
     return "other"
 
 
-def shape_tables() -> dict:
-    import json
-    from pathlib import Path
+SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "other")
+DEFAULT_TABLE = "formcad"
 
+
+def shape_keys(bar: list) -> list:
+    cls = shape_class(bar)
+    if cls != "two_right_angles":
+        return [cls]
+    p = [np.asarray(q, float) for q in bar]
+    s = [p[i + 1] - p[i] for i in range(3)]
+    same = float(np.dot(np.cross(s[0], s[1]), np.cross(s[1], s[2]))) > 0
+    return ["two_right_angles_same_side" if same else "two_right_angles_opposite", cls]
+
+
+def _builtin_dir() -> Path:
+    return Path(__file__).resolve().parent.parent / "data" / "rebar"
+
+
+def user_table_dir() -> Path:
+    from app.core import config
+
+    d = Path(str(config.data_dir())) / "rebar"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def shape_tables() -> dict:
     out = {}
-    for f in sorted((Path(__file__).resolve().parent.parent / "data" / "rebar").glob("*.json")):
-        t = json.loads(f.read_text(encoding="utf-8"))
-        out[t["id"]] = t
+    for src, folder in (("imported", user_table_dir()), ("builtin", _builtin_dir())):
+        for f in sorted(folder.glob("*.json")):
+            try:
+                t = json.loads(f.read_text(encoding="utf-8"))
+                out[str(t["id"])] = {**t, "source": src}
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
     return out
 
 
-def shape_code(bar: list, table: str = "bs8666") -> str:
-    t = shape_tables().get(table) or shape_tables()["bs8666"]
-    cls = shape_class(bar)
-    return t["classes"].get(cls) or t["classes"]["other"]
+def table_for(h: dict, table: str = "", tables: dict | None = None) -> dict:
+    tables = tables if tables is not None else shape_tables()
+    want = table or str(h.get("project", {}).get("shape_codes") or DEFAULT_TABLE)
+    return tables.get(want) or tables[DEFAULT_TABLE]
+
+
+def shape_code(bar: list, table: str = DEFAULT_TABLE, t: dict | None = None) -> str:
+    t = t or table_for({}, table)
+    for k in shape_keys(bar):
+        if k in t["classes"]:
+            return str(t["classes"][k])
+    if "other" in t["classes"]:
+        return str(t["classes"]["other"])
+    return shape_code(bar, t=table_for({}, DEFAULT_TABLE)) if t["id"] != DEFAULT_TABLE else ""
+
+
+def import_shape_table(path: str) -> dict:
+    p = Path(path).expanduser()
+    if not p.is_file():
+        raise SteelError("No file at %s." % path)
+    name = p.stem
+    classes: dict = {}
+    if p.suffix.lower() == ".json":
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8-sig"))
+        except ValueError as err:
+            raise SteelError("That JSON file could not be read: %s" % err)
+        if not isinstance(raw, dict) or not isinstance(raw.get("classes"), dict):
+            raise SteelError("A shape code JSON file needs a \"classes\" object mapping shape classes to codes.")
+        classes = raw["classes"]
+        name = str(raw.get("name") or name)
+    elif p.suffix.lower() == ".csv":
+        with p.open(encoding="utf-8-sig", newline="") as fh:
+            rows = [r for r in csv.reader(fh) if r and any(c.strip() for c in r)]
+        if rows and [c.strip().lower() for c in rows[0][:2]] == ["class", "code"]:
+            rows = rows[1:]
+        classes = {r[0].strip(): r[1].strip() for r in rows if len(r) >= 2}
+    else:
+        raise SteelError("A shape code table is a .json or .csv file.")
+    clean = {k: str(v).strip()[:12] for k, v in classes.items() if k in SHAPE_CLASSES and str(v).strip()}
+    if not clean:
+        raise SteelError("No known shape classes in that file. Known classes: %s." % ", ".join(SHAPE_CLASSES))
+    tid = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "imported"
+    if (_builtin_dir() / (tid + ".json")).exists() or tid == DEFAULT_TABLE:
+        tid += "-imported"
+    t = {"id": tid, "name": name[:80], "status": "imported", "note": "Imported from %s." % p.name, "classes": clean,
+         "unmapped": [k for k in SHAPE_CLASSES if k not in clean and k != "two_right_angles"]}
+    (user_table_dir() / (tid + ".json")).write_text(json.dumps(t, indent=1), encoding="utf-8")
+    return t
+
+
+def remove_shape_table(tid: str) -> None:
+    f = user_table_dir() / (re.sub(r"[^a-z0-9-]+", "", tid) + ".json")
+    if not f.is_file():
+        raise SteelError("Only an imported shape code table can be removed.")
+    f.unlink()
 
 
 def bar_length(bar: list) -> float:
     return float(sum(np.linalg.norm(np.asarray(b, float) - np.asarray(a, float)) for a, b in zip(bar, bar[1:])))
 
 
-def bending_schedule(h: dict) -> dict:
+def bending_schedule(h: dict, table: str = "") -> dict:
+    t = table_for(h, table)
     rows = []
     total = 0.0
     mass = 0.0
@@ -430,7 +513,7 @@ def bending_schedule(h: dict) -> dict:
             L = bar_length(bar)
             pieces = max(1, math.ceil((L - 1e-6) / STOCK)) if L > STOCK else 1
             laps = (pieces - 1) * LAP_D * e["diameter"]
-            key = (shape_code(bar), round(L + laps))
+            key = (shape_code(bar, t=t), round(L + laps))
             g = groups.setdefault(key, {"n": 0, "pieces": pieces})
             g["n"] += 1
         for (code, L), g in sorted(groups.items()):
@@ -440,8 +523,7 @@ def bending_schedule(h: dict) -> dict:
                          "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "laps": g["pieces"] - 1, "element": e["id"]})
             total += each * g["n"]
             mass += each * g["n"] * kg_m
-    t = shape_tables()["bs8666"]
-    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "shape_codes": t["name"], "shape_codes_status": t["status"]}
+    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
 
 
 def model_rebar_length(h: dict) -> float:
