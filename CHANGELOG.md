@@ -2,6 +2,16 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.41.0 · 2026-12-13
+
+Added
+
+- The Site area of the BIM studio: point clouds from LAS and survey-point files (LAZ and E57 when their optional readers are installed), surfaces with breaklines, elevation bands, contours and slope arrows.
+- Alignments of lines, arcs and spirals with stations, vertical profiles, grades and ground against design; corridors with lanes, crossfall, shoulders and daylight to the ground.
+- Building pads, ponds and swales with exact cut and fill; storm and sanitary networks with slope, cover and invert checks; rain runs showing flow paths and ponding; least-cost routes under a steepest slope.
+- LandXML 1.2 import and export of surfaces and alignments; IFC 4.3 export of terrain and alignments, linked into Coordinate for IDS checks.
+- Commands `BSURFACE`, `BLANDXML` and the MCP tool `site_edit`.
+
 ## 0.40.0 · 2026-12-13
 
 Added

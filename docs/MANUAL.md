@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff and Steel areas.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff, Steel and Site areas.
 
 ### 25.1 Coordinate
 
@@ -410,3 +410,13 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Main commands.** `bconnect`, `brebarmesh`, `bnc1`; columns and beams through `bcolumn` and `bbeam` with a profile name. Agents: `steel_edit`.
 
 **Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes follow the common two-digit scheme for the five shapes above; others are 99. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
+
+### 25.8 Site
+
+**What it does.** The ground and the civil work around the building. Point clouds come from LAS files and from CSV, TXT, XYZ or PTS survey points; LAZ and E57 open when the optional `laspy` with `lazrs`, or `pye57`, is installed next to the engine, and FormCAD does not ship either. Large clouds are thinned on a grid for the view and for the surface, keeping the lowest point per cell for the ground. A surface is a triangulated network from a cloud, a point file or listed points, with breaklines that the triangles follow and a longest-edge limit for ragged outlines; the view shows it in elevation bands with contours at any interval and, when asked, slope arrows. Alignments are lines, arcs and spirals (clothoids) from a start point, bearing and station, with a vertical profile of stations and levels; the Alignments section lists the stations where elements meet, the grades, and the ground against the design along the line. A corridor sweeps a road assembly (lanes, crossfall, shoulders) along an alignment and daylights its edges to the ground at a side slope. Grading pads, ponds and swales give cut and fill against the surface, measured exactly on the triangles. Storm and sanitary networks hold structures, whose rims come from the ground, and pipes, checked for least slope, least cover, inverts above rims and outlets higher than inlets. A rain run fills hollows on a grid, draws where water flows and where it ponds and how much; a route finds the cheapest way across the ground under a steepest slope. LandXML 1.2 imports and exports surfaces and alignments with their profiles; IFC 4.3 export writes the terrain and the alignments (horizontal, vertical and stationing) and can link the file into Coordinate so IDS checks run on it.
+
+**How to start.** Pick the Site tab. The Site panel holds Ground, Alignments, Grading, Storm and sanitary, Rain and routes, and Site exchange. Everything is in millimetres in the project frame; the site shows in the 3D view as the Site model next to the building and the IFC models.
+
+**Main commands.** `bsurface`, `blandxml`. Agents: `site_edit`.
+
+**Limits.** Spirals are clothoids. Corridors use one assembly along the whole alignment, sampled every 5 m by default. The rain run is a fill-and-flow on the grid, not a hydraulic model: it has no rainfall rate, infiltration or pipe flow. Network checks are rule checks of geometry, not a flow analysis. A cloud is thinned to about 300,000 points for the view and 200,000 for a surface.
