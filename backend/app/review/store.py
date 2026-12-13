@@ -4,13 +4,12 @@ import json
 import math
 import os
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
+from app.core.eastern import EASTERN
 from app.review import pages as P
 
 SCHEMA = 1
 HEADER = "REVIEW"
-EASTERN = ZoneInfo("America/New_York")
 MARKS = ("cloud", "line", "arrow", "rect", "text", "stamp", "callout", "highlight")
 STAMPS = ("Approved", "Approved as noted", "Revise and resubmit", "Rejected", "For information", "Reviewed")
 PUNCH_STATUS = ("Open", "In progress", "Ready to check", "Closed")
