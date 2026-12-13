@@ -30,11 +30,12 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'surface', name: 'Surface model', meta: 'Free-form surfaces', cat: 'Model', icon: 'surface' },
   { id: 'form', name: 'Form model', meta: 'Direct form modeling', cat: 'Model', icon: 'cube' },
   { id: 'graph', name: 'Graph', meta: 'Parametric node graph', cat: 'Graph', icon: 'graph' },
+  { id: 'bim', name: 'BIM project', meta: 'Federate and check IFC models', cat: 'Model', icon: 'bim' },
 ];
 
 const CATEGORIES: readonly ('All' | Category)[] = ['All', 'Drawing', 'Model', 'Graph'];
 
-const FORMATS = ['FCAD', 'DXF', 'DWG', 'STEP', 'IGES', '3DM', 'STL', '3MF', 'OBJ', 'SVG'];
+const FORMATS = ['FCAD', 'DXF', 'DWG', 'STEP', 'IGES', '3DM', 'STL', '3MF', 'OBJ', 'SVG', 'IFC'];
 
 const PAGE_TEXT: Record<FilesTab, { title: string; sub: string }> = {
   recent: { title: 'Recent', sub: 'Drawings and models you opened or saved, newest first.' },
@@ -305,10 +306,10 @@ export class HomeScreen {
   }
 }
 
-const OPENABLE = /\.(fcad|dxf)$/i;
+const OPENABLE = /\.(fcad|dxf|ifc|ifczip|ifcxml)$/i;
 
 export class DropOverlay {
-  private readonly node = el(`<div class="cv-drop" hidden><div class="cv-drop-card">${icon('upload', 28)}<span>Drop a .fcad or .dxf file to open it</span></div></div>`);
+  private readonly node = el(`<div class="cv-drop" hidden><div class="cv-drop-card">${icon('upload', 28)}<span>Drop a .fcad, .dxf or .ifc file to open it</span></div></div>`);
   private depth = 0;
 
   constructor(host: HTMLElement, private readonly openPath: (path: string) => void) {
@@ -342,7 +343,7 @@ export class DropOverlay {
   private take(files: File[]): void {
     for (const f of files) {
       if (!OPENABLE.test(f.name)) {
-        toast(`${f.name}: only .fcad and .dxf open by drop. Use Import for other formats.`, 'error');
+        toast(`${f.name}: only .fcad, .dxf and .ifc open by drop. Use Import for other formats.`, 'error');
         continue;
       }
       const path = (f as File & { path?: string }).path;

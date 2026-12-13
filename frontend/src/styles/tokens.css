@@ -184,6 +184,8 @@
   --ec-court: #8a8a8a;
   --ec-board: #1f6b3a;
   --ec-comp: #2b2f36;
+  --bim-select: #ff8a3d;
+  --bim-element: #c7c9cf;
 }
 
 :root[data-oled] {

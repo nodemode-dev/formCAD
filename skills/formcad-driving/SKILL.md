@@ -29,12 +29,13 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 | Simulation, topology, generative, flow | `sub-skills/simulation-and-generative/SUB-SKILL.md` |
 | CAM, cutting, nesting, slicing | `sub-skills/manufacture/SUB-SKILL.md` |
 | STEP, IGES, 3MF, GLB, PMI, electronics, harness, pipes | `sub-skills/interchange-and-electronics/SUB-SKILL.md` |
+| IFC models, IDS checks, BCF issues, georeferencing (BIM studio) | `sub-skills/bim/SUB-SKILL.md` |
 
 ## Core loop
 
-0. `formcad_status` first: it says whether the 3D kernel and the mesher are installed and which folders are granted. Plan only what it allows.
+0. `formcad_status` first: it says whether the 3D kernel, the mesher and the BIM worker are installed and which folders are granted. Plan only what it allows.
 1. Discover: `formcad_list_commands` (with a filter), or run `scripts/list_tools.py --filter [text]` for required and known arguments. Never invent a tool or argument; `references/command-catalogue.md` lists every command by group but the live list wins.
-2. Create or open a document with `formcad_new_document` and an explicit `template` (`metric`, `part`, `assembly`, `drawing-mm-a3`, `surface`, `form`, `graph`, `ecad`; a bare call is not metric).
+2. Create or open a document with `formcad_new_document` and an explicit `template` (`metric`, `part`, `assembly`, `drawing-mm-a3`, `surface`, `form`, `graph`, `ecad`, `bim`; a bare call is not metric).
 3. Act with `cmd_[id]` tools (structured arguments, no prompts; a dot or dash in the id is an underscore in the tool name), with `formcad_execute` for any command the tool list does not show, or with `formcad_command_line` (typed like a person; spaces act as Enter). Studies and toolpaths run as jobs: `formcad_sim_start` or `formcad_cam_start`, then poll `formcad_job_status`.
 4. Check every result: `ok`, `error`, `output`. A part feature returns a `state` with status ok or error; read it before the next step.
 5. Verify by measurement: `formcad_inspect`, `formcad_query_entities`, `formcad_render`, `cmd_bodymass`, check commands. Edits are undoable with `formcad_undo`.

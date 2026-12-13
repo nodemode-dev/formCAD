@@ -1,0 +1,122 @@
+import { el, q, setChecked, setClass, setDisabled, setText } from '../ui/dom';
+import type { DockPanel } from '../ui/dock';
+import { pickPath } from '../ui/file-dialogs';
+import { t } from '../ui/i18n';
+import { req } from '../u8/net';
+import { button, buttons, guard, IFC_SAVE, keyedList, note, numberCtl, pickIfc, readout, section, textField } from './kit';
+import { bimStage } from './stage';
+import { bim, type Json } from './store';
+
+export async function addModel(path?: string | null): Promise<void> {
+  const p = path ?? await pickIfc();
+  if (!p) return;
+  const r = await bim.call<Json>('POST', 'models', { path: p });
+  if (r) { await bim.refresh(); bimStage.vp?.fitLayers(); }
+}
+
+export function modelsPanel(): DockPanel {
+  return {
+    id: 'bimmodels', label: 'BIM models', icon: 'bim', order: 0,
+    build(body) {
+      body.classList.add('bim-panel');
+      const worker = section('BIM worker');
+      const wline = note();
+      const install = button('Install BIM worker', () => void bim.installWorker(), 'primary');
+      worker.body.append(wline.el, buttons(install, button('Check again', () => void bim.workerStatus())));
+
+      const fed = section('Federated models');
+      const list = el('<div class="bim-list" role="list"></div>');
+      const empty = note();
+      fed.body.append(empty.el, list, buttons(button('Add IFC model...', () => void addModel(), 'primary')));
+
+      const render = keyedList<Json>(list, (m) => {
+        const row = el('<div class="bim-row" role="listitem"><input class="bim-vis" type="checkbox"><span class="bim-name"></span><span class="bim-meta"></span>' +
+          '<span class="bim-acts"><button class="bim-mini" type="button" data-a="save"></button><button class="bim-mini" type="button" data-a="saveas"></button><button class="bim-mini" type="button" data-a="discard"></button><button class="bim-mini" type="button" data-a="remove"></button></span></div>');
+        setText(q(row, '[data-a="save"]'), t('Save'));
+        setText(q(row, '[data-a="saveas"]'), t('Save as'));
+        setText(q(row, '[data-a="discard"]'), t('Discard'));
+        setText(q(row, '[data-a="remove"]'), t('Remove'));
+        q<HTMLInputElement>(row, '.bim-vis').addEventListener('change', (e) => void bim.call('PATCH', `models/${encodeURIComponent(row.dataset.id ?? '')}`, { visible: (e.target as HTMLInputElement).checked }));
+        row.addEventListener('click', (e) => {
+          const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
+          const id = encodeURIComponent(row.dataset.id ?? '');
+          if (a === 'save') void bim.call('POST', `models/${id}/save`, {});
+          else if (a === 'saveas') void pickPath('save', 'Save IFC Model As', row.dataset.path ?? '', IFC_SAVE, 'Save').then((p) => { if (p) void bim.call('POST', `models/${id}/save`, { path: p }); });
+          else if (a === 'discard') void bim.call('POST', `models/${id}/discard`, {});
+          else if (a === 'remove') void bim.call('DELETE', `models/${id}`);
+          else if (!(e.target as Element).closest('input')) { selected = row.dataset.id ?? ''; paintSel(); void loadGeo(); }
+        });
+        return row;
+      }, (row, m) => {
+        row.dataset.id = String(m.id);
+        row.dataset.path = String(m.path);
+        setChecked(q<HTMLInputElement>(row, '.bim-vis'), m.visible !== false);
+        setText(q(row, '.bim-name'), String(m.name));
+        const edits = Number(m.edits ?? 0);
+        setText(q(row, '.bim-meta'), m.exists === false ? t('file missing') : edits ? `${edits} ${t('unsaved')}` : String(m.id));
+        setClass(row, 'is-dirty', edits > 0);
+        setClass(row, 'is-missing', m.exists === false);
+        setDisabled(q<HTMLButtonElement>(row, '[data-a="save"]'), edits === 0);
+        setDisabled(q<HTMLButtonElement>(row, '[data-a="discard"]'), edits === 0);
+        row.title = String(m.path);
+      }, (m) => String(m.id));
+
+      const look = section('Selected model');
+      const opacity = numberCtl('Opacity (0.1 to 1)', 1, () => { if (selected) void bim.call('PATCH', `models/${encodeURIComponent(selected)}`, { opacity: opacity.get() ?? 1 }); });
+      const rename = textField('Name', '', (v) => { if (selected && v.trim()) void bim.call('PATCH', `models/${encodeURIComponent(selected)}`, { name: v.trim() }); });
+      look.body.append(rename.el, opacity.el);
+
+      const geo = section('Georeferencing');
+      const crs = textField('Coordinate system (EPSG code)', '');
+      const east = numberCtl('Eastings', 0), north = numberCtl('Northings', 0), height = numberCtl('Orthogonal height', 0);
+      const gstat = readout('Stored');
+      const gnote = note();
+      geo.body.append(gstat.el, crs.el, east.el, north.el, height.el, gnote.el, buttons(button('Write georeferencing', () => void writeGeo(), 'primary')));
+
+      let selected = '';
+      const paintSel = (): void => {
+        for (const row of Array.from(list.children) as HTMLElement[]) setClass(row, 'is-on', row.dataset.id === selected);
+        const m = bim.model(selected);
+        for (const c of [rename.input, opacity.input, crs.input, east.input, north.input, height.input]) (c as HTMLInputElement).disabled = !m;
+        if (m) { rename.set(String(m.name)); opacity.set(Number(m.opacity ?? 1)); }
+      };
+
+      async function loadGeo(): Promise<void> {
+        if (!selected) return;
+        const r = await guard(async () => req<Json>('GET', bim.url(`models/${encodeURIComponent(selected)}/georef`)));
+        if (!r) return;
+        if (!r.supported) { gstat.set(String(r.message ?? '')); return; }
+        const mc = r.map_conversion as Json | null, c = r.crs as Json | null;
+        gstat.set(mc ? `${c?.Name ?? '?'} · E ${mc.Eastings} N ${mc.Northings} H ${mc.OrthogonalHeight}` : t('none'));
+        if (c?.Name) crs.set(String(c.Name));
+        if (mc) { east.set(Number(mc.Eastings ?? 0)); north.set(Number(mc.Northings ?? 0)); height.set(Number(mc.OrthogonalHeight ?? 0)); }
+      }
+
+      async function writeGeo(): Promise<void> {
+        if (!selected) return;
+        const ok = await bim.edit(selected, { op: 'georef', crs: { Name: crs.get() }, map_conversion: { Eastings: east.get() ?? 0, Northings: north.get() ?? 0, OrthogonalHeight: height.get() ?? 0 } });
+        gnote.set(ok ? t('Georeferencing written; save the model to keep it.') : '', !ok);
+        if (ok) void loadGeo();
+      }
+
+      const paint = (): void => {
+        const w = bim.worker;
+        const ready = !!w?.available;
+        wline.set(w ? String(w.message ?? '') : t('Checking the BIM worker...'), !!w && !ready && !w.installing);
+        setClass(install, 'is-off', ready || !!w?.installing);
+        setClass(worker.root, 'is-ready', ready);
+        const models = bim.models();
+        empty.set(models.length ? '' : t('No models yet. Add an IFC file to federate it here.'));
+        render(models);
+        if (selected && !bim.model(selected)) selected = '';
+        if (!selected && models.length) { selected = String(models[0].id); void loadGeo(); }
+        paintSel();
+      };
+      body.append(worker.root, fed.root, look.root, geo.root);
+      bim.onChange(paint);
+      paint();
+      void bim.workerStatus();
+      return { show: () => { void bim.workerStatus(); paint(); } };
+    },
+  };
+}

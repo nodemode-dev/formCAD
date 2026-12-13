@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Coordinate area · v0.35.0 (p16/, styles/p16.css, ui/titlebar-tools.ts, ui/home.ts, ui/file-dialogs.ts, ui/icons.ts, io/events.ts, canvas/media.ts, styles/tokens.css)
+
+One studio, `bim`, with area tabs in its stage bar; each later area adds a tab to `AREAS` in `p16/store.ts` rather than a new studio. The pack follows Electronics (p14b): a stage bar mounted once into the stage, panels registered with the dock, a MutationObserver on `data-workspace`, and a 3D layer added to the shared viewport. A BIM document switches the studio picker to BIM once per document.
+
+`ModelLayer` draws one mesh per federated model with vertex colours from the IFC styles; picking raycasts the visible meshes and maps the face index to its element by a binary search over each element's first triangle, so no per-element objects exist. Selection repaints only the picked element's vertex colours from a kept copy. The layer listens to its own pointer down and up on the viewport canvas and ignores drags, so orbiting never picks.
+
+Lists (models, tree, properties, topics) go through `keyedList` in `p16/kit.ts`: rows are created once per key, updated in place and moved only when the order changes, so a refresh after an edit touches the changed text nodes only. Every list and note has a fixed height, and controls are disabled rather than hidden, so nothing below moves when an element is picked (checked at 4x CPU and network throttling: the next panel header moved 0 px).
+
 ## The dock's Properties panel shows · v0.35.0 (styles/part.css)
 
 The dock's Properties panel body takes the class `pp` for its rows and fields, and the Part studio's floating feature pane (`<aside class="pp">` in `part/feature-editor.ts`) used the same class for its own positioned, hidden-until-open box, so `.pp { visibility: hidden }` in `part.css` hid the dock panel's whole body. The two box rules are scoped to `aside.pp` now; the shared `pp-*` row and field rules stay shared. The strict xfail on the browser test that recolours a line from the panel is gone.

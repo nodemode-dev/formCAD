@@ -25,6 +25,8 @@ export interface TopoJobEvent { type: 'topojob'; id: string; job?: string; study
 
 export interface PcbJobEvent { type: 'pcbjob'; id: string; command?: string; state?: string; phase?: string; progress?: number; message?: string; [key: string]: unknown }
 
+export interface BimWorkerEvent { type: 'bimworker'; available?: boolean; installing?: boolean; progress?: number; message?: string; version?: string | null; [key: string]: unknown }
+
 export interface WindowEvent { type: 'window'; request: 'state' | 'capture'; rid: string; target?: 'auto' | '3d' | '2d'; size?: number; [key: string]: unknown }
 
 export type ConsentEvent =
@@ -35,12 +37,12 @@ export type ConsentEvent =
 
 export interface AgentTrafficEvent { type: 'agenttraffic'; source: 'outside' | 'tab'; client: string; name: string; title: string; ok: boolean; ms: number; at: number; note?: string }
 
-export type EngineEvent =DocEvent | DocsEvent | SysvarEvent | KernelEvent | JobEvent | GraphEvent | MeshJobEvent | MotionEvent | CamEvent | AdditiveEvent | SimJobEvent | TopoJobEvent | PcbJobEvent | WindowEvent | ConsentEvent | AgentTrafficEvent;
+export type EngineEvent =DocEvent | DocsEvent | SysvarEvent | KernelEvent | JobEvent | GraphEvent | MeshJobEvent | MotionEvent | CamEvent | AdditiveEvent | SimJobEvent | TopoJobEvent | PcbJobEvent | BimWorkerEvent | WindowEvent | ConsentEvent | AgentTrafficEvent;
 export type EventType = EngineEvent['type'];
 export type EventOf<T extends EventType> = Extract<EngineEvent, { type: T }>;
 export type LinkState = 'idle' | 'connecting' | 'open' | 'closed';
 
-const EVENT_TYPES: ReadonlySet<string> = new Set(['doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob', 'window', 'consent', 'agenttraffic']);
+const EVENT_TYPES: ReadonlySet<string> = new Set(['doc', 'docs', 'sysvar', 'kernel', 'job', 'graph', 'meshjob', 'motion', 'cam', 'additivejob', 'simjob', 'topojob', 'pcbjob', 'bimworker', 'window', 'consent', 'agenttraffic']);
 const BACKOFF_MIN = 500;
 const BACKOFF_MAX = 10000;
 

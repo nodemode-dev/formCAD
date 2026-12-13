@@ -33,6 +33,8 @@ export const MEDIA = {
   boardSubstrate: [31, 107, 58, 1] as Rgba,
   boardParts: [43, 47, 54, 1] as Rgba,
   ecadFallback: [136, 136, 136, 1] as Rgba,
+  bimSelect: [255, 138, 61, 1] as Rgba,
+  bimElement: [199, 201, 207, 1] as Rgba,
   analysisOk: [34, 197, 94, 1] as Rgba,
   analysisWarn: [251, 191, 36, 1] as Rgba,
   analysisDanger: [239, 68, 68, 1] as Rgba,

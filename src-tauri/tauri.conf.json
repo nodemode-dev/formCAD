@@ -46,7 +46,8 @@
     },
     "fileAssociations": [
       { "ext": ["fcad"], "name": "FormCAD Project", "description": "FormCAD project", "role": "Editor", "mimeType": "application/x-formcad" },
-      { "ext": ["dxf"], "name": "DXF Drawing", "description": "DXF drawing FormCAD can open", "role": "Viewer" }
+      { "ext": ["dxf"], "name": "DXF Drawing", "description": "DXF drawing FormCAD can open", "role": "Viewer" },
+      { "ext": ["ifc", "ifczip"], "name": "IFC Model", "description": "IFC building model FormCAD can open in its BIM studio", "role": "Viewer" }
     ],
     "createUpdaterArtifacts": false
   }

@@ -28,6 +28,7 @@ import './p13/register';
 import './p14a/register';
 import './p14b/register';
 import './p15/register';
+import './p16/register';
 import './an1/register';
 import './render/register';
 import './agent-dock';

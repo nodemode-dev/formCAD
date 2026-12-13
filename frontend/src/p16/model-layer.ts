@@ -1,0 +1,192 @@
+import * as THREE from 'three';
+import { tokenHex } from '../canvas/ink';
+import { MEDIA } from '../canvas/media';
+import { buffer, req } from '../u8/net';
+import type { ViewLayer } from '../view3d/layer';
+import type { Vec3 } from '../view3d/types';
+import type { Viewport3D } from '../view3d/viewport';
+import { bim, type Json, type Pick } from './store';
+
+const MAGIC = 0x4d494246;
+
+interface Element { id: number; guid: string; cls: string }
+
+interface Part {
+  mesh: THREE.Mesh;
+  key: string;
+  t0: Uint32Array;
+  tn: Uint32Array;
+  base: Float32Array;
+  idx: Uint32Array;
+  elements: Element[];
+  min: Vec3;
+  max: Vec3;
+}
+
+function decode(buf: ArrayBuffer): { pos: Float32Array; idx: Uint32Array; t0: Uint32Array; tn: Uint32Array; col: Float32Array } {
+  const head = new Uint32Array(buf, 0, 10);
+  if (head[0] !== MAGIC || head[1] !== 1) throw new Error('The model mesh has the wrong header.');
+  const [nv, nt, ne] = [head[2], head[3], head[4]];
+  return {
+    pos: new Float32Array(buf.slice(head[5], head[5] + nv * 12)),
+    idx: new Uint32Array(buf.slice(head[6], head[6] + nt * 12)),
+    t0: new Uint32Array(buf.slice(head[7], head[7] + ne * 4)),
+    tn: new Uint32Array(buf.slice(head[8], head[8] + ne * 4)),
+    col: new Float32Array(buf.slice(head[9], head[9] + ne * 16)),
+  };
+}
+
+export class ModelLayer implements ViewLayer {
+  readonly group = new THREE.Group();
+  readonly parts = new Map<string, Part>();
+  private box: { min: Vec3; max: Vec3 } | null = null;
+  private selected: Pick | null = null;
+  private pickColour = new THREE.Color();
+  private loading = new Set<string>();
+  private down: { x: number; y: number; t: number } | null = null;
+  private readonly ray = new THREE.Raycaster();
+
+  constructor(private readonly vp: Viewport3D) {
+    this.group.visible = false;
+    this.palette();
+    vp.canvas.addEventListener('pointerdown', (e) => { if (this.group.visible && e.button === 0) this.down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    vp.canvas.addEventListener('pointerup', (e) => {
+      const d = this.down;
+      this.down = null;
+      if (!d || !this.group.visible || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || performance.now() - d.t > 700) return;
+      const r = vp.canvas.getBoundingClientRect();
+      bim.setPick(this.pickAt(e.clientX - r.left, e.clientY - r.top));
+    });
+  }
+
+  bounds(): { min: Vec3; max: Vec3 } | null { return this.group.visible ? this.box : null; }
+
+  palette(): void { this.pickColour.setHex(tokenHex('--bim-select', MEDIA.bimSelect, document.body)); }
+
+  setShown(on: boolean): void { if (this.group.visible !== on) { this.group.visible = on; this.vp.invalidate(); } }
+
+  async sync(models: Json[], force = false): Promise<void> {
+    const want = new Set(models.map((m) => String(m.id)));
+    for (const [id, p] of this.parts) {
+      if (!want.has(id)) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); this.parts.delete(id); }
+    }
+    await Promise.all(models.map((m) => this.load(m, force)));
+    for (const m of models) {
+      const p = this.parts.get(String(m.id));
+      if (!p) continue;
+      p.mesh.visible = m.visible !== false;
+      const mat = p.mesh.material as THREE.MeshLambertMaterial;
+      const op = Number(m.opacity ?? 1);
+      const transparent = op < 0.999;
+      if (mat.opacity !== op || mat.transparent !== transparent) { mat.opacity = op; mat.transparent = transparent; mat.depthWrite = !transparent; mat.needsUpdate = true; }
+    }
+    this.measure();
+    this.vp.invalidate();
+  }
+
+  private async load(m: Json, force: boolean): Promise<void> {
+    const id = String(m.id);
+    const cur = this.parts.get(id);
+    if (this.loading.has(id) || m.exists === false) return;
+    this.loading.add(id);
+    try {
+      const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements`));
+      const key = String(els.key ?? '');
+      if (cur && !force && cur.key === key) return;
+      const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh`));
+      if (!buf) return;
+      const d = decode(buf);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
+      geo.setIndex(new THREE.BufferAttribute(d.idx, 1));
+      const base = new Float32Array((d.pos.length / 3) * 3);
+      const fallback = new THREE.Color().setHex(tokenHex('--bim-element', MEDIA.bimElement, document.body));
+      for (let e = 0; e < d.t0.length; e++) {
+        const c = d.col.subarray(e * 4, e * 4 + 3);
+        const r = c[0] || fallback.r, g = c[1] || fallback.g, b = c[2] || fallback.b;
+        for (let t = d.t0[e]; t < d.t0[e] + d.tn[e]; t++) for (let k = 0; k < 3; k++) { const v = d.idx[t * 3 + k]; base[v * 3] = r; base[v * 3 + 1] = g; base[v * 3 + 2] = b; }
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(base.slice(), 3));
+      geo.computeVertexNormals();
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox ?? new THREE.Box3();
+      const mesh = cur?.mesh ?? new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+      if (cur) { cur.mesh.geometry.dispose(); cur.mesh.geometry = geo; } else this.group.add(mesh);
+      mesh.userData.model = id;
+      const elements = ((els.elements ?? []) as Json[]).map((x) => ({ id: Number(x.id), guid: String(x.guid), cls: String(x.class) }));
+      this.parts.set(id, { mesh, key, t0: d.t0, tn: d.tn, base, idx: d.idx, elements, min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] });
+      if (this.selected?.model === id) this.paintSelection(this.selected, true);
+    } finally {
+      this.loading.delete(id);
+    }
+  }
+
+  private measure(): void {
+    let min: Vec3 | null = null, max: Vec3 | null = null;
+    for (const p of this.parts.values()) {
+      if (!p.mesh.visible || !p.elements.length) continue;
+      min = min ? [Math.min(min[0], p.min[0]), Math.min(min[1], p.min[1]), Math.min(min[2], p.min[2])] : [...p.min];
+      max = max ? [Math.max(max[0], p.max[0]), Math.max(max[1], p.max[1]), Math.max(max[2], p.max[2])] : [...p.max];
+    }
+    this.box = min && max ? { min, max } : null;
+  }
+
+  pickAt(px: number, py: number): Pick | null {
+    const { origin, direction } = this.vp.rayAt(px, py);
+    this.ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+    const hits = this.ray.intersectObjects([...this.parts.values()].filter((p) => p.mesh.visible).map((p) => p.mesh), false);
+    const hit = hits[0];
+    if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) return null;
+    const part = this.parts.get(String(hit.object.userData.model));
+    if (!part) return null;
+    const f = hit.faceIndex;
+    let lo = 0, hi = part.t0.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (part.t0[mid] <= f) lo = mid; else hi = mid - 1; }
+    const el = part.elements[lo];
+    return el ? { model: String(hit.object.userData.model), id: el.id, guid: el.guid, cls: el.cls } : null;
+  }
+
+  select(p: Pick | null): void {
+    if (this.selected) this.paintSelection(this.selected, false);
+    this.selected = p;
+    if (p) this.paintSelection(p, true);
+    this.vp.invalidate();
+  }
+
+  private paintSelection(p: Pick, on: boolean): void {
+    const part = this.parts.get(p.model);
+    if (!part) return;
+    const e = part.elements.findIndex((x) => x.id === p.id);
+    if (e < 0) return;
+    const col = part.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const arr = col.array as Float32Array;
+    for (let t = part.t0[e]; t < part.t0[e] + part.tn[e]; t++) {
+      for (let k = 0; k < 3; k++) {
+        const v = part.idx[t * 3 + k];
+        if (on) { arr[v * 3] = this.pickColour.r; arr[v * 3 + 1] = this.pickColour.g; arr[v * 3 + 2] = this.pickColour.b; }
+        else { arr[v * 3] = part.base[v * 3]; arr[v * 3 + 1] = part.base[v * 3 + 1]; arr[v * 3 + 2] = part.base[v * 3 + 2]; }
+      }
+    }
+    col.needsUpdate = true;
+  }
+
+  focus(p: Pick): void {
+    const part = this.parts.get(p.model);
+    if (!part) return;
+    const e = part.elements.findIndex((x) => x.id === p.id);
+    if (e < 0) return;
+    const pos = part.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (let t = part.t0[e]; t < part.t0[e] + part.tn[e]; t++) for (let k = 0; k < 3; k++) {
+      const v = part.idx[t * 3 + k];
+      const xyz = [pos.getX(v), pos.getY(v), pos.getZ(v)];
+      for (let a = 0; a < 3; a++) { min[a] = Math.min(min[a], xyz[a]); max[a] = Math.max(max[a], xyz[a]); }
+    }
+    if (Number.isFinite(min[0])) this.vp.rig.fitBox(min, max, true);
+  }
+
+  dispose(): void {
+    for (const p of this.parts.values()) { p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); }
+    this.parts.clear();
+  }
+}
