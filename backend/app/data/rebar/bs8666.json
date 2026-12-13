@@ -1,0 +1,13 @@
+{
+ "id": "bs8666",
+ "name": "BS 8666:2020 shape code numbering",
+ "status": "partial",
+ "note": "Only the shape classes FormCAD recognises are mapped; every other bent shape is scheduled as the catch-all code. Codes are numbers only, checked against the published standard before more are added.",
+ "classes": {
+  "straight": "00",
+  "one_right_angle": "11",
+  "two_right_angles": "21",
+  "closed_rectangle": "51",
+  "other": "99"
+ }
+}

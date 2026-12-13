@@ -283,9 +283,19 @@ def tools() -> list:
             return _result(local.json_of("GET", base))
         if what == "quantities":
             return _result(local.json_of("GET", base + "/quantities"))
+        if what == "materials":
+            return _result(local.json_of("GET", base + "/materials"))
+        if what == "map":
+            return _result(local.json_of("POST", base + "/materials", body=vals))
+        if what == "factors":
+            from urllib.parse import urlencode
+
+            return _result(local.json_of("GET", "/api/lca/search?" + urlencode({k: vals[k] for k in ("q", "source", "unit", "limit") if k in vals})))
+        if what == "import":
+            return _result(local.json_of("POST", "/api/lca/import", body=vals))
         if what in ("settings", "gbxml", "energy", "lifecycle"):
             return _result(local.json_of("POST", base + "/" + what, body=vals))
-        raise OpError("what is list, settings, gbxml, energy, lifecycle or quantities.")
+        raise OpError("what is list, settings, gbxml, energy, lifecycle, quantities, materials, map, factors or import.")
 
     def t_team(a):
         doc = _doc(a)
@@ -373,8 +383,8 @@ def tools() -> list:
         ("systems_edit", "Building services in the BIM project, in millimetres; flows are m³/s for ducts and l/s for pipes. what 'list' returns the systems browser; 'system' ({name, type supply|return|exhaust|heating|chilled|domestic|drainage|sprinkler}); 'run' ({kind duct|pipe, system, path [[x,y,z],...], flow, shape round|rect, d, w, h, dn}); 'size' ({id, rate Pa/m, aspect, vmax m/s}) sizes a run from its flow; 'calc' ({kind round|rect|pipe, flow, rate, aspect, vmax}) sizes without a run; 'equipment' ({kind, system, at, size, name}); 'ifc' ({path, link}) writes IFC 4.3 services and links them into Coordinate for clash checks.",
          _obj({"what": {"type": "string", "enum": ["list", "system", "run", "equipment", "size", "calc", "ifc"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Edit building services", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_systems),
-        ("perform_edit", "Building performance. what 'list' returns the thermal model summary, whether EnergyPlus was found, and the last energy and life cycle results; 'settings' ({lat, lon, postcode, weather .epw path, energyplus path}); 'gbxml' ({path .xml}) writes gbXML 7.03; 'energy' ({weather, heating, cooling}) runs an annual EnergyPlus simulation when EnergyPlus is installed (it takes up to a few minutes); 'lifecycle' ({path}) applies the owner's factor table (CSV with material, unit m3|m2|kg, factor, density) to the model quantities; 'quantities' lists them. Report figures from the results, never estimates.",
-         _obj({"what": {"type": "string", "enum": ["list", "settings", "gbxml", "energy", "lifecycle", "quantities"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("perform_edit", "Building performance. what 'list' returns the thermal model summary, whether EnergyPlus was found, and the last energy and life cycle results; 'settings' ({lat, lon, postcode, weather .epw path, energyplus path}); 'gbxml' ({path .xml}) writes gbXML 7.03; 'energy' ({weather, heating, cooling}) runs an annual EnergyPlus simulation when EnergyPlus is installed (it takes up to a few minutes); 'materials' lists the model's materials with their mapped factor and suggestions; 'factors' ({q, source oekobaudat|clf|openepd, unit}) searches the factor library; 'map' ({material, factor id or null}) sets a material's factor; 'import' ({path, kind clf|openepd}) adds the CLF baselines spreadsheet or openEPD declarations the user downloaded; 'lifecycle' ({path optional}) gives A1-A3 kg CO2e from the mapped factors, with the owner's own CSV table (material, unit m3|m2|kg, factor, density) winning where given; 'quantities' lists the quantities. Report figures from the results with their sources, never estimates.",
+         _obj({"what": {"type": "string", "enum": ["list", "settings", "gbxml", "energy", "lifecycle", "quantities", "materials", "map", "factors", "import"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Analyse performance", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_perform),
         ("team_edit", "Shared BIM projects on the owner's own network. what 'status' shows users and reservations; 'join' ({url, token, user}) links this project to a team server (a project token is a secret: only use one the user gave); 'sync' pulls other people's changes; 'reserve' and 'release' ({ids}) hold elements so others cannot change them; 'leave' unlinks. Edits to elements another user reserved are refused.",
          _obj({"what": {"type": "string", "enum": ["status", "join", "sync", "reserve", "release", "leave"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),

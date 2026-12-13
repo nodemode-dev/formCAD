@@ -14,7 +14,7 @@ The BIM studio is one workspace with an area per kind of building task, chosen f
 | Site | LAS and survey-point clouds (LAZ and E57 with optional readers), surfaces with breaklines, contours, elevation bands, slope arrows, line, arc and spiral alignments with stations and profiles, corridors, pads, ponds and swales with cut and fill, storm and sanitary networks with rule checks, rain runs, least-cost routes, LandXML 1.2 in and out, IFC 4.3 terrain and alignment export | v0.41.0 |
 | Concept | masses, push and pull of tops and side faces into wings and notches, make building, sun by place and time with ground shadows and studies, scenes with styles stepped as a presentation, white model, trees, people and cars, guides, stroke cleanup with suggestions, tileable materials from photos, COLLADA export | v0.42.0 |
 | Systems | supply, return, exhaust, water, drainage and sprinkler systems, round and rectangular ducts, pipes, equipment, equal-friction and velocity sizing, systems browser, IFC 4.3 services export linked for clash checks | v0.43.0 |
-| Perform | thermal zones from spaces or slabs, gbXML 7.03 export, annual EnergyPlus runs reported in the panel (EnergyPlus installed separately), life cycle figures from your own factor table | v0.43.0 |
+| Perform | thermal zones from spaces or slabs, gbXML 7.03 export, annual EnergyPlus runs reported in the panel (EnergyPlus installed separately), embodied carbon (A1 to A3) from the bundled ÖKOBAUDAT generic datasets, imported CLF baselines and openEPD declarations, or your own factor table | v0.44.0 |
 | Team | host a project on your own network, join with an address and token, live building edits, element reservations that refuse other users | v0.43.0 |
 
 ## Where to start

@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.43.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.44.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -409,7 +409,7 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Main commands.** `bconnect`, `brebarmesh`, `bnc1`; columns and beams through `bcolumn` and `bbeam` with a profile name. Agents: `steel_edit`.
 
-**Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes follow the common two-digit scheme for the five shapes above; others are 99. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
+**Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes use the BS 8666:2020 numbering for the five shapes above; others are 99, and the schedule says the code list is partial. Shape code lists are data files in `backend/app/data/rebar/`, one per standard, so a fuller BS 8666 list or a US bend-type list can be added once checked against the published standard. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
 
 ### 25.8 Site
 
@@ -443,13 +443,13 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 ### 25.11 Perform
 
-**What it does.** Building performance from the model. Spaces become thermal zones (or, without spaces, the slabs of each storey with the storey height); their outlines give the walls, floors and roofs, with windows and doors from the walls they sit in. gbXML 7.03 export writes the campus, storeys, spaces, surfaces, openings and constructions, and validates against the published 7.03 schema. With EnergyPlus installed (9.6 or newer, from its publisher, separately), an annual run writes the same model as an EnergyPlus input with ideal loads, office occupancy, lighting and equipment, runs it with a weather file and reports site energy, energy per floor area, heating, cooling and end uses back into the panel. Life cycle figures multiply the model's quantities (wall, slab and roof volumes and areas, frame volumes) by your own factor table.
+**What it does.** Building performance from the model. Spaces become thermal zones (or, without spaces, the slabs of each storey with the storey height); their outlines give the walls, floors and roofs, with windows and doors from the walls they sit in. gbXML 7.03 export writes the campus, storeys, spaces, surfaces, openings and constructions, and validates against the published 7.03 schema. With EnergyPlus installed (9.6 or newer, from its publisher, separately), an annual run writes the same model as an EnergyPlus input with ideal loads, office occupancy, lighting and equipment, runs it with a weather file and reports site energy, energy per floor area, heating, cooling and end uses back into the panel. Life cycle figures give embodied carbon (GWP-total, modules A1 to A3, kg CO2e) from the model's quantities per material (wall, slab and roof volumes and areas, frame volumes). Each material takes a factor from the library: FormCAD ships 481 generic datasets of ÖKOBAUDAT (release OBD_2024_III, European, EN 15804+A2), and you can import the Carbon Leadership Forum's North American Material Baselines spreadsheet (download it from the CLF site, then Import CLF baselines) and openEPD declarations, for example exported from EC3. The panel suggests factors for each material and searches the library; your own CSV table wins over the library for the materials it lists. Results name every source used.
 
 **How to start.** Pick the Perform tab. Set the latitude, longitude and postcode, then export gbXML or run a year. FormCAD looks for EnergyPlus on the path, in its usual install folders, or at the path in `FORMCAD_ENERGYPLUS`, and lists the weather files that come with it.
 
 **Main commands.** `bgbxml`. Agents: `perform_edit`.
 
-**Limits.** Constructions are one default set (insulated concrete walls and roof, double glazing); interior walls and floors are adiabatic; HVAC is ideal loads, not a designed system. FormCAD does not ship EnergyPlus. Life cycle uses only tables you supply; no factor database comes with FormCAD.
+**Limits.** Constructions are one default set (insulated concrete walls and roof, double glazing); interior walls and floors are adiabatic; HVAC is ideal loads, not a designed system. FormCAD does not ship EnergyPlus. Life cycle covers A1 to A3 only; ÖKOBAUDAT values are German and European averages and CLF values North American, so pick the source that matches where the building is. The EC3 live lookup is not built: EC3's API needs a professional account, so its declarations come in as openEPD files. Values per kg need a density; ÖKOBAUDAT datasets carry one where published.
 
 ### 25.12 Teamwork
 
