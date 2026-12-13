@@ -17,6 +17,7 @@ import ifcopenshell.geom
 import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 
+import bim_build
 import bim_exchange
 
 MODELS: dict = {}
@@ -324,12 +325,15 @@ def add_proxy(params: dict) -> dict:
     body = next((c for c in f.by_type("IfcGeometricRepresentationSubContext") if c.ContextIdentifier == "Body"), None) or (f.by_type("IfcGeometricRepresentationContext") or [None])[0]
     if body is None:
         raise ValueError("The model has no geometric context to put a body in.")
-    e = ifcopenshell.api.root.create_entity(f, ifc_class="IfcBuildingElementProxy", name=str(params.get("name") or "FormCAD body"))
+    cls = str(params.get("ifc_class") or "IfcBuildingElementProxy")
+    if cls not in bim_build.ALLOWED or cls in ("IfcSpace",):
+        raise ValueError("FormCAD places %s here; %s is not one of them." % (", ".join(sorted(bim_build.ALLOWED - {"IfcSpace"})), cls))
+    e = ifcopenshell.api.root.create_entity(f, ifc_class=cls, name=str(params.get("name") or "FormCAD body"))
     ifcopenshell.api.geometry.edit_object_placement(f, product=e)
     rep = ifcopenshell.api.geometry.add_mesh_representation(f, context=body, vertices=[(verts * 0.001).tolist()], faces=[faces.tolist()], force_faceted_brep=f.schema == "IFC2X3")
     ifcopenshell.api.geometry.assign_representation(f, product=e, representation=rep)
     storeys = f.by_type("IfcBuildingStorey")
-    target = f.by_id(int(params["storey"])) if params.get("storey") else (storeys[0] if storeys else None)
+    target = entity(m, params["storey"]) if params.get("storey") else (storeys[0] if storeys else None)
     if target is not None:
         ifcopenshell.api.spatial.assign_container(f, relating_structure=target, products=[e])
     for name, values in (params.get("psets") or {}).items():
@@ -352,7 +356,7 @@ def placement(params: dict) -> dict:
 METHODS = {
     "open": open_model, "create": create, "close": close, "summary": lambda p: model(p) and summary(str(p.get("model"))),
     "tree": tree, "props": props, "set_props": set_props, "set_attr": set_attr, "delete": delete, "copy": copy, "save": save,
-    "geometry": geometry, "add_proxy": add_proxy, "placement": placement,
+    "geometry": geometry, "add_proxy": add_proxy, "placement": placement, "build_ifc": bim_build.build_ifc,
     "georef_read": lambda p: bim_exchange.georef_read(model(p)["file"]), "georef_write": lambda p: bim_exchange.georef_write(model(p), p),
     "ids_check": lambda p: bim_exchange.ids_check(model(p), p), "bcf_read": bim_exchange.bcf_read, "bcf_write": bim_exchange.bcf_write,
 }

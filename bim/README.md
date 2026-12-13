@@ -15,7 +15,8 @@ The BIM worker of FormCAD, a separate program like the kernel and mesher workers
 | `delete`, `copy` | `model`, `ids` | the elements removed or made |
 | `save` | `model`, `path` (`.ifc` or `.ifczip`, written through a `.part` file) | `path`, `bytes` |
 | `geometry` | `model`, `out` (an `.npz` path), `ids` (optional) | counts and `bbox`; the file holds `verts` (float64, mm, world), `tris`, `vstart`, `tstart`, `ids`, `guids`, `classes`, `colours` |
-| `add_proxy` | `model`, `name`, `mesh` (`verts` in mm, `tris`), `psets`, `storey` | the new `IfcBuildingElementProxy` |
+| `add_proxy` | `model`, `name`, `mesh` (`verts` in mm, `tris`), `psets`, `storey`, `ifc_class` (default `IfcBuildingElementProxy`) | the new element |
+| `build_ifc` | `out`, `schema`, `mvd` (`reference` or `design`), `mapping` (`classes`, `predefined`, `rename`), `project`, `storeys`, `elements` (each with its `geometry`: `wall`, `extrude`, `profile` or `mesh`, in mm) | `path`, `bytes`, `counts`, `elements`, `openings`, `mvd` |
 | `placement` | `model`, `id` | the element's placement matrix |
 | `georef_read`, `georef_write` | `model`, `crs`, `map_conversion` | map conversion and projected coordinate system (IFC4 and later) |
 | `ids_check` | `model`, `ids_path`, `bcf_out` (optional), `author` | per specification: applicable, passed, failed, failing elements; a BCF of the failures when asked |

@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW2 v0.36.0 build_ifc and typed placement
+
+- `bim_build.build_ifc` writes a whole IFC file from the engine's building record. The representation helpers of IfcOpenShell (`add_wall_representation`, `add_slab_representation`, `add_profile_representation`, `add_mesh_representation`) take lengths in metres and convert to the file's unit, while `edit_object_placement` with `is_si=False` takes the file's unit; the first export passed millimetres to both and came out a thousand times too large. `SI = 0.001` marks every helper call; profile entities made directly stay in millimetres.
+- The model view is written into the file header's description (`ViewDefinition [ReferenceView_V1.2]` and the like); in 0.9 the header is `file.header`, not `file.wrapped_data.header`.
+- `add_proxy` takes `ifc_class` from the allowed list, so a library object can be placed into an opened model as an `IfcFurniture` or another typed element; a storey is named by step id or GlobalId.
+
 ## BW1 v0.35.0 the worker exists
 
 - A fourth program beside the engine, the kernel and the mesher. IfcOpenShell's wheel bundles GPL geometry plugins and bcf-client is GPL-3.0, so the worker is a GPL program run as a separate process and published from formai-binaries as `bim-gpl-<release>-<triple>`; the engine never imports it.

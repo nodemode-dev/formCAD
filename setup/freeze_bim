@@ -11,7 +11,7 @@ pyinstaller --noconfirm --clean --onedir --name formcad-bim \
   --distpath dist --workpath build --specpath build \
   --paths "$src/bim" \
   --collect-all ifcopenshell --collect-all ifctester --collect-all bcf --collect-all ifcdiff --collect-all ifcclash --collect-all ifccsv \
-  --hidden-import bim_methods --hidden-import bim_exchange \
+  --hidden-import bim_methods --hidden-import bim_exchange --hidden-import bim_build \
   --exclude-module tkinter --exclude-module ifctester.web \
   "$src/bim/formcad_bim.py"
 bin="dist/formcad-bim/formcad-bim${ext}"
