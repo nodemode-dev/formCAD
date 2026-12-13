@@ -1,5 +1,6 @@
 import type { ConsentRequest } from '../dock/adapter';
 import { token, type DocSummary, type KernelStatus } from './api';
+import { socketUrl, windowKeyReady } from './window-key';
 import type { AgentsChoice, AgentsHeadless, AgentsProfile } from './api-agents';
 
 export interface DocEvent { type: 'doc'; id: string; rev: number; [key: string]: unknown }
@@ -57,7 +58,11 @@ export class EventsClient {
   connect(): void {
     this.wanted = true;
     if (this.socket || this.timer !== undefined) return;
-    this.open();
+    this.timer = -1;
+    void windowKeyReady().then(() => {
+      this.timer = undefined;
+      if (this.wanted && !this.socket) this.open();
+    });
   }
 
   close(): void {
@@ -96,7 +101,7 @@ export class EventsClient {
   private url(): string {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const tok = token();
-    return `${scheme}://${location.host}/api/events${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
+    return socketUrl(`${scheme}://${location.host}/api/events${tok ? `?token=${encodeURIComponent(tok)}` : ''}`);
   }
 
   private open(): void {

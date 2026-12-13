@@ -323,7 +323,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 24. Limits that apply everywhere
 
-- Every file path is validated; outputs get their extension forced. Every route needs the session token.
+- Every file path is validated; outputs get their extension forced. Every route needs the session token, and every `/api` route but `/api/health` also needs the window key, which only the FormCAD window holds; outside agents reach the engine through `/mcp`.
 - Every job that computes has caps checked before it starts, and Cancel where it runs long.
 - Where data would need a standards table, FormCAD ships a formula or an empty table you fill, never a copy of a table.
 - Numbers from first-version solvers and estimates are labelled in the interface. Treat them as guidance; verify what matters by your own means.

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The window key · v0.35.0 (io/window-key.ts, main.ts, io/events.ts, io/terminal-api.ts, io/api-agents.ts)
+
+`io/window-key.ts`, imported first in `main.ts`, takes the window key the desktop shell injects (`window.__FORMCAD_WINDOW_KEY`, deleted once read), or reuses the one kept in `sessionStorage` after asking `GET /api/window/key` whether it still holds, or claims one with `POST /api/window/key`. It then wraps `window.fetch` so every same-origin request carries `X-FormCAD-Window-Key`, waiting for the key first; this covers the twenty-odd modules that call the engine without changing any of them. The two websockets add `?key=` through `socketUrl`, and the event stream opens only once the key is settled. `io/api-agents.ts` lost its own claim, retry and `X-FormCAD-Window` header: the wrapper sends the one key. A second page run from source gets no key, so the engine refuses its requests and says why.
+
 ## Interface size chips at 150 % · v0.33.0 (styles/settings.css)
 
 At 150 % the six preset chips wrapped into two rows inside the control column. They keep one row now: narrower side padding inside this control only and no wrapping of a chip's text. Checked in headless Chromium at 75 % and 150 %: the control stays inside its group and no chip text is clipped.

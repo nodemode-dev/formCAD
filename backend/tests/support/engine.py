@@ -1,5 +1,6 @@
 HOST = "http://127.0.0.1:8290"
 HEADER = "X-FormCAD-Token"
+WINDOW_HEADER = "X-FormCAD-Window-Key"
 
 
 class Refused(AssertionError):
@@ -10,15 +11,18 @@ class Refused(AssertionError):
 
 
 class Engine:
-    def __init__(self, client, token: str) -> None:
+    def __init__(self, client, token: str, window: str = "") -> None:
         self.client = client
         self.token = token
+        self.window = window
 
-    def raw(self, method: str, path: str, token: str | None = "", **kw):
+    def raw(self, method: str, path: str, token: str | None = "", window: bool = True, **kw):
         headers = dict(kw.pop("headers", None) or {})
         given = self.token if token == "" else token
         if given is not None:
             headers[HEADER] = given
+        if window and token == "" and self.window:
+            headers.setdefault(WINDOW_HEADER, self.window)
         return self.client.request(method, path, headers=headers, **kw)
 
     def call(self, method: str, path: str, **kw):

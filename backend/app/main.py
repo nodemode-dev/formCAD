@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import config, guard, runtime
+from app.core import config, guard, runtime, window_key
 from app.routers.events import hub
 from app.services import kernel, terminal
 
@@ -147,6 +147,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if open_docs else None,
     )
+    app.add_middleware(window_key.WindowKeyGuard)
     app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
     app.add_middleware(guard.Guard, origins=config.allowed_origins())
     register(app)

@@ -1,3 +1,4 @@
+import './io/window-key';
 import { startScale } from './ui/interface-size';
 import { startApp } from './app';
 import './ui/shell-part1';

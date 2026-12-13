@@ -76,11 +76,11 @@ def fixtures() -> Path:
 def engine():
     from fastapi.testclient import TestClient
 
-    from app.core import guard
+    from app.core import guard, window_key
     from app.main import app
 
     with TestClient(app, base_url=HOST) as client:
-        yield Engine(client, guard.TOKEN)
+        yield Engine(client, guard.TOKEN, window_key.KEY)
 
 
 @pytest.fixture()

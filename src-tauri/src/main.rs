@@ -360,8 +360,10 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 let pattern = regex::Regex::new(r"http://127\.0\.0\.1:(\d+)").unwrap();
                 let key_pattern = regex::Regex::new(r"formcad-window-key: ([A-Za-z0-9_-]{32,})").unwrap();
+                let token_pattern = regex::Regex::new(r"formcad-session-token: ([A-Za-z0-9_-]{32,})").unwrap();
                 let mut port: Option<u16> = None;
                 let mut key: Option<String> = None;
+                let mut session: Option<String> = None;
                 while let Some(event) = rx.recv().await {
                     let text = match event {
                         CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
@@ -370,6 +372,9 @@ fn main() {
                     };
                     if key.is_none() {
                         key = key_pattern.captures(&text).map(|c| c[1].to_string());
+                    }
+                    if session.is_none() {
+                        session = token_pattern.captures(&text).map(|c| c[1].to_string());
                     }
                     if let Some(found) = pattern.captures(&text).and_then(|c| c[1].parse::<u16>().ok()) {
                         port = Some(found);
@@ -400,9 +405,10 @@ fn main() {
                             .inner_size(width, height)
                             .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
                             .disable_drag_drop_handler()
-                            .initialization_script(match &key {
-                                Some(value) => format!("if (window.location.origin === {url:?}) {{ window.__FORMCAD_TOKEN = {value:?}; }}"),
-                                None => String::new(),
+                            .initialization_script(match (&session, &key) {
+                                (Some(token), Some(value)) => format!("if (window.location.origin === {url:?}) {{ window.__FORMCAD_TOKEN = {token:?}; window.__FORMCAD_WINDOW_KEY = {value:?}; }}"),
+                                (Some(token), None) => format!("if (window.location.origin === {url:?}) {{ window.__FORMCAD_TOKEN = {token:?}; }}"),
+                                _ => String::new(),
                             })
                             .on_navigation({
                                 let handle = handle.clone();

@@ -42,9 +42,18 @@ def test_health_answers_without_a_session_key(engine):
     assert reply.status_code == 200 and reply.json()["ok"] is True
 
 
-def test_the_session_key_written_to_the_data_folder_opens_window_routes(engine, data_dir, doc):
+def test_the_session_key_written_to_the_data_folder_reaches_mcp_but_no_window_route(engine, data_dir, doc):
     key = (data_dir / "session.token").read_text(encoding="utf-8").strip()
     reply = engine.raw("GET", doc.url("/state"), token=key)
+    assert reply.status_code == 403 and "/mcp" in reply.json()["detail"]
+    reply = engine.raw("POST", "/api/docs", token=key, json={"name": "outside"})
+    assert reply.status_code == 403
+    reply = engine.raw("POST", "/mcp", token=key, json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+    assert reply.status_code == 200
+
+
+def test_the_window_key_opens_window_routes(engine, doc):
+    reply = engine.raw("GET", doc.url("/state"))
     assert reply.status_code == 200 and reply.json()["prompt"] == "Command:"
 
 
@@ -146,7 +155,7 @@ def test_the_event_stream_refuses_a_socket_without_the_key(engine):
 
 
 def test_the_event_stream_with_the_key_announces_a_new_document(engine, docs):
-    with engine.client.websocket_connect("/api/events?token=" + engine.token, headers=LOCAL) as socket:
+    with engine.client.websocket_connect("/api/events?token=" + engine.token + "&key=" + engine.window, headers=LOCAL) as socket:
         made = docs()
         for _ in range(20):
             message = socket.receive_json()

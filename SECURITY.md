@@ -75,14 +75,20 @@ started by you:
 Nothing else is sent. A request from FormCAD to any other address is a
 vulnerability, and so is any of the three happening without you asking for it.
 
-## Who holds the session key
+## Who holds the session key and the window key
 
-The engine makes one key at each start. The desktop app's own window receives it
-from the app, never from a page the engine serves. Started for a browser
-(`./formCAD serve`), the engine gives the key to the first page that loads and to no
-later one. Agents and the command line read it from `session.token` in the data
-folder, a file only your user can read. A second page, another user of the computer
-or a web site getting a working key is a vulnerability.
+The engine makes two keys at each start. The session key goes into `session.token`
+in the data folder, a file only your user can read; outside agents use it, and with
+it alone they reach `/mcp` and nothing else, so every change they ask for meets the
+permission question. The window key opens the rest of the engine: every `/api` route
+except `/api/health` and the key's own route. The desktop app's own window receives
+both keys from the app, never from a page the engine serves. Started for a browser
+(`./formCAD serve` or the dev build), the engine gives the window key to the first
+page that asks and to no later one (a reload of that page keeps it); a second page is
+told the engine already has its window. Macros and agent tabs carry their own scoped
+keys, and the command line runs its own engine. A second page, an outside agent,
+another user of the computer or a web site getting a working window key is a
+vulnerability.
 
 `FORMCAD_HOST` set to anything but loopback makes the engine listen beyond this
 computer and prints a warning at start. It still answers only requests whose Host is
