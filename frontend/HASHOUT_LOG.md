@@ -10,6 +10,8 @@ One studio, `bim`, with area tabs in its stage bar; each later area adds a tab t
 
 Lists (models, tree, properties, topics) go through `keyedList` in `p16/kit.ts`: rows are created once per key, updated in place and moved only when the order changes, so a refresh after an edit touches the changed text nodes only. Every list and note has a fixed height, and controls are disabled rather than hidden, so nothing below moves when an element is picked (checked at 4x CPU and network throttling: the next panel header moved 0 px).
 
+The dock shows every registered panel in every studio and sorts unknown panels by `order` (10000 plus it). The BIM panels first had orders 0 to 3, which put them above Properties and Layers in the Drafting studio and pushed the Properties colour control out of a test's reach; they now take 60 to 63, after the Part studio's panels (44 to 51).
+
 ## The dock's Properties panel shows · v0.35.0 (styles/part.css)
 
 The dock's Properties panel body takes the class `pp` for its rows and fields, and the Part studio's floating feature pane (`<aside class="pp">` in `part/feature-editor.ts`) used the same class for its own positioned, hidden-until-open box, so `.pp { visibility: hidden }` in `part.css` hid the dock panel's whole body. The two box rules are scoped to `aside.pp` now; the shared `pp-*` row and field rules stay shared. The strict xfail on the browser test that recolours a line from the panel is gone.

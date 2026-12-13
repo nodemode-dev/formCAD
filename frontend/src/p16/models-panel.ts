@@ -16,7 +16,7 @@ export async function addModel(path?: string | null): Promise<void> {
 
 export function modelsPanel(): DockPanel {
   return {
-    id: 'bimmodels', label: 'BIM models', icon: 'bim', order: 0,
+    id: 'bimmodels', label: 'BIM models', icon: 'bim', order: 60,
     build(body) {
       body.classList.add('bim-panel');
       const worker = section('BIM worker');

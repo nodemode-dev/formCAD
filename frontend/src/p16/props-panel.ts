@@ -18,7 +18,7 @@ function parse(raw: string, old: unknown): unknown {
 
 export function propsPanel(): DockPanel {
   return {
-    id: 'bimprops', label: 'IFC properties', icon: 'properties', order: 2,
+    id: 'bimprops', label: 'IFC properties', icon: 'properties', order: 62,
     build(body) {
       body.classList.add('bim-panel');
       const head = section('Element');

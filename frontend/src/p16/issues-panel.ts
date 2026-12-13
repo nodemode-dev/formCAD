@@ -37,7 +37,7 @@ function goTo(cam: Json): void {
 
 export function issuesPanel(): DockPanel {
   return {
-    id: 'bimissues', label: 'Issues and checks', icon: 'issue', order: 3,
+    id: 'bimissues', label: 'Issues and checks', icon: 'issue', order: 63,
     build(body) {
       body.classList.add('bim-panel');
       const bcf = section('BCF topics');

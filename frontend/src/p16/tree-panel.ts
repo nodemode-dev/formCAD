@@ -20,7 +20,7 @@ function flatten(node: Json, depth: number, out: Line[], filter: string): void {
 
 export function treePanel(): DockPanel {
   return {
-    id: 'bimtree', label: 'Model tree', icon: 'layers', order: 1,
+    id: 'bimtree', label: 'Model tree', icon: 'layers', order: 61,
     build(body) {
       body.classList.add('bim-panel');
       const which = selectCtl('Model', [], () => { model = which.get(); void load(); });
