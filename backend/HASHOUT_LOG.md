@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Release 12 keeps polyline arcs · v0.35.0 (app/interchange/dxf_write.py)
+
+R12 has no LWPOLYLINE, and the writer used to turn one into a 3D POLYLINE through `r12_fallback`, which has no bulges, so arcs became chords and widths were lost. An R12 export now writes it as a 2D POLYLINE (`w_polyline2d`): flags 1 and 128 as on the light polyline, elevation on the POLYLINE, and per VERTEX the bulge (42) and start and end widths (40, 41) when set; a constant width goes on the POLYLINE's default widths. `dxf_read.r_polyline` already reads 2D polylines with bulges and widths, so the round trip keeps them. The `lwpolyline` branch in `r12_fallback` was removed. The strict xfail on the R12 bulge test is gone.
+
 ## Exact areas for regions, hatches and bulged polylines · v0.35.0 (app/doc/measure.py)
 
 `loops_measure` measured each loop on a polygon of 64 chords per arc, so a circle region came out 0.04 percent small. It now takes each loop's area and length from its bulged vertices with `polygon_measure`, and keeps the sampled polygon only to decide which loop lies inside which. `polygon_measure` took its sign from the straight chords alone, so a loop of two half arcs (chords cancel) came out negative; it now returns the size of the signed sum of the chord area and the arc segments, which is the area whatever the direction. The strict xfail on the circle-region test is gone.
