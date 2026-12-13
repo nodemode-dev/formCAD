@@ -38,6 +38,9 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
         if e["kind"] in M.HOSTED and M.visible(h, e):
             hosted.setdefault(e["host"], []).append(e)
     ext = G._ends(h)
+    from app.building import steel
+
+    drilled = steel.holes(h) if any(c["kind"] == "connection" for c in h["elements"].values()) else {}
     elements = []
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         if not M.visible(h, e) or e["kind"] == "mass":
@@ -60,7 +63,7 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
 
             q = rooms.measure(h, e)
             rec["psets"] = {**rec["psets"], "FormCAD_Space": {"NetFloorArea_m2": q["area_m2"], "Volume_m3": q["volume_m3"]}}
-        elif e["kind"] == "column" and abs(e.get("rotation", 0.0)) < 360:
+        elif e["kind"] == "column" and abs(e.get("rotation", 0.0)) < 360 and not drilled.get(e["id"]):
             rec["geometry"] = {"type": "profile", "profile": e["profile"], "at": e["at"], "z": z, "depth": M.top_z(h, e, e["height"]) - z, "rotation": e.get("rotation", 0.0)}
         else:
             rec["geometry"] = {"type": "mesh", **_mesh(G.element_solid(h, e, ext, hosted))}

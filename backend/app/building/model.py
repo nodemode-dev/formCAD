@@ -6,12 +6,12 @@ HEADER = "BUILDING"
 MAX_ELEMENTS = 20000
 MAX_STOREYS = 120
 MAX_POINTS = 2000
-KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform")
+KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar")
 STATUS = ("new", "existing", "demolish", "temporary")
 ROOFS = ("flat", "single", "hip")
 PROFILES = ("rect", "circle", "i")
 HOSTED = ("door", "window")
-KEPT = ("expr", "history")
+KEPT = ("expr", "history", "seq")
 LIMIT = 1.0e7
 
 
@@ -186,6 +186,13 @@ def _common(h: dict, raw: dict, out: dict) -> dict:
 
 
 def _profile(raw) -> dict:
+    if isinstance(raw, str) or (isinstance(raw, dict) and raw.get("name") and "w" not in raw):
+        from app.building import steel
+
+        try:
+            return steel.profile(raw if isinstance(raw, str) else raw["name"])
+        except steel.SteelError as err:
+            raise BuildingError(str(err))
     p = raw or {"kind": "rect", "w": 300, "d": 300}
     kind = str(p.get("kind") or "rect")
     if kind not in PROFILES:
@@ -243,12 +250,15 @@ def normalise(h: dict, raw: dict) -> dict:
         e["profile"] = _profile(raw.get("profile"))
         e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 1, 1e5)
         e["rotation"] = num(raw.get("rotation", 0.0), "rotation", -360, 360)
-        e["material"] = str(raw.get("material") or "Concrete")[:60]
+        e["material"] = str(raw.get("material") or ("Steel" if e["profile"].get("name") else "Concrete"))[:60]
+        e["grade"] = str(raw.get("grade") or "S355")[:20]
     elif kind == "beam":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
         e["z"] = num(raw.get("z", storey(h, e["storey"])["height"]), "z")
+        e["z2"] = num(raw.get("z2", e["z"]), "z2")
         e["profile"] = _profile(raw.get("profile") or {"kind": "rect", "w": 200, "d": 400})
         e["material"] = str(raw.get("material") or "Steel")[:60]
+        e["grade"] = str(raw.get("grade") or "S355")[:20]
     elif kind == "stair":
         e["start"] = pt(raw.get("start"), "start")
         e["direction"] = num(raw.get("direction", 0.0), "direction", -360, 360)
@@ -277,6 +287,14 @@ def normalise(h: dict, raw: dict) -> dict:
         e["sill"] = 0.0 if kind == "door" else num(raw.get("sill", 900), "sill", 0, host["height"] - e["height"])
         e["at"] = min(max(num(raw.get("at", length / 2), "at", 0.0, length), e["width"] / 2), length - e["width"] / 2)
         e["swing"] = str(raw.get("swing") or "left") if kind == "door" else ""
+    elif kind == "connection":
+        from app.building import steel
+
+        steel.norm_connection(h, raw, e)
+    elif kind == "rebar":
+        from app.building import steel
+
+        steel.norm_rebar(h, raw, e)
     elif kind == "object":
         e["definition"] = str(raw.get("definition") or "")
         if e["definition"] not in h["objects"] and e["definition"] not in starter_names():
@@ -304,7 +322,7 @@ def starter_names() -> tuple:
     return tuple(objects.STARTER)
 
 
-PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F"}
+PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F", "connection": "CN", "rebar": "RB"}
 
 
 def add(h: dict, raw: dict) -> dict:

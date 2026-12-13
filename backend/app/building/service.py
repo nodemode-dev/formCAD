@@ -11,17 +11,17 @@ MODEL_ID = "B"
 _cache: dict = {}
 
 
-def key(h: dict, mode: str, storey: str, kinds) -> str:
-    raw = json.dumps({"e": h["elements"], "s": h["storeys"], "o": h["options"], "obj": {k: v.get("graph", {}).get("name") for k, v in (h.get("objects") or {}).items()}, "m": mode, "st": storey, "k": sorted(kinds or [])}, sort_keys=True, default=str)
+def key(h: dict, mode: str, storey: str, kinds, upto: int = 0) -> str:
+    raw = json.dumps({"e": h["elements"], "s": h["storeys"], "o": h["options"], "obj": {k: v.get("graph", {}).get("name") for k, v in (h.get("objects") or {}).items()}, "m": mode, "st": storey, "k": sorted(kinds or []), "u": upto}, sort_keys=True, default=str)
     return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
-def arrays(doc_id: str, h: dict, mode: str = "material", storey: str = "", kinds=None) -> tuple:
-    k = key(h, mode, storey, kinds)
+def arrays(doc_id: str, h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0) -> tuple:
+    k = key(h, mode, storey, kinds, upto)
     hit = _cache.get(doc_id)
     if hit and hit[0] == k:
         return k, hit[1]
-    parts = G.build(h, mode, storey, kinds)
+    parts = G.build(h, mode, storey, kinds, upto)
     arr = G.arrays(parts, numbers(h))
     _cache[doc_id] = (k, arr)
     return k, arr
@@ -38,7 +38,7 @@ def has_geometry(h: dict) -> bool:
 def summary(h: dict) -> dict:
     els = []
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        row = {k: e.get(k) for k in ("id", "kind", "name", "storey", "status", "host", "option", "external", "classification")}
+        row = {k: e.get(k) for k in ("id", "kind", "name", "storey", "status", "host", "option", "external", "classification", "seq")}
         if e["kind"] == "space":
             row.update(rooms.measure(h, e), number=e.get("number"))
         if e["kind"] == "wall":

@@ -564,6 +564,48 @@ def _marker(mk: dict, box: list, scale: float) -> list:
     return out
 
 
+def member(h: dict, eid: str, scale: float) -> list:
+    from app.building import steel
+
+    e = h["elements"].get(eid)
+    if e is None or e["kind"] not in ("column", "beam"):
+        raise DrawingError("A shop drawing shows a column or a beam.")
+    p = e["profile"]
+    a, b = steel.axis(h, e)
+    L = float(np.linalg.norm(b - a))
+    d, w = p["d"], p["w"]
+    prims = []
+    gap = 25.0 * scale
+    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [[0, 0], [L, 0], [L, d], [0, d]]})
+    if p["kind"] == "i":
+        for y in (p["tf"], d - p["tf"]):
+            prims.append({"k": "pl", "L": "A-BEYOND", "e": eid, "pts": [[0, y], [L, y]]})
+    y0 = -gap - w
+    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [[0, y0], [L, y0], [L, y0 + w], [0, y0 + w]]})
+    if p["kind"] == "i":
+        for y in (y0 + w / 2.0 - p["tw"] / 2.0, y0 + w / 2.0 + p["tw"] / 2.0):
+            prims.append({"k": "pl", "L": "A-OVHD", "e": eid, "pts": [[0, y], [L, y]]})
+    xs = []
+    for hole in steel.holes(h).get(eid, []):
+        x, y, face = steel.local_hole(h, e, hole)
+        r = hole["d"] / 2.0
+        if face in ("o", "u"):
+            prims.append({"k": "c", "L": "A-DOOR", "e": eid, "c": [x, y0 + y], "r": r})
+        else:
+            prims.append({"k": "c", "L": "A-DOOR", "e": eid, "c": [x, y], "r": r})
+        xs.append(round(x, 1))
+    marks = sorted(set(xs))
+    chain = [0.0] + marks + [L]
+    for p0, p1 in zip(chain, chain[1:]):
+        if p1 - p0 > 0.5:
+            prims += _dim([p0, y0], [p1, y0], [0, -1], 8.0 * scale, scale)
+    prims += _dim([0, d], [L, d], [0, 1], 10.0 * scale, scale, text="%d" % round(L))
+    cat = steel.catalogue().get(p.get("name", ""), {})
+    mass = round(cat.get("mass", steel.area({**p, "r": 0.0}) * 1e-6 * steel.DENSITY) * L / 1000.0, 1)
+    prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 22.0 * scale], "s": "%s  %s  L=%d  %s  %.1f kg  %d holes" % (eid, p.get("name") or p["kind"], round(L), e.get("grade", "S355"), mass, len(xs)), "h": 3.5, "al": "bl"})
+    return prims
+
+
 SCHEDULES = {
     "door": (("Mark", 18), ("Storey", 26), ("Wall", 16), ("Width", 18), ("Height", 18), ("Swing", 16), ("Status", 22)),
     "window": (("Mark", 18), ("Storey", 26), ("Wall", 16), ("Width", 18), ("Height", 18), ("Sill", 16), ("Status", 22)),

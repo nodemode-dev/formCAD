@@ -211,17 +211,17 @@ def remove_model(doc_id: str, mid: str) -> dict:
     return out
 
 
-def _native(doc, h: dict, mode: str, storey: str, kinds: str):
+def _native(doc, h: dict, mode: str, storey: str, kinds: str, upto: int = 0):
     hb = bmodel.header(doc.drawing)
-    key, arrays = bservice.arrays(doc.id, hb, mode if mode in ("material", "renovation") else "material", storey, [k for k in kinds.split(",") if k] if kinds else None)
+    key, arrays = bservice.arrays(doc.id, hb, mode if mode in ("material", "renovation") else "material", storey, [k for k in kinds.split(",") if k] if kinds else None, max(0, int(upto)))
     return key, arrays, h["origin"] or [0.0, 0.0, 0.0]
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/mesh")
-def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "") -> Response:
+def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0) -> Response:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
-            _key, arrays, origin = _native(doc, h, mode, storey, kinds)
+            _key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
             return federation.encode(arrays, origin)
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
@@ -233,10 +233,10 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/elements")
-def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "") -> dict:
+def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0) -> dict:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
-            key, arrays, origin = _native(doc, h, mode, storey, kinds)
+            key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
             return {"model": mid, "key": key, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, origin)}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)

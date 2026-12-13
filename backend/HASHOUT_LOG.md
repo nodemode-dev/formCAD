@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The BIM studio, Steel area · v0.40.0 (app/building/steel.py, app/building/model.py, app/building/geometry.py, app/building/export.py, app/building/drawings.py, app/building/sheets.py, app/routers/steel.py, app/routers/bim.py, app/cmd/commands/steel.py)
+
+Steel is two new element kinds, `connection` and `rebar`, plus catalogue profiles on the existing columns and beams; no parallel member kind. A profile given by name is expanded from the catalogue into its dimensions and keeps the name, so edits keep working through the old `_profile` path. The catalogue holds the standard IPE, HEA and HEB dimensions (depth, width, web, flange, root radius) and a few hollow sections; mass per metre is computed from the section area at 7850 kg/m3 rather than typed, and a user's own profiles are read from `profiles.json` in the data folder.
+
+Beams now have `z2` for the top at the end and are built in a member frame (axis t, side = z x t, up = t x side) instead of three rotations, which gives sloped rafters the same section orientation as level beams. `steel.axis` and `steel.frame` are the one definition of a member's line used by geometry, joints, holes, NC1, shop drawings and the analytical model.
+
+Connections: an end plate sits on the column face that looks toward the beam (flange or flange tips by orientation), with its bolt grid centred on the beam end height; its bolt positions, moved back by the plate thickness, become holes in the column flange. Holes are derived, never stored: `steel.holes` recomputes them from connections, and columns and beams subtract them when any connection exists, so moving a beam moves its holes. Copy to similar joints and rules walk `steel.joints` (beam ends within a column's half depth plus the beam depth) and add the connection where none exists yet.
+
+NC1: the ST block in the published order (order, drawing, phase, piece, grade, quantity, profile, profile code, length, height, flange width, flange thickness, web thickness, radius, mass per metre, paint surface, four end cuts, four text lines), a BO block of holes with face, x along the member, y across the face, diameter and depth, then EN. Faces: o and u for the flanges by the member's up direction, v and h for the web sides; y on a flange is measured from the flange edge on the minus-side, on a web from the bottom. `parse_nc1` and `from_local` invert it; the exit check wrote the portal frame's files and found every hole back at its model position within 0.001 mm. Plates are written with code B, length = plate height, holes on face v.
+
+Rebar: bars are 3D polylines; a mesh is two bar sets clipped to the slab outline inset by the cover (pyclipper), the second layer raised by one diameter. Bars are drawn as eight-sided tubes concatenated into one raw mesh, not booleans, so a slab of a few hundred bars stays fast. The bending schedule groups bars by shape code and length; a bar over the 12 m stock length gets (pieces - 1) laps of 40 diameters added. Mass per metre is d^2 / 162.
+
+The mesh routes take `upto`: elements with an erection number above it are left out, elements without one always show; the cache key includes it.
+
+`member` and `bending` view types put shop drawings and the bending schedule through the Sheets machinery; a member view picks the smallest standard scale at which the member fits 260 mm.
+
 ## The BIM studio, Review and Takeoff areas · v0.39.0 (app/review/, app/routers/review.py, app/core/outputs.py)
 
 A review lives in the header `REVIEW` of the BIM project: sets (path, kind, pages with size in mm, label, scale and how it was set), markups, punch items, voice notes, takeoff items. All sheet coordinates are millimetres from the page's top-left corner, the frame the page image is drawn in, so the window converts a click with one division.

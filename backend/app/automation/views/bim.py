@@ -198,6 +198,31 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "/export", body={"path": str(vals.get("path") or "")}))
         raise OpError("what is list, item, edit, count, model or export.")
 
+    def t_steel(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/building/steel/" % doc.id
+        if what == "profiles":
+            return _result(local.json_of("GET", "/api/steel/profiles"))
+        if what == "connection":
+            return _result(local.json_of("POST", base + "connections", body=vals))
+        if what == "rule":
+            return _result(local.json_of("POST", base + "rule", body=vals))
+        if what == "mesh":
+            return _result(local.json_of("POST", base + "mesh", body=vals))
+        if what == "schedule":
+            return _result(local.json_of("GET", base + "schedule"))
+        if what == "schedule_export":
+            return _result(local.json_of("POST", base + "schedule/export", body={"path": str(vals.get("path") or "")}))
+        if what == "nc1":
+            return _result(local.json_of("POST", base + "nc1", body={"folder": str(vals.get("folder") or ""), "ids": [str(x) for x in vals.get("ids") or []]}))
+        if what == "sequence":
+            return _result(local.json_of("POST", base + "sequence"))
+        if what == "analytical":
+            return _result(local.json_of("GET", base + "analytical"))
+        raise OpError("what is profiles, connection, rule, mesh, schedule, schedule_export, nc1, sequence or analytical.")
+
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -257,4 +282,7 @@ def tools() -> list:
         ("takeoff_edit", "Quantity takeoff in the BIM project. what 'item' ({kind length|area|count, name, set, page, pts in sheet mm, unit_cost, labour, waste %, mark, assembly}); 'edit' ({id, ...}); 'count' ({set, page, box [x0,y0,x1,y1] around one symbol, name}) counts that symbol on every page; 'model' replaces the model items with quantities from the building; 'export' ({path .csv or .xlsx}); 'list' returns items, quantities and the total. Calibrate a sheet with review_edit first.",
          _obj({"what": {"type": "string", "enum": ["list", "item", "edit", "count", "model", "export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Take off quantities", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_takeoff),
+        ("steel_edit", "Steel and rebar in the building. Columns and beams take a catalogue profile by name (profile 'HEA300'; beams take z and z2 for a sloped member). what 'profiles' lists the catalogue; 'connection' ({type endplate|baseplate|fin, members [column, beam], end, bolts {rows, cols, d, pitch, gauge}, plate {t, w, h}, weld}); 'rule' ({like: a connection id} or {template}, optional column_profile and beam_profile prefixes) places that connection on every matching column-beam joint; 'mesh' ({slab, spacing, diameter, cover, layer bottom|top}); 'schedule' (bending schedule with shape codes, cover check and congestion); 'schedule_export' ({path}); 'nc1' ({folder, ids}) writes one DSTV NC1 file per member and plate; 'sequence' numbers the erection order; 'analytical' returns nodes and members.",
+         _obj({"what": {"type": "string", "enum": ["profiles", "connection", "rule", "mesh", "schedule", "schedule_export", "nc1", "sequence", "analytical"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit steel and rebar", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_steel),
     ]

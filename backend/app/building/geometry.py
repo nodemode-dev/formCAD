@@ -10,10 +10,12 @@ KIND_COLOUR = {
     "wall": (0.86, 0.84, 0.80), "slab": (0.62, 0.64, 0.68), "roof": (0.58, 0.30, 0.26), "column": (0.70, 0.66, 0.60), "beam": (0.55, 0.58, 0.64),
     "stair": (0.74, 0.70, 0.64), "railing": (0.40, 0.42, 0.46), "curtain": (0.55, 0.72, 0.86), "door": (0.55, 0.40, 0.28), "window": (0.60, 0.78, 0.92),
     "space": (0.48, 0.70, 0.52), "mass": (0.78, 0.74, 0.92), "object": (0.82, 0.70, 0.52), "freeform": (0.80, 0.80, 0.84),
+    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22),
 }
 STATUS_COLOUR = {"new": (0.86, 0.30, 0.25), "existing": (0.62, 0.62, 0.62), "demolish": (0.95, 0.80, 0.20), "temporary": (0.30, 0.55, 0.90)}
 IFC = {"wall": "IfcWall", "slab": "IfcSlab", "roof": "IfcRoof", "column": "IfcColumn", "beam": "IfcBeam", "stair": "IfcStair", "railing": "IfcRailing",
-       "curtain": "IfcCurtainWall", "door": "IfcDoor", "window": "IfcWindow", "space": "IfcSpace", "mass": "IfcBuildingElementProxy", "object": "IfcFurniture", "freeform": "IfcBuildingElementProxy"}
+       "curtain": "IfcCurtainWall", "door": "IfcDoor", "window": "IfcWindow", "space": "IfcSpace", "mass": "IfcBuildingElementProxy", "object": "IfcFurniture", "freeform": "IfcBuildingElementProxy",
+       "connection": "IfcPlate", "rebar": "IfcReinforcingBar"}
 
 
 def axis_points(e: dict) -> list:
@@ -212,6 +214,36 @@ def _curtain(h: dict, e: dict):
     return parts
 
 
+def _rebar(e: dict):
+    r = e["diameter"] / 2.0
+    k = 8
+    ang = np.linspace(0.0, 2.0 * math.pi, k, endpoint=False)
+    verts, tris = [], []
+    n = 0
+    for bar in e["bars"]:
+        pts = np.asarray(bar, float)
+        for a, b in zip(pts, pts[1:]):
+            t = b - a
+            L = float(np.linalg.norm(t))
+            if L < 1e-6:
+                continue
+            t /= L
+            x = np.cross([0.0, 0.0, 1.0], t)
+            if np.linalg.norm(x) < 1e-9:
+                x = np.array([1.0, 0.0, 0.0])
+            x /= np.linalg.norm(x)
+            y = np.cross(t, x)
+            ring = np.array([np.cos(q) * x * r + np.sin(q) * y * r for q in ang])
+            verts.append(np.vstack([a + ring, b + ring]))
+            for i in range(k):
+                j = (i + 1) % k
+                tris += [[n + i, n + j, n + k + j], [n + i, n + k + j, n + k + i]]
+            n += 2 * k
+    if not verts:
+        return ("raw", np.zeros((0, 3)), np.zeros((0, 3), np.uint32))
+    return ("raw", np.vstack(verts), np.asarray(tris, np.uint32))
+
+
 def element_solid(h: dict, e: dict, ext: dict, hosted: dict):
     k = e["kind"]
     z = M.base_z(h, e)
@@ -229,15 +261,30 @@ def element_solid(h: dict, e: dict, ext: dict, hosted: dict):
         return _prism([tuple(p) for p in e["outline"]], z, z + e["height"])
     if k == "roof":
         return _roof(h, e)
-    if k == "column":
-        top = M.top_z(h, e, e["height"])
-        sec = _profile_section(e["profile"]).rotate(e["rotation"])
-        return sec.extrude(top - z).translate([e["at"][0], e["at"][1], z])
-    if k == "beam":
-        a, b = np.asarray(e["start"], float), np.asarray(e["end"], float)
-        L = float(np.linalg.norm(b - a))
-        body = _profile_section(e["profile"]).rotate(90.0).extrude(L).rotate([0.0, 90.0, 0.0]).rotate([0.0, 0.0, math.degrees(math.atan2(*(b - a)[::-1]))])
-        return body.translate([a[0], a[1], z + e["z"] - e["profile"]["d"] / 2.0])
+    if k in ("column", "beam"):
+        from app.building import steel
+
+        if k == "column":
+            top = M.top_z(h, e, e["height"])
+            body = _profile_section(e["profile"]).rotate(e["rotation"]).extrude(top - z).translate([e["at"][0], e["at"][1], z])
+        else:
+            a, t, side, up = steel.frame(h, e)
+            L = float(np.linalg.norm(np.subtract(*steel.axis(h, e)[::-1])))
+            m = np.eye(4)
+            m[0:3, 0], m[0:3, 1], m[0:3, 2], m[0:3, 3] = side, up, t, a
+            body = _profile_section(e["profile"]).extrude(L).transform(m[0:3, :])
+        hl = steel.holes(h).get(e["id"]) if any(c["kind"] == "connection" for c in h["elements"].values()) else None
+        if hl:
+            cut = steel.hole_cutters(h, e, hl)
+            if cut is not None:
+                body = body - cut
+        return body
+    if k == "connection":
+        from app.building import steel
+
+        return steel.connection_solid(h, e)
+    if k == "rebar":
+        return _rebar(e)
     if k == "stair":
         return _stair(h, e)
     if k == "railing":
@@ -269,7 +316,7 @@ def colour(e: dict, mode: str) -> tuple:
     return KIND_COLOUR.get(e["kind"], (0.8, 0.8, 0.8))
 
 
-def build(h: dict, mode: str = "material", storey: str = "", kinds=None) -> list:
+def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0) -> list:
     hosted = {}
     for e in h["elements"].values():
         if e["kind"] in M.HOSTED and M.visible(h, e):
@@ -277,7 +324,7 @@ def build(h: dict, mode: str = "material", storey: str = "", kinds=None) -> list
     ext = _ends(h)
     out = []
     for e in sorted(h["elements"].values(), key=lambda x: (x["kind"], x["id"])):
-        if not M.visible(h, e) or (storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds):
+        if not M.visible(h, e) or (storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds) or (upto and e.get("seq") and e["seq"] > upto):
             continue
         s = element_solid(h, e, ext, hosted)
         if isinstance(s, tuple):

@@ -17,7 +17,7 @@ from app.doc.model import Drawing, layout_space
 
 SCHEMA = 1
 HEADER = "SHEETS"
-TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist")
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending")
 SIDES = ("north", "south", "east", "west")
 DETAILS = ("auto", "coarse", "medium", "fine")
 SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
@@ -124,6 +124,21 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
             raise SheetError("An elevation looks from north, south, east or west.")
         out["label"] = str(v.get("label") or (old or {}).get("label") or _label(S))[:3]
         out["name"] = out["name"] or "%s elevation" % out["side"].capitalize()
+    elif t == "member":
+        eid = str(v.get("element") or "")
+        el = h["elements"].get(eid)
+        if el is None or el["kind"] not in ("column", "beam"):
+            raise SheetError("A shop drawing names a column or a beam.")
+        out["element"] = eid
+        if "scale" not in raw and not old:
+            from app.building import steel
+
+            a, b = steel.axis(h, el)
+            span = float(math.dist(a, b)) + 60.0 * 20
+            out["scale"] = next((s for s in SCALES if s >= 10 and span / s <= 260.0), SCALES[-1])
+        out["name"] = out["name"] or "%s %s" % (eid, el["profile"].get("name") or "")
+    elif t == "bending":
+        out["name"] = out["name"] or "Bending schedule"
     elif t == "axon":
         out["azimuth"] = M.num(v.get("azimuth", 225.0), "azimuth", -360, 360)
         out["altitude"] = M.num(v.get("altitude", 30.0), "altitude", 5, 85)
@@ -245,6 +260,14 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
     if v["type"] == "elevation":
         p0, p1, depth = D.elevation_line(h, v["side"])
         return D.section(h, p0, p1, depth, s, opts, False)
+    if v["type"] == "member":
+        return D.member(h, v["element"], s)
+    if v["type"] == "bending":
+        from app.building import steel
+
+        bs = steel.bending_schedule(h)
+        return _table_prims({"columns": ["Member", "Bar mark", "Size", "No.", "Length m", "Shape", "Total m", "kg"], "widths": [20, 26, 12, 10, 22, 14, 20, 18],
+                             "rows": [[r["member"], r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"]] for r in bs["rows"]] + [["", "Total", "", "", "", "", bs["total_m"], bs["mass_kg"]]]})
     if v["type"] == "axon":
         return D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
     if v["type"] == "schedule":
@@ -563,7 +586,7 @@ def _view_title(pen, x: float, y: float, w: float, num: int, v: dict) -> None:
     pen.add(Circle(center=[x + r, y + r + 1.0, 0.0], radius=r), {"L": "A-ANNO-TEXT"})
     _text(pen, [x + r, y + r + 1.0], str(num), 3.0, "mc")
     _text(pen, [x + 2 * r + 3.0, y + r + 2.0], v["name"], 3.5, "bl")
-    if v["type"] not in ("schedule", "drawlist"):
+    if v["type"] not in ("schedule", "drawlist", "bending"):
         _text(pen, [x + 2 * r + 3.0, y + 1.0], "1:%d" % v["scale"], 2.5, "bl")
     _line(pen, [x + 2 * r + 2.0, y + r + 1.0], [x + max(w, 60.0), y + r + 1.0], "A-ANNO-TEXT")
 
@@ -596,7 +619,7 @@ def compose(h: dict, S: dict, sheet_ids: list | None = None) -> Document:
         first = False
         space = layout_space(lname)
         pen = _Pen(d, space, h, S["rules"])
-        scales = sorted({S["views"][p["view"]]["scale"] for p in sheet["views"] if p["view"] in S["views"] and S["views"][p["view"]]["type"] not in ("schedule", "drawlist")})
+        scales = sorted({S["views"][p["view"]]["scale"] for p in sheet["views"] if p["view"] in S["views"] and S["views"][p["view"]]["type"] not in ("schedule", "drawlist", "bending")})
         _title_block(pen, h, S, sheet, w, hgt, ", ".join("1:%d" % s for s in scales) or "As shown")
         sizes = []
         for p in sheet["views"]:
