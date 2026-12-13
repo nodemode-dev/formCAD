@@ -44,6 +44,8 @@ The project's own building lives beside the federated models as the model `B`. `
 
 Give columns and beams a catalogue profile by name (`steel_edit` with `profiles` lists them); a rafter is a beam with `z` and `z2`. Add one connection, check it, then `rule` with `like` to copy it to the other matching joints. `mesh` reinforces a slab; `schedule` returns the bending schedule with the cover check, whose total should match the model's bar length. `nc1` writes one file per member and plate; say that the files should be checked on the fabricator's machine before cutting.
 
+Site work goes through `site_edit`, in millimetres. Make the ground first (`cloud` then `surface` with `cloud`, or `surface` with a point file), then alignments with their `profile`, then corridors, pads, networks and analysis. Read `profile` back to confirm stations and grades, and `volume` after each pad. `check` reports network rule failures; a rain run and a route are drawn in the Site model. Exchange with `landxml_export` and `landxml_import`; `ifc_export` with `link` puts the IFC 4.3 terrain and alignments into Coordinate for IDS checks. LAZ and E57 need optional readers the user installs.
+
 ## Order of work
 
 Query the tree, then the props of the elements you mean, then edit by GlobalId, then re-read the props to confirm, then save only when the person asked for the file to change. Quantity sets (`Qto_`) are computed and refused as edits. An element deleted and saved cannot come back by undo.
