@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff, Steel, Site and Concept areas.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff, Steel, Site, Concept, Systems and Perform areas, and teamwork.
 
 ### 25.1 Coordinate
 
@@ -430,3 +430,33 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Main commands.** `bpushpull`, `bmassbuild`, `bdae`. Agents: `concept_edit`.
 
 **Limits.** Push and pull works on masses (extruded outlines), not on the faces of any solid; a push that would split the mass or leave a hole is refused. Shadows are outlines on the ground plane at level 0 computed from the sun, not shadow maps in the viewport or the path tracer, and they fall on the ground only, not on other elements. Walking with gravity, inference snapping, groups, exploded views and fly-throughs are not part of this version. Sketch cleanup works on strokes given as points; drawing strokes in the view comes later.
+
+### 25.10 Systems
+
+**What it does.** Building services drawn on the building. Systems have a name and a type (supply, return or exhaust air, heating, chilled or domestic water, drainage, sprinkler) and a colour from their type. Ducts (round or rectangular) and pipes follow a path of points; equipment (air handlers, fans, pumps, boilers, chillers, terminals, tanks) is placed as a box. A run is sized from its flow: round ducts by equal friction (Darcy-Weisbach with the Colebrook friction factor for galvanised steel, rounded up to the standard diameter), rectangular ducts by the equivalent diameter at a chosen aspect ratio, and pipes as the smallest standard bore under a velocity and pressure-drop limit. The systems browser lists each system's runs, sizes, total length and friction loss. IFC 4.3 export writes duct and pipe segments and equipment grouped into distribution systems and links the file into Coordinate, where clash checks run against the building.
+
+**How to start.** Pick the Systems tab. Add a system, then runs and equipment in the Systems panel.
+
+**Main commands.** Agents: `systems_edit`.
+
+**Limits.** Fittings are drawn as rounded joints and add no pressure loss; flows are entered per run, not summed through a network; no automatic routing.
+
+### 25.11 Perform
+
+**What it does.** Building performance from the model. Spaces become thermal zones (or, without spaces, the slabs of each storey with the storey height); their outlines give the walls, floors and roofs, with windows and doors from the walls they sit in. gbXML 7.03 export writes the campus, storeys, spaces, surfaces, openings and constructions, and validates against the published 7.03 schema. With EnergyPlus installed (9.6 or newer, from its publisher, separately), an annual run writes the same model as an EnergyPlus input with ideal loads, office occupancy, lighting and equipment, runs it with a weather file and reports site energy, energy per floor area, heating, cooling and end uses back into the panel. Life cycle figures multiply the model's quantities (wall, slab and roof volumes and areas, frame volumes) by your own factor table.
+
+**How to start.** Pick the Perform tab. Set the latitude, longitude and postcode, then export gbXML or run a year. FormCAD looks for EnergyPlus on the path, in its usual install folders, or at the path in `FORMCAD_ENERGYPLUS`, and lists the weather files that come with it.
+
+**Main commands.** `bgbxml`. Agents: `perform_edit`.
+
+**Limits.** Constructions are one default set (insulated concrete walls and roof, double glazing); interior walls and floors are adiabatic; HVAC is ideal loads, not a designed system. FormCAD does not ship EnergyPlus. Life cycle uses only tables you supply; no factor database comes with FormCAD.
+
+### 25.12 Teamwork
+
+**What it does.** Several people work on one BIM project from their own computers on your own network. One FormCAD hosts the project (Team panel, Start hosting) and shows an address and a token once; the others join with the address, the token and their name. Building edits go to the host as they are made and arrive in the others' windows within seconds. Reserving elements keeps them yours: an edit by someone else to a reserved element is refused and their copy stays as it was, until you release it. Each person's new elements get their own numbers, so two people adding walls at once do not collide.
+
+**How to start.** In the Coordinate tab, the Team panel. To share beyond this computer, host on this computer's network address, on a network you trust.
+
+**Main commands.** Agents: `team_edit`.
+
+**Limits.** Changes to the building model are shared; site, concept, systems, sheets and review data stay with each copy. The connection is plain HTTP inside your network with a shared token; there is no account system and no hosted service. If two people change the same unreserved element, the later change wins.

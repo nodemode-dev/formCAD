@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.43.0 · 2026-12-13
+
+Added
+
+- The Systems area of the BIM studio: services systems, round and rectangular ducts, pipes and equipment, sizing by equal friction and pipe velocity, a systems browser, and IFC 4.3 services export linked into Coordinate for clash checks.
+- The Perform area: thermal zones from spaces or slabs, gbXML 7.03 export, annual EnergyPlus runs reported in the panel when EnergyPlus is installed, and life cycle figures from your own factor table.
+- Teamwork: host a BIM project on your own network, join it from other FormCAD windows, see building edits arrive live, and reserve elements so other people's edits to them are refused.
+- Command `BGBXML` and the MCP tools `systems_edit`, `perform_edit` and `team_edit`.
+
+Fixed
+
+- The frozen engine failed to start on Windows because review marks still asked for US Eastern time from a time zone database Windows does not have.
+
 ## 0.42.0 · 2026-12-13
 
 Added
