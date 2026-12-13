@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW5 v0.41.0 site export
+
+- `site_ifc` writes a separate IFC4X3_ADD2 file in metres: terrain as IfcGeographicElement TERRAIN with a triangulated face set, contained in the IfcSite, and each alignment through `ifcopenshell.api.alignment.create`, which makes the horizontal layout, the vertical layout when there is a profile, and the geometric representation. Horizontal segments are LINE, CIRCULARARC and CLOTHOID with signed radii (positive turns left, zero is straight); the backend gives each segment its start point and direction so the worker does no geometry of its own. Vertical segments are CONSTANTGRADIENT between profile points. The start station is a stationing referent at distance 0.
+- `site_read` reads alignments back (segments and start station) for checks; it skips child alignments.
+- Kept apart from `build_ifc` because that writes IFC4 in millimetres for the building, and alignments need IFC 4.3.
+
 ## BW4 v0.40.0 steel classes
 
 - `build_ifc` accepts IfcReinforcingBar, IfcMechanicalFastener and IfcElementAssembly besides IfcPlate, so connections (plate and bolts as one mesh) and rebar sets export with their own classes.
