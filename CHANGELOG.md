@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.38.0 · 2026-12-12
+
+Added
+
+- The Data area of the BIM studio: find elements from a plain sentence and see them lit in the view; door, window, space, wall and element schedules whose edits change the model; CSV and XLSX export; formula properties; a history of every changed value with where it came from and when; shared attributes kept for every project; COBie export; an optional bSDD class lookup, off until turned on.
+- Coordination: clash checks between models or within one, the building included, each clash a BCF topic aimed at it; model checks for duplicates, missing names and elements off their storey; version compare coloured in the view; linked IFC files reload when they change on disk.
+- Commands `BFIND`, `BCOBIE` and MCP tools `building_find`, `building_data`, `coord_run`.
+
+Fixed
+
+- The colour browser test waits for the selection's own properties before it clicks, so it no longer fails on a slow runner.
+
 ## 0.37.0 · 2026-12-12
 
 Added

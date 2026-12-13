@@ -1,6 +1,6 @@
 ---
 name: bim
-description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), publish its drawing set (plans, sections, elevations, schedules), federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
+description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), publish its drawing set (plans, sections, elevations, schedules), query and schedule its data, run clash checks, federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
 ---
 
 # BIM
@@ -31,6 +31,10 @@ The project's own building lives beside the federated models as the model `B`. `
 ## Drawing sets (Sheets area)
 
 `sheets_edit` with `make_set` builds plans, a section, elevations, schedules and a drawing list on sheets; `view`, `sheet` and `place` add and arrange more; `titles` fills the title block; `rules` recolours or hides elements by kind, status or material. `sheets_publish` writes one PDF, or one DXF or DWG per sheet, into a granted folder. Views are drawn from the building every time, so publish after the model is right; there is nothing to update. A section looks to the left of its line from `p0` to `p1`. Commands: `bsheetset`, `bview`, `bsheet`, `bpublish`.
+
+## Data and coordination
+
+`building_find` turns a sentence into element ids and says what it understood; check that before acting on the ids. `building_data` reads and edits schedules (an edit changes the model and is recorded in the element's history), adds formula properties, applies the shared attribute list and writes COBie. `coord_run` with `clash` finds clashes between two models (model `B` is the building) and adds a BCF topic per clash; `checks` reports duplicates, missing names and elements off their storey; `compare` lists what changed in a newer file. Report counts and the first few results by name, not only totals.
 
 ## Order of work
 

@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model and Sheets areas.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets and Data areas.
 
 ### 25.1 Coordinate
 
@@ -341,7 +341,9 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Edits and undo.** Each edit is one undo step and stays unsaved until you save the model; the models panel shows how many are waiting. Undo works across saves for property and attribute edits; an element you deleted and saved stays deleted.
 
-**Agents.** `bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`; `formcad_status` reports the worker.
+**Coordination.** The Coordination panel runs a clash check between two models, or one model against itself, the building included: hard clashes, elements closer than a clearance, or elements touching. Each clash is listed, coloured red in the view, and becomes a BCF topic of type Clash whose viewpoint looks at the clash with both elements selected; click a clash to go to it. Model checks report duplicate GlobalIds, elements without a name, elements not on a storey, duplicates (same class, name, place and shape) and elements placed outside their storey's height. Compare versions reads a newer file of a federated model and colours added elements green and changed ones amber, with the count of deleted ones. Linked IFC files are watched: when one changes on disk, the view reloads it within about ten seconds, unless the project has unsaved edits to it.
+
+**Agents.** `bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `coord_run`; `formcad_status` reports the worker.
 
 **Limits.** The BIM worker is a separate GPL program (IfcOpenShell with its geometry and BCF libraries) that FormCAD runs as its own process; it is never part of the app. A project federates up to 32 models of up to 250,000 products each. Coordinates are shown relative to the first model's lowest corner so large georeferenced numbers keep their precision. Saving rewrites the whole IFC file; FormCAD does not merge changes made to the same file elsewhere in the meantime.
 
@@ -366,3 +368,15 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Main commands.** `bsheetset`, `bview`, `bsheet`, `bpublish`. Agents: `sheets_edit`, `sheets_publish`.
 
 **Limits.** Hidden lines are removed element by element: an element hides what lies behind its outline, but a single element does not hide its own far edges where it folds back on itself, such as the inside of a U-shaped stair. Dimensions are overall and grid-to-grid chains; place other dimensions in a drawing exported to DXF. Section and elevation markers sit at fixed distances outside the plan. DWG publishing needs the DWG converter set in the interchange settings. A view on a sheet keeps the position Make sheet set gave it; a view you place yourself goes to the first free space.
+
+### 25.4 Data
+
+**What it does.** Work with the building's information. Find elements from a plain sentence (doors wider than 900 on level 0, external walls, rooms over 40 m2, demolished walls) and see them lit in the view. Schedules of doors, windows, spaces, walls or all elements whose editable columns change the model: type a new door width and the door in the view changes. Export any schedule to CSV or XLSX. Give an element computed properties from a formula over its own numbers (width, height, thickness, length, area, volume, any numeric property). Every value changed through a schedule, a property edit or the attribute manager is recorded in the element's history with its old and new value, where it came from and when, in US Eastern time. Shared attributes are a list of property definitions kept for every project, applied to the matching elements of the open one. Handover: export a COBie workbook (contact, facility, floors, spaces, zones, types, components, systems, attributes). An optional lookup searches the buildingSMART Data Dictionary for classes, narrowed to the picked element's IFC class.
+
+**How to start.** Pick the Data tab. The Building data panel holds Find, Schedules, Expressions and history, Shared attributes and Handover; the Coordination panel holds clash checks, model checks, version compare and linked files.
+
+**Main commands.** `bfind`, `bcobie`. Agents: `building_find`, `building_data`, `coord_run`.
+
+**Online lookups.** bSDD lookups are off until you tick them in the Handover section, and only the person at the window can turn them on. When on, the search text and the IFC class are sent to buildingSMART's public service; nothing else leaves the computer.
+
+**Limits.** Find understands element kinds, statuses, external and internal walls, a storey by name or number, names, and size comparisons (wider, narrower, taller, thicker, larger, smaller, over, under); it says what it understood. Schedules edit the project's own building, not federated IFC models. COBie is written from the building; zones and systems are left empty because the building has none yet. Clash checks need the BIM worker; the building is exported to a temporary IFC file for each run.
