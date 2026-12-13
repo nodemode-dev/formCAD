@@ -26,16 +26,16 @@ if /i "%WHICH%"=="engine" set "DO=1"
 if "%DO%"=="1" (
   echo [formCAD] engine ^(pytest, no worker needed^)
   pushd "%ROOT%\backend"
-  "%PY%" -m pytest tests -m "not kernel and not mesher" %REST% || set "FAIL=1"
+  "%PY%" -m pytest tests -m "not kernel and not mesher and not bim" %REST% || set "FAIL=1"
   popd
 )
 set "DO=0"
 if /i "%WHICH%"=="all" set "DO=1"
 if /i "%WHICH%"=="workers" set "DO=1"
 if "%DO%"=="1" (
-  echo [formCAD] kernel and mesher workers ^(pytest^)
+  echo [formCAD] kernel, mesher and BIM workers ^(pytest^)
   pushd "%ROOT%\backend"
-  "%PY%" -m pytest tests -m "kernel or mesher" %REST% || set "FAIL=1"
+  "%PY%" -m pytest tests -m "kernel or mesher or bim" %REST% || set "FAIL=1"
   popd
 )
 set "DO=0"

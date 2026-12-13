@@ -4,7 +4,7 @@ from typing import List, Tuple
 
 LGPL_URL = "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt"
 GPL_URL = "https://www.gnu.org/licenses/gpl-3.0.txt"
-RECORDS = ("kernel-licence.json", "mesher-licence.json", "dwg-licence.json")
+RECORDS = ("kernel-licence.json", "mesher-licence.json", "dwg-licence.json", "bim-licence.json")
 TEXT_SUFFIXES = (".txt",)
 HDRI_FOLDER = os.path.join("backend", "app", "data", "render", "env")
 HDRI_SOURCE = "https://polyhaven.com/license"

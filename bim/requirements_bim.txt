@@ -1,0 +1,7 @@
+ifcopenshell==0.9.0.post1   # IFC parsing, editing, geometry and writing; the wheel's metadata says LGPL-3.0-or-later, and it also carries CGAL-based geometry kernel plugins (GPL-3.0-or-later parts) and its own OpenCascade 7.8; BIM worker only, shipped from formai-binaries as a GPL archive, the engine never imports it
+ifctester==0.9.0   # IDS 1.0 checking; LGPL-3.0-or-later
+bcf-client==0.9.0   # BCF-XML 2.1 and 3.0 reading and writing; its classifier says GPL-3.0, so it decides the archive's licence with the CGAL plugins
+ifcdiff==0.9.0   # model version compare (Phase 4); LGPL-3.0-or-later
+ifcclash==0.9.0   # clash detection between models (Phase 4); LGPL-3.0-or-later
+ifccsv==0.9.0   # schedules to and from CSV (Phase 4); LGPL-3.0-or-later
+numpy==2.5.4   # geometry arrays and the .npz output; BSD-3-Clause

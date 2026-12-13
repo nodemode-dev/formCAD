@@ -52,6 +52,22 @@ EXTRA = {
             "description": "geometry reader built into the netgen-occt wheel",
         },
     ],
+    "bim": [
+        {
+            "name": "IfcOpenShell geometry kernel plugins",
+            "version": "0.9.0",
+            "licence": "GPL-3.0-or-later",
+            "purl": "pkg:github/IfcOpenShell/IfcOpenShell@v0.9.0",
+            "description": "CGAL-based geometry kernels built into the ifcopenshell wheel; the BIM worker ships as a GPL archive and runs as its own process",
+        },
+        {
+            "name": "OpenCascade Technology",
+            "version": "7.8",
+            "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
+            "purl": "pkg:github/Open-Cascade-SAS/OCCT@V7_8_0",
+            "description": "geometry kernel built into the ifcopenshell wheel",
+        },
+    ],
 }
 
 
@@ -316,6 +332,7 @@ def plan(repo):
         "shell": {"kind": "cargo", "files": ["src-tauri/Cargo.lock"], "licence": "Apache-2.0"},
         "kernel": {"kind": "python", "files": ["kernel/requirements_kernel.txt"], "site": "kernel/venv", "licence": "Apache-2.0", "closure": True, "lock": True},
         "mesher": {"kind": "python", "files": ["mesher/requirements_mesher.txt"], "site": "mesher/venv", "licence": "Apache-2.0", "closure": True},
+        "bim": {"kind": "python", "files": ["bim/requirements_bim.txt"], "site": "bim/venv", "licence": "Apache-2.0", "closure": True},
     }
 
 
@@ -332,7 +349,7 @@ def main():
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
     ap.add_argument("--out", required=True)
     ap.add_argument("--version")
-    ap.add_argument("--component", action="append", choices=["engine", "frontend", "shell", "kernel", "mesher"])
+    ap.add_argument("--component", action="append", choices=["engine", "frontend", "shell", "kernel", "mesher", "bim"])
     ap.add_argument("--no-metadata", action="store_true", help="do not read installed package metadata for licences and the dependency closure")
     ap.add_argument("--lock", help="use this requirements.lock instead of the requirements file (kernel and mesher)")
     ap.add_argument("--include-dev", action="store_true")

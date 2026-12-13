@@ -42,6 +42,13 @@ fc_mesher_venv() {
   # shellcheck disable=SC1090
   source "$act"
 }
+fc_bim_venv() {
+  local act="$FORMCAD_ROOT/bim/venv/bin/activate"
+  [ -f "$act" ] || act="$FORMCAD_ROOT/bim/venv/Scripts/activate"
+  [ -f "$act" ] || fc_die "BIM venv missing, run ./formCAD install-bim"
+  # shellcheck disable=SC1090
+  source "$act"
+}
 fc_node_ok() {
   command -v node >/dev/null 2>&1 && node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)'
 }

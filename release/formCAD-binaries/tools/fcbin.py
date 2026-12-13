@@ -36,6 +36,33 @@ KINDS = {
         "documents": ["LGPL-2.1.txt", "NETGEN-LICENSE.txt", "THIRD-PARTY-NOTICES.txt"],
         "protocol": 1,
     },
+    "bim": {
+        "program": "formcad-bim",
+        "tag": "bim",
+        "asset": "bim-gpl-{release}-{triple}.tar.gz",
+        "folder": "bim-gpl-{release}-{triple}",
+        "record": "bim-licence.json",
+        "readme": "README-bim.md",
+        "source_asset": "bim-source-{release}.tar.gz",
+        "licence": "GPL-3.0-or-later",
+        "documents": ["GPL-3.0.txt", "LGPL-3.0.txt", "THIRD-PARTY-NOTICES.txt"],
+        "offer": "GPL-OFFER.txt",
+        "protocol": 1,
+    },
+    "dwg": {
+        "program": "formcad-dwg-tools",
+        "executable": "dwg2dxf",
+        "tag": "dwg",
+        "asset": "dwg-gpl-{release}-{triple}.tar.gz",
+        "folder": "dwg-gpl-{release}-{triple}",
+        "record": "dwg-licence.json",
+        "readme": "README-dwg.md",
+        "source_asset": "dwg-source-{release}.tar.gz",
+        "licence": "GPL-3.0-or-later",
+        "documents": ["GPL-3.0.txt", "THIRD-PARTY-NOTICES.txt"],
+        "offer": "GPL-OFFER.txt",
+        "protocol": 0,
+    },
 }
 
 TRIPLES = (
@@ -63,7 +90,16 @@ def sha256_file(path):
 
 
 def program_name(kind, triple):
-    return KINDS[kind]["program"] + (".exe" if "windows" in triple else "")
+    spec = KINDS[kind]
+    return spec.get("executable", spec["program"]) + (".exe" if "windows" in triple else "")
+
+
+def offer_name(kind):
+    return KINDS[kind].get("offer", "LGPL-OFFER.txt")
+
+
+def app_record_name(kind):
+    return "kernel-licence.json" if kind == "kernel" else KINDS[kind]["record"]
 
 
 def walk_files(root):

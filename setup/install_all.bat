@@ -10,6 +10,7 @@ if "%LITE%"=="1" (
 ) else (
   call setup\install_kernel.bat || echo [formCAD] kernel did not install, retry with formCAD.bat install-kernel
   call setup\install_mesher.bat || echo [formCAD] mesher did not install, retry with formCAD.bat install-mesher
+  call setup\install_bim.bat || echo [formCAD] BIM worker did not install, retry with formCAD.bat install-bim
 )
 echo [formCAD] installing frontend
 call setup\install_frontend.bat || exit /b 1

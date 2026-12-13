@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+fc_bim_venv
+python -c "import PyInstaller" 2>/dev/null || pip install pyinstaller==6.22.3
+cd "$FORMCAD_ROOT/bim"
+ext="$(fc_exe)"
+src="$(fc_native_path "$FORMCAD_ROOT")"
+rm -rf build dist
+pyinstaller --noconfirm --clean --onedir --name formcad-bim \
+  --distpath dist --workpath build --specpath build \
+  --paths "$src/bim" \
+  --collect-all ifcopenshell --collect-all ifctester --collect-all bcf --collect-all ifcdiff --collect-all ifcclash --collect-all ifccsv \
+  --hidden-import bim_methods --hidden-import bim_exchange \
+  --exclude-module tkinter --exclude-module ifctester.web \
+  "$src/bim/formcad_bim.py"
+bin="dist/formcad-bim/formcad-bim${ext}"
+[ "$(fc_os)" != macos ] || fc_flatten_frozen "dist/formcad-bim"
+"$bin" --selfcheck || fc_die "the frozen BIM worker failed its selfcheck"
+reply="$(printf '{"id":1,"method":"hello","params":{}}\n{"id":2,"method":"shutdown","params":{}}\n' | "$bin" | head -n 1)"
+printf '%s\n' "$reply" | grep -q '"result"' || fc_die "the frozen BIM worker did not answer hello: $reply"
+fc_say "BIM worker folder ready: $FORMCAD_ROOT/bim/dist/formcad-bim (ship it from formai-binaries as a GPL archive, never inside the app)"

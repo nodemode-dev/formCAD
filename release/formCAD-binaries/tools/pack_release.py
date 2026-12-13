@@ -133,7 +133,7 @@ def release_notes(kind, record, assets):
         "",
         "## Source and written offer",
         "",
-        f"The source asset `{kind['source_asset'].format(release=record['release'])}` and `requirements.lock` are on this same release page. The written offer is in `LGPL-OFFER.txt` and in `THIRD-PARTY-NOTICES.txt` inside every archive. This release and its source asset stay available for at least three years after the last distribution of this build. A published tag is never replaced.",
+        f"The source asset `{kind['source_asset'].format(release=record['release'])}` and `requirements.lock` are on this same release page. The written offer is in `{kind.get('offer', 'LGPL-OFFER.txt')}` and in `THIRD-PARTY-NOTICES.txt` inside every archive. This release and its source asset stay available for at least three years after the last distribution of this build. A published tag is never replaced.",
         "",
         "## Platforms",
         "",

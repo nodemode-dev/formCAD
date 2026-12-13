@@ -1,0 +1,25 @@
+formcad-dwg-tools {release}
+
+dwg2dxf and dxf2dwg are programs of GNU LibreDWG, free software under the GNU General
+Public License, version 3 or later. FormCAD runs them as separate processes and never links
+them.
+
+Licence text in this archive
+  GPL-3.0.txt          GNU General Public License, version 3
+
+Parts and their licences
+  GNU LibreDWG {release}             GPL-3.0-or-later
+  shared libraries beside the programs, if any, are named with their licences in SOURCES.md
+
+Written offer of source code
+
+The complete corresponding source is the LibreDWG release archive
+https://ftp.gnu.org/gnu/libredwg/libredwg-{release}.tar.xz, and a copy with the build
+scripts is on the release page that hosts this archive:
+
+  https://github.com/nodemode-dev/formai-binaries/releases/tag/dwg-{release}
+  asset: dwg-source-{release}.tar.gz
+
+If that page is not reachable, write to https://github.com/nodemode-dev/formai-binaries/issues
+and the source will be sent for no more than the cost of distribution. The offer is valid for
+at least three years after the last distribution of this binary.

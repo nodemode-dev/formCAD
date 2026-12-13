@@ -20,9 +20,24 @@ Where the source of every LGPL part of a binary release lives. The pin of each u
 | OpenCascade Technology 7.8.1 (build inside `netgen-occt`) | LGPL-2.1-only with the Open CASCADE exception 1.0 | `https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_8_1.tar.gz` | wheel `netgen-occt` ships `LICENSE_LGPL_21.txt` |
 | formcad-mesher worker | Apache-2.0 | `mesher/` of the FormCAD repository at the release commit | |
 
+## formcad-bim (tag `bim-<release>`)
+
+| Part | Licence | Source | Notes |
+| --- | --- | --- | --- |
+| IfcOpenShell 0.9.0 (`ifcopenshell`, `ifctester`, `ifcdiff`, `ifcclash`, `ifccsv`) | LGPL-3.0-or-later | `https://github.com/IfcOpenShell/IfcOpenShell` at the 0.9.0 release, packed into the source asset | the wheel bundles geometry kernel plugins built on CGAL (GPL-3.0-or-later), OpenCascade 7.8 and OpenCOLLADA |
+| bcf-client 0.9.0 | GPL-3.0 | the same repository, folder `src/bcf` | decides, with the CGAL plugins, that the archive is GPL-3.0-or-later as a whole |
+| OpenCascade Technology 7.8 (inside the ifcopenshell wheel) | LGPL-2.1-only with the Open CASCADE exception 1.0 | `https://github.com/Open-Cascade-SAS/OCCT` at the version the wheel names | |
+| formcad-bim worker | Apache-2.0 | `bim/` of the FormCAD repository at the release commit | |
+
+## formcad-dwg-tools (tag `dwg-<release>`)
+
+| Part | Licence | Source | Notes |
+| --- | --- | --- | --- |
+| GNU LibreDWG 0.14 | GPL-3.0-or-later | `https://ftp.gnu.org/gnu/libredwg/libredwg-0.14.tar.xz` (SHA-256 `62ebb73b984f865960f20ed26619ea5f8789d5e3fd088fa40a2598384da81275`) | `dwg2dxf` and `dxf2dwg` only; the app's record `dwg-licence.json` names the same archive |
+
 ## Written offer
 
-`LGPL-OFFER.txt` is the written offer. It is copied into each archive as part of `THIRD-PARTY-NOTICES.txt`, into the archive's `README.md`, and into the About dialog text of the app, and every copy names the release page that hosts the binary and the source.
+`LGPL-OFFER.txt` is the written offer for the LGPL workers and `GPL-OFFER.txt` the one for the GPL programs. It is copied into each archive as part of `THIRD-PARTY-NOTICES.txt`, into the archive's `README.md`, and into the About dialog text of the app, and every copy names the release page that hosts the binary and the source.
 
 ## Retention
 

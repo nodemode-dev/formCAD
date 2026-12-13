@@ -39,6 +39,31 @@ UPSTREAM = {
             "sha256": None,
         },
     ],
+    "bim": [
+        {
+            "name": "IfcOpenShell (ifcopenshell, ifctester, bcf-client, ifcdiff, ifcclash, ifccsv)",
+            "version": "0.9.0",
+            "licence": "LGPL-3.0-or-later, GPL-3.0-or-later for bcf-client and the CGAL geometry kernel plugins",
+            "url": "https://github.com/IfcOpenShell/IfcOpenShell",
+            "sha256": None,
+        },
+        {
+            "name": "OpenCascade Technology (build inside the ifcopenshell wheel)",
+            "version": "7.8",
+            "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
+            "url": "https://github.com/Open-Cascade-SAS/OCCT",
+            "sha256": None,
+        },
+    ],
+    "dwg": [
+        {
+            "name": "LibreDWG",
+            "version": "0.14",
+            "licence": "GPL-3.0-or-later",
+            "url": "https://ftp.gnu.org/gnu/libredwg/libredwg-0.14.tar.xz",
+            "sha256": "62ebb73b984f865960f20ed26619ea5f8789d5e3fd088fa40a2598384da81275",
+        },
+    ],
 }
 
 GATES = {
@@ -51,6 +76,16 @@ GATES = {
         "forbidden_names": ["libx264*", "libgpl*"],
         "needs_review": ["libGLU*", "libXmu*", "libXt*", "ng_mpich*", "ng_openmpi*", "libnggui*", "libtogl*"],
         "note": "Netgen's wheel carries its GUI and MPI pieces; the mesher never uses them and the freeze script excludes the GUI modules",
+    },
+    "bim": {
+        "forbidden_names": ["libx264*", "libx265*", "libavcodec*"],
+        "needs_review": ["libgmp*", "libmpfr*", "libCGAL*", "libquadmath*", "libgfortran*", "libgomp*"],
+        "note": "the whole archive is GPL-3.0-or-later (bcf-client and the CGAL geometry kernel plugins); it is a separate program the app downloads on request and never links; GMP and MPFR are LGPL-3.0 and need their texts and source locations in THIRD-PARTY-NOTICES.txt",
+    },
+    "dwg": {
+        "forbidden_names": ["libx264*", "libavcodec*"],
+        "needs_review": ["libiconv*", "libpcre2*", "libxml2*"],
+        "note": "LibreDWG's dwg2dxf and dxf2dwg, GPL-3.0-or-later, run as separate programs; the app never links them",
     },
 }
 

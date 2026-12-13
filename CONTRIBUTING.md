@@ -34,6 +34,7 @@ The code lives in:
 | `backend/app` | the engine (Python, FastAPI): the drawing database, the command registry, every workspace's logic, the MCP server |
 | `kernel` | the geometry kernel worker (OpenCascade), a separate program the engine talks to over JSON lines |
 | `mesher` | the mesher worker (Netgen), a separate program too |
+| `bim` | the BIM worker (IfcOpenShell), a separate GPL program run as its own process |
 | `frontend/src` | the interface (TypeScript, Vite): it renders engine state and dispatches commands |
 | `src-tauri` | the desktop shell (Rust, Tauri 2) |
 | `setup` | the scripts behind `./formCAD` |

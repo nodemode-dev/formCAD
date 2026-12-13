@@ -37,6 +37,9 @@ def selfcheck() -> int:
         from app.services import mesher
 
         info["mesher_record"] = "ok" if mesher.record().get("program") == "formcad-mesher" else "missing"
+        from app.services import bim
+
+        info["bim_record"] = "ok" if bim.record().get("program") == "formcad-bim" else "missing"
         import app.sim.registry as sim_registry
 
         sim_registry.load()
@@ -47,7 +50,7 @@ def selfcheck() -> int:
         return 1
     print(json.dumps(info))
     notices_ok = info["notices_bundled"] or not getattr(sys, "frozen", False)
-    return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" and notices_ok else 1
+    return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" and info["bim_record"] == "ok" and notices_ok else 1
 
 
 def watch_parent() -> None:

@@ -28,7 +28,8 @@ def main():
             shutil.copyfile(HERE / "licences" / name, stage / name)
     readme = (HERE / "templates" / kind["readme"]).read_text(encoding="utf-8")
     (stage / "README.md").write_text(readme.format(**values), encoding="utf-8", newline="\n")
-    shutil.copyfile(HERE / "LGPL-OFFER.txt", stage / "LGPL-OFFER.txt")
+    offer = fcbin.offer_name(args.kind)
+    shutil.copyfile(HERE / offer, stage / offer)
     print(f"notices written into {stage}")
 
 

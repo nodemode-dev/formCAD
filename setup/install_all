@@ -10,6 +10,7 @@ if [ "$lite" = 1 ]; then
 else
   "$FORMCAD_ROOT/setup/install_kernel" || fc_say "kernel did not install; the app still runs its 2D features. Retry with ./formCAD install-kernel"
   "$FORMCAD_ROOT/setup/install_mesher" || fc_say "mesher did not install; simulation studies are unavailable. Retry with ./formCAD install-mesher"
+  "$FORMCAD_ROOT/setup/install_bim" || fc_say "BIM worker did not install; the BIM studio is unavailable. Retry with ./formCAD install-bim"
 fi
 fc_say "installing frontend"
 "$FORMCAD_ROOT/setup/install_frontend"

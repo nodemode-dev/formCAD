@@ -1,0 +1,37 @@
+formcad-bim {release}
+
+This program as distributed in this archive is free software under the GNU General Public
+License, version 3 or later, because it carries parts under that licence. It runs as a
+separate program; FormCAD talks to it over standard input and output and never links it.
+
+Licence texts in this archive
+  GPL-3.0.txt          GNU General Public License, version 3
+  LGPL-3.0.txt         GNU Lesser General Public License, version 3
+
+Parts and their licences
+  ifcopenshell 0.9.0.post1            LGPL-3.0-or-later
+  geometry kernel plugins built on CGAL (inside the ifcopenshell wheel)   GPL-3.0-or-later
+  OpenCascade Technology 7.8 (inside the ifcopenshell wheel)            LGPL-2.1-only with the Open CASCADE exception 1.0
+  ifctester 0.9.0, ifcdiff 0.9.0, ifcclash 0.9.0, ifccsv 0.9.0          LGPL-3.0-or-later
+  bcf-client 0.9.0                    GPL-3.0
+  numpy, shapely, lark, xmlschema, elementpath, xsdata, deepdiff, orderly-set, pystache,
+  flask, werkzeug, jinja2, markupsafe, itsdangerous, blinker, click, requests, urllib3,
+  idna, certifi, charset-normalizer, isodate, python-dateutil, tzdata, typing-extensions,
+  defusedxml, pyparsing, odfpy       permissive or dual licences, each named in requirements.lock
+  formcad-bim worker                  Apache-2.0 (formCAD repository, folder bim/)
+
+GMP and MPFR, when the geometry kernel plugins carry them as shared libraries, are LGPL-3.0
+or later; their source is part of the source asset named below.
+
+Written offer of source code
+
+The complete corresponding source of every part above, the pinned package list
+(requirements.lock) and the source of the worker are on the release page that hosts this
+archive:
+
+  https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-{release}
+  asset: bim-source-{release}.tar.gz
+
+If that page is not reachable, write to https://github.com/nodemode-dev/formai-binaries/issues
+and the source will be sent for no more than the cost of distribution. The offer is valid for
+at least three years after the last distribution of this binary.

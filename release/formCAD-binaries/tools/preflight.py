@@ -73,7 +73,7 @@ def main():
         if args.published and args.kind in (None, kind_name) and not (record.get("release") and record.get("targets")):
             problems.append(f"{path.name}: not filled in")
         if args.app_data and record.get("targets"):
-            check_app_record(kind_name, record, Path(args.app_data) / f"{'kernel' if kind_name == 'kernel' else 'mesher'}-licence.json", problems)
+            check_app_record(kind_name, record, Path(args.app_data) / fcbin.app_record_name(kind_name), problems)
     if problems:
         print("\n".join(problems))
         sys.exit(1)

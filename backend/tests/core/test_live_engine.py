@@ -156,11 +156,11 @@ def test_a_second_engine_on_the_same_data_folder_refuses_to_start_and_the_first_
     assert json.loads((live.data / "engine.port").read_text(encoding="utf-8"))["pid"] == live.proc.pid
 
 
-def test_selfcheck_exits_zero_and_reports_the_app_kernel_and_mesher_ready(tmp_path):
+def test_selfcheck_exits_zero_and_reports_the_app_kernel_mesher_and_bim_ready(tmp_path):
     done = subprocess.run([sys.executable, str(ENGINE), "--selfcheck"], cwd=str(BACKEND), env=_env(tmp_path, _free_port()), capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stdout + done.stderr
     report = json.loads(done.stdout.strip().splitlines()[-1])
-    assert report["app"] == "ok" and report["kernel_record"] == "ok" and report["mesher_record"] == "ok"
+    assert report["app"] == "ok" and report["kernel_record"] == "ok" and report["mesher_record"] == "ok" and report["bim_record"] == "ok"
 
 
 def _content(engine, doc_id):

@@ -25,6 +25,7 @@ jobs:
           setup/install_backend
           setup/install_kernel
           setup/install_mesher
+          setup/install_bim
       - name: Write one CycloneDX file per component
         env:
           VERSION: ${{ inputs.version }}
