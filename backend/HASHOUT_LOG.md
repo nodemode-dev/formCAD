@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Pocket corner passes · v0.35.0 (app/cam/ops/pocket.py)
+
+Nested offset rings leave cusps in the floor corners once the stepover passes the tool radius times root 2. When it does, `corner_strokes` works in tool-centre space: the floor is cut wherever a centre path passes within one radius, so the swept band of every ring (`swept`, a Clipper closed-line offset by the radius) is cut floor, and any part of the locus left outside the union (shrunk by 0.0005 mm against Clipper noise) is a cusp. Each cusp gets one stroke from the nearest point on the existing rings to its centroid (or to its vertex nearest the centroid when the centroid is outside the locus), kept only when the stroke stays inside the locus; the stroke's swept band is added and the search runs again, at most four rounds. `cut_pocket` cuts the strokes at every level after the rings, out and back, linking from the last ring when the link is short and inside, otherwise retracting and plunging at the stroke's start, which is on a ring already cut at that level. `rest.py` passes no strokes. `meta.corner_passes` counts them. Refusing such stepovers was the other choice; corner passes keep what the person asked for. The strict xfail on the 5.5 mm case is gone.
+
 ## Typed numbers reach FEATEXTRUDE, FEATCUT, FEATEDIT and the detail view · v0.35.0 (app/cmd/commands/part.py, app/cmd/commands/drawviews.py)
 
 A typed number arrives from a number or distance prompt as an `Input` of kind `number`; three commands waited for kind `value`, which no prompt produces, so they ended silently. `ask_sketch_depth` (FEATEXTRUDE, FEATCUT and the other sketch features) and FEATEDIT now take `number`. The detail-view radius also takes a picked point and measures it from the centre, since its prompt accepts points. The strict xfail on the typed FEATEXTRUDE test is gone.
