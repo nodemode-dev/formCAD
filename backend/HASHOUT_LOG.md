@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Pour clearances are a minimum · v0.35.0 (app/pcb/zones.py)
+
+Clipper's round joins approximate an arc by chords no more than the arc tolerance (0.003 mm) inside it, so a clearance cut-out grown by exactly the clearance came up to 0.003 mm short at every rounded corner. The pour now grows the other nets' copper by the clearance plus the arc tolerance, the thermal ring by the gap plus the tolerance, and board cutouts by the edge clearance plus the tolerance; the chords then lie at or outside the stated distance. The board outline's inward offset was left as it is, since its chords already fall on the safe side. The strict xfail on the pour clearance test is gone.
+
 ## 3D adaptive roughing keeps its stock · v0.35.0 (app/cam/ops/adaptive3d.py)
 
 With the push cutter fixed, the barrier (the waterline loop with the cutter grown by the stock) is exact, but the planner works on a grid of a cell of a radius over eight, so a chain stood up to 0.12 mm inside the barrier and a helix entry circle up to 0.07 mm. `clamp_to` moves each chain point that is outside the allowed centres to the nearest point of their boundary and, where a chord between two points leaves them, inserts boundary points (halving, at most four deep, down to 0.05 mm). A helix entry is checked on 48 points of its circle against the allowed centres and shrunk to 0.75, 0.5 or 0.3 of its radius when it does not fit, or replaced by a plunge at the chain start, which is always inside after the clamp.
