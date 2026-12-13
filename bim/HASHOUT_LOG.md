@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW3 v0.38.0 clash, checks and compare
+
+- `bim_coord.clash` builds a triangle tree (`geom.tree(backend="opencascade.trianglebvh")`) and feeds it shapes from one iterator per model, as ifcclash does. The default tree takes `add_file`/`add_iterator` but its brep backend answers clash calls with "does not support"; the triangle backend supports intersection, clearance and collision. Spaces, openings, spatial elements and virtual elements are left out. Pairs are reported once (unordered when a model is checked against itself), with the middle of the two closest points in millimetres.
+- `bim_coord.diff` wraps ifcdiff with attributes, properties, container, type and geometry relationships and returns GlobalId lists.
+- `bim_coord.checks`: duplicate GlobalIds, missing names, elements with no container that are not parts or openings fillers, duplicates by class, name, placement and representation, and elements placed below their storey or at or above the next one. Placement heights use the file's length unit scaled to millimetres.
+
 ## BW2 v0.36.0 build_ifc and typed placement
 
 - `bim_build.build_ifc` writes a whole IFC file from the engine's building record. The representation helpers of IfcOpenShell (`add_wall_representation`, `add_slab_representation`, `add_profile_representation`, `add_mesh_representation`) take lengths in metres and convert to the file's unit, while `edit_object_placement` with `is_si=False` takes the file's unit; the first export passed millimetres to both and came out a thousand times too large. `SI = 0.001` marks every helper call; profile entities made directly stay in millimetres.
