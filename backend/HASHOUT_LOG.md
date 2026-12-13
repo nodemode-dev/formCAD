@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The FROM offset is taken from its base · v0.35.0 (app/cmd/runner.py)
+
+While FROM waits for its offset, the input environment's last point is the base point, so `@5,-2` resolves from the base, and the frame returns that point as it is instead of adding the base a second time. The offset prompt carries the base too, so a bare distance runs from it. Picking a point for the offset gives that point, as before for picks. The strict xfail on `test_from_modifier_offsets_the_point_from_a_base` is gone.
+
 ## A prompt for a running Claude Code tab is pasted · v0.33.0 (app/services/agent_programs.py)
 
 Asking from the dock while a Claude Code tab already runs typed the prompt into it with its line breaks as plain newlines and a carriage return, so a prompt of several lines was sent at its first line. It now goes as one bracketed paste (`ESC [200~` ... `ESC [201~`) followed by Enter, the same way a refused first prompt is typed.

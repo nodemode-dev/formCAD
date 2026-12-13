@@ -34,7 +34,7 @@ class Frame:
         k = self.kind
         n = len(self.pts)
         if k == "from":
-            return Prompt("Base point" if n == 0 else "<Offset>", ("point",))
+            return Prompt("Base point" if n == 0 else "<Offset>", ("point",), base=self.pts[0] if n else None)
         if k == "m2p":
             return Prompt("First point of mid" if n == 0 else "Second point of mid", ("point",))
         if k in FILTER_AXES:
@@ -54,8 +54,7 @@ class Frame:
         self.pts.append(pt)
         if k == "from":
             if len(self.pts) == 2:
-                b, o = self.pts
-                return True, [b[0] + o[0], b[1] + o[1], 0.0]
+                return True, list(self.pts[1])
             return False, None
         if k == "m2p":
             if len(self.pts) == 2:
@@ -163,7 +162,10 @@ class CommandRunner:
         angle = self.cursor_angle
         if self.run and self.run.frames and self.run.frames[-1].angle is not None:
             angle = self.run.frames[-1].angle
-        return Env(list(self.doc.lastpoint), int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking)
+        last = list(self.doc.lastpoint)
+        if self.run and self.run.frames and self.run.frames[-1].kind == "from" and len(self.run.frames[-1].pts) == 1:
+            last = list(self.run.frames[-1].pts[0])
+        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking)
 
     def current_prompt(self):
         run = self.run
