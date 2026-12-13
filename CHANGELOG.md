@@ -2,7 +2,7 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
-## 0.36.0 · 2026-12-13
+## 0.36.0 · 2026-12-12
 
 Added
 
