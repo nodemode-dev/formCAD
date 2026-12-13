@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## LIMCHECK refuses points outside the limits · v0.35.0 (app/cmd/runner.py)
+
+LIMCHECK was stored and reported (LIMITS ON and OFF, STATUS) but never refused anything. With it on, a point delivered to a command in model space outside LIMMIN and LIMMAX is now refused with "**Outside limits" and the prompt stays, typed, picked or snapped alike, since all reach `_deliver`. The LIMITS command itself is exempt, so new limits can be set beyond the old ones; paper space has no limits of its own here and is not checked. Points that only feed a point modifier (FROM, tracking, filters) are checked once, when the final point is delivered.
+
 ## Pour clearances are a minimum · v0.35.0 (app/pcb/zones.py)
 
 Clipper's round joins approximate an arc by chords no more than the arc tolerance (0.003 mm) inside it, so a clearance cut-out grown by exactly the clearance came up to 0.003 mm short at every rounded corner. The pour now grows the other nets' copper by the clearance plus the arc tolerance, the thermal ring by the gap plus the tolerance, and board cutouts by the edge clearance plus the tolerance; the chords then lie at or outside the stated distance. The board outline's inward offset was left as it is, since its chords already fall on the safe side. The strict xfail on the pour clearance test is gone.

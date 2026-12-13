@@ -1028,8 +1028,19 @@ class CommandRunner:
             self.tracking = pt
         self._frame_result(done, val)
 
+    def _outside_limits(self, pt) -> bool:
+        h = self.doc.drawing.header
+        if not int(h.get("LIMCHECK", 0) or 0) or self.command_name() == "limits" or self.doc.current_space != "model":
+            return False
+        lo, hi = h.get("LIMMIN") or (0.0, 0.0), h.get("LIMMAX") or (0.0, 0.0)
+        eps = 1e-9
+        return not (lo[0] - eps <= pt[0] <= hi[0] + eps and lo[1] - eps <= pt[1] <= hi[1] + eps)
+
     def _deliver(self, inp: Input) -> None:
         self.snap_override = None
+        if inp.kind == "point" and self._outside_limits(inp.value):
+            self._fail("**Outside limits")
+            return
         if inp.kind == "point":
             self.doc.lastpoint = [inp.value[0], inp.value[1], 0.0]
         self._advance(inp)
