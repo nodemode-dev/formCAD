@@ -70,7 +70,6 @@ def test_the_delete_key_erases_the_selected_line_and_undo_brings_it_back(page, a
     assert lines(api) == [LINE]
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: the dock's Properties panel body stays invisible (the part pane rule .pp in part.css sets visibility hidden on the shared .pp class), so a selected line's colour cannot be changed there; manual chapter 2 lists properties as the way to edit layers and properties.")
 def test_choosing_red_in_the_properties_panel_makes_the_selected_line_red(page, api):
     view = _one_line(page, api)
     page.mouse.click(*view.screen(50, 25))

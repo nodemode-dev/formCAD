@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The dock's Properties panel shows · v0.35.0 (styles/part.css)
+
+The dock's Properties panel body takes the class `pp` for its rows and fields, and the Part studio's floating feature pane (`<aside class="pp">` in `part/feature-editor.ts`) used the same class for its own positioned, hidden-until-open box, so `.pp { visibility: hidden }` in `part.css` hid the dock panel's whole body. The two box rules are scoped to `aside.pp` now; the shared `pp-*` row and field rules stay shared. The strict xfail on the browser test that recolours a line from the panel is gone.
+
 ## The window key · v0.35.0 (io/window-key.ts, main.ts, io/events.ts, io/terminal-api.ts, io/api-agents.ts)
 
 `io/window-key.ts`, imported first in `main.ts`, takes the window key the desktop shell injects (`window.__FORMCAD_WINDOW_KEY`, deleted once read), or reuses the one kept in `sessionStorage` after asking `GET /api/window/key` whether it still holds, or claims one with `POST /api/window/key`. It then wraps `window.fetch` so every same-origin request carries `X-FormCAD-Window-Key`, waiting for the key first; this covers the twenty-odd modules that call the engine without changing any of them. The two websockets add `?key=` through `socketUrl`, and the event stream opens only once the key is settled. `io/api-agents.ts` lost its own claim, retry and `X-FormCAD-Window` header: the wrapper sends the one key. A second page run from source gets no key, so the engine refuses its requests and says why.
