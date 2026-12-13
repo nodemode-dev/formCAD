@@ -2,12 +2,15 @@ import { el, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
+import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
 
 const XML: FileKind[] = [{ name: 'gbXML 7.03', extensions: ['xml'] }];
 const EPW: FileKind[] = [{ name: 'Weather file', extensions: ['epw'] }];
 const CSV: FileKind[] = [{ name: 'Factor table', extensions: ['csv'] }];
+const SHEET: FileKind[] = [{ name: 'Spreadsheet', extensions: ['xlsx', 'csv'] }];
+const JSONK: FileKind[] = [{ name: 'openEPD', extensions: ['json'] }];
 
 export function performPanel(): DockPanel {
   return {
@@ -56,16 +59,63 @@ export function performPanel(): DockPanel {
       }))), heat.el, cool.el, buttons(runBtn), erep.el, wrap);
 
       const lb = section('Life cycle');
-      const lrep = reportBox(4);
-      lb.body.append(note(t('Uses your own factor table: material, unit (m3, m2 or kg), factor in kg CO2e per unit, and density for kg rows.')).el, buttons(button('Assess with a factor table...', () => void pickPath('open', 'Pick a Factor Table', '', CSV, 'Use').then(async (p) => {
-        if (p) await bim.docCall('POST', 'perform/lifecycle', { path: p });
-      }))), lrep.el);
+      const lrep = reportBox(5);
+      const mwrap = el('<div class="bim-table-wrap"><table class="bim-table"><tbody></tbody></table></div>');
+      const searchQ = textField('Search the factor library', '');
+      const picks = new Map<string, Json[]>();
+      const mats = keyedList<Json>(mwrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td><select class="cv-input"></select></td></tr>'), (tr, m) => {
+        setText(tr.children[0] as HTMLElement, `${m.material} · ${m.volume_m3} m³`);
+        const sel = tr.querySelector('select') as HTMLSelectElement;
+        const cur = m.factor as Json | null;
+        const opts = [...(cur ? [cur] : []), ...((m.suggestions ?? []) as Json[]), ...(picks.get(String(m.material)) ?? [])];
+        const sig = JSON.stringify([cur?.id ?? '', opts.map((o) => o.id)]);
+        if (sel.dataset.sig !== sig) {
+          sel.dataset.sig = sig;
+          sel.replaceChildren(new Option(t('No factor'), ''), ...[...new Map(opts.map((o) => [o.id, o])).values()].map((o) => new Option(`${o.name} · ${Number(o.gwp_a1a3).toPrecision(3)} kg/${o.unit}`, String(o.id))));
+          sel.value = String(cur?.id ?? '');
+        }
+        sel.onchange = () => void bim.docCall('POST', 'perform/materials', { material: m.material, factor: sel.value || null }, false).then(() => loadMats());
+      }, (m) => String(m.material));
+      let matsFor = '';
+      const loadMats = async (): Promise<void> => {
+        if (!bim.docId || !bim.perform) return;
+        matsFor = `${bim.docId}:${bim.building?.rev ?? ''}`;
+        const r = await bim.docCall<Json>('GET', 'perform/materials', undefined, false);
+        if (r) mats((r.materials ?? []) as Json[]);
+      };
+      searchQ.input.addEventListener('change', async () => {
+        const q = searchQ.get().trim();
+        if (!q) return;
+        try {
+          const r = await req<Json>('GET', `/api/lca/search?q=${encodeURIComponent(q)}&limit=12`);
+          const found = (r.results ?? []) as Json[];
+          const r2 = await bim.docCall<Json>('GET', 'perform/materials', undefined, false);
+          for (const m of ((r2?.materials ?? []) as Json[])) picks.set(String(m.material), found);
+          if (r2) mats((r2.materials ?? []) as Json[]);
+          lrep.set([`${found.length} ${t('factors found; pick one in a material’s list')}`]);
+        } catch (e) { lrep.set([text(e)], true); }
+      });
+      const importAs = (kind: string, title: string, kinds: FileKind[]): void => void pickPath('open', title, '', kinds, 'Import').then(async (p) => {
+        if (!p) return;
+        try {
+          const r = await req<Json>('POST', '/api/lca/import', { path: p, kind });
+          lrep.set([`${r.entries} ${t('factors imported from')} ${p.split(/[\\/]/).pop()}`, ...(r.columns ? [`${t('Columns used')}: ${Object.values(r.columns as Json).join(', ')}`] : [])]);
+          void loadMats();
+        } catch (e) { lrep.set([text(e)], true); }
+      });
+      lb.body.append(note(t('Factors come from the bundled ÖKOBAUDAT generic datasets, the CLF North American baselines you import, openEPD declarations you import (EC3 exports them), or your own table, which wins over the rest.')).el,
+        mwrap, searchQ.el,
+        buttons(button('Import CLF baselines...', () => importAs('clf', 'Import the CLF Material Baselines Spreadsheet', SHEET)), button('Import openEPD...', () => importAs('openepd', 'Import openEPD Declarations', JSONK))),
+        buttons(button('Assess', () => void bim.docCall('POST', 'perform/lifecycle', {}), 'primary'), button('Assess with your own table...', () => void pickPath('open', 'Pick a Factor Table', '', CSV, 'Use').then(async (p) => {
+          if (p) await bim.docCall('POST', 'perform/lifecycle', { path: p });
+        }))), lrep.el);
 
       body.append(tb.root, eb.root, lb.root);
       let wsig = '';
       const paint = (): void => {
         const p = bim.perform;
         if (!p) return;
+        if (matsFor !== `${bim.docId}:${bim.building?.rev ?? ''}`) void loadMats();
         const th = p.thermal as Json;
         trep.set(th.error ? [String(th.error)] : [`${th.zones} ${t('zones')}, ${th.floor_area_m2} m² ${t('floor')}`, `${t('Glazing')} ${th.openings_m2} m²`], !!th.error);
         const s = p.settings as Json;
@@ -89,7 +139,7 @@ export function performPanel(): DockPanel {
           uses(Object.entries((en.end_uses_kwh ?? {}) as Record<string, number>));
         }
         const lc = p.lifecycle as Json | null;
-        if (lc) lrep.set([`${Math.round(Number(lc.total_kgco2e)).toLocaleString()} kg CO2e`, ...((lc.materials ?? []) as Json[]).slice(0, 2).map((m) => `${m.material}: ${m.amount} ${m.unit}, ${Math.round(Number(m.kgco2e)).toLocaleString()} kg`), ...((lc.missing as string[]).length ? [`${t('No factor for')}: ${(lc.missing as string[]).join(', ')}`] : [])]);
+        if (lc) lrep.set([`${Math.round(Number(lc.total_kgco2e)).toLocaleString()} kg CO2e (A1-A3)`, ...((lc.materials ?? []) as Json[]).slice(0, 2).map((m) => `${m.material}: ${m.amount} ${m.unit}, ${Math.round(Number(m.kgco2e)).toLocaleString()} kg`), ...((lc.missing as string[]).length ? [`${t('No factor for')}: ${(lc.missing as string[]).join(', ')}`] : []), ...Object.values((lc.sources ?? {}) as Record<string, string>).map((s) => `${t('Source')}: ${s}`)]);
       };
       bim.onChange(paint);
       paint();

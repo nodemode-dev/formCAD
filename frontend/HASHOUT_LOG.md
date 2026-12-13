@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Perform panel life cycle library · v0.44.0 (p16/perform-panel.ts)
+
+The life cycle section lists the model's materials with one select each, filled from the current factor, the engine's suggestions and the last library search; a select is rebuilt only when its option list changes. The list loads once per document and building revision, and only once performance data has loaded, so no request goes out without a document (the browser checks for failed requests caught an empty document id). Imports go to the library routes, which are not per document.
+
 ## The BIM studio, Systems, Perform and Team panels · v0.43.0 (p16/systems-panel.ts, p16/perform-panel.ts, p16/team-panel.ts, p16/store.ts, p16/register.ts)
 
 `bim.docCall` is the one helper for document routes that the newer panels use. Systems and Perform data load with the other headers only once one of those areas has been opened, so the other areas do not pay for them. The energy run button disables itself for the length of the run and while EnergyPlus is missing; results are painted from the stored result, so a reload shows the last run. The Team panel shows the host token once in its report box and clears the join token field after joining; while linked it asks the engine to sync every 4 s (skipped while the window is hidden or a sync is in flight) and refreshes the model only when something arrived.
