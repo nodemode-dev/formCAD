@@ -11,6 +11,7 @@ Counts when generated: 727 commands, 693 MCP tools (23 fixed formcad_ tools plus
 - annotation
 - automation
 - block
+- building
 - constraints
 - draw
 - edit
@@ -127,6 +128,10 @@ inspection inspectionexport mbdview toolboximport toolboxinsert
 ## vault
 
 vaultbranch vaultcheckin vaultcheckout vaultcomment vaultcreate* vaultdiff vaultgc* vaultlock* vaultlog vaultmerge vaultpin* vaultrevise* vaultstate* vaulttag vaultundo vaultverify vaultwhereused
+
+## building
+
+bclassify bcolumn bcurtain bdoor bexport bgrid bmass bmassbuild bobject boption brailing broof bslab bspace bspaces bstair bstatus bstorey bwall bwindow bbeam
 
 ## view
 

@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.36.0 · 2026-12-13
+
+Added
+
+- The Model area of the BIM studio: author a building in FormCAD itself. Storeys and grid lines; walls (straight or arc, with layers, joined at corners), slabs, hip and single slope roofs, columns, beams, straight stairs, railings and curtain walls; doors and windows cut into their wall; spaces drawn or found from the walls, with area, perimeter and volume.
+- Drawing tools on the stage: pick points on the active storey, Enter or Finish to close an outline; a storey filter, and colour by material or by renovation status (existing, new, demolished).
+- Element properties edit the element: change a wall's thickness or a door's width in the properties panel and the model rebuilds.
+- Parametric objects as node graphs: a table, cabinet and bed to start, and any `.graph` with matching outputs becomes a library object; place them in the building or into an opened IFC model as typed elements.
+- Massing from a programme of uses and areas, and a massing study converted to slabs and walls.
+- Design options per element, and IFC classification per element.
+- Export the building as IFC2X3, IFC4 or IFC4X3 with a reference or design view, layers as material layer sets, openings as voids, renovation status in the common property sets, stable GlobalIds, and exchange mappings that rename classes, types and properties.
+- 21 building commands (`BWALL`, `BSLAB`, `BROOF`, `BDOOR`, `BSPACES`, `BEXPORT` and more) and three MCP tools: `building_add`, `building_query`, `building_export`.
+
 ## 0.35.0 · 2026-12-12
 
 Added

@@ -1,6 +1,6 @@
 ---
 name: bim
-description: Drives the BIM studio of FormCAD through MCP to federate IFC models, read and edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building model coordination.
+description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
 ---
 
 # BIM
@@ -23,6 +23,10 @@ A BIM project is a document made from the template `bim`. It holds the list of f
 | `bim_save` | write a model's edits to its file or a new `.ifc`/`.ifczip` path |
 | `ids_check` | check models against an IDS file; `bcf_out` writes the failures as BCF |
 | `bcf_list`, `bcf_add` | read and add BCF topics, optionally pointing at elements |
+
+## Authoring the building (Model area)
+
+The project's own building lives beside the federated models as the model `B`. `building_add` adds storeys, grid lines and elements (one record or a batch of up to 2000), finds spaces from walls, makes a mass from a room programme and turns it into a building; `building_query` reads it back with room areas and wall lengths; `building_export` writes IFC. The same commands exist at the command line (`bstorey`, `bwall`, `bslab`, `broof`, `bdoor`, `bspaces`, `bexport` and the rest of the `building` group). Order: storeys, then grid lines, walls per storey, slabs, openings in walls by wall id, spaces from walls, roof, then check (`building_query` with `check`), then export and check the IFC with `ids_check` after `bim_open`.
 
 ## Order of work
 

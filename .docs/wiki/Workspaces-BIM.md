@@ -5,6 +5,7 @@ The BIM studio is one workspace with an area per kind of building task, chosen f
 | Area | What it does | Since |
 | --- | --- | --- |
 | Coordinate | federate IFC2X3, IFC4 and IFC4X3 models in one view, read the spatial tree, pick and edit attributes and property sets, georeference, check against IDS, keep BCF 2.1 and 3.0 issues, save back to IFC | v0.35.0 |
+| Model | author storeys, grids, walls, slabs, roofs, columns, beams, stairs, railings, curtain walls, doors, windows, spaces, masses, graph-defined objects and freeform elements; renovation status, classification, design options; export IFC with a model view and an exchange mapping | v0.36.0 |
 
 ## Where to start
 
@@ -12,4 +13,4 @@ Open an `.ifc` file with File Open, or create a BIM project from Templates. The 
 
 ## For agents
 
-`bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`. The `formcad-driving` skill has a `bim` sub-skill.
+`bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `building_add`, `building_query`, `building_export`. The `formcad-driving` skill has a `bim` sub-skill.
