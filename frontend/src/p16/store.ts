@@ -10,6 +10,8 @@ export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['model', 'Model'],
   ['sheets', 'Sheets'],
   ['data', 'Data'],
+  ['review', 'Review'],
+  ['takeoff', 'Takeoff'],
 ];
 
 export type TintSource = '' | 'find' | 'compare' | 'clash';
@@ -35,6 +37,12 @@ class BimStore {
   sheets: Json | null = null;
   sheet = '';
   coord: Json | null = null;
+  review: Json | null = null;
+  rset = '';
+  rpage = 1;
+  rtool = '';
+  rdraft: number[][] = [];
+  rcompare: { a_set: string; a_page: number; b_set: string; b_page: number } | null = null;
   found: string[] = [];
   tintSource: TintSource = '';
   private coordSig = '';
@@ -75,9 +83,12 @@ class BimStore {
     const seq = ++this.seq;
     const id = this.docId;
     try {
-      const [sum, building, sheets, coord] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state'))]);
+      const [sum, building, sheets, coord, review] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state')), req<Json>('GET', docUrl(id, 'review'))]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
+      this.review = review;
+      const rs = (review.sets ?? []) as Json[];
+      if (!rs.some((s) => s.id === this.rset)) { this.rset = String(rs[0]?.id ?? ''); this.rpage = 1; }
       this.coord = coord;
       this.coordSig = JSON.stringify(coord.links ?? []);
       this.watch();
@@ -218,6 +229,36 @@ class BimStore {
     }
     return m.size ? m : null;
   }
+
+  async reviewCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `review/${tail}` : 'review'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  setPage(set: string, page: number): void {
+    if (set === this.rset && page === this.rpage && !this.rcompare) return;
+    this.rset = set;
+    this.rpage = page;
+    this.rcompare = null;
+    this.rdraft = [];
+    this.emit();
+  }
+
+  setTool(tool: string): void {
+    this.rtool = this.rtool === tool ? '' : tool;
+    this.rdraft = [];
+    this.emit();
+  }
+
+  reviewSet(): Json | undefined { return ((this.review?.sets ?? []) as Json[]).find((s) => s.id === this.rset); }
+
+  reviewPage(): Json | undefined { return ((this.reviewSet()?.pages ?? []) as Json[]).find((p) => p.n === this.rpage); }
 
   setSheet(id: string): void {
     if (id === this.sheet) return;

@@ -157,6 +157,36 @@
 .bim-slot { display: grid; align-content: center; height: var(--ctl-md); }
 .bim-slot > .is-gone { display: none; }
 .bim-found, .bim-clashes { height: 108px; }
+.cv-stage > .bim-page { position: absolute; inset: var(--ctl-lg) 0 0 0; display: grid; place-items: center; background: var(--surface-2); z-index: var(--z-raised); }
+.cv-stage > .bim-page.is-off { display: none; }
+.bim-page-frame { position: relative; background: var(--canvas-paper); box-shadow: var(--shadow-sm); }
+.bim-page-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bim-page-img.is-off { visibility: hidden; }
+.bim-page-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.bim-page-svg text { font-family: var(--font-ui); }
+.rv-mark { --rv-ink: var(--bim-clash); }
+.rv-line { fill: none; stroke: var(--rv-ink); stroke-width: 0.6; }
+.rv-solid { fill: var(--rv-ink); }
+.rv-fill { fill: var(--bim-changed); fill-opacity: 0.35; stroke: none; }
+.rv-text { fill: var(--rv-ink); font-size: 3.5px; }
+.rv-stamp { fill: var(--rv-ink); font-size: 4px; font-weight: 700; }
+.rv-label { fill: var(--bim-paper-ink); font-size: 2.6px; }
+.rv-mark.is-link { cursor: pointer; }
+.rv-take { fill: none; stroke: var(--bim-select); stroke-width: 0.8; }
+.rv-take-fill { fill: var(--bim-select); fill-opacity: 0.18; }
+.rv-take-dot { fill: var(--bim-select); }
+.rv-pin-dot { fill: var(--bim-clash); }
+.rv-voice { cursor: pointer; }
+.rv-voice circle { fill: var(--bim-added); }
+.rv-play { fill: var(--canvas-paper); }
+.rv-draft-line { fill: none; stroke: var(--bim-select); stroke-width: 0.5; stroke-dasharray: 1.5 1; }
+.rv-draft-dot { fill: var(--bim-select); }
+.bim-toolrow { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.bim-rsets { height: 84px; }
+.bim-punch { height: 120px; }
+.bim-pstatus { height: var(--ctl-sm); }
+.cv-st-cost { flex: none; width: 136px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; color: var(--text-secondary); }
+.cv-st-cost.is-off { visibility: hidden; }
 .bim-table-wrap { height: 196px; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
 .bim-table { width: 100%; border-collapse: collapse; font-size: var(--fs-11); table-layout: auto; }
 .bim-table th { position: sticky; top: 0; z-index: var(--z-local-2); background: var(--surface-1); color: var(--text-secondary); font-weight: 600; text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); white-space: nowrap; }

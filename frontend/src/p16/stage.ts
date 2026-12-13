@@ -4,6 +4,7 @@ import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
 import type { ModelLayer } from './model-layer';
+import { reviewView } from './review-view';
 import { AREAS, bim } from './store';
 import { TOOLS, tools } from './tools';
 
@@ -46,6 +47,7 @@ class BimStage {
     this.sheetImg = q<HTMLImageElement>(this.sheetBox, 'img');
     this.sheetNote = q(this.sheetBox, '.bim-sheet-note');
     stage.appendChild(this.sheetBox);
+    reviewView.mount(stage);
     this.stat = q(root, '.bim-stat');
     const tabs = q(root, '.bim-tabs');
     for (const [id, label] of AREAS) {
@@ -83,7 +85,7 @@ class BimStage {
       else if (a === 'clear') bim.setPick(null);
       else if (a === 'finish') tools.finish();
     });
-    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); });
+    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
     bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
     this.paint();
   }
@@ -177,6 +179,8 @@ class BimStage {
     root.dataset.area = bim.area;
     setClass(q(root, '.bim-modelbar'), 'is-off', bim.area !== 'model');
     setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
+    const paper = this.open && (bim.area === 'review' || bim.area === 'takeoff');
+    if (paper !== !reviewView.box.classList.contains('is-off')) { reviewView.show(paper); void reviewView.sync(); }
     for (const [id, b] of this.toolBtns) setClass(b, 'is-on', tools.tool === id);
     const storeys = (bim.building?.storeys ?? []) as Array<{ id: string; name: string }>;
     const sig = storeys.map((s) => `${s.id}|${s.name}`).join(',');

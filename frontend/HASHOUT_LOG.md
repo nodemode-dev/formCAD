@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Review and Takeoff areas · v0.39.0 (p16/review-view.ts, p16/review-panel.ts, p16/takeoff-panel.ts, p16/cost-status.ts, p16/stage.ts, p16/store.ts, styles/p16.css, styles/tokens.css)
+
+The Review and Takeoff tabs share one overlay: a frame sized to the page's aspect inside the stage (a ResizeObserver writes only the frame's width and height when they change), the page image underneath and an SVG with the page's millimetre viewBox on top. Markups, takeoff items, punch pins and voice pins are SVG children rebuilt from the review summary on each change; the draft of the tool in use is a separate group repainted on pointer moves, so moving the pointer touches only that group. The page image is swapped only after the new one decodes, like the sheet preview; a compare shows the comparison image in the same frame.
+
+Tool options (markup text, stamp, colour, item name and costs, calibration distance, punch title, the recorded voice note) sit in one plain object the panels write and the overlay reads when a tool finishes, which keeps the panels and the overlay from calling each other.
+
+Voice notes use the browser's MediaRecorder; the recording is sent base64 to the engine and played back from it.
+
+The status bar's live cost is one span inserted before the engine readout with a fixed width and `visibility: hidden` when not shown, so showing it moves nothing. It asks for an estimate a second after a change in the Part, Assembly and Manufacture studios.
+
 ## The BIM studio, Data area and coordination · v0.38.0 (p16/data-panel.ts, p16/coord-panel.ts, p16/model-layer.ts, p16/store.ts, p16/stage.ts, styles/p16.css, styles/tokens.css, canvas/media.ts)
 
 Colouring by result (found elements, clashes, compare) is one map of GlobalId to colour token held by the layer. Painting resets each part's colour buffer from its base colours and writes the mapped elements, then puts the selection back on top; a part that reloads repaints its tint. The stage only calls the layer when the map's signature changes, so a refresh that changes nothing repaints nothing. New tokens `--bim-added`, `--bim-changed`, `--bim-clash` with matching media fallbacks.
