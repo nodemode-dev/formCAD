@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The BIM studio, Site area · v0.41.0 (app/site/, app/routers/site.py, app/routers/bim.py, app/bim/store.py, app/cmd/commands/site.py, app/automation/views/bim.py)
+
+The site lives in its own `SITE` header in the BIM project, beside `BIM` and `BUILDING`, with a schema number that refuses newer files. Coordinates are millimetres in the project frame, like the building. The site shows in the 3D view as the pseudo-model `S` through the same mesh and elements routes as `B`; its arrays are rebuilt once per document revision and kept for the last four (`routers/site.py arrays`). When the federation has no origin yet, the first site change sets it from the site mesh, so survey coordinates far from zero stay precise in float32.
+
+Points: LAS is read in-house from the public header layout (offset to points at byte 96, format at 104, record length at 105, count at 107 or the 64-bit count at 247 for 1.4, scales at 131, offsets at 155); only x, y and z are taken. LAZ needs `laspy` with `lazrs` and E57 needs `pye57`; neither is shipped or pinned, both are imported only when such a file is opened, and the message names them. A cloud is stored as two `.npy` files under `clouds/<doc>` in the data folder: about 300,000 points for the view (first point per grid cell) and 200,000 for surfaces (lowest point per cell). The view gets x, y, z relative to the origin plus a 0 to 1 height as float32.
+
+Surfaces: scipy's Delaunay on the thinned points plus breakline vertices every 2 m along each breakline; this follows breaklines in practice but is not a constrained triangulation. Triangles are wound counter-clockwise. Vertices are stored rounded to 0.01 mm in the header. `tin_of` keeps the last six surfaces as arrays keyed by id, sizes and first vertex.
+
+Volumes against a level: each triangle is clipped to the outline with pyclipper (0.1 mm grid) and the clipped pieces are split at the level, so cut and fill are exact for the triangulated surface. Against a hand grid at 50 mm on a sine surface, a 20 by 10 m pad was within 0.07 percent cut and 0.4 percent fill (fill 0.001 m³).
+
+Alignments: elements are lines, arcs and clothoids, integrated with eight midpoint steps per output step, so a clothoid's heading changes by L/(2R) exactly and its position to well under a millimetre. LandXML writes Start and End in northing, easting order in metres, radius INF for a straight spiral end, and the profile as PVIs; the reader takes the bearing from the first line and the start from the first Start. Stations are cumulative element lengths, so a LandXML round trip keeps them exactly; the end point drifted 0.001 mm.
+
+Rain: a priority flood fills hollows on the grid, ponding cells are those filled more than the least depth, and flow goes to the lowest of eight neighbours of the filled grid; paths are drawn where the accumulated cells pass 0.2 percent of the grid (at least eight). Routes: Dijkstra on the grid with a cost of run times one plus (slope/5)², refusing steps above the steepest slope.
+
+IFC export goes through the worker's `site_ifc` (IFC4X3_ADD2, metres). With `link` the file is added to the federation so the Coordinate area's IDS checks run on it; IDS has no site-specific code of its own.
+
+Commands `bsurface` and `blandxml` work on the drawing's header directly; clouds need a document id for their files, so clouds are added through the routes and `site_edit` only.
+
 ## The BIM studio, Steel area · v0.40.0 (app/building/steel.py, app/building/model.py, app/building/geometry.py, app/building/export.py, app/building/drawings.py, app/building/sheets.py, app/routers/steel.py, app/routers/bim.py, app/cmd/commands/steel.py)
 
 Steel is two new element kinds, `connection` and `rebar`, plus catalogue profiles on the existing columns and beams; no parallel member kind. A profile given by name is expanded from the catalogue into its dimensions and keeps the name, so edits keep working through the old `_profile` path. The catalogue holds the standard IPE, HEA and HEB dimensions (depth, width, web, flange, root radius) and a few hollow sections; mass per metre is computed from the section area at 7850 kg/m3 rather than typed, and a user's own profiles are read from `profiles.json` in the data folder.

@@ -127,6 +127,11 @@ def _summary(h: dict, doc) -> dict:
     hb = bmodel.header(doc.drawing)
     if bservice.has_geometry(hb):
         models.insert(0, {"id": bservice.MODEL_ID, "name": (hb.get("project") or {}).get("name") or "Building model", "path": "", "visible": hb.get("visible", True), "opacity": 1.0, "edits": 0, "exists": True, "native": True})
+    from app.routers import site as rsite
+
+    srec = rsite.native_summary(doc)
+    if srec:
+        models.insert(0, srec)
     return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": bim.status()}
 
 
@@ -199,6 +204,14 @@ def edit_model(doc_id: str, mid: str, body: Body) -> dict:
                 hb["project"]["name"] = str(v["name"])[:120]
             bmodel.save(d.drawing, hb)
             return {"id": mid, "visible": hb.get("visible", True)}
+        if mid == "S":
+            from app.site import store as sstore
+
+            St = sstore.header(d.drawing)
+            if "visible" in (body.model_extra or {}):
+                St["visible"] = bool(body.model_extra["visible"])
+            sstore.save(d.drawing, St)
+            return {"id": mid, "visible": St.get("visible", True)}
         return store.set_model(h, mid, body.model_extra or {})
 
     return _edit(doc_id, "BIMMODEL", run)
@@ -223,6 +236,10 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
         if mid == bservice.MODEL_ID:
             _key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
             return federation.encode(arrays, origin)
+        if mid == "S":
+            from app.routers import site as rsite
+
+            return federation.encode(rsite.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -238,6 +255,11 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
         if mid == bservice.MODEL_ID:
             key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
             return {"model": mid, "key": key, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, origin)}
+        if mid == "S":
+            from app.routers import site as rsite
+
+            arrays = rsite.arrays(doc)
+            return {"model": mid, "key": "site-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])

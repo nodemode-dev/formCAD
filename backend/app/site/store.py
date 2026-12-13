@@ -1,0 +1,319 @@
+import copy
+import math
+import os
+from collections import OrderedDict
+
+import numpy as np
+
+from app.site import align as A
+from app.site import tin as T
+from app.site.tin import SiteError
+
+SCHEMA = 1
+HEADER = "SITE"
+MAX_CLOUDS = 20
+MAX_SURFACES = 20
+SURF_LIMIT = 400_000
+_tins: "OrderedDict[str, dict]" = OrderedDict()
+
+
+def blank() -> dict:
+    return {"schema": SCHEMA, "next": 1, "clouds": {}, "surfaces": {}, "alignments": {}, "corridors": {}, "pads": {}, "structures": {}, "pipes": {}, "routes": {}, "rain": None, "contour": 1000.0, "show": {"contours": True, "slopes": False, "bands": True}}
+
+
+def header(d) -> dict:
+    raw = d.header.get(HEADER)
+    base = blank()
+    if isinstance(raw, dict):
+        for k, v in copy.deepcopy(raw).items():
+            base[k] = v
+    if int(base.get("schema", 1)) > SCHEMA:
+        raise SiteError("This site was written with schema %s by a newer FormCAD; this version reads schema %d." % (base["schema"], SCHEMA))
+    return base
+
+
+def save(d, S: dict) -> None:
+    d.set_header(HEADER, copy.deepcopy(S))
+
+
+def new_id(S: dict, prefix: str) -> str:
+    n = "%s%d" % (prefix, S["next"])
+    S["next"] += 1
+    return n
+
+
+def cloud_dir(doc_id: str) -> str:
+    from app.core import config
+
+    d = os.path.join(str(config.data_dir()), "clouds", doc_id[:40])
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def add_cloud(S: dict, doc_id: str, path: str, name: str = "") -> dict:
+    if len(S["clouds"]) >= MAX_CLOUDS:
+        raise SiteError("A project holds at most %d point clouds." % MAX_CLOUDS)
+    p = T.read_points(path)
+    cid = new_id(S, "P")
+    shown = T.decimate(p)
+    np.save(os.path.join(cloud_dir(doc_id), cid + ".npy"), shown.astype(np.float64))
+    ground = T.decimate(p, SURF_LIMIT // 2, ground=True)
+    np.save(os.path.join(cloud_dir(doc_id), cid + "-ground.npy"), ground.astype(np.float64))
+    rec = {"id": cid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:80], "path": path, "count": int(len(p)), "shown": int(len(shown)), "bbox": [p.min(axis=0).tolist(), p.max(axis=0).tolist()]}
+    S["clouds"][cid] = rec
+    return rec
+
+
+def cloud_points(doc_id: str, cid: str, ground: bool = False) -> np.ndarray:
+    path = os.path.join(cloud_dir(doc_id), cid + ("-ground.npy" if ground else ".npy"))
+    if not os.path.isfile(path):
+        raise KeyError("The point cloud %s has no stored points; add it again." % cid)
+    return np.load(path)
+
+
+def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
+    if len(S["surfaces"]) >= MAX_SURFACES:
+        raise SiteError("A project holds at most %d surfaces." % MAX_SURFACES)
+    if raw.get("cloud"):
+        pts = cloud_points(doc_id, str(raw["cloud"]), ground=True)
+    elif raw.get("path"):
+        pts = T.read_points(str(raw["path"]))
+    elif raw.get("points"):
+        pts = np.asarray([[float(c) for c in p[:3]] for p in raw["points"]], float)
+    else:
+        raise SiteError("A surface comes from a point cloud, a point file or a list of points.")
+    tin = T.build_tin(pts, raw.get("breaklines"), float(raw.get("max_edge") or 0.0))
+    sid = new_id(S, "T")
+    S["surfaces"][sid] = {"id": sid, "name": str(raw.get("name") or "Existing ground")[:80], "verts": np.round(tin["verts"], 2).tolist(), "tris": tin["tris"].tolist(),
+                          "breaklines": raw.get("breaklines") or [], "source": raw.get("cloud") or raw.get("path") or "points"}
+    return summary_surface(S["surfaces"][sid])
+
+
+def summary_surface(s: dict) -> dict:
+    v = np.asarray(s["verts"])
+    return {"id": s["id"], "name": s["name"], "points": len(s["verts"]), "triangles": len(s["tris"]), "z": [float(v[:, 2].min()), float(v[:, 2].max())] if len(v) else None}
+
+
+def tin_of(S: dict, sid: str) -> dict:
+    s = S["surfaces"].get(sid)
+    if s is None:
+        raise KeyError("No surface %s." % sid)
+    key = "%s|%d|%d|%s" % (sid, len(s["verts"]), len(s["tris"]), s["verts"][0] if s["verts"] else "")
+    hit = _tins.get(key)
+    if hit is None:
+        hit = {"verts": np.asarray(s["verts"], float), "tris": np.asarray(s["tris"], np.int64)}
+        _tins[key] = hit
+        while len(_tins) > 6:
+            _tins.popitem(last=False)
+    return hit
+
+
+def add_pad(S: dict, raw: dict) -> dict:
+    outline = raw.get("outline") or []
+    if len(outline) < 3:
+        raise SiteError("A pad outline has three points or more.")
+    kind = str(raw.get("type") or "pad")
+    if kind not in ("pad", "pond", "swale"):
+        raise SiteError("A grading object is a pad, a pond or a swale.")
+    pid = new_id(S, "G")
+    S["pads"][pid] = {"id": pid, "type": kind, "name": str(raw.get("name") or kind.capitalize())[:80], "outline": [[float(p[0]), float(p[1])] for p in outline], "z": float(raw.get("z", 0.0)),
+                      "depth": float(raw.get("depth", 1500.0)), "slope": float(raw.get("slope", 2.0)), "surface": str(raw.get("surface") or next(iter(S["surfaces"]), ""))}
+    return S["pads"][pid]
+
+
+def pad_volume(S: dict, pid: str) -> dict:
+    p = S["pads"].get(pid)
+    if p is None:
+        raise KeyError("No grading object %s." % pid)
+    tin = tin_of(S, p["surface"])
+    z0 = p["z"] if p["type"] == "pad" else p["z"] - p["depth"]
+    v = T.volume_to_plane(tin, p["outline"], z0)
+    return {"id": pid, "level": z0, **v}
+
+
+def add_structure(S: dict, raw: dict) -> dict:
+    sid = new_id(S, "MH")
+    at = [float(raw["at"][0]), float(raw["at"][1])] if raw.get("at") else None
+    if at is None:
+        raise SiteError("A structure needs a place [x, y].")
+    rim = raw.get("rim")
+    if rim is None and S["surfaces"]:
+        z = T.sample(tin_of(S, next(iter(S["surfaces"]))), np.array([at]))[0]
+        rim = None if np.isnan(z) else float(z)
+    if rim is None:
+        raise SiteError("Give the rim level, or add a surface to take it from.")
+    S["structures"][sid] = {"id": sid, "name": str(raw.get("name") or sid)[:40], "at": at, "rim": float(rim), "invert": float(raw.get("invert", float(rim) - 1500.0)), "diameter": float(raw.get("diameter", 1200.0)),
+                            "network": str(raw.get("network") or "storm")}
+    return S["structures"][sid]
+
+
+def add_pipe(S: dict, raw: dict) -> dict:
+    a, b = str(raw.get("from") or ""), str(raw.get("to") or "")
+    if a not in S["structures"] or b not in S["structures"] or a == b:
+        raise SiteError("A pipe runs from one structure to another.")
+    sa, sb = S["structures"][a], S["structures"][b]
+    pid = new_id(S, "PP")
+    inv_a = float(raw.get("invert_out", sa["invert"]))
+    inv_b = float(raw.get("invert_in", sb["invert"]))
+    S["pipes"][pid] = {"id": pid, "from": a, "to": b, "diameter": float(raw.get("diameter", 300.0)), "invert_out": inv_a, "invert_in": inv_b, "network": sa["network"]}
+    return S["pipes"][pid]
+
+
+def network_check(S: dict, min_slope: float = 0.5, min_cover: float = 900.0) -> list:
+    out = []
+    for p in S["pipes"].values():
+        sa, sb = S["structures"][p["from"]], S["structures"][p["to"]]
+        L = math.dist(sa["at"], sb["at"])
+        slope = (p["invert_out"] - p["invert_in"]) / max(L, 1e-6) * 100.0
+        if slope < min_slope:
+            out.append({"pipe": p["id"], "check": "slope", "detail": "%.2f percent, under %.2f percent" % (slope, min_slope)})
+        cover = min(sa["rim"] - p["invert_out"], sb["rim"] - p["invert_in"]) - p["diameter"]
+        if cover < min_cover:
+            out.append({"pipe": p["id"], "check": "cover", "detail": "%.0f mm of cover, under %.0f mm" % (cover, min_cover)})
+        if p["invert_out"] > sa["rim"] or p["invert_in"] > sb["rim"]:
+            out.append({"pipe": p["id"], "check": "invert", "detail": "an invert sits above a rim"})
+    for s in S["structures"].values():
+        outs = [p for p in S["pipes"].values() if p["from"] == s["id"]]
+        ins = [p for p in S["pipes"].values() if p["to"] == s["id"]]
+        if outs and ins and min(p["invert_in"] for p in ins) < max(p["invert_out"] for p in outs):
+            out.append({"structure": s["id"], "check": "drop", "detail": "an outlet sits higher than an inlet"})
+    return out
+
+
+def mesh(S: dict) -> dict:
+    import manifold3d as mf
+
+    verts, tris, t0, cols, ids, guids, classes = [], [], [], [], [], [], []
+    nv = nt = 0
+
+    def add(v, t, colour, guid, cls, per_vertex=None):
+        nonlocal nv, nt
+        v = np.asarray(v, float)
+        t = np.asarray(t, np.int64)
+        if not len(v) or not len(t):
+            return
+        verts.append(v)
+        tris.append(t + nv)
+        t0.append(nt)
+        cols.append(list(colour) + [1.0])
+        ids.append(len(ids) + 1)
+        guids.append(guid)
+        classes.append(cls)
+        nv += len(v)
+        nt += len(t)
+
+    for s in S["surfaces"].values():
+        tin = tin_of(S, s["id"])
+        v, t = tin["verts"], tin["tris"]
+        if S["show"].get("bands", True):
+            z = v[:, 2]
+            q = np.floor(np.clip((z - z.min()) / max(float(z.max() - z.min()), 1e-9), 0, 0.999) * 8)
+            tq = q[t].min(axis=1)
+            for k in range(8):
+                sel = np.nonzero(tq == k)[0]
+                if len(sel):
+                    c = (0.24 + 0.54 * k / 7, 0.48 + 0.18 * k / 7, 0.30 + 0.14 * k / 7)
+                    sub = t[sel]
+                    used, inv = np.unique(sub, return_inverse=True)
+                    add(v[used], inv.reshape(-1, 3), c, "%s-b%d" % (s["id"], k), "IfcGeographicElement")
+        else:
+            add(v, t, (0.42, 0.56, 0.38), s["id"], "IfcGeographicElement")
+        if S["show"].get("contours", True):
+            rib = []
+            rtri = []
+            for lv in T.contours(tin, float(S.get("contour") or 1000.0)):
+                for a, b in lv["segments"]:
+                    a, b = np.asarray(a), np.asarray(b)
+                    d = b - a
+                    L = float(np.linalg.norm(d[:2]))
+                    if L < 1e-6:
+                        continue
+                    n = np.array([-d[1], d[0], 0.0]) / L * 60.0
+                    k = len(rib)
+                    rib += [a - n + [0, 0, 30], a + n + [0, 0, 30], b + n + [0, 0, 30], b - n + [0, 0, 30]]
+                    rtri += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+            add(rib, rtri, (0.20, 0.22, 0.20), "%s-contours" % s["id"], "IfcAnnotation")
+        if S["show"].get("slopes"):
+            arr, atr = [], []
+            for sl in T.slopes(tin, max(1, len(t) // 400)):
+                c = np.asarray(sl["at"]) + [0, 0, 40]
+                dx, dy = sl["dir"]
+                fwd, side = np.array([dx, dy, 0.0]) * 900.0, np.array([-dy, dx, 0.0]) * 300.0
+                k = len(arr)
+                arr += [c + fwd, c - fwd * 0.5 + side, c - fwd * 0.5 - side]
+                atr += [[k, k + 1, k + 2]]
+            add(arr, atr, (0.90, 0.40, 0.20), "%s-slopes" % s["id"], "IfcAnnotation")
+    for c in S["corridors"].values():
+        add(c["verts"], c["tris"], (0.30, 0.30, 0.32), c["id"], "IfcRoad")
+    for p in S["pads"].values():
+        z0 = p["z"] if p["type"] == "pad" else p["z"] - p["depth"]
+        ring = p["outline"]
+        try:
+            cs = mf.CrossSection([[tuple(q) for q in ring]])
+            body = cs.extrude(80.0).translate([0, 0, z0 - 40.0])
+            m = body.to_mesh()
+            add(np.asarray(m.vert_properties)[:, :3], np.asarray(m.tri_verts), (0.80, 0.72, 0.48) if p["type"] == "pad" else (0.35, 0.55, 0.80), p["id"], "IfcEarthworksFill" if p["type"] == "pad" else "IfcEarthworksCut")
+        except Exception:
+            pass
+    for s in S["structures"].values():
+        body = mf.Manifold.cylinder(max(s["rim"] - s["invert"], 100.0), s["diameter"] / 2.0, s["diameter"] / 2.0, 24).translate([s["at"][0], s["at"][1], s["invert"]])
+        m = body.to_mesh()
+        add(np.asarray(m.vert_properties)[:, :3], np.asarray(m.tri_verts), (0.55, 0.55, 0.58), s["id"], "IfcDistributionChamberElement")
+    for p in S["pipes"].values():
+        sa, sb = S["structures"][p["from"]], S["structures"][p["to"]]
+        a = np.array([sa["at"][0], sa["at"][1], p["invert_out"] + p["diameter"] / 2.0])
+        b = np.array([sb["at"][0], sb["at"][1], p["invert_in"] + p["diameter"] / 2.0])
+        d = b - a
+        L = float(np.linalg.norm(d))
+        if L < 1.0:
+            continue
+        z = d / L
+        x = np.cross([0.0, 0.0, 1.0], z)
+        x = x / np.linalg.norm(x) if np.linalg.norm(x) > 1e-9 else np.array([1.0, 0.0, 0.0])
+        y = np.cross(z, x)
+        M4 = np.eye(4)
+        M4[0:3, 0], M4[0:3, 1], M4[0:3, 2], M4[0:3, 3] = x, y, z, a
+        m = mf.Manifold.cylinder(L, p["diameter"] / 2.0, p["diameter"] / 2.0, 16).transform(M4[0:3, :]).to_mesh()
+        add(np.asarray(m.vert_properties)[:, :3], np.asarray(m.tri_verts), (0.25, 0.45, 0.75) if p["network"] == "storm" else (0.55, 0.40, 0.25), p["id"], "IfcPipeSegment")
+    for r in S["routes"].values():
+        pts = np.asarray(r["points"], float)
+        rib, rt = [], []
+        for a, b in zip(pts, pts[1:]):
+            d = b - a
+            L = float(np.linalg.norm(d[:2])) or 1.0
+            n = np.array([-d[1], d[0], 0.0]) / L * 300.0
+            k = len(rib)
+            rib += [a - n + [0, 0, 60], a + n + [0, 0, 60], b + n + [0, 0, 60], b - n + [0, 0, 60]]
+            rt += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+        add(rib, rt, (0.85, 0.25, 0.65), r["id"], "IfcAnnotation")
+    rain = S.get("rain")
+    if rain:
+        rib, rt = [], []
+        for a, b in rain.get("paths", [])[:8000]:
+            a, b = np.asarray(a), np.asarray(b)
+            d = b - a
+            L = float(np.linalg.norm(d[:2])) or 1.0
+            n = np.array([-d[1], d[0], 0.0]) / L * 80.0
+            k = len(rib)
+            rib += [a - n + [0, 0, 50], a + n + [0, 0, 50], b + n + [0, 0, 50], b - n + [0, 0, 50]]
+            rt += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+        add(rib, rt, (0.20, 0.55, 0.95), "rain-paths", "IfcAnnotation")
+        c = float(rain.get("cell", 1000.0)) / 2.0
+        pv, pt = [], []
+        for x, y, dep in rain.get("ponds", [])[:12000]:
+            k = len(pv)
+            zz = 0.0
+            pv += [[x - c, y - c, zz], [x + c, y - c, zz], [x + c, y + c, zz], [x - c, y + c, zz]]
+            pt += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+        if pv and S["surfaces"]:
+            tin = tin_of(S, next(iter(S["surfaces"])))
+            pv = np.asarray(pv)
+            g = T.sample(tin, pv[:, :2])
+            base = np.nan_to_num(g, nan=float(np.nanmean(g)) if np.isfinite(g).any() else 0.0)
+            dep = np.repeat([p[2] for p in rain["ponds"][:12000]], 4)
+            pv[:, 2] = base + dep
+            add(pv, pt, (0.25, 0.50, 0.95), "rain-ponds", "IfcAnnotation")
+    if not verts:
+        return {"verts": np.zeros((0, 3)), "tris": np.zeros((0, 3), np.uint32), "tstart": np.zeros(0, np.int64), "colours": np.zeros((0, 4), np.float32), "ids": np.zeros(0, np.int64), "guids": np.array([]), "classes": np.array([])}
+    return {"verts": np.concatenate(verts), "tris": np.concatenate(tris).astype(np.uint32), "tstart": np.asarray(t0, np.int64), "colours": np.asarray(cols, np.float32),
+            "ids": np.asarray(ids, np.int64), "guids": np.asarray(guids), "classes": np.asarray(classes)}

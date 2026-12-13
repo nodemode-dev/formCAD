@@ -223,6 +223,25 @@ def tools() -> list:
             return _result(local.json_of("GET", base + "analytical"))
         raise OpError("what is profiles, connection, rule, mesh, schedule, schedule_export, nc1, sequence or analytical.")
 
+    def t_site(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/site" % doc.id
+        posts = {"cloud": "/clouds", "surface": "/surfaces", "alignment": "/alignments", "corridor": "/corridors", "pad": "/pads", "structure": "/structures", "pipe": "/pipes",
+                 "rain": "/rain", "route": "/routes", "show": "/show", "landxml_import": "/landxml/import", "landxml_export": "/landxml/export", "ifc_export": "/ifc"}
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what in posts:
+            return _result(local.json_of("POST", base + posts[what], body=vals))
+        if what == "volume":
+            return _result(local.json_of("GET", base + "/pads/%s/volume" % str(vals.get("id") or "")))
+        if what == "profile":
+            return _result(local.json_of("GET", base + "/alignments/%s?step=%s" % (str(vals.get("id") or ""), float(vals.get("step") or 5000))))
+        if what == "check":
+            return _result(local.json_of("GET", base + "/network/check?min_slope=%s&min_cover=%s" % (float(vals.get("min_slope", 0.5)), float(vals.get("min_cover", 900)))))
+        raise OpError("what is list, cloud, surface, alignment, profile, corridor, pad, volume, structure, pipe, check, rain, route, show, landxml_import, landxml_export or ifc_export.")
+
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -285,4 +304,7 @@ def tools() -> list:
         ("steel_edit", "Steel and rebar in the building. Columns and beams take a catalogue profile by name (profile 'HEA300'; beams take z and z2 for a sloped member). what 'profiles' lists the catalogue; 'connection' ({type endplate|baseplate|fin, members [column, beam], end, bolts {rows, cols, d, pitch, gauge}, plate {t, w, h}, weld}); 'rule' ({like: a connection id} or {template}, optional column_profile and beam_profile prefixes) places that connection on every matching column-beam joint; 'mesh' ({slab, spacing, diameter, cover, layer bottom|top}); 'schedule' (bending schedule with shape codes, cover check and congestion); 'schedule_export' ({path}); 'nc1' ({folder, ids}) writes one DSTV NC1 file per member and plate; 'sequence' numbers the erection order; 'analytical' returns nodes and members.",
          _obj({"what": {"type": "string", "enum": ["profiles", "connection", "rule", "mesh", "schedule", "schedule_export", "nc1", "sequence", "analytical"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Edit steel and rebar", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_steel),
+        ("site_edit", "Site and civil work in the BIM project, in millimetres. what 'list' returns the site; 'cloud' ({path .las .csv .xyz, or .laz .e57 when their optional readers are installed}); 'surface' ({cloud | path | points [[x,y,z]], breaklines [[[x,y,z],...]], max_edge, name}); 'alignment' ({name, start [x,y], bearing deg from north, station, elements [{type line|arc|spiral, length, turn left|right, radius, r_start, r_end (null is straight)}], profile [[station, level]]}); 'profile' ({id, step}) gives stations, grades and ground against design; 'corridor' ({alignment, assembly {lane, lanes, crossfall, shoulder, side_slope}}); 'pad' ({type pad|pond|swale, outline, z, depth}) then 'volume' ({id}) for cut and fill; 'structure' ({at, rim, invert, network storm|sanitary}); 'pipe' ({from, to, diameter}); 'check' ({min_slope, min_cover}); 'rain' ({cell, pond}); 'route' ({start, end, max_slope}); 'show' ({contours, bands, slopes, contour}); 'landxml_import' and 'landxml_export' ({path .xml}); 'ifc_export' ({path, link}) writes IFC 4.3 terrain and alignments.",
+         _obj({"what": {"type": "string", "enum": ["list", "cloud", "surface", "alignment", "profile", "corridor", "pad", "volume", "structure", "pipe", "check", "rain", "route", "show", "landxml_import", "landxml_export", "ifc_export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit the site", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_site),
     ]
