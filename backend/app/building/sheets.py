@@ -1,0 +1,670 @@
+import copy
+import math
+import os
+import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from app.building import drawings as D
+from app.building import model as M
+from app.core.outputs import checked
+from app.doc import layouts as LO
+from app.doc import papers
+from app.doc import tables as T
+from app.doc.document import Document
+from app.doc.entities import Arc, Circle, Hatch, LwPolyline, Text
+from app.doc.model import Drawing, layout_space
+
+SCHEMA = 1
+HEADER = "SHEETS"
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist")
+SIDES = ("north", "south", "east", "west")
+DETAILS = ("auto", "coarse", "medium", "fine")
+SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
+MAX_VIEWS = 500
+MAX_SHEETS = 256
+BORDER = (20.0, 10.0, 10.0, 10.0)
+STRIP = 70.0
+GAP = 12.0
+TITLE_BAND = 12.0
+EASTERN = ZoneInfo("America/New_York")
+TITLE_FIELDS = ("office", "client", "number", "author", "checker", "issue", "status")
+LAYERS = {
+    "A-CUT": (7, 50, "Continuous"), "A-CUT-PATT": (8, 9, "Continuous"), "A-CUT-LAYR": (8, 13, "Continuous"),
+    "A-BEYOND": (7, 18, "Continuous"), "A-FURN": (8, 13, "Continuous"), "A-STAIR": (7, 18, "Continuous"),
+    "A-OVHD": (8, 13, "HIDDEN"), "A-DEMO": (1, 25, "DASHED"), "A-DOOR": (7, 25, "Continuous"), "A-GLAZ": (5, 18, "Continuous"),
+    "A-TAGS": (7, 18, "Continuous"), "A-AREA-IDEN": (7, 25, "Continuous"), "A-GRID": (8, 13, "CENTER"), "A-GRID-IDEN": (7, 18, "Continuous"),
+    "A-DIMS": (7, 13, "Continuous"), "A-SECT-MARK": (7, 35, "Continuous"), "A-ELEV-MARK": (7, 35, "Continuous"), "A-GRND": (7, 70, "Continuous"),
+    "A-LEVL": (8, 13, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
+    "A-ANNO-TABL": (7, 18, "Continuous"),
+}
+
+
+class SheetError(ValueError):
+    pass
+
+
+def blank() -> dict:
+    return {"schema": SCHEMA, "next": 1, "views": {}, "sheets": [], "rules": [], "titles": {k: "" for k in TITLE_FIELDS}}
+
+
+def header(d) -> dict:
+    raw = d.header.get(HEADER)
+    base = blank()
+    if isinstance(raw, dict):
+        for k, v in copy.deepcopy(raw).items():
+            base[k] = v
+    if int(base.get("schema", 1)) > SCHEMA:
+        raise SheetError("These sheets were written with schema %s by a newer FormCAD; this version reads schema %d." % (base.get("schema"), SCHEMA))
+    return base
+
+
+def save(d, S: dict) -> None:
+    d.set_header(HEADER, copy.deepcopy(S))
+
+
+def _new_id(S: dict, prefix: str) -> str:
+    while True:
+        n = "%s%d" % (prefix, S["next"])
+        S["next"] += 1
+        if n not in S["views"] and not any(s["id"] == n for s in S["sheets"]):
+            return n
+
+
+def _scale(v) -> int:
+    try:
+        s = int(round(float(v)))
+    except (TypeError, ValueError):
+        raise SheetError("A scale is a number, 100 for 1:100.")
+    if s not in SCALES:
+        raise SheetError("A scale is one of %s." % ", ".join("1:%d" % x for x in SCALES))
+    return s
+
+
+def _label(S: dict) -> str:
+    used = {v.get("label") for v in S["views"].values()}
+    for i in range(26 * 27):
+        lab = chr(65 + i % 26) if i < 26 else chr(64 + i // 26) + chr(65 + i % 26)
+        if lab not in used:
+            return lab
+    return "?"
+
+
+def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
+    v = dict(old or {})
+    v.update({k: raw[k] for k in raw if raw[k] is not None})
+    t = str(v.get("type") or "")
+    if t not in TYPES:
+        raise SheetError("A view is one of %s." % ", ".join(TYPES))
+    out = {"id": v.get("id") or "", "type": t, "name": str(v.get("name") or "")[:80], "scale": _scale(v.get("scale", 100 if t in ("plan", "section", "elevation") else 200 if t == "axon" else 1))}
+    out["detail"] = str(v.get("detail") or "auto")
+    if out["detail"] not in DETAILS:
+        raise SheetError("Detail is auto, coarse, medium or fine.")
+    out["renovation"] = str(v.get("renovation") or "all")
+    if out["renovation"] not in D.RENOVATION:
+        raise SheetError("A renovation filter is all, existing or proposed.")
+    if t == "plan":
+        sid = str(v.get("storey") or "")
+        st = M.storey(h, sid)
+        out["storey"] = sid
+        out["cut"] = M.num(v.get("cut", 1200.0), "cut height", 1.0, 1e5)
+        out["dims"] = bool(v.get("dims", True))
+        out["grids"] = bool(v.get("grids", True))
+        out["name"] = out["name"] or "%s plan" % st["name"]
+    elif t == "section":
+        out["p0"], out["p1"] = M.pt(v.get("p0"), "p0"), M.pt(v.get("p1"), "p1")
+        if math.dist(out["p0"], out["p1"]) < 10.0:
+            raise SheetError("A section line is at least 10 mm long.")
+        out["depth"] = M.num(v.get("depth", 20000.0), "depth", 10.0, 1e6)
+        out["label"] = str(v.get("label") or (old or {}).get("label") or _label(S))[:3]
+        out["name"] = out["name"] or "Section %s" % out["label"]
+    elif t == "elevation":
+        out["side"] = str(v.get("side") or "south")
+        if out["side"] not in SIDES:
+            raise SheetError("An elevation looks from north, south, east or west.")
+        out["label"] = str(v.get("label") or (old or {}).get("label") or _label(S))[:3]
+        out["name"] = out["name"] or "%s elevation" % out["side"].capitalize()
+    elif t == "axon":
+        out["azimuth"] = M.num(v.get("azimuth", 225.0), "azimuth", -360, 360)
+        out["altitude"] = M.num(v.get("altitude", 30.0), "altitude", 5, 85)
+        out["name"] = out["name"] or "3D view"
+    elif t == "schedule":
+        out["schedule"] = str(v.get("schedule") or "door")
+        if out["schedule"] not in D.SCHEDULES:
+            raise SheetError("A schedule lists doors, windows or spaces.")
+        out["name"] = out["name"] or "%s schedule" % out["schedule"].capitalize()
+    else:
+        out["name"] = out["name"] or "Drawing list"
+    return out
+
+
+def add_view(h: dict, S: dict, raw: dict) -> dict:
+    if len(S["views"]) >= MAX_VIEWS:
+        raise SheetError("A project holds at most %d views." % MAX_VIEWS)
+    v = norm_view(h, S, raw)
+    v["id"] = _new_id(S, "V")
+    S["views"][v["id"]] = v
+    return v
+
+
+def edit_view(h: dict, S: dict, vid: str, raw: dict) -> dict:
+    old = S["views"].get(vid)
+    if old is None:
+        raise SheetError("No view %s." % vid)
+    v = norm_view(h, S, {k: x for k, x in raw.items() if k not in ("id", "type")}, old)
+    v["id"] = vid
+    S["views"][vid] = v
+    return v
+
+
+def remove_view(S: dict, vid: str) -> None:
+    if S["views"].pop(vid, None) is None:
+        raise SheetError("No view %s." % vid)
+    for s in S["sheets"]:
+        s["views"] = [p for p in s["views"] if p["view"] != vid]
+
+
+def _paper(name) -> dict:
+    rec = papers.lookup(name or "A1")
+    if rec is None:
+        raise SheetError('Paper "%s" is not known.' % name)
+    return rec
+
+
+def sheet_of(S: dict, sid: str) -> dict:
+    for s in S["sheets"]:
+        if s["id"] == sid or s["number"] == sid:
+            return s
+    raise SheetError("No sheet %s." % sid)
+
+
+def add_sheet(S: dict, raw: dict) -> dict:
+    if len(S["sheets"]) >= MAX_SHEETS:
+        raise SheetError("A set holds at most %d sheets." % MAX_SHEETS)
+    paper = _paper(raw.get("paper") or "A1")
+    number = str(raw.get("number") or "A-%03d" % (101 + len(S["sheets"])))[:20]
+    if any(s["number"] == number for s in S["sheets"]):
+        raise SheetError("Sheet number %s is taken." % number)
+    s = {"id": _new_id(S, "S"), "number": number, "name": str(raw.get("name") or "Sheet")[:80], "paper": paper["name"], "views": []}
+    S["sheets"].append(s)
+    return s
+
+
+def edit_sheet(S: dict, sid: str, raw: dict) -> dict:
+    s = sheet_of(S, sid)
+    if raw.get("number") is not None:
+        n = str(raw["number"])[:20]
+        if any(o["number"] == n and o is not s for o in S["sheets"]):
+            raise SheetError("Sheet number %s is taken." % n)
+        s["number"] = n
+    if raw.get("name") is not None:
+        s["name"] = str(raw["name"])[:80]
+    if raw.get("paper") is not None:
+        s["paper"] = _paper(raw["paper"])["name"]
+    return s
+
+
+def remove_sheet(S: dict, sid: str) -> None:
+    s = sheet_of(S, sid)
+    S["sheets"].remove(s)
+
+
+def place(S: dict, sid: str, vid: str, at=None) -> dict:
+    s = sheet_of(S, sid)
+    if vid not in S["views"]:
+        raise SheetError("No view %s." % vid)
+    s["views"] = [p for p in s["views"] if p["view"] != vid]
+    rec = {"view": vid}
+    if at is not None:
+        rec["at"] = M.pt(at, "at")
+    s["views"].append(rec)
+    return s
+
+
+def markers(S: dict, h: dict) -> list:
+    out = []
+    for v in S["views"].values():
+        if v["type"] == "section":
+            out.append({"type": "section", "p0": v["p0"], "p1": v["p1"], "label": v["label"]})
+        elif v["type"] == "elevation":
+            try:
+                p0, p1, _ = D.elevation_line(h, v["side"])
+            except D.DrawingError:
+                continue
+            out.append({"type": "elevation", "p0": p0.tolist(), "p1": p1.tolist(), "label": v["label"]})
+    return out
+
+
+def view_prims(h: dict, S: dict, v: dict) -> list:
+    opts = {"detail": v["detail"], "renovation": v["renovation"]}
+    s = v["scale"]
+    if v["type"] == "plan":
+        return D.plan(h, v["storey"], s, {**opts, "cut": v["cut"], "dims": v["dims"], "grids": v["grids"]}, markers(S, h))
+    if v["type"] == "section":
+        return D.section(h, v["p0"], v["p1"], v["depth"], s, opts, True)
+    if v["type"] == "elevation":
+        p0, p1, depth = D.elevation_line(h, v["side"])
+        return D.section(h, p0, p1, depth, s, opts, False)
+    if v["type"] == "axon":
+        return D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
+    if v["type"] == "schedule":
+        return _table_prims(D.schedule(h, v["schedule"]))
+    return _table_prims(drawing_list(S))
+
+
+def drawing_list(S: dict) -> dict:
+    return {"columns": ["Number", "Name", "Paper"], "widths": [24, 80, 20], "rows": [[s["number"], s["name"], s["paper"].split(" (")[0]] for s in S["sheets"]]}
+
+
+def _table_prims(tab: dict) -> list:
+    rh = 6.0
+    W = sum(tab["widths"])
+    rows = [tab["columns"]] + tab["rows"]
+    H = rh * len(rows)
+    out = [{"k": "pg", "L": "A-ANNO-TABL", "e": "", "pts": [[0, 0], [W, 0], [W, H], [0, H]], "paper": True}]
+    for i in range(1, len(rows)):
+        y = H - i * rh
+        out.append({"k": "pl", "L": "A-ANNO-TABL", "e": "", "pts": [[0, y], [W, y]], "paper": True})
+    x = 0.0
+    for w in tab["widths"][:-1]:
+        x += w
+        out.append({"k": "pl", "L": "A-ANNO-TABL", "e": "", "pts": [[x, 0], [x, H]], "paper": True})
+    for i, r in enumerate(rows):
+        x = 0.0
+        y = H - (i + 0.5) * rh
+        for w, cell in zip(tab["widths"], r):
+            out.append({"k": "t", "L": "A-ANNO-TABL", "e": "", "p": [x + 1.5, y], "s": str(cell), "h": 2.5 if i == 0 else 2.0, "al": "ml", "paper": True})
+            x += w
+    return out
+
+
+def _paper_box(prims: list, scale: float) -> tuple:
+    tables = all(p.get("paper") for p in prims)
+    box = D._bbox(prims, 1.0 if tables else scale)
+    if box is None:
+        return [0.0, 0.0, 10.0, 10.0], 10.0, 10.0
+    k = 1.0 if tables else 1.0 / scale
+    pad = 0.0 if tables else 4.0
+    return box, (box[2] - box[0]) * k + 2 * pad, (box[3] - box[1]) * k + 2 * pad
+
+
+def sheet_area(paper: dict) -> tuple:
+    w, h = max(paper["width"], paper["height"]), min(paper["width"], paper["height"])
+    x0, y0 = BORDER[0] + GAP / 2, BORDER[3] + GAP / 2
+    x1, y1 = w - BORDER[2] - STRIP - GAP / 2, h - BORDER[1] - GAP / 2
+    return w, h, [x0, y0, x1, y1]
+
+
+def _pack(sizes: list, area: list) -> list | None:
+    x, y, row = area[0], area[3], 0.0
+    out = []
+    for w, hgt in sizes:
+        if w > area[2] - area[0] or hgt > area[3] - area[1]:
+            return None
+        if x + w > area[2]:
+            x = area[0]
+            y -= row + GAP
+            row = 0.0
+        if y - hgt < area[1]:
+            return None
+        out.append([x, y - hgt])
+        x += w + GAP
+        row = max(row, hgt)
+    return out
+
+
+def _free_spot(area: list, taken: list, w: float, hgt: float) -> list | None:
+    step = 5.0
+    y = area[3] - hgt
+    while y >= area[1] - 1e-6:
+        x = area[0]
+        while x + w <= area[2] + 1e-6:
+            if all(x + w + GAP <= r[0] or x >= r[2] + GAP or y + hgt + GAP <= r[1] or y >= r[3] + GAP for r in taken):
+                return [round(x, 1), round(y, 1)]
+            x += step
+        y -= step
+    return None
+
+
+def layout_views(h: dict, S: dict, vids: list, paper_name: str = "A1", start_name: str = "") -> list:
+    paper = _paper(paper_name)
+    _, _, area = sheet_area(paper)
+    pending = []
+    for vid in vids:
+        v = S["views"].get(vid)
+        if v is None:
+            raise SheetError("No view %s." % vid)
+        _, w, hgt = _paper_box(view_prims(h, S, v), v["scale"])
+        hgt += TITLE_BAND
+        if w > area[2] - area[0] or hgt > area[3] - area[1]:
+            raise SheetError("View %s does not fit on %s at 1:%d; choose a larger sheet or a smaller scale." % (v["name"], paper["name"], v["scale"]))
+        pending.append((vid, w, hgt))
+    made = []
+    while pending:
+        sheet = add_sheet(S, {"paper": paper["name"], "name": start_name or S["views"][pending[0][0]]["name"]})
+        take = []
+        for i in range(len(pending)):
+            trial = take + [pending[i]]
+            if _pack([(w, hg) for _, w, hg in trial], area) is not None:
+                take = trial
+        spots = _pack([(w, hg) for _, w, hg in take], area)
+        for (vid, w, hg), at in zip(take, spots):
+            sheet["views"].append({"view": vid, "at": [round(at[0], 1), round(at[1], 1)]})
+        done = {vid for vid, _, _ in take}
+        pending = [p for p in pending if p[0] not in done]
+        if len(take) > 1 and not start_name:
+            sheet["name"] = " and ".join(S["views"][v]["name"] for v, _, _ in take[:2]) + (" and more" if len(take) > 2 else "")
+        made.append(sheet)
+    return made
+
+
+def default_set(h: dict, S: dict, paper_name: str = "A1") -> list:
+    plans, cuts, tabs = [], [], []
+    box = D.model_box(h)
+    for st in h["storeys"]:
+        v = add_view(h, S, {"type": "plan", "storey": st["id"]})
+        try:
+            D.plan(h, st["id"], v["scale"], {"cut": v["cut"]})
+            plans.append(v["id"])
+        except D.DrawingError:
+            S["views"].pop(v["id"], None)
+    cy = (box[1] + box[4]) / 2.0
+    cuts.append(add_view(h, S, {"type": "section", "p0": [box[0] - 2500.0, cy], "p1": [box[3] + 2500.0, cy], "depth": box[4] - box[1] + 2000.0})["id"])
+    for side in ("south", "east"):
+        cuts.append(add_view(h, S, {"type": "elevation", "side": side})["id"])
+    has = {e["kind"] for e in h["elements"].values()}
+    tabs.append(add_view(h, S, {"type": "drawlist"})["id"])
+    for k in ("door", "window", "space"):
+        if k in has:
+            tabs.append(add_view(h, S, {"type": "schedule", "schedule": k})["id"])
+    made = []
+    for ids, name in ((plans, "Plans"), (cuts, "Sections and elevations"), (tabs, "Schedules")):
+        if ids:
+            made += layout_views(h, S, ids, paper_name, name)
+    return made
+
+
+def _today() -> str:
+    return datetime.now(EASTERN).strftime("%Y-%m-%d")
+
+
+def autotext(text: str, h: dict, S: dict, sheet: dict, scales: str) -> str:
+    idx = next((i for i, s in enumerate(S["sheets"]) if s is sheet), 0) + 1
+    vals = {"project": h["project"].get("name") or "Project", "building": h["project"].get("building", ""), "site": h["project"].get("site", ""), "sheet": sheet["number"], "title": sheet["name"],
+            "date": _today(), "scale": scales, "index": str(idx), "count": str(len(S["sheets"]))}
+    vals.update({k: S["titles"].get(k, "") for k in TITLE_FIELDS})
+    return re.sub(r"\{([a-z]+)\}", lambda m: vals.get(m.group(1), m.group(0)), text)
+
+
+def _match(rule: dict, e: dict | None) -> bool:
+    if e is None:
+        return False
+    for key in ("kind", "status", "storey"):
+        if rule.get(key) and e.get(key) != rule[key]:
+            return False
+    if rule.get("external") is not None and bool(e.get("external")) != bool(rule["external"]):
+        return False
+    if rule.get("material") and rule["material"].lower() not in str(e.get("material", "")).lower():
+        return False
+    return True
+
+
+def set_rules(S: dict, rules: list) -> list:
+    out = []
+    for r in (rules or [])[:64]:
+        if not isinstance(r, dict):
+            raise SheetError("A rule is an object.")
+        rec = {k: r.get(k) for k in ("kind", "status", "storey", "external", "material") if r.get(k) not in (None, "")}
+        if rec.get("kind") and rec["kind"] not in M.KINDS:
+            raise SheetError("A rule's kind is an element kind.")
+        if r.get("color") is not None:
+            c = int(r["color"])
+            if not 1 <= c <= 255:
+                raise SheetError("A rule's colour is a colour number from 1 to 255.")
+            rec["color"] = c
+        if r.get("lineweight") is not None:
+            lw = int(r["lineweight"])
+            if not 0 <= lw <= 211:
+                raise SheetError("A rule's lineweight is in hundredths of a millimetre, 0 to 211.")
+            rec["lineweight"] = lw
+        if r.get("pattern"):
+            rec["pattern"] = str(r["pattern"])[:40]
+        if r.get("hide"):
+            rec["hide"] = True
+        if len(rec) == 0:
+            raise SheetError("A rule names what it matches and what it changes.")
+        out.append(rec)
+    S["rules"] = out
+    return out
+
+
+class _Pen:
+    def __init__(self, d: Drawing, space: str, h: dict, rules: list):
+        self.d, self.space, self.h, self.rules = d, space, h, rules
+
+    def _style(self, ent, p: dict):
+        ent.layer = p["L"]
+        e = self.h["elements"].get(p.get("e") or "")
+        for r in self.rules:
+            if _match(r, e):
+                if r.get("hide"):
+                    return None
+                if "color" in r:
+                    ent.color = r["color"]
+                if "lineweight" in r:
+                    ent.lineweight = r["lineweight"]
+                if "pattern" in r and isinstance(ent, Hatch) and not ent.solid:
+                    ent.pattern = r["pattern"]
+                break
+        return ent
+
+    def add(self, ent, p: dict) -> None:
+        ent = self._style(ent, p)
+        if ent is not None:
+            ent.owner = self.space
+            self.d.add_entity(ent, self.space)
+
+    def emit(self, prims: list, tf) -> None:
+        for p in prims:
+            k = p["k"]
+            paper = p.get("paper")
+            f = (lambda q: [q[0] + tf[2][0] - tf[1][0], q[1] + tf[2][1] - tf[1][1]]) if paper else (lambda q: [(q[0] - tf[1][0]) / tf[0] + tf[2][0], (q[1] - tf[1][1]) / tf[0] + tf[2][1]])
+            r = (lambda x: x) if paper else (lambda x: x / tf[0])
+            if k in ("pl", "pg"):
+                pts = [f(q) for q in p["pts"]]
+                if len(pts) >= 2:
+                    self.add(LwPolyline(vertices=[{"p": q, "bulge": 0.0} for q in pts], closed=k == "pg"), p)
+                    if p.get("arrow") and len(pts) >= 2:
+                        a, b = pts[-2], pts[-1]
+                        dx, dy = b[0] - a[0], b[1] - a[1]
+                        L = math.hypot(dx, dy) or 1.0
+                        ux, uy = dx / L, dy / L
+                        tri = [b, [b[0] - ux * 2.5 - uy * 1.0, b[1] - uy * 2.5 + ux * 1.0], [b[0] - ux * 2.5 + uy * 1.0, b[1] - uy * 2.5 - ux * 1.0]]
+                        self.add(LwPolyline(vertices=[{"p": q, "bulge": 0.0} for q in tri], closed=True), p)
+            elif k == "h":
+                loops = [{"vertices": [{"p": f(q), "bulge": 0.0} for q in lo], "sources": [], "outer": True, "depth": 0} for lo in p["loops"]]
+                if p.get("solid"):
+                    ent = Hatch(pattern="SOLID", solid=True, loops=loops, style=0)
+                else:
+                    ent = Hatch(pattern=p.get("pattern", "ANSI31"), loops=loops, pattern_scale=1.0 if p.get("pattern") != "AR-CONC" else 0.05, style=0)
+                self.add(ent, p)
+            elif k == "c":
+                self.add(Circle(center=[*f(p["c"]), 0.0], radius=r(p["r"])), p)
+            elif k == "a":
+                self.add(Arc(center=[*f(p["c"]), 0.0], radius=r(p["r"]), start_angle=float(p["a0"]), end_angle=float(p["a1"])), p)
+            elif k == "t":
+                pos = [*f(p["p"]), 0.0]
+                al = p.get("al", "bl")
+                hal = {"l": 0, "c": 1, "r": 2}[al[1]]
+                val = {"b": 0, "m": 2, "t": 3}[al[0]]
+                self.add(Text(position=pos, align_point=pos if (hal or val) else None, height=float(p.get("h", 2.5)), text=str(p["s"]), rotation=math.radians(float(p.get("rot", 0.0))), halign=hal, valign=val), p)
+                if p.get("box"):
+                    w = len(str(p["s"])) * p.get("h", 2.5) * 0.75 + 2.0
+                    hh = p.get("h", 2.5) + 2.0
+                    self.add(LwPolyline(vertices=[{"p": q, "bulge": 0.0} for q in ([pos[0] - w / 2, pos[1] - hh / 2], [pos[0] + w / 2, pos[1] - hh / 2], [pos[0] + w / 2, pos[1] + hh / 2], [pos[0] - w / 2, pos[1] + hh / 2])], closed=True), p)
+
+
+def _text(pen, p, s, hgt, al="bl", layer="A-ANNO-TEXT"):
+    pen.add(Text(position=[p[0], p[1], 0.0], align_point=[p[0], p[1], 0.0] if al != "bl" else None, height=hgt, text=s, halign={"l": 0, "c": 1, "r": 2}[al[1]], valign={"b": 0, "m": 2, "t": 3}[al[0]]), {"L": layer})
+
+
+def _rect(pen, x0, y0, x1, y1, layer):
+    pen.add(LwPolyline(vertices=[{"p": q, "bulge": 0.0} for q in ([x0, y0], [x1, y0], [x1, y1], [x0, y1])], closed=True), {"L": layer})
+
+
+def _line(pen, a, b, layer):
+    pen.add(LwPolyline(vertices=[{"p": a, "bulge": 0.0}, {"p": b, "bulge": 0.0}]), {"L": layer})
+
+
+def _title_block(pen, h: dict, S: dict, sheet: dict, w: float, hgt: float, scales: str) -> None:
+    x1, y0, y1 = w - BORDER[2], BORDER[3], hgt - BORDER[1]
+    _rect(pen, BORDER[0], y0, x1, y1, "A-ANNO-BRDR")
+    x0 = x1 - STRIP
+    _line(pen, [x0, y0], [x0, y1], "A-ANNO-BRDR")
+    rows = [
+        (28.0, [("{sheet}", 9.0, "Sheet")]),
+        (22.0, [("{title}", 4.0, "Title")]),
+        (14.0, [("{scale}", 3.0, "Scale"), ("{date}", 3.0, "Date")]),
+        (14.0, [("{author}", 3.0, "Drawn"), ("{checker}", 3.0, "Checked")]),
+        (14.0, [("{number}", 3.0, "Project number"), ("{index} of {count}", 3.0, "Sheet")]),
+        (22.0, [("{project}", 4.0, "Project")]),
+        (14.0, [("{client}", 3.0, "Client")]),
+        (14.0, [("{issue}", 3.0, "Issue"), ("{status}", 3.0, "Status")]),
+        (16.0, [("{office}", 3.5, "Office")]),
+    ]
+    y = y0
+    for rh, cells in rows:
+        cw = STRIP / len(cells)
+        for i, (txt, th, cap) in enumerate(cells):
+            cx = x0 + i * cw
+            if i:
+                _line(pen, [cx, y], [cx, y + rh], "A-ANNO-TTLB")
+            _text(pen, [cx + 2.0, y + rh - 2.0], cap, 1.8, "tl", "A-ANNO-TTLB")
+            val = autotext(txt, h, S, sheet, scales).strip()
+            words = val.split()
+            line, lines = "", []
+            per = max(6, int((cw - 4.0) / (th * 0.95)))
+            for wd in words:
+                if line and len(line) + 1 + len(wd) > per:
+                    lines.append(line)
+                    line = wd
+                else:
+                    line = (line + " " + wd).strip()
+            if line:
+                lines.append(line)
+            for j, ln in enumerate(lines[:3]):
+                _text(pen, [cx + 2.0, y + 3.0 + (min(len(lines), 3) - 1 - j) * th * 1.4], ln, th, "bl", "A-ANNO-TTLB")
+        y += rh
+        _line(pen, [x0, y], [x1, y], "A-ANNO-TTLB")
+
+
+def _view_title(pen, x: float, y: float, w: float, num: int, v: dict) -> None:
+    r = 4.0
+    pen.add(Circle(center=[x + r, y + r + 1.0, 0.0], radius=r), {"L": "A-ANNO-TEXT"})
+    _text(pen, [x + r, y + r + 1.0], str(num), 3.0, "mc")
+    _text(pen, [x + 2 * r + 3.0, y + r + 2.0], v["name"], 3.5, "bl")
+    if v["type"] not in ("schedule", "drawlist"):
+        _text(pen, [x + 2 * r + 3.0, y + 1.0], "1:%d" % v["scale"], 2.5, "bl")
+    _line(pen, [x + 2 * r + 2.0, y + r + 1.0], [x + max(w, 60.0), y + r + 1.0], "A-ANNO-TEXT")
+
+
+def _prepare(d: Drawing) -> None:
+    for name, (col, lw, lt) in LAYERS.items():
+        d.tables["layers"].put(T.new_layer(name, color=col, lineweight=lw, linetype=lt))
+
+
+def compose(h: dict, S: dict, sheet_ids: list | None = None) -> Document:
+    d = Drawing(True)
+    d.populate_defaults()
+    _prepare(d)
+    if len(LO.names(d)) > 1:
+        LO.delete(d, LO.names(d)[-1])
+    chosen = [s for s in S["sheets"] if not sheet_ids or s["id"] in sheet_ids or s["number"] in sheet_ids]
+    if not chosen:
+        raise SheetError("There is no sheet to publish; make the set first.")
+    cache = {}
+    first = True
+    for sheet in chosen:
+        paper = _paper(sheet["paper"])
+        w, hgt, area = sheet_area(paper)
+        lname = _layout_name(sheet)
+        if first and LO.names(d):
+            LO.rename(d, LO.names(d)[0], lname)
+            LO.set_page_setup(d, lname, {"paper": paper["name"], "orientation": "landscape", "margins": [0.0, 0.0, 0.0, 0.0]})
+        else:
+            LO.create(d, lname, {"paper": paper["name"], "width": paper["width"], "height": paper["height"], "landscape": True, "margins": [0.0, 0.0, 0.0, 0.0]})
+        first = False
+        space = layout_space(lname)
+        pen = _Pen(d, space, h, S["rules"])
+        scales = sorted({S["views"][p["view"]]["scale"] for p in sheet["views"] if p["view"] in S["views"] and S["views"][p["view"]]["type"] not in ("schedule", "drawlist")})
+        _title_block(pen, h, S, sheet, w, hgt, ", ".join("1:%d" % s for s in scales) or "As shown")
+        sizes = []
+        for p in sheet["views"]:
+            v = S["views"].get(p["view"])
+            if v is None:
+                continue
+            if v["id"] not in cache:
+                cache[v["id"]] = view_prims(h, S, v)
+            prims = cache[v["id"]]
+            box, vw, vh = _paper_box(prims, v["scale"])
+            sizes.append((p, v, prims, box, vw, vh))
+        taken = [[s[0]["at"][0], s[0]["at"][1], s[0]["at"][0] + s[4], s[0]["at"][1] + s[5] + TITLE_BAND] for s in sizes if "at" in s[0]]
+        for num, (p, v, prims, box, vw, vh) in enumerate(sizes, 1):
+            if "at" in p:
+                at = p["at"]
+            else:
+                at = _free_spot(area, taken, vw, vh + TITLE_BAND) or [area[0], area[1]]
+                taken.append([at[0], at[1], at[0] + vw, at[1] + vh + TITLE_BAND])
+            tables = all(q.get("paper") for q in prims)
+            pad = 0.0 if tables else 4.0
+            origin = [box[0], box[1]]
+            place_at = [at[0] + pad, at[1] + TITLE_BAND + pad]
+            pen.emit(prims, (float(v["scale"]), origin, place_at))
+            _view_title(pen, at[0], at[1], vw, num, v)
+    return Document(d, name="Sheets", kind="drawing")
+
+
+def _layout_name(sheet: dict) -> str:
+    raw = ("%s %s" % (sheet["number"], sheet["name"])).strip()
+    return re.sub(r"[<>/\\\":;?*|=`]", " ", raw)[:200].strip() or sheet["id"]
+
+
+def preview_svg(h: dict, S: dict, sid: str) -> bytes:
+    from app.output import plot
+
+    sheet = sheet_of(S, sid)
+    doc = compose(h, S, [sheet["id"]])
+    return plot.export_svg(doc, {"layouts": [_layout_name(sheet)]})["data"]
+
+
+def publish(h: dict, S: dict, fmt: str, path: str, sheet_ids: list | None = None) -> dict:
+    fmt = str(fmt or "pdf").lower()
+    if fmt not in ("pdf", "dxf", "dwg"):
+        raise SheetError("Publish to pdf, dxf or dwg.")
+    chosen = [s for s in S["sheets"] if not sheet_ids or s["id"] in sheet_ids or s["number"] in sheet_ids]
+    if not chosen:
+        raise SheetError("There is no sheet to publish; make the set first.")
+    if fmt == "pdf":
+        from app.output import plot
+
+        doc = compose(h, S, [s["id"] for s in chosen])
+        full = path if path.lower().endswith(".pdf") else path + ".pdf"
+        res = plot.run(doc, {"sheets": [{"layout": _layout_name(s)} for s in chosen], "path": full, "title": h["project"].get("name") or "Sheets"}, "pdf")
+        return {"format": "pdf", "files": [res["path"]], "sheets": len(chosen), "bytes": res["size"]}
+    from app.interchange import files
+
+    folder = path
+    os.makedirs(folder, exist_ok=True)
+    out, failed = [], []
+    for s in chosen:
+        doc = compose(h, S, [s["id"]])
+        name = re.sub(r"[^A-Za-z0-9 ._-]", " ", "%s %s" % (s["number"], s["name"])).strip() or s["id"]
+        try:
+            full = checked(os.path.join(folder, name + "." + fmt), ("." + fmt,))
+            files.write_any(doc.drawing, full, doc=doc)
+            out.append(full)
+        except Exception as err:
+            failed.append({"sheet": s["number"], "error": str(err)})
+    if failed and not out:
+        raise SheetError(failed[0]["error"])
+    return {"format": fmt, "files": out, "failed": failed, "sheets": len(chosen)}

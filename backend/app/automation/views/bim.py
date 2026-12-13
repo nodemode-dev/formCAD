@@ -88,6 +88,31 @@ def tools() -> list:
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/building/export" % doc.id, body={"path": str(a.get("path") or ""), "schema_name": str(a.get("schema") or "IFC4"), "mvd": str(a.get("mvd") or "reference"), "mapping": str(a.get("mapping") or "")}))
 
+    def t_sheets(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        base = "/api/docs/%s/sheets" % doc.id
+        vals = dict(a.get("values") or {})
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "make_set":
+            return _result(local.json_of("POST", base + "/auto", body={"paper": str(vals.get("paper") or "A1"), "replace": bool(vals.get("replace", False))}))
+        if what == "view":
+            return _result(local.json_of("POST", base + "/views", body=vals))
+        if what == "sheet":
+            return _result(local.json_of("POST", base + "/sheets", body=vals))
+        if what == "place":
+            return _result(local.json_of("POST", base + "/sheets/%s/place" % str(vals.get("sheet") or ""), body={"view": str(vals.get("view") or ""), "at": vals.get("at")}))
+        if what == "rules":
+            return _result(local.json_of("PUT", base + "/rules", body={"rules": list(vals.get("rules") or [])}))
+        if what == "titles":
+            return _result(local.json_of("PUT", base + "/titles", body=vals))
+        raise OpError("what is list, make_set, view, sheet, place, rules or titles.")
+
+    def t_publish(a):
+        doc = _doc(a)
+        return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
+
     edit_schema = _obj({
         "model": model,
         "op": {"type": "string", "enum": ["pset", "attr", "delete"]},
@@ -123,4 +148,10 @@ def tools() -> list:
         ("building_export", "Write the building model as IFC through the BIM worker: schema IFC4 (default), IFC2X3 or IFC4X3; mvd reference or design; mapping names a saved exchange mapping. The path must be in a granted folder. Returns {path, elements, openings, counts, mvd}.",
          _obj({"path": {"type": "string"}, "schema": {"type": "string", "enum": ["IFC4", "IFC2X3", "IFC4X3"]}, "mvd": {"type": "string", "enum": ["reference", "design"]}, "mapping": {"type": "string"}, "document": DOC}, ["path"]),
          _ann("Export the building as IFC", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bexport),
+        ("sheets_edit", "The building's drawing set. what 'list' returns views and sheets; 'make_set' (values {paper, replace}) makes plans, a section, elevations, schedules and a drawing list laid out on sheets; 'view' adds a view (values {type plan|section|elevation|axon|schedule|drawlist, storey, p0, p1, depth, side, schedule, scale, detail, renovation}); 'sheet' adds a sheet ({name, number, paper}); 'place' puts a view on a sheet ({sheet, view, at}); 'rules' sets graphic overrides ([{kind, status, external, material, color, lineweight, pattern, hide}]); 'titles' sets title block fields. Views are drawn from the current model every time, so they never go stale.",
+         _obj({"what": {"type": "string", "enum": ["list", "make_set", "view", "sheet", "place", "rules", "titles"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_sheets),
+        ("sheets_publish", "Publish sheets: format pdf writes one PDF with every sheet at path; dxf or dwg write one file per sheet into the folder at path (DWG needs the converter set in the interchange settings). sheets limits it to some sheet numbers. The path must be in a granted folder.",
+         _obj({"format": {"type": "string", "enum": ["pdf", "dxf", "dwg"]}, "path": {"type": "string"}, "sheets": {"type": "array", "items": {"type": "string"}}, "document": DOC}, ["path"]),
+         _ann("Publish the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_publish),
     ]

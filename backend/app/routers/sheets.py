@@ -1,0 +1,211 @@
+import os
+from typing import Any, Optional
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+from app.bim import store as bstore
+from app.building import drawings as D
+from app.building import model as M
+from app.building import sheets as SH
+from app.building.model import BuildingError
+from app.core.outputs import OutputRefused, checked
+from app.doc.document import CommandFailed
+from app.doc.service import DocumentFault, service as docs
+
+router = APIRouter(tags=["sheets"])
+FAILURES = (SH.SheetError, D.DrawingError, BuildingError, OutputRefused, ValueError, KeyError, CommandFailed)
+
+
+class Body(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+class PlaceBody(BaseModel):
+    view: str
+    at: Optional[list[float]] = None
+
+
+class AutoBody(BaseModel):
+    paper: str = "A1"
+    replace: bool = False
+
+
+class LayoutBody(BaseModel):
+    views: list[str]
+    paper: str = "A1"
+    name: str = ""
+
+
+class RulesBody(BaseModel):
+    rules: list[dict[str, Any]]
+
+
+class PublishBody(BaseModel):
+    format: str = "pdf"
+    path: str
+    sheets: list[str] = []
+
+
+def _doc(doc_id: str):
+    try:
+        return docs.get(doc_id)
+    except DocumentFault as err:
+        raise HTTPException(err.status, err.message)
+
+
+def _fail(err):
+    if isinstance(err, CommandFailed):
+        raise HTTPException(409, str(err))
+    if isinstance(err, KeyError):
+        raise HTTPException(404, str(err.args[0]) if err.args else "Not found.")
+    raise HTTPException(400, str(err))
+
+
+def edit(doc_id: str, label: str, fn):
+    doc = _doc(doc_id)
+    with doc.lock:
+        if doc.get_runner().run is not None:
+            raise HTTPException(409, "A command is running; finish it first.")
+        try:
+            with doc.transaction(label):
+                if not bstore.is_bim(doc.drawing):
+                    bstore.ensure(doc.drawing)
+                h = M.header(doc.drawing)
+                S = SH.header(doc.drawing)
+                result = fn(h, S)
+                SH.save(doc.drawing, S)
+        except FAILURES as err:
+            _fail(err)
+        return {"rev": doc.rev, "result": result}
+
+
+def read(doc_id: str, fn):
+    doc = _doc(doc_id)
+    with doc.lock:
+        try:
+            return fn(M.header(doc.drawing), SH.header(doc.drawing), doc)
+        except FAILURES as err:
+            _fail(err)
+
+
+def summary(S: dict) -> dict:
+    return {"views": sorted(S["views"].values(), key=lambda v: int(v["id"][1:]) if v["id"][1:].isdigit() else 0), "sheets": S["sheets"], "rules": S["rules"], "titles": S["titles"],
+            "types": list(SH.TYPES), "scales": list(SH.SCALES), "details": list(SH.DETAILS), "renovation": list(D.RENOVATION), "sides": list(SH.SIDES), "schedules": list(D.SCHEDULES), "fields": list(SH.TITLE_FIELDS)}
+
+
+@router.get("/docs/{doc_id}/sheets")
+def get_sheets(doc_id: str) -> dict:
+    return read(doc_id, lambda h, S, d: {"rev": d.rev, "building": D.signature(h), **summary(S)})
+
+
+@router.post("/docs/{doc_id}/sheets/views")
+def add_view(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BVIEW", lambda h, S: SH.add_view(h, S, body.model_extra or {}))
+
+
+@router.patch("/docs/{doc_id}/sheets/views/{vid}")
+def edit_view(doc_id: str, vid: str, body: Body) -> dict:
+    return edit(doc_id, "BVIEW", lambda h, S: SH.edit_view(h, S, vid, body.model_extra or {}))
+
+
+@router.delete("/docs/{doc_id}/sheets/views/{vid}")
+def remove_view(doc_id: str, vid: str) -> dict:
+    return edit(doc_id, "BVIEW", lambda h, S: SH.remove_view(S, vid))
+
+
+@router.post("/docs/{doc_id}/sheets/sheets")
+def add_sheet(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BSHEET", lambda h, S: SH.add_sheet(S, body.model_extra or {}))
+
+
+@router.patch("/docs/{doc_id}/sheets/sheets/{sid}")
+def edit_sheet(doc_id: str, sid: str, body: Body) -> dict:
+    return edit(doc_id, "BSHEET", lambda h, S: SH.edit_sheet(S, sid, body.model_extra or {}))
+
+
+@router.delete("/docs/{doc_id}/sheets/sheets/{sid}")
+def remove_sheet(doc_id: str, sid: str) -> dict:
+    return edit(doc_id, "BSHEET", lambda h, S: SH.remove_sheet(S, sid))
+
+
+@router.post("/docs/{doc_id}/sheets/sheets/{sid}/place")
+def place(doc_id: str, sid: str, body: PlaceBody) -> dict:
+    return edit(doc_id, "BSHEET", lambda h, S: SH.place(S, sid, body.view, body.at))
+
+
+@router.post("/docs/{doc_id}/sheets/sheets/{sid}/unplace")
+def unplace(doc_id: str, sid: str, body: PlaceBody) -> dict:
+    def run(h, S):
+        s = SH.sheet_of(S, sid)
+        before = len(s["views"])
+        s["views"] = [p for p in s["views"] if p["view"] != body.view]
+        if len(s["views"]) == before:
+            raise SH.SheetError("View %s is not on sheet %s." % (body.view, s["number"]))
+        return s
+
+    return edit(doc_id, "BSHEET", run)
+
+
+@router.post("/docs/{doc_id}/sheets/auto")
+def auto(doc_id: str, body: AutoBody) -> dict:
+    def run(h, S):
+        if (S["sheets"] or S["views"]) and not body.replace:
+            raise SH.SheetError("The project already has views or sheets; pass replace to start the set again.")
+        if body.replace:
+            fresh = SH.blank()
+            fresh["rules"], fresh["titles"] = S["rules"], S["titles"]
+            S.clear()
+            S.update(fresh)
+        return SH.default_set(h, S, body.paper)
+
+    return edit(doc_id, "BSHEETSET", run)
+
+
+@router.post("/docs/{doc_id}/sheets/layout")
+def layout(doc_id: str, body: LayoutBody) -> dict:
+    return edit(doc_id, "BSHEET", lambda h, S: SH.layout_views(h, S, body.views, body.paper, body.name))
+
+
+@router.put("/docs/{doc_id}/sheets/rules")
+def rules(doc_id: str, body: RulesBody) -> dict:
+    return edit(doc_id, "BVIEWRULES", lambda h, S: SH.set_rules(S, body.rules))
+
+
+@router.put("/docs/{doc_id}/sheets/titles")
+def titles(doc_id: str, body: Body) -> dict:
+    def run(h, S):
+        for k, v in (body.model_extra or {}).items():
+            if k not in SH.TITLE_FIELDS:
+                raise SH.SheetError("Title fields are %s." % ", ".join(SH.TITLE_FIELDS))
+            S["titles"][k] = str(v or "")[:120]
+        return S["titles"]
+
+    return edit(doc_id, "BTITLES", run)
+
+
+@router.get("/docs/{doc_id}/sheets/sheets/{sid}/preview.svg")
+def preview(doc_id: str, sid: str) -> Response:
+    data = read(doc_id, lambda h, S, d: SH.preview_svg(h, S, sid))
+    return Response(data, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/docs/{doc_id}/sheets/publish")
+def publish(doc_id: str, body: PublishBody) -> dict:
+    from app.cmd import barred
+
+    fmt = body.format.lower()
+    try:
+        if fmt == "pdf":
+            target = checked(body.path, (".pdf",), ".pdf")
+        else:
+            target = os.path.abspath(os.path.expanduser(body.path.strip()))
+            if not body.path.strip() or not os.path.isdir(os.path.dirname(target) or "/"):
+                raise OutputRefused("Publish %s files into a folder whose parent exists." % fmt.upper())
+    except OutputRefused as err:
+        raise HTTPException(400, str(err))
+    why = barred.path_refusal(target)
+    if why:
+        raise HTTPException(403, why)
+    return read(doc_id, lambda h, S, d: SH.publish(h, S, fmt, target, body.sheets or None))
