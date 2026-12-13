@@ -48,6 +48,8 @@ Site work goes through `site_edit`, in millimetres. Make the ground first (`clou
 
 Concept work goes through `concept_edit`. Add masses with `building_add` (kind mass), read `faces` before `pushpull`, and give `start` and `end` along a side face to pull a wing rather than the whole face. Confirm the outline after each push, then `make_building` when the massing is agreed; it replaces the mass with walls, slabs and a roof. Set the `sun` with the site's latitude, longitude and UTC offset, and use `study` to report altitudes and shadow outlines rather than describing shadows from memory.
 
+Services go through `systems_edit`: make the `system` first, then `run`s with a flow, then `size` each run and read the result back. Performance goes through `perform_edit`: `list` first to see whether EnergyPlus was found and whether the model has zones (spaces, or slabs on each storey); `gbxml` works without EnergyPlus; `energy` needs a weather file and takes time, so say so before starting. Life cycle needs the user's own factor table; do not invent factors. In a shared project (`team_edit`), `sync` before reporting the model, `reserve` before long edits, and when an edit is refused because someone else reserved the element, say who and stop rather than retrying. Never ask for or repeat a project token the user has not given.
+
 ## Order of work
 
 Query the tree, then the props of the elements you mean, then edit by GlobalId, then re-read the props to confirm, then save only when the person asked for the file to change. Quantity sets (`Qto_`) are computed and refused as edits. An element deleted and saved cannot come back by undo.
