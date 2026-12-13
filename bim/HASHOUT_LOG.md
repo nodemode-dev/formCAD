@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW4 v0.40.0 steel classes
+
+- `build_ifc` accepts IfcReinforcingBar, IfcMechanicalFastener and IfcElementAssembly besides IfcPlate, so connections (plate and bolts as one mesh) and rebar sets export with their own classes.
+
 ## BW3 v0.38.0 clash, checks and compare
 
 - `bim_coord.clash` builds a triangle tree (`geom.tree(backend="opencascade.trianglebvh")`) and feeds it shapes from one iterator per model, as ifcclash does. The default tree takes `add_file`/`add_iterator` but its brep backend answers clash calls with "does not support"; the triangle backend supports intersection, clearance and collision. Spaces, openings, spatial elements and virtual elements are left out. Pairs are reported once (unordered when a model is checked against itself), with the middle of the two closest points in millimetres.
