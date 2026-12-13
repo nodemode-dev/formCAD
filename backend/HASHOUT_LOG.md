@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Exact areas for regions, hatches and bulged polylines · v0.35.0 (app/doc/measure.py)
+
+`loops_measure` measured each loop on a polygon of 64 chords per arc, so a circle region came out 0.04 percent small. It now takes each loop's area and length from its bulged vertices with `polygon_measure`, and keeps the sampled polygon only to decide which loop lies inside which. `polygon_measure` took its sign from the straight chords alone, so a loop of two half arcs (chords cancel) came out negative; it now returns the size of the signed sum of the chord area and the arc segments, which is the area whatever the direction. The strict xfail on the circle-region test is gone.
+
 ## The FROM offset is taken from its base · v0.35.0 (app/cmd/runner.py)
 
 While FROM waits for its offset, the input environment's last point is the base point, so `@5,-2` resolves from the base, and the frame returns that point as it is instead of adding the base a second time. The offset prompt carries the base too, so a bare distance runs from it. Picking a point for the offset gives that point, as before for picks. The strict xfail on `test_from_modifier_offsets_the_point_from_a_base` is gone.

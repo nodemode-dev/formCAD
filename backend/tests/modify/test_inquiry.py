@@ -50,7 +50,6 @@ def test_area_of_a_region_with_an_island_subtracts_the_island_and_counts_both_bo
     assert outer not in doc.handles() and inner not in doc.handles()
 
 
-@pytest.mark.xfail(strict=True, reason="DEFECT: the area of a region bounded by arcs is measured on a 64-chord-per-arc polygon (12.5613 for a radius 2 circle) instead of the exact pi r squared (12.5664) that the same command gives for a circle or a bulged polyline; source: mathematics")
 def test_area_of_a_region_made_from_a_circle_is_pi_r_squared(doc):
     circle(doc, "5,5", 2)
     doc.type("REGION", "ALL", "")
