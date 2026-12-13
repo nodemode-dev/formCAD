@@ -113,6 +113,97 @@ def pair_push(cu: Cutter, z: float, y0, T, N, refine: bool = True):
         cur_hi = hi[idx]
         lo[idx] = np.where(anyok, np.minimum(cur_lo, lo_i), cur_lo)
         hi[idx] = np.where(anyok, np.maximum(cur_hi, hi_i), cur_hi)
+    ulo, uhi = under_face(cu, z, y0, T)
+    clo, chi = cut_contact(cu, z, y0, T)
+    return np.minimum(np.minimum(lo, ulo), clo), np.maximum(np.maximum(hi, uhi), chi)
+
+
+def cut_contact(cu: Cutter, z: float, y0, T):
+    """The triangle cut by the plane where the cutter first reaches its full radius (z for a flat end, the corner
+    height for a bull or ball, the cone height for a cone): that cut segment, grown by the full radius, against the
+    fibre. Vertical walls touch the side of the cutter only there; the vertex, edge and slope contacts miss them."""
+    zc = z + (cu.hc if cu.kind == "cone" else cu.r)
+    R = cu.R
+    n = len(y0)
+    lo = np.full(n, np.inf)
+    hi = np.full(n, -np.inf)
+    px = np.full((n, 3), np.nan)
+    py = np.full((n, 3), np.nan)
+    for k, (ia, ib) in enumerate(((0, 1), (1, 2), (2, 0))):
+        a, b = T[:, ia], T[:, ib]
+        dz = b[:, 2] - a[:, 2]
+        cross = ((a[:, 2] - zc) * (b[:, 2] - zc) <= 0.0) & (np.abs(dz) > 1e-12)
+        s = np.where(cross, (zc - a[:, 2]) / np.where(cross, dz, 1.0), 0.0)
+        px[:, k] = np.where(cross, a[:, 0] + s * (b[:, 0] - a[:, 0]), np.nan)
+        py[:, k] = np.where(cross, a[:, 1] + s * (b[:, 1] - a[:, 1]), np.nan)
+    has = np.isfinite(px).sum(axis=1) >= 1
+    if not has.any():
+        return lo, hi
+    rows = np.nonzero(has)[0]
+    PX, PY, Y = px[rows], py[rows], y0[rows]
+    first = np.argmax(np.isfinite(PX), axis=1)
+    last = 2 - np.argmax(np.isfinite(PX[:, ::-1]), axis=1)
+    r = np.arange(len(rows))
+    ax, ay, bx, by = PX[r, first], PY[r, first], PX[r, last], PY[r, last]
+    cands = []
+    for cx, cy in ((ax, ay), (bx, by)):
+        d = np.abs(cy - Y)
+        h = np.sqrt(np.maximum(R * R - d * d, 0.0))
+        okc = d <= R
+        cands.append(np.where(okc, cx - h, np.nan))
+        cands.append(np.where(okc, cx + h, np.nan))
+    dx, dy = bx - ax, by - ay
+    ln = np.hypot(dx, dy)
+    good = (ln > 1e-12) & (np.abs(dy) > 1e-12)
+    safe_ln = np.where(ln > 1e-12, ln, 1.0)
+    nx_, ny_ = -dy / safe_ln, dx / safe_ln
+    safe_dy = np.where(np.abs(dy) > 1e-12, dy, 1.0)
+    for sgn in (1.0, -1.0):
+        s = (Y - ay - sgn * R * ny_) / safe_dy
+        oks = good & (s >= 0.0) & (s <= 1.0)
+        cands.append(np.where(oks, ax + s * dx + sgn * R * nx_, np.nan))
+    C = np.stack(cands, axis=1)
+    anyc = np.isfinite(C).any(axis=1)
+    lo[rows] = np.where(anyc, np.nanmin(np.where(np.isfinite(C), C, np.inf), axis=1), np.inf)
+    hi[rows] = np.where(anyc, np.nanmax(np.where(np.isfinite(C), C, -np.inf), axis=1), -np.inf)
+    return lo, hi
+
+
+def under_face(cu: Cutter, z: float, y0, T):
+    """Where along the fibre the cutter's axis passes under the triangle: the face lies over the cutter there, whatever
+    the slope, so a three-axis cutter cannot stand at that point (a horizontal face is not caught by the vertex, edge
+    or slope contacts above). There is no upper bound: above the flutes come the shank and the holder."""
+    n = len(y0)
+    xs = np.full((n, 3), np.nan)
+    zs = np.full((n, 3), np.nan)
+    for k, (ia, ib) in enumerate(((0, 1), (1, 2), (2, 0))):
+        a, b = T[:, ia], T[:, ib]
+        dy = b[:, 1] - a[:, 1]
+        cross = ((a[:, 1] - y0) * (b[:, 1] - y0) <= 0.0) & (np.abs(dy) > 1e-12)
+        s = np.where(cross, (y0 - a[:, 1]) / np.where(cross, dy, 1.0), 0.0)
+        xs[:, k] = np.where(cross, a[:, 0] + s * (b[:, 0] - a[:, 0]), np.nan)
+        zs[:, k] = np.where(cross, a[:, 2] + s * (b[:, 2] - a[:, 2]), np.nan)
+    has = np.isfinite(xs).sum(axis=1) >= 2
+    lo = np.full(n, np.inf)
+    hi = np.full(n, -np.inf)
+    if not has.any():
+        return lo, hi
+    rows = np.nonzero(has)[0]
+    xr, zr = xs[rows], zs[rows]
+    i1 = np.nanargmin(xr, axis=1)
+    i2 = np.nanargmax(xr, axis=1)
+    r = np.arange(len(rows))
+    x1, z1, x2, z2 = xr[r, i1], zr[r, i1], xr[r, i2], zr[r, i2]
+    h1, h2 = z1 - z, z2 - z
+    dh = h2 - h1
+    level = np.abs(dh) < 1e-12
+    safe = np.where(level, 1.0, dh)
+    s0 = (0.0 - h1) / safe
+    s_lo = np.where(level, 0.0, np.where(dh > 0, np.maximum(0.0, s0), 0.0))
+    s_hi = np.where(level, 1.0, np.where(dh < 0, np.minimum(1.0, s0), 1.0))
+    ok = np.where(level, h1 >= 0.0, s_lo <= s_hi)
+    lo[rows] = np.where(ok, x1 + s_lo * (x2 - x1), np.inf)
+    hi[rows] = np.where(ok, x1 + s_hi * (x2 - x1), -np.inf)
     return lo, hi
 
 
