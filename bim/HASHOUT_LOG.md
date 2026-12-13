@@ -2,6 +2,28 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW5 v0.41.0 site export
+
+- `site_ifc` writes a separate IFC4X3_ADD2 file in metres: terrain as IfcGeographicElement TERRAIN with a triangulated face set, contained in the IfcSite, and each alignment through `ifcopenshell.api.alignment.create`, which makes the horizontal layout, the vertical layout when there is a profile, and the geometric representation. Horizontal segments are LINE, CIRCULARARC and CLOTHOID with signed radii (positive turns left, zero is straight); the backend gives each segment its start point and direction so the worker does no geometry of its own. Vertical segments are CONSTANTGRADIENT between profile points. The start station is a stationing referent at distance 0.
+- `site_read` reads alignments back (segments and start station) for checks; it skips child alignments.
+- Kept apart from `build_ifc` because that writes IFC4 in millimetres for the building, and alignments need IFC 4.3.
+
+## BW4 v0.40.0 steel classes
+
+- `build_ifc` accepts IfcReinforcingBar, IfcMechanicalFastener and IfcElementAssembly besides IfcPlate, so connections (plate and bolts as one mesh) and rebar sets export with their own classes.
+
+## BW3 v0.38.0 clash, checks and compare
+
+- `bim_coord.clash` builds a triangle tree (`geom.tree(backend="opencascade.trianglebvh")`) and feeds it shapes from one iterator per model, as ifcclash does. The default tree takes `add_file`/`add_iterator` but its brep backend answers clash calls with "does not support"; the triangle backend supports intersection, clearance and collision. Spaces, openings, spatial elements and virtual elements are left out. Pairs are reported once (unordered when a model is checked against itself), with the middle of the two closest points in millimetres.
+- `bim_coord.diff` wraps ifcdiff with attributes, properties, container, type and geometry relationships and returns GlobalId lists.
+- `bim_coord.checks`: duplicate GlobalIds, missing names, elements with no container that are not parts or openings fillers, duplicates by class, name, placement and representation, and elements placed below their storey or at or above the next one. Placement heights use the file's length unit scaled to millimetres.
+
+## BW2 v0.36.0 build_ifc and typed placement
+
+- `bim_build.build_ifc` writes a whole IFC file from the engine's building record. The representation helpers of IfcOpenShell (`add_wall_representation`, `add_slab_representation`, `add_profile_representation`, `add_mesh_representation`) take lengths in metres and convert to the file's unit, while `edit_object_placement` with `is_si=False` takes the file's unit; the first export passed millimetres to both and came out a thousand times too large. `SI = 0.001` marks every helper call; profile entities made directly stay in millimetres.
+- The model view is written into the file header's description (`ViewDefinition [ReferenceView_V1.2]` and the like); in 0.9 the header is `file.header`, not `file.wrapped_data.header`.
+- `add_proxy` takes `ifc_class` from the allowed list, so a library object can be placed into an opened model as an `IfcFurniture` or another typed element; a storey is named by step id or GlobalId.
+
 ## BW1 v0.35.0 the worker exists
 
 - A fourth program beside the engine, the kernel and the mesher. IfcOpenShell's wheel bundles GPL geometry plugins and bcf-client is GPL-3.0, so the worker is a GPL program run as a separate process and published from formai-binaries as `bim-gpl-<release>-<triple>`; the engine never imports it.

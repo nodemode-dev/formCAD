@@ -7,6 +7,15 @@ import type { Viewport3D } from '../view3d/viewport';
 import { issuesPanel } from './issues-panel';
 import { pickIfc } from './kit';
 import { ModelLayer } from './model-layer';
+import { modelPanel } from './model-panel';
+import { coordPanel } from './coord-panel';
+import './cost-status';
+import { reviewPanel } from './review-panel';
+import { sitePanel } from './site-panel';
+import { steelPanel } from './steel-panel';
+import { takeoffPanel } from './takeoff-panel';
+import { dataPanel } from './data-panel';
+import { sheetsPanel } from './sheets-panel';
 import { addModel, modelsPanel } from './models-panel';
 import { propsPanel } from './props-panel';
 import { bimStage } from './stage';
@@ -15,7 +24,7 @@ import { treePanel } from './tree-panel';
 
 const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
 const isB = (): boolean => !!docStore.current() && bim.isBim();
-const PANELS = ['bimmodels', 'bimtree', 'bimprops', 'bimissues'];
+const PANELS = ['bimmodels', 'bimtree', 'bimprops', 'bimissues', 'bimbuild', 'bimsheets', 'bimdata', 'bimcoord', 'bimreview', 'bimtakeoff', 'bimsteel', 'bimsite'];
 
 function attach(vp: Viewport3D): void {
   if (bimStage.layer) return;
@@ -33,6 +42,14 @@ registerDockPanel(modelsPanel());
 registerDockPanel(treePanel());
 registerDockPanel(propsPanel());
 registerDockPanel(issuesPanel());
+registerDockPanel(modelPanel());
+registerDockPanel(sheetsPanel());
+registerDockPanel(dataPanel());
+registerDockPanel(coordPanel());
+registerDockPanel(reviewPanel());
+registerDockPanel(takeoffPanel());
+registerDockPanel(steelPanel());
+registerDockPanel(sitePanel());
 
 async function addToProject(): Promise<void> {
   if (isB()) { await addModel(); return; }

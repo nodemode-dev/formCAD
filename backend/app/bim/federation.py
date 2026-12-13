@@ -10,7 +10,7 @@ from app.services import bim
 
 MAGIC = 0x4D494246
 MESH_VERSION = 1
-GEOMETRY_OPS = ("delete", "georef")
+GEOMETRY_OPS = ("delete", "georef", "place")
 IFC_EXT = (".ifc", ".ifczip", ".ifcxml")
 
 _lock = threading.RLock()
@@ -44,6 +44,11 @@ def _apply(handle: str, entry: dict, inverse: bool = False) -> None:
         bim.call("set_props", {"model": handle, "id": entry["guid"] or entry["id"], "pset": entry["pset"], "values": values})
     elif op == "attr":
         bim.call("set_attr", {"model": handle, "id": entry["guid"] or entry["id"], "name": entry["name"], "value": entry["before"] if inverse else entry["value"]})
+    elif op == "place":
+        if inverse:
+            raise FederationError("reopen")
+        got = bim.call("add_proxy", {"model": handle, "ifc_class": entry["ifc_class"], "name": entry["name"], "mesh": entry["mesh"], "psets": entry.get("psets") or {}, "storey": entry.get("storey") or None})
+        entry.setdefault("made", got.get("guid"))
     elif op == "georef":
         if inverse:
             raise FederationError("reopen")
@@ -115,6 +120,12 @@ def forget(doc_id: str, mid: str | None = None) -> None:
                     pass
             if cur.get("mesh") and os.path.isfile(cur["mesh"]):
                 os.remove(cur["mesh"])
+
+
+def changed_on_disk(doc_id: str, rec: dict) -> bool:
+    with _lock:
+        cur = _live.get((doc_id, rec["id"]))
+        return cur is not None and cur["path"] == rec["path"] and cur["mtime"] != _mtime(rec["path"])
 
 
 def mark_saved(doc_id: str, mid: str, path: str) -> None:

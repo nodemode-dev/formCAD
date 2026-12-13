@@ -7,7 +7,18 @@ export type Json = Record<string, any>;
 
 export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['coordinate', 'Coordinate'],
+  ['model', 'Model'],
+  ['sheets', 'Sheets'],
+  ['data', 'Data'],
+  ['review', 'Review'],
+  ['takeoff', 'Takeoff'],
+  ['steel', 'Steel'],
+  ['site', 'Site'],
 ];
+
+export type TintSource = '' | 'find' | 'compare' | 'clash';
+
+export const NATIVE = 'B';
 
 export interface Pick { model: string; id: number; guid: string; cls: string }
 
@@ -21,6 +32,25 @@ class BimStore {
   pick: Pick | null = null;
   props: Json | null = null;
   trees = new Map<string, Json>();
+  building: Json | null = null;
+  storey = '';
+  colour: 'material' | 'renovation' = 'material';
+  hiddenKinds = new Set<string>(['space']);
+  sheets: Json | null = null;
+  sheet = '';
+  coord: Json | null = null;
+  review: Json | null = null;
+  site: Json | null = null;
+  rset = '';
+  rpage = 1;
+  rtool = '';
+  rdraft: number[][] = [];
+  rcompare: { a_set: string; a_page: number; b_set: string; b_page: number } | null = null;
+  upto = 0;
+  found: string[] = [];
+  tintSource: TintSource = '';
+  private coordSig = '';
+  private poll = 0;
   private readonly subs = new Set<() => void>();
   private readonly pickSubs = new Set<() => void>();
   private timer = 0;
@@ -57,9 +87,21 @@ class BimStore {
     const seq = ++this.seq;
     const id = this.docId;
     try {
-      const sum = await req<Json>('GET', this.url());
+      const [sum, building, sheets, coord, review, site] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state')), req<Json>('GET', docUrl(id, 'review')), req<Json>('GET', docUrl(id, 'site'))]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
+      this.site = site;
+      this.review = review;
+      const rs = (review.sets ?? []) as Json[];
+      if (!rs.some((s) => s.id === this.rset)) { this.rset = String(rs[0]?.id ?? ''); this.rpage = 1; }
+      this.coord = coord;
+      this.coordSig = JSON.stringify(coord.links ?? []);
+      this.watch();
+      this.building = building;
+      this.sheets = sheets;
+      const list = (sheets.sheets ?? []) as Json[];
+      if (!list.some((s) => s.id === this.sheet)) this.sheet = String(list[0]?.id ?? '');
+      if (this.storey && !((building.storeys ?? []) as Json[]).some((s) => s.id === this.storey)) this.storey = '';
       this.worker = sum.worker ?? null;
       this.area = String(sum.area ?? 'coordinate');
       this.error = '';
@@ -126,6 +168,131 @@ class BimStore {
       toast(text(e), 'error');
       return null;
     }
+  }
+
+  meshQuery(model: string): string {
+    if (model !== NATIVE) return '';
+    const kinds = ((this.building?.kinds ?? []) as string[]).filter((k) => !this.hiddenKinds.has(k));
+    const p = new URLSearchParams({ mode: this.colour, storey: this.storey });
+    if (this.hiddenKinds.size) p.set('kinds', kinds.join(','));
+    if (this.upto > 0) p.set('upto', String(this.upto));
+    return `?${p.toString()}`;
+  }
+
+  async build<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `building/${tail}` : 'building'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  async siteCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `site/${tail}` : 'site'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  async siteGet<T = Json>(tail: string): Promise<T | null> {
+    try { return await req<T>('GET', docUrl(this.docId, `site/${tail}`)); } catch (e) { toast(text(e), 'error'); return null; }
+  }
+
+  async sheetCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `sheets/${tail}` : 'sheets'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  private watch(): void {
+    if (this.poll) return;
+    this.poll = window.setInterval(() => {
+      if (!this.isBim() || !this.docId || document.hidden) return;
+      const id = this.docId;
+      void req<Json>('GET', this.url('state')).then((st) => {
+        if (id !== this.docId) return;
+        const sig = JSON.stringify(st.links ?? []);
+        if (sig === this.coordSig) return;
+        this.coordSig = sig;
+        this.coord = { ...(this.coord ?? {}), links: st.links };
+        if (((st.links ?? []) as Json[]).some((l) => l.changed)) this.schedule(0); else this.emit();
+      }).catch(() => undefined);
+    }, 8000);
+  }
+
+  setTint(source: TintSource, found?: string[]): void {
+    if (found) this.found = found;
+    this.tintSource = source;
+    this.emit();
+  }
+
+  tintMap(): Map<string, string> | null {
+    const m = new Map<string, string>();
+    if (this.tintSource === 'find') for (const g of this.found) m.set(g, '--bim-select');
+    else if (this.tintSource === 'compare') {
+      const c = this.coord?.compare as Json | undefined;
+      for (const g of (c?.added ?? []) as string[]) m.set(g, '--bim-added');
+      for (const g of (c?.changed ?? []) as string[]) m.set(g, '--bim-changed');
+    } else if (this.tintSource === 'clash') {
+      for (const r of ((this.coord?.clash as Json | undefined)?.results ?? []) as Json[]) { m.set(String(r.a), '--bim-clash'); m.set(String(r.b), '--bim-clash'); }
+    }
+    return m.size ? m : null;
+  }
+
+  async reviewCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `review/${tail}` : 'review'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  setPage(set: string, page: number): void {
+    if (set === this.rset && page === this.rpage && !this.rcompare) return;
+    this.rset = set;
+    this.rpage = page;
+    this.rcompare = null;
+    this.rdraft = [];
+    this.emit();
+  }
+
+  setTool(tool: string): void {
+    this.rtool = this.rtool === tool ? '' : tool;
+    this.rdraft = [];
+    this.emit();
+  }
+
+  reviewSet(): Json | undefined { return ((this.review?.sets ?? []) as Json[]).find((s) => s.id === this.rset); }
+
+  reviewPage(): Json | undefined { return ((this.reviewSet()?.pages ?? []) as Json[]).find((p) => p.n === this.rpage); }
+
+  setSheet(id: string): void {
+    if (id === this.sheet) return;
+    this.sheet = id;
+    this.emit();
+  }
+
+  setView(v: { storey?: string; colour?: 'material' | 'renovation'; hide?: string; show?: string }): void {
+    if (v.storey !== undefined) this.storey = v.storey;
+    if (v.colour) this.colour = v.colour;
+    if (v.hide) this.hiddenKinds.add(v.hide);
+    if (v.show) this.hiddenKinds.delete(v.show);
+    this.emit();
   }
 
   async edit(model: string, body: Json): Promise<boolean> {

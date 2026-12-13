@@ -74,7 +74,10 @@ def test_choosing_red_in_the_properties_panel_makes_the_selected_line_red(page, 
     view = _one_line(page, api)
     page.mouse.click(*view.screen(50, 25))
     until(lambda: api.state()["selection"], 5, what="selection")
-    colour = page.locator("[data-panel=properties] button.cv-dd-btn[aria-label=Color]").filter(visible=True).first
+    general = page.locator("[data-panel=properties] .pp-sec:not(.pp-current):not([hidden])").filter(has=page.locator("button.cv-dd-btn[aria-label=Color]")).first
+    general.wait_for(state="visible", timeout=5000)
+    colour = general.locator("button.cv-dd-btn[aria-label=Color]").first
+    colour.scroll_into_view_if_needed(timeout=3000)
     colour.click(timeout=3000)
     page.locator(".cv-dd-pop:not([hidden]) [role=option]", has_text="Red").first.click(timeout=3000)
     until(lambda: api.entities("line")[0]["color"] == 1, 5, what="red line")

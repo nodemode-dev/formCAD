@@ -2,6 +2,96 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## The BIM studio, Site area · v0.41.0 (app/site/, app/routers/site.py, app/routers/bim.py, app/bim/store.py, app/cmd/commands/site.py, app/automation/views/bim.py)
+
+The site lives in its own `SITE` header in the BIM project, beside `BIM` and `BUILDING`, with a schema number that refuses newer files. Coordinates are millimetres in the project frame, like the building. The site shows in the 3D view as the pseudo-model `S` through the same mesh and elements routes as `B`; its arrays are rebuilt once per document revision and kept for the last four (`routers/site.py arrays`). When the federation has no origin yet, the first site change sets it from the site mesh, so survey coordinates far from zero stay precise in float32.
+
+Points: LAS is read in-house from the public header layout (offset to points at byte 96, format at 104, record length at 105, count at 107 or the 64-bit count at 247 for 1.4, scales at 131, offsets at 155); only x, y and z are taken. LAZ needs `laspy` with `lazrs` and E57 needs `pye57`; neither is shipped or pinned, both are imported only when such a file is opened, and the message names them. A cloud is stored as two `.npy` files under `clouds/<doc>` in the data folder: about 300,000 points for the view (first point per grid cell) and 200,000 for surfaces (lowest point per cell). The view gets x, y, z relative to the origin plus a 0 to 1 height as float32.
+
+Surfaces: scipy's Delaunay on the thinned points plus breakline vertices every 2 m along each breakline; this follows breaklines in practice but is not a constrained triangulation. Triangles are wound counter-clockwise. Vertices are stored rounded to 0.01 mm in the header. `tin_of` keeps the last six surfaces as arrays keyed by id, sizes and first vertex.
+
+Volumes against a level: each triangle is clipped to the outline with pyclipper (0.1 mm grid) and the clipped pieces are split at the level, so cut and fill are exact for the triangulated surface. Against a hand grid at 50 mm on a sine surface, a 20 by 10 m pad was within 0.07 percent cut and 0.4 percent fill (fill 0.001 m³).
+
+Alignments: elements are lines, arcs and clothoids, integrated with eight midpoint steps per output step, so a clothoid's heading changes by L/(2R) exactly and its position to well under a millimetre. LandXML writes Start and End in northing, easting order in metres, radius INF for a straight spiral end, and the profile as PVIs; the reader takes the bearing from the first line and the start from the first Start. Stations are cumulative element lengths, so a LandXML round trip keeps them exactly; the end point drifted 0.001 mm.
+
+Rain: a priority flood fills hollows on the grid, ponding cells are those filled more than the least depth, and flow goes to the lowest of eight neighbours of the filled grid; paths are drawn where the accumulated cells pass 0.2 percent of the grid (at least eight). Routes: Dijkstra on the grid with a cost of run times one plus (slope/5)², refusing steps above the steepest slope.
+
+IFC export goes through the worker's `site_ifc` (IFC4X3_ADD2, metres). With `link` the file is added to the federation so the Coordinate area's IDS checks run on it; IDS has no site-specific code of its own.
+
+Commands `bsurface` and `blandxml` work on the drawing's header directly; clouds need a document id for their files, so clouds are added through the routes and `site_edit` only.
+
+## The BIM studio, Steel area · v0.40.0 (app/building/steel.py, app/building/model.py, app/building/geometry.py, app/building/export.py, app/building/drawings.py, app/building/sheets.py, app/routers/steel.py, app/routers/bim.py, app/cmd/commands/steel.py)
+
+Steel is two new element kinds, `connection` and `rebar`, plus catalogue profiles on the existing columns and beams; no parallel member kind. A profile given by name is expanded from the catalogue into its dimensions and keeps the name, so edits keep working through the old `_profile` path. The catalogue holds the standard IPE, HEA and HEB dimensions (depth, width, web, flange, root radius) and a few hollow sections; mass per metre is computed from the section area at 7850 kg/m3 rather than typed, and a user's own profiles are read from `profiles.json` in the data folder.
+
+Beams now have `z2` for the top at the end and are built in a member frame (axis t, side = z x t, up = t x side) instead of three rotations, which gives sloped rafters the same section orientation as level beams. `steel.axis` and `steel.frame` are the one definition of a member's line used by geometry, joints, holes, NC1, shop drawings and the analytical model.
+
+Connections: an end plate sits on the column face that looks toward the beam (flange or flange tips by orientation), with its bolt grid centred on the beam end height; its bolt positions, moved back by the plate thickness, become holes in the column flange. Holes are derived, never stored: `steel.holes` recomputes them from connections, and columns and beams subtract them when any connection exists, so moving a beam moves its holes. Copy to similar joints and rules walk `steel.joints` (beam ends within a column's half depth plus the beam depth) and add the connection where none exists yet.
+
+NC1: the ST block in the published order (order, drawing, phase, piece, grade, quantity, profile, profile code, length, height, flange width, flange thickness, web thickness, radius, mass per metre, paint surface, four end cuts, four text lines), a BO block of holes with face, x along the member, y across the face, diameter and depth, then EN. Faces: o and u for the flanges by the member's up direction, v and h for the web sides; y on a flange is measured from the flange edge on the minus-side, on a web from the bottom. `parse_nc1` and `from_local` invert it; the exit check wrote the portal frame's files and found every hole back at its model position within 0.001 mm. Plates are written with code B, length = plate height, holes on face v.
+
+Rebar: bars are 3D polylines; a mesh is two bar sets clipped to the slab outline inset by the cover (pyclipper), the second layer raised by one diameter. Bars are drawn as eight-sided tubes concatenated into one raw mesh, not booleans, so a slab of a few hundred bars stays fast. The bending schedule groups bars by shape code and length; a bar over the 12 m stock length gets (pieces - 1) laps of 40 diameters added. Mass per metre is d^2 / 162.
+
+The mesh routes take `upto`: elements with an erection number above it are left out, elements without one always show; the cache key includes it.
+
+`member` and `bending` view types put shop drawings and the bending schedule through the Sheets machinery; a member view picks the smallest standard scale at which the member fits 260 mm.
+
+## The BIM studio, Review and Takeoff areas · v0.39.0 (app/review/, app/routers/review.py, app/core/outputs.py)
+
+A review lives in the header `REVIEW` of the BIM project: sets (path, kind, pages with size in mm, label, scale and how it was set), markups, punch items, voice notes, takeoff items. All sheet coordinates are millimetres from the page's top-left corner, the frame the page image is drawn in, so the window converts a click with one division.
+
+Pages: PDF through pypdfium2 (already a dependency for underlays), rendered on request at a chosen dpi with a small cache keyed by path, mtime, page and dpi; DXF and DWG are opened as drawings and drawn through the plot rasteriser with a window of the drawing's extents, so one drawing unit maps to a known number of millimetres and the sheet is calibrated from its units. Labels come from the page text (the last sheet-number pattern) and a 1:n in the text pre-sets the scale; PDFs whose text is drawn as strokes have neither, which is the case for FormCAD's own published sheets.
+
+Takeoff: lengths and areas are computed from page millimetres times the page scale; counts are points. Symbol counting renders every page at 100 dpi, takes the boxed region of one page as a template and finds normalised cross-correlation peaks (scipy fftconvolve, already a dependency) above 0.82 with a local-maximum filter the size of half the template, which counted the 7 planted symbols on a three-sheet test set exactly. Costs: quantity times (1 + waste) times unit cost plus labour per unit; prices typed for an item name are kept in `prices.json` in the data folder and offered the next time.
+
+Sheet compare: both pages to grey at 80 dpi, ink below 0.6, colour by which page has ink; changed regions are labelled connected components of the difference grown by 3 mm, and the description names how many regions sit in which ninth of the sheet and which words appear in only one page's text.
+
+Punch lists go to BCF through the worker's `bcf_write` with the item id as a label; the Coordinate area's BCF open reads them back. Voice notes are stored as files in `voice/<document>` in the data folder and served back as audio; nothing leaves the computer.
+
+`core/outputs.EXPECT` gains `.xlsx` (zip) and `.csv` (text): before, writing over our own XLSX was refused as a different kind of file because unknown extensions expected text.
+
+## The BIM studio, Data area and coordination · v0.38.0 (app/building/data.py, app/building/query.py, app/doc/xlsxwrite.py, app/routers/bimdata.py, app/routers/coord.py, app/cmd/commands/bimdata.py, app/bim/federation.py)
+
+Find is a small parser, not a model: it picks element kinds, statuses, external or internal, a storey ("on level 1"), "named ...", and comparisons ("wider than 900", "over 40 m2") with units, and runs them against the header. It returns what it understood in words so a wrong reading is visible. Agents get the same through `building_find`.
+
+Schedules are views of the header with an editable flag per column. An edit goes through `model.edit`, so the door in the view changes on the next mesh fetch, and `data.record` appends {prop, old, new, source, when} to the element's `history` (last 50, US Eastern). `model.edit` used to rebuild an element from its normalised fields only, which would have dropped `expr` and `history`; it now carries the keys in `model.KEPT` across edits and across the re-normalising of hosted doors and windows.
+
+Formula properties use the calculator's evaluator (`calc.engine.evaluate`, no Python eval) over the element's numbers plus measured length, area, perimeter and volume.
+
+Shared attributes live in `attributes.json` in the data folder, so every project sees the same list; applying them adds missing values only and records each in history.
+
+XLSX is written by a 60-line writer (inline strings, one part per sheet) rather than a new dependency; the existing reader reads it back. COBie is written from the building: Contact, Facility, Floor, Space, Zone, Type, Component, System, Attribute.
+
+Clash, checks and compare run in the worker (`bim_coord.py`). The native building takes part by being exported to a temporary IFC file and opened for the run, then closed and deleted. Clash points come back in world millimetres; the topic's camera is placed 4 m back along a fixed downward diagonal and aimed at the point minus the project origin, the same frame the view uses, so Go to view lands on it. The last run is kept in the BIM header as `clash`; a compare as `compare`. `GET bim/state` returns those and, per linked file, whether it changed on disk since it was opened (`federation.changed_on_disk`); the window polls it every 8 seconds and refreshes when a link changed, and the federation's existing mtime check reopens the file.
+
+bSDD: off unless `bsdd.json` in the data folder says otherwise; only a request without an agent caller can turn it on. The search goes to buildingSMART's public `Class/Search/v1` with the text and, when given, one IFC class.
+
+## The BIM studio, Sheets area · v0.37.0 (app/building/drawings.py, app/building/sheets.py, app/routers/sheets.py, app/cmd/commands/sheets.py, app/automation/views/bim.py)
+
+Views are never stored as geometry. The header `SHEETS` keeps view definitions (type, storey or line or side, scale, detail, renovation filter), sheets (number, name, paper, placed views and their positions), override rules and title fields; every preview and publish draws the views from `BUILDING` as it is at that moment. That is what makes "moving one wall updates every view" true without a hook: there is nothing stale to invalidate. Element solids are cached by a hash of the building record (four entries), so a sheet of six views builds the solids once.
+
+Drawings come from the same manifold solids the 3D view uses. A plan slices each element that spans the cut height (`Manifold.slice`) for the cut poché and draws the part below the cut as edges; a section transforms the solids into a frame whose z is the depth behind the line, slices at z = 0 and keeps the part between 0 and the depth; an elevation is a section placed outside the model that cuts nothing; a 3D view is the same with a rotated frame. Edges are the mesh edges between a front face and a back face (silhouettes) or between two faces meeting at more than 20 degrees when one faces the viewer (creases); coplanar triangulation edges drop out. Hidden lines: elements are drawn nearest first; each element's edges are clipped against the union of the silhouettes already drawn (pyclipper open-path difference at 0.1 mm), then its own silhouette joins the union. The plan starts the union with the cut poché, so things below the cut disappear under walls. This is per element: an element does not hide its own folded-back edges.
+
+Symbols that a cut cannot make are drawn from the record: door leaf and quarter swing from the hinge side, four glazing lines across a window, tags, room stamps at the area centroid with the measured area, grid lines and bubbles clipped to the drawing, overall and grid dimension chains, section and elevation markers. Elevation markers sit 60 mm (paper) outside the plan so they clear the grid bubbles and the section markers.
+
+A sheet is composed into a throwaway in-memory drawing: one layout per sheet with zero margins and the paper size, entities in paper space in paper millimetres, a layer per category with its lineweight and linetype. The existing plot pipeline then writes the PDF (`plot.run`) and the preview SVG (`plot.export_svg`), and the existing writer writes DXF and DWG, so the published sheets match the preview and every interchange rule (fonts, lineweights, DWG converter) applies unchanged. DXF and DWG are one file per sheet because each sheet is its own drawing in practice; a DWG publish with no converter set fails per sheet with the interchange message, and the route returns 400 when nothing was written.
+
+Packing: views are sized from their drawn extents (text extents estimated from height and length) plus a title band; Make sheet set packs plans, then sections and elevations, then the drawing list and schedules onto sheets by rows. A view placed without a position goes to the first free space found on a 5 mm scan of the drawing area.
+
+## The BIM studio, Model area · v0.36.0 (app/building/, app/routers/building.py, app/cmd/commands/building.py, app/routers/bim.py, app/bim/federation.py, app/automation/views/bim.py)
+
+The native building lives in the header `BUILDING` of the BIM project: storeys, grid lines, elements keyed by id (`W1`, `S2`, `D3`), design options, object definitions and exchange mappings. It is plain data, so the document's undo, save and reopen cover it with no extra code; the exit check saved a two-storey sample to `.fcad`, reopened it and compared the element records byte for byte.
+
+Geometry is made in the engine with manifold3d (already a dependency): walls are offset bands of their axis (arcs sampled every 6 degrees) extruded between base and top, with openings subtracted as boxes; roofs are prisms trimmed by one plane per eave edge (hip) or one edge (single slope) and hollowed by the same trim lowered by the roof thickness; columns and beams extrude rect, circle or I sections; stairs, railings and curtain walls are unions of boxes. Joins: each wall end that touches another wall on the same storey is extended by half that wall's thickness, which closes L and T corners without priority rules (the manual says layers are not cleaned at junctions).
+
+Spaces from walls polygonise the wall axes on a storey (split at every crossing, walk faces by turning to the clockwise neighbour, keep the positive ones) and inset each face by half the mean thickness of its walls with pyclipper.
+
+Parametric objects are node graphs. `objects.Builder` writes a graph definition with sliders for parameters and outputs named `<part>_profile`, `<part>_base`, `<part>_height`; the starter table, cabinet and bed are built that way at first use and run headless through `graph.runner.run`. A user's own `.graph` file with the same output names becomes a library object. Port ids carry their side (`n7_i_value`, `n7_o_value`) because the output node has an input and an output both named `value`, and a shared id made the loader drop the wire.
+
+The building is the model `B` in the Coordinate routes: summary lists it first, mesh, elements, tree and props read it from the header, and edits go to the header (`FormCAD_Parameters` is the element record itself, so typing a new thickness in the properties panel edits the wall). Element numbers in the mesh follow the sorted ids, the same numbering the tree uses, so a pick in either finds the other.
+
+IFC export goes through the worker's `build_ifc`: walls as swept solids from `add_wall_representation`, slabs and spaces from `add_slab_representation`, columns from profiles, the rest as faceted breps; doors and windows fill `IfcOpeningElement` voids; layers become an `IfcMaterialLayerSet`; renovation status goes to `Pset_*Common.Status` (IFC4 and later); GlobalIds are UUID5 of the project and element id so a re-export keeps them. An exchange mapping renames classes, predefined types and `Pset.Property` pairs. The federation journal gained `place` (a library object put into an opened IFC model as a typed element); it cannot be inverted, so undo reopens and replays.
+
 ## The BIM studio, Coordinate area · v0.35.0 (app/bim/, app/routers/bim.py, app/services/bim.py, app/automation/views/bim.py, app/data/bim-licence.json, app/doc/templates.py, app/routers/docs.py, app/core/outputs.py)
 
 A BIM project is a document of kind `bim`; its header `BIM` holds the federated models (path, name, visibility, opacity), a journal of unsaved edits per model, the BCF topics and the last ten IDS runs. The IFC files stay where they are; the engine never imports IfcOpenShell. Everything IFC goes to the BIM worker (`bim/`, its own log) through `services/bim.py`, which resolves `FORMCAD_BIM`, then `<data>/bim/<release>`, then `bim/venv`, exactly like the mesher.

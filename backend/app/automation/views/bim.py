@@ -66,6 +66,186 @@ def tools() -> list:
         body = {k: a[k] for k in ("title", "description", "type", "status", "model", "selection", "comment") if k in a}
         return _result(local.json_of("POST", _path(doc, "/bcf/topics"), body=body))
 
+    def t_build(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        tail = {"storey": "storeys", "grid": "grids", "element": "elements", "elements": "elements/batch", "spaces": "spaces", "mass": "mass", "option": "options"}.get(what)
+        if what == "mass_to_building":
+            return _result(local.json_of("POST", "/api/docs/%s/building/mass/%s/convert" % (doc.id, str(a.get("mass") or "")), body=dict(a.get("values") or {})))
+        if not tail:
+            raise OpError("what is storey, grid, element, elements, spaces, mass, mass_to_building or option.")
+        return _result(local.json_of("POST", "/api/docs/%s/building/%s" % (doc.id, tail), body=dict(a.get("values") or {})))
+
+    def t_building(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "summary")
+        path = {"summary": "", "check": "/check", "objects": "/objects"}.get(what)
+        if path is None:
+            raise OpError("what is summary, check or objects.")
+        return _result(local.json_of("GET", "/api/docs/%s/building%s" % (doc.id, path)))
+
+    def t_bexport(a):
+        doc = _doc(a)
+        return _result(local.json_of("POST", "/api/docs/%s/building/export" % doc.id, body={"path": str(a.get("path") or ""), "schema_name": str(a.get("schema") or "IFC4"), "mvd": str(a.get("mvd") or "reference"), "mapping": str(a.get("mapping") or "")}))
+
+    def t_sheets(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        base = "/api/docs/%s/sheets" % doc.id
+        vals = dict(a.get("values") or {})
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "make_set":
+            return _result(local.json_of("POST", base + "/auto", body={"paper": str(vals.get("paper") or "A1"), "replace": bool(vals.get("replace", False))}))
+        if what == "view":
+            return _result(local.json_of("POST", base + "/views", body=vals))
+        if what == "sheet":
+            return _result(local.json_of("POST", base + "/sheets", body=vals))
+        if what == "place":
+            return _result(local.json_of("POST", base + "/sheets/%s/place" % str(vals.get("sheet") or ""), body={"view": str(vals.get("view") or ""), "at": vals.get("at")}))
+        if what == "rules":
+            return _result(local.json_of("PUT", base + "/rules", body={"rules": list(vals.get("rules") or [])}))
+        if what == "titles":
+            return _result(local.json_of("PUT", base + "/titles", body=vals))
+        raise OpError("what is list, make_set, view, sheet, place, rules or titles.")
+
+    def t_coord(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/bim/" % doc.id
+        if what == "clash":
+            return _result(local.json_of("POST", base + "clash", body=vals))
+        if what == "checks":
+            return _result(local.json_of("POST", base + "checks", body={"model": str(vals.get("model") or "")}))
+        if what == "compare":
+            return _result(local.json_of("POST", base + "compare", body={"model": str(vals.get("model") or ""), "path": str(vals.get("path") or "")}))
+        if what == "state":
+            return _result(local.json_of("GET", base + "state"))
+        raise OpError("what is clash, checks, compare or state.")
+
+    def t_find(a):
+        doc = _doc(a)
+        return _result(local.json_of("POST", "/api/docs/%s/building/find" % doc.id, body={"text": str(a.get("text") or "")}))
+
+    def t_data(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/building/" % doc.id
+        kind = str(vals.get("kind") or "door")
+        if what == "schedule":
+            return _result(local.json_of("GET", base + "schedules/" + kind))
+        if what == "edit_cell":
+            return _result(local.json_of("PATCH", base + "schedules/" + kind, body={"id": str(vals.get("id") or ""), "key": str(vals.get("key") or ""), "value": vals.get("value")}))
+        if what == "export":
+            return _result(local.json_of("POST", base + "schedules/%s/export" % kind, body={"path": str(vals.get("path") or "")}))
+        if what == "expression":
+            return _result(local.json_of("POST", base + "expressions", body={"id": str(vals.get("id") or ""), "name": str(vals.get("name") or ""), "formula": str(vals.get("formula") or "")}))
+        if what == "value":
+            return _result(local.json_of("POST", base + "values", body={"id": str(vals.get("id") or ""), "prop": str(vals.get("prop") or ""), "value": vals.get("value"), "source": "agent"}))
+        if what == "history":
+            return _result(local.json_of("GET", base + "elements/%s/history" % str(vals.get("id") or "")))
+        if what == "apply_attributes":
+            return _result(local.json_of("POST", base + "attributes/apply"))
+        if what == "cobie":
+            return _result(local.json_of("POST", base + "cobie", body={"path": str(vals.get("path") or "")}))
+        raise OpError("what is schedule, edit_cell, export, expression, value, history, apply_attributes or cobie.")
+
+    def t_review(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/review" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "add_set":
+            return _result(local.json_of("POST", base + "/sets", body={"path": str(vals.get("path") or ""), "name": str(vals.get("name") or "")}))
+        if what == "find_sheet":
+            return _result(local.json_of("GET", base + "/sets/%s/find?label=%s" % (str(vals.get("set") or ""), str(vals.get("label") or ""))))
+        if what == "calibrate":
+            return _result(local.json_of("POST", base + "/sets/%s/pages/%d/calibrate" % (str(vals.get("set") or ""), int(vals.get("page") or 1)), body=vals))
+        if what == "mark":
+            return _result(local.json_of("POST", base + "/marks", body=vals))
+        if what == "punch":
+            return _result(local.json_of("POST", base + "/punch", body=vals))
+        if what == "punch_edit":
+            return _result(local.json_of("PATCH", base + "/punch/%s" % str(vals.get("id") or ""), body=vals))
+        if what == "punch_export":
+            return _result(local.json_of("POST", base + "/punch/export", body={"path": str(vals.get("path") or "")}))
+        if what == "punch_bcf":
+            return _result(local.json_of("POST", base + "/punch/bcf", body={"path": str(vals.get("path") or "")}))
+        if what == "compare":
+            return _result(local.json_of("POST", base + "/compare", body=vals))
+        raise OpError("what is list, add_set, find_sheet, calibrate, mark, punch, punch_edit, punch_export, punch_bcf or compare.")
+
+    def t_takeoff(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/review/takeoff" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", "/api/docs/%s/review" % doc.id)["takeoff"])
+        if what == "item":
+            return _result(local.json_of("POST", base + "/items", body=vals))
+        if what == "edit":
+            return _result(local.json_of("PATCH", base + "/items/%s" % str(vals.get("id") or ""), body=vals))
+        if what == "count":
+            return _result(local.json_of("POST", base + "/count", body=vals))
+        if what == "model":
+            return _result(local.json_of("POST", base + "/model"))
+        if what == "export":
+            return _result(local.json_of("POST", base + "/export", body={"path": str(vals.get("path") or "")}))
+        raise OpError("what is list, item, edit, count, model or export.")
+
+    def t_steel(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/building/steel/" % doc.id
+        if what == "profiles":
+            return _result(local.json_of("GET", "/api/steel/profiles"))
+        if what == "connection":
+            return _result(local.json_of("POST", base + "connections", body=vals))
+        if what == "rule":
+            return _result(local.json_of("POST", base + "rule", body=vals))
+        if what == "mesh":
+            return _result(local.json_of("POST", base + "mesh", body=vals))
+        if what == "schedule":
+            return _result(local.json_of("GET", base + "schedule"))
+        if what == "schedule_export":
+            return _result(local.json_of("POST", base + "schedule/export", body={"path": str(vals.get("path") or "")}))
+        if what == "nc1":
+            return _result(local.json_of("POST", base + "nc1", body={"folder": str(vals.get("folder") or ""), "ids": [str(x) for x in vals.get("ids") or []]}))
+        if what == "sequence":
+            return _result(local.json_of("POST", base + "sequence"))
+        if what == "analytical":
+            return _result(local.json_of("GET", base + "analytical"))
+        raise OpError("what is profiles, connection, rule, mesh, schedule, schedule_export, nc1, sequence or analytical.")
+
+    def t_site(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/site" % doc.id
+        posts = {"cloud": "/clouds", "surface": "/surfaces", "alignment": "/alignments", "corridor": "/corridors", "pad": "/pads", "structure": "/structures", "pipe": "/pipes",
+                 "rain": "/rain", "route": "/routes", "show": "/show", "landxml_import": "/landxml/import", "landxml_export": "/landxml/export", "ifc_export": "/ifc"}
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what in posts:
+            return _result(local.json_of("POST", base + posts[what], body=vals))
+        if what == "volume":
+            return _result(local.json_of("GET", base + "/pads/%s/volume" % str(vals.get("id") or "")))
+        if what == "profile":
+            return _result(local.json_of("GET", base + "/alignments/%s?step=%s" % (str(vals.get("id") or ""), float(vals.get("step") or 5000))))
+        if what == "check":
+            return _result(local.json_of("GET", base + "/network/check?min_slope=%s&min_cover=%s" % (float(vals.get("min_slope", 0.5)), float(vals.get("min_cover", 900)))))
+        raise OpError("what is list, cloud, surface, alignment, profile, corridor, pad, volume, structure, pipe, check, rain, route, show, landxml_import, landxml_export or ifc_export.")
+
+    def t_publish(a):
+        doc = _doc(a)
+        return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
+
     edit_schema = _obj({
         "model": model,
         "op": {"type": "string", "enum": ["pset", "attr", "delete"]},
@@ -93,4 +273,38 @@ def tools() -> list:
         ("bcf_add", "Add a BCF topic to the project, optionally pointing at elements by GlobalId; it is saved with the project and written out with the BCF Save command. Example: {title:'Door clashes with duct', type:'Clash', model:'M1', selection:['2O2Fr$t4X7Zf8NOew3FLOH'], comment:'Found by the clash check.'}.",
          _obj({"title": {"type": "string"}, "description": {"type": "string"}, "type": {"type": "string", "enum": ["Issue", "Clash", "Request", "Remark", "Fault", "Inquiry"]}, "status": {"type": "string", "enum": ["Open", "In Progress", "Resolved", "Closed"]}, "model": model, "selection": {"type": "array", "items": {"type": "string"}}, "comment": {"type": "string"}, "document": DOC}, ["title"]),
          _ann("Add a BCF topic", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_bcf_add),
+        ("building_add", "Author the project's own building model (BIM studio, Model area). what: 'storey' {name, height, elevation}; 'grid' {axis x|y, name, offset}; 'element' one element record; 'elements' {elements:[records]} up to 2000; 'spaces' {storey} finds rooms enclosed by walls; 'mass' {programme:[{name, area m2}], storeys, at}; 'mass_to_building' with mass id; 'option' {set, name}. An element record has kind (wall, slab, roof, column, beam, stair, railing, curtain, door, window, space, mass, object, freeform), storey, and its own fields in mm: wall {start, end, thickness, height, external, layers}, slab or space {outline}, roof {outline, roof flat|single|hip, slope}, column {at or grid:[x,y]}, door or window {host wall id, at, width, height, sill}, object {definition table|cabinet|bed, at, params}. Example: {what:'element', values:{kind:'wall', storey:'L0', start:[0,0], end:[6000,0], thickness:200, external:true}}.",
+         _obj({"what": {"type": "string", "enum": ["storey", "grid", "element", "elements", "spaces", "mass", "mass_to_building", "option"]}, "values": {"type": "object"}, "mass": {"type": "string"}, "document": DOC}, ["what"]),
+         _ann("Add to the building model", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_build),
+        ("building_query", "Read the project's own building model: what 'summary' (storeys, grids, every element with spaces' areas and walls' lengths), 'check' (spaces without names, hosted elements without a wall), 'objects' (the parametric object library and its parameters).",
+         _obj({"what": {"type": "string", "enum": ["summary", "check", "objects"]}, "document": DOC}), _ann("Read the building model", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_building),
+        ("building_export", "Write the building model as IFC through the BIM worker: schema IFC4 (default), IFC2X3 or IFC4X3; mvd reference or design; mapping names a saved exchange mapping. The path must be in a granted folder. Returns {path, elements, openings, counts, mvd}.",
+         _obj({"path": {"type": "string"}, "schema": {"type": "string", "enum": ["IFC4", "IFC2X3", "IFC4X3"]}, "mvd": {"type": "string", "enum": ["reference", "design"]}, "mapping": {"type": "string"}, "document": DOC}, ["path"]),
+         _ann("Export the building as IFC", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bexport),
+        ("sheets_edit", "The building's drawing set. what 'list' returns views and sheets; 'make_set' (values {paper, replace}) makes plans, a section, elevations, schedules and a drawing list laid out on sheets; 'view' adds a view (values {type plan|section|elevation|axon|schedule|drawlist, storey, p0, p1, depth, side, schedule, scale, detail, renovation}); 'sheet' adds a sheet ({name, number, paper}); 'place' puts a view on a sheet ({sheet, view, at}); 'rules' sets graphic overrides ([{kind, status, external, material, color, lineweight, pattern, hide}]); 'titles' sets title block fields. Views are drawn from the current model every time, so they never go stale.",
+         _obj({"what": {"type": "string", "enum": ["list", "make_set", "view", "sheet", "place", "rules", "titles"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_sheets),
+        ("sheets_publish", "Publish sheets: format pdf writes one PDF with every sheet at path; dxf or dwg write one file per sheet into the folder at path (DWG needs the converter set in the interchange settings). sheets limits it to some sheet numbers. The path must be in a granted folder.",
+         _obj({"format": {"type": "string", "enum": ["pdf", "dxf", "dwg"]}, "path": {"type": "string"}, "sheets": {"type": "array", "items": {"type": "string"}}, "document": DOC}, ["path"]),
+         _ann("Publish the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_publish),
+        ("coord_run", "Coordination over the federated models. what 'clash' (values {a, b, mode intersection|clearance|collision, tolerance mm, clearance mm, a_classes, b_classes, topics}) finds clashes between model a and model b (or within a) and, with topics true, adds a BCF topic per clash aimed at it; model 'B' is the project's own building. 'checks' ({model}) reports duplicate GlobalIds, missing names, elements not on a storey, duplicates and elements off their storey. 'compare' ({model, path}) compares a federated model with a newer file: added, deleted, changed GlobalIds. 'state' returns the last clash run, the compare and which linked files changed on disk.",
+         _obj({"what": {"type": "string", "enum": ["clash", "checks", "compare", "state"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Run coordination checks", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_coord),
+        ("building_find", "Find building elements from a plain sentence, such as 'doors wider than 900 on level 1', 'external walls', 'rooms over 40 m2' or 'demolished walls'. Returns {ids, count, understood}; say what was understood. Lengths are mm unless a unit is given.",
+         _obj({"text": {"type": "string"}, "document": DOC}, ["text"]), _ann("Find building elements", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_find),
+        ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook.",
+         _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Read and edit building data", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_data),
+        ("review_edit", "Drawing review in the BIM project. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|text|stamp|callout|highlight, set, page, pts, text, link {set, page} for callouts}); 'punch' ({title, status, assignee, due, set, page, at, photo, note}); 'punch_edit' ({id, status, ...}); 'punch_export' ({path .csv or .xlsx}); 'punch_bcf' ({path .bcf}); 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
+         _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "calibrate", "mark", "punch", "punch_edit", "punch_export", "punch_bcf", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Review drawing sets", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_review),
+        ("takeoff_edit", "Quantity takeoff in the BIM project. what 'item' ({kind length|area|count, name, set, page, pts in sheet mm, unit_cost, labour, waste %, mark, assembly}); 'edit' ({id, ...}); 'count' ({set, page, box [x0,y0,x1,y1] around one symbol, name}) counts that symbol on every page; 'model' replaces the model items with quantities from the building; 'export' ({path .csv or .xlsx}); 'list' returns items, quantities and the total. Calibrate a sheet with review_edit first.",
+         _obj({"what": {"type": "string", "enum": ["list", "item", "edit", "count", "model", "export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Take off quantities", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_takeoff),
+        ("steel_edit", "Steel and rebar in the building. Columns and beams take a catalogue profile by name (profile 'HEA300'; beams take z and z2 for a sloped member). what 'profiles' lists the catalogue; 'connection' ({type endplate|baseplate|fin, members [column, beam], end, bolts {rows, cols, d, pitch, gauge}, plate {t, w, h}, weld}); 'rule' ({like: a connection id} or {template}, optional column_profile and beam_profile prefixes) places that connection on every matching column-beam joint; 'mesh' ({slab, spacing, diameter, cover, layer bottom|top}); 'schedule' (bending schedule with shape codes, cover check and congestion); 'schedule_export' ({path}); 'nc1' ({folder, ids}) writes one DSTV NC1 file per member and plate; 'sequence' numbers the erection order; 'analytical' returns nodes and members.",
+         _obj({"what": {"type": "string", "enum": ["profiles", "connection", "rule", "mesh", "schedule", "schedule_export", "nc1", "sequence", "analytical"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit steel and rebar", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_steel),
+        ("site_edit", "Site and civil work in the BIM project, in millimetres. what 'list' returns the site; 'cloud' ({path .las .csv .xyz, or .laz .e57 when their optional readers are installed}); 'surface' ({cloud | path | points [[x,y,z]], breaklines [[[x,y,z],...]], max_edge, name}); 'alignment' ({name, start [x,y], bearing deg from north, station, elements [{type line|arc|spiral, length, turn left|right, radius, r_start, r_end (null is straight)}], profile [[station, level]]}); 'profile' ({id, step}) gives stations, grades and ground against design; 'corridor' ({alignment, assembly {lane, lanes, crossfall, shoulder, side_slope}}); 'pad' ({type pad|pond|swale, outline, z, depth}) then 'volume' ({id}) for cut and fill; 'structure' ({at, rim, invert, network storm|sanitary}); 'pipe' ({from, to, diameter}); 'check' ({min_slope, min_cover}); 'rain' ({cell, pond}); 'route' ({start, end, max_slope}); 'show' ({contours, bands, slopes, contour}); 'landxml_import' and 'landxml_export' ({path .xml}); 'ifc_export' ({path, link}) writes IFC 4.3 terrain and alignments.",
+         _obj({"what": {"type": "string", "enum": ["list", "cloud", "surface", "alignment", "profile", "corridor", "pad", "volume", "structure", "pipe", "check", "rain", "route", "show", "landxml_import", "landxml_export", "ifc_export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Edit the site", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_site),
     ]

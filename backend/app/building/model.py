@@ -1,0 +1,419 @@
+import copy
+import math
+
+SCHEMA = 1
+HEADER = "BUILDING"
+MAX_ELEMENTS = 20000
+MAX_STOREYS = 120
+MAX_POINTS = 2000
+KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar")
+STATUS = ("new", "existing", "demolish", "temporary")
+ROOFS = ("flat", "single", "hip")
+PROFILES = ("rect", "circle", "i")
+HOSTED = ("door", "window")
+KEPT = ("expr", "history", "seq")
+LIMIT = 1.0e7
+
+
+class BuildingError(ValueError):
+    pass
+
+
+def blank() -> dict:
+    return {"schema": SCHEMA, "next": 1, "storeys": [{"id": "L0", "name": "Level 0", "elevation": 0.0, "height": 3000.0}], "nstorey": 1,
+            "grids": [], "elements": {}, "options": {"sets": {}, "active": {}}, "objects": {}, "mappings": {}, "project": {"name": "", "site": "Site", "building": "Building"}}
+
+
+def header(d) -> dict:
+    raw = d.header.get(HEADER)
+    base = blank()
+    if isinstance(raw, dict):
+        for k, v in copy.deepcopy(raw).items():
+            base[k] = v
+    return base
+
+
+def save(d, h: dict) -> None:
+    d.set_header(HEADER, copy.deepcopy(h))
+
+
+def ensure(d) -> dict:
+    h = header(d)
+    if int(h.get("schema", 1)) > SCHEMA:
+        raise BuildingError("This building was written with schema %s by a newer FormCAD; this version reads schema %d." % (h.get("schema"), SCHEMA))
+    if not isinstance(d.header.get(HEADER), dict):
+        save(d, h)
+    return h
+
+
+def num(v, name: str, lo: float = -LIMIT, hi: float = LIMIT, positive: bool = False) -> float:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise BuildingError("%s is a number." % name)
+    if not math.isfinite(x) or x < lo or x > hi or (positive and x <= 0):
+        raise BuildingError("%s is out of range." % name)
+    return x
+
+
+def pt(v, name: str) -> list:
+    if not isinstance(v, (list, tuple)) or len(v) < 2:
+        raise BuildingError("%s is a point [x, y]." % name)
+    return [num(v[0], name), num(v[1], name)]
+
+
+def poly(v, name: str, closed: bool = True) -> list:
+    if not isinstance(v, (list, tuple)) or len(v) < (3 if closed else 2) or len(v) > MAX_POINTS:
+        raise BuildingError("%s is a list of %d to %d points." % (name, 3 if closed else 2, MAX_POINTS))
+    pts = [pt(p, name) for p in v]
+    if closed and abs(area(pts)) < 1.0:
+        raise BuildingError("%s encloses no area." % name)
+    return pts
+
+
+def area(pts: list) -> float:
+    return 0.5 * sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+
+
+def storey(h: dict, sid) -> dict:
+    for s in h["storeys"]:
+        if s["id"] == sid:
+            return s
+    raise KeyError("The building has no storey %s." % sid)
+
+
+def storey_index(h: dict, sid: str) -> int:
+    for i, s in enumerate(h["storeys"]):
+        if s["id"] == sid:
+            return i
+    raise KeyError("The building has no storey %s." % sid)
+
+
+def add_storey(h: dict, name: str, elevation=None, height=3000.0) -> dict:
+    if len(h["storeys"]) >= MAX_STOREYS:
+        raise BuildingError("A building has at most %d storeys." % MAX_STOREYS)
+    top = max(h["storeys"], key=lambda s: s["elevation"]) if h["storeys"] else None
+    elev = num(elevation, "elevation") if elevation is not None else (top["elevation"] + top["height"] if top else 0.0)
+    if any(abs(s["elevation"] - elev) < 1e-6 for s in h["storeys"]):
+        raise BuildingError("A storey already sits at %g mm." % elev)
+    sid = "L%d" % h["nstorey"]
+    h["nstorey"] += 1
+    s = {"id": sid, "name": str(name or "Level %d" % len(h["storeys"]))[:80], "elevation": elev, "height": num(height, "height", 1.0, 1e5)}
+    h["storeys"].append(s)
+    h["storeys"].sort(key=lambda x: x["elevation"])
+    return s
+
+
+def edit_storey(h: dict, sid: str, values: dict) -> dict:
+    s = storey(h, sid)
+    if "name" in values:
+        s["name"] = str(values["name"] or s["name"])[:80]
+    if "height" in values:
+        s["height"] = num(values["height"], "height", 1.0, 1e5)
+    if "elevation" in values:
+        e = num(values["elevation"], "elevation")
+        if any(o is not s and abs(o["elevation"] - e) < 1e-6 for o in h["storeys"]):
+            raise BuildingError("A storey already sits at %g mm." % e)
+        s["elevation"] = e
+        h["storeys"].sort(key=lambda x: x["elevation"])
+    return s
+
+
+def remove_storey(h: dict, sid: str) -> dict:
+    s = storey(h, sid)
+    if len(h["storeys"]) == 1:
+        raise BuildingError("A building keeps at least one storey.")
+    used = [e["id"] for e in h["elements"].values() if e.get("storey") == sid or (e.get("top") or {}).get("storey") == sid]
+    if used:
+        raise BuildingError("%d elements stand on or reach %s; move or delete them first." % (len(used), s["name"]))
+    h["storeys"] = [x for x in h["storeys"] if x["id"] != sid]
+    return s
+
+
+def add_grid(h: dict, name: str, axis: str, offset, start=None, end=None) -> dict:
+    if axis not in ("x", "y"):
+        raise BuildingError("A grid line runs along x or y.")
+    g = {"id": "G%d" % (len(h["grids"]) + 1), "name": str(name or "")[:8] or str(len(h["grids"]) + 1), "axis": axis, "offset": num(offset, "offset"),
+         "start": num(start if start is not None else -2000, "start"), "end": num(end if end is not None else 20000, "end")}
+    while any(x["id"] == g["id"] for x in h["grids"]):
+        g["id"] = "G%d" % (int(g["id"][1:]) + 1)
+    h["grids"].append(g)
+    return g
+
+
+def grid_point(h: dict, a: str, b: str) -> list:
+    ga = next((g for g in h["grids"] if g["name"] == a), None)
+    gb = next((g for g in h["grids"] if g["name"] == b), None)
+    if not ga or not gb or ga["axis"] == gb["axis"]:
+        raise BuildingError("Name one x grid line and one y grid line.")
+    x = ga["offset"] if ga["axis"] == "x" else gb["offset"]
+    y = gb["offset"] if gb["axis"] == "y" else ga["offset"]
+    return [x, y]
+
+
+def _common(h: dict, raw: dict, out: dict) -> dict:
+    out["storey"] = storey(h, raw.get("storey") or h["storeys"][0]["id"])["id"]
+    out["name"] = str(raw.get("name") or "")[:120]
+    st = str(raw.get("status") or "new").lower()
+    if st not in STATUS:
+        raise BuildingError("The renovation status is new, existing, demolish or temporary.")
+    out["status"] = st
+    cls = raw.get("classification")
+    if cls:
+        if not isinstance(cls, dict) or not cls.get("code"):
+            raise BuildingError("A classification is {system, code, title}.")
+        out["classification"] = {"system": str(cls.get("system") or "Uniclass 2015")[:60], "code": str(cls["code"])[:40], "title": str(cls.get("title") or "")[:120]}
+    psets = raw.get("psets") or {}
+    if not isinstance(psets, dict):
+        raise BuildingError("psets is {set: {property: value}}.")
+    out["psets"] = {str(k)[:80]: {str(p)[:80]: v for p, v in (vals or {}).items() if v is None or isinstance(v, (str, int, float, bool))} for k, vals in psets.items()}
+    opt = raw.get("option")
+    if opt:
+        if not isinstance(opt, dict) or not opt.get("set") or not opt.get("name"):
+            raise BuildingError("An option is {set, name}.")
+        out["option"] = {"set": str(opt["set"])[:40], "name": str(opt["name"])[:40]}
+        names = h["options"]["sets"].setdefault(out["option"]["set"], [])
+        if out["option"]["name"] not in names:
+            names.append(out["option"]["name"])
+        h["options"]["active"].setdefault(out["option"]["set"], names[0])
+    out["offset"] = num(raw.get("offset", 0.0), "offset")
+    top = raw.get("top")
+    if top:
+        if not isinstance(top, dict) or not top.get("storey"):
+            raise BuildingError("top is {storey, offset}.")
+        out["top"] = {"storey": storey(h, top["storey"])["id"], "offset": num(top.get("offset", 0.0), "top offset")}
+    return out
+
+
+def _profile(raw) -> dict:
+    if isinstance(raw, str) or (isinstance(raw, dict) and raw.get("name") and "w" not in raw):
+        from app.building import steel
+
+        try:
+            return steel.profile(raw if isinstance(raw, str) else raw["name"])
+        except steel.SteelError as err:
+            raise BuildingError(str(err))
+    p = raw or {"kind": "rect", "w": 300, "d": 300}
+    kind = str(p.get("kind") or "rect")
+    if kind not in PROFILES:
+        raise BuildingError("A profile is rect, circle or i.")
+    out = {"kind": kind, "w": num(p.get("w", 300), "profile width", 1, 1e5), "d": num(p.get("d", p.get("w", 300)), "profile depth", 1, 1e5)}
+    if kind == "i":
+        out["tw"] = num(p.get("tw", 8), "web thickness", 0.5, out["w"])
+        out["tf"] = num(p.get("tf", 12), "flange thickness", 0.5, out["d"] / 2)
+    out["name"] = str(p.get("name") or "")[:60]
+    return out
+
+
+def normalise(h: dict, raw: dict) -> dict:
+    kind = str(raw.get("kind") or "")
+    if kind not in KINDS:
+        raise BuildingError("An element kind is one of %s." % ", ".join(KINDS))
+    e = _common(h, raw, {"kind": kind})
+    if kind == "wall":
+        e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
+        if math.dist(e["start"], e["end"]) < 1.0:
+            raise BuildingError("A wall is at least 1 mm long.")
+        e["bulge"] = num(raw.get("bulge", 0.0), "bulge", -1.0, 1.0)
+        layers = raw.get("layers") or []
+        e["layers"] = [{"material": str(l.get("material") or "Material")[:60], "thickness": num(l.get("thickness"), "layer thickness", 1, 2000), "core": bool(l.get("core", False))} for l in layers][:12]
+        e["thickness"] = sum(l["thickness"] for l in e["layers"]) if e["layers"] else num(raw.get("thickness", 200), "thickness", 1, 5000)
+        e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 1, 1e5)
+        e["external"] = bool(raw.get("external", False))
+        e["material"] = str(raw.get("material") or (e["layers"][0]["material"] if e["layers"] else "Concrete"))[:60]
+        e["priority"] = int(num(raw.get("priority", 50), "priority", 0, 100))
+    elif kind in ("slab", "mass", "space"):
+        e["outline"] = poly(raw.get("outline"), "outline")
+        e["thickness"] = num(raw.get("thickness", 200 if kind == "slab" else 0), "thickness", 0, 1e5)
+        if kind == "mass":
+            e["height"] = num(raw.get("height", 9000), "height", 1, 1e6)
+            e["storeys"] = int(num(raw.get("storeys", 3), "storeys", 1, 200))
+            e["programme"] = [{"name": str(r.get("name") or "Room")[:60], "area": num(r.get("area"), "room area", 0.1, 1e9)} for r in (raw.get("programme") or [])][:500]
+        if kind == "space":
+            e["number"] = str(raw.get("number") or "")[:20]
+            e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 1, 1e5)
+            if not e["name"]:
+                raise BuildingError("A space needs a name.")
+        if kind == "slab":
+            e["material"] = str(raw.get("material") or "Concrete")[:60]
+    elif kind == "roof":
+        e["outline"] = poly(raw.get("outline"), "outline")
+        e["roof"] = str(raw.get("roof") or "flat")
+        if e["roof"] not in ROOFS:
+            raise BuildingError("A roof is flat, single or hip.")
+        e["slope"] = num(raw.get("slope", 30 if e["roof"] != "flat" else 0), "slope", 0, 75)
+        e["edge"] = int(num(raw.get("edge", 0), "edge", 0, len(e["outline"]) - 1))
+        e["thickness"] = num(raw.get("thickness", 250), "thickness", 1, 5000)
+        e["material"] = str(raw.get("material") or "Roof covering")[:60]
+    elif kind == "column":
+        e["at"] = pt(raw.get("at"), "at")
+        e["profile"] = _profile(raw.get("profile"))
+        e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 1, 1e5)
+        e["rotation"] = num(raw.get("rotation", 0.0), "rotation", -360, 360)
+        e["material"] = str(raw.get("material") or ("Steel" if e["profile"].get("name") else "Concrete"))[:60]
+        e["grade"] = str(raw.get("grade") or "S355")[:20]
+    elif kind == "beam":
+        e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
+        e["z"] = num(raw.get("z", storey(h, e["storey"])["height"]), "z")
+        e["z2"] = num(raw.get("z2", e["z"]), "z2")
+        e["profile"] = _profile(raw.get("profile") or {"kind": "rect", "w": 200, "d": 400})
+        e["material"] = str(raw.get("material") or "Steel")[:60]
+        e["grade"] = str(raw.get("grade") or "S355")[:20]
+    elif kind == "stair":
+        e["start"] = pt(raw.get("start"), "start")
+        e["direction"] = num(raw.get("direction", 0.0), "direction", -360, 360)
+        e["width"] = num(raw.get("width", 1000), "width", 300, 1e4)
+        e["rise"] = num(raw.get("rise", storey(h, e["storey"])["height"]), "rise", 100, 2e4)
+        e["risers"] = int(num(raw.get("risers", max(2, round(e["rise"] / 175))), "risers", 2, 200))
+        e["going"] = num(raw.get("going", 250), "going", 100, 1000)
+    elif kind == "railing":
+        e["path"] = poly(raw.get("path"), "path", closed=False)
+        e["height"] = num(raw.get("height", 1000), "height", 100, 3000)
+    elif kind == "curtain":
+        e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
+        e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 100, 1e5)
+        e["rows"] = int(num(raw.get("rows", 3), "rows", 1, 200))
+        e["cols"] = int(num(raw.get("cols", 4), "cols", 1, 500))
+        e["mullion"] = num(raw.get("mullion", 60), "mullion", 10, 500)
+    elif kind in HOSTED:
+        host = h["elements"].get(str(raw.get("host") or ""))
+        if not host or host["kind"] != "wall":
+            raise BuildingError("A %s sits in a wall; give host, the wall's id." % kind)
+        e["host"] = host["id"]
+        e["storey"] = host["storey"]
+        length = math.dist(host["start"], host["end"])
+        e["width"] = num(raw.get("width", 900 if kind == "door" else 1200), "width", 100, length)
+        e["height"] = num(raw.get("height", 2100 if kind == "door" else 1200), "height", 100, host["height"])
+        e["sill"] = 0.0 if kind == "door" else num(raw.get("sill", 900), "sill", 0, host["height"] - e["height"])
+        e["at"] = min(max(num(raw.get("at", length / 2), "at", 0.0, length), e["width"] / 2), length - e["width"] / 2)
+        e["swing"] = str(raw.get("swing") or "left") if kind == "door" else ""
+    elif kind == "connection":
+        from app.building import steel
+
+        steel.norm_connection(h, raw, e)
+    elif kind == "rebar":
+        from app.building import steel
+
+        steel.norm_rebar(h, raw, e)
+    elif kind == "object":
+        e["definition"] = str(raw.get("definition") or "")
+        if e["definition"] not in h["objects"] and e["definition"] not in starter_names():
+            raise BuildingError("No object definition %s; place one from the library." % e["definition"])
+        e["at"] = pt(raw.get("at"), "at")
+        e["rotation"] = num(raw.get("rotation", 0.0), "rotation", -360, 360)
+        e["params"] = {str(k)[:40]: num(v, k) for k, v in (raw.get("params") or {}).items()}
+        e["ifc_class"] = str(raw.get("ifc_class") or "IfcFurniture")[:40]
+    elif kind == "freeform":
+        mesh = raw.get("mesh") or {}
+        verts, tris = mesh.get("verts") or [], mesh.get("tris") or []
+        if not verts or not tris or len(tris) > 200000:
+            raise BuildingError("A freeform element is a mesh of 1 to 200000 triangles.")
+        e["mesh"] = {"verts": [[num(c, "vertex") for c in v[:3]] for v in verts], "tris": [[int(i) for i in t[:3]] for t in tris]}
+        if any(i < 0 or i >= len(e["mesh"]["verts"]) for t in e["mesh"]["tris"] for i in t):
+            raise BuildingError("A triangle names a vertex the mesh does not have.")
+        e["ifc_class"] = str(raw.get("ifc_class") or "IfcBuildingElementProxy")[:40]
+        e["source"] = str(raw.get("source") or "")[:80]
+    return e
+
+
+def starter_names() -> tuple:
+    from app.building import objects
+
+    return tuple(objects.STARTER)
+
+
+PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F", "connection": "CN", "rebar": "RB"}
+
+
+def add(h: dict, raw: dict) -> dict:
+    if len(h["elements"]) >= MAX_ELEMENTS:
+        raise BuildingError("A building holds at most %d elements." % MAX_ELEMENTS)
+    e = normalise(h, raw)
+    e["id"] = "%s%d" % (PREFIX[e["kind"]], h["next"])
+    h["next"] += 1
+    if not e["name"]:
+        e["name"] = "%s %s" % (e["kind"].capitalize(), e["id"])
+    h["elements"][e["id"]] = e
+    return e
+
+
+def get(h: dict, eid: str) -> dict:
+    e = h["elements"].get(eid)
+    if e is None:
+        raise KeyError("The building has no element %s." % eid)
+    return e
+
+
+def edit(h: dict, eid: str, values: dict) -> dict:
+    old = get(h, eid)
+    merged = {**copy.deepcopy(old), **(values or {})}
+    if merged["kind"] in HOSTED and "at" not in values:
+        merged.setdefault("at", old["at"])
+    e = normalise(h, merged)
+    e["id"] = eid
+    e["name"] = e["name"] or old["name"]
+    for k in KEPT:
+        if merged.get(k):
+            e[k] = merged[k]
+    h["elements"][eid] = e
+    for child in list(h["elements"].values()):
+        if child.get("host") == eid:
+            try:
+                h["elements"][child["id"]] = {**normalise(h, child), "id": child["id"], "name": child["name"], **{k: child[k] for k in KEPT if child.get(k)}}
+            except BuildingError:
+                del h["elements"][child["id"]]
+    return e
+
+
+def remove(h: dict, ids) -> list:
+    gone = []
+    for eid in list(ids):
+        if eid in h["elements"]:
+            gone.append(eid)
+            del h["elements"][eid]
+            for child in [c["id"] for c in h["elements"].values() if c.get("host") == eid]:
+                gone.append(child)
+                del h["elements"][child]
+    if not gone:
+        raise KeyError("None of those elements exists.")
+    return gone
+
+
+def set_pset(h: dict, eid: str, pset: str, values: dict) -> dict:
+    e = get(h, eid)
+    if not pset or not isinstance(values, dict):
+        raise BuildingError("Give a property set and values.")
+    cur = e["psets"].setdefault(str(pset)[:80], {})
+    for k, v in values.items():
+        if v is None:
+            cur.pop(str(k), None)
+        elif isinstance(v, (str, int, float, bool)):
+            cur[str(k)[:80]] = v
+        else:
+            raise BuildingError("A property value is text, a number, true or false.")
+    if not cur:
+        e["psets"].pop(pset, None)
+    return e
+
+
+def visible(h: dict, e: dict) -> bool:
+    opt = e.get("option")
+    return not opt or h["options"]["active"].get(opt["set"]) == opt["name"]
+
+
+def set_option(h: dict, set_name: str, name: str) -> dict:
+    names = h["options"]["sets"].get(set_name)
+    if not names or name not in names:
+        raise BuildingError("No design option %s in %s." % (name, set_name))
+    h["options"]["active"][set_name] = name
+    return h["options"]
+
+
+def base_z(h: dict, e: dict) -> float:
+    return storey(h, e["storey"])["elevation"] + float(e.get("offset", 0.0))
+
+
+def top_z(h: dict, e: dict, default_height: float) -> float:
+    if e.get("top"):
+        return storey(h, e["top"]["storey"])["elevation"] + e["top"]["offset"]
+    return base_z(h, e) + default_height

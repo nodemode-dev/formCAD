@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.35.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.41.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate area.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review, Takeoff, Steel and Site areas.
 
 ### 25.1 Coordinate
 
@@ -341,6 +341,82 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Edits and undo.** Each edit is one undo step and stays unsaved until you save the model; the models panel shows how many are waiting. Undo works across saves for property and attribute edits; an element you deleted and saved stays deleted.
 
-**Agents.** `bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`; `formcad_status` reports the worker.
+**Coordination.** The Coordination panel runs a clash check between two models, or one model against itself, the building included: hard clashes, elements closer than a clearance, or elements touching. Each clash is listed, coloured red in the view, and becomes a BCF topic of type Clash whose viewpoint looks at the clash with both elements selected; click a clash to go to it. Model checks report duplicate GlobalIds, elements without a name, elements not on a storey, duplicates (same class, name, place and shape) and elements placed outside their storey's height. Compare versions reads a newer file of a federated model and colours added elements green and changed ones amber, with the count of deleted ones. Linked IFC files are watched: when one changes on disk, the view reloads it within about ten seconds, unless the project has unsaved edits to it.
+
+**Agents.** `bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `coord_run`; `formcad_status` reports the worker.
 
 **Limits.** The BIM worker is a separate GPL program (IfcOpenShell with its geometry and BCF libraries) that FormCAD runs as its own process; it is never part of the app. A project federates up to 32 models of up to 250,000 products each. Coordinates are shown relative to the first model's lowest corner so large georeferenced numbers keep their precision. Saving rewrites the whole IFC file; FormCAD does not merge changes made to the same file elsewhere in the meantime.
+
+### 25.2 Model
+
+**What it does.** Author the project's own building: storeys with elevations and heights, grid lines, walls (straight or arced, layered, external or internal, joined at their ends), slabs, roofs (flat, single slope, hipped), columns and beams (rectangle, circle or I profiles), straight stairs, railings, curtain walls with mullion grids, doors and windows that cut their host wall, spaces found from enclosing walls or drawn, masses from a room programme turned into storeys, walls, slabs and a roof, parametric objects from the library (each one a node graph you can open and change), freeform elements from any mesh, solid or subdivision body, renovation status (new, existing, demolish, temporary) and classification codes (Uniclass, OmniClass) on any element, and design options shown one at a time. The building appears in the Coordinate view beside federated models and exports as IFC2X3, IFC4 or IFC4X3 with a chosen model view and an exchange mapping of classes, predefined types and property names.
+
+**How to start.** Pick the Model tab in the BIM studio. The stage bar holds the storey filter, the colouring (material or renovation status) and the drawing tools; click in the view on the active storey, Enter or Finish to close an outline. The Building model panel holds storeys, grid lines, the other element kinds, massing, design options, element type visibility and the IFC export.
+
+**Main commands.** `bstorey`, `bgrid`, `bwall`, `bslab`, `broof`, `bcolumn`, `bbeam`, `bstair`, `brailing`, `bcurtain`, `bdoor`, `bwindow`, `bspace`, `bspaces`, `bmass`, `bmassbuild`, `boption`, `bobject`, `bstatus`, `bclassify`, `bexport`. Agents: `building_add`, `building_query`, `building_export`.
+
+**Limits.** Hipped roofs are exact on convex outlines; on an L-shaped outline the slopes are trimmed as if the outline were convex, so split such a roof in two. Stairs are straight runs. Wall joins extend each wall end to the centre of the wall it meets; walls do not yet clean their layers at a junction. Doors and windows sit in straight walls. A freeform element keeps up to 200,000 triangles. Spaces are hidden in the view until you tick them under Show element types.
+
+### 25.3 Sheets
+
+**What it does.** Turn the building into a drawing set. Views: floor plans cut per storey at a chosen height, with walls, columns and slabs cut and hatched, what lies below drawn thin, beams and roofs above dashed, door swings, window glazing, door and window tags, room stamps with name, number and area, grid lines with their bubbles, overall and grid dimensions, and the markers of every section and elevation; sections along a line you give, looking to the left of it to a chosen depth, with the cut solid filled and level lines named; elevations from north, south, east or west; 3D views from any direction; door, window and space schedules; and a drawing list. Each view takes a scale, a detail level (coarse fills walls solid, medium hatches them by material, fine adds wall layer lines; by scale picks one from the scale) and a renovation filter (everything with demolished elements dashed, the existing state, or the proposed state). Graphic overrides recolour or hide elements by kind, status, external flag or material. Sheets hold views on ISO or ANSI paper with a border and a title block whose fields fill themselves from the project and the sheet: project, client, project number, drawn and checked by, issue, status, scale, date in Eastern time, sheet number and sheet count. Make sheet set builds plans of every storey, a section through the middle, south and east elevations, the schedules and the drawing list, and packs them onto as few sheets as fit. Publish writes one PDF with every sheet, or one DXF or DWG file per sheet.
+
+**How to start.** Pick the Sheets tab in the BIM studio. The stage shows the chosen sheet; the Sheets panel holds the sheet set, the list of sheets (click one to show it), the views with Place, Take off and Remove, a form to add a view to the shown sheet, the title block fields, the overrides and Publish.
+
+**Live views.** Views are not stored drawings: every preview and every publish draws them from the model as it is. Move a wall in the Model area and the plans, sections and elevations show it the next time they are drawn; there is nothing to refresh.
+
+**Main commands.** `bsheetset`, `bview`, `bsheet`, `bpublish`. Agents: `sheets_edit`, `sheets_publish`.
+
+**Limits.** Hidden lines are removed element by element: an element hides what lies behind its outline, but a single element does not hide its own far edges where it folds back on itself, such as the inside of a U-shaped stair. Dimensions are overall and grid-to-grid chains; place other dimensions in a drawing exported to DXF. Section and elevation markers sit at fixed distances outside the plan. DWG publishing needs the DWG converter set in the interchange settings. A view on a sheet keeps the position Make sheet set gave it; a view you place yourself goes to the first free space.
+
+### 25.4 Data
+
+**What it does.** Work with the building's information. Find elements from a plain sentence (doors wider than 900 on level 0, external walls, rooms over 40 m2, demolished walls) and see them lit in the view. Schedules of doors, windows, spaces, walls or all elements whose editable columns change the model: type a new door width and the door in the view changes. Export any schedule to CSV or XLSX. Give an element computed properties from a formula over its own numbers (width, height, thickness, length, area, volume, any numeric property). Every value changed through a schedule, a property edit or the attribute manager is recorded in the element's history with its old and new value, where it came from and when, in US Eastern time. Shared attributes are a list of property definitions kept for every project, applied to the matching elements of the open one. Handover: export a COBie workbook (contact, facility, floors, spaces, zones, types, components, systems, attributes). An optional lookup searches the buildingSMART Data Dictionary for classes, narrowed to the picked element's IFC class.
+
+**How to start.** Pick the Data tab. The Building data panel holds Find, Schedules, Expressions and history, Shared attributes and Handover; the Coordination panel holds clash checks, model checks, version compare and linked files.
+
+**Main commands.** `bfind`, `bcobie`. Agents: `building_find`, `building_data`, `coord_run`.
+
+**Online lookups.** bSDD lookups are off until you tick them in the Handover section, and only the person at the window can turn them on. When on, the search text and the IFC class are sent to buildingSMART's public service; nothing else leaves the computer.
+
+**Limits.** Find understands element kinds, statuses, external and internal walls, a storey by name or number, names, and size comparisons (wider, narrower, taller, thicker, larger, smaller, over, under); it says what it understood. Schedules edit the project's own building, not federated IFC models. COBie is written from the building; zones and systems are left empty because the building has none yet. Clash checks need the BIM worker; the building is exported to a temporary IFC file for each run.
+
+### 25.5 Review
+
+**What it does.** Review drawing sets: PDF files of any number of pages, and DXF or DWG drawings shown as one sheet. Move between sheets from the list or by typing a sheet number. Mark up with clouds, boxes, lines, arrows, highlights, text, callouts that link to another sheet (click one to go there) and stamps that carry the reviewer's name and the date and time in US Eastern time. Markup tool sets (a name, a kind, a colour and a text) are kept for every project in your FormCAD data folder, so a team can copy the file to share them. Keep a punch list: title, status (open, in progress, ready to check, closed), assignee, due date, photo, note and a pin on the sheet; export it as CSV, XLSX or BCF, and read that BCF back in the Coordinate area. Compare two sheets: what only the first has is red, only the second blue, both grey, with a description in words of where linework and text changed. Record a voice note and pin it on a sheet; it is recorded and played on this computer.
+
+**How to start.** Pick the Review tab, Add a set in the Review panel, pick a sheet, pick a tool and click on the sheet. Esc cancels a tool, Enter finishes one that takes many points.
+
+**Agents.** `review_edit`.
+
+**Limits.** Sheet numbers are read from the text in a PDF; a PDF whose text is drawn as lines, such as one published from FormCAD's own sheets, is numbered 1, 2, 3 and found by those numbers. Markups live in the project, not in the PDF. The change description compares ink and text, not meaning.
+
+### 25.6 Takeoff
+
+**What it does.** Measure quantities on a drawing set. Calibrate a sheet with two points and their real distance, by typing the scale, or let FormCAD read a 1:n scale from the sheet's text (DXF and DWG are calibrated from their units); copy the calibration to every sheet of the set. Take off lengths, areas and counts; count one symbol across the whole set by drawing a box around one of them. Each item takes a unit cost, a labour cost per unit and a waste percentage, and the total updates as you go; prices you type are remembered for that item name in your price list for later jobs. Quantities from the building model (walls and slabs by area, beams and railings by length, doors, windows and objects by count) join the list. Export the list as CSV or XLSX. In the Part, Assembly and Manufacture studios the status bar shows a live cost of the open design from the Cost panel's rates, marked with a star while the rates are the examples.
+
+**How to start.** Pick the Takeoff tab with a set added in the Review panel, calibrate in the Scale section, then pick Length, Area, Count or Count a symbol in the set.
+
+**Agents.** `takeoff_edit`.
+
+**Limits.** Accuracy follows the click: at a typical window size one pixel is about 0.3 mm of an A3 sheet. Symbol counting matches the drawing as it looks on the page at 100 dpi; a symbol drawn rotated or at another size is not counted as the same. Assemblies are a name on an item rather than a recipe of parts.
+
+### 25.7 Steel
+
+**What it does.** Steel members and reinforcement in the building. Columns and beams take a profile from the catalogue (IPE, HEA and HEB I-sections, square and circular hollow sections, and any profile you add to `profiles.json` in your FormCAD data folder); a beam can slope from one height to another, as a portal rafter does. Bolted end plates join a column and a beam and drill the column's flange; base plates sit under columns; Copy to similar joints puts the picked connection on every other column and beam that meet the same way, and a connection rule can limit that to profiles starting with given letters. Reinforcement: a mesh of bars in two directions fills a slab at a spacing, diameter and cover, clipped to the slab outline; any bar set can be given point by point. The bending schedule lists every bar mark with its shape code (00 straight, 11 one bend, 21 U, 51 closed link, 99 other), number, length, total and mass, splits bars longer than 12 m with laps of 40 diameters, checks cover against the host slab's faces and marks congested sets; it exports to CSV or XLSX and can be placed on a sheet. Shop drawings show a member's side and flange with its holes and dimension chains. NC1 export writes one DSTV NC1 file per catalogue member and per plate. Number erection order and move the slider to see the frame go up step by step. The analytical model (nodes, members and supports, with beam ends snapped to the column axes) exports as JSON for the structural work.
+
+**How to start.** Pick the Steel tab. The Steel and rebar panel holds Members, Connections, Reinforcement and Fabrication and erection; picking a column, beam or slab in the view fills its id.
+
+**Main commands.** `bconnect`, `brebarmesh`, `bnc1`; columns and beams through `bcolumn` and `bbeam` with a profile name. Agents: `steel_edit`.
+
+**Limits.** NC1 files carry the header, length, profile dimensions and holes; saw cuts at angled ends, contours and markings are not written, and the hole faces follow FormCAD's reading of the format, so check the first files against your machine before cutting steel. Only end plates drill a member; fin plates are drawn as plates. Rebar shape codes follow the common two-digit scheme for the five shapes above; others are 99. Cover is checked for bars in slabs. Congestion is the steel area over the slab's section, high above 2 percent.
+
+### 25.8 Site
+
+**What it does.** The ground and the civil work around the building. Point clouds come from LAS files and from CSV, TXT, XYZ or PTS survey points; LAZ and E57 open when the optional `laspy` with `lazrs`, or `pye57`, is installed next to the engine, and FormCAD does not ship either. Large clouds are thinned on a grid for the view and for the surface, keeping the lowest point per cell for the ground. A surface is a triangulated network from a cloud, a point file or listed points, with breaklines that the triangles follow and a longest-edge limit for ragged outlines; the view shows it in elevation bands with contours at any interval and, when asked, slope arrows. Alignments are lines, arcs and spirals (clothoids) from a start point, bearing and station, with a vertical profile of stations and levels; the Alignments section lists the stations where elements meet, the grades, and the ground against the design along the line. A corridor sweeps a road assembly (lanes, crossfall, shoulders) along an alignment and daylights its edges to the ground at a side slope. Grading pads, ponds and swales give cut and fill against the surface, measured exactly on the triangles. Storm and sanitary networks hold structures, whose rims come from the ground, and pipes, checked for least slope, least cover, inverts above rims and outlets higher than inlets. A rain run fills hollows on a grid, draws where water flows and where it ponds and how much; a route finds the cheapest way across the ground under a steepest slope. LandXML 1.2 imports and exports surfaces and alignments with their profiles; IFC 4.3 export writes the terrain and the alignments (horizontal, vertical and stationing) and can link the file into Coordinate so IDS checks run on it.
+
+**How to start.** Pick the Site tab. The Site panel holds Ground, Alignments, Grading, Storm and sanitary, Rain and routes, and Site exchange. Everything is in millimetres in the project frame; the site shows in the 3D view as the Site model next to the building and the IFC models.
+
+**Main commands.** `bsurface`, `blandxml`. Agents: `site_edit`.
+
+**Limits.** Spirals are clothoids. Corridors use one assembly along the whole alignment, sampled every 5 m by default. The rain run is a fill-and-flow on the grid, not a hydraulic model: it has no rainfall rate, infiltration or pipe flow. Network checks are rule checks of geometry, not a flow analysis. A cloud is thinned to about 300,000 points for the view and 200,000 for a surface.

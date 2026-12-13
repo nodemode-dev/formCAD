@@ -19,7 +19,7 @@ def _class_of(head: bytes) -> str:
     return "text"
 
 
-EXPECT = {".fcad": ("zip",), ".dwg": ("dwg",), ".pdf": ("pdf",), ".png": ("png",), ".dwt": ("text", "dwg", "zip"), ".dxf": ("text", "binary"), ".stl": ("text", "binary"), ".3dm": ("text", "binary"), ".3mf": ("zip",), ".zip": ("zip",), ".glb": ("binary",), ".gltf": ("text", "binary"), ".ply": ("text", "binary"), ".mp4": ("binary",), ".webm": ("text", "binary"), ".ifc": ("text",), ".ifczip": ("zip",), ".bcf": ("zip",), ".bcfzip": ("zip",), ".ids": ("text",)}
+EXPECT = {".fcad": ("zip",), ".dwg": ("dwg",), ".pdf": ("pdf",), ".png": ("png",), ".dwt": ("text", "dwg", "zip"), ".dxf": ("text", "binary"), ".stl": ("text", "binary"), ".3dm": ("text", "binary"), ".3mf": ("zip",), ".zip": ("zip",), ".glb": ("binary",), ".gltf": ("text", "binary"), ".ply": ("text", "binary"), ".mp4": ("binary",), ".webm": ("text", "binary"), ".ifc": ("text",), ".ifczip": ("zip",), ".bcf": ("zip",), ".bcfzip": ("zip",), ".ids": ("text",), ".xlsx": ("zip",), ".csv": ("text",)}
 
 
 def checked(path: str, allowed: tuple, default: str = "") -> str:

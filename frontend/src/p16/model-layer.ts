@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { tokenHex } from '../canvas/ink';
 import { MEDIA } from '../canvas/media';
-import { buffer, req } from '../u8/net';
+import { buffer, docUrl, req } from '../u8/net';
 import type { ViewLayer } from '../view3d/layer';
 import type { Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
 import { bim, type Json, type Pick } from './store';
 
 const MAGIC = 0x4d494246;
+const TINT_FALLBACK: Record<string, typeof MEDIA.bimSelect> = { '--bim-select': MEDIA.bimSelect, '--bim-added': MEDIA.bimAdded, '--bim-changed': MEDIA.bimChanged, '--bim-clash': MEDIA.bimClash };
 
 interface Element { id: number; guid: string; cls: string }
 
@@ -43,19 +44,35 @@ export class ModelLayer implements ViewLayer {
   private selected: Pick | null = null;
   private pickColour = new THREE.Color();
   private loading = new Set<string>();
+  private readonly points = new Map<string, THREE.Points>();
+  private again = new Map<string, Json>();
+  private tints: Map<string, string> | null = null;
   private down: { x: number; y: number; t: number } | null = null;
   private readonly ray = new THREE.Raycaster();
+  clickHook: ((px: number, py: number) => boolean) | null = null;
+  moveHook: ((px: number, py: number) => void) | null = null;
+  private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
 
   constructor(private readonly vp: Viewport3D) {
     this.group.visible = false;
+    this.preview.renderOrder = 10;
+    this.preview.frustumCulled = false;
+    this.group.add(this.preview);
     this.palette();
     vp.canvas.addEventListener('pointerdown', (e) => { if (this.group.visible && e.button === 0) this.down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    vp.canvas.addEventListener('pointermove', (e) => {
+      if (!this.group.visible || !this.moveHook) return;
+      const r = vp.canvas.getBoundingClientRect();
+      this.moveHook(e.clientX - r.left, e.clientY - r.top);
+    });
     vp.canvas.addEventListener('pointerup', (e) => {
       const d = this.down;
       this.down = null;
       if (!d || !this.group.visible || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || performance.now() - d.t > 700) return;
       const r = vp.canvas.getBoundingClientRect();
-      bim.setPick(this.pickAt(e.clientX - r.left, e.clientY - r.top));
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      if (this.clickHook && this.clickHook(px, py)) return;
+      bim.setPick(this.pickAt(px, py));
     });
   }
 
@@ -64,6 +81,43 @@ export class ModelLayer implements ViewLayer {
   palette(): void { this.pickColour.setHex(tokenHex('--bim-select', MEDIA.bimSelect, document.body)); }
 
   setShown(on: boolean): void { if (this.group.visible !== on) { this.group.visible = on; this.vp.invalidate(); } }
+
+  async clouds(list: Json[], shown: boolean): Promise<void> {
+    const want = new Set(list.map((c) => String(c.id)));
+    for (const [id, p] of this.points) {
+      if (!want.has(id)) { this.group.remove(p); p.geometry.dispose(); (p.material as THREE.Material).dispose(); this.points.delete(id); }
+    }
+    for (const c of list) {
+      const id = String(c.id);
+      if (this.points.has(id) || this.loading.has(`P:${id}`)) continue;
+      this.loading.add(`P:${id}`);
+      try {
+        const buf = await buffer(docUrl(bim.docId, `site/clouds/${encodeURIComponent(id)}/points`));
+        if (!buf || !want.has(id)) continue;
+        const raw = new Float32Array(buf);
+        const n = raw.length / 4;
+        const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+        const lo = new THREE.Color().setHex(tokenHex('--site-low', MEDIA.siteLow, document.body)), hi = new THREE.Color().setHex(tokenHex('--site-high', MEDIA.siteHigh, document.body));
+        for (let i = 0; i < n; i++) {
+          pos[i * 3] = raw[i * 4]; pos[i * 3 + 1] = raw[i * 4 + 1]; pos[i * 3 + 2] = raw[i * 4 + 2];
+          const t = raw[i * 4 + 3];
+          col[i * 3] = lo.r + (hi.r - lo.r) * t; col[i * 3 + 1] = lo.g + (hi.g - lo.g) * t; col[i * 3 + 2] = lo.b + (hi.b - lo.b) * t;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        geo.computeBoundingBox();
+        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true }));
+        pts.userData.cloud = id;
+        this.points.set(id, pts);
+        this.group.add(pts);
+      } finally {
+        this.loading.delete(`P:${id}`);
+      }
+    }
+    for (const p of this.points.values()) p.visible = shown;
+    this.vp.invalidate();
+  }
 
   async sync(models: Json[], force = false): Promise<void> {
     const want = new Set(models.map((m) => String(m.id)));
@@ -87,13 +141,15 @@ export class ModelLayer implements ViewLayer {
   private async load(m: Json, force: boolean): Promise<void> {
     const id = String(m.id);
     const cur = this.parts.get(id);
-    if (this.loading.has(id) || m.exists === false) return;
+    if (m.exists === false) return;
+    if (this.loading.has(id)) { this.again.set(id, m); return; }
     this.loading.add(id);
     try {
-      const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements`));
+      const q = bim.meshQuery(id);
+      const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements${q}`));
       const key = String(els.key ?? '');
       if (cur && !force && cur.key === key) return;
-      const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh`));
+      const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh${q}`));
       if (!buf) return;
       const d = decode(buf);
       const geo = new THREE.BufferGeometry();
@@ -115,9 +171,15 @@ export class ModelLayer implements ViewLayer {
       mesh.userData.model = id;
       const elements = ((els.elements ?? []) as Json[]).map((x) => ({ id: Number(x.id), guid: String(x.guid), cls: String(x.class) }));
       this.parts.set(id, { mesh, key, t0: d.t0, tn: d.tn, base, idx: d.idx, elements, min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] });
+      if (this.tints?.size) this.paintTint(id);
       if (this.selected?.model === id) this.paintSelection(this.selected, true);
     } finally {
       this.loading.delete(id);
+      const next = this.again.get(id);
+      if (next) {
+        this.again.delete(id);
+        void this.load(next, false).then(() => { this.measure(); this.vp.invalidate(); });
+      }
     }
   }
 
@@ -129,6 +191,24 @@ export class ModelLayer implements ViewLayer {
       max = max ? [Math.max(max[0], p.max[0]), Math.max(max[1], p.max[1]), Math.max(max[2], p.max[2])] : [...p.max];
     }
     this.box = min && max ? { min, max } : null;
+  }
+
+  groundAt(px: number, py: number, z: number): Vec3 | null {
+    const { origin, direction } = this.vp.rayAt(px, py);
+    if (Math.abs(direction[2]) < 1e-9) return null;
+    const t = (z - origin[2]) / direction[2];
+    if (t < 0) return null;
+    return [origin[0] + direction[0] * t, origin[1] + direction[1] * t, z];
+  }
+
+  setPreview(points: Vec3[]): void {
+    const flat = new Float32Array(points.flatMap((p) => [p[0], p[1], p[2] + 5]));
+    const g = this.preview.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(flat, 3));
+    g.setDrawRange(0, points.length);
+    (this.preview.material as THREE.LineBasicMaterial).color.copy(this.pickColour);
+    this.preview.visible = points.length > 1;
+    this.vp.invalidate();
   }
 
   pickAt(px: number, py: number): Pick | null {
@@ -153,6 +233,35 @@ export class ModelLayer implements ViewLayer {
     this.vp.invalidate();
   }
 
+  tint(map: Map<string, string> | null): void {
+    const before = this.tints;
+    if (!map?.size && !before?.size) return;
+    this.tints = map;
+    for (const id of this.parts.keys()) this.paintTint(id);
+    if (this.selected) this.paintSelection(this.selected, true);
+    this.vp.invalidate();
+  }
+
+  private paintTint(id: string): void {
+    const part = this.parts.get(id);
+    if (!part) return;
+    const col = part.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const arr = col.array as Float32Array;
+    arr.set(part.base);
+    const want = this.tints;
+    if (want && want.size) {
+      const cache = new Map<string, THREE.Color>();
+      part.elements.forEach((x, e) => {
+        const token = want.get(x.guid);
+        if (!token) return;
+        let c = cache.get(token);
+        if (!c) { c = new THREE.Color().setHex(tokenHex(token, TINT_FALLBACK[token] ?? MEDIA.bimSelect, document.body)); cache.set(token, c); }
+        for (let t = part.t0[e]; t < part.t0[e] + part.tn[e]; t++) for (let k = 0; k < 3; k++) { const v = part.idx[t * 3 + k]; arr[v * 3] = c.r; arr[v * 3 + 1] = c.g; arr[v * 3 + 2] = c.b; }
+      });
+    }
+    col.needsUpdate = true;
+  }
+
   private paintSelection(p: Pick, on: boolean): void {
     const part = this.parts.get(p.model);
     if (!part) return;
@@ -168,6 +277,7 @@ export class ModelLayer implements ViewLayer {
       }
     }
     col.needsUpdate = true;
+    if (!on && this.tints?.has(part.elements[e].guid)) this.paintTint(p.model);
   }
 
   focus(p: Pick): void {
@@ -188,5 +298,7 @@ export class ModelLayer implements ViewLayer {
   dispose(): void {
     for (const p of this.parts.values()) { p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); }
     this.parts.clear();
+    for (const p of this.points.values()) { p.geometry.dispose(); (p.material as THREE.Material).dispose(); }
+    this.points.clear();
   }
 }

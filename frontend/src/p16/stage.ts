@@ -1,9 +1,12 @@
+import { buffer, docUrl } from '../u8/net';
 import { commands } from '../ui/commands';
 import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
 import type { ModelLayer } from './model-layer';
-import { AREAS, bim } from './store';
+import { reviewView } from './review-view';
+import { AREAS, bim, type Json } from './store';
+import { TOOLS, tools } from './tools';
 
 class BimStage {
   layer: ModelLayer | null = null;
@@ -12,6 +15,15 @@ class BimStage {
   root: HTMLElement | null = null;
   private stat!: HTMLElement;
   private tabBtns = new Map<string, HTMLButtonElement>();
+  private toolBtns = new Map<string, HTMLButtonElement>();
+  private storeySel!: HTMLSelectElement;
+  private sheetBox!: HTMLElement;
+  private sheetImg!: HTMLImageElement;
+  private sheetNote!: HTMLElement;
+  private sheetKey = '';
+  private tintSig = '';
+  private sheetSeq = 0;
+  private sheetUrl = '';
   private turned3d = false;
   private fitted = new Set<string>();
   private open = false;
@@ -24,10 +36,18 @@ class BimStage {
       '<button class="bim-btn" type="button" data-a="open"></button>' +
       '<button class="bim-btn" type="button" data-a="fit"></button>' +
       '<button class="bim-btn" type="button" data-a="clear"></button>' +
+      '<span class="bim-modelbar"><span class="bim-sep"></span><select class="bim-select bim-storey" aria-label="Storey"></select>' +
+      '<select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select>' +
+      '<span class="bim-tools"></span><button class="bim-btn" type="button" data-a="finish"></button></span>' +
       '<span class="bim-grow"></span><span class="bim-stat"></span></div></section>',
     );
     this.root = root;
     stage.appendChild(root);
+    this.sheetBox = el('<div class="bim-sheet is-off" aria-label="Sheet preview"><img class="bim-sheet-img" alt=""><span class="bim-sheet-note"></span></div>');
+    this.sheetImg = q<HTMLImageElement>(this.sheetBox, 'img');
+    this.sheetNote = q(this.sheetBox, '.bim-sheet-note');
+    stage.appendChild(this.sheetBox);
+    reviewView.mount(stage);
     this.stat = q(root, '.bim-stat');
     const tabs = q(root, '.bim-tabs');
     for (const [id, label] of AREAS) {
@@ -41,13 +61,31 @@ class BimStage {
     setText(q(root, '[data-a="open"]'), t('Add IFC model...'));
     setText(q(root, '[data-a="fit"]'), t('Fit'));
     setText(q(root, '[data-a="clear"]'), t('Clear selection'));
+    setText(q(root, '[data-a="finish"]'), t('Finish'));
+    const colour = q<HTMLSelectElement>(root, '.bim-colour');
+    setText(colour.options[0], t('By material'));
+    setText(colour.options[1], t('By renovation status'));
+    colour.addEventListener('change', () => bim.setView({ colour: colour.value === 'renovation' ? 'renovation' : 'material' }));
+    this.storeySel = q<HTMLSelectElement>(root, '.bim-storey');
+    this.storeySel.addEventListener('change', () => bim.setView({ storey: this.storeySel.value }));
+    const host = q(root, '.bim-tools');
+    for (const [id, label] of TOOLS) {
+      const b = el<HTMLButtonElement>('<button class="bim-tab bim-tool" type="button"></button>');
+      b.dataset.tool = id;
+      setText(b, t(label));
+      b.addEventListener('click', () => tools.set(id));
+      host.appendChild(b);
+      this.toolBtns.set(id, b);
+    }
+    tools.onChange(() => this.paint());
     root.addEventListener('click', (e) => {
       const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'open') commands.run('p16-add-model');
       else if (a === 'fit') this.vp?.fitLayers();
       else if (a === 'clear') bim.setPick(null);
+      else if (a === 'finish') tools.finish();
     });
-    bim.onChange(() => { this.paint(); void this.sync(); });
+    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
     bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
     this.paint();
   }
@@ -78,14 +116,59 @@ class BimStage {
 
   async setArea(id: string): Promise<void> {
     if (id === bim.area) return;
+    if (tools.tool) tools.cancel();
     bim.area = id;
     this.paint();
+    void this.loadSheet();
     await bim.call('POST', 'area', { area: id });
+  }
+
+  private applyTint(): void {
+    if (!this.layer) return;
+    const map = bim.tintMap();
+    const sig = map ? `${bim.tintSource}|${[...map.entries()].map((e) => e.join(':')).join(',')}` : '';
+    if (sig === this.tintSig) return;
+    this.tintSig = sig;
+    this.layer.tint(map);
+  }
+
+  private async loadSheet(): Promise<void> {
+    if (!this.open || bim.area !== 'sheets') return;
+    const sh = bim.sheets;
+    if (!bim.sheet || !sh) {
+      this.sheetKey = '';
+      setText(this.sheetNote, t('No sheets yet. Make the sheet set in the Sheets panel.'));
+      setClass(this.sheetImg, 'is-off', true);
+      return;
+    }
+    const key = `${bim.docId}|${bim.sheet}|${sh.building}|${JSON.stringify([sh.views, sh.sheets, sh.rules, sh.titles])}`;
+    if (key === this.sheetKey) return;
+    this.sheetKey = key;
+    const seq = ++this.sheetSeq;
+    try {
+      const data = await buffer(docUrl(bim.docId, `sheets/sheets/${encodeURIComponent(bim.sheet)}/preview.svg`));
+      if (seq !== this.sheetSeq || !data) return;
+      const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }));
+      const probe = new Image();
+      probe.src = url;
+      await probe.decode();
+      if (seq !== this.sheetSeq) { URL.revokeObjectURL(url); return; }
+      this.sheetImg.src = url;
+      if (this.sheetUrl) URL.revokeObjectURL(this.sheetUrl);
+      this.sheetUrl = url;
+      setClass(this.sheetImg, 'is-off', false);
+      setText(this.sheetNote, '');
+    } catch (e) {
+      if (seq !== this.sheetSeq) return;
+      this.sheetKey = '';
+      setText(this.sheetNote, e instanceof Error ? e.message : String(e));
+    }
   }
 
   private async sync(): Promise<void> {
     if (!this.open || !this.layer || !bim.sum) return;
     await this.layer.sync(bim.models());
+    await this.layer.clouds((bim.site?.clouds ?? []) as Json[], bim.model('S')?.visible !== false);
     const key = bim.docId;
     if (!this.fitted.has(key) && this.layer.parts.size) { this.fitted.add(key); this.vp?.fitLayers(); }
   }
@@ -95,6 +178,21 @@ class BimStage {
     if (!root) return;
     for (const [id, b] of this.tabBtns) { setClass(b, 'is-on', id === bim.area); b.setAttribute('aria-selected', String(id === bim.area)); }
     root.dataset.area = bim.area;
+    setClass(q(root, '.bim-modelbar'), 'is-off', bim.area !== 'model');
+    setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
+    const paper = this.open && (bim.area === 'review' || bim.area === 'takeoff');
+    if (paper !== !reviewView.box.classList.contains('is-off')) { reviewView.show(paper); void reviewView.sync(); }
+    for (const [id, b] of this.toolBtns) setClass(b, 'is-on', tools.tool === id);
+    const storeys = (bim.building?.storeys ?? []) as Array<{ id: string; name: string }>;
+    const sig = storeys.map((s) => `${s.id}|${s.name}`).join(',');
+    if (this.storeySel.dataset.sig !== sig) {
+      this.storeySel.dataset.sig = sig;
+      const all = document.createElement('option');
+      all.value = '';
+      all.textContent = t('All storeys');
+      this.storeySel.replaceChildren(all, ...storeys.map((s) => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; return o; }));
+    }
+    if (this.storeySel.value !== bim.storey) this.storeySel.value = bim.storey;
     const models = bim.models();
     const edits = models.reduce((n, m) => n + Number(m.edits ?? 0), 0);
     const parts = [`${models.length} ${t(models.length === 1 ? 'model' : 'models')}`];

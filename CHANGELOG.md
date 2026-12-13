@@ -2,6 +2,74 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.41.0 · 2026-12-13
+
+Added
+
+- The Site area of the BIM studio: point clouds from LAS and survey-point files (LAZ and E57 when their optional readers are installed), surfaces with breaklines, elevation bands, contours and slope arrows.
+- Alignments of lines, arcs and spirals with stations, vertical profiles, grades and ground against design; corridors with lanes, crossfall, shoulders and daylight to the ground.
+- Building pads, ponds and swales with exact cut and fill; storm and sanitary networks with slope, cover and invert checks; rain runs showing flow paths and ponding; least-cost routes under a steepest slope.
+- LandXML 1.2 import and export of surfaces and alignments; IFC 4.3 export of terrain and alignments, linked into Coordinate for IDS checks.
+- Commands `BSURFACE`, `BLANDXML` and the MCP tool `site_edit`.
+
+## 0.40.0 · 2026-12-13
+
+Added
+
+- The Steel area of the BIM studio: catalogue profiles (IPE, HEA, HEB, hollow sections and your own) on columns and beams, sloped rafters, bolted end plates that drill the column and base plates, copy to similar joints and connection rules.
+- Reinforcement: slab meshes clipped to the outline, bending schedules with shape codes, laps, cover checks and congestion, exported to CSV or XLSX or placed on a sheet.
+- Shop drawings of members with holes and dimensions; DSTV NC1 files per member and plate; steel plates and rebar in the IFC export; an erection sequence shown step by step; the analytical model as JSON.
+- Commands `BCONNECT`, `BREBARMESH`, `BNC1` and the MCP tool `steel_edit`.
+
+## 0.39.0 · 2026-12-13
+
+Added
+
+- The Review area of the BIM studio: PDF, DXF and DWG drawing sets, sheet navigation by number, markups (clouds, boxes, lines, arrows, highlights, text), callouts that link to another sheet, stamps with name and date, markup tool sets shared through a file, punch lists with status, assignee, due date, photo and pin exported to CSV, XLSX or BCF, sheet compare in two colours with the changes described in words, voice notes pinned to a sheet.
+- The Takeoff area: calibration by two points, by typed scale or from the sheet; lengths, areas and counts; counting one symbol across a whole set; unit cost, labour and waste with a live total; remembered prices; quantities from the building; CSV and XLSX export.
+- The status bar shows a live cost of the open design in the Part, Assembly and Manufacture studios.
+- MCP tools `review_edit` and `takeoff_edit`.
+
+Fixed
+
+- Writing over an XLSX file FormCAD had written before was refused as a different kind of file.
+
+## 0.38.0 · 2026-12-12
+
+Added
+
+- The Data area of the BIM studio: find elements from a plain sentence and see them lit in the view; door, window, space, wall and element schedules whose edits change the model; CSV and XLSX export; formula properties; a history of every changed value with where it came from and when; shared attributes kept for every project; COBie export; an optional bSDD class lookup, off until turned on.
+- Coordination: clash checks between models or within one, the building included, each clash a BCF topic aimed at it; model checks for duplicates, missing names and elements off their storey; version compare coloured in the view; linked IFC files reload when they change on disk.
+- Commands `BFIND`, `BCOBIE` and MCP tools `building_find`, `building_data`, `coord_run`.
+
+Fixed
+
+- The colour browser test waits for the selection's own properties before it clicks, so it no longer fails on a slow runner.
+
+## 0.37.0 · 2026-12-12
+
+Added
+
+- The Sheets area of the BIM studio: a drawing set drawn from the building model. Floor plans cut per storey with cut walls hatched, door swings, window glazing, tags, room stamps, grid lines and dimension chains; sections along a line; elevations from four sides; 3D views; door, window and space schedules; a drawing list.
+- Views follow the model with nothing to refresh: move a wall and every plan, section and elevation shows it.
+- Detail by scale (solid fill, hatch by material, wall layer lines), renovation filters (existing state, proposed state, demolished dashed) and graphic overrides by element kind, status or material.
+- Sheets on ISO or ANSI paper with a border and a title block filled from the project and the sheet; Make sheet set lays out plans, a section, two elevations, schedules and a drawing list on as few sheets as fit.
+- Publish the set as one PDF, or one DXF or DWG file per sheet.
+- Commands `BSHEETSET`, `BVIEW`, `BSHEET`, `BPUBLISH` and MCP tools `sheets_edit`, `sheets_publish`.
+
+## 0.36.0 · 2026-12-12
+
+Added
+
+- The Model area of the BIM studio: author a building in FormCAD itself. Storeys and grid lines; walls (straight or arc, with layers, joined at corners), slabs, hip and single slope roofs, columns, beams, straight stairs, railings and curtain walls; doors and windows cut into their wall; spaces drawn or found from the walls, with area, perimeter and volume.
+- Drawing tools on the stage: pick points on the active storey, Enter or Finish to close an outline; a storey filter, and colour by material or by renovation status (existing, new, demolished).
+- Element properties edit the element: change a wall's thickness or a door's width in the properties panel and the model rebuilds.
+- Parametric objects as node graphs: a table, cabinet and bed to start, and any `.graph` with matching outputs becomes a library object; place them in the building or into an opened IFC model as typed elements.
+- Massing from a programme of uses and areas, and a massing study converted to slabs and walls.
+- Design options per element, and IFC classification per element.
+- Export the building as IFC2X3, IFC4 or IFC4X3 with a reference or design view, layers as material layer sets, openings as voids, renovation status in the common property sets, stable GlobalIds, and exchange mappings that rename classes, types and properties.
+- 21 building commands (`BWALL`, `BSLAB`, `BROOF`, `BDOOR`, `BSPACES`, `BEXPORT` and more) and three MCP tools: `building_add`, `building_query`, `building_export`.
+
 ## 0.35.0 · 2026-12-12
 
 Added
