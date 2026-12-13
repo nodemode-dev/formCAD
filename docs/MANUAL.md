@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets and Data areas.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model, Sheets, Data, Review and Takeoff areas.
 
 ### 25.1 Coordinate
 
@@ -380,3 +380,23 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Online lookups.** bSDD lookups are off until you tick them in the Handover section, and only the person at the window can turn them on. When on, the search text and the IFC class are sent to buildingSMART's public service; nothing else leaves the computer.
 
 **Limits.** Find understands element kinds, statuses, external and internal walls, a storey by name or number, names, and size comparisons (wider, narrower, taller, thicker, larger, smaller, over, under); it says what it understood. Schedules edit the project's own building, not federated IFC models. COBie is written from the building; zones and systems are left empty because the building has none yet. Clash checks need the BIM worker; the building is exported to a temporary IFC file for each run.
+
+### 25.5 Review
+
+**What it does.** Review drawing sets: PDF files of any number of pages, and DXF or DWG drawings shown as one sheet. Move between sheets from the list or by typing a sheet number. Mark up with clouds, boxes, lines, arrows, highlights, text, callouts that link to another sheet (click one to go there) and stamps that carry the reviewer's name and the date and time in US Eastern time. Markup tool sets (a name, a kind, a colour and a text) are kept for every project in your FormCAD data folder, so a team can copy the file to share them. Keep a punch list: title, status (open, in progress, ready to check, closed), assignee, due date, photo, note and a pin on the sheet; export it as CSV, XLSX or BCF, and read that BCF back in the Coordinate area. Compare two sheets: what only the first has is red, only the second blue, both grey, with a description in words of where linework and text changed. Record a voice note and pin it on a sheet; it is recorded and played on this computer.
+
+**How to start.** Pick the Review tab, Add a set in the Review panel, pick a sheet, pick a tool and click on the sheet. Esc cancels a tool, Enter finishes one that takes many points.
+
+**Agents.** `review_edit`.
+
+**Limits.** Sheet numbers are read from the text in a PDF; a PDF whose text is drawn as lines, such as one published from FormCAD's own sheets, is numbered 1, 2, 3 and found by those numbers. Markups live in the project, not in the PDF. The change description compares ink and text, not meaning.
+
+### 25.6 Takeoff
+
+**What it does.** Measure quantities on a drawing set. Calibrate a sheet with two points and their real distance, by typing the scale, or let FormCAD read a 1:n scale from the sheet's text (DXF and DWG are calibrated from their units); copy the calibration to every sheet of the set. Take off lengths, areas and counts; count one symbol across the whole set by drawing a box around one of them. Each item takes a unit cost, a labour cost per unit and a waste percentage, and the total updates as you go; prices you type are remembered for that item name in your price list for later jobs. Quantities from the building model (walls and slabs by area, beams and railings by length, doors, windows and objects by count) join the list. Export the list as CSV or XLSX. In the Part, Assembly and Manufacture studios the status bar shows a live cost of the open design from the Cost panel's rates, marked with a star while the rates are the examples.
+
+**How to start.** Pick the Takeoff tab with a set added in the Review panel, calibrate in the Scale section, then pick Length, Area, Count or Count a symbol in the set.
+
+**Agents.** `takeoff_edit`.
+
+**Limits.** Accuracy follows the click: at a typical window size one pixel is about 0.3 mm of an A3 sheet. Symbol counting matches the drawing as it looks on the page at 100 dpi; a symbol drawn rotated or at another size is not counted as the same. Assemblies are a name on an item rather than a recipe of parts.

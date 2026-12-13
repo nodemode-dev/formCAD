@@ -8,6 +8,8 @@ The BIM studio is one workspace with an area per kind of building task, chosen f
 | Model | author storeys, grids, walls, slabs, roofs, columns, beams, stairs, railings, curtain walls, doors, windows, spaces, masses, graph-defined objects and freeform elements; renovation status, classification, design options; export IFC with a model view and an exchange mapping | v0.36.0 |
 | Sheets | live plans, sections, elevations, 3D views, schedules and a drawing list drawn from the model; detail by scale, renovation filters, graphic overrides; sheets with an autotext title block; publish one PDF or a DXF or DWG per sheet | v0.37.0 |
 | Data | find elements from a sentence, schedules that edit the model, CSV and XLSX export, formula properties, value history, shared attributes, COBie, optional bSDD lookup; Coordinate gains clash checks to BCF, model checks, version compare and watched links | v0.38.0 |
+| Review | PDF, DXF and DWG sets, sheet numbers, markups, linked callouts, stamps, shared tool sets, punch lists to CSV, XLSX and BCF, sheet compare with a description in words, voice notes | v0.39.0 |
+| Takeoff | calibration, lengths, areas, counts, symbol counting across a set, costs with labour and waste, remembered prices, quantities from the building, CSV and XLSX; live part cost in the status bar | v0.39.0 |
 
 ## Where to start
 
@@ -15,4 +17,4 @@ Open an `.ifc` file with File Open, or create a BIM project from Templates. The 
 
 ## For agents
 
-`bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `building_add`, `building_query`, `building_export`, `sheets_edit`, `sheets_publish`, `building_find`, `building_data`, `coord_run`. The `formcad-driving` skill has a `bim` sub-skill.
+`bim_open`, `bim_query`, `bim_set_properties`, `bim_save`, `ids_check`, `bcf_list`, `bcf_add`, `building_add`, `building_query`, `building_export`, `sheets_edit`, `sheets_publish`, `building_find`, `building_data`, `coord_run`, `review_edit`, `takeoff_edit`. The `formcad-driving` skill has a `bim` sub-skill.

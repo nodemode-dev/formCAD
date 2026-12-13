@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.39.0 · 2026-12-13
+
+Added
+
+- The Review area of the BIM studio: PDF, DXF and DWG drawing sets, sheet navigation by number, markups (clouds, boxes, lines, arrows, highlights, text), callouts that link to another sheet, stamps with name and date, markup tool sets shared through a file, punch lists with status, assignee, due date, photo and pin exported to CSV, XLSX or BCF, sheet compare in two colours with the changes described in words, voice notes pinned to a sheet.
+- The Takeoff area: calibration by two points, by typed scale or from the sheet; lengths, areas and counts; counting one symbol across a whole set; unit cost, labour and waste with a live total; remembered prices; quantities from the building; CSV and XLSX export.
+- The status bar shows a live cost of the open design in the Part, Assembly and Manufacture studios.
+- MCP tools `review_edit` and `takeoff_edit`.
+
+Fixed
+
+- Writing over an XLSX file FormCAD had written before was refused as a different kind of file.
+
 ## 0.38.0 · 2026-12-12
 
 Added
