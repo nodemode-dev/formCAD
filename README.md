@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.41.0" src="https://img.shields.io/badge/version-0.41.0-eef0f4?style=flat-square">
+  <img alt="version 0.42.0" src="https://img.shields.io/badge/version-0.42.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.41.0" src="https://img.shields.io/badge/status-Live%20--%20v0.41.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.42.0" src="https://img.shields.io/badge/status-Live%20--%20v0.42.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -80,14 +80,14 @@
 <table>
   <tr>
     <td width="33%" valign="top"><h4>2D and 3D modelling</h4>Draw and modify · Dimensions · Blocks · Layouts and plotting · Sketch constraints · Parts · Assemblies · Drawing views · Sheet metal · NURBS · Subdivision forms · Meshes</td>
-    <td width="33%" valign="top"><h4>Engineering workspaces</h4>Weldments · Molds · Toolbox · Costing · Simulation · Generative design · Electronics · Harness and pipe routing · Manufacture · 3D print slicer · Renders · BIM: author buildings, live drawing sets, data and schedules, clash checks, drawing review and takeoff, steel and rebar detailing, site surfaces, alignments, grading and drainage, federate IFC models, IDS checks, BCF issues</td>
+    <td width="33%" valign="top"><h4>Engineering workspaces</h4>Weldments · Molds · Toolbox · Costing · Simulation · Generative design · Electronics · Harness and pipe routing · Manufacture · 3D print slicer · Renders · BIM: author buildings, live drawing sets, data and schedules, clash checks, drawing review and takeoff, steel and rebar detailing, site surfaces, alignments, grading and drainage, concept massing with push and pull, sun and shadows, federate IFC models, IDS checks, BCF issues</td>
     <td width="33%" valign="top"><h4>Formats</h4>Interchange: DXF, SVG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB · BIM: IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
   </tr>
 </table>
 
 ## Built for agents
 
-790 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 75 tools by default and 791 with `--tools all`: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
+792 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 76 tools by default and 794 with `--tools all`: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
 
 ```sh
 ./formCAD mcp                                  # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok

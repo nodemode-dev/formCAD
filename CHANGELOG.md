@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.42.0 · 2026-12-13
+
+Added
+
+- The Concept area of the BIM studio: masses, push and pull of tops and side faces (part of a face pulls out a wing or pushes in a notch), and Make building to turn a mass into storeys, walls, slabs and a roof.
+- Sun by latitude, longitude, date and time with ground shadows of masses and building elements, and sun studies with altitude and azimuth.
+- Scenes with a camera and a style stepped through as a presentation, a white model style, trees, people and cars, measuring guides, stroke cleanup with suggested next steps, tileable materials from photos, and COLLADA export.
+- Commands `BPUSHPULL`, `BDAE` and the MCP tool `concept_edit`.
+
+Fixed
+
+- On Windows, where Python has no time zone database, the command registry failed to load because schedules and title blocks asked for US Eastern time; they now fall back to a built-in US Eastern zone.
+
 ## 0.41.0 · 2026-12-13
 
 Added

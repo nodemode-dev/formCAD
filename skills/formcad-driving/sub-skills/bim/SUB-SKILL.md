@@ -46,6 +46,8 @@ Give columns and beams a catalogue profile by name (`steel_edit` with `profiles`
 
 Site work goes through `site_edit`, in millimetres. Make the ground first (`cloud` then `surface` with `cloud`, or `surface` with a point file), then alignments with their `profile`, then corridors, pads, networks and analysis. Read `profile` back to confirm stations and grades, and `volume` after each pad. `check` reports network rule failures; a rain run and a route are drawn in the Site model. Exchange with `landxml_export` and `landxml_import`; `ifc_export` with `link` puts the IFC 4.3 terrain and alignments into Coordinate for IDS checks. LAZ and E57 need optional readers the user installs.
 
+Concept work goes through `concept_edit`. Add masses with `building_add` (kind mass), read `faces` before `pushpull`, and give `start` and `end` along a side face to pull a wing rather than the whole face. Confirm the outline after each push, then `make_building` when the massing is agreed; it replaces the mass with walls, slabs and a roof. Set the `sun` with the site's latitude, longitude and UTC offset, and use `study` to report altitudes and shadow outlines rather than describing shadows from memory.
+
 ## Order of work
 
 Query the tree, then the props of the elements you mean, then edit by GlobalId, then re-read the props to confirm, then save only when the person asked for the file to change. Quantity sets (`Qto_`) are computed and refused as edits. An element deleted and saved cannot come back by undo.

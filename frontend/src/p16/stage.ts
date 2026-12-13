@@ -169,6 +169,7 @@ class BimStage {
     if (!this.open || !this.layer || !bim.sum) return;
     await this.layer.sync(bim.models());
     await this.layer.clouds((bim.site?.clouds ?? []) as Json[], bim.model('S')?.visible !== false);
+    this.layer.setWhite(bim.concept?.style === 'white');
     const key = bim.docId;
     if (!this.fitted.has(key) && this.layer.parts.size) { this.fitted.add(key); this.vp?.fitLayers(); }
   }

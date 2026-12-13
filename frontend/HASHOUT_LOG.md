@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Concept area · v0.42.0 (p16/concept-panel.ts, p16/store.ts, p16/model-layer.ts, p16/stage.ts, p16/register.ts, styles/tokens.css, canvas/media.ts)
+
+The Concept panel calls the concept routes through `bim.conceptCall`; reads that change nothing (faces, sun study, stroke cleanup, export) pass `refresh = false` so the panel does not trigger a reload of every header. The time slider sends the sun after 250 ms of rest. Scenes store the rig's camera spec and are shown with `rig.setSpec(..., true)`, the rig's own animated move. The white model is a material switch in the model layer (vertex colours off, `--concept-white`), applied to every part except the concept model `C` so shadows keep their colour, and reapplied when a part reloads.
+
 ## The BIM studio, Site area · v0.41.0 (p16/site-panel.ts, p16/store.ts, p16/model-layer.ts, p16/stage.ts, p16/register.ts, styles/p16.css, styles/tokens.css, canvas/media.ts)
 
 The Site panel talks to the site routes through `bim.siteCall` (changes, then one refresh) and `bim.siteGet` (reads). The store loads `site` with the other headers in one refresh. Alignment elements are typed as lines of text (`line L`, `arc L left R`, `spiral L left R1 R2`, `inf` for straight) because a row editor per element type would be a larger panel for the same data; picking an alignment fills the fields from the stored one. The panel's selects are rebuilt only when the list of clouds, alignments or display settings changes, compared as one string.

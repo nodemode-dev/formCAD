@@ -3,10 +3,10 @@ import math
 import os
 import re
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from app.building import drawings as D
 from app.building import model as M
+from app.core.eastern import EASTERN
 from app.core.outputs import checked
 from app.doc import layouts as LO
 from app.doc import papers
@@ -27,7 +27,6 @@ BORDER = (20.0, 10.0, 10.0, 10.0)
 STRIP = 70.0
 GAP = 12.0
 TITLE_BAND = 12.0
-EASTERN = ZoneInfo("America/New_York")
 TITLE_FIELDS = ("office", "client", "number", "author", "checker", "issue", "status")
 LAYERS = {
     "A-CUT": (7, 50, "Continuous"), "A-CUT-PATT": (8, 9, "Continuous"), "A-CUT-LAYR": (8, 13, "Continuous"),

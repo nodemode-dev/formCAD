@@ -242,6 +242,21 @@ def tools() -> list:
             return _result(local.json_of("GET", base + "/network/check?min_slope=%s&min_cover=%s" % (float(vals.get("min_slope", 0.5)), float(vals.get("min_cover", 900)))))
         raise OpError("what is list, cloud, surface, alignment, profile, corridor, pad, volume, structure, pipe, check, rain, route, show, landxml_import, landxml_export or ifc_export.")
 
+    def t_concept(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/concept" % doc.id
+        posts = {"pushpull": "/pushpull", "make_building": "/make-building", "sun": "/sun", "study": "/sun/study", "style": "/style", "scene": "/scenes",
+                 "entourage": "/entourage", "guide": "/guides", "sketch": "/sketch", "material": "/materials", "dae": "/dae"}
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "faces":
+            return _result(local.json_of("GET", base + "/masses/%s/faces" % str(vals.get("mass") or "")))
+        if what in posts:
+            return _result(local.json_of("POST", base + posts[what], body=vals))
+        raise OpError("what is list, faces, pushpull, make_building, sun, study, style, scene, entourage, guide, sketch, material or dae.")
+
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -307,4 +322,7 @@ def tools() -> list:
         ("site_edit", "Site and civil work in the BIM project, in millimetres. what 'list' returns the site; 'cloud' ({path .las .csv .xyz, or .laz .e57 when their optional readers are installed}); 'surface' ({cloud | path | points [[x,y,z]], breaklines [[[x,y,z],...]], max_edge, name}); 'alignment' ({name, start [x,y], bearing deg from north, station, elements [{type line|arc|spiral, length, turn left|right, radius, r_start, r_end (null is straight)}], profile [[station, level]]}); 'profile' ({id, step}) gives stations, grades and ground against design; 'corridor' ({alignment, assembly {lane, lanes, crossfall, shoulder, side_slope}}); 'pad' ({type pad|pond|swale, outline, z, depth}) then 'volume' ({id}) for cut and fill; 'structure' ({at, rim, invert, network storm|sanitary}); 'pipe' ({from, to, diameter}); 'check' ({min_slope, min_cover}); 'rain' ({cell, pond}); 'route' ({start, end, max_slope}); 'show' ({contours, bands, slopes, contour}); 'landxml_import' and 'landxml_export' ({path .xml}); 'ifc_export' ({path, link}) writes IFC 4.3 terrain and alignments.",
          _obj({"what": {"type": "string", "enum": ["list", "cloud", "surface", "alignment", "profile", "corridor", "pad", "volume", "structure", "pipe", "check", "rain", "route", "show", "landxml_import", "landxml_export", "ifc_export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Edit the site", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_site),
+        ("concept_edit", "Early design in the BIM project, in millimetres. Masses are building elements (building_add with kind mass, outline, height, storeys). what 'list' returns sun, scenes, entourage, materials, guides and masses; 'faces' ({mass}) numbers the side faces; 'pushpull' ({mass, face top or a number, distance, start and end along the face to pull only part of it}); 'make_building' ({mass, wall_thickness, slab_thickness, roof}) turns a mass into storeys, walls, slabs and a roof; 'sun' ({lat, lon, date YYYY-MM-DD, time HH:MM, utc_offset, north, shadows}); 'study' ({times, date}) gives altitude, azimuth and shadow outlines per time; 'style' ({style shaded|white|material, edges}); 'scene' ({name, camera {position, target}, style}); 'entourage' ({kind tree|person|car, at, rotation, scale}); 'guide' ({from, to}); 'sketch' ({points}) cleans a stroke into a line, arc, circle or polyline and suggests next steps; 'material' ({path .png .jpg, name}) makes a tileable texture; 'dae' ({path}) writes COLLADA.",
+         _obj({"what": {"type": "string", "enum": ["list", "faces", "pushpull", "make_building", "sun", "study", "style", "scene", "entourage", "guide", "sketch", "material", "dae"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Shape the concept", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_concept),
     ]
