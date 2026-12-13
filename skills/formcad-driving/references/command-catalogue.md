@@ -131,7 +131,7 @@ vaultbranch vaultcheckin vaultcheckout vaultcomment vaultcreate* vaultdiff vault
 
 ## building
 
-bclassify bcolumn bcurtain bdoor bexport bgrid bmass bmassbuild bobject boption brailing broof bslab bspace bspaces bstair bstatus bstorey bwall bwindow bbeam
+bclassify bcolumn bcurtain bdoor bexport bgrid bmass bmassbuild bobject boption bpublish brailing broof bsheet bsheetset bslab bspace bspaces bstair bstatus bstorey bview bwall bwindow bbeam
 
 ## view
 

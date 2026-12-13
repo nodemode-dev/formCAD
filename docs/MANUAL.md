@@ -331,7 +331,7 @@ A hole table lists the holes seen end-on in one view: a tag per hole (one letter
 
 ## 25. BIM
 
-The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate area.
+The BIM studio gathers the building work in one place, one area per kind of task, picked from the tabs at the top of the stage. This version has the Coordinate, Model and Sheets areas.
 
 ### 25.1 Coordinate
 
@@ -354,3 +354,15 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Main commands.** `bstorey`, `bgrid`, `bwall`, `bslab`, `broof`, `bcolumn`, `bbeam`, `bstair`, `brailing`, `bcurtain`, `bdoor`, `bwindow`, `bspace`, `bspaces`, `bmass`, `bmassbuild`, `boption`, `bobject`, `bstatus`, `bclassify`, `bexport`. Agents: `building_add`, `building_query`, `building_export`.
 
 **Limits.** Hipped roofs are exact on convex outlines; on an L-shaped outline the slopes are trimmed as if the outline were convex, so split such a roof in two. Stairs are straight runs. Wall joins extend each wall end to the centre of the wall it meets; walls do not yet clean their layers at a junction. Doors and windows sit in straight walls. A freeform element keeps up to 200,000 triangles. Spaces are hidden in the view until you tick them under Show element types.
+
+### 25.3 Sheets
+
+**What it does.** Turn the building into a drawing set. Views: floor plans cut per storey at a chosen height, with walls, columns and slabs cut and hatched, what lies below drawn thin, beams and roofs above dashed, door swings, window glazing, door and window tags, room stamps with name, number and area, grid lines with their bubbles, overall and grid dimensions, and the markers of every section and elevation; sections along a line you give, looking to the left of it to a chosen depth, with the cut solid filled and level lines named; elevations from north, south, east or west; 3D views from any direction; door, window and space schedules; and a drawing list. Each view takes a scale, a detail level (coarse fills walls solid, medium hatches them by material, fine adds wall layer lines; by scale picks one from the scale) and a renovation filter (everything with demolished elements dashed, the existing state, or the proposed state). Graphic overrides recolour or hide elements by kind, status, external flag or material. Sheets hold views on ISO or ANSI paper with a border and a title block whose fields fill themselves from the project and the sheet: project, client, project number, drawn and checked by, issue, status, scale, date in Eastern time, sheet number and sheet count. Make sheet set builds plans of every storey, a section through the middle, south and east elevations, the schedules and the drawing list, and packs them onto as few sheets as fit. Publish writes one PDF with every sheet, or one DXF or DWG file per sheet.
+
+**How to start.** Pick the Sheets tab in the BIM studio. The stage shows the chosen sheet; the Sheets panel holds the sheet set, the list of sheets (click one to show it), the views with Place, Take off and Remove, a form to add a view to the shown sheet, the title block fields, the overrides and Publish.
+
+**Live views.** Views are not stored drawings: every preview and every publish draws them from the model as it is. Move a wall in the Model area and the plans, sections and elevations show it the next time they are drawn; there is nothing to refresh.
+
+**Main commands.** `bsheetset`, `bview`, `bsheet`, `bpublish`. Agents: `sheets_edit`, `sheets_publish`.
+
+**Limits.** Hidden lines are removed element by element: an element hides what lies behind its outline, but a single element does not hide its own far edges where it folds back on itself, such as the inside of a U-shaped stair. Dimensions are overall and grid-to-grid chains; place other dimensions in a drawing exported to DXF. Section and elevation markers sit at fixed distances outside the plan. DWG publishing needs the DWG converter set in the interchange settings. A view on a sheet keeps the position Make sheet set gave it; a view you place yourself goes to the first free space.

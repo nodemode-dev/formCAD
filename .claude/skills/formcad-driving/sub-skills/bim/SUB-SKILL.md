@@ -1,6 +1,6 @@
 ---
 name: bim
-description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
+description: Drives the BIM studio of FormCAD through MCP to author a building (storeys, walls, slabs, roofs, openings, spaces, masses), publish its drawing set (plans, sections, elevations, schedules), federate IFC models, edit their elements, check them against IDS and keep BCF issues. Use for IFC, IDS, BCF, georeferencing or building models.
 ---
 
 # BIM
@@ -27,6 +27,10 @@ A BIM project is a document made from the template `bim`. It holds the list of f
 ## Authoring the building (Model area)
 
 The project's own building lives beside the federated models as the model `B`. `building_add` adds storeys, grid lines and elements (one record or a batch of up to 2000), finds spaces from walls, makes a mass from a room programme and turns it into a building; `building_query` reads it back with room areas and wall lengths; `building_export` writes IFC. The same commands exist at the command line (`bstorey`, `bwall`, `bslab`, `broof`, `bdoor`, `bspaces`, `bexport` and the rest of the `building` group). Order: storeys, then grid lines, walls per storey, slabs, openings in walls by wall id, spaces from walls, roof, then check (`building_query` with `check`), then export and check the IFC with `ids_check` after `bim_open`.
+
+## Drawing sets (Sheets area)
+
+`sheets_edit` with `make_set` builds plans, a section, elevations, schedules and a drawing list on sheets; `view`, `sheet` and `place` add and arrange more; `titles` fills the title block; `rules` recolours or hides elements by kind, status or material. `sheets_publish` writes one PDF, or one DXF or DWG per sheet, into a granted folder. Views are drawn from the building every time, so publish after the model is right; there is nothing to update. A section looks to the left of its line from `p0` to `p1`. Commands: `bsheetset`, `bview`, `bsheet`, `bpublish`.
 
 ## Order of work
 

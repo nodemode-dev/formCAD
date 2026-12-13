@@ -2,6 +2,17 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.37.0 · 2026-12-12
+
+Added
+
+- The Sheets area of the BIM studio: a drawing set drawn from the building model. Floor plans cut per storey with cut walls hatched, door swings, window glazing, tags, room stamps, grid lines and dimension chains; sections along a line; elevations from four sides; 3D views; door, window and space schedules; a drawing list.
+- Views follow the model with nothing to refresh: move a wall and every plan, section and elevation shows it.
+- Detail by scale (solid fill, hatch by material, wall layer lines), renovation filters (existing state, proposed state, demolished dashed) and graphic overrides by element kind, status or material.
+- Sheets on ISO or ANSI paper with a border and a title block filled from the project and the sheet; Make sheet set lays out plans, a section, two elevations, schedules and a drawing list on as few sheets as fit.
+- Publish the set as one PDF, or one DXF or DWG file per sheet.
+- Commands `BSHEETSET`, `BVIEW`, `BSHEET`, `BPUBLISH` and MCP tools `sheets_edit`, `sheets_publish`.
+
 ## 0.36.0 · 2026-12-12
 
 Added
