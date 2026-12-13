@@ -43,19 +43,33 @@ export class ModelLayer implements ViewLayer {
   private selected: Pick | null = null;
   private pickColour = new THREE.Color();
   private loading = new Set<string>();
+  private again = new Map<string, Json>();
   private down: { x: number; y: number; t: number } | null = null;
   private readonly ray = new THREE.Raycaster();
+  clickHook: ((px: number, py: number) => boolean) | null = null;
+  moveHook: ((px: number, py: number) => void) | null = null;
+  private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
 
   constructor(private readonly vp: Viewport3D) {
     this.group.visible = false;
+    this.preview.renderOrder = 10;
+    this.preview.frustumCulled = false;
+    this.group.add(this.preview);
     this.palette();
     vp.canvas.addEventListener('pointerdown', (e) => { if (this.group.visible && e.button === 0) this.down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    vp.canvas.addEventListener('pointermove', (e) => {
+      if (!this.group.visible || !this.moveHook) return;
+      const r = vp.canvas.getBoundingClientRect();
+      this.moveHook(e.clientX - r.left, e.clientY - r.top);
+    });
     vp.canvas.addEventListener('pointerup', (e) => {
       const d = this.down;
       this.down = null;
       if (!d || !this.group.visible || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4 || performance.now() - d.t > 700) return;
       const r = vp.canvas.getBoundingClientRect();
-      bim.setPick(this.pickAt(e.clientX - r.left, e.clientY - r.top));
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      if (this.clickHook && this.clickHook(px, py)) return;
+      bim.setPick(this.pickAt(px, py));
     });
   }
 
@@ -87,13 +101,15 @@ export class ModelLayer implements ViewLayer {
   private async load(m: Json, force: boolean): Promise<void> {
     const id = String(m.id);
     const cur = this.parts.get(id);
-    if (this.loading.has(id) || m.exists === false) return;
+    if (m.exists === false) return;
+    if (this.loading.has(id)) { this.again.set(id, m); return; }
     this.loading.add(id);
     try {
-      const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements`));
+      const q = bim.meshQuery(id);
+      const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements${q}`));
       const key = String(els.key ?? '');
       if (cur && !force && cur.key === key) return;
-      const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh`));
+      const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh${q}`));
       if (!buf) return;
       const d = decode(buf);
       const geo = new THREE.BufferGeometry();
@@ -118,6 +134,11 @@ export class ModelLayer implements ViewLayer {
       if (this.selected?.model === id) this.paintSelection(this.selected, true);
     } finally {
       this.loading.delete(id);
+      const next = this.again.get(id);
+      if (next) {
+        this.again.delete(id);
+        void this.load(next, false).then(() => { this.measure(); this.vp.invalidate(); });
+      }
     }
   }
 
@@ -129,6 +150,24 @@ export class ModelLayer implements ViewLayer {
       max = max ? [Math.max(max[0], p.max[0]), Math.max(max[1], p.max[1]), Math.max(max[2], p.max[2])] : [...p.max];
     }
     this.box = min && max ? { min, max } : null;
+  }
+
+  groundAt(px: number, py: number, z: number): Vec3 | null {
+    const { origin, direction } = this.vp.rayAt(px, py);
+    if (Math.abs(direction[2]) < 1e-9) return null;
+    const t = (z - origin[2]) / direction[2];
+    if (t < 0) return null;
+    return [origin[0] + direction[0] * t, origin[1] + direction[1] * t, z];
+  }
+
+  setPreview(points: Vec3[]): void {
+    const flat = new Float32Array(points.flatMap((p) => [p[0], p[1], p[2] + 5]));
+    const g = this.preview.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(flat, 3));
+    g.setDrawRange(0, points.length);
+    (this.preview.material as THREE.LineBasicMaterial).color.copy(this.pickColour);
+    this.preview.visible = points.length > 1;
+    this.vp.invalidate();
   }
 
   pickAt(px: number, py: number): Pick | null {

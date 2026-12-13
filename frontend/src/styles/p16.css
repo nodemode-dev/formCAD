@@ -144,3 +144,12 @@
 .bim-topic-acts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
 .bim-topic-set, .bim-topic-say { height: var(--ctl-sm); min-width: 0; }
 .bim-topic-set { width: 96px; }
+
+.bim-select { height: var(--ctl-md); background: var(--surface-field); color: var(--text-primary); border: 1px solid var(--line-2); border-radius: var(--radius-sm); font: inherit; flex: none; max-width: 150px; }
+.bim-modelbar { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; }
+.bim-modelbar.is-off { display: none; }
+[data-workspace]:not([data-workspace="bim"]) .cv-group[data-panel^="bim"] { display: none; }
+.bim-tools { display: inline-flex; gap: var(--space-1); flex: none; }
+.bim-tool.is-on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text-primary); }
+.bim-storeys { height: 108px; }
+.bim-kinds { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2); }

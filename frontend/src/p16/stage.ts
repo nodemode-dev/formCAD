@@ -4,6 +4,7 @@ import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
 import type { ModelLayer } from './model-layer';
 import { AREAS, bim } from './store';
+import { TOOLS, tools } from './tools';
 
 class BimStage {
   layer: ModelLayer | null = null;
@@ -12,6 +13,8 @@ class BimStage {
   root: HTMLElement | null = null;
   private stat!: HTMLElement;
   private tabBtns = new Map<string, HTMLButtonElement>();
+  private toolBtns = new Map<string, HTMLButtonElement>();
+  private storeySel!: HTMLSelectElement;
   private turned3d = false;
   private fitted = new Set<string>();
   private open = false;
@@ -24,6 +27,9 @@ class BimStage {
       '<button class="bim-btn" type="button" data-a="open"></button>' +
       '<button class="bim-btn" type="button" data-a="fit"></button>' +
       '<button class="bim-btn" type="button" data-a="clear"></button>' +
+      '<span class="bim-modelbar"><span class="bim-sep"></span><select class="bim-select bim-storey" aria-label="Storey"></select>' +
+      '<select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select>' +
+      '<span class="bim-tools"></span><button class="bim-btn" type="button" data-a="finish"></button></span>' +
       '<span class="bim-grow"></span><span class="bim-stat"></span></div></section>',
     );
     this.root = root;
@@ -41,11 +47,29 @@ class BimStage {
     setText(q(root, '[data-a="open"]'), t('Add IFC model...'));
     setText(q(root, '[data-a="fit"]'), t('Fit'));
     setText(q(root, '[data-a="clear"]'), t('Clear selection'));
+    setText(q(root, '[data-a="finish"]'), t('Finish'));
+    const colour = q<HTMLSelectElement>(root, '.bim-colour');
+    setText(colour.options[0], t('By material'));
+    setText(colour.options[1], t('By renovation status'));
+    colour.addEventListener('change', () => bim.setView({ colour: colour.value === 'renovation' ? 'renovation' : 'material' }));
+    this.storeySel = q<HTMLSelectElement>(root, '.bim-storey');
+    this.storeySel.addEventListener('change', () => bim.setView({ storey: this.storeySel.value }));
+    const host = q(root, '.bim-tools');
+    for (const [id, label] of TOOLS) {
+      const b = el<HTMLButtonElement>('<button class="bim-tab bim-tool" type="button"></button>');
+      b.dataset.tool = id;
+      setText(b, t(label));
+      b.addEventListener('click', () => tools.set(id));
+      host.appendChild(b);
+      this.toolBtns.set(id, b);
+    }
+    tools.onChange(() => this.paint());
     root.addEventListener('click', (e) => {
       const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
       if (a === 'open') commands.run('p16-add-model');
       else if (a === 'fit') this.vp?.fitLayers();
       else if (a === 'clear') bim.setPick(null);
+      else if (a === 'finish') tools.finish();
     });
     bim.onChange(() => { this.paint(); void this.sync(); });
     bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
@@ -78,6 +102,7 @@ class BimStage {
 
   async setArea(id: string): Promise<void> {
     if (id === bim.area) return;
+    if (tools.tool) tools.cancel();
     bim.area = id;
     this.paint();
     await bim.call('POST', 'area', { area: id });
@@ -95,6 +120,18 @@ class BimStage {
     if (!root) return;
     for (const [id, b] of this.tabBtns) { setClass(b, 'is-on', id === bim.area); b.setAttribute('aria-selected', String(id === bim.area)); }
     root.dataset.area = bim.area;
+    setClass(q(root, '.bim-modelbar'), 'is-off', bim.area !== 'model');
+    for (const [id, b] of this.toolBtns) setClass(b, 'is-on', tools.tool === id);
+    const storeys = (bim.building?.storeys ?? []) as Array<{ id: string; name: string }>;
+    const sig = storeys.map((s) => `${s.id}|${s.name}`).join(',');
+    if (this.storeySel.dataset.sig !== sig) {
+      this.storeySel.dataset.sig = sig;
+      const all = document.createElement('option');
+      all.value = '';
+      all.textContent = t('All storeys');
+      this.storeySel.replaceChildren(all, ...storeys.map((s) => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; return o; }));
+    }
+    if (this.storeySel.value !== bim.storey) this.storeySel.value = bim.storey;
     const models = bim.models();
     const edits = models.reduce((n, m) => n + Number(m.edits ?? 0), 0);
     const parts = [`${models.length} ${t(models.length === 1 ? 'model' : 'models')}`];

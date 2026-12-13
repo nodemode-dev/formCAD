@@ -7,7 +7,10 @@ export type Json = Record<string, any>;
 
 export const AREAS: ReadonlyArray<readonly [string, string]> = [
   ['coordinate', 'Coordinate'],
+  ['model', 'Model'],
 ];
+
+export const NATIVE = 'B';
 
 export interface Pick { model: string; id: number; guid: string; cls: string }
 
@@ -21,6 +24,10 @@ class BimStore {
   pick: Pick | null = null;
   props: Json | null = null;
   trees = new Map<string, Json>();
+  building: Json | null = null;
+  storey = '';
+  colour: 'material' | 'renovation' = 'material';
+  hiddenKinds = new Set<string>(['space']);
   private readonly subs = new Set<() => void>();
   private readonly pickSubs = new Set<() => void>();
   private timer = 0;
@@ -57,9 +64,11 @@ class BimStore {
     const seq = ++this.seq;
     const id = this.docId;
     try {
-      const sum = await req<Json>('GET', this.url());
+      const [sum, building] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building'))]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
+      this.building = building;
+      if (this.storey && !((building.storeys ?? []) as Json[]).some((s) => s.id === this.storey)) this.storey = '';
       this.worker = sum.worker ?? null;
       this.area = String(sum.area ?? 'coordinate');
       this.error = '';
@@ -126,6 +135,33 @@ class BimStore {
       toast(text(e), 'error');
       return null;
     }
+  }
+
+  meshQuery(model: string): string {
+    if (model !== NATIVE) return '';
+    const kinds = ((this.building?.kinds ?? []) as string[]).filter((k) => !this.hiddenKinds.has(k));
+    const p = new URLSearchParams({ mode: this.colour, storey: this.storey });
+    if (this.hiddenKinds.size) p.set('kinds', kinds.join(','));
+    return `?${p.toString()}`;
+  }
+
+  async build<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
+    try {
+      const out = await req<T>(method, docUrl(this.docId, tail ? `building/${tail}` : 'building'), body);
+      this.schedule(0);
+      return out;
+    } catch (e) {
+      toast(text(e), 'error');
+      return null;
+    }
+  }
+
+  setView(v: { storey?: string; colour?: 'material' | 'renovation'; hide?: string; show?: string }): void {
+    if (v.storey !== undefined) this.storey = v.storey;
+    if (v.colour) this.colour = v.colour;
+    if (v.hide) this.hiddenKinds.add(v.hide);
+    if (v.show) this.hiddenKinds.delete(v.show);
+    this.emit();
   }
 
   async edit(model: string, body: Json): Promise<boolean> {

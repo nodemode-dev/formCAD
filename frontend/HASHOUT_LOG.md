@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The BIM studio, Model area · v0.36.0 (p16/tools.ts, p16/model-panel.ts, p16/stage.ts, p16/model-layer.ts, p16/store.ts, styles/p16.css)
+
+The Model tab adds a bar to the stage: storey filter, colour by material or renovation status, and the drawing tools. A tool installs `clickHook` and `moveHook` on the model layer; a click is cast onto the horizontal plane at the active storey's elevation (minus the project origin) and sent as millimetres in world coordinates. Walls are sent one segment at a time as they are clicked, so undo removes the last segment; outlines (slab, roof, space, railing) are sent on Enter or Finish. Doors and windows send the clicked point as `near` and the engine finds the wall.
+
+The native model's mesh request carries the view as query parameters (`mode`, `storey`, `kinds`); the engine's cache key includes them, so the elements request tells the layer whether to fetch a new mesh. A second sync that arrived while a load was running used to be dropped, which left the storey filter showing the old storey; the layer now remembers the latest request and runs it when the load ends. Spaces start hidden because they are opaque volumes in this renderer and would hide the interior.
+
+The app replaces native `select` elements with its own dropdown and keeps the select as the source of truth, so the stage listens to the select's change event as Electronics does.
+
+The BIM dock panels are hidden outside the BIM studio by one rule on the root's `data-workspace`; five more panels in every studio's dock pushed Properties further down for nothing. The colour test in `e2e/test_undo_and_selection.py` now aims at the selection's Color row and not the Current settings row, which shares the label and is visible for the moment before the selection reaches the panel; on a fast run the click went to that row as it hid.
+
 ## The BIM studio, Coordinate area · v0.35.0 (p16/, styles/p16.css, ui/titlebar-tools.ts, ui/home.ts, ui/file-dialogs.ts, ui/icons.ts, io/events.ts, canvas/media.ts, styles/tokens.css)
 
 One studio, `bim`, with area tabs in its stage bar; each later area adds a tab to `AREAS` in `p16/store.ts` rather than a new studio. The pack follows Electronics (p14b): a stage bar mounted once into the stage, panels registered with the dock, a MutationObserver on `data-workspace`, and a 3D layer added to the shared viewport. A BIM document switches the studio picker to BIM once per document.
