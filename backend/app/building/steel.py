@@ -23,6 +23,11 @@ _I = {
 }
 
 
+_UPN = [(80, 45, 6.0, 8.0), (100, 50, 6.0, 8.5), (120, 55, 7.0, 9.0), (140, 60, 7.0, 10.0), (160, 65, 7.5, 10.5), (180, 70, 8.0, 11.0), (200, 75, 8.5, 11.5),
+        (220, 80, 9.0, 12.5), (240, 85, 9.5, 13.0), (260, 90, 10.0, 14.0), (300, 100, 10.0, 16.0)]
+_ANGLES = [(50, 5), (60, 6), (70, 7), (80, 8), (90, 9), (100, 10), (120, 12), (150, 15)]
+
+
 class SteelError(ValueError):
     pass
 
@@ -44,9 +49,13 @@ def catalogue() -> dict:
                 size, h, tw, tf, rr, b = r
             out["%s%d" % (fam, size)] = {"kind": "i", "d": float(h), "w": float(b), "tw": float(tw), "tf": float(tf), "r": float(rr), "code": "I"}
     for a, t in ((80, 4), (100, 5), (120, 6), (150, 8), (200, 10)):
-        out["SHS%dx%d" % (a, t)] = {"kind": "rect", "d": float(a), "w": float(a), "t": float(t), "code": "M"}
+        out["SHS%dX%d" % (a, t)] = {"kind": "rect", "d": float(a), "w": float(a), "t": float(t), "code": "M"}
     for dia, t in ((114.3, 5.0), (168.3, 6.3), (219.1, 8.0)):
-        out["CHS%gx%g" % (dia, t)] = {"kind": "circle", "w": dia, "d": dia, "t": t, "code": "RO"}
+        out["CHS%gX%g" % (dia, t)] = {"kind": "circle", "w": dia, "d": dia, "t": t, "code": "RO"}
+    for size, b, tw, tf in _UPN:
+        out["UPN%d" % size] = {"kind": "channel", "d": float(size), "w": float(b), "tw": tw, "tf": tf, "code": "U"}
+    for a, t in _ANGLES:
+        out["L%dX%d" % (a, t)] = {"kind": "angle", "d": float(a), "w": float(a), "t": float(t), "code": "L"}
     try:
         with open(_user_path(), encoding="utf-8") as fh:
             extra = json.load(fh)
@@ -64,6 +73,12 @@ def catalogue() -> dict:
 def area(p: dict) -> float:
     if p["kind"] == "i":
         return 2.0 * p["w"] * p["tf"] + (p["d"] - 2.0 * p["tf"]) * p["tw"] + (4.0 - math.pi) * p.get("r", 0.0) ** 2
+    if p["kind"] == "channel":
+        return 2.0 * p["w"] * p["tf"] + (p["d"] - 2.0 * p["tf"]) * p["tw"]
+    if p["kind"] == "tee":
+        return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"]
+    if p["kind"] == "angle":
+        return p["t"] * (p["w"] + p["d"] - p["t"])
     if p["kind"] == "circle":
         t = p.get("t")
         return math.pi * (p["w"] ** 2 - (p["w"] - 2 * t) ** 2) / 4.0 if t else math.pi * p["w"] ** 2 / 4.0
@@ -76,7 +91,10 @@ def profile(name: str) -> dict:
     p = cat.get(str(name or "").upper().replace(" ", ""))
     if p is None:
         raise SteelError("No profile %s in the catalogue." % name)
-    return {"kind": p["kind"], "w": p["w"], "d": p["d"], "tw": p.get("tw", 8.0), "tf": p.get("tf", 12.0), "name": str(name).upper().replace(" ", "")}
+    out = {"kind": p["kind"], "w": p["w"], "d": p["d"], "tw": p.get("tw", 8.0), "tf": p.get("tf", 12.0), "name": str(name).upper().replace(" ", "")}
+    if p.get("t"):
+        out["t"] = p["t"]
+    return out
 
 
 def axis(h: dict, e: dict) -> tuple:

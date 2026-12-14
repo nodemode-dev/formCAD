@@ -106,9 +106,9 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
     ca, cb = DT.cut_axis(h, e)
     trim0 = float(np.linalg.norm(ca - a))
     L = float(np.linalg.norm(cb - ca))
-    code = "I" if p["kind"] == "i" else "RO" if p["kind"] == "circle" else "M"
+    code = {"i": "I", "circle": "RO", "channel": "U", "angle": "L", "tee": "T"}.get(p["kind"], "M")
     ip = DT._i(p)
-    tw, tf = (ip["tw"], ip["tf"]) if p["kind"] == "i" else (0.0, 0.0)
+    tw, tf = (ip["tw"], ip["tf"]) if p["kind"] == "i" else (p["tw"], p["tf"]) if p["kind"] in ("channel", "tee") else (p["t"], p["t"]) if p.get("t") else (0.0, 0.0)
     r = S.catalogue().get(p.get("name", ""), {}).get("r", 0.0)
     mass = round(S.area({**p, "r": r}) * 1e-6 * S.DENSITY, 3)
     cuts = e.get("cuts") or []

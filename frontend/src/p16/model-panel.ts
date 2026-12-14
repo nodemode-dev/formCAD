@@ -103,12 +103,14 @@ export function modelPanel(): DockPanel {
       const kind = selectCtl('Element', [['stair', 'Stair'], ['curtain', 'Curtain wall'], ['beam', 'Beam'], ['railing', 'Railing']]);
       const where = textField('Points (x,y; x,y)', '');
       const extra = numberCtl('Direction or height (deg or mm)', 0);
-      more.body.append(kind.el, where.el, extra.el, buttons(button('Add', () => {
+      const stairShape = selectCtl('Stair shape', [['straight', 'Straight'], ['l', 'Quarter turn'], ['u', 'Half turn'], ['spiral', 'Spiral']]);
+      const stairTurn = selectCtl('Turn', [['left', 'Left'], ['right', 'Right']]);
+      more.body.append(kind.el, where.el, extra.el, stairShape.el, stairTurn.el, buttons(button('Add', () => {
         const p = pts(where.get());
         const storey = tools.activeStorey();
         const k = kind.get();
         const body: Json = { kind: k, storey };
-        if (k === 'stair') Object.assign(body, { start: p[0], direction: extra.get() ?? 0 });
+        if (k === 'stair') Object.assign(body, { start: p[0], direction: extra.get() ?? 0, shape: stairShape.get(), turn: stairTurn.get() });
         else if (k === 'railing') Object.assign(body, { path: p });
         else Object.assign(body, { start: p[0], end: p[1] }, k === 'beam' && extra.get() ? { z: extra.get() } : {});
         void bim.build('POST', 'elements', body);

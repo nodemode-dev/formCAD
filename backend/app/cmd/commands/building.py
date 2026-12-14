@@ -194,7 +194,7 @@ def bbeam_exec(ctx, args):
     return _add(ctx, dict(args, kind="beam"))
 
 
-@command("bstair", group=GROUP, label="Building Stair", description="Place a straight stair from a start point along a direction.", menu="BIM > Stair")
+@command("bstair", group=GROUP, label="Building Stair", description="Place a straight, quarter-turn, half-turn or spiral stair from a start point along a direction.", menu="BIM > Stair")
 def bstair(ctx):
     a = yield ctx.point("Specify the foot of the stair")
     if a.kind != "point":
@@ -203,7 +203,13 @@ def bstair(ctx):
     import math
 
     ang = math.degrees(float(d.value)) if d.kind in ("angle", "number") else 0.0
-    _add(ctx, {"kind": "stair", "start": _xy(a.value), "direction": ang})
+    s = yield ctx.keyword("Stair shape [Straight/L/U/Spiral]", ["Straight", "L", "U", "Spiral"], "Straight")
+    shape = str(s.value).lower() if s.kind == "keyword" else "straight"
+    raw = {"kind": "stair", "start": _xy(a.value), "direction": ang, "shape": shape}
+    if shape != "straight":
+        t = yield ctx.keyword("Turn [Left/Right]", ["Left", "Right"], "Left")
+        raw["turn"] = str(t.value).lower() if t.kind == "keyword" else "left"
+    _add(ctx, raw)
 
 
 @executes("bstair")

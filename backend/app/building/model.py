@@ -9,7 +9,8 @@ MAX_POINTS = 2000
 KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar")
 STATUS = ("new", "existing", "demolish", "temporary")
 ROOFS = ("flat", "single", "hip")
-PROFILES = ("rect", "circle", "i")
+PROFILES = ("rect", "circle", "i", "channel", "angle", "tee")
+STAIRS = ("straight", "l", "u", "spiral")
 HOSTED = ("door", "window")
 KEPT = ("expr", "history", "seq", "grid")
 LIMIT = 1.0e7
@@ -200,11 +201,13 @@ def _profile(raw) -> dict:
     p = raw or {"kind": "rect", "w": 300, "d": 300}
     kind = str(p.get("kind") or "rect")
     if kind not in PROFILES:
-        raise BuildingError("A profile is rect, circle or i.")
+        raise BuildingError("A profile is rect, circle, i, channel, angle or tee.")
     out = {"kind": kind, "w": num(p.get("w", 300), "profile width", 1, 1e5), "d": num(p.get("d", p.get("w", 300)), "profile depth", 1, 1e5)}
-    if kind == "i":
+    if kind in ("i", "channel", "tee"):
         out["tw"] = num(p.get("tw", 8), "web thickness", 0.5, out["w"])
         out["tf"] = num(p.get("tf", 12), "flange thickness", 0.5, out["d"] / 2)
+    if kind == "angle" or (kind in ("rect", "circle") and p.get("t")):
+        out["t"] = num(p.get("t", 8), "wall thickness", 0.5, min(out["w"], out["d"]) / 2)
     out["name"] = str(p.get("name") or "")[:60]
     return out
 
@@ -276,6 +279,12 @@ def normalise(h: dict, raw: dict) -> dict:
         e["rise"] = num(raw.get("rise", storey(h, e["storey"])["height"]), "rise", 100, 2e4)
         e["risers"] = int(num(raw.get("risers", max(2, round(e["rise"] / 175))), "risers", 2, 200))
         e["going"] = num(raw.get("going", 250), "going", 100, 1000)
+        e["shape"] = str(raw.get("shape") or "straight")
+        if e["shape"] not in STAIRS:
+            raise BuildingError("A stair is straight, l, u or spiral.")
+        e["turn"] = "right" if raw.get("turn") == "right" else "left"
+        if e["shape"] == "spiral":
+            e["radius"] = num(raw.get("radius", 150), "centre radius", 0, 5000)
     elif kind == "railing":
         e["path"] = poly(raw.get("path"), "path", closed=False)
         e["height"] = num(raw.get("height", 1000), "height", 100, 3000)
