@@ -2,6 +2,25 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.54.0 · 2026-12-13
+
+Added
+
+- Steel connections: fin plates that drill the beam (with slotted holes), clip angles, extended end plates with column stiffeners, cap plates, column and beam splices, and bracing gussets, beside end and base plates; beams carried by other beams; bolts with lengths from the grip, and welds with size, sides and length.
+- Connect every joint: one run places base plates, splices, cap plates, gussets and beam connections by rule, copes secondary beams and notches beams that enter a column between its flanges.
+- Connection checks: edge distance, pitch, gauge, largest spacing, holes clear of roots and edges, and fit between column flanges.
+- Member cuts: copes, flange notches, angled ends and weld bevels.
+- Reinforcement by host: beams with hooked bars and hooked links, columns with cranked bars and links or spirals, walls with two faces and end U-bars, and footings with bent-up mats; cover per face, laps by rule, automatic bar marks, and checks of laps, hooks and cover.
+- Shape classes for hooked bars, hooked links, cranks and spirals.
+- NC1 files with outer and inner contours, weld bevels, slotted holes, markings, piece marks and saw angles, for members, plates and angles; an NC1 viewer; plates as DXF.
+- Assembly drawings with welded parts, weld symbols and parts and bolt lists; steel arrangement plans; reinforcement tagged in sections.
+- IFC: reinforcement as bars swept along their bends with diameter, length and role, and bolts as fasteners.
+
+Changed
+
+- A connection on a column's web now sits on the web and drills it, instead of sitting at the flange tips.
+- Members are cut back to their connections in the model, in NC1 files and on shop drawings.
+
 ## 0.53.0 · 2026-12-13
 
 Added
