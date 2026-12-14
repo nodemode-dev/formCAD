@@ -82,11 +82,14 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
         pts = np.asarray([[float(c) for c in p[:3]] for p in raw["points"]], float)
     else:
         raise SiteError("A surface comes from a point cloud, a point file or a list of points.")
-    tin = T.build_tin(pts, raw.get("breaklines"), float(raw.get("max_edge") or 0.0))
+    from app.site import terrain as TR
+
+    tin = TR.build(pts, raw)
     sid = new_id(S, "T")
     S["surfaces"][sid] = {"id": sid, "name": str(raw.get("name") or "Existing ground")[:80], "verts": np.round(tin["verts"], 2).tolist(), "tris": tin["tris"].tolist(),
-                          "breaklines": raw.get("breaklines") or [], "source": raw.get("cloud") or raw.get("path") or "points"}
-    return summary_surface(S["surfaces"][sid])
+                          "breaklines": raw.get("breaklines") or [], "soft_breaklines": raw.get("soft_breaklines") or [], "outer": raw.get("outer") or None,
+                          "hides": raw.get("hides") or [], "max_edge": float(raw.get("max_edge") or 0.0), "source": raw.get("cloud") or raw.get("path") or "points"}
+    return {**summary_surface(S["surfaces"][sid]), "unrecovered": tin.get("unrecovered", 0)}
 
 
 def summary_surface(s: dict) -> dict:
@@ -98,7 +101,7 @@ def tin_of(S: dict, sid: str) -> dict:
     s = S["surfaces"].get(sid)
     if s is None:
         raise KeyError("No surface %s." % sid)
-    key = "%s|%d|%d|%s" % (sid, len(s["verts"]), len(s["tris"]), s["verts"][0] if s["verts"] else "")
+    key = "%s|%d|%d|%s|%d|%d" % (sid, len(s["verts"]), len(s["tris"]), s["verts"][0] if s["verts"] else "", id(s["verts"]), id(s["tris"]))
     hit = _tins.get(key)
     if hit is None:
         hit = {"verts": np.asarray(s["verts"], float), "tris": np.asarray(s["tris"], np.int64)}
@@ -245,6 +248,12 @@ def mesh(S: dict) -> dict:
             add(arr, atr, (0.90, 0.40, 0.20), "%s-slopes" % s["id"], "IfcAnnotation")
     for c in S["corridors"].values():
         add(c["verts"], c["tris"], (0.30, 0.30, 0.32), c["id"], "IfcRoad")
+    if S.get("gradings"):
+        from app.site import grading as G
+
+        for g in S["gradings"].values():
+            gt = G.graded_tin(g)
+            add(gt["verts"] + [0, 0, 20], gt["tris"], (0.78, 0.62, 0.40), g["id"], "IfcEarthworksFill")
     for p in S["pads"].values():
         z0 = p["z"] if p["type"] == "pad" else p["z"] - p["depth"]
         ring = p["outline"]

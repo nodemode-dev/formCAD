@@ -11,7 +11,9 @@ from app.core.outputs import OutputRefused, checked
 from app.routers.bim import _edit, _guard, _read
 from app.services import bim
 from app.site import align as A
+from app.site import grading as G
 from app.site import store as S
+from app.site import terrain as TR
 from app.site import tin as T
 
 router = APIRouter(tags=["site"])
@@ -78,6 +80,8 @@ def summary_of(St: dict) -> dict:
             "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": len(c["tris"])} for c in St["corridors"].values()],
             "pads": list(St["pads"].values()), "structures": list(St["structures"].values()), "pipes": list(St["pipes"].values()),
             "routes": [{k: r[k] for k in ("id", "length_m", "cost")} for r in St["routes"].values()],
+            "gradings": [{k: g[k] for k in ("id", "name", "surface", "closed", "cut_slope", "fill_slope", "fails")} for g in (St.get("gradings") or {}).values()],
+            "points": list((St.get("points") or {}).values()),
             "rain": None if not St.get("rain") else {k: St["rain"][k] for k in ("cell", "pond_volume_m3")} | {"ponds": len(St["rain"]["ponds"]), "paths": len(St["rain"]["paths"])},
             "contour": St["contour"], "show": St["show"]}
 
@@ -149,10 +153,11 @@ def cloud_points(doc_id: str, cid: str) -> Response:
 
 @router.delete("/docs/{doc_id}/site/{kind}/{oid}")
 def remove(doc_id: str, kind: str, oid: str) -> dict:
-    if kind not in ("clouds", "surfaces", "alignments", "corridors", "pads", "structures", "pipes", "routes"):
+    if kind not in ("clouds", "surfaces", "alignments", "corridors", "pads", "structures", "pipes", "routes", "gradings", "points"):
         raise HTTPException(404, "No such site collection.")
 
     def run(St, d, h):
+        St.setdefault(kind, {})
         if oid not in St[kind]:
             raise KeyError("No %s %s." % (kind[:-1], oid))
         del St[kind][oid]
@@ -366,6 +371,55 @@ def pad_volume(doc_id: str, pid: str) -> dict:
     return _get(doc_id, lambda St, d, h: S.pad_volume(St, pid))
 
 
+@router.post("/docs/{doc_id}/site/pads/{pid}/balance")
+def pad_balance(doc_id: str, pid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return _change(doc_id, "SITEPADBAL", lambda St, d, h: TR.balance_pad(St, pid, float(v.get("target", 0.0))))
+
+
+@router.post("/docs/{doc_id}/site/surfaces/{sid}/edit")
+def surface_edit(doc_id: str, sid: str, body: Body) -> dict:
+    return _change(doc_id, "SITETINEDIT", lambda St, d, h: TR.edit_surface(St, sid, body.model_extra or {}))
+
+
+@router.post("/docs/{doc_id}/site/gradings")
+def add_grading(doc_id: str, body: Body) -> dict:
+    return _change(doc_id, "SITEGRADE", lambda St, d, h: G.grade(St, body.model_extra or {}))
+
+
+@router.get("/docs/{doc_id}/site/gradings/{gid}/volume")
+def grading_volume(doc_id: str, gid: str, cell: float = 0.0) -> dict:
+    return _get(doc_id, lambda St, d, h: G.volumes(St, gid, cell))
+
+
+@router.post("/docs/{doc_id}/site/gradings/{gid}/balance")
+def grading_balance(doc_id: str, gid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return _change(doc_id, "SITEGRADEBAL", lambda St, d, h: G.balance(St, gid, float(v.get("target", 0.0))))
+
+
+@router.post("/docs/{doc_id}/site/gradings/{gid}/paste")
+def grading_paste(doc_id: str, gid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return _change(doc_id, "SITEGRADEPASTE", lambda St, d, h: G.paste(St, gid, str(v.get("name") or "")))
+
+
+@router.get("/docs/{doc_id}/site/corridors/{cid}/masshaul")
+def corridor_mass_haul(doc_id: str, cid: str, shrink: float = 0.9) -> dict:
+    def run(St, d, h):
+        c = St["corridors"].get(cid)
+        if c is None:
+            raise KeyError("No corridor %s." % cid)
+        return TR.mass_haul(c, shrink)
+
+    return _get(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/site/points")
+def add_points(doc_id: str, body: Body) -> dict:
+    return _change(doc_id, "SITEPTS", lambda St, d, h: TR.add_points(St, body.model_extra or {}))
+
+
 @router.post("/docs/{doc_id}/site/structures")
 def add_structure(doc_id: str, body: Body) -> dict:
     return _change(doc_id, "SITEMH", lambda St, d, h: S.add_structure(St, body.model_extra or {}))
@@ -418,6 +472,7 @@ def landxml_export(doc_id: str, body: PathBody) -> dict:
     def run(St, d, h):
         target = checked(body.path, (".xml",), ".xml")
         text = A.to_landxml(list(St["alignments"].values()), [{"name": s["name"], "verts": s["verts"], "tris": s["tris"]} for s in St["surfaces"].values()])
+        text = TR.extend_landxml(text, St)
         tmp = target + ".part"
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write(text)
@@ -436,7 +491,9 @@ def landxml_import(doc_id: str, body: PathBody) -> dict:
     if os.path.getsize(body.path) > 512 * 1024 * 1024:
         raise HTTPException(400, "A LandXML file is at most 512 MB.")
     with open(body.path, encoding="utf-8", errors="replace") as fh:
-        data = A.from_landxml(fh.read())
+        text = fh.read()
+    data = A.from_landxml(text)
+    extra = TR.read_extra(text)
 
     def run(St, d, h):
         made = []
@@ -448,9 +505,29 @@ def landxml_import(doc_id: str, body: PathBody) -> dict:
             if len(St["surfaces"]) >= S.MAX_SURFACES:
                 raise T.SiteError("A project holds at most %d surfaces." % S.MAX_SURFACES)
             sid = S.new_id(St, "T")
-            St["surfaces"][sid] = {"id": sid, "name": s["name"][:80], "verts": s["verts"], "tris": s["tris"], "breaklines": [], "source": body.path}
+            src = extra["surfaces"].get(s["name"]) or {}
+            St["surfaces"][sid] = {"id": sid, "name": s["name"][:80], "verts": s["verts"], "tris": s["tris"], "breaklines": src.get("breaklines") or [], "soft_breaklines": src.get("soft_breaklines") or [],
+                                   "outer": src.get("outer"), "hides": src.get("hides") or [], "max_edge": 0.0, "source": body.path}
             made.append(sid)
-        return {"made": made}
+        if extra["points"]:
+            made += TR.add_points(St, {"points": extra["points"]})["made"]
+        ids = {}
+        for s in extra["structures"]:
+            if s["at"] is None or s["rim"] != s["rim"]:
+                continue
+            r = S.add_structure(St, {"name": s["desc"], "at": s["at"], "rim": s["rim"], "invert": s["invert"] if s["invert"] == s["invert"] else s["rim"] - 1500.0,
+                                     "diameter": s["diameter"], "network": s["network"] or "storm"})
+            ids[s["name"]] = r["id"]
+            made.append(r["id"])
+        for p in extra["pipes"]:
+            if p["from"] in ids and p["to"] in ids and ids[p["from"]] != ids[p["to"]]:
+                raw = {"from": ids[p["from"]], "to": ids[p["to"]], "diameter": p["diameter"]}
+                if p["invert_out"] is not None:
+                    raw["invert_out"] = p["invert_out"]
+                if p["invert_in"] is not None:
+                    raw["invert_in"] = p["invert_in"]
+                made.append(S.add_pipe(St, raw)["id"])
+        return {"made": made, "features": extra["features"]}
 
     return _change(doc_id, "SITELANDXML", run)
 

@@ -143,23 +143,61 @@ def build_tin(pts: np.ndarray, breaklines: list | None = None, max_edge: float =
     return {"verts": p, "tris": t}
 
 
-def sample(tin: dict, xy: np.ndarray) -> np.ndarray:
-    from scipy.spatial import Delaunay
+def _locator(v: np.ndarray, t: np.ndarray) -> dict:
+    P = v[t][:, :, :2]
+    lo, hi = P.min(axis=1), P.max(axis=1)
+    o = lo.min(axis=0)
+    n = max(1, int(np.sqrt(len(t)) / 2))
+    size = np.maximum((hi.max(axis=0) - o) / n, 1e-9)
+    c0 = np.clip(((lo - o) / size).astype(np.int64), 0, n - 1)
+    c1 = np.clip(((hi - o) / size).astype(np.int64), 0, n - 1)
+    sx, sy = c1[:, 0] - c0[:, 0] + 1, c1[:, 1] - c0[:, 1] + 1
+    cnt = sx * sy
+    tid = np.repeat(np.arange(len(t)), cnt)
+    k = np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    cx = c0[tid, 0] + k % sx[tid]
+    cy = c0[tid, 1] + k // sx[tid]
+    cell = cy * n + cx
+    order = np.argsort(cell, kind="stable")
+    cell, tid = cell[order], tid[order]
+    start = np.searchsorted(cell, np.arange(n * n + 1))
+    a, b, c = P[:, 0], P[:, 1], P[:, 2]
+    d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+    return {"o": o, "size": size, "n": n, "start": start, "tid": tid, "c": c, "d": np.where(np.abs(d) < 1e-12, 1e-12, d), "b": b}
 
-    v = tin["verts"]
-    tri = tin.get("_tri")
-    if tri is None:
-        tri = Delaunay(v[:, :2])
-        tin["_tri"] = tri
-    s = tri.find_simplex(xy)
+
+def sample(tin: dict, xy: np.ndarray) -> np.ndarray:
+    v, t = tin["verts"], tin["tris"]
+    xy = np.asarray(xy, float).reshape(-1, 2)
     out = np.full(len(xy), np.nan)
-    ok = s >= 0
-    if ok.any():
-        X = tri.transform[s[ok], :2]
-        Y = xy[ok] - tri.transform[s[ok], 2]
-        bc = np.einsum("ijk,ik->ij", X, Y)
-        w = np.column_stack([bc, 1 - bc.sum(axis=1)])
-        out[ok] = (v[tri.simplices[s[ok]], 2] * w).sum(axis=1)
+    if not len(t) or not len(xy):
+        return out
+    L = tin.get("_loc")
+    if L is None:
+        L = _locator(v, t)
+        tin["_loc"] = L
+    n = L["n"]
+    q = np.floor((xy - L["o"]) / L["size"]).astype(np.int64)
+    inb = (q[:, 0] >= 0) & (q[:, 1] >= 0) & (q[:, 0] <= n) & (q[:, 1] <= n)
+    q = np.clip(q, 0, n - 1)
+    cell = q[:, 1] * n + q[:, 0]
+    s, e = L["start"][cell], L["start"][cell + 1]
+    cnt = np.where(inb, e - s, 0)
+    qi = np.repeat(np.arange(len(xy)), cnt)
+    k = np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    ti = L["tid"][s[qi] + k]
+    p = xy[qi]
+    c, b, d = L["c"][ti], L["b"][ti], L["d"][ti]
+    l1 = ((b[:, 1] - c[:, 1]) * (p[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (p[:, 1] - c[:, 1])) / d
+    a = v[t[ti, 0], :2]
+    l2 = ((c[:, 1] - a[:, 1]) * (p[:, 0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (p[:, 1] - c[:, 1])) / d
+    l3 = 1.0 - l1 - l2
+    eps = -1e-9
+    hit = (l1 >= eps) & (l2 >= eps) & (l3 >= eps)
+    if hit.any():
+        zz = v[t[ti], 2]
+        z = l1 * zz[:, 0] + l2 * zz[:, 1] + l3 * zz[:, 2]
+        out[qi[hit][::-1]] = z[hit][::-1]
     return out
 
 
