@@ -13,7 +13,9 @@ MATERIALS = {
 }
 SUPPORTS = {"fixed": (1, 1, 1, 1, 1, 1), "pinned": (1, 1, 1, 0, 0, 0), "roller": (0, 0, 1, 0, 0, 0), "free": (0, 0, 0, 0, 0, 0)}
 CASE_KINDS = ("dead", "live", "snow", "wind", "other")
+ANALYSES = ("first", "second", "buckling")
 MAX_MEMBERS = 20000
+PARTS: list = []
 
 
 class StructureError(ValueError):
@@ -86,13 +88,22 @@ def build(h: dict, S: dict) -> dict:
 
     tol = float(S.get("tol") or 60.0)
     nodes, members = [], []
+    grid: dict = {}
 
     def node(p) -> int:
         p = np.asarray(p, float)
-        for i, n in enumerate(nodes):
-            if np.linalg.norm(n - p) <= tol:
-                return i
+        c = tuple(int(v) for v in np.floor(p / tol))
+        best = -1
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for i in grid.get((c[0] + dx, c[1] + dy, c[2] + dz), ()):
+                        if (best < 0 or i < best) and np.linalg.norm(nodes[i] - p) <= tol:
+                            best = i
+        if best >= 0:
+            return best
         nodes.append(p)
+        grid.setdefault(c, []).append(len(nodes) - 1)
         return len(nodes) - 1
 
     snap = {}
@@ -116,25 +127,35 @@ def build(h: dict, S: dict) -> dict:
                         "profile": e["profile"].get("name") or e["profile"]["kind"], "parent": e["id"]})
     if len(members) > MAX_MEMBERS:
         raise StructureError("The analytical model is limited to %d members." % MAX_MEMBERS)
+    zmin = min((n[2] for n in nodes), default=0.0)
+    model = {"nodes": nodes, "members": members, "supports": {}, "zmin": zmin, "parts": {}}
+    for P in PARTS:
+        got = P.build(h, S, model, node)
+        if got:
+            model["parts"][P.NAME] = got
+    part_supports = dict(model["supports"])
+    NP = np.asarray(nodes, float).reshape(-1, 3)
     split = []
     for m in members:
         A, B = nodes[m["a"]], nodes[m["b"]]
         L = np.linalg.norm(B - A)
         t = (B - A) / L
+        D = NP - A
+        s_all = D @ t
+        near = np.nonzero((s_all > tol - 1e-6) & (s_all < L - tol + 1e-6))[0]
         inner = []
-        for i, p in enumerate(nodes):
+        for i in near:
             if i in (m["a"], m["b"]):
                 continue
-            s = float(np.dot(p - A, t))
-            if tol < s < L - tol and np.linalg.norm(A + t * s - p) <= tol:
-                inner.append((s, i))
+            s = float(np.dot(NP[i] - A, t))
+            if tol < s < L - tol and np.linalg.norm(A + t * s - NP[i]) <= tol:
+                inner.append((s, int(i)))
         chain = [m["a"]] + [i for _, i in sorted(inner)] + [m["b"]]
         for k, (i0, i1) in enumerate(zip(chain, chain[1:])):
             seg = dict(m, a=i0, b=i1, id=m["id"] if len(chain) == 2 else "%s.%d" % (m["id"], k + 1))
             seg["first"], seg["last"] = k == 0, k == len(chain) - 2
             split.append(seg)
-    zmin = min((n[2] for n in nodes), default=0.0)
-    supports = {}
+    supports = part_supports
     for m in split:
         if m["kind"] == "column":
             for i in (m["a"], m["b"]):
@@ -145,7 +166,15 @@ def build(h: dict, S: dict) -> dict:
             supports[int(nid)] = kind
         except ValueError:
             pass
-    return {"nodes": nodes, "members": split, "supports": supports, "zmin": zmin}
+    model.update(members=split, supports=supports)
+    return model
+
+
+def part(name: str):
+    for P in PARTS:
+        if P.NAME == name:
+            return P
+    return None
 
 
 def _axes(m: dict, A, B):
@@ -295,8 +324,9 @@ def _member_loads(h: dict, S: dict, model: dict, case: dict) -> dict:
     for ml in case.get("members") or []:
         for k in byid.get(str(ml.get("member")), []):
             loads[k] += np.asarray(ml.get("w") or [0, 0, 0], float)
+    owned = {s for pt in (model.get("parts") or {}).values() if isinstance(pt, dict) for s in (pt.get("slabs") or [])}
     for al in case.get("areas") or []:
-        slabs = [e for e in h["elements"].values() if e["kind"] == "slab" and (not al.get("slab") or e["id"] == al["slab"])]
+        slabs = [e for e in h["elements"].values() if e["kind"] == "slab" and e["id"] not in owned and (not al.get("slab") or e["id"] == al["slab"])]
         q = float(al.get("q", 0.0)) * 1e-3
         for sl in slabs:
             for k, width in tributary(h, model, sl):
@@ -322,14 +352,48 @@ def assemble(h: dict, S: dict, model: dict) -> dict:
         kc, _ = _condense(kl, np.zeros(12), rel)
         kg = T.T @ kc @ T
         dofs = [6 * m["a"] + i for i in range(6)] + [6 * m["b"] + i for i in range(6)]
-        for i in range(12):
-            for j in range(12):
-                if kg[i, j] != 0.0:
-                    rows.append(dofs[i])
-                    cols.append(dofs[j])
-                    vals.append(kg[i, j])
+        d = np.asarray(dofs)
+        nz = kg.ravel() != 0.0
+        rows.append(np.repeat(d, 12)[nz])
+        cols.append(np.tile(d, 12)[nz])
+        vals.append(kg.ravel()[nz])
         elems.append({"L": L, "T": T, "R": R3, "kl": kl, "rel": rel, "dofs": dofs})
-    return {"n": n, "rows": rows, "cols": cols, "vals": vals, "elems": elems}
+    nframe = sum(len(r) for r in rows)
+    for name, pt in (model.get("parts") or {}).items():
+        r, c, v = part(name).stiffness(pt, model)
+        rows.append(np.asarray(r, np.int64))
+        cols.append(np.asarray(c, np.int64))
+        vals.append(np.asarray(v, float))
+    cat = lambda xs, t: np.concatenate(xs).astype(t) if xs else np.zeros(0, t)
+    return {"n": n, "rows": cat(rows, np.int64), "cols": cat(cols, np.int64), "vals": cat(vals, float), "elems": elems, "nframe": nframe}
+
+
+def _nodal(model: dict, case: dict, h: dict, S: dict, n: int) -> np.ndarray:
+    F = np.zeros(6 * n)
+    for nl in case.get("nodes") or []:
+        i = int(nl["node"])
+        if 0 <= i < n:
+            F[6 * i:6 * i + 6] += np.asarray(list(nl.get("F") or [0] * 6) + [0] * 6, float)[:6]
+    for name, pt in (model.get("parts") or {}).items():
+        for dof, v in (part(name).loads(pt, model, case, h, S) or {}).items():
+            if 0 <= int(dof) < 6 * n:
+                F[int(dof)] += float(v)
+    return F
+
+
+def _fixed_mask(model: dict, n: int) -> np.ndarray:
+    fixed = np.zeros(6 * n, bool)
+    for i, kind in model["supports"].items():
+        if 0 <= int(i) < n:
+            for j, on in enumerate(SUPPORTS.get(kind, SUPPORTS["fixed"])):
+                if on:
+                    fixed[6 * int(i) + j] = True
+    return fixed
+
+
+def _recover_parts(model: dict, U, case: dict) -> dict:
+    U = np.asarray(U, float).reshape(-1)
+    return {name: part(name).recover(pt, model, U, case) for name, pt in (model.get("parts") or {}).items()}
 
 
 def solve_case(h: dict, S: dict, model: dict, K: dict, case: dict) -> dict:
@@ -346,15 +410,8 @@ def solve_case(h: dict, S: dict, model: dict, K: dict, case: dict) -> dict:
         _, fc = _condense(el["kl"], f0, el["rel"])
         feq.append((wl, fc))
         F[el["dofs"]] += el["T"].T @ fc
-    for nl in case.get("nodes") or []:
-        i = int(nl["node"])
-        if 0 <= i < n:
-            F[6 * i:6 * i + 6] += np.asarray(list(nl.get("F") or [0] * 6) + [0] * 6, float)[:6]
-    fixed = np.zeros(6 * n, bool)
-    for i, kind in model["supports"].items():
-        for j, on in enumerate(SUPPORTS.get(kind, SUPPORTS["fixed"])):
-            if on:
-                fixed[6 * i + j] = True
+    F += _nodal(model, case, h, S, n)
+    fixed = _fixed_mask(model, n)
     Kg = sp.coo_matrix((K["vals"], (K["rows"], K["cols"])), shape=(6 * n, 6 * n)).tocsr()
     diag = np.asarray(Kg.diagonal())
     free = ~fixed & (diag > 0)
@@ -371,7 +428,7 @@ def solve_case(h: dict, S: dict, model: dict, K: dict, case: dict) -> dict:
         except RuntimeError as err:
             raise StructureError("The frame cannot be solved: %s" % err)
     resid = Kg @ U - F
-    if not np.all(np.isfinite(U)) or np.max(np.abs(U[:: 6])) > 1e7:
+    if not np.all(np.isfinite(U)) or (len(U) and np.max(np.abs(U.reshape(-1, 6)[:, :3])) > 1e7):
         raise StructureError("The frame is a mechanism: add supports, fix beam ends or brace it.")
     mem = []
     for k, el in enumerate(K["elems"]):
@@ -391,7 +448,10 @@ def solve_case(h: dict, S: dict, model: dict, K: dict, case: dict) -> dict:
     for i in model["supports"]:
         r = resid[6 * i:6 * i + 6]
         reactions[i] = r.tolist()
-    return {"U": U.reshape(-1, 6).tolist(), "members": mem, "reactions": reactions, "load": float(-sum(F[2::6]))}
+    out = {"U": U.reshape(-1, 6).tolist(), "members": mem, "reactions": reactions, "load": float(-sum(F[2::6]))}
+    if model.get("parts"):
+        out["parts"] = _recover_parts(model, U, case)
+    return out
 
 
 def combine(parts: dict, factors: dict) -> dict:
@@ -434,9 +494,335 @@ def diagram(m: dict, res: dict, L: float, n: int = 21) -> dict:
     return {"x": xs.tolist(), "N": N.tolist(), "Vy": Vy.tolist(), "Vz": Vz.tolist(), "T": T.tolist(), "My": My.tolist(), "Mz": Mz.tolist(), "local": [vx.tolist(), vy.tolist(), vz.tolist()]}
 
 
-def solve(h: dict, S: dict) -> dict:
+_GX, _GW = np.polynomial.legendre.leggauss(5)
+
+
+def kg_local(l: float, sec: dict, f, w, x0: float = 0.0, coupling: bool = True) -> np.ndarray:
+    f = np.asarray(f, float)
+    wx, wy, wz = (float(v) for v in w)
+    ipa = (sec["Iy"] + sec["Iz"]) / sec["A"]
+    s = (_GX + 1.0) * l / 2.0
+    x, t, c = x0 + s, s / l, _GW * l / 2.0
+    N = -f[0] - wx * x
+    if coupling:
+        T = np.full(len(x), -f[3])
+        Mz = -f[5] + f[1] * x + wy * x * x / 2.0
+        My = -(f[4] + f[2] * x + wz * x * x / 2.0)
+        Vy, Vz = -(f[1] + wy * x), -(f[2] + wz * x)
+    z = np.zeros((len(x), 12))
+    du, dv, dw, ddv, ddw, th, dth = (z.copy() for _ in range(7))
+    du[:, 0], du[:, 6] = -1.0 / l, 1.0 / l
+    d = ((6 * t * t - 6 * t) / l, 1 - 4 * t + 3 * t * t, (6 * t - 6 * t * t) / l, 3 * t * t - 2 * t)
+    e = ((12 * t - 6) / l ** 2, (6 * t - 4) / l, (6 - 12 * t) / l ** 2, (6 * t - 2) / l)
+    for col, sv, sw, j in ((1, 2, 1, 0), (5, 4, -1, 1), (7, 8, 1, 2), (11, 10, -1, 3)):
+        dv[:, col], ddv[:, col] = d[j], e[j]
+        dw[:, sv], ddw[:, sv] = sw * d[j], sw * e[j]
+    th[:, 3], th[:, 9] = 1.0 - t, t
+    dth[:, 3], dth[:, 9] = -1.0 / l, 1.0 / l
+    q = lambda wgt, a, b: np.einsum("g,gi,gj->ij", c * wgt, a, b)
+    kg = q(N, du, du) + q(N, dv, dv) + q(N, dw, dw) + ipa * q(N, dth, dth)
+    if coupling:
+        half = -q(My, dv, dth) - q(Mz, dw, dth) + q(Vy, dw, th) - q(Vz, dv, th) + q(T / 2.0, ddv, dw) - q(T / 2.0, ddw, dv)
+        kg += half + half.T
+    return kg
+
+
+def _hinged(T, rel: list) -> np.ndarray:
+    A = np.zeros((12, 12 + len(rel)))
+    A[:, :12] = T
+    for j, r in enumerate(rel):
+        A[r, 12 + j] = 1.0
+    return A
+
+
+def _ext(K: dict) -> tuple:
+    nx = 6 * K["n"]
+    maps = []
+    for el in K["elems"]:
+        rel = el["rel"]
+        maps.append((np.asarray(el["dofs"] + list(range(nx, nx + len(rel)))), _hinged(el["T"], rel)))
+        nx += len(rel)
+    return maps, nx
+
+
+def _gather(items, size: int, K: dict = None):
+    import scipy.sparse as sp
+
+    rows, cols, vals = [], [], []
+    for gd, A, k in items:
+        ke = A.T @ k @ A
+        rows.append(np.repeat(gd, len(gd)))
+        cols.append(np.tile(gd, len(gd)))
+        vals.append(ke.ravel())
+    if K is not None and len(K["rows"]) > K["nframe"]:
+        rows.append(K["rows"][K["nframe"]:])
+        cols.append(K["cols"][K["nframe"]:])
+        vals.append(K["vals"][K["nframe"]:])
+    if not rows:
+        return sp.csr_matrix((size, size))
+    return sp.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(size, size)).tocsr()
+
+
+def _part_geometric(model: dict, U, size: int) -> tuple:
+    import scipy.sparse as sp
+
+    G = sp.csr_matrix((size, size))
+    linear = []
+    for name, pt in (model.get("parts") or {}).items():
+        P = part(name)
+        if not hasattr(P, "geometric"):
+            linear.append(name)
+            continue
+        r, c, v = P.geometric(pt, model, np.asarray(U, float)[:6 * len(model["nodes"])])
+        if len(v):
+            G = G + sp.coo_matrix((np.asarray(v, float), (np.asarray(r, np.int64), np.asarray(c, np.int64))), shape=(size, size)).tocsr()
+    return G, linear
+
+
+def _factor(A):
+    import scipy.sparse.linalg as sla
+
+    lu = sla.splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    if not np.array_equal(lu.perm_r, lu.perm_c):
+        return lu, None
+    piv = lu.U.diagonal()
+    return lu, int(np.sum(piv < -1e-12 * float(np.max(np.abs(piv)) or 1.0)))
+
+
+def _combo_case(S: dict, cb: dict) -> dict:
+    return {"id": cb["id"], "name": cb.get("name", cb["id"]), "kind": "combination", "factors": dict(cb["factors"]), "cases": [c for c in S["cases"] if c["id"] in cb["factors"]]}
+
+
+def _factors(S: dict, rid: str) -> tuple:
+    for c in S["cases"]:
+        if c["id"] == rid:
+            return {rid: 1.0}, c
+    for cb in S["combos"]:
+        if cb["id"] == rid:
+            return dict(cb["factors"]), _combo_case(S, cb)
+    return None, None
+
+
+def _peaks(model: dict, K: dict, r: dict) -> tuple:
+    U = np.asarray(r["U"], float).reshape(-1, 6)
+    d = float(np.max(np.linalg.norm(U[:, :3], axis=1))) if len(U) else 0.0
+    mm = 0.0
+    for m, mr, el in zip(model["members"], r["members"], K["elems"]):
+        dg = diagram(m, mr, el["L"])
+        mm = max(mm, float(np.max(np.abs(dg["My"]))), float(np.max(np.abs(dg["Mz"]))))
+    return d, mm
+
+
+def _coupled(S: dict, model: dict, torsion: bool) -> list:
+    held = (S.get("design") or {}).get("members") or {}
+    return [bool(torsion) and float((held.get(m["parent"]) or {}).get("klt", 1.0)) != 0.0 for m in model["members"]]
+
+
+def second_order(h: dict, S: dict, model: dict, K: dict, results: dict, torsion: bool = False, tol: float = 1e-6, itmax: int = 50) -> dict:
+    import scipy.sparse as sp
+
+    n = K["n"]
+    cpl = _coupled(S, model, torsion)
+    maps, nx = _ext(K)
+    Klin = _gather([(gd, A, el["kl"]) for (gd, A), el in zip(maps, K["elems"])], nx, K)
+    fixed = np.r_[_fixed_mask(model, n), np.zeros(nx - 6 * n, bool)]
+    diag = np.asarray(Klin.diagonal())
+    free = ~fixed & (diag > 0)
+    Kff = Klin[free][:, free] + sp.diags(diag[free] * 1e-10)
+    pre = {}
+    for c in S["cases"]:
+        loads = _member_loads(h, S, model, c)
+        W = np.array([el["R"] @ loads[k] for k, el in enumerate(K["elems"])]).reshape(-1, 3)
+        pre[c["id"]] = (W, _nodal(model, c, h, S, n))
+    out = {}
+    linear_parts = []
+
+    def forces(U, W, kgs=None):
+        mem = []
+        for k, ((gd, A), el) in enumerate(zip(maps, K["elems"])):
+            ul = A @ U[gd]
+            f = el["kl"] @ ul - _fixed_end(W[k], el["L"])
+            if kgs is not None:
+                d = kgs[k] @ ul
+                f[[4, 5, 10, 11]] += d[[4, 5, 10, 11]]
+                f[1] += (d[5] + d[11]) / el["L"]
+                f[7] -= (d[5] + d[11]) / el["L"]
+                f[2] -= (d[4] + d[10]) / el["L"]
+                f[8] += (d[4] + d[10]) / el["L"]
+            mem.append((ul, f))
+        return mem
+
+    for rid, r in list(results.items()):
+        factors, case = _factors(S, rid)
+        if r is None or factors is None:
+            continue
+        W = np.zeros((len(K["elems"]), 3))
+        Fx = np.zeros(nx)
+        for cid, fac in factors.items():
+            if cid in pre:
+                W = W + pre[cid][0] * fac
+                Fx[:6 * n] += pre[cid][1] * fac
+        for k, ((gd, A), el) in enumerate(zip(maps, K["elems"])):
+            Fx[gd] += A.T @ _fixed_end(W[k], el["L"])
+        U = np.zeros(nx)
+        if free.any():
+            U[free] = _factor(Kff)[0].solve(Fx[free])
+        info = {"iterations": 0, "converged": False, "amplification": {"displacement": 1.0, "moment": 1.0}, "message": ""}
+        G = sp.csr_matrix((nx, nx))
+        kgs = None
+        for it in range(1, itmax + 1):
+            info["iterations"] = it
+            mem = forces(U, W, kgs)
+            kgs = [kg_local(el["L"], m["sec"], f, W[k], 0.0, cpl[k]) for k, (el, m, (_, f)) in enumerate(zip(K["elems"], model["members"], mem))]
+            G = _gather([(gd, A, kg) for (gd, A), kg in zip(maps, kgs)], nx)
+            Gp, linear_parts = _part_geometric(model, U, nx)
+            G = G + Gp
+            Un = np.zeros(nx)
+            neg = 0
+            if free.any():
+                lu, neg = _factor(Kff + G[free][:, free])
+                Un[free] = lu.solve(Fx[free])
+            big = np.linalg.norm(Un) > 1e4 * max(np.linalg.norm(U), 1e-12)
+            if (neg or 0) > 0 or not np.all(np.isfinite(Un)) or big or (neg is None and float(Un @ Fx) < 0):
+                info["message"] = "Under %s the compression exceeds the elastic critical load: the structure is unstable and the second-order analysis does not converge. The results shown for it are first order." % rid
+                break
+            change = float(np.linalg.norm(Un - U) / max(np.linalg.norm(Un), 1e-30))
+            U = Un
+            if change < tol:
+                info["converged"] = True
+                break
+        else:
+            info["message"] = "The second-order analysis of %s did not settle within %d iterations; the results shown for it are first order." % (rid, itmax)
+        if not info["converged"]:
+            out[rid] = info
+            continue
+        mem = forces(U, W, kgs)
+        R = (Klin + G) @ U - Fx
+        res = {"U": U[:6 * n].reshape(-1, 6).tolist(), "members": [{"u": ul.tolist(), "f": f.tolist(), "w": W[k].tolist()} for k, (ul, f) in enumerate(mem)],
+               "reactions": {i: R[6 * i:6 * i + 6].tolist() for i in model["supports"]}, "load": float(-sum(Fx[:6 * n][2::6]))}
+        if model.get("parts"):
+            res["parts"] = _recover_parts(model, U[:6 * n], case)
+        d1, m1 = _peaks(model, K, r)
+        d2, m2 = _peaks(model, K, res)
+        info["amplification"] = {"displacement": round(d2 / d1, 4) if d1 > 1e-9 else 1.0, "moment": round(m2 / m1, 4) if m1 > 1e-6 else 1.0}
+        if linear_parts:
+            info["linear_parts"] = linear_parts
+        results[rid] = res
+        out[rid] = info
+    return out
+
+
+def buckling(h: dict, S: dict, model: dict, K: dict, r: dict, modes: int = 4, segments: int = 4, label: str = "", torsion: bool = False) -> dict:
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as sla
+
+    n = K["n"]
+    cpl = _coupled(S, model, torsion)
+    s = max(1, min(int(segments), 16))
+    modes = max(1, min(int(modes), 20))
+    nn = n + len(K["elems"]) * (s - 1)
+    nx = 6 * nn
+    items_k, items_g, subs = [], [], []
+    nxt = n
+    for k, (m, el) in enumerate(zip(model["members"], K["elems"])):
+        chain = [m["a"]] + list(range(nxt, nxt + s - 1)) + [m["b"]]
+        nxt += s - 1
+        l = el["L"] / s
+        sec, mat = m["sec"], m["mat"]
+        kl = _k_local(mat["E"], mat["G"], sec["A"], sec["Iy"], sec["Iz"], sec["J"], l)
+        f, w = r["members"][k]["f"], r["members"][k]["w"]
+        seq = []
+        for j in range(s):
+            rel = [q for q in el["rel"] if (q < 6 and j == 0) or (q >= 6 and j == s - 1)]
+            A = _hinged(el["T"], rel)
+            gd = np.asarray([6 * chain[j] + i for i in range(6)] + [6 * chain[j + 1] + i for i in range(6)] + list(range(nx, nx + len(rel))))
+            nx += len(rel)
+            items_k.append((gd, A, kl))
+            items_g.append((gd, A, kg_local(l, sec, f, w, j * l, cpl[k])))
+            seq.append((gd, A))
+        subs.append((seq, l))
+    Klin = _gather(items_k, nx, K)
+    G = _gather(items_g, nx)
+    Gp, linear = _part_geometric(model, np.asarray(r["U"], float).reshape(-1), nx)
+    G = G + Gp
+    fixed = np.r_[_fixed_mask(model, n), np.zeros(nx - 6 * n, bool)]
+    diag = np.asarray(Klin.diagonal())
+    free = np.nonzero(~fixed & (diag > 0))[0]
+    if not len(free) or not G.nnz or float(abs(G).max()) == 0.0:
+        raise StructureError("No member carries axial force under %s, so there is no buckling load to find." % label)
+    Kf = (Klin[free][:, free] + sp.diags(diag[free] * 1e-10)).tocsc()
+    Gf = (-G[free][:, free]).tocsc()
+    nf = len(free)
+    if nf < 3:
+        raise StructureError("The model is too small for a buckling analysis.")
+    inv = lambda A: sla.LinearOperator(A.shape, matvec=sla.splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.001, options={"SymmetricMode": True}).solve, dtype=float)
+    try:
+        mu = sla.eigsh(Gf, k=1, M=Kf, Minv=inv(Kf), which="LA", tol=1e-3, return_eigenvectors=False)
+    except sla.ArpackNoConvergence:
+        raise StructureError("The buckling analysis did not converge for %s." % label)
+    if float(np.max(mu)) <= 0:
+        raise StructureError("Under %s no load factor makes the structure buckle: the axial forces are tension or too small." % label)
+    sigma = 0.5 / float(np.max(mu))
+    vals = vecs = None
+    want = min(modes + 4, nf - 1)
+    shifted = inv(Kf - sigma * Gf)
+    for _ in range(3):
+        try:
+            vals, vecs = sla.eigsh(Kf, k=want, M=Gf, sigma=sigma, which="LM", mode="buckling", OPinv=shifted)
+        except (sla.ArpackNoConvergence, RuntimeError) as err:
+            raise StructureError("The buckling analysis did not converge for %s: %s" % (label, err))
+        if int(np.sum(vals > 0)) >= modes or want >= nf - 1:
+            break
+        want = min(2 * want, nf - 1)
+    order = [i for i in np.argsort(vals) if vals[i] > 0][:modes]
+    if not order:
+        raise StructureError("Under %s no load factor makes the structure buckle." % label)
+    shapes, kinds = [], []
+    for i in order:
+        phi = np.zeros(nx)
+        phi[free] = vecs[:, i]
+        per = []
+        for (seq, l), el in zip(subs, K["elems"]):
+            pts = []
+            for t in np.linspace(0.0, 1.0, 11):
+                x = t * el["L"]
+                j = min(int(x / l), len(seq) - 1)
+                xi = (x - j * l) / l
+                gd, A = seq[j]
+                u = A @ phi[gd]
+                h1, h2, h3, h4 = 1 - 3 * xi ** 2 + 2 * xi ** 3, l * (xi - 2 * xi ** 2 + xi ** 3), 3 * xi ** 2 - 2 * xi ** 3, l * (xi ** 3 - xi ** 2)
+                loc = np.array([u[0] + (u[6] - u[0]) * xi, h1 * u[1] + h2 * u[5] + h3 * u[7] + h4 * u[11], h1 * u[2] - h2 * u[4] + h3 * u[8] - h4 * u[10]])
+                pts.append(el["R"].T @ loc)
+            per.append(np.asarray(pts))
+        top = max((float(np.max(np.linalg.norm(p, axis=1))) for p in per), default=0.0) or float(np.max(np.abs(phi[:6 * n]))) or 1.0
+        ends = max((float(max(np.linalg.norm(p[0]), np.linalg.norm(p[-1]))) for p in per), default=top)
+        kinds.append("global" if ends >= 0.5 * top else "member")
+        shapes.append([np.round(p / top, 4).tolist() for p in per])
+    out = {"case": label, "factors": [round(float(vals[i]), 4) for i in order], "kinds": kinds, "modes": len(order), "segments": s, "torsion": bool(torsion),
+           "global_factor": next((round(float(vals[i]), 4) for i, kd in zip(order, kinds) if kd == "global"), None), "shapes": shapes}
+    if linear:
+        out["linear_parts"] = linear
+    return out
+
+
+def _default_case(S: dict, results: dict) -> str:
+    best, rid = -1.0, ""
+    for c in list(S["combos"]) + list(S["cases"]):
+        r = results.get(c["id"])
+        if r is not None and abs(r["load"]) > best:
+            best, rid = abs(r["load"]), c["id"]
+    return rid
+
+
+def _part_summary(r: dict) -> dict:
+    return {name: {"elements": rec.get("elements"), "max": rec.get("max")} for name, rec in (r.get("parts") or {}).items() if isinstance(rec, dict)}
+
+
+def solve(h: dict, S: dict, analysis: str = "first", modes: int = 4, case: str = "", segments: int = 4, torsion: bool = False) -> dict:
+    if analysis not in ANALYSES:
+        raise StructureError("The analysis is first, second or buckling.")
     model = build(h, S)
-    if not model["members"]:
+    if not model["members"] and not model.get("parts"):
         raise StructureError("The building has no columns or beams with a profile to analyse.")
     if not S["cases"]:
         raise StructureError("Add a load case first.")
@@ -447,6 +833,16 @@ def solve(h: dict, S: dict) -> dict:
         results[c["id"]] = parts[c["id"]]
     for cb in S["combos"]:
         results[cb["id"]] = combine(parts, cb["factors"])
+        if results[cb["id"]] is not None and model.get("parts"):
+            results[cb["id"]]["parts"] = _recover_parts(model, results[cb["id"]]["U"], _combo_case(S, cb))
+    second, buck = {}, None
+    if analysis == "second":
+        second = second_order(h, S, model, K, results, torsion)
+    elif analysis == "buckling":
+        rid = case or _default_case(S, results)
+        if results.get(rid) is None:
+            raise StructureError("There is no load case or combination %s to take the axial forces from." % (rid or "with loads"))
+        buck = buckling(h, S, model, K, results[rid], modes, segments, rid, torsion)
     summary = {}
     shapes = {}
     for rid, r in results.items():
@@ -471,9 +867,33 @@ def solve(h: dict, S: dict) -> dict:
         U = np.asarray(r["U"])
         summary[rid] = {"max_displacement_mm": round(float(np.max(np.linalg.norm(U[:, :3], axis=1))), 2) if len(U) else 0.0, "vertical_reactions_kN": round(sum(v[2] for v in r["reactions"].values()) / 1000.0, 2),
                         "vertical_load_kN": round(r["load"] / 1000.0, 2), "members": rows}
+        if r.get("parts"):
+            summary[rid]["parts"] = _part_summary(r)
+    raw = {}
+    for rid, r in results.items():
+        if r:
+            raw[rid] = {"U": r["U"], "members": r["members"]}
+            if r.get("parts"):
+                raw[rid]["parts"] = r["parts"]
     S["results"] = {"nodes": [n.tolist() for n in model["nodes"]], "members": [{"id": m["id"], "parent": m["parent"], "a": m["a"], "b": m["b"], "kind": m["kind"]} for m in model["members"]],
-                    "supports": {str(k): v for k, v in model["supports"].items()}, "summary": summary, "raw": {rid: {"U": r["U"], "members": r["members"]} for rid, r in results.items() if r}, "shapes": shapes}
-    return {"nodes": len(model["nodes"]), "members": len(model["members"]), "supports": len(model["supports"]), "results": {k: {kk: vv for kk, vv in v.items() if kk != "members"} for k, v in summary.items()}}
+                    "supports": {str(k): v for k, v in model["supports"].items()}, "summary": summary, "raw": raw, "shapes": shapes, "analysis": analysis}
+    out = {"nodes": len(model["nodes"]), "members": len(model["members"]), "supports": len(model["supports"]), "results": {k: {kk: vv for kk, vv in v.items() if kk != "members"} for k, v in summary.items()},
+           "analysis": analysis}
+    if analysis == "second":
+        S["results"]["second"] = second
+        bad = [v["message"] for v in second.values() if not v["converged"]]
+        out["second"] = {"iterations": max((v["iterations"] for v in second.values()), default=0), "converged": not bad,
+                         "amplification": {k: max((v["amplification"][k] for v in second.values() if v["converged"]), default=1.0) for k in ("displacement", "moment")},
+                         "message": " ".join(bad), "cases": second}
+    if buck is not None:
+        S["results"]["buckling"] = buck
+        out["buckling"] = {k: v for k, v in buck.items() if k != "shapes"}
+    return out
+
+
+def buckling_summary(S: dict) -> dict:
+    b = (S.get("results") or {}).get("buckling")
+    return {k: v for k, v in b.items() if k != "shapes"} if b else None
 
 
 def member_detail(h: dict, S: dict, rid: str, mid: str) -> dict:
@@ -503,13 +923,33 @@ def mesh(S: dict, rid: str = "", scale: float = 0.0) -> dict:
     rows = {r["member"]: r for r in res["summary"][rid]["members"]}
     span = float(np.max(np.ptp(N, axis=0))) if len(N) else 1.0
     shp = [np.asarray(s, float) for s in (res.get("shapes") or {}).get(rid) or []]
-    if len(shp) != len(res["members"]):
+    if len(shp) != len(res["members"]) or not shp:
         return empty
     umax = max((float(np.max(np.linalg.norm(s, axis=1))) for s in shp), default=0.0)
     k = scale or (0.03 * span / umax if umax > 1e-9 else 1.0)
+    return _tubes(N, res["members"], shp, [(rows.get(m["id"]) or {}).get("ratio") or 0.0 for m in res["members"]], k, span)
+
+
+def buckling_mesh(S: dict, rid: str, mode: int, scale: float = 0.0) -> dict:
+    res = S.get("results") or {}
+    b = res.get("buckling")
+    if not b or (rid and rid != b["case"]):
+        raise KeyError("No buckling analysis for %s; solve with the buckling analysis first." % (rid or "this model"))
+    if not 1 <= mode <= len(b["shapes"]):
+        raise KeyError("Mode %d is not among the %d buckling modes found." % (mode, len(b["shapes"])))
+    N = np.asarray(res["nodes"], float)
+    shp = [np.asarray(s, float) for s in b["shapes"][mode - 1]]
+    if not shp or len(shp) != len(res["members"]):
+        raise KeyError("The buckling mode has no frame members to draw.")
+    span = float(np.max(np.ptp(N, axis=0))) if len(N) else 1.0
+    mags = [float(np.max(np.linalg.norm(s, axis=1))) for s in shp]
+    return _tubes(N, res["members"], shp, mags, scale or 0.06 * span, span)
+
+
+def _tubes(N, members: list, shp: list, level: list, k: float, span: float) -> dict:
     verts, tris, t0, cols, ids, guids, classes = [], [], [], [], [], [], []
     nv = nt = 0
-    for i, m in enumerate(res["members"]):
+    for i, m in enumerate(members):
         A, B = N[m["a"]], N[m["b"]]
         x = (B - A) / (np.linalg.norm(B - A) or 1.0)
         y = np.cross([0, 0, 1.0], x) if abs(x[2]) < 0.999 else np.array([1.0, 0, 0])
@@ -517,8 +957,7 @@ def mesh(S: dict, rid: str = "", scale: float = 0.0) -> dict:
         z = np.cross(x, y)
         t = np.linspace(0, 1, len(shp[i]))
         pts = [A + (B - A) * tt + k * shp[i][j] for j, tt in enumerate(t)]
-        ratio = (rows.get(m["id"]) or {}).get("ratio") or 0.0
-        c = min(1.0, ratio)
+        c = min(1.0, level[i])
         colour = (0.2 + 0.8 * c, 0.75 * (1 - c) + 0.15, 0.3 * (1 - c), 1.0)
         r = max(20.0, span / 400.0)
         v, tr = [], []

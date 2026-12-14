@@ -2,7 +2,7 @@ import uuid
 from collections import OrderedDict
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from app.building import model as bmodel
@@ -79,7 +79,8 @@ def _summary(S: dict, doc) -> dict:
     res = S.get("results") or {}
     return {k: S[k] for k in ("tol", "base", "beam_ends", "releases", "supports", "materials", "cases", "combos", "scale")} | {
         "show": S.get("show") or "", "solved": {k: {kk: vv for kk, vv in v.items() if kk != "members"} for k, v in (res.get("summary") or {}).items()},
-        "nodes": len(res.get("nodes") or []), "members": len(res.get("members") or []), "materials_known": list(F.MATERIALS), "supports_known": list(F.SUPPORTS)}
+        "nodes": len(res.get("nodes") or []), "members": len(res.get("members") or []), "materials_known": list(F.MATERIALS), "supports_known": list(F.SUPPORTS),
+        "analysis": res.get("analysis") or ("first" if res.get("summary") else ""), "analyses": list(F.ANALYSES), "buckling": F.buckling_summary(S)}
 
 
 @router.get("/docs/{doc_id}/structure")
@@ -219,21 +220,46 @@ def drop_combo(doc_id: str, cid: str) -> dict:
     return _change(doc_id, "STRUCTCOMBO", run)
 
 
+class SolveBody(BaseModel):
+    analysis: str = "first"
+    modes: int = 4
+    case: str = ""
+    segments: int = 4
+    torsion: bool = False
+
+
 @router.post("/docs/{doc_id}/structure/solve")
-def solve(doc_id: str) -> dict:
-    return _change(doc_id, "STRUCTSOLVE", lambda S, doc: F.solve(bmodel.header(doc.drawing), S))
+def solve(doc_id: str, body: Optional[SolveBody] = None) -> dict:
+    b = body or SolveBody()
+    if b.analysis not in F.ANALYSES:
+        raise HTTPException(400, "The analysis is first, second or buckling.")
+    if not 1 <= b.modes <= 20 or not 1 <= b.segments <= 16:
+        raise HTTPException(400, "Ask for 1 to 20 buckling modes and 1 to 16 segments per member.")
+    return _change(doc_id, "STRUCTSOLVE", lambda S, doc: F.solve(bmodel.header(doc.drawing), S, b.analysis, b.modes, b.case[:40], b.segments, b.torsion))
 
 
 @router.get("/docs/{doc_id}/structure/results/{rid}")
 def results(doc_id: str, rid: str, sort: str = "ratio", limit: int = 200) -> dict:
     def run(S, doc):
-        summ = ((S.get("results") or {}).get("summary") or {}).get(rid)
+        res = S.get("results") or {}
+        summ = (res.get("summary") or {}).get(rid)
         if summ is None:
             raise KeyError("No results for %s; solve first." % rid)
         rows = sorted(summ["members"], key=lambda r: -(r.get(sort) or 0) if isinstance(r.get(sort), (int, float)) else 0)
-        return {**{k: v for k, v in summ.items() if k != "members"}, "members": rows[:max(1, min(limit, 20000))]}
+        return {**{k: v for k, v in summ.items() if k != "members"}, "members": rows[:max(1, min(limit, 20000))], "analysis": res.get("analysis") or "first",
+                "second": (res.get("second") or {}).get(rid), "buckling": F.buckling_summary(S), "parts": summ.get("parts") or {}}
 
     return _get(doc_id, run)
+
+
+@router.get("/docs/{doc_id}/structure/buckling/{rid}/{mode}")
+def buckling_mode(doc_id: str, rid: str, mode: int, scale: float = 0.0) -> Response:
+    from app.bim import federation
+
+    def run(h, doc):
+        return federation.encode(F.buckling_mesh(F.header(doc.drawing), rid, mode, max(0.0, float(scale))), h["origin"] or [0.0, 0.0, 0.0])
+
+    return Response(content=_read(doc_id, run), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
 class DesignBody(BaseModel):
@@ -251,8 +277,8 @@ def design_settings(doc_id: str, body: DesignBody) -> dict:
                 raise F.StructureError("A member's design settings are ky, kz, klt and c1, not %s." % ", ".join(bad))
             if any(not 0.0 <= float(x) <= 10.0 for k, x in v.items() if k != "c1") or not 0.5 <= float(v.get("c1", 1.0)) <= 3.0:
                 raise F.StructureError("Buckling length factors are 0 to 10 (klt 0 means the member is held against lateral torsional buckling) and C1 is 0.5 to 3.")
-            cur[str(mid)] = {k: float(x) for k, x in v.items()}
-        S["design"] = {"members": cur}
+            cur[str(mid)] = {**(cur.get(str(mid)) or {}), **{k: float(x) for k, x in v.items()}}
+        S["design"] = {**(S.get("design") or {}), "members": cur}
         return S["design"]
 
     return _change(doc_id, "STRUCTDESIGN", run)
