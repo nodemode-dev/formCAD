@@ -77,16 +77,19 @@ def pids(values: list, count: int) -> np.ndarray:
 
 
 def collect(doc, since: int):
+    from app.display import acis_d
+
     d = doc.drawing
     if since <= 0:
-        picked = [e for e in d.ordered_entities() if e.kind in BODY_KINDS]
+        picked = [e for e in d.ordered_entities() if e.kind in BODY_KINDS or acis_d.is_acis(e)]
         removed = []
     else:
-        picked = [d.ents[h] for h, r in doc.ent_rev.items() if r > since and h in d.ents and d.ents[h].kind in BODY_KINDS]
+        picked = [d.ents[h] for h, r in doc.ent_rev.items() if r > since and h in d.ents and (d.ents[h].kind in BODY_KINDS or acis_d.is_acis(d.ents[h]))]
         removed = [h for h, r in doc.removed_rev.items() if r > since and h not in d.ents]
     rows = []
     for e in picked:
-        rows.append({"ent": copy.copy(e), "visible": bool(d.visible(e)), "colour": colour_word(d, e), "layer": e.layer})
+        ent = acis_d.as_body(e) if acis_d.is_acis(e) else copy.copy(e)
+        rows.append({"ent": ent, "visible": bool(d.visible(e)), "colour": colour_word(d, ent), "layer": e.layer})
     return rows, removed, doc.rev, work.mm(d)
 
 
@@ -112,6 +115,10 @@ def build(doc, since: int = 0, detail: float = 1.0) -> bytes:
                     meshes[row["ent"].handle] = subd_store.scene_bytes(d, row["ent"])
                 except Exception as err:
                     raise SolidError(str(err))
+            elif row["ent"].kind == "acisbody":
+                from app.display import acis_d
+
+                meshes[row["ent"].handle] = acis_d.scene_bytes(d, row["ent"], scale)
             else:
                 meshes[row["ent"].handle] = work.mesh_for(d, row["ent"], detail)
     body = bytearray()

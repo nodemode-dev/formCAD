@@ -83,7 +83,70 @@ export function coordPanel(): DockPanel {
       const lrep = reportBox(3);
       lk.body.append(lrep.el);
 
-      body.append(cl.root, ck.root, cp.root, lk.root);
+      const cs = section('Clash sets');
+      const sname = el<HTMLInputElement>('<input class="cv-input" type="text" spellcheck="false">');
+      sname.placeholder = t('Name, such as Ducts against structure');
+      sname.addEventListener('keydown', (e) => e.stopPropagation());
+      const ignore = el<HTMLInputElement>('<input class="cv-input" type="text" spellcheck="false">');
+      ignore.placeholder = t('Ignore pairs, such as Beam/Column, Slab/Beam');
+      ignore.addEventListener('keydown', (e) => e.stopPropagation());
+      const sgroup = selectCtl('Group by', [['class', 'Class pair'], ['a', 'Element in A'], ['b', 'Element in B'], ['none', 'No grouping']]);
+      const sset = selectCtl('Set', []);
+      const sstat = selectCtl('Show', [['', 'All'], ['New', 'New'], ['Active', 'Active'], ['Reviewed', 'Reviewed'], ['Approved', 'Approved'], ['Resolved', 'Resolved']], () => void loadItems());
+      const srep2 = reportBox(2);
+      const slist = el('<div class="bim-list bim-clashes" role="list"></div>');
+      const loadSets = async (pick = ''): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await bim.call<Json>('GET', 'clash/sets').catch(() => null);
+        const sets = ((r as Json | null)?.sets ?? []) as Json[];
+        const sel = sset.input as HTMLSelectElement;
+        const keep = pick || sel.value;
+        const sig = sets.map((s) => `${s.id}|${s.name}|${JSON.stringify(s.counts)}`).join(',');
+        if (sel.dataset.sig !== sig) { sel.dataset.sig = sig; sel.replaceChildren(...sets.map((s) => new Option(`${s.name} (${Object.entries(s.counts as Json).map(([k, v]) => `${v} ${t(k)}`).join(', ') || t('not run')})`, String(s.id)))); }
+        if (sets.some((s) => s.id === keep)) sel.value = keep;
+      };
+      const renderItems = keyedList<Json>(slist, () => {
+        const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><select class="bim-select" aria-label="Status"></select></span></div>');
+        const sel = q<HTMLSelectElement>(r, 'select');
+        for (const s of ['New', 'Active', 'Reviewed', 'Approved', 'Resolved']) sel.appendChild(new Option(t(s), s));
+        sel.addEventListener('click', (e) => e.stopPropagation());
+        sel.addEventListener('change', () => void bim.call('PATCH', `clash/sets/${encodeURIComponent(sset.get())}/items/${encodeURIComponent(r.dataset.key ?? '')}`, { status: sel.value }).then(() => { void loadItems(); void loadSets(); }));
+        r.addEventListener('click', () => { const it = items.find((x) => x.key === r.dataset.key); if (it?.camera) look(it.camera as Json); });
+        return r;
+      }, (r, it) => {
+        r.dataset.key = String(it.key);
+        setText(q(r, '.bim-name'), `${String(it.a_class).slice(3)} ${it.a_name || it.a} · ${String(it.b_class).slice(3)} ${it.b_name || it.b}`);
+        setText(q(r, '.bim-meta'), [it.group, `${Math.round(Number(it.distance))} mm`, it.assignee].filter(Boolean).join(' · '));
+        const sel = q<HTMLSelectElement>(r, 'select');
+        if (document.activeElement !== sel && sel.value !== it.status) sel.value = String(it.status);
+      }, (it) => String(it.key));
+      let items: Json[] = [];
+      const loadItems = async (): Promise<void> => {
+        if (!sset.get()) { items = []; renderItems([]); return; }
+        const r = await bim.call<Json>('GET', `clash/sets/${encodeURIComponent(sset.get())}/items${sstat.get() ? `?status=${encodeURIComponent(sstat.get())}` : ''}`).catch(() => null);
+        items = (((r as Json | null)?.items ?? []) as Json[]).slice(0, 300);
+        renderItems(items);
+      };
+      sset.input.addEventListener('change', () => void loadItems());
+      cs.body.append(sname, sgroup.el, ignore, buttons(button('Save as a clash set', () => void bim.call<Json>('POST', 'clash/sets', {
+        name: sname.value.trim() || `${a.get()} ${t('against')} ${b.get() || a.get()}`, a: a.get(), b: b.get(), mode: mode.get(), clearance: gap.get() ?? 50, group_by: sgroup.get(),
+        ignore_pairs: ignore.value.split(',').map((p) => p.split('/').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]),
+      }).then((r) => { if (r) void loadSets(String((r.result as Json).id)).then(() => void loadItems()); }))), sset.el,
+      buttons(button('Run this set', () => { srep2.set([t('Checking...')]); void bim.call<Json>('POST', `clash/sets/${encodeURIComponent(sset.get())}/run`).then((r) => {
+        if (!r) { srep2.set([t('The check did not run. See the message above.')], true); return; }
+        const x = r.result as Json;
+        srep2.set([`${x.found} ${t('clashes')} · ${x.new} ${t('new')} · ${x.resolved} ${t('resolved')}`, x.ignored ? `${x.ignored} ${t('ignored by the set\'s rules')}` : '']);
+        void loadSets(); void loadItems();
+      }); }, 'primary'), button('Run every set', () => void (async () => {
+        const opts = Array.from((sset.input as HTMLSelectElement).options).map((o) => o.value);
+        let total = 0;
+        for (const id of opts) { const r = await bim.call<Json>('POST', `clash/sets/${encodeURIComponent(id)}/run`); if (r) total += Number((r.result as Json).found); }
+        srep2.set([`${opts.length} ${t('sets')} · ${total} ${t('clashes')}`]); void loadSets(); void loadItems();
+      })())), sstat.el, srep2.el, slist);
+      let setDoc = '';
+      bim.onChange(() => { if (bim.docId !== setDoc) { setDoc = bim.docId; void loadSets().then(() => void loadItems()); } });
+
+      body.append(cl.root, cs.root, ck.root, cp.root, lk.root);
       const paint = (): void => {
         fillModels(a.input as HTMLSelectElement, '');
         fillModels(b.input as HTMLSelectElement, t('Model A against itself'));

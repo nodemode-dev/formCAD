@@ -48,11 +48,20 @@ def test_a_dwg_import_with_no_converter_is_refused_and_the_open_drawing_is_uncha
     assert doc.rev() == rev and model_kinds(doc) == {"line": 1}
 
 
-def test_a_dwg_export_with_no_converter_is_refused_and_writes_no_file(dwg_settings, doc, tmp_path):
+@pytest.mark.parametrize("version, magic", [("", b"AC1032"), ("R2000", b"AC1015"), ("R2004", b"AC1018"), ("R2007", b"AC1021"), ("R2010", b"AC1024"), ("R2013", b"AC1027")])
+def test_a_dwg_export_with_no_converter_is_written_by_the_built_in_writer_and_reads_back(dwg_settings, doc, tmp_path, version, magic):
+    from app.interchange import dwgread
+
     ok(doc, "line", points=[[0, 0], [5, 5]])
+    ok(doc, "circle", center=[20, 10], radius=3)
     target = tmp_path / "out.dwg"
-    out = cmd(doc, "export", path=str(target))
-    assert "converter" in out["error"] and not target.exists()
+    out = ok(doc, "export", path=str(target), version=version)
+    assert any("built-in DWG writer" in n for n in out["notes"]["notes"])
+    assert target.read_bytes()[:6] == magic
+    back = dwgread.read(str(target))
+    assert back["unreadable"] == 0
+    kinds = sorted(o.name for o in back["objects"].values() if o.name in ("LINE", "CIRCLE"))
+    assert kinds == ["CIRCLE", "LINE"]
 
 
 def test_a_converter_with_an_unknown_program_name_is_refused_and_the_settings_stay_as_they_were(engine, dwg_settings):

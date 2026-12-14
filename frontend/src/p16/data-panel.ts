@@ -4,6 +4,7 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, checkCtl, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
+import { lines } from './site-panel';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
@@ -66,7 +67,8 @@ export function dataPanel(): DockPanel {
               inp = el<HTMLInputElement>('<input class="bim-cell" type="text" spellcheck="false" autocomplete="off">');
               inp.dataset.key = String(c.key);
               inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); inp?.blur(); } });
-              inp.addEventListener('change', () => void bim.build('PATCH', `schedules/${encodeURIComponent(kind.get())}`, { id: tr.dataset.id, key: inp?.dataset.key, value: inp?.value }).then(() => void loadSchedule()));
+              inp.addEventListener('change', () => void bim.build('PATCH', kind.get().startsWith('SC') ? `designer/${encodeURIComponent(kind.get())}` : `schedules/${encodeURIComponent(kind.get())}`,
+                { id: tr.dataset.id, key: inp?.dataset.key, value: inp?.value }).then(() => void loadSchedule()));
               td.appendChild(inp);
             }
             const s = v === null || v === undefined ? '' : String(v);
@@ -82,8 +84,13 @@ export function dataPanel(): DockPanel {
         if (!bim.docId) return;
         const seq = ++schedSeq;
         try {
-          const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/schedules/${encodeURIComponent(kind.get())}`);
+          const own = kind.get().startsWith('SC');
+          const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/${own ? 'designer' : 'schedules'}/${encodeURIComponent(kind.get())}`);
           if (seq !== schedSeq) return;
+          if (own) {
+            const n = cols.length;
+            r.rows = ((r.table ?? []) as Json[]).map((x, i) => x.type === 'row' ? { id: x.id, cells: x.text } : { id: `${x.type}-${i}`, cells: x.type === 'group' ? [x.label, ...Array(Math.max(0, n - 1)).fill('')] : [x.type === 'total' ? t('Total') : `${t('Subtotal')} ${x.label}`, ...(x.text as string[]).slice(1)] });
+          }
           cols = r.columns as Json[];
           const sig = cols.map((c) => c.key).join(',');
           if (sig !== colSig) {
@@ -100,9 +107,51 @@ export function dataPanel(): DockPanel {
       const srep = reportBox(1);
       sc.body.append(kind.el, wrap, srep.el, buttons(button('Export...', () => void pickPath('save', 'Export Schedule', `${kind.get()}-schedule.xlsx`, TABLE, 'Export').then(async (p) => {
         if (!p) return;
-        const r = await bim.build<Json>('POST', `schedules/${encodeURIComponent(kind.get())}/export`, { path: p });
+        const r = await bim.build<Json>('POST', `${kind.get().startsWith('SC') ? 'designer' : 'schedules'}/${encodeURIComponent(kind.get())}/export`, { path: p });
         if (r) srep.set([`${r.path} · ${r.rows} ${t('rows')}`]);
+      })), button('Place on a sheet', () => void bim.sheetCall<Json>('POST', 'views', { type: 'schedule', schedule: kind.get() }).then((v) => {
+        if (v) void bim.sheetCall('POST', 'layout', { views: [(v.result as Json).id], paper: 'A3', name: t('Schedules') }).then(() => srep.set([t('Added to the Sheets area; it follows the model.')]));
       }))));
+      const loadKinds = async (pick = ''): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/designer`).catch(() => null);
+        if (!r) return;
+        const sel = kind.input as HTMLSelectElement;
+        const own = (r.schedules ?? []) as Json[];
+        const sig = own.map((s) => `${s.id}|${s.name}`).join(',');
+        if (sel.dataset.sig === sig && !pick) return;
+        sel.dataset.sig = sig;
+        const keep = pick || sel.value;
+        for (const o of Array.from(sel.options)) if (o.value.startsWith('SC')) o.remove();
+        for (const s of own) sel.appendChild(new Option(String(s.name), String(s.id)));
+        if (Array.from(sel.options).some((o) => o.value === keep)) sel.value = keep;
+        if (pick) void loadSchedule();
+      };
+
+      const dz = section('Schedule designer');
+      const dname = textField('Name', 'New schedule');
+      const dsrc = selectCtl('Lists', [['wall', 'Walls'], ['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['slab', 'Slabs'], ['roof', 'Roofs'], ['column', 'Columns'], ['beam', 'Beams'], ['stair', 'Stairs'],
+        ['railing', 'Railings'], ['curtain', 'Curtain walls'], ['object', 'Objects'], ['rebar', 'Reinforcement'], ['steel', 'Steel members'], ['element', 'All elements'], ['systems_run', 'Ducts and pipes'],
+        ['systems_equipment', 'Equipment'], ['site_structure', 'Site structures'], ['site_pipe', 'Site pipes'], ['site_pad', 'Grading pads'], ['punch', 'Punch items']]);
+      const dfields = lines('Fields, one per line: key | label | total (sum, count, avg, min, max) | decimals', 'id\nstorey\nlength_m | Length m | sum | 2', 4);
+      const dcalc = lines('Calculated fields, one per line: name = formula', '', 2);
+      const dfilt = lines('Filters, one per line: key op value (=, !=, <, <=, >, >=, contains, empty, not empty)', '', 2);
+      const dgroup = textField('Group by', '');
+      const dsort = textField('Sort by (key, or key desc)', '');
+      const drep = reportBox(2);
+      const parse = (): Json => ({
+        name: dname.get(), source: dsrc.get(),
+        fields: dfields.get().split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p[0]).map(([key, label, total, dec]) => ({ key, label: label || key, total: total || 'none', decimals: dec === undefined || dec === '' ? null : Number(dec) })),
+        calc: dcalc.get().split('\n').map((l) => l.split('=')).filter((p) => p.length >= 2 && p[0].trim()).map(([k, ...rest]) => ({ key: k.trim(), expr: rest.join('=').trim() })),
+        filters: dfilt.get().split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = /^(\S+)\s+(not empty|empty|contains|!=|<=|>=|=|<|>)\s*(.*)$/.exec(l); return m ? { key: m[1], op: m[2], value: m[3] } : { key: l, op: 'not empty', value: '' }; }),
+        group_by: dgroup.get().trim(), sort: dsort.get().trim() ? [{ key: dsort.get().trim().split(/\s+/)[0], desc: /\sdesc$/i.test(dsort.get().trim()) }] : [],
+      });
+      dz.body.append(dname.el, dsrc.el, dfields.el, dcalc.el, dfilt.el, dgroup.el, dsort.el,
+        buttons(button('Preview', () => void req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/designer/preview`, parse()).then((r) => {
+          drep.set([`${r.count} ${t('rows')}`, `${t('Fields you can use')}: ${((r.available ?? []) as string[]).slice(0, 40).join(', ')}`]);
+        }).catch((e) => drep.set([text(e)], true))), button('Save schedule', () => void bim.build<Json>('POST', 'designer', parse()).then((r) => { if (r) { drep.set([`${t('Saved as')} ${(r.result as Json).id}`]); void loadKinds(String((r.result as Json).id)); } }), 'primary')), drep.el);
+      let kindDoc = '';
+      bim.onChange(() => { if (bim.docId !== kindDoc) { kindDoc = bim.docId; void loadKinds(); } });
 
       const ex = section('Expressions and history');
       const eid = textField('Element', '');
@@ -156,7 +205,7 @@ export function dataPanel(): DockPanel {
       })())), blist.el);
       void req<Json>('GET', '/api/bsdd').then((s) => bsddOn.set(!!s.enabled)).catch(() => undefined);
 
-      body.append(fd.root, sc.root, ex.root, at.root, hd.root);
+      body.append(fd.root, sc.root, dz.root, ex.root, at.root, hd.root);
       let rev = '';
       const paint = (): void => {
         renderFound(bim.tintSource === 'find' ? bim.found : []);

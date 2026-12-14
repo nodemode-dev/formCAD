@@ -53,34 +53,34 @@ def selfcheck() -> int:
     return 0 if info["kernel_record"] == "ok" and info["mesher_record"] == "ok" and info["bim_record"] == "ok" and notices_ok else 1
 
 
-def watch_parent() -> None:
-    if os.name != "posix":
-        return
+def watch_parent(data=None) -> None:
     shell = os.environ.get("FORMCAD_SHELL_PID", "")
     watched = int(shell) if shell.isdigit() and int(shell) > 0 else 0
     parent = os.getppid()
+    if os.name != "posix" and not watched:
+        return
     if not watched and parent <= 1:
         return
     import shutil
     import threading
     import time
 
-    def alive(pid: int) -> bool:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        except PermissionError:
-            return True
-        return True
+    from app.core import runtime
 
     def run() -> None:
         if watched:
-            while alive(watched):
+            while runtime._alive(watched):
                 time.sleep(2)
         else:
             while os.getppid() == parent:
                 time.sleep(2)
+        if data is not None:
+            try:
+                if json.loads((data / PORT_NAME).read_text(encoding="utf-8")).get("pid") == os.getpid():
+                    (data / PORT_NAME).unlink()
+            except (OSError, ValueError, AttributeError):
+                pass
+            runtime.release(data)
         unpacked = getattr(sys, "_MEIPASS", "")
         if os.path.basename(unpacked).startswith("_MEI"):
             shutil.rmtree(unpacked, ignore_errors=True)
@@ -175,7 +175,7 @@ def main() -> int:
     except runtime.AlreadyRunning as err:
         print(err, file=sys.stderr)
         return 2
-    watch_parent()
+    watch_parent(data)
     bundled = os.path.join(resource_dir(), "frontend_dist")
     if os.path.isdir(bundled):
         os.environ.setdefault("FORMCAD_DIST", bundled)

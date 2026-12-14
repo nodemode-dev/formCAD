@@ -130,8 +130,25 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
     return d
 
 
+def composites(items: list) -> list:
+    groups: dict = {}
+    for i, it in enumerate(items):
+        if it["type"] == "tolerance" and it["char"] in pmi_store.COMPOSITE:
+            groups.setdefault((it.get("body"), it["char"], tuple((r["kind"], r["index"]) for r in it["refs"])), []).append(i)
+    drop = set()
+    for idx in groups.values():
+        if len(idx) != 2:
+            continue
+        a, b = sorted(idx, key=lambda i: -items[i]["tol"])
+        up, low = items[a], items[b]
+        if low["tol"] < up["tol"] and low["datums"] == up["datums"][:len(low["datums"])]:
+            up["lower"] = {"tol": low["tol"], "datums": low["datums"], "zone": low["zone"], "modifier": low["modifier"]}
+            drop.add(b)
+    return [it for i, it in enumerate(items) if i not in drop]
+
+
 def read_pmi(d, res, bodies, scale, report) -> dict:
-    items = res.get("pmi") or []
+    items = composites(res.get("pmi") or [])
     lost = list(res.get("pmi_lost") or [])
     kept = 0
     detail = []
@@ -157,8 +174,10 @@ def read_pmi(d, res, bodies, scale, report) -> dict:
             data.update(dtype=it["dtype"], value=it["value"] * k if it["value"] else None, plus=it["plus"] * k, minus=it["minus"] * k)
         elif it["type"] == "tolerance":
             data.update(char=it["char"], tol=it["tol"] * scale, zone=it["zone"], modifier=it["modifier"], datums=it["datums"])
+            if it.get("lower"):
+                data["lower"] = {**it["lower"], "tol": it["lower"]["tol"] * scale}
         else:
-            data.update(letter=it["letter"])
+            data.update(letter=it["letter"], targets=[{"kind": t["kind"], "size": [v * scale for v in t.get("size") or []]} for t in it.get("targets") or []])
         try:
             rec = pmi_store.add(d, data)
         except pmi_store.PmiError as err:
@@ -266,8 +285,11 @@ def pmi_for(d, bodies, schema, options, report):
             item.update(dtype=rec["dtype"], value=value * k, plus=rec["plus"] * k, minus=rec["minus"] * k)
         elif rec["type"] == "tolerance":
             item.update(char=rec["char"], tol=rec["tol"] * mm, zone=rec["zone"], modifier=rec["modifier"], datums=list(rec.get("datums") or []))
+            low = rec.get("lower")
+            if low:
+                item["lower"] = {"tol": low["tol"] * mm, "zone": low["zone"], "modifier": low["modifier"], "datums": list(low.get("datums") or [])}
         else:
-            item.update(letter=rec["letter"])
+            item.update(letter=rec["letter"], targets=[{"n": tg["n"], "kind": tg["kind"], "size": [v * mm for v in tg.get("size") or []]} for tg in rec.get("targets") or []])
         out.append(item)
     return out, {"requested": len(out) + len(skipped), "written": [], "dropped": skipped}
 

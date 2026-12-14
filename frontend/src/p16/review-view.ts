@@ -5,11 +5,13 @@ import { toast } from '../ui/toast';
 import { bim, type Json } from './store';
 
 const NS = 'http://www.w3.org/2000/svg';
-const TWO = new Set(['calibrate', 'symbol', 'mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout']);
+const TWO = new Set(['calibrate', 'symbol', 'mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
 const ONE = new Set(['mark:text', 'mark:stamp', 'punch', 'voice']);
+const DONE = new Set(['Completed', 'Cancelled', 'Rejected']);
 const COLOUR: Record<string, string> = { red: 'var(--bim-clash)', green: 'var(--bim-added)', amber: 'var(--bim-changed)', blue: 'var(--bim-select)' };
 
-export const ropts = { text: '', stamp: 'Approved', colour: 'red', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, all: true, link: 0, punch: '', assignee: '', voice: null as null | { data: string; mime: string; seconds: number } };
+export const ropts = { text: '', stamp: 'Approved', colour: 'red', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, all: true, link: 0, punch: '', assignee: '', url: '', image: '', priority: 'Normal',
+  voice: null as null | { data: string; mime: string; seconds: number } };
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
   const n = document.createElementNS(NS, tag);
@@ -45,6 +47,7 @@ class ReviewView {
   private seq = 0;
   private size: [number, number] = [420, 297];
   private hover: number[] | null = null;
+  private inking = false;
   private audio: HTMLAudioElement | null = null;
 
   mount(stage: HTMLElement): void {
@@ -59,7 +62,19 @@ class ReviewView {
     new ResizeObserver(() => this.fit()).observe(this.box);
     this.svgEl.addEventListener('click', (e) => this.click(e));
     this.svgEl.addEventListener('dblclick', (e) => { e.preventDefault(); void this.finish(); });
-    this.svgEl.addEventListener('pointermove', (e) => { if (bim.rtool && bim.rdraft.length) { this.hover = this.at(e); this.paintDraft(); } });
+    this.svgEl.addEventListener('pointermove', (e) => {
+      if (this.inking) {
+        const p = this.at(e), last = bim.rdraft[bim.rdraft.length - 1];
+        if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8) { bim.rdraft = [...bim.rdraft, p]; this.paintDraft(); }
+      } else if (bim.rtool && bim.rdraft.length) { this.hover = this.at(e); this.paintDraft(); }
+    });
+    this.svgEl.addEventListener('pointerdown', (e) => {
+      if (bim.rtool !== 'mark:ink' || bim.rcompare || e.button !== 0) return;
+      this.inking = true;
+      this.svgEl.setPointerCapture(e.pointerId);
+      bim.rdraft = [this.at(e)];
+    });
+    this.svgEl.addEventListener('pointerup', () => { if (this.inking) { this.inking = false; void this.finish(); } });
     document.addEventListener('keydown', (e) => {
       if (this.box.classList.contains('is-off') || !bim.rtool) return;
       if (e.key === 'Escape') { bim.setTool(''); e.preventDefault(); }
@@ -161,7 +176,20 @@ class ReviewView {
     const g = svg('g', { class: `rv-mark rv-${m.kind}` });
     g.style.setProperty('--rv-ink', col);
     const [a, b] = [p[0], p[p.length - 1]];
-    if (m.kind === 'cloud') g.append(svg('path', { d: cloud(a[0], a[1], b[0], b[1], 3), class: 'rv-line' }));
+    const ptsAttr = p.map((q) => q.join(',')).join(' ');
+    if (DONE.has(String(m.status))) g.classList.add('is-done');
+    if (m.kind === 'ellipse') g.append(svg('ellipse', { cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, rx: Math.abs(b[0] - a[0]) / 2, ry: Math.abs(b[1] - a[1]) / 2, class: 'rv-line' }));
+    else if (m.kind === 'polygon') g.append(svg('polygon', { points: ptsAttr, class: 'rv-line' }));
+    else if (m.kind === 'area') g.append(svg('polygon', { points: ptsAttr, class: 'rv-line rv-areafill' }));
+    else if (m.kind === 'polyline' || m.kind === 'ink') g.append(svg('polyline', { points: ptsAttr, class: 'rv-line' }));
+    else if (m.kind === 'dimension') {
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2;
+      const tick = (q: number[]): SVGElement => svg('line', { x1: q[0] - 2 * Math.cos(ang), y1: q[1] - 2 * Math.sin(ang), x2: q[0] + 2 * Math.cos(ang), y2: q[1] + 2 * Math.sin(ang), class: 'rv-line' });
+      g.append(svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'rv-line' }), tick(a), tick(b));
+    } else if (m.kind === 'textbox' || m.kind === 'image' || m.kind === 'link') {
+      g.append(svg('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), class: m.kind === 'link' ? 'rv-line rv-dash' : 'rv-line' }));
+      if (m.kind === 'link' && m.url) { g.dataset.url = String(m.url); g.classList.add('is-link'); }
+    } else if (m.kind === 'cloud') g.append(svg('path', { d: cloud(a[0], a[1], b[0], b[1], 3), class: 'rv-line' }));
     else if (m.kind === 'rect') g.append(svg('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), class: 'rv-line' }));
     else if (m.kind === 'highlight') g.append(svg('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), class: 'rv-fill' }));
     else if (m.kind === 'line' || m.kind === 'arrow' || m.kind === 'callout') {
@@ -183,10 +211,18 @@ class ReviewView {
         t2.textContent = `${m.author} · ${String(m.when).slice(0, 16).replace('T', ' ')}`;
         g.append(t1, t2);
       } else {
-        const tx = svg('text', { x: at[0] + 1, y: at[1] - 1.5, class: 'rv-text' });
+        const inside = m.kind === 'textbox' || m.kind === 'image' || m.kind === 'link';
+        const mid = m.kind === 'dimension' ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : inside ? [Math.min(a[0], b[0]) + 1, Math.min(a[1], b[1]) + 5] : at;
+        const tx = svg('text', { x: mid[0] + 1, y: mid[1] - 1.5, class: 'rv-text' });
         tx.textContent = String(m.text);
         g.append(tx);
       }
+    }
+    const replies = (m.replies ?? []) as Json[];
+    if (replies.length) {
+      const badge = svg('text', { x: b[0] + 1.5, y: b[1] + 4, class: 'rv-label' });
+      badge.textContent = `${replies.length}`;
+      g.append(badge);
     }
     if (m.kind === 'callout' && m.link) { g.dataset.link = `${m.link.set}|${m.link.page}`; g.classList.add('is-link'); }
     return g;
@@ -221,12 +257,14 @@ class ReviewView {
     const target = e.target as Element;
     const link = target.closest<SVGElement>('[data-link]')?.dataset.link;
     const voice = target.closest<SVGElement>('[data-voice]')?.dataset.voice;
+    const url = target.closest<SVGElement>('[data-url]')?.dataset.url;
     if (!bim.rtool) {
       if (link) { const [s, p] = link.split('|'); bim.setPage(s, Number(p)); }
       else if (voice) void this.play(voice);
+      else if (url) window.open(url, '_blank', 'noopener');
       return;
     }
-    if (bim.rcompare) return;
+    if (bim.rcompare || bim.rtool === 'mark:ink') return;
     const p = this.at(e);
     bim.rdraft = [...bim.rdraft, p];
     const tool = bim.rtool;
@@ -264,10 +302,13 @@ class ReviewView {
       bim.setTool('');
     } else if (tool.startsWith('mark:')) {
       const kind = tool.slice(5);
-      await bim.reviewCall('POST', 'marks', { ...base, kind, pts, colour: ropts.colour, text: kind === 'stamp' ? ropts.stamp : ropts.text, link: kind === 'callout' ? { set: bim.rset, page: ropts.link || bim.rpage } : undefined });
+      const need = kind === 'area' || kind === 'polygon' ? 3 : kind === 'polyline' || kind === 'ink' ? 2 : 1;
+      if (pts.length < need) { toast(t(need === 3 ? 'This markup needs three points or more; finish with Enter or a double-click.' : 'This markup needs two points or more.'), 'info'); return; }
+      await bim.reviewCall('POST', 'marks', { ...base, kind, pts, colour: ropts.colour, text: kind === 'stamp' ? ropts.stamp : ropts.text, link: kind === 'callout' ? { set: bim.rset, page: ropts.link || bim.rpage } : undefined,
+        url: kind === 'link' ? ropts.url : undefined, image: kind === 'image' ? ropts.image : undefined });
     } else if (tool === 'punch') {
       if (!ropts.punch.trim()) { toast(t('Type the punch item title in the Review panel first.'), 'info'); return; }
-      await bim.reviewCall('POST', 'punch', { ...base, at: pts[0], title: ropts.punch, assignee: ropts.assignee });
+      await bim.reviewCall('POST', 'punch', { ...base, at: pts[0], title: ropts.punch, assignee: ropts.assignee, priority: ropts.priority });
     } else if (tool === 'voice') {
       if (!ropts.voice) { toast(t('Record a voice note in the Review panel first.'), 'info'); return; }
       await bim.reviewCall('POST', 'voice', { ...base, at: pts[0], ...ropts.voice });

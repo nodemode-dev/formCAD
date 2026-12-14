@@ -14,7 +14,7 @@ import { toast } from '../ui/toast';
 import { LEVEL_IDS, PLANE_IDS, STD_VIEW_IDS } from './menu-ids';
 import { fetchGrid, fetchPlane } from './plane-api';
 import { parseScene } from './scene-format';
-import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState } from './types';
+import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapPoint } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { NamedViews3dDialog } from './views-dialog';
 import { Viewport3D } from './viewport';
@@ -40,6 +40,8 @@ function loadPrefs(): Prefs {
     return { ...DEFAULTS };
   }
 }
+
+export const snapSources: Array<(doc: string) => SnapPoint[]> = [];
 
 async function fetchScene(id: string, since: number, hold = ''): Promise<ArrayBuffer | null> {
   const headers: Record<string, string> = {};
@@ -373,7 +375,7 @@ export class View3dController {
           this.cacheRev = 0;
         }
         const bodies = [...this.cache.values()];
-        const model: SceneModel = { rev: this.cacheRev, bodies, snaps: bodies.flatMap((b) => b.snaps) };
+        const model: SceneModel = { rev: this.cacheRev, bodies, snaps: [...bodies.flatMap((b) => b.snaps), ...snapSources.flatMap((f) => f(id))] };
         const keep = !this.firstFit && vp.hasBodies;
         vp.setScene(model, keep);
         this.firstFit = false;

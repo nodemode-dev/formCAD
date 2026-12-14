@@ -2,6 +2,218 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.63.1 · 2026-12-13
+
+Fixed
+
+- FormCAD opens again after it has been closed (#44, seen on Windows 11). A lock left behind by the engine when the app closed could make the next start think FormCAD was still running; the engine now checks that a running FormCAD really answers before it gives way, and clears its lock when the app window goes away.
+- Opening FormCAD while a leftover copy without a window is still running restarts that copy instead of showing nothing.
+- When another FormCAD really is using the same data folder, the message says so and says what to do.
+
+## 0.63.0 · 2026-12-14
+
+Added
+
+- DWG: opening keeps multileaders, tables, meshes, real dimensions and multilines, visual styles, annotation scales, colour-book colours, user coordinate systems, viewport settings, dynamic-block data and the drawing's handles; opening a DWG and saving it as DWG again keeps every object.
+- DWG: saving writes all of those too, plus regions and 3D solids, shapes, underlays and a preview picture.
+- Regions, 3D solids and bodies from DWG and DXF files are drawn (edges in plan, regions filled, shaded in 3D), and their data is kept through saves in every version.
+- DWG shapes come in from their shape files; 2018 multi-line attributes keep their tag, text and position.
+
+Fixed
+
+- DXF saves from 2004 on lost the data of regions and 3D solids.
+- Dimension association points read correctly only when they were zero.
+
+## 0.62.0 · 2026-12-13
+
+Added
+
+- DWG: Save As writes DWG 2000, 2004, 2007, 2010, 2013 and 2018 with formCAD's own writer; no converter is needed. A converter you set up yourself is still used when DWG support is turned on.
+- DWG: 2007 files open with the built-in reader, which now covers R13 to 2018; PDF underlays come in, and regions and 3D solids come in with their solid data (kept, not drawn yet).
+
+Fixed
+
+- Leaders in DWG 2010 and later files were lost or misread.
+- Attribute definitions from DWG files all landed at the origin.
+- Text with a caret (^) from a DWG file changed when the drawing was saved.
+- The measurement setting of DWG 2007 and later files was read from the wrong place.
+
+## 0.61.0 · 2026-12-13
+
+Added
+
+- Structure: steel members are checked to EN 1993-1-1 after a solve (section class, tension, compression, bending, shear, flexural and lateral torsional buckling, and the buckling interaction), with buckling lengths and C1 set member by member.
+- Teamwork: a project shared with another computer runs over https with the host's own certificate, checked by its fingerprint when joining and on every later connection.
+- Knowledge spaces: folders of the practice's own documents, indexed on this computer, that the assistant can search and read with file and page.
+
+Fixed
+
+- Hollow, channel, tee and angle sections were analysed with the stiffness of a solid rectangle.
+
+## 0.60.0 · 2026-12-13
+
+Added
+
+- DWG: Release 13 and Release 14 drawings open with the built-in reader.
+- CAM: a Heidenhain-style conversational post (BEGIN PGM, TOOL CALL, L and CC/C blocks); post templates can number lines with any prefix or none, start anywhere, sign coordinates and use the arc centre.
+- Sketches: a block relation keeps the picked objects rigid so they move and turn as one piece.
+- Assemblies: flexible sub-assemblies whose parts move by their own mates inside the parent, and editing a part in place with the rest of the assembly shown and snapped to as context.
+- BIM: freeform elements from open or broken meshes are wrapped into closed solids for sections, plan cuts and quantities.
+
+## 0.59.0 · 2026-12-13
+
+Added
+
+- DWG: multilines, images, wipeouts, layout names and paper space viewports are read, and multileaders, tables and other custom objects come in as what they draw.
+- BIM: hipped roofs on L, T, U and other non-convex outlines; wall layer lines meet at corners and stop at the wall a T joins; quarter-turn, half-turn and spiral stairs; channel, angle, tee and hollow profiles with UPN channels and equal angles in the catalogue; an Exchange mappings section; the placement tools snap to corners of 3D elements.
+- Steel: connection strength checks from design forces for bolts, plates, welds and base plate bearing.
+
+Fixed
+
+- Square and circular hollow sections could not be found in the profile catalogue by name.
+
+## 0.58.0 · 2026-12-13
+
+Added
+
+- DWG: the built-in reader now reads linetypes and text styles, the drawing's units, linetype scale and extents, polyface and mesh polylines, leaders and tolerance frames.
+
+Fixed
+
+- DWG files opened with the built-in reader were given units from the English or metric setting only; they now take the drawing's own units.
+- A damaged DWG could stop the built-in reader with an error instead of passing the file to the converter.
+
+## 0.57.0 · 2026-12-13
+
+Added
+
+- DWG: FormCAD opens DWG 2000, 2004, 2010, 2013 and 2018 files with its own reader, with no converter installed: layers, blocks with attributes, lines, arcs, circles, ellipses, points, text, multiline text, polylines, splines, hatches, solids, 3D faces, rays, construction lines and dimensions as drawn. What it does not read yet is listed in the import notes; other versions and damaged files still go to the converter.
+- BIM: the placement tools snap in 3D: to ends, corners, midpoints, columns and grid crossings, along the x and y axes with coloured guides, parallel and square to an edge, tracking from points, and along edge extensions, with a length and angle label. Arrow keys lock an axis, a typed length places the next point, Tab accepts the suggested point, and a Tape tool draws guides.
+
+## 0.56.0 · 2026-12-13
+
+Added
+
+- Tolerancing: datum targets and composite position and profile frames, kept in AP242 STEP files both ways; tolerance stack-up with worst case, root sum square, Monte Carlo and each dimension's share of the variation.
+- Parts: `partfromspec` makes a bar sized for a described load, reach and material, checks its stress and deflection by hand and sets up a static study to confirm it.
+- Sketches: constraint status lists what to fix: conflicts, redundant constraints, constraints whose geometry is gone, and geometry that can still move.
+
+Fixed
+
+- Angle dimensions were written to STEP files in degrees where the file declares radians.
+- Tolerance frames in the view showed their value with every decimal.
+
+## 0.55.0 · 2026-12-13
+
+Added
+
+- Assemblies: motion studies that drive several mates together over time, with the path, speed and acceleration of tracked points, overlaps found along the way, and a CSV table.
+- Surfaces: Rebuild Surface refits a surface with the control points and degree you give; Unroll Surface lays a surface flat, exactly when it is developable and with the least stretch otherwise.
+- Manufacture: helical boring, thread milling, edge chamfering and engraving; posts for Fanuc-style, Haas-style, Mach3 and Mach4, and Sinumerik-style controllers.
+- BIM: pull the storeys apart to see each floor, record fly-throughs through views you pick and save them as video, and send the view to an image service you name for a visualisation.
+- Agents: `formcad_motion_study`.
+
+## 0.54.0 · 2026-12-13
+
+Added
+
+- Steel connections: fin plates that drill the beam (with slotted holes), clip angles, extended end plates with column stiffeners, cap plates, column and beam splices, and bracing gussets, beside end and base plates; beams carried by other beams; bolts with lengths from the grip, and welds with size, sides and length.
+- Connect every joint: one run places base plates, splices, cap plates, gussets and beam connections by rule, copes secondary beams and notches beams that enter a column between its flanges.
+- Connection checks: edge distance, pitch, gauge, largest spacing, holes clear of roots and edges, and fit between column flanges.
+- Member cuts: copes, flange notches, angled ends and weld bevels.
+- Reinforcement by host: beams with hooked bars and hooked links, columns with cranked bars and links or spirals, walls with two faces and end U-bars, and footings with bent-up mats; cover per face, laps by rule, automatic bar marks, and checks of laps, hooks and cover.
+- Shape classes for hooked bars, hooked links, cranks and spirals.
+- NC1 files with outer and inner contours, weld bevels, slotted holes, markings, piece marks and saw angles, for members, plates and angles; an NC1 viewer; plates as DXF.
+- Assembly drawings with welded parts, weld symbols and parts and bolt lists; steel arrangement plans; reinforcement tagged in sections.
+- IFC: reinforcement as bars swept along their bends with diameter, length and role, and bolts as fasteners.
+
+Changed
+
+- A connection on a column's web now sits on the web and drills it, instead of sitting at the flange tips.
+- Members are cut back to their connections in the model, in NC1 files and on shop drawings.
+
+## 0.53.0 · 2026-12-13
+
+Added
+
+- Structural analysis: the building's columns and beams as a frame, with fixed or pinned bases and rigid or pinned beam ends, self-weight, member, joint and floor loads, combinations (with standard ones), member forces and moments, deflection as span over deflection, stress ratios, and the deflected shape in the 3D view.
+- Schedule designer: your own schedules of any building element, steel, reinforcement, ducts and pipes, equipment, site objects or punch items, with calculated fields, filters, grouping, subtotals, totals and decimals; edit the building through them, export them, and place them on sheets.
+- Clash sets: saved clash checks with classes to ignore and grouping, re-run with each clash keeping its status, assignee and issue, and clashes that are gone marked resolved.
+- Simulation: frequency response and transient thermal studies.
+- Formulas in schedules and takeoff take comparisons and if-else.
+
+## 0.52.0 · 2026-12-13
+
+Added
+
+- Issues: BCF 2.1 and 3.0 read and written by FormCAD itself, keeping cameras, selection, visibility, colouring, clipping planes, lines, bitmaps, snapshots, priorities, labels, due dates, links, related topics and documents; open in one version and save in the other; pictures of the view on topics; more views per topic.
+- Issues: connect a project to a BCF API server, then push and pull topics, comments, views and snapshots, with conflicts reported instead of overwritten.
+- Review: ellipse, polygon, polyline, ink, text box, hyperlink, image, dimension and area markups; markup status and reply threads with a filtered list; markup tool sets saved, shared through a folder, exported and imported.
+- Punch lists: priority, trade, several photos, a place in the model, status history, filters and saved views, a PDF report, BCF 2.1 or 3.0, and Send to Issues.
+- Teamwork: live review sessions share drawing sets, markups, punch items and BCF topics.
+
+Fixed
+
+- A team member's edit made just before your own could be skipped by your next sync.
+- Writing an annotated PDF failed for markups drawn as polylines.
+
+## 0.51.0 · 2026-12-13
+
+Added
+
+- Terrain: breaklines kept exactly as triangle edges (crossing breaklines meet at a shared point; survey points on a breakline take its level), soft breaklines, outer and hide boundaries, and surface edits (add, delete, raise, lower or set points in an outline, add a breakline, set boundaries, swap an edge).
+- Grading: feature lines graded to daylight on the surface at cut and fill slopes, with cut and fill volumes; balancing a grading or a pad to a cut and fill target; pasting a grading into a finished-ground surface; the mass haul of a corridor; survey points with a name and code.
+- LandXML: breaklines, boundaries, survey points, grading feature lines and storm and sanitary pipe networks with inverts, in both directions.
+
+Fixed
+
+- Levels read from a surface now follow its triangles, so breaklines, holes and trimmed edges show in profiles, structures and volumes.
+- Editing anything in the BIM workspace no longer scrolls the side panels to the last panel.
+
+## 0.50.0 · 2026-12-13
+
+Added
+
+- Plan sets: sheet numbers and titles read from PDF page labels, bookmarks and title blocks; text search across sets; binders that group sets; markups saved into a copy of the PDF as standard annotations.
+- Takeoff: scale regions within a sheet and a check measurement; areas with cut-outs, volumes from a depth, slope factors; symbol counting in any rotation, mirrored and at other sizes; formulas that turn a measurement into materials and labour; a bid summary with overhead, profit and tax.
+
+## 0.49.0 · 2026-12-13
+
+Added
+
+- Fields in text, multiline text and block attributes: file name and path, date, document properties, drawing variables, an object's area or length, block counts and layer counts, shown as live values while the text keeps the field.
+
+## 0.48.0 · 2026-12-13
+
+Added
+
+- Alignments are checked against a design speed (radius, spiral length, grade), take station equations, and give offset alignments with widening.
+- Corridors by regions, each with its own assembly of lanes, shoulders, curbs, sidewalks, ditches and daylight slopes, with superelevation, cross sections and cut and fill volumes.
+- Drainage design: catchments on structures, flows by the rational method, pipes sized by Manning, inverts set for cover and crown matching, and the hydraulic grade line.
+
+Fixed
+
+- Selecting the site, concept or systems model no longer reports "The project has no model".
+
+## 0.47.0 · 2026-12-13
+
+Added
+
+- Skewed, arc and radial grid lines, with columns placed where any two meet; elements bound to grid lines follow when the grid moves.
+- Insert a storey above or below another (the storeys over it move up) and copy elements to other storeys, doors and windows with their walls.
+- Push and pull on building element faces: wall tops, ends and sides, slab, roof and space tops, bottoms and edges, column tops and beam ends.
+- Linked IFC models can be made editable: their storeys, walls, slabs, columns, beams, doors, windows and spaces become building elements that keep their IFC GlobalId.
+
+## 0.46.0 · 2026-12-13
+
+Added
+
+- formCAD runs in a browser tab with nothing installed and no server: the engine and the OpenCascade kernel run in WebAssembly inside the tab, files are opened from and saved to the user's own disk and never uploaded. `setup/build_web.py` and `vite.web.config.ts` produce a static build for any web host. Manual chapter 26 lists what stays desktop-only.
+
+Fixed
+
+- The MCP stdio tests no longer need `./formCAD install`: the MCP launcher uses an interpreter that already has the engine's packages when the project venv is missing.
+
 ## 0.45.0 · 2026-12-13
 
 Added

@@ -28,7 +28,10 @@ type Group = (typeof GROUPS)[number];
 
 export function frameText(f: PmiFrame): string[] {
   const zone = f.zone === 'diameter' ? '⌀' : f.zone === 'sphere' ? 'S⌀' : '';
-  const cells = [charWord(f.char), `${zone}${f.tol}${f.modifier ? ` ${f.modifier}` : ''}`, ...f.datums];
+  const tol = String(Number(Number(f.tol).toFixed(4)));
+  const cells = [charWord(f.char), `${zone}${tol}${f.modifier ? ` ${f.modifier}` : ''}`, ...f.datums];
+  const low = (f as PmiFrame & { lower?: { tol: number; datums?: string[]; zone?: string } | null }).lower;
+  if (low) cells.push(`/ ${low.zone === 'diameter' ? '⌀' : ''}${Number(Number(low.tol).toFixed(4))}${(low.datums ?? []).length ? ` ${(low.datums ?? []).join(' ')}` : ''}`);
   return cells;
 }
 

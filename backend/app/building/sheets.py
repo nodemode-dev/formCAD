@@ -17,7 +17,7 @@ from app.doc.model import Drawing, layout_space
 
 SCHEMA = 1
 HEADER = "SHEETS"
-TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending")
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement")
 SIDES = ("north", "south", "east", "west")
 DETAILS = ("auto", "coarse", "medium", "fine")
 SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
@@ -35,7 +35,7 @@ LAYERS = {
     "A-TAGS": (7, 18, "Continuous"), "A-AREA-IDEN": (7, 25, "Continuous"), "A-GRID": (8, 13, "CENTER"), "A-GRID-IDEN": (7, 18, "Continuous"),
     "A-DIMS": (7, 13, "Continuous"), "A-SECT-MARK": (7, 35, "Continuous"), "A-ELEV-MARK": (7, 35, "Continuous"), "A-GRND": (7, 70, "Continuous"),
     "A-LEVL": (8, 13, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
-    "A-ANNO-TABL": (7, 18, "Continuous"),
+    "A-ANNO-TABL": (7, 18, "Continuous"), "S-REBAR": (1, 25, "Continuous"), "S-REBAR-TAG": (1, 13, "Continuous"),
 }
 
 
@@ -95,7 +95,7 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
     t = str(v.get("type") or "")
     if t not in TYPES:
         raise SheetError("A view is one of %s." % ", ".join(TYPES))
-    out = {"id": v.get("id") or "", "type": t, "name": str(v.get("name") or "")[:80], "scale": _scale(v.get("scale", 100 if t in ("plan", "section", "elevation") else 200 if t == "axon" else 1))}
+    out = {"id": v.get("id") or "", "type": t, "name": str(v.get("name") or "")[:80], "scale": _scale(v.get("scale", 100 if t in ("plan", "section", "elevation", "arrangement") else 200 if t == "axon" else 1))}
     out["detail"] = str(v.get("detail") or "auto")
     if out["detail"] not in DETAILS:
         raise SheetError("Detail is auto, coarse, medium or fine.")
@@ -123,11 +123,16 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
             raise SheetError("An elevation looks from north, south, east or west.")
         out["label"] = str(v.get("label") or (old or {}).get("label") or _label(S))[:3]
         out["name"] = out["name"] or "%s elevation" % out["side"].capitalize()
-    elif t == "member":
+    elif t == "arrangement":
+        sid = str(v.get("storey") or "")
+        st = M.storey(h, sid)
+        out["storey"] = sid
+        out["name"] = out["name"] or "%s steel arrangement" % st["name"]
+    elif t in ("member", "assembly"):
         eid = str(v.get("element") or "")
         el = h["elements"].get(eid)
         if el is None or el["kind"] not in ("column", "beam"):
-            raise SheetError("A shop drawing names a column or a beam.")
+            raise SheetError("A shop or assembly drawing names a column or a beam.")
         out["element"] = eid
         if "scale" not in raw and not old:
             from app.building import steel
@@ -144,9 +149,12 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         out["name"] = out["name"] or "3D view"
     elif t == "schedule":
         out["schedule"] = str(v.get("schedule") or "door")
-        if out["schedule"] not in D.SCHEDULES:
-            raise SheetError("A schedule lists doors, windows or spaces.")
-        out["name"] = out["name"] or "%s schedule" % out["schedule"].capitalize()
+        own = (h.get("schedules") or {}).get(out["schedule"])
+        if out["schedule"] not in D.SCHEDULES and own is None:
+            raise SheetError("A schedule lists doors, windows or spaces, or names one of the project's schedules.")
+        if own is not None and own["source"] not in ("wall", "door", "window", "space", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "object", "rebar", "connection", "mass", "element", "steel"):
+            raise SheetError("Only schedules of the building, steel and rebar go on sheets.")
+        out["name"] = out["name"] or (own["name"] if own else "%s schedule" % out["schedule"].capitalize())
     else:
         out["name"] = out["name"] or "Drawing list"
     return out
@@ -261,6 +269,10 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
         return D.section(h, p0, p1, depth, s, opts, False)
     if v["type"] == "member":
         return D.member(h, v["element"], s)
+    if v["type"] == "assembly":
+        return D.assembly(h, v["element"], s)
+    if v["type"] == "arrangement":
+        return D.arrangement(h, v["storey"], s)
     if v["type"] == "bending":
         from app.building import steel
 
@@ -270,6 +282,11 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
     if v["type"] == "axon":
         return D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
     if v["type"] == "schedule":
+        own = (h.get("schedules") or {}).get(v["schedule"])
+        if own is not None:
+            from app.building import designer as DS
+
+            return _table_prims(DS.table(None, h, own))
         return _table_prims(D.schedule(h, v["schedule"]))
     return _table_prims(drawing_list(S))
 

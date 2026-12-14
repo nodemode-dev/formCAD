@@ -56,6 +56,11 @@
 .u8-badge[data-s="outofdate"], .u8-badge[data-s="under"] { background: var(--warn); color: var(--bg-primary); }
 .u8-row .u8-mini { height: 20px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); font-size: var(--fs-11); cursor: pointer; }
 .u8-row .u8-mini:hover { background: var(--bg-hover); color: var(--text-primary); }
+.u8-row .u8-mini.is-on { color: var(--accent-color); }
+.u8-ctx-bar { position: absolute; left: 50%; bottom: var(--space-2); transform: translateX(-50%); z-index: var(--z-raised); display: flex; align-items: center; gap: var(--space-2); height: 30px; padding: 2px var(--space-2); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--glass-bg); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: var(--fs-12); white-space: nowrap; }
+.u8-ctx-bar[hidden] { display: none; }
+.u8-ctx-bar button { height: 24px; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
+.u8-ctx-bar button:hover { background: var(--bg-hover); }
 .u8-slider { width: 100%; accent-color: var(--accent-color); }
 .u8-explain { padding: var(--space-2); border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--danger-text); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .u8-explain[hidden] { display: none; }

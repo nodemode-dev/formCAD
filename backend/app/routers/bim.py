@@ -1,8 +1,11 @@
+import base64
+import copy
 import datetime
 import os
 import uuid
 from typing import Any, Optional
 
+import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
@@ -55,12 +58,33 @@ class TopicBody(BaseModel):
     selection: list[str] = []
     camera: Optional[dict] = None
     comment: str = ""
+    priority: str = ""
+    labels: list[str] = []
+    due: str = ""
+    assigned: str = ""
+    stage: str = ""
+    links: list[str] = []
+    hidden: list[str] = []
+    isolate: bool = False
+    colours: dict[str, list[str]] = {}
+    clipping: list[dict] = []
+    snapshot: str = ""
 
 
 class TopicEdit(BaseModel):
     status: Optional[str] = None
     title: Optional[str] = None
     comment: str = ""
+    description: Optional[str] = None
+    priority: Optional[str] = None
+    labels: Optional[list[str]] = None
+    due: Optional[str] = None
+    assigned: Optional[str] = None
+    stage: Optional[str] = None
+    type: Optional[str] = None
+    links: Optional[list[str]] = None
+    related: Optional[list[str]] = None
+    reply_to: str = ""
 
 
 def _doc(doc_id: str):
@@ -85,13 +109,20 @@ def _edit(doc_id: str, label: str, fn, undoable: bool = True):
     with doc.lock:
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
+        from app.team import client as team
+
+        live = label.startswith("BCF") and label not in ("BCFSAVE", "BCFSERVER")
         try:
+            before = team.review_snapshot(doc.drawing) if live else None
             with doc.transaction(label, undoable):
                 h = store.ensure(doc.drawing)
                 result = fn(h, doc)
                 store.save(doc.drawing, h)
+                team.review_after(doc.drawing, before, label)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
+        except team.TeamError as err:
+            raise HTTPException(err.status, "The change was not made because the team server refused it: %s" % err)
         return {"rev": doc.rev, "result": result}
 
 
@@ -142,6 +173,10 @@ def _summary(h: dict, doc) -> dict:
     yrec = rsystems.native_summary(doc)
     if yrec:
         models.append(yrec)
+    from app.routers import structure as rstruct
+
+    if rstruct.has_results(doc):
+        models.append({"id": rstruct.MODEL_ID, "name": "Analysis results", "path": "", "visible": True, "opacity": 1.0, "edits": 0, "exists": True, "native": True, "analysis": True})
     return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": bim.status()}
 
 
@@ -240,12 +275,26 @@ def _native(doc, h: dict, mode: str, storey: str, kinds: str, upto: int = 0):
     return key, arrays, h["origin"] or [0.0, 0.0, 0.0]
 
 
+def _explode(arrays: dict, hb: dict, gap: float) -> dict:
+    if gap <= 0 or not len(arrays["tris"]):
+        return arrays
+    order = {s["id"]: i for i, s in enumerate(sorted(hb["storeys"], key=lambda s: s["elevation"]))}
+    v = arrays["verts"].astype(np.float64).copy()
+    t0 = list(arrays["tstart"]) + [len(arrays["tris"])]
+    for k, guid in enumerate(arrays["guids"]):
+        e = hb["elements"].get(str(guid))
+        lift = order.get(e["storey"], 0) * gap if e else 0.0
+        if lift:
+            v[np.unique(arrays["tris"][t0[k]:t0[k + 1]])] += (0.0, 0.0, lift)
+    return {**arrays, "verts": v}
+
+
 @router.get("/docs/{doc_id}/bim/models/{mid}/mesh")
-def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0) -> Response:
+def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> Response:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
             _key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
-            return federation.encode(arrays, origin)
+            return federation.encode(_explode(arrays, bmodel.header(doc.drawing), min(max(explode, 0.0), 1e5)), origin)
         if mid == "S":
             from app.routers import site as rsite
 
@@ -258,6 +307,10 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
             from app.routers import systems as rsystems
 
             return federation.encode(rsystems.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
+        if mid == "A":
+            from app.routers import structure as rstruct
+
+            return federation.encode(rstruct.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -268,10 +321,14 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/elements")
-def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0) -> dict:
+def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> dict:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
             key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
+            gap = min(max(explode, 0.0), 1e5)
+            if gap > 0:
+                arrays = _explode(arrays, bmodel.header(doc.drawing), gap)
+                key = "%s-x%g" % (key, gap)
             return {"model": mid, "key": key, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, origin)}
         if mid == "S":
             from app.routers import site as rsite
@@ -288,6 +345,11 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
 
             arrays = rsystems.arrays(doc)
             return {"model": mid, "key": "systems-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        if mid == "A":
+            from app.routers import structure as rstruct
+
+            arrays = rstruct.arrays(doc)
+            return {"model": mid, "key": "analysis-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -302,6 +364,8 @@ def tree(doc_id: str, mid: str) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "summary": {"counts": bservice.summary(hb)["counts"]}, **bservice.tree(hb)}
+        if mid in ("S", "C", "Y", "A"):
+            return {"model": mid, "summary": {"counts": {}}, "tree": [], "unplaced": [], "unplaced_count": 0}
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
         out = bim.call("tree", {"model": cur["handle"]})
@@ -455,6 +519,8 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
 @router.get("/docs/{doc_id}/bim/models/{mid}/georef")
 def georef(doc_id: str, mid: str) -> dict:
     def run(h, doc):
+        if mid in ("B", "S", "C", "Y", "A"):
+            return {"model": mid, "native": True}
         cur = federation.live(doc.id, store.model(h, mid))
         return bim.call("georef_read", {"model": cur["handle"]})
 
@@ -503,29 +569,47 @@ def bcf_open(doc_id: str, body: PathBody) -> dict:
     full =os.path.abspath(os.path.expanduser(body.path.strip()))
     if not full.lower().endswith((".bcf", ".bcfzip")) or not os.path.isfile(full):
         raise HTTPException(400, "Give the path of a .bcf or .bcfzip file.")
+    from app.review import bcf as BX
+
+    key = uuid.uuid4().hex
     try:
-        data = bim.call("bcf_read", {"path": full})
-    except bim.BimError as err:
-        raise HTTPException(503, str(err))
+        data = BX.read(full, _bcf_dir(key))
+    except (BX.BcfError, ValueError) as err:
+        raise HTTPException(400, str(err))
 
     def run(h, doc):
         o = h.get("origin") or [0.0, 0.0, 0.0]
         for t in data["topics"]:
             for vp in t.get("viewpoints") or []:
-                cam = vp.get("camera")
-                if cam and cam.get("position"):
-                    cam["position"] = [cam["position"][i] * 1000.0 - o[i] for i in range(3)]
+                _vp_frame(vp, o, True)
             t.setdefault("model", "")
-        h["bcf"] = {"path": full, "version": data["version"], "topics": data["topics"][:MAX_TOPICS]}
+        h["bcf"] = {"path": full, "version": data["version"], "project": data["project"], "files": data["files"], "store": key, "topics": data["topics"][:MAX_TOPICS]}
         return {"topics": len(h["bcf"]["topics"]), "version": data["version"]}
 
     return _edit(doc_id, "BCFOPEN", run)
 
 
+def _bcf_dir(key: str) -> str:
+    from app.core import config
+
+    d = os.path.join(str(config.data_dir()), "bcf", "".join(c for c in key if c.isalnum())[:40] or "none")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _vp_frame(vp: dict, o: list, inward: bool) -> None:
+    from app.review import bcf as BX
+
+    BX.frame(vp, o, inward)
+
+
 def _bcf(h: dict) -> dict:
     if not h.get("bcf"):
         h["bcf"] = {"path": "", "version": "3.0", "topics": []}
-    return h["bcf"]
+    b = h["bcf"]
+    if not b.get("store"):
+        b["store"] = uuid.uuid4().hex
+    return b
 
 
 @router.post("/docs/{doc_id}/bim/bcf/topics")
@@ -541,10 +625,13 @@ def bcf_add(doc_id: str, body: TopicBody) -> dict:
         if len(b["topics"]) >= MAX_TOPICS:
             raise BimStoreError("A project holds at most %d topics." % MAX_TOPICS)
         who = _author()
-        cam = body.camera or None
-        topic = {"guid": str(uuid.uuid4()), "title": title, "description": body.description[:4000], "status": body.status, "type": body.type, "author": who, "created": _now(), "assigned": "",
-                 "model": body.model, "comments": [{"author": who, "date": _now(), "text": body.comment[:4000]}] if body.comment.strip() else [],
-                 "viewpoints": [{"name": "viewpoint", "camera": cam, "selection": body.selection[:500], "clipping": []}] if (cam or body.selection) else []}
+        topic = {"guid": str(uuid.uuid4()), "title": title, "description": body.description[:4000], "status": body.status, "type": body.type, "author": who, "created": _now(),
+                 "assigned": body.assigned[:120], "priority": body.priority[:40], "labels": [x[:60] for x in body.labels[:40] if x.strip()], "due": body.due[:40], "stage": body.stage[:60],
+                 "links": [x[:500] for x in body.links[:20] if x.strip()], "related": [], "docs": [], "model": body.model, "comments": [], "viewpoints": []}
+        if body.camera or body.selection or body.hidden or body.snapshot:
+            topic["viewpoints"].append(_new_viewpoint(b, topic["guid"], body))
+        if body.comment.strip():
+            topic["comments"].append({"guid": str(uuid.uuid4()), "author": who, "date": _now(), "text": body.comment[:4000], "viewpoint": topic["viewpoints"][0]["guid"] if topic["viewpoints"] else ""})
         b["topics"].append(topic)
         return topic
 
@@ -553,19 +640,35 @@ def bcf_add(doc_id: str, body: TopicBody) -> dict:
 
 @router.patch("/docs/{doc_id}/bim/bcf/topics/{guid}")
 def bcf_edit(doc_id: str, guid: str, body: TopicEdit) -> dict:
-    if body.status is not None and body.status not in BCF_STATUS:
-        raise HTTPException(400, "A topic status is one of %s." % ", ".join(BCF_STATUS))
-
     def run(h, doc):
-        topic = next((t for t in _bcf(h)["topics"] if t["guid"] == guid), None)
+        b = _bcf(h)
+        topic = next((t for t in b["topics"] if t["guid"] == guid), None)
         if topic is None:
             raise KeyError("No topic %s." % guid)
         if body.status is not None:
+            known = set(BCF_STATUS) | {t.get("status") for t in b["topics"] if t.get("status")}
+            if body.status not in known:
+                raise BimStoreError("A topic status is one of %s." % ", ".join(sorted(known)))
             topic["status"] = body.status
         if body.title is not None and body.title.strip():
             topic["title"] = body.title.strip()[:200]
+        for k, n in (("description", 4000), ("priority", 40), ("due", 40), ("assigned", 120), ("stage", 60), ("type", 40)):
+            v = getattr(body, k)
+            if v is not None:
+                topic[k] = v.strip()[:n]
+        if body.labels is not None:
+            topic["labels"] = [x.strip()[:60] for x in body.labels[:40] if x.strip()]
+        if body.links is not None:
+            topic["links"] = [x.strip()[:500] for x in body.links[:20] if x.strip()]
+        if body.related is not None:
+            mine = {t["guid"] for t in b["topics"]}
+            topic["related"] = [g for g in body.related[:50] if g in mine and g != guid]
         if body.comment.strip():
-            topic["comments"].append({"author": _author(), "date": _now(), "text": body.comment.strip()[:4000]})
+            c = {"guid": str(uuid.uuid4()), "author": _author(), "date": _now(), "text": body.comment.strip()[:4000], "viewpoint": ""}
+            if body.reply_to:
+                c["reply_to"] = body.reply_to[:40]
+            topic.setdefault("comments", []).append(c)
+        topic["modified"], topic["modified_author"] = _now(), _author()
         return topic
 
     return _edit(doc_id, "BCFEDIT", run)
@@ -575,21 +678,176 @@ def bcf_edit(doc_id: str, guid: str, body: TopicEdit) -> dict:
 def bcf_save(doc_id: str, body: PathBody) -> dict:
     def run(h, doc):
         b = _bcf(h)
+        from app.review import bcf as BX
+
         target = checked(body.path or b.get("path") or "", (".bcf", ".bcfzip"), ".bcf")
         _guard(target)
+        o = h.get("origin") or [0.0, 0.0, 0.0]
         topics = []
-        for t in b["topics"]:
-            vp = (t.get("viewpoints") or [{}])[0] if t.get("viewpoints") else {}
-            cam = dict(vp.get("camera") or {})
-            if cam.get("position") and h.get("origin"):
-                o = h["origin"]
-                cam["position"] = [(cam["position"][i] + o[i]) / 1000.0 for i in range(3)]
-            elif cam.get("position"):
-                cam["position"] = [v / 1000.0 for v in cam["position"]]
-            topics.append({"title": t["title"], "description": t.get("description", ""), "type": t.get("type") or "Issue", "status": t.get("status") or "Open", "author": t.get("author") or _author(),
-                           "comments": [{"author": c.get("author"), "text": c.get("text")} for c in t.get("comments", [])], "selection": vp.get("selection") or [], "camera": cam or None})
-        out = bim.call("bcf_write", {"path": target, "version": body.version or "3.0", "project": "FormCAD", "topics": topics, "author": _author()})
+        for t in copy.deepcopy(b["topics"]):
+            for vp in t.get("viewpoints") or []:
+                _vp_frame(vp, o, False)
+            topics.append(t)
+        try:
+            out = BX.write(target, topics, body.version or "3.0", b.get("project") or {"name": "FormCAD"}, _bcf_dir(b["store"]), b.get("files") or [])
+        except BX.BcfError as err:
+            raise BimStoreError(str(err))
         b["path"] = target
         return out
 
     return _edit(doc_id, "BCFSAVE", run, undoable=False)
+
+
+def _new_viewpoint(b: dict, tguid: str, body) -> dict:
+    vg = str(uuid.uuid4())
+    comp = lambda g: {"ifc": str(g)[:40], "system": "FormCAD"}
+    sel = [comp(g) for g in (body.selection or [])[:500]]
+    C = {"selection": sel, "exceptions": [], "default_visibility": None, "hints": None, "coloring": [], "extra": []}
+    if getattr(body, "isolate", False) and sel:
+        C["default_visibility"], C["exceptions"] = False, [comp(g) for g in body.selection[:5000]]
+    elif getattr(body, "hidden", None):
+        C["default_visibility"], C["exceptions"] = True, [comp(g) for g in body.hidden[:5000]]
+    for colour, guids in (getattr(body, "colours", None) or {}).items():
+        c = str(colour).lstrip("#").upper()
+        if len(c) not in (6, 8) or any(ch not in "0123456789ABCDEF" for ch in c):
+            raise BimStoreError("A colour is six or eight hexadecimal digits (RRGGBB or AARRGGBB).")
+        C["coloring"].append({"color": c, "components": [comp(g) for g in guids[:5000]]})
+    cam = dict(body.camera) if body.camera else None
+    if cam:
+        cam.setdefault("kind", "perspective")
+    vp = {"guid": vg, "camera": cam, "components": C, "selection": [c["ifc"] for c in sel], "lines": [], "bitmaps": [], "extra": [],
+          "clipping": [{"location": [float(x) for x in c["location"]], "direction": [float(x) for x in c["direction"]]} for c in (getattr(body, "clipping", None) or [])[:6]]}
+    snap = getattr(body, "snapshot", "") or ""
+    if snap:
+        raw = snap.split(",", 1)[1] if snap.startswith("data:") else snap
+        try:
+            png = base64.b64decode(raw, validate=True)
+        except ValueError:
+            raise BimStoreError("A snapshot is a base64 PNG image.")
+        if not png.startswith(b"\x89PNG") or len(png) > 10 * 1024 * 1024:
+            raise BimStoreError("A snapshot is a PNG image of at most 10 MB.")
+        name = "snapshot-%s.png" % vg
+        folder = os.path.join(_bcf_dir(b["store"]), tguid)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name), "wb") as fh:
+            fh.write(png)
+        b.setdefault("files", []).append(tguid + "/" + name)
+        vp["snapshot"] = name
+    return vp
+
+
+class ViewpointBody(BaseModel):
+    selection: list[str] = []
+    camera: Optional[dict] = None
+    hidden: list[str] = []
+    isolate: bool = False
+    colours: dict[str, list[str]] = {}
+    clipping: list[dict] = []
+    snapshot: str = ""
+    comment: str = ""
+
+
+@router.post("/docs/{doc_id}/bim/bcf/topics/{guid}/viewpoints")
+def bcf_viewpoint(doc_id: str, guid: str, body: ViewpointBody) -> dict:
+    def run(h, doc):
+        b = _bcf(h)
+        topic = next((t for t in b["topics"] if t["guid"] == guid), None)
+        if topic is None:
+            raise KeyError("No topic %s." % guid)
+        if len(topic.get("viewpoints") or []) >= 50:
+            raise BimStoreError("A topic holds at most 50 viewpoints.")
+        vp = _new_viewpoint(b, topic.get("folder") or guid, body)
+        topic.setdefault("viewpoints", []).append(vp)
+        if body.comment.strip():
+            topic.setdefault("comments", []).append({"guid": str(uuid.uuid4()), "author": _author(), "date": _now(), "text": body.comment.strip()[:4000], "viewpoint": vp["guid"]})
+        topic["modified"], topic["modified_author"] = _now(), _author()
+        return vp
+
+    return _edit(doc_id, "BCFVIEW", run)
+
+
+@router.get("/docs/{doc_id}/bim/bcf/topics/{guid}/snapshot")
+def bcf_snapshot(doc_id: str, guid: str, viewpoint: str = "") -> Response:
+    def run(h, doc):
+        b = h.get("bcf") or {}
+        topic = next((t for t in b.get("topics") or [] if t["guid"] == guid), None)
+        if topic is None:
+            raise KeyError("No topic %s." % guid)
+        vps = [v for v in topic.get("viewpoints") or [] if v.get("snapshot") and (not viewpoint or v.get("guid") == viewpoint)]
+        if not vps or not b.get("store"):
+            raise KeyError("This topic has no snapshot.")
+        path = os.path.join(_bcf_dir(b["store"]), topic.get("folder") or guid, os.path.basename(vps[0]["snapshot"]))
+        if not os.path.isfile(path):
+            raise KeyError("The snapshot file is missing.")
+        with open(path, "rb") as fh:
+            return fh.read()
+
+    data = _read(doc_id, run)
+    return Response(data, media_type="image/png" if data[:4] == b"\x89PNG" else "image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+class BcfServerBody(BaseModel):
+    url: str
+    project: str = ""
+    token: str = ""
+
+
+def _api(fn):
+    from app.review import bcfapi as API
+
+    try:
+        return fn()
+    except API.ApiError as err:
+        raise HTTPException(err.status if err.status in (400, 401, 404) else 502, str(err))
+
+
+@router.post("/bim/bcf/server/projects")
+def bcf_server_projects(body: BcfServerBody) -> dict:
+    from app.review import bcfapi as API
+
+    if not body.token.strip():
+        raise HTTPException(400, "Give the access token the BCF server gave you.")
+    return _api(lambda: {"projects": API.projects(body.url.strip(), body.token.strip())})
+
+
+@router.post("/docs/{doc_id}/bim/bcf/server/connect")
+def bcf_server_connect(doc_id: str, body: BcfServerBody) -> dict:
+    from app.review import bcfapi as API
+
+    if not body.token.strip() or not body.project.strip():
+        raise HTTPException(400, "Give the project id and the access token the BCF server gave you.")
+    return _api(lambda: _edit(doc_id, "BCFSERVER", lambda h, doc: API.connect(_bcf(h), body.url.strip(), body.project.strip(), body.token.strip()), undoable=False))
+
+
+@router.post("/docs/{doc_id}/bim/bcf/server/{action}")
+def bcf_server_sync(doc_id: str, action: str) -> dict:
+    from app.review import bcfapi as API
+
+    if action not in ("pull", "push", "disconnect"):
+        raise HTTPException(404, "A BCF server action is pull, push or disconnect.")
+
+    def run(h, doc):
+        b = _bcf(h)
+        if action == "disconnect":
+            b.pop("server", None)
+            return {"connected": False}
+        o = h.get("origin") or [0.0, 0.0, 0.0]
+        return (API.pull if action == "pull" else API.push)(b, o, _bcf_dir(b["store"]))
+
+    return _api(lambda: _edit(doc_id, "BCFSYNC", run, undoable=False))
+
+
+@router.delete("/docs/{doc_id}/bim/bcf/topics/{guid}")
+def bcf_delete(doc_id: str, guid: str) -> dict:
+    def run(h, doc):
+        b = _bcf(h)
+        n = len(b["topics"])
+        b["topics"] = [t for t in b["topics"] if t["guid"] != guid]
+        if len(b["topics"]) == n:
+            raise KeyError("No topic %s." % guid)
+        for t in b["topics"]:
+            if guid in (t.get("related") or []):
+                t["related"] = [g for g in t["related"] if g != guid]
+        return {"removed": guid}
+
+    return _edit(doc_id, "BCFDEL", run)

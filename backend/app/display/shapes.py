@@ -1,6 +1,7 @@
 import math
 
 from app.display import flatten
+from app.doc import fields
 from app.doc import geom as G
 from app.text import fonts, mtext, single
 
@@ -250,7 +251,8 @@ def text(e, ctx):
     obl = float(e.oblique or 0.0) + float(rec.get("oblique", 0.0) or 0.0)
     pos = xy(e.position)
     ap = xy(e.align_point) if e.align_point else None
-    laid = single.layout(fs, e.text or "", height, wf, obl, bool(rec.get("backwards")), bool(rec.get("upside_down")), int(e.halign), int(e.valign), pos, ap, float(e.rotation), bool(ctx.textfill), bool(rec.get("vertical")))
+    shown = fields.expand(e.text or "", getattr(ctx, "doc", None))
+    laid = single.layout(fs, shown, height, wf, obl, bool(rec.get("backwards")), bool(rec.get("upside_down")), int(e.halign), int(e.valign), pos, ap, float(e.rotation), bool(ctx.textfill), bool(rec.get("vertical")))
     return _laid_result(laid, e, ctx)
 
 
@@ -259,7 +261,7 @@ def mtext_kind(e, ctx):
     rec, fs = fontset(ctx, e.style)
     height = float(rec.get("height") or 0.0) or float(e.height)
     pos = xy(e.position)
-    laid = mtext.layout(fs, e.contents or "", height, float(e.width or 0.0), int(e.attachment or 1), float(e.rotation), pos, float(e.line_spacing or 1.0), int(e.line_spacing_style or 1), e.columns or {}, float(rec.get("width_factor", 1.0) or 1.0), float(rec.get("oblique", 0.0) or 0.0), bool(ctx.textfill), fs.desc)
+    laid = mtext.layout(fs, fields.expand(e.contents or "", getattr(ctx, "doc", None)), height, float(e.width or 0.0), int(e.attachment or 1), float(e.rotation), pos, float(e.line_spacing or 1.0), int(e.line_spacing_style or 1), e.columns or {}, float(rec.get("width_factor", 1.0) or 1.0), float(rec.get("oblique", 0.0) or 0.0), bool(ctx.textfill), fs.desc)
     return _laid_result(laid, e, ctx)
 
 

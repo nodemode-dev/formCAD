@@ -1,0 +1,89 @@
+{
+ "id": "sinumerik",
+ "name": "Sinumerik-style mill (ISO words)",
+ "version": 1,
+ "extension": ".mpf",
+ "description": "Mill program in Sinumerik-style syntax with ISO path words: semicolon comments, T and M6 tool change with D1, G54 to G57 work offsets, drilling cycles written out as moves. Written from public descriptions of the dialect; check it on your machine before cutting.",
+ "caps": {
+  "arcs": true,
+  "helix": true,
+  "cycles": [],
+  "cutter_comp": true,
+  "tool_length": false,
+  "tool_change": true,
+  "wcs": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "rotary": false,
+  "planes": true,
+  "line_numbers": false,
+  "feed_modal": true,
+  "laser": false
+ },
+ "number": {
+  "decimals": 3,
+  "arc_decimals": 4,
+  "trim": true
+ },
+ "axes": {
+  "x": "X",
+  "y": "Y",
+  "z": "Z",
+  "a": "A",
+  "b": "B",
+  "c": "C"
+ },
+ "wcs_codes": [
+  "G54",
+  "G55",
+  "G56",
+  "G57"
+ ],
+ "units_codes": {
+  "mm": "G71",
+  "in": "G70"
+ },
+ "templates": {
+  "header": [
+   "; {program}",
+   "[; Generated {date}]",
+   "G17 G40 G90 G94 {units_code}"
+  ],
+  "footer": [
+   "M5",
+   "M9",
+   "G0 SUPA Z0",
+   "M30"
+  ],
+  "tool_change": [
+   "M5",
+   "G0 SUPA Z0",
+   "T{tool} M6",
+   "D1"
+  ],
+  "spindle_cw": "S{rpm} M3",
+  "spindle_ccw": "S{rpm} M4",
+  "spindle_off": "M5",
+  "coolant_flood": "M8",
+  "coolant_mist": "M7",
+  "coolant_off": "M9",
+  "rapid": "G0 {pos}",
+  "feed": "G1 {pos}[ F{f}]",
+  "arc_cw": "G2 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
+  "arc_ccw": "G3 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
+  "dwell": "G4 P{seconds}",
+  "wcs": "{code}",
+  "comp_left": "G41",
+  "comp_right": "G42",
+  "comp_off": "G40",
+  "comment": "; {text}",
+  "stop_optional": "M1",
+  "stop_hard": "M0",
+  "plane_xy": "G17",
+  "plane_zx": "G18",
+  "plane_yz": "G19"
+ }
+}

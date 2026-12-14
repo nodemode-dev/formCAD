@@ -15,7 +15,7 @@ export interface Capabilities {
 export interface CommandMeta { name: string; aliases: string[]; group: string; label: string; description: string; menu: string }
 export interface SysVar { name: string; value: unknown; type: string; scope: string; readonly: boolean; description: string; default?: unknown; range?: string; profile?: boolean }
 
-export interface DocSummary { id: string; name: string; path: string | null; modified: string; rev: number; kind: string; created?: number | string; dirty: boolean; untitled?: boolean; entities?: number; metric?: boolean; space?: string; tab?: string; viewport?: number; maximized?: number }
+export interface DocSummary { id: string; name: string; path: string | null; modified: string; rev: number; kind: string; created?: number | string; dirty: boolean; untitled?: boolean; entities?: number; metric?: boolean; space?: string; tab?: string; viewport?: number; maximized?: number; in_context?: { host: string; cid: string; label: string; host_name: string } | null }
 export interface DocCreate { name?: string; template?: string }
 
 export interface PromptOption { key: string; label: string }

@@ -10,7 +10,7 @@ const POINTS: FileKind[] = [{ name: 'Point file', extensions: ['csv', 'txt', 'xy
 const LANDXML: FileKind[] = [{ name: 'LandXML 1.2', extensions: ['xml'] }];
 const IFCX: FileKind[] = [{ name: 'IFC 4.3 site', extensions: ['ifc'] }];
 
-function lines(label: string, value: string, rows: number): { el: HTMLElement; get(): string; set(v: string): void } {
+export function lines(label: string, value: string, rows: number): { el: HTMLElement; get(): string; set(v: string): void } {
   const root = el(`<label class="cv-field bim-lines-field"><span></span><textarea class="cv-input bim-lines" rows="${rows}" spellcheck="false"></textarea></label>`);
   setText(root.querySelector('span') as HTMLElement, t(label));
   const area = root.querySelector('textarea') as HTMLTextAreaElement;
@@ -207,7 +207,74 @@ export function sitePanel(): DockPanel {
       }), 'primary')), xrep.el);
 
       const help = note(t('Coordinates are in millimetres in the project frame. The site shows in the 3D view as the Site model.'));
-      body.append(help.el, sb.root, ab.root, gb.root, nb.root, rb.root, xb.root);
+      const rd = section('Roads and drainage');
+      const rdRep = reportBox(3);
+      const rdAl = textField('Alignment id', '');
+      const rdSpeed = numberCtl('Design speed (km/h)', 80);
+      const rdRain = numberCtl('Rainfall intensity (mm/h)', 50);
+      const rdShow = (lines: string[], bad = false): void => rdRep.set(lines, bad);
+      rd.body.append(rdAl.el, rdSpeed.el, buttons(button('Check the alignment', () => void bim.siteCall<Json>('POST', `alignments/${encodeURIComponent(rdAl.get())}/check`, { speed: rdSpeed.get() ?? 80 }).then((r) => {
+        if (!r) return;
+        const issues = (r.issues ?? []) as Json[];
+        rdShow([`${t('Minimum radius')} ${r.min_radius_m} m`, ...(issues.length ? issues.slice(0, 2).map((i) => String(i.detail)) : [t('Radii, spirals and grades meet the design speed.')])], issues.length > 0);
+      }))), rdRain.el, buttons(button('Design the drainage network', () => void bim.siteCall<Json>('POST', 'network/design', { intensity: rdRain.get() ?? 50 }).then((r) => {
+        const rows = ((r?.result as Json | undefined)?.pipes ?? []) as Json[];
+        if (r) rdShow(rows.length ? rows.slice(-3).map((p) => `${p.pipe}: ${p.flow_l_s} l/s, ${p.diameter} mm at ${p.slope_percent} %, ${p.velocity_m_s} m/s`) : [t('No pipes to design.')]);
+      }))), rdRep.el);
+
+      const tg = section('Terrain and grading');
+      const tgRep = reportBox(3);
+      const tgSurf = textField('Surface id (empty for the first)', '');
+      const tgOp = selectCtl('Surface edit', [['raise', 'Raise points inside'], ['lower', 'Lower points inside'], ['set_z', 'Set points inside to a level'], ['delete_points', 'Delete points inside'], ['add_points', 'Add points'], ['add_breakline', 'Add a breakline'], ['boundary', 'Set the outer boundary'], ['hide', 'Add a hide boundary']]);
+      const tgPts = lines('Outline or points (x, y or x, y, z per line)', '', 3);
+      const tgBy = numberCtl('By or to (mm)', 500);
+      const tgFeat = lines('Feature line (x, y, z per line)', '0, 0, 10000\n20000, 0, 10000\n20000, 20000, 10000\n0, 20000, 10000', 4);
+      const tgClosed = checkCtl('Closed', true);
+      const tgCut = numberCtl('Cut slope (horizontal to 1)', 2);
+      const tgFill = numberCtl('Fill slope (horizontal to 1)', 3);
+      const tgId = textField('Grading, pad or corridor id', '');
+      const sid = (): string => tgSurf.get().trim() || String(((bim.site?.surfaces ?? []) as Json[])[0]?.id ?? '');
+      const vol = (v: Json): string => `${t('Cut')} ${v.cut_m3} m³ · ${t('Fill')} ${v.fill_m3} m³ · ${t('Net')} ${v.net_m3} m³`;
+      const editSurface = (): void => {
+        const op = tgOp.get();
+        const p = pairs(tgPts.get());
+        const by = tgBy.get() ?? 0;
+        const payload: Json = op === 'boundary' || op === 'hide' ? { op: 'boundary', kind: op === 'hide' ? 'hide' : 'outer', points: p }
+          : op === 'add_points' || op === 'add_breakline' ? { op, points: p }
+          : op === 'set_z' ? { op, inside: p, z: by } : { op, inside: p, by };
+        void bim.siteCall<Json>('POST', `surfaces/${encodeURIComponent(sid())}/edit`, payload).then((r) => {
+          if (!r) return;
+          const s = r.result as Json;
+          tgRep.set([`${s.id}: ${Number(s.points).toLocaleString()} ${t('points')}, ${Number(s.triangles).toLocaleString()} ${t('triangles')}`, Number(s.unrecovered) ? `${s.unrecovered} ${t('breakline segments could not be kept')}` : t('Every breakline is a triangle edge.')], Number(s.unrecovered) > 0);
+        });
+      };
+      const grade = (): void => void bim.siteCall<Json>('POST', 'gradings', { feature: pairs(tgFeat.get()), closed: tgClosed.get(), cut_slope: tgCut.get() ?? 2, fill_slope: tgFill.get() ?? 3, surface: tgSurf.get().trim() }).then((r) => {
+        if (!r) return;
+        const g = r.result as Json;
+        tgId.set(String(g.id));
+        const fails = (g.fails ?? []) as Json[];
+        tgRep.set([`${g.id} · ${vol(g)}`, `${t('Graded area')} ${g.area_m2} m²`, ...(fails.length ? [`${fails.length} ${t('corners did not reach daylight')}: ${fails[0].why}`] : [])], fails.length > 0);
+      });
+      const balance = (): void => {
+        const id = tgId.get().trim();
+        const path = id.startsWith('G') ? `pads/${encodeURIComponent(id)}/balance` : `gradings/${encodeURIComponent(id)}/balance`;
+        void bim.siteCall<Json>('POST', path, { target: 0 }).then((r) => {
+          if (!r) return;
+          const g = r.result as Json;
+          tgRep.set(id.startsWith('G') ? [`${t('Pad level')} ${(Number(g.z) / 1000).toFixed(3)} m`, vol(g.volumes as Json)] : [`${t('Moved')} ${(Number(g.shift_mm) / 1000).toFixed(3)} m`, vol(g)]);
+        });
+      };
+      const paste = (): void => void bim.siteCall<Json>('POST', `gradings/${encodeURIComponent(tgId.get().trim())}/paste`, { name: 'Finished ground' }).then((r) => {
+        if (r) { const s = r.result as Json; tgRep.set([`${s.id} ${s.name}: ${Number(s.triangles).toLocaleString()} ${t('triangles')}`]); }
+      });
+      const haul = (): void => void bim.siteGet<Json>(`corridors/${encodeURIComponent(tgId.get().trim())}/masshaul`).then((r) => {
+        if (!r) return;
+        const rows = (r.rows ?? []) as Json[];
+        tgRep.set([`${t('Final ordinate')} ${r.final_m3} m³ · ${t(String(r.balance))}`, `${t('Peak')} ${r.peak_m3} m³ · ${t('Trough')} ${r.trough_m3} m³`, rows.slice(0, 6).map((x) => `${(Number(x.sta) / 1000).toFixed(0)}: ${Math.round(Number(x.ordinate_m3))}`).join(' · ')]);
+      });
+      tg.body.append(tgSurf.el, tgOp.el, tgPts.el, tgBy.el, buttons(button('Edit surface', editSurface)), tgFeat.el, tgClosed.el, tgCut.el, tgFill.el,
+        buttons(button('Grade to daylight', grade, 'primary')), tgId.el, buttons(button('Balance cut and fill', balance), button('Make finished ground', paste), button('Mass haul', haul)), tgRep.el);
+      body.append(help.el, sb.root, ab.root, gb.root, nb.root, rd.root, tg.root, rb.root, xb.root);
 
       let sig = '';
       const paint = (): void => {

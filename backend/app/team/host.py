@@ -8,7 +8,7 @@ _state = {"server": None, "thread": None, "info": None}
 _lock = threading.Lock()
 
 
-def start(project: str, host: str = "127.0.0.1", port: int = 8295) -> dict:
+def start(project: str, host: str = "127.0.0.1", port: int = 8295, tls=None) -> dict:
     import uvicorn
 
     from app.core import config
@@ -28,10 +28,21 @@ def start(project: str, host: str = "127.0.0.1", port: int = 8295) -> dict:
         folder = Path(str(config.data_dir())) / "team"
         folder.mkdir(parents=True, exist_ok=True)
         token = secrets.token_urlsafe(24)
-        server = uvicorn.Server(uvicorn.Config(make_app(Project(folder / ("%s.json" % project)), token), host=host, port=int(port), log_level="warning"))
+        secure = (host not in ("127.0.0.1", "::1")) if tls is None else bool(tls)
+        extra, fp = {}, ""
+        if secure:
+            from app.team import tls as T
+
+            got = T.ensure(folder / "tls", host)
+            extra = {"ssl_certfile": got["cert"], "ssl_keyfile": got["key"]}
+            fp = got["fingerprint"]
+        server = uvicorn.Server(uvicorn.Config(make_app(Project(folder / ("%s.json" % project)), token), host=host, port=int(port), log_level="warning", **extra))
         t = threading.Thread(target=server.run, name="team-host", daemon=True)
         t.start()
-        info = {"project": project, "url": "http://%s:%d" % (host, int(port)), "local": "http://127.0.0.1:%d" % int(port) if host in ("0.0.0.0", "::") else "http://%s:%d" % (host, int(port))}
+        scheme = "https" if secure else "http"
+        shown = "[%s]" % host if ":" in host else host
+        info = {"project": project, "url": "%s://%s:%d" % (scheme, shown, int(port)), "local": "%s://127.0.0.1:%d" % (scheme, int(port)) if host in ("0.0.0.0", "::") else "%s://%s:%d" % (scheme, shown, int(port)),
+                "secure": secure, "fingerprint": fp}
         _state.update(server=server, thread=t, info=info)
         return {**info, "token": token}
 

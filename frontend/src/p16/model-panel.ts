@@ -3,8 +3,14 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, IFC_SAVE, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
+import { currentCamera, type FlyKey, play, record } from './flythrough';
+import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { tools } from './tools';
+import { docUrl, req, text } from '../u8/net';
+import type { FileKind } from '../ui/file-dialogs';
+
+const VIDEO: FileKind[] = [{ name: 'Video', extensions: ['mp4', 'webm'] }];
 
 const KIND_LABEL: Record<string, string> = { wall: 'Walls', slab: 'Slabs', roof: 'Roofs', column: 'Columns', beam: 'Beams', stair: 'Stairs', railing: 'Railings', curtain: 'Curtain walls', door: 'Doors', window: 'Windows', space: 'Spaces', mass: 'Masses', object: 'Objects', freeform: 'Freeform' };
 
@@ -30,6 +36,10 @@ export function modelPanel(): DockPanel {
       const slist = el('<div class="bim-list bim-storeys" role="list"></div>');
       const sname = textField('New storey name', '');
       const sheight = numberCtl('Height (mm)', 3000);
+      const exp = el<HTMLInputElement>('<input class="bim-range" type="range" min="0" max="8000" step="250" value="0" aria-label="Explode storeys">');
+      const expNote = note(t('Storeys together'));
+      exp.addEventListener('input', () => { bim.explode = Number(exp.value); expNote.set(bim.explode ? `${t('Storeys apart by')} ${bim.explode} mm` : t('Storeys together')); bim.emit(); });
+      st.body.append(exp, expNote.el);
       st.body.append(slist, sname.el, sheight.el, buttons(button('Add storey', () => void bim.build('POST', 'storeys', { name: sname.get(), height: sheight.get() ?? 3000 }).then((r) => { if (r) sname.set(''); }), 'primary'),
         button('Spaces from walls', () => void bim.build('POST', 'spaces', { storey: tools.activeStorey() }))));
       const renderStoreys = keyedList<Json>(slist, () => {
@@ -55,16 +65,52 @@ export function modelPanel(): DockPanel {
       const ginfo = readout('Grid');
       gr.body.append(ginfo.el, gaxis.el, gname.el, goff.el, buttons(button('Add grid line', () => void bim.build('POST', 'grids', { axis: gaxis.get(), name: gname.get(), offset: goff.get() ?? 0 }))));
 
+      const au = section('Shape and grid tools');
+      const arep = reportBox(2);
+      const fkind = selectCtl('Free grid', [['line', 'Skewed line'], ['arc', 'Arc'], ['ray', 'Radial line']]);
+      const fname = textField('Label', '');
+      const fpts = textField('Points or centre (x,y; x,y)', '');
+      const fnum = numberCtl('Radius or angle', 0);
+      const fa0 = numberCtl('Arc from (deg)', 0);
+      const fa1 = numberCtl('Arc to (deg)', 90);
+      const addFree = (): void => {
+        const p = pts(fpts.get());
+        const k = fkind.get();
+        const body: Json = { kind: k, name: fname.get() };
+        if (k === 'line') Object.assign(body, { start: p[0], end: p[1] });
+        else if (k === 'arc') Object.assign(body, { center: p[0], radius: fnum.get() ?? 0, a0: fa0.get() ?? 0, a1: fa1.get() ?? 90 });
+        else Object.assign(body, { center: p[0], angle: fnum.get() ?? 0 });
+        void bim.build('POST', 'grids/free', body);
+      };
+      const mgrid = textField('Grid to move', '');
+      const mkey = selectCtl('Change', [['offset', 'Offset'], ['radius', 'Radius'], ['angle', 'Angle']]);
+      const mval = numberCtl('New value', 0);
+      const bgrids = textField('Bind picked to grids (A,1)', '');
+      const face = selectCtl('Push or pull face', [['top', 'Top'], ['bottom', 'Bottom'], ['start', 'Start'], ['end', 'End'], ['left', 'Left side'], ['right', 'Right side'], ['edge0', 'Edge 1'], ['edge1', 'Edge 2'], ['edge2', 'Edge 3'], ['edge3', 'Edge 4']]);
+      const dist = numberCtl('Distance (mm)', 500);
+      const cstoreys = textField('Copy picked to storeys (L1,L2)', '');
+      const picked = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
+      const say = (r: Json | null, line: (x: Json) => string): void => { if (r) arep.set([line(r.result as Json)]); };
+      au.body.append(fkind.el, fname.el, fpts.el, fnum.el, fa0.el, fa1.el, buttons(button('Add free grid', addFree)),
+        mgrid.el, mkey.el, mval.el, buttons(button('Move grid', () => void bim.build<Json>('POST', `grids/${encodeURIComponent(mgrid.get())}/move`, { [mkey.get()]: mval.get() ?? 0 }).then((r) => say(r, (x) => `${t('Moved with the grid')}: ${((x.moved ?? []) as string[]).join(', ') || t('none')}`)))),
+        bgrids.el, buttons(button('Bind picked element', () => void bim.build<Json>('POST', 'grids/bind', { elements: [picked()], grids: bgrids.get().split(',').map((s) => s.trim()).filter(Boolean) }).then((r) => say(r, () => t('The element now follows those grid lines.'))))),
+        face.el, dist.el, buttons(button('Push or pull picked', () => void bim.build('POST', 'pushpull', { element: picked(), face: face.get(), distance: dist.get() ?? 0 }))),
+        buttons(button('Insert storey above', () => void bim.build('POST', 'storeys/insert', { ref: tools.activeStorey(), where: 'above', height: 3000 })), button('Insert storey below', () => void bim.build('POST', 'storeys/insert', { ref: tools.activeStorey(), where: 'below', height: 3000 }))),
+        cstoreys.el, buttons(button('Copy picked to storeys', () => void bim.build<Json>('POST', 'copy-to-storeys', { elements: [picked()], storeys: cstoreys.get().split(',').map((s) => s.trim()).filter(Boolean) }).then((r) => say(r, (x) => `${t('Copied')}: ${(x as unknown as string[]).join(', ')}`)))),
+        arep.el);
+
       const more = section('More elements');
       const kind = selectCtl('Element', [['stair', 'Stair'], ['curtain', 'Curtain wall'], ['beam', 'Beam'], ['railing', 'Railing']]);
       const where = textField('Points (x,y; x,y)', '');
       const extra = numberCtl('Direction or height (deg or mm)', 0);
-      more.body.append(kind.el, where.el, extra.el, buttons(button('Add', () => {
+      const stairShape = selectCtl('Stair shape', [['straight', 'Straight'], ['l', 'Quarter turn'], ['u', 'Half turn'], ['spiral', 'Spiral']]);
+      const stairTurn = selectCtl('Turn', [['left', 'Left'], ['right', 'Right']]);
+      more.body.append(kind.el, where.el, extra.el, stairShape.el, stairTurn.el, buttons(button('Add', () => {
         const p = pts(where.get());
         const storey = tools.activeStorey();
         const k = kind.get();
         const body: Json = { kind: k, storey };
-        if (k === 'stair') Object.assign(body, { start: p[0], direction: extra.get() ?? 0 });
+        if (k === 'stair') Object.assign(body, { start: p[0], direction: extra.get() ?? 0, shape: stairShape.get(), turn: stairTurn.get() });
         else if (k === 'railing') Object.assign(body, { path: p });
         else Object.assign(body, { start: p[0], end: p[1] }, k === 'beam' && extra.get() ? { z: extra.get() } : {});
         void bim.build('POST', 'elements', body);
@@ -99,12 +145,125 @@ export function modelPanel(): DockPanel {
         rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
       }), 'primary')), rep.el);
 
-      body.append(tl.root, st.root, gr.root, more.root, mass.root, vis.root, ex.root);
+      const maps = section('Exchange mappings');
+      const mapName = textField('Mapping name', '');
+      const mapClasses = textField('IFC class per kind (wall=IfcWall.SOLIDWALL; ...)', '');
+      const mapRename = textField('Property renames (Pset_A.Name=Pset_B.Name; ...)', '');
+      const mapNote = note('');
+      const pairs = (text: string): string[][] => text.split(';').map((x) => x.split('=').map((s) => s.trim())).filter((x) => x.length === 2 && x[0] && x[1]);
+      const loadMaps = async (pick: boolean): Promise<void> => {
+        if (!bim.docId) return;
+        const r = await req<Json>('GET', docUrl(bim.docId, 'building/mappings')).catch(() => null);
+        if (!r) return;
+        const all = (r.mappings ?? {}) as Record<string, Json>;
+        mapNote.set(Object.keys(all).length ? `${t('Mappings')}: ${Object.keys(all).join(', ')}` : t('No mappings yet.'));
+        const m = pick ? all[mapName.get()] : undefined;
+        if (!m) return;
+        const classes = (m.classes ?? {}) as Record<string, string>;
+        const pre = (m.predefined ?? {}) as Record<string, string>;
+        mapClasses.set(Object.keys({ ...classes, ...pre }).map((k) => `${k}=${classes[k] ?? ''}${pre[k] ? `.${pre[k]}` : ''}`).join('; '));
+        mapRename.set(Object.entries((m.rename ?? {}) as Record<string, string>).map(([a, b]) => `${a}=${b}`).join('; '));
+      };
+      maps.body.append(mapName.el, mapClasses.el, mapRename.el, mapNote.el, buttons(
+        button('Load', () => void loadMaps(true)),
+        button('Save', () => {
+          const classes: Record<string, string> = {};
+          const predefined: Record<string, string> = {};
+          for (const [k, v] of pairs(mapClasses.get())) {
+            const [cls, pre] = v.split('.');
+            if (cls) classes[k] = cls;
+            if (pre) predefined[k] = pre;
+          }
+          const rename = Object.fromEntries(pairs(mapRename.get()));
+          void bim.build('POST', `mappings/${encodeURIComponent(mapName.get())}`, { classes, predefined, rename }).then(() => loadMaps(false));
+        }, 'primary'),
+        button('Remove', () => void bim.build('DELETE', `mappings/${encodeURIComponent(mapName.get())}`).then(() => loadMaps(false)))));
+      let mapDoc = '';
+      bim.onChange(() => { if (bim.docId !== mapDoc) { mapDoc = bim.docId; void loadMaps(false); } });
+
+      const fly = section('Fly-through');
+      const gapS = numberCtl('Seconds to the next view', 3);
+      const fps = selectCtl('Frames per second', [['30', '30'], ['24', '24'], ['60', '60']]);
+      const frep = reportBox(2);
+      let keys: FlyKey[] = [];
+      let stop: (() => void) | null = null;
+      const showKeys = (): void => frep.set([keys.length ? `${keys.length} ${t('views')} · ${keys[keys.length - 1].at} s` : t('No views yet. Move the view, then Add this view.')]);
+      const saveKeys = (): void => void bim.build<Json>('PUT', 'flythrough', { keys }).then((r) => { if (r) { keys = (r.result as Json).keys as FlyKey[]; showKeys(); } });
+      const loadKeys = async (): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/flythrough`).catch(() => null);
+        if (r) { keys = (r.keys ?? []) as FlyKey[]; showKeys(); }
+      };
+      const playBtn = button('Play', () => {
+        if (stop) { stop(); return; }
+        setText(playBtn, t('Stop'));
+        stop = play(keys, () => { stop = null; setText(playBtn, t('Play')); });
+      });
+      fly.body.append(gapS.el, buttons(button('Add this view', () => {
+        const cam = currentCamera();
+        if (!cam) { frep.set([t('Open the 3D view first.')], true); return; }
+        keys = [...keys, { at: keys.length ? keys[keys.length - 1].at + Math.max(0.2, gapS.get() ?? 3) : 0, camera: cam }];
+        saveKeys();
+      }, 'primary'), playBtn, button('Clear', () => { keys = []; saveKeys(); })), fps.el,
+      buttons(button('Record video...', () => void pickPath('save', 'Record Fly-through Video', 'flythrough.mp4', VIDEO, 'Record').then(async (p) => {
+        if (!p) return;
+        try {
+          const r = await record(bim.docId, keys, p, Number(fps.get()), (d, n) => frep.set([`${t('Recording')} ${d} / ${n}`]));
+          frep.set([`${r.path} · ${r.frames} ${t('frames')} · ${Math.round(r.bytes / 1024)} KB`]);
+        } catch (e) { frep.set([text(e)], true); }
+      }))), frep.el);
+      let flyDoc = '';
+      bim.onChange(() => { if (bim.docId !== flyDoc) { flyDoc = bim.docId; void loadKeys(); } });
+
+      const ai = section('AI visualizer');
+      {
+      const purl = textField('Provider address', '');
+      const pmodel = textField('Model', '');
+      const pfmt = selectCtl('Request format', [['images-edit', 'Image edit (multipart)'], ['json', 'JSON with the picture']]);
+      const pkey = el<HTMLLabelElement>('<label class="cv-field"><span></span><input class="cv-input" type="password" autocomplete="off" spellcheck="false"></label>');
+      setText(pkey.querySelector('span') as HTMLElement, t('Key (kept in this computer\'s secret store)'));
+      const prompt = textField('Describe the look', 'Daylight, light timber and concrete, soft shadows');
+      const shot = el('<div class="bim-shot" aria-label="Visualizer result"></div>');
+      const arep = reportBox(2);
+      let lastImage = '';
+      const loadAi = (): void => void req<Json>('GET', '/api/visualizer').then((s) => {
+        if (s.url && document.activeElement !== purl.input) purl.set(String(s.url));
+        if (s.model && document.activeElement !== pmodel.input) pmodel.set(String(s.model));
+        pfmt.set(String(s.format || 'images-edit'));
+        arep.set([s.url ? (s.has_key ? t('Provider set, key stored.') : t('Provider set, no key stored.')) : t('No provider set. FormCAD works without one.')]);
+      }).catch(() => undefined);
+      ai.body.append(note(t('Sends a picture of the 3D view and your description to an image service you choose. Nothing is sent until you press Render.')).el, purl.el, pmodel.el, pfmt.el, pkey,
+        buttons(button('Save provider', () => {
+          const inp = pkey.querySelector('input') as HTMLInputElement;
+          void req<Json>('PUT', '/api/visualizer', { url: purl.get(), model: pmodel.get(), format: pfmt.get(), key: inp.value }).then(() => { inp.value = ''; loadAi(); }).catch((e) => arep.set([text(e)], true));
+        }), button('Forget key', () => void req<Json>('DELETE', '/api/visualizer/key').then(() => loadAi()))), prompt.el,
+        buttons(button('Render the view', () => {
+          const vp = bimStage.vp;
+          if (!vp) { arep.set([t('Open the 3D view first.')], true); return; }
+          arep.set([t('Sending the view...')]);
+          void req<Json>('POST', '/api/visualizer/render', { image: vp.snapshot().toDataURL('image/png'), prompt: prompt.get() }).then((r) => {
+            lastImage = String(r.image);
+            const img = el<HTMLImageElement>('<img alt="">');
+            img.src = `data:image/png;base64,${lastImage}`;
+            img.alt = t('Visualizer result');
+            shot.replaceChildren(img);
+            arep.set([`${Math.round(Number(r.bytes) / 1024)} KB`]);
+          }).catch((e) => arep.set([text(e)], true));
+        }, 'primary'), button('Save image...', () => {
+          if (!lastImage) { arep.set([t('Render the view first.')], true); return; }
+          void pickPath('save', 'Save Visualizer Image', 'visual.png', [{ name: 'PNG image', extensions: ['png'] }], 'Save').then((p) => {
+            if (p) void req<Json>('POST', '/api/visualizer/render/save', { image: lastImage, path: p }).then((r) => arep.set([String(r.path)])).catch((e) => arep.set([text(e)], true));
+          });
+        })), shot, arep.el);
+      loadAi();
+      }
+
+      body.append(tl.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
       const paint = (): void => {
         const b = bim.building;
         renderStoreys((b?.storeys ?? []) as Json[]);
         const grids = (b?.grids ?? []) as Json[];
-        ginfo.set(grids.length ? grids.map((g) => `${g.name}@${g.axis}${g.offset}`).join(' ') : t('none'));
+        ginfo.set(grids.length ? grids.map((g) => (g.axis === 'free' ? `${g.name}@${g.kind}` : `${g.name}@${g.axis}${g.offset}`)).join(' ') : t('none'));
         for (const k of (b?.kinds ?? []) as string[]) {
           let c = checks.get(k);
           if (!c) {

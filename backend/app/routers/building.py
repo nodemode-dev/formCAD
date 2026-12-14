@@ -51,6 +51,8 @@ class FreeformBody(BaseModel):
     storey: str = ""
     ifc_class: str = "IfcBuildingElementProxy"
     name: str = ""
+    wrap: bool = True
+    wrap_cell: float = 0.0
 
 
 def _doc(doc_id: str):
@@ -269,10 +271,26 @@ def freeform(doc_id: str, body: FreeformBody) -> dict:
 
     def run(h, d):
         e = M.add(h, {"kind": "freeform", "storey": body.storey or h["storeys"][0]["id"], "name": body.name or m.get("name") or "Freeform %d" % body.handle,
-                      "mesh": {"verts": m["pos"].tolist(), "tris": m["idx"].tolist()}, "ifc_class": body.ifc_class, "source": "%s %d" % (m["kind"], body.handle)})
+                      "mesh": {"verts": m["pos"].tolist(), "tris": m["idx"].tolist()}, "ifc_class": body.ifc_class, "source": "%s %d" % (m["kind"], body.handle), "wrap": body.wrap, "wrap_cell": body.wrap_cell})
         return e
 
     return edit(doc_id, "BFREEFORM", run)
+
+
+@router.get("/docs/{doc_id}/building/mappings")
+def list_mappings(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: {"mappings": h.get("mappings") or {}, "kinds": list(M.KINDS)})
+
+
+@router.delete("/docs/{doc_id}/building/mappings/{name}")
+def remove_mapping(doc_id: str, name: str) -> dict:
+    def run(h, d):
+        if name not in (h.get("mappings") or {}):
+            raise M.BuildingError("There is no mapping %s." % name)
+        del h["mappings"][name]
+        return {"removed": name}
+
+    return edit(doc_id, "BMAPPING", run)
 
 
 @router.post("/docs/{doc_id}/building/mappings/{name}")
@@ -314,3 +332,79 @@ def check(doc_id: str) -> dict:
         return {"problems": problems, "elements": len(h["elements"])}
 
     return read(doc_id, run)
+
+
+@router.get("/docs/{doc_id}/building/snap")
+def snap_features(doc_id: str, storey: str = "") -> dict:
+    def run(h, d):
+        pts, segs = [], []
+        for e in h["elements"].values():
+            if not M.visible(h, e) or (storey and e.get("storey") != storey):
+                continue
+            k = e["kind"]
+            if k in ("wall", "beam", "curtain") and e.get("start") and e.get("end"):
+                a, b = [float(v) for v in e["start"][:2]], [float(v) for v in e["end"][:2]]
+                pts += [{"at": a, "kind": "end", "id": e["id"]}, {"at": b, "kind": "end", "id": e["id"]}]
+                segs.append({"a": a, "b": b, "kind": k, "id": e["id"]})
+            elif k in ("slab", "space", "roof", "mass") and e.get("outline"):
+                ring = [[float(v) for v in p[:2]] for p in e["outline"]]
+                pts += [{"at": p, "kind": "corner", "id": e["id"]} for p in ring]
+                segs += [{"a": ring[i], "b": ring[(i + 1) % len(ring)], "kind": "edge", "id": e["id"]} for i in range(len(ring))]
+            elif k == "column" and e.get("at"):
+                pts.append({"at": [float(v) for v in e["at"][:2]], "kind": "column", "id": e["id"]})
+            elif k == "railing" and e.get("path"):
+                path = [[float(v) for v in p[:2]] for p in e["path"]]
+                pts += [{"at": p, "kind": "end", "id": e["id"]} for p in path]
+                segs += [{"a": path[i], "b": path[i + 1], "kind": "railing", "id": e["id"]} for i in range(len(path) - 1)]
+        lo_x = min([p["at"][0] for p in pts], default=-10000.0) - 5000.0
+        hi_x = max([p["at"][0] for p in pts], default=10000.0) + 5000.0
+        lo_y = min([p["at"][1] for p in pts], default=-10000.0) - 5000.0
+        hi_y = max([p["at"][1] for p in pts], default=10000.0) + 5000.0
+        xs, ys = [], []
+        for g in h.get("grids") or []:
+            if g.get("axis") == "x":
+                xs.append(float(g.get("offset", 0.0)))
+                segs.append({"a": [xs[-1], lo_y], "b": [xs[-1], hi_y], "kind": "grid", "id": g.get("name", "")})
+            elif g.get("axis") == "y":
+                ys.append(float(g.get("offset", 0.0)))
+                segs.append({"a": [lo_x, ys[-1]], "b": [hi_x, ys[-1]], "kind": "grid", "id": g.get("name", "")})
+            elif g.get("start") and g.get("end"):
+                segs.append({"a": [float(v) for v in g["start"][:2]], "b": [float(v) for v in g["end"][:2]], "kind": "grid", "id": g.get("name", "")})
+        pts += [{"at": [x, y], "kind": "grid", "id": ""} for x in xs for y in ys]
+        return {"points": pts[:20000], "segments": segs[:20000], "storey": storey}
+
+    return read(doc_id, run)
+
+
+def _vec3(v, what: str) -> list:
+    if not isinstance(v, list) or len(v) != 3:
+        raise BuildingError("A fly-through camera's %s is three numbers." % what)
+    return [M.num(x, what) for x in v]
+
+
+@router.get("/docs/{doc_id}/building/flythrough")
+def flythrough(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: {"keys": h.get("flythrough") or []})
+
+
+@router.put("/docs/{doc_id}/building/flythrough")
+def set_flythrough(doc_id: str, body: Body) -> dict:
+    raw = (body.model_extra or {}).get("keys") or []
+
+    def run(h, d):
+        if not isinstance(raw, list) or len(raw) > 200:
+            raise BuildingError("A fly-through holds up to 200 views.")
+        keys = []
+        for k in raw:
+            cam = (k or {}).get("camera") or {}
+            proj = str(cam.get("projection") or "perspective")
+            if proj not in ("perspective", "parallel"):
+                raise BuildingError("A fly-through camera is perspective or parallel.")
+            keys.append({"at": M.num(k.get("at", 0.0), "time", 0.0, 3600.0), "camera": {"position": _vec3(cam.get("position"), "position"), "target": _vec3(cam.get("target"), "target"),
+                         "up": _vec3(cam.get("up") or [0.0, 0.0, 1.0], "up"), "projection": proj, "fov": M.num(cam.get("fov", 45.0), "field of view", 5.0, 120.0),
+                         "height": M.num(cam.get("height", 1.0), "view height", 0.0, 1e9)}})
+        keys.sort(key=lambda k: k["at"])
+        h["flythrough"] = keys
+        return {"keys": keys}
+
+    return edit(doc_id, "BFLYTHROUGH", run)

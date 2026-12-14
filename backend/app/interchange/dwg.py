@@ -202,9 +202,40 @@ def losses(said: str) -> list:
     return ["LibreDWG: %s%s" % (first, "" if n == 1 else " (%d times)" % n) for first, n in list(seen.values())[:20]]
 
 
+def _native(path: str, report) -> tuple | None:
+    from app.interchange import dwgdoc, dwgread
+
+    work = tempfile.mkdtemp(prefix="fcdwg_")
+    produced = os.path.join(work, "native.dxf")
+    try:
+        stats = dwgdoc.to_dxf(path, produced)
+    except dwgread.DwgUnsupported as err:
+        shutil.rmtree(work, ignore_errors=True)
+        if report is not None:
+            report.note("%s Trying the installed DWG converter." % err)
+        return None
+    except Exception as err:
+        shutil.rmtree(work, ignore_errors=True)
+        if report is not None:
+            report.note("The built-in DWG reader could not read this file (%s). Trying the installed DWG converter." % str(err)[:120])
+        return None
+    if report is not None:
+        report.note("Read with the built-in DWG reader (DWG %d)." % stats["version"])
+        for kind, n in sorted(stats["skipped"].items()):
+            report.warn("Built-in DWG reader: %d %s not read yet." % (n, kind))
+        if stats["unreadable"]:
+            report.warn("Built-in DWG reader: %d objects could not be decoded." % stats["unreadable"])
+        for line in stats.get("notes", ()):
+            report.warn("Built-in DWG reader: %s." % str(line).rstrip("."))
+    return produced, work
+
+
 def dwg_to_dxf(path: str, timeout: int = TIMEOUT, report=None) -> tuple:
     if os.path.getsize(path) > MAX_DWG:
         raise InterchangeError("The DWG file is larger than 512 MB.", "toolarge")
+    native = _native(path, report)
+    if native:
+        return native
     exe, kind = _need(False)
     work = tempfile.mkdtemp(prefix="fcdwg_")
     try:
@@ -235,9 +266,43 @@ def dwg_to_dxf(path: str, timeout: int = TIMEOUT, report=None) -> tuple:
         raise
 
 
+_last_native_error = [""]
+NATIVE_WRITE = {"R2000": 2000, "R2004": 2004, "R2007": 2007, "R2010": 2010, "R2013": 2013, "R2018": 2018}
+
+
+def _native_write(dxf_path: str, dest: str, version: str) -> list | None:
+    ver = NATIVE_WRITE.get(str(version or "R2018").upper())
+    if ver is None:
+        return None
+    try:
+        import ezdxf
+
+        from app.interchange.dwgcodec import writer
+
+        info = writer.write_dwg(ezdxf.readfile(dxf_path), dest, ver)
+    except Exception as err:
+        _last_native_error[0] = "%s: %s" % (err.__class__.__name__, str(err)[:160])
+        return None
+    notes = ["Saved with the built-in DWG writer (DWG %d)." % ver]
+    for kind, n in sorted((info.get("skipped") or {}).items()):
+        notes.append("Built-in DWG writer: %d %s not written." % (n, kind))
+    return notes
+
+
 def dxf_to_dwg(dxf_path: str, dest: str, version: str = "R2018", timeout: int = TIMEOUT) -> list:
-    exe, kind = _need(True)
-    notes = []
+    _last_native_error[0] = ""
+    s = load_settings()
+    own = s["dwgEnabled"] and (s["dwgConverter"] or find_tool(ODA_NAMES) or find_tool(LIBRE_WRITE))
+    native = None if own else _native_write(dxf_path, dest, version)
+    if native is not None:
+        return native
+    try:
+        exe, kind = _need(True)
+    except InterchangeError as err:
+        if _last_native_error[0]:
+            raise InterchangeError("The built-in DWG writer could not write this drawing (%s), and %s" % (_last_native_error[0], str(err)[:1].lower() + str(err)[1:]), "nodwg")
+        raise
+    notes = ["The built-in DWG writer could not write this drawing (%s); used the installed converter." % _last_native_error[0]] if _last_native_error[0] else []
     work = tempfile.mkdtemp(prefix="fcdwg_")
     try:
         src = os.path.join(work, "in")

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { buffer, docUrl, req, text } from '../u8/net';
 import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { BCF, button, buttons, IDS, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
+import { BCF, button, buttons, checkCtl, IDS, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
@@ -16,6 +17,17 @@ function cameraNow(): Json | null {
   const s = vp.rig.getSpec();
   const dir = new THREE.Vector3(...s.target).sub(new THREE.Vector3(...s.position)).normalize();
   return { position: s.position, direction: [dir.x, dir.y, dir.z], up: [0, 0, 1], fov: s.fov };
+}
+
+function shot(): string {
+  const c = bimStage.vp?.snapshot();
+  if (!c || !c.width || !c.height) return '';
+  const k = Math.min(1, 1280 / Math.max(c.width, c.height));
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(c.width * k));
+  out.height = Math.max(1, Math.round(c.height * k));
+  out.getContext('2d')?.drawImage(c, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
 }
 
 function goTo(cam: Json): void {
@@ -47,29 +59,75 @@ export function issuesPanel(): DockPanel {
       const title = textField('New topic title', '');
       const kind = selectCtl('Type', TYPES.map((x) => [x, x] as const));
       const comment = textField('Comment', '');
-      bcf.body.append(filter.el, empty.el, list, title.el, kind.el, comment.el,
+      const tprio = selectCtl('Priority', [['', 'No priority'], ['Low', 'Low'], ['Normal', 'Normal'], ['High', 'High'], ['Critical', 'Critical']]);
+      const tassign = textField('Assigned to', '');
+      const tdue = textField('Due (YYYY-MM-DD)', '');
+      const tsnap = checkCtl('Keep a picture of the view', true);
+      const bver = selectCtl('Save as', [['3.0', 'BCF 3.0'], ['2.1', 'BCF 2.1']]);
+      bcf.body.append(filter.el, empty.el, list, title.el, kind.el, tprio.el, tassign.el, tdue.el, comment.el, tsnap.el,
         buttons(button('Add topic at this view', () => void addTopic(), 'primary')),
-        buttons(button('Open BCF...', () => void pickPath('open', 'Open BCF', '', BCF, 'Open').then((p) => { if (p) void bim.call('POST', 'bcf/open', { path: p }); })),
-          button('Save BCF...', () => void pickPath('save', 'Save BCF', String(bim.sum?.bcf?.path ?? 'issues.bcf'), BCF, 'Save').then((p) => { if (p) void bim.call('POST', 'bcf/save', { path: p, version: '3.0' }); }))));
+        bver.el, buttons(button('Open BCF...', () => void pickPath('open', 'Open BCF', '', BCF, 'Open').then((p) => { if (p) void bim.call('POST', 'bcf/open', { path: p }); })),
+          button('Save BCF...', () => void pickPath('save', 'Save BCF', String(bim.sum?.bcf?.path ?? 'issues.bcf'), BCF, 'Save').then((p) => { if (p) void bim.call('POST', 'bcf/save', { path: p, version: bver.get() }); }))));
+
+      const srv = section('BCF server');
+      const surl = textField('Server address', '');
+      const sproj = selectCtl('Project', []);
+      const stok = textField('Access token', '');
+      (stok.input as HTMLInputElement).type = 'password';
+      const srep = reportBox(2);
+      const sAct = async (path: string, body2?: Json): Promise<void> => {
+        const r = await bim.call<Json>('POST', path, body2 ?? {});
+        if (!r) return;
+        const x = r.result as Json;
+        srep.set(path.endsWith('connect') ? [`${t('Connected to')} ${x.name} (BCF ${x.version})`] : path.endsWith('pull') ? [`${x.added} ${t('added')}, ${x.updated} ${t('updated')}`, ...((x.conflicts ?? []) as Json[]).slice(0, 1).map((c) => `${t('Changed here and on the server, kept yours')}: ${c.title}`)]
+          : path.endsWith('push') ? [`${x.topics} ${t('topics')}, ${x.comments} ${t('comments')}, ${x.viewpoints} ${t('views')} ${t('sent')}`] : [t('Disconnected')], !!((x.conflicts ?? []) as Json[]).length);
+      };
+      srv.body.append(note(t('A BCF API 2.1 or 3.0 server you name. The token is stored in this computer\'s secret store, never in the project.')).el, surl.el, stok.el,
+        buttons(button('List projects', () => void req<Json>('POST', '/api/bim/bcf/server/projects', { url: surl.get(), token: stok.get() }).then((r) => {
+          const rows = (r.projects ?? []) as Json[];
+          (sproj.input as HTMLSelectElement).replaceChildren(...rows.map((p) => new Option(String(p.name), String(p.id))));
+          srep.set([`${rows.length} ${t('projects')}`]);
+        }).catch((err) => srep.set([text(err)], true)))), sproj.el,
+        buttons(button('Connect', () => void sAct('bcf/server/connect', { url: surl.get(), project: sproj.get(), token: stok.get() }).then(() => stok.set('')), 'primary'),
+          button('Pull', () => void sAct('bcf/server/pull')), button('Push', () => void sAct('bcf/server/push')), button('Disconnect', () => void sAct('bcf/server/disconnect'))), srep.el);
 
       let open = '';
       const render = keyedList<Json>(list, () => {
-        const row = el('<div class="bim-topic" role="listitem"><div class="bim-topic-head"><span class="bim-topic-title"></span><span class="bim-topic-status"></span></div>' +
-          '<div class="bim-topic-body"><div class="bim-topic-desc"></div><div class="bim-topic-comments"></div>' +
-          '<div class="bim-topic-acts"><select class="cv-input bim-topic-set"></select><input class="cv-input bim-topic-say" type="text" spellcheck="false"><button class="bim-mini" type="button" data-a="say"></button><button class="bim-mini" type="button" data-a="view"></button></div></div></div>');
+        const row = el('<div class="bim-topic" role="listitem"><div class="bim-topic-head"><span class="bim-topic-title"></span><span class="bim-topic-status"></span></div><div class="bim-topic-meta"></div>' +
+          '<div class="bim-topic-body"><img class="bim-topic-shot is-off" alt=""><div class="bim-topic-desc"></div>' +
+          '<div class="bim-topic-fields"><select class="cv-input" data-f="priority"></select><input class="cv-input" data-f="assigned" type="text" spellcheck="false"><input class="cv-input" data-f="due" type="date"><input class="cv-input" data-f="labels" type="text" spellcheck="false"></div>' +
+          '<div class="bim-topic-comments"></div>' +
+          '<div class="bim-topic-acts"><select class="cv-input bim-topic-set"></select><input class="cv-input bim-topic-say" type="text" spellcheck="false"><button class="bim-mini" type="button" data-a="say"></button><button class="bim-mini" type="button" data-a="view"></button>' +
+          '<button class="bim-mini" type="button" data-a="addview"></button><button class="bim-mini" type="button" data-a="del"></button></div></div></div>');
         const sel = q<HTMLSelectElement>(row, '.bim-topic-set');
         for (const s of STATUS) { const o = document.createElement('option'); o.value = s; o.textContent = t(s); sel.appendChild(o); }
+        const prio = q<HTMLSelectElement>(row, '[data-f="priority"]');
+        for (const s of ['', 'Low', 'Normal', 'High', 'Critical']) prio.appendChild(new Option(s ? t(s) : t('No priority'), s));
+        q<HTMLInputElement>(row, '[data-f="assigned"]').placeholder = t('Assigned to');
+        q<HTMLInputElement>(row, '[data-f="labels"]').placeholder = t('Labels, comma separated');
         setText(q(row, '[data-a="say"]'), t('Comment'));
         setText(q(row, '[data-a="view"]'), t('Go to view'));
+        setText(q(row, '[data-a="addview"]'), t('Add this view'));
+        setText(q(row, '[data-a="del"]'), t('Delete'));
         const say = q<HTMLInputElement>(row, '.bim-topic-say');
         say.placeholder = t('Add a comment');
-        say.addEventListener('keydown', (e) => e.stopPropagation());
-        sel.addEventListener('change', () => void bim.call('PATCH', `bcf/topics/${encodeURIComponent(row.dataset.guid ?? '')}`, { status: sel.value }));
+        for (const inp of row.querySelectorAll<HTMLInputElement>('input')) inp.addEventListener('keydown', (e) => e.stopPropagation());
+        const patch = (b: Json): void => void bim.call('PATCH', `bcf/topics/${encodeURIComponent(row.dataset.guid ?? '')}`, b);
+        sel.addEventListener('change', () => patch({ status: sel.value }));
+        prio.addEventListener('change', () => patch({ priority: prio.value }));
+        for (const f of ['assigned', 'due', 'labels']) {
+          q<HTMLInputElement>(row, `[data-f="${f}"]`).addEventListener('change', (e) => {
+            const v = (e.target as HTMLInputElement).value;
+            patch(f === 'labels' ? { labels: v.split(',').map((x) => x.trim()).filter(Boolean) } : { [f]: v });
+          });
+        }
         row.addEventListener('click', (e) => {
           const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
           const g = row.dataset.guid ?? '';
           if (a === 'say') { if (say.value.trim()) void bim.call('PATCH', `bcf/topics/${encodeURIComponent(g)}`, { comment: say.value.trim() }).then((r) => { if (r) say.value = ''; }); return; }
           if (a === 'view') { showTopic(g); return; }
+          if (a === 'addview') { void bim.call('POST', `bcf/topics/${encodeURIComponent(g)}/viewpoints`, { camera: cameraNow(), selection: bim.pick ? [bim.pick.guid] : [], snapshot: shot() }); return; }
+          if (a === 'del') { void bim.call('DELETE', `bcf/topics/${encodeURIComponent(g)}`); return; }
           if ((e.target as Element).closest('.bim-topic-head')) { open = open === g ? '' : g; paint(); }
         });
         return row;
@@ -77,6 +135,26 @@ export function issuesPanel(): DockPanel {
         row.dataset.guid = String(tp.guid);
         setText(q(row, '.bim-topic-title'), String(tp.title));
         setText(q(row, '.bim-topic-status'), `${t(String(tp.type || 'Issue'))} · ${t(String(tp.status || 'Open'))}`);
+        const meta = [tp.priority ? t(String(tp.priority)) : '', tp.assigned ? `${t('to')} ${tp.assigned}` : '', tp.due ? `${t('due')} ${String(tp.due).slice(0, 10)}` : '', ...((tp.labels ?? []) as string[])].filter(Boolean).join(' · ');
+        setText(q(row, '.bim-topic-meta'), meta);
+        const keepVal = (sel2: string, v: string): void => { const n = q<HTMLInputElement>(row, sel2); if (document.activeElement !== n && n.value !== v) n.value = v; };
+        keepVal('[data-f="priority"]', String(tp.priority ?? ''));
+        keepVal('[data-f="assigned"]', String(tp.assigned ?? ''));
+        keepVal('[data-f="due"]', String(tp.due ?? '').slice(0, 10));
+        keepVal('[data-f="labels"]', ((tp.labels ?? []) as string[]).join(', '));
+        const vpShot = ((tp.viewpoints ?? []) as Json[]).find((v) => v.snapshot);
+        const img = q<HTMLImageElement>(row, '.bim-topic-shot');
+        const want = open === tp.guid && vpShot ? `${tp.guid}|${vpShot.guid}` : '';
+        if (want && img.dataset.for !== want) {
+          img.dataset.for = want;
+          void buffer(docUrl(bim.docId, `bim/bcf/topics/${encodeURIComponent(String(tp.guid))}/snapshot?viewpoint=${encodeURIComponent(String(vpShot?.guid ?? ''))}`)).then((data) => {
+            if (!data || img.dataset.for !== want) return;
+            const url = URL.createObjectURL(new Blob([data], { type: 'image/png' }));
+            const probe = new Image();
+            probe.src = url;
+            void probe.decode().then(() => { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); img.src = url; setClass(img, 'is-off', false); }).catch(() => URL.revokeObjectURL(url));
+          });
+        }
         setText(q(row, '.bim-topic-desc'), String(tp.description ?? ''));
         const cs = ((tp.comments ?? []) as Json[]).map((c) => `${c.author ?? ''}: ${c.text ?? ''}`).join('\n');
         setText(q(row, '.bim-topic-comments'), cs);
@@ -101,7 +179,8 @@ export function issuesPanel(): DockPanel {
 
       async function addTopic(): Promise<void> {
         if (!title.get()) { title.input.focus(); return; }
-        const r = await bim.call('POST', 'bcf/topics', { title: title.get(), type: kind.get(), status: 'Open', model: bim.pick?.model ?? '', selection: bim.pick ? [bim.pick.guid] : [], camera: cameraNow(), comment: comment.get() });
+        const r = await bim.call('POST', 'bcf/topics', { title: title.get(), type: kind.get(), status: 'Open', model: bim.pick?.model ?? '', selection: bim.pick ? [bim.pick.guid] : [], camera: cameraNow(), comment: comment.get(),
+          priority: tprio.get(), assigned: tassign.get(), due: tdue.get(), snapshot: tsnap.get() ? shot() : '' });
         if (r) { title.set(''); comment.set(''); }
       }
 
@@ -132,7 +211,7 @@ export function issuesPanel(): DockPanel {
         const last = ((bim.sum?.ids ?? []) as Json[])[0];
         if (last && !idsPath.get()) idsPath.set(String(last.path));
       };
-      body.append(bcf.root, ids.root);
+      body.append(bcf.root, srv.root, ids.root);
       bim.onChange(paint);
       paint();
       return { show: paint };

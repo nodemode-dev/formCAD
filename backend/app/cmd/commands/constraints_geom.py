@@ -3,8 +3,8 @@ from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
 from app.param import store as S
 
-TYPES = ("Coincident", "Collinear", "Concentric", "Fix", "Parallel", "Perpendicular", "Horizontal", "Vertical", "Tangent", "Smooth", "Symmetric", "Equal", "Midpoint")
-SHORT = {"coincident": "gccoincident", "collinear": "gccollinear", "concentric": "gcconcentric", "fix": "gcfix", "parallel": "gcparallel", "perpendicular": "gcperpendicular", "horizontal": "gchorizontal", "vertical": "gcvertical", "tangent": "gctangent", "smooth": "gcsmooth", "symmetric": "gcsymmetric", "equal": "gcequal", "midpoint": "gcmidpoint"}
+TYPES = ("Coincident", "Collinear", "Concentric", "Fix", "Parallel", "Perpendicular", "Horizontal", "Vertical", "Tangent", "Smooth", "Symmetric", "Equal", "Midpoint", "Block")
+SHORT = {"coincident": "gccoincident", "collinear": "gccollinear", "concentric": "gcconcentric", "fix": "gcfix", "parallel": "gcparallel", "perpendicular": "gcperpendicular", "horizontal": "gchorizontal", "vertical": "gcvertical", "tangent": "gctangent", "smooth": "gcsmooth", "symmetric": "gcsymmetric", "equal": "gcequal", "midpoint": "gcmidpoint", "block": "gcblock"}
 TWO_OBJECTS = ("collinear", "concentric", "parallel", "perpendicular", "tangent", "smooth", "equal")
 
 
@@ -18,6 +18,15 @@ def pick(ctx, msg, mode, options=()):
 
 
 def gather(ctx, kind):
+    if kind == "block":
+        refs = []
+        while len(refs) < 500:
+            _, a = yield from pick(ctx, "Select objects for the block, Enter when done" if refs else "Select objects for the block", "object")
+            if a is None:
+                break
+            if a not in refs:
+                refs.append(a)
+        return refs or None
     if kind == "coincident":
         _, a = yield from pick(ctx, "Select first point", "point")
         if a is None:

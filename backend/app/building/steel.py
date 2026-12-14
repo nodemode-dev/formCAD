@@ -12,8 +12,6 @@ from app.building import model as M
 DENSITY = 7850.0
 STOCK = 12000.0
 LAP_D = 40.0
-CONNECTIONS = ("endplate", "baseplate", "fin")
-FACES = ("o", "u", "v", "h")
 _I = {
     "IPE": [(100, 55, 4.1, 5.7, 7), (120, 64, 4.4, 6.3, 7), (140, 73, 4.7, 6.9, 7), (160, 82, 5.0, 7.4, 9), (180, 91, 5.3, 8.0, 9), (200, 100, 5.6, 8.5, 12), (220, 110, 5.9, 9.2, 12),
             (240, 120, 6.2, 9.8, 15), (270, 135, 6.6, 10.2, 15), (300, 150, 7.1, 10.7, 15), (330, 160, 7.5, 11.5, 18), (360, 170, 8.0, 12.7, 18), (400, 180, 8.6, 13.5, 21),
@@ -23,6 +21,11 @@ _I = {
     "HEB": [(100, 100, 6.0, 10.0, 12, 100), (120, 120, 6.5, 11.0, 12, 120), (140, 140, 7.0, 12.0, 12, 140), (160, 160, 8.0, 13.0, 15, 160), (180, 180, 8.5, 14.0, 15, 180), (200, 200, 9.0, 15.0, 18, 200),
             (220, 220, 9.5, 16.0, 18, 220), (240, 240, 10.0, 17.0, 21, 240), (260, 260, 10.0, 17.5, 24, 260), (280, 280, 10.5, 18.0, 24, 280), (300, 300, 11.0, 19.0, 27, 300)],
 }
+
+
+_UPN = [(80, 45, 6.0, 8.0), (100, 50, 6.0, 8.5), (120, 55, 7.0, 9.0), (140, 60, 7.0, 10.0), (160, 65, 7.5, 10.5), (180, 70, 8.0, 11.0), (200, 75, 8.5, 11.5),
+        (220, 80, 9.0, 12.5), (240, 85, 9.5, 13.0), (260, 90, 10.0, 14.0), (300, 100, 10.0, 16.0)]
+_ANGLES = [(50, 5), (60, 6), (70, 7), (80, 8), (90, 9), (100, 10), (120, 12), (150, 15)]
 
 
 class SteelError(ValueError):
@@ -46,9 +49,13 @@ def catalogue() -> dict:
                 size, h, tw, tf, rr, b = r
             out["%s%d" % (fam, size)] = {"kind": "i", "d": float(h), "w": float(b), "tw": float(tw), "tf": float(tf), "r": float(rr), "code": "I"}
     for a, t in ((80, 4), (100, 5), (120, 6), (150, 8), (200, 10)):
-        out["SHS%dx%d" % (a, t)] = {"kind": "rect", "d": float(a), "w": float(a), "t": float(t), "code": "M"}
+        out["SHS%dX%d" % (a, t)] = {"kind": "rect", "d": float(a), "w": float(a), "t": float(t), "code": "M"}
     for dia, t in ((114.3, 5.0), (168.3, 6.3), (219.1, 8.0)):
-        out["CHS%gx%g" % (dia, t)] = {"kind": "circle", "w": dia, "d": dia, "t": t, "code": "RO"}
+        out["CHS%gX%g" % (dia, t)] = {"kind": "circle", "w": dia, "d": dia, "t": t, "code": "RO"}
+    for size, b, tw, tf in _UPN:
+        out["UPN%d" % size] = {"kind": "channel", "d": float(size), "w": float(b), "tw": tw, "tf": tf, "code": "U"}
+    for a, t in _ANGLES:
+        out["L%dX%d" % (a, t)] = {"kind": "angle", "d": float(a), "w": float(a), "t": float(t), "code": "L"}
     try:
         with open(_user_path(), encoding="utf-8") as fh:
             extra = json.load(fh)
@@ -66,6 +73,12 @@ def catalogue() -> dict:
 def area(p: dict) -> float:
     if p["kind"] == "i":
         return 2.0 * p["w"] * p["tf"] + (p["d"] - 2.0 * p["tf"]) * p["tw"] + (4.0 - math.pi) * p.get("r", 0.0) ** 2
+    if p["kind"] == "channel":
+        return 2.0 * p["w"] * p["tf"] + (p["d"] - 2.0 * p["tf"]) * p["tw"]
+    if p["kind"] == "tee":
+        return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"]
+    if p["kind"] == "angle":
+        return p["t"] * (p["w"] + p["d"] - p["t"])
     if p["kind"] == "circle":
         t = p.get("t")
         return math.pi * (p["w"] ** 2 - (p["w"] - 2 * t) ** 2) / 4.0 if t else math.pi * p["w"] ** 2 / 4.0
@@ -78,7 +91,10 @@ def profile(name: str) -> dict:
     p = cat.get(str(name or "").upper().replace(" ", ""))
     if p is None:
         raise SteelError("No profile %s in the catalogue." % name)
-    return {"kind": p["kind"], "w": p["w"], "d": p["d"], "tw": p.get("tw", 8.0), "tf": p.get("tf", 12.0), "name": str(name).upper().replace(" ", "")}
+    out = {"kind": p["kind"], "w": p["w"], "d": p["d"], "tw": p.get("tw", 8.0), "tf": p.get("tf", 12.0), "name": str(name).upper().replace(" ", "")}
+    if p.get("t"):
+        out["t"] = p["t"]
+    return out
 
 
 def axis(h: dict, e: dict) -> tuple:
@@ -125,32 +141,9 @@ def joints(h: dict, tol: float = 60.0) -> list:
 
 
 def norm_connection(h: dict, raw: dict, e: dict) -> dict:
-    t = str(raw.get("type") or "endplate")
-    if t not in CONNECTIONS:
-        raise M.BuildingError("A connection is an endplate, a baseplate or a fin plate.")
-    e["type"] = t
-    mem = [str(m) for m in (raw.get("members") or [])][:2]
-    need = 1 if t == "baseplate" else 2
-    if len(mem) != need or any(m not in h["elements"] or h["elements"][m]["kind"] not in ("column", "beam") for m in mem):
-        raise M.BuildingError("A %s connects %s." % (t, "one column" if need == 1 else "a column and a beam, by their ids"))
-    if t != "baseplate":
-        kinds = sorted(h["elements"][m]["kind"] for m in mem)
-        if kinds != ["beam", "column"]:
-            raise M.BuildingError("An end plate or fin plate joins a column and a beam.")
-        mem = sorted(mem, key=lambda m: 0 if h["elements"][m]["kind"] == "column" else 1)
-    e["members"] = mem
-    e["end"] = str(raw.get("end") or "")
-    b = raw.get("bolts") or {}
-    e["bolts"] = {"rows": int(M.num(b.get("rows", 2), "bolt rows", 1, 20)), "cols": int(M.num(b.get("cols", 2), "bolt columns", 1, 6)), "d": M.num(b.get("d", 20), "bolt diameter", 6, 64),
-                  "pitch": M.num(b.get("pitch", 100), "bolt pitch", 20, 1000), "gauge": M.num(b.get("gauge", 100), "bolt gauge", 20, 1000)}
-    p = raw.get("plate") or {}
-    e["plate"] = {"t": M.num(p.get("t", 15 if t != "baseplate" else 25), "plate thickness", 3, 200), "w": M.num(p.get("w", 0), "plate width", 0, 3000), "h": M.num(p.get("h", 0), "plate height", 0, 3000)}
-    e["weld"] = M.num(raw.get("weld", 6), "weld size", 0, 50)
-    if t == "endplate" and not e["end"]:
-        e["end"] = _nearest_end(h, mem[1], mem[0])
-    e["storey"] = h["elements"][mem[0]]["storey"]
-    e["material"] = "Steel"
-    return e
+    from app.building import detailing
+
+    return detailing.norm(h, raw, e)
 
 
 def _nearest_end(h: dict, beam: str, col: str) -> str:
@@ -160,83 +153,16 @@ def _nearest_end(h: dict, beam: str, col: str) -> str:
     return "start" if math.hypot(a[0] - ca[0], a[1] - ca[1]) <= math.hypot(b[0] - ca[0], b[1] - ca[1]) else "end"
 
 
-def layout(h: dict, cn: dict) -> dict:
-    col = h["elements"][cn["members"][0]]
-    bo = cn["bolts"]
-    pl = cn["plate"]
-    ca, ct, cside, cup = frame(h, col)
-    if cn["type"] == "baseplate":
-        pw = pl["w"] or max(col["profile"]["w"], col["profile"]["d"]) + 2 * 80.0
-        ph = pl["h"] or pw
-        centre = ca - ct * (pl["t"] / 2.0)
-        normal = -ct
-        u, v = cside, cup
-        n_r, n_c = max(bo["rows"], 2), max(bo["cols"], 2)
-        holes = [centre + u * ((i - (n_c - 1) / 2.0) * (pw - 2 * 50.0) / max(n_c - 1, 1)) + v * ((j - (n_r - 1) / 2.0) * (ph - 2 * 50.0) / max(n_r - 1, 1)) for i in range(n_c) for j in range(n_r)]
-        return {"centre": centre, "normal": normal, "u": u, "v": v, "w": pw, "h": ph, "t": pl["t"], "holes": holes, "column_holes": [], "face": None}
-    bm = h["elements"][cn["members"][1]]
-    ba, bb = axis(h, bm)
-    p = ba if cn["end"] == "start" else bb
-    q = bb if cn["end"] == "start" else ba
-    toward = q - p
-    toward[2] = 0.0
-    toward /= (np.linalg.norm(toward) or 1.0)
-    face_n = cup if abs(float(np.dot(cup, toward))) >= abs(float(np.dot(cside, toward))) else cside
-    if float(np.dot(face_n, toward)) < 0:
-        face_n = -face_n
-    half = (col["profile"]["d"] if face_n is cup or np.allclose(np.abs(face_n), np.abs(cup)) else col["profile"]["w"]) / 2.0
-    c_axis = np.array([ca[0], ca[1], p[2]])
-    face_pt = c_axis + face_n * half
-    centre = face_pt + face_n * (pl["t"] / 2.0)
-    u = np.cross([0.0, 0.0, 1.0], face_n)
-    u /= (np.linalg.norm(u) or 1.0)
-    v = np.array([0.0, 0.0, 1.0])
-    pw = pl["w"] or max(bm["profile"]["w"] + 2 * 25.0, bo["gauge"] * (bo["cols"] - 1) + 2 * 45.0)
-    ph = pl["h"] or max(bm["profile"]["d"] + 2 * 30.0, bo["pitch"] * (bo["rows"] - 1) + 2 * 45.0)
-    holes = [centre + u * ((i - (bo["cols"] - 1) / 2.0) * bo["gauge"]) + v * ((j - (bo["rows"] - 1) / 2.0) * bo["pitch"]) for i in range(bo["cols"]) for j in range(bo["rows"])]
-    col_holes = [hp - face_n * (pl["t"] / 2.0) for hp in holes]
-    face = "o" if np.allclose(face_n, cup) else "u" if np.allclose(face_n, -cup) else "v" if np.allclose(face_n, cside) else "h"
-    return {"centre": centre, "normal": face_n, "u": u, "v": v, "w": pw, "h": ph, "t": pl["t"], "holes": holes, "column_holes": col_holes, "face": face, "beam_end": p}
-
-
 def holes(h: dict) -> dict:
-    out: dict = {}
-    for cn in h["elements"].values():
-        if cn["kind"] != "connection" or not M.visible(h, cn):
-            continue
-        try:
-            lay = layout(h, cn)
-        except (KeyError, ValueError):
-            continue
-        d = cn["bolts"]["d"] + (2.0 if cn["bolts"]["d"] < 27 else 3.0)
-        if lay["column_holes"]:
-            col = h["elements"][cn["members"][0]]
-            depth = col["profile"]["tf"] if col["profile"]["kind"] == "i" else 20.0
-            for p in lay["column_holes"]:
-                out.setdefault(col["id"], []).append({"at": [float(x) for x in p], "normal": [float(x) for x in -lay["normal"]], "d": d, "depth": depth, "face": lay["face"], "by": cn["id"]})
-    return out
+    from app.building import detailing
+
+    return detailing.holes(h)
 
 
 def connection_solid(h: dict, cn: dict):
-    import manifold3d as mf
+    from app.building import detailing
 
-    lay = layout(h, cn)
-    n, u, v = lay["normal"], lay["u"], lay["v"]
-    plate = mf.Manifold.cube([lay["w"], lay["h"], lay["t"]], True)
-    d = cn["bolts"]["d"] + 2.0
-    for hp in lay["holes"]:
-        loc = [float(np.dot(hp - lay["centre"], u)), float(np.dot(hp - lay["centre"], v)), 0.0]
-        plate = plate - mf.Manifold.cylinder(lay["t"] * 3.0, d / 2.0, d / 2.0, 24, True).translate(loc)
-    bolts = None
-    for hp in lay["holes"]:
-        loc = [float(np.dot(hp - lay["centre"], u)), float(np.dot(hp - lay["centre"], v)), 0.0]
-        shank = mf.Manifold.cylinder(lay["t"] + 60.0, cn["bolts"]["d"] / 2.0 * 0.95, cn["bolts"]["d"] / 2.0 * 0.95, 16, True).translate([loc[0], loc[1], -lay["t"] / 2.0 + 10.0])
-        head = mf.Manifold.cylinder(cn["bolts"]["d"] * 0.65, cn["bolts"]["d"] * 0.9, cn["bolts"]["d"] * 0.9, 6, False).translate([loc[0], loc[1], lay["t"] / 2.0])
-        bolts = shank + head if bolts is None else bolts + shank + head
-    solid = plate + bolts if bolts is not None else plate
-    m = np.eye(4)
-    m[0:3, 0], m[0:3, 1], m[0:3, 2], m[0:3, 3] = u, v, n, lay["centre"]
-    return solid.transform(m[0:3, :])
+    return detailing.solid(h, cn)
 
 
 def hole_cutters(h: dict, e: dict, hl: list):
@@ -275,47 +201,6 @@ def apply_rule(h: dict, template: dict, only_kind: str = "") -> list:
     return made
 
 
-def nc1(h: dict, e: dict, order: str = "FormCAD") -> str:
-    if e["kind"] not in ("column", "beam"):
-        raise SteelError("NC1 files are written for straight members.")
-    p = e["profile"]
-    a, b = axis(h, e)
-    L = float(np.linalg.norm(b - a))
-    code = "I" if p["kind"] == "i" else "RO" if p["kind"] == "circle" else "M"
-    tw, tf = (p.get("tw", 0.0), p.get("tf", 0.0)) if p["kind"] == "i" else (0.0, 0.0)
-    mass = round(area({**p, "r": catalogue().get(p.get("name", ""), {}).get("r", 0.0)}) * 1e-6 * DENSITY, 3)
-    lines = ["ST", "  %s" % order[:30], "  %s" % e["id"], "  1", "  %s" % e["id"], "  %s" % (e.get("grade") or "S355"), "  1", "  %s" % (p.get("name") or code), "  %s" % code,
-             "  %.2f" % L, "  %.2f" % p["d"], "  %.2f" % p["w"], "  %.2f" % tf, "  %.2f" % tw, "  %.2f" % catalogue().get(p.get("name", ""), {}).get("r", 0.0), "  %.3f" % mass, "  %.3f" % 0.0,
-             "  %.3f" % 0.0, "  %.3f" % 0.0, "  %.3f" % 0.0, "  %.3f" % 0.0, "  -", "  -", "  -", "  -"]
-    hl = holes(h).get(e["id"], [])
-    if hl:
-        lines.append("BO")
-        for hole in hl:
-            x, y, face = local_hole(h, e, hole)
-            lines.append("  %s %10.2fs %9.2f %9.2f %9.2f" % (face, x, y, hole["d"], hole["depth"]))
-    lines.append("EN")
-    return "\n".join(lines) + "\n"
-
-
-def nc1_plate(h: dict, cn: dict, order: str = "FormCAD") -> str:
-    lay = layout(h, cn)
-    lines = ["ST", "  %s" % order[:30], "  %s" % cn["id"], "  1", "  %s-P" % cn["id"], "  S355", "  1", "  PL%g" % lay["t"], "  B",
-             "  %.2f" % lay["h"], "  %.2f" % lay["w"], "  %.2f" % lay["t"], "  %.2f" % lay["t"], "  %.2f" % 0.0, "  %.2f" % 0.0, "  %.3f" % (lay["w"] * lay["h"] * lay["t"] * 1e-9 * DENSITY), "  %.3f" % 0.0,
-             "  %.3f" % 0.0, "  %.3f" % 0.0, "  %.3f" % 0.0, "  %.3f" % 0.0, "  -", "  -", "  -", "  -", "BO"]
-    d = cn["bolts"]["d"] + 2.0
-    for hp in lay["holes"]:
-        x = float(np.dot(hp - lay["centre"], lay["v"])) + lay["h"] / 2.0
-        y = float(np.dot(hp - lay["centre"], lay["u"])) + lay["w"] / 2.0
-        lines.append("  v %10.2fs %9.2f %9.2f %9.2f" % (x, y, d, lay["t"]))
-    lines.append("EN")
-    return "\n".join(lines) + "\n"
-
-
-def plate_point(h: dict, cn: dict, x: float, y: float) -> list:
-    lay = layout(h, cn)
-    return (lay["centre"] + lay["v"] * (x - lay["h"] / 2.0) + lay["u"] * (y - lay["w"] / 2.0)).tolist()
-
-
 def local_hole(h: dict, e: dict, hole: dict) -> tuple:
     a, t, side, up = frame(h, e)
     rel = np.asarray(hole["at"], float) - a
@@ -331,53 +216,46 @@ def local_hole(h: dict, e: dict, hole: dict) -> tuple:
     return x, y, face
 
 
-def from_local(h: dict, e: dict, x: float, y: float, face: str) -> list:
-    a, t, side, up = frame(h, e)
-    p = e["profile"]
-    if face in ("o", "u"):
-        off = up * (p["d"] / 2.0) * (1.0 if face == "o" else -1.0)
-        pt = a + t * x + side * (y - p["w"] / 2.0) + off
-    else:
-        off = side * (p["w"] / 2.0) * (1.0 if face == "v" else -1.0)
-        pt = a + t * x + up * (y - p["d"] / 2.0) + off
-    return pt.tolist()
-
-
-def parse_nc1(text: str) -> dict:
-    out = {"holes": [], "length": None, "profile": None}
-    block = ""
-    st = []
-    for raw in text.splitlines():
-        s = raw.strip()
-        if s in ("ST", "BO", "AK", "IK", "SI", "EN"):
-            block = s
-            continue
-        if block == "ST":
-            st.append(s)
-        elif block == "BO" and s:
-            parts = s.split()
-            out["holes"].append({"face": parts[0], "x": float(parts[1].rstrip("s")), "y": float(parts[2]), "d": float(parts[3])})
-    if len(st) >= 9:
-        out["profile"], out["length"] = st[6], float(st[8])
-    return out
-
-
 def norm_rebar(h: dict, raw: dict, e: dict) -> dict:
     bars = raw.get("bars") or []
     if not isinstance(bars, list) or not bars or len(bars) > 5000:
         raise M.BuildingError("A rebar set holds 1 to 5000 bars, each a list of points [x, y, z].")
     clean = []
     for bar in bars:
-        if not isinstance(bar, list) or len(bar) < 2 or len(bar) > 50:
-            raise M.BuildingError("A bar is 2 to 50 points.")
+        if not isinstance(bar, list) or len(bar) < 2 or len(bar) > 4000:
+            raise M.BuildingError("A bar is 2 to 4000 points.")
         clean.append([[M.num(c, "bar point") for c in p[:3]] for p in bar])
     e["bars"] = clean
     e["diameter"] = M.num(raw.get("diameter", 12), "bar diameter", 4, 60)
     e["host"] = str(raw.get("host") or "")
-    e["cover"] = M.num(raw.get("cover", 30), "cover", 0, 300)
+    from app.building import rebar
+
+    e["covers"] = rebar.covers(raw.get("covers") or raw.get("cover"), 30.0)
+    e["cover"] = min(e["covers"].values())
     e["mark"] = str(raw.get("mark") or "")[:20]
+    e["role"] = str(raw.get("role") or "") if raw.get("role") in ("MAIN", "LIGATURE", "SHEAR", "PUNCHING", "EDGE", "RING") else ""
+    e["grade"] = str(raw.get("grade") or "B500B")[:20]
+    marks = raw.get("bar_marks")
+    e["bar_marks"] = [str(m)[:12] for m in marks] if isinstance(marks, list) and len(marks) == len(clean) else []
     e["material"] = "Reinforcing steel"
     return e
+
+
+def _turns(pts: list) -> list:
+    out = []
+    for i in range(1, len(pts) - 1):
+        a, b = pts[i] - pts[i - 1], pts[i + 1] - pts[i]
+        c = float(np.dot(a, b) / ((np.linalg.norm(a) * np.linalg.norm(b)) or 1.0))
+        out.append(math.degrees(math.acos(max(-1.0, min(1.0, c)))))
+    return out
+
+
+def _hook_ends(pts: list, turns: list) -> tuple:
+    segs = [float(np.linalg.norm(b - a)) for a, b in zip(pts, pts[1:])]
+    big = max(segs)
+    first = len(pts) >= 3 and turns[0] > 100.0 and segs[0] <= 0.35 * big
+    last = len(pts) >= 3 and turns[-1] > 100.0 and segs[-1] <= 0.35 * big and len(pts) - (2 if first else 1) >= 2
+    return first, last
 
 
 def shape_class(bar: list) -> str:
@@ -385,11 +263,21 @@ def shape_class(bar: list) -> str:
     if len(pts) == 2:
         return "straight"
     closed = len(pts) >= 5 and np.linalg.norm(pts[0] - pts[-1]) < 1.0
-    turns = []
-    for i in range(1, len(pts) - 1):
-        a, b = pts[i] - pts[i - 1], pts[i + 1] - pts[i]
-        c = float(np.dot(a, b) / ((np.linalg.norm(a) * np.linalg.norm(b)) or 1.0))
-        turns.append(math.degrees(math.acos(max(-1.0, min(1.0, c)))))
+    turns = _turns(pts)
+    if len(pts) >= 10 and all(2.0 < t < 60.0 for t in turns):
+        c = np.mean(pts, axis=0)
+        _, sv, _ = np.linalg.svd(np.asarray(pts) - c)
+        if sv[2] > 0.05 * sv[0]:
+            return "spiral"
+    if len(pts) == 7 and np.linalg.norm(pts[1] - pts[5]) < 0.25 * min(float(np.linalg.norm(pts[k + 1] - pts[k])) for k in range(1, 4)) and all(abs(t - 90.0) < 3.0 for t in turns[1:4]) and all(abs(t - 135.0) < 12.0 for t in (turns[0], turns[4])):
+        return "link_hooked"
+    first, last = _hook_ends(pts, turns)
+    if (first or last) and not closed:
+        return "hooked_both_ends" if first and last else "hooked_one_end"
+    if len(pts) == 4 and all(5.0 < t < 80.0 for t in turns) and abs(turns[0] - turns[1]) < 3.0:
+        d0, d2 = pts[1] - pts[0], pts[3] - pts[2]
+        if float(np.dot(d0, d2) / ((np.linalg.norm(d0) * np.linalg.norm(d2)) or 1.0)) > 0.999:
+            return "crank"
     right = all(abs(t - 90.0) < 3.0 for t in turns)
     if closed and right and len(pts) == 5:
         return "closed_rectangle"
@@ -400,12 +288,20 @@ def shape_class(bar: list) -> str:
     return "other"
 
 
-SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "other")
+SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "hooked_one_end",
+                 "hooked_both_ends", "crank", "spiral", "other")
 DEFAULT_TABLE = "formcad"
 
 
 def shape_keys(bar: list) -> list:
     cls = shape_class(bar)
+    if cls == "link_hooked":
+        return [cls, "closed_rectangle"]
+    if cls in ("hooked_one_end", "hooked_both_ends"):
+        pts = [np.asarray(q, float) for q in bar]
+        first, last = _hook_ends(pts, _turns(pts))
+        core = bar[1 if first else 0: len(bar) - 1 if last else len(bar)]
+        return [cls] + [k for k in shape_keys(core) if k != "other"] + ["other"]
     if cls != "two_right_angles":
         return [cls]
     p = [np.asarray(q, float) for q in bar]
@@ -509,17 +405,18 @@ def bending_schedule(h: dict, table: str = "") -> dict:
         if e["kind"] != "rebar" or not M.visible(h, e):
             continue
         groups: dict = {}
-        for bar in e["bars"]:
+        bm = e.get("bar_marks") or []
+        for i, bar in enumerate(e["bars"]):
             L = bar_length(bar)
             pieces = max(1, math.ceil((L - 1e-6) / STOCK)) if L > STOCK else 1
             laps = (pieces - 1) * LAP_D * e["diameter"]
-            key = (shape_code(bar, t=t), round(L + laps))
+            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], shape_code(bar, t=t), round(L + laps))
             g = groups.setdefault(key, {"n": 0, "pieces": pieces})
             g["n"] += 1
-        for (code, L), g in sorted(groups.items()):
+        for (mark, code, L), g in sorted(groups.items()):
             each = L / 1000.0
             kg_m = e["diameter"] ** 2 / 162.0
-            rows.append({"member": e["host"] or e["id"], "mark": e["mark"] or e["id"], "type": "H", "size": e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
+            rows.append({"member": e["host"] or e["id"], "mark": mark, "type": "H", "size": e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
                          "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "laps": g["pieces"] - 1, "element": e["id"]})
             total += each * g["n"]
             mass += each * g["n"] * kg_m
@@ -580,25 +477,9 @@ def _chords(poly: list, c: float, direction: str) -> list:
 
 
 def cover_check(h: dict) -> list:
-    out = []
-    for e in h["elements"].values():
-        if e["kind"] != "rebar" or e["host"] not in h["elements"]:
-            continue
-        host = h["elements"][e["host"]]
-        if host["kind"] != "slab":
-            continue
-        top = M.base_z(h, host)
-        bot = top - host["thickness"]
-        r = e["diameter"] / 2.0
-        bad = 0
-        for bar in e["bars"]:
-            for p in bar:
-                if p[2] - r < bot + e["cover"] - 0.5 or p[2] + r > top - e["cover"] + 0.5:
-                    bad += 1
-                    break
-        if bad:
-            out.append({"element": e["id"], "host": host["id"], "bars": bad, "detail": "%d bars closer than %.0f mm to a face" % (bad, e["cover"])})
-    return out
+    from app.building import rebar
+
+    return rebar.cover_check(h)
 
 
 def congestion(h: dict) -> dict:

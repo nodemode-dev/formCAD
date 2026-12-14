@@ -1,0 +1,442 @@
+import math
+
+import numpy as np
+
+from app.building import model as M
+from app.building import steel as S
+
+RULES = {"lap": 50.0, "anchorage": 40.0, "hook": 135.0, "hook_ext": 10.0, "stock": 12000.0}
+FACES = ("top", "bottom", "sides", "ends")
+HOSTS = ("beam", "column", "wall", "slab")
+
+
+class RebarError(ValueError):
+    pass
+
+
+def rules(h: dict) -> dict:
+    return {**RULES, **((h.get("project") or {}).get("rebar_rules") or {})}
+
+
+def set_rules(h: dict, raw: dict) -> dict:
+    cur = rules(h)
+    lim = {"lap": (20, 120), "anchorage": (15, 100), "hook": (90, 180), "hook_ext": (4, 20), "stock": (3000, 24000)}
+    for k, (lo, hi) in lim.items():
+        if k in raw:
+            cur[k] = M.num(raw[k], k, lo, hi)
+    if cur["hook"] not in (90.0, 135.0, 180.0):
+        raise RebarError("A hook bends 90, 135 or 180 degrees.")
+    h.setdefault("project", {})["rebar_rules"] = cur
+    return cur
+
+
+def covers(raw, default: float = 30.0) -> dict:
+    if isinstance(raw, dict):
+        return {k: M.num(raw.get(k, default), "%s cover" % k, 0, 300) for k in FACES}
+    v = M.num(default if raw is None else raw, "cover", 0, 300)
+    return {k: v for k in FACES}
+
+
+def _cut(poly: list, s0: float, s1: float) -> list:
+    out = []
+    acc = 0.0
+    pts = [np.asarray(p, float) for p in poly]
+    for a, b in zip(pts, pts[1:]):
+        L = float(np.linalg.norm(b - a))
+        lo, hi = acc, acc + L
+        if hi >= s0 and lo <= s1 and L > 0:
+            t0 = max(0.0, (s0 - lo) / L)
+            t1 = min(1.0, (s1 - lo) / L)
+            p0, p1 = a + (b - a) * t0, a + (b - a) * t1
+            if not out or np.linalg.norm(out[-1] - p0) > 1e-6:
+                out.append(p0)
+            out.append(p1)
+        acc = hi
+    return [[round(float(c), 3) for c in p] for p in out]
+
+
+def split(bar: list, d: float, R: dict) -> list:
+    L = S.bar_length(bar)
+    stock = R["stock"]
+    if L <= stock:
+        return [bar]
+    lap = R["lap"] * d
+    if lap >= stock / 2.0:
+        raise RebarError("The lap is longer than half a stock bar.")
+    out = []
+    s = 0.0
+    while s < L - 1e-6:
+        e = min(L, s + stock)
+        out.append(_cut(bar, s, e))
+        if e >= L:
+            break
+        s = e - lap
+    return out
+
+
+def _hooks(p0, along, inward, d: float, R: dict) -> list:
+    ext = R["hook_ext"] * d
+    if R["hook"] == 90.0:
+        return [p0 + inward * max(ext, 12.0 * d)]
+    if R["hook"] == 180.0:
+        return [p0 + inward * (4.0 * d), p0 + inward * (4.0 * d) + along * ext]
+    return [p0 + (inward + along) / math.sqrt(2.0) * ext]
+
+
+def _link(c, ya, za, side, up, d: float, R: dict) -> list:
+    TL, TR = c - side * ya + up * za, c + side * ya + up * za
+    BR, BL = c + side * ya - up * za, c - side * ya - up * za
+    ext = R["hook_ext"] * d
+    tail = (side - up) / math.sqrt(2.0) * ext
+    ax = np.cross(side, up) * d
+    return [(TL + tail).tolist(), TL.tolist(), TR.tolist(), BR.tolist(), (BL + ax).tolist(), (TL + ax).tolist(), (TL + ax + tail).tolist()]
+
+
+def _frame(h: dict, e: dict) -> tuple:
+    if e["kind"] in ("beam", "column"):
+        a, b = S.axis(h, e)
+        _, t, side, up = S.frame(h, e)
+        return a, float(np.linalg.norm(b - a)), t, side, up
+    raise RebarError("That host has no member axis.")
+
+
+def _add(h: dict, host: dict, bars: list, d: float, cov: dict, mark: str, role: str, lapped: bool = True) -> dict:
+    R = rules(h)
+    out = []
+    for bar in bars:
+        out += split(bar, d, R) if lapped else [bar]
+    return M.add(h, {"kind": "rebar", "storey": host["storey"], "bars": out, "diameter": d, "host": host["id"], "cover": cov, "mark": mark, "role": role})
+
+
+def beam_cage(h: dict, host: dict, o: dict) -> list:
+    if host["profile"]["kind"] != "rect":
+        raise RebarError("A cage goes in a rectangular concrete beam or column.")
+    R = rules(h)
+    cov = covers(o.get("cover"), 30.0)
+    a, L, t, side, up = _frame(h, host)
+    w, dd = host["profile"]["w"], host["profile"]["d"]
+    dl, db, dt = o.get("link_d", 8.0), o.get("bottom_d", 16.0), o.get("top_d", 12.0)
+    nb, nt = int(o.get("bottom", 3)), int(o.get("top", 2))
+    s = float(o.get("spacing", 200.0))
+    if not 50.0 <= s <= 600.0 or not 2 <= nb <= 12 or not 2 <= nt <= 12:
+        raise RebarError("Links are 50 to 600 mm apart, with 2 to 12 bars top and bottom.")
+    yi = w / 2.0 - cov["sides"] - dl
+    made = []
+    for n, dia, z, sg, name, role in ((nb, db, -dd / 2.0 + cov["bottom"] + dl + db / 2.0, 1.0, "B", "MAIN"), (nt, dt, dd / 2.0 - cov["top"] - dl - dt / 2.0, -1.0, "T", "MAIN")):
+        bars = []
+        for i in range(n):
+            y = -yi + dia / 2.0 + i * (2.0 * yi - dia) / (n - 1)
+            p0 = a + t * cov["ends"] + side * y + up * z
+            p1 = a + t * (L - cov["ends"]) + side * y + up * z
+            leg = up * sg
+            if o.get("hooks", True):
+                h0 = _hooks(p0, t, leg, dia, {**R, "hook": 90.0})
+                h1 = _hooks(p1, -t, leg, dia, {**R, "hook": 90.0})
+                bars.append([q.tolist() for q in h0[::-1]] + [p0.tolist(), p1.tolist()] + [q.tolist() for q in h1])
+            else:
+                bars.append([p0.tolist(), p1.tolist()])
+        made.append(_add(h, host, bars, dia, cov, "%s-%s" % (host["id"], name), role))
+    ztop = dd / 2.0 - cov["top"] - dl / 2.0
+    zbot = -dd / 2.0 + cov["bottom"] + dl / 2.0
+    ya = w / 2.0 - cov["sides"] - dl / 2.0
+    n = int((L - 2.0 * cov["ends"]) // s) + 1
+    x0 = (L - (n - 1) * s) / 2.0
+    links = []
+    for k in range(n):
+        c = a + t * (x0 + k * s) + up * ((ztop + zbot) / 2.0)
+        links.append(_link(c, ya, (ztop - zbot) / 2.0, side, up, dl, R))
+    made.append(_add(h, host, links, dl, cov, "%s-L" % host["id"], "LIGATURE"))
+    return made
+
+
+def column_cage(h: dict, host: dict, o: dict) -> list:
+    R = rules(h)
+    cov = covers(o.get("cover"), 40.0)
+    p = host["profile"]
+    a, L, t, side, up = _frame(h, host)
+    dl, dm = o.get("link_d", 8.0), o.get("bar_d", 16.0)
+    s = float(o.get("spacing", 200.0))
+    lap = R["lap"] * dm if o.get("starters", True) else 0.0
+    made = []
+    if p["kind"] == "circle":
+        rad = p["d"] / 2.0 - cov["sides"] - dl - dm / 2.0
+        n = int(o.get("bars", 6))
+        bars = []
+        for i in range(n):
+            ang = 2.0 * math.pi * i / n
+            off = side * math.cos(ang) * rad + up * math.sin(ang) * rad
+            bars.append([(a + off + t * cov["ends"]).tolist(), (a + off + t * (L + lap)).tolist()])
+        made.append(_add(h, host, bars, dm, cov, "%s-V" % host["id"], "MAIN"))
+        rs = p["d"] / 2.0 - cov["sides"] - dl / 2.0
+        z0, z1 = cov["ends"], L - cov["ends"]
+        turns = max(1.0, (z1 - z0) / s)
+        steps = int(math.ceil(turns * 16))
+        spiral = [(a + t * (z0 + (z1 - z0) * k / steps) + side * math.cos(2 * math.pi * turns * k / steps) * rs + up * math.sin(2 * math.pi * turns * k / steps) * rs).tolist() for k in range(steps + 1)]
+        if len(spiral) > 4000:
+            raise RebarError("That spiral is too long; use a larger pitch.")
+        made.append(_add(h, host, [spiral], dl, cov, "%s-SP" % host["id"], "LIGATURE", lapped=False))
+        return made
+    if p["kind"] != "rect":
+        raise RebarError("A cage goes in a rectangular or round concrete column.")
+    w, dd = p["w"], p["d"]
+    nper = int(o.get("per_face", 3))
+    if not 2 <= nper <= 10:
+        raise RebarError("A column face holds 2 to 10 bars.")
+    yi, zi = w / 2.0 - cov["sides"] - dl - dm / 2.0, dd / 2.0 - cov["sides"] - dl - dm / 2.0
+    ring = set()
+    for i in range(nper):
+        f = -1.0 + 2.0 * i / (nper - 1)
+        for y, z in ((f * yi, -zi), (f * yi, zi), (-yi, f * zi), (yi, f * zi)):
+            ring.add((round(y, 3), round(z, 3)))
+    bars = []
+    crank = bool(o.get("crank", True)) and lap > 0
+    for y, z in sorted(ring):
+        base = a + side * y + up * z
+        if crank:
+            inward = -(side * np.sign(y) * (abs(y) >= yi - 1e-6) + up * np.sign(z) * (abs(z) >= zi - 1e-6))
+            inward = inward / (np.linalg.norm(inward) or 1.0)
+            k0 = L - lap - 6.0 * dm
+            bars.append([(base + t * cov["ends"]).tolist(), (base + t * k0).tolist(), (base + t * (k0 + 6.0 * dm) + inward * dm).tolist(), (base + t * (L + lap) + inward * dm).tolist()])
+        else:
+            bars.append([(base + t * cov["ends"]).tolist(), (base + t * (L + lap)).tolist()])
+    made.append(_add(h, host, bars, dm, cov, "%s-V" % host["id"], "MAIN"))
+    n = int((L - 2.0 * cov["ends"]) // s) + 1
+    x0 = (L - (n - 1) * s) / 2.0
+    ya, za = w / 2.0 - cov["sides"] - dl / 2.0, dd / 2.0 - cov["sides"] - dl / 2.0
+    links = [_link(a + t * (x0 + k * s), ya, za, side, up, dl, R) for k in range(n)]
+    made.append(_add(h, host, links, dl, cov, "%s-L" % host["id"], "LIGATURE"))
+    return made
+
+
+def wall_mesh(h: dict, host: dict, o: dict) -> list:
+    R = rules(h)
+    cov = covers(o.get("cover"), 30.0)
+    a = np.array([host["start"][0], host["start"][1], M.base_z(h, host)], float)
+    b = np.array([host["end"][0], host["end"][1], M.base_z(h, host)], float)
+    L = float(np.linalg.norm(b - a))
+    if L < 300.0 or abs(host.get("bulge", 0.0)) > 1e-9:
+        raise RebarError("Wall reinforcement goes in a straight wall at least 300 mm long.")
+    t = (b - a) / L
+    n = np.array([-t[1], t[0], 0.0])
+    up = np.array([0.0, 0.0, 1.0])
+    H = M.top_z(h, host, host["height"]) - a[2]
+    th = host["thickness"]
+    dv, dh = o.get("vertical_d", 12.0), o.get("horizontal_d", 10.0)
+    sv, sh = float(o.get("vertical_spacing", 200.0)), float(o.get("horizontal_spacing", 200.0))
+    if th - 2.0 * cov["sides"] - 2.0 * (dv + dh) < 20.0:
+        raise RebarError("The wall is too thin for two faces of bars with that cover.")
+    lap = R["lap"] * dv if o.get("starters", True) else 0.0
+    made = []
+    yh = th / 2.0 - cov["sides"] - dh / 2.0
+    yv = th / 2.0 - cov["sides"] - dh - dv / 2.0
+    nv = int((L - 2.0 * cov["ends"] - 2.0 * dh) // sv) + 1
+    v0 = (L - (nv - 1) * sv) / 2.0
+    vert = []
+    for sg in (-1.0, 1.0):
+        for k in range(nv):
+            p = a + t * (v0 + k * sv) + n * (yv * sg)
+            vert.append([(p + up * cov["bottom"]).tolist(), (p + up * (H + lap)).tolist()])
+    made.append(_add(h, host, vert, dv, cov, "%s-V" % host["id"], "MAIN"))
+    nh = int((H - cov["bottom"] - cov["top"]) // sh) + 1
+    hz = []
+    ubars = []
+    xa, xb = cov["ends"] + dh, L - cov["ends"] - dh
+    for k in range(nh):
+        z = cov["bottom"] + k * sh
+        for sg in (-1.0, 1.0):
+            hz.append([(a + t * xa + n * (yh * sg) + up * z).tolist(), (a + t * xb + n * (yh * sg) + up * z).tolist()])
+        if o.get("end_bars", True):
+            lu = R["lap"] * dh
+            for x, sgx in ((cov["ends"] + dh / 2.0, 1.0), (L - cov["ends"] - dh / 2.0, -1.0)):
+                ubars.append([(a + t * (x + sgx * lu) + n * yh + up * (z + dh)).tolist(), (a + t * x + n * yh + up * (z + dh)).tolist(),
+                              (a + t * x - n * yh + up * (z + dh)).tolist(), (a + t * (x + sgx * lu) - n * yh + up * (z + dh)).tolist()])
+    made.append(_add(h, host, hz, dh, cov, "%s-H" % host["id"], "MAIN"))
+    if ubars:
+        made.append(_add(h, host, ubars, dh, cov, "%s-U" % host["id"], "MAIN"))
+    return made
+
+
+def footing_mat(h: dict, host: dict, o: dict) -> list:
+    cov = covers(o.get("cover"), 50.0)
+    d = float(o.get("bar_d", 16.0))
+    s = float(o.get("spacing", 200.0))
+    if not 75.0 <= s <= 500.0:
+        raise RebarError("Footing bars are 75 to 500 mm apart.")
+    top = M.base_z(h, host)
+    bot = top - host["thickness"]
+    poly = [[float(p[0]), float(p[1])] for p in host["outline"]]
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    made = []
+    layers = [("bottom", 1.0)] + ([("top", -1.0)] if o.get("top", False) else [])
+    for layer, sg in layers:
+        for direction, k in (("x", 0), ("y", 1)):
+            z = (bot + cov["bottom"] + d / 2.0 + k * d) if layer == "bottom" else (top - cov["top"] - d / 2.0 - k * d)
+            zt = (top - cov["top"] - d / 2.0) if layer == "bottom" else (bot + cov["bottom"] + d / 2.0)
+            lo, hi = (min(ys), max(ys)) if direction == "x" else (min(xs), max(xs))
+            lo, hi = lo + cov["sides"] + d / 2.0, hi - cov["sides"] - d / 2.0
+            n = int((hi - lo) // s) + 1
+            start = lo + ((hi - lo) - (n - 1) * s) / 2.0
+            bars = []
+            for i in range(n):
+                c = start + i * s
+                for p0, p1 in S._chords(poly, c, direction):
+                    p0, p1 = p0 + cov["ends"], p1 - cov["ends"]
+                    if p1 - p0 < 4.0 * d:
+                        continue
+                    A = [p0, c, z] if direction == "x" else [c, p0, z]
+                    B = [p1, c, z] if direction == "x" else [c, p1, z]
+                    if o.get("bend_up", True):
+                        bars.append([[A[0], A[1], zt], A, B, [B[0], B[1], zt]])
+                    else:
+                        bars.append([A, B])
+            if bars:
+                made.append(_add(h, host, bars, d, cov, "%s-%s%s" % (host["id"], layer[0].upper(), direction.upper()), "MAIN"))
+    return made
+
+
+def place(h: dict, host_id: str, o: dict) -> list:
+    host = h["elements"].get(host_id)
+    if host is None:
+        raise RebarError("Give the id of a beam, column, wall or footing.")
+    if host["kind"] == "beam":
+        return beam_cage(h, host, o)
+    if host["kind"] == "column":
+        return column_cage(h, host, o)
+    if host["kind"] == "wall":
+        return wall_mesh(h, host, o)
+    if host["kind"] == "slab":
+        return footing_mat(h, host, o)
+    raise RebarError("Reinforcement is placed in a beam, column, wall or slab or footing.")
+
+
+def signature(bar: list, d: float) -> tuple:
+    pts = [np.asarray(p, float) for p in bar]
+    segs = tuple(int(round(float(np.linalg.norm(b - a)) / 5.0)) * 5 for a, b in zip(pts, pts[1:]))
+    turns = []
+    for i in range(1, len(pts) - 1):
+        u, v = pts[i] - pts[i - 1], pts[i + 1] - pts[i]
+        c = float(np.dot(u, v) / ((np.linalg.norm(u) * np.linalg.norm(v)) or 1.0))
+        turns.append(int(round(math.degrees(math.acos(max(-1.0, min(1.0, c)))) / 5.0)) * 5)
+    if len(segs) > 1 and segs[::-1] < segs:
+        segs, turns = segs[::-1], turns[::-1]
+    return (round(d, 1), S.shape_code(bar), segs, tuple(turns))
+
+
+def auto_marks(h: dict, prefix: str = "") -> dict:
+    groups: dict = {}
+    order = []
+    sets = [e for e in sorted(h["elements"].values(), key=lambda x: (x.get("host") or "", x["id"])) if e["kind"] == "rebar" and M.visible(h, e)]
+    for e in sets:
+        e["bar_marks"] = []
+        for bar in e["bars"]:
+            k = signature(bar, e["diameter"])
+            if k not in groups:
+                order.append(k)
+                groups[k] = "%s%02d" % (prefix[:6], len(order))
+            e["bar_marks"].append(groups[k])
+        uniq = sorted(set(e["bar_marks"]))
+        e["mark"] = uniq[0] if len(uniq) == 1 else "%s-%s" % (uniq[0], uniq[-1])
+    return {"marks": len(order), "sets": len(sets)}
+
+
+def rule_check(h: dict) -> list:
+    R = rules(h)
+    out = []
+    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
+        if e["kind"] != "rebar" or not M.visible(h, e):
+            continue
+        d = e["diameter"]
+        short_hooks = 0
+        for bar in e["bars"]:
+            ks = S.shape_keys(bar)
+            if ks[0] in ("hooked_one_end", "hooked_both_ends", "link_hooked"):
+                pts = [np.asarray(p, float) for p in bar]
+                tails = [np.linalg.norm(pts[1] - pts[0]), np.linalg.norm(pts[-1] - pts[-2])]
+                if min(tails) < min(R["hook_ext"], 6.0) * d - 0.5:
+                    short_hooks += 1
+        if short_hooks:
+            out.append({"element": e["id"], "check": "hook extension", "bars": short_hooks, "need_mm": round(min(R["hook_ext"], 6.0) * d, 1), "ok": False})
+        laps = _laps(e["bars"])
+        if laps:
+            worst = min(laps)
+            out.append({"element": e["id"], "check": "lap length", "bars": sum(1 for v in laps if v < R["lap"] * d - 0.5), "value_mm": round(worst, 1), "need_mm": round(R["lap"] * d, 1), "ok": worst >= R["lap"] * d - 0.5})
+        too_long = sum(1 for bar in e["bars"] if S.bar_length(bar) > R["stock"] + 0.5 and S.shape_class(bar) != "spiral")
+        if too_long:
+            out.append({"element": e["id"], "check": "longer than a stock bar", "bars": too_long, "need_mm": R["stock"], "ok": False})
+    return out
+
+
+def _laps(bars: list) -> list:
+    st = []
+    for b in bars:
+        if len(b) < 2 or len(b) > 12:
+            continue
+        pts = [np.asarray(p, float) for p in b]
+        k = max(range(len(pts) - 1), key=lambda i: float(np.linalg.norm(pts[i + 1] - pts[i])))
+        st.append((pts[k], pts[k + 1]))
+    out = []
+    for i, (a0, a1) in enumerate(st):
+        da = a1 - a0
+        La = float(np.linalg.norm(da))
+        if La < 1e-6:
+            continue
+        u = da / La
+        for j in range(i + 1, len(st)):
+            b0, b1 = st[j]
+            if np.linalg.norm(np.cross(b1 - b0, u)) > 1e-3 * max(1.0, float(np.linalg.norm(b1 - b0))) or np.linalg.norm(np.cross(b0 - a0, u)) > 1.0:
+                continue
+            s0, s1 = sorted((float(np.dot(b0 - a0, u)), float(np.dot(b1 - a0, u))))
+            ov = min(La, s1) - max(0.0, s0)
+            if ov > 1e-3:
+                out.append(ov)
+    return out
+
+
+def ifc_attributes(e: dict) -> dict:
+    d = e["diameter"]
+    total = sum(S.bar_length(b) for b in e["bars"])
+    role = e.get("role") or ("LIGATURE" if any(S.shape_keys(b)[0] in ("closed_rectangle", "link_hooked", "spiral") for b in e["bars"][:1]) else "MAIN")
+    return {"diameter": d, "area": math.pi * d * d / 4.0, "length": total / max(len(e["bars"]), 1), "role": role, "grade": e.get("grade") or "B500B", "count": len(e["bars"]), "mark": e.get("mark") or ""}
+
+
+def cover_check(h: dict) -> list:
+    out = []
+    for e in h["elements"].values():
+        if e["kind"] != "rebar" or e.get("host") not in h["elements"]:
+            continue
+        host = h["elements"][e["host"]]
+        cv = e.get("covers") or covers(e.get("cover"))
+        r = e["diameter"] / 2.0
+        bad = 0
+        if host["kind"] in ("beam", "column") and host["profile"]["kind"] in ("rect", "circle"):
+            a, L, t, side, up = _frame(h, host)
+            w, dd = host["profile"]["w"], host["profile"]["d"]
+            for bar in e["bars"]:
+                for p in bar:
+                    rel = np.asarray(p, float) - a
+                    x, y, z = float(np.dot(rel, t)), float(np.dot(rel, side)), float(np.dot(rel, up))
+                    top_c, bot_c = (cv["top"], cv["bottom"]) if host["kind"] == "beam" else (cv["sides"], cv["sides"])
+                    if host["profile"]["kind"] == "circle":
+                        inside = math.hypot(y, z) + r <= dd / 2.0 - cv["sides"] + 0.5
+                    else:
+                        inside = abs(y) + r <= w / 2.0 - cv["sides"] + 0.5 and z - r >= -dd / 2.0 + bot_c - 0.5 and z + r <= dd / 2.0 - top_c + 0.5
+                    if not inside or (host["kind"] == "beam" and not (cv["ends"] - 0.5 <= x <= L - cv["ends"] + 0.5)) or (host["kind"] == "column" and x < cv["ends"] - 0.5):
+                        bad += 1
+                        break
+        elif host["kind"] == "wall":
+            a = np.array([host["start"][0], host["start"][1]], float)
+            b = np.array([host["end"][0], host["end"][1]], float)
+            t = (b - a) / (np.linalg.norm(b - a) or 1.0)
+            n = np.array([-t[1], t[0]])
+            for bar in e["bars"]:
+                if any(abs(float(np.dot(np.asarray(p[:2], float) - a, n))) + r > host["thickness"] / 2.0 - cv["sides"] + 0.5 for p in bar):
+                    bad += 1
+        elif host["kind"] == "slab":
+            top = M.base_z(h, host)
+            bot = top - host["thickness"]
+            for bar in e["bars"]:
+                if any(p[2] - r < bot + cv["bottom"] - 0.5 or p[2] + r > top - cv["top"] + 0.5 for p in bar):
+                    bad += 1
+        if bad:
+            out.append({"element": e["id"], "host": host["id"], "bars": bad, "detail": "%d bars closer to a face than the cover" % bad})
+    return out

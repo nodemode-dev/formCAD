@@ -16,6 +16,7 @@ export interface TreeNode {
   status: string;
   stale: boolean;
   lightweight?: boolean;
+  flexible?: boolean;
   world: number[];
   pattern: string | null;
   index: number;

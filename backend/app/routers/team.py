@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -11,6 +13,7 @@ class JoinBody(BaseModel):
     url: str
     token: str
     user: str
+    fingerprint: str = ""
 
 
 class IdsBody(BaseModel):
@@ -32,6 +35,7 @@ class HostBody(BaseModel):
     project: str
     host: str = "127.0.0.1"
     port: int = 8295
+    tls: Optional[bool] = None
 
 
 @router.get("/team/host")
@@ -46,7 +50,7 @@ def host_start(body: HostBody) -> dict:
     from app.team import host
 
     try:
-        return host.start(body.project, body.host, body.port)
+        return host.start(body.project, body.host, body.port, body.tls)
     except (ValueError, OSError) as err:
         raise HTTPException(400, str(err))
 
@@ -64,7 +68,7 @@ def team_status(doc_id: str) -> dict:
     try:
         return team.status(doc.drawing)
     except team.TeamError as err:
-        return {"linked": True, "error": str(err), **(team.link(doc.drawing) or {})}
+        return {"linked": True, "error": str(err), **{k: v for k, v in (team.link(doc.drawing) or {}).items() if k != "cert"}}
 
 
 @router.post("/docs/{doc_id}/team/join")
@@ -77,7 +81,7 @@ def team_join(doc_id: str, body: JoinBody) -> dict:
 
                 if not bstore.is_bim(doc.drawing):
                     bstore.ensure(doc.drawing)
-                return team.join(doc.drawing, body.url.strip(), body.token.strip(), body.user.strip())
+                return team.join(doc.drawing, body.url.strip(), body.token.strip(), body.user.strip(), body.fingerprint.strip())
         except team.TeamError as err:
             _err(err)
 

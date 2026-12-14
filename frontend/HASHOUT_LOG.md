@@ -2,6 +2,74 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Design check table, team fingerprint, Knowledge panel · v0.61.0 (p16/steel-panel.ts, p16/team-panel.ts, ui/knowledge-panel.ts, ui/shell-part3.ts, styles/p16.css)
+
+Structural analysis gains a second keyed table under the results (member, ratio, governing check, class, profile) and a two-line report with the failing count and the assumption line; both are emptied with the results table when nothing is solved. Ratio sits second because the panel is narrow. The analysis note no longer says there is no code check.
+
+The Team panel shows the fingerprint with the address and token when hosting (and says when hosting is this computer only and not encrypted), fills it into the join form for the host's own window, and has a fingerprint field for joining.
+
+The Knowledge panel is a general dock panel (not BIM only), styled with the BIM panel kit; its note may wrap (`.kn-panel .bim-note`) because it is fixed text set once. Spaces and search hits are keyed lists updated in place. Verified under 4x CPU and network throttling: adding a folder lists it with its counts, the report reads 5 files and 4 parts, a search shows the passage with the matched words in brackets; no page errors. The design table was driven the same way (12 rows, ratio column visible, no page errors).
+
+## Sketch block mark, flexible toggle, editing in place · v0.60.0 (canvas/cmarks.ts, ui/menu-spec.ts, u8/asm.ts, u8/asm-panels.ts, u8/context.ts, u8/register.ts, view3d/mount.ts, io/api.ts, styles/u8.css)
+
+The block relation draws as a square with a cross in the constraint bar and sits last in Parametric > Geometric.
+
+Assembly rows gain two buttons made once with the other row actions and updated in place each paint: E (edit a part in place, hidden on sub-assemblies) and X (flexible or rigid, hidden on parts, accent coloured when on). Neither rebuilds the row.
+
+Editing in place: `ContextLayer` is a view layer holding see-through copies of the context bodies (mesh plus crease edges, edge-soft colour) and their snap points. It follows the active document: when the active summary has `in_context` it fetches the context scene once per document and swaps the group's children after the parse; otherwise it empties the group. Its bar is absolutely placed at the bottom centre of the 3D host (the form tools bar owns the top centre), hidden by the attribute, so showing it moves nothing. Context snaps reach the picker through `snapSources` in mount, a list each scene load appends to the bodies' own snaps; the layer asks for one refresh after it loads so the snaps join without waiting for an edit. Snap points from the context carry body -1.
+
+Verified under 4x CPU and network throttling: the flexible toggle turns on in place, E opens the part with the base and the sub-assembly drawn around it at the right offsets (6 context objects, 341 snaps), the bar appears at the bottom without moving anything, Save and return switches back to the assembly and hides the bar; no page errors.
+
+## Element corners, mappings, stair shapes, strength · v0.59.0 (p16/infer.ts, p16/tools.ts, p16/model-layer.ts, p16/model-panel.ts, p16/steel-panel.ts)
+
+The placement tools ray-cast the model meshes at most every 60 ms and offer the hit triangle's corners within 12 screen pixels as a last-resort snap, so storey features (wall ends, grid crossings) still win. Corners are compared on screen through the viewport's public project, because a corner high up on a roof is far from the ground point under the cursor.
+
+The Exchange mappings section reads the mappings with a plain request (not the store's build call, which schedules a model reload) and writes them through the build call so the export sees them. The Connection strength section sets forces by a PATCH on the picked connection and fills its table through keyedList, like the checks table.
+
+## 3D inference in the BIM placement tools · v0.57.0 (p16/infer.ts, p16/tools.ts, p16/model-layer.ts)
+
+Inference lives in its own module and works in the storey plane, in coordinates relative to the model origin, on the snap features the engine returns for the active storey (refetched when the tool is picked and after every change). Priority: point snaps (ends, corners, midpoints, columns, grid crossings, guide ends, the suggested point) within 12 px, then the x or y axis from the last point within 3 degrees (or the locked axis), then parallel or square to the last edge the cursor passed near, then tracking from points the cursor rested on for 350 ms (the last two are kept), then extension of an edge, then on an edge. The tolerance is 12 px measured on the ground plane at the cursor, so it stays the same on screen at any zoom.
+
+Guides, the snap marker and the length label are drawn on the viewport's overlay canvas through the layer's draw hook, so nothing in the DOM changes while the cursor moves. Axis guides use the canvas axis colour tokens, parallel and square guides the accent, tracking and extension the snap colour.
+
+Keys are taken in the capture phase and stopped when used, because the view's digit shortcuts (standard views) would otherwise act on a typed length. A typed length replaces the cursor distance along the cursor direction until Enter places it or Escape drops it. Tab accepts the suggested point: the fourth corner of a rectangle after three points of an outline, or the first point to close a wall run or an outline (an outline is finished without repeating its first point). The tape tool's guides last for the session and are cleared with Shift+G.
+
+## Tolerancing in Model notes · v0.56.0 (p10/pmi-panel.ts, styles/p10.css)
+
+The composite lower zone, its datums and the datum targets are fields of the existing note form, shown by kind. The form's reserved height grew to 500 px so that switching between kinds does not move the panel. Datum targets are typed as "kind size" separated by semicolons. A stack-up line that is only a note id, with an optional direction, is taken from that note. The stack-up result is a report box of fixed size.
+
+## Presenting the building · v0.55.0 (p16/flythrough.ts, p16/model-panel.ts, p16/store.ts, styles/p16.css)
+
+Exploding storeys is a mesh query parameter, so the layer reloads the model once per slider step through the same path as the erection slider. Fly-through playback sets the camera without animation on each animation frame from a Catmull-Rom curve through the key positions and targets, with field of view and view height eased linearly. Recording draws each frame from the viewport's own canvas into a canvas of even size up to 1920 wide, encodes it with the storyboard encoder, and puts the camera back afterwards. The visualizer's result image replaces the content of a fixed-height box, so the dock does not move. The visualizer block sits in its own braces because the panel already has a report box of the same name.
+
+## Fabrication detailing · v0.54.0 (p16/steel-panel.ts, styles/p16.css)
+
+The NC1 drawing comes from the engine as SVG text. It is parsed with DOMParser and the one svg node is swapped into a box of fixed height, so the dock does not move when a drawing arrives; the box keeps the last drawing while the next loads, and a drawing with the same piece, length, hole count and size is not swapped at all. Strokes use non-scaling widths so a 6 m member and a 300 mm plate read the same. The connection checks table shows failures first, then fills up to six rows with passing checks. Picking a member fills the cut and reinforcement host fields unless one of them has focus.
+
+## Analysis, schedule designer and clash sets · v0.53.0 (p16/steel-panel.ts, p16/data-panel.ts, p16/coord-panel.ts, p16/site-panel.ts)
+
+Each new section loads only once a BIM document is current, and again when the document changes (watched through `bim.onChange` with the last id kept). Loading at build time asked for `/api/docs//...` and broke the start-screen checks. Designer schedules join the existing Schedules list as options whose ids start with SC, so they reuse its table, in-place cell editing and export. Group, subtotal and total rows get synthetic keys so `keyedList` keeps them stable. `lines` is exported from the site panel rather than copied. The analysis results table and the clash set list are `keyedList`s, updated in place.
+
+## Review and issues · v0.52.0 (p16/review-panel.ts, p16/review-view.ts, p16/issues-panel.ts, styles/p16.css)
+
+New markup kinds are drawn in the existing marks layer; ink collects points on pointer move with pointer capture and finishes on pointer up, and click handling ignores the ink tool. The area fill class is `rv-areafill`, because each mark group already carries `rv-<kind>` and an `rv-area` fill rule would have dimmed the area's own label. The Markup list and the punch filters reuse `keyedList`, so a status change or reply updates one row in place; the snapshot in an open topic is fetched once per viewpoint, decoded off screen and swapped in, with its box reserved by an aspect ratio. Tool set names use a field, not `window.prompt`, which the desktop webview does not offer reliably. The access token field is a password input and is cleared after Connect.
+
+## Terrain and grading section, panel reveal · v0.51.0 (p16/site-panel.ts, p16/register.ts)
+
+The Site panel gains a Terrain and grading section built once; the three-line report and the id field are the only nodes that change. One id field serves gradings, pads (ids starting with G) and corridors, so balancing a pad or a grading is the same button. `register.ts` used to reveal all sixteen BIM panels on every document change, and `dock.reveal` scrolls each into view, so any site or building edit jumped the dock to the last panel (Team) about a second later; panels are now revealed once per BIM document and workspace entry.
+
+## Roads and drainage section · v0.48.0 (p16/site-panel.ts)
+
+A Site panel section built once with an alignment id, a design speed and a rainfall intensity, two buttons and a three-line report that is the only node that changes. Corridor regions, sections, equations, offsets and catchments are driven through `site_edit` and the routes; the panel covers the two checks a user runs most.
+
+## Shape and grid tools · v0.47.0 (p16/model-panel.ts, p16/models-panel.ts)
+
+One new section in the Building model panel, built once; its only changing node is the two-line report. Actions use the picked element (`bim.pick` on model B) and go through `bim.build`, so each is one undoable building edit and the view refreshes from the revision like every other edit. The grid readout names free grids by kind. The BIM models panel's Selected model section gains Make editable, which reports how many elements were added and how many could not be made editable.
+
+## The window in the browser · v0.46.0 (web/host.ts, web/engine-worker.ts, ui/file-dialogs.ts, main.ts, styles/web.css, vite.web.config.ts)
+
+`web/host.ts` is imported first and does nothing unless the web build defines `VITE_FORMCAD_WEB`. In the web build it starts the engine worker and wraps `fetch` and `WebSocket` for same-origin `/api` URLs only, so the fourteen modules that call the engine are unchanged; every call waits for the engine to be ready. The boot screen is one fixed element on the overlay-modal layer, removed once when the engine is ready; its text changes in place, nothing else in the page is touched. Open reads the chosen file into the worker's file system under `/files/opened/`; Save As returns a path under `/files/saved/` and remembers the file handle (or falls back to a download), and after each engine reply the host checks whether that path changed and writes it out once. `/data` and `/files` are IndexedDB-backed and written back 0.8 s after the last request. The worker is a module worker named with the base URL, which is how it finds `pyodide/`, `wheels/` and `engine.zip` in both the dev server and the static build.
+
 ## Steel panel shape code tables · v0.45.0 (p16/steel-panel.ts)
 
 The Reinforcement section gains a Shape codes select and an Import shape codes button above the schedule. The select's options are rebuilt only when the list of table ids and names changes, and its value follows the schedule's `shape_table` through `setValue`, which never fires a change, so loading a schedule cannot write the project back. Changing the select is an undoable building edit, then the schedule reloads. The report box reserves four lines, the fourth naming the table and its status, so the panel does not grow when it appears. Tables load once per building revision, just before the schedule.

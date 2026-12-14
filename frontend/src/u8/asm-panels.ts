@@ -7,6 +7,7 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
 import { view3d } from '../view3d/mount';
 import { asm, explanationOf, isAssembly, type Explanation, type ExplodeStep, type MateRow, type TreeNode } from './asm';
+import { editInContext } from './context';
 import { docUrl, req, text } from './net';
 import { button, buttons, checkCtl, fmt, numberCtl, readout, section, selectCtl } from './ui';
 
@@ -115,6 +116,25 @@ export function treePanel(): DockPanel {
                 }),
               );
               (acts.lastElementChild as HTMLElement).dataset.a = 'light';
+              const eb = act('E', '', () => { void editInContext(id(), n.cid); });
+              eb.dataset.a = 'edit';
+              acts.append(eb);
+              const fb = act('X', '', () => { const cur = asm.flat().find((x) => x.key === n.key); patch(n.cid, { flexible: !(cur?.flexible ?? false) }); });
+              fb.dataset.a = 'flex';
+              acts.append(fb);
+            }
+            const ebtn = acts.querySelector<HTMLButtonElement>('[data-a="edit"]');
+            if (ebtn) {
+              const want = n.type === 'part' ? t('Edit this part in place, with the assembly shown around it') : '';
+              if (ebtn.title !== want) ebtn.title = want;
+              setHidden(ebtn, n.type !== 'part');
+            }
+            const xb = acts.querySelector<HTMLButtonElement>('[data-a="flex"]');
+            if (xb) {
+              const want = n.type !== 'assembly' ? '' : n.flexible ? t('Flexible: its parts move by their own mates. Click to make it rigid') : t('Rigid: click to let its parts move by their own mates');
+              if (xb.title !== want) xb.title = want;
+              setClass(xb, 'is-on', !!n.flexible);
+              setHidden(xb, n.type !== 'assembly');
             }
             const lb = acts.querySelector<HTMLButtonElement>('[data-a="light"]');
             if (lb) {

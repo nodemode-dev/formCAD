@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -e
 source "$(dirname "$0")/lib.sh"
-fc_venv
+py=python
+if [ ! -f "$FORMCAD_ROOT/backend/venv/bin/activate" ] && [ ! -f "$FORMCAD_ROOT/backend/venv/Scripts/activate" ] && python3 -c "import fastapi, ezdxf, manifold3d" 2>/dev/null; then
+  py=python3
+else
+  fc_venv
+fi
 cd "$FORMCAD_ROOT/backend"
-exec python formcad_engine.py mcp "$@"
+exec "$py" formcad_engine.py mcp "$@"

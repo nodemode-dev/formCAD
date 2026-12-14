@@ -8,7 +8,7 @@ TAU = 2.0 * math.pi
 
 GEOMETRIC = (
     "coincident", "collinear", "concentric", "fix", "parallel", "perpendicular",
-    "horizontal", "vertical", "tangent", "smooth", "symmetric", "equal", "midpoint",
+    "horizontal", "vertical", "tangent", "smooth", "symmetric", "equal", "midpoint", "block",
 )
 
 
@@ -243,6 +243,71 @@ def _expand_line(sk, refs):
     return refs
 
 
+def _block(sk, refs, x0, ctx, touch):
+    pts, scal, angs, vecs = [], [], [], []
+    for ref in refs:
+        ent, part = split_ref(sk, ref)
+        if part != "whole":
+            raise SolverFault("A block holds whole objects")
+        o, k = ent.off, ent.kind
+        touch(ent, list(range(o, o + ent.n)))
+        if k == "point":
+            pts.append(o)
+        elif k == "line":
+            pts += [o, o + 2]
+        elif k == "circle":
+            pts.append(o)
+            scal.append(o + 2)
+        elif k == "arc":
+            pts.append(o)
+            scal.append(o + 2)
+            angs += [o + 3, o + 4]
+        elif k == "ellipse":
+            pts.append(o)
+            vecs.append(o + 2)
+            scal += list(range(o + 4, o + ent.n))
+        elif k == "spline":
+            pts += [o + 2 * i for i in range(ent.n // 2)]
+        else:
+            raise SolverFault("A block cannot hold %s" % k)
+    if len(pts) < 2:
+        raise SolverFault("A block needs at least two points")
+    a = pts[0]
+    b = next((p for p in pts[1:] if math.hypot(x0[p] - x0[a], x0[p + 1] - x0[a + 1]) > 1e-9), None)
+    if b is None:
+        raise SolverFault("A block needs two separate points")
+
+    def frame(x):
+        dx, dy = x[b] - x[a], x[b + 1] - x[a + 1]
+        L = math.hypot(dx, dy) or 1e-12
+        return dx / L, dy / L, L
+
+    if "block" not in ctx:
+        c, s, L = frame(x0)
+        loc = [[float((x0[p] - x0[a]) * c + (x0[p + 1] - x0[a + 1]) * s), float(-(x0[p] - x0[a]) * s + (x0[p + 1] - x0[a + 1]) * c)] for p in pts if p not in (a, b)]
+        ctx["block"] = {"L": float(L), "loc": loc, "scal": [float(x0[i]) for i in scal], "ang": [float(x0[i] - math.atan2(s, c)) for i in angs],
+                        "vec": [[float(x0[v] * c + x0[v + 1] * s), float(-x0[v] * s + x0[v + 1] * c)] for v in vecs]}
+    B = ctx["block"]
+    others = [p for p in pts if p not in (a, b)]
+    if len(B["loc"]) != len(others) or len(B["scal"]) != len(scal) or len(B["ang"]) != len(angs) or len(B["vec"]) != len(vecs):
+        raise SolverFault("The block's objects changed")
+
+    def fn(x):
+        c, s, L = frame(x)
+        th = math.atan2(s, c)
+        out = [L - B["L"]]
+        for p, (u, v) in zip(others, B["loc"]):
+            dx, dy = x[p] - x[a], x[p + 1] - x[a + 1]
+            out += [dx * c + dy * s - u, -dx * s + dy * c - v]
+        out += [x[i] - v for i, v in zip(scal, B["scal"])]
+        out += [_wrap(x[i] - th - v) for i, v in zip(angs, B["ang"])]
+        for vi, (u, v) in zip(vecs, B["vec"]):
+            out += [x[vi] * c + x[vi + 1] * s - u, -x[vi] * s + x[vi + 1] * c - v]
+        return np.array(out)
+
+    return fn, 1 + 2 * len(others) + len(scal) + len(angs) + 2 * len(vecs)
+
+
 def build(sk, kind, refs, value, ctx):
     x0 = sk.xarray()
     ents = []
@@ -278,6 +343,10 @@ def build(sk, kind, refs, value, ctx):
 
     if kind in DIMENSIONAL and value is None:
         raise SolverFault("%s needs a value" % kind)
+
+    if kind == "block":
+        fn, rows = _block(sk, refs, x0, ctx, touch)
+        return fn, sorted(set(vars_)), rows, ents
 
     if kind == "coincident":
         _need(refs, 2, kind)

@@ -16,6 +16,9 @@ TWO_FEATURE = ("distance", "angle")
 CHARS = ("straightness", "flatness", "circularity", "cylindricity", "profile_line", "profile_surface", "parallelism", "perpendicularity", "angularity", "position", "concentricity", "symmetry", "runout", "total_runout")
 NEEDS_DATUM = ("parallelism", "perpendicularity", "angularity", "concentricity", "symmetry", "runout", "total_runout")
 ZONES = ("none", "diameter", "sphere")
+COMPOSITE = ("position", "profile_line", "profile_surface")
+TARGETS = ("point", "line", "circle", "rectangle", "area")
+MAX_TARGETS = 12
 MODIFIERS = ("", "M", "L")
 ID_RE = re.compile(r"^M(\d+)$")
 LETTER_RE = re.compile(r"^[A-Z]$")
@@ -180,6 +183,25 @@ def normal_record(d, data: dict, base: dict | None = None) -> dict:
         out["datums"] = clean_datums(rec.get("datums"))
         if char in NEEDS_DATUM and not out["datums"]:
             raise PmiError("%s needs at least one datum letter." % char.replace("_", " ").capitalize())
+        low = rec.get("lower")
+        if low:
+            if char not in COMPOSITE:
+                raise PmiError("Only position and profile tolerances take a composite lower segment.")
+            if not isinstance(low, dict):
+                raise PmiError("The lower segment is an object with tol and datums.")
+            ltol = number(low.get("tol"), "The lower segment's tolerance", 0.0, 1e6)
+            if not 0.0 < ltol < out["tol"]:
+                raise PmiError("The lower segment's tolerance must be above zero and tighter than the upper one.")
+            ld = clean_datums(low.get("datums"))
+            if ld != out["datums"][:len(ld)]:
+                raise PmiError("The lower segment's datums repeat the upper segment's datums from the first, in order.")
+            lzone = str(low.get("zone", zone) or "none").lower()
+            lmod = str(low.get("modifier", "") or "").upper()
+            if lzone not in ZONES or lmod not in MODIFIERS:
+                raise PmiError("The lower segment's zone is none, diameter or sphere and its modifier empty, M or L.")
+            out["lower"] = {"tol": ltol, "datums": ld, "zone": lzone, "modifier": lmod}
+        else:
+            out["lower"] = None
     else:
         letter = str(rec.get("letter", "")).strip().upper()
         if not LETTER_RE.match(letter):
@@ -188,6 +210,20 @@ def normal_record(d, data: dict, base: dict | None = None) -> dict:
         out["refs2"] = []
         if len(out["refs"]) != 1:
             out["refs"] = out["refs"][:1]
+        raw_t = rec.get("targets") or []
+        if not isinstance(raw_t, list) or len(raw_t) > MAX_TARGETS:
+            raise PmiError("A datum holds up to %d targets." % MAX_TARGETS)
+        targets = []
+        for i, tg in enumerate(raw_t, 1):
+            kind = str((tg or {}).get("kind", "point")).lower()
+            if kind not in TARGETS:
+                raise PmiError("A datum target is a point, line, circle, rectangle or area.")
+            size = [number(v, "The target size", 0.0, 1e6) for v in ((tg or {}).get("size") or [])][:2]
+            if kind in ("circle", "rectangle", "area") and not size:
+                raise PmiError("A %s datum target needs its size." % kind)
+            at = (tg or {}).get("at")
+            targets.append({"n": i, "label": "%s%d" % (letter, i), "kind": kind, "size": size, "at": [number(v, "target position", -1e9, 1e9) for v in at[:3]] if isinstance(at, (list, tuple)) and len(at) >= 3 else None})
+        out["targets"] = targets
         for other in items(d):
             if other.get("type") == "datum" and other.get("body") == out["body"] and other.get("letter") == letter and other.get("id") != out["id"]:
                 raise PmiError("Datum %s already exists on this body (%s)." % (letter, other["id"]))

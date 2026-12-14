@@ -12,7 +12,7 @@ DEFAULT_SETTINGS = {
     "bars": "all", "bar_except": [], "dims": "all", "dim_except": [], "bar_transparency": 0,
 }
 SETTINGS_KEY = "CONSTRAINTSETTINGS"
-GEOMETRIC_WORDS = ("coincident", "collinear", "concentric", "fix", "parallel", "perpendicular", "horizontal", "vertical", "tangent", "smooth", "symmetric", "equal", "midpoint")
+GEOMETRIC_WORDS = ("coincident", "collinear", "concentric", "fix", "parallel", "perpendicular", "horizontal", "vertical", "tangent", "smooth", "symmetric", "equal", "midpoint", "block")
 DIM_KINDS = ("distance", "hdistance", "vdistance", "angle", "radius", "diameter")
 LABEL_PREFIX = {"distance": "d", "hdistance": "d", "vdistance": "d", "angle": "ang", "radius": "rad", "diameter": "dia"}
 ANGLE_KINDS = ("angle",)

@@ -90,10 +90,16 @@ def _alive(pid: int) -> bool:
     if sys.platform == "win32":
         import ctypes
 
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-        return bool(handle)
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return False
+        code = ctypes.c_ulong(0)
+        try:
+            known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+        finally:
+            kernel.CloseHandle(handle)
+        return not known or code.value == 259
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -107,15 +113,54 @@ def _alive(pid: int) -> bool:
         return True
 
 
+STARTING_GRACE = 30.0
+PORT_NAME = "engine.port"
+
+
+def _answers(data: Path, pid: int) -> bool | None:
+    try:
+        info = json.loads((data / PORT_NAME).read_text(encoding="utf-8"))
+        port = int(info.get("port", 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    if int(info.get("pid", 0) or 0) != pid or not 0 < port < 65536:
+        return None
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1.5) as res:
+            body = json.loads(res.read(4096) or b"{}")
+            return body.get("ok") is True and "version" in body
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
+def _held_by_engine(data: Path, pid: int, started: float) -> bool:
+    if not _alive(pid):
+        return False
+    answer = _answers(data, pid)
+    if answer is not None:
+        return answer
+    return 0 <= time.time() - started < STARTING_GRACE
+
+
 def claim(data: Path) -> Path:
     lock = data / LOCK_NAME
     try:
-        held = int(json.loads(lock.read_text()).get("pid", 0))
-    except (OSError, ValueError, AttributeError):
-        held = 0
-    if held and held != os.getpid() and _alive(held):
+        record = json.loads(lock.read_text())
+        held = int(record.get("pid", 0))
+        started = float(record.get("started", 0) or 0)
+        held_shell = int(record.get("shell", 0) or 0)
+    except (OSError, ValueError, AttributeError, TypeError):
+        held, started, held_shell = 0, 0.0, 0
+    orphan = held_shell > 0 and not _alive(held_shell)
+    if held and held != os.getpid() and not orphan and _held_by_engine(data, held, started):
         raise AlreadyRunning(f"FormCAD is already running on {data} (engine process {held}).")
-    lock.write_text(json.dumps({"pid": os.getpid(), "started": int(STARTED)}))
+    shell = os.environ.get("FORMCAD_SHELL_PID", "")
+    mine = {"pid": os.getpid(), "started": int(STARTED)}
+    if shell.isdigit() and int(shell) > 0:
+        mine["shell"] = int(shell)
+    lock.write_text(json.dumps(mine))
     return lock
 
 

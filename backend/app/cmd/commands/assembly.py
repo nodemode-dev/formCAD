@@ -123,9 +123,9 @@ def asmflags(ctx):
     if t.kind != "text":
         return
     cid = comp_id(ctx, t.value)
-    k = yield ctx.keyword("State [Suppress/Resolve/Hide/Show/Fix/Float]", ["Suppress", "Resolve", "Hide", "Show", "Fix", "Float"], "Suppress")
+    k = yield ctx.keyword("State [Suppress/Resolve/Hide/Show/Fix/Float/Flexible/Rigid]", ["Suppress", "Resolve", "Hide", "Show", "Fix", "Float", "Flexible", "Rigid"], "Suppress")
     word = (k.value if k.kind == "keyword" else "").lower()
-    table = {"suppress": {"suppressed": True}, "resolve": {"suppressed": False}, "hide": {"visible": False}, "show": {"visible": True}, "fix": {"fixed": True}, "float": {"fixed": False}}
+    table = {"suppress": {"suppressed": True}, "resolve": {"suppressed": False}, "hide": {"visible": False}, "show": {"visible": True}, "fix": {"fixed": True}, "float": {"fixed": False}, "flexible": {"flexible": True}, "rigid": {"flexible": False}}
     if word not in table:
         return
     run(model.set_flags, ctx.doc, cid, **table[word])
@@ -138,8 +138,8 @@ def asmflags_exec(ctx, args):
     out = {}
     if args.get("label") is not None:
         out["label"] = run(model.rename, ctx.doc, cid, str(args["label"]))["label"]
-    if any(args.get(k) is not None for k in ("visible", "suppressed", "fixed")):
-        out.update(run(model.set_flags, ctx.doc, cid, args.get("visible"), args.get("suppressed"), args.get("fixed")))
+    if any(args.get(k) is not None for k in ("visible", "suppressed", "fixed", "flexible")):
+        out.update(run(model.set_flags, ctx.doc, cid, args.get("visible"), args.get("suppressed"), args.get("fixed"), args.get("flexible")))
     if args.get("config") is not None:
         out["config"] = run(model.set_config, ctx.doc, cid, str(args["config"]))["config"]
     if args.get("props") is not None or args.get("remove_props"):

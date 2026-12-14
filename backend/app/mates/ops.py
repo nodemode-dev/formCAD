@@ -84,6 +84,11 @@ class Model:
             except xform.TransformError:
                 m = np.eye(4)
             bodies.append(N.Body(r["id"], m, bool(r.get("fixed"))))
+        self.sub_mates = []
+        self.sub_recs = {}
+        for r in self.crec.values():
+            if r.get("flexible") and r.get("flex_def") and not r.get("suppressed"):
+                self._flex(r, bodies)
         self.bodies = bodies
         self.ids = {b.id for b in bodies}
         self.recs = {r["id"]: copy.deepcopy(r) for r in S.records(d)}
@@ -97,8 +102,56 @@ class Model:
                 self.inactive[m.id] = "component %s is suppressed or missing" % miss[0]
             self.mates.append(m)
         self.L = 100.0 / self.mmu
-        self.net = N.Network(bodies, self.mates, scale=self.L)
+        self.net = N.Network(bodies, self.mates + self.sub_mates, scale=self.L)
         self.start = self.net.snapshot()
+
+    def _flex(self, r, bodies):
+        cid = r["id"]
+        anchor = next((b for b in bodies if b.id == cid), None)
+        if anchor is None:
+            return
+        A0 = anchor.matrix()
+        over = r.get("flex") or {}
+        kids = {}
+        for k in r["flex_def"].get("children", []):
+            try:
+                local = xform.as_matrix(over.get(k["id"], k.get("transform")))
+            except xform.TransformError:
+                local = np.eye(4)
+            key = cid + "/" + k["id"]
+            kids[k["id"]] = key
+            fixed = bool(k.get("fixed"))
+            b = N.Body(key, A0 @ local, fixed and anchor.fixed)
+            bodies.append(b)
+            if fixed and not anchor.fixed:
+                self._sub_lock(anchor, b)
+        for rec in r["flex_def"].get("mates", []):
+            try:
+                m = to_mate(rec)
+            except Exception:
+                continue
+            miss = False
+            for s in m.sides:
+                if s.comp is None:
+                    s.comp = cid
+                elif s.comp in kids:
+                    s.comp = kids[s.comp]
+                else:
+                    miss = True
+            if miss:
+                continue
+            m.id = -(len(self.sub_mates) + 1)
+            self.sub_recs[m.id] = dict(rec, id=m.id, name="%s/%s" % (cid, rec.get("name", "")))
+            self.sub_mates.append(m)
+
+    def _sub_lock(self, a, b):
+        Ra, ta = a.matrix()[:3, :3], a.matrix()[:3, 3]
+        Rb, tb = b.matrix()[:3, :3], b.matrix()[:3, 3]
+        sides = [pick.side_of({"comp": a.id, "kind": eqs.PT, "p": [0.0, 0.0, 0.0]}), pick.side_of({"comp": b.id, "kind": eqs.PT, "p": [0.0, 0.0, 0.0]})]
+        mid = -(len(self.sub_mates) + 1)
+        m = eqs.Mate(mid, "lock", sides, None, {"rel_r": (Ra.T @ Rb).tolist(), "rel_t": (Ra.T @ (tb - ta)).tolist()}, "", False)
+        self.sub_recs[mid] = {"id": mid, "name": "%s/%s" % (a.id, b.id.split("/")[-1]), "label": "", "kind": "lock", "refs": [], "geom": [], "value": None, "opt": {}, "suppressed": False}
+        self.sub_mates.append(m)
 
     def by_id(self, mid):
         for m in self.mates:
@@ -117,11 +170,22 @@ class Model:
 
     def write(self, ids) -> list:
         moved = []
+        pending = {}
         for c in ids:
-            rec = copy.deepcopy(self.crec[c])
-            rec["transform"] = xform.to_list(self.net.bodies[c].matrix())
-            A.put(self.d, rec)
+            host = c.split("/", 1)[0]
+            rec = pending.setdefault(host, copy.deepcopy(self.crec[host]))
+            if host == c:
+                rec["transform"] = xform.to_list(self.net.bodies[c].matrix())
             moved.append(c)
+        for host, rec in pending.items():
+            if rec.get("flexible"):
+                inv = np.linalg.inv(self.net.bodies[host].matrix())
+                flex = dict(rec.get("flex") or {})
+                for b in self.net.bodies.values():
+                    if b.id.startswith(host + "/"):
+                        flex[b.id.split("/", 1)[1]] = xform.to_list(inv @ b.matrix())
+                rec["flex"] = flex
+            A.put(self.d, rec)
         return moved
 
     def save_mate(self, m: eqs.Mate) -> None:
@@ -195,7 +259,7 @@ def conflict_explanation(model: Model, start, new_id=None) -> dict:
     pool = model.component_of(new_id) if new_id is not None else model.net.active()
     cand, exact = model.net.conflict_set(pool, start)
     fixes = model.net.fixes(model.net.active(), start, cand)
-    return explain.conflict({m.id: model.recs[m.id] for m in model.mates}, cand, exact, fixes, new_id)
+    return explain.conflict({m.id: model.recs[m.id] for m in model.mates} | model.sub_recs, cand, exact, fixes, new_id)
 
 
 def weights_for(model: Model, m: eqs.Mate) -> dict:
@@ -254,8 +318,11 @@ def add_mate(doc, kind, refs, value=None, opt=None, label="", force=False) -> di
         raise S.MateRefused("The assembly has the most mates this version stores (%d)." % MAX_MATES)
     geoms = resolve_refs(doc, kind, refs)
     for g in geoms:
-        if g.get("comp") is not None and A.get(d, g["comp"]) is None:
-            raise S.MateRefused("There is no component %s." % g["comp"])
+        c = g.get("comp")
+        if c is not None and A.get(d, c.split("/", 1)[0]) is None:
+            raise S.MateRefused("There is no component %s." % c)
+        if c is not None and "/" in c and not (A.get(d, c.split("/", 1)[0]) or {}).get("flexible"):
+            raise S.MateRefused("%s is inside a rigid sub-assembly; make the sub-assembly flexible to mate its parts." % c)
     mid = S.next_id(d)
     refs_clean = [dict(r) for r in refs]
     rec = new_record(d, kind, refs_clean, geoms, value, opt, label, mid)

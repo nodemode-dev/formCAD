@@ -9,9 +9,10 @@ MAX_POINTS = 2000
 KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar")
 STATUS = ("new", "existing", "demolish", "temporary")
 ROOFS = ("flat", "single", "hip")
-PROFILES = ("rect", "circle", "i")
+PROFILES = ("rect", "circle", "i", "channel", "angle", "tee")
+STAIRS = ("straight", "l", "u", "spiral")
 HOSTED = ("door", "window")
-KEPT = ("expr", "history", "seq")
+KEPT = ("expr", "history", "seq", "grid")
 LIMIT = 1.0e7
 
 
@@ -144,6 +145,10 @@ def add_grid(h: dict, name: str, axis: str, offset, start=None, end=None) -> dic
 def grid_point(h: dict, a: str, b: str) -> list:
     ga = next((g for g in h["grids"] if g["name"] == a), None)
     gb = next((g for g in h["grids"] if g["name"] == b), None)
+    if ga and gb and "free" in (ga["axis"], gb["axis"]):
+        from app.building import authoring
+
+        return authoring.intersect(h, a, b)
     if not ga or not gb or ga["axis"] == gb["axis"]:
         raise BuildingError("Name one x grid line and one y grid line.")
     x = ga["offset"] if ga["axis"] == "x" else gb["offset"]
@@ -196,11 +201,13 @@ def _profile(raw) -> dict:
     p = raw or {"kind": "rect", "w": 300, "d": 300}
     kind = str(p.get("kind") or "rect")
     if kind not in PROFILES:
-        raise BuildingError("A profile is rect, circle or i.")
+        raise BuildingError("A profile is rect, circle, i, channel, angle or tee.")
     out = {"kind": kind, "w": num(p.get("w", 300), "profile width", 1, 1e5), "d": num(p.get("d", p.get("w", 300)), "profile depth", 1, 1e5)}
-    if kind == "i":
+    if kind in ("i", "channel", "tee"):
         out["tw"] = num(p.get("tw", 8), "web thickness", 0.5, out["w"])
         out["tf"] = num(p.get("tf", 12), "flange thickness", 0.5, out["d"] / 2)
+    if kind == "angle" or (kind in ("rect", "circle") and p.get("t")):
+        out["t"] = num(p.get("t", 8), "wall thickness", 0.5, min(out["w"], out["d"]) / 2)
     out["name"] = str(p.get("name") or "")[:60]
     return out
 
@@ -252,6 +259,9 @@ def normalise(h: dict, raw: dict) -> dict:
         e["rotation"] = num(raw.get("rotation", 0.0), "rotation", -360, 360)
         e["material"] = str(raw.get("material") or ("Steel" if e["profile"].get("name") else "Concrete"))[:60]
         e["grade"] = str(raw.get("grade") or "S355")[:20]
+        from app.building import detailing
+
+        e["cuts"] = detailing.norm_cuts(raw.get("cuts"))
     elif kind == "beam":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
         e["z"] = num(raw.get("z", storey(h, e["storey"])["height"]), "z")
@@ -259,6 +269,9 @@ def normalise(h: dict, raw: dict) -> dict:
         e["profile"] = _profile(raw.get("profile") or {"kind": "rect", "w": 200, "d": 400})
         e["material"] = str(raw.get("material") or "Steel")[:60]
         e["grade"] = str(raw.get("grade") or "S355")[:20]
+        from app.building import detailing
+
+        e["cuts"] = detailing.norm_cuts(raw.get("cuts"))
     elif kind == "stair":
         e["start"] = pt(raw.get("start"), "start")
         e["direction"] = num(raw.get("direction", 0.0), "direction", -360, 360)
@@ -266,6 +279,12 @@ def normalise(h: dict, raw: dict) -> dict:
         e["rise"] = num(raw.get("rise", storey(h, e["storey"])["height"]), "rise", 100, 2e4)
         e["risers"] = int(num(raw.get("risers", max(2, round(e["rise"] / 175))), "risers", 2, 200))
         e["going"] = num(raw.get("going", 250), "going", 100, 1000)
+        e["shape"] = str(raw.get("shape") or "straight")
+        if e["shape"] not in STAIRS:
+            raise BuildingError("A stair is straight, l, u or spiral.")
+        e["turn"] = "right" if raw.get("turn") == "right" else "left"
+        if e["shape"] == "spiral":
+            e["radius"] = num(raw.get("radius", 150), "centre radius", 0, 5000)
     elif kind == "railing":
         e["path"] = poly(raw.get("path"), "path", closed=False)
         e["height"] = num(raw.get("height", 1000), "height", 100, 3000)
@@ -313,6 +332,15 @@ def normalise(h: dict, raw: dict) -> dict:
             raise BuildingError("A triangle names a vertex the mesh does not have.")
         e["ifc_class"] = str(raw.get("ifc_class") or "IfcBuildingElementProxy")[:40]
         e["source"] = str(raw.get("source") or "")[:80]
+        e["wrap"] = bool(raw.get("wrap", True))
+        e["wrap_cell"] = num(raw.get("wrap_cell", 0.0), "wrap_cell", 0, 1e6)
+        e.pop("wrapped", None)
+        if e["wrap"]:
+            from app.building import geometry as G
+
+            got = G.wrapped_of(e, raw.get("wrapped"))
+            if got is not None:
+                e["wrapped"] = got
     return e
 
 

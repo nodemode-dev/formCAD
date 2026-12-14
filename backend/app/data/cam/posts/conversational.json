@@ -1,0 +1,85 @@
+{
+ "id": "conversational",
+ "name": "Heidenhain-style conversational",
+ "version": 1,
+ "extension": ".h",
+ "description": "Plain-language conversational program: BEGIN PGM and END PGM framing, numbered blocks from 0, TOOL CALL, L blocks with FMAX, arcs as a CC centre and a C block with DR+ or DR-. Drill cycles are written as moves. Written from public descriptions of the dialect; check it on your machine before cutting.",
+ "caps": {
+  "arcs": true,
+  "helix": true,
+  "cycles": [],
+  "cutter_comp": false,
+  "tool_length": false,
+  "tool_change": true,
+  "wcs": [],
+  "rotary": false,
+  "planes": false,
+  "line_numbers": true,
+  "feed_modal": true,
+  "laser": false
+ },
+ "number": {
+  "decimals": 3,
+  "arc_decimals": 3,
+  "trim": false,
+  "prefix": "",
+  "start": 0,
+  "step": 1,
+  "plus": true
+ },
+ "axes": {
+  "x": "X",
+  "y": "Y",
+  "z": "Z",
+  "a": "A",
+  "b": "B",
+  "c": "C"
+ },
+ "units_codes": {
+  "mm": "MM",
+  "in": "INCH"
+ },
+ "templates": {
+  "header": [
+   "BEGIN PGM {program} {units_code}"
+  ],
+  "footer": [
+   "L Z+0 R0 FMAX M91",
+   "L M5 M9",
+   "L M30",
+   "END PGM {program} {units_code}"
+  ],
+  "tool_change": [
+   "TOOL CALL {tool} Z"
+  ],
+  "spindle_cw": [
+   "TOOL CALL Z S{rpm}",
+   "L M3"
+  ],
+  "spindle_ccw": [
+   "TOOL CALL Z S{rpm}",
+   "L M4"
+  ],
+  "spindle_off": "L M5",
+  "coolant_flood": "L M8",
+  "coolant_mist": "L M7",
+  "coolant_off": "L M9",
+  "rapid": "L {pos} R0 FMAX",
+  "feed": "L {pos} R0[ F{f}]",
+  "arc_cw": [
+   "CC X{cx} Y{cy}",
+   "C {pos} DR-[ F{f}]"
+  ],
+  "arc_ccw": [
+   "CC X{cx} Y{cy}",
+   "C {pos} DR+[ F{f}]"
+  ],
+  "dwell": [
+   "CYCL DEF 9.0 DWELL TIME",
+   "CYCL DEF 9.1 DWELL {seconds}"
+  ],
+  "comment": "; {text}",
+  "stop_optional": "L M1",
+  "stop_hard": "L M0"
+ }
+}

@@ -10,6 +10,11 @@ const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { n
 const JSONF: FileKind[] = [{ name: 'Analytical model', extensions: ['json'] }];
 const CODES: FileKind[] = [{ name: 'Shape code table', extensions: ['csv', 'json'] }];
 
+const TYPES: [string, string][] = [['endplate', 'End plate'], ['fin', 'Fin plate'], ['clip', 'Clip angles'], ['moment', 'Extended end plate'], ['baseplate', 'Base plate'], ['cap', 'Cap plate'],
+  ['splice', 'Splice'], ['gusset', 'Bracing gusset']];
+const LABEL: Record<string, string> = Object.fromEntries(TYPES);
+const NC1F: FileKind[] = [{ name: 'DSTV NC1 file', extensions: ['nc1', 'nc'] }];
+
 function xy(s: string): number[] | null {
   const v = s.split(',').map((x) => Number(x.trim()));
   return v.length >= 2 && v.every((n) => Number.isFinite(n)) ? v.slice(0, 2) : null;
@@ -45,19 +50,104 @@ export function steelPanel(): DockPanel {
       const dia = numberCtl('Bolt diameter (mm)', 20);
       const pitch = numberCtl('Pitch (mm)', 100);
       const gauge = numberCtl('Gauge (mm)', 100);
-      const crep = reportBox(2);
+      const crep = reportBox(4);
+      const ctype = selectCtl('Connection', TYPES);
       const add = (): void => {
         const members = [ccol.get().trim(), cbeam.get().trim()].filter(Boolean);
-        void bim.build<Json>('POST', 'steel/connections', { type: members.length === 1 ? 'baseplate' : 'endplate', members, bolts: { rows: rows.get(), cols: cols.get(), d: dia.get(), pitch: pitch.get(), gauge: gauge.get() } })
+        const kind = members.length === 1 && !['baseplate', 'cap'].includes(ctype.get()) ? 'baseplate' : ctype.get();
+        void bim.build<Json>('POST', 'steel/connections', { type: kind, members, bolts: { rows: rows.get(), cols: cols.get(), d: dia.get(), pitch: pitch.get(), gauge: gauge.get() } })
           .then((r) => { if (r) crep.set([`${(r.result as Json).id} ${t('added')}`]); });
+      };
+      const rbc = selectCtl('Beam to column', [['fin', 'Fin plate'], ['endplate', 'End plate'], ['clip', 'Clip angles'], ['moment', 'Extended end plate']]);
+      const rbb = selectCtl('Beam to beam', [['fin', 'Fin plate'], ['clip', 'Clip angles'], ['endplate', 'End plate']]);
+      const auto = (): void => void bim.build<Json>('POST', 'steel/autopilot', { rules: { beam_column: rbc.get(), beam_beam: rbb.get() } }).then((r) => {
+        if (!r) return;
+        const res = r.result as Json;
+        const made = Object.entries((res.made ?? {}) as Record<string, number>).map(([k, n]) => `${n} ${t(LABEL[k] ?? k)}`);
+        crep.set([`${res.total} ${t('connections placed')}${made.length ? `: ${made.join(', ')}` : ''}`, `${res.copes} ${t('copes and notches cut where beams enter')}`, ...((res.skipped ?? []) as Json[]).slice(0, 2).map((s) => `${(s.members as string[]).join(' ')}: ${s.why}`)]);
+        void loadChecks();
+      });
+      const cwrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      (cwrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Part', 'Check', 'mm', 'Need'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+      const crows = keyedList<Json>(cwrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+        [r.connection, r.part, t(String(r.check)), r.value_mm, r.need_mm].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
+        tr.classList.toggle('is-over', !r.ok);
+      }, (r) => `${r.connection}|${r.part}|${r.check}`);
+      const loadChecks = async (): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/checks`).catch(() => null);
+        if (!r) return;
+        const all = (r.rows ?? []) as Json[];
+        crows(all.filter((x) => !x.ok).concat(all.filter((x) => x.ok).slice(0, Math.max(0, 6 - all.filter((x) => !x.ok).length))));
+        crep.set([`${r.connections} ${t('connections')} · ${r.failing ? `${r.failing} ${t('checks fail')}` : t('every bolt keeps its edge distance and spacing')}`], Number(r.failing) > 0);
+      };
+      const partsOf = (): void => {
+        const id = bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '';
+        if (!id) { crep.set([t('Pick a connection in the view first.')], true); return; }
+        void req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/connections/${encodeURIComponent(id)}`).then((p) => {
+          crep.set([`${id} ${t(String(p.label))}`, ...((p.plates ?? []) as Json[]).map((x) => `${x.name} ${x.size} · ${x.holes} ${t('holes')} · ${x.mass_kg} kg`),
+            ...((p.angles ?? []) as Json[]).map((x) => `${x.name} ${x.size}`), ...((p.bolts ?? []) as Json[]).map((b) => `${b.count} x ${b.size} x ${b.length} ${b.grade}${b.anchor ? ` ${t('anchor')}` : ''}`),
+            ...((p.welds ?? []) as Json[]).map((w) => `${t('Weld')} ${w.part}: ${w.symbol}, ${w.length_mm} mm`)]);
+        }).catch((e) => crep.set([text(e)], true));
       };
       const copy = (): void => {
         const id = bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '';
         if (!id) { crep.set([t('Pick a connection in the view first.')], true); return; }
         void bim.build<Json>('POST', 'steel/rule', { like: id }).then((r) => { if (r) { const res = r.result as Json; crep.set([`${(res.made as string[]).length} ${t('connections placed on')} ${res.joints} ${t('joints')}`]); } });
       };
-      cn.body.append(note(t('Pick a column and a beam in the view to fill their ids, or type them.')).el, ccol.el, cbeam.el, rows.el, cols.el, dia.el, pitch.el, gauge.el,
-        buttons(button('Add connection', add, 'primary'), button('Copy to similar joints', copy)), crep.el);
+      cn.body.append(note(t('Pick a column and a beam in the view to fill their ids, or type them. A beam onto another beam names the carrying beam first.')).el, ctype.el, ccol.el, cbeam.el, rows.el, cols.el, dia.el, pitch.el, gauge.el,
+        buttons(button('Add connection', add, 'primary'), button('Copy to similar joints', copy)), rbc.el, rbb.el,
+        buttons(button('Connect every joint', auto, 'primary'), button('Check connections', () => void loadChecks()), button('Parts of the picked connection', partsOf)), cwrap, crep.el);
+
+      const st = section('Connection strength');
+      const fV = numberCtl('Design shear V (kN)', 0);
+      const fN = numberCtl('Design axial N (kN, tension +)', 0);
+      const fM = numberCtl('Design moment M (kNm)', 0);
+      const srep = reportBox(2);
+      const swrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      (swrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Check', 'Demand', 'Resistance', 'Use'].map((x) => { const th = el('<th></th>'); setText(th, t(x)); return th; }));
+      const srows = keyedList<Json>(swrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+        [r.connection, t(String(r.check)), `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
+        tr.classList.toggle('is-over', !r.ok);
+      }, (r) => `${r.connection}|${r.check}`);
+      const loadStrength = async (): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/strength`).catch(() => null);
+        if (!r) return;
+        const all = (r.rows ?? []) as Json[];
+        srows(all);
+        srep.set([all.length ? (Number(r.failing) ? `${r.failing} ${t('checks fail')}` : t('Every check holds.')) : t('No connection has design forces yet.'), t(String(r.basis))], Number(r.failing) > 0);
+      };
+      const setForces = (): void => {
+        const id = bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '';
+        if (!id) { srep.set([t('Pick a connection in the view first.')], true); return; }
+        void bim.build('PATCH', `elements/${encodeURIComponent(id)}`, { forces: { V: fV.get() ?? 0, N: fN.get() ?? 0, M: fM.get() ?? 0 } }).then(() => loadStrength());
+      };
+      st.body.append(fV.el, fN.el, fM.el, buttons(button('Set on the picked connection', setForces, 'primary'), button('Check strength', () => void loadStrength())), swrap, srep.el);
+
+      const cu = section('Cuts and copes');
+      const cmem = textField('Member', '');
+      const ckindc = selectCtl('Cut', [['cope', 'Cope'], ['notch', 'Notch the flange'], ['angle', 'Angled end'], ['bevel', 'Weld bevel']]);
+      const cend = selectCtl('End', [['start', 'Start'], ['end', 'End']]);
+      const cfl = selectCtl('Flange', [['top', 'Top'], ['bottom', 'Bottom'], ['both', 'Both (bevel)']]);
+      const clen = numberCtl('Length (mm), or angle for an angled end or bevel', 100);
+      const cdep = numberCtl('Depth (mm)', 30);
+      const curep = reportBox(1);
+      const cutCall = (b: Json): void => void bim.build<Json>('POST', 'steel/cuts', { member: cmem.get().trim(), ...b }).then((r) => {
+        if (r) curep.set([`${(r.result as Json).member}: ${((r.result as Json).cuts as Json[]).map((c) => `${t(String(c.type))} ${t(String(c.end))}`).join(', ') || t('no cuts')}`]);
+      });
+      const addCut = (): void => {
+        const k = ckindc.get();
+        const v = clen.get() ?? 0;
+        const c: Json = { type: k, end: cend.get() };
+        if (k !== 'angle') c.flange = k === 'bevel' ? cfl.get() : (cfl.get() === 'both' ? 'top' : cfl.get());
+        if (k === 'cope' || k === 'notch') c.length = v;
+        if (k === 'cope') c.depth = cdep.get() ?? 30;
+        if (k === 'angle') c.web = v;
+        if (k === 'bevel') c.angle = v;
+        cutCall({ add: c });
+      };
+      cu.body.append(cmem.el, ckindc.el, cend.el, cfl.el, clen.el, cdep.el, buttons(button('Add cut', addCut, 'primary'), button('Clear cuts', () => cutCall({ clear: true }))), curep.el);
 
       const rb = section('Reinforcement');
       const slab = textField('Slab', '');
@@ -115,7 +205,23 @@ export function steelPanel(): DockPanel {
         bim.found = Object.entries(c).filter(([, v]) => (v as Json).level !== 'low').map(([k]) => k);
         bim.setTint('find');
       };
+      const rhost = textField('Host beam, column, wall or footing', '');
+      const placeIn = (): void => {
+        const id = rhost.get().trim();
+        const opts: Json = { host: id, cover: cov.get(), spacing: sp.get() };
+        if (id.startsWith('B')) Object.assign(opts, { bottom_d: bd.get(), top_d: Math.max(10, (bd.get() ?? 12) - 4) });
+        else if (id.startsWith('C') || id.startsWith('S')) opts.bar_d = bd.get();
+        else if (id.startsWith('W')) Object.assign(opts, { vertical_d: bd.get(), vertical_spacing: sp.get(), horizontal_spacing: sp.get() });
+        void bim.build<Json>('POST', 'steel/rebar/place', opts).then((r) => { if (r) { rrep.set([`${(r.result as string[]).length} ${t('bar sets placed in')} ${id}`]); void loadSchedule(); } });
+      };
+      const marks = (): void => void bim.build<Json>('POST', 'steel/rebar/marks', {}).then((r) => { if (r) { const m = r.result as Json; rrep.set([`${m.marks} ${t('bar marks over')} ${m.sets} ${t('sets')}`]); void loadSchedule(); } });
+      const rchecks = (): void => void req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/rebar/checks`).then((r) => {
+        const rows = [...((r.rules ?? []) as Json[]).map((x) => `${x.element}: ${t(String(x.check))}${x.value_mm !== undefined ? ` ${x.value_mm} mm` : ''}, ${t('need')} ${x.need_mm} mm${x.ok ? '' : ` · ${x.bars} ${t('bars short')}`}`),
+          ...((r.cover ?? []) as Json[]).map((c) => `${c.element}: ${c.detail}`)];
+        rrep.set(rows.length ? rows.slice(0, 4) : [t('Laps, hooks and cover are kept.')], ((r.cover ?? []) as Json[]).length > 0 || ((r.rules ?? []) as Json[]).some((x) => !x.ok));
+      }).catch((e) => rrep.set([text(e)], true));
       rb.body.append(slab.el, sp.el, bd.el, cov.el, lay.el, buttons(button('Add mesh', () => void bim.build('POST', 'steel/mesh', { slab: slab.get(), spacing: sp.get(), diameter: bd.get(), cover: cov.get(), layer: lay.get() }).then(() => void loadSchedule()), 'primary')),
+        rhost.el, buttons(button('Place bars in the host', placeIn, 'primary'), button('Number bar marks', marks), button('Check laps and cover', rchecks)),
         codes.el, buttons(button('Import shape codes...', importCodes)), wrap, rrep.el, buttons(button('Show congestion', congest), button('Export schedule...', () => void pickPath('save', 'Export Bending Schedule', 'bending-schedule.xlsx', TABLE, 'Export').then(async (p) => {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/schedule/export`, { path: p }).catch((e) => { rrep.set([text(e)], true); return null; });
@@ -141,8 +247,94 @@ export function steelPanel(): DockPanel {
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/analytical/export`, { path: p }).catch((e) => { frep.set([text(e)], true); return null; });
           if (r) frep.set([`${r.nodes} ${t('nodes')}, ${r.members} ${t('members')} · ${r.path}`]);
         }))), frep.el);
+      const ncBox = el('<div class="steel-nc" aria-label="NC1 drawing"></div>');
+      const ncNote = note(t('Pick a member or a connection, or open an NC1 file, to draw it here.'));
+      let ncSig = '';
+      const drawNc = (r: Json | null): void => {
+        if (!r) return;
+        const s = r.summary as Json;
+        const sig = `${s.piece}|${s.length}|${s.holes}|${String(r.svg).length}`;
+        ncNote.set(`${s.piece} · ${s.profile} · ${s.length} mm · ${s.holes} ${t('holes')}${s.slots ? ` (${s.slots} ${t('slotted')})` : ''} · ${t('blocks')} ${(s.blocks as string[]).join(' ')}`);
+        if (sig === ncSig) return;
+        ncSig = sig;
+        const doc = new DOMParser().parseFromString(String(r.svg), 'image/svg+xml');
+        const svg = doc.documentElement;
+        if (svg.nodeName.toLowerCase() === 'svg') ncBox.replaceChildren(document.importNode(svg, true));
+      };
+      const ncCall = (b: Json): void => void req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/nc1/view`, b).then(drawNc).catch((e) => ncNote.set(text(e), true));
+      const pickedPiece = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
+      const sheetOf = (type: string, extra: Json, name: string): void => void bim.sheetCall<Json>('POST', 'views', { type, ...extra }).then((v) => {
+        if (v) void bim.sheetCall('POST', 'layout', { views: [(v.result as Json).id], paper: 'A3', name }).then(() => frep.set([t('Added to the Sheets area.')]));
+      });
+      fb.body.append(buttons(button('Draw NC1 of the picked piece', () => { const id = pickedPiece(); if (!id) { ncNote.set(t('Pick a member or a connection first.'), true); return; } ncCall({ id }); }),
+        button('Open an NC1 file...', () => void pickPath('open', 'Open an NC1 File', '', NC1F, 'Open').then((p) => { if (p) ncCall({ path: p }); })),
+        button('Plates as DXF...', () => void pickPath('save', 'Export Plates as DXF into a Folder', 'plates', [], 'Export').then(async (p) => {
+          if (!p) return;
+          const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/plates/dxf`, { folder: p }).catch((e) => { frep.set([text(e)], true); return null; });
+          if (r) frep.set([`${(r.files as string[]).length} ${t('DXF files in')} ${r.folder}`]);
+        }))), ncBox, ncNote.el,
+        buttons(button('Assembly drawing of the picked member', () => { const id = pickedPiece(); if (!id || id.startsWith('CN')) { frep.set([t('Pick a column or a beam first.')], true); return; } sheetOf('assembly', { element: id }, `Assembly ${id}`); }),
+          button('Steel arrangement of this storey', () => { const st = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0'); sheetOf('arrangement', { storey: st }, `Steel arrangement ${st}`); })));
 
-      body.append(mb.root, cn.root, rb.root, fb.root);
+      const an = section('Structural analysis');
+      const arep = reportBox(3);
+      const base = selectCtl('Column bases', [['fixed', 'Fixed'], ['pinned', 'Pinned']]);
+      const ends = selectCtl('Beam ends', [['fixed', 'Rigid'], ['pinned', 'Pinned']]);
+      const cname = textField('Load case name', 'Dead');
+      const ckind = selectCtl('Kind', [['dead', 'Dead'], ['live', 'Live'], ['snow', 'Snow'], ['wind', 'Wind'], ['other', 'Other']]);
+      const cq = numberCtl('Floor load on every slab (kN/m2)', 0);
+      const csw = el<HTMLLabelElement>('<label class="cv-field"><span></span><input type="checkbox" checked></label>');
+      setText(csw.querySelector('span') as HTMLElement, t('Self-weight of members'));
+      const show = selectCtl('Show results for', []);
+      const atable = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      (atable.querySelector('thead tr') as HTMLElement).replaceChildren(...['Member', 'Ratio', 'M kNm', 'N kN', 'L / deflection'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+      const arows = keyedList<Json>(atable.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+        const cells = [String(r.member), Number(r.ratio).toFixed(2), String(r.M_kNm), String(r.N_kN), r.span_ratio ? String(r.span_ratio) : ''];
+        cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
+        tr.classList.toggle('is-over', Number(r.ratio) > 1);
+      }, (r) => String(r.member));
+      const dtable = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      (dtable.querySelector('thead tr') as HTMLElement).replaceChildren(...['Member', 'Ratio', 'Governing check', 'Class', 'Profile'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+      const CHECK_NAMES: Record<string, string> = { tension: 'Tension', compression: 'Compression', bending_y: 'Bending, strong axis', bending_z: 'Bending, weak axis', shear_z: 'Shear', shear_y: 'Shear, weak axis', section: 'Section, combined', buckling_y: 'Buckling, strong axis', buckling_z: 'Buckling, weak axis', lateral_torsional: 'Lateral torsional buckling', interaction_y: 'Buckling interaction (6.61)', interaction_z: 'Buckling interaction (6.62)' };
+      const drows = keyedList<Json>(dtable.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+        const cells = [String(r.member), Number(r.ratio).toFixed(2), t(CHECK_NAMES[String(r.governing)] ?? String(r.governing)), String(r.class), `${r.profile} ${r.grade}`];
+        cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
+        tr.classList.toggle('is-over', !r.ok);
+      }, (r) => String(r.member));
+      const drep = reportBox(2);
+      const scall = async (method: string, tail: string, body2?: unknown): Promise<Json | null> => {
+        try { const r = await req<Json>(method, `/api/docs/${encodeURIComponent(bim.docId)}/structure${tail}`, body2); bim.schedule(0); return r; } catch (e) { arep.set([text(e)], true); return null; }
+      };
+      const loadResults = async (): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const s = await scall('GET', '');
+        if (!s) return;
+        const solved = (s.solved ?? {}) as Record<string, Json>;
+        const opts = [...((s.cases ?? []) as Json[]), ...((s.combos ?? []) as Json[])].filter((c) => solved[String(c.id)]);
+        const sel = show.input as HTMLSelectElement;
+        const sig = opts.map((c) => `${c.id}|${c.name}`).join(',');
+        if (sel.dataset.sig !== sig) { const keep = sel.value; sel.dataset.sig = sig; sel.replaceChildren(...opts.map((c) => new Option(`${c.id} ${c.name}`, String(c.id)))); if (opts.some((c) => c.id === keep)) sel.value = keep; }
+        const rid = sel.value || String(s.show || opts[opts.length - 1]?.id || '');
+        if (!rid || !solved[rid]) { arows([]); drows([]); drep.set([]); arep.set([`${((s.cases ?? []) as Json[]).length} ${t('load cases')}, ${((s.combos ?? []) as Json[]).length} ${t('combinations')}`]); return; }
+        const r = await scall('GET', `/results/${encodeURIComponent(rid)}?limit=12`);
+        if (!r) return;
+        arows((r.members ?? []) as Json[]);
+        arep.set([`${t('Vertical load')} ${r.vertical_load_kN} kN · ${t('reactions')} ${r.vertical_reactions_kN} kN`, `${t('Largest joint movement')} ${r.max_displacement_mm} mm · ${t('member sag is in the table as span over deflection')}`]);
+        const dr = await scall('GET', `/design/${encodeURIComponent(rid)}?limit=12`);
+        if (!dr) return;
+        drows((dr.members ?? []) as Json[]);
+        drep.set([`EN 1993-1-1 · ${dr.failing} ${t('failing')} · ${((dr.skipped ?? []) as Json[]).length} ${t('not steel, not checked')}`, t('Partial factors 1.0; buckling lengths are the member lengths unless set; check the assumptions before relying on the result.')]);
+      };
+      show.input.addEventListener('change', () => void scall('PUT', '/settings', { show: show.get() }).then(() => void loadResults()));
+      an.body.append(note(t('Columns and beams with a profile become a frame; slabs carry floor loads to the beams under them. Ratio is the largest elastic stress over the material strength; the second table checks steel members to EN 1993-1-1.')).el,
+        base.el, ends.el, buttons(button('Apply supports', () => void scall('PUT', '/settings', { base: base.get(), beam_ends: ends.get() }))),
+        cname.el, ckind.el, cq.el, csw, buttons(button('Add load case', () => void scall('POST', '/cases', { name: cname.get(), kind: ckind.get(), self_weight: (csw.querySelector('input') as HTMLInputElement).checked,
+          areas: (cq.get() ?? 0) > 0 ? [{ q: cq.get() }] : [] }).then(() => void loadResults())), button('Standard combinations', () => void scall('POST', '/combos/standard').then(() => void loadResults()))),
+        buttons(button('Solve', () => void scall('POST', '/solve').then(() => void loadResults()), 'primary')), show.el, atable, arep.el, dtable, drep.el);
+      let resDoc = '';
+      bim.onChange(() => { if (bim.docId !== resDoc) { resDoc = bim.docId; void loadResults(); void loadChecks(); } });
+
+      body.append(mb.root, cn.root, cu.root, rb.root, fb.root, an.root);
       void req<Json>('GET', '/api/steel/profiles').then((r) => {
         const sel = prof.input as HTMLSelectElement;
         sel.replaceChildren(...((r.profiles ?? []) as Json[]).map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m`; return o; }));
@@ -161,6 +353,8 @@ export function steelPanel(): DockPanel {
         if (g.startsWith('C') && !g.startsWith('CN') && !g.startsWith('CW') && document.activeElement !== ccol.input) ccol.set(g);
         else if (g.startsWith('B') && document.activeElement !== cbeam.input) cbeam.set(g);
         else if (g.startsWith('S') && !g.startsWith('SP') && !g.startsWith('ST') && document.activeElement !== slab.input) slab.set(g);
+        if (/^(B|C)\d/.test(g) && document.activeElement !== cmem.input) cmem.set(g);
+        if (/^(B|C|W|S)\d/.test(g) && document.activeElement !== rhost.input) rhost.set(g);
       });
       bim.onChange(paint);
       paint();

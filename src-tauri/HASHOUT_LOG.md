@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## A relaunch reaches a working window · v0.63.1 (src/main.rs)
+
+Issue #44. The single-instance callback used to only open paths and show the main window, so a relaunch handed to an instance that had lost its main window (and was not starting, no splash) showed nothing. That instance now opens the exit gate, ends its engine and restarts itself. When the engine exits because another engine holds the data folder, the shell reads the engine's "FormCAD is already running on ..." line and shows it, with what to do, in place of the generic failed-to-start message.
+
 ## The window gets the window key · v0.35.0 (src/main.rs)
 
 The engine now prints two lines before it listens: `formcad-session-token: ...` (which used to come as `formcad-window-key: ...`) and `formcad-window-key: ...`, the key every `/api` route needs. The shell reads both and its initialization script sets `window.__FORMCAD_TOKEN` and `window.__FORMCAD_WINDOW_KEY` for its own origin only. The shell never writes the engine's output to a log, so neither line is kept anywhere.

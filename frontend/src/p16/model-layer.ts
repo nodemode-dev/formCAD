@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { tokenHex } from '../canvas/ink';
 import { MEDIA } from '../canvas/media';
 import { buffer, docUrl, req } from '../u8/net';
-import type { ViewLayer } from '../view3d/layer';
+import type { Projector, ViewLayer } from '../view3d/layer';
+import type { InkColors } from '../view3d/overlay';
+import type { Palette } from '../view3d/kit';
+import type { Guide } from './infer';
 import type { Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
 import { bim, type Json, type Pick } from './store';
@@ -52,6 +55,8 @@ export class ModelLayer implements ViewLayer {
   private readonly ray = new THREE.Raycaster();
   clickHook: ((px: number, py: number) => boolean) | null = null;
   moveHook: ((px: number, py: number) => void) | null = null;
+  private guideSet: Guide[] = [];
+  private cursor: { p: Vec3; label: string; snap: string } | null = null;
   private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
 
   constructor(private readonly vp: Viewport3D) {
@@ -232,6 +237,53 @@ export class ModelLayer implements ViewLayer {
     this.vp.invalidate();
   }
 
+  setGuides(guides: Guide[], cursor: { p: Vec3; label: string; snap: string } | null): void {
+    this.guideSet = guides;
+    this.cursor = cursor;
+    this.vp.invalidate();
+  }
+
+  draw(g: CanvasRenderingContext2D, project: Projector, ink: InkColors, pal: Palette): void {
+    if (!this.group.visible || (!this.guideSet.length && !this.cursor)) return;
+    const hex = (c: THREE.Color): string => `#${c.getHexString()}`;
+    const colour: Record<string, string> = { x: hex(pal.axisX), y: hex(pal.axisY), parallel: hex(pal.accent), perpendicular: hex(pal.accent), extension: hex(pal.snap), track: hex(pal.snap), snap: hex(pal.edgeSoft), ghost: hex(pal.snap) };
+    g.save();
+    g.lineWidth = 1.5;
+    for (const s of this.guideSet) {
+      const a = project([s.a[0], s.a[1], s.a[2] + 5]), b = project([s.b[0], s.b[1], s.b[2] + 5]);
+      if (!a || !b) continue;
+      g.setLineDash(s.kind === 'x' || s.kind === 'y' ? [] : [6, 4]);
+      g.strokeStyle = colour[s.kind] ?? colour.snap;
+      g.beginPath();
+      g.moveTo(a.x, a.y);
+      g.lineTo(b.x, b.y);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    const c = this.cursor;
+    const q = c ? project([c.p[0], c.p[1], c.p[2] + 5]) : null;
+    if (c && q) {
+      if (c.snap) {
+        g.strokeStyle = colour.ghost;
+        g.lineWidth = 2;
+        g.strokeRect(q.x - 5, q.y - 5, 10, 10);
+      }
+      if (c.label) {
+        g.font = '11px -apple-system, "Segoe UI", Inter, system-ui, sans-serif';
+        g.textBaseline = 'middle';
+        const w = Math.ceil(g.measureText(c.label).width) + 12;
+        g.fillStyle = ink.tipBg;
+        g.strokeStyle = ink.tipLine;
+        g.lineWidth = 1;
+        g.fillRect(q.x + 14, q.y + 14, w, 20);
+        g.strokeRect(q.x + 14.5, q.y + 14.5, w - 1, 19);
+        g.fillStyle = ink.tipText;
+        g.fillText(c.label, q.x + 20, q.y + 24);
+      }
+    }
+    g.restore();
+  }
+
   pickAt(px: number, py: number): Pick | null {
     const { origin, direction } = this.vp.rayAt(px, py);
     this.ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
@@ -245,6 +297,23 @@ export class ModelLayer implements ViewLayer {
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (part.t0[mid] <= f) lo = mid; else hi = mid - 1; }
     const el = part.elements[lo];
     return el ? { model: String(hit.object.userData.model), id: el.id, guid: el.guid, cls: el.cls } : null;
+  }
+
+  screenOf(p: Vec3): { x: number; y: number } | null {
+    return this.vp.project(p);
+  }
+
+  surfaceAt(px: number, py: number): { point: Vec3; corners: Vec3[] } | null {
+    const { origin, direction } = this.vp.rayAt(px, py);
+    this.ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+    const hit = this.ray.intersectObjects([...this.parts.values()].filter((p) => p.mesh.visible).map((p) => p.mesh), false)[0];
+    if (!hit || !hit.face) return null;
+    const pos = (hit.object as THREE.Mesh).geometry.getAttribute('position');
+    const corner = (i: number): Vec3 => {
+      const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(hit.object.matrixWorld);
+      return [v.x, v.y, v.z];
+    };
+    return { point: [hit.point.x, hit.point.y, hit.point.z], corners: [corner(hit.face.a), corner(hit.face.b), corner(hit.face.c)] };
   }
 
   select(p: Pick | null): void {

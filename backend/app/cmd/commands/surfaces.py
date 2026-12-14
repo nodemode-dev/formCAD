@@ -638,6 +638,87 @@ def srfextend_exec(ctx, args):
     return do_extend(ctx, args)
 
 
+@command("srfrebuild", aliases=("surfrebuild",), group=GROUP, label="Rebuild Surface", description="Refit a surface with the degree and number of control points you give, and report how far it moved.", menu="Draw > Modeling > Surface > Rebuild")
+def srfrebuild_cmd(ctx):
+    sel = yield ctx.select("Select a surface", pick_one=True)
+    if sel.kind != "selection" or not sel.value:
+        return
+    n = yield ctx.number("Control points in each direction", integer=True, minimum=4, maximum=200, default=8)
+    if n.kind != "number":
+        return
+    do_rebuild(ctx, {"handle": int(sel.value[0]), "poles_u": int(n.value), "poles_v": int(n.value)})
+
+
+def do_rebuild(ctx, args):
+    d = ctx.d
+    handles = handles_of(args)
+    if not handles:
+        raise CommandError("Give the handle of a surface.")
+    body = guard(sw.body_of, d, handles[0])
+    params = {"id": guard(work.worker_id, d, body), "index": int(args.get("face", 0)), "degree_u": bounded(args, "degree_u", 3, 1, 9, "The u degree"), "degree_v": bounded(args, "degree_v", 3, 1, 9, "The v degree"),
+              "poles_u": bounded(args, "poles_u", 8, 2, 200, "The u control points"), "poles_v": bounded(args, "poles_v", 8, 2, 200, "The v control points")}
+    res = guard(sw.call, d, "surf_rebuild", params)
+    s = sw.scale(d)
+    body, in_place = guard(sw.edit_surface, ctx, body, res, "rebuild")
+    announce(ctx, "SRFREBUILD", res)
+    rep = res["report"]
+    ctx.say("Rebuilt with %d x %d control points of degree %d x %d; it moved at most %.4g and on average %.4g." % (rep["poles"][0], rep["poles"][1], rep["degree"][0], rep["degree"][1], rep["max_deviation"] / s, rep["mean_deviation"] / s))
+    if rep.get("trimmed"):
+        ctx.say("The surface was trimmed; the rebuilt surface covers its full untrimmed extent.")
+    return {"handle": body.handle, "in_place": in_place, "report": rep}
+
+
+@executes("srfrebuild")
+def srfrebuild_exec(ctx, args):
+    return do_rebuild(ctx, args)
+
+
+@command("srfunroll", aliases=("surfunroll", "srfflatten", "unrollsrf"), group=GROUP, label="Unroll Surface", description="Lay a surface flat as its outline: exactly for a developable surface, with the least stretching for a curved one, and report the stretch.", menu="Draw > Modeling > Surface > Unroll")
+def srfunroll_cmd(ctx):
+    sel = yield ctx.select("Select a surface", pick_one=True)
+    if sel.kind != "selection" or not sel.value:
+        return
+    at = yield ctx.point("Specify where to place the flat outline")
+    if at.kind != "point":
+        return
+    do_unroll(ctx, {"handle": int(sel.value[0]), "at": list(at.value)[:2]})
+
+
+def do_unroll(ctx, args):
+    from app.doc.entities import LwPolyline
+
+    d = ctx.d
+    handles = handles_of(args)
+    if not handles:
+        raise CommandError("Give the handle of a surface.")
+    body = guard(sw.body_of, d, handles[0])
+    method = str(args.get("method", "auto"))
+    if method not in ("auto", "unroll", "flatten"):
+        raise CommandError("The method is auto, unroll or flatten.")
+    s = sw.scale(d)
+    params = {"id": guard(work.worker_id, d, body), "method": method}
+    if args.get("face") is not None:
+        params["index"] = int(args["face"])
+    if args.get("deflection") is not None:
+        params["deflection"] = to_mm(ctx, args["deflection"], "The mesh deflection")
+    res = guard(sw.call, d, "surf_unroll", params)
+    at = [float(v) for v in (args.get("at") or [0.0, 0.0])[:2]]
+    made = []
+    for loop in res["loops"]:
+        verts = [{"p": [at[0] + q[0] / s, at[1] + q[1] / s], "bulge": 0.0, "sw": 0.0, "ew": 0.0} for q in loop[:-1]]
+        made.append(ctx.add(LwPolyline(vertices=verts, closed=True)))
+    ctx.say("%s: %d outline(s), %s; stretch at most %.3g%%, on average %.3g%%; area %.4g against %.4g on the surface." % (
+        "Unrolled" if res["method"] == "unroll" else "Flattened", len(made), "developable" if res["developable"] else "not developable, so the least-stretch flattening",
+        res["max_strain"] * 100.0, res["mean_strain"] * 100.0, res["area_2d"] / (s * s), res["area_3d"] / (s * s)))
+    keep_report(ctx, {k: v for k, v in res.items() if k != "loops"})
+    return {"handles": made, **{k: v for k, v in res.items() if k != "loops"}}
+
+
+@executes("srfunroll")
+def srfunroll_exec(ctx, args):
+    return do_unroll(ctx, args)
+
+
 @command("srfoffset", aliases=("surfoffset",), group=GROUP, label="Offset Surface", description="Copy a surface at a distance along its normals.", menu="Draw > Modeling > Surface > Offset")
 def srfoffset_cmd(ctx):
     sel = yield ctx.select("Select a surface", pick_one=True)

@@ -34,4 +34,21 @@ def tools() -> list:
         "the components for overlaps. Example: {include:['status','bom']}."
     )
     schema = _obj({"include": {"type": "array", "items": {"type": "string", "enum": list(PARTS)}}, "document": DOC})
-    return [("formcad_assembly", desc, schema, _ann("Read the assembly", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]
+
+    def study(a):
+        doc = ops.document(str(a.get("document") or ""))
+        if doc.kind != "assembly":
+            raise OpError("A motion study runs on an assembly.")
+        body = {k: a[k] for k in ("drivers", "duration", "steps", "track", "interference", "clearance", "commit") if k in a}
+        return _result(local.json_of("POST", "/api/docs/%s/mates/study" % doc.id, body=body))
+
+    sdesc = (
+        "Run a motion study on an assembly: drive one or more distance or angle mates over time, each with keys [[seconds, value], ...], "
+        "a speed with a starting value, or a start and end, and get the driven values, the path, speed and acceleration of tracked points "
+        "({component, point [x, y, z] in the component}), and, with interference true, the moments where parts overlap. The assembly is "
+        "put back afterwards unless commit is true. Example: {drivers:[{mate:'M16', speed:360, from:0}], duration:1, steps:72, track:[{component:'C6'}]}."
+    )
+    sschema = _obj({"drivers": {"type": "array", "items": {"type": "object"}}, "duration": {"type": "number"}, "steps": {"type": "integer"}, "track": {"type": "array", "items": {"type": "object"}},
+                    "interference": {"type": "boolean"}, "clearance": {"type": "number"}, "commit": {"type": "boolean"}, "document": DOC}, ["drivers"])
+    return [("formcad_assembly", desc, schema, _ann("Read the assembly", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler),
+            ("formcad_motion_study", sdesc, sschema, _ann("Run a motion study", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), study)]

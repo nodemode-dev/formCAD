@@ -20,6 +20,7 @@ import ifcopenshell.util.placement as up
 import bim_build
 import bim_coord
 import bim_exchange
+import bim_native
 import bim_site
 
 MODELS: dict = {}
@@ -363,4 +364,5 @@ METHODS = {
     "ids_check": lambda p: bim_exchange.ids_check(model(p), p), "bcf_read": bim_exchange.bcf_read, "bcf_write": bim_exchange.bcf_write,
     "clash": lambda p: bim_coord.clash([model({"model": m}) for m in (p.get("models") or [])], p), "diff": lambda p: bim_coord.diff(str(p.get("old") or ""), str(p.get("new") or "")),
     "checks": lambda p: bim_coord.checks(model(p)), "site_ifc": bim_site.site_ifc, "site_read": bim_site.site_read, "services_ifc": bim_site.services_ifc,
+    "native": lambda p: bim_native.native(model(p)["file"]),
 }
