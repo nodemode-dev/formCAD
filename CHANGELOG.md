@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.61.0 · 2026-12-13
+
+Added
+
+- Structure: steel members are checked to EN 1993-1-1 after a solve (section class, tension, compression, bending, shear, flexural and lateral torsional buckling, and the buckling interaction), with buckling lengths and C1 set member by member.
+- Teamwork: a project shared with another computer runs over https with the host's own certificate, checked by its fingerprint when joining and on every later connection.
+- Knowledge spaces: folders of the practice's own documents, indexed on this computer, that the assistant can search and read with file and page.
+
+Fixed
+
+- Hollow, channel, tee and angle sections were analysed with the stiffness of a solid rectangle.
+
 ## 0.60.0 · 2026-12-13
 
 Added
