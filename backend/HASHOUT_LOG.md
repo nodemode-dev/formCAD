@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## DWG reader depth · v0.58.0 (app/interchange/dwgread.py, app/interchange/dwgdoc.py)
+
+The header variables are read in the order the specification lists them, as a compact table of steps with the version each applies from (or up to), as far as INSUNITS. From 2007 on, header strings live in a string stream and handles in a handle stream, so those steps read nothing there except HANDSEED, which stays in the data. Found against the samples: from 2010 on the header carries two more longs after its size (a high size and a size in bits) regardless of the maintenance version, and a bit-long-long has a fixed 3-bit byte count, not the 1-to-3-bit form. LTSCALE, both pairs of extents and INSUNITS match the DXF copies for all five versions; INSUNITS replaces the English or metric guess when present.
+
+Linetypes are built from their dash lengths only; the text and shapes of a complex linetype are dropped, which keeps the rhythm of the pattern. Entity linetype and text style handles are read from the handle stream after the common handles, as the layer's linetype is after its plot style and material handles.
+
+Polyface and mesh polylines are built from the vertices they own, as 2D and 3D polylines already were. A leader keeps the points stored in the file; the DXF copy also writes the hook point the leader draws to its text. Every string written to the DXF document is cleaned of line breaks and control characters and every table name of characters a name cannot hold, because damaged files produced strings the DXF writer refuses; any remaining build or save error becomes DwgUnsupported so the converter is tried.
+
 ## Built-in DWG reader and snap features · v0.57.0 (app/interchange/dwgread.py, app/interchange/dwgdoc.py, app/interchange/dwg.py, app/interchange/files.py, app/routers/building.py)
 
 The reader is written from the Open Design Alliance's published DWG specification; no DWG library was read. It covers the R2000 layout (section locators, absolute object offsets) and the R2004 layout used by 2004, 2010, 2013 and 2018 (masked file header, page map, section map, masked page headers, the LZ77 variant). R2007 has its own page format and Reed-Solomon coding and is refused with a DwgUnsupported error, which `dwg.dwg_to_dxf` turns into a fall-back to the installed converter, as it does for R14 and older and for any file the reader cannot parse. The reader produces objects; `dwgdoc.build` turns them into an ezdxf document and saves DXF, so the existing DXF reader does the rest and nothing downstream changed.

@@ -82,7 +82,7 @@ class Bits:
         return self.rl() if c == 0 else self.rc() if c == 1 else 0
 
     def bll(self) -> int:
-        n = self.b3()
+        n = self.bits(3)
         return int.from_bytes(self.raw(n), "little") if n else 0
 
     def bd(self) -> float:
@@ -347,6 +347,7 @@ class Container:
         self.objects = raw
         self.base = 0
         self.template = raw[rec[4][0]:rec[4][0] + rec[4][1]] if 4 in rec and 0 < rec[4][1] < 4096 else b""
+        self.header = raw[rec[0][0]:rec[0][0] + rec[0][1]] if 0 in rec else b""
         seek, size = rec[1]
         self.classes = raw[seek + 16:seek + size]
         seek, size = rec[2]
@@ -391,6 +392,7 @@ class Container:
         self.classes = self.section("AcDb:Classes")
         self.handles = self.section("AcDb:Handles")
         self.template = self.section("AcDb:Template") if "AcDb:Template" in self.sections else b""
+        self.header = self.section("AcDb:Header") if "AcDb:Header" in self.sections else b""
 
     def measurement(self) -> int | None:
         t = self.template
@@ -424,6 +426,74 @@ class Container:
             take = min(maxsize, size - start)
             out[start:start + take] = chunk[:take]
         return bytes(out)
+
+
+HEADER = (
+    (2013, "bll"), (0, "bd4"), (0, "tv4"), (0, "bl2"), (-2000, "h"), (0, "b9"), (2004, "b"), (0, "b4"), (0, "b2"), (0, "b3"), (0, "b2"), (0, "bs"),
+    (0, "bs5"), (0, "bs"), (0, "bs"), (2004, "bl3"), (0, "bs19"), (0, "LTSCALE"), (0, "bd20"), (-2004, "tv"), (0, "bl4"), (2004, "bl3"), (0, "bl4"),
+    (0, "cmc"), (0, "HANDSEED"), (0, "h3"), (2007, "h"), (0, "h2"), (0, "bd"),
+    (0, "p3"), (0, "PEXTMIN"), (0, "PEXTMAX"), (0, "rd4"), (0, "bd"), (0, "p3"), (0, "p3"), (0, "p3"), (0, "h2"), (0, "bs"), (0, "h"), (0, "p3x6"),
+    (0, "p3"), (0, "EXTMIN"), (0, "EXTMAX"), (0, "rd4"), (0, "bd"), (0, "p3"), (0, "p3"), (0, "p3"), (0, "h2"), (0, "bs"), (0, "h"), (0, "p3x6"),
+    (0, "tv2"), (0, "bd9"), (2007, "bd2"), (2007, "bs"), (2007, "cmc"), (0, "b6"), (0, "bs3"), (2007, "bs"), (0, "bd8"), (0, "bd"), (0, "b"), (0, "bs"),
+    (0, "b4"), (0, "cmc3"), (0, "bs11"), (0, "b2"), (0, "bs4"), (0, "b"), (0, "bs"), (2007, "b"), (2010, "b"), (2010, "bd"), (2010, "tv"), (2010, "bd"),
+    (2010, "tv"), (0, "h5"), (2007, "h3"), (0, "bs2"), (0, "h9"), (-2000, "h"), (0, "h3"), (0, "bs2"), (0, "tv2"), (0, "h3"), (2004, "h2"), (2007, "h"),
+    (2013, "h"), (0, "bl"), (0, "INSUNITS"),
+)
+
+
+class _NoText:
+    p = 0
+
+    def tu(self) -> str:
+        return ""
+
+
+def read_header(c: "Container") -> dict:
+    ver = c.ver
+    buf = c.header
+    if len(buf) < 24:
+        return {}
+    start = 16 + 4
+    if ver >= 2010:
+        start += 8
+    r = Bits(buf, start * 8, None, ver)
+    if ver >= 2007:
+        r.text = _NoText()
+    out = {}
+    try:
+        for since, step in HEADER:
+            if since > 0 and ver < since or since < 0 and ver > -since:
+                continue
+            kind = step.rstrip("0123456789x")
+            n = int(step[len(kind):].replace("x", "") or 1) if step[len(kind):] else 1
+            if step == "LTSCALE":
+                out["ltscale"] = r.bd()
+            elif step in ("PEXTMIN", "PEXTMAX", "EXTMIN", "EXTMAX"):
+                out[step.lower()] = r.b3d()
+            elif step == "INSUNITS":
+                out["insunits"] = r.bs()
+            elif step == "HANDSEED":
+                code = r.bits(4)
+                r.raw(r.bits(4))
+                if code:
+                    raise ValueError("bad handle seed")
+            elif kind == "h":
+                if ver < 2007:
+                    for _ in range(n):
+                        r.h()
+            elif kind == "tv":
+                for _ in range(n):
+                    r.tv()
+            elif kind == "p":
+                for _ in range(int(step[2:].replace("x", "") or 1) if "x" in step else 1):
+                    r.b3d()
+            else:
+                fn = {"b": r.b, "bs": r.bs, "bl": r.bl, "bll": r.bll, "bd": r.bd, "rd": r.rd, "cmc": r.cmc}[kind]
+                for _ in range(n):
+                    fn()
+    except (IndexError, struct.error, ValueError):
+        return out
+    return out
 
 
 def object_map(buf: bytes) -> list:
@@ -513,11 +583,11 @@ def _string_stream(buf, endbit: int, ver: int):
     return s
 
 
-FIXED = {1: "TEXT", 2: "ATTRIB", 3: "ATTDEF", 4: "BLOCK", 5: "ENDBLK", 6: "SEQEND", 7: "INSERT", 8: "MINSERT", 10: "VERTEX_2D", 11: "VERTEX_3D",
+FIXED = {1: "TEXT", 2: "ATTRIB", 3: "ATTDEF", 4: "BLOCK", 5: "ENDBLK", 6: "SEQEND", 7: "INSERT", 8: "MINSERT", 10: "VERTEX_2D", 11: "VERTEX_3D", 12: "VERTEX_MESH", 13: "VERTEX_PFACE", 14: "VERTEX_PFACE_FACE",
          15: "POLYLINE_2D", 16: "POLYLINE_3D", 17: "ARC", 18: "CIRCLE", 19: "LINE", 20: "DIMENSION", 21: "DIMENSION", 22: "DIMENSION", 23: "DIMENSION",
          24: "DIMENSION", 25: "DIMENSION", 26: "DIMENSION", 27: "POINT", 28: "3DFACE", 29: "POLYFACE", 30: "POLYMESH", 31: "SOLID", 33: "SHAPE", 32: "TRACE", 34: "VIEWPORT", 35: "ELLIPSE", 36: "SPLINE",
          37: "REGION", 38: "3DSOLID", 39: "BODY", 40: "RAY", 41: "XLINE", 42: "DICTIONARY", 44: "MTEXT", 45: "LEADER", 46: "TOLERANCE", 47: "MLINE",
-         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 77: "LWPOLYLINE", 78: "HATCH"}
+         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 53: "STYLE", 57: "LTYPE", 77: "LWPOLYLINE", 78: "HATCH"}
 ENTITIES = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 44, 45, 46, 47, 77, 78}
 
 
@@ -532,6 +602,7 @@ class Obj:
         self.fields = {}
         self.refs = []
         self.invisible = False
+        self.ltype = None
 
 
 def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
@@ -605,8 +676,9 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
             if ver >= 2004 and col.get("book"):
                 hs.h(o.handle)
             o.layer = hs.h(o.handle)
+            o.ltype = {1: "BYBLOCK", 2: "CONTINUOUS"}.get(ltf)
             if ltf == 3:
-                hs.h(o.handle)
+                o.ltype = hs.h(o.handle)
             if matf == 3:
                 hs.h(o.handle)
             if psf == 3:
@@ -657,6 +729,14 @@ def _text(o, r, hs):
     va = 0 if f & 0x80 else r.bs()
     o.fields.update(insert=(ins[0], ins[1], elev), align=(al[0], al[1], elev), extrusion=ext, oblique=math.degrees(obl), rotation=math.degrees(rot), height=hgt,
                     width=wid, text=txt, gen=gen, halign=ha, valign=va)
+    _style_ref(o, hs)
+
+
+def _style_ref(o, hs) -> None:
+    try:
+        o.fields["style"] = hs.h(o.handle)
+    except IndexError:
+        pass
 
 
 def _attrib(o, r, hs):
@@ -782,6 +862,7 @@ def _mtext(o, r, hs):
     r.bd()
     r.bd()
     o.fields.update(insert=ins, extrusion=ext, xdir=xdir, width=width, height=hgt, attach=att, text=r.tv())
+    _style_ref(o, hs)
 
 
 def _lwpline(o, r, hs):
@@ -960,6 +1041,86 @@ def _hatch(o, r, hs):
     o.fields.update(elevation=z, extrusion=ext, pattern_name=name, solid=solid, paths=paths, style=style, ptype=ptype, pattern=pattern)
 
 
+def _face_def(o, r, hs):
+    o.fields["index"] = [r.bs() for _ in range(4)]
+
+
+def _polyface(o, r, hs):
+    o.fields.update(nverts=r.bs(), nfaces=r.bs())
+
+
+def _polymesh(o, r, hs):
+    o.fields.update(flags=r.bs(), curve=r.bs(), m=r.bs(), n=r.bs())
+
+
+def _leader(o, r, hs):
+    r.b()
+    r.bs()
+    r.bs()
+    n = r.bl()
+    if n > 10000:
+        raise ValueError("leader too large")
+    o.fields["points"] = [r.b3d() for _ in range(n)]
+    r.b3d()
+    o.fields["extrusion"] = r.b3d()
+    o.fields["xdir"] = r.b3d()
+    r.b3d()
+    r.b3d()
+    r.bd()
+    r.bd()
+    r.b()
+    o.fields["arrow"] = bool(r.b())
+
+
+def _tolerance(o, r, hs):
+    o.fields.update(insert=r.b3d(), xdir=r.b3d(), extrusion=r.b3d(), text=r.tv())
+
+
+def _ltype(o, r, hs):
+    o.fields["name"] = r.tv()
+    _table_flags(r)
+    o.fields["description"] = r.tv()
+    o.fields["length"] = r.bd()
+    r.rc()
+    dashes = []
+    for _ in range(r.rc()):
+        d = r.bd()
+        r.bs()
+        r.rd()
+        r.rd()
+        r.bd()
+        r.bd()
+        flag = r.bs()
+        dashes.append((d, flag))
+    o.fields["dashes"] = dashes
+
+
+def _style(o, r, hs):
+    o.fields["name"] = r.tv()
+    _table_flags(r)
+    o.fields["vertical"] = bool(r.b())
+    o.fields["shapefile"] = bool(r.b())
+    o.fields["height"] = r.bd()
+    o.fields["width"] = r.bd()
+    o.fields["oblique"] = math.degrees(r.bd())
+    r.rc()
+    r.bd()
+    o.fields["font"] = r.tv()
+    o.fields["bigfont"] = r.tv()
+
+
+def _layer_ltype(o, hs) -> None:
+    try:
+        hs.h(o.handle)
+        if hs.ver >= 2000:
+            hs.h(o.handle)
+        if hs.ver >= 2007:
+            hs.h(o.handle)
+        o.fields["ltype"] = hs.h(o.handle)
+    except IndexError:
+        pass
+
+
 def _block_control(o, r, hs):
     n = r.bl()
     for _ in range(max(0, min(n, 100000))):
@@ -993,12 +1154,15 @@ def _layer(o, r, hs):
     _table_flags(r)
     v = r.bs()
     o.fields.update(frozen=bool(v & 1), off=bool(v & 2), locked=bool(v & 8), plot=bool(v & 16), color=r.cmc())
+    _layer_ltype(o, hs)
 
 
 DECODE = {"TEXT": _text, "ATTRIB": _attrib, "ATTDEF": _attrib, "BLOCK": _block, "INSERT": _insert, "MINSERT": _insert, "ARC": _arc, "CIRCLE": _circle, "LINE": _line,
           "POINT": _point, "3DFACE": _face, "SOLID": _solid, "TRACE": _solid, "ELLIPSE": _ellipse, "RAY": _ray, "XLINE": _ray, "MTEXT": _mtext, "LWPOLYLINE": _lwpline,
           "VERTEX_2D": _vertex2d, "VERTEX_3D": _vertex3d, "POLYLINE_2D": _pline2d, "POLYLINE_3D": _pline3d, "DIMENSION": _dimension,
-          "BLOCK_HEADER": _block_header, "LAYER": _layer, "BLOCK_CONTROL": _block_control, "SPLINE": _spline, "HATCH": _hatch}
+          "BLOCK_HEADER": _block_header, "LAYER": _layer, "BLOCK_CONTROL": _block_control, "SPLINE": _spline, "HATCH": _hatch, "LTYPE": _ltype,
+          "STYLE": _style, "VERTEX_MESH": _vertex3d, "VERTEX_PFACE": _vertex3d, "VERTEX_PFACE_FACE": _face_def, "POLYFACE": _polyface,
+          "POLYMESH": _polymesh, "LEADER": _leader, "TOLERANCE": _tolerance}
 
 
 def read(path: str) -> dict:
@@ -1022,4 +1186,4 @@ def read(path: str) -> dict:
             continue
         if o is not None:
             objs[h] = o
-    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement()}
+    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement(), "header": read_header(c)}

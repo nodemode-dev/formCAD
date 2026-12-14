@@ -6,14 +6,20 @@ import ezdxf
 from app.interchange import dwgread
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
-         "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH"}
-PARTS = {"VERTEX_2D", "VERTEX_3D", "SEQEND", "ATTRIB", "BLOCK", "ENDBLK"}
-NOT_YET = {"POLYFACE", "POLYMESH", "LEADER", "TOLERANCE", "MLINE", "REGION", "3DSOLID", "BODY", "SHAPE", "OLEFRAME"}
+         "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE"}
+PARTS = {"VERTEX_2D", "VERTEX_3D", "VERTEX_MESH", "VERTEX_PFACE", "VERTEX_PFACE_FACE", "SEQEND", "ATTRIB", "BLOCK", "ENDBLK"}
+NOT_YET = {"MLINE", "REGION", "3DSOLID", "BODY", "SHAPE", "OLEFRAME"}
 DXFVER = {2000: "R2000", 2004: "R2004", 2010: "R2010", 2013: "R2013", 2018: "R2018"}
 
 
-def _attrs(o, layers: dict) -> dict:
-    a = {"layer": layers.get(o.layer, "0")}
+def _attrs(o, ctx: dict) -> dict:
+    a = {"layer": ctx["layers"].get(o.layer, "0")}
+    lt = o.ltype if isinstance(o.ltype, str) else ctx["ltypes"].get(o.ltype)
+    if lt:
+        a["linetype"] = {"BYBLOCK": "ByBlock", "CONTINUOUS": "Continuous"}.get(lt.upper(), lt)
+    st = ctx["styles"].get(o.fields.get("style"))
+    if st and o.name in ("TEXT", "MTEXT", "ATTDEF", "ATTRIB"):
+        a["style"] = st
     col = o.color
     if "true" in col:
         a["true_color"] = col["true"]
@@ -43,11 +49,44 @@ def build(info: dict):
     m = info.get("measurement")
     doc.header["$MEASUREMENT"] = 1 if m == 1 else 0
     doc.header["$INSUNITS"] = {0: 1, 1: 4}.get(m, 0)
+    hdr = info.get("header") or {}
+    if 0 <= hdr.get("insunits", -1) <= 24:
+        doc.header["$INSUNITS"] = hdr["insunits"]
+    if hdr.get("ltscale", 0) > 0:
+        doc.header["$LTSCALE"] = hdr["ltscale"]
+    if "extmin" in hdr and "extmax" in hdr and all(abs(x) < 1e20 for x in hdr["extmin"] + hdr["extmax"]):
+        doc.header["$EXTMIN"] = hdr["extmin"]
+        doc.header["$EXTMAX"] = hdr["extmax"]
+    ltypes = {}
+    for h, o in sorted(objs.items()):
+        if o.name != "LTYPE" or not o.fields.get("name") or o.fields.get("broken"):
+            continue
+        name = _name(o.fields["name"])
+        ltypes[h] = name
+        if name.upper() in ("BYLAYER", "BYBLOCK", "CONTINUOUS") or name in doc.linetypes:
+            continue
+        dashes = [d for d, _flag in o.fields.get("dashes", [])]
+        if dashes:
+            doc.linetypes.add(name, [sum(abs(d) for d in dashes)] + dashes, description=o.fields.get("description", ""))
+        else:
+            doc.linetypes.add(name, [0.0], description=o.fields.get("description", ""))
+    styles = {}
+    for h, o in sorted(objs.items()):
+        if o.name != "STYLE" or not o.fields.get("name") or o.fields.get("broken") or o.fields.get("shapefile"):
+            continue
+        name = _name(o.fields["name"])
+        styles[h] = name
+        if name in doc.styles:
+            continue
+        doc.styles.add(name, font=o.fields.get("font") or "txt", dxfattribs={"height": o.fields.get("height", 0.0), "width": o.fields.get("width") or 1.0,
+                                                                                  "oblique": o.fields.get("oblique", 0.0)})
+    info["_ltypes"] = ltypes
+    info["_styles"] = styles
     layers = {}
     for h, o in sorted(objs.items()):
         if o.name != "LAYER" or "name" not in o.fields:
             continue
-        name = o.fields["name"] or "0"
+        name = _name(o.fields["name"]) or "0"
         layers[h] = name
         col = o.fields.get("color") or {"aci": 7}
         aci = col.get("aci", 7)
@@ -63,6 +102,9 @@ def build(info: dict):
             lay.freeze()
         if o.fields.get("locked"):
             lay.lock()
+        lt = ltypes.get(o.fields.get("ltype"))
+        if lt:
+            lay.dxf.linetype = lt
     ctrl = next((o for o in objs.values() if o.name == "BLOCK_CONTROL" and "model" in o.fields), None)
     model_h = ctrl.fields["model"] if ctrl else 0
     paper_h = ctrl.fields["paper"] if ctrl else 0
@@ -81,7 +123,7 @@ def build(info: dict):
     for h, o in sorted(headers.items()):
         if h in spaces:
             continue
-        nm = o.fields["name"]
+        nm = _name(o.fields["name"]) or "BLOCK"
         if nm.lower().startswith("*paper_space"):
             layouts += 1
             lay = doc.layouts.new(_unique("Layout%d" % (layouts + 1), set(doc.layouts.names())))
@@ -115,7 +157,7 @@ def build(info: dict):
         if space is None:
             continue
         try:
-            if _add(space, o, layers, names, owned):
+            if _add(space, o, {"layers": layers, "ltypes": ltypes, "styles": styles}, names, owned):
                 placed += 1
         except (ValueError, TypeError, ezdxf.DXFError) as err:
             skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
@@ -135,14 +177,14 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     elif n == "POINT":
         space.add_point(f["location"], dxfattribs={**a, "extrusion": f["extrusion"]})
     elif n == "TEXT":
-        space.add_text(f["text"], dxfattribs={**a, **_text_attrs(f)})
+        space.add_text(_clean(f["text"]), dxfattribs={**a, **_text_attrs(f)})
     elif n == "ATTDEF":
         if not f.get("tag") and not f.get("multiline"):
             return False
-        space.add_attdef(f.get("tag") or "ATTRIBUTE", text=f["text"], dxfattribs={**a, **_text_attrs(f), "prompt": f.get("prompt", "")})
+        space.add_attdef(_tag(f.get("tag")), text=_clean(f["text"]), dxfattribs={**a, **_text_attrs(f), "prompt": _clean(f.get("prompt", ""))})
     elif n == "MTEXT":
         x = f["xdir"]
-        space.add_mtext(f["text"].replace("\r\n", "\\P").replace("\n", "\\P"), dxfattribs={**a, "insert": f["insert"], "char_height": f["height"] or 1.0,
+        space.add_mtext(_clean(f["text"], "\\P"), dxfattribs={**a, "insert": f["insert"], "char_height": f["height"] or 1.0,
                         "width": f["width"], "attachment_point": f["attach"] if 1 <= f["attach"] <= 9 else 1, "text_direction": x, "extrusion": f["extrusion"]})
     elif n in ("INSERT", "MINSERT"):
         name = names.get(f.get("block"))
@@ -157,7 +199,7 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             ins.dxf.row_spacing = f.get("rowsp", 0.0)
         for at in owned.get(o.handle, []):
             if at.name == "ATTRIB" and not at.fields.get("broken") and (at.fields.get("tag") or at.fields.get("multiline")):
-                ins.add_attrib(at.fields.get("tag") or "ATTRIBUTE", at.fields["text"], at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
+                ins.add_attrib(_tag(at.fields.get("tag")), _clean(at.fields["text"]), at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
     elif n == "LWPOLYLINE":
         pts = f["points"]
         bul = f["bulges"] + [0.0] * (len(pts) - len(f["bulges"]))
@@ -204,6 +246,34 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             return False
     elif n == "HATCH":
         _hatch(space, f, a)
+    elif n == "POLYFACE":
+        kids = [v for v in owned.get(o.handle, []) if not v.fields.get("broken")]
+        pts = [v.fields["point"] for v in kids if v.name == "VERTEX_PFACE"]
+        faces = []
+        for v in kids:
+            if v.name == "VERTEX_PFACE_FACE":
+                idx = [abs(i) for i in v.fields["index"] if i]
+                if len(idx) >= 3 and all(i <= len(pts) for i in idx):
+                    faces.append([pts[i - 1] for i in idx])
+        if not faces:
+            return False
+        pf = space.add_polyface(dxfattribs=a)
+        pf.append_faces(faces)
+    elif n == "POLYMESH":
+        pts = [v.fields["point"] for v in owned.get(o.handle, []) if v.name == "VERTEX_MESH" and not v.fields.get("broken")]
+        m, k = f["m"], f["n"]
+        if m < 2 or k < 2 or len(pts) != m * k:
+            return False
+        pm = space.add_polymesh(size=(m, k), dxfattribs={**a, "flags": 16 | (f["flags"] & 33)})
+        for i in range(m):
+            for j in range(k):
+                pm.set_mesh_vertex((i, j), pts[i * k + j])
+    elif n == "LEADER":
+        if len(f["points"]) < 2:
+            return False
+        space.add_leader(f["points"], dxfattribs={**a, "has_arrowhead": int(f["arrow"])})
+    elif n == "TOLERANCE":
+        space.new_entity("TOLERANCE", dxfattribs={**a, "content": _clean(f["text"], "^J"), "insert": f["insert"], "x_axis_vector": f["xdir"], "extrusion": f["extrusion"]})
     elif n in ("RAY", "XLINE"):
         (space.add_ray if n == "RAY" else space.add_xline)(f["start"], f["vector"], dxfattribs=a)
     elif n == "DIMENSION":
@@ -247,6 +317,20 @@ def _hatch(space, f: dict, a: dict) -> None:
             h.set_pattern_definition(lines)
 
 
+def _name(s) -> str:
+    return "".join(ch for ch in _clean(s or "") if ch not in '<>/\\":;?*|=`').strip()[:255]
+
+
+def _tag(s) -> str:
+    t = _clean(s or "").replace(" ", "_")
+    return t or "ATTRIBUTE"
+
+
+def _clean(s: str, newline: str = " ") -> str:
+    s = s.replace("\r\n", "\n").replace("\r", "\n").replace("\n", newline)
+    return "".join(ch if ch >= " " or ch == "\t" else " " for ch in s)
+
+
 def _text_attrs(f: dict) -> dict:
     out = {"insert": f["insert"], "height": f["height"] or 1.0, "rotation": f["rotation"], "width": f["width"] or 1.0, "oblique": f["oblique"],
            "halign": f["halign"] if 0 <= f["halign"] <= 5 else 0, "valign": f["valign"] if 0 <= f["valign"] <= 3 else 0, "extrusion": f["extrusion"]}
@@ -259,8 +343,11 @@ def _text_attrs(f: dict) -> dict:
 
 def to_dxf(path: str, out: str) -> dict:
     info = dwgread.read(path)
-    doc, stats = build(info)
-    doc.saveas(out)
+    try:
+        doc, stats = build(info)
+        doc.saveas(out)
+    except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
+        raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
     stats["version"] = info["version"]
     stats["unreadable"] = info["unreadable"]
     return stats
