@@ -10,6 +10,7 @@ import { propertiesPanel } from './panels/properties-panel';
 import { flipQuickProps, QuickProperties, quickPropsOn } from './panels/quick-props';
 import { QuickSelectDialog } from './panels/quick-select-dialog';
 import { quickCalcPanel } from './panels/quickcalc-panel';
+import { knowledgePanel } from './knowledge-panel';
 import { selection } from './panels/selection-bus';
 import { sysvars } from './sysvar-store';
 
@@ -56,6 +57,7 @@ onShellMounted((ctx) => {
 
   registerDockPanel(propertiesPanel());
   registerDockPanel(quickCalcPanel());
+  registerDockPanel(knowledgePanel());
 
   const togs = hosts.status.querySelector('.cv-st-togs');
   if (togs) {
