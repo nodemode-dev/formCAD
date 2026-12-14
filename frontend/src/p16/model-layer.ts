@@ -299,6 +299,23 @@ export class ModelLayer implements ViewLayer {
     return el ? { model: String(hit.object.userData.model), id: el.id, guid: el.guid, cls: el.cls } : null;
   }
 
+  screenOf(p: Vec3): { x: number; y: number } | null {
+    return this.vp.project(p);
+  }
+
+  surfaceAt(px: number, py: number): { point: Vec3; corners: Vec3[] } | null {
+    const { origin, direction } = this.vp.rayAt(px, py);
+    this.ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+    const hit = this.ray.intersectObjects([...this.parts.values()].filter((p) => p.mesh.visible).map((p) => p.mesh), false)[0];
+    if (!hit || !hit.face) return null;
+    const pos = (hit.object as THREE.Mesh).geometry.getAttribute('position');
+    const corner = (i: number): Vec3 => {
+      const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(hit.object.matrixWorld);
+      return [v.x, v.y, v.z];
+    };
+    return { point: [hit.point.x, hit.point.y, hit.point.z], corners: [corner(hit.face.a), corner(hit.face.b), corner(hit.face.c)] };
+  }
+
   select(p: Pick | null): void {
     if (this.selected) this.paintSelection(this.selected, false);
     this.selected = p;

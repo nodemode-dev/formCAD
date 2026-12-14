@@ -20,6 +20,8 @@ class Tools {
   private subs = new Set<() => void>();
   private hover: Vec3 | null = null;
   private seen: Inferred | null = null;
+  private hit: { point: Vec3; corners: Vec3[] } | null = null;
+  private hitAt = 0;
   private screen: [number, number] = [0, 0];
   typed = '';
 
@@ -77,7 +79,12 @@ class Tools {
   private infer(px: number, py: number): Inferred | null {
     const raw = bimStage.layer?.groundAt(px, py, this.storeyZ());
     if (!raw) return null;
-    return infer.solve(raw, this.pts.length ? this.pts[this.pts.length - 1] : null, this.tolerance(px, py, raw), this.ghost());
+    const tol = this.tolerance(px, py, raw);
+    const now = performance.now();
+    if (now - this.hitAt > 60) { this.hitAt = now; this.hit = bimStage.layer?.surfaceAt(px, py) ?? null; }
+    const hit = this.hit;
+    const corners = hit ? hit.corners.filter((c) => { const s = bimStage.layer?.screenOf(c); return !!s && Math.hypot(s.x - px, s.y - py) < 12; }).map((c): Vec3 => [c[0], c[1], raw[2]]) : [];
+    return infer.solve(raw, this.pts.length ? this.pts[this.pts.length - 1] : null, tol, this.ghost(), corners);
   }
 
   private move(px: number, py: number): void {

@@ -10,7 +10,7 @@ type P2 = [number, number];
 interface Seg { a: P2; b: P2; kind: string }
 
 const ANGLE = (3 * Math.PI) / 180;
-const SNAP_WORDS: Record<string, string> = { end: 'endpoint', corner: 'corner', column: 'column', grid: 'grid crossing', mid: 'midpoint', guide: 'guide', on: 'on edge', track: 'tracking' };
+const SNAP_WORDS: Record<string, string> = { end: 'endpoint', corner: 'corner', column: 'column', grid: 'grid crossing', mid: 'midpoint', guide: 'guide', element: 'element corner', on: 'on edge', track: 'tracking' };
 
 function sub(a: P2, b: P2): P2 { return [a[0] - b[0], a[1] - b[1]]; }
 function len(a: P2): number { return Math.hypot(a[0], a[1]); }
@@ -59,7 +59,7 @@ class Inference {
   clearGuides(): void { this.guides = []; this.acquired = []; }
   reset(): void { this.acquired = []; this.rest = null; this.lastEdge = null; }
 
-  solve(raw: Vec3, prev: Vec3 | null, tol: number, ghost: Vec3 | null = null): Inferred {
+  solve(raw: Vec3, prev: Vec3 | null, tol: number, ghost: Vec3 | null = null, corners: Vec3[] = []): Inferred {
     const z = raw[2];
     const v = (q: P2): Vec3 => [q[0], q[1], z];
     let p: P2 = [raw[0], raw[1]];
@@ -76,6 +76,7 @@ class Inference {
       if (s.kind === 'guide') for (const e of [s.a, s.b]) { const de = len(sub(e, p)); if (de < bd) { bd = de; best = { at: e, kind: 'guide' }; } }
     }
     if (ghost && len(sub([ghost[0], ghost[1]], p)) < bd) { best = { at: [ghost[0], ghost[1]], kind: 'ghost' }; }
+    if (!best && corners.length) best = { at: [corners[0][0], corners[0][1]], kind: 'element' };
     const now = performance.now();
     if (best) {
       p = best.at;
