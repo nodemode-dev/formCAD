@@ -144,9 +144,12 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         out["name"] = out["name"] or "3D view"
     elif t == "schedule":
         out["schedule"] = str(v.get("schedule") or "door")
-        if out["schedule"] not in D.SCHEDULES:
-            raise SheetError("A schedule lists doors, windows or spaces.")
-        out["name"] = out["name"] or "%s schedule" % out["schedule"].capitalize()
+        own = (h.get("schedules") or {}).get(out["schedule"])
+        if out["schedule"] not in D.SCHEDULES and own is None:
+            raise SheetError("A schedule lists doors, windows or spaces, or names one of the project's schedules.")
+        if own is not None and own["source"] not in ("wall", "door", "window", "space", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "object", "rebar", "connection", "mass", "element", "steel"):
+            raise SheetError("Only schedules of the building, steel and rebar go on sheets.")
+        out["name"] = out["name"] or (own["name"] if own else "%s schedule" % out["schedule"].capitalize())
     else:
         out["name"] = out["name"] or "Drawing list"
     return out
@@ -270,6 +273,11 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
     if v["type"] == "axon":
         return D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
     if v["type"] == "schedule":
+        own = (h.get("schedules") or {}).get(v["schedule"])
+        if own is not None:
+            from app.building import designer as DS
+
+            return _table_prims(DS.table(None, h, own))
         return _table_prims(D.schedule(h, v["schedule"]))
     return _table_prims(drawing_list(S))
 

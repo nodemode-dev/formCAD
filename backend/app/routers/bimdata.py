@@ -82,6 +82,104 @@ def schedule_export(doc_id: str, kind: str, body: PathBody) -> dict:
     return read(doc_id, lambda h, d: data.export_schedule(h, kind, target))
 
 
+class DesignBody(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+def _design(h: dict, sid: str) -> dict:
+    from app.building import designer as DS
+
+    d = (h.get("schedules") or {}).get(sid)
+    if d is None:
+        raise KeyError("No schedule %s." % sid)
+    return d
+
+
+@router.get("/docs/{doc_id}/building/designer")
+def designer_list(doc_id: str) -> dict:
+    from app.building import designer as DS
+
+    return read(doc_id, lambda h, d: {"schedules": list((h.get("schedules") or {}).values()), "sources": list(DS.SOURCES), "ops": list(DS.OPS), "totals": list(DS.TOTALS)})
+
+
+@router.post("/docs/{doc_id}/building/designer")
+def designer_save(doc_id: str, body: DesignBody) -> dict:
+    from app.building import designer as DS
+
+    def run(h, d):
+        defn = DS.check(body.model_extra or {})
+        S = h.setdefault("schedules", {})
+        if not defn["id"]:
+            if len(S) >= DS.MAX_SCHEDULES:
+                raise DS.DesignerError("A project keeps at most %d schedules." % DS.MAX_SCHEDULES)
+            n = len(S) + 1
+            while "SC%d" % n in S:
+                n += 1
+            defn["id"] = "SC%d" % n
+        S[defn["id"]] = defn
+        return defn
+
+    try:
+        return edit(doc_id, "BDESIGN", run)
+    except DS.DesignerError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.delete("/docs/{doc_id}/building/designer/{sid}")
+def designer_drop(doc_id: str, sid: str) -> dict:
+    def run(h, d):
+        _design(h, sid)
+        del h["schedules"][sid]
+        return {"removed": sid}
+
+    return edit(doc_id, "BDESIGN", run)
+
+
+@router.get("/docs/{doc_id}/building/designer/{sid}")
+def designer_eval(doc_id: str, sid: str) -> dict:
+    from app.building import designer as DS
+
+    try:
+        return read(doc_id, lambda h, d: DS.evaluate(d, h, _design(h, sid)))
+    except DS.DesignerError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.post("/docs/{doc_id}/building/designer/preview")
+def designer_preview(doc_id: str, body: DesignBody) -> dict:
+    from app.building import designer as DS
+
+    try:
+        return read(doc_id, lambda h, d: DS.evaluate(d, h, body.model_extra or {}))
+    except DS.DesignerError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.patch("/docs/{doc_id}/building/designer/{sid}")
+def designer_cell(doc_id: str, sid: str, body: CellBody) -> dict:
+    from app.building import designer as DS
+
+    try:
+        return edit(doc_id, "BSCHEDULE", lambda h, d: DS.edit_cell(h, _design(h, sid), body.id, body.key, body.value))
+    except DS.DesignerError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.post("/docs/{doc_id}/building/designer/{sid}/export")
+def designer_export(doc_id: str, sid: str, body: PathBody) -> dict:
+    from app.building import designer as DS
+
+    try:
+        target = checked(body.path, (".csv", ".xlsx"), ".xlsx")
+    except OutputRefused as err:
+        raise HTTPException(400, str(err))
+    _guard(target)
+    try:
+        return read(doc_id, lambda h, d: DS.export(d, h, _design(h, sid), target))
+    except DS.DesignerError as err:
+        raise HTTPException(400, str(err))
+
+
 @router.post("/docs/{doc_id}/building/expressions")
 def expression(doc_id: str, body: ExprBody) -> dict:
     return edit(doc_id, "BEXPR", lambda h, d: data.set_expression(h, body.id, body.name, body.formula))

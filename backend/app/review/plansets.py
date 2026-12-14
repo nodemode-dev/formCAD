@@ -163,6 +163,7 @@ def count_any(path: str, pages: list, page: int, box: list, threshold: float = 0
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
 FUNCS = {"ceil": math.ceil, "floor": math.floor, "round": round, "sqrt": math.sqrt, "max": max, "min": min}
+CMPS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne}
 
 
 def formula(expr: str, names: dict) -> float:
@@ -179,12 +180,30 @@ def formula(expr: str, names: dict) -> float:
         if isinstance(n, ast.Name) and n.id in names:
             return float(names[n.id])
         if isinstance(n, ast.BinOp) and type(n.op) in OPS:
-            return OPS[type(n.op)](ev(n.left), ev(n.right))
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, ast.Pow) and (abs(b) > 100 or abs(a) > 1e100):
+                raise S.ReviewError("A power in a formula is at most 100.")
+            return OPS[type(n.op)](a, b)
         if isinstance(n, ast.UnaryOp) and type(n.op) in OPS:
             return OPS[type(n.op)](ev(n.operand))
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
+            return 0.0 if ev(n.operand) else 1.0
+        if isinstance(n, ast.Compare) and len(n.ops) == len(n.comparators) and all(type(o) in CMPS for o in n.ops):
+            left = ev(n.left)
+            for o, c in zip(n.ops, n.comparators):
+                right = ev(c)
+                if not CMPS[type(o)](left, right):
+                    return 0.0
+                left = right
+            return 1.0
+        if isinstance(n, ast.BoolOp):
+            vals = [ev(v) for v in n.values]
+            return 1.0 if (all(vals) if isinstance(n.op, ast.And) else any(vals)) else 0.0
+        if isinstance(n, ast.IfExp):
+            return ev(n.body) if ev(n.test) else ev(n.orelse)
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in FUNCS and not n.keywords:
             return float(FUNCS[n.func.id](*[ev(a) for a in n.args]))
-        raise S.ReviewError("A formula uses numbers, + - * / **, the quantity q, perimeter p, area a, depth d and ceil, floor, round, sqrt, max, min.")
+        raise S.ReviewError("A formula uses numbers, the names it is given, + - * / **, comparisons, and, or, not, x if test else y, and ceil, floor, round, sqrt, max, min.")
 
     if len(str(expr)) > 200:
         raise S.ReviewError("A formula is at most 200 characters.")

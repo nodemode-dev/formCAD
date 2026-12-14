@@ -10,7 +10,7 @@ const POINTS: FileKind[] = [{ name: 'Point file', extensions: ['csv', 'txt', 'xy
 const LANDXML: FileKind[] = [{ name: 'LandXML 1.2', extensions: ['xml'] }];
 const IFCX: FileKind[] = [{ name: 'IFC 4.3 site', extensions: ['ifc'] }];
 
-function lines(label: string, value: string, rows: number): { el: HTMLElement; get(): string; set(v: string): void } {
+export function lines(label: string, value: string, rows: number): { el: HTMLElement; get(): string; set(v: string): void } {
   const root = el(`<label class="cv-field bim-lines-field"><span></span><textarea class="cv-input bim-lines" rows="${rows}" spellcheck="false"></textarea></label>`);
   setText(root.querySelector('span') as HTMLElement, t(label));
   const area = root.querySelector('textarea') as HTMLTextAreaElement;
