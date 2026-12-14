@@ -4,7 +4,7 @@ import struct
 from app.interchange.errors import InterchangeError
 
 VERSIONS = {b"AC1012": 13, b"AC1014": 14, b"AC1015": 2000, b"AC1018": 2004, b"AC1021": 2007, b"AC1024": 2010, b"AC1027": 2013, b"AC1032": 2018}
-READS = (13, 14, 2000, 2004, 2010, 2013, 2018)
+READS = (13, 14, 2000, 2004, 2007, 2010, 2013, 2018)
 OBJECTS_MAX = 2_000_000
 
 
@@ -292,9 +292,9 @@ def decompress(src: bytes, size: int) -> bytes:
             off, lit = two_byte()
             off += 0x3FFF
         elif op < 0x20:
-            count = (op & 0x0F) + 2
+            count = (op & 7) + 2 if op & 7 else long_offset() + 9
             off, lit = two_byte()
-            off += 0x3FFF
+            off += 0x3FFF + ((op & 8) << 11)
         elif op == 0x20:
             count = long_offset() + 0x21
             off, lit = two_byte()
@@ -334,8 +334,28 @@ class Container:
         self.codepage = struct.unpack_from("<H", raw, 0x13)[0]
         if self.ver <= 2000:
             self._r2000()
+        elif self.ver == 2007:
+            self._r2007()
         else:
             self._r2004()
+
+    def _r2007(self) -> None:
+        from app.interchange.dwgcodec import r2007
+
+        try:
+            f = r2007.File2007(self.raw)
+        except (r2007.RSError, r2007.CompressError) as err:
+            raise DwgUnsupported("The DWG 2007 file could not be decoded (%s)." % str(err)[:60])
+        self.file2007 = f
+        if any(s.encryption for s in f.sections.values() if s.name in ("AcDb:AcDbObjects", "AcDb:Header", "AcDb:Classes", "AcDb:Handles")):
+            raise DwgUnsupported("This DWG is password protected.")
+        self.sections = {}
+        self.objects = f.section("AcDb:AcDbObjects")
+        self.base = 0
+        self.classes = f.section("AcDb:Classes")
+        self.handles = f.section("AcDb:Handles")
+        self.template = f.section("AcDb:Template") if "AcDb:Template" in f.sections else b""
+        self.header = f.section("AcDb:Header") if "AcDb:Header" in f.sections else b""
 
     def _r2000(self) -> None:
         raw = self.raw
@@ -398,7 +418,7 @@ class Container:
         t = self.template
         if len(t) < 4:
             return None
-        n = struct.unpack_from("<H", t, 0)[0]
+        n = struct.unpack_from("<H", t, 0)[0] * (2 if self.ver >= 2007 else 1)
         if 2 + n + 2 > len(t):
             return None
         m = struct.unpack_from("<H", t, 2 + n)[0]
@@ -456,6 +476,8 @@ def read_header(c: "Container") -> dict:
     start = 16 + 4
     if ver >= 2010:
         start += 8
+    elif ver == 2007:
+        start += 4
     r = Bits(buf, start * 8, None, ver)
     if ver >= 2007:
         r.text = _NoText()
@@ -1132,8 +1154,9 @@ def _leader(o, r, hs):
     o.fields["xdir"] = r.b3d()
     r.b3d()
     r.b3d()
-    r.bd()
-    r.bd()
+    if r.ver < 2010:
+        r.bd()
+        r.bd()
     r.b()
     o.fields["arrow"] = bool(r.b())
 
@@ -1342,13 +1365,139 @@ def _layer(o, r, hs):
     _layer_ltype(o, hs)
 
 
+ACIS_ENDS = (b"End\x0e\x02of\x0e\x04ACIS\x0d\x04data", b"End\x0e\x02of\x0e\x03ASM\x0d\x04data")
+SAT_ENDS = ("End-of-ACIS-data", "End-of-ASM-data")
+ACIS_MAX = 200_000_000
+
+
+def _take(r, n: int) -> bytes:
+    if n < 0 or r.p + 8 * n > r.end:
+        raise IndexError("read past the end of the object")
+    q = r.p >> 3
+    s = r.p & 7
+    if s:
+        v = int.from_bytes(r.d[q:q + n + 1], "big") >> (8 - s)
+        out = (v & ((1 << (8 * n)) - 1)).to_bytes(n, "big")
+    else:
+        out = bytes(r.d[q:q + n])
+    r.p += 8 * n
+    return out
+
+
+def _sat_lines(raw: bytes) -> list:
+    plain = bytes(0x9F - b if 0x21 <= b <= 0x7F else 0x20 if b == 9 else b for b in raw)
+    lines = plain.decode("cp1252", "replace").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
+
+def _acis(o, r, hs):
+    if r.b():
+        o.fields["acis_empty"] = True
+        return
+    r.b()
+    ver = r.bs()
+    if ver == 1:
+        chunks = []
+        total = 0
+        while True:
+            n = r.bl()
+            if n <= 0:
+                break
+            total += n
+            if total > ACIS_MAX:
+                raise ValueError("ACIS data too large")
+            chunks.append(_take(r, n))
+        o.fields["sat"] = _sat_lines(b"".join(chunks))
+    elif ver == 2:
+        start = r.p
+        rest = _take(r, (r.end - r.p) >> 3)
+        if rest.startswith((b"ACIS BinaryFile", b"ASM BinaryFile")):
+            ends = [(rest.find(m), m) for m in ACIS_ENDS]
+            ends = [(i + len(m)) for i, m in ends if i >= 0]
+            if not ends:
+                raise ValueError("ACIS data has no end")
+            n = min(ends)
+            o.fields["sab"] = rest[:n]
+        else:
+            text = rest.decode("cp1252", "replace")
+            ends = [text.find(m) + len(m) for m in SAT_ENDS if m in text]
+            if not ends:
+                raise ValueError("ACIS data has no end")
+            n = min(ends)
+            o.fields["sat"] = [ln for ln in text[:n].replace("\r\n", "\n").split("\n")]
+        r.p = start + 8 * n
+
+
+def _underlay(o, r, hs):
+    o.fields.update(extrusion=r.b3d(), insert=r.b3d(), rotation=r.bd(), scale=r.b3d(), flags=r.rc(), contrast=r.rc(), fade=r.rc())
+    n = r.bl()
+    if n > 100000:
+        raise ValueError("clip boundary too large")
+    o.fields["boundary"] = [r.p2() for _ in range(max(0, n))]
+    try:
+        o.fields["def"] = hs.h(o.handle)
+    except IndexError:
+        pass
+
+
+def _underlay_def(o, r, hs):
+    o.fields["path"] = r.tv()
+    o.fields["name"] = r.tv()
+
+
+def acis_store(buf: bytes) -> dict:
+    out = {}
+    try:
+        head = struct.unpack_from("<I13i", buf, 0)
+        segoff, nseg, datidx = head[6], head[8], head[10]
+        segs = [struct.unpack_from("<QI", buf, segoff + 48 + 12 * k) for k in range(max(0, min(nseg, 100000)))]
+        p = segs[datidx][0] + 48
+        n = struct.unpack_from("<i", buf, p)[0]
+        by_seg = {}
+        for k in range(max(0, min(n, 1000000))):
+            seg, loc, _schema = struct.unpack_from("<III", buf, p + 8 + 12 * k)
+            if 0 < seg < len(segs):
+                by_seg.setdefault(seg, []).append(loc)
+        for seg, locs in by_seg.items():
+            base, size = segs[seg]
+            start = base + (struct.unpack_from("<i", buf, base + 36)[0] << 4)
+            for loc in locs:
+                _sz, _u, handle, off = struct.unpack_from("<IIQI", buf, base + 48 + loc)
+                q = start + off
+                dsize = struct.unpack_from("<I", buf, q)[0]
+                if q + 4 + dsize <= base + size:
+                    data = bytes(buf[q + 4:q + 4 + dsize])
+                    if data.startswith((b"ACIS BinaryFile", b"ASM BinaryFile")):
+                        out[handle] = data
+    except (struct.error, IndexError):
+        pass
+    return out
+
+
+def attach_acis(c, objs: dict) -> None:
+    if c.ver < 2013 or "AcDb:AcDsPrototype_1b" not in getattr(c, "sections", {}):
+        return
+    try:
+        store = acis_store(c.section("AcDb:AcDsPrototype_1b"))
+    except (DwgUnsupported, struct.error, IndexError, KeyError):
+        return
+    for h, data in store.items():
+        o = objs.get(h)
+        if o is not None and o.name in ("REGION", "3DSOLID", "BODY"):
+            o.fields["sab"] = data
+
+
 DECODE = {"TEXT": _text, "ATTRIB": _attrib, "ATTDEF": _attrib, "BLOCK": _block, "INSERT": _insert, "MINSERT": _insert, "ARC": _arc, "CIRCLE": _circle, "LINE": _line,
           "POINT": _point, "3DFACE": _face, "SOLID": _solid, "TRACE": _solid, "ELLIPSE": _ellipse, "RAY": _ray, "XLINE": _ray, "MTEXT": _mtext, "LWPOLYLINE": _lwpline,
           "VERTEX_2D": _vertex2d, "VERTEX_3D": _vertex3d, "POLYLINE_2D": _pline2d, "POLYLINE_3D": _pline3d, "DIMENSION": _dimension,
           "BLOCK_HEADER": _block_header, "LAYER": _layer, "BLOCK_CONTROL": _block_control, "SPLINE": _spline, "HATCH": _hatch, "LTYPE": _ltype,
           "STYLE": _style, "VERTEX_MESH": _vertex3d, "VERTEX_PFACE": _vertex3d, "VERTEX_PFACE_FACE": _face_def, "POLYFACE": _polyface,
           "POLYMESH": _polymesh, "LEADER": _leader, "TOLERANCE": _tolerance, "MLINE": _mline, "IMAGE": _image, "WIPEOUT": _image,
-          "IMAGEDEF": _imagedef, "LAYOUT": _layout, "VIEWPORT": _viewport}
+          "IMAGEDEF": _imagedef, "LAYOUT": _layout, "VIEWPORT": _viewport, "REGION": _acis, "3DSOLID": _acis, "BODY": _acis,
+          "PDFUNDERLAY": _underlay, "DWFUNDERLAY": _underlay, "DGNUNDERLAY": _underlay, "PDFDEFINITION": _underlay_def,
+          "DWFDEFINITION": _underlay_def, "DGNDEFINITION": _underlay_def}
 
 
 def read(path: str) -> dict:
@@ -1372,4 +1521,5 @@ def read(path: str) -> dict:
             continue
         if o is not None:
             objs[h] = o
+    attach_acis(c, objs)
     return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement(), "header": read_header(c)}

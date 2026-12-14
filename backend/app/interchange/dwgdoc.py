@@ -8,10 +8,11 @@ from app.interchange import dwgread
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
-         "MLINE", "IMAGE", "WIPEOUT", "VIEWPORT"}
+         "MLINE", "IMAGE", "WIPEOUT", "VIEWPORT", "REGION", "3DSOLID", "BODY", "PDFUNDERLAY", "DWFUNDERLAY", "DGNUNDERLAY"}
 PARTS = {"VERTEX_2D", "VERTEX_3D", "VERTEX_MESH", "VERTEX_PFACE", "VERTEX_PFACE_FACE", "SEQEND", "ATTRIB", "BLOCK", "ENDBLK"}
-NOT_YET = {"REGION", "3DSOLID", "BODY", "SHAPE", "OLEFRAME"}
-DXFVER = {2000: "R2000", 2004: "R2004", 2010: "R2010", 2013: "R2013", 2018: "R2018"}
+NOT_YET = {"SHAPE", "OLEFRAME"}
+DXFVER = {13: "R2000", 14: "R2000", 2000: "R2000", 2004: "R2018", 2007: "R2018", 2010: "R2018", 2013: "R2013", 2018: "R2018"}
+UNDERLAY_DEFS = {"PDFUNDERLAY": "PDFDEFINITION", "DWFUNDERLAY": "DWFDEFINITION", "DGNUNDERLAY": "DGNDEFINITION"}
 
 
 def _attrs(o, ctx: dict) -> dict:
@@ -192,7 +193,7 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     elif n == "ATTDEF":
         if not f.get("tag") and not f.get("multiline"):
             return False
-        space.add_attdef(_tag(f.get("tag")), text=_clean(f["text"]), dxfattribs={**a, **_text_attrs(f), "prompt": _clean(f.get("prompt", ""))})
+        space.add_attdef(_tag(f.get("tag")), f["insert"], text=_clean(f["text"]), dxfattribs={**a, **_text_attrs(f), "prompt": _clean(f.get("prompt", ""))})
     elif n == "MTEXT":
         x = f["xdir"]
         space.add_mtext(_clean(f["text"], "\\P"), dxfattribs={**a, "insert": f["insert"], "char_height": f["height"] or 1.0,
@@ -330,6 +331,10 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
         if not name:
             return False
         space.add_blockref(name, (0, 0, 0), dxfattribs=a)
+    elif n in ("REGION", "3DSOLID", "BODY"):
+        return _acis(space, o, a, layers)
+    elif n in UNDERLAY_DEFS:
+        return _underlay(space, o, a, layers)
     else:
         return False
     return True
@@ -353,6 +358,39 @@ def _proxy(space, o, doc, layers: dict) -> bool:
         except Exception:
             continue
     return n > 0
+
+
+def _acis(space, o, a: dict, ctx: dict) -> bool:
+    f = o.fields
+    binary = space.doc.dxfversion >= "AC1027"
+    data = f.get("sab") if binary else f.get("sat")
+    if not data:
+        return bool(f.get("graphics")) and _proxy(space, o, space.doc, ctx["layers"])
+    e = space.new_entity(o.name, dxfattribs=a)
+    if binary:
+        e.sab = data
+    else:
+        e.sat = data
+    return True
+
+
+def _underlay(space, o, a: dict, ctx: dict) -> bool:
+    f = o.fields
+    d = ctx["objs"].get(f.get("def"))
+    if d is None or d.name != UNDERLAY_DEFS[o.name] or not d.fields.get("path"):
+        return False
+    key = f["def"]
+    if key not in ctx["defs"]:
+        ctx["defs"][key] = space.doc.add_underlay_def(_clean(d.fields["path"]), fmt=o.name[:3].lower(), name=_clean(d.fields.get("name") or "1"))
+    sx, sy, sz = f["scale"]
+    u = space.add_underlay(ctx["defs"][key], insert=f["insert"], scale=(sx or 1.0, sy or 1.0, sz or 1.0), rotation=math.degrees(f["rotation"]),
+                           dxfattribs={**a, "extrusion": f["extrusion"]})
+    u.dxf.flags = f["flags"]
+    u.dxf.contrast = min(max(f["contrast"], 20), 100)
+    u.dxf.fade = min(max(f["fade"], 0), 80)
+    if len(f["boundary"]) >= 2:
+        u.boundary_path = f["boundary"]
+    return True
 
 
 def _hatch(space, f: dict, a: dict) -> None:
@@ -398,7 +436,7 @@ def _tag(s) -> str:
 
 
 def _clean(s: str, newline: str = " ") -> str:
-    s = s.replace("\r\n", "\n").replace("\r", "\n").replace("\n", newline)
+    s = s.replace("^", "^ ").replace("\r\n", "\n").replace("\r", "\n").replace("\n", newline)
     return "".join(ch if ch >= " " or ch == "\t" else " " for ch in s)
 
 
