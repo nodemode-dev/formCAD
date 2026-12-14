@@ -275,6 +275,22 @@ def freeform(doc_id: str, body: FreeformBody) -> dict:
     return edit(doc_id, "BFREEFORM", run)
 
 
+@router.get("/docs/{doc_id}/building/mappings")
+def list_mappings(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: {"mappings": h.get("mappings") or {}, "kinds": list(M.KINDS)})
+
+
+@router.delete("/docs/{doc_id}/building/mappings/{name}")
+def remove_mapping(doc_id: str, name: str) -> dict:
+    def run(h, d):
+        if name not in (h.get("mappings") or {}):
+            raise M.BuildingError("There is no mapping %s." % name)
+        del h["mappings"][name]
+        return {"removed": name}
+
+    return edit(doc_id, "BMAPPING", run)
+
+
 @router.post("/docs/{doc_id}/building/mappings/{name}")
 def set_mapping(doc_id: str, name: str, body: Body) -> dict:
     return edit(doc_id, "BMAPPING", lambda h, d: export.set_mapping(h, name, body.model_extra or {}))

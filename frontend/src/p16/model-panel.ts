@@ -7,7 +7,7 @@ import { currentCamera, type FlyKey, play, record } from './flythrough';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { tools } from './tools';
-import { req, text } from '../u8/net';
+import { docUrl, req, text } from '../u8/net';
 import type { FileKind } from '../ui/file-dialogs';
 
 const VIDEO: FileKind[] = [{ name: 'Video', extensions: ['mp4', 'webm'] }];
@@ -144,6 +144,42 @@ export function modelPanel(): DockPanel {
         const r = await bim.build<Json>('POST', 'export', { path: p, schema_name: schema.get(), mvd: mvd.get(), mapping: mapping.get() });
         rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
       }), 'primary')), rep.el);
+
+      const maps = section('Exchange mappings');
+      const mapName = textField('Mapping name', '');
+      const mapClasses = textField('IFC class per kind (wall=IfcWall.SOLIDWALL; ...)', '');
+      const mapRename = textField('Property renames (Pset_A.Name=Pset_B.Name; ...)', '');
+      const mapNote = note('');
+      const pairs = (text: string): string[][] => text.split(';').map((x) => x.split('=').map((s) => s.trim())).filter((x) => x.length === 2 && x[0] && x[1]);
+      const loadMaps = async (pick: boolean): Promise<void> => {
+        if (!bim.docId) return;
+        const r = await req<Json>('GET', docUrl(bim.docId, 'building/mappings')).catch(() => null);
+        if (!r) return;
+        const all = (r.mappings ?? {}) as Record<string, Json>;
+        mapNote.set(Object.keys(all).length ? `${t('Mappings')}: ${Object.keys(all).join(', ')}` : t('No mappings yet.'));
+        const m = pick ? all[mapName.get()] : undefined;
+        if (!m) return;
+        const classes = (m.classes ?? {}) as Record<string, string>;
+        const pre = (m.predefined ?? {}) as Record<string, string>;
+        mapClasses.set(Object.keys({ ...classes, ...pre }).map((k) => `${k}=${classes[k] ?? ''}${pre[k] ? `.${pre[k]}` : ''}`).join('; '));
+        mapRename.set(Object.entries((m.rename ?? {}) as Record<string, string>).map(([a, b]) => `${a}=${b}`).join('; '));
+      };
+      maps.body.append(mapName.el, mapClasses.el, mapRename.el, mapNote.el, buttons(
+        button('Load', () => void loadMaps(true)),
+        button('Save', () => {
+          const classes: Record<string, string> = {};
+          const predefined: Record<string, string> = {};
+          for (const [k, v] of pairs(mapClasses.get())) {
+            const [cls, pre] = v.split('.');
+            if (cls) classes[k] = cls;
+            if (pre) predefined[k] = pre;
+          }
+          const rename = Object.fromEntries(pairs(mapRename.get()));
+          void bim.build('POST', `mappings/${encodeURIComponent(mapName.get())}`, { classes, predefined, rename }).then(() => loadMaps(false));
+        }, 'primary'),
+        button('Remove', () => void bim.build('DELETE', `mappings/${encodeURIComponent(mapName.get())}`).then(() => loadMaps(false)))));
+      let mapDoc = '';
+      bim.onChange(() => { if (bim.docId !== mapDoc) { mapDoc = bim.docId; void loadMaps(false); } });
 
       const fly = section('Fly-through');
       const gapS = numberCtl('Seconds to the next view', 3);
