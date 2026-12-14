@@ -2,6 +2,16 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.60.0 · 2026-12-13
+
+Added
+
+- DWG: Release 13 and Release 14 drawings open with the built-in reader.
+- CAM: a Heidenhain-style conversational post (BEGIN PGM, TOOL CALL, L and CC/C blocks); post templates can number lines with any prefix or none, start anywhere, sign coordinates and use the arc centre.
+- Sketches: a block relation keeps the picked objects rigid so they move and turn as one piece.
+- Assemblies: flexible sub-assemblies whose parts move by their own mates inside the parent, and editing a part in place with the rest of the assembly shown and snapped to as context.
+- BIM: freeform elements from open or broken meshes are wrapped into closed solids for sections, plan cuts and quantities.
+
 ## 0.59.0 · 2026-12-13
 
 Added
