@@ -2,6 +2,13 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.57.0 · 2026-12-13
+
+Added
+
+- DWG: FormCAD opens DWG 2000, 2004, 2010, 2013 and 2018 files with its own reader, with no converter installed: layers, blocks with attributes, lines, arcs, circles, ellipses, points, text, multiline text, polylines, splines, hatches, solids, 3D faces, rays, construction lines and dimensions as drawn. What it does not read yet is listed in the import notes; other versions and damaged files still go to the converter.
+- BIM: the placement tools snap in 3D: to ends, corners, midpoints, columns and grid crossings, along the x and y axes with coloured guides, parallel and square to an edge, tracking from points, and along edge extensions, with a length and angle label. Arrow keys lock an axis, a typed length places the next point, Tab accepts the suggested point, and a Tape tool draws guides.
+
 ## 0.56.0 · 2026-12-13
 
 Added
