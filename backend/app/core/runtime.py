@@ -150,11 +150,17 @@ def claim(data: Path) -> Path:
         record = json.loads(lock.read_text())
         held = int(record.get("pid", 0))
         started = float(record.get("started", 0) or 0)
+        held_shell = int(record.get("shell", 0) or 0)
     except (OSError, ValueError, AttributeError, TypeError):
-        held, started = 0, 0.0
-    if held and held != os.getpid() and _held_by_engine(data, held, started):
+        held, started, held_shell = 0, 0.0, 0
+    orphan = held_shell > 0 and not _alive(held_shell)
+    if held and held != os.getpid() and not orphan and _held_by_engine(data, held, started):
         raise AlreadyRunning(f"FormCAD is already running on {data} (engine process {held}).")
-    lock.write_text(json.dumps({"pid": os.getpid(), "started": int(STARTED)}))
+    shell = os.environ.get("FORMCAD_SHELL_PID", "")
+    mine = {"pid": os.getpid(), "started": int(STARTED)}
+    if shell.isdigit() and int(shell) > 0:
+        mine["shell"] = int(shell)
+    lock.write_text(json.dumps(mine))
     return lock
 
 
