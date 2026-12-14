@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Analysis, schedule designer and clash sets · v0.53.0 (p16/steel-panel.ts, p16/data-panel.ts, p16/coord-panel.ts, p16/site-panel.ts)
+
+Each new section loads only once a BIM document is current, and again when the document changes (watched through `bim.onChange` with the last id kept). Loading at build time asked for `/api/docs//...` and broke the start-screen checks. Designer schedules join the existing Schedules list as options whose ids start with SC, so they reuse its table, in-place cell editing and export. Group, subtotal and total rows get synthetic keys so `keyedList` keeps them stable. `lines` is exported from the site panel rather than copied. The analysis results table and the clash set list are `keyedList`s, updated in place.
+
 ## Review and issues · v0.52.0 (p16/review-panel.ts, p16/review-view.ts, p16/issues-panel.ts, styles/p16.css)
 
 New markup kinds are drawn in the existing marks layer; ink collects points on pointer move with pointer capture and finishes on pointer up, and click handling ignores the ink tool. The area fill class is `rv-areafill`, because each mark group already carries `rv-<kind>` and an `rv-area` fill rule would have dimmed the area's own label. The Markup list and the punch filters reuse `keyedList`, so a status change or reply updates one row in place; the snapshot in an open topic is fetched once per viewpoint, decoded off screen and swapped in, with its box reserved by an aspect ratio. Tool set names use a field, not `window.prompt`, which the desktop webview does not offer reliably. The access token field is a password input and is cleared after Connect.
