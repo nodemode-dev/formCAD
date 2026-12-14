@@ -1,5 +1,8 @@
 node_modules/
 frontend/dist/
+frontend/dist-web/
+frontend/web-public/
+.web-cache/
 backend/venv/
 kernel/venv/
 kernel/build/

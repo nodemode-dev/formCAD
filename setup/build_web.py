@@ -1,0 +1,105 @@
+"""Assembles frontend/web-public for the browser build: Pyodide and every package the engine needs, self-hosted,
+the engine's source as one archive, and the WebAssembly wheels in setup/web-wheels. Then `vite build -c vite.web.config.ts`."""
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FRONT = ROOT / "frontend"
+OUT = FRONT / "web-public"
+CDN = "https://cdn.jsdelivr.net/pyodide/v%s/full/"
+NEEDED = ["micropip", "numpy", "scipy", "pydantic", "fastapi", "starlette", "fonttools", "pyclipper", "httpx", "lxml", "shapely", "pillow", "anyio", "pyparsing",
+          "typing-extensions", "sqlite3"]
+PYPI = ["ezdxf==1.4.5", "scikit-fem==12.0.2"]
+KERNEL_WHEEL = ("https://yeicor.github.io/OCP.wasm/cadquery-ocp-novtk/cadquery_ocp_novtk-7.9.3.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
+                "7f1932f34df71bd047c7acca38f4b03e83f05043256f4e968292da5c6c3496b8")
+SKIP = {"__pycache__", "tests"}
+
+
+def fetch(url: str, dest: Path, sha: str = "") -> None:
+    if dest.exists() and (not sha or hashlib.sha256(dest.read_bytes()).hexdigest() == sha):
+        return
+    with urllib.request.urlopen(url, timeout=300) as r:
+        data = r.read()
+    if sha and hashlib.sha256(data).hexdigest() != sha:
+        raise SystemExit("checksum mismatch for %s" % url)
+    dest.write_bytes(data)
+
+
+def closure(lock: dict, names: list) -> list:
+    pk = {k.lower().replace("_", "-"): v for k, v in lock["packages"].items()}
+    lock["packages"] = pk
+    seen, todo = [], list(names)
+    while todo:
+        n = todo.pop().lower().replace("_", "-")
+        if n in seen or n not in pk:
+            continue
+        seen.append(n)
+        todo.extend(pk[n].get("depends", []))
+    return sorted(seen)
+
+
+def engine_zip(dest: Path) -> int:
+    n = 0
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted((ROOT / "backend" / "app").rglob("*")):
+            rel = f.relative_to(ROOT / "backend")
+            if f.is_dir() or SKIP & set(rel.parts) or f.suffix == ".pyc":
+                continue
+            z.write(f, rel.as_posix())
+            n += 1
+        for f in sorted((ROOT / "kernel").glob("*.py")):
+            z.write(f, "kernel/" + f.name)
+            n += 1
+    return n
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cache", default=str(ROOT / ".web-cache"))
+    a = ap.parse_args()
+    core = FRONT / "node_modules" / "pyodide"
+    if not core.is_dir():
+        raise SystemExit("Run npm install in frontend first (pyodide is a dev dependency).")
+    version = json.loads((core / "package.json").read_text())["version"]
+    lock = json.loads((core / "pyodide-lock.json").read_text())
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    shutil.copytree(FRONT / "public", OUT)
+    py = OUT / "pyodide"
+    py.mkdir()
+    for f in core.iterdir():
+        if f.suffix in (".mjs", ".js", ".wasm", ".zip", ".json") and not f.name.endswith(".d.ts"):
+            shutil.copy2(f, py / f.name)
+    cache = Path(a.cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    pkgs = closure(lock, NEEDED)
+    for n in pkgs:
+        rec = lock["packages"][n]
+        fetch(CDN % version + rec["file_name"], cache / rec["file_name"], rec.get("sha256", ""))
+        shutil.copy2(cache / rec["file_name"], py / rec["file_name"])
+    wheels = OUT / "wheels"
+    wheels.mkdir()
+    for f in sorted((ROOT / "setup" / "web-wheels").glob("*.whl")):
+        shutil.copy2(f, wheels / f.name)
+    kname = KERNEL_WHEEL[0].rsplit("/", 1)[1]
+    fetch(KERNEL_WHEEL[0], cache / kname, KERNEL_WHEEL[1])
+    shutil.copy2(cache / kname, wheels / kname)
+    subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary", ":all:", "--python-version", "3.13", "--platform", "any", "--implementation", "py", "-q", "-d", str(cache / "pypi"), *PYPI], check=True)
+    for f in sorted((cache / "pypi").glob("*.whl")):
+        if any(f.name.lower().startswith(p.split("==")[0].replace("-", "_") + "-") for p in PYPI):
+            shutil.copy2(f, wheels / f.name)
+    files = engine_zip(OUT / "engine.zip")
+    manifest = {"pyodide": version, "packages": pkgs, "wheels": sorted(p.name for p in wheels.glob("*.whl"))}
+    (OUT / "web-manifest.json").write_text(json.dumps(manifest, indent=1))
+    print("web-public ready: Pyodide %s, %d packages, %d wheels, engine %d files" % (version, len(pkgs), len(manifest["wheels"]), files))
+
+
+if __name__ == "__main__":
+    main()
