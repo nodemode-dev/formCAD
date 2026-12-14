@@ -125,14 +125,70 @@ def _dimstyles(doc, recs: dict, ver: int, styles: dict, ltypes: dict, names: dic
     return out
 
 
-def _tables_extra(doc, recs: dict) -> None:
+def _vport_attrs(r: dict) -> dict:
+    h = float(r.get("height", 1.0)) or 1.0
+    mode = (1 if r.get("vm_1") else 0) | (2 if r.get("vm_2") else 0) | (4 if r.get("vm_4") else 0) | (8 if r.get("ucsfollow") else 0)
+    mode |= 0 if r.get("vm_16_off", 1) else 16
+    a = {"flags": 0, "lower_left": tuple(r.get("lower_left", (0, 0)))[:2], "upper_right": tuple(r.get("upper_right", (1, 1)))[:2],
+         "center": tuple(r.get("center", (0, 0)))[:2], "snap_base": tuple(r.get("snap_base", (0, 0)))[:2],
+         "snap_spacing": tuple(r.get("snap_spacing", (0.5, 0.5)))[:2], "grid_spacing": tuple(r.get("grid_spacing", (0.5, 0.5)))[:2],
+         "direction": r.get("direction", (0, 0, 1)), "target": r.get("target", (0, 0, 0)), "height": h,
+         "aspect_ratio": float(r.get("aspect", h)) / h, "focal_length": r.get("lens_length", 50.0), "front_clipping": r.get("front_clip", 0.0),
+         "back_clipping": r.get("back_clip", 0.0), "snap_rotation": math.degrees(r.get("snap_rotation", 0.0)),
+         "view_twist": math.degrees(r.get("twist", 0.0)), "view_mode": mode, "circle_sides": r.get("circle_zoom", 1000),
+         "fast_zoom": r.get("fast_zoom", 1), "ucs_icon": (1 if r.get("ucsicon_1") else 0) | (2 if r.get("ucsicon_2") else 0),
+         "snap_on": r.get("snap_on", 0), "grid_on": r.get("grid_on", 0), "snap_style": r.get("snap_style", 0), "snap_isopair": r.get("snap_isopair", 0)}
+    a.update(render_mode=r.get("render_mode", 0), ucs_vp=r.get("ucs_per_viewport", 1), ucs_origin=r.get("ucs_origin", (0, 0, 0)),
+             ucs_xaxis=r.get("ucs_x", (1, 0, 0)), ucs_yaxis=r.get("ucs_y", (0, 1, 0)), elevation=r.get("ucs_elevation", 0.0),
+             ucs_ortho_type=r.get("ucs_ortho_type", 0))
+    if "grid_flags" in r:
+        from ezdxf.colors import aci2rgb
+
+        a.update(unknown1=r["grid_flags"], major_grid_lines=r.get("grid_major", 5), default_lighting_on=r.get("use_default_lights", 1),
+                 default_lighting_type=r.get("default_lighting_type", 1), brightness=r.get("brightness", 0.0), contrast=r.get("contrast", 0.0))
+        amb = r.get("ambient_color") or {}
+        rgb = int(amb.get("rgb", 0)) & 0xFFFFFFFF
+        if rgb >> 24 == 0xC2:
+            c = ((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF)
+            pal = {i: tuple(aci2rgb(i)) for i in range(1, 250)}
+            pal.update({250 + k: (g, g, g) for k, g in enumerate((0x33, 0x50, 0x69, 0x82, 0xBE, 0xFF))})
+            aci = min(pal, key=lambda i: sum((p - q) ** 2 for p, q in zip(pal[i], c)))
+            a.update(ambient_color_aci=aci, ambient_true_color=rgb & 0xFFFFFF)
+        elif rgb >> 24 == 0xC3:
+            a["ambient_color_aci"] = rgb & 0xFF
+    return a
+
+
+def _tables_extra(doc, recs: dict) -> dict:
+    moved = {}
+    active = list(doc.viewports.get_config("*Active")) if "*Active" in doc.viewports else []
     for h, r in sorted(recs.items()):
         n = r.get("_name")
         name = _name(r.get("name") or "")
-        if not name or n not in ("APPID", "VIEW"):
+        if not name or n not in ("APPID", "VIEW", "VPORT", "UCS"):
             continue
         try:
-            if n == "APPID" and name not in doc.appids:
+            if n == "VPORT":
+                a = _vport_attrs(r)
+                if name.upper() == "*ACTIVE" and active:
+                    vp = active.pop(0)
+                    vp.dxf.name = "*Active"
+                    for k, v in a.items():
+                        if vp.dxf.is_supported(k):
+                            vp.dxf.set(k, v)
+                else:
+                    vp = doc.viewports.add("*Active" if name.upper() == "*ACTIVE" else name,
+                                           dxfattribs={k: v for k, v in a.items() if k not in ("ambient_true_color",)})
+                    if "ambient_true_color" in a and vp.dxf.is_supported("ambient_true_color"):
+                        vp.dxf.ambient_true_color = a["ambient_true_color"]
+                if vp.dxf.handle == "%X" % h or _move(doc, vp, h):
+                    moved[h] = vp.dxf.handle
+            elif n == "UCS" and name not in doc.ucs:
+                u = doc.ucs.add(name, dxfattribs={"origin": r.get("origin", (0, 0, 0)), "xaxis": r.get("x_dir", (1, 0, 0)),
+                                                  "yaxis": r.get("y_dir", (0, 1, 0))})
+                _move(doc, u, h)
+                moved[h] = u.dxf.handle
+            elif n == "APPID" and name not in doc.appids:
                 _move(doc, doc.appids.add(name), h)
             elif n == "VIEW" and name not in doc.views:
                 mode = (1 if r.get("vm_1") else 0) | (2 if r.get("vm_2") else 0) | (4 if r.get("vm_4") else 0) | (0 if r.get("vm_16_off", 1) else 16)
@@ -149,6 +205,7 @@ def _tables_extra(doc, recs: dict) -> None:
                 _move(doc, doc.views.add(name, dxfattribs=a), h)
         except (ValueError, TypeError, ezdxf.DXFError):
             continue
+    return moved
 
 
 def _records(info: dict) -> dict:
@@ -312,7 +369,10 @@ def build(info: dict):
             continue
         if o.fields.get("xref"):
             skipped["external reference " + nm] += 1
-        safe = _unique(nm if not nm.startswith("*") else "*" + nm[1:2].upper() + str(h), used)
+        own = _name((recs.get(_ref((recs.get(h) or {}).get("block_entity"))) or {}).get("name") or "")
+        if nm.startswith("*") and own[:2].upper() == nm[:2].upper() and own[2:].isdigit():
+            nm = own
+        safe = _unique(nm if not nm.startswith("*") or nm[2:].isdigit() else "*" + nm[1:2].upper() + str(h), used)
         names[h] = safe
         spaces[h] = doc.blocks.new(safe, base_point=o.fields.get("base", (0, 0, 0)))
         _move_block(doc, spaces[h], recs.get(h))
@@ -324,10 +384,11 @@ def build(info: dict):
     notes = collections.Counter()
     kept = set()
     dimstyles = _dimstyles(doc, recs, info["version"], styles, ltypes, names)
-    _tables_extra(doc, recs)
+    tabled = _tables_extra(doc, recs)
     ctx = {"dimstyles": dimstyles,"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs, "notes": notes, "source_dir": info.get("source_dir"),
            "kept": kept, "names": names, "target": _targets(doc, objs, recs, layers, ltypes, styles, names, spaces),
            "free": lambda h: "%X" % h not in doc.entitydb and "%X" % h not in kept}
+    ctx["target"].update(tabled)
     ctx["ltype_entries"] = next(([_ref(x) for x in r.get("entries") or []] for r in recs.values() if r.get("_name") == "LTYPE_CONTROL"), [])
     imp = _Importer(doc, info, ctx, recs)
     try:
@@ -1856,7 +1917,11 @@ class _Importer:
         if "channel_flags" in r:
             a.update(color_bleed_scale=float(r.get("color_bleed_scale", 0.0)), indirect_dump_scale=float(r.get("indirect_bump_scale", 0.0)),
                      reflectance_scale=float(r.get("reflectance_scale", 0.0)), channel_flags=int(r.get("channel_flags", 63)),
-                     illumination_model=int(r.get("illumination_model", 0)))
+                     illumination_model=int(r.get("mode", 0)))
+            if float(r.get("reflectance_scale", 0.0)):
+                a["reflectivity"] = float(r["reflectance_scale"])
+            if float(r.get("color_bleed_scale", 0.0)):
+                a["translucence"] = float(r["color_bleed_scale"])
         return a
 
     def material_matrices(self, e, r: dict) -> None:
@@ -2165,6 +2230,18 @@ class _Importer:
                 v = db.get(self.x(h))
                 if v is not None and v.dxf.is_supported("visual_style_handle"):
                     v.dxf.visual_style_handle = self.x(r.get("visual_style"))
+            if r.get("_name") in ("VPORT", "UCS") and self.target.get(h):
+                v = db.get(self.target[h])
+                if v is None:
+                    continue
+                for key, attr in (("visual_style", "visual_style_handle"), ("background", "background_handle"), ("named_ucs", "ucs_handle"),
+                                  ("base_ucs", "base_ucs_handle"), ("sun", "sun_handle")):
+                    x = self.x(r.get(key))
+                    if x and v.dxf.is_supported(attr):
+                        v.dxf.set(attr, x)
+                for app, tags in self.xdata(r):
+                    if not v.has_xdata(app):
+                        v.set_xdata(app, tags)
         for k in self.ctx["kept"]:
             e = db.get(k)
             r = self.recs.get(int(k, 16))
