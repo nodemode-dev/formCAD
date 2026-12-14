@@ -481,6 +481,37 @@ def elevation_line(h: dict, side: str) -> tuple:
     return p - u * R, p + u * R, 2.0 * R + 1000.0
 
 
+def _rebar_tags(h: dict, F: np.ndarray, L: float, depth: float, scale: float, reno: str) -> list:
+    out = []
+    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
+        if e["kind"] != "rebar" or not shown(e, reno):
+            continue
+        hits, along = [], []
+        for bar in e["bars"]:
+            q = [F[:, :3] @ np.asarray(p, float) + F[:, 3] for p in bar]
+            for a, b in zip(q, q[1:]):
+                if (a[2] < 0.0) != (b[2] < 0.0):
+                    t = a[2] / (a[2] - b[2])
+                    x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+                    if -1.0 <= x <= L + 1.0:
+                        hits.append((x, y))
+                elif 0.0 <= a[2] <= depth and 0.0 <= b[2] <= depth and abs(a[2] - b[2]) < 1.0 and not along:
+                    along.append(((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0))
+        r = e["diameter"] / 2.0
+        for x, y in hits:
+            out.append({"k": "c", "L": "S-REBAR", "e": e["id"], "c": [x, y], "r": r})
+            out.append({"k": "h", "L": "S-REBAR", "e": e["id"], "loops": [[[x + r * math.cos(k * math.pi / 4), y + r * math.sin(k * math.pi / 4)] for k in range(8)]], "solid": True})
+        at = hits[0] if hits else (along[0] if along else None)
+        if at is None:
+            continue
+        mark = e.get("mark") or e["id"]
+        n = len(hits) if hits else len(e["bars"])
+        tip = [at[0] + 12.0 * scale, at[1] + 10.0 * scale]
+        out.append({"k": "pl", "L": "S-REBAR-TAG", "e": e["id"], "pts": [list(at), tip, [tip[0] + 18.0 * scale, tip[1]]]})
+        out.append({"k": "t", "L": "S-REBAR-TAG", "e": e["id"], "p": [tip[0] + 1.0 * scale, tip[1] + 0.8 * scale], "s": "%d H%g %s" % (n, e["diameter"], mark), "h": 2.2, "al": "bl"})
+    return out
+
+
 def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool = True) -> list:
     p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
     L = float(np.linalg.norm(p1 - p0))
@@ -509,6 +540,8 @@ def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool =
         if it:
             items.append(it)
     prims += hide(items, cuts)
+    if cut:
+        prims += _rebar_tags(h, np.asarray(F, float), L, float(depth), scale, reno)
     box = _bbox(prims)
     if box is None:
         raise DrawingError("The section line crosses nothing within its depth.")
@@ -579,13 +612,19 @@ def member(h: dict, eid: str, scale: float) -> list:
     e = h["elements"].get(eid)
     if e is None or e["kind"] not in ("column", "beam"):
         raise DrawingError("A shop drawing shows a column or a beam.")
+    from app.building import detailing
+
     p = e["profile"]
     a, b = steel.axis(h, e)
-    L = float(np.linalg.norm(b - a))
+    ca, cb = detailing.cut_axis(h, e)
+    trim0 = float(np.linalg.norm(ca - a))
+    L = float(np.linalg.norm(cb - ca))
     d, w = p["d"], p["w"]
     prims = []
     gap = 25.0 * scale
-    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [[0, 0], [L, 0], [L, d], [0, d]]})
+    from app.building import nc1
+
+    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [list(q) for q in nc1._web_loop(L, d, e.get("cuts") or [])[:-1]]})
     if p["kind"] == "i":
         for y in (p["tf"], d - p["tf"]):
             prims.append({"k": "pl", "L": "A-BEYOND", "e": eid, "pts": [[0, y], [L, y]]})
@@ -597,6 +636,7 @@ def member(h: dict, eid: str, scale: float) -> list:
     xs = []
     for hole in steel.holes(h).get(eid, []):
         x, y, face = steel.local_hole(h, e, hole)
+        x -= trim0
         r = hole["d"] / 2.0
         if face in ("o", "u"):
             prims.append({"k": "c", "L": "A-DOOR", "e": eid, "c": [x, y0 + y], "r": r})
@@ -612,6 +652,104 @@ def member(h: dict, eid: str, scale: float) -> list:
     cat = steel.catalogue().get(p.get("name", ""), {})
     mass = round(cat.get("mass", steel.area({**p, "r": 0.0}) * 1e-6 * steel.DENSITY) * L / 1000.0, 1)
     prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 22.0 * scale], "s": "%s  %s  L=%d  %s  %.1f kg  %d holes" % (eid, p.get("name") or p["kind"], round(L), e.get("grade", "S355"), mass, len(xs)), "h": 3.5, "al": "bl"})
+    return prims
+
+
+def _weld_symbol(at: list, a: float, both: bool, scale: float, eid: str) -> list:
+    x, y = at
+    k = 7.0 * scale
+    ref = [x + k, y + k]
+    out = [{"k": "pl", "L": "A-DIMS", "e": eid, "pts": [[x, y], ref, [ref[0] + 2.2 * k, ref[1]]]}]
+    tri = [[ref[0] + 0.5 * k, ref[1]], [ref[0] + 1.0 * k, ref[1]], [ref[0] + 0.5 * k, ref[1] - 0.5 * k]]
+    out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": tri})
+    if both:
+        out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": [[ref[0] + 0.5 * k, ref[1]], [ref[0] + 1.0 * k, ref[1]], [ref[0] + 0.5 * k, ref[1] + 0.5 * k]]})
+    out.append({"k": "t", "L": "A-DIMS", "e": eid, "p": [ref[0] - 0.1 * k, ref[1] - 0.15 * k], "s": "a%g" % a, "h": 2.5, "al": "tr"})
+    return out
+
+
+def assembly(h: dict, eid: str, scale: float) -> list:
+    from app.building import detailing, steel
+
+    e = h["elements"].get(eid)
+    if e is None or e["kind"] not in ("column", "beam"):
+        raise DrawingError("An assembly drawing shows a column or a beam with its parts.")
+    prims = member(h, eid, scale)
+    a, t, side, up = steel.frame(h, e)
+    ca, _ = detailing.cut_axis(h, e)
+    d = e["profile"]["d"]
+
+    def proj(q) -> list:
+        q = np.asarray(q, float)
+        return [float(np.dot(q - ca, t)), float(np.dot(q - a, up)) + d / 2.0]
+    parts_list = []
+    bolts: dict = {}
+    for cid, P in sorted(detailing.all_parts(h).items()):
+        cn = h["elements"][cid]
+        if eid not in cn["members"]:
+            continue
+        for pl in P["plates"]:
+            if pl["on"] != eid:
+                continue
+            loop = pl["outline"][:-1] if pl["outline"] else [(-pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, pl["h"] / 2.0), (-pl["w"] / 2.0, pl["h"] / 2.0)]
+            pts = []
+            for x, y in loop:
+                for z in (-pl["t"] / 2.0, pl["t"] / 2.0):
+                    pts.append(proj(pl["c"] + pl["u"] * x + pl["v"] * y + pl["n"] * z))
+            xs_, ys_ = [q[0] for q in pts], [q[1] for q in pts]
+            prims.append({"k": "pg", "L": "A-BEYOND", "e": cid, "pts": [[min(xs_), min(ys_)], [max(xs_), min(ys_)], [max(xs_), max(ys_)], [min(xs_), max(ys_)]]})
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, max(ys_)], "s": pl["name"], "h": 2.5, "al": "bl"})
+            parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (pl["name"], pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
+        for wd in P["welds"]:
+            if wd["on"] != eid:
+                continue
+            mid = wd["pts"][len(wd["pts"]) // 2]
+            prims += _weld_symbol(proj(mid), wd["a"], wd["both"], scale, cid)
+        for b in detailing.bolt_list(h, cn):
+            k = (b["size"], b["grade"], b["length"], b["anchor"])
+            bolts[k] = bolts.get(k, 0) + b["count"]
+    y = -(e["profile"]["w"] + 60.0 * scale)
+    lines = ["Parts"] + parts_list + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
+    for i, s in enumerate(lines):
+        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0.0, y - i * 6.0 * scale], "s": s, "h": 2.8 if i and s not in ("Bolts",) else 3.2, "al": "tl"})
+    return prims
+
+
+def arrangement(h: dict, storey: str, scale: float) -> list:
+    from app.building import detailing, steel
+
+    M.storey(h, storey)
+    prims = []
+    abbrev = {"endplate": "EP", "baseplate": "BP", "fin": "FP", "moment": "MP", "clip": "CA", "cap": "CP", "splice": "SP", "gusset": "GP"}
+    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
+        if e["storey"] != storey or not M.visible(h, e) or e["kind"] not in ("column", "beam") or not e["profile"].get("name"):
+            continue
+        p = e["profile"]
+        a, t, side, up = steel.frame(h, e)
+        if e["kind"] == "column":
+            c = np.asarray(e["at"], float)
+            s2, u2 = side[:2] * p["w"] / 2.0, up[:2] * p["d"] / 2.0
+            prims.append({"k": "pg", "L": "A-CUT", "e": e["id"], "pts": [(c - s2 - u2).tolist(), (c + s2 - u2).tolist(), (c + s2 + u2).tolist(), (c - s2 + u2).tolist()]})
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + np.array([p["w"], p["d"]]) * 0.6).tolist(), "s": "%s %s" % (e["id"], p["name"]), "h": 2.5, "al": "bl"})
+            continue
+        ca, cb = detailing.cut_axis(h, e)
+        hs = side[:2] * p["w"] / 2.0
+        for sg in (-1.0, 1.0):
+            prims.append({"k": "pl", "L": "A-BEYOND", "e": e["id"], "pts": [(ca[:2] + hs * sg).tolist(), (cb[:2] + hs * sg).tolist()]})
+        mid = (ca[:2] + cb[:2]) / 2.0
+        ang = math.degrees(math.atan2(t[1], t[0]))
+        if ang > 90.0 or ang <= -90.0:
+            ang += 180.0
+        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (mid + side[:2] * (p["w"] / 2.0 + 40.0)).tolist(), "s": "%s %s" % (e["id"], p["name"]), "h": 2.5, "al": "bc", "rot": ang})
+    for cid, P in sorted(detailing.all_parts(h).items()):
+        cn = h["elements"][cid]
+        if cn["storey"] != storey or not P["plates"] + P["angles"]:
+            continue
+        pts = [pl["c"] for pl in P["plates"]] + [an["heel"] for an in P["angles"]]
+        c = np.mean(np.asarray(pts, float), axis=0)
+        r = 4.0 * scale
+        prims.append({"k": "c", "L": "A-DIMS", "e": cid, "c": c[:2].tolist(), "r": r})
+        prims.append({"k": "t", "L": "A-DIMS", "e": cid, "p": c[:2].tolist(), "s": abbrev.get(cn["type"], "C"), "h": 2.0, "al": "mc"})
     return prims
 
 
