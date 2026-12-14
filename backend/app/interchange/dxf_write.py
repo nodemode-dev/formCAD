@@ -1247,7 +1247,7 @@ class Writer:
                 if binary:
                     ent.sab = raw
                 else:
-                    ent.sat = acis.to_sat(raw)
+                    ent.sat = [str(x).replace("\t", " ") for x in acis.to_sat(raw)]
                     self.r.convert("ACIS binary data to text")
             elif data.get("sat"):
                 lines = str(data["sat"]).split("\n")
@@ -1255,7 +1255,7 @@ class Writer:
                     ent.sab = acis.to_sab(lines)
                     self.r.convert("ACIS text data to binary")
                 else:
-                    ent.sat = lines
+                    ent.sat = [x.replace("\t", " ") for x in lines]
             else:
                 return False
         except Exception as err:

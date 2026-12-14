@@ -720,13 +720,20 @@ def _acis(space, o, a: dict, ctx: dict) -> bool:
     f = o.fields
     binary = space.doc.dxfversion >= "AC1027"
     data = f.get("sab") if binary else f.get("sat")
+    if not data and (f.get("sat") if binary else f.get("sab")):
+        from app.interchange import acis
+
+        try:
+            data = acis.to_sab(f["sat"]) if binary else acis.to_sat(f["sab"])
+        except acis.AcisError:
+            data = None
     if not data:
         return bool(f.get("graphics")) and _proxy(space, o, space.doc, ctx["layers"])
     e = space.new_entity(o.name, dxfattribs=a)
     if binary:
         e.sab = data
     else:
-        e.sat = data
+        e.sat = [str(x).replace("\t", " ") for x in data]
     return True
 
 

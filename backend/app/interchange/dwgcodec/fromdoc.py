@@ -689,6 +689,7 @@ class Builder:
         self.controls = {}
         self.model = 0
         self.paper = 0
+        self.root_h = 0
         self.inserts = collections.defaultdict(list)
 
     def new_handle(self) -> int:
@@ -930,6 +931,7 @@ class Builder:
         self.objects()
         self.link_inserts()
         self.prune()
+        self.relocate_root()
         self.header()
         self.class_section()
         return self.g
@@ -3470,6 +3472,53 @@ class Builder:
         r["block"] = {"code": 4, "ref": _hx(o.dxf.get("block_record_handle", "0"))}
         return r
 
+    def relocate_root(self) -> None:
+        old = _hx(self.doc.rootdict.dxf.handle)
+        self.root_h = old
+        if old not in self.recs:
+            return
+        tables = {"BLOCK_HEADER", "LAYER", "STYLE", "LTYPE", "VIEW", "UCS", "VPORT", "APPID", "DIMSTYLE", "VX", "BLOCK_CONTROL",
+                  "LAYER_CONTROL", "STYLE_CONTROL", "LTYPE_CONTROL", "VIEW_CONTROL", "UCS_CONTROL", "VPORT_CONTROL", "APPID_CONTROL",
+                  "DIMSTYLE_CONTROL", "VX_CONTROL"}
+        later = [h for h, r in self.recs.items() if h < old and r["_name"] not in tables]
+        if not later:
+            return
+        new = next((h for h in range(1, min(later)) if h not in self.recs), 0)
+        if not new:
+            return
+        rec = self.recs.pop(old)
+        rec["handle"] = new
+        self.recs[new] = rec
+        self.root_h = new
+
+        def swap(x):
+            if isinstance(x, dict):
+                if set(x) >= {"code", "ref"} and len(x) <= 4 and not isinstance(x.get("ref"), (dict, list)):
+                    if x["ref"] == old:
+                        x["ref"] = new
+                        x.pop("n", None)
+                    return
+                for k, v in x.items():
+                    if isinstance(v, _Ref) and v == old:
+                        x[k] = _Ref(new)
+                    elif isinstance(v, (dict, list)):
+                        swap(v)
+            elif isinstance(x, list):
+                for i, v in enumerate(x):
+                    if isinstance(v, _Ref) and v == old:
+                        x[i] = _Ref(new)
+                    elif isinstance(v, (dict, list)):
+                        swap(v)
+
+        for r in self.recs.values():
+            for k, v in r.items():
+                if k == "handle" or k.startswith("_"):
+                    continue
+                if isinstance(v, _Ref) and v == old:
+                    r[k] = _Ref(new)
+                elif isinstance(v, (dict, list)):
+                    swap(v)
+
     def prune(self) -> None:
         live = self.recs
         ok = lambda x: not x or (x["ref"] if isinstance(x, dict) else x) in live
@@ -3594,7 +3643,7 @@ class Builder:
             out[k] = H(v if v in self.db_handles else 0)
         for k, v in self.controls.items():
             out[k] = {"code": 3, "ref": v}
-        root = _hx(doc.rootdict.dxf.handle)
+        root = self.root_h or _hx(doc.rootdict.dxf.handle)
         out["DICT_NAMED_OBJECTS"] = {"code": 3, "ref": root}
         for k, key in (("DICT_ACAD_GROUP", "ACAD_GROUP"), ("DICT_ACAD_MLINESTYLE", "ACAD_MLINESTYLE"), ("DICT_LAYOUTS", "ACAD_LAYOUT"),
                        ("DICT_PLOTSETTINGS", "ACAD_PLOTSETTINGS"), ("DICT_PLOTSTYLES", "ACAD_PLOTSTYLENAME"), ("DICT_MATERIALS", "ACAD_MATERIAL"),
