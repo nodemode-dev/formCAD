@@ -37,6 +37,33 @@ def stable_guid(project: str, eid: str) -> str:
     return ifcopenshell.guid.compress(uuid.uuid5(uuid.NAMESPACE_URL, "formcad:%s:%s" % (project, eid)).hex)
 
 
+def _bends(bar: list, radius: float) -> tuple:
+    P = [np.asarray(q[:3], float) for q in bar]
+    out = [P[0]]
+    segs = []
+    for i in range(1, len(P) - 1):
+        a, c, b = P[i - 1], P[i], P[i + 1]
+        la, lb = float(np.linalg.norm(c - a)), float(np.linalg.norm(b - c))
+        if la < 1e-9 or lb < 1e-9:
+            continue
+        ui, uo = (c - a) / la, (b - c) / lb
+        th = math.acos(max(-1.0, min(1.0, float(ui @ uo))))
+        if th < 1e-3 or th > math.pi - 1e-3:
+            continue
+        r = min(radius, 0.45 * min(la, lb) / math.tan(th / 2.0))
+        T = r * math.tan(th / 2.0)
+        bis = (uo - ui) / np.linalg.norm(uo - ui)
+        centre = c + bis * r / math.cos(th / 2.0)
+        mid = centre + (c - centre) / np.linalg.norm(c - centre) * r
+        out.append(c - ui * T)
+        segs.append(("L", len(out) - 1, len(out)))
+        out += [mid, c + uo * T]
+        segs.append(("A", len(out) - 2, len(out) - 1, len(out)))
+    out.append(P[-1])
+    segs.append(("L", len(out) - 1, len(out)))
+    return out, segs
+
+
 def _matrix(x=0.0, y=0.0, z=0.0, angle=0.0) -> np.ndarray:
     m = np.eye(4)
     c, s = math.cos(angle), math.sin(angle)
@@ -139,9 +166,37 @@ def build_ifc(params: dict) -> dict:
         elif g["type"] == "profile":
             rep = ifcopenshell.api.geometry.add_profile_representation(f, context=body, profile=_profile(f, g["profile"]), depth=float(g["depth"]) * SI)
             ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=_matrix(g["at"][0], g["at"][1], g["z"], math.radians(g.get("rotation", 0.0))), is_si=False)
+        elif g["type"] == "bars":
+            items = []
+            for bar in g["bars"]:
+                if schema == "IFC2X3" or len(bar) == 2 or len(bar) > 50:
+                    curve = f.createIfcPolyline([f.createIfcCartesianPoint([float(c) * SI for c in p[:3]]) for p in bar])
+                else:
+                    pts, segs = _bends(bar, float(g.get("bend") or 2.0 * g["diameter"]))
+                    curve = f.createIfcIndexedPolyCurve(f.createIfcCartesianPointList3D([tuple(float(c) * SI for c in q) for q in pts]),
+                                                        [f.createIfcLineIndex(s[1:]) if s[0] == "L" else f.createIfcArcIndex(s[1:]) for s in segs], False)
+                items.append(f.createIfcSweptDiskSolid(curve, float(g["diameter"]) / 2.0 * SI, None, None, None))
+            rep = f.createIfcShapeRepresentation(body, "Body", "AdvancedSweptSolid", items)
+            ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4), is_si=False)
         else:
             rep = _mesh_rep(f, body, g["verts"], g["tris"], SI)
             ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4), is_si=False)
+        rb = e.get("rebar")
+        if rb and cls == "IfcReinforcingBar":
+            el.NominalDiameter = float(rb["diameter"]) * SI
+            el.CrossSectionArea = float(rb["area"]) * SI * SI
+            el.BarLength = float(rb["length"]) * SI
+            if schema == "IFC2X3":
+                el.SteelGrade = str(rb.get("grade") or "B500B")
+                el.BarRole = rb["role"]
+            else:
+                el.PredefinedType = rb["role"]
+        fa = e.get("fastener")
+        if fa and cls == "IfcMechanicalFastener":
+            el.NominalDiameter = float(fa["diameter"]) * SI
+            el.NominalLength = float(fa["length"]) * SI
+            if schema != "IFC2X3":
+                el.PredefinedType = "ANCHORBOLT" if fa.get("anchor") else "BOLT"
         ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
         rgb = e.get("colour") or [0.8, 0.8, 0.8, 1.0]
         ifcopenshell.api.style.assign_representation_styles(f, shape_representation=rep, styles=[style_for(e.get("material") or cls, rgb[:3], rgb[3] if len(rgb) > 3 else 1.0)])

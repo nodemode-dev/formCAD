@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW8 v0.54.0 reinforcement and fasteners (bim_build.py)
+
+Geometry type `bars` writes one IfcSweptDiskSolid per bar. In IFC4 and later the directrix is an IfcIndexedPolyCurve with a line between bends and an arc at each bend, its radius capped so the tangent never takes more than 45 percent of a leg; IFC2X3, straight bars and bars of more than 50 points (spirals) keep a plain polyline. IfcReinforcingBar gets NominalDiameter, CrossSectionArea, BarLength and PredefinedType (SteelGrade and BarRole in IFC2X3). Records with a `fastener` field become IfcMechanicalFastener with NominalDiameter, NominalLength and BOLT or ANCHORBOLT.
+
 ## BW7 v0.47.0 native elements (bim_native.py, method `native`)
 
 Reads an open model as formCAD element parameters, never as meshes: storeys with elevations, walls from the Axis representation or the extents of their body profile, slabs and spaces from an extruded closed profile, columns and beams from rectangle, circle or I profiles, doors and windows through IfcRelFillsElement and IfcRelVoidsElement to their wall. Booleans are unwrapped to their first operand, so a clipped wall reads as its full extrusion. Lengths go through `calculate_unit_scale` to millimetres. Everything else is counted per class under `skipped`; the engine's `authoring.adopt` decides storeys and ids. Design notes in `backend/HASHOUT_LOG.md` v0.47.0.

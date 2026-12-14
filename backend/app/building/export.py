@@ -42,6 +42,7 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
 
     drilled = steel.holes(h) if any(c["kind"] == "connection" for c in h["elements"].values()) else {}
     elements = []
+    bolts_out: list = []
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         if not M.visible(h, e) or e["kind"] == "mass":
             continue
@@ -63,6 +64,22 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
 
             q = rooms.measure(h, e)
             rec["psets"] = {**rec["psets"], "FormCAD_Space": {"NetFloorArea_m2": q["area_m2"], "Volume_m3": q["volume_m3"]}}
+        elif e["kind"] == "rebar":
+            from app.building import rebar as RB
+
+            rec["geometry"] = {"type": "bars", "bars": e["bars"], "diameter": e["diameter"], "bend": (2.0 if e["diameter"] <= 16 else 3.5) * e["diameter"]}
+            rec["rebar"] = RB.ifc_attributes(e)
+        elif e["kind"] == "connection":
+            from app.building import detailing
+
+            rec["geometry"] = {"type": "mesh", **_mesh(detailing.solid(h, e, bolts=False))}
+            P = detailing.all_parts(h).get(e["id"]) or detailing.parts(h, e)
+            for gi, g in enumerate(P["bolts"]):
+                fid = "%s-F%d" % (e["id"], gi + 1)
+                bolts_out.append({"id": fid, "kind": "fastener", "class": "IfcMechanicalFastener", "name": "%d x M%g x %g %s" % (len(g["pts"]), g["d"], g["length"], g["grade"]), "storey": e["storey"],
+                                  "status": e.get("status"), "external": False, "psets": {"FormCAD_Fastener": {"Count": len(g["pts"]), "Grade": g["grade"], "Connection": e["id"]}}, "classification": None,
+                                  "material": "Steel", "layers": [], "colour": [0.55, 0.57, 0.6, 1.0], "fastener": {"diameter": g["d"], "length": g["length"], "anchor": bool(g.get("anchor"))},
+                                  "geometry": {"type": "mesh", **_mesh(detailing.solid(h, e, plates=False, group=gi))}})
         elif e["kind"] == "column" and abs(e.get("rotation", 0.0)) < 360 and not drilled.get(e["id"]):
             rec["geometry"] = {"type": "profile", "profile": e["profile"], "at": e["at"], "z": z, "depth": M.top_z(h, e, e["height"]) - z, "rotation": e.get("rotation", 0.0)}
         else:
@@ -72,6 +89,7 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
         if e["kind"] in M.HOSTED:
             rec["fills"] = e["id"]
         elements.append(rec)
+    elements += bolts_out
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]
     proj = dict(h.get("project") or {})
     proj["key"] = key or proj.get("key") or "formcad"
