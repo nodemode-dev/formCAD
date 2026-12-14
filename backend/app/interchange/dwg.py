@@ -202,14 +202,20 @@ def losses(said: str) -> list:
     return ["LibreDWG: %s%s" % (first, "" if n == 1 else " (%d times)" % n) for first, n in list(seen.values())[:20]]
 
 
+UNITS_NOTE = {"lunits": "The drawing's units were taken as inches from its engineering or architectural unit format.",
+              "measurement": "The drawing's units were taken from its English or metric measurement setting.",
+              "": "The drawing does not record its units, so it is opened as unitless."}
+
+
 def _native(path: str, report) -> tuple | None:
-    from app.interchange import dwgdoc, dwgread
+    from app.interchange import dwgdoc, dwgpre13, dwgread
 
     work = tempfile.mkdtemp(prefix="fcdwg_")
     produced = os.path.join(work, "native.dxf")
+    old = dwgpre13.is_pre13(path)
     try:
-        stats = dwgdoc.to_dxf(path, produced)
-    except dwgread.DwgUnsupported as err:
+        stats = dwgpre13.to_dxf(path, produced) if old else dwgdoc.to_dxf(path, produced)
+    except (dwgread.DwgUnsupported, dwgpre13.DwgOldUnsupported) as err:
         shutil.rmtree(work, ignore_errors=True)
         if report is not None:
             report.note("%s Trying the installed DWG converter." % err)
@@ -220,7 +226,13 @@ def _native(path: str, report) -> tuple | None:
             report.note("The built-in DWG reader could not read this file (%s). Trying the installed DWG converter." % str(err)[:120])
         return None
     if report is not None:
-        report.note("Read with the built-in DWG reader (DWG %d)." % stats["version"])
+        if old:
+            report.note("Read with the built-in reader for DWG before R13 (%s, release %s)." % (stats["version"], stats["release"]))
+        else:
+            report.note("Read with the built-in DWG reader (DWG %d)." % stats["version"])
+        units = UNITS_NOTE.get(stats.get("units", "x"))
+        if units:
+            report.note(units)
         for kind, n in sorted(stats["skipped"].items()):
             report.warn("Built-in DWG reader: %d %s not read yet." % (n, kind))
         if stats["unreadable"]:

@@ -608,9 +608,9 @@ def _string_stream(buf, endbit: int, ver: int):
 FIXED = {1: "TEXT", 2: "ATTRIB", 3: "ATTDEF", 4: "BLOCK", 5: "ENDBLK", 6: "SEQEND", 7: "INSERT", 8: "MINSERT", 10: "VERTEX_2D", 11: "VERTEX_3D", 12: "VERTEX_MESH", 13: "VERTEX_PFACE", 14: "VERTEX_PFACE_FACE",
          15: "POLYLINE_2D", 16: "POLYLINE_3D", 17: "ARC", 18: "CIRCLE", 19: "LINE", 20: "DIMENSION", 21: "DIMENSION", 22: "DIMENSION", 23: "DIMENSION",
          24: "DIMENSION", 25: "DIMENSION", 26: "DIMENSION", 27: "POINT", 28: "3DFACE", 29: "POLYFACE", 30: "POLYMESH", 31: "SOLID", 33: "SHAPE", 32: "TRACE", 34: "VIEWPORT", 35: "ELLIPSE", 36: "SPLINE",
-         37: "REGION", 38: "3DSOLID", 39: "BODY", 40: "RAY", 41: "XLINE", 42: "DICTIONARY", 44: "MTEXT", 45: "LEADER", 46: "TOLERANCE", 47: "MLINE",
-         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 53: "STYLE", 57: "LTYPE", 77: "LWPOLYLINE", 78: "HATCH", 82: "LAYOUT"}
-ENTITIES = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 44, 45, 46, 47, 77, 78}
+         37: "REGION", 38: "3DSOLID", 39: "BODY", 40: "RAY", 41: "XLINE", 42: "DICTIONARY", 43: "OLEFRAME", 44: "MTEXT", 45: "LEADER", 46: "TOLERANCE", 47: "MLINE",
+         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 53: "STYLE", 57: "LTYPE", 74: "OLE2FRAME", 77: "LWPOLYLINE", 78: "HATCH", 82: "LAYOUT"}
+ENTITIES = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 46, 47, 74, 77, 78}
 
 
 class Obj:
@@ -1585,4 +1585,16 @@ def read(path: str) -> dict:
             objs[h] = o
     attach_acis(c, objs)
     return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement(), "header": read_header(c),
-            "codec": (c, classes, omap)}
+            "vars": header_vars(c), "codec": (c, classes, omap)}
+
+
+def header_vars(c: Container) -> dict:
+    from app.interchange.dwgcodec import header as hcodec
+
+    if len(c.header) < 24:
+        return {}
+    try:
+        rec = hcodec.decode_header(c.header, c.ver, c.maint)
+    except Exception:
+        return {}
+    return {k: v for k, v in rec.items() if not k.startswith("_")}
