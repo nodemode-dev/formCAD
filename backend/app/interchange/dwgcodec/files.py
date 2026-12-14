@@ -203,11 +203,32 @@ def _julian(rec, name):
     return struct.pack("<II", rec.get(name + "_DAY", 0) & 0xFFFFFFFF, rec.get(name + "_MS", 0) & 0xFFFFFFFF)
 
 
-def preview_blob(images=None):
+def bmp8(width, height, pixels, palette):
+    stride = (width + 3) & ~3
+    rows = bytearray()
+    for y in range(height - 1, -1, -1):
+        rows += pixels[y * width:(y + 1) * width] + bytes(stride - width)
+    pal = b"".join(bytes((b, g, r, 0)) for r, g, b in palette)
+    head = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 8, 0, len(rows), 0, 0, 256, 0)
+    return head + pal + bytes(rows)
+
+
+def png8(width, height, pixels, palette):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += pixels[y * width:(y + 1) * width]
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 3, 0, 0, 0))
+            + chunk(b"PLTE", b"".join(bytes(c) for c in palette)) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+
+
+def preview_blob(images=None, base=0):
     body = bytearray()
     images = images or []
     body.append(len(images))
-    start = 16 + 4 + 1 + 9 * len(images)
+    start = base + 16 + 4 + 1 + 9 * len(images)
     data = bytearray()
     for code, raw in images:
         body.append(code)
@@ -284,6 +305,97 @@ def app_info(ver, product="formCAD", version="1.0"):
     return bytes(out)
 
 
+DS_SCHDAT_A = bytes.fromhex(
+    "0800000001000000080000000100000008000000010000000800000000000000020000000000000000000100000000000000020000000000000000000a00"
+    "000002000200000000000000030000000000000000000000010000000f00000000000000010000000000020000000100000000000000010000000000030000"
+    "000100000000000000010000000000040000000100000000000000010008000000050000000700000001000000010000737373060000004163446244733a3a"
+    "4944005468756d626e61696c5f44617461004163446244733a3a5472656174656441734f626a65637444617461004163446244733a3a4c656761637900416344"
+    "733a496e64657861626c65004163446244733a3a48616e646c6541747472696275746500")
+DS_SCHIDX = bytes.fromhex(
+    "06000000555555550000000005000000200000000100000005000000600000000200000005000000720000000300000005000000840000000400000005000000"
+    "960000000500000077020000200000000cf10a000000000008000000000000000500000000000000010000000500000008000000020000000500000010000000"
+    "0300000005000000180000000400000077020000000000000200000077020000080000000400000077020000100000000100000077020000180000000300000006"
+    "000000416344625f5468756d626e61696c5f536368656d61004163446244733a3a5472656174656441734f626a65637444617461536368656d61004163446244"
+    "733a3a4c6567616379536368656d61004163446244733a3a496e646578656450726f7065727479536368656d61004163446244733a3a48616e646c654174747269"
+    "62757465536368656d6100416344623344536f6c69645f41534d5f4461746100")
+DS_SCHDAT_B = bytes.fromhex(
+    "0800000001000000080000000000000008000000010000000800000001000000020006000000000000000400000000000000020000000000000000000a000000"
+    "02000700000000000000050000000000000000000000010000000f0000000000020000004163446244733a3a49440041534d5f4461746100")
+DS_ASM_SCHEMA = 5
+DS_RECORD_MAX = 0x40000
+DS_BLOB_PAGE = 0xFFFB0
+
+
+def _ds_segment(name, idx, body, sys_align=0, obj_align=0, unknown1=0, revision=1):
+    size = (48 + len(body) + 0x7F) & ~0x7F
+    head = struct.pack("<H6siiiiiiii8s", 0xD5AC, name, idx, unknown1, size, 0, revision, 0, sys_align, obj_align, b"U" * 8)
+    return head + body + b"\x70" * (size - 48 - len(body))
+
+
+def acds_section(store):
+    items = sorted(store.items())
+    A, IDX, B, DAT, DATA, SEARCH, PRV, SEGS = 1, 2, 3, 4, 5, 6, 7, 8
+    schidx = bytearray(DS_SCHIDX)
+    for k in range(6):
+        p = 12 + 12 * k
+        struct.pack_into("<I", schidx, p, A if struct.unpack_from("<I", schidx, p)[0] == 5 else B)
+    for k in range(struct.unpack_from("<I", schidx, 88)[0]):
+        p = 96 + 12 * k
+        struct.pack_into("<I", schidx, p, A if struct.unpack_from("<I", schidx, p)[0] == 5 else B)
+    blobs = []
+    heads = bytearray()
+    recs = bytearray()
+    next_idx = SEGS + 1
+    for h, data in items:
+        heads += struct.pack("<IIQI", 0x14, 1, h, len(recs))
+        if len(data) <= DS_RECORD_MAX:
+            recs += struct.pack("<I", len(data)) + data
+            continue
+        pages = [data[i:i + DS_BLOB_PAGE] for i in range(0, len(data), DS_BLOB_PAGE)]
+        ref = struct.pack("<QIIIIII", len(data), len(pages), 28 + 8 * len(pages), DS_BLOB_PAGE, len(pages[-1]), 0, 0)
+        for k, pg in enumerate(pages):
+            body = struct.pack("<QQiiQ", len(data), k * DS_BLOB_PAGE, k, len(pages), len(pg)) + pg
+            blobs.append((next_idx, body))
+            ref += struct.pack("<II", next_idx, len(pg))
+            next_idx += 1
+        recs += struct.pack("<I", 0xBB106BB1) + ref
+    lead = 48 + len(heads)
+    obj_align = (lead + 15) >> 4
+    heads += b"\x70" * ((obj_align << 4) - lead)
+    datidx = struct.pack("<ii", len(items), 0) + b"".join(struct.pack("<III", DATA, 20 * k, DS_ASM_SCHEMA) for k in range(len(items)))
+    search = struct.pack("<IIQ", 1, DS_ASM_SCHEMA, len(items)) + b"".join(struct.pack("<Q", k) for k in range(len(items)))
+    if items:
+        search += struct.pack("<III", 1, 0, len(items)) + b"".join(struct.pack("<QQQ", h, 1, k) for k, (h, _d) in enumerate(items))
+    else:
+        search += struct.pack("<I", 0)
+    segs = [(DAT, _ds_segment(b"datidx", DAT, datidx)),
+            (DATA, _ds_segment(b"_data_", DATA, bytes(heads) + bytes(recs), obj_align=obj_align)),
+            (IDX, _ds_segment(b"schidx", IDX, bytes(schidx), sys_align=15)),
+            (A, _ds_segment(b"schdat", A, DS_SCHDAT_A, sys_align=14)),
+            (B, _ds_segment(b"schdat", B, DS_SCHDAT_B, sys_align=9)),
+            (SEARCH, _ds_segment(b"search", SEARCH, search))]
+    segs += [(i, _ds_segment(b"blob01", i, body, unknown1=1)) for i, body in blobs]
+    count = next_idx
+    pos = 0x80
+    table = {}
+    blob = bytearray()
+    for i, seg in segs:
+        table[i] = (pos, len(seg))
+        blob += seg
+        pos += len(seg)
+    prv_at = pos
+    seg_at = prv_at + 0x80
+    table[PRV] = (prv_at, 0x80)
+    table[SEGS] = (seg_at, (48 + 12 * count + 0x7F) & ~0x7F)
+    segidx = b"".join(struct.pack("<QI", *table.get(i, (0, 0))) for i in range(count))
+    segidx_seg = _ds_segment(b"segidx", SEGS, segidx)
+    total = seg_at + len(segidx_seg)
+    head_fields = struct.pack("<IHHiiiiiiiiiiiiiii", 0x6472616A, 0x80, 1, 8, 2, 0, 1, seg_at, 0, count, IDX, DAT, SEARCH, PRV, total, 0, 0, 1)
+    header = head_fields.ljust(0x80, b"\0")
+    prv = _ds_segment(b"prvsav", PRV, header[:0x50])
+    return header + bytes(blob) + prv + segidx_seg
+
+
 def _encode_header(header_rec, ver, maint):
     if isinstance(header_rec, (bytes, bytearray)):
         return bytes(header_rec)
@@ -348,7 +460,7 @@ def _write_r2000(ver, header_rec, classes, objects, extras):
         pos += len(aux)
     preview = extras.get("preview")
     if preview is None:
-        preview = preview_blob()
+        preview = preview_blob(extras.get("preview_images"), pos)
     preview_at = pos
     pos += len(preview)
     header_at = pos
@@ -454,8 +566,9 @@ def _write_r2004(ver, header_rec, classes, objects, extras):
         return v if v is not None else make()
 
     plain = []
+    at = len(MAGIC)
     for name, make in (("AcDb:SummaryInfo", lambda: summary_info(ver, rec, extras.get("summary"))),
-                       ("AcDb:Preview", lambda: extras.get("preview") or preview_blob()),
+                       ("AcDb:Preview", lambda: extras.get("preview") or preview_blob(extras.get("preview_images"), at + 32)),
                        ("AcDb:AppInfo", lambda: app_info(ver)),
                        ("AcDb:AppInfoHistory", lambda: None)):
         data = pick(name, make)
@@ -466,6 +579,7 @@ def _write_r2004(ver, header_rec, classes, objects, extras):
         else:
             maxsize = max(0x80, (len(data) + 0x7F) & ~0x7F)
         plain.append((name, data, maxsize, 1))
+        at += ((len(data) + maxsize - 1) // maxsize) * ((32 + maxsize + 0x1F) & ~0x1F)
     packed = []
     fixed = {"AcDb:AcDbObjects": blob, "AcDb:Handles": omap, "AcDb:Classes": cbytes, "AcDb:Header": hbytes}
     for name, make in (("AcDb:RevHistory", lambda: None),
@@ -564,5 +678,9 @@ def write_file(ver, header_rec, classes, objects, extras=None):
         from . import r2007
         if isinstance(classes, list):
             classes = {"items": classes}
-        return r2007.write_file_2007(ver, header_rec, classes, objects, maint=extras.get("maint"), extras=extras.get("sections"))
+        sections = extras.get("sections")
+        if extras.get("preview_images"):
+            sections = dict(sections or {})
+            sections.setdefault("AcDb:Preview", preview_blob(extras["preview_images"]))
+        return r2007.write_file_2007(ver, header_rec, classes, objects, maint=extras.get("maint"), extras=sections)
     return _write_r2004(ver, header_rec, classes, objects, extras)

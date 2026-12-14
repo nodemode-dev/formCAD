@@ -36,11 +36,37 @@ CLASSES = {
     "DBCOLOR": ("AcDbColor", ODBX, 0, False, 23, 14),
     "PDFDEFINITION": ("AcDbPdfDefinition", ODBX, 1153, False, 26, 0),
     "PDFUNDERLAY": ("AcDbPdfReference", ODBX, 4095, True, 26, 0),
+    "DWFDEFINITION": ("AcDbDwfDefinition", ODBX, 1153, False, 26, 0),
+    "DWFUNDERLAY": ("AcDbDwfReference", ODBX, 4095, True, 26, 0),
+    "DGNDEFINITION": ("AcDbDgnDefinition", ODBX, 1153, False, 26, 0),
+    "DGNUNDERLAY": ("AcDbDgnReference", ODBX, 4095, True, 26, 0),
     "SPATIAL_FILTER": ("AcDbSpatialFilter", ODBX, 0, False, 20, 0),
     "MESH": ("AcDbSubDMesh", ODBX, 0, True, 29, 0),
     "ARC_DIMENSION": ("AcDbArcDimension", ODBX, 1025, True, 25, 0),
     "LARGE_RADIAL_DIMENSION": ("AcDbRadialDimensionLarge", ODBX, 1025, True, 25, 0),
     "GEODATA": ("AcDbGeoData", ODBX, 4095, False, 27, 0),
+    "ACDB_TEXTOBJECTCONTEXTDATA_CLASS": ("AcDbTextObjectContextData", ODBX, 1153, False, 27, 0),
+    "DIMASSOC": ("AcDbDimAssoc", "AcDbDimAssoc", 0, False, 23, 12),
+    "ACAD_TABLE": ("AcDbTable", ODBX, 1025, True, 25, 20),
+    "TABLECONTENT": ("AcDbTableContent", ODBX, 1152, False, 25, 21),
+    "TABLEGEOMETRY": ("AcDbTableGeometry", ODBX, 1152, False, 27, 1),
+    "ACAD_EVALUATION_GRAPH": ("AcDbEvalGraph", ODBX, 1153, False, 25, 55),
+    "BLOCKLINEARPARAMETER": ("AcDbBlockLinearParameter", ODBX, 1153, False, 25, 55),
+    "BLOCKLINEARGRIP": ("AcDbBlockLinearGrip", ODBX, 1153, False, 25, 55),
+    "BLOCKGRIPLOCATIONCOMPONENT": ("AcDbBlockGripExpr", ODBX, 1153, False, 25, 20),
+    "BLOCKSCALEACTION": ("AcDbBlockScaleAction", ODBX, 1153, False, 25, 55),
+    "BLOCKVISIBILITYPARAMETER": ("AcDbBlockVisibilityParameter", ODBX, 1153, False, 25, 55),
+    "BLOCKVISIBILITYGRIP": ("AcDbBlockVisibilityGrip", ODBX, 1153, False, 25, 55),
+    "ACDB_DYNAMICBLOCKPURGEPREVENTER_VERSION": ("AcDbDynamicBlockPurgePreventer", ODBX, 1153, False, 25, 61),
+    "ACDB_BLOCKREPRESENTATION_DATA": ("AcDbBlockRepresentationData", ODBX, 1153, False, 25, 58),
+    "ACSH_HISTORY_CLASS": ("AcDbShHistory", ODBX, 1153, False, 26, 0),
+    "ACSH_BOX_CLASS": ("AcDbShBox", ODBX, 1153, False, 26, 0),
+    "ACSH_EXTRUSION_CLASS": ("AcDbShExtrusion", ODBX, 1153, False, 26, 0),
+    "ACDBASSOCPERSSUBENTMANAGER": ("AcDbAssocPersSubentManager", ODBX, 1024, False, 27, 50),
+    "ACDBPERSSUBENTMANAGER": ("AcDbPersSubentManager", "AcDbPersSubentManager", 1024, False, 27, 50),
+    "ACDBSECTIONVIEWSTYLE": ("AcDbSectionViewStyle", ODBX, 1025, False, 27, 50),
+    "ACDBDETAILVIEWSTYLE": ("AcDbDetailViewStyle", ODBX, 1025, False, 33, 329),
+    "DATATABLE": ("AcDbDataTable", ODBX, 1025, False, 20, 0),
 }
 ALWAYS = ("ACDBDICTIONARYWDFLT", "ACDBPLACEHOLDER", "LAYOUT")
 DIMS = {0: "DIMENSION_LINEAR", 1: "DIMENSION_ALIGNED", 2: "DIMENSION_ANG2LN", 3: "DIMENSION_DIAMETER", 4: "DIMENSION_RADIUS",
@@ -138,6 +164,440 @@ def _lw(v) -> int:
     return best
 
 
+class _Ref(int):
+    pass
+
+
+def _drop_dangling(x, live):
+    if isinstance(x, dict):
+        if set(x) >= {"code", "ref"} and len(x) <= 3:
+            if x["ref"] and x["ref"] not in live:
+                x["ref"] = 0
+            return x
+        for k, v in x.items():
+            if isinstance(v, _Ref):
+                if v and v not in live:
+                    x[k] = _Ref(0)
+            elif isinstance(v, (dict, list)):
+                _drop_dangling(v, live)
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            if isinstance(v, _Ref):
+                if v and v not in live:
+                    x[i] = _Ref(0)
+            elif isinstance(v, (dict, list)):
+                _drop_dangling(v, live)
+    return x
+
+
+def _nearest_aci(rgb: int) -> int:
+    from ezdxf.colors import aci2rgb
+
+    r, g, b = (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF
+    return min(range(1, 250), key=lambda i: sum((p - q) ** 2 for p, q in zip(aci2rgb(i), (r, g, b))))
+
+
+class _Cur:
+    def __init__(self, o, start=1):
+        subs = o.xtags.subclasses[start:] if hasattr(o, "xtags") else []
+        self.t = [(t.code, t.value) for s in subs for t in s]
+        self.i = 0
+
+    def at(self, name: str) -> bool:
+        for j, (k, v) in enumerate(self.t):
+            if k == 100 and v == name:
+                self.i = j + 1
+                return True
+        return False
+
+    def w(self, code, dv=None):
+        if self.peek() == code:
+            return self.next()
+        return dv
+
+    def upto(self, code, value):
+        while self.i < len(self.t) and self.t[self.i] != (code, value):
+            self.i += 1
+        if self.i < len(self.t):
+            self.i += 1
+            return True
+        return False
+
+    def run(self, code) -> list:
+        out = []
+        while self.peek() == code:
+            out.append(self.next())
+        return out
+
+    def peek(self):
+        return self.t[self.i][0] if self.i < len(self.t) else None
+
+    def get(self, code, dv=None):
+        for j in range(self.i, len(self.t)):
+            if self.t[j][0] == code:
+                self.i = j + 1
+                return self.t[j][1]
+        return dv
+
+    def next(self, dv=None):
+        if self.i < len(self.t):
+            self.i += 1
+            return self.t[self.i - 1][1]
+        return dv
+
+
+CELL_TAGS = ((170, 0x1, "alignment", "i"), (283, 0x2, "fill_none", "i"), (63, 0x4, "fill_color", "c"), (64, 0x8, "content_color", "c"),
+             (7, 0x10, "text_style", "s"), (140, 0x20, "text_height", "d"), (69, 0x40, "top_color", "c"), (65, 0x80, "right_color", "c"),
+             (66, 0x100, "bottom_color", "c"), (68, 0x200, "left_color", "c"), (279, 0x400, "top_lineweight", "i"),
+             (275, 0x800, "right_lineweight", "i"), (276, 0x1000, "bottom_lineweight", "i"), (278, 0x2000, "left_lineweight", "i"))
+CELL_VIS = ((289, 0x4000, 0x440, "top_visible"), (285, 0x8000, 0x880, "right_visible"), (286, 0x10000, 0x1100, "bottom_visible"),
+            (288, 0x20000, 0x2200, "left_visible"))
+
+
+def _tc(aci, rgb=None) -> dict:
+    if rgb is not None:
+        return {"index": 0, "rgb": 0xC2000000 | (int(rgb) & 0xFFFFFF), "flag": 0}
+    aci = int(aci)
+    return {"index": 0, "rgb": {256: 0xC0000000, 0: 0xC1000000, 257: 0xC8000000}.get(aci, 0xC3000000 | (aci & 0xFF)), "flag": 0}
+
+
+class _TableTags:
+    def __init__(self, b):
+        self.b = b
+
+    def color(self, c):
+        aci = c.w(62, 0)
+        return _tc(aci, c.w(420))
+
+    def value(self, c) -> dict:
+        import struct
+
+        old = c.peek() != 93
+        v = {"flags": int(c.w(93, 0)), "data_type": int(c.w(90, 0))}
+        data = []
+        if old:
+            while c.peek() in (1, 2, 3, 11, 91, 92, 140, 310, 330):
+                data.append(c.t[c.i])
+                c.i += 1
+            v.update(unit_type=0, format="", text="")
+            if not data:
+                v["flags"] = 1
+        else:
+            while c.peek() is not None and c.peek() != 94 and c.t[c.i] != (304, "ACVALUE_END"):
+                data.append(c.t[c.i])
+                c.i += 1
+            v["unit_type"] = int(c.w(94, 0))
+            v["format"] = str(c.w(300, "") or "")
+            v["text"] = str(c.w(302, "") or "")
+            c.w(304)
+        t = v["data_type"]
+        if v["flags"] & 1 and self.b.ver >= 2007:
+            return v
+        get = lambda code, dv=None: next((x for k, x in data if k == code), dv)
+        if t in (0, 1):
+            v["value"] = int(get(91, 0))
+        elif t == 2:
+            v["value"] = float(get(140, 0.0))
+        elif t == 4:
+            s = "".join(str(x) for k, x in data if k in (2, 3)) + str(get(1, "") or "")
+            s = _caret(s)
+            v["value"] = s if self.b.ver < 2007 else (s + "\0").encode("utf-16-le")
+        elif t in (8, 128, 512):
+            v["value"] = b"".join(bytes(x) for k, x in data if k == 310)
+        elif t in (16, 32):
+            p = get(11, (0, 0, 0))
+            p = tuple(float(x) for x in p)
+            v["value"] = struct.pack("<2d", *p[:2]) if t == 16 else struct.pack("<3d", *_p3(p))
+        elif t == 64:
+            v["value"] = self.b.href(get(330, 0))
+        else:
+            v["value"] = 0
+            v["data_type"] = 1
+        return v
+
+    def datamap(self, c) -> list:
+        c.w(301)
+        c.w(1)
+        out = []
+        for _ in range(int(c.w(90, 0))):
+            name = str(c.w(300, "") or "")
+            c.w(301)
+            out.append({"name": name, "value": [self.value(c)]})
+        c.w(309)
+        return out
+
+    def content_format(self, c) -> dict:
+        c.w(300)
+        c.w(1)
+        f = {"override_flags": int(c.w(90, 0)), "property_flags": int(c.w(91, 0)), "value_data_type": int(c.w(92, 0)),
+             "value_unit_type": int(c.w(93, 0)), "value_format": str(c.w(300, "") or ""), "rotation": float(c.w(40, 0.0)),
+             "block_scale": float(c.w(140, 1.0)), "alignment": int(c.w(94, 1)), "content_color": self.color(c),
+             "text_style": self.b.href(c.w(340, 0)), "text_height": float(c.w(144, 0.0))}
+        c.w(309)
+        return f
+
+    def table_format(self, c) -> dict:
+        c.w(300)
+        c.w(1)
+        s = {"style_type": int(c.w(90, 0)), "data_flags": int(c.w(170, 0))}
+        if s["data_flags"]:
+            s.update(override_flags=int(c.w(91, 0)), merge_flags=int(c.w(92, 0)), background=self.color(c), content_layout=int(c.w(93, 1)))
+            s["content"] = [self.content_format(c)]
+            s["margin_flags"] = int(c.w(171, 0))
+            if s["margin_flags"] & 1:
+                c.w(301)
+                c.w(1)
+                for k in ("margin_vertical", "margin_horizontal", "margin_bottom", "margin_right", "margin_hspacing", "margin_vspacing"):
+                    s[k] = float(c.w(40, 0.0))
+                c.w(309)
+            borders = []
+            for _ in range(int(c.w(94, 0))):
+                e = {"edge": int(c.w(95, 0))}
+                c.w(302)
+                c.w(1)
+                if e["edge"]:
+                    e.update(override_flags=int(c.w(90, 0)), border_type=int(c.w(91, 1)), color=self.color(c), lineweight=int(c.w(92, -2)),
+                             ltype=self.b.href(c.w(340, 0)), invisible=int(c.w(93, 0)), double_spacing=float(c.w(40, 0.0)))
+                c.w(309)
+                borders.append(e)
+            s["borders"] = borders
+        c.upto(309, "TABLEFORMAT_END")
+        return s
+
+    def cell_style_named(self, c) -> dict:
+        s = self.table_format(c)
+        c.upto(1, "CELLSTYLE_BEGIN")
+        s.update(id=int(c.w(90, 0)), **{"class": int(c.w(91, 0))}, name=str(c.w(300, "") or ""))
+        c.w(309)
+        return s
+
+    def cell(self, c) -> dict:
+        c.upto(1, "LINKEDTABLEDATACELL_BEGIN")
+        e = {"state": int(c.w(90, 0)), "tooltip": str(c.w(300, "") or ""), "custom": int(c.w(91, 0))}
+        e["custom_items"] = self.datamap(c)
+        e["has_link"] = int(c.w(92, 0))
+        if e["has_link"]:
+            e.update(link=self.b.href(c.w(340, 0)), link_rows=int(c.w(93, 0)), link_cols=int(c.w(94, 0)), link_unknown=int(c.w(96, 0)))
+        contents = []
+        for _ in range(int(c.w(95, 0))):
+            c.upto(1, "CELLCONTENT_BEGIN")
+            k = {"type": int(c.w(90, 0))}
+            if k["type"] == 1:
+                c.w(300)
+                k["value"] = [self.value(c)]
+            elif k["type"] in (2, 4):
+                k["ref"] = self.b.href(c.w(340, 0))
+            k["attrs"] = []
+            for _a in range(int(c.w(91, 0))):
+                k["attrs"].append({"attdef": self.b.href(c.w(330, 0)), "value": str(c.w(301, "") or ""), "index": int(c.w(92, 0))})
+            c.upto(309, "CELLCONTENT_END")
+            c.upto(1, "FORMATTEDCELLCONTENT_BEGIN")
+            k["has_format"] = int(c.w(170, 0))
+            if k["has_format"]:
+                k["format"] = [self.content_format(c)]
+            c.upto(309, "FORMATTEDCELLCONTENT_END")
+            contents.append(k)
+        e["contents"] = contents
+        c.upto(309, "LINKEDTABLEDATACELL_END")
+        c.upto(1, "FORMATTEDTABLEDATACELL_BEGIN")
+        e["style"] = [self.table_format(c)]
+        c.upto(309, "FORMATTEDTABLEDATACELL_END")
+        c.upto(1, "TABLECELL_BEGIN")
+        e["style_id"] = int(c.w(90, 0))
+        e["geom_flag"] = 0
+        c.upto(309, "TABLECELL_END")
+        return e
+
+    def content(self, o) -> dict:
+        c = _Cur(o)
+        c.at("AcDbLinkedData")
+        t = {"name": str(c.w(1, "") or ""), "description": str(c.w(300, "") or "")}
+        c.at("AcDbLinkedTableData")
+        cols = []
+        for _ in range(int(c.w(90, 0))):
+            c.upto(1, "LINKEDTABLEDATACOLUMN_BEGIN")
+            col = {"name": str(c.w(300, "") or ""), "custom": int(c.w(91, 0))}
+            col["custom_items"] = self.datamap(c)
+            c.upto(1, "FORMATTEDTABLEDATACOLUMN_BEGIN")
+            col["style"] = [self.table_format(c)]
+            c.upto(1, "TABLECOLUMN_BEGIN")
+            col["style_id"] = int(c.w(90, 0))
+            col["width"] = float(c.w(40, 0.0))
+            c.upto(309, "TABLECOLUMN_END")
+            cols.append(col)
+        t["cols"] = cols
+        rows = []
+        for _ in range(int(c.w(91, 0))):
+            c.upto(1, "LINKEDTABLEDATAROW_BEGIN")
+            row = {"cells": [self.cell(c) for _k in range(int(c.w(90, 0)))]}
+            row["custom"] = int(c.w(91, 0))
+            row["custom_items"] = self.datamap(c)
+            c.upto(1, "FORMATTEDTABLEDATAROW_BEGIN")
+            row["style"] = [self.table_format(c)]
+            c.upto(1, "TABLEROW_BEGIN")
+            row["style_id"] = int(c.w(90, 0))
+            row["height"] = float(c.w(40, 0.0))
+            c.upto(309, "TABLEROW_END")
+            rows.append(row)
+        t["rows"] = rows
+        t["fields"] = [self.b.href(c.next()) for _ in range(int(c.w(92, 0)))]
+        c.at("AcDbFormattedTableData")
+        t["table_style_override"] = [self.table_format(c)]
+        merged = []
+        for _ in range(int(c.w(90, 0))):
+            merged.append({"top": int(c.w(91, 0)), "left": int(c.w(92, 0)), "bottom": int(c.w(93, 0)), "right": int(c.w(94, 0))})
+        t["merged"] = merged
+        c.at("AcDbTableContent")
+        t["tablestyle"] = self.b.href(c.w(340, 0))
+        return t
+
+
+_VS_TPL = {}
+VS_NAMED = {"face_lighting_model": "face_lighting_model", "face_lighting_quality": "face_lighting_quality", "face_color_mode": "face_color_mode",
+            "face_modifiers": "face_modifiers", "face_opacity": "face_opacity_level", "face_specular": "face_specular_level",
+            "face_mono_color": "face_style_mono_color", "edge_model": "edge_style_model", "edge_style": "edge_style",
+            "edge_intersection_color": "edge_intersection_color", "edge_obscured_color": "edge_obscured_color",
+            "edge_obscured_ltype": "edge_obscured_linetype", "edge_intersection_ltype": "edge_intersection_linetype",
+            "edge_crease_angle": "edge_crease_angle", "edge_modifiers": "edge_modifiers", "edge_color": "edge_color",
+            "edge_opacity": "edge_opacity_level", "edge_width": "edge_width", "edge_overhang": "edge_overhang", "edge_jitter": "edge_jitter",
+            "edge_silhouette_color": "edge_silhouette_color", "edge_silhouette_width": "edge_silhouette_width", "edge_halo_gap": "edge_halo_gap",
+            "edge_isolines": "edge_isoline_count", "edge_hide_precision": "edge_hide_precision", "display_settings": "edge_style_apply",
+            "display_brightness": "style_display_settings", "brightness": "brightness", "shadow_type": "shadow_type"}
+VS_INDEX = {k: i for i, k in enumerate(("face_lighting_model", "face_lighting_quality", "face_color_mode", "face_modifiers", "face_opacity",
+                                        "face_specular", "face_mono_color", "edge_model", "edge_style", "edge_intersection_color",
+                                        "edge_obscured_color", "edge_obscured_ltype", "edge_intersection_ltype", "edge_crease_angle",
+                                        "edge_modifiers", "edge_color", "edge_opacity", "edge_width", "edge_overhang", "edge_jitter",
+                                        "edge_silhouette_color", "edge_silhouette_width", "edge_halo_gap", "edge_isolines",
+                                        "edge_hide_precision", "display_brightness", "brightness", "shadow_type"))}
+SAB_ENDS = (b"\x0e\x03End\x0e\x02of\x0e\x04ACIS\x0d\x04data", b"\x0e\x03End\x0e\x02of\x0e\x03ASM\x0d\x04data")
+
+
+def _sab_end(sab: bytes) -> bytes:
+    sab = bytes(sab)
+    if any(x[2:] in sab[-64:] for x in SAB_ENDS):
+        return sab
+    return sab + SAB_ENDS[1 if sab.startswith(b"ASM") else 0]
+
+
+def _sat_encrypt(lines: list) -> bytes:
+    raw = ("\r\n".join(lines) + "\r\n").encode("cp1252", "replace")
+    return bytes(0x9F - b if 0x21 <= b <= 0x7E else b for b in raw)
+
+
+SAT_NUMS = {"asmheader": ("4",), "body": ("4", ""), "lump": ("4", ""), "shell": ("4", ""), "face": ("4", ""), "loop": ("4", ""),
+            "coedge": ("4", ""), "edge": ("466", "66", ""), "vertex": ("4", "44", ""), "point": ("4p", "p"), "plane-surface": ("4pvv", "pvv"),
+            "straight-curve": ("4pv", "pv"), "transform": ("4vvvv6", "vvvv6"), "persubent-acadSolidHistory-attrib": ("44444", "4444")}
+SAT_BOOLS = {"forward": 0, "reversed": 1, "single": 0, "double": 1, "out": 0, "in": 1, "I": 0, "F": 1, "forward_v": 0, "reverse_v": 1,
+             "no_rotate": 0, "rotate": 1, "no_reflect": 0, "reflect": 1, "no_shear": 0, "shear": 1}
+
+
+def _sab_str(s: str) -> bytes:
+    import struct
+
+    b = s.encode("utf-8")
+    if len(b) < 0x100:
+        return bytes((0x07, len(b))) + b
+    if len(b) < 0x10000:
+        return b"\x08" + struct.pack("<H", len(b)) + b
+    return b"\x09" + struct.pack("<I", len(b)) + b
+
+
+def _sat_to_sab(lines: list, date: str):
+    import struct
+
+    try:
+        head = lines[0].split()
+        version = int(head[0])
+        pieces = []
+        rest = lines[1]
+        for _ in range(3):
+            rest = rest.lstrip()
+            sp = rest.find(" ")
+            n = int(rest[:sp] if sp >= 0 else rest)
+            rest = rest[sp + 1:] if sp >= 0 else ""
+            pieces.append(rest[:n])
+            rest = rest[n:]
+        product, acis_ver = pieces[0], pieces[1]
+        units = [float(x) for x in lines[2].split()[:3]]
+        out = bytearray(b"ACIS BinaryFile" + struct.pack("<iiii", version, 0, int(head[2]), int(head[3])))
+        out += _sab_str(product) + _sab_str(acis_ver) + _sab_str(date)
+        for u in units:
+            out += b"\x06" + struct.pack("<d", u)
+        text = " ".join(lines[3:])
+        recs = [x.strip() for x in text.split("#")]
+        recs = [x for x in recs if x]
+        for rec in recs:
+            if rec.startswith(("End-of-ACIS-data", "End-of-ASM-data")):
+                break
+            toks = rec.split()
+            name = toks[0]
+            parts = name.split("-")
+            for p in parts[:-1]:
+                out += bytes((0x0E, len(p))) + p.encode()
+            out += bytes((0x0D, len(parts[-1]))) + parts[-1].encode()
+            nums = []
+            body = []
+            j = 1
+            prev_f = False
+            while j < len(toks):
+                t = toks[j]
+                if t.startswith("$"):
+                    body.append(("p", int(t[1:])))
+                elif t.startswith("@"):
+                    n = int(t[1:])
+                    s = " ".join(toks[j + 1:])[:n]
+                    body.append(("s", s))
+                    j += len(s.split()) if s else 0
+                elif t in SAT_BOOLS:
+                    body.append(("b", SAT_BOOLS[t]))
+                    prev_f = t == "F"
+                    j += 1
+                    continue
+                elif t in ("{", "}"):
+                    body.append(("x", 0x0F if t == "{" else 0x10))
+                else:
+                    float(t)
+                    if prev_f:
+                        body.append(("d", float(t)))
+                    else:
+                        body.append(("n", t))
+                        nums.append(t)
+                prev_f = False
+                j += 1
+            kinds = next((k for k in SAT_NUMS.get(name, ()) if sum(3 if c in "pv" else 1 for c in k) == len(nums)), None)
+            if kinds is None:
+                return None
+            slots = []
+            for c in kinds:
+                slots += [c] + ([None, None] if c in "pv" else [])
+            k = 0
+            for kind, v in body:
+                if kind == "p":
+                    out += b"\x0c" + struct.pack("<i", v)
+                elif kind == "s":
+                    out += _sab_str(v)
+                elif kind == "b":
+                    out.append(0x0A if v else 0x0B)
+                elif kind == "x":
+                    out.append(v)
+                elif kind == "d":
+                    out += b"\x06" + struct.pack("<d", v)
+                else:
+                    c = slots[k] or ""
+                    if c == "4":
+                        out += b"\x04" + struct.pack("<i", int(v))
+                    elif c == "6":
+                        out += b"\x06" + struct.pack("<d", float(v))
+                    elif c in ("p", "v"):
+                        out += (b"\x13" if c == "p" else b"\x14") + struct.pack("<3d", *(float(x) for x in nums[k:k + 3]))
+                    k += 1
+            out.append(0x11)
+        out += SAB_ENDS[1 if version >= 21800 else 0]
+        return bytes(out)
+    except (ValueError, IndexError, TypeError):
+        return None
+
+
 def _soft(own: int, ref: int) -> dict:
     if ref and ref == own + 1:
         return {"code": 6, "ref": ref}
@@ -154,6 +614,7 @@ class Graph:
         self.classes = {"items": []}
         self.classmap = {}
         self.skipped = collections.Counter()
+        self.acis = {}
 
     def objects(self) -> list:
         return [self.recs[h] for h in sorted(self.recs)]
@@ -303,6 +764,12 @@ class Builder:
             else:
                 rec["ltype_flags"] = 0
         rec["color"] = self.enc(d.get("color", 256), d.get("true_color"), d.get("transparency"))
+        book = self.book_handle(d.get("color_name")) if self.ver >= 2004 and d.is_supported("color_name") else 0
+        if book:
+            rec["color"] = {"flags": 0xC000 | (rec["color"]["flags"] & 0x2000), "index": int(d.get("color", 7)) & 0x1FF}
+            if "alpha" in rec["color"] or d.get("transparency") is not None:
+                rec["color"]["alpha"] = int(d.get("transparency"))
+            rec["color_book"] = {"code": 5, "ref": book}
         rec["ltype_scale"] = float(d.get("ltscale", 1.0))
         rec["invisible"] = 1 if d.get("invisible", 0) else 0
         rec["lineweight"] = _lw(d.get("lineweight", -1))
@@ -325,6 +792,22 @@ class Builder:
         if self.ver < 2004:
             rec["nolinks"] = 1
         return rec
+
+    def book_handle(self, name) -> int:
+        if not name:
+            return 0
+        m = getattr(self, "_books", None)
+        if m is None:
+            m = self._books = {}
+            for o in self.db.values():
+                if o.dxftype() == "DBCOLOR":
+                    try:
+                        nm = str(_Cur(o).get(430, "") or "")
+                    except Exception:
+                        nm = ""
+                    if nm:
+                        m[nm.upper()] = _hx(o.dxf.handle)
+        return m.get(str(name).upper(), 0)
 
     def material_names(self) -> dict:
         m = getattr(self, "_mat", None)
@@ -462,7 +945,13 @@ class Builder:
             if rname == "BLOCK_HEADER":
                 continue
             tbl = getattr(doc, attr)
-            for e in tbl:
+            ents = list(tbl)
+            if rname == "STYLE":
+                seen = {_hx(e.dxf.handle) for e in ents}
+                hh = self.controls[ctrl]
+                ents += [e for e in self.db.values() if e.dxftype() == "STYLE" and _hx(e.dxf.handle) not in seen
+                         and _hx(e.dxf.get("owner", "0")) == hh and int(e.dxf.get("flags", 0)) & 1]
+            for e in ents:
                 r = getattr(self, "t_" + rname.lower())(e)
                 if r is None:
                     continue
@@ -932,6 +1421,24 @@ class Builder:
         r["lock_position"] = int(d.get("lock_position", 0))
         r["version"] = 0
         r["attr_type"] = 1
+        if self.ver >= 2018 and getattr(e, "has_embedded_mtext_entity", False):
+            try:
+                m = e.virtual_mtext_entity()
+            except Exception:
+                m = None
+            if m is not None:
+                emb = {"entmode": 0, "has_ds": 0, "color": r["color"], "ltype_scale": 1.0, "ltype_flags": 0, "plotstyle_flags": 0,
+                       "material_flags": 0, "shadow": 0, "full_vs": 0, "face_vs": 0, "edge_vs": 0, "invisible": 0, "lineweight": 29,
+                       "owner": 0, "reactor_handles": [], "layer": r["layer"]}
+                bl = self.names["linetypes"].get("BYLAYER")
+                if bl:
+                    emb.update(ltype_flags=3, ltype=bl)
+                if self.placeholder:
+                    emb.update(plotstyle_flags=3, plotstyle=self.placeholder)
+                self.mtext_body(emb, m)
+                r["attr_type"] = int(d.get("attribute_type", 2)) if int(d.get("attribute_type", 2)) in (2, 4) else 2
+                r["mtext"] = [emb]
+                r["annot_size"] = 0
 
     def e_attrib(self, e, owner):
         r = self.entity(e, "ATTRIB", owner)
@@ -947,6 +1454,9 @@ class Builder:
 
     def e_mtext(self, e, owner):
         r = self.entity(e, "MTEXT", owner)
+        return self.mtext_body(r, e)
+
+    def mtext_body(self, r, e):
         d = _D(e)
         ex = _p3(d.get("extrusion", (0, 0, 1)))
         r["insert"] = _p3(d.insert)
@@ -1401,6 +1911,238 @@ class Builder:
     def e_wipeout(self, e, owner):
         return self.e_image(e, owner, "WIPEOUT")
 
+    def e_mesh(self, e, owner):
+        d = _D(e)
+        r = self.entity(e, "MESH", owner)
+        r["version"] = int(d.get("version", 2))
+        r["blend_crease"] = int(d.get("blend_crease", 0))
+        r["subdivision"] = int(d.get("subdivision_levels", 0))
+        r["verts"] = [_p3(v) for v in e.vertices]
+        fd = []
+        for f in e.faces:
+            fd.append(len(f))
+            fd += [int(i) for i in f]
+        r["facedata"] = fd
+        r["edges"] = [{"a": int(a), "b": int(b)} for a, b in e.edges]
+        r["creases"] = [float(v) for v in e.creases]
+        r["noverrides"] = 0
+        return r
+
+    def e_3dsolid(self, e, owner, name="3DSOLID"):
+        d = _D(e)
+        sat = [str(x) for x in (getattr(e, "sat", None) or [])]
+        sab = bytes(getattr(e, "sab", None) or b"")
+        if not sat and not sab:
+            return None
+        r = self.entity(e, name, owner)
+        r.update(has_point=0, isolines=int(self.doc.header.get("$ISOLINES", 4) or 4), isolines_present=1, wires=[],
+                 silhouettes=[], acis_empty2=1, wireframe=1)
+        from app.interchange import acis as A
+
+        if sat and not sab and self.ver >= 2004:
+            sab = _sat_to_sab(sat, self.acis_date()) or b""
+            if not sab:
+                try:
+                    sab = bytes(A.to_sab(sat))
+                except Exception:
+                    sab = b""
+            if not sab:
+                self.g.skipped["%s kept as SAT (no SAB form)" % name] += 1
+        if sab and not sat and self.ver < 2004:
+            try:
+                sat = [str(x).rstrip("\n") for x in A.to_sat(sab)]
+            except Exception:
+                self.g.skipped["%s kept as SAB (no SAT form)" % name] += 1
+        use_sab = bool(sab) and (self.ver >= 2004 or not sat)
+        if self.ver >= 2013 and use_sab:
+            r["acis_empty"] = 1
+            self.g.acis[r["handle"]] = _sab_end(sab)
+        elif use_sab:
+            r.update(acis_empty=0, acis_unknown=0, acis_version=2, sab=_sab_end(sab))
+        else:
+            raw = _sat_encrypt(sat)
+            r.update(acis_empty=0, acis_unknown=1, acis_version=1, sat_blocks=[raw[i:i + 4096] for i in range(0, len(raw), 4096)], acis_end=0)
+        if self.ver >= 2007:
+            r["unknown_2007"] = 0
+        if self.ver >= 2013:
+            import uuid
+
+            u = str(d.get("uid", "") or "")
+            try:
+                g = uuid.UUID(u)
+            except ValueError:
+                g = uuid.uuid5(uuid.NAMESPACE_OID, "formcad-acis-%X" % r["handle"])
+            b = g.bytes
+            sgn = lambda v: v - 0x10000 if v >= 0x8000 else v
+            r.update(guid_flag=int(d.get("flags", 1) or 0), guid1=int.from_bytes(b[0:4], "big"), guid2=sgn(int.from_bytes(b[4:6], "big")),
+                     guid3=sgn(int.from_bytes(b[6:8], "big")), guid4=b[8:16], unknown_2013=0)
+            if r["guid1"] >= 0x80000000:
+                r["guid1"] -= 0x100000000
+        if name == "3DSOLID" and self.ver >= 2007:
+            r["history"] = {"code": 3, "ref": self.href(d.get("history_handle", 0)) if d.is_supported("history_handle") else 0}
+        return r
+
+    def acis_date(self) -> str:
+        import datetime
+
+        try:
+            jd = float(self.doc.header.get("$TDUPDATE", 2451545.0))
+            dt = datetime.datetime(1970, 1, 1) + datetime.timedelta(days=jd - 2440587.5)
+        except (TypeError, ValueError, OverflowError):
+            dt = datetime.datetime(2000, 1, 1)
+        return "%s %2d %s" % (dt.strftime("%a %b"), dt.day, dt.strftime("%H:%M:%S %Y"))
+
+    def e_region(self, e, owner):
+        return self.e_3dsolid(e, owner, "REGION")
+
+    def e_body(self, e, owner):
+        return self.e_3dsolid(e, owner, "BODY")
+
+    def shape_ref(self, name: str) -> tuple:
+        cache = getattr(self, "_shapes", None)
+        if cache is None:
+            cache = self._shapes = {}
+            ltref = set()
+            for r in self.recs.values():
+                if r.get("_name") == "LTYPE":
+                    ltref |= {x.get("shapefile") for x in r.get("dashes", [])}
+            styles = [r for r in self.recs.values() if r.get("_name") == "STYLE" and r.get("shapefile")]
+            styles.sort(key=lambda r: (r["handle"] in ltref, -r["handle"]))
+            self._shape_styles = styles
+        if name in cache:
+            return cache[name]
+        from ezdxf.fonts import shapefile
+
+        hit = None
+        for st in self._shape_styles:
+            try:
+                n = shapefile.find_shape_number(str(st.get("font", "")), name.encode("cp1252", "replace"))
+            except Exception:
+                n = -1
+            if n > 0:
+                hit = (n, st["handle"])
+                break
+        if hit is None:
+            used = {v[0] for v in cache.values()}
+            n = 1
+            while n in used:
+                n += 1
+            hit = (n, self._shape_styles[0]["handle"] if self._shape_styles else self.style_h("STANDARD"))
+            self.g.skipped["SHAPE number guessed (shape file not found)"] += 1
+        cache[name] = hit
+        return hit
+
+    def e_shape(self, e, owner):
+        d = _D(e)
+        r = self.entity(e, "SHAPE", owner)
+        r["insert"] = _p3(d.get("insert", (0, 0, 0)))
+        r["scale"] = float(d.get("size", 1.0))
+        r["rotation"] = _rad(d.get("rotation", 0.0))
+        r["width_factor"] = float(d.get("xscale", 1.0))
+        r["oblique"] = _rad(d.get("oblique", 0.0))
+        r["thickness"] = float(d.get("thickness", 0.0))
+        r["extrusion"] = _p3(d.get("extrusion", (0, 0, 1)))
+        r["shape_no"], r["style"] = self.shape_ref(str(d.get("name", "")))
+        return r
+
+    def e_pdfunderlay(self, e, owner, name="PDFUNDERLAY"):
+        d = _D(e)
+        r = self.entity(e, name, owner)
+        r["extrusion"] = _p3(d.get("extrusion", (0, 0, 1)))
+        r["insert"] = _p3(d.get("insert", (0, 0, 0)))
+        r["rotation"] = _rad(d.get("rotation", 0.0))
+        r["scale"] = (float(d.get("scale_x", 1.0)), float(d.get("scale_y", 1.0)), float(d.get("scale_z", 1.0)))
+        r["flags"] = (int(d.get("flags", 2)) | 1) & 0xFF
+        r["contrast"] = int(d.get("contrast", 100)) & 0xFF
+        r["fade"] = int(d.get("fade", 0)) & 0xFF
+        r["boundary"] = [_p2(p) for p in (e.boundary_path or [])]
+        r["definition"] = self.href(d.get("underlay_def_handle", 0))
+        return r
+
+    def e_dwfunderlay(self, e, owner):
+        return self.e_pdfunderlay(e, owner, "DWFUNDERLAY")
+
+    def e_dgnunderlay(self, e, owner):
+        return self.e_pdfunderlay(e, owner, "DGNUNDERLAY")
+
+    def href(self, v) -> int:
+        h = _hx(v)
+        return _Ref(h if h in self.db_handles else 0)
+
+    def e_multileader(self, e, owner):
+        d = _D(e)
+        r = self.entity(e, "MULTILEADER", owner)
+        g = lambda k, dv: d.get(k) if d.get(k) is not None else dv
+        col = lambda v: self.raw_color(int(v if v is not None else -1056964608))
+        c = e.context
+        x = {"scale": float(c.scale), "base": _p3(c.base_point), "text_height": float(c.char_height), "arrow_size": float(c.arrow_head_size),
+             "landing_gap": float(c.landing_gap_size), "left_attach": int(c.left_attachment), "right_attach": int(c.right_attachment),
+             "text_align": int(c.text_align_type), "attach_type": int(c.attachment_type), "base_point": _p3(c.plane_origin),
+             "base_dir": _p3(c.plane_x_axis), "base_vertical": _p3(c.plane_y_axis), "normal_reversed": int(c.plane_normal_reversed),
+             "top_attach": int(c.top_attachment), "bottom_attach": int(c.bottom_attachment)}
+        roots = []
+        for ld in c.leaders:
+            br = [_p3(p) for p in ld.breaks]
+            lines = []
+            for ln in ld.lines:
+                info = []
+                cur = None
+                for b in ln.breaks:
+                    if isinstance(b, int):
+                        cur = {"segment": b, "pairs": []}
+                        info.append(cur)
+                    elif cur is not None:
+                        if cur["pairs"] and "end" not in cur["pairs"][-1]:
+                            cur["pairs"][-1]["end"] = _p3(b)
+                        else:
+                            cur["pairs"].append({"start": _p3(b)})
+                for b in info:
+                    b["pairs"] = [p for p in b["pairs"] if "end" in p]
+                lines.append({"points": [_p3(p) for p in ln.vertices], "breakinfo": info, "index": int(ln.index), "leader_type": 1,
+                              "color": col(ln.color), "linetype": 0, "lineweight": -2, "arrow_size": 0.0, "arrow": 0, "overrides": 0})
+            roots.append({"content_valid": int(ld.has_last_leader_line), "unknown": int(ld.has_dogleg_vector), "connection": _p3(ld.last_leader_point),
+                          "direction": _p3(ld.dogleg_vector), "breaks": [{"start": br[i], "end": br[i + 1]} for i in range(0, len(br) - 1, 2)],
+                          "index": int(ld.index), "landing": float(ld.dogleg_length), "lines": lines, "attach_dir": int(ld.attachment_direction)})
+        x["roots"] = roots
+        m = c.mtext
+        x["has_text"] = 1 if m is not None else 0
+        if m is not None:
+            x.update(text=_caret(m.default_content), text_normal=_p3(m.extrusion), text_style=self.href(m.style_handle), text_location=_p3(m.insert),
+                     text_direction=_p3(m.text_direction), text_rotation=float(m.rotation), box_width=float(m.width), box_height=float(m.defined_height),
+                     line_spacing=float(m.line_spacing_factor), line_spacing_style=int(m.line_spacing_style), text_color=col(m.color),
+                     alignment=int(m.alignment), flow=int(m.flow_direction), bg_color=col(m.bg_color), bg_scale=float(m.bg_scale_factor),
+                     bg_transparency=int(m.bg_transparency), bg_fill=int(m.use_window_bg_color), bg_mask=int(m.has_bg_fill),
+                     column_type=int(m.column_type), auto_height=int(m.use_auto_height), column_width=float(m.column_width),
+                     column_gutter=float(m.column_gutter_width), column_flow_reversed=int(m.column_flow_reversed),
+                     column_sizes=[float(v) for v in m.column_sizes], word_break=int(m.use_word_break), unknown=0)
+        b = c.block
+        x["has_block"] = 1 if m is None and b is not None else 0
+        if x["has_block"]:
+            mat = [float(v) for v in (b._matrix or [])]
+            if len(mat) != 16:
+                mat = [1.0 if i % 5 == 0 else 0.0 for i in range(16)]
+            x.update(block=self.href(b.block_record_handle), block_normal=_p3(b.extrusion), block_location=_p3(b.insert), block_scale=_p3(b.scale),
+                     block_rotation=float(b.rotation), block_color=col(b.color), block_matrix=mat)
+        r["context"] = x
+        r.update(version=int(g("version", 2)), style=self.href(g("style_handle", 0)), overrides=int(g("property_override_flags", 0)),
+                 leader_type=int(g("leader_type", 1)), leader_color=col(g("leader_line_color", None)),
+                 leader_linetype=self.href(g("leader_linetype_handle", 0)), leader_lineweight=int(g("leader_lineweight", -2)),
+                 landing=int(g("has_landing", 1)), dogleg=int(g("has_dogleg", 1)), landing_distance=float(g("dogleg_length", 8.0)),
+                 arrow=self.href(g("arrow_head_handle", 0)), arrow_size=float(g("arrow_head_size", 4.0)), content_type=int(g("content_type", 2)),
+                 text_style=self.href(g("text_style_handle", 0)), left_attach=int(g("text_left_attachment_type", 1)),
+                 right_attach=int(g("text_right_attachment_type", 1)), text_angle=int(g("text_angle_type", 1)),
+                 unknown=int(g("text_alignment_type", 0)), text_color=col(g("text_color", None)), text_frame=int(g("has_text_frame", 0)),
+                 block=self.href(g("block_record_handle", 0)), block_color=col(g("block_color", None)),
+                 block_scale=_p3(g("block_scale_vector", (1, 1, 1))), block_rotation=float(g("block_rotation", 0.0)),
+                 block_attach=int(g("block_connection_type", 0)), annotative=int(g("is_annotative", 0)),
+                 text_dir_negative=int(g("is_text_direction_negative", 0)), ipe_align=int(g("text_IPE_align", 0)),
+                 justification=int(g("text_attachment_point", 1)), scale_factor=float(g("scale", 1.0)),
+                 attach_dir=int(g("text_attachment_direction", 0)), top_attach=int(g("text_top_attachment_type", 9)),
+                 bottom_attach=int(g("text_bottom_attachment_type", 9)), extend_to_text=int(g("leader_extend_to_text", 0)))
+        r["arrows"] = [{"is_default": int(a.index), "arrow": self.href(a.handle)} for a in e.arrow_heads]
+        r["labels"] = [{"attdef": self.href(a.handle), "text": _caret(a.text), "ui_index": int(a.index), "width": float(a.width)} for a in e.block_attribs]
+        return r
+
     def objects(self) -> None:
         doc = self.doc
         root = doc.rootdict
@@ -1417,6 +2159,8 @@ class Builder:
                 rec = fn(o)
             except (ValueError, TypeError, KeyError, AttributeError, IndexError) as err:
                 self.g.skipped["%s (%s)" % (t, str(err)[:40])] += 1
+                continue
+            if rec is False:
                 continue
             if rec is None:
                 self.g.skipped[t] += 1
@@ -1582,7 +2326,7 @@ class Builder:
                  block_scale=(float(g("block_scale_x", 1.0)), float(g("block_scale_y", 1.0)), float(g("block_scale_z", 1.0))),
                  block_scale_enabled=int(g("has_block_scaling", 1)), block_rotation=float(g("block_rotation", 0.0)),
                  block_rotation_enabled=int(g("has_block_rotation", 1)), block_connection=int(g("block_connection_type", 0)),
-                 scale=float(g("scale", 1.0)), changed=int(g("overwrite_property_value", 0)), annotative=int(g("is_annotative", 0)),
+                 scale=float(g("scale", 1.0)), changed=int(g("is_annotative", 0)), annotative=int(g("overwrite_property_value", 0)),
                  break_size=float(g("break_gap_size", 3.75)), attachment_direction=int(g("text_attachment_direction", 0)),
                  top_attachment=int(g("text_top_attachment_type", 9)), bottom_attachment=int(g("text_bottom_attachment_type", 9)),
                  text_extended=int(g("unknown2", 0) or 0), new_format=True)
@@ -1592,6 +2336,8 @@ class Builder:
         v &= 0xFFFFFFFF
         if self.ver < 2004:
             m = v >> 24
+            if m == 0xC2:
+                return {"index": _nearest_aci(v & 0xFFFFFF)}
             return {"index": 256 if m == 0xC0 else 0 if m == 0xC1 else v & 0xFF if m == 0xC3 else 7}
         return {"index": 0, "rgb": v, "flag": 0}
 
@@ -1649,6 +2395,794 @@ class Builder:
         r["pixel_size"] = _p2(d.get("pixel_size", (1, 1)))
         return r
 
+    def o_scale(self, o):
+        r = self.obj("SCALE", o)
+        c = _Cur(o)
+        r.update(unknown=int(c.get(70, 0)), name=str(c.get(300, "")), paper_units=float(c.get(140, 1.0)), drawing_units=float(c.get(141, 1.0)),
+                 unit_scale=int(c.get(290, 0)))
+        return r
+
+    def book_color(self, aci, rgb, book) -> dict:
+        if self.ver < 2004:
+            return {"index": int(aci)}
+        out = {"index": 0, "rgb": 0xC2000000 | (int(rgb) & 0xFFFFFF) if rgb is not None else 0xC3000000 | (int(aci) & 0xFF), "flag": 0}
+        if book and "$" in book:
+            bk, nm = book.split("$", 1)
+            out.update(flag=3, name=nm, book=bk)
+        return out
+
+    def o_dbcolor(self, o):
+        r = self.obj("DBCOLOR", o)
+        c = _Cur(o)
+        r["color"] = self.book_color(c.get(62, 7), c.get(420), str(c.get(430, "") or ""))
+        return r
+
+    def osnap_ref(self, c) -> dict:
+        ref = {"class_name": str(c.get(1, "AcDbOsnapPointRef")), "osnap_type": int(c.get(72, 0)) & 0xFF}
+        objs = []
+        while c.peek() == 331:
+            objs.append({"h": self.href(c.get(331))})
+        ref.update(objects=objs, subent_type=int(c.get(73, 0)), gs_marker=int(c.get(91, 0)))
+        dist = float(c.w(40, 0.0))
+        pt = _p3(c.w(10, (0, 0, 0)))
+        while c.peek() == 332:
+            c.next()
+        ref.update(geom_param=0.0, point=(dist, pt[0], pt[1]), intersect=[])
+        if pt[2]:
+            self.g.skipped["DIMASSOC point z (not representable)"] += 1
+        last = int(c.get(75, 0))
+        ref["has_last"] = 1 if last else 0
+        if last:
+            ref["last"] = [self.osnap_ref(c)]
+        return ref
+
+    def o_dimassoc(self, o):
+        r = self.obj("DIMASSOC", o)
+        c = _Cur(o)
+        r["dimension"] = self.href(c.get(330, 0))
+        flags = int(c.get(90, 0))
+        r["assoc_flags"] = flags
+        r["trans_space"] = int(c.get(70, 0))
+        r["rotated_type"] = int(c.get(71, 0)) & 0xFF
+        refs = []
+        for bit in range(4):
+            if flags & (1 << bit):
+                refs.append(self.osnap_ref(c))
+        r["refs"] = refs
+        return r
+
+    def o_acdb_textobjectcontextdata_class(self, o):
+        r = self.obj("ACDB_TEXTOBJECTCONTEXTDATA_CLASS", o)
+        c = _Cur(o)
+        r.update(version=int(c.get(70, 4)), default_flag=int(c.get(290, 0)), scale=self.href(c.get(340, 0)), horizontal_mode=int(c.get(70, 0)),
+                 rotation=float(c.get(50, 0.0)), insertion=_p2(c.get(10, (0, 0))), alignment=_p2(c.get(11, (0, 0))))
+        return r
+
+    def o_acsh_history_class(self, o):
+        r = self.obj("ACSH_HISTORY_CLASS", o)
+        c = _Cur(o)
+        r.update(major=int(c.get(90, 33)), minor=int(c.get(91, 329)), owner_graph=self.href(c.get(360, 0)), unknown=int(c.get(92, 0)),
+                 show_history=int(c.get(280, 0)), record_history=int(c.get(281, 0)))
+        return r
+
+    def o_acdb_blockrepresentation_data(self, o, name="ACDB_BLOCKREPRESENTATION_DATA"):
+        r = self.obj(name, o)
+        c = _Cur(o)
+        r["version"] = int(c.get(70, 1))
+        blk = self.href(c.get(340, 0))
+        if not blk:
+            own = self.db.get(o.dxf.get("owner", "0"))
+            blk = self.href(own.dxf.get("owner", "0")) if own is not None else 0
+        r["block"] = blk
+        return r
+
+    def o_acdb_dynamicblockpurgepreventer_version(self, o):
+        return self.o_acdb_blockrepresentation_data(o, "ACDB_DYNAMICBLOCKPURGEPREVENTER_VERSION")
+
+    def o_acdbperssubentmanager(self, o):
+        r = self.obj("ACDBPERSSUBENTMANAGER", o)
+        r["values"] = [int(v) for k, v in _Cur(o).t if k == 90]
+        return r
+
+    def o_acdbassocperssubentmanager(self, o):
+        r = self.obj("ACDBASSOCPERSSUBENTMANAGER", o)
+        c = _Cur(o)
+        r["values"] = [int(v) for k, v in c.t if k == 90]
+        r["flag"] = int(c.get(290, 0))
+        return r
+
+    def o_spatial_filter(self, o):
+        r = self.obj("SPATIAL_FILTER", o)
+        d = _D(o)
+        r["points"] = [{"p": _p2(p)} for p in o.boundary_vertices]
+        r["extrusion"] = _p3(d.get("extrusion", (0, 0, 1)))
+        r["origin"] = _p3(d.get("origin", (0, 0, 0)))
+        r["display_boundary"] = int(d.get("is_clipping_enabled", 1))
+        r["front_clip"] = int(d.get("has_front_clipping_plane", 0))
+        if r["front_clip"]:
+            r["front_dist"] = float(d.get("front_clipping_plane_distance", 0.0))
+        r["back_clip"] = int(d.get("has_back_clipping_plane", 0))
+        if r["back_clip"]:
+            r["back_dist"] = float(d.get("back_clipping_plane_distance", 0.0))
+        for key, m in (("inverse_block", o.inverse_insert_matrix), ("clip_bound", o.transform_matrix)):
+            rows = [list(m.get_row(i)) for i in range(4)]
+            r[key] = [{"v": float(rows[col][row])} for row in range(3) for col in range(4)]
+        return r
+
+    def eval_expr(self, r, c) -> None:
+        c.at("AcDbEvalExpr")
+        r.update(parent=-1, node_id=int(c.get(90, 0)), major=int(c.get(98, 33)), minor=int(c.get(99, 329)))
+        vt = -9999
+        if c.peek() == 1:
+            c.next()
+            vt = int(c.get(70, -9999))
+        r["value_type"] = vt
+        if vt in (0, -9999):
+            return
+        v = c.next()
+        if 10 <= vt <= 39:
+            v = _p3(v)
+        elif 40 <= vt <= 59 or 140 <= vt <= 149:
+            v = float(v)
+            if v >= 1.7976931348623e99:
+                v = 1.7976931348623157e307
+        elif 330 <= vt <= 369:
+            v = self.href(v)
+        elif not (1 <= vt <= 9 or 300 <= vt <= 309):
+            v = int(v)
+        r["value"] = v
+
+    def block_element(self, r, c) -> None:
+        self.eval_expr(r, c)
+        c.at("AcDbBlockElement")
+        r.update(name=str(c.get(300, "")), el_major=int(c.get(98, 33)), el_minor=int(c.get(99, 329)), eval_flag=int(c.get(1071, 0)))
+
+    def prop_list(self, c, count_code, code, name_code) -> dict:
+        n = int(c.get(count_code, 0))
+        conns = [{"code": int(c.get(code, 0)), "name": str(c.get(name_code, ""))} for _ in range(n)]
+        return {"conns": conns}
+
+    def block_grip(self, name, o):
+        r = self.obj(name, o)
+        c = _Cur(o)
+        self.block_element(r, c)
+        c.at("AcDbBlockGrip")
+        r.update(bbox_x=int(c.get(91, 0)), bbox_y=int(c.get(92, 0)), location=_p3(c.get(1010, (0, 0, 0))), insert_cycling=int(c.get(280, 0)),
+                 insert_weight=int(c.get(93, -1)))
+        return r, c
+
+    def o_blocklineargrip(self, o):
+        r, c = self.block_grip("BLOCKLINEARGRIP", o)
+        c.at("AcDbBlockLinearGrip")
+        r["orientation"] = (float(c.get(140, 0.0)), float(c.get(141, 0.0)), float(c.get(142, 0.0)))
+        return r
+
+    def o_blockvisibilitygrip(self, o):
+        return self.block_grip("BLOCKVISIBILITYGRIP", o)[0]
+
+    def o_blockgriplocationcomponent(self, o):
+        r = self.obj("BLOCKGRIPLOCATIONCOMPONENT", o)
+        c = _Cur(o)
+        self.eval_expr(r, c)
+        c.at("AcDbBlockGripExpr")
+        r["grip_type"] = int(c.get(91, 0))
+        r["grip_expr"] = str(c.get(300, ""))
+        return r
+
+    def block_parameter(self, name, o):
+        r = self.obj(name, o)
+        c = _Cur(o)
+        self.block_element(r, c)
+        c.at("AcDbBlockParameter")
+        r["show_properties"] = int(c.get(280, 0))
+        r["chain_actions"] = int(c.get(281, 0))
+        return r, c
+
+    def o_blocklinearparameter(self, o):
+        r, c = self.block_parameter("BLOCKLINEARPARAMETER", o)
+        c.at("AcDbBlock2PtParameter")
+        r["def_point1"] = _p3(c.get(1010, (0, 0, 0)))
+        r["def_point2"] = _p3(c.get(1011, (0, 0, 0)))
+        nid = int(c.get(170, 4))
+        r["prop_ids"] = [{"v": int(c.get(91, 0))} for _ in range(nid)][:4] + [{"v": 0}] * max(0, 4 - nid)
+        r["prop_infos"] = [self.prop_list(c, 171 + k, 92 + k, 301 + k) for k in range(4)]
+        r["parameter_base_location"] = int(c.get(177, 0))
+        c.at("AcDbBlockLinearParameter")
+        r.update(label=str(c.get(305, "")), description=str(c.get(306, "")), offset=float(c.get(140, 0.0)))
+        c.get(307)
+        r.update(value_flags=int(c.get(96, 0)), minimum=float(c.get(141, 0.0)), maximum=float(c.get(142, 0.0)),
+                 increment=float(c.get(143, 0.0)))
+        n = int(c.get(175, 0))
+        r["values"] = [{"v": float(c.get(144, 0.0))} for _ in range(n)]
+        return r
+
+    def o_blockvisibilityparameter(self, o):
+        r, c = self.block_parameter("BLOCKVISIBILITYPARAMETER", o)
+        c.at("AcDbBlock1PtParameter")
+        r["def_point"] = _p3(c.get(1010, (0, 0, 0)))
+        r["prop_id"] = int(c.get(93, 0))
+        r["prop_infos"] = [self.prop_list(c, 170, 91, 301), self.prop_list(c, 171, 92, 302)]
+        c.at("AcDbBlockVisibilityParameter")
+        r.update(is_initialized=int(c.get(281, 0)), label=str(c.get(301, "")), description=str(c.get(302, "")), unknown_b=int(c.get(91, 0)))
+        n = int(c.get(93, 0))
+        r["ents"] = [{"h": self.href(c.get(331))} for _ in range(n)]
+        states = []
+        for _ in range(int(c.get(92, 0))):
+            s = {"name": str(c.get(303, ""))}
+            s["ents"] = [{"h": self.href(c.get(332))} for _ in range(int(c.get(94, 0)))]
+            s["params"] = [{"h": self.href(c.get(333))} for _ in range(int(c.get(95, 0)))]
+            states.append(s)
+        r["states"] = states
+        return r
+
+    def o_blockscaleaction(self, o):
+        r = self.obj("BLOCKSCALEACTION", o)
+        c = _Cur(o)
+        self.block_element(r, c)
+        c.at("AcDbBlockAction")
+        nd = int(c.get(70, 0))
+        ne = int(c.get(71, 0))
+        r["ents"] = [{"h": self.href(c.get(330))} for _ in range(ne)]
+        r["deps"] = [{"v": int(c.get(91, 0))} for _ in range(nd)]
+        r["display_location"] = _p3(c.get(1010, (0, 0, 0)))
+        c.at("AcDbBlockActionWithBasePt")
+        r["conn_x"] = [{"code": int(c.get(92, 0)), "name": ""}]
+        r["conn_y"] = [{"code": int(c.get(93, 0)), "name": ""}]
+        r["conn_x"][0]["name"] = str(c.get(301, ""))
+        r["conn_y"][0]["name"] = str(c.get(302, ""))
+        r["base_point"] = _p3(c.get(1011, (0, 0, 0)))
+        r["dependent"] = int(c.get(280, 0))
+        r["base_offset"] = _p3(c.get(1012, (0, 0, 0)))
+        c.at("AcDbBlockScaleAction")
+        codes = [int(c.get(k, 0)) for k in (94, 95, 96)]
+        names = [str(c.get(k, "")) for k in (303, 304, 305)]
+        for key, cd, nm in zip(("conn_scale", "conn_xscale", "conn_yscale"), codes, names):
+            r[key] = [{"code": cd, "name": nm}]
+        r["scale_type"] = 0
+        return r
+
+    def sh_node(self, r, c) -> None:
+        import math as _m
+
+        self.eval_expr(r, c)
+        c.at("AcDbShHistoryNode")
+        r["sh_major"] = int(c.get(90, 33))
+        r["sh_minor"] = int(c.get(91, 329))
+        mat = []
+        for k in range(16):
+            v = float(c.get(40 + k, 0.0))
+            mat.append({"v": _m.radians(v) if 50 <= 40 + k <= 55 else v})
+        r["matrix"] = mat
+        r["color"] = self.cmc(int(c.get(62, 256)))
+        r["step_id"] = int(c.get(92, 0))
+        r["material"] = self.href(c.get(347, 0))
+
+    def o_acsh_box_class(self, o):
+        r = self.obj("ACSH_BOX_CLASS", o)
+        c = _Cur(o)
+        self.sh_node(r, c)
+        c.at("AcDbShBox")
+        r.update(prim_major=int(c.get(90, 33)), prim_minor=int(c.get(91, 329)), length=float(c.get(40, 0.0)), width=float(c.get(41, 0.0)),
+                 height=float(c.get(42, 0.0)))
+        return r
+
+    def o_acsh_extrusion_class(self, o):
+        src = {"AC1015": 2000, "AC1018": 2004, "AC1021": 2007, "AC1024": 2010, "AC1027": 2013, "AC1032": 2018}.get(self.doc.dxfversion)
+        if src != self.ver:
+            self.g.skipped["ACSH_EXTRUSION_CLASS (profile bits are for another version)"] += 1
+            return None
+        r = self.obj("ACSH_EXTRUSION_CLASS", o)
+        c = _Cur(o)
+        self.sh_node(r, c)
+        c.at("AcDbShSweepBase")
+        tail = c.t[c.i:]
+        r["sweep_major"] = int(c.get(90, 33))
+        r["sweep_minor"] = int(c.get(91, 329))
+        r["sweep_vector"] = _p3(c.get(10, (0, 0, 0)))
+        r["profile_type"] = int(c.get(92, 0))
+        nbits = int(c.get(90, 0))
+        data = b"".join(bytes(v) for k, v in c.t if k == 310)
+        r["profile_data"] = (nbits, data[:(nbits + 7) // 8])
+        r["path_type"] = int(c.get(93, 0))
+        if r["path_type"]:
+            raise ValueError("sweep path data")
+        for k, code in zip(("draft_angle", "draft_start_distance", "draft_end_distance", "twist_angle", "scale_factor", "align_angle"),
+                           (42, 43, 44, 45, 48, 49)):
+            r[k] = float(c.get(code, 0.0))
+        r["sweep_matrix"] = [{"v": float(v)} for k, v in tail if k == 46][:16]
+        r["path_matrix"] = [{"v": float(v)} for k, v in tail if k == 47][:16]
+        c.at("AcDbShSweepBase")
+        r["solid"] = int(c.get(290, 1))
+        r["sweep_alignment"] = int(c.get(70, 0))
+        r["unknown_71"] = int(c.get(71, 0))
+        for k, code in zip(("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed"), range(292, 297)):
+            r[k] = int(c.get(code, 0))
+        r["reference_vector"] = _p3(c.get(11, (0, 0, 0)))
+        return r
+
+    def o_acad_evaluation_graph(self, o):
+        r = self.obj("ACAD_EVALUATION_GRAPH", o)
+        c = _Cur(o)
+        r["last_node"] = int(c.get(96, 0))
+        r["last_edge"] = int(c.get(97, 0))
+        nodes, edges = [], []
+        while c.peek() == 91:
+            nd = {"index": int(c.next()), "flags": int(c.get(93, 0)), "next": int(c.get(95, 0)), "expr": self.href(c.get(360, 0))}
+            nd["edges"] = [{"v": int(c.get(92, -1))} for _ in range(4)]
+            nodes.append(nd)
+        while c.peek() == 92:
+            ed = {"id": int(c.next()), "flags": int(c.get(93, 0)), "count": int(c.get(94, 0)), "from": int(c.get(91, 0)), "to": int(c.get(91, 0))}
+            ed["links"] = [{"v": int(c.get(92, -1))} for _ in range(5)]
+            edges.append(ed)
+        r["nodes"] = nodes
+        r["edges"] = edges
+        return r
+
+    def spec_fill(self, r, c, spec) -> None:
+        for code, key, kind in spec:
+            if key is None:
+                c.w(code)
+                continue
+            v = c.w(code)
+            if kind == "h":
+                r[key] = self.href(v or 0)
+            elif kind == "c":
+                r[key] = self.vs_color(int(v if v is not None else 256))
+            elif kind == "d":
+                r[key] = float(v or 0.0)
+            elif kind == "s":
+                r[key] = _caret(str(v or ""))
+            else:
+                r[key] = int(v or 0)
+
+    def view_style(self, name, o, spec):
+        r = self.obj(name, o)
+        c = _Cur(o)
+        c.at("AcDbModelDocViewStyle")
+        self.spec_fill(r, c, ((70, "mdoc_version", "i"), (3, "description", "s"), (290, "modified_for_recompute", "i"),
+                              (300, "display_name", "s"), (90, "mdoc_flags", "i")))
+        c.at(spec[0])
+        self.spec_fill(r, c, spec[1])
+        return r, c
+
+    def o_acdbdetailviewstyle(self, o):
+        line = lambda p: ((340, p + "_ltype", "h"), (90, p + "_lweight", "i"), (62, p + "_color", "c"))
+        spec = ("AcDbDetailViewStyle", ((70, "class_version", "i"), (71, None, None), (90, "flags", "i"), (71, None, None),
+                                        (340, "id_style", "h"), (62, "id_color", "c"), (40, "id_height", "d"), (340, "arrow_block", "h"),
+                                        (62, "arrow_color", "c"), (40, "arrow_size", "d"), (300, "id_exclude_chars", "s"),
+                                        (40, "id_offset", "d"), (280, "id_placement", "i"), (71, None, None)) + line("boundary")
+                + ((71, None, None), (340, "label_style", "h"), (62, "label_color", "c"), (40, "label_height", "d"),
+                   (90, "label_attachment", "i"), (40, "label_offset", "d"), (90, "label_alignment", "i"), (300, "label_pattern", "s"),
+                   (71, None, None)) + line("connection") + line("border") + ((280, "model_edge", "i"),))
+        return self.view_style("ACDBDETAILVIEWSTYLE", o, spec)[0]
+
+    def o_acdbsectionviewstyle(self, o):
+        line = lambda p: ((340, p + "_ltype", "h"), (90, p + "_lweight", "i"), (62, p + "_color", "c"))
+        spec = ("AcDbSectionViewStyle", ((70, "class_version", "i"), (71, None, None), (90, "flags", "i"), (71, None, None),
+                                         (340, "id_style", "h"), (62, "id_color", "c"), (40, "id_height", "d"), (340, "arrow_start_block", "h"),
+                                         (340, "arrow_end_block", "h"), (62, "arrow_color", "c"), (40, "arrow_size", "d"),
+                                         (300, "id_exclude_chars", "s"), (40, "id_offset", "d"), (90, "id_position", "i"),
+                                         (40, "arrow_extension", "d"), (90, "arrow_position", "i"), (71, None, None)) + line("plane")
+                + line("bend") + ((40, "bend_length", "d"), (40, "end_overshoot", "d"), (40, "end_length", "d"), (71, None, None),
+                                  (340, "label_style", "h"), (62, "label_color", "c"), (40, "label_height", "d"), (90, "label_attachment", "i"),
+                                  (40, "label_offset", "d"), (90, "label_alignment", "i"), (300, "label_pattern", "s"), (71, None, None),
+                                  (62, "hatch_color", "c"), (62, "hatch_bg_color", "c"), (300, "hatch_pattern", "s"), (40, "hatch_scale", "d"),
+                                  (90, "hatch_transparency", "i"), (290, "unknown_290a", "i"), (290, "unknown_290b", "i")))
+        r, c = self.view_style("ACDBSECTIONVIEWSTYLE", o, spec)
+        r["hatch_angles"] = [{"v": float(c.w(40, 0.0))} for _ in range(int(c.w(90, 0)))]
+        return r
+
+    def o_datatable(self, o):
+        if self.ver >= 2007:
+            self.g.skipped["DATATABLE (not kept in 2007 and later files)"] += 1
+            return False
+        r = self.obj("DATATABLE", o)
+        c = _Cur(o)
+        r["flags"] = int(c.get(70, 0))
+        nc, nr = int(c.get(90, 0)), int(c.get(91, 0))
+        r["nrows"] = nr
+        r["name"] = str(c.get(1, "") or "")
+        cols = []
+        for _ in range(nc):
+            t = int(c.get(92, 1))
+            col = {"type": t, "name": str(c.w(2, "") or "")}
+            code = {1: 93, 2: 40, 6: 360}.get(t)
+            if code is None:
+                raise ValueError("data table column type %d" % t)
+            vals = [c.w(code) for _k in range(nr)]
+            col["cells"] = [{"value": {"code": 3, "ref": self.href(v or 0)} if t == 6 else float(v or 0.0) if t == 2 else int(v or 0)}
+                            for v in vals]
+            cols.append(col)
+        r["cols"] = cols
+        return r
+
+    def o_acdbdatatable(self, o):
+        return self.o_datatable(o)
+
+    def o_tablegeometry(self, o):
+        r = self.obj("TABLEGEOMETRY", o)
+        c = _Cur(o)
+        c.at("AcDbTableGeometry")
+        r["nrows"] = int(c.w(90, 0))
+        r["ncols"] = int(c.w(91, 0))
+        cells = []
+        for _ in range(int(c.w(92, 0))):
+            e = {"flags": int(c.w(93, 0)), "width": float(c.w(40, 0.0)), "height": float(c.w(41, 0.0)), "unknown": self.href(c.w(330, 0))}
+            cont = []
+            for _k in range(int(c.w(94, 0))):
+                cont.append({"top_left": _p3(c.w(10, (0, 0, 0))), "center": _p3(c.w(11, (0, 0, 0))), "content_width": float(c.w(43, 0.0)),
+                             "content_height": float(c.w(44, 0.0)), "width": float(c.w(45, 0.0)), "height": float(c.w(46, 0.0)),
+                             "flags": int(c.w(95, 0))})
+            e["contents"] = cont
+            cells.append(e)
+        r["cells"] = cells
+        return r
+
+    def table_content(self, o) -> dict:
+        cache = self.__dict__.setdefault("_tcontent", {})
+        h = _hx(o.dxf.handle)
+        if h not in cache:
+            t = _TableTags(self).content(o)
+            t["fields"] = [{"h": x} for x in t["fields"]]
+            cache[h] = t
+        return cache[h]
+
+    def o_tablecontent(self, o):
+        r = self.obj("TABLECONTENT", o)
+        r.update(self.table_content(o))
+        return r
+
+    def table_owner(self, o) -> int:
+        h = o
+        for _ in range(4):
+            own = self.db.get(h.dxf.get("owner", "0")) if h is not None else None
+            if own is None:
+                return 0
+            if own.dxftype() == "ACAD_TABLE":
+                return _hx(own.dxf.handle)
+            h = own
+        return 0
+
+    def cell_styles(self, style_h: int) -> list:
+        maps = [x for x in self.db.values() if x.dxftype() == "CELLSTYLEMAP"]
+        pick = None
+        for m in maps:
+            x = m
+            for _ in range(4):
+                x = self.db.get(x.dxf.get("owner", "0"))
+                if x is None:
+                    break
+                if _hx(x.dxf.handle) == style_h:
+                    pick = m
+                    break
+            if pick is not None:
+                break
+        if pick is None and maps:
+            pick = maps[0]
+        if pick is None:
+            return []
+        c = _Cur(pick)
+        c.at("AcDbCellStyleMap")
+        tt = _TableTags(self)
+        out = []
+        for _ in range(int(c.w(90, 0))):
+            c.upto(300, "CELLSTYLE")
+            out.append(tt.cell_style_named(c))
+        return out
+
+    def o_cellstylemap(self, o):
+        if self.ver >= 2010:
+            self.g.skipped["CELLSTYLEMAP (merged into TABLESTYLE from 2010)"] += 1
+            return False
+        r = self.obj("CELLSTYLEMAP", o)
+        c = _Cur(o)
+        c.at("AcDbCellStyleMap")
+        tt = _TableTags(self)
+        styles = []
+        for _ in range(int(c.w(90, 0))):
+            c.upto(300, "CELLSTYLE")
+            styles.append(tt.cell_style_named(c))
+        r["styles"] = styles
+        return r
+
+    def o_tablestyle(self, o):
+        r = self.obj("TABLESTYLE", o)
+        c = _Cur(o)
+        c.at("AcDbTableStyle")
+        c.w(280)
+        desc = str(c.w(3, "") or "")
+        flow, flags = int(c.w(70, 0)), int(c.w(71, 0))
+        hm, vm = float(c.w(40, 0.06)), float(c.w(41, 0.06))
+        st, sh = int(c.w(280, 0)), int(c.w(281, 0))
+        rows = []
+        for _ in range(3):
+            row = {"text_style": self.style_h(c.get(7, "Standard")), "text_height": float(c.w(140, 0.18)), "alignment": int(c.w(170, 1)),
+                   "text_color": _tc(c.w(62, 0)), "fill_color": _tc(c.w(63, 7)), "bg_enabled": int(c.w(283, 0)),
+                   "data_type": int(c.w(90, 512)), "unit_type": int(c.w(91, 0)), "format": str(c.w(1, "") or "")}
+            borders = []
+            for k in range(6):
+                lw = int(c.get(274 + k, -2))
+                vis = int(c.get(284 + k, 1))
+                borders.append({"lineweight": lw, "visible": vis, "color": _tc(c.get(64 + k, 0))})
+            row["borders"] = borders
+            rows.append(row)
+        if self.ver < 2010:
+            r.update(description=desc, flow=flow, flags=flags, hmargin=hm, vmargin=vm, suppress_title=st, suppress_header=sh, rows=rows)
+            return r
+        styles = self.cell_styles(r["handle"])
+        if not styles:
+            raise ValueError("table style without cell styles")
+        cf = {"override_flags": 0, "property_flags": 0, "value_data_type": 512, "value_unit_type": 0, "value_format": "", "rotation": 0.0,
+              "block_scale": 1.0, "alignment": 1, "content_color": _tc(0), "text_style": 0, "text_height": rows[2]["text_height"]}
+        table = {"style_type": 5, "data_flags": 1, "override_flags": 0, "merge_flags": 0, "background": _tc(257), "content_layout": 1,
+                 "content": [cf], "margin_flags": 1, "margin_vertical": vm, "margin_horizontal": hm, "margin_bottom": vm, "margin_right": hm,
+                 "margin_hspacing": rows[2]["text_height"], "margin_vspacing": rows[2]["text_height"], "borders": [], "id": 4, "class": 2,
+                 "name": "Table"}
+        for s in styles:
+            s["id0"] = s.get("id", 0)
+        r.update(unknown_rc=0, description=desc, unknown1=0, unknown2=101, unknown_h=0, table_style=[table], styles=styles)
+        return r
+
+    def e_acad_table(self, e, owner):
+        r = self.entity(e, "ACAD_TABLE", owner)
+        c = _Cur(e)
+        c.at("AcDbBlockReference")
+        name = str(c.w(2, "") or "")
+        r["insert"] = _p3(c.get(10, (0, 0, 0)))
+        r["scale"] = (float(c.w(41, 1.0)), float(c.w(42, 1.0)), float(c.w(43, 1.0)))
+        r["rotation"] = _rad(c.w(50, 0.0))
+        r["extrusion"] = _p3(c.w(210, (0, 0, 1)))
+        r["has_attribs"] = 0
+        c.at("AcDbTable")
+        c.w(280)
+        style = self.href(c.get(342, 0))
+        bh = self.href(c.get(343, 0)) or self.names["block_records"].get(name.upper(), 0)
+        r["block_header"] = bh
+        if bh:
+            self.inserts[bh].append(r["handle"])
+        direction = _p3(c.get(11, (1, 0, 0)))
+        flags = int(c.get(90, 0))
+        nr, nc = int(c.get(91, 0)), int(c.get(92, 0))
+        tflags = int(c.get(93, 0))
+        pre = []
+        while c.peek() not in (141, None):
+            k = c.peek()
+            v = c.next()
+            if k in (40, 41, 140):
+                pre.append(v)
+        tov = {}
+        vals = list(pre)
+        for bit, key in ((0x8, "h_margin"), (0x10, "v_margin"), (0x400000, "data_height"), (0x100000, "title_height"),
+                         (0x200000, "header_height")):
+            if tflags & bit and vals:
+                tov[key] = float(vals.pop(0))
+        keep = sum(b for b, k in ((0x8, "h_margin"), (0x10, "v_margin"), (0x100000, "title_height"), (0x200000, "header_height"),
+                                  (0x400000, "data_height")) if k in tov)
+        if tflags & ~keep:
+            self.g.skipped["ACAD_TABLE table overrides other than margins and heights"] += 1
+        first = c.get(141)
+        heights = ([float(first)] if first is not None else []) + [float(x) for x in c.run(141)]
+        widths = [float(x) for x in c.run(142)]
+        if self.ver >= 2010:
+            content = None
+            for x in self.db.values():
+                if x.dxftype() == "TABLECONTENT" and self.table_owner(x) == r["handle"]:
+                    content = dict(self.table_content(x))
+                    break
+            if content is None:
+                raise ValueError("table without TABLECONTENT")
+            content.setdefault("tablestyle", style)
+            geo = next((x for x in self.db.values() if x.dxftype() == "TABLEGEOMETRY" and self.table_owner(x) == r["handle"]), None)
+            if geo is not None:
+                gcells = self.o_tablegeometry(geo)["cells"]
+                rows = []
+                k = 0
+                for row in content["rows"]:
+                    cells = []
+                    for cell in row["cells"]:
+                        cell = dict(cell)
+                        gc = gcells[k] if k < len(gcells) else None
+                        k += 1
+                        if gc is not None:
+                            cell.update(geom_flag=1, geom_unknown=gc["flags"], geom_w=gc["width"], geom_h=gc["height"],
+                                        geom_data_flags=1 if gc["contents"] else 0, geom_h_unknown=gc["unknown"])
+                            if gc["contents"]:
+                                cell["geometry"] = gc["contents"][:1]
+                        cells.append(cell)
+                    rows.append(dict(row, cells=cells))
+                content["rows"] = rows
+            r.update(unknown_rc=0, unknown_handle=0, unknown_bl=0, unknown_b=1, unknown_bl2=0, content=content, unknown_bs=6, direction=direction,
+                     has_breaks=0, ranges=[{"position": (0.0, 0.0, 0.0), "start": 0, "end": max(0, len(content["rows"]) - 1)}])
+            return r
+        tt = _TableTags(self)
+        cells = []
+        for _ in range(nr * nc):
+            cells.append(self.old_cell(c, tt))
+        r.update(table_style=style, flags=flags, direction=direction, col_widths=widths, row_heights=heights, cells=cells,
+                 has_table_overrides=1 if tov else 0, has_border_color=0, has_border_lineweight=0, has_border_visibility=0)
+        if tov:
+            r["table_override_flags"] = keep
+            r.update(tov)
+        return r
+
+    def old_cell(self, c, tt) -> dict:
+        while c.peek() not in (171, None):
+            c.next()
+        kind = int(c.w(171, 1))
+        e = {"kind": kind, "edge_flags": int(c.w(172, 0)), "merged": int(c.w(173, 0)), "autofit": int(c.w(174, 0)),
+             "merged_width": int(c.w(175, 1)), "merged_height": int(c.w(176, 1))}
+        f = int(c.w(91, c.w(177, 0)))
+        e["virtual_edges"] = int(c.w(178, 0))
+        e["rotation"] = _rad(c.w(145, 0.0))
+        text = ""
+        value = None
+        if kind == 2:
+            e["block"] = self.href(c.w(340, 0))
+            e["block_scale"] = float(c.w(144, 1.0))
+            na = int(c.w(179, 0))
+            e["has_attdefs"] = 1 if na else 0
+            e["attdefs"] = [{"attdef": self.href(c.w(331, 0)), "index": int(c.w(179, 0)), "text": str(c.w(300, "") or "")} for _ in range(na)]
+        tags = {}
+        while c.peek() is not None and c.peek() != 171:
+            k, v = c.t[c.i]
+            if (k, v) == (301, "CELL_VALUE"):
+                c.next()
+                value = tt.value(c)
+                text = value.get("text", "")
+                continue
+            if k == 1 and value is None:
+                text = str(v)
+            tags.setdefault(k, v)
+            c.next()
+        if kind == 1:
+            e["value_handle"] = 0
+            e["text"] = _caret(text)
+        flags = f & 0x7C000
+        for code, bit, key, conv in CELL_TAGS:
+            if code in tags:
+                flags |= bit
+                v = tags[code]
+                e[key] = _tc(v) if conv == "c" else self.style_h(v) if conv == "s" else float(v) if conv == "d" else int(v)
+        for code, bit, side, key in CELL_VIS:
+            if flags & side or code in tags:
+                flags |= bit
+            if flags & bit:
+                e[key] = int(tags.get(code, 0))
+        e["has_overrides"] = 1 if flags else 0
+        if flags:
+            e["override_flags"] = flags
+        if self.ver >= 2007:
+            e["unknown"] = 0
+            if value is None:
+                value = {"flags": 0, "data_type": 4, "value": (_caret(text) + "\0").encode("utf-16-le"), "unit_type": 0, "format": "", "text": ""}
+            e["value"] = value
+        return e
+
+    def vs_color(self, aci, rgb=None) -> dict:
+        aci = int(aci)
+        if self.ver < 2004:
+            return {"index": aci}
+        if rgb is not None:
+            return {"index": 0, "rgb": 0xC2000000 | (int(rgb) & 0xFFFFFF), "flag": 0}
+        m = {256: 0xC0000000, 0: 0xC1000000, 257: 0xC8000000}.get(aci, 0xC3000000 | (aci & 0xFF))
+        return {"index": 0, "rgb": m, "flag": 0}
+
+    def vs_props(self, o):
+        tags = list(getattr(o, "acad_xdata", None) or [])
+        if tags and tags[0].code == 70:
+            tags = tags[1:]
+        out = []
+        cur = []
+        for t in tags:
+            if t.code == 176:
+                out.append((cur, int(t.value)))
+                cur = []
+            else:
+                cur.append(t)
+        res = []
+        for vals, flag in out:
+            if not vals:
+                return []
+            c = vals[0].code
+            if 62 <= c <= 67:
+                rgb = next((t.value for t in vals[1:] if 420 <= t.code <= 429), None)
+                v = ("c", int(vals[0].value), rgb)
+            else:
+                v = vals[0].value
+            res.append([v, flag])
+        return res
+
+    def vs_template(self, desc: str):
+        t = _VS_TPL.get("t")
+        if t is None:
+            import ezdxf
+
+            t = _VS_TPL["t"] = {}
+            try:
+                for v in ezdxf.new("R2018", setup=True).objects:
+                    if v.dxftype() == "VISUALSTYLE":
+                        t[str(v.dxf.get("description", ""))] = self.vs_props(v)
+            except Exception:
+                pass
+        return t.get(desc) or t.get("Flat") or next(iter(t.values()), [])
+
+    def o_visualstyle(self, o):
+        from app.interchange.dwgcodec import objects as OB
+
+        r = self.obj("VISUALSTYLE", o)
+        d = _D(o)
+        desc = str(d.get("description", "") or "")
+        r["description"] = desc
+        r["style_type"] = int(d.get("style_type", 0))
+        r["internal"] = int(d.get("internal_use_only_flag", 0))
+        props = self.vs_props(o)
+        named = {k: d.get(src) for k, src in VS_NAMED.items() if d.get(src) is not None}
+        if len(props) < 28:
+            props = [list(p) for p in self.vs_template(desc)]
+            for k, i in VS_INDEX.items():
+                if k in named and i < len(props):
+                    v = named[k]
+                    if k in ("face_mono_color",):
+                        v = ("c", int(d.get("color2", 7)), v)
+                    elif k.endswith("_color"):
+                        v = ("c", int(v), None)
+                    elif k in ("face_opacity", "face_specular"):
+                        v = abs(float(v))
+                    props[i][0] = v
+        if len(props) < 28:
+            raise ValueError("visual style has no properties")
+        if self.ver >= 2010:
+            kinds = (OB.VS_2010 if self.ver < 2013 else OB.VS_2013).split()
+            if len(props) < len(kinds):
+                tpl = self.vs_template(desc)
+                props = props + [list(p) for p in tpl[len(props):len(kinds)]]
+            out = []
+            for kind, (v, flag) in zip(kinds, props):
+                out.append({"value": self.vs_value(kind, v), "flag": int(flag)})
+            r["ext_version"] = 2
+            r["props"] = out
+            return r
+        fm = int(props[3][0])
+        for kind, name in OB.VS_OLD:
+            if name == "display_settings":
+                r[name] = int(named.get(name, 0) or 0)
+                continue
+            v = props[VS_INDEX[name]][0]
+            if name == "face_opacity":
+                v = float(v) if fm & 1 else -abs(float(v))
+            elif name == "face_specular":
+                v = float(v) if fm & 2 else -abs(float(v))
+            r[name] = self.vs_value(kind, v)
+        if self.ver >= 2007:
+            r["unknown_a"] = 0
+            r["unknown_b"] = 0
+        return r
+
+    def vs_value(self, kind, v):
+        if isinstance(v, tuple) and v[:1] == ("c",):
+            return self.vs_color(v[1], v[2]) if kind == "CMC" else int(v[1])
+        if kind == "CMC":
+            return self.vs_color(int(v))
+        if kind == "BD":
+            return float(v)
+        if kind == "T":
+            return str(v)
+        if kind == "B":
+            return 1 if int(v) else 0
+        return int(float(v))
+
+    def o_pdfdefinition(self, o, name="PDFDEFINITION"):
+        r = self.obj(name, o)
+        r["filename"] = str(o.dxf.get("filename", "") or "")
+        r["name"] = str(o.dxf.get("name", "") or "")
+        return r
+
+    def o_dwfdefinition(self, o):
+        return self.o_pdfdefinition(o, "DWFDEFINITION")
+
+    def o_dgndefinition(self, o):
+        return self.o_pdfdefinition(o, "DGNDEFINITION")
+
     def o_imagedef_reactor(self, o):
         r = self.obj("IMAGEDEF_REACTOR", o)
         r["class_version"] = int(o.dxf.get("class_version", 2))
@@ -1696,6 +3230,8 @@ class Builder:
                     r["plotstyle_flags"] = 0
                 if r.get("material_flags") == 3 and not ok(r.get("material")):
                     r["material_flags"] = 0
+        for r in live.values():
+            _drop_dangling(r, live)
         if self.placeholder not in live:
             self.placeholder = 0
         for k in list(self.nod):
@@ -1829,6 +3365,115 @@ class Builder:
                           "count": cnt, "dwgver": dv, "maint": mt, "unk1": 0, "unk2": 0})
             self.g.classmap[num] = {"dxf": nm, "cpp": cpp, "entity": ent}
         self.g.classes = {"items": items}
+
+
+PREVIEW_W, PREVIEW_H = 256, 192
+
+
+def _preview_paths(doc, limit=20000):
+    from ezdxf import path as P
+
+    out = []
+    layers = {str(x.dxf.name).upper(): abs(int(x.dxf.get("color", 7) or 7)) for x in doc.layers}
+
+    def color(e, inherited):
+        c = int(e.dxf.get("color", 256) if e.dxf.is_supported("color") else 256)
+        if c == 256:
+            c = layers.get(str(e.dxf.get("layer", "0")).upper(), 7)
+        elif c == 0:
+            c = inherited
+        return c if 1 <= c <= 255 else 7
+
+    def walk(ents, depth, inherited):
+        for e in ents:
+            if len(out) >= limit:
+                return
+            t = e.dxftype()
+            try:
+                if t in ("INSERT", "DIMENSION", "MLINE", "ACAD_TABLE") and depth < 4:
+                    walk(list(e.virtual_entities()), depth + 1, color(e, inherited))
+                    continue
+                if t == "LEADER":
+                    out.append((P.from_vertices(e.vertices), color(e, inherited)))
+                    continue
+                if t == "MULTILEADER":
+                    for ld in e.context.leaders:
+                        for ln in ld.lines:
+                            out.append((P.from_vertices(list(ln.vertices) + [ld.last_leader_point]), color(e, inherited)))
+                    continue
+                if t in ("VIEWPORT", "TEXT", "MTEXT", "ATTDEF", "ATTRIB", "POINT", "IMAGE", "WIPEOUT", "RAY", "XLINE"):
+                    continue
+                if t == "HATCH":
+                    for p in P.from_hatch(e):
+                        out.append((p, color(e, inherited)))
+                    continue
+                out.append((P.make_path(e), color(e, inherited)))
+            except Exception:
+                continue
+
+    walk(doc.modelspace(), 0, 7)
+    return out
+
+
+def preview_images(doc, ver: int) -> list:
+    from ezdxf.colors import aci2rgb
+    from app.interchange.dwgcodec import files as F
+
+    try:
+        paths = _preview_paths(doc)
+    except Exception:
+        return []
+    xs, ys = [], []
+    for p, _c in paths:
+        for v in p.control_vertices():
+            if abs(v.x) < 1e15 and abs(v.y) < 1e15:
+                xs.append(v.x)
+                ys.append(v.y)
+    if not xs:
+        return []
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = PREVIEW_W, PREVIEW_H
+    span = max(x1 - x0, y1 - y0, 1e-9)
+    scale = min((w - 8) / max(x1 - x0, span * 1e-6), (h - 8) / max(y1 - y0, span * 1e-6))
+    ox = (w - (x1 - x0) * scale) / 2
+    oy = (h - (y1 - y0) * scale) / 2
+    pix = bytearray(w * h)
+    budget = [400000]
+
+    def plot(ax, ay, bx, by, c):
+        ax, ay = int(round(ox + (ax - x0) * scale)), int(round(h - 1 - (oy + (ay - y0) * scale)))
+        bx, by = int(round(ox + (bx - x0) * scale)), int(round(h - 1 - (oy + (by - y0) * scale)))
+        dx, dy = abs(bx - ax), -abs(by - ay)
+        sx, sy = (1 if ax < bx else -1), (1 if ay < by else -1)
+        err = dx + dy
+        while budget[0] > 0:
+            budget[0] -= 1
+            if 0 <= ax < w and 0 <= ay < h:
+                pix[ay * w + ax] = c
+            if ax == bx and ay == by:
+                return
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                ax += sx
+            if e2 <= dx:
+                err += dx
+                ay += sy
+
+    tol = span / 400.0
+    for p, c in paths:
+        try:
+            pts = list(p.flattening(tol))
+        except Exception:
+            continue
+        for a, b in zip(pts, pts[1:]):
+            plot(a.x, a.y, b.x, b.y, c)
+        if budget[0] <= 0:
+            break
+    palette = [(0, 0, 0)] + [tuple(aci2rgb(i)) for i in range(1, 256)]
+    if ver >= 2013:
+        return [(6, F.png8(w, h, pix, palette))]
+    return [(2, F.bmp8(w, h, pix, palette))]
 
 
 def build(doc, ver: int) -> Graph:

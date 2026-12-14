@@ -44,6 +44,11 @@ def to_bytes(doc, version=2018) -> tuple:
     objs = encode_graph(g)
     m = doc.header.get("$MEASUREMENT", 1)
     extras = {"measurement": 1 if m == 1 else 0}
+    images = fromdoc.preview_images(doc, ver)
+    if images:
+        extras["preview_images"] = images
+    if g.acis and ver >= 2013:
+        extras["sections"] = {"AcDb:AcDsPrototype_1b": files.acds_section(g.acis)}
     data = files.write_file(ver, g.header, g.classes, objs, extras)
     return data, {"version": ver, "objects": len(objs), "skipped": dict(g.skipped)}
 
