@@ -262,20 +262,24 @@ def element_solid(h: dict, e: dict, ext: dict, hosted: dict):
     if k == "roof":
         return _roof(h, e)
     if k in ("column", "beam"):
-        from app.building import steel
+        from app.building import detailing, steel
 
+        ca, cb = detailing.cut_axis(h, e)
         if k == "column":
-            top = M.top_z(h, e, e["height"])
-            body = _profile_section(e["profile"]).rotate(e["rotation"]).extrude(top - z).translate([e["at"][0], e["at"][1], z])
+            body = _profile_section(e["profile"]).rotate(e["rotation"]).extrude(float(cb[2] - ca[2])).translate([e["at"][0], e["at"][1], float(ca[2])])
         else:
             a, t, side, up = steel.frame(h, e)
-            L = float(np.linalg.norm(np.subtract(*steel.axis(h, e)[::-1])))
+            L = float(np.linalg.norm(cb - ca))
             m = np.eye(4)
-            m[0:3, 0], m[0:3, 1], m[0:3, 2], m[0:3, 3] = side, up, t, a
+            m[0:3, 0], m[0:3, 1], m[0:3, 2], m[0:3, 3] = side, up, t, ca
             body = _profile_section(e["profile"]).extrude(L).transform(m[0:3, :])
         hl = steel.holes(h).get(e["id"]) if any(c["kind"] == "connection" for c in h["elements"].values()) else None
         if hl:
             cut = steel.hole_cutters(h, e, hl)
+            if cut is not None:
+                body = body - cut
+        if e.get("cuts"):
+            cut = detailing.cutters(h, e)
             if cut is not None:
                 body = body - cut
         return body

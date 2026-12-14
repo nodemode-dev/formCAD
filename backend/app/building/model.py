@@ -256,6 +256,9 @@ def normalise(h: dict, raw: dict) -> dict:
         e["rotation"] = num(raw.get("rotation", 0.0), "rotation", -360, 360)
         e["material"] = str(raw.get("material") or ("Steel" if e["profile"].get("name") else "Concrete"))[:60]
         e["grade"] = str(raw.get("grade") or "S355")[:20]
+        from app.building import detailing
+
+        e["cuts"] = detailing.norm_cuts(raw.get("cuts"))
     elif kind == "beam":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
         e["z"] = num(raw.get("z", storey(h, e["storey"])["height"]), "z")
@@ -263,6 +266,9 @@ def normalise(h: dict, raw: dict) -> dict:
         e["profile"] = _profile(raw.get("profile") or {"kind": "rect", "w": 200, "d": 400})
         e["material"] = str(raw.get("material") or "Steel")[:60]
         e["grade"] = str(raw.get("grade") or "S355")[:20]
+        from app.building import detailing
+
+        e["cuts"] = detailing.norm_cuts(raw.get("cuts"))
     elif kind == "stair":
         e["start"] = pt(raw.get("start"), "start")
         e["direction"] = num(raw.get("direction", 0.0), "direction", -360, 360)
