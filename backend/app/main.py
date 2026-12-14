@@ -72,6 +72,7 @@ ROUTERS = [
     ("app.routers.perform", "/api"),
     ("app.routers.systems", "/api"),
     ("app.routers.structure", "/api"),
+    ("app.routers.visualizer", "/api"),
     ("app.routers.pmi", "/api/docs"),
     ("app.routers.vault", "/api/vault"),
     ("app.routers.vaultdoc", "/api/docs"),

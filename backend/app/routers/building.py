@@ -314,3 +314,37 @@ def check(doc_id: str) -> dict:
         return {"problems": problems, "elements": len(h["elements"])}
 
     return read(doc_id, run)
+
+
+def _vec3(v, what: str) -> list:
+    if not isinstance(v, list) or len(v) != 3:
+        raise BuildingError("A fly-through camera's %s is three numbers." % what)
+    return [M.num(x, what) for x in v]
+
+
+@router.get("/docs/{doc_id}/building/flythrough")
+def flythrough(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: {"keys": h.get("flythrough") or []})
+
+
+@router.put("/docs/{doc_id}/building/flythrough")
+def set_flythrough(doc_id: str, body: Body) -> dict:
+    raw = (body.model_extra or {}).get("keys") or []
+
+    def run(h, d):
+        if not isinstance(raw, list) or len(raw) > 200:
+            raise BuildingError("A fly-through holds up to 200 views.")
+        keys = []
+        for k in raw:
+            cam = (k or {}).get("camera") or {}
+            proj = str(cam.get("projection") or "perspective")
+            if proj not in ("perspective", "parallel"):
+                raise BuildingError("A fly-through camera is perspective or parallel.")
+            keys.append({"at": M.num(k.get("at", 0.0), "time", 0.0, 3600.0), "camera": {"position": _vec3(cam.get("position"), "position"), "target": _vec3(cam.get("target"), "target"),
+                         "up": _vec3(cam.get("up") or [0.0, 0.0, 1.0], "up"), "projection": proj, "fov": M.num(cam.get("fov", 45.0), "field of view", 5.0, 120.0),
+                         "height": M.num(cam.get("height", 1.0), "view height", 0.0, 1e9)}})
+        keys.sort(key=lambda k: k["at"])
+        h["flythrough"] = keys
+        return {"keys": keys}
+
+    return edit(doc_id, "BFLYTHROUGH", run)

@@ -5,6 +5,7 @@ import os
 import uuid
 from typing import Any, Optional
 
+import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
@@ -274,12 +275,26 @@ def _native(doc, h: dict, mode: str, storey: str, kinds: str, upto: int = 0):
     return key, arrays, h["origin"] or [0.0, 0.0, 0.0]
 
 
+def _explode(arrays: dict, hb: dict, gap: float) -> dict:
+    if gap <= 0 or not len(arrays["tris"]):
+        return arrays
+    order = {s["id"]: i for i, s in enumerate(sorted(hb["storeys"], key=lambda s: s["elevation"]))}
+    v = arrays["verts"].astype(np.float64).copy()
+    t0 = list(arrays["tstart"]) + [len(arrays["tris"])]
+    for k, guid in enumerate(arrays["guids"]):
+        e = hb["elements"].get(str(guid))
+        lift = order.get(e["storey"], 0) * gap if e else 0.0
+        if lift:
+            v[np.unique(arrays["tris"][t0[k]:t0[k + 1]])] += (0.0, 0.0, lift)
+    return {**arrays, "verts": v}
+
+
 @router.get("/docs/{doc_id}/bim/models/{mid}/mesh")
-def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0) -> Response:
+def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> Response:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
             _key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
-            return federation.encode(arrays, origin)
+            return federation.encode(_explode(arrays, bmodel.header(doc.drawing), min(max(explode, 0.0), 1e5)), origin)
         if mid == "S":
             from app.routers import site as rsite
 
@@ -306,10 +321,14 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/elements")
-def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0) -> dict:
+def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> dict:
     def run(h, doc):
         if mid == bservice.MODEL_ID:
             key, arrays, origin = _native(doc, h, mode, storey, kinds, upto)
+            gap = min(max(explode, 0.0), 1e5)
+            if gap > 0:
+                arrays = _explode(arrays, bmodel.header(doc.drawing), gap)
+                key = "%s-x%g" % (key, gap)
             return {"model": mid, "key": key, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, origin)}
         if mid == "S":
             from app.routers import site as rsite
