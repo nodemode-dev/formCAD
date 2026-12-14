@@ -63,6 +63,8 @@ def script_command(script: Path) -> list[str] | None:
 
 def resolve() -> tuple[list[str], str, str] | None:
     raw = os.environ.get("FORMCAD_KERNEL", "").strip()
+    if raw.startswith("inprocess:"):
+        return [raw], raw.split(":", 1)[1], "browser"
     if raw:
         path = Path(raw).expanduser()
         if path.suffix == ".py" and path.is_file():
@@ -198,7 +200,12 @@ def probe(force: bool = False) -> dict | None:
         info = None
         for attempt in range(2 if died else 1):
             try:
-                worker = Worker(_found[0])
+                if _found[2] == "browser":
+                    from app.web.kernel_inproc import InProcess
+
+                    worker = InProcess(_found[0])
+                else:
+                    worker = Worker(_found[0])
                 info = worker.call("hello", timeout=HELLO_TIMEOUT)
                 break
             except (OSError, KernelError) as err:
