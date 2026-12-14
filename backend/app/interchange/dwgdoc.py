@@ -1,0 +1,266 @@
+import collections
+import math
+
+import ezdxf
+
+from app.interchange import dwgread
+
+DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
+         "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH"}
+PARTS = {"VERTEX_2D", "VERTEX_3D", "SEQEND", "ATTRIB", "BLOCK", "ENDBLK"}
+NOT_YET = {"POLYFACE", "POLYMESH", "LEADER", "TOLERANCE", "MLINE", "REGION", "3DSOLID", "BODY", "SHAPE", "OLEFRAME"}
+DXFVER = {2000: "R2000", 2004: "R2004", 2010: "R2010", 2013: "R2013", 2018: "R2018"}
+
+
+def _attrs(o, layers: dict) -> dict:
+    a = {"layer": layers.get(o.layer, "0")}
+    col = o.color
+    if "true" in col:
+        a["true_color"] = col["true"]
+    aci = col.get("aci", 256)
+    if 0 <= aci <= 257 and aci != 256:
+        a["color"] = aci
+    if o.invisible:
+        a["invisible"] = 1
+    return a
+
+
+def _unique(name: str, used: set) -> str:
+    base = name or "BLOCK"
+    if base not in used:
+        used.add(base)
+        return base
+    k = 1
+    while "%s%d" % (base, k) in used:
+        k += 1
+    used.add("%s%d" % (base, k))
+    return "%s%d" % (base, k)
+
+
+def build(info: dict):
+    objs = info["objects"]
+    doc = ezdxf.new(DXFVER.get(info["version"], "R2018"), setup=False)
+    m = info.get("measurement")
+    doc.header["$MEASUREMENT"] = 1 if m == 1 else 0
+    doc.header["$INSUNITS"] = {0: 1, 1: 4}.get(m, 0)
+    layers = {}
+    for h, o in sorted(objs.items()):
+        if o.name != "LAYER" or "name" not in o.fields:
+            continue
+        name = o.fields["name"] or "0"
+        layers[h] = name
+        col = o.fields.get("color") or {"aci": 7}
+        aci = col.get("aci", 7)
+        aci = aci if 1 <= aci <= 255 else 7
+        if name in doc.layers:
+            lay = doc.layers.get(name)
+        else:
+            lay = doc.layers.add(name)
+        lay.dxf.color = -aci if o.fields.get("off") else aci
+        if "true" in col:
+            lay.dxf.true_color = col["true"]
+        if o.fields.get("frozen"):
+            lay.freeze()
+        if o.fields.get("locked"):
+            lay.lock()
+    ctrl = next((o for o in objs.values() if o.name == "BLOCK_CONTROL" and "model" in o.fields), None)
+    model_h = ctrl.fields["model"] if ctrl else 0
+    paper_h = ctrl.fields["paper"] if ctrl else 0
+    headers = {h: o for h, o in objs.items() if o.name == "BLOCK_HEADER" and "name" in o.fields}
+    for h, o in headers.items():
+        low = o.fields["name"].lower()
+        if not model_h and low == "*model_space":
+            model_h = h
+        if not paper_h and low == "*paper_space":
+            paper_h = h
+    used = {"*Model_Space", "*Paper_Space"}
+    spaces = {model_h: doc.modelspace(), paper_h: doc.paperspace()}
+    names = {}
+    skipped = collections.Counter()
+    layouts = 0
+    for h, o in sorted(headers.items()):
+        if h in spaces:
+            continue
+        nm = o.fields["name"]
+        if nm.lower().startswith("*paper_space"):
+            layouts += 1
+            lay = doc.layouts.new(_unique("Layout%d" % (layouts + 1), set(doc.layouts.names())))
+            spaces[h] = lay
+            continue
+        if o.fields.get("xref"):
+            skipped["external reference " + nm] += 1
+        safe = _unique(nm if not nm.startswith("*") else "*" + nm[1:2].upper() + str(h), used)
+        names[h] = safe
+        spaces[h] = doc.blocks.new(safe, base_point=o.fields.get("base", (0, 0, 0)))
+    owned = collections.defaultdict(list)
+    for h, o in sorted(objs.items()):
+        if o.name in DRAWN or o.name in PARTS:
+            owned[o.owner].append(o)
+    placed = 0
+    class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
+    for h, o in sorted(objs.items()):
+        if o.name not in DRAWN:
+            if o.name in NOT_YET or o.name in class_entities:
+                skipped[o.name] += 1
+            continue
+        if o.fields.get("broken"):
+            skipped[o.name + " (unreadable)"] += 1
+            continue
+        if o.entmode == 2:
+            space = spaces.get(model_h)
+        elif o.entmode == 1:
+            space = spaces.get(paper_h)
+        else:
+            space = spaces.get(o.owner)
+        if space is None:
+            continue
+        try:
+            if _add(space, o, layers, names, owned):
+                placed += 1
+        except (ValueError, TypeError, ezdxf.DXFError) as err:
+            skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
+    return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names)}
+
+
+def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
+    f = o.fields
+    a = _attrs(o, layers)
+    n = o.name
+    if n == "LINE":
+        space.add_line(f["start"], f["end"], dxfattribs={**a, "extrusion": f["extrusion"]})
+    elif n == "CIRCLE":
+        space.add_circle(f["center"], f["radius"], dxfattribs={**a, "extrusion": f["extrusion"]})
+    elif n == "ARC":
+        space.add_arc(f["center"], f["radius"], f["start"], f["end"], dxfattribs={**a, "extrusion": f["extrusion"]})
+    elif n == "POINT":
+        space.add_point(f["location"], dxfattribs={**a, "extrusion": f["extrusion"]})
+    elif n == "TEXT":
+        space.add_text(f["text"], dxfattribs={**a, **_text_attrs(f)})
+    elif n == "ATTDEF":
+        if not f.get("tag") and not f.get("multiline"):
+            return False
+        space.add_attdef(f.get("tag") or "ATTRIBUTE", text=f["text"], dxfattribs={**a, **_text_attrs(f), "prompt": f.get("prompt", "")})
+    elif n == "MTEXT":
+        x = f["xdir"]
+        space.add_mtext(f["text"].replace("\r\n", "\\P").replace("\n", "\\P"), dxfattribs={**a, "insert": f["insert"], "char_height": f["height"] or 1.0,
+                        "width": f["width"], "attachment_point": f["attach"] if 1 <= f["attach"] <= 9 else 1, "text_direction": x, "extrusion": f["extrusion"]})
+    elif n in ("INSERT", "MINSERT"):
+        name = names.get(f.get("block"))
+        if not name:
+            return False
+        sx, sy, sz = f["scale"]
+        ins = space.add_blockref(name, f["insert"], dxfattribs={**a, "xscale": sx, "yscale": sy, "zscale": sz, "rotation": f["rotation"], "extrusion": f["extrusion"]})
+        if n == "MINSERT":
+            ins.dxf.column_count = max(1, f.get("cols", 1))
+            ins.dxf.row_count = max(1, f.get("rows", 1))
+            ins.dxf.column_spacing = f.get("colsp", 0.0)
+            ins.dxf.row_spacing = f.get("rowsp", 0.0)
+        for at in owned.get(o.handle, []):
+            if at.name == "ATTRIB" and not at.fields.get("broken") and (at.fields.get("tag") or at.fields.get("multiline")):
+                ins.add_attrib(at.fields.get("tag") or "ATTRIBUTE", at.fields["text"], at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
+    elif n == "LWPOLYLINE":
+        pts = f["points"]
+        bul = f["bulges"] + [0.0] * (len(pts) - len(f["bulges"]))
+        wid = f["widths"] + [(f["constwidth"], f["constwidth"])] * (len(pts) - len(f["widths"]))
+        rows = [(p[0], p[1], w[0], w[1], b) for p, w, b in zip(pts, wid, bul)]
+        if not rows:
+            return False
+        space.add_lwpolyline(rows, format="xyseb", close=f["closed"], dxfattribs={**a, "elevation": f["elevation"], "extrusion": f["extrusion"]})
+    elif n == "POLYLINE_2D":
+        vs = [v for v in owned.get(o.handle, []) if v.name == "VERTEX_2D" and not v.fields.get("broken")]
+        if not vs:
+            return False
+        z = f["elevation"]
+        pl = space.add_polyline2d([], dxfattribs={**a, "elevation": (0, 0, z), "extrusion": f["extrusion"]}, close=bool(f["flags"] & 1))
+        pl.append_formatted_vertices([(v.fields["point"][0], v.fields["point"][1], v.fields["sw"], v.fields["ew"], v.fields["bulge"]) for v in vs], format="xyseb")
+    elif n == "POLYLINE_3D":
+        vs = [v for v in owned.get(o.handle, []) if v.name == "VERTEX_3D" and not v.fields.get("broken")]
+        if not vs:
+            return False
+        space.add_polyline3d([v.fields["point"] for v in vs], dxfattribs=a, close=bool(f["flags"] & 1))
+    elif n == "ELLIPSE":
+        ratio = min(max(f["ratio"], 1e-6), 1.0)
+        space.add_ellipse(f["center"], f["major"], ratio, f["start"], f["end"], dxfattribs={**a, "extrusion": f["extrusion"]})
+    elif n in ("SOLID", "TRACE"):
+        p = f["points"]
+        (space.add_solid if n == "SOLID" else space.add_trace)([p[0], p[1], p[2], p[3]], dxfattribs={**a, "extrusion": f["extrusion"]})
+    elif n == "3DFACE":
+        space.add_3dface(f["points"], dxfattribs={**a, "invisible_edges": f.get("invis", 0)})
+    elif n == "SPLINE":
+        if f["control"]:
+            sp = space.add_spline(dxfattribs={**a, "degree": f["degree"]})
+            sp.control_points = f["control"]
+            sp.knots = f["knots"]
+            if f["weights"]:
+                sp.weights = f["weights"]
+            sp.closed = f["closed"]
+        elif len(f["fit"]) >= 2:
+            sp = space.add_spline(f["fit"], dxfattribs={**a, "degree": f["degree"] or 3})
+            if "start_tangent" in f and any(f["start_tangent"]):
+                sp.dxf.start_tangent = f["start_tangent"]
+            if "end_tangent" in f and any(f["end_tangent"]):
+                sp.dxf.end_tangent = f["end_tangent"]
+        else:
+            return False
+    elif n == "HATCH":
+        _hatch(space, f, a)
+    elif n in ("RAY", "XLINE"):
+        (space.add_ray if n == "RAY" else space.add_xline)(f["start"], f["vector"], dxfattribs=a)
+    elif n == "DIMENSION":
+        name = names.get(f.get("block"))
+        if not name:
+            return False
+        space.add_blockref(name, (0, 0, 0), dxfattribs=a)
+    else:
+        return False
+    return True
+
+
+def _hatch(space, f: dict, a: dict) -> None:
+    h =space.add_hatch(dxfattribs={**a, "elevation": (0, 0, f["elevation"]), "extrusion": f["extrusion"], "hatch_style": f["style"] if 0 <= f["style"] <= 2 else 0})
+    for p in f["paths"]:
+        if "poly" in p:
+            h.paths.add_polyline_path(p["poly"], is_closed=p["closed"], flags=p["flag"])
+            continue
+        ep = h.paths.add_edge_path(flags=p["flag"])
+        for e in p["edges"]:
+            if e[0] == "line":
+                ep.add_line(e[1], e[2])
+            elif e[0] == "arc":
+                ep.add_arc(e[1], e[2], math.degrees(e[3]), math.degrees(e[4]), e[5])
+            elif e[0] == "ellipse":
+                ep.add_ellipse(e[1], e[2], e[3], math.degrees(e[4]), math.degrees(e[5]), e[6])
+            elif e[0] == "spline":
+                ep.add_spline(control_points=e[5], knot_values=e[4], weights=e[6] or None, degree=e[1], periodic=int(e[3]))
+    pat = f["pattern"]
+    if f["solid"]:
+        h.set_solid_fill(color=a.get("color", 256) if a.get("color", 256) != 256 else 256, style=f["style"] if 0 <= f["style"] <= 2 else 0)
+    else:
+        lines = [(math.degrees(ang), base, off, dashes) for ang, base, off, dashes in pat.get("lines", [])]
+        h.dxf.solid_fill = 0
+        h.dxf.pattern_name = f["pattern_name"] or "USER"
+        h.dxf.pattern_type = f["ptype"] if 0 <= f["ptype"] <= 2 else 1
+        h.dxf.pattern_angle = math.degrees(pat.get("angle", 0.0))
+        h.dxf.pattern_scale = pat.get("scale", 1.0) or 1.0
+        h.dxf.pattern_double = int(pat.get("double", False))
+        if lines:
+            h.set_pattern_definition(lines)
+
+
+def _text_attrs(f: dict) -> dict:
+    out = {"insert": f["insert"], "height": f["height"] or 1.0, "rotation": f["rotation"], "width": f["width"] or 1.0, "oblique": f["oblique"],
+           "halign": f["halign"] if 0 <= f["halign"] <= 5 else 0, "valign": f["valign"] if 0 <= f["valign"] <= 3 else 0, "extrusion": f["extrusion"]}
+    if out["halign"] or out["valign"]:
+        out["align_point"] = f["align"]
+    if f.get("gen"):
+        out["text_generation_flag"] = f["gen"]
+    return out
+
+
+def to_dxf(path: str, out: str) -> dict:
+    info = dwgread.read(path)
+    doc, stats = build(info)
+    doc.saveas(out)
+    stats["version"] = info["version"]
+    stats["unreadable"] = info["unreadable"]
+    return stats

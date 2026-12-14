@@ -1,0 +1,1025 @@
+import math
+import struct
+
+from app.interchange.errors import InterchangeError
+
+VERSIONS = {b"AC1015": 2000, b"AC1018": 2004, b"AC1021": 2007, b"AC1024": 2010, b"AC1027": 2013, b"AC1032": 2018}
+READS = (2000, 2004, 2010, 2013, 2018)
+OBJECTS_MAX = 2_000_000
+
+
+class DwgUnsupported(InterchangeError):
+    def __init__(self, message: str):
+        super().__init__(message, "dwgnative")
+
+
+class Bits:
+    def __init__(self, data, bit: int = 0, end: int | None = None, ver: int = 2000):
+        self.d = data
+        self.p = bit
+        self.end = len(data) * 8 if end is None else end
+        self.ver = ver
+        self.text = None
+
+    def b(self) -> int:
+        if self.p >= self.end:
+            raise IndexError("read past the end of the object")
+        v = (self.d[self.p >> 3] >> (7 - (self.p & 7))) & 1
+        self.p += 1
+        return v
+
+    def bits(self, n: int) -> int:
+        v = 0
+        for _ in range(n):
+            v = (v << 1) | self.b()
+        return v
+
+    def rc(self) -> int:
+        if not self.p & 7:
+            if self.p + 8 > self.end:
+                raise IndexError("read past the end of the object")
+            v = self.d[self.p >> 3]
+            self.p += 8
+            return v
+        return self.bits(8)
+
+    def raw(self, n: int) -> bytes:
+        if not self.p & 7:
+            if self.p + 8 * n > self.end:
+                raise IndexError("read past the end of the object")
+            s = bytes(self.d[self.p >> 3:(self.p >> 3) + n])
+            self.p += 8 * n
+            return s
+        return bytes(self.rc() for _ in range(n))
+
+    def rs(self) -> int:
+        return struct.unpack("<h", self.raw(2))[0]
+
+    def rl(self) -> int:
+        return struct.unpack("<i", self.raw(4))[0]
+
+    def rd(self) -> float:
+        return struct.unpack("<d", self.raw(8))[0]
+
+    def bb(self) -> int:
+        return self.bits(2)
+
+    def b3(self) -> int:
+        v = 0
+        for _ in range(3):
+            bit = self.b()
+            v = (v << 1) | bit
+            if not bit:
+                break
+        return v
+
+    def bs(self) -> int:
+        c = self.bb()
+        return self.rs() if c == 0 else self.rc() if c == 1 else 0 if c == 2 else 256
+
+    def bl(self) -> int:
+        c = self.bb()
+        return self.rl() if c == 0 else self.rc() if c == 1 else 0
+
+    def bll(self) -> int:
+        n = self.b3()
+        return int.from_bytes(self.raw(n), "little") if n else 0
+
+    def bd(self) -> float:
+        c = self.bb()
+        return self.rd() if c == 0 else 1.0 if c == 1 else 0.0
+
+    def dd(self, default: float) -> float:
+        c = self.bb()
+        if c == 0:
+            return default
+        if c == 3:
+            return self.rd()
+        raw = bytearray(struct.pack("<d", default))
+        if c == 1:
+            raw[0:4] = self.raw(4)
+        else:
+            raw[4:6] = self.raw(2)
+            raw[0:4] = self.raw(4)
+        return struct.unpack("<d", bytes(raw))[0]
+
+    def p2(self) -> tuple:
+        return (self.rd(), self.rd())
+
+    def b3d(self) -> tuple:
+        return (self.bd(), self.bd(), self.bd())
+
+    def be(self) -> tuple:
+        if self.ver >= 2000 and self.b():
+            return (0.0, 0.0, 1.0)
+        return self.b3d()
+
+    def bt(self) -> float:
+        if self.ver >= 2000 and self.b():
+            return 0.0
+        return self.bd()
+
+    def ot(self) -> int:
+        if self.ver < 2010:
+            return self.bs()
+        c = self.bb()
+        if c == 0:
+            return self.rc()
+        if c == 1:
+            return self.rc() + 0x1F0
+        return struct.unpack("<H", self.raw(2))[0]
+
+    def h(self, ref: int = 0) -> int:
+        code = self.bits(4)
+        n = self.bits(4)
+        off = int.from_bytes(self.raw(n), "big") if n else 0
+        if code == 6:
+            return ref + 1
+        if code == 8:
+            return ref - 1
+        if code == 0xA:
+            return ref + off
+        if code == 0xC:
+            return ref - off
+        return off
+
+    def tv(self) -> str:
+        if self.text is not None:
+            return self.text.tu()
+        n = self.bs()
+        return self.raw(max(0, n)).split(b"\0", 1)[0].decode("cp1252", "replace") if n > 0 else ""
+
+    def tu(self) -> str:
+        n = self.bs()
+        return self.raw(2 * max(0, n)).decode("utf-16-le", "replace").split("\0", 1)[0] if n > 0 else ""
+
+    def cmc(self) -> dict:
+        idx = self.bs()
+        if self.ver < 2004:
+            return {"aci": idx}
+        rgb = self.bl() & 0xFFFFFFFF
+        flag = self.rc()
+        out = {"aci": idx}
+        kind = rgb >> 24
+        if kind == 0xC3:
+            out["aci"] = rgb & 0xFF
+        elif kind == 0xC2:
+            out["true"] = rgb & 0xFFFFFF
+        elif kind == 0xC1:
+            out["aci"] = 0
+        elif kind == 0xC0:
+            out["aci"] = 256
+        if flag & 1:
+            self.tv()
+        if flag & 2:
+            self.tv()
+        return out
+
+    def enc(self) -> dict:
+        v = self.bs()
+        if self.ver < 2004:
+            return {"aci": v}
+        out = {"aci": v & 0x1FF, "book": bool(v & 0x4000)}
+        if v & 0x8000 and not v & 0x4000:
+            rgb = self.bl() & 0xFFFFFFFF
+            kind = rgb >> 24
+            if kind == 0xC3:
+                out["aci"] = rgb & 0xFF
+            elif kind == 0xC0:
+                out["aci"] = 256
+            elif kind == 0xC1:
+                out["aci"] = 0
+            elif kind == 0xC2:
+                out["true"] = rgb & 0xFFFFFF
+        if v & 0x2000:
+            self.bl()
+        return out
+
+
+def modular_char(buf, pos: int, signed: bool = True) -> tuple:
+    v = 0
+    shift = 0
+    while True:
+        b = buf[pos]
+        pos += 1
+        if b & 0x80:
+            v |= (b & 0x7F) << shift
+            shift += 7
+            continue
+        if signed and b & 0x40:
+            v |= (b & 0x3F) << shift
+            return -v, pos
+        v |= (b & 0x7F) << shift
+        return v, pos
+
+
+def modular_short(buf, pos: int) -> tuple:
+    v = 0
+    shift = 0
+    while True:
+        s = buf[pos] | (buf[pos + 1] << 8)
+        pos += 2
+        if s & 0x8000:
+            v |= (s & 0x7FFF) << shift
+            shift += 15
+            continue
+        return v | (s << shift), pos
+
+
+def magic(n: int) -> bytes:
+    seed = 1
+    out = bytearray()
+    for _ in range(n):
+        seed = (seed * 0x343FD + 0x269EC3) & 0xFFFFFFFF
+        out.append((seed >> 16) & 0xFF)
+    return bytes(out)
+
+
+def decompress(src: bytes, size: int) -> bytes:
+    out = bytearray()
+    i = 0
+    n = len(src)
+
+    def literal_length() -> int:
+        nonlocal i
+        b = src[i]
+        if b & 0xF0:
+            return 0
+        i += 1
+        if b:
+            return b + 3
+        total = 0x0F
+        while True:
+            b = src[i]
+            i += 1
+            if b:
+                return total + b + 3
+            total += 0xFF
+
+    def long_offset() -> int:
+        nonlocal i
+        b = src[i]
+        i += 1
+        if b:
+            return b
+        total = 0xFF
+        while True:
+            b = src[i]
+            i += 1
+            if b:
+                return total + b
+            total += 0xFF
+
+    def two_byte() -> tuple:
+        nonlocal i
+        first = src[i]
+        off = (first >> 2) | (src[i + 1] << 6)
+        i += 2
+        return off, first & 3
+
+    lit = literal_length()
+    out += src[i:i + lit]
+    i += lit
+    while i < n and len(out) < size:
+        op = src[i]
+        i += 1
+        if op == 0x11:
+            break
+        if op < 0x10:
+            raise DwgUnsupported("A compressed DWG section is damaged.")
+        if op == 0x10:
+            count = long_offset() + 9
+            off, lit = two_byte()
+            off += 0x3FFF
+        elif op < 0x20:
+            count = (op & 0x0F) + 2
+            off, lit = two_byte()
+            off += 0x3FFF
+        elif op == 0x20:
+            count = long_offset() + 0x21
+            off, lit = two_byte()
+        elif op < 0x40:
+            count = op - 0x1E
+            off, lit = two_byte()
+        else:
+            count = ((op & 0xF0) >> 4) - 1
+            op2 = src[i]
+            i += 1
+            off = (op2 << 2) | ((op & 0x0C) >> 2)
+            lit = op & 3
+        if lit == 0 and op < 0x40 or (op >= 0x40 and (op & 3) == 0):
+            lit = literal_length()
+        start = len(out) - off - 1
+        if start < 0 or len(out) + count > size + 0x10000:
+            raise DwgUnsupported("A compressed DWG section is damaged.")
+        for k in range(count):
+            out.append(out[start + k])
+        out += src[i:i + lit]
+        i += lit
+    return bytes(out[:size])
+
+
+class Container:
+    def __init__(self, raw: bytes):
+        self.raw = raw
+        tag = raw[:6]
+        if tag not in VERSIONS:
+            if tag[:2] == b"AC" and tag[2:6].isdigit():
+                raise DwgUnsupported("This DWG is version %s, which the built-in reader does not open." % tag.decode("ascii", "replace"))
+            raise InterchangeError("This is not a DWG file.", "notdwg")
+        self.ver = VERSIONS[tag]
+        if self.ver not in READS:
+            raise DwgUnsupported("DWG 2007 files are not opened by the built-in reader yet.")
+        self.maint = raw[0x0B]
+        self.codepage = struct.unpack_from("<H", raw, 0x13)[0]
+        if self.ver == 2000:
+            self._r2000()
+        else:
+            self._r2004()
+
+    def _r2000(self) -> None:
+        raw = self.raw
+        n = struct.unpack_from("<i", raw, 0x15)[0]
+        rec = {}
+        for k in range(min(n, 8)):
+            num, seek, size = struct.unpack_from("<Bii", raw, 0x19 + 9 * k)
+            rec[num] = (seek, size)
+        self.objects = raw
+        self.base = 0
+        self.template = raw[rec[4][0]:rec[4][0] + rec[4][1]] if 4 in rec and 0 < rec[4][1] < 4096 else b""
+        seek, size = rec[1]
+        self.classes = raw[seek + 16:seek + size]
+        seek, size = rec[2]
+        self.handles = raw[seek:seek + size]
+
+    def _r2004(self) -> None:
+        raw = self.raw
+        hdr = bytes(a ^ b for a, b in zip(raw[0x80:0x80 + 0x6C], magic(0x6C)))
+        if not hdr.startswith(b"AcFssFcAJMB"):
+            raise DwgUnsupported("The DWG file header could not be decoded.")
+        map_addr = struct.unpack_from("<Q", hdr, 0x54)[0] + 0x100
+        map_id = struct.unpack_from("<I", hdr, 0x5C)[0]
+        pages = self._system(map_addr)
+        addr = 0x100
+        where = {}
+        p = 0
+        while p + 8 <= len(pages):
+            num, size = struct.unpack_from("<ii", pages, p)
+            p += 8
+            if num < 0:
+                p += 16
+            else:
+                where[num] = addr
+            addr += size
+        smap = self._system(where[map_id])
+        count = struct.unpack_from("<I", smap, 0)[0]
+        p = 20
+        self.sections = {}
+        for _ in range(count):
+            size, npages, maxsize, _u, comp, sid, enc = struct.unpack_from("<QIIIIII", smap, p)
+            name = smap[p + 32:p + 96].split(b"\0", 1)[0].decode("ascii", "replace")
+            p += 96
+            refs = []
+            for _ in range(npages):
+                pnum, dsize, start = struct.unpack_from("<IIQ", smap, p)
+                p += 16
+                refs.append((pnum, dsize, start))
+            self.sections[name] = (size, maxsize, comp, enc, refs)
+        self.where = where
+        self.objects = self.section("AcDb:AcDbObjects")
+        self.base = 0
+        self.classes = self.section("AcDb:Classes")
+        self.handles = self.section("AcDb:Handles")
+        self.template = self.section("AcDb:Template") if "AcDb:Template" in self.sections else b""
+
+    def measurement(self) -> int | None:
+        t = self.template
+        if len(t) < 4:
+            return None
+        n = struct.unpack_from("<H", t, 0)[0]
+        if 2 + n + 2 > len(t):
+            return None
+        m = struct.unpack_from("<H", t, 2 + n)[0]
+        return m if m in (0, 1) else None
+
+    def _system(self, addr: int) -> bytes:
+        kind, dsize, csize, ctype, _sum = struct.unpack_from("<IIIII", self.raw, addr)
+        data = self.raw[addr + 20:addr + 20 + csize]
+        return decompress(data, dsize) if ctype == 2 else data[:dsize]
+
+    def section(self, name: str) -> bytes:
+        if name not in self.sections:
+            raise DwgUnsupported("The DWG file has no %s section." % name)
+        size, maxsize, comp, enc, refs = self.sections[name]
+        if enc == 1:
+            raise DwgUnsupported("This DWG is password protected.")
+        out = bytearray(size)
+        for pnum, dsize, start in refs:
+            addr = self.where[pnum]
+            mask = (0x4164536B ^ addr) & 0xFFFFFFFF
+            head = bytes(b ^ ((mask >> (8 * (k & 3))) & 0xFF) for k, b in enumerate(self.raw[addr:addr + 32]))
+            plen = struct.unpack_from("<I", head, 8)[0]
+            body = self.raw[addr + 32:addr + 32 + plen]
+            chunk = decompress(body, maxsize) if comp == 2 else body[:maxsize]
+            take = min(maxsize, size - start)
+            out[start:start + take] = chunk[:take]
+        return bytes(out)
+
+
+def object_map(buf: bytes) -> list:
+    out = []
+    pos = 0
+    while pos + 2 <= len(buf):
+        size = (buf[pos] << 8) | buf[pos + 1]
+        if size <= 2:
+            break
+        end = pos + size
+        q = pos + 2
+        last_h = 0
+        last_loc = 0
+        while q < end:
+            dh, q = modular_char(buf, q, False)
+            dl, q = modular_char(buf, q, True)
+            last_h += dh
+            last_loc += dl
+            out.append((last_h, last_loc))
+        pos = end + 2
+    return out
+
+
+def read_classes(c: Container) -> dict:
+    buf = c.classes
+    ver = c.ver
+    out = {}
+    try:
+        start = 0
+        if ver >= 2004:
+            start = 16
+        size = struct.unpack_from("<i", buf, start)[0]
+        start += 4
+        if ver >= 2010 and c.maint > 3 or ver >= 2018:
+            start += 4
+        if ver >= 2007:
+            bitsize = struct.unpack_from("<i", buf, start)[0]
+            r = Bits(buf, (start + 4) * 8, start * 8 + bitsize, ver)
+            text_end = start * 8 + bitsize - 1
+            r.text = _string_stream(buf, text_end, ver)
+            r.bs()
+            r.rc()
+            r.rc()
+            r.b()
+        else:
+            r = Bits(buf, start * 8, (start + size) * 8, ver)
+            if ver >= 2004:
+                r.bs()
+                r.rc()
+                r.rc()
+                r.b()
+        limit = r.end - 8
+        while r.p < limit:
+            num = r.bs()
+            r.bs()
+            r.tv()
+            cpp = r.tv()
+            dxf = r.tv()
+            r.b()
+            item = r.bs()
+            if ver >= 2004:
+                for _ in range(5):
+                    r.bl()
+            if num < 500 or not dxf:
+                break
+            out[num] = {"dxf": dxf, "cpp": cpp, "entity": item == 0x1F2}
+    except (IndexError, struct.error):
+        pass
+    return out
+
+
+def _string_stream(buf, endbit: int, ver: int):
+    r = Bits(buf, 0, None, ver)
+    r.p = endbit
+    if not r.b():
+        return None
+    p = endbit - 16
+    r.p = p
+    size = struct.unpack("<H", r.raw(2))[0]
+    if size & 0x8000:
+        p -= 16
+        r.p = p
+        hi = struct.unpack("<H", r.raw(2))[0]
+        size = (size & 0x7FFF) | (hi << 15)
+    start = p - size
+    s = Bits(buf, start, p, ver)
+    return s
+
+
+FIXED = {1: "TEXT", 2: "ATTRIB", 3: "ATTDEF", 4: "BLOCK", 5: "ENDBLK", 6: "SEQEND", 7: "INSERT", 8: "MINSERT", 10: "VERTEX_2D", 11: "VERTEX_3D",
+         15: "POLYLINE_2D", 16: "POLYLINE_3D", 17: "ARC", 18: "CIRCLE", 19: "LINE", 20: "DIMENSION", 21: "DIMENSION", 22: "DIMENSION", 23: "DIMENSION",
+         24: "DIMENSION", 25: "DIMENSION", 26: "DIMENSION", 27: "POINT", 28: "3DFACE", 29: "POLYFACE", 30: "POLYMESH", 31: "SOLID", 33: "SHAPE", 32: "TRACE", 34: "VIEWPORT", 35: "ELLIPSE", 36: "SPLINE",
+         37: "REGION", 38: "3DSOLID", 39: "BODY", 40: "RAY", 41: "XLINE", 42: "DICTIONARY", 44: "MTEXT", 45: "LEADER", 46: "TOLERANCE", 47: "MLINE",
+         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 77: "LWPOLYLINE", 78: "HATCH"}
+ENTITIES = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 44, 45, 46, 47, 77, 78}
+
+
+class Obj:
+    __slots__ = ("handle", "type", "name", "data", "hdl", "owner", "entmode", "layer", "color", "ltype", "fields", "refs", "invisible")
+
+    def __init__(self):
+        self.owner = 0
+        self.entmode = 0
+        self.layer = 0
+        self.color = {"aci": 256}
+        self.fields = {}
+        self.refs = []
+        self.invisible = False
+
+
+def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
+    buf = c.objects
+    ver = c.ver
+    size, pos = modular_short(buf, loc)
+    hbits = 0
+    if ver >= 2010:
+        hbits, pos = modular_char(buf, pos, False)
+    data = buf[pos:pos + size]
+    r = Bits(data, 0, size * 8, ver)
+    o = Obj()
+    o.type = r.ot()
+    if ver < 2010:
+        endbit = r.rl()
+    else:
+        endbit = size * 8 - hbits
+    o.handle = r.h()
+    name = FIXED.get(o.type)
+    entity = o.type in ENTITIES
+    if name is None and o.type >= 500:
+        cls = classes.get(o.type)
+        name = cls["dxf"] if cls else "CLASS_%d" % o.type
+        entity = bool(cls and cls["entity"])
+    o.name = name or "TYPE_%d" % o.type
+    while True:
+        n = r.bs()
+        if n <= 0:
+            break
+        r.h()
+        r.p += n * 8
+    if ver >= 2007:
+        r.text = _string_stream(data, endbit - 1, ver)
+        r.end = endbit
+    hs = Bits(data, endbit, size * 8, ver)
+    o.hdl = hs
+    if entity:
+        if r.b():
+            gsize = r.rl() if ver < 2010 else r.bll()
+            r.p += gsize * 8
+        o.entmode = r.bb()
+        nreact = r.bl()
+        xmissing = r.b() if ver >= 2004 else 0
+        if ver >= 2013:
+            r.b()
+        nolinks = r.b() if ver < 2004 else 1
+        col = r.enc()
+        o.color = col
+        r.bd()
+        ltf = r.bb()
+        psf = r.bb()
+        matf = 0
+        vs = 0
+        if ver >= 2007:
+            matf = r.bb()
+            r.rc()
+        if ver >= 2010:
+            vs = r.b() + r.b() + r.b()
+        o.invisible = bool(r.bs() & 1)
+        r.rc()
+        try:
+            if o.entmode == 0:
+                o.owner = hs.h(o.handle)
+            for _ in range(max(0, nreact)):
+                hs.h(o.handle)
+            if not xmissing:
+                hs.h(o.handle)
+            if ver < 2004 and not nolinks:
+                hs.h(o.handle)
+                hs.h(o.handle)
+            if ver >= 2004 and col.get("book"):
+                hs.h(o.handle)
+            o.layer = hs.h(o.handle)
+            if ltf == 3:
+                hs.h(o.handle)
+            if matf == 3:
+                hs.h(o.handle)
+            if psf == 3:
+                hs.h(o.handle)
+            for _ in range(vs):
+                hs.h(o.handle)
+        except IndexError:
+            pass
+    else:
+        nreact = r.bl()
+        xmissing = r.b() if ver >= 2004 else 0
+        if ver >= 2013:
+            r.b()
+        try:
+            o.owner = hs.h(o.handle)
+            for _ in range(max(0, nreact)):
+                hs.h(o.handle)
+            if not xmissing:
+                hs.h(o.handle)
+        except IndexError:
+            pass
+    o.data = r
+    try:
+        DECODE.get(o.name, _none)(o, r, hs)
+    except (IndexError, struct.error, OverflowError, ValueError):
+        o.fields["broken"] = True
+    return o
+
+
+def _none(o, r, hs):
+    return None
+
+
+def _text(o, r, hs):
+    f = r.rc()
+    elev = 0.0 if f & 1 else r.rd()
+    ins = r.p2()
+    al = ins if f & 2 else (r.dd(ins[0]), r.dd(ins[1]))
+    ext = r.be()
+    r.bt()
+    obl = 0.0 if f & 4 else r.rd()
+    rot = 0.0 if f & 8 else r.rd()
+    hgt = r.rd()
+    wid = 1.0 if f & 0x10 else r.rd()
+    txt = r.tv()
+    gen = 0 if f & 0x20 else r.bs()
+    ha = 0 if f & 0x40 else r.bs()
+    va = 0 if f & 0x80 else r.bs()
+    o.fields.update(insert=(ins[0], ins[1], elev), align=(al[0], al[1], elev), extrusion=ext, oblique=math.degrees(obl), rotation=math.degrees(rot), height=hgt,
+                    width=wid, text=txt, gen=gen, halign=ha, valign=va)
+
+
+def _attrib(o, r, hs):
+    _text(o, r, hs)
+    if r.ver >= 2010:
+        r.rc()
+    if r.ver >= 2018 and r.rc() in (2, 4):
+        o.fields["multiline"] = True
+        return
+    o.fields["tag"] = r.tv()
+    r.bs()
+    o.fields["flags"] = r.rc()
+    if r.ver >= 2007:
+        r.b()
+    if o.name == "ATTDEF":
+        if r.ver >= 2010:
+            r.rc()
+        o.fields["prompt"] = r.tv()
+
+
+def _block(o, r, hs):
+    o.fields["name"] = r.tv()
+
+
+def _insert(o, r, hs):
+    ins = r.b3d()
+    f = r.bb()
+    if f == 3:
+        sc = (1.0, 1.0, 1.0)
+    elif f == 1:
+        sc = (1.0, r.dd(1.0), r.dd(1.0))
+    elif f == 2:
+        x = r.rd()
+        sc = (x, x, x)
+    else:
+        x = r.rd()
+        sc = (x, r.dd(x), r.dd(x))
+    rot = r.bd()
+    ext = r.b3d()
+    o.fields.update(insert=ins, scale=sc, rotation=math.degrees(rot), extrusion=ext)
+    if o.name == "MINSERT":
+        has = r.b()
+        if o.data.ver >= 2004 and has:
+            r.bl()
+        o.fields.update(cols=r.bs(), rows=r.bs(), colsp=r.bd(), rowsp=r.bd())
+    o.fields["block"] = hs.h(o.handle)
+
+
+def _arc(o, r, hs):
+    c = r.b3d()
+    rad = r.bd()
+    r.bt()
+    ext = r.be()
+    a0 = r.bd()
+    a1 = r.bd()
+    o.fields.update(center=c, radius=rad, extrusion=ext, start=math.degrees(a0), end=math.degrees(a1))
+
+
+def _circle(o, r, hs):
+    c = r.b3d()
+    rad = r.bd()
+    r.bt()
+    o.fields.update(center=c, radius=rad, extrusion=r.be())
+
+
+def _line(o, r, hs):
+    zz = r.b()
+    x0 = r.rd()
+    x1 = r.dd(x0)
+    y0 = r.rd()
+    y1 = r.dd(y0)
+    z0 = z1 = 0.0
+    if not zz:
+        z0 = r.rd()
+        z1 = r.dd(z0)
+    r.bt()
+    o.fields.update(start=(x0, y0, z0), end=(x1, y1, z1), extrusion=r.be())
+
+
+def _point(o, r, hs):
+    p = r.b3d()
+    r.bt()
+    o.fields.update(location=p, extrusion=r.be())
+
+
+def _face(o, r, hs):
+    noflags = r.b()
+    zz = r.b()
+    x, y = r.rd(), r.rd()
+    z = 0.0 if zz else r.rd()
+    pts = [(x, y, z)]
+    for _ in range(3):
+        q = pts[-1]
+        pts.append((r.dd(q[0]), r.dd(q[1]), r.dd(q[2])))
+    o.fields.update(points=pts, invis=0 if noflags else r.bs())
+
+
+def _solid(o, r, hs):
+    r.bt()
+    z = r.bd()
+    pts = [(*r.p2(), z) for _ in range(4)]
+    o.fields.update(points=pts, extrusion=r.be())
+
+
+def _ellipse(o, r, hs):
+    o.fields.update(center=r.b3d(), major=r.b3d(), extrusion=r.b3d(), ratio=r.bd(), start=r.bd(), end=r.bd())
+
+
+def _ray(o, r, hs):
+    o.fields.update(start=r.b3d(), vector=r.b3d())
+
+
+def _mtext(o, r, hs):
+    ins = r.b3d()
+    ext = r.b3d()
+    xdir = r.b3d()
+    width = r.bd()
+    if o.data.ver >= 2007:
+        r.bd()
+    hgt = r.bd()
+    att = r.bs()
+    r.bs()
+    r.bd()
+    r.bd()
+    o.fields.update(insert=ins, extrusion=ext, xdir=xdir, width=width, height=hgt, attach=att, text=r.tv())
+
+
+def _lwpline(o, r, hs):
+    flag = r.bs()
+    cw = r.bd() if flag & 4 else 0.0
+    elev = r.bd() if flag & 8 else 0.0
+    if flag & 2:
+        r.bd()
+    ext = r.b3d() if flag & 1 else (0.0, 0.0, 1.0)
+    n = r.bl()
+    nb = r.bl() if flag & 16 else 0
+    nid = r.bl() if o.data.ver >= 2010 and flag & 1024 else 0
+    nw = r.bl() if flag & 32 else 0
+    if n > 100000 or nb > 100000 or nw > 100000 or nid > 100000:
+        raise ValueError("lwpolyline too large")
+    pts = []
+    if n:
+        pts.append(r.p2())
+        for _ in range(n - 1):
+            q = pts[-1]
+            pts.append((r.dd(q[0]), r.dd(q[1])))
+    bul = [r.bd() for _ in range(nb)]
+    for _ in range(nid):
+        r.bl()
+    wid = [(r.bd(), r.bd()) for _ in range(nw)]
+    o.fields.update(points=pts, bulges=bul, widths=wid, closed=bool(flag & 512), constwidth=cw, elevation=elev, extrusion=ext)
+
+
+def _vertex2d(o, r, hs):
+    flags = r.rc()
+    p = r.b3d()
+    sw = r.bd()
+    ew = abs(sw) if sw < 0 else r.bd()
+    o.fields.update(flags=flags, point=p, sw=abs(sw), ew=ew, bulge=r.bd())
+
+
+def _vertex3d(o, r, hs):
+    o.fields.update(flags=r.rc(), point=r.b3d())
+
+
+def _pline2d(o, r, hs):
+    flags = r.bs()
+    r.bs()
+    r.bd()
+    r.bd()
+    r.bt()
+    o.fields.update(flags=flags, elevation=r.bd(), extrusion=r.be())
+
+
+def _pline3d(o, r, hs):
+    r.rc()
+    o.fields.update(flags=r.rc())
+
+
+def _dimension(o, r, hs):
+    try:
+        hs.h(o.handle)
+        o.fields["block"] = hs.h(o.handle)
+    except IndexError:
+        pass
+
+
+def _spline(o, r, hs):
+    scenario = r.bl()
+    if r.ver >= 2013:
+        sflags = r.bl()
+        knotp = r.bl()
+        scenario = 1 if knotp == 15 or not sflags & 1 else 2
+    degree = r.bl()
+    out = {"degree": degree, "closed": False, "periodic": False, "rational": False, "knots": [], "control": [], "weights": [], "fit": []}
+    nfit = 0
+    weights = False
+    if scenario == 2:
+        r.bd()
+        out["start_tangent"] = r.b3d()
+        out["end_tangent"] = r.b3d()
+        nfit = r.bl()
+        nknots = nctrl = 0
+    else:
+        out["rational"] = bool(r.b())
+        out["closed"] = bool(r.b())
+        out["periodic"] = bool(r.b())
+        r.bd()
+        r.bd()
+        nknots = r.bl()
+        nctrl = r.bl()
+        weights = bool(r.b())
+    if max(nknots, nctrl, nfit) > 200000:
+        raise ValueError("spline too large")
+    out["knots"] = [r.bd() for _ in range(nknots)]
+    for _ in range(nctrl):
+        out["control"].append(r.b3d())
+        if weights:
+            out["weights"].append(r.bd())
+    out["fit"] = [r.b3d() for _ in range(nfit)]
+    o.fields.update(out)
+
+
+def _hatch(o, r, hs):
+    if r.ver >= 2004:
+        grad = r.bl()
+        r.bl()
+        r.bd()
+        r.bd()
+        r.bl()
+        r.bd()
+        for _ in range(max(0, min(r.bl(), 64))):
+            r.bd()
+            r.bs()
+            r.bl()
+            r.rc()
+        r.tv()
+        o.fields["gradient"] = bool(grad)
+    z = r.bd()
+    ext = r.b3d()
+    name = r.tv()
+    solid = bool(r.b())
+    r.b()
+    paths = []
+    pixel = False
+    for _ in range(max(0, min(r.bl(), 10000))):
+        flag = r.bl()
+        pixel = pixel or bool(flag & 4)
+        if not flag & 2:
+            edges = []
+            for _ in range(max(0, min(r.bl(), 100000))):
+                kind = r.rc()
+                if kind == 1:
+                    edges.append(("line", r.p2(), r.p2()))
+                elif kind == 2:
+                    edges.append(("arc", r.p2(), r.bd(), r.bd(), r.bd(), bool(r.b())))
+                elif kind == 3:
+                    edges.append(("ellipse", r.p2(), r.p2(), r.bd(), r.bd(), r.bd(), bool(r.b())))
+                elif kind == 4:
+                    deg = r.bl()
+                    rat = bool(r.b())
+                    per = bool(r.b())
+                    nk = r.bl()
+                    nc = r.bl()
+                    knots = [r.bd() for _ in range(nk)]
+                    ctrl = []
+                    wts = []
+                    for _ in range(nc):
+                        ctrl.append(r.p2())
+                        if rat:
+                            wts.append(r.bd())
+                    if r.ver >= 2010:
+                        for _ in range(r.bl()):
+                            r.p2()
+                        r.p2()
+                        r.p2()
+                    edges.append(("spline", deg, rat, per, knots, ctrl, wts))
+                else:
+                    raise ValueError("unknown hatch edge")
+            paths.append({"flag": flag, "edges": edges})
+        else:
+            bul = bool(r.b())
+            closed = bool(r.b())
+            pts = []
+            for _ in range(max(0, min(r.bl(), 100000))):
+                p = r.p2()
+                pts.append((p[0], p[1], r.bd() if bul else 0.0))
+            paths.append({"flag": flag, "poly": pts, "closed": closed})
+        r.bl()
+    style = r.bs()
+    ptype = r.bs()
+    pattern = {}
+    if not solid:
+        pattern = {"angle": r.bd(), "scale": r.bd(), "double": bool(r.b()), "lines": []}
+        for _ in range(max(0, min(r.bs(), 1000))):
+            ang = r.bd()
+            base = (r.bd(), r.bd())
+            off = (r.bd(), r.bd())
+            dashes = [r.bd() for _ in range(max(0, min(r.bs(), 1000)))]
+            pattern["lines"].append((ang, base, off, dashes))
+    o.fields.update(elevation=z, extrusion=ext, pattern_name=name, solid=solid, paths=paths, style=style, ptype=ptype, pattern=pattern)
+
+
+def _block_control(o, r, hs):
+    n = r.bl()
+    for _ in range(max(0, min(n, 100000))):
+        hs.h(o.handle)
+    o.fields["model"] = hs.h(o.handle)
+    o.fields["paper"] = hs.h(o.handle)
+
+
+def _table_flags(r) -> None:
+    r.b()
+    if r.ver < 2007:
+        r.bs()
+    r.b()
+
+
+def _block_header(o, r, hs):
+    o.fields["name"] = r.tv()
+    _table_flags(r)
+    o.fields["anonymous"] = bool(r.b())
+    r.b()
+    o.fields["xref"] = bool(r.b())
+    o.fields["overlaid"] = bool(r.b())
+    r.b()
+    if o.data.ver >= 2004:
+        r.bl()
+    o.fields["base"] = r.b3d()
+
+
+def _layer(o, r, hs):
+    o.fields["name"] = r.tv()
+    _table_flags(r)
+    v = r.bs()
+    o.fields.update(frozen=bool(v & 1), off=bool(v & 2), locked=bool(v & 8), plot=bool(v & 16), color=r.cmc())
+
+
+DECODE = {"TEXT": _text, "ATTRIB": _attrib, "ATTDEF": _attrib, "BLOCK": _block, "INSERT": _insert, "MINSERT": _insert, "ARC": _arc, "CIRCLE": _circle, "LINE": _line,
+          "POINT": _point, "3DFACE": _face, "SOLID": _solid, "TRACE": _solid, "ELLIPSE": _ellipse, "RAY": _ray, "XLINE": _ray, "MTEXT": _mtext, "LWPOLYLINE": _lwpline,
+          "VERTEX_2D": _vertex2d, "VERTEX_3D": _vertex3d, "POLYLINE_2D": _pline2d, "POLYLINE_3D": _pline3d, "DIMENSION": _dimension,
+          "BLOCK_HEADER": _block_header, "LAYER": _layer, "BLOCK_CONTROL": _block_control, "SPLINE": _spline, "HATCH": _hatch}
+
+
+def read(path: str) -> dict:
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:
+        c = Container(raw)
+        classes = read_classes(c)
+        omap = object_map(c.handles)
+    except (struct.error, IndexError, KeyError, ValueError) as err:
+        raise DwgUnsupported("The DWG file is damaged or truncated (%s)." % str(err)[:60])
+    if len(omap) > OBJECTS_MAX:
+        raise DwgUnsupported("The DWG has more objects than the built-in reader opens.")
+    objs = {}
+    bad = 0
+    for h, loc in omap:
+        try:
+            o = parse_object(c, loc + c.base, classes)
+        except (IndexError, struct.error, ValueError):
+            bad += 1
+            continue
+        if o is not None:
+            objs[h] = o
+    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement()}

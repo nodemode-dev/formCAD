@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Built-in DWG reader and snap features · v0.57.0 (app/interchange/dwgread.py, app/interchange/dwgdoc.py, app/interchange/dwg.py, app/interchange/files.py, app/routers/building.py)
+
+The reader is written from the Open Design Alliance's published DWG specification; no DWG library was read. It covers the R2000 layout (section locators, absolute object offsets) and the R2004 layout used by 2004, 2010, 2013 and 2018 (masked file header, page map, section map, masked page headers, the LZ77 variant). R2007 has its own page format and Reed-Solomon coding and is refused with a DwgUnsupported error, which `dwg.dwg_to_dxf` turns into a fall-back to the installed converter, as it does for R14 and older and for any file the reader cannot parse. The reader produces objects; `dwgdoc.build` turns them into an ezdxf document and saves DXF, so the existing DXF reader does the rest and nothing downstream changed.
+
+Points where the files disagree with a plain reading of the specification, found against sample drawings whose DXF copies were compared handle by handle: the object map resets its running handle and offset at the start of every map section; a back-reference in the decompressor copies from offset plus one; entities from 2004 on carry no "no links" bit; an entity colour that refers to a colour book stores no RGB in the object (it is in the colour object); a layer's "values" bit 2 means off, not on; table records from 2007 on have no xref-index short; class records from 2004 on store their trailing numbers as bit longs. A 2013 or later spline drawn by fit points keeps its fit points in the file where the DXF copy shows the control points computed from them; both describe the same curve.
+
+Entities whose owner is a paper space other than the active one go to layouts named Layout2 and on, because the LAYOUT objects that carry the real names are not read. Dimensions are inserted as their anonymous block at the origin, which is how the drawn geometry is kept without reading dimension data. The units come from the MEASUREMENT value in the template section (English to inches, metric to millimetres) because the header variables, where the insertion units live, are not parsed; a file without a template is unitless.
+
+Guards: the decompressor refuses a copy that would run past the section size, object counts and array lengths are capped, and every parse error inside an object marks it broken rather than stopping the file. Damaged and truncated files were fed in: none raised anything but the reader's own errors.
+
+`GET /docs/{doc}/building/snap` returns the points and segments the 3D placement tools snap to (wall and beam ends, outline corners and edges, columns, railing vertices, grid lines and their crossings) for one storey, so the interface does not have to read every element to snap.
+
 ## Part design depth · v0.56.0 (app/pmi/store.py, app/pmi/stackup.py, app/routers/pmi.py, app/interchange/stepio.py, app/cmd/commands/fromspec.py, app/param/ops.py, app/cmd/commands/constraints_tools.py)
 
 The audit found the following already in place: live cost in the status bar, configurations with design tables, rollback, suppress and reorder, auto-constrain, degree-of-freedom status, redundancy explanations, and AP242 semantic PMI. This release adds what was missing around them.

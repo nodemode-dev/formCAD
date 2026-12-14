@@ -84,7 +84,7 @@ This list is the human ledger. The full licence texts (copyright lines, conditio
 
 ### DWG converters (optional, never in the app bundle)
 
-FormCAD bundles no DWG library or converter. DWG open and save work through one of two separate programs, run as a separate process with an argument list and a timeout, exchanging files through a temporary folder; nothing from either is linked into FormCAD or imported by it. Code: `backend/app/interchange/dwg.py`.
+FormCAD opens DWG 2000, 2004, 2010, 2013 and 2018 files with its own reader (next section) and needs nothing else for that. It bundles no DWG library or converter. DWG save, and opening the versions the built-in reader does not read, work through one of two separate programs, run as a separate process with an argument list and a timeout, exchanging files through a temporary folder; nothing from either is linked into FormCAD or imported by it. Code: `backend/app/interchange/dwg.py`.
 
 - A converter the user installed and turned on (for example the ODA File Converter, under ODA's own terms, or LibreDWG's tools from another source).
 - The DWG tools: GNU LibreDWG 0.14 (`dwg2dxf`, `dxf2dwg`), GPL-3.0-or-later, built unmodified by `setup/build_dwg` from `libredwg-0.14.tar.xz` (ftp.gnu.org, SHA-256 `62ebb73b984f865960f20ed26619ea5f8789d5e3fd088fa40a2598384da81275`, signed by RSA key `38A4167B0DB69E49C5F7216CB8C28866AB27A7A2`), published as their own archive in the `formai-binaries` releases together with the GPL text, a written source offer and the source archive, and downloaded only when the user asks. FormCAD checks every file of the archive against `backend/app/data/dwg-licence.json` before it installs it. Notices: `dwg/NOTICE.md`; written offer: `dwg/GPL-OFFER.txt`.
@@ -107,6 +107,8 @@ The `formcad-kernel` worker in `kernel/` is distributed only from the `formai-bi
 ## File formats written from published specifications
 
 The electronics outputs implement four file formats from their publicly published specifications, without copying specification text or any code: the Gerber layer format, the Excellon drill format, the IDF 3.0 board exchange format and the `.kicad_pcb` board file format. The formats are named only as formats. Whether the owner of the Gerber format requires written permission for a conforming exporter is an owner item and is not settled (research file R26 records it); the terms are not restated here.
+
+The built-in DWG reader (`backend/app/interchange/dwgread.py`, `backend/app/interchange/dwgdoc.py`) is formCAD's own code under Apache-2.0, written from the Open Design Alliance's freely published "Open Design Specification for .dwg files". The specification was read, not copied: no text, tables or code from it are in the repository. No DWG library's source was read. DWG sample files used to check the reader are kept outside the repository.
 
 ## Independent implementation
 

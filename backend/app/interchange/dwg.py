@@ -202,9 +202,38 @@ def losses(said: str) -> list:
     return ["LibreDWG: %s%s" % (first, "" if n == 1 else " (%d times)" % n) for first, n in list(seen.values())[:20]]
 
 
+def _native(path: str, report) -> tuple | None:
+    from app.interchange import dwgdoc, dwgread
+
+    work = tempfile.mkdtemp(prefix="fcdwg_")
+    produced = os.path.join(work, "native.dxf")
+    try:
+        stats = dwgdoc.to_dxf(path, produced)
+    except dwgread.DwgUnsupported as err:
+        shutil.rmtree(work, ignore_errors=True)
+        if report is not None:
+            report.note("%s Trying the installed DWG converter." % err)
+        return None
+    except Exception as err:
+        shutil.rmtree(work, ignore_errors=True)
+        if report is not None:
+            report.note("The built-in DWG reader could not read this file (%s). Trying the installed DWG converter." % str(err)[:120])
+        return None
+    if report is not None:
+        report.note("Read with the built-in DWG reader (DWG %d)." % stats["version"])
+        for kind, n in sorted(stats["skipped"].items()):
+            report.warn("Built-in DWG reader: %d %s not read yet." % (n, kind))
+        if stats["unreadable"]:
+            report.warn("Built-in DWG reader: %d objects could not be decoded." % stats["unreadable"])
+    return produced, work
+
+
 def dwg_to_dxf(path: str, timeout: int = TIMEOUT, report=None) -> tuple:
     if os.path.getsize(path) > MAX_DWG:
         raise InterchangeError("The DWG file is larger than 512 MB.", "toolarge")
+    native = _native(path, report)
+    if native:
+        return native
     exe, kind = _need(False)
     work = tempfile.mkdtemp(prefix="fcdwg_")
     try:
