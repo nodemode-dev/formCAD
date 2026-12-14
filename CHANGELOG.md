@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.64.0 · 2026-12-13
+
+Added
+
+- Regions, 3D solids and bodies from DWG and DXF files can be moved, rotated, scaled, mirrored, aligned, copied and arrayed, by command or by grip; object snaps find their corners, edge midpoints and circle centres.
+- Revolved, swept, offset, summed and lofted surfaces stored without an approximation are drawn as surfaces, not just edges.
+- Saving solids in DWG 2004 to 2010 now keeps solids with revolved, swept, offset and summed surfaces and exact curves, which used to be dropped.
+
+Fixed
+
+- Solids in R14 drawings were dropped whenever the drawing was saved.
+
 ## 0.63.1 · 2026-12-13
 
 Fixed
