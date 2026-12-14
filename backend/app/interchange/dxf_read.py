@@ -1051,11 +1051,46 @@ class Reader:
                 else:
                     flat.append([t.code, str(v)])
             u.raw = {"dxf_tags": flat}
-            self.r.note("Entity type %s is kept but not shown." % u.type_name)
+            if u.type_name in ("REGION", "3DSOLID", "BODY") and self.keep_acis(e, u):
+                self.r.note("Entity type %s is kept with its ACIS data and drawn from it." % u.type_name)
+            else:
+                self.r.note("Entity type %s is kept but not shown." % u.type_name)
         except Exception as err:
             self.r.drop(u.type_name)
             self.r.warn("An unknown %s could not be kept: %s" % (u.type_name, err))
         return u
+
+    def keep_acis(self, e, u) -> bool:
+        import base64
+
+        try:
+            if getattr(e, "has_binary_data", False) and e.sab:
+                u.raw["acis"] = {"sab": base64.b64encode(bytes(e.sab)).decode("ascii")}
+            elif e.sat:
+                u.raw["acis"] = {"sat": "\n".join(str(s) for s in e.sat)}
+            else:
+                return False
+        except Exception as err:
+            self.r.warn("The ACIS data of a %s could not be read: %s" % (u.type_name, err))
+            return False
+        out = []
+        inside = None
+        for c, v in u.raw["dxf_tags"]:
+            if c == 100:
+                inside = v
+            elif c == 1001:
+                inside = None
+            if inside == "AcDbModelerGeometry" and c in (1, 3):
+                continue
+            if inside == "AcDb3dSolid" and c == 350:
+                continue
+            out.append([c, v])
+        u.raw["dxf_tags"] = out
+        try:
+            self.common(e, u)
+        except Exception:
+            pass
+        return True
 
     def finish(self, fc: dict) -> None:
         d = self.d

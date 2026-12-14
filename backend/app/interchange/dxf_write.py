@@ -1179,6 +1179,9 @@ class Writer:
                 return factory.load(ExtendedTags(Tags(tag_compiler(ascii_tags_loader(io.StringIO(text))))), self.doc)
 
             ent = load(groups[0])
+            if e.raw.get("acis") and not self.put_acis(ent, e):
+                self.r.drop(e.type_name)
+                return
             for g in groups[1:]:
                 kind = str(g[0][1])
                 sub = load(g)
@@ -1197,6 +1200,44 @@ class Writer:
         except Exception as err:
             self.r.drop(e.type_name or "unknown")
             self.r.warn("An unknown %s object was not kept: %s" % (e.type_name, err))
+
+    def put_acis(self, ent, e) -> bool:
+        import base64
+
+        from app.interchange import acis
+
+        data = e.raw.get("acis") or {}
+        binary = self.doc.dxfversion >= "AC1027"
+        try:
+            if data.get("sab"):
+                raw = base64.b64decode(data["sab"])
+                if binary:
+                    ent.sab = raw
+                else:
+                    ent.sat = acis.to_sat(raw)
+                    self.r.convert("ACIS binary data to text")
+            elif data.get("sat"):
+                lines = str(data["sat"]).split("\n")
+                if binary:
+                    ent.sab = acis.to_sab(lines)
+                    self.r.convert("ACIS text data to binary")
+                else:
+                    ent.sat = lines
+            else:
+                return False
+        except Exception as err:
+            self.r.warn("The ACIS data of a %s could not be written in this DXF version: %s" % (e.type_name, err))
+            return False
+        try:
+            ent.dxf.layer = str(e.layer or "0")
+            if isinstance(e.color, str) and e.color.startswith("#"):
+                ent.dxf.true_color = int(e.color[1:], 16)
+            elif isinstance(e.color, int):
+                ent.dxf.color = e.color
+                ent.dxf.discard("true_color")
+        except Exception:
+            pass
+        return True
 
     def write_private(self) -> None:
         doc = self.doc

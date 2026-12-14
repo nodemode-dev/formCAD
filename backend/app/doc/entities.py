@@ -501,6 +501,13 @@ class Unknown(Entity):
     type_name: str = ""
     raw: dict = field(default_factory=dict)
 
+    def bounds(self):
+        if self.type_name not in ("REGION", "3DSOLID", "BODY"):
+            return None
+        from app.display import acis_d
+
+        return acis_d.bounds_of(self)
+
     def to_dict(self) -> dict:
         out = {"kind": self.type_name or "unknown"}
         for name in BASE_FIELDS:
