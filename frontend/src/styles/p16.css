@@ -180,6 +180,7 @@
 .rv-label { fill: var(--bim-paper-ink); font-size: 2.6px; }
 .rv-mark.is-link { cursor: pointer; }
 .rv-dash { stroke-dasharray: 1.2 0.8; }
+.bim-table tr.is-over td { color: var(--bim-clash); }
 .rv-areafill { fill: var(--rv-ink); fill-opacity: 0.12; }
 .rv-mark.is-done { opacity: 0.45; }
 .rv-take { fill: none; stroke: var(--bim-select); stroke-width: 0.8; }
