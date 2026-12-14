@@ -9,6 +9,7 @@ from ezdxf.lldxf import const as ZC
 
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
+from app.interchange import dxfobjs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 
@@ -41,6 +42,7 @@ class Reader:
         self.skip_handles = set()
         self.block_names = {}
         self.next_aux = 0
+        self.objs = None
 
     def run(self):
         from app.doc.model import Drawing
@@ -55,6 +57,11 @@ class Reader:
         d.spaces = {"model": []}
         d.header = dict(d.header)
         fc = self.private()
+        try:
+            self.objs = dxfobjs.capture(doc, getattr(self, "path", ""))
+        except Exception as err:
+            self.objs = None
+            self.r.warn("The non-graphical objects of the drawing could not be kept: %s" % err)
         self.read_header(fc)
         self.read_tables(fc)
         self.read_blocks(fc)
@@ -62,6 +69,9 @@ class Reader:
         self.read_views()
         self.read_entities()
         self.finish(fc)
+        if self.objs:
+            d.foreign[dxfobjs.KEY] = self.objs
+            d.next_handle = max(d.next_handle, dxfobjs.max_handle(self.objs) + 1)
         return d
 
     def private(self) -> dict:
@@ -499,7 +509,7 @@ class Reader:
         t = e.dxftype()
         fn = getattr(self, "r_" + t.lower(), None)
         if fn is None:
-            return [self.unknown(e)]
+            return self.linked(e, [self.unknown(e)])
         out = fn(e)
         if out is None:
             return []
@@ -511,6 +521,16 @@ class Reader:
             self.common(e, first)
             first = self.apply_snapshot(e, first)
             ents[0] = first
+        return self.linked(e, ents)
+
+    def linked(self, e, ents: list) -> list:
+        first = ents[0] if ents else None
+        if first is not None and isinstance(getattr(first, "extra", None), dict):
+            first.extra.pop(dxfobjs.LINK, None)
+            if self.objs:
+                lk = dxfobjs.links(e, self.objs["items"])
+                if lk:
+                    first.extra[dxfobjs.LINK] = lk
         return ents
 
     def apply_snapshot(self, e, ent):
@@ -1158,7 +1178,7 @@ class Reader:
             if name and name.startswith("*"):
                 self.remove_block(name)
         used = {h for h in d.ents if h > 0}
-        top = max(used | {0x100})
+        top = max(used | {0x100, dxfobjs.max_handle(self.objs)})
         remap = {}
         for h in list(d.ents.keys()):
             if h <= 0:
@@ -1176,7 +1196,8 @@ class Reader:
         if isinstance(rest, dict):
             d.relations = copy.deepcopy(rest.get("relations", {}))
             for k, v in (rest.get("foreign") or {}).items():
-                d.foreign[k] = v
+                if k != dxfobjs.KEY:
+                    d.foreign[k] = v
             d.tolerances = {**d.tolerances, **(rest.get("tolerances") or {})}
         from app.doc import container
 
@@ -1275,6 +1296,7 @@ def read_file(path: str, recover: bool = False, report: Report | None = None):
     doc, auditor = load_ezdxf(src, recover, report)
     rd = Reader(doc, report, auditor)
     rd.folder = os.path.dirname(src)
+    rd.path = src
     try:
         d = rd.run()
     except InterchangeError:

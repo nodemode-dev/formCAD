@@ -9,6 +9,7 @@ from ezdxf.math import Vec2, Vec3
 
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
+from app.interchange import dxfobjs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 
@@ -51,6 +52,7 @@ class Writer:
         self.shadow = None
         self.clip_made = {}
         self.region_parts = []
+        self.linked = []
 
     def start(self) -> None:
         top = max([e.handle for e in self.d.ents.values()] + [self.d.next_handle, 0x100])
@@ -529,9 +531,10 @@ class Writer:
         sig = ""
         if kind in C.FULL_KINDS:
             payload = {"kind": kind, "ent": e.to_dict()}
+            payload["ent"]["extra"] = dxfobjs.strip(payload["ent"].get("extra"))
             sig = C.sig_of(C.sig_values(e))
         else:
-            extras = {k: copy.deepcopy(getattr(e, k)) for k in C.BASE_EXTRAS if getattr(e, k, None) not in (None, [], {}, "ByLayer")}
+            extras = {k: copy.deepcopy(dxfobjs.strip(getattr(e, k)) if k == "extra" else getattr(e, k)) for k in C.BASE_EXTRAS if (dxfobjs.strip(getattr(e, k, None)) if k == "extra" else getattr(e, k, None)) not in (None, [], {}, "ByLayer")}
             native = C.NATIVE_FIELDS.get(kind)
             kf = {}
             if native is not None:
@@ -575,6 +578,8 @@ class Writer:
             except Exception:
                 pass
         self.fix_handle(first, e.handle)
+        if e.extra.get(dxfobjs.LINK):
+            self.linked.append((first, e))
         self.put_xdata(first, e)
         self.put_snapshot(first, e)
         self.r.count(e.kind)
@@ -1199,6 +1204,8 @@ class Writer:
             self.doc.entitydb.add(ent)
             lay.add_entity(ent)
             self.fix_handle(ent, e.handle)
+            if e.extra.get(dxfobjs.LINK) or ent.extension_dict is not None:
+                self.linked.append((ent, e))
             self.r.count("unknown " + (e.type_name or ""))
         except Exception as err:
             self.r.drop(e.type_name or "unknown")
@@ -1288,7 +1295,7 @@ class Writer:
             if not items:
                 continue
             self.xrec(fc, tname, items)
-        rest = {"relations": self.d.relations, "foreign": {k: v for k, v in self.d.foreign.items() if k != "dxf"}, "tolerances": self.d.tolerances, "metric": self.d.metric}
+        rest = {"relations": self.d.relations, "foreign": {k: v for k, v in self.d.foreign.items() if k not in ("dxf", dxfobjs.KEY)}, "tolerances": self.d.tolerances, "metric": self.d.metric}
         self.xrec(fc, "_drawing", rest)
         hdr = {k: v for k, v in self.d.header.items()}
         self.xrec(fc, "_header", hdr)
@@ -1307,6 +1314,19 @@ class Writer:
     def finish_foreign(self) -> None:
         pass
 
+    def write_objects(self) -> None:
+        st = self.d.foreign.get(dxfobjs.KEY) if isinstance(self.d.foreign, dict) else None
+        if self.rank < R2000:
+            return
+        if not isinstance(st, dict) or not st.get("items"):
+            if self.linked:
+                dxfobjs.Merge(self, {"items": {}}).apply(self.linked)
+            return
+        try:
+            dxfobjs.Merge(self, st).run(self.linked)
+        except Exception as err:
+            self.r.warn("The non-graphical objects of the source drawing were not all kept: %s" % err)
+
     def run(self):
         self.start()
         self.write_header()
@@ -1315,6 +1335,7 @@ class Writer:
         self.write_layouts()
         self.write_views()
         self.write_entities()
+        self.write_objects()
         self.write_private()
         try:
             self.doc.header["$HANDSEED"] = "%X" % self.doc.entitydb.handles._handle
