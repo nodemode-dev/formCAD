@@ -299,6 +299,56 @@ STEEL_OPTIONS = [{"key": "ky", "label": "Buckling length factor about y", "unit"
                  {"key": "klt", "label": "Lateral torsional buckling length factor (0 when held)", "unit": "", "kind": "number", "min": 0, "max": 10, "default": 1.0},
                  {"key": "c1", "label": "Moment factor C1", "unit": "", "kind": "number", "min": 0.5, "max": 3, "default": 1.0}]
 FAMILIES = ("EN", "US")
+STEEL_CHECKS = {"tension": ("tension", "6.2.3"), "compression": ("compression", "6.2.4"), "bending_y": ("bending about y", "6.2.5"), "bending_z": ("bending about z", "6.2.5"),
+                "shear_z": ("shear along z", "6.2.6"), "shear_y": ("shear along y", "6.2.6"), "section": ("cross-section interaction", "6.2.1(7)"),
+                "buckling_y": ("flexural buckling about y", "6.3.1"), "buckling_z": ("flexural buckling about z", "6.3.1"), "lateral_torsional": ("lateral torsional buckling", "6.3.2"),
+                "interaction_y": ("member interaction y", "6.3.3 (6.61)"), "interaction_z": ("member interaction z", "6.3.3 (6.62)")}
+
+
+def _steel_rows(row: dict) -> None:
+    row["check_rows"] = [{"id": k, "name": STEEL_CHECKS.get(k, (k.replace("_", " "), ""))[0], "ratio": v, "clause": STEEL_CHECKS.get(k, ("", ""))[1]} for k, v in row["checks"].items()]
+    row["governing_id"] = row["governing"]
+
+
+def _storeys(h: dict, S: dict, model: dict, K: dict, raw: dict, mats: dict, opts_all: dict, family: str) -> dict:
+    from app.structure import concrete
+    from app.structure import frame as F
+
+    nodes = model["nodes"]
+    groups: dict = {}
+    for k, m in enumerate(model["members"]):
+        e = h["elements"].get(m["parent"])
+        if m["kind"] != "column" or not e or not e.get("profile"):
+            continue
+        L = K["elems"][k]["L"]
+        N = np.asarray(F.diagram(m, raw["members"][k], L)["N"])
+        Pu = float(max(0.0, -N.min()))
+        o = {**(mats.get(m["mat_name"]) or {}), **(opts_all.get(m["parent"]) or {})}
+        try:
+            if m["mat_name"] == "concrete":
+                o["material_name"] = (S.get("materials") or {}).get(m["parent"])
+                pc = concrete.sway_pc(e, L, o, family)
+            else:
+                E = float(m["mat"]["E"])
+                pc = {ax: math.pi ** 2 * E * float(m["sec"]["I" + ax]) / max(float(o.get("k" + ax) or 1.0) * L, 1.0) ** 2 for ax in ("y", "z")}
+        except (ValueError, KeyError, TypeError, ZeroDivisionError):
+            pc = {"y": 0.0, "z": 0.0}
+        r = float(m.get("roll") or 0.0)
+        way = {"y": "X" if abs(math.sin(r)) > abs(math.cos(r)) else "Y", "z": "X" if abs(math.cos(r)) >= abs(math.sin(r)) else "Y"}
+        sid = e.get("storey") or "z%d" % round(min(nodes[m["a"]][2], nodes[m["b"]][2]))
+        for ax in ("y", "z"):
+            g = groups.setdefault((sid, way[ax]), {})
+            p0, c0 = g.get(m["parent"], (0.0, float("inf")))
+            g[m["parent"]] = (max(p0, Pu), min(c0, pc[ax]))
+        groups.setdefault(("_of", None), {})[m["id"]] = (sid, way)
+    out = {}
+    for mid, (sid, way) in groups.pop(("_of", None), {}).items():
+        d = {}
+        for ax in ("y", "z"):
+            g = groups[(sid, way[ax])]
+            d[ax] = {"Pu": sum(p for p, _ in g.values()), "Pc": sum(c for _, c in g.values() if math.isfinite(c)), "storey": sid, "direction": way[ax], "columns": len(g)}
+        out[mid] = d
+    return out
 
 
 def family_of(S: dict) -> str:
@@ -384,6 +434,7 @@ def run(h: dict, S: dict, rid: str) -> dict:
     mats = D.get("materials") or {}
     mods = designers()
     second = _second(res, rid)
+    storeys = _storeys(h, S, model, K, raw, mats, opts_all, family) if family == "US" and "concrete" in mods else {}
     qp = None
     out, skipped = [], []
     for k, m in enumerate(model["members"]):
@@ -404,7 +455,10 @@ def run(h: dict, S: dict, rid: str) -> dict:
             if mat == "steel":
                 row = check(m, e, dg, L, o, m["mat"]["E"], m["mat"]["G"], m["mat"]["fy"])
                 row["material"], row["code"] = "steel", STEEL_CODE
+                _steel_rows(row)
             else:
+                if m["id"] in storeys:
+                    o["_storey"] = storeys[m["id"]]
                 if qp is None:
                     qp = _quasi(S, raw_all) or {}
                 if qp.get("parts"):
@@ -415,6 +469,9 @@ def run(h: dict, S: dict, rid: str) -> dict:
                     o["_qp_source"] = qp["source"]
                 o["_second"] = second
                 row = mods[mat].check(m, e, dg, L, o, m["mat"], family)
+                if "governing_id" not in row:
+                    gid = next((c.get("id") for c in row.get("checks") or [] if isinstance(c, dict) and c.get("name") == row.get("governing")), None)
+                    row["governing_id"] = gid or str(row.get("governing") or "").strip().lower().replace(" ", "_")
             out.append(row)
         except (ValueError, ZeroDivisionError, KeyError) as err:
             skipped.append({"member": m["id"], "material": mat, "reason": str(err)})

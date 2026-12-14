@@ -101,7 +101,7 @@ function reverse(l: Lang): Map<string, string> | null {
   const m = new Map<string, string>();
   for (const code of [LANG_PARENT[l], l]) {
     const table = code ? tables.get(code) : undefined;
-    if (table) for (const [en, shown] of Object.entries(table)) m.set(shown, en);
+    if (table) for (const [en, shown] of Object.entries(table)) if (!en.startsWith('struct.')) m.set(shown, en);
   }
   return m;
 }

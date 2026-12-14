@@ -355,14 +355,14 @@ def rule_check(h: dict) -> list:
                 if min(tails) < min(R["hook_ext"], 6.0) * d - 0.5:
                     short_hooks += 1
         if short_hooks:
-            out.append({"element": e["id"], "check": "hook extension", "bars": short_hooks, "need_mm": round(min(R["hook_ext"], 6.0) * d, 1), "ok": False})
+            out.append({"element": e["id"], "check": "hook extension", "check_id": "hook_extension", "bars": short_hooks, "need_mm": round(min(R["hook_ext"], 6.0) * d, 1), "ok": False})
         laps = _laps(e["bars"])
         if laps:
             worst = min(laps)
-            out.append({"element": e["id"], "check": "lap length", "bars": sum(1 for v in laps if v < R["lap"] * d - 0.5), "value_mm": round(worst, 1), "need_mm": round(R["lap"] * d, 1), "ok": worst >= R["lap"] * d - 0.5})
+            out.append({"element": e["id"], "check": "lap length", "check_id": "lap_length", "bars": sum(1 for v in laps if v < R["lap"] * d - 0.5), "value_mm": round(worst, 1), "need_mm": round(R["lap"] * d, 1), "ok": worst >= R["lap"] * d - 0.5})
         too_long = sum(1 for bar in e["bars"] if S.bar_length(bar) > R["stock"] + 0.5 and S.shape_class(bar) != "spiral")
         if too_long:
-            out.append({"element": e["id"], "check": "longer than a stock bar", "bars": too_long, "need_mm": R["stock"], "ok": False})
+            out.append({"element": e["id"], "check": "longer than a stock bar", "check_id": "longer_than_a_stock_bar", "bars": too_long, "need_mm": R["stock"], "ok": False})
     return out
 
 
@@ -438,5 +438,5 @@ def cover_check(h: dict) -> list:
                 if any(p[2] - r < bot + cv["bottom"] - 0.5 or p[2] + r > top - cv["top"] + 0.5 for p in bar):
                     bad += 1
         if bad:
-            out.append({"element": e["id"], "host": host["id"], "bars": bad, "detail": "%d bars closer to a face than the cover" % bad})
+            out.append({"element": e["id"], "host": host["id"], "bars": bad, "detail": "%d bars closer to a face than the cover" % bad, "detail_id": "bars_inside_cover"})
     return out

@@ -66,9 +66,12 @@ class Model:
         self.records = records
         self.subs = subs
         self.extras = False
+        self.skip = 2
         for name, toks in records:
             if name == "body":
                 self.extras = len(toks) > 2 and not isinstance(toks[1], Ptr) and isinstance(toks[1], int)
+                if self.extras and len(toks) > 3 and isinstance(toks[2], int) and not isinstance(toks[2], (Ptr, Flag)) and isinstance(toks[3], Ptr):
+                    self.skip = 3
                 break
         self.cache = {}
 
@@ -82,7 +85,7 @@ class Model:
         c = Cur(toks, self)
         c.ptr()
         if self.extras:
-            c.i += 1 if name == "transform" else 2
+            c.i += 1 if name == "transform" else (self.skip if not name.endswith("attrib") or self.skip == 2 else 1)
         return c
 
 
@@ -221,7 +224,7 @@ def parse_sat(text):
 
     def counted():
         nonlocal i
-        k = int(word())
+        k = int(word().lstrip("@"))
         if i < n and text[i] == " ":
             i += 1
         s = text[i:i + k]
@@ -237,7 +240,7 @@ def parse_sat(text):
     mark = i
     probe = word()
     i = mark
-    if _num(probe) is not None:
+    if _num(probe.lstrip("@")) is not None:
         try:
             header["product"] = counted()
             header["acis"] = counted()
@@ -285,6 +288,8 @@ def parse_sat(text):
                 continue
             if _end_name(w):
                 break
+            if w in ("T", "F") and not records:
+                continue
             name = w
             toks = []
             continue
@@ -553,8 +558,7 @@ def _bs3_at(c, surface):
         if isinstance(c.peek(), str) and c.peek() in ("u", "v", "both"):
             c.take()
         cu, cv = _closure(c.word()), _closure(c.word())
-        c.word()
-        c.word()
+        su, sv = c.word(), c.word()
         nku, nkv = int(c.num()), int(c.num())
         ku = [(c.num(), c.num()) for _ in range(nku)]
         kv = [(c.num(), c.num()) for _ in range(nkv)]
@@ -565,7 +569,8 @@ def _bs3_at(c, surface):
             x, y, z = c.num(), c.num(), c.num()
             w = c.num() if rational else 1.0
             pts.append((x, y, z, w))
-        return {"du": du, "dv": dv, "U": Uk, "V": Vk, "nu": nu, "nv": nv, "pts": pts, "cu": str(cu), "cv": str(cv)}
+        return {"du": du, "dv": dv, "U": Uk, "V": Vk, "nu": nu, "nv": nv, "pts": pts, "cu": str(cu), "cv": str(cv), "su": su, "sv": sv, "ku": ku, "kv": kv,
+                "rational": rational}
     deg = int(c.num())
     closure = _closure(c.word())
     nk = int(c.num())
@@ -576,7 +581,7 @@ def _bs3_at(c, surface):
         x, y, z = c.num(), c.num(), c.num()
         w = c.num() if rational else 1.0
         pts.append((x, y, z, w))
-    return {"deg": deg, "U": Uk, "n": n, "pts": pts, "closure": str(closure)}
+    return {"deg": deg, "U": Uk, "n": n, "pts": pts, "closure": str(closure), "ks": ks, "rational": rational}
 
 
 class Straight:
@@ -625,6 +630,7 @@ class BsCurve:
         self.lo = self.U[self.p]
         self.hi = self.U[self.n + 1]
         self.reverse = reverse
+        self.bs = bs
         self.closed = bs["closure"] in ("closed", "periodic") or float(np.linalg.norm(pw[0, :3] - pw[-1, :3])) < 1e-9 * (1.0 + float(np.abs(pw[:, :3]).max()))
         self.period = self.hi - self.lo
         grid = np.linspace(self.lo, self.hi, max(16, 4 * (self.n + 1)))
@@ -829,9 +835,17 @@ class Spline(Surface):
             self.pv = self.v1 - self.v0
             self.vrange = (None, None)
         self.hstep = max(self.u1 - self.u0, self.v1 - self.v0) or 1.0
-        n = 12
-        self.gu = np.linspace(self.u0, self.u1, n + 1)
-        self.gv = np.linspace(self.v0, self.v1, n + 1)
+        ku, kv = len(set(self.U)), len(set(self.V))
+        skinny = min(ku, kv) <= 8
+        nu_g = min(max(12, ku * 2 if skinny else ku // 2), 600 if skinny else 96)
+        nv_g = min(max(12, kv * 2 if skinny else kv // 2), 600 if skinny else 96)
+        while (nu_g + 1) * (nv_g + 1) > (8000 if skinny else 1600) and max(nu_g, nv_g) > 12:
+            if nu_g >= nv_g:
+                nu_g = max(12, nu_g // 2)
+            else:
+                nv_g = max(12, nv_g // 2)
+        self.gu = np.linspace(self.u0, self.u1, nu_g + 1)
+        self.gv = np.linspace(self.v0, self.v1, nv_g + 1)
         self.grid = np.array([[self.eval(a, b) for b in self.gv] for a in self.gu])
 
     def wrap(self, u, v):
@@ -924,10 +938,50 @@ class Spline(Surface):
                 best = (err, u, v)
             if err < 1e-9 * self.hstep:
                 break
+        span = getattr(self, "span", None)
+        if span is None:
+            g = self.grid.reshape(-1, 3)
+            span = self.span = float(np.linalg.norm(g.max(axis=0) - g.min(axis=0))) or 1.0
+        if best[0] > 1e-4 * span and self.grid.size > 3 * 13 * 13:
+            d = np.einsum("ijk,ijk->ij", self.grid - p, self.grid - p).ravel()
+            for k in np.argsort(d)[1:7]:
+                i, j = np.unravel_index(int(k), self.grid.shape[:2])
+                u, v, err = self.newton(p, float(self.gu[i]), float(self.gv[j]))
+                if err < best[0]:
+                    best = (err, u, v)
+                if err < 1e-4 * span:
+                    break
         return best[1], best[2]
 
+    def newton(self, p, u, v):
+        for _ in range(40):
+            q = self.eval(u, v)
+            r = p - q
+            su, sv = self.deriv(u, v)
+            a11, a12, a22 = float(su @ su), float(su @ sv), float(sv @ sv)
+            b1, b2 = float(r @ su), float(r @ sv)
+            det = a11 * a22 - a12 * a12
+            if abs(det) < 1e-300:
+                if a11 > 1e-300:
+                    du, dv = b1 / a11, 0.0
+                elif a22 > 1e-300:
+                    du, dv = 0.0, b2 / a22
+                else:
+                    break
+            else:
+                du = (b1 * a22 - b2 * a12) / det
+                dv = (a11 * b2 - a12 * b1) / det
+            u, v = u + du, v + dv
+            if not self.pu:
+                u = min(max(u, self.u0), self.u1)
+            if not self.pv:
+                v = min(max(v, self.v0), self.v1)
+            if abs(du) + abs(dv) < 1e-13 * self.hstep:
+                break
+        return u, v, float(np.linalg.norm(self.eval(u, v) - p))
 
-CURVE_IDS = ("straight", "ellipse", "intcurve", "null_curve")
+
+CURVE_IDS =("straight", "ellipse", "intcurve", "null_curve")
 SURFACE_IDS = ("plane", "cone", "sphere", "torus", "spline", "null_surface")
 APPROX = ("full", "none", "summary")
 CLOSURES = {"OPEN": 0, "CLOSED": 1, "PERIODIC": 2, "open": 0, "closed": 1, "periodic": 2}
@@ -1008,6 +1062,8 @@ def _crange(cur):
     else:
         lo, hi, per = None, None, None
     if sub is not None and sub[0] is not None and sub[1] is not None and sub[1] > sub[0]:
+        if isinstance(cur, BsCurve) and cur.reverse:
+            sub = (-sub[1], -sub[0])
         if per is None or sub[1] - sub[0] < per - 1e-9:
             lo, hi, per = sub[0], sub[1], None
     return lo, hi, per
@@ -2280,8 +2336,91 @@ def proc_rbblnsur(c, m, sv=None):
     return Proc(f, (u0, u1), (lo, hi), None, None, rough, "rbblnsur")
 
 
+def _taper_data(c):
+    base = _surface_obj(inline_surface(c))
+    cur = inline_curve(c)
+    read_bs2(c)
+    c.num()
+    com = spl_common(c)
+    rest = []
+    while c.more():
+        if c.is_num():
+            rest.append(c.num())
+        elif c.peek() is OPEN:
+            break
+        else:
+            c.take()
+    return base, cur, com, rest
+
+
+def proc_taper(c, m, sv=None, kind="swepttapersur", force=False):
+    base, cur, com, rest = _taper_data(c)
+    if com["bs"] is not None and not force:
+        return com["bs"]
+    if base is None or cur is None or len(rest) < 5:
+        return None
+    D = unit(np.array(rest[-5:-2], dtype=float))
+    sa, ca = rest[-2], rest[-1]
+    hyp = math.hypot(sa, ca)
+    if not hyp > 1e-12 or not float(np.linalg.norm(D)) > 0.5:
+        return None
+    sa, ca = sa / hyp, ca / hyp
+    lo, hi, per = _crange(cur)
+    if lo is None and isinstance(cur, Straight):
+        lo, hi = -1e300, 1e300
+    elif lo is None:
+        return None
+    if isinstance(base, Surface):
+        a, b = (lo, hi) if hi - lo < 1e299 else (0.0, 1.0)
+        base.prepare([cur.eval(a), cur.eval(0.5 * (a + b)), cur.eval(b)])
+    cache = {}
+    h = (hi - lo) * 1e-6 if hi - lo < 1e299 else 1e-6
+
+    def frame(u):
+        got = cache.get(u)
+        if got is not None:
+            return got
+        p = cur.eval(u)
+        t = unit(cur.eval(min(u + h, hi) if not per else u + h) - cur.eval(max(u - h, lo) if not per else u - h))
+        uu, vv = base.inv(p)
+        su, sv_ = base.deriv(uu, vv)
+        n = unit(np.cross(su, sv_))
+        npd = n - float(n @ D) * D
+        if float(np.linalg.norm(npd)) < 1e-6:
+            npd = np.cross(D, t)
+        npd = unit(npd)
+        if kind == "ruledtapersur" or kind == "edgetapersur":
+            side = np.cross(t, D)
+            side = unit(side) if float(np.linalg.norm(side)) > 1e-9 else npd
+            if float(side @ npd) < 0:
+                side = -side
+            npd = side
+        got = (p, npd)
+        if len(cache) > 50000:
+            cache.clear()
+        cache[u] = got
+        return got
+
+    def make(sg):
+        def f(u, v):
+            p, npd = frame(u)
+            return p + v * (ca * D + sg * sa * npd)
+
+        def rough(p):
+            u = _cparam(cur, p, lo, hi) if not per else cur.param(p)
+            q, npd = frame(u)
+            r = ca * D + sg * sa * npd
+            return u, float((p - q) @ r)
+
+        return Proc(f, (lo, hi) if per else None, None, per, None, rough, "taper")
+
+    return [make(1.0), make(-1.0)]
+
+
 PROCS = {"rotsur": proc_rotsur, "sweepsur": proc_sweepsur, "offsur": proc_offsur, "sumsur": proc_sumsur, "skinsur": proc_skinsur, "loftsur": proc_skinsur,
          "rbblnsur": proc_rbblnsur, "helix_spl_line": proc_helixsur}
+for _k in ("swepttapersur", "edgetapersur", "ruledtapersur", "shadowtapersur"):
+    PROCS[_k] = (lambda k: lambda c, m, sv=None: proc_taper(c, m, sv, k))(_k)
 
 
 def spline_from(inner, m, rev):
@@ -2390,6 +2529,320 @@ def boundary_patch(rings, corners):
     return _patch_proc(f, known, None, "patch")
 
 
+class _Herm:
+    def __init__(self, pts):
+        fit = fit_curve_pts(pts)
+        self.s = np.array([t for t, _ in fit["knots"]], dtype=float)
+        self.C = fit["ctrl"]
+        self.L = float(self.s[-1]) or 1.0
+
+    def _span(self, t):
+        x = min(max(t, 0.0), 1.0) * self.L
+        k = int(np.searchsorted(self.s, x, side="right") - 1)
+        k = min(max(k, 0), len(self.s) - 2)
+        h = self.s[k + 1] - self.s[k]
+        return k, (x - self.s[k]) / h if h > 0 else 0.0, h
+
+    def at(self, t):
+        k, w, _ = self._span(t)
+        return _bern(w) @ self.C[3 * k:3 * k + 4]
+
+    def d(self, t):
+        k, w, h = self._span(t)
+        B = self.C[3 * k:3 * k + 4]
+        db = 3 * ((1 - w) ** 2 * (B[1] - B[0]) + 2 * w * (1 - w) * (B[2] - B[1]) + w * w * (B[3] - B[2]))
+        return db * (self.L / h if h > 0 else 0.0)
+
+    def d2(self, t):
+        e = 0.02
+        a = min(max(t, e), 1.0 - e)
+        return (self.at(a + e) - 2.0 * self.at(a) + self.at(a - e)) / (e * e)
+
+
+def _surf_normal(s, p):
+    u, v = s.inv(p)
+    su, sv = s.deriv(u, v)
+    return unit(np.cross(su, sv))
+
+
+def _vbl_plane(CS):
+    allp = CS.reshape(-1, 3)
+    c = allp.mean(axis=0)
+    _, _, vt = np.linalg.svd(allp - c)
+    e1, e2 = vt[0], vt[1]
+    Q = np.einsum("ijk,lk->ijl", CS - c, np.array([e1, e2]))
+    ring = Q[:, :-1].reshape(-1, 2)
+    if area2(ring, list(range(len(ring)))) < 0:
+        e2 = -e2
+        Q[..., 1] = -Q[..., 1]
+    return c, e1, e2, Q
+
+
+def vbl_patch(sides, normals):
+    n = len(sides)
+    NC = 256
+    CS = np.array([[sd.at(k / NC) for k in range(NC + 1)] for sd in sides])
+    c0p, e1, e2, Q = _vbl_plane(CS)
+    cen = np.mean([sd.at(0.5) for sd in sides], axis=0)
+    ribbons = []
+    for i in range(n):
+        C = sides[i]
+        prev, nxt = sides[i - 1], sides[(i + 1) % n]
+        t0 = -prev.d(1.0)
+        t1 = nxt.d(0.0)
+        ns, far = normals[i] if normals[i] is not None else (None, None)
+        samples = np.linspace(0.0, 1.0, 33)
+        bs = []
+        vote = 0.0
+        for s in samples:
+            p = C.at(s)
+            tg = C.d(s)
+            try:
+                nv = ns(p, s) if ns is not None else None
+            except (AcisError, ArithmeticError, ValueError, np.linalg.LinAlgError):
+                nv = None
+            if nv is None or not float(np.linalg.norm(nv)) > 0.5:
+                b = cen - p
+                tu = unit(tg)
+                b = b - float(b @ tu) * tu
+                nv = None
+            else:
+                b = np.cross(nv, tg)
+                vote += float(b @ (p - far)) if far is not None else float(b @ (cen - p))
+            bs.append([unit(b), nv])
+        if vote < 0:
+            for item in bs:
+                if item[1] is not None:
+                    item[0] = -item[0]
+        u0, u1 = unit(t0), unit(t1)
+        c0, c1 = u0 - bs[0][0], u1 - bs[-1][0]
+        T = []
+        K = []
+        for k, s in enumerate(samples):
+            b, nv = bs[k]
+            dvec = b + (1 - s) * c0 + s * c1
+            tg = C.d(s)
+            if nv is None or not float(np.linalg.norm(nv)) > 0.5:
+                nv = unit(np.cross(tg, b))
+            dvec = unit(dvec - float(dvec @ nv) * nv)
+            t2 = np.array([float(tg @ e1), float(tg @ e2)])
+            n2 = unit(np.array([-t2[1], t2[0]]))
+            inward = float(dvec @ (n2[0] * e1 + n2[1] * e2))
+            g2 = float(tg @ tg)
+            kap = float(C.d2(s) @ nv) / g2 if g2 > 1e-300 else 0.0
+            T.append(dvec / max(inward, 0.05))
+            K.append(kap * nv)
+        ribbons.append((np.array(T), np.array(K)))
+
+    RT = np.array([r[0] for r in ribbons])
+    RK = np.array([r[1] for r in ribbons])
+    QA = Q[:, :-1]
+    QD = Q[:, 1:] - Q[:, :-1]
+    QL = np.maximum(np.einsum("ijk,ijk->ij", QD, QD), 1e-300)
+    idx = np.arange(n)
+    left, right = (idx - 1) % n, (idx + 1) % n
+    graph = []
+    for i in range(n):
+        a, b = Q[i, 0], Q[i, -1]
+        ln = float(np.linalg.norm(b - a))
+        if ln < 1e-12:
+            graph.append(None)
+            continue
+        uu = (b - a) / ln
+        nn = np.array([-uu[1], uu[0]])
+        sig = (Q[i] - a) @ uu / ln
+        if np.any(np.diff(sig) <= 0):
+            graph.append(None)
+            continue
+        graph.append((a, uu, nn, ln, sig, (Q[i] - a) @ nn))
+
+    def table(tab, s, cells):
+        x = np.clip(s, 0.0, 1.0) * cells
+        k = np.minimum(x.astype(int), cells - 1)
+        w = (x - k)[:, None]
+        return tab[idx, k] * (1 - w) + tab[idx, k + 1] * w
+
+    def f(u, v):
+        q = np.array([u, v], dtype=float)
+        d = np.zeros(n)
+        poly = [i for i in range(n) if graph[i] is None]
+        for i in range(n):
+            g = graph[i]
+            if g is not None:
+                a, uu, nn, ln, sig, hh = g
+                r = q - a
+                d[i] = float(r @ nn) - float(np.interp(float(r @ uu) / ln, sig, hh))
+        if poly:
+            rel = q - QA[poly]
+            t = np.clip(np.einsum("ijk,ijk->ij", rel, QD[poly]) / QL[poly], 0.0, 1.0)
+            foot = QA[poly] + t[..., None] * QD[poly]
+            dd = np.einsum("ijk,ijk->ij", q - foot, q - foot)
+            d[poly] = np.sqrt(dd.min(axis=1))
+        dl, dr = d[left], d[right]
+        s = dl / np.maximum(dl + dr, 1e-300)
+        C = table(CS, s, NC)
+        if np.abs(d).min() < 1e-12:
+            return C[int(np.argmin(np.abs(d)))]
+        d2 = d * d
+        prods = np.prod(d2) / d2
+        tot = float(prods.sum())
+        Tv = table(RT, s, 32)
+        Kv = table(RK, s, 32)
+        m = np.linalg.norm(Tv, axis=1)
+        kk = np.linalg.norm(Kv, axis=1)
+        phi = np.minimum(kk * m * d, math.pi)
+        small = phi < 1e-4
+        safe_km = np.where(small, 1.0, kk * m)
+        safe_kk = np.where(small, 1.0, kk * kk)
+        lin = d[:, None] * Tv + (0.5 * d * d * m * m)[:, None] * Kv
+        arc = Tv * (np.sin(phi) / safe_km)[:, None] + Kv * ((1.0 - np.cos(phi)) / safe_kk)[:, None]
+        R = C + np.where(small[:, None], lin, arc)
+        return (prods / tot) @ R
+
+    def rough(p):
+        r = np.asarray(p, dtype=float) - c0p
+        return float(r @ e1), float(r @ e2)
+
+    flat = Q.reshape(-1, 2)
+    lo, hi = flat.min(axis=0), flat.max(axis=0)
+    pad = 0.05 * (hi - lo) + 1e-12
+    return Proc(f, (float(lo[0] - pad[0]), float(hi[0] + pad[0])), (float(lo[1] - pad[1]), float(hi[1] + pad[1])), None, None, rough, "vbl")
+
+
+def _coedge_ring(m, li):
+    c = m.cur(li)
+    c.ptr()
+    first = c.ptr()
+    out = []
+    i = first
+    seen = set()
+    while i >= 0 and i not in seen and m.kind(i).endswith("coedge"):
+        seen.add(i)
+        cc = m.cur(i)
+        nxt = cc.ptr()
+        cc.ptr()
+        partner = cc.ptr()
+        edge = cc.ptr()
+        sense = cc.flag()
+        out.append((i, partner, edge, sense == 1))
+        i = nxt
+    return out
+
+
+def _owner_face(m, ci):
+    if ci < 0 or not m.kind(ci).endswith("coedge"):
+        return -1
+    c = m.cur(ci)
+    for _ in range(4):
+        c.ptr()
+    c.flag()
+    li = c.ptr()
+    if li < 0 or not m.kind(li).endswith("loop"):
+        return -1
+    cl = m.cur(li)
+    cl.ptr()
+    cl.ptr()
+    fi = cl.ptr()
+    return fi if m.kind(fi).endswith("face") else -1
+
+
+def _vbl_count(m, si):
+    try:
+        c = m.cur(si)
+        if c.is_flag(True):
+            c.flag()
+        inner = c.sub()
+    except (AcisError, IndexError):
+        return None
+    if not inner or not isinstance(inner[0], str) or canon(inner[0]) != "vertexblendsur":
+        return None
+    k = 1
+    if k < len(inner) and isinstance(inner[k], int) and not isinstance(inner[k], Ptr) and inner[k] >= 1000:
+        k += 1
+    n = inner[k] if k < len(inner) and isinstance(inner[k], int) and not isinstance(inner[k], Ptr) else None
+    return n if n is not None and 0 <= n <= 64 else 0
+
+
+def vbl_face(T, f):
+    m = T.m
+    if len(f["loops"]) != 1:
+        raise AcisError("A vertex blend face has more than one loop.")
+    nb = _vbl_count(m, f["surface"])
+    if nb is None:
+        raise AcisError("A vertex blend face has no boundaries.")
+    ring = _coedge_ring(m, f["loops"][0])
+    if len(ring) < 3:
+        raise AcisError("A vertex blend face boundary is too short.")
+    fine = T.tol * 0.02
+    pieces = []
+    for _ci, partner, ei, rev in ring:
+        e = read_edge(m, ei)
+        g0, g1 = T.vertex(e["v0"]), T.vertex(e["v1"])
+        P0, P1 = T.pool.pts[g0], T.pool.pts[g1]
+        cur = read_curve(m, e["curve"]) if e["curve"] >= 0 else None
+        pts = [P0]
+        if cur is not None:
+            saved = T.tol
+            T.tol = fine
+            try:
+                pts += list(T.sample(cur, P0, P1, e["v0"] == e["v1"], -1 if e["reversed"] else 1))
+            finally:
+                T.tol = saved
+        pts.append(P1)
+        if rev:
+            pts = pts[::-1]
+        fa = _owner_face(m, partner)
+        skey = read_face(m, fa)["surface"] if fa >= 0 else -1
+        pieces.append((pts, fa, skey))
+    keys = [p[2] for p in pieces]
+    groups = []
+    if len(set(keys)) > 1:
+        start = next(i for i in range(len(keys)) if keys[i] != keys[i - 1])
+        order = pieces[start:] + pieces[:start]
+        for pc in order:
+            if groups and groups[-1][0][2] == pc[2] and pc[2] >= 0:
+                groups[-1].append(pc)
+            else:
+                groups.append([pc])
+    if not 3 <= len(groups) <= 16:
+        groups = [[pc] for pc in pieces]
+    if not 3 <= len(groups) <= 16:
+        raise AcisError("A vertex blend face has an unusual boundary.")
+    sides = []
+    normals = []
+    for grp in groups:
+        pts = []
+        for pc in grp:
+            pts.extend(pc[0] if not pts else pc[0][1:])
+        sides.append(_Herm(pts))
+        fa = grp[0][1]
+        s = None
+        if fa >= 0:
+            s = T.face_surf.get(fa)
+            if s is None:
+                try:
+                    s = read_surface(m, grp[0][2])
+                    if isinstance(s, tuple):
+                        s = Spline(s[0], s[1], "u")
+                    elif isinstance(s, list):
+                        s = s[0]
+                    if s is not None:
+                        s.prepare([pp for pc in grp for pp in pc[0]])
+                except Exception:
+                    s = None
+        far = None
+        if fa >= 0:
+            try:
+                ring = [T.pool.pts[g] for li in read_face(m, fa)["loops"] for g in T.loop_ids(li)]
+                far = np.mean(ring, axis=0) if ring else None
+            except (AcisError, IndexError, ValueError, TypeError):
+                far = None
+        if s is None:
+            raise AcisError("A vertex blend boundary has no neighbouring surface.")
+        normals.append((lambda p, t, s=s: _surf_normal(s, p), far))
+    return vbl_patch(sides, normals)
+
+
 def _loft_patch(A, B):
     def para(P):
         Q = np.vstack([P, P[:1]])
@@ -2464,6 +2917,8 @@ def bodies(m):
         if name != "body":
             continue
         c = m.cur(bi)
+        if c.is_num() and not isinstance(c.peek(), float):
+            c.take()
         lump = c.ptr()
         c.ptr()
         tp = c.ptr() if c.more() and isinstance(c.peek(), Ptr) else -1
@@ -2645,6 +3100,7 @@ class Tess:
         self.pool = Pool()
         self.vid = {}
         self.edges = {}
+        self.face_surf = {}
         self.deadline = deadline
 
     def check(self):
@@ -3245,7 +3701,12 @@ class FaceTess:
             if not loops or not m.kind(f["surface"]).startswith("spline"):
                 raise AcisError("A face has a surface type this reader does not draw (%s)." % m.kind(f["surface"]))
             verts = set(T.vid.values())
-            sref = boundary_patch([[pool[g] for g in lp] for lp in loops], [[i for i, g in enumerate(lp) if g in verts] for lp in loops])
+            try:
+                sref = vbl_face(T, f) if _vbl_count(m, f["surface"]) is not None else None
+            except (AcisError, ArithmeticError, ValueError, TypeError, IndexError, np.linalg.LinAlgError):
+                sref = None
+            if sref is None:
+                sref = boundary_patch([[pool[g] for g in lp] for lp in loops], [[i for i, g in enumerate(lp) if g in verts] for lp in loops])
         if isinstance(sref, tuple):
             s = self.pick_spline(sref, loops)
         elif isinstance(sref, list):
@@ -3253,6 +3714,7 @@ class FaceTess:
         else:
             s = sref
         s.prepare(allp)
+        T.face_surf[self.fi] = s
         sign = s.uvsign * (-1 if f["reversed"] else 1)
         if s.planar:
             return self.planar(s, loops, sign)
@@ -3303,7 +3765,31 @@ class FaceTess:
                 tot += float(np.min(np.einsum("ij,ij->i", d, d)))
             return tot
 
-        return min(cands, key=score)
+        su, sv = score(cands[0]), score(cands[1])
+        if su * 4.0 < sv or su <= sv * 1.0000001:
+            return cands[0]
+        if sv * 4.0 < su:
+            return cands[1]
+
+        mids = []
+        for lp in loops:
+            step = max(1, len(lp) // 6)
+            for k in range(0, len(lp), step):
+                a, b = pool[lp[k]], pool[lp[(k + 1) % len(lp)]]
+                mids.append(0.5 * (np.asarray(a) + np.asarray(b)))
+        mids = mids[:12]
+
+        def fit(s):
+            tot = 0.0
+            for p in mids:
+                try:
+                    tot += float(np.linalg.norm(s.eval(*s.inv(p)) - p))
+                except (ArithmeticError, ValueError, np.linalg.LinAlgError):
+                    tot += 1e300
+            return tot
+
+        fu, fv = fit(cands[0]), fit(cands[1])
+        return cands[1] if fv < 0.5 * fu else cands[0]
 
     def pick_best(self, cands, allp):
         probe = allp[:: max(1, len(allp) // 16)][:24]
@@ -4228,6 +4714,7 @@ SCHEMA = {
     "coedge": ["P", "P", "P", "P", ("B",) + SENSE, "*"],
     "edge": ["P", "?D", "P", "?D", "P", "P", ("B",) + SENSE, "*"],
     "point": ["S"],
+    "wire": ["P", "P", "P", "P", ("?B", "out", "in"), "*"],
     "transform": ["V", "V", "V", "V", "D", ("B", "no_rotate", "rotate"), ("B", "no_reflect", "reflect"), ("B", "no_shear", "shear")],
     "plane-surface": ["S", "V", "V", ("B",) + VSENSE, "N", "N", "N", "N"],
     "cone-surface": ["S", "V", "V", "D", "N", "N", "D", "D", "?D", ("B",) + SENSE, "N", "N", "N", "N"],
@@ -4355,6 +4842,7 @@ class SubConv:
         self.version = version
         self.out = [] if from_sab else bytearray()
         self.depth = 0
+        self.nest = 0
         self.sv = None
         self.size = 0
 
@@ -4616,7 +5104,11 @@ class SubConv:
             self.items, self.i, self.sv = saved
             self.out.append("}" if self.sab else 0x10)
             return
-        self.body(kinds)
+        self.nest += 1
+        try:
+            self.body(kinds)
+        finally:
+            self.nest -= 1
         self.mark("}")
 
     def body(self, kinds):
@@ -4704,7 +5196,31 @@ def _exact_instead(g, surface, own):
             full = j
         j += 1
     if full is None or own is not None:
-        g.bad("subtype without a full approximation")
+        m = g.state.get("model")
+        got = None
+        ri = g.state.get("rec")
+        if m is not None and (g.nest > 1 or g.depth):
+            ri = _same_sub(m, g.items[g.i:j])
+        if m is not None and ri is not None:
+            key = ("fit", ri)
+            if key not in m.cache:
+                try:
+                    m.cache[key] = _fit_record(m, key[1], surface, g.state.get("deadline") or time.monotonic() + BUDGET)
+                except (AcisError, ArithmeticError, ValueError, TypeError, IndexError, np.linalg.LinAlgError):
+                    m.cache[key] = None
+            got = m.cache[key]
+        if got is None:
+            g.bad("subtype without a full approximation")
+        toks, err, rng = got
+        h = SubConv(_typed(_sub_toks(surface, toks, max(err, 1e-10), own, rng)), False, g.subs, g.version, {})
+        h.body(SPL_KINDS if surface else INT_KINDS)
+        if h.i != len(h.items):
+            g.bad("fitted approximation")
+        g.out += h.out
+        while j < len(g.items) and g.items[j] is not CLOSE:
+            j += 1
+        g.i = j
+        return
     h = SubConv(g.items[full + 1:j], False, g.subs, g.version, g.state)
     dims = _g_bs(h, "s" if surface else "c")
     fit = float(h.items[h.i]) if h.is_number() else 0.0
@@ -5305,12 +5821,17 @@ def to_sat(data):
 
 
 def to_sab(text):
+    end = time.monotonic() + BUDGET
     try:
         return _to_sab(text)
-    except AcisError:
-        raise
+    except AcisError as err:
+        first = err
     except (struct.error, IndexError, ValueError, TypeError, KeyError, UnicodeError, OverflowError) as err:
-        raise AcisError("The ACIS text data is damaged: %s" % err)
+        first = AcisError("The ACIS text data is damaged: %s" % err)
+    try:
+        return _to_sab(normalize(text, max(end, time.monotonic() + 2.0)))
+    except Exception:
+        raise first
 
 
 def _to_sat(data):
@@ -5455,13 +5976,13 @@ def _rec_text_typed(name, rec, version, subs=()):
 def _to_sab(text):
     m = parse_sat(text)
     src = text if isinstance(text, str) else "\n".join(text)
-    state = {}
+    state = {"deadline": time.monotonic() + BUDGET}
     try:
         return _sab_records(m, src, state)
     except AcisError:
         if not state.get("replaced"):
             raise
-    return _sab_records(m, src, {"expand": True})
+    return _sab_records(m, src, {"expand": True, "deadline": state["deadline"]})
 
 
 def _sab_records(m, src, state):
@@ -5473,7 +5994,9 @@ def _sab_records(m, src, state):
         b += _sab_str(s)
     for d in (h.get("units", 1.0), h.get("resabs", 1e-06), h.get("resnor", 1e-10)):
         b += b"\x06" + struct.pack("<d", d)
-    for name, toks in m.records:
+    state["model"] = m
+    for ri, (name, toks) in enumerate(m.records):
+        state["rec"] = ri
         b += _sab_name(name)
         b += _rec_bin(name, toks, m.extras, m.subs, version, state)
         b += b"\x11"
@@ -5653,6 +6176,725 @@ def _rec_bin(name, toks, extras, subs=(), version=700, state=None):
     return bytes(out)
 
 
+FIT_REL = 1e-5
+FIT_SPANS = 256
+FIT_NODES = 4400
+
+
+def _lag_d(ss, PP, x):
+    n = len(ss)
+    out = np.zeros(3)
+    for i in range(n):
+        tot = 0.0
+        for j in range(n):
+            if j == i:
+                continue
+            prod = 1.0 / (ss[i] - ss[j])
+            for k in range(n):
+                if k != i and k != j:
+                    prod *= (x - ss[k]) / (ss[i] - ss[k])
+            tot += prod
+        out = out + tot * PP[i]
+    return out
+
+
+def _node_d(s, P):
+    n = len(s)
+    D = np.zeros((n, 3))
+    if n == 2:
+        D[0] = D[1] = (P[1] - P[0]) / (s[1] - s[0])
+        return D
+    w = 5 if n >= 5 else 3
+    for k in range(n):
+        a = min(max(k - w // 2, 0), n - w)
+        D[k] = _lag_d(s[a:a + w], P[a:a + w], s[k])
+    return D
+
+
+def _hermite_ctrl(s, P, D):
+    out = [P[0]]
+    for k in range(len(s) - 1):
+        h = s[k + 1] - s[k]
+        out += [P[k] + D[k] * h / 3.0, P[k + 1] - D[k + 1] * h / 3.0, P[k + 1]]
+    return np.array(out)
+
+
+def _bs_curve_fit(s, P):
+    s = np.asarray(s, dtype=float)
+    P = np.asarray(P, dtype=float)
+    return {"knots": [(float(t), 3) for t in s], "ctrl": _hermite_ctrl(s, P, _node_d(s, P))}
+
+
+def fit_curve_fn(f, t0, t1, tol, deadline=None):
+    cache = {}
+
+    def F(t):
+        got = cache.get(t)
+        if got is None:
+            got = np.asarray(f(t), dtype=float)
+            if got.shape != (3,) or not np.all(np.isfinite(got)):
+                raise AcisError("A curve could not be evaluated for its spline approximation.")
+            cache[t] = got
+        return got
+
+    n = 4
+    while True:
+        s = [t0 + (t1 - t0) * k / n for k in range(n + 1)]
+        P = np.array([F(t) for t in s])
+        fit = _bs_curve_fit(s, P)
+        C = fit["ctrl"]
+        err = 0.0
+        for k in range(n):
+            tm = 0.5 * (s[k] + s[k + 1])
+            b = (C[3 * k] + 3 * C[3 * k + 1] + 3 * C[3 * k + 2] + C[3 * k + 3]) / 8.0
+            err = max(err, float(np.linalg.norm(b - F(tm))))
+        if err <= tol or n >= FIT_SPANS * 4 or (deadline is not None and time.monotonic() > deadline):
+            fit["err"] = err
+            return fit
+        n *= 2
+
+
+def fit_curve_pts(P):
+    P = np.asarray(P, dtype=float)
+    keep = [0]
+    for k in range(1, len(P)):
+        if float(np.linalg.norm(P[k] - P[keep[-1]])) > 1e-12 * (1.0 + float(np.abs(P).max())):
+            keep.append(k)
+    P = P[keep]
+    if len(P) < 2:
+        raise AcisError("A curve is too short for a spline approximation.")
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    fit = _bs_curve_fit(s, P)
+    fit["err"] = 0.0
+    return fit
+
+
+def fit_surface_fn(f, u0, u1, v0, v1, tol, deadline=None):
+    cache = {}
+
+    def F(u, v):
+        key = (u, v)
+        got = cache.get(key)
+        if got is None:
+            got = np.asarray(f(u, v), dtype=float)
+            if got.shape != (3,) or not np.all(np.isfinite(got)):
+                raise AcisError("A surface could not be evaluated for its spline approximation.")
+            cache[key] = got
+        return got
+
+    nu = nv = 4
+    while True:
+        us = [u0 + (u1 - u0) * k / nu for k in range(nu + 1)]
+        vs = [v0 + (v1 - v0) * k / nv for k in range(nv + 1)]
+        G = np.array([[F(a, b) for b in vs] for a in us])
+        net = _hermite_net(us, vs, G)
+        eu = ev = 0.0
+        for i in range(nu):
+            for j in range(nv + 1):
+                b = _net_at(net, i, j, 0.5, 0.0)
+                eu = max(eu, float(np.linalg.norm(b - F(0.5 * (us[i] + us[i + 1]), vs[j]))))
+        for i in range(nu + 1):
+            for j in range(nv):
+                b = _net_at(net, i, j, 0.0, 0.5)
+                ev = max(ev, float(np.linalg.norm(b - F(us[i], 0.5 * (vs[j] + vs[j + 1])))))
+        ec = 0.0
+        for i in range(nu):
+            for j in range(nv):
+                b = _net_at(net, i, j, 0.5, 0.5)
+                ec = max(ec, float(np.linalg.norm(b - F(0.5 * (us[i] + us[i + 1]), 0.5 * (vs[j] + vs[j + 1])))))
+        err = max(eu, ev, ec)
+        late = deadline is not None and time.monotonic() > deadline
+        need_u, need_v = eu > tol, ev > tol
+        if ec > tol and not (need_u or need_v):
+            need_u = need_v = True
+        grow_u = need_u and nu < FIT_SPANS and (2 * nu + 1) * (nv + 1) <= FIT_NODES
+        grow_v = need_v and nv < FIT_SPANS and (nu + 1) * (2 * nv + 1) <= FIT_NODES
+        if err <= tol or late or not (grow_u or grow_v):
+            return {"ku": [(float(t), 3) for t in us], "kv": [(float(t), 3) for t in vs], "net": net, "err": err}
+        if grow_u:
+            nu *= 2
+        if grow_v:
+            nv *= 2
+
+
+def _hermite_net(us, vs, G):
+    us = np.asarray(us, dtype=float)
+    vs = np.asarray(vs, dtype=float)
+    nu, nv = len(us), len(vs)
+    Su = np.array([_node_d(us, G[:, j]) for j in range(nv)]).transpose(1, 0, 2)
+    Sv = np.array([_node_d(vs, G[i, :]) for i in range(nu)])
+    Suv = np.array([_node_d(vs, Su[i, :]) for i in range(nu)])
+    net = np.zeros((3 * (nu - 1) + 1, 3 * (nv - 1) + 1, 3))
+    for i in range(nu):
+        for a in (-1, 0, 1):
+            ii = 3 * i + a
+            if ii < 0 or ii >= net.shape[0]:
+                continue
+            hu = (us[i + a] - us[i]) if a else 0.0
+            for j in range(nv):
+                for b in (-1, 0, 1):
+                    jj = 3 * j + b
+                    if jj < 0 or jj >= net.shape[1]:
+                        continue
+                    hv = (vs[j + b] - vs[j]) if b else 0.0
+                    net[ii, jj] = G[i, j] + Su[i, j] * hu / 3.0 + Sv[i, j] * hv / 3.0 + Suv[i, j] * hu * hv / 9.0
+    return net
+
+
+def _bern(w):
+    return np.array([(1 - w) ** 3, 3 * w * (1 - w) ** 2, 3 * w * w * (1 - w), w ** 3])
+
+
+def _net_at(net, i, j, a, b):
+    if a == 0.0:
+        rows = net[3 * i:3 * i + 1, 3 * j:3 * j + 4]
+        return _bern(b) @ rows[0]
+    if b == 0.0:
+        cols = net[3 * i:3 * i + 4, 3 * j]
+        return _bern(a) @ cols
+    patch = net[3 * i:3 * i + 4, 3 * j:3 * j + 4]
+    return np.einsum("i,j,ijk->k", _bern(a), _bern(b), patch)
+
+
+def _ftxt(x):
+    return _fmt(float(x))
+
+
+def _bs3c_toks(fit, closed=False):
+    C = fit["ctrl"]
+    out = ["nubs", "3", "closed" if closed else "open", str(len(fit["knots"]))]
+    for t, k in fit["knots"]:
+        out += [_ftxt(t), str(k)]
+    for p in C:
+        out += [_ftxt(p[0]), _ftxt(p[1]), _ftxt(p[2])]
+    return out
+
+
+def _bs3s_toks(fit, cu="open", cv="open"):
+    net = fit["net"]
+    out = ["nubs", "3", "3", cu, cv, "none", "none", str(len(fit["ku"])), str(len(fit["kv"]))]
+    for t, k in fit["ku"]:
+        out += [_ftxt(t), str(k)]
+    for t, k in fit["kv"]:
+        out += [_ftxt(t), str(k)]
+    for j in range(net.shape[1]):
+        for i in range(net.shape[0]):
+            p = net[i, j]
+            out += [_ftxt(p[0]), _ftxt(p[1]), _ftxt(p[2])]
+    return out
+
+
+def _bs_orig_toks(bs, surface):
+    rat = bool(bs.get("rational"))
+    out = ["nurbs" if rat else "nubs"]
+    if surface:
+        out += [str(bs["du"]), str(bs["dv"]), bs["cu"], bs["cv"], str(bs.get("su", "none")), str(bs.get("sv", "none")), str(len(bs["ku"])), str(len(bs["kv"]))]
+        for t, k in list(bs["ku"]) + list(bs["kv"]):
+            out += [_ftxt(t), str(int(k))]
+    else:
+        out += [str(bs["deg"]), bs["closure"], str(len(bs["ks"]))]
+        for t, k in bs["ks"]:
+            out += [_ftxt(t), str(int(k))]
+    for p in bs["pts"]:
+        out += [_ftxt(p[0]), _ftxt(p[1]), _ftxt(p[2])] + ([_ftxt(p[3])] if rat else [])
+    return out
+
+
+def _sub_toks(surface, bs_toks, fit, sv=None, rng=None):
+    if surface:
+        head = ["exact_spl_sur", str(sv)] if sv is not None else ["exactsur"]
+        tail = ["0"] * 6 + (["F"] if sv is not None else [])
+        return head + ["full"] + bs_toks + [_ftxt(fit)] + tail
+    head = ["exact_int_cur", str(sv)] if sv is not None else ["exactcur"]
+    mid = ["null_surface", "null_surface", "nullbs", "nullbs", "I", "I", "0", "0", "0"] + (["0"] if sv is not None else [])
+    if rng is None:
+        return head + ["full"] + bs_toks + [_ftxt(fit)] + mid
+    end = ["F", _ftxt(rng[0]), "F", _ftxt(rng[1])] + (["UNEXTENDED", "UNEXTENDED"] if sv is not None else [])
+    return head + ["full"] + bs_toks + [_ftxt(fit)] + mid + end
+
+
+def _typed(words):
+    out = []
+    for w in words:
+        if w == "{":
+            out.append(OPEN)
+        elif w == "}":
+            out.append(CLOSE)
+        else:
+            v = _num(w)
+            out.append(w if v is None else v)
+    return out
+
+
+FIT_KINDS = ("rotsur", "sweepsur", "offsur", "sumsur", "skinsur", "rbblnsur", "helixsur")
+
+
+def _same_sub(m, items):
+    idx = m.cache.get("subidx")
+    if idx is None:
+        idx = {}
+        for ri, (name, toks) in enumerate(m.records):
+            if not name.startswith(("spline", "intcurve")):
+                continue
+            try:
+                k = toks.index(OPEN)
+                c = Cur(toks, m, k)
+                inner = c.sub()
+                idx.setdefault(tuple(inner), ri)
+            except (ValueError, AcisError, IndexError, TypeError):
+                continue
+        m.cache["subidx"] = idx
+    try:
+        return idx.get(tuple(items))
+    except TypeError:
+        return None
+
+
+def _fit_record(m, ri, surface, deadline=None):
+    size = model_size(m)
+    tol = max(size * FIT_REL, 1e-10)
+    if surface:
+        s = read_surface(m, ri)
+        if not isinstance(s, Proc) or s.kind not in FIT_KINDS:
+            return None
+        T = Tess(m, size * 0.002, math.radians(10.0), deadline)
+        for b in bodies(m):
+            for fi in b.faces:
+                try:
+                    if read_face(m, fi)["surface"] == ri:
+                        FaceTess(T, fi).run()
+                except Exception:
+                    continue
+        if not s.ready:
+            return None
+        fit = fit_surface_fn(s.f, s.u0, s.u1, s.v0, s.v1, tol, deadline)
+        cu = "closed" if s.pu else "open"
+        cv = "closed" if s.pv else "open"
+        return _bs3s_toks(fit, cu, cv), fit["err"], None
+    cur = read_curve(m, ri)
+    if not isinstance(cur, Proc1) or cur.lo is None or cur.hi is None or not cur.hi > cur.lo:
+        return None
+    fit = fit_curve_fn(cur.eval, cur.lo, cur.hi, tol, deadline)
+    return _bs3c_toks(fit), fit["err"], (cur.lo, cur.hi)
+
+
+class _Norm:
+    def __init__(self, m):
+        self.m = m
+        self.recs = []
+        self.map = {}
+
+    def ref(self, key):
+        k = self.map.get(key)
+        if k is None:
+            k = len(self.recs)
+            self.map[key] = k
+            self.recs.append(None)
+        return k
+
+    def put(self, key, name, toks):
+        self.recs[self.ref(key)] = (name, toks)
+
+
+def _ptrs_from(c):
+    out = []
+    while c.more() and isinstance(c.peek(), Ptr):
+        out.append(int(c.take()))
+    return out
+
+
+def _skip_ints(c):
+    while c.more() and c.is_num() and not isinstance(c.peek(), float):
+        c.take()
+
+
+def _flag_word(c, words, default=0):
+    if c.more() and c.is_flag(True):
+        return words[c.flag()]
+    return words[default]
+
+
+def _vtxt(v):
+    return [_ftxt(x) for x in v]
+
+
+def normalize(data, deadline=None):
+    m = parse(data)
+    now = time.monotonic()
+    if deadline is None:
+        deadline = now + BUDGET
+    half = now + max(0.0, deadline - now) * 0.5
+    size = model_size(m)
+    tol = max(size * FIT_REL, 1e-10)
+    N = _Norm(m)
+    nb = 0
+    for b in bodies(m):
+        nb += 1
+        T = Tess(m, size * 0.002, math.radians(10.0), half)
+        groups = {}
+        for fi in b.faces:
+            try:
+                groups[fi] = [t for t in FaceTess(T, fi).run() if t[0] != t[1] and t[1] != t[2] and t[0] != t[2]]
+            except Exception:
+                continue
+        keys = list(groups)
+        gl = [groups[k] for k in keys]
+        orient_faces(gl)
+        pts = np.array(T.pool.pts, dtype=float).reshape(-1, 3)
+        vol = 0.0
+        for g in gl:
+            for t in g:
+                vol += float(np.dot(pts[t[0]], np.cross(pts[t[1]], pts[t[2]])))
+        groups = dict(zip(keys, gl))
+        T.deadline = deadline
+        _norm_body(N, m, b, T, groups, vol < 0, tol, T.deadline)
+    h = m.header
+    lines = ["700 0 %d 0 " % nb]
+    prod = str(h.get("product") or "formCAD")
+    lines.append("%d %s %d %s %d %s " % (len(prod.encode("utf-8")), prod, 11, "ACIS 7.0 NT", len(str(h.get("date", "")).encode("utf-8")), h.get("date", "")))
+    lines.append("%s %s %s " % (_fmt(float(h.get("units", 1.0))), _fmt(float(h.get("resabs", 1e-6))), _fmt(float(h.get("resnor", 1e-10)))))
+    _norm_links(N)
+    for rec in N.recs:
+        if rec is None:
+            raise AcisError("The ACIS data could not be rewritten.")
+        name, toks = rec
+        out = []
+        for t in toks:
+            if isinstance(t, tuple):
+                k = N.map.get(t)
+                out.append("$%d" % (k if k is not None and N.recs[k] is not None else -1))
+            else:
+                out.append(t)
+        pre = ["$-1", "-1"] if name == "transform" else ["$-1", "-1", "$-1"]
+        lines.append(name + " " + " ".join(pre + out) + " #")
+    lines.append("End-of-ACIS-data")
+    return lines
+
+
+def _norm_links(N):
+    live = lambda t: isinstance(t, tuple) and N.map.get(t) is not None and N.recs[N.map[t]] is not None
+    users = {}
+    for key, k in N.map.items():
+        rec = N.recs[k]
+        if rec is not None and rec[0] == "coedge" and live(rec[1][3]):
+            users.setdefault(rec[1][3], []).append(key)
+    for key, k in N.map.items():
+        rec = N.recs[k]
+        if rec is None:
+            continue
+        if rec[0] == "coedge":
+            ring = users.get(rec[1][3], [])
+            if len(ring) > 1:
+                rec[1][2] = ring[(ring.index(key) + 1) % len(ring)]
+            else:
+                rec[1][2] = ("r", -1)
+        elif rec[0] == "edge" and rec[1] and not live(rec[1][4]):
+            ring = users.get(key, [])
+            rec[1][4] = ring[0] if ring else ("r", -1)
+
+
+def _norm_body(N, m, b, T, groups, flip, tol, deadline):
+    bi = b.index
+    c = m.cur(bi)
+    _skip_ints(c)
+    lp = _ptrs_from(c)
+    lump = lp[0] if lp else -1
+    wire = lp[1] if len(lp) > 1 else -1
+    tr = b.tr_index
+    N.put(("r", bi), "body", [("r", lump), ("r", wire), ("r", tr)])
+    if tr >= 0:
+        a, t, s = b.transform
+        cc = m.cur(tr)
+        for _ in range(13):
+            cc.num()
+        fl = []
+        for words in (("no_rotate", "rotate"), ("no_reflect", "reflect"), ("no_shear", "shear")):
+            v = cc.take() if cc.more() else 0
+            if isinstance(v, str) and v in words:
+                fl.append(v)
+            else:
+                fl.append(words[1] if (isinstance(v, (int, Flag)) and int(v) == 1) else words[0])
+        N.put(("r", tr), "transform", _vtxt(a.reshape(-1)) + _vtxt(t) + [_ftxt(s)] + fl)
+    seen = set()
+    li = lump
+    while li >= 0 and li not in seen and m.kind(li).endswith("lump"):
+        seen.add(li)
+        cl = m.cur(li)
+        p = _ptrs_from(cl)
+        nxt, shell = (p + [-1, -1])[:2]
+        N.put(("r", li), "lump", [("r", nxt), ("r", shell), ("r", bi)])
+        si = shell
+        while si >= 0 and si not in seen and m.kind(si).endswith("shell"):
+            seen.add(si)
+            cs = m.cur(si)
+            p = _ptrs_from(cs)
+            snext = p[0] if p else -1
+            swire = p[3] if len(p) >= 5 else -1
+            faces = []
+            _shell_faces(m, si, faces, set())
+            keep = []
+            for fi in faces:
+                try:
+                    sk = _norm_surface(N, m, fi, _ptrs_from(m.cur(fi))[4], T, tol, deadline)
+                except (AcisError, IndexError, ValueError, TypeError, ArithmeticError, np.linalg.LinAlgError):
+                    sk = None
+                if sk is not None:
+                    keep.append((fi, sk))
+            N.put(("r", si), "shell", [("r", snext), ("r", -1), ("r", keep[0][0] if keep else -1), ("r", swire), ("r", li)])
+            for k, (fi, sk) in enumerate(keep):
+                _norm_face(N, m, fi, keep[k + 1][0] if k + 1 < len(keep) else -1, si, sk, T, groups, flip, tol)
+            if swire >= 0:
+                _norm_wire(N, m, swire, si, T, tol)
+            si = snext
+        li = nxt
+    if wire >= 0:
+        _norm_wire(N, m, wire, bi, T, tol)
+
+
+def _norm_wire(N, m, wi, owner, T, tol):
+    seen = set()
+    while wi >= 0 and wi not in seen and m.kind(wi).endswith("wire"):
+        seen.add(wi)
+        c = m.cur(wi)
+        p = _ptrs_from(c)
+        nxt = p[0] if p else -1
+        co = p[1] if len(p) > 1 else -1
+        N.put(("r", wi), "wire", [("r", nxt), ("r", co), ("r", owner), ("r", -1), "out"])
+        stack = [co]
+        done = set()
+        while stack:
+            ci = stack.pop()
+            if ci < 0 or ci in done or not m.kind(ci).endswith("coedge"):
+                continue
+            done.add(ci)
+            cc = m.cur(ci)
+            q = _ptrs_from(cc)
+            if len(q) < 4:
+                continue
+            sense = _flag_word(cc, SENSE)
+            N.put(("r", ci), "coedge", [("r", q[0]), ("r", q[1]), ("r", q[2]), ("r", q[3]), sense, ("r", wi), ("r", -1)])
+            stack += [q[0], q[1], q[2]]
+            _norm_edge(N, m, q[3], T, tol)
+        wi = nxt
+
+
+def _norm_face(N, m, fi, nxt, shell, skey, T, groups, flip, tol):
+    c = m.cur(fi)
+    p = _ptrs_from(c)
+    loop = p[1]
+    sense = c.flag() if c.more() and c.is_flag(True) else 0
+    double = c.flag() if c.more() and c.is_flag(True) else 0
+    cont = c.flag() if double and c.more() and c.is_flag(True) else 0
+    if isinstance(skey, tuple) and skey[0] == "fit":
+        sense = _fit_sense(T, fi, groups.get(fi), flip)
+    toks = [("r", nxt), ("r", loop), ("r", shell), ("r", -1), skey, SENSE[sense], "double" if double else "single"]
+    if double:
+        toks.append("in" if cont else "out")
+    N.put(("r", fi), "face", toks)
+    seen = set()
+    li = loop
+    while li >= 0 and li not in seen and m.kind(li).endswith("loop"):
+        seen.add(li)
+        cl = m.cur(li)
+        q = _ptrs_from(cl)
+        lnext = q[0] if q else -1
+        first = q[1] if len(q) > 1 else -1
+        N.put(("r", li), "loop", [("r", lnext), ("r", first), ("r", fi)])
+        ci = first
+        cseen = set()
+        while ci >= 0 and ci not in cseen and m.kind(ci).endswith("coedge"):
+            cseen.add(ci)
+            cc = m.cur(ci)
+            r = _ptrs_from(cc)
+            if len(r) < 4:
+                break
+            cs = _flag_word(cc, SENSE)
+            N.put(("r", ci), "coedge", [("r", r[0]), ("r", r[1]), ("r", r[2]), ("r", r[3]), cs, ("r", li), ("r", -1)])
+            _norm_edge(N, m, r[3], T, tol)
+            ci = r[0]
+        li = lnext
+
+
+def _fit_sense(T, fi, tris, flip):
+    s = T.face_surf.get(fi)
+    if s is None or not tris:
+        return 0
+    pts = T.pool.pts
+    tot = 0.0
+    for t in tris[:: max(1, len(tris) // 12)][:12]:
+        a, b, cc = (np.asarray(pts[k], dtype=float) for k in t)
+        n = np.cross(b - a, cc - a)
+        try:
+            u, v = s.inv((a + b + cc) / 3.0)
+            su, sv = s.deriv(u, v)
+        except Exception:
+            continue
+        tot += float(np.dot(np.cross(su, sv), n))
+    if flip:
+        tot = -tot
+    return 0 if tot >= 0 else 1
+
+
+def _norm_surface(N, m, fi, si, T, tol, deadline):
+    name = m.kind(si)
+    base = name.split("-")[0]
+    key = ("r", si)
+    if base in ("plane", "cone", "sphere", "torus") and name.endswith("surface"):
+        if key in N.map and N.recs[N.map[key]] is not None:
+            return key
+        c = m.cur(si)
+        if base == "plane":
+            root, n = c.vec(), c.vec()
+            ud = c.vec() if c.is_num() else perp(unit(n))
+            rv = _flag_word(c, VSENSE)
+            toks = _vtxt(root) + _vtxt(n) + _vtxt(ud) + [rv, "I", "I", "I", "I"]
+        elif base == "cone":
+            cen, n, maj, ratio = c.vec(), c.vec(), c.vec(), c.num()
+            if c.is_flag():
+                c.interval()
+            sine, cosine = c.num(), c.num()
+            rest = []
+            while c.more() and len(rest) < 2 and (c.is_num() or c.is_flag(True)):
+                rest.append(c.take())
+            us = float(np.linalg.norm(maj))
+            sense = "forward"
+            if rest and isinstance(rest[0], (int, float)) and not isinstance(rest[0], Flag) and not (len(rest) == 1 and m.version < 400 and rest[0] in (0, 1)):
+                us = float(rest[0]) or us
+                rest = rest[1:]
+            if rest:
+                v = rest[0]
+                sense = v if isinstance(v, str) and v in SENSE else SENSE[1 if (isinstance(v, (int, float)) and int(v) == 1) else 0]
+            toks = _vtxt(cen) + _vtxt(n) + _vtxt(maj) + [_ftxt(ratio), "I", "I", _ftxt(sine), _ftxt(cosine), _ftxt(us), sense, "I", "I", "I", "I"]
+        elif base == "sphere":
+            cen, r = c.vec(), c.num()
+            o = c.vec() if c.is_num() else np.array([1.0, 0.0, 0.0])
+            pole = c.vec() if c.is_num() else np.array([0.0, 0.0, 1.0])
+            rv = _flag_word(c, VSENSE)
+            toks = _vtxt(cen) + [_ftxt(r)] + _vtxt(o) + _vtxt(pole) + [rv, "I", "I", "I", "I"]
+        else:
+            cen, n, R, r = c.vec(), c.vec(), c.num(), c.num()
+            o = c.vec() if c.is_num() else perp(unit(n))
+            rv = _flag_word(c, VSENSE)
+            toks = _vtxt(cen) + _vtxt(n) + [_ftxt(R), _ftxt(r)] + _vtxt(o) + [rv, "I", "I", "I", "I"]
+        N.put(key, base + "-surface", toks)
+        return key
+    s = T.face_surf.get(fi)
+    sref = read_surface(m, si) if base == "spline" else None
+    if isinstance(sref, tuple) and (s is None or (isinstance(s, Spline) and not isinstance(s, Proc))):
+        if key in N.map and N.recs[N.map[key]] is not None:
+            return key
+        bs, rev = sref
+        sub = ["{"] + _sub_toks(True, _bs_orig_toks(bs, True), 0.0) + ["}"]
+        N.put(key, "spline-surface", [SENSE[1 if rev else 0]] + sub + ["I", "I", "I", "I"])
+        return key
+    if not isinstance(s, Proc) or not s.ready:
+        return None
+    fit = fit_surface_fn(s.f, s.u0, s.u1, s.v0, s.v1, tol, deadline)
+    sub = ["{"] + _sub_toks(True, _bs3s_toks(fit, "closed" if s.pu else "open", "closed" if s.pv else "open"), max(fit["err"], 1e-10)) + ["}"]
+    fkey = ("fit", fi)
+    N.put(fkey, "spline-surface", ["forward"] + sub + ["I", "I", "I", "I"])
+    return fkey
+
+
+def _vparam(cur, p):
+    if isinstance(cur, BsCurve):
+        t = cur.param(p)
+        return -t if cur.reverse else t
+    return cur.param(p)
+
+
+def _norm_edge(N, m, ei, T, tol):
+    key = ("r", ei)
+    if key in N.map and N.recs[N.map[key]] is not None:
+        return
+    c = m.cur(ei)
+    v0 = c.ptr()
+    t0 = c.num() if c.is_num() else None
+    v1 = c.ptr()
+    t1 = c.num() if c.is_num() else None
+    co = c.ptr()
+    ci = c.ptr()
+    sense = c.flag() if c.more() and c.is_flag(True) else 0
+    N.put(key, "edge", [])
+    P0, P1 = read_vertex(m, v0), read_vertex(m, v1)
+    for vi, p in ((v0, P0), (v1, P1)):
+        vk = ("r", vi)
+        if vk not in N.map or N.recs[N.map[vk]] is None:
+            N.put(vk, "vertex", [key, ("pt", vi)])
+            N.put(("pt", vi), "point", _vtxt(p))
+    name = m.kind(ci) if ci >= 0 else ""
+    base = name.split("-")[0]
+    cur = None
+    try:
+        cur = read_curve(m, ci) if ci >= 0 else None
+    except Exception:
+        cur = None
+    ckey = ("r", ci)
+    if base == "straight" and isinstance(cur, Straight):
+        if ckey not in N.map:
+            N.put(ckey, "straight-curve", _vtxt(cur.root) + _vtxt(cur.d) + ["I", "I"])
+    elif base == "ellipse" and isinstance(cur, Ellipse):
+        if ckey not in N.map:
+            cc = m.cur(ci)
+            cen, n, maj, ratio = cc.vec(), cc.vec(), cc.vec(), cc.num()
+            N.put(ckey, "ellipse-curve", _vtxt(cen) + _vtxt(n) + _vtxt(maj) + [_ftxt(ratio), "I", "I"])
+    elif base == "intcurve" and isinstance(cur, BsCurve):
+        if ckey not in N.map:
+            sub = ["{"] + _sub_toks(False, _bs_orig_toks(cur.bs, False), 0.0) + ["}"]
+            N.put(ckey, "intcurve-curve", [SENSE[1 if cur.reverse else 0]] + sub + ["I", "I"])
+    elif ci >= 0 and P0 is not None:
+        same = v0 == v1
+        pts = [P0]
+        if cur is not None:
+            saved = T.tol
+            T.tol = tol
+            try:
+                pts += list(T.sample(cur, P0, P1, same, -1 if sense else 1))
+            except Exception:
+                pts = [P0]
+            finally:
+                T.tol = saved
+        pts.append(P1)
+        if len(pts) == 2 and not same:
+            d = P1 - P0
+            ckey = ("line", ei)
+            N.put(ckey, "straight-curve", _vtxt(P0) + _vtxt(d) + ["I", "I"])
+            N.put(key, "edge", [("r", v0), "0", ("r", v1), "1", ("r", co), ckey, "forward", "@7 unknown"])
+            return
+        if len(pts) < 3:
+            N.put(key, "edge", [("r", v0), "0", ("r", v1), "0", ("r", co), ("r", -1), "forward", "@7 unknown"])
+            return
+        fit = fit_curve_pts(pts)
+        ckey = ("fitc", ei)
+        sub = ["{"] + _sub_toks(False, _bs3c_toks(fit, same), max(tol, 1e-10)) + ["}"]
+        N.put(ckey, "intcurve-curve", ["forward"] + sub + ["I", "I"])
+        L = fit["knots"][-1][0]
+        N.put(key, "edge", [("r", v0), "0", ("r", v1), _ftxt(L), ("r", co), ckey, "forward", "@7 unknown"])
+        return
+    else:
+        ckey = ("r", -1)
+    if t0 is None or t1 is None:
+        t0, t1 = _edge_params(cur, P0, P1, v0 == v1, sense)
+    N.put(key, "edge", [("r", v0), _ftxt(t0), ("r", v1), _ftxt(t1), ("r", co), ckey, SENSE[sense], "@7 unknown"])
+
+
+def _edge_params(cur, P0, P1, same, sense):
+    if cur is None:
+        return 0.0, 1.0
+    a = _vparam(cur, P0)
+    b = _vparam(cur, P1)
+    if sense:
+        a, b = -a, -b
+    per = TWO_PI if isinstance(cur, Ellipse) else (cur.period if isinstance(cur, BsCurve) and cur.closed else None)
+    if per:
+        if same:
+            b = a + per
+        else:
+            while b <= a + 1e-12:
+                b += per
+    return a, b
+
+
 def raw_data(raw):
     acis = (raw or {}).get("acis") or {}
     if acis.get("sab"):
@@ -5698,24 +6940,33 @@ def layout(data, digest=None):
 
 
 def _sat_head(text):
-    words = list(_WORD.finditer(text, 0))
+    words = []
+    for w in _WORD.finditer(text, 0):
+        words.append(w)
+        if len(words) == 4:
+            break
     if len(words) < 4:
         raise AcisError("The SAT header is damaged.")
     head = [int(w.group()) for w in words[:4]]
     pos = words[3].end()
     count = (words[1].start(), words[1].end(), head[1])
     nxt = _WORD.search(text, pos)
-    if nxt is None or _num(nxt.group()) is None:
+    if nxt is None or _num(nxt.group().lstrip("@")) is None:
         return head, count, pos
     i = pos
     for _ in range(3):
         w = _WORD.search(text, i)
-        k = int(w.group())
+        k = int(w.group().lstrip("@"))
         i = w.end() + 1 + k
     for _ in range(3):
         w = _WORD.search(text, i)
         float(w.group())
         i = w.end()
+    w = _WORD.search(text, i)
+    if w is not None and w.group() in ("T", "F"):
+        s = _WORD.search(text, w.end())
+        if s is not None and s.group().startswith("@") and s.group()[1:].isdigit():
+            i = s.end() + 1 + int(s.group()[1:])
     return head, count, i
 
 
@@ -5758,9 +7009,10 @@ def _sat_layout(text):
             toks = list(_WORD.finditer(text, w.end(), ends[k] - 1))
             ex = len(toks) > 2 and not toks[1].group().startswith("$") and _num(toks[1].group()) is not None
             lay.extras = ex
-            j = 5 if ex else 3
-            if j < len(toks) and toks[j].group().startswith("$"):
-                tk = toks[j]
+            ptrs = [t for t in toks[1:] if t.group().startswith("$")]
+            j = 3 if ex else 2
+            if j < len(ptrs):
+                tk = ptrs[j]
                 lay.bodies.append((k, (tk.start(), tk.end()), int(tk.group()[1:])))
             else:
                 lay.bodies.append((k, None, -1))

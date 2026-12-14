@@ -1529,10 +1529,24 @@ def acis_store(buf: bytes) -> dict:
                 _sz, _u, handle, off = struct.unpack_from("<IIQI", buf, base + 48 + loc)
                 q = start + off
                 dsize = struct.unpack_from("<I", buf, q)[0]
-                if q + 4 + dsize <= base + size:
+                data = None
+                if dsize == 0xBB106BB1:
+                    total, npages = struct.unpack_from("<QI", buf, q + 4)
+                    parts = []
+                    for j in range(max(0, min(npages, 100000))):
+                        sidx, plen = struct.unpack_from("<II", buf, q + 36 + 8 * j)
+                        if not 0 < sidx < len(segs):
+                            parts = None
+                            break
+                        at = segs[sidx][0] + 80
+                        parts.append(bytes(buf[at:at + plen]))
+                    if parts is not None:
+                        joined = b"".join(parts)
+                        data = joined if len(joined) == total else None
+                elif q + 4 + dsize <= base + size:
                     data = bytes(buf[q + 4:q + 4 + dsize])
-                    if data.startswith((b"ACIS BinaryFile", b"ASM BinaryFile")):
-                        out[handle] = data
+                if data is not None and data.startswith((b"ACIS BinaryFile", b"ASM BinaryFile")):
+                    out[handle] = data
     except (struct.error, IndexError):
         pass
     return out

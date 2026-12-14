@@ -5,7 +5,9 @@ import numpy as np
 from app.structure import frame as F
 
 NAME = "shells"
-DEFAULTS = {"on": False, "size": 500.0, "base": "", "lines": [], "openings": {}, "exclude": []}
+DEFAULTS = {"on": False, "size": 500.0, "base": "", "lines": [], "openings": {}, "exclude": [], "offsets": "off", "subgrade": 0.0, "roofs": True}
+OFFSETS = ("auto", "on", "off")
+HSPRING = 0.1
 KAPPA = 5.0 / 6.0
 MAX_ELEMENTS = 40000
 A3 = 1.0 / math.sqrt(3.0)
@@ -13,7 +15,7 @@ QG = np.array([[-A3, -A3], [A3, -A3], [A3, A3], [-A3, A3]])
 QN = np.array([[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]])
 TG = np.array([[2 / 3.0, 1 / 6.0, 1 / 6.0], [1 / 6.0, 2 / 3.0, 1 / 6.0], [1 / 6.0, 1 / 6.0, 2 / 3.0]])
 UNITS = {"w": "mm", "u": "mm", "mx": "kNm/m", "my": "kNm/m", "mxy": "kNm/m", "nx": "kN/m", "ny": "kN/m", "nxy": "kN/m", "vm": "MPa", "vm_top": "MPa", "vm_bot": "MPa",
-         "as_x_bot": "mm2/m", "as_x_top": "mm2/m", "as_y_bot": "mm2/m", "as_y_top": "mm2/m"}
+         "as_x_bot": "mm2/m", "as_x_top": "mm2/m", "as_y_bot": "mm2/m", "as_y_top": "mm2/m", "p": "kN/m2"}
 
 
 def settings(S: dict) -> dict:
@@ -72,6 +74,7 @@ def quads(xy: np.ndarray, E, nu, G, t) -> tuple:
         tie[name] = row
     Bm_g, Ba_g, Bb_g, dets = [], [], [], []
     load = np.zeros((n, 4))
+    hb = np.zeros((n, 3, 4, 4))
     for (xi, eta) in QG:
         N, dN = _qshape(xi, eta)
         J = np.einsum("ij,njk->nik", dN, xy)
@@ -111,19 +114,25 @@ def quads(xy: np.ndarray, E, nu, G, t) -> tuple:
         Kua += _tr(DBm) @ Ba * w[:, None, None]
         Kaa += _tr(Ba) @ (Dm @ Ba) * w[:, None, None]
         load += N[None, :] * w[:, None]
+        gx, gy = dX[:, 0], dX[:, 1]
+        hb[:, 0] += np.einsum("ni,nj->nij", gx, gx) * w[:, None, None]
+        hb[:, 1] += np.einsum("ni,nj->nij", gy, gy) * w[:, None, None]
+        hb[:, 2] += (np.einsum("ni,nj->nij", gx, gy) + np.einsum("ni,nj->nij", gy, gx)) * w[:, None, None]
         Bm_g.append(Bm)
         Ba_g.append(Ba)
         Bb_g.append(Bb)
     Ca = np.linalg.solve(Kaa, np.transpose(Kua, (0, 2, 1)))
     K -= np.einsum("nia,naj->nij", Kua, Ca)
     rec_g = []
+    mc = np.zeros((n, 3, 24))
     for g in range(4):
         rm = np.einsum("nij,njk->nik", Dm, Bm_g[g] - np.einsum("nia,naj->nij", Ba_g[g], Ca))
+        mc += 0.25 * rm
         rb = -np.einsum("nij,njk->nik", Db, Bb_g[g])
         rec_g.append(np.concatenate([rm, rb], 1))
     ext = np.array([_qshape(*(QN[i] * math.sqrt(3.0)))[0] for i in range(4)])
     rec = np.einsum("ig,gnrk->nirk", ext, np.stack(rec_g))
-    return 0.5 * (K + np.transpose(K, (0, 2, 1))), rec, load
+    return 0.5 * (K + np.transpose(K, (0, 2, 1))), rec, load, {"hb": hb, "mc": mc}
 
 
 def tris(xy: np.ndarray, E, nu, G, t) -> tuple:
@@ -203,7 +212,8 @@ def tris(xy: np.ndarray, E, nu, G, t) -> tuple:
         rec[:, i, 0:3, :] = rm
         rec[:, i, 3:6, :] = rb
     load = np.repeat((A / 3.0)[:, None], 3, 1)
-    return 0.5 * (K + np.transpose(K, (0, 2, 1))), rec, load
+    hb = np.stack([np.einsum("ni,nj->nij", dLx, dLx), np.einsum("ni,nj->nij", dLy, dLy), np.einsum("ni,nj->nij", dLx, dLy) + np.einsum("ni,nj->nij", dLy, dLx)], 1) * A[:, None, None, None]
+    return 0.5 * (K + np.transpose(K, (0, 2, 1))), rec, load, {"hb": hb, "mc": rm}
 
 
 def _inpoly(P: np.ndarray, ring: np.ndarray) -> np.ndarray:
@@ -513,35 +523,174 @@ def _thickness(e: dict) -> float:
     return float(sum(core) if core else e.get("thickness") or 0.0)
 
 
+def _halfclip(P: np.ndarray, a: np.ndarray, b: float) -> np.ndarray:
+    out = []
+    for i in range(len(P)):
+        p, q = P[i], P[(i + 1) % len(P)]
+        fp, fq = float(a @ p + b), float(a @ q + b)
+        if fp <= 1e-9:
+            out.append(p)
+        if (fp < -1e-9 and fq > 1e-9) or (fp > 1e-9 and fq < -1e-9):
+            out.append(p + (q - p) * fp / (fp - fq))
+    return np.asarray(out, float).reshape(-1, 2)
+
+
+def _area2(ring: np.ndarray) -> float:
+    return 0.5 * float(np.dot(ring[:, 0], np.roll(ring[:, 1], -1)) - np.dot(ring[:, 1], np.roll(ring[:, 0], -1)))
+
+
+def _flat(z: float):
+    return lambda Q: np.full(len(Q), z)
+
+
+def _roofs(h: dict, e: dict, tol: float) -> list:
+    from app.building import model as M
+
+    ring = np.asarray(e.get("outline") or [], float).reshape(-1, 2)
+    t = float(e.get("thickness") or 0.0)
+    if t <= 0 or len(ring) < 3:
+        return []
+    if _area2(ring) < 0:
+        ring = ring[::-1]
+    zb = M.base_z(h, e)
+    slope = math.radians(float(e.get("slope") or 0.0))
+    if e.get("roof", "flat") == "flat" or slope <= 0:
+        return [{"kind": "roof", "O": np.array([0.0, 0.0, zb + t / 2.0]), "e1": np.eye(3)[0], "e2": np.eye(3)[1], "n": np.eye(3)[2], "outer": ring, "flat": True}]
+    n = len(ring)
+    turns = [_cross(ring[i] - ring[i - 1], ring[(i + 1) % n] - ring[i]) for i in range(n)]
+    if e["roof"] == "hip" and min(turns) < -1e-9:
+        return []
+    c, k = math.cos(slope), math.tan(slope)
+    nin = []
+    for i in range(n):
+        d = (ring[(i + 1) % n] - ring[i]) / np.linalg.norm(ring[(i + 1) % n] - ring[i])
+        nin.append((d, np.array([-d[1], d[0]])))
+    edges = range(n) if e["roof"] == "hip" else [int(e.get("edge", 0)) % n]
+    out = []
+    for i in edges:
+        d, ni = nin[i]
+        p0 = ring[i]
+        poly = ring
+        if e["roof"] == "hip":
+            for j in range(n):
+                if j != i:
+                    poly = _halfclip(poly, ni - nin[j][1], float(-(p0 @ ni) + ring[j] @ nin[j][1]))
+                    if len(poly) < 3:
+                        break
+        if len(poly) < 3 or abs(_area2(poly)) < tol * tol:
+            continue
+        z0 = zb + t / (2.0 * c)
+        e2 = np.array([ni[0] * c, ni[1] * c, math.sin(slope)])
+        e1 = np.array([d[0], d[1], 0.0])
+        outer = np.stack([(poly - p0) @ d, ((poly - p0) @ ni) / c], 1)
+        out.append({"kind": "roof", "O": np.array([p0[0], p0[1], z0]), "e1": e1, "e2": e2, "n": np.cross(e1, e2), "outer": outer, "flat": False, "plan": poly,
+                    "zat": (lambda Q, p0=p0, ni=ni, z0=z0: z0 + k * ((np.asarray(Q, float)[:, :2] - p0) @ ni))})
+    return out
+
+
+def _arc(e: dict, tol: float, size: float) -> list:
+    a, b = np.asarray(e["start"], float)[:2], np.asarray(e["end"], float)[:2]
+    bulge = float(e.get("bulge", 0.0))
+    if abs(bulge) < 1e-9:
+        return [a, b]
+    theta = 4.0 * math.atan(bulge)
+    chord = float(np.linalg.norm(b - a))
+    r = chord / (2.0 * math.sin(abs(theta) / 2.0))
+    nrm = np.array([-(b - a)[1], (b - a)[0]]) / chord
+    c = (a + b) / 2.0 + nrm * math.sqrt(max(r * r - (chord / 2.0) ** 2, 0.0)) * (1 if (theta > 0) == (abs(theta) < math.pi) else -1)
+    a0 = math.atan2(a[1] - c[1], a[0] - c[0])
+    steps = max(1, min(max(int(math.ceil(abs(theta) / math.radians(6.0))), int(math.ceil(r * abs(theta) / size - 1e-6))), int(r * abs(theta) / (2.5 * tol))))
+    pts = [c + r * np.array([math.cos(a0 + theta * k / steps), math.sin(a0 + theta * k / steps)]) for k in range(steps + 1)]
+    pts[0], pts[-1] = a, b
+    return pts
+
+
+def _drop(h: dict, m: dict, A, B):
+    from app.building import steel as ST
+
+    e = h["elements"].get(m["parent"])
+    if not e or e["kind"] != "beam" or not e.get("profile"):
+        return None
+    a, b = ST.axis(h, e)
+    return [0.0, 0.0, float(a[2] - A[2])], [0.0, 0.0, float(b[2] - B[2])]
+
+
+def _rests(h: dict, model: dict, ring: np.ndarray, ztop: float, t: float, tol: float) -> tuple:
+    N = model["nodes"]
+    zmin = float(model.get("zmin", 0.0))
+    lo = ztop - t - 600.0
+    beams, tops, base = [], set(), set()
+
+    def inside(P):
+        P = np.asarray(P, float).reshape(-1, 2)
+        return bool(np.all(_inpoly(P, ring) | (_bdist(P, ring) <= tol)))
+
+    for k, m in enumerate(model["members"]):
+        A, B = np.asarray(N[m["a"]], float), np.asarray(N[m["b"]], float)
+        if m["kind"] == "beam":
+            dd = m["sec"]["d"]
+            if all(lo - dd <= z <= ztop + tol for z in (A[2], B[2])) and inside([A[:2], B[:2], (A[:2] + B[:2]) / 2.0]):
+                beams.append((k, A, B, _drop(h, m, A, B)))
+        else:
+            top, bot = (m["b"], m["a"]) if B[2] >= A[2] else (m["a"], m["b"])
+            if abs(N[bot][2] - zmin) <= tol:
+                base.add(bot)
+            P = np.asarray(N[top], float)
+            if lo <= P[2] <= ztop + tol and abs(P[2] - zmin) > tol and inside(P[:2]):
+                tops.add(top)
+    nodes = {i for k, _, _, _ in beams for i in (model["members"][k]["a"], model["members"][k]["b"])} | tops
+    return beams, nodes - base
+
+
 def _panels(h: dict, S: dict, model: dict, cfg: dict, tol: float) -> list:
-    from app.building import geometry as G
     from app.building import model as M
 
     skip = {str(x) for x in cfg.get("exclude") or []}
-    els = [e for e in sorted(h["elements"].values(), key=lambda x: x["id"]) if e["kind"] in ("slab", "wall") and M.visible(h, e) and e["id"] not in skip and e.get("status") != "demolish"]
+    kinds = ("slab", "wall", "roof") if cfg.get("roofs", True) else ("slab", "wall")
+    els = [e for e in sorted(h["elements"].values(), key=lambda x: x["id"]) if e["kind"] in kinds and M.visible(h, e) and e["id"] not in skip and e.get("status") != "demolish"]
     used = sorted({m["a"] for m in model["members"]} | {m["b"] for m in model["members"]})
     NU = np.asarray([model["nodes"][i] for i in used], float).reshape(-1, 3)
     X, Y, Z = np.eye(3)
-    pans = []
+    mode = str(cfg.get("offsets") or "off")
+    pans, pitched = [], []
     for e in els:
-        if e["kind"] != "slab":
+        if e["kind"] == "wall":
             continue
         t = float(e.get("thickness") or 0.0)
         ring = np.asarray(e.get("outline") or [], float).reshape(-1, 2)
         if t <= 0 or len(ring) < 3:
             continue
-        ztop = M.base_z(h, e)
+        holes = [np.asarray(o, float).reshape(-1, 2)[:, :2] for o in ((cfg.get("openings") or {}).get(e["id"]) or []) if len(o) >= 3]
+        key, mat = F.material_of(S, e)
+        if e["kind"] == "roof":
+            rp = _roofs(h, e, tol)
+            if not rp or not rp[0]["flat"]:
+                for r in rp:
+                    pitched.append(dict(r, parent=e["id"], holes=[], t=t, mat_name=key, mat=mat, base=False))
+                continue
+            ring = rp[0]["outer"]
+            ztop = M.base_z(h, e) + t
+        else:
+            ztop = M.base_z(h, e)
         z = ztop - t / 2.0
+        zf = None
         if len(NU):
             sel = NU[np.abs(NU[:, 2] - ztop) <= t + 600.0]
             if len(sel):
                 sel = sel[_inpoly(sel[:, :2], ring) | (_bdist(sel[:, :2], ring) <= tol)]
             if len(sel):
-                z = _mode(sel[:, 2], tol, z)
-        holes = [np.asarray(o, float).reshape(-1, 2)[:, :2] for o in ((cfg.get("openings") or {}).get(e["id"]) or []) if len(o) >= 3]
-        key, mat = F.material_of(S, e)
-        pans.append({"parent": e["id"], "kind": "slab", "O": np.array([0.0, 0.0, z]), "e1": X, "e2": Y, "n": Z, "outer": ring, "holes": holes, "t": t, "mat_name": key, "mat": mat, "base": False})
-    slabs = list(pans)
+                zf = _mode(sel[:, 2], tol, z)
+        ecc = None
+        if mode != "off" and model["members"]:
+            beams, rest = _rests(h, model, ring, ztop, t, tol)
+            low = any((A[2] + B[2] + ((dr[0][2] + dr[1][2]) if dr else 0.0)) / 2.0 < z - tol for _, A, B, dr in beams)
+            if rest and (mode == "on" or low):
+                ecc = {"beams": beams, "nodes": rest}
+        if ecc is None and zf is not None:
+            z = zf
+        pans.append({"parent": e["id"], "kind": e["kind"], "O": np.array([0.0, 0.0, z]), "e1": X, "e2": Y, "n": Z, "outer": ring, "holes": holes, "t": t, "mat_name": key, "mat": mat, "base": False,
+                     "ecc": ecc, "zat": _flat(z)})
+    slabs = list(pans) + pitched
     hosted = {}
     for o in h["elements"].values():
         if o["kind"] in ("door", "window") and o.get("host") and M.visible(h, o):
@@ -552,7 +701,7 @@ def _panels(h: dict, S: dict, model: dict, cfg: dict, tol: float) -> list:
         t = _thickness(e)
         if t <= 0:
             continue
-        pts = [np.asarray(p, float) for p in G.axis_points(e)]
+        pts = _arc(e, tol, min(max(float(cfg.get("size") or 500.0), 50.0), 5000.0))
         zb0 = M.base_z(h, e)
         zb, zt = zb0, M.top_z(h, e, e["height"])
         samples = np.array(pts + [(p + q) / 2.0 for p, q in zip(pts, pts[1:])])
@@ -560,11 +709,17 @@ def _panels(h: dict, S: dict, model: dict, cfg: dict, tol: float) -> list:
         for zedge in (zb, zt):
             best = None
             for sp in slabs:
-                if not (_inpoly(samples, sp["outer"]) | (_bdist(samples, sp["outer"]) <= max(tol, t))).any():
+                plan = sp.get("plan", sp["outer"])
+                near = _inpoly(samples, plan) | (_bdist(samples, plan) <= max(tol, t))
+                if not near.any():
                     continue
-                d = abs(sp["O"][2] - zedge)
-                if d <= sp["t"] + tol and (best is None or d < best[0]):
-                    best = (d, sp["O"][2])
+                zs = sp["zat"](samples[near])
+                if float(np.ptp(zs)) > tol:
+                    continue
+                zs = float(np.mean(zs))
+                d = abs(zs - zedge)
+                if d <= sp["t"] / float(abs(sp["n"][2]) or 1.0) + tol and (best is None or d < best[0]):
+                    best = (d, zs)
             snapped.append(best[1] if best else zedge)
         zb, zt = snapped
         H = zt - zb
@@ -592,6 +747,7 @@ def _panels(h: dict, S: dict, model: dict, cfg: dict, tol: float) -> list:
                 holes.append(np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]))
             pans.append({"parent": e["id"], "kind": "wall", "O": np.array([p[0], p[1], zb]), "e1": e1, "e2": Z, "n": np.cross(e1, Z), "outer": np.array([[0.0, 0.0], [Lf, 0.0], [Lf, H], [0.0, H]]),
                          "holes": holes, "t": t, "mat_name": key, "mat": mat, "base": True})
+    pans += pitched
     for pan in pans:
         c3 = _to3(pan, pan["outer"])
         pan["lo"], pan["hi"] = c3.min(axis=0) - tol, c3.max(axis=0) + tol
@@ -643,6 +799,40 @@ def merger(model: dict, tol: float):
     return node
 
 
+def _loose(pans: list, vpanel: list, vnode: list, verts: list, model: dict, lines: list, ltol: float) -> set:
+    roofs = [i for i, p in enumerate(pans) if p["kind"] == "roof"]
+    if not roofs:
+        return set()
+    own = {}
+    for v, (pi, g) in enumerate(zip(vpanel, vnode)):
+        own.setdefault(pi, set()).add(g)
+    anchor = {m["a"] for m in model["members"]} | {m["b"] for m in model["members"]}
+    ok = {i for i in own if pans[i]["kind"] != "roof" or pans[i].get("ecc")}
+    V = np.asarray(verts, float).reshape(-1, 3)
+    VP = np.asarray(vpanel, int)
+    for i in roofs:
+        if i not in own:
+            continue
+        if own[i] & anchor:
+            ok.add(i)
+            continue
+        P = V[VP == i]
+        for a, b, _ in lines:
+            d = b - a
+            t = np.clip((P - a) @ d / float(d @ d), 0.0, 1.0)
+            if np.any(np.linalg.norm(a + t[:, None] * d - P, axis=1) <= ltol):
+                ok.add(i)
+                break
+    grown = True
+    while grown:
+        grown = False
+        for i in roofs:
+            if i in own and i not in ok and any(own[i] & own[j] for j in ok):
+                ok.add(i)
+                grown = True
+    return {i for i in roofs if i in own and i not in ok}
+
+
 def build(h: dict, S: dict, model: dict, node) -> dict | None:
     cfg = settings(S)
     if not cfg.get("on"):
@@ -689,7 +879,14 @@ def build(h: dict, S: dict, model: dict, node) -> dict | None:
             lines.append((a, b, str(ln.get("kind") or "pinned")))
     pierce = []
     for pan in pans:
-        segs3 = [(np.asarray(model["nodes"][m["a"]], float), np.asarray(model["nodes"][m["b"]], float)) for m in model["members"]] + [(a, b) for a, b, _ in lines]
+        ecc = pan.get("ecc")
+        if ecc:
+            for k, A, B, _ in ecc["beams"]:
+                pan["segs"] += _clip(pan, _to2(pan, A), _to2(pan, B), tol)
+            P3 = np.asarray([model["nodes"][i] for i in sorted(ecc["nodes"])], float).reshape(-1, 3)
+            hard.append(P3 - np.outer((P3 - pan["O"]) @ pan["n"], pan["n"]))
+        skip_m = ecc["nodes"] if ecc else ()
+        segs3 = [(np.asarray(model["nodes"][m["a"]], float), np.asarray(model["nodes"][m["b"]], float)) for m in model["members"] if m["a"] not in skip_m and m["b"] not in skip_m] + [(a, b) for a, b, _ in lines]
         for A, B in segs3:
             if not _overlap(pan, np.minimum(A, B), np.maximum(A, B)):
                 continue
@@ -799,8 +996,42 @@ def build(h: dict, S: dict, model: dict, node) -> dict | None:
             g = [gid[v] for v in el]
             if len(set(g)) == 3:
                 tris_.append((pi, g, P2[el], [vid[v] for v in el]))
+    loose = _loose(pans, vpanel, vnode, verts, model, lines, min(tol, 0.25 * size))
+    if loose:
+        keep = [v for v in range(len(verts)) if vpanel[v] not in loose]
+        new = {v: k for k, v in enumerate(keep)}
+        verts, vpanel, vnode = [verts[v] for v in keep], [vpanel[v] for v in keep], [vnode[v] for v in keep]
+        quads_ = [(pi, g, xy, [new[v] for v in vv]) for pi, g, xy, vv in quads_ if pi not in loose]
+        tris_ = [(pi, g, xy, [new[v] for v in vv]) for pi, g, xy, vv in tris_ if pi not in loose]
     if not quads_ and not tris_:
         return None
+    links, drops = {}, {}
+    VA, VP, VN = np.asarray(verts, float).reshape(-1, 3), np.asarray(vpanel, int), np.asarray(vnode, int)
+    for pi, pan in enumerate(pans):
+        ecc = pan.get("ecc")
+        sel = np.nonzero(VP == pi)[0]
+        if not ecc or not len(sel):
+            continue
+        P2, own = _to2(pan, VA[sel]), VN[sel]
+        for i in sorted(ecc["nodes"]):
+            d = np.linalg.norm(P2 - _to2(pan, model["nodes"][i]), axis=1)
+            j = int(np.argmin(d))
+            if d[j] <= tol:
+                links.setdefault(int(i), int(own[j]))
+        for k, A, B, dr in ecc["beams"]:
+            a2, b2 = _to2(pan, A), _to2(pan, B)
+            L = float(np.linalg.norm(b2 - a2))
+            if L <= 2 * tol:
+                continue
+            u = (b2 - a2) / L
+            s = (P2 - a2) @ u
+            ok = (np.linalg.norm(a2 + s[:, None] * u - P2, axis=1) <= tol) & (s > tol) & (s < L - tol)
+            for j in np.nonzero(ok)[0]:
+                sl = node(A + (B - A) * (s[j] / L))
+                if sl != own[j]:
+                    links.setdefault(int(sl), int(own[j]))
+            if dr is not None:
+                drops[k] = dr
     mine = sorted(set(vnode))
     Nn = np.asarray(model["nodes"], float)
     zs = ([float(np.min(Nn[used][:, 2]))] if used else []) + [float(p["O"][2]) for p in pans if p["kind"] == "wall"]
@@ -817,13 +1048,20 @@ def build(h: dict, S: dict, model: dict, node) -> dict | None:
         for g in mine:
             p = Nn[g]
             t = min(max(float((p - a) @ d) / L2, 0.0), 1.0)
-            if np.linalg.norm(a + t * d - p) <= tol:
+            if np.linalg.norm(a + t * d - p) <= min(tol, 0.25 * size):
                 supports[g] = kind if kind in F.SUPPORTS else "pinned"
     for g, kind in supports.items():
         model["supports"].setdefault(g, kind)
+    sub = max(float(cfg.get("subgrade") or 0.0), 0.0)
+    ground = []
+    if sub > 0:
+        zall = zs + [float(p["O"][2]) for p in pans if p["kind"] != "wall"]
+        zg = min(zall)
+        ground = [i for i, p in enumerate(pans) if p["kind"] == "slab" and p["O"][2] <= zg + tol]
     part = {"name": NAME, "panels": [{k: pan[k] for k in ("parent", "kind", "O", "e1", "e2", "n", "t", "mat_name", "mat", "outer", "holes")} for pan in pans],
-            "verts": np.asarray(verts, float).reshape(-1, 3), "vpanel": np.asarray(vpanel, int), "vnode": np.asarray(vnode, int), "slabs": sorted({p["parent"] for p in pans if p["kind"] == "slab"}),
-            "supports": {int(k): v for k, v in supports.items()}}
+            "verts": np.asarray(verts, float).reshape(-1, 3), "vpanel": np.asarray(vpanel, int), "vnode": np.asarray(vnode, int), "slabs": sorted({p["parent"] for p in pans if p["kind"] in ("slab", "roof")}),
+            "supports": {int(k): v for k, v in supports.items()}, "links": links, "drops": drops, "ground": ground, "subgrade": sub,
+            "offsets": sorted({p["parent"] for p in pans if p.get("ecc")}), "left_out": sorted({pans[i]["parent"] for i in loose})}
     for key, items, fn in (("q", quads_, quads), ("t", tris_, tris)):
         if not items:
             part[key] = None
@@ -843,13 +1081,37 @@ def build(h: dict, S: dict, model: dict, node) -> dict | None:
 
 def _ensure(g: dict) -> dict:
     if "K" not in g:
-        K, rec, load = (quads if g["fn"] == "q" else tris)(g["xy"], g["E"], g["nu"], g["G"], g["t"])
+        K, rec, load, geo = (quads if g["fn"] == "q" else tris)(g["xy"], g["E"], g["nu"], g["G"], g["t"])
         k = g["nodes"].shape[1]
         T = np.zeros((len(K), 6 * k, 6 * k))
         for b in range(2 * k):
             T[:, 3 * b:3 * b + 3, 3 * b:3 * b + 3] = g["R"]
-        g.update(K=_tr(T) @ K @ T, rec=rec.astype(np.float32), load=load)
+        g.update(K=_tr(T) @ K @ T, rec=rec.astype(np.float32), load=load, hb=geo["hb"], mc=geo["mc"])
     return g
+
+
+def _local(g: dict, U) -> np.ndarray:
+    k = g["nodes"].shape[1]
+    dofs = (6 * g["nodes"][:, :, None] + np.arange(6)).reshape(len(g["nodes"]), 6 * k)
+    dg = U[dofs].reshape(-1, 2 * k, 3)
+    return np.einsum("nij,naj->nai", g["R"], dg).reshape(-1, 6 * k)
+
+
+def geometric(part: dict, model: dict, U) -> tuple:
+    U = np.asarray(U, float).reshape(-1)
+    rows, cols, vals = [], [], []
+    for g in _groups(part):
+        k = g["nodes"].shape[1]
+        nm = np.einsum("nrk,nk->nr", g["mc"], _local(g, U))
+        H = np.einsum("nr,nrij->nij", nm, g["hb"])
+        for c in range(3):
+            d = 6 * g["nodes"] + c
+            rows.append(np.repeat(d, k, axis=1).ravel())
+            cols.append(np.tile(d, (1, k)).ravel())
+            vals.append(H.ravel())
+    if not rows:
+        return np.zeros(0, int), np.zeros(0, int), np.zeros(0)
+    return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
 
 
 def _groups(part: dict):
@@ -868,9 +1130,52 @@ def stiffness(part: dict, model: dict) -> tuple:
         rows.append(r[nz])
         cols.append(c[nz])
         vals.append(v[nz])
+    idx, kz = _springs(part)
+    for j, f in ((2, 1.0), (0, HSPRING), (1, HSPRING)):
+        rows.append(6 * idx + j)
+        cols.append(6 * idx + j)
+        vals.append(kz * f)
     if not rows:
         return np.zeros(0, int), np.zeros(0, int), np.zeros(0)
     return np.concatenate(rows), np.concatenate(cols), np.concatenate(vals)
+
+
+def _springs(part: dict) -> tuple:
+    if "springs" not in part:
+        k = float(part.get("subgrade") or 0.0) * 1e-6
+        gs = list(part.get("ground") or [])
+        idx, kz = np.zeros(0, int), np.zeros(0)
+        if k > 0 and gs:
+            grp = _groups(part)
+            A = np.zeros(1 + max(int(g["nodes"].max()) for g in grp))
+            for g in grp:
+                hit = np.isin(g["panel"], gs)
+                np.add.at(A, g["nodes"][hit], g["load"][hit])
+            idx = np.nonzero(A)[0]
+            kz = k * A[idx]
+        part["springs"] = (idx, kz)
+    return part["springs"]
+
+
+def reactions(part: dict, model: dict, U) -> dict:
+    idx, kz = _springs(part)
+    if not len(idx):
+        return {}
+    W = np.asarray(U, float).reshape(-1, 6)[idx]
+    R = np.zeros((len(idx), 6))
+    R[:, 0], R[:, 1], R[:, 2] = -HSPRING * kz * W[:, 0], -HSPRING * kz * W[:, 1], -kz * W[:, 2]
+    return {int(i): r.tolist() for i, r in zip(idx, R)}
+
+
+def _share(p: dict, al: dict) -> float:
+    slab, roof = str(al.get("slab") or ""), al.get("roof")
+    if p["kind"] == "slab":
+        return 1.0 if roof is None and (not slab or p["parent"] == slab) else 0.0
+    if p["kind"] != "roof":
+        return 0.0
+    if (roof is not None and (str(roof) in ("", "*", "all") or p["parent"] == str(roof))) or (slab and p["parent"] == slab):
+        return 1.0 if al.get("per") == "surface" else abs(float(p["n"][2]))
+    return 0.0
 
 
 def loads(part: dict, model: dict, case: dict, h: dict, S: dict) -> dict:
@@ -881,9 +1186,7 @@ def loads(part: dict, model: dict, case: dict, h: dict, S: dict) -> dict:
             pz -= np.asarray([part["panels"][i]["mat"]["rho"] for i in g["panel"]]) * 1000.0 * F.G_ACC * 1000.0 * g["t"]
         for al in case.get("areas") or []:
             q = float(al.get("q", 0.0)) * 1e-3
-            target = str(al.get("slab") or "")
-            hit = np.asarray([part["panels"][i]["kind"] == "slab" and (not target or part["panels"][i]["parent"] == target) for i in g["panel"]])
-            pz -= q * hit
+            pz -= q * np.asarray([_share(part["panels"][i], al) for i in g["panel"]])
         if np.any(pz):
             np.add.at(F3[:, 2], g["nodes"], g["load"] * pz[:, None])
     out = {}
@@ -924,6 +1227,8 @@ def recover(part: dict, model: dict, U, case=None) -> dict:
     for face, sgn in (("vm_top", -1.0), ("vm_bot", 1.0)):
         s = n3 / t[:, None] + sgn * 6.0 * m3 / (t * t)[:, None]
         out[face] = np.sqrt(np.maximum(s[:, 0] ** 2 - s[:, 0] * s[:, 1] + s[:, 1] ** 2 + 3 * s[:, 2] ** 2, 0.0))
+    if len(_springs(part)[0]):
+        out["p"] = np.where(np.isin(part["vpanel"], part["ground"]), -float(part["subgrade"]) * Un[:, 2] * 1e-3, 0.0)
     vp = part["vpanel"]
     panels = []
     for i, p in enumerate(part["panels"]):
@@ -937,6 +1242,9 @@ def recover(part: dict, model: dict, U, case=None) -> dict:
     ne = sum(len(g["nodes"]) for g in _groups(part))
     mx = {"w": round(float(np.max(np.abs(w))), 3) if nv else 0.0, "m": round(float(max(np.max(np.abs(out["mx"])), np.max(np.abs(out["my"])))), 3) if nv else 0.0,
           "n": round(float(max(np.max(np.abs(out["nx"])), np.max(np.abs(out["ny"])))), 3) if nv else 0.0, "vm": round(float(max(np.max(out["vm_top"]), np.max(out["vm_bot"]))), 2) if nv else 0.0}
+    if "p" in out:
+        mx["p"] = round(float(np.max(out["p"])), 2)
+        mx["ground_kN"] = round(float(np.sum(-np.asarray(_springs(part)[1]) * U.reshape(-1, 6)[_springs(part)[0], 2])) / 1000.0, 2)
     return {"elements": ne, "quads": len(part["q"]["nodes"]) if part.get("q") else 0, "triangles": len(part["t"]["nodes"]) if part.get("t") else 0,
             "positions": np.round(part["verts"], 1).ravel().tolist(), "indices": [int(i) for tr in tri_idx for i in tr], "vpanel": part["vpanel"].tolist(), "vnode": part["vnode"].tolist(),
             "thickness": _sig(t), "panels": panels, "fields": {k: _sig(v) for k, v in out.items()}, "max": mx}
@@ -995,7 +1303,7 @@ def field(S: dict, rec: dict, name: str, top: bool = True) -> dict:
     elif name in rec["fields"]:
         vals = np.asarray(rec["fields"][name], float)
     else:
-        raise F.StructureError("A shell field is w, u, mx, my, mxy, nx, ny, nxy, vm, as_x_bot, as_x_top, as_y_bot or as_y_top.")
+        raise F.StructureError("A shell field is w, u, mx, my, mxy, nx, ny, nxy, vm, as_x_bot, as_x_top, as_y_bot or as_y_top%s." % (", or p (ground pressure, with a subgrade)" if name == "p" else ""))
     lo = float(np.min(vals)) if len(vals) else 0.0
     hi = float(np.max(vals)) if len(vals) else 0.0
     return {"field": name, "unit": UNITS.get(name, ""), "min": round(lo, 4), "max": round(hi, 4), "positions": rec["positions"], "indices": rec["indices"], "values": _sig(vals)}
@@ -1040,7 +1348,9 @@ def preview(h: dict, S: dict) -> dict:
                 edges.add((min(a, b), max(a, b)))
     return {"on": True, "elements": q + t, "quads": q, "triangles": t, "positions": np.round(part["verts"], 1).ravel().tolist(), "indices": [int(i) for i in idx],
             "edges": [int(i) for e in sorted(edges) for i in e], "panels": [{"parent": p["parent"], "kind": p["kind"], "thickness": p["t"], "material": p["mat_name"]} for p in part["panels"]],
-            "supports": len(part["supports"]), "nodes": len(set(part["vnode"].tolist()))}
+            "supports": len(part["supports"]), "nodes": len(set(part["vnode"].tolist())), "offsets": part.get("offsets", []), "links": len(part.get("links") or {}),
+            "ground": [part["panels"][i]["parent"] for i in part.get("ground") or []], "left_out": part.get("left_out", []),
+            "roofs": sorted({part["panels"][i]["parent"] for g in raw for i in set(g["panel"].tolist()) if part["panels"][i]["kind"] == "roof"})}
 
 
 def brief(rec: dict) -> dict:

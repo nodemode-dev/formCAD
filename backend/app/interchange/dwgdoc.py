@@ -8,7 +8,7 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgread
+from app.interchange import dwgread, dxfobjs
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
@@ -499,7 +499,8 @@ def build(info: dict):
             notes["Some non-graphical objects were not read (%s)" % str(err)[:60]] += 1
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
-    return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines}
+    return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines,
+                 "classes": [dxfobjs.CARRY_CLASS] if imp.carry_rows else []}
 
 
 def _from_rec(o, r: dict) -> None:
@@ -905,6 +906,7 @@ def to_dxf(path: str, out: str) -> dict:
     info["source_dir"] = os.path.dirname(os.path.abspath(path))
     try:
         doc, stats = build(info)
+        dxfobjs.add_classes(doc, stats.pop("classes", ()))
         doc.saveas(out)
     except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
@@ -1112,6 +1114,8 @@ class _Importer:
         self.skipped = collections.Counter()
         self.made = {}
         self.appnames = {h: str(r.get("name") or "") for h, r in recs.items() if r.get("_name") == "APPID"}
+        self.cpp = {str(c.get("dxf")): str(c.get("cpp") or "") for c in (info.get("classes") or {}).values() if not c.get("entity")}
+        self.carry_rows = {}
 
     def x(self, v):
         h = _ref(v)
@@ -1640,7 +1644,10 @@ class _Importer:
     def common(self, name: str, rec: dict, handle: str) -> list:
         fn = getattr(self, "o_" + name.lower(), None)
         if fn is None:
-            return None
+            if not self.carried(name) or not dxfobjs.carriable(rec):
+                return None
+            self.carry_rows[name] = self.cpp.get(name) or ""
+            return self.head(dxfobjs.CARRY_TYPE, rec, handle) + dxfobjs.pack(rec, self.carry_rows[name], self.hx, self.ver, name) + self.tail(rec)
         body = fn(rec)
         if body is None:
             return None
@@ -1925,6 +1932,14 @@ class _Importer:
 
         sub, spec = DXF_SPECS["RENDERGLOBAL"]
         return [(100, sub)] + self.spec(r, spec)
+
+    def plain_spec(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS
+
+        sub, spec = DXF_SPECS[r["_name"]]
+        return [(100, sub)] + self.spec(r, spec)
+
+    o_skylight_background = o_renderentry = plain_spec
 
     def o_mentalrayrendersettings(self, r: dict) -> list:
         from app.interchange.dwgcodec.fromdoc import DXF_SPECS, RENDER_SETTINGS
@@ -2280,7 +2295,12 @@ class _Importer:
             self.assigned[h] = k if k not in doc.entitydb and k not in predicted else doc.entitydb.next_handle()
 
     def emits(self, name: str) -> bool:
-        return hasattr(self, "o_" + name.lower()) or hasattr(self, "n_" + name.lower())
+        return hasattr(self, "o_" + name.lower()) or hasattr(self, "n_" + name.lower()) or self.carried(name)
+
+    def carried(self, name: str) -> bool:
+        from ezdxf.entities import factory
+
+        return bool(name) and name in self.cpp and name not in factory.ENTITY_CLASSES and name not in DXF_NAMES and not name.startswith("TYPE_")
 
     def native(self, name: str, r: dict, handle: str):
         from ezdxf.entities import factory
@@ -2464,6 +2484,10 @@ class _Importer:
                     m = self.x(r.get("material"))
                     if m:
                         d.material_handle = m
+                for key, attr in (("history", "history_handle"), ("sun", "sun_handle"), ("visual_style", "visual_style_handle"), ("background", "background_handle"), ("shadeplot", "shade_plot_handle")):
+                    x = self.x(r.get(key)) if key in r else None
+                    if x and d.is_supported(attr) and x in db:
+                        d.set(attr, x)
                 for app, tags in self.xdata(r):
                     if not e.has_xdata(app):
                         e.set_xdata(app, tags)

@@ -78,7 +78,8 @@ for _n, _cpp, _app, _proxy, _dv, _mt in (
         ("ACSH_REVOLVE_CLASS", "AcDbShRevolve", ODBX, 1153, 26, 0), ("ACSH_SPHERE_CLASS", "AcDbShSphere", ODBX, 1153, 26, 0),
         ("ACSH_SUBENT_MATERIAL_CLASS", "AcDbShSubentMaterial", ODBX, 1153, 25, 55), ("ACSH_SWEEP_CLASS", "AcDbShSweep", ODBX, 1153, 26, 0),
         ("ACSH_WEDGE_CLASS", "AcDbShWedge", ODBX, 1153, 26, 0), ("SUN", "AcDbSun", "SCENEOE", 1153, 29, 37),
-        ("RENDERGLOBAL", "AcDbRenderGlobal", "SCENEOE", 1024, 29, 37), ("MENTALRAYRENDERSETTINGS", "AcDbMentalRayRenderSettings", "SCENEOE", 1024, 29, 37)):
+        ("RENDERGLOBAL", "AcDbRenderGlobal", "SCENEOE", 1024, 29, 37), ("MENTALRAYRENDERSETTINGS", "AcDbMentalRayRenderSettings", "SCENEOE", 1024, 29, 37),
+        ("RENDERENTRY", "AcDbRenderEntry", "SCENEOE", 1024, 29, 37), ("SKYLIGHT_BACKGROUND", "AcDbSkyBackground", "SCENEOE", 4095, 29, 37)):
     CLASSES[_n] = (_cpp, _app, _proxy, False, _dv, _mt)
 _PRIM = ((90, "prim_major", "i"), (91, "prim_minor", "i"))
 DXF_SPECS = {
@@ -105,6 +106,10 @@ DXF_SPECS = {
         ("BD", "fg_max"), ("BD", "luminance_scale"), ("BS", "diag_mode"), ("BS", "diag_grid_mode"), ("BD", "diag_grid_size"), ("BS", "diag_photon_mode"),
         ("BS", "diag_bsp_mode"), ("B", "export_mi"), ("T", "mi_file"), ("BL", "tile_size"), ("BS", "tile_order"), ("BL", "memory_limit"),
         ("B", "diag_samples"), ("BD", "energy_multiplier")))),
+    "SKYLIGHT_BACKGROUND": ("AcDbSkyBackground", ((90, "class_version", "i"), (340, "sun", "h"))),
+    "RENDERENTRY": ("AcDbRenderEntry", ((90, "class_version", "i"), (1, "image_file", "s"), (1, "preset", "s"), (1, "view", "s"), (90, "width", "i"), (90, "height", "i"))
+                    + tuple((70, "%s_%s" % (s, p), "i") for s in ("start", "end") for p in ("year", "month", "day", "hour", "minute", "second", "msec"))
+                    + ((40, "render_time", "d"), (90, "memory", "i"), (90, "materials", "i"), (90, "lights", "i"), (90, "triangles", "i"), (90, "display_index", "i"))),
 }
 RENDER_SETTINGS = ((90, "class_version", "i"), (1, "name", "s"), (290, "materials", "i"), (90, "texture_sampling", "i"), (290, "backfaces", "i"),
                    (290, "shadows", "i"), (1, "preview_file", "s"), (1, "description", "s"), (90, "display_index", "i"))
@@ -112,6 +117,11 @@ LOFT_TAIL = ((40, "start_draft_angle", "d"), (41, "end_draft_angle", "d"), (42, 
              (290, "arc_length", "i"), (291, "no_twist", "i"), (292, "align_direction", "i"), (293, "simple_surfaces", "i"), (294, "closed_surfaces", "i"),
              (295, "solid", "i"), (296, "ruled", "i"), (297, "virtual_guide", "i"), (70, "normal_type", "i"))
 ALWAYS = ("ACDBDICTIONARYWDFLT", "ACDBPLACEHOLDER", "LAYOUT")
+CARRY_SAME_ERA = {"ACDBASSOC2DCONSTRAINTGROUP", "ACDBASSOCGEOMDEPENDENCY", "BLOCKLOOKUPPARAMETER", "BLOCKLOOKUPACTION"}
+
+
+def _era(ver: int) -> int:
+    return 0 if ver <= 2000 else 1 if ver <= 2004 else 2 if ver <= 2010 else 3
 DIMS = {0: "DIMENSION_LINEAR", 1: "DIMENSION_ALIGNED", 2: "DIMENSION_ANG2LN", 3: "DIMENSION_DIAMETER", 4: "DIMENSION_RADIUS",
         5: "DIMENSION_ANG3PT", 6: "DIMENSION_ORDINATE"}
 TABLES = (("BLOCK_CONTROL", "block_records", "BLOCK_HEADER"), ("LAYER_CONTROL", "layers", "LAYER"), ("STYLE_CONTROL", "styles", "STYLE"),
@@ -691,6 +701,7 @@ class Builder:
         self.paper = 0
         self.root_h = 0
         self.inserts = collections.defaultdict(list)
+        self.carry_cpp = {}
 
     def new_handle(self) -> int:
         h = self.seed
@@ -2010,12 +2021,10 @@ class Builder:
         from app.interchange import acis as A
 
         if sat and not sab and self.ver >= 2004:
-            sab = _sat_to_sab(sat, self.acis_date()) or b""
-            if not sab:
-                try:
-                    sab = bytes(A.to_sab(sat))
-                except Exception:
-                    sab = b""
+            try:
+                sab = bytes(A.to_sab(sat))
+            except Exception:
+                sab = _sat_to_sab(sat, self.acis_date()) or b""
             if not sab:
                 self.g.skipped["%s kept as SAT (no SAB form)" % name] += 1
         if sab and not sat and self.ver < 2004:
@@ -2301,6 +2310,8 @@ class Builder:
             t = o.dxftype()
             fn = getattr(self, "o_" + t.lower(), None)
             if fn is None:
+                fn = self.o_carried if t not in NUM and t not in CLASSES else None
+            if fn is None:
                 self.g.skipped[t] += 1
                 continue
             try:
@@ -2314,6 +2325,29 @@ class Builder:
                 self.g.skipped[t] += 1
                 continue
             self.recs[rec["handle"]] = rec
+
+    def o_carried(self, o):
+        from app.interchange import dxfobjs
+
+        got = dxfobjs.unpack(o)
+        if got is None:
+            return None
+        rec, cpp, src, name = got
+        if name in CARRY_SAME_ERA and _era(src or 2010) != _era(self.ver):
+            return None
+        self.carry_cpp[name] = cpp
+        r = self.obj(name, o)
+        for k, v in rec.items():
+            if k not in r:
+                r[k] = v
+        from app.interchange.dwgcodec import common
+
+        try:
+            common.encode_object(dict(r), self.ver, {r["type"]: {"dxf": name, "cpp": cpp, "entity": False}})
+        except Exception:
+            self.ccount[name] -= 1
+            return None
+        return r
 
     def obj(self, name: str, o) -> dict:
         return self.base(name, _hx(o.dxf.handle), _hx(o.dxf.get("owner", "0")), False, o)
@@ -2944,6 +2978,17 @@ class Builder:
         c.at(sub)
         self.spec_fill(r, c, spec)
         return r
+
+    def plain_spec(self, o):
+        name = o.dxftype()
+        r = self.obj(name, o)
+        c = _Cur(o)
+        sub, spec = DXF_SPECS[name]
+        c.at(sub)
+        self.spec_fill(r, c, spec)
+        return r
+
+    o_skylight_background = o_renderentry = plain_spec
 
     def o_mentalrayrendersettings(self, o):
         r = self.obj("MENTALRAYRENDERSETTINGS", o)
@@ -3664,7 +3709,7 @@ class Builder:
                 self.cnum[nm] = 500 + len(self.cnum)
                 names.append(nm)
         for nm in sorted(names, key=lambda x: self.cnum[x]):
-            cpp, app, proxy, ent, dv, mt = CLASSES.get(nm, ("AcDb" + nm.title().replace("_", ""), ODBX, 0, False, 20, 0))
+            cpp, app, proxy, ent, dv, mt = CLASSES.get(nm, (self.carry_cpp.get(nm) or "AcDb" + nm.title().replace("_", ""), ODBX, 0, False, 20, 0))
             num = self.cnum[nm]
             cnt = self.ccount[nm]
             if nm == "ACDBPLACEHOLDER":

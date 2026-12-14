@@ -263,7 +263,7 @@ def strength_checks(doc_id: str) -> dict:
 
     def run(h, d):
         rows = strength.all_rows(h)
-        return {"rows": rows, "failing": sum(1 for r in rows if not r["ok"]), "basis": "EN 1993-1-8 design resistances, partial factors 1.0 and 1.25, from the design forces entered on each connection"}
+        return {"rows": rows, "failing": sum(1 for r in rows if not r["ok"]), "basis": "EN 1993-1-8 design resistances, partial factors 1.0 and 1.25, from the design forces entered on each connection", "basis_id": "en1993_1_8_resistances"}
 
     return read(doc_id, run)
 

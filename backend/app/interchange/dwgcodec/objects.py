@@ -1382,8 +1382,12 @@ def assoc_dependency(c, r):
         c.B(r, k)
     c.BL(r, "order")
     c.H(r, "dep_on", 4)
-    if c.B(r, "has_name"):
-        c.T(r, "dep_name")
+    if c.B(r, "has_path"):
+        c.RC(r, "path_version")
+        c.H(r, "path_leaf", 4)
+        _count(c, r, "npath", "BL", "path")
+        _hlist(c, r, "npath", "path", "h", 4)
+        c.RC(r, "path_flag")
     c.H(r, "read_dep_h", 4)
     c.H(r, "node", 4)
     c.H(r, "dep_body", 3)
@@ -1465,6 +1469,130 @@ def dependency_body(c, r):
     c.BL(r, "dim_version")
     c.T(r, "body_name")
     c.BL(r, "class_version")
+
+
+def _bl_list(c, r, count_key, list_key):
+    n = _count(c, r, count_key, "BL", list_key)
+    for i in range(n):
+        c.BL(c.item(r, list_key, i), "v")
+
+
+def cg_geometry(c, r):
+    c.H(r, "geom_dep", 4)
+    c.BL(r, "rigid_set")
+
+
+def cg_implicit_point(c, r):
+    cg_geometry(c, r)
+    c.RC(r, "point_type")
+    c.BL(r, "point_index")
+    c.BL(r, "curve")
+
+
+def cg_line(c, r):
+    cg_geometry(c, r)
+    c.P3BD(r, "point")
+    c.P3BD(r, "direction")
+
+
+def cg_bounded_line(c, r):
+    cg_line(c, r)
+    c.B(r, "ray")
+    c.P3BD(r, "start")
+    c.P3BD(r, "end")
+
+
+def cg_circle(c, r):
+    cg_geometry(c, r)
+    c.P3BD(r, "center")
+    c.P3BD(r, "normal")
+    c.P3BD(r, "ref_axis")
+    c.BD(r, "radius")
+    c.BD(r, "start_angle")
+    c.BD(r, "end_angle")
+
+
+def cg_arc(c, r):
+    cg_circle(c, r)
+    c.P3BD(r, "start")
+    c.P3BD(r, "end")
+
+
+def cg_rigid_set(c, r):
+    cg_geometry(c, r)
+    c.B(r, "rigid_flag")
+    for i in range(16):
+        c.BD(c.item(r, "transform", i), "v")
+    _bl_list(c, r, "nmembers", "members")
+
+
+def cg_constraint(c, r):
+    c.BL(r, "owner_constraint")
+    c.B(r, "constraint_flag")
+
+
+def cg_datum_constraint(c, r):
+    cg_constraint(c, r)
+    c.BL(r, "datum_line")
+
+
+def cg_explicit(c, r):
+    cg_constraint(c, r)
+    c.H(r, "value_dep", 5)
+    c.H(r, "dim_dep", 5)
+
+
+def cg_distance(c, r):
+    cg_explicit(c, r)
+    if c.RC(r, "direction_type") != 1:
+        raise ValueError("distance direction type %d" % r["direction_type"])
+    c.P3BD(r, "direction")
+
+
+def cg_radius_diameter(c, r):
+    cg_explicit(c, r)
+    c.RC(r, "radius_type")
+
+
+CG_NODES = {
+    "AcConstrainedImplicitPoint": cg_implicit_point,
+    "AcConstrainedBoundedLine": cg_bounded_line,
+    "AcConstrainedDatumLine": cg_line,
+    "AcConstrainedCircle": cg_circle,
+    "AcConstrainedArc": cg_arc,
+    "AcConstrainedRigidSet": cg_rigid_set,
+    "AcHorizontalConstraint": cg_datum_constraint,
+    "AcVerticalConstraint": cg_datum_constraint,
+    "AcDistanceConstraint": cg_distance,
+    "AcRadiusDiameterConstraint": cg_radius_diameter,
+}
+for _n in ("Parallel", "Perpendicular", "Colinear", "Tangent", "Concentric", "EqualLength", "EqualRadius", "Fixed",
+           "MidPoint", "CenterPoint", "PointCurve", "PointCoincidence"):
+    CG_NODES["Ac%sConstraint" % _n] = cg_constraint
+
+
+@codes("ACDBASSOC2DCONSTRAINTGROUP")
+def assoc_2d_constraint_group(c, r):
+    assoc_action(c, r)
+    c.BL(r, "group_version")
+    c.B(r, "group_flag")
+    c.P3BD(r, "origin")
+    c.P3BD(r, "x_axis")
+    c.P3BD(r, "y_axis")
+    c.H(r, "group_handle", 3)
+    _count(c, r, "ngroup_deps", "BL", "group_deps")
+    _hlist(c, r, "ngroup_deps", "group_deps", "h", 3)
+    c.BL(r, "next_node_id")
+    n = _count(c, r, "nnodes", "BL", "nodes")
+    for i in range(n):
+        e = c.item(r, "nodes", i)
+        cls = c.T(e, "cls")
+        fn = CG_NODES.get(cls)
+        if fn is None:
+            raise ValueError("constraint node class %s" % cls)
+        c.BL(e, "id")
+        _bl_list(c, e, "nconn", "conn")
+        fn(c, e)
 
 
 @codes("BLOCKALIGNMENTGRIP")
@@ -1553,6 +1681,25 @@ def lookup_parameter(c, r):
     c.T(r, "lookup_name")
     c.T(r, "lookup_desc")
     c.BL(r, "lookup_action")
+
+
+@codes("BLOCKLOOKUPACTION")
+def lookup_action(c, r):
+    block_action(c, r)
+    rows = c.BL(r, "nrows")
+    cols = c.BL(r, "ncols")
+    for i in range(rows * cols):
+        c.T(c.item(r, "cells", i), "v")
+    for i in range(cols):
+        e = c.item(r, "columns", i)
+        c.BL(e, "param")
+        c.BL(e, "value_type")
+        c.BL(e, "unmatched_type")
+        c.B(e, "flag1")
+        c.B(e, "flag2")
+        c.T(e, "unmatched")
+        c.T(e, "conn_name")
+    c.B(r, "lookup_flag")
 
 
 @codes("BLOCKFLIPACTION")

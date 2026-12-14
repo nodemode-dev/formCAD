@@ -15,12 +15,14 @@ from pathlib import Path
 
 from app.core import config
 from app.routers.events import hub
+from app.services import fetch
 
 WORKER = "formcad-kernel"
 EXE = WORKER + (".exe" if sys.platform.startswith("win") else "")
 RECORD = Path(__file__).resolve().parents[1] / "data" / "kernel-licence.json"
 RETRY_AFTER = 30.0
 HELLO_TIMEOUT = 60.0
+MAX_DOWNLOAD = 800 << 20
 
 
 class KernelError(RuntimeError):
@@ -298,18 +300,11 @@ def _set(message: str, progress: float | None = None, installing: bool | None = 
 
 
 def download(url: str, target: Path) -> None:
-    import httpx
+    def progress(done: int, total: int) -> None:
+        if total:
+            _set("Downloading the kernel.", min(0.9, done / total * 0.9))
 
-    with httpx.stream("GET", url, follow_redirects=True, timeout=60.0) as response:
-        response.raise_for_status()
-        total = int(response.headers.get("content-length") or 0)
-        done = 0
-        with target.open("wb") as handle:
-            for chunk in response.iter_bytes(1 << 20):
-                handle.write(chunk)
-                done += len(chunk)
-                if total:
-                    _set("Downloading the kernel.", min(0.9, done / total * 0.9))
+    fetch.download(url, target, MAX_DOWNLOAD, progress, "the download is larger than the %d MB a kernel build can be" % (MAX_DOWNLOAD >> 20), kernel_root() / ".kernel.tar.gz.part")
 
 
 def run_install(rec: dict, release: str, target: str) -> None:
