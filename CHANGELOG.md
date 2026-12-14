@@ -2,6 +2,16 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.53.0 · 2026-12-13
+
+Added
+
+- Structural analysis: the building's columns and beams as a frame, with fixed or pinned bases and rigid or pinned beam ends, self-weight, member, joint and floor loads, combinations (with standard ones), member forces and moments, deflection as span over deflection, stress ratios, and the deflected shape in the 3D view.
+- Schedule designer: your own schedules of any building element, steel, reinforcement, ducts and pipes, equipment, site objects or punch items, with calculated fields, filters, grouping, subtotals, totals and decimals; edit the building through them, export them, and place them on sheets.
+- Clash sets: saved clash checks with classes to ignore and grouping, re-run with each clash keeping its status, assignee and issue, and clashes that are gone marked resolved.
+- Simulation: frequency response and transient thermal studies.
+- Formulas in schedules and takeoff take comparisons and if-else.
+
 ## 0.52.0 · 2026-12-13
 
 Added
