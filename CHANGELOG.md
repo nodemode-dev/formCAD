@@ -2,6 +2,31 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.66.0 · 2026-12-14
+
+Added
+
+- Slabs, walls and roofs analysed as plates take part in second-order and buckling analysis; roofs carried by walls or columns are analysed with them.
+- Slabs on ground on an elastic subgrade, with the ground pressure shown; slab offsets above the beams as an option.
+- Floor loads go on all slabs, all roofs or one of them, per plan area or per surface.
+- The steel panel's Connection strength section shows (it was built but not displayed).
+
+Improved
+
+- Second order splits members into segments, so bowing within a member is included.
+- Concrete bars that do not fit across a beam are laid in two or more layers; minor-axis shear, hollow box and circular sections, and US sway columns by the storey sum are designed.
+- Curved walls follow their curve closely in plate analysis.
+- A drawing opened from DWG or DXF and saved again keeps its non-graphical objects (sun and render settings, solid history, constraints, dynamic block data, dictionaries) in FormCAD, DXF and DWG files.
+- Every object of the sample and public DWG drawings is read field by field, constraint groups and lookup tables included.
+- 3D solids always save in binary form in DWG 2004 to 2018, and tapers and vertex blends are drawn as their surfaces; more solid files from other programs open.
+- Check names, options and every label of the steel and structure panels show in all interface languages.
+- Downloads of the kernel, mesher, BIM worker, DWG tools and EnergyPlus continue after a dropped connection.
+
+Fixed
+
+- Solids larger than 256 KB were lost when a DWG 2013 or 2018 file written by FormCAD was opened again.
+- Some solid files with reversed curves or older text forms drew wrongly or not at all.
+
 ## 0.65.0 · 2026-12-14
 
 Added
