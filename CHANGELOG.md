@@ -2,6 +2,21 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.52.0 · 2026-12-13
+
+Added
+
+- Issues: BCF 2.1 and 3.0 read and written by FormCAD itself, keeping cameras, selection, visibility, colouring, clipping planes, lines, bitmaps, snapshots, priorities, labels, due dates, links, related topics and documents; open in one version and save in the other; pictures of the view on topics; more views per topic.
+- Issues: connect a project to a BCF API server, then push and pull topics, comments, views and snapshots, with conflicts reported instead of overwritten.
+- Review: ellipse, polygon, polyline, ink, text box, hyperlink, image, dimension and area markups; markup status and reply threads with a filtered list; markup tool sets saved, shared through a folder, exported and imported.
+- Punch lists: priority, trade, several photos, a place in the model, status history, filters and saved views, a PDF report, BCF 2.1 or 3.0, and Send to Issues.
+- Teamwork: live review sessions share drawing sets, markups, punch items and BCF topics.
+
+Fixed
+
+- A team member's edit made just before your own could be skipped by your next sync.
+- Writing an annotated PDF failed for markups drawn as polylines.
+
 ## 0.51.0 · 2026-12-13
 
 Added
