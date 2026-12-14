@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { tokenHex } from '../canvas/ink';
 import { MEDIA } from '../canvas/media';
 import { buffer, docUrl, req } from '../u8/net';
-import type { ViewLayer } from '../view3d/layer';
+import type { Projector, ViewLayer } from '../view3d/layer';
+import type { InkColors } from '../view3d/overlay';
+import type { Palette } from '../view3d/kit';
+import type { Guide } from './infer';
 import type { Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
 import { bim, type Json, type Pick } from './store';
@@ -52,6 +55,8 @@ export class ModelLayer implements ViewLayer {
   private readonly ray = new THREE.Raycaster();
   clickHook: ((px: number, py: number) => boolean) | null = null;
   moveHook: ((px: number, py: number) => void) | null = null;
+  private guideSet: Guide[] = [];
+  private cursor: { p: Vec3; label: string; snap: string } | null = null;
   private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
 
   constructor(private readonly vp: Viewport3D) {
@@ -230,6 +235,53 @@ export class ModelLayer implements ViewLayer {
     (this.preview.material as THREE.LineBasicMaterial).color.copy(this.pickColour);
     this.preview.visible = points.length > 1;
     this.vp.invalidate();
+  }
+
+  setGuides(guides: Guide[], cursor: { p: Vec3; label: string; snap: string } | null): void {
+    this.guideSet = guides;
+    this.cursor = cursor;
+    this.vp.invalidate();
+  }
+
+  draw(g: CanvasRenderingContext2D, project: Projector, ink: InkColors, pal: Palette): void {
+    if (!this.group.visible || (!this.guideSet.length && !this.cursor)) return;
+    const hex = (c: THREE.Color): string => `#${c.getHexString()}`;
+    const colour: Record<string, string> = { x: hex(pal.axisX), y: hex(pal.axisY), parallel: hex(pal.accent), perpendicular: hex(pal.accent), extension: hex(pal.snap), track: hex(pal.snap), snap: hex(pal.edgeSoft), ghost: hex(pal.snap) };
+    g.save();
+    g.lineWidth = 1.5;
+    for (const s of this.guideSet) {
+      const a = project([s.a[0], s.a[1], s.a[2] + 5]), b = project([s.b[0], s.b[1], s.b[2] + 5]);
+      if (!a || !b) continue;
+      g.setLineDash(s.kind === 'x' || s.kind === 'y' ? [] : [6, 4]);
+      g.strokeStyle = colour[s.kind] ?? colour.snap;
+      g.beginPath();
+      g.moveTo(a.x, a.y);
+      g.lineTo(b.x, b.y);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    const c = this.cursor;
+    const q = c ? project([c.p[0], c.p[1], c.p[2] + 5]) : null;
+    if (c && q) {
+      if (c.snap) {
+        g.strokeStyle = colour.ghost;
+        g.lineWidth = 2;
+        g.strokeRect(q.x - 5, q.y - 5, 10, 10);
+      }
+      if (c.label) {
+        g.font = '11px -apple-system, "Segoe UI", Inter, system-ui, sans-serif';
+        g.textBaseline = 'middle';
+        const w = Math.ceil(g.measureText(c.label).width) + 12;
+        g.fillStyle = ink.tipBg;
+        g.strokeStyle = ink.tipLine;
+        g.lineWidth = 1;
+        g.fillRect(q.x + 14, q.y + 14, w, 20);
+        g.strokeRect(q.x + 14.5, q.y + 14.5, w - 1, 19);
+        g.fillStyle = ink.tipText;
+        g.fillText(c.label, q.x + 20, q.y + 24);
+      }
+    }
+    g.restore();
   }
 
   pickAt(px: number, py: number): Pick | null {

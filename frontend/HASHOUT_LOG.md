@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## 3D inference in the BIM placement tools · v0.57.0 (p16/infer.ts, p16/tools.ts, p16/model-layer.ts)
+
+Inference lives in its own module and works in the storey plane, in coordinates relative to the model origin, on the snap features the engine returns for the active storey (refetched when the tool is picked and after every change). Priority: point snaps (ends, corners, midpoints, columns, grid crossings, guide ends, the suggested point) within 12 px, then the x or y axis from the last point within 3 degrees (or the locked axis), then parallel or square to the last edge the cursor passed near, then tracking from points the cursor rested on for 350 ms (the last two are kept), then extension of an edge, then on an edge. The tolerance is 12 px measured on the ground plane at the cursor, so it stays the same on screen at any zoom.
+
+Guides, the snap marker and the length label are drawn on the viewport's overlay canvas through the layer's draw hook, so nothing in the DOM changes while the cursor moves. Axis guides use the canvas axis colour tokens, parallel and square guides the accent, tracking and extension the snap colour.
+
+Keys are taken in the capture phase and stopped when used, because the view's digit shortcuts (standard views) would otherwise act on a typed length. A typed length replaces the cursor distance along the cursor direction until Enter places it or Escape drops it. Tab accepts the suggested point: the fourth corner of a rectangle after three points of an outline, or the first point to close a wall run or an outline (an outline is finished without repeating its first point). The tape tool's guides last for the session and are cleared with Shift+G.
+
 ## Tolerancing in Model notes · v0.56.0 (p10/pmi-panel.ts, styles/p10.css)
 
 The composite lower zone, its datums and the datum targets are fields of the existing note form, shown by kind. The form's reserved height grew to 500 px so that switching between kinds does not move the panel. Datum targets are typed as "kind size" separated by semicolons. A stack-up line that is only a note id, with an optional direction, is taken from that note. The stack-up result is a report box of fixed size.
