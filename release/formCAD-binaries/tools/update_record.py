@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import argparse
+import shutil
 import sys
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -90,9 +92,48 @@ GATES = {
 }
 
 
+def repack(args):
+    spec = fcbin.REPACKS[args.kind]
+    path = Path(args.record)
+    record = fcbin.load(path) if path.is_file() else {}
+    upstream = [dict(i) for i in ((record.get("source") or {}).get("upstream") or spec["upstream"])]
+    item = next((i for i in upstream if i.get("role") == "binary" and i.get("triple") == args.triple), None)
+    if item is None:
+        sys.exit(f"the record names no official archive for {args.triple}")
+    if args.release.split("-")[0] != item["version"]:
+        sys.exit(f"the pinned archives are of {spec['program']} {item['version']}, not {args.release}")
+    archive = Path(args.upstream_archive) if args.upstream_archive else None
+    if archive is None:
+        if not args.fetch:
+            sys.exit("give --upstream-archive (the official archive) or --fetch FOLDER to download it")
+        archive = Path(args.fetch) / item["url"].rsplit("/", 1)[-1]
+        if not archive.is_file():
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            with urllib.request.urlopen(item["url"], timeout=600) as response, open(archive, "wb") as handle:
+                shutil.copyfileobj(response, handle)
+    if not archive.is_file():
+        sys.exit(f"{archive} is not a file")
+    digest, size = fcbin.sha256_file(archive), archive.stat().st_size
+    if item.get("sha256") and (digest != item["sha256"] or size != item.get("bytes", size)):
+        sys.exit(f"{archive.name} does not match its pin (sha256 {digest}, {size} bytes)")
+    item["sha256"], item["bytes"] = digest, size
+    stage = Path(args.stage)
+    if stage.exists() and any(stage.iterdir()):
+        sys.exit(f"{stage} must be empty or absent, it is filled from the official archive")
+    stage.mkdir(parents=True, exist_ok=True)
+    count = fcbin.copy_upstream(archive, item["top"], spec["keep"], stage)
+    fcbin.write_notices(args.kind, stage, args.release, args.triple, Path(__file__).resolve().parent.parent)
+    args.library_dir = args.library_dir or "."
+    args.minimum_os = args.minimum_os or spec["minimum_os"].get(args.triple)
+    args.toolchain = args.toolchain or f"official release build, {item['url'].rsplit('/', 1)[-1]}"
+    args.verification = args.verification or f"official archive matched its pinned sha256 and size; {count} files copied unmodified, notices added"
+    print(f"staged {count} files of {archive.name} into {stage}")
+    return upstream
+
+
 def main():
     ap = argparse.ArgumentParser(description="record a staged build for one platform triple")
-    ap.add_argument("--kind", choices=list(fcbin.KINDS), required=True)
+    ap.add_argument("--kind", choices=fcbin.all_kinds(), required=True)
     ap.add_argument("--record", required=True)
     ap.add_argument("--triple", choices=fcbin.TRIPLES, required=True)
     ap.add_argument("--stage", required=True, help="the archive folder, already holding the program, its library folder and the notices")
@@ -102,9 +143,12 @@ def main():
     ap.add_argument("--minimum-os", default=None)
     ap.add_argument("--toolchain", default="")
     ap.add_argument("--verification", default="")
+    ap.add_argument("--upstream-archive", help="for a repacked kind: the official archive of this triple")
+    ap.add_argument("--fetch", help="for a repacked kind: download the pinned official archive into this folder")
     args = ap.parse_args()
 
-    kind = fcbin.KINDS[args.kind]
+    upstream = repack(args) if args.kind in fcbin.REPACKS else None
+    kind = fcbin.spec_of(args.kind)
     stage = Path(args.stage)
     program = fcbin.program_name(args.kind, args.triple)
     if not (stage / program).is_file():
@@ -134,7 +178,7 @@ def main():
         }
     )
     source = record.get("source") or {}
-    source["upstream"] = source.get("upstream") or UPSTREAM[args.kind]
+    source["upstream"] = upstream or source.get("upstream") or UPSTREAM[args.kind]
     source["asset"] = kind["source_asset"].format(release=args.release)
     if args.lock:
         source["lock"] = {"path": Path(args.lock).name, "sha256": fcbin.sha256_file(args.lock)}
@@ -149,7 +193,7 @@ def main():
         "folder": kind["folder"].format(release=args.release, triple=args.triple),
         "programs": [program],
         "library_dir": library_dir,
-        "libraries_found_by": "PyInstaller bootloader: the library folder beside the program",
+        "libraries_found_by": kind.get("libraries_found_by", "PyInstaller bootloader: the library folder beside the program"),
         "minimum_os": args.minimum_os,
         "toolchain": args.toolchain,
         "verification": args.verification,
@@ -157,7 +201,7 @@ def main():
         "files": entries,
     }
     record["targets"] = dict(sorted(targets.items()))
-    record["licence_gates"] = GATES[args.kind]
+    record["licence_gates"] = GATES[args.kind] if args.kind in GATES else kind["gates"]
     fcbin.dump(path, record)
     print(f"recorded {len(entries)} files for {args.triple} in {path}")
 

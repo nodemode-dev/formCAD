@@ -12,9 +12,7 @@ REPO = "https://github.com/nodemode-dev/formai-binaries"
 
 
 def pack(args):
-    kind = fcbin.KINDS[args.kind]
     record = fcbin.load(args.record)
-    release = record["release"]
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     stage_root = Path(args.stage_root)
@@ -47,7 +45,6 @@ def pack(args):
 
 
 def finalize(args):
-    kind = fcbin.KINDS[args.kind]
     record = fcbin.load(args.record)
     out = Path(args.out)
     made = [out / t["archive"] for t in record["targets"].values() if (out / t["archive"]).is_file()]
@@ -58,7 +55,7 @@ def finalize(args):
 
 
 def finish(args, record, out, made):
-    kind = fcbin.KINDS[args.kind]
+    kind = fcbin.spec_of(args.kind)
     if args.fetch_sources:
         made.append(build_source_asset(args, record, out))
     record_copy = out / kind["record"]
@@ -78,7 +75,7 @@ def finish(args, record, out, made):
 
 
 def build_source_asset(args, record, out):
-    kind = fcbin.KINDS[args.kind]
+    kind = fcbin.spec_of(args.kind)
     release = record["release"]
     name = kind["source_asset"].format(release=release).removesuffix(".tar.gz")
     tree = out / ".source" / name
@@ -87,7 +84,7 @@ def build_source_asset(args, record, out):
     tree.mkdir(parents=True)
     for item in record["source"]["upstream"]:
         url = item["url"]
-        if not url.endswith(".tar.gz"):
+        if not url.endswith(".tar.gz") or item.get("role") == "binary":
             continue
         target = tree / url.rsplit("/", 1)[-1] if "/archive/" not in url else tree / f"{item['name'].split()[0]}-{item['version']}.tar.gz"
         with urllib.request.urlopen(url, timeout=120) as response, open(target, "wb") as handle:
@@ -117,7 +114,7 @@ def build_source_asset(args, record, out):
 def release_notes(kind, record, assets):
     tag = f"{kind['tag']}-{record['release']}"
     lines = [
-        f"# {kind['program']} {record['release']}",
+        f"# {kind.get('title', kind['program'])} {record['release']}",
         "",
         f"Tag `{tag}`. Licence: {record['licence']}.",
         "",
@@ -125,15 +122,26 @@ def release_notes(kind, record, assets):
         "",
     ]
     lines += [f"- `{a}`" for a in sorted(assets)]
+    source = [
+        "## Source and written offer",
+        "",
+        f"The source asset `{kind['source_asset'].format(release=record['release'])}` and `requirements.lock` are on this same release page. The written offer is in `{kind.get('offer', 'LGPL-OFFER.txt')}` and in `THIRD-PARTY-NOTICES.txt` inside every archive. This release and its source asset stay available for at least three years after the last distribution of this build. A published tag is never replaced.",
+    ]
+    if "keep" in kind:
+        official = [i for i in record["source"]["upstream"] if i.get("role") == "binary"]
+        source = [
+            "## Where the files come from",
+            "",
+            f"Every archive holds unmodified files of the official release archives listed below (name, size and SHA-256 are pinned in the record), with the notices of this repository added. Nothing is rebuilt. The source of the LGPL parts named in `THIRD-PARTY-NOTICES.txt` is the source asset `{kind['source_asset'].format(release=record['release'])}` on this same release page, kept for at least three years after the last distribution of this build. A published tag is never replaced.",
+            "",
+        ] + [f"- `{i['triple']}`: {i['url']} ({i['bytes']} bytes, sha256 `{i['sha256']}`)" for i in official]
     lines += [
         "",
         "## Verify",
         "",
         "Check `SHA256SUMS` with `sha256sum -c SHA256SUMS`. FormCAD checks every file of an archive against its shipped record before it places anything.",
         "",
-        "## Source and written offer",
-        "",
-        f"The source asset `{kind['source_asset'].format(release=record['release'])}` and `requirements.lock` are on this same release page. The written offer is in `{kind.get('offer', 'LGPL-OFFER.txt')}` and in `THIRD-PARTY-NOTICES.txt` inside every archive. This release and its source asset stay available for at least three years after the last distribution of this build. A published tag is never replaced.",
+        *source,
         "",
         "## Platforms",
         "",
@@ -144,7 +152,7 @@ def release_notes(kind, record, assets):
 
 
 def app_record(args):
-    kind = fcbin.KINDS[args.kind]
+    kind = fcbin.spec_of(args.kind)
     record = fcbin.load(args.record)
     flat = {
         "schema": 1,
@@ -159,7 +167,12 @@ def app_record(args):
     }
     for triple, target in record["targets"].items():
         for entry in target["files"]:
-            flat["files"].append({"triple": triple, "path": entry["path"], "sha256": entry["sha256"]})
+            row = {"triple": triple, "path": entry["path"], "sha256": entry["sha256"]}
+            if "keep" in kind:
+                row["bytes"] = entry["bytes"]
+                if entry.get("link"):
+                    row["link"] = entry["link"]
+            flat["files"].append(row)
     fcbin.dump(args.out, flat)
     print(f"wrote {args.out} with {len(flat['files'])} file rows")
 
@@ -193,7 +206,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("pack", "finalize", "app-record", "check"):
         p = sub.add_parser(name)
-        p.add_argument("--kind", choices=list(fcbin.KINDS), required=True)
+        p.add_argument("--kind", choices=fcbin.all_kinds(), required=True)
         p.add_argument("--record", required=True)
         p.add_argument("--out", required=True)
         if name in ("pack", "finalize"):

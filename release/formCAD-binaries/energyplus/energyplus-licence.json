@@ -1,0 +1,1022 @@
+{
+  "schema": 2,
+  "program": "energyplus",
+  "release": "26.2.0",
+  "licence": "BSD-3-Clause AND LicenseRef-EnergyPlus-name-clause",
+  "documents": {
+    "EnergyPlus-LICENSE.txt": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+    "THIRD-PARTY-NOTICES.txt": "b89e9447c2dc5b697c63c9d7379be10e3321bf58611dd6bf80805180c4e9ad9b"
+  },
+  "source": {
+    "upstream": [
+      {
+        "name": "EnergyPlus official release archive",
+        "version": "26.2.0",
+        "licence": "BSD-3-Clause AND LicenseRef-EnergyPlus-name-clause",
+        "role": "binary",
+        "triple": "aarch64-apple-darwin",
+        "top": "EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS14.0-arm64",
+        "url": "https://github.com/NatLabRockies/EnergyPlus/releases/download/v26.2.0/EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS14.0-arm64.tar.gz",
+        "bytes": 211999243,
+        "sha256": "e32766aa8e81c56ee3771d6eb25b31ffde1512c4b191749c3f4de5a38a4ba560"
+      },
+      {
+        "name": "EnergyPlus official release archive",
+        "version": "26.2.0",
+        "licence": "BSD-3-Clause AND LicenseRef-EnergyPlus-name-clause",
+        "role": "binary",
+        "triple": "x86_64-apple-darwin",
+        "top": "EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS13.3-x86_64",
+        "url": "https://github.com/NatLabRockies/EnergyPlus/releases/download/v26.2.0/EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS13.3-x86_64.tar.gz",
+        "bytes": 218530271,
+        "sha256": "4746bb63f8419c3666fb1e390e2a387a0300474113694ebcd14b3c9745d3b68f"
+      },
+      {
+        "name": "EnergyPlus official release archive",
+        "version": "26.2.0",
+        "licence": "BSD-3-Clause AND LicenseRef-EnergyPlus-name-clause",
+        "role": "binary",
+        "triple": "x86_64-unknown-linux-gnu",
+        "top": "EnergyPlus-26.2.0-4bd7a1f26f-Linux-Ubuntu24.04-x86_64",
+        "url": "https://github.com/NatLabRockies/EnergyPlus/releases/download/v26.2.0/EnergyPlus-26.2.0-4bd7a1f26f-Linux-Ubuntu24.04-x86_64.tar.gz",
+        "bytes": 242428036,
+        "sha256": "b848da8236482a2171a67d7eab00c82162105b653ffab3ae3b6c2217c433a8a1"
+      },
+      {
+        "name": "EnergyPlus official release archive",
+        "version": "26.2.0",
+        "licence": "BSD-3-Clause AND LicenseRef-EnergyPlus-name-clause",
+        "role": "binary",
+        "triple": "x86_64-pc-windows-msvc",
+        "top": "EnergyPlus-26.2.0-4bd7a1f26f-Windows-x86_64",
+        "url": "https://github.com/NatLabRockies/EnergyPlus/releases/download/v26.2.0/EnergyPlus-26.2.0-4bd7a1f26f-Windows-x86_64.zip",
+        "bytes": 254821638,
+        "sha256": "15ab698803f459444ec3e97ee52ab9f99db93a583819c7821b17dfcd7b4461e7"
+      },
+      {
+        "name": "GNU gettext (libintl.8.dylib of the macOS archives)",
+        "version": "1.0",
+        "licence": "LGPL-2.1-or-later",
+        "role": "source",
+        "url": "https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.gz",
+        "bytes": 32694085,
+        "sha256": "85d99b79c981a404874c02e0342176cf75c7698e2b51fe41031cf6526d974f1a"
+      }
+    ],
+    "asset": "energyplus-source-26.2.0.tar.gz"
+  },
+  "targets": {
+    "aarch64-apple-darwin": {
+      "protocol": 0,
+      "archive": "energyplus-26.2.0-aarch64-apple-darwin.tar.gz",
+      "folder": "energyplus-26.2.0-aarch64-apple-darwin",
+      "programs": [
+        "energyplus"
+      ],
+      "library_dir": ".",
+      "libraries_found_by": "the program's own folder: RUNPATH $ORIGIN on Linux, @executable_path and @loader_path on macOS, the program folder on Windows",
+      "minimum_os": "macOS 14.0",
+      "toolchain": "official release build, EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS14.0-arm64.tar.gz",
+      "verification": "official archive matched its pinned sha256 and size; 27 files copied unmodified, notices added",
+      "system_libraries_needed": [],
+      "files": [
+        {
+          "path": "energyplus",
+          "sha256": "118b620557dbcd9d79280b9a0913c11a987f4b0a853ed1f2d093e431f36143b8",
+          "bytes": 130896,
+          "link": "energyplus-26.2.0"
+        },
+        {
+          "path": "Energy+.idd",
+          "sha256": "9d622d72ce2375e3bc5ac14b9e129479b003bf8a59d4838c83a2c4989f1f74f3",
+          "bytes": 4567521
+        },
+        {
+          "path": "Energy+.schema.epJSON",
+          "sha256": "e2062595d6245c76092c1047e778603e85ee043009582d05d8c67a7c850cb782",
+          "bytes": 10584332
+        },
+        {
+          "path": "EnergyPlus-LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "ExpandObjects",
+          "sha256": "342cc8b25e61d34ab7b03d455b65210d3f896b914c81eab7863cf83cb44b16e9",
+          "bytes": 1493520
+        },
+        {
+          "path": "LGPL-2.1.txt",
+          "sha256": "e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c",
+          "bytes": 26434
+        },
+        {
+          "path": "LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "PostProcess/ReadVarsESO",
+          "sha256": "e6149338596b72ef69afcdba352535bee67abc6342215c364cf95c1223516ad0",
+          "bytes": 485184
+        },
+        {
+          "path": "PythonLicense.txt",
+          "sha256": "3b1786f471dd2e125f5a6e877fa7d4bb62d585020a31d90e23b683f0d0f09c69",
+          "bytes": 2382
+        },
+        {
+          "path": "README.md",
+          "sha256": "0f8811870a1f9b1866256b246927f92de1d534017576f8d5b75165fe31c03354",
+          "bytes": 1031
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.txt",
+          "sha256": "b89e9447c2dc5b697c63c9d7379be10e3321bf58611dd6bf80805180c4e9ad9b",
+          "bytes": 2988
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.ddy",
+          "sha256": "5202c6987d4e7dec67a920f6a63d9a4aff3371bf3274998263a042582bdb0b7b",
+          "bytes": 28773
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw",
+          "sha256": "b69e012e7ff8a5d3e610a19acc1ceb84926feae1f4347192b9388459423bf29c",
+          "bytes": 1619974
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.stat",
+          "sha256": "d2e6c9915ec7fa046d5634e81eac52a69c3b67fcfd339b6efe2dd704c4646753",
+          "bytes": 39886
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.ddy",
+          "sha256": "56cc0701ff98f549581f48da44b4233e15a098f22e0ee09c1bbb5df397a33959",
+          "bytes": 29093
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.epw",
+          "sha256": "65041e11615dac66cfac8b2e3f83ea0297f42f20fc90ef3723a8241153a62e0b",
+          "bytes": 1614738
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.stat",
+          "sha256": "e3083d2da1da65caa4355b69ea1248c66edf48edb50bcccdf5091bdb19a4c9b5",
+          "bytes": 39879
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.ddy",
+          "sha256": "56b17ada66fd40002e1a4c6b61e02d2fa4a36151d35f883ea97ecb8cb4e5f9b3",
+          "bytes": 28792
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.epw",
+          "sha256": "70bfcdf8a79b9df57f062e0ba94cda9b9316ea53e3c1130a24b6c230eec90c45",
+          "bytes": 1636475
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.stat",
+          "sha256": "d5d5e00da099b23ee0a4dc92c404ef87bba47ff1d77ac0d9b667db54b6f57688",
+          "bytes": 39856
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.ddy",
+          "sha256": "e9bbbdd9b6be0e67d85e943d0e451123a09cd1647cbf85b200953c0c6b889b6c",
+          "bytes": 28768
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw",
+          "sha256": "3cc3dc0c7bcc93e7203e8d9aab657d384315f5a0c86cdede23f792d437a0309f",
+          "bytes": 1639985
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.stat",
+          "sha256": "e26ffe4f2db90ab44fcbaa59974ed22b913a9f99374f8c2d122951463c556860",
+          "bytes": 39961
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.ddy",
+          "sha256": "91117b92f0309e1712afa807b50b3820c06486e794ef8eccedd4599cd294fe2a",
+          "bytes": 29051
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.epw",
+          "sha256": "d7d536f2be36311348bc2f888ff8dafbea40591c2d114463240427776ea1fa56",
+          "bytes": 1640974
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.stat",
+          "sha256": "2633f0f114b0c70b95333a13e72b6ec42bf9a9f95504a349394ab3d3de8c15fe",
+          "bytes": 39921
+        },
+        {
+          "path": "energyplus-26.2.0",
+          "sha256": "118b620557dbcd9d79280b9a0913c11a987f4b0a853ed1f2d093e431f36143b8",
+          "bytes": 130896
+        },
+        {
+          "path": "libenergyplusapi.26.2.0.dylib",
+          "sha256": "dac0d6a9e1c05e6ead2417ef034706f87c7c54a2dcfa17b9709135317a5e5c98",
+          "bytes": 42486496
+        },
+        {
+          "path": "libenergyplusapi.dylib",
+          "sha256": "dac0d6a9e1c05e6ead2417ef034706f87c7c54a2dcfa17b9709135317a5e5c98",
+          "bytes": 42486496,
+          "link": "libenergyplusapi.26.2.0.dylib"
+        },
+        {
+          "path": "libintl.8.dylib",
+          "sha256": "0cf7e6efca1433ecc1cfb02196715648ec5bc2e1f0e1eeea3daba1ef351b9995",
+          "bytes": 230224
+        },
+        {
+          "path": "libpython3.12.dylib",
+          "sha256": "3ef7ec7cd8e3949ef5b24aa23c41742e03febff7e9525651be092e033d5f4078",
+          "bytes": 7496832
+        }
+      ]
+    },
+    "x86_64-apple-darwin": {
+      "protocol": 0,
+      "archive": "energyplus-26.2.0-x86_64-apple-darwin.tar.gz",
+      "folder": "energyplus-26.2.0-x86_64-apple-darwin",
+      "programs": [
+        "energyplus"
+      ],
+      "library_dir": ".",
+      "libraries_found_by": "the program's own folder: RUNPATH $ORIGIN on Linux, @executable_path and @loader_path on macOS, the program folder on Windows",
+      "minimum_os": "macOS 13.3",
+      "toolchain": "official release build, EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS13.3-x86_64.tar.gz",
+      "verification": "official archive matched its pinned sha256 and size; 27 files copied unmodified, notices added",
+      "system_libraries_needed": [],
+      "files": [
+        {
+          "path": "energyplus",
+          "sha256": "f06c574b71b3972515b07131fd0b26ee7704cbc1f33aab2865a2b6ccb5faa3de",
+          "bytes": 107584,
+          "link": "energyplus-26.2.0"
+        },
+        {
+          "path": "Energy+.idd",
+          "sha256": "9d622d72ce2375e3bc5ac14b9e129479b003bf8a59d4838c83a2c4989f1f74f3",
+          "bytes": 4567521
+        },
+        {
+          "path": "Energy+.schema.epJSON",
+          "sha256": "e2062595d6245c76092c1047e778603e85ee043009582d05d8c67a7c850cb782",
+          "bytes": 10584332
+        },
+        {
+          "path": "EnergyPlus-LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "ExpandObjects",
+          "sha256": "c7ffd45b2c6a4c8564318b299cf6af4004e2484531462b0baf7294f2e80b764c",
+          "bytes": 1630320
+        },
+        {
+          "path": "LGPL-2.1.txt",
+          "sha256": "e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c",
+          "bytes": 26434
+        },
+        {
+          "path": "LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "PostProcess/ReadVarsESO",
+          "sha256": "4700f8ba577a23a8dfcf6cffadbb05eb8ffe254c8c38ed16267efbabd0069560",
+          "bytes": 489872
+        },
+        {
+          "path": "PythonLicense.txt",
+          "sha256": "3b1786f471dd2e125f5a6e877fa7d4bb62d585020a31d90e23b683f0d0f09c69",
+          "bytes": 2382
+        },
+        {
+          "path": "README.md",
+          "sha256": "2bf06a4087f80821e1856b505925eae85d44fbeceecb0f7bcfbbbac2ea8159c1",
+          "bytes": 1030
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.txt",
+          "sha256": "b89e9447c2dc5b697c63c9d7379be10e3321bf58611dd6bf80805180c4e9ad9b",
+          "bytes": 2988
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.ddy",
+          "sha256": "5202c6987d4e7dec67a920f6a63d9a4aff3371bf3274998263a042582bdb0b7b",
+          "bytes": 28773
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw",
+          "sha256": "b69e012e7ff8a5d3e610a19acc1ceb84926feae1f4347192b9388459423bf29c",
+          "bytes": 1619974
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.stat",
+          "sha256": "d2e6c9915ec7fa046d5634e81eac52a69c3b67fcfd339b6efe2dd704c4646753",
+          "bytes": 39886
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.ddy",
+          "sha256": "56cc0701ff98f549581f48da44b4233e15a098f22e0ee09c1bbb5df397a33959",
+          "bytes": 29093
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.epw",
+          "sha256": "65041e11615dac66cfac8b2e3f83ea0297f42f20fc90ef3723a8241153a62e0b",
+          "bytes": 1614738
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.stat",
+          "sha256": "e3083d2da1da65caa4355b69ea1248c66edf48edb50bcccdf5091bdb19a4c9b5",
+          "bytes": 39879
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.ddy",
+          "sha256": "56b17ada66fd40002e1a4c6b61e02d2fa4a36151d35f883ea97ecb8cb4e5f9b3",
+          "bytes": 28792
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.epw",
+          "sha256": "70bfcdf8a79b9df57f062e0ba94cda9b9316ea53e3c1130a24b6c230eec90c45",
+          "bytes": 1636475
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.stat",
+          "sha256": "d5d5e00da099b23ee0a4dc92c404ef87bba47ff1d77ac0d9b667db54b6f57688",
+          "bytes": 39856
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.ddy",
+          "sha256": "e9bbbdd9b6be0e67d85e943d0e451123a09cd1647cbf85b200953c0c6b889b6c",
+          "bytes": 28768
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw",
+          "sha256": "3cc3dc0c7bcc93e7203e8d9aab657d384315f5a0c86cdede23f792d437a0309f",
+          "bytes": 1639985
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.stat",
+          "sha256": "e26ffe4f2db90ab44fcbaa59974ed22b913a9f99374f8c2d122951463c556860",
+          "bytes": 39961
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.ddy",
+          "sha256": "91117b92f0309e1712afa807b50b3820c06486e794ef8eccedd4599cd294fe2a",
+          "bytes": 29051
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.epw",
+          "sha256": "d7d536f2be36311348bc2f888ff8dafbea40591c2d114463240427776ea1fa56",
+          "bytes": 1640974
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.stat",
+          "sha256": "2633f0f114b0c70b95333a13e72b6ec42bf9a9f95504a349394ab3d3de8c15fe",
+          "bytes": 39921
+        },
+        {
+          "path": "energyplus-26.2.0",
+          "sha256": "f06c574b71b3972515b07131fd0b26ee7704cbc1f33aab2865a2b6ccb5faa3de",
+          "bytes": 107584
+        },
+        {
+          "path": "libenergyplusapi.26.2.0.dylib",
+          "sha256": "7be81edbf55e2286a5a816020296fa983fc3647765d56f82d0ad50cecc54d1db",
+          "bytes": 48199952
+        },
+        {
+          "path": "libenergyplusapi.dylib",
+          "sha256": "7be81edbf55e2286a5a816020296fa983fc3647765d56f82d0ad50cecc54d1db",
+          "bytes": 48199952,
+          "link": "libenergyplusapi.26.2.0.dylib"
+        },
+        {
+          "path": "libintl.8.dylib",
+          "sha256": "e836eb7ca340efce921a7fd59b285ed59664a44a2358501116ad4fc2f619ee9c",
+          "bytes": 209776
+        },
+        {
+          "path": "libpython3.12.dylib",
+          "sha256": "bbdc1fb41348d04a81ce537dbfca2311c463d64604240280ba1d6d30c18b4f91",
+          "bytes": 7744336
+        }
+      ]
+    },
+    "x86_64-pc-windows-msvc": {
+      "protocol": 0,
+      "archive": "energyplus-26.2.0-x86_64-pc-windows-msvc.tar.gz",
+      "folder": "energyplus-26.2.0-x86_64-pc-windows-msvc",
+      "programs": [
+        "energyplus.exe"
+      ],
+      "library_dir": ".",
+      "libraries_found_by": "the program's own folder: RUNPATH $ORIGIN on Linux, @executable_path and @loader_path on macOS, the program folder on Windows",
+      "minimum_os": "Windows 10 or later, x64",
+      "toolchain": "official release build, EnergyPlus-26.2.0-4bd7a1f26f-Windows-x86_64.zip",
+      "verification": "official archive matched its pinned sha256 and size; 78 files copied unmodified, notices added",
+      "system_libraries_needed": [],
+      "files": [
+        {
+          "path": "energyplus.exe",
+          "sha256": "71278a62c9c3871922b3f7ee28a3c7c9f658caa995a934fccb92e8f8965a3977",
+          "bytes": 92672
+        },
+        {
+          "path": "Energy+.idd",
+          "sha256": "c307d88afba83fba3603c04899b0ec063f7472879d80d5cfa75020202707d55f",
+          "bytes": 4678552
+        },
+        {
+          "path": "Energy+.schema.epJSON",
+          "sha256": "28ba2e4267d79e69331c9988ec52f0211a86077629f0336c46b1cc9103e63c44",
+          "bytes": 10796133
+        },
+        {
+          "path": "EnergyPlus-LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "ExpandObjects.exe",
+          "sha256": "29e7812dfa5008dc9dfa423684db1c1f5424b357b90a29a2eb0a2f28e4a1c0dd",
+          "bytes": 2135853
+        },
+        {
+          "path": "LICENSE.txt",
+          "sha256": "261aa3c3a98cb059c57ba2db27f1e06d45546b63ed1a1883e9cd3fd31caaa4f0",
+          "bytes": 3184
+        },
+        {
+          "path": "PostProcess/ReadVarsESO.exe",
+          "sha256": "f0c1acf2c0fb0b4e89f0c5b88f9700ebf31c432c6bf5b8aca01f4f527f80d739",
+          "bytes": 802017
+        },
+        {
+          "path": "PythonLicense.txt",
+          "sha256": "2c5341be5d795302a11311a44aeddab536412e24d10ed3e3a142e1af17d2bc52",
+          "bytes": 2430
+        },
+        {
+          "path": "README.md",
+          "sha256": "59171ea70bdc9c43a3faa1b3d2515d0fb81f8ca2439391f82cb077c74c2ec8b5",
+          "bytes": 1033
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.txt",
+          "sha256": "b89e9447c2dc5b697c63c9d7379be10e3321bf58611dd6bf80805180c4e9ad9b",
+          "bytes": 2988
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.ddy",
+          "sha256": "2e10f513575d8fc73b1053bf6d7b468cf391822a1f0f40458a7bf3ee088ea7b6",
+          "bytes": 29309
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw",
+          "sha256": "7d4d35cd413bbac64ddb87150996a7ac3b9fcff4b21a8160925de225467e4def",
+          "bytes": 1628742
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.stat",
+          "sha256": "7bc5610fe0234517150165324f2833ed1acc2b750e78ad9c1adee8ba0bb12cc3",
+          "bytes": 40439
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.ddy",
+          "sha256": "de71aca2091cd73075b2f001b6a53cd27973acea0d70ae295b4564d1cd2489d1",
+          "bytes": 29629
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.epw",
+          "sha256": "c184b947cd34d41c6d6474d63d66dbb82bc0e6cae4c888edcf837348282bce7f",
+          "bytes": 1623506
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.stat",
+          "sha256": "f5f0468142ef303c50bb098c3106fa869bccba3abf40417cf867198cb17703f3",
+          "bytes": 40432
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.ddy",
+          "sha256": "b162f4e6b1b1281dd7b8e194754e39b72512834feb2992ca28db3ae0582b073d",
+          "bytes": 29328
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.epw",
+          "sha256": "2f374875f35b4c61e5bf6dc15e7ae284b5c570a7921550dfccb123ffa809dcb9",
+          "bytes": 1645243
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.stat",
+          "sha256": "5f5703bc8fab0020e1d7ce59af0d527e4aa8879110326c017860af90f8ca2c8a",
+          "bytes": 40409
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.ddy",
+          "sha256": "24c5818dc8d1ee7a2626a57e24f37e4e873d606b410c8f79489684a3924b5fd4",
+          "bytes": 29304
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw",
+          "sha256": "c7d4efcf93ba316a1d874352e743df5cf137ba5c0e3459eb2dc4b5442d5b7f5c",
+          "bytes": 1648753
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.stat",
+          "sha256": "d1f70470688a9d3064572f5f1fe299800c5a94955dd48ed137e77ae353027d22",
+          "bytes": 40515
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.ddy",
+          "sha256": "ddbcc58499597ec08da0c95d1de6229b30f01db11cc1713e00aa7964b46044ae",
+          "bytes": 29587
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.epw",
+          "sha256": "d4aed7bbebc7da7a66306d4b86abb998b7efc26ab0aa4896799a40adfcafcd81",
+          "bytes": 1649742
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.stat",
+          "sha256": "cf36ad8bcf6c3ccc53326d023bb49e6f3455964208de6996b994b75486996f13",
+          "bytes": 40474
+        },
+        {
+          "path": "api-ms-win-core-console-l1-1-0.dll",
+          "sha256": "59d78aec2611cc356702b3836cd6bc66575c594b458b7830877001a89a767547",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-console-l1-2-0.dll",
+          "sha256": "5cd07f83247cbe9cfbc0932b6499ec5230b2163ec12421911eb5ee261462b33f",
+          "bytes": 22888
+        },
+        {
+          "path": "api-ms-win-core-datetime-l1-1-0.dll",
+          "sha256": "78f6c8078b69676497ad76b9ccc337a61f3020bca618ab0141f10972903b1bde",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-debug-l1-1-0.dll",
+          "sha256": "1f5b7d47e991a1dc056f2f50cc62d4f77a51a590c56379f6fa4ecb5455f9b6f2",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-errorhandling-l1-1-0.dll",
+          "sha256": "a1d3ec684400c79d2ec827ddb6d52f4121591694cf464dd653d6b239d136b0bd",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-fibers-l1-1-0.dll",
+          "sha256": "c1d20209067be99a3c69a797e3f499dbe20f04c493ce289e55496a1d5066ca4b",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-fibers-l1-1-1.dll",
+          "sha256": "7fe8a461983247ce74c1e1b09171c68a230a11a3c56142aad718f76ad81780e6",
+          "bytes": 22912
+        },
+        {
+          "path": "api-ms-win-core-file-l1-1-0.dll",
+          "sha256": "3a1cf66477892df44b9f451c8f947cac1329bc1f02399ca63621574154b51538",
+          "bytes": 26992
+        },
+        {
+          "path": "api-ms-win-core-file-l1-2-0.dll",
+          "sha256": "ba215618e8cc09ff2eaa664abbb0732b07db0e4661e16b04d170fc6668694304",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-file-l2-1-0.dll",
+          "sha256": "75b953a6a99b9491244fa56c68ade516119ac473b8e8c64c152fdfd09df11bdc",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-handle-l1-1-0.dll",
+          "sha256": "bd24621589d33a765542e6a109def69f61156bcd1cdc4a0c2e954ffb58de0432",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-heap-l1-1-0.dll",
+          "sha256": "165c0c680b9ad7cf0d10cb02a6dbba897205bb27f7adfb00dfb0cefeb49a40c0",
+          "bytes": 22912
+        },
+        {
+          "path": "api-ms-win-core-interlocked-l1-1-0.dll",
+          "sha256": "697c2de8a219c586869df7b70198aa9d93831b907a2151841bc63943b42e4816",
+          "bytes": 22888
+        },
+        {
+          "path": "api-ms-win-core-kernel32-legacy-l1-1-1.dll",
+          "sha256": "71f4587da6097b837a0631c5c4804b94a3f6a419b9b5665f4e6333453a22fb98",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-libraryloader-l1-1-0.dll",
+          "sha256": "5c4d953db991d849c22782419a8b436d6fc639c5412c34ea672a0c8891b6ca13",
+          "bytes": 22912
+        },
+        {
+          "path": "api-ms-win-core-localization-l1-2-0.dll",
+          "sha256": "16256dfc26826296c8c88471b176f98d3e7ad9a4afacdc5350d0fdd470f40909",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-memory-l1-1-0.dll",
+          "sha256": "beb72ed3c23a5227523bbf9077c57e36540fac0c422c30ec3b63599e4edd2f9a",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-namedpipe-l1-1-0.dll",
+          "sha256": "a44c1d24b3c342fb32ae2836ef890777c1950333c1c167d76383dcf093c8e8c3",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-processenvironment-l1-1-0.dll",
+          "sha256": "bf79af5629a7e2df040ea1a26e3f74137f782f378ee2cedaca49db1fb4957800",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-processthreads-l1-1-0.dll",
+          "sha256": "ffe2375e1d29d541659aa47aead5636afee8c17162e1b47dd7afb46ed52a78b3",
+          "bytes": 22912
+        },
+        {
+          "path": "api-ms-win-core-processthreads-l1-1-1.dll",
+          "sha256": "9de901ebf9dac5e9fad669a065cc2c8c06c2b02d74bcdaf472f02497538d5797",
+          "bytes": 22888
+        },
+        {
+          "path": "api-ms-win-core-profile-l1-1-0.dll",
+          "sha256": "69f5ed9328ff5fdbc14fff88c41184bfe7e8d0ef5d93f5fb467dd6c263b0d51f",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-rtlsupport-l1-1-0.dll",
+          "sha256": "acb9c973980ab441226b30e3647a334ea31c1604d84c6a0aebc2ea4993358901",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-string-l1-1-0.dll",
+          "sha256": "c6372337c9ce1dd2a521d9390fbc867d7445b44d360af8a56e2c0a860297da3f",
+          "bytes": 22888
+        },
+        {
+          "path": "api-ms-win-core-synch-l1-1-0.dll",
+          "sha256": "7e0eb833be2378f0686f958a74edb3fd44cc902c27d597f4ed3cfd7f206255f3",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-synch-l1-2-0.dll",
+          "sha256": "3ba58aecb8e9e6d6620b98e0d8252a005f2bc350e79d1b182cb59883abe277cf",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-core-sysinfo-l1-1-0.dll",
+          "sha256": "e40f7232de970478d9244ba4d8279c4e3bf30079b072e13298c663b529cb0787",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-sysinfo-l1-2-0.dll",
+          "sha256": "c1eb0f061e8a3b0fc7b98a63eaf9dec264ce013fb9763c4d86dd14a670350c93",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-timezone-l1-1-0.dll",
+          "sha256": "54a9178b6df11f2024e2b38761136d24d8ba0586b2cb4ee2c4722da8d6037b8e",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-core-util-l1-1-0.dll",
+          "sha256": "a8c4b20070cd6c9346024b97ef15269d71bfb37796bccc5b439cbd3a3e5c3d9c",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-crt-conio-l1-1-0.dll",
+          "sha256": "963ea14aba2ecfd7c61bb0d796292fff22ace2da5968d8b1db314345ae28cf4a",
+          "bytes": 22912
+        },
+        {
+          "path": "api-ms-win-crt-convert-l1-1-0.dll",
+          "sha256": "b88f98bcb692c6c5b4438767308f44adefda590710941eaa5c4af204f24f4321",
+          "bytes": 26968
+        },
+        {
+          "path": "api-ms-win-crt-environment-l1-1-0.dll",
+          "sha256": "a87560fd7d1bafb9e5519443253e0493e399d1081246b8f29a57e5e7346cd7bc",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-crt-filesystem-l1-1-0.dll",
+          "sha256": "0d9a3d6106d280e6918a10051cdbf01f7425a9a92cffa070fd4b73fa8aa937bb",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-crt-heap-l1-1-0.dll",
+          "sha256": "a564f90def67228e35a29ee1f11492c97be7a094ac151e93c03b1a6969cbbc25",
+          "bytes": 22912
+        },
+        {
+          "path": "api-ms-win-crt-locale-l1-1-0.dll",
+          "sha256": "6365a6acc38115f1b3ff099e918906b2edc46262a8b9c203d1768d0f4f0ee1b3",
+          "bytes": 22896
+        },
+        {
+          "path": "api-ms-win-crt-math-l1-1-0.dll",
+          "sha256": "f35e6b89190265a41b449bbb91d6004be673be313e60cceff4bb39e408aab46e",
+          "bytes": 31064
+        },
+        {
+          "path": "api-ms-win-crt-multibyte-l1-1-0.dll",
+          "sha256": "9a0db1e28ed4fe59cd930892511810628b2f36c3cba4f98403f17618619baa60",
+          "bytes": 31104
+        },
+        {
+          "path": "api-ms-win-crt-private-l1-1-0.dll",
+          "sha256": "553e11871e01f94d331be5e21138418d5e34023c6531d79f46f62fc47798e5c7",
+          "bytes": 76144
+        },
+        {
+          "path": "api-ms-win-crt-process-l1-1-0.dll",
+          "sha256": "05b29818af66f0b76903792ba37dc088ff330209e0de6b2cc8edbd518cc999d0",
+          "bytes": 22872
+        },
+        {
+          "path": "api-ms-win-crt-runtime-l1-1-0.dll",
+          "sha256": "659a5d57d7235e0892e6162828c5b144ee911f0c9c92844c1eab0961b88b1172",
+          "bytes": 27008
+        },
+        {
+          "path": "api-ms-win-crt-stdio-l1-1-0.dll",
+          "sha256": "55397a894ca181e23dc0f67d857f83a73b293c16ef2854f9c3dc939835f03c2f",
+          "bytes": 26984
+        },
+        {
+          "path": "api-ms-win-crt-string-l1-1-0.dll",
+          "sha256": "3dc14795df69a59fab83339e5e9d627aa66605f5e45adeb8b1ebdb92f36f6c67",
+          "bytes": 26992
+        },
+        {
+          "path": "api-ms-win-crt-time-l1-1-0.dll",
+          "sha256": "5fd56ad9d9a8df953edd9796335071fd8cd5202644a094185bbd9e494e46c64a",
+          "bytes": 22888
+        },
+        {
+          "path": "api-ms-win-crt-utility-l1-1-0.dll",
+          "sha256": "4d90d577248b381608f6a336a7fb5d7af10a0eb1723987704bd90979d147115f",
+          "bytes": 22912
+        },
+        {
+          "path": "concrt140.dll",
+          "sha256": "2405355f0a58067b258f8df33c327e3a3d716eaac5a3a5aebb757842d85bd376",
+          "bytes": 324208
+        },
+        {
+          "path": "energyplusapi.dll",
+          "sha256": "d018859a87c38276ff1cfef49487b32cfa1db0a4aa2d6ec3e7949d1bcd448d83",
+          "bytes": 35400704
+        },
+        {
+          "path": "msvcp140.dll",
+          "sha256": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+          "bytes": 557728
+        },
+        {
+          "path": "msvcp140_1.dll",
+          "sha256": "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d",
+          "bytes": 35952
+        },
+        {
+          "path": "msvcp140_2.dll",
+          "sha256": "3ea06f0ee098b4823cb79599df3780e7f23cce52c19aac31d2a0d47efe33a5e9",
+          "bytes": 280200
+        },
+        {
+          "path": "msvcp140_atomic_wait.dll",
+          "sha256": "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479",
+          "bytes": 50304
+        },
+        {
+          "path": "msvcp140_codecvt_ids.dll",
+          "sha256": "f2069a52880ec885ee7f0511186100eb7fada0411a2b4948fafea7735b878a18",
+          "bytes": 31872
+        },
+        {
+          "path": "python312.dll",
+          "sha256": "789a42ac160cef98f8925cb347473eeeb4e70f5513242e7faba5139ba06edf2d",
+          "bytes": 7009048
+        },
+        {
+          "path": "ucrtbase.dll",
+          "sha256": "8c9d0d38f521e86a780ae9b2a7c222ee14aad597dbe85a05b9241a9a52782aed",
+          "bytes": 1362288
+        },
+        {
+          "path": "vcruntime140.dll",
+          "sha256": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+          "bytes": 124544
+        },
+        {
+          "path": "vcruntime140_1.dll",
+          "sha256": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f",
+          "bytes": 49792
+        }
+      ]
+    },
+    "x86_64-unknown-linux-gnu": {
+      "protocol": 0,
+      "archive": "energyplus-26.2.0-x86_64-unknown-linux-gnu.tar.gz",
+      "folder": "energyplus-26.2.0-x86_64-unknown-linux-gnu",
+      "programs": [
+        "energyplus"
+      ],
+      "library_dir": ".",
+      "libraries_found_by": "the program's own folder: RUNPATH $ORIGIN on Linux, @executable_path and @loader_path on macOS, the program folder on Windows",
+      "minimum_os": "Ubuntu 24.04 (glibc 2.39) with libX11",
+      "toolchain": "official release build, EnergyPlus-26.2.0-4bd7a1f26f-Linux-Ubuntu24.04-x86_64.tar.gz",
+      "verification": "official archive matched its pinned sha256 and size; 26 files copied unmodified, notices added",
+      "system_libraries_needed": [
+        "ld-linux-x86-64.so.2",
+        "libX11.so.6",
+        "libc.so.6",
+        "libgcc_s.so.1",
+        "libm.so.6",
+        "libstdc++.so.6"
+      ],
+      "files": [
+        {
+          "path": "energyplus",
+          "sha256": "f1df91915615862167098c56834a8c84f549052a21766ad9faa91303af9236e8",
+          "bytes": 213856,
+          "link": "energyplus-26.2.0"
+        },
+        {
+          "path": "Energy+.idd",
+          "sha256": "9d622d72ce2375e3bc5ac14b9e129479b003bf8a59d4838c83a2c4989f1f74f3",
+          "bytes": 4567521
+        },
+        {
+          "path": "Energy+.schema.epJSON",
+          "sha256": "e2062595d6245c76092c1047e778603e85ee043009582d05d8c67a7c850cb782",
+          "bytes": 10584332
+        },
+        {
+          "path": "EnergyPlus-LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "ExpandObjects",
+          "sha256": "3728f3af70e4ac49ba27d392bdd9a831be26f459029db31c29cbf7bfc80c8e54",
+          "bytes": 2416848
+        },
+        {
+          "path": "LICENSE.txt",
+          "sha256": "6056c62430939d292fe52a0a7e1cf037d30b110ddb58fe4d51397531d187d653",
+          "bytes": 3169
+        },
+        {
+          "path": "PostProcess/ReadVarsESO",
+          "sha256": "6efe0dd4f6782c7cc4281eb0307e7a3f5fdada73ec844fb396c701662d1625ab",
+          "bytes": 1300496
+        },
+        {
+          "path": "PythonLicense.txt",
+          "sha256": "3b1786f471dd2e125f5a6e877fa7d4bb62d585020a31d90e23b683f0d0f09c69",
+          "bytes": 2382
+        },
+        {
+          "path": "README.md",
+          "sha256": "7396b38b80904f515016f7549fe729e947e270fa50a5598494e55ad7d60a1e95",
+          "bytes": 1035
+        },
+        {
+          "path": "THIRD-PARTY-NOTICES.txt",
+          "sha256": "b89e9447c2dc5b697c63c9d7379be10e3321bf58611dd6bf80805180c4e9ad9b",
+          "bytes": 2988
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.ddy",
+          "sha256": "5202c6987d4e7dec67a920f6a63d9a4aff3371bf3274998263a042582bdb0b7b",
+          "bytes": 28773
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw",
+          "sha256": "b69e012e7ff8a5d3e610a19acc1ceb84926feae1f4347192b9388459423bf29c",
+          "bytes": 1619974
+        },
+        {
+          "path": "WeatherData/USA_CA_San.Francisco.Intl.AP.724940_TMY3.stat",
+          "sha256": "d2e6c9915ec7fa046d5634e81eac52a69c3b67fcfd339b6efe2dd704c4646753",
+          "bytes": 39886
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.ddy",
+          "sha256": "56cc0701ff98f549581f48da44b4233e15a098f22e0ee09c1bbb5df397a33959",
+          "bytes": 29093
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.epw",
+          "sha256": "65041e11615dac66cfac8b2e3f83ea0297f42f20fc90ef3723a8241153a62e0b",
+          "bytes": 1614738
+        },
+        {
+          "path": "WeatherData/USA_CO_Golden-NREL.724666_TMY3.stat",
+          "sha256": "e3083d2da1da65caa4355b69ea1248c66edf48edb50bcccdf5091bdb19a4c9b5",
+          "bytes": 39879
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.ddy",
+          "sha256": "56b17ada66fd40002e1a4c6b61e02d2fa4a36151d35f883ea97ecb8cb4e5f9b3",
+          "bytes": 28792
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.epw",
+          "sha256": "70bfcdf8a79b9df57f062e0ba94cda9b9316ea53e3c1130a24b6c230eec90c45",
+          "bytes": 1636475
+        },
+        {
+          "path": "WeatherData/USA_FL_Tampa.Intl.AP.722110_TMY3.stat",
+          "sha256": "d5d5e00da099b23ee0a4dc92c404ef87bba47ff1d77ac0d9b667db54b6f57688",
+          "bytes": 39856
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.ddy",
+          "sha256": "e9bbbdd9b6be0e67d85e943d0e451123a09cd1647cbf85b200953c0c6b889b6c",
+          "bytes": 28768
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw",
+          "sha256": "3cc3dc0c7bcc93e7203e8d9aab657d384315f5a0c86cdede23f792d437a0309f",
+          "bytes": 1639985
+        },
+        {
+          "path": "WeatherData/USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.stat",
+          "sha256": "e26ffe4f2db90ab44fcbaa59974ed22b913a9f99374f8c2d122951463c556860",
+          "bytes": 39961
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.ddy",
+          "sha256": "91117b92f0309e1712afa807b50b3820c06486e794ef8eccedd4599cd294fe2a",
+          "bytes": 29051
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.epw",
+          "sha256": "d7d536f2be36311348bc2f888ff8dafbea40591c2d114463240427776ea1fa56",
+          "bytes": 1640974
+        },
+        {
+          "path": "WeatherData/USA_VA_Sterling-Washington.Dulles.Intl.AP.724030_TMY3.stat",
+          "sha256": "2633f0f114b0c70b95333a13e72b6ec42bf9a9f95504a349394ab3d3de8c15fe",
+          "bytes": 39921
+        },
+        {
+          "path": "energyplus-26.2.0",
+          "sha256": "f1df91915615862167098c56834a8c84f549052a21766ad9faa91303af9236e8",
+          "bytes": 213856
+        },
+        {
+          "path": "libenergyplusapi.so",
+          "sha256": "e6f066ee4b7055876943ecd341d7845e612429b528c2c9fbe46aff485552b443",
+          "bytes": 49766248,
+          "link": "libenergyplusapi.so.26.2.0"
+        },
+        {
+          "path": "libenergyplusapi.so.26.2.0",
+          "sha256": "e6f066ee4b7055876943ecd341d7845e612429b528c2c9fbe46aff485552b443",
+          "bytes": 49766248
+        },
+        {
+          "path": "libpython3.12.so.1.0",
+          "sha256": "29adb6c77737dbe989a58d041766d998f93898dcc6eefecb057a5eb22234261e",
+          "bytes": 30206544
+        }
+      ]
+    }
+  },
+  "licence_gates": {
+    "forbidden_names": [
+      "libx264*",
+      "libavcodec*",
+      "libgpl*"
+    ],
+    "needs_review": [
+      "libintl*",
+      "libssl*",
+      "libcrypto*",
+      "libgfortran*",
+      "libquadmath*"
+    ],
+    "note": "unmodified files of the official EnergyPlus release archives, run as a separate program; libintl (macOS) is LGPL-2.1-or-later and its source is the source asset of the release"
+  }
+}

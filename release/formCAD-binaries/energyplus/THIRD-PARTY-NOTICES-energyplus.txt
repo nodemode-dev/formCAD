@@ -1,0 +1,50 @@
+EnergyPlus version {version}, formai-binaries release energyplus-{release}
+
+This archive holds unmodified files of the official release archives of EnergyPlus version
+{version}: the energyplus program, its libraries, the input data dictionary and schema,
+ExpandObjects, ReadVarsESO and the sample weather files. Nothing was rebuilt or changed; the
+files left out are the examples, documentation, graphical launchers and Python plug-in
+library. FormCAD downloads this archive only when someone asks it to, checks every file
+against the record it ships, and runs energyplus as a separate program.
+
+Licence texts in this archive
+  EnergyPlus-LICENSE.txt   the EnergyPlus licence: BSD-3-Clause terms with a fourth clause
+                           on the use of the EnergyPlus name
+  LICENSE.txt              the same licence as the official archive carries it
+  PythonLicense.txt        Python Software Foundation License Version 2
+  LGPL-2.1.txt             GNU Lesser General Public License, version 2.1 (macOS archives)
+
+Parts and their licences
+  EnergyPlus version {version}
+      energyplus, libenergyplusapi, ExpandObjects, ReadVarsESO, Energy+.idd,
+      Energy+.schema.epJSON and WeatherData
+      Copyright (c) 1996-present, The Board of Trustees of the University of Illinois, The
+      Regents of the University of California, through Lawrence Berkeley National Laboratory
+      (subject to receipt of any required approvals from the U.S. Dept. of Energy), Oak Ridge
+      National Laboratory, managed by UT-Battelle, Alliance for Energy Innovation, LLC, and
+      other contributors. All rights reserved. Terms in EnergyPlus-LICENSE.txt.
+  Python 3.12 runtime library (libpython3.12, python312.dll)
+      PSF-2.0, terms in PythonLicense.txt
+  GNU gettext, libintl.8.dylib (macOS archives only)
+      LGPL-2.1-or-later, terms in LGPL-2.1.txt. It is a separate shared library beside the
+      program and may be replaced by your own build.
+  Microsoft Visual C++ and Universal C Runtime libraries (Windows archive only)
+      distributed by the EnergyPlus publishers with their release under the redistribution
+      terms of Microsoft Visual Studio
+
+Use of the EnergyPlus name
+  This is EnergyPlus version {version} in stand-alone form, without changes to its files.
+  The EnergyPlus licence asks that it be called "EnergyPlus version {version}" and that the
+  name EnergyPlus not be used to name or promote another product without the prior written
+  consent of the U.S. Department of Energy.
+
+Sources
+  The official archives are named, with their size and SHA-256, in the record
+  energyplus-licence.json on the release page:
+
+  https://github.com/nodemode-dev/formai-binaries/releases/tag/energyplus-{release}
+
+  The EnergyPlus source is at https://github.com/NatLabRockies/EnergyPlus, tag v{version}.
+  The source of libintl, gettext-1.0.tar.gz, is in the asset
+  energyplus-source-{release}.tar.gz on the same release page, kept for at least three years
+  after the last distribution of this archive.
