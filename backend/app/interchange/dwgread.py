@@ -587,7 +587,7 @@ FIXED = {1: "TEXT", 2: "ATTRIB", 3: "ATTDEF", 4: "BLOCK", 5: "ENDBLK", 6: "SEQEN
          15: "POLYLINE_2D", 16: "POLYLINE_3D", 17: "ARC", 18: "CIRCLE", 19: "LINE", 20: "DIMENSION", 21: "DIMENSION", 22: "DIMENSION", 23: "DIMENSION",
          24: "DIMENSION", 25: "DIMENSION", 26: "DIMENSION", 27: "POINT", 28: "3DFACE", 29: "POLYFACE", 30: "POLYMESH", 31: "SOLID", 33: "SHAPE", 32: "TRACE", 34: "VIEWPORT", 35: "ELLIPSE", 36: "SPLINE",
          37: "REGION", 38: "3DSOLID", 39: "BODY", 40: "RAY", 41: "XLINE", 42: "DICTIONARY", 44: "MTEXT", 45: "LEADER", 46: "TOLERANCE", 47: "MLINE",
-         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 53: "STYLE", 57: "LTYPE", 77: "LWPOLYLINE", 78: "HATCH"}
+         48: "BLOCK_CONTROL", 49: "BLOCK_HEADER", 50: "LAYER_CONTROL", 51: "LAYER", 53: "STYLE", 57: "LTYPE", 77: "LWPOLYLINE", 78: "HATCH", 82: "LAYOUT"}
 ENTITIES = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 44, 45, 46, 47, 77, 78}
 
 
@@ -642,7 +642,10 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
     if entity:
         if r.b():
             gsize = r.rl() if ver < 2010 else r.bll()
-            r.p += gsize * 8
+            if 0 < gsize < 50_000_000:
+                o.fields["graphics"] = r.raw(gsize)
+            else:
+                r.p += gsize * 8
         o.entmode = r.bb()
         nreact = r.bl()
         xmissing = r.b() if ver >= 2004 else 0
@@ -1076,6 +1079,116 @@ def _tolerance(o, r, hs):
     o.fields.update(insert=r.b3d(), xdir=r.b3d(), extrusion=r.b3d(), text=r.tv())
 
 
+def _mline(o, r, hs):
+    o.fields["scale"] = r.bd()
+    o.fields["just"] = r.rc()
+    o.fields["base"] = r.b3d()
+    o.fields["extrusion"] = r.b3d()
+    o.fields["closed"] = r.bs() == 3
+    nlines = r.rc()
+    nverts = r.bs()
+    if nverts > 100000 or nlines > 64:
+        raise ValueError("multiline too large")
+    verts = []
+    for _ in range(nverts):
+        p = r.b3d()
+        d = r.b3d()
+        m = r.b3d()
+        lines = []
+        for _ in range(nlines):
+            seg = [r.bd() for _ in range(r.bs())]
+            for _ in range(r.bs()):
+                r.bd()
+            lines.append(seg)
+        verts.append((p, d, m, lines))
+    o.fields["verts"] = verts
+    o.fields["nlines"] = nlines
+
+
+def _image(o, r, hs):
+    r.bl()
+    o.fields.update(insert=r.b3d(), u=r.b3d(), v=r.b3d(), size=r.p2(), display=r.bs(), clipping=bool(r.b()), brightness=r.rc(),
+                    contrast=r.rc(), fade=r.rc())
+    if r.ver >= 2010:
+        o.fields["clip_inside"] = bool(r.b())
+    kind = r.bs()
+    o.fields["clip_type"] = kind
+    if kind == 1:
+        o.fields["boundary"] = [r.p2(), r.p2()]
+    else:
+        n = r.bl()
+        if n > 100000:
+            raise ValueError("clip boundary too large")
+        o.fields["boundary"] = [r.p2() for _ in range(n)]
+    try:
+        o.fields["def"] = hs.h(o.handle)
+    except IndexError:
+        pass
+
+
+def _imagedef(o, r, hs):
+    r.bl()
+    o.fields["pixels"] = r.p2()
+    o.fields["path"] = r.tv()
+
+
+def _layout(o, r, hs):
+    r.tv()
+    r.tv()
+    r.bs()
+    for _ in range(6):
+        r.bd()
+    r.tv()
+    r.bd()
+    r.bd()
+    r.bs()
+    r.bs()
+    r.bs()
+    r.bd()
+    r.bd()
+    r.bd()
+    r.bd()
+    if r.ver <= 2000:
+        r.tv()
+    r.bd()
+    r.bd()
+    r.tv()
+    r.bs()
+    r.bd()
+    r.bd()
+    r.bd()
+    if r.ver >= 2004:
+        r.bs()
+        r.bs()
+        r.bs()
+    o.fields["name"] = r.tv()
+    o.fields["order"] = r.bl()
+    try:
+        if r.ver >= 2004:
+            hs.h(o.handle)
+        if r.ver >= 2007:
+            hs.h(o.handle)
+        o.fields["block"] = hs.h(o.handle)
+    except IndexError:
+        pass
+
+
+def _viewport(o, r, hs):
+    o.fields.update(center=r.b3d(), width=r.bd(), height=r.bd(), target=r.b3d(), direction=r.b3d(), twist=r.bd(), view_height=r.bd(), lens=r.bd())
+    r.bd()
+    r.bd()
+    r.bd()
+    o.fields["view_center"] = r.p2()
+    r.p2()
+    r.p2()
+    r.p2()
+    r.bs()
+    if r.ver >= 2007:
+        r.bs()
+    r.bl()
+    o.fields["status"] = r.bl()
+
+
 def _ltype(o, r, hs):
     o.fields["name"] = r.tv()
     _table_flags(r)
@@ -1162,7 +1275,8 @@ DECODE = {"TEXT": _text, "ATTRIB": _attrib, "ATTDEF": _attrib, "BLOCK": _block, 
           "VERTEX_2D": _vertex2d, "VERTEX_3D": _vertex3d, "POLYLINE_2D": _pline2d, "POLYLINE_3D": _pline3d, "DIMENSION": _dimension,
           "BLOCK_HEADER": _block_header, "LAYER": _layer, "BLOCK_CONTROL": _block_control, "SPLINE": _spline, "HATCH": _hatch, "LTYPE": _ltype,
           "STYLE": _style, "VERTEX_MESH": _vertex3d, "VERTEX_PFACE": _vertex3d, "VERTEX_PFACE_FACE": _face_def, "POLYFACE": _polyface,
-          "POLYMESH": _polymesh, "LEADER": _leader, "TOLERANCE": _tolerance}
+          "POLYMESH": _polymesh, "LEADER": _leader, "TOLERANCE": _tolerance, "MLINE": _mline, "IMAGE": _image, "WIPEOUT": _image,
+          "IMAGEDEF": _imagedef, "LAYOUT": _layout, "VIEWPORT": _viewport}
 
 
 def read(path: str) -> dict:

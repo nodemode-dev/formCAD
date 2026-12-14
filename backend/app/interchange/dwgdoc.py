@@ -2,13 +2,15 @@ import collections
 import math
 
 import ezdxf
+from ezdxf.proxygraphic import ProxyGraphic
 
 from app.interchange import dwgread
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
-         "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE"}
+         "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
+         "MLINE", "IMAGE", "WIPEOUT", "VIEWPORT"}
 PARTS = {"VERTEX_2D", "VERTEX_3D", "VERTEX_MESH", "VERTEX_PFACE", "VERTEX_PFACE_FACE", "SEQEND", "ATTRIB", "BLOCK", "ENDBLK"}
-NOT_YET = {"MLINE", "REGION", "3DSOLID", "BODY", "SHAPE", "OLEFRAME"}
+NOT_YET = {"REGION", "3DSOLID", "BODY", "SHAPE", "OLEFRAME"}
 DXFVER = {2000: "R2000", 2004: "R2004", 2010: "R2010", 2013: "R2013", 2018: "R2018"}
 
 
@@ -120,13 +122,18 @@ def build(info: dict):
     names = {}
     skipped = collections.Counter()
     layouts = 0
+    defs = {}
+    titles = {o.fields["block"]: _name(o.fields.get("name")) for o in objs.values() if o.name == "LAYOUT" and o.fields.get("block") and o.fields.get("name")}
+    first = titles.get(paper_h)
+    if first and first not in doc.layouts.names():
+        doc.layouts.rename(doc.paperspace().name, first)
     for h, o in sorted(headers.items()):
         if h in spaces:
             continue
         nm = _name(o.fields["name"]) or "BLOCK"
         if nm.lower().startswith("*paper_space"):
             layouts += 1
-            lay = doc.layouts.new(_unique("Layout%d" % (layouts + 1), set(doc.layouts.names())))
+            lay = doc.layouts.new(_unique(titles.get(h) or "Layout%d" % (layouts + 1), set(doc.layouts.names())))
             spaces[h] = lay
             continue
         if o.fields.get("xref"):
@@ -143,6 +150,10 @@ def build(info: dict):
     for h, o in sorted(objs.items()):
         if o.name not in DRAWN:
             if o.name in NOT_YET or o.name in class_entities:
+                space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
+                if space is not None and o.fields.get("graphics") and _proxy(space, o, doc, layers):
+                    placed += 1
+                    continue
                 skipped[o.name] += 1
             continue
         if o.fields.get("broken"):
@@ -157,7 +168,7 @@ def build(info: dict):
         if space is None:
             continue
         try:
-            if _add(space, o, {"layers": layers, "ltypes": ltypes, "styles": styles}, names, owned):
+            if _add(space, o, {"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs}, names, owned):
                 placed += 1
         except (ValueError, TypeError, ezdxf.DXFError) as err:
             skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
@@ -272,6 +283,44 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
         if len(f["points"]) < 2:
             return False
         space.add_leader(f["points"], dxfattribs={**a, "has_arrowhead": int(f["arrow"])})
+    elif n == "MLINE":
+        verts = f["verts"]
+        if len(verts) < 2:
+            return False
+        for k in range(f["nlines"]):
+            pts = []
+            for p, _d, m, lines in verts:
+                off = lines[k][0] if k < len(lines) and lines[k] else 0.0
+                pts.append((p[0] + m[0] * off, p[1] + m[1] * off, p[2] + m[2] * off))
+            space.add_polyline3d(pts, dxfattribs=a, close=f["closed"])
+    elif n in ("IMAGE", "WIPEOUT"):
+        if n == "IMAGE":
+            d = layers["objs"].get(f.get("def"))
+            if d is None or d.name != "IMAGEDEF" or not d.fields.get("path"):
+                return False
+            key = f["def"]
+            if key not in layers["defs"]:
+                layers["defs"][key] = space.doc.add_image_def(_clean(d.fields["path"]), d.fields.get("pixels") or f["size"])
+            e = space.add_image(layers["defs"][key], f["insert"], (1, 1), dxfattribs=a)
+        else:
+            e = space.new_entity("WIPEOUT", dxfattribs=a)
+        e.dxf.insert = f["insert"]
+        e.dxf.u_pixel = f["u"]
+        e.dxf.v_pixel = f["v"]
+        e.dxf.image_size = f["size"]
+        e.dxf.flags = f["display"]
+        e.dxf.clipping = int(f["clipping"])
+        e.dxf.clipping_boundary_type = f["clip_type"] if f["clip_type"] in (1, 2) else 1
+        if len(f["boundary"]) >= 2:
+            e.boundary_path = f["boundary"]
+    elif n == "VIEWPORT":
+        if f["width"] <= 0 or f["height"] <= 0 or not hasattr(space, "add_viewport"):
+            return False
+        vp = space.add_viewport(f["center"], (f["width"], f["height"]), f["view_center"], f["view_height"] or 1.0, dxfattribs=a)
+        vp.dxf.view_target_point = f["target"]
+        vp.dxf.view_direction_vector = f["direction"]
+        vp.dxf.view_twist_angle = math.degrees(f["twist"])
+        vp.dxf.status = 1
     elif n == "TOLERANCE":
         space.new_entity("TOLERANCE", dxfattribs={**a, "content": _clean(f["text"], "^J"), "insert": f["insert"], "x_axis_vector": f["xdir"], "extrusion": f["extrusion"]})
     elif n in ("RAY", "XLINE"):
@@ -284,6 +333,26 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     else:
         return False
     return True
+
+
+def _proxy(space, o, doc, layers: dict) -> bool:
+    try:
+        ves = list(ProxyGraphic(o.fields["graphics"], doc).virtual_entities())
+    except Exception:
+        return False
+    layer = layers.get(o.layer, "0")
+    n = 0
+    for ve in ves:
+        if ve.dxf.get("layer", "0") == "0":
+            ve.dxf.layer = layer
+        if ve.dxftype() in ("TEXT", "MTEXT", "ATTRIB") and isinstance(getattr(ve.dxf, "text", None), str):
+            ve.dxf.text = _clean(ve.dxf.text)
+        try:
+            space.add_entity(ve)
+            n += 1
+        except Exception:
+            continue
+    return n > 0
 
 
 def _hatch(space, f: dict, a: dict) -> None:
@@ -318,7 +387,9 @@ def _hatch(space, f: dict, a: dict) -> None:
 
 
 def _name(s) -> str:
-    return "".join(ch for ch in _clean(s or "") if ch not in '<>/\\":;?*|=`').strip()[:255]
+    s = _clean(s or "").strip()
+    head = "*" if s.startswith("*") else ""
+    return (head + "".join(ch for ch in s[len(head):] if ch not in '<>/\\":;?*|=`').strip())[:255]
 
 
 def _tag(s) -> str:
