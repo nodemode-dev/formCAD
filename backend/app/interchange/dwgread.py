@@ -823,7 +823,11 @@ def _attrib(o, r, hs):
         r.rc()
     if r.ver >= 2018 and r.rc() in (2, 4):
         o.fields["multiline"] = True
-        return
+        o.fields["mtext"] = _embedded_mtext(r)
+        n = r.bs()
+        if n > 0:
+            r.raw(n)
+            r.bs()
     o.fields["tag"] = r.tv()
     r.bs()
     o.fields["flags"] = r.rc()
@@ -833,6 +837,64 @@ def _attrib(o, r, hs):
         if r.ver >= 2010:
             r.rc()
         o.fields["prompt"] = r.tv()
+
+
+def _embedded_mtext(r) -> dict:
+    r.bb()
+    r.bl()
+    r.b()
+    r.b()
+    col = r.enc()
+    r.bd()
+    r.bb()
+    r.bb()
+    r.bb()
+    r.rc()
+    r.bits(3)
+    r.bs()
+    r.rc()
+    ins, ext, xdir = r.b3d(), r.b3d(), r.b3d()
+    width = r.bd()
+    r.bd()
+    hgt = r.bd()
+    att = r.bs()
+    r.bs()
+    r.bd()
+    r.bd()
+    out = {"color": col, "insert": ins, "extrusion": ext, "xdir": xdir, "width": width, "height": hgt, "attach": att, "text": r.tv()}
+    r.bs()
+    out["ls_factor"] = r.bd()
+    r.b()
+    bg = r.bl()
+    if bg & 0x11:
+        r.bd()
+        r.cmc()
+        r.bl()
+    if r.b():
+        r.bs()
+        r.b()
+        r.bl()
+        r.b3d()
+        r.b3d()
+        for _ in range(4):
+            r.bd()
+        ct = r.bs()
+        if ct:
+            n = r.bl()
+            r.bd()
+            r.bd()
+            auto = r.b()
+            r.b()
+            if not auto and ct == 2:
+                for _ in range(n):
+                    r.bd()
+    return out
+
+
+def _shape(o, r, hs):
+    o.fields.update(insert=r.b3d(), size=r.bd(), rotation=math.degrees(r.bd()), width=r.bd(), oblique=math.degrees(r.bd()), thickness=r.bd(),
+                    number=r.bs() & 0xFFFF, extrusion=r.b3d())
+    _style_ref(o, hs)
 
 
 def _block(o, r, hs):
@@ -1301,8 +1363,8 @@ def _ltype(o, r, hs):
 def _style(o, r, hs):
     o.fields["name"] = r.tv()
     _table_flags(r)
-    o.fields["vertical"] = bool(r.b())
     o.fields["shapefile"] = bool(r.b())
+    o.fields["vertical"] = bool(r.b())
     o.fields["height"] = r.bd()
     o.fields["width"] = r.bd()
     o.fields["oblique"] = math.degrees(r.bd())
@@ -1497,7 +1559,7 @@ DECODE = {"TEXT": _text, "ATTRIB": _attrib, "ATTDEF": _attrib, "BLOCK": _block, 
           "POLYMESH": _polymesh, "LEADER": _leader, "TOLERANCE": _tolerance, "MLINE": _mline, "IMAGE": _image, "WIPEOUT": _image,
           "IMAGEDEF": _imagedef, "LAYOUT": _layout, "VIEWPORT": _viewport, "REGION": _acis, "3DSOLID": _acis, "BODY": _acis,
           "PDFUNDERLAY": _underlay, "DWFUNDERLAY": _underlay, "DGNUNDERLAY": _underlay, "PDFDEFINITION": _underlay_def,
-          "DWFDEFINITION": _underlay_def, "DGNDEFINITION": _underlay_def}
+          "DWFDEFINITION": _underlay_def, "DGNDEFINITION": _underlay_def, "SHAPE": _shape}
 
 
 def read(path: str) -> dict:

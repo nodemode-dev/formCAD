@@ -1,16 +1,20 @@
 import collections
 import math
+import os
+import struct
 
 import ezdxf
+from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.interchange import dwgread
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
-         "MLINE", "IMAGE", "WIPEOUT", "VIEWPORT", "REGION", "3DSOLID", "BODY", "PDFUNDERLAY", "DWFUNDERLAY", "DGNUNDERLAY"}
+         "MLINE", "IMAGE", "WIPEOUT", "VIEWPORT", "REGION", "3DSOLID", "BODY", "PDFUNDERLAY", "DWFUNDERLAY", "DGNUNDERLAY", "SHAPE"}
 PARTS = {"VERTEX_2D", "VERTEX_3D", "VERTEX_MESH", "VERTEX_PFACE", "VERTEX_PFACE_FACE", "SEQEND", "ATTRIB", "BLOCK", "ENDBLK"}
-NOT_YET = {"SHAPE", "OLEFRAME"}
+NOT_YET = {"OLEFRAME"}
+SHX_MAX = 8_000_000
 DXFVER = {13: "R2000", 14: "R2000", 2000: "R2000", 2004: "R2018", 2007: "R2018", 2010: "R2018", 2013: "R2013", 2018: "R2018"}
 UNDERLAY_DEFS = {"PDFUNDERLAY": "PDFDEFINITION", "DWFUNDERLAY": "DWFDEFINITION", "DGNUNDERLAY": "DGNDEFINITION"}
 
@@ -147,6 +151,8 @@ def build(info: dict):
         if o.name in DRAWN or o.name in PARTS:
             owned[o.owner].append(o)
     placed = 0
+    notes = collections.Counter()
+    ctx = {"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs, "notes": notes, "source_dir": info.get("source_dir")}
     class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
     for h, o in sorted(objs.items()):
         if o.name not in DRAWN:
@@ -169,11 +175,12 @@ def build(info: dict):
         if space is None:
             continue
         try:
-            if _add(space, o, {"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs}, names, owned):
+            if _add(space, o, ctx, names, owned):
                 placed += 1
         except (ValueError, TypeError, ezdxf.DXFError) as err:
             skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
-    return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names)}
+    lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
+    return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines}
 
 
 def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
@@ -193,7 +200,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     elif n == "ATTDEF":
         if not f.get("tag") and not f.get("multiline"):
             return False
-        space.add_attdef(_tag(f.get("tag")), f["insert"], text=_clean(f["text"]), dxfattribs={**a, **_text_attrs(f), "prompt": _clean(f.get("prompt", ""))})
+        ad = space.add_attdef(_tag(f.get("tag")), f["insert"], text=_attr_text(f), dxfattribs={**a, **_text_attrs(f), "prompt": _clean(f.get("prompt", ""))})
+        _multiline(ad, f)
     elif n == "MTEXT":
         x = f["xdir"]
         space.add_mtext(_clean(f["text"], "\\P"), dxfattribs={**a, "insert": f["insert"], "char_height": f["height"] or 1.0,
@@ -211,7 +219,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             ins.dxf.row_spacing = f.get("rowsp", 0.0)
         for at in owned.get(o.handle, []):
             if at.name == "ATTRIB" and not at.fields.get("broken") and (at.fields.get("tag") or at.fields.get("multiline")):
-                ins.add_attrib(_tag(at.fields.get("tag")), _clean(at.fields["text"]), at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
+                ae = ins.add_attrib(_tag(at.fields.get("tag")), _attr_text(at.fields), at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
+                _multiline(ae, at.fields)
     elif n == "LWPOLYLINE":
         pts = f["points"]
         bul = f["bulges"] + [0.0] * (len(pts) - len(f["bulges"]))
@@ -335,6 +344,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
         return _acis(space, o, a, layers)
     elif n in UNDERLAY_DEFS:
         return _underlay(space, o, a, layers)
+    elif n == "SHAPE":
+        return _shape(space, o, a, layers)
     else:
         return False
     return True
@@ -391,6 +402,89 @@ def _underlay(space, o, a: dict, ctx: dict) -> bool:
     if len(f["boundary"]) >= 2:
         u.boundary_path = f["boundary"]
     return True
+
+
+def _attr_text(f: dict) -> str:
+    m = f.get("mtext")
+    if f.get("multiline") and m and not f.get("text"):
+        return _clean(m["text"].replace("\\P", " "))
+    return _clean(f["text"])
+
+
+def _multiline(att, f: dict) -> None:
+    m = f.get("mtext")
+    if not f.get("multiline") or not m or att.doc is None or att.doc.dxfversion < "AC1032":
+        return
+    mt = MText.new(dxfattribs={"insert": m["insert"], "char_height": m["height"] or 1.0, "width": m["width"], "extrusion": m["extrusion"],
+                               "attachment_point": m["attach"] if 1 <= m["attach"] <= 9 else 1, "text_direction": m["xdir"],
+                               "style": att.dxf.get("style", "Standard")}, doc=att.doc)
+    mt.text = _clean(m["text"], "\\P")
+    att.set_mtext(mt, graphic_properties=False)
+
+
+def _shape(space, o, a: dict, ctx: dict) -> bool:
+    f = o.fields
+    st = ctx["objs"].get(f.get("style"))
+    font = st.fields.get("font", "") if st is not None and st.name == "STYLE" else ""
+    leaf = font.replace("\\", "/").rsplit("/", 1)[-1] or "(no shape file)"
+    key = ("shx", font)
+    if key not in ctx["defs"]:
+        path = _shx_file(font, ctx.get("source_dir"))
+        ctx["defs"][key] = _shx_names(path) if path else None
+        if font and space.doc.styles.find_shx(font) is None:
+            space.doc.styles.add_shx(font)
+    names = ctx["defs"][key]
+    num = f["number"]
+    name = names.get(num) if names else None
+    if name is None:
+        name = "SHAPE%d" % num
+        if names is None:
+            ctx["notes"]["SHAPE kept without its shape file %s, which was not found next to the drawing; it is not shown" % leaf] += 1
+        else:
+            ctx["notes"]["SHAPE kept, but shape number %d is not in %s; it is not shown" % (num, leaf)] += 1
+    space.add_shape(name, f["insert"], f["size"] or 1.0, dxfattribs={**a, "rotation": f["rotation"], "xscale": f["width"] or 1.0,
+                                                                      "oblique": f["oblique"], "thickness": f["thickness"], "extrusion": f["extrusion"]})
+    return True
+
+
+def _shx_file(font: str, base) -> str | None:
+    if not font:
+        return None
+    if os.path.isfile(font):
+        return font
+    leaf = font.replace("\\", "/").rsplit("/", 1)[-1]
+    if not os.path.splitext(leaf)[1]:
+        leaf += ".shx"
+    if not base or not os.path.isdir(base):
+        return None
+    low = leaf.lower()
+    for name in os.listdir(base):
+        if name.lower() == low and os.path.isfile(os.path.join(base, name)):
+            return os.path.join(base, name)
+    return None
+
+
+def _shx_names(path: str) -> dict:
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(SHX_MAX)
+        k = data.find(b"\x1a")
+        if not data.startswith(b"AutoCAD-86 shapes") or k < 0:
+            return {}
+        p = k + 1
+        _first, _last, count = struct.unpack_from("<HHH", data, p)
+        p += 6
+        index = [struct.unpack_from("<HH", data, p + 4 * i) for i in range(count)]
+        p += 4 * count
+        out = {}
+        for num, size in index:
+            name = data[p:p + size].split(b"\0", 1)[0].decode("cp1252", "replace").strip()
+            p += size
+            if name:
+                out[num] = name
+        return out
+    except (OSError, struct.error):
+        return {}
 
 
 def _hatch(space, f: dict, a: dict) -> None:
@@ -452,6 +546,7 @@ def _text_attrs(f: dict) -> dict:
 
 def to_dxf(path: str, out: str) -> dict:
     info = dwgread.read(path)
+    info["source_dir"] = os.path.dirname(os.path.abspath(path))
     try:
         doc, stats = build(info)
         doc.saveas(out)

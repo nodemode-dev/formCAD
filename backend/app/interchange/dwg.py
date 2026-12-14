@@ -225,6 +225,8 @@ def _native(path: str, report) -> tuple | None:
             report.warn("Built-in DWG reader: %d %s not read yet." % (n, kind))
         if stats["unreadable"]:
             report.warn("Built-in DWG reader: %d objects could not be decoded." % stats["unreadable"])
+        for line in stats.get("notes", ()):
+            report.warn("Built-in DWG reader: %s." % str(line).rstrip("."))
     return produced, work
 
 
