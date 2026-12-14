@@ -2,6 +2,12 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.49.0 · 2026-12-13
+
+Added
+
+- Fields in text, multiline text and block attributes: file name and path, date, document properties, drawing variables, an object's area or length, block counts and layer counts, shown as live values while the text keeps the field.
+
 ## 0.48.0 · 2026-12-13
 
 Added
