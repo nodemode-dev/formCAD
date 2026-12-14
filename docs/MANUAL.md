@@ -78,6 +78,8 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **How to start.** Make a block from selected objects with `block`, place it with `insert`. For a layout, use `layout`, then `mview` to cut a viewport.
 
+**Fields.** Text, multiline text, attribute definitions and attribute values can hold fields that show a live value: `%{filename}`, `%{path}`, `%{date}` or `%{date:%d %b %Y}`, `%{title}`, `%{author}` and `%{prop:owner}` from the document properties, `%{var:INSUNITS}` for a drawing variable, `%{area:256}` and `%{length:256}` for the area and length or perimeter of the object with that handle, `%{count:Chair}` for the number of inserts of a block and `%{layer:A-WALL}` for the number of objects on a layer. The text keeps the field; what is drawn and plotted is its value, and a field that cannot be worked out shows `####`. Fields are worked out when the text is drawn, so a value that depends on another object refreshes when the view regenerates. DXF export writes the field as written, so it comes back as a field.
+
 **Main commands.**
 
 - Blocks: `block`, `insert`, `base`, `blockreplace`, `burst`, `blockspalette`, `bedit`, `bsave`, `bsaveas`, `bclose`, `refedit`, `refset`, `refclose`, `purge`, `wblock`.
