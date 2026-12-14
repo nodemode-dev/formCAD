@@ -254,6 +254,12 @@ fn data_folder() -> std::path::PathBuf {
 
 fn single_instance() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let plugin = tauri_plugin_single_instance::Builder::<tauri::Wry>::new().callback(|app, args, cwd| {
+        let starting = app.get_webview_window("splash").is_some();
+        if app.get_webview_window("main").is_none() && !starting {
+            open_exit_gate(app);
+            kill_backend(app);
+            app.restart();
+        }
         open_paths(app, paths_from_args(&args, Some(&cwd)));
         show_main_window(app);
     });
@@ -364,12 +370,16 @@ fn main() {
                 let mut port: Option<u16> = None;
                 let mut key: Option<String> = None;
                 let mut session: Option<String> = None;
+                let mut busy: Option<String> = None;
                 while let Some(event) = rx.recv().await {
                     let text = match event {
                         CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
                         CommandEvent::Terminated(_) => break,
                         _ => continue,
                     };
+                    if busy.is_none() && text.contains("FormCAD is already running on") {
+                        busy = text.lines().find(|line| line.contains("FormCAD is already running on")).map(|line| line.trim().to_string());
+                    }
                     if key.is_none() {
                         key = key_pattern.captures(&text).map(|c| c[1].to_string());
                     }
@@ -444,9 +454,13 @@ fn main() {
                     }
                     None => {
                         close_splash(&handle);
+                        let message = match busy {
+                            Some(line) => format!("{line} Close the other FormCAD window, or end the engine process it names, then open FormCAD again."),
+                            None => "The FormCAD engine failed to start. Please relaunch the app.".to_string(),
+                        };
                         let _ = handle
                             .dialog()
-                            .message("The FormCAD engine failed to start. Please relaunch the app.")
+                            .message(message)
                             .title("FormCAD")
                             .blocking_show();
                         kill_backend(&handle);
