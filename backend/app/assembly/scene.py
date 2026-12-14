@@ -71,6 +71,27 @@ def build(doc, since: int = 0, detail: float = 1.0) -> bytes:
     return pack(rev, scale, detail, rows, loose, issues)
 
 
+def context(host, cid: str, part_doc, detail: float = 1.0) -> bytes:
+    detail = round(max(0.1, min(10.0, float(detail))), 2)
+    with host.lock:
+        rows, issues, hs = body_rows(host, detail)
+        rev = host.rev
+    me = next((r["inst"] for r in rows if r["inst"].cid == cid and r["inst"].depth == 0 and not r["inst"].index), None)
+    if me is None:
+        raise SolidError("Component %s is not in the assembly any more." % cid)
+    ps = mm_per_unit(part_doc.drawing)
+    inv = np.linalg.inv(me.world)
+    keep = []
+    for r in rows:
+        i = r["inst"]
+        if i.key == me.key or i.key.startswith(me.key + "/"):
+            continue
+        w = inv @ r["world"]
+        w[:3, 3] *= hs / ps
+        keep.append(dict(r, world=w))
+    return pack(rev, ps, detail, keep, [], issues)
+
+
 def pack(rev, scale, detail, rows, loose, issues) -> bytes:
     body = bytearray()
     records = []

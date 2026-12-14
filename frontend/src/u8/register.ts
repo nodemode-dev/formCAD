@@ -14,6 +14,7 @@ import { analysisPanel } from './analysis-panel';
 import { asm, isAssembly } from './asm';
 import { bomPanel, checkPanel, explodePanel, insertComponent, matesPanel, treePanel } from './asm-panels';
 import { DragTool } from './asm-motion';
+import './context';
 import { GumballLayer } from './gumball';
 import { docUrl, req, text } from './net';
 import { Snap3dLayer } from './snap3d';

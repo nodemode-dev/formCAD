@@ -313,4 +313,5 @@ class Document:
             "tab": self.tab,
             "viewport": self.active_vp,
             "maximized": self.vp_max,
+            "in_context": getattr(self, "in_context", None),
         }

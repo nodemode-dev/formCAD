@@ -342,3 +342,76 @@ def get_props(doc_id: str) -> dict:
 @router.put("/{doc_id}/docprops")
 def put_props(doc_id: str, body: PropsBody) -> dict:
     return _edit(doc_id, "PARTPROPS", lambda doc: {"properties": P.put(doc.drawing, body.values, body.remove)})
+
+
+class ContextFinish(BaseModel):
+    save: bool = True
+
+
+@router.post("/{doc_id}/assembly/components/{cid}/edit-in-context")
+def edit_in_context(doc_id: str, cid: str) -> dict:
+    from app.mates import pick
+
+    host = _doc(doc_id)
+    with host.lock:
+        rec = store.find_component(host.drawing, cid)
+        if rec["type"] != "part":
+            raise HTTPException(400, "Only a part can be edited in place; open a sub-assembly by itself.")
+        try:
+            inst = pick.instance_of(host, rec["id"])
+        except Exception as err:
+            raise HTTPException(400, str(err))
+        real = inst.status.get("resolved") or getattr(inst.part, "path", "") or ""
+    if not real or getattr(inst.part, "source", "") == "embedded":
+        raise HTTPException(400, "%s is stored inside this assembly, so it has no file to open." % rec["label"])
+    try:
+        part = service.open(real)
+    except DocumentFault as err:
+        raise HTTPException(err.status, err.message)
+    part.in_context = {"host": host.id, "cid": rec["id"], "label": rec["label"], "host_name": host.name}
+    return {"doc": part.summary(), "host": host.id, "cid": rec["id"]}
+
+
+@router.get("/{doc_id}/assembly/context")
+def get_context(doc_id: str, detail: float = 1.0):
+    from fastapi.responses import Response
+
+    from app.assembly import scene as asm_scene
+    from app.solid import scene as scene_mod
+
+    part = _doc(doc_id)
+    ctx = getattr(part, "in_context", None)
+    if not ctx:
+        raise HTTPException(404, "This document is not being edited in an assembly.")
+    host = _doc(ctx["host"])
+    try:
+        payload = asm_scene.context(host, ctx["cid"], part, detail)
+    except SolidError as err:
+        raise HTTPException(409, str(err))
+    return Response(content=payload, media_type=scene_mod.MEDIA_TYPE, headers={"Cache-Control": "no-store", "X-FormCAD-Rev": str(host.rev)})
+
+
+@router.get("/{doc_id}/assembly/context/info")
+def context_info(doc_id: str) -> dict:
+    return {"context": getattr(_doc(doc_id), "in_context", None)}
+
+
+@router.post("/{doc_id}/assembly/context/finish")
+def finish_context(doc_id: str, body: Optional[ContextFinish] = None) -> dict:
+    part = _doc(doc_id)
+    ctx = getattr(part, "in_context", None)
+    if not ctx:
+        raise HTTPException(404, "This document is not being edited in an assembly.")
+    save = body is None or body.save
+    if save:
+        try:
+            service.save(part)
+        except DocumentFault as err:
+            raise HTTPException(err.status, err.message)
+    out = {"host": ctx["host"], "cid": ctx["cid"], "saved": save}
+    try:
+        out["reload"] = _edit(ctx["host"], "ASMRELOAD", lambda doc: model.reload(doc, ctx["cid"]))
+    except HTTPException as err:
+        out["reload_error"] = err.detail
+    part.in_context = None
+    return out
