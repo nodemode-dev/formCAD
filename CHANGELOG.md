@@ -2,6 +2,14 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.63.1 · 2026-12-13
+
+Fixed
+
+- FormCAD opens again after it has been closed (#44, seen on Windows 11). A lock left behind by the engine when the app closed could make the next start think FormCAD was still running; the engine now checks that a running FormCAD really answers before it gives way, and clears its lock when the app window goes away.
+- Opening FormCAD while a leftover copy without a window is still running restarts that copy instead of showing nothing.
+- When another FormCAD really is using the same data folder, the message says so and says what to do.
+
 ## 0.63.0 · 2026-12-14
 
 Added
