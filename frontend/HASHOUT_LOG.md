@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Sketch block mark, flexible toggle, editing in place · v0.60.0 (canvas/cmarks.ts, ui/menu-spec.ts, u8/asm.ts, u8/asm-panels.ts, u8/context.ts, u8/register.ts, view3d/mount.ts, io/api.ts, styles/u8.css)
+
+The block relation draws as a square with a cross in the constraint bar and sits last in Parametric > Geometric.
+
+Assembly rows gain two buttons made once with the other row actions and updated in place each paint: E (edit a part in place, hidden on sub-assemblies) and X (flexible or rigid, hidden on parts, accent coloured when on). Neither rebuilds the row.
+
+Editing in place: `ContextLayer` is a view layer holding see-through copies of the context bodies (mesh plus crease edges, edge-soft colour) and their snap points. It follows the active document: when the active summary has `in_context` it fetches the context scene once per document and swaps the group's children after the parse; otherwise it empties the group. Its bar is absolutely placed at the bottom centre of the 3D host (the form tools bar owns the top centre), hidden by the attribute, so showing it moves nothing. Context snaps reach the picker through `snapSources` in mount, a list each scene load appends to the bodies' own snaps; the layer asks for one refresh after it loads so the snaps join without waiting for an edit. Snap points from the context carry body -1.
+
+Verified under 4x CPU and network throttling: the flexible toggle turns on in place, E opens the part with the base and the sub-assembly drawn around it at the right offsets (6 context objects, 341 snaps), the bar appears at the bottom without moving anything, Save and return switches back to the assembly and hides the bar; no page errors.
+
 ## Element corners, mappings, stair shapes, strength · v0.59.0 (p16/infer.ts, p16/tools.ts, p16/model-layer.ts, p16/model-panel.ts, p16/steel-panel.ts)
 
 The placement tools ray-cast the model meshes at most every 60 ms and offer the hit triangle's corners within 12 screen pixels as a last-resort snap, so storey features (wall ends, grid crossings) still win. Corners are compared on screen through the viewport's public project, because a corner high up on a roof is far from the ground point under the cursor.
