@@ -1584,4 +1584,5 @@ def read(path: str) -> dict:
         if o is not None:
             objs[h] = o
     attach_acis(c, objs)
-    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement(), "header": read_header(c)}
+    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement(), "header": read_header(c),
+            "codec": (c, classes, omap)}
