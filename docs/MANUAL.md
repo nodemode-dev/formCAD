@@ -394,7 +394,9 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Agents.** `review_edit`.
 
-**Limits.** Sheet numbers are read from the text in a PDF; a PDF whose text is drawn as lines, such as one published from FormCAD's own sheets, is numbered 1, 2, 3 and found by those numbers. Markups live in the project, not in the PDF. The change description compares ink and text, not meaning.
+**Plan sets.** Index a set to read each sheet's number from the PDF's page labels (or the sheet number in its title block) and its title from the PDF's bookmarks; search finds text across every set; binders group sets into one plan set. Save the markups into a copy of the PDF as standard PDF annotations (rectangles for clouds and highlights, lines for arrows, text for notes and stamps), with the author on each, so any PDF reader shows them.
+
+**Limits.** A PDF whose text is drawn as lines, such as one published from FormCAD's own sheets, has no text to number or search; it is numbered 1, 2, 3. Markups stay in the project as well as in any annotated copy. The change description compares ink and text, not meaning.
 
 ### 25.6 Takeoff
 
@@ -404,7 +406,9 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **Agents.** `takeoff_edit`.
 
-**Limits.** Accuracy follows the click: at a typical window size one pixel is about 0.3 mm of an A3 sheet. Symbol counting matches the drawing as it looks on the page at 100 dpi; a symbol drawn rotated or at another size is not counted as the same. Assemblies are a name on an item rather than a recipe of parts.
+**Scales, shapes and recipes.** A region of a sheet can carry its own scale (a 1:20 detail on a 1:100 plan), and a check measurement reports the error against a known length. Areas take cut-outs, a depth turns an area into a volume, and a slope percentage turns a plan measurement into its true length or area on a pitched surface. Symbol counting can match a symbol in any of the four rotations, mirrored, and at sizes from half to double. An item's formulas turn one measurement into its materials and labour (for a slab: `q*1.05` m3 of concrete, `p` m of edge formwork, `ceil(a/11.5)` mesh sheets), using q the quantity, a the area, p the perimeter and d the depth. The bid summary groups the job by assembly and adds overhead, profit and tax. Prices typed once are remembered for items of the same name in later jobs.
+
+**Limits.** Accuracy follows the click: at a typical window size one pixel is about 0.3 mm of an A3 sheet. Symbol counting works on the page as it looks at 100 dpi. Plan-set indexing, scale regions, formulas and the bid summary are driven through `review_edit` and `takeoff_edit` in this release; their panel controls follow.
 
 ### 25.7 Steel
 
