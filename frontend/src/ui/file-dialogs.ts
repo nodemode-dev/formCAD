@@ -1,4 +1,5 @@
 import { PathDialog, type FileKind } from './output/path-dialog';
+import { WEB, openLocal, saveLocal } from '../web/host';
 
 export type { FileKind } from './output/path-dialog';
 
@@ -36,6 +37,10 @@ const native = (): boolean => '__TAURI_INTERNALS__' in window;
 let pathDialog: PathDialog | null = null;
 
 export async function pickPath(mode: 'open' | 'save', title: string, suggested: string, kinds: FileKind[], okLabel: string): Promise<string | null> {
+  if (WEB) {
+    const exts = [...new Set(kinds.flatMap((k) => k.extensions))];
+    return mode === 'open' ? openLocal(exts) : saveLocal(suggested, exts);
+  }
   if (native()) {
     try {
       const dlg = await import('@tauri-apps/plugin-dialog');

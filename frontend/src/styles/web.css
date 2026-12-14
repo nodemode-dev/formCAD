@@ -1,0 +1,21 @@
+.web-boot {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay-modal);
+  display: grid;
+  place-content: center;
+  gap: var(--space-3);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font: var(--fs-13) / 1.4 var(--font-ui);
+  text-align: center;
+}
+
+.web-boot strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.web-boot span {
+  min-height: 1.4em;
+}

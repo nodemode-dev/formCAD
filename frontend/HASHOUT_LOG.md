@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The window in the browser · v0.46.0 (web/host.ts, web/engine-worker.ts, ui/file-dialogs.ts, main.ts, styles/web.css, vite.web.config.ts)
+
+`web/host.ts` is imported first and does nothing unless the web build defines `VITE_FORMCAD_WEB`. In the web build it starts the engine worker and wraps `fetch` and `WebSocket` for same-origin `/api` URLs only, so the fourteen modules that call the engine are unchanged; every call waits for the engine to be ready. The boot screen is one fixed element on the overlay-modal layer, removed once when the engine is ready; its text changes in place, nothing else in the page is touched. Open reads the chosen file into the worker's file system under `/files/opened/`; Save As returns a path under `/files/saved/` and remembers the file handle (or falls back to a download), and after each engine reply the host checks whether that path changed and writes it out once. `/data` and `/files` are IndexedDB-backed and written back 0.8 s after the last request. The worker is a module worker named with the base URL, which is how it finds `pyodide/`, `wheels/` and `engine.zip` in both the dev server and the static build.
+
 ## Steel panel shape code tables · v0.45.0 (p16/steel-panel.ts)
 
 The Reinforcement section gains a Shape codes select and an Import shape codes button above the schedule. The select's options are rebuilt only when the list of table ids and names changes, and its value follows the schedule's `shape_table` through `setValue`, which never fires a change, so loading a schedule cannot write the project back. Changing the select is an undoable building edit, then the schedule reloads. The report box reserves four lines, the fourth naming the table and its status, so the panel does not grow when it appears. Tables load once per building revision, just before the schedule.
