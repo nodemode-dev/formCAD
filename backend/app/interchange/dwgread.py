@@ -3,8 +3,8 @@ import struct
 
 from app.interchange.errors import InterchangeError
 
-VERSIONS = {b"AC1015": 2000, b"AC1018": 2004, b"AC1021": 2007, b"AC1024": 2010, b"AC1027": 2013, b"AC1032": 2018}
-READS = (2000, 2004, 2010, 2013, 2018)
+VERSIONS = {b"AC1012": 13, b"AC1014": 14, b"AC1015": 2000, b"AC1018": 2004, b"AC1021": 2007, b"AC1024": 2010, b"AC1027": 2013, b"AC1032": 2018}
+READS = (13, 14, 2000, 2004, 2010, 2013, 2018)
 OBJECTS_MAX = 2_000_000
 
 
@@ -332,7 +332,7 @@ class Container:
             raise DwgUnsupported("DWG 2007 files are not opened by the built-in reader yet.")
         self.maint = raw[0x0B]
         self.codepage = struct.unpack_from("<H", raw, 0x13)[0]
-        if self.ver == 2000:
+        if self.ver <= 2000:
             self._r2000()
         else:
             self._r2004()
@@ -451,7 +451,7 @@ class _NoText:
 def read_header(c: "Container") -> dict:
     ver = c.ver
     buf = c.header
-    if len(buf) < 24:
+    if len(buf) < 24 or ver < 2000:
         return {}
     start = 16 + 4
     if ver >= 2010:
@@ -616,10 +616,12 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
     r = Bits(data, 0, size * 8, ver)
     o = Obj()
     o.type = r.ot()
-    if ver < 2010:
+    if 2000 <= ver < 2010:
         endbit = r.rl()
-    else:
+    elif ver >= 2010:
         endbit = size * 8 - hbits
+    else:
+        endbit = 0
     o.handle = r.h()
     name = FIXED.get(o.type)
     entity = o.type in ENTITIES
@@ -646,6 +648,14 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
                 o.fields["graphics"] = r.raw(gsize)
             else:
                 r.p += gsize * 8
+        if ver < 2000:
+            hs = _legacy_entity(o, r, data, size)
+            o.data = r
+            try:
+                DECODE.get(o.name, _none)(o, r, hs)
+            except (IndexError, struct.error, OverflowError, ValueError):
+                o.fields["broken"] = True
+            return o
         o.entmode = r.bb()
         nreact = r.bl()
         xmissing = r.b() if ver >= 2004 else 0
@@ -691,6 +701,9 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
         except IndexError:
             pass
     else:
+        if ver < 2000:
+            hs = Bits(data, r.rl(), size * 8, ver)
+            o.hdl = hs
         nreact = r.bl()
         xmissing = r.b() if ver >= 2004 else 0
         if ver >= 2013:
@@ -711,11 +724,51 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
     return o
 
 
+def _legacy_entity(o, r, data, size: int):
+    hs = Bits(data, r.rl(), size * 8, r.ver)
+    o.hdl = hs
+    o.entmode = r.bb()
+    nreact = r.bl()
+    bylayer_lt = r.b()
+    nolinks = r.b()
+    o.color = {"aci": r.bs()}
+    r.bd()
+    o.invisible = bool(r.bs() & 1)
+    try:
+        if o.entmode == 0:
+            o.owner = hs.h(o.handle)
+        for _ in range(max(0, nreact)):
+            hs.h(o.handle)
+        hs.h(o.handle)
+        o.layer = hs.h(o.handle)
+        if not bylayer_lt:
+            o.ltype = hs.h(o.handle)
+        if not nolinks:
+            hs.h(o.handle)
+            hs.h(o.handle)
+    except IndexError:
+        pass
+    return hs
+
+
 def _none(o, r, hs):
     return None
 
 
 def _text(o, r, hs):
+    if r.ver < 2000:
+        elev = r.bd()
+        ins = r.p2()
+        al = r.p2()
+        ext = r.b3d()
+        r.bd()
+        obl, rot, hgt, wid = r.bd(), r.bd(), r.bd(), r.bd()
+        txt = r.tv()
+        gen, ha, va = r.bs(), r.bs(), r.bs()
+        o.fields.update(insert=(ins[0], ins[1], elev), align=(al[0], al[1], elev), extrusion=ext, oblique=math.degrees(obl), rotation=math.degrees(rot), height=hgt,
+                        width=wid, text=txt, gen=gen, halign=ha, valign=va)
+        _style_ref(o, hs)
+        return
     f = r.rc()
     elev = 0.0 if f & 1 else r.rd()
     ins = r.p2()
@@ -766,8 +819,10 @@ def _block(o, r, hs):
 
 def _insert(o, r, hs):
     ins = r.b3d()
-    f = r.bb()
-    if f == 3:
+    f = -1 if r.ver < 2000 else r.bb()
+    if f == -1:
+        sc = (r.bd(), r.bd(), r.bd())
+    elif f == 3:
         sc = (1.0, 1.0, 1.0)
     elif f == 1:
         sc = (1.0, r.dd(1.0), r.dd(1.0))
@@ -806,6 +861,11 @@ def _circle(o, r, hs):
 
 
 def _line(o, r, hs):
+    if r.ver < 2000:
+        a, b = r.b3d(), r.b3d()
+        r.bd()
+        o.fields.update(start=a, end=b, extrusion=r.b3d())
+        return
     zz = r.b()
     x0 = r.rd()
     x1 = r.dd(x0)
@@ -826,6 +886,9 @@ def _point(o, r, hs):
 
 
 def _face(o, r, hs):
+    if r.ver < 2000:
+        o.fields.update(points=[r.b3d() for _ in range(4)], invis=r.bs())
+        return
     noflags = r.b()
     zz = r.b()
     x, y = r.rd(), r.rd()
@@ -886,7 +949,7 @@ def _lwpline(o, r, hs):
         pts.append(r.p2())
         for _ in range(n - 1):
             q = pts[-1]
-            pts.append((r.dd(q[0]), r.dd(q[1])))
+            pts.append(r.p2() if r.ver < 2000 else (r.dd(q[0]), r.dd(q[1])))
     bul = [r.bd() for _ in range(nb)]
     for _ in range(nid):
         r.bl()
@@ -1174,7 +1237,11 @@ def _layout(o, r, hs):
 
 
 def _viewport(o, r, hs):
-    o.fields.update(center=r.b3d(), width=r.bd(), height=r.bd(), target=r.b3d(), direction=r.b3d(), twist=r.bd(), view_height=r.bd(), lens=r.bd())
+    o.fields.update(center=r.b3d(), width=r.bd(), height=r.bd())
+    if r.ver < 2000:
+        o.fields.update(target=(0.0, 0.0, 0.0), direction=(0.0, 0.0, 1.0), twist=0.0, view_height=o.fields["height"], view_center=o.fields["center"][:2], status=1)
+        return
+    o.fields.update(target=r.b3d(), direction=r.b3d(), twist=r.bd(), view_height=r.bd(), lens=r.bd())
     r.bd()
     r.bd()
     r.bd()
@@ -1256,7 +1323,8 @@ def _block_header(o, r, hs):
     r.b()
     o.fields["xref"] = bool(r.b())
     o.fields["overlaid"] = bool(r.b())
-    r.b()
+    if o.data.ver >= 2000:
+        r.b()
     if o.data.ver >= 2004:
         r.bl()
     o.fields["base"] = r.b3d()
@@ -1265,7 +1333,11 @@ def _block_header(o, r, hs):
 def _layer(o, r, hs):
     o.fields["name"] = r.tv()
     _table_flags(r)
-    v = r.bs()
+    if r.ver < 2000:
+        fr, off, _nv, lk = r.b(), r.b(), r.b(), r.b()
+        v = fr | (2 if off else 0) | (8 if lk else 0)
+    else:
+        v = r.bs()
     o.fields.update(frozen=bool(v & 1), off=bool(v & 2), locked=bool(v & 8), plot=bool(v & 16), color=r.cmc())
     _layer_ltype(o, hs)
 
