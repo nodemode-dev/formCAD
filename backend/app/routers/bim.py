@@ -172,6 +172,10 @@ def _summary(h: dict, doc) -> dict:
     yrec = rsystems.native_summary(doc)
     if yrec:
         models.append(yrec)
+    from app.routers import structure as rstruct
+
+    if rstruct.has_results(doc):
+        models.append({"id": rstruct.MODEL_ID, "name": "Analysis results", "path": "", "visible": True, "opacity": 1.0, "edits": 0, "exists": True, "native": True, "analysis": True})
     return {"rev": doc.rev, "kind": doc.kind, "schema": h["schema"], "area": h["area"], "areas": list(store.AREAS), "origin": h["origin"], "models": models, "bcf": h["bcf"], "ids": h["ids"], "worker": bim.status()}
 
 
@@ -288,6 +292,10 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
             from app.routers import systems as rsystems
 
             return federation.encode(rsystems.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
+        if mid == "A":
+            from app.routers import structure as rstruct
+
+            return federation.encode(rstruct.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -318,6 +326,11 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
 
             arrays = rsystems.arrays(doc)
             return {"model": mid, "key": "systems-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        if mid == "A":
+            from app.routers import structure as rstruct
+
+            arrays = rstruct.arrays(doc)
+            return {"model": mid, "key": "analysis-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
@@ -332,7 +345,7 @@ def tree(doc_id: str, mid: str) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "summary": {"counts": bservice.summary(hb)["counts"]}, **bservice.tree(hb)}
-        if mid in ("S", "C", "Y"):
+        if mid in ("S", "C", "Y", "A"):
             return {"model": mid, "summary": {"counts": {}}, "tree": [], "unplaced": [], "unplaced_count": 0}
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
@@ -487,7 +500,7 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
 @router.get("/docs/{doc_id}/bim/models/{mid}/georef")
 def georef(doc_id: str, mid: str) -> dict:
     def run(h, doc):
-        if mid in ("B", "S", "C", "Y"):
+        if mid in ("B", "S", "C", "Y", "A"):
             return {"model": mid, "native": True}
         cur = federation.live(doc.id, store.model(h, mid))
         return bim.call("georef_read", {"model": cur["handle"]})
