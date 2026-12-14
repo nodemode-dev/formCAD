@@ -68,6 +68,8 @@ def norm(h: dict, raw: dict, e: dict) -> dict:
     e["plate"] = {"t": M.num(p.get("t", 25 if t == "baseplate" else 10 if t in ("fin", "clip", "gusset", "splice") else 15), "plate thickness", 3, 200), "w": M.num(p.get("w", 0), "plate width", 0, 3000),
                   "h": M.num(p.get("h", 0), "plate height", 0, 3000), "grade": str(p.get("grade") or "S355")[:20]}
     e["weld"] = M.num(raw.get("weld", 6), "weld size", 0, 50)
+    f = raw.get("forces") or {}
+    e["forces"] = {"V": M.num(f.get("V", 0), "design shear", -1e5, 1e5), "N": M.num(f.get("N", 0), "design axial force", -1e5, 1e5), "M": M.num(f.get("M", 0), "design moment", -1e5, 1e5)}
     e["edge"] = M.num(raw.get("edge", 40), "edge distance", 10, 300)
     e["gap"] = M.num(raw.get("gap", 10), "gap", 0, 100)
     e["slot"] = M.num(raw.get("slot", 0), "slot length", 0, 200)

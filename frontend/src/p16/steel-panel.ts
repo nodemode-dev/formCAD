@@ -99,6 +99,32 @@ export function steelPanel(): DockPanel {
         buttons(button('Add connection', add, 'primary'), button('Copy to similar joints', copy)), rbc.el, rbb.el,
         buttons(button('Connect every joint', auto, 'primary'), button('Check connections', () => void loadChecks()), button('Parts of the picked connection', partsOf)), cwrap, crep.el);
 
+      const st = section('Connection strength');
+      const fV = numberCtl('Design shear V (kN)', 0);
+      const fN = numberCtl('Design axial N (kN, tension +)', 0);
+      const fM = numberCtl('Design moment M (kNm)', 0);
+      const srep = reportBox(2);
+      const swrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      (swrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Check', 'Demand', 'Resistance', 'Use'].map((x) => { const th = el('<th></th>'); setText(th, t(x)); return th; }));
+      const srows = keyedList<Json>(swrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+        [r.connection, t(String(r.check)), `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
+        tr.classList.toggle('is-over', !r.ok);
+      }, (r) => `${r.connection}|${r.check}`);
+      const loadStrength = async (): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/strength`).catch(() => null);
+        if (!r) return;
+        const all = (r.rows ?? []) as Json[];
+        srows(all);
+        srep.set([all.length ? (Number(r.failing) ? `${r.failing} ${t('checks fail')}` : t('Every check holds.')) : t('No connection has design forces yet.'), t(String(r.basis))], Number(r.failing) > 0);
+      };
+      const setForces = (): void => {
+        const id = bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '';
+        if (!id) { srep.set([t('Pick a connection in the view first.')], true); return; }
+        void bim.build('PATCH', `elements/${encodeURIComponent(id)}`, { forces: { V: fV.get() ?? 0, N: fN.get() ?? 0, M: fM.get() ?? 0 } }).then(() => loadStrength());
+      };
+      st.body.append(fV.el, fN.el, fM.el, buttons(button('Set on the picked connection', setForces, 'primary'), button('Check strength', () => void loadStrength())), swrap, srep.el);
+
       const cu = section('Cuts and copes');
       const cmem = textField('Member', '');
       const ckindc = selectCtl('Cut', [['cope', 'Cope'], ['notch', 'Notch the flange'], ['angle', 'Angled end'], ['bevel', 'Weld bevel']]);

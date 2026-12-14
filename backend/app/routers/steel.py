@@ -257,6 +257,17 @@ def checks(doc_id: str) -> dict:
     return read(doc_id, run)
 
 
+@router.get("/docs/{doc_id}/building/steel/strength")
+def strength_checks(doc_id: str) -> dict:
+    from app.building import strength
+
+    def run(h, d):
+        rows = strength.all_rows(h)
+        return {"rows": rows, "failing": sum(1 for r in rows if not r["ok"]), "basis": "EN 1993-1-8 design resistances, partial factors 1.0 and 1.25, from the design forces entered on each connection"}
+
+    return read(doc_id, run)
+
+
 @router.get("/docs/{doc_id}/building/steel/connections/{cid}")
 def connection_parts(doc_id: str, cid: str) -> dict:
     def run(h, d):
