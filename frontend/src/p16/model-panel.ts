@@ -55,6 +55,40 @@ export function modelPanel(): DockPanel {
       const ginfo = readout('Grid');
       gr.body.append(ginfo.el, gaxis.el, gname.el, goff.el, buttons(button('Add grid line', () => void bim.build('POST', 'grids', { axis: gaxis.get(), name: gname.get(), offset: goff.get() ?? 0 }))));
 
+      const au = section('Shape and grid tools');
+      const arep = reportBox(2);
+      const fkind = selectCtl('Free grid', [['line', 'Skewed line'], ['arc', 'Arc'], ['ray', 'Radial line']]);
+      const fname = textField('Label', '');
+      const fpts = textField('Points or centre (x,y; x,y)', '');
+      const fnum = numberCtl('Radius or angle', 0);
+      const fa0 = numberCtl('Arc from (deg)', 0);
+      const fa1 = numberCtl('Arc to (deg)', 90);
+      const addFree = (): void => {
+        const p = pts(fpts.get());
+        const k = fkind.get();
+        const body: Json = { kind: k, name: fname.get() };
+        if (k === 'line') Object.assign(body, { start: p[0], end: p[1] });
+        else if (k === 'arc') Object.assign(body, { center: p[0], radius: fnum.get() ?? 0, a0: fa0.get() ?? 0, a1: fa1.get() ?? 90 });
+        else Object.assign(body, { center: p[0], angle: fnum.get() ?? 0 });
+        void bim.build('POST', 'grids/free', body);
+      };
+      const mgrid = textField('Grid to move', '');
+      const mkey = selectCtl('Change', [['offset', 'Offset'], ['radius', 'Radius'], ['angle', 'Angle']]);
+      const mval = numberCtl('New value', 0);
+      const bgrids = textField('Bind picked to grids (A,1)', '');
+      const face = selectCtl('Push or pull face', [['top', 'Top'], ['bottom', 'Bottom'], ['start', 'Start'], ['end', 'End'], ['left', 'Left side'], ['right', 'Right side'], ['edge0', 'Edge 1'], ['edge1', 'Edge 2'], ['edge2', 'Edge 3'], ['edge3', 'Edge 4']]);
+      const dist = numberCtl('Distance (mm)', 500);
+      const cstoreys = textField('Copy picked to storeys (L1,L2)', '');
+      const picked = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
+      const say = (r: Json | null, line: (x: Json) => string): void => { if (r) arep.set([line(r.result as Json)]); };
+      au.body.append(fkind.el, fname.el, fpts.el, fnum.el, fa0.el, fa1.el, buttons(button('Add free grid', addFree)),
+        mgrid.el, mkey.el, mval.el, buttons(button('Move grid', () => void bim.build<Json>('POST', `grids/${encodeURIComponent(mgrid.get())}/move`, { [mkey.get()]: mval.get() ?? 0 }).then((r) => say(r, (x) => `${t('Moved with the grid')}: ${((x.moved ?? []) as string[]).join(', ') || t('none')}`)))),
+        bgrids.el, buttons(button('Bind picked element', () => void bim.build<Json>('POST', 'grids/bind', { elements: [picked()], grids: bgrids.get().split(',').map((s) => s.trim()).filter(Boolean) }).then((r) => say(r, () => t('The element now follows those grid lines.'))))),
+        face.el, dist.el, buttons(button('Push or pull picked', () => void bim.build('POST', 'pushpull', { element: picked(), face: face.get(), distance: dist.get() ?? 0 }))),
+        buttons(button('Insert storey above', () => void bim.build('POST', 'storeys/insert', { ref: tools.activeStorey(), where: 'above', height: 3000 })), button('Insert storey below', () => void bim.build('POST', 'storeys/insert', { ref: tools.activeStorey(), where: 'below', height: 3000 }))),
+        cstoreys.el, buttons(button('Copy picked to storeys', () => void bim.build<Json>('POST', 'copy-to-storeys', { elements: [picked()], storeys: cstoreys.get().split(',').map((s) => s.trim()).filter(Boolean) }).then((r) => say(r, (x) => `${t('Copied')}: ${(x as unknown as string[]).join(', ')}`)))),
+        arep.el);
+
       const more = section('More elements');
       const kind = selectCtl('Element', [['stair', 'Stair'], ['curtain', 'Curtain wall'], ['beam', 'Beam'], ['railing', 'Railing']]);
       const where = textField('Points (x,y; x,y)', '');
@@ -99,12 +133,12 @@ export function modelPanel(): DockPanel {
         rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
       }), 'primary')), rep.el);
 
-      body.append(tl.root, st.root, gr.root, more.root, mass.root, vis.root, ex.root);
+      body.append(tl.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, ex.root);
       const paint = (): void => {
         const b = bim.building;
         renderStoreys((b?.storeys ?? []) as Json[]);
         const grids = (b?.grids ?? []) as Json[];
-        ginfo.set(grids.length ? grids.map((g) => `${g.name}@${g.axis}${g.offset}`).join(' ') : t('none'));
+        ginfo.set(grids.length ? grids.map((g) => (g.axis === 'free' ? `${g.name}@${g.kind}` : `${g.name}@${g.axis}${g.offset}`)).join(' ') : t('none'));
         for (const k of (b?.kinds ?? []) as string[]) {
           let c = checks.get(k);
           if (!c) {

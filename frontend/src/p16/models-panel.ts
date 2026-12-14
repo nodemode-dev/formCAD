@@ -64,7 +64,14 @@ export function modelsPanel(): DockPanel {
       const look = section('Selected model');
       const opacity = numberCtl('Opacity (0.1 to 1)', 1, () => { if (selected) void bim.call('PATCH', `models/${encodeURIComponent(selected)}`, { opacity: opacity.get() ?? 1 }); });
       const rename = textField('Name', '', (v) => { if (selected && v.trim()) void bim.call('PATCH', `models/${encodeURIComponent(selected)}`, { name: v.trim() }); });
-      look.body.append(rename.el, opacity.el);
+      const adoptNote = note('');
+      look.body.append(rename.el, opacity.el, buttons(button('Make editable in the building model', () => {
+        if (!selected || selected === 'B') return;
+        void bim.call<Json>('POST', `models/${encodeURIComponent(selected)}/to-building`).then((r) => {
+          const x = (r?.result ?? {}) as Json;
+          if (r) adoptNote.set(`${((x.added ?? []) as string[]).length} ${t('elements added')}${((x.failed ?? []) as Json[]).length ? `, ${((x.failed ?? []) as Json[]).length} ${t('could not be made editable')}` : ''}`);
+        });
+      })), adoptNote.el);
 
       const geo = section('Georeferencing');
       const crs = textField('Coordinate system (EPSG code)', '');

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Shape and grid tools · v0.47.0 (p16/model-panel.ts, p16/models-panel.ts)
+
+One new section in the Building model panel, built once; its only changing node is the two-line report. Actions use the picked element (`bim.pick` on model B) and go through `bim.build`, so each is one undoable building edit and the view refreshes from the revision like every other edit. The grid readout names free grids by kind. The BIM models panel's Selected model section gains Make editable, which reports how many elements were added and how many could not be made editable.
+
 ## The window in the browser · v0.46.0 (web/host.ts, web/engine-worker.ts, ui/file-dialogs.ts, main.ts, styles/web.css, vite.web.config.ts)
 
 `web/host.ts` is imported first and does nothing unless the web build defines `VITE_FORMCAD_WEB`. In the web build it starts the engine worker and wraps `fetch` and `WebSocket` for same-origin `/api` URLs only, so the fourteen modules that call the engine are unchanged; every call waits for the engine to be ready. The boot screen is one fixed element on the overlay-modal layer, removed once when the engine is ready; its text changes in place, nothing else in the page is touched. Open reads the chosen file into the worker's file system under `/files/opened/`; Save As returns a path under `/files/saved/` and remembers the file handle (or falls back to a download), and after each engine reply the host checks whether that path changed and writes it out once. `/data` and `/files` are IndexedDB-backed and written back 0.8 s after the last request. The worker is a module worker named with the base URL, which is how it finds `pyodide/`, `wheels/` and `engine.zip` in both the dev server and the static build.
