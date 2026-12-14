@@ -1695,7 +1695,12 @@ class _Importer:
         t += [(331, self.hx(o.get("h"))) for o in ref.get("objects") or []]
         t += [(73, ref.get("subent_type", 0)), (91, ref.get("gs_marker", 0))]
         t += [(301, self.hx(o.get("h"))) for o in ref.get("xrefs") or []]
-        t += [(40, ref.get("geom_param", 0.0)), (10, ref.get("point", (0, 0, 0))), (75, ref.get("has_last", 0))]
+        t += [(40, ref.get("geom_param", 0.0)), (10, ref.get("point", (0, 0, 0)))]
+        if "int_subent_type" in ref:
+            t += [(332, self.hx(o.get("h"))) for o in ref.get("int_objects") or []]
+            t += [(74, ref.get("int_subent_type", 0)), (92, ref.get("int_gs_marker", 0))]
+            t += [(302, self.hx(o.get("h"))) for o in ref.get("int_xrefs") or []]
+        t.append((75, ref.get("has_last", 0)))
         if ref.get("has_last"):
             t += self.osnap((ref.get("last") or [{}])[0])
         return t
@@ -1821,27 +1826,104 @@ class _Importer:
         mat = [m.get("v", 0.0) for m in r.get("matrix") or []][:16]
         mat += [0.0] * (16 - len(mat))
         t += [(40 + k, math.degrees(v) if 50 <= 40 + k <= 55 else v) for k, v in enumerate(mat)]
-        t += [(62, _aci(r.get("color"))), (92, r.get("step_id", 0)), (347, self.hx(r.get("material"))), (100, "AcDbShPrimitive")]
+        t += _color_tags(62, r.get("color"), 421) + [(92, r.get("step_id", 0)), (347, self.hx(r.get("material"))), (100, "AcDbShPrimitive")]
         return t
 
     def o_acsh_box_class(self, r: dict) -> list:
         return self.sh_node(r) + [(100, "AcDbShBox"), (90, r.get("prim_major", 33)), (91, r.get("prim_minor", 329)), (40, r.get("length", 0.0)),
                                   (41, r.get("width", 0.0)), (42, r.get("height", 0.0))]
 
-    def o_acsh_extrusion_class(self, r: dict) -> list:
-        nbits, data = r.get("profile_data") or (0, b"")
+    def blob(self, r: dict, bits_key: str, data_key: str) -> list:
+        nbits, data = r.get(data_key) or (0, b"")
+        return [(90, nbits)] + [(310, ch) for ch in _chunks(bytes(data))]
+
+    def sweep(self, r: dict, final: str) -> list:
         t = self.sh_node(r) + [(100, "AcDbShSweepBase"), (90, r.get("sweep_major", 33)), (91, r.get("sweep_minor", 329)),
-                               (10, r.get("sweep_vector", (0, 0, 0))), (92, r.get("profile_type", 0)), (90, nbits)]
-        t += [(310, ch) for ch in _chunks(bytes(data))]
+                               (10, r.get("sweep_vector", (0, 0, 0))), (92, r.get("profile_type", 0))]
+        t += self.blob(r, "profile_bits", "profile_data")
         t.append((93, r.get("path_type", 0)))
+        if r.get("path_type"):
+            t += self.blob(r, "path_bits", "path_data")
         t += [(code, r.get(k, 0.0)) for k, code in (("draft_angle", 42), ("draft_start_distance", 43), ("draft_end_distance", 44),
                                                      ("twist_angle", 45), ("scale_factor", 48), ("align_angle", 49))]
         t += [(46, m.get("v", 0.0)) for m in r.get("sweep_matrix") or []] + [(47, m.get("v", 0.0)) for m in r.get("path_matrix") or []]
         t += [(290, r.get("solid", 1)), (70, r.get("sweep_alignment", 0)), (71, r.get("unknown_71", 0))]
         t += [(code, r.get(k, 0)) for k, code in zip(("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed"),
                                                      range(292, 297))]
-        t += [(11, r.get("reference_vector", (0, 0, 0))), (100, "AcDbShExtrusion")]
+        t += [(11, r.get("reference_vector", (0, 0, 0))), (100, final)]
         return t
+
+    def o_acsh_extrusion_class(self, r: dict) -> list:
+        return self.sweep(r, "AcDbShExtrusion")
+
+    def o_acsh_sweep_class(self, r: dict) -> list:
+        return self.sweep(r, "AcDbShSweep")
+
+    def sh_spec(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS
+
+        sub, spec = DXF_SPECS[r["_name"]]
+        return self.sh_node(r) + [(100, sub)] + self.spec(r, spec)
+
+    o_acsh_cylinder_class = o_acsh_cone_class = o_acsh_wedge_class = o_acsh_sphere_class = sh_spec
+    o_acsh_boolean_class = o_acsh_subent_material_class = sh_spec
+
+    def o_acsh_revolve_class(self, r: dict) -> list:
+        return self.sh_spec(r) + [(92, r.get("profile_type", 0))] + self.blob(r, "profile_bits", "profile_data")
+
+    def o_acsh_fillet_class(self, r: dict) -> list:
+        t = self.sh_spec(r)
+        for key, code, cnt in (("edges", 93, 92), ("radii", 41, 94), ("start_setbacks", 42, 95), ("end_setbacks", 43, 96)):
+            items = r.get(key) or []
+            t += [(cnt, len(items))] + [(code, it.get("v", 0)) for it in items]
+        return t
+
+    def o_acsh_loft_class(self, r: dict) -> list:
+        t = self.sh_spec(r)
+        for key, cnt in (("sections", 94), ("guides", 95)):
+            items = r.get(key) or []
+            t.append((cnt, len(items)))
+            for it in items:
+                t += [(92, it.get("type", 0))] + self.blob(it, "bits", "data")
+        t.append((93, r.get("path_type", 0)))
+        if r.get("path_type"):
+            t += self.blob(r, "path_bits", "path_data")
+        from app.interchange.dwgcodec.fromdoc import LOFT_TAIL
+
+        return t + self.spec(r, LOFT_TAIL)
+
+    def o_acsh_brep_class(self, r: dict) -> list:
+        t = self.sh_node(r) + [(100, "AcDbShBrep"), (290, r.get("acis_empty", 0)), (280, r.get("acis_unknown", 0)), (70, r.get("acis_version", 2))]
+        if r.get("acis_version", 2) == 1:
+            blocks = r.get("sat_blocks") or []
+            t += [(91, len(blocks))]
+            for b in blocks:
+                t += [(92, len(b))] + [(310, ch) for ch in _chunks(bytes(b))]
+            return t + [(93, r.get("acis_end", 0))]
+        data = bytes(r.get("sab") or b"")
+        return t + [(90, len(data))] + [(310, ch) for ch in _chunks(data)]
+
+    def o_sun(self, r: dict) -> list:
+        col = r.get("sun_color") or {}
+        t = [(100, "AcDbSun"), (90, r.get("class_version", 1)), (290, r.get("status", 0))] + _color_tags(63, col, 421)
+        t += [(40, r.get("intensity", 1.0)), (291, r.get("shadows", 1)), (91, r.get("julian_day", 0)), (92, int(r.get("msecs", 0)) // 1000),
+              (292, r.get("dst", 0)), (70, r.get("shadow_type", 0)), (71, r.get("shadow_map_size", 256)), (280, r.get("shadow_softness", 1))]
+        ms = int(r.get("msecs", 0)) % 1000
+        if ms:
+            t.append((93, ms))
+        return t
+
+    def o_renderglobal(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS
+
+        sub, spec = DXF_SPECS["RENDERGLOBAL"]
+        return [(100, sub)] + self.spec(r, spec)
+
+    def o_mentalrayrendersettings(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS, RENDER_SETTINGS
+
+        sub, spec = DXF_SPECS["MENTALRAYRENDERSETTINGS"]
+        return [(100, "AcDbRenderSettings")] + self.spec(r, RENDER_SETTINGS) + [(100, sub)] + self.spec(r, spec)
 
     def o_acad_evaluation_graph(self, r: dict) -> list:
         t = [(100, "AcDbEvalGraph"), (96, r.get("last_node", 0)), (97, r.get("last_edge", 0))]
@@ -1868,6 +1950,8 @@ class _Importer:
                 t.append((code, float(v or 0.0)))
             elif kind == "s":
                 t.append((code, str(v or "")))
+            elif kind == "p":
+                t.append((code, tuple(v or (0.0, 0.0, 0.0))))
             else:
                 t.append((code, int(v or 0)))
         return t
