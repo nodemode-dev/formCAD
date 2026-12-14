@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Tolerancing in Model notes · v0.56.0 (p10/pmi-panel.ts, styles/p10.css)
+
+The composite lower zone, its datums and the datum targets are fields of the existing note form, shown by kind. The form's reserved height grew to 500 px so that switching between kinds does not move the panel. Datum targets are typed as "kind size" separated by semicolons. A stack-up line that is only a note id, with an optional direction, is taken from that note. The stack-up result is a report box of fixed size.
+
 ## Presenting the building · v0.55.0 (p16/flythrough.ts, p16/model-panel.ts, p16/store.ts, styles/p16.css)
 
 Exploding storeys is a mesh query parameter, so the layer reloads the model once per slider step through the same path as the erection slider. Fly-through playback sets the camera without animation on each animation frame from a Catmull-Rom curve through the key positions and targets, with field of view and view height eased linearly. Recording draws each frame from the viewport's own canvas into a canvas of even size up to 1920 wide, encodes it with the storyboard encoder, and puts the camera back afterwards. The visualizer's result image replaces the content of a fixed-height box, so the dock does not move. The visualizer block sits in its own braces because the panel already has a report box of the same name.

@@ -29,7 +29,8 @@
 
 .xw-pmilist { min-height: 78px; max-height: 170px; }
 .xw-pmirow { grid-template-columns: minmax(0, 1fr) auto auto; cursor: pointer; }
-.xw-form { display: grid; gap: var(--space-1); align-content: start; min-height: 430px; }
+.xw-form { display: grid; gap: var(--space-1); align-content: start; min-height: 500px; }
+.xw-stack { width: 100%; min-height: 84px; resize: vertical; font-family: var(--font-mono, monospace); }
 .xw-form [hidden] { display: none; }
 .xw-num { text-align: right; font-family: var(--font-mono); }
 .xw-read output { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
