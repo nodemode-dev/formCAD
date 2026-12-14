@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Rebuilds setup/web-wheels (manifold3d and blake3 for Pyodide 0.29.5) from their unchanged PyPI sources.
+# Needs Python 3.13, uv, rustup and network access to PyPI, the Pyodide releases and the Emscripten SDK.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="${WORK:-$(mktemp -d)}"
+OUT="$ROOT/setup/web-wheels"
+uv venv -q -p 3.13 "$WORK/pb"
+VIRTUAL_ENV="$WORK/pb" uv pip install -q pyodide-build
+"$WORK/pb/bin/pyodide" xbuildenv install 0.29.5
+"$WORK/pb/bin/pyodide" xbuildenv install-emscripten
+EMS="$(ls -d "$HOME"/.cache/pyodide-build/.pyodide-xbuildenv-*/0.29.5/emsdk | head -1)/emsdk_env.sh"
+RUST="$("$WORK/pb/bin/pyodide" config get rust_toolchain)"
+rustup toolchain install "$RUST" --profile minimal -t wasm32-unknown-emscripten -c rust-src
+python3 -m pip download -q --no-deps --no-binary :all: -d "$WORK/src" manifold3d==3.5.4 blake3==1.0.11
+tar xzf "$WORK/src/manifold3d-3.5.4.tar.gz" -C "$WORK"
+tar xzf "$WORK/src/blake3-1.0.11.tar.gz" -C "$WORK"
+M="$WORK/manifold3d-3.5.4"
+# Build options only, no source changes: single-threaded, Python bindings kept under Emscripten, no JS bindings or stub generation.
+sed -i 's/-DMANIFOLD_PAR=ON/-DMANIFOLD_PAR=OFF/; s/"cmake.define.MANIFOLD_USE_BUILTIN_TBB" = "ON"/"cmake.define.MANIFOLD_USE_BUILTIN_TBB" = "OFF"/; s/"-DMANIFOLD_TEST=OFF"/"-DMANIFOLD_TEST=OFF", "-DMANIFOLD_JSBIND=OFF", "-DMANIFOLD_PYBIND_STUBGEN=OFF"/' "$M/pyproject.toml"
+sed -i 's/if(NOT EMSCRIPTEN AND MANIFOLD_PYBIND)/if(MANIFOLD_PYBIND)/' "$M/bindings/CMakeLists.txt"
+sed -i 's/^  set(MANIFOLD_PYBIND OFF)$/  set(MANIFOLD_PYBIND ${MANIFOLD_PYBIND})/' "$M/CMakeLists.txt"
+sed -i 's/set(MANIFOLD_PYBIND_STUBGEN ON)/set(MANIFOLD_PYBIND_STUBGEN OFF)/' "$M/cmake/manifoldDeps.cmake"
+mkdir -p "$OUT"
+( source "$EMS"; cd "$M"; CXXFLAGS="-Wno-c++11-narrowing" "$WORK/pb/bin/pyodide" build . -o "$OUT" )
+( source "$EMS"; cd "$WORK/blake3-1.0.11"; RUSTUP_TOOLCHAIN="$RUST" RUSTFLAGS="-Z emscripten-wasm-eh" CARGO_UNSTABLE_BUILD_STD="std,panic_abort" "$WORK/pb/bin/pyodide" build . -o "$OUT" )
+ls -la "$OUT"

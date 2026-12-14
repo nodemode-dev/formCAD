@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Browser build scripts and the MCP launcher · v0.46.0 (build_web.py, build_web_wheels, web-wheels/, mcp)
+
+`build_web.py` assembles `frontend/web-public/`: Pyodide's core from the pinned npm package, the package builds the engine needs (the dependency closure from `pyodide-lock.json`, names normalised because the lock mixes `_` and `-`) fetched from jsdelivr with their SHA-256 checked, the pure-Python wheels the Pyodide distribution lacks (ezdxf, scikit-fem) from PyPI as platform-independent wheels, the two built wheels in `web-wheels/`, the kernel's OCP.wasm wheel (pinned by SHA-256) and `engine.zip` with `backend/app` and `kernel/*.py`. Everything the tab loads is then served from the same site, so the running app contacts no other host. `build_web_wheels` records exactly how the two wheels were made: manifold3d single-threaded, with its Python bindings kept under Emscripten and no JavaScript bindings or stubs (build options only, the sources are unchanged), and blake3 with WebAssembly exceptions, which Pyodide 0.29 requires of Rust extensions. Pyodide 0.29.5 (Python 3.13) and not 314 because the only WebAssembly build of the kernel bindings targets it.
+
+`setup/mcp` used to stop when `backend/venv` was missing, so the stdio MCP tests failed whenever they were run from another environment. It now uses the `python3` on the path when there is no project venv and that interpreter has the engine's packages, and otherwise behaves as before.
+
 ## Grok Build in agents install · v0.34.0 (agents.py, ../formCAD)
 
 `./formCAD agents install` has a fifth target, `grok`, in `CLIENTS` beside claude, codex, cursor and antigravity, and is the default with the other four. Grok Build's user MCP file is `~/.grok/config.toml` (`$GROK_HOME/config.toml` when that is set, `%USERPROFILE%\.grok\config.toml` on Windows through `HOME` or `Path.home()`), one `[mcp_servers.<name>]` table per server, as the Grok Build user guide's MCP Servers page (Apache-2.0) says. The entry is `command` (the launcher), `args = ["mcp"]`, `startup_timeout_sec = 90`, `tool_timeout_sec = 1800`, the same timeouts Codex gets, and `enabled`.
