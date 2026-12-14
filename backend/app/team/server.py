@@ -28,6 +28,7 @@ class Push(BaseModel):
     base: int
     elements: dict[str, Optional[dict[str, Any]]] = {}
     storeys: Optional[list[dict[str, Any]]] = None
+    review: dict[str, Optional[dict[str, Any]]] = {}
     label: str = ""
 
 
@@ -40,9 +41,10 @@ class Project:
     def __init__(self, path: Path):
         self.path = path
         self.lock = threading.Condition()
-        self.data = {"rev": 0, "elements": {}, "storeys": None, "reservations": {}, "users": {}, "events": []}
+        self.data = {"rev": 0, "elements": {}, "storeys": None, "reservations": {}, "users": {}, "events": [], "review": {}}
         if path.is_file():
             self.data.update(json.loads(path.read_text(encoding="utf-8")))
+        self.data.setdefault("review", {})
 
     def save(self) -> None:
         tmp = self.path.with_suffix(".part")
@@ -93,7 +95,7 @@ def make_app(project: Project, token: str) -> FastAPI:
     def state() -> dict:
         with project.lock:
             d = project.data
-            return {"rev": d["rev"], "elements": d["elements"], "storeys": d["storeys"], "reservations": d["reservations"],
+            return {"rev": d["rev"], "elements": d["elements"], "storeys": d["storeys"], "reservations": d["reservations"], "review": d["review"],
                     "users": {k: {"name": v["name"], "seen": v["seen"]} for k, v in d["users"].items()}}
 
     @app.post("/push", dependencies=[Depends(auth)])
@@ -113,7 +115,12 @@ def make_app(project: Project, token: str) -> FastAPI:
                     d["elements"][i] = copy.deepcopy(e)
             if body.storeys is not None:
                 d["storeys"] = copy.deepcopy(body.storeys)
-            rev = project.event(body.uid, "edit", {"label": body.label[:40], "elements": body.elements, "storeys": body.storeys})
+            for k, v in list(body.review.items())[:5000]:
+                if v is None:
+                    d["review"].pop(k, None)
+                else:
+                    d["review"][k] = copy.deepcopy(v)
+            rev = project.event(body.uid, "edit", {"label": body.label[:40], "elements": body.elements, "storeys": body.storeys, "review": body.review})
             return {"rev": rev}
 
     @app.post("/reserve", dependencies=[Depends(auth)])

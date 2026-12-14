@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+import os
 import threading
 
 import httpx
@@ -73,6 +74,18 @@ def join(d, url: str, token: str, user: str) -> dict:
         seeded = False
     h["next"] = max(h["next"] if seeded else 1, j["index"] * ID_RANGE + 1)
     M.save(d, h)
+    from app.review import store as RS
+
+    if not st.get("review"):
+        mine = review_items(d)
+        if mine:
+            _call(url, "POST", "/push", {"uid": j["uid"], "base": st["rev"], "elements": {}, "storeys": None, "review": mine, "label": "first review copy"}, token=token)
+            st = _call(url, "GET", "/state", token=token)
+    else:
+        apply_review(d, st["review"], True)
+    R = RS.header(d)
+    R["next"] = max(int(R.get("next") or 1), j["index"] * ID_RANGE + 1)
+    RS.save(d, R)
     d.set_header(HEADER, {"url": url.rstrip("/"), "user": user, "uid": j["uid"], "rev": st["rev"]})
     return {"url": url, "user": user, "rev": st["rev"], "elements": len(st["elements"]), "seeded": seeded}
 
@@ -123,10 +136,94 @@ def after_edit(d, before, h: dict, label: str) -> None:
     storeys = h["storeys"] if h["storeys"] != before["storeys"] else None
     if not changed and storeys is None:
         return
-    out = _call(t["url"], "POST", "/push", {"uid": t["uid"], "base": t.get("rev", 0), "elements": changed, "storeys": storeys, "label": label})
-    t = dict(t)
-    t["rev"] = out["rev"]
-    d.set_header(HEADER, t)
+    _call(t["url"], "POST", "/push", {"uid": t["uid"], "base": t.get("rev", 0), "elements": changed, "storeys": storeys, "label": label})
+
+
+def review_items(d) -> dict:
+    from app.bim import store as B
+    from app.review import store as RS
+
+    R = RS.header(d)
+    out = {"mark:" + m["id"]: m for m in R["marks"]}
+    out.update({"punch:" + p["id"]: p for p in R["punch"]})
+    out.update({"set:" + sid: s for sid, s in R["sets"].items()})
+    if B.is_bim(d):
+        for t in (B.header(d).get("bcf") or {}).get("topics") or []:
+            out["topic:" + t["guid"]] = t
+    return out
+
+
+def review_snapshot(d):
+    if not link(d) or getattr(_local, "pulling", False):
+        return None
+    return copy.deepcopy(review_items(d))
+
+
+def review_after(d, before, label: str) -> None:
+    if before is None:
+        return
+    t = link(d)
+    now = review_items(d)
+    changed = {k: v for k, v in now.items() if before.get(k) != v}
+    changed.update({k: None for k in before if k not in now})
+    if not changed:
+        return
+    _call(t["url"], "POST", "/push", {"uid": t["uid"], "base": t.get("rev", 0), "elements": {}, "storeys": None, "review": changed, "label": label})
+
+
+def apply_review(d, items: dict, whole: bool = False) -> int:
+    from app.bim import store as B
+    from app.review import store as RS
+
+    if not items and not whole:
+        return 0
+    R = RS.header(d)
+    h = B.header(d) if (B.is_bim(d) or any(k.startswith("topic:") for k in items)) else None
+    if h is not None and not h.get("bcf"):
+        h["bcf"] = {"path": "", "version": "3.0", "topics": []}
+    lists = {"mark": (R["marks"], "id"), "punch": (R["punch"], "id")}
+    if whole:
+        R["marks"][:] = [v for k, v in items.items() if k.startswith("mark:") and v]
+        R["punch"][:] = [v for k, v in items.items() if k.startswith("punch:") and v]
+        R["sets"] = {k[4:]: copy.deepcopy(v) for k, v in items.items() if k.startswith("set:") and v}
+        R["order"] = [sid for sid in R["order"] if sid in R["sets"]] + [sid for sid in R["sets"] if sid not in R["order"]]
+        if h is not None:
+            h["bcf"]["topics"] = [v for k, v in items.items() if k.startswith("topic:") and v]
+    else:
+        for key, v in items.items():
+            kind, _, oid = key.partition(":")
+            if kind == "set":
+                if v is None:
+                    R["sets"].pop(oid, None)
+                    R["order"] = [x for x in R["order"] if x != oid]
+                else:
+                    local = (R["sets"].get(oid) or {}).get("path")
+                    R["sets"][oid] = copy.deepcopy(v)
+                    if local and os.path.isfile(local) and not os.path.isfile(v.get("path") or ""):
+                        R["sets"][oid]["path"] = local
+                    if oid not in R["order"]:
+                        R["order"].append(oid)
+                continue
+            if kind == "topic":
+                if h is None:
+                    continue
+                rows, idk = h["bcf"]["topics"], "guid"
+            elif kind in lists:
+                rows, idk = lists[kind]
+            else:
+                continue
+            at = next((i for i, x in enumerate(rows) if x.get(idk) == oid), None)
+            if v is None:
+                if at is not None:
+                    rows.pop(at)
+            elif at is None:
+                rows.append(copy.deepcopy(v))
+            else:
+                rows[at] = copy.deepcopy(v)
+    RS.save(d, R)
+    if h is not None:
+        B.save(d, h)
+    return len(items)
 
 
 def reserve(d, ids: list, on: bool) -> dict:
@@ -151,12 +248,14 @@ def pull(doc, wait: float = 0.0) -> dict:
         try:
             with doc.transaction("TEAMSYNC", undoable=False):
                 h = M.ensure(d)
+                rv, whole = {}, False
                 if not got.get("complete", True):
                     st = _call(t["url"], "GET", "/state")
                     h["elements"] = copy.deepcopy(st["elements"])
                     if st["storeys"]:
                         h["storeys"] = copy.deepcopy(st["storeys"])
                     applied = len(st["elements"])
+                    rv, whole = st.get("review") or {}, True
                 else:
                     for ev in theirs:
                         for i, e in (ev.get("elements") or {}).items():
@@ -167,7 +266,9 @@ def pull(doc, wait: float = 0.0) -> dict:
                             applied += 1
                         if ev.get("storeys"):
                             h["storeys"] = ev["storeys"]
+                        rv.update(ev.get("review") or {})
                 M.save(d, h)
+                applied += apply_review(d, rv, whole)
                 nt = dict(t)
                 nt["rev"] = got["rev"]
                 d.set_header(HEADER, nt)
