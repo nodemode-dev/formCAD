@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.51.0 · 2026-12-13
+
+Added
+
+- Terrain: breaklines kept exactly as triangle edges (crossing breaklines meet at a shared point; survey points on a breakline take its level), soft breaklines, outer and hide boundaries, and surface edits (add, delete, raise, lower or set points in an outline, add a breakline, set boundaries, swap an edge).
+- Grading: feature lines graded to daylight on the surface at cut and fill slopes, with cut and fill volumes; balancing a grading or a pad to a cut and fill target; pasting a grading into a finished-ground surface; the mass haul of a corridor; survey points with a name and code.
+- LandXML: breaklines, boundaries, survey points, grading feature lines and storm and sanitary pipe networks with inverts, in both directions.
+
+Fixed
+
+- Levels read from a surface now follow its triangles, so breaklines, holes and trimmed edges show in profiles, structures and volumes.
+- Editing anything in the BIM workspace no longer scrolls the side panels to the last panel.
+
 ## 0.50.0 · 2026-12-13
 
 Added
