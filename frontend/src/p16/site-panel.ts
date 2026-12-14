@@ -207,7 +207,21 @@ export function sitePanel(): DockPanel {
       }), 'primary')), xrep.el);
 
       const help = note(t('Coordinates are in millimetres in the project frame. The site shows in the 3D view as the Site model.'));
-      body.append(help.el, sb.root, ab.root, gb.root, nb.root, rb.root, xb.root);
+      const rd = section('Roads and drainage');
+      const rdRep = reportBox(3);
+      const rdAl = textField('Alignment id', '');
+      const rdSpeed = numberCtl('Design speed (km/h)', 80);
+      const rdRain = numberCtl('Rainfall intensity (mm/h)', 50);
+      const rdShow = (lines: string[], bad = false): void => rdRep.set(lines, bad);
+      rd.body.append(rdAl.el, rdSpeed.el, buttons(button('Check the alignment', () => void bim.siteCall<Json>('POST', `alignments/${encodeURIComponent(rdAl.get())}/check`, { speed: rdSpeed.get() ?? 80 }).then((r) => {
+        if (!r) return;
+        const issues = (r.issues ?? []) as Json[];
+        rdShow([`${t('Minimum radius')} ${r.min_radius_m} m`, ...(issues.length ? issues.slice(0, 2).map((i) => String(i.detail)) : [t('Radii, spirals and grades meet the design speed.')])], issues.length > 0);
+      }))), rdRain.el, buttons(button('Design the drainage network', () => void bim.siteCall<Json>('POST', 'network/design', { intensity: rdRain.get() ?? 50 }).then((r) => {
+        const rows = ((r?.result as Json | undefined)?.pipes ?? []) as Json[];
+        if (r) rdShow(rows.length ? rows.slice(-3).map((p) => `${p.pipe}: ${p.flow_l_s} l/s, ${p.diameter} mm at ${p.slope_percent} %, ${p.velocity_m_s} m/s`) : [t('No pipes to design.')]);
+      }))), rdRep.el);
+      body.append(help.el, sb.root, ab.root, gb.root, nb.root, rd.root, rb.root, xb.root);
 
       let sig = '';
       const paint = (): void => {

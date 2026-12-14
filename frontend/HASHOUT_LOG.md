@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Roads and drainage section · v0.48.0 (p16/site-panel.ts)
+
+A Site panel section built once with an alignment id, a design speed and a rainfall intensity, two buttons and a three-line report that is the only node that changes. Corridor regions, sections, equations, offsets and catchments are driven through `site_edit` and the routes; the panel covers the two checks a user runs most.
+
 ## Shape and grid tools · v0.47.0 (p16/model-panel.ts, p16/models-panel.ts)
 
 One new section in the Building model panel, built once; its only changing node is the two-line report. Actions use the picked element (`bim.pick` on model B) and go through `bim.build`, so each is one undoable building edit and the view refreshes from the revision like every other edit. The grid readout names free grids by kind. The BIM models panel's Selected model section gains Make editable, which reports how many elements were added and how many could not be made editable.
