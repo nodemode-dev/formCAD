@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.pmi import geo, store
+from app.pmi import geo, stackup, store
 from app.routers.part import _edit, _read
 from app.solid.work import SolidError
 
@@ -38,6 +38,35 @@ def listing(doc_id: str) -> dict:
         return {"items": [geo.describe(d, r) for r in recs[:geo.MAX_DRAWN]], "truncated": len(recs) > geo.MAX_DRAWN, "datums": store.datum_letters(d), "reports": reports_of(doc)}
 
     return _read(doc_id, lambda doc: wrap(lambda: run(doc)))
+
+
+class StackBody(BaseModel):
+    contributors: list[dict[str, Any]]
+    lower: float | None = None
+    upper: float | None = None
+    samples: int = 100000
+    seed: int = 1
+    save_as: str = ""
+
+
+@router.post("/{doc_id}/pmi/stackup")
+def stack_up(doc_id: str, body: StackBody) -> dict:
+    def run(doc):
+        d = doc.drawing
+        cs = stackup.contributors(d, body.contributors)
+        res = stackup.analyse(cs, body.lower, body.upper, body.samples, body.seed)
+        if body.save_as:
+            res["saved"] = stackup.save(d, body.save_as, {"contributors": body.contributors, "lower": body.lower, "upper": body.upper, "samples": body.samples, "seed": body.seed})["name"]
+        return res
+
+    if body.save_as:
+        return _edit(doc_id, "PMISTACKUP", lambda doc: wrap(lambda: run(doc)))
+    return _read(doc_id, lambda doc: wrap(lambda: run(doc)))
+
+
+@router.get("/{doc_id}/pmi/stackups")
+def stack_ups(doc_id: str) -> dict:
+    return _read(doc_id, lambda doc: {"stackups": stackup.saved(doc.drawing)})
 
 
 @router.post("/{doc_id}/pmi")

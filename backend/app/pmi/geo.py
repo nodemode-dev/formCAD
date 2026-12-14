@@ -146,10 +146,13 @@ def dim_label(rec, value):
 def tol_label(rec):
     zone = {"diameter": "⌀", "sphere": "S⌀"}.get(rec.get("zone"), "")
     mod = " " + rec["modifier"] if rec.get("modifier") else ""
-    frame = {"char": rec["char"], "tol": rec["tol"], "zone": rec["zone"], "modifier": rec["modifier"], "datums": list(rec.get("datums") or [])}
+    frame = {"char": rec["char"], "tol": rec["tol"], "zone": rec["zone"], "modifier": rec["modifier"], "datums": list(rec.get("datums") or []), "lower": rec.get("lower")}
     text = "%s %s%s%s" % (rec["char"].replace("_", " "), zone, fmt(rec["tol"]), mod)
     if rec.get("datums"):
         text += " | " + " | ".join(rec["datums"])
+    if rec.get("lower"):
+        low = rec["lower"]
+        text += " / %s%s%s" % ({"diameter": "⌀", "sphere": "S⌀"}.get(low.get("zone"), ""), fmt(low["tol"]), (" | " + " | ".join(low["datums"])) if low.get("datums") else "")
     if rec.get("text"):
         text += " " + rec["text"]
     return text, frame

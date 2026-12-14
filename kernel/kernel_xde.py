@@ -22,6 +22,7 @@ from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Iterator
 from OCP.XCAFDimTolObjects import (
     XCAFDimTolObjects_DatumObject,
+    XCAFDimTolObjects_DatumTargetType as TargetType,
     XCAFDimTolObjects_DimensionObject,
     XCAFDimTolObjects_DimensionType as DimType,
     XCAFDimTolObjects_GeomToleranceMatReqModif as MatMod,
@@ -315,6 +316,7 @@ def read_pmi(dim_tool, defs, body_of_def, report):
     dts = LabelSeq()
     dim_tool.GetDatumLabels(dts)
     datum_entries = {}
+    targets: dict = {}
     for lab in seq_list(dts):
         att = XCAFDoc_Datum.Set_s(lab)
         letter = ""
@@ -324,6 +326,21 @@ def read_pmi(dim_tool, defs, body_of_def, report):
             letter = ""
         letter = letter or att.GetIdentification().ToCString() or att.GetName().ToCString()
         datum_entries[entry_of(lab)] = letter
+        try:
+            dob = att.GetObject()
+            is_target = bool(dob.IsDatumTarget())
+        except Exception:
+            is_target = False
+        if is_target and letter:
+            size = []
+            if dob.HasDatumTargetParams():
+                size = [float(dob.GetDatumTargetLength())] + ([float(dob.GetDatumTargetWidth())] if dob.GetDatumTargetWidth() else [])
+            kind = enum_name(dob.GetDatumTargetType(), "DatumTargetType").lower()
+            tg = {"kind": kind if kind in ("point", "line", "circle", "rectangle", "area") else "point", "n": int(dob.GetDatumTargetNumber() or 0), "size": [v for v in size if v > 0]}
+            have = targets.setdefault(letter[:1].upper(), [])
+            if tg not in have:
+                have.append(tg)
+            continue
         shapes, other = LabelSeq(), LabelSeq()
         XCAFDoc_DimTolTool.GetRefShapeLabel_s(lab, shapes, other)
         refs, key = resolve(seq_list(shapes))
@@ -335,6 +352,9 @@ def read_pmi(dim_tool, defs, body_of_def, report):
             continue
         seen_datums.add(sig)
         items.append({"type": "datum", "def": key, "letter": letter[:1].upper(), "refs": refs, "refs2": []})
+    for it in items:
+        if it["type"] == "datum" and targets.get(it["letter"]):
+            it["targets"] = sorted(targets[it["letter"]], key=lambda t: t["n"])
     for lab in seq_list(tols):
         obj = XCAFDoc_GeomTolerance.Set_s(lab).GetObject()
         tname = enum_name(obj.GetType(), "GeomToleranceType")
@@ -363,7 +383,7 @@ def read_pmi(dim_tool, defs, body_of_def, report):
             letter = datum_entries.get(entry_of(dl)) or att.GetIdentification().ToCString()
             ranked.append((pos or 99, letter[:1].upper()))
         for _pos, letter in sorted(ranked):
-            if letter:
+            if letter and letter not in letters:
                 letters.append(letter)
         items.append({
             "type": "tolerance", "def": key, "char": char, "tol": float(obj.GetValue()),
@@ -506,6 +526,23 @@ def build_pmi(dim_tool, shape_tool, def_label, maps, items, report, key):
         XCAFDoc_Datum.Set_s(lab).SetObject(obj)
         datum_labels[it["letter"]] = lab
         report["written"].append(it["id"])
+        for tg in it.get("targets") or []:
+            tl = dim_tool.AddDatum()
+            to = XCAFDimTolObjects_DatumObject()
+            to.SetName(hstr(it["letter"]))
+            to.SetPosition(datum_positions.get(it["letter"], 1))
+            to.IsDatumTarget(True)
+            to.SetDatumTargetType(enum_of(TargetType, "XCAFDimTolObjects_DatumTargetType", tg["kind"].capitalize()))
+            to.SetDatumTargetNumber(int(tg["n"]))
+            size = tg.get("size") or []
+            if size:
+                to.SetDatumTargetLength(float(size[0]))
+            if len(size) > 1:
+                to.SetDatumTargetWidth(float(size[1]))
+            dim_tool.SetDatum(labels(subs), tl)
+            XCAFDoc_Datum.Set_s(tl).SetObject(to)
+        if it.get("targets"):
+            report["notes"].append({"id": it["id"], "reason": "%d datum targets written on the datum feature; their positions stay in FormCAD" % len(it["targets"])})
     for it in items:
         if it["type"] == "dimension":
             subs = [sub_label(r) for r in it["refs"]]
@@ -523,7 +560,7 @@ def build_pmi(dim_tool, shape_tool, def_label, maps, items, report, key):
             lab = dim_tool.AddDimension()
             obj = XCAFDimTolObjects_DimensionObject()
             obj.SetType(enum_of(DimType, "XCAFDimTolObjects_DimensionType", DIM_TYPES[it["dtype"]]))
-            obj.SetValue(float(it["value"]))
+            obj.SetValue(math.radians(float(it["value"])) if it["dtype"] == "angle" else float(it["value"]))
             if it.get("plus", 0) or it.get("minus", 0):
                 obj.SetUpperTolValue(float(it.get("plus", 0)))
                 obj.SetLowerTolValue(float(it.get("minus", 0)))
@@ -560,6 +597,22 @@ def build_pmi(dim_tool, shape_tool, def_label, maps, items, report, key):
             report["written"].append(it["id"])
             if missing:
                 report["notes"].append({"id": it["id"], "reason": "datum %s has no datum feature on this body and was left out of the frame" % ", ".join(missing)})
+            low = it.get("lower")
+            if low:
+                lab2 = dim_tool.AddGeomTolerance()
+                obj2 = XCAFDimTolObjects_GeomToleranceObject()
+                obj2.SetType(enum_of(TolType, "XCAFDimTolObjects_GeomToleranceType", TOL_TYPES[it["char"]]))
+                obj2.SetValue(float(low["tol"]))
+                obj2.SetTypeOfValue(enum_of(ZoneType, "XCAFDimTolObjects_GeomToleranceTypeValue", {"diameter": "Diameter", "sphere": "SphericalDiameter"}.get(low.get("zone"), "None")))
+                if low.get("modifier") in ("M", "L"):
+                    obj2.SetMaterialRequirementModifier(enum_of(MatMod, "XCAFDimTolObjects_GeomToleranceMatReqModif", low["modifier"]))
+                dim_tool.SetGeomTolerance(subs[0], lab2)
+                XCAFDoc_GeomTolerance.Set_s(lab2).SetObject(obj2)
+                for letter in low.get("datums") or []:
+                    dl = datum_labels.get(letter)
+                    if dl is not None:
+                        dim_tool.SetDatumToGeomTol(dl, lab2)
+                report["notes"].append({"id": it["id"], "reason": "a composite frame is written as two tolerances on the same feature, the lower one %g" % float(low["tol"])})
 
 
 def xde_write(p):
