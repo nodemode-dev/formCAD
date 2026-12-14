@@ -38,7 +38,7 @@ export const markState: MarkState = { hover: null, key: '', placed: [] };
 
 export const KIND_NAMES: Record<string, string> = {
   coincident: 'Coincident', collinear: 'Collinear', concentric: 'Concentric', fix: 'Fix', parallel: 'Parallel', perpendicular: 'Perpendicular',
-  horizontal: 'Horizontal', vertical: 'Vertical', tangent: 'Tangent', smooth: 'Smooth', symmetric: 'Symmetric', equal: 'Equal', midpoint: 'Midpoint',
+  horizontal: 'Horizontal', vertical: 'Vertical', tangent: 'Tangent', smooth: 'Smooth', symmetric: 'Symmetric', equal: 'Equal', midpoint: 'Midpoint', block: 'Block',
 };
 
 export function barOf(prims: ReadonlyArray<{ t: string }> | undefined): ConstraintBar | null {
@@ -216,6 +216,13 @@ function glyphIcon(ctx: CanvasRenderingContext2D, kind: string, cx: number, cy: 
       ctx.lineTo(cx - 2, cy + 2);
       ctx.lineTo(cx + 2, cy + 2);
       ctx.closePath();
+      break;
+    case 'block':
+      ctx.rect(cx - r, cy - r, r * 2, r * 2);
+      ctx.moveTo(cx - r, cy);
+      ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx, cy + r);
       break;
     case 'equal':
       ctx.moveTo(cx - r, cy - 2);
