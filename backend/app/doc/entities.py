@@ -515,6 +515,84 @@ class Unknown(Entity):
         out.update(copy.deepcopy(self.raw))
         return out
 
+    @classmethod
+    def from_dict(cls, data: dict):
+        if "type_name" in data and isinstance(data.get("raw"), dict):
+            return super().from_dict(data)
+        rest = {k: copy.deepcopy(v) for k, v in data.items() if k != "kind"}
+        ent = cls(**{k: v for k, v in rest.items() if k in BASE_FIELDS})
+        ent.type_name = str(data.get("kind") or "")
+        ent.raw = {k: v for k, v in rest.items() if k not in BASE_FIELDS}
+        return ent
+
+    def has_acis(self) -> bool:
+        return self.type_name in ("REGION", "3DSOLID", "BODY") and bool((self.raw or {}).get("acis"))
+
+    def acis_transform(self, m, c) -> None:
+        from app.interchange import acis
+
+        self.raw = {**self.raw, "acis": acis.transform_raw(self.raw["acis"], m, c)}
+
+    def move_by(self, d) -> None:
+        if not self.has_acis():
+            return
+        from app.interchange import acis
+
+        try:
+            self.acis_transform([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [d[0], d[1], d[2] if len(d) > 2 else 0.0])
+        except acis.AcisError:
+            pass
+
+    def apply_transform(self, xf) -> None:
+        from app.cmd import grips
+        from app.interchange import acis
+
+        if not self.has_acis():
+            raise grips.GripError(grips.DEGENERATE)
+        b = xf.base
+        bx, by = float(b[0]), float(b[1])
+        bz = float(b[2]) if len(b) > 2 else 0.0
+        if xf.mode == "rotate":
+            c, s = math.cos(xf.angle), math.sin(xf.angle)
+            m = [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]
+        elif xf.mode == "scale":
+            k = float(xf.k)
+            m = [[k, 0.0, 0.0], [0.0, k, 0.0], [0.0, 0.0, k]]
+        elif xf.mode == "mirror":
+            c, s = math.cos(2.0 * xf.angle), math.sin(2.0 * xf.angle)
+            m = [[c, s, 0.0], [s, -c, 0.0], [0.0, 0.0, 1.0]]
+        else:
+            raise grips.GripError(grips.DEGENERATE)
+        off = [(bx, by, bz)[i] - sum(m[i][j] * (bx, by, bz)[j] for j in range(3)) for i in range(3)]
+        try:
+            self.acis_transform(m, off)
+        except acis.AcisError as err:
+            raise grips.GripError(str(err))
+
+    def snap_modes(self) -> list:
+        if not self.has_acis():
+            return []
+        from app.display import acis_d
+
+        return acis_d.snaps_of(self)
+
+    def snap_points(self) -> list:
+        return [p for _m, p in self.snap_modes()]
+
+    def grip_points(self) -> list:
+        if not self.has_acis():
+            return []
+        from app.display import acis_d
+
+        c = acis_d.centre_of(self)
+        return [("center", c, "center")] if c is not None else []
+
+    def stretch_grip(self, gid, to) -> None:
+        g = self.grip_points()
+        if g:
+            p = g[0][1]
+            self.move_by([to[0] - p[0], to[1] - p[1], 0.0])
+
 
 BASE_FIELDS = tuple(f.name for f in fields(Entity))
 

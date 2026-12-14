@@ -101,7 +101,7 @@ def grips_of(e) -> list:
         from app.nurbs3d import grips as curve_grips
 
         out = curve_grips.points(e)
-    elif e.kind in ("assoc_array", "viewport"):
+    elif e.kind in ("assoc_array", "viewport", "unknown"):
         out = [_g(p, kind, gid) for gid, p, kind in e.grip_points()]
     elif e.kind in ("mleader", "leader", "table"):
         out = [_g(p, kind, gid) for gid, p, kind in annot_grips.points_of(e)]
@@ -282,7 +282,7 @@ def stretch(e, gid, to) -> None:
             curve_grips.stretch(e, gid, t)
         except FormError as err:
             raise GripError(str(err))
-    elif e.kind in ("assoc_array", "viewport"):
+    elif e.kind in ("assoc_array", "viewport", "unknown"):
         e.stretch_grip(gid, t)
     elif e.kind in ("mleader", "leader", "table"):
         annot_grips.stretch(e, gid, t)
