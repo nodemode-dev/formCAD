@@ -1,0 +1,107 @@
+{
+ "id": "haas",
+ "name": "Haas-style mill",
+ "version": 1,
+ "extension": ".nc",
+ "description": "Haas-style mill program: % framing, O number, G28 and G53 returns, G43 tool length, G81 G82 G83 G73 cycles with G98, G187 smoothing left out, six work offsets. Written from public descriptions of the dialect; check it on your machine before cutting.",
+ "caps": {
+  "arcs": true,
+  "helix": true,
+  "cycles": [
+   "drill",
+   "dwell",
+   "peck",
+   "chip"
+  ],
+  "cutter_comp": true,
+  "tool_length": true,
+  "tool_change": true,
+  "wcs": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "rotary": false,
+  "planes": true,
+  "line_numbers": false,
+  "feed_modal": true,
+  "laser": false
+ },
+ "number": {
+  "decimals": 3,
+  "arc_decimals": 4,
+  "trim": true
+ },
+ "axes": {
+  "x": "X",
+  "y": "Y",
+  "z": "Z",
+  "a": "A",
+  "b": "B",
+  "c": "C"
+ },
+ "wcs_codes": [
+  "G54",
+  "G55",
+  "G56",
+  "G57",
+  "G58",
+  "G59"
+ ],
+ "units_codes": {
+  "mm": "G21",
+  "in": "G20"
+ },
+ "templates": {
+  "header": [
+   "%",
+   "O00001 ({program})",
+   "[(Generated {date})]",
+   "G00 G17 G40 G49 G80 G90 {units_code}"
+  ],
+  "footer": [
+   "M05",
+   "M09",
+   "G53 G00 Z0.",
+   "G53 G00 Y0.",
+   "M30",
+   "%"
+  ],
+  "tool_change": [
+   "M05",
+   "G53 G00 Z0.",
+   "T{tool} M06",
+   "G43 H{h}"
+  ],
+  "spindle_cw": "S{rpm} M03",
+  "spindle_ccw": "S{rpm} M04",
+  "spindle_off": "M05",
+  "coolant_flood": "M08",
+  "coolant_mist": "M07",
+  "coolant_off": "M09",
+  "rapid": "G00 {pos}",
+  "feed": "G01 {pos}[ F{f}]",
+  "arc_cw": "G02 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
+  "arc_ccw": "G03 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
+  "dwell": "G4 P{seconds}",
+  "cycle_start": "G98",
+  "cycle_drill": "G81 X{x} Y{y} Z{z} R{r}[ F{f}]",
+  "cycle_dwell": "G82 X{x} Y{y} Z{z} R{r} P{p}[ F{f}]",
+  "cycle_peck": "G83 X{x} Y{y} Z{z} R{r} Q{q}[ F{f}]",
+  "cycle_chip": "G73 X{x} Y{y} Z{z} R{r} Q{q}[ F{f}]",
+  "cycle_cancel": "G80",
+  "wcs": "{code}",
+  "comp_left": "G41 D{d}",
+  "comp_right": "G42 D{d}",
+  "comp_off": "G40",
+  "comment": "({text})",
+  "stop_optional": "M1",
+  "stop_hard": "M0",
+  "plane_xy": "G17",
+  "plane_zx": "G18",
+  "plane_yz": "G19"
+ }
+}
