@@ -6,7 +6,10 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.building import detailing as DT
 from app.building import model as M
+from app.building import nc1 as NC
+from app.building import rebar as RB
 from app.building import steel as S
 from app.core.outputs import OutputRefused, checked
 from app.routers.building import FAILURES, _fail, edit, read
@@ -40,6 +43,16 @@ class PathBody(BaseModel):
 class Nc1Body(BaseModel):
     folder: str
     ids: list[str] = []
+
+
+class AutoBody(BaseModel):
+    rules: Optional[dict[str, Any]] = None
+
+
+class ViewBody(BaseModel):
+    path: str = ""
+    id: str = ""
+    piece: str = ""
 
 
 class TableBody(BaseModel):
@@ -167,22 +180,142 @@ def nc1(doc_id: str, body: Nc1Body) -> dict:
     def run(h, d):
         os.makedirs(folder, exist_ok=True)
         files = []
-        for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-            if body.ids and e["id"] not in body.ids:
-                continue
-            if e["kind"] in ("column", "beam") and e["profile"].get("name"):
-                txt = S.nc1(h, e, h["project"].get("name") or "FormCAD")
-            elif e["kind"] == "connection":
-                txt = S.nc1_plate(h, e, h["project"].get("name") or "FormCAD")
-            else:
-                continue
-            name = re.sub(r"[^A-Za-z0-9._-]", "_", e["id"]) + ".nc1"
-            path = checked(os.path.join(folder, name), (".nc1",))
+        for name, txt in NC.pieces(h, body.ids, h["project"].get("name") or "FormCAD"):
+            path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".nc1"), (".nc1",))
             with open(path, "w", encoding="ascii", errors="replace") as fh:
                 fh.write(txt)
             files.append(path)
         if not files:
             raise S.SteelError("No catalogue steel members or connections to write.")
+        return {"folder": folder, "files": files}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/place")
+def rebar_place(doc_id: str, body: Body) -> dict:
+    v = dict(body.model_extra or {})
+    host = str(v.pop("host", "") or "")
+    return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in RB.place(h, host, v)])
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/marks")
+def rebar_marks(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BREBARMARK", lambda h, d: RB.auto_marks(h, str((body.model_extra or {}).get("prefix") or "")))
+
+
+@router.get("/docs/{doc_id}/building/steel/rebar/rules")
+def rebar_rules(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: RB.rules(h))
+
+
+@router.put("/docs/{doc_id}/building/steel/rebar/rules")
+def rebar_set_rules(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BREBARRULES", lambda h, d: RB.set_rules(h, body.model_extra or {}))
+
+
+@router.get("/docs/{doc_id}/building/steel/rebar/checks")
+def rebar_checks(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: {"rules": RB.rule_check(h), "cover": RB.cover_check(h)})
+
+
+@router.post("/docs/{doc_id}/building/steel/cuts")
+def member_cuts(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        e = M.get(h, str(v.get("member") or ""))
+        if e["kind"] not in ("column", "beam"):
+            raise S.SteelError("Cuts go on a column or a beam.")
+        cur = [] if v.get("clear") else list(e.get("cuts") or [])
+        if isinstance(v.get("cuts"), list):
+            cur = v["cuts"]
+        if isinstance(v.get("add"), dict):
+            cur.append(v["add"])
+        e["cuts"] = DT.norm_cuts(cur)
+        return {"member": e["id"], "cuts": e["cuts"]}
+
+    return edit(doc_id, "BCUTS", run)
+
+
+@router.get("/steel/connection-types")
+def connection_types() -> dict:
+    return {"types": [{"id": t, "label": DT.LABELS[t], "members": 1 if t in DT.SINGLE else 2} for t in DT.TYPES], "cuts": list(DT.CUTS), "rules": DT.DEFAULT_RULES}
+
+
+@router.post("/docs/{doc_id}/building/steel/autopilot")
+def autopilot(doc_id: str, body: AutoBody) -> dict:
+    return edit(doc_id, "BAUTOCONNECT", lambda h, d: DT.autopilot(h, body.rules))
+
+
+@router.get("/docs/{doc_id}/building/steel/checks")
+def checks(doc_id: str) -> dict:
+    def run(h, d):
+        rows = DT.checks(h)
+        return {"rows": rows, "failing": sum(1 for r in rows if not r["ok"]), "connections": sum(1 for e in h["elements"].values() if e["kind"] == "connection")}
+
+    return read(doc_id, run)
+
+
+@router.get("/docs/{doc_id}/building/steel/connections/{cid}")
+def connection_parts(doc_id: str, cid: str) -> dict:
+    def run(h, d):
+        cn = M.get(h, cid)
+        if cn["kind"] != "connection":
+            raise S.SteelError("%s is not a connection." % cid)
+        P = DT.all_parts(h).get(cid) or DT.parts(h, cn)
+        plates = [{"name": p["name"], "size": "PL%g x %d x %d" % (p["t"], round(p["w"]), round(p["h"])), "holes": len(p["holes"]), "mass_kg": round(DT.plate_mass(p), 2), "shaped": bool(p["outline"])} for p in P["plates"]]
+        angles = [{"name": a["name"], "size": "L%gx%gx%g x %d" % (a["la"], a["lb"], a["t"], round(a["L"])), "holes": len(a["holes_a"]) + len(a["holes_b"])} for a in P["angles"]]
+        welds = [{"part": w["part"], "on": w["on"], "symbol": "%s a%g%s" % (w["kind"], w["a"], " both sides" if w["both"] else ""), "length_mm": round(w["length"])} for w in P["welds"]]
+        return {"id": cid, "type": cn["type"], "label": DT.LABELS[cn["type"]], "plates": plates, "angles": angles, "bolts": DT.bolt_list(h, cn), "welds": welds,
+                "holes": {k: len(v) for k, v in P["holes"].items()}, "trims": P["trims"]}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/nc1/view")
+def nc1_view(doc_id: str, body: ViewBody) -> dict:
+    if body.path:
+        p = os.path.abspath(os.path.expanduser(body.path.strip()))
+        _guard(p)
+        if not os.path.isfile(p) or os.path.getsize(p) > 4 << 20:
+            raise HTTPException(400, "Give an NC1 file of at most 4 MB.")
+        with open(p, encoding="latin-1") as fh:
+            txt = fh.read()
+        try:
+            parsed = NC.parse(txt)
+        except NC.Nc1Error as err:
+            raise HTTPException(400, str(err))
+        return {"svg": NC.svg(parsed), "summary": NC.summary(parsed), "source": p}
+
+    def run(h, d):
+        got = [t for n, t in NC.pieces(h, [body.id] if body.id else None, h["project"].get("name") or "FormCAD") if not body.piece or n == body.piece]
+        if not got:
+            raise S.SteelError("No NC1 piece for %s." % (body.piece or body.id or "the model"))
+        parsed = NC.parse(got[0])
+        return {"svg": NC.svg(parsed), "summary": NC.summary(parsed), "text": got[0], "pieces": len(got)}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/plates/dxf")
+def plates_dxf(doc_id: str, body: Nc1Body) -> dict:
+    folder = os.path.abspath(os.path.expanduser(body.folder.strip()))
+    if not body.folder.strip() or not os.path.isdir(os.path.dirname(folder) or "/"):
+        raise HTTPException(400, "Give a folder whose parent exists.")
+    _guard(folder)
+
+    def run(h, d):
+        os.makedirs(folder, exist_ok=True)
+        files = []
+        for cid, P in sorted(DT.all_parts(h).items()):
+            if body.ids and cid not in body.ids:
+                continue
+            for pl in P["plates"]:
+                path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", pl["name"]) + ".dxf"), (".dxf",))
+                files.append(NC.plate_dxf(pl, path))
+        if not files:
+            raise S.SteelError("No connection plates to write.")
         return {"folder": folder, "files": files}
 
     return read(doc_id, run)
