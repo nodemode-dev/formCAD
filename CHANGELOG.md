@@ -2,6 +2,16 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.55.0 · 2026-12-13
+
+Added
+
+- Assemblies: motion studies that drive several mates together over time, with the path, speed and acceleration of tracked points, overlaps found along the way, and a CSV table.
+- Surfaces: Rebuild Surface refits a surface with the control points and degree you give; Unroll Surface lays a surface flat, exactly when it is developable and with the least stretch otherwise.
+- Manufacture: helical boring, thread milling, edge chamfering and engraving; posts for Fanuc-style, Haas-style, Mach3 and Mach4, and Sinumerik-style controllers.
+- BIM: pull the storeys apart to see each floor, record fly-throughs through views you pick and save them as video, and send the view to an image service you name for a visualisation.
+- Agents: `formcad_motion_study`.
+
 ## 0.54.0 · 2026-12-13
 
 Added
