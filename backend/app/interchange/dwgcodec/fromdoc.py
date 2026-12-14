@@ -404,7 +404,14 @@ class _TableTags:
         c.upto(309, "FORMATTEDTABLEDATACELL_END")
         c.upto(1, "TABLECELL_BEGIN")
         e["style_id"] = int(c.w(90, 0))
-        e["geom_flag"] = 0
+        e["geom_flag"] = int(c.w(91, 0))
+        if e["geom_flag"]:
+            e.update(geom_unknown=int(c.w(91, 0)), geom_w=float(c.w(40, 0.0)), geom_h=float(c.w(41, 0.0)), geom_h_unknown=self.b.href(c.w(330, 0)),
+                     geom_data_flags=int(c.w(92, 0)))
+            if e["geom_data_flags"]:
+                e["geometry"] = [{"top_left": _p3(c.w(10, (0, 0, 0))), "center": _p3(c.w(11, (0, 0, 0))), "content_width": float(c.w(43, 0.0)),
+                                  "content_height": float(c.w(44, 0.0)), "width": float(c.w(45, 0.0)), "height": float(c.w(46, 0.0)),
+                                  "flags": int(c.w(95, 0))}]
         c.upto(309, "TABLECELL_END")
         return e
 
@@ -1084,6 +1091,18 @@ class Builder:
                          snap_rotation=_rad(d.get("snap_rotation", 0.0)), snap_base=_p2(d.get("snap_base", (0, 0))),
                          snap_spacing=_p2(d.get("snap_spacing", (0.5, 0.5))))
         rec["name"] = str(d.get("name", "*Active"))
+        rec.update(render_mode=int(d.get("render_mode", 0)), ucs_per_viewport=int(d.get("ucs_vp", 1)), ucs_origin=_p3(d.get("ucs_origin", (0, 0, 0))),
+                   ucs_x=_p3(d.get("ucs_xaxis", (1, 0, 0))), ucs_y=_p3(d.get("ucs_yaxis", (0, 1, 0))), ucs_elevation=float(d.get("elevation", 0.0)),
+                   ucs_ortho_type=int(d.get("ucs_ortho_type", 0)), grid_flags=int(d.get("unknown1", 3)), grid_major=int(d.get("major_grid_lines", 5)),
+                   use_default_lights=int(d.get("default_lighting_on", 1)), default_lighting_type=int(d.get("default_lighting_type", 1)),
+                   brightness=float(d.get("brightness", 0.0)), contrast=float(d.get("contrast", 0.0)))
+        if d.get("ambient_color_aci") is not None or d.get("ambient_true_color") is not None:
+            rec["ambient_color"] = TB.color(self.ver, int(d.get("ambient_color_aci", 7)), d.get("ambient_true_color"))
+        for key, attr in (("visual_style", "visual_style_handle"), ("background", "background_handle"), ("named_ucs", "ucs_handle"),
+                          ("base_ucs", "base_ucs_handle"), ("sun", "sun_handle")):
+            h = self.href(d.get(attr))
+            if h:
+                rec[key] = h
         return rec
 
     def t_appid(self, e) -> dict:
@@ -1421,6 +1440,11 @@ class Builder:
         r["lock_position"] = int(d.get("lock_position", 0))
         r["version"] = 0
         r["attr_type"] = 1
+        if self.ver < 2018 and not r["text"] and getattr(e, "has_embedded_mtext_entity", False):
+            try:
+                r["text"] = " ".join(e.virtual_mtext_entity().plain_text(split=True))
+            except Exception:
+                pass
         if self.ver >= 2018 and getattr(e, "has_embedded_mtext_entity", False):
             try:
                 m = e.virtual_mtext_entity()
@@ -2209,7 +2233,7 @@ class Builder:
                 continue
             v = t.value
             if kind == OB.XR_STR:
-                v = str(v)
+                v = _caret(v)
             elif kind == "bin":
                 v = bytes(v)[:255]
             elif kind == "p3":
@@ -2349,17 +2373,22 @@ class Builder:
         r["description"] = str(g("description", ""))
 
         def color(prefix, dflt_method=0):
-            m = int(g(prefix + "_color_method", dflt_method))
+            m = int(g(prefix + "_color_method", 1 if d.get(prefix + "_color_value") is not None else dflt_method))
             c = {"method": m, "factor": float(g(prefix + "_color_factor", 1.0))}
             if m == 1:
                 c["rgb"] = int(g(prefix + "_color_value", 0)) & 0xFFFFFFFF
             return [c]
 
         def mp(prefix):
-            src = int(g(prefix + "_map_source", 1))
+            src = int(g(prefix + "_map_source", 0 if prefix == "refraction" else 1))
+            attr = "reflexion_mapper_matrix" if prefix == "reflection" else prefix + "_mapper_matrix"
+            mat = getattr(o, attr, None)
+            vals = [float(x) for x in mat] if mat is not None else []
+            if len(vals) != 16:
+                vals = [1.0 if i % 5 == 0 else 0.0 for i in range(16)]
             m = {"blend": float(g(prefix + "_map_blend_factor", 1.0)), "projection": int(g(prefix + "_map_projection_method", 2)),
                  "tiling": int(g(prefix + "_map_tiling_method", 1)), "autotransform": int(g(prefix + "_map_auto_transform_method", 1)),
-                 "matrix": [{"v": 1.0 if i % 5 == 0 else 0.0} for i in range(16)], "source": src}
+                 "matrix": [{"v": v} for v in vals], "source": src}
             if src == 1:
                 m["filename"] = str(g(prefix + "_map_file_name", ""))
             return [m]
@@ -2376,12 +2405,12 @@ class Builder:
         r["bump_map"] = mp("bump")
         r["refraction_index"] = float(g("refraction_index", 1.0))
         r["refraction_map"] = mp("refraction")
-        r["color_bleed_scale"] = float(g("color_bleed_scale", 1.0))
-        r["indirect_bump_scale"] = float(g("indirect_dump_scale", 1.0))
-        r["reflectance_scale"] = float(g("reflectance_scale", 1.0))
-        r["mode"] = 0
+        r["color_bleed_scale"] = float(g("translucence", g("color_bleed_scale", 0.0)))
+        r["indirect_bump_scale"] = float(g("indirect_dump_scale", 0.0))
+        r["reflectance_scale"] = float(g("reflectivity", g("reflectance_scale", 0.0)))
+        r["mode"] = int(g("illumination_model", 0))
         r["channel_flags"] = int(g("channel_flags", 63))
-        r["illumination_model"] = int(g("illumination_model", 0))
+        r["illumination_model"] = 0
         return r
 
     def o_imagedef(self, o):
@@ -2423,13 +2452,14 @@ class Builder:
         while c.peek() == 331:
             objs.append({"h": self.href(c.get(331))})
         ref.update(objects=objs, subent_type=int(c.get(73, 0)), gs_marker=int(c.get(91, 0)))
-        dist = float(c.w(40, 0.0))
-        pt = _p3(c.w(10, (0, 0, 0)))
+        xrefs = []
+        while c.peek() == 301:
+            xrefs.append({"h": self.href(c.next())})
+        ref["xrefs"] = xrefs
+        ref["geom_param"] = float(c.w(40, 0.0))
+        ref["point"] = _p3(c.w(10, (0, 0, 0)))
         while c.peek() == 332:
             c.next()
-        ref.update(geom_param=0.0, point=(dist, pt[0], pt[1]), intersect=[])
-        if pt[2]:
-            self.g.skipped["DIMASSOC point z (not representable)"] += 1
         last = int(c.get(75, 0))
         ref["has_last"] = 1 if last else 0
         if last:
@@ -2667,11 +2697,7 @@ class Builder:
         return r
 
     def o_acsh_extrusion_class(self, o):
-        src = {"AC1015": 2000, "AC1018": 2004, "AC1021": 2007, "AC1024": 2010, "AC1027": 2013, "AC1032": 2018}.get(self.doc.dxfversion)
-        if src != self.ver:
-            self.g.skipped["ACSH_EXTRUSION_CLASS (profile bits are for another version)"] += 1
-            return None
-        r = self.obj("ACSH_EXTRUSION_CLASS", o)
+        r =self.obj("ACSH_EXTRUSION_CLASS", o)
         c = _Cur(o)
         self.sh_node(r, c)
         c.at("AcDbShSweepBase")
@@ -3117,6 +3143,8 @@ class Builder:
         r["internal"] = int(d.get("internal_use_only_flag", 0))
         props = self.vs_props(o)
         named = {k: d.get(src) for k, src in VS_NAMED.items() if d.get(src) is not None}
+        if "face_mono_color" not in named and d.get("color2") is not None:
+            named["face_mono_color"] = None
         if len(props) < 28:
             props = [list(p) for p in self.vs_template(desc)]
             for k, i in VS_INDEX.items():
@@ -3206,7 +3234,7 @@ class Builder:
         r = self.obj("SORTENTSTABLE", o)
         ents = []
         for eh, sh in o.table.items():
-            ents.append({"sort": {"code": 0, "ref": _hx(sh)}, "ent": {"code": 4, "ref": _hx(eh)}})
+            ents.append({"sort": int(_hx(sh)), "ent": {"code": 4, "ref": _hx(eh)}})
         r["entries"] = [x for x in ents if x["ent"]["ref"] in self.db_handles]
         r["block"] = {"code": 4, "ref": _hx(o.dxf.get("block_record_handle", "0"))}
         return r
