@@ -22,5 +22,15 @@ const T: Record<number, string> = {
   1985: "Barras en columnas (0 las calcula)",
   1988: "Columna arriostrada frente al desplazamiento lateral",
   1992: "Confinamiento de la columna",
+  2057: "Acero y refuerzo",
+  2059: "Columna",
+  2063: "Cara superior al inicio o altura de la columna (mm)",
+  2065: "Giro de la columna (grados)",
+  2077: "Viga a columna",
+  2091: "Elija una columna y una viga en la vista para rellenar sus identificadores, o escríbalos. Para una viga sobre otra viga, nombre primero la viga portante.",
+  2121: "Refuerzo",
+  2140: "Viga, columna, muro o zapata anfitrión",
+  2164: "Elija primero una columna o una viga.",
+  2181: "Bases de columnas",
 };
 export default T;

@@ -52,7 +52,7 @@ export function choiceLabel(mat: string, key: string, id: string | undefined, va
   return i ? keyed(`struct.choice.${mat}.${key}.${i}`, label) : t(label);
 }
 
-const fill = (key: string, v: Record<string, string>): string => t(key).replace(/\{([a-z0-9]+)\}/g, (m, k: string) => v[k] ?? m);
+export const fill = (key: string, v: Record<string, unknown>): string => t(key).replace(/\{([a-z0-9]+)\}/g, (m, k: string) => (v[k] === undefined || v[k] === null ? m : String(v[k])));
 
 export function barsText(s: string): string {
   const lay = /^(\d+) x ([\d.]+) mm in (\d+) layers \(([^)]*)\)$/.exec(s);

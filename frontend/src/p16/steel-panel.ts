@@ -9,6 +9,7 @@ import { analysisKind } from './structure-analysis';
 import { areaLoad } from './structure-loads';
 import { memberDesign } from './structure-design';
 import { shellResults } from './structure-shells';
+import { fill } from './structure-words';
 
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
 const JSONF: FileKind[] = [{ name: 'Analytical model', extensions: ['json'] }];
@@ -72,7 +73,7 @@ export function steelPanel(): DockPanel {
         void loadChecks();
       });
       const cwrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (cwrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Part', 'Check', 'mm', 'Need'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+      (cwrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Part', 'Checks', 'mm', 'Need'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
       const crows = keyedList<Json>(cwrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
         [r.connection, r.part, t(String(r.check)), r.value_mm, r.need_mm].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
@@ -109,7 +110,7 @@ export function steelPanel(): DockPanel {
       const fM = numberCtl('Design moment M (kNm)', 0);
       const srep = reportBox(2);
       const swrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (swrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Check', 'Demand', 'Resistance', 'Use'].map((x) => { const th = el('<th></th>'); setText(th, t(x)); return th; }));
+      (swrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Checks', 'Demand', 'Resistance', 'Utilisation'].map((x) => { const th = el('<th></th>'); setText(th, t(x)); return th; }));
       const srows = keyedList<Json>(swrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
         [r.connection, t(String(r.check)), `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
@@ -131,9 +132,9 @@ export function steelPanel(): DockPanel {
 
       const cu = section('Cuts and copes');
       const cmem = textField('Member', '');
-      const ckindc = selectCtl('Cut', [['cope', 'Cope'], ['notch', 'Notch the flange'], ['angle', 'Angled end'], ['bevel', 'Weld bevel']]);
+      const ckindc = selectCtl('Cut type', [['cope', 'Cope'], ['notch', 'Notch the flange'], ['angle', 'Angled end'], ['bevel', 'Weld bevel']]);
       const cend = selectCtl('End', [['start', 'Start'], ['end', 'End']]);
-      const cfl = selectCtl('Flange', [['top', 'Top'], ['bottom', 'Bottom'], ['both', 'Both (bevel)']]);
+      const cfl = selectCtl('Beam flange', [['top', 'Top'], ['bottom', 'Bottom'], ['both', 'Both (bevel)']]);
       const clen = numberCtl('Length (mm), or angle for an angled end or bevel', 100);
       const cdep = numberCtl('Depth (mm)', 30);
       const curep = reportBox(1);
@@ -313,11 +314,12 @@ export function steelPanel(): DockPanel {
         const sig = opts.map((c) => `${c.id}|${c.name}`).join(',');
         if (sel.dataset.sig !== sig) { const keep = sel.value; sel.dataset.sig = sig; sel.replaceChildren(...opts.map((c) => new Option(`${c.id} ${c.name}`, String(c.id)))); if (opts.some((c) => c.id === keep)) sel.value = keep; }
         const rid = sel.value || String(s.show || opts[opts.length - 1]?.id || '');
-        if (!rid || !solved[rid]) { arows([]); kindCtl.paint(null, ''); void shells.load(null, ''); void design.load(''); arep.set([`${((s.cases ?? []) as Json[]).length} ${t('load cases')}, ${((s.combos ?? []) as Json[]).length} ${t('combinations')}`]); return; }
+        if (!rid || !solved[rid]) { arows([]); kindCtl.paint(null, ''); void shells.load(null, ''); void design.load(''); arep.set([fill('{cases} load cases, {combos} combinations', { cases: ((s.cases ?? []) as Json[]).length, combos: ((s.combos ?? []) as Json[]).length })]); return; }
         const r = await scall('GET', `/results/${encodeURIComponent(rid)}?limit=12`);
         if (!r) return;
         arows((r.members ?? []) as Json[]);
-        arep.set([`${t('Vertical load')} ${r.vertical_load_kN} kN · ${t('reactions')} ${r.vertical_reactions_kN} kN`, `${t('Largest joint movement')} ${r.max_displacement_mm} mm · ${t('member sag is in the table as span over deflection')}`]);
+        arep.set([fill('Vertical load {load} kN · reactions {reactions} kN', { load: r.vertical_load_kN, reactions: r.vertical_reactions_kN }),
+          fill('Largest joint movement {d} mm · member sag is in the table as span over deflection', { d: r.max_displacement_mm })]);
         kindCtl.paint(r, rid);
         void shells.load(r, rid);
         await design.load(rid);
