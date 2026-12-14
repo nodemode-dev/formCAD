@@ -81,6 +81,7 @@ onShellMounted((ctx) => {
   const root = ctx.hosts.root;
   bimStage.mount(ctx.hosts.stage);
   const seen = new Set<string>();
+  let shown = '';
   const apply = (): void => {
     const ws = root.dataset.workspace;
     const id = String(docStore.activeId ?? '');
@@ -91,8 +92,11 @@ onShellMounted((ctx) => {
     }
     if (root.dataset.workspace === 'bim' && isB()) {
       void bimStage.show();
-      for (const p of PANELS) reveal(p);
-    } else if (bimStage.isOpen()) void bimStage.hide();
+      if (shown !== id) { shown = id; for (const p of PANELS) reveal(p); }
+    } else {
+      shown = '';
+      if (bimStage.isOpen()) void bimStage.hide();
+    }
   };
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
   docStore.onChange(() => { bim.switchDoc(); apply(); });

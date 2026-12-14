@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Terrain and grading section, panel reveal · v0.51.0 (p16/site-panel.ts, p16/register.ts)
+
+The Site panel gains a Terrain and grading section built once; the three-line report and the id field are the only nodes that change. One id field serves gradings, pads (ids starting with G) and corridors, so balancing a pad or a grading is the same button. `register.ts` used to reveal all sixteen BIM panels on every document change, and `dock.reveal` scrolls each into view, so any site or building edit jumped the dock to the last panel (Team) about a second later; panels are now revealed once per BIM document and workspace entry.
+
 ## Roads and drainage section · v0.48.0 (p16/site-panel.ts)
 
 A Site panel section built once with an alignment id, a design speed and a rainfall intensity, two buttons and a three-line report that is the only node that changes. Corridor regions, sections, equations, offsets and catchments are driven through `site_edit` and the routes; the panel covers the two checks a user runs most.
