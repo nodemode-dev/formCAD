@@ -468,4 +468,37 @@ def status(d, sketch=None, handles=None) -> dict:
             continue
         red.append(explain.item(d, net, r["id"]))
         red[-1]["duplicates"] = [explain.item(d, net, x["id"]) for x in r["duplicates"] if x["id"] < S.IMPLICIT_BASE]
-    return {"status": overall, "dof": rep.dof, "entities": {str(h): v for h, v in ents.items()}, "redundant": red, "conflicts": [explain.item(d, net, c["id"]) for c in rep.conflicts], "dangling": dangling, "constraints": len(net.recs), "ms": round(rep.ms, 3), "sketch": sketch or ""}
+    conflicts = [explain.item(d, net, c["id"]) for c in rep.conflicts]
+    return {"status": overall, "dof": rep.dof, "entities": {str(h): v for h, v in ents.items()}, "redundant": red, "conflicts": conflicts, "dangling": dangling, "constraints": len(net.recs), "ms": round(rep.ms, 3), "sketch": sketch or "",
+            "fixes": fixes(d, ents, red, conflicts, dangling)}
+
+
+FREE_HINTS = {
+    "line": "make it horizontal or vertical, give its length, and fix or dimension one end",
+    "lwpolyline": "dimension its segments and fix or dimension one corner",
+    "circle": "give its radius and fix or dimension its centre",
+    "arc": "give its radius and angle and fix or dimension its centre",
+    "ellipse": "give both axes and fix or dimension its centre",
+    "point": "fix it or dimension it to geometry that is already placed",
+    "spline": "fix or dimension its control points",
+}
+
+
+def fixes(d, ents: dict, red: list, conflicts: list, dangling: list) -> list:
+    out = []
+    for c in conflicts:
+        out.append({"kind": "conflict", "constraint": c["id"], "handles": c["handles"], "text": "Remove or change %s: it cannot hold together with the others." % (c["label"] or c["text"])})
+    for r in red:
+        out.append({"kind": "redundant", "constraint": r["id"], "handles": r["handles"], "text": "Remove %s, or make it a driven dimension: the others already fix it." % (r["label"] or r["text"])})
+    for cid in dangling:
+        out.append({"kind": "dangling", "constraint": cid, "handles": [], "text": "Delete constraint #%s: its geometry is gone." % cid})
+    for h, v in sorted(ents.items(), key=lambda kv: -kv[1]["dof"]):
+        if v["status"] not in ("under", "none") or v["dof"] <= 0:
+            continue
+        e = d.get(int(h))
+        kind = getattr(e, "kind", "") if e is not None else ""
+        hint = FREE_HINTS.get(kind, "add constraints or dimensions to it")
+        out.append({"kind": "under", "handles": [int(h)], "dof": v["dof"], "text": "%s %s can still move in %d way%s: %s." % (kind.capitalize() or "Entity", h, v["dof"], "" if v["dof"] == 1 else "s", hint)})
+        if len(out) >= 50:
+            break
+    return out

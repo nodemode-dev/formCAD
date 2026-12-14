@@ -248,6 +248,8 @@ def constraintinfer_exec(ctx, args):
 def constraintstatus(ctx):
     res = status_action(ctx, {"handles": list(ctx.doc.selection)})
     ctx.say("Degrees of freedom: %d, %s." % (res["dof"], res["status"]))
+    for fx in (res.get("fixes") or [])[:8]:
+        ctx.say(fx["text"])
     return
     yield
 
