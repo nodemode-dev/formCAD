@@ -236,6 +236,41 @@ def results(doc_id: str, rid: str, sort: str = "ratio", limit: int = 200) -> dic
     return _get(doc_id, run)
 
 
+class DesignBody(BaseModel):
+    members: dict[str, dict[str, float]] = {}
+    replace: bool = False
+
+
+@router.put("/docs/{doc_id}/structure/design")
+def design_settings(doc_id: str, body: DesignBody) -> dict:
+    def run(S, doc):
+        cur = {} if body.replace else dict((S.get("design") or {}).get("members") or {})
+        for mid, v in list(body.members.items())[:20000]:
+            bad = [k for k in v if k not in ("ky", "kz", "klt", "c1")]
+            if bad:
+                raise F.StructureError("A member's design settings are ky, kz, klt and c1, not %s." % ", ".join(bad))
+            if any(not 0.0 <= float(x) <= 10.0 for k, x in v.items() if k != "c1") or not 0.5 <= float(v.get("c1", 1.0)) <= 3.0:
+                raise F.StructureError("Buckling length factors are 0 to 10 (klt 0 means the member is held against lateral torsional buckling) and C1 is 0.5 to 3.")
+            cur[str(mid)] = {k: float(x) for k, x in v.items()}
+        S["design"] = {"members": cur}
+        return S["design"]
+
+    return _change(doc_id, "STRUCTDESIGN", run)
+
+
+@router.get("/docs/{doc_id}/structure/design/{rid}")
+def design_check(doc_id: str, rid: str, limit: int = 500) -> dict:
+    from app.structure import design
+
+    def run(S, doc):
+        out = design.run(bmodel.header(doc.drawing), S, rid)
+        out["members"] = out["members"][:max(1, min(limit, 20000))]
+        out["settings"] = (S.get("design") or {}).get("members") or {}
+        return out
+
+    return _get(doc_id, run)
+
+
 @router.get("/docs/{doc_id}/structure/members/{mid}")
 def member(doc_id: str, mid: str, case: str = "") -> dict:
     def run(S, doc):

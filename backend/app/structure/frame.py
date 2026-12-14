@@ -54,6 +54,11 @@ def material_of(S: dict, e: dict) -> tuple:
 
 def section(p: dict) -> dict:
     k = p.get("kind")
+    if k in ("channel", "tee", "angle") or p.get("t"):
+        from app.structure import design
+
+        P = design.props(p)
+        return {"A": float(P["A"]), "Iy": float(P["Iy"]), "Iz": float(P["Iz"]), "J": float(P["J"]), "d": p["d"], "w": p.get("w") or p["d"]}
     if k == "i":
         d, b, tw, tf = p["d"], p["w"], p.get("tw", 8.0), p.get("tf", 12.0)
         hw = d - 2 * tf
