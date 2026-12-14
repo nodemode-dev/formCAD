@@ -284,10 +284,10 @@ def _acis(c, r):
         if c.B(r, "has_point"):
             c.P3BD(r, "point")
         c.BL(r, "isolines")
-        c.B(r, "isolines_present")
+        iso = c.B(r, "isolines_present")
         for w in _each(c, r, "nwires", "wires", "BL"):
             _wire(c, w)
-        for s in _each(c, r, "nsilhouettes", "silhouettes", "BL"):
+        for s in (_each(c, r, "nsilhouettes", "silhouettes", "BL") if iso else ()):
             c.BL(s, "vp_id")
             c.P3BD(s, "target")
             c.P3BD(s, "direction")
@@ -299,7 +299,10 @@ def _acis(c, r):
         r2 = r.setdefault("acis2", {}) if c.reading else r["acis2"]
         _acis_data(c, r2)
     if c.ver >= 2007:
-        c.BL(r, "unknown_2007")
+        for m in _each(c, r, "nmaterials", "materials", "BL"):
+            c.BL(m, "index")
+            c.BL(m, "absref")
+            c.H(m, "handle", HARD_POINTER)
     if c.ver >= 2013:
         c.B(r, "guid_flag")
         c.BL(r, "guid1")
@@ -321,6 +324,20 @@ def solid3d(c, r):
         c.H(r, "history", HARD_OWNER)
 
 
+@codes("PLANESURFACE")
+def planesurface(c, r):
+    _acis(c, r)
+    c.BS(r, "u_isolines")
+    c.BS(r, "v_isolines")
+
+
+@codes("ACSH_BREP_CLASS")
+def acsh_brep(c, r):
+    O.sh_history_node(c, r)
+    c.B(r, "acis_empty")
+    _acis_data(c, r)
+
+
 @codes("PDFUNDERLAY", "DWFUNDERLAY", "DGNUNDERLAY")
 def underlay(c, r):
     c.P3BD(r, "extrusion")
@@ -335,7 +352,7 @@ def underlay(c, r):
     c.H(r, "definition")
 
 
-@codes("OLE2FRAME")
+@codes("OLE2FRAME", "OLEFRAME")
 def ole2frame(c, r):
     c.BS(r, "flags")
     if c.ver >= 2000:
@@ -344,6 +361,34 @@ def ole2frame(c, r):
     c.RAW(r, "data", n)
     if c.ver >= 2000:
         c.RC(r, "unknown")
+
+
+@codes("LIGHT")
+def light(c, r):
+    c.BL(r, "class_version")
+    c.T(r, "name")
+    c.BL(r, "light_type")
+    c.B(r, "status")
+    c.CMC(r, "lamp_color")
+    c.B(r, "plot_glyph")
+    c.BD(r, "intensity")
+    c.P3BD(r, "position")
+    c.P3BD(r, "target")
+    c.BL(r, "attenuation_type")
+    c.B(r, "use_limits")
+    c.BD(r, "limit_start")
+    c.BD(r, "limit_end")
+    c.BD(r, "hotspot")
+    c.BD(r, "falloff")
+    c.B(r, "cast_shadows")
+    c.BL(r, "shadow_type")
+    c.BS(r, "shadow_map_size")
+    c.RC(r, "shadow_softness")
+
+
+@codes("CAMERA")
+def camera(c, r):
+    c.H(r, "view", HARD_POINTER)
 
 
 @codes("PROXY_ENTITY")

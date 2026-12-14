@@ -637,3 +637,78 @@ def encode_classes(rec, ver, maint=0):
         data = w.getvalue()
     tail = rec.get("_tail")
     return _frame_write(data, ver, maint, SN_CLASSES, SN_CLASSES_END, rec.get("_hi"), tail if "_tail" in rec else None)
+
+
+DXF_INTS = ("LUNITS", "LUPREC", "AUNITS", "AUPREC", "ANGDIR", "PDMODE", "FILLMODE", "MIRRTEXT", "ATTMODE", "PLINEGEN", "SPLINESEGS",
+            "LIMCHECK", "PLIMCHECK", "PSLTSCALE", "TILEMODE", "ORTHOMODE", "QTEXTMODE", "REGENMODE", "USRTIMER", "SKPOLY", "SPLFRAME",
+            "WORLDVIEW", "VISRETAIN", "SURFU", "SURFV", "SURFTYPE", "SURFTAB1", "SURFTAB2", "SPLINETYPE", "SHADEDGE", "SHADEDIF",
+            "UNITMODE", "MAXACTVP", "ISOLINES", "CMLJUST", "TREEDEPTH", "USERI1", "USERI2", "USERI3", "USERI4", "USERI5", "ATTREQ",
+            "ATTDIA", "BLIPMODE", "DRAGMODE", "OSMODE", "COORDS", "PICKSTYLE", "DELOBJ", "DISPSILH", "PELLIPSE", "PROXYGRAPHICS",
+            "DIMASO", "DIMSHO", "DIMTOL", "DIMLIM", "DIMTIH", "DIMTOH", "DIMSE1", "DIMSE2", "DIMTAD", "DIMZIN", "DIMAZIN", "DIMALT",
+            "DIMALTD", "DIMTOFL", "DIMSAH", "DIMTIX", "DIMSOXD", "DIMSD1", "DIMSD2", "DIMTOLJ", "DIMJUST", "DIMUPT", "DIMTZIN",
+            "DIMALTZ", "DIMALTTZ", "DIMAUNIT", "DIMDEC", "DIMTDEC", "DIMALTU", "DIMALTTD", "DIMADEC", "DIMFRAC", "DIMLUNIT",
+            "DIMDSEP", "DIMTMOVE", "DIMATFIT", "INSUNITS")
+DXF_REALS = ("LTSCALE", "TEXTSIZE", "TRACEWID", "SKETCHINC", "FILLETRAD", "THICKNESS", "ANGBASE", "PDSIZE", "PLINEWID", "USERR1",
+             "USERR2", "USERR3", "USERR4", "USERR5", "CHAMFERA", "CHAMFERB", "CHAMFERC", "CHAMFERD", "FACETRES", "CMLSCALE",
+             "CELTSCALE", "ELEVATION", "PELEVATION", "PSVPSCALE", "DIMSCALE", "DIMASZ", "DIMEXO", "DIMDLI", "DIMEXE", "DIMRND",
+             "DIMDLE", "DIMTP", "DIMTM", "DIMTXT", "DIMCEN", "DIMTSZ", "DIMALTF", "DIMLFAC", "DIMTVP", "DIMTFAC", "DIMGAP",
+             "DIMALTRND")
+DXF_POINTS = ("INSBASE", "EXTMIN", "EXTMAX", "LIMMIN", "LIMMAX", "UCSORG", "UCSXDIR", "UCSYDIR", "PINSBASE", "PEXTMIN", "PEXTMAX",
+              "PLIMMIN", "PLIMMAX", "PUCSORG", "PUCSXDIR", "PUCSYDIR")
+DXF_TEXTS = ("MENUNAME", "DIMPOST", "DIMAPOST")
+DXF_NAMES = (("CLAYER", "LAYER"), ("TEXTSTYLE", "STYLE"), ("CELTYPE", "LTYPE"), ("DIMSTYLE", "DIMSTYLE"), ("CMLSTYLE", "MLINESTYLE"),
+             ("UCSNAME", "UCS"), ("PUCSNAME", "UCS"), ("DIMTXSTY", "STYLE"))
+DXF_COLORS = ("CECOLOR", "DIMCLRD", "DIMCLRE", "DIMCLRT")
+OLD_DIMUNIT = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 4, 7: 5, 8: 6}
+
+
+def _plain(v):
+    if isinstance(v, bool):
+        return int(v)
+    return v
+
+
+def dxf_values(rec, name_of=None) -> dict:
+    out = {}
+    for k in DXF_INTS:
+        v = rec.get(k)
+        if isinstance(v, (int, bool)):
+            out["$" + k] = int(v)
+    for k in DXF_REALS:
+        v = rec.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e20:
+            out["$" + k] = float(v)
+    for k in DXF_POINTS:
+        v = rec.get(k)
+        if isinstance(v, (tuple, list)) and len(v) in (2, 3) and all(isinstance(x, (int, float)) and abs(x) < 1e20 for x in v):
+            out["$" + k] = tuple(float(x) for x in v)
+    if "$EXTMIN" in out and "$EXTMAX" not in out or "$EXTMAX" in out and "$EXTMIN" not in out:
+        out.pop("$EXTMIN", None)
+        out.pop("$EXTMAX", None)
+    for k in DXF_TEXTS:
+        v = rec.get(k)
+        if isinstance(v, str):
+            out["$MENU" if k == "MENUNAME" else "$" + k] = v
+    for k in DXF_COLORS:
+        v = rec.get(k)
+        idx = v.get("index") if isinstance(v, dict) else v
+        rgb = v.get("rgb") if isinstance(v, dict) else None
+        if isinstance(rgb, int) and rgb >> 24 in (0xC0, 0xC1, 0xC3):
+            idx = {0xC0: 256, 0xC1: 0}.get(rgb >> 24, rgb & 0xFF)
+        elif isinstance(rgb, int) and rgb >> 24 == 0xC2 and not idx:
+            continue
+        if isinstance(idx, int) and 0 <= idx <= 257:
+            out["$" + k] = idx
+    if "DIMUNIT" in rec and "DIMLUNIT" not in rec and rec["DIMUNIT"] in OLD_DIMUNIT:
+        out["$DIMLUNIT"] = OLD_DIMUNIT[rec["DIMUNIT"]]
+    if "DIMFIT" in rec and "DIMATFIT" not in rec and isinstance(rec["DIMFIT"], int):
+        fit = rec["DIMFIT"]
+        out["$DIMATFIT"] = min(fit, 3)
+        out["$DIMTMOVE"] = {4: 1, 5: 2}.get(fit, 0)
+    if name_of is not None:
+        for k, table in DXF_NAMES:
+            if k in rec:
+                name = name_of(rec[k], table)
+                if name:
+                    out["$" + k] = name
+    return {k: _plain(v) for k, v in out.items()}

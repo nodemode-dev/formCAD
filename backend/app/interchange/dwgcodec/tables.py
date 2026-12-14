@@ -228,7 +228,7 @@ def view(c, r):
     c.H(r, "xref_block", HARD_PTR)
     if v >= 2007:
         _render_handles(c, r)
-    if v >= 2000:
+    if v >= 2000 and r["associated_ucs"]:
         c.H(r, "base_ucs", HARD_PTR)
         c.H(r, "named_ucs", HARD_PTR)
     if v >= 2007:

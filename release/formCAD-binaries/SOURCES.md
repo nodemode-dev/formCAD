@@ -35,6 +35,17 @@ Where the source of every LGPL part of a binary release lives. The pin of each u
 | --- | --- | --- | --- |
 | GNU LibreDWG 0.14 | GPL-3.0-or-later | `https://ftp.gnu.org/gnu/libredwg/libredwg-0.14.tar.xz` (SHA-256 `62ebb73b984f865960f20ed26619ea5f8789d5e3fd088fa40a2598384da81275`) | `dwg2dxf` and `dxf2dwg` only; the app's record `dwg-licence.json` names the same archive |
 
+## energyplus (tag `energyplus-<release>`)
+
+Nothing is built: the archives hold unmodified files of the official release archives, pinned by size and SHA-256 in `energyplus/energyplus-licence.json` and `tools/fcbin.py`.
+
+| Part | Licence | Source | Notes |
+| --- | --- | --- | --- |
+| EnergyPlus version 26.2.0 | EnergyPlus licence (BSD-3-Clause terms with a fourth clause on the EnergyPlus name), `licences/EnergyPlus-LICENSE.txt` | `https://github.com/NatLabRockies/EnergyPlus` at tag `v26.2.0` (commit `4bd7a1f26f`); binaries from the release assets of that tag | permissive, no source obligation; the repository was NREL/EnergyPlus before |
+| Python 3.12 runtime library (`libpython3.12`, `python312.dll`) | PSF-2.0, `PythonLicense.txt` of the official archive | `https://www.python.org/downloads/source/` | as built into the official EnergyPlus release |
+| GNU gettext 1.0, `libintl.8.dylib` (macOS archives only) | LGPL-2.1-or-later | `https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.gz` (SHA-256 `85d99b79c981a404874c02e0342176cf75c7698e2b51fe41031cf6526d974f1a`) | needed by the Python library; packed into `energyplus-source-<release>.tar.gz` on the release page |
+| Microsoft Visual C++ and Universal C runtime DLLs (Windows archive only) | Microsoft Visual Studio redistribution terms | not applicable | shipped by the EnergyPlus publishers in their official archive |
+
 ## Written offer
 
 `LGPL-OFFER.txt` is the written offer for the LGPL workers and `GPL-OFFER.txt` the one for the GPL programs. It is copied into each archive as part of `THIRD-PARTY-NOTICES.txt`, into the archive's `README.md`, and into the About dialog text of the app, and every copy names the release page that hosts the binary and the source.

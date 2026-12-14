@@ -77,18 +77,18 @@ def pids(values: list, count: int) -> np.ndarray:
 
 
 def collect(doc, since: int):
-    from app.display import acis_d
+    from app.display import acis_d, scene_objs_d
 
     d = doc.drawing
     if since <= 0:
-        picked = [e for e in d.ordered_entities() if e.kind in BODY_KINDS or acis_d.is_acis(e)]
+        picked = [e for e in d.ordered_entities() if e.kind in BODY_KINDS or acis_d.is_acis(e) or scene_objs_d.is_glyph(e)]
         removed = []
     else:
-        picked = [d.ents[h] for h, r in doc.ent_rev.items() if r > since and h in d.ents and (d.ents[h].kind in BODY_KINDS or acis_d.is_acis(d.ents[h]))]
+        picked = [d.ents[h] for h, r in doc.ent_rev.items() if r > since and h in d.ents and (d.ents[h].kind in BODY_KINDS or acis_d.is_acis(d.ents[h]) or scene_objs_d.is_glyph(d.ents[h]))]
         removed = [h for h, r in doc.removed_rev.items() if r > since and h not in d.ents]
     rows = []
     for e in picked:
-        ent = acis_d.as_body(e) if acis_d.is_acis(e) else copy.copy(e)
+        ent = acis_d.as_body(e) if acis_d.is_acis(e) else scene_objs_d.as_body(e) if scene_objs_d.is_glyph(e) else copy.copy(e)
         rows.append({"ent": ent, "visible": bool(d.visible(e)), "colour": colour_word(d, ent), "layer": e.layer})
     return rows, removed, doc.rev, work.mm(d)
 

@@ -7,6 +7,7 @@ import ezdxf
 from ezdxf.document import Drawing as DxfDoc
 from ezdxf.math import Vec2, Vec3
 
+from app.doc import scene_objs
 from app.interchange import dxfcommon as C
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
@@ -1182,6 +1183,8 @@ class Writer:
             if e.raw.get("acis") and not self.put_acis(ent, e):
                 self.r.drop(e.type_name)
                 return
+            if e.type_name in scene_objs.TYPES:
+                self.put_scene(ent, e)
             for g in groups[1:]:
                 kind = str(g[0][1])
                 sub = load(g)
@@ -1201,6 +1204,36 @@ class Writer:
             self.r.drop(e.type_name or "unknown")
             self.r.warn("An unknown %s object was not kept: %s" % (e.type_name, err))
 
+    def put_scene(self, ent, e) -> None:
+        try:
+            ent.dxf.layer = str(e.layer or "0")
+            if isinstance(e.color, str) and e.color.startswith("#"):
+                ent.dxf.true_color = int(e.color[1:], 16)
+            elif isinstance(e.color, int):
+                ent.dxf.color = e.color
+                ent.dxf.discard("true_color")
+        except Exception:
+            pass
+        if e.type_name != "CAMERA":
+            return
+        cam = (e.raw or {}).get("camera") or {}
+        name = str(cam.get("view") or "") or "Camera%X" % int(e.handle or 0)
+        try:
+            v = self.doc.views.get(name) if name in self.doc.views else self.doc.views.new(name)
+            c = scene_objs.camera_of(e.raw)
+            v.dxf.target = tuple(c["target"])
+            v.dxf.direction = tuple(c["direction"])
+            v.dxf.focal_length = c["lens"]
+            if not cam.get("view"):
+                v.dxf.height = c["height"]
+                v.dxf.width = c["width"]
+            if cam.get("plottable") and v.dxf.is_supported("camera_plottable"):
+                v.dxf.camera_plottable = 1
+            ent.dxf.view_handle = v.dxf.handle
+        except Exception as err:
+            ent.dxf.view_handle = "0"
+            self.r.warn("The view of a camera was not written: %s" % err)
+
     def put_acis(self, ent, e) -> bool:
         import base64
 
@@ -1214,7 +1247,7 @@ class Writer:
                 if binary:
                     ent.sab = raw
                 else:
-                    ent.sat = acis.to_sat(raw)
+                    ent.sat = [str(x).replace("\t", " ") for x in acis.to_sat(raw)]
                     self.r.convert("ACIS binary data to text")
             elif data.get("sat"):
                 lines = str(data["sat"]).split("\n")
@@ -1222,7 +1255,7 @@ class Writer:
                     ent.sab = acis.to_sab(lines)
                     self.r.convert("ACIS text data to binary")
                 else:
-                    ent.sat = lines
+                    ent.sat = [x.replace("\t", " ") for x in lines]
             else:
                 return False
         except Exception as err:

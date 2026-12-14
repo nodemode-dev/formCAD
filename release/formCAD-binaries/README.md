@@ -8,12 +8,13 @@ Binary releases of the worker programs that FormCAD downloads on first use: two 
 | `formcad-mesher` | Netgen 6.2.2608 and the OpenCascade build in netgen-occt (LGPL-2.1) | `mesher-<release>` | `mesher-lgpl-<release>-<triple>.tar.gz` |
 | `formcad-bim` | IfcOpenShell 0.9.0 with ifctester, bcf-client, ifcdiff, ifcclash and ifccsv (GPL-3.0-or-later as a whole) | `bim-<release>` | `bim-gpl-<release>-<triple>.tar.gz` |
 | `formcad-dwg-tools` | GNU LibreDWG 0.14, `dwg2dxf` and `dxf2dwg` (GPL-3.0-or-later) | `dwg-<release>` | `dwg-gpl-<release>-<triple>.tar.gz` |
+| `energyplus` | EnergyPlus version 26.2.0, unmodified files of its official release archives (EnergyPlus licence, BSD-3-Clause terms with a name clause); see [EnergyPlus](#energyplus) | `energyplus-<release>` | `energyplus-<release>-<triple>.tar.gz` |
 
 The GPL programs are never linked by FormCAD: the app starts them as separate processes and talks to them over standard input and output, the same way it talks to the LGPL workers. Their archives carry `GPL-OFFER.txt` in place of `LGPL-OFFER.txt`.
 
 Triples: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`. A published tag is never replaced; a rebuild gets a new number such as `8.0.1-2`.
 
-The tags `occt-<release>`, `mesher-<release>`, `bim-<release>` and `dwg-<release>` are formCAD's. The ffmpeg builds of formcut use `ffmpeg-<release>`, so the prefixes never collide and a release of one app never touches another's.
+The tags `occt-<release>`, `mesher-<release>`, `bim-<release>`, `dwg-<release>` and `energyplus-<release>` are formCAD's. The ffmpeg builds of formcut use `ffmpeg-<release>`, so the prefixes never collide and a release of one app never touches another's.
 
 ## Layout
 
@@ -24,6 +25,8 @@ The paths below are relative to `formcad/`.
 | `records/` | `occt-licence.json`, `mesher-licence.json`, `bim-licence.json`, `dwg-licence.json` (schema 2, empty until a release is recorded) and `SCHEMA.md` |
 | `licences/` | `LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`, copied unedited from the upstream files |
 | `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts |
+| `energyplus/` | the EnergyPlus set: its record `energyplus-licence.json` (filled in) and its `THIRD-PARTY-NOTICES` and `README` templates |
+| `licences/EnergyPlus-LICENSE.txt` | the EnergyPlus licence, copied unedited from `LICENSE.txt` of the EnergyPlus repository at tag `v26.2.0` |
 | `LGPL-OFFER.txt`, `GPL-OFFER.txt`, `SOURCES.md` | the written offers of source, and where each source lives |
 | `tools/` | `stage_notices.py`, `update_record.py`, `pack_release.py`, `merge_records.py`, `preflight.py` (standard library only, Python 3.12) |
 | `../.github/workflows/formcad-preflight.yml` | record checks, including equality with the copies inside the app; it runs only when `formcad/**` or the workflow itself changes, and it checks out `nodemode-dev/formCAD` to compare, which needs read access to that repository; the FormCAD mirror keeps it at `release/formCAD-binaries/.github/workflows/preflight.yml` |
@@ -53,6 +56,38 @@ python3 formcad/tools/preflight.py --records formcad/records --app-data path/to/
 ```
 
 The tools find the licences, templates and records beside themselves, so they work from any directory.
+
+## EnergyPlus
+
+FormCAD's energy study runs EnergyPlus, which FormCAD never carries in its installer. FormCAD first looks for an EnergyPlus already on the computer; when there is none, its Perform panel offers to install EnergyPlus version 26.2.0 from the release `energyplus-<release>` here. It downloads the archive for its platform, checks every file against the record it ships (`backend/app/data/energyplus-licence.json`), refuses the whole archive if one file differs, and runs `energyplus` as a separate program from its tools folder.
+
+Nothing is built for this set. Each archive holds unmodified files of the official EnergyPlus release archive of its platform, chosen so the simulation runs: the program, its libraries, `Energy+.idd`, `Energy+.schema.epJSON`, `ExpandObjects`, `PostProcess/ReadVarsESO`, the official `LICENSE.txt` and `PythonLicense.txt`, and the sample weather files of `WeatherData/`; the examples, documentation, graphical launchers and the Python plug-in library are left out. `EnergyPlus-LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and `README.md` are added, and on macOS `LGPL-2.1.txt` for libintl. The official archives are pinned by name, size and SHA-256 in the record's `source.upstream` and in `tools/fcbin.py` (`REPACKS`):
+
+| Triple | Official archive (tag `v26.2.0` of NatLabRockies/EnergyPlus) |
+| --- | --- |
+| `aarch64-apple-darwin` | `EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS14.0-arm64.tar.gz` |
+| `x86_64-apple-darwin` | `EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS13.3-x86_64.tar.gz` |
+| `x86_64-unknown-linux-gnu` | `EnergyPlus-26.2.0-4bd7a1f26f-Linux-Ubuntu24.04-x86_64.tar.gz` (glibc 2.39 and libX11 needed) |
+| `x86_64-pc-windows-msvc` | `EnergyPlus-26.2.0-4bd7a1f26f-Windows-x86_64.zip` |
+
+Licence: the EnergyPlus licence is BSD-3-Clause in its first three clauses. Its fourth clause asks that a copy distributed without changes be called "EnergyPlus version X", and that the EnergyPlus name not be used to name or promote another product without the written consent of the U.S. Department of Energy, so every text here and in FormCAD calls it "EnergyPlus version 26.2.0". Binary redistribution keeps the copyright notice and the licence (`EnergyPlus-LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`). The macOS archives carry libintl of GNU gettext 1.0 (LGPL-2.1-or-later), which the official Python library needs; its source is the release asset `energyplus-source-<release>.tar.gz`.
+
+Making the release, from the repository root (the official archives download from GitHub, about 900 MB in all):
+
+```
+for t in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+  python3 formcad/tools/update_record.py --kind energyplus --record formcad/energyplus/energyplus-licence.json \
+    --triple $t --release 26.2.0 --stage stage/energyplus-26.2.0-$t --fetch downloads
+done
+python3 formcad/tools/pack_release.py pack --kind energyplus --record formcad/energyplus/energyplus-licence.json \
+  --out dist --stage-root stage --records-dir formcad/energyplus --fetch-sources
+python3 formcad/tools/pack_release.py check --kind energyplus --record formcad/energyplus/energyplus-licence.json --out dist
+python3 formcad/tools/pack_release.py app-record --kind energyplus --record formcad/energyplus/energyplus-licence.json \
+  --out path/to/formCAD/backend/app/data/energyplus-licence.json
+gh release create energyplus-26.2.0 dist/* --title "EnergyPlus version 26.2.0 for FormCAD" --notes-file dist/RELEASE_NOTES.md
+```
+
+`update_record.py` refuses an official archive whose size or SHA-256 differs from its pin, and fills a pin that is still empty. The stage folders must be empty or absent. The files of the archives are pinned, not the archives, so packing again gives archives FormCAD accepts. A newer EnergyPlus gets new pins in `REPACKS` and a new tag; a published tag is never replaced.
 
 ## Licence
 

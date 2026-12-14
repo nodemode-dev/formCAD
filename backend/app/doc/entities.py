@@ -502,6 +502,10 @@ class Unknown(Entity):
     raw: dict = field(default_factory=dict)
 
     def bounds(self):
+        if self.type_name in ("LIGHT", "CAMERA", "OLE2FRAME", "OLEFRAME"):
+            from app.display import scene_objs_d
+
+            return scene_objs_d.bounds_of(self)
         if self.type_name not in ("REGION", "3DSOLID", "BODY"):
             return None
         from app.display import acis_d

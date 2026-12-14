@@ -12,7 +12,7 @@ HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
 def check_record(kind_name, path, problems):
-    kind = fcbin.KINDS[kind_name]
+    kind = fcbin.spec_of(kind_name)
     record = fcbin.load(path)
     for key in ("schema", "program", "release", "licence", "documents", "source", "targets"):
         if key not in record:
@@ -41,8 +41,14 @@ def check_record(kind_name, path, problems):
             if doc not in names:
                 problems.append(f"{path.name}/{triple}: notice {doc} is not in the file list")
     for item in record.get("source", {}).get("upstream", []):
-        if record.get("targets") and item.get("url", "").endswith(".tar.gz") and not item.get("sha256"):
+        if record.get("targets") and (item.get("url", "").endswith(".tar.gz") or item.get("role") == "binary") and not item.get("sha256"):
             problems.append(f"{path.name}: upstream {item['name']} has no pinned sha256")
+    if "keep" in kind:
+        for triple, target in record.get("targets", {}).items():
+            for entry in target.get("files", []):
+                link = entry.get("link")
+                if link and ("/" in link or link not in {e["path"] for e in target["files"]}):
+                    problems.append(f"{path.name}/{triple}: {entry['path']} links outside the listed files")
     return record
 
 
@@ -64,11 +70,17 @@ def main():
     ap.add_argument("--records", default=str(HERE / "records"))
     ap.add_argument("--app-data", help="backend/app/data of the FormCAD repository")
     ap.add_argument("--published", action="store_true", help="records must be filled in (release set, targets present)")
-    ap.add_argument("--kind", choices=list(fcbin.KINDS), help="with --published, only this program's record must be filled in")
+    ap.add_argument("--kind", choices=fcbin.all_kinds(), help="with --published, only this program's record must be filled in")
     args = ap.parse_args()
     problems = []
-    for kind_name, kind in fcbin.KINDS.items():
-        path = Path(args.records) / kind["record"]
+    for kind_name in fcbin.all_kinds():
+        spec = fcbin.spec_of(kind_name)
+        path = Path(args.records) / spec["record"]
+        if kind_name in fcbin.REPACKS and not path.is_file():
+            if Path(args.records).resolve() == (HERE / "records").resolve():
+                path = HERE / spec["home"] / spec["record"]
+            if not path.is_file() and args.kind != kind_name:
+                continue
         record = check_record(kind_name, path, problems)
         if args.published and args.kind in (None, kind_name) and not (record.get("release") and record.get("targets")):
             problems.append(f"{path.name}: not filled in")

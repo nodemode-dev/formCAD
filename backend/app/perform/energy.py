@@ -17,6 +17,11 @@ def _search() -> list:
     env = os.environ.get("FORMCAD_ENERGYPLUS")
     if env:
         out.append(env)
+    from app.perform import energy_tools
+
+    own = energy_tools.installed()
+    if own:
+        out.append(own["path"])
     w = shutil.which("energyplus")
     if w:
         out.append(w)

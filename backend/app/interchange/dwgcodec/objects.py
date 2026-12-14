@@ -32,7 +32,7 @@ def _tc(c, rec, name):
 @codes("DICTIONARY")
 def dictionary(c, r, wdflt=False):
     n = _count(c,r, "n", "BL", "entries")
-    if c.ver < 2000 and not wdflt:
+    if c.ver == 14 and not wdflt:
         r.setdefault("r14_unknown", 0)
         c.RC(r, "r14_unknown")
     if c.ver >= 2000 or wdflt:
@@ -991,6 +991,9 @@ def assoc_pers_subent_manager(c, r):
     c.B(r, "flag")
 
 
+OSNAP_INTERSECT = (6, 11)
+
+
 def osnap_ref(c, r):
     c.T(r, "class_name")
     c.RC(r, "osnap_type")
@@ -1002,6 +1005,13 @@ def osnap_ref(c, r):
     _hlist(c, r, "nxref", "xrefs", "h", 4)
     c.BD(r, "geom_param")
     c.P3BD(r, "point")
+    if r["osnap_type"] in OSNAP_INTERSECT:
+        _count(c, r, "nint", "BL", "int_objects")
+        _hlist(c, r, "nint", "int_objects", "h", 4)
+        c.BL(r, "int_subent_type")
+        c.BL(r, "int_gs_marker")
+        _count(c, r, "nint_xref", "BS", "int_xrefs")
+        _hlist(c, r, "nint_xref", "int_xrefs", "h", 4)
     c.B(r, "has_last")
     if r["has_last"]:
         osnap_ref(c, c.item(r, "last", 0))
@@ -1066,13 +1076,27 @@ def acsh_box(c, r):
     c.BD(r, "height")
 
 
-def _bitblob(c, r, size_key, data_key):
+def _bitblob(c, r, size_key, data_key, kind=0):
+    if kind in ACIS_KINDS:
+        if c.reading:
+            from app.interchange.dwgcodec.ents_other import _acis_data
+
+            start = c.m.pos
+            if c.m.b():
+                raise ValueError("empty ACIS profile")
+            _acis_data(c, {})
+            n = c.m.pos - start
+            c.m.pos = start
+            r[size_key] = n
+        c.RAWBITS(r, data_key, r[data_key][0] if not c.reading else r[size_key])
+        return
     if not c.reading:
         r[size_key] = r[data_key][0]
     n = c.BL(r, size_key)
     c.RAWBITS(r, data_key, n)
 
 
+ACIS_KINDS = (15, 16, 37, 38, 39)
 SWEEP_BD = ("draft_angle", "draft_start_distance", "draft_end_distance", "twist_angle", "scale_factor", "align_angle")
 SWEEP_FLAGS = ("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed")
 
@@ -1086,23 +1110,156 @@ def sh_sweep_base(c, r):
     c.B(r, "solid")
     c.BS(r, "sweep_alignment")
     c.BS(r, "unknown_71")
-    for k in SWEEP_FLAGS:
+    for k in SWEEP_FLAGS[:3]:
         c.B(r, k)
     c.P3BD(r, "reference_vector")
+    for k in SWEEP_FLAGS[3:]:
+        c.B(r, k)
     for i in range(16):
         c.BD(c.item(r, "sweep_matrix", i), "v")
     for i in range(16):
         c.BD(c.item(r, "path_matrix", i), "v")
-    c.BL(r, "profile_type")
-    _bitblob(c, r, "profile_bits", "profile_data")
-    if c.BL(r, "path_type"):
-        _bitblob(c, r, "path_bits", "path_data")
+    kind = c.BL(r, "profile_type")
+    _bitblob(c, r, "profile_bits", "profile_data", kind)
+    kind = c.BL(r, "path_type")
+    if kind:
+        _bitblob(c, r, "path_bits", "path_data", kind)
 
 
 @codes("ACSH_EXTRUSION_CLASS")
 def acsh_extrusion(c, r):
     sh_history_node(c, r)
     sh_sweep_base(c, r)
+
+
+def _run(c, r, spec):
+    for kind, name in spec:
+        getattr(c, kind)(r, name)
+
+
+def sh_prim(c, r):
+    sh_history_node(c, r)
+    c.BL(r, "prim_major")
+    c.BL(r, "prim_minor")
+
+
+@codes("ACSH_SWEEP_CLASS")
+def acsh_sweep(c, r):
+    sh_history_node(c, r)
+    sh_sweep_base(c, r)
+
+
+@codes("ACSH_BOOLEAN_CLASS")
+def acsh_boolean(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("RC", "operation"), ("BL", "operand1"), ("BL", "operand2")))
+
+
+@codes("ACSH_CYLINDER_CLASS", "ACSH_CONE_CLASS")
+def acsh_cylinder(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("BD", "height"), ("BD", "major_radius"), ("BD", "minor_radius"), ("BD", "x_radius")))
+
+
+@codes("ACSH_WEDGE_CLASS")
+def acsh_wedge(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("BD", "length"), ("BD", "width"), ("BD", "height")))
+
+
+@codes("ACSH_SPHERE_CLASS")
+def acsh_sphere(c, r):
+    sh_prim(c, r)
+    c.BD(r, "radius")
+
+
+@codes("ACSH_SUBENT_MATERIAL_CLASS")
+def acsh_subent_material(c, r):
+    sh_prim(c, r)
+    c.BL(r, "operand")
+    c.BL(r, "subent")
+    c.H(r, "subent_material", 4)
+
+
+@codes("ACSH_FILLET_CLASS")
+def acsh_fillet(c, r):
+    sh_prim(c, r)
+    c.BL(r, "method")
+    for key, kind in (("edges", "BL"), ("radii", "BD"), ("start_setbacks", "BD"), ("end_setbacks", "BD")):
+        n = c.count(r, "n" + key, "BL", key)
+        for i in range(n):
+            getattr(c, kind)(c.item(r, key, i), "v")
+
+
+@codes("ACSH_REVOLVE_CLASS")
+def acsh_revolve(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("P3BD", "axis_point"), ("P3BD", "axis_dir"), ("BD", "revolve_angle"), ("BD", "start_angle"), ("BD", "draft_angle"),
+                ("BD", "draft_start_distance"), ("BD", "draft_end_distance"), ("BD", "twist_angle"), ("B", "solid"), ("B", "close_to_axis")))
+    kind = c.BL(r, "profile_type")
+    _bitblob(c, r, "profile_bits", "profile_data", kind)
+
+
+@codes("ACSH_LOFT_CLASS")
+def acsh_loft(c, r):
+    sh_history_node(c, r)
+    for key in ("sections", "guides"):
+        n = c.count(r, "n" + key, "BL", key)
+        for i in range(n):
+            it = c.item(r, key, i)
+            kind = c.BL(it, "type")
+            _bitblob(c, it, "bits", "data", kind)
+    kind = c.BL(r, "path_type")
+    if kind:
+        _bitblob(c, r, "path_bits", "path_data", kind)
+    _run(c, r, (("BD", "start_draft_angle"), ("BD", "end_draft_angle"), ("BD", "start_draft_magnitude"), ("BD", "end_draft_magnitude"),
+                ("B", "arc_length"), ("B", "no_twist"), ("B", "align_direction"), ("B", "simple_surfaces"), ("B", "closed_surfaces"),
+                ("B", "solid"), ("B", "ruled"), ("B", "virtual_guide"), ("BS", "normal_type")))
+
+
+@codes("SKYLIGHT_BACKGROUND")
+def skylight_background(c, r):
+    c.BS(r, "class_version")
+    c.H(r, "sun", 5)
+
+
+@codes("SUN")
+def sun(c, r):
+    _run(c, r, (("BL", "class_version"), ("B", "status"), ("CMC", "sun_color"), ("BD", "intensity"), ("B", "shadows"), ("BL", "julian_day"),
+                ("BL", "msecs"), ("B", "dst"), ("BL", "shadow_type"), ("BS", "shadow_map_size"), ("RC", "shadow_softness")))
+
+
+MR_FIELDS = (("BL", "mr_version"), ("BL", "sampling_min"), ("BL", "sampling_max"), ("BS", "filter_type"), ("BD", "filter_width"),
+             ("BD", "filter_height"), ("BD", "contrast_r"), ("BD", "contrast_g"), ("BD", "contrast_b"), ("BD", "contrast_a"), ("BS", "shadow_mode"),
+             ("B", "shadow_maps"), ("B", "ray_tracing"), ("BL", "trace_reflections"), ("BL", "trace_refractions"), ("BL", "trace_max"), ("B", "gi"),
+             ("BL", "gi_samples"), ("B", "gi_radius_on"), ("BD", "gi_radius"), ("BL", "photons_per_light"), ("BL", "photon_reflections"),
+             ("BL", "photon_refractions"), ("BL", "photon_max"), ("B", "final_gather"), ("BL", "fg_rays"), ("B", "fg_min_on"), ("B", "fg_max_on"),
+             ("B", "fg_pixels"), ("BD", "fg_min"), ("BD", "fg_max"), ("BD", "luminance_scale"), ("BS", "diag_mode"), ("BS", "diag_grid_mode"),
+             ("BD", "diag_grid_size"), ("BS", "diag_photon_mode"), ("BS", "diag_bsp_mode"), ("B", "export_mi"), ("T", "mi_file"), ("BL", "tile_size"),
+             ("BS", "tile_order"), ("BL", "memory_limit"), ("B", "diag_samples"), ("BD", "energy_multiplier"))
+
+
+@codes("MENTALRAYRENDERSETTINGS")
+def mental_ray_settings(c, r):
+    _run(c, r, (("BL", "class_version"), ("T", "name"), ("B", "materials"), ("B", "texture_sampling"), ("B", "backfaces"), ("B", "shadows"),
+                ("T", "preview_file"), ("T", "description"), ("BL", "display_index")))
+    _run(c, r, MR_FIELDS)
+
+
+@codes("RENDERGLOBAL")
+def render_global(c, r):
+    _run(c, r, (("BL", "class_version"), ("BL", "procedure"), ("BL", "destination"), ("B", "save_enabled"), ("T", "save_file"), ("BL", "width"),
+                ("BL", "height"), ("B", "presets_first"), ("B", "high_info")))
+
+
+@codes("RENDERENTRY")
+def render_entry(c, r):
+    c.BL(r, "class_version")
+    _run(c, r, (("T", "image_file"), ("T", "preset"), ("T", "view"), ("BL", "width"), ("BL", "height")))
+    for side in ("start", "end"):
+        for part in ("year", "month", "day", "hour", "minute", "second", "msec"):
+            c.BS(r, "%s_%s" % (side, part))
+    _run(c, r, (("BD", "render_time"), ("BL", "memory"), ("BL", "materials"), ("BL", "lights"), ("BL", "triangles"), ("BL", "display_index")))
 
 
 @codes("DATATABLE")
@@ -1208,3 +1365,243 @@ def section_view_style(c, r):
     n = _count(c, r, "nhatch_angles", "BL", "hatch_angles")
     for i in range(n):
         c.BD(c.item(r, "hatch_angles", i), "v")
+
+
+def _owned_list(c, r, count_key, list_key):
+    n = _count(c, r, count_key, "BL", list_key)
+    for i in range(n):
+        it = c.item(r, list_key, i)
+        own = c.B(it, "owned")
+        c.H(it, "h", 3 if own else 4)
+
+
+def assoc_dependency(c, r):
+    c.BL(r, "dep_version")
+    c.BL(r, "status")
+    for k in ("read_dep", "write_dep", "attached", "delegating"):
+        c.B(r, k)
+    c.BL(r, "order")
+    c.H(r, "dep_on", 4)
+    if c.B(r, "has_name"):
+        c.T(r, "dep_name")
+    c.H(r, "read_dep_h", 4)
+    c.H(r, "node", 4)
+    c.H(r, "dep_body", 3)
+    c.BL(r, "dep_body_id")
+
+
+@codes("ACDBASSOCDEPENDENCY")
+def assoc_dependency_obj(c, r):
+    assoc_dependency(c, r)
+
+
+@codes("ACDBASSOCVALUEDEPENDENCY")
+def assoc_value_dependency(c, r):
+    assoc_dependency(c, r)
+    c.BL(r, "value_version")
+    c.T(r, "value_name")
+    ev_value(c, r)
+
+
+SUBENT_EDGE = "AcDbAssocEdgePersSubentId"
+SUBENT_PLAIN = ("", "AcDbAssocSingleEdgePersSubentId")
+
+
+@codes("ACDBASSOCGEOMDEPENDENCY")
+def assoc_geom_dependency(c, r):
+    assoc_dependency(c, r)
+    c.BL(r, "geom_version")
+    c.B(r, "enabled")
+    cls = c.T(r, "subent_class")
+    c.B(r, "compound")
+    if cls == SUBENT_EDGE:
+        c.B(r, "edge_flag")
+        c.BL(r, "vertex1")
+        c.BL(r, "vertex2")
+        c.B(r, "edge_flag2")
+    elif cls not in SUBENT_PLAIN:
+        raise ValueError("persistent subentity id %s" % cls)
+
+
+def assoc_action(c, r):
+    c.BL(r, "action_version")
+    c.BL(r, "geometry_status")
+    c.H(r, "owning_network", 4)
+    c.H(r, "action_body", 3)
+    c.BL(r, "action_index")
+    c.BL(r, "max_dep_index")
+    _owned_list(c, r, "ndeps", "deps")
+
+
+@codes("ACDBASSOCNETWORK")
+def assoc_network(c, r):
+    assoc_action(c, r)
+    c.BL(r, "network_version")
+    c.BL(r, "network_action_index")
+    _owned_list(c, r, "nactions", "actions")
+    c.BL(r, "nowned")
+
+
+@codes("ACDBASSOCVARIABLE")
+def assoc_variable(c, r):
+    assoc_action(c, r)
+    c.BL(r, "var_version")
+    for k in ("var_name", "expression", "evaluator", "description"):
+        c.T(r, k)
+    ev_value(c, r)
+    if c.B(r, "has_cached"):
+        ev_value(c, c.item(r, "cached", 0))
+    c.B(r, "unknown_b")
+    n = _count(c, r, "nvar_deps", "BL", "var_deps")
+    for i in range(n):
+        it = c.item(r, "var_deps", i)
+        c.BL(it, "flags")
+        c.H(it, "h", 3)
+
+
+@codes("ASSOCDIMDEPENDENCYBODY", "BLOCKPARAMDEPENDENCYBODY")
+def dependency_body(c, r):
+    c.BL(r, "body_version")
+    c.BL(r, "dim_version")
+    c.T(r, "body_name")
+    c.BL(r, "class_version")
+
+
+@codes("BLOCKALIGNMENTGRIP")
+def alignment_grip(c, r):
+    block_grip(c, r)
+    c.P3BD(r, "orientation")
+
+
+@codes("BLOCKFLIPGRIP")
+def flip_grip(c, r):
+    block_grip(c, r)
+    c.BL(r, "combined_state")
+    c.P3BD(r, "orientation")
+
+
+@codes("BLOCKXYGRIP", "BLOCKLOOKUPGRIP", "BLOCKPOINTGRIP")
+def plain_grip(c, r):
+    block_grip(c, r)
+
+
+@codes("BLOCKALIGNMENTPARAMETER")
+def alignment_parameter(c, r):
+    block_2pt_parameter(c, r)
+    c.B(r, "align_perpendicular")
+
+
+@codes("BLOCKBASEPOINTPARAMETER")
+def basepoint_parameter(c, r):
+    block_1pt_parameter(c, r)
+    c.P3BD(r, "point")
+    c.P3BD(r, "base_point")
+
+
+@codes("BLOCKPOINTPARAMETER")
+def point_parameter(c, r):
+    block_1pt_parameter(c, r)
+    c.T(r, "position_name")
+    c.T(r, "position_desc")
+    c.P3BD(r, "label_point")
+
+
+@codes("BLOCKFLIPPARAMETER")
+def flip_parameter(c, r):
+    block_2pt_parameter(c, r)
+    for k in ("flip_label", "flip_desc", "base_state_label", "flipped_state_label"):
+        c.T(r, k)
+    c.P3BD(r, "label_point")
+    _conn(c, r, "conn_flip")
+
+
+def value_set(c, r):
+    c.BL(r, "flags")
+    c.BD(r, "minimum")
+    c.BD(r, "maximum")
+    c.BD(r, "increment")
+    n = _count(c, r, "nvalues", "BS", "values")
+    for i in range(n):
+        c.BD(c.item(r, "values", i), "v")
+
+
+@codes("BLOCKXYPARAMETER")
+def xy_parameter(c, r):
+    block_2pt_parameter(c, r)
+    for k in ("y_label", "x_label", "y_desc", "x_desc"):
+        c.T(r, k)
+    c.BD(r, "x_value")
+    c.BD(r, "y_value")
+    value_set(c, c.item(r, "x_set", 0))
+    value_set(c, c.item(r, "y_set", 0))
+
+
+@codes("BLOCKHORIZONTALCONSTRAINTPARAMETER", "BLOCKVERTICALCONSTRAINTPARAMETER", "BLOCKLINEARCONSTRAINTPARAMETER",
+       "BLOCKALIGNEDCONSTRAINTPARAMETER", "BLOCKANGULARCONSTRAINTPARAMETER", "BLOCKDIAMETRICCONSTRAINTPARAMETER", "BLOCKRADIALCONSTRAINTPARAMETER")
+def constraint_parameter(c, r):
+    block_2pt_parameter(c, r)
+    c.H(r, "dependency", 4)
+    c.T(r, "expr_name")
+    c.T(r, "expr_desc")
+    c.BD(r, "value")
+    value_set(c, c.item(r, "value_set", 0))
+
+
+@codes("BLOCKLOOKUPPARAMETER")
+def lookup_parameter(c, r):
+    block_1pt_parameter(c, r)
+    c.T(r, "lookup_name")
+    c.T(r, "lookup_desc")
+    c.BL(r, "lookup_action")
+
+
+@codes("BLOCKFLIPACTION")
+def flip_action(c, r):
+    block_action(c, r)
+    for k in ("conn_flip", "conn_updated_flip", "conn_updated_base", "conn_updated_end"):
+        _conn(c, r, k)
+
+
+def _xy_tail(c, r):
+    c.BD(r, "distance_multiplier")
+    c.BD(r, "angle_offset")
+    c.RC(r, "xy_type")
+
+
+@codes("BLOCKMOVEACTION")
+def move_action(c, r):
+    block_action(c, r)
+    _conn(c, r, "conn_x")
+    _conn(c, r, "conn_y")
+    _xy_tail(c, r)
+
+
+def _indexed(c, r, key, field, kind, code=None):
+    n = _count(c, r, "n" + key, "BL", key)
+    for i in range(n):
+        it = c.item(r, key, i)
+        if kind == "H":
+            c.H(it, field, code)
+        else:
+            c.BL(it, field)
+        m = _count(c, it, "nidx", "BS", "idx")
+        for j in range(m):
+            c.BL(c.item(it, "idx", j), "v")
+
+
+@codes("BLOCKSTRETCHACTION")
+def stretch_action(c, r):
+    block_action(c, r)
+    _conn(c, r, "conn_x")
+    _conn(c, r, "conn_y")
+    n = _count(c, r, "npts", "BL", "pts")
+    for i in range(n):
+        c.P2RD(c.item(r, "pts", i), "v")
+    _indexed(c, r, "hdls", "h", "H", 4)
+    _indexed(c, r, "codes", "code", "BL")
+    _xy_tail(c, r)
+
+
+@codes("ACDB_DYNAMICBLOCKPROXYNODE")
+def dynamic_block_proxy_node(c, r):
+    eval_expr(c, r)

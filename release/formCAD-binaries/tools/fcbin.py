@@ -1,4 +1,5 @@
 import argparse
+import fnmatch
 import gzip
 import hashlib
 import io
@@ -9,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import tarfile
+import zipfile
 from pathlib import Path
 
 KINDS = {
@@ -65,6 +67,68 @@ KINDS = {
     },
 }
 
+EP_RELEASE = "https://github.com/NatLabRockies/EnergyPlus/releases/download/v26.2.0/"
+EP_LICENCE = "BSD-3-Clause AND LicenseRef-EnergyPlus-name-clause"
+
+REPACKS = {
+    "energyplus": {
+        "program": "energyplus",
+        "title": "EnergyPlus version",
+        "tag": "energyplus",
+        "asset": "energyplus-{release}-{triple}.tar.gz",
+        "folder": "energyplus-{release}-{triple}",
+        "record": "energyplus-licence.json",
+        "home": "energyplus",
+        "readme": "README-energyplus.md",
+        "source_asset": "energyplus-source-{release}.tar.gz",
+        "licence": EP_LICENCE,
+        "documents": ["EnergyPlus-LICENSE.txt", "THIRD-PARTY-NOTICES.txt"],
+        "offer": None,
+        "protocol": 0,
+        "keep": [
+            "energyplus", "energyplus-*", "energyplus.exe", "libenergyplusapi*", "energyplusapi.dll",
+            "libpython3*", "python3*.dll", "libintl.*.dylib", "*.dll",
+            "Energy+.idd", "Energy+.schema.epJSON", "ExpandObjects", "ExpandObjects.exe",
+            "PostProcess/ReadVarsESO", "PostProcess/ReadVarsESO.exe",
+            "LICENSE.txt", "PythonLicense.txt", "WeatherData/*",
+        ],
+        "extra_licences": {"apple": ["LGPL-2.1.txt"]},
+        "libraries_found_by": "the program's own folder: RUNPATH $ORIGIN on Linux, @executable_path and @loader_path on macOS, the program folder on Windows",
+        "minimum_os": {
+            "aarch64-apple-darwin": "macOS 14.0",
+            "x86_64-apple-darwin": "macOS 13.3",
+            "x86_64-unknown-linux-gnu": "Ubuntu 24.04 (glibc 2.39) with libX11",
+            "x86_64-pc-windows-msvc": "Windows 10 or later, x64",
+        },
+        "upstream": [
+            {"name": "EnergyPlus official release archive", "version": "26.2.0", "licence": EP_LICENCE, "role": "binary",
+             "triple": "aarch64-apple-darwin", "top": "EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS14.0-arm64",
+             "url": EP_RELEASE + "EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS14.0-arm64.tar.gz",
+             "bytes": 211999243, "sha256": "e32766aa8e81c56ee3771d6eb25b31ffde1512c4b191749c3f4de5a38a4ba560"},
+            {"name": "EnergyPlus official release archive", "version": "26.2.0", "licence": EP_LICENCE, "role": "binary",
+             "triple": "x86_64-apple-darwin", "top": "EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS13.3-x86_64",
+             "url": EP_RELEASE + "EnergyPlus-26.2.0-4bd7a1f26f-Darwin-macOS13.3-x86_64.tar.gz",
+             "bytes": 218530271, "sha256": "4746bb63f8419c3666fb1e390e2a387a0300474113694ebcd14b3c9745d3b68f"},
+            {"name": "EnergyPlus official release archive", "version": "26.2.0", "licence": EP_LICENCE, "role": "binary",
+             "triple": "x86_64-unknown-linux-gnu", "top": "EnergyPlus-26.2.0-4bd7a1f26f-Linux-Ubuntu24.04-x86_64",
+             "url": EP_RELEASE + "EnergyPlus-26.2.0-4bd7a1f26f-Linux-Ubuntu24.04-x86_64.tar.gz",
+             "bytes": 242428036, "sha256": "b848da8236482a2171a67d7eab00c82162105b653ffab3ae3b6c2217c433a8a1"},
+            {"name": "EnergyPlus official release archive", "version": "26.2.0", "licence": EP_LICENCE, "role": "binary",
+             "triple": "x86_64-pc-windows-msvc", "top": "EnergyPlus-26.2.0-4bd7a1f26f-Windows-x86_64",
+             "url": EP_RELEASE + "EnergyPlus-26.2.0-4bd7a1f26f-Windows-x86_64.zip",
+             "bytes": 254821638, "sha256": "15ab698803f459444ec3e97ee52ab9f99db93a583819c7821b17dfcd7b4461e7"},
+            {"name": "GNU gettext (libintl.8.dylib of the macOS archives)", "version": "1.0", "licence": "LGPL-2.1-or-later", "role": "source",
+             "url": "https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.gz",
+             "bytes": 32694085, "sha256": "85d99b79c981a404874c02e0342176cf75c7698e2b51fe41031cf6526d974f1a"},
+        ],
+        "gates": {
+            "forbidden_names": ["libx264*", "libavcodec*", "libgpl*"],
+            "needs_review": ["libintl*", "libssl*", "libcrypto*", "libgfortran*", "libquadmath*"],
+            "note": "unmodified files of the official EnergyPlus release archives, run as a separate program; libintl (macOS) is LGPL-2.1-or-later and its source is the source asset of the release",
+        },
+    },
+}
+
 TRIPLES = (
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
@@ -89,17 +153,75 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def spec_of(kind):
+    return KINDS[kind] if kind in KINDS else REPACKS[kind]
+
+
+def all_kinds():
+    return list(KINDS) + list(REPACKS)
+
+
 def program_name(kind, triple):
-    spec = KINDS[kind]
+    spec = spec_of(kind)
     return spec.get("executable", spec["program"]) + (".exe" if "windows" in triple else "")
 
 
 def offer_name(kind):
-    return KINDS[kind].get("offer", "LGPL-OFFER.txt")
+    return spec_of(kind).get("offer", "LGPL-OFFER.txt")
 
 
 def app_record_name(kind):
-    return "kernel-licence.json" if kind == "kernel" else KINDS[kind]["record"]
+    return "kernel-licence.json" if kind == "kernel" else spec_of(kind)["record"]
+
+
+def kept(rel, patterns):
+    depth = rel.count("/")
+    return any(p.count("/") == depth and fnmatch.fnmatchcase(rel, p) for p in patterns)
+
+
+def upstream_for(record, kind, triple):
+    items = (record.get("source") or {}).get("upstream") or REPACKS[kind]["upstream"]
+    for item in items:
+        if item.get("role") == "binary" and item.get("triple") == triple:
+            return item
+    return None
+
+
+def copy_upstream(archive, top, patterns, stage):
+    stage = Path(stage)
+    count = 0
+    if str(archive).endswith(".zip"):
+        with zipfile.ZipFile(archive) as bundle:
+            for info in bundle.infolist():
+                rel = info.filename[len(top) + 1:] if info.filename.startswith(top + "/") else None
+                if not rel or info.is_dir() or not kept(rel, patterns):
+                    continue
+                target = stage / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.open(info) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out)
+                target.chmod(0o755 if rel.endswith(".exe") else 0o644)
+                count += 1
+        return count
+    with tarfile.open(archive) as bundle:
+        for member in bundle.getmembers():
+            rel = member.name[len(top) + 1:] if member.name.startswith(top + "/") else None
+            if not rel or member.isdir() or not kept(rel, patterns) or Path(rel).name.startswith("._"):
+                continue
+            target = stage / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if member.issym():
+                if member.linkname.startswith("/") or ".." in Path(member.linkname).parts or "/" in member.linkname:
+                    raise ValueError(f"{rel} links outside its folder")
+                os.symlink(member.linkname, target)
+            elif member.isfile():
+                with bundle.extractfile(member) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out)
+                target.chmod(0o755 if member.mode & 0o100 else 0o644)
+            else:
+                continue
+            count += 1
+    return count
 
 
 def walk_files(root):
@@ -228,6 +350,28 @@ def all_paths(root):
         for name in sorted(dirs) + sorted(files):
             out.append((base / name).as_posix())
     return sorted(out)
+
+
+def write_notices(kind, stage, release, triple, here):
+    spec = spec_of(kind)
+    stage, here = Path(stage), Path(here)
+    values = {"release": release, "triple": triple, "version": release.split("-")[0]}
+    templates = here / spec.get("home", "templates")
+    for name in spec["documents"]:
+        if name == "THIRD-PARTY-NOTICES.txt":
+            template = (templates / f"THIRD-PARTY-NOTICES-{kind}.txt").read_text(encoding="utf-8")
+            (stage / name).write_text(template.format(**values), encoding="utf-8", newline="\n")
+        else:
+            shutil.copyfile(here / "licences" / name, stage / name)
+    for family, names in (spec.get("extra_licences") or {}).items():
+        if family in triple:
+            for name in names:
+                shutil.copyfile(here / "licences" / name, stage / name)
+    readme = (templates / spec["readme"]).read_text(encoding="utf-8")
+    (stage / "README.md").write_text(readme.format(**values), encoding="utf-8", newline="\n")
+    offer = offer_name(kind)
+    if offer:
+        shutil.copyfile(here / offer, stage / offer)
 
 
 def load(path):

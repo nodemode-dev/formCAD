@@ -7,6 +7,7 @@ import ezdxf
 from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
+from app.doc import scene_objs
 from app.interchange import dwgread
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -266,23 +267,71 @@ def _targets(doc, objs: dict, recs: dict, layers: dict, ltypes: dict, styles: di
     return t
 
 
+def units_of(hv: dict, measurement) -> tuple:
+    ins = hv.get("INSUNITS")
+    lunits = hv.get("LUNITS")
+    if isinstance(ins, int) and 0 <= ins <= 24:
+        meas = measurement if measurement in (0, 1) else (1 if ins in (4, 5, 6, 7, 14) else 0)
+        return ins, meas, "header"
+    if lunits in (3, 4):
+        return 1, 0 if measurement is None else measurement, "lunits"
+    if measurement in (0, 1):
+        return {0: 1, 1: 4}[measurement], measurement, "measurement"
+    return 0, 0, ""
+
+
+def _header_units(doc, info: dict, recs: dict) -> None:
+    from app.interchange.dwgcodec import header as hcodec
+
+    objs = info.get("objects") or {}
+    hv = dict(info.get("vars") or {})
+    old = info.get("header") or {}
+    if not hv:
+        if 0 <= old.get("insunits", -1) <= 24:
+            hv["INSUNITS"] = old["insunits"]
+        if old.get("ltscale", 0) > 0:
+            hv["LTSCALE"] = old["ltscale"]
+        if "extmin" in old and "extmax" in old:
+            hv["EXTMIN"], hv["EXTMAX"] = old["extmin"], old["extmax"]
+
+    def name_of(ref, table):
+        h = ref.get("ref") if isinstance(ref, dict) else ref
+        o = objs.get(h)
+        name = o.fields.get("name") if o is not None and o.name == table else None
+        if name is None:
+            r = recs.get(h) or {}
+            name = r.get("name") if r.get("_name") == table else None
+        return _name(name) if name else ""
+
+    for key, val in hcodec.dxf_values(hv, name_of).items():
+        if key in ("$INSUNITS", "$MEASUREMENT"):
+            continue
+        if key == "$LTSCALE" and val <= 0:
+            continue
+        try:
+            doc.header[key] = val
+        except (ezdxf.DXFError, ValueError, TypeError, KeyError):
+            continue
+        for prefix, layout in (("$", doc.modelspace()), ("$P", doc.paperspace())):
+            attr = key[len(prefix):].lower() if key.startswith(prefix) else ""
+            if attr in ("extmin", "extmax", "limmin", "limmax"):
+                try:
+                    layout.dxf.set(attr, val)
+                except (ezdxf.DXFError, ValueError, TypeError):
+                    pass
+    ins, meas, source = units_of(hv, info.get("measurement"))
+    doc.header["$MEASUREMENT"] = meas
+    doc.header["$INSUNITS"] = ins
+    info["units_source"] = source
+
+
 def build(info: dict):
     objs = info["objects"]
     doc = ezdxf.new(DXFVER.get(info["version"], "R2018"), setup=False)
     recs = _records(info)
     if objs:
         doc.entitydb.handles.reset("%X" % (max(objs) + 1))
-    m = info.get("measurement")
-    doc.header["$MEASUREMENT"] = 1 if m == 1 else 0
-    doc.header["$INSUNITS"] = {0: 1, 1: 4}.get(m, 0)
-    hdr = info.get("header") or {}
-    if 0 <= hdr.get("insunits", -1) <= 24:
-        doc.header["$INSUNITS"] = hdr["insunits"]
-    if hdr.get("ltscale", 0) > 0:
-        doc.header["$LTSCALE"] = hdr["ltscale"]
-    if "extmin" in hdr and "extmax" in hdr and all(abs(x) < 1e20 for x in hdr["extmin"] + hdr["extmax"]):
-        doc.header["$EXTMIN"] = hdr["extmin"]
-        doc.header["$EXTMAX"] = hdr["extmax"]
+    _header_units(doc, info, recs)
     ltypes = {}
     for h, o in sorted(objs.items()):
         if o.name != "LTYPE" or not o.fields.get("name") or o.fields.get("broken"):
@@ -398,6 +447,8 @@ def build(info: dict):
         imp.imported, imp.replace, imp.merged, imp.owners = [], {}, {}, set()
     class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
     for h, o in sorted(objs.items()):
+        if o.name.startswith("TYPE_") and recs.get(h, {}).get("_name") in TAGGED and recs[h].get("_entity"):
+            _from_rec(o, recs[h])
         if o.name in TAGGED and h in recs and not o.fields.get("broken"):
             space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
             if space is None:
@@ -449,6 +500,29 @@ def build(info: dict):
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines}
+
+
+def _from_rec(o, r: dict) -> None:
+    o.name = r["_name"]
+    o.entmode = int(r.get("entmode", 2))
+    o.owner = _ref(r.get("owner"))
+    o.layer = _ref(r.get("layer"))
+    c = r.get("color") or {}
+    col = {"aci": int(c.get("index", 256)) & 0x1FF}
+    rgb = int(c.get("rgb", 0)) & 0xFFFFFFFF
+    kind = rgb >> 24
+    if kind == 0xC3:
+        col["aci"] = rgb & 0xFF
+    elif kind == 0xC0:
+        col["aci"] = 256
+    elif kind == 0xC1:
+        col["aci"] = 0
+    elif kind == 0xC2:
+        col["true"] = rgb & 0xFFFFFF
+    o.color = col
+    o.invisible = bool(int(r.get("invisible", 0)) & 1)
+    lf = r.get("ltype_flags", 0)
+    o.ltype = _ref(r.get("ltype")) if lf == 3 else {1: "BYBLOCK", 2: "CONTINUOUS"}.get(lf)
 
 
 def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
@@ -646,13 +720,20 @@ def _acis(space, o, a: dict, ctx: dict) -> bool:
     f = o.fields
     binary = space.doc.dxfversion >= "AC1027"
     data = f.get("sab") if binary else f.get("sat")
+    if not data and (f.get("sat") if binary else f.get("sab")):
+        from app.interchange import acis
+
+        try:
+            data = acis.to_sab(f["sat"]) if binary else acis.to_sat(f["sab"])
+        except acis.AcisError:
+            data = None
     if not data:
         return bool(f.get("graphics")) and _proxy(space, o, space.doc, ctx["layers"])
     e = space.new_entity(o.name, dxfattribs=a)
     if binary:
         e.sab = data
     else:
-        e.sat = data
+        e.sat = [str(x).replace("\t", " ") for x in data]
     return True
 
 
@@ -828,12 +909,13 @@ def to_dxf(path: str, out: str) -> dict:
     except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
     stats["version"] = info["version"]
+    stats["units"] = info.get("units_source", "")
     stats["unreadable"] = info["unreadable"]
     return stats
 
 
 LWEIGHTS = (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)
-TAGGED = {"MULTILEADER", "MESH", "ACAD_TABLE", "DIMENSION", "MLINE"}
+TAGGED = {"MULTILEADER", "MESH", "ACAD_TABLE", "DIMENSION", "MLINE", "LIGHT", "CAMERA", "OLE2FRAME", "OLEFRAME"}
 DIM_TYPES = {"DIMENSION_LINEAR": 0, "DIMENSION_ALIGNED": 1, "DIMENSION_ANG2LN": 2, "DIMENSION_DIAMETER": 3, "DIMENSION_RADIUS": 4,
              "DIMENSION_ANG3PT": 5, "DIMENSION_ORDINATE": 6}
 DXF_NAMES = {"PLACEHOLDER": "ACDBPLACEHOLDER"}
@@ -1280,6 +1362,31 @@ class _Importer:
         t.append((90, 0))
         return t
 
+    def t_light(self, r: dict) -> list:
+        t = [(100, "AcDbLight"), (90, int(r.get("class_version", 1))), (1, _name(r.get("name") or "")), (70, int(r.get("light_type", 2))),
+             (290, int(bool(r.get("status", 1))))]
+        t += _color_tags(63, r.get("lamp_color") or {"index": 7}, 421)
+        t += [(291, int(bool(r.get("plot_glyph", 0)))), (40, float(r.get("intensity", 1.0))), (10, tuple(r.get("position") or (0, 0, 0))),
+              (11, tuple(r.get("target") or (0, 0, -1))), (72, int(r.get("attenuation_type", 0))), (292, int(bool(r.get("use_limits", 0)))),
+              (41, float(r.get("limit_start", 1.0))), (42, float(r.get("limit_end", 10.0))), (50, math.degrees(float(r.get("hotspot", 0.0)))),
+              (51, math.degrees(float(r.get("falloff", 0.0)))), (293, int(bool(r.get("cast_shadows", 1)))), (73, int(r.get("shadow_type", 0))),
+              (91, int(r.get("shadow_map_size", 256))), (280, int(r.get("shadow_softness", 1)))]
+        return t
+
+    def t_camera(self, r: dict) -> list:
+        return [(100, "AcDbCamera"), (340, self.hx(r.get("view")))]
+
+    def t_ole2frame(self, r: dict) -> list:
+        data = bytes(r.get("data") or b"")
+        box = scene_objs.ole_corners(data) or [(0.0, 0.0, 0.0)] * 4
+        t = [(100, "AcDbOle2Frame"), (70, int(r.get("flags", 2))), (3, scene_objs.ole_name(data) or "OLE"), (10, tuple(box[0])), (11, tuple(box[2])),
+             (71, 2), (72, int(r.get("mode", 0))), (73, int(r.get("unknown", 1))), (90, len(data))]
+        return t + [(310, ch) for ch in _chunks(data)] + [(1, "OLE")]
+
+    def t_oleframe(self, r: dict) -> list:
+        data = bytes(r.get("data") or b"")
+        return [(100, "AcDbOleFrame"), (70, int(r.get("flags", 2))), (90, len(data))] + [(310, ch) for ch in _chunks(data)] + [(1, "OLE")]
+
     def value(self, v: dict, has_flags: bool) -> list:
         v = v or {}
         t = []
@@ -1595,7 +1702,12 @@ class _Importer:
         t += [(331, self.hx(o.get("h"))) for o in ref.get("objects") or []]
         t += [(73, ref.get("subent_type", 0)), (91, ref.get("gs_marker", 0))]
         t += [(301, self.hx(o.get("h"))) for o in ref.get("xrefs") or []]
-        t += [(40, ref.get("geom_param", 0.0)), (10, ref.get("point", (0, 0, 0))), (75, ref.get("has_last", 0))]
+        t += [(40, ref.get("geom_param", 0.0)), (10, ref.get("point", (0, 0, 0)))]
+        if "int_subent_type" in ref:
+            t += [(332, self.hx(o.get("h"))) for o in ref.get("int_objects") or []]
+            t += [(74, ref.get("int_subent_type", 0)), (92, ref.get("int_gs_marker", 0))]
+            t += [(302, self.hx(o.get("h"))) for o in ref.get("int_xrefs") or []]
+        t.append((75, ref.get("has_last", 0)))
         if ref.get("has_last"):
             t += self.osnap((ref.get("last") or [{}])[0])
         return t
@@ -1721,27 +1833,104 @@ class _Importer:
         mat = [m.get("v", 0.0) for m in r.get("matrix") or []][:16]
         mat += [0.0] * (16 - len(mat))
         t += [(40 + k, math.degrees(v) if 50 <= 40 + k <= 55 else v) for k, v in enumerate(mat)]
-        t += [(62, _aci(r.get("color"))), (92, r.get("step_id", 0)), (347, self.hx(r.get("material"))), (100, "AcDbShPrimitive")]
+        t += _color_tags(62, r.get("color"), 421) + [(92, r.get("step_id", 0)), (347, self.hx(r.get("material"))), (100, "AcDbShPrimitive")]
         return t
 
     def o_acsh_box_class(self, r: dict) -> list:
         return self.sh_node(r) + [(100, "AcDbShBox"), (90, r.get("prim_major", 33)), (91, r.get("prim_minor", 329)), (40, r.get("length", 0.0)),
                                   (41, r.get("width", 0.0)), (42, r.get("height", 0.0))]
 
-    def o_acsh_extrusion_class(self, r: dict) -> list:
-        nbits, data = r.get("profile_data") or (0, b"")
+    def blob(self, r: dict, bits_key: str, data_key: str) -> list:
+        nbits, data = r.get(data_key) or (0, b"")
+        return [(90, nbits)] + [(310, ch) for ch in _chunks(bytes(data))]
+
+    def sweep(self, r: dict, final: str) -> list:
         t = self.sh_node(r) + [(100, "AcDbShSweepBase"), (90, r.get("sweep_major", 33)), (91, r.get("sweep_minor", 329)),
-                               (10, r.get("sweep_vector", (0, 0, 0))), (92, r.get("profile_type", 0)), (90, nbits)]
-        t += [(310, ch) for ch in _chunks(bytes(data))]
+                               (10, r.get("sweep_vector", (0, 0, 0))), (92, r.get("profile_type", 0))]
+        t += self.blob(r, "profile_bits", "profile_data")
         t.append((93, r.get("path_type", 0)))
+        if r.get("path_type"):
+            t += self.blob(r, "path_bits", "path_data")
         t += [(code, r.get(k, 0.0)) for k, code in (("draft_angle", 42), ("draft_start_distance", 43), ("draft_end_distance", 44),
                                                      ("twist_angle", 45), ("scale_factor", 48), ("align_angle", 49))]
         t += [(46, m.get("v", 0.0)) for m in r.get("sweep_matrix") or []] + [(47, m.get("v", 0.0)) for m in r.get("path_matrix") or []]
         t += [(290, r.get("solid", 1)), (70, r.get("sweep_alignment", 0)), (71, r.get("unknown_71", 0))]
         t += [(code, r.get(k, 0)) for k, code in zip(("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed"),
                                                      range(292, 297))]
-        t += [(11, r.get("reference_vector", (0, 0, 0))), (100, "AcDbShExtrusion")]
+        t += [(11, r.get("reference_vector", (0, 0, 0))), (100, final)]
         return t
+
+    def o_acsh_extrusion_class(self, r: dict) -> list:
+        return self.sweep(r, "AcDbShExtrusion")
+
+    def o_acsh_sweep_class(self, r: dict) -> list:
+        return self.sweep(r, "AcDbShSweep")
+
+    def sh_spec(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS
+
+        sub, spec = DXF_SPECS[r["_name"]]
+        return self.sh_node(r) + [(100, sub)] + self.spec(r, spec)
+
+    o_acsh_cylinder_class = o_acsh_cone_class = o_acsh_wedge_class = o_acsh_sphere_class = sh_spec
+    o_acsh_boolean_class = o_acsh_subent_material_class = sh_spec
+
+    def o_acsh_revolve_class(self, r: dict) -> list:
+        return self.sh_spec(r) + [(92, r.get("profile_type", 0))] + self.blob(r, "profile_bits", "profile_data")
+
+    def o_acsh_fillet_class(self, r: dict) -> list:
+        t = self.sh_spec(r)
+        for key, code, cnt in (("edges", 93, 92), ("radii", 41, 94), ("start_setbacks", 42, 95), ("end_setbacks", 43, 96)):
+            items = r.get(key) or []
+            t += [(cnt, len(items))] + [(code, it.get("v", 0)) for it in items]
+        return t
+
+    def o_acsh_loft_class(self, r: dict) -> list:
+        t = self.sh_spec(r)
+        for key, cnt in (("sections", 94), ("guides", 95)):
+            items = r.get(key) or []
+            t.append((cnt, len(items)))
+            for it in items:
+                t += [(92, it.get("type", 0))] + self.blob(it, "bits", "data")
+        t.append((93, r.get("path_type", 0)))
+        if r.get("path_type"):
+            t += self.blob(r, "path_bits", "path_data")
+        from app.interchange.dwgcodec.fromdoc import LOFT_TAIL
+
+        return t + self.spec(r, LOFT_TAIL)
+
+    def o_acsh_brep_class(self, r: dict) -> list:
+        t = self.sh_node(r) + [(100, "AcDbShBrep"), (290, r.get("acis_empty", 0)), (280, r.get("acis_unknown", 0)), (70, r.get("acis_version", 2))]
+        if r.get("acis_version", 2) == 1:
+            blocks = r.get("sat_blocks") or []
+            t += [(91, len(blocks))]
+            for b in blocks:
+                t += [(92, len(b))] + [(310, ch) for ch in _chunks(bytes(b))]
+            return t + [(93, r.get("acis_end", 0))]
+        data = bytes(r.get("sab") or b"")
+        return t + [(90, len(data))] + [(310, ch) for ch in _chunks(data)]
+
+    def o_sun(self, r: dict) -> list:
+        col = r.get("sun_color") or {}
+        t = [(100, "AcDbSun"), (90, r.get("class_version", 1)), (290, r.get("status", 0))] + _color_tags(63, col, 421)
+        t += [(40, r.get("intensity", 1.0)), (291, r.get("shadows", 1)), (91, r.get("julian_day", 0)), (92, int(r.get("msecs", 0)) // 1000),
+              (292, r.get("dst", 0)), (70, r.get("shadow_type", 0)), (71, r.get("shadow_map_size", 256)), (280, r.get("shadow_softness", 1))]
+        ms = int(r.get("msecs", 0)) % 1000
+        if ms:
+            t.append((93, ms))
+        return t
+
+    def o_renderglobal(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS
+
+        sub, spec = DXF_SPECS["RENDERGLOBAL"]
+        return [(100, sub)] + self.spec(r, spec)
+
+    def o_mentalrayrendersettings(self, r: dict) -> list:
+        from app.interchange.dwgcodec.fromdoc import DXF_SPECS, RENDER_SETTINGS
+
+        sub, spec = DXF_SPECS["MENTALRAYRENDERSETTINGS"]
+        return [(100, "AcDbRenderSettings")] + self.spec(r, RENDER_SETTINGS) + [(100, sub)] + self.spec(r, spec)
 
     def o_acad_evaluation_graph(self, r: dict) -> list:
         t = [(100, "AcDbEvalGraph"), (96, r.get("last_node", 0)), (97, r.get("last_edge", 0))]
@@ -1768,6 +1957,8 @@ class _Importer:
                 t.append((code, float(v or 0.0)))
             elif kind == "s":
                 t.append((code, str(v or "")))
+            elif kind == "p":
+                t.append((code, tuple(v or (0.0, 0.0, 0.0))))
             else:
                 t.append((code, int(v or 0)))
         return t

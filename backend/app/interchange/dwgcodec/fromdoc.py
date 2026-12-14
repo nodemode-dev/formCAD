@@ -3,6 +3,7 @@ import math
 
 from ezdxf.math import OCS, Vec3
 
+from app.doc import scene_objs
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
 from app.interchange.dwgcodec.bits import BitWriter
@@ -67,7 +68,49 @@ CLASSES = {
     "ACDBSECTIONVIEWSTYLE": ("AcDbSectionViewStyle", ODBX, 1025, False, 27, 50),
     "ACDBDETAILVIEWSTYLE": ("AcDbDetailViewStyle", ODBX, 1025, False, 33, 329),
     "DATATABLE": ("AcDbDataTable", ODBX, 1025, False, 20, 0),
+    "LIGHT": ("AcDbLight", "SCENEOE", 1025, True, 29, 37),
+    "CAMERA": ("AcDbCamera", "ACCAMERA", 195, True, 25, 0),
 }
+for _n, _cpp, _app, _proxy, _dv, _mt in (
+        ("ACSH_BOOLEAN_CLASS", "AcDbShBoolean", ODBX, 1153, 25, 55), ("ACSH_BREP_CLASS", "AcDbShBrep", ODBX, 1153, 26, 0),
+        ("ACSH_CONE_CLASS", "AcDbShCone", ODBX, 1153, 26, 0), ("ACSH_CYLINDER_CLASS", "AcDbShCylinder", ODBX, 1153, 26, 0),
+        ("ACSH_FILLET_CLASS", "AcDbShFillet", ODBX, 1153, 25, 55), ("ACSH_LOFT_CLASS", "AcDbShLoft", ODBX, 1153, 26, 0),
+        ("ACSH_REVOLVE_CLASS", "AcDbShRevolve", ODBX, 1153, 26, 0), ("ACSH_SPHERE_CLASS", "AcDbShSphere", ODBX, 1153, 26, 0),
+        ("ACSH_SUBENT_MATERIAL_CLASS", "AcDbShSubentMaterial", ODBX, 1153, 25, 55), ("ACSH_SWEEP_CLASS", "AcDbShSweep", ODBX, 1153, 26, 0),
+        ("ACSH_WEDGE_CLASS", "AcDbShWedge", ODBX, 1153, 26, 0), ("SUN", "AcDbSun", "SCENEOE", 1153, 29, 37),
+        ("RENDERGLOBAL", "AcDbRenderGlobal", "SCENEOE", 1024, 29, 37), ("MENTALRAYRENDERSETTINGS", "AcDbMentalRayRenderSettings", "SCENEOE", 1024, 29, 37)):
+    CLASSES[_n] = (_cpp, _app, _proxy, False, _dv, _mt)
+_PRIM = ((90, "prim_major", "i"), (91, "prim_minor", "i"))
+DXF_SPECS = {
+    "ACSH_CYLINDER_CLASS": ("AcDbShCylinder", _PRIM + ((40, "height", "d"), (41, "major_radius", "d"), (42, "minor_radius", "d"), (43, "x_radius", "d"))),
+    "ACSH_CONE_CLASS": ("AcDbShCone", _PRIM + ((40, "height", "d"), (41, "major_radius", "d"), (42, "minor_radius", "d"), (43, "x_radius", "d"))),
+    "ACSH_WEDGE_CLASS": ("AcDbShWedge", _PRIM + ((40, "length", "d"), (41, "width", "d"), (42, "height", "d"))),
+    "ACSH_SPHERE_CLASS": ("AcDbShSphere", _PRIM + ((40, "radius", "d"),)),
+    "ACSH_BOOLEAN_CLASS": ("AcDbShBoolean", _PRIM + ((280, "operation", "i"), (92, "operand1", "i"), (93, "operand2", "i"))),
+    "ACSH_SUBENT_MATERIAL_CLASS": ("AcDbShSubentMaterial", _PRIM + ((92, "operand", "i"), (93, "subent", "i"), (340, "subent_material", "h"))),
+    "ACSH_FILLET_CLASS": ("AcDbShFillet", _PRIM + ((70, "method", "i"),)),
+    "ACSH_LOFT_CLASS": ("AcDbShLoft", ()),
+    "ACSH_REVOLVE_CLASS": ("AcDbShRevolve", _PRIM + ((10, "axis_point", "p"), (11, "axis_dir", "p"), (40, "revolve_angle", "d"), (41, "start_angle", "d"),
+                                                      (42, "draft_angle", "d"), (43, "draft_start_distance", "d"), (44, "draft_end_distance", "d"),
+                                                      (45, "twist_angle", "d"), (290, "solid", "i"), (291, "close_to_axis", "i"))),
+    "RENDERGLOBAL": ("AcDbRenderGlobal", ((90, "class_version", "i"), (90, "procedure", "i"), (90, "destination", "i"), (290, "save_enabled", "i"),
+                                          (1, "save_file", "s"), (90, "width", "i"), (90, "height", "i"), (290, "presets_first", "i"), (290, "high_info", "i"))),
+    "MENTALRAYRENDERSETTINGS": ("AcDbMentalRayRenderSettings", tuple((
+        {"BL": 90, "BS": 70, "BD": 40, "B": 290, "T": 1}[kind], name, {"BD": "d", "T": "s"}.get(kind, "i")) for kind, name in (
+        ("BL", "mr_version"), ("BL", "sampling_min"), ("BL", "sampling_max"), ("BS", "filter_type"), ("BD", "filter_width"), ("BD", "filter_height"),
+        ("BD", "contrast_r"), ("BD", "contrast_g"), ("BD", "contrast_b"), ("BD", "contrast_a"), ("BS", "shadow_mode"), ("B", "shadow_maps"),
+        ("B", "ray_tracing"), ("BL", "trace_reflections"), ("BL", "trace_refractions"), ("BL", "trace_max"), ("B", "gi"), ("BL", "gi_samples"),
+        ("B", "gi_radius_on"), ("BD", "gi_radius"), ("BL", "photons_per_light"), ("BL", "photon_reflections"), ("BL", "photon_refractions"),
+        ("BL", "photon_max"), ("B", "final_gather"), ("BL", "fg_rays"), ("B", "fg_min_on"), ("B", "fg_max_on"), ("B", "fg_pixels"), ("BD", "fg_min"),
+        ("BD", "fg_max"), ("BD", "luminance_scale"), ("BS", "diag_mode"), ("BS", "diag_grid_mode"), ("BD", "diag_grid_size"), ("BS", "diag_photon_mode"),
+        ("BS", "diag_bsp_mode"), ("B", "export_mi"), ("T", "mi_file"), ("BL", "tile_size"), ("BS", "tile_order"), ("BL", "memory_limit"),
+        ("B", "diag_samples"), ("BD", "energy_multiplier")))),
+}
+RENDER_SETTINGS = ((90, "class_version", "i"), (1, "name", "s"), (290, "materials", "i"), (90, "texture_sampling", "i"), (290, "backfaces", "i"),
+                   (290, "shadows", "i"), (1, "preview_file", "s"), (1, "description", "s"), (90, "display_index", "i"))
+LOFT_TAIL = ((40, "start_draft_angle", "d"), (41, "end_draft_angle", "d"), (42, "start_draft_magnitude", "d"), (43, "end_draft_magnitude", "d"),
+             (290, "arc_length", "i"), (291, "no_twist", "i"), (292, "align_direction", "i"), (293, "simple_surfaces", "i"), (294, "closed_surfaces", "i"),
+             (295, "solid", "i"), (296, "ruled", "i"), (297, "virtual_guide", "i"), (70, "normal_type", "i"))
 ALWAYS = ("ACDBDICTIONARYWDFLT", "ACDBPLACEHOLDER", "LAYOUT")
 DIMS = {0: "DIMENSION_LINEAR", 1: "DIMENSION_ALIGNED", 2: "DIMENSION_ANG2LN", 3: "DIMENSION_DIAMETER", 4: "DIMENSION_RADIUS",
         5: "DIMENSION_ANG3PT", 6: "DIMENSION_ORDINATE"}
@@ -646,6 +689,7 @@ class Builder:
         self.controls = {}
         self.model = 0
         self.paper = 0
+        self.root_h = 0
         self.inserts = collections.defaultdict(list)
 
     def new_handle(self) -> int:
@@ -887,6 +931,7 @@ class Builder:
         self.objects()
         self.link_inserts()
         self.prune()
+        self.relocate_root()
         self.header()
         self.class_section()
         return self.g
@@ -1068,7 +1113,8 @@ class Builder:
         return self.entry("VIEW", e, height=float(d.get("height", 1.0)), width=float(d.get("width", 1.0)), center=_p2(d.get("center", (0, 0))),
                           target=_p3(d.get("target", (0, 0, 0))), direction=_p3(d.get("direction", (0, 0, 1))),
                           twist=_rad(d.get("view_twist", 0.0)), lens_length=float(d.get("focal_length", 50.0)),
-                          front_clip=float(d.get("front_clipping", 0.0)), back_clip=float(d.get("back_clipping", 0.0)))
+                          front_clip=float(d.get("front_clipping", 0.0)), back_clip=float(d.get("back_clipping", 0.0)),
+                          camera_plottable=1 if int(d.get("camera_plottable", 0) or 0) else 0)
 
     def t_ucs(self, e) -> dict:
         d = _D(e)
@@ -1987,7 +2033,7 @@ class Builder:
             raw = _sat_encrypt(sat)
             r.update(acis_empty=0, acis_unknown=1, acis_version=1, sat_blocks=[raw[i:i + 4096] for i in range(0, len(raw), 4096)], acis_end=0)
         if self.ver >= 2007:
-            r["unknown_2007"] = 0
+            r["materials"] = []
         if self.ver >= 2013:
             import uuid
 
@@ -2088,6 +2134,84 @@ class Builder:
 
     def e_dgnunderlay(self, e, owner):
         return self.e_pdfunderlay(e, owner, "DGNUNDERLAY")
+
+    def e_light(self, e, owner):
+        d = _D(e)
+        r = self.entity(e, "LIGHT", owner)
+        r["class_version"] = int(d.get("version", 1) or 1)
+        r["name"] = str(d.get("name", "") or "")
+        r["light_type"] = int(d.get("type", 2))
+        r["status"] = 1 if int(d.get("status", 1)) else 0
+        rgb = d.get("lamp_true_color")
+        aci = d.get("lamp_color")
+        if rgb is None and aci is None:
+            rgb = scene_objs.WHITE
+        r["lamp_color"] = self.cmc(int(aci if aci is not None else 7), None if rgb is None else int(rgb) & 0xFFFFFF)
+        r["plot_glyph"] = 1 if int(d.get("plot_glyph", 0)) else 0
+        r["intensity"] = float(d.get("intensity", 1.0))
+        r["position"] = _p3(d.get("location", (0, 0, 0)))
+        r["target"] = _p3(d.get("target", (0, 0, -1)))
+        r["attenuation_type"] = int(d.get("attenuation_type", 0))
+        r["use_limits"] = 1 if int(d.get("use_attenuation_limits", 0)) else 0
+        r["limit_start"] = float(d.get("attenuation_start_limits", 1.0))
+        r["limit_end"] = float(d.get("attenuation_end_limits", 10.0))
+        r["hotspot"] = _rad(d.get("hotspot_angle", 45.0))
+        r["falloff"] = _rad(d.get("falloff_angle", 50.0))
+        r["cast_shadows"] = 1 if int(d.get("cast_shadows", 1)) else 0
+        r["shadow_type"] = int(d.get("shadow_type", 0))
+        r["shadow_map_size"] = int(d.get("shadow_map_size", 256))
+        r["shadow_softness"] = int(d.get("shadow_map_softness", 1)) & 0xFF
+        return r
+
+    def e_camera(self, e, owner):
+        r = self.entity(e, "CAMERA", owner)
+        r["view"] = self.href(_D(e).get("view_handle", "0"))
+        return r
+
+    def e_ole2frame(self, e, owner):
+        sub = getattr(e, "acdb_ole2frame", None)
+        if sub is not None:
+            items = [(t.code, t.value) for t in sub][1:]
+        else:
+            cur = _Cur(e)
+            if not cur.at("AcDbOle2Frame"):
+                return None
+            items = cur.t[cur.i:]
+        vals = {}
+        data = bytearray()
+        for k, v in items:
+            if k == 310:
+                data += bytes(v) if not isinstance(v, str) else bytes.fromhex(v)
+            elif k == 100:
+                break
+            else:
+                vals.setdefault(k, v)
+        r = self.entity(e, "OLE2FRAME", owner)
+        r["flags"] = int(vals.get(70, 2))
+        r["mode"] = int(vals.get(72, 0))
+        r["data"] = bytes(data)
+        r["unknown"] = int(vals.get(73, 1)) & 0xFF
+        return r
+
+    def e_oleframe(self, e, owner):
+        cur = _Cur(e)
+        if not cur.at("AcDbOleFrame"):
+            return None
+        data = bytearray()
+        vals = {}
+        for k, v in cur.t[cur.i:]:
+            if k == 310:
+                data += bytes(v) if not isinstance(v, str) else bytes.fromhex(v)
+            elif k == 100:
+                break
+            else:
+                vals.setdefault(k, v)
+        r = self.entity(e, "OLEFRAME", owner)
+        r["flags"] = int(vals.get(70, 2))
+        r["mode"] = int(vals.get(72, 0))
+        r["data"] = bytes(data)
+        r["unknown"] = int(vals.get(73, 1)) & 0xFF
+        return r
 
     def href(self, v) -> int:
         h = _hx(v)
@@ -2458,8 +2582,15 @@ class Builder:
         ref["xrefs"] = xrefs
         ref["geom_param"] = float(c.w(40, 0.0))
         ref["point"] = _p3(c.w(10, (0, 0, 0)))
+        ints = []
         while c.peek() == 332:
-            c.next()
+            ints.append({"h": self.href(c.next())})
+        if ref["osnap_type"] in (6, 11):
+            ref.update(int_objects=ints, int_subent_type=int(c.w(74, 0)), int_gs_marker=int(c.w(92, 0)))
+            ixr = []
+            while c.peek() == 302:
+                ixr.append({"h": self.href(c.next())})
+            ref["int_xrefs"] = ixr
         last = int(c.get(75, 0))
         ref["has_last"] = 1 if last else 0
         if last:
@@ -2683,7 +2814,9 @@ class Builder:
             v = float(c.get(40 + k, 0.0))
             mat.append({"v": _m.radians(v) if 50 <= 40 + k <= 55 else v})
         r["matrix"] = mat
-        r["color"] = self.cmc(int(c.get(62, 256)))
+        aci = int(c.get(62, 256))
+        rgb = c.w(421)
+        r["color"] = self.cmc(aci, None if rgb is None else int(rgb))
         r["step_id"] = int(c.get(92, 0))
         r["material"] = self.href(c.get(347, 0))
 
@@ -2696,8 +2829,16 @@ class Builder:
                  height=float(c.get(42, 0.0)))
         return r
 
-    def o_acsh_extrusion_class(self, o):
-        r =self.obj("ACSH_EXTRUSION_CLASS", o)
+    def blob(self, c, r, data_key) -> None:
+        nbits = int(c.w(90, 0) or 0)
+        data = b"".join(bytes(v) if not isinstance(v, str) else bytes.fromhex(v) for v in c.run(310))
+        r[data_key] = (nbits, data[:(nbits + 7) // 8])
+
+    def o_acsh_sweep_class(self, o, name="ACSH_SWEEP_CLASS"):
+        return self.o_acsh_extrusion_class(o, name)
+
+    def o_acsh_extrusion_class(self, o, name="ACSH_EXTRUSION_CLASS"):
+        r = self.obj(name, o)
         c = _Cur(o)
         self.sh_node(r, c)
         c.at("AcDbShSweepBase")
@@ -2706,12 +2847,10 @@ class Builder:
         r["sweep_minor"] = int(c.get(91, 329))
         r["sweep_vector"] = _p3(c.get(10, (0, 0, 0)))
         r["profile_type"] = int(c.get(92, 0))
-        nbits = int(c.get(90, 0))
-        data = b"".join(bytes(v) for k, v in c.t if k == 310)
-        r["profile_data"] = (nbits, data[:(nbits + 7) // 8])
+        self.blob(c, r, "profile_data")
         r["path_type"] = int(c.get(93, 0))
         if r["path_type"]:
-            raise ValueError("sweep path data")
+            self.blob(c, r, "path_data")
         for k, code in zip(("draft_angle", "draft_start_distance", "draft_end_distance", "twist_angle", "scale_factor", "align_angle"),
                            (42, 43, 44, 45, 48, 49)):
             r[k] = float(c.get(code, 0.0))
@@ -2724,6 +2863,98 @@ class Builder:
         for k, code in zip(("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed"), range(292, 297)):
             r[k] = int(c.get(code, 0))
         r["reference_vector"] = _p3(c.get(11, (0, 0, 0)))
+        return r
+
+    def sh_spec(self, o):
+        name = o.dxftype()
+        r = self.obj(name, o)
+        c = _Cur(o)
+        self.sh_node(r, c)
+        sub, spec = DXF_SPECS[name]
+        c.at(sub)
+        self.spec_fill(r, c, spec)
+        return r, c
+
+    def o_acsh_cylinder_class(self, o):
+        return self.sh_spec(o)[0]
+
+    o_acsh_cone_class = o_acsh_wedge_class = o_acsh_sphere_class = o_acsh_boolean_class = o_acsh_subent_material_class = o_acsh_cylinder_class
+
+    def o_acsh_revolve_class(self, o):
+        r, c = self.sh_spec(o)
+        r["profile_type"] = int(c.w(92, 0) or 0)
+        self.blob(c, r, "profile_data")
+        return r
+
+    def o_acsh_fillet_class(self, o):
+        r, c = self.sh_spec(o)
+        for key, code, cnt, kind in (("edges", 93, 92, int), ("radii", 41, 94, float), ("start_setbacks", 42, 95, float), ("end_setbacks", 43, 96, float)):
+            n = int(c.w(cnt, 0) or 0)
+            r[key] = [{"v": kind(c.w(code, 0))} for _ in range(n)]
+        return r
+
+    def o_acsh_loft_class(self, o):
+        r, c = self.sh_spec(o)
+        for key, cnt in (("sections", 94), ("guides", 95)):
+            items = []
+            for _ in range(int(c.w(cnt, 0) or 0)):
+                it = {"type": int(c.w(92, 0) or 0)}
+                self.blob(c, it, "data")
+                items.append(it)
+            r[key] = items
+        r["path_type"] = int(c.w(93, 0) or 0)
+        if r["path_type"]:
+            self.blob(c, r, "path_data")
+        self.spec_fill(r, c, LOFT_TAIL)
+        return r
+
+    def o_acsh_brep_class(self, o):
+        r = self.obj("ACSH_BREP_CLASS", o)
+        c = _Cur(o)
+        self.sh_node(r, c)
+        c.at("AcDbShBrep")
+        r.update(acis_empty=int(c.w(290, 0) or 0), acis_unknown=int(c.w(280, 0) or 0), acis_version=int(c.w(70, 2) or 2))
+        if r["acis_version"] == 1:
+            blocks = []
+            for _ in range(int(c.w(91, 0) or 0)):
+                n = int(c.w(92, 0) or 0)
+                blocks.append(b"".join(bytes(v) for v in c.run(310))[:n])
+            r["sat_blocks"] = blocks
+            r["acis_end"] = int(c.w(93, 0) or 0)
+        else:
+            n = int(c.w(90, 0) or 0)
+            r["sab"] = b"".join(bytes(v) for v in c.run(310))[:n]
+        return r
+
+    def o_sun(self, o):
+        r = self.obj("SUN", o)
+        d = _D(o)
+        tc = d.get("true_color")
+        r.update(class_version=int(d.get("version", 1)), status=1 if int(d.get("status", 1)) else 0,
+                 sun_color=self.cmc(int(d.get("color", 7)), None if tc is None else int(tc)), intensity=float(d.get("intensity", 1.0)),
+                 shadows=1 if int(d.get("shadows", 1)) else 0, julian_day=int(d.get("julian_day", 2456922)), msecs=int(d.get("time", 43200)) * 1000,
+                 dst=1 if int(d.get("daylight_savings_time", 0)) else 0, shadow_type=int(d.get("shadow_type", 0)),
+                 shadow_map_size=int(d.get("shadow_map_size", 256)), shadow_softness=int(d.get("shadow_softness", 1)) & 0xFF)
+        return r
+
+    def o_renderglobal(self, o):
+        r = self.obj("RENDERGLOBAL", o)
+        c = _Cur(o)
+        sub, spec = DXF_SPECS["RENDERGLOBAL"]
+        c.at(sub)
+        self.spec_fill(r, c, spec)
+        return r
+
+    def o_mentalrayrendersettings(self, o):
+        r = self.obj("MENTALRAYRENDERSETTINGS", o)
+        c = _Cur(o)
+        c.at("AcDbRenderSettings")
+        self.spec_fill(r, c, RENDER_SETTINGS)
+        sub, spec = DXF_SPECS["MENTALRAYRENDERSETTINGS"]
+        c.at(sub)
+        self.spec_fill(r, c, spec)
+        for k in ("materials", "texture_sampling", "backfaces", "shadows"):
+            r[k] = 1 if r[k] else 0
         return r
 
     def o_acad_evaluation_graph(self, o):
@@ -2758,6 +2989,8 @@ class Builder:
                 r[key] = float(v or 0.0)
             elif kind == "s":
                 r[key] = _caret(str(v or ""))
+            elif kind == "p":
+                r[key] = _p3(v if v is not None else (0, 0, 0))
             else:
                 r[key] = int(v or 0)
 
@@ -3239,6 +3472,53 @@ class Builder:
         r["block"] = {"code": 4, "ref": _hx(o.dxf.get("block_record_handle", "0"))}
         return r
 
+    def relocate_root(self) -> None:
+        old = _hx(self.doc.rootdict.dxf.handle)
+        self.root_h = old
+        if old not in self.recs:
+            return
+        tables = {"BLOCK_HEADER", "LAYER", "STYLE", "LTYPE", "VIEW", "UCS", "VPORT", "APPID", "DIMSTYLE", "VX", "BLOCK_CONTROL",
+                  "LAYER_CONTROL", "STYLE_CONTROL", "LTYPE_CONTROL", "VIEW_CONTROL", "UCS_CONTROL", "VPORT_CONTROL", "APPID_CONTROL",
+                  "DIMSTYLE_CONTROL", "VX_CONTROL"}
+        later = [h for h, r in self.recs.items() if h < old and r["_name"] not in tables]
+        if not later:
+            return
+        new = next((h for h in range(1, min(later)) if h not in self.recs), 0)
+        if not new:
+            return
+        rec = self.recs.pop(old)
+        rec["handle"] = new
+        self.recs[new] = rec
+        self.root_h = new
+
+        def swap(x):
+            if isinstance(x, dict):
+                if set(x) >= {"code", "ref"} and len(x) <= 4 and not isinstance(x.get("ref"), (dict, list)):
+                    if x["ref"] == old:
+                        x["ref"] = new
+                        x.pop("n", None)
+                    return
+                for k, v in x.items():
+                    if isinstance(v, _Ref) and v == old:
+                        x[k] = _Ref(new)
+                    elif isinstance(v, (dict, list)):
+                        swap(v)
+            elif isinstance(x, list):
+                for i, v in enumerate(x):
+                    if isinstance(v, _Ref) and v == old:
+                        x[i] = _Ref(new)
+                    elif isinstance(v, (dict, list)):
+                        swap(v)
+
+        for r in self.recs.values():
+            for k, v in r.items():
+                if k == "handle" or k.startswith("_"):
+                    continue
+                if isinstance(v, _Ref) and v == old:
+                    r[k] = _Ref(new)
+                elif isinstance(v, (dict, list)):
+                    swap(v)
+
     def prune(self) -> None:
         live = self.recs
         ok = lambda x: not x or (x["ref"] if isinstance(x, dict) else x) in live
@@ -3353,15 +3633,17 @@ class Builder:
             out[k] = H(n["block_records"].get(str(hdr.get("$" + k, "") or "").upper(), 0))
         for k in ("DIMLTYPE", "DIMLTEX1", "DIMLTEX2"):
             out[k] = H(n["linetypes"].get(str(hdr.get("$" + k, "") or "").upper(), 0))
-        for k in ("PUCSNAME", "PUCSORTHOREF", "PUCSBASE", "UCSNAME", "UCSORTHOREF", "UCSBASE", "UNKNOWN_H1", "DRAGVS", "CPSNID",
-                  "VPORT_ENTITY_HEADER"):
+        for k in ("PUCSORTHOREF", "PUCSBASE", "UCSORTHOREF", "UCSBASE", "UNKNOWN_H1", "DRAGVS", "CPSNID", "VPORT_ENTITY_HEADER"):
             out[k] = H(0)
+        ucs = n.get("ucs") or {str(u.dxf.name).upper(): _hx(u.dxf.handle) for u in self.doc.ucs}
+        for k in ("UCSNAME", "PUCSNAME"):
+            out[k] = H(ucs.get(str(hdr.get("$" + k, "") or "").upper(), 0))
         for k in ("INTERFEREOBJVS", "INTERFEREVPVS"):
             v = _hx(hdr.get("$" + k, "0"))
             out[k] = H(v if v in self.db_handles else 0)
         for k, v in self.controls.items():
             out[k] = {"code": 3, "ref": v}
-        root = _hx(doc.rootdict.dxf.handle)
+        root = self.root_h or _hx(doc.rootdict.dxf.handle)
         out["DICT_NAMED_OBJECTS"] = {"code": 3, "ref": root}
         for k, key in (("DICT_ACAD_GROUP", "ACAD_GROUP"), ("DICT_ACAD_MLINESTYLE", "ACAD_MLINESTYLE"), ("DICT_LAYOUTS", "ACAD_LAYOUT"),
                        ("DICT_PLOTSETTINGS", "ACAD_PLOTSETTINGS"), ("DICT_PLOTSTYLES", "ACAD_PLOTSTYLENAME"), ("DICT_MATERIALS", "ACAD_MATERIAL"),

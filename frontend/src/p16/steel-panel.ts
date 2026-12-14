@@ -5,6 +5,9 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
+import { analysisKind } from './structure-analysis';
+import { memberDesign } from './structure-design';
+import { shellResults } from './structure-shells';
 
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
 const JSONF: FileKind[] = [{ name: 'Analytical model', extensions: ['json'] }];
@@ -293,15 +296,9 @@ export function steelPanel(): DockPanel {
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
         tr.classList.toggle('is-over', Number(r.ratio) > 1);
       }, (r) => String(r.member));
-      const dtable = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (dtable.querySelector('thead tr') as HTMLElement).replaceChildren(...['Member', 'Ratio', 'Governing check', 'Class', 'Profile'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-      const CHECK_NAMES: Record<string, string> = { tension: 'Tension', compression: 'Compression', bending_y: 'Bending, strong axis', bending_z: 'Bending, weak axis', shear_z: 'Shear', shear_y: 'Shear, weak axis', section: 'Section, combined', buckling_y: 'Buckling, strong axis', buckling_z: 'Buckling, weak axis', lateral_torsional: 'Lateral torsional buckling', interaction_y: 'Buckling interaction (6.61)', interaction_z: 'Buckling interaction (6.62)' };
-      const drows = keyedList<Json>(dtable.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
-        const cells = [String(r.member), Number(r.ratio).toFixed(2), t(CHECK_NAMES[String(r.governing)] ?? String(r.governing)), String(r.class), `${r.profile} ${r.grade}`];
-        cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
-        tr.classList.toggle('is-over', !r.ok);
-      }, (r) => String(r.member));
-      const drep = reportBox(2);
+      const kindCtl = analysisKind();
+      const shells = shellResults();
+      const design = memberDesign();
       const scall = async (method: string, tail: string, body2?: unknown): Promise<Json | null> => {
         try { const r = await req<Json>(method, `/api/docs/${encodeURIComponent(bim.docId)}/structure${tail}`, body2); bim.schedule(0); return r; } catch (e) { arep.set([text(e)], true); return null; }
       };
@@ -315,26 +312,31 @@ export function steelPanel(): DockPanel {
         const sig = opts.map((c) => `${c.id}|${c.name}`).join(',');
         if (sel.dataset.sig !== sig) { const keep = sel.value; sel.dataset.sig = sig; sel.replaceChildren(...opts.map((c) => new Option(`${c.id} ${c.name}`, String(c.id)))); if (opts.some((c) => c.id === keep)) sel.value = keep; }
         const rid = sel.value || String(s.show || opts[opts.length - 1]?.id || '');
-        if (!rid || !solved[rid]) { arows([]); drows([]); drep.set([]); arep.set([`${((s.cases ?? []) as Json[]).length} ${t('load cases')}, ${((s.combos ?? []) as Json[]).length} ${t('combinations')}`]); return; }
+        if (!rid || !solved[rid]) { arows([]); kindCtl.paint(null, ''); void shells.load(null, ''); void design.load(''); arep.set([`${((s.cases ?? []) as Json[]).length} ${t('load cases')}, ${((s.combos ?? []) as Json[]).length} ${t('combinations')}`]); return; }
         const r = await scall('GET', `/results/${encodeURIComponent(rid)}?limit=12`);
         if (!r) return;
         arows((r.members ?? []) as Json[]);
         arep.set([`${t('Vertical load')} ${r.vertical_load_kN} kN · ${t('reactions')} ${r.vertical_reactions_kN} kN`, `${t('Largest joint movement')} ${r.max_displacement_mm} mm · ${t('member sag is in the table as span over deflection')}`]);
-        const dr = await scall('GET', `/design/${encodeURIComponent(rid)}?limit=12`);
-        if (!dr) return;
-        drows((dr.members ?? []) as Json[]);
-        drep.set([`EN 1993-1-1 · ${dr.failing} ${t('failing')} · ${((dr.skipped ?? []) as Json[]).length} ${t('not steel, not checked')}`, t('Partial factors 1.0; buckling lengths are the member lengths unless set; check the assumptions before relying on the result.')]);
+        kindCtl.paint(r, rid);
+        void shells.load(r, rid);
+        await design.load(rid);
       };
       show.input.addEventListener('change', () => void scall('PUT', '/settings', { show: show.get() }).then(() => void loadResults()));
-      an.body.append(note(t('Columns and beams with a profile become a frame; slabs carry floor loads to the beams under them. Ratio is the largest elastic stress over the material strength; the second table checks steel members to EN 1993-1-1.')).el,
+      const solveBtn = button('Solve', () => {
+        if (solveBtn.disabled) return;
+        solveBtn.disabled = true;
+        arep.set([t('Solving...')]);
+        void scall('POST', '/solve', kindCtl.body()).then((r) => (r ? loadResults() : undefined)).finally(() => { solveBtn.disabled = false; });
+      }, 'primary');
+      an.body.append(note(t('Columns and beams with a profile become a frame; slabs and walls join it as plates. Ratio is the largest elastic stress over the material strength; Member design checks each member to the code of its material.')).el,
         base.el, ends.el, buttons(button('Apply supports', () => void scall('PUT', '/settings', { base: base.get(), beam_ends: ends.get() }))),
         cname.el, ckind.el, cq.el, csw, buttons(button('Add load case', () => void scall('POST', '/cases', { name: cname.get(), kind: ckind.get(), self_weight: (csw.querySelector('input') as HTMLInputElement).checked,
           areas: (cq.get() ?? 0) > 0 ? [{ q: cq.get() }] : [] }).then(() => void loadResults())), button('Standard combinations', () => void scall('POST', '/combos/standard').then(() => void loadResults()))),
-        buttons(button('Solve', () => void scall('POST', '/solve').then(() => void loadResults()), 'primary')), show.el, atable, arep.el, dtable, drep.el);
+        ...kindCtl.els, buttons(solveBtn), show.el, ...kindCtl.after, atable, arep.el);
       let resDoc = '';
-      bim.onChange(() => { if (bim.docId !== resDoc) { resDoc = bim.docId; void loadResults(); void loadChecks(); } });
+      bim.onChange(() => { if (bim.docId !== resDoc) { resDoc = bim.docId; void loadResults(); void loadChecks(); void design.refreshOptions(); void shells.settings(); } });
 
-      body.append(mb.root, cn.root, cu.root, rb.root, fb.root, an.root);
+      body.append(mb.root, cn.root, cu.root, rb.root, fb.root, an.root, shells.root, design.root);
       void req<Json>('GET', '/api/steel/profiles').then((r) => {
         const sel = prof.input as HTMLSelectElement;
         sel.replaceChildren(...((r.profiles ?? []) as Json[]).map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m`; return o; }));

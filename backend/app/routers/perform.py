@@ -104,7 +104,7 @@ def run_energy(doc_id: str, body: RunBody) -> dict:
         s = settings(d.drawing)
         ep = energy.find(s.get("energyplus") or "")
         if not ep.get("path"):
-            raise thermal.PerformError("EnergyPlus is not installed where FormCAD can find it. Install it, or give its path in the Perform panel.")
+            raise thermal.PerformError("EnergyPlus is not installed where FormCAD can find it. Install it from the Perform panel, or give the path of your own installation there.")
         if not ep["supported"]:
             raise thermal.PerformError("EnergyPlus %s is older than 9.6, which this export needs." % ep["version"])
         weather = body.weather or s.get("weather") or ""
@@ -131,6 +131,27 @@ def run_energy(doc_id: str, body: RunBody) -> dict:
         return res
 
     return edit(doc_id, "ENERGYRUN", store)
+
+
+@router.get("/interchange/energyplus")
+def energyplus_status() -> dict:
+    from app.perform import energy_tools
+
+    return energy_tools.status()
+
+
+@router.post("/interchange/energyplus/install")
+def energyplus_install() -> dict:
+    from app.perform import energy_tools
+
+    return energy_tools.start_install()
+
+
+@router.delete("/interchange/energyplus")
+def energyplus_remove() -> dict:
+    from app.perform import energy_tools
+
+    return energy_tools.remove()
 
 
 class LifecycleBody(BaseModel):

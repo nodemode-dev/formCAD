@@ -292,29 +292,137 @@ def check(m: dict, e: dict, dg: dict, L: float, opts: dict, E: float, G: float, 
             "note": "class 4: elastic properties used, local buckling not checked" if cls == 4 else ""}
 
 
+STEEL_CODE = "EN 1993-1-1"
+STEEL_ASSUMPTIONS = "Partial factors 1.0; buckling lengths are the analysed member lengths times ky, kz and klt; C1 1.0 unless set; equivalent moment factors from the end moments (0.95 with span load); Annex B interaction factors; hollow sections taken as hot finished."
+STEEL_OPTIONS = [{"key": "ky", "label": "Buckling length factor about y", "unit": "", "kind": "number", "min": 0, "max": 10, "default": 1.0},
+                 {"key": "kz", "label": "Buckling length factor about z", "unit": "", "kind": "number", "min": 0, "max": 10, "default": 1.0},
+                 {"key": "klt", "label": "Lateral torsional buckling length factor (0 when held)", "unit": "", "kind": "number", "min": 0, "max": 10, "default": 1.0},
+                 {"key": "c1", "label": "Moment factor C1", "unit": "", "kind": "number", "min": 0.5, "max": 3, "default": 1.0}]
+FAMILIES = ("EN", "US")
+
+
+def family_of(S: dict) -> str:
+    f = (S.get("design") or {}).get("family")
+    return f if f in FAMILIES else "EN"
+
+
+def designers() -> dict:
+    from app.structure import concrete
+
+    out = {"concrete": concrete}
+    try:
+        from app.structure import timber
+
+        if hasattr(timber, "check"):
+            out["timber"] = timber
+    except ImportError:
+        pass
+    return out
+
+
+def codes(family: str) -> dict:
+    out = {"steel": STEEL_CODE}
+    for name, mod in designers().items():
+        out[name] = (getattr(mod, "CODES", {}) or {}).get(family, "")
+    return out
+
+
+def _texts(family: str) -> dict:
+    out = {"steel": STEEL_ASSUMPTIONS + (" The US family keeps steel members to EN 1993-1-1." if family == "US" else "")}
+    for name, mod in designers().items():
+        fn = getattr(mod, "assumptions", None)
+        if callable(fn):
+            try:
+                out[name] = fn(family)
+            except TypeError:
+                out[name] = fn()
+        elif isinstance(fn, (str, dict)):
+            out[name] = fn.get(family, "") if isinstance(fn, dict) else fn
+    return out
+
+
+def _second(res: dict, rid: str) -> bool:
+    a = res.get("analysis")
+    if isinstance(a, dict):
+        a = a.get("analysis") or a.get("kind") or a.get("mode")
+    if not str(a or "").lower().startswith("second"):
+        return False
+    info = (res.get("second") or {}).get(rid)
+    return bool(info.get("converged")) if isinstance(info, dict) else False
+
+
+def _quasi(S: dict, raw_all: dict) -> dict | None:
+    import re
+
+    for cb in S.get("combos") or []:
+        if re.search(r"quasi|\bqp\b", str(cb.get("name") or ""), re.I) and cb["id"] in raw_all:
+            return {"source": cb["id"], "parts": [(cb["id"], 1.0)]}
+    from app.structure import concrete
+
+    parts = [(c["id"], concrete.PSI2.get(c.get("kind"), 0.0)) for c in S.get("cases") or [] if c["id"] in raw_all]
+    if not any(c.get("kind") == "dead" for c in S.get("cases") or []):
+        return None
+    parts = [(cid, f) for cid, f in parts if f]
+    return {"source": " + ".join("%g %s" % (f, cid) for cid, f in parts) + " (dead 1.0, imposed 0.3, snow and wind 0)", "parts": parts}
+
+
 def run(h: dict, S: dict, rid: str) -> dict:
     from app.structure import frame as F
 
     res = S.get("results") or {}
-    raw = (res.get("raw") or {}).get(rid)
+    raw_all = res.get("raw") or {}
+    raw = raw_all.get(rid)
     if raw is None:
         raise KeyError("No results for %s; solve first." % rid)
     model = F.build(h, S)
     K = F.assemble(h, S, model)
     if len(model["members"]) != len(raw["members"]):
         raise F.StructureError("The model changed since the last solve; solve again.")
-    opts_all = (S.get("design") or {}).get("members") or {}
+    D = S.get("design") or {}
+    family = family_of(S)
+    opts_all = D.get("members") or {}
+    mats = D.get("materials") or {}
+    mods = designers()
+    second = _second(res, rid)
+    qp = None
     out, skipped = [], []
     for k, m in enumerate(model["members"]):
         e = h["elements"].get(m["parent"])
-        if m["mat_name"] != "steel" or not e or not e.get("profile"):
-            skipped.append({"member": m["id"], "material": m["mat_name"]})
+        mat = m["mat_name"]
+        if not e or not e.get("profile"):
+            skipped.append({"member": m["id"], "material": mat, "reason": "The member has no profile."})
             continue
-        dg = F.diagram(m, raw["members"][k], K["elems"][k]["L"])
+        if mat != "steel" and mat not in mods:
+            skipped.append({"member": m["id"], "material": mat, "reason": "No design code is set up for %s members." % mat})
+            continue
+        L = K["elems"][k]["L"]
+        dg = F.diagram(m, raw["members"][k], L)
+        o = {**(mats.get(mat) or {}), **(opts_all.get(m["parent"]) or {})}
+        if mat != "steel":
+            o["material_name"] = (S.get("materials") or {}).get(m["parent"])
         try:
-            out.append(check(m, e, dg, K["elems"][k]["L"], opts_all.get(m["parent"]) or {}, m["mat"]["E"], m["mat"]["G"], m["mat"]["fy"]))
-        except (ValueError, ZeroDivisionError) as err:
-            skipped.append({"member": m["id"], "material": m["mat_name"], "reason": str(err)})
+            if mat == "steel":
+                row = check(m, e, dg, L, o, m["mat"]["E"], m["mat"]["G"], m["mat"]["fy"])
+                row["material"], row["code"] = "steel", STEEL_CODE
+            else:
+                if qp is None:
+                    qp = _quasi(S, raw_all) or {}
+                if qp.get("parts"):
+                    f = sum(np.asarray(raw_all[c]["members"][k]["f"]) * fac for c, fac in qp["parts"])
+                    w = sum(np.asarray(raw_all[c]["members"][k]["w"]) * fac for c, fac in qp["parts"])
+                    u = sum(np.asarray(raw_all[c]["members"][k]["u"]) * fac for c, fac in qp["parts"])
+                    o["_qp"] = F.diagram(m, {"f": f, "w": w, "u": u}, L)
+                    o["_qp_source"] = qp["source"]
+                o["_second"] = second
+                row = mods[mat].check(m, e, dg, L, o, m["mat"], family)
+            out.append(row)
+        except (ValueError, ZeroDivisionError, KeyError) as err:
+            skipped.append({"member": m["id"], "material": mat, "reason": str(err)})
     out.sort(key=lambda r: -r["ratio"])
-    return {"case": rid, "code": "EN 1993-1-1", "members": out, "failing": sum(1 for r in out if not r["ok"]), "skipped": skipped,
-            "assumptions": "Partial factors 1.0; buckling lengths are the analysed member lengths times ky, kz and klt; C1 1.0 unless set; equivalent moment factors from the end moments (0.95 with span load); Annex B interaction factors; hollow sections taken as hot finished."}
+    texts = _texts(family)
+    if qp and qp.get("source") and "concrete" in texts and family == "EN":
+        texts["concrete"] += " Quasi-permanent forces from %s." % qp["source"]
+    if second and "concrete" in texts:
+        texts["concrete"] += " The analysis was second order: column second-order moments (nominal curvature or moment magnification) are taken from it, not added again; imperfections and minimum eccentricity still apply."
+    return {"case": rid, "code": STEEL_CODE, "family": family, "families": codes(family), "members": out, "failing": sum(1 for r in out if not r["ok"]), "skipped": skipped,
+            "assumptions": texts, "analysis": "second" if second else "first"}

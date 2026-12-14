@@ -2,6 +2,8 @@
 
 One record per program: `occt-licence.json` for `formcad-kernel`, `mesher-licence.json` for `formcad-mesher`, `bim-licence.json` for `formcad-bim`, `dwg-licence.json` for `formcad-dwg-tools` (whose first file is `dwg2dxf`). The files here are empty skeletons; `tools/update_record.py` fills one `targets` entry per platform triple from a staged build, and `tools/pack_release.py` verifies every pin before it writes an archive.
 
+The EnergyPlus set has the same layout in `../energyplus/energyplus-licence.json`, kept apart from this folder because it is not built here but taken from official archives. Its `source.upstream` items carry `role` (`binary` for an official archive, with `triple`, `top`, the folder inside it, and `bytes`; `source` for an LGPL source packed into the source asset), `lock` has no file, and the app's flat copy adds `bytes` and, for symbolic links, `link` to each file row.
+
 | Key | Meaning |
 | --- | --- |
 | `schema` | `2` |

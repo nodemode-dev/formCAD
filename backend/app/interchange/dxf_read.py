@@ -7,6 +7,7 @@ import ezdxf
 from ezdxf import recover as ezrecover
 from ezdxf.lldxf import const as ZC
 
+from app.doc import scene_objs
 from app.interchange import dxfcommon as C
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
@@ -1048,16 +1049,59 @@ class Reader:
                     flat.extend([[t.code + 10 * i, repr(float(c))] for i, c in enumerate(v)])
                 elif isinstance(v, bool):
                     flat.append([t.code, "1" if v else "0"])
+                elif isinstance(v, (bytes, bytearray)) and u.type_name in scene_objs.TYPES:
+                    flat.append([t.code, bytes(v).hex().upper()])
                 else:
                     flat.append([t.code, str(v)])
             u.raw = {"dxf_tags": flat}
             if u.type_name in ("REGION", "3DSOLID", "BODY") and self.keep_acis(e, u):
                 self.r.note("Entity type %s is kept with its ACIS data and drawn from it." % u.type_name)
+            elif u.type_name in scene_objs.TYPES:
+                self.r.note("Entity type %s is kept and drawn as a symbol." % u.type_name)
             else:
                 self.r.note("Entity type %s is kept but not shown." % u.type_name)
         except Exception as err:
             self.r.drop(u.type_name)
             self.r.warn("An unknown %s could not be kept: %s" % (u.type_name, err))
+        return u
+
+    def r_light(self, e):
+        return self.scene_obj(e)
+
+    def r_camera(self, e):
+        return self.scene_obj(e)
+
+    def r_ole2frame(self, e):
+        return self.scene_obj(e)
+
+    def r_oleframe(self, e):
+        return self.scene_obj(e)
+
+    def scene_obj(self, e):
+        u = self.unknown(e)
+        tags = u.raw.get("dxf_tags")
+        if not tags:
+            return u
+        out = []
+        skip = False
+        for c, v in tags:
+            if c == 102:
+                skip = str(v).startswith("{")
+                continue
+            if not skip:
+                out.append([c, v])
+        u.raw["dxf_tags"] = out
+        try:
+            self.common(e, u)
+        except Exception:
+            pass
+        if u.type_name == "CAMERA":
+            v = self.doc.entitydb.get(str(e.dxf.get("view_handle", "0")))
+            if v is not None and v.dxftype() == "VIEW":
+                x = v.dxf
+                u.raw["camera"] = {"view": str(x.name), "target": _v3(x.get("target", (0, 0, 0))), "direction": _v3(x.get("direction", (0, 0, 1))),
+                                   "lens": float(x.get("focal_length", 50.0)), "height": float(x.get("height", 1.0)), "width": float(x.get("width", 1.0)),
+                                   "plottable": int(x.get("camera_plottable", 0) or 0)}
         return u
 
     def keep_acis(self, e, u) -> bool:
