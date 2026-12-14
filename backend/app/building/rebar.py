@@ -257,7 +257,6 @@ def wall_mesh(h: dict, host: dict, o: dict) -> list:
 
 
 def footing_mat(h: dict, host: dict, o: dict) -> list:
-    R = rules(h)
     cov = covers(o.get("cover"), 50.0)
     d = float(o.get("bar_d", 16.0))
     s = float(o.get("spacing", 200.0))

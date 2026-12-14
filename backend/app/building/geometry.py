@@ -101,8 +101,21 @@ def _box(cx, cy, cz, sx, sy, sz, angle=0.0):
 
 def _profile_section(p: dict):
     w, d = p["w"], p["d"]
+    t = p.get("t")
     if p["kind"] == "circle":
+        if t:
+            return mf.CrossSection.circle(w / 2.0, 32) - mf.CrossSection.circle(w / 2.0 - t, 32)
         return mf.CrossSection.circle(w / 2.0, 32)
+    if p["kind"] == "rect" and t:
+        return mf.CrossSection.square([w, d], True) - mf.CrossSection.square([w - 2 * t, d - 2 * t], True)
+    if p["kind"] == "channel":
+        tw, tf = p["tw"], p["tf"]
+        return mf.CrossSection([[(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + tf), (-w / 2 + tw, -d / 2 + tf), (-w / 2 + tw, d / 2 - tf), (w / 2, d / 2 - tf), (w / 2, d / 2), (-w / 2, d / 2)]])
+    if p["kind"] == "tee":
+        tw, tf = p["tw"], p["tf"]
+        return mf.CrossSection([[(-tw / 2, -d / 2), (tw / 2, -d / 2), (tw / 2, d / 2 - tf), (w / 2, d / 2 - tf), (w / 2, d / 2), (-w / 2, d / 2), (-w / 2, d / 2 - tf), (-tw / 2, d / 2 - tf)]])
+    if p["kind"] == "angle":
+        return mf.CrossSection([[(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + t), (-w / 2 + t, -d / 2 + t), (-w / 2 + t, d / 2), (-w / 2, d / 2)]])
     if p["kind"] == "i":
         tw, tf = p["tw"], p["tf"]
         ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + tf), (tw / 2, -d / 2 + tf), (tw / 2, d / 2 - tf), (w / 2, d / 2 - tf), (w / 2, d / 2), (-w / 2, d / 2), (-w / 2, d / 2 - tf), (-tw / 2, d / 2 - tf), (-tw / 2, -d / 2 + tf), (-w / 2, -d / 2 + tf)]
@@ -159,9 +172,91 @@ def _roof(h: dict, e: dict):
             s = s.trim_by_plane((n / L).tolist(), float((k * (nin @ p0) - (z + lift)) / L))
         return s
 
+    parts = _convex_cover(ring) if e["roof"] == "hip" else [ring]
+    if len(parts) > 1:
+        lift = t / math.cos(math.radians(e["slope"]))
+        outer, inner = mf.Manifold(), mf.Manifold()
+        for part in parts:
+            outer += _hip_under(part, z, top, k, lift)
+            inner += _hip_under(part, z - 1.0, top, k, 0.0, z)
+        return (outer - inner) ^ solid
     outer = cut(solid, t / math.cos(math.radians(e["slope"])))
     inner = cut(_prism(ring, z - 1.0, top), 0.0)
     return outer - inner
+
+
+def _hip_under(ring: list, z0: float, top: float, k: float, lift: float, eave: float | None = None):
+    eave = z0 if eave is None else eave
+    s = _prism(ring, z0, top)
+    for i in range(len(ring)):
+        p0, p1 = np.asarray(ring[i]), np.asarray(ring[(i + 1) % len(ring)])
+        d = (p1 - p0) / np.linalg.norm(p1 - p0)
+        nin = np.array([-d[1], d[0]])
+        n = np.array([k * nin[0], k * nin[1], -1.0])
+        L = np.linalg.norm(n)
+        s = s.trim_by_plane((n / L).tolist(), float((k * (nin @ p0) - (eave + lift)) / L))
+    return s
+
+
+def _half_plane(p, d, size: float):
+    n = np.array([-d[1], d[0]])
+    a, b = p - d * size, p + d * size
+    return mf.CrossSection([[tuple(a), tuple(b), tuple(b + n * size), tuple(a + n * size)]])
+
+
+def _convex_cover(ring: list) -> list:
+    pts = np.asarray(ring, float)
+    n = len(pts)
+    def turn(i: int) -> float:
+        a, b = pts[i] - pts[i - 1], pts[(i + 1) % n] - pts[i]
+        return float(a[0] * b[1] - a[1] * b[0])
+
+    reflex = [i for i in range(n) if turn(i) < -1e-9]
+    if not reflex or n > 64:
+        return [ring]
+    whole = mf.CrossSection([ring])
+    total = whole.area()
+    size = 4.0 * float(np.ptp(pts, axis=0).max() + 1.0)
+    pieces = [whole]
+    for i in reflex:
+        for d in (pts[i] - pts[i - 1], pts[i] - pts[(i + 1) % n]):
+            d = d / np.linalg.norm(d)
+            h = _half_plane(pts[i], d, size)
+            nxt = []
+            for pc in pieces:
+                for q in (pc ^ h, pc - h):
+                    if q.area() > total * 1e-6:
+                        nxt.append(q)
+            pieces = nxt
+            if len(pieces) > 200:
+                return [ring]
+    covers = []
+    seen = set()
+    for s in range(len(pieces)):
+        group = {s}
+        u = pieces[s]
+        grown = True
+        while grown:
+            grown = False
+            for j in range(len(pieces)):
+                if j in group:
+                    continue
+                v = u + pieces[j]
+                if v.hull().area() - v.area() <= total * 1e-6:
+                    u, grown = v, True
+                    group.add(j)
+        key = frozenset(group)
+        if key not in seen and not any(key <= other for other in seen):
+            seen = {o for o in seen if not o <= key}
+            seen.add(key)
+    for key in seen:
+        u = mf.CrossSection()
+        for j in key:
+            u += pieces[j]
+        poly = u.to_polygons()
+        if poly:
+            covers.append([tuple(map(float, q)) for q in max(poly, key=lambda r: abs(M.area([list(x) for x in r])))])
+    return covers or [ring]
 
 
 def _stair(h: dict, e: dict):
@@ -170,11 +265,55 @@ def _stair(h: dict, e: dict):
     ang = math.radians(e["direction"])
     d = np.array([math.cos(ang), math.sin(ang)])
     s = np.asarray(e["start"], float)
+    shape = e.get("shape", "straight")
+    if shape == "spiral":
+        return _spiral(e, z, r, ang, s)
+    if shape == "straight":
+        return _flight(s, d, 0, e["risers"], e["going"], e["width"], z, r)
+    side = 1.0 if e.get("turn", "left") == "left" else -1.0
+    nrm = np.array([-d[1], d[0]]) * side
+    w = e["width"]
+    n1 = e["risers"] // 2
+    end1 = s + d * (e["going"] * n1)
+    parts = _flight(s, d, 0, n1, e["going"], w, z, r)
+    zl = z + r * n1
+    if shape == "l":
+        lc = end1 + d * (w / 2.0)
+        parts += _box(lc[0], lc[1], zl - r / 2.0, w, w, r, ang)
+        start2 = end1 + d * (w / 2.0) + nrm * (w / 2.0)
+        return parts + _flight(start2, nrm, n1, e["risers"] - n1, e["going"], w, z, r, offset=0.0)
+    lc = end1 + d * (w / 2.0) + nrm * (w / 2.0)
+    parts += _box(lc[0], lc[1], zl - r / 2.0, w, 2.0 * w, r, ang)
+    start2 = end1 + nrm * w
+    return parts + _flight(start2, -d, n1, e["risers"] - n1, e["going"], w, z, r)
+
+
+def _flight(s, d, first: int, count: int, going: float, width: float, z: float, r: float, offset: float = 0.0):
+    ang = math.atan2(d[1], d[0])
     parts = mf.Manifold()
-    for i in range(e["risers"]):
-        c = s + d * (e["going"] * (i + 0.5))
-        parts += _box(c[0], c[1], z + r * (i + 0.5), e["going"], e["width"], r * (i + 1), ang).translate([0, 0, -r * i / 2.0])
+    for i in range(count):
+        c = s + d * (going * (i + 0.5) + offset)
+        k = first + i
+        parts += _box(c[0], c[1], z + r * (k + 1) / 2.0, going, width, r * (k + 1), ang)
     return parts
+
+
+def _spiral(e: dict, z: float, r: float, ang: float, s):
+    inner = max(e.get("radius", 150.0), 40.0)
+    outer = inner + e["width"]
+    slab = min(60.0, r)
+    step = e["going"] / (inner + e["width"] / 2.0)
+    side = 1.0 if e.get("turn", "left") == "left" else -1.0
+    centre = s + np.array([-math.sin(ang), math.cos(ang)]) * side * (inner + e["width"] / 2.0)
+    a0 = math.atan2(s[1] - centre[1], s[0] - centre[0])
+    parts = mf.Manifold()
+    for k in range(e["risers"]):
+        t0, t1 = a0 + side * step * k, a0 + side * step * (k + 1)
+        arc = [t0 + (t1 - t0) * j / 6.0 for j in range(7)]
+        ring = [(centre[0] + (inner - 10.0) * math.cos(t), centre[1] + (inner - 10.0) * math.sin(t)) for t in arc] + [(centre[0] + outer * math.cos(t), centre[1] + outer * math.sin(t)) for t in arc[::-1]]
+        parts += _prism(ring, z + r * (k + 1) - slab, z + r * (k + 1))
+    post = [(centre[0] + inner * math.cos(2 * math.pi * j / 24), centre[1] + inner * math.sin(2 * math.pi * j / 24)) for j in range(24)]
+    return parts + _prism(post, z, z + r * e["risers"])
 
 
 def _railing(h: dict, e: dict):

@@ -225,7 +225,77 @@ def _offset_line(pts: list, o: float) -> list:
     return out
 
 
-def _layer_lines(e: dict, polys: list, plan_xy=True) -> list:
+def _meet(a0, da, b0, db):
+    den = da[0] * db[1] - da[1] * db[0]
+    if abs(den) < 1e-9:
+        return None
+    s = ((b0[0] - a0[0]) * db[1] - (b0[1] - a0[1]) * db[0]) / den
+    return a0 + da * s
+
+
+def _junction_area(h: dict, e: dict, clip: list) -> list:
+    pts = [np.asarray(p, float) for p in G.axis_points(e)]
+    big = 4.0 * (e["thickness"] + sum(float(np.linalg.norm(b - a)) for a, b in zip(pts, pts[1:])) + 1000.0)
+    for end in (0, 1):
+        c = pts[0] if end == 0 else pts[-1]
+        da = (pts[1] - pts[0]) if end == 0 else (pts[-2] - pts[-1])
+        da = da / (np.linalg.norm(da) or 1.0)
+        for o in h["elements"].values():
+            if o is e or o["kind"] != "wall" or o["storey"] != e["storey"] or not M.visible(h, o):
+                continue
+            op = [np.asarray(p, float) for p in G.axis_points(o)]
+            reach = max(o["thickness"], e["thickness"]) * 0.51
+            if np.linalg.norm(op[0] - c) < reach or np.linalg.norm(op[-1] - c) < reach:
+                db = (op[1] - op[0]) if np.linalg.norm(op[0] - c) < reach else (op[-2] - op[-1])
+                db = db / (np.linalg.norm(db) or 1.0)
+                if abs(da[0] * db[1] - da[1] * db[0]) < 1e-6:
+                    continue
+                na, nb = np.array([-da[1], da[0]]), np.array([-db[1], db[0]])
+                ta, tb = e["thickness"] / 2.0, o["thickness"] / 2.0
+                best = None
+                for sb in (1.0, -1.0):
+                    p1 = _meet(c + na * ta, da, c + nb * tb * sb, db)
+                    p2 = _meet(c - na * ta, da, c - nb * tb * sb, db)
+                    if p1 is None or p2 is None or np.linalg.norm(p2 - p1) < 1e-9:
+                        continue
+                    mm = (p2 - p1) / np.linalg.norm(p2 - p1)
+                    sn = np.array([-mm[1], mm[0]])
+                    if (sn @ da) * (sn @ db) >= 0:
+                        continue
+                    cost = float(np.linalg.norm(p1 - c) + np.linalg.norm(p2 - c))
+                    if best is None or cost < best[0]:
+                        best = (cost, p1, p2)
+                if best is None:
+                    continue
+                m = best[2] - best[1]
+                m = m / (np.linalg.norm(m) or 1.0)
+                side = np.array([-m[1], m[0]])
+                if side @ da < 0:
+                    side = -side
+                q = best[1]
+                half = [q - m * big, q + m * big, q + m * big + side * big, q - m * big + side * big]
+                pc = pyclipper.Pyclipper()
+                pc.AddPaths(clip, pyclipper.PT_SUBJECT, True)
+                pc.AddPath(_ints(half), pyclipper.PT_CLIP, True)
+                clip = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+                continue
+            for s, t in zip(op, op[1:]):
+                seg = t - s
+                L2 = float(seg @ seg)
+                if L2 < 1e-9:
+                    continue
+                u = float((c - s) @ seg) / L2
+                if 0.0 <= u <= 1.0 and np.linalg.norm(s + u * seg - c) < reach:
+                    band = G._band(op, o["thickness"])
+                    pc = pyclipper.Pyclipper()
+                    pc.AddPaths(clip, pyclipper.PT_SUBJECT, True)
+                    pc.AddPath(_ints(band), pyclipper.PT_CLIP, True)
+                    clip = pc.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+                    break
+    return clip
+
+
+def _layer_lines(e: dict, polys: list, plan_xy=True, h: dict | None = None) -> list:
     if e["kind"] != "wall" or len(e.get("layers") or []) < 2:
         return []
     axis = [[float(p[0]), float(p[1])] for p in G.axis_points(e)]
@@ -233,6 +303,8 @@ def _layer_lines(e: dict, polys: list, plan_xy=True) -> list:
     acc = -t / 2.0
     out = []
     clip = _union([_ints(r) for r in polys])
+    if h is not None and clip:
+        clip = _junction_area(h, e, clip)
     for lay in e["layers"][:-1]:
         acc += lay["thickness"]
         line = _offset_line(axis, acc)
@@ -410,7 +482,7 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
             else:
                 prims += _cut_prims(e, polys, detail)
                 if detail == "fine":
-                    prims += _layer_lines(e, polys)
+                    prims += _layer_lines(e, polys, h=h)
             cut += polys
             if e["kind"] == "stair" or e["storey"] == storey:
                 part = s.trim_by_plane([0.0, 0.0, -1.0], -zc)
