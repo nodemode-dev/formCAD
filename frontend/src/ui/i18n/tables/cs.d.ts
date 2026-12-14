@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Úseky na prut",
   2035: "úseků na prut",
   2036: "Deska, stěna nebo střecha",
+  2037: "Plošné zatížení (kN/m2)",
+  2038: "Zatížení na",
+  2039: "Všechny desky",
+  2040: "Všechny střechy",
+  2041: "Zatížení na plochu",
+  2042: "na půdorysnou plochu",
+  2043: "na plochu povrchu",
 };
 export default T;

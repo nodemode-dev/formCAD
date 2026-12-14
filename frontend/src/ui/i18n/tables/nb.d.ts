@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Segmenter per stav",
   2035: "segmenter per stav",
   2036: "Dekke, vegg eller tak",
+  2037: "Flatelast (kN/m2)",
+  2038: "Last på",
+  2039: "Alle dekker",
+  2040: "Alle tak",
+  2041: "Last per",
+  2042: "per planareal",
+  2043: "per overflateareal",
 };
 export default T;

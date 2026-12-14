@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Segmenti per asta",
   2035: "segmenti per asta",
   2036: "Soletta, parete o copertura",
+  2037: "Carico superficiale (kN/m2)",
+  2038: "Carico su",
+  2039: "Tutte le solette",
+  2040: "Tutte le coperture",
+  2041: "Carico per",
+  2042: "per area in pianta",
+  2043: "per superficie",
 };
 export default T;

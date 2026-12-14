@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Abschnitte je Stab",
   2035: "Abschnitte je Stab",
   2036: "Decke, Wand oder Dach",
+  2037: "Flächenlast (kN/m2)",
+  2038: "Last auf",
+  2039: "Alle Decken",
+  2040: "Alle Dächer",
+  2041: "Last je",
+  2042: "je Grundrissfläche",
+  2043: "je Dachfläche",
 };
 export default T;

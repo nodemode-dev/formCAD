@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Odcinki na pręt",
   2035: "odcinków na pręt",
   2036: "Płyta, ściana lub dach",
+  2037: "Obciążenie powierzchniowe (kN/m2)",
+  2038: "Obciążenie na",
+  2039: "Wszystkie płyty",
+  2040: "Wszystkie dachy",
+  2041: "Obciążenie na jednostkę",
+  2042: "na rzut poziomy",
+  2043: "na powierzchnię",
 };
 export default T;

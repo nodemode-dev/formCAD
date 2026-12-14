@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Osia sauvaa kohden",
   2035: "osaa sauvaa kohden",
   2036: "Laatta, seinä tai katto",
+  2037: "Pintakuorma (kN/m2)",
+  2038: "Kuorma kohteeseen",
+  2039: "Kaikki laatat",
+  2040: "Kaikki katot",
+  2041: "Kuorma per",
+  2042: "pohjapinta-alaa kohden",
+  2043: "pinta-alaa kohden",
 };
 export default T;

@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Segmen per batang",
   2035: "segmen per batang",
   2036: "Pelat, dinding atau atap",
+  2037: "Beban luas (kN/m2)",
+  2038: "Beban pada",
+  2039: "Semua pelat",
+  2040: "Semua atap",
+  2041: "Beban per",
+  2042: "per luas denah",
+  2043: "per luas permukaan",
 };
 export default T;

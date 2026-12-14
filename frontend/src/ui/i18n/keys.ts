@@ -2036,4 +2036,11 @@ export const KEYS: readonly string[] = [
   "Segments per member",
   "segments per member",
   "Slab, wall or roof",
+  "Area load (kN/m2)",
+  "Load on",
+  "All slabs",
+  "All roofs",
+  "Load per",
+  "per plan area",
+  "per surface",
 ];

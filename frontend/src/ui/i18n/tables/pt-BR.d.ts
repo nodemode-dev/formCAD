@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Segmentos por barra",
   2035: "segmentos por barra",
   2036: "Laje, parede ou cobertura",
+  2037: "Carga por área (kN/m2)",
+  2038: "Carga em",
+  2039: "Todas as lajes",
+  2040: "Todas as coberturas",
+  2041: "Carga por",
+  2042: "por área em planta",
+  2043: "por superfície",
 };
 export default T;

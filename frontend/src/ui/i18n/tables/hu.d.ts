@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Szakaszok rudanként",
   2035: "szakasz rudanként",
   2036: "Födém, fal vagy tető",
+  2037: "Felületi teher (kN/m2)",
+  2038: "Teher helye",
+  2039: "Minden födém",
+  2040: "Minden tető",
+  2041: "Teher vonatkozása",
+  2042: "alaprajzi területre",
+  2043: "felületre",
 };
 export default T;

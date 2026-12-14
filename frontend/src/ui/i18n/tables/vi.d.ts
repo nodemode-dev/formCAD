@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Số đoạn mỗi thanh",
   2035: "đoạn mỗi thanh",
   2036: "Sàn, tường hoặc mái",
+  2037: "Tải phân bố (kN/m2)",
+  2038: "Tải lên",
+  2039: "Tất cả sàn",
+  2040: "Tất cả mái",
+  2041: "Tải trên",
+  2042: "trên diện tích mặt bằng",
+  2043: "trên diện tích bề mặt",
 };
 export default T;

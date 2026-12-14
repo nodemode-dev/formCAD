@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Segmenten per staaf",
   2035: "segmenten per staaf",
   2036: "Vloer, wand of dak",
+  2037: "Vlakbelasting (kN/m2)",
+  2038: "Belasting op",
+  2039: "Alle vloeren",
+  2040: "Alle daken",
+  2041: "Belasting per",
+  2042: "per plattegrondoppervlak",
+  2043: "per dakoppervlak",
 };
 export default T;

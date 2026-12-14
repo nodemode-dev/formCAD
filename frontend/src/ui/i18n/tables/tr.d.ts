@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Çubuk başına parça",
   2035: "çubuk başına parça",
   2036: "Döşeme, duvar veya çatı",
+  2037: "Alan yükü (kN/m2)",
+  2038: "Yükün yeri",
+  2039: "Tüm döşemeler",
+  2040: "Tüm çatılar",
+  2041: "Yük birimi",
+  2042: "plan alanı başına",
+  2043: "yüzey alanı başına",
 };
 export default T;

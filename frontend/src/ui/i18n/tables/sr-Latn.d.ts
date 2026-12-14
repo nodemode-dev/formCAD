@@ -463,5 +463,12 @@ const T: Record<number, string> = {
   2034: "Segmenata po štapu",
   2035: "segmenata po štapu",
   2036: "Ploča, zid ili krov",
+  2037: "Površinsko opterećenje (kN/m2)",
+  2038: "Opterećenje na",
+  2039: "Sve ploče",
+  2040: "Svi krovovi",
+  2041: "Opterećenje po",
+  2042: "po površini u osnovi",
+  2043: "po površini krova",
 };
 export default T;

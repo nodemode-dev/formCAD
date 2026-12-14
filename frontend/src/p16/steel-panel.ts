@@ -6,6 +6,7 @@ import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
 import { analysisKind } from './structure-analysis';
+import { areaLoad } from './structure-loads';
 import { memberDesign } from './structure-design';
 import { shellResults } from './structure-shells';
 
@@ -285,7 +286,7 @@ export function steelPanel(): DockPanel {
       const ends = selectCtl('Beam ends', [['fixed', 'Rigid'], ['pinned', 'Pinned']]);
       const cname = textField('Load case name', 'Dead');
       const ckind = selectCtl('Kind', [['dead', 'Dead'], ['live', 'Live'], ['snow', 'Snow'], ['wind', 'Wind'], ['other', 'Other']]);
-      const cq = numberCtl('Floor load on every slab (kN/m2)', 0);
+      const cq = areaLoad();
       const csw = el<HTMLLabelElement>('<label class="cv-field"><span></span><input type="checkbox" checked></label>');
       setText(csw.querySelector('span') as HTMLElement, t('Self-weight of members'));
       const show = selectCtl('Show results for', []);
@@ -330,8 +331,8 @@ export function steelPanel(): DockPanel {
       }, 'primary');
       an.body.append(note(t('Columns and beams with a profile become a frame; slabs and walls join it as plates. Ratio is the largest elastic stress over the material strength; Member design checks each member to the code of its material.')).el,
         base.el, ends.el, buttons(button('Apply supports', () => void scall('PUT', '/settings', { base: base.get(), beam_ends: ends.get() }))),
-        cname.el, ckind.el, cq.el, csw, buttons(button('Add load case', () => void scall('POST', '/cases', { name: cname.get(), kind: ckind.get(), self_weight: (csw.querySelector('input') as HTMLInputElement).checked,
-          areas: (cq.get() ?? 0) > 0 ? [{ q: cq.get() }] : [] }).then(() => void loadResults())), button('Standard combinations', () => void scall('POST', '/combos/standard').then(() => void loadResults()))),
+        cname.el, ckind.el, ...cq.els, csw, buttons(button('Add load case', () => void scall('POST', '/cases', { name: cname.get(), kind: ckind.get(), self_weight: (csw.querySelector('input') as HTMLInputElement).checked,
+          areas: cq.areas() }).then(() => void loadResults())), button('Standard combinations', () => void scall('POST', '/combos/standard').then(() => void loadResults()))),
         ...kindCtl.els, buttons(solveBtn), show.el, ...kindCtl.after, atable, arep.el);
       let resDoc = '';
       bim.onChange(() => { if (bim.docId !== resDoc) { resDoc = bim.docId; void loadResults(); void loadChecks(); void design.refreshOptions(); void shells.settings(); } });
@@ -347,7 +348,7 @@ export function steelPanel(): DockPanel {
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;
         if (step.max !== String(steps)) step.max = String(steps);
         const r = String(bim.building?.rev ?? '');
-        if (r !== rev) { rev = r; void loadTables().then(() => loadSchedule()); }
+        if (r !== rev) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); }
       };
       bim.onPick(() => {
         const g = bim.pick?.model === 'B' ? bim.pick.guid : '';
