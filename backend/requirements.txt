@@ -1,6 +1,7 @@
 fastapi==0.141.1   # the engine's HTTP framework; MIT
 uvicorn[standard]==0.53.0   # the server and its websocket support; BSD-3-Clause
 keyring==25.7.0   # secrets in the system's password store; MIT
+cryptography==50.0.2   # the team server's self-signed TLS certificate; Apache-2.0 OR BSD-3-Clause, OpenSSL (Apache-2.0) inside its Rust extension, needs cffi (MIT-0) and pycparser (BSD-3-Clause)
 httpx==0.28.1   # the kernel download from the formai-binaries releases; BSD-3-Clause
 ezdxf==1.4.5   # DXF read and write; MIT
 numpy==2.5.4   # geometry arrays; BSD-3-Clause

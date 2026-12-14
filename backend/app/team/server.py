@@ -164,6 +164,7 @@ def main() -> int:
     p.add_argument("project", help="project name (letters, digits, dots, dashes, underscores)")
     p.add_argument("--host", default="127.0.0.1", help="address to listen on; use this computer's network address to let other computers join")
     p.add_argument("--port", type=int, default=8295)
+    p.add_argument("--plain", action="store_true", help="serve without TLS even on a network address (not recommended)")
     p.add_argument("--folder", default="", help="folder for the project file (default: the FormCAD data folder)")
     a = p.parse_args()
     if not re.match(r"^[A-Za-z0-9_.-]{1,60}$", a.project):
@@ -177,11 +178,19 @@ def main() -> int:
     folder.mkdir(parents=True, exist_ok=True)
     token = os.environ.get("FORMCAD_TEAM_TOKEN") or secrets.token_urlsafe(24)
     project = Project(folder / ("%s.json" % a.project))
-    print("FormCAD team server for %s on http://%s:%d" % (a.project, a.host, a.port), flush=True)
+    extra, scheme = {}, "http"
+    if a.host not in ("127.0.0.1", "::1") and not a.plain:
+        from app.team import tls
+
+        got = tls.ensure(folder / "tls", a.host)
+        extra, scheme = {"ssl_certfile": got["cert"], "ssl_keyfile": got["key"]}, "https"
+    print("FormCAD team server for %s on %s://%s:%d" % (a.project, scheme, a.host, a.port), flush=True)
+    if extra:
+        print("Certificate fingerprint (joiners type it to check they reached this server): %s" % got["fingerprint"], flush=True)
     print("Project token (give it only to the people who should join): %s" % token, flush=True)
     import uvicorn
 
-    uvicorn.run(make_app(project, token), host=a.host, port=a.port, log_level="warning")
+    uvicorn.run(make_app(project, token), host=a.host, port=a.port, log_level="warning", **extra)
     return 0
 
 

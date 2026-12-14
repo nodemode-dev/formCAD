@@ -19,9 +19,45 @@ class TeamError(RuntimeError):
         self.detail = detail
 
 
+_pins: dict = {}
+
+
 def link(d) -> dict | None:
     t = d.header.get(HEADER)
-    return t if isinstance(t, dict) and t.get("url") and t.get("uid") else None
+    ok = isinstance(t, dict) and t.get("url") and t.get("uid")
+    if ok and t.get("cert"):
+        _pins[t["url"].rstrip("/")] = t["cert"]
+    return t if ok else None
+
+
+def _verify(url: str):
+    if not url.startswith("https://"):
+        return True
+    pem = _pins.get(url.rstrip("/"))
+    if not pem:
+        raise TeamError("The team server's certificate is not known on this computer; join again with the fingerprint the host gave you.", 401)
+    from app.team import tls
+
+    return tls.context(pem)
+
+
+def pin(url: str, fingerprint: str) -> str:
+    from urllib.parse import urlsplit
+
+    from app.team import tls
+
+    u = urlsplit(url)
+    want = fingerprint.replace(":", "").replace(" ", "").lower()
+    if len(want) != 64 or any(c not in "0123456789abcdef" for c in want):
+        raise TeamError("The fingerprint is the 64 hexadecimal characters the host's Team panel shows.", 400)
+    try:
+        pem = tls.fetch(u.hostname or "", u.port or 443)
+    except OSError as err:
+        raise TeamError("The team server at %s cannot be reached: %s" % (url, err.__class__.__name__), 503)
+    if tls.fingerprint(pem) != want:
+        raise TeamError("The server's certificate does not match the fingerprint you were given. Do not join; check the address and ask the host for the fingerprint again.", 409)
+    _pins[url.rstrip("/")] = pem
+    return pem
 
 
 def _secret_name(url: str) -> str:
@@ -40,7 +76,7 @@ def _token(url: str) -> str:
 def _call(url: str, method: str, path: str, body=None, token: str | None = None, timeout: float = TIMEOUT) -> dict:
     tok = token or _token(url)
     try:
-        r = httpx.request(method, url.rstrip("/") + path, json=body, headers={"Authorization": "Bearer " + tok}, timeout=timeout, trust_env=False)
+        r = httpx.request(method, url.rstrip("/") + path, json=body, headers={"Authorization": "Bearer " + tok}, timeout=timeout, trust_env=False, verify=_verify(url))
     except httpx.HTTPError as err:
         raise TeamError("The team server at %s cannot be reached: %s" % (url, err.__class__.__name__), 503)
     if r.status_code >= 400:
@@ -53,12 +89,19 @@ def _call(url: str, method: str, path: str, body=None, token: str | None = None,
     return r.json()
 
 
-def join(d, url: str, token: str, user: str) -> dict:
+def join(d, url: str, token: str, user: str, fingerprint: str = "") -> dict:
+    from urllib.parse import urlsplit
+
     from app.building import model as M
     from app.services import secrets
 
     if not url.startswith(("http://", "https://")):
         raise TeamError("The team server address starts with http:// or https://.", 400)
+    url = url.rstrip("/")
+    host = urlsplit(url).hostname or ""
+    if url.startswith("http://") and host not in ("127.0.0.1", "::1", "localhost"):
+        raise TeamError("A team server on another computer is joined over https with its fingerprint, so the project and the token are encrypted on the network.", 400)
+    cert = pin(url, fingerprint) if url.startswith("https://") else None
     j = _call(url, "POST", "/join", {"user": user}, token=token)
     secrets.put(_secret_name(url), token)
     st = _call(url, "GET", "/state", token=token)
@@ -86,7 +129,7 @@ def join(d, url: str, token: str, user: str) -> dict:
     R = RS.header(d)
     R["next"] = max(int(R.get("next") or 1), j["index"] * ID_RANGE + 1)
     RS.save(d, R)
-    d.set_header(HEADER, {"url": url.rstrip("/"), "user": user, "uid": j["uid"], "rev": st["rev"]})
+    d.set_header(HEADER, {"url": url.rstrip("/"), "user": user, "uid": j["uid"], "rev": st["rev"], **({"cert": cert} if cert else {})})
     return {"url": url, "user": user, "rev": st["rev"], "elements": len(st["elements"]), "seeded": seeded}
 
 
