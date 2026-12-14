@@ -53,6 +53,7 @@ class BimStore {
   rdraft: number[][] = [];
   rcompare: { a_set: string; a_page: number; b_set: string; b_page: number } | null = null;
   upto = 0;
+  explode = 0;
   found: string[] = [];
   tintSource: TintSource = '';
   private coordSig = '';
@@ -188,6 +189,7 @@ class BimStore {
     const p = new URLSearchParams({ mode: this.colour, storey: this.storey });
     if (this.hiddenKinds.size) p.set('kinds', kinds.join(','));
     if (this.upto > 0) p.set('upto', String(this.upto));
+    if (this.explode > 0) p.set('explode', String(this.explode));
     return `?${p.toString()}`;
   }
 

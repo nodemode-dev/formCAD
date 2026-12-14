@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Presenting the building · v0.55.0 (p16/flythrough.ts, p16/model-panel.ts, p16/store.ts, styles/p16.css)
+
+Exploding storeys is a mesh query parameter, so the layer reloads the model once per slider step through the same path as the erection slider. Fly-through playback sets the camera without animation on each animation frame from a Catmull-Rom curve through the key positions and targets, with field of view and view height eased linearly. Recording draws each frame from the viewport's own canvas into a canvas of even size up to 1920 wide, encodes it with the storyboard encoder, and puts the camera back afterwards. The visualizer's result image replaces the content of a fixed-height box, so the dock does not move. The visualizer block sits in its own braces because the panel already has a report box of the same name.
+
 ## Fabrication detailing · v0.54.0 (p16/steel-panel.ts, styles/p16.css)
 
 The NC1 drawing comes from the engine as SVG text. It is parsed with DOMParser and the one svg node is swapped into a box of fixed height, so the dock does not move when a drawing arrives; the box keeps the last drawing while the next loads, and a drawing with the same piece, length, hole count and size is not swapped at all. Strokes use non-scaling widths so a 6 m member and a 300 mm plate read the same. The connection checks table shows failures first, then fills up to six rows with passing checks. Picking a member fills the cut and reinforcement host fields unless one of them has focus.

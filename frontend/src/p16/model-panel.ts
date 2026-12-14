@@ -3,8 +3,14 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, IFC_SAVE, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
+import { currentCamera, type FlyKey, play, record } from './flythrough';
+import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { tools } from './tools';
+import { req, text } from '../u8/net';
+import type { FileKind } from '../ui/file-dialogs';
+
+const VIDEO: FileKind[] = [{ name: 'Video', extensions: ['mp4', 'webm'] }];
 
 const KIND_LABEL: Record<string, string> = { wall: 'Walls', slab: 'Slabs', roof: 'Roofs', column: 'Columns', beam: 'Beams', stair: 'Stairs', railing: 'Railings', curtain: 'Curtain walls', door: 'Doors', window: 'Windows', space: 'Spaces', mass: 'Masses', object: 'Objects', freeform: 'Freeform' };
 
@@ -30,6 +36,10 @@ export function modelPanel(): DockPanel {
       const slist = el('<div class="bim-list bim-storeys" role="list"></div>');
       const sname = textField('New storey name', '');
       const sheight = numberCtl('Height (mm)', 3000);
+      const exp = el<HTMLInputElement>('<input class="bim-range" type="range" min="0" max="8000" step="250" value="0" aria-label="Explode storeys">');
+      const expNote = note(t('Storeys together'));
+      exp.addEventListener('input', () => { bim.explode = Number(exp.value); expNote.set(bim.explode ? `${t('Storeys apart by')} ${bim.explode} mm` : t('Storeys together')); bim.emit(); });
+      st.body.append(exp, expNote.el);
       st.body.append(slist, sname.el, sheight.el, buttons(button('Add storey', () => void bim.build('POST', 'storeys', { name: sname.get(), height: sheight.get() ?? 3000 }).then((r) => { if (r) sname.set(''); }), 'primary'),
         button('Spaces from walls', () => void bim.build('POST', 'spaces', { storey: tools.activeStorey() }))));
       const renderStoreys = keyedList<Json>(slist, () => {
@@ -133,7 +143,84 @@ export function modelPanel(): DockPanel {
         rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
       }), 'primary')), rep.el);
 
-      body.append(tl.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, ex.root);
+      const fly = section('Fly-through');
+      const gapS = numberCtl('Seconds to the next view', 3);
+      const fps = selectCtl('Frames per second', [['30', '30'], ['24', '24'], ['60', '60']]);
+      const frep = reportBox(2);
+      let keys: FlyKey[] = [];
+      let stop: (() => void) | null = null;
+      const showKeys = (): void => frep.set([keys.length ? `${keys.length} ${t('views')} · ${keys[keys.length - 1].at} s` : t('No views yet. Move the view, then Add this view.')]);
+      const saveKeys = (): void => void bim.build<Json>('PUT', 'flythrough', { keys }).then((r) => { if (r) { keys = (r.result as Json).keys as FlyKey[]; showKeys(); } });
+      const loadKeys = async (): Promise<void> => {
+        if (!bim.docId || !bim.isBim()) return;
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/flythrough`).catch(() => null);
+        if (r) { keys = (r.keys ?? []) as FlyKey[]; showKeys(); }
+      };
+      const playBtn = button('Play', () => {
+        if (stop) { stop(); return; }
+        setText(playBtn, t('Stop'));
+        stop = play(keys, () => { stop = null; setText(playBtn, t('Play')); });
+      });
+      fly.body.append(gapS.el, buttons(button('Add this view', () => {
+        const cam = currentCamera();
+        if (!cam) { frep.set([t('Open the 3D view first.')], true); return; }
+        keys = [...keys, { at: keys.length ? keys[keys.length - 1].at + Math.max(0.2, gapS.get() ?? 3) : 0, camera: cam }];
+        saveKeys();
+      }, 'primary'), playBtn, button('Clear', () => { keys = []; saveKeys(); })), fps.el,
+      buttons(button('Record video...', () => void pickPath('save', 'Record Fly-through Video', 'flythrough.mp4', VIDEO, 'Record').then(async (p) => {
+        if (!p) return;
+        try {
+          const r = await record(bim.docId, keys, p, Number(fps.get()), (d, n) => frep.set([`${t('Recording')} ${d} / ${n}`]));
+          frep.set([`${r.path} · ${r.frames} ${t('frames')} · ${Math.round(r.bytes / 1024)} KB`]);
+        } catch (e) { frep.set([text(e)], true); }
+      }))), frep.el);
+      let flyDoc = '';
+      bim.onChange(() => { if (bim.docId !== flyDoc) { flyDoc = bim.docId; void loadKeys(); } });
+
+      const ai = section('AI visualizer');
+      {
+      const purl = textField('Provider address', '');
+      const pmodel = textField('Model', '');
+      const pfmt = selectCtl('Request format', [['images-edit', 'Image edit (multipart)'], ['json', 'JSON with the picture']]);
+      const pkey = el<HTMLLabelElement>('<label class="cv-field"><span></span><input class="cv-input" type="password" autocomplete="off" spellcheck="false"></label>');
+      setText(pkey.querySelector('span') as HTMLElement, t('Key (kept in this computer\'s secret store)'));
+      const prompt = textField('Describe the look', 'Daylight, light timber and concrete, soft shadows');
+      const shot = el('<div class="bim-shot" aria-label="Visualizer result"></div>');
+      const arep = reportBox(2);
+      let lastImage = '';
+      const loadAi = (): void => void req<Json>('GET', '/api/visualizer').then((s) => {
+        if (s.url && document.activeElement !== purl.input) purl.set(String(s.url));
+        if (s.model && document.activeElement !== pmodel.input) pmodel.set(String(s.model));
+        pfmt.set(String(s.format || 'images-edit'));
+        arep.set([s.url ? (s.has_key ? t('Provider set, key stored.') : t('Provider set, no key stored.')) : t('No provider set. FormCAD works without one.')]);
+      }).catch(() => undefined);
+      ai.body.append(note(t('Sends a picture of the 3D view and your description to an image service you choose. Nothing is sent until you press Render.')).el, purl.el, pmodel.el, pfmt.el, pkey,
+        buttons(button('Save provider', () => {
+          const inp = pkey.querySelector('input') as HTMLInputElement;
+          void req<Json>('PUT', '/api/visualizer', { url: purl.get(), model: pmodel.get(), format: pfmt.get(), key: inp.value }).then(() => { inp.value = ''; loadAi(); }).catch((e) => arep.set([text(e)], true));
+        }), button('Forget key', () => void req<Json>('DELETE', '/api/visualizer/key').then(() => loadAi()))), prompt.el,
+        buttons(button('Render the view', () => {
+          const vp = bimStage.vp;
+          if (!vp) { arep.set([t('Open the 3D view first.')], true); return; }
+          arep.set([t('Sending the view...')]);
+          void req<Json>('POST', '/api/visualizer/render', { image: vp.snapshot().toDataURL('image/png'), prompt: prompt.get() }).then((r) => {
+            lastImage = String(r.image);
+            const img = el<HTMLImageElement>('<img alt="">');
+            img.src = `data:image/png;base64,${lastImage}`;
+            img.alt = t('Visualizer result');
+            shot.replaceChildren(img);
+            arep.set([`${Math.round(Number(r.bytes) / 1024)} KB`]);
+          }).catch((e) => arep.set([text(e)], true));
+        }, 'primary'), button('Save image...', () => {
+          if (!lastImage) { arep.set([t('Render the view first.')], true); return; }
+          void pickPath('save', 'Save Visualizer Image', 'visual.png', [{ name: 'PNG image', extensions: ['png'] }], 'Save').then((p) => {
+            if (p) void req<Json>('POST', '/api/visualizer/render/save', { image: lastImage, path: p }).then((r) => arep.set([String(r.path)])).catch((e) => arep.set([text(e)], true));
+          });
+        })), shot, arep.el);
+      loadAi();
+      }
+
+      body.append(tl.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
       const paint = (): void => {
         const b = bim.building;
         renderStoreys((b?.storeys ?? []) as Json[]);
