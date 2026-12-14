@@ -2,6 +2,20 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.62.0 · 2026-12-13
+
+Added
+
+- DWG: Save As writes DWG 2000, 2004, 2007, 2010, 2013 and 2018 with formCAD's own writer; no converter is needed. A converter you set up yourself is still used when DWG support is turned on.
+- DWG: 2007 files open with the built-in reader, which now covers R13 to 2018; PDF underlays come in, and regions and 3D solids come in with their solid data (kept, not drawn yet).
+
+Fixed
+
+- Leaders in DWG 2010 and later files were lost or misread.
+- Attribute definitions from DWG files all landed at the origin.
+- Text with a caret (^) from a DWG file changed when the drawing was saved.
+- The measurement setting of DWG 2007 and later files was read from the wrong place.
+
 ## 0.61.0 · 2026-12-13
 
 Added
