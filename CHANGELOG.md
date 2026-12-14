@@ -2,6 +2,20 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.63.0 · 2026-12-14
+
+Added
+
+- DWG: opening keeps multileaders, tables, meshes, real dimensions and multilines, visual styles, annotation scales, colour-book colours, user coordinate systems, viewport settings, dynamic-block data and the drawing's handles; opening a DWG and saving it as DWG again keeps every object.
+- DWG: saving writes all of those too, plus regions and 3D solids, shapes, underlays and a preview picture.
+- Regions, 3D solids and bodies from DWG and DXF files are drawn (edges in plan, regions filled, shaded in 3D), and their data is kept through saves in every version.
+- DWG shapes come in from their shape files; 2018 multi-line attributes keep their tag, text and position.
+
+Fixed
+
+- DXF saves from 2004 on lost the data of regions and 3D solids.
+- Dimension association points read correctly only when they were zero.
+
 ## 0.62.0 · 2026-12-13
 
 Added
