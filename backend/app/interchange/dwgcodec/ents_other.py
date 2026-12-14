@@ -1,3 +1,4 @@
+from app.interchange.dwgcodec import objects as O
 from app.interchange.dwgcodec.dual import codes
 
 ACIS_ENDS = (b"End\x0e\x02of\x0e\x04ACIS\x0d\x04data", b"End\x0e\x02of\x0e\x03ASM\x0d\x04data")
@@ -524,29 +525,6 @@ def multileader(c, r):
         c.B(r, "extend_to_text")
 
 
-def _value(c, v):
-    flags = c.BL(v, "flags") if c.ver >= 2007 else 0
-    kind = c.BL(v, "kind")
-    if not flags & 1:
-        if kind in (0, 1):
-            c.BL(v, "data")
-        elif kind == 2:
-            c.BD(v, "data")
-        elif kind == 4 and c.ver < 2007:
-            c.T(v, "data")
-        elif kind in (4, 8, 16, 32, 128, 512):
-            n = c.count(v, "size", "BL", "data")
-            c.RAW(v, "data", n)
-        elif kind == 64:
-            c.H(v, "data", SOFT_POINTER)
-        else:
-            raise ValueError("table value type %d" % kind)
-    if c.ver >= 2007:
-        c.BL(v, "units")
-        c.T(v, "format")
-        c.T(v, "text")
-
-
 CELL_OVERRIDES = ((0x40, "top_color", "CMC"), (0x400, "top_lineweight", "BS"), (0x4000, "top_visible", "BS"),
                   (0x80, "right_color", "CMC"), (0x800, "right_lineweight", "BS"), (0x8000, "right_visible", "BS"),
                   (0x100, "bottom_color", "CMC"), (0x1000, "bottom_lineweight", "BS"), (0x10000, "bottom_visible", "BS"),
@@ -560,9 +538,7 @@ TABLE_OVERRIDES = ((0x1, "title_suppressed", "B"), (0x4, "flow_direction", "BS")
                    (0x100000, "title_height", "BD"), (0x200000, "header_height", "BD"), (0x400000, "data_height", "BD"))
 
 
-def _tcmc(c, r, name):
-    v = max(c.ver, 2004)
-    return c._rw(r, name, lambda: c.m.cmc(v), lambda x: c.m.cmc(x, v))
+_tcmc = O._tc
 
 
 def _field(c, kind):
@@ -614,7 +590,7 @@ def _table_cell(c, e):
     if c.ver >= 2007:
         c.BL(e, "unknown")
         v = e.setdefault("value", {}) if c.reading else e["value"]
-        _value(c, v)
+        O.value(c, v)
 
 
 def _table_insert(c, r):
@@ -651,7 +627,7 @@ def _table_insert(c, r):
     has = c.B(r, "has_attribs")
     n = 0
     if c.ver >= 2004 and has:
-        n = c.BL(r, "owned_count")
+        n = c.count(r, "owned_count", "BL", "attribs")
     c.H(r, "block_header")
     if has:
         if c.ver < 2004:
@@ -667,8 +643,8 @@ def _table_r21(c, r):
     c.H(r, "table_style")
     c.BS(r, "flags")
     c.P3BD(r, "direction")
-    nc = c.BL(r, "ncols")
-    nr = c.BL(r, "nrows")
+    nc = c.count(r, "ncols", "BL", "col_widths")
+    nr = c.count(r, "nrows", "BL", "row_heights")
     _vals(c, r, nc, "col_widths", c.BD)
     _vals(c, r, nr, "row_heights", c.BD)
     for i in range(nr * nc):
@@ -689,117 +665,9 @@ def _sub(c, r, name):
     return r.setdefault(name, {}) if c.reading else r[name]
 
 
-def _content_format(c, f):
-    c.BL(f, "overrides")
-    c.BL(f, "property_flags")
-    c.BL(f, "value_type")
-    c.BL(f, "value_units")
-    c.T(f, "value_format")
-    c.BD(f, "rotation")
-    c.BD(f, "block_scale")
-    c.BL(f, "alignment")
-    _tcmc(c, f, "color")
-    c.H(f, "text_style")
-    c.BD(f, "text_height")
-
-
-def _cell_style(c, s):
-    c.BL(s, "style_type")
-    if not c.BS(s, "has_data"):
-        return
-    c.BL(s, "overrides")
-    c.BL(s, "merge_flags")
-    _tcmc(c, s, "bg_color")
-    c.BL(s, "layout")
-    _content_format(c, _sub(c, s, "format"))
-    if c.BS(s, "margin_flags") & 1:
-        _vals(c, s, 6, "margins", c.BD)
-    for b in _each(c, s, "nborders", "borders", "BL"):
-        if c.BL(b, "edges"):
-            c.BL(b, "overrides")
-            c.BL(b, "border_type")
-            _tcmc(c, b, "color")
-            c.BL(b, "lineweight")
-            c.H(b, "linetype")
-            c.BL(b, "invisible")
-            c.BD(b, "spacing")
-
-
-def _custom_data(c, x):
-    c.BL(x, "custom")
-    for d in _each(c, x, "ncustom_items", "custom_items", "BL"):
-        c.T(d, "name")
-        _value(c, _sub(c, d, "value"))
-
-
-def _content_geometry(c, g):
-    c.P3BD(g, "top_left")
-    c.P3BD(g, "center")
-    c.BD(g, "content_width")
-    c.BD(g, "content_height")
-    c.BD(g, "width")
-    c.BD(g, "height")
-    c.BL(g, "flags")
-
-
-def _content_cell(c, e):
-    c.BL(e, "state")
-    c.T(e, "tooltip")
-    _custom_data(c, e)
-    if c.BL(e, "has_link"):
-        c.H(e, "link")
-        c.BL(e, "link_rows")
-        c.BL(e, "link_cols")
-        c.BL(e, "link_unknown")
-    for k in _each(c, e, "ncontents", "contents", "BL"):
-        kind = c.BL(k, "kind")
-        if kind == 1:
-            _value(c, _sub(c, k, "value"))
-        elif kind in (2, 4):
-            c.H(k, "object")
-        for a in _each(c, k, "nattrs", "attrs", "BL"):
-            c.H(a, "attdef", SOFT_POINTER)
-            c.T(a, "value")
-            c.BL(a, "index")
-        if c.BS(k, "has_format"):
-            _content_format(c, _sub(c, k, "format"))
-    _cell_style(c, _sub(c, e, "style"))
-    c.BL(e, "style_id")
-    if c.BL(e, "has_geometry_info"):
-        c.BL(e, "geom_unknown")
-        c.BD(e, "geom_d1")
-        c.BD(e, "geom_d2")
-        geo = c.BL(e, "geom_flags")
-        c.H(e, "geom_handle", SOFT_POINTER)
-        if geo:
-            _content_geometry(c, _sub(c, e, "geometry"))
-
-
 def _table_content(c, t):
-    c.T(t, "name")
-    c.T(t, "description")
-    for col in _each(c, t, "ncols", "cols", "BL"):
-        c.T(col, "name")
-        _custom_data(c, col)
-        _cell_style(c, _sub(c, col, "style"))
-        c.BL(col, "style_id")
-        c.BD(col, "width")
-    for row in _each(c, t, "nrows", "rows", "BL"):
-        for e in _each(c, row, "ncells", "cells", "BL"):
-            _content_cell(c, e)
-        _custom_data(c, row)
-        _cell_style(c, _sub(c, row, "style"))
-        c.BL(row, "style_id")
-        c.BD(row, "height")
-    n = c.count(t, "nfields", "BL", "fields")
-    c.Hs(t, "fields", n, HARD_OWNER)
-    _cell_style(c, _sub(c, t, "table_style_overrides"))
-    for m in _each(c, t, "nmerged", "merged", "BL"):
-        c.BL(m, "top")
-        c.BL(m, "left")
-        c.BL(m, "bottom")
-        c.BL(m, "right")
-    c.H(t, "table_style")
+    O.table_content_body(c, t)
+    c.H(t, "tablestyle")
 
 
 def _table_r24(c, r):

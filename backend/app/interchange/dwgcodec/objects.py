@@ -591,13 +591,15 @@ def value(c, r):
             c.BD(r, "value")
         elif t == 4 and c.ver < 2007:
             c.T(r, "value")
-        elif t in (4, 8, 16, 32, 512):
+        elif t in (4, 8, 16, 32, 128, 512):
             if not c.reading:
                 r["size"] = len(r["value"])
             c.BL(r, "size")
             c.RAW(r, "value", r["size"])
         elif t == 64:
-            c.H(r, "value")
+            c.H(r, "value", 4)
+        else:
+            raise ValueError("table value type %d" % t)
     if c.ver >= 2007:
         c.BL(r, "unit_type")
         c.T(r, "format")
@@ -634,7 +636,7 @@ def _cell(c, e):
         k = _count(c,t, "nattrs", "BL", "attrs")
         for a in range(k):
             at = c.item(t, "attrs", a)
-            c.H(at, "attdef")
+            c.H(at, "attdef", 4)
             c.T(at, "value")
             c.BL(at, "index")
         c.BS(t, "has_format")
@@ -675,7 +677,7 @@ def table_content_body(c, r):
         c.BL(row, "style_id")
         c.BD(row, "height")
     _count(c,r, "nfields", "BL", "fields")
-    _hlist(c, r, "nfields", "fields")
+    _hlist(c, r, "nfields", "fields", "h", 3)
     cell_style(c, c.item(r, "table_style_override", 0))
     n = _count(c,r, "nmerged", "BL", "merged")
     for i in range(n):
@@ -1062,3 +1064,147 @@ def acsh_box(c, r):
     c.BD(r, "length")
     c.BD(r, "width")
     c.BD(r, "height")
+
+
+def _bitblob(c, r, size_key, data_key):
+    if not c.reading:
+        r[size_key] = r[data_key][0]
+    n = c.BL(r, size_key)
+    c.RAWBITS(r, data_key, n)
+
+
+SWEEP_BD = ("draft_angle", "draft_start_distance", "draft_end_distance", "twist_angle", "scale_factor", "align_angle")
+SWEEP_FLAGS = ("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed")
+
+
+def sh_sweep_base(c, r):
+    c.BL(r, "sweep_major")
+    c.BL(r, "sweep_minor")
+    c.P3BD(r, "sweep_vector")
+    for k in SWEEP_BD:
+        c.BD(r, k)
+    c.B(r, "solid")
+    c.BS(r, "sweep_alignment")
+    c.BS(r, "unknown_71")
+    for k in SWEEP_FLAGS:
+        c.B(r, k)
+    c.P3BD(r, "reference_vector")
+    for i in range(16):
+        c.BD(c.item(r, "sweep_matrix", i), "v")
+    for i in range(16):
+        c.BD(c.item(r, "path_matrix", i), "v")
+    c.BL(r, "profile_type")
+    _bitblob(c, r, "profile_bits", "profile_data")
+    if c.BL(r, "path_type"):
+        _bitblob(c, r, "path_bits", "path_data")
+
+
+@codes("ACSH_EXTRUSION_CLASS")
+def acsh_extrusion(c, r):
+    sh_history_node(c, r)
+    sh_sweep_base(c, r)
+
+
+@codes("DATATABLE")
+def datatable(c, r):
+    c.BS(r, "flags")
+    nc = _count(c, r, "ncols", "BL", "cols")
+    if not c.reading and "nrows" not in r:
+        r["nrows"] = len(r["cols"][0]["cells"]) if nc else 0
+    nr = c.BL(r, "nrows")
+    c.T(r, "name")
+    for i in range(nc):
+        col = c.item(r, "cols", i)
+        t = c.BL(col, "type")
+        c.T(col, "name")
+        for j in range(nr):
+            e = c.item(col, "cells", j)
+            if t == 1:
+                c.BL(e, "value")
+            elif t == 2:
+                c.BD(e, "value")
+            elif t == 6:
+                c.H(e, "value", 3)
+            else:
+                raise ValueError("data table column type %d" % t)
+
+
+def modeldoc_view_style(c, r):
+    c.BS(r, "mdoc_version")
+    c.T(r, "description")
+    c.B(r, "modified_for_recompute")
+    if c.ver >= 2018:
+        c.T(r, "display_name")
+        c.BL(r, "mdoc_flags")
+
+
+def _view_line(c, r, prefix):
+    c.H(r, prefix + "_ltype", 5)
+    c.BL(r, prefix + "_lweight")
+    c.CMC(r, prefix + "_color")
+
+
+def _view_label(c, r):
+    c.H(r, "label_style", 5)
+    c.CMC(r, "label_color")
+    c.BD(r, "label_height")
+    c.BL(r, "label_attachment")
+    c.BD(r, "label_offset")
+    c.BL(r, "label_alignment")
+    c.T(r, "label_pattern")
+
+
+def _view_identifier(c, r):
+    c.BS(r, "class_version")
+    c.BL(r, "flags")
+    c.H(r, "id_style", 5)
+    c.CMC(r, "id_color")
+    c.BD(r, "id_height")
+
+
+@codes("ACDBDETAILVIEWSTYLE")
+def detail_view_style(c, r):
+    modeldoc_view_style(c, r)
+    _view_identifier(c, r)
+    c.H(r, "arrow_block", 5)
+    c.T(r, "id_exclude_chars")
+    c.BD(r, "id_offset")
+    c.RC(r, "id_placement")
+    c.CMC(r, "arrow_color")
+    c.BD(r, "arrow_size")
+    _view_line(c, r, "boundary")
+    _view_label(c, r)
+    _view_line(c, r, "connection")
+    _view_line(c, r, "border")
+    c.RC(r, "model_edge")
+
+
+@codes("ACDBSECTIONVIEWSTYLE")
+def section_view_style(c, r):
+    modeldoc_view_style(c, r)
+    _view_identifier(c, r)
+    c.H(r, "arrow_start_block", 5)
+    c.H(r, "arrow_end_block", 5)
+    c.CMC(r, "arrow_color")
+    c.BD(r, "arrow_size")
+    c.T(r, "id_exclude_chars")
+    c.BD(r, "id_offset")
+    _view_line(c, r, "plane")
+    _view_line(c, r, "bend")
+    c.BD(r, "bend_length")
+    c.BD(r, "end_length")
+    _view_label(c, r)
+    c.CMC(r, "hatch_color")
+    c.CMC(r, "hatch_bg_color")
+    c.T(r, "hatch_pattern")
+    c.BD(r, "hatch_scale")
+    c.BL(r, "hatch_transparency")
+    c.B(r, "unknown_290a")
+    c.B(r, "unknown_290b")
+    c.BL(r, "id_position")
+    c.BD(r, "arrow_extension")
+    c.BL(r, "arrow_position")
+    c.BD(r, "end_overshoot")
+    n = _count(c, r, "nhatch_angles", "BL", "hatch_angles")
+    for i in range(n):
+        c.BD(c.item(r, "hatch_angles", i), "v")

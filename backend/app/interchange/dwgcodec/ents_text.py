@@ -182,8 +182,12 @@ def mtext(c, r):
 
 
 def _embedded_entity(c, r):
+    if not c.reading:
+        r.setdefault("entmode", 0)
+        r.setdefault("reactor_handles", [])
+        r.setdefault("xdic_missing", 0 if r.get("xdic") else 1)
     mode = c.BB(r, "entmode")
-    nreact = c.BL(r, "nreactors")
+    nreact = c.count(r, "nreactors", "BL", "reactor_handles")
     xmiss = c.B(r, "xdic_missing")
     c.B(r, "has_ds")
     c.ENC(r, "color")
@@ -201,10 +205,10 @@ def _embedded_entity(c, r):
 def _embedded_handles(c, r, info):
     mode, nreact, xmiss, ltf, psf, matf, vs = info
     if mode == 0:
-        c.H(r, "owner")
-    c.Hs(r, "reactor_handles", nreact)
+        c.H(r, "owner", 4)
+    c.Hs(r, "reactor_handles", nreact, 4)
     if not xmiss:
-        c.H(r, "xdic")
+        c.H(r, "xdic", 3)
     c.H(r, "layer")
     if ltf == 3:
         c.H(r, "ltype")
