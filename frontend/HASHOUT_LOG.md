@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Design check table, team fingerprint, Knowledge panel · v0.61.0 (p16/steel-panel.ts, p16/team-panel.ts, ui/knowledge-panel.ts, ui/shell-part3.ts, styles/p16.css)
+
+Structural analysis gains a second keyed table under the results (member, ratio, governing check, class, profile) and a two-line report with the failing count and the assumption line; both are emptied with the results table when nothing is solved. Ratio sits second because the panel is narrow. The analysis note no longer says there is no code check.
+
+The Team panel shows the fingerprint with the address and token when hosting (and says when hosting is this computer only and not encrypted), fills it into the join form for the host's own window, and has a fingerprint field for joining.
+
+The Knowledge panel is a general dock panel (not BIM only), styled with the BIM panel kit; its note may wrap (`.kn-panel .bim-note`) because it is fixed text set once. Spaces and search hits are keyed lists updated in place. Verified under 4x CPU and network throttling: adding a folder lists it with its counts, the report reads 5 files and 4 parts, a search shows the passage with the matched words in brackets; no page errors. The design table was driven the same way (12 rows, ratio column visible, no page errors).
+
 ## Sketch block mark, flexible toggle, editing in place · v0.60.0 (canvas/cmarks.ts, ui/menu-spec.ts, u8/asm.ts, u8/asm-panels.ts, u8/context.ts, u8/register.ts, view3d/mount.ts, io/api.ts, styles/u8.css)
 
 The block relation draws as a square with a cross in the constraint bar and sits last in Parametric > Geometric.
