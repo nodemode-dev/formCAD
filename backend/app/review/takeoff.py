@@ -16,15 +16,21 @@ def _length(pts: list, closed: bool = False) -> float:
 def quantity(R: dict, it: dict) -> dict:
     if it.get("source") == "model":
         return {"value": float(it["value"]), "unit": it["unit"]}
+    from app.review import plansets
+
     pg = S.page_of(R, it["set"], it["page"])
-    k = pg.get("scale")
+    k = plansets.scale_at(pg, it["pts"])
     if it["kind"] == "count":
         return {"value": float(len(it["pts"])), "unit": "each"}
     if not k:
         return {"value": None, "unit": "m" if it["kind"] == "length" else "m2", "note": "calibrate the sheet first"}
+    slope = math.sqrt(1.0 + (float(it.get("slope", 0.0)) / 100.0) ** 2)
     if it["kind"] == "length":
-        return {"value": _length(it["pts"]) * k / 1000.0, "unit": "m"}
-    return {"value": _area(it["pts"]) * k * k / 1e6, "unit": "m2"}
+        return {"value": _length(it["pts"]) * k / 1000.0 * slope, "unit": "m"}
+    a = (_area(it["pts"]) - sum(_area(hole) for hole in it.get("holes") or [])) * k * k / 1e6 * slope
+    if it.get("depth"):
+        return {"value": a * float(it["depth"]) / 1000.0, "unit": "m3", "area_m2": a}
+    return {"value": a, "unit": "m2"}
 
 
 def cost(q: dict, it: dict) -> dict:
@@ -46,9 +52,67 @@ def add_item(R: dict, raw: dict) -> dict:
     pts = S._pts(raw.get("pts"), 1 if kind == "count" else 2 if kind == "length" else 3)
     it = {"id": S.new_id(R, "T"), "name": str(raw.get("name") or kind.capitalize())[:120], "kind": kind, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "pts": pts,
           "mark": str(raw.get("mark") or "")[:40], "assembly": str(raw.get("assembly") or "")[:80], "when": S.now()}
+    _shape(it, raw)
     _prices(it, raw)
     R["items"].append(it)
     return it
+
+
+def _shape(it: dict, raw: dict) -> None:
+    if raw.get("holes") is not None:
+        if it["kind"] != "area":
+            raise S.ReviewError("Only an area takes cut-outs.")
+        it["holes"] = [S._pts(h, 3) for h in raw["holes"][:200]]
+    for key, hi in (("depth", 1e6), ("slope", 1000.0)):
+        if raw.get(key) is not None:
+            v = float(raw[key])
+            if v < 0 or v > hi:
+                raise S.ReviewError("%s is out of range." % key)
+            it[key] = v
+    if raw.get("colour") is not None:
+        it["colour"] = str(raw["colour"])[:20]
+    if raw.get("formulas") is not None:
+        from app.review import plansets
+
+        out = []
+        for f in raw["formulas"][:40]:
+            plansets.formula(f.get("expr", "q"), {"q": 1.0, "p": 1.0, "a": 1.0, "d": 1.0})
+            out.append({"name": str(f.get("name") or "Material")[:80], "expr": str(f.get("expr") or "q")[:200], "unit": str(f.get("unit") or "")[:12],
+                        "unit_cost": float(f.get("unit_cost") or 0.0), "labour": float(f.get("labour") or 0.0)})
+        it["formulas"] = out
+
+
+def materials(R: dict, it: dict, q: dict) -> list:
+    from app.review import plansets
+
+    if not it.get("formulas") or q["value"] is None:
+        return []
+    names = {"q": q["value"], "a": q.get("area_m2", q["value"]), "d": float(it.get("depth", 0.0)) / 1000.0, "p": 0.0}
+    if it["kind"] == "area":
+        pg = S.page_of(R, it["set"], it["page"])
+        k = plansets.scale_at(pg, it["pts"]) or 0.0
+        names["p"] = _length(it["pts"], True) * k / 1000.0
+    out = []
+    for f in it["formulas"]:
+        v = plansets.formula(f["expr"], names)
+        out.append({"name": f["name"], "quantity": round(v, 4), "unit": f["unit"], "material": round(v * f["unit_cost"], 2), "labour_cost": round(v * f["labour"], 2),
+                    "total": round(v * (f["unit_cost"] + f["labour"]), 2)})
+    return out
+
+
+def bid(R: dict, overhead: float = 10.0, profit: float = 8.0, tax: float = 0.0) -> dict:
+    t = table(R)
+    groups = {}
+    for r in t["items"]:
+        g = groups.setdefault(r.get("assembly") or r["name"], {"material": 0.0, "labour": 0.0})
+        g["material"] += (r.get("material") or 0.0) + sum(m["material"] for m in r.get("materials") or [])
+        g["labour"] += (r.get("labour_cost") or 0.0) + sum(m["labour_cost"] for m in r.get("materials") or [])
+    direct = sum(g["material"] + g["labour"] for g in groups.values())
+    oh = direct * overhead / 100.0
+    pr = (direct + oh) * profit / 100.0
+    tx = (direct + oh + pr) * tax / 100.0
+    return {"groups": [{"name": k, "material": round(v["material"], 2), "labour": round(v["labour"], 2), "total": round(v["material"] + v["labour"], 2)} for k, v in sorted(groups.items())],
+            "direct": round(direct, 2), "overhead": round(oh, 2), "profit": round(pr, 2), "tax": round(tx, 2), "total": round(direct + oh + pr + tx, 2), "currency": t["currency"]}
 
 
 def _prices(it: dict, raw: dict) -> None:
@@ -76,6 +140,7 @@ def edit_item(R: dict, iid: str, raw: dict) -> dict:
         it["assembly"] = str(raw["assembly"])[:80]
     if raw.get("pts") is not None and it.get("source") != "model":
         it["pts"] = S._pts(raw["pts"], 1 if it["kind"] == "count" else 2 if it["kind"] == "length" else 3)
+    _shape(it, raw)
     _prices(it, {k: raw[k] for k in ("unit_cost", "labour", "waste") if raw.get(k) is not None})
     if any(raw.get(k) is not None for k in ("unit_cost", "labour", "waste")):
         S.remember_price(it["name"], it["unit_cost"], it["labour"], it["waste"])
@@ -120,8 +185,10 @@ def table(R: dict) -> dict:
     for it in R["items"]:
         q = quantity(R, it)
         c = cost(q, it)
-        rows.append({**{k: it.get(k) for k in ("id", "name", "kind", "set", "page", "mark", "assembly", "unit_cost", "labour", "waste", "source")}, "pts": it.get("pts", [])[:2000], "quantity": q["value"], "unit": q["unit"], "note": q.get("note", ""), **c})
-        total += c["total"] or 0.0
+        mats = materials(R, it, q) if it.get("source") != "model" else []
+        rows.append({**{k: it.get(k) for k in ("id", "name", "kind", "set", "page", "mark", "assembly", "unit_cost", "labour", "waste", "source", "colour", "depth", "slope")}, "pts": it.get("pts", [])[:2000],
+                     "quantity": q["value"], "unit": q["unit"], "note": q.get("note", ""), "materials": mats, **c})
+        total += (c["total"] or 0.0) + sum(m["total"] for m in mats)
     return {"items": rows, "total": round(total, 2), "currency": R.get("currency", "USD")}
 
 

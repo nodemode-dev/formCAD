@@ -13,6 +13,7 @@ from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service as docs
 from app.review import pages as P
+from app.review import plansets as PS
 from app.review import store as S
 from app.review import takeoff as T
 from app.services import bim
@@ -57,6 +58,8 @@ class CountBody(BaseModel):
     name: str = "Symbol"
     threshold: float = 0.82
     pages: list[int] = []
+    any_rotation: bool = False
+    scales: list[float] = []
 
 
 class ToolsBody(BaseModel):
@@ -168,6 +171,49 @@ def page_png(doc_id: str, sid: str, n: int, dpi: float = 100.0) -> Response:
 @router.get("/docs/{doc_id}/review/sets/{sid}/find")
 def find_page(doc_id: str, sid: str, label: str) -> dict:
     return read(doc_id, lambda R, d: S.find_page(R, sid, label))
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/index")
+def index_set(doc_id: str, sid: str) -> dict:
+    return edit(doc_id, "REVIEWINDEX", lambda R, d: PS.index_set(R, sid))
+
+
+@router.get("/docs/{doc_id}/review/search")
+def search_sets(doc_id: str, q: str, sets: str = "") -> dict:
+    return read(doc_id, lambda R, d: {"hits": PS.search(R, q, [s for s in sets.split(",") if s])})
+
+
+@router.post("/docs/{doc_id}/review/binders")
+def add_binder(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return edit(doc_id, "REVIEWBINDER", lambda R, d: PS.add_binder(R, str(v.get("name") or ""), list(v.get("sets") or [])))
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/pages/{n}/scale-region")
+def scale_region(doc_id: str, sid: str, n: int, body: Body) -> dict:
+    v = body.model_extra or {}
+    return edit(doc_id, "TAKEOFFSCALE", lambda R, d: PS.calibrate_region(R, sid, n, v.get("box"), v))
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/pages/{n}/verify-scale")
+def verify_scale(doc_id: str, sid: str, n: int, body: Body) -> dict:
+    v = body.model_extra or {}
+    return read(doc_id, lambda R, d: PS.verify_scale(R, sid, n, v.get("points"), float(v.get("distance") or 0.0)))
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/annotated")
+def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
+    try:
+        target = checked(body.path, (".pdf",), ".pdf")
+    except OutputRefused as err:
+        raise HTTPException(400, str(err))
+    _guard(target)
+    return read(doc_id, lambda R, d: PS.annotate_pdf(R, sid, target))
+
+
+@router.get("/docs/{doc_id}/review/takeoff/bid")
+def bid_summary(doc_id: str, overhead: float = 10.0, profit: float = 8.0, tax: float = 0.0) -> dict:
+    return read(doc_id, lambda R, d: T.bid(R, overhead, profit, tax))
 
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/pages/{n}/calibrate")
@@ -302,7 +348,12 @@ def count_symbol(doc_id: str, body: CountBody) -> dict:
         s = S.get_set(R, body.set)
         S.page_of(R, body.set, body.page)
         pages = body.pages or [p["n"] for p in s["pages"]]
-        hits = P.count_symbol(s["path"], pages, body.page, body.box, max(0.5, min(body.threshold, 0.99)))
+        thr = max(0.5, min(body.threshold, 0.99))
+        if body.any_rotation or body.scales:
+            scales = tuple(min(2.0, max(0.5, float(x))) for x in (body.scales or [1.0]))[:5]
+            hits = PS.count_any(s["path"], pages, body.page, body.box, thr, scales=scales)
+        else:
+            hits = P.count_symbol(s["path"], pages, body.page, body.box, thr)
         made = []
         for pn in pages:
             pts = [h["at"] for h in hits if h["page"] == pn]

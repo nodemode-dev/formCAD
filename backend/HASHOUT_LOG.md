@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Plan sets and takeoff depth · v0.50.0 (app/review/plansets.py, app/review/takeoff.py, app/routers/review.py)
+
+Sheet numbers come from PDF page labels first (what the publisher meant), then from a sheet-number pattern in the last 600 characters of the page text (title blocks sit at the end of most content streams), then the existing label; titles come from bookmarks through pdfium's table of contents. Scale regions are boxes on the page, each with its own scale; an item uses a region's scale only when all its points fall inside it, otherwise the page scale. Areas subtract their cut-outs before scaling; slope multiplies by sqrt(1 + s^2); depth turns m2 into m3. Formulas are parsed with `ast` and evaluated over numbers, the four operators, powers, a handful of functions and the names q, a, p and d only, so a formula cannot run code. Rotation-invariant counting tries the template in eight orientations (four rotations, mirrored) and up to five sizes, keeping a hit only if it is at least half a symbol away from one already found. Annotated PDFs are written with pypdf (BSD-3-Clause, pure Python, so the browser build takes it from PyPI) as standard annotation subtypes so any reader shows them; page coordinates convert from sheet millimetres measured from the top left to PDF points from the bottom left of the media box.
+
 ## Text fields · v0.49.0 (app/doc/fields.py, app/display/shapes.py)
 
 Fields use formCAD's own `%{name:argument}` form, not any other program's field codes, and are expanded only where text is laid out for display and plotting (the `text` and `mtext` builders, which attribute definitions and attribute instances also go through). Stored text, the wire snapshot and DXF keep the field, so editing and round trips never lose it. Unknown names, missing properties and missing objects give `####`. Handles are looked up as the decimal integer keys the drawing uses, then as hexadecimal.

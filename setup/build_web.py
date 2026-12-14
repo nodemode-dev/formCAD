@@ -16,7 +16,7 @@ OUT = FRONT / "web-public"
 CDN = "https://cdn.jsdelivr.net/pyodide/v%s/full/"
 NEEDED = ["micropip", "numpy", "scipy", "pydantic", "fastapi", "starlette", "fonttools", "pyclipper", "httpx", "lxml", "shapely", "pillow", "anyio", "pyparsing",
           "typing-extensions", "sqlite3"]
-PYPI = ["ezdxf==1.4.5", "scikit-fem==12.0.2"]
+PYPI = ["ezdxf==1.4.5", "scikit-fem==12.0.2", "pypdf==6.1.1"]
 KERNEL_WHEEL = ("https://yeicor.github.io/OCP.wasm/cadquery-ocp-novtk/cadquery_ocp_novtk-7.9.3.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl",
                 "7f1932f34df71bd047c7acca38f4b03e83f05043256f4e968292da5c6c3496b8")
 SKIP = {"__pycache__", "tests"}

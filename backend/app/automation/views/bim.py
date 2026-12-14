@@ -183,7 +183,22 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "/punch/bcf", body={"path": str(vals.get("path") or "")}))
         if what == "compare":
             return _result(local.json_of("POST", base + "/compare", body=vals))
-        raise OpError("what is list, add_set, find_sheet, calibrate, mark, punch, punch_edit, punch_export, punch_bcf or compare.")
+        sid, pn = str(vals.get("set") or ""), int(vals.get("page") or 1)
+        if what == "index":
+            return _result(local.json_of("POST", base + "/sets/%s/index" % sid))
+        if what == "search":
+            from urllib.parse import urlencode
+
+            return _result(local.json_of("GET", base + "/search?" + urlencode({"q": str(vals.get("q") or ""), "sets": ",".join(vals.get("sets") or [])})))
+        if what == "binder":
+            return _result(local.json_of("POST", base + "/binders", body=vals))
+        if what == "scale_region":
+            return _result(local.json_of("POST", base + "/sets/%s/pages/%d/scale-region" % (sid, pn), body=vals))
+        if what == "verify_scale":
+            return _result(local.json_of("POST", base + "/sets/%s/pages/%d/verify-scale" % (sid, pn), body=vals))
+        if what == "annotated":
+            return _result(local.json_of("POST", base + "/sets/%s/annotated" % sid, body={"path": str(vals.get("path") or "")}))
+        raise OpError("what is list, add_set, find_sheet, index, search, binder, calibrate, scale_region, verify_scale, mark, annotated, punch, punch_edit, punch_export, punch_bcf or compare.")
 
     def t_takeoff(a):
         doc = _doc(a)
@@ -202,7 +217,9 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "/model"))
         if what == "export":
             return _result(local.json_of("POST", base + "/export", body={"path": str(vals.get("path") or "")}))
-        raise OpError("what is list, item, edit, count, model or export.")
+        if what == "bid":
+            return _result(local.json_of("GET", base + "/bid?overhead=%s&profit=%s&tax=%s" % (float(vals.get("overhead", 10)), float(vals.get("profit", 8)), float(vals.get("tax", 0)))))
+        raise OpError("what is list, item, edit, count, model, export or bid.")
 
     def t_steel(a):
         doc = _doc(a)
@@ -386,11 +403,11 @@ def tools() -> list:
         ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook.",
          _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Read and edit building data", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_data),
-        ("review_edit", "Drawing review in the BIM project. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|text|stamp|callout|highlight, set, page, pts, text, link {set, page} for callouts}); 'punch' ({title, status, assignee, due, set, page, at, photo, note}); 'punch_edit' ({id, status, ...}); 'punch_export' ({path .csv or .xlsx}); 'punch_bcf' ({path .bcf}); 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
-         _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "calibrate", "mark", "punch", "punch_edit", "punch_export", "punch_bcf", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("review_edit", "Drawing review in the BIM project. 'index' ({set}) reads sheet numbers and titles from PDF page labels, bookmarks and title-block text; 'search' ({q, sets}) finds text across sets; 'binder' ({name, sets}) groups sets as one plan set; 'scale_region' ({set, page, box [[x,y],[x,y]], scale or points and distance}) gives part of a sheet its own scale; 'verify_scale' ({set, page, points, distance}); 'annotated' ({set, path .pdf}) writes the markups into a copy of the PDF as standard annotations. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|text|stamp|callout|highlight, set, page, pts, text, link {set, page} for callouts}); 'punch' ({title, status, assignee, due, set, page, at, photo, note}); 'punch_edit' ({id, status, ...}); 'punch_export' ({path .csv or .xlsx}); 'punch_bcf' ({path .bcf}); 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
+         _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "index", "search", "binder", "calibrate", "scale_region", "verify_scale", "mark", "annotated", "punch", "punch_edit", "punch_export", "punch_bcf", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Review drawing sets", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_review),
-        ("takeoff_edit", "Quantity takeoff in the BIM project. what 'item' ({kind length|area|count, name, set, page, pts in sheet mm, unit_cost, labour, waste %, mark, assembly}); 'edit' ({id, ...}); 'count' ({set, page, box [x0,y0,x1,y1] around one symbol, name}) counts that symbol on every page; 'model' replaces the model items with quantities from the building; 'export' ({path .csv or .xlsx}); 'list' returns items, quantities and the total. Calibrate a sheet with review_edit first.",
-         _obj({"what": {"type": "string", "enum": ["list", "item", "edit", "count", "model", "export"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("takeoff_edit", "Quantity takeoff in the BIM project. 'bid' ({overhead %, profit %, tax %}) totals the job by assembly. what 'item' ({kind length|area|count, name, set, page, pts in sheet mm, unit_cost, labour, waste %, mark, assembly, holes [[pts]] for an area's cut-outs, depth mm for a volume, slope % for a pitched surface, colour, formulas [{name, expr in q quantity, a area, p perimeter, d depth, unit, unit_cost, labour}]}); 'count' also takes any_rotation and scales [0.5 to 2]; 'edit' ({id, ...}); 'count' ({set, page, box [x0,y0,x1,y1] around one symbol, name}) counts that symbol on every page; 'model' replaces the model items with quantities from the building; 'export' ({path .csv or .xlsx}); 'list' returns items, quantities and the total. Calibrate a sheet with review_edit first.",
+         _obj({"what": {"type": "string", "enum": ["list", "item", "edit", "count", "model", "export", "bid"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Take off quantities", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_takeoff),
         ("steel_edit", "Steel and rebar in the building. Columns and beams take a catalogue profile by name (profile 'HEA300'; beams take z and z2 for a sloped member). what 'profiles' lists the catalogue; 'connection' ({type endplate|baseplate|fin, members [column, beam], end, bolts {rows, cols, d, pitch, gauge}, plate {t, w, h}, weld}); 'rule' ({like: a connection id} or {template}, optional column_profile and beam_profile prefixes) places that connection on every matching column-beam joint; 'mesh' ({slab, spacing, diameter, cover, layer bottom|top}); 'schedule' ({table} optional; bending schedule with shape codes, cover check and congestion); 'schedule_export' ({path, table}); 'shape_tables' lists the shape code tables (formCAD's open names by default); 'shape_codes' ({table}) sets the project's table; 'shape_import' ({path .csv or .json mapping shape classes to codes}) adds a table, such as one typed from a standard the user owns; 'nc1' ({folder, ids}) writes one DSTV NC1 file per member and plate; 'sequence' numbers the erection order; 'analytical' returns nodes and members.",
          _obj({"what": {"type": "string", "enum": ["profiles", "connection", "rule", "mesh", "schedule", "schedule_export", "shape_tables", "shape_codes", "shape_import", "nc1", "sequence", "analytical"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
