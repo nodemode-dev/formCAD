@@ -7,6 +7,7 @@ import ezdxf
 from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
+from app.doc import scene_objs
 from app.interchange import dwgread
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -266,23 +267,71 @@ def _targets(doc, objs: dict, recs: dict, layers: dict, ltypes: dict, styles: di
     return t
 
 
+def units_of(hv: dict, measurement) -> tuple:
+    ins = hv.get("INSUNITS")
+    lunits = hv.get("LUNITS")
+    if isinstance(ins, int) and 0 <= ins <= 24:
+        meas = measurement if measurement in (0, 1) else (1 if ins in (4, 5, 6, 7, 14) else 0)
+        return ins, meas, "header"
+    if lunits in (3, 4):
+        return 1, 0 if measurement is None else measurement, "lunits"
+    if measurement in (0, 1):
+        return {0: 1, 1: 4}[measurement], measurement, "measurement"
+    return 0, 0, ""
+
+
+def _header_units(doc, info: dict, recs: dict) -> None:
+    from app.interchange.dwgcodec import header as hcodec
+
+    objs = info.get("objects") or {}
+    hv = dict(info.get("vars") or {})
+    old = info.get("header") or {}
+    if not hv:
+        if 0 <= old.get("insunits", -1) <= 24:
+            hv["INSUNITS"] = old["insunits"]
+        if old.get("ltscale", 0) > 0:
+            hv["LTSCALE"] = old["ltscale"]
+        if "extmin" in old and "extmax" in old:
+            hv["EXTMIN"], hv["EXTMAX"] = old["extmin"], old["extmax"]
+
+    def name_of(ref, table):
+        h = ref.get("ref") if isinstance(ref, dict) else ref
+        o = objs.get(h)
+        name = o.fields.get("name") if o is not None and o.name == table else None
+        if name is None:
+            r = recs.get(h) or {}
+            name = r.get("name") if r.get("_name") == table else None
+        return _name(name) if name else ""
+
+    for key, val in hcodec.dxf_values(hv, name_of).items():
+        if key in ("$INSUNITS", "$MEASUREMENT"):
+            continue
+        if key == "$LTSCALE" and val <= 0:
+            continue
+        try:
+            doc.header[key] = val
+        except (ezdxf.DXFError, ValueError, TypeError, KeyError):
+            continue
+        for prefix, layout in (("$", doc.modelspace()), ("$P", doc.paperspace())):
+            attr = key[len(prefix):].lower() if key.startswith(prefix) else ""
+            if attr in ("extmin", "extmax", "limmin", "limmax"):
+                try:
+                    layout.dxf.set(attr, val)
+                except (ezdxf.DXFError, ValueError, TypeError):
+                    pass
+    ins, meas, source = units_of(hv, info.get("measurement"))
+    doc.header["$MEASUREMENT"] = meas
+    doc.header["$INSUNITS"] = ins
+    info["units_source"] = source
+
+
 def build(info: dict):
     objs = info["objects"]
     doc = ezdxf.new(DXFVER.get(info["version"], "R2018"), setup=False)
     recs = _records(info)
     if objs:
         doc.entitydb.handles.reset("%X" % (max(objs) + 1))
-    m = info.get("measurement")
-    doc.header["$MEASUREMENT"] = 1 if m == 1 else 0
-    doc.header["$INSUNITS"] = {0: 1, 1: 4}.get(m, 0)
-    hdr = info.get("header") or {}
-    if 0 <= hdr.get("insunits", -1) <= 24:
-        doc.header["$INSUNITS"] = hdr["insunits"]
-    if hdr.get("ltscale", 0) > 0:
-        doc.header["$LTSCALE"] = hdr["ltscale"]
-    if "extmin" in hdr and "extmax" in hdr and all(abs(x) < 1e20 for x in hdr["extmin"] + hdr["extmax"]):
-        doc.header["$EXTMIN"] = hdr["extmin"]
-        doc.header["$EXTMAX"] = hdr["extmax"]
+    _header_units(doc, info, recs)
     ltypes = {}
     for h, o in sorted(objs.items()):
         if o.name != "LTYPE" or not o.fields.get("name") or o.fields.get("broken"):
@@ -398,6 +447,8 @@ def build(info: dict):
         imp.imported, imp.replace, imp.merged, imp.owners = [], {}, {}, set()
     class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
     for h, o in sorted(objs.items()):
+        if o.name.startswith("TYPE_") and recs.get(h, {}).get("_name") in TAGGED and recs[h].get("_entity"):
+            _from_rec(o, recs[h])
         if o.name in TAGGED and h in recs and not o.fields.get("broken"):
             space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
             if space is None:
@@ -449,6 +500,29 @@ def build(info: dict):
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines}
+
+
+def _from_rec(o, r: dict) -> None:
+    o.name = r["_name"]
+    o.entmode = int(r.get("entmode", 2))
+    o.owner = _ref(r.get("owner"))
+    o.layer = _ref(r.get("layer"))
+    c = r.get("color") or {}
+    col = {"aci": int(c.get("index", 256)) & 0x1FF}
+    rgb = int(c.get("rgb", 0)) & 0xFFFFFFFF
+    kind = rgb >> 24
+    if kind == 0xC3:
+        col["aci"] = rgb & 0xFF
+    elif kind == 0xC0:
+        col["aci"] = 256
+    elif kind == 0xC1:
+        col["aci"] = 0
+    elif kind == 0xC2:
+        col["true"] = rgb & 0xFFFFFF
+    o.color = col
+    o.invisible = bool(int(r.get("invisible", 0)) & 1)
+    lf = r.get("ltype_flags", 0)
+    o.ltype = _ref(r.get("ltype")) if lf == 3 else {1: "BYBLOCK", 2: "CONTINUOUS"}.get(lf)
 
 
 def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
@@ -828,12 +902,13 @@ def to_dxf(path: str, out: str) -> dict:
     except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
     stats["version"] = info["version"]
+    stats["units"] = info.get("units_source", "")
     stats["unreadable"] = info["unreadable"]
     return stats
 
 
 LWEIGHTS = (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)
-TAGGED = {"MULTILEADER", "MESH", "ACAD_TABLE", "DIMENSION", "MLINE"}
+TAGGED = {"MULTILEADER", "MESH", "ACAD_TABLE", "DIMENSION", "MLINE", "LIGHT", "CAMERA", "OLE2FRAME", "OLEFRAME"}
 DIM_TYPES = {"DIMENSION_LINEAR": 0, "DIMENSION_ALIGNED": 1, "DIMENSION_ANG2LN": 2, "DIMENSION_DIAMETER": 3, "DIMENSION_RADIUS": 4,
              "DIMENSION_ANG3PT": 5, "DIMENSION_ORDINATE": 6}
 DXF_NAMES = {"PLACEHOLDER": "ACDBPLACEHOLDER"}
@@ -1279,6 +1354,31 @@ class _Importer:
         t += [(140, v) for v in creases]
         t.append((90, 0))
         return t
+
+    def t_light(self, r: dict) -> list:
+        t = [(100, "AcDbLight"), (90, int(r.get("class_version", 1))), (1, _name(r.get("name") or "")), (70, int(r.get("light_type", 2))),
+             (290, int(bool(r.get("status", 1))))]
+        t += _color_tags(63, r.get("lamp_color") or {"index": 7}, 421)
+        t += [(291, int(bool(r.get("plot_glyph", 0)))), (40, float(r.get("intensity", 1.0))), (10, tuple(r.get("position") or (0, 0, 0))),
+              (11, tuple(r.get("target") or (0, 0, -1))), (72, int(r.get("attenuation_type", 0))), (292, int(bool(r.get("use_limits", 0)))),
+              (41, float(r.get("limit_start", 1.0))), (42, float(r.get("limit_end", 10.0))), (50, math.degrees(float(r.get("hotspot", 0.0)))),
+              (51, math.degrees(float(r.get("falloff", 0.0)))), (293, int(bool(r.get("cast_shadows", 1)))), (73, int(r.get("shadow_type", 0))),
+              (91, int(r.get("shadow_map_size", 256))), (280, int(r.get("shadow_softness", 1)))]
+        return t
+
+    def t_camera(self, r: dict) -> list:
+        return [(100, "AcDbCamera"), (340, self.hx(r.get("view")))]
+
+    def t_ole2frame(self, r: dict) -> list:
+        data = bytes(r.get("data") or b"")
+        box = scene_objs.ole_corners(data) or [(0.0, 0.0, 0.0)] * 4
+        t = [(100, "AcDbOle2Frame"), (70, int(r.get("flags", 2))), (3, scene_objs.ole_name(data) or "OLE"), (10, tuple(box[0])), (11, tuple(box[2])),
+             (71, 2), (72, int(r.get("mode", 0))), (73, int(r.get("unknown", 1))), (90, len(data))]
+        return t + [(310, ch) for ch in _chunks(data)] + [(1, "OLE")]
+
+    def t_oleframe(self, r: dict) -> list:
+        data = bytes(r.get("data") or b"")
+        return [(100, "AcDbOleFrame"), (70, int(r.get("flags", 2))), (90, len(data))] + [(310, ch) for ch in _chunks(data)] + [(1, "OLE")]
 
     def value(self, v: dict, has_flags: bool) -> list:
         v = v or {}

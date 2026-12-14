@@ -32,7 +32,7 @@ def _tc(c, rec, name):
 @codes("DICTIONARY")
 def dictionary(c, r, wdflt=False):
     n = _count(c,r, "n", "BL", "entries")
-    if c.ver < 2000 and not wdflt:
+    if c.ver == 14 and not wdflt:
         r.setdefault("r14_unknown", 0)
         c.RC(r, "r14_unknown")
     if c.ver >= 2000 or wdflt:
@@ -1066,13 +1066,27 @@ def acsh_box(c, r):
     c.BD(r, "height")
 
 
-def _bitblob(c, r, size_key, data_key):
+def _bitblob(c, r, size_key, data_key, kind=0):
+    if kind in ACIS_KINDS:
+        if c.reading:
+            from app.interchange.dwgcodec.ents_other import _acis_data
+
+            start = c.m.pos
+            if c.m.b():
+                raise ValueError("empty ACIS profile")
+            _acis_data(c, {})
+            n = c.m.pos - start
+            c.m.pos = start
+            r[size_key] = n
+        c.RAWBITS(r, data_key, r[data_key][0] if not c.reading else r[size_key])
+        return
     if not c.reading:
         r[size_key] = r[data_key][0]
     n = c.BL(r, size_key)
     c.RAWBITS(r, data_key, n)
 
 
+ACIS_KINDS = (15, 16, 37, 38, 39)
 SWEEP_BD = ("draft_angle", "draft_start_distance", "draft_end_distance", "twist_angle", "scale_factor", "align_angle")
 SWEEP_FLAGS = ("align_start", "bank", "base_point_set", "sweep_transform_computed", "path_transform_computed")
 
@@ -1086,23 +1100,156 @@ def sh_sweep_base(c, r):
     c.B(r, "solid")
     c.BS(r, "sweep_alignment")
     c.BS(r, "unknown_71")
-    for k in SWEEP_FLAGS:
+    for k in SWEEP_FLAGS[:3]:
         c.B(r, k)
     c.P3BD(r, "reference_vector")
+    for k in SWEEP_FLAGS[3:]:
+        c.B(r, k)
     for i in range(16):
         c.BD(c.item(r, "sweep_matrix", i), "v")
     for i in range(16):
         c.BD(c.item(r, "path_matrix", i), "v")
-    c.BL(r, "profile_type")
-    _bitblob(c, r, "profile_bits", "profile_data")
-    if c.BL(r, "path_type"):
-        _bitblob(c, r, "path_bits", "path_data")
+    kind = c.BL(r, "profile_type")
+    _bitblob(c, r, "profile_bits", "profile_data", kind)
+    kind = c.BL(r, "path_type")
+    if kind:
+        _bitblob(c, r, "path_bits", "path_data", kind)
 
 
 @codes("ACSH_EXTRUSION_CLASS")
 def acsh_extrusion(c, r):
     sh_history_node(c, r)
     sh_sweep_base(c, r)
+
+
+def _run(c, r, spec):
+    for kind, name in spec:
+        getattr(c, kind)(r, name)
+
+
+def sh_prim(c, r):
+    sh_history_node(c, r)
+    c.BL(r, "prim_major")
+    c.BL(r, "prim_minor")
+
+
+@codes("ACSH_SWEEP_CLASS")
+def acsh_sweep(c, r):
+    sh_history_node(c, r)
+    sh_sweep_base(c, r)
+
+
+@codes("ACSH_BOOLEAN_CLASS")
+def acsh_boolean(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("RC", "operation"), ("BL", "operand1"), ("BL", "operand2")))
+
+
+@codes("ACSH_CYLINDER_CLASS", "ACSH_CONE_CLASS")
+def acsh_cylinder(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("BD", "height"), ("BD", "major_radius"), ("BD", "minor_radius"), ("BD", "x_radius")))
+
+
+@codes("ACSH_WEDGE_CLASS")
+def acsh_wedge(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("BD", "length"), ("BD", "width"), ("BD", "height")))
+
+
+@codes("ACSH_SPHERE_CLASS")
+def acsh_sphere(c, r):
+    sh_prim(c, r)
+    c.BD(r, "radius")
+
+
+@codes("ACSH_SUBENT_MATERIAL_CLASS")
+def acsh_subent_material(c, r):
+    sh_prim(c, r)
+    c.BL(r, "operand")
+    c.BL(r, "subent")
+    c.H(r, "subent_material", 4)
+
+
+@codes("ACSH_FILLET_CLASS")
+def acsh_fillet(c, r):
+    sh_prim(c, r)
+    c.BL(r, "method")
+    for key, kind in (("edges", "BL"), ("radii", "BD"), ("start_setbacks", "BD"), ("end_setbacks", "BD")):
+        n = c.count(r, "n" + key, "BL", key)
+        for i in range(n):
+            getattr(c, kind)(c.item(r, key, i), "v")
+
+
+@codes("ACSH_REVOLVE_CLASS")
+def acsh_revolve(c, r):
+    sh_prim(c, r)
+    _run(c, r, (("P3BD", "axis_point"), ("P3BD", "axis_dir"), ("BD", "revolve_angle"), ("BD", "start_angle"), ("BD", "draft_angle"),
+                ("BD", "draft_start_distance"), ("BD", "draft_end_distance"), ("BD", "twist_angle"), ("B", "solid"), ("B", "close_to_axis")))
+    kind = c.BL(r, "profile_type")
+    _bitblob(c, r, "profile_bits", "profile_data", kind)
+
+
+@codes("ACSH_LOFT_CLASS")
+def acsh_loft(c, r):
+    sh_history_node(c, r)
+    for key in ("sections", "guides"):
+        n = c.count(r, "n" + key, "BL", key)
+        for i in range(n):
+            it = c.item(r, key, i)
+            kind = c.BL(it, "type")
+            _bitblob(c, it, "bits", "data", kind)
+    kind = c.BL(r, "path_type")
+    if kind:
+        _bitblob(c, r, "path_bits", "path_data", kind)
+    _run(c, r, (("BD", "start_draft_angle"), ("BD", "end_draft_angle"), ("BD", "start_draft_magnitude"), ("BD", "end_draft_magnitude"),
+                ("B", "arc_length"), ("B", "no_twist"), ("B", "align_direction"), ("B", "simple_surfaces"), ("B", "closed_surfaces"),
+                ("B", "solid"), ("B", "ruled"), ("B", "virtual_guide"), ("BS", "normal_type")))
+
+
+@codes("SKYLIGHT_BACKGROUND")
+def skylight_background(c, r):
+    c.BS(r, "class_version")
+    c.H(r, "sun", 5)
+
+
+@codes("SUN")
+def sun(c, r):
+    _run(c, r, (("BL", "class_version"), ("B", "status"), ("CMC", "sun_color"), ("BD", "intensity"), ("B", "shadows"), ("BL", "julian_day"),
+                ("BL", "msecs"), ("B", "dst"), ("BL", "shadow_type"), ("BS", "shadow_map_size"), ("RC", "shadow_softness")))
+
+
+MR_FIELDS = (("BL", "mr_version"), ("BL", "sampling_min"), ("BL", "sampling_max"), ("BS", "filter_type"), ("BD", "filter_width"),
+             ("BD", "filter_height"), ("BD", "contrast_r"), ("BD", "contrast_g"), ("BD", "contrast_b"), ("BD", "contrast_a"), ("BS", "shadow_mode"),
+             ("B", "shadow_maps"), ("B", "ray_tracing"), ("BL", "trace_reflections"), ("BL", "trace_refractions"), ("BL", "trace_max"), ("B", "gi"),
+             ("BL", "gi_samples"), ("B", "gi_radius_on"), ("BD", "gi_radius"), ("BL", "photons_per_light"), ("BL", "photon_reflections"),
+             ("BL", "photon_refractions"), ("BL", "photon_max"), ("B", "final_gather"), ("BL", "fg_rays"), ("B", "fg_min_on"), ("B", "fg_max_on"),
+             ("B", "fg_pixels"), ("BD", "fg_min"), ("BD", "fg_max"), ("BD", "luminance_scale"), ("BS", "diag_mode"), ("BS", "diag_grid_mode"),
+             ("BD", "diag_grid_size"), ("BS", "diag_photon_mode"), ("BS", "diag_bsp_mode"), ("B", "export_mi"), ("T", "mi_file"), ("BL", "tile_size"),
+             ("BS", "tile_order"), ("BL", "memory_limit"), ("B", "diag_samples"), ("BD", "energy_multiplier"))
+
+
+@codes("MENTALRAYRENDERSETTINGS")
+def mental_ray_settings(c, r):
+    _run(c, r, (("BL", "class_version"), ("T", "name"), ("B", "materials"), ("B", "texture_sampling"), ("B", "backfaces"), ("B", "shadows"),
+                ("T", "preview_file"), ("T", "description"), ("BL", "display_index")))
+    _run(c, r, MR_FIELDS)
+
+
+@codes("RENDERGLOBAL")
+def render_global(c, r):
+    _run(c, r, (("BL", "class_version"), ("BL", "procedure"), ("BL", "destination"), ("B", "save_enabled"), ("T", "save_file"), ("BL", "width"),
+                ("BL", "height"), ("B", "presets_first"), ("B", "high_info")))
+
+
+@codes("RENDERENTRY")
+def render_entry(c, r):
+    c.BL(r, "class_version")
+    _run(c, r, (("T", "image_file"), ("T", "preset"), ("T", "view"), ("BL", "width"), ("BL", "height")))
+    for side in ("start", "end"):
+        for part in ("year", "month", "day", "hour", "minute", "second", "msec"):
+            c.BS(r, "%s_%s" % (side, part))
+    _run(c, r, (("BD", "render_time"), ("BL", "memory"), ("BL", "materials"), ("BL", "lights"), ("BL", "triangles"), ("BL", "display_index")))
 
 
 @codes("DATATABLE")

@@ -3,6 +3,7 @@ import math
 
 from ezdxf.math import OCS, Vec3
 
+from app.doc import scene_objs
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
 from app.interchange.dwgcodec.bits import BitWriter
@@ -67,6 +68,8 @@ CLASSES = {
     "ACDBSECTIONVIEWSTYLE": ("AcDbSectionViewStyle", ODBX, 1025, False, 27, 50),
     "ACDBDETAILVIEWSTYLE": ("AcDbDetailViewStyle", ODBX, 1025, False, 33, 329),
     "DATATABLE": ("AcDbDataTable", ODBX, 1025, False, 20, 0),
+    "LIGHT": ("AcDbLight", "SCENEOE", 1025, True, 29, 37),
+    "CAMERA": ("AcDbCamera", "ACCAMERA", 195, True, 25, 0),
 }
 ALWAYS = ("ACDBDICTIONARYWDFLT", "ACDBPLACEHOLDER", "LAYOUT")
 DIMS = {0: "DIMENSION_LINEAR", 1: "DIMENSION_ALIGNED", 2: "DIMENSION_ANG2LN", 3: "DIMENSION_DIAMETER", 4: "DIMENSION_RADIUS",
@@ -1068,7 +1071,8 @@ class Builder:
         return self.entry("VIEW", e, height=float(d.get("height", 1.0)), width=float(d.get("width", 1.0)), center=_p2(d.get("center", (0, 0))),
                           target=_p3(d.get("target", (0, 0, 0))), direction=_p3(d.get("direction", (0, 0, 1))),
                           twist=_rad(d.get("view_twist", 0.0)), lens_length=float(d.get("focal_length", 50.0)),
-                          front_clip=float(d.get("front_clipping", 0.0)), back_clip=float(d.get("back_clipping", 0.0)))
+                          front_clip=float(d.get("front_clipping", 0.0)), back_clip=float(d.get("back_clipping", 0.0)),
+                          camera_plottable=1 if int(d.get("camera_plottable", 0) or 0) else 0)
 
     def t_ucs(self, e) -> dict:
         d = _D(e)
@@ -1987,7 +1991,7 @@ class Builder:
             raw = _sat_encrypt(sat)
             r.update(acis_empty=0, acis_unknown=1, acis_version=1, sat_blocks=[raw[i:i + 4096] for i in range(0, len(raw), 4096)], acis_end=0)
         if self.ver >= 2007:
-            r["unknown_2007"] = 0
+            r["materials"] = []
         if self.ver >= 2013:
             import uuid
 
@@ -2088,6 +2092,84 @@ class Builder:
 
     def e_dgnunderlay(self, e, owner):
         return self.e_pdfunderlay(e, owner, "DGNUNDERLAY")
+
+    def e_light(self, e, owner):
+        d = _D(e)
+        r = self.entity(e, "LIGHT", owner)
+        r["class_version"] = int(d.get("version", 1) or 1)
+        r["name"] = str(d.get("name", "") or "")
+        r["light_type"] = int(d.get("type", 2))
+        r["status"] = 1 if int(d.get("status", 1)) else 0
+        rgb = d.get("lamp_true_color")
+        aci = d.get("lamp_color")
+        if rgb is None and aci is None:
+            rgb = scene_objs.WHITE
+        r["lamp_color"] = self.cmc(int(aci if aci is not None else 7), None if rgb is None else int(rgb) & 0xFFFFFF)
+        r["plot_glyph"] = 1 if int(d.get("plot_glyph", 0)) else 0
+        r["intensity"] = float(d.get("intensity", 1.0))
+        r["position"] = _p3(d.get("location", (0, 0, 0)))
+        r["target"] = _p3(d.get("target", (0, 0, -1)))
+        r["attenuation_type"] = int(d.get("attenuation_type", 0))
+        r["use_limits"] = 1 if int(d.get("use_attenuation_limits", 0)) else 0
+        r["limit_start"] = float(d.get("attenuation_start_limits", 1.0))
+        r["limit_end"] = float(d.get("attenuation_end_limits", 10.0))
+        r["hotspot"] = _rad(d.get("hotspot_angle", 45.0))
+        r["falloff"] = _rad(d.get("falloff_angle", 50.0))
+        r["cast_shadows"] = 1 if int(d.get("cast_shadows", 1)) else 0
+        r["shadow_type"] = int(d.get("shadow_type", 0))
+        r["shadow_map_size"] = int(d.get("shadow_map_size", 256))
+        r["shadow_softness"] = int(d.get("shadow_map_softness", 1)) & 0xFF
+        return r
+
+    def e_camera(self, e, owner):
+        r = self.entity(e, "CAMERA", owner)
+        r["view"] = self.href(_D(e).get("view_handle", "0"))
+        return r
+
+    def e_ole2frame(self, e, owner):
+        sub = getattr(e, "acdb_ole2frame", None)
+        if sub is not None:
+            items = [(t.code, t.value) for t in sub][1:]
+        else:
+            cur = _Cur(e)
+            if not cur.at("AcDbOle2Frame"):
+                return None
+            items = cur.t[cur.i:]
+        vals = {}
+        data = bytearray()
+        for k, v in items:
+            if k == 310:
+                data += bytes(v) if not isinstance(v, str) else bytes.fromhex(v)
+            elif k == 100:
+                break
+            else:
+                vals.setdefault(k, v)
+        r = self.entity(e, "OLE2FRAME", owner)
+        r["flags"] = int(vals.get(70, 2))
+        r["mode"] = int(vals.get(72, 0))
+        r["data"] = bytes(data)
+        r["unknown"] = int(vals.get(73, 1)) & 0xFF
+        return r
+
+    def e_oleframe(self, e, owner):
+        cur = _Cur(e)
+        if not cur.at("AcDbOleFrame"):
+            return None
+        data = bytearray()
+        vals = {}
+        for k, v in cur.t[cur.i:]:
+            if k == 310:
+                data += bytes(v) if not isinstance(v, str) else bytes.fromhex(v)
+            elif k == 100:
+                break
+            else:
+                vals.setdefault(k, v)
+        r = self.entity(e, "OLEFRAME", owner)
+        r["flags"] = int(vals.get(70, 2))
+        r["mode"] = int(vals.get(72, 0))
+        r["data"] = bytes(data)
+        r["unknown"] = int(vals.get(73, 1)) & 0xFF
+        return r
 
     def href(self, v) -> int:
         h = _hx(v)
@@ -3353,9 +3435,11 @@ class Builder:
             out[k] = H(n["block_records"].get(str(hdr.get("$" + k, "") or "").upper(), 0))
         for k in ("DIMLTYPE", "DIMLTEX1", "DIMLTEX2"):
             out[k] = H(n["linetypes"].get(str(hdr.get("$" + k, "") or "").upper(), 0))
-        for k in ("PUCSNAME", "PUCSORTHOREF", "PUCSBASE", "UCSNAME", "UCSORTHOREF", "UCSBASE", "UNKNOWN_H1", "DRAGVS", "CPSNID",
-                  "VPORT_ENTITY_HEADER"):
+        for k in ("PUCSORTHOREF", "PUCSBASE", "UCSORTHOREF", "UCSBASE", "UNKNOWN_H1", "DRAGVS", "CPSNID", "VPORT_ENTITY_HEADER"):
             out[k] = H(0)
+        ucs = n.get("ucs") or {str(u.dxf.name).upper(): _hx(u.dxf.handle) for u in self.doc.ucs}
+        for k in ("UCSNAME", "PUCSNAME"):
+            out[k] = H(ucs.get(str(hdr.get("$" + k, "") or "").upper(), 0))
         for k in ("INTERFEREOBJVS", "INTERFEREVPVS"):
             v = _hx(hdr.get("$" + k, "0"))
             out[k] = H(v if v in self.db_handles else 0)
