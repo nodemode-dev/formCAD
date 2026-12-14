@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Text fields · v0.49.0 (app/doc/fields.py, app/display/shapes.py)
+
+Fields use formCAD's own `%{name:argument}` form, not any other program's field codes, and are expanded only where text is laid out for display and plotting (the `text` and `mtext` builders, which attribute definitions and attribute instances also go through). Stored text, the wire snapshot and DXF keep the field, so editing and round trips never lose it. Unknown names, missing properties and missing objects give `####`. Handles are looked up as the decimal integer keys the drawing uses, then as hexadecimal.
+
 ## Roads and drainage · v0.48.0 (app/site/roads.py, app/routers/site.py, app/routers/bim.py)
 
 `roads.py` sits beside `align.py` and reuses its walk, stations and profile, so existing alignments and corridors are untouched; corridors made by regions store their sections and volumes beside the same `verts` and `tris` the site mesh already draws. Formulas are the textbook forms, written out so they can be checked: minimum radius v²/(g(e + f)), Shortt's spiral length v³/(R·C), Manning full flow Q = (1/n)·A·R^(2/3)·S^(1/2) with R = D/4, the rational method Q = C·i·A/360 (m³/s from mm/h and ha) and the friction slope (Qn/(A·R^(2/3)))² for the hydraulic grade. Superelevation rotates both lanes about the centreline from normal crown to full e on arcs, linearly along spirals or over a 30 m runoff where there are none. Pipe design orders pipes upstream first, so flows accumulate and a pipe is never smaller than one feeding it; inverts are set crown to crown with the lowest incoming pipe and every structure's invert is recomputed from its pipes afterwards. Section volumes integrate the design minus the ground on 200 samples across the section and add sections by average end areas.
