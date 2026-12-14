@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import math
+import re
 import struct
 import time
 from collections import OrderedDict
@@ -527,6 +528,8 @@ def _bs3_at(c, surface):
         return None
     if surface:
         du, dv = int(c.num()), int(c.num())
+        if isinstance(c.peek(), str) and c.peek() in ("u", "v", "both"):
+            c.take()
         cu, cv = _closure(c.word()), _closure(c.word())
         c.word()
         c.word()
@@ -883,10 +886,731 @@ class Spline(Surface):
         return best[1], best[2]
 
 
+CURVE_IDS = ("straight", "ellipse", "intcurve", "null_curve")
+SURFACE_IDS = ("plane", "cone", "sphere", "torus", "spline", "null_surface")
+APPROX = ("full", "none", "summary")
+CLOSURES = {"OPEN": 0, "CLOSED": 1, "PERIODIC": 2, "open": 0, "closed": 1, "periodic": 2}
+
+
+def _word(v, names):
+    return isinstance(v, str) and not isinstance(v, Text) and v in names
+
+
+def _approx(c):
+    v = c.peek()
+    if _word(v, APPROX):
+        return c.take()
+    if isinstance(v, Flag) and c.i + 1 < len(c.t):
+        nxt = c.t[c.i + 1]
+        if _word(nxt, ("nubs", "nurbs", "nullbs")):
+            c.take()
+            return "full"
+        if isinstance(nxt, Flag) or _word(nxt, ("I", "F")):
+            c.take()
+            return "none"
+    return None
+
+
+def _enum(c):
+    v = c.take()
+    if isinstance(v, str):
+        return CLOSURES.get(v, v)
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, Ptr) else v
+
+
+def _top_bs3(inner, m, surface):
+    i = 0
+    depth = 0
+    while i < len(inner):
+        w = inner[i]
+        if w is OPEN:
+            depth += 1
+        elif w is CLOSE:
+            depth -= 1
+        elif depth == 0 and _word(w, ("nubs", "nurbs")):
+            c = Cur(inner, m, i)
+            try:
+                got = _bs3_at(c, surface)
+                if got is not None:
+                    return got
+            except (AcisError, ValueError, TypeError, IndexError):
+                pass
+        i += 1
+    return None
+
+
+def _crange(cur):
+    sub = getattr(cur, "sub", None)
+    if isinstance(cur, Ellipse):
+        lo, hi, per = 0.0, TWO_PI, TWO_PI
+    elif isinstance(cur, BsCurve):
+        lo, hi, per = cur.lo, cur.hi, (cur.period if cur.closed else None)
+    elif isinstance(cur, Proc1):
+        lo, hi, per = cur.lo, cur.hi, None
+    else:
+        lo, hi, per = None, None, None
+    if sub is not None and sub[0] is not None and sub[1] is not None and sub[1] > sub[0]:
+        if per is None or sub[1] - sub[0] < per - 1e-9:
+            lo, hi, per = sub[0], sub[1], None
+    return lo, hi, per
+
+
+def _with_sub(cur, sub):
+    if cur is not None:
+        cur.sub = sub
+    return cur
+
+
+def intcurve_from(inner, m, rev):
+    c = Cur(inner, m)
+    if not inner:
+        return None
+    if isinstance(inner[0], str) and not _word(inner[0], ("nubs", "nurbs", "nullbs")):
+        c.take()
+    level = _approx(c)
+    if level in ("full", None) and c.more() and _word(c.peek(), ("nubs", "nurbs")):
+        try:
+            bs = _bs3_at(c, False)
+            if bs is not None:
+                return BsCurve(bs, rev)
+        except (AcisError, ValueError, TypeError, IndexError):
+            pass
+    if level is None:
+        bs = _top_bs3(inner, m, False)
+        if bs is not None:
+            return BsCurve(bs, rev)
+    return None
+
+
+def inline_curve(c):
+    w = c.word()
+    if w == "null_curve":
+        return None
+    if w == "straight":
+        root, d = c.vec(), c.vec()
+        sub = c.interval() if c.more() and c.is_flag() else None
+        return _with_sub(Straight(root, d), sub)
+    if w == "ellipse":
+        cen, n, maj = c.vec(), c.vec(), c.vec()
+        ratio = c.num()
+        sub = c.interval() if c.more() and c.is_flag() else None
+        return _with_sub(Ellipse(cen, n, maj, ratio), sub)
+    if w == "intcurve":
+        rev = c.flag() == 1 if c.is_flag(True) else False
+        cur = intcurve_from(c.sub(), c.m, rev)
+        sub = c.interval() if c.more() and c.is_flag() else None
+        return _with_sub(cur, sub)
+    raise AcisError("Unknown curve %r inside a surface definition." % (w,))
+
+
+def _bounds4(c):
+    for _ in range(4):
+        if c.more() and c.is_flag():
+            c.bound()
+
+
+def inline_surface(c):
+    w = c.word()
+    if w == "null_surface":
+        return None
+    if w == "plane":
+        root, n = c.vec(), c.vec()
+        ud = c.vec() if c.is_num() else None
+        if c.more() and c.is_flag(True):
+            c.flag()
+        _bounds4(c)
+        return Plane(root, n, ud)
+    if w == "cone":
+        cen, n, maj, ratio = c.vec(), c.vec(), c.vec(), c.num()
+        if c.is_flag():
+            c.interval()
+        sine, cosine = c.num(), c.num()
+        if c.is_num():
+            c.num()
+        if c.more() and c.is_flag(True):
+            c.flag()
+        _bounds4(c)
+        return Cone(cen, n, maj, ratio, sine, cosine)
+    if w == "sphere":
+        cen, r = c.vec(), c.num()
+        o = c.vec() if c.is_num() else None
+        p = c.vec() if c.is_num() else None
+        if c.more() and c.is_flag(True):
+            c.flag()
+        _bounds4(c)
+        return Sphere(cen, r, o, p)
+    if w == "torus":
+        cen, n, R, r = c.vec(), c.vec(), c.num(), c.num()
+        o = c.vec() if c.is_num() else None
+        if c.more() and c.is_flag(True):
+            c.flag()
+        _bounds4(c)
+        return Torus(cen, n, R, r, o)
+    if w == "spline":
+        rev = c.flag() == 1 if c.is_flag(True) else False
+        got = spline_from(c.sub(), c.m, rev)
+        _bounds4(c)
+        if isinstance(got, tuple):
+            return Spline(got[0], got[1])
+        if isinstance(got, list):
+            return got[0]
+        return got
+    raise AcisError("Unknown surface %r inside a surface definition." % (w,))
+
+
+def spl_common(c):
+    out = {"level": None, "bs": None, "ur": None, "vr": None, "cu": None, "cv": None}
+    try:
+        lvl = _approx(c)
+        out["level"] = lvl
+        if lvl in ("full", None) and c.more() and _word(c.peek(), ("nubs", "nurbs", "nullbs")):
+            if _word(c.peek(), ("nullbs",)):
+                c.take()
+            else:
+                out["bs"] = _bs3_at(c, True)
+        elif lvl == "none":
+            out["ur"] = c.interval()
+            out["vr"] = c.interval()
+            out["cu"] = _enum(c)
+            out["cv"] = _enum(c)
+    except (AcisError, ValueError, TypeError, IndexError):
+        pass
+    return out
+
+
+def _rng(r):
+    if r is None or r[0] is None or r[1] is None or not r[1] > r[0]:
+        return None
+    return float(r[0]), float(r[1])
+
+
+class Proc1:
+    def __init__(self, f, lo, hi):
+        self.f = f
+        self.lo = lo
+        self.hi = hi
+        self.closed = False
+
+    def eval(self, t):
+        return self.f(t)
+
+
+def _cparam(cur, p, lo=None, hi=None):
+    if isinstance(cur, Straight):
+        return cur.param(p)
+    if lo is not None and hi is not None and not isinstance(cur, Ellipse):
+        ts = np.linspace(lo, hi, 65)
+        pts = np.array([cur.eval(t) for t in ts])
+        k = int(np.argmin(np.einsum("ij,ij->i", pts - p, pts - p)))
+        t = float(ts[k])
+        h = (hi - lo) * 1e-6
+        for _ in range(25):
+            d1 = (cur.eval(t + h) - cur.eval(t - h)) / (2 * h)
+            den = float(d1 @ d1)
+            if den < 1e-300:
+                break
+            step = float((p - cur.eval(t)) @ d1) / den
+            t = min(max(t + step, lo), hi)
+            if abs(step) < 1e-12 * (1.0 + abs(t)):
+                break
+        return t
+    return cur.param(p)
+
+
+class Proc(Spline):
+    planar = False
+
+    def __init__(self, f, ur=None, vr=None, pu=None, pv=None, rough=None, kind="proc"):
+        self.f = f
+        self.rough = rough
+        self.kind = kind
+        self.fixed_u = _rng(ur)
+        self.fixed_v = _rng(vr)
+        self.pu0 = pu
+        self.pv0 = pv
+        self.uvsign = 1
+        self.ready = False
+        self.seen_u = None
+        self.seen_v = None
+        if pu and self.fixed_u is None:
+            self.fixed_u = (0.0, pu)
+        if pv and self.fixed_v is None:
+            self.fixed_v = (0.0, pv)
+        if self.fixed_u is not None and self.fixed_v is not None:
+            self.setup(self.fixed_u, self.fixed_v)
+
+    def setup(self, ur, vr):
+        self.u0, self.u1 = ur
+        self.v0, self.v1 = vr
+        self.pu = self.pu0
+        self.pv = self.pv0
+        if self.pu:
+            self.u1 = self.u0 + self.pu
+        if self.pv:
+            self.v1 = self.v0 + self.pv
+        self.urange = (None, None) if self.pu else (self.u0, self.u1)
+        self.vrange = (None, None) if self.pv else (self.v0, self.v1)
+        self.hstep = max(self.u1 - self.u0, self.v1 - self.v0) or 1.0
+        n = 16
+        self.gu = np.linspace(self.u0, self.u1, n + 1)
+        self.gv = np.linspace(self.v0, self.v1, n + 1)
+        self.grid = np.array([[self.f(a, b) for b in self.gv] for a in self.gu])
+        if not np.all(np.isfinite(self.grid)) or float(np.abs(self.grid).max()) > 1e15 or not math.isfinite(self.hstep):
+            raise AcisError("A procedural surface is out of range.")
+        self.ready = True
+
+    def prepare(self, pts):
+        if self.fixed_u is not None and self.fixed_v is not None:
+            if self.rough is None or getattr(self, "checked", False):
+                return
+            self.checked = True
+            us, vs = [], []
+            for p in pts:
+                got = self.rough(np.asarray(p, dtype=float))
+                if got is not None and math.isfinite(got[0]) and math.isfinite(got[1]):
+                    us.append(got[0])
+                    vs.append(got[1])
+            if not us:
+                return
+            ur, vr = self.fixed_u, self.fixed_v
+            if not self.pu0 and (min(us) < ur[0] - 1e-6 * (ur[1] - ur[0]) or max(us) > ur[1] + 1e-6 * (ur[1] - ur[0])):
+                ur = (min(ur[0], min(us)), max(ur[1], max(us)))
+            if not self.pv0 and (min(vs) < vr[0] - 1e-6 * (vr[1] - vr[0]) or max(vs) > vr[1] + 1e-6 * (vr[1] - vr[0])):
+                vr = (min(vr[0], min(vs)), max(vr[1], max(vs)))
+            if (ur, vr) != (self.fixed_u, self.fixed_v):
+                self.fixed_u, self.fixed_v = ur, vr
+                self.setup(ur, vr)
+            return
+        if self.rough is None:
+            raise AcisError("A procedural surface has no parameter range.")
+        us, vs = [], []
+        for p in pts:
+            got = self.rough(np.asarray(p, dtype=float))
+            if got is not None:
+                us.append(got[0])
+                vs.append(got[1])
+        if not us:
+            raise AcisError("A procedural surface has no parameter range.")
+
+        def grow(fixed, seen, vals):
+            if fixed is not None:
+                return fixed, seen
+            lo, hi = min(vals), max(vals)
+            if seen is not None:
+                lo, hi = min(lo, seen[0]), max(hi, seen[1])
+            span = (hi - lo) or 1.0
+            return (lo - 0.05 * span, hi + 0.05 * span), (lo, hi)
+
+        ur, self.seen_u = grow(self.fixed_u, self.seen_u, us)
+        vr, self.seen_v = grow(self.fixed_v, self.seen_v, vs)
+        self.setup(ur, vr)
+
+    def eval(self, u, v):
+        u, v = self.wrap(u, v)
+        return self.f(u, v)
+
+    def newton(self, p, u, v):
+        for _ in range(40):
+            q = self.eval(u, v)
+            r = p - q
+            su, sv = self.deriv(u, v)
+            a11, a12, a22 = float(su @ su), float(su @ sv), float(sv @ sv)
+            b1, b2 = float(r @ su), float(r @ sv)
+            det = a11 * a22 - a12 * a12
+            if abs(det) < 1e-300:
+                if a11 > 1e-300:
+                    du, dv = b1 / a11, 0.0
+                elif a22 > 1e-300:
+                    du, dv = 0.0, b2 / a22
+                else:
+                    break
+            else:
+                du = (b1 * a22 - b2 * a12) / det
+                dv = (a11 * b2 - a12 * b1) / det
+            u, v = u + du, v + dv
+            if not self.pu:
+                u = min(max(u, self.u0), self.u1)
+            if not self.pv:
+                v = min(max(v, self.v0), self.v1)
+            if abs(du) + abs(dv) < 1e-13 * self.hstep:
+                break
+        return u, v, float(np.linalg.norm(self.eval(u, v) - p))
+
+    def inv(self, p, hint=None):
+        if not self.ready:
+            self.prepare([p])
+        starts = []
+        if hint is not None:
+            starts.append(hint)
+        if self.rough is not None:
+            got = self.rough(p)
+            if got is not None:
+                starts.append(got)
+        d = np.einsum("ijk,ijk->ij", self.grid - p, self.grid - p)
+        i, j = np.unravel_index(int(np.argmin(d)), d.shape)
+        starts.append((float(self.gu[i]), float(self.gv[j])))
+        best = None
+        for u, v in starts:
+            got = self.newton(p, float(u), float(v))
+            if best is None or got[2] < best[2]:
+                best = got
+            if got[2] < 1e-9 * self.hstep:
+                break
+        return best[0], best[1]
+
+
+def _rotate(x, a, d, ang):
+    qx, qy, qz = float(x[0] - a[0]), float(x[1] - a[1]), float(x[2] - a[2])
+    dx, dy, dz = float(d[0]), float(d[1]), float(d[2])
+    c, s = math.cos(ang), math.sin(ang)
+    k = (dx * qx + dy * qy + dz * qz) * (1.0 - c)
+    return np.array([a[0] + qx * c + (dy * qz - dz * qy) * s + dx * k, a[1] + qy * c + (dz * qx - dx * qz) * s + dy * k, a[2] + qz * c + (dx * qy - dy * qx) * s + dz * k])
+
+
+def proc_rotsur(c, m):
+    cur = inline_curve(c)
+    a = c.vec()
+    d = unit(c.vec())
+    com = spl_common(c)
+    if com["bs"] is not None or cur is None:
+        return com["bs"]
+    lo, hi, per = _crange(cur)
+    ur = _rng(com["ur"]) or ((lo, hi) if lo is not None else None)
+
+    def f(u, v):
+        return _rotate(cur.eval(u), a, d, v)
+
+    def hr(p):
+        q = p - a
+        h = float(q @ d)
+        w = q - h * d
+        return h, w
+
+    def rough(p):
+        h, w = hr(p)
+        r = float(np.linalg.norm(w))
+        if isinstance(cur, Straight):
+            q0 = cur.root - a
+            dd = float(cur.d @ d)
+            if abs(dd) > 1e-9 * float(np.linalg.norm(cur.d)):
+                t = (h - float(q0 @ d)) / dd
+            else:
+                w0 = q0 - float(q0 @ d) * d
+                dp = cur.d - dd * d
+                A2 = float(dp @ dp) or 1.0
+                B = float(w0 @ dp)
+                C = float(w0 @ w0) - r * r
+                disc = max(B * B - A2 * C, 0.0)
+                t = (-B + math.sqrt(disc)) / A2
+        else:
+            u0, u1 = (ur if ur is not None else (lo, hi))
+            if u0 is None:
+                return None
+            if per and lo is not None:
+                u0, u1 = u0, u0 + per
+            ts = np.linspace(u0, u1, 97)
+            best = None
+            for t in ts:
+                hq, wq = hr(cur.eval(t))
+                e = (hq - h) ** 2 + (float(np.linalg.norm(wq)) - r) ** 2
+                if best is None or e < best[0]:
+                    best = (e, t)
+            t = best[1]
+        hq, wq = hr(cur.eval(t))
+        if np.linalg.norm(wq) < 1e-12 or r < 1e-12:
+            return t, 0.0
+        ang = math.atan2(float(np.cross(wq, w) @ d), float(wq @ w))
+        return t, ang
+
+    pu = per if ur is not None and per and abs((ur[1] - ur[0]) - per) < 1e-9 * max(1.0, per) else None
+    return Proc(f, ur, (0.0, TWO_PI), pu, TWO_PI, rough, "rotsur")
+
+
+def _frames(path, lo, hi, x0, t0, n=256):
+    ts = np.linspace(lo, hi, n + 1)
+    pts = np.array([path.eval(t) for t in ts])
+    h = (hi - lo) * 1e-6
+    tans = np.array([unit((path.eval(t + h) - path.eval(t - h))) for t in ts])
+    if t0 is not None and float(np.linalg.norm(t0)) > 1e-12 and float(tans[0] @ unit(t0)) < 0:
+        tans = -tans
+    r = x0 - float(x0 @ tans[0]) * tans[0]
+    r = unit(r) if float(np.linalg.norm(r)) > 1e-12 else perp(tans[0])
+    rs = [r]
+    for i in range(n):
+        v1 = pts[i + 1] - pts[i]
+        c1 = float(v1 @ v1)
+        if c1 < 1e-300:
+            rs.append(rs[-1])
+            continue
+        rl = rs[-1] - (2.0 / c1) * float(v1 @ rs[-1]) * v1
+        tl = tans[i] - (2.0 / c1) * float(v1 @ tans[i]) * v1
+        v2 = tans[i + 1] - tl
+        c2 = float(v2 @ v2)
+        rn = rl - (2.0 / c2) * float(v2 @ rl) * v2 if c2 > 1e-300 else rl
+        rs.append(unit(rn))
+    return ts, tans, np.array(rs)
+
+
+def proc_sweepsur(c, m):
+    if c.more() and (c.is_flag(True) or _word(c.peek(), ("angled", "normal"))):
+        c.take()
+    prof = inline_curve(c)
+    path = inline_curve(c)
+    if c.more() and (c.is_flag(True) or _word(c.peek(), ("angled", "normal"))):
+        c.take()
+    c.vec()
+    c.vec()
+    x0 = c.vec()
+    c.vec()
+    z0 = c.vec()
+    lo = hi = None
+    if c.is_num():
+        lo, hi = c.num(), c.num()
+        for _ in range(2):
+            if c.is_num():
+                c.num()
+    while c.more() and isinstance(c.peek(), str) and c.peek().endswith("law"):
+        c.take()
+    com = spl_common(c) if c.more() else {"bs": None}
+    if com["bs"] is not None:
+        return com["bs"]
+    if prof is None or path is None:
+        return None
+    plo, phi, pper = _crange(prof)
+    qlo, qhi, _ = _crange(path)
+    if lo is not None and hi is not None and hi > lo:
+        qlo, qhi = lo, hi
+    if qlo is None:
+        if isinstance(path, Straight):
+            qlo, qhi = 0.0, 1.0
+        else:
+            return None
+    straight = isinstance(path, Straight)
+    if straight:
+        t0 = unit(path.d)
+        r0 = x0 - float(x0 @ t0) * t0
+        r0 = unit(r0) if float(np.linalg.norm(r0)) > 1e-12 else perp(t0)
+        ts = None
+    else:
+        ts, tans, rs = _frames(path, qlo, qhi, x0, z0)
+        t0, r0 = tans[0], rs[0]
+    s0 = np.cross(t0, r0)
+    base = path.eval(qlo)
+
+    def frame(v):
+        if straight:
+            return path.eval(v), r0, s0, t0
+        k = (v - qlo) / (qhi - qlo) * (len(ts) - 1)
+        k0 = int(min(max(math.floor(k), 0), len(ts) - 2))
+        f = min(max(k - k0, 0.0), 1.0)
+        t = unit(tans[k0] * (1 - f) + tans[k0 + 1] * f)
+        r = rs[k0] * (1 - f) + rs[k0 + 1] * f
+        r = unit(r - float(r @ t) * t)
+        return path.eval(v), r, np.cross(t, r), t
+
+    def f(u, v):
+        if straight:
+            return prof.eval(u) + (path.eval(v) - base)
+        q = prof.eval(u) - base
+        o, r, s, t = frame(v)
+        return o + float(q @ r0) * r + float(q @ s0) * s + float(q @ t0) * t
+
+    def rough(p):
+        if straight:
+            v = path.param(p)
+            u = _cparam(prof, p - (path.eval(v) - base), plo, phi)
+            return u, v
+        v = _cparam(path, p, qlo, qhi)
+        o, r, s, t = frame(v)
+        q = p - o
+        back = base + float(q @ r) * r0 + float(q @ s) * s0 + float(q @ t) * t0
+        return _cparam(prof, back, plo, phi), v
+
+    ur = (plo, phi) if plo is not None else None
+    vr = None if straight else (qlo, qhi)
+    return Proc(f, ur, vr, pper if ur is not None else None, None, rough, "sweepsur")
+
+
+def proc_offsur(c, m):
+    base = inline_surface(c)
+    dist = c.num()
+    if m.version < 500:
+        for _ in range(4):
+            if c.is_num():
+                c.num()
+    for _ in range(2):
+        if c.more() and c.is_flag(True):
+            c.flag()
+    com = spl_common(c) if c.more() else {"bs": None}
+    if com["bs"] is not None:
+        return com["bs"]
+    if base is None:
+        return None
+    if isinstance(base, Plane):
+        return [Plane(base.root + dist * base.n, base.n, base.e1), Plane(base.root - dist * base.n, base.n, base.e1)]
+    if isinstance(base, Sphere) and dist < base.R:
+        return [Sphere(base.c, base.uvsign * (base.R + dist), base.e1, base.e3), Sphere(base.c, base.uvsign * (base.R - dist), base.e1, base.e3)]
+    out = []
+    for sg in (1.0, -1.0):
+        out.append(_offset_proc(base, sg * dist))
+    return out
+
+
+def _offset_proc(base, dist):
+    def f(u, v):
+        du, dv = base.deriv(u, v)
+        n = np.cross(du, dv)
+        ln = float(np.linalg.norm(n))
+        return base.eval(u, v) + (dist * n / ln if ln > 1e-300 else 0.0)
+
+    def rough(p):
+        return base.inv(p)
+
+    ur = (base.u0, base.u1) if isinstance(base, Spline) and getattr(base, "ready", True) and hasattr(base, "u0") else None
+    vr = (base.v0, base.v1) if isinstance(base, Spline) and getattr(base, "ready", True) and hasattr(base, "v0") else None
+    if base.pu and ur is None:
+        ur = (0.0, base.pu)
+    if base.pv and vr is None:
+        vr = (0.0, base.pv)
+    if vr is None and base.vrange[0] is not None and base.vrange[1] is not None:
+        vr = base.vrange
+    pr = Proc(f, ur, vr, base.pu, base.pv, rough, "offsur")
+    pr.uvsign = base.uvsign
+    pr.base = base
+    return pr
+
+
+def proc_sumsur(c, m):
+    c1 = inline_curve(c)
+    c2 = inline_curve(c)
+    dat = c.vec()
+    com = spl_common(c) if c.more() else {"bs": None}
+    if com["bs"] is not None:
+        return com["bs"]
+    if c1 is None or c2 is None:
+        return None
+    l1, h1, p1 = _crange(c1)
+    l2, h2, p2 = _crange(c2)
+    ur = _rng(com.get("ur")) or ((l1, h1) if l1 is not None else None)
+    vr = _rng(com.get("vr")) or ((l2, h2) if l2 is not None else None)
+
+    def f(u, v):
+        return c1.eval(u) + c2.eval(v) - dat
+
+    def rough(p):
+        u = _cparam(c1, p - c2.eval(vr[0] if vr else 0.0) + dat, *(ur or (None, None)))
+        v = _cparam(c2, p - c1.eval(u) + dat, *(vr or (None, None)))
+        return u, v
+
+    return Proc(f, ur, vr, p1 if ur and p1 and abs(ur[1] - ur[0] - p1) < 1e-9 else None, p2 if vr and p2 and abs(vr[1] - vr[0] - p2) < 1e-9 else None, rough, "sumsur")
+
+
+def proc_skinsur(c, m):
+    count = None
+    curves = []
+    knots = []
+    last = None
+    while c.more():
+        v = c.peek()
+        if v is OPEN:
+            c.sub()
+            continue
+        if v is CLOSE:
+            c.take()
+            continue
+        if _word(v, APPROX):
+            break
+        if _word(v, CURVE_IDS):
+            cur = inline_curve(c)
+            curves.append(cur)
+            knots.append(last)
+            last = None
+            continue
+        if _word(v, SURFACE_IDS):
+            inline_surface(c)
+            continue
+        c.take()
+        if isinstance(v, (int, float)) and not isinstance(v, (Ptr, Flag)):
+            if count is None and isinstance(v, int) and v >= 2 and not curves:
+                count = int(v)
+            last = float(v)
+    secs = [s for s in curves[:count] if s is not None] if count else [s for s in curves if s is not None]
+    if len(secs) < 2:
+        return None
+    ks = knots[:len(secs)]
+    if any(k is None for k in ks) or any(b <= a for a, b in zip(ks, ks[1:])):
+        ks = [float(i) for i in range(len(secs))]
+    rngs = []
+    for s in secs:
+        lo, hi, per = _crange(s)
+        if lo is None:
+            return None
+        rngs.append((lo, hi, per))
+    closed = all(r[2] for r in rngs)
+    ks = np.array(ks, dtype=float)
+
+    def pts(u):
+        return [s.eval(lo + u * (hi - lo)) for s, (lo, hi, _) in zip(secs, rngs)]
+
+    def f(u, v):
+        P = pts(u)
+        n = len(P)
+        if n == 2:
+            w = (v - ks[0]) / (ks[1] - ks[0])
+            return P[0] * (1 - w) + P[1] * w
+        k = int(np.searchsorted(ks, v) - 1)
+        k = min(max(k, 0), n - 2)
+        h = ks[k + 1] - ks[k]
+        w = (v - ks[k]) / h
+
+        def tan(i):
+            if i == 0:
+                return (P[1] - P[0]) / (ks[1] - ks[0])
+            if i == n - 1:
+                return (P[-1] - P[-2]) / (ks[-1] - ks[-2])
+            return (P[i + 1] - P[i - 1]) / (ks[i + 1] - ks[i - 1])
+
+        h00, h10, h01, h11 = 2 * w ** 3 - 3 * w ** 2 + 1, w ** 3 - 2 * w ** 2 + w, -2 * w ** 3 + 3 * w ** 2, w ** 3 - w ** 2
+        return h00 * P[k] + h10 * h * tan(k) + h01 * P[k + 1] + h11 * h * tan(k + 1)
+
+    return Proc(f, (0.0, 1.0), (float(ks[0]), float(ks[-1])), 1.0 if closed else None, None, None, "skinsur")
+
+
+PROCS = {"rotsur": proc_rotsur, "sweepsur": proc_sweepsur, "offsur": proc_offsur, "sumsur": proc_sumsur, "skinsur": proc_skinsur, "loftsur": proc_skinsur}
+
+
+def spline_from(inner, m, rev):
+    if not inner:
+        return None
+    name = inner[0] if isinstance(inner[0], str) else ""
+    fn = PROCS.get(name)
+    if fn is not None:
+        try:
+            got = fn(Cur(inner, m, 1), m)
+            if isinstance(got, dict):
+                return got, rev
+            if got is not None:
+                if isinstance(got, list):
+                    for g in got:
+                        g.uvsign *= -1 if rev else 1
+                else:
+                    got.uvsign *= -1 if rev else 1
+                return got
+        except (AcisError, ValueError, TypeError, IndexError, ZeroDivisionError):
+            pass
+    c = Cur(inner, m, 1 if name else 0)
+    com = spl_common(c)
+    if com["bs"] is not None:
+        return com["bs"], rev
+    bs = _top_bs3(inner, m, True)
+    return (bs, rev) if bs is not None else None
+
+
 class Body:
     def __init__(self):
         self.faces = []
         self.transform = None
+        self.tr_index = -1
         self.index = -1
 
 
@@ -919,9 +1643,10 @@ def bodies(m):
         c = m.cur(bi)
         lump = c.ptr()
         c.ptr()
-        tr = _transform(m, c.ptr()) if c.more() and isinstance(c.peek(), Ptr) else None
+        tp = c.ptr() if c.more() and isinstance(c.peek(), Ptr) else -1
         b = Body()
-        b.transform = tr
+        b.transform = _transform(m, tp)
+        b.tr_index = tp if b.transform is not None else -1
         b.index = bi
 
         def lump_next(i):
@@ -1041,10 +1766,7 @@ def read_curve(m, ci):
         out = Ellipse(c.vec(), c.vec(), c.vec(), c.num())
     elif base == "intcurve":
         rev = c.flag() == 1 if c.is_flag(True) else False
-        inner = c.sub()
-        bs = read_bs3(Cur(inner, m), False)
-        if bs is not None:
-            out = BsCurve(bs, rev)
+        out = intcurve_from(c.sub(), m, rev)
     m.cache[ci] = out
     return out
 
@@ -1078,10 +1800,7 @@ def read_surface(m, si):
         out = Torus(cen, n, R, r, o)
     elif base == "spline":
         rev = c.flag() == 1 if c.is_flag(True) else False
-        inner = c.sub()
-        bs = read_bs3(Cur(inner, m), True)
-        if bs is not None:
-            out = (bs, rev)
+        out = spline_from(c.sub(), m, rev)
     m.cache[key] = out
     return out
 
@@ -1628,6 +2347,25 @@ class Mesh2:
                 break
 
 
+def _fit_score(tris, loops):
+    cnt = {}
+    for t in tris:
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            k = (a, b) if a < b else (b, a)
+            cnt[k] = cnt.get(k, 0) + 1
+    border = set()
+    for lp in loops:
+        n = len(lp)
+        for i in range(n):
+            a, b = lp[i], lp[(i + 1) % n]
+            if a != b:
+                border.add((a, b) if a < b else (b, a))
+    bad = sum(1 for k in border if k not in cnt)
+    for k, n in cnt.items():
+        bad += n != (1 if k in border else 2)
+    return bad
+
+
 class FaceTess:
     def __init__(self, T, fi):
         self.T = T
@@ -1644,15 +2382,39 @@ class FaceTess:
         loops = [T.loop_ids(li) for li in f["loops"]]
         loops = [lp for lp in loops if len(set(lp)) >= 2]
         pool = T.pool.pts
+        allp = [pool[g] for lp in loops for g in lp]
         if isinstance(sref, tuple):
             s = self.pick_spline(sref, loops)
+        elif isinstance(sref, list):
+            s = self.pick_best(sref, allp)
         else:
             s = sref
-        allp = [pool[g] for lp in loops for g in lp]
         s.prepare(allp)
         sign = s.uvsign * (-1 if f["reversed"] else 1)
         if s.planar:
             return self.planar(s, loops, sign)
+        if isinstance(s, Proc) and loops:
+            best = None
+            tol = self.T.tol
+            self.T.tol = tol * 8.0
+            try:
+                for sg in (sign, -sign):
+                    try:
+                        tris = self.curved(s, loops, sg)
+                    except AcisError:
+                        raise
+                    except Exception:
+                        continue
+                    score = _fit_score(tris, loops)
+                    if best is None or score < best[0]:
+                        best = (score, sg)
+                    if score == 0:
+                        break
+            finally:
+                self.T.tol = tol
+            if best is None:
+                raise AcisError("A procedural surface could not be drawn.")
+            sign = best[1]
         return self.curved(s, loops, sign)
 
     def pick_spline(self, sref, loops):
@@ -1679,6 +2441,23 @@ class FaceTess:
             return tot
 
         return min(cands, key=score)
+
+    def pick_best(self, cands, allp):
+        probe = allp[:: max(1, len(allp) // 16)][:24]
+        best = None
+        for s in cands:
+            try:
+                s.prepare(allp)
+                err = 0.0
+                for p in probe:
+                    err += float(np.linalg.norm(s.eval(*s.inv(p)) - p))
+            except Exception:
+                continue
+            if best is None or err < best[0]:
+                best = (err, s)
+        if best is None:
+            raise AcisError("A procedural surface could not be evaluated.")
+        return best[1]
 
     def planar(self, s, loops, sign):
         pool = self.T.pool.pts
@@ -2246,6 +3025,8 @@ class Result:
         self.volume = 0.0
         self.area = 0.0
         self.version = 0
+        self.snap_p = np.zeros((0, 3))
+        self.snap_k = np.zeros(0, dtype=np.int64)
 
     def bbox(self):
         if not len(self.vertices):
@@ -2299,7 +3080,9 @@ def isolines(m, faces, count=4, steps=48):
             s = read_surface(m, f["surface"])
             if isinstance(s, tuple):
                 s = Spline(*s)
-            if s is None or s.planar:
+            elif isinstance(s, list):
+                s = s[0]
+            if s is None or s.planar or (isinstance(s, Proc) and not s.ready):
                 continue
             ur = (0.0, s.pu) if s.pu else s.urange
             vr = (0.0, s.pv) if s.pv else s.vrange
@@ -2347,25 +3130,93 @@ def orient_faces(groups):
     return flips
 
 
-def tessellate(data, tol=None, rel=0.002, angle=math.radians(10.0), budget=BUDGET, surfaces=True):
+class Local:
+    def __init__(self):
+        self.parts = []
+        self.faces = 0
+        self.drawn = 0
+        self.warnings = []
+        self.flipped = 0
+        self.closed = False
+        self.version = 0
+        self.trs = {}
+
+
+def _edge_mid(pl):
+    if len(pl) < 2:
+        return None
+    seg = np.linalg.norm(np.diff(pl, axis=0), axis=1)
+    tot = float(seg.sum())
+    if tot <= 0:
+        return None
+    acc = np.concatenate([[0.0], np.cumsum(seg)])
+    k = int(np.searchsorted(acc, tot / 2.0))
+    k = min(max(k, 1), len(pl) - 1)
+    f = (tot / 2.0 - acc[k - 1]) / (seg[k - 1] or 1.0)
+    return pl[k - 1] + f * (pl[k] - pl[k - 1])
+
+
+def _body_snaps(m, T, pts):
+    sp, sk = [], []
+    for g in T.vid.values():
+        sp.append(pts[g])
+        sk.append(0)
+    seen = set()
+    for ei, ids in T.edges.items():
+        if len(ids) < 2:
+            continue
+        pl = pts[ids]
+        cur = None
+        try:
+            ci = read_edge(m, ei)["curve"]
+            cur = read_curve(m, ci) if ci >= 0 else None
+        except Exception:
+            cur = None
+        if ids[0] != ids[-1] or len(ids) > 2:
+            p = _edge_mid(pl)
+            if p is not None:
+                if isinstance(cur, (Ellipse, BsCurve)):
+                    try:
+                        p = cur.eval(cur.param(p))
+                    except Exception:
+                        pass
+                sp.append(p)
+                sk.append(1)
+        if isinstance(cur, Ellipse):
+            key = tuple(np.round(cur.c, 9))
+            if key not in seen:
+                seen.add(key)
+                sp.append(cur.c)
+                sk.append(2)
+    return np.array(sp, dtype=float).reshape(-1, 3), np.array(sk, dtype=np.int64)
+
+
+def _closed(t):
+    if not len(t):
+        return False
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    fwd = {}
+    for i, j in e.tolist():
+        fwd[(i, j)] = fwd.get((i, j), 0) + 1
+    for (i, j), n in fwd.items():
+        if n != 1 or fwd.get((j, i), 0) != 1:
+            return False
+    return True
+
+
+def tess_local(data, tol=None, rel=0.002, angle=math.radians(10.0), budget=BUDGET, surfaces=True):
     deadline = time.monotonic() + budget if budget else None
     m = parse(data)
     size = model_size(m)
     if tol is None or tol <= 0:
         tol = max(size * rel, 1e-9)
-    res = Result()
-    res.version = m.version
-    allv = []
-    allt = []
-    alle = []
-    allf = []
-    fbase = 0
-    base = 0
+    loc = Local()
+    loc.version = m.version
     for b in bodies(m):
         T = Tess(m, tol, angle, deadline)
         groups = []
         for fi in b.faces:
-            res.faces += 1
+            loc.faces += 1
             try:
                 if not surfaces:
                     for li in read_face(m, fi)["loops"]:
@@ -2373,46 +3224,78 @@ def tessellate(data, tol=None, rel=0.002, angle=math.radians(10.0), budget=BUDGE
                     continue
                 ft = FaceTess(T, fi).run()
             except Exception as err:
-                res.warnings.append(str(err) or type(err).__name__)
+                loc.warnings.append(str(err) or type(err).__name__)
                 try:
                     for li in read_face(m, fi)["loops"]:
                         T.loop_ids(li)
                 except Exception:
                     pass
                 continue
-            res.drawn += 1
+            loc.drawn += 1
             groups.append([t for t in ft if t[0] != t[1] and t[1] != t[2] and t[0] != t[2]])
         flips = orient_faces(groups)
-        res.flipped += sum(flips)
+        loc.flipped += sum(flips)
         tris = [t for g in groups for t in g]
-        for g in groups:
-            allf.extend([fbase] * len(g))
-            fbase += 1
+        tri_face = np.array([k for k, g in enumerate(groups) for _ in g], dtype=np.int64)
         pts = np.array(T.pool.pts, dtype=float).reshape(-1, 3)
-        pts, mirror = _apply(b.transform, pts)
         tri = np.array(tris, dtype=np.int64).reshape(-1, 3)
-        if mirror and len(tri):
-            tri = tri[:, ::-1]
-        for ids in T.edges.values():
-            if len(ids) >= 2:
-                alle.append(pts[ids])
-        for pl in isolines(m, b.faces):
-            alle.append(_apply(b.transform, pl)[0])
+        edges = [pts[ids] for ids in T.edges.values() if len(ids) >= 2]
+        edges.extend(isolines(m, b.faces))
+        snap_p, snap_k = _body_snaps(m, T, pts)
         used = np.unique(tri) if len(tri) else np.zeros(0, dtype=np.int64)
         remap = np.full(len(pts), -1, dtype=np.int64)
         remap[used] = np.arange(len(used))
         pts = pts[used]
         tri = remap[tri] if len(tri) else tri
+        loc.parts.append({"tr": b.tr_index, "pts": pts, "tri": tri, "tri_face": tri_face, "groups": len(groups), "edges": edges, "snap_p": snap_p, "snap_k": snap_k})
+        if b.tr_index >= 0:
+            loc.trs[b.tr_index] = b.transform
+    tri_all = []
+    base = 0
+    for p in loc.parts:
+        tri_all.append(p["tri"] + base)
+        base += len(p["pts"])
+    loc.closed = _closed(np.concatenate(tri_all)) if tri_all else False
+    return loc
+
+
+def compose(loc, trs):
+    res = Result()
+    res.version = loc.version
+    res.faces, res.drawn, res.flipped, res.closed = loc.faces, loc.drawn, loc.flipped, loc.closed
+    res.warnings = list(loc.warnings)
+    allv, allt, allf, alle, sp, sk = [], [], [], [], [], []
+    base = fbase = 0
+    for p in loc.parts:
+        tr = trs.get(p["tr"]) if p["tr"] >= 0 else None
+        pts, mirror = _apply(tr, p["pts"])
+        tri = p["tri"][:, ::-1] if mirror and len(p["tri"]) else p["tri"]
         allv.append(pts)
         allt.append(tri + base)
         base += len(pts)
+        allf.append(p["tri_face"] + fbase)
+        fbase += p["groups"]
+        alle.extend(_apply(tr, e)[0] for e in p["edges"])
+        sp.append(_apply(tr, p["snap_p"])[0])
+        sk.append(p["snap_k"])
     if allv:
         res.vertices = np.concatenate(allv)
-        res.triangles = np.concatenate(allt) if allt else np.zeros((0, 3), dtype=np.int64)
-    res.tri_face = np.array(allf, dtype=np.int64)
+        res.triangles = np.concatenate(allt).astype(np.int64)
+        res.tri_face = np.concatenate(allf).astype(np.int64)
     res.edges = alle
-    finish(res)
+    res.snap_p = np.concatenate(sp) if sp else np.zeros((0, 3))
+    res.snap_k = np.concatenate(sk) if sk else np.zeros(0, dtype=np.int64)
+    v, t = res.vertices, res.triangles
+    if len(t):
+        a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+        res.area = float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2.0)
+        res.volume = float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0)
     return res
+
+
+def tessellate(data, tol=None, rel=0.002, angle=math.radians(10.0), budget=BUDGET, surfaces=True):
+    loc = tess_local(data, tol, rel, angle, budget, surfaces)
+    return compose(loc, loc.trs)
 
 
 def finish(res):
@@ -2423,36 +3306,51 @@ def finish(res):
     cr = np.cross(b - a, c - a)
     res.area = float(np.linalg.norm(cr, axis=1).sum() / 2.0)
     res.volume = float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0)
-    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
-    fwd = {}
-    for i, j in e.tolist():
-        fwd[(i, j)] = fwd.get((i, j), 0) + 1
-    ok = True
-    for (i, j), n in fwd.items():
-        if n != 1 or fwd.get((j, i), 0) != 1:
-            ok = False
-            break
-    res.closed = ok
+    res.closed = _closed(t)
 
 
 _cache = OrderedDict()
+_local = OrderedDict()
+
+
+def _lru(store, key, value, size):
+    store[key] = value
+    store.move_to_end(key)
+    while len(store) > size:
+        store.popitem(last=False)
 
 
 def cached(data, tol=None, surfaces=True):
-    full = hashlib.sha1(data if isinstance(data, (bytes, bytearray)) else str(data).encode("utf-8", "replace")).hexdigest() + "|" + repr(tol)
+    raw = data if isinstance(data, (bytes, bytearray)) else str(data).encode("utf-8", "replace")
+    digest = hashlib.sha1(raw).hexdigest()
+    full = digest + "|" + repr(tol)
     key = full + ("" if surfaces else "|wire")
     got = _cache.get(key) or (None if surfaces else _cache.get(full))
     if got is not None:
         _cache.move_to_end(key if key in _cache else full)
         return got
     try:
-        res = tessellate(data, tol, surfaces=surfaces)
+        try:
+            lay = layout(data, digest)
+        except Exception:
+            lay = None
+        loc = None
+        if lay is not None:
+            lfull = lay.local_key + "|" + repr(tol)
+            lkey = lfull + ("" if surfaces else "|wire")
+            loc = _local.get(lkey) or (None if surfaces else _local.get(lfull))
+        if loc is None:
+            loc = tess_local(data, tol, surfaces=surfaces)
+            if lay is not None:
+                _lru(_local, lkey, loc, 64)
+        trs = loc.trs
+        if lay is not None and set(lay.transforms) >= set(loc.trs):
+            trs = lay.transforms
+        res = compose(loc, trs)
     except Exception as err:
         res = Result()
         res.warnings.append(str(err) or type(err).__name__)
-    _cache[key] = res
-    while len(_cache) > 128:
-        _cache.popitem(last=False)
+    _lru(_cache, key, res, 128)
     return res
 
 
@@ -2544,7 +3442,536 @@ def _fmt(x):
     return str(x)
 
 
+APPROX_INT = {"none": 0, "summary": 1, "full": 2}
+CLOSE_NAMES = ("OPEN", "CLOSED", "PERIODIC")
+SING_NAMES = ("NON_SINGULAR", "SINGULAR_LOW", "SINGULAR_HIGH", "SINGULAR_BOTH")
+BS_CLOSE = ("open", "closed", "periodic")
+BS_SING = ("none", "low", "high", "both")
+
+
+def _sab_id(s):
+    e = str(s).encode("utf-8")
+    return bytes([0x0D, len(e)]) + e
+
+
+class SubConv:
+    def __init__(self, items, from_sab, subs, version):
+        self.items = items
+        self.i = 0
+        self.sab = from_sab
+        self.subs = subs
+        self.version = version
+        self.out = [] if from_sab else bytearray()
+        self.depth = 0
+
+    def peek(self):
+        return self.items[self.i] if self.i < len(self.items) else None
+
+    def take(self):
+        if self.i >= len(self.items):
+            raise AcisError("An ACIS subtype ended early.")
+        self.i += 1
+        return self.items[self.i - 1]
+
+    def bad(self, what):
+        raise AcisError("An ACIS subtype does not have the expected layout (%s)." % what)
+
+    def is_word(self, names=None):
+        v = self.peek()
+        if v is None:
+            return False
+        w = v[1] if self.sab and v[0] == 0x0D else (v if not self.sab and isinstance(v, str) and not isinstance(v, Text) else None)
+        return w is not None and (names is None or w in names)
+
+    def is_logical(self):
+        v = self.peek()
+        if v is None:
+            return False
+        if self.sab:
+            return v[0] in (0x0A, 0x0B)
+        return isinstance(v, str) and not isinstance(v, Text) and v in WORDS
+
+    def word(self):
+        v = self.take()
+        if self.sab:
+            if v[0] != 0x0D:
+                self.bad("identifier")
+            self.out.append(v[1])
+            return v[1]
+        if not isinstance(v, str) or isinstance(v, Text):
+            self.bad("identifier")
+        self.out += _sab_id(v)
+        return v
+
+    def _num(self, v):
+        if isinstance(v, (Ptr, Flag, Mark)) or not isinstance(v, (int, float)):
+            self.bad("number")
+        return v
+
+    def real(self):
+        v = self.take()
+        if self.sab:
+            if v[0] not in (0x06, 0x04):
+                self.bad("real")
+            self.out.append(_fmt(float(v[1])))
+            return float(v[1])
+        x = float(self._num(v))
+        self.out += b"\x06" + struct.pack("<d", x)
+        return x
+
+    def int(self):
+        v = self.take()
+        if self.sab:
+            if v[0] != 0x04:
+                self.bad("integer")
+            self.out.append(str(int(v[1])))
+            return int(v[1])
+        x = self._num(v)
+        if float(x) != int(x):
+            self.bad("integer")
+        self.out += b"\x04" + struct.pack("<i", int(x))
+        return int(x)
+
+    def triple(self, tag):
+        if self.sab:
+            v = self.take()
+            if v[0] not in (0x13, 0x14):
+                self.bad("position")
+            self.out.extend(_fmt(float(x)) for x in v[1])
+            return
+        xs = [float(self._num(self.take())) for _ in range(3)]
+        self.out += bytes([tag]) + struct.pack("<3d", *xs)
+
+    def pos(self):
+        self.triple(0x13)
+
+    def vec(self):
+        self.triple(0x14)
+
+    def reals(self, n):
+        if self.sab and self.peek() is not None and self.peek()[0] in (0x13, 0x14) and n == 3:
+            self.triple(0x13)
+            return
+        for _ in range(n):
+            self.real()
+
+    def logical(self, f, t):
+        v = self.take()
+        if self.sab:
+            if v[0] not in (0x0A, 0x0B):
+                self.bad("logical")
+            val = v[0] == 0x0A
+            self.out.append(t if val else f)
+            return val
+        if isinstance(v, str) and not isinstance(v, Text):
+            if v == t:
+                val = True
+            elif v == f:
+                val = False
+            else:
+                self.bad("logical %s" % v)
+        elif isinstance(v, int) and not isinstance(v, Ptr) and v in (0, 1):
+            val = bool(v)
+        else:
+            self.bad("logical")
+        self.out.append(0x0A if val else 0x0B)
+        return val
+
+    def enum(self, names):
+        v = self.take()
+        if self.sab:
+            if v[0] == 0x15:
+                k = int(v[1])
+                self.out.append(names[k] if 0 <= k < len(names) else str(k))
+                return k
+            if v[0] == 0x0D:
+                self.out.append(v[1])
+                return v[1]
+            self.bad("enumeration")
+        if isinstance(v, str) and not isinstance(v, Text):
+            low = [n.lower() for n in names]
+            if v.lower() not in low:
+                self.bad("enumeration %s" % v)
+            k = low.index(v.lower())
+        else:
+            k = int(self._num(v))
+        self.out += b"\x15" + struct.pack("<i", k)
+        return k
+
+    def ident(self, names):
+        if self.sab and self.peek() is not None and self.peek()[0] == 0x15:
+            return self.enum(names)
+        return self.word()
+
+    def interval(self):
+        for _ in range(2):
+            if self.logical("I", "F"):
+                self.real()
+
+    def mark(self, which):
+        v = self.take()
+        if self.sab:
+            if v[0] != (0x0F if which == "{" else 0x10):
+                self.bad("brace")
+            self.out.append(which)
+        else:
+            if v is not (OPEN if which == "{" else CLOSE):
+                self.bad("brace")
+            self.out.append(0x0F if which == "{" else 0x10)
+
+    def sub(self, kinds):
+        self.mark("{")
+        if self.is_word(("ref",)):
+            self.take()
+            v = self.take()
+            k = int(v[1] if self.sab else v)
+            self.mark("}")
+            if not 0 <= k < len(self.subs) or self.depth > 64:
+                self.bad("reference")
+            if self.sab:
+                self.out.pop()
+            else:
+                self.out.pop()
+            saved = (self.items, self.i)
+            self.items, self.i = self.subs[k], 0
+            self.depth += 1
+            self.body(kinds)
+            self.depth -= 1
+            if self.i != len(self.items):
+                self.bad("shared subtype")
+            self.items, self.i = saved
+            if self.sab:
+                self.out.append("}")
+            else:
+                self.out.append(0x10)
+            return
+        self.body(kinds)
+        self.mark("}")
+
+    def body(self, kinds):
+        name = self.word()
+        fn = kinds.get(name)
+        if fn is None:
+            self.bad("subtype %s" % name)
+        fn(self)
+
+
+def _g_bs(g, dim):
+    k = g.word()
+    if k == "nullbs":
+        return
+    if k not in ("nubs", "nurbs"):
+        g.bad(k)
+    if dim == "s":
+        du, dv = g.int(), g.int()
+        if k == "nurbs" and g.is_word(("u", "v", "both")):
+            g.word()
+        g.ident(BS_CLOSE)
+        g.ident(BS_CLOSE)
+        g.ident(BS_SING)
+        g.ident(BS_SING)
+        nku, nkv = g.int(), g.int()
+        mu = mv = 0
+        for _ in range(nku):
+            g.real()
+            mu += max(1, g.int())
+        for _ in range(nkv):
+            g.real()
+            mv += max(1, g.int())
+        n = (mu - du + 1) * (mv - dv + 1)
+        if n < 0 or n > 10_000_000:
+            g.bad("control points")
+        for _ in range(n):
+            g.reals(3)
+            if k == "nurbs":
+                g.real()
+        return
+    deg = g.int()
+    g.ident(BS_CLOSE)
+    nk = g.int()
+    mult = 0
+    for _ in range(nk):
+        g.real()
+        mult += max(1, g.int())
+    n = mult - deg + 1
+    if n < 0 or n > 10_000_000:
+        g.bad("control points")
+    for _ in range(n):
+        g.reals(3 if dim == "c" else 2)
+        if k == "nurbs":
+            g.real()
+
+
+def _g_disc(g, sets):
+    for _ in range(sets * 3):
+        for _ in range(g.int()):
+            g.real()
+
+
+def _g_approx(g):
+    v = g.peek()
+    if v is None:
+        return None
+    if g.sab:
+        if v[0] == 0x15:
+            nxt = g.items[g.i + 1] if g.i + 1 < len(g.items) else (None, None)
+            if nxt[0] == 0x0D and nxt[1] in ("nubs", "nurbs", "nullbs"):
+                name = "full"
+            elif nxt[0] in (0x0A, 0x0B):
+                name = "none"
+            else:
+                name = "summary"
+            g.take()
+            g.out.append(name)
+            return name
+        if v[0] == 0x0D and v[1] in APPROX:
+            g.take()
+            g.out.append(v[1])
+            return v[1]
+        return None
+    if isinstance(v, str) and v in APPROX:
+        g.take()
+        g.out += b"\x15" + struct.pack("<i", APPROX_INT[v])
+        return v
+    return None
+
+
+def _g_spl_common(g):
+    lvl = _g_approx(g)
+    if lvl is None or lvl == "full":
+        _g_bs(g, "s")
+        v = g.peek()
+        num = v is not None and ((g.sab and v[0] in (0x06, 0x04)) or (not g.sab and isinstance(v, (int, float)) and not isinstance(v, (Ptr, Flag))))
+        if lvl == "full" or num:
+            g.real()
+    elif lvl == "none":
+        g.interval()
+        g.interval()
+        g.enum(CLOSE_NAMES)
+        g.enum(CLOSE_NAMES)
+        g.enum(SING_NAMES)
+        g.enum(SING_NAMES)
+    else:
+        g.bad("summary approximation")
+    if g.version >= 300:
+        _g_disc(g, 2)
+    while g.is_logical() and (g.sab or g.peek() in ("I", "F")):
+        if g.logical("I", "F"):
+            g.real()
+
+
+def _g_int_common(g):
+    lvl = _g_approx(g)
+    if lvl is None or lvl == "full":
+        _g_bs(g, "c")
+        g.real()
+    elif lvl == "none":
+        g.interval()
+        g.enum(CLOSE_NAMES)
+    else:
+        g.bad("summary approximation")
+    _g_surface(g)
+    _g_surface(g)
+    _g_bs(g, "2")
+    _g_bs(g, "2")
+    g.interval()
+    if g.version >= 300:
+        _g_disc(g, 1)
+
+
+def _g_curve(g):
+    w = g.word()
+    if w == "null_curve":
+        return
+    if w == "straight":
+        g.pos()
+        g.vec()
+    elif w == "ellipse":
+        g.pos()
+        g.vec()
+        g.vec()
+        g.real()
+    elif w == "intcurve":
+        g.logical("forward", "reversed")
+        g.sub(INT_KINDS)
+    else:
+        g.bad(w)
+    g.interval()
+
+
+def _g_surface(g):
+    w = g.word()
+    if w == "null_surface":
+        return
+    if w == "plane":
+        g.pos()
+        g.vec()
+        g.vec()
+        g.logical("forward_v", "reverse_v")
+    elif w == "cone":
+        g.pos()
+        g.vec()
+        g.vec()
+        g.real()
+        g.interval()
+        g.real()
+        g.real()
+        g.real()
+        g.logical("forward", "reversed")
+    elif w == "sphere":
+        g.pos()
+        g.real()
+        g.vec()
+        g.vec()
+        g.logical("forward_v", "reverse_v")
+    elif w == "torus":
+        g.pos()
+        g.vec()
+        g.real()
+        g.real()
+        g.vec()
+        g.logical("forward_v", "reverse_v")
+    elif w == "spline":
+        g.logical("forward", "reversed")
+        g.sub(SPL_KINDS)
+    else:
+        g.bad(w)
+    g.interval()
+    g.interval()
+
+
+def _g_rotsur(g):
+    _g_curve(g)
+    g.pos()
+    g.vec()
+    _g_spl_common(g)
+
+
+def _g_sweepsur(g):
+    g.logical("angled", "normal")
+    _g_curve(g)
+    _g_curve(g)
+    g.logical("angled", "normal")
+    g.vec()
+    g.pos()
+    g.vec()
+    g.vec()
+    g.vec()
+    for _ in range(4):
+        g.real()
+    for _ in range(3):
+        if not g.is_word(("null_law",)):
+            g.bad("law")
+        g.word()
+    _g_spl_common(g)
+
+
+def _g_offsur(g):
+    _g_surface(g)
+    g.real()
+    g.logical("forward", "reversed")
+    g.logical("forward", "reversed")
+    _g_spl_common(g)
+
+
+def _g_sumsur(g):
+    _g_curve(g)
+    _g_curve(g)
+    g.pos()
+    _g_spl_common(g)
+
+
+def _g_exactcur(g):
+    _g_int_common(g)
+    g.interval()
+
+
+def _g_exppc(g):
+    _g_bs(g, "2")
+    g.real()
+    _g_surface(g)
+
+
+SPL_KINDS = {"exactsur": _g_spl_common, "rotsur": _g_rotsur, "sweepsur": _g_sweepsur, "offsur": _g_offsur, "sumsur": _g_sumsur}
+INT_KINDS = {"exactcur": _g_exactcur, "surfintcur": _g_int_common}
+PC_KINDS = {"exppc": _g_exppc}
+
+
+def _conv_geom(name, g):
+    base = name.split("-")[0]
+    if base == "spline":
+        g.logical("forward", "reversed")
+        g.sub(SPL_KINDS)
+        g.interval()
+        g.interval()
+    elif base == "intcurve":
+        g.logical("forward", "reversed")
+        g.sub(INT_KINDS)
+        g.interval()
+    elif name == "pcurve":
+        t = g.int()
+        if t == 0:
+            g.logical("forward", "reversed")
+            g.sub(PC_KINDS)
+        else:
+            v = g.take()
+            if g.sab:
+                if v[0] != 0x0C:
+                    g.bad("pointer")
+                g.out.append("$%d" % v[1])
+            else:
+                if not isinstance(v, Ptr):
+                    g.bad("pointer")
+                g.out += b"\x0c" + struct.pack("<i", int(v))
+        g.real()
+        g.real()
+    else:
+        return False
+    if g.i != len(g.items):
+        g.bad("trailing data")
+    return True
+
+
+def _sab_subs(records):
+    subs = []
+    for rec in records:
+        stack = []
+        for i, (t, v) in enumerate(rec):
+            if t == 0x0F:
+                if i + 1 < len(rec) and rec[i + 1] == (0x0D, "ref"):
+                    stack.append(None)
+                    continue
+                stack.append(len(subs))
+                subs.append(i + 1)
+            elif t == 0x10 and stack:
+                k = stack.pop()
+                if k is not None:
+                    subs[k] = rec[subs[k]:i]
+    return [s if isinstance(s, list) else [] for s in subs]
+
+
+GEOM_BASES = ("spline", "intcurve", "pcurve")
+
+
 def to_sat(data):
+    try:
+        return _to_sat(data)
+    except AcisError:
+        raise
+    except (struct.error, IndexError, ValueError, TypeError, KeyError, UnicodeError) as err:
+        raise AcisError("The ACIS binary data is damaged: %s" % err)
+
+
+def to_sab(text):
+    try:
+        return _to_sab(text)
+    except AcisError:
+        raise
+    except (struct.error, IndexError, ValueError, TypeError, KeyError, UnicodeError, OverflowError) as err:
+        raise AcisError("The ACIS text data is damaged: %s" % err)
+
+
+def _to_sat(data):
     b = bytes(data)
     magic, head, tags = _sab_tag_list(b)
     version = head[0]
@@ -2559,6 +3986,7 @@ def to_sat(data):
     lines.append(" ".join("%d %s" % (len(str(s).encode("utf-8")), s) for s in hs[:3]) + " ")
     lines.append("%s %s %s " % (_fmt(float(hs[3])), _fmt(float(hs[4])), _fmt(float(hs[5]))))
     end = None
+    recs = []
     while k < len(tags):
         parts = []
         while k < len(tags) and tags[k][0] == 0x0E:
@@ -2577,12 +4005,27 @@ def to_sat(data):
             rec.append(tags[k])
             k += 1
         k += 1
-        lines.append(name + " " + " ".join(_rec_text(name, rec, version)) + " #")
+        recs.append((name, rec))
+    subs = _sab_subs([rec for _, rec in recs])
+    for name, rec in recs:
+        lines.append(name + " " + " ".join(_rec_text(name, rec, version, subs)) + " #")
     lines.append(end or "End-of-ACIS-data")
     return lines
 
 
-def _rec_text(name, rec, version):
+def _rec_text(name, rec, version, subs=()):
+    if name.split("-")[0] in GEOM_BASES:
+        j = 0
+        out = []
+        if j < len(rec) and rec[j][0] == 0x0C:
+            out.append("$%d" % rec[j][1])
+            j += 1
+        if version >= 700 and j + 1 < len(rec) and rec[j][0] == 0x04 and rec[j + 1][0] == 0x0C:
+            out += [str(rec[j][1]), "$%d" % rec[j + 1][1]]
+            j += 2
+        g = SubConv(rec[j:], True, list(subs), version)
+        _conv_geom(name, g)
+        return out + g.out
     sch = schema_of(name)
     out = []
     j = 0
@@ -2648,7 +4091,7 @@ def _rec_text(name, rec, version):
     return out
 
 
-def to_sab(text):
+def _to_sab(text):
     m = parse_sat(text)
     h = m.header
     version = m.version
@@ -2661,7 +4104,7 @@ def to_sab(text):
         b += b"\x06" + struct.pack("<d", d)
     for name, toks in m.records:
         b += _sab_name(name)
-        b += _rec_bin(name, toks, m.extras)
+        b += _rec_bin(name, toks, m.extras, m.subs, version)
         b += b"\x11"
     end = "End-of-ASM-data" if "End-of-ASM-data" in src[-64:] else "End-of-ACIS-data"
     b += _sab_name(end)
@@ -2688,7 +4131,19 @@ def _sab_name(name):
     return bytes(out)
 
 
-def _rec_bin(name, toks, extras):
+def _rec_bin(name, toks, extras, subs=(), version=700):
+    if name.split("-")[0] in GEOM_BASES:
+        out = bytearray()
+        j = 0
+        if j < len(toks) and isinstance(toks[j], Ptr):
+            out += b"\x0c" + struct.pack("<i", int(toks[j]))
+            j += 1
+        if extras and j + 1 < len(toks) and not isinstance(toks[j], Ptr) and isinstance(toks[j + 1], Ptr):
+            out += b"\x04" + struct.pack("<i", int(toks[j])) + b"\x0c" + struct.pack("<i", int(toks[j + 1]))
+            j += 2
+        g = SubConv(toks[j:], False, list(subs), version)
+        _conv_geom(name, g)
+        return bytes(out + g.out)
     sch = schema_of(name)
     out = bytearray()
     j = 0
@@ -2785,3 +4240,391 @@ def raw_data(raw):
     if acis.get("sat"):
         return acis["sat"]
     return None
+
+
+class Layout:
+    def __init__(self):
+        self.binary = False
+        self.version = 0
+        self.extras = False
+        self.count = None
+        self.nrec = 0
+        self.insert_at = 0
+        self.seq = False
+        self.bodies = []
+        self.spans = {}
+        self.styles = {}
+        self.transforms = {}
+        self.local_key = ""
+
+
+_layouts = OrderedDict()
+_SAT_TOK = re.compile(r"@(\d+) |(?<=\s)#(?=\s|$)")
+_WORD = re.compile(r"\S+")
+
+
+def layout(data, digest=None):
+    if digest is None:
+        raw = data if isinstance(data, (bytes, bytearray)) else str(data).encode("utf-8", "replace")
+        digest = hashlib.sha1(raw).hexdigest()
+    got = _layouts.get(digest)
+    if got is None:
+        got = _sab_layout(bytes(data)) if is_sab(data) else _sat_layout(data if isinstance(data, str) else bytes(data).decode("latin-1"))
+        _lru(_layouts, digest, got, 64)
+    return got
+
+
+def _sat_head(text):
+    words = list(_WORD.finditer(text, 0))
+    if len(words) < 4:
+        raise AcisError("The SAT header is damaged.")
+    head = [int(w.group()) for w in words[:4]]
+    pos = words[3].end()
+    count = (words[1].start(), words[1].end(), head[1])
+    nxt = _WORD.search(text, pos)
+    if nxt is None or _num(nxt.group()) is None:
+        return head, count, pos
+    i = pos
+    for _ in range(3):
+        w = _WORD.search(text, i)
+        k = int(w.group())
+        i = w.end() + 1 + k
+    for _ in range(3):
+        w = _WORD.search(text, i)
+        float(w.group())
+        i = w.end()
+    return head, count, i
+
+
+def _sat_layout(text):
+    lay = Layout()
+    head, count, pos = _sat_head(text)
+    lay.version = head[0]
+    lay.count = count
+    lay.bodies = []
+    ends = []
+    skip = -1
+    for mt in _SAT_TOK.finditer(text, pos):
+        if mt.start() < skip:
+            continue
+        if mt.group(1) is not None:
+            skip = mt.end() + int(mt.group(1))
+            continue
+        ends.append(mt.end())
+    starts = [pos] + ends
+    trs = {}
+    blank = []
+    k = 0
+    lay.insert_at = len(text)
+    for k in range(len(starts)):
+        s = starts[k]
+        w = _WORD.search(text, s)
+        if w is None:
+            lay.insert_at = len(text)
+            break
+        first = w
+        name = w.group()
+        if name.startswith("-") and name[1:].isdigit():
+            lay.seq = True
+            w = _WORD.search(text, w.end())
+            name = w.group() if w is not None else ""
+        if k >= len(ends) or name.startswith(("End-of-", "Begin-of-")):
+            lay.insert_at = first.start()
+            break
+        if name == "body":
+            toks = list(_WORD.finditer(text, w.end(), ends[k] - 1))
+            ex = len(toks) > 2 and not toks[1].group().startswith("$") and _num(toks[1].group()) is not None
+            lay.extras = ex
+            j = 5 if ex else 3
+            if j < len(toks) and toks[j].group().startswith("$"):
+                tk = toks[j]
+                lay.bodies.append((k, (tk.start(), tk.end()), int(tk.group()[1:])))
+            else:
+                lay.bodies.append((k, None, -1))
+        elif name == "transform":
+            toks = [t.group() for t in _WORD.finditer(text, w.end(), ends[k] - 1)]
+            ex = len(toks) > 1 and not toks[1].startswith("$") and lay.version >= 700
+            j = 2 if ex else 1
+            nums = [float(x) for x in toks[j:j + 13]]
+            if len(nums) == 13:
+                a = np.array(nums[:9], dtype=float).reshape(3, 3)
+                trs[k] = (a, np.array(nums[9:12], dtype=float), nums[12])
+                lay.spans[k] = (first.start(), ends[k])
+                lay.styles[k] = (toks[:j], toks[j + 13:], first.group() if lay.seq else None)
+                blank.append((first.start(), ends[k]))
+    else:
+        k = len(starts)
+    lay.nrec = k
+    lay.transforms = trs
+    parts = []
+    last = 0
+    for s, e in blank:
+        parts.append(text[last:s])
+        parts.append("transform#")
+        last = e
+    parts.append(text[last:])
+    lay.local_key = hashlib.sha1("".join(parts).encode("utf-8", "replace")).hexdigest()
+    return lay
+
+
+def _sab_tag(b, i, wide=False):
+    t = b[i]
+    i += 1
+    if t in (0x07, 0x0D, 0x0E):
+        k = b[i]
+        return t, b[i + 1:i + 1 + k].decode("utf-8", "replace"), i + 1 + k
+    if t == 0x08:
+        k = struct.unpack_from("<H", b, i)[0]
+        return t, b[i + 2:i + 2 + k].decode("utf-8", "replace"), i + 2 + k
+    if t in (0x09, 0x12):
+        k = struct.unpack_from("<I", b, i)[0]
+        return t, b[i + 4:i + 4 + k].decode("utf-8", "replace"), i + 4 + k
+    if t == 0x04:
+        if wide:
+            return t, struct.unpack_from("<q", b, i)[0], i + 8
+        return t, struct.unpack_from("<i", b, i)[0], i + 4
+    if t in (0x0C, 0x15):
+        return t, struct.unpack_from("<i", b, i)[0], i + 4
+    if t == 0x02:
+        return t, b[i], i + 1
+    if t == 0x03:
+        return t, struct.unpack_from("<h", b, i)[0], i + 2
+    if t == 0x05:
+        return t, struct.unpack_from("<f", b, i)[0], i + 4
+    if t == 0x06:
+        return t, struct.unpack_from("<d", b, i)[0], i + 8
+    if t in (0x13, 0x14):
+        return t, struct.unpack_from("<3d", b, i), i + 24
+    if t == 0x16:
+        return t, struct.unpack_from("<2d", b, i), i + 16
+    if t in (0x0A, 0x0B, 0x0F, 0x10, 0x11):
+        return t, None, i
+    raise AcisError("Unknown ACIS binary tag 0x%02X at byte %d." % (t, i - 1))
+
+
+def _sab_layout(b):
+    lay = Layout()
+    lay.binary = True
+    if b[:15] not in SAB_MAGIC:
+        raise AcisError("The ACIS binary data has an unknown header.")
+    wide = b[:15] == b"ASM BinaryFile8"
+    lay.version = struct.unpack_from("<i", b, 15)[0]
+    lay.count = (19, 23, struct.unpack_from("<i", b, 19)[0])
+    i = 31
+    for _ in range(6):
+        _, _, i = _sab_tag(b, i, wide)
+    n = len(b)
+    k = 0
+    trs = {}
+    blank = []
+    lay.insert_at = n
+    while i < n:
+        s = i
+        parts = []
+        t, v, i = _sab_tag(b, i, wide)
+        while t == 0x0E:
+            parts.append(v)
+            t, v, i = _sab_tag(b, i, wide)
+        if t != 0x0D:
+            raise AcisError("An ACIS binary record has no name.")
+        parts.append(v)
+        name = "-".join(parts)
+        if _end_name(name) or name.startswith("Begin-of-"):
+            lay.insert_at = s
+            break
+        body = name in ("body", "transform")
+        rec = []
+        while True:
+            p = i
+            t, v, i = _sab_tag(b, i, wide)
+            if t == 0x11:
+                break
+            if body:
+                rec.append((t, v, p))
+        if name == "body":
+            ex = len(rec) > 2 and rec[1][0] == 0x04
+            lay.extras = ex
+            j = 5 if ex else 3
+            if j < len(rec) and rec[j][0] == 0x0C:
+                lay.bodies.append((k, (rec[j][2], rec[j][2] + 5), rec[j][1]))
+            else:
+                lay.bodies.append((k, None, -1))
+        elif name == "transform":
+            j = 2 if len(rec) > 1 and rec[1][0] == 0x04 else 1
+            vec = [r for r in rec[j:j + 4] if r[0] in (0x13, 0x14)]
+            if len(vec) == 4 and j + 4 < len(rec) and rec[j + 4][0] in (0x05, 0x06):
+                a = np.array([vec[0][1], vec[1][1], vec[2][1]], dtype=float)
+                trs[k] = (a, np.array(vec[3][1], dtype=float), float(rec[j + 4][1]))
+                lay.spans[k] = (s, i)
+                body_start = rec[0][2]
+                lay.styles[k] = (b[body_start:rec[j][2]], b[rec[j + 5][2] if j + 5 < len(rec) else i - 1:i - 1], [r[0] for r in rec[j:j + 4]], b[s:body_start])
+                blank.append((s, i))
+        k += 1
+    lay.nrec = k
+    lay.transforms = trs
+    h = hashlib.sha1()
+    last = 0
+    for s, e in blank:
+        h.update(b[last:s])
+        h.update(b"transform#")
+        last = e
+    h.update(b[last:])
+    lay.local_key = h.hexdigest()
+    return lay
+
+
+def _compose_tr(tr, M, c):
+    if tr is None:
+        a, t, s = np.eye(3), np.zeros(3), 1.0
+    else:
+        a, t, s = tr
+    det = float(np.linalg.det(M))
+    k = abs(det) ** (1.0 / 3.0)
+    if not k > 0 or not math.isfinite(k):
+        raise AcisError("The transformation is degenerate.")
+    R = M / k
+    a2 = a @ R.T
+    a2[np.abs(a2) < 1e-15] = 0.0
+    return a2, M @ t + c, s * k
+
+
+def _tr_flags(a):
+    rot = not np.allclose(a, np.eye(3), atol=1e-14)
+    refl = float(np.linalg.det(a)) < 0
+    return rot, refl
+
+
+def _num_text(x):
+    x = float(x)
+    if x == 0.0:
+        return "0"
+    return _fmt(x)
+
+
+def _sat_tr_text(lay, k, tr):
+    a, t, s = tr
+    rot, refl = _tr_flags(a)
+    nums = " ".join(_num_text(x) for x in list(a.reshape(-1)) + list(t) + [s])
+    if k in lay.styles:
+        head, tail, seq = lay.styles[k]
+    else:
+        head, tail, seq = (["$-1", "-1"] if lay.extras else ["$-1"]), None, None
+        if lay.seq:
+            seq = "-%d" % k
+    shear = False
+    ints = lay.version < 200
+    if tail:
+        ints = all(_num(x) is not None for x in tail[:3])
+        if len(tail) >= 3:
+            shear = tail[2] in ("shear", "1")
+    if ints:
+        flags = ["1" if rot else "0", "1" if refl else "0", "1" if shear else "0"]
+    else:
+        flags = ["rotate" if rot else "no_rotate", "reflect" if refl else "no_reflect", "shear" if shear else "no_shear"]
+    n = len(tail) if tail else 3
+    flags = flags[:min(n, 3)] + (list(tail[3:]) if tail else [])
+    out = ("%s " % seq if seq else "") + "transform " + " ".join(head) + " " + nums
+    if flags:
+        out += " " + " ".join(flags)
+    return out + " #"
+
+
+def _sab_tr_bytes(lay, k, tr):
+    a, t, s = tr
+    rot, refl = _tr_flags(a)
+    if k in lay.styles:
+        head, tail, tags, name = lay.styles[k]
+        shear = len(tail) >= 3 and tail[2] == 0x0A
+        rest = tail[3:] if len(tail) >= 3 else b""
+        n = min(len(tail), 3)
+    else:
+        name = b"\x0d\x09transform"
+        head = b"\x0c" + struct.pack("<i", -1) + (b"\x04" + struct.pack("<i", -1) if lay.extras else b"")
+        tags = [0x14, 0x14, 0x14, 0x14]
+        shear = False
+        rest = b""
+        n = 3
+    out = bytearray(name) + head
+    for tag, row in zip(tags, [a[0], a[1], a[2], t]):
+        out += bytes([tag]) + struct.pack("<3d", *(float(x) for x in row))
+    out += b"\x06" + struct.pack("<d", float(s))
+    out += bytes([0x0A if rot else 0x0B, 0x0A if refl else 0x0B, 0x0A if shear else 0x0B][:n])
+    out += rest + b"\x11"
+    return bytes(out)
+
+
+def retransform(data, M, c):
+    M = np.asarray(M, dtype=float).reshape(3, 3)
+    c = np.asarray(c, dtype=float).reshape(3)
+    if not np.all(np.isfinite(M)) or not np.all(np.isfinite(c)):
+        raise AcisError("The transformation is not finite.")
+    binary = is_sab(data)
+    if not binary and not isinstance(data, str):
+        data = bytes(data).decode("latin-1")
+    try:
+        lay = layout(data)
+    except AcisError:
+        raise
+    except Exception as err:
+        raise AcisError("The ACIS data is damaged: %s" % err)
+    if not lay.bodies:
+        raise AcisError("The ACIS data has no body to transform.")
+    edits = []
+    done = set()
+    adds = []
+    for bi, span, tk in lay.bodies:
+        if tk >= 0 and tk in lay.transforms:
+            if tk in done:
+                continue
+            done.add(tk)
+            tr = _compose_tr(lay.transforms[tk], M, c)
+            s, e = lay.spans[tk]
+            edits.append((s, e, _sab_tr_bytes(lay, tk, tr) if binary else _sat_tr_text(lay, tk, tr)))
+        else:
+            if span is None:
+                raise AcisError("A body record has no transform field.")
+            nk = lay.nrec + len(adds)
+            tr = _compose_tr(None, M, c)
+            adds.append(_sab_tr_bytes(lay, nk, tr) if binary else _sat_tr_text(lay, nk, tr))
+            s, e = span
+            edits.append((s, e, (b"\x0c" + struct.pack("<i", nk)) if binary else "$%d" % nk))
+    if adds:
+        sep = b"" if binary else "\n"
+        edits.append((lay.insert_at, lay.insert_at, (b"" if binary else "") + sep.join(adds) + sep))
+        cs, ce, cnt = lay.count
+        if cnt:
+            edits.append((cs, ce, struct.pack("<i", cnt + len(adds)) if binary else str(cnt + len(adds))))
+    edits.sort(key=lambda x: (x[0], x[1]))
+    out = [] if not binary else bytearray()
+    last = 0
+    for s, e, rep in edits:
+        if binary:
+            out += data[last:s]
+            out += rep
+        else:
+            out.append(data[last:s])
+            out.append(rep)
+        last = e
+    if binary:
+        out += data[last:]
+        return bytes(out)
+    out.append(data[last:])
+    return "".join(out)
+
+
+def transform_raw(acis_raw, M, c):
+    raw = dict(acis_raw or {})
+    if raw.get("sab"):
+        b = base64.b64decode(raw["sab"])
+        raw["sab"] = base64.b64encode(retransform(b, M, c)).decode("ascii")
+    elif raw.get("sat"):
+        raw["sat"] = retransform(str(raw["sat"]), M, c)
+    else:
+        raise AcisError("The object has no ACIS data.")
+    return raw
+
+
+def snaps(data):
+    res = cached(data, surfaces=False)
+    names = ("end", "mid", "cen")
+    return [(names[int(k)] if 0 <= int(k) < 3 else "nod", [float(p[0]), float(p[1]), float(p[2])]) for p, k in zip(res.snap_p, res.snap_k)]

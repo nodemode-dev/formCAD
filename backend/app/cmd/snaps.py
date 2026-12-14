@@ -399,6 +399,8 @@ def mode_points(e) -> list:
         for p in (e.def_point, e.p13, e.p14):
             if p:
                 out.append(("nod", p))
+    if hasattr(e, "snap_modes"):
+        out += e.snap_modes()
     return out
 
 

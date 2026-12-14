@@ -1075,7 +1075,14 @@ class Reader:
             return False
         out = []
         inside = None
+        xdict = False
         for c, v in u.raw["dxf_tags"]:
+            if c == 102 and str(v).startswith("{ACAD_XDICTIONARY"):
+                xdict = True
+                continue
+            if xdict:
+                xdict = not (c == 102 and str(v).startswith("}"))
+                continue
             if c == 100:
                 inside = v
             elif c == 1001:
