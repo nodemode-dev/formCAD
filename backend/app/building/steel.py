@@ -420,7 +420,7 @@ def bending_schedule(h: dict, table: str = "") -> dict:
                          "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "laps": g["pieces"] - 1, "element": e["id"]})
             total += each * g["n"]
             mass += each * g["n"] * kg_m
-    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
+    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "lap_d": LAP_D, "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
 
 
 def model_rebar_length(h: dict) -> float:

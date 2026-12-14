@@ -32,5 +32,7 @@ const T: Record<number, string> = {
   2140: "Viga, columna, muro o zapata anfitrión",
   2164: "Elija primero una columna o una viga.",
   2181: "Bases de columnas",
+  2209: "ala de la viga libre de las alas de la columna",
+  2223: "compresión del concreto bajo la placa",
 };
 export default T;

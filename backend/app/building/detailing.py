@@ -858,7 +858,7 @@ def _spacing(cid: str, part: str, pts: list, d: float, t: float) -> list:
 
 def _row(cid: str, part: str, check: str, value: float, need: float, shown: float | None = None, limit: float | None = None) -> dict:
     ok = value >= need - 0.05
-    return {"connection": cid, "part": part, "check": check, "value_mm": round(shown if shown is not None else value, 1), "need_mm": round(limit if limit is not None else need, 1), "ok": bool(ok), "margin": round(value - need, 1)}
+    return {"connection": cid, "part": part, "check": check, "check_id": "_".join("".join(c if c.isalnum() else " " for c in check.lower()).split()), "value_mm": round(shown if shown is not None else value, 1), "need_mm": round(limit if limit is not None else need, 1), "ok": bool(ok), "margin": round(value - need, 1)}
 
 
 def cutters(h: dict, e: dict):

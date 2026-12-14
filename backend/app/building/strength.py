@@ -22,7 +22,7 @@ def _area(d: float) -> float:
 
 def _row(cid: str, check: str, demand: float, resist: float, unit: str) -> dict:
     u = abs(demand) / resist if resist > 1e-9 else (0.0 if abs(demand) < 1e-9 else float("inf"))
-    return {"connection": cid, "check": check, "demand": round(abs(demand), 2), "resistance": round(resist, 2), "unit": unit,
+    return {"connection": cid, "check": check, "check_id": "_".join("".join(c if c.isalnum() else " " for c in check.lower()).split()), "demand": round(abs(demand), 2), "resistance": round(resist, 2), "unit": unit,
             "utilisation": round(u, 3) if math.isfinite(u) else None, "ok": bool(u <= 1.0)}
 
 
