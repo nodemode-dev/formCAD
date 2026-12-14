@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Fabrication detailing · v0.54.0 (p16/steel-panel.ts, styles/p16.css)
+
+The NC1 drawing comes from the engine as SVG text. It is parsed with DOMParser and the one svg node is swapped into a box of fixed height, so the dock does not move when a drawing arrives; the box keeps the last drawing while the next loads, and a drawing with the same piece, length, hole count and size is not swapped at all. Strokes use non-scaling widths so a 6 m member and a 300 mm plate read the same. The connection checks table shows failures first, then fills up to six rows with passing checks. Picking a member fills the cut and reinforcement host fields unless one of them has focus.
+
 ## Analysis, schedule designer and clash sets · v0.53.0 (p16/steel-panel.ts, p16/data-panel.ts, p16/coord-panel.ts, p16/site-panel.ts)
 
 Each new section loads only once a BIM document is current, and again when the document changes (watched through `bim.onChange` with the last id kept). Loading at build time asked for `/api/docs//...` and broke the start-screen checks. Designer schedules join the existing Schedules list as options whose ids start with SC, so they reuse its table, in-place cell editing and export. Group, subtotal and total rows get synthetic keys so `keyedList` keeps them stable. `lines` is exported from the site panel rather than copied. The analysis results table and the clash set list are `keyedList`s, updated in place.

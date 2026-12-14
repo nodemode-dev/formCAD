@@ -181,6 +181,13 @@
 .rv-mark.is-link { cursor: pointer; }
 .rv-dash { stroke-dasharray: 1.2 0.8; }
 .bim-table tr.is-over td { color: var(--bim-clash); }
+.steel-nc { height: 180px; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
+.steel-nc .nc-view { display: block; width: 100%; height: auto; }
+.steel-nc .nc-out { fill: none; stroke: var(--text-primary); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.steel-nc .nc-in { fill: none; stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.steel-nc .nc-mark { fill: none; stroke: var(--bim-select); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.steel-nc .nc-hole { fill: none; stroke: var(--bim-clash); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.steel-nc .nc-face, .steel-nc .nc-sign, .steel-nc .nc-title { fill: var(--text-secondary); font-size: 16px; font-family: inherit; }
 .rv-areafill { fill: var(--rv-ink); fill-opacity: 0.12; }
 .rv-mark.is-done { opacity: 0.45; }
 .rv-take { fill: none; stroke: var(--bim-select); stroke-width: 0.8; }
