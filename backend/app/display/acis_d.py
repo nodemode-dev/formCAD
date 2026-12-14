@@ -71,6 +71,28 @@ def bounds_of(e):
     return [float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 0].max()), float(a[:, 1].max())]
 
 
+def centre_of(e):
+    if not is_acis(e):
+        return None
+    res = mesh_of(e, e.type_name == "REGION")
+    if res is None:
+        return None
+    pts = [pl for pl in res.edges if len(pl)]
+    if len(res.vertices):
+        pts.append(res.vertices)
+    if not pts:
+        return None
+    a = np.concatenate(pts)
+    return [float(x) for x in (a.min(axis=0) + a.max(axis=0)) / 2.0]
+
+
+def snaps_of(e):
+    data = acis.raw_data(e.raw) if is_acis(e) else None
+    if data is None:
+        return []
+    return acis.snaps(data)
+
+
 class AcisBody:
     kind = "acisbody"
 
@@ -145,7 +167,11 @@ def scene_bytes(d, body, scale):
     faces = np.array([[0, 0, nt, 10]], dtype="<u4")
     edges = np.array(erows, dtype="<u4").reshape(-1, 4)
     tri_face = np.zeros(nt, dtype="<u4")
-    snaps = np.zeros(0, dtype=SNAP)
+    sp = res.snap_p if res is not None else np.zeros((0, 3))
+    snaps = np.zeros(len(sp), dtype=SNAP)
+    if len(sp):
+        snaps["p"] = sp * s
+        snaps["kind"] = np.clip(res.snap_k, 0, 2)
     out = bytearray()
     offsets = {}
     for name, arr in (("pos", pos), ("nor", nor), ("idx", idx), ("tri_face", tri_face), ("faces", faces), ("edges", edges), ("epos", epos_arr), ("snaps", snaps)):
@@ -159,6 +185,6 @@ def scene_bytes(d, body, scale):
         box = [0.0] * 6
     total = BODY_HEADER + len(out)
     crc = zlib.crc32(bytes(out)) & 0xFFFFFFFF
-    head = struct.pack("<16I6f", BODY_MAGIC, 1, len(pos), nt, 1, len(edges), len(epos_arr), 0, offsets["pos"], offsets["nor"], offsets["idx"], offsets["tri_face"], offsets["faces"], offsets["edges"], offsets["epos"], offsets["snaps"], *box)
+    head = struct.pack("<16I6f", BODY_MAGIC, 1, len(pos), nt, 1, len(edges), len(epos_arr), len(snaps), offsets["pos"], offsets["nor"], offsets["idx"], offsets["tri_face"], offsets["faces"], offsets["edges"], offsets["epos"], offsets["snaps"], *box)
     head = head[:64] + struct.pack("<2I", total, crc) + head[64:]
     return head + bytes(out)
