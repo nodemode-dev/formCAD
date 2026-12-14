@@ -2021,12 +2021,10 @@ class Builder:
         from app.interchange import acis as A
 
         if sat and not sab and self.ver >= 2004:
-            sab = _sat_to_sab(sat, self.acis_date()) or b""
-            if not sab:
-                try:
-                    sab = bytes(A.to_sab(sat))
-                except Exception:
-                    sab = b""
+            try:
+                sab = bytes(A.to_sab(sat))
+            except Exception:
+                sab = _sat_to_sab(sat, self.acis_date()) or b""
             if not sab:
                 self.g.skipped["%s kept as SAT (no SAB form)" % name] += 1
         if sab and not sat and self.ver < 2004:
