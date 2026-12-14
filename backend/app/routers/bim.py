@@ -302,6 +302,8 @@ def tree(doc_id: str, mid: str) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "summary": {"counts": bservice.summary(hb)["counts"]}, **bservice.tree(hb)}
+        if mid in ("S", "C", "Y"):
+            return {"model": mid, "summary": {"counts": {}}, "tree": [], "unplaced": [], "unplaced_count": 0}
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
         out = bim.call("tree", {"model": cur["handle"]})
@@ -455,6 +457,8 @@ def save_model(doc_id: str, mid: str, body: PathBody) -> dict:
 @router.get("/docs/{doc_id}/bim/models/{mid}/georef")
 def georef(doc_id: str, mid: str) -> dict:
     def run(h, doc):
+        if mid in ("B", "S", "C", "Y"):
+            return {"model": mid, "native": True}
         cur = federation.live(doc.id, store.model(h, mid))
         return bim.call("georef_read", {"model": cur["handle"]})
 
