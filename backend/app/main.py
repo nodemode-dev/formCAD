@@ -60,6 +60,7 @@ ROUTERS = [
     ("app.routers.holes", "/api/holes"),
     ("app.routers.bim", "/api"),
     ("app.routers.building", "/api"),
+    ("app.routers.authoring", "/api"),
     ("app.routers.sheets", "/api"),
     ("app.routers.coord", "/api"),
     ("app.routers.bimdata", "/api"),

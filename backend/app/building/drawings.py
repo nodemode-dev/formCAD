@@ -355,6 +355,15 @@ def _grid_prims(h: dict, box: list, scale: float) -> list:
     r = 4.0 * scale
     ext = 12.0 * scale
     for g in h["grids"]:
+        if g["axis"] == "free":
+            from app.building import authoring
+
+            pts = authoring.geom(g)
+            out.append({"k": "pl", "L": "A-GRID", "e": "", "pts": pts})
+            for c in (pts[0], pts[-1]) if g.get("kind") != "arc" else (pts[-1],):
+                out.append({"k": "c", "L": "A-GRID-IDEN", "e": "", "c": c, "r": r})
+                out.append({"k": "t", "L": "A-GRID-IDEN", "e": "", "p": c, "s": g["name"], "h": 3.0, "al": "mc"})
+            continue
         if g["axis"] == "x":
             y0, y1 = max(box[1], g["start"]) - ext, min(box[3], g["end"]) + ext
             a, b = [g["offset"], y0], [g["offset"], y1]

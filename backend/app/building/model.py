@@ -11,7 +11,7 @@ STATUS = ("new", "existing", "demolish", "temporary")
 ROOFS = ("flat", "single", "hip")
 PROFILES = ("rect", "circle", "i")
 HOSTED = ("door", "window")
-KEPT = ("expr", "history", "seq")
+KEPT = ("expr", "history", "seq", "grid")
 LIMIT = 1.0e7
 
 
@@ -144,6 +144,10 @@ def add_grid(h: dict, name: str, axis: str, offset, start=None, end=None) -> dic
 def grid_point(h: dict, a: str, b: str) -> list:
     ga = next((g for g in h["grids"] if g["name"] == a), None)
     gb = next((g for g in h["grids"] if g["name"] == b), None)
+    if ga and gb and "free" in (ga["axis"], gb["axis"]):
+        from app.building import authoring
+
+        return authoring.intersect(h, a, b)
     if not ga or not gb or ga["axis"] == gb["axis"]:
         raise BuildingError("Name one x grid line and one y grid line.")
     x = ga["offset"] if ga["axis"] == "x" else gb["offset"]
