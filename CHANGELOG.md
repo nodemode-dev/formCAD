@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.56.0 · 2026-12-13
+
+Added
+
+- Tolerancing: datum targets and composite position and profile frames, kept in AP242 STEP files both ways; tolerance stack-up with worst case, root sum square, Monte Carlo and each dimension's share of the variation.
+- Parts: `partfromspec` makes a bar sized for a described load, reach and material, checks its stress and deflection by hand and sets up a static study to confirm it.
+- Sketches: constraint status lists what to fix: conflicts, redundant constraints, constraints whose geometry is gone, and geometry that can still move.
+
+Fixed
+
+- Angle dimensions were written to STEP files in degrees where the file declares radians.
+- Tolerance frames in the view showed their value with every decimal.
+
 ## 0.55.0 · 2026-12-13
 
 Added
