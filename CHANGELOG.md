@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.65.0 · 2026-12-14
+
+Added
+
+- Structural analysis: second order (P-Delta), iterated per case and combination, with convergence and the growth of displacements and moments; an unstable case is marked and keeps its first-order results.
+- Structural analysis: buckling, with the elastic critical load factors, global or member modes, and each mode shape in the 3D view.
+- Slabs and walls can be analysed as plates together with the columns and beams, with deflection, moments, membrane forces, stresses and required reinforcement coloured on the building and listed per panel.
+- Member design by material: concrete to EN 1992-1-1 or ACI 318-19 (bending, shear, torsion, columns with biaxial bending and slenderness, crack width and span to depth) and timber to EN 1995-1-1 or NDS 2018 (strength classes, species and grades, glulam, buckling, lateral torsional buckling, deflection), with a Eurocodes or US codes switch.
+- EnergyPlus version 26.2.0 installs from the Perform panel, checked file by file, when the computer has none.
+- DWG files from release 2 to R12 open with the built-in reader.
+- DWG lights, cameras and OLE objects come in, are drawn as symbols in plan and 3D, and are kept in DXF and DWG saves.
+- DWG sun and render settings, solid history, associative and dynamic block objects are read field by field.
+
+Improved
+
+- R13 and R14 drawings take their units and settings from the file's header.
+- Every ACIS surface and curve kind converts between text and binary, so DWG 2004 to 2010 saves keep every solid; intersection curves are traced, and blends, sweeps with laws and thread flanks are drawn as surfaces.
+
+Fixed
+
+- Solids stored as text in DWG 2004 and later were dropped on opening.
+- Re-saved DWG files with lights could not be read by some readers, because the named object dictionary came after the objects that need it.
+- Tabs in a solid's data broke it in a DXF R2000 save.
+- The DWG writer dropped every OLE object, and DXF saves wrote OLE data as text.
+- DWG named views without a coordinate system, and dictionaries in R13 files, were carried as raw data.
+
 ## 0.64.0 · 2026-12-13
 
 Added
