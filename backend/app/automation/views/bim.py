@@ -66,6 +66,33 @@ def tools() -> list:
         body = {k: a[k] for k in ("title", "description", "type", "status", "model", "selection", "comment", "priority", "labels", "due", "assigned", "stage", "links", "hidden", "colours", "clipping") if k in a}
         return _result(local.json_of("POST", _path(doc, "/bcf/topics"), body=body))
 
+    def t_structure(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "list")
+        vals = dict(a.get("values") or {})
+        base = "/api/docs/%s/structure" % doc.id
+        if what == "list":
+            return _result(local.json_of("GET", base))
+        if what == "model":
+            return _result(local.json_of("GET", base + "/model"))
+        if what == "settings":
+            return _result(local.json_of("PUT", base + "/settings", body=vals))
+        if what == "case":
+            return _result(local.json_of("POST", base + "/cases", body=vals))
+        if what == "combo":
+            return _result(local.json_of("POST", base + "/combos", body=vals))
+        if what == "standard_combos":
+            return _result(local.json_of("POST", base + "/combos/standard"))
+        if what in ("drop_case", "drop_combo"):
+            return _result(local.json_of("DELETE", base + "/%s/%s" % ("cases" if what == "drop_case" else "combos", str(vals.get("id") or ""))))
+        if what == "solve":
+            return _result(local.json_of("POST", base + "/solve"))
+        if what == "results":
+            return _result(local.json_of("GET", base + "/results/%s?sort=%s&limit=%d" % (str(vals.get("id") or ""), str(vals.get("sort") or "ratio"), int(vals.get("limit") or 50))))
+        if what == "member":
+            return _result(local.json_of("GET", base + "/members/%s?case=%s" % (str(vals.get("id") or ""), str(vals.get("case") or ""))))
+        raise OpError("what is list, model, settings, case, combo, standard_combos, drop_case, drop_combo, solve, results or member.")
+
     def t_bcf_edit(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
@@ -149,7 +176,20 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "compare", body={"model": str(vals.get("model") or ""), "path": str(vals.get("path") or "")}))
         if what == "state":
             return _result(local.json_of("GET", base + "state"))
-        raise OpError("what is clash, checks, compare or state.")
+        sid = str(vals.get("set") or "")
+        if what == "set_save":
+            return _result(local.json_of("POST", base + "clash/sets", body=vals))
+        if what == "sets":
+            return _result(local.json_of("GET", base + "clash/sets"))
+        if what == "set_run":
+            return _result(local.json_of("POST", base + "clash/sets/%s/run" % sid))
+        if what == "set_items":
+            return _result(local.json_of("GET", base + "clash/sets/%s/items?status=%s" % (sid, str(vals.get("status") or ""))))
+        if what == "set_item":
+            return _result(local.json_of("PATCH", base + "clash/sets/%s/items/%s" % (sid, str(vals.get("key") or "")), body={k: vals[k] for k in ("status", "assignee", "note") if k in vals}))
+        if what == "set_delete":
+            return _result(local.json_of("DELETE", base + "clash/sets/%s" % sid))
+        raise OpError("what is clash, checks, compare, state, sets, set_save, set_run, set_items, set_item or set_delete.")
 
     def t_find(a):
         doc = _doc(a)
@@ -177,7 +217,22 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "attributes/apply"))
         if what == "cobie":
             return _result(local.json_of("POST", base + "cobie", body={"path": str(vals.get("path") or "")}))
-        raise OpError("what is schedule, edit_cell, export, expression, value, history, apply_attributes or cobie.")
+        sid = str(vals.get("id") or vals.get("schedule") or "")
+        if what == "designer_list":
+            return _result(local.json_of("GET", base + "designer"))
+        if what == "designer_save":
+            return _result(local.json_of("POST", base + "designer", body=vals))
+        if what == "designer_preview":
+            return _result(local.json_of("POST", base + "designer/preview", body=vals))
+        if what == "designer_show":
+            return _result(local.json_of("GET", base + "designer/" + sid))
+        if what == "designer_edit":
+            return _result(local.json_of("PATCH", base + "designer/" + sid, body={"id": str(vals.get("element") or ""), "key": str(vals.get("key") or ""), "value": vals.get("value")}))
+        if what == "designer_export":
+            return _result(local.json_of("POST", base + "designer/%s/export" % sid, body={"path": str(vals.get("path") or "")}))
+        if what == "designer_delete":
+            return _result(local.json_of("DELETE", base + "designer/" + sid))
+        raise OpError("what is schedule, edit_cell, export, expression, value, history, apply_attributes, cobie, designer_list, designer_save, designer_preview, designer_show, designer_edit, designer_export or designer_delete.")
 
     def t_review(a):
         doc = _doc(a)
@@ -430,6 +485,9 @@ def tools() -> list:
         ("bcf_add", "Add a BCF topic to the project, optionally pointing at elements by GlobalId; it is saved with the project and written out with the BCF Save command. Example: {title:'Door clashes with duct', type:'Clash', model:'M1', selection:['2O2Fr$t4X7Zf8NOew3FLOH'], comment:'Found by the clash check.'}.",
          _obj({"title": {"type": "string"}, "description": {"type": "string"}, "type": {"type": "string", "enum": ["Issue", "Clash", "Request", "Remark", "Fault", "Inquiry"]}, "status": {"type": "string", "enum": ["Open", "In Progress", "Resolved", "Closed"]}, "model": model, "selection": {"type": "array", "items": {"type": "string"}}, "comment": {"type": "string"}, "document": DOC}, ["title"]),
          _ann("Add a BCF topic", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_bcf_add),
+        ("structure_edit", "Structural frame analysis of the building's columns and beams, in millimetres, newtons and kN/m2 for floor loads. what 'list'; 'model' gives the analytical nodes, members and supports; 'settings' ({base fixed|pinned|roller, beam_ends fixed|pinned, releases {member: {start, end: fixed|pinned}}, supports {node index: kind}, materials {member: steel|concrete|timber|aluminium}, tol}); 'case' ({name, kind dead|live|snow|wind|other, self_weight, areas [{q kN/m2, slab}], members [{member, w [x,y,z] N/mm}], nodes [{node, F [Fx,Fy,Fz,Mx,My,Mz]}]}); 'combo' ({name, factors {case id: factor}}); 'standard_combos'; 'drop_case' and 'drop_combo' ({id}); 'solve'; 'results' ({id case or combination, sort ratio|M_kNm|deflection_mm, limit}); 'member' ({id, case}) gives N, V, T and M along it. Ratio is elastic stress over strength, not a design-code check.",
+         _obj({"what": {"type": "string", "enum": ["list", "model", "settings", "case", "combo", "standard_combos", "drop_case", "drop_combo", "solve", "results", "member"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Analyse the structure", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_structure),
         ("bcf_edit", "Change BCF topics and sync them. what 'edit' ({guid, status, title, description, priority, labels, due, assigned, stage, type, links, related, comment, reply_to}); 'viewpoint' ({guid, camera {position mm, direction, up, fov}, selection, hidden, isolate, colours {RRGGBB: [GlobalIds]}, clipping [{location, direction}], comment}); 'delete' ({guid}); 'open' and 'save' ({path .bcf, version 2.1|3.0}); 'server_projects' ({url, token}); 'server_connect' ({url, project, token}); 'pull'; 'push'; 'disconnect'. An access token is a secret: only use one the user gave you; it is stored in this computer's secret store, never in the project.",
          _obj({"what": {"type": "string", "enum": ["edit", "viewpoint", "delete", "open", "save", "server_projects", "server_connect", "pull", "push", "disconnect"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Change and sync BCF topics", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True), t_bcf_edit),
@@ -447,13 +505,13 @@ def tools() -> list:
         ("sheets_publish", "Publish sheets: format pdf writes one PDF with every sheet at path; dxf or dwg write one file per sheet into the folder at path (DWG needs the converter set in the interchange settings). sheets limits it to some sheet numbers. The path must be in a granted folder.",
          _obj({"format": {"type": "string", "enum": ["pdf", "dxf", "dwg"]}, "path": {"type": "string"}, "sheets": {"type": "array", "items": {"type": "string"}}, "document": DOC}, ["path"]),
          _ann("Publish the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_publish),
-        ("coord_run", "Coordination over the federated models. what 'clash' (values {a, b, mode intersection|clearance|collision, tolerance mm, clearance mm, a_classes, b_classes, topics}) finds clashes between model a and model b (or within a) and, with topics true, adds a BCF topic per clash aimed at it; model 'B' is the project's own building. 'checks' ({model}) reports duplicate GlobalIds, missing names, elements not on a storey, duplicates and elements off their storey. 'compare' ({model, path}) compares a federated model with a newer file: added, deleted, changed GlobalIds. 'state' returns the last clash run, the compare and which linked files changed on disk.",
-         _obj({"what": {"type": "string", "enum": ["clash", "checks", "compare", "state"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("coord_run", "Coordination over the federated models. what 'clash' (values {a, b, mode intersection|clearance|collision, tolerance mm, clearance mm, a_classes, b_classes, topics}) finds clashes between model a and model b (or within a) and, with topics true, adds a BCF topic per clash aimed at it; model 'B' is the project's own building. 'checks' ({model}) reports duplicate GlobalIds, missing names, elements not on a storey, duplicates and elements off their storey. 'compare' ({model, path}) compares a federated model with a newer file: added, deleted, changed GlobalIds. 'state' returns the last clash run, the compare and which linked files changed on disk. Clash sets keep a check to re-run: 'set_save' ({name, a, b, mode, tolerance, clearance, a_classes, b_classes, group_by none|a|b|class|storey, ignore_pairs [[Beam, Column]], topics}); 'sets'; 'set_run' ({set}) keeps each clash's status, assignee and BCF topic between runs and resolves clashes that are gone; 'set_items' ({set, status}); 'set_item' ({set, key, status New|Active|Reviewed|Approved|Resolved, assignee, note}); 'set_delete' ({set}).",
+         _obj({"what": {"type": "string", "enum": ["clash", "checks", "compare", "state", "sets", "set_save", "set_run", "set_items", "set_item", "set_delete"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Run coordination checks", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_coord),
         ("building_find", "Find building elements from a plain sentence, such as 'doors wider than 900 on level 1', 'external walls', 'rooms over 40 m2' or 'demolished walls'. Returns {ids, count, understood}; say what was understood. Lengths are mm unless a unit is given.",
          _obj({"text": {"type": "string"}, "document": DOC}, ["text"]), _ann("Find building elements", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_find),
-        ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook.",
-         _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook. The schedule designer: 'designer_save' ({id to replace, name, source wall|door|window|space|slab|roof|column|beam|stair|railing|curtain|object|rebar|connection|mass|element|steel|systems_run|systems_equipment|site_structure|site_pipe|site_pad|punch, fields [{key, label, total none|sum|count|avg|min|max, decimals, width}], calc [{key, expr}], filters [{key, op =|!=|<|<=|>|>=|contains|empty|not empty, value}], group_by, sort [{key, desc}], totals, itemise}); 'designer_preview' (same values, not saved, lists the fields available); 'designer_list'; 'designer_show' ({id}); 'designer_edit' ({id, element, key, value}) edits the building through it; 'designer_export' ({id, path}); 'designer_delete' ({id}).",
+         _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie", "designer_list", "designer_save", "designer_preview", "designer_show", "designer_edit", "designer_export", "designer_delete"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Read and edit building data", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_data),
         ("review_edit", "Drawing review in the BIM project. 'index' ({set}) reads sheet numbers and titles from PDF page labels, bookmarks and title-block text; 'search' ({q, sets}) finds text across sets; 'binder' ({name, sets}) groups sets as one plan set; 'scale_region' ({set, page, box [[x,y],[x,y]], scale or points and distance}) gives part of a sheet its own scale; 'verify_scale' ({set, page, points, distance}); 'annotated' ({set, path .pdf}) writes the markups into a copy of the PDF as standard annotations. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|ellipse|polygon|polyline|ink|highlight|text|textbox|stamp|callout|dimension|area|image|link, set, page, pts, text, subject, link {set, page} for callouts, url for link, image path for image}); 'mark_edit' ({id, status Open|Accepted|Rejected|Completed|Cancelled, reply, text}); 'marks' ({set, page, kind, status, author, text}) lists; 'toolset' ({action save|use|delete|export|import|library, name, path, library own|shared}); 'relink' ({set, path}) points a set at your own copy of its file; 'punch' ({title, status, priority Low|Normal|High|Critical, trade, assignee, due, set, page, at, photos, model {model, guid, point}, note}); 'punch_edit' ({id, status, priority, photos, ...}); 'punch_list' ({status, priority, assignee, trade, text, view}); 'punch_view' ({name, filter}); 'punch_export' ({path .pdf, .csv or .xlsx, filter, view, title}); 'punch_bcf' ({path .bcf, version 2.1|3.0, filter}); 'punch_issues' ({filter, view}) adds or updates BCF topics in Issues; 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
          _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "relink", "index", "search", "binder", "calibrate", "scale_region", "verify_scale", "mark", "mark_edit", "marks", "annotated", "toolset", "punch", "punch_edit", "punch_list", "punch_view", "punch_export", "punch_bcf", "punch_issues", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
