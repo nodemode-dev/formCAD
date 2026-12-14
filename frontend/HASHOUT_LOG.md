@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Element corners, mappings, stair shapes, strength · v0.59.0 (p16/infer.ts, p16/tools.ts, p16/model-layer.ts, p16/model-panel.ts, p16/steel-panel.ts)
+
+The placement tools ray-cast the model meshes at most every 60 ms and offer the hit triangle's corners within 12 screen pixels as a last-resort snap, so storey features (wall ends, grid crossings) still win. Corners are compared on screen through the viewport's public project, because a corner high up on a roof is far from the ground point under the cursor.
+
+The Exchange mappings section reads the mappings with a plain request (not the store's build call, which schedules a model reload) and writes them through the build call so the export sees them. The Connection strength section sets forces by a PATCH on the picked connection and fills its table through keyedList, like the checks table.
+
 ## 3D inference in the BIM placement tools · v0.57.0 (p16/infer.ts, p16/tools.ts, p16/model-layer.ts)
 
 Inference lives in its own module and works in the storey plane, in coordinates relative to the model origin, on the snap features the engine returns for the active storey (refetched when the tool is picked and after every change). Priority: point snaps (ends, corners, midpoints, columns, grid crossings, guide ends, the suggested point) within 12 px, then the x or y axis from the last point within 3 degrees (or the locked axis), then parallel or square to the last edge the cursor passed near, then tracking from points the cursor rested on for 350 ms (the last two are kept), then extension of an edge, then on an edge. The tolerance is 12 px measured on the ground plane at the cursor, so it stays the same on screen at any zoom.

@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.59.0 · 2026-12-13
+
+Added
+
+- DWG: multilines, images, wipeouts, layout names and paper space viewports are read, and multileaders, tables and other custom objects come in as what they draw.
+- BIM: hipped roofs on L, T, U and other non-convex outlines; wall layer lines meet at corners and stop at the wall a T joins; quarter-turn, half-turn and spiral stairs; channel, angle, tee and hollow profiles with UPN channels and equal angles in the catalogue; an Exchange mappings section; the placement tools snap to corners of 3D elements.
+- Steel: connection strength checks from design forces for bolts, plates, welds and base plate bearing.
+
+Fixed
+
+- Square and circular hollow sections could not be found in the profile catalogue by name.
+
 ## 0.58.0 · 2026-12-13
 
 Added
