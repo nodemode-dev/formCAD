@@ -2,6 +2,17 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.58.0 · 2026-12-13
+
+Added
+
+- DWG: the built-in reader now reads linetypes and text styles, the drawing's units, linetype scale and extents, polyface and mesh polylines, leaders and tolerance frames.
+
+Fixed
+
+- DWG files opened with the built-in reader were given units from the English or metric setting only; they now take the drawing's own units.
+- A damaged DWG could stop the built-in reader with an error instead of passing the file to the converter.
+
 ## 0.57.0 · 2026-12-13
 
 Added
