@@ -18,10 +18,13 @@ class ShellSettings(BaseModel):
     lines: Optional[list[dict[str, Any]]] = None
     openings: Optional[dict[str, list[list[list[float]]]]] = None
     exclude: Optional[list[str]] = None
+    offsets: Optional[str] = None
+    subgrade: Optional[float] = None
+    roofs: Optional[bool] = None
 
 
 def _view(S: dict) -> dict:
-    return SH.settings(S) | {"supports_known": list(F.SUPPORTS)}
+    return SH.settings(S) | {"supports_known": list(F.SUPPORTS), "offsets_known": list(SH.OFFSETS)}
 
 
 @router.get("/docs/{doc_id}/structure/shells/settings")
@@ -67,6 +70,16 @@ def put_settings(doc_id: str, body: ShellSettings) -> dict:
             cur["openings"] = ops
         if body.exclude is not None:
             cur["exclude"] = [str(x)[:40] for x in body.exclude[:20000]]
+        if body.offsets is not None:
+            if body.offsets not in SH.OFFSETS:
+                raise F.StructureError("Slab offsets are %s." % ", ".join(SH.OFFSETS))
+            cur["offsets"] = body.offsets
+        if body.subgrade is not None:
+            if not 0.0 <= body.subgrade <= 1e6:
+                raise F.StructureError("The subgrade modulus is 0 (off) to 1000000 kN/m3.")
+            cur["subgrade"] = float(body.subgrade)
+        if body.roofs is not None:
+            cur["roofs"] = bool(body.roofs)
         S["shells"] = {k: cur[k] for k in SH.DEFAULTS}
         S["results"] = None
         return _view(S)
