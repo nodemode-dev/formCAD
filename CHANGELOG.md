@@ -2,6 +2,16 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.46.0 · 2026-12-13
+
+Added
+
+- formCAD runs in a browser tab with nothing installed and no server: the engine and the OpenCascade kernel run in WebAssembly inside the tab, files are opened from and saved to the user's own disk and never uploaded. `setup/build_web.py` and `vite.web.config.ts` produce a static build for any web host. Manual chapter 26 lists what stays desktop-only.
+
+Fixed
+
+- The MCP stdio tests no longer need `./formCAD install`: the MCP launcher uses an interpreter that already has the engine's packages when the project venv is missing.
+
 ## 0.45.0 · 2026-12-13
 
 Added

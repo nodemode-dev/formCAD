@@ -4,7 +4,7 @@ description: "Operates FormCAD through its MCP server (formcad-engine mcp) and h
 license: Apache-2.0
 metadata:
   product: FormCAD
-  pack-version: "0.45.0"
+  pack-version: "0.46.0"
   audience: operating agent
 ---
 
