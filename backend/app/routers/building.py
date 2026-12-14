@@ -51,6 +51,8 @@ class FreeformBody(BaseModel):
     storey: str = ""
     ifc_class: str = "IfcBuildingElementProxy"
     name: str = ""
+    wrap: bool = True
+    wrap_cell: float = 0.0
 
 
 def _doc(doc_id: str):
@@ -269,7 +271,7 @@ def freeform(doc_id: str, body: FreeformBody) -> dict:
 
     def run(h, d):
         e = M.add(h, {"kind": "freeform", "storey": body.storey or h["storeys"][0]["id"], "name": body.name or m.get("name") or "Freeform %d" % body.handle,
-                      "mesh": {"verts": m["pos"].tolist(), "tris": m["idx"].tolist()}, "ifc_class": body.ifc_class, "source": "%s %d" % (m["kind"], body.handle)})
+                      "mesh": {"verts": m["pos"].tolist(), "tris": m["idx"].tolist()}, "ifc_class": body.ifc_class, "source": "%s %d" % (m["kind"], body.handle), "wrap": body.wrap, "wrap_cell": body.wrap_cell})
         return e
 
     return edit(doc_id, "BFREEFORM", run)

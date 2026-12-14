@@ -449,8 +449,99 @@ def element_solid(h: dict, e: dict, ext: dict, hosted: dict):
                 return s
         except Exception:
             pass
+        w = e.get("wrapped")
+        if w and w.get("verts"):
+            try:
+                s = mf.Manifold(mf.Mesh(vert_properties=np.asarray(w["verts"], np.float32), tri_verts=np.asarray(w["tris"], np.uint32)))
+                if not s.is_empty():
+                    return s
+            except Exception:
+                pass
         return ("raw", v, t)
     raise M.BuildingError("Unknown element kind %s." % k)
+
+
+WRAP_MAX = 64
+WRAP_CLOSE = 3
+
+
+def wrapped_of(e: dict, prev=None):
+    import hashlib
+
+    v = np.asarray(e["mesh"]["verts"], np.float64)
+    t = np.asarray(e["mesh"]["tris"], np.uint32)
+    cell = float(e.get("wrap_cell") or 0.0)
+    key = hashlib.sha1(v.tobytes() + t.tobytes() + repr(cell).encode()).hexdigest()
+    if isinstance(prev, dict) and prev.get("key") == key:
+        return prev
+    try:
+        if not mf.Manifold(mf.Mesh(vert_properties=v.astype(np.float32), tri_verts=t)).is_empty():
+            return None
+    except Exception:
+        pass
+    s = wrap(v, t, cell)
+    if s is None:
+        return None
+    m = s.to_mesh()
+    return {"key": key, "verts": np.round(np.asarray(m.vert_properties, np.float64)[:, :3], 4).tolist(), "tris": np.asarray(m.tri_verts, np.int64).tolist(), "volume": round(float(s.volume()), 3)}
+
+
+def wrap(v, t, cell: float = 0.0):
+    from scipy import ndimage
+
+    if len(v) < 3 or len(t) < 1:
+        return None
+    lo, hi = v.min(axis=0), v.max(axis=0)
+    ext = float(np.max(hi - lo))
+    if ext <= 0:
+        return None
+    c = max(cell, ext / (WRAP_MAX - 6))
+    org = lo - 3 * c
+    dims = np.minimum(np.ceil((hi - lo) / c).astype(int) + 7, WRAP_MAX + 8)
+    occ = np.zeros(tuple(dims), bool)
+    tri = v[t.astype(np.int64)]
+    for a, b, d in tri:
+        n = int(min(200, max(1, math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(d - a), np.linalg.norm(d - b)) / (0.5 * c)))))
+        u, w = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+        keep = (u + w) <= n
+        u, w = u[keep] / n, w[keep] / n
+        p = a + np.outer(u, b - a) + np.outer(w, d - a)
+        ijk = np.clip(np.floor((p - org) / c).astype(int), 0, dims - 1)
+        occ[ijk[:, 0], ijk[:, 1], ijk[:, 2]] = True
+    shell = ndimage.binary_dilation(occ, iterations=WRAP_CLOSE)
+    lab, _ = ndimage.label(~shell)
+    solid = lab != lab[0, 0, 0]
+    solid = ndimage.binary_erosion(solid, iterations=WRAP_CLOSE, border_value=0) | occ
+    if not solid.any():
+        return None
+    sdf = (ndimage.distance_transform_edt(solid) - ndimage.distance_transform_edt(~solid)) * c
+    nx, ny, nz = sdf.shape
+
+    def f(x, y, z):
+        fx, fy, fz = (x - org[0]) / c - 0.5, (y - org[1]) / c - 0.5, (z - org[2]) / c - 0.5
+        i, j, k = int(math.floor(fx)), int(math.floor(fy)), int(math.floor(fz))
+        if i < 0 or j < 0 or k < 0 or i >= nx - 1 or j >= ny - 1 or k >= nz - 1:
+            return -c
+        dx, dy, dz = fx - i, fy - j, fz - k
+        s = sdf[i:i + 2, j:j + 2, k:k + 2]
+        a = s[0] * (1 - dx) + s[1] * dx
+        b = a[0] * (1 - dy) + a[1] * dy
+        return float(b[0] * (1 - dz) + b[1] * dz)
+
+    top = org + dims * c
+    try:
+        out = mf.Manifold.level_set(f, [float(org[0]), float(org[1]), float(org[2]), float(top[0]), float(top[1]), float(top[2])], c, 0.0)
+    except Exception:
+        return None
+    if out.is_empty():
+        return None
+    try:
+        thin = out.simplify(0.3 * c)
+        if not thin.is_empty() and thin.genus() == out.genus():
+            out = thin
+    except Exception:
+        pass
+    return out
 
 
 def colour(e: dict, mode: str) -> tuple:

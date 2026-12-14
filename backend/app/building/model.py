@@ -332,6 +332,15 @@ def normalise(h: dict, raw: dict) -> dict:
             raise BuildingError("A triangle names a vertex the mesh does not have.")
         e["ifc_class"] = str(raw.get("ifc_class") or "IfcBuildingElementProxy")[:40]
         e["source"] = str(raw.get("source") or "")[:80]
+        e["wrap"] = bool(raw.get("wrap", True))
+        e["wrap_cell"] = num(raw.get("wrap_cell", 0.0), "wrap_cell", 0, 1e6)
+        e.pop("wrapped", None)
+        if e["wrap"]:
+            from app.building import geometry as G
+
+            got = G.wrapped_of(e, raw.get("wrapped"))
+            if got is not None:
+                e["wrapped"] = got
     return e
 
 
