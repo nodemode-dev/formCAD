@@ -115,6 +115,16 @@ export function treePanel(): DockPanel {
                 }),
               );
               (acts.lastElementChild as HTMLElement).dataset.a = 'light';
+              const fb = act('X', '', () => { const cur = asm.flat().find((x) => x.key === n.key); patch(n.cid, { flexible: !(cur?.flexible ?? false) }); });
+              fb.dataset.a = 'flex';
+              acts.append(fb);
+            }
+            const xb = acts.querySelector<HTMLButtonElement>('[data-a="flex"]');
+            if (xb) {
+              const want = n.type !== 'assembly' ? '' : n.flexible ? t('Flexible: its parts move by their own mates. Click to make it rigid') : t('Rigid: click to let its parts move by their own mates');
+              if (xb.title !== want) xb.title = want;
+              setClass(xb, 'is-on', !!n.flexible);
+              setHidden(xb, n.type !== 'assembly');
             }
             const lb = acts.querySelector<HTMLButtonElement>('[data-a="light"]');
             if (lb) {

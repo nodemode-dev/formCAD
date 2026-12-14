@@ -65,6 +65,8 @@ def instance_of(doc, cid: str):
     for inst in walk.instances(doc):
         if inst.cid == cid and inst.depth == 0 and not inst.index:
             return inst
+        if "/" in cid and inst.key == cid and inst.depth == 1 and inst.host is not doc.drawing:
+            return inst
     raise PickError("There is no component %s to pick on." % cid)
 
 

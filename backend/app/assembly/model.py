@@ -192,11 +192,35 @@ def set_transform(doc, cid: str, matrix, relative: bool = False, force: bool = F
     return {"id": rec["id"], "transform": xform.to_list(m)}
 
 
-def set_flags(doc, cid: str, visible=None, suppressed=None, fixed=None) -> dict:
+def flex_snapshot(doc, rec: dict) -> dict:
+    from app.mates import store as MS
+
+    if rec["type"] != "assembly":
+        raise AssemblyError("Only a sub-assembly can be flexible.")
+    inst = next((i for i in walk.instances(doc) if i.cid == rec["id"] and i.depth == 0 and not i.index), None)
+    lp = inst.part if inst else None
+    if lp is None or not getattr(lp, "is_assembly", False):
+        raise AssemblyError("The file of %s is not loaded, so it cannot be made flexible." % rec["label"])
+    if abs(mm_per_unit(lp.drawing) - mm_per_unit(doc.drawing)) > 1e-12:
+        raise AssemblyError("%s uses other units than this assembly, so it stays rigid." % rec["label"])
+    kids = [{"id": c["id"], "transform": c.get("transform"), "fixed": bool(c.get("fixed"))} for c in store.components(lp.drawing) if not c.get("suppressed")]
+    mates = [copy.deepcopy(m) for m in MS.records(lp.drawing) if not m.get("suppressed")]
+    return {"children": kids, "mates": mates, "at": now()}
+
+
+def set_flags(doc, cid: str, visible=None, suppressed=None, fixed=None, flexible=None) -> dict:
     _guard(doc)
     d = doc.drawing
     rec = store.need(d, cid)
+    snap = flex_snapshot(doc, rec) if flexible else None
     live = d.modify_record(store.COMPONENTS, rec["id"])
+    if flexible:
+        live["flexible"] = True
+        live["flex_def"] = snap
+        live["flex"] = {k: v for k, v in (live.get("flex") or {}).items() if any(c["id"] == k for c in snap["children"])}
+    elif flexible is not None:
+        for k in ("flexible", "flex_def", "flex"):
+            live.pop(k, None)
     if visible is not None and bool(live.get("visible", True)) != bool(visible):
         old = bool(live.get("visible", True))
         live["visible"] = bool(visible)
@@ -207,7 +231,7 @@ def set_flags(doc, cid: str, visible=None, suppressed=None, fixed=None) -> dict:
         cfg.note_change(d, "suppress", rec["id"], bool(suppressed), old)
     if fixed is not None:
         live["fixed"] = bool(fixed)
-    return {"id": rec["id"], "visible": live.get("visible", True), "suppressed": live["suppressed"], "fixed": live["fixed"]}
+    return {"id": rec["id"], "visible": live.get("visible", True), "suppressed": live.get("suppressed", False), "fixed": live.get("fixed", False), "flexible": bool(live.get("flexible"))}
 
 
 def rename(doc, cid: str, label: str) -> dict:
@@ -299,6 +323,13 @@ def reload(doc, cid: str, folders=(), deep: bool = False, relative: bool = True)
         live[k] = tmp[k]
     live["search"] = {"found_by": by, "resolved": real, "log": log, "order": refs.describe_order(head), "at": now()}
     warnings = []
+    if live.get("flexible"):
+        try:
+            snap = flex_snapshot(doc, live)
+            live["flex_def"] = snap
+            live["flex"] = {k: v for k, v in (live.get("flex") or {}).items() if any(c["id"] == k for c in snap["children"])}
+        except AssemblyError as err:
+            warnings.append("The flexible copy kept its earlier parts and mates: %s" % err)
     if live.get("config"):
         try:
             _check_config(lp, live["config"])

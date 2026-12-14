@@ -28,6 +28,7 @@ class ComponentEdit(BaseModel):
     visible: Optional[bool] = None
     suppressed: Optional[bool] = None
     fixed: Optional[bool] = None
+    flexible: Optional[bool] = None
     config: Optional[str] = None
     props: Optional[dict[str, str]] = None
     remove_props: Optional[list[str]] = None
@@ -209,8 +210,8 @@ def _apply_edit(doc, cid, body: ComponentEdit):
     cid = rec["id"]
     if body.label is not None:
         model.rename(doc, cid, body.label)
-    if body.visible is not None or body.suppressed is not None or body.fixed is not None:
-        model.set_flags(doc, cid, body.visible, body.suppressed, body.fixed)
+    if body.visible is not None or body.suppressed is not None or body.fixed is not None or body.flexible is not None:
+        model.set_flags(doc, cid, body.visible, body.suppressed, body.fixed, body.flexible)
     if body.config is not None:
         model.set_config(doc, cid, body.config)
     if body.props is not None or body.remove_props:

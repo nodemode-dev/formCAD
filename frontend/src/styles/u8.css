@@ -56,6 +56,7 @@
 .u8-badge[data-s="outofdate"], .u8-badge[data-s="under"] { background: var(--warn); color: var(--bg-primary); }
 .u8-row .u8-mini { height: 20px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); font-size: var(--fs-11); cursor: pointer; }
 .u8-row .u8-mini:hover { background: var(--bg-hover); color: var(--text-primary); }
+.u8-row .u8-mini.is-on { color: var(--accent-color); }
 .u8-slider { width: 100%; accent-color: var(--accent-color); }
 .u8-explain { padding: var(--space-2); border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--danger-text); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .u8-explain[hidden] { display: none; }

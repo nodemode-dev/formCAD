@@ -64,6 +64,7 @@ The table key (`name`) is the component id and equals `id`.
 | `visible` | drawn or hidden (hidden components still count in the BOM) |
 | `suppressed` | not loaded, not drawn, not counted, and its patterns and nested components are skipped |
 | `fixed` | grounded; a fixed component is not moved by a solve or a drag. The first component inserted is fixed |
+| `flexible` | optional, sub-assemblies only; when true the sub-assembly's parts and mates join this assembly's solve. `flex_def` keeps a copy of the sub-assembly's top-level component ids, transforms and fixed flags and of its mates (refreshed by reload and when the flag is set); `flex` maps a child component id to its transform relative to the sub-assembly, written by solves and drags. The sub-assembly file is never changed |
 | `config` | for a part, one of its configurations; for a sub-assembly, one of its assembly configurations; empty means the file's own state |
 | `props` | per-component overrides of the properties used by the BOM (section 9) |
 | `sig` | signature of the file when it was last accepted into the assembly: `size`, `mtime` in nanoseconds, and `sha256` (empty for files over 64 MB) |

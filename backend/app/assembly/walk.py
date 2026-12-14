@@ -33,7 +33,7 @@ class Instance:
             "config": self.config, "key": self.key, "cid": self.cid, "path": list(self.path), "depth": self.depth, "label": self.record["label"], "type": self.record["type"],
             "suppressed": self.suppressed, "visible": self.visible, "pattern": self.pattern, "index": self.index, "world": xform.to_list(self.world),
             "local": xform.to_list(self.local), "status": self.status["status"], "stale": self.status["stale"], "source": self.status["source"],
-            "lightweight": bool(self.status.get("lightweight")),
+            "lightweight": bool(self.status.get("lightweight")), "flexible": bool(self.record.get("flexible")),
         }
 
 
@@ -105,7 +105,7 @@ def _matrix(rec) -> np.ndarray:
         return xform.identity()
 
 
-def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, overlay, out, opts, cache):
+def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, overlay, out, opts, cache, flex=None):
     comps = store.components(host_d)
     pats = {}
     for p in store.patterns(host_d):
@@ -117,7 +117,7 @@ def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, 
         sup = bool(overlay["suppress"].get(cid, rec.get("suppressed"))) if overlay else bool(rec.get("suppressed"))
         vis = bool(overlay["visible"].get(cid, rec.get("visible", True))) if overlay else bool(rec.get("visible", True))
         conf = str(overlay["component_config"].get(cid, rec.get("config") or "")) if overlay else str(rec.get("config") or "")
-        local = _matrix(rec)
+        local = _matrix(dict(rec, transform=flex[cid])) if flex and cid in flex else _matrix(rec)
         lite = None
         held = opts.get("light")
         if held is not None and rec["type"] == "part" and prefix + cid not in held:
@@ -158,7 +158,7 @@ def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, 
                 continue
             mark = len(out)
             ov = cfg.overlay(lp.drawing, conf) if conf else None
-            _expand(lp.drawing, lp.path, world, key + "/", inst.path, stack + (lp.path,), depth + 1, ov, out, opts, cache)
+            _expand(lp.drawing, lp.path, world, key + "/", inst.path, stack + (lp.path,), depth + 1, ov, out, opts, cache, rec.get("flex") if rec.get("flexible") and not idx else None)
             bad = [{"key": o.key, "status": o.status["status"], "message": o.status["message"]} for o in out[mark:] if o.status["status"] != "loaded"]
             if bad and not status["nested"]:
                 status["nested"] = bad[:50]
