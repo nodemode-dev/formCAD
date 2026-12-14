@@ -31,6 +31,7 @@ Where a chapter says "a first version", it means the feature works end to end on
 23. Inspection and costing
 24. Limits that apply everywhere
 25. BIM
+26. formCAD in the browser
 
 ## 1. Conventions and first steps
 
@@ -460,3 +461,13 @@ The BIM studio gathers the building work in one place, one area per kind of task
 **Main commands.** Agents: `team_edit`.
 
 **Limits.** Changes to the building model are shared; site, concept, systems, sheets and review data stay with each copy. The connection is plain HTTP inside your network with a shared token; there is no account system and no hosted service. If two people change the same unreserved element, the later change wins.
+
+## 26. formCAD in the browser
+
+**What it does.** The same app runs in a browser tab with nothing to install and no server. The engine and the OpenCascade kernel run inside the tab in WebAssembly, so files you open are read from your disk into the tab and saved back to your disk; they are never uploaded. Documents and settings you keep in the app are stored in the browser's private storage for that site.
+
+**How to start.** Open the site that hosts the web build. The first start downloads the engine (about 50 MB, plus 24 MB for the kernel); later starts are quicker where the browser keeps those files in its cache. Working without a network after that is not yet promised. Open and Save As use your browser's file dialogs; where a browser cannot write to a chosen file, Save As downloads the file instead.
+
+**Building it.** `python3 setup/build_web.py` assembles `frontend/web-public/` (Pyodide, the engine's packages, the engine's source and the kernel), then `npx vite build -c vite.web.config.ts` in `frontend/` writes `frontend/dist-web/`, a static folder for any web host. `setup/build_web_wheels` rebuilds the two engine packages that have no browser build of their own.
+
+**Limits.** Desktop-only for now: the agent dock and the local MCP server (a browser cannot start command-line tools), hosting a team server (joining one works), EnergyPlus runs, the IFC and BIM worker, the mesher, the DWG tools and photoreal render jobs. The browser kernel is OpenCascade 7.9.3 where the desktop has 8.0.1; geometry is the same for everything formCAD does today, but a file written by one may differ in small numeric ways from the other. Autosave and crash recovery do not run in the browser; save often. A tab has less memory than the desktop engine, so very large models are better on the desktop.
