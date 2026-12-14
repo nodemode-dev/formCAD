@@ -257,6 +257,105 @@ def add_corridor(doc_id: str, body: CorridorBody) -> dict:
     return _change(doc_id, "SITECORR", run)
 
 
+class RoadBody(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+def _al(St: dict, aid: str) -> dict:
+    al = St["alignments"].get(aid)
+    if al is None:
+        raise KeyError("No alignment %s." % aid)
+    return al
+
+
+@router.post("/docs/{doc_id}/site/alignments/{aid}/check")
+def alignment_check(doc_id: str, aid: str, body: RoadBody) -> dict:
+    from app.site import roads as R
+
+    v = body.model_extra or {}
+    return _get(doc_id, lambda St, d, h: R.design_check(_al(St, aid), float(v.get("speed", 80)), float(v.get("e_max", 8.0)), float(v.get("friction", 0.15)), float(v.get("jerk", 0.3)), float(v.get("max_grade", 8.0))))
+
+
+@router.post("/docs/{doc_id}/site/alignments/{aid}/equations")
+def alignment_equations(doc_id: str, aid: str, body: RoadBody) -> dict:
+    from app.site import roads as R
+
+    v = body.model_extra or {}
+    return _change(doc_id, "SITEALIGN", lambda St, d, h: R.set_equations(_al(St, aid), list(v.get("equations") or [])))
+
+
+@router.post("/docs/{doc_id}/site/alignments/{aid}/offset")
+def alignment_offset(doc_id: str, aid: str, body: RoadBody) -> dict:
+    from app.site import roads as R
+
+    v = body.model_extra or {}
+
+    def run(St, d, h):
+        pts = R.offset_alignment(_al(St, aid), float(v.get("offset", 0.0)), v.get("widen"))
+        oid = S.new_id(St, "OF")
+        St.setdefault("offsets", {})[oid] = {"id": oid, "alignment": aid, "offset": float(v.get("offset", 0.0)), "widen": v.get("widen"), "points": pts}
+        return {"id": oid, "points": len(pts), "end": pts[-1]}
+
+    return _change(doc_id, "SITEALIGN", run)
+
+
+@router.post("/docs/{doc_id}/site/corridors/regions")
+def add_corridor_regions(doc_id: str, body: RoadBody) -> dict:
+    from app.site import roads as R
+
+    v = body.model_extra or {}
+
+    def run(St, d, h):
+        aid = str(v.get("alignment") or "")
+        al = _al(St, aid)
+        sid = str(v.get("surface") or "")
+        tin = S.tin_of(St, _surface(St, sid)) if (sid or St["surfaces"]) else None
+        c = R.corridor(al, list(v.get("regions") or []), tin, max(float(v.get("step", 5000.0)), 1000.0), float(v.get("crossfall", 2.5)), v.get("superelevation"))
+        cid = S.new_id(St, "CR")
+        St["corridors"][cid] = {"id": cid, "alignment": aid, "regions": v.get("regions"), "verts": np.round(c["verts"], 2).tolist(), "tris": c["tris"].tolist(),
+                                "sections": c["sections"], "volumes": c["volumes"]}
+        return {"id": cid, "triangles": len(c["tris"]), "sections": len(c["sections"]), "volumes": c["volumes"]}
+
+    return _change(doc_id, "SITECORR", run)
+
+
+@router.get("/docs/{doc_id}/site/corridors/{cid}/sections")
+def corridor_sections(doc_id: str, cid: str) -> dict:
+    def run(St, d, h):
+        c = St["corridors"].get(cid)
+        if c is None:
+            raise KeyError("No corridor %s." % cid)
+        return {"id": cid, "sections": c.get("sections") or [], "volumes": c.get("volumes")}
+
+    return _get(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/site/structures/{sid}/catchment")
+def structure_catchment(doc_id: str, sid: str, body: RoadBody) -> dict:
+    v = body.model_extra or {}
+
+    def run(St, d, h):
+        s = St["structures"].get(sid)
+        if s is None:
+            raise KeyError("No structure %s." % sid)
+        area, c = float(v.get("area_ha", 0.0)), float(v.get("c", 0.0))
+        if area < 0 or not 0 <= c <= 1:
+            raise T.SiteError("A catchment has an area of 0 or more hectares and a runoff coefficient from 0 to 1.")
+        s["catchment"] = {"area_ha": area, "c": c}
+        return s
+
+    return _change(doc_id, "SITENET", run)
+
+
+@router.post("/docs/{doc_id}/site/network/design")
+def network_design(doc_id: str, body: RoadBody) -> dict:
+    from app.site import roads as R
+
+    v = body.model_extra or {}
+    return _change(doc_id, "SITENET", lambda St, d, h: R.design_network(St, float(v.get("intensity", 50.0)), float(v.get("n", 0.013)), float(v.get("min_cover", 900.0)),
+                                                                          float(v.get("min_slope", 0.5)), float(v.get("vmin", 0.6)), float(v.get("vmax", 3.0)), str(v.get("network") or "")))
+
+
 @router.post("/docs/{doc_id}/site/pads")
 def add_pad(doc_id: str, body: Body) -> dict:
     return _change(doc_id, "SITEPAD", lambda St, d, h: S.add_pad(St, body.model_extra or {}))
