@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.48.0 · 2026-12-13
+
+Added
+
+- Alignments are checked against a design speed (radius, spiral length, grade), take station equations, and give offset alignments with widening.
+- Corridors by regions, each with its own assembly of lanes, shoulders, curbs, sidewalks, ditches and daylight slopes, with superelevation, cross sections and cut and fill volumes.
+- Drainage design: catchments on structures, flows by the rational method, pipes sized by Manning, inverts set for cover and crown matching, and the hydraulic grade line.
+
+Fixed
+
+- Selecting the site, concept or systems model no longer reports "The project has no model".
+
 ## 0.47.0 · 2026-12-13
 
 Added
