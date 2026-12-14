@@ -1,6 +1,7 @@
 import ast
 import math
 import operator
+import os
 import re
 
 import numpy as np
@@ -192,8 +193,8 @@ def formula(expr: str, names: dict) -> float:
 
 def annotate_pdf(R: dict, sid: str, target: str) -> dict:
     from pypdf import PdfReader, PdfWriter
-    from pypdf.annotations import FreeText, Line, PolyLine, Rectangle
-    from pypdf.generic import ArrayObject, FloatObject, NameObject
+    from pypdf.annotations import Ellipse, FreeText, Line, Link, Polygon, PolyLine, Rectangle
+    from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, TextStringObject
 
     st = S.get_set(R, sid)
     if P.kind_of(st["path"]) != "pdf":
@@ -215,26 +216,53 @@ def annotate_pdf(R: dict, sid: str, target: str) -> dict:
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         rect = (min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2)
         text = m.get("text") or ""
-        if m["kind"] in ("rect", "cloud", "highlight") and len(pts) >= 2:
+        kind = m["kind"]
+        if kind in ("rect", "cloud", "highlight", "image") and len(pts) >= 2:
             a = Rectangle(rect=rect)
-        elif m["kind"] in ("line", "arrow") and len(pts) >= 2:
+            if kind == "image":
+                text = text or "Image: %s" % os.path.basename(m.get("image") or "")
+        elif kind == "ellipse" and len(pts) >= 2:
+            a = Ellipse(rect=rect)
+        elif kind in ("polygon", "area") and len(pts) >= 3:
+            a = Polygon(vertices=pts)
+        elif kind in ("line", "arrow", "dimension") and len(pts) >= 2:
             a = Line(p1=pts[0], p2=pts[-1], rect=rect)
-        elif m["kind"] in ("text", "stamp", "callout"):
+            if kind in ("arrow", "dimension"):
+                a[NameObject("/LE")] = ArrayObject([NameObject("/OpenArrow" if kind == "dimension" else "/None"), NameObject("/OpenArrow")])
+        elif kind == "ink" and len(pts) >= 2:
+            a = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Ink"), NameObject("/Rect"): ArrayObject([FloatObject(v) for v in rect]),
+                                  NameObject("/InkList"): ArrayObject([ArrayObject([FloatObject(v) for p in pts for v in p])])})
+        elif kind == "link" and m.get("url"):
+            a = Link(rect=rect, url=m["url"])
+        elif kind in ("text", "stamp", "callout", "textbox"):
             x, y = pts[0]
-            w = max(60.0, 5.5 * len(text))
-            a = FreeText(text=text or m["kind"], rect=(x, y - 14, x + w, y + 4), font_size="10pt", border_color="%02x%02x%02x" % tuple(int(c * 255) for c in col))
+            if kind == "textbox" and len(pts) >= 2:
+                box = rect
+            else:
+                w = max(60.0, 5.5 * len(text))
+                box = (x, y - 14, x + w, y + 4)
+            a = FreeText(text=text or kind, rect=box, font_size="10pt", border_color="%02x%02x%02x" % tuple(int(c * 255) for c in col))
         elif len(pts) >= 2:
-            a = PolyLine(vertices=pts, rect=rect)
+            a = PolyLine(vertices=pts)
         else:
             continue
         a[NameObject("/C")] = ArrayObject([FloatObject(c) for c in col])
-        a[NameObject("/T")] = NameObject("/" + re.sub(r"[^A-Za-z0-9]", "_", m.get("author") or "formCAD"))
-        if text and m["kind"] not in ("text", "stamp", "callout"):
-            from pypdf.generic import TextStringObject
-
+        a[NameObject("/T")] = TextStringObject(m.get("author") or "formCAD")
+        if m.get("subject"):
+            a[NameObject("/Subj")] = TextStringObject(m["subject"])
+        if text and kind not in ("text", "stamp", "callout", "textbox"):
             a[NameObject("/Contents")] = TextStringObject(text)
-        writer.add_annotation(page_number=m["page"] - 1, annotation=a)
+        ref = getattr(writer.add_annotation(page_number=m["page"] - 1, annotation=a), "indirect_reference", None)
         n += 1
+        for r in (m.get("replies") or []) if ref is not None else []:
+            x0, y0 = rect[2], rect[3]
+            rep = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Text"), NameObject("/Rect"): ArrayObject([FloatObject(v) for v in (x0, y0 - 20, x0 + 20, y0)]),
+                                    NameObject("/Contents"): TextStringObject(r["text"]), NameObject("/T"): TextStringObject(r.get("author") or "formCAD"), NameObject("/IRT"): ref,
+                                    NameObject("/RT"): NameObject("/R"), NameObject("/Open"): BooleanObject(False)})
+            if r.get("status"):
+                rep[NameObject("/State")] = TextStringObject(r["status"])
+                rep[NameObject("/StateModel")] = TextStringObject("Review")
+            writer.add_annotation(page_number=m["page"] - 1, annotation=rep)
     with open(target, "wb") as fh:
         writer.write(fh)
     return {"path": target, "annotations": n}

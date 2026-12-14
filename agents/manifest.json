@@ -5,6 +5,7 @@
   "mcp": {
     "tools": [
       "bcf_add",
+      "bcf_edit",
       "bcf_list",
       "bim_open",
       "bim_query",
@@ -86,6 +87,7 @@
     ],
     "all_tools": [
       "bcf_add",
+      "bcf_edit",
       "bcf_list",
       "bim_open",
       "bim_query",
@@ -941,6 +943,7 @@
     ],
     "confined": [
       "bcf_add",
+      "bcf_edit",
       "bim_open",
       "bim_save",
       "bim_set_properties",

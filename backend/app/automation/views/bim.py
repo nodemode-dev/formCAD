@@ -63,8 +63,29 @@ def tools() -> list:
 
     def t_bcf_add(a):
         doc = _doc(a)
-        body = {k: a[k] for k in ("title", "description", "type", "status", "model", "selection", "comment") if k in a}
+        body = {k: a[k] for k in ("title", "description", "type", "status", "model", "selection", "comment", "priority", "labels", "due", "assigned", "stage", "links", "hidden", "colours", "clipping") if k in a}
         return _result(local.json_of("POST", _path(doc, "/bcf/topics"), body=body))
+
+    def t_bcf_edit(a):
+        doc = _doc(a)
+        what = str(a.get("what") or "")
+        vals = dict(a.get("values") or {})
+        g = str(vals.pop("guid", "") or "")
+        if what == "edit":
+            return _result(local.json_of("PATCH", _path(doc, "/bcf/topics/%s" % g), body=vals))
+        if what == "viewpoint":
+            return _result(local.json_of("POST", _path(doc, "/bcf/topics/%s/viewpoints" % g), body=vals))
+        if what == "delete":
+            return _result(local.json_of("DELETE", _path(doc, "/bcf/topics/%s" % g)))
+        if what in ("open", "save"):
+            return _result(local.json_of("POST", _path(doc, "/bcf/%s" % what), body={"path": str(vals.get("path") or ""), "version": str(vals.get("version") or "3.0")}))
+        if what == "server_projects":
+            return _result(local.json_of("POST", "/api/bim/bcf/server/projects", body={"url": str(vals.get("url") or ""), "token": str(vals.get("token") or "")}))
+        if what == "server_connect":
+            return _result(local.json_of("POST", _path(doc, "/bcf/server/connect"), body={"url": str(vals.get("url") or ""), "project": str(vals.get("project") or ""), "token": str(vals.get("token") or "")}))
+        if what in ("pull", "push", "disconnect"):
+            return _result(local.json_of("POST", _path(doc, "/bcf/server/%s" % what)))
+        raise OpError("what is edit, viewpoint, delete, open, save, server_projects, server_connect, pull, push or disconnect.")
 
     def t_build(a):
         doc = _doc(a)
@@ -177,10 +198,29 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "/punch", body=vals))
         if what == "punch_edit":
             return _result(local.json_of("PATCH", base + "/punch/%s" % str(vals.get("id") or ""), body=vals))
+        pick = {"path": str(vals.get("path") or ""), "filter": dict(vals.get("filter") or {}), "view": str(vals.get("view") or ""), "version": str(vals.get("version") or "3.0"), "title": str(vals.get("title") or "")}
         if what == "punch_export":
-            return _result(local.json_of("POST", base + "/punch/export", body={"path": str(vals.get("path") or "")}))
+            return _result(local.json_of("POST", base + "/punch/export", body=pick))
         if what == "punch_bcf":
-            return _result(local.json_of("POST", base + "/punch/bcf", body={"path": str(vals.get("path") or "")}))
+            return _result(local.json_of("POST", base + "/punch/bcf", body=pick))
+        if what == "punch_list":
+            from urllib.parse import urlencode
+
+            return _result(local.json_of("GET", base + "/punch?" + urlencode({k: str(v) for k, v in vals.items() if k in ("status", "priority", "assignee", "trade", "set", "due_before", "text", "view")})))
+        if what == "punch_view":
+            return _result(local.json_of("PUT", base + "/punch/views/%s" % str(vals.get("name") or ""), body=dict(vals.get("filter") or {})))
+        if what == "punch_issues":
+            return _result(local.json_of("POST", base + "/punch/issues", body={"filter": dict(vals.get("filter") or {}), "view": str(vals.get("view") or "")}))
+        if what == "mark_edit":
+            return _result(local.json_of("PATCH", base + "/marks/%s" % str(vals.get("id") or ""), body=vals))
+        if what == "marks":
+            from urllib.parse import urlencode
+
+            return _result(local.json_of("GET", base + "/marks?" + urlencode({k: str(v) for k, v in vals.items() if k in ("set", "page", "kind", "status", "author", "text")})))
+        if what == "relink":
+            return _result(local.json_of("POST", base + "/sets/%s/relink" % str(vals.get("set") or ""), body={"path": str(vals.get("path") or "")}))
+        if what == "toolset":
+            return _result(local.json_of("POST", "/api/review/toolsets/%s" % str(vals.get("action") or ""), body={"name": str(vals.get("name") or ""), "path": str(vals.get("path") or ""), "library": str(vals.get("library") or "")}))
         if what == "compare":
             return _result(local.json_of("POST", base + "/compare", body=vals))
         sid, pn = str(vals.get("set") or ""), int(vals.get("page") or 1)
@@ -198,7 +238,7 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "/sets/%s/pages/%d/verify-scale" % (sid, pn), body=vals))
         if what == "annotated":
             return _result(local.json_of("POST", base + "/sets/%s/annotated" % sid, body={"path": str(vals.get("path") or "")}))
-        raise OpError("what is list, add_set, find_sheet, index, search, binder, calibrate, scale_region, verify_scale, mark, annotated, punch, punch_edit, punch_export, punch_bcf or compare.")
+        raise OpError("what is list, add_set, find_sheet, relink, index, search, binder, calibrate, scale_region, verify_scale, mark, mark_edit, marks, annotated, toolset, punch, punch_edit, punch_list, punch_view, punch_export, punch_bcf, punch_issues or compare.")
 
     def t_takeoff(a):
         doc = _doc(a)
@@ -390,6 +430,9 @@ def tools() -> list:
         ("bcf_add", "Add a BCF topic to the project, optionally pointing at elements by GlobalId; it is saved with the project and written out with the BCF Save command. Example: {title:'Door clashes with duct', type:'Clash', model:'M1', selection:['2O2Fr$t4X7Zf8NOew3FLOH'], comment:'Found by the clash check.'}.",
          _obj({"title": {"type": "string"}, "description": {"type": "string"}, "type": {"type": "string", "enum": ["Issue", "Clash", "Request", "Remark", "Fault", "Inquiry"]}, "status": {"type": "string", "enum": ["Open", "In Progress", "Resolved", "Closed"]}, "model": model, "selection": {"type": "array", "items": {"type": "string"}}, "comment": {"type": "string"}, "document": DOC}, ["title"]),
          _ann("Add a BCF topic", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_bcf_add),
+        ("bcf_edit", "Change BCF topics and sync them. what 'edit' ({guid, status, title, description, priority, labels, due, assigned, stage, type, links, related, comment, reply_to}); 'viewpoint' ({guid, camera {position mm, direction, up, fov}, selection, hidden, isolate, colours {RRGGBB: [GlobalIds]}, clipping [{location, direction}], comment}); 'delete' ({guid}); 'open' and 'save' ({path .bcf, version 2.1|3.0}); 'server_projects' ({url, token}); 'server_connect' ({url, project, token}); 'pull'; 'push'; 'disconnect'. An access token is a secret: only use one the user gave you; it is stored in this computer's secret store, never in the project.",
+         _obj({"what": {"type": "string", "enum": ["edit", "viewpoint", "delete", "open", "save", "server_projects", "server_connect", "pull", "push", "disconnect"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+         _ann("Change and sync BCF topics", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=True), t_bcf_edit),
         ("building_add", "Author the project's own building model (BIM studio, Model area). what: 'storey' {name, height, elevation}; 'grid' {axis x|y, name, offset}; 'free_grid' {kind line {start, end} | arc {center, radius, a0, a1} | ray {center, angle, r0, r1}, name}; 'grid_move' {grid, and offset, p0/p1, center, radius, angle or a0/a1} moves a grid line and every element bound to it; 'grid_bind' {elements, grids [one or two names]}; 'storey_insert' {ref, where above|below, height} shifts the storeys over it; 'copy_to_storeys' {elements, storeys}; 'pushpull' {element, face top|bottom|start|end|left|right|edgeN, distance}; 'adopt_ifc' {model} turns an opened IFC model's walls, slabs, columns, beams, doors, windows and spaces into editable elements; 'element' one element record; 'elements' {elements:[records]} up to 2000; 'spaces' {storey} finds rooms enclosed by walls; 'mass' {programme:[{name, area m2}], storeys, at}; 'mass_to_building' with mass id; 'option' {set, name}. An element record has kind (wall, slab, roof, column, beam, stair, railing, curtain, door, window, space, mass, object, freeform), storey, and its own fields in mm: wall {start, end, thickness, height, external, layers}, slab or space {outline}, roof {outline, roof flat|single|hip, slope}, column {at or grid:[x,y]}, door or window {host wall id, at, width, height, sill}, object {definition table|cabinet|bed, at, params}. Example: {what:'element', values:{kind:'wall', storey:'L0', start:[0,0], end:[6000,0], thickness:200, external:true}}.",
          _obj({"what": {"type": "string", "enum": ["storey", "grid", "free_grid", "grid_move", "grid_bind", "storey_insert", "copy_to_storeys", "pushpull", "adopt_ifc", "element", "elements", "spaces", "mass", "mass_to_building", "option"]}, "values": {"type": "object"}, "mass": {"type": "string"}, "document": DOC}, ["what"]),
          _ann("Add to the building model", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_build),
@@ -412,8 +455,8 @@ def tools() -> list:
         ("building_data", "The building's data. what 'schedule' (values {kind door|window|space|wall|element}) lists rows; 'edit_cell' ({kind, id, key, value}) edits the model through the schedule and records history; 'export' ({kind, path .csv or .xlsx}); 'expression' ({id, name, formula}) adds a computed property from the element's numbers (width*height/1e6); 'value' ({id, prop, value}, prop 'Pset.Name' for a property set) sets a value with history; 'history' ({id}); 'apply_attributes' adds the shared attribute definitions to matching elements; 'cobie' ({path .xlsx}) writes a COBie workbook.",
          _obj({"what": {"type": "string", "enum": ["schedule", "edit_cell", "export", "expression", "value", "history", "apply_attributes", "cobie"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Read and edit building data", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_data),
-        ("review_edit", "Drawing review in the BIM project. 'index' ({set}) reads sheet numbers and titles from PDF page labels, bookmarks and title-block text; 'search' ({q, sets}) finds text across sets; 'binder' ({name, sets}) groups sets as one plan set; 'scale_region' ({set, page, box [[x,y],[x,y]], scale or points and distance}) gives part of a sheet its own scale; 'verify_scale' ({set, page, points, distance}); 'annotated' ({set, path .pdf}) writes the markups into a copy of the PDF as standard annotations. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|text|stamp|callout|highlight, set, page, pts, text, link {set, page} for callouts}); 'punch' ({title, status, assignee, due, set, page, at, photo, note}); 'punch_edit' ({id, status, ...}); 'punch_export' ({path .csv or .xlsx}); 'punch_bcf' ({path .bcf}); 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
-         _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "index", "search", "binder", "calibrate", "scale_region", "verify_scale", "mark", "annotated", "punch", "punch_edit", "punch_export", "punch_bcf", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("review_edit", "Drawing review in the BIM project. 'index' ({set}) reads sheet numbers and titles from PDF page labels, bookmarks and title-block text; 'search' ({q, sets}) finds text across sets; 'binder' ({name, sets}) groups sets as one plan set; 'scale_region' ({set, page, box [[x,y],[x,y]], scale or points and distance}) gives part of a sheet its own scale; 'verify_scale' ({set, page, points, distance}); 'annotated' ({set, path .pdf}) writes the markups into a copy of the PDF as standard annotations. Sheet coordinates are millimetres from the page's top-left corner. what 'add_set' ({path} of a PDF, DXF or DWG); 'find_sheet' ({set, label}); 'calibrate' ({set, page, points [[x,y],[x,y]], distance mm} or {scale}, all_pages); 'mark' ({kind cloud|line|arrow|rect|ellipse|polygon|polyline|ink|highlight|text|textbox|stamp|callout|dimension|area|image|link, set, page, pts, text, subject, link {set, page} for callouts, url for link, image path for image}); 'mark_edit' ({id, status Open|Accepted|Rejected|Completed|Cancelled, reply, text}); 'marks' ({set, page, kind, status, author, text}) lists; 'toolset' ({action save|use|delete|export|import|library, name, path, library own|shared}); 'relink' ({set, path}) points a set at your own copy of its file; 'punch' ({title, status, priority Low|Normal|High|Critical, trade, assignee, due, set, page, at, photos, model {model, guid, point}, note}); 'punch_edit' ({id, status, priority, photos, ...}); 'punch_list' ({status, priority, assignee, trade, text, view}); 'punch_view' ({name, filter}); 'punch_export' ({path .pdf, .csv or .xlsx, filter, view, title}); 'punch_bcf' ({path .bcf, version 2.1|3.0, filter}); 'punch_issues' ({filter, view}) adds or updates BCF topics in Issues; 'compare' ({a_set, a_page, b_set, b_page}) describes the differences in words; 'list'.",
+         _obj({"what": {"type": "string", "enum": ["list", "add_set", "find_sheet", "relink", "index", "search", "binder", "calibrate", "scale_region", "verify_scale", "mark", "mark_edit", "marks", "annotated", "toolset", "punch", "punch_edit", "punch_list", "punch_view", "punch_export", "punch_bcf", "punch_issues", "compare"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Review drawing sets", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_review),
         ("takeoff_edit", "Quantity takeoff in the BIM project. 'bid' ({overhead %, profit %, tax %}) totals the job by assembly. what 'item' ({kind length|area|count, name, set, page, pts in sheet mm, unit_cost, labour, waste %, mark, assembly, holes [[pts]] for an area's cut-outs, depth mm for a volume, slope % for a pitched surface, colour, formulas [{name, expr in q quantity, a area, p perimeter, d depth, unit, unit_cost, labour}]}); 'count' also takes any_rotation and scales [0.5 to 2]; 'edit' ({id, ...}); 'count' ({set, page, box [x0,y0,x1,y1] around one symbol, name}) counts that symbol on every page; 'model' replaces the model items with quantities from the building; 'export' ({path .csv or .xlsx}); 'list' returns items, quantities and the total. Calibrate a sheet with review_edit first.",
          _obj({"what": {"type": "string", "enum": ["list", "item", "edit", "count", "model", "export", "bid"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
