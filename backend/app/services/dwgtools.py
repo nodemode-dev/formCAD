@@ -8,7 +8,7 @@ from pathlib import Path
 
 from app.core import config
 from app.routers.events import hub
-from app.services import kernel
+from app.services import fetch, kernel
 
 TOOLS = ("dwg2dxf", "dxf2dwg")
 EXT = ".exe" if os.name == "nt" else ""
@@ -80,20 +80,13 @@ def run_install(rec: dict, release: str, target: str) -> None:
         work = Path(tempfile.mkdtemp(prefix=".partial-", dir=base))
         try:
             archive = work / "dwg.tar.gz"
-            import httpx
 
-            with httpx.stream("GET", str(rec["url"]).format(release=release, triple=target), follow_redirects=True, timeout=60.0) as response:
-                response.raise_for_status()
-                total = int(response.headers.get("content-length") or 0)
-                done = 0
-                with archive.open("wb") as handle:
-                    for chunk in response.iter_bytes(1 << 20):
-                        handle.write(chunk)
-                        done += len(chunk)
-                        if done > MAX_DOWNLOAD:
-                            raise OSError("the download is larger than the %d MB the DWG tools can be" % (MAX_DOWNLOAD >> 20))
-                        if total:
-                            _set("Downloading the DWG tools.", min(0.9, done / total * 0.9))
+            def progress(done: int, total: int) -> None:
+                if total:
+                    _set("Downloading the DWG tools.", min(0.9, done / total * 0.9))
+
+            fetch.download(str(rec["url"]).format(release=release, triple=target), archive, MAX_DOWNLOAD, progress,
+                           "the download is larger than the %d MB the DWG tools can be" % (MAX_DOWNLOAD >> 20), base / ".dwg.tar.gz.part")
             _set("Checking every file.", 0.92)
             unpacked = work / "unpacked"
             unpacked.mkdir()
