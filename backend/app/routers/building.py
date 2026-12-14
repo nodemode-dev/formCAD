@@ -316,6 +316,48 @@ def check(doc_id: str) -> dict:
     return read(doc_id, run)
 
 
+@router.get("/docs/{doc_id}/building/snap")
+def snap_features(doc_id: str, storey: str = "") -> dict:
+    def run(h, d):
+        pts, segs = [], []
+        for e in h["elements"].values():
+            if not M.visible(h, e) or (storey and e.get("storey") != storey):
+                continue
+            k = e["kind"]
+            if k in ("wall", "beam", "curtain") and e.get("start") and e.get("end"):
+                a, b = [float(v) for v in e["start"][:2]], [float(v) for v in e["end"][:2]]
+                pts += [{"at": a, "kind": "end", "id": e["id"]}, {"at": b, "kind": "end", "id": e["id"]}]
+                segs.append({"a": a, "b": b, "kind": k, "id": e["id"]})
+            elif k in ("slab", "space", "roof", "mass") and e.get("outline"):
+                ring = [[float(v) for v in p[:2]] for p in e["outline"]]
+                pts += [{"at": p, "kind": "corner", "id": e["id"]} for p in ring]
+                segs += [{"a": ring[i], "b": ring[(i + 1) % len(ring)], "kind": "edge", "id": e["id"]} for i in range(len(ring))]
+            elif k == "column" and e.get("at"):
+                pts.append({"at": [float(v) for v in e["at"][:2]], "kind": "column", "id": e["id"]})
+            elif k == "railing" and e.get("path"):
+                path = [[float(v) for v in p[:2]] for p in e["path"]]
+                pts += [{"at": p, "kind": "end", "id": e["id"]} for p in path]
+                segs += [{"a": path[i], "b": path[i + 1], "kind": "railing", "id": e["id"]} for i in range(len(path) - 1)]
+        lo_x = min([p["at"][0] for p in pts], default=-10000.0) - 5000.0
+        hi_x = max([p["at"][0] for p in pts], default=10000.0) + 5000.0
+        lo_y = min([p["at"][1] for p in pts], default=-10000.0) - 5000.0
+        hi_y = max([p["at"][1] for p in pts], default=10000.0) + 5000.0
+        xs, ys = [], []
+        for g in h.get("grids") or []:
+            if g.get("axis") == "x":
+                xs.append(float(g.get("offset", 0.0)))
+                segs.append({"a": [xs[-1], lo_y], "b": [xs[-1], hi_y], "kind": "grid", "id": g.get("name", "")})
+            elif g.get("axis") == "y":
+                ys.append(float(g.get("offset", 0.0)))
+                segs.append({"a": [lo_x, ys[-1]], "b": [hi_x, ys[-1]], "kind": "grid", "id": g.get("name", "")})
+            elif g.get("start") and g.get("end"):
+                segs.append({"a": [float(v) for v in g["start"][:2]], "b": [float(v) for v in g["end"][:2]], "kind": "grid", "id": g.get("name", "")})
+        pts += [{"at": [x, y], "kind": "grid", "id": ""} for x in xs for y in ys]
+        return {"points": pts[:20000], "segments": segs[:20000], "storey": storey}
+
+    return read(doc_id, run)
+
+
 def _vec3(v, what: str) -> list:
     if not isinstance(v, list) or len(v) != 3:
         raise BuildingError("A fly-through camera's %s is three numbers." % what)
