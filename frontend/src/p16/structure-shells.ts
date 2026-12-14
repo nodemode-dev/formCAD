@@ -4,6 +4,7 @@ import { docUrl, req, text } from '../u8/net';
 import { checkCtl, keyedList, numberCtl, reportBox, section, selectCtl } from './kit';
 import { bim, NATIVE, type Json } from './store';
 import { num, structureView } from './structure-view';
+import { unitLabel } from './structure-words';
 
 const FIELDS: [string, string][] = [
   ['', 'Off'], ['w', 'Deflection'], ['mx', 'Moment mx'], ['my', 'Moment my'], ['mxy', 'Twisting moment mxy'], ['nx', 'Membrane force nx'], ['ny', 'Membrane force ny'], ['nxy', 'Membrane shear nxy'],
@@ -64,7 +65,7 @@ export function shellResults(): { root: HTMLElement; load(r: Json | null, rid: s
       if (f === 'vm') q.set('top', face.get());
       const c = await req<Json>('GET', docUrl(bim.docId, `structure/shells/${encodeURIComponent(rid)}?${q.toString()}`));
       if (my !== seq) return;
-      const unit = String(c.unit ?? '');
+      const unit = unitLabel(String(c.unit ?? ''));
       structureView.showField({ field: f, label: t(LABEL[f] ?? f), unit, min: Number(c.min), max: Number(c.max), positions: (c.positions ?? []) as number[], indices: (c.indices ?? []) as number[], values: (c.values ?? []) as number[] });
       structureView.setHidden('shells', [NATIVE]);
       rep.set([`${t(LABEL[f] ?? f)}: ${t('min')} ${num(Number(c.min))} · ${t('max')} ${num(Number(c.max))}${unit ? ` ${unit}` : ''}`, t('The building is hidden while the colours show; pick Off to bring it back.')]);

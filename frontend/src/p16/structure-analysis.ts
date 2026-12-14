@@ -4,6 +4,7 @@ import { buffer, docUrl, text } from '../u8/net';
 import { checkCtl, numberCtl, reportBox, selectCtl } from './kit';
 import { bim, type Json } from './store';
 import { num, structureView } from './structure-view';
+import { secondMessage } from './structure-words';
 
 export const RESULTS_MODEL = 'A';
 
@@ -55,7 +56,7 @@ export function analysisKind(): { els: HTMLElement[]; after: HTMLElement[]; body
     if (s) {
       const amp = (s.amplification ?? {}) as Json;
       lines.push(`${s.iterations} ${t('iterations')}, ${s.converged ? t('converged') : t('not converged')}, ${t('amplification')} ${num(Number(amp.displacement ?? 1))} (${t('displacement')}), ${num(Number(amp.moment ?? 1))} (${t('moment')})`);
-      lines.push(s.message ? String(s.message) : t('Second order: equilibrium on the deformed frame.'));
+      lines.push(s.message ? secondMessage(String(s.message)) : t('Second order: equilibrium on the deformed frame.'));
     } else if (b) {
       const g = b.global_factor === null || b.global_factor === undefined ? null : Number(b.global_factor);
       lines.push(`${b.case}: ${factors.length} ${t('modes')}, ${t('lowest')} αcr ${num(Math.min(...factors))}`);

@@ -95,20 +95,20 @@ NDS_CT = {"T<=100F": (1.0, 1.0, 1.0, 1.0), "100F<T<=125F": (0.9, 0.8, 0.9, 0.7),
 OPTIONS = [
     {"key": "class", "label": "Strength class", "unit": "", "kind": "choice", "choices": list(EN_CLASSES), "default": "C24", "family": "EN"},
     {"key": "service", "label": "Service class", "unit": "", "kind": "choice", "choices": ["1", "2", "3"], "default": "1", "family": "EN"},
-    {"key": "duration", "label": "Load-duration class", "unit": "", "kind": "choice", "choices": list(KMOD), "default": "medium", "family": "EN"},
+    {"key": "duration", "label": "Load-duration class", "unit": "", "kind": "choice", "choices": list(KMOD), "choice_ids": list(KMOD), "default": "medium", "family": "EN"},
     {"key": "top_load", "label": "Load on the compression edge", "unit": "", "kind": "bool", "default": True, "family": "EN"},
     {"key": "limit_inst", "label": "Instantaneous deflection limit, span over", "unit": "", "kind": "number", "default": 300, "family": "EN"},
     {"key": "limit_fin", "label": "Final deflection limit, span over", "unit": "", "kind": "number", "default": 250, "family": "EN"},
     {"key": "grade", "label": "Species and grade", "unit": "", "kind": "choice", "choices": US_GRADES, "default": "DFL No.2", "family": "US"},
     {"key": "method", "label": "Design method", "unit": "", "kind": "choice", "choices": ["LRFD", "ASD"], "default": "LRFD", "family": "US"},
-    {"key": "load_time", "label": "Load duration (CD for ASD, time effect factor for LRFD)", "unit": "", "kind": "choice", "choices": list(NDS_TIME), "default": "occupancy", "family": "US"},
+    {"key": "load_time", "label": "Load duration (CD for ASD, time effect factor for LRFD)", "unit": "", "kind": "choice", "choices": list(NDS_TIME), "choice_ids": list(NDS_TIME), "default": "occupancy", "family": "US"},
     {"key": "wet", "label": "Wet service", "unit": "", "kind": "bool", "default": False, "family": "US"},
     {"key": "temperature", "label": "Sustained temperature", "unit": "", "kind": "choice", "choices": list(NDS_CT), "default": "T<=100F", "family": "US"},
     {"key": "repetitive", "label": "Repetitive member", "unit": "", "kind": "bool", "default": False, "family": "US"},
     {"key": "incised", "label": "Incised for preservative treatment", "unit": "", "kind": "bool", "default": False, "family": "US"},
     {"key": "limit_live", "label": "Short-term deflection limit, span over", "unit": "", "kind": "number", "default": 360, "family": "US"},
     {"key": "limit_total", "label": "Total deflection limit with creep, span over", "unit": "", "kind": "number", "default": 240, "family": "US"},
-    {"key": "type", "label": "Member type", "unit": "", "kind": "choice", "choices": ["auto", "solid", "glulam"], "default": "auto", "family": "both"},
+    {"key": "type", "label": "Member type", "unit": "", "kind": "choice", "choices": ["auto", "solid", "glulam"], "choice_ids": ["auto", "solid", "glulam"], "default": "auto", "family": "both"},
     {"key": "ky", "label": "Buckling length factor, strong axis", "unit": "", "kind": "number", "default": 1.0, "family": "both"},
     {"key": "kz", "label": "Buckling length factor, weak axis", "unit": "", "kind": "number", "default": 1.0, "family": "both"},
     {"key": "klt", "label": "Lateral torsional buckling length factor", "unit": "", "kind": "number", "default": 1.0, "family": "both"},
@@ -214,7 +214,7 @@ def _kc(lam_rel, beta):
 
 def _row(name, ratio, clause):
     r = float(ratio)
-    return {"name": name, "ratio": round(r, 3) if math.isfinite(r) else 99.0, "clause": clause}
+    return {"id": name, "name": name, "ratio": round(r, 3) if math.isfinite(r) else 99.0, "clause": clause}
 
 
 def _summary(m, F):
@@ -226,7 +226,7 @@ def _summary(m, F):
 
 def _finish(m, code, rows, extra, assumptions):
     gov = max(rows, key=lambda r: r["ratio"]) if rows else {"name": "none", "ratio": 0.0}
-    out = {"member": m["id"], "parent": m["parent"], "material": "timber", "code": code, "ratio": gov["ratio"], "ok": bool(gov["ratio"] <= 1.0), "governing": gov["name"],
+    out = {"member": m["id"], "parent": m["parent"], "material": "timber", "code": code, "ratio": gov["ratio"], "ok": bool(gov["ratio"] <= 1.0), "governing": gov["name"], "governing_id": gov.get("id", gov["name"]),
            "checks": rows, "assumptions": assumptions}
     out.update(extra)
     return out
