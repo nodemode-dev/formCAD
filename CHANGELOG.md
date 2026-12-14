@@ -2,6 +2,13 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.50.0 · 2026-12-13
+
+Added
+
+- Plan sets: sheet numbers and titles read from PDF page labels, bookmarks and title blocks; text search across sets; binders that group sets; markups saved into a copy of the PDF as standard annotations.
+- Takeoff: scale regions within a sheet and a check measurement; areas with cut-outs, volumes from a depth, slope factors; symbol counting in any rotation, mirrored and at other sizes; formulas that turn a measurement into materials and labour; a bid summary with overhead, profit and tax.
+
 ## 0.49.0 · 2026-12-13
 
 Added
