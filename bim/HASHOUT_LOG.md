@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW7 v0.47.0 native elements (bim_native.py, method `native`)
+
+Reads an open model as formCAD element parameters, never as meshes: storeys with elevations, walls from the Axis representation or the extents of their body profile, slabs and spaces from an extruded closed profile, columns and beams from rectangle, circle or I profiles, doors and windows through IfcRelFillsElement and IfcRelVoidsElement to their wall. Booleans are unwrapped to their first operand, so a clipped wall reads as its full extrusion. Lengths go through `calculate_unit_scale` to millimetres. Everything else is counted per class under `skipped`; the engine's `authoring.adopt` decides storeys and ids. Design notes in `backend/HASHOUT_LOG.md` v0.47.0.
+
 ## BW6 v0.43.0 services export
 
 - `services_ifc` writes a separate IFC4X3_ADD2 file in metres: duct and pipe segments, air handlers, fans, pumps, boilers, chillers, air terminals and tanks as meshes from the backend, contained in the IfcSite and assigned to one IfcDistributionSystem per system. Classes are checked against a fixed list. Linked into the federation, the file takes part in clash checks like any other model.
