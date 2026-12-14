@@ -181,6 +181,10 @@
 .rv-mark.is-link { cursor: pointer; }
 .rv-dash { stroke-dasharray: 1.2 0.8; }
 .bim-table tr.is-over td { color: var(--bim-clash); }
+.bim-table tr[data-sub="0"] { cursor: pointer; }
+.bim-table tr[data-sub="0"]:hover td { background: var(--bg-hover); }
+.bim-table tr.is-sub td { color: var(--text-secondary); }
+.bim-table tr.is-sub.is-over td { color: var(--bim-clash); }
 .bim-shot { height: 180px; overflow: hidden; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
 .bim-shot img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .steel-nc { height: 180px; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
