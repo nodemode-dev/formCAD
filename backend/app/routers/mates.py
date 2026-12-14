@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
-from app.mates import explode, interf, motion, ops, timing
+from app.mates import explode, interf, motion, ops, study, timing
 from app.mates import store as S
 from app.solid.work import SolidError
 
@@ -56,6 +56,18 @@ class SweepBody(BaseModel):
     fuzzy: Optional[float] = None
     max_step: Optional[float] = None
     ignore: Optional[list[list[str]]] = None
+
+
+class StudyBody(BaseModel):
+    drivers: list[dict[str, Any]]
+    duration: float = 1.0
+    steps: int = 50
+    track: Optional[list[dict[str, Any]]] = None
+    interference: bool = False
+    clearance: Optional[float] = None
+    ignore: Optional[list[list[str]]] = None
+    commit: bool = False
+    csv: str = ""
 
 
 class InterfereBody(BaseModel):
@@ -185,6 +197,31 @@ def solve_timing(doc_id: str, kind: str = "") -> dict:
 @router.post("/{doc_id}/mates/interference")
 def interference(doc_id: str, body: InterfereBody) -> dict:
     return _read(doc_id, lambda doc: interf.check(doc, body.clearance, body.fuzzy, body.min_volume, None, body.ignore))
+
+
+@router.post("/{doc_id}/mates/study")
+def motion_study(doc_id: str, body: StudyBody) -> dict:
+    drivers = [{**dv, "mate": _mate_key(str(dv.get("mate", "")))} for dv in body.drivers]
+
+    def run(doc):
+        res = study.run(doc, drivers, body.duration, body.steps, body.track, body.interference, body.clearance, body.ignore, body.commit)
+        if body.csv:
+            from app.cmd import barred
+            from app.core.outputs import OutputRefused, checked
+
+            try:
+                path = checked(body.csv, (".csv",), ".csv")
+            except OutputRefused as err:
+                raise ValueError(str(err))
+            why = barred.path_refusal(path)
+            if why:
+                raise HTTPException(403, why)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(study.to_csv(res))
+            res["csv"] = path
+        return res
+
+    return _edit(doc_id, "MOTIONSTUDY", run) if body.commit else _read(doc_id, run)
 
 
 @router.post("/{doc_id}/mates/interference/sweep")
