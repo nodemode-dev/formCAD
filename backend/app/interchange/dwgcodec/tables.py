@@ -131,8 +131,8 @@ def layer(c, r):
 @codes("STYLE")
 def style(c, r):
     _entry(c, r)
-    c.B(r, "vertical")
     c.B(r, "shapefile")
+    c.B(r, "vertical")
     c.BD(r, "fixed_height")
     c.BD(r, "width_factor")
     c.BD(r, "oblique")
