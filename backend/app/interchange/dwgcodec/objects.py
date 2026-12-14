@@ -998,10 +998,10 @@ def osnap_ref(c, r):
     _hlist(c, r, "nobjects", "objects", "h", 4)
     c.BL(r, "subent_type")
     c.BL(r, "gs_marker")
+    _count(c, r, "nxref", "BS", "xrefs")
+    _hlist(c, r, "nxref", "xrefs", "h", 4)
     c.BD(r, "geom_param")
     c.P3BD(r, "point")
-    _count(c, r, "nintersect", "BL", "intersect")
-    _hlist(c, r, "nintersect", "intersect", "h", 5)
     c.B(r, "has_last")
     if r["has_last"]:
         osnap_ref(c, c.item(r, "last", 0))
