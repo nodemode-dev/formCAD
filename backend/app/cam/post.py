@@ -10,9 +10,9 @@ from app.cam.limits import CamError
 from app.core import config
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-VARS = {"program", "date", "units", "units_code", "tool", "name", "h", "d", "rpm", "code", "f", "x", "y", "z", "a", "b", "c", "i", "j", "k", "r", "q", "p", "seconds", "text", "pos", "line", "slot", "n", "setup", "op"}
+VARS = {"program", "date", "units", "units_code", "tool", "name", "h", "d", "rpm", "code", "f", "x", "y", "z", "a", "b", "c", "i", "j", "k", "r", "q", "p", "seconds", "text", "pos", "line", "slot", "n", "setup", "op", "cx", "cy", "cz"}
 TEMPLATE_KEYS = ("header", "footer", "tool_change", "spindle_cw", "spindle_ccw", "spindle_off", "coolant_flood", "coolant_mist", "coolant_off", "rapid", "feed", "arc_cw", "arc_ccw", "dwell", "cycle_start", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_cancel", "wcs", "comp_left", "comp_right", "comp_off", "comment", "stop_optional", "stop_hard", "plane_xy", "plane_zx", "plane_yz", "setup_start", "op_start")
-LIST_KEYS = ("header", "footer", "tool_change", "setup_start", "op_start")
+LIST_KEYS = ("header", "footer", "tool_change", "setup_start", "op_start", "arc_cw", "arc_ccw", "spindle_cw", "spindle_ccw", "dwell")
 CAP_KEYS = {"arcs": bool, "helix": bool, "cycles": list, "cutter_comp": bool, "tool_length": bool, "tool_change": bool, "wcs": list, "rotary": bool, "planes": bool, "line_numbers": bool, "feed_modal": bool, "laser": bool}
 TOKEN = re.compile(r"\{([a-z_]+)\}")
 EXPANDERS: dict = {}
@@ -88,7 +88,14 @@ def validate(spec: dict) -> dict:
     adec = num.get("arc_decimals", 4)
     if not (isinstance(dec, int) and isinstance(adec, int) and 0 <= dec <= 6 and 0 <= adec <= 6):
         raise PostError("Decimals must be whole numbers from 0 to 6.")
-    out["number"] = {"decimals": dec, "arc_decimals": adec, "trim": bool(num.get("trim", True))}
+    prefix = num.get("prefix", "N")
+    if not isinstance(prefix, str) or not re.fullmatch(r"[A-Za-z]{0,2}", prefix):
+        raise PostError("A line number prefix is up to two letters.")
+    start = num.get("start", None)
+    if start is not None and not (isinstance(start, int) and 0 <= start <= 99999):
+        raise PostError("The first line number is a whole number from 0 to 99999.")
+    out["number"] = {"decimals": dec, "arc_decimals": adec, "trim": bool(num.get("trim", True)), "prefix": prefix, "start": start, "step": int(num.get("step", 0) or 0),
+                     "plus": bool(num.get("plus", False))}
     axes = {"x": "X", "y": "Y", "z": "Z", "a": "A", "b": "B", "c": "C"}
     axes.update(spec.get("axes") or {})
     for k, v in axes.items():
@@ -246,8 +253,10 @@ class Writer:
         self.last_f = None
         self.plane = "xy"
         self.in_cycle = False
-        self.n = 0
-        self.nstep = int(options.get("line_step", 10))
+        num = spec["number"]
+        self.nstep = int(options.get("line_step", num.get("step") or 10))
+        self.n = num["start"] - self.nstep if num.get("start") is not None else 0
+        self.prefix = num.get("prefix", "N")
         self.numbers = bool(options.get("line_numbers", self.caps["line_numbers"]))
         self.base = {"program": clean_text(str(options.get("program") or "FORMCAD"))[:60], "date": clean_text(str(options.get("date") or ""))[:40], "units": self.units, "units_code": spec["units_codes"][self.units]}
 
@@ -262,6 +271,8 @@ class Writer:
             s = s.rstrip("0").rstrip(".")
             if s in ("", "-"):
                 s = "0"
+        if self.spec["number"].get("plus") and not s.startswith("-"):
+            s = "+" + s
         return s
 
     def put(self, key: str, vars_=None, extra=None) -> None:
@@ -270,6 +281,8 @@ class Writer:
             return
         v = dict(self.base)
         v.update(vars_ or {})
+        if isinstance(v.get("f"), str):
+            v["f"] = v["f"].lstrip("+")
         for t in text if isinstance(text, list) else [text]:
             line = render(key, t, v)
             if line == "":
@@ -277,9 +290,9 @@ class Writer:
             self.emit(line)
 
     def emit(self, line: str) -> None:
-        if self.numbers and not line.startswith(("%", "(", ";")):
+        if self.numbers and (self.prefix == "" or not line.startswith(("%", "(", ";"))):
             self.n += self.nstep
-            line = "N%d %s" % (self.n, line)
+            line = "%s%d %s" % (self.prefix, self.n, line)
         self.lines.append(line)
 
     def pos_words(self, target: dict) -> str:
@@ -458,7 +471,7 @@ def generate(items: list, post_id: str, options=None) -> dict:
                 words = w.pos_words({"x": m[2], "y": m[3], "z": m[4]})
                 ia, ib = {"xy": (0, 1), "zx": (2, 0), "yz": (1, 2)}[plane]
                 offs = [m[5 + q] - pos[q] for q in range(3)]
-                vars_ = {"pos": words, "i": "", "j": "", "k": ""}
+                vars_ = {"pos": words, "i": "", "j": "", "k": "", "cx": w.fmt(m[5], True), "cy": w.fmt(m[6], True), "cz": w.fmt(m[7], True)}
                 for q, letter in enumerate("ijk"):
                     if q in (ia, ib):
                         vars_[letter] = w.fmt(offs[q], True)
