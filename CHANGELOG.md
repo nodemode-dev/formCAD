@@ -2,6 +2,15 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.47.0 · 2026-12-13
+
+Added
+
+- Skewed, arc and radial grid lines, with columns placed where any two meet; elements bound to grid lines follow when the grid moves.
+- Insert a storey above or below another (the storeys over it move up) and copy elements to other storeys, doors and windows with their walls.
+- Push and pull on building element faces: wall tops, ends and sides, slab, roof and space tops, bottoms and edges, column tops and beam ends.
+- Linked IFC models can be made editable: their storeys, walls, slabs, columns, beams, doors, windows and spaces become building elements that keep their IFC GlobalId.
+
 ## 0.46.0 · 2026-12-13
 
 Added
