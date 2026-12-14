@@ -1,4 +1,4 @@
-import { el, setText } from '../ui/dom';
+import { el, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
@@ -33,7 +33,59 @@ export function performPanel(): DockPanel {
       }), 'primary')), grep.el);
 
       const eb = section('Energy');
-      const epNote = note('');
+      const epRep = reportBox(2);
+      let epTool: Json | null = null;
+      let epTimer = 0;
+      let epWasInstalling = false;
+      const epPaint = (): void => {
+        const s = epTool;
+        const ep = (bim.perform?.energyplus ?? {}) as Json;
+        const found = s ? !!s.found : !!ep.path;
+        const version = String(s?.version ?? ep.version ?? '');
+        const path = String(s?.path ?? ep.path ?? '');
+        const old = found && ep.path && ep.supported === false;
+        if (s?.installing) {
+          const pct = Math.round(Math.max(0, Math.min(1, Number(s.progress ?? 0))) * 100);
+          epRep.set([`${t('Installing EnergyPlus')} · ${pct} %`, String(s.message ?? '')]);
+          setText(epBtn, `${t('Installing')} ${pct} %`);
+        } else if (found) {
+          epRep.set([`${s?.name ? String(s.name) : `EnergyPlus ${version}`}${old ? ` (${t('9.6 or newer needed')})` : ''}`, path], !!old);
+          setText(epBtn, t('Check again'));
+        } else {
+          const hint = s?.installable ? `${t('Install downloads it from the FormCAD release page and checks it')} (${s.size_mb} MB, ${s.licence}).` : t('Install it from its publisher, or set FORMCAD_ENERGYPLUS to its path, to run energy simulations here.');
+          epRep.set([t('EnergyPlus was not found; gbXML export works without it.'), s?.message ? String(s.message) : hint], !!s?.message);
+          setText(epBtn, s?.installable ? t('Install EnergyPlus') : t('Check again'));
+        }
+        epBtn.disabled = !!s?.installing;
+        setClass(epDrop, 'is-off', !(found && s?.own && !s.installing));
+        epDrop.disabled = !(found && s?.own) || !!s?.installing;
+      };
+      const epLoad = async (): Promise<void> => {
+        window.clearTimeout(epTimer);
+        try { epTool = await req<Json>('GET', '/api/interchange/energyplus'); } catch { epTool = null; }
+        epAfter();
+      };
+      const epAfter = (): void => {
+        const busy = !!epTool?.installing;
+        if (epWasInstalling && !busy) bim.schedule(0);
+        epWasInstalling = busy;
+        epPaint();
+        if (busy) epTimer = window.setTimeout(() => void epLoad(), 1000);
+      };
+      const epBtn = button('Check again', () => {
+        if (epTool && !epTool.found && epTool.installable && !epTool.installing) {
+          epBtn.disabled = true;
+          void req<Json>('POST', '/api/interchange/energyplus/install').then((r) => { epTool = r && typeof r === 'object' && 'found' in r ? r : { ...epTool, installing: true, progress: 0 }; epAfter(); })
+            .catch((e) => { epRep.set([text(e)], true); epBtn.disabled = false; });
+        } else void epLoad();
+      });
+      const epDrop = button('Remove', () => {
+        epDrop.disabled = true;
+        void req<Json>('DELETE', '/api/interchange/energyplus').then((r) => { epTool = r && typeof r === 'object' && 'found' in r ? r : epTool; bim.schedule(0); return epLoad(); })
+          .catch((e) => { epRep.set([text(e)], true); epDrop.disabled = false; });
+      });
+      setClass(epDrop, 'is-off', true);
+      void epLoad();
       const weather = selectCtl('Weather', []);
       const heat = numberCtl('Heating setpoint (°C)', 20);
       const cool = numberCtl('Cooling setpoint (°C)', 24);
@@ -51,7 +103,7 @@ export function performPanel(): DockPanel {
         erep.set([t('EnergyPlus is running; a small building takes seconds, a large one minutes.')]);
         void bim.docCall<Json>('POST', 'perform/energy', { weather: weather.get(), heating: heat.get() ?? 20, cooling: cool.get() ?? 24 }).finally(() => { running = false; runBtn.disabled = false; });
       }, 'primary');
-      eb.body.append(epNote.el, weather.el, buttons(button('Other weather file...', () => void pickPath('open', 'Pick a Weather File', '', EPW, 'Use').then((p) => {
+      eb.body.append(epRep.el, buttons(epBtn, epDrop), weather.el, buttons(button('Other weather file...', () => void pickPath('open', 'Pick a Weather File', '', EPW, 'Use').then((p) => {
         if (!p) return;
         const sel = weather.input as HTMLSelectElement;
         if (![...sel.options].some((o) => o.value === p)) sel.append(new Option(p.split(/[\\/]/).pop() ?? p, p));
@@ -123,7 +175,7 @@ export function performPanel(): DockPanel {
         if (document.activeElement !== lon.input) lon.set(Number(s.lon));
         if (document.activeElement !== post.input) post.set(String(s.postcode ?? ''));
         const ep = p.energyplus as Json;
-        epNote.set(ep.path ? `EnergyPlus ${ep.version}${ep.supported ? '' : ` (${t('9.6 or newer needed')})`}` : t('EnergyPlus was not found. Install it from its publisher, or set FORMCAD_ENERGYPLUS to its path, to run energy simulations here; gbXML export works without it.'));
+        epPaint();
         runBtn.disabled = running || !ep.path || !ep.supported;
         const files = [...((ep.weather ?? []) as string[]), ...(s.weather ? [String(s.weather)] : [])];
         const next = JSON.stringify(files);
