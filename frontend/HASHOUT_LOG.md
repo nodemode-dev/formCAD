@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Providers, the Assistant panel, the dock's new programs, the titlebar and Android save and share · v0.67.0 (ui/providers.ts, ui/settings-dialog.ts, agent-dock.ts, io/terminal-api.ts, ui/caption-buttons.ts, ui/shell-part1.ts, ui/native-menu.ts, ui/menu-spec.ts, io/android.ts, styles/agents.css)
+
+Providers (sprint contract C2): Preferences gains an Assistant section (provider, address for local and custom entries, model typed or picked from the provider's list, key stored through the engine, Add Custom Provider) and a dock panel, Assistant, that shows a short off note with a button to its settings until turned on. One listener set repaints rows in place from `GET /api/providers`. The panel asks with its own fetch and a five-minute limit, because `call` stops at 30 s and a model with several tool calls takes longer. Its strings and the new Preferences rows are English until the next translation pass.
+
+Dock (C3): the shared `dock/` module and the finder stay unchanged and hash-checked. The adapter adds `opencode` and `ollama` to its tabs and overrides the `grok` string and the two tour bodies through `strings`; their labels come from the engine's `label` field and their icons fall back to the terminal mark. Install commands for both are in the Window menu list.
+
+Titlebar (C4): `Custom Title Bar` (opt-in) became `Use the Desktop's Titlebar` (Linux only, opt-out), so Linux and Windows get the app's own titlebar by default and `CaptionButtons` turns decorations off; Preferences, Workspace, Window holds the same switch. `menusInWindow` and its command are removed, so macOS always uses the global menu bar and never draws `.cv-menubar`.
+
+Android: `io/android.ts` adds File, Save a Copy to the Device and Share, only when `FormcadAndroid` is present; the menu skips their ids elsewhere. Answers come back through `__formcadAndroidDone` by token.
+
 ## Android form factors and render tier · v0.67.0 (ui/platform.ts, main.ts, styles/shell.css, ui/file-dialogs.ts)
 
 `startPlatform()` runs before the first paint and does nothing unless the Android shell set `window.__FORM_PLATFORM__`. It toggles `cv-form-desktop`, `cv-form-tablet` or `cv-form-phone` (and `cv-form-keyboard`) on the root only when they change, and listens for `form-platform`. Tablet and phone raise the control tokens; phone also sets the dock width to zero and narrows the Preferences rail, so no container is rebuilt. `renderTier()` records WebGPU, WebGL2 or neither in `data-render`; the 3D view keeps three's WebGL2 renderer, and with neither the 2D canvas still draws. `onOpenPaths` sets `window.__formcadOpen` when `FormcadAndroid` is present, so files handed to the app open like files from the desktop shell.
