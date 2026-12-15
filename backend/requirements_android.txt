@@ -1,0 +1,26 @@
+fastapi==0.141.1   # the engine's HTTP framework; MIT
+starlette==1.10.0   # BSD-3-Clause
+pydantic==2.14.4   # MIT
+pydantic-core==2.50.5   # MIT; built for Android by setup/android_wheels.py
+annotated-types==0.8.0   # MIT
+typing-extensions==4.16.0   # PSF-2.0
+typing-inspection==0.4.5   # MIT
+anyio==4.16.0   # MIT
+uvicorn==0.53.0   # BSD-3-Clause; without the standard extras, whose native parts have no Android build
+h11==0.16.0   # MIT
+wsproto==1.2.0   # MIT; websockets for uvicorn on Android
+httpx==0.28.1   # BSD-3-Clause
+httpcore==1.0.9   # BSD-3-Clause
+idna==3.20   # BSD-3-Clause
+certifi==2026.11.20   # MPL-2.0, unmodified
+keyring==25.7.0   # MIT
+cryptography==42.0.8   # Apache-2.0 OR BSD-3-Clause; Chaquopy's Android build
+cffi==1.17.1   # MIT; Chaquopy's Android build
+ezdxf==1.4.5   # MIT; its pure Python wheel
+pyparsing==3.3.3   # MIT
+numpy==1.26.2   # BSD-3-Clause; the newest Chaquopy publishes for Python 3.13 on Android
+fonttools==4.68.0   # MIT
+pypdf==6.1.1   # BSD-3-Clause
+pypdfium2==5.15.2   # BSD-3-Clause OR Apache-2.0; PyPI's Android wheel
+blake3==1.0.11   # CC0-1.0 OR Apache-2.0; built for Android by setup/android_wheels.py
+ptyprocess==0.7.0   # ISC
