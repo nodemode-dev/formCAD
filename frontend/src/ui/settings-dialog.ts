@@ -127,7 +127,13 @@ export class SettingsDialog extends Dialog {
       g.append(...content);
       return g;
     };
-    const nt = (text: string): HTMLElement => { const n = el('<p class="cv-note"></p>'); setText(n, text); return n; };
+    const nt = (text: string): HTMLElement => {
+      const n = el('<p class="cv-note"></p>');
+      const paint = (): void => setText(n, t(text));
+      paint();
+      onLanguage(paint);
+      return n;
+    };
     const cols = (...content: HTMLElement[]): HTMLElement => { const c = el('<div class="cv-prefs-cols"></div>'); c.append(...content); return c; };
     const pages = el('<div class="cv-prefs-pages"></div>');
     const add = (name: string, ...groups: HTMLElement[]): void => {
