@@ -1,6 +1,6 @@
 [package]
 name = "formcad"
-version = "0.66.0"
+version = "0.67.0"
 description = "FormCAD desktop shell"
 authors = ["nodemode-ai"]
 license = "Apache-2.0"

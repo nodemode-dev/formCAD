@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.66.0" src="https://img.shields.io/badge/version-0.66.0-eef0f4?style=flat-square">
+  <img alt="version 0.67.0" src="https://img.shields.io/badge/version-0.67.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.66.0" src="https://img.shields.io/badge/status-Live%20--%20v0.66.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.67.0" src="https://img.shields.io/badge/status-Live%20--%20v0.67.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -133,7 +133,7 @@ All FormCAD builds are compiled and released from [FormCompiler](https://github.
 
 ## Android
 
-FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. The modeling kernel and mesher ship inside the APK (Android does not let apps run downloaded programs); the BIM worker, the DWG tools and EnergyPlus stay on the desktop, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. Build it with `setup/build_android <version>`; details in [android/README.md](android/README.md).
+FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. On Android FormCAD is a 2D drafting app: drafting, editing, annotation, blocks, layouts, DXF and plotting work, while the modeling kernel, the mesher, the BIM worker, the DWG tools and EnergyPlus stay on the desktop and say so, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. Build it with `setup/build_android <version>`; details in [android/README.md](android/README.md).
 
 ## Run it from source
 
