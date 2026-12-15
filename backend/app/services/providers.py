@@ -12,6 +12,14 @@ from app.services import secrets
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOKENS = 2048
 PLAIN_ID = re.compile(r"^[A-Za-z0-9-]{1,48}$")
+OPENCODE = "https://opencode.ai/inference"
+OPENCODE_PATHS = {"/models": OPENCODE + "/v1/models", "/messages": OPENCODE + "/anthropic/v1/messages"}
+
+
+def _url(p: dict, base: str, path: str) -> str:
+    if p.get("id") == "opencode-zen" and base.startswith(OPENCODE + "/") and path in OPENCODE_PATHS:
+        return OPENCODE_PATHS[path]
+    return base + path
 
 
 @dataclass(frozen=True)
@@ -23,7 +31,7 @@ class Preset:
 
 
 PRESETS = (
-    Preset("opencode-zen", "OpenCode Zen", "https://opencode.ai/zen/v1", False),
+    Preset("opencode-zen", "OpenCode", "https://opencode.ai/inference/openai/v1", False),
     Preset("opencode-go", "OpenCode Go", "https://opencode.ai/zen/go/v1", False),
     Preset("anthropic", "Anthropic", "https://api.anthropic.com/v1", False),
     Preset("openai", "OpenAI", "https://api.openai.com/v1", False),
@@ -157,7 +165,7 @@ def _request(p: dict, method: str, path: str, body: dict | None = None, timeout:
         else:
             headers["Authorization"] = f"Bearer {key}"
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+    req = urllib.request.Request(_url(p, base, path), data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             text = r.read().decode("utf-8", "replace")
