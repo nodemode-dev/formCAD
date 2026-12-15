@@ -4,11 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
-    <permission
-        android:name="ai.nodemode.form.permission.ENGINE"
-        android:protectionLevel="signature" />
-    <uses-permission android:name="ai.nodemode.form.permission.ENGINE" />
-
     <queries>
         <package android:name="com.termux" />
         <intent>
@@ -87,8 +82,7 @@
         <provider
             android:name=".EngineProvider"
             android:authorities="${applicationId}.engine"
-            android:exported="true"
-            android:readPermission="ai.nodemode.form.permission.ENGINE" />
+            android:exported="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -7,25 +7,27 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Binder
+import android.os.Process
 
 class EngineProvider : ContentProvider() {
     data class Engine(val pkg: String, val address: String, val key: String, val mcp: String)
 
     companion object {
-        const val PERMISSION = "ai.nodemode.form.permission.ENGINE"
         const val PATH = "engine"
         private val COLUMNS = arrayOf("address", "key", "mcp")
-
-        @Volatile
-        private var current: Array<String>? = null
+        private val lock = Any()
+        private var current: List<String>? = null
 
         fun publish(address: String, key: String, mcp: String = "") {
-            current = arrayOf(address, key, mcp)
+            synchronized(lock) { current = listOf(address, key, mcp) }
         }
 
-        fun withdraw() {
-            current = null
+        fun clear() {
+            synchronized(lock) { current = null }
         }
+
+        private fun snapshot(): List<String>? = synchronized(lock) { current }
 
         fun authority(pkg: String): String = "$pkg.engine"
 
@@ -38,17 +40,18 @@ class EngineProvider : ContentProvider() {
 
         fun installed(context: Context, pkg: String): Boolean = runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
 
-        fun holders(context: Context): List<String> = runCatching {
-            context.packageManager.getPackagesHoldingPermissions(arrayOf(PERMISSION), PackageManager.GET_PERMISSIONS).map { it.packageName }
-        }.getOrDefault(emptyList())
+        fun sameSigner(context: Context, pkg: String): Boolean =
+            context.packageManager.checkSignatures(context.packageName, pkg) == PackageManager.SIGNATURE_MATCH
     }
 
     override fun onCreate(): Boolean = true
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
         val rows = MatrixCursor(COLUMNS)
-        val row = current
-        if (uri.pathSegments == listOf(PATH) && row != null) rows.addRow(row)
+        val pm = context?.packageManager ?: return rows
+        if (pm.checkSignatures(Binder.getCallingUid(), Process.myUid()) != PackageManager.SIGNATURE_MATCH) return rows
+        val row = snapshot()
+        if (uri.pathSegments == listOf(PATH) && row != null) rows.addRow(row.toTypedArray())
         return rows
     }
 

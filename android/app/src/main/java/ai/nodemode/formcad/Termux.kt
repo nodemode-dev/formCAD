@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 object Termux {
@@ -60,7 +61,7 @@ object Termux {
 
     fun permitted(context: Context): Boolean = context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
-    private fun command(context: Context, script: String, background: Boolean): Intent = Intent(ACTION)
+    private fun command(script: String, background: Boolean): Intent = Intent(ACTION)
         .setClassName(PACKAGE, SERVICE)
         .putExtra(EXTRA_PATH, SHELL)
         .putExtra(EXTRA_ARGUMENTS, arrayOf("-lc", script))
@@ -68,18 +69,30 @@ object Termux {
         .putExtra(EXTRA_BACKGROUND, background)
 
     fun probe(context: Context, done: (State) -> Unit) {
+        val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
-        if (!installed(context)) return done(State(false, false, false, emptyList(), "Termux is not installed."))
-        if (!permitted(context)) return done(State(true, false, false, emptyList(), "This app may not run commands in Termux yet."))
-        val action = "${context.packageName}.TERMUX_RESULT.${serial.incrementAndGet()}"
-        var finished = false
+        if (!installed(app)) {
+            main.post { done(State(false, false, false, emptyList(), "Termux is not installed.")) }
+            return
+        }
+        if (!permitted(app)) {
+            main.post { done(State(true, false, false, emptyList(), "This app may not run commands in Termux yet.")) }
+            return
+        }
+        val id = serial.incrementAndGet()
+        val action = "${app.packageName}.TERMUX_RESULT.$id"
+        val finished = AtomicBoolean(false)
         lateinit var receiver: BroadcastReceiver
+        lateinit var reply: PendingIntent
+        lateinit var timeout: Runnable
         fun finish(state: State) {
-            if (finished) return
-            finished = true
-            runCatching { context.unregisterReceiver(receiver) }
+            if (!finished.compareAndSet(false, true)) return
+            main.removeCallbacks(timeout)
+            runCatching { app.unregisterReceiver(receiver) }
+            runCatching { reply.cancel() }
             main.post { done(state) }
         }
+        timeout = Runnable { finish(State(true, true, false, emptyList(), "Termux did not answer: allow-external-apps may not be set.")) }
         receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
                 val result = intent.getBundleExtra(RESULT)
@@ -93,21 +106,26 @@ object Termux {
                 finish(State(true, true, true, AGENTS.filter { it.program in names }, ""))
             }
         }
-        context.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
-        val reply = PendingIntent.getBroadcast(context, serial.get(), Intent(action).setPackage(context.packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        app.registerReceiver(receiver, IntentFilter(action), Context.RECEIVER_NOT_EXPORTED)
+        reply = PendingIntent.getBroadcast(app, id, Intent(action).setPackage(app.packageName), PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        main.postDelayed(timeout, PROBE_MS)
         val script = AGENTS.joinToString("; ") { "command -v ${it.program} >/dev/null 2>&1 && echo ${it.program}" } + "; true"
-        val sent = runCatching { context.startService(command(context, script, true).putExtra(EXTRA_PENDING, reply)) }
+        val sent = runCatching { app.startService(command(script, true).putExtra(EXTRA_PENDING, reply)) }
         if (sent.isFailure || sent.getOrNull() == null) {
             finish(State(true, true, false, emptyList(), "Termux refused the command: allow-external-apps is not set."))
-            return
         }
-        main.postDelayed({ finish(State(true, true, false, emptyList(), "Termux did not answer: allow-external-apps may not be set.")) }, PROBE_MS)
     }
+
+    private val KEY = Regex("[A-Z_][A-Z0-9_]*")
+
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     fun start(context: Context, id: String, environment: Map<String, String> = emptyMap()): Boolean {
         val agent = AGENTS.firstOrNull { it.id == id } ?: return false
-        if (!installed(context) || !permitted(context)) return false
-        val exports = environment.entries.joinToString("") { (k, v) -> "export $k=${JSONObject.quote(v)}; " }
-        return runCatching { context.startService(command(context, "${exports}exec ${agent.program}", false)) }.getOrNull() != null
+        val app = context.applicationContext
+        if (!installed(app) || !permitted(app)) return false
+        if (environment.keys.any { !KEY.matches(it) }) return false
+        val exports = environment.entries.joinToString("") { (k, v) -> "export $k=${quote(v)}; " }
+        return runCatching { app.startService(command("${exports}exec ${agent.program}", false)) }.getOrNull() != null
     }
 }

@@ -26,7 +26,7 @@ Chaquopy publishes numpy 1.26.2 for Python 3.13 and no scipy for it; pyclipper, 
 
 ## 5. Engine provider · v0.67.0 (EngineProvider.kt, Engine.whenReady, AndroidManifest)
 
-Contract C9: `EngineProvider.kt` and its manifest lines are the family's shared reference, copied unchanged but for the package line. `Engine.whenReady` publishes the address, window key and `/mcp` once the engine serves. The provider is read-guarded by the signature permission `ai.nodemode.form.permission.ENGINE`, so it answers only apps signed with the same release key.
+Contract C9: `EngineProvider.kt` and its manifest lines are the family's shared reference, copied unchanged but for the package line. `Engine.whenReady` publishes the address, window key and `/mcp` once the engine serves and calls `clear()` when it fails to start; the engine runs in the app's own process, so it cannot outlive or die apart from the provider. Following the shared CHANGES.md, the manifest declares no custom permission (two apps declaring the same one made the second install fail); the provider itself answers only callers signed with the same key.
 
 ## 4. Termux · v0.67.0 (Termux.kt, MainActivity.Bridge)
 
