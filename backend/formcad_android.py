@@ -61,7 +61,11 @@ class _MissingModule(types.ModuleType):
 
 class _Stand(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split(".", 1)[0] not in NOT_ON_ANDROID:
+        top = fullname.split(".", 1)[0]
+        if top not in NOT_ON_ANDROID:
+            return None
+        loaded = sys.modules.get(top)
+        if loaded is not None and not getattr(loaded, "__formcad_missing__", False):
             return None
         return importlib.machinery.ModuleSpec(fullname, self, is_package=True)
 
