@@ -32,6 +32,8 @@ class KernelError(RuntimeError):
 def triple() -> str:
     machine = platform.machine().lower()
     arm = machine in ("arm64", "aarch64")
+    if config.is_android():
+        return "aarch64-linux-android"
     if sys.platform == "darwin":
         return "aarch64-apple-darwin" if arm else "x86_64-apple-darwin"
     if sys.platform.startswith("win"):
@@ -347,6 +349,9 @@ def run_install(rec: dict, release: str, target: str) -> None:
 def start_install() -> dict:
     with _lock:
         if _install["installing"]:
+            return status()
+        if config.is_android():
+            _install["message"] = config.NOT_IN_APK.format(name="The modeling kernel")
             return status()
         rec = record()
         release = os.environ.get("FORMCAD_KERNEL_RELEASE", "").strip() or rec.get("release")

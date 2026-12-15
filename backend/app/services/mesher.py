@@ -216,6 +216,9 @@ def start_install() -> dict:
     with _lock:
         if _install["installing"]:
             return status()
+        if config.is_android():
+            _install["message"] = config.NOT_IN_APK.format(name="The mesher")
+            return status()
         rec = record()
         release = os.environ.get("FORMCAD_MESHER_RELEASE", "").strip() or rec.get("release")
         target = kernel.triple()
