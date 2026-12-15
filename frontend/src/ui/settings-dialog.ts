@@ -113,6 +113,7 @@ export class SettingsDialog extends Dialog {
   private wireRaf = 0;
   private syncRaf = 0;
   private spyMuted = 0;
+  private seek = -1;
   private wireD = '';
   private portY = -1;
 
@@ -748,9 +749,12 @@ export class SettingsDialog extends Dialog {
     const sec = this.sections.get(name);
     if (!sec) return;
     if (sec.classList.contains('is-folded')) this.foldSection(name);
-    const top = sec.getBoundingClientRect().top - this.pagesEl.getBoundingClientRect().top + this.pagesEl.scrollTop - 12;
-    this.spyMuted = performance.now() + 700;
-    this.pagesEl.scrollTo({ top, behavior });
+    const pages = this.pagesEl;
+    const want = sec.getBoundingClientRect().top - pages.getBoundingClientRect().top + pages.scrollTop - 12;
+    const top = Math.round(Math.max(0, Math.min(want, pages.scrollHeight - pages.clientHeight)));
+    this.seek = Math.abs(pages.scrollTop - top) > 1 ? top : -1;
+    this.spyMuted = this.seek >= 0 ? performance.now() + 1500 : 0;
+    pages.scrollTo({ top, behavior });
   }
 
   private foldSection(name: string): void {
@@ -769,6 +773,11 @@ export class SettingsDialog extends Dialog {
     this.spyRaf = requestAnimationFrame(() => {
       this.spyRaf = 0;
       const pages = this.pagesEl;
+      if (this.seek >= 0) {
+        if (Math.abs(pages.scrollTop - this.seek) > 1 && performance.now() < this.spyMuted) return;
+        this.seek = -1;
+        return;
+      }
       if (!pages.clientHeight || performance.now() < this.spyMuted) return;
       const edge = pages.getBoundingClientRect().top + 24;
       const names = Array.from(this.sections.keys());

@@ -1,12 +1,12 @@
 .cv-dialog.cv-prefs-dlg { position: relative; width: min(840px, calc(100vw - 280px)); height: min(86vh, 780px); margin-left: 240px; min-width: 0; }
-.cv-prefs-dlg .cv-dialog-body { padding: 0; overflow: hidden; contain: none; }
+.cv-prefs-dlg .cv-dialog-body { grid-template-rows: minmax(0, 1fr); align-content: stretch; min-height: 0; padding: 0; overflow: hidden; contain: none; }
 .cv-prefs-dlg .cv-dialog-head { display: flex; align-items: center; gap: var(--space-2); }
 .cv-prefs-dlg .cv-dialog-title { flex: 1 1 auto; font-size: var(--fs-14); }
 .cv-prefs-headicon { display: inline-flex; color: var(--text-secondary); }
-.cv-prefs { height: 100%; }
+.cv-prefs { height: 100%; min-height: 0; overflow: hidden; }
 .cv-prefs-pages { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; padding: var(--space-3) var(--space-4) var(--space-4); overflow-y: auto; scrollbar-gutter: stable; background: var(--bg-primary); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
 
-.cv-prefs-rail { position: absolute; top: 0; right: calc(100% + var(--space-7)); width: 232px; max-height: 100%; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-xl); box-shadow: var(--shadow-window); }
+.cv-prefs-rail { position: absolute; top: 0; right: calc(100% + var(--space-7)); width: 232px; max-height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-2); background: var(--bg-secondary); border: 1px solid var(--border-light); border-radius: var(--radius-xl); box-shadow: var(--shadow-window); }
 .cv-prefs-dlg.is-rail-collapsed .cv-prefs-rail { width: 76px; }
 .cv-prefs-nav { display: flex; flex-direction: column; gap: var(--space-1); min-height: 0; padding: 6px; overflow-y: auto; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); }
 .cv-prefs-dlg.is-rail-collapsed .cv-prefs-nav { align-items: center; }
@@ -19,7 +19,7 @@
 .cv-prefs-tablabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-prefs-dlg.is-rail-collapsed .cv-prefs-railtab { justify-content: center; width: 44px; height: 44px; padding: 0; }
 .cv-prefs-dlg.is-rail-collapsed .cv-prefs-tablabel { display: none; }
-.cv-prefs-fold { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 40px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); color: var(--text-secondary); cursor: pointer; }
+.cv-prefs-fold { position: relative; z-index: var(--z-selected); display: inline-flex; align-items: center; justify-content: center; flex: none; height: 40px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); color: var(--text-secondary); cursor: pointer; }
 .cv-prefs-fold:hover { background: var(--bg-hover); color: var(--text-primary); }
 .cv-prefs-fold .icon { transition: rotate 180ms ease; }
 .cv-prefs-dlg.is-rail-collapsed .cv-prefs-fold .icon { rotate: 180deg; }
