@@ -179,3 +179,10 @@ html[dir='rtl'] :is(.cv-stage, .cv-cmdline, .cv-cmd-pop, .ft-term) { direction: 
 .cv-toast.is-away { opacity: 0; }
 .cv-toast.is-error { border-color: var(--danger-fill); color: var(--danger-text); }
 
+:root.cv-form-tablet, :root.cv-form-phone { --ctl-sm: 32px; --ctl-md: 36px; --ctl: 40px; --ctl-lg: 44px; --ctl-xl: 48px; }
+:root.cv-form-phone .cv-app { --cv-dock-w: 0px; }
+:root.cv-form-phone .cv-main > .cv-dock { display: none; }
+:root.cv-form-phone .cv-dialog.cv-prefs-dlg { width: calc(100vw - 96px); margin-left: 76px; }
+:root.cv-form-phone .cv-prefs-dlg .cv-prefs-rail { width: 64px; }
+:root.cv-form-phone .cv-prefs-dlg .cv-prefs-tablabel { display: none; }
+

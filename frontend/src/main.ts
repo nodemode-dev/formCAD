@@ -35,6 +35,8 @@ import './render/register';
 import './agent-dock';
 import './agent-window';
 import './ui/desktop-entry';
+import { startPlatform } from './ui/platform';
 
+startPlatform();
 startScale();
 void startLanguage().finally(() => { startApp(); startPageTranslator(); });

@@ -65,6 +65,12 @@ export const pickExportPath =(suggested: string): Promise<string | null> => pick
 export const pickPlotPath = (suggested: string, output: string): Promise<string | null> => pickPath('save', 'Plot to File', suggested, [PLOT_KINDS[output] ?? PDF], 'Plot');
 
 export async function onOpenPaths(handler: (paths: string[]) => void): Promise<void> {
+  if ('FormcadAndroid' in window) {
+    (window as unknown as { __formcadOpen?: (paths: unknown) => void }).__formcadOpen = (paths) => {
+      if (Array.isArray(paths)) handler(paths.filter((p): p is string => typeof p === 'string'));
+    };
+    return;
+  }
   if (!native()) return;
   try {
     const { listen } = await import('@tauri-apps/api/event');
