@@ -75,7 +75,7 @@ const view = (): MenuItem[] => section('View', () => [
   S('Interface Theme', 'theme-system', 'theme-light', 'theme-dark'),
   S('Interface Size', 'ui-zoom-in', 'ui-zoom-out', 'ui-zoom-reset'),
   S('Accessibility', E('Show System Cursor', 'systemcursor'), S('Animation Effects', 'anim-system', 'anim-on', 'anim-off')),
-  SEP, 'custom-title-bar', 'menus-in-window',
+  SEP, 'desktop-title-bar',
 ]);
 
 const insert = (): MenuItem[] => section('Insert', () => [

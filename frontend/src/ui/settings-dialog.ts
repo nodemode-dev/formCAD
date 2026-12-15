@@ -14,6 +14,7 @@ import {
 import { dwgRows } from './output/dwg-prefs';
 import { agentRows } from './auto/agent-rows';
 import { providerRows } from './providers';
+import { onLinuxShell, usesDesktopTitleBar } from './caption-buttons';
 import { macroRows, mcpRows, pluginRows } from './auto/automation-prefs';
 import { pluginNodeRows } from '../graphx/plugin-nodes';
 import { sysvars } from './sysvar-store';
@@ -188,7 +189,8 @@ export class SettingsDialog extends Dialog {
         this.pToggle('Show side dock', 'showDock'),
         this.pSlider('Dock width', 'dockWidth', 240, 560, 4, DEFAULT_PREFS.dockWidth),
         buttonRow('Panel layout', 'Reset Panels', () => { deps.commands.run('dock-reset'); }, 'ghost').el),
-      grp('Command line', this.historyRow(), nt('F2 opens the full command history. Ctrl+9 shows or hides the command line; typing anywhere still reaches it.')));
+      grp('Command line', this.historyRow(), nt('F2 opens the full command history. Ctrl+9 shows or hides the command line; typing anywhere still reaches it.')),
+      this.titleBarGroup(grp, nt));
 
     add('Display',
       grp('Interface', this.themeModeRow(), this.animationRow(), this.scaleRow()),
@@ -442,6 +444,14 @@ export class SettingsDialog extends Dialog {
       this.scrollToSection(section, 'auto');
     }
     this.queueWire();
+  }
+
+  private titleBarGroup(grp: (label: string, ...content: HTMLElement[]) => HTMLElement, nt: (text: string) => HTMLElement): HTMLElement {
+    const row = toggleRow('Use the desktop\'s titlebar', (on) => { if (on !== usesDesktopTitleBar()) this.deps.commands.run('desktop-title-bar'); });
+    this.syncs.push(() => row.set(usesDesktopTitleBar()));
+    const group = grp('Window', row.el, nt('FormCAD draws its own titlebar with the menus in it. With this on, the desktop draws the titlebar and the menus sit in a row under it.'));
+    setHidden(group, !onLinuxShell());
+    return group;
   }
 
   private change(patch: Partial<Prefs>): void {

@@ -1,4 +1,4 @@
-import { q, setClass, setHidden, setTitle } from './dom';
+import { q, setClass, setHidden, setTitle, stored } from './dom';
 import { icon } from './icons';
 
 export const wantsCustomTitleBar = (): boolean => '__TAURI_INTERNALS__' in window && !/Mac/.test(navigator.platform);
@@ -7,7 +7,11 @@ export const wantsOverlayTitleBar = (): boolean => '__TAURI_INTERNALS__' in wind
 
 type Win = ReturnType<typeof import('@tauri-apps/api/window').getCurrentWindow>;
 
-export const CUSTOM_TITLE_BAR_KEY = 'formCAD.customTitleBar';
+export const DESKTOP_TITLE_BAR_KEY = 'formCAD.desktopTitleBar';
+
+export const onLinuxShell = (): boolean => '__TAURI_INTERNALS__' in window && /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent);
+
+export const usesDesktopTitleBar = (): boolean => onLinuxShell() && stored(DESKTOP_TITLE_BAR_KEY) === '1';
 
 export class CaptionButtons {
   private readonly box = document.createElement('div');

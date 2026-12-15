@@ -1,17 +1,17 @@
 import { onCapabilities, onShellMounted, type AppContext } from '../app';
 import { api, ApiError, type Capabilities, type CommandLineState } from '../io/api';
-import { CaptionButtons, CUSTOM_TITLE_BAR_KEY, wantsCustomTitleBar } from './caption-buttons';
+import { CaptionButtons, DESKTOP_TITLE_BAR_KEY, onLinuxShell, usesDesktopTitleBar } from './caption-buttons';
 import { commands, type Command } from './commands';
 import { docStore } from './doc-store';
 import { interceptCommand } from './dialogs/intercept';
 import { watchExitRequests } from './exit-guard';
-import { isMac, setClass, stored, store } from './dom';
+import { setClass, stored, store } from './dom';
 import { onOpenPaths } from './file-dialogs';
 import { HomeScreen, DropOverlay } from './home';
 import { showAbout, showCommandReference } from './info-dialogs';
 import { MenuBar, PopupMenu } from './menu';
 import { buildMenus, ENGINE_COMMANDS, RECENT_SLOTS, registerEngineCatalogue } from './menu-spec';
-import { MENUS_IN_WINDOW_KEY, menusInWindow, NativeMenus, textFieldFocused, wantsNativeMenus } from './native-menu';
+import { NativeMenus, textFieldFocused, wantsNativeMenus } from './native-menu';
 import { loadPrefs, updatePrefs } from './prefs';
 import { StatusBar } from './status';
 import { DRAFT_TOGGLES, sysvars } from './sysvar-store';
@@ -130,8 +130,7 @@ function registerCommands(): void {
     { id: 'about', label: 'About FormCAD', icon: 'info', group: 'Help', run: () => showAbout(caps?.version ?? null) },
     { id: 'jobs', label: 'Jobs', icon: 'viewList', group: 'Window', checked: () => !!status?.jobsOpen, run: () => status?.toggleJobs() },
     { id: 'install-kernel', label: 'Install Kernel...', icon: 'kernel', group: 'Model', enabled: () => !!caps && !caps.kernel.available, run: () => status?.installKernel() },
-    { id: 'custom-title-bar', label: 'Custom Title Bar', group: 'View', enabled: wantsCustomTitleBar, checked: () => stored(CUSTOM_TITLE_BAR_KEY) === '1', run: () => { store(CUSTOM_TITLE_BAR_KEY, stored(CUSTOM_TITLE_BAR_KEY) === '1' ? '0' : '1'); captions?.sync(); } },
-    { id: 'menus-in-window', label: 'Menus in Window', group: 'View', enabled: () => '__TAURI_INTERNALS__' in window && isMac, checked: menusInWindow, run: () => { const keep = !menusInWindow(); store(MENUS_IN_WINDOW_KEY, keep ? '1' : '0'); toast(keep ? 'The menus stay in the window from the next start.' : 'The menus go to the menu bar from the next start.'); } },
+    { id: 'desktop-title-bar', label: 'Use the Desktop\'s Titlebar', group: 'View', enabled: onLinuxShell, checked: usesDesktopTitleBar, run: () => { store(DESKTOP_TITLE_BAR_KEY, usesDesktopTitleBar() ? '0' : '1'); captions?.sync(); } },
     { id: 'theme-system', label: 'Use System Setting', group: 'View', checked: () => loadPrefs().themeMode === 'system', run: () => { updatePrefs({ themeMode: 'system' }); const p = loadPrefs(); setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? p.themeDark : p.themeLight); } },
     { id: 'theme-light', label: 'Light', group: 'View', checked: () => loadPrefs().themeMode === 'fixed' && !!THEMES[readChoice().theme]?.light, run: () => { const p = updatePrefs({ themeMode: 'fixed' }); setTheme(p.themeLight); } },
     { id: 'theme-dark', label: 'Dark', group: 'View', checked: () => loadPrefs().themeMode === 'fixed' && !THEMES[readChoice().theme]?.light, run: () => { const p = updatePrefs({ themeMode: 'fixed' }); setTheme(p.themeDark); } },
@@ -208,7 +207,7 @@ function mount(ctx: AppContext): void {
   });
   hosts.root.dataset.workspace = tools.currentId();
   setClass(hosts.root, 'is-workspace-locked', stored(WORKSPACE_LOCK_KEY) === '1');
-  captions = new CaptionButtons(hosts.titlebar, () => stored(CUSTOM_TITLE_BAR_KEY) === '1');
+  captions = new CaptionButtons(hosts.titlebar, () => !usesDesktopTitleBar());
 
   const tabMenu = new PopupMenu(commands, null, true);
   tabMenu.setItems(['new', 'open', '-', 'save', 'save-as', 'save-all', '-', 'close', 'close-others', '-', 'copy-path']);
