@@ -9,13 +9,20 @@ import time
 from pathlib import Path
 
 from app.core import config, guard
-from app.services import agent_lookup, terminal
+from app.services import agent_lookup, providers, terminal
 
 CONTRACT = "2.3.1"
-KINDS = ("claude", "codex", "cursor", "antigravity", "grok")
-OWN_FOLDER = ("antigravity", "grok")
+KINDS = ("claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama")
+OWN_FOLDER = ("antigravity", "grok", "opencode")
 OVERRIDES = {"claude": ("FORMCAD_CLAUDE_BIN",), "codex": ("FORMCAD_CODEX_BIN",), "cursor": ("FORMCAD_CURSOR_BIN",), "antigravity": ("FORMCAD_ANTIGRAVITY_BIN",),
-             "grok": ("FORMCAD_GROK_BIN",)}
+             "grok": ("FORMCAD_GROK_BIN",), "opencode": ("FORMCAD_OPENCODE_BIN",), "ollama": ("FORMCAD_OLLAMA_BIN",)}
+agent_lookup.register("grok", "Grok Build", **{k: v for k, v in agent_lookup.PROGRAMS["grok"].items() if k != "title"})
+agent_lookup.register("opencode", "OpenCode", ("opencode",), setting="opencodeBin", install="curl -fsSL https://opencode.ai/install | bash",
+                      install_windows="npm install -g opencode-ai", home=(".opencode/bin",), windows=("roaming:npm",))
+agent_lookup.register("ollama", "Ollama", ("ollama",), setting="ollamaBin", install="curl -fsSL https://ollama.com/install.sh | sh",
+                      install_windows="irm https://ollama.com/install.ps1 | iex", windows=("local:Programs/Ollama",))
+OPENCODE_FILE = "opencode.json"
+NOTE_FILE = "FORMCAD.md"
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 CACHE_SECONDS = 60.0
@@ -75,9 +82,14 @@ def report(fresh: bool = False) -> dict:
         found = located(kind, fresh)
         install = agent_lookup.install(kind)
         signed = _signed_in(found.path) if kind == "claude" and found.state == "runs" and found.path else None
-        out[kind] = agent_lookup.answer(found, install, "") | {"signedIn": signed, "install": install, "title": found.title}
+        out[kind] = agent_lookup.answer(found, install, "") | {"signedIn": signed, "install": install, "title": found.title, "label": found.title}
         if found.state != "runs":
             out[kind]["note"] = out[kind]["said"]
+    ollama = out.get("ollama")
+    if ollama and not ollama.get("installed"):
+        server = providers.find(providers.stored()[0], "ollama")
+        if server and providers.answers(server):
+            ollama["note"] = ollama["said"] = f"An Ollama server answers at {server['base_url']}; choose Ollama in Preferences, Assistant to use its models."
     _cache.update(at=time.time(), value=out)
     return out
 
@@ -151,12 +163,38 @@ def remove_grok(folder: Path, token: str) -> None:
         return
 
 
+def write_opencode(folder: Path, port: int, token: str) -> None:
+    entry = {"type": "remote", "url": mcp_url(port), "headers": {HEADER: "{env:" + TOKEN_VAR + "}"}, "enabled": True}
+    _write_private(folder / OPENCODE_FILE, {"$schema": "https://opencode.ai/config.json", "mcp": {SERVER: entry}, "instructions": [NOTE_FILE]})
+    (folder / NOTE_FILE).write_text(NOTE + "\n", encoding="utf-8")
+
+
+def remove_opencode(folder: Path, token: str) -> None:
+    for name in (OPENCODE_FILE, NOTE_FILE):
+        try:
+            (folder / name).unlink()
+        except OSError:
+            pass
+
+
 def write_own(kind: str, folder: Path, port: int, token: str) -> None:
-    (write_grok if kind == "grok" else write_antigravity)(folder, port, token)
+    {"grok": write_grok, "opencode": write_opencode}.get(kind, write_antigravity)(folder, port, token)
 
 
 def remove_own(kind: str, folder: Path, token: str) -> None:
-    (remove_grok if kind == "grok" else remove_antigravity)(folder, token)
+    {"grok": remove_grok, "opencode": remove_opencode}.get(kind, remove_antigravity)(folder, token)
+
+
+def ollama_model(path: str) -> str | None:
+    chosen = (providers.find(providers.stored()[0], "ollama") or {}).get("model")
+    if chosen:
+        return chosen
+    try:
+        out = agent_lookup.run([path, "list"], child_env(path), CHECK_WAIT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    rows = [line.split()[0] for line in (out.stdout or "").splitlines()[1:] if line.strip()]
+    return rows[0] if rows else None
 
 
 def write_cursor(folder: Path) -> None:
@@ -253,6 +291,9 @@ def codex_args(port: int, bare: bool = False) -> list[str]:
 def program_argv(kind: str, path: str, port: int, prompt: str | None, resume: str | None, token: str, folder: Path) -> tuple[list[str], str | None]:
     if kind == "claude":
         return claude_launch(path, port, prompt, resume, token, folder)
+    if kind == "ollama":
+        model = ollama_model(path)
+        return agent_lookup.start_argv([path, "run", model] if model else [path, "list"]), None
     if kind != "codex":
         return agent_lookup.start_argv([path]), None
     try:
