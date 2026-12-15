@@ -53,7 +53,7 @@ export function performPanel(): DockPanel {
           setText(epBtn, t('Check again'));
         } else {
           const hint = s?.installable ? `${t('Install downloads it from the FormCAD release page and checks it')} (${s.size_mb} MB, ${s.licence}).` : t('Install it from its publisher, or set FORMCAD_ENERGYPLUS to its path, to run energy simulations here.');
-          epRep.set([t('EnergyPlus was not found; gbXML export works without it.'), s?.message ? String(s.message) : hint], !!s?.message);
+          epRep.set([t('EnergyPlus was not found; gbXML export works without it.'), s?.message ? t(String(s.message)) : hint], !!s?.message);
           setText(epBtn, s?.installable ? t('Install EnergyPlus') : t('Check again'));
         }
         epBtn.disabled = !!s?.installing;
