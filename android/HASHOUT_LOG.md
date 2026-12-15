@@ -24,6 +24,10 @@ Android stops an app targeting API 29 or newer from executing files in its writa
 
 Chaquopy publishes numpy 1.26.2 for Python 3.13 and no scipy for it; pyclipper, manifold3d, uharfbuzz, fast-simplification and mujoco have no Android wheels. Thirty-odd engine modules import them at the top, so a meta-path finder at the end of `sys.meta_path` stands in for those packages only when they are absent: imports succeed, and the first call raises `NotOnAndroid`, which the app answers with 501 and "Not available on Android". `available(name)` tells real packages from stand-ins.
 
+## 5. Engine provider · v0.67.0 (EngineProvider.kt, Engine.whenReady, AndroidManifest)
+
+Contract C9: `EngineProvider.kt` and its manifest lines are the family's shared reference, copied unchanged but for the package line. `Engine.whenReady` publishes the address, window key and `/mcp` once the engine serves. The provider is read-guarded by the signature permission `ai.nodemode.form.permission.ENGINE`, so it answers only apps signed with the same release key.
+
 ## 4. Termux · v0.67.0 (Termux.kt, MainActivity.Bridge)
 
 `Termux.kt` is the family's one shared file, copied unchanged but for its package line; the bridge only forwards `termuxAllow`, `termuxCheck` and `termuxRun` to it.
