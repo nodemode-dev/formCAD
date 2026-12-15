@@ -40,6 +40,8 @@ Run these from the repository root, in this order, and stop at the first failure
 
 A missing kernel or mesher venv is a warning, not a failure: the app still runs its 2D features, and `./formCAD install-kernel` and `./formCAD install-mesher` add the workers.
 
+Android: `setup/build_android <version>` builds `release-dist/formCAD-<version>-android-arm64.apk` (Chaquopy engine, WebView window, kernel and mesher fetched at build time into `jniLibs`). To check the engine's Android start without a device, run `backend/formcad_android.py`'s `start(home, dist, "", "")` with `FORMCAD_PLATFORM=android` in a venv without scipy, scikit-fem, pyclipper, manifold3d, uharfbuzz, fast-simplification and mujoco; the routes still mount and those features answer 501. Read `android/README.md` and `android/HASHOUT_LOG.md` before editing `android/`.
+
 ## Hard stops
 
 These come from `CLAUDE.md` and are checked by the owner's audits. Read `sub-skills/laws-and-logs/SUB-SKILL.md` for the reasoning.

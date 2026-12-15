@@ -47,6 +47,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 - Feature parameters go at top level (for example `depth1`, `thickness`) or in `params`; scanned names in tool schemas are hints.
 - Refusals are by design (folders, barred commands, size caps lower for agents). Report them; do not hunt for a way around.
 - Units follow the document template; state them in every plan.
+- On Android (an agent in Termux reaching the app's engine), an answer of 501 with "Not available on Android" means the feature needs a desktop program or package (BIM, DWG tools, EnergyPlus, scipy-based studies). Report it; do not retry.
 
 ## Scripts and reference
 
