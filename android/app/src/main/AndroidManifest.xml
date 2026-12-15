@@ -4,8 +4,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
+    <permission
+        android:name="ai.nodemode.form.permission.ENGINE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="ai.nodemode.form.permission.ENGINE" />
+
     <queries>
         <package android:name="com.termux" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -74,6 +83,12 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".EngineProvider"
+            android:authorities="${applicationId}.engine"
+            android:exported="true"
+            android:readPermission="ai.nodemode.form.permission.ENGINE" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
