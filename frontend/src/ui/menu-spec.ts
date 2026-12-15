@@ -45,7 +45,7 @@ const recentItems = (count: () => number): MenuItem[] => {
 const file = (recentCount: () => number): MenuItem[] => section('File', () => [
   'new', E('New from Template...', 'newfromtemplate'), 'open',
   { label: 'Open Recent', items: recentItems(recentCount) },
-  SEP, 'close', 'close-all', SEP, 'save', 'save-as',
+  SEP, 'close', 'close-all', SEP, 'save', 'save-as', 'android-save-copy', 'android-share',
   S('Default Save Format', E('DXF', 'defaultsaveformat', 'dxf'), E('DWG', 'defaultsaveformat', 'dwg'), SEP,
     E('Version 2018', 'defaultsaveformat', '2018'), E('Version 2013', 'defaultsaveformat', '2013'), E('Version 2010', 'defaultsaveformat', '2010'),
     E('Version 2007', 'defaultsaveformat', '2007'), E('Version 2004', 'defaultsaveformat', '2004'), E('Version 2000', 'defaultsaveformat', '2000')),

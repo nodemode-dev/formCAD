@@ -36,6 +36,7 @@ import './agent-dock';
 import './agent-window';
 import './ui/desktop-entry';
 import { startPlatform } from './ui/platform';
+import './io/android';
 
 startPlatform();
 startScale();
