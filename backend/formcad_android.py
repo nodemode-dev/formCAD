@@ -105,20 +105,12 @@ def _environment(home: str, dist: str, notices: str, port: int) -> Path:
     return data
 
 
-def _workers(native: str) -> None:
-    for env, name in (("FORMCAD_KERNEL", "libformcad_kernel.so"), ("FORMCAD_MESHER", "libformcad_mesher.so")):
-        program = Path(native) / name if native else None
-        if program is not None and program.is_file():
-            os.environ[env] = str(program)
-
-
 def start(home: str, dist: str, notices: str, native: str = "") -> str:
     if _HELD.get("address"):
         return _HELD["address"]
     here = Path(__file__).resolve().parent
     port = _free_port()
     data = _environment(home, dist or str(here / "formcad_dist"), notices or str(here / "THIRD-PARTY-NOTICES.txt"), port)
-    _workers(native)
     _stand_in()
 
     import uvicorn

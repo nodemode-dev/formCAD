@@ -115,7 +115,6 @@ def is_android() -> bool:
 
 
 DESKTOP_ONLY = "{name} runs on the desktop only and is not available on Android."
-NOT_IN_APK = "{name} comes inside the Android app and is not in this build. Android does not let an app run programs it downloads."
 
 
 def cors_origins() -> list[str]:

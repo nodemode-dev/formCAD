@@ -10,14 +10,14 @@ FormCAD on Android tablets, Samsung DeX, Chromebooks and other large-screen Andr
 | Window | `frontend/dist`, served by the engine and shown in an Android WebView. |
 | Keys | The engine hands its window key and session token to the app, which gives them only to pages from the engine's own address (a document-start script limited to that origin). |
 | Shell | `app/src/main/java/ai/nodemode/formcad/`: `MainActivity` (the WebView, opening files, and the `save` and `share` bridge behind File, Save a Copy to the Device and Share), `Engine` (starts Python once per process), `Files`, and `Termux` (the family's shared Termux bridge, copied unchanged but for its package line). |
-| Workers | The modeling kernel (OCCT) and the mesher come from formai-binaries with the triple `aarch64-linux-android`, fetched when the APK is built and packed as `jniLibs/arm64-v8a/libformcad_kernel.so` and `libformcad_mesher.so`. Android does not let an app run programs it downloads, so they are never fetched on the device. |
+| Workers | None. The modeling kernel (OCCT), the mesher and the BIM worker are frozen Python programs that cannot run on Android, and the DWG tools are GPL programs that Form APKs do not carry; on Android each says it runs on the desktop only. |
 | Packages | `backend/requirements_android.txt`: numpy, cryptography and cffi from Chaquopy's index, pypdfium2 from PyPI, pydantic-core and blake3 built by `setup/android_wheels.py`, the rest pure Python. |
 
 ## What works and what does not
 
-- 2D drafting, editing, DXF, the drawing database, the command line, Preferences and every panel that needs only the engine.
-- 3D modeling and meshing when the APK carries the Android kernel and mesher (from the first formai-binaries release that has them).
-- Not available on Android: the BIM worker, the DWG tools, EnergyPlus and the agent dock's terminals (desktop programs), and features that need scipy, scikit-fem, pyclipper, manifold3d, uharfbuzz, fast-simplification or mujoco, which have no Android build for Python 3.13. Each says "Not available on Android" instead of failing.
+- Works: 2D drafting and editing, dimensions, text, hatches, blocks, layers, layouts, DXF open and save, the native `.fcad` file, plotting, the command line, Preferences, the Assistant panel and every panel that needs only the engine.
+- Desktop only: the modeling kernel (parametric parts, solids, surfaces, STEP and IGES), the mesher (meshing and the simulation studies), the BIM worker, the DWG tools and EnergyPlus. Their install buttons and commands say so instead of downloading.
+- Not available on Android: the agent dock's terminals, and features that need scipy, scikit-fem, pyclipper, manifold3d, uharfbuzz, fast-simplification or mujoco, which have no Android build for Python 3.13. Each says "Not available on Android" instead of failing.
 - Rendering: the 3D view uses WebGL2. The window records whether the device offers WebGPU, WebGL2 or neither (`data-render` on the page); with neither, the 2D drawing canvas still works.
 
 ## Layouts
@@ -34,7 +34,7 @@ Claude Code, Codex, OpenCode and Grok Build run inside [Termux](https://termux.d
 setup/build_android 0.67.0
 ```
 
-It needs Java 17, the Android SDK (`ANDROID_SDK_ROOT`), Node 22, Python 3.13 as `python3.13` and Rust with the `aarch64-linux-android` target; it installs NDK 28.2 unless `NDK_HOME` names one. It stops when formai-binaries has no `aarch64-linux-android` kernel or mesher yet, unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`. The result is `release-dist/formCAD-<version>-android-arm64.apk`, signed with the family's release key when `FORMAI_ANDROID_KEYSTORE`, `FORMAI_ANDROID_KEYSTORE_PASSWORD`, `FORMAI_ANDROID_KEY_ALIAS` and `FORMAI_ANDROID_KEY_PASSWORD` are set, and with Android's debug key otherwise.
+It needs Java 17, the Android SDK (`ANDROID_SDK_ROOT`), Node 22, Python 3.13 as `python3.13` and Rust with the `aarch64-linux-android` target; it installs NDK 28.2 unless `NDK_HOME` names one. It fetches no programs from formai-binaries. The result is `release-dist/formCAD-<version>-android-arm64.apk`, signed with the family's release key when `FORMAI_ANDROID_KEYSTORE`, `FORMAI_ANDROID_KEYSTORE_PASSWORD`, `FORMAI_ANDROID_KEY_ALIAS` and `FORMAI_ANDROID_KEY_PASSWORD` are set, and with Android's debug key otherwise.
 
 ## Requirements
 

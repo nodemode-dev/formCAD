@@ -16,9 +16,9 @@ staged/                                 written by setup/build_android, never co
 
 Copied from FormPDF's Android shell per sprint contract C5, changing only names, the engine entry and file types. The engine hands back three lines (address, window key, session token) because FormCAD's page also needs `__FORMCAD_TOKEN`: in key-on-stdout mode the engine withholds the token's meta tag. Incoming files are copied to `files/FormCAD/Inbox` keeping their extension and opened through `window.__formcadOpen`, which `onOpenPaths` sets when `FormcadAndroid` is present. PDF printing is not carried over.
 
-## 2. Workers inside the APK · v0.67.0 (setup/android_binaries.py, app/build.gradle.kts, Engine.whenReady)
+## 2. No workers on Android · v0.67.0 (app/build.gradle.kts, backend/app/services/kernel.py, mesher.py, bim.py, dwgtools.py)
 
-Android stops an app targeting API 29 or newer from executing files in its writable storage, so the desktop's download-on-first-use cannot run a worker. The kernel and mesher are fetched at build time, checked against their records and named `lib<name>.so` so the installer places them in `nativeLibraryDir`, which is executable; `extractNativeLibs` and legacy packaging keep them as files. `formcad_android.start` sets `FORMCAD_KERNEL` and `FORMCAD_MESHER` to them, which the engine already honours, so the engine needs no Android branch to start them. Their install buttons explain instead of downloading.
+Android stops an app targeting API 29 or newer from executing files in its writable storage, so the desktop's download-on-first-use cannot run a worker there. A first version fetched the kernel and mesher into `jniLibs` at build time; the orchestrator then decided formai-binaries will not ship Android builds of the kernel, mesher or BIM worker (frozen Python programs that cannot run on Android) and that GPL DWG tools are not bundled in Form APKs, so that fetch step and `setup/android_binaries.py` were removed and none of the four is probed or installed on Android: each says it runs on the desktop only. `extractNativeLibs`, legacy packaging and the `staged/jniLibs` source folder stay, empty, for any program the shell carries later; `Engine` still passes `nativeLibraryDir` to `formcad_android.start` for the same reason.
 
 ## 3. Packages with no Android build · v0.67.0 (backend/formcad_android.py _Stand, NotOnAndroid)
 

@@ -61,14 +61,14 @@ def status() -> dict:
             "version": found.get("version"),
             "path": found.get("path"),
             "own": own is not None,
-            "installable": published and own is None and not _install["installing"],
+            "installable": published and own is None and not _install["installing"] and not config.is_android(),
             "release": own["release"] if own else rec.get("release"),
             "size_mb": size_mb(rec, target) if published else None,
             "licence": LICENCE if rec else "",
             "name": "EnergyPlus version %s" % (own["release"] if own else rec.get("release") or "").split("-")[0],
             "installing": _install["installing"],
             "progress": _install["progress"],
-            "message": _install["message"],
+            "message": _install["message"] or (config.DESKTOP_ONLY.format(name="EnergyPlus") if config.is_android() else ""),
         }
 
 
@@ -126,6 +126,9 @@ def run_install(rec: dict, release: str, target: str) -> None:
 def start_install() -> dict:
     with _lock:
         if _install["installing"]:
+            return status()
+        if config.is_android():
+            _install["message"] = config.DESKTOP_ONLY.format(name="EnergyPlus")
             return status()
         rec = record()
         release = str(rec.get("release") or "")

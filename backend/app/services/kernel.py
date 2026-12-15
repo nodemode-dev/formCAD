@@ -195,9 +195,9 @@ def probe(force: bool = False) -> dict | None:
         _drop()
         if not force and _failed_at and time.monotonic() - _failed_at < RETRY_AFTER:
             return None
-        _found = resolve()
+        _found = None if config.is_android() else resolve()
         if _found is None:
-            _message = "No kernel is installed."
+            _message = config.DESKTOP_ONLY.format(name="The modeling kernel") if config.is_android() else "No kernel is installed."
             _failed_at = time.monotonic()
             return None
         worker = None
@@ -351,7 +351,7 @@ def start_install() -> dict:
         if _install["installing"]:
             return status()
         if config.is_android():
-            _install["message"] = config.NOT_IN_APK.format(name="The modeling kernel")
+            _install["message"] = config.DESKTOP_ONLY.format(name="The modeling kernel")
             return status()
         rec = record()
         release = os.environ.get("FORMCAD_KERNEL_RELEASE", "").strip() or rec.get("release")

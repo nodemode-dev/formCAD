@@ -56,9 +56,7 @@ mkdir -p "$STAGE/wheels" "$STAGE/python"
 "$STAGE/venv/bin/python" -m pip install -q maturin==1.16.0
 "$STAGE/venv/bin/python" setup/android_wheels.py --ndk "$NDK_HOME" --out "$STAGE/wheels"
 
-say "3 of 5: the engine, the window and the workers, staged for Chaquopy and jniLibs"
-rm -rf "$STAGE/jniLibs"
-"$STAGE/venv/bin/python" setup/android_binaries.py --out "$STAGE/jniLibs/arm64-v8a" --licences "$STAGE/python/licences"
+say "3 of 5: the engine and the window, staged for Chaquopy"
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' --exclude='tests' -cf - app formcad_android.py | tar -C "$STAGE/python" -xf -
 mkdir -p "$STAGE/python/formcad_dist"
 tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formcad_dist" -xf -
