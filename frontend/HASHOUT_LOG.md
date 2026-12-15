@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Preferences in every language (issue #49) · v0.67.0 (ui/i18n/keys.ts, ui/i18n/tables/*.d.ts, ui/settings-dialog.ts, ui/auto/agent-rows.ts, ui/output/dwg-prefs.ts, setup/i18n.py)
+
+Every table already held every key; the English in the #49 screenshot came from strings that were never keys. Preferences was walked in Chrome (text, `title`, `aria-label`, `placeholder` and `option` of every section) and the 166 strings missing from the key list are rows 2254 to 2419, translated in all 27 full tables (es-MX and fr-CA inherit). Left out on purpose: language names (shown in their own language), colour hex values, DXF and DWG, the MCP address, the engine's token error, and the `<label> value` aria labels, which are composed in `panels/controls.ts` and are not keys. Part d now spans rows 1573 to 3099 in `setup/i18n.py`, so new rows go on the end of the d files and the loaders and the language test keep their four parts. The page translator skips text over 200 characters, so a long note built in English stayed English after a language change; the Preferences note helper, the agent rows' notes and the DWG tools note now paint through `t()` and repaint on `onLanguage`.
+
+Still English elsewhere: about 1,000 strings that panels pass to `t()` are not keys yet (Studies, BIM, sheet metal, machining, vault, graph and others). They need rows in all 27 tables at once, because `setup/i18n.py check` fails any table missing a row.
+
 ## Preferences sections and the rail's collapse button (issue #49) · v0.67.0 (ui/settings-dialog.ts, styles/settings.css)
 
 Cause: `.cv-dialog-body` is a grid with `align-content: start` and implicit `auto` rows, so `.cv-prefs` and `.cv-prefs-pages` (`height: 100%`) took the height of their content (about 9,000 px in Chrome) instead of the body's. The pages never scrolled; the body clipped them. A click on a section marked its tab, then `scrollTo` had nothing to scroll, so General stayed on screen. The Preferences body now has one `minmax(0, 1fr)` row, which gives the pages a real height and a scrollbar. While a click scrolls to a section, the scroll spy waits until the scroll reaches the target (or 1.5 s pass), so the highlight does not walk through the sections in between; a section too near the end to reach the top keeps the highlight it was given.
