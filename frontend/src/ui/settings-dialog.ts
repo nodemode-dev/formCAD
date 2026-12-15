@@ -13,6 +13,7 @@ import {
 } from './prefs';
 import { dwgRows } from './output/dwg-prefs';
 import { agentRows } from './auto/agent-rows';
+import { providerRows } from './providers';
 import { macroRows, mcpRows, pluginRows } from './auto/automation-prefs';
 import { pluginNodeRows } from '../graphx/plugin-nodes';
 import { sysvars } from './sysvar-store';
@@ -44,13 +45,14 @@ export const PREF_SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['performance', 'Performance', 'Performance'],
   ['plugins', 'Plugins', 'Plugins'],
   ['agents', 'Agents', 'Agents'],
+  ['assistant', 'Assistant', 'Assistant'],
 ];
 
 const RAIL_ICONS: Record<string, string> = {
   'General': 'pfGeneral', 'Interface': 'pfInterface', 'Workspace': 'pfWorkspace', 'Display': 'pfDisplay', 'Drafting': 'pfDrafting',
   'Selection': 'pfSelection', 'Snaps and Tracking': 'pfSnaps', 'Units and Precision': 'pfUnits', 'Open and Save': 'pfFile',
   'Plot and Publish': 'pfPlot', 'User Preferences': 'pfLanguage', 'Profiles': 'pfHistory', 'Modeling': 'pfModeling', 'Graph': 'pfGraph',
-  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents',
+  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat',
 };
 
 type VarValue = number | string | number[];
@@ -372,6 +374,8 @@ export class SettingsDialog extends Dialog {
       grp('Permissions', ...agentRows((fn) => this.syncs.push(fn))),
       grp('Outside agents', address.el, tokenFile.el, nt('An outside agent connects to the address above and sends the token from the file in the X-FormCAD-Token header. The token changes every time the engine starts.'), nt('The control port, when it is switched on with a control-port option, is trusted completely: anything that can read its token file on this computer acts as you, with no limits on files or settings. Leave it off unless a program you wrote needs it.')),
       grp('Connect Claude Code', ...mcpRows((fn) => this.syncs.push(fn))));
+
+    add('Assistant', grp('Language model provider', ...providerRows()));
 
     this.body.appendChild(el('<div class="cv-prefs"></div>'));
     q(this.body, '.cv-prefs').append(pages);

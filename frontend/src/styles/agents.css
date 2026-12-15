@@ -47,3 +47,12 @@
 @media (prefers-reduced-motion: reduce) {
   .aa-filter { transition: none; }
 }
+
+.cv-assistant-off, .cv-assistant { display: flex; flex-direction: column; gap: var(--space-2); }
+.cv-assistant-off[hidden], .cv-assistant[hidden] { display: none; }
+.cv-assistant-log { display: flex; flex-direction: column; gap: var(--space-1); min-height: 120px; max-height: 320px; overflow-y: auto; }
+.cv-assistant-line { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius); font-size: var(--fs-12); white-space: pre-wrap; }
+.cv-assistant-line.is-you { align-self: flex-end; background: var(--accent-soft); color: var(--text-primary); }
+.cv-assistant-line.is-model { background: var(--surface-1); color: var(--text-secondary); }
+.cv-assistant-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: end; }
+.cv-assistant-ask textarea { resize: vertical; min-height: var(--ctl-xl); }

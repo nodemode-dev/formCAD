@@ -109,6 +109,7 @@ ROUTERS = [
     ("app.routers.automation", "/api/automation"),
     ("app.routers.agents", "/api/automation"),
     ("app.routers.terminal", "/api"),
+    ("app.routers.assistant", "/api"),
     ("app.demos.router", "/api/demos"),
     ("app.routers.mcp", ""),
 ]
