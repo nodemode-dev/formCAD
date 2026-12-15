@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Android form factors and render tier · v0.67.0 (ui/platform.ts, main.ts, styles/shell.css, ui/file-dialogs.ts)
+
+`startPlatform()` runs before the first paint and does nothing unless the Android shell set `window.__FORM_PLATFORM__`. It toggles `cv-form-desktop`, `cv-form-tablet` or `cv-form-phone` (and `cv-form-keyboard`) on the root only when they change, and listens for `form-platform`. Tablet and phone raise the control tokens; phone also sets the dock width to zero and narrows the Preferences rail, so no container is rebuilt. `renderTier()` records WebGPU, WebGL2 or neither in `data-render`; the 3D view keeps three's WebGL2 renderer, and with neither the 2D canvas still draws. `onOpenPaths` sets `window.__formcadOpen` when `FormcadAndroid` is present, so files handed to the app open like files from the desktop shell.
+
 ## Preferences in every language (issue #49) · v0.67.0 (ui/i18n/keys.ts, ui/i18n/tables/*.d.ts, ui/settings-dialog.ts, ui/auto/agent-rows.ts, ui/output/dwg-prefs.ts, setup/i18n.py)
 
 Every table already held every key; the English in the #49 screenshot came from strings that were never keys. Preferences was walked in Chrome (text, `title`, `aria-label`, `placeholder` and `option` of every section) and the 166 strings missing from the key list are rows 2254 to 2419, translated in all 27 full tables (es-MX and fr-CA inherit). Left out on purpose: language names (shown in their own language), colour hex values, DXF and DWG, the MCP address, the engine's token error, and the `<label> value` aria labels, which are composed in `panels/controls.ts` and are not keys. Part d now spans rows 1573 to 3099 in `setup/i18n.py`, so new rows go on the end of the d files and the loaders and the language test keep their four parts. The page translator skips text over 200 characters, so a long note built in English stayed English after a language change; the Preferences note helper, the agent rows' notes and the DWG tools note now paint through `t()` and repaint on `onLanguage`.
