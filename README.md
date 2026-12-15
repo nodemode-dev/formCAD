@@ -131,6 +131,10 @@ Nothing else is sent. The engine listens on 127.0.0.1 only.
 
 All FormCAD builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
+## Android
+
+FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. The modeling kernel and mesher ship inside the APK (Android does not let apps run downloaded programs); the BIM worker, the DWG tools and EnergyPlus stay on the desktop, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. Build it with `setup/build_android <version>`; details in [android/README.md](android/README.md).
+
 ## Run it from source
 
 Prefer it in your browser, or want to contribute? Run the web UI straight from this repo.
