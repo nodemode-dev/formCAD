@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Asenna OpenCode",
   2455: "Asenna Ollama",
   2456: "EnergyPlus toimii vain työpöytäsovelluksessa eikä ole käytettävissä Androidissa.",
+  2457: "Kopiot",
+  2458: "Lisää tulostuspalvelin",
+  2459: "Lisättiin tulostuspalvelin",
+  2460: "Piirrosta lähetetään tulostimelle",
 };
 export default T;

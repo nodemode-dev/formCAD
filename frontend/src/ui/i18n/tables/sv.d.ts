@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Installera OpenCode",
   2455: "Installera Ollama",
   2456: "EnergyPlus körs bara på datorn och finns inte på Android.",
+  2457: "Exemplar",
+  2458: "Lägg till utskriftsserver",
+  2459: "Utskriftsservern har lagts till",
+  2460: "Skickar plotten till skrivaren",
 };
 export default T;

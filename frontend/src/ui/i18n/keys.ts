@@ -2456,4 +2456,8 @@ export const KEYS: readonly string[] = [
   "Install OpenCode",
   "Install Ollama",
   "EnergyPlus runs on the desktop only and is not available on Android.",
+  "Copies",
+  "Add Print Server",
+  "Added the print server",
+  "Sending the plot to the printer",
 ];

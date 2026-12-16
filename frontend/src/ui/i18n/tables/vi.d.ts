@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Cài đặt OpenCode",
   2455: "Cài đặt Ollama",
   2456: "EnergyPlus chỉ chạy trên máy tính và không có trên Android.",
+  2457: "Số bản",
+  2458: "Thêm máy chủ in",
+  2459: "Đã thêm máy chủ in",
+  2460: "Đang gửi bản vẽ tới máy in",
 };
 export default T;

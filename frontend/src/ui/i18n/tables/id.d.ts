@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Pasang OpenCode",
   2455: "Pasang Ollama",
   2456: "EnergyPlus hanya berjalan di desktop dan tidak tersedia di Android.",
+  2457: "Salinan",
+  2458: "Tambahkan Server Cetak",
+  2459: "Server cetak ditambahkan",
+  2460: "Mengirim plot ke printer",
 };
 export default T;
