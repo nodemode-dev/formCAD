@@ -1,13 +1,8 @@
 import type { Commands } from './commands';
-import { stored } from './dom';
 import { t } from './i18n';
 import { itemsOf, type MenuDef, type MenuItem as MenuSpec } from './menu';
 
-export const MENUS_IN_WINDOW_KEY = 'formCAD.menusInWindow';
-
-export const menusInWindow = (): boolean => stored(MENUS_IN_WINDOW_KEY) === '1';
-
-export const wantsNativeMenus = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform) && !menusInWindow();
+export const wantsNativeMenus = (): boolean => '__TAURI_INTERNALS__' in window && /Mac/.test(navigator.platform);
 
 export function accelerator(combo: string | undefined): string | null {
   if (!combo) return null;

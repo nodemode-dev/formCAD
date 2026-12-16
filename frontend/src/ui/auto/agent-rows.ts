@@ -2,7 +2,7 @@ import { ApiError } from '../../io/api';
 import { agentsApi, type AgentsChoice, type AgentsPatch, type AgentsState } from '../../io/api-agents';
 import { events } from '../../io/events';
 import { el, q, setChecked, setHidden, setText } from '../dom';
-import { t } from '../i18n';
+import { onLanguage, t } from '../i18n';
 import { selectRow } from '../panels/controls';
 import { enable, segRow } from '../panels/pref-rows';
 
@@ -17,7 +17,9 @@ const UNREACHABLE = 'The FormCAD engine is not reachable, so this setting cannot
 
 function note(text: string, cls = ''): HTMLElement {
   const n = el(`<p class="cv-note ${cls}"></p>`);
-  setText(n, t(text));
+  const paint = (): void => setText(n, t(text));
+  paint();
+  onLanguage(paint);
   return n;
 }
 

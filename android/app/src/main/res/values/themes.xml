@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="formcad_background">#111111</color>
+
+    <style name="Theme.Formcad" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/formcad_background</item>
+        <item name="android:statusBarColor">@color/formcad_background</item>
+        <item name="android:navigationBarColor">@color/formcad_background</item>
+        <item name="colorPrimary">@color/formcad_background</item>
+        <item name="colorAccent">#9A7BD8</item>
+    </style>
+</resources>

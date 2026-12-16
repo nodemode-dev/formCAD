@@ -1763,7 +1763,9 @@
       "codex",
       "cursor",
       "antigravity",
-      "grok"
+      "grok-build",
+      "opencode",
+      "ollama"
     ]
   },
   "extensions": null

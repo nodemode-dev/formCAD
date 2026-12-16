@@ -10,11 +10,14 @@ import { commands } from './ui/commands';
 import { isMac } from './ui/dom';
 import { t } from './ui/i18n';
 
-type Extra = 'antigravity' | 'grok';
+type Extra = 'antigravity' | 'grok' | 'opencode' | 'ollama';
 
 const INSTALLS: readonly (readonly [string, string])[] = [
-  ['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['grok', 'Install Grok'],
+  ['claude', 'Install Claude Code'], ['codex', 'Install Codex'], ['cursor', 'Install Cursor'], ['antigravity', 'Install Antigravity'], ['grok', 'Install Grok Build'],
+  ['opencode', 'Install OpenCode'], ['ollama', 'Install Ollama'],
 ];
+
+const PROGRAMS = 'Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama';
 
 const LEAD ="Ask Claude Code about your drawing. It works through FormCAD's commands, and every change shows in the window.";
 
@@ -79,7 +82,12 @@ export function formcadAgentDock(): DockAdapter<Extra> {
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
-    tabs: () => ({ builtin: ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'], own: [activityTab] }),
+    strings: {
+      grok: 'Grok Build',
+      tourInstalledBody: `Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. ${PROGRAMS} each get a button of their own here when they are on this computer, and More agents installs any that are missing.`,
+      tourReadyBody: `Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. ${PROGRAMS} each get a button of their own here when they are on this computer, and More agents installs any that are missing.`,
+    },
+    tabs: () => ({ builtin: ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'], own: [activityTab] }),
     classes: { iconButton: 'cv-tt-btn', button: 'cv-btn', primaryButton: 'cv-btn cv-btn-primary', input: 'cv-input', select: 'cv-input', note: 'cv-note' },
     t: (_key, english) => t(english.replace(/\{(app|noun|start)\}/g, (_m, name: string) => ({ app: 'FormCAD', noun: 'drawing', start: './formCAD' })[name] ?? '')),
     onTheme: (handler) => { document.addEventListener('nm:ui-settings-changed', handler); },
@@ -132,7 +140,7 @@ onShellMounted(({ hosts }) => {
       label: 'Agent Dock',
       icon: 'terminal',
       group: 'Window',
-      description: 'Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor, Antigravity and Grok with FormCAD connected. Tabs keep running while it is hidden.',
+      description: 'Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama with FormCAD connected. Tabs keep running while it is hidden.',
       checked: () => dock.isOpen(),
       run: () => { dock.toggle(); },
     },

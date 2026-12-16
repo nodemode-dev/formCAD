@@ -88,9 +88,9 @@ describe('the agent dock adapter', () => {
     expect(a.errors.message(new ApiError(status, message))).toBe(message);
   });
 
-  it('lists the five agent programs and not the plain shell among the launchable agents', async () => {
+  it('lists the seven agent programs and not the plain shell among the launchable agents', async () => {
     const a = await adapter();
-    expect(agentKinds(a.tabs().builtin).map((k) => k.id)).toEqual(['claude', 'codex', 'cursor', 'antigravity', 'grok']);
+    expect(agentKinds(a.tabs().builtin).map((k) => k.id)).toEqual(['claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama']);
   });
 });
 

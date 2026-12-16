@@ -1,6 +1,6 @@
 import { el, setHidden, setText } from '../dom';
 import { setDwgRoute } from '../file-dialogs';
-import { t } from '../i18n';
+import { onLanguage, t } from '../i18n';
 import { toggleRow } from '../panels/controls';
 import { buttonRow, infoRow, textRow } from '../panels/pref-rows';
 import { toast } from '../toast';
@@ -27,7 +27,9 @@ export function dwgRows(register: (sync: () => void) => void): HTMLElement[] {
     (removing ? out.removeDwgTools() : out.installDwgTools()).then(apply).catch((e) => toast(failure(e), 'error'));
   }, 'ghost');
   const toolsNote = el('<p class="cv-note"></p>');
-  setText(toolsNote, t('The DWG tools are GNU LibreDWG, a separate program under the GPL, downloaded from FormCAD\'s release page and checked file by file. With them FormCAD opens every DWG version and saves DWG in the 2000 format only.'));
+  const paintNote = (): void => setText(toolsNote, t('The DWG tools are GNU LibreDWG, a separate program under the GPL, downloaded from FormCAD\'s release page and checked file by file. With them FormCAD opens every DWG version and saves DWG in the 2000 format only.'));
+  paintNote();
+  onLanguage(paintNote);
   for (const node of [tools.el, toolsAct.el, toolsNote]) setHidden(node, true);
   const send = (body: { enabled?: boolean; converter?: string }): void => {
     out.setDwg(body).then(apply).catch((e) => toast(failure(e), 'error'));

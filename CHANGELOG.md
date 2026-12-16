@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.67.0 · 2026-12-15
+
+Added
+
+- FormCAD for Android 14 and newer: tablets, Samsung DeX, Chromebooks and phones, with the engine on the device and the same window as the desktop. Wide windows with a mouse get the desktop layout, tablets touch-sized controls, phones one column.
+- Drawings open in FormCAD from Files, mail and other apps on Android, and File, Save a Copy to the Device and Share send them out again.
+- An Assistant panel that changes the drawing with FormCAD's own commands through a language model you choose: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio or your own OpenAI-compatible provider. It is off until you turn it on in Preferences, Assistant, and keys stay in the system's secret store.
+- OpenCode and Ollama in the agent dock; Grok is shown as Grok Build.
+- On Linux and Windows, FormCAD's own titlebar with the menus is the default; on Linux, Preferences, Workspace can use the desktop's titlebar instead.
+- On Android FormCAD drafts in 2D: drafting, editing, annotation, blocks, layouts, DXF and plotting work. The modeling kernel, mesher, BIM worker, DWG tools and EnergyPlus say they are desktop only, and other features that cannot run there say "Not available on Android".
+- Claude Code, Codex, OpenCode and Grok Build can be started on Android through Termux.
+
+Improved
+
+- Every label, choice and note in Preferences shows in all 29 interface languages, including Traditional Chinese.
+- Long notes in Preferences follow a language change at once.
+
+Changed
+
+- On macOS the menus are only in the menu bar at the top of the screen; the Menus in Window option is gone.
+
+Fixed
+
+- Picking a section in the Preferences list now scrolls its page into view; before, only the highlight moved (#49).
+- The collapse button under the Preferences list folds and unfolds the list (#49).
+
 ## 0.66.0 · 2026-12-14
 
 Added

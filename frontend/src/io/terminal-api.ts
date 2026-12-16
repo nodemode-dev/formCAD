@@ -1,7 +1,7 @@
 import { call, token } from './api';
 import { socketUrl } from './window-key';
 
-export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok';
+export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok' | 'opencode' | 'ollama';
 export interface TermRecord { id: string; title: string; alive: boolean; kind: TermKind; tip?: string }
 export interface ProgramStatus { installed: boolean; version: string | null; install: string; signedIn: boolean | null; title?: string; note?: string }
 export interface AgentReport { contract?: string; claude?: ProgramStatus; codex?: ProgramStatus; cursor?: ProgramStatus; antigravity?: ProgramStatus; grok?: ProgramStatus }

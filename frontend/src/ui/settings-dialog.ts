@@ -13,6 +13,8 @@ import {
 } from './prefs';
 import { dwgRows } from './output/dwg-prefs';
 import { agentRows } from './auto/agent-rows';
+import { providerRows } from './providers';
+import { onLinuxShell, usesDesktopTitleBar } from './caption-buttons';
 import { macroRows, mcpRows, pluginRows } from './auto/automation-prefs';
 import { pluginNodeRows } from '../graphx/plugin-nodes';
 import { sysvars } from './sysvar-store';
@@ -44,13 +46,14 @@ export const PREF_SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['performance', 'Performance', 'Performance'],
   ['plugins', 'Plugins', 'Plugins'],
   ['agents', 'Agents', 'Agents'],
+  ['assistant', 'Assistant', 'Assistant'],
 ];
 
 const RAIL_ICONS: Record<string, string> = {
   'General': 'pfGeneral', 'Interface': 'pfInterface', 'Workspace': 'pfWorkspace', 'Display': 'pfDisplay', 'Drafting': 'pfDrafting',
   'Selection': 'pfSelection', 'Snaps and Tracking': 'pfSnaps', 'Units and Precision': 'pfUnits', 'Open and Save': 'pfFile',
   'Plot and Publish': 'pfPlot', 'User Preferences': 'pfLanguage', 'Profiles': 'pfHistory', 'Modeling': 'pfModeling', 'Graph': 'pfGraph',
-  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents',
+  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat',
 };
 
 type VarValue = number | string | number[];
@@ -113,6 +116,7 @@ export class SettingsDialog extends Dialog {
   private wireRaf = 0;
   private syncRaf = 0;
   private spyMuted = 0;
+  private seek = -1;
   private wireD = '';
   private portY = -1;
 
@@ -126,7 +130,13 @@ export class SettingsDialog extends Dialog {
       g.append(...content);
       return g;
     };
-    const nt = (text: string): HTMLElement => { const n = el('<p class="cv-note"></p>'); setText(n, text); return n; };
+    const nt = (text: string): HTMLElement => {
+      const n = el('<p class="cv-note"></p>');
+      const paint = (): void => setText(n, t(text));
+      paint();
+      onLanguage(paint);
+      return n;
+    };
     const cols = (...content: HTMLElement[]): HTMLElement => { const c = el('<div class="cv-prefs-cols"></div>'); c.append(...content); return c; };
     const pages = el('<div class="cv-prefs-pages"></div>');
     const add = (name: string, ...groups: HTMLElement[]): void => {
@@ -179,7 +189,8 @@ export class SettingsDialog extends Dialog {
         this.pToggle('Show side dock', 'showDock'),
         this.pSlider('Dock width', 'dockWidth', 240, 560, 4, DEFAULT_PREFS.dockWidth),
         buttonRow('Panel layout', 'Reset Panels', () => { deps.commands.run('dock-reset'); }, 'ghost').el),
-      grp('Command line', this.historyRow(), nt('F2 opens the full command history. Ctrl+9 shows or hides the command line; typing anywhere still reaches it.')));
+      grp('Command line', this.historyRow(), nt('F2 opens the full command history. Ctrl+9 shows or hides the command line; typing anywhere still reaches it.')),
+      this.titleBarGroup(grp, nt));
 
     add('Display',
       grp('Interface', this.themeModeRow(), this.animationRow(), this.scaleRow()),
@@ -366,6 +377,8 @@ export class SettingsDialog extends Dialog {
       grp('Outside agents', address.el, tokenFile.el, nt('An outside agent connects to the address above and sends the token from the file in the X-FormCAD-Token header. The token changes every time the engine starts.'), nt('The control port, when it is switched on with a control-port option, is trusted completely: anything that can read its token file on this computer acts as you, with no limits on files or settings. Leave it off unless a program you wrote needs it.')),
       grp('Connect Claude Code', ...mcpRows((fn) => this.syncs.push(fn))));
 
+    add('Assistant', grp('Language model provider', ...providerRows()));
+
     this.body.appendChild(el('<div class="cv-prefs"></div>'));
     q(this.body, '.cv-prefs').append(pages);
     this.pagesEl = pages;
@@ -431,6 +444,14 @@ export class SettingsDialog extends Dialog {
       this.scrollToSection(section, 'auto');
     }
     this.queueWire();
+  }
+
+  private titleBarGroup(grp: (label: string, ...content: HTMLElement[]) => HTMLElement, nt: (text: string) => HTMLElement): HTMLElement {
+    const row = toggleRow('Use the desktop\'s titlebar', (on) => { if (on !== usesDesktopTitleBar()) this.deps.commands.run('desktop-title-bar'); });
+    this.syncs.push(() => row.set(usesDesktopTitleBar()));
+    const group = grp('Window', row.el, nt('FormCAD draws its own titlebar with the menus in it. With this on, the desktop draws the titlebar and the menus sit in a row under it.'));
+    setHidden(group, !onLinuxShell());
+    return group;
   }
 
   private change(patch: Partial<Prefs>): void {
@@ -748,9 +769,12 @@ export class SettingsDialog extends Dialog {
     const sec = this.sections.get(name);
     if (!sec) return;
     if (sec.classList.contains('is-folded')) this.foldSection(name);
-    const top = sec.getBoundingClientRect().top - this.pagesEl.getBoundingClientRect().top + this.pagesEl.scrollTop - 12;
-    this.spyMuted = performance.now() + 700;
-    this.pagesEl.scrollTo({ top, behavior });
+    const pages = this.pagesEl;
+    const want = sec.getBoundingClientRect().top - pages.getBoundingClientRect().top + pages.scrollTop - 12;
+    const top = Math.round(Math.max(0, Math.min(want, pages.scrollHeight - pages.clientHeight)));
+    this.seek = Math.abs(pages.scrollTop - top) > 1 ? top : -1;
+    this.spyMuted = this.seek >= 0 ? performance.now() + 1500 : 0;
+    pages.scrollTo({ top, behavior });
   }
 
   private foldSection(name: string): void {
@@ -769,6 +793,11 @@ export class SettingsDialog extends Dialog {
     this.spyRaf = requestAnimationFrame(() => {
       this.spyRaf = 0;
       const pages = this.pagesEl;
+      if (this.seek >= 0) {
+        if (Math.abs(pages.scrollTop - this.seek) > 1 && performance.now() < this.spyMuted) return;
+        this.seek = -1;
+        return;
+      }
       if (!pages.clientHeight || performance.now() < this.spyMuted) return;
       const edge = pages.getBoundingClientRect().top + 24;
       const names = Array.from(this.sections.keys());

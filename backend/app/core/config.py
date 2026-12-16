@@ -99,12 +99,22 @@ NOTICES_NAME = "THIRD-PARTY-NOTICES.txt"
 
 
 def notices_path() -> Path:
+    given = os.environ.get("FORMCAD_NOTICES", "").strip()
+    if given:
+        return Path(given)
     bundled = getattr(sys, "_MEIPASS", "")
     return Path(bundled) / NOTICES_NAME if getattr(sys, "frozen", False) and bundled else REPO_DIR / NOTICES_NAME
 
 
 def is_desktop() -> bool:
     return os.environ.get("FORMCAD_DESKTOP") == "1"
+
+
+def is_android() -> bool:
+    return sys.platform == "android" or hasattr(sys, "getandroidapilevel") or os.environ.get("FORMCAD_PLATFORM") == "android"
+
+
+DESKTOP_ONLY = "{name} runs on the desktop only and is not available on Android."
 
 
 def cors_origins() -> list[str]:

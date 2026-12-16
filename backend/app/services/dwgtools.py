@@ -59,7 +59,7 @@ def status() -> dict:
             "writeVersions": list(rec.get("write_versions") or ["R2000"]),
             "installing": _install["installing"],
             "progress": _install["progress"],
-            "message": _install["message"],
+            "message": _install["message"] or (config.DESKTOP_ONLY.format(name="The DWG tools") if config.is_android() else ""),
         }
 
 
@@ -117,6 +117,9 @@ def run_install(rec: dict, release: str, target: str) -> None:
 def start_install() -> dict:
     with _lock:
         if _install["installing"]:
+            return status()
+        if config.is_android():
+            _install["message"] = config.DESKTOP_ONLY.format(name="The DWG tools")
             return status()
         rec = record()
         release = str(rec.get("release") or "")
