@@ -2,7 +2,7 @@ import { ApiError, call, token, type DocSummary } from '../../io/api';
 
 const enc = encodeURIComponent;
 
-export interface PlotDevice { name: string; description: string; output: 'pdf' | 'png' | 'svg'; resolution: number; orientation: string; paper: string; builtin: boolean; file: string; papers: number }
+export interface PlotDevice { name: string; description: string; output: 'pdf' | 'png' | 'svg' | 'printer'; resolution: number; orientation: string; paper: string; builtin: boolean; file: string; papers: number; server?: boolean }
 export interface PaperSize { name: string; short: string; width: number; height: number }
 export interface PlotDefaults {
   layout: string; model: boolean; device: string; output: 'pdf' | 'png' | 'svg'; resolution: number; paper: string;
@@ -17,7 +17,7 @@ export interface PageSetupRecord {
 }
 export interface PlotJob {
   id: string; doc: string; kind: string; state: 'queued' | 'running' | 'done' | 'failed'; message: string; created: number; finished: number | null;
-  output?: string; mime?: string; size?: number; path?: string; pages?: Array<{ name: string; width: number; height: number; empty: boolean }>;
+  output?: string; mime?: string; size?: number; path?: string; printed?: string; pages?: Array<{ name: string; width: number; height: number; empty: boolean }>;
 }
 export interface StyleTableInfo { name: string; kind: 'color' | 'named'; description: string; builtin: boolean; stored: boolean; file: string; count: number }
 export interface PlotStyle {
@@ -65,6 +65,8 @@ export const out = {
   devices: (): Promise<{ devices: PlotDevice[] }> => call('GET', '/api/plot/devices'),
   deviceDetail: (name: string): Promise<PlotDevice & { paperList: unknown[] }> => call('GET', `/api/plot/devices/${enc(name)}`),
   addDevice: (body: Record<string, unknown>): Promise<{ path: string }> => call('POST', '/api/plot/devices', body),
+  addPrintServer: (name: string, uri: string): Promise<{ added: { name: string; uri: string }; devices: PlotDevice[] }> => call('POST', '/api/plot/print-servers', { name, uri }),
+  removePrintServer: (name: string): Promise<{ devices: PlotDevice[] }> => call('DELETE', `/api/plot/print-servers?name=${enc(name)}`),
   papers: (): Promise<{ papers: PaperSize[]; maxSide: number }> => call('GET', '/api/plot/papers'),
   defaults: (id: string, layout: string, device = ''): Promise<PlotDefaults> => call('GET', `/api/docs/${enc(id)}/plot/defaults?layout=${enc(layout)}${device ? `&device=${enc(device)}` : ''}`),
   plot: (id: string, request: Record<string, unknown>, kind: string, wait = false): Promise<PlotJob> => call('POST', `/api/docs/${enc(id)}/plot`, { request, kind, wait }),

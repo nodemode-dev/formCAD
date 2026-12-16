@@ -1,5 +1,5 @@
 import { drawingCanvas } from '../../canvas/mount';
-import { Dialog } from '../dialogs';
+import { Dialog, promptName } from '../dialogs';
 import { docStore } from '../doc-store';
 import { selectField, setOptions } from '../dialogs/fields';
 import { el, q, setDisabled, setHidden, setText } from '../dom';
@@ -43,6 +43,7 @@ export class PlotDialog extends Dialog {
     this.note = q(this.body, '.op-note');
     this.apply = this.button('Apply to Layout', 'ghost', () => void this.applyToLayout());
     this.apply.classList.add('cv-btn-apart');
+    this.button('Add Print Server...', 'ghost', () => void this.addServer());
     this.previewBtn = this.button('Preview', 'ghost', () => void this.preview());
     this.button('Cancel', 'ghost', () => this.close());
     this.ok = this.button('OK', 'primary', () => void this.plot());
@@ -137,6 +138,21 @@ export class PlotDialog extends Dialog {
     }
   }
 
+  private async addServer(): Promise<void> {
+    const uri = (await promptName(t('Add Print Server'), 'ipp://', t('Add')))?.trim();
+    if (!uri || uri === 'ipp://') return;
+    try {
+      const got = await out.addPrintServer('', uri);
+      this.devices = got.devices;
+      this.form.setLists(got.devices, (await out.papers()).papers, (await out.styles(this.doc)).tables);
+      this.form.setDeviceOutputs(Object.fromEntries(got.devices.map((d) => [d.name, d.output])));
+      this.form.selectDevice(`Printer: ${got.added.name}`);
+      toast(`${t('Added the print server')} ${got.added.name}.`);
+    } catch (e) {
+      this.say(failure(e));
+    }
+  }
+
   private async plot(): Promise<void> {
     if (this.busy) return;
     const request = this.request();
@@ -144,17 +160,18 @@ export class PlotDialog extends Dialog {
     const doc = docStore.current();
     const output = this.outputOf();
     const base = (doc?.name ?? 'Drawing').replace(/\.[^.]+$/, '');
-    const path = await pickPlotPath(`${base}${name === MODEL ? '' : `-${name}`}.${output}`, output);
-    if (!path) { if (!this.isOpen) this.scrim.hidden = false; return; }
+    const toPrinter = output === 'printer';
+    const path = toPrinter ? '' : await pickPlotPath(`${base}${name === MODEL ? '' : `-${name}`}.${output}`, output);
+    if (!path && !toPrinter) { if (!this.isOpen) this.scrim.hidden = false; return; }
     if (!this.isOpen) this.scrim.hidden = false;
     this.busy = true;
     setDisabled(this.ok, true);
-    this.say('');
+    this.say(toPrinter ? t('Sending the plot to the printer...') : '');
     try {
-      const job = await out.plot(this.doc, { ...request, path }, 'plot');
+      const job = await out.plot(this.doc, toPrinter ? request : { ...request, path }, 'plot');
       const done = await followJob(job, `${t('Plot')} ${name}`);
       if (done.state === 'done') {
-        toast(`${t('Plotted')} ${name} ${t('to')} ${done.path || path}`);
+        toast(`${t('Plotted')} ${name} ${t('to')} ${done.printed || done.path || path}`);
         this.close();
       } else {
         this.say(done.message);

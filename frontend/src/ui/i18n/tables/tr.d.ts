@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "OpenCode'u yükle",
   2455: "Ollama'yı yükle",
   2456: "EnergyPlus yalnızca masaüstünde çalışır ve Android'de kullanılamaz.",
+  2457: "Kopya",
+  2458: "Yazdırma Sunucusu Ekle",
+  2459: "Yazdırma sunucusu eklendi",
+  2460: "Çizim yazıcıya gönderiliyor",
 };
 export default T;

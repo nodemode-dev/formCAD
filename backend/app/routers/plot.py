@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app.doc import layouts as L
 from app.doc import papers
 from app.doc.service import DocumentFault, service
-from app.output import devices, jobs, plot, plotstyle, request as R, styleops
+from app.output import devices, jobs, plot, plotstyle, printers, request as R, styleops
 
 router = APIRouter(tags=["plot"])
 
@@ -50,6 +50,32 @@ def add_device(body: dict[str, Any]) -> dict:
     except devices.DeviceError as err:
         raise HTTPException(400, str(err))
     return {"path": path, "devices": devices.listing()}
+
+
+@router.get("/plot/printers")
+def list_printers(refresh: bool = False) -> dict:
+    """The printers a plot can go to: this computer's and the print servers added here (#51)."""
+    return {"printers": [{k: p[k] for k in ("name", "default", "server", "uri")} for p in printers.printers(refresh)], "servers": printers.servers()}
+
+
+@router.post("/plot/print-servers")
+def add_print_server(body: dict[str, Any]) -> dict:
+    """Adds a print server's printer by its address (ipp://, ipps://, http://, https://, or \\\\server\\printer on
+    Windows), then lists every printer again."""
+    try:
+        added = printers.add_server(body.get("name"), body.get("uri"))
+    except printers.PrintError as err:
+        raise HTTPException(400, str(err))
+    return {"added": added, "devices": devices.listing()}
+
+
+@router.delete("/plot/print-servers")
+def remove_print_server(name: str) -> dict:
+    try:
+        printers.remove_server(name)
+    except printers.PrintError as err:
+        raise HTTPException(404, str(err))
+    return {"devices": devices.listing()}
 
 
 @router.get("/plot/papers")

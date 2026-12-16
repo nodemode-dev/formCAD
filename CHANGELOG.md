@@ -2,6 +2,18 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.68.0 · 2026-12-16
+
+Added
+
+- Plot to a printer (issue #51). Every printer this computer can print to shows in the Plot dialog's Printer/plotter list as `Printer: <name>`, with standard paper sizes, and OK sends the plot to it instead of asking for a file.
+- Copies, from 1 to 999, for a plot sent to a printer.
+- Print servers: Add Print Server... in the Plot dialog takes an IPP address (ipp://, ipps://, http:// or https://), or a shared printer as \\server\printer on Windows, and keeps it with your settings. The engine's `/plot/printers` and `/plot/print-servers` routes list, add and remove them for agents and scripts.
+
+Known issues
+
+- Printing from Windows, from macOS, to an ipps:// server and to a physical printer is untested; the CUPS and IPP paths were tested on Linux with a PDF printer.
+
 ## 0.67.0 · 2026-12-15
 
 Added

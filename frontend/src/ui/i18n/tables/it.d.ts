@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Installa OpenCode",
   2455: "Installa Ollama",
   2456: "EnergyPlus funziona solo sul desktop e non è disponibile su Android.",
+  2457: "Copie",
+  2458: "Aggiungi server di stampa",
+  2459: "Aggiunto il server di stampa",
+  2460: "Invio del plot alla stampante",
 };
 export default T;

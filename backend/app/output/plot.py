@@ -2,7 +2,7 @@ import math
 import os
 
 from app.doc import layouts as L
-from app.output import build, devices, pdfwrite, pngwrite, raster, request as R, svgwrite
+from app.output import build, devices, pdfwrite, pngwrite, printers, raster, request as R, svgwrite
 from app.output.sheet import Sheet
 
 MIMES = {"pdf": "application/pdf", "png": "image/png", "svg": "image/svg+xml"}
@@ -147,7 +147,8 @@ def render_bytes(sheets, output, reqs, dev):
 
 def run(doc, raw, output=None):
     reqs = requests_of(raw)
-    out = output or output_of(reqs, raw)
+    asked = output or output_of(reqs, raw)
+    out = "pdf" if asked == printers.OUTPUT else asked
     sheets, dev = [], None
     for src, group in by_source(doc, reqs):
         with src.lock:
@@ -157,6 +158,18 @@ def run(doc, raw, output=None):
         raise R.PlotError("A file holds at most 256 sheets.")
     data = render_bytes(sheets, out, reqs, dev)
     result = {"output": out, "mime": MIMES[out], "pages": info_of(sheets), "size": len(data), "device": dev["name"] if dev else "", "data": data}
+    if asked == printers.OUTPUT:
+        target = (dev or {}).get("printer") or printers.find(reqs[0].get("device"))
+        if not target:
+            raise R.PlotError("That printer is no longer on this computer.")
+        dpi = reqs[0].get("dpi") or (dev["resolution"] if dev else 300)
+        pages = lambda: [pngwrite.encode(*raster.render(s, dpi)) for s in sheets]
+        try:
+            said = printers.send(target, data, pages, reqs[0].get("title") or doc.name, reqs[0].get("copies", 1))
+        except printers.PrintError as err:
+            raise R.PlotError(str(err))
+        result.update(printed=target["name"][len(printers.PREFIX):], message=said)
+        return result
     path = reqs[0].get("path")
     if path:
         full = _target(path, "." + out)

@@ -21,6 +21,8 @@ export class PageForm {
   onChange: (() => void) | null = null;
   onPickWindow: (() => void) | null = null;
   private readonly device = selectField('Printer/plotter', [[NONE, 'None (PDF)']]);
+  private readonly copies = numField('Copies', { min: 1, max: 999, int: true });
+  private outputs: Record<string, string> = {};
   private readonly paper = selectField('Paper size', []);
   private readonly cw = numField('Width (mm)', { min: 1, max: 5080 });
   private readonly ch = numField('Height (mm)', { min: 1, max: 5080 });
@@ -62,7 +64,8 @@ export class PageForm {
     this.win.append(a, b, this.pick);
     this.off = el('<div class="u2-pair"></div>');
     this.off.append(this.ox.el, this.oy.el);
-    this.el.append(this.device.el, this.paper.el, this.cust, this.orient.el, this.area.el, this.win, this.fit.el, this.scale.el, this.center.el, this.off, this.lw.el, this.tr.el, this.ds.el, this.style.el);
+    this.copies.set(1);
+    this.el.append(this.device.el, this.copies.el, this.paper.el, this.cust, this.orient.el, this.area.el, this.win, this.fit.el, this.scale.el, this.center.el, this.off, this.lw.el, this.tr.el, this.ds.el, this.style.el);
     for (const f of [this.device, this.paper, this.cw, this.ch, this.area, this.wx0, this.wy0, this.wx1, this.wy1, this.fit, this.scale, this.center, this.ox, this.oy, this.lw, this.tr, this.ds, this.style]) {
       f.change = () => this.changed();
     }
@@ -97,19 +100,26 @@ export class PageForm {
     this.scale.enable(!this.fit.get());
     setClass(this.center.el, 'op-hold', !model && !this.mode.scale);
     setClass(this.off, 'op-hold', !model);
+    this.deviceOutput = this.outputs[this.device.get() as string] ?? 'pdf';
     const svgOut = this.deviceOutput === 'svg';
     this.ox.enable(!this.center.get() && !svgOut);
     this.oy.enable(!this.center.get() && !svgOut);
+    this.copies.enable(this.deviceOutput === 'printer');
   }
 
   deviceOutput = 'pdf';
 
   setDeviceOutputs(outputs: Record<string, string>): void {
-    this.deviceOutput = outputs[this.device.get() as string] ?? 'pdf';
+    this.outputs = outputs;
     this.applyMode();
   }
 
   selectedDevice(): string { return this.device.get() as string; }
+
+  selectDevice(name: string): void {
+    this.device.set(name);
+    this.changed();
+  }
 
   fillDefaults(d: PlotDefaults): void {
     const ps = d.pageSetup;
@@ -171,6 +181,7 @@ export class PageForm {
       display_styles: this.ds.get(), style_table: this.style.get(),
     };
     if (this.device.get()) r.device = this.device.get();
+    if (this.deviceOutput === 'printer') r.copies = Math.max(1, Math.min(999, Math.round(Number(this.copies.get()) || 1)));
     if (this.mode.model) {
       r.area = this.area.get();
       if (r.area === 'window') r.window = this.windowValues();

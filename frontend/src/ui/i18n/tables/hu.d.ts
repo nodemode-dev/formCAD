@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Az OpenCode telepítése",
   2455: "Az Ollama telepítése",
   2456: "Az EnergyPlus csak asztali gépen fut, Androidon nem érhető el.",
+  2457: "Példányszám",
+  2458: "Nyomtatószerver hozzáadása",
+  2459: "Hozzáadva a nyomtatószerver",
+  2460: "A rajz küldése a nyomtatóra",
 };
 export default T;

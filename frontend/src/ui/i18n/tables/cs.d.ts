@@ -883,5 +883,9 @@ const T: Record<number, string> = {
   2454: "Nainstalovat OpenCode",
   2455: "Nainstalovat Ollama",
   2456: "EnergyPlus běží jen na počítači a na Androidu není k dispozici.",
+  2457: "Kopie",
+  2458: "Přidat tiskový server",
+  2459: "Přidán tiskový server",
+  2460: "Odesílání výkresu do tiskárny",
 };
 export default T;
