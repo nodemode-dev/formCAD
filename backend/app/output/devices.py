@@ -115,9 +115,22 @@ def user_devices():
     return out
 
 
+def printer_devices():
+    from app.output import printers
+
+    base = standard_papers()
+    out = {}
+    for p in printers.printers():
+        where = "the print server at %s" % p["uri"] if p["server"] else "this computer's printer %s" % p["queue"]
+        out[papers.fold(p["name"])] = {"name": p["name"], "description": "Sends the plot to %s." % where, "output": printers.OUTPUT, "resolution": 300, "orientation": "landscape", "paper": "ISO A4 (210.00 x 297.00 MM)", "papers": base, "builtin": True, "printer": p}
+    return out
+
+
 def all_devices():
     out = dict(BUILTIN)
     out.update(user_devices())
+    for key, dev in printer_devices().items():
+        out.setdefault(key, dev)
     return out
 
 
@@ -149,7 +162,7 @@ def paper_of(device, name):
 
 
 def summary(dev):
-    return {"name": dev["name"], "description": dev["description"], "output": dev["output"], "resolution": dev["resolution"], "orientation": dev["orientation"], "paper": dev["paper"], "builtin": bool(dev.get("builtin")), "file": dev.get("file", ""), "papers": len(dev["papers"])}
+    return {"name": dev["name"], "description": dev["description"], "output": dev["output"], "resolution": dev["resolution"], "orientation": dev["orientation"], "paper": dev["paper"], "builtin": bool(dev.get("builtin")), "file": dev.get("file", ""), "papers": len(dev["papers"]), "server": bool(dev.get("printer", {}).get("server"))}
 
 
 def listing():

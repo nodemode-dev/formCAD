@@ -117,6 +117,14 @@ def clean(raw):
         raise PlotError("The text mode is text or geometry.")
     if "output" in out and out["output"] not in devices.OUTPUTS:
         raise PlotError("The output is pdf, png or svg.")
+    if raw.get("copies") is not None:
+        try:
+            copies = int(raw["copies"])
+        except (TypeError, ValueError):
+            raise PlotError("Copies is a whole number from 1 to 999.")
+        if not 1 <= copies <= 999:
+            raise PlotError("Copies is a whole number from 1 to 999.")
+        out["copies"] = copies
     if raw.get("dpi") is not None:
         try:
             dpi = float(raw["dpi"])

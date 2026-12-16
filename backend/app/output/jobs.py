@@ -31,7 +31,7 @@ class Job:
         out = {"id": self.id, "doc": self.doc_id, "kind": self.kind, "state": self.state, "message": self.message, "created": self.created, "finished": self.finished}
         if self.result is not None:
             r = self.result
-            out.update({"output": r["output"], "mime": r["mime"], "size": r["size"], "pages": r["pages"], "path": r.get("path", "")})
+            out.update({"output": r["output"], "mime": r["mime"], "size": r["size"], "pages": r["pages"], "path": r.get("path", ""), "printed": r.get("printed", "")})
         return out
 
 
@@ -52,7 +52,7 @@ def _run(job, doc):
             res = plot.run(doc, job.raw, job.kind if job.kind in ("pdf", "png") else None)
         job.result = res
         job.state = "done"
-        where = res.get("path")
+        where = res.get("path") or res.get("printed")
         job.message = "Plotted %s%s." % (", ".join(p["name"] for p in res["pages"]), " to " + where if where else "")
     except R.PlotError as err:
         job.state = "failed"
