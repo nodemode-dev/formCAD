@@ -1,0 +1,76 @@
+# The window, menus and shortcuts
+
+How to find and run everything in FormCAD. Part of the [[User-Manual]].
+
+## Three ways to run a command
+
+1. **The menus** (below).
+2. **The command line** at the bottom: type a command name (case does not matter), press Enter, answer the prompts. Window, Command Line (Mod+9) shows or hides it; Window, Command History (F2) shows what was typed. Tools, Customize, Edit Command Aliases... sets your own short names.
+3. **Search Commands...** (Mod+K or Shift+Mod+P): type part of a name and pick it.
+
+Every command in the menus is the same command the command line, scripts and agents run. Help, Command Reference (F1) explains each one.
+
+## The menus
+
+| Menu | What is in it |
+| --- | --- |
+| File | New, New from Template..., Open, Open Recent, Close, Close All, Save, Save As, Default Save Format (DXF or DWG, version 2000 to 2018), Import..., Export..., Export to PDF..., Print... (Mod+P), Plot Preview, Batch Publish..., Sheet Books to PDF..., Page Setup Manager..., Plotter Manager..., Plot Style Manager..., Drawing Utilities (Audit, Recover..., Drawing Recovery Manager...). On Android also Save a Copy to the Device... and Share... |
+| Edit | Undo, Redo, Cut, Copy, Copy with Base Point (Shift+Mod+C), Cut with Base Point, Paste, Paste as Block (Shift+Mod+V), Paste to Original Coordinates, Clear (Delete), Select All, Quick Select..., Find..., Interface Language... |
+| View | Regen, Regen All, Redraw, Zoom (Realtime, Window, Previous, In, Out, All, Extents, Dynamic, Object), Pan, Named Views..., Viewports, Attribute Display, Show Annotative Objects, 3D View, Render, ViewCube, UCS icon, Interface Theme, Interface Size, Accessibility, Use the Desktop's Titlebar (Linux) |
+| Insert | Block..., DWG Reference..., Raster Image Reference..., PDF Underlay..., Data Link..., Layout, Image Reference..., Table... |
+| Format | Layers..., Layer Tools, Layer States Manager..., Color..., Linetype..., Lineweight..., Plot Style..., Text Style..., Dimension Style..., Table Style..., Multileader Style..., Multiline Style..., Point Style..., Units..., Drawing Limits, Thickness, Scale List..., Rename... |
+| Draw | Line, Polyline, 3D Polyline, Multiline, Construction Line, Ray, Circle, Arc, Ellipse, Rectangle, Polygon, Donut, Spline, Helix, Revision Cloud, Point, Center Mark, Center Line, Break Line, 2D Solid, Wipeout, Region, Boundary..., Hatch..., Gradient..., Table..., Text, Block |
+| Modify | Properties, Match Properties, Erase, Copy, Mirror, Offset, Array, Move, Rotate, Scale, Stretch, Lengthen, Trim, Extend, Break, Break at Point, Join, Chamfer, Fillet, Blend, Explode, Delete Duplicate Objects, Flatten Objects, Copy Nested Objects, Change Space, Object, Clip, 3D Operations, Deform, Solid Editing, Annotative Object Scale |
+| Annotate | Dimension (every dimension type, leaders, tolerance, inspection, dimension tools) and Drawing (sheets, views, sections, details, balloons, bills of materials, hole and revision tables) |
+| Model | Sketch, Parametric (geometric and dimensional constraints), Part, Solid, Assembly, Curve, Surface, Form, Mesh, Graph |
+| Engineer | Simulate, Generate, Manufacture, Produce (weldments, molds, toolbox, inspection, cost), Routing, Electronics |
+| Tools | Preferences..., Drafting Settings..., Cycle Isometric Plane (F5), Inquiry (Distance, Radius, Angle, Area, Region/Mass Properties, Volume, List, ID Point, QuickCalc, Set Variable), Quick Select..., Draw Order, Group, Ungroup, Isolate, Block Editor, Open Xref, in-place editing, Customize, Extra Tools, Count, Compare Drawings..., Data Extraction..., LISP Console..., Load Application..., Run Script..., Macro Recorder..., 3D Mouse... |
+| Window | Tool Sets, Properties Inspector, Layers Palette, QuickCalc, Quick Properties, Reference Manager, File Tab, Status Bar, Command Line, Command History, In-window Menu Bar, Agent Dock, Hide Palettes, Reset Palettes, Reset Panel Layout, Workspace, Home, Layer Manager..., Blocks, Parameters Manager, Jobs, Vault |
+| Help | Command Reference, Open Sample Drawing, Check for Updates..., About FormCAD |
+
+The workspace chapters ([[Workspaces]]) explain the Model and Engineer menus in depth.
+
+## Keyboard shortcuts
+
+Mod is Cmd on a Mac and Ctrl on Windows and Linux.
+
+| Keys | Command |
+| --- | --- |
+| Mod+N, Mod+O, Mod+S, Shift+Mod+S, Mod+W | New Drawing..., Open..., Save, Save As..., Close |
+| Mod+P | Print... |
+| Mod+Z, Shift+Mod+Z or Mod+Y | Undo, Redo |
+| Mod+X, Mod+C, Mod+V, Mod+A | Cut, Copy, Paste, Select All |
+| Shift+Mod+C, Shift+Mod+V | Copy with Base Point, Paste as Block |
+| Delete | Clear (erase the selection) |
+| Mod+K or Shift+Mod+P | Search Commands... |
+| Mod+, | Preferences... |
+| Mod+1, Mod+3, Mod+8, Mod+9 | Properties Inspector, Tool Sets, QuickCalc, Command Line |
+| Mod+=, Mod+-, Mod+0 | Interface Size: larger, smaller, actual size |
+| Ctrl+J (Cmd+J on a Mac) | Agent Dock |
+| F1 | Command Reference |
+| F2 | Command History |
+| F3 | Object Snap |
+| F5 | Cycle Isometric Plane |
+| F7 | Grid |
+| F8 | Ortho Mode |
+| F9 | Snap Mode |
+| F10 | Polar Tracking |
+| F11 | Object Snap Tracking |
+| F12 | Dynamic Input |
+
+The F keys also have buttons in the status bar. Tools, Drafting Settings... sets their details.
+
+## Panels
+
+Panels sit in the dock beside the drawing area. Window, Hide Palettes hides them all; Reset Palettes and Reset Panel Layout put them back. The most used ones:
+
+- **Properties Inspector** (Mod+1): the selected objects' properties, editable; Quick Select from its header.
+- **Layers Palette** and **Layer Manager...**: layers with on, freeze, lock, colour and linetype.
+- **Tool Sets** (Mod+3): the current workspace's tools as buttons.
+- **Jobs**: long computations (studies, toolpaths, renders) with progress and Cancel.
+- **Knowledge**: folders of your own documents the Assistant can search (see [[Manual-Agents-and-Assistant]]).
+- Each workspace adds its own panels (feature tree, mates, studies, CAM setups, boards, the BIM model and more).
+
+## Home
+
+Window, Home (or the Home button beside the file tabs) shows recent files, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph.

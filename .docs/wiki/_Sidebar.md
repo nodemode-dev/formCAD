@@ -1,17 +1,15 @@
 **FormCAD**
 
 - [[Home]]
-- [[Getting-Started]]
-- [[Architecture]]
 
-**Subsystems**
+**User Manual**
 
-- [[Engine]]
-- [[Interface]]
-- [[Workers]]
-- [[Desktop-Shell]]
-- [[Android]]
-- [[Agents-and-MCP]]
+- [[User-Manual]]
+- [[Manual-Interface]]
+- [[Manual-Files-and-Output]]
+- [[Manual-Settings]]
+- [[Manual-Agents-and-Assistant]]
+- [[Manual-Android]]
 
 **Workspaces**
 
@@ -24,6 +22,20 @@
 - [[Workspaces-Electronics-and-Routing]]
 - [[Workspaces-Graph-and-Automation]]
 - [[Workspaces-BIM]]
+
+**Developers**
+
+- [[Getting-Started]]
+- [[Architecture]]
+
+**Subsystems**
+
+- [[Engine]]
+- [[Interface]]
+- [[Workers]]
+- [[Desktop-Shell]]
+- [[Android]]
+- [[Agents-and-MCP]]
 
 **Operations**
 

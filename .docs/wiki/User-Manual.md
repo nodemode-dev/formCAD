@@ -1,0 +1,64 @@
+# FormCAD user manual
+
+This manual is for the person using FormCAD v0.68.0. It explains the window, the menus, the shortcuts, files and output, settings, the Assistant and agents, and FormCAD on Android, with labels exactly as the app shows them. Each workspace (drafting, parts, assemblies, BIM and the rest) has its own chapter page, listed below. The full reference, with every command name and every limit, is `docs/MANUAL.md` in the repository; these pages follow it and point to it.
+
+## What FormCAD is
+
+FormCAD is a CAD studio on your own computer: 2D drafting, parametric parts, NURBS surfaces and subdivision forms, assemblies and motion, drawing sheets, manufacture and 3D printing, simulation, generative design, electronics, routing, BIM, a node graph and automation. A project is one .fcad file that holds everything; undo and redo cover all of it. There is no account and nothing is sent anywhere unless you press an Install or Download button.
+
+## The window at a glance
+
+| Part | What it does |
+| --- | --- |
+| Title bar | menus (in the macOS menu bar on a Mac), the document's name, and Preferences |
+| File tabs | one tab per open document; the Home button and New beside them |
+| Tool rail | the tools of the current workspace |
+| Drawing area | the 2D canvas or the 3D view, with the ViewCube and UCS icon |
+| Panels | the dock of panels at the side: Properties Inspector, Layers Palette, Tool Sets, workspace panels |
+| Command line | type any command name and answer its prompts |
+| Status bar | drawing aids (snap, grid, ortho, polar, object snap, tracking, dynamic input), install buttons for the kernel and workers |
+| Agent dock | terminals, agent programs and the Assistant (Window, Agent Dock) |
+
+## Workspaces
+
+Window, Workspace switches between **Drafting**, **Part**, **Assembly**, **Surface**, **Form**, **Drawing**, **Graph**, **Manufacture**, **Simulate**, **Render**, **Electronics** and **BIM**. A workspace changes the tool rail and panels; every command stays available from the menus and the command line.
+
+## The manual's pages
+
+**Using the window and files**
+
+- [[Manual-Interface]] · the menus, the command line, the command search, the status bar aids, panels and every shortcut
+- [[Manual-Files-and-Output]] · new, open, save, formats, DWG and DXF, import and export, plotting, printers and print servers, publishing
+- [[Manual-Settings]] · every section of Preferences
+- [[Manual-Agents-and-Assistant]] · the Assistant, the agent dock, connecting agents, macros and the trust rules
+- [[Manual-Android]] · FormCAD on Android tablets, phones, Chromebooks and Samsung DeX
+
+**Workspace chapters**
+
+- [[Workspaces]] · the overview
+- [[Workspaces-Drafting-and-Output]] · drafting, blocks, layouts, plotting, interchange
+- [[Workspaces-Parts-Surfaces-and-Meshes]] · parts, sheet metal, surfaces and forms, meshes and plastic, weldments and molds, toolbox
+- [[Workspaces-Assemblies-Drawings-and-Vault]] · assemblies, joints and motion, drawings, inspection, the vault
+- [[Workspaces-Manufacture-and-Render]] · manufacture and print, render and animation, costing
+- [[Workspaces-Simulation-and-Generative-Design]] · simulation, flow, topology and generative design
+- [[Workspaces-Electronics-and-Routing]] · schematics, boards, harnesses, tubes
+- [[Workspaces-Graph-and-Automation]] · the graph, LISP, scripts, macros, plugins
+- [[Workspaces-BIM]] · the BIM studio
+
+## Desktop and browser differences
+
+| | macOS | Windows | Linux | Browser build |
+| --- | --- | --- | --- | --- |
+| Menus | in the system menu bar only | in FormCAD's own title bar | in FormCAD's own title bar, or under the desktop's title bar (View, Use the Desktop's Titlebar) | in the window |
+| 3D kernel, mesher, BIM worker | install on first use | install on first use | install on first use | the kernel runs in the tab; the rest are desktop only (manual chapter 26) |
+| Printing to a printer | untested in v0.68.0 | untested in v0.68.0 | tested with CUPS and IPP | not available |
+| Joints and motion | not on an Intel Mac | yes | yes | see chapter 26 |
+
+## Common tasks
+
+1. **First drawing.** File, New (Mod+N). Type `line`, click two points, press Enter. Type `circle`, then `dimdiameter` to dimension it. File, Save (Mod+S) writes a .fcad file.
+2. **First part.** Install the kernel (the status bar's Install kernel button). Switch to the Part workspace, start a sketch on a plane, draw a rectangle, finish the sketch, then Extrude. The feature tree shows it; open any feature to change it.
+3. **A drawing sheet from the part.** Annotate, Drawing, New Sheet, then Base View and projected views; dimension and add a title block.
+4. **Send a PDF.** File, Export to PDF..., or File, Print... (Mod+P) and choose a PDF device.
+5. **Open a DWG from someone else.** File, Open... (Mod+O) and pick the .dwg; see [[Manual-Files-and-Output]] for what is kept.
+6. **Let an agent help.** Window, Agent Dock, then the Claude Code tab; or turn on the Assistant in Preferences, Assistant.

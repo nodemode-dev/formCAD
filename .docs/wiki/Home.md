@@ -19,6 +19,7 @@ FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer w
 
 ## Where to go
 
+- Using FormCAD: the [[User-Manual]], with [[Manual-Interface]] · [[Manual-Files-and-Output]] · [[Manual-Settings]] · [[Manual-Agents-and-Assistant]] · [[Manual-Android]]
 - New machine or new contributor: [[Getting-Started]]
 - How the parts fit together: [[Architecture]]
 - Subsystems: [[Engine]] · [[Interface]] · [[Workers]] · [[Desktop-Shell]] · [[Android]] · [[Agents-and-MCP]]
