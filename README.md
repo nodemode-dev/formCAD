@@ -90,7 +90,9 @@
 797 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 85 tools by default and 808 with `--tools all`: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
 
 ```sh
-./formCAD mcp                                  # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formCAD run mcp                              # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formCAD run mcp --check                      # its name, version and number of tools as one line of JSON
+"[install folder]/formcad-engine" run mcp      # the same server from an installed app
 ./formCAD agents install [--dry-run]           # register that server with all five programs for this user
 ./formCAD agents sync | check                  # mirror skills/ into .claude/skills and .agents/skills, check the kit
 python backend/formcad_engine.py commands      # print the command catalogue as JSON

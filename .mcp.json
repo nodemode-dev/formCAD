@@ -3,7 +3,7 @@
     "formcad": {
       "type": "stdio",
       "command": "${CLAUDE_PROJECT_DIR:-.}/formCAD",
-      "args": ["mcp"]
+      "args": ["run", "mcp"]
     }
   }
 }

@@ -78,10 +78,10 @@ def quote(parts: list) -> str:
 
 def client_config(extra: list) -> dict:
     cmd = engine_command()
-    args = cmd[1:] + ["mcp"] + extra
+    args = cmd[1:] + ["run", "mcp"] + extra
     entry = {"command": cmd[0], "args": args}
     return {
-        "addLine": "claude mcp add formcad -- " + quote(cmd + ["mcp"] + extra),
+        "addLine": "claude mcp add formcad -- " + quote(cmd + ["run", "mcp"] + extra),
         "mcpJson": json.dumps({"mcpServers": {"formcad": entry}}, indent=2),
         "desktopJson": json.dumps({"mcpServers": {"formcad": entry}}, indent=2),
     }

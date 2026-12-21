@@ -36,7 +36,8 @@ DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
 EXTENSIONS = None
 LAUNCH = os.path.join(ROOT, LAUNCHER + (".bat" if os.name == "nt" else ""))
-ARGS = ["mcp"]
+ARGS = ["run", "mcp"]
+OLD_ARGS = ["mcp"]
 LOOKUP_REL = "backend/app/services/agent_lookup.py"
 LOOKUP = os.path.join(BACKEND, "app", "services", "agent_lookup.py")
 LOOKUP_HASHES = {"1.0.1": "62667f9b68b7d101e1896ce617240424e33b7e498c560bc79d45f0ab26c77d51",
@@ -122,6 +123,18 @@ def skill_list():
     return found
 
 
+def launch():
+    with open(os.path.join(ROOT, "src-tauri", "tauri.conf.json"), encoding="utf-8") as f:
+        resources = json.load(f)["bundle"].get("resources") or {}
+    with open(os.path.join(ROOT, "src-tauri", "src", "packaged.rs"), encoding="utf-8") as f:
+        name = re.search(r'const ENGINE: &str = .*\{ "([\w-]+)" \};', f.read())
+    with open(os.path.join(BACKEND, "formcad_engine.py"), encoding="utf-8") as f:
+        served = "if engine_start.prepare():" in f.read()
+    if "engine" not in resources or name is None or not served:
+        raise SystemExit("agents: the program the app ships for MCP is not where setup/agents.py looks")
+    return {"binary": name.group(1), "args": ARGS}
+
+
 def build_manifest():
     tools = engine_tools()
     names = [t["name"] for t in tools]
@@ -133,7 +146,7 @@ def build_manifest():
         "format": "form-agent-manifest",
         "version": 1,
         "app": APP,
-        "mcp": {"tools": default_tools(), "all_tools": names, "read_only": read_only, "confined": [n for n in names if n not in read_only], "transports": transports},
+        "mcp": {"tools": default_tools(), "all_tools": names, "read_only": read_only, "confined": [n for n in names if n not in read_only], "transports": transports, "launch": launch()},
         "skills": skill_list(),
         "dock": DOCK,
         "extensions": EXTENSIONS,
@@ -354,11 +367,11 @@ def check_server(rel, server, problems):
         return
     if command == "sh":
         joined = " ".join(str(a) for a in args)
-        if LAUNCHER not in joined or not joined.rstrip().rstrip('"').endswith("mcp"):
-            problems.append(f"{rel} must run the {LAUNCHER} launcher with mcp")
+        if LAUNCHER not in joined or not joined.rstrip().rstrip('"').endswith("run mcp"):
+            problems.append(f"{rel} must run the {LAUNCHER} launcher with run mcp")
         return
-    if os.path.basename(command) != LAUNCHER or args != ["mcp"]:
-        problems.append(f"{rel} must name the {LAUNCHER} launcher with the argument mcp")
+    if os.path.basename(command) != LAUNCHER or args != ARGS:
+        problems.append(f"{rel} must name the {LAUNCHER} launcher with the arguments run mcp")
 
 
 def check_agent_files(problems):
@@ -422,7 +435,7 @@ def copy_skills(root, dry, said):
 
 
 def ours(entry):
-    return isinstance(entry, dict) and entry.get("args") == ARGS and Path(str(entry.get("command", ""))).name == Path(LAUNCH).name
+    return isinstance(entry, dict) and entry.get("args") in (ARGS, OLD_ARGS) and Path(str(entry.get("command", ""))).name == Path(LAUNCH).name
 
 
 def install_claude(home, dry, said):

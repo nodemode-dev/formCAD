@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## One command for MCP, faster Linux jobs and caches · v0.69.0 (agents.py, ../formCAD, ../formCAD.bat, ../.github/workflows/ci.yml)
+
+The family's command is `[program] run mcp`; `mcp` and `--mcp` stay for registrations people already have. The launchers match only the pair `run mcp`, because the engine's own `run` command executes drawings and scripts. `agents.py` now writes `run mcp` into Claude Code, Codex, Cursor, Antigravity and Grok, and `ours` accepts the old arguments too, so a second `agents install` moves an older entry over instead of calling it someone else's. `agents/manifest.json` has `mcp.launch`, read from the engine name in `packaged.rs`, the `engine` resource in `tauri.conf.json` and the entry file; when one of them moves, the sync stops with a message, so FormPortal and FormMCP never get a wrong program.
+
+CI: the test job orders apt's mirrors by measured speed and keeps Playwright's browser through formcompiler's `linux-packages` action, pip downloads are kept by lock file, and the shell check keeps its compiled crates (saved from main only, so pull requests do not push each other's caches out).
+
 ## Browser build scripts and the MCP launcher · v0.46.0 (build_web.py, build_web_wheels, web-wheels/, mcp)
 
 `build_web.py` assembles `frontend/web-public/`: Pyodide's core from the pinned npm package, the package builds the engine needs (the dependency closure from `pyodide-lock.json`, names normalised because the lock mixes `_` and `-`) fetched from jsdelivr with their SHA-256 checked, the pure-Python wheels the Pyodide distribution lacks (ezdxf, scikit-fem) from PyPI as platform-independent wheels, the two built wheels in `web-wheels/`, the kernel's OCP.wasm wheel (pinned by SHA-256) and `engine.zip` with `backend/app` and `kernel/*.py`. Everything the tab loads is then served from the same site, so the running app contacts no other host. `build_web_wheels` records exactly how the two wheels were made: manifold3d single-threaded, with its Python bindings kept under Emscripten and no JavaScript bindings or stubs (build options only, the sources are unchanged), and blake3 with WebAssembly exceptions, which Pyodide 0.29 requires of Rust extensions. Pyodide 0.29.5 (Python 3.13) and not 314 because the only WebAssembly build of the kernel bindings targets it.
