@@ -43,6 +43,8 @@ const PAGE_TEXT: Record<FilesTab, { title: string; sub: string }> = {
   outputs: { title: 'Outputs', sub: 'Drawings and files you exported, newest first.' },
 };
 
+const NAV_MIN = 180, NAV_MAX = 420, NAV_DEFAULT = 232;
+
 export class HomeScreen {
   readonly root = el('<section class="cv-home" aria-label="Home" hidden></section>');
   private readonly pages = new Map<Page, HomeFiles>();
@@ -88,7 +90,7 @@ export class HomeScreen {
       ${cmdItem('new', 'newFile', 'New drawing')}${cmdItem('open', 'folderOpen', 'Open')}${cmdItem('x:import', 'importFile', 'Import')}
       <div class="cv-home-nav-foot"><button class="cv-home-nav-item cv-home-back" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to drawing</span></button>${cmdItem('settings', 'settings', 'Preferences')}${cmdItem('help', 'info', 'Help')}</div>
     </nav>
-    <div class="cv-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel"></div>
+    <div class="cv-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420" title="Drag to resize, double-click to reset"></div>
     <button class="cv-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
     <button class="cv-home-nav-show" type="button" title="Show the side panel" aria-label="Show the side panel">${icon('chevronRight', 14)}</button>
     <div class="cv-home-main">
@@ -197,6 +199,22 @@ export class HomeScreen {
       };
       window.addEventListener('pointermove', mv);
       window.addEventListener('pointerup', up);
+    });
+    const width = (): number => parseFloat(root.style.getPropertyValue('--cv-home-nav-w')) || NAV_DEFAULT;
+    const size = (to: number): void => {
+      root.style.setProperty('--cv-home-nav-w', `${Math.round(Math.max(NAV_MIN, Math.min(NAV_MAX, to)))}px`);
+      bar.setAttribute('aria-valuenow', String(width()));
+      save();
+    };
+    bar.setAttribute('aria-valuenow', String(width()));
+    bar.addEventListener('dblclick', () => size(NAV_DEFAULT));
+    bar.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 32 : 8;
+      const to = e.key === 'ArrowRight' ? width() + step : e.key === 'ArrowLeft' ? width() - step : e.key === 'Home' ? NAV_MIN : e.key === 'End' ? NAV_MAX : e.key === 'Enter' ? NAV_DEFAULT : NaN;
+      if (Number.isNaN(to)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      size(to);
     });
   }
 

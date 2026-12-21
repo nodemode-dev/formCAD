@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Home's side panel edge takes the keyboard · v0.69.0 (ui/home.ts)
+
+The edge could only be dragged. It now has a place in the tab order: Left and Right move it 8 px (32 with Shift), Home and End go to its limits, 180 and 420 px, and Enter or a double-click puts back 232.
+
 ## The family pass: gear, themes, dock tour, menus, Preferences keys, title row · v0.69.0 (ui/icons.ts, ui/themes.ts, ../index.html, dock-tour.ts, agent-dock.ts, ui/menu.ts, canvas/interact/menu.ts, part/tree-panel.ts, ui/command-line.ts, graph/popups.ts, ui/settings-dialog.ts, ui/caption-buttons.ts, ui/titlebar-tools.ts, ui/shell-part1.ts, ui/home.ts, styles/titlebar.css, styles/settings.css)
 
 Gear: `settings` is the family's solid gear, the same path as FormDeck, and the button sits at the far right of the title row after the title tools. Every opener carries `data-prefs-open`, whose `aria-expanded` follows the window.
