@@ -3,7 +3,7 @@ import { confirmAction, promptName } from '../ui/dialogs';
 import { el, patchList, q, setClass, setHidden, setText, setTitle } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { icon } from '../ui/icons';
-import { barFloor, menuCap } from '../ui/menu';
+import { barFloor, menuCap, menuKeys, placeAt } from '../ui/menu';
 import { toast } from '../ui/toast';
 import { part, type Feature, type FeatureStatus } from './api';
 import { iconFor } from './kinds';
@@ -260,7 +260,7 @@ export function featureTreePanel(hooks: TreeHooks): DockPanel {
       let menuFor = '';
       const hideMenu = (): void => { menu.hidden = true; menuFor = ''; };
       document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) hideMenu(); }, true);
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { hideMenu(); e.stopPropagation(); } }, true);
+      menuKeys({ isOpen: () => !menu.hidden, rows: () => Array.from(menu.querySelectorAll('button')), close: hideMenu });
 
       function openMenu(fid: string, x: number, y: number): void {
         const f = partStore.find(fid);
@@ -275,9 +275,7 @@ export function featureTreePanel(hooks: TreeHooks): DockPanel {
         menu.hidden = false;
         const floor = barFloor();
         menu.style.maxHeight = `${menuCap(floor)}px`;
-        const w = menu.offsetWidth, h = menu.offsetHeight;
-        menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - w - 4))}px`;
-        menu.style.top = `${Math.max(floor, Math.min(y, window.innerHeight - h - 4))}px`;
+        placeAt(menu, x, y, floor);
         menu.style.visibility = '';
       }
 

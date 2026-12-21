@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Dodaj serwer wydruku",
   2459: "Dodano serwer wydruku",
   2460: "Wysyłanie wydruku do drukarki",
+  2461: "Przewodnik po doku agentów",
+  2462: "Pokaż ponownie przewodnik po doku agentów",
+  2463: "Przewodnik uruchomi się przy następnym otwarciu doku agentów.",
+  2464: "Więcej wyglądów",
+  2465: "Pomiń",
+  2466: "Nie udało się zmienić paska tytułu.",
 };
 export default T;

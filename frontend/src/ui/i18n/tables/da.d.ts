@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Tilføj printserver",
   2459: "Tilføjede printserveren",
   2460: "Sender plottet til printeren",
+  2461: "Rundvisning i agentdocken",
+  2462: "Vis rundvisningen i agentdocken igen",
+  2463: "Rundvisningen starter, næste gang du åbner agentdocken.",
+  2464: "Flere udseender",
+  2465: "Spring over",
+  2466: "Titellinjen kunne ikke ændres.",
 };
 export default T;

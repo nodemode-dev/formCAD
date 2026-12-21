@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Adicionar servidor de impressão",
   2459: "Servidor de impressão adicionado",
   2460: "Enviando a plotagem para a impressora",
+  2461: "Tour pelo dock de agentes",
+  2462: "Mostrar novamente o tour pelo dock de agentes",
+  2463: "O tour começa na próxima vez que você abrir o dock de agentes.",
+  2464: "Mais aparências",
+  2465: "Pular",
+  2466: "Não foi possível alterar a barra de título.",
 };
 export default T;

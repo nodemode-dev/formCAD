@@ -9,7 +9,8 @@ const MOD_ROWS: Array<[ModKey, string]> = [
 
 const place = (root: HTMLElement, x: number, y: number, bounds: { w: number; h: number }): void => {
   const w = root.offsetWidth, h = root.offsetHeight;
-  root.style.transform = `translate(${Math.max(4, Math.min(x, bounds.w - w - 4))}px,${Math.max(4, Math.min(y, bounds.h - h - 4))}px)`;
+  const at = (from: number, size: number, room: number): number => Math.max(4, Math.min(from + size <= room - 4 ? from : from - size, room - size - 4));
+  root.style.transform = `translate(${at(x, w, bounds.w)}px,${at(y, h, bounds.h)}px)`;
 };
 
 export class ModsPopover {

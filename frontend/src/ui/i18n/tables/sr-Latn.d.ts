@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Dodaj server za štampu",
   2459: "Dodat je server za štampu",
   2460: "Slanje crteža na štampač",
+  2461: "Obilazak doka agenata",
+  2462: "Ponovo prikaži obilazak doka agenata",
+  2463: "Obilazak počinje kada sledeći put otvorite dok agenata.",
+  2464: "Još izgleda",
+  2465: "Preskoči",
+  2466: "Naslovna traka nije mogla da se promeni.",
 };
 export default T;

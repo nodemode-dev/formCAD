@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Afdrukserver toevoegen",
   2459: "Afdrukserver toegevoegd",
   2460: "De plot wordt naar de printer gestuurd",
+  2461: "Rondleiding door het agentdock",
+  2462: "Rondleiding door het agentdock opnieuw tonen",
+  2463: "De rondleiding start de volgende keer dat je het agentdock opent.",
+  2464: "Meer uiterlijken",
+  2465: "Overslaan",
+  2466: "De titelbalk kon niet worden gewijzigd.",
 };
 export default T;

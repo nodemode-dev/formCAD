@@ -98,7 +98,7 @@ export class TitleTools {
     });
     this.root.append(theme, search, ws, this.lock, this.pop);
     enhanceSelect(ws);
-    host.appendChild(this.root);
+    host.insertBefore(this.root, host.querySelector('.cv-zoom'));
   }
 
   currentId(): string { return this.ws.value; }

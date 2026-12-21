@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Thêm máy chủ in",
   2459: "Đã thêm máy chủ in",
   2460: "Đang gửi bản vẽ tới máy in",
+  2461: "Giới thiệu dock tác nhân",
+  2462: "Hiện lại phần giới thiệu dock tác nhân",
+  2463: "Phần giới thiệu bắt đầu vào lần tới bạn mở dock tác nhân.",
+  2464: "Giao diện khác",
+  2465: "Bỏ qua",
+  2466: "Không thể thay đổi thanh tiêu đề.",
 };
 export default T;

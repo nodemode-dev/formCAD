@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Druckserver hinzufügen",
   2459: "Druckserver hinzugefügt",
   2460: "Der Plot wird an den Drucker gesendet",
+  2461: "Tour durch das Agenten-Dock",
+  2462: "Tour durch das Agenten-Dock erneut zeigen",
+  2463: "Die Tour startet, wenn Sie das Agenten-Dock das nächste Mal öffnen.",
+  2464: "Weitere Designs",
+  2465: "Überspringen",
+  2466: "Die Titelleiste konnte nicht geändert werden.",
 };
 export default T;

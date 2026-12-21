@@ -1,4 +1,4 @@
-import { barFloor, flagMore, menuCap, moreHint } from '../../ui/menu';
+import { barFloor, flagMore, menuCap, menuKeys, moreHint, placeAt } from '../../ui/menu';
 
 export interface MenuEntry {
   label?: string;
@@ -90,18 +90,21 @@ class Panel {
     return i >= 0 ? this.rows[i] : null;
   }
 
+  live(): HTMLButtonElement[] {
+    return (Array.from(this.list.children) as HTMLElement[]).filter((n): n is HTMLButtonElement => n instanceof HTMLButtonElement && !n.hidden && !n.disabled);
+  }
+
+  onScroll(run: () => void): void {
+    this.list.addEventListener('scroll', run, { passive: true });
+  }
+
   place(x: number, y: number): void {
     this.root.style.visibility = 'hidden';
     this.root.hidden = false;
     const floor = barFloor();
     this.root.style.maxHeight = `${menuCap(floor)}px`;
     this.list.scrollTop = 0;
-    const w = this.root.offsetWidth;
-    const h = this.root.offsetHeight;
-    const left = Math.max(4, Math.min(x + w <= window.innerWidth - 4 ? x : x - w, window.innerWidth - w - 4));
-    const top = Math.max(floor, Math.min(y + h <= window.innerHeight - 4 ? y : y - h, window.innerHeight - h - 4));
-    this.root.style.left = `${Math.round(left)}px`;
-    this.root.style.top = `${Math.round(top)}px`;
+    placeAt(this.root, x, y, floor);
     flagMore(this.root, this.list, true);
     this.root.style.visibility = '';
   }
@@ -115,6 +118,7 @@ export class ContextMenu {
   private readonly main: Panel;
   private readonly side: Panel;
   private subFor: MenuEntry | null = null;
+  private back: HTMLElement | null = null;
   onClose: (() => void) | null = null;
 
   constructor() {
@@ -129,6 +133,28 @@ export class ContextMenu {
       this.close();
     }, true);
     for (const p of [this.main.root, this.side.root]) p.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    this.main.onScroll(() => { if (this.isOpen && !this.side.root.hidden) this.leaveSub(); });
+    menuKeys({
+      isOpen: () => this.isOpen,
+      rows: () => (this.side.root.hidden || !this.side.root.contains(document.activeElement) ? this.main : this.side).live(),
+      close: () => this.close(),
+      into: (row) => {
+        if (!row.classList.contains('cv-menu-sub')) return false;
+        row.click();
+        this.side.live()[0]?.focus();
+        return true;
+      },
+      out: () => !this.side.root.hidden && this.side.root.contains(document.activeElement) && this.leaveSub(),
+    });
+  }
+
+  private leaveSub(): boolean {
+    const row = this.subFor ? this.main.rowFor(this.subFor) : null;
+    const inside = this.side.root.contains(document.activeElement);
+    this.subFor = null;
+    this.side.hide();
+    if (inside) row?.focus({ preventScroll: true });
+    return true;
   }
 
   get isOpen(): boolean {
@@ -140,6 +166,8 @@ export class ContextMenu {
   }
 
   open(x: number, y: number, entries: MenuEntry[]): void {
+    const from = document.activeElement;
+    if (from instanceof HTMLElement && !this.contains(from)) this.back = from;
     this.subFor = null;
     this.side.hide();
     this.main.set(entries);
@@ -148,9 +176,12 @@ export class ContextMenu {
 
   close(): void {
     if (!this.isOpen) return;
+    const inside = this.contains(document.activeElement ?? document.body), back = this.back;
+    this.back = null;
     this.main.hide();
     this.side.hide();
     this.subFor = null;
+    if (inside && back?.isConnected) back.focus();
     this.onClose?.();
   }
 

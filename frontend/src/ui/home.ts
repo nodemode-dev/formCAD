@@ -61,7 +61,7 @@ export class HomeScreen {
   constructor(host: HTMLElement, private readonly d: HomeDeps) {
     const mod = isMac ? '⌘' : 'Ctrl';
     const navItem = (v: Page, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-v="${v}">${icon(ic, 16)}<span>${label}</span>${v === 'start' ? '' : '<span class="cv-home-count">0</span>'}</button>`;
-    const cmdItem = (cmd: string, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-cmd="${cmd}">${icon(ic, 16)}<span>${label}</span></button>`;
+    const cmdItem = (cmd: string, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-cmd="${cmd}"${cmd === 'settings' ? ' data-prefs-open aria-haspopup="dialog" aria-expanded="false"' : ''}>${icon(ic, 16)}<span>${label}</span></button>`;
     const key = (k: string): string => `<kbd class="cv-key">${mod}</kbd><kbd class="cv-key">${k}</kbd>`;
     const formats = FORMATS.map((f) => `<span class="cv-home-format">${f}</span>`).join('');
     const tiles = TEMPLATES.map((p, i) => {
