@@ -2,6 +2,8 @@ import json
 import os
 import sys
 
+import engine_start
+
 PORT_NAME = "engine.port"
 
 
@@ -152,6 +154,8 @@ def leading_settings_dir(argv: list[str]):
 
 
 def main() -> int:
+    if engine_start.prepare():
+        return run_cli(sys.argv[1:])
     lead = leading_settings_dir(sys.argv[1:])
     if lead is not None:
         from app.automation import cli
@@ -175,6 +179,8 @@ def main() -> int:
     except runtime.AlreadyRunning as err:
         print(err, file=sys.stderr)
         return 2
+    runtime.start_logging(data)
+    starting = engine_start.watch_start("formcad")
     watch_parent(data)
     bundled = os.path.join(resource_dir(), "frontend_dist")
     if os.path.isdir(bundled):
@@ -197,6 +203,7 @@ def main() -> int:
     server = uvicorn.Server(uvicorn.Config(fastapi_app, host=host, port=port, log_level="info"))
     announce_port(server, data)
     start_control(data, server)
+    starting.set()
     try:
         server.run()
     finally:
