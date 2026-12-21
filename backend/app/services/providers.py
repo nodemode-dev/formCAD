@@ -144,8 +144,8 @@ def _key(pid: str) -> str | None:
 def key_views(data: dict) -> list[dict]:
     out = []
     for p in data["list"]:
-        key = _key(p["id"])
-        out.append({"id": p["id"], "present": bool(key), "last4": key[-4:] if key and len(key) >= 8 else None})
+        present, last4 = secrets.summary(key_ref(p["id"]))
+        out.append({"id": p["id"], "present": present, "last4": last4 or None})
     return out
 
 

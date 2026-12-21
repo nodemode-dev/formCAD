@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core import config, guard, runtime, window_key
 from app.routers.events import hub
-from app.services import kernel, terminal
+from app.services import kernel, secrets, terminal
 
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
@@ -120,6 +120,7 @@ async def lifespan(_: FastAPI):
     data = config.data_dir()
     runtime.start_logging(data)
     guard.write_token(data)
+    secrets.seal_plain()
     loop = asyncio.get_running_loop()
     hub.bind(loop)
     terminal.bind(loop)
