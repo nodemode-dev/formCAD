@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            kernel/requirements_kernel.lock
+            mesher/requirements_mesher.lock
+            bim/requirements_bim.lock
       - name: Install the components so licence metadata can be read
         run: |
           setup/install_backend
