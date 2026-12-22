@@ -1,9 +1,9 @@
 import { el, setClass, setText } from '../ui/dom';
 import { language, onLanguage, t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
-import { keyedList, reportBox, section, selectCtl } from './kit';
+import { button, buttons, keyedList, reportBox, section, selectCtl, tip } from './kit';
 import { bim, type Json } from './store';
-import { barsText, checkLabel, checkRows, choiceLabel, governingLabel, optionLabel, unitLabel } from './structure-words';
+import { barsText, checkLabel, checkRows, choiceLabel, fill, governingLabel, optionLabel, unitLabel } from './structure-words';
 
 const MATERIALS: [string, string][] = [['concrete', 'Concrete'], ['timber', 'Timber'], ['steel', 'Steel']];
 const MAT: Record<string, string> = Object.fromEntries(MATERIALS);
@@ -120,7 +120,25 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
     lines(out);
   };
 
-  s.body.append(family.el, owrap, orep.el, dwrap, drep.el);
+  const prep = reportBox(4);
+  const place = (ids: string[]): void => void bim.build<Json>('POST', 'steel/rebar/design', { members: ids }).then((r) => {
+    if (!r) return;
+    const x = r.result as Json;
+    const done = (x.placed ?? []) as Json[], left = (x.skipped ?? []) as Json[];
+    const lines = done.map((p) => {
+      const failing = (p.failing as string[]).length ? ` · ${t('fails')}: ${(p.failing as string[]).join(', ')}` : '';
+      return (p.bars ? fill('{m}: {n} H{d}, links H{l} at {s}', { m: p.member, n: p.bars, d: p.bar, l: p.link, s: p.spacing })
+        : fill('{m}: {b} H{d} bottom, {o} top, links H{l} at {s}', { m: p.member, b: p.bottom, o: p.top, d: p.bar, l: p.link, s: p.spacing })) + failing;
+    });
+    prep.set([fill('Bars placed in {n} members', { n: done.length }), ...left.map((p) => `${p.member}: ${p.reason}`), ...lines].slice(0, 4), left.length > 0 || done.some((p) => (p.failing as string[]).length > 0));
+  });
+  const placePicked = (): void => {
+    const ids = bim.picked().filter((g) => /^[BC]\d/.test(g));
+    if (!ids.length) { prep.set([t('Pick a concrete beam or column first.')], true); return; }
+    place(ids);
+  };
+  s.body.append(family.el, owrap, orep.el, dwrap, drep.el, tip(t('Place the bars the design asks for, over every combination that was solved.')),
+    buttons(button('In the picked members', placePicked, 'primary'), button('In every concrete member', () => place([]))), prep.el);
   for (const tb of [owrap, dwrap]) (tb.querySelector('tbody') as HTMLElement).setAttribute('data-no-i18n', '');
   let shownOpts: Opt[] = [];
   onLanguage(() => { opts(shownOpts); paintLines(); });

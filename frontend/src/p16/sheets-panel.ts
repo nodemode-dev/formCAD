@@ -9,7 +9,7 @@ import { FILLS, LEGENDS, viewSections } from './views-more';
 const PLANS = new Set(['plan', 'rcp', 'area']);
 const PDF: FileKind[] = [{ name: 'PDF sheet set', extensions: ['pdf'] }];
 const PAPERS: ReadonlyArray<readonly [string, string]> = [['A0', 'A0'], ['A1', 'A1'], ['A2', 'A2'], ['A3', 'A3'], ['ARCH D', 'ARCH D'], ['ANSI D', 'ANSI D']];
-const TYPE_LABEL: Record<string, string> = { plan: 'Plan', section: 'Section', elevation: 'Elevation', axon: '3D view', schedule: 'Schedule', drawlist: 'Drawing list', legend: 'Legend' };
+const TYPE_LABEL: Record<string, string> = { plan: 'Plan', section: 'Section', elevation: 'Elevation', axon: '3D view', schedule: 'Schedule', drawlist: 'Drawing list', legend: 'Legend', bars: 'Bar drawing' };
 const FIELD_LABEL: Record<string, string> = { office: 'Office', client: 'Client', number: 'Project number', author: 'Drawn by', checker: 'Checked by', issue: 'Issue', status: 'Status' };
 
 function row(): HTMLElement {

@@ -4,6 +4,7 @@ import { docStore } from '../ui/doc-store';
 import { registerDockPanel, setDockArea } from '../ui/dock';
 import { onView3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
+import { barGrips } from './bar-grips';
 import { issuesPanel } from './issues-panel';
 import { pickIfc } from './kit';
 import { ModelLayer } from './model-layer';
@@ -41,6 +42,7 @@ function attach(vp: Viewport3D): void {
   bimStage.vp = vp;
   vp.addLayer(layer);
   attachSiteView(vp);
+  barGrips.attach(vp);
   if (import.meta.env.DEV) Object.assign(window, { formcadP16: { bim, bimStage, layer, vp } });
 }
 

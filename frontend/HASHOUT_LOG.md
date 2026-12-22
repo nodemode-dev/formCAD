@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Steel panel in tabs, dragging of bars · v0.81.0 (p16/steel-panel.ts, steel-make.ts, structure-design.ts, bar-grips.ts, sheets-panel.ts, register.ts)
+
+**Tabs.** Members, Connections, Bars, Shop and site, Analysis. All sections are built once; a tab only sets a class, so nothing is made or removed (measured: no node changes with a processor four times slower). The last tab is remembered.
+
+**Reports.** What a button did now stands in a line of its own. It shared the box of the schedule, which was written again a moment later when the panel followed the change.
+
+**`BarGrips`** draws five grips over a picked bar set in the Steel area: middle, first and last row, both ends of the bars. It takes the press in the capture phase, so the camera does not turn. While dragging only outlines move, in steps of 5 mm; the engine cuts, checks the cover and shortens the move, and the view follows its answer. Links have no ends to pull.
+
 ## Text of a sheet note · v0.81.0 (p16/sheet-desk.ts)
 
 The first click asks the engine for the nearest point, and letters typed meanwhile went to the command line and started commands. The field in the tool row now has the focus from the moment the tool is chosen and keeps it through clicks on the sheet (`mousedown` is prevented there). Enter places the note. When the engine refuses, the points and the text stay and the reason stands under the tool row; other tools show the reason there too.

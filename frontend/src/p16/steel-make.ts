@@ -2,7 +2,8 @@ import { el, setText } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { barGrips } from './bar-grips';
+import { button, buttons, checkCtl, idField, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
 import { bim, type Json } from './store';
 import { fill } from './structure-words';
 
@@ -149,11 +150,41 @@ export function steelStairs(): Section {
   return s;
 }
 
+export function barSet(): HTMLElement {
+  const s = section('Picked bar set');
+  const what = tip(t('Pick a bar set in the view. Drag its middle to move it, the rows at its ends to spread it, the ends of its bars to change their length. It stops at the cover.'));
+  const gap = numberCtl('Spacing (mm)', 200, () => change({ spacing: gap.get() }));
+  const dia = numberCtl('Bar diameter (mm)', 12, () => change({ diameter: dia.get() }));
+  const line = reportBox(2);
+  const change = (body: Json): void => {
+    const id = barGrips.set?.id;
+    if (!id || Object.values(body).some((v) => v === null)) return;
+    void bim.build<Json>('PATCH', `steel/rebar/sets/${encodeURIComponent(id)}`, body).then((r) => {
+      if (!r) return;
+      const x = r.result as Json, bad = ((x.cover ?? []) as Json[]).length > 0;
+      line.set([fill('{n} bars in the set', { n: x.bars }), bad ? t('These bars no longer keep the cover.') : ''], bad);
+    });
+  };
+  let last = '';
+  s.body.append(what, gap.el, dia.el, line.el);
+  barGrips.watch((said, bad) => {
+    const x = barGrips.set;
+    for (const c of [gap, dia]) (c.input as HTMLInputElement).disabled = !x;
+    if (!x) { line.set([]); return; }
+    if (document.activeElement !== gap.input) gap.set(x.spacing || null);
+    if (document.activeElement !== dia.input) dia.set(x.diameter);
+    line.set([`${x.mark}: ${fill('{n} bars H{d} in {m}, {r} rows', { n: x.bars, d: x.diameter, m: x.host, r: x.rows })}`, said || last], bad);
+    last = said;
+  });
+  for (const c of [gap, dia]) (c.input as HTMLInputElement).disabled = true;
+  return s.root;
+}
+
 export function moreBars(done: (sets: string[], host: string) => void): { section: Section; pick(id: string): void; load(): Promise<void> } {
   const s = section('Bars for stairs, corbels, corners and caps');
-  const what = selectCtl('Bars for', [['stair', 'Stair'], ['opening', 'Round a door or window'], ['corner', 'Wall corner or junction'], ['starters', 'Column starters in a footing'], ['corbel', 'Corbel on a column'], ['pilecap', 'Pile cap']], () => paint());
-  const host = textField('Host', '');
-  const other = textField('Other wall or column', '');
+  const what = selectCtl('Bars for', [['stair', 'Stair'], ['opening', 'Round a door, window or opening'], ['corner', 'Wall corner or junction'], ['starters', 'Column starters in a footing'], ['corbel', 'Corbel on a column'], ['pilecap', 'Pile cap']], () => paint());
+  const host = idField('Host', ['stair', 'door', 'window', 'opening', 'wall', 'slab', 'column']);
+  const other = idField('Other wall or column', ['wall', 'column']);
   const bar = numberCtl('Bar diameter (mm)', 12);
   const sp = numberCtl('Spacing (mm)', 150);
   const cover = numberCtl('Cover (mm)', 30);
@@ -192,8 +223,9 @@ export function moreBars(done: (sets: string[], host: string) => void): { sectio
   const from = numberCtl('Couplers from diameter (mm)', 20);
   const lap = numberCtl('Lap (bar diameters)', 50);
   const stock = numberCtl('Longest bar from the yard (mm)', 12000);
-  const rules = (): void => void bim.build('PUT', 'steel/rebar/rules', { splice: splice.get(), coupler_from: from.get(), lap: lap.get(), stock: stock.get() }).then((r) => { if (r) say.set([t('Kept. Bars placed from now on follow it.')]); });
-  s.body.append(what.el, host.el, ...all, buttons(button('Place the bars', place, 'primary')), splice.el, from.el, lap.el, stock.el, buttons(button('Keep the bar rules', rules)), say.el);
+  const hook = selectCtl('Ends of links', [['135', 'Hooked by 135 degrees'], ['90', 'Turned along the sides']]);
+  const rules = (): void => void bim.build('PUT', 'steel/rebar/rules', { splice: splice.get(), coupler_from: from.get(), lap: lap.get(), stock: stock.get(), hook: Number(hook.get()) }).then((r) => { if (r) say.set([t('Kept. Bars placed from now on follow it.')]); });
+  s.body.append(what.el, host.el, ...all, buttons(button('Place the bars', place, 'primary')), splice.el, from.el, lap.el, stock.el, hook.el, buttons(button('Keep the bar rules', rules)), say.el);
   paint();
   let seen = '';
   return {
@@ -211,6 +243,7 @@ export function moreBars(done: (sets: string[], host: string) => void): { sectio
       if (!r) return;
       splice.set(String(r.splice ?? 'lap'));
       from.set(Number(r.coupler_from ?? 20));
+      hook.set(String(r.hook ?? 135));
       lap.set(Number(r.lap));
       stock.set(Number(r.stock));
     },
