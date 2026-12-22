@@ -36,4 +36,4 @@ One tool does it: `team_edit` with `what` and `values`. The document tools stay 
 
 ## Limits to tell the person
 
-Files a project only points to (IFC models, plan set PDFs, point clouds, outside references) are not sent. Everyone needs the same version of FormCAD.
+Files a project only points to (IFC models, point clouds, outside references, plan sets in DXF or DWG) are not sent. A PDF plan set of up to 32 MB goes through the team server: `review_edit` `send_file` with `set` gives it, `fetch_file` gets one that somebody sent. Everyone needs the same version of FormCAD.

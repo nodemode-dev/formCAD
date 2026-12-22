@@ -42,6 +42,7 @@ What someone is editing is held for them without anyone asking. Your current lay
 ## Limits
 
 - Everyone uses the same version of FormCAD.
-- Files a project only points to (IFC models, plan set PDFs, point clouds, outside references) are not sent. Each computer needs its own copy.
+- Files a project only points to (IFC models, point clouds, outside references, plan sets in DXF or DWG) are not sent. Each computer needs its own copy.
+- PDF plan sets of up to 32 MB go through the team server when you add them, or with **Send to the others** in the Review panel. For a larger one, use **Choose my copy...** on the sheet.
 - Joining needs the desktop app; the browser build cannot check a server's own certificate.
 - Tested with several copies on one Linux computer, not yet between computers or on macOS and Windows.

@@ -31,6 +31,7 @@ Every action is one feature in the tree, so it can be edited later with `featedi
 | Carry a profile along edges | `sweepalong` `body`, `edge`, `shape` round or square, `size` |
 | Copies in a row or a circle | `patternrect` `handles`, `count`, `spacing`; `patterncirc` `handles`, `count`, `center`, `axis` |
 | Mirror, join, subtract, intersect | `mirrorbody` `handles`, `plane`; `solidunion`, `solidsubtract`, `solidintersect` |
+| Turn upright bodies into a building (template `bim`) | `bbodies` `handles`, optional `storeys`; else one storey every 3 m |
 | Area and centre of a cut | `sectionanalysis` `plane` XY, XZ or YZ, `offset` |
 
 `shapes` take `line` (`a`, `b`), `arc` (`a`, `m`, `b`), `circle` (`c`, `r`) and `poly` (`points`). Points are in world coordinates and must lie on the face or plane.

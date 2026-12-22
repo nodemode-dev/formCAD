@@ -93,7 +93,7 @@
 
 ## Built for agents
 
-894 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 91 tools by default and 910 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
+895 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 91 tools by default and 911 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
 
 ```sh
 ./formCAD run mcp                              # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
