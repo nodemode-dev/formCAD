@@ -850,8 +850,15 @@ class CommandRunner:
         return valid
 
     def _crash(self, run: Run, err: Exception) -> None:
-        self._fail("Internal error in %s: %s" % (run.spec.name.upper(), err))
+        self._fail(self._words(run.spec, err))
         self._finish(run, "crash")
+
+    @staticmethod
+    def _words(spec, err: Exception) -> str:
+        """An error the engine defined itself is a refusal with a text for the user; anything else is a fault."""
+        if type(err).__module__.startswith("app.") and str(err):
+            return str(err)
+        return "Internal error in %s: %s" % (spec.name.upper(), err)
 
     def _finish(self, run: Run, status: str) -> None:
         doc = self.doc
@@ -983,7 +990,7 @@ class CommandRunner:
             except Exception as err:
                 if spec.undoable:
                     doc.rollback()
-                self._fail("Internal error in %s: %s" % (spec.name.upper(), err))
+                self._fail(self._words(spec, err))
                 return
             if spec.undoable:
                 from app.doc import groups

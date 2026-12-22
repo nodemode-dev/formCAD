@@ -164,8 +164,8 @@ const parametric = (): MenuItem[] => section('Parametric', () => [
 const sketch = (): MenuItem[] => section('Sketch', () => [
   E('Start Sketch', 'sketch'), E('Sketch on Plane', 'sketchplane'), E('Finish Sketch', 'sketchfinish'), SEP,
   E('Project Geometry', 'sketchproject'), E('Intersection Curve', 'sketchintersect'), E('Construction Geometry', 'sketchconstruction'), SEP,
-  E('Sketch Fillet', 'fillet', 'sketch'), E('Sketch Chamfer', 'chamfer', 'sketch'), E('Sketch Trim', 'trim', 'sketch'), E('Sketch Offset', 'offset', 'sketch'), SEP,
-  E('Sketch Constraints', 'autoconstrain', 'sketch'), E('Sketch Dimensions', 'dim', 'sketch'), E('Sketch Status', 'sketchstatus'),
+  E('Fillet', 'fillet'), E('Chamfer', 'chamfer'), E('Trim', 'trim'), E('Offset', 'offset'), SEP,
+  E('Sketch Constraints', 'autoconstrain', 'sketch'), E('Dimension', 'dim'), E('Sketch Status', 'sketchstatus'),
 ]);
 
 const partMenu = (): MenuItem[] => section('Part', () => [
@@ -193,7 +193,7 @@ const model = (): MenuItem[] => section('Model', () => [
   S('Combine', E('Union', 'solidunion'), E('Subtract', 'solidsubtract'), E('Intersect', 'solidintersect')),
   S('Primitives', E('Box', 'box'), E('Cylinder', 'cylinder'), E('Sphere', 'sphere'), E('Cone', 'cone'), E('Torus', 'torus')),
   SEP, E('Move Face', 'moveface'), E('Offset Face', 'offsetface'), E('Delete Face', 'deleteface'), SEP,
-  E('Measure Body', 'massprop', 'body'), E('Section Analysis', 'sectionanalysis'), 'p10-pmi-panel', 'install-kernel',
+  E('Region/Mass Properties', 'massprop'), E('Section Analysis', 'sectionanalysis'), 'p10-pmi-panel', 'install-kernel',
 ]);
 
 const curve = (): MenuItem[] => section('Curve', () => [

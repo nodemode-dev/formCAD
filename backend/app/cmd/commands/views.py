@@ -152,10 +152,13 @@ def pan(ctx):
 @guard
 def pan_exec(ctx, args):
     doc = ctx.doc
-    if args.get("direction"):
-        if str(args["direction"]).lower() not in ("left", "right", "up", "down"):
+    way = str(args.get("direction") or args.get("option") or "").lower()
+    if way == "realtime":
+        doc.request_view("realtime-pan")
+    elif way:
+        if way not in ("left", "right", "up", "down"):
             raise VO.ViewError("Choose left, right, up or down.")
-        VO.pan_step(doc, str(args["direction"]))
+        VO.pan_step(doc, way)
     elif "p1" in args and "p2" in args:
         a, b = geom.as_pt(args["p1"]), geom.as_pt(args["p2"])
         VO.pan_by(doc, b[0] - a[0], b[1] - a[1])
