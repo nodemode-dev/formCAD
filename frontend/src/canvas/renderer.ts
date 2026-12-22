@@ -19,6 +19,7 @@ import type { CanvasApi, CanvasDeps, CanvasEvents, ConstraintBar, CursorMode, Di
 
 const VIEW_KEY = 'formCAD.canvasView';
 const WORK_MS = 10;
+const KEEP_ITEMS = 2000;
 
 interface Cfg {
   gridOn: boolean;
@@ -72,6 +73,8 @@ export class Renderer implements CanvasApi {
   private infKey = '';
   private readonly under: DynLayer[] = [];
   private underKey = '';
+  private exact = false;
+  private exactTimer = 0;
   private picsMgr: Pictures | null = null;
 
   private get pictures(): Pictures {
@@ -341,7 +344,14 @@ export class Renderer implements CanvasApi {
     const lay = this.store.layout;
     const vps = lay ? lay.viewports.filter((vp) => vp.on && vp.contentVisible && vp.items.length).map((vp) => ({ items: vp.items, area: (vp.outline.length >= 3 ? vp.outline : [[vp.bounds[0], vp.bounds[1]], [vp.bounds[2], vp.bounds[1]], [vp.bounds[2], vp.bounds[3]], [vp.bounds[0], vp.bounds[3]]]).flatMap((p) => [p[0], p[1]]) })) : [];
     const pics = this.pictures.list(this.docId, this.store.pics.values(), (l) => this.store.hiddenLayer(l), vps);
-    this.painter.frame(pv, this.store.chunks.values(), dyn, this.under, pics);
+    if (!pics.length && this.store.items.size + vps.reduce((n, vp) => n + vp.items.length, 0) >= KEEP_ITEMS) {
+      pv.stamp = `${cam.scale}|${this.cssW}|${this.cssH}|${this.dpr}|${pv.contrast}|${pv.bg.join()}|${this.store.rev}|${this.store.builds}|${this.store.chunks.size}|${this.underKey}`;
+      pv.exact = this.exact;
+    }
+    this.exact = false;
+    const off = this.painter.frame(pv, this.store.chunks.values(), dyn, this.under, pics);
+    window.clearTimeout(this.exactTimer);
+    if (off) this.exactTimer = window.setTimeout(() => { this.exact = true; this.dirtyScene = true; this.schedule(); }, 140);
     if (this.store.dead.length) {
       for (const g of this.store.dead) this.painter.release(g);
       this.store.dead.length = 0;

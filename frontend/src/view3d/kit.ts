@@ -76,6 +76,7 @@ export class ModeKit {
   private readonly faces = new Map<string, THREE.Material>();
   private readonly edges = new Map<string, LineMaterial>();
   private outlineMat: THREE.MeshBasicMaterial | null = null;
+  private thinMat: THREE.LineBasicMaterial | null = null;
   private readonly outlineWidth = { value: 1.6 };
   private readonly outlineRes = { value: new THREE.Vector2(1, 1) };
 
@@ -153,6 +154,14 @@ export class ModeKit {
     return m;
   }
 
+  thin(mode: DisplayMode): THREE.LineBasicMaterial {
+    const wide = this.edge(mode);
+    this.thinMat ??= new THREE.LineBasicMaterial();
+    this.thinMat.color.copy(wide.color);
+    if (this.thinMat.clippingPlanes !== wide.clippingPlanes) { this.thinMat.clippingPlanes = wide.clippingPlanes; this.thinMat.needsUpdate = true; }
+    return this.thinMat;
+  }
+
   outline(): THREE.MeshBasicMaterial {
     if (!this.outlineMat) {
       const m = new THREE.MeshBasicMaterial({ color: this.palette.edgeInk, side: THREE.BackSide });
@@ -177,12 +186,14 @@ export class ModeKit {
     for (const m of this.faces.values()) { m.clippingPlanes = list; m.needsUpdate = true; }
     for (const m of this.edges.values()) { m.clippingPlanes = list; m.needsUpdate = true; }
     if (this.outlineMat) { this.outlineMat.clippingPlanes = list; this.outlineMat.needsUpdate = true; }
+    if (this.thinMat) { this.thinMat.clippingPlanes = list; this.thinMat.needsUpdate = true; }
   }
 
   dispose(): void {
     for (const m of this.faces.values()) m.dispose();
     for (const m of this.edges.values()) m.dispose();
     this.outlineMat?.dispose();
+    this.thinMat?.dispose();
     this.faces.clear();
     this.edges.clear();
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MEDIA } from '../canvas/media';
 import { t } from '../ui/i18n';
+import { BATCH_MODES, BodyBatch } from './body-batch';
 import { BodyView } from './body-view';
 import { ViewCube } from './cube';
 import { ConstructionGrid } from './grid';
@@ -19,6 +20,8 @@ import { directionFor, HOME_DIRECTION, standardView } from './views';
 interface Target { snap: SnapHit | null; edge: EdgeHit | null; face: FaceHit | null }
 type PlaneJob = null | { kind: 'three'; pts: Vec3[] } | { kind: 'face' };
 
+const SLOW_MS = 40;
+const SLOW_AFTER = 2;
 const EMPTY: SelectionState = { bodies: [], faces: [], edges: [] };
 const sameSel = (a: SelectionState, b: SelectionState): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -42,6 +45,14 @@ export class Viewport3D {
   frames = 0;
   lastCpuMs = 0;
   onPick: ((s: SelectionState) => void) | null = null;
+  batchFrom = 24;
+  private readonly batch: BodyBatch;
+  private posed = new Set<number>();
+  private stale = true;
+  private moving = false;
+  private restTimer = 0;
+  private slow = 0;
+  private timing = false;
   private readonly group = new THREE.Group();
   private readonly previewGroup = new THREE.Group();
   private previewViews: BodyView[] = [];
@@ -95,7 +106,8 @@ export class Viewport3D {
     this.renderer.setPixelRatio(this.dpr);
     this.kit = new ModeKit(this.pal);
     this.rig = new Rig(this.canvas);
-    this.scene.add(this.group, this.previewGroup, this.refGeo.group, this.hemi, this.key, this.key.target);
+    this.batch = new BodyBatch(this.kit);
+    this.scene.add(this.group, this.batch.group, this.previewGroup, this.refGeo.group, this.hemi, this.key, this.key.target);
     this.grid = new ConstructionGrid(this.plane, this.pal);
     this.scene.add(this.grid.mesh);
     this.grid.ask = (a) => (this.ls.askGrid ? this.ls.askGrid(a) : Promise.reject(new Error('No engine')));
@@ -107,7 +119,7 @@ export class Viewport3D {
     this.scene.add(this.hoverHL.group, this.selHL.group);
     this.picker = new Picker(this.rig, () => (this.bodiesHidden ? [] : [...this.views.values()]), () => (this.snapOn && !this.bodiesHidden ? this.model.snaps : []));
     this.overlay.ink = resolveInk(this.probe);
-    this.rig.onChange = () => { this.invalidate(); if (!this.interacting) this.schedulePick(); };
+    this.rig.onChange = () => { this.move(); if (!this.interacting) this.schedulePick(); };
     this.rig.onInteract = (on) => { this.interacting = on; if (on) this.clearHover(); };
     this.rig.onSettled = () => this.schedulePick();
     this.bind();
@@ -208,14 +220,11 @@ export class Viewport3D {
     const rest = MODE_ORDER.filter((m) => m !== current);
     const step = (): void => {
       const m = rest.shift();
-      if (!m || !this.isActive) return;
-      const keep = this.mode;
-      this.mode = m;
-      this.applyAll();
-      this.renderer.compile(this.scene, this.rig.camera);
-      this.mode = keep;
-      this.applyAll();
-      this.invalidate();
+      const sample = this.views.values().next().value;
+      if (!m || !sample || !this.isActive) return;
+      sample.apply(this.kit, m);
+      this.renderer.compile(sample.group, this.rig.camera, this.scene);
+      sample.apply(this.kit, this.mode);
       const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
       if (idle) idle(step, { timeout: 4000 }); else window.setTimeout(step, 200);
     };
@@ -296,16 +305,17 @@ export class Viewport3D {
     if (!sameSel(s, this.hoverSel)) {
       this.hoverSel = s;
       this.syncHighlights();
+      this.invalidate();
     }
     this.ls.onHover?.(text);
-    this.invalidate();
+    this.touch();
   }
 
   private clearHover(): void {
     this.hover = { snap: null, edge: null, face: null };
     this.tip = '';
-    if (this.hoverSel !== EMPTY) { this.hoverSel = EMPTY; this.syncHighlights(); }
-    this.invalidate();
+    if (this.hoverSel !== EMPTY) { this.hoverSel = EMPTY; this.syncHighlights(); this.invalidate(); }
+    this.touch();
   }
 
   private click(px: number, py: number, additive: boolean): void {
@@ -375,15 +385,32 @@ export class Viewport3D {
     for (const v of next) { v.apply(this.kit, this.mode); this.previewGroup.add(v.group); }
     for (const v of this.previewViews) { this.previewGroup.remove(v.group); v.dispose(); }
     this.previewViews = next;
-    this.group.visible = next.length === 0 && !this.bodiesHidden;
+    this.arrange();
     this.invalidate();
   }
 
   setBodiesHidden(hidden: boolean): void {
     if (hidden === this.bodiesHidden) return;
     this.bodiesHidden = hidden;
-    this.group.visible = this.previewViews.length === 0 && !hidden;
+    this.arrange();
     this.invalidate();
+  }
+
+  private arrange(): void {
+    const shown = this.previewViews.length === 0 && !this.bodiesHidden;
+    const apart = new Set<number>(this.posed);
+    for (const [id, v] of this.views) if (v.painted) apart.add(id);
+    if (this.proxied !== null) apart.add(this.proxied);
+    const joined = this.views.size >= this.batchFrom && BATCH_MODES.has(this.mode) && apart.size <= this.views.size / 2;
+    if (joined) this.batch.build([...this.views.values()], apart); else this.batch.clear();
+    this.batch.group.visible = shown && joined;
+    this.group.visible = shown;
+    for (const [id, v] of this.views) {
+      const own = id !== this.proxied && (!joined || apart.has(id));
+      if (own === (v.group.parent === this.group)) continue;
+      if (own) this.group.add(v.group);
+      else { this.group.remove(v.group); v.group.updateMatrixWorld(true); }
+    }
   }
 
   get previewing(): boolean { return this.previewViews.length > 0; }
@@ -434,7 +461,14 @@ export class Viewport3D {
   }
 
   setPoses(map: Map<number, THREE.Matrix4 | null> | null): void {
-    for (const [id, v] of this.views) v.setPose(map?.get(id) ?? null);
+    const before = this.posed;
+    this.posed = new Set();
+    for (const [id, v] of this.views) {
+      const m = map?.get(id) ?? null;
+      if (m) this.posed.add(id);
+      if (m || before.has(id)) v.setPose(m);
+    }
+    if (before.size !== this.posed.size || [...before].some((id) => !this.posed.has(id))) this.arrange();
     this.invalidate();
   }
 
@@ -460,7 +494,7 @@ export class Viewport3D {
   setProxyBody(id: number | null): void {
     if (id === this.proxied) return;
     this.proxied = id;
-    for (const [k, v] of this.views) v.group.visible = k !== id;
+    this.arrange();
     this.syncHighlights();
     this.invalidate();
   }
@@ -554,15 +588,20 @@ export class Viewport3D {
   }
 
   setScene(model: SceneModel, keepView: boolean): void {
-    for (const v of this.views.values()) { this.group.remove(v.group); v.dispose(); }
+    const old = new Map(this.views);
     this.views.clear();
+    this.posed = new Set();
+    if (model.bodies.length < old.size / 2) this.slow = 0;
     this.model = model;
     for (const b of model.bodies) {
-      const v = new BodyView(b);
-      if (b.id === this.proxied) v.group.visible = false;
-      this.views.set(b.id, v);
-      this.group.add(v.group);
+      const had = old.get(b.id);
+      if (had?.data !== b) { this.views.set(b.id, new BodyView(b)); continue; }
+      old.delete(b.id);
+      had.setPose(null);
+      had.setPaint(null, null);
+      this.views.set(b.id, had);
     }
+    for (const v of old.values()) { this.group.remove(v.group); v.dispose(); }
     const keep = (s: SelectionState): SelectionState => ({
       bodies: s.bodies.filter((i) => this.views.has(i)),
       faces: s.faces.filter((f) => this.views.get(f.body)?.faceIds.includes(f.face)),
@@ -602,6 +641,8 @@ export class Viewport3D {
   private applyAll(): void {
     for (const v of this.views.values()) v.apply(this.kit, this.mode);
     for (const v of this.previewViews) v.apply(this.kit, this.mode);
+    this.batch.apply(this.mode);
+    this.arrange();
   }
 
   setMode(m: DisplayMode): void {
@@ -726,8 +767,38 @@ export class Viewport3D {
   }
 
   invalidate(): void {
+    this.stale = true;
+    this.touch();
+  }
+
+  private touch(): void {
     if (this.raf || !this.isActive) return;
-    this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderNow(); });
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      if (this.stale) this.renderNow(); else this.drawOverlay();
+    });
+  }
+
+  private move(): void {
+    this.moving = true;
+    window.clearTimeout(this.restTimer);
+    this.restTimer = window.setTimeout(() => { this.moving = false; if (this.slow >= SLOW_AFTER) this.invalidate(); }, 180);
+    this.invalidate();
+  }
+
+  private setSharpness(ratio: number): void {
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+  }
+
+  private timeFrame(from: number): void {
+    if (this.timing || !this.batch.group.visible) return;
+    this.timing = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      this.timing = false;
+      const ms = performance.now() - from;
+      if (ms > 2 * SLOW_MS) this.slow = Math.min(2 * SLOW_AFTER, this.slow + 1);
+      else if (this.slow < SLOW_AFTER) this.slow = 0;
+    }));
   }
 
   snapshot(): HTMLCanvasElement {
@@ -737,7 +808,10 @@ export class Viewport3D {
 
   renderNow(force = false): void {
     if (!this.isActive && !force) return;
+    this.stale = false;
     const t0 = performance.now();
+    const hurry = this.moving && this.slow >= SLOW_AFTER;
+    this.setSharpness(hurry && this.slow >= 2 * SLOW_AFTER ? this.dpr * 0.5 : this.dpr);
     for (const l of this.layers) l.frame?.();
     const cam = this.rig.camera;
     cam.updateMatrixWorld();
@@ -748,6 +822,8 @@ export class Viewport3D {
     this.key.position.copy(cam.position).addScaledVector(up, d * 0.5).addScaledVector(right, -d * 0.35);
     this.key.target.position.copy(this.rig.target);
     this.renderer.setViewport(0, 0, this.w, this.h);
+    this.batch.frame(cam, this.h, hurry);
+    if (this.moving) this.timeFrame(t0);
     if (this.cubeOnly) this.renderer.clear();
     else this.renderer.render(this.scene, cam);
     this.cube.render(this.renderer, this.rig.direction(), this.w, this.h);
@@ -796,6 +872,8 @@ export class Viewport3D {
         cam.position.copy(this.rig.target).add(offset);
         cam.lookAt(this.rig.target);
         this.rig.update();
+        this.move();
+        if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
         this.renderNow(true);
         requestAnimationFrame(tick);
       };
@@ -808,6 +886,8 @@ export class Viewport3D {
     for (const o of this.off) o();
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.pickRaf) cancelAnimationFrame(this.pickRaf);
+    window.clearTimeout(this.restTimer);
+    this.batch.clear();
     for (const v of this.views.values()) v.dispose();
     for (const v of this.previewViews) v.dispose();
     this.refGeo.dispose();

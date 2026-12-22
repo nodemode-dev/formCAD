@@ -3,6 +3,9 @@ import type { DynLayer, PaintView, Painter } from './painter';
 import type { PicDraw } from './pictures';
 import type { Chunk } from './store';
 
+const KEEP_MARGIN = 0.3;
+const KEEP_PIXELS = 24e6;
+
 interface Gpu {
   tri: WebGLBuffer;
   line: WebGLBuffer;
@@ -425,10 +428,94 @@ export class GlPainter implements Painter {
     }
   }
 
-  frame(v: PaintView, chunks: Iterable<Chunk>, dyn: DynLayer[], under: DynLayer[] = [], pics: PicDraw[] = []): void {
-    if (this.lost || this.gl.isContextLost()) return;
+  private kept: { fbo: WebGLFramebuffer; tex: WebGLTexture; stencil: WebGLRenderbuffer; w: number; h: number; mx: number; my: number; cx: number; cy: number; stamp: string } | null = null;
+  private lastStamp = '';
+
+  private dropKept(): void {
+    const k = this.kept;
+    this.kept = null;
+    if (!k || this.lost) return;
+    this.gl.deleteFramebuffer(k.fbo);
+    this.gl.deleteTexture(k.tex);
+    this.gl.deleteRenderbuffer(k.stencil);
+  }
+
+  private keepFor(stencil: boolean): NonNullable<GlPainter['kept']> | null {
     const gl = this.gl;
-    gl.viewport(0, 0, this.w, this.h);
+    const spare = Math.min(KEEP_MARGIN, Math.max(0, (Math.sqrt(KEEP_PIXELS / (this.w * this.h)) - 1) / 2));
+    const mx = Math.round(this.w * spare), my = Math.round(this.h * spare);
+    const w = this.w + 2 * mx, h = this.h + 2 * my;
+    if (spare < 0.05 || Math.max(w, h) > (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)) return null;
+    let k = this.kept;
+    if (!k || k.w !== w || k.h !== h) {
+      this.dropKept();
+      const fbo = gl.createFramebuffer(), tex = gl.createTexture(), sb = gl.createRenderbuffer();
+      if (!fbo || !tex || !sb) return null;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      k = this.kept = { fbo, tex, stencil: sb, w, h, mx, my, cx: 0, cy: 0, stamp: '' };
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo);
+    if (stencil) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, k.stencil);
+      if (gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_WIDTH) !== w || gl.getRenderbufferParameter(gl.RENDERBUFFER, gl.RENDERBUFFER_HEIGHT) !== h) gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, k.stencil);
+    }
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) return k;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.dropKept();
+    return null;
+  }
+
+  private showKept(v: PaintView): boolean | null {
+    const k = this.kept;
+    if (!k || !v.stamp || k.stamp !== v.stamp) return null;
+    const dx = (v.cx - k.cx) * v.scale * (this.w / v.width), dy = (v.cy - k.cy) * v.scale * (this.h / v.height);
+    const x = Math.round(dx), y = Math.round(dy);
+    if (Math.abs(x) > k.mx || Math.abs(y) > k.my) return null;
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, k.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(k.mx + x, k.my + y, k.mx + x + this.w, k.my + y + this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return Math.abs(dx - x) > 0.05 || Math.abs(dy - y) > 0.05;
+  }
+
+  frame(v: PaintView, chunks: Iterable<Chunk>, dyn: DynLayer[], under: DynLayer[] = [], pics: PicDraw[] = []): boolean {
+    if (this.lost || this.gl.isContextLost()) return false;
+    const gl = this.gl;
+    const steady = !!v.stamp && v.stamp === this.lastStamp && !v.exact;
+    this.lastStamp = v.stamp ?? '';
+    let off = steady ? this.showKept(v) : null;
+    if (off === null) {
+      const k = steady ? this.keepFor(under.length > 0) : null;
+      if (k) {
+        const sx = k.w / this.w, sy = k.h / this.h;
+        const [x0, y0, x1, y1] = v.visible;
+        const ex = ((x1 - x0) * (sx - 1)) / 2, ey = ((y1 - y0) * (sy - 1)) / 2;
+        gl.viewport(0, 0, k.w, k.h);
+        this.still({ ...v, width: v.width * sx, height: v.height * sy, visible: [x0 - ex, y0 - ey, x1 + ex, y1 + ey] }, chunks, under, pics);
+        k.cx = v.cx;
+        k.cy = v.cy;
+        k.stamp = v.stamp ?? '';
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        off = this.showKept(v);
+      }
+      gl.viewport(0, 0, this.w, this.h);
+      if (off === null) this.still(v, chunks, under, pics);
+    }
+    for (const d of dyn) {
+      const g = this.upload(d);
+      if (g) this.drawOne(g, d.ox, d.oy, v);
+    }
+    gl.disableVertexAttribArray(3);
+    return off === true;
+  }
+
+  private still(v: PaintView, chunks: Iterable<Chunk>, under: DynLayer[], pics: PicDraw[]): void {
+    const gl = this.gl;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     this.pictures(pics, v);
@@ -447,14 +534,10 @@ export class GlPainter implements Painter {
       const g = this.upload(c);
       if (g) this.drawOne(g, c.ox, c.oy, v);
     }
-    for (const d of dyn) {
-      const g = this.upload(d);
-      if (g) this.drawOne(g, d.ox, d.oy, v);
-    }
-    gl.disableVertexAttribArray(3);
   }
 
   dispose(): void {
+    this.dropKept();
     for (const g of Array.from(this.all)) this.release(g);
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
