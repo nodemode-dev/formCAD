@@ -10,7 +10,15 @@ Living record of decisions and removed context for the `formcad-bim` worker, new
 
 **Left out of the frozen folder:** `ifctester/webapp` (32 MB, a web page with its own Pyodide and wheels) and `libwgpu_native` (10 MB, no library links it and nothing else names it). `--copy-metadata` for every locked package brings the licence files in, and the version of shapely that `hello` reported as unknown. 316 MB became 275 MB.
 
-**Known limit of the clash check.** IfcOpenShell's `intersection` mode misses some overlaps of aligned boxes: two cubes of 1 m shifted by 500 mm along one axis only, or by 500, 250, 250, are not found, while 500, 100, 300 is. `collision` finds the second, not the first; `clearance` finds both. Not changed here.
+## BW12 v0.82.0 overlaps the triangle tree does not see (bim_overlap.py, bim_coord.py)
+
+**What was missed.** IfcOpenShell compares triangles, so two bodies whose faces lie in one plane are not found: cubes of 1 m shifted by 500 mm along one axis, the same body twice, a post flush in a wall. `intersection` and `collision` missed them, `clearance` missed deep overlaps instead. Walls and slabs are aligned boxes.
+
+**What is done.** The tree still runs. After it, every pair whose boxes share more than the tolerance in all three directions, and which the tree did not report, is checked by `bim_overlap`. Two convex bodies: the depth along every face direction and every cross product of edges, so the answer is exact, and touching gives zero. Others (a wall with openings, an L slab): the levels where faces lie cut the shared box into cells; the middle of each cell is tested by counting how often a line enters and leaves each body, and the stretch inside both has to be longer than the tolerance in three directions. Cells thinner than the tolerance are left out, so touching is never a clash. The directions come from the body, not the world, so a turned building works the same. The points are off the exact middle because a line through the diagonal of a square face counts twice.
+
+**Limits.** At most 24 levels per direction; a body that is not closed or has more than 4,000 triangles is left to the tree. Elements joined by IfcRelConnectsPathElements are not reported by this second check: joined walls share their corner on purpose.
+
+**Checked.** 1,500 random pairs of boxes, L slabs, T shapes and walls with openings, some turned, some 7,000 km from the origin, against the volume that Manifold gives for their intersection: all 1,500 right (283 overlap). 10,240 touching elements: no clash, 0.5 s for this check of about 26 s in all.
 
 ## BW10 v0.79.0 moved copies, map units, more service classes (bim_methods.py, bim_exchange.py, bim_site.py)
 
