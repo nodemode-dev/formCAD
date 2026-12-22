@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Worker releases · v0.82.0 (../release/, freeze_bim, freeze_bim.bat, build_web.py, tests/test_release_tools.py)
+
+**A second release of a worker could not be put together.** Each build job starts from the record in the tree. After 8.0.1 that record lists all four platforms, `update_record.py` replaced one of them, and `merge_records.py` then stopped with "appears twice". A record of another release number now starts empty; the pins of the upstream sources stay.
+
+**The library table.** `templates/libraries-bim.json` names every compiled file a BIM archive can hold. `THIRD-PARTY-NOTICES.txt` is the same on every platform, because the merge requires it, so it carries the whole table; the files of one archive are in its `SHARED-LIBRARIES.txt`. A file without a row is a warning in the release workflow and an error in `dry_run`: an unknown system library of a runner should not throw away an hour of signing, and the release is a draft until a person publishes it.
+
+**The browser part.** `pack_release.py` makes `bim-web-<release>.tar.gz` when it fetches the sources (`finalize --fetch-sources`, which the workflow already calls) or with `--web`. Its name ends in `.tar.gz`, so the workflow uploads it without a change. The app record gets a `web` entry with address and SHA-256. `build_web.py` takes wheels and `bim/*.py` from there when the entry exists, and until then does what it did; the pins moved to `templates/web-bim.json` so both read one list. With a release on record the page holds the released Python files, so a change in `bim/` reaches the browser build with the next BIM release, as on the desktop.
+
+**Source asset.** `.tar.xz` addresses are packed too, the GPL programs carry `GPL-OFFER.txt` in it, and `build/` has the install and freeze scripts and the pins.
+
 ## Test steps have a time limit, and the browser tests load the built interface · v0.81.0 (../.github/workflows/ci.yml, ../e2e/, ../frontend/src/dev-hooks.ts, test, test.bat)
 
 No test step may take more than seven minutes, so each step of the `test` job has a limit. The browser suite loaded the dev server, which sends several hundred modules for each fresh page. It now builds the interface once (under two seconds, not minified, in development mode so the hooks for tests are there) and serves it with Vite's preview: 329 to 199 seconds for the suite. The bundle is also what users get, so a fault that only the build has shows here. Tests cannot import source files from a bundle; `dev-hooks.ts` puts the few modules they need on `window.formcadShell`, in development mode only.

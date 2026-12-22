@@ -55,16 +55,16 @@ EXTRA = {
     "bim": [
         {
             "name": "IfcOpenShell geometry kernel plugins",
-            "version": "0.9.0",
+            "version": "0.9.0.post1",
             "licence": "GPL-3.0-or-later",
-            "purl": "pkg:github/IfcOpenShell/IfcOpenShell@v0.9.0",
+            "purl": "pkg:github/IfcOpenShell/IfcOpenShell@ifcopenshell-python-0.9.0post1",
             "description": "CGAL-based geometry kernels built into the ifcopenshell wheel; the BIM worker ships as a GPL archive and runs as its own process",
         },
         {
             "name": "OpenCascade Technology",
-            "version": "7.8",
+            "version": "7.8.1",
             "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-            "purl": "pkg:github/Open-Cascade-SAS/OCCT@V7_8_0",
+            "purl": "pkg:github/Open-Cascade-SAS/OCCT@V7_8_1",
             "description": "geometry kernel built into the ifcopenshell wheel",
         },
     ],

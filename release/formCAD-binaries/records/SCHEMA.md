@@ -15,6 +15,7 @@ The EnergyPlus set has the same layout in `../energyplus/energyplus-licence.json
 | `source.asset` | name of the source asset on the same release page |
 | `source.lock` | `{path, sha256}` of `requirements.lock` |
 | `targets[triple]` | one entry per triple below |
+| `web` | `formcad-bim` only: the browser part, `{asset, folder, sha256, bytes, licence, wheels}`; `wheels` lists `{path, file, url, sha256, licence, source}` of each unchanged wheel |
 | `licence_gates` | name patterns that must not appear (`forbidden_names`) and patterns that need a person's review (`needs_review`) |
 
 Triples: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`.
@@ -23,4 +24,4 @@ A `targets[triple]` entry holds `protocol` (engine to worker wire version, 2 for
 
 ## The record inside the app
 
-The app ships a flat schema 1 record (`backend/app/data/kernel-licence.json`, `mesher-licence.json`) with `files: [{triple, path, sha256}]`, which `pack_release.py app-record` derives from this one. It checks that the extracted folder holds exactly the listed files. For that reason the schema 2 record is published as a release asset next to the archives and is not placed inside them.
+The app ships a flat schema 1 record (`backend/app/data/kernel-licence.json`, `mesher-licence.json`) with `files: [{triple, path, sha256}]`, which `pack_release.py app-record` derives from this one. `bim-licence.json` also has `web` (`url`, `folder`, `sha256`, `bytes`, `licence`), which `setup/build_web.py` reads. It checks that the extracted folder holds exactly the listed files. For that reason the schema 2 record is published as a release asset next to the archives and is not placed inside them.

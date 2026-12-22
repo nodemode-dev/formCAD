@@ -7,7 +7,7 @@ Everything here is prepared in the repository. Nothing is pushed or published by
 | Piece | Where | Who runs it |
 | --- | --- | --- |
 | Application release (dmg, app tar, msi, setup exe, AppImage, deb, rpm, `SHA256SUMS.txt`) | formcompiler, from `apps/formCAD.json` | formcompiler, after `ci.yml` is green on a `compile_vX.Y.Z` branch |
-| Kernel and mesher archives | formcompiler's `binaries` workflow, which checks this repository out and runs its scripts; published to `nodemode-dev/formai-binaries` | the owner, by hand (`workflow_dispatch` in formcompiler) |
+| Kernel, mesher and BIM worker archives | formcompiler's `binaries` workflow, which checks this repository out and runs its scripts; published to `nodemode-dev/formai-binaries` | the owner, by hand (`workflow_dispatch` in formcompiler) |
 | SBOMs | `.github/workflows/sbom.yml` or `release/sbom/formcad_sbom.py` | a maintainer, attached to the application release |
 | Registry entries | `apps/formCAD.json` (formcompiler), `apps/products-row.json` and `apps/form-app.json` (formportal) | copied by hand into those repositories |
 | Signing scripts | `release/sign/` | the workflows, with secrets from the environment only |
@@ -28,6 +28,83 @@ Everything here is prepared in the repository. Nothing is pushed or published by
 4. Read the `needs_review` list in the record's `licence_gates` and settle every entry before publishing (see Open decisions).
 5. Keep the source asset on the release for at least three years after the last distribution.
 
+### Next: kernel 8.0.1-2, then the first BIM worker 0.9.0
+
+The two do not depend on each other. Publish both before the application release that carries their records: an app whose record names an unpublished release cannot install that worker.
+
+**Before both**
+
+1. Merge the pull request with the worker changes to `main`; the workflow builds from `main`.
+2. Copy `release/formCAD-binaries/` over `formcad/` in formai-binaries, without its `.github` folder, and merge that there:
+   ```
+   rsync -a --exclude .github --exclude __pycache__ release/formCAD-binaries/ ../formai-binaries/formcad/
+   ```
+
+**Kernel 8.0.1-2** (needs no change in formcompiler)
+
+```
+gh workflow run binaries.yml --repo nodemode-dev/formcompiler -f kind=kernel -f release=8.0.1-2 -f publish=true
+gh run list --repo nodemode-dev/formcompiler --workflow binaries.yml --limit 1
+gh run watch RUN_ID --repo nodemode-dev/formcompiler --exit-status
+gh run download RUN_ID --repo nodemode-dev/formcompiler -n binaries-release-kernel-8.0.1-2 -D /tmp/kernel-release
+(cd /tmp/kernel-release && sha256sum -c SHA256SUMS)
+gh release edit occt-8.0.1-2 --repo nodemode-dev/formai-binaries --draft=false --latest=false
+```
+
+Then in this repository, on a branch:
+
+```
+cp /tmp/kernel-release/app-occt-licence.json backend/app/data/kernel-licence.json
+cp /tmp/kernel-release/occt-licence.json release/formCAD-binaries/records/occt-licence.json
+python3 setup/notices.py
+python3 release/formCAD-binaries/tools/preflight.py --app-data backend/app/data --published --kind kernel
+```
+
+**BIM worker 0.9.0** (needs the change in formcompiler below first)
+
+```
+gh workflow run binaries.yml --repo nodemode-dev/formcompiler -f kind=bim -f release=0.9.0 -f publish=true
+gh run list --repo nodemode-dev/formcompiler --workflow binaries.yml --limit 1
+gh run watch RUN_ID --repo nodemode-dev/formcompiler --exit-status
+gh run download RUN_ID --repo nodemode-dev/formcompiler -n binaries-release-bim-0.9.0 -D /tmp/bim-release
+(cd /tmp/bim-release && sha256sum -c SHA256SUMS)
+```
+
+Look for `::warning::` lines of "Notices, lock, record and archive" in the run: a library they name needs a row in `release/formCAD-binaries/templates/libraries-bim.json` and a new run (delete the draft first). Then:
+
+```
+gh release edit bim-0.9.0 --repo nodemode-dev/formai-binaries --draft=false --latest=false
+cp /tmp/bim-release/app-bim-licence.json backend/app/data/bim-licence.json
+cp /tmp/bim-release/bim-licence.json release/formCAD-binaries/records/bim-licence.json
+python3 setup/notices.py
+python3 release/formCAD-binaries/tools/preflight.py --app-data backend/app/data --published --kind bim
+python3 setup/build_web.py
+```
+
+The last line must end in "BIM part from release bim-0.9.0".
+
+**What comes back**
+
+| File here | From the run | Also |
+| --- | --- | --- |
+| `backend/app/data/kernel-licence.json` | `app-occt-licence.json` | |
+| `release/formCAD-binaries/records/occt-licence.json` | `occt-licence.json` | `formcad/records/` in formai-binaries |
+| `backend/app/data/bim-licence.json` | `app-bim-licence.json`; its `web` entry is the browser part | |
+| `release/formCAD-binaries/records/bim-licence.json` | `bim-licence.json` | `formcad/records/` in formai-binaries |
+| `THIRD-PARTY-NOTICES.txt` | written by `setup/notices.py` | |
+
+Commit the five files together, then copy the two records to formai-binaries. Its preflight compares them with this repository's `main`, so merge here first.
+
+**The change formcompiler needs for `kind=bim`**, all in `.github/workflows/binaries.yml`:
+
+1. `inputs.kind.options`: add `bim`.
+2. "The tag is free and a release can be created" and "Create the draft release": in the `case` that sets `tag`, add `bim) tag="bim-$RELEASE" ;;`.
+3. "Stage the archive folder": add `bim) tag=bim; prog=formcad-bim ;;`, and name the folder `bim-gpl-$RELEASE-$TRIPLE` for it; the other two keep `$tag-lgpl-$RELEASE-$TRIPLE`.
+4. "The staged worker still answers": add `bim) prog=formcad-bim ;;`. For this kind also run the program with `--selfcheck`; it writes, meshes and clashes two boxes, and on macOS that proves the signed plugins load.
+5. "Notices, lock, record and archive" and "Merge, check and write the release files": in the `case` that sets `rec`, add `bim) rec=bim-licence.json ;;`.
+
+Nothing else: `finalize --fetch-sources --worker-src` already makes the source asset and the browser part, and both end in `.tar.gz`, which the publish step uploads. The assemble job downloads about 700 MB of sources and needs about 3 GB of disk.
+
 ### Secrets (names only, read from the environment)
 
 | Platform | Variables |
@@ -39,7 +116,7 @@ Everything here is prepared in the repository. Nothing is pushed or published by
 
 This repository holds none of these values and must not be given any: signing identities and keys are formcompiler's only. The table lists what the scripts in `release/sign/` read from the environment when formcompiler runs them. formcompiler's `binaries` workflow runs in its `signing` environment, makes the keychain and the notary key file itself, signs the Windows program with its own tool, and calls `macos_sign.sh sign` and `notarize-folder` here with `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_PATH` set. Its first two jobs check every value and the release credential in seconds, before any macOS or Windows runner starts.
 
-The BIM worker follows the same path with `-f kind=bim -f release=0.9.0`: tag `bim-<release>`, assets `bim-gpl-<release>-<triple>.tar.gz`, record `bim-licence.json`, lock `bim/requirements_bim.lock`. Its archive is GPL-3.0-or-later as a whole and carries `GPL-OFFER.txt`, `GPL-3.0.txt` and `LGPL-3.0.txt`; the app only ever runs it as a separate process. Until its first release `backend/app/data/bim-licence.json` lists no files and Install BIM worker says so.
+The BIM worker follows the same path with `-f kind=bim -f release=0.9.0`: tag `bim-<release>`, assets `bim-gpl-<release>-<triple>.tar.gz` and `bim-web-<release>.tar.gz` for the browser build, record `bim-licence.json`, lock `bim/requirements_bim.lock`. Its number follows IfcOpenShell's; 0.9.0 was never published, so the first release keeps it although the worker changed since. Its archive is GPL-3.0-or-later as a whole and carries `GPL-OFFER.txt`, the licence texts and `SHARED-LIBRARIES.txt`, which names the work, licence and source of every library file; the app only ever runs it as a separate process. Until its first release `backend/app/data/bim-licence.json` lists no files and Install BIM worker says so.
 
 What formcompiler calls in this repository, by path, so a rename here is a change there too: `setup/install_kernel`, `setup/install_mesher`, `setup/install_bim` (with `FORMCAD_LOCKED=1`), `setup/freeze_kernel`, `setup/freeze_mesher`, `setup/freeze_bim`, `release/sign/macos_sign.sh`, `release/formCAD-binaries/tools/` (`stage_notices.py`, `update_record.py`, `pack_release.py`, `merge_records.py`, `preflight.py`), `release/sbom/formcad_sbom.py`, the two lock files and `release/formCAD-binaries/records/`.
 
@@ -54,10 +131,10 @@ Without the Apple identity the macOS files are signed ad hoc. Signing happens be
 ## Dry run
 
 ```
-release/dry_run [--kind kernel|mesher] [--out DIR] [--release R] [--repro] [--freeze]
+release/dry_run [--kind kernel|mesher|bim] [--out DIR] [--release R] [--repro] [--freeze] [--web]
 ```
 
-It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`), writes the notices, takes a lock from the program's venv, records every file, packs a reproducible archive, re-extracts it and checks every file against the record, writes `SHA256SUMS`, the app-shaped record and the SBOM. It writes outside the repository, signs nothing and fetches nothing. `--freeze` runs the freeze script when the frozen folder is missing.
+It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist`), writes the notices, takes a lock from the program's venv, records every file, packs a reproducible archive, re-extracts it and checks every file against the record, writes `SHA256SUMS`, the app-shaped record and the SBOM. It writes outside the repository, signs nothing and fetches nothing unless `--web` asks for the browser part of the BIM release. `--freeze` runs the freeze script when the frozen folder is missing.
 
 ## SBOMs
 
@@ -75,4 +152,6 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`), writes t
 - Counsel review of the written offer and of relinking for a frozen onedir (FAM4).
 - Whether the wheel's OpenCascade is unmodified upstream 8.0.1 (the source URL pins tag `V8_0_1`; the tag name and the pins are unchecked until the first fetch).
 - Signing custody for formai-binaries (its own secrets, or a reusable workflow in formcompiler).
-- Windows and macOS archives have not been built on those systems; only the Linux archive was built and verified.
+- The BIM worker has been frozen, packed, installed and used on Linux only; the first run of the workflow is its first build on macOS and Windows.
+- Which MPIR and MPFR versions the Windows wheel of IfcOpenShell holds, for its source offer (`bim/NOTICE.md`).
+- The app does not offer a newer kernel to someone who has one installed. It starts the newest release in its data folder, so people with 8.0.1 stay on it, where everything still works, until they install again.

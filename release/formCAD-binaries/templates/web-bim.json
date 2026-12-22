@@ -1,0 +1,19 @@
+{
+  "about": "The unchanged wheels of the browser part of the BIM worker, pinned by SHA-256. pack_release.py puts them into bim-web-<release>.tar.gz; setup/build_web.py reads the same list while no such release is recorded.",
+  "licence": "LGPL-3.0-or-later",
+  "version": "0.9.1+a963c38",
+  "home": "https://ifcopenshell.github.io/wasm-wheels/",
+  "source": "https://github.com/IfcOpenShell/IfcOpenShell at commit a963c382789a188734c5a334a2ee59f77586081f",
+  "base": "https://ifcopenshell.github.io/wasm-wheels/modular/0.9.1%2Ba963c38/",
+  "wheels": [
+    {"name": "ifcopenshell_pure_python", "file": "ifcopenshell_pure_python-0.9.1+a963c38-py3-none-any.whl", "sha256": "31241f65e0b92274fb0e7d7972af6ab8d1a590169d2e7ae79768d9e314307771"},
+    {"name": "ifcopenshell", "file": "ifcopenshell-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "c6471ffda789e534a3a86291071726b72170d97cb5ecb6e67559dfe5546e54b0"},
+    {"name": "ifcopenshell_geometry_kernel_opencascade", "file": "ifcopenshell_geometry_kernel_opencascade-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "5a6e4d66420b9ffe0dbffba1c36999fe714de79d565927d6468575e925ec3046"},
+    {"name": "ifcopenshell_geometry_mapping_ifc2x3", "file": "ifcopenshell_geometry_mapping_ifc2x3-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "67ceeb6195dc53003801716bc19a6b562f832ffe1e4f5302ffaeb8dd2c246ff8"},
+    {"name": "ifcopenshell_geometry_mapping_ifc4", "file": "ifcopenshell_geometry_mapping_ifc4-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "833ff774a80fcdc45121a35b2f31252b740a633a233602eac4b95b0b540492e4"},
+    {"name": "ifcopenshell_geometry_mapping_ifc4x3_add2", "file": "ifcopenshell_geometry_mapping_ifc4x3_add2-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "18a27e8ec69910f8f04d8b54780d940bad1dc8bf62eb2907a0df2017a221d910"},
+    {"name": "ifcopenshell_parse_schema_ifc2x3", "file": "ifcopenshell_parse_schema_ifc2x3-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "b189566c4cae71540161e14ec3ff5d7132e0fd4c161c4b9da2479cb13a15edc8"},
+    {"name": "ifcopenshell_parse_schema_ifc4", "file": "ifcopenshell_parse_schema_ifc4-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "a996cf0041c366b0ddc407406c94c7f0ea9c2ba0ddae05e58aa2b62c97bea3fd"},
+    {"name": "ifcopenshell_parse_schema_ifc4x3_add2", "file": "ifcopenshell_parse_schema_ifc4x3_add2-0.9.1+a963c38-cp313-cp313-pyemscripten_2025_0_wasm32.whl", "sha256": "cafc3e719c5e88c13669c8d7ea24157a2c9236885e113be6b260323711d25d76"}
+  ]
+}
