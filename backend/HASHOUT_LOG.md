@@ -2,6 +2,17 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## SketchUp files · v0.73.0 (app/interchange/sketchup/)
+
+Two forms, both worked out from the sample files. Up to 2020 (and later when saved so) the file is one stream of numbered objects: a class is named where it first appears, every object and class takes the next number, and later mentions are that number. Reading starts at the first material or layer; the numbers before it are found from the first class number that comes back. From 2021 on the file is a zip whose `model.dat` is a tree of tagged records.
+
+- A new object kind in the stream cannot be skipped, because its length is not written. The reader then keeps what it has read of the model's own list and says so. Dimensions and section planes are such kinds: no sample holds one.
+- Faces become triangle meshes, one per placed component, material and layer. Above 1000 placed components they are joined at a higher level of the tree. Hidden faces, groups and layers stay out or off.
+- Triangles come from the installed manifold library, checked by area, with the older ear cutter behind it.
+- Pictures on materials are not carried; the average colour that the file stores is used.
+
+Checked: 12 of 12 samples open (versions 6 to 21), compared by eye with the preview picture in each file. Sizes are round millimetres where the model was drawn so (1001 x 1200 x 551), and the Hearst Tower stands 182.6 m high.
+
 ## DWG entities that are not decoded survive a save · v0.73.0 (app/interchange/dwgkept.py, dwgdoc.py, dxf_read.py, dxf_write.py, dwgcodec/fromdoc.py, app/display/kept_d.py)
 
 Procedural surfaces and the objects of add-on programs were dropped, or turned into loose polylines from their stored picture. Their undecoded bits now travel in the drawing as one unknown entity and go back into a DWG of the same version, with the class row, and with the class number of an add-on object rewritten to its new row. The stored picture is drawn from the bits. Another version, or DXF, cannot take the bits: the report says so.
