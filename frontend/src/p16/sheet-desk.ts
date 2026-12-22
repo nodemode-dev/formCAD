@@ -1,6 +1,6 @@
 import { el, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { docUrl, req } from '../u8/net';
+import { docUrl, req, text } from '../u8/net';
 import { PageZoom } from './review-zoom';
 import { bim, type Json } from './store';
 
@@ -13,7 +13,7 @@ const TOOLS: ReadonlyArray<readonly [DeskTool, string, string]> = [
   ['dim', 'Dimension', 'Click two points or more, then Enter or a click beside them places the line.'],
   ['row', 'Dimension a row', 'Draw a line across walls: two clicks. Every wall face it crosses is dimensioned.'],
   ['angle', 'Angle', 'Click a point on one side, the corner, then a point on the other side.'],
-  ['text', 'Note', 'Click what the note points to, then where the text goes.'],
+  ['text', 'Note', 'Type the text above, click what the note points to, then where the text goes. Enter places it.'],
   ['tag', 'Tag', 'Click an element, then where its tag goes.'],
   ['level', 'Level', 'Click the point whose height to show.'],
   ['line', 'Detail line', 'Click the points of the line. Enter finishes.'],
@@ -85,8 +85,22 @@ class SheetDesk {
     this.art.addEventListener('pointerup', (e) => this.up(e));
     this.art.addEventListener('click', (e) => void this.click(e));
     document.addEventListener('keydown', (e) => this.key(e), true);
-    this.word.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && this.pts.length === 2) void this.finish(); });
+    this.word.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); void this.finish(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (this.pts.length) { this.pts = []; this.view = ''; this.paintDraft(); } else this.set(this.tool); }
+    });
+    this.art.addEventListener('mousedown', (e) => { if (this.tool === 'text') { e.preventDefault(); this.word.focus({ preventScroll: true }); } });
+    bim.onSwitch(() => {
+      if (this.tool) this.set(this.tool);
+      this.word.value = '';
+      this.picked = null;
+      this.map = null;
+      this.paint();
+    });
   }
+
+  private say(text: string, bad = false): void { setText(this.hint, text); setClass(this.hint, 'is-bad', bad); }
 
   set(id: DeskTool): void {
     this.tool = this.tool === id ? '' : id;
@@ -96,8 +110,10 @@ class SheetDesk {
     for (const b of this.bar.querySelectorAll<HTMLElement>('[data-t]')) setClass(b, 'is-on', b.dataset.t === this.tool);
     setClass(this.hint, 'is-gone', !this.tool);
     setClass(this.word, 'is-gone', this.tool !== 'text');
-    setText(this.hint, t(TOOLS.find(([x]) => x === this.tool)?.[2] ?? ''));
+    this.say(t(TOOLS.find(([x]) => x === this.tool)?.[2] ?? ''));
     setClass(this.frame, 'is-drawing', !!this.tool);
+    if (this.tool === 'text') this.word.focus({ preventScroll: true });
+    else if (document.activeElement === this.word) this.word.blur();
     this.paint();
   }
 
@@ -226,24 +242,29 @@ class SheetDesk {
     if (!this.view) this.view = String(this.under(r.paper)?.view ?? this.under(this.at(e))?.view ?? '');
     if (this.tool === 'dim' && this.pts.length >= 2 && (r.ref?.t === 'view' || e.shiftKey)) { this.hover = r; await this.finish(); return; }
     this.pts.push(r);
-    if (this.tool === 'text' && this.pts.length === 2) { this.paintDraft(); this.word.focus(); return; }
+    if (this.tool === 'text') {
+      if (this.pts.length > 2) this.pts = [this.pts[0], r];
+      this.paintDraft();
+      if (this.pts.length === 2) this.say(this.word.value.trim() ? t('Enter places the note.') : t('Type the text above, then Enter places it.'));
+      return;
+    }
     if (this.pts.length >= NEED[this.tool]) await this.finish(); else this.paintDraft();
   }
 
   async finish(): Promise<void> {
     const v = this.rec(this.view), p = this.pts, k = this.tool;
+    if (k === 'text') { await this.placeNote(v, p); return; }
     if (!v || !p.length) { this.pts = []; this.view = ''; this.paintDraft(); return; }
     const at = this.hover?.view ?? p[p.length - 1].view;
     const refs = p.map((x) => x.ref);
     const url = `views/${enc(this.view)}`;
-    const send = (tail: string, body: Json): Promise<unknown> => bim.sheetCall('POST', `${url}/${tail}`, body);
+    const send = (tail: string, body: Json): Promise<unknown> => bim.sheetCall('POST', `${url}/${tail}`, body).then((r) => { if (!r) this.say(bim.refused, true); return r; });
     this.pts = [];
     this.view = '';
     this.paintDraft();
     if (k === 'dim' && p.length >= 2) await send('notes', { type: 'dim', refs, at });
     else if (k === 'row') await send('notes', { type: 'row', p0: p[0].view, p1: p[1].view, at: p[0].view });
     else if (k === 'angle') await send('notes', { type: 'angle', refs, r: 12 * Number(v.scale) });
-    else if (k === 'text') { const s = this.word.value.trim(); if (s) { await send('notes', { type: 'text', s, to: refs[0], p: p[1].view, leader: true }); this.word.value = ''; } }
     else if (k === 'level') await send('notes', { type: 'level', to: refs[0], p: p[1].view, leader: true });
     else if (k === 'line' && p.length >= 2) await send('notes', { type: 'line', refs });
     else if (k === 'tag') {
@@ -262,6 +283,24 @@ class SheetDesk {
       const r = await bim.sheetCall<Json>('POST', 'views', body);
       if (r) await bim.sheetCall('POST', `sheets/${enc(bim.sheet)}/place`, { view: (r.result as Json).id });
     }
+  }
+
+  private async placeNote(v: Json | undefined, p: Pt[]): Promise<void> {
+    const s = this.word.value.trim();
+    if (!v || p.length < 2) { this.say(t('Click what the note points to, then where the text goes.'), true); return; }
+    if (!s) { this.say(t('Type the text above, then Enter places it.'), true); return; }
+    try {
+      await req('POST', docUrl(bim.docId, `sheets/views/${enc(this.view)}/notes`), { type: 'text', s, to: p[0].ref, p: p[1].view, leader: true });
+    } catch (e) {
+      this.say(e instanceof Error && /command is running/i.test(text(e)) ? t('A command is waiting in the command line. End it with Esc, then press Enter here again.') : text(e), true);
+      return;
+    }
+    this.pts = [];
+    this.view = '';
+    this.word.value = '';
+    this.say(t('Placed. Click for the next note, or Esc to stop.'));
+    this.paintDraft();
+    bim.schedule(0);
   }
 
   private async elementAt(v: Json, p: P): Promise<string> {

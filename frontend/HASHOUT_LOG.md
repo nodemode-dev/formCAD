@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Text of a sheet note · v0.81.0 (p16/sheet-desk.ts)
+
+The first click asks the engine for the nearest point, and letters typed meanwhile went to the command line and started commands. The field in the tool row now has the focus from the moment the tool is chosen and keeps it through clicks on the sheet (`mousedown` is prevented there). Enter places the note. When the engine refuses, the points and the text stay and the reason stands under the tool row; other tools show the reason there too.
+
+## Copying to other storeys · v0.81.0 (p16/copy-storeys.ts, model-panel.ts)
+
+A section of its own in place of one typed list of storey ids: what is picked or all of one storey, and a tick for each target. The answer names how many came to each storey and how many stood there already.
+
 ## Nothing of one project in the next · v0.81.0 (p16/store.ts, kit.ts, stage.ts, model-layer.ts, tools.ts, draw.ts, and the panels of p16)
 
 `switchDoc` cleared four fields of the store; the building, sheets, review, site, concept, the chosen storey and sheet, tints and the erection step stayed until the new answers came, and what only a button writes stayed for good. It now clears all of them and calls `onSwitch` before the panels paint.

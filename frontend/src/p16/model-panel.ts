@@ -2,7 +2,8 @@ import { el, q, setChecked, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, IFC_SAVE, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
+import { copyStoreys } from './copy-storeys';
+import { button, buttons, checkCtl, idField, IFC_SAVE, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
 import { currentCamera, type FlyKey, play, record } from './flythrough';
 import { libraryPart } from './library-part';
 import { bimStage } from './stage';
@@ -53,6 +54,7 @@ export function modelPanel(): DockPanel {
       const sname = textField('New storey name', '');
       const sheight = numberCtl('Height (mm)', 3000);
       const exp = el<HTMLInputElement>('<input class="bim-range" type="range" min="0" max="8000" step="250" value="0" aria-label="Explode storeys">');
+      bim.onSwitch(() => { exp.value = '0'; });
       const expNote = note(t('Storeys together'));
       exp.addEventListener('input', () => { bim.explode = Number(exp.value); expNote.set(bim.explode ? `${t('Storeys apart by')} ${bim.explode} mm` : t('Storeys together')); bim.emit(); });
       st.body.append(exp, expNote.el);
@@ -104,7 +106,6 @@ export function modelPanel(): DockPanel {
       const bgrids = textField('Bind picked to grids (A,1)', '');
       const face = selectCtl('Push or pull face', [['top', 'Top'], ['bottom', 'Bottom'], ['start', 'Start'], ['end', 'End'], ['left', 'Left side'], ['right', 'Right side'], ['edge0', 'Edge 1'], ['edge1', 'Edge 2'], ['edge2', 'Edge 3'], ['edge3', 'Edge 4']]);
       const dist = numberCtl('Distance (mm)', 500);
-      const cstoreys = textField('Copy picked to storeys (L1,L2)', '');
       const picked = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
       const say = (r: Json | null, line: (x: Json) => string): void => { if (r) arep.set([line(r.result as Json)]); };
       au.body.append(fkind.el, fname.el, fpts.el, fnum.el, fa0.el, fa1.el, buttons(button('Add free grid', addFree)),
@@ -112,8 +113,8 @@ export function modelPanel(): DockPanel {
         bgrids.el, buttons(button('Bind picked element', () => void bim.build<Json>('POST', 'grids/bind', { elements: [picked()], grids: bgrids.get().split(',').map((s) => s.trim()).filter(Boolean) }).then((r) => say(r, () => t('The element now follows those grid lines.'))))),
         face.el, dist.el, buttons(button('Push or pull picked', () => void bim.build('POST', 'pushpull', { element: picked(), face: face.get(), distance: dist.get() ?? 0 }))),
         buttons(button('Insert storey above', () => void bim.build('POST', 'storeys/insert', { ref: tools.activeStorey(), where: 'above', height: 3000 })), button('Insert storey below', () => void bim.build('POST', 'storeys/insert', { ref: tools.activeStorey(), where: 'below', height: 3000 }))),
-        cstoreys.el, buttons(button('Copy picked to storeys', () => void bim.build<Json>('POST', 'copy-to-storeys', { elements: [picked()], storeys: cstoreys.get().split(',').map((s) => s.trim()).filter(Boolean) }).then((r) => say(r, (x) => `${t('Copied')}: ${(x as unknown as string[]).join(', ')}`)))),
         arep.el);
+      const copies = copyStoreys();
 
       const more = section('More elements');
       const kind = selectCtl('Element', [['stair', 'Stair'], ['curtain', 'Curtain wall'], ['beam', 'Beam'], ['railing', 'Railing']]);
@@ -135,7 +136,7 @@ export function modelPanel(): DockPanel {
       const mass = section('Massing and options');
       const prog = textField('Programme (name=m2; ...)', 'Office=600; Meeting=120; Kitchen=60');
       const floors = numberCtl('Storeys', 3);
-      const massId = textField('Mass to turn into a building', '');
+      const massId = idField('Mass to turn into a building', ['mass']);
       const optSet = textField('Option set', '');
       const optName = textField('Option to show', '');
       mass.body.append(prog.el, floors.el, buttons(button('Make mass', () => {
@@ -243,6 +244,7 @@ export function modelPanel(): DockPanel {
       const shot = el('<div class="bim-shot" aria-label="Visualizer result"></div>');
       const arep = reportBox(2);
       let lastImage = '';
+      bim.onSwitch(() => { lastImage = ''; shot.replaceChildren(); });
       const loadAi = (): void => void req<Json>('GET', '/api/visualizer').then((s) => {
         if (s.url && document.activeElement !== purl.input) purl.set(String(s.url));
         if (s.model && document.activeElement !== pmodel.input) pmodel.set(String(s.model));
@@ -275,7 +277,7 @@ export function modelPanel(): DockPanel {
       loadAi();
       }
 
-      body.append(tl.root, lib.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
+      body.append(tl.root, lib.root, st.root, copies, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
       const paint = (): void => {
         const b = bim.building;
         renderStoreys((b?.storeys ?? []) as Json[]);
