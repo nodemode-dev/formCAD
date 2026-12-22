@@ -84,5 +84,9 @@ const T: Record<number, string> = {
   3969: "Sur préparation en V",
   3978: "Bon après-midi",
   3987: "Étage",
+  4006: "Copier vers d'autres étages",
+  4012: "Extrémités des étriers",
+  4029: "Aucune déficience.",
+  4062: "Cochez les étages vers lesquels copier.",
 };
 export default T;
