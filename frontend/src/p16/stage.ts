@@ -93,7 +93,7 @@ class BimStage {
       else if (a === 'finish') tools.finish();
     });
     bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
-    bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
+    bim.onPick(() => { this.layer?.select(bim.pick, bim.more); this.paint(); });
     bim.lead = async () => { if (this.open) await this.layer?.hurry(); };
     this.paint();
   }
@@ -225,7 +225,8 @@ class BimStage {
     if (edits) parts.push(`${edits} ${t('unsaved edits')}`);
     const topics = ((bim.sum?.bcf?.topics ?? []) as unknown[]).length;
     if (topics) parts.push(`${topics} ${t('topics')}`);
-    if (bim.pick) parts.push(`${bim.pick.cls} #${bim.pick.id}`);
+    if (bim.more.length) parts.push(`${bim.more.length + 1} ${t('picked')}`);
+    else if (bim.pick) parts.push(`${bim.pick.cls} #${bim.pick.id}`);
     if (bim.worker && !bim.worker.available) parts.push(t('BIM worker not installed'));
     setText(this.stat, parts.join(' · '));
   }

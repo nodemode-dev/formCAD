@@ -92,7 +92,7 @@ function stairPreview(s: Sketch): Vec3[] | null {
 const shift = (copy: boolean) => (w: number[][]): void => {
   const p = bim.pick;
   if (p?.model !== 'B') return;
-  void bim.build('POST', 'move', { elements: [p.guid], dx: w[1][0] - w[0][0], dy: w[1][1] - w[0][1], copy });
+  void bim.build('POST', 'move', { elements: bim.picked(), dx: w[1][0] - w[0][0], dy: w[1][1] - w[0][1], copy });
 };
 
 addDraw(

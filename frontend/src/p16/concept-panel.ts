@@ -93,6 +93,7 @@ export function conceptPanel(): DockPanel {
       const sName = textField('Scene name', '');
       const wrap = el('<div class="bim-table-wrap bim-scenes"><table class="bim-table"><tbody></tbody></table></div>');
       let current = -1;
+      bim.onSwitch(() => { current = -1; });
       const go = (sc: Json): void => {
         const cam = sc.camera as Json;
         const rig = bimStage.vp?.rig;
@@ -171,7 +172,7 @@ export function conceptPanel(): DockPanel {
         if (!c) return;
         const masses = (c.masses ?? []) as Json[];
         render((c.scenes ?? []) as Json[]);
-        const next = JSON.stringify([masses.map((m) => [m.id, m.name]), c.sun, c.style]);
+        const next = JSON.stringify([bim.docId, masses.map((m) => [m.id, m.name]), c.sun, c.style]);
         if (next === sig) return;
         sig = next;
         const sel = mSel.input as HTMLSelectElement;

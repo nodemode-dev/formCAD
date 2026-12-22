@@ -28,6 +28,11 @@ class Tools {
 
   constructor() {
     bim.onChange(() => { if (this.tool) void infer.refresh(this.origin(), this.activeStorey(), true); });
+    bim.onSwitch(() => {
+      if (this.tool) this.set(this.tool);
+      infer.clearGuides();
+      Object.assign(this.options, { types: {}, object: 'table', objectParams: {} });
+    });
   }
 
   onChange(fn: () => void): void { this.subs.add(fn); }
@@ -235,7 +240,7 @@ document.addEventListener('keydown', (e) => {
   if (!tools.tool && e.key === 'Delete' && bimStage.isOpen() && bim.area === 'model' && bim.pick?.model === 'B' && !(e.target as HTMLElement)?.closest?.('input, textarea, select')) {
     e.preventDefault();
     e.stopPropagation();
-    void bim.build('POST', 'elements/delete', { ids: [bim.pick.guid] }).then((r) => { if (r) bim.setPick(null); });
+    void bim.build('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); });
     return;
   }
   if (!tools.tool || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;

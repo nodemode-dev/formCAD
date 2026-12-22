@@ -1,8 +1,61 @@
 import { el, setClass, setText } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
+import { t } from '../ui/i18n';
+import { button, readout as baseReadout, reportBox as baseReport, textField as baseField, type ReportBox } from '../p14b/kit';
+import { bim, NATIVE, type Json } from './store';
 
-export { button, buttons, checkCtl, guard, numberCtl, readout, reportBox, selectCtl, textField, dirOf } from '../p14b/kit';
+export { button, buttons, checkCtl, guard, numberCtl, selectCtl, dirOf } from '../p14b/kit';
 export { section } from '../u8/ui';
+
+function fresh<T extends unknown[]>(set: (...v: T) => void, start: T): (...v: T) => void {
+  let first = start, building = true;
+  queueMicrotask(() => { building = false; });
+  bim.onSwitch(() => set(...first));
+  return (...v) => { if (building) first = v; set(...v); };
+}
+
+export function reportBox(rows: number): ReportBox {
+  const r = baseReport(rows);
+  return { el: r.el, set: fresh<[string[], boolean?]>((lines, bad) => r.set(lines, bad), [[]]) };
+}
+
+export function readout(label: string): ReturnType<typeof baseReadout> {
+  const r = baseReadout(label);
+  return { ...r, set: fresh<[string]>((v) => r.set(v), ['']) };
+}
+
+export function textField(label: string, value = '', onChange?: (v: string) => void): ReturnType<typeof baseField> {
+  const f = baseField(label, value, onChange);
+  if (!onChange) bim.onSwitch(() => { f.input.value = value; });
+  return f;
+}
+
+export interface IdField { el: HTMLElement; input: HTMLInputElement; get(): string; set(v: string): void }
+
+export function idField(label: string, kinds: readonly string[], onPick?: (id: string) => void): IdField {
+  const f = textField(label, '');
+  const b = button('Pick', () => {
+    const on = !b.classList.contains('is-on');
+    for (const x of document.querySelectorAll('.bim-idpick.is-on')) setClass(x as HTMLElement, 'is-on', false);
+    setClass(b, 'is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    bim.want(on ? (p) => {
+      const row = ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === p.guid);
+      if (p.model !== NATIVE || !row || !kinds.includes(String(row.kind))) return false;
+      f.input.value = p.guid;
+      onPick?.(p.guid);
+      setClass(b, 'is-on', false);
+      b.setAttribute('aria-pressed', 'false');
+      return true;
+    } : null);
+  });
+  b.classList.add('bim-idpick');
+  b.title = t('Then click it in the view');
+  bim.onSwitch(() => setClass(b, 'is-on', false));
+  const row = el('<div class="bim-idrow"></div>');
+  row.append(f.el, b);
+  return { el: row, input: f.input, get: f.get, set: f.set };
+}
 
 export const IFC: FileKind[] = [{ name: 'IFC model', extensions: ['ifc', 'ifczip', 'ifcxml'] }];
 export const IFC_SAVE: FileKind[] = [{ name: 'IFC model', extensions: ['ifc'] }, { name: 'Compressed IFC model', extensions: ['ifczip'] }];
@@ -36,7 +89,7 @@ export function note(text = ''): { el: HTMLElement; set(v: string, bad?: boolean
   const n = el('<div class="bim-note"></div>');
   const set = (v: string, bad = false): void => { setText(n, v); setClass(n, 'is-bad', bad); setClass(n, 'is-empty', !v); };
   set(text);
-  return { el: n, set };
+  return { el: n, set: fresh<[string, boolean?]>(set, [text]) };
 }
 
 export function tip(text: string): HTMLElement {

@@ -207,6 +207,15 @@
 .bim-shot img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .bim-panel .cv-field[hidden] { display: none; }
 .steel-factors, .steel-factor-grid, .steel-left { display: grid; gap: var(--space-2); }
+.bim-subtabs { position: sticky; top: 0; z-index: var(--z-local-4); display: flex; flex-wrap: wrap; gap: 2px; padding: var(--space-1) 0; background: var(--surface-1); border-bottom: 1px solid var(--line-1); }
+.bim-subtabs > .bim-tab { padding: 0 6px; }
+.bim-idrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1); align-items: center; }
+.bim-idrow[hidden] { display: none; }
+.bim-idpick { height: var(--ctl-sm); padding: 0 var(--space-2); }
+.bim-idpick.is-on { background: var(--accent-soft); border-color: var(--accent-line); }
+.bim-checks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-1) var(--space-4); }
+.bim-checks > .cv-field { grid-template-columns: minmax(0, 1fr) auto; }
+.bim-checks > .cv-field > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steel-nc { height: 180px; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
 .steel-nc .nc-view { display: block; width: 100%; height: auto; }
 .steel-nc .nc-out { fill: none; stroke: var(--text-primary); stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -314,7 +323,8 @@
 .bim-desk-snap.is-on { stroke: var(--accent-color); stroke-width: 2; }
 .bim-desk-say { fill: var(--accent-color); font-family: var(--font-ui, sans-serif); }
 .bim-desk-bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: var(--space-1); height: var(--ctl-lg); padding: 0 var(--space-3); overflow-x: auto; scrollbar-width: none; background: var(--surface-1); border-bottom: 1px solid var(--line-1); white-space: nowrap; }
-.bim-desk-word { width: 220px; flex: none; }
+.bim-desk-word { width: 260px; flex: none; }
+.bim-desk-hint.is-bad { border-color: var(--danger-text); color: var(--danger-text); }
 .bim-desk-word.is-gone, .bim-desk-hint.is-gone { display: none; }
 .bim-desk-hint { position: absolute; left: 50%; top: calc(var(--ctl-lg) + var(--space-2)); transform: translateX(-50%); margin: 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-raised); color: var(--text-primary); font-size: var(--fs-12); pointer-events: none; }
 .bim-sheet-img.is-off { visibility: hidden; }

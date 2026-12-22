@@ -2,7 +2,7 @@ import { el, setClass } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { t } from '../ui/i18n';
 import { docUrl, req } from '../u8/net';
-import { button, buttons, note, numberCtl, readout, section, selectCtl } from './kit';
+import { button, buttons, note, numberCtl, readout, section, selectCtl, tip } from './kit';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 import { fillTypes } from './types-panel';
@@ -37,9 +37,9 @@ export function elementPanel(): DockPanel {
       top.body.append(what.el, type.el, own.el, buttons(button('Use the type\'s values', () => { if (id()) void bim.build('POST', 'types/reset', { elements: [id()] }).then(() => bim.loadProps()); })), slot);
 
       const mv = section('Move and copy');
-      mv.body.append(note(t('Then click two points in the view. Walls that meet a moved wall stay joined.')).el, buttons(
+      mv.body.append(tip(t('Then click two points in the view. Walls that meet a moved wall stay joined.')), buttons(
         button('Move', () => tools.set('move'), 'primary'), button('Copy', () => tools.set('copy')),
-        button('Delete', () => { if (id()) void bim.build('POST', 'elements/delete', { ids: [id()] }).then((r) => { if (r) bim.setPick(null); }); }, 'danger')));
+        button('Delete', () => { if (id()) void bim.build('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); }); }, 'danger')));
 
       const wl = section('Wall: top, base and profile');
       const end = selectCtl('Attach its', [['top', 'Top'], ['base', 'Base']]);
@@ -48,7 +48,7 @@ export function elementPanel(): DockPanel {
       const wnote = note('');
       const art = svg('svg', { class: 'bim-art', role: 'img' }) as SVGSVGElement;
       wl.body.append(end.el, scope.el, buttons(button('Attach to roof or slab', () => { if (id()) void bim.build<Json>('POST', 'attach', { elements: wallIds(), end: end.get() }).then((r) => { if (r) wnote.set(`${((r.result as Json).attached as string[]).length} ${t('attached')}`); }); }, 'primary'), button('Detach', () => { if (id()) void bim.build('POST', 'attach', { elements: wallIds(), detach: true }); })), wnote.el, art as unknown as HTMLElement,
-        note(t('Drag a corner. Double-click an edge for a new corner, a corner to remove it.')).el, buttons(button('Plain wall again', () => patch({ shape: null }))));
+        tip(t('Drag a corner. Double-click an edge for a new corner, a corner to remove it.')), buttons(button('Plain wall again', () => patch({ shape: null }))));
 
       let ring: number[][] = [];
       let view: Json | null = null;

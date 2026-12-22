@@ -67,6 +67,8 @@ export function linksPart(selected: () => string): { roots: HTMLElement[]; paint
   }, (r, c) => { r.dataset.id = String(c.guid); setText(q(r, '.bim-name'), `${t(c.what === 'grid' ? 'Grid' : 'Level')} ${c.name}`); setText(q(r, '.bim-meta'), String(c.text)); r.title = String(c.text); }, (c) => `${c.guid}|${c.change}`);
   mo.body.append(lv.el, gr.el, buttons(button('Copy', () => { if (selected()) void act('copy'); }, 'primary'), button('Check for moves', () => { if (selected()) void check(); }), button('Accept all', () => { if (changes.length) void act('accept'); }), button('Stop', () => { if (selected()) void act('stop'); }, 'danger')), mnote.el, list);
 
+  bim.onSwitch(() => { info = null; changes = []; rows([]); });
+
   const show = (): void => {
     const s = (info?.survey ?? {}) as Json;
     for (const [c, k] of [[E, 'E'], [N, 'N'], [H, 'H'], [turn, 'turn']] as const) if (document.activeElement !== c.input) c.set(Number(s[k] ?? 0));

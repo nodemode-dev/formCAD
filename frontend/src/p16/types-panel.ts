@@ -33,7 +33,8 @@ export function typesPanel(): DockPanel {
     build(body) {
       body.classList.add('bim-panel');
       let current = '';
-      const cur = (): Json | undefined => ((bim.building?.types ?? []) as Json[]).find((x) => x.id === current);
+      bim.onSwitch(() => { current = ''; });
+      const cur =(): Json | undefined => ((bim.building?.types ?? []) as Json[]).find((x) => x.id === current);
       const send = (values: Json): void => { if (current) void bim.build<Json>('PATCH', `types/${enc(current)}`, values).then((r) => { if (r) done.set(`${((r.result as Json).changed as string[]).length} ${t('elements follow the change')}`); }); };
 
       const top = section('Element types');

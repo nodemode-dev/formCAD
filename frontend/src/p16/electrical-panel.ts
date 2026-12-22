@@ -19,6 +19,7 @@ export function electricalPanel(): DockPanel {
       body.classList.add('bim-panel');
       let board = '';
       let circuit = '';
+      bim.onSwitch(() => { board = ''; circuit = ''; });
       const E = (): Json => (bim.electrical ?? {}) as Json;
       const rows = (k: string): Json[] => (E()[k] ?? []) as Json[];
       const rep = (k: string): Json[] => ((E().report?.[k] ?? []) as Json[]);

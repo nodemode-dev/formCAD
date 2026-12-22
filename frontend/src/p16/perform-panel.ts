@@ -112,6 +112,7 @@ export function performPanel(): DockPanel {
       }))), heat.el, cool.el, buttons(runBtn), erep.el, wrap);
 
       const lb = section('Life cycle');
+      bim.onSwitch(() => uses([]));
       const lrep = reportBox(5);
       const mwrap = el('<div class="bim-table-wrap"><table class="bim-table bim-map"><tbody></tbody></table></div>');
       const searchQ = textField('Search the factor library', '');

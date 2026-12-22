@@ -33,6 +33,7 @@ class BimStore {
   worker: Json | null = null;
   loaded = false;
   error = '';
+  refused = '';
   area = 'model';
   pick: Pick | null = null;
   props: Json | null = null;
@@ -68,6 +69,9 @@ class BimStore {
   private poll = 0;
   private readonly subs = new Set<() => void>();
   private readonly pickSubs = new Set<() => void>();
+  private readonly switchSubs = new Set<() => void>();
+  private wanted: ((p: Pick) => boolean) | null = null;
+  more: Pick[] = [];
   private timer = 0;
   private due = 0;
   private seq = 0;
@@ -75,7 +79,24 @@ class BimStore {
 
   onChange(fn: () => void): void { this.subs.add(fn); }
   onPick(fn: () => void): void { this.pickSubs.add(fn); }
+  onSwitch(fn: () => void): void { this.switchSubs.add(fn); }
   emit(): void { for (const f of this.subs) f(); }
+
+  want(fn: ((p: Pick) => boolean) | null): void { this.wanted = fn; }
+
+  clicked(p: Pick | null, add: boolean): void {
+    if (this.wanted && p) { if (this.wanted(p)) this.wanted = null; return; }
+    if (!add) { this.more = []; this.setPick(p, true); return; }
+    if (!p) return;
+    const same = (x: Pick | null): boolean => !!x && x.model === p.model && x.guid === p.guid;
+    const all = [...(this.pick ? [this.pick] : []), ...this.more];
+    const left = all.filter((x) => !same(x));
+    const next = left.length < all.length ? left : [p, ...left];
+    this.more = next.slice(1);
+    this.setPick(next[0] ?? null, true);
+  }
+
+  picked(): string[] { return [...(this.pick ? [this.pick] : []), ...this.more].filter((p) => p.model === NATIVE).map((p) => p.guid); }
 
   isBim(): boolean { return docStore.current()?.kind === 'bim'; }
   url(tail = ''): string { return docUrl(this.docId, tail ? `bim/${tail}` : 'bim'); }
@@ -86,9 +107,14 @@ class BimStore {
     const id = docStore.activeId ?? '';
     if (id === this.docId) { if (!this.loaded && this.isBim()) this.schedule(0); return; }
     this.docId = id;
-    this.sum = null; this.loaded = false; this.error = ''; this.pick = null; this.props = null;
+    this.sum = null; this.loaded = false; this.error = ''; this.pick = null; this.more = []; this.wanted = null; this.props = null;
+    this.building = null; this.sheets = null; this.coord = null; this.review = null; this.site = null; this.concept = null;
     this.systems = null; this.electrical = null; this.perform = null;
+    this.storey = ''; this.sheet = ''; this.colour = 'material'; this.hiddenKinds = new Set(['space']);
+    this.rset = ''; this.rpage = 1; this.rtool = ''; this.rdraft = []; this.rcompare = null; this.rsel = null; this.rfinds = null; this.rlit = []; this.rpair = null;
+    this.upto = 0; this.explode = 0; this.found = []; this.tintSource = '';
     this.trees.clear();
+    for (const f of this.switchSubs) f();
     this.emit();
     for (const f of this.pickSubs) f();
     if (this.isBim()) this.schedule(0);
@@ -163,9 +189,11 @@ class BimStore {
     try { this.worker = await req<Json>('POST', '/api/bim/worker/install'); this.emit(); } catch (e) { toast(text(e), 'error'); }
   }
 
-  setPick(p: Pick | null): void {
+  setPick(p: Pick | null, many = false): void {
     const same = (p === null && this.pick === null) || (p && this.pick && p.model === this.pick.model && p.id === this.pick.id);
-    if (same) return;
+    const alone = !many && this.more.length > 0;
+    if (!many) this.more = [];
+    if (same && !alone && !many) return;
     this.pick = p;
     this.props = null;
     for (const f of this.pickSubs) f();
@@ -264,6 +292,7 @@ class BimStore {
       this.schedule(0);
       return out;
     } catch (e) {
+      this.refused = text(e);
       toast(text(e), 'error');
       return null;
     }

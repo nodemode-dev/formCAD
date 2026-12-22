@@ -80,6 +80,7 @@ export function dataPanel(): DockPanel {
           }
         });
       }, (row) => String(row.id));
+      bim.onSwitch(() => renderRows([]));
       let schedSeq = 0;
       const loadSchedule = async (): Promise<void> => {
         if (!bim.docId) return;
@@ -213,8 +214,8 @@ export function dataPanel(): DockPanel {
       const paint = (): void => {
         rooms.paint();
         renderFound(bim.tintSource === 'find' ? bim.found : []);
-        const r = String(bim.building?.rev ?? '');
-        if (r !== rev) { rev = r; void loadSchedule(); }
+        const r = `${bim.docId}|${bim.building?.rev ?? ''}`;
+        if (r !== rev && bim.building) { rev = r; void loadSchedule(); }
       };
       void showDefs();
       bim.onChange(paint);

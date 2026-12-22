@@ -63,7 +63,7 @@ export class ModelLayer implements ViewLayer {
   readonly group = new THREE.Group();
   readonly parts = new Map<string, Part>();
   private box: { min: Vec3; max: Vec3 } | null = null;
-  private selected: Pick | null = null;
+  private chosen: Pick[] = [];
   private pickColour = new THREE.Color();
   private loading = new Set<string>();
   private readonly points = new Map<string, THREE.Points>();
@@ -101,7 +101,7 @@ export class ModelLayer implements ViewLayer {
       const r = vp.canvas.getBoundingClientRect();
       const px = e.clientX - r.left, py = e.clientY - r.top;
       if (this.clickHook && this.clickHook(px, py)) return;
-      bim.setPick(this.pickAt(px, py));
+      bim.clicked(this.pickAt(px, py), e.shiftKey || e.ctrlKey || e.metaKey);
     });
   }
 
@@ -304,7 +304,7 @@ export class ModelLayer implements ViewLayer {
     this.vp.shade.dirty();
     if (this.white) this.applyWhite();
     if (this.tints?.size) this.paintTint(id);
-    if (this.selected?.model === id) this.paintSelection(this.selected, true);
+    for (const x of this.chosen) if (x.model === id) this.paintSelection(x, true);
   }
 
   private async loadBuilding(query: string, force: boolean): Promise<boolean> {
@@ -533,10 +533,10 @@ export class ModelLayer implements ViewLayer {
     return { point: [hit.point.x, hit.point.y, hit.point.z], corners: [corner(hit.face.a), corner(hit.face.b), corner(hit.face.c)] };
   }
 
-  select(p: Pick | null): void {
-    if (this.selected) this.paintSelection(this.selected, false);
-    this.selected = p;
-    if (p) this.paintSelection(p, true);
+  select(p: Pick | null, more: Pick[] = []): void {
+    for (const x of this.chosen) this.paintSelection(x, false);
+    this.chosen = p ? [p, ...more] : [];
+    for (const x of this.chosen) this.paintSelection(x, true);
     this.vp.invalidate();
   }
 
@@ -545,7 +545,7 @@ export class ModelLayer implements ViewLayer {
     if (!map?.size && !before?.size) return;
     this.tints = map;
     for (const id of this.parts.keys()) this.paintTint(id);
-    if (this.selected) this.paintSelection(this.selected, true);
+    for (const x of this.chosen) this.paintSelection(x, true);
     this.vp.invalidate();
   }
 

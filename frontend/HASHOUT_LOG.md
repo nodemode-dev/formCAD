@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Nothing of one project in the next · v0.81.0 (p16/store.ts, kit.ts, stage.ts, model-layer.ts, tools.ts, draw.ts, and the panels of p16)
+
+`switchDoc` cleared four fields of the store; the building, sheets, review, site, concept, the chosen storey and sheet, tints and the erection step stayed until the new answers came, and what only a button writes stayed for good. It now clears all of them and calls `onSwitch` before the panels paint.
+
+`kit.ts` wraps `reportBox`, `readout`, `note` and `textField` for p16: each goes back to what it showed when it was built. A text field with its own change handler is left alone, because setting it would look like typing. Tables that only a button fills are emptied by hand where they are made. A panel that compares a revision has to compare the document with it: two projects can both be at revision 5, which kept the old weights in the Steel panel. Answers that come after a switch are dropped by the document's id.
+
+**Several picked.** `clicked` takes the click of the view: Shift or Ctrl adds and removes. `pick` is still the last one, so panels for one element need no change; `picked()` gives all ids, used by move, copy, delete and copying to storeys. `want` hands the next fitting click to a field (`idField`) instead of selecting.
+
 ## Redraw after an edit of a large building · v0.81.0 (view3d/viewport.ts, curve-layer.ts, p10/form-layer.ts, u8/gumball.ts, direct/layer.ts, p16/model-layer.ts, store.ts, stage.ts, io/api.ts, ui/panels/properties-panel.ts)
 
 **One frame for one edit.** `invalidate` draws the whole model, about 0.6 s for 10,000 elements without a graphics card. Curves, form, gumball, direct modelling, the sun and `setScene` asked for it after every edit, four frames before the new geometry. They now ask only when something of theirs changed or was visible. A layer that patches its own objects in place must do the same.

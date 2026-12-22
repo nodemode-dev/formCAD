@@ -82,6 +82,7 @@ export function modelsPanel(): DockPanel {
       geo.body.append(gstat.el, crs.el, east.el, north.el, height.el, gnote.el, buttons(button('Write georeferencing', () => void writeGeo(), 'primary')));
 
       let selected = '';
+      bim.onSwitch(() => { selected = ''; });
       const links = linksPart(() => selected);
       const paintSel = (): void => {
         links.paint();
