@@ -31,6 +31,10 @@ The mesher is a separate program from the kernel because netgen-mesher pulls net
 
 Freezing a worker (`./formCAD freeze-kernel`, `freeze-mesher`, `freeze-bim`) writes a PyInstaller onedir under the worker's dist folder and checks that the frozen program answers `hello`. That output is never bundled into the app: formcompiler's `binaries` workflow builds it on four runners and drafts a release in formai-binaries (see [[Releasing]]).
 
+**In the browser build** there are no child processes. `backend/app/web/kernel_inproc.py` runs the kernel's own code in the page beside a WebAssembly OpenCascade, and `backend/app/web/bim_inproc.py` runs `bim/*.py` beside IfcOpenShell's own browser wheels: the parser, three schemas, three mappings and the OpenCascade geometry kernel, without the CGAL kernels and without `bcf-client`. `setup/build_web.py` pins those wheels by SHA-256 (`IFC_WHEELS`, from `IFC_BASE`). The IFC reader must mesh one box before the page's other wheels are installed, or it gives empty shapes; `bim_inproc.warm` does that. IDS checks, BCF files and model comparison need the desktop worker.
+
+**An older worker with a newer engine.** Worker releases do not move with the app, so parameters added to a method are optional on both sides. With a BIM worker older than v0.79.0, services export under a plainer class, and clash checks and Make editable fail on links that are not origin on origin. Vertical curves, pavement and the map place reach IFC files only with a worker that has them.
+
 ## The contract
 
 1. The engine never imports OCP, build123d, netgen, ifcopenshell or LibreDWG. A new capability that needs them is a new worker method, documented in that worker's README table.
@@ -38,7 +42,8 @@ Freezing a worker (`./formCAD freeze-kernel`, `freeze-mesher`, `freeze-bim`) wri
 3. Units at the protocol boundary are millimetres; IFC files keep their own units.
 4. Every downloaded file is checked against its licence record in `backend/app/data/`. A new worker release updates that record in the same change (`docs/RELEASE.md`, Kernel and mesher).
 5. A new worker dependency goes into the worker's requirements file and lock, and gets a row in the worker's `NOTICE.md`, never into `backend/requirements.txt`.
-6. Workers are desktop only. On Android none is probed or installed, and each says so.
+6. Worker programs are desktop only. On Android none is probed or installed, and each says so.
+7. `bim/bim_types.py` and the rest of `bim/*.py` also run in the browser, so they may import only what the browser build carries, or must say what is missing.
 
 ## Gotchas
 

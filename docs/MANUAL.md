@@ -32,6 +32,7 @@ Where a chapter says "a first version", it means the feature works end to end on
 24. Limits that apply everywhere
 25. BIM
 26. formCAD in the browser
+27. Teamwork
 
 ## 1. Conventions and first steps
 
@@ -152,7 +153,7 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **How to start.** Open the Automation panels from the Window menu, or run `./formCAD run mcp` and register it with your agent with the line the status route gives.
 
-**The trust model in one paragraph.** The window is the highest trust class: you are there, typing. Macros and MCP agents are lower. Commands and routes that read or write files, start processes or change settings are classified: some are barred outright for macros and agents (settings, material libraries, plugin enabling, vault creation and lifecycle, converter paths), some are allowed only inside folders you granted. A typed prompt that wants a file says the word file. Details are on the wiki page Automation-and-Agents.
+**The trust model in one paragraph.** The window is the highest trust class: you are there, typing. Macros and MCP agents are lower. Commands and routes that read or write files, start processes or change settings are classified: some are barred outright for macros and agents (settings, material libraries, plugin enabling, vault creation and lifecycle, converter paths), some are allowed only inside folders you granted. A typed prompt that wants a file says the word file. Details are on the wiki page Agents-and-MCP.
 
 **Limits.** The Windows job-object guard for macros is written and not run, and on Windows files and the network are checked only inside the macro process. On Linux without Landlock the macro runs as a separate process with the in-process checks only. Agent callers get lower size caps than the window on every computing job. A macro cannot enable a plugin; an agent cannot either.
 

@@ -10,11 +10,13 @@ FormCAD is Apache-2.0. Copyright 2026 NodeAgentc, Inc. See `LICENSE` and `NOTICE
 2. **LGPL, in a separate program.** The OpenCascade kernel and the Netgen mesher are LGPL. They run as their own programs (`kernel/`, `mesher/`), speak to the engine over a pipe, are never linked into the engine and are downloaded as separately replaceable, unpatched binaries with their notices and a source offer.
 3. **GPL tools, optional and user-installed.** Programs under the GPL (a flow solver, a finite element solver, an electronics suite, a simulator) are never bundled and never required. They are off by default, found at a path the user sets, and spoken to only over a process boundary with an argument list, a timeout and bounded output. The converter for DWG files follows the same pattern. Two GPL programs are offered as downloads instead of a path: the BIM worker (`bim/`, IfcOpenShell with CGAL-based plugins and bcf-client) and the LibreDWG tools (`dwg/`). Each ships as its own archive from the formai-binaries releases with its licence texts and a written source offer, is downloaded only when the person presses Install, is checked against its record in `backend/app/data/`, and is never linked, imported or placed in the app bundle.
 
+**The browser build** serves OpenCascade and IfcOpenShell as their own WebAssembly files, fetched unchanged with their SHA-256 checked and loaded at run time, so they can be replaced. Only the LGPL parts of IfcOpenShell are used: its CGAL kernels and `bcf-client` are GPL and are not in that build.
+
 GPL and AGPL code never enters a distributed build. Code from the sibling GPL projects is never copied; FormCAD meets their data contracts only.
 
 ## Clean room
 
-FormCAD is written from functional specifications. Nobody opens, fetches, quotes or copies another CAD product's code, and no commercial product is named in code, identifiers, comments or the interface, except file-format names.
+FormCAD is written from functional specifications. Nobody opens, fetches, quotes or copies another CAD product's code, and no commercial product is named in code, identifiers, comments or the interface, except file-format names. Readers for closed formats were worked out from sample files and published specifications, not from another program's code.
 
 ## Why no standard tables ship
 

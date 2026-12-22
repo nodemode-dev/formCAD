@@ -10,7 +10,7 @@ Everything outside the window that drives FormCAD: LISP, scripts, macros, plugin
 | Scripts | command lists run with `script` or `rscript` |
 | Macros | recorded command lists and Python macros in an isolated process |
 | Plugins | hashed folders that register commands, nodes or both |
-| CLI | `formcad-engine info`, `convert`, `run`, `commands`, `perf`, `graph run`, and more; no window |
+| CLI | `formcad-engine info`, `convert`, `run`, `commands`, `perf`, `standards`, `graph run`, and more; no window |
 | MCP | a server on standard input and output, or HTTP at `POST /mcp` behind the token; `GET /api/automation/status` prints the lines to register it |
 | Control protocol | newline JSON on a loopback port, turned on with `FORMCAD_CONTROL_PORT` |
 
@@ -54,7 +54,11 @@ A plugin folder has `plugin.json` with a hash for every file. Nothing is importe
 
 ## Agents over MCP
 
-The server has two transports: standard input and output (`./formCAD run mcp` in a checkout, `formcad-engine run mcp` in an installed app; `run mcp --check` prints the version and the number of tools as one JSON line, and the shorter `mcp` still works), and HTTP at `POST /mcp` on a running engine behind the session token. Register it with the line from `GET /api/automation/status`. The server lists 85 tools by default: the fixed `formcad_*` tools, the BIM, building and BCF tools, and the `cmd_*` tools of the common drafting commands. Every other command runs through `formcad_execute`, and `--tools all` lists one `cmd_*` tool per command, 808 in all (counts from `agents/manifest.json`). Each tool carries read-only, destructive and idempotent hints. `formcad_status` is the first call: it says whether the kernel, the mesher and the BIM worker are installed and which folders are granted. Results are text plus structured content. Agents get the lower trust class, always. The tools are defined in `backend/app/automation/mcp.py`.
+The server has two transports: standard input and output (`./formCAD run mcp` in a checkout, `formcad-engine run mcp` in an installed app; `run mcp --check` prints the version and the number of tools as one JSON line, and the shorter `mcp` still works), and HTTP at `POST /mcp` on a running engine behind the session token. Register it with the line from `GET /api/automation/status`. The server lists 91 tools by default: the fixed `formcad_*` tools, the BIM, building, services, site, review and BCF tools, `team_edit`, the knowledge tools, and the `cmd_*` tools of the common drafting commands. Every other command runs through `formcad_execute`, and `--tools all` lists one `cmd_*` tool per command, 902 in all (counts from `agents/manifest.json`). Each tool carries read-only, destructive and idempotent hints. `formcad_status` is the first call: it says whether the kernel, the mesher and the BIM worker are installed and which folders are granted. Results are text plus structured content. Agents get the lower trust class, always. The tools are defined in `backend/app/automation/mcp.py` and, for the areas of the BIM studio and shared drawings, in `backend/app/automation/views/`.
+
+**Many operations in one tool.** The BIM, site, services and team tools take `what`, the operation, and `values`, its arguments; an unknown `what` is answered with the list of names. This keeps the tool list short.
+
+**In a shared drawing** (see [[Live-Editing]]) an agent's edits are sent to everyone under the name of the person who runs it. `team_edit` takes status, join, drawings, open, share, history, version, compare, restore, reserve, release and leave. Changes arrive by themselves; there is no sync operation. A change to something another person is editing is refused with their name.
 
 ## Connecting agent programs
 

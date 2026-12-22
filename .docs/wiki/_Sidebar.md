@@ -8,6 +8,7 @@
 - [[Manual-Interface]]
 - [[Manual-Files-and-Output]]
 - [[Manual-Settings]]
+- [[Manual-Teamwork]]
 - [[Manual-Agents-and-Assistant]]
 - [[Manual-Android]]
 
@@ -36,6 +37,7 @@
 - [[Desktop-Shell]]
 - [[Android]]
 - [[Agents-and-MCP]]
+- [[Live-Editing]]
 
 **Operations**
 

@@ -1,0 +1,47 @@
+# Working together
+
+Several people can work in one drawing, part or BIM project at the same time, on a server of your own. One FormCAD hosts and the others join. There is no account and no hosted service. Part of the [[User-Manual]]. The full text, with every limit, is chapter 27 of `docs/MANUAL.md`.
+
+## Start a session
+
+Open the **Team** panel: tick it under **More Panels** at the foot of the side dock, or type Team in Search Commands (Mod+K).
+
+**The host**
+
+1. Under **Host on this computer**, give a project name.
+2. For other computers, listen on this computer's network address. The server is then encrypted with its own certificate. With 127.0.0.1 only this computer can join.
+3. Press **Start hosting**. The panel shows an address, a fingerprint and two tokens.
+4. Send each person the address, the fingerprint and one token: the **editor token** to work, the **viewer token** to look only.
+5. Open a drawing and press **Share this drawing**.
+
+**Everyone else**
+
+1. Under **Team server**, enter the address, your name, the token and the fingerprint, and press **Join**.
+2. Open a drawing from the list.
+
+## While you work
+
+| You want to | Do this |
+| --- | --- |
+| See who is here | look at the strip at the bottom of the drawing |
+| Follow someone's view | click their face in the strip; your own click or wheel turn ends it |
+| Keep objects for yourself | select them and press **Hold selection**; **Release what I hold** gives them back |
+| Take back a change | Undo; it takes back only your own changes, and says so when someone changed the same thing after you |
+| Work without a network | go on; the strip counts the changes that wait, and they are sent when the server is back |
+
+What someone is editing is held for them without anyone asking. Your current layer, colour and text height stay your own.
+
+## History
+
+**Save version** names the present state. For any version, **Compare** selects what was added or changed since, **Open** makes a copy, and **Restore** brings the state back as one step of Undo.
+
+## The vault on the server
+
+**Connect the vault** links your vault to the server. **Send** and **Fetch** exchange versions, and **Lock** stops others from sending that file. When both sides changed, the others' work arrives on a branch of its own: merge it in the Vault panel, then send.
+
+## Limits
+
+- Everyone uses the same version of FormCAD.
+- Files a project only points to (IFC models, plan set PDFs, point clouds, outside references) are not sent. Each computer needs its own copy.
+- Joining needs the desktop app; the browser build cannot check a server's own certificate.
+- Tested with several copies on one Linux computer, not yet between computers or on macOS and Windows.

@@ -10,7 +10,7 @@ FormCAD's tests run the app and check what a user or a calling program would not
 ./formCAD test engine -k offset      # the rest of the line goes to the runner
 ```
 
-On Windows use `formCAD.bat test`. Run `./formCAD install` first. The worker tests need the kernel and the mesher (`./formCAD install-kernel`, `./formCAD install-mesher`); without them those tests are skipped with a line that says so. The browser tests need Playwright and a Chromium:
+On Windows use `formCAD.bat test`. Run `./formCAD install` first. The worker tests need the kernel and the mesher (`./formCAD install-kernel`, `./formCAD install-mesher`, and `./formCAD install-bim` for tests marked `bim`); without them those tests are skipped with a line that says so. The browser tests need Playwright and a Chromium:
 
 ```sh
 backend/venv/bin/python -m pip install -r backend/requirements-test.txt
@@ -23,15 +23,15 @@ backend/venv/bin/python -m playwright install chromium
 | --- | --- | --- | --- |
 | unit | vitest, happy-dom | `frontend/tests/unit/` | exported interface functions and stores, no browser |
 | engine | pytest | `backend/tests/` (tests without a worker marker) | the real FastAPI app in process, with a temporary data folder and a fresh document for each test |
-| workers | pytest | `backend/tests/` (tests marked `kernel` or `mesher`) | the same app with the kernel and mesher worker programs running |
+| workers | pytest | `backend/tests/` (tests marked `kernel`, `mesher` or `bim`) | the same app with the worker programs running |
 | browser | pytest, Playwright | `e2e/` | the dev build on 5290 and a live engine on 8290 that the run starts itself, a fresh browser context for each test |
 | scripts | pytest | `setup/tests/` | the `./formCAD` dispatcher and the setup scripts |
 
-The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`, `site`.
+The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`, `building` (walls, types, rooms, services, wiring, drawing review, takeoff, steel and bars) and `site` (surfaces, roads, parcels, drainage, water supply, survey and map grids). Sheet sets and drawing standards are tested in `annotation`, files of other programs in `interchange`, and shared drawings in `core/test_teamwork.py`. The browser tests have one file per subject; `e2e/test_first_use.py` covers the guided sessions, the named tools and the panels, and `e2e/test_direct_modelling.py` the tools that drag faces and edges.
 
 ## What the shared base gives a test
 
-`backend/tests/conftest.py` provides `engine` (the client), `doc` (a fresh empty document, closed afterwards), `docs` (a factory for several), `kernel` and `mesher` (the worker services), `fixtures` (the repository's `fixtures/` folder) and pytest's `tmp_path`. A document types on the command line the way a user does:
+`backend/tests/conftest.py` provides `engine` (the client), `doc` (a fresh empty document, closed afterwards), `docs` (a factory for several), `kernel`, `mesher` and `bim` (the worker services), `fixtures` (the repository's `fixtures/` folder) and pytest's `tmp_path`. A document types on the command line the way a user does:
 
 ```python
 def test_a_line_typed_on_the_command_line_lands_in_the_document(doc):
@@ -44,7 +44,9 @@ def test_a_line_typed_on_the_command_line_lands_in_the_document(doc):
 
 `e2e/conftest.py` provides `page` (the app loaded in a fresh context; the test fails on any page error or any 5xx answer), `api` (reads the engine behind the page) and the helpers `throttle`, `watch_dom` and `dom_report` for the no-flash checks.
 
-Markers: `kernel`, `mesher`, `live` (starts the real engine process on a free port) and `slow`.
+Markers: `kernel`, `mesher`, `bim`, `live` (starts the real engine process on a free port) and `slow` (more than ten seconds). No test uses `bim` yet, so IFC round trips are checked by hand before a release.
+
+To measure speed instead of behaviour, run `backend/venv/bin/python backend/formcad_engine.py perf`: it times the everyday work on 100,000 lines and says when a goal was missed.
 
 ## The five rules
 
@@ -73,4 +75,4 @@ A change in behaviour updates its tests in the same pull request. New test data 
 
 ## CI
 
-Every pull request runs one job, `test`, on Linux. It installs the engine, the frontend and the development kernel and mesher from their lock files, then runs the five layers one step each, so the step that fails names the layer. The worker tests run against the kernel and mesher code in this repository, not against the published workers, so a change to `kernel/` or `mesher/` is tested as it stands. The tests do not run on macOS or Windows in CI.
+Every pull request runs one job, `test`, on Linux. It installs the engine, the frontend and the development kernel, mesher and BIM worker from their lock files, then runs the five layers one step each, so the step that fails names the layer. The worker tests run against the worker code in this repository, not against the published workers, so a change to `kernel/`, `mesher/` or `bim/` is tested as it stands. The tests do not run on macOS or Windows in CI.
