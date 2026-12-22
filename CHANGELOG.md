@@ -2,6 +2,33 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.70.0 · 2026-12-22
+
+Large selections are fast, and drawings from other programs open and save with nothing dropped that FormCAD can read.
+
+Added
+
+- In the browser, a new tab takes over once the old one is closed. While another tab is open the new one says so, and it carries on by itself after you close the other.
+- Opening a file FormCAD cannot read says what the file is and what to do instead, for some forty file types.
+- Open takes 3MF, GLB, glTF and PLY files; before, only Import did.
+
+Improved
+
+- Selecting 100,000 objects takes about a tenth of a second instead of a minute and a half, and erasing them about 5 seconds instead of three minutes.
+- DXF text is read by what the file really holds, not only by the encoding it declares. Japanese, Korean and Chinese character escapes and Vietnamese accents come out right.
+- Hatches keep the line pattern the other program drew, also when it uses a pattern FormCAD does not have.
+- A damaged DWG says why it cannot be opened.
+
+Fixed
+
+- A DWG opened and saved again keeps dimension pictures, splines drawn through points, leader arrows, gradient fills, hatch boundaries made of lines and arcs, hatch links to their outline, object thickness, linetype generation, hidden attributes, frozen layers and clip shapes of viewports, and lineweights of objects with low handles.
+- Hatches written to DXF and DWG are drawn correctly by other programs; the pattern lines had the wrong angle and spacing.
+- 3D solids whose placement is stored as text no longer drop out when saved as DWG 2004 to 2010.
+- DXF files with polylines that lack their class name open.
+- STEP files whose edges are chains of curves open as closed solids; they were refused with a false message about units.
+- One badly encoded text can no longer stop a whole drawing from being shown.
+- DWG saving is no longer labelled as needing a converter.
+
 ## 0.69.0 · 2026-12-21
 
 FormCAD looks and works like the rest of the Form family, starts more reliably on Windows, and has one command for its MCP server.
