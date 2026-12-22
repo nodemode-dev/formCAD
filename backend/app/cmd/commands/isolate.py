@@ -39,10 +39,11 @@ def hide(ctx, handles) -> dict:
     return {"hidden": len(gone)}
 
 
-def show_all(ctx) -> dict:
-    n = len(ctx.d.session_hidden)
+def show_all(ctx, only=None) -> dict:
+    keep = set() if only is None else ctx.d.session_hidden - set(only)
+    n = len(ctx.d.session_hidden) - len(keep)
     if n:
-        _hide(ctx, ())
+        _hide(ctx, keep)
     ctx.say("%d hidden object(s) shown again." % n if n else "No objects are hidden.")
     return {"shown": n}
 
@@ -84,7 +85,7 @@ def unisolateobjects(ctx):
 
 @executes("unisolateobjects")
 def unisolateobjects_exec(ctx, args):
-    return show_all(ctx)
+    return show_all(ctx, [int(h) for h in args["handles"]] if args.get("handles") else None)
 
 
 def _like(e) -> tuple:

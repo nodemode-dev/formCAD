@@ -1,6 +1,6 @@
 from app.cmd.commands.part import add_from, brief, find_feature, sketch_feature
 from app.cmd.commands.surfaces import ask_style
-from app.cmd.context import CommandError
+from app.cmd.context import CommandError, CommandUndone
 from app.cmd.registry import command, executes
 from app.param import store as S
 from app.part import carry, direct, store, tree
@@ -15,7 +15,7 @@ def run(fn, *a, **k):
     try:
         return fn(*a, **k)
     except FAILURES as err:
-        raise CommandError(str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err))
+        raise CommandUndone(str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err))
 
 
 def tell(ctx, out):
@@ -413,6 +413,26 @@ def centre_of(s):
     if not pts:
         raise CommandError("Give a point inside the area to pull.")
     return [sum(float(p[i]) for p in pts) / len(pts) for i in range(3)]
+
+
+@command("facestroke", group=GROUP, label="Freehand on Face", description="Clean a rough hand-drawn stroke into lines, arcs or a circle and draw it on a face or a plane.", menu="Draw > Modeling > Freehand on Face")
+def facestroke(ctx):
+    pts = []
+    while True:
+        r = yield ctx.point("Next point of the stroke (Enter to finish)", base=pts[-1] if pts else None)
+        if r.kind != "point":
+            break
+        pts.append([float(v) for v in r.value] + [0.0] * (3 - len(r.value)))
+    if len(pts) > 1:
+        facestroke_exec(ctx, {"plane": {"origin": [0, 0, pts[0][2]], "normal": [0, 0, 1], "x": [1, 0, 0]}, "points": pts})
+
+
+@executes("facestroke")
+def facestroke_exec(ctx, args):
+    target = {"body": int(args["body"]), "face": int(args["face"])} if args.get("face") is not None else dict(args.get("plane") or {})
+    out = run(direct.stroke, ctx.doc, target, many(args.get("points")), args.get("tolerance") or 0.0)
+    ctx.say("%d shapes drawn in %s." % (len(out["shapes"]), out["id"]))
+    return out
 
 
 @command("facepull", group=GROUP, label="Pull Area", description="Pull a closed area drawn on a face or a plane into a solid, or push it in as a cut.", menu="Draw > Modeling > Pull Area")

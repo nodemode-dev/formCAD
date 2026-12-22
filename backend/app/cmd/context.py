@@ -13,6 +13,10 @@ class CommandError(Exception):
     pass
 
 
+class CommandUndone(CommandError):
+    pass
+
+
 class CommandCancel(Exception):
     pass
 

@@ -1,13 +1,15 @@
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.concept import store as CS
+from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
-from app.part import direct, lanes, store
+from app.part import direct, lanes, preview, store
 from app.part.registry import PartError
-from app.solid import work
+from app.solid import scene, work
 from app.solid.work import SolidError
 
 router = APIRouter(tags=["direct"])
@@ -16,6 +18,12 @@ router = APIRouter(tags=["direct"])
 class EdgeBody(BaseModel):
     body: int
     edges: list[int]
+
+
+class PreviewBody(BaseModel):
+    what: str
+    args: dict[str, Any] = {}
+    detail: float = 0.6
 
 
 class SectionBody(BaseModel):
@@ -66,6 +74,37 @@ def direct_edges(doc_id: str, body: EdgeBody) -> dict:
             out.append({"edge": pid, "kind": g["kind"], "start": [v / s for v in g["start"]], "end": [v / s for v in g["end"]], "mid": [v / s for v in g["mid"]],
                         "faces": [{"pid": e.face_ids[i], "k": sides[str(i)].get("k"), "n": sides[str(i)].get("n")} for i in adj[k]]})
         return {"edges": out}
+
+    return _run(doc_id, run)
+
+
+@router.post("/{doc_id}/direct/preview")
+def direct_preview(doc_id: str, body: PreviewBody) -> Response:
+    a = body.args
+
+    def change(doc):
+        if body.what == "push":
+            return direct.push(doc, a["body"], a["faces"], a["distance"], "follow" if a.get("follow") else "straight", a.get("merge", True))
+        if body.what == "radius":
+            return direct.set_radius(doc, a["body"], a["faces"][0], a["radius"])
+        if body.what == "round":
+            return direct.round_edges(doc, a["body"], a["edges"], a["size"], str(a.get("kind") or "fillet"))
+        if body.what == "pull":
+            return direct.pull(doc, a.get("at"), a["distance"], a.get("sketch"), a.get("target"), str(a.get("result") or "auto"))
+        if body.what == "sweep":
+            return direct.sweep(doc, a.get("body"), a.get("edges") or [], a.get("sketch"), a.get("at"), str(a.get("shape") or "round"), a.get("size", 5.0), a.get("height"), str(a.get("op") or "add"), a.get("path"))
+        if body.what == "moveface":
+            return direct.move_faces(doc, a["body"], a["faces"], a.get("translate"), a.get("rotate"))
+        raise PartError("There is no preview for %s." % body.what)
+
+    def run(doc):
+        if doc.get_runner().run is not None:
+            raise HTTPException(409, "A command is running; finish it first.")
+        try:
+            payload, info = preview.trial(doc, change, body.detail)
+        except CommandFailed as err:
+            raise HTTPException(409, str(err))
+        return Response(content=payload, media_type=scene.MEDIA_TYPE, headers={"Cache-Control": "no-store", "X-FormCAD-Preview": preview.header(info)})
 
     return _run(doc_id, run)
 

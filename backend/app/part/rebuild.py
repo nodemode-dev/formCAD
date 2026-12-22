@@ -123,7 +123,7 @@ def kcall(method, params, timeout=work.LONG):
 
 def release(cache: Cache) -> None:
     ids = [w for w in cache.trash if w]
-    cache.trash = []
+    cache.trash.clear()
     if ids:
         try:
             kernel.call("shape_free", {"ids": ids}, 10.0)

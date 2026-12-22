@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from app.concept import strokes
 from app.param import sketch as K
 from app.param import store as S
 from app.param import units as U
@@ -416,6 +417,29 @@ def draw(doc, target, shapes) -> dict:
     ents = [regions.entity(local_shape(s, back), fr) for s in shapes]
     made = add_entities(doc, fid, ents)
     return {"id": fid, "handles": made}
+
+
+def stroke(doc, target, points, tolerance=0.0) -> dict:
+    tg = target_frame(doc, target)
+    s = U.mm_per_unit(doc.drawing)
+    if tg.get("face"):
+        _i, _e, sig = signature(doc, tg["lane"], tg["key"])
+        n = sig["n"]
+        o = [v / s for v in FC.project([0.0, 0.0, 0.0], sig["c"], n)]
+        x = list(FC.planes.on_face(sig["c"], n)["x"])
+    else:
+        n, o, x = tg["plane"]["normal"], tg["plane"]["origin"], tg["plane"]["x"]
+    n, o, x = turn_vector(tg["m"], n), move_point(tg["m"], o), turn_vector(tg["m"], x)
+    y = np.cross(n, x).tolist()
+    flat = [[sum((float(p[k]) - o[k]) * a[k] for k in range(3)) for a in (x, y)] for p in points]
+    got = strokes.tidy(flat, float(tolerance or 0.0))
+
+    def lift(q):
+        return [o[k] + x[k] * q[0] + y[k] * q[1] for k in range(3)]
+
+    shapes = [{k: lift(v) if k in ("a", "b", "m", "c") else v for k, v in r.items()} for r in got["shapes"]]
+    out = draw(doc, target, shapes)
+    return {**out, "closed": got["closed"], "at": lift(got["at"]), "shapes": shapes}
 
 
 def local_shape(s, back) -> dict:

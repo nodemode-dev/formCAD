@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from app.cmd import jig, registry, snaps
 from app.doc import curveops
-from app.cmd.context import CommandCancel, CommandError, Context
+from app.cmd.context import CommandCancel, CommandError, CommandUndone, Context
 from app.cmd.prompts import Env, Input, InputError, Prompt, format_prompt, match_keyword, parse_point, point_to_input, resolve
 from app.doc import geom
 from app.doc.document import CommandFailed
@@ -814,7 +814,7 @@ class CommandRunner:
                 return
             except CommandError as err:
                 self._fail(str(err))
-                self._finish(run, "error")
+                self._finish(run, "crash" if isinstance(err, CommandUndone) else "error")
                 return
             except Exception as err:
                 self._crash(run, err)
@@ -973,6 +973,11 @@ class CommandRunner:
                 doc.begin(spec.name.upper())
             try:
                 self.result = spec.execute(ctx, args)
+            except CommandUndone as err:
+                if spec.undoable:
+                    doc.rollback()
+                self._fail(str(err))
+                return
             except CommandError as err:
                 self._fail(str(err))
             except Exception as err:

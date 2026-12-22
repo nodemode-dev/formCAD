@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)
+
+`preview.trial` runs any direct change in a transaction that is rolled back and sends only the bodies that differ. It rebuilds more than once, which showed a fault in the older previews: `release` put a plain list in place of the one that protects the document's shapes, so the second rebuild freed shapes still in use ("No shape s28 in the worker"). The list is now emptied, not replaced, and the preview's own leftovers are collected and freed.
+
+`strokes.tidy` cuts a pen stroke at its corners, fits lines and arcs between them, turns lines onto the axes and onto each other when they are within seven degrees, and closes the ring when the ends are near. `sketch.fit` still answers for one shape.
+
+`CommandUndone` is a command error after which the runner rolls back. An ordinary `CommandError` keeps what was done up to it, which is right for a polyline and wrong for a cut that failed after its sketch was made.
+
+`UNISOLATEOBJECTS` takes `handles` to show only those again.
+
 ## Many bodies in one feature tree, push and pull, components · v0.76.0 (app/part/lanes.py, components.py, direct.py, regions.py, carry.py, features_direct.py, rebuild.py, tree.py, names.py, preview.py, hook.py, app/routers/direct.py, app/cmd/commands/direct.py, viewset.py, graphedit.py, startfiles.py, app/bodies/multibody.py, app/gumball/ops.py, app/concept/store.py, figures.py)
 
 **Lanes.** A part had one chain of features and one body. A feature record now may carry `lane`: the id of the feature that started its body, or nothing for the main body. The rebuild keeps the last result of every lane (`Rebuilder.tips`), so a change in one lane leaves the others alone, and hashes and the dirty mark are kept per lane. `t["lanes"]` holds the drawing's body for each place, `t["looks"]` the name, colour and material of a body that is not shown at the moment. A reference to a face or edge finds its lane by its key, so every existing feature works on any body without knowing about lanes. A sketch on a face belongs to the lane of that face; a sketch on a plane belongs to none.
