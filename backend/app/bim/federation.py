@@ -159,6 +159,19 @@ def load_npz(path: str) -> dict:
         return {k: z[k] for k in z.files}
 
 
+def meshes(arrays: dict, want: dict) -> list:
+    out = []
+    t0 = [*arrays["tstart"].tolist(), len(arrays["tris"])]
+    for i, g in enumerate(arrays["guids"].tolist()):
+        rec = want.get(str(g))
+        sub = arrays["tris"][t0[i]:t0[i + 1]]
+        if rec is None or not len(sub):
+            continue
+        used, inv = np.unique(sub, return_inverse=True)
+        out.append({**rec, "mesh": {"verts": np.asarray(arrays["verts"])[used].round(3).tolist(), "tris": inv.reshape(-1, 3).tolist()}})
+    return out
+
+
 def ensure_origin(h: dict, arrays: dict) -> list:
     if h.get("origin") is None:
         v = arrays["verts"]

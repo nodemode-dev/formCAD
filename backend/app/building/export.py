@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 
 from app.building import geometry as G
@@ -47,6 +49,7 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
                "classification": e.get("classification"), "material": e.get("material"), "layers": e.get("layers") or [], "colour": list(G.colour(e, "material")) + [1.0]}
         if e.get("type") and e["kind"] in M.TYPED:
             rec["type_id"] = e["type"]
+            rec["own_layers"] = "layers" in (e.get("own") or [])
         if e["kind"] == "wall":
             rings = sh.joins[e["id"]]["rings"]
             rec["axis"] = [[round(p[0], 4), round(p[1], 4)] for p in walls.axis(e)]
@@ -99,6 +102,10 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
             rec["voids"] = _voids(h, sh, e, rec["geometry"])
         if e["kind"] in M.HOSTED:
             rec["fills"] = e["id"]
+            host = h["elements"][e["host"]]
+            c, u, _, _ = walls.frame_at(host, e["at"], e["width"])
+            rec["frame"] = {"at": [c[0] - u[0] * e["width"] / 2.0, c[1] - u[1] * e["width"] / 2.0, M.base_z(h, host) + e["sill"]], "angle": math.atan2(u[1], u[0])}
+            rec["size"] = [e["width"], e["height"]]
         elements.append(rec)
     elements += bolts_out
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]

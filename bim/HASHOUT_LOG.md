@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW9 v0.79.0 types, axes, zones, grids, and more that comes back (bim_types.py, bim_build.py, bim_native.py)
+
+`build_ifc` takes `types`, `zones` and `grids`. A type becomes an IfcWallType and so on, with its layer set, the common property set and `FormCAD_Type` for sizes that IFC has no field for; its elements share the layer set. The relation is written directly, because `api.type.assign_type` would map representations and add layer usages. Walls carry an Axis representation (an arc for a curved wall), doors and windows a placement at their corner and their overall size, so another reader finds them. All of it is optional: an older engine sends none of it and an older worker ignores it.
+
+`native` returns types, grid axes, ceilings, flat roofs, slab openings, and `rest`, the elements it cannot read as parameters, which the engine keeps as editable meshes. The top of a slab extruded upwards is its start plus its depth; before, it came back one thickness too low.
+
+Points and sizes of bars were multiplied to metres in a file in millimetres, so a cage came out a thousandth of its size. The file is in millimetres and they are written as they are. Checked with the validator of ifcopenshell: no messages.
+
 ## BW8 v0.54.0 reinforcement and fasteners (bim_build.py)
 
 Geometry type `bars` writes one IfcSweptDiskSolid per bar. In IFC4 and later the directrix is an IfcIndexedPolyCurve with a line between bends and an arc at each bend, its radius capped so the tangent never takes more than 45 percent of a leg; IFC2X3, straight bars and bars of more than 50 points (spirals) keep a plain polyline. IfcReinforcingBar gets NominalDiameter, CrossSectionArea, BarLength and PredefinedType (SteelGrade and BarRole in IFC2X3). Records with a `fastener` field become IfcMechanicalFastener with NominalDiameter, NominalLength and BOLT or ANCHORBOLT.

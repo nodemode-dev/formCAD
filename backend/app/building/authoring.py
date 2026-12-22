@@ -2,6 +2,8 @@ import copy
 import math
 
 from app.building import model as M
+from app.building import types
+from app.building.walls import nearest
 
 ARC_STEPS = 48
 
@@ -266,26 +268,66 @@ def adopt(h: dict, data: dict) -> dict:
             hit = M.add_storey(h, s.get("name") or "", s["elevation"], max(1.0, float(s.get("height") or 3000.0)))
         smap[s["guid"]] = hit["id"]
     made, failed, walls = [], [], {}
-    recs = sorted(data.get("elements") or [], key=lambda r: r["kind"] in M.HOSTED)
+    recs = sorted(data.get("elements") or [], key=lambda r: r["kind"] in (*M.HOSTED, "opening"))
+    kinds = _adopt_types(h, data.get("types") or [], recs)
     for r in recs:
-        raw = {k: v for k, v in r.items() if k not in ("guid", "storey_guid", "host_guid")}
+        raw = {k: v for k, v in r.items() if k not in ("guid", "storey_guid", "host_guid", "type_guid", "near")}
         raw["storey"] = smap.get(r.get("storey_guid") or "", h["storeys"][0]["id"])
         raw["psets"] = {"Identity": {"IfcGlobalId": r.get("guid", "")}}
-        if r["kind"] in M.HOSTED:
+        if r["kind"] in (*M.HOSTED, "opening"):
             host = walls.get(r.get("host_guid") or "")
             if host is None:
-                failed.append({"guid": r.get("guid"), "kind": r["kind"], "reason": "host wall not adopted"})
+                failed.append({"guid": r.get("guid"), "kind": r["kind"], "reason": "host element not adopted"})
                 continue
             raw["host"] = host
+            if r.get("near"):
+                raw["at"] = nearest(h["elements"][host], r["near"])[1]
+        tid = kinds.get(r.get("type_guid") or "")
+        if tid:
+            raw["type"] = tid
+            raw["own"] = types.drift(h, {**types.DEFAULTS[r["kind"]], **raw})
         try:
             e = M.add(h, raw)
         except M.BuildingError as err:
             failed.append({"guid": r.get("guid"), "kind": r["kind"], "reason": str(err)})
             continue
-        if e["kind"] == "wall":
+        if e["kind"] in ("wall", "slab"):
             walls[r.get("guid", "")] = e["id"]
         made.append(e["id"])
-    return {"added": made, "storeys": smap, "failed": failed, "skipped": data.get("skipped") or {}}
+    solid = 0
+    for r in data.get("meshes") or []:
+        try:
+            e = M.add(h, {"kind": "freeform", "storey": smap.get(r.get("storey_guid") or "", h["storeys"][0]["id"]), "name": r.get("name") or r["class"][3:], "mesh": r["mesh"], "ifc_class": r["class"],
+                          "source": "IFC", "wrap": False, "psets": {"Identity": {"IfcGlobalId": r["guid"]}}})
+        except M.BuildingError as err:
+            failed.append({"guid": r.get("guid"), "kind": "freeform", "reason": str(err)})
+            continue
+        made.append(e["id"])
+        solid += 1
+    return {"added": made, "storeys": smap, "failed": failed, "skipped": {} if solid else data.get("skipped") or {}, "types": len(kinds), "as_mesh": solid}
+
+
+def _adopt_types(h: dict, rows: list, recs: list) -> dict:
+    out = {}
+    for t in rows:
+        kind = t["kind"]
+        if kind not in types.DRIVEN:
+            continue
+        found = next((x for x in h["types"].values() if x.get("guid") == t["guid"]), None)
+        if found:
+            out[t["guid"]] = found["id"]
+            continue
+        first = next((r for r in recs if r.get("type_guid") == t["guid"] and r["kind"] == kind), {})
+        raw = {**{k: first[k] for k in types.DRIVEN[kind] if first.get(k) not in (None, "", [])}, **{k: v for k, v in t.items() if v not in (None, "", [])}}
+        for k in ("cols", "rows", "leaves", "priority"):
+            if k in raw:
+                raw[k] = int(raw[k])
+        raw["name"] = types.free_name(h, kind, str(t["name"]))
+        try:
+            out[t["guid"]] = types.add(h, raw)["id"]
+        except M.BuildingError:
+            continue
+    return out
 
 
 def _offset_edge(outline: list, i: int, d: float) -> list:
