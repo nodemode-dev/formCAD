@@ -8,6 +8,7 @@ export interface InputHost {
   chrome: Chrome;
   isMac: boolean;
   zoomFactor(): number;
+  wheel(): { reversed: boolean; toCursor: boolean };
   setPointer(p: { px: number; py: number } | null): void;
   viewChanged(): void;
   zoomExtents(): void;
@@ -126,17 +127,20 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
     e.preventDefault();
     const { px, py } = local(e);
     const cam = h.cam;
+    const { reversed, toCursor } = h.wheel();
+    const sign = reversed ? -1 : 1;
+    const zx = toCursor ? px : cam.width / 2, zy = toCursor ? py : cam.heightPx / 2;
     if (e.ctrlKey) {
-      cam.zoomAt(Math.exp(-e.deltaY * 0.01), px, py);
+      cam.zoomAt(Math.exp(-e.deltaY * 0.01 * sign), zx, zy);
     } else if (h.isMac && e.deltaMode === 0) {
       cam.panBy(-e.deltaX, -e.deltaY);
     } else if (e.shiftKey) {
       cam.panBy(-(e.deltaY || e.deltaX), 0);
     } else {
-      let d = -e.deltaY;
+      let d = -e.deltaY * sign;
       d = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * cam.heightPx : d * 0.5;
       d = Math.max(-150, Math.min(150, d));
-      cam.zoomAt(zoomFactorFor(d, h.zoomFactor()), px, py);
+      cam.zoomAt(zoomFactorFor(d, h.zoomFactor()), zx, zy);
     }
     h.setPointer({ px, py });
     h.viewChanged();

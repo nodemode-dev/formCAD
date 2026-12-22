@@ -159,6 +159,7 @@ export interface CanvasDeps {
   onSysvar(fn: (name: string) => void): () => void;
   markerSize(): number;
   systemCursor(): boolean;
+  wheel?(): { reversed: boolean; toCursor: boolean };
   notify(text: string): void;
   store(key: string, value: string): void;
   stored(key: string): string | null;

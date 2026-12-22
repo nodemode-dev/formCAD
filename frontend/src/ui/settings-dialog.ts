@@ -11,6 +11,7 @@ import { aciRow, buttonRow, colorDefaultRow, enable, infoRow, pathRow, radioRow,
 import {
   ANGLE_UNITS, ANIMATION_MODES, DEFAULT_PREFS, DRAW_UNITS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
 } from './prefs';
+import { prefExtras } from './pref-extras';
 import { dwgRows } from './output/dwg-prefs';
 import { agentRows } from './auto/agent-rows';
 import { providerRows } from './providers';
@@ -41,6 +42,7 @@ export const PREF_SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['plot', 'Plot and Publish', 'Plot and Publish'],
   ['user', 'User Preferences', 'User Preferences'],
   ['profiles', 'Profiles', 'Profiles'],
+  ['navigation', '3D Navigation', '3D Navigation'],
   ['modeling', 'Modeling', 'Modeling'],
   ['graph', 'Graph', 'Graph'],
   ['performance', 'Performance', 'Performance'],
@@ -53,7 +55,7 @@ const RAIL_ICONS: Record<string, string> = {
   'General': 'pfGeneral', 'Interface': 'pfInterface', 'Workspace': 'pfWorkspace', 'Display': 'pfDisplay', 'Drafting': 'pfDrafting',
   'Selection': 'pfSelection', 'Snaps and Tracking': 'pfSnaps', 'Units and Precision': 'pfUnits', 'Open and Save': 'pfFile',
   'Plot and Publish': 'pfPlot', 'User Preferences': 'pfLanguage', 'Profiles': 'pfHistory', 'Modeling': 'pfModeling', 'Graph': 'pfGraph',
-  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat',
+  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat', '3D Navigation': 'cube',
 };
 
 type VarValue = number | string | number[];
@@ -184,6 +186,9 @@ export class SettingsDialog extends Dialog {
       grp('Motion and Notices', this.animationRow(), this.pSlider('Notice duration (seconds, 0 stays)', 'noticeSeconds', 0, 60, 1, DEFAULT_PREFS.noticeSeconds)));
 
     add('Workspace',
+      grp('Tools',
+        this.pSelect('Tool buttons', 'toolLook', [['labelled', 'Names and icons, above the drawing'], ['compact', 'Icons only, down the side']]),
+        nt('The workspace follows the document: a part opens in Part, an assembly in Assembly. The lock beside the workspace name keeps one workspace for every document.')),
       grp('Panels',
         this.pToggle('Show command line', 'showCommandLine'),
         this.pToggle('Show side dock', 'showDock'),
@@ -332,6 +337,9 @@ export class SettingsDialog extends Dialog {
         buttonRow('Defaults', 'Reset to Defaults', () => { void this.resetProfile(); }, 'danger').el,
         buttonRow('Report', 'Copy as JSON', () => { void this.copyReport(); }, 'ghost').el,
         nt('Reset keeps the interface language.')));
+
+    const nav = prefExtras.navigation?.((fn) => this.syncs.push(fn));
+    if (nav) add('3D Navigation', grp('Mouse and keyboard', ...nav.mouse), grp('3D mouse', ...nav.puck));
 
     const kStatus = infoRow('Status');
     const kVersion = infoRow('Version');

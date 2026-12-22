@@ -121,6 +121,7 @@ export class Renderer implements CanvasApi {
       chrome: this.chrome,
       isMac: /Mac|iPhone|iPad/.test(navigator.platform),
       zoomFactor: () => this.cfg.zoomFactor,
+      wheel: () => deps.wheel?.() ?? { reversed: false, toCursor: true },
       setPointer: (p) => this.setPointer(p),
       viewChanged: () => this.viewChanged(),
       zoomExtents: () => this.zoomExtents(),

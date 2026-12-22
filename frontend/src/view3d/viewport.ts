@@ -80,8 +80,9 @@ export class Viewport3D {
 
   constructor(readonly host: HTMLElement, private readonly ls: ViewListener) {
     this.canvas.className = 'v3-canvas';
-    this.canvas.tabIndex = -1;
-    this.canvas.setAttribute('aria-label', 'Model view');
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'application');
+    this.canvas.setAttribute('aria-label', t('Model view'));
     this.probe = document.createElement('div');
     this.probe.className = 'v3-probe';
     this.probe.setAttribute('aria-hidden', 'true');
@@ -181,7 +182,7 @@ export class Viewport3D {
     if (e.key === 'Escape') {
       if (this.job) { this.cancelPlaneJob(); e.preventDefault(); return; }
       if (this.sel.bodies.length || this.sel.faces.length || this.sel.edges.length) { this.setSelection(EMPTY, true); e.preventDefault(); }
-    } else if (e.key === 'Tab' && this.snapOn) {
+    } else if (e.key === 'Tab' && this.snapOn && this.hover.snap && !e.shiftKey) {
       this.cycle++;
       this.schedulePick();
       e.preventDefault();
@@ -190,6 +191,15 @@ export class Viewport3D {
       const n = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
       if (n) { this.showStandardView(ids[Number(n[1]) - 1]); e.preventDefault(); }
       else if (e.key === 'Home') { this.zoomExtents(true); e.preventDefault(); }
+      else {
+        const x = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        const y = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        const z = e.key === '+' || e.key === '=' ? 0.15 : e.key === '-' ? -0.15 : 0;
+        if (!x && !y && !z) return;
+        const pan = e.shiftKey;
+        this.rig.drive({ right: pan ? x * 0.08 : 0, up: pan ? y * 0.08 : 0, zoom: z, yaw: pan ? 0 : x * 0.13, pitch: pan ? 0 : y * 0.13 });
+        e.preventDefault();
+      }
     }
   }
 
@@ -670,8 +680,8 @@ export class Viewport3D {
   }
 
   home(): void {
-    this.rig.lookFrom(HOME_DIRECTION, true);
-    this.zoomExtents(true);
+    const { min, max } = this.bounds();
+    this.rig.fitBox(min, max, true, new THREE.Vector3(...HOME_DIRECTION));
   }
 
   getCamera(): CameraSpec { return this.rig.getSpec(); }

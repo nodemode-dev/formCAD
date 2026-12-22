@@ -14,6 +14,7 @@ import './ui/output/register';
 import './ui/param/register';
 import './ui/auto/register';
 import './view3d/mount';
+import './view3d/nav-prefs';
 import './view3d/nurbs-ui';
 import './view3d/extract-ui';
 import './part/register';

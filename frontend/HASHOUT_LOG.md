@@ -7,6 +7,17 @@ Living record of decisions and removed context for the interface, newest first. 
 The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.
 
 The DWG file type no longer says it needs a converter, and the preference is worded as an extra: reading and writing are built in. The name still changes to the 2000 format when a LibreDWG converter is switched on, because saving then goes through it.
+## Mouse presets, wheel settings, 3D mouse, keyboard in the 3D view · v0.72.0 (view3d/nav.ts, view3d/puck.ts, view3d/nav-prefs.ts, view3d/rig.ts, view3d/viewport.ts, canvas/input.ts, ui/pref-extras.ts, ui/settings-dialog.ts, ui/prefs.ts, ui/menu-spec.ts)
+
+Presets: `nav.ts` holds six tables of button and key to orbit, pan or zoom, named by what they do. The first one is the old behaviour. OrbitControls swaps orbit and pan on its own when Shift or Ctrl is held, so the rig sets the opposite action before it sees the press (`bindButtons`, capture). A button with no entry does nothing on a drag; clicks still select.
+
+Wheel: the direction is the sign of `zoomSpeed`, set per wheel event and put back to plus on a press so that drag zoom never reverses. The two wheel settings also drive the 2D canvas.
+
+3D mouse: `puck.ts` decodes the reports (1 move, 2 turn, or both in a 12-byte report 1, 3 buttons), scales them to -1..1 at 350 counts and moves the camera on a frame loop that stops when the cap is at rest. Nothing is asked of the device interface until Connect is pressed; after that it reconnects at start. The filter is the HID usage for multi-axis controllers, not a maker. Where only the Gamepad interface exists, that is polled. No hardware was here: only made-up reports were run.
+
+`pref-extras.ts` exists so Preferences can show rows made by the 3D view without importing it, which would change the order in which the shell parts mount.
+
+`home()` started two camera moves and the second cancelled the first, so Home view never turned back to the home direction. It is one move now. The 3D canvas is in the tab order; Tab only cycles snaps while one is under the cursor, or focus could never leave.
 
 ## Home's side panel edge takes the keyboard · v0.69.0 (ui/home.ts)
 

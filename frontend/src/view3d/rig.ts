@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { DEFAULT_NAV, navAct, type NavSettings } from './nav';
+import type { PuckStep } from './puck';
 import type { CameraSpec, Projection, Vec3 } from './types';
 
 const FOV = 38;
@@ -23,6 +25,8 @@ export class Rig {
   private anim = 0;
   private lastMid = 0;
   private lastMidAt: [number, number] = [0, 0];
+  private nav: NavSettings = DEFAULT_NAV;
+  private zoomSpeed = 3.2;
 
   constructor(private readonly dom: HTMLElement) {
     this.persp.up.copy(UP);
@@ -33,7 +37,44 @@ export class Rig {
     this.ctlO = this.makeControls(this.ortho);
     this.ctlO.enabled = false;
     this.fit();
-    dom.addEventListener('pointerdown', (e) => this.midDouble(e), true);
+    dom.addEventListener('pointerdown', (e) => { this.midDouble(e); this.bindButtons(e); }, true);
+    dom.addEventListener('wheel', () => this.wheelSpeed(this.nav.reversed ? -1 : 1), { capture: true, passive: true });
+  }
+
+  setNav(nav: NavSettings): void {
+    this.nav = nav;
+    for (const c of [this.ctlP, this.ctlO]) c.zoomToCursor = nav.toCursor;
+  }
+
+  private wheelSpeed(sign: 1 | -1): void {
+    this.ctlP.zoomSpeed = this.zoomSpeed * sign;
+    this.ctlO.zoomSpeed = this.zoomSpeed * sign;
+  }
+
+  private bindButtons(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return;
+    this.wheelSpeed(1);
+    const ctrl = e.ctrlKey || e.metaKey;
+    const act = navAct(this.nav.preset, e.button, { shift: e.shiftKey, ctrl, alt: e.altKey });
+    const swaps = ctrl || e.shiftKey;
+    const mouse = act === 'zoom' ? THREE.MOUSE.DOLLY : act === 'orbit' ? (swaps ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE) : act === 'pan' ? (swaps ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN) : null;
+    const key = (['LEFT', 'MIDDLE', 'RIGHT'] as const)[e.button];
+    if (!key) return;
+    for (const c of [this.ctlP, this.ctlO]) c.mouseButtons[key] = mouse;
+  }
+
+  drive(s: PuckStep): void {
+    this.cancelAnim();
+    const cam = this.camera;
+    const height = this.visibleHeightAtTarget();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const target = this.target.clone().addScaledVector(right, -s.right * height).addScaledVector(up, -s.up * height);
+    const at = new THREE.Spherical().setFromVector3(new THREE.Vector3(this.direction().x, this.direction().z, -this.direction().y));
+    at.theta += s.yaw;
+    at.phi = Math.min(Math.PI - 1e-3, Math.max(1e-3, at.phi - s.pitch));
+    const d = new THREE.Vector3().setFromSpherical(at);
+    this.place(new THREE.Vector3(d.x, -d.z, d.y), target, height * Math.exp(-s.zoom));
   }
 
   private makeControls(cam: THREE.Camera): OrbitControls {
@@ -65,8 +106,8 @@ export class Rig {
 
   setZoomFactor(zf: number): void {
     const s = (Math.log(1 / Math.pow(1.18, Math.max(3, Math.min(100, zf)) / 60)) / Math.log(0.95));
-    this.ctlP.zoomSpeed = s;
-    this.ctlO.zoomSpeed = s;
+    this.zoomSpeed = s;
+    this.wheelSpeed(1);
   }
 
   setEnabled(on: boolean): void {

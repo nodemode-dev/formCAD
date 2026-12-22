@@ -35,6 +35,7 @@ onShellMounted((ctx) => {
     onSysvar: (fn) => sysvars.onChange(() => fn('')),
     markerSize: () => loadPrefs().snapMarkerSize,
     systemCursor: () => loadPrefs().systemCursor,
+    wheel: () => { const p = loadPrefs(); return { reversed: p.zoomReversed, toCursor: p.zoomToCursor }; },
     notify: (text) => toast(text, 'info'),
     store,
     stored,
