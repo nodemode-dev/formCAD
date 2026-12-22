@@ -180,8 +180,8 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
         from app.review import store as RS
 
         s = S.bending_schedule(h, body.table)
-        head =["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Longer than stock"]
-        rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else ""] for r in s["rows"]]
+        head = ["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Longer than stock"] + ["%s mm" % k for k in s["letters"]]
+        rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else "", *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
         rows.append(["", "Total", "", sum(r["number"] for r in s["rows"]), "", "", s["total_m"], s["mass_kg"], ""])
         rows += [["", "Size H%d" % g["size"], "", g["number"], "", "", g["total_m"], g["mass_kg"], ""] for g in s["by_size"]]
         rows += [["", "Couplers H%d" % c["size"], "", c["number"], "", "", "", "", ""] for c in s["couplers"]]
@@ -218,6 +218,47 @@ def rebar_place(doc_id: str, body: Body) -> dict:
     v = dict(body.model_extra or {})
     host = str(v.pop("host", "") or "")
     return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in RB.place(h, host, v)])
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/drawing")
+def rebar_drawing(doc_id: str, body: Body) -> dict:
+    from app.building import rebarviews
+    from app.routers import sheets as sheet_routes
+
+    v = body.model_extra or {}
+    return sheet_routes.edit(doc_id, "BREBARSHEET", lambda h, S: rebarviews.on_sheet(h, S, str(v.get("host") or ""), str(v.get("paper") or "")))
+
+
+@router.get("/docs/{doc_id}/building/steel/rebar/sets/{eid}")
+def rebar_grips(doc_id: str, eid: str) -> dict:
+    from app.building import rebaredit
+
+    return read(doc_id, lambda h, d: rebaredit.grips(h, eid))
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/sets/{eid}/drag")
+def rebar_drag(doc_id: str, eid: str, body: Body) -> dict:
+    from app.building import rebaredit
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BREBAREDIT", lambda h, d: rebaredit.drag(h, eid, str(v.get("grip") or "move"), v.get("by") or [0, 0, 0]))
+
+
+@router.patch("/docs/{doc_id}/building/steel/rebar/sets/{eid}")
+def rebar_change(doc_id: str, eid: str, body: Body) -> dict:
+    from app.building import rebaredit
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BREBAREDIT", lambda h, d: rebaredit.change(h, eid, v.get("spacing"), v.get("diameter")))
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/design")
+def rebar_design(doc_id: str, body: Body) -> dict:
+    from app.building import rebardesign
+    from app.structure import frame as F
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BREBARDESIGN", lambda h, d: rebardesign.place(h, F.header(d.drawing), list(v.get("members") or []), str(v.get("result") or "")))
 
 
 @router.post("/docs/{doc_id}/building/steel/rebar/marks")

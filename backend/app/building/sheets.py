@@ -20,7 +20,7 @@ from app.site import plansheets as SITE
 
 SCHEMA = 1
 HEADER = "SHEETS"
-TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement", "part", "legend") + SITE.TYPES
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement", "part", "bars", "legend") + SITE.TYPES
 DRAWN = ("plan", "section", "elevation", "axon")
 TABLES = ("schedule", "drawlist", "bending", "legend", "sitetable")
 TEMPLATE = ("scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "marks", "fill", "look")
@@ -159,6 +159,13 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         st = M.storey(h, sid)
         out["storey"] = sid
         out["name"] = out["name"] or "%s steel arrangement" % st["name"]
+    elif t == "bars":
+        from app.building import rebarviews
+
+        out["element"] = rebarviews.member_of(h, str(v.get("element") or ""))["id"]
+        if "scale" not in raw and not old:
+            out["scale"] = rebarviews.fitting(h, out["element"])
+        out["name"] = out["name"] or "Bars of %s" % out["element"]
     elif t == "part":
         from app.building import fabrication
 
@@ -594,12 +601,18 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
         return fabrication.drawing(h, v["element"], v["piece"], s)
     if v["type"] == "arrangement":
         return D.arrangement(h, v["storey"], s)
+    if v["type"] == "bars":
+        from app.building import rebarviews
+
+        return rebarviews.prims(h, v["element"], s)
     if v["type"] == "bending":
         from app.building import steel
 
         bs = steel.bending_schedule(h)
-        return _table_prims({"columns": ["Member", "Bar mark", "Size", "No.", "Length m", "Shape", "Total m", "kg"], "widths": [20, 26, 12, 10, 22, 14, 20, 18],
-                             "rows": [[r["member"], r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"]] for r in bs["rows"]] + [["", "Total", "", "", "", "", bs["total_m"], bs["mass_kg"]]]})
+        more = bs["letters"]
+        return _table_prims({"columns": ["Member", "Bar mark", "Size", "No.", "Length m", "Shape", "Total m", "kg", *more], "widths": [20, 26, 12, 10, 22, 14, 20, 18] + [14] * len(more),
+                             "rows": [[r["member"], r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], *(r["dims"].get(k, "") for k in more)] for r in bs["rows"]]
+                             + [["", "Total", "", "", "", "", bs["total_m"], bs["mass_kg"], *([""] * len(more))]]})
     if v["type"] == "schedule":
         own = (h.get("schedules") or {}).get(v["schedule"])
         if own is not None:

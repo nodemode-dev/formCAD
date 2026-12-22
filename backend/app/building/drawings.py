@@ -631,13 +631,17 @@ def spread(marks: list, box: list, scale: float) -> list:
     def free(c) -> bool:
         return all(float(np.linalg.norm(c - q)) >= 3.2 * r for q in taken)
 
+    def clear(c) -> bool:
+        return all(abs(c[i] - box[i]) > 1.5 * r or not box[1 - i] < c[1 - i] < box[3 - i] for i in (0, 1))
+
     for mk in marks:
         if mk["type"] != "section":
             continue
         p0, p1, u, d = _mark_axes(mk)
         reach = []
         for q, s in ((p0, -1.0), (p1, 1.0)):
-            k = next((k for k in range(12) if free(q + u * s * (4.0 * scale + r + 2.4 * r * k) + d * 0.55 * r)), 0)
+            spot = lambda k: q + u * s * (4.0 * scale + r + 2.4 * r * k)
+            k = next((k for k in range(12) if free(spot(k) + d * 0.55 * r) and clear(spot(k))), 0)
             reach.append(4.0 * scale + 2.4 * r * k)
             taken.append(q + u * s * (reach[-1] + r) + d * 0.55 * r)
         out.append({**mk, "reach": reach})

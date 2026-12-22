@@ -122,8 +122,10 @@ def _link(c, ya, za, side, up, d: float, R: dict) -> list:
     TL, TR = c - side * ya + up * za, c + side * ya + up * za
     BR, BL = c + side * ya - up * za, c - side * ya - up * za
     ext = R["hook_ext"] * d
-    tail = (side - up) / math.sqrt(2.0) * ext
     ax = np.cross(side, up) * d
+    if R["hook"] == 90.0:
+        return [(TL - up * ext).tolist(), TL.tolist(), TR.tolist(), BR.tolist(), (BL + ax).tolist(), (TL + ax).tolist(), (TL + ax + side * ext).tolist()]
+    tail = (side - up) / math.sqrt(2.0) * ext
     return [(TL + tail).tolist(), TL.tolist(), TR.tolist(), BR.tolist(), (BL + ax).tolist(), (TL + ax).tolist(), (TL + ax + tail).tolist()]
 
 
@@ -148,7 +150,17 @@ def _add(h: dict, host: dict, bars: list, d: float, cov: dict, mark: str, role: 
     out = []
     for bar in bars:
         out += split(bar, d, R) if lapped else [bar]
-    return M.add(h, {"kind": "rebar", "storey": host["storey"], "bars": out, "diameter": d, "host": host["id"], "cover": cov, "mark": mark, "role": role})
+    return keep(h, {"kind": "rebar", "storey": host["storey"], "bars": out, "diameter": d, "host": host["id"], "cover": cov, "mark": mark, "role": role})
+
+
+def keep(h: dict, raw: dict) -> dict:
+    """Adds a bar set and takes away the one that was placed under the same name in the same host."""
+    name = str(raw["mark"]).removeprefix(raw["host"] + "-")
+    e = M.add(h, raw)
+    for o in [x["id"] for x in h["elements"].values() if x["kind"] == "rebar" and x["host"] == e["host"] and x["id"] != e["id"] and (x.get("fab") or {}).get("set") == name]:
+        M.remove(h, [o])
+    e["fab"] = {"set": name}
+    return e
 
 
 def beam_cage(h: dict, host: dict, o: dict) -> list:
@@ -161,16 +173,26 @@ def beam_cage(h: dict, host: dict, o: dict) -> list:
     dl, db, dt = o.get("link_d", 8.0), o.get("bottom_d", 16.0), o.get("top_d", 12.0)
     nb, nt = int(o.get("bottom", 3)), int(o.get("top", 2))
     s = float(o.get("spacing", 200.0))
-    if not 50.0 <= s <= 600.0 or not 2 <= nb <= 12 or not 2 <= nt <= 12:
-        raise RebarError("Links are 50 to 600 mm apart, with 2 to 12 bars top and bottom.")
-    yi = w / 2.0 - cov["sides"] - dl
+    if not 50.0 <= s <= 600.0 or not 2 <= nb <= 40 or not 2 <= nt <= 40:
+        raise RebarError("Links are 50 to 600 mm apart, with 2 to 40 bars top and bottom.")
+    from app.structure.concrete import beam_layout
+
+    legs = max(2, int(o.get("legs", 2)))
     made = []
-    for n, dia, z, sg, name, role in ((nb, db, -dd / 2.0 + cov["bottom"] + dl + db / 2.0, 1.0, "B", "MAIN"), (nt, dt, dd / 2.0 - cov["top"] - dl - dt / 2.0, -1.0, "T", "MAIN")):
+    for n, dia, sg, name in ((nb, db, 1.0, "B"), (nt, dt, -1.0, "T")):
+        rows = (o.get("layers") or {}).get("bottom" if name == "B" else "top") or [n]
+        if len(rows) == 1 and (w - 2.0 * (cov["sides"] + dl) - dia) / max(n - 1, 1) < dia + 5.0:
+            raise RebarError("%d bars of %g mm do not fit side by side in %s." % (n, dia, host["id"]))
+        pitch = float(o.get("pitch") or 2.0 * dia)
+        face = cov["bottom"] if name == "B" else cov["top"]
+        low = name == "B"
+        pts = beam_layout(w - 2.0 * (cov["sides"] - face), dd, n if low else 0, 0 if low else n, face + dl + dia / 2.0, rows if low else [], [] if low else rows, pitch)
         bars = []
-        for i in range(n):
-            y = -yi + dia / 2.0 + i * (2.0 * yi - dia) / (n - 1)
-            p0 = a + t * cov["ends"] + side * y + up * z
-            p1 = a + t * (L - cov["ends"]) + side * y + up * z
+        for y, z in pts:
+            deep = dd / 2.0 + sg * z - face - dl - dia / 2.0
+            inset = cov["ends"] + (dia / 2.0 + deep if o.get("hooks", True) else 0.0)
+            p0 = a + t * inset + side * y + up * z
+            p1 = a + t * (L - inset) + side * y + up * z
             leg = up * sg
             if o.get("hooks", True):
                 h0 = _hooks(p0, t, leg, dia, {**R, "hook": 90.0})
@@ -178,18 +200,26 @@ def beam_cage(h: dict, host: dict, o: dict) -> list:
                 bars.append([q.tolist() for q in h0[::-1]] + [p0.tolist(), p1.tolist()] + [q.tolist() for q in h1])
             else:
                 bars.append([p0.tolist(), p1.tolist()])
-        made.append(_add(h, host, bars, dia, cov, "%s-%s" % (host["id"], name), role))
+        made.append(_add(h, host, bars, dia, cov, "%s-%s" % (host["id"], name), "MAIN"))
     ztop = dd / 2.0 - cov["top"] - dl / 2.0
     zbot = -dd / 2.0 + cov["bottom"] + dl / 2.0
     ya = w / 2.0 - cov["sides"] - dl / 2.0
-    n = int((L - 2.0 * cov["ends"]) // s) + 1
-    x0 = (L - (n - 1) * s) / 2.0
+    xs = _link_rows(L, cov["ends"] + dl / 2.0, s, dl * (1 + 2 * ((legs + 1) // 2 - 1)))
     links = []
-    for k in range(n):
-        c = a + t * (x0 + k * s) + up * ((ztop + zbot) / 2.0)
+    for x in xs:
+        c = a + t * x + up * ((ztop + zbot) / 2.0)
         links.append(_link(c, ya, (ztop - zbot) / 2.0, side, up, dl, R))
+        for j in range(1, (legs + 1) // 2):
+            links.append(_link(c + t * 2.0 * dl * j, ya * (1.0 - 2.0 * j / (2 * ((legs + 1) // 2) - 1)), (ztop - zbot) / 2.0, side, up, dl, R))
     made.append(_add(h, host, links, dl, cov, "%s-L" % host["id"], "LIGATURE"))
     return made
+
+
+def _link_rows(L: float, inset: float, s: float, d: float) -> list:
+    room = L - 2.0 * inset - d
+    n = max(1, int(math.floor(room / s + 1e-6)) + 1)
+    x0 = inset + (room - (n - 1) * s) / 2.0
+    return [x0 + k * s for k in range(n)]
 
 
 def _stacks(h: dict) -> list:
@@ -221,7 +251,7 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
             bars.append([(a + off + t * foot).tolist(), (a + off + t * (L + lap)).tolist()])
         made.append(_add(h, host, bars, dm, cov, "%s-V" % host["id"], "MAIN"))
         rs = p["d"] / 2.0 - cov["sides"] - dl / 2.0
-        z0, z1 = cov["ends"], L - cov["ends"]
+        z0, z1 = cov["ends"] + dl / 2.0, L - cov["ends"] - dl / 2.0
         turns = max(1.0, (z1 - z0) / s)
         steps = int(math.ceil(turns * 16))
         spiral = [(a + t * (z0 + (z1 - z0) * k / steps) + side * math.cos(2 * math.pi * turns * k / steps) * rs + up * math.sin(2 * math.pi * turns * k / steps) * rs).tolist() for k in range(steps + 1)]
@@ -237,10 +267,15 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
         raise RebarError("A column face holds 2 to 10 bars.")
     yi, zi = w / 2.0 - cov["sides"] - dl - dm / 2.0, dd / 2.0 - cov["sides"] - dl - dm / 2.0
     ring = set()
-    for i in range(nper):
-        f = -1.0 + 2.0 * i / (nper - 1)
-        for y, z in ((f * yi, -zi), (f * yi, zi), (-yi, f * zi), (yi, f * zi)):
-            ring.add((round(y, 3), round(z, 3)))
+    if o.get("count"):
+        from app.structure.concrete import rect_layout
+
+        ring = {(round(float(y), 3), round(float(z), 3)) for y, z in rect_layout(w, dd, int(o["count"]), cov["sides"] + dl + dm / 2.0)}
+    else:
+        for i in range(nper):
+            f = -1.0 + 2.0 * i / (nper - 1)
+            for y, z in ((f * yi, -zi), (f * yi, zi), (-yi, f * zi), (yi, f * zi)):
+                ring.add((round(y, 3), round(z, 3)))
     bars = []
     crank = bool(o.get("crank", True)) and lap > 0 and not sleeve
     for y, z in sorted(ring):
@@ -253,10 +288,8 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
         else:
             bars.append([(base + t * foot).tolist(), (base + t * (L + lap)).tolist()])
     made.append(_add(h, host, bars, dm, cov, "%s-V" % host["id"], "MAIN"))
-    n = int((L - 2.0 * cov["ends"]) // s) + 1
-    x0 = (L - (n - 1) * s) / 2.0
     ya, za = w / 2.0 - cov["sides"] - dl / 2.0, dd / 2.0 - cov["sides"] - dl / 2.0
-    links = [_link(a + t * (x0 + k * s), ya, za, side, up, dl, R) for k in range(n)]
+    links = [_link(a + t * x, ya, za, side, up, dl, R) for x in _link_rows(L, cov["ends"] + dl / 2.0, s, dl)]
     made.append(_add(h, host, links, dl, cov, "%s-L" % host["id"], "LIGATURE"))
     return made
 
@@ -517,7 +550,10 @@ def cover_check(h: dict) -> list:
             a, L, t, side, up = _frame(h, host)
             w, dd = host["profile"]["w"], host["profile"]["d"]
             for bar in e["bars"]:
-                for p in bar:
+                P = [np.asarray(p, float) for p in bar]
+                turned = [any(abs(float(np.dot(q - v, t))) < 0.3 * float(np.linalg.norm(q - v)) for q in P[max(i - 1, 0):i] + P[i + 1:i + 2]) for i, v in enumerate(P)]
+                for p, square in zip(bar, turned):
+                    ce = cv["ends"] + (r if square else 0.0) - 0.5
                     rel = np.asarray(p, float) - a
                     x, y, z = float(np.dot(rel, t)), float(np.dot(rel, side)), float(np.dot(rel, up))
                     top_c, bot_c = (cv["top"], cv["bottom"]) if host["kind"] == "beam" else (cv["sides"], cv["sides"])
@@ -525,7 +561,7 @@ def cover_check(h: dict) -> list:
                         inside = math.hypot(y, z) + r <= dd / 2.0 - cv["sides"] + 0.5
                     else:
                         inside = abs(y) + r <= w / 2.0 - cv["sides"] + 0.5 and z - r >= -dd / 2.0 + bot_c - 0.5 and z + r <= dd / 2.0 - top_c + 0.5
-                    if not inside or (host["kind"] == "beam" and not (cv["ends"] - 0.5 <= x <= L - cv["ends"] + 0.5)) or (host["kind"] == "column" and x < cv["ends"] - 0.5):
+                    if not inside or (host["kind"] == "beam" and not ce <= x <= L - ce) or (host["kind"] == "column" and x < ce):
                         bad += 1
                         break
         elif host["kind"] == "wall":

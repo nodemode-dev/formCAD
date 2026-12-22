@@ -11,7 +11,7 @@ SIZES = (10.0, 12.0, 16.0, 20.0, 25.0, 32.0)
 
 
 def _loose(e: dict, what: str) -> dict:
-    e["fab"] = {"free": True, "what": what}
+    e["fab"] = {**(e.get("fab") or {}), "free": True, "what": what}
     return e
 
 

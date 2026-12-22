@@ -284,6 +284,8 @@ def shape_class(bar: list) -> str:
             return "spiral"
     if len(pts) == 7 and np.linalg.norm(pts[1] - pts[5]) < 0.25 * min(float(np.linalg.norm(pts[k + 1] - pts[k])) for k in range(1, 4)) and all(abs(t - 90.0) < 3.0 for t in turns[1:4]) and all(abs(t - 135.0) < 12.0 for t in (turns[0], turns[4])):
         return "link_hooked"
+    if len(pts) == 7 and np.linalg.norm(pts[1] - pts[5]) < 0.25 * min(float(np.linalg.norm(pts[k + 1] - pts[k])) for k in range(1, 4)) and all(abs(t - 90.0) < 3.0 for t in turns):
+        return "link_right_angles"
     first, last = _hook_ends(pts, turns)
     if (first or last) and not closed:
         return "hooked_both_ends" if first and last else "hooked_one_end"
@@ -301,14 +303,14 @@ def shape_class(bar: list) -> str:
     return "other"
 
 
-SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "hooked_one_end",
+SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "link_right_angles", "hooked_one_end",
                  "hooked_both_ends", "crank", "spiral", "other")
 DEFAULT_TABLE = "formcad"
 
 
 def shape_keys(bar: list) -> list:
     cls = shape_class(bar)
-    if cls == "link_hooked":
+    if cls in ("link_hooked", "link_right_angles"):
         return [cls, "closed_rectangle"]
     if cls in ("hooked_one_end", "hooked_both_ends"):
         pts = [np.asarray(q, float) for q in bar]
@@ -355,7 +357,8 @@ def table_for(h: dict, table: str = "", tables: dict | None = None) -> dict:
 
 def shape_code(bar: list, table: str = DEFAULT_TABLE, t: dict | None = None) -> str:
     t = t or table_for({}, table)
-    for k in shape_keys(bar):
+    keys = shape_keys(bar)
+    for k in keys[:1] if t.get("strict") else keys:
         if k in t["classes"]:
             return str(t["classes"][k])
     if "other" in t["classes"]:
@@ -419,10 +422,12 @@ def _by_size(rows: list) -> list:
     return [{**g, "total_m": round(g["total_m"], 3), "mass_kg": round(g["mass_kg"], 2)} for _k, g in sorted(out.items())]
 
 
-def bending_schedule(h: dict, table: str = "") -> dict:
+def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
     from app.building import rebar as RB
+    from app.building import shapecodes
 
     t = table_for(h, table)
+    by_rule = shapecodes.RULES.get(str(t.get("rule") or ""))
     R = RB.rules(h)
     shown: list = []
     too_long = 0
@@ -430,29 +435,32 @@ def bending_schedule(h: dict, table: str = "") -> dict:
     total = 0.0
     mass = 0.0
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] != "rebar" or not M.visible(h, e):
+        if e["kind"] != "rebar" or not M.visible(h, e) or (host and e.get("host") != host):
             continue
         groups: dict = {}
         bm = e.get("bar_marks") or []
         for i, bar in enumerate(e["bars"]):
             L = bar_length(bar)
-            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], shape_code(bar, t=t), round(L))
-            g = groups.setdefault(key, {"n": 0, "long": bool(L > R["stock"] + 0.5 and shape_class(bar) != "spiral")})
+            code = shape_code(bar, t=t)
+            std = by_rule(code, bar, e["diameter"]) if by_rule else {"dims": {}, "cut": L}
+            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], code, round(std["cut"]), tuple(std["dims"].items()))
+            g = groups.setdefault(key, {"n": 0, "dims": std["dims"], "long": bool(L > R["stock"] + 0.5 and shape_class(bar) != "spiral")})
             g["n"] += 1
             too_long += g["long"]
         shown.append(e)
-        for (mark, code, L), g in sorted(groups.items()):
+        for (mark, code, L, _dims), g in sorted(groups.items()):
             each = L / 1000.0
             kg_m = e["diameter"] ** 2 / 162.0
             rows.append({"member": e["host"] or e["id"], "mark": mark, "type": "H", "size": e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
-                         "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "long": g["long"], "element": e["id"]})
+                         "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "long": g["long"], "element": e["id"], "dims": g["dims"]})
             total += rows[-1]["total_m"]
             mass += rows[-1]["mass_kg"]
     sleeves: dict = {}
     for c in RB.couplers(shown):
         sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
     return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long,
-            "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
+            "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"],
+            "shape_note": t.get("note") or "", "letters": list(shapecodes.LETTERS) if by_rule else []}
 
 
 def model_rebar_length(h: dict) -> float:
@@ -491,7 +499,7 @@ def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12
                     continue
                 bars += rebar.split([[a, c, zz], [b, c, zz]] if k == 0 else [[c, a, zz], [c, b, zz]], diameter, rebar.rules(h))
         if bars:
-            made.append(M.add(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
+            made.append(rebar.keep(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
     if trim:
         made += rebarvoids.trim_slab(h, s, {"cover": cover, "bar_d": diameter, "spacing": spacing, "layers": (layer,), "trim_bars": trim_bars})
     return made

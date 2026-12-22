@@ -2,6 +2,20 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Bars from the design, bar drawings, dragging, shape codes · v0.81.0 (app/building/rebardesign.py, rebarviews.py, rebaredit.py, shapecodes.py, rebar.py, steel.py, sheets.py, app/data/rebar/bs-8666.json, app/structure/concrete.py)
+
+**From the design.** The concrete check now also gives its cage in numbers (`cage`). `rebardesign.place` runs the member design for every solved combination, takes the largest count and the closest links over all parts of a member, and places them with `beam_cage` or `column_cage` at the very positions the check used (`beam_layout`, `rect_layout`), in layers when it needs them. Checks that fail are named with the result. Bars run the whole length; they are not curtailed.
+
+**A set is replaced, not doubled.** `keep` stores the name of a set within its host (`fab.set`) and removes the earlier one of that name. Placing a mesh or a cage again changes it.
+
+**Bar drawing.** A view type `bars`: elevation, one section in the middle and one near the support where the bars differ, tags, spacing of the links and the bar list of the member. The sections have their own scale; everything is drawn in units of the view, so notes and the sheet map work as in other views. Asked again for the same member, its sheet is shown and follows the bars.
+
+**Dragging.** `rebaredit.shape` reads from the bars how they run, how they are spread and where the rows are, so any set can be held, also an imported one. A drag that would break the cover is shortened by halving (14 steps), so it stops at the cover. New rows copy the longest row and are cut at openings.
+
+**BS 8666.** Only shapes formCAD bends and whose code and formula are plain are named: 00, 11, 21, 23, 26, 51, 77. All others are 99, also a link with 135 degree hooks, because code 51 turns its ends by 90 degrees; with the hook rule at 90 degrees the links are made that way (`link_right_angles`). `strict` stops the fallback from a hooked bar to the shape without its hooks. A table with a `rule` gives outside dimensions and the cutting length, rounded up to 25 mm; without one the schedule keeps the centre line.
+
+End legs, links and spirals keep the cover with their surface; they were half a bar too close to the end of the member.
+
 ## Bars at openings · v0.81.0 (app/building/rebarvoids.py, rebar.py, rebarhosts.py, steel.py, app/routers/steel.py)
 
 `Voids` knows the openings of one slab or straight wall, those that belong to it and shafts that pass through it. It answers which parts of a line keep the cover: the cover of the ends along the bar, the cover of the sides plus half a bar across it. The two differ, so the plane is stretched in one direction, set off, and shrunk back. Every bar that goes into a slab or a wall passes `cut_all` in `_add`, also wall meshes, corner bars and trimmers; remains shorter than four diameters are dropped. Bars with bends that lose an arm keep only the bent piece.

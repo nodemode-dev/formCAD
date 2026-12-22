@@ -304,6 +304,8 @@ def copy_to_storeys(h: dict, ids: list, targets: list, source: str = "") -> dict
                 raw["bars"] = [[[p[0], p[1], p[2] + up] for p in b] for b in e["bars"]]
             if e.get("mesh"):
                 raw["mesh"] = {"verts": [[p[0], p[1], p[2] + up] for p in e["mesh"]["verts"]], "tris": e["mesh"]["tris"]}
+            if (e.get("fab") or {}).get("set"):
+                raw["fab"] = {**e["fab"], "set": "-".join(mapping.get(w, w) for w in str(e["fab"]["set"]).split("-"))}
             if (e.get("fab") or {}).get("assembly"):
                 raw["fab"] = {**e["fab"], "assembly": "%s-%s" % (e["fab"]["assembly"], dest)}
             probe = M.normalise(h, raw)

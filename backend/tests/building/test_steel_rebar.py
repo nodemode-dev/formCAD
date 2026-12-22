@@ -102,6 +102,29 @@ def test_member_self_weight_is_the_catalogue_weight(doc):
     assert case and sorted(m["M_kNm"] for m in beams) == pytest.approx(sorted(round(kg * 9.81 / 1000.0 * 36.0 / 8.0, 2) for kg in weights.values()), abs=0.011)
 
 
+def test_designed_bars_are_placed_scheduled_by_the_standard_and_stay_in_the_cover(doc):
+    concrete = {"height": 3500, "material": "Concrete C30/37", "profile": {"kind": "rect", "w": 400, "d": 400}}
+    for x in (0, 8000):
+        add(doc, kind="column", at=[x, 0], **concrete)
+    beam = add(doc, kind="beam", start=[0, 0], end=[8000, 0], z=3500, material="Concrete C30/37", profile={"kind": "rect", "w": 300, "d": 600})
+    doc.put("/structure/settings", {"base": "fixed", "beam_ends": "pinned"})
+    doc.post("/structure/cases", {"name": "Load", "kind": "live", "members": [{"member": beam, "w": [0, 0, -72]}]})
+    doc.post("/structure/solve")
+    placed = doc.post(STEEL + "rebar/design", {"members": [beam]})["result"]["placed"][0]
+    lever = 540.0
+    assert placed["bottom"] * math.pi * 100.0 >= 72 * 64 / 8 * 1e6 / (500 / 1.15 * lever)
+    doc.post(STEEL + "shape-codes", {"table": "bs-8666"})
+    got = doc.get(STEEL + "schedule")
+    low = next(r for r in got["rows"] if r["dims"].get("B") == 7940)
+    assert low["shape"] == "21" and low["length_m"] == math.ceil((250 + 7940 + 250 - 70 - 2 * 20) / 25) * 0.025
+    assert sum(r["number"] for r in got["rows"] if r["mark"].endswith("-B")) == placed["bottom"] and got["cover"] == []
+
+    top = next(s for s in placed["sets"] if doc.get(STEEL + "rebar/sets/" + s)["mark"].endswith("-T"))
+    doc.post(STEEL + "rebar/sets/%s/drag" % top, {"grip": "tail", "by": [-500, 0, 0]})
+    moved = doc.post(STEEL + "rebar/sets/%s/drag" % top, {"grip": "tail", "by": [900, 0, 0]})["result"]
+    assert moved["stopped"] and moved["moved"][0] == pytest.approx(500.0, abs=0.6) and doc.get(STEEL + "schedule")["cover"] == []
+
+
 def bar_sets(node):
     if isinstance(node, dict):
         if node.get("kind") == "rebar" and "bars" in node:
