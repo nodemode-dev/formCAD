@@ -62,7 +62,7 @@ ROUTERS = [
     ("app.routers.building", "/api"),
     ("app.routers.authoring", "/api"),
     ("app.routers.sheets", "/api"),
-    ("app.routers.coord", "/api"),
+    ("app.routers.sheetsets", "/api"),    ("app.routers.coord", "/api"),
     ("app.routers.bimdata", "/api"),
     ("app.routers.review", "/api"),
     ("app.routers.steel", "/api"),

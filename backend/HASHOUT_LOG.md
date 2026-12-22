@@ -99,6 +99,22 @@ SolidWorks was worked out from the 43 sample files alone. Older files are OLE co
 - Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
 - `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
 - XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Sheet sets · v0.74.0 (app/sheetset/, app/cmd/commands/sheetsets.py, app/routers/sheetsets.py, app/doc/fields.py, app/output/pdfwrite.py, plot.py)
+
+A set is a small JSON file (`.fcset`) with groups, sheets in order, and fields. A sheet names a drawing file and a layout; paths are relative to the set. The drawings hold nothing about the set, so putting a sheet in one changes no drawing: a drawing finds its set by looking for `.fcset` files that list it in its own folder and two above, then among the sets used lately. The answer is kept for two seconds.
+
+- Every change reads the file again under a lock, applies one action and writes it whole with its revision one higher. The panel, the SHEETSET command and agents use the same actions.
+- `%{sheet:...}` needs to know which layout it is drawn in, and a text inside a block does not. The space being built is therefore a context variable, set where a space's display list and a plot are built. A document that ever showed such a field carries the set's revision in the display signature, so a change of the set rebuilds it; other documents pay nothing.
+- A sheet list is an ordinary table whose link names the set. It is filled again in every open drawing when the set changes, as one undo step, and in memory for a closed drawing while the set is published.
+- Publishing loads each drawing once, adds index pages made of ordinary texts, and turns `#sheet=` links into page destinations. The outline follows the groups and the page labels are the sheet numbers.
+- The package keeps relative places. A reference that would not be found there (an absolute path, or one outside the set's folder) is copied beside the drawing that uses it, because every reference reader looks there second. No drawing is rewritten.
+
+Found on the way: glyphs used only by the second and later drawings of one PDF were missing from its embedded font, since each drawing brought its own font object; closed drawings were published without their outside drawings; `%{count:...}` always gave 0.
+
+## Drawing standards · v0.74.0 (app/standards/, app/cmd/commands/standards.py, app/automation/cli.py)
+
+The standard is a `.fcstandard` file or any drawing. Problems have ids made of table, name and kind, so a fix or an ignore names a problem and not a place in a list. On, frozen and locked are not compared: they are working states. An unknown name is replaced by, in this order: the file's own `map`, the same name written differently, the only record with the same values, a close spelling, and last the table's plain record. Folding one style into another renames it onto the target with the target's record set aside, so every place `rename` knows is followed. A batch fixes only closed formCAD drawings and keeps their backup.
+
 ## Words and shapes inside linetypes · v0.74.0 (app/text/linepattern.py, app/display/linesymbols.py, resolve.py, insert.py, state.py, app/output/sheet.py, app/doc/tables.py, dxf_read.py, dxf_write.py, dwgdoc.py)
 
 A pattern keeps its text and shapes as elements of length zero, placed at the end of the element before them, which is where the linetype file and both CAD formats attach them. `linepattern` reads and writes the bracket form of a linetype file, the DXF tags and the DWG record; the DWG writer already took them from the DXF tags. Where two symbols follow each other a dash of -1e-9 carries the second and is dropped again on reading.

@@ -4,7 +4,7 @@ from datetime import datetime
 
 PATTERN = re.compile(r"%\{([a-z_]+)(?::([^}]*))?\}")
 MISSING = "####"
-NAMES = ("filename", "path", "date", "author", "title", "prop", "var", "area", "length", "count", "layer")
+NAMES = ("filename", "path", "date", "author", "title", "prop", "var", "area", "length", "count", "layer", "sheet", "set")
 
 
 def _measure(doc, handle: str):
@@ -52,9 +52,14 @@ def value(doc, name: str, arg: str) -> str:
     if name == "count":
         if not arg:
             return MISSING
-        return str(sum(1 for e in doc.drawing.ents.values() if e.kind == "insert" and getattr(e, "name", "") == arg))
+        return str(sum(1 for e in doc.drawing.ents.values() if e.kind == "insert" and getattr(e, "block", "").casefold() == arg.casefold()))
     if name == "layer":
         return str(sum(1 for e in doc.drawing.ents.values() if getattr(e, "layer", "") == arg))
+    if name in ("sheet", "set"):
+        from app.sheetset import fields as sheets
+
+        v = sheets.value(doc, name, arg)
+        return MISSING if v is None else str(v)
     return MISSING
 
 

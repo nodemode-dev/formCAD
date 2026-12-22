@@ -336,7 +336,7 @@ def datalink_exec(ctx, args):
 def update_links(ctx, handles=None) -> tuple:
     done, problems = 0, []
     for e in list(ctx.d.ents.values()):
-        if e.kind != "table" or not e.link or (handles is not None and e.handle not in handles):
+        if e.kind != "table" or not e.link or not e.link.get("path") or (handles is not None and e.handle not in handles):
             continue
         if ctx.locked(e):
             continue
