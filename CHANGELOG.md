@@ -2,6 +2,46 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.78.0 · 2026-12-22
+
+Price a job from its drawings, see what a new issue changes, and detail more steel and rebar.
+
+Added
+
+- Price a job from a PDF with the mouse alone: add a set, number its sheets, measure with clicks that snap to the drawing's own lines, give items a recipe, and read the bid with overhead, profit and tax.
+- A new issue of the drawings: choose the earlier and the new set and see, item by item, what changed in quantity and cost. Changed places are lit on the sheet. Carry the measurements over, and the ones to look at again are flagged.
+- Symbols you box are searched on the lines of the drawing, also turned, mirrored and at other sizes. You keep or drop each find before anything is counted.
+- Lettering that was drawn as lines is read, so sheets plotted without real text can be numbered. Find in the sets searches every sheet.
+- Drag the corners of a measured area or length, add or remove corners, and cut a hole out of an area. Move, resize and recolour markups the same way.
+- Draw a region with its own scale, and check a sheet's scale against a known length.
+- Bent plate connections for beams that meet a column or beam at an angle.
+- Your own set of partial factors for connections, kept on your computer and stored in the project that uses it.
+- Camber, length tolerance and marking for steel pieces, written into the NC1 files. Bent plates carry their fold line.
+- Drawings of every plate, angle and member in one run, with equal pieces drawn once.
+- Project lists of members, plates and angles, bolts and welds with totals, also as an Excel file.
+- Steel stairs, ladders with a cage, and handrails, built from real members.
+- Bars for stairs, corbels, wall corners and junctions, door and window openings, column starters in a footing, and pile caps.
+- Couplers instead of laps from a bar size you choose, counted in the bar list.
+
+Improved
+
+- Comparing two sheets lines them up first, also when the new one is moved, scaled or turned. If it cannot, pick the same two points on both.
+- Pictures appear in the annotated PDF and the punch report as pictures, PNG files with see-through parts included.
+- Every connection type now has strength checks, and the panel says what each check leaves out. The assembly and arrangement drawings show how far each connection is used.
+- A legend shows each takeoff item in its own colour.
+
+Fixed
+
+- DXF and DWG sets could not be shown in Review, and inch drawings measured 25.4 times too short.
+- The bar list added laps that were not in the drawing. It now adds up to the bars that are drawn.
+- Changing an item could overwrite its labour price with the one in the price list.
+- NC1 files of plates gave the weight of the piece where the format asks for the weight per metre, and solid round and flat bars had the wrong profile code.
+- The text of the main button in a panel could not be read while the pointer was on it.
+
+Known issues
+
+- Connection and reinforcement results are working aids. An engineer must check them before use.
+
 ## 0.77.0 · 2026-12-22
 
 Large assemblies that stay quick, richer parts and drawings, and shop work from any solid.
