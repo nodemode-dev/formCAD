@@ -5,6 +5,10 @@ Living record of decisions and removed context for the interface, newest first. 
 ## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
 
 Open and Import list SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and Open now also lists STEP, IGES, 3MF, glTF and PLY, which the engine opened already but the list hid. Export gains Parasolid text (`.x_t`). These types skip the import options window: they state their own units, so there is nothing to ask, and the report shows in the notes as for DWG.
+## Draw order and text entries of the menu · v0.74.0 (ui/menu-spec.ts, draw/register.ts)
+
+The Draw Order entries now send plain commands instead of one command with an option. A command with an option runs at once and cannot ask for objects, so with nothing selected it did nothing. Modify, Object has a Text group: scale, justify, number. TOLERANCE is another name for the tolerance frame.
+
 ## Sheet sets, standards and PDF lines · v0.74.0 (sheetset/, canvas/underlay-lines.ts, canvas/interact/snaps.ts, styles/sheetset.css, ui/icons.ts, ui/menu-spec.ts)
 
 Two dock panels, both patched in place with a list of fixed height, so nothing below them moves. The sheet set panel keeps only the answer of the last action; the engine holds the set, and each button sends one action. It follows the drawing in front: a drawing that belongs to a set brings that set up. Sheets are dragged, or moved with Up and Down for the keyboard.

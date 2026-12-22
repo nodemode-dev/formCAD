@@ -99,6 +99,19 @@ SolidWorks was worked out from the 43 sample files alone. Older files are OLE co
 - Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
 - `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
 - XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Clipboard, draw order and other drafting commands the menus named · v0.74.0 (app/cmd/commands/clipboard.py, draworder.py, isolate.py, overkill.py, texttools.py, shortcuts.py)
+
+The menus, the canvas menu and Ctrl+C, X and V called engine commands that did not exist, so they did nothing. These are the drafting ones.
+
+- The clipboard is one small drawing held by the engine process: the objects in their own coordinates, a base point, and only the layers, styles, linetypes and blocks they name. It is not the clipboard of the operating system, and it is empty after a restart. People and agents share it.
+- When the target drawing already has a block of that name, its own definition is used and the command says so; anonymous blocks get a fresh name instead.
+- Links between copied objects (a hatch and its boundary, a dimension and its object) are kept when both were copied and dropped otherwise. Solid bodies, meshes and drawing views are not pasted into another drawing, because their data belongs to the model.
+- Paste keeps the numbers and warns when the units differ. Paste as Block scales by the units, because a reference can carry a scale.
+- Draw order is the order of the space's list, which the display, the plot and the files already follow.
+- Isolation uses the set of hidden handles that belongs to the session: it is not saved and not a step of Undo.
+- Delete Duplicate Objects groups lines by direction and distance before comparing, so 20,000 lines take about 3 s; it was checked against a separate count of the covered lengths.
+- Justify Text measures the drawn text before and after and moves it back by the difference, so nothing shifts on the sheet.
+
 ## Sheet sets · v0.74.0 (app/sheetset/, app/cmd/commands/sheetsets.py, app/routers/sheetsets.py, app/doc/fields.py, app/output/pdfwrite.py, plot.py)
 
 A set is a small JSON file (`.fcset`) with groups, sheets in order, and fields. A sheet names a drawing file and a layout; paths are relative to the set. The drawings hold nothing about the set, so putting a sheet in one changes no drawing: a drawing finds its set by looking for `.fcset` files that list it in its own folder and two above, then among the sets used lately. The answer is kept for two seconds.

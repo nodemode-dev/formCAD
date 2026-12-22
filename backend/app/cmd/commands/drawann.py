@@ -36,7 +36,7 @@ def ask_point(ctx, msg, **kw):
     return r.value if r.kind == "point" else None
 
 
-@command("gdtframe", aliases=("gdt", "tolframe"), group="annotation", label="Geometric Tolerance Frame", description="Place a geometric tolerance frame: characteristic, tolerance zone, material condition and up to three datum references.", menu="Dimension > Geometric Tolerance Frame")
+@command("gdtframe", aliases=("gdt", "tolframe", "tolerance", "tol"), group="annotation", label="Geometric Tolerance Frame", description="Place a geometric tolerance frame: characteristic, tolerance zone, material condition and up to three datum references.", menu="Dimension > Geometric Tolerance Frame")
 def gdtframe(ctx):
     mem = ctx.mem.setdefault("gdt", {"char": "position", "tolerance": "0.1", "datums": "A"})
     r = yield ctx.text("Enter characteristic (%s)" % ", ".join(glyphs.CHARACTERISTICS), mem["char"])
