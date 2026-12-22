@@ -2,6 +2,40 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.75.0 · 2026-12-22
+
+Several people can work in one drawing or part at once, and the browser edition keeps your work and starts without a network.
+
+Added
+
+- Work in one drawing, part or project with several people at once, on your own server. Every change reaches the others in a moment, and everyone ends with the same document.
+- See who is here: names, colours, pointers in the drawing and in 3D, selections and the command they are in. Click a face to follow that person's view.
+- What someone is editing is held for them. You can also hold a selection for as long as you need it.
+- Undo takes back only your own changes. When someone changed the same thing since, FormCAD says who and leaves it alone.
+- Keep working when the network drops. Your changes wait, are saved with the file, and are sent when the server is back.
+- History with authors and times. Name a version, compare it with now, open it as a copy or restore it. A restore is one step of Undo.
+- Two tokens: the editor token to work, the viewer token to look only.
+- Site, concept, systems, sheets and takeoff are shared, as the building model and the review already were.
+- The vault connects to the team server: send and fetch versions, lock a file for everyone, and see when both sides changed. A broken transfer goes on where it stopped.
+- In the browser: autosave, and the drawings you had open come back after a crash or a closed tab.
+- In the browser: FormCAD starts without a network after the first visit, and offers a newer version when there is one.
+- In the browser: IFC files open, show in 3D and save.
+
+Improved
+
+- The Team panel is there for every document, no longer only for BIM projects.
+- A team server that restarts keeps its tokens, so nobody has to join again.
+- In the browser, parts that need the desktop app say so in one sentence.
+
+Fixed
+
+- Opening an IFC file with Open said that it held a STEP model.
+
+Known issues
+
+- Live editing was tested with several programs on one computer, not yet between computers. The browser edition cannot join a team server.
+- Files a project points to, such as linked IFC models and PDF sets, are not sent through the team server.
+
 ## 0.74.0 · 2026-12-22
 
 Sheet sets, drawing standards, PDF pages as real geometry, and a working clipboard.
