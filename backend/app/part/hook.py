@@ -1,6 +1,6 @@
 from app.doc import commit_hooks
 from app.param import store as S
-from app.part import rebuild, store
+from app.part import profile, rebuild, store
 
 PRIORITY = 80
 WATCHED_TABLES = ("parameters", "sketches", "constraints")
@@ -13,6 +13,7 @@ def watched_handles(d) -> set:
             sk = S.get_sketch(d, rec["params"].get("sketch") or "")
             if sk is not None:
                 out.update(int(h) for h in sk["entities"])
+                out.update(profile.texts_of(d, sk))
         for h in (rec.get("params") or {}).get("tools") or []:
             try:
                 out.add(int(h))

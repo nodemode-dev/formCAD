@@ -26,6 +26,22 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **Suggested mates.** `suggest.options` lists what fits two picks, best first; two round edges give an insert (same axis and faces together). The preview solves without storing anything.
 
+## Guided and closed lofts, full rounds, patterns on anything, wraps, text, advice · v0.77.0 (app/part/sections.py, features_form.py, features_shapes.py, features_core.py, textloops.py, profile.py, advice.py, batch.py, batchholes.py, rebuild.py, tree.py, hook.py, app/param/store.py)
+
+**Lofts with guides and closed lofts.** The kernel's loft takes sections only, so the engine makes up to 60 sections in between and lofts those. `sections.Skin` matches the outlines (same side, same start, corners by share of the length), runs a cubic through them, and `Stretch` finds the affine change that carries it onto the guides; what is left is shared out around the outline. Turning sections get longer tangents (`Skin.round`), which makes four circles in a ring a torus to 0.03 percent. A closed loop is two lofts that meet at two of the drawn sections, because the kernel cannot close one on itself; `sequence` joins their histories so that faces keep their names.
+
+**Full round.** The circle that touches the three faces is solved in their cross section, and what lies outside it is cut: an extruded cut for a bar, a revolved cut for the rim of a ring. **Face fillet** rounds the edges the two sets of faces share.
+
+**Pattern on sketch, curve, area or table** moves the seed's own solid and cuts or adds all copies at once. Copies are named after their place (`i3`, or the grid cell of a fill), so adding one does not rename the others.
+
+**Wrap** bends a flat slab of the sketch around the axis with the kernel's bend, which is exact in length, and turns it into place. **Text** in a sketch is a profile when the sketch holds nothing else; single-line fonts are widened to 14 percent of their height. Text entities stay out of the sketch's constrained objects.
+
+**What to do about an error.** `advice.advise` adds a sentence to a message, and for a fillet, chamfer or shell it tries smaller sizes and says how large it can be.
+
+**Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
+
+**Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+
 ## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)
 
 `preview.trial` runs any direct change in a transaction that is rolled back and sends only the bodies that differ. It rebuilds more than once, which showed a fault in the older previews: `release` put a plain list in place of the one that protects the document's shapes, so the second rebuild freed shapes still in use ("No shape s28 in the worker"). The list is now emptied, not replaced, and the preview's own leftovers are collected and freed.

@@ -3,7 +3,7 @@ import copy
 from app.param import sketch as K
 from app.param import store as S
 from app.param import units as U
-from app.part import features_bodies, features_core, features_direct, features_modify, features_shapes, lanes, names, rebuild, registry, store
+from app.part import features_bodies, features_core, features_direct, features_form, features_modify, features_shapes, lanes, names, rebuild, registry, store
 from app.part.registry import PartError
 from app.plastic import features as plastic_features
 from app.sheetmetal import features as sheet_features
@@ -319,6 +319,15 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     return out
 
 
+def carry_equations(d, fid) -> None:
+    from app.param import ops as PO
+
+    mark = fid.lower() + "_"
+    if any(mark in str(r.get("expr") or "").lower() for r in S.user_params(d) + S.dim_records(d)):
+        scope = S.Scope(d)
+        PO.apply_values(d, scope, PO.reevaluate(d, scope))
+
+
 def edit_feature(doc, fid, label=None, params=None, refs=None, suppressed=None):
     d = d_of(doc)
     rec = copy.deepcopy(need(doc, fid))
@@ -342,6 +351,8 @@ def edit_feature(doc, fid, label=None, params=None, refs=None, suppressed=None):
     if suppressed is not None:
         rec["suppressed"] = bool(suppressed)
     store.put(d, rec)
+    if params is not None:
+        carry_equations(d, fid)
     report = after_edit(doc, start=fid)
     out = get_feature(doc, fid)
     out["report"] = report
@@ -564,7 +575,7 @@ def sketch_exit(doc):
         sk = S.get_sketch(d, name)
         if sk is not None:
             have = set(sk["entities"])
-            attached = [h for h in d.spaces.get(space, []) if h not in have and h in d.ents]
+            attached = [h for h in d.spaces.get(space, []) if h not in have and h in d.ents and d.ents[h].kind not in ("text", "mtext")]
             if attached:
                 K.add_entities(d, name, attached)
     doc.current_space = "model"

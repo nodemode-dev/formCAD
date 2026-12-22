@@ -228,7 +228,20 @@ def fillet_build(step):
     faces = step.faces("faces") if step.refs("faces") else []
     if not edges and not faces:
         raise RefLost("Choose the edges or faces to round.", "edges")
-    return {"edges": edges or None, "faces": faces or None, "radius": step.p("radius"), "profile": step.p("profile")}
+    out = {"edges": edges or None, "faces": faces or None, "radius": step.p("radius"), "profile": step.p("profile")}
+    law = {}
+    if step.p("along"):
+        rows = sorted((float(a), float(r)) for a, r in step.p("along"))
+        if len(rows) < 2 or rows[0][0] < 0 or rows[-1][0] > 1 or any(r <= 0 for _a, r in rows):
+            raise PartError("The radii along the edge are pairs of a place from 0 to 1 and a radius above 0, two or more.")
+        law = {"points": [[0.0, rows[0][1]]] * (rows[0][0] > 0) + [list(q) for q in rows] + [[1.0, rows[-1][1]]] * (rows[-1][0] < 1)}
+    elif step.p("radius2"):
+        law = {"radius1": step.p("radius"), "radius2": step.p("radius2")}
+    if law:
+        if faces and not edges:
+            raise PartError("A changing radius needs edges; pick them instead of a face.")
+        out["edges"] = [e if isinstance(e, dict) else {"edge": e, **law} for e in edges]
+    return out
 
 
 def chamfer_build(step):
@@ -261,6 +274,8 @@ def mirror_build(step):
 
 register(FeatureType("fillet", "Fillet", group="dressup", plan=dress_plan("fillet", fillet_build), params=[
     Param("radius", "length", 1.0, min=0.0, label="Radius"),
+    Param("radius2", "length", None, min=0.0, label="Radius at the other end"),
+    Param("along", "json", None, label="Radii along the edge"),
     Param("profile", "enum", "rational", choices=["rational", "quasi_angular", "polynomial"], label="Profile"),
     Param("sizes", "json", None, label="Per edge sizes"),
 ], refs=[RefSlot("edges", "edge", multi=True, required=False, label="Edges"), RefSlot("faces", "face", multi=True, required=False, label="Faces")], roles=("~",)))

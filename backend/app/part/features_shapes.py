@@ -68,9 +68,10 @@ def loft_plan(op):
                     cond["direction"] = [float(c) for c in d]
                 p[which] = cond
         guides = profiles_of(step, "guides")
-        if guides:
-            p["guides"] = guides
-            step.warn("Guide curves are recorded but the kernel loft uses the sections only.")
+        if guides or step.p("closed"):
+            from app.part import features_form
+
+            return features_form.skin_loft(step, op, profiles_of(step, "sections"), guides, bool(step.p("closed")))
         return {"method": "feat_loft", "params": p}
 
     return plan
@@ -151,6 +152,7 @@ LOFT_PARAMS = [
     Param("ruled", "bool", False, label="Straight between sections"),
     Param("smoothing", "bool", True, label="Smooth fit"),
     Param("check", "bool", True, label="Match section starts"),
+    Param("closed", "bool", False, label="Close the loop"),
     Param("apex", "vector", None, label="End point"),
     Param("start_kind", "enum", "none", choices=END_KINDS, label="Start tangent"),
     Param("start_magnitude", "length", 0.3, min=0.01, max=2.0, label="Start strength", unit="x"),

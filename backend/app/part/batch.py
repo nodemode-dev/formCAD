@@ -73,6 +73,14 @@ def apart(a, b) -> bool:
 
 
 class Tool:
+    method = "feat_extrude"
+
+    def together(self, base, tools):
+        return cut_together(base, tools)
+
+    def note(self, rb, threads) -> None:
+        return None
+
     def __init__(self, fid, params):
         prof = params["profile"]
         self.fid = fid
@@ -206,10 +214,11 @@ def combined(base, tools):
     groups: dict = {}
     for t in tools:
         groups.setdefault(t.key, []).append(t)
-    cur = base
+    cur, threads = base, {}
     for group in groups.values():
         try:
-            got = cut_together(cur, group)
+            got = group[0].together(cur, group)
+            threads.update(getattr(got, "threads", None) or {})
         except Unfit as err:
             err.first = tools.index(group[0])
             raise
@@ -217,11 +226,12 @@ def combined(base, tools):
             if cur is not base:
                 free(cur.wid)
         cur = got
+    cur.threads = threads
     return cur
 
 
 def single(base, tool):
-    res = kcall("feat_extrude", {**tool.params, "id": base.wid})
+    res = kcall(tool.method, {**tool.params, "id": base.wid})
 
     def sig_fetch(tag, idx):
         got = kcall("feat_signatures", {"id": res["id"], tag: list(idx)}, work.SHORT)
@@ -279,8 +289,14 @@ class Later:
         return tool
 
 
-def gather(rb, at, active, recs):
-    from app.part import rebuild
+def held_face(rec, prev) -> bool:
+    ref = (rec.get("refs") or {}).get("face") or {}
+    p = rec.get("params") or {}
+    return bool(p.get("origin") and p.get("xdir") and not p.get("offset") and ref.get("key") in prev.faces)
+
+
+def gather(rb, at, active, recs, prev):
+    from app.part import batchholes, rebuild
 
     tools, profiles, segs = [], {}, 0
     lane = recs[active[at]].get("lane") or ""
@@ -289,21 +305,32 @@ def gather(rb, at, active, recs):
         if (rec.get("lane") or "") != lane:
             break
         ft = TYPES.get(rec["type"])
-        if ft is None or rec.get("suppressed") or ft.type not in ("sketch", "extrude_cut") or len(tools) >= MAX_TOOLS:
+        if ft is None or rec.get("suppressed") or ft.type not in ("sketch", "extrude_cut", "hole") or len(tools) >= MAX_TOOLS:
             break
         try:
             step = rebuild.Step(rb, rec, ft, rebuild.evaluate(rb.d, ft, rec.get("params")), None)
             if ft.sketch:
                 if (step.p("plane") or "XY") not in K.PLANES:
-                    break
+                    if step.p("plane") != "face" or not held_face(rec, prev):
+                        break
+                    step.prev = prev
+                    rb.framed[fid] = ft.plan(step)
+                    if step.warnings:
+                        rb.framed.pop(fid)
+                        break
+                    profiles[fid] = rb.framed[fid]["profile"]
+                    continue
                 profiles[fid] = ft.plan(step)["profile"]
                 continue
-            if step.p("end1") == "face" or step.refs("face1"):
-                break
             ref = (step.refs("sketch") or [{}])[0].get("id")
             if ref in profiles:
                 step.profile = lambda _slot, prof=profiles[ref]: prof
-            tool = tool_of(fid, ft.plan(step)["params"])
+            if ft.type == "hole":
+                tool = batchholes.tool_of(fid, step)
+            else:
+                if step.p("end1") == "face" or step.refs("face1"):
+                    break
+                tool = tool_of(fid, ft.plan(step)["params"])
         except (PartError, SolidError, ValueError, KeyError):
             break
         if tool is None or segs + tool.sides > MAX_SEGMENTS or not all(tool.clear_of(t) for t in tools):
@@ -316,13 +343,19 @@ def gather(rb, at, active, recs):
 def build(rb, at, active, recs, prev):
     if prev is None:
         return False, None
-    tools = gather(rb, at, active, recs)
+    tools = gather(rb, at, active, recs, prev)
     if len(tools) < 2 or prev.wid is None or not prev.summary:
+        rb.framed.clear()
         return False, None
     while len(tools) > 1:
         chain = Chain(prev, tools)
         try:
-            return True, (chain, combined(chain.start(), tools))
+            shape = combined(chain.start(), tools)
+            end = active.index(tools[-1].fid)
+            for fid in [f for f in rb.framed if active.index(f) > end]:
+                rb.framed.pop(fid)
+            return True, (chain, shape)
         except Unfit as err:
             tools = tools[: max(err.first, len(tools) // 2)]
+    rb.framed.clear()
     return True, None

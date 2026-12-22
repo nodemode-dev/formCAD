@@ -8,7 +8,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
-from app.part import batch, lanes, names, profile, registry, store
+from app.part import advice, batch, lanes, names, profile, registry, store
 from app.part.registry import PartError, RefLost
 from app.services import kernel
 from app.solid import work
@@ -380,6 +380,7 @@ class Rebuilder:
         self.settle = False
         self.fitting = False
         self.planned = {}
+        self.framed = {}
         self.wait = 0
         self.pause = 1
         self.tips = {}
@@ -448,7 +449,7 @@ class Rebuilder:
                 if lane and lane != fid and lane not in tips and not ft.sketch:
                     raise PartError("The body this feature belongs to is gone.")
             except PartError as err:
-                e = self.fail_entry(prev, str(err))
+                e = self.fail_entry(prev, advice.advise(rec["type"], str(err), None, None, 1.0))
                 self.swap(fid, e)
                 tips[lane] = (e, "x" + prev_hash)
                 states[fid] = ("error", e.message, [], {}, 0.0, "")
@@ -520,10 +521,10 @@ class Rebuilder:
         step = Step(self, rec, ft, values, prev)
         t0 = time.perf_counter()
         try:
-            call = ft.plan(step)
+            call = self.framed.pop(rec["id"], None) or ft.plan(step)
             prof = call["profile"]
         except (PartError, S.ParamError, SolidError, X.ExprError, KeyError) as err:
-            e = self.fail_entry(prev, str(err) if not isinstance(err, KeyError) else "The sketch %s is missing." % err)
+            e = self.fail_entry(prev, advice.advise("sketch", str(err) if not isinstance(err, KeyError) else "The sketch %s is missing." % err, None, None, 1.0))
             return e
         segs = call.get("segs")
         if segs is not None and segs != (rec.get("segs") or {}):
@@ -554,7 +555,7 @@ class Rebuilder:
 
     def build_batched(self, at, active, recs, prev, hsh):
         fid = active[at]
-        if recs[fid]["type"] != "extrude_cut":
+        if recs[fid]["type"] not in ("extrude_cut", "hole"):
             return None
         if fid not in self.planned:
             if self.wait > 0:
@@ -572,6 +573,7 @@ class Rebuilder:
             ms = round((time.perf_counter() - t0) * 1000.0 / len(chain.tools), 2)
             for k, tool in enumerate(chain.tools):
                 self.planned[tool.fid] = (chain, k, shape if k == len(chain.tools) - 1 else None, ms)
+                tool.note(self, shape.threads.get(tool.fid, []))
         chain, k, shape, ms = self.planned.pop(fid)
         e = Entry()
         e.hash = hsh
@@ -591,6 +593,7 @@ class Rebuilder:
         step = Step(self, rec, ft, values, prev)
         t0 = time.perf_counter()
         fid = rec["id"]
+        call = None
         try:
             reserve_kernel()
             call = ft.plan(step)
@@ -603,6 +606,7 @@ class Rebuilder:
             if res.get("ok") is False:
                 msg = res.get("message") or "The kernel could not build this feature."
                 failed = res.get("failed") or {}
+                msg = advice.advise(rec["type"], msg, call, step.base, step.mm)
                 e = self.fail_entry(prev, msg, res.get("errors"), self.failed_keys(prev, failed))
                 e.warnings = [w.get("message", str(w)) if isinstance(w, dict) else str(w) for w in res.get("warnings") or []]
                 e.ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -619,7 +623,7 @@ class Rebuilder:
             self.report["rebuilt"].append(fid)
             return e
         except (PartError, S.ParamError, SolidError, X.ExprError) as err:
-            e = self.fail_entry(prev, str(err))
+            e = self.fail_entry(prev, advice.advise(rec["type"], str(err), call if isinstance(err, SolidError) else None, step.base, step.mm))
             e.ms = round((time.perf_counter() - t0) * 1000.0, 2)
             if isinstance(err, RefLost):
                 e.failed = {"slot": err.slot, "key": err.key}
