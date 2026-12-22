@@ -41,6 +41,14 @@ Compared with the published values as remembered, not looked up again, for 24 se
 The overall dimensions took the box of everything drawn, so a door leaf that swings outwards made the house longer. `_overall` takes the walls, columns and curtain walls of the storey, or its slabs and beams when there are none. Stairs, furniture, railings, roofs, door leaves, symbols, tags and demolished walls stay out. The box of the drawing still says how far out the dimension line stands, so it clears a door leaf. Sections and elevations have no overall dimension of their own; their ground and level lines no longer reach out for bar tags.
 
 `spread` moves section and elevation marks apart: a section keeps its line and gets longer ends, an elevation slides along the side it looks from. A mark placed by hand stays where it is. The map of the sheet uses the same places, so what is grabbed is what is seen.
+## Shapes that were put away while a command still used them · v0.81.0 (app/solid/work.py, bodies/multibody.py)
+
+The kernel keeps the last 96 bodies used and frees the rest. A command that made or read more than that lost the ids it still held: a circular pattern of 360 stopped after 96 copies with "No shape s3 in the worker", and a union or a STEP export of over 96 bodies would have failed the same way. `kcall` now knows what every freed id stood for (`_gone`: document, blob, offset). When the kernel misses one, the shapes named in the call are loaded again under new ids, the call is repeated with them and they are freed. Small bodies are no longer freed so early: up to 1,000 stay while their files add up to less than 32 MB. If a copy fails for another reason, the copies already made go away again.
+
+## Tap drills · v0.81.0 (app/data/standard-sizes.json)
+
+The coarse series of ISO 2306:1972, M1 to M56, read from the public preview of the standard; the 25 sizes legible in IS 10952 agree. The rows sit in `standard-sizes.json` because that file is typed by hand and its rows replace those of `hole-sizes.json`, which a script writes. M8 is 6.8 mm, not nominal minus pitch. M60 and M64 are not in the standard and stay derived, with the note.
+
 ## Hidden attributes of block references · v0.81.0 (app/doc/attribs.py, interchange/dxf_read.py, dxf_write.py, routers/blocks.py, lisp/lib_vla.py)
 
 A reference stores two facts of its own about an attribute. `off` is the object flag (group 60), which blocks with visibility states use; nothing shows such an attribute, `ATTMODE` 2 included, and ATTSYNC keeps it. `hidden` is the attribute flag where it differs from the definition; None means as the definition says, and ATTSYNC drops it. `vis` stays what it was, a cache of the outcome that `cache_rows` writes over, so nothing may be stored there. Both go back out to DXF and DWG.

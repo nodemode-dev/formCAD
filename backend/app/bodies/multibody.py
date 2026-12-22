@@ -287,19 +287,26 @@ def copy_bodies(d, handles, params, count=1) -> dict:
         sides = store.tree(d).get("sides") or {}
         made.extend(h for k, h in sorted(sides.items(), key=lambda kv: int(kv[0].rsplit(":", 1)[1])) if k.startswith(out["id"] + ":"))
         bodies = [b for b in bodies if b.handle != owned]
-    for b in bodies:
-        wid = guarded(work.worker_id, d, b)
-        for k in range(1, count + 1):
-            res = guarded(work.kcall, "transform", {**scaled(d, params, k), "id": wid}, work.LONG)
-            name = "%s copy" % (b.name or "Body") if count == 1 else "%s copy %d" % (b.name or "Body", k)
-            nb = guarded(work.new_body, d, res["id"], res["summary"], name, {"op": "copy", "from": b.name}, b.rgb)
-            nb.layer = b.layer
-            nb.material = b.material
-            try:
-                d.add_entity(nb, b.owner)
-            except ValueError as err:
-                raise BodyError(str(err))
-            made.append(nb.handle)
+    placed = []
+    try:
+        for b in bodies:
+            wid = guarded(work.worker_id, d, b)
+            for k in range(1, count + 1):
+                res = guarded(work.kcall, "transform", {**scaled(d, params, k), "id": wid}, work.LONG)
+                name = "%s copy" % (b.name or "Body") if count == 1 else "%s copy %d" % (b.name or "Body", k)
+                nb = guarded(work.new_body, d, res["id"], res["summary"], name, {"op": "copy", "from": b.name}, b.rgb)
+                nb.layer = b.layer
+                nb.material = b.material
+                try:
+                    d.add_entity(nb, b.owner)
+                except ValueError as err:
+                    raise BodyError(str(err))
+                placed.append(nb.handle)
+    except BodyError:
+        for h in placed:
+            d.erase_entity(h)
+        raise
+    made.extend(placed)
     return {"handles": made, "message": "Copied to %d new bodies." % len(made)}
 
 
