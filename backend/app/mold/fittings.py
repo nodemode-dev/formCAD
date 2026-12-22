@@ -264,7 +264,10 @@ class Shop:
             r = rec["diameter"] * self.s / 2.0
             wide = r + self.top * math.tan(math.radians(rec["taper"] / 2.0))
             tool = self.call("primitive", {"kind": "cone", "origin": self.at(p, self.top), "axis": [-c for c in self.n], "radius1": r, "radius2": wide, "height": self.top})["id"]
-            removed += self.carve("cavity", tool)
+            gone = self.carve("cavity", tool)
+            if gone <= 0.0:
+                raise MoldError("The sprue misses the cavity block; move its point inside, or widen the margin of the block.")
+            removed += gone
             self.melt.append(tool)
             if rec["slug"]:
                 well = self.cylinder(self.at(p), self.at(p, -rec["slug"] * self.s), wide)
