@@ -119,6 +119,16 @@ def worker_params(aff, s: float) -> dict:
     return {}
 
 
+def carry_solids(doc, handles, aff, copy_flag: bool) -> list:
+    d = doc.drawing
+    params = solid_params(aff, work.mm(d))
+    try:
+        got = multibody.copy_bodies(d, handles, params, 1) if copy_flag else multibody.move(d, handles, params)
+    except (SolidError, multibody.BodyError) as err:
+        raise OpError(str(err))
+    return list(got.get("handles") or [])
+
+
 def transform_solid(doc, body, aff, copy_flag: bool):
     d = doc.drawing
     s = work.mm(d)
@@ -132,13 +142,6 @@ def transform_solid(doc, body, aff, copy_flag: bool):
             except PartError as err:
                 raise OpError(str(err))
     try:
-        if aff.kind in ("move", "rotate"):
-            params = solid_params(aff, s)
-            if copy_flag:
-                got = multibody.copy_bodies(d, [body.handle], params, 1)
-                return list(got.get("handles") or [])
-            got = multibody.move(d, [body.handle], params)
-            return list(got.get("handles") or [])
         wid = work.worker_id(d, body)
         if aff.kind == "scale" and not aff.factor:
             rows = aff.rows12()
@@ -185,7 +188,7 @@ def apply(doc, op: dict, handles=None, copy_flag: bool = False) -> dict:
         aff = fr.build(op, desc["axes"], np.asarray(desc["origin"], dtype=np.float64))
     except (fr.FrameError, TypeError, ValueError) as err:
         raise OpError(str(err))
-    made, skipped = [], 0
+    made, solids, skipped = [], [], 0
     for h in picked:
         e = d.get(h)
         if e is None:
@@ -193,7 +196,9 @@ def apply(doc, op: dict, handles=None, copy_flag: bool = False) -> dict:
         if locked(doc, e):
             skipped += 1
             continue
-        if e.kind == "solidbody":
+        if e.kind == "solidbody" and aff.kind in ("move", "rotate"):
+            solids.append(h)
+        elif e.kind == "solidbody":
             made.extend(transform_solid(doc, e, aff, copy_flag))
         else:
             got = transform_entity(doc, e, aff, copy_flag)
@@ -201,6 +206,8 @@ def apply(doc, op: dict, handles=None, copy_flag: bool = False) -> dict:
                 made.append(got)
             else:
                 skipped += 1
+    if solids:
+        made.extend(carry_solids(doc, solids, aff, copy_flag))
     st = state.memory(doc)
     if st["manual"] and st.get("origin"):
         st["origin"] = aff.point(st["origin"])

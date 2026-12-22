@@ -10,6 +10,10 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 `CommandUndone` is a command error after which the runner rolls back. An ordinary `CommandError` keeps what was done up to it, which is right for a polyline and wrong for a cut that failed after its sketch was made.
 
+A cut whose depth ends within two millionths of a parallel face of the body ends on that face (`direct.level_with`). Without that, a depth off by a hair left a skin that closed the hole.
+
+`photomatch.solve` finds the camera of a site photo from two lines along x, two along y, the origin and one known length: the two vanishing points give the focal length (the photo is taken as not cropped, so its centre is the optical axis), their directions the turn, the length the distance. Photos are copied to the data folder by their hash; the document keeps the name of the file and not the picture, so another computer asks for the file again.
+
 `UNISOLATEOBJECTS` takes `handles` to show only those again.
 
 ## Many bodies in one feature tree, push and pull, components · v0.76.0 (app/part/lanes.py, components.py, direct.py, regions.py, carry.py, features_direct.py, rebuild.py, tree.py, names.py, preview.py, hook.py, app/routers/direct.py, app/cmd/commands/direct.py, viewset.py, graphedit.py, startfiles.py, app/bodies/multibody.py, app/gumball/ops.py, app/concept/store.py, figures.py)

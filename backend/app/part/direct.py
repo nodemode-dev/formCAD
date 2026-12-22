@@ -16,6 +16,7 @@ from app.solid.work import SolidError
 
 SAME = 1e-9
 FLAT = 1e-6
+HAIR = 2e-6
 
 
 def inside_of(doc) -> list:
@@ -520,6 +521,8 @@ def pull(doc, at, distance, sketch=None, target=None, mode="auto") -> dict:
     on_face = bool(tg.get("face"))
     t = store.tree(D)
     cut = mode == "cut" or (mode == "auto" and on_face and d < 0)
+    if cut and on_face:
+        d = level_with(doc, tg["lane"], fr, d)
     if mode == "new" or not on_face:
         lane = "" if not on_face and mode != "cut" and not t.get("body") and not t.get("lanes") and not tg.get("home") and not has_main(D, t) else "new"
         if cut:
@@ -535,6 +538,20 @@ def pull(doc, at, distance, sketch=None, target=None, mode="auto") -> dict:
         if done:
             rub_out(doc, source["id"], done)
     return {**out, "handle": handle_of(doc, out["id"], lane)}
+
+
+def level_with(doc, lane, fr, d) -> float:
+    e = tip_of(doc, lane)
+    s = U.mm_per_unit(doc.drawing)
+    near = max(1.0, abs(d), max(abs(v) for v in fr["origin"])) * HAIR
+    for sig in work.kcall("feat_signatures", {"id": e.wid, "faces": "all"}, work.SHORT)["faces"].values():
+        n = sig.get("n")
+        if sig.get("k") != FC.PLANE_KIND or n is None or abs(sum(a * b for a, b in zip(n, fr["normal"]))) < 1 - FLAT:
+            continue
+        there = sum((sig["c"][i] / s - fr["origin"][i]) * fr["normal"][i] for i in range(3))
+        if SAME < abs(there - d) < near:
+            return there
+    return d
 
 
 def has_main(d, t) -> bool:

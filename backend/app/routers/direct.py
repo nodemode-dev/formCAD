@@ -1,9 +1,11 @@
+import os
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
+from app.concept import photomatch
 from app.concept import store as CS
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
@@ -49,7 +51,19 @@ def _run(doc_id: str, fn):
 def direct_state(doc_id: str) -> dict:
     def run(doc):
         C = CS.header(doc.drawing)
-        return {"rev": doc.rev, "mm": work.mm(doc.drawing), **direct.outline(doc), "drawings": direct.drawings(doc) if store.has_part(doc.drawing) else [], "sun": CS.light(C), "scenes": C["scenes"], "guides": C["guides"], "boxes": C["boxes"]}
+        return {"rev": doc.rev, "mm": work.mm(doc.drawing), **direct.outline(doc), "drawings": direct.drawings(doc) if store.has_part(doc.drawing) else [], "sun": CS.light(C), "scenes": C["scenes"], "guides": C["guides"], "boxes": C["boxes"], "photos": C["photos"]}
+
+    return _run(doc_id, run)
+
+
+@router.get("/{doc_id}/direct/photo/{pid}")
+def direct_photo(doc_id: str, pid: str) -> FileResponse:
+    def run(doc):
+        row = next((p for p in CS.header(doc.drawing)["photos"] if p["id"] == pid), None)
+        path = photomatch.file_of(row) if row else ""
+        if not path or not os.path.isfile(path):
+            raise HTTPException(404, "The photo is not on this computer. Choose the file again.")
+        return FileResponse(path, media_type=photomatch.KINDS[os.path.splitext(path)[1].lower()])
 
     return _run(doc_id, run)
 

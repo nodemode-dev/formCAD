@@ -1,5 +1,6 @@
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
+from app.concept import photomatch as PM
 from app.concept import store as CS
 
 GROUP = "view"
@@ -89,6 +90,22 @@ def guideline3d_exec(ctx, args):
     if args.get("remove"):
         return change(ctx, lambda C: drop(C["guides"], args["remove"], "guide"))
     return change(ctx, lambda C: CS.add_guide(C, args))
+
+
+@command("photomatch", group=GROUP, label="Match a Photo", description="Lay the model over a site photo: two lines along x, two along y, the origin and one known length place the camera where the photo was taken.", menu="View > Match a Photo")
+def photomatch(ctx):
+    r = yield ctx.text("Photo file (PNG or JPEG)")
+    if r.kind == "text":
+        photomatch_exec(ctx, {"path": r.value})
+
+
+@executes("photomatch")
+def photomatch_exec(ctx, args):
+    if args.get("remove"):
+        return change(ctx, lambda C: drop(C["photos"], args["remove"], "photo"))
+    if not args:
+        return {"photos": CS.header(ctx.d)["photos"]}
+    return change(ctx, lambda C: PM.put(C, args))
 
 
 @command("sectionbox", group=GROUP, label="Section Box", description="Show only what lies inside a box, keep several boxes and switch between them.", menu="View > Section Box")
