@@ -3,7 +3,7 @@ import math
 from app.doc import hatchfill as H
 from app.doc import patterns
 from app.doc.entities import Arc, Circle, Ellipse, Line, LwPolyline, Spline, Text
-from app.views import geom2d, model
+from app.views import covered, geom2d, model
 
 TEXT_H_MM = 3.5
 
@@ -60,7 +60,7 @@ def hatch_lines(e, faces, f, k, layer):
 
 def entities(e):
     cache = e.cache or {}
-    classes = cache.get("classes") or {}
+    classes = covered.shown(cache.get("classes") or {}, e.show)
     k = float(e.scale) / (e.unit_mm or 1.0)
     f = paper(e, k)
     out = []
