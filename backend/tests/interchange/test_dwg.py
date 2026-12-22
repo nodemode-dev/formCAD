@@ -33,7 +33,7 @@ def fake_dwg(path):
 def test_with_dwg_support_off_the_status_says_so_and_a_dwg_open_is_refused_without_opening_a_document(engine, dwg_settings, tmp_path):
     status = engine.get("/api/interchange/dwg")
     assert status["enabled"] is False and status["usable"] is False
-    assert "Turn it on" in status["message"]
+    assert "built-in" in status["message"] and "converter" in status["message"]
     before = [d["id"] for d in engine.docs()]
     r = engine.raw("POST", "/api/interchange/open", json={"path": str(fake_dwg(tmp_path / "part.dwg"))})
     assert r.status_code == 400 and "converter" in r.json()["detail"]
