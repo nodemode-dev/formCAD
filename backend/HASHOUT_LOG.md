@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Blocks, groups, texts, cages and pages of 3DM files · v0.73.0 (app/interchange/threedmfile.py, threedmextra.py)
+
+The kernel's 3DM library skips block placements, texts, dots, subdivision objects and page windows, and the kernel folder is closed for this release. `threedmfile.py` reads those from the archive's own chunks and joins them to the worker's objects by object id.
+
+- Placed blocks are expanded: FormCAD's block table draws plan objects, not solids, so every placement becomes real objects in a group with the block's name. Objects that belong only to a block definition (mode 3) no longer appear in the model a second time.
+- A solid under unequal scales is reported and left out; curves, points and meshes take any matrix.
+- The subdivision cage keeps points, faces and creases. A soft crease with two end values takes their mean.
+- Only plan windows of a page become viewports; side and 3D windows are counted in the report. Named views become the 3D view list's entries.
+- A line without length used to stop the whole import; it is now counted and left out.
+
+Checked: 22 of 22 samples open; the placed blocks' boxes equal the boxes that the file stores with each placement.
+
 ## Solids of other programs come in as STEP text · v0.73.0 (app/interchange/foreign.py, brep/, acisin.py)
 
 The kernel worker cannot change in this release, so every foreign solid takes one road: the reader of a format builds a small neutral B-rep (`brep/model.py`: bodies, shells, faces, loops, edges, a curve or surface as a kind with its numbers, millimetres), `brep/stepout.py` writes it as AP214 text, and the worker's `xde_read` reads it through `stepio.read_into`. Names, colours, layers, units and assembly placement travel in the STEP text, so nothing had to be told twice. `brep/bring.py` joins the two reports and warns about any body the kernel's own check rejects.
