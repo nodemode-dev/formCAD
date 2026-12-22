@@ -2,6 +2,17 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Solids of other programs come in as STEP text · v0.73.0 (app/interchange/foreign.py, brep/, acisin.py)
+
+The kernel worker cannot change in this release, so every foreign solid takes one road: the reader of a format builds a small neutral B-rep (`brep/model.py`: bodies, shells, faces, loops, edges, a curve or surface as a kind with its numbers, millimetres), `brep/stepout.py` writes it as AP214 text, and the worker's `xde_read` reads it through `stepio.read_into`. Names, colours, layers, units and assembly placement travel in the STEP text, so nothing had to be told twice. `brep/bring.py` joins the two reports and warns about any body the kernel's own check rejects.
+
+- `foreign.READERS` is the one list of extensions; the document service, the command line's path guard, the agent tools and the formats route read it. It imports nothing heavy at module level because the document service loads it at start.
+- Splines are clamped by knot insertion before they are written: ACIS leaves out the last end knot and XT may use knots outside the valid range.
+- A closed edge without vertices gets one vertex. A cylinder bounded by two rings and no seam is written that way; the kernel's own healing adds the seam.
+- SAT and SAB: `acis.normalize` already turns every procedural surface and curve into a spline, so the reader handles planes, cones, spheres, tori, splines, lines, ellipses and spline curves only. A shell with a missing face becomes a surface body instead of a false solid. Lumps are sorted by size so the outer shell comes first. Names and colours come from the attribute records that point at a body, or from faces that all share one colour.
+
+Checked on the one SAT sample against its STEP twin (five bodies, same names, boxes, face counts) and on the ACIS solids inside the DWG samples against the volume of FormCAD's own tessellation.
+
 ## A new tab takes the window over · v0.70.0 (app/core/window_key.py, app/routers/window.py, frontend io/window-key.ts)
 
 In browser mode the first page got the window key and nothing ever let it go, so closing the tab locked the user out until the engine restarted. Letting any page claim once the old one is gone would have handed the window to an outside agent: it holds the session token, can send any Origin header, and only has to wait. So a claim after the first needs two things.

@@ -1,6 +1,7 @@
 import os
 
 from app.core import guard
+from app.interchange import foreign
 
 MACRO_GROUPS = {"draw", "modify", "format", "annotate", "annotation", "constraints", "inquiry", "block", "layout", "solids", "edit", "view", "tools", "script", "settings", "extra"}
 MACRO_NAMES = {"purge", "-purge", "audit"}
@@ -81,7 +82,7 @@ def path_refusal(path, runner=None) -> str:
     return "The file %s is outside the folders granted to this %s." % (os.path.basename(str(path)) or "path", "macro" if who == "macro" else "agent")
 
 
-FILE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply", ".fcad", ".csv", ".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json", ".py", ".lsp", ".lisp", ".scr", ".xlsx", ".xls")
+FILE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply", ".fcad", ".csv", ".pdf", ".png", ".jpg", ".jpeg", ".txt", ".json", ".py", ".lsp", ".lisp", ".scr", ".xlsx", ".xls") + foreign.EXT
 
 
 def looks_like_path(tok) -> bool:

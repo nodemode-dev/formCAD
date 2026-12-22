@@ -9,10 +9,11 @@ from app.doc.autosave import AutoSaver
 from app.doc.document import Document
 from app.doc.fastcopy import release_heap
 from app.doc.model import Drawing
+from app.interchange import foreign
 from app.sysvars import registry as sv
 
 EXT = ".fcad"
-FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply")
+FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply") + foreign.EXT
 MAX_RECENT = 30
 
 

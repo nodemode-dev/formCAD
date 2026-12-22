@@ -381,7 +381,7 @@ def open_path(path: str) -> dict:
     from app.interchange.errors import InterchangeError
 
     ext = os.path.splitext(full)[1].lower()
-    if ext in files.MODEL_EXT + files.THREEDM_EXT + files.MESH_EXT:
+    if ext in files.MODEL_EXT + files.THREEDM_EXT + files.MESH_EXT + files.foreign.EXT:
         try:
             doc = guarded(lambda: service.open_foreign(full))
         except InterchangeError as err:
@@ -390,7 +390,7 @@ def open_path(path: str) -> dict:
         out["notes"] = getattr(doc, "import_notes", {})
         return out
     if ext not in FILE_KINDS + (".svg", ".svgz"):
-        raise OpError("Open reads .fcad, .dxf, .dwg, .dwt, .svg, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf and .ply files.")
+        raise OpError("Open reads .fcad, .dxf, .dwg, .dwt, .svg, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s files." % ", ".join(files.foreign.EXT))
     doc = guarded(lambda: service.open(full))
     out = doc.summary()
     if getattr(doc, "import_notes", None):

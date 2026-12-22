@@ -2,14 +2,14 @@ import copy
 import os
 
 from app.core import plaintext
-from app.interchange import dwg, dxfcommon, whatis
+from app.interchange import dwg, dxfcommon, foreign, whatis
 from app.interchange.errors import InterchangeError, Report
 
 MODEL_EXT = (".step", ".stp", ".iges", ".igs")
 THREEDM_EXT = (".3dm",)
 NEW_MESH_EXT = (".3mf", ".glb", ".gltf", ".ply")
 MESH_EXT = (".stl", ".obj") + NEW_MESH_EXT
-READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT
+READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT + foreign.EXT
 WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + THREEDM_EXT + MESH_EXT
 PLOT_EXT = (".svg", ".png", ".pdf")
 NATIVE = ".fcad"
@@ -59,7 +59,7 @@ MODEL_OPTIONS = {
 
 
 def formats() -> dict:
-    read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")]
+    read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")] + foreign.FORMATS
     write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
     return {
         "read": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in read],
@@ -128,6 +128,8 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
         from app.meshes import files as mesh_files
 
         d = mesh_files.mesh_drawing(full, report, unit, target)
+    elif kind in foreign.READERS:
+        d = foreign.READERS[kind](full, report, target, options)
     else:
         raise InterchangeError("Files of this type are not read here.", "unsupported")
     from app.doc.kinds import blockcache
