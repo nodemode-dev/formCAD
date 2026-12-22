@@ -9,10 +9,49 @@ GAMMA_M1 = 1.0
 OPEN = ("i", "channel", "tee", "angle")
 
 
-def _rings(p: dict) -> list:
+def _round(ring: list, radii: list, n: int = 16) -> list:
+    out = []
+    for i, (c, r) in enumerate(zip(ring, radii)):
+        c = np.asarray(c, float)
+        if r <= 0:
+            out.append(tuple(c))
+            continue
+        u, v = np.asarray(ring[i - 1], float) - c, np.asarray(ring[(i + 1) % len(ring)], float) - c
+        u, v = u / np.linalg.norm(u), v / np.linalg.norm(v)
+        half = math.acos(max(-1.0, min(1.0, float(u @ v)))) / 2.0
+        mid = c + (u + v) / np.linalg.norm(u + v) * (r / math.sin(half))
+        a, b = c + u * (r / math.tan(half)) - mid, c + v * (r / math.tan(half)) - mid
+        turn = math.pi - 2.0 * half
+        for k in range(n + 1):
+            out.append(tuple(mid + (a * math.sin(turn * (1.0 - k / n)) + b * math.sin(turn * k / n)) / math.sin(turn)))
+    return out
+
+
+def _shape(p: dict):
+    import manifold3d as mf
+
     from app.building import geometry as G
 
-    return [np.asarray(r, float) for r in G._profile_section(p).to_polygons()]
+    k, w, d = p["kind"], float(p["w"]), float(p["d"])
+    r, r2 = float(p.get("r") or 0.0), float(p.get("r2") or 0.0)
+    if k == "channel" and (r or p.get("slope")):
+        tw, tf, s = float(p["tw"]), float(p["tf"]), float(p.get("slope") or 0.0)
+        tip, foot = tf - s * w / 2.0, tf + s * (w / 2.0 - tw)
+        ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + tip), (-w / 2 + tw, -d / 2 + foot), (-w / 2 + tw, d / 2 - foot), (w / 2, d / 2 - tip), (w / 2, d / 2), (-w / 2, d / 2)]
+        return mf.CrossSection([_round(ring, [0, 0, r2, r, r, r2, 0, 0])])
+    if k == "angle" and r:
+        t = float(p["t"])
+        ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + t), (-w / 2 + t, -d / 2 + t), (-w / 2 + t, d / 2), (-w / 2, d / 2)]
+        return mf.CrossSection([_round(ring, [0, 0, r2, r, r2, 0])])
+    if k == "rect" and p.get("t") and p.get("ro"):
+        t, ro = float(p["t"]), float(p["ro"])
+        box = lambda a, b, q: mf.CrossSection([_round([(-a / 2, -b / 2), (a / 2, -b / 2), (a / 2, b / 2), (-a / 2, b / 2)], [q] * 4)])
+        return box(w, d, ro) - box(w - 2 * t, d - 2 * t, float(p.get("ri") or 0.0))
+    return G._profile_section(p)
+
+
+def _rings(p: dict) -> list:
+    return [np.asarray(r, float) for r in _shape(p).to_polygons()]
 
 
 def _integrals(rings: list) -> tuple:
@@ -33,9 +72,7 @@ def _integrals(rings: list) -> tuple:
 def _plastic(p: dict, axis: int, A: float) -> float:
     import manifold3d as mf
 
-    from app.building import geometry as G
-
-    cs = G._profile_section(p)
+    cs = _shape(p)
     big = 4.0 * (p["w"] + p["d"])
     lo, hi = -p["d"] if axis else -p["w"], p["d"] if axis else p["w"]
 
@@ -59,23 +96,15 @@ def _plastic(p: dict, axis: int, A: float) -> float:
     return out
 
 
-def _root(p: dict) -> float:
-    if p.get("r") is not None:
-        return float(p["r"])
-    try:
-        from app.building import steel as ST
-
-        return float((ST.catalogue().get(str(p.get("name") or "").upper()) or {}).get("r") or 0.0)
-    except Exception:
-        return 0.0
-
-
 def props(p: dict) -> dict:
+    from app.building import steel as ST
+
+    p = ST.full(p)
     k = p["kind"]
     w, d = float(p["w"]), float(p["d"])
     t = p.get("t")
     tw, tf = float(p.get("tw", 8.0)), float(p.get("tf", 12.0))
-    r = _root(p) if k in ("i", "channel") else 0.0
+    r = float(p.get("r") or 0.0) if k in ("i", "channel") else 0.0
     if k == "rect" and not t:
         A, Iy, Iz = w * d, w * d ** 3 / 12.0, d * w ** 3 / 12.0
         cx = cy = 0.0
@@ -85,6 +114,12 @@ def props(p: dict) -> dict:
         Iy = Iz = math.pi * w ** 4 / 64.0
         cx = cy = 0.0
         Wply = Wplz = w ** 3 / 6.0
+    elif k == "circle":
+        q = w - 2.0 * float(t)
+        A = math.pi * (w * w - q * q) / 4.0
+        Iy = Iz = math.pi * (w ** 4 - q ** 4) / 64.0
+        cx = cy = 0.0
+        Wply = Wplz = (w ** 3 - q ** 3) / 6.0
     else:
         A, Sx, Sy, Ixx, Iyy = _integrals(_rings(p))
         cx, cy = Sx / A, Sy / A
@@ -107,7 +142,10 @@ def props(p: dict) -> dict:
         J = 2.0 * Iy
         Iw = 0.0
     elif t:
-        J = 4.0 * ((w - t) * (d - t)) ** 2 * t / (2.0 * (w - t + d - t))
+        ro = float(p.get("ro") or 0.0)
+        rc = (ro + float(p.get("ri") or 0.0)) / 2.0
+        run, held = 2.0 * (w - t + d - t) - 2.0 * rc * (4.0 - math.pi), (w - t) * (d - t) - rc * rc * (4.0 - math.pi)
+        J = 4.0 * held ** 2 * t / run + (t ** 3 * run / 3.0 if ro else 0.0)
         Iw = 0.0
     else:
         a, c = max(w, d), min(w, d)

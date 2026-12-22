@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Section properties with their roundings · v0.81.0 (app/building/steel.py, nc1.py, app/structure/frame.py, design.py)
+
+The frame analysis worked out I sections as three rectangles, 3.6 percent short for IPE300. `frame.section` now takes every open and hollow section from `design.props`, so analysis, member checks and weights share one set of numbers. The catalogue holds the roundings (`ROUNDS`): root radii of I, channel and angle, toe radii, the 8 percent slope of channel flanges with the thickness measured at half the width, and corner radii 1.5 t outside and 1.0 t inside for hot finished hollow sections. `steel.area` has them in closed form, `design._shape` as an outline for the moments. Round tubes use the exact circle, not the 32 sides of the drawing.
+
+Compared with published tables for 24 sections (IPE, HEA, HEB, UPN, equal angles, square and round tubes): weight, area and both second moments agree to the last printed digit or within 0.4 percent. The torsion constant of channels is 5 percent low, on the safe side. The solids and the drawn sections keep sharp corners.
+
 ## Copying to other storeys · v0.81.0 (app/building/authoring.py, app/routers/authoring.py)
 
 `_family` adds what hangs on the picked elements (doors, windows, openings, dormers, stair railings, bars) and connections whose members are all picked, and puts each after what it stands on. `from` copies all of one storey. What already stands in the same place on the target is not made twice (`_twin`), so a storey can be copied again after a wall was added below. An element that reaches past the top storey keeps its height instead of stopping the copy. The answer is `{made, storeys, already}`; it was a bare list.

@@ -177,7 +177,7 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
         code, hgt, wid = "B", max(p["d"], p["w"]), min(p["d"], p["w"])
         tw = tf = wid
     r = S.catalogue().get(p.get("name", ""), {}).get("r", 0.0)
-    mass =round(S.area({**p, "r": r}) * 1e-6 * S.DENSITY, 3)
+    mass = round(S.area(S.full(p)) * 1e-6 * S.DENSITY, 3)
     cuts = e.get("cuts") or []
     ang = {c["end"]: c for c in cuts if c["type"] == "angle"}
     angles = (ang["start"]["web"] if "start" in ang else 0.0, ang["end"]["web"] if "end" in ang else 0.0, ang["start"]["flange_angle"] if "start" in ang else 0.0, ang["end"]["flange_angle"] if "end" in ang else 0.0)
