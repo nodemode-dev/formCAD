@@ -5,8 +5,8 @@ The `formcad-bim` worker is a separate program shipped only from the `formai-bin
 | Work | Version | Licence | Read from |
 | --- | --- | --- | --- |
 | ifcopenshell (IFC parser, API, geometry iterator) | 0.9.0.post1 | LGPL-3.0-or-later (wheel `License-Expression`) | `ifcopenshell-0.9.0.post1.dist-info/METADATA` |
-| plugins with CGAL compiled in, inside the ifcopenshell wheel: `geometry_kernel_cgal`, `geometry_kernel_cgalsimple`, `geometry_svgfill` | CGAL 5.6.3 on Linux and macOS, 5.5.5 on Windows | GPL-3.0-or-later (CGAL's GPL packages) | build paths inside the files |
-| GMP and MPFR, separate files on Linux and macOS | 6.3.0 and 3.1.6 | LGPL-3.0-or-later (GMP also GPL-2.0-or-later) | version texts inside the files; the Windows plugins hold MPIR and MPFR compiled in, without saying which versions |
+| plugins with CGAL compiled in, inside the ifcopenshell wheel: `geometry_kernel_cgal`, `geometry_kernel_cgalsimple`, `geometry_svgfill`; Linux and macOS archives only | CGAL 5.6.3 | GPL-3.0-or-later (CGAL's GPL packages) | build paths inside the files |
+| GMP and MPFR, separate files, Linux and macOS archives only | 6.3.0 and 3.1.6 | LGPL-3.0-or-later (GMP also GPL-2.0-or-later) | version texts inside the files |
 | OpenCascade Technology inside the ifcopenshell wheel | 7.8.1 | LGPL-2.1-only with the Open CASCADE exception 1.0 | file version of the Windows libraries and texts in the macOS ones |
 | GEOS inside the shapely wheel | 3.14.1 | LGPL-2.1-or-later | the wheel's `licenses/LICENSE_GEOS` and file names |
 | the other libraries inside the wheels, the Python runtime and the system libraries PyInstaller adds | see the table | permissive, or the GCC runtime exception; GNU Readline is GPL-3.0-or-later | `release/formCAD-binaries/templates/libraries-bim.json`, which names every file, its licence and its source |
@@ -18,7 +18,7 @@ The `formcad-bim` worker is a separate program shipped only from the `formai-bin
 
 The archive as a whole is GPL-3.0-or-later. That is allowed because FormCAD never links it: the engine runs it as its own process over stdin and stdout, the same separation the DWG tools use.
 
-Every archive names its own library files one by one, with work, licence and source, in `SHARED-LIBRARIES.txt`; `THIRD-PARTY-NOTICES.txt` has the table for all platforms. `stage_notices.py` warns about a file that no row covers, and `release/dry_run` stops on one. The Python packages bring their licence files in their `*.dist-info` folders. Two things of the wheels are left out when freezing because the worker never uses them: the web page inside `ifctester` with a Pyodide of its own, and `libwgpu_native`, which no other library asks for.
+Every archive names its own library files one by one, with work, licence and source, in `SHARED-LIBRARIES.txt`; `THIRD-PARTY-NOTICES.txt` has the table for all platforms. `stage_notices.py` warns about a file that no row covers, and `release/dry_run` stops on one. The Python packages bring their licence files in their `*.dist-info` folders. Two things of the wheels are left out when freezing because the worker never uses them: the web page inside `ifctester` with a Pyodide of its own, and `libwgpu_native`, which no other library asks for. The Windows archive also leaves out the three plugins with CGAL compiled in. They hold MPIR and MPFR without saying which versions, so their source could not be offered, and the worker makes its geometry with the OpenCascade kernel. The Windows archive is still GPL-3.0-or-later, because of bcf-client.
 
 The wheels come from the tags `ifcopenshell-python-0.9.0post1` (ifcopenshell) and `ifcopenshell-python-0.9.0` (the other five packages) of the IfcOpenShell repository; `release/formCAD-binaries/SOURCES.md` lists these and every other source that goes into the source asset.
 
@@ -26,5 +26,4 @@ The browser part of a release, `bim-web-<release>.tar.gz`, holds the worker's Py
 
 Still open, for the owner or counsel:
 
-- The Windows wheel does not say which MPIR and MPFR versions its CGAL plugins hold. The source asset has MPIR 3.0.0, its last release, and MPFR 3.1.6. Ask the IfcOpenShell project, or leave the three files out of the Windows archive; the worker uses the OpenCascade kernel, not these.
 - No wheel says which OpenCOLLADA or Manifold version it was built with. Both are permissive; the source asset has OpenCOLLADA 1.6.68.

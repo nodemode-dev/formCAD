@@ -153,5 +153,4 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 - Whether the wheel's OpenCascade is unmodified upstream 8.0.1 (the source URL pins tag `V8_0_1`; the tag name and the pins are unchecked until the first fetch).
 - Signing custody for formai-binaries (its own secrets, or a reusable workflow in formcompiler).
 - The BIM worker has been frozen, packed, installed and used on Linux only; the first run of the workflow is its first build on macOS and Windows.
-- Which MPIR and MPFR versions the Windows wheel of IfcOpenShell holds, for its source offer (`bim/NOTICE.md`).
 - The app does not offer a newer kernel to someone who has one installed. It starts the newest release in its data folder, so people with 8.0.1 stay on it, where everything still works, until they install again.

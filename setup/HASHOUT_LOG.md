@@ -10,6 +10,8 @@ Living record of decisions and removed context for the install, build and check 
 
 **The browser part.** `pack_release.py` makes `bim-web-<release>.tar.gz` when it fetches the sources (`finalize --fetch-sources`, which the workflow already calls) or with `--web`. Its name ends in `.tar.gz`, so the workflow uploads it without a change. The app record gets a `web` entry with address and SHA-256. `build_web.py` takes wheels and `bim/*.py` from there when the entry exists, and until then does what it did; the pins moved to `templates/web-bim.json` so both read one list. With a release on record the page holds the released Python files, so a change in `bim/` reaches the browser build with the next BIM release, as on the desktop.
 
+**No CGAL in the Windows BIM archive.** The Windows wheel compiles MPIR and MPFR into its three CGAL plugins without saying which versions, so their source could not be offered. The worker never loads them: `ldd` shows no other file asking for them, and the selfcheck passes with the three taken away (run on Linux). Both freeze scripts delete them on Windows before the selfcheck, so a Windows build that did need them stops there. The rows of `libraries-bim.json` name only the `.so` and `.dylib` files, so a DLL that slips back in is reported as unknown. CGAL 5.5.5 and MPIR left the source list. Linux and macOS keep theirs, whose versions are known.
+
 **Source asset.** `.tar.xz` addresses are packed too, the GPL programs carry `GPL-OFFER.txt` in it, and `build/` has the install and freeze scripts and the pins.
 
 ## Test steps have a time limit, and the browser tests load the built interface · v0.81.0 (../.github/workflows/ci.yml, ../e2e/, ../frontend/src/dev-hooks.ts, test, test.bat)

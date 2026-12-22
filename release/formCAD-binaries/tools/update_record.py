@@ -78,31 +78,17 @@ UPSTREAM = {
             "sha256": None,
         },
         {
-            "name": "CGAL (Windows)",
-            "version": "5.5.5",
-            "licence": "GPL-3.0-or-later AND LGPL-3.0-or-later",
-            "url": "https://github.com/CGAL/cgal/archive/refs/tags/v5.5.5.tar.gz",
-            "sha256": None,
-        },
-        {
-            "name": "GMP",
+            "name": "GMP (Linux and macOS)",
             "version": "6.3.0",
             "licence": "LGPL-3.0-or-later OR GPL-2.0-or-later",
             "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz",
             "sha256": None,
         },
         {
-            "name": "MPFR",
+            "name": "MPFR (Linux and macOS)",
             "version": "3.1.6",
             "licence": "LGPL-3.0-or-later",
             "url": "https://ftp.gnu.org/gnu/mpfr/mpfr-3.1.6.tar.xz",
-            "sha256": None,
-        },
-        {
-            "name": "MPIR (Windows, the wheel does not say which version)",
-            "version": "3.0.0",
-            "licence": "LGPL-3.0-or-later",
-            "url": "https://github.com/wbhart/mpir/archive/refs/tags/mpir-3.0.0.tar.gz",
             "sha256": None,
         },
         {
@@ -171,9 +157,9 @@ GATES = {
         "note": "Netgen's wheel carries its GUI and MPI pieces; the mesher never uses them and the freeze script excludes the GUI modules",
     },
     "bim": {
-        "forbidden_names": ["libx264*", "libx265*", "libavcodec*"],
-        "needs_review": ["ifcopenshell_geometry_kernel_cgal*.dll", "ifcopenshell_geometry_svgfill.dll"],
-        "note": "the whole archive is GPL-3.0-or-later (bcf-client and the plugins with CGAL compiled in); it is a separate program the app downloads on request and never links; SHARED-LIBRARIES.txt in each archive names the work, licence and source of every library file; the Windows plugins hold MPIR and MPFR in versions the wheel does not name",
+        "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "ifcopenshell_geometry_kernel_cgal*.dll", "ifcopenshell_geometry_svgfill*.dll"],
+        "needs_review": [],
+        "note": "the whole archive is GPL-3.0-or-later (bcf-client, and on Linux and macOS the plugins with CGAL compiled in); it is a separate program the app downloads on request and never links; SHARED-LIBRARIES.txt in each archive names the work, licence and source of every library file; the Windows archive leaves the CGAL plugins out, because they hold MPIR and MPFR in versions the wheel does not name",
     },
     "dwg": {
         "forbidden_names": ["libx264*", "libavcodec*"],

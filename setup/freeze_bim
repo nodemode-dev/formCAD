@@ -18,6 +18,7 @@ pyinstaller --noconfirm --clean --onedir --name formcad-bim \
   "${notes[@]}" "$src/bim/formcad_bim.py"
 bin="dist/formcad-bim/formcad-bim${ext}"
 rm -rf dist/formcad-bim/_internal/ifctester/webapp dist/formcad-bim/_internal/ifcopenshell/*wgpu_native*
+[ "$(fc_os)" != windows ] || rm -f dist/formcad-bim/_internal/ifcopenshell/ifcopenshell_geometry_kernel_cgal*.dll dist/formcad-bim/_internal/ifcopenshell/ifcopenshell_geometry_svgfill*.dll
 [ "$(fc_os)" != macos ] || fc_flatten_frozen "dist/formcad-bim"
 "$bin" --selfcheck || fc_die "the frozen BIM worker failed its selfcheck"
 reply="$(printf '{"id":1,"method":"hello","params":{}}\n{"id":2,"method":"shutdown","params":{}}\n' | "$bin" | head -n 1)"
