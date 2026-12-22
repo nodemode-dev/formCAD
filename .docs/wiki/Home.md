@@ -2,7 +2,7 @@
 
 FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer with no account: 2D drafting, parametric parts, NURBS surfaces, assemblies, drawings, manufacture, simulation, electronics, BIM and automation. One Python engine owns every document and command; a vanilla TypeScript window renders it, a Tauri 2 shell wraps it on the desktop, and the same engine runs headless from the command line or through an MCP server for agents. Solid modelling, meshing and BIM run in separate worker programs that the app downloads on request. The README says 797 commands live in one registry, and the MCP server lists 85 tools by default and 808 with `--tools all`.
 
-**Current version:** v0.78.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
+**Current version:** v0.79.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
 
 ## Status at a glance
 

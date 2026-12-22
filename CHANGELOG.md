@@ -2,6 +2,47 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.79.0 · 2026-12-22
+
+Buildings with named types, notes on sheets, services that join by themselves, and heat loss for each room.
+
+Added
+
+- Named types for walls, slabs, roofs, ceilings, doors, windows, columns, beams, stairs, railings and curtain walls, with layers, sizes, fire and heat data. Change a type and every element of it follows; a value you set on one element stays yours. Types go to IFC and come back.
+- Doors and windows in curved walls, wall profiles you drag, walls attached to roofs and slabs, dormers, roof and slab openings, shafts, ceilings, stairs with winders and railings that sit on them.
+- Hipped roofs over any outline, also with sloping inside corners, and with a slope or gable for each edge.
+- Dimensions, notes, tags, levels and detail lines placed on a sheet with the mouse; they follow the model. Movable section and elevation markers, callouts, view templates, keynotes, area plans and legends.
+- Rooms that follow their walls, room finishes, departments and zones.
+- Linked models by shared coordinates, by hand, or origin on origin; true north; saved positions. Copy levels and grids from a link and get a list of what moved there.
+- Schedules can list linked IFC models beside the building, and also types, zones, fittings, circuits and electrical panels.
+- Ducts and pipes that join by themselves with bends, branches and reducers. Flows add up from the terminals, fittings lose pressure, and the panel shows the hardest terminal to reach and what to balance.
+- A route around columns, beams and slabs, a clash check for services, openings cut for runs, drains laid to a fall, and insulation with its heat loss.
+- Electrical: panels, circuits, devices, conduit and tray, a load schedule by phase, voltage drop, conduit fill, and cable sizing from a table you enter.
+- Energy: the layers of your own types or a construction you give, walls and floors that pass heat between rooms, four kinds of heating and cooling besides ideal air, and a heat loss for each room.
+- Twenty ready pieces of furniture and fittings with sizes you can set, and objects from OBJ or STL files.
+- New drawing tools show a preview before you click, and agents can do the same through six new tools.
+
+Improved
+
+- Walls join by the function of their layers at corners, T joints, crossings and where several walls meet, and no corner is counted twice in volumes.
+- Hidden lines are right inside one element too.
+- COBie has all its columns, with zones and systems filled.
+- A linked IFC model can be made editable whole: what has no parameters comes in as an editable mesh.
+- A building of 10,000 elements opens, redraws after an edit and draws a plan much faster.
+
+Fixed
+
+- Reinforcing bars were a thousandth of their size in exported IFC files.
+- Slabs read from some IFC files sat one thickness too low.
+- A window counted for the room above as well in the energy model.
+- A room around a core was exported slightly too small.
+- Schedules of ducts, equipment and site objects did not work on a sheet.
+
+Known issues
+
+- FormCAD writes the energy model as an EnergyPlus file. No simulation with the new systems has been run yet.
+- Route around shows only a straight line until it has found its way.
+
 ## 0.78.0 · 2026-12-22
 
 Price a job from its drawings, see what a new issue changes, and detail more steel and rebar.
