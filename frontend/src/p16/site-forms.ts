@@ -145,7 +145,7 @@ export function gridTable(cols: GridCol[], onChange?: () => void, fixedRows = fa
       let i: HTMLInputElement | HTMLSelectElement;
       if (c.kind === 'select') {
         i = el<HTMLSelectElement>('<select class="bim-cell site-cell"></select>');
-        for (const [v, n] of c.options ?? []) i.append(new Option(t(n), v));
+        for (const [v, n] of c.options ?? []) { const o = new Option(t(n), v); o.dataset.fixed = '1'; i.append(o); }
       } else i = el<HTMLInputElement>(c.kind === 'check' ? '<input type="checkbox">' : '<input class="bim-cell site-cell" type="text" spellcheck="false" autocomplete="off">');
       if (fixedRows && i instanceof HTMLInputElement) i.readOnly = true;
       i.dataset.k = c.key;

@@ -5,6 +5,7 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, cardTable, checkCtl, idField, keyedList, note, numberCtl, reportBox, section, selectCtl, starts, textField, tip } from './kit';
 import { bimStage } from './stage';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
 import { analysisKind } from './structure-analysis';
@@ -108,7 +109,7 @@ export function steelPanel(): DockPanel {
       };
       cn.body.append(tip(t('Pick a column and a beam in the view to fill their ids, or type them. A beam onto another beam names the carrying beam first.')), ctype.el, ccol.el, cbeam.el, rows.el, cols.el, dia.el, pitch.el, gauge.el,
         buttons(button('Add connection', add, 'primary'), button('Copy to similar joints', copy)), rbc.el, rbb.el,
-        buttons(button('Connect every joint', auto, 'primary'), button('Check connections', () => void loadChecks()), button('Parts of the picked connection', partsOf)), cwrap, crep.el);
+        buttons(button('Connect every joint', auto, 'primary'), button('Check connections', () => void loadChecks()), button('Parts of the picked connection', partsOf)), cwrap, crep.el, sendReview('Steel connections', () => [cn.root, st.root]));
 
       const st = section('Connection strength');
       const fV = numberCtl('Design shear V (kN)', 0);
@@ -274,7 +275,7 @@ export function steelPanel(): DockPanel {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/schedule/export`, { path: p }).catch((e) => { told.set([text(e)], true); return null; });
           if (r) told.set([fill('{path} · {n} rows', { path: r.path, n: r.rows })]);
-        }))));
+        }))), sendReview('Reinforcement', () => [rb.root, sc.root]));
 
       const bars = moreBars(() => void loadSchedule());
       const flights = steelStairs();
@@ -380,7 +381,7 @@ export function steelPanel(): DockPanel {
         base.el, ends.el, buttons(button('Apply supports', () => void scall('PUT', '/settings', { base: base.get(), beam_ends: ends.get() }))),
         cname.el, ckind.el, ...cq.els, csw, buttons(button('Add load case', () => void scall('POST', '/cases', { name: cname.get(), kind: ckind.get(), self_weight: (csw.querySelector('input') as HTMLInputElement).checked,
           areas: cq.areas() }).then(() => void loadResults())), button('Standard combinations', () => void scall('POST', '/combos/standard').then(() => void loadResults()))),
-        ...kindCtl.els, buttons(solveBtn), show.el, ...kindCtl.after, atable, arep.el);
+        ...kindCtl.els, buttons(solveBtn), show.el, ...kindCtl.after, atable, arep.el, sendReview('Frame analysis', () => [an.root, shells.root]));
       let resDoc = '';
       bim.onChange(() => { if (bim.docId !== resDoc) { resDoc = bim.docId; void loadResults(); void loadChecks(); void design.refreshOptions(); void shells.settings(); } });
 

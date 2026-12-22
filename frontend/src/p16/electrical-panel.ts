@@ -3,6 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { t } from '../ui/i18n';
 import { button, buttons, cardTable, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
 import { lines } from './site-panel';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { choices, pickIn, problemList } from './systems-parts';
 import { tools } from './tools';
@@ -106,6 +107,8 @@ export function electricalPanel(): DockPanel {
         const data = tRows.get().split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/[;\t]|,\s+|\s+/).map((x) => Number(x.replace(',', '.'))));
         void post<Json>('tables', { name: tName.get(), rows: data }).then((r) => { if (r) { srep.set([`${t('Saved')}: ${(r.result as Json).name}, ${data.length} ${t('rows')}`]); choices(tSel.input as HTMLSelectElement, [['', t('None: voltage drop only')], ...rows('tables').map((x) => [String(x.id), String(x.name)] as const), [String((r.result as Json).id), String((r.result as Json).name)]]); tSel.set(String((r.result as Json).id)); } });
       })));
+
+      ss.body.append(sendReview('Cable sizing', () => [ss.root, cs.root, st.root]));
 
       const st = section('Supply and limits');
       const V = numberCtl('Voltage between phases (V)', 400), Vp = numberCtl('Voltage to neutral (V)', 230), dl = numberCtl('Voltage drop allowed for lighting (%)', 3), dp = numberCtl('Voltage drop allowed for power (%)', 5), slack = numberCtl('Extra length (%)', 10);

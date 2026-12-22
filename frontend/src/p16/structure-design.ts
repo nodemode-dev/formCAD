@@ -2,6 +2,7 @@ import { el, setClass, setText } from '../ui/dom';
 import { language, onLanguage, t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { button, buttons, cardTable, keyedList, reportBox, section, selectCtl, tip } from './kit';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { barsText, checkLabel, checkRows, choiceLabel, fill, governingLabel, optionLabel, unitLabel } from './structure-words';
 
@@ -46,7 +47,7 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
       if (ctl.dataset.sig !== cs) {
         const shown = o.choices.map(([v, l, id]) => [v, choiceLabel(o.mat, o.key, id, v, l)]);
         if (ctl.options.length === shown.length && [...ctl.options].every((op, i) => op.value === shown[i][0])) [...ctl.options].forEach((op, i) => { if (op.text !== shown[i][1]) op.text = shown[i][1]; });
-        else ctl.replaceChildren(...shown.map(([v, l]) => new Option(l, v)));
+        else ctl.replaceChildren(...shown.map(([v, l]) => { const o = new Option(l, v); o.dataset.fixed = '1'; return o; }));
         ctl.dataset.sig = cs;
       }
     }
@@ -138,6 +139,7 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
   };
   s.body.append(family.el, owrap, orep.el, dwrap, drep.el, tip(t('Place the bars the design asks for, over every combination that was solved.')),
     buttons(button('In the picked members', placePicked, 'primary'), button('In every concrete member', () => place([]))), prep.el);
+  s.body.append(sendReview('Member design', () => [s.root]));
   for (const tb of [owrap, dwrap]) (tb.querySelector('tbody') as HTMLElement).setAttribute('data-no-i18n', '');
   let shownOpts: Opt[] = [];
   onLanguage(() => { opts(shownOpts); paintLines(); });

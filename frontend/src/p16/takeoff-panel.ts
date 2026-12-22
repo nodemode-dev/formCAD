@@ -6,6 +6,7 @@ import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, secti
 import { takeColour, takeNames, unitWord } from './review-over';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { bidPart, itemPart, loadRecipes, measureExtras } from './takeoff-money';
 import { revisionPart } from './takeoff-revision';
@@ -83,7 +84,7 @@ export function takeoffPanel(): DockPanel {
       }, (r) => String(r.id));
       const rep = reportBox(1);
       it.body.append(wrap, total.el, buttons(button('Quantities from the building', () => void bim.reviewCall('POST', 'takeoff/model')),
-        button('Export...', () => void pickPath('save', 'Export Takeoff', 'takeoff.xlsx', TABLE, 'Export').then(async (p) => { if (!p) return; const r = await bim.reviewCall<Json>('POST', 'takeoff/export', { path: p }); if (r) rep.set([`${r.path} · ${r.items} ${t('items')}`]); }), 'primary')), rep.el);
+        button('Export...', () => void pickPath('save', 'Export Takeoff', 'takeoff.xlsx', TABLE, 'Export').then(async (p) => { if (!p) return; const r = await bim.reviewCall<Json>('POST', 'takeoff/export', { path: p }); if (r) rep.set([`${r.path} · ${r.items} ${t('items')}`]); }), 'primary')), rep.el, sendReview('Takeoff', () => [it.root, bp.root]));
 
       let names: string[] = [];
       body.append(ps.root, cal.root, ms.root, fs.root, it.root, ip.root, bp.root, rv.root);

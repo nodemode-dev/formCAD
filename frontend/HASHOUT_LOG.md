@@ -16,6 +16,12 @@ Choosing a file opens the app's file dialog; the engine reads the file, so agent
 ## Offer of a newer worker · v0.82.0 (ui/status.ts, ui/settings-dialog.ts, p13/study-panel.ts, p16/models-panel.ts, styles/status.css)
 
 The kernel badge keeps its text and width and gets a dot; a click asks before it downloads. The dot is always there and only hidden, so nothing moves. Preferences, Modeling has the same as a button. The mesher's offer is in the Simulation panel and the BIM worker's in the BIM models panel, where their install buttons are. While the kernel is replaced the badge no longer says that none is installed. The percentage in Preferences was a hundred times too small.
+## Report or review · v0.82.0 (ui/report-issue.ts, p16/review-button.ts, .github/ISSUE_TEMPLATE/)
+
+`readSections` takes only what is safe by its kind: number fields, tick boxes, options that the program itself offers (`data-fixed`, set where a list is built from constants), result columns with numbers or checks. Text fields never come along, a first column of names becomes the row number, lines with a file name are dropped, and every name the project holds (`projectNames`) is cut out of what is left. A new list with names in it is therefore left out until somebody marks its options as fixed.
+
+The address leaves out `template`: GitHub does not say what happens when a template and a text come together, and the text has the headings of the template already. It stays under 7,000 characters, 2,000 in the Windows shell; rows go from the last table first. The desktop shell opens it with the shell plugin's `open`, which its capability already allows.
+
 ## The app's own question for outside agents · v0.82.0 (ui/auto/agent-consent.ts, agent-grants.ts, agent-rows.ts, agent-dock.ts)
 
 The shared dock module knows three answers (`deny`, `once`, `always`) and must not be changed here. `AgentConsent` extends its `Consent` and is handed over through the module's `parts`, so the module draws no box of its own and its guide still explains the question. The adapter gives neither `consent` nor `storedChoice`. Should the module get a fourth answer: `ConsentChoice` needs `session`, `ConsentRequest` a sentence about who asks (`proof`) and a level with a folder, and `consent.ts` a fourth button.

@@ -32,6 +32,7 @@ export function selectCtl(label: string, options: ReadonlyArray<readonly [string
     const o = document.createElement('option');
     o.value = v;
     o.textContent = t(text);
+    o.dataset.fixed = '1';
     sel.appendChild(o);
   }
   sel.addEventListener('change', () => onChange?.());

@@ -2,6 +2,7 @@ import { setClass } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { button, buttons, note, numberCtl, reportBox, selectCtl, stacked, starts, textField } from './kit';
 import { ask, chart, choice, gridTable, numbers, pair, pick, rows, section, shapeCtl, site, thingList, type Section } from './site-forms';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 
 export const yearsOf = (): Array<[string, string]> => Object.keys(((bim.site?.idf as Json | null)?.curves ?? {}) as Json).map((y) => [y, `${y} ${t('years')}`]);
@@ -96,7 +97,7 @@ function pipes(): Section {
     pip.set(x.map((v) => ({ s: v.pipe, t: v.tc_min, q: v.flow_l_s, d: v.diameter, v: v.velocity_m_s })));
     const bad = x.flatMap((v) => (v.notes as string[]).map((k) => `${v.pipe}: ${k}`));
     rep.set(bad.length ? bad.slice(0, 3) : [t('Every pipe carries its flow.')], bad.length > 0);
-  }), 'primary')), rep.el, inl.el, pip.el);
+  }), 'primary')), rep.el, inl.el, pip.el, sendReview('Drainage and inlets', () => [s.root]));
   show();
   return { root: s.root, body: s.body, paint: () => { st.paint(); next.paint(); year.paint(); } };
 }
@@ -138,7 +139,7 @@ function pond(): Section {
       fig.set([{ pts: (r.rows as number[][]).map((x) => [x[0], x[1]]), cls: 'sc-ground' }, { pts: (r.rows as number[][]).map((x) => [x[0], x[2]]), cls: 'sc-design' }], { unitX: t('minutes'), unitY: t('inflow and outflow l/s') });
       rep.set([`${t('Peak')} ${r.peak_in_l_s} ${t('to')} ${r.peak_out_l_s} l/s ${t('at')} ${r.peak_out_min} min`, `${t('Deepest')} ${r.depth_m} m · ${r.storage_m3} m³ ${t('of')} ${r.full_m3} m³`, r.overtops ? t('The pond overflows.') : r.meets === false ? t('The outflow is over the allowed rate.') : r.meets ? t('The outflow stays within the allowed rate.') : ''], !!r.overtops || r.meets === false);
     });
-  }, 'primary')), rep.el, fig.el);
+  }, 'primary')), rep.el, fig.el, sendReview('Detention pond', () => [s.root]));
   const footprint = (): number => { const p = ring.get(); let a = 0; p.forEach((q, k) => { const n = p[(k + 1) % p.length]; a += q[0] * n[1] - n[0] * q[1]; }); return Math.abs(a) / 2e6; };
   return { root: s.root, body: s.body, paint: () => { pad.paint(); year.paint(); } };
 }
@@ -185,7 +186,7 @@ function pressure(): Section {
       fig.set(ids.length ? ids.map((k) => ({ cls: 'sc-design', pts: x.map((v) => [Number(v.hour), Number((v.levels as Json)[k])]) })) : [{ cls: 'sc-design', pts: x.map((v) => [Number(v.hour), Number(v.lowest_m)]) }], { unitX: t('hours'), unitY: ids.length ? t('water depth m') : t('lowest pressure m') });
       const low = Object.entries(r.low as Json);
       rep.set([low.length ? `${t('Pressure too low at')} ${low.map(([k, v]) => `${nm(k)} (${v} m)`).join(', ')}` : t('Every node has the pressure it needs.'), `${t('Pumps use')} ${r.energy_kwh} kWh`, x.some((v) => ((v.without_water ?? []) as string[]).length) ? `${t('Without water from hour')} ${Number(x.find((v) => ((v.without_water ?? []) as string[]).length)?.hour).toFixed(1)}` : ''], low.length > 0);
-    }))), fig.el);
+    }))), fig.el, sendReview('Water supply network', () => [s.root]));
   show();
   let sig = '';
   return { root: s.root, body: s.body, paint: () => { a.paint(); b.paint(); list.paint([...nodes(), ...((W().links ?? []) as Json[])]); const f = String(W().formula ?? 'hw'); if (f !== sig) { sig = f; (law.input as HTMLSelectElement).value = f; } pat.set(((W().pattern ?? []) as number[]).join(', ')); } };

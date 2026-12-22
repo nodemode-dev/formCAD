@@ -153,6 +153,7 @@ function registerCommands(): void {
     { id: 'language', label: 'Interface Language...', group: 'Edit', run: () => { if (!commands.run('settings', { section: 'language' })) toast('Preferences are not available yet', 'error'); } },
     { id: 'home', label: 'Start', icon: 'home', group: 'Window', run: () => { if (home?.isShown && docStore.docs.length) home.hide(); else home?.show(); } },
     { id: 'help', label: 'Command Reference', keys: ['F1'], icon: 'help', group: 'Help', run: () => showCommandReference(commands) },
+    { id: 'report-issue', label: 'Report or Review...', icon: 'info', group: 'Help', description: 'Write a fault or a review of an engineering result, and open it as a new issue on GitHub in your browser. FormCAD sends nothing itself.', run: () => { void import('./report-issue').then((m) => m.showIssue()); } },
     { id: 'about', label: 'About FormCAD', icon: 'info', group: 'Help', run: () => showAbout(caps?.version ?? null) },
     { id: 'jobs', label: 'Jobs', icon: 'viewList', group: 'Window', checked: () => !!status?.jobsOpen, run: () => status?.toggleJobs() },
     { id: 'install-kernel', label: 'Install Kernel...', icon: 'kernel', group: 'Model', enabled: () => !!caps && !caps.kernel.available, run: () => status?.installKernel() },

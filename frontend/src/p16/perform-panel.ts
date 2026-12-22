@@ -5,6 +5,7 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { buildPart, plantPart } from './energy-parts';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 
 const XML: FileKind[] = [{ name: 'gbXML 7.03', extensions: ['xml'] }];
@@ -109,7 +110,7 @@ export function performPanel(): DockPanel {
         const sel = weather.input as HTMLSelectElement;
         if (![...sel.options].some((o) => o.value === p)) sel.append(new Option(p.split(/[\\/]/).pop() ?? p, p));
         sel.value = p;
-      }))), heat.el, cool.el, buttons(runBtn), erep.el, wrap);
+      }))), heat.el, cool.el, buttons(runBtn), erep.el, wrap, sendReview('Energy', () => [eb.root]));
 
       const lb = section('Life cycle');
       bim.onSwitch(() => uses([]));
