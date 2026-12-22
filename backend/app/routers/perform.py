@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core.outputs import checked
-from app.perform import energy, gbxml, lifecycle, thermal
+from app.perform import constructions, energy, envelope, gbxml, lifecycle, thermal
 from app.routers.building import edit, read
 
 router = APIRouter(tags=["perform"])
@@ -37,7 +37,7 @@ def _guard(path: str) -> None:
 
 
 def settings(d) -> dict:
-    base = {"lat": 0.0, "lon": 0.0, "postcode": "", "weather": "", "energyplus": "", "energy": None, "lifecycle": None, "lca_map": {}}
+    base = {"lat": 0.0, "lon": 0.0, "postcode": "", "weather": "", "energyplus": "", "energy": None, "lifecycle": None, "lca_map": {}, "constructions": {}, "systems": {}, "zone_system": {}, "next": 1 + (d.id_base or 0)}
     raw = d.header.get(HEADER)
     if isinstance(raw, dict):
         base.update(copy.deepcopy(raw))
@@ -52,12 +52,144 @@ def _save(d, s: dict) -> None:
 def perform_summary(doc_id: str) -> dict:
     def run(h, d):
         s = settings(d.drawing)
+        more = {}
         try:
-            tm = gbxml.summary(thermal.model(h))
+            full = thermal.model(h, s["constructions"])
+            tm = gbxml.summary(full)
+            first: dict = {}
+            for x in full["surfaces"]:
+                first.setdefault(x["con"], x["type"])
+            more = {"built": [{"id": k, "name": v["name"], "from": v["from"], "surface": first.get(k, ""), "u": round(envelope.u_of(v, first.get(k, "")), 3), "layers": [{"material": r["name"], "thickness": round(r["thickness"] * 1000.0, 1)} for r in v["rows"]]} for k, v in full["constructions"].items()],
+                    "zones": [{"id": z["id"], "name": z["name"], "storey": z["storey"], "system": s["zone_system"].get(z["id"], "")} for z in full["zones"]]}
         except thermal.PerformError as err:
             tm = {"error": str(err)}
         ep = energy.find(s.get("energyplus") or "")
-        return {"settings": {k: s[k] for k in ("lat", "lon", "postcode", "weather", "energyplus")}, "thermal": tm, "energyplus": ep, "energy": s["energy"], "lifecycle": s["lifecycle"]}
+        return {"settings": {k: s[k] for k in ("lat", "lon", "postcode", "weather", "energyplus")}, "thermal": tm, "energyplus": ep, "energy": s["energy"], "lifecycle": s["lifecycle"], "own": s["constructions"], "systems": list(s["systems"].values()), "system_types": energy.SYSTEMS, "surfaces": list(constructions.CONSTRUCTIONS)[:-1], **more}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/perform/constructions/{surface}")
+def set_construction(doc_id: str, surface: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        from app.building import types as TY
+
+        if surface not in constructions.CONSTRUCTIONS or surface == "Door":
+            raise KeyError("Surfaces are %s." % ", ".join(list(constructions.CONSTRUCTIONS)[:-1]))
+        s = settings(d.drawing)
+        rows = v.get("layers") or []
+        if not rows:
+            s["constructions"].pop(surface, None)
+        else:
+            s["constructions"][surface] = {"name": str(v.get("name") or surface)[:80], "layers": TY.layers(rows)}
+        _save(d.drawing, s)
+        return s["constructions"]
+
+    return edit(doc_id, "PERFORMCON", run)
+
+
+@router.post("/docs/{doc_id}/perform/systems")
+def set_system(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def num(k: str, lo: float, hi: float):
+        if v.get(k) in (None, ""):
+            return None
+        x = float(v[k])
+        if not lo <= x <= hi:
+            raise thermal.PerformError("%s lies between %g and %g." % (k.capitalize(), lo, hi))
+        return x
+
+    def run(h, d):
+        s = settings(d.drawing)
+        sid = str(v.get("id") or "")
+        if v.get("remove"):
+            if s["systems"].pop(sid, None) is None:
+                raise KeyError("No heating or cooling system %s." % sid)
+            s["zone_system"] = {z: k for z, k in s["zone_system"].items() if k != sid}
+            _save(d.drawing, s)
+            return {"removed": sid}
+        old = s["systems"].get(sid)
+        if sid and old is None:
+            raise KeyError("No heating or cooling system %s." % sid)
+        kind = str(v.get("type") or (old or {}).get("type") or "ideal")
+        if kind not in energy.SYSTEMS:
+            raise thermal.PerformError("A system is one of %s." % ", ".join(energy.SYSTEMS))
+        if not sid:
+            sid = "HS%d" % s["next"]
+            s["next"] += 1
+        named = (old or {}).get("name")
+        rec = {**(old or {}), "id": sid, "type": kind, "name": str(v.get("name") or (named if named not in energy.SYSTEMS.values() else "") or energy.SYSTEMS[kind])[:60]}
+        for k, lo, hi in (("heating", 0.0, 40.0), ("cooling", 5.0, 60.0), ("cop", 0.5, 12.0), ("efficiency", 0.1, 1.2)):
+            x = num(k, lo, hi)
+            if x is not None:
+                rec[k] = x
+        if v.get("fuel"):
+            if v["fuel"] not in ("NaturalGas", "Electricity", "Propane", "FuelOilNo1"):
+                raise thermal.PerformError("A boiler burns NaturalGas, Propane or FuelOilNo1, or uses Electricity.")
+            rec["fuel"] = v["fuel"]
+        if rec.get("cooling", 24.0) <= rec.get("heating", 20.0):
+            raise thermal.PerformError("Cooling starts above the heating temperature.")
+        s["systems"][sid] = rec
+        for z in v.get("zones") or []:
+            s["zone_system"][str(z)] = sid
+        _save(d.drawing, s)
+        return rec
+
+    return edit(doc_id, "PERFORMSYS", run)
+
+
+@router.post("/docs/{doc_id}/perform/zones")
+def set_zones(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        s = settings(d.drawing)
+        sid = str(v.get("system") or "")
+        if sid and sid not in s["systems"]:
+            raise KeyError("No heating or cooling system %s." % sid)
+        for z in v.get("zones") or []:
+            if sid:
+                s["zone_system"][str(z)] = sid
+            else:
+                s["zone_system"].pop(str(z), None)
+        _save(d.drawing, s)
+        return s["zone_system"]
+
+    return edit(doc_id, "PERFORMZONE", run)
+
+
+@router.post("/docs/{doc_id}/perform/heat")
+def heat(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        s = settings(d.drawing)
+        tm = thermal.model(h, s["constructions"])
+        kept = {}
+        for z in tm["zones"]:
+            plant = s["systems"].get(s["zone_system"].get(z["id"], ""))
+            kept[z["id"]] = None if plant and plant["type"] == "none" else float((plant or {}).get("heating") or v.get("inside") or 20.0)
+        return envelope.balance(tm, float(v.get("outside", -5.0)), kept, float(v.get("changes", 0.3)), float(v.get("ground", 10.0)))
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/perform/idf")
+def write_idf(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    _guard(str(v.get("path") or ""))
+
+    def run(h, d):
+        target = checked(str(v.get("path") or ""), (".idf",), ".idf")
+        s = settings(d.drawing)
+        out = energy.idf(thermal.model(h, s["constructions"]), str(v.get("version") or "24.1"), (h.get("project") or {}).get("name") or "FormCAD building", systems=s["systems"], zone_system=s["zone_system"])
+        with open(target + ".part", "w", encoding="utf-8") as fh:
+            fh.write(out)
+        os.replace(target + ".part", target)
+        return {"path": target, "bytes": len(out)}
 
     return read(doc_id, run)
 
@@ -88,7 +220,7 @@ def export_gbxml(doc_id: str, body: PathBody) -> dict:
     def run(h, d):
         target = checked(body.path, (".xml",), ".xml")
         s = settings(d.drawing)
-        tm = thermal.model(h)
+        tm = thermal.model(h, s["constructions"])
         text = gbxml.export(h, tm, (h.get("project") or {}).get("name") or "FormCAD building", s["lat"], s["lon"], s["postcode"])
         with open(target + ".part", "w", encoding="utf-8") as fh:
             fh.write(text)
@@ -108,7 +240,7 @@ def run_energy(doc_id: str, body: RunBody) -> dict:
         if not ep["supported"]:
             raise thermal.PerformError("EnergyPlus %s is older than 9.6, which this export needs." % ep["version"])
         weather = body.weather or s.get("weather") or ""
-        return ep, weather, energy.idf(thermal.model(h), ep["major_minor"], setpoints=(body.heating, body.cooling))
+        return ep, weather, energy.idf(thermal.model(h, s["constructions"]), ep["major_minor"], setpoints=(body.heating, body.cooling), systems=s["systems"], zone_system=s["zone_system"])
 
     ep, weather, text = read(doc_id, prep)
     if weather:

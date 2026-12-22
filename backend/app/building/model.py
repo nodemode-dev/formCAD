@@ -379,7 +379,9 @@ def normalise(h: dict, raw: dict) -> dict:
         e["at"] = pt(raw.get("at"), "at")
         e["rotation"] = num(raw.get("rotation", 0.0), "rotation", -360, 360)
         e["params"] = {str(k)[:40]: num(v, k) for k, v in (raw.get("params") or {}).items()}
-        e["ifc_class"] = str(raw.get("ifc_class") or "IfcFurniture")[:40]
+        from app.building import objects
+
+        e["ifc_class"] = str(raw.get("ifc_class") or objects.class_of(h, e["definition"]))[:40]
     elif kind == "freeform":
         mesh = raw.get("mesh") or {}
         verts, tris = mesh.get("verts") or [], mesh.get("tris") or []
@@ -405,7 +407,7 @@ def normalise(h: dict, raw: dict) -> dict:
 def starter_names() -> tuple:
     from app.building import objects
 
-    return tuple(objects.STARTER)
+    return (*objects.STARTER, *objects.kit.KIT)
 
 
 PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F", "connection": "CN", "rebar": "RB",

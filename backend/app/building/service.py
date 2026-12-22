@@ -38,7 +38,7 @@ def summary(h: dict) -> dict:
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         row = {k: e.get(k) for k in ("id", "kind", "name", "storey", "status", "host", "option", "external", "classification", "seq")}
         if e["kind"] == "space":
-            row.update(rooms.measure(h, e), number=e.get("number"))
+            row.update(rooms.measure(h, e), number=e.get("number"), **{k: e[k] for k in ("finishes", "department", "occupancy") if e.get(k)})
         if e["kind"] == "wall":
             row["length_m"] = round(walls.length(e) / 1000.0, 3)
             row["thickness"] = e["thickness"]

@@ -130,6 +130,11 @@ class Tools {
     if (this.tool === 'door') return doorPreview(s);
     if (this.tool === 'window') return windowPreview(s);
     if (this.tool === 'column' && h) return box(h, [1, 0], 300, 300);
+    if (this.tool === 'object' && h) {
+      const z = { ...(this.options.objectSize as Json), ...(this.options.objectParams as Json) }, a = (Number(this.options.rotation) || 0) * Math.PI / 180;
+      const w = Number(z.length ?? z.width ?? 600), d = Number(z.length ? z.width ?? 600 : z.depth ?? (z.width ? z.width : 600));
+      return box(h, [Math.cos(a), Math.sin(a)], w, d);
+    }
     return this.extra()?.preview?.(s) ?? null;
   }
 
@@ -189,7 +194,7 @@ class Tools {
       return;
     }
     if (this.tool === 'column') { void bim.build('POST', 'elements', { kind: 'column', storey, at: this.world(p), ...typeFor('column', this.options) }); return; }
-    if (this.tool === 'object') { void bim.build('POST', 'elements', { kind: 'object', storey, definition: this.options.object, at: this.world(p), rotation: Number(this.options.rotation) || 0 }); return; }
+    if (this.tool === 'object') { void bim.build('POST', 'elements', { kind: 'object', storey, definition: this.options.object, at: this.world(p), rotation: Number(this.options.rotation) || 0, params: this.options.objectParams ?? {} }); return; }
     if (this.tool === 'door' || this.tool === 'window') { void bim.build('POST', 'elements', { kind: this.tool, storey, near: this.world(p), ...typeFor(this.tool, this.options) }); return; }
     if (this.tool === 'wall' && this.pts.length) {
       const a = this.world(this.pts[this.pts.length - 1]);

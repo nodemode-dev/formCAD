@@ -22,7 +22,7 @@ export const DOCK_SETS: Readonly<Record<string, readonly string[]>> = {
   'bim:steel': ['bimsteel', 'bimprops'],
   'bim:site': ['bimsite'],
   'bim:concept': ['bimconcept', 'direct'],
-  'bim:systems': ['bimsystems'],
+  'bim:systems': ['bimsystems', 'bimelectrical', 'bimprops'],
   'bim:perform': ['bimperform'],
 };
 
@@ -40,7 +40,7 @@ const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['Simulate', ['sim', 'simresult', 'simcalc', 'gen']],
   ['Render', ['render', 'an1-board']],
   ['Electronics', ['ecsch', 'ecpcb', 'ecout']],
-  ['BIM', ['bimbuild', 'bimpick', 'bimtypes', 'bimtree', 'bimprops', 'bimmodels', 'bimissues', 'bimcoord', 'bimsheets', 'bimdata', 'bimreview', 'bimtakeoff', 'bimsteel', 'bimsite', 'bimconcept', 'bimsystems', 'bimperform']],
+  ['BIM', ['bimbuild', 'bimpick', 'bimtypes', 'bimtree', 'bimprops', 'bimmodels', 'bimissues', 'bimcoord', 'bimsheets', 'bimdata', 'bimreview', 'bimtakeoff', 'bimsteel', 'bimsite', 'bimconcept', 'bimsystems', 'bimelectrical', 'bimperform']],
 ];
 
 export const dockSet = (space: string): readonly string[] => DOCK_SETS[space] ?? DOCK_SETS[space.split(':')[0]] ?? PLAIN;

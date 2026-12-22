@@ -28,7 +28,7 @@ MVD = {
 }
 ALLOWED = {"IfcWall", "IfcSlab", "IfcRoof", "IfcColumn", "IfcBeam", "IfcStair", "IfcRailing", "IfcCurtainWall", "IfcDoor", "IfcWindow", "IfcSpace", "IfcBuildingElementProxy",
            "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcCovering", "IfcPlate", "IfcMember", "IfcFooting", "IfcRamp", "IfcChimney", "IfcShadingDevice",
-           "IfcReinforcingBar", "IfcMechanicalFastener", "IfcElementAssembly"}
+           "IfcReinforcingBar", "IfcMechanicalFastener", "IfcElementAssembly", "IfcElectricAppliance", "IfcSpaceHeater"}
 SI = 0.001
 STATUS = {"new": "NEW", "existing": "EXISTING", "demolish": "DEMOLISH", "temporary": "TEMPORARY"}
 COMMON = {"IfcWall": "Pset_WallCommon", "IfcSlab": "Pset_SlabCommon", "IfcRoof": "Pset_RoofCommon", "IfcColumn": "Pset_ColumnCommon", "IfcBeam": "Pset_BeamCommon",

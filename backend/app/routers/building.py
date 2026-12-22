@@ -218,6 +218,8 @@ def add_object_definition(doc_id: str, body: Body) -> dict:
         why = barred.path_refusal(str(v["path"]))
         if why:
             raise HTTPException(403, why)
+        if str(v["path"]).lower().endswith((".stl", ".obj")):
+            return edit(doc_id, "BOBJECTDEF", lambda h, d: objects.add_mesh(h, str(v.get("name") or ""), str(v["path"]), str(v.get("unit") or "mm"), str(v.get("ifc_class") or "IfcFurniture")))
         graph = runner.read_graph_file(str(v["path"]))
     if not isinstance(graph, dict):
         raise HTTPException(400, "Give graph (a graph definition) or path (a .graph file).")
@@ -279,7 +281,7 @@ def export_ifc(doc_id: str, body: ExportBody) -> dict:
     def run(h, d):
         if not h["elements"]:
             raise BuildingError("The building has no elements to export.")
-        return bim.call("build_ifc", export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=d.id), timeout=900.0)
+        return export.write(export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=d.id))
 
     return read(doc_id, run)
 

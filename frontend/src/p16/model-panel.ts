@@ -4,6 +4,7 @@ import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, IFC_SAVE, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
 import { currentCamera, type FlyKey, play, record } from './flythrough';
+import { libraryPart } from './library-part';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { tools } from './tools';
@@ -27,8 +28,6 @@ export function modelPanel(): DockPanel {
       const tl = section('Drawing tools');
       const thick = numberCtl('Wall thickness (mm)', 200, () => { tools.options.thickness = thick.get() ?? 200; });
       const ext = checkCtl('External walls', true, () => { tools.options.external = ext.get(); });
-      const obj = selectCtl('Object', [['table', 'Table'], ['cabinet', 'Cabinet'], ['bed', 'Bed']], () => { tools.options.object = obj.get(); });
-      const turn = numberCtl('Object rotation (degrees)', 0, () => { tools.options.rotation = turn.get() ?? 0; });
       const roof = selectCtl('Roof shape', [['hip', 'Hipped'], ['gable', 'Gabled'], ['single', 'Single slope'], ['flat', 'Flat']], () => { tools.options.roof = roof.get(); });
       const slope = numberCtl('Roof slope (degrees)', 30, () => { tools.options.slope = slope.get() ?? 30; });
       const roofAt = selectCtl('Eaves at', [['top', 'Top of the storey'], ['floor', 'Floor of the storey']], () => { tools.options.roofAt = roofAt.get(); });
@@ -45,19 +44,9 @@ export function modelPanel(): DockPanel {
       const kindOf: Record<string, string> = { arcwall: 'wall', stairrail: 'railing' };
       tools.onChange(() => { const k = kindOf[tools.tool] ?? tools.tool; if (TYPED.some(([x]) => x === k)) dkind.set(k); paintType(); });
       bim.onChange(paintType);
-      let libDoc = '';
-      bim.onChange(() => {
-        const sig = `${bim.docId}|${bim.building?.object_names ?? ''}`;
-        if (!bim.docId || sig === libDoc) return;
-        libDoc = sig;
-        void req<Json>('GET', docUrl(bim.docId, 'building/objects')).then((r) => {
-          const sel = obj.input as HTMLSelectElement;
-          const keep = sel.value;
-          sel.replaceChildren(...((r.objects ?? []) as Json[]).map((o) => new Option(t(String(o.label ?? o.name)), String(o.name))));
-          sel.value = keep;
-        }).catch(() => undefined);
-      });
-      tl.body.append(tip.el, dkind.el, dtype.el, thick.el, ext.el, roof.el, slope.el, roofAt.el, sShape.el, sTurn.el, through.el, form.el, spaceName.el, obj.el, turn.el);
+      tl.body.append(tip.el, dkind.el, dtype.el, thick.el, ext.el, roof.el, slope.el, roofAt.el, sShape.el, sTurn.el, through.el, form.el, spaceName.el);
+      const lib = libraryPart();
+      bim.onChange(lib.paint);
 
       const st = section('Storeys');
       const slist = el('<div class="bim-list bim-storeys" role="list"></div>');
@@ -164,11 +153,12 @@ export function modelPanel(): DockPanel {
       const schema = selectCtl('Schema', [['IFC4', 'IFC4'], ['IFC2X3', 'IFC2X3'], ['IFC4X3', 'IFC4X3']]);
       const mvd = selectCtl('Model view', [['reference', 'Reference view'], ['design', 'Design transfer view']]);
       const mapping = textField('Exchange mapping (optional)', '');
+      const shared = checkCtl('Write the shared coordinates', true);
       const rep = reportBox(3);
-      ex.body.append(schema.el, mvd.el, mapping.el, buttons(button('Export IFC...', () => void pickPath('save', 'Export Building IFC', 'building.ifc', IFC_SAVE, 'Export').then(async (p) => {
+      ex.body.append(schema.el, mvd.el, mapping.el, shared.el, buttons(button('Export IFC...', () => void pickPath('save', 'Export Building IFC', 'building.ifc', IFC_SAVE, 'Export').then(async (p) => {
         if (!p) return;
         rep.set([t('Writing...')]);
-        const r = await bim.build<Json>('POST', 'export', { path: p, schema_name: schema.get(), mvd: mvd.get(), mapping: mapping.get() });
+        const r = await bim.docCall<Json>('POST', shared.get() ? 'bim/shared-export' : 'building/export', { path: p, schema_name: schema.get(), mvd: mvd.get(), mapping: mapping.get() });
         rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
       }), 'primary')), rep.el);
 
@@ -285,7 +275,7 @@ export function modelPanel(): DockPanel {
       loadAi();
       }
 
-      body.append(tl.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
+      body.append(tl.root, lib.root, st.root, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
       const paint = (): void => {
         const b = bim.building;
         renderStoreys((b?.storeys ?? []) as Json[]);

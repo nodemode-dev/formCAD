@@ -1,9 +1,12 @@
-import { el, setText } from '../ui/dom';
+import { setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
+import { systemId } from './systems-draw';
+import { cells, clashPart, drawPart, flowPart, gearPart, pickedPart, table } from './systems-parts';
+import { tools } from './tools';
 
 const IFC: FileKind[] = [{ name: 'IFC 4.3 services', extensions: ['ifc'] }];
 
@@ -19,15 +22,20 @@ export function systemsPanel(): DockPanel {
       const sb = section('Systems');
       const sName = textField('Name', 'Supply air 1');
       const sType = selectCtl('Type', [['supply', 'Supply air'], ['return', 'Return air'], ['exhaust', 'Exhaust air'], ['heating', 'Heating water'], ['chilled', 'Chilled water'], ['domestic', 'Domestic water'], ['drainage', 'Drainage'], ['sprinkler', 'Sprinkler']]);
-      const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (wrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['System', 'Runs', 'Length m', 'Friction Pa', 'Sizes'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-      const render = keyedList<Json>(wrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, s) => {
+      const tab = table(['System', 'Flow', 'Needs Pa', 'Length m', 'Problems']);
+      const choose = (id: string): void => { tools.options.sysId = id; tools.refresh(); paint(); };
+      const render = keyedList<Json>(tab.body, () => { const r = cells(5); r.dataset.sub = '0'; r.addEventListener('click', () => choose(r.dataset.id ?? '')); return r; }, (tr, s) => {
         const runs = (s.runs ?? []) as Json[];
-        [String(s.name), String(runs.length + ((s.equipment as unknown[]) ?? []).length), String(s.length_m), String(s.friction_pa), runs.map((r) => r.size).join(', ')].forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
+        tr.dataset.id = String(s.id);
+        tr.title = runs.map((r) => r.size).join(', ');
+        setClass(tr, 'is-on', s.id === systemId());
+        [String(s.name), `${s.total_flow} ${runs.some((r) => r.kind === 'pipe') ? 'l/s' : 'm³/s'}`, String(s.needed_pa), String(s.length_m), String(((s.problems ?? []) as unknown[]).length || '')].forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
       }, (s) => String(s.id));
-      sb.body.append(sName.el, sType.el, buttons(button('Add system', () => void bim.docCall('POST', 'systems/systems', { name: sName.get(), type: sType.get() }), 'primary')), wrap);
+      sb.body.append(tab.el, sName.el, sType.el, buttons(button('Add system', () => void bim.docCall<Json>('POST', 'systems/systems', { name: sName.get(), type: sType.get() }).then((r) => { if (r) tools.options.sysId = (r.result as Json).id; }), 'primary'),
+        button('Remove', () => { if (systemId()) void bim.docCall('DELETE', `systems/systems/${encodeURIComponent(systemId())}`); }, 'danger')));
+      const parts = [drawPart(), gearPart(), pickedPart(), flowPart(), clashPart()];
 
-      const rb = section('Ducts and pipes');
+      const rb = section('Type a run by its points');
       const rSys = selectCtl('System', []);
       const rKind = selectCtl('Run', [['duct', 'Duct'], ['pipe', 'Pipe']]);
       const rShape = selectCtl('Duct shape', [['round', 'Round'], ['rect', 'Rectangular']]);
@@ -46,7 +54,7 @@ export function systemsPanel(): DockPanel {
         void bim.docCall<Json>('POST', 'systems/runs', { kind: rKind.get(), system: rSys.get(), shape: rShape.get(), path: pts(rPath.get()), flow: rFlow.get() ?? 0 }, false).then((r) => { if (r) size(String((r.result as Json).id)); });
       }, 'primary')), rrep.el);
 
-      const eb = section('Equipment');
+      const eb = section('Type a place for equipment');
       const eKind = selectCtl('Kind', [['air handler', 'Air handler'], ['fan', 'Fan'], ['pump', 'Pump'], ['boiler', 'Boiler'], ['chiller', 'Chiller'], ['terminal', 'Terminal'], ['tank', 'Tank']]);
       const eAt = textField('At (x, y, z)', '1000, 6000, 3500');
       const eName = textField('Name', '');
@@ -63,9 +71,10 @@ export function systemsPanel(): DockPanel {
         if (r) xrep.set([`${r.path} · ${Object.entries(r.counts as Json).map(([k, v]) => `${v} ${k}`).join(', ')}`]);
       }), 'primary')), xrep.el);
 
-      body.append(sb.root, rb.root, eb.root, xb.root);
+      body.append(sb.root, ...parts.map((p) => p.root), rb.root, eb.root, xb.root);
       let sig = '';
       const paint = (): void => {
+        for (const p of parts) p.paint();
         const y = bim.systems;
         if (!y) return;
         const list = (y.systems ?? []) as Json[];
@@ -76,7 +85,7 @@ export function systemsPanel(): DockPanel {
         const sel = rSys.input as HTMLSelectElement;
         const keep = sel.value;
         sel.replaceChildren(...list.map((s) => new Option(String(s.name), String(s.id))));
-        sel.value = list.some((s) => s.id === keep) ? keep : String(list[list.length - 1]?.id ?? '');
+        sel.value = list.some((s) => s.id === keep) ? keep : systemId();
       };
       bim.onChange(paint);
       paint();

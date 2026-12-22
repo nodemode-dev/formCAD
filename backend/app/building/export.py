@@ -6,7 +6,8 @@ from app.building import geometry as G
 from app.building import model as M
 from app.building import shapes, solids, walls
 
-MAPPING_DEFAULT = {"classes": {}, "predefined": {"ceiling": "CEILING", "wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
+NEWER = ("IfcElectricAppliance", "IfcSpaceHeater")
+MAPPING_DEFAULT ={"classes": {}, "predefined": {"ceiling": "CEILING", "wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
 
 
 def _mesh(s) -> dict:
@@ -33,6 +34,19 @@ def set_mapping(h: dict, name: str, raw: dict) -> dict:
     rename = {str(k): str(v) for k, v in (raw.get("rename") or {}).items() if k.count(".") == 1 and str(v).count(".") == 1}
     h.setdefault("mappings", {})[name] = {"classes": classes, "predefined": predefined, "rename": rename}
     return h["mappings"][name]
+
+
+def write(params: dict) -> dict:
+    from app.services import bim
+
+    try:
+        return bim.call("build_ifc", params, timeout=900.0)
+    except bim.BimError as err:
+        if "is not one FormCAD writes" not in str(err) or not any(e["class"] in NEWER for e in params["elements"]):
+            raise
+    for e in params["elements"]:
+        e["class"] = "IfcFurniture" if e["class"] in NEWER else e["class"]
+    return bim.call("build_ifc", params, timeout=900.0)
 
 
 def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map_name: str = "", key: str = "") -> dict:

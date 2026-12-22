@@ -95,7 +95,8 @@ def add_system(doc_id: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/systems/runs")
 def add_run(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "SYSRUN", _change(lambda S: Y.add_run(S, body.model_extra or {})))
+    v = body.model_extra or {}
+    return edit(doc_id, "SYSRUN", _change(lambda S: Y.add_run(S, {**v, "path": Y.meet(S, str(v.get("system") or ""), v.get("path") or [])} if v.get("meet") else v)))
 
 
 @router.post("/docs/{doc_id}/systems/runs/{rid}/size")
@@ -153,7 +154,13 @@ def auto_route(doc_id: str, body: Body) -> dict:
         kind = str(v.get("kind") or "duct")
         shape = Y.shaped({"kind": kind, "system": str(v.get("system") or "")}, v)
         a, b = _ends(S, v)
-        return router_of.find(h, S, a, b, shape, v)
+        skip = []
+        for i, p in enumerate((a, b)):
+            hit = None if isinstance(v.get(("from", "to")[i]), str) else Y.nearest_run(S, str(v.get("system") or ""), p)
+            if hit and hit[0] <= 200.0:
+                p[:] = hit[1]
+                skip.append(hit[2])
+        return router_of.find(h, S, a, b, shape, {**v, "skip": skip})
 
     if v.get("preview"):
         return read(doc_id, lambda h, d: plan(h, Y.header(d.drawing)))
@@ -166,6 +173,33 @@ def auto_route(doc_id: str, body: Body) -> dict:
         return {**got, "id": r["id"]}
 
     return edit(doc_id, "SYSROUTE", run)
+
+
+@router.post("/docs/{doc_id}/systems/connect")
+def connect(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        S = Y.header(d.drawing)
+        made = []
+        for i in v.get("ids") or []:
+            e = S["equipment"].get(str(i))
+            if e is None:
+                raise KeyError("No equipment %s." % i)
+            c = [e["at"][0], e["at"][1], e["at"][2] + e["size"][2] / 2.0]
+            hit = Y.nearest_run(S, e["system"], c)
+            if hit is None:
+                raise Y.SystemsError("%s has no run to join yet; draw one first." % S["systems"][e["system"]]["name"])
+            r = S["runs"][hit[2]]
+            shape = Y.shaped({"kind": r["kind"], "system": e["system"]}, {**{k: x for k, x in r.items() if k in ("shape", "d", "w", "h", "dn", "insulation")}, **v})
+            if not any(k in v for k in ("d", "w", "h", "dn")) and e["flow"] > 0 and r["kind"] == "duct" and r["shape"] == "round":
+                shape["d"] = float(sizing.round_duct(e["flow"], 1.0)["diameter_mm"])
+            got = router_of.find(h, S, hit[1], c, shape, {"clearance": 25.0, **v, "skip": [hit[2]]})
+            made.append(Y.add_run(S, {**shape, "path": got["path"]})["id"])
+        Y.save(d.drawing, S)
+        return {"runs": made}
+
+    return edit(doc_id, "SYSCONNECT", run)
 
 
 @router.get("/docs/{doc_id}/systems/clashes")

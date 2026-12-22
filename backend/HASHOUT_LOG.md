@@ -111,6 +111,16 @@ A cut whose depth ends within two millionths of a parallel face of the body ends
 `doc.inside` is the group being edited; it is not saved and not shared.
 
 **Menu commands.** `graphedit.py` and `startfiles.py` hold commands the menus named and nobody had written. `SAVEASVERSION` is the version for DXF and DWG files saved without choosing one.
+## Envelope from the real layers, heat between rooms, ready objects · v0.79.0 (app/perform/envelope.py, thermal.py, energy.py, gbxml.py, app/routers/perform.py, app/building/kit.py, objects.py, export.py)
+
+**Surfaces.** An edge of a room is cut where its neighbour changes, along and in height; floors and ceilings are cut by the rooms above and below. A shared surface is written for both rooms with the same area and points at its partner, so heat flows through it. Leftovers narrower than 300 mm are the thickness of walls and are dropped. A wall is matched on its own storey, so a window no longer counts for the room above as well.
+
+**Constructions** come from a project choice per kind of surface, else the layers of the element or its type, else the old assumed ones. Constructions with equal layers are one.
+
+**Systems.** Ideal air needs no sizing. The others are written as HVACTemplate objects, which EnergyPlus expands with `-x` and sizes on the extreme weeks of the weather file. EnergyPlus was not on this machine: the input was checked by reading, not by a run. `envelope.balance` is a steady heat balance of our own; what rooms pass to each other adds up to zero.
+
+**Ready objects** are Python functions that return rings with a base and a height, faster than a graph and with the same sizes in the panel. A library object may also be an STL or OBJ file. `export.write` falls back to IfcFurniture for appliances and heaters with a worker that does not know those classes.
+
 ## Linked models in place, copy and monitor, COBie, and schedules over links · v0.79.0 (app/bim/links.py, app/routers/biml.py, bim.py, coord.py, authoring.py, app/building/cobie.py, designer.py, data.py)
 
 **Placing.** The project keeps one survey (`h["survey"]` in the BIM header: easting, northing and height in metres of the project origin, and the turn from project north to true north, anticlockwise). A link has a mode: its own origin, by shared coordinates (computed from its map conversion each time, so a new survey moves it), or a place given by hand. The matrix is applied to the mesh when it is sent, and is part of the mesh key. Clash checks and making a link editable need the exact file, so the worker opens a moved copy (`moved`), kept until the file, its edits or the matrix change.

@@ -48,6 +48,7 @@ class BimStore {
   site: Json | null = null;
   concept: Json | null = null;
   systems: Json | null = null;
+  electrical: Json | null = null;
   perform: Json | null = null;
   rset = '';
   rpage = 1;
@@ -84,6 +85,7 @@ class BimStore {
     if (id === this.docId) { if (!this.loaded && this.isBim()) this.schedule(0); return; }
     this.docId = id;
     this.sum = null; this.loaded = false; this.error = ''; this.pick = null; this.props = null;
+    this.systems = null; this.electrical = null; this.perform = null;
     this.trees.clear();
     this.emit();
     for (const f of this.pickSubs) f();
@@ -101,14 +103,15 @@ class BimStore {
     const id = this.docId;
     try {
       const [sum, building, sheets, coord, review, site, concept] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state')), req<Json>('GET', docUrl(id, 'review')), req<Json>('GET', docUrl(id, 'site')), req<Json>('GET', docUrl(id, 'concept'))]);
-      const [systems, perform] = ['systems', 'perform'].includes(String(sum?.area)) || this.systems || this.perform
-        ? await Promise.all([req<Json>('GET', docUrl(id, 'systems')), req<Json>('GET', docUrl(id, 'perform'))])
-        : [null, null];
+      const now = String(sum?.area);
+      const [systems, electrical, perform] = await Promise.all([
+        now === 'systems' ? req<Json>('GET', docUrl(id, 'systems')) : this.systems, now === 'systems' ? req<Json>('GET', docUrl(id, 'electrical')) : this.electrical, now === 'perform' ? req<Json>('GET', docUrl(id, 'perform')) : this.perform]);
       if (seq !== this.seq || id !== this.docId) return;
       this.sum = sum;
       this.site = site;
       this.concept = concept;
       this.systems = systems;
+      this.electrical = electrical;
       this.perform = perform;
       this.review = review;
       const rs = (review.sets ?? []) as Json[];

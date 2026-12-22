@@ -36,6 +36,12 @@ Living record of decisions and removed context for the interface, newest first. 
 **Fit from straight above** measured the box with the wrong side directions and cut the model off; it now takes them from the camera.
 
 **Menus.** Entries that named engine commands which did not exist now open what does the job: templates and samples open the start page and the demos, the save format sets the preference, the 3D mouse opens its settings. The entry for an update check is gone, because formCAD makes none.
+## Services, wiring, links, rooms, library and energy panels · v0.79.0 (p16/systems-draw.ts, systems-parts.ts, systems-panel.ts, electrical-panel.ts, links-part.ts, rooms-part.ts, library-part.ts, energy-parts.ts, store.ts, tools.ts, model-panel.ts, models-panel.ts, data-panel.ts, perform-panel.ts, register.ts, ui/dock-sets.ts)
+
+A part is a section with its own `paint`; the panel that holds it calls that on every change. Drawing tools for services work at a height above the floor (`z`), and their preview is a ribbon as wide as the run. The engine makes the joins (`meet`), so what the mouse draws and what an agent sends are joined the same way.
+
+Systems, electrical and perform are read only while their area is open; before, one visit made every later refresh of the project ask for them.
+
 ## Drawing tools, types, picked element and the sheet desk · v0.79.0 (p16/draw.ts, tools.ts, infer.ts, types-panel.ts, element-panel.ts, sheet-desk.ts, views-more.ts, sheets-panel.ts, model-panel.ts, stage.ts, register.ts, ui/dock-sets.ts, styles/p16.css)
 
 `draw.ts` is a list of tools: how many clicks, a hint, an optional preview, an optional height, and what to send. A new tool is one entry; the bar shows the entries of the current area. The preview replaces the rubber line, so a door shows its width on the wall and a stair its outline before anything is made.

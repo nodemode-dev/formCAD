@@ -196,6 +196,75 @@ def move(Y: dict, ids: list, by: list) -> dict:
     return {"moved": moved}
 
 
+def nearest_run(Y: dict, sys_id: str, p: list) -> tuple | None:
+    best = None
+    for r in Y["runs"].values():
+        if r["system"] != sys_id:
+            continue
+        for a, b in zip(r["path"], r["path"][1:]):
+            n = sum((b[i] - a[i]) ** 2 for i in range(3))
+            t = max(0.0, min(1.0, sum((p[i] - a[i]) * (b[i] - a[i]) for i in range(3)) / n))
+            q = [a[i] + (b[i] - a[i]) * t for i in range(3)]
+            d = math.dist(p, q)
+            if best is None or d < best[0]:
+                best = (d, q, r["id"])
+    return best
+
+
+def meet(Y: dict, sys_id: str, path: list, reach: float = 200.0) -> list:
+    from app.systems import network
+
+    path = [[number(c, "position", -1e9, 1e9) for c in [*p, 0.0, 0.0][:3]] for p in path]
+    for end in (0, -1):
+        p = path[end]
+        best = None
+        for e in Y["equipment"].values():
+            if e["system"] != sys_id and e["kind"] not in ("air handler", "tank"):
+                continue
+            d = max(abs(p[0] - e["at"][0]) - e["size"][0] / 2.0, abs(p[1] - e["at"][1]) - e["size"][1] / 2.0, 0.0)
+            if d <= reach and (best is None or d < best[0]):
+                z = min(max(p[2], e["at"][2]), e["at"][2] + e["size"][2])
+                best = (d, [e["at"][0], e["at"][1], z], True)
+        for r in Y["runs"].values():
+            if r["system"] != sys_id or best is not None and best[2]:
+                continue
+            half = (max(r["w"], r["h"]) if r["kind"] == "duct" and r["shape"] == "rect" else r["d"]) / 2.0
+            for a, b in zip(r["path"], r["path"][1:]):
+                flat = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+                t = max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / flat)) if flat > 1.0 else (0.0 if abs(a[2] - p[2]) < abs(b[2] - p[2]) else 1.0)
+                q = [a[i] + (b[i] - a[i]) * t for i in range(3)]
+                d = math.dist(q[:2], p[:2])
+                if d <= max(half, reach) and (best is None or d < best[0]):
+                    best = (d, q, False)
+        if best is None:
+            continue
+        q = best[1]
+        if len(path) == 2 or math.dist(path[1 if end == 0 else -2][:2], q[:2]) < 1.0:
+            line = path[-1 if end == 0 else 0]
+            if len(path) == 2 and min(abs(q[0] - line[0]), abs(q[1] - line[1])) > 1.0 and math.dist(p[:2], q[:2]) > 1.0:
+                corner = [q[0], line[1], p[2]] if abs(p[1] - line[1]) < abs(p[0] - line[0]) else [line[0], q[1], p[2]]
+                path = [path[0], corner, path[1]] if end == 0 else [path[0], corner, path[1]]
+        else:
+            near = path[1 if end == 0 else -2]
+            i = 0 if abs(near[0] - p[0]) < abs(near[1] - p[1]) else 1
+            if abs(near[i] - p[i]) < 1.0:
+                near[i] = q[i]
+        level = [q[0], q[1], p[2]]
+        path[end] = level
+        if abs(q[2] - p[2]) > 1.0:
+            if end == 0:
+                path.insert(0, q)
+            else:
+                path.append(q)
+    out = [path[0]]
+    for p in path[1:]:
+        if math.dist(p, out[-1]) >= 1.0:
+            out.append(p)
+    if len(out) < 2:
+        raise SystemsError("The run is too short.")
+    return out
+
+
 def _drag(r: dict, end: int, d: list) -> None:
     p = r["path"]
     a = p[end]

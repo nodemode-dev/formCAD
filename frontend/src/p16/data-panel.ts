@@ -6,6 +6,7 @@ import { req, text } from '../u8/net';
 import { button, buttons, checkCtl, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
 import { lines } from './site-panel';
 import { bimStage } from './stage';
+import { roomsPart } from './rooms-part';
 import { bim, type Json } from './store';
 
 const XLSX: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }];
@@ -132,7 +133,8 @@ export function dataPanel(): DockPanel {
       const dname = textField('Name', 'New schedule');
       const dsrc = selectCtl('Lists', [['wall', 'Walls'], ['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['slab', 'Slabs'], ['roof', 'Roofs'], ['column', 'Columns'], ['beam', 'Beams'], ['stair', 'Stairs'],
         ['railing', 'Railings'], ['curtain', 'Curtain walls'], ['object', 'Objects'], ['rebar', 'Reinforcement'], ['steel', 'Steel members'], ['element', 'All elements'], ['systems_run', 'Ducts and pipes'],
-        ['systems_equipment', 'Equipment'], ['site_structure', 'Site structures'], ['site_pipe', 'Site pipes'], ['site_pad', 'Grading pads'], ['punch', 'Punch items']]);
+        ['systems_equipment', 'Equipment'], ['systems_fitting', 'Duct and pipe fittings'], ['circuit', 'Circuits'], ['panel', 'Electrical panels'], ['type', 'Element types'], ['zone', 'Zones'], ['ceiling', 'Ceilings'], ['opening', 'Openings'], ['site_structure', 'Site structures'], ['site_pipe', 'Site pipes'], ['site_pad', 'Grading pads'], ['punch', 'Punch items']]);
+      const dlink = selectCtl('Linked IFC models', [['without', 'Leave out'], ['with', 'Together with the building'], ['only', 'Only linked models']]);
       const dfields = lines('Fields, one per line: key | label | total (sum, count, avg, min, max) | decimals', 'id\nstorey\nlength_m | Length m | sum | 2', 4);
       const dcalc = lines('Calculated fields, one per line: name = formula', '', 2);
       const dfilt = lines('Filters, one per line: key op value (=, !=, <, <=, >, >=, contains, empty, not empty)', '', 2);
@@ -140,13 +142,13 @@ export function dataPanel(): DockPanel {
       const dsort = textField('Sort by (key, or key desc)', '');
       const drep = reportBox(2);
       const parse = (): Json => ({
-        name: dname.get(), source: dsrc.get(),
+        name: dname.get(), source: dsrc.get(), linked: dlink.get(),
         fields: dfields.get().split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p[0]).map(([key, label, total, dec]) => ({ key, label: label || key, total: total || 'none', decimals: dec === undefined || dec === '' ? null : Number(dec) })),
         calc: dcalc.get().split('\n').map((l) => l.split('=')).filter((p) => p.length >= 2 && p[0].trim()).map(([k, ...rest]) => ({ key: k.trim(), expr: rest.join('=').trim() })),
         filters: dfilt.get().split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = /^(\S+)\s+(not empty|empty|contains|!=|<=|>=|=|<|>)\s*(.*)$/.exec(l); return m ? { key: m[1], op: m[2], value: m[3] } : { key: l, op: 'not empty', value: '' }; }),
         group_by: dgroup.get().trim(), sort: dsort.get().trim() ? [{ key: dsort.get().trim().split(/\s+/)[0], desc: /\sdesc$/i.test(dsort.get().trim()) }] : [],
       });
-      dz.body.append(dname.el, dsrc.el, dfields.el, dcalc.el, dfilt.el, dgroup.el, dsort.el,
+      dz.body.append(dname.el, dsrc.el, dlink.el, dfields.el, dcalc.el, dfilt.el, dgroup.el, dsort.el,
         buttons(button('Preview', () => void req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/designer/preview`, parse()).then((r) => {
           drep.set([`${r.count} ${t('rows')}`, `${t('Fields you can use')}: ${((r.available ?? []) as string[]).slice(0, 40).join(', ')}`]);
         }).catch((e) => drep.set([text(e)], true))), button('Save schedule', () => void bim.build<Json>('POST', 'designer', parse()).then((r) => { if (r) { drep.set([`${t('Saved as')} ${(r.result as Json).id}`]); void loadKinds(String((r.result as Json).id)); } }), 'primary')), drep.el);
@@ -193,7 +195,7 @@ export function dataPanel(): DockPanel {
       hd.body.append(buttons(button('Export COBie...', () => void pickPath('save', 'Export COBie', 'cobie.xlsx', XLSX, 'Export').then(async (p) => {
         if (!p) return;
         const r = await bim.build<Json>('POST', 'cobie', { path: p });
-        if (r) hrep.set([String(r.path), `${r.floors} ${t('floors')} · ${r.spaces} ${t('spaces')} · ${r.components} ${t('components')}`]);
+        if (r) hrep.set([String(r.path), `${r.floors} ${t('floors')} · ${r.spaces} ${t('spaces')} · ${r.zones} ${t('zones')} · ${r.components} ${t('components')} · ${r.systems} ${t('systems')}`]);
       }), 'primary')), hrep.el, note(t('bSDD lookups send the search text to buildingSMART; they are off until you turn them on.')).el, bsddOn.el, bq.el,
       buttons(button('Search bSDD', () => void (async () => {
         try {
@@ -205,9 +207,11 @@ export function dataPanel(): DockPanel {
       })())), blist.el);
       void req<Json>('GET', '/api/bsdd').then((s) => bsddOn.set(!!s.enabled)).catch(() => undefined);
 
-      body.append(fd.root, sc.root, dz.root, ex.root, at.root, hd.root);
+      const rooms = roomsPart();
+      body.append(fd.root, sc.root, dz.root, rooms.root, ex.root, at.root, hd.root);
       let rev = '';
       const paint = (): void => {
+        rooms.paint();
         renderFound(bim.tintSource === 'find' ? bim.found : []);
         const r = String(bim.building?.rev ?? '');
         if (r !== rev) { rev = r; void loadSchedule(); }

@@ -1,7 +1,9 @@
 import math
 
 import manifold3d as mf
+import numpy as np
 
+from app.building import kit
 from app.building import model as M
 
 
@@ -100,9 +102,39 @@ STARTER = {"table": table, "cabinet": cabinet, "bed": bed}
 _cache: dict = {}
 
 
+def class_of(h: dict, name: str) -> str:
+    own = h.get("objects", {}).get(name)
+    return own.get("ifc_class") or "IfcFurniture" if own else kit.ifc_class(name) if name in kit.KIT else "IfcFurniture"
+
+
+def add_mesh(h: dict, name: str, path: str, unit: str = "mm", ifc_class: str = "IfcFurniture") -> dict:
+    from app.interchange.errors import InterchangeError
+    from app.meshes import files
+
+    name = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(name))[:40]
+    if not name or name in STARTER or name in kit.KIT:
+        raise M.BuildingError("Give the object a name of its own.")
+    if not str(path).lower().endswith(files.MESH_EXT):
+        raise M.BuildingError("A library object is read from an STL or OBJ file.")
+    try:
+        m, _info = files.read_file(path, files.unit_mm(None, unit or "mm"))
+    except InterchangeError as err:
+        raise M.BuildingError(str(err))
+    if len(m.t) > 50000:
+        raise M.BuildingError("The object has %d triangles; 50000 is the most for a library object." % len(m.t))
+    lo, hi = m.v.min(axis=0), m.v.max(axis=0)
+    v = m.v - [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, lo[2]]
+    h.setdefault("objects", {})[name] = {"mesh": {"verts": v.round(3).tolist(), "tris": m.t.tolist()}, "ifc_class": ifc_class}
+    return {"name": name, "triangles": len(m.t), "size": [round(float(c), 1) for c in hi - lo]}
+
+
 def definition(h: dict, name: str) -> dict:
     if name in h.get("objects", {}):
+        if "graph" not in h["objects"][name]:
+            raise M.BuildingError("%s comes from a mesh file and has no graph." % name)
         return h["objects"][name]["graph"]
+    if name in kit.KIT:
+        raise M.BuildingError("%s is a ready object and has no graph; its sizes can be set." % kit.KIT[name][0])
     if name not in STARTER:
         raise M.BuildingError("No object definition %s." % name)
     if name not in _cache:
@@ -115,9 +147,12 @@ def library(h: dict) -> list:
 
     out = []
     for name in list(STARTER) + [n for n in h.get("objects", {}) if n not in STARTER]:
+        if "mesh" in h.get("objects", {}).get(name, {}):
+            out.append({"name": name, "starter": False, "params": [], "group": "This project"})
+            continue
         spec = runner.describe(runner.load_graph(definition(h, name)))
-        out.append({"name": name, "starter": name in STARTER, "params": [{"name": i["name"], "default": i.get("default"), "min": i.get("min"), "max": i.get("max")} for i in spec["inputs"]]})
-    return out
+        out.append({"name": name, "starter": name in STARTER, "params": [{"name": i["name"], "default": i.get("default"), "min": i.get("min"), "max": i.get("max")} for i in spec["inputs"]], "label": name.capitalize() if name in STARTER else name, "group": "Basic" if name in STARTER else "This project"})
+    return out + kit.rows()
 
 
 def add_definition(h: dict, name: str, graph: dict, ifc_class: str = "IfcFurniture") -> dict:
@@ -136,6 +171,8 @@ def add_definition(h: dict, name: str, graph: dict, ifc_class: str = "IfcFurnitu
 def evaluate(h: dict, e: dict) -> list:
     from app.graph import runner
 
+    if e["definition"] in kit.KIT and e["definition"] not in h.get("objects", {}):
+        return [{"name": str(i), "ring": [list(p) for p in ring], "base": z, "height": t} for i, (ring, z, t) in enumerate(kit.parts(e["definition"], e.get("params") or {}))]
     res = runner.run(definition(h, e["definition"]), inputs=dict(e.get("params") or {}), timeout=10.0)
     if not res.get("ok"):
         raise M.BuildingError("The object %s did not solve: %s" % (e["definition"], "; ".join(m.get("text", "") for m in res.get("messages", [])[:3])))
@@ -159,6 +196,16 @@ def evaluate(h: dict, e: dict) -> list:
 
 
 def solid(h: dict, e: dict):
+    mesh = h.get("objects", {}).get(e["definition"], {}).get("mesh")
+    if mesh:
+        a = math.radians(e.get("rotation", 0.0))
+        v = np.asarray(mesh["verts"], np.float64) @ np.array([[math.cos(a), math.sin(a), 0.0], [-math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]]) + [e["at"][0], e["at"][1], M.base_z(h, e)]
+        t = np.asarray(mesh["tris"], np.uint32)
+        try:
+            s = mf.Manifold(mf.Mesh(vert_properties=v.astype(np.float32), tri_verts=t))
+        except Exception:
+            s = mf.Manifold()
+        return s if not s.is_empty() else ("mesh", v, t)
     s = mf.Manifold()
     for p in evaluate(h, e):
         ring = [tuple(q) for q in p["ring"]]
