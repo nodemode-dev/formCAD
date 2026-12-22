@@ -22,35 +22,45 @@ class Bits:
         self.text = None
 
     def b(self) -> int:
-        if self.p >= self.end:
+        p = self.p
+        if p >= self.end:
             raise IndexError("read past the end of the object")
-        v = (self.d[self.p >> 3] >> (7 - (self.p & 7))) & 1
-        self.p += 1
-        return v
+        self.p = p + 1
+        return (self.d[p >> 3] >> (7 - (p & 7))) & 1
 
     def bits(self, n: int) -> int:
-        v = 0
-        for _ in range(n):
-            v = (v << 1) | self.b()
-        return v
+        if n <= 0:
+            return 0
+        p = self.p
+        e = p + n
+        a = p >> 3
+        z = (e + 7) >> 3
+        s = self.d[a:z]
+        if e > self.end or len(s) != z - a:
+            raise IndexError("read past the end of the object")
+        self.p = e
+        return (int.from_bytes(s, "big") >> ((z << 3) - e)) & ((1 << n) - 1)
 
     def rc(self) -> int:
-        if not self.p & 7:
-            if self.p + 8 > self.end:
-                raise IndexError("read past the end of the object")
-            v = self.d[self.p >> 3]
-            self.p += 8
-            return v
-        return self.bits(8)
+        p = self.p
+        if p + 8 > self.end:
+            raise IndexError("read past the end of the object")
+        a = p >> 3
+        k = p & 7
+        v = self.d[a] if not k else (((self.d[a] << 8) | self.d[a + 1]) >> (8 - k)) & 0xFF
+        self.p = p + 8
+        return v
 
     def raw(self, n: int) -> bytes:
-        if not self.p & 7:
-            if self.p + 8 * n > self.end:
-                raise IndexError("read past the end of the object")
-            s = bytes(self.d[self.p >> 3:(self.p >> 3) + n])
-            self.p += 8 * n
-            return s
-        return bytes(self.rc() for _ in range(n))
+        if n <= 0:
+            return b""
+        p = self.p
+        if p & 7:
+            return self.bits(8 * n).to_bytes(n, "big")
+        if p + 8 * n > self.end:
+            raise IndexError("read past the end of the object")
+        self.p = p + 8 * n
+        return bytes(self.d[p >> 3:(p >> 3) + n])
 
     def rs(self) -> int:
         return struct.unpack("<h", self.raw(2))[0]
@@ -312,10 +322,14 @@ def decompress(src: bytes, size: int) -> bytes:
         start = len(out) - off - 1
         if start < 0 or len(out) + count > size + 0x10000:
             raise DwgUnsupported("A compressed DWG section is damaged.")
-        for k in range(count):
-            out.append(out[start + k])
-        out += src[i:i + lit]
-        i += lit
+        if off + 1 >= count:
+            out += out[start:start + count]
+        else:
+            part = out[start:]
+            out += (part * (count // len(part) + 1))[:count]
+        if lit:
+            out += src[i:i + lit]
+            i += lit
     return bytes(out[:size])
 
 

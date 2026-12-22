@@ -131,6 +131,11 @@ TABLES = (("BLOCK_CONTROL", "block_records", "BLOCK_HEADER"), ("LAYER_CONTROL", 
           ("VPORT_CONTROL", "viewports", "VPORT"), ("APPID_CONTROL", "appids", "APPID"), ("DIMSTYLE_CONTROL", "dimstyles", "DIMSTYLE"))
 
 
+LOOK_ATTRS = ("layer", "linetype", "color", "true_color", "transparency", "color_name", "ltscale", "invisible", "lineweight", "plotstyle_handle",
+              "plotstyle_enum", "material_handle", "shadow_mode")
+PLAIN = (int, float, str, tuple, bytes, bool, type(None))
+
+
 def _hx(v) -> int:
     if v is None or v == "":
         return 0
@@ -225,11 +230,13 @@ class _Ref(int):
 
 def _drop_dangling(x, live):
     if isinstance(x, dict):
-        if set(x) >= {"code", "ref"} and len(x) <= 3:
+        if len(x) <= 3 and "ref" in x and "code" in x:
             if x["ref"] and x["ref"] not in live:
                 x["ref"] = 0
             return x
         for k, v in x.items():
+            if type(v) in PLAIN:
+                continue
             if isinstance(v, _Ref):
                 if v and v not in live:
                     x[k] = _Ref(0)
@@ -705,6 +712,7 @@ class Builder:
         self.inserts = collections.defaultdict(list)
         self.carry_cpp = {}
         self.kept_classes = {}
+        self.looks = {}
 
     def new_handle(self) -> int:
         h = self.seed
@@ -811,6 +819,16 @@ class Builder:
         else:
             rec["entmode"] = 0
             rec["owner"] = {"code": 4, "ref": owner}
+        ns = e.dxf.__dict__
+        key = (type(e), *[ns.get(k) for k in LOOK_ATTRS])
+        look = self.looks.get(key)
+        if look is None:
+            look = self.looks[key] = self.look(e)
+        rec.update(look)
+        return rec
+
+    def look(self, e) -> dict:
+        rec = {}
         d = _D(e)
         rec["layer"] = self.layer_h(d.get("layer", "0"))
         lt = str(d.get("linetype", "BYLAYER") or "BYLAYER")
@@ -3558,7 +3576,7 @@ class Builder:
 
         def swap(x):
             if isinstance(x, dict):
-                if set(x) >= {"code", "ref"} and len(x) <= 4 and not isinstance(x.get("ref"), (dict, list)):
+                if len(x) <= 4 and "ref" in x and "code" in x and not isinstance(x.get("ref"), (dict, list)):
                     if x["ref"] == old:
                         x["ref"] = new
                         x.pop("n", None)
@@ -3577,7 +3595,7 @@ class Builder:
 
         for r in self.recs.values():
             for k, v in r.items():
-                if k == "handle" or k.startswith("_"):
+                if type(v) in PLAIN or k == "handle" or k.startswith("_"):
                     continue
                 if isinstance(v, _Ref) and v == old:
                     r[k] = _Ref(new)
@@ -3604,7 +3622,12 @@ class Builder:
                 if r.get("material_flags") == 3 and not ok(r.get("material")):
                     r["material_flags"] = 0
         for r in live.values():
-            _drop_dangling(r, live)
+            for k, v in r.items():
+                if type(v) is _Ref:
+                    if v and v not in live:
+                        r[k] = _Ref(0)
+                elif v and type(v) in (dict, list):
+                    _drop_dangling(v, live)
         if self.placeholder not in live:
             self.placeholder = 0
         for k in list(self.nod):

@@ -159,7 +159,6 @@ def decode_object(buf, ver: int, classes: dict | None = None, offset: int = 0) -
     data = bytes(buf[p:p + size])
     if len(data) < size:
         raise ValueError("object runs past the end of the section")
-    crc = buf[p + size] | (buf[p + size + 1] << 8) if p + size + 2 <= len(buf) else None
     rec = {}
     nbits = size * 8
     r = BitReader(data, 0, nbits)
@@ -233,8 +232,6 @@ def decode_object(buf, ver: int, classes: dict | None = None, offset: int = 0) -
     else:
         hs.pos = nbits - rest
         rec["_htail"] = _tail(hs)
-    if crc is not None:
-        rec["_crc_ok"] = crc == crc8(CRC_SEED, bytes(buf[offset:p + size]))
     return rec
 
 
@@ -242,7 +239,40 @@ def _body_partial(rec: dict) -> bool:
     return bool(rec.get("_raw") or rec.get("_error"))
 
 
-def encode_object(rec: dict, ver: int, classes: dict | None = None) -> bytes:
+HEAD_KEYS = ("entmode", "nolinks", "ltype_scale", "ltype_flags", "plotstyle_flags", "material_flags", "shadow", "ds_binary", "invisible", "lineweight",
+             "layer", "ltype", "material", "plotstyle")
+
+
+def _head_key(rec: dict):
+    if not rec["entmode"] or rec.get("reactor_handles") or rec.get("xdic") or rec.get("vs_flags") or rec.get("color_book") or not rec.get("nolinks", 1):
+        return None
+    key = (*[rec.get(k) for k in HEAD_KEYS], *(rec.get("color") or {"index": 256}).items())
+    try:
+        hash(key)
+    except TypeError:
+        return None
+    return key
+
+
+def _entity_head(rec: dict, ver: int, w: BitWriter, hw: BitWriter, heads: dict) -> None:
+    key = _head_key(rec)
+    if key is None:
+        c = Codec("w", ver, w, hw, w.strings, rec["handle"])
+        _common_entity(c, rec)
+        _common_handles(c, rec, True)
+        return
+    parts = heads.get(key)
+    if parts is None:
+        a, b = BitWriter(), BitWriter()
+        c = Codec("w", ver, a, b, None, 0)
+        _common_entity(c, rec)
+        _common_handles(c, rec, True)
+        parts = heads[key] = tuple((int.from_bytes(x.buf, "big") << x.nacc | x.acc, x.pos) for x in (a, b))
+    w.bits(*parts[0])
+    hw.bits(*parts[1])
+
+
+def encode_object(rec: dict, ver: int, classes: dict | None = None, heads: dict | None = None) -> bytes:
     t = rec["type"]
     entity = rec.get("_entity")
     if entity is None:
@@ -281,11 +311,11 @@ def encode_object(rec: dict, ver: int, classes: dict | None = None) -> bytes:
     if ver < 2000:
         rl_pos = w.pos
         w.rl(0)
-    if entity:
-        _common_entity(c, rec)
+    if entity and heads is not None:
+        _entity_head(rec, ver, w, hw, heads)
     else:
-        _common_object(c, rec)
-    _common_handles(c, rec, entity)
+        (_common_entity if entity else _common_object)(c, rec)
+        _common_handles(c, rec, entity)
     fn = REGISTRY.get(rec.get("_name") or type_name(t, classes))
     if fn is not None and not _body_partial(rec):
         fn(c, rec)

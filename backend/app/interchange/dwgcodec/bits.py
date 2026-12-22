@@ -15,13 +15,17 @@ def _crc8_table() -> list:
 
 
 CRC8_TABLE = _crc8_table()
+CRC8_PAIRS = [(v >> 8) ^ CRC8_TABLE[v & 0xFF] for v in ((w >> 8) ^ CRC8_TABLE[w & 0xFF] for w in range(65536))]
 
 
 def crc8(seed: int, data) -> int:
     dx = seed & 0xFFFF
-    t = CRC8_TABLE
-    for b in data:
-        dx = (dx >> 8) ^ t[(b ^ dx) & 0xFF]
+    n = len(data)
+    t = CRC8_PAIRS
+    for w in struct.unpack("<%dH" % (n >> 1), data[:n & ~1]):
+        dx = t[dx ^ w]
+    if n & 1:
+        dx = (dx >> 8) ^ CRC8_TABLE[(data[n - 1] ^ dx) & 0xFF]
     return dx
 
 
@@ -85,6 +89,10 @@ def read_ms(buf, pos: int) -> tuple:
             shift += 15
             continue
         return v | (s << shift), pos
+
+
+ZERO = struct.pack("<d", 0.0)
+ONE = struct.pack("<d", 1.0)
 
 
 class TextX(str):
@@ -437,13 +445,13 @@ class BitWriter:
             self.raw(v.to_bytes(n, "little"))
 
     def bd(self, v: float) -> None:
-        if _same(v, 1.0):
+        a = struct.pack("<d", v)
+        if a == ONE:
             self.bits(1, 2)
-        elif _same(v, 0.0):
+        elif a == ZERO:
             self.bits(2, 2)
         else:
-            self.bits(0, 2)
-            self.rd(v)
+            self.bits(int.from_bytes(a, "big"), 66)
 
     def dd(self, v: float, default: float) -> None:
         a = struct.pack("<d", v)
@@ -451,15 +459,11 @@ class BitWriter:
         if a == d:
             self.bits(0, 2)
         elif a[4:] == d[4:]:
-            self.bits(1, 2)
-            self.raw(a[0:4])
+            self.bits(1 << 32 | int.from_bytes(a[0:4], "big"), 34)
         elif a[6:] == d[6:]:
-            self.bits(2, 2)
-            self.raw(a[4:6])
-            self.raw(a[0:4])
+            self.bits(2 << 48 | int.from_bytes(a[4:6] + a[0:4], "big"), 50)
         else:
-            self.bits(3, 2)
-            self.raw(a)
+            self.bits(3 << 64 | int.from_bytes(a, "big"), 66)
 
     def mc(self, v: int, signed: bool = True) -> None:
         self.raw(mc_bytes(v, signed))
@@ -473,10 +477,9 @@ class BitWriter:
     def h(self, code: int, value: int, n: int | None = None) -> None:
         if n is None:
             n = (value.bit_length() + 7) // 8
-        self.bits(code, 4)
-        self.bits(n, 4)
-        if n:
-            self.raw(value.to_bytes(n, "big"))
+        if value.bit_length() > 8 * n or n > 15:
+            raise OverflowError("handle %X does not fit" % value)
+        self.bits((code << 4 | n) << 8 * n | value, 8 + 8 * n)
 
     def t(self, s: str) -> None:
         if isinstance(s, TextX):

@@ -63,52 +63,38 @@ def _longlen(out, v):
     out.append(r)
 
 
-def _insert(table, key, pos):
-    c = table.get(key)
-    if c is None:
-        table[key] = [pos]
-    else:
-        c.append(pos)
-        if len(c) > 64:
-            del c[:32]
-
-
 def _matches(data):
+    """Repeats of 5 bytes or more, each against the last place that began with the same 5 bytes. Where nothing repeats, the steps grow."""
     n = len(data)
     table = {}
     tokens = []
     i = 0
-    end = n - 3
+    end = n - 5
+    missed = 0
     while i <= end:
-        key = data[i:i + 3]
-        cands = table.get(key)
-        best_l = 0
-        best_d = 0
-        if cands is not None and i >= 4:
-            maxl = n - i
-            for a in reversed(cands[-12:]):
-                d = i - a
-                if d > 0x7FFF:
-                    break
-                ln = 3
-                while ln + 32 <= maxl and data[a + ln:a + ln + 32] == data[i + ln:i + ln + 32]:
-                    ln += 32
-                while ln < maxl and data[a + ln] == data[i + ln]:
-                    ln += 1
-                if ln > best_l and (d <= 0x4000 or ln >= 4):
-                    best_l = ln
-                    best_d = d
-                    if ln >= 0x100:
-                        break
-        _insert(table, key, i)
-        if best_l > 3 or best_l == 3 and best_d <= 0x400:
-            tokens.append((i, best_d, best_l))
-            stop = i + best_l
-            for j in range(i + 1, min(stop, end + 1)):
-                _insert(table, data[j:j + 3], j)
-            i = stop
-        else:
-            i += 1
+        key = data[i:i + 5]
+        a = table.get(key)
+        table[key] = i
+        if a is None or i < 4 or i - a > 0x7FFF:
+            missed += 1
+            i += 1 + (missed >> 4)
+            continue
+        missed = 0
+        ln = 5
+        while ln + 32 <= n - i and data[a + ln:a + ln + 32] == data[i + ln:i + ln + 32]:
+            ln += 32
+        while i + ln < n and data[a + ln] == data[i + ln]:
+            ln += 1
+        back = tokens[-1][0] + tokens[-1][2] if tokens else 4
+        d = i - a
+        while i > back and i > d and data[i - 1] == data[i - 1 - d]:
+            i -= 1
+            ln += 1
+        tokens.append((i, d, ln))
+        stop = i + ln
+        for j in range(i + 1, min(stop, i + 16, end + 1)):
+            table[data[j:j + 5]] = j
+        i = stop
     return tokens
 
 

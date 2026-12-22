@@ -1417,10 +1417,14 @@ def build(drawing, version: str = "", report: Report | None = None, precision: i
     return doc, w
 
 
-def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False, dwg_year: int = 0) -> Report:
-    """`dwg_year` is set when the DXF is only the way to a DWG file of that version."""
+def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False, dwg_year: int = 0, held: dict | None = None) -> Report:
+    """`dwg_year` is set when the DXF is only the way to a DWG file of that version; `held` then receives the entities that skip the text."""
     report = report or Report()
     doc, w = build(drawing, version, report, precision, dwg_year)
+    if held is not None:
+        from app.interchange import dwgplain
+
+        held.update(dwgplain.lift(doc))
     dest = os.path.realpath(os.path.expanduser(path))
     folder = os.path.dirname(dest) or "."
     os.makedirs(folder, exist_ok=True)

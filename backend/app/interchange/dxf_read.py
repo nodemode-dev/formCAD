@@ -1379,7 +1379,8 @@ def _load_ezdxf(path: str, recover: bool, report: Report):
         raise InterchangeError("Cannot open the file: %s" % err, "io")
 
 
-def read_file(path: str, recover: bool = False, report: Report | None = None):
+def read_file(path: str, recover: bool = False, report: Report | None = None, held: dict | None = None):
+    """`held` holds entities of a DWG that are not in the DXF made from it."""
     report = report or Report()
     src = os.path.realpath(os.path.expanduser(path))
     try:
@@ -1389,6 +1390,10 @@ def read_file(path: str, recover: bool = False, report: Report | None = None):
     if size > MAX_FILE:
         raise InterchangeError("The file is larger than the 512 MB limit.", "toolarge")
     doc, auditor = load_ezdxf(src, recover, report)
+    if held:
+        from app.interchange import dwgplain
+
+        dwgplain.put_back(doc, held)
     rd = Reader(doc, report, auditor)
     rd.folder = os.path.dirname(src)
     rd.path = src

@@ -8,7 +8,7 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, dwgread, dxfobjs
+from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
@@ -965,12 +965,15 @@ def _text_attrs(f: dict) -> dict:
     return out
 
 
-def to_dxf(path: str, out: str) -> dict:
+def to_dxf(path: str, out: str, held: dict | None = None) -> dict:
+    """`held` receives the entities that skip the text; the reader of the DXF puts them back."""
     info = dwgread.read(path)
     info["source_dir"] = os.path.dirname(os.path.abspath(path))
     try:
         doc, stats = build(info)
         dxfobjs.add_classes(doc, stats.pop("classes", ()))
+        if held is not None:
+            held.update(dwgplain.lift(doc))
         doc.saveas(out)
     except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])

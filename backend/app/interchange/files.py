@@ -4,6 +4,7 @@ import os
 from app.core import plaintext
 from app.interchange import dwg, dxfcommon, foreign, whatis
 from app.interchange.errors import InterchangeError, Report
+from app.interchange.steady import steady
 
 MODEL_EXT = (".step", ".stp", ".iges", ".igs")
 THREEDM_EXT = (".3dm",)
@@ -93,6 +94,7 @@ def model_drawing(path: str, kind: str, report: Report, target=None, options=Non
     return stepio.read_into(path, kind, report, target, options)
 
 
+@steady
 def read_any(path: str, recover: bool = False, report: Report | None = None, unit: str = "", target=None, options=None):
     report = report or Report()
     unit = str(unit or (options or {}).get("unit") or "")
@@ -108,9 +110,10 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
     if kind in (".dxf", ".dwt"):
         d, _ = dxf_read.read_file(full, recover, report)
     elif kind == ".dwg":
-        produced, work = dwg.dwg_to_dxf(full, report=report)
+        held: dict = {}
+        produced, work = dwg.dwg_to_dxf(full, report=report, held=held)
         try:
-            d, _ = dxf_read.read_file(produced, recover, report)
+            d, _ = dxf_read.read_file(produced, recover, report, held)
         finally:
             import shutil
 
@@ -143,6 +146,7 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
     return d, report, kind
 
 
+@steady
 def write_any(drawing, path: str, version: str = "", binary: bool = False, precision: int = 16, options=None, doc=None) -> Report:
     report = Report()
     kind = ext_of(path)
@@ -182,8 +186,10 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
 
         with tempfile.TemporaryDirectory(prefix="fcdwgw_") as tmp:
             mid = os.path.join(tmp, "tmp.dxf")
-            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=dwg.year_of(ver or "R2018"))
-            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018"):
+            year = dwg.year_of(ver or "R2018")
+            held = {} if year else None
+            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=year, held=held)
+            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held):
                 report.note(n)
         return report
     if kind in THREEDM_EXT:

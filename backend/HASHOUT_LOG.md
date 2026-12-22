@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## DWG opens and saves about four times faster · v0.73.0 (app/interchange/dwgread.py, dwgplain.py, steady.py, dwgcodec/)
+
+A DWG still passes through a DXF text on its way in and out, because many styles and objects only get their full form when that text is read. The plain entities (line, circle, arc, point, light polyline, ellipse, solid, trace, 3D face, without extended data, reactors, dictionary or group) come out of the round trip with the same records, so `dwgplain` takes them out before the text is written and puts them back in their old order after it is read. `held` carries them; without it the functions work as before, and an outside converter always gets the whole DXF.
+
+Other costs removed: the bit reader takes whole runs of bits instead of one at a time; the collector of unreachable objects rests while one drawing is read or written (`steady`), as it walked all new objects again and again; entities that share layer, colour, linetype and the rest share one encoded head; the compressor keeps one earlier place for each four bytes and takes longer steps where nothing repeats, for files about 5 % larger.
+
+Checked: over 52 drawings in two versions the records written are the same with and without `held`, apart from ezdxf's time stamps. 56 DWG files read before and after give the same drawings, apart from a default value (70, 0) now kept on 3D faces.
+
 ## Revit files · v0.73.0 (app/interchange/revit/)
 
 Worked out from the nine sample files. A Revit file is a compound file. Streams longer than 64896 bytes carry 353 check bytes after every 64896; without those every deflated block passes its own checksum. `Formats/Latest` describes every class of that version: name, parent, fields and their types. So `schema.py` reads the classes from the file and `decode.py` reads any element with them, and nothing about a class is fixed in code.
