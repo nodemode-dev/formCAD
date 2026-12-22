@@ -36,6 +36,13 @@ Living record of decisions and removed context for the interface, newest first. 
 **Fit from straight above** measured the box with the wrong side directions and cut the model off; it now takes them from the camera.
 
 **Menus.** Entries that named engine commands which did not exist now open what does the job: templates and samples open the start page and the demos, the save format sets the preference, the 3D mouse opens its settings. The entry for an update check is gone, because formCAD makes none.
+## Drawing tools, types, picked element and the sheet desk · v0.79.0 (p16/draw.ts, tools.ts, infer.ts, types-panel.ts, element-panel.ts, sheet-desk.ts, views-more.ts, sheets-panel.ts, model-panel.ts, stage.ts, register.ts, ui/dock-sets.ts, styles/p16.css)
+
+`draw.ts` is a list of tools: how many clicks, a hint, an optional preview, an optional height, and what to send. A new tool is one entry; the bar shows the entries of the current area. The preview replaces the rubber line, so a door shows its width on the wall and a stair its outline before anything is made.
+
+The Picked element panel changes one element; the Types panel changes all of a type. Wall profiles and roof edges are small SVG pictures that are edited in place and sent when the pointer is released.
+
+The sheet is an image with an SVG layer over it in paper millimetres. The engine says where every note, mark and callout lies (`map`) and which model point is under the pointer (`snap`), so the page holds no geometry of its own. Moving the pointer draws the plain position at once and the snapped one when the answer comes.
 
 ## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
 

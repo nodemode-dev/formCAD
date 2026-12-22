@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.building import model as M
-from app.building import placing, rooms, types, zones
+from app.building import moving, placing, rooms, types, zones
 from app.routers.building import edit, read
 
 router = APIRouter(tags=["building"])
@@ -70,6 +70,12 @@ def attach(doc_id: str, body: Body) -> dict:
     if v.get("detach"):
         return edit(doc_id, "BATTACH", lambda h, d: {"detached": placing.detach(h, list(v.get("elements") or []))})
     return edit(doc_id, "BATTACH", lambda h, d: placing.attach(h, list(v.get("elements") or []), str(v.get("target") or ""), str(v.get("end") or "top")))
+
+
+@router.post("/docs/{doc_id}/building/move")
+def move(doc_id: str, body: Body) -> dict:
+    v = _v(body)
+    return edit(doc_id, "BMOVE", lambda h, d: moving.move(h, list(v.get("elements") or []), v.get("dx", 0.0), v.get("dy", 0.0), bool(v.get("copy")), bool(v.get("stretch", True))))
 
 
 @router.post("/docs/{doc_id}/building/stair-opening")

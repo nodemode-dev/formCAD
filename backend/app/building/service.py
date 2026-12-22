@@ -50,7 +50,7 @@ def summary(h: dict) -> dict:
     for e in h["elements"].values():
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
     return {"storeys": h["storeys"], "grids": h["grids"], "elements": els, "counts": counts, "options": h["options"], "project": h.get("project"), "mappings": sorted((h.get("mappings") or {}).keys()), "visible": h.get("visible", True),
-            "types": types.summary(h), "zones": list((h.get("zones") or {}).values())}
+            "object_names": ",".join(sorted(h.get("objects") or {})), "types": types.summary(h), "zones": list((h.get("zones") or {}).values())}
 
 
 def props(h: dict, eid: str) -> dict:

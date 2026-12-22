@@ -4,10 +4,12 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
+import { FILLS, LEGENDS, viewSections } from './views-more';
 
+const PLANS = new Set(['plan', 'rcp', 'area']);
 const PDF: FileKind[] = [{ name: 'PDF sheet set', extensions: ['pdf'] }];
 const PAPERS: ReadonlyArray<readonly [string, string]> = [['A0', 'A0'], ['A1', 'A1'], ['A2', 'A2'], ['A3', 'A3'], ['ARCH D', 'ARCH D'], ['ANSI D', 'ANSI D']];
-const TYPE_LABEL: Record<string, string> = { plan: 'Plan', section: 'Section', elevation: 'Elevation', axon: '3D view', schedule: 'Schedule', drawlist: 'Drawing list' };
+const TYPE_LABEL: Record<string, string> = { plan: 'Plan', section: 'Section', elevation: 'Elevation', axon: '3D view', schedule: 'Schedule', drawlist: 'Drawing list', legend: 'Legend' };
 const FIELD_LABEL: Record<string, string> = { office: 'Office', client: 'Client', number: 'Project number', author: 'Drawn by', checker: 'Checked by', issue: 'Issue', status: 'Status' };
 
 function row(): HTMLElement {
@@ -58,7 +60,10 @@ export function sheetsPanel(): DockPanel {
 
       const vw = section('Views');
       const vlist = el('<div class="bim-list bim-views" role="list"></div>');
-      const vtype = selectCtl('Add a view', [['plan', 'Plan'], ['section', 'Section'], ['elevation', 'Elevation'], ['axon', '3D view'], ['schedule', 'Schedule'], ['drawlist', 'Drawing list']]);
+      const vtype = selectCtl('Add a view', [['plan', 'Plan'], ['rcp', 'Ceiling plan'], ['area', 'Area plan'], ['section', 'Section'], ['elevation', 'Elevation'], ['axon', '3D view'], ['schedule', 'Schedule'], ['legend', 'Legend'], ['drawlist', 'Drawing list']]);
+      const more = viewSections();
+      const vfill = selectCtl('Rooms coloured', FILLS.slice(1));
+      const vof = selectCtl('Legend of', LEGENDS);
       const vstorey = selectCtl('Storey', []);
       const vside = selectCtl('Looking from', [['south', 'South'], ['north', 'North'], ['east', 'East'], ['west', 'West']]);
       const vsched = selectCtl('Schedule of', [['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces']]);
@@ -69,7 +74,9 @@ export function sheetsPanel(): DockPanel {
       const vreno = selectCtl('Renovation', [['all', 'All, demolished dashed'], ['existing', 'Existing state'], ['proposed', 'Proposed state']]);
       const showFields = (): void => {
         const k = vtype.get();
-        setClass(vstorey.el, 'is-gone', k !== 'plan');
+        setClass(vstorey.el, 'is-gone', !PLANS.has(k));
+        setClass(vfill.el, 'is-gone', k !== 'area');
+        setClass(vof.el, 'is-gone', k !== 'legend');
         setClass(vside.el, 'is-gone', k !== 'elevation');
         setClass(vsched.el, 'is-gone', k !== 'schedule');
         setClass(vline.el, 'is-gone', k !== 'section');
@@ -78,7 +85,10 @@ export function sheetsPanel(): DockPanel {
       const addView = (): void => {
         const k = vtype.get();
         const b: Json = { type: k, scale: Number(vscale.get()), detail: vdetail.get(), renovation: vreno.get() };
-        if (k === 'plan') b.storey = vstorey.get();
+        if (PLANS.has(k)) { b.type = 'plan'; b.storey = vstorey.get(); }
+        if (k === 'rcp') { b.look = 'up'; b.cut = 1500; b.dims = false; }
+        if (k === 'area') { b.fill = vfill.get(); b.dims = false; }
+        if (k === 'legend') b.of = vof.get();
         if (k === 'elevation') b.side = vside.get();
         if (k === 'schedule') b.schedule = vsched.get();
         if (k === 'section') {
@@ -92,7 +102,8 @@ export function sheetsPanel(): DockPanel {
       };
       const rep = reportBox(2);
       const slot = el('<div class="bim-slot"></div>');
-      slot.append(vstorey.el, vside.el, vsched.el, vline.el);
+      slot.append(vstorey.el, vfill.el, vof.el, vside.el, vsched.el, vline.el);
+      slot.classList.add('is-tall');
       vw.body.append(vlist, vtype.el, slot, vscale.el, vdetail.el, vreno.el, buttons(button('Add view to this sheet', addView, 'primary')), rep.el);
       const renderViews = keyedList<Json>(vlist, () => {
         const r = row();
@@ -104,9 +115,11 @@ export function sheetsPanel(): DockPanel {
           if (a === 'place' && bim.sheet) void bim.sheetCall('POST', `sheets/${sid}/place`, { view: id });
           else if (a === 'off' && bim.sheet) void bim.sheetCall('POST', `sheets/${sid}/unplace`, { view: id });
           else if (a === 'del') void bim.sheetCall('DELETE', `views/${encodeURIComponent(id)}`);
+          else { more.pick(id); for (const x of vlist.children) setClass(x as HTMLElement, 'is-picked', x === r); }
         });
         return r;
       }, (r, v) => {
+        setClass(r, 'is-picked', v.id === more.picked());
         r.dataset.id = String(v.id);
         const on = ((bim.sheets?.sheets ?? []) as Json[]).find((s) => s.id === bim.sheet);
         const placed = !!on && (on.views as Json[]).some((p) => p.view === v.id);
@@ -158,12 +171,13 @@ export function sheetsPanel(): DockPanel {
       };
       pub.body.append(pfmt.el, buttons(button('Publish...', () => void publish(), 'primary')), prep.el);
 
-      body.append(set.root, sh.root, vw.root, tb.root, ov.root, pub.root);
+      body.append(set.root, sh.root, vw.root, ...more.roots, tb.root, ov.root, pub.root);
       let storeySig = '';
       const paint = (): void => {
         const s = bim.sheets;
         renderSheets((s?.sheets ?? []) as Json[]);
         renderViews((s?.views ?? []) as Json[]);
+        more.paint();
         const storeys = (bim.building?.storeys ?? []) as Json[];
         const sig = storeys.map((x) => `${x.id}|${x.name}`).join(',');
         if (sig !== storeySig) {

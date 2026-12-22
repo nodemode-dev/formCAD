@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import export, massing, objects, placing, rooms, service
+from app.building import export, massing, objects, placing, rooms, service, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -311,13 +311,19 @@ def snap_features(doc_id: str, storey: str = "") -> dict:
             if k in ("wall", "beam", "curtain") and e.get("start") and e.get("end"):
                 a, b = [float(v) for v in e["start"][:2]], [float(v) for v in e["end"][:2]]
                 pts += [{"at": a, "kind": "end", "id": e["id"]}, {"at": b, "kind": "end", "id": e["id"]}]
-                segs.append({"a": a, "b": b, "kind": k, "id": e["id"]})
-            elif k in ("slab", "space", "roof", "mass") and e.get("outline"):
+                line = walls.axis(e) if k == "wall" else [a, b]
+                segs += [{"a": list(p), "b": list(q), "kind": k, "id": e["id"], **({"t": e["thickness"]} if k == "wall" else {})} for p, q in zip(line, line[1:])]
+            elif k in ("slab", "space", "roof", "mass", "ceiling", "opening") and e.get("outline"):
                 ring = [[float(v) for v in p[:2]] for p in e["outline"]]
                 pts += [{"at": p, "kind": "corner", "id": e["id"]} for p in ring]
                 segs += [{"a": ring[i], "b": ring[(i + 1) % len(ring)], "kind": "edge", "id": e["id"]} for i in range(len(ring))]
             elif k == "column" and e.get("at"):
                 pts.append({"at": [float(v) for v in e["at"][:2]], "kind": "column", "id": e["id"]})
+            elif k == "stair":
+                from app.building import shapes
+
+                for ring, _z in shapes.stair_layout(e, 0.0)["treads"]:
+                    pts += [{"at": [float(p[0]), float(p[1])], "kind": "corner", "id": e["id"]} for p in ring[:4]]
             elif k == "railing" and e.get("path"):
                 path = [[float(v) for v in p[:2]] for p in e["path"]]
                 pts += [{"at": p, "kind": "end", "id": e["id"]} for p in path]

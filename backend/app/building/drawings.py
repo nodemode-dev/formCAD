@@ -590,6 +590,20 @@ def axon(h: dict, scale: float, opts: dict) -> list:
     return hide(items)
 
 
+def _bubble(c: list, label: str, sheet: str, scale: float, layer: str) -> list:
+    if not sheet:
+        return [{"k": "t", "L": layer, "e": "", "p": list(c), "s": label, "h": 3.0, "al": "mc"}]
+    return [{"k": "t", "L": layer, "e": "", "p": [c[0], c[1] + 1.9 * scale], "s": label, "h": 2.5, "al": "mc"}, {"k": "pl", "L": layer, "e": "", "pts": [[c[0] - 5.0 * scale, c[1]], [c[0] + 5.0 * scale, c[1]]]},
+            {"k": "t", "L": layer, "e": "", "p": [c[0], c[1] - 1.9 * scale], "s": sheet, "h": min(2.0, 9.5 / max(len(sheet), 1)), "al": "mc"}]
+
+
+def mark_spot(mk: dict, box: list, scale: float) -> list:
+    if mk.get("mark"):
+        return list(mk["mark"])
+    mid = [(mk["p0"][i] + mk["p1"][i]) / 2.0 for i in (0, 1)]
+    return [min(max(mid[0], box[0] - 60.0 * scale), box[2] + 60.0 * scale), min(max(mid[1], box[1] - 60.0 * scale), box[3] + 60.0 * scale)]
+
+
 def _marker(mk: dict, box: list, scale: float) -> list:
     out = []
     r = 5.0 * scale
@@ -602,16 +616,13 @@ def _marker(mk: dict, box: list, scale: float) -> list:
         for q, s in ((a, -1.0), (b, 1.0)):
             c = q + u * s * r
             out.append({"k": "c", "L": "A-SECT-MARK", "e": "", "c": c.tolist(), "r": r})
-            out.append({"k": "t", "L": "A-SECT-MARK", "e": "", "p": c.tolist(), "s": mk["label"], "h": 3.0, "al": "mc"})
+            out += _bubble(c.tolist(), mk["label"], mk.get("sheet", ""), scale, "A-SECT-MARK")
             tri = [(c + d * r * 2.1).tolist(), (c + d * r - u * r * 0.8).tolist(), (c + d * r + u * r * 0.8).tolist()]
             out.append({"k": "h", "L": "A-SECT-MARK", "e": "", "loops": [tri], "solid": True})
     else:
-        mid = (p0 + p1) / 2.0
-        cx = min(max(mid[0], box[0] - 60.0 * scale), box[2] + 60.0 * scale)
-        cy = min(max(mid[1], box[1] - 60.0 * scale), box[3] + 60.0 * scale)
-        c = np.array([cx, cy])
+        c = np.array(mark_spot(mk, box, scale))
         out.append({"k": "c", "L": "A-ELEV-MARK", "e": "", "c": c.tolist(), "r": r})
-        out.append({"k": "t", "L": "A-ELEV-MARK", "e": "", "p": c.tolist(), "s": mk["label"], "h": 3.0, "al": "mc"})
+        out += _bubble(c.tolist(), mk["label"], mk.get("sheet", ""), scale, "A-ELEV-MARK")
         tri = [(c + d * r * 2.1).tolist(), (c + d * r - u * r * 0.8).tolist(), (c + d * r + u * r * 0.8).tolist()]
         out.append({"k": "h", "L": "A-ELEV-MARK", "e": "", "loops": [tri], "solid": True})
     return out

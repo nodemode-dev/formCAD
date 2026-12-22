@@ -4,6 +4,8 @@ import { setDockArea } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
+import { draws } from './draw';
+import { desk } from './sheet-desk';
 import type { ModelLayer } from './model-layer';
 import { reviewView } from './review-view';
 import { AREAS, bim, type Json } from './store';
@@ -48,6 +50,7 @@ class BimStage {
     this.sheetBox = el('<div class="bim-sheet is-off" aria-label="Sheet preview"><img class="bim-sheet-img" alt=""><span class="bim-sheet-note"></span></div>');
     this.sheetImg = q<HTMLImageElement>(this.sheetBox, 'img');
     this.sheetNote = q(this.sheetBox, '.bim-sheet-note');
+    desk.mount(this.sheetBox, this.sheetImg);
     stage.appendChild(this.sheetBox);
     reviewView.mount(stage);
     this.stat = q(root, '.bim-stat');
@@ -71,9 +74,10 @@ class BimStage {
     this.storeySel = q<HTMLSelectElement>(root, '.bim-storey');
     this.storeySel.addEventListener('change', () => bim.setView({ storey: this.storeySel.value }));
     const host = q(root, '.bim-tools');
-    for (const [id, label] of TOOLS) {
+    for (const [id, label, area] of [...TOOLS.map(([i, l]) => [i, l, 'model'] as const), ...draws().map((d) => [d.id, d.label, d.area] as const)]) {
       const b = el<HTMLButtonElement>('<button class="bim-tab bim-tool" type="button"></button>');
       b.dataset.tool = id;
+      b.dataset.area = area;
       setText(b, t(label));
       b.addEventListener('click', () => tools.set(id));
       host.appendChild(b);
@@ -143,13 +147,15 @@ class BimStage {
     if (!bim.sheet || !sh) {
       this.sheetKey = '';
       setText(this.sheetNote, t('No sheets yet. Make the sheet set in the Sheets panel.'));
+      void desk.load('');
       setClass(this.sheetImg, 'is-off', true);
       return;
     }
-    const key = `${bim.docId}|${bim.sheet}|${sh.building}|${JSON.stringify([sh.views, sh.sheets, sh.rules, sh.titles])}`;
+    const key = `${bim.docId}|${bim.sheet}|${sh.building}|${JSON.stringify([sh.views, sh.sheets, sh.rules, sh.titles, sh.templates, sh.keynotes])}`;
     if (key === this.sheetKey) return;
     this.sheetKey = key;
     const seq = ++this.sheetSeq;
+    void desk.load(bim.sheet);
     try {
       const data = await buffer(docUrl(bim.docId, `sheets/sheets/${encodeURIComponent(bim.sheet)}/preview.svg`));
       if (seq !== this.sheetSeq || !data) return;
@@ -189,11 +195,13 @@ class BimStage {
     if (!root) return;
     for (const [id, b] of this.tabBtns) { setClass(b, 'is-on', id === bim.area); b.setAttribute('aria-selected', String(id === bim.area)); }
     root.dataset.area = bim.area;
-    setClass(q(root, '.bim-modelbar'), 'is-off', bim.area !== 'model');
+    const hasTools = bim.area === 'model' || draws().some((d) => d.area === bim.area);
+    setClass(q(root, '.bim-modelbar'), 'is-off', !hasTools);
+    for (const b of this.toolBtns.values()) setClass(b, 'is-gone', b.dataset.area !== bim.area);
     this.vp?.setTopInset(this.open ? q(root, '.bim-head').offsetHeight + q(root, '.bim-modelbar').offsetHeight : 0);
     const start = q(root, '.bim-start');
-    setClass(start, 'is-off', bim.area !== 'model' || !this.empty());
-    setText(start, tools.tool === 'wall' ? t('Click where the wall starts, then where it ends. Press Enter to finish.') : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
+    setClass(start, 'is-off', !tools.tool && (bim.area !== 'model' || !this.empty()));
+    setText(start, tools.tool ? t(tools.hint()) : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
     setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
     const paper = this.open && (bim.area === 'review' || bim.area === 'takeoff');
     if (paper !== !reviewView.box.classList.contains('is-off')) { reviewView.show(paper); void reviewView.sync(); }

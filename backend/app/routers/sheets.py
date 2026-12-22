@@ -91,7 +91,7 @@ def read(doc_id: str, fn):
 
 
 def summary(S: dict) -> dict:
-    return {"views": sorted(S["views"].values(), key=lambda v: int(v["id"][1:]) if v["id"][1:].isdigit() else 0), "sheets": S["sheets"], "rules": S["rules"], "titles": S["titles"],
+    return {"views": sorted(S["views"].values(), key=lambda v: int(v["id"][1:]) if v["id"][1:].isdigit() else 0), "sheets": S["sheets"], "rules": S["rules"], "titles": S["titles"], "templates": list(S["templates"].values()), "keynotes": S["keynotes"],
             "types": list(SH.TYPES), "scales": list(SH.SCALES), "details": list(SH.DETAILS), "renovation": list(D.RENOVATION), "sides": list(SH.SIDES), "schedules": list(D.SCHEDULES), "fields": list(SH.TITLE_FIELDS)}
 
 
@@ -132,7 +132,7 @@ def remove_sheet(doc_id: str, sid: str) -> dict:
 
 @router.post("/docs/{doc_id}/sheets/sheets/{sid}/place")
 def place(doc_id: str, sid: str, body: PlaceBody) -> dict:
-    return edit(doc_id, "BSHEET", lambda h, S: SH.place(S, sid, body.view, body.at))
+    return edit(doc_id, "BSHEET", lambda h, S: SH.anchor(h, S, SH.place(S, sid, body.view, body.at)))
 
 
 @router.post("/docs/{doc_id}/sheets/sheets/{sid}/unplace")

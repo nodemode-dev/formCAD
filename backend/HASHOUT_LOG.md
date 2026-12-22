@@ -127,6 +127,16 @@ A cut whose depth ends within two millionths of a parallel face of the body ends
 
 A hatch of concrete at 1:50 was 234,000 strokes and took five of the six seconds of a plan; its scale is now 0.3.
 
+## Notes on views that follow the model · v0.79.0 (app/building/annotate.py, sheets.py, drawings.py, app/routers/sheetnotes.py, app/automation/views/bim.py)
+
+A note never stores where it was clicked but what it was clicked on: two wall faces (their crossing), a face and a distance from the nearer end, a door jamb, a corner of an outline, a roof ridge, a grid crossing, a storey. `annotate.spot` finds that place again each time the view is drawn. If the element is gone the last known place is drawn in red on `A-ANNO-LOST` instead of dropping the note.
+
+A placement on a sheet keeps the point of the view that sits at its corner (`o`). Before, a view was pushed along the paper when a note made it larger. Callouts are ordinary views with `parent` and `crop`; a template's fields win over the view's own when it is drawn, so changing the template needs no rewrite of views.
+
+Drawn views are cached by the building's signature and the settings that matter, so moving a note does not draw the building again.
+
+DWG publishing uses the built-in writer; it was opened again with 295 entities on the sheet that was tried.
+
 ## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)
 
 `foreign.EXT` is the one list; the file browser's kinds are taken from it. `whatis` drops the formats that open now, and a Parasolid, SAB or SketchUp file with a wrong ending is told which ending to use. The agent tools for opening and exporting name the new types.

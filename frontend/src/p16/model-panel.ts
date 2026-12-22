@@ -7,12 +7,13 @@ import { currentCamera, type FlyKey, play, record } from './flythrough';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { tools } from './tools';
+import { fillTypes, KINDS as TYPED } from './types-panel';
 import { docUrl, req, text } from '../u8/net';
 import type { FileKind } from '../ui/file-dialogs';
 
 const VIDEO: FileKind[] = [{ name: 'Video', extensions: ['mp4', 'webm'] }];
 
-const KIND_LABEL: Record<string, string> = { wall: 'Walls', slab: 'Slabs', roof: 'Roofs', column: 'Columns', beam: 'Beams', stair: 'Stairs', railing: 'Railings', curtain: 'Curtain walls', door: 'Doors', window: 'Windows', space: 'Spaces', mass: 'Masses', object: 'Objects', freeform: 'Freeform' };
+const KIND_LABEL: Record<string, string> = { wall: 'Walls', slab: 'Slabs', roof: 'Roofs', column: 'Columns', beam: 'Beams', stair: 'Stairs', railing: 'Railings', curtain: 'Curtain walls', door: 'Doors', window: 'Windows', space: 'Spaces', mass: 'Masses', object: 'Objects', freeform: 'Freeform', ceiling: 'Ceilings', dormer: 'Dormers', opening: 'Openings', connection: 'Connections', rebar: 'Reinforcement' };
 
 function pts(text: string): number[][] {
   return text.split(';').map((p) => p.split(',').map((v) => Number(v.trim()))).filter((p) => p.length >= 2 && p.every((v) => Number.isFinite(v)));
@@ -27,10 +28,36 @@ export function modelPanel(): DockPanel {
       const thick = numberCtl('Wall thickness (mm)', 200, () => { tools.options.thickness = thick.get() ?? 200; });
       const ext = checkCtl('External walls', true, () => { tools.options.external = ext.get(); });
       const obj = selectCtl('Object', [['table', 'Table'], ['cabinet', 'Cabinet'], ['bed', 'Bed']], () => { tools.options.object = obj.get(); });
-      const roof = selectCtl('Roof shape', [['hip', 'Hipped'], ['single', 'Single slope'], ['flat', 'Flat']], () => { tools.options.roof = roof.get(); });
+      const turn = numberCtl('Object rotation (degrees)', 0, () => { tools.options.rotation = turn.get() ?? 0; });
+      const roof = selectCtl('Roof shape', [['hip', 'Hipped'], ['gable', 'Gabled'], ['single', 'Single slope'], ['flat', 'Flat']], () => { tools.options.roof = roof.get(); });
+      const slope = numberCtl('Roof slope (degrees)', 30, () => { tools.options.slope = slope.get() ?? 30; });
+      const roofAt = selectCtl('Eaves at', [['top', 'Top of the storey'], ['floor', 'Floor of the storey']], () => { tools.options.roofAt = roofAt.get(); });
+      const through = selectCtl('Opening goes through', [['slab', 'The slab'], ['roof', 'The roof'], ['ceiling', 'The ceiling'], ['shaft', 'Every floor above']], () => { tools.options.through = through.get(); });
+      const form = selectCtl('Wall opening shape', [['rect', 'Rectangular'], ['arch', 'Arched'], ['round', 'Round']], () => { tools.options.form = form.get(); });
+      const sShape = selectCtl('Stair shape', [['straight', 'Straight'], ['l', 'Quarter turn'], ['u', 'Half turn'], ['winder', 'Quarter turn with winders'], ['uwinder', 'Half turn with winders'], ['spiral', 'Spiral']], () => { tools.options.stairShape = sShape.get(); });
+      const sTurn = selectCtl('Turn', [['left', 'Left'], ['right', 'Right']], () => { tools.options.stairTurn = sTurn.get(); });
       const spaceName = textField('Space name', 'Room', (v) => { tools.options.name = v; });
       const tip = note(t('Pick a tool in the stage bar, click in the view on the active storey, Enter or Finish to close an outline.'));
-      tl.body.append(tip.el, thick.el, ext.el, roof.el, spaceName.el, obj.el);
+      const dkind = selectCtl('Draw with the type of', TYPED);
+      const dtype = selectCtl('Type', [['', 'No type']], () => { tools.options.types = { ...(tools.options.types as Json), [dkind.get()]: dtype.get() }; });
+      const paintType = (): void => { fillTypes(dtype.input as HTMLSelectElement, dkind.get(), 'No type'); dtype.set(String((tools.options.types as Json)[dkind.get()] ?? '')); };
+      dkind.input.addEventListener('change', paintType);
+      const kindOf: Record<string, string> = { arcwall: 'wall', stairrail: 'railing' };
+      tools.onChange(() => { const k = kindOf[tools.tool] ?? tools.tool; if (TYPED.some(([x]) => x === k)) dkind.set(k); paintType(); });
+      bim.onChange(paintType);
+      let libDoc = '';
+      bim.onChange(() => {
+        const sig = `${bim.docId}|${bim.building?.object_names ?? ''}`;
+        if (!bim.docId || sig === libDoc) return;
+        libDoc = sig;
+        void req<Json>('GET', docUrl(bim.docId, 'building/objects')).then((r) => {
+          const sel = obj.input as HTMLSelectElement;
+          const keep = sel.value;
+          sel.replaceChildren(...((r.objects ?? []) as Json[]).map((o) => new Option(t(String(o.label ?? o.name)), String(o.name))));
+          sel.value = keep;
+        }).catch(() => undefined);
+      });
+      tl.body.append(tip.el, dkind.el, dtype.el, thick.el, ext.el, roof.el, slope.el, roofAt.el, sShape.el, sTurn.el, through.el, form.el, spaceName.el, obj.el, turn.el);
 
       const st = section('Storeys');
       const slist = el('<div class="bim-list bim-storeys" role="list"></div>');

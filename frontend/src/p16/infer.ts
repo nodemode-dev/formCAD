@@ -7,7 +7,7 @@ export interface Guide { a: Vec3; b: Vec3; kind: GuideKind }
 export interface Inferred { p: Vec3; guides: Guide[]; label: string; snap: string }
 
 type P2 = [number, number];
-interface Seg { a: P2; b: P2; kind: string }
+interface Seg { a: P2; b: P2; kind: string; t?: number }
 
 const ANGLE = (3 * Math.PI) / 180;
 const SNAP_WORDS: Record<string, string> = { end: 'endpoint', corner: 'corner', column: 'column', grid: 'grid crossing', mid: 'midpoint', guide: 'guide', element: 'element corner', on: 'on edge', track: 'tracking' };
@@ -52,7 +52,7 @@ class Inference {
     if (!r) return;
     const o = this.org;
     this.points = ((r.points ?? []) as Json[]).map((q) => ({ at: [Number(q.at[0]) - o[0], Number(q.at[1]) - o[1]] as P2, kind: String(q.kind) }));
-    this.segs = ((r.segments ?? []) as Json[]).map((s) => ({ a: [Number(s.a[0]) - o[0], Number(s.a[1]) - o[1]] as P2, b: [Number(s.b[0]) - o[0], Number(s.b[1]) - o[1]] as P2, kind: String(s.kind) }));
+    this.segs = ((r.segments ?? []) as Json[]).map((s) => ({ a: [Number(s.a[0]) - o[0], Number(s.a[1]) - o[1]] as P2, b: [Number(s.b[0]) - o[0], Number(s.b[1]) - o[1]] as P2, kind: String(s.kind), t: s.t ? Number(s.t) : undefined }));
   }
 
   addGuide(a: Vec3, b: Vec3): void { this.guides.push({ a: [a[0], a[1]], b: [b[0], b[1]], kind: 'guide' }); }
@@ -145,6 +145,12 @@ class Inference {
     }
     if (this.lock) label = `${label}${label ? ' · ' : ''}${this.lock} locked`;
     return { p: v(p), guides, label, snap };
+  }
+
+  wallAt(p: Vec3): { a: number[]; b: number[]; t: number } | null {
+    let best: Seg | null = null, bd = 1000;
+    for (const s of this.segs) if (s.t) { const n = nearestOn([p[0], p[1]], s); if (n.d < bd) { bd = n.d; best = s; } }
+    return best ? { a: best.a, b: best.b, t: best.t ?? 200 } : null;
   }
 
   guideLines(z: number): Guide[] { return this.guides.map((s) => ({ a: [s.a[0], s.a[1], z], b: [s.b[0], s.b[1], z], kind: 'snap' as GuideKind })); }

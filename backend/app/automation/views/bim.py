@@ -171,7 +171,26 @@ def tools() -> list:
             return _result(local.json_of("PUT", base + "/rules", body={"rules": list(vals.get("rules") or [])}))
         if what == "titles":
             return _result(local.json_of("PUT", base + "/titles", body=vals))
-        raise OpError("what is list, make_set, view, sheet, place, rules or titles.")
+        view = base + "/views/%s" % str(vals.pop("view", "") or "")
+        if what == "view_edit":
+            return _result(local.json_of("PATCH", view, body=vals))
+        if what == "snap":
+            return _result(local.json_of("POST", view + "/snap", body=vals))
+        if what == "note":
+            nid = str(vals.pop("note", "") or "")
+            return _result(local.json_of("PATCH" if nid else "POST", view + "/notes" + ("/" + nid if nid else ""), body=vals))
+        if what == "note_remove":
+            return _result(local.json_of("DELETE", view + "/notes/%s" % str(vals.get("note") or "")))
+        if what == "tag_all":
+            return _result(local.json_of("POST", view + "/tags", body=vals))
+        if what == "callout":
+            return _result(local.json_of("POST", view + "/callout", body=vals))
+        if what == "template":
+            tid = str(vals.pop("template", "") or "")
+            return _result(local.json_of("PATCH" if tid else "POST", base + "/templates" + ("/" + tid if tid else ""), body=vals))
+        if what == "keynotes":
+            return _result(local.json_of("PUT", base + "/keynotes", body=vals))
+        raise OpError("what is list, make_set, view, sheet, place, rules, titles, view_edit, snap, note, note_remove, tag_all, callout, template or keynotes.")
 
     def t_coord(a):
         doc = _doc(a)
@@ -553,8 +572,8 @@ def tools() -> list:
         ("building_export", "Write the building model as IFC through the BIM worker: schema IFC4 (default), IFC2X3 or IFC4X3; mvd reference or design; mapping names a saved exchange mapping. The path must be in a granted folder. Returns {path, elements, openings, counts, mvd}.",
          _obj({"path": {"type": "string"}, "schema": {"type": "string", "enum": ["IFC4", "IFC2X3", "IFC4X3"]}, "mvd": {"type": "string", "enum": ["reference", "design"]}, "mapping": {"type": "string"}, "document": DOC}, ["path"]),
          _ann("Export the building as IFC", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bexport),
-        ("sheets_edit", "The building's drawing set. what 'list' returns views and sheets; 'make_set' (values {paper, replace}) makes plans, a section, elevations, schedules and a drawing list laid out on sheets; 'view' adds a view (values {type plan|section|elevation|axon|schedule|drawlist, storey, p0, p1, depth, side, schedule, scale, detail, renovation}); 'sheet' adds a sheet ({name, number, paper}); 'place' puts a view on a sheet ({sheet, view, at}); 'rules' sets graphic overrides ([{kind, status, external, material, color, lineweight, pattern, hide}]); 'titles' sets title block fields. Views are drawn from the current model every time, so they never go stale.",
-         _obj({"what": {"type": "string", "enum": ["list", "make_set", "view", "sheet", "place", "rules", "titles"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
+        ("sheets_edit", "The building's drawing set. what 'list' returns views and sheets; 'make_set' (values {paper, replace}) makes plans, a section, elevations, schedules and a drawing list laid out on sheets; 'view' adds a view (values {type plan|section|elevation|axon|schedule|drawlist, storey, p0, p1, depth, side, schedule, scale, detail, renovation}); 'sheet' adds a sheet ({name, number, paper}); 'place' puts a view on a sheet ({sheet, view, at}); 'rules' sets graphic overrides ([{kind, status, external, material, color, lineweight, pattern, hide}]); 'titles' sets title block fields. A plan also takes look 'up' (ceiling plan), fill room|department|occupancy|floor|zone (area plan), hide [kinds], tags, marks, crop [x0,y0,x1,y1], template; type 'legend' takes of (wall, door, window, keynote, room, zone and so on). The rest take view: 'view_edit' ({view, ...fields, p0 and p1 move a section}); 'snap' ({view, p, tol}) returns a point of the model with a ref that follows it; 'note' ({view, note to change one, type dim {refs [two or more from snap], at} | row {p0, p1} dimensions every wall face crossed | angle | text {s, to ref, p} | tag {e, what mark|type|name|keynote|fire|size|area, p} | level | line}); 'note_remove' ({view, note}); 'tag_all' ({view, kind, what}); 'callout' ({view, crop, scale}); 'template' ({name, fields}); 'keynotes' ({rows {code: text}, replace}). Views are drawn from the current model every time, so they never go stale.",
+         _obj({"what": {"type": "string", "enum": ["list", "make_set", "view", "sheet", "place", "rules", "titles", "view_edit", "snap", "note", "note_remove", "tag_all", "callout", "template", "keynotes"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Edit the drawing set", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_sheets),
         ("sheets_publish", "Publish sheets: format pdf writes one PDF with every sheet at path; dxf or dwg write one file per sheet into the folder at path. sheets limits it to some sheet numbers. The path must be in a granted folder.",
          _obj({"format": {"type": "string", "enum": ["pdf", "dxf", "dwg"]}, "path": {"type": "string"}, "sheets": {"type": "array", "items": {"type": "string"}}, "document": DOC}, ["path"]),
