@@ -6,12 +6,13 @@ exit 0 when the engine answers /api/health, 1 when it does not, 2 on bad usage.
 """
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 
-DEFAULT_ENGINE_PORT = 8290
+DEFAULT_ENGINE_PORT = int(os.environ.get("FORMCAD_PORT") or os.environ.get("FORMCAD_BACKEND_PORT") or 8290)
 DEFAULT_FRONTEND_PORT = 5290
 POLL_SECONDS = 1.0
 REQUEST_TIMEOUT = 3.0

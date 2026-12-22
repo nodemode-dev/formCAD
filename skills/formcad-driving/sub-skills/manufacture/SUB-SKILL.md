@@ -14,7 +14,7 @@ Commands run through `formcad_execute` as `{"command": id, "args": {...}}` when 
 3. `camfeatures` without `list` adds the tools and operations; `features` takes ids such as `["H1"]` for some of them. Read `notes`: a countersink is found but gets no operation, and a tapped hole gets its core hole only.
 4. Give every operation its feeds, from the person: `camop` with `op` O1 and `feeds` `{"rpm": 3000, "vf_cut": 300, "vf_plunge": 100}` (revolutions and mm a minute). `vc` and `fz` work in place of `rpm` and `vf_cut`. Without them generation fails and says so.
 5. `formcad_cam_start` with `setup`, then `formcad_job_status` until `finished`. Every row of `results` must say ok.
-6. `camtime` for the time. `camexport` with `setup`, `post` and `out`, a path in a granted folder that ends in `.nc`, `.ngc`, `.gcode`, `.tap`, `.txt`, `.cnc` or `.gc`. Another ending is refused, also `.mpf` and `.h`: write `.nc`, name it, and let the person rename it.
+6. `camtime` for the time. `camexport` with `setup`, `post` and `out`, a path in a granted folder that ends in `.nc`, `.ngc`, `.gcode`, `.tap`, `.txt`, `.cnc`, `.gc`, `.mpf`, `.spf` or `.h`. Another ending is refused.
 
 Posts: `linuxcnc`, `linuxcnc_5axis`, `lathe_linuxcnc`, `millturn_linuxcnc`, `grbl`, `fanuc`, `haas`, `mach3`, `sinumerik`, `conversational` and three `cut_` posts for laser, plasma and waterjet. `sinumerik` and `conversational` write drilling cycles. No post was run on a machine: say so with every program you hand over.
 

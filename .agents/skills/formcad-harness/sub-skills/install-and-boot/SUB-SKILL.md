@@ -33,7 +33,7 @@ Windows uses the `.bat` twins: `formCAD_oc_install.bat`, `formCAD.bat`, `build_a
 | `./formCAD desktop dev` | The Tauri shell with the engine as a sidecar. |
 | `./formCAD mcp` | The MCP server on stdio (see the formcad-driving pack). |
 
-After booting, `python3 skills/formcad-harness/scripts/health_probe.py --wait 30` waits for `GET /api/health`. The probe always asks 8290 and 5290 and does not read `FORMCAD_PORT`: for an engine on another port add `--engine-port PORT`. When the doctor says 8290 is in use, a pass on 8290 is another engine's answer and proves nothing about yours. A busy port is reported by the doctor as a warning; choose another with `FORMCAD_PORT` and `FORMCAD_BACKEND_PORT` instead of killing the owner of the port.
+After booting, `python3 skills/formcad-harness/scripts/health_probe.py --wait 30` waits for `GET /api/health`. The probe asks the port in `FORMCAD_PORT` or `FORMCAD_BACKEND_PORT`, else 8290, and 5290 for the interface; `--engine-port PORT` names another. When the doctor says 8290 is in use, a pass on 8290 is another engine's answer and proves nothing about yours. A busy port is reported by the doctor as a warning; choose another with `FORMCAD_PORT` and `FORMCAD_BACKEND_PORT` instead of killing the owner of the port.
 
 ## Data folder and trust
 

@@ -5,7 +5,7 @@ from app.cam import gen, model, post, store, toolpath as T
 from app.cam.limits import CamError
 from app.core import outputs
 
-ALLOWED = (".nc", ".ngc", ".gcode", ".tap", ".txt", ".cnc", ".gc")
+ALLOWED = (".nc", ".ngc", ".gcode", ".tap", ".txt", ".cnc", ".gc", ".mpf", ".spf", ".h")
 
 
 def items_for(doc, setup=None, ops=None) -> list:

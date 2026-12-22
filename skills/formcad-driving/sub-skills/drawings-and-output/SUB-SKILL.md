@@ -9,7 +9,7 @@ Verified recipe: `formcad_open_document` a granted `.fcad` part or assembly (the
 
 ## Annotating a view
 
-`viewbase` returns a `handle` (a number) and a `name` (V1). These commands take the handle as `view`; the name fails. All of them follow the model.
+`viewbase` returns a `handle` (a number) and a `name` (V1). These commands take either as `view`. All of them follow the model.
 
 - `drawdetail` `view`: center marks, hole callouts and the driving dimensions of the sketches, in one step. `callouts` false or `dimensions` false leaves a part out. A sketch without dimensions gives none.
 - `holecallouts` `view`: one text per kind of hole, such as "3x ⌀6.60 THRU, CBORE ⌀11.00 x 6.80 DEEP".

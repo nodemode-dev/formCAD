@@ -40,9 +40,12 @@ def views(d, space=None) -> list:
 
 
 def need(d, handle):
-    e = d.ents.get(int(handle)) if handle not in (None, "", 0) else None
+    text = str(handle if handle is not None else "").strip()
+    e = d.ents.get(int(text)) if text.isascii() and text.isdigit() else None
+    if e is None and text:
+        e = next((v for v in d.ents.values() if v.kind == "drawview" and v.name.casefold() == text.casefold()), None)
     if e is None or provider_for(e) is None:
-        raise ViewError("Handle %s is not a drawing view." % handle)
+        raise ViewError("There is no drawing view %s." % (text or "without a name"))
     return e
 
 

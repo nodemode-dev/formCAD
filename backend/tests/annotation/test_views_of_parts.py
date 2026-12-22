@@ -35,7 +35,7 @@ def test_a_hole_table_of_an_assembly_reads_countersinks_and_threads_and_leaves_o
     plate = drilled(docs(), ({"kind": "countersink", "size": "M6", "end": "through"}, "10,10"), ({"kind": "tapped", "size": "M8", "depth": 15, "thread_depth": 12}, "40,10"))
     plate.save(str(tmp_path / "plate.fcad"))
     top = assembly(engine, (tmp_path / "plate.fcad", (0, 0, 0)), (tmp_path / "plate.fcad", (0, 0, -50)))
-    top.command("holetable", view=view(top, "top")["handle"], point=[250, 250])
+    top.command("holetable", view=view(top, "top")["name"], point=[250, 250])
     sizes = [row[-1]["text"] for row in top.only("table")["cells"][2:]]
     assert len(sizes) == 2
     assert any("6.60" in s and "CSK" in s and "12.40" in s for s in sizes)
