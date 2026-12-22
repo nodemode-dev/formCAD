@@ -10,7 +10,7 @@ formCAD is a Tauri 2 desktop CAD app: vanilla TypeScript and Vite interface in `
 4. No emoji anywhere; no U+2014 em dash in markdown (use the interpunct); near-zero comments, decisions go to the HASHOUT logs in the same turn.
 5. Versions are `v*.*.*` with dots, bumped together at every version site by hand.
 6. The engine owns all geometry and commands; the interface renders engine state and dispatches. Features land as registered modules.
-7. Clean room: formCAD is written from functional specs only. Never open, fetch, quote or copy the source of any CAD product, and never name one in code, identifiers, comments or UI except file-format names and the README's "instead of" line.
+7. Clean room: formCAD is written from functional specs only. Never open, fetch, quote or copy the source of any CAD product, and never name one in code, identifiers, comments or UI except file-format names, the README's "instead of" line, its "Opens files of" list and its trademark line.
 8. Licenses: permissive anywhere; MPL unedited; LGPL only as separate, replaceable, unpatched libraries; GPL and AGPL never in a distributed build. Every new dependency gets a `NOTICE.md` row first.
 9. No code from formcompiler or formportal (GPL-3.0-only); formCAD meets their data contracts only.
 10. Tests are added when the owner asks; until then write `TEST_PLAN.md`. A change in behaviour updates its tests in the same pull request, and every test follows the five rules in `docs/TESTING.md`.

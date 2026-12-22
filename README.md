@@ -85,7 +85,19 @@
   </tr>
 </table>
 
-**Files of other programs** come over as far as they can be read: solids from SolidWorks, Parasolid and SAT, meshes from SketchUp and Revit, graphs from Grasshopper. Manual chapter 4 lists what is left out.
+**Opens files of**
+
+- **AutoCAD** (`.dwg`, `.dxf`): drawings with layers, blocks, dimensions, hatches, layouts and 3D solids, and saves them again. Tested with 61 DWG files of the formats 2000 to 2018.
+- **SolidWorks** (`.sldprt`, `.sldasm`, `.slddrw`): parts as solids with their configurations, assemblies with every part in its place, the lines of drawing sheets. Tested with 43 files, from the older file form and from versions 2017 to 2019.
+- **Revit** (`.rvt`, `.rfa`, `.rte`): levels, project information and the 3D elements as meshes, on one layer per category. Tested with nine projects of versions 2022 and 2024.
+  <!-- 0.82.0: the fuller Revit support (grids, walls, doors, types, parameters, rooms, views, sheets) goes into the line above. -->
+- **SketchUp** (`.skp`): groups, components, layers, colours, loose lines and texts, as meshes in true size. Tested with 12 models of versions 6 to 21.
+- **Rhino** (`.3dm`): curves, surfaces, solids, meshes, subdivision objects, blocks, texts and page windows; curves, surfaces, solids and meshes are saved again. Tested with 22 files of versions 5 to 9.
+- **Grasshopper** (`.gh`, `.ghx`): the definition as a graph with its wires and values; components without an equal stay as placeholders, scripts are never run. Tested with 29 definitions.
+- **Parasolid** (`.x_t`, `.x_b`) and **ACIS** (`.sat`, `.sab`): solids and sheet bodies. Tested with the solids inside the SolidWorks files above and with one SAT file; saving is Parasolid text only.
+  <!-- 0.82.0: the JT line goes here, with what comes over and the versions tested. -->
+
+Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapter 4 says for each format what is left out.
 
 **Work together.** Several people edit one drawing, part or project at the same time over a server of your own, with presence, holds, undo of your own changes, offline work and history. Manual chapter 27 says how; it has been tested on one computer so far, not between computers.
 
@@ -131,7 +143,7 @@ FormCAD collects nothing about you and has no account, no telemetry and no updat
 - **Services you turn on yourself:** the Assistant's language model, the AI visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print server. Each is off until you name it or tick it.
 - **A team server you join** receives the documents you share on it. It runs on a computer of yours; there is no hosted one.
 
-Nothing else is sent. The engine listens on 127.0.0.1 only. The one exception is a team server: it opens its own port on the address you give when you press Start hosting.
+**Report or Review** and **Send a review** send nothing: they open a new issue on GitHub in your browser with the text you saw, and you send it there or not. Nothing else is sent. The engine listens on 127.0.0.1 only. The one exception is a team server: it opens its own port on the address you give when you press Start hosting.
 
 ## Download
 
@@ -205,3 +217,5 @@ Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 FormCAD is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md) (the ledger) and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (the full licence texts, shipped with the app).
 
 <sub>Screenshot content: a bracket and a node graph made for this README, plus a sample NURBS surface from `fixtures/`.</sub>
+
+<sub>AutoCAD, DWG, DXF, Revit, SOLIDWORKS, ACIS, SAT, SketchUp, Rhinoceros, Grasshopper, Parasolid and JT are trademarks or registered trademarks of their owners in the United States and/or other countries: Autodesk (AutoCAD, DWG, DXF, Revit), Dassault Systemes SolidWorks (SOLIDWORKS), Spatial (ACIS, SAT), Trimble (SketchUp), Robert McNeel & Associates (Rhinoceros, Grasshopper), Siemens (Parasolid, JT). FormCAD is not affiliated with or endorsed by any of them; the names describe file formats and compatibility only.</sub>
