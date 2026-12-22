@@ -1,5 +1,8 @@
 import re
+import sqlite3
+import struct
 import threading
+import zipfile
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -13,8 +16,9 @@ from app.vault.store import Vault
 MAX_OBJECT = 64 * 1024 * 1024
 MAX_PUSH = 64 * 1024 * 1024
 MAX_ASK = 200000
-DOC = re.compile(r"^D-[0-9a-f]{8}$")
-HEX = re.compile(r"^[0-9a-f]{64}$")
+MAX_NAMES = 16 * 1024 * 1024
+DOC = re.compile(r"^D-[0-9a-f]{8}\Z")
+HEX = re.compile(r"^[0-9a-f]{64}\Z")
 KINDS = ("member", "chunk", "chunks", "recipe")
 OBJECT_LIMIT = "One stored piece is larger than the team server accepts."
 
@@ -172,7 +176,9 @@ def mount(app: FastAPI, folder: Path, member, writer) -> None:
         try:
             return fn()
         except VaultError as err:
-            raise HTTPException(err.status if 400 <= err.status < 500 else 500, err.message)
+            raise HTTPException(err.status if 400 <= err.status < 500 else 409, err.message)
+        except (KeyError, ValueError, TypeError, AttributeError, IndexError, RecursionError, struct.error, zipfile.BadZipFile, sqlite3.IntegrityError):
+            raise bad("The stored content is not in the expected form.", 409)
 
     @app.get("/vault/docs")
     def docs(who: dict = Depends(member)) -> dict:
@@ -194,7 +200,7 @@ def mount(app: FastAPI, folder: Path, member, writer) -> None:
 
     @app.post("/vault/trees")
     async def trees(request: Request, who: dict = Depends(member)) -> dict:
-        names = await json_of(request, MAX_PUSH)
+        names = await json_of(request, MAX_NAMES)
         if type(names) is not list or len(names) > 20000:
             raise bad("Give a list of names.")
         v = vault()
@@ -207,7 +213,7 @@ def mount(app: FastAPI, folder: Path, member, writer) -> None:
 
     @app.post("/vault/have")
     async def have(request: Request, who: dict = Depends(member)) -> dict:
-        names = await json_of(request, MAX_PUSH)
+        names = await json_of(request, MAX_NAMES)
         if type(names) is not list or len(names) > MAX_ASK:
             raise bad("Give a list of names.")
         v = vault()

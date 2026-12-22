@@ -6,7 +6,7 @@ import threading
 import zlib
 
 from app.vault import cdc
-from app.vault.base import CHUNK_FROM, FORMAT, INLINE, VaultError, digest, hexed, now
+from app.vault.base import CHUNK_FROM, FORMAT, INLINE, MAX_MEMBER, VaultError, digest, hexed, now
 
 SCHEMA = [
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -177,11 +177,20 @@ class Vault:
     def get_member(self, conn, mode: int, h: bytes) -> bytes:
         if mode == 0:
             return self.get(conn, h)
-        listing = json.loads(self.get(conn, h))
-        data = b"".join(self.get(conn, bytes.fromhex(x)) for x in listing["chunks"])
-        if len(data) != listing["size"]:
+        try:
+            listing = json.loads(self.get(conn, h))
+            size, names = int(listing["size"]), [bytes.fromhex(x) for x in listing["chunks"]]
+        except (ValueError, KeyError, TypeError, RecursionError):
+            raise VaultError("The list of chunks %s is not in the expected form." % h.hex()[:12], 500)
+        parts, total = [], 0
+        for x in names:
+            parts.append(self.get(conn, x))
+            total += len(parts[-1])
+            if total > size or total > MAX_MEMBER:
+                raise VaultError("A chunked member is longer than recorded.", 500)
+        if total != size:
             raise VaultError("A chunked member is shorter than recorded.", 500)
-        return data
+        return b"".join(parts)
 
     def put_tree(self, conn, entries: list) -> bytes:
         rows = sorted(entries, key=lambda e: e[0])

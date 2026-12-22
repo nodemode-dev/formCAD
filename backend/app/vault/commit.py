@@ -199,9 +199,12 @@ def container_of(v: Vault, c, h: bytes) -> tuple:
         if digest(data) != want:
             raise VaultError("The stored container of version %s fails its hash check." % h.hex()[:12], 500)
         return data, True
-    members = {}
+    members, total = {}, 0
     for name, mode, child in v.tree(c, bytes(row["root"])):
         members[name] = b"" if mode == 2 else v.get_member(c, mode, child)
+        total += len(members[name])
+        if total > MAX_UNPACKED:
+            raise VaultError("Version %s holds more than the vault can unpack." % h.hex()[:12], 409)
     recipe = json.loads(v.get(c, bytes(row["recipe"])))
     data = M.rebuild(members, recipe)
     return data, digest(data) == want

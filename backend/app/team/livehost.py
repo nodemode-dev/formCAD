@@ -38,6 +38,9 @@ MAX_PEERS = 64
 MAX_MEMBERS = 500
 MAX_HOLDS = 2000
 MAX_QUEUE = 4000
+MAX_WAITING = 64 * 1024 * 1024
+VIEWER_PEERS = 48
+VIEWER_MEMBERS = 400
 MAX_VERSIONS = 1000
 KEEP_TAIL = 4000
 KEEP_BYTES = 32 * 1024 * 1024
@@ -47,9 +50,9 @@ GRACE = 8.0
 RATE = 600
 NAME = re.compile(r"^[^\x00-\x1f\x7f/\\<>:\"|?*]{1,80}$")
 USER = re.compile(r"^[^\W_][\w .'-]{0,59}$")
-CID = re.compile(r"^[0-9a-f]{16,40}$")
+CID = re.compile(r"^[0-9a-f]{16,40}\Z")
 DOC_ID = re.compile(r"^[0-9a-f]{12}$")
-BLOB = re.compile(r"^(?:parts/([0-9a-f]{24})\.brep|meshes/([0-9a-f]{24})\.fmesh|sim/([0-9a-f]{24})\.npz|files/([0-9a-f]{64})\.bin)$")
+BLOB = re.compile(r"^(?:parts/([0-9a-f]{24})\.brep|meshes/([0-9a-f]{24})\.fmesh|sim/([0-9a-f]{24})\.npz|files/([0-9a-f]{64})\.bin)\Z")
 HOLD = re.compile(r"^[eth]/[^\x00-\x1f]{1,250}$")
 
 
@@ -108,7 +111,8 @@ class Peer:
     def send(self, text: str) -> None:
         if self.dead:
             return
-        if len(self.queue) > MAX_QUEUE:
+        waiting = len(self.queue)
+        if waiting > MAX_QUEUE or waiting > 64 and len(text) > 4096 and sum(map(len, self.queue.copy())) > MAX_WAITING:
             self.dead = True
         self.queue.append(text)
         self.loop.call_soon_threadsafe(self.ready.set)
@@ -129,10 +133,13 @@ class LiveDoc:
         self.holds: dict = dict(meta.get("holds") or {})
         self.left: dict = {}
         self.snap = None
+        self.sum = (-1, "")
         self.since_checkpoint = 0
 
     @classmethod
     def create(cls, folder: Path, name: str, kind: str, data: dict, who: str) -> "LiveDoc":
+        if type(data) is not dict or O.too_deep(data):
+            raise HTTPException(400, "The drawing could not be shared: it is not in the expected form.")
         d = shared.build(data)
         folder.mkdir(parents=True)
         meta = {"id": folder.name, "name": name, "kind": kind, "by": who, "created": time.time(), "origin": shared.origin_of(d), "seats": {}, "versions": [], "holds": {}}
@@ -203,13 +210,15 @@ class LiveDoc:
             for row in self.index[since:until]:
                 yield json.loads(fh.read(row[2]))
 
-    def seat(self, cid: str, uid: str) -> dict:
+    def seat(self, cid: str, uid: str, role: str = "editor") -> dict:
         seats = self.meta["seats"]
         got = seats.get(cid)
         if got is not None and got["uid"] == uid:
             return got
         if got is not None:
             raise Refused("cid", "This copy of the drawing belongs to another person; join again.")
+        if role != "editor":
+            return {"uid": uid, "slot": shared.MAX_SLOT, "seq": 0}
         used = {s["slot"] for s in seats.values()}
         slot = next((n for n in range(shared.MAX_SLOT) if n not in used), None)
         if slot is None:
@@ -225,9 +234,10 @@ class LiveDoc:
 
     def accept(self, peer: Peer, msg: dict) -> None:
         seq = msg.get("seq")
-        if type(seq) is not int or not 0 < seq < 1 << 40:
-            raise Refused("form", "A change has no proper number.")
         try:
+            if type(seq) is not int or not 0 < seq < 1 << 40:
+                seq = 0
+                raise Refused("form", "A change has no proper number.")
             row, touched = self._accept(peer, msg, seq)
         except Refused as err:
             peer.send(json.dumps({"t": "no", "seq": seq, "why": err.why, "message": err.message, "by": err.by}))
@@ -257,9 +267,9 @@ class LiveDoc:
                     got = hold_of(atom, others)
                     if got is not None and not O.derived(d, atom):
                         raise Refused("held", "%s is editing that right now." % got["name"], got["name"])
-            for name in msg.get("blobs") or []:
-                if type(name) is not str or not BLOB.match(name):
-                    raise Refused("form", "A change names stored content in the wrong form.")
+            named = msg.get("blobs") or []
+            if type(named) is not list or any(type(n) is not str or not BLOB.match(n) for n in named):
+                raise Refused("form", "A change names stored content in the wrong form.")
             rec = Tx("")
             d.recorder = rec
             try:
@@ -369,7 +379,9 @@ class LiveDoc:
         with self.lock:
             if len(self.peers) >= MAX_PEERS:
                 raise Refused("full", "Too many people have this drawing open.")
-            seat = self.seat(peer.cid, peer.uid)
+            if peer.role != "editor" and sum(1 for p in self.peers.values() if p.role != "editor") >= VIEWER_PEERS:
+                raise Refused("full", "Too many viewers have this drawing open.")
+            seat = self.seat(peer.cid, peer.uid, peer.role)
             old = self.peers.pop(peer.cid, None)
             if old is not None:
                 old.dead = old.replaced = True
@@ -499,7 +511,7 @@ class LiveProject:
 
     def _adopt(self, path: Path) -> None:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if not data.get("elements") and not data.get("review"):
+        if type(data) is not dict or not data.get("elements") and not data.get("review"):
             return
         from app.bim import store as B
         from app.building import model as M
@@ -529,7 +541,7 @@ class LiveProject:
     def save_members(self) -> None:
         write_atomic(self.folder / "members.json", json.dumps(self.members).encode("utf-8"))
 
-    def join(self, name: str, uid: str, key: str) -> dict:
+    def join(self, name: str, uid: str, key: str, most: int = MAX_MEMBERS) -> dict:
         if not USER.match(name):
             raise HTTPException(400, "A user name is 1 to 60 letters, digits, spaces, dots, dashes or apostrophes, and starts with a letter or digit.")
         with self.lock:
@@ -541,7 +553,7 @@ class LiveProject:
                     self.save_members()
                 return {"uid": uid, "key": key, "name": name, "color": m["color"], "index": m["index"]}
             self._free_name(name, "")
-            if len(self.members) >= MAX_MEMBERS:
+            if len(self.members) >= most:
                 raise HTTPException(409, "The project has the most members it can.")
             uid, key = secrets.token_hex(6), secrets.token_urlsafe(24)
             index = len(self.members) + 1
@@ -677,7 +689,7 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
         body = await json_of(request, MAX_SMALL)
         if type(body) is not dict or type(body.get("user")) is not str:
             raise HTTPException(400, "Give a user name.")
-        got = project.join(body["user"].strip(), str(body.get("uid") or ""), str(body.get("key") or ""))
+        got = project.join(body["user"].strip(), str(body.get("uid") or ""), str(body.get("key") or ""), MAX_MEMBERS if who == "editor" else VIEWER_MEMBERS)
         return {**got, "role": who, "proto": PROTO}
 
     @app.get("/live/docs")
@@ -728,7 +740,7 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
         doc = project.doc(doc_id)
         try:
             with doc.lock:
-                return {"slot": doc.seat(cid, who["uid"])["slot"], "origin": doc.meta["origin"]}
+                return {"slot": doc.seat(cid, who["uid"], who["role"])["slot"], "origin": doc.meta["origin"]}
         except Refused as err:
             raise HTTPException(409, err.message)
 
@@ -813,7 +825,10 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
         peer = None
         writer_task = None
         try:
-            hello = parse(await asyncio.wait_for(ws.receive_text(), 15))
+            try:
+                hello = parse(await asyncio.wait_for(ws.receive_text(), 15))
+            except (ValueError, KeyError, RecursionError):
+                hello = None
             if type(hello) is not dict or hello.get("t") != "hello" or type(hello.get("cid")) is not str or not CID.match(hello["cid"]):
                 await ws.close(4400, "Say hello first.")
                 return
@@ -829,7 +844,11 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
                 return
             left, clock = RATE, time.monotonic()
             while not peer.dead:
-                raw = await ws.receive_text()
+                try:
+                    raw = await ws.receive_text()
+                except KeyError:
+                    await ws.close(4400, "Send text.")
+                    return
                 now = time.monotonic()
                 left = min(RATE, left + (now - clock) * RATE)
                 clock = now
@@ -877,7 +896,9 @@ def _check(doc: LiveDoc, peer: Peer, msg: dict) -> None:
     with doc.lock:
         if msg.get("rev") != doc.rev:
             return
-        same = msg.get("sum") == shared.digest(doc.drawing)
+        if doc.sum[0] != doc.rev:
+            doc.sum = (doc.rev, shared.digest(doc.drawing))
+        same = msg.get("sum") == doc.sum[1]
     peer.send(json.dumps({"t": "checked", "rev": msg["rev"], "same": same}))
 
 

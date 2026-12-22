@@ -67,6 +67,8 @@ def main() -> int:
         folder = Path(str(config.data_dir())) / "team"
     folder.mkdir(parents=True, exist_ok=True)
     own = os.environ.get("FORMCAD_TEAM_TOKEN")
+    if own and any(t and len(t) < 16 for t in (own, os.environ.get("FORMCAD_TEAM_VIEWER_TOKEN", ""))):
+        p.error("a token given in the environment has at least 16 characters")
     both = {"editor": own, "viewer": os.environ.get("FORMCAD_TEAM_VIEWER_TOKEN", "")} if own else tokens(a.project, a.new_tokens)
     extra, scheme = {}, "http"
     if a.host not in ("127.0.0.1", "::1") and not a.plain:

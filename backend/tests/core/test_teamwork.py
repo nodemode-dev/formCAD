@@ -11,6 +11,8 @@ import pytest
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
+from app.team import shared
+
 BACKEND = Path(__file__).resolve().parents[2]
 
 
@@ -121,6 +123,22 @@ def test_a_viewer_a_held_object_and_a_broken_message_change_nothing(team, doc):
         while True:
             ben.ws.recv(timeout=8)
     assert httpx.get(team["url"] + "/live/docs", headers={"Authorization": "Bearer nothing"}).status_code == 401
+
+
+def test_a_viewer_leaves_every_place_to_the_editors_and_a_change_too_deep_to_store_is_refused(team, doc, monkeypatch):
+    monkeypatch.setattr(shared, "MAX_SLOT", 3)
+    doc.command("line", points=[[0, 0], [30, 40]])
+    share(doc, team, "places")
+    viewer = Other(team, doc, "Vera", "viewer_token")
+    for _ in range(6):
+        assert httpx.post(viewer.url + "/live/docs/%s/seat" % viewer.remote, params={"cid": os.urandom(12).hex()}, headers=viewer.headers).status_code == 200
+    ben = Other(team, doc)
+    ben.change(["a", 900000001, {"kind": "circle", "center": [1.0, 2.0, 0.0], "radius": 3.0}])
+    deep = 1
+    for _ in range(500):
+        deep = [deep]
+    assert "nested" in ben.refused(["h", "ZZ", ["+", {"v": deep}]])
+    until(lambda: doc.kinds() == {"line": 1, "circle": 1})
 
 
 def test_a_file_closed_while_others_work_catches_up_and_a_named_version_comes_back(team, docs, engine, tmp_path):

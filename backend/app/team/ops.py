@@ -11,6 +11,7 @@ from app.team import shared
 
 MAX_OPS = 400000
 MAX_HANDLE = 1 << 48
+MAX_NEST = 100
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,63}$")
 MAX_NAME = 512
 FORBIDDEN_FIELDS = frozenset(("handle", "kind"))
@@ -444,9 +445,20 @@ def _row(row) -> None:
         raise OpsError("An object has no proper owner or layer.")
 
 
+def too_deep(value, limit: int = MAX_NEST) -> bool:
+    level = [value]
+    for _ in range(limit):
+        level = [c for x in level for c in (x.values() if type(x) is dict else x) if type(c) is dict or type(c) is list]
+        if not level:
+            return False
+    return True
+
+
 def check(ops) -> None:
     if type(ops) is not list or len(ops) > MAX_OPS:
         raise OpsError("A change holds a list of at most %d operations." % MAX_OPS)
+    if too_deep(ops):
+        raise OpsError("A change holds values nested more than %d deep." % MAX_NEST)
     bad = OpsError("An operation is not in the expected form.")
     for op in ops:
         if type(op) is not list or not op:

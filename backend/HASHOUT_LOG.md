@@ -79,6 +79,19 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
 
 **Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+## The team server under attack, plain refusals, a clean exit · v0.81.0 (app/team/livehost.py, ops.py, vaulthost.py, server.py, app/vault/store.py, commit.py, app/core/refusals.py, formcad_engine.py)
+
+**Viewers take no place.** Every copy of a shared drawing had one of 1,000 places, which sets its range of handles and ids. A viewer never makes anything, so all viewers now share the place above the last one and nothing is stored for them. Before, one viewer could ask for all places and nobody could open the drawing again. A viewer who joins again as an editor gets a real place through the welcome message, which could always change it. Viewers also stop at 48 of the 64 connections and 400 of the 500 names.
+
+**Depth.** `ops.too_deep` refuses values nested more than 100 deep. A value of depth 900 was accepted, written to the log and then could fail when the log was read on a shorter or longer stack, which would have locked the drawing for good.
+
+**Sums.** The sum of the whole drawing is kept per revision; a viewer asking for it in a loop held the drawing's lock. A connection that does not read is closed when 64 MB wait for it, not only after 4,000 messages.
+
+**Vault.** Lists of chunks and containers pushed by an editor are checked for form and total size while they are put together; a listing that names one chunk many times would have filled the memory.
+
+**Refusals.** `core/refusals.py` turns the engine's own errors that a route did not catch into 400 or 409 with their text. Python's own errors stay server errors, so faults are still seen.
+
+**Exit.** Command line runs ended with a segmentation fault about once in 80 times on a busy machine, after the work was done: threads of native libraries were still running while Python took itself down. `leave` runs the exit handlers and ends the process at once.
 
 ## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)
 

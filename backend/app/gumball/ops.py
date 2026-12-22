@@ -164,6 +164,8 @@ def transform_solid(doc, body, aff, copy_flag: bool):
 
 
 def check_op(op: dict) -> None:
+    if not isinstance(op, dict):
+        raise OpError("Say what to do: move, rotate or scale.")
     kind = str(op.get("type", op.get("op", ""))).lower()
     if kind == "scale":
         for key in ("factor",):

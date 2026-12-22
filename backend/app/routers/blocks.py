@@ -1,7 +1,7 @@
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.doc import attribs, battman, blockdefs, dataextract, purge
 from app.doc.entities import Insert
@@ -13,7 +13,7 @@ router = APIRouter(tags=["blocks"])
 class DefineBody(BaseModel):
     name: str
     handles: list[int]
-    base: list[float] = [0.0, 0.0, 0.0]
+    base: list[float] = Field(default=[0.0, 0.0, 0.0], min_length=2, max_length=3)
     description: str = ""
     annotative: bool = False
     explodable: bool = True
