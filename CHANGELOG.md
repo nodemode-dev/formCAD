@@ -2,6 +2,41 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.74.0 · 2026-12-22
+
+Sheet sets, drawing standards, PDF pages as real geometry, and a working clipboard.
+
+Added
+
+- Sheet sets. Collect the layouts of many drawings in one set, group them, put them in order and number them. A sheet list in a drawing and the texts of the title blocks follow the set.
+- Publish a whole sheet set, or the sheets you pick, to one PDF with a clickable index, bookmarks and sheet numbers. Package it as a zip with every outside drawing, image and PDF the sheets need.
+- Import a PDF page as drawing objects: lines, circles, arcs, curves, fills, text and the PDF's layers, at the scale you state.
+- Snap to the lines of an attached PDF: ends, middles, centres, perpendicular and tangent points.
+- Attach TIFF and BMP pictures, fax-packed scans among them.
+- Linetypes with words and shapes inside, such as a gas line, show them on screen and in plots, and keep them in DXF and DWG. Seven more come with FormCAD.
+- Drawing standards. Check a drawing against the layers, linetypes and styles of your office, fix one difference or all of them, and take the fix back with Undo. Check a folder of drawings from the window or the command line.
+- Cut, Copy and Paste of drawing objects, also into another drawing, with Copy with Base Point, Paste as Block and Paste to Original Coordinates.
+- Draw order: bring objects to the front, send them to the back, above or under others, and hatches to the back.
+- Isolate or hide objects, select similar objects, and add another like the selected one.
+- Delete Duplicate Objects removes copies that lie on each other and merges overlapping lines and arcs.
+- Scale, justify and number texts, and join single-line texts into one multiline text.
+
+Improved
+
+- Sketches with thousands of constrained objects stay quick to change, and a dimension that does not fit is refused in under two seconds.
+- Dragging a corner of a large constrained sketch is about ten to thirty times faster.
+- Auto-constrain takes up to 1,000 objects instead of 200.
+
+Fixed
+
+- Ctrl+C, Ctrl+X and Ctrl+V did nothing in a drawing.
+- Menu entries for draw order, isolation, duplicates, area, tolerance, block description and annotative objects called commands that did not exist.
+- Interlaced PNG pictures plot.
+- Text used only by the second or a later drawing of a published PDF no longer has missing letters.
+- Drawings published without being open show their outside drawings.
+- Dash patterns that begin and end with a dash start in the right place in plots.
+- The field that counts blocks no longer always says 0.
+
 ## 0.73.0 · 2026-12-22
 
 FormCAD opens SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and DWG files open and save about four times faster.
