@@ -1,3 +1,4 @@
+import { live } from '../live/store';
 import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
@@ -6,6 +7,7 @@ import { toast } from '../ui/toast';
 import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { compareSection, searchSection } from './review-search';
+import { addSet, away, chooseCopy, sendable, sendSet } from './review-file';
 import { toolButtons } from './review-tools';
 import { ropts } from './review-view';
 import { bim, type Json } from './store';
@@ -38,20 +40,27 @@ export function reviewPanel(): DockPanel {
         e.preventDefault();
         void req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/review/sets/${encodeURIComponent(bim.rset)}/find?label=${encodeURIComponent(goto.get())}`).then((p) => bim.setPage(bim.rset, Number(p.n))).catch((err) => toast(text(err), 'error'));
       });
-      st.body.append(slist, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then((p) => { if (p) void bim.reviewCall('POST', 'sets', { path: p }); }), 'primary')), page.el, goto.el);
+      st.body.append(slist, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then((p) => { if (p) void addSet(p); }), 'primary')), page.el, goto.el);
       const renderSets = keyedList<Json>(slist, () => {
-        const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><button class="bim-mini" type="button" data-a="del"></button></span></div>');
+        const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><button class="bim-mini" type="button" data-a="send"></button><button class="bim-mini" type="button" data-a="own"></button><button class="bim-mini" type="button" data-a="del"></button></span></div>');
         setText(q(r, '[data-a="del"]'), t('Remove'));
+        setText(q(r, '[data-a="send"]'), t('Send to the others'));
+        setText(q(r, '[data-a="own"]'), t('Choose my copy...'));
         r.addEventListener('click', (e) => {
           const id = r.dataset.id ?? '';
-          if ((e.target as Element).closest('[data-a="del"]')) void bim.reviewCall('DELETE', `sets/${encodeURIComponent(id)}`);
+          const s = ((bim.review?.sets ?? []) as Json[]).find((x) => x.id === id);
+          if (s && (e.target as Element).closest('[data-a="send"]')) void sendSet(s);
+          else if (s && (e.target as Element).closest('[data-a="own"]')) chooseCopy(s);
+          else if ((e.target as Element).closest('[data-a="del"]')) void bim.reviewCall('DELETE', `sets/${encodeURIComponent(id)}`);
           else bim.setPage(id, 1);
         });
         return r;
       }, (r, s) => {
         r.dataset.id = String(s.id);
         setText(q(r, '.bim-name'), String(s.name));
-        setText(q(r, '.bim-meta'), `${String(s.kind).toUpperCase()} · ${(s.pages as Json[]).length} ${t('sheets')}`);
+        setText(q(r, '.bim-meta'), `${String(s.kind).toUpperCase()} · ${(s.pages as Json[]).length} ${t('sheets')}${away(s) ? ` · ${t('not on this computer')}` : ''}`);
+        setClass(q(r, '[data-a="send"]'), 'is-gone', !sendable(s));
+        setClass(q(r, '[data-a="own"]'), 'is-gone', !away(s));
         setClass(r, 'is-on', s.id === bim.rset);
       }, (s) => String(s.id));
 
@@ -257,6 +266,7 @@ export function reviewPanel(): DockPanel {
         usual(); paintTools(); paintPunch(); paintVoice(); paintPicked();
       };
       bim.onChange(paint);
+      live.on((what) => { if (what === 'state') bim.emit(); });
       paint();
       return { show: paint };
     },

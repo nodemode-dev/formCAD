@@ -14,7 +14,7 @@ def _pdf(path: str):
 
 def index_set(R: dict, sid: str) -> dict:
     st = S.get_set(R, sid)
-    path = st["path"]
+    path = S.file_of(R, sid)
     labels, toc = {}, {}
     if P.kind_of(path) == "pdf":
         pdf = _pdf(path)
@@ -67,7 +67,7 @@ def search(R: dict, query: str, sets: list | None = None) -> list:
         raise S.ReviewError("Search for at least two characters.")
     hits = []
     for st in R["sets"].values():
-        if sets and st["id"] not in sets:
+        if sets and st["id"] not in sets or not S.here(st):
             continue
         for pg in st["pages"]:
             if len(hits) >= 500:
@@ -184,9 +184,9 @@ def annotate_pdf(R: dict, sid: str, target: str) -> dict:
     from app.review import appearance
 
     st = S.get_set(R, sid)
-    if P.kind_of(st["path"]) != "pdf":
+    if st["kind"] != "pdf":
         raise S.ReviewError("Only a PDF set can take its markups back as PDF annotations.")
-    reader = PdfReader(st["path"])
+    reader = PdfReader(S.file_of(R, sid))
     writer = PdfWriter()
     writer.append(reader)
     colours = {"red": (1, 0, 0), "blue": (0, 0, 1), "green": (0, 0.6, 0), "orange": (1, 0.5, 0), "amber": (1, 0.6, 0), "black": (0, 0, 0), "yellow": (1, 0.9, 0)}

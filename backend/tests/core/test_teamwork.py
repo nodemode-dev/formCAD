@@ -1,3 +1,4 @@
+import gzip
 import json
 import os
 import socket
@@ -102,6 +103,29 @@ def test_undo_takes_back_your_own_change_and_never_someone_elses(team, doc):
     answer = doc.engine.raw("POST", doc.url("/undo"), json={"steps": 1})
     assert answer.status_code == 409 and "Ben" in answer.text
     assert doc.kinds() == {"line": 1, "circle": 2}
+
+
+def test_a_colleague_gets_the_plans_i_send_and_never_the_place_of_a_file_on_my_computer(team, doc, tmp_path):
+    from pypdf import PdfWriter
+
+    def plans(n: int) -> Path:
+        w = PdfWriter()
+        for _ in range(n):
+            w.add_blank_page(842, 595)
+        w.write(tmp_path / ("plans%d.pdf" % n))
+        return tmp_path / ("plans%d.pdf" % n)
+
+    doc.post("/review/sets", {"path": str(plans(2))})
+    share(doc, team, "house")
+    ben = Other(team, doc)
+    sid = doc.post("/review/sets", {"path": str(plans(3))})["result"]["id"]
+    assert "plans3.pdf" in json.dumps(ben.wait("b"))
+    whole = httpx.get(ben.url + "/live/docs/%s/snapshot" % ben.remote, headers=ben.headers).content
+    told = gzip.decompress(whole).decode("utf-8")
+    assert "plans2.pdf" in told and str(tmp_path) not in told + json.dumps(ben.seen)
+    sent_as = doc.post("/review/sets/%s/send" % sid)["result"]["sha"]
+    got = httpx.get(ben.url + "/live/blobs/files/%s.bin" % sent_as, headers=ben.headers)
+    assert got.content == plans(3).read_bytes()
 
 
 def test_a_viewer_a_held_object_and_a_broken_message_change_nothing(team, doc):

@@ -133,11 +133,33 @@ def digest(d) -> str:
     return out.hexdigest()
 
 
-def snapshot(d) -> dict:
+def _bare(name: str, p, at: tuple = ()):
+    if p[0] in ("+", "="):
+        return [p[0], _strip_own(name, p[1], at)]
+    if p[0] == "{":
+        return ["{", {k: _bare(name, q, at + (k,)) for k, q in p[1].items() if not own_path(name, at + (k,))}]
+    return p
+
+
+def outward(text: str) -> str:
+    """The operations as they leave this computer: places of files on it are left out."""
+    if not any('["h","%s"' % n in text for n in OWN_PATHS):
+        return text
+    return dumps([["h", o[1], _bare(o[1], o[2])] if o[0] == "h" and o[1] in OWN_PATHS else o for o in json.loads(text)])
+
+
+def forget_paths(d) -> None:
+    for name in OWN_PATHS:
+        if name in d.header:
+            d.header[name] = _strip_own(name, d.header[name])
+
+
+def snapshot(d, paths: bool = True) -> dict:
     loc = locals_of(d)
+    part = header if paths else plain_header
     return {
         "metric": d.metric,
-        "header": {k: v for k, v in ((n, header(n, x)) for n, x in d.header.items()) if v is not MISSING},
+        "header": {k: v for k, v in ((n, part(n, x)) for n, x in d.header.items()) if v is not MISSING},
         "tables": {n: [record(n, r) for k, r in t._items.items() if not loc.record(n, k)] for n, t in d.tables.items() if n not in OWN_TABLES},
         "spaces": [s for s in d.spaces.keys() if not loc.space(s)],
         "entities": [e.as_row() for e in d.ordered_entities() if not loc.space(e.owner)],

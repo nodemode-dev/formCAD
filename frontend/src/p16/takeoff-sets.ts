@@ -4,6 +4,7 @@ import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
 import { button, buttons, checkCtl, keyedList, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { addSet } from './review-file';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
 import { bim, type Json } from './store';
@@ -65,7 +66,7 @@ export function setsPart(): Part {
   const step = (d: number): void => { const ps = (bim.reviewSet()?.pages ?? []) as Json[]; const i = ps.findIndex((p) => p.n === bim.rpage) + d; if (ps[i]) bim.setPage(bim.rset, Number(ps[i].n)); };
   s.body.append(set.el, page.el, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then(async (p) => {
     if (!p) return;
-    const r = await bim.reviewCall<Json>('POST', 'sets', { path: p });
+    const r = await addSet(p);
     if (r) { await bim.refresh(); bim.setPage(String((r.result as Json).id), 1); }
   }), 'primary'), button('Previous sheet', () => step(-1)), button('Next sheet', () => step(1))),
   buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })), bar.el, rep.el);

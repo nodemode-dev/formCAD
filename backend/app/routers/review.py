@@ -157,7 +157,7 @@ def read(doc_id: str, fn):
 def _page_path(doc_id: str, sid: str, n: int) -> str:
     def run(R, d):
         S.page_of(R, sid, n)
-        return S.get_set(R, sid)["path"]
+        return S.file_of(R, sid)
 
     return read(doc_id, run)
 
@@ -173,7 +173,7 @@ def calc(doc_id: str, fn):
 @router.get("/docs/{doc_id}/review")
 def summary(doc_id: str) -> dict:
     def run(R, d):
-        sets = [R["sets"][sid] for sid in R["order"] if sid in R["sets"]]
+        sets = [{**s, "here": S.here(s), "file": S.file_name(s)} for s in (R["sets"][sid] for sid in R["order"] if sid in R["sets"])]
         return {"rev": d.rev, "sets": sets, "marks": R["marks"], "punch": R["punch"], "voice": R["voice"], "takeoff": T.table(R), "assemblies": R["assemblies"],
                 "stamps": list(S.STAMPS), "marks_kinds": list(S.MARKS), "punch_status": list(S.PUNCH_STATUS), "mark_status": list(S.MARK_STATUS), "priorities": list(S.PRIORITY),
                 "punch_views": R.get("punch_views") or {}, "binders": R.get("binders") or []}
@@ -208,6 +208,40 @@ def relink_set(doc_id: str, sid: str, body: SetBody) -> dict:
     return edit(doc_id, "REVIEWSET", run, undoable=False)
 
 
+def _team(doc_id: str, fn):
+    from app.team.wire import TeamError
+
+    try:
+        return fn(_doc(doc_id))
+    except TeamError as err:
+        raise HTTPException(err.status, str(err))
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/send")
+def send_set(doc_id: str, sid: str) -> dict:
+    from app.team import setfiles
+
+    path = read(doc_id, lambda R, d: S.file_of(R, sid))
+    sent = _team(doc_id, lambda doc: setfiles.send(doc, path))
+
+    def run(R, d):
+        S.get_set(R, sid).update(sent=sent, file=os.path.basename(path)[:200])
+        return {"id": sid, **sent}
+
+    return edit(doc_id, "REVIEWSET", run, undoable=False)
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/fetch")
+def fetch_set(doc_id: str, sid: str) -> dict:
+    from app.team import setfiles
+
+    s = read(doc_id, lambda R, d: dict(S.get_set(R, sid)))
+    if S.here(s):
+        return {"result": {"id": sid, "path": s["path"]}}
+    path = _team(doc_id, lambda doc: setfiles.fetch(doc, (s.get("sent") or {}).get("sha", ""), len(s["pages"])))
+    return relink_set(doc_id, sid, SetBody(path=path))
+
+
 @router.delete("/docs/{doc_id}/review/sets/{sid}")
 def remove_set(doc_id: str, sid: str) -> dict:
     def run(R, d):
@@ -226,7 +260,7 @@ def remove_set(doc_id: str, sid: str) -> dict:
 def page_png(doc_id: str, sid: str, n: int, dpi: float = 100.0) -> Response:
     if not 20.0 <= dpi <= 300.0:
         raise HTTPException(400, "dpi is 20 to 300.")
-    path = read(doc_id, lambda R, d: (S.page_of(R, sid, n), S.get_set(R, sid)["path"])[1])
+    path = _page_path(doc_id, sid, n)
     try:
         data = P.png(P.render(path, n, dpi))
     except P.PageError as err:
@@ -540,7 +574,7 @@ def get_voice(doc_id: str, vid: str) -> Response:
 def compare(doc_id: str, body: CompareBody) -> dict:
     def run(R):
         pa, _pb = S.page_of(R, body.a_set, body.a_page), S.page_of(R, body.b_set, body.b_page)
-        a, b = S.get_set(R, body.a_set)["path"], S.get_set(R, body.b_set)["path"]
+        a, b = S.file_of(R, body.a_set), S.file_of(R, body.b_set)
         fit = RV._matrix(R, (body.a_set, body.a_page), (body.b_set, body.b_page), body.model_dump())
         _img, regions = P.compare(a, body.a_page, b, body.b_page, m=tuple(fit["matrix"]))
         words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
@@ -561,7 +595,7 @@ def compare_png(doc_id: str, a_set: str, a_page: int, b_set: str, b_page: int, m
     def run(R):
         S.page_of(R, a_set, a_page)
         S.page_of(R, b_set, b_page)
-        img, _ = P.compare(S.get_set(R, a_set)["path"], a_page, S.get_set(R, b_set)["path"], b_page, m=fit)
+        img, _ = P.compare(S.file_of(R, a_set), a_page, S.file_of(R, b_set), b_page, m=fit)
         return P.png(img)
 
     return Response(calc(doc_id, run), media_type="image/png", headers={"Cache-Control": "no-store"})
@@ -597,7 +631,7 @@ def count_symbol(doc_id: str, body: CountBody) -> dict:
         pages = body.pages or [p["n"] for p in s["pages"]]
         scales = _scales(body)
         if body.finds is None:
-            got = SY.find(s["path"], pages, body.page, body.box, body.any_rotation, scales, max(0.5, min(body.threshold, 0.99)))
+            got = SY.find(S.file_of(R, body.set), pages, body.page, body.box, body.any_rotation, scales, max(0.5, min(body.threshold, 0.99)))
             hits, checked = [f for f in got["finds"] if f["sure"]], got["check"]
         else:
             hits, checked = [{"page": int(f["page"]), "at": f["at"]} for f in body.finds], 0
@@ -623,7 +657,7 @@ def find_symbol(doc_id: str, body: CountBody) -> dict:
     def run(R):
         s = S.get_set(R, body.set)
         S.page_of(R, body.set, body.page)
-        return SY.find(s["path"], body.pages or [p["n"] for p in s["pages"]], body.page, body.box, body.any_rotation, _scales(body), max(0.5, min(body.threshold, 0.99)))
+        return SY.find(S.file_of(R, body.set), body.pages or [p["n"] for p in s["pages"]], body.page, body.box, body.any_rotation, _scales(body), max(0.5, min(body.threshold, 0.99)))
 
     return calc(doc_id, run)
 

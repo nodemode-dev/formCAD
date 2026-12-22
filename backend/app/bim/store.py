@@ -25,6 +25,8 @@ def header(d) -> dict:
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
+    for m in base["models"].values():
+        m.setdefault("path", "")
     return base
 
 

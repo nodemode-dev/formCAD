@@ -3,6 +3,7 @@ import { el, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { ICONS } from '../ui/icons';
 import { toast } from '../ui/toast';
+import { AwayCard } from './review-file';
 import { Carry, grabNodes } from './review-grab';
 import { Handles } from './review-handles';
 import { Legend, overNodes, svg, takeColour } from './review-over';
@@ -56,6 +57,7 @@ class ReviewView {
   private hint!: SVGGElement;
   private handles!: Handles;
   private readonly legend = new Legend();
+  private readonly card = new AwayCard();
   private snapAt = 0;
   private snapSeq = 0;
   private busy = false;
@@ -77,7 +79,7 @@ class ReviewView {
     this.note = this.box.querySelector('.bim-sheet-note') as HTMLElement;
     this.over = this.svgEl.querySelector('.rv-over') as SVGGElement;
     this.hint = this.svgEl.querySelector('.rv-snap') as SVGGElement;
-    this.box.appendChild(this.legend.el);
+    this.box.append(this.legend.el, this.card.el);
     this.handles = new Handles(this.svgEl, (e) => this.at(e), (p) => this.snapped(p, true));
     this.carry = new Carry(this.svgEl, (e) => this.at(e), () => this.size, (on) => { this.zoom.panned = on; }, () => { this.paintMarks(); this.handles.paint(this.zoom.pixel()); });
     stage.appendChild(this.box);
@@ -184,6 +186,7 @@ class ReviewView {
     const cmp = bim.rcompare;
     if (!pg && !cmp) {
       this.key = '';
+      this.card.paint();
       setText(this.note, t('No drawing set yet. Add a PDF, DXF or DWG set in the Review panel.'));
       setClass(this.img, 'is-off', true);
       this.marks.replaceChildren();
@@ -206,6 +209,7 @@ class ReviewView {
     this.legend.paint();
     if (!bim.rtool) this.showSnap(null);
     setClass(this.svgEl, 'is-idle', !bim.rtool);
+    if (this.card.paint()) { this.key = ''; setClass(this.img, 'is-off', true); setText(this.note, ''); return; }
     if (key === this.key) return;
     this.key = key;
     const mine = ++this.seq;

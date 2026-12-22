@@ -476,7 +476,7 @@ class Session:
         for c in todo:
             if c.blobs:
                 self._put_blobs(c.blobs)
-            text = '{"t":"b","seq":%d,"label":%s,"agent":%s,"blobs":%s,"ops":%s}' % (c.seq, json.dumps(c.label), "true" if c.agent else "false", json.dumps(c.blobs), c.text)
+            text = '{"t":"b","seq":%d,"label":%s,"agent":%s,"blobs":%s,"ops":%s}' % (c.seq, json.dumps(c.label), "true" if c.agent else "false", json.dumps(c.blobs), shared.outward(c.text))
             c.sent = True
             if len(self.sent_at) < 5000:
                 self.sent_at[c.seq] = time.monotonic()
@@ -658,7 +658,7 @@ def share(doc, url: str, name: str, kind: str = "") -> dict:
                 wire.request(url, "PUT", "/live/blobs/" + n, raw=d.blobs[n], timeout=120.0)
         from urllib.parse import urlencode
 
-        got = wire.request(url, "POST", "/live/docs?" + urlencode({"name": name or doc.name, "kind": kind or doc.kind}), raw=pack(shared.snapshot(d)), gzipped=True, timeout=300.0)
+        got = wire.request(url, "POST", "/live/docs?" + urlencode({"name": name or doc.name, "kind": kind or doc.kind}), raw=pack(shared.snapshot(d, False)), gzipped=True, timeout=300.0)
         s = _begin(doc, {"url": url, "doc": got["id"], "name": got["name"], "user": who.get("name", ""), "uid": who.get("uid", ""), "cid": secrets.token_hex(12), "rev": 0, "slot": 0, "origin": got["origin"], "cert": wire.pinned(url) or None})
         s.checked_rev = None
     doc.announce("team")
@@ -678,6 +678,7 @@ def open_shared(url: str, remote: str) -> dict:
     seat = wire.request(url, "POST", "/live/docs/%s/seat?cid=%s" % (remote, cid))
     r = wire.request(url, "GET", "/live/docs/%s/snapshot" % remote, whole=True, timeout=300.0)
     d = shared.build(json.loads(unpack(r.content, MAX_SNAPSHOT)))
+    shared.forget_paths(d)
     rows = wire.request(url, "GET", "/live/docs")
     info = next((x for x in rows["docs"] if x["id"] == remote), {"name": "Shared", "kind": "drawing"})
     doc = Document(d, info["name"], "", info["kind"], d.metric)

@@ -77,7 +77,7 @@ def add_set(R: dict, path: str, name: str = "") -> dict:
         raise ReviewError("A project holds at most %d sets." % MAX_SETS)
     info = P.describe(path)
     sid = new_id(R, "R")
-    rec = {"id": sid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:120], "path": path, "kind": info["kind"], "pages": info["pages"], "added": now()}
+    rec = {"id": sid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:120], "path": path, "file": os.path.basename(path)[:200], "kind": info["kind"], "pages": info["pages"], "added": now()}
     for pg in rec["pages"]:
         if info["kind"] != "pdf":
             pg["scale"] = float(pg.get("ratio") or 1.0)
@@ -95,6 +95,21 @@ def get_set(R: dict, sid: str) -> dict:
     if s is None:
         raise KeyError("No set %s." % sid)
     return s
+
+
+def here(s: dict) -> bool:
+    return bool(s.get("path")) and os.path.isfile(s["path"])
+
+
+def file_name(s: dict) -> str:
+    return s.get("file") or "%s.%s" % (s["name"], s["kind"])
+
+
+def file_of(R: dict, sid: str) -> str:
+    s = get_set(R, sid)
+    if not here(s):
+        raise ReviewError("%s is not on this computer. Choose your own copy of it, or fetch it from the team server if somebody sent it." % file_name(s))
+    return s["path"]
 
 
 def page_of(R: dict, sid: str, n: int) -> dict:

@@ -55,7 +55,7 @@ def pairs(R: dict, a_set: str, b_set: str) -> dict:
 
 
 def _matrix(R: dict, a: tuple, b: tuple, raw=None) -> dict:
-    pa, pb = S.get_set(R, a[0])["path"], S.get_set(R, b[0])["path"]
+    pa, pb = S.file_of(R, a[0]), S.file_of(R, b[0])
     S.page_of(R, *a)
     S.page_of(R, *b)
     if raw and raw.get("a_points"):
@@ -191,7 +191,7 @@ def sheet(R: dict, a_set: str, a_page: int, b_set: str, b_page: int, raw=None) -
     fit = _matrix(R, (a_set, a_page), (b_set, b_page), raw)
     m = tuple(fit["matrix"])
     back = G.invert(m)
-    pa, pb = S.get_set(R, a_set)["path"], S.get_set(R, b_set)["path"]
+    pa, pb = S.file_of(R, a_set), S.file_of(R, b_set)
     ink_a, ink_b = P.inks(pa, a_page, pb, b_page, DPI, m)
     slack = np.ones((3, 3), bool)
     only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack, iterations=2)

@@ -68,6 +68,14 @@ With 100,000 lines selected the gumball looked each handle up in a list and held
 ## Points and picks from the 3D view · v0.81.0 (app/cmd/runner.py)
 
 `_clean` keeps the third number of a point, so a sphere set on top of a box sits there and not on the ground. The command state lists the objects picked so far as `picked`, which the 3D view lights.
+## Drawing sets in a shared project · v0.81.0 (app/team/setfiles.py, shared.py, live.py, app/review/store.py, app/routers/review.py, app/bim/store.py)
+
+**The place of a file stays here.** Sharing a drawing sent the whole REVIEW, BIM and SITE stores, and a set added later went as one new record, so the others got the path of the file on my computer. `shared.snapshot(d, False)` and `shared.outward` leave the own paths out when they leave the computer, and `open_shared` forgets any an older host still holds. The pending change itself keeps the path: when changes are lined up again after somebody else's, it is applied once more here.
+
+**The file.** `setfiles.send` puts a PDF of up to 32 MB into the content store the host has for shapes, under `files/<sha256>.bin`. The host already takes only editors, checks the content against its name and limits size and total. The set then names the sum (`sent`), and `fetch` checks sum, PDF head and number of sheets before the copy in `<data>/team/sheets` is used. The protocol did not change. DXF and DWG sets are not sent.
+
+`review` says for each set whether its file is `here`; `file_of` gives one plain message with the name of the file wherever it is needed and missing.
+
 ## A profile that follows its road · v0.81.0 (app/site/follow.py, plansheets.py, survey.py, overlay.py, app/routers/civil.py)
 
 **Profile.** `alignment_save` compares the road before and after. A profile made with Follow the ground carries `every` and is read from the ground again until somebody edits it. A drawn profile keeps its points where the road did not change (`_alike` from both ends), moves them with the corners in between, and gets a point at the new end. With the same number of corners the end point moves; with a new corner behind the old end the profile goes on at the same height over the ground, or at the last grade without a ground. A shorter road cuts the profile at its level there. A profile sent along with new corners is treated the same way when it is the old one or ends where the old road ended.
