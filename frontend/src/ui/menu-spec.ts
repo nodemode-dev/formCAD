@@ -183,6 +183,7 @@ const directMenu = (): MenuItem[] => section('Model', () => [
   'dx-push', SEP, 'dx-line', 'dx-rect', 'dx-circle', 'dx-polygon', 'dx-arc', 'dx-freehand', SEP,
   'dx-move', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
   E('Make Component', 'component'), E('Group Bodies', 'bodygroup'), E('Edit in Place', 'compedit'), E('Close Group', 'compclose'), E('Make Unique', 'compunique'), E('Ungroup Bodies', 'compexplode'), 'dx-outliner', SEP,
+  E('Make Building from Bodies', 'bbodies'), SEP,
   'dx-sectionbox', 'dx-photo', 'dx-walk',
 ]);
 
