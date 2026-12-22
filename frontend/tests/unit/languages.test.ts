@@ -25,7 +25,7 @@ describe('languages', () => {
     const tables = import.meta.glob<{ default: Record<number, string> }>('../../src/ui/i18n/tables/*.ts');
     const own: Record<number, string> = {};
     const parent: Record<number, string> = {};
-    for (const part of ['a', 'b', 'c', 'd']) {
+    for (const part of ['a', 'b', 'c', 'd', 'e']) {
       Object.assign(own, (await tables[`../../src/ui/i18n/tables/${lang}.${part}.ts`]()).default);
       const p = LANG_PARENT[lang];
       if (p) Object.assign(parent, (await tables[`../../src/ui/i18n/tables/${p}.${part}.ts`]()).default);

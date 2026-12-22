@@ -50,6 +50,7 @@ const LOADERS: Record<Lang, () => Promise<Table>> = {
   'ar': () => rows(import('./i18n/tables/ar.a'), import('./i18n/tables/ar.b'), import('./i18n/tables/ar.c'), import('./i18n/tables/ar.d')),
   'hi': () => rows(import('./i18n/tables/hi.a'), import('./i18n/tables/hi.b'), import('./i18n/tables/hi.c'), import('./i18n/tables/hi.d')),
 };
+const MORE = import.meta.glob<{ default: Record<number, string> }>('./i18n/tables/*.e.ts');
 const tables = new Map<Lang, Table>([['en', {}]]);
 
 const saved = loadPrefs().language;
@@ -66,7 +67,9 @@ async function load(l: Lang): Promise<void> {
     if (!code || tables.has(code) || code === 'en') continue;
     const loader = LOADERS[code];
     if (!loader) throw new Error(`no table for ${code}`);
-    tables.set(code, await loader());
+    const more = MORE[`./i18n/tables/${code}.e.ts`];
+    const [table, extra] = await Promise.all([loader(), more ? rows(more()) : {}]);
+    tables.set(code, { ...table, ...extra });
   }
 }
 

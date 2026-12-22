@@ -1,3 +1,5 @@
+import { MORE_KEYS } from './keys-more';
+
 export const KEYS: readonly string[] = [
   "A dimensioned floor plan with layers, blocks, hatches and a title block on an A3 sheet.",
   "A plate with a boss, a shell, a pocket, a hole pattern, fillets and a chamfer, with its feature tree.",
@@ -2466,4 +2468,5 @@ export const KEYS: readonly string[] = [
   "More looks",
   "Skip",
   "The titlebar could not be changed.",
+  ...MORE_KEYS,
 ];

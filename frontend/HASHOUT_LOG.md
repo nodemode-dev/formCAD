@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## New texts in 29 languages · v0.81.0 (ui/i18n.ts, ui/i18n/keys.ts, keys-more.ts, tables/*.e.ts)
+
+`keys-more.ts` holds the English texts added since 0.69.0 and `keys.ts` spreads it at its end, so row numbers go on from 2467. Their translations are the fifth part of each language, `<lang>.e.ts`, found with `import.meta.glob`, so a later part needs no line in `LOADERS`. New texts go at the end of `keys-more.ts` and of every `e` file.
+
+Long help sentences of the building and site panels and all engine messages stay English for now. No native speaker has read the new rows.
+
 ## Assemblies by dragging, links to neighbours, more drawing tools · v0.77.0 (u8/asm-tools.ts, context-links.ts, context.ts, asm.ts, asm-panels.ts, register.ts, draw/tools-detail.ts, palette.ts, runtime.ts, register.ts, p12/cam-panel.ts, tool-panel.ts, p15/mold-panel.ts, part/kinds.ts, fields.ts, styles/u8.css, ui/icons.ts, menu-spec.ts, tool-sets.ts, tool-icons.ts)
 
 **Dragging a mate.** `AsmTools` takes the press in the capture phase, so neither the camera nor the selection sees it. Letting go on another component asks the engine for the mates that fit and shows the result as poses only; the mate is written when Add mate is pressed. An answer that comes late is dropped by its number (`asking`).
