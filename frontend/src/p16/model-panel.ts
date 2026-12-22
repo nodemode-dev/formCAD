@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { copyStoreys } from './copy-storeys';
-import { button, buttons, checkCtl, idField, IFC_SAVE, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, idField, IFC_SAVE, keyedList, lasts, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
 import { currentCamera, type FlyKey, play, record } from './flythrough';
 import { libraryPart } from './library-part';
 import { bimStage } from './stage';
@@ -235,9 +235,9 @@ export function modelPanel(): DockPanel {
 
       const ai = section('AI visualizer');
       {
-      const purl = textField('Provider address', '');
-      const pmodel = textField('Model', '');
-      const pfmt = selectCtl('Request format', [['images-edit', 'Image edit (multipart)'], ['json', 'JSON with the picture']]);
+      const purl = lasts(textField('Provider address', ''));
+      const pmodel = lasts(textField('Model', ''));
+      const pfmt = lasts(selectCtl('Request format', [['images-edit', 'Image edit (multipart)'], ['json', 'JSON with the picture']]));
       const pkey = el<HTMLLabelElement>('<label class="cv-field"><span></span><input class="cv-input" type="password" autocomplete="off" spellcheck="false"></label>');
       setText(pkey.querySelector('span') as HTMLElement, t('Key (kept in this computer\'s secret store)'));
       const prompt = textField('Describe the look', 'Daylight, light timber and concrete, soft shadows');

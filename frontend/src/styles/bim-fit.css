@@ -62,6 +62,11 @@
   .bim-cards td:first-child::before { display: none; }
   .bim-cards td:empty { display: none; }
   .bim-cards .bim-cell { width: 100%; border-color: var(--line-1); }
+  .bim-panel .bim-cards tr:is([data-sub="0"]:hover, .is-on) td { background: transparent; }
+  .bim-cards tr[data-sub="0"]:hover { background: var(--bg-hover); }
+  .bim-cards tr.is-on { background: var(--accent-soft); }
+  .is-options tr { grid-template-columns: minmax(0, 1fr); }
+  .is-options td::before { display: none; }
 }
 
 .site-grid .bim-table { table-layout: fixed; }

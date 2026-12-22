@@ -5,6 +5,7 @@ import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
 import { draws } from './draw';
+import { watchFields } from './fresh';
 import { desk } from './sheet-desk';
 import type { ModelLayer } from './model-layer';
 import { reviewView } from './review-view';
@@ -71,6 +72,7 @@ class BimStage {
     const colour = q<HTMLSelectElement>(root, '.bim-colour');
     setText(colour.options[0], t('By material'));
     setText(colour.options[1], t('By renovation status'));
+    watchFields(q(root, '.bim-modelbar'));
     colour.addEventListener('change', () => bim.setView({ colour: colour.value === 'renovation' ? 'renovation' : 'material' }));
     this.storeySel = q<HTMLSelectElement>(root, '.bim-storey');
     this.storeySel.addEventListener('change', () => bim.setView({ storey: this.storeySel.value }));
@@ -92,7 +94,7 @@ class BimStage {
       else if (a === 'clear') bim.setPick(null);
       else if (a === 'finish') tools.finish();
     });
-    bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
+    bim.onChange(() => { this.paint(); this.layer?.showBars(bim.area === 'steel' && bim.bars); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
     bim.onPick(() => { this.layer?.select(bim.pick, bim.more); this.paint(); });
     bim.lead = async () => { if (this.open) await this.layer?.hurry(); };
     this.paint();

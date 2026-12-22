@@ -18,6 +18,7 @@ class Tools {
   tool: Tool = '';
   pts: Vec3[] = [];
   options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0 };
+  private first: Json = { ...this.options };
   private subs = new Set<() => void>();
   private hover: Vec3 | null = null;
   private seen: Inferred | null = null;
@@ -31,10 +32,12 @@ class Tools {
     bim.onSwitch(() => {
       if (this.tool) this.set(this.tool);
       infer.clearGuides();
-      Object.assign(this.options, { types: {}, object: 'table', objectParams: {} });
+      for (const k of Object.keys(this.options)) delete this.options[k];
+      Object.assign(this.options, this.first, { types: {} });
     });
   }
 
+  usual(more: Json): void { Object.assign(this.options, more); Object.assign(this.first, more); }
   onChange(fn: () => void): void { this.subs.add(fn); }
   refresh(): void { this.emit(); }
   private emit(): void { for (const f of this.subs) f(); }

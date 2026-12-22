@@ -60,6 +60,7 @@ export function shapeCtl(label: string, kind: PickKind, hint: string, act = 'Dra
   const set = (p: number[][]): void => { pts = p; paint(); };
   root.append(button(act, () => pick(kind, hint, (p) => { set(p); onDraw?.(); })));
   paint();
+  bim.onSwitch(() => set([]));
   return { el: root, set, get: () => pts };
 }
 
@@ -130,7 +131,8 @@ export function thingList(empty: string, name: (x: Json) => string, meta: (x: Js
 
 export interface GridCol { key: string; label: string; kind?: 'number' | 'text' | 'select' | 'check'; options?: ReadonlyArray<readonly [string, string]>; width?: string; wide?: boolean }
 
-export function gridTable(cols: GridCol[], onChange?: () => void, fixedRows = false): { el: HTMLElement; get(): Json[]; set(r: Json[]): void; add(r?: Json): void } {
+export function gridTable(cols: GridCol[], onChange?: () => void, fixedRows = false): { el: HTMLElement; get(): Json[]; set(r: Json[]): void; start(r: Json[]): void; add(r?: Json): void } {
+  let first: Json[] = [];
   const wrap = el('<div class="site-grid"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
   setClass(wrap, 'is-cards', cols.some((c) => c.wide));
   const head = q(wrap, 'thead tr'), body = q(wrap, 'tbody');
@@ -173,23 +175,25 @@ export function gridTable(cols: GridCol[], onChange?: () => void, fixedRows = fa
     }
     return o;
   };
+  bim.onSwitch(() => fill(first));
+  const fill = (r: Json[]): void => {
+    const n = body.children.length;
+    r.forEach((x, k) => {
+      const tr = body.children[k];
+      if (!tr) { body.append(make(x)); return; }
+      for (const c of cols) {
+        const i = q<HTMLInputElement>(tr, `[data-k="${c.key}"]`), v = x[c.key];
+        const s = v === undefined || v === null ? '' : String(v);
+        if (c.kind === 'check') i.checked = !!v; else if (i.value !== s) i.value = s;
+      }
+    });
+    for (let k = n - 1; k >= r.length; k--) body.children[k].remove();
+  };
   return {
     el: wrap,
     get: () => [...body.children].map(read),
-    set: (r) => {
-      if (wrap.contains(document.activeElement)) return;
-      const n = body.children.length;
-      r.forEach((x, k) => {
-        const tr = body.children[k];
-        if (!tr) { body.append(make(x)); return; }
-        for (const c of cols) {
-          const i = q<HTMLInputElement>(tr, `[data-k="${c.key}"]`), v = x[c.key];
-          const s = v === undefined || v === null ? '' : String(v);
-          if (c.kind === 'check') i.checked = !!v; else if (i.value !== s) i.value = s;
-        }
-      });
-      for (let k = n - 1; k >= r.length; k--) body.children[k].remove();
-    },
+    set: (r) => { if (!wrap.contains(document.activeElement)) fill(r); },
+    start: (r) => { first = r; fill(r); },
     add: (r = {}) => { body.append(make(r)); wrap.scrollTop = wrap.scrollHeight; },
   };
 }
@@ -212,6 +216,7 @@ export function chart(label: string, height = 150): { el: HTMLElement; set(s: Se
   svg.addEventListener('pointermove', (e) => { if (live) { const [x, y] = at(e); live.s.drag?.(live.i, x, y, false); } });
   const end = (e: PointerEvent): void => { if (!live) return; const l = live; live = null; const [x, y] = at(e); l.s.drag?.(l.i, x, y, true); };
   svg.addEventListener('pointerup', end);
+  bim.onSwitch(() => svg.replaceChildren());
   return {
     el: root,
     set(list, opt = {}) {

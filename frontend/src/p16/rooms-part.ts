@@ -1,8 +1,8 @@
 import { setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, section, selectCtl, textField, tip } from './kit';
+import { button, buttons, cardTable, keyedList, section, selectCtl, textField, tip } from './kit';
 import { bim, type Json } from './store';
-import { cells, choices, table, type Part } from './systems-parts';
+import { choices, type Part } from './systems-parts';
 
 const FINISHES: ReadonlyArray<readonly [string, string]> = [['floor', 'Floor finish'], ['base', 'Skirting'], ['wall', 'Wall finish'], ['ceiling', 'Ceiling finish']];
 const KINDS: ReadonlyArray<readonly [string, string]> = [['occupancy', 'Occupancy'], ['thermal', 'Thermal'], ['fire', 'Fire'], ['lighting', 'Lighting'], ['rental', 'Rental'], ['security', 'Security'], ['other', 'Other']];
@@ -12,10 +12,10 @@ export function roomsPart(): Part {
   const s = section('Rooms, finishes and zones');
   const marked = new Set<string>();
   const rooms = (): Json[] => ((bim.building?.elements ?? []) as Json[]).filter((e) => e.kind === 'space');
-  const tab = table(['Number', 'Room', 'Area m²', 'Floor finish', 'Zones']);
+  const tab = cardTable(['Number', 'Room', 'Area m²', 'Floor finish', 'Zones']);
   const zones = (): Json[] => (bim.building?.zones ?? []) as Json[];
   const rows = keyedList<Json>(tab.body, () => {
-    const r = cells(5);
+    const r = tab.row();
     r.dataset.sub = '0';
     r.addEventListener('click', () => { const id = r.dataset.id ?? ''; if (marked.has(id)) marked.delete(id); else marked.add(id); bim.setTint(marked.size ? 'find' : '', [...marked]); });
     return r;

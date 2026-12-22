@@ -1,7 +1,7 @@
 import { el, setClass, setText } from '../ui/dom';
 import { language, onLanguage, t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
-import { button, buttons, keyedList, reportBox, section, selectCtl, tip } from './kit';
+import { button, buttons, cardTable, keyedList, reportBox, section, selectCtl, tip } from './kit';
 import { bim, type Json } from './store';
 import { barsText, checkLabel, checkRows, choiceLabel, fill, governingLabel, optionLabel, unitLabel } from './structure-words';
 
@@ -17,14 +17,14 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
   const s = section('Member design');
   const family = selectCtl('Design codes', [['EN', 'Eurocodes'], ['US', 'US codes']], () => void put({ family: family.get() }));
   const orep = reportBox(1);
-  const owrap = el('<div class="bim-table-wrap"><table class="bim-table bim-map"><thead><tr></tr></thead><tbody></tbody></table></div>');
-  (owrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Material', 'Option', 'Value'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+  const otab = cardTable(['Material', 'Option', 'Value']), owrap = otab.el;
+  owrap.classList.add('is-options');
   const send = (o: Opt, v: string | boolean): void => {
     const value = typeof v === 'boolean' || o.kind === 'choice' || !Number.isFinite(Number(v)) ? v : Number(v);
     void put({ materials: { [o.mat]: { [o.key]: value } } });
   };
-  const opts = keyedList<Opt>(owrap.querySelector('tbody') as HTMLElement, (o) => {
-    const tr = el('<tr><td></td><td></td><td></td></tr>');
+  const opts = keyedList<Opt>(otab.body, (o) => {
+    const tr = otab.row();
     const ctl = o.kind === 'choice' ? el<HTMLSelectElement>('<select class="cv-input"></select>')
       : o.kind === 'bool' ? el<HTMLInputElement>('<input type="checkbox">') : el<HTMLInputElement>('<input class="bim-cell" type="text" inputmode="decimal" spellcheck="false" autocomplete="off">');
     ctl.addEventListener('change', () => { const cur = tr.dataset.opt; if (cur) send(JSON.parse(cur) as Opt, ctl instanceof HTMLInputElement && ctl.type === 'checkbox' ? ctl.checked : ctl.value); });
@@ -55,12 +55,11 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
   }, (o) => `${o.mat}|${o.key}|${o.kind}`);
 
   const drep = reportBox(3);
-  const dwrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-  (dwrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Member', 'Ratio', 'Governing check', 'Code', 'Material', 'As top mm2', 'As bottom mm2', 'Links mm2/m'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+  const dtab = cardTable(['Member', 'Ratio', 'Governing check', 'Code', 'Material', 'As top mm2', 'As bottom mm2', 'Links mm2/m']), dwrap = dtab.el;
   const open = new Set<string>();
   let last: Json[] = [];
-  const lines = keyedList<Line>(dwrap.querySelector('tbody') as HTMLElement, () => {
-    const tr = el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+  const lines = keyedList<Line>(dtab.body, () => {
+    const tr = dtab.row();
     tr.addEventListener('click', () => {
       const m = tr.dataset.member;
       if (!m || tr.dataset.sub === '1') return;

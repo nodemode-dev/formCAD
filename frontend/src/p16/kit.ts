@@ -1,11 +1,13 @@
 import { el, setClass, setText } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, readout as baseReadout, reportBox as baseReport, selectCtl as plainSelect, textField as baseField, type ReportBox } from '../p14b/kit';
+import { button, checkCtl as plainCheck, numberCtl as plainNumber, readout as baseReadout, reportBox as baseReport, selectCtl as plainSelect, textField as baseField, type ReportBox } from '../p14b/kit';
+import { again, starts } from './fresh';
 import { bim, NATIVE, type Json } from './store';
 
-export { button, buttons, checkCtl, guard, numberCtl, dirOf } from '../p14b/kit';
+export { button, buttons, guard, dirOf } from '../p14b/kit';
 export { section } from '../u8/ui';
+export { lasts, starts } from './fresh';
 
 function fresh<T extends unknown[]>(set: (...v: T) => void, start: T): (...v: T) => void {
   let first = start, building = true;
@@ -25,9 +27,17 @@ export function readout(label: string): ReturnType<typeof baseReadout> {
 }
 
 export function textField(label: string, value = '', onChange?: (v: string) => void): ReturnType<typeof baseField> {
-  const f = baseField(label, value, onChange);
-  if (!onChange) bim.onSwitch(() => { f.input.value = value; });
+  const f = starts(baseField(label, value, onChange), value);
+  if (!onChange) bim.onSwitch(() => again(f.input));
   return f;
+}
+
+export const numberCtl = (...a: Parameters<typeof plainNumber>): ReturnType<typeof plainNumber> => starts(plainNumber(...a), String(a[1]));
+
+export function checkCtl(...a: Parameters<typeof plainCheck>): ReturnType<typeof plainCheck> {
+  const c = plainCheck(...a);
+  (c.input as HTMLInputElement).defaultChecked = !!a[1];
+  return c;
 }
 
 export interface IdField { el: HTMLElement; input: HTMLInputElement; get(): string; set(v: string): void }
@@ -99,6 +109,13 @@ export const LONG = 12;
 export function selectCtl(...a: Parameters<typeof plainSelect>): ReturnType<typeof plainSelect> {
   const c = plainSelect(...a);
   return a[1].some(([, name]) => t(name).length > LONG) ? stacked(c) : c;
+}
+
+export function cardTable(heads: readonly string[]): { el: HTMLElement; body: HTMLElement; row(): HTMLElement } {
+  const wrap = el('<div class="bim-table-wrap bim-cards"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+  const cell = (tag: 'th' | 'td', h: string): HTMLElement => { const c = el(`<${tag}></${tag}>`); if (tag === 'th') setText(c, t(h)); else c.dataset.h = t(h); return c; };
+  (wrap.querySelector('thead tr') as HTMLElement).append(...heads.map((h) => cell('th', h)));
+  return { el: wrap, body: wrap.querySelector('tbody') as HTMLElement, row: () => { const tr = el('<tr></tr>'); tr.append(...heads.map((h) => cell('td', h))); return tr; } };
 }
 
 export function emptyWord(host: HTMLElement, text: string): HTMLElement { host.dataset.none = text; return host; }

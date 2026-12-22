@@ -3,7 +3,8 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, idField, keyedList, note, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { button, buttons, cardTable, checkCtl, idField, keyedList, note, numberCtl, reportBox, section, selectCtl, starts, textField, tip } from './kit';
+import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
 import { analysisKind } from './structure-analysis';
@@ -77,9 +78,8 @@ export function steelPanel(): DockPanel {
         crep.set([`${fill('{n} connections placed', { n: res.total })}${made.length ? `: ${made.join(', ')}` : ''}`, fill('{n} copes and notches cut where beams enter', { n: res.copes }), ...((res.skipped ?? []) as Json[]).slice(0, 2).map((s) => `${(s.members as string[]).join(' ')}: ${s.why}`)]);
         void loadChecks();
       });
-      const cwrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (cwrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Part', 'Checks', 'mm', 'Need'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-      const crows = keyedList<Json>(cwrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+      const ctab = cardTable(['Connection', 'Part', 'Checks', 'mm', 'Need']), cwrap = ctab.el;
+      const crows = keyedList<Json>(ctab.body, ctab.row, (tr, r) => {
         [r.connection, r.part, said('conn', r.check_id, r.check), r.value_mm, r.need_mm].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
       }, (r) => `${r.connection}|${r.part}|${r.check}`);
@@ -115,9 +115,8 @@ export function steelPanel(): DockPanel {
       const fN = numberCtl('Design axial N (kN, tension +)', 0);
       const fM = numberCtl('Design moment M (kNm)', 0);
       const srep = reportBox(2);
-      const swrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (swrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Connection', 'Checks', 'Demand', 'Resistance', 'Utilisation'].map((x) => { const th = el('<th></th>'); setText(th, t(x)); return th; }));
-      const srows = keyedList<Json>(swrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+      const stab = cardTable(['Connection', 'Checks', 'Demand', 'Resistance', 'Utilisation']), swrap = stab.el;
+      const srows = keyedList<Json>(stab.body, stab.row, (tr, r) => {
         [r.connection, said('conn', r.check_id, r.check), `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
       }, (r) => `${r.connection}|${r.check}`);
@@ -173,9 +172,7 @@ export function steelPanel(): DockPanel {
       const bd = numberCtl('Bar diameter (mm)', 12);
       const cov = numberCtl('Cover (mm)', 30);
       const lay = selectCtl('Layer', [['bottom', 'Bottom'], ['top', 'Top']]);
-      const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      const heads = ['Mark', 'Size', 'No.', 'Length m', 'Shape', 'Total m', 'kg'];
-      (wrap.querySelector('thead tr') as HTMLElement).replaceChildren(...heads.map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+      const rtab = cardTable(['Mark', 'Size', 'No.', 'Length m', 'Shape', 'Total m', 'kg']), wrap = rtab.el;
       const rrep = reportBox(4);
       const placed = reportBox(1);
       const told = reportBox(4);
@@ -205,7 +202,18 @@ export function steelPanel(): DockPanel {
           if (missing.length) told.set([`${t('Imported')} ${r.name}. ${t('Not in the file, scheduled with its other code or the formCAD name')}: ${missing.join(', ')}`]);
         } catch (e) { told.set([text(e)], true); }
       });
-      const renderRows = keyedList<Json>(wrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+      const lit = (): void => { for (const tr of rtab.body.children) setClass(tr as HTMLElement, 'is-on', (tr as HTMLElement).dataset.id === bim.pick?.guid); };
+      bim.onPick(lit);
+      const renderRows = keyedList<Json>(rtab.body, () => {
+        const tr = rtab.row();
+        tr.dataset.sub = '0';
+        tr.tabIndex = 0;
+        const take = (): void => { const p = bimStage.layer?.pickOf(tr.dataset.id ?? ''); if (p) bim.clicked(p, false); };
+        tr.addEventListener('click', take);
+        tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
+        return tr;
+      }, (tr, r) => {
+        tr.dataset.id = String(r.element);
         const cells = [r.mark, `H${r.size}`, r.number, r.length_m, r.shape, r.total_m, r.mass_kg];
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         const dims = Object.entries((r.dims ?? {}) as Json).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -220,6 +228,7 @@ export function steelPanel(): DockPanel {
           if (id !== bim.docId) return;
           sched = got;
           renderRows((sched.rows ?? []) as Json[]);
+          lit();
           if (sched.shape_table) codes.set(String(sched.shape_table));
           const cover = (sched.cover ?? []) as Json[];
           const lap = sched.lap_d === undefined ? String(sched.lap) : fill('{n} x diameter', { n: sched.lap_d });
@@ -327,9 +336,8 @@ export function steelPanel(): DockPanel {
       const csw = el<HTMLLabelElement>('<label class="cv-field"><span></span><input type="checkbox" checked></label>');
       setText(csw.querySelector('span') as HTMLElement, t('Self-weight of members'));
       const show = selectCtl('Show results for', []);
-      const atable = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-      (atable.querySelector('thead tr') as HTMLElement).replaceChildren(...['Member', 'Ratio', 'M kNm', 'N kN', 'L / deflection'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-      const arows = keyedList<Json>(atable.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, r) => {
+      const atab = cardTable(['Member', 'Ratio', 'M kNm', 'N kN', 'L / deflection']), atable = atab.el;
+      const arows = keyedList<Json>(atab.body, atab.row, (tr, r) => {
         const cells = [String(r.member), Number(r.ratio).toFixed(2), String(r.M_kNm), String(r.N_kN), r.span_ratio ? String(r.span_ratio) : ''];
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
         tr.classList.toggle('is-over', Number(r.ratio) > 1);
@@ -393,6 +401,7 @@ export function steelPanel(): DockPanel {
         store(TAB_KEY, now);
         for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === now; setClass(b as HTMLElement, 'is-on', on); b.setAttribute('aria-selected', String(on)); }
         for (const [x, , list] of areas) for (const n of list) setClass(n, 'is-gone', x !== now);
+        bim.setBars(now === 'bars');
       };
       for (const [id, label] of areas) {
         const b = el<HTMLButtonElement>('<button class="bim-tab" type="button" role="tab"></button>');
@@ -406,7 +415,7 @@ export function steelPanel(): DockPanel {
       void req<Json>('GET', '/api/steel/profiles').then((r) => {
         const sel = prof.input as HTMLSelectElement;
         sel.replaceChildren(...((r.profiles ?? []) as Json[]).map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m`; return o; }));
-        sel.value = 'HEA200';
+        starts(prof, 'HEA200');
       }).catch(() => undefined);
       let rev = '';
       const paint = (): void => {

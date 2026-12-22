@@ -1,10 +1,10 @@
 import { setClass, setText } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, numberCtl, readout, reportBox, section, selectCtl, textField, tip } from './kit';
+import { button, buttons, cardTable, keyedList, numberCtl, readout, reportBox, section, selectCtl, textField, tip } from './kit';
 import { lines } from './site-panel';
 import { bim, type Json } from './store';
-import { cells, choices, table, type Part } from './systems-parts';
+import { choices, type Part } from './systems-parts';
 
 const SURFACES: ReadonlyArray<readonly [string, string]> = [['ExteriorWall', 'Outside walls'], ['Roof', 'Roofs'], ['SlabOnGrade', 'Floor on the ground'], ['InteriorWall', 'Walls between rooms'], ['InteriorFloor', 'Floors between storeys'], ['Ceiling', 'Ceilings between storeys'], ['UndergroundWall', 'Walls below ground'], ['RaisedFloor', 'Floors over open air']];
 const IDF: FileKind[] = [{ name: 'EnergyPlus input', extensions: ['idf'] }];
@@ -12,9 +12,9 @@ const enc = encodeURIComponent;
 
 export function buildPart(): Part {
   const s = section('What walls, floors and roofs are made of');
-  const tab = table(['Construction', 'Used for', 'W/m²K', 'From']);
+  const tab = cardTable(['Construction', 'Used for', 'W/m²K', 'From']);
   const words = new Map(SURFACES);
-  const rows = keyedList<Json>(tab.body, () => cells(4), (tr, c) => {
+  const rows = keyedList<Json>(tab.body, tab.row,(tr, c) => {
     tr.title = ((c.layers ?? []) as Json[]).map((l) => `${l.material} ${l.thickness} mm`).join(', ');
     const from = c.from === 'default' ? t('Assumed') : c.from === 'project' ? t('This project') : t('Element type');
     [String(c.name), t(words.get(String(c.surface)) ?? ''), String(c.u), from].forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
@@ -42,12 +42,12 @@ export function buildPart(): Part {
 export function plantPart(): Part {
   const s = section('Heating and cooling systems');
   let current = '';
-  const tab = table(['Room', 'System', 'Temperature', 'Needs W', 'To neighbours W']);
+  const tab = cardTable(['Room', 'System', 'Temperature', 'Needs W', 'To neighbours W']);
   let heat = new Map<string, Json>();
   let marked = new Set<string>();
   let sig = '';
   const rows = keyedList<Json>(tab.body, () => {
-    const r = cells(5);
+    const r = tab.row();
     r.dataset.sub = '0';
     r.addEventListener('click', () => { const id = r.dataset.id ?? ''; if (marked.has(id)) marked.delete(id); else marked.add(id); paint(); });
     return r;

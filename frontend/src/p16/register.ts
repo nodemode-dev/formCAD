@@ -5,6 +5,7 @@ import { registerDockPanel, setDockArea } from '../ui/dock';
 import { onView3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
 import { barGrips } from './bar-grips';
+import { watched } from './fresh';
 import { issuesPanel } from './issues-panel';
 import { pickIfc } from './kit';
 import { ModelLayer } from './model-layer';
@@ -49,24 +50,8 @@ function attach(vp: Viewport3D): void {
 document.addEventListener('formcad:view3d-created', (e) => { attach((e as CustomEvent<{ vp: Viewport3D }>).detail.vp); });
 onView3d((c) => { if (c.vp) attach(c.vp); });
 
-registerDockPanel(modelsPanel());
-registerDockPanel(treePanel());
-registerDockPanel(propsPanel());
-registerDockPanel(issuesPanel());
-registerDockPanel(modelPanel());
-registerDockPanel(elementPanel());
-registerDockPanel(typesPanel());
-registerDockPanel(sheetsPanel());
-registerDockPanel(dataPanel());
-registerDockPanel(coordPanel());
-registerDockPanel(reviewPanel());
-registerDockPanel(takeoffPanel());
-registerDockPanel(steelPanel());
-registerDockPanel(sitePanel());
-registerDockPanel(conceptPanel());
-registerDockPanel(systemsPanel());
-registerDockPanel(electricalPanel());
-registerDockPanel(performPanel());
+for (const p of [modelsPanel(), treePanel(), propsPanel(), issuesPanel(), modelPanel(), elementPanel(), typesPanel(), sheetsPanel(), dataPanel(), coordPanel(), reviewPanel(), takeoffPanel(), steelPanel(),
+  sitePanel(), conceptPanel(), systemsPanel(), electricalPanel(), performPanel()]) registerDockPanel(watched(p));
 
 async function addToProject(): Promise<void> {
   if (isB()) { await addModel(); return; }

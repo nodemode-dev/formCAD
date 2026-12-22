@@ -342,7 +342,9 @@
 .rv-away p { margin: 0; overflow-wrap: anywhere; }
 .rv-away-what { font-size: var(--fs-13); font-weight: 600; }
 .rv-away-how { min-height: 3em; color: var(--text-secondary); line-height: 1.45; }
-.bim-kinds { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2); }
+.bim-kinds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-4); }
+.bim-kinds > .cv-field { grid-template-columns: minmax(0, 1fr) auto; }
+.bim-kinds > .cv-field > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bim-lines-field { align-items: start; }
 .bim-lines { height: auto; min-height: calc(var(--ctl-sm) * 3); padding: var(--space-1) var(--space-2); resize: vertical; font-family: var(--font-mono); font-size: var(--fs-11); line-height: 1.5; }
 .kn-panel .bim-note { height: auto; white-space: normal; }

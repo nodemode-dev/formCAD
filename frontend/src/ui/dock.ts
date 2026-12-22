@@ -11,6 +11,7 @@ export interface DockPanel {
   icon: string;
   order?: number;
   grow?: boolean;
+  home?: boolean;
   build: (body: HTMLElement) => { show?: () => void } | void;
 }
 
@@ -110,6 +111,14 @@ let area = '';
 export function setDockWorkspace(id: string): void {
   workspace = id;
   live?.enter();
+}
+
+let atHome = false;
+
+export function setDockHome(on: boolean): void {
+  if (atHome === on) return;
+  live?.closeFly();
+  atHome = on;
 }
 
 export function setDockArea(id: string): void {
@@ -417,6 +426,14 @@ export class Dock {
   reveal(id: string): void {
     const g = this.groups.get(id);
     if (!g) return;
+    if (atHome && g.panel.home) {
+      if (this.flyOpen?.g === g) return;
+      this.fold(id, false);
+      this.setPanel(id, true);
+      this.toggleFly(g);
+      [...g.body.querySelectorAll<HTMLElement>('input')].find((n) => n.offsetParent)?.focus({ preventScroll: true });
+      return;
+    }
     if (this.isCollapsed()) this.setCollapsed(false);
     this.setPanel(id, true);
     this.fold(id, false);
@@ -472,13 +489,13 @@ export class Dock {
     this.flyOpen = { g, mark };
     setClass(g.strip, 'is-on', true);
     const r = g.strip.getBoundingClientRect(), st = this.strip.getBoundingClientRect();
-    this.fly.style.right = `${Math.round(window.innerWidth - st.left + 6)}px`;
-    this.fly.style.top = `${Math.round(Math.max(8, Math.min(r.top, window.innerHeight - this.fly.offsetHeight - 8)))}px`;
+    this.fly.style.right = atHome ? '12px' : `${Math.round(window.innerWidth - st.left + 6)}px`;
+    this.fly.style.top = atHome ? '48px' : `${Math.round(Math.max(8, Math.min(r.top, window.innerHeight - this.fly.offsetHeight - 8)))}px`;
     this.fly.style.visibility = '';
     if (g.api && g.api.show) g.api.show();
   }
 
-  private closeFly(): void {
+  closeFly(): void {
     const o = this.flyOpen;
     if (!o) return;
     this.flyOpen = null;

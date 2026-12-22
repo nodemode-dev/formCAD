@@ -1,10 +1,10 @@
 import { setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, cardTable, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
 import { lines } from './site-panel';
 import { bim, type Json } from './store';
-import { cells, choices, pickIn, problemList, table } from './systems-parts';
+import { choices, pickIn, problemList } from './systems-parts';
 import { tools } from './tools';
 
 const DEVICES: ReadonlyArray<readonly [string, string]> = [['socket', 'Socket'], ['light', 'Light'], ['switch', 'Switch'], ['appliance', 'Appliance'], ['heater', 'Heater'], ['motor', 'Motor'], ['charger', 'Vehicle charger'], ['data', 'Data outlet']];
@@ -26,8 +26,8 @@ export function electricalPanel(): DockPanel {
       const post = <T = Json>(tail: string, b: Json): Promise<T | null> => bim.docCall<T>('POST', `electrical/${tail}`, b);
 
       const ps = section('Panels');
-      const pt = table(['Panel', 'Load W', 'A', 'B', 'C', 'Amperes', 'Drop %']);
-      const pRows = keyedList<Json>(pt.body, () => { const r = cells(7); r.dataset.sub = '0'; r.addEventListener('click', () => { board = r.dataset.id ?? ''; paint(); }); return r; }, (tr, p) => {
+      const pt = cardTable(['Panel', 'Load W', 'A', 'B', 'C', 'Amperes', 'Drop %']);
+      const pRows = keyedList<Json>(pt.body, () => { const r = pt.row(); r.dataset.sub = '0'; r.addEventListener('click', () => { board = r.dataset.id ?? ''; paint(); }); return r; }, (tr, p) => {
         tr.dataset.id = String(p.id);
         tr.title = String(p.note ?? '');
         setClass(tr, 'is-on', p.id === board);
@@ -43,8 +43,8 @@ export function electricalPanel(): DockPanel {
       ps.body.append(pt.el, buttons(button('Place a panel', () => tools.set('elpanel'), 'primary'), button('Balance phases', () => { if (board) void post('balance', { panel: board }); }), button('Remove', () => { if (board) void bim.docCall('DELETE', `electrical/panels/${enc(board)}`); }, 'danger')), pName.el, pMain.el, pPhases.el, pFed.el, pSize.el);
 
       const cs = section('Circuits');
-      const ct = table(['Circuit', 'Phase', 'Devices', 'Load W', 'Amperes', 'Breaker', 'mm²', 'Length m', 'Drop %']);
-      const cRows = keyedList<Json>(ct.body, () => { const r = cells(9); r.dataset.sub = '0'; r.addEventListener('click', () => { circuit = r.dataset.id ?? ''; put('elCircuit', circuit); bim.setTint('find', (r.dataset.ids ?? '').split(' ').filter(Boolean)); paint(); }); return r; }, (tr, c) => {
+      const ct = cardTable(['Circuit', 'Phase', 'Devices', 'Load W', 'Amperes', 'Breaker', 'mm²', 'Length m', 'Drop %']);
+      const cRows = keyedList<Json>(ct.body, () => { const r = ct.row(); r.dataset.sub = '0'; r.addEventListener('click', () => { circuit = r.dataset.id ?? ''; put('elCircuit', circuit); bim.setTint('find', (r.dataset.ids ?? '').split(' ').filter(Boolean)); paint(); }); return r; }, (tr, c) => {
         tr.dataset.id = String(c.id);
         tr.dataset.ids = (c.device_ids as string[]).join(' ');
         tr.title = String(c.note ?? '');
@@ -76,8 +76,8 @@ export function electricalPanel(): DockPanel {
       const wLevel = numberCtl('Cable way above the floor (mm)', 2700, () => put('wayLevel', wLevel.get() ?? 2700));
       const paintWay = (): void => { const tray = wKind.get() === 'tray'; setClass(wD.el, 'is-gone', tray); setClass(wW.el, 'is-gone', !tray); setClass(wH.el, 'is-gone', !tray); };
       const picked = readout('Picked');
-      const wt = table(['Cable way', 'Size', 'Length m', 'Circuits', 'Full %', 'Limit %']);
-      const wRows = keyedList<Json>(wt.body, () => { const r = cells(6); r.dataset.sub = '0'; r.addEventListener('click', () => pickIn('E', r.dataset.id ?? '')); return r; }, (tr, w) => {
+      const wt = cardTable(['Cable way', 'Size', 'Length m', 'Circuits', 'Full %', 'Limit %']);
+      const wRows = keyedList<Json>(wt.body, () => { const r = wt.row(); r.dataset.sub = '0'; r.addEventListener('click', () => pickIn('E', r.dataset.id ?? '')); return r; }, (tr, w) => {
         tr.dataset.id = String(w.id);
         setClass(tr, 'is-over', Number(w.fill_percent) > Number(w.limit_percent));
         [w.id, w.size, w.length_m, (w.circuits as string[]).length, w.fill_percent, w.limit_percent].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));

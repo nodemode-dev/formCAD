@@ -1,7 +1,7 @@
 import { setClass } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { alignmentsOf, ask, choice, gridTable, pair, pick, rows, section, shapeCtl, site, thingList, placeCtl, type Section } from './site-forms';
 import { bim, type Json } from './store';
 
@@ -25,7 +25,7 @@ function parcels(): Section {
   const list = thingList('No parcels yet. Draw one, or draw boundary lines and find every closed area.', (p) => String(p.name), (p) => `${Number(p.area_m2).toLocaleString()} m²`, (p) => void bim.siteCall('DELETE', `parcels/${encodeURIComponent(String(p.id))}`), (id) => { const p = rows('parcels').find((x) => x.id === id); name.set(String(p?.name ?? '')); });
   const name = textField('Name of the picked parcel', '', (v) => { if (v && list.selected()) void site('parcel_edit', { id: list.selected(), name: v }); });
   const area = numberCtl('Least lot area (m²)', 600), front = numberCtl('Least frontage (m)', 18), n = numberCtl('or a number of equal lots', 0);
-  n.set(null);
+  starts(n);
   const rest = selectCtl('What is left over', [['last', 'Joins the last lot'], ['spread', 'Is shared by the lots'], ['keep', 'Stays a parcel']]);
   const offArea = numberCtl('Area to split off (m²)', 500), bearing = numberCtl('Bearing of the dividing line (degrees)', 0);
   const need = (): string => { const id = list.selected(); if (!id) rep.set([t('Pick a parcel in the list first.')], true); return id; };
@@ -72,7 +72,7 @@ function parking(): Section {
   const ang = selectCtl('Stall angle', [['90', '90°'], ['60', '60°'], ['45', '45°'], ['30', '30°'], ['0', 'Along the aisle']]);
   const w = numberCtl('Stall width (m)', 2.5), l = numberCtl('Stall length (m)', 5), aisle = numberCtl('Aisle width (m)', 6), back = numberCtl('Distance from the edge (m)', 1), isl = numberCtl('Island after every (stalls, 0 for none)', 0), iw = numberCtl('Island width (m)', 2.5);
   const acc = numberCtl('Accessible stalls', 2), aw = numberCtl('Accessible stall width (m)', 2.5), al = numberCtl('Accessible stall length (m)', 5), ag = numberCtl('Access aisle width (m)', 1.5), turn = numberCtl('Bearing of the rows (empty for the best)', 0);
-  turn.set(null);
+  starts(turn);
   const ends = checkCtl('Aisle at both ends', true);
   const rep = reportBox(3);
   let id = '';

@@ -14,6 +14,10 @@ const MAGIC = 0x4d494246;
 const EMPTY_SITE: { min: Vec3; max: Vec3 } = { min: [-6000, -5000, 0], max: [6000, 5000, 3000] };
 const TINT_FALLBACK: Record<string, typeof MEDIA.bimSelect> = { '--bim-select': MEDIA.bimSelect, '--bim-added': MEDIA.bimAdded, '--bim-changed': MEDIA.bimChanged, '--bim-clash': MEDIA.bimClash };
 
+const BAR = 'IfcReinforcingBar';
+const GLASS = 0.25;
+const NEAR = [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]] as const;
+
 interface Element { id: number; guid: string; cls: string }
 
 interface Part {
@@ -78,6 +82,8 @@ export class ModelLayer implements ViewLayer {
   private cursor: { p: Vec3; label: string; snap: string } | null = null;
   private touched: Array<[Vec3, Vec3]> | null = null;
   private cut: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; of: THREE.Mesh } | null = null;
+  private bars: { mesh: THREE.Mesh; rows: number[]; from: number[] } | null = null;
+  private barsOn = false;
   private seen = '';
   private hadPoints = false;
   private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
@@ -245,14 +251,66 @@ export class ModelLayer implements ViewLayer {
       const p = this.parts.get(String(m.id));
       if (!p) continue;
       p.mesh.visible = m.visible !== false;
-      const mat = p.mesh.material as THREE.MeshLambertMaterial;
-      const op = Number(m.opacity ?? 1);
-      const transparent = op < 0.999;
-      if (mat.opacity !== op || mat.transparent !== transparent) { mat.opacity = op; mat.transparent = transparent; mat.depthWrite = !transparent; mat.needsUpdate = true; }
+      this.fade(p, this.bars && String(m.id) === NATIVE ? GLASS : Number(m.opacity ?? 1));
+      if (this.bars && String(m.id) === NATIVE) this.bars.mesh.visible = p.mesh.visible;
     }
+    if (this.bars && !this.parts.has(NATIVE)) this.liftBars();
     this.measure();
     const seen = models.map((m) => { const id = String(m.id); return `${id}:${this.parts.has(id)}:${m.visible !== false}:${m.opacity ?? 1}`; }).join('|');
     if (seen !== this.seen || fresh || force) { this.seen = seen; this.vp.invalidate(); }
+  }
+
+  private fade(p: Part, op: number): void {
+    const mat = p.mesh.material as THREE.MeshLambertMaterial, transparent = op < 0.999;
+    if (mat.opacity !== op || mat.transparent !== transparent) { mat.opacity = op; mat.transparent = transparent; mat.depthWrite = !transparent; mat.needsUpdate = true; }
+  }
+
+  showBars(on: boolean): void {
+    if (this.barsOn === on) return;
+    this.barsOn = on;
+    this.liftBars();
+    this.vp.invalidate();
+  }
+
+  private liftBars(): void {
+    const part = this.parts.get(NATIVE), was = this.bars;
+    if (was) { this.group.remove(was.mesh); was.mesh.geometry.dispose(); (was.mesh.material as THREE.Material).dispose(); this.bars = null; }
+    const rows = this.barsOn && part ? part.elements.flatMap((e, i) => (e.cls === BAR && part.tn[i] ? [i] : [])) : [];
+    if (!part || !rows.length) { if (part && was) this.fade(part, 1); return; }
+    const from = [0];
+    for (const i of rows) from.push(from[from.length - 1] + part.tn[i]);
+    const idx = new Uint32Array(from[rows.length] * 3);
+    rows.forEach((i, k) => idx.set(part.idx.subarray(part.t0[i] * 3, (part.t0[i] + part.tn[i]) * 3), from[k] * 3));
+    const geo = new THREE.BufferGeometry(), whole = part.mesh.geometry;
+    geo.setAttribute('position', whole.getAttribute('position'));
+    geo.setAttribute('color', whole.getAttribute('color'));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.boundingSphere = whole.boundingSphere;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    mesh.layers.mask = part.mesh.layers.mask;
+    mesh.visible = part.mesh.visible;
+    this.group.add(mesh);
+    this.bars = { mesh, rows, from };
+    this.fade(part, GLASS);
+  }
+
+  private barAt(px: number, py: number): Pick | null {
+    const b = this.bars, part = this.parts.get(NATIVE);
+    if (!b || !part || !b.mesh.visible) return null;
+    for (const [dx, dy] of NEAR) {
+      const { origin, direction } = this.vp.rayAt(px + dx, py + dy);
+      this.ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+      const f = this.ray.intersectObject(b.mesh, false)[0]?.faceIndex;
+      if (f === undefined || f === null) continue;
+      const e = part.elements[b.rows[b.from.findIndex((x) => x > f) - 1]];
+      if (e) return { model: NATIVE, id: e.id, guid: e.guid, cls: e.cls };
+    }
+    return null;
+  }
+
+  pickOf(guid: string): Pick | null {
+    const e = this.parts.get(NATIVE)?.elements.find((x) => x.guid === guid);
+    return e ? { model: NATIVE, id: e.id, guid, cls: e.cls } : null;
   }
 
   private async load(m: Json, force: boolean): Promise<boolean> {
@@ -305,6 +363,7 @@ export class ModelLayer implements ViewLayer {
     if (this.white) this.applyWhite();
     if (this.tints?.size) this.paintTint(id);
     for (const x of this.chosen) if (x.model === id) this.paintSelection(x, true);
+    if (id === NATIVE && this.barsOn) this.liftBars();
   }
 
   private async loadBuilding(query: string, force: boolean): Promise<boolean> {
@@ -502,6 +561,8 @@ export class ModelLayer implements ViewLayer {
   }
 
   pickAt(px: number, py: number): Pick | null {
+    const bar = bim.wanting ? null : this.barAt(px, py);
+    if (bar) return bar;
     const { origin, direction } = this.vp.rayAt(px, py);
     this.ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
     const hits = this.ray.intersectObjects([...this.parts.values()].filter((p) => p.mesh.visible).map((p) => p.mesh), false);

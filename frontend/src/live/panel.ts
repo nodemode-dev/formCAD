@@ -4,7 +4,7 @@ import { el, q, setClass, setHidden, setText, setTitle } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { button, buttons, guard, numberCtl, reportBox, section, selectCtl, textField } from '../p16/kit';
-import { keyedList, note } from '../p16/kit';
+import { keyedList, lasts, note } from '../p16/kit';
 import { docUrl, req } from '../u8/net';
 import { selection } from '../ui/panels/selection-bus';
 import { fillSelect } from '../p14b/kit';
@@ -29,7 +29,7 @@ const mini = (label: string, run: () => void): HTMLButtonElement => {
 
 export function teamPanel(): DockPanel {
   return {
-    id: 'team', label: 'Team', icon: 'people', order: 34,
+    id: 'team', label: 'Team', icon: 'people', order: 34, home: true,
     build(body) {
       body.classList.add('lv-panel');
       const now = section('This drawing');
@@ -58,8 +58,8 @@ export function teamPanel(): DockPanel {
 
       const joinS = section('Team server');
       const serverSel = selectCtl('Known servers', [['', t('A new server')]], () => void pickServer());
-      const jUrl = textField('Server address', 'https://');
-      const jUser = textField('Your name', '');
+      const jUrl = lasts(textField('Server address', 'https://'));
+      const jUser = lasts(textField('Your name', ''));
       const jTok = textField('Token from the host', '');
       jTok.input.type = 'password';
       jTok.input.autocomplete = 'off';
@@ -115,6 +115,7 @@ export function teamPanel(): DockPanel {
 
       const paint = (): void => {
         const s = live.status;
+        for (const n of [now.root, past.root]) setHidden(n, !docStore.activeId);
         setText(q(state, '.lv-now-text'), s.linked ? `${stateWords(s)} · ${s.name ?? ''} · ${s.user ?? ''}` : stateWords(s));
         setClass(state, 'is-live', s.state === 'live');
         setClass(state, 'is-away', s.linked && s.state !== 'live' && s.state !== 'refused');
@@ -267,6 +268,7 @@ export function teamPanel(): DockPanel {
       past.head.addEventListener('click', () => void history());
       vault.head.addEventListener('click', () => void vaultList());
       document.addEventListener('formcad:team-doc', soon);
+      docStore.onChange(paint);
       paint();
       let first = true;
       return { show: () => { paint(); if (first) { first = false; void servers(); void vaultList(); } void history(); } };

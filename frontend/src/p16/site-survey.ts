@@ -1,6 +1,6 @@
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { ask, gridTable, pair, placeCtl, rows, section, site, thingList, type Section } from './site-forms';
 import { siteView } from './site-view';
 import { bim, type Json } from './store';
@@ -31,7 +31,7 @@ function groups(): Section {
   const s = section('Point groups and codes');
   let data: Json = {}, sig = '';
   const name = textField('Group name', ''), inc = textField('Codes, such as GS EP*', ''), exc = textField('without the codes', ''), num = textField('Point numbers, such as 1-50, 60', ''), above = numberCtl('Above level (m)', 0), below = numberCtl('Below level (m)', 0);
-  above.set(null); below.set(null);
+  starts(above); starts(below);
   const rep = reportBox(2);
   const list = thingList('No groups yet.', (g) => String(g.name), (g) => `${g.count} ${t('points')}${g.hidden ? ` · ${t('hidden')}` : ''}`, (g) => void site('group_remove', { id: g.id }));
   const pickOf = (): Json | undefined => ((data.groups ?? []) as Json[]).find((g) => g.id === list.selected());
@@ -58,7 +58,7 @@ function traverse(): Section {
   const start = placeCtl('Start point', 'Click the start of the traverse.');
   const az = textField('Azimuth of the first leg', '90°00\'00"'), close = textField('Closing angle at the end', ''), end = placeCtl('End point, if it is not a loop', 'Click the known end point.'), endAz = textField('Known azimuth at the end', '');
   const legs = gridTable([{ key: 'to', label: 'To', width: '40px' }, { key: 'angle', label: 'Angle right', width: '78px' }, { key: 'distance', label: 'Distance m', kind: 'number', width: '60px' }]);
-  legs.set([{ to: '2', angle: '', distance: '' }, { to: '3', angle: '', distance: '' }, { to: '4', angle: '', distance: '' }]);
+  legs.start([{ to: '2', angle: '', distance: '' }, { to: '3', angle: '', distance: '' }, { to: '4', angle: '', distance: '' }]);
   const by = selectCtl('Angles in the table are', [['angle', 'Turned to the right from the last leg'], ['azimuth', 'Azimuths of the legs']]);
   const method = selectCtl('Adjust by', [['compass', 'Compass rule'], ['least', 'Least squares']]);
   const sd = numberCtl('Distance accuracy (mm)', 5), ppm = numberCtl('and parts per million', 5), sa = numberCtl('Angle accuracy (seconds)', 5);

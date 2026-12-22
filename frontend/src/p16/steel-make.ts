@@ -33,6 +33,7 @@ export function factorSets(changed: () => void): { el: HTMLElement; load(): Prom
   let sets: Json[] = [];
   let sig = '';
   let using = '';
+  bim.onSwitch(() => { using = ''; });
   const fillIn = (): void => {
     const s = sets.find((x) => x.name === pick.get());
     if (s) for (const [k, c] of ctl) c.set(Math.round(Number((s.values as Json)[k]) * 1000) / 1000);

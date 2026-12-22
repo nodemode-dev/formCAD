@@ -1,6 +1,6 @@
 import { el, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, note, numberCtl, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, note, numberCtl, section, selectCtl, starts, textField } from './kit';
 import { desk } from './sheet-desk';
 import { bim, type Json } from './store';
 
@@ -57,7 +57,7 @@ export function viewSections(): { roots: HTMLElement[]; pick(id: string): void; 
   const what = selectCtl('Tags show', [['mark', 'Mark or number'], ['type', 'Type'], ['name', 'Name'], ['keynote', 'Keynote'], ['fire', 'Fire rating'], ['size', 'Size'], ['area', 'Area'], ['material', 'Material']], () => { desk.what = what.get(); });
   const kind = selectCtl('Tag every', [['wall', 'Wall'], ['door', 'Door'], ['window', 'Window'], ['space', 'Room'], ['column', 'Column'], ['beam', 'Beam'], ['slab', 'Slab'], ['roof', 'Roof'], ['object', 'Object']]);
   const cscale = selectCtl('Callouts at', SCALES, () => { desk.scale = Number(cscale.get()); });
-  cscale.set('20');
+  starts(cscale, '20');
   tg.body.append(note(t('The tools are above the sheet. Drag a note, a mark, a callout or a view title to move it; Delete removes it.')).el, what.el, cscale.el, kind.el, buttons(
     button('Tag them all', () => { if (id) void bim.sheetCall('POST', `views/${enc(id)}/tags`, { kind: kind.get(), what: what.get() }); }, 'primary'),
     button('Remove the picked note', () => void desk.remove(), 'danger')));

@@ -1,6 +1,6 @@
 import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, note, numberCtl, readout, reportBox, section, selectCtl } from './kit';
+import { button, buttons, cardTable, keyedList, note, numberCtl, readout, reportBox, section, selectCtl, starts } from './kit';
 import { bim, type Json } from './store';
 import { sizeOf, systemId } from './systems-draw';
 import { tools } from './tools';
@@ -11,14 +11,6 @@ const INSULATION: ReadonlyArray<readonly [string, string]> = [['mineral wool', '
 const PIPES = ['15', '20', '25', '32', '40', '50', '65', '80', '100', '125', '150', '200', '250', '300'];
 const enc = encodeURIComponent;
 export interface Part { root: HTMLElement; paint(): void }
-
-export function table(heads: string[]): { el: HTMLElement; body: HTMLElement } {
-  const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-  q(wrap, 'thead tr').replaceChildren(...heads.map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-  return { el: wrap, body: q(wrap, 'tbody') };
-}
-
-export const cells = (n: number): HTMLElement => el(`<tr>${'<td></td>'.repeat(n)}</tr>`);
 
 export function choices(sel: HTMLSelectElement, rows: ReadonlyArray<readonly [string, string]>): void {
   const sig = JSON.stringify(rows);
@@ -57,7 +49,7 @@ export function drawPart(): Part {
   const w = numberCtl('Width (mm)', 400, () => put('runW', w.get() ?? 400));
   const h = numberCtl('Height (mm)', 250, () => put('runH', h.get() ?? 250));
   const dn = selectCtl('Pipe size', PIPES.map((x) => [x, `DN${x}`] as const), () => put('runDn', Number(dn.get())));
-  dn.set('25');
+  starts(dn, '25');
   const level = numberCtl('Centre above the floor (mm)', 2700, () => put('runLevel', level.get() ?? 2700));
   const ins = numberCtl('Insulation (mm, 0 for none)', 0, () => put('insThick', ins.get() ?? 0));
   const mat = selectCtl('Insulation material', INSULATION, () => put('insMat', mat.get()));
@@ -126,8 +118,8 @@ export function flowPart(): Part {
   const head = readout('The source must give');
   const crit = readout('Hardest to reach');
   const heat = readout('Heat given off');
-  const tab = table(['Terminal', 'Flow', 'Loses Pa', 'To balance Pa']);
-  const rows = keyedList<Json>(tab.body, () => { const r = cells(4); r.dataset.sub = '0'; r.addEventListener('click', () => bim.setTint('find', (r.dataset.runs ?? '').split(' '))); return r; }, (tr, x) => {
+  const tab = cardTable(['Terminal', 'Flow', 'Loses Pa', 'To balance Pa']);
+  const rows = keyedList<Json>(tab.body, () => { const r = tab.row(); r.dataset.sub = '0'; r.addEventListener('click', () => bim.setTint('find', (r.dataset.runs ?? '').split(' '))); return r; }, (tr, x) => {
     tr.dataset.runs = ((x.runs ?? []) as string[]).join(' ');
     setClass(tr, 'is-on', x.id === (net?.critical as Json | undefined)?.id);
     [`${x.name} ${x.id}`, String(x.flow), String(x.pa), String(x.balance_pa)].forEach((v, i) => setText(tr.children[i] as HTMLElement, v));

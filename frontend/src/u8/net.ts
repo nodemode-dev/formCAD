@@ -33,7 +33,15 @@ async function fail(res: Response): Promise<never> {
   throw new EngineError(res.status, messageOf(detail, res.statusText || `Request failed (${res.status})`), detail);
 }
 
+let quiet = false;
+
+export function quietly(fn: () => void): void {
+  quiet = true;
+  try { fn(); } finally { quiet = false; }
+}
+
 export async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  if (quiet) return new Promise<T>(() => undefined);
   let res: Response;
   try {
     res = await fetch(path, { method, headers: headers(body !== undefined), body: body === undefined ? undefined : JSON.stringify(body), signal });

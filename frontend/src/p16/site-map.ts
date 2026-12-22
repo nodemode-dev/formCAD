@@ -1,7 +1,7 @@
 import { setClass } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { alignmentsOf, ask, choice, numbers, pair, placeCtl, rows, section, site, thingList, type Section } from './site-forms';
 import { siteView } from './site-view';
 import { bimStage } from './stage';
@@ -84,7 +84,7 @@ function files(): Section {
   const fmt = selectCtl('Save as', [['geojson', 'GeoJSON'], ['shp', 'Shapefile'], ['tif', 'GeoTIFF of the ground']], () => { for (const c of what) setClass(c[1].el, 'is-gone', fmt.get() === 'tif'); setClass(cell.el, 'is-gone', fmt.get() !== 'tif'); });
   const what: Array<[string, ReturnType<typeof checkCtl>]> = [['parcels', checkCtl('Parcels', true)], ['alignments', checkCtl('Alignments', true)], ['points', checkCtl('Survey points and lines', true)], ['drainage', checkCtl('Structures and pipes', true)], ['contours', checkCtl('Contours', false)]];
   const cell = numberCtl('Cell size (m, empty to choose)', 1);
-  cell.set(null);
+  starts(cell);
   setClass(cell.el, 'is-gone', true);
   const help = note(t('GeoJSON, shapefile and GeoTIFF elevation.'));
   s.body.append(help.el, use.el, crs.el, field.el, buttons(button('Bring in a map file...', () => void pickPath('open', 'Bring In a Map File', '', MAPS, 'Open').then(async (p) => {

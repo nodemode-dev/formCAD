@@ -3,7 +3,7 @@ import { addDraw, box, type Sketch } from './draw';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 
-Object.assign(tools.options, { sysId: '', runKind: 'duct', runShape: 'round', runD: 250, runW: 400, runH: 250, runDn: 25, runLevel: 2700, eqKind: 'terminal', eqFixture: 'washbasin', eqFlow: 0, eqLevel: 2400, routeWalls: 'cross', routeClear: 50, routeHigh: 0,
+tools.usual({ sysId: '', runKind: 'duct', runShape: 'round', runD: 250, runW: 400, runH: 250, runDn: 25, runLevel: 2700, eqKind: 'terminal', eqFixture: 'washbasin', eqFlow: 0, eqLevel: 2400, routeWalls: 'cross', routeClear: 50, routeHigh: 0,
   elKind: 'socket', elLoad: 0, elCircuit: '', elLevel: 300, wayKind: 'conduit', wayD: 20, wayW: 200, wayH: 60, wayLevel: 2700, insThick: 0, insMat: 'mineral wool' });
 
 const opt = (k: string): number => Number(tools.options[k]) || 0;

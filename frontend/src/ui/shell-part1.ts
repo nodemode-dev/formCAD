@@ -4,6 +4,7 @@ import { CaptionButtons, movesOldTitleBarChoice, onLinuxShell, setDesktopTitleBa
 import { commands, type Command } from './commands';
 import { DEMOS, openDemo, type DemoId } from './demos';
 import { docStore } from './doc-store';
+import { setDockHome } from './dock';
 import { interceptCommand } from './dialogs/intercept';
 import { watchExitRequests } from './exit-guard';
 import { setClass, stored, store } from './dom';
@@ -260,7 +261,8 @@ function mount(ctx: AppContext): void {
     newFromTemplate: (template) => void docStore.create(template),
     openPath: (path) => void docStore.openPath(path),
   });
-  home.onVisibility((shown) => { tabs.setHome(shown); setClass(document.body, 'cv-home-open', shown); });
+  home.onVisibility((shown) => { tabs.setHome(shown); setDockHome(shown); setClass(document.body, 'cv-home-open', shown); });
+  setDockHome(home.isShown);
   tabs.setHome(home.isShown);
   setClass(document.body, 'cv-home-open', home.isShown);
   new DropOverlay(hosts.stage, openDropped);

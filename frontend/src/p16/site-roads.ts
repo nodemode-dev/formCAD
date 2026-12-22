@@ -1,6 +1,6 @@
 import { setClass } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { alignmentsOf, ask, chart, choice, gridTable, m, mm, pair, pick, rows, section, site, thingList, type Section } from './site-forms';
 import { bim, type Json } from './store';
 
@@ -169,7 +169,7 @@ function offsets(): Section {
   const s = section('Offset lines and widening');
   const sel = choice('Alignment', alignmentsOf, 'Draw an alignment first');
   const off = numberCtl('Offset (m, left is plus)', -3.5), from = numberCtl('Widen from station (m)', 0), to = numberCtl('to station (m)', 0), off2 = numberCtl('Offset after the widening (m)', -7);
-  from.set(null); to.set(null);
+  starts(from); starts(to);
   const list = thingList('No offset lines yet.', (o) => `${o.id} · ${m(o.offset)} m`, (o) => (o.widen ? `${m((o.widen as Json).from, 0)} to ${m((o.widen as Json).to, 0)} m: ${m((o.widen as Json).offset)} m` : String(o.alignment)), (o) => void bim.siteCall('DELETE', `offsets/${encodeURIComponent(String(o.id))}`));
   s.body.append(sel.el, off.el, pair(from.el, to.el), off2.el, buttons(button('Add offset line', () => {
     if (!sel.get()) return;

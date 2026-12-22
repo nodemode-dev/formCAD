@@ -2,7 +2,7 @@ import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, keyedList, note, reportBox, section, selectCtl, starts, textField } from './kit';
 import { bim, type Json } from './store';
 import { FILLS, LEGENDS, viewSections } from './views-more';
 
@@ -30,7 +30,7 @@ export function sheetsPanel(): DockPanel {
       body.classList.add('bim-panel');
       const set = section('Sheet set');
       const paper = selectCtl('Sheet size', PAPERS);
-      paper.set('A1');
+      starts(paper, 'A1');
       const info = note(t('Plans, a section, elevations, schedules and a drawing list, drawn from the model each time they are shown or published.'));
       const make = button('Make sheet set', () => {
         const has = ((bim.sheets?.sheets ?? []) as Json[]).length > 0 || ((bim.sheets?.views ?? []) as Json[]).length > 0;
@@ -69,7 +69,7 @@ export function sheetsPanel(): DockPanel {
       const vsched = selectCtl('Schedule of', [['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces']]);
       const vline = textField('Section line (x,y; x,y)', '');
       const vscale = selectCtl('Scale', [['50', '1:50'], ['100', '1:100'], ['200', '1:200'], ['500', '1:500']]);
-      vscale.set('100');
+      starts(vscale, '100');
       const vdetail = selectCtl('Detail', [['auto', 'By scale'], ['coarse', 'Coarse'], ['medium', 'Medium'], ['fine', 'Fine']]);
       const vreno = selectCtl('Renovation', [['all', 'All, demolished dashed'], ['existing', 'Existing state'], ['proposed', 'Proposed state']]);
       const showFields = (): void => {

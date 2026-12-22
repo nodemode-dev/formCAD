@@ -20,6 +20,8 @@ export const ropts = { chosen: false, text: '', stamp: 'Approved', colour: 'red'
   snap: true, turned: true, sizes: false, depth: 0, slope: 0, assembly: '', recipe: null as null | Json[], known: 1000, region: 50, regionName: '',
   checked: null as null | ((lines: string[], bad: boolean) => void), found: null as null | (() => void),
   voice: null as null | { data: string; mime: string; seconds: number } };
+const { checked: _checked, found: _found, ...startOpts } = ropts;
+bim.onSwitch(() => Object.assign(ropts, startOpts));
 
 function cloud(x0: number, y0: number, x1: number, y1: number, r: number): string {
   const pts: string[] = [];

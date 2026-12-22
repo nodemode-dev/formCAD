@@ -1,6 +1,6 @@
 import { setClass } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, buttons, note, numberCtl, reportBox, selectCtl, stacked, textField } from './kit';
+import { button, buttons, note, numberCtl, reportBox, selectCtl, stacked, starts, textField } from './kit';
 import { ask, chart, choice, gridTable, numbers, pair, pick, rows, section, shapeCtl, site, thingList, type Section } from './site-forms';
 import { bim, type Json } from './store';
 
@@ -12,7 +12,7 @@ function rainfall(): Section {
   const help = note(t('Rainfall intensity for each duration, one line for each return period.'));
   const dur = stacked(textField('Durations (minutes)', '5, 10, 15, 30, 60, 120'));
   const grid = gridTable([{ key: 'y', label: 'Years', kind: 'number', width: '48px' }, { key: 'i', label: 'Intensities mm/h', width: '142px' }]);
-  grid.set([{ y: 10, i: '' }]);
+  grid.start([{ y: 10, i: '' }]);
   const eq = gridTable([{ key: 'y', label: 'Years', kind: 'number', width: '48px' }, { key: 'a', label: 'a', kind: 'number' }, { key: 'b', label: 'b', kind: 'number' }, { key: 'c', label: 'c', kind: 'number' }]);
   const how = selectCtl('Enter the rainfall as', [['table', 'A table of durations'], ['equation', 'A curve a / (t + b)^c']], () => { setClass(eq.el, 'is-gone', how.get() !== 'equation'); setClass(grid.el, 'is-gone', how.get() === 'equation'); setClass(dur.el, 'is-gone', how.get() === 'equation'); });
   setClass(eq.el, 'is-gone', true);
@@ -47,7 +47,7 @@ let lastTc = 0;
 function timeOf(): Section {
   const s = section('Time of concentration');
   const g = gridTable([{ key: 'type', label: 'Flow', kind: 'select', width: '92px', options: [['sheet', 'Sheet'], ['shallow', 'Shallow'], ['channel', 'Channel'], ['kirpich', 'Kirpich'], ['overland', 'Overland (C)'], ['wave', 'Kinematic wave']] }, { key: 'length_m', label: 'Length m', kind: 'number' }, { key: 'slope_percent', label: 'Slope %', kind: 'number' }, { key: 'n', label: 'n or C', kind: 'number' }]);
-  g.set([{ type: 'sheet', length_m: 30, slope_percent: 2, n: 0.15 }, { type: 'shallow', length_m: 120, slope_percent: 2, n: '' }]);
+  g.start([{ type: 'sheet', length_m: 30, slope_percent: 2, n: 0.15 }, { type: 'shallow', length_m: 120, slope_percent: 2, n: '' }]);
   const p2 = numberCtl('2-year 24-hour rain (mm)', 50), least = numberCtl('No shorter than (minutes)', 5), rad = numberCtl('Hydraulic radius of the channel (m)', 0.3);
   const rep = reportBox(2);
   s.body.append(g.el, buttons(button('Add a stretch', () => g.add({ type: 'channel', length_m: 100, slope_percent: 1, n: 0.03 }))), pair(p2.el, rad.el), least.el, buttons(button('Work out the time', () => {
@@ -126,9 +126,9 @@ function pond(): Section {
   const area = numberCtl('Catchment (ha)', 1), c = numberCtl('Runoff coefficient', 0.7), tc = numberCtl('Time of concentration (min)', 15), dur = numberCtl('Storm lasts (min)', 30);
   const year = choice('Design storm', yearsOf, 'Typed intensity'), i = numberCtl('Intensity (mm/h)', 50);
   const out = gridTable([{ key: 'type', label: 'Outlet', kind: 'select', width: '92px', options: [['pipe', 'Pipe'], ['orifice', 'Orifice'], ['weir', 'Weir'], ['vnotch', 'V-notch weir'], ['pump', 'Pump'], ['infiltration', 'Infiltration']] }, { key: 'level_m', label: 'Level m', kind: 'number' }, { key: 'v', label: 'mm, m, degrees or l/s', kind: 'number' }]);
-  out.set([{ type: 'orifice', level_m: 0, v: 200 }, { type: 'weir', level_m: 1.2, v: 3 }]);
+  out.start([{ type: 'orifice', level_m: 0, v: 200 }, { type: 'weir', level_m: 1.2, v: 3 }]);
   const allow = numberCtl('Allowed outflow (l/s)', 0);
-  allow.set(null);
+  starts(allow);
   const rep = reportBox(3);
   const fig = chart('Inflow and outflow', 140);
   s.body.append(ring.el, pad.el, pair(depth.el, side.el), pair(area.el, c.el), pair(tc.el, dur.el), year.el, pair(i.el, allow.el), out.el, buttons(button('Add an outlet', () => out.add({ type: 'orifice', level_m: 0.5, v: 150 })), button('Route the storm', () => {
@@ -150,7 +150,7 @@ function pressure(): Section {
   const names = (): Array<[string, string]> => nodes().map((n) => [String(n.id), String(n.name)]);
   const kind = selectCtl('Node', [['junction', 'Junction'], ['reservoir', 'Reservoir'], ['tank', 'Tank']], () => show());
   const dem = numberCtl('Demand (l/s)', 2), head = numberCtl('Water level (m)', 0), z = numberCtl('Level of the node (m, empty for the ground)', 0), dia = numberCtl('Tank diameter (m)', 10), lv = numberCtl('Water depth now (m)', 3), lo = numberCtl('Lowest depth (m)', 0.5), hi = numberCtl('Highest depth (m)', 5);
-  z.set(null); head.set(null);
+  starts(z); starts(head);
   const by: Record<string, HTMLElement[]> = { junction: [dem.el], reservoir: [head.el], tank: [pair(dia.el, lv.el), pair(lo.el, hi.el)] };
   const show = (): void => { for (const [k, e] of Object.entries(by)) for (const x of e) setClass(x, 'is-gone', k !== kind.get()); };
   const link = selectCtl('Link', [['pipe', 'Pipe'], ['pump', 'Pump']], () => { setClass(pd.el, 'is-gone', link.get() === 'pump'); setClass(pr.el, 'is-gone', link.get() === 'pump'); setClass(pc.el, 'is-gone', link.get() !== 'pump'); });

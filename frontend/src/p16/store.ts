@@ -2,6 +2,7 @@ import { events } from '../io/events';
 import { docStore } from '../ui/doc-store';
 import { toast } from '../ui/toast';
 import { docUrl, req, text } from '../u8/net';
+import { freshFields } from './fresh';
 
 export type Json = Record<string, any>;
 
@@ -72,6 +73,7 @@ class BimStore {
   private readonly switchSubs = new Set<() => void>();
   private wanted: ((p: Pick) => boolean) | null = null;
   more: Pick[] = [];
+  bars = false;
   private timer = 0;
   private due = 0;
   private seq = 0;
@@ -83,6 +85,8 @@ class BimStore {
   emit(): void { for (const f of this.subs) f(); }
 
   want(fn: ((p: Pick) => boolean) | null): void { this.wanted = fn; }
+  get wanting(): boolean { return !!this.wanted; }
+  setBars(on: boolean): void { if (this.bars !== on) { this.bars = on; this.emit(); } }
 
   clicked(p: Pick | null, add: boolean): void {
     if (this.wanted && p) { if (this.wanted(p)) this.wanted = null; return; }
@@ -106,6 +110,7 @@ class BimStore {
   switchDoc(): void {
     const id = docStore.activeId ?? '';
     if (id === this.docId) { if (!this.loaded && this.isBim()) this.schedule(0); return; }
+    freshFields();
     this.docId = id;
     this.sum = null; this.loaded = false; this.error = ''; this.pick = null; this.more = []; this.wanted = null; this.props = null;
     this.building = null; this.sheets = null; this.coord = null; this.review = null; this.site = null; this.concept = null;

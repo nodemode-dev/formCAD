@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## First values for every field, bars through the concrete, Team on Home · v0.81.0 (p16/fresh.ts, kit.ts, store.ts, register.ts, model-layer.ts, steel-panel.ts, site-forms.ts, u8/net.ts, ui/dock.ts, home.ts, live/panel.ts)
+
+**One sweep in place of field by field.** `register.ts` hands the body of every BIM panel to `fresh.ts`. When the document changes, `freshFields` puts every input, list and text area in them back to its first value: the browser's own `defaultValue`, `defaultChecked` and `defaultSelected`, which the controls of `kit.ts` set from the value they are built with. `starts` gives another first value (an empty number, HEA200), `gridTable.start` the first rows. `lasts` marks what belongs to the computer: the AI provider, the bSDD switch, the server address and name of the Team panel.
+
+**Why events are sent.** Fields hide others, and mirrors such as `tools.options` follow their handlers. So each field that changed gets its events, and `quietly` keeps every request made meanwhile from leaving: many handlers store in the project. A request that waits on a timer (sun) is dropped by its panel. Checked by changing every field in every area (465 stayed before; none now but the lasting ones) and by comparing with a freshly loaded window, also for two projects that both hold data.
+
+**Bars.** While the Bars tab is open the building is drawn at a quarter of its opacity and the bars once more, solid, in a mesh of their own that shares positions and colours. A click asks that mesh first, also 4 pixels to each side; when a field waits for a host, bars are left out. Rows of the bending schedule pick their set.
+
+**Team on Home.** A panel with `home: true` opens beside Home in the frame that collapsed panels already use, because the dock lies under Home. It closes when a document opens.
+
+**Tables.** `cardTable` builds the tables of Steel, Perform, Systems, Electrical and Rooms: cards in a narrow panel, columns in a wide one. The tick boxes under Show element types ran out of the panel because the text column could not shrink.
+
 ## Steel panel in tabs, dragging of bars · v0.81.0 (p16/steel-panel.ts, steel-make.ts, structure-design.ts, bar-grips.ts, sheets-panel.ts, register.ts)
 
 **Tabs.** Members, Connections, Bars, Shop and site, Analysis. All sections are built once; a tab only sets a class, so nothing is made or removed (measured: no node changes with a processor four times slower). The last tab is remembered.

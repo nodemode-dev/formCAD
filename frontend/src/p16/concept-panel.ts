@@ -5,7 +5,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import type { CameraSpec } from '../view3d/types';
-import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl, starts, textField } from './kit';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
@@ -31,7 +31,7 @@ export function conceptPanel(): DockPanel {
       const dist = numberCtl('Distance (mm, negative pushes in)', 3000);
       const from = numberCtl('Pull from (mm along the face, empty for all)', 0);
       const to = numberCtl('Pull to (mm along the face)', 0);
-      from.set(null); to.set(null);
+      starts(from); starts(to);
       const mrep = reportBox(2);
       const loadFaces = async (): Promise<void> => {
         const id = mSel.get();
@@ -83,6 +83,7 @@ export function conceptPanel(): DockPanel {
       for (const c of [lat, lon, off, north]) c.input.addEventListener('change', send);
       date.input.addEventListener('change', send);
       shadows.input.addEventListener('change', send);
+      bim.onSwitch(() => window.clearTimeout(timer));
       const study = (): void => void bim.conceptCall<Json>('POST', 'sun/study', { times: ['09:00', '12:00', '15:00'] }, false).then((r) => {
         if (r) srep.set(((r.steps ?? []) as Json[]).map((s) => `${s.time}: ${t('altitude')} ${Number(s.altitude).toFixed(1)}°, ${t('azimuth')} ${Number(s.azimuth).toFixed(1)}°`));
       });

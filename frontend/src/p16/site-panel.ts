@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { text } from '../u8/net';
-import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { choice, pick, section, type Section } from './site-forms';
 import { landSections } from './site-land';
 import { mapSections, sheetSections } from './site-map';
@@ -25,7 +25,7 @@ export function lines(label: string, value: string, rows: number): { el: HTMLEle
   const root = el(`<label class="cv-field bim-lines-field"><span></span><textarea class="cv-input bim-lines" rows="${rows}" spellcheck="false"></textarea></label>`);
   setText(root.querySelector('span') as HTMLElement, t(label));
   const area = root.querySelector('textarea') as HTMLTextAreaElement;
-  area.value = value;
+  area.defaultValue = value;
   area.addEventListener('keydown', (e) => e.stopPropagation());
   return { el: root, get: () => area.value, set: (v) => { if (area.value !== v) area.value = v; } };
 }
@@ -158,7 +158,7 @@ export function sitePanel(): DockPanel {
       const nNet = selectCtl('Network', [['storm', 'Storm'], ['sanitary', 'Sanitary']]);
       const nAt = textField('Structure at (x, y)', '0, 0');
       const nInv = numberCtl('Invert (mm, empty for rim less 1500)', 0);
-      nInv.set(null);
+      starts(nInv);
       const nName = textField('Name', '');
       const nFrom = textField('Pipe from', '');
       const nTo = textField('Pipe to', '');
@@ -277,7 +277,7 @@ export function sitePanel(): DockPanel {
         pick(free ? 'line' : 'area', free ? 'Click the points, then Finish.' : 'Click the corners of the outline, then Finish.', (p) => { tgPts.set(xyz(p, free ? 3 : 2)); });
       };
       const tgLevel = numberCtl('Level of the drawn line (m, empty for the ground)', 0);
-      tgLevel.set(null);
+      starts(tgLevel);
       const drawFeature = (): void => pick(tgClosed.get() ? 'area' : 'line', 'Click the points of the edge to grade from, then Finish.', (p) => {
         const z = tgLevel.get();
         tgFeat.set(xyz(p.map((v) => [v[0], v[1], z === null ? v[2] : z * 1000]), 3));
@@ -318,8 +318,8 @@ export function sitePanel(): DockPanel {
 
       let sig = '';
       const paint = (): void => {
-        const s = bim.site;
-        if (!s) return;
+        if (!bim.isBim()) return;
+        const s = bim.site ?? {};
         if (!siteView() && bimStage.vp) attachSiteView(bimStage.vp);
         const v = siteView();
         if (v) v.editing = tab === 'roads';

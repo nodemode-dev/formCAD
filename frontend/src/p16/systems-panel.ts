@@ -2,10 +2,10 @@ import { setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, cardTable, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
 import { systemId } from './systems-draw';
-import { cells, clashPart, drawPart, flowPart, gearPart, pickedPart, table } from './systems-parts';
+import { clashPart, drawPart, flowPart, gearPart, pickedPart } from './systems-parts';
 import { tools } from './tools';
 
 const IFC: FileKind[] = [{ name: 'IFC 4.3 services', extensions: ['ifc'] }];
@@ -22,9 +22,9 @@ export function systemsPanel(): DockPanel {
       const sb = section('Systems');
       const sName = textField('Name', 'Supply air 1');
       const sType = selectCtl('Type', [['supply', 'Supply air'], ['return', 'Return air'], ['exhaust', 'Exhaust air'], ['heating', 'Heating water'], ['chilled', 'Chilled water'], ['domestic', 'Domestic water'], ['drainage', 'Drainage'], ['sprinkler', 'Sprinkler']]);
-      const tab = table(['System', 'Flow', 'Needs Pa', 'Length m', 'Problems']);
+      const tab = cardTable(['System', 'Flow', 'Needs Pa', 'Length m', 'Problems']);
       const choose = (id: string): void => { tools.options.sysId = id; tools.refresh(); paint(); };
-      const render = keyedList<Json>(tab.body, () => { const r = cells(5); r.dataset.sub = '0'; r.addEventListener('click', () => choose(r.dataset.id ?? '')); return r; }, (tr, s) => {
+      const render = keyedList<Json>(tab.body, () => { const r = tab.row(); r.dataset.sub = '0'; r.addEventListener('click', () => choose(r.dataset.id ?? '')); return r; }, (tr, s) => {
         const runs = (s.runs ?? []) as Json[];
         tr.dataset.id = String(s.id);
         tr.title = runs.map((r) => r.size).join(', ');

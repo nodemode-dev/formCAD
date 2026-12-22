@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, emptyWord, keyedList, note, reportBox, section, selectCtl, stacked, textField } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, lasts, note, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { lines } from './site-panel';
 import { bimStage } from './stage';
 import { roomsPart } from './rooms-part';
@@ -192,7 +192,7 @@ export function dataPanel(): DockPanel {
 
       const hd = section('Handover');
       const hrep = reportBox(2);
-      const bsddOn = checkCtl('Look up bSDD classes online', false, () => void req('PUT', '/api/bsdd', { enabled: bsddOn.get() }).catch((e) => hrep.set([text(e)], true)));
+      const bsddOn = lasts(checkCtl('Look up bSDD classes online', false, () => void req('PUT', '/api/bsdd', { enabled: bsddOn.get() }).catch((e) => hrep.set([text(e)], true))));
       const bq = textField('bSDD search', '');
       const blist = reportBox(5);
       hd.body.append(buttons(button('Export COBie...', () => void pickPath('save', 'Export COBie', 'cobie.xlsx', XLSX, 'Export').then(async (p) => {
