@@ -52,7 +52,7 @@ export async function numberSheets(bar: { set(f: number, label: string, on: bool
 export function numberResult(r: Json): string[] {
   const rows = (r.sheets ?? []) as Json[];
   const named = rows.filter((x) => /\d/.test(String(x.number)) && !/^page /i.test(String(x.number))).length;
-  return [`${named} / ${rows.length} ${t('sheets numbered')}`, Number(r.scans) ? `${r.scans} ${t('sheets are scans; formCAD does not read pictures of text')}` : Number(r.unread) ? `${r.unread} ${t('sheets have no lettering formCAD can read')}` : ''];
+  return [`${named} / ${rows.length} ${t('sheets numbered')}`, Number(r.scans) ? `${r.scans} ${t('sheets are pictures without lettering formCAD can read')}` : Number(r.unread) ? `${r.unread} ${t('sheets have no lettering formCAD can read')}` : ''];
 }
 
 export function setsPart(): Part {

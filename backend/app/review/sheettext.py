@@ -5,6 +5,7 @@ from collections import OrderedDict
 
 from app.review import linetext
 from app.review import pages as P
+from app.review import scantext
 
 SHEET_NO = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,3}[- .]?\d{1,3}(?:\.\d{1,3})?)(?![A-Za-z0-9])")
 NOT_TITLE = re.compile(r"^\W*(scale|date|drawn|checked|approved|project|client|sheet|drawing|dwg|rev|revision|title|status|issue|job|size|by|no\.?|number|phase|\u00a9|copyright|for (?:tender|construction|information|approval|review|comment|permit)|not for construction|preliminary|as.built)\b", re.I)
@@ -80,7 +81,17 @@ def live(path: str, page: int) -> list:
     return _plain[key]
 
 
-def lines(path: str, page: int) -> list:
+def _picture(path: str, page: int, got: list) -> bool:
+    from app.review import vectors
+
+    return P.kind_of(path) == "pdf" and sum(len(r["text"]) for r in got) < FEW and not vectors.has_drawing(path, page)
+
+
+def unread(path: str, page: int) -> bool:
+    return scantext.cached(path, page) is None and _picture(path, page, lines(path, page, False))
+
+
+def lines(path: str, page: int, scans: bool = True) -> list:
     key = (path, P._mtime(path), page)
     with _lock:
         hit = _cache.get(key)
@@ -95,6 +106,14 @@ def lines(path: str, page: int) -> list:
                 out.append({"text": r["text"], "box": r["box"], "h": r["h"], "source": "drawn" if r["sure"] else "likely"})
     except (P.PageError, OSError):
         pass
+    if _picture(path, page, out):
+        if not scans and scantext.cached(path, page) is None:
+            return out
+        from app.review import vectors
+
+        v = vectors.of(path, page)
+        w, h = v.width, v.height
+        out +=[{"text": r["text"], "box": r["box"], "h": r["h"], "source": "scan" if r["sure"] else "likely"} for r in scantext.read(path, page, w, h)]
     with _lock:
         _cache[key] = out
         while len(_cache) > 1500:
@@ -103,7 +122,7 @@ def lines(path: str, page: int) -> list:
 
 
 def text(path: str, page: int) -> str:
-    return "\n".join(r["text"] for r in lines(path, page))
+    return "\n".join(r["text"] for r in lines(path, page, False))
 
 
 def nature(path: str, page: int) -> str:
@@ -112,6 +131,8 @@ def nature(path: str, page: int) -> str:
     drawn = sum(len(r["text"]) for r in got if r["source"] != "text")
     if live >= FEW and live >= drawn:
         return "text"
+    if any(r["source"] == "scan" for r in got):
+        return "scanned"
     if drawn:
         return "drawn"
     if live:
@@ -132,11 +153,12 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
     if not got:
         return "", ""
     best = None
+    unsure = any(r["source"] == "scan" for r in got)
     diag = math.hypot(w, h) or 1.0
     for r in got:
         for m in SHEET_NO.finditer(r["text"]):
             code = m.group(1)
-            if STEEL.match(code):
+            if STEEL.match(code) or r["source"] != "text" and (sum(c.isdigit() for c in code) < 2 or unsure and r["source"] == "likely"):
                 continue
             b = r["box"]
             near = 1.0 - math.hypot(w - b[2], h - b[3]) / diag
@@ -150,7 +172,7 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
     title = None
     for r in got:
         said = r["text"].strip()
-        if r is best[2] or sum(c.isalpha() for c in said) < 5 or NOT_TITLE.match(said) or len(said) > 90:
+        if r is best[2] or sum(c.isalpha() for c in said) < 5 or NOT_TITLE.match(said) or len(said) > 90 or unsure and r["source"] == "likely":
             continue
         b = r["box"]
         dy = max(b[1] - at[3], at[1] - b[3], 0.0)
@@ -158,8 +180,9 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
         along, across = (dy, dx) if at[3] - at[1] > at[2] - at[0] else (dx, dy)
         if across > 70.0 or along > 200.0 or b[0] < 0.35 * w:
             continue
-        s = r["h"] - 0.02 * (dx + dy) + (4.0 if any(_under(q, b) for q in heads) else 0.0)
-        if along > 130.0 and s < 3.0:
+        named = any(_under(q, b) for q in heads)
+        s = r["h"] - 0.02 * (dx + dy) + (4.0 if named else 0.0)
+        if along > 130.0 and s < 3.0 or unsure and heads and not named:
             continue
         if title is None or s > title[0]:
             title = (s, said)
@@ -174,7 +197,7 @@ def find(path: str, page: int, query: str, limit: int = 200) -> list:
     out = []
     q = query.lower()
     qf = _fold(query)
-    for r in lines(path, page):
+    for r in lines(path, page, False):
         t = r["text"]
         low = t.lower()
         i = low.find(q)

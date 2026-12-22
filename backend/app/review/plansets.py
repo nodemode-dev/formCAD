@@ -77,6 +77,10 @@ def search(R: dict, query: str, sets: list | None = None) -> list:
     return hits
 
 
+def unread(R: dict, sets: list | None = None) -> int:
+    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if T.unread(st["path"], pg["n"]))
+
+
 def add_binder(R: dict, name: str, sets: list) -> dict:
     for sid in sets:
         S.get_set(R, sid)

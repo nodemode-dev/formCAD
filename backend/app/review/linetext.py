@@ -402,6 +402,37 @@ def _line(signs: list, sets: list) -> dict | None:
     return {"text": said, "x0": signs[0][1], "x1": signs[-1][2], "y0": float(lows.min()), "y1": float(tops.max()), "base": base, "h": H, "error": mean, "sure": bool(mean <= SURE), "font": letters.name}
 
 
+def spell(parts: list, sets: list) -> list:
+    found, used = [], set()
+    for turn in (0, 90, 270):
+        c, s = {0: (1, 0), 90: (0, 1), 270: (0, -1)}[turn]
+        Rm = np.array([[c, -s], [-s, -c]], float)
+        live = [i for i in range(len(parts)) if i not in used]
+        if not live:
+            break
+        turned = [parts[i] @ Rm.T for i in live]
+        for g, box in _rows(turned):
+            if len(g) > 400:
+                continue
+            got = _line(_signs(g, box, turned), sets)
+            if got is None:
+                continue
+            if got["sure"] and len(got["text"]) > 2:
+                used.update(live[i] for i in g)
+            corner = np.array([[got.pop("x0"), got.pop("y0")], [got.pop("x1"), got.pop("y1")]]) @ Rm
+            lo, hi = corner.min(axis=0), corner.max(axis=0)
+            got.pop("base")
+            got.update(box=[round(float(lo[0]), 2), round(float(lo[1]), 2), round(float(hi[0]), 2), round(float(hi[1]), 2)], angle=turn, h=round(got["h"], 2), error=round(got["error"], 4))
+            found.append(got)
+    found.sort(key=lambda r: r["error"] - 0.004 * min(len(r["text"]), 12) - (0.01 if r["angle"] == 0 else 0.0))
+    out: list = []
+    for r in found:
+        if not any(_overlap(r["box"], o["box"]) > 0.3 for o in out):
+            out.append(r)
+    out.sort(key=lambda r: (round(r["box"][1] / 3.0), r["box"][0]))
+    return out
+
+
 def read(path: str, page: int) -> list:
     key = (path, P._mtime(path), page)
     with _lock:
@@ -430,36 +461,10 @@ def read(path: str, page: int) -> list:
             if not flat or len(flat) > 6 * MAX_PARTS:
                 continue
         flat = [_sample(p, 0.08) for p in flat]
-        parts = _parts(flat, 0.012 if filled else 0.09)
-        found = []
-        used: set = set()
-        for turn in (0, 90, 270):
-            c, s = {0: (1, 0), 90: (0, 1), 270: (0, -1)}[turn]
-            Rm = np.array([[c, -s], [-s, -c]], float)
-            live = [i for i in range(len(parts)) if i not in used]
-            if not live:
-                break
-            turned = [parts[i] @ Rm.T for i in live]
-            for g, box in _rows(turned):
-                if len(g) > 400:
-                    continue
-                got = _line(_signs(g, box, turned), sets)
-                if got is None:
-                    continue
-                if got["sure"] and len(got["text"]) > 2:
-                    used.update(live[i] for i in g)
-                corner = np.array([[got["x0"], got["y0"]], [got["x1"], got["y1"]]]) @ Rm
-                lo, hi = corner.min(axis=0), corner.max(axis=0)
-                got.update(box=[round(float(lo[0]), 2), round(float(lo[1]), 2), round(float(hi[0]), 2), round(float(hi[1]), 2)], angle=turn, h=round(got["h"], 2), error=round(got["error"], 4))
-                found.append(got)
-        found.sort(key=lambda r: r["error"] - 0.004 * min(len(r["text"]), 12) - (0.01 if r["angle"] == 0 else 0.0))
-        for r in found:
+        for r in spell(_parts(flat, 0.012 if filled else 0.09), sets):
             if not any(_overlap(r["box"], o["box"]) > 0.3 for o in out):
                 out.append(r)
     out.sort(key=lambda r: (round(r["box"][1] / 3.0), r["box"][0]))
-    for r in out:
-        for k in ("x0", "x1", "y0", "y1", "base"):
-            r.pop(k)
     with _lock:
         _cache[key] = out
         while len(_cache) > 1200:

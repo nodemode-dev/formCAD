@@ -281,7 +281,8 @@ def index_set(doc_id: str, sid: str) -> dict:
 
 @router.get("/docs/{doc_id}/review/search")
 def search_sets(doc_id: str, q: str, sets: str = "") -> dict:
-    return calc(doc_id, lambda R: {"hits": PS.search(R, q, [s for s in sets.split(",") if s])})
+    only = [s for s in sets.split(",") if s]
+    return calc(doc_id, lambda R: {"hits": PS.search(R, q, only), "unread": PS.unread(R, only)})
 
 
 @router.post("/docs/{doc_id}/review/binders")

@@ -10,7 +10,7 @@ import { numberResult, numberSheets, options, setRows, sheetName, type Part } fr
 
 const enc = encodeURIComponent;
 const PDF: FileKind[] = [{ name: 'PDF', extensions: ['pdf'] }];
-const HOW: Record<string, string> = { text: '', drawn: 'read from lines', likely: 'read from lines, not sure' };
+const HOW: Record<string, string> = { text: '', drawn: 'read from lines', scan: 'read from a scan', likely: 'not sure' };
 
 export function searchSection(): Part {
   const s = section('Find in the sets');
@@ -43,12 +43,12 @@ export function searchSection(): Part {
     try {
       const r = await req<Json>('GET', docUrl(bim.docId, `review/search?q=${enc(word)}&sets=${all.get() ? '' : enc(bim.rset)}`));
       hits = ((r.hits ?? []) as Json[]).map((h, i) => ({ ...h, i }));
-      rep.set([hits.length ? `${hits.length} ${t('places')} · ${new Set(hits.map((h) => `${h.set}|${h.page}`)).size} ${t('sheets')}` : t('Not found on any sheet that has text or lettering.')]);
+      rep.set([hits.length ? `${hits.length} ${t('places')} · ${new Set(hits.map((h) => `${h.set}|${h.page}`)).size} ${t('sheets')}` : t('Not found on any sheet that has text or lettering.'), Number(r.unread) ? `${r.unread} ${t('scanned sheets are not read yet; choose Number the sheets first')}` : '']);
       show();
     } catch (e) { rep.set([text(e)], true); }
   };
   ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void go(); });
-  s.body.append(tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Scanned sheets are pictures and are not read.')),
+  s.body.append(tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Number the sheets also reads clear print on scanned sheets, which takes a while for each.')),
     buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })),
     ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, bar.el, rep.el,
     buttons(button('Save PDF with the markups...', () => void pickPath('save', 'Save Annotated PDF', 'reviewed.pdf', PDF, 'Save').then(async (p) => {

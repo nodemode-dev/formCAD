@@ -68,6 +68,12 @@ With 100,000 lines selected the gumball looked each handle up in a list and held
 ## Points and picks from the 3D view · v0.81.0 (app/cmd/runner.py)
 
 `_clean` keeps the third number of a point, so a sphere set on top of a box sits there and not on the ground. The command state lists the objects picked so far as `picked`, which the 3D view lights.
+## Clear print on scanned sheets · v0.81.0 (app/review/scantext.py, linetext.py, sheettext.py, plansets.py, app/routers/review.py)
+
+A sheet that holds only a picture is drawn at up to 250 dots an inch (24 million pixels at most), cut into ink and paper at the level that parts the two best, and the rim of every small patch of ink is found between the pixels. Those rims are what `linetext.spell` already reads for filled lettering, so no new dependency and no trained model is needed. It reads print in the typefaces of `FACES` that are installed; stroke lettering, handwriting, letters that touch and sheets turned by more than about half a degree are mostly not read, or come out as "likely".
+
+It takes some seconds a sheet, so only `text` and `index` start it; `search` uses what was read and counts the rest as `unread`. A number from a scan needs two figures and a sure reading, and a title must stand under its label when there is one, because a wrong name is worse than none.
+
 ## Lettering in title blocks · v0.81.0 (app/review/linetext.py, sheettext.py)
 
 Tried on eight sheets with title blocks written by another program as outlines or strokes, one of them upright and one on a turned page. No sheet number was read: the small label "SHEET NO." right above the 7 mm number was taken into its row. Small parts now join a larger letter only after the rows are built, only the nearest one, and never when they belong to a word of their own. Seven of the eight are numbered and titled now.
