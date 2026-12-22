@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## What a DWG round trip lost · v0.70.0 (app/interchange/dwgdoc.py, dwgread.py, dwg.py, acis.py, dwgcodec/fromdoc.py, dxf_read.py, dxf_write.py, app/automation/views/bim.py)
+
+Found by decoding every object of each sample DWG and of its re-saved copy with the record codec and comparing them field by field, not only by counting. No independent DWG reader was available: the DWG tools' release answers 404, and nothing else was installed.
+
+- SPLINE by fit points in 2013 and later: scenario is 1 there, not 2, with method 1 and "use the knot parameter" 8 (the two real files hold 1 and 9). The closed bit is read back.
+- Dimension pictures: the DXF snapshot of a dimension blanked its block and dropped the picture even when the picture came from the source file. It is dropped now only when FormCAD drew it for the export.
+- An object whose handle was already taken (low handles) got none of the extra values: lineweight, linetype scale, xdata, reactors. `moved` pairs it with its record.
+- Read now: thickness, linetype generation, attribute flags, viewport status, frozen layers and clip, gradient fills, associative hatch links, leader path and style, hatches ByLayer (the DXF library defaults a new hatch to colour 7).
+- Hatch pattern lines were written with the angle converted to degrees twice, the offset not turned into the drawing, the scale applied twice and no metric factor, so any other program drew them wrong; the reader ignored the file's lines. `pattern_drawn` keeps them as FormCAD's own families when they are not FormCAD's pattern of that name.
+- Hatch boundaries of edges were compared by a type name that no longer exists, so line and arc edges were dropped. `edge_run` walks them in order. A clockwise arc is stored with complementary angles in DXF; DWG is written the same way and read by whichever way makes the edges meet.
+- MULTILEADER: a leader line lists its points without the connection point, so lines of one point were dropped. The connection point is the last point in FormCAD.
+- Proxy pictures of unknown objects were kept as the text of a Python bytes value, so a MESH with one was lost on save; old projects are mended on write.
+- ACIS binary with its transform spelled as one text (tag 0x12) converts to text and back.
+
+A failed read says why before it mentions a converter. The converter switch is described as an extra, since reading and writing are built in.
+
 ## Files other programs write a little wrong · v0.70.0 (app/interchange/dxftext.py, stepedges.py, whatis.py, dxf_read.py, stepio.py, files.py, app/core/plaintext.py, app/doc/container.py, service.py, app/main.py)
 
 DXF text: `dxftext.load` reads the bytes before the DXF reader does. An all-ASCII file goes on as before. Otherwise the bytes choose between UTF-8 and the declared code page: valid UTF-8 wins over a one-byte code page (it is nearly never valid by chance), and over a two-byte one only when that page fails or four or more characters lie past U+07FF; a file of R2007 or later that is not UTF-8 falls back to its declared page; a byte neither knows is read as Windows Latin. `\U+` surrogate pairs become one character, `\M+nXXXX` is decoded, Vietnamese is composed (NFC). The note names a file whose text is not what it declares. `with_markers` puts back missing class names (`AcDbPolyline` and its like) and is tried only after a structure error that names one.

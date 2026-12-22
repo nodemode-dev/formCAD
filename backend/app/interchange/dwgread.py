@@ -1086,6 +1086,7 @@ def _spline(o, r, hs):
     nfit = 0
     weights = False
     if scenario == 2:
+        out["closed"] = r.ver >= 2013 and bool(sflags & 4)
         r.bd()
         out["start_tangent"] = r.b3d()
         out["end_tangent"] = r.b3d()

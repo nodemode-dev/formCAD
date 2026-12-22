@@ -111,9 +111,9 @@ def status() -> dict:
     if usable:
         message = ""
     elif not s["dwgEnabled"]:
-        message = "DWG support is off. Turn it on and point at a converter you installed" + (", or install the DWG tools." if tools["published"] else ".")
+        message = "DWG files open and save with the built-in reader and writer. Turn this on to use a converter you installed instead."
     else:
-        message = "No DWG converter was found. Install one and set its path" + (", or install the DWG tools." if tools["published"] else ".")
+        message = "No DWG converter was found, so the built-in reader and writer are used. Set the converter's path to use one."
     return {
         "enabled": s["dwgEnabled"],
         "converterPath": chosen,
@@ -136,7 +136,7 @@ def _need(write: bool = False) -> tuple:
     if not s["dwgEnabled"]:
         if kit:
             return (kit["write"] if write else kit["read"]), "libredwg"
-        raise InterchangeError("DWG files need a converter you install yourself. Turn DWG support on in the interchange settings and set the converter path.", "dwgoff")
+        raise InterchangeError("A DWG converter you install yourself may manage it: turn the converter on in the interchange settings and set its path.", "dwgoff")
     path = s["dwgConverter"]
     if path and not os.path.isfile(path):
         raise InterchangeError('The DWG converter "%s" was not found.' % path, "noconv")
@@ -207,7 +207,7 @@ UNITS_NOTE = {"lunits": "The drawing's units were taken as inches from its engin
               "": "The drawing does not record its units, so it is opened as unitless."}
 
 
-def _native(path: str, report) -> tuple | None:
+def _native(path: str, report, why: list) -> tuple | None:
     from app.interchange import dwgdoc, dwgpre13, dwgread
 
     work = tempfile.mkdtemp(prefix="fcdwg_")
@@ -217,11 +217,13 @@ def _native(path: str, report) -> tuple | None:
         stats = dwgpre13.to_dxf(path, produced) if old else dwgdoc.to_dxf(path, produced)
     except (dwgread.DwgUnsupported, dwgpre13.DwgOldUnsupported) as err:
         shutil.rmtree(work, ignore_errors=True)
+        why.append(str(err))
         if report is not None:
             report.note("%s Trying the installed DWG converter." % err)
         return None
     except Exception as err:
         shutil.rmtree(work, ignore_errors=True)
+        why.append("The built-in DWG reader could not read this file (%s)." % str(err)[:120])
         if report is not None:
             report.note("The built-in DWG reader could not read this file (%s). Trying the installed DWG converter." % str(err)[:120])
         return None
@@ -245,10 +247,14 @@ def _native(path: str, report) -> tuple | None:
 def dwg_to_dxf(path: str, timeout: int = TIMEOUT, report=None) -> tuple:
     if os.path.getsize(path) > MAX_DWG:
         raise InterchangeError("The DWG file is larger than 512 MB.", "toolarge")
-    native = _native(path, report)
+    why: list = []
+    native = _native(path, report, why)
     if native:
         return native
-    exe, kind = _need(False)
+    try:
+        exe, kind = _need(False)
+    except InterchangeError as err:
+        raise InterchangeError("%s %s" % (" ".join(why), err), err.code)
     work = tempfile.mkdtemp(prefix="fcdwg_")
     try:
         src = os.path.join(work, "in")

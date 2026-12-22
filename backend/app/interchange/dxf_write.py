@@ -1,3 +1,4 @@
+import ast
 import copy
 import math
 import os
@@ -29,6 +30,15 @@ DIMTYPE = {"linear": 0, "aligned": 1, "angular": 2, "diameter": 3, "radius": 4, 
 
 def _p3(p):
     return (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0)
+
+
+def _hexed(v: str) -> str:
+    if not v.startswith(("b'", 'b"')):
+        return v
+    try:
+        return ast.literal_eval(v).hex().upper()
+    except (ValueError, SyntaxError, AttributeError):
+        return v
 
 
 def _p2(p):
@@ -819,18 +829,27 @@ class Writer:
         elif e.solid or patterns.is_solid(e.pattern):
             ent.set_solid_fill()
         else:
+            from app.doc import hatchfill
+
             fams = patterns.families_of(e)
             cs, sn = math.cos(e.pattern_angle), math.sin(e.pattern_angle)
+            k = float(e.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
+            if e.annotative:
+                k *= self.d.scale_value(str(self.d.header.get("CANNOSCALE", "1:1")))
+            start = hatchfill.resolve_origin(e.origin, e.origin_mode, hatchfill.rings_of(e.loops))
             lines = []
             for f in fams:
-                ang = math.degrees(float(f.get("angle", 0.0)) + e.pattern_angle) if True else 0.0
+                ang = float(f.get("angle", 0.0)) + math.degrees(e.pattern_angle)
                 ox, oy = f.get("origin", [0.0, 0.0])[:2]
                 dx, dy = f.get("offset", [0.0, 0.0])[:2]
-                s = float(e.pattern_scale or 1.0)
-                base = ((cs * ox - sn * oy) * s + e.origin[0], (sn * ox + cs * oy) * s + e.origin[1])
-                off = ((cs * dx - sn * dy) * s, (sn * dx + cs * dy) * s)
-                lines.append((ang, base, off, [float(v) * s for v in f.get("dashes", [])]))
-            ent.set_pattern_fill(e.pattern or "USER", color=7, angle=math.degrees(e.pattern_angle), scale=float(e.pattern_scale or 1.0), definition=lines)
+                ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+                base = ((cs * ox - sn * oy) * k + start[0], (sn * ox + cs * oy) * k + start[1])
+                off = ((ca * dx - sa * dy) * k, (sa * dx + ca * dy) * k)
+                lines.append((ang, base, off, [float(v) * k for v in f.get("dashes", [])]))
+            ent.set_pattern_fill(e.pattern or "USER", color=7, definition=lines, pattern_type=1 if patterns.known(e.pattern) else 2)
+            ent.dxf.pattern_angle = math.degrees(e.pattern_angle)
+            ent.dxf.pattern_scale = float(e.pattern_scale or 1.0)
+        ent.dxf.hatch_style = int(e.style)
         base_color = self.props(e).get("color")
         if base_color is None:
             ent.dxf.discard("color")
@@ -924,6 +943,7 @@ class Writer:
                     ml.build(insert=Vec2(e.content_pos[0], e.content_pos[1]))
                     ent = ml.multileader
                     ent.dxf.layer = e.layer or "0"
+                    self.leader_lines(ent, e)
                     return ent
             except Exception as err:
                 self.r.note("A multileader was written as plain leaders and text: %s" % err)
@@ -943,6 +963,39 @@ class Writer:
             return None
         self.r.convert("multileader to leaders")
         return out
+
+    def leader_lines(self, ent, e) -> None:
+        from ezdxf.entities.mleader import LeaderData, LeaderLine
+
+        style = self.d.tables["mleaderstyles"].get(e.style) or {}
+        size = {k: e.size_of(k, style) for k in ("arrow_size", "landing_gap", "dogleg_length") if getattr(e, k) is not None or k.replace("dogleg_length", "dogleg") in style}
+        ctx = ent.context
+        if "arrow_size" in size:
+            ctx.arrow_head_size = ent.dxf.arrow_head_size = size["arrow_size"]
+        if "landing_gap" in size:
+            ctx.landing_gap_size = size["landing_gap"]
+        if "dogleg_length" in size:
+            ent.dxf.dogleg_length = size["dogleg_length"]
+        ent.dxf.has_landing = ent.dxf.has_dogleg = int(bool(e.has_landing))
+        ent.dxf.leader_type = {"none": 0, "straight": 1, "spline": 2}.get(e.leader_type, 1)
+        ends: dict = {}
+        for ld in e.leaders:
+            pts = [Vec3(p[0], p[1], 0.0) for p in ld["pts"]]
+            ends.setdefault((round(pts[-1].x, 9), round(pts[-1].y, 9)), []).append(pts)
+        ctx.leaders.clear()
+        for i, runs in enumerate(ends.values()):
+            data = LeaderData()
+            data.has_last_leader_line = data.has_dogleg_vector = 1
+            data.last_leader_point = runs[0][-1]
+            data.dogleg_vector = Vec3(1.0 if e.dogleg_dir >= 0 else -1.0, 0.0, 0.0)
+            data.dogleg_length = size.get("dogleg_length", 0.0) if e.has_landing else 0.0
+            data.index = i
+            for j, pts in enumerate(runs):
+                line = LeaderLine()
+                line.vertices = pts[:-1]
+                line.index = j
+                data.lines.append(line)
+            ctx.leaders.append(data)
 
     def w_mline(self, e, lay):
         if e.style not in self.doc.mline_styles:
@@ -1181,7 +1234,7 @@ class Writer:
                 groups[-1].append((c, v))
 
             def load(g):
-                text = "".join("%d\n%s\n" % (int(c), str(v).replace("\n", " ")) for c, v in g)
+                text = "".join("%d\n%s\n" % (int(c), _hexed(str(v)).replace("\n", " ")) for c, v in g)
                 return factory.load(ExtendedTags(Tags(tag_compiler(ascii_tags_loader(io.StringIO(text))))), self.doc)
 
             ent = load(groups[0])

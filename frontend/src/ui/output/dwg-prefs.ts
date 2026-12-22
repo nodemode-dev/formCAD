@@ -14,7 +14,7 @@ export function dwgRows(register: (sync: () => void) => void): HTMLElement[] {
     using.set(s.usable ? `${s.converterKind} · ${s.converter}` : t('None'));
     found.set([s.detected.oda && 'ODA', s.detected.libredwgRead && 'LibreDWG'].filter(Boolean).join(', ') || t('Nothing found'));
     const k = s.tools;
-    setDwgRoute(!s.usable ? 'none' : s.writeVersions.length === 1 && s.writeVersions[0] === 'R2000' ? 'r2000' : 'oda');
+    setDwgRoute(s.enabled && s.usable && s.writeVersions.length === 1 && s.writeVersions[0] === 'R2000' ? 'r2000' : 'any');
     for (const node of [tools.el, toolsAct.el, toolsNote]) setHidden(node, !k.published && !k.installed);
     tools.set(k.installing ? `${k.message} ${Math.round(k.progress * 100)} %` : k.installed ? `LibreDWG ${k.release ?? ''} · ${t('reads every DWG version, saves DWG 2000 only')}` : k.message || t('Not installed'));
     setText(toolsAct.button, k.installed ? t('Remove') : k.installing ? t('Installing') : t('Install'));
@@ -34,14 +34,14 @@ export function dwgRows(register: (sync: () => void) => void): HTMLElement[] {
   const send = (body: { enabled?: boolean; converter?: string }): void => {
     out.setDwg(body).then(apply).catch((e) => toast(failure(e), 'error'));
   };
-  const enabled = toggleRow('Open and save DWG files', (v) => send({ enabled: v }));
+  const enabled = toggleRow('Use a DWG converter', (v) => send({ enabled: v }));
   const path = textRow('Converter program', (v) => send({ converter: v }), 'Found automatically');
   const status = infoRow('Status');
   const using = infoRow('Converter in use');
   const found = infoRow('Found on this computer');
   const recheck = buttonRow('Converter', 'Check Again', () => { out.dwg().then(apply).catch((e) => toast(failure(e), 'error')); }, 'ghost');
   const note = el('<p class="cv-note"></p>');
-  setText(note, t('DWG is read and written through a converter program you install yourself. It stays off until you turn it on, and nothing is bundled with FormCAD.'));
+  setText(note, t('FormCAD reads and writes DWG itself. A converter program you install yourself is only for files it cannot read, and stays off until you turn it on.'));
   out.dwg().then(apply).catch(() => undefined);
   register(() => { out.dwg().then(apply).catch(() => undefined); });
   return [enabled.el, path.el, status.el, using.el, found.el, recheck.el, note, tools.el, toolsAct.el, toolsNote];

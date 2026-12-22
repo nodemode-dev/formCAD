@@ -435,7 +435,7 @@ def build(info: dict):
     dimstyles = _dimstyles(doc, recs, info["version"], styles, ltypes, names)
     tabled = _tables_extra(doc, recs)
     ctx = {"dimstyles": dimstyles,"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs, "notes": notes, "source_dir": info.get("source_dir"),
-           "kept": kept, "names": names, "target": _targets(doc, objs, recs, layers, ltypes, styles, names, spaces),
+           "kept": kept, "moved": {}, "names": names, "target": _targets(doc, objs, recs, layers, ltypes, styles, names, spaces),
            "free": lambda h: "%X" % h not in doc.entitydb and "%X" % h not in kept}
     ctx["target"].update(tabled)
     ctx["ltype_entries"] = next(([_ref(x) for x in r.get("entries") or []] for r in recs.values() if r.get("_name") == "LTYPE_CONTROL"), [])
@@ -458,6 +458,8 @@ def build(info: dict):
                 if imp.entity(space, o, recs[h], handle):
                     if handle == "%X" % h:
                         kept.add(handle)
+                    elif handle in doc.entitydb:
+                        ctx["moved"][h] = ctx["target"][h] = handle
                     placed += 1
                     continue
             except Exception as err:
@@ -487,6 +489,8 @@ def build(info: dict):
         try:
             if _add(space, o, ctx, names, owned):
                 placed += 1
+                if "%X" % h not in kept and o.name not in ("MLINE", "DIMENSION"):
+                    ctx["moved"][h] = ctx["target"][h] = space[-1].dxf.handle
         except (ValueError, TypeError, ezdxf.DXFError) as err:
             skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
     for key, d in defs.items():
@@ -564,6 +568,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             if at.name == "ATTRIB" and not at.fields.get("broken") and (at.fields.get("tag") or at.fields.get("multiline")):
                 ae = ins.add_attrib(_tag(at.fields.get("tag")), _attr_text(at.fields), at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
                 _multiline(ae, at.fields)
+                if ae.dxf.handle not in layers["kept"]:
+                    layers["moved"][at.handle] = ae.dxf.handle
     elif n == "LWPOLYLINE":
         pts = f["points"]
         bul = f["bulges"] + [0.0] * (len(pts) - len(f["bulges"]))
@@ -602,6 +608,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             sp.closed = f["closed"]
         elif len(f["fit"]) >= 2:
             sp = space.add_spline(f["fit"], dxfattribs={**a, "degree": f["degree"] or 3})
+            if f["closed"]:
+                sp.dxf.flags = 1
             if "start_tangent" in f and any(f["start_tangent"]):
                 sp.dxf.start_tangent = f["start_tangent"]
             if "end_tangent" in f and any(f["end_tangent"]):
@@ -851,7 +859,7 @@ def _hatch(space, f: dict, a: dict) -> None:
             h.paths.add_polyline_path(p["poly"], is_closed=p["closed"], flags=p["flag"])
             continue
         ep = h.paths.add_edge_path(flags=p["flag"])
-        for e in p["edges"]:
+        for e in _forward(p["edges"]):
             if e[0] == "line":
                 ep.add_line(e[1], e[2])
             elif e[0] == "arc":
@@ -873,6 +881,48 @@ def _hatch(space, f: dict, a: dict) -> None:
         h.dxf.pattern_double = int(pat.get("double", False))
         if lines:
             h.set_pattern_definition(lines)
+        if "color" not in a:
+            h.dxf.discard("color")
+
+
+def _rgb(raw) -> tuple:
+    v = int(raw) & 0xFFFFFFFF
+    if v >> 24 == 0xC3:
+        return tuple(ezdxf.colors.aci2rgb(v & 0xFF))
+    return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
+
+
+def _edge_ends(e, turned: bool):
+    if e[0] == "line":
+        return e[1], e[2]
+    if e[0] == "spline":
+        return (e[5][0], e[5][-1]) if e[5] else None
+    a0, a1 = (-e[-3], -e[-2]) if turned and not e[-1] else (e[-3], e[-2])
+    if e[0] == "arc":
+        return tuple((e[1][0] + e[2] * math.cos(a), e[1][1] + e[2] * math.sin(a)) for a in (a0, a1))
+    mx, my = e[2]
+    return tuple((e[1][0] + mx * math.cos(a) - my * e[3] * math.sin(a), e[1][1] + my * math.cos(a) + mx * e[3] * math.sin(a)) for a in (a0, a1))
+
+
+def _forward(edges: list) -> list:
+    """A clockwise arc or ellipse of a hatch boundary is stored with its angles counted clockwise, as in DXF; FormCAD
+    before 0.70 stored them counted the other way. Whichever way makes the edges meet is taken, and the result has the
+    angles counted anticlockwise from start to end with the direction beside them."""
+    if all(e[0] in ("line", "spline") or e[-1] for e in edges):
+        return edges
+
+    def gap(turned: bool) -> float:
+        ends = [x for x in (_edge_ends(e, turned) for e in edges) if x]
+        return sum(math.dist(p[1], q[0]) for p, q in zip(ends, ends[1:] + ends[:1]))
+
+    turned = gap(True) <= gap(False) + 1e-9
+    out = []
+    for e in edges:
+        if e[0] in ("arc", "ellipse") and not e[-1]:
+            a0, a1 = (-e[-2], -e[-3]) if turned else (e[-2], e[-3])
+            e = (*e[:-3], a0, a1, e[-1])
+        out.append(e)
+    return out
 
 
 def _name(s) -> str:
@@ -2434,6 +2484,51 @@ class _Importer:
             self.doc.objects.add_object(e)
             xd.dictionary[key] = e
 
+    def details(self, e, r: dict) -> None:
+        n, d = r.get("_name"), e.dxf
+        if r.get("thickness") and d.is_supported("thickness"):
+            d.thickness = float(r["thickness"])
+        if n == "LWPOLYLINE" and int(r.get("flag", 0)) & 256 and e.dxftype() == "LWPOLYLINE":
+            d.flags = int(d.get("flags", 0)) | 128
+        elif n == "POLYLINE_2D" and int(r.get("flags", 0)) & 128 and e.dxftype() == "POLYLINE":
+            d.flags = int(d.get("flags", 0)) | 128
+        elif n in ("ATTDEF", "ATTRIB") and e.dxftype() == n:
+            d.flags = int(r.get("flags", 0)) & 15
+            if r.get("lock_position") and self.doc.dxfversion >= "AC1021":
+                d.lock_position = 1
+        elif n == "POINT" and r.get("x_angle") and e.dxftype() == "POINT":
+            d.angle = math.degrees(float(r["x_angle"]))
+        elif n == "LEADER" and e.dxftype() == "LEADER":
+            d.path_type = 1 if r.get("path_type") else 0
+            style = self.ctx["dimstyles"].get(_ref(r.get("dimstyle")))
+            if style:
+                d.dimstyle = style
+        elif n == "VIEWPORT" and e.dxftype() == "VIEWPORT":
+            d.flags = int(r.get("status", 0))
+            d.circle_zoom = int(r.get("circle_zoom", 100))
+            names = [self.ctx["layers"].get(_ref(x)) for x in r.get("frozen") or []]
+            if any(names):
+                e.frozen_layers = [x for x in names if x]
+            clip = self.x(r.get("clip"))
+            if clip:
+                d.clipping_boundary_handle = clip
+        elif n == "HATCH" and e.dxftype() == "HATCH":
+            self.hatch_details(e, r)
+
+    def hatch_details(self, e, r: dict) -> None:
+        if int(r.get("gradient") or 0):
+            cols = [_rgb(g.get("rgb", 0)) for g in r.get("gradient_colors") or []]
+            name = str(r.get("gradient_name") or "LINEAR").upper()
+            if cols:
+                e.set_gradient(cols[0], cols[-1], rotation=math.degrees(float(r.get("gradient_angle", 0.0))), centered=float(r.get("gradient_shift", 0.0)),
+                               one_color=int(r.get("gradient_single", 0)), tint=float(r.get("gradient_tint", 0.0)), name=name)
+        if r.get("associative") and len(r.get("paths") or []) == len(e.paths):
+            links = [[self.x(b) for b in p.get("boundary") or []] for p in r["paths"]]
+            if any(links) and all(all(row) for row in links):
+                e.dxf.associative = 1
+                for path, row in zip(e.paths, links):
+                    path.source_boundary_objects = row
+
     def extras(self) -> None:
         db = self.doc.entitydb
         for h, r in self.recs.items():
@@ -2453,13 +2548,14 @@ class _Importer:
                 for app, tags in self.xdata(r):
                     if not v.has_xdata(app):
                         v.set_xdata(app, tags)
-        for k in self.ctx["kept"]:
+        for k, h in [(k, int(k, 16)) for k in self.ctx["kept"]] + [(k, h) for h, k in self.ctx["moved"].items()]:
             e = db.get(k)
-            r = self.recs.get(int(k, 16))
+            r = self.recs.get(h)
             if e is None or r is None or not e.is_alive:
                 continue
             d = e.dxf
             try:
+                self.details(e, r)
                 lw = int(r.get("lineweight", 29))
                 if 0 <= lw < len(LWEIGHTS) and d.is_supported("lineweight"):
                     d.lineweight = LWEIGHTS[lw]

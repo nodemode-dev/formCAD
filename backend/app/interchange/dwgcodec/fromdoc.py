@@ -1452,8 +1452,8 @@ class Builder:
                 r["weights"] = w
             r["fit_points"] = []
         elif len(fit) >= 2:
-            r["scenario"] = 2
-            r["spline_flags"] = ((flags >> 7) & 0xFF) | 1 | (4 if flags & 1 else 0)
+            r["scenario"] = 1 if self.ver >= 2013 else 2
+            r["spline_flags"] = ((flags >> 7) & 0xFF) | 9 | (4 if flags & 1 else 0)
             r["knot_param"] = 0
             r["fit_tol"] = float(d.get("fit_tolerance", 1e-10))
             r["start_tangent"] = _p3(d.get("start_tangent", (0, 0, 0)))
@@ -1827,7 +1827,7 @@ class Builder:
                 r["reserved"] = 0
                 r["gradient_angle"] = _rad(grad.rotation)
                 r["gradient_shift"] = 1.0 if grad.centered else 0.0
-                r["gradient_single"] = 1 if grad.number_of_colors == 1 else 0
+                r["gradient_single"] = 1 if grad.one_color or grad.number_of_colors == 1 else 0
                 r["gradient_tint"] = float(grad.tint)
                 cols = [grad.color1, grad.color2][:max(1, grad.number_of_colors)]
                 r["gradient_colors"] = [{"value": float(i), "unknown": 0, "rgb": 0xC2000000 | ((c[0] << 16) | (c[1] << 8) | c[2]), "ignored": 0}
@@ -1888,14 +1888,16 @@ class Builder:
 
     def hatch_edge(self, ed) -> dict:
         k = ed.type.name
+        if k in ("ARC", "ELLIPSE"):
+            first, last = (ed.start_angle, ed.end_angle) if ed.ccw else (360.0 - ed.end_angle, 360.0 - ed.start_angle)
         if k == "LINE":
             return {"kind": 1, "start": _p2(ed.start), "end": _p2(ed.end)}
         if k == "ARC":
-            return {"kind": 2, "center": _p2(ed.center), "radius": float(ed.radius), "start_angle": _rad(ed.start_angle),
-                    "end_angle": _rad(ed.end_angle), "ccw": 1 if ed.ccw else 0}
+            return {"kind": 2, "center": _p2(ed.center), "radius": float(ed.radius), "start_angle": _rad(first),
+                    "end_angle": _rad(last), "ccw": 1 if ed.ccw else 0}
         if k == "ELLIPSE":
             return {"kind": 3, "center": _p2(ed.center), "major": _p2(ed.major_axis), "ratio": float(ed.ratio),
-                    "start_angle": _rad(ed.start_angle), "end_angle": _rad(ed.end_angle), "ccw": 1 if ed.ccw else 0}
+                    "start_angle": _rad(first), "end_angle": _rad(last), "ccw": 1 if ed.ccw else 0}
         if k == "SPLINE":
             w = [float(x) for x in (ed.weights or [])]
             rat = 1 if w and len(w) == len(ed.control_points) else 0
