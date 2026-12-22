@@ -2,6 +2,50 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.77.0 · 2026-12-22
+
+Large assemblies that stay quick, richer parts and drawings, and shop work from any solid.
+
+Added
+
+- Make a mate by dragging a face or an edge of one component onto another. FormCAD offers the mates that fit, shows the result, and writes the mate when you agree.
+- Make exploded steps by dragging components apart, or let FormCAD suggest all of them.
+- Flexible sub-assemblies at every level, also when the sub-assembly is drawn in other units.
+- Mirror components: the same part turned where that is enough, a mirrored part file where it is not.
+- A part edited in its assembly can follow a face or the holes of a neighbour. Freeze links one by one or all at once, and bring them up to date from the assembly.
+- Lofts through a closed ring of sections and along guide curves, face fillets, full rounds, and fillets whose radius changes along the edge.
+- Layout patterns: repeat a feature on the points of a sketch, along a curve, over an area or from a table.
+- Wrap a sketch or text around a cylinder, raised or cut. Tapered holes.
+- Standard sizes for clearance holes, counterbores, countersinks, screws, nuts, washers, square and rectangular tubes and angles. Every table names its source.
+- Drawings: broken-out sections, hole callouts, ordinate and baseline sets, dimensions taken from the features, and weld symbols. All follow the model.
+- Parts lists with the configuration and your own columns. Lists and balloons follow when parts come and go.
+- Find holes and pockets in any solid, imported ones too, and make the operations for them.
+- Drilling cycles in the Sinumerik-style and conversational posts, with cutter compensation and work offsets in the conversational one.
+- Tool library import and export as CSV, JSON and tool table.
+- Moulds: cooling channels, ejector pins, sprue, runner and gate as real geometry, checked against the part.
+
+Improved
+
+- Assemblies of 200 parts open, solve, explode and report overlaps in a moment. Overlaps of the same two parts are listed together.
+- Changing or adding a feature near the end of a long part no longer rebuilds its start.
+- A feature that fails says what to do about it.
+- Hole tables read countersinks, counterbores, threads and tapers, also in views of an assembly, and leave out holes you cannot see.
+
+Fixed
+
+- Automatic balloons on a large assembly placed none.
+- A view of a large model sat beside the place where it was put.
+- An edge picked for a mate could stand for another edge.
+- A tapered cut into the face it was drawn on removed nothing.
+- Cutter compensation in the control started on the contour, without a lead-in.
+- Dwell times in the Fanuc-style, Haas-style and Sinumerik-style posts were written in the wrong unit or word.
+- Check boxes that do not apply to a feature stayed visible in its panel.
+
+Known issues
+
+- Dragging a component in an assembly of 200 parts runs at five to six steps a second.
+- No machine has run the new drilling cycles. Try them in the air first.
+
 ## 0.76.0 · 2026-12-22
 
 Model by dragging: push and pull faces, draw on the model, and reuse components.
