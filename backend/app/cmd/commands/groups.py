@@ -199,18 +199,18 @@ def _rename(ctx, rec, new):
 
 def _add_members(ctx, name, handles) -> int:
     rec = ctx.d.modify_record(G.TABLE, name)
-    n = 0
-    for h in handles:
-        if h in ctx.d.ents and h not in rec["members"]:
-            rec["members"].append(h)
-            n += 1
+    had = set(rec["members"])
+    fresh = [h for h in dict.fromkeys(handles) if h in ctx.d.ents and h not in had]
+    rec["members"].extend(fresh)
+    n = len(fresh)
     ctx.say("%d %s added to group %s." % (n, _plural(n), name))
     return n
 
 
 def _remove_members(ctx, name, handles) -> bool:
     rec = ctx.d.modify_record(G.TABLE, name)
-    left = [h for h in rec["members"] if h not in handles]
+    gone = set(handles)
+    left = [h for h in rec["members"] if h not in gone]
     n = len(rec["members"]) - len(left)
     ctx.say("%d %s removed from group %s." % (n, _plural(n), name))
     if not left:

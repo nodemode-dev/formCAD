@@ -22,27 +22,30 @@ def targets(ctx, args) -> list:
             v = int(h)
         except (TypeError, ValueError):
             raise CommandError("Invalid handle.")
-        if v not in out:
-            out.append(v)
-    return out
+        out.append(v)
+    return list(dict.fromkeys(out))
 
 
 def _erase(ctx, handles):
-    stash = []
-    count = 0
-    rows = ctx.editable(handles)
+    d = ctx.d
+    rows = list({e.handle: e for e in ctx.editable(handles)}.values())
+    if not rows:
+        return 0
+    owners = dict.fromkeys(e.owner for e in rows)
+    order = {name: list(d.spaces.get(name, ())) for name in owners}
+    place = {name: {h: i for i, h in enumerate(order[name])} for name in owners}
+    ctx.doc.last_erased = [
+        {"data": e.to_dict(), "index": place[e.owner].get(e.handle, -1), "order": order[e.owner]} for e in rows
+    ]
+    for name in owners:
+        d._rec_space(name)
     for e in rows:
-        lst = ctx.d.spaces.get(e.owner, [])
-        idx = lst.index(e.handle) if e.handle in lst else -1
-        below = list(reversed(lst[max(idx - NEIGHBOURS, 0) : idx])) if idx > 0 else []
-        above = lst[idx + 1 : idx + 1 + NEIGHBOURS] if idx >= 0 else []
-        stash.append({"data": e.to_dict(), "index": idx, "below": below, "above": above})
-    for e in rows:
-        ctx.d.erase_entity(e.handle)
-        count += 1
-    if stash:
-        ctx.doc.last_erased = stash
-    return count
+        d._rec_entity(e.handle)
+        del d.ents[e.handle]
+    for name in owners:
+        if name in d.spaces:
+            d.spaces[name] = [h for h in d.spaces[name] if h in d.ents]
+    return len(rows)
 
 
 @command("erase", aliases=("e", "delete"), group="modify", label="Erase", description="Delete selected objects (remembered for OOPS).", menu="Modify > Erase")
@@ -66,32 +69,58 @@ def erase_exec(ctx, args):
     return {"erased": _erase(ctx, handles)}
 
 
-def _restore_one(ctx, row) -> bool:
-    ent = entity_from_dict(row["data"])
-    d = ctx.d
-    if ent.handle in d.ents or ent.owner not in d.spaces or ent.handle >= d.next_handle:
-        return False
-    if d.layer(ent.layer) is None:
-        return False
-    if not d.restore_entity(ent):
-        return False
-    lst = d.spaces[ent.owner]
-    lst.remove(ent.handle)
-    for h in row["below"]:
-        if h in d.ents and h in lst and h != ent.handle:
-            lst.insert(lst.index(h) + 1, ent.handle)
-            return True
-    for h in row["above"]:
-        if h in d.ents and h in lst and h != ent.handle:
-            lst.insert(lst.index(h), ent.handle)
-            return True
-    lst.append(ent.handle)
-    return True
+class _Chain:
+    def __init__(self, handles):
+        ring = [None, *handles, None]
+        self.after = dict(zip(ring[:-1], ring[1:]))
+        self.before = dict(zip(ring[1:], ring[:-1]))
+
+    def __contains__(self, h) -> bool:
+        return h is not None and h in self.after
+
+    def insert(self, h, prev) -> None:
+        nxt = self.after[prev]
+        self.after[prev] = self.before[nxt] = h
+        self.after[h], self.before[h] = nxt, prev
+
+    def handles(self) -> list:
+        out, h = [], self.after[None]
+        while h is not None:
+            out.append(h)
+            h = self.after[h]
+        return out
+
+
+def _spot(chain, row):
+    order, i = row["order"], row["index"]
+    if i < 0:
+        return chain.before[None]
+    for h in reversed(order[max(i - NEIGHBOURS, 0) : i]):
+        if h in chain:
+            return h
+    for h in order[i + 1 : i + 1 + NEIGHBOURS]:
+        if h in chain:
+            return chain.before[h]
+    return chain.before[None]
 
 
 def _oops(ctx) -> int:
-    rows = sorted(ctx.doc.last_erased, key=lambda r: r["index"])
-    return sum(1 for r in rows if _restore_one(ctx, r))
+    d = ctx.d
+    chains: dict = {}
+    n = 0
+    for row in sorted(ctx.doc.last_erased, key=lambda r: r["index"]):
+        ent = entity_from_dict(row["data"])
+        if ent.handle in d.ents or ent.owner not in d.spaces or ent.handle >= d.next_handle or d.layer(ent.layer) is None:
+            continue
+        if ent.owner not in chains:
+            chains[ent.owner] = _Chain(d.spaces[ent.owner])
+        if not d.restore_entity(ent):
+            continue
+        chains[ent.owner].insert(ent.handle, _spot(chains[ent.owner], row))
+        n += 1
+    for name, chain in chains.items():
+        d.spaces[name] = chain.handles()
+    return n
 
 
 @command("oops", group="modify", label="Oops", description="Restore the objects removed by the last erase.", menu="")

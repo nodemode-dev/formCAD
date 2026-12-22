@@ -328,7 +328,7 @@ def boundary_inputs(ctx, args):
     if args.get("picked"):
         mem = ctx.mem.get("hatchpick") or {}
         points += [list(p) for p in mem.get("points", [])]
-        handles += [h for h in mem.get("objects", []) if h not in handles]
+        handles = list(dict.fromkeys(handles + list(mem.get("objects", []))))
     return points, handles
 
 

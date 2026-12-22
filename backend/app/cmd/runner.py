@@ -375,18 +375,16 @@ class CommandRunner:
         doc = self.doc
         with doc.lock:
             vis = self._visible_handles()
-            found = []
-            for h in handles:
-                if h in vis and h not in found:
-                    found.append(h)
+            found = [h for h in dict.fromkeys(handles) if h in vis]
             if not sv.get_var(doc, "PICKFIRST"):
                 found = []
                 mode = "set"
             found = self._grouped(found)
             if mode == "add":
-                found = list(doc.selection) + [h for h in found if h not in doc.selection]
+                found = list(dict.fromkeys(list(doc.selection) + found))
             elif mode == "remove":
-                found = [h for h in doc.selection if h not in found]
+                gone = set(found)
+                found = [h for h in doc.selection if h not in gone]
             doc.selection = [h for h in found if h in vis]
             doc.announce("selection")
             return list(doc.selection)
@@ -470,11 +468,8 @@ class CommandRunner:
         if sel is None or sel.window is not None:
             raise InputError("No object selection is requested now.")
         vis = self._visible_handles()
-        found = []
-        for h in handles:
-            if h in vis and h not in found:
-                found.append(h)
-        box = payload.get("box")
+        found = [h for h in dict.fromkeys(handles) if h in vis]
+        box =payload.get("box")
         if mode != "remove" and isinstance(box, (list, tuple)) and len(box) == 4:
             try:
                 x0, y0, x1, y1 = (float(v) for v in box)
@@ -1286,14 +1281,12 @@ class CommandRunner:
     def _apply_selection(self, sel: SelState, found: list) -> None:
         found = self._grouped(found, sel.prompt)
         sel.steps.append(list(sel.selected))
+        n = len(found)
         if sel.mode == "remove":
-            sel.selected = [h for h in sel.selected if h not in found]
-            n = len(found)
+            gone = set(found)
+            sel.selected = [h for h in sel.selected if h not in gone]
         else:
-            n = len(found)
-            for h in found:
-                if h not in sel.selected:
-                    sel.selected.append(h)
+            sel.selected = list(dict.fromkeys(sel.selected + found))
         self.log("%d found, %d total" % (n, len(sel.selected)) if n else "0 found")
 
     def _finish_selection(self) -> None:

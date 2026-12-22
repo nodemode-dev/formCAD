@@ -360,7 +360,7 @@ def datalinkupdate(ctx):
 
 @executes("datalinkupdate")
 def datalinkupdate_exec(ctx, args):
-    handles = [int(h) for h in args["handles"]] if args.get("handles") else None
+    handles = {int(h) for h in args["handles"]} if args.get("handles") else None
     done, problems = update_links(ctx, handles)
     return {"updated": done, "errors": problems}
 
