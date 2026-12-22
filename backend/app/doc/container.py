@@ -232,7 +232,12 @@ def repair(d: Drawing) -> None:
 
 
 def load(path: str):
-    src = os.path.realpath(os.path.expanduser(path))
+    with no_collect():
+        return _load(path)
+
+
+def _load(path: str):
+    src =os.path.realpath(os.path.expanduser(path))
     try:
         st = os.stat(src)
     except OSError as err:
@@ -267,20 +272,17 @@ def load(path: str):
             stored = blobs.read_entries(zf)
         except (zipfile.BadZipFile, OSError, RuntimeError) as err:
             raise ContainerError("A stored 3D part cannot be read: " + str(err), "corrupt")
-    with no_collect():
-        try:
-            data = read_json(raw)
-        except ValueError as err:
-            raise ContainerError("document.json is not valid JSON: " + str(err), "badjson")
-        if plaintext.ESCAPED.search(raw):
-            data = plaintext.clean_deep(data)
-        del raw
-        validate_document(data)
-        try:
-            d = Drawing.from_dict(data, owned=True)
-        except (KeyError, TypeError, ValueError) as err:
-            raise ContainerError("document.json could not be built: " + str(err), "baddoc")
-        del data
-        d.blobs.update(stored)
-        repair(d)
-        return d, man
+    try:
+        data = read_json(raw)
+    except ValueError as err:
+        raise ContainerError("document.json is not valid JSON: " + str(err), "badjson")
+    if plaintext.ESCAPED.search(raw):
+        data = plaintext.clean_deep(data)
+    validate_document(data)
+    try:
+        d = Drawing.from_dict(data, owned=True)
+    except (KeyError, TypeError, ValueError) as err:
+        raise ContainerError("document.json could not be built: " + str(err), "baddoc")
+    d.blobs.update(stored)
+    repair(d)
+    return d, man
