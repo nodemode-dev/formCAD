@@ -25,6 +25,14 @@ A section of its own in place of one typed list of storey ids: what is picked or
 `kit.ts` wraps `reportBox`, `readout`, `note` and `textField` for p16: each goes back to what it showed when it was built. A text field with its own change handler is left alone, because setting it would look like typing. Tables that only a button fills are emptied by hand where they are made. A panel that compares a revision has to compare the document with it: two projects can both be at revision 5, which kept the old weights in the Steel panel. Answers that come after a switch are dropped by the document's id.
 
 **Several picked.** `clicked` takes the click of the view: Shift or Ctrl adds and removes. `pick` is still the last one, so panels for one element need no change; `picked()` gives all ids, used by move, copy, delete and copying to storeys. `want` hands the next fitting click to a field (`idField`) instead of selecting.
+## What belongs to one document · v0.81.0 (view3d/viewport.ts, mount.ts, direct/panel.ts, photo.ts, live.ts, part/refgeo-ui.ts, p10/form-store.ts, p12/cam-store.ts, u8/asm.ts, gumball.ts, io/closing.ts, window-key.ts, ui/doc-store.ts)
+
+One viewport serves all documents, and handles start at 256 in each, so anything kept by handle lit up in the next one. `openPage` empties the view at a switch: photo, preview, poses, focus, clip box, selection, waiting picks. Section, construction plane and camera are kept per document (`page`) and come back. New per-document state of the viewport must be added to `openPage`.
+
+Loading loops that ended with `break` when the document had changed forgot that somebody had asked again in the meantime, so the new document was never loaded. They schedule once more now.
+
+**Closed documents.** All fetches go through the wrapper in `window-key.ts`; `whileOpen` stops the waiting ones of a document that is closing and answers later ones itself with 404, so the callers behave as before and the console stays quiet. If something else than the interface closes a document, requests sent before its event arrives still fail.
+
 ## Commands that ask for objects take clicks in the 3D view · v0.81.0 (view3d/viewport.ts, mount.ts, curve-layer.ts, types.ts, direct/manager.ts, u8/gumball.ts)
 
 `View3dController.follow` reads what the running command of the active drawing expects, from both command events (a typed command fires only `formcad:cmdline-applied`, so points were lost before). While it asks for objects the view picks whole bodies whatever the filter says and sends them as `pick`; Shift or a second click takes one out. The bodies picked so far come back as `picked` in the command state and are the ones lit. While a command runs, clicks no longer select faces and Escape goes to the command. A command that starts puts the direct modelling tool away; choosing a tool cancels a waiting command. Dialogs that pick through `vp.onPick` keep the clicks.

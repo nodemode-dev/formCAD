@@ -1,4 +1,5 @@
 import { api, ApiError, type DocSummary, type FileItem } from '../io/api';
+import { docClosed, docStays } from '../io/closing';
 import { events } from '../io/events';
 import { askSaveChanges } from './dialogs';
 import { stored, store } from './dom';
@@ -50,7 +51,7 @@ export class DocStore {
   private readonly listeners = new Set<() => void>();
 
   constructor() {
-    events.on('docs', (e) => { if (e.docs) this.setDocs(e.docs); else this.queue(); });
+    events.on('docs', (e) => { if (e.reason === 'close' && typeof e.id === 'string') docClosed(e.id); if (e.docs) this.setDocs(e.docs); else this.queue(); });
     events.on('doc', () => this.queue());
     events.onState((s) => { if (s === 'open') { void this.refresh(); void this.refreshRecent(); } });
   }
@@ -189,9 +190,11 @@ export class DocStore {
       if (choice === 'cancel') return false;
       if (choice === 'save' && !(await this.save(doc.id))) return false;
     }
+    docClosed(doc.id);
     try {
       await api.closeDoc(doc.id, true);
     } catch (e) {
+      docStays(doc.id);
       toast(failure(e), 'error');
       return false;
     }

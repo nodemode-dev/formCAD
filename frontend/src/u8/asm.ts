@@ -85,7 +85,7 @@ class AsmStore {
 
   schedule(delay = 150): void {
     if (this.timer) return;
-    this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh(); }, delay);
+    this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh().catch(() => undefined); }, delay);
   }
 
   async refresh(): Promise<void> {

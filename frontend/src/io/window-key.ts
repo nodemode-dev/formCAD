@@ -1,4 +1,5 @@
 import { token } from './api';
+import { whileOpen } from './closing';
 
 const HEADER = 'X-FormCAD-Window-Key';
 const STORE = 'formcad.windowKey';
@@ -93,10 +94,13 @@ if (inPage) {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (!ours(input)) return plain(input, init);
     await ready;
-    if (!key) return plain(input, init);
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    headers.set(HEADER, key);
-    return plain(input, { ...init, headers });
+    const send = (more: RequestInit | undefined): Promise<Response> => {
+      if (!key) return plain(input, more);
+      const headers = new Headers(more?.headers ?? (input instanceof Request ? input.headers : undefined));
+      headers.set(HEADER, key);
+      return plain(input, { ...more, headers });
+    };
+    return input instanceof Request ? send(init) : whileOpen(String(input), init, send);
   };
 }
 
