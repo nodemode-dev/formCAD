@@ -46,9 +46,8 @@ def resolve() -> tuple[list[str], str, str] | None:
             return [str(path)], str(path), "env"
     folder = root()
     release = os.environ.get("FORMCAD_MESHER_RELEASE", "").strip()
-    if not release and folder.is_dir():
-        found = sorted(p.name for p in folder.iterdir() if p.is_dir() and not p.name.startswith("."))
-        release = found[-1] if found else ""
+    if not release:
+        release = (kernel.releases(folder) or [""])[-1]
     if release:
         installed = folder / release / EXE
         if installed.is_file():
@@ -147,6 +146,7 @@ def status() -> dict:
             "installing": _install["installing"],
             "progress": _install["progress"],
             "message": message,
+            "newer": kernel.newer(record(), root(), found[2], "FORMCAD_MESHER_RELEASE") if found else "",
         }
 
 
@@ -206,8 +206,9 @@ def run_install(rec: dict, release: str, target: str) -> None:
                 worker.chmod(0o755)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        _set("Mesher installed.", 1.0, False)
-        refresh()
+        with _call_lock:
+            problem = kernel.settle(base, release, refresh)
+        _set(problem or "Mesher installed.", 1.0, False)
     except Exception as err:
         _set("The mesher could not be installed (%s). Nothing was installed." % err, 0.0, False)
 

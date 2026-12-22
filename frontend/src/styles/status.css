@@ -23,6 +23,10 @@
 .cv-st-kernel.is-missing { border-color: var(--accent-line); color: var(--accent-color); cursor: pointer; }
 .cv-st-kernel.is-missing:hover { background: var(--accent-soft); }
 .cv-st-kernel.is-ready { color: var(--text-secondary); }
+.cv-st-kernel.is-newer { cursor: pointer; }
+.cv-st-kernel.is-newer:hover { background: var(--accent-soft); }
+.cv-st-kernel::after { content: ''; position: absolute; top: 7px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent-color); visibility: hidden; }
+.cv-st-kernel.is-newer::after { visibility: visible; }
 .cv-st-kernel:disabled { opacity: 1; }
 .cv-st-kernel-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--p, 0%); background: var(--accent-color); }
 .cv-st-kernel-text { position: relative; }

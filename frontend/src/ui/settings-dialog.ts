@@ -348,11 +348,13 @@ export class SettingsDialog extends Dialog {
     this.syncs.push(() => {
       const k = this.kernel ?? this.deps.capabilities()?.kernel ?? null;
       const live = this.kernel;
-      kStatus.set(live?.installing ? `Installing ${Math.round(live.progress)} %` : k?.available ? 'Available' : 'Not installed');
+      kStatus.set(live?.installing ? `Installing ${Math.round(live.progress * 100)} %` : k?.available ? 'Available' : 'Not installed');
       kVersion.set(k?.version ?? '');
       kPath.set((this.deps.capabilities()?.kernel.path) ?? '');
-      setText(this.kernelNote, live?.message || (k?.available ? 'Solid modeling is ready.' : 'Drawing and editing in 2D work without the kernel.'));
-      install.button.disabled = !!(k?.available || live?.installing);
+      const newer = k?.available ? k.newer ?? '' : '';
+      setText(this.kernelNote, newer && !live?.installing ? t('A newer kernel can be downloaded. The one you have keeps working until the new one is checked and running.') : live?.message || (k?.available ? 'Solid modeling is ready.' : 'Drawing and editing in 2D work without the kernel.'));
+      setText(install.button, newer ? `${t('Download the newer kernel')} (${newer})` : t('Install the modeling kernel'));
+      install.button.disabled = !!((k?.available && !newer) || live?.installing);
     });
     add('Modeling', grp('Kernel', kStatus.el, kVersion.el, kPath.el, install.el, this.kernelNote));
 
@@ -441,7 +443,7 @@ export class SettingsDialog extends Dialog {
     document.addEventListener('formcad:prefs-changed', () => { if (this.isOpen) { this.prefs = loadPrefs(); this.queueSync(); } });
     sysvars.onChange(() => { if (this.isOpen) this.queueSync(); });
     events.on('kernel', (e) => {
-      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '' };
+      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '', newer: e.newer };
       if (this.isOpen) this.queueSync();
     });
     this.showSection('General');

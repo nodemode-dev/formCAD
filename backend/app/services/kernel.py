@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -82,6 +83,36 @@ def script_command(script: Path) -> list[str] | None:
     return [str(python), str(script)] if python else None
 
 
+def order(release: str) -> tuple:
+    return tuple(int(n) for n in re.findall(r"\d+", str(release)))
+
+
+def releases(root: Path) -> list[str]:
+    if not root.is_dir():
+        return []
+    return sorted((p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")), key=lambda n: (order(n), n))
+
+
+def newer(rec: dict, root: Path, source: str | None, env: str) -> str:
+    release = str(rec.get("release") or "")
+    if source != "installed" or not release or os.environ.get(env, "").strip() or not expected_files(rec, triple()):
+        return ""
+    have = releases(root)
+    return release if have and order(release) > order(have[-1]) else ""
+
+
+def settle(root: Path, release: str, refresh) -> str:
+    older = [n for n in releases(root) if n != release and order(n) < order(release)]
+    if refresh()["available"]:
+        for n in older:
+            shutil.rmtree(root / n, ignore_errors=True)
+        return ""
+    if older:
+        shutil.rmtree(root / release, ignore_errors=True)
+        refresh()
+    return "The newer release did not start on this computer, so the one you had is back." if older else ""
+
+
 def resolve() -> tuple[list[str], str, str] | None:
     raw = os.environ.get("FORMCAD_KERNEL", "").strip()
     if raw.startswith("inprocess:"):
@@ -96,9 +127,8 @@ def resolve() -> tuple[list[str], str, str] | None:
             return [str(path)], str(path), "env"
     root = kernel_root()
     release = os.environ.get("FORMCAD_KERNEL_RELEASE", "").strip()
-    if not release and root.is_dir():
-        found = sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
-        release = found[-1] if found else ""
+    if not release:
+        release = (releases(root) or [""])[-1]
     if release:
         installed = root / release / EXE
         if installed.is_file():
@@ -269,7 +299,12 @@ def describe() -> dict:
             "version": str(info.get("occt")) if info else None,
             "path": _found[1] if (info and _found) else None,
             "source": _found[2] if (info and _found) else None,
+            "newer": _newer() if info else "",
         }
+
+
+def _newer() -> str:
+    return newer(record(), kernel_root(), _found[2] if _found else None, "FORMCAD_KERNEL_RELEASE")
 
 
 def status() -> dict:
@@ -277,7 +312,7 @@ def status() -> dict:
         ready = _info is not None and _worker is not None and _worker.alive()
         version = str(_info.get("occt")) if ready else None
         message = _install["message"] if _install["installing"] or _install["message"] else _message
-        return {"available": ready, "version": version, "installing": _install["installing"], "progress": _install["progress"], "message": message}
+        return {"available": ready, "version": version, "installing": _install["installing"], "progress": _install["progress"], "message": message, "newer": _newer() if ready else ""}
 
 
 def refresh() -> dict:
@@ -367,9 +402,8 @@ def run_install(rec: dict, release: str, target: str) -> None:
                 worker.chmod(0o755)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        _set("Kernel installed.", 1.0, False)
-        refresh()
-        _publish()
+        problem = settle(root, release, refresh)
+        _set(problem or "Kernel installed.", 1.0, False)
     except Exception as err:
         _set(f"The kernel could not be installed ({err}). Nothing was installed.", 0.0, False)
 

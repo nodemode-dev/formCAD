@@ -27,6 +27,7 @@ Everything here is prepared in the repository. Nothing is pushed or published by
 3. Copy `dist/app-<record>.json` over `backend/app/data/kernel-licence.json` (or `mesher-licence.json`) in FormCAD, and the merged record over `release/formCAD-binaries/records/` (and over `formcad/records/` in formai-binaries). `tools/preflight.py --app-data backend/app/data --published` must pass in both repositories; while only one of the two workers has been released, add `--kind kernel` or `--kind mesher`.
 4. Read the `needs_review` list in the record's `licence_gates` and settle every entry before publishing (see Open decisions).
 5. Keep the source asset on the release for at least three years after the last distribution.
+6. Someone who has an older release is offered the new one by the next application release: a dot on the kernel badge, Preferences, the Simulation panel and the BIM models panel. Nothing is downloaded until the person agrees, and the old release stays until the new one has started.
 
 ### Next: kernel 8.0.1-2, then the first BIM worker 0.9.0
 
@@ -153,4 +154,3 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 - Whether the wheel's OpenCascade is unmodified upstream 8.0.1 (the source URL pins tag `V8_0_1`; the tag name and the pins are unchecked until the first fetch).
 - Signing custody for formai-binaries (its own secrets, or a reusable workflow in formcompiler).
 - The BIM worker has been frozen, packed, installed and used on Linux only; the first run of the workflow is its first build on macOS and Windows.
-- The app does not offer a newer kernel to someone who has one installed. It starts the newest release in its data folder, so people with 8.0.1 stay on it, where everything still works, until they install again.

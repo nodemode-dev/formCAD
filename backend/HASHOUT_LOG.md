@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## A newer worker is offered, never taken · v0.82.0 (app/services/kernel.py, mesher.py, bim.py)
+
+`status()` of the three workers has `newer`: the release on record when it is higher than the newest one in the data folder, there are files for this platform, and the worker runs from that folder. A worker from the repository, from `FORMCAD_KERNEL` or pinned with `FORMCAD_KERNEL_RELEASE` is never offered another. Releases compare as numbers (`8.0.1-10` is after `8.0.1-9`), also when the engine picks the newest folder.
+
+**The old one stays until the new one runs.** `kernel.settle` starts the new release; when it answers, the older folders go, when it does not, the new folder goes and the old worker comes back, with a message that says so. The mesher waits for a running study first.
+
+**BIM.** Unsaved changes to a linked model live in the worker, so a running BIM worker is not replaced: the new one is used from the next start. If it does not start then, it is removed and the one before it is used.
+
 ## Two kernel releases, one engine · v0.82.0 (app/services/kernel.py, app/part/features_core.py, features_shapes.py, batchholes.py, app/views/build.py, cutout.py)
 
 `kernel.does(name)` asks the running worker whether it does something itself. Four workarounds for the 8.0.1 worker stay behind it: the profile turned over for a reversed drafted extrusion (`draft-behind`), the tapered hole as a drafted cut (`tapered-hole`), the quick view drawn twice (`quick-origin`) and the broken-out section with its origin on the cut (`section-clip`). They can go when no app can run a worker older than 8.0.1-2 any more. A tapered hole is still not batched with others: its faces carry the names of a drafted cut.

@@ -114,8 +114,10 @@ export function modelsPanel(): DockPanel {
         const w = bim.worker;
         const ready = !!w?.available;
         wline.set(w ? String(w.message ?? '') : t('Checking the BIM worker...'), !!w && !ready && !w.installing);
-        setClass(install, 'is-off', ready || !!w?.installing);
-        setClass(worker.root, 'is-ready', ready);
+        const newer = ready ? String(w?.newer ?? '') : '';
+        setText(install, newer ? `${t('Download the newer BIM worker')} (${newer})` : t('Install BIM worker'));
+        setClass(install, 'is-off', (ready && !newer) || !!w?.installing);
+        setClass(worker.root, 'is-ready', ready && !newer && !w?.installing);
         const models = bim.models();
         empty.set(models.length ? '' : t('No models yet. Add an IFC file to federate it here.'));
         render(models);

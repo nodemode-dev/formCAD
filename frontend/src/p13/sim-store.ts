@@ -8,7 +8,7 @@ import type { ResultLayer } from './result-layer';
 export type Json = Record<string, unknown>;
 export interface Rec { id: string; kind: string; name?: string; type?: string; [k: string]: unknown }
 export interface Solver { type: string; label: string; options: unknown; order: number }
-export interface MesherInfo { available?: boolean; version?: string; message?: string; installing?: boolean; progress?: number }
+export interface MesherInfo { available?: boolean; version?: string; message?: string; installing?: boolean; progress?: number; newer?: string }
 export interface ResultField { name: string; unit?: string; location?: string; components?: number; modes?: number }
 export interface SimJob { job: string; study: string; state: string; phase: string; progress: number; message: string; mode: string }
 export interface Probe { point: number[]; values: Array<[string, string]> }

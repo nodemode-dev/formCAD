@@ -2,7 +2,7 @@ import type { DisplayItem, DisplayPayload } from '../canvas/types';
 
 export interface Health { ok: boolean; version: string }
 
-export interface KernelInfo { available: boolean; version: string | null; path: string | null; source: string | null }
+export interface KernelInfo { available: boolean; version: string | null; path: string | null; source: string | null; newer?: string }
 export interface Capabilities {
   version: string;
   platform: string;
@@ -96,7 +96,7 @@ export interface CalcRequest { expression?: string; variables?: Record<string, u
 export interface CalcResult { ok: boolean; kind?: string; value?: unknown; text?: string; error?: string; needsPick?: string; units?: Record<string, Record<string, number>> }
 
 export interface FileItem { name: string; path: string; size: number; modified: number | string; kind: string }
-export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string }
+export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string; newer?: string }
 export interface UndoResult { rev: number; label: string }
 
 export class ApiError extends Error {

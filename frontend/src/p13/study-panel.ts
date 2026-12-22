@@ -53,7 +53,8 @@ export function studyPanel(): DockPanel {
       const empty = el('<p class="u8-note cm-empty"></p>');
       const typeSel = selectCtl('Study type', []);
       const mesherNote = el('<p class="u8-note sm-mesher"></p>');
-      const mesherRow = buttons(button('Install mesher', () => { void sim.installMesher(); }, 'primary'));
+      const mesherBtn = button('Install mesher', () => { void sim.installMesher(); }, 'primary');
+      const mesherRow = buttons(mesherBtn);
       mesherRow.hidden = true;
       sTree.body.append(list, empty, typeSel.el, buttons(button('New study', () => { void newStudy(); }, 'primary'), button('Delete', () => { void deleteSelected(); })), mesherNote, mesherRow);
 
@@ -318,7 +319,8 @@ export function studyPanel(): DockPanel {
         const msg = m.available === false ? `${t('The mesher is not installed')}${m.message ? `: ${m.message}` : ''}` : m.available ? `${t('Mesher')} ${m.version ?? ''}` : '';
         setText(mesherNote, m.installing ? `${m.message ?? t('Installing the mesher')} ${Math.round((m.progress ?? 0) * 100)}%` : msg);
         setClass(mesherNote, 'is-bad', m.available === false && !m.installing);
-        setHidden(mesherRow, m.available !== false || !!m.installing);
+        setText(mesherBtn, m.available && m.newer ? `${t('Download the newer mesher')} (${m.newer})` : t('Install mesher'));
+        setHidden(mesherRow, (m.available !== false && !m.newer) || !!m.installing);
       }
 
       function paintRun(): void {
