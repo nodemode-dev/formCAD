@@ -134,9 +134,9 @@ class Entity:
                 v = have[name]
                 into[name] = v if type(v) in ATOMS else clone(v)
 
-    def finite(self) -> bool:
+    def finite(self, only=None) -> bool:
         have = self.__dict__
-        names = field_names(type(self))
+        names = field_names(type(self)) if only is None else only
         for v in have.values() if len(have) == len(names) else [have[name] for name in names]:
             t = type(v)
             if t is float:
@@ -149,7 +149,7 @@ class Entity:
                             return False
                     elif type(x) not in ATOMS and not geom.finite_tree(x):
                         return False
-            elif t not in ATOMS and not geom.finite_tree(v):
+            elif t not in ATOMS and v and not geom.finite_tree(v):
                 return False
         return True
 
@@ -615,7 +615,7 @@ class Unknown(Entity):
         out.update(self.raw)
         return out
 
-    def finite(self) -> bool:
+    def finite(self, only=None) -> bool:
         return geom.finite_tree(self.as_row())
 
     def copy_as_new(self):

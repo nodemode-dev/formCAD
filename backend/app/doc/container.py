@@ -237,7 +237,7 @@ def load(path: str):
 
 
 def _load(path: str):
-    src =os.path.realpath(os.path.expanduser(path))
+    src = os.path.realpath(os.path.expanduser(path))
     try:
         st = os.stat(src)
     except OSError as err:

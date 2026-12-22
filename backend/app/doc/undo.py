@@ -1,6 +1,7 @@
 from app.doc.entities import Entity, field_names
 from app.doc.fastcopy import identical
 
+BLANKS = (list, dict, tuple)
 MAX_STEPS = 2000
 MAX_MARKS = 1000
 
@@ -68,7 +69,8 @@ class Delta(dict):
             have[name] = old
 
 
-def shrink(before: dict, ents: dict) -> None:
+def changes(before: dict, ents: dict) -> dict:
+    out = {}
     for key, was in dict.items(before):
         if key[0] != "e" or not isinstance(was, Entity):
             continue
@@ -76,7 +78,14 @@ def shrink(before: dict, ents: dict) -> None:
         if live is None or type(live) is not type(was):
             continue
         now = live.__dict__
-        before[key] = Delta([(name, old) for name, old in was.__dict__.items() if old is not now[name] and not identical(old, now[name])])
+        delta = out[key] = Delta()
+        for name, old in was.__dict__.items():
+            new = now[name]
+            if old is new or not old and not new and type(old) is type(new) and type(old) in BLANKS:
+                continue
+            if type(old) not in BLANKS or not identical(old, new):
+                delta[name] = old
+    return out
 
 
 class Tx:

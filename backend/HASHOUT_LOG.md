@@ -52,7 +52,7 @@ The bodies between two cuts of a run are not made. Their entries hold a `Later`,
 
 `ensure_built` now compares the hash each feature was saved with to the hash of its cached body. Undo put the old feature back but the cache kept the newer body, so a face picked after undoing a depth change was measured on the wrong body. That rebuild runs with `settle`: it fills the cache and leaves the document's body, side bodies and build times as they are.
 
-Checked by building the same random parts with and without batching (60 parts, 110 runs, 337 cuts): the same names, states, messages and volumes after every edit, suppression, rollback view and undo.
+Checked by building the same random parts with and without batching (60 parts, 115 runs, 363 cuts): the same names, states, messages and volumes after every edit, suppression, rollback view and undo.
 
 ## Entity copies, undo and draw order that scale · v0.71.0 (app/doc/fastcopy.py, spaces.py, entities.py, model.py, undo.py, document.py, geom.py, container.py, editstate.py, tables.py, layerops.py, app/doc/kinds/hatchlink.py, constrainthook.py, app/routers/docs.py, app/views/hook.py, app/cam/hook.py, app/cmd/grips.py, app/display/constraint_marks.py)
 
@@ -60,13 +60,13 @@ Checked by building the same random parts with and without batching (60 parts, 1
 
 An undo record now holds the entity itself, not a dictionary. The rule that keeps history safe: the object in the record belongs to the record alone. Recording clones the live entity before it is changed; undo swaps the two objects, so the live one moves into the record and nothing is copied. `Tx.before` still looks like a dictionary of dictionaries to the commit hooks (`Before` turns an entity into a row when it is read), `trait()` reads one field without making the row, and `held()` gives the stored objects. `apply_key` still copies a dictionary it is given.
 
-When a command ends, `shrink()` cuts each record of an object that still exists to the fields that changed (`Delta`, compared by `identical`, which counts a value as unchanged only when every number in it is the same object, so 1 and 1.0 or 0.0 and -0.0 are different). Undo then swaps those fields in the live object. Steps that are joined into one (UNDO BEgin and End, a routine, a live graph edit) must go through `Before.absorb`, never `setdefault`: two deltas of one object have to be merged field by field. A change made outside a transaction to a field the step does not hold is no longer taken back by undoing that step.
+When a command ends, `changes()` cuts each record of an object that still exists to the fields that changed (`Delta`, compared by `identical`, which counts a value as unchanged only when every number in it is the same object, so 1 and 1.0 or 0.0 and -0.0 are different). Undo then swaps those fields in the live object. Steps that are joined into one (UNDO BEgin and End, a routine, a live graph edit) must go through `Before.absorb`, never `setdefault`: two deltas of one object have to be merged field by field. A change made outside a transaction to a field the step does not hold is no longer taken back by undoing that step.
 
 Removing a table record and undoing it used to put the record at the end of its table. A step now notes the order of the table's keys the first time a record is removed (key `("o", table)`), and undo, redo and rollback put it back last.
 
 `Drawing.spaces` is a `Spaces`: erasing an object notes its handle, and the list is filtered once, the next time anyone reads it. The list keeps its identity. Code that holds a list across an erase must read it from `spaces` again to see the change.
 
-Python's garbage collector walked the whole drawing again and again while a large edit made new objects. `no_collect()` holds it off for commit, undo, open, save and snapshot; when much was made, what is alive is then set aside with `gc.freeze()`, and given back after 200 such steps or when a document closes, so cycles are still collected. The first threshold is 50,000 instead of 2,000.
+Python's garbage collector walked the whole drawing again and again while a large edit made new objects. `no_collect()` holds it off for commit, undo, open, save and snapshot; when much was made, what is alive is then set aside with `gc.freeze()`, and given back after 200 such steps or when a document closes, so cycles are still collected. The first threshold is 100,000 instead of 2,000.
 
 The snapshot is written to JSON inside the document's lock by `pydantic_core.to_json`, which the engine already ships with; files are still written by `json.dumps`, which refuses what cannot be read back. A file is read by `pydantic_core.from_json`, and by `json.loads` when that refuses it, so the messages are the same.
 

@@ -49,10 +49,13 @@ def command(doc, name, **args) -> dict:
 
 
 def edits(sheet, doc) -> None:
+    from app.cmd import registry
+
     d = doc.drawing
     handles = [e.handle for e in d.entities()]
     if not handles:
         return
+    registry.resolve("MOVE")
     few = handles[:COPY_LIMIT]
     large = len(handles) >= COPY_LIMIT
 

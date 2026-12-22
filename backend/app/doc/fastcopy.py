@@ -8,6 +8,7 @@ _gc_lock = threading.Lock()
 _gc_state = {"depth": 0, "resume": False, "frozen": 0}
 BULK = 40000
 MAX_FREEZES = 200
+THRESHOLD = 100000
 
 
 def clone(v):
@@ -78,8 +79,8 @@ def release_heap() -> None:
 
 
 def tune() -> None:
-    if gc.get_threshold()[0] and gc.get_threshold()[0] < 50000:
-        gc.set_threshold(50000, 20, 10)
+    if gc.get_threshold()[0] and gc.get_threshold()[0] < THRESHOLD:
+        gc.set_threshold(THRESHOLD, 50, 10)
 
 
 tune()

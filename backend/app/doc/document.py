@@ -11,7 +11,7 @@ import pydantic_core
 from app.doc import commit_hooks, events
 from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
-from app.doc.undo import Step, Tx, UndoManager, shrink
+from app.doc.undo import Step, Tx, UndoManager, changes
 
 MAX_VIEW_HISTORY = 50
 LARGE = 1e300
@@ -144,7 +144,8 @@ class Document:
         self.drawing.recorder = None
         if not tx.before:
             return None
-        bad = self._check_changed(tx.before)
+        deltas = changes(tx.before, self.drawing.ents)
+        bad = self._check_changed(tx.before, deltas)
         if bad:
             self.drawing.restore(tx.before)
             raise CommandFailed(bad)
@@ -156,20 +157,21 @@ class Document:
         if not self.dirty_since:
             self.dirty_since = time.time()
         if undoable:
-            shrink(tx.before, self.drawing.ents)
+            tx.before.update(deltas)
         step = Step(tx.label, tx.before, before_state, self.state_id)
         if undoable:
             self.undo.record(step)
         return step
 
-    def _check_changed(self, before: dict) -> str:
+    def _check_changed(self, before: dict, deltas: dict) -> str:
         for key in before:
             if key[0] != "e":
                 continue
             ent = self.drawing.ents.get(key[1])
             if ent is None:
                 continue
-            if not ent.finite():
+            delta = deltas.get(key)
+            if not (ent.finite() if delta is None else ent.finite(delta)):
                 return "The result has non-finite numbers."
             box = ent.bounds()
             if box and max(box) > LARGE or box and min(box) < -LARGE:
