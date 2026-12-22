@@ -4,6 +4,8 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 ## The engine's first step · v0.69.0 (engine_start.py, formcad_engine.py, app/core/runtime.py)
 
+**The pipe from the window (2026-12-21).** `own_stdin()`, called by `prepare()`, moves stdin to a private descriptor and gives 0 the null device before anything loads. On Windows the C runtime locks descriptor 0 while a read waits; NumPy's OpenBLAS (its Fortran runtime looks at stdin as it loads), or a program that inherits the pipe, then waits for ever. This, not WMI, is what stopped FormWav 2.48.5: no report has shown the WMI hang described below, so that part is a precaution. GFORTRAN_STDIN_UNIT=-1 is set with `os.putenv`, so programs given a copy of `os.environ` do not get it. Checked on Linux with a shim that adds Windows' lock; not run on Windows.
+
 `engine_start.py` is the family's module, copied whole. `prepare()` runs before any app import: on Windows it stops Python's `platform` module from asking WMI, which has no time limit and held the start for ever on a PC whose WMI does not answer (FormWav 2.48.5), and it turns `run mcp`, `mcp` and `--mcp` into the CLI's own `mcp`. `run` keeps its meaning for everything but that exact pair. The log now opens right after the data folder is claimed, not in the server's lifespan, so a start that hangs leaves a trace; `watch_start` writes where it hangs after 30 seconds. The lifespan opens the log again because uvicorn's own setup drops its loggers' handlers; the second opening of the same file does not repeat the "engine started" line.
 
 ## Keys never in plain text, and no password prompt for a status check · v0.69.0 (app/services/secrets.py, providers.py, app/render/visualizer.py, app/main.py, requirements.lock)

@@ -44,8 +44,33 @@ def mcp_rest(args: list[str]) -> list[str] | None:
     return None
 
 
+def own_stdin() -> bool:
+    if sys.platform == "win32" and "GFORTRAN_STDIN_UNIT" not in os.environ:
+        os.putenv("GFORTRAN_STDIN_UNIT", "-1")
+    try:
+        if sys.stdin.fileno() != 0 or sys.stdin.isatty():
+            return False
+        pipe = os.dup(0)
+    except (AttributeError, OSError, ValueError):
+        return False
+    if pipe < 3:
+        os.close(pipe)
+        return False
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    if sys.platform == "win32":
+        import ctypes
+        import msvcrt
+
+        ctypes.windll.kernel32.SetStdHandle(-10, ctypes.c_void_p(msvcrt.get_osfhandle(0)))
+    sys.stdin = open(pipe, encoding=sys.stdin.encoding, errors=sys.stdin.errors)
+    return True
+
+
 def prepare(own: list[str] | None = None) -> bool:
     no_wmi()
+    own_stdin()
     rest = mcp_rest(sys.argv[1:])
     if rest is None:
         return False
