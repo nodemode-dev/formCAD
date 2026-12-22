@@ -58,6 +58,7 @@ def read(path: str) -> dict:
     raise SiteError("Map data comes from GeoJSON, shapefile (.shp) and GeoTIFF elevation files.")
 
 
+@T.reads_a_file
 def bring_in(St: dict, doc_id: str, raw: dict) -> dict:
     from app.site import parcels as L
     from app.site import survey as V

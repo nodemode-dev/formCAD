@@ -21,7 +21,7 @@ def read_geojson(path: str) -> dict:
         with open(path, encoding="utf-8-sig") as fh:
             d = json.load(fh)
     except (ValueError, UnicodeDecodeError) as err:
-        raise SiteError("The GeoJSON file cannot be read: %s" % err)
+        raise SiteError("The GeoJSON file is damaged, or it is not GeoJSON.") from err
     if not isinstance(d, dict) or "type" not in d:
         raise SiteError("That file is not GeoJSON.")
     crs = "4326"
@@ -445,9 +445,11 @@ def _tiff(b: bytes, en: str, t: dict) -> dict:
     for i in range(across * -(-H // th)):
         y, x = i // across * th, i % across * tw
         raw = b[off[i]:off[i] + cnt[i]]
-        raw = raw if comp == 1 else _lzw(raw) if comp == 5 else _packbits(raw) if comp == 32773 else zlib.decompress(raw)
         rows = th if tile else min(th, H - y)
         need = tw * rows * inner * size
+        if need > 1 << 30:
+            raise ValueError
+        raw = raw if comp == 1 else _lzw(raw) if comp == 5 else _packbits(raw) if comp == 32773 else zlib.decompressobj().decompress(raw, need + 1)
         if len(raw) < need:
             if not cnt[i]:
                 raw = b"\0" * need

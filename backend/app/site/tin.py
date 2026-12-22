@@ -1,5 +1,7 @@
 import csv
+import functools
 import heapq
+import logging
 import math
 import os
 
@@ -8,21 +10,49 @@ import numpy as np
 MAX_POINTS = 5_000_000
 MAX_TIN = 400_000
 DISPLAY = 300_000
+FAR = 1e12
 
 
 class SiteError(ValueError):
     pass
 
 
+def reads_a_file(fn):
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except SiteError:
+            raise
+        except MemoryError as err:
+            raise SiteError("The file needs more memory than this computer can give. It is very large or damaged.") from err
+        except OSError as err:
+            raise SiteError("The file cannot be read: %s." % (err.strerror or "it is not available")) from err
+        except Exception as err:
+            if type(err).__module__.startswith("app."):
+                raise SiteError(str(err)) from err
+            logging.getLogger("formcad.site").exception("a file could not be read")
+            raise SiteError("The file could not be read. It is damaged, or it holds something FormCAD does not know.") from err
+
+    return run
+
+
+@reads_a_file
 def read_points(path: str) -> np.ndarray:
     ext = os.path.splitext(path)[1].lower()
     if ext in (".csv", ".txt", ".xyz", ".pts"):
-        return _read_text(path)
-    if ext in (".las", ".laz", ".e57"):
+        p = _read_text(path)
+    elif ext in (".las", ".laz", ".e57"):
         from app.site import clouds
 
-        return clouds.read_e57(path) if ext == ".e57" else clouds.read_las(path)
-    raise SiteError("Points come from CSV, TXT, XYZ, LAS, LAZ or E57 files.")
+        p = clouds.read_e57(path) if ext == ".e57" else clouds.read_las(path)
+    else:
+        raise SiteError("Points come from CSV, TXT, XYZ, LAS, LAZ or E57 files.")
+    if len(p) and not (p.min() > -FAR and p.max() < FAR):
+        p = p[(np.abs(p) < FAR).all(axis=1)]
+    if len(p) < 3:
+        raise SiteError("The file holds fewer than three points of x, y, z.")
+    return p
 
 
 def _read_text(path: str) -> np.ndarray:
@@ -73,7 +103,7 @@ def distinct(p: np.ndarray) -> np.ndarray:
 
 
 def build_tin(pts: np.ndarray, breaklines: list | None = None, max_edge: float = 0.0) -> dict:
-    from scipy.spatial import Delaunay
+    from scipy.spatial import Delaunay, QhullError
 
     p = decimate(pts, MAX_TIN // 2, ground=True)
     extra = []
@@ -87,10 +117,14 @@ def build_tin(pts: np.ndarray, breaklines: list | None = None, max_edge: float =
         extra.append(b[-1])
     if extra:
         p = np.vstack([p, np.asarray(extra)])
-    p = p[distinct(p)]
+    p = p[(np.abs(p) < FAR).all(axis=1)]
+    p = p[distinct(p)] if len(p) else p
     if len(p) < 3:
         raise SiteError("A surface needs three points or more.")
-    tri = Delaunay(p[:, :2])
+    try:
+        tri = Delaunay(p[:, :2])
+    except QhullError as err:
+        raise SiteError("These points make no surface: they lie on one line, or a few of them are very far from the rest.") from err
     t = tri.simplices.astype(np.int64)
     if max_edge > 0:
         e = np.max([np.linalg.norm(p[t[:, i], :2] - p[t[:, (i + 1) % 3], :2], axis=1) for i in range(3)], axis=0)

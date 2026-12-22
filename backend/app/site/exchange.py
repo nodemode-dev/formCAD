@@ -10,6 +10,7 @@ from app.site import plan as P
 from app.site import store as S
 from app.site import terrain as TR
 from app.site.align import NS
+from app.site.tin import SiteError, reads_a_file
 
 FEET = {"foot": 0.3048, "ussurveyfoot": Z.FT_US, "inch": 0.0254, "mile": 1609.344}
 METRES = {"millimeter": 0.001, "centimeter": 0.01, "meter": 1.0, "kilometer": 1000.0}
@@ -154,9 +155,13 @@ def _parcels(root, ns: str) -> list:
     return out
 
 
+@reads_a_file
 def read_landxml(St: dict, text: str, source: str) -> dict:
     from app.site import parcels as L
     from app.site.survey import add as add_points
+
+    if "<!ENTITY" in text:
+        raise SiteError("The LandXML file declares entities, which FormCAD does not read.")
 
     data, extra = A.from_landxml(text), TR.read_extra(text)
     root = ET.fromstring(text)

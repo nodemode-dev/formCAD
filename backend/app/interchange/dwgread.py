@@ -1599,7 +1599,7 @@ def read(path: str) -> dict:
         classes = read_classes(c)
         omap = object_map(c.handles)
     except (struct.error, IndexError, KeyError, ValueError) as err:
-        raise DwgUnsupported("The DWG file is damaged or truncated (%s)." % str(err)[:60])
+        raise DwgUnsupported("The DWG file is damaged or truncated.") from err
     if len(omap) > OBJECTS_MAX:
         raise DwgUnsupported("The DWG has more objects than the built-in reader opens.")
     objs = {}

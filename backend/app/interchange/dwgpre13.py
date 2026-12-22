@@ -538,7 +538,7 @@ def read(path: str) -> dict:
             which, at = r.resolve(rec["addr"] | 0x40000000) if rec["addr"] >> 24 == 0 else r.resolve(rec["addr"])
             blocks.append(r.walk(which, at, True) if r.bsize else [])
     except (ValueError, struct.error, IndexError) as err:
-        raise DwgOldUnsupported("The DWG file is damaged or truncated (%s)." % str(err)[:60])
+        raise DwgOldUnsupported("The DWG file is damaged or truncated.") from err
     return {"tag": r.tag, "level": r.lv, "release": RELEASES[r.lv], "header": r.header, "tables": tables, "entities": ents, "blocks": blocks,
             "notes": r.notes, "skipped": r.skipped, "unreadable": r.bad}
 

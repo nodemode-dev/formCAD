@@ -79,6 +79,16 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
 
 **Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+## Hostile files, and the draw order in DWG · v0.81.0 (app/interchange/errors.py, files.py, draworder.py, dxf_read.py, dxf_write.py, app/doc/container.py, blockdefs.py, app/services/kernel.py, app/site/tin.py, exchange.py, gis.py, app/review/bcf.py, app/bim/federation.py)
+
+**A reader that trips refuses the file.** `in_plain_words` (all import formats) and `reads_a_file` (site data) turn an error of Python's own into one sentence and write the cause to the log. The engine's own refusals pass with their text. `container.load` does the same for .fcad.
+
+**Bombs.** Blocks inside blocks: the box of a block is kept per depth while a drawing is read, because ten blocks that each hold ten of the next took 10^10 steps. BCF: sizes are checked before anything is unpacked, and names with a drive letter or a backslash are refused, since on Windows they led out of the folder. IFC zip: 2 GB unpacked at most. While a worker reads a file its memory is watched on Linux and it is stopped at 60 % of the computer's memory; a changed count in a 3DM file made its library ask for 3.5 GB.
+
+**Surfaces.** Points beyond 10^12 mm or not finite are left out, and points on one line get a sentence instead of the triangulation's error.
+
+**Draw order.** DWG is drawn by ascending handle unless a SORTENTSTABLE under the block's extension dictionary gives other handles to sort by. `draworder.stamp` writes one for every space whose objects are not in the order of their handles, from version 2004 on; some programs refuse the class in a 2000 file, so there the save report says that the order is not kept. `ordered` reads the table in DXF and DWG, so drawings from other programs also open in their own order. A table that came with a file is brought up to date on every save. Checked with an independent reader: the pairs of handles are the ones written.
+
 ## What agents may write, and no program from a drawing · v0.81.0 (app/automation/views/local.py, bim.py, app/automation/mcp.py, app/routers/perform.py, site.py, concept.py, systems.py, review.py, app/perform/energy_tools.py, app/cmd/commands/direct.py)
 
 **Files for agents.** `AGENT_DENIED` refuses every route whose name holds export, import, open or save, which also shut the tools that are meant to write. `AGENT_FILES` lists the routes that are open again. A route may be on that list only if it checks the final path itself with `barred.path_refusal`, which follows links and `..`. The path is checked once more before the call. Several routes checked the name as typed and added the extension afterwards, so `name` passed and `name.xml`, a link that leads out of the folder, was written; they now check the finished name.

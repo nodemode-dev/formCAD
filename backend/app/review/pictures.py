@@ -68,7 +68,7 @@ def _png(data: bytes) -> tuple:
         s = _samples(p["idat"], colours, bits, w, h)
     else:
         try:
-            flat = zlib.decompress(p["idat"])
+            flat = zlib.decompressobj().decompress(p["idat"], w * h * colours * 2 + h * 16 + 4096)
         except zlib.error as err:
             raise PictureError("The PNG image data is damaged: %s" % err)
         s = np.zeros((h, w, colours), np.uint8)

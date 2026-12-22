@@ -34,7 +34,7 @@ def read_file(path: str, scale_mm: float) -> tuple:
     except MeshError as err:
         raise InterchangeError(str(err), "badmesh")
     except ValueError as err:
-        raise InterchangeError("The file holds a number that cannot be read (%s)." % err, "badmesh")
+        raise InterchangeError("The file holds a number that cannot be read.", "badmesh") from err
     return Mesh(m.v * scale_mm, m.t), info
 
 

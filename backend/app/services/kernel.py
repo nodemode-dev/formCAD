@@ -23,10 +23,27 @@ RECORD = Path(__file__).resolve().parents[1] / "data" / "kernel-licence.json"
 RETRY_AFTER = 30.0
 HELLO_TIMEOUT = 60.0
 MAX_DOWNLOAD = 800 << 20
+TOO_BIG = "The file needs more memory than this computer can give. It is very large or damaged."
+FILE_READS = ("threedm_info", "threedm_read", "xde_read", "shape_load", "open")
 
 
 class KernelError(RuntimeError):
     pass
+
+
+def memory_limit() -> int:
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") * 0.6) if sys.platform.startswith("linux") else 0
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
+def resident(pid: int) -> int:
+    try:
+        with open("/proc/%d/statm" % pid, "rb") as fh:
+            return int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return 0
 
 
 def triple() -> str:
@@ -120,10 +137,17 @@ class Worker:
         except (OSError, ValueError) as err:
             raise KernelError(f"The kernel worker is not answering ({err}).") from err
         deadline = time.monotonic() + timeout
+        most = memory_limit() if method in FILE_READS else 0
         while True:
+            left = max(0.0, deadline - time.monotonic())
             try:
-                line = self.lines.get(timeout=max(0.0, deadline - time.monotonic()))
+                line = self.lines.get(timeout=min(left, 0.25) if most else left)
             except queue.Empty as err:
+                if most and time.monotonic() < deadline:
+                    if resident(self.process.pid) < most:
+                        continue
+                    self.process.kill()
+                    raise KernelError(TOO_BIG) from err
                 self.process.kill()
                 try:
                     self.process.wait(timeout=3)

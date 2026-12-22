@@ -221,7 +221,7 @@ def read_gltf(data: bytes, base_dir=None) -> tuple:
     except RecursionError:
         raise MeshError("The glTF JSON nests too deeply.")
     except (ValueError, UnicodeDecodeError) as err:
-        raise MeshError("The glTF JSON cannot be read (%s)." % err)
+        raise MeshError("The glTF file is damaged: its description cannot be read.") from err
     if not isinstance(doc, dict) or str((doc.get("asset") or {}).get("version", "")) != "2.0":
         raise MeshError("The file is not glTF 2.0.")
     if any(e in doc.get("extensionsRequired", []) for e in ("KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_mesh_quantization")):

@@ -3,7 +3,7 @@ import os
 
 from app.core import plaintext
 from app.interchange import dwg, dxfcommon, foreign, whatis
-from app.interchange.errors import InterchangeError, Report
+from app.interchange.errors import InterchangeError, Report, in_plain_words
 from app.interchange.steady import steady
 
 MODEL_EXT = (".step", ".stp", ".iges", ".igs")
@@ -95,6 +95,7 @@ def model_drawing(path: str, kind: str, report: Report, target=None, options=Non
 
 
 @steady
+@in_plain_words
 def read_any(path: str, recover: bool = False, report: Report | None = None, unit: str = "", target=None, options=None):
     report = report or Report()
     unit = str(unit or (options or {}).get("unit") or "")

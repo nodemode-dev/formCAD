@@ -10,7 +10,7 @@ from ezdxf.math import Vec2, Vec3
 
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dwgkept, dxfobjs
+from app.interchange import draworder, dwgkept, dxfobjs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -1426,6 +1426,9 @@ def write_file(drawing, path: str, version: str = "", report: Report | None = No
     """`dwg_year` is set when the DXF is only the way to a DWG file of that version; `held` then receives the entities that skip the text."""
     report = report or Report()
     doc, w = build(drawing, version, report, precision, dwg_year)
+    lost = draworder.stamp(doc, dwg_year >= 2004)
+    if lost and 0 < dwg_year < 2004:
+        report.note("A DWG file of version 2000 does not keep the draw order; objects lie over each other in the order they were made.")
     if held is not None:
         from app.interchange import dwgplain
 

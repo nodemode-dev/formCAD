@@ -46,13 +46,13 @@ def closure(d, names: set) -> set:
     return seen
 
 
-def refresh_insert(d, handle: int) -> bool:
+def refresh_insert(d, handle: int, held: dict | None = None) -> bool:
     from app.doc import attribs, blockdefs
 
     e = d.ents.get(handle)
     if e is None or e.kind != "insert":
         return False
-    box = blockdefs.insert_bounds(d, e)
+    box = blockdefs.insert_bounds(d, e, 0, held)
     box = [float(v) for v in box] if box is not None else None
     rows = attribs.cache_rows(d, e)
     if _same_box(e.extra.get("box"), box) and _same_rows(attribs.cache_current(e), rows):
@@ -72,9 +72,9 @@ def refresh_insert(d, handle: int) -> bool:
 def refresh_all(d) -> int:
     from app.doc import blockdefs
 
-    n = 0
+    n, held = 0, {}
     for e in list(blockdefs.all_inserts(d)):
-        if refresh_insert(d, e.handle):
+        if refresh_insert(d, e.handle, held):
             n += 1
     return n
 
@@ -104,8 +104,9 @@ def follow(doc, tx) -> None:
         for e in blockdefs.all_inserts(d):
             if str(e.block).casefold() in wide:
                 todo.add(e.handle)
+    held: dict = {}
     for h in todo:
-        refresh_insert(d, h)
+        refresh_insert(d, h, held)
 
 
 commit_hooks.register(PRIORITY, follow)

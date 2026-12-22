@@ -1,8 +1,10 @@
 import json
 import os
 import stat
+import struct
 import tempfile
 import zipfile
+import zlib
 from datetime import datetime, timezone
 
 import pydantic_core
@@ -222,6 +224,9 @@ def repair(d: Drawing) -> None:
         d.tables["textstyles"].put(T.new_textstyle("Standard"))
     if not d.tables["dimstyles"].has("Standard"):
         d.tables["dimstyles"].put(T.new_dimstyle("Standard"))
+    for rec in d.tables["blocks"].values():
+        if not isinstance(rec.get("base"), (list, tuple)) or len(rec["base"]) < 2:
+            rec["base"] = [0.0, 0.0, 0.0]
     for e in d.ents.values():
         if not e.layer:
             e.layer = "0"
@@ -232,8 +237,13 @@ def repair(d: Drawing) -> None:
 
 
 def load(path: str):
-    with no_collect():
-        return _load(path)
+    try:
+        with no_collect():
+            return _load(path)
+    except (zipfile.BadZipFile, zlib.error, struct.error, OSError, EOFError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, IndexError) as err:
+        raise ContainerError("The drawing is damaged and cannot be opened. File, Recover may bring back what is left of it.", "corrupt") from err
+    except MemoryError as err:
+        raise ContainerError("The drawing needs more memory than this computer can give.", "toolarge") from err
 
 
 def _load(path: str):

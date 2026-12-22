@@ -11,7 +11,7 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dwgkept, dxfobjs, dxftext
+from app.interchange import draworder, dwgkept, dxfobjs, dxftext
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -459,7 +459,7 @@ class Reader:
 
     def read_space(self, lay, space: str) -> None:
         d = self.d
-        for e in lay:
+        for e in draworder.ordered(lay):
             try:
                 self.skip_handles.discard(0)
                 if self.is_marker(e):
@@ -1371,7 +1371,7 @@ def _load_ezdxf(path: str, recover: bool, report: Report):
         try:
             doc, auditor = _repaired(path, words)
         except Exception as err2:
-            raise InterchangeError("The DXF file could not be read, even in repair mode: %s" % err2, "corrupt")
+            raise InterchangeError("The DXF file could not be read, even in repair mode%s" % (": %s" % err2 if isinstance(err2, (ZC.DXFError, InterchangeError)) else ". It is damaged."), "corrupt") from err2
         return doc, auditor
     except IOError as err:
         raise InterchangeError("Cannot open the file: %s" % err, "io")

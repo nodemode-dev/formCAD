@@ -137,6 +137,43 @@ def test_every_object_of_a_drawing_keeps_its_place_in_the_order_after_a_save_to_
     assert rows(back) == rows(src) and [r[0] for r in rows(back)] == ["line", "text", "circle"] * 3
 
 
+def test_objects_sent_to_the_back_are_still_at_the_back_after_a_save_to_dwg(docs, tmp_path):
+    src = metric(docs())
+    for r in range(1, 6):
+        ok(src, "circle", center=[0, 0], radius=r)
+    ok(src, "draworder", handles=[src.handles()[4], src.handles()[2]], option="back")
+    path = tmp_path / "order.dwg"
+    ok(src, "export", path=str(path), version="R2018")
+    assert [e["radius"] for e in docs.open(path).entities("circle")] == [3, 5, 1, 2, 4]
+
+
+def test_blocks_that_multiply_inside_each_other_open_at_once(docs, tmp_path):
+    insert = "0\nINSERT\n8\n0\n2\nN%d\n10\n%d\n20\n0\n"
+    blocks = "".join("0\nBLOCK\n2\nN%d\n10\n0\n20\n0\n%s0\nENDBLK\n" % (i, "".join(insert % (i + 1, 10 ** (8 - i) * k) for k in range(10))) for i in range(8))
+    blocks += "0\nBLOCK\n2\nN8\n10\n0\n20\n0\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n1\n21\n1\n0\nENDBLK\n"
+    path = tmp_path / "nest.dxf"
+    path.write_text("0\nSECTION\n2\nBLOCKS\n%s0\nENDSEC\n0\nSECTION\n2\nENTITIES\n%s0\nENDSEC\n0\nEOF\n" % (blocks, insert % (0, 0)))
+    top = next(e for e in docs.open(path).entities("insert") if e["owner"] == "model")
+    assert top["extra"]["box"] == pytest.approx([0, 0, 9 * sum(10 ** n for n in range(1, 9)) + 1, 1])
+
+
+def test_damaged_drawings_and_hostile_survey_files_are_refused_with_a_sentence(engine, doc, tmp_path):
+    ok(doc, "line", points=[[0, 0], [30, 40]])
+    whole = tmp_path / "whole.fcad"
+    doc.save(whole)
+    raw = whole.read_bytes()
+    entity = '<?xml version="1.0"?><!DOCTYPE a [<!ENTITY a "aaaaaaaaaa">]><LandXML>&a;</LandXML>'
+    files = {"/api/docs/open": {"cut.fcad": raw[: len(raw) // 2], "flipped.fcad": raw[:60] + bytes(b ^ 0x55 for b in raw[60:140]) + raw[140:]},
+             doc.url("/site/surfaces"): {"line.csv": b"1,1,1\n2,2,2\n3,3,3\n", "far.csv": b"1e308,1,1\n1,1e308,nan\n1,2,3\n"}, doc.url("/site/landxml/import"): {"entity.xml": entity.encode()}}
+    before = len(engine.docs())
+    for route, rows in files.items():
+        for name, data in rows.items():
+            (tmp_path / name).write_bytes(data)
+            answer = engine.raw("POST", route, json={"path": str(tmp_path / name)})
+            assert answer.status_code == 400 and answer.json()["detail"].endswith("."), (name, answer.text)
+    assert len(engine.docs()) == before
+
+
 @pytest.mark.parametrize("name", ["a.sat", "a.sab", "a.x_t", "a.x_b", "a.sldprt", "a.sldasm", "a.skp", "a.rvt", "a.gh", "a.ghx", "a.3dm", "a.dwg"])
 def test_a_damaged_file_of_another_program_is_refused_with_a_reason(engine, tmp_path, name):
     heads = {".sat": SPHERE[:150].encode(), ".sab": b"ACIS BinaryFile" + b"\x90\x01", ".x_t": b"**ABCDEFGHIJKLMNOPQRSTUVWXYZ", ".x_b": b"PS\0\0", ".skp": sketchup_box((1, 1, 1))[:300],

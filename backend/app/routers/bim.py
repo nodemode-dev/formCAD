@@ -231,7 +231,11 @@ def open_as_project(path: str) -> dict:
     except FederationError as err:
         raise HTTPException(400, str(err))
     doc = service.new(os.path.splitext(os.path.basename(full))[0][:60], "bim")
-    add_model(doc.id, PathBody(path=full))
+    try:
+        add_model(doc.id, PathBody(path=full))
+    except HTTPException:
+        service.close(doc, True)
+        raise
     _edit(doc.id, "BIMAREA", lambda h, d: store.set_area(h, "coordinate"), undoable=False)
     return doc.summary()
 

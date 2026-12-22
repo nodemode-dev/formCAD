@@ -5,7 +5,7 @@ import re
 
 import numpy as np
 
-from app.site.tin import SiteError
+from app.site.tin import SiteError, reads_a_file
 
 MARKS = ("cross", "circle", "square", "triangle", "tree", "dot", "none")
 ORDERS = ("auto", "pnezd", "penzd", "nezd", "enzd", "xyz")
@@ -34,6 +34,7 @@ def _float(s: str):
     return v if math.isfinite(v) else None
 
 
+@reads_a_file
 def read_file(path: str, order: str = "auto") -> dict:
     ext = os.path.splitext(path)[1].lower()
     if ext in (".dxf", ".dwg"):
