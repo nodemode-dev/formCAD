@@ -30,7 +30,7 @@ export const WORKSPACE_LOCK_KEY = 'formCAD.workspaceLock';
 
 export interface TitleToolsDeps {
   commands: Commands;
-  arrange: (w: Workspace) => void;
+  arrange: (w: Workspace, byHand: boolean) => void;
   locked: () => boolean;
   setLocked: (on: boolean) => void;
 }
@@ -103,17 +103,17 @@ export class TitleTools {
 
   currentId(): string { return this.ws.value; }
 
-  choose(id: string): void {
+  choose(id: string, byHand = true): void {
     const w = WORKSPACES.find((x) => x.id === id);
     if (!w) return;
     if (this.ws.value !== id) this.ws.value = id;
     store(WORKSPACE_KEY, id);
-    this.d.arrange(w);
+    this.d.arrange(w, byHand);
   }
 
   syncLock(): void {
     const on = this.d.locked();
-    const label = on ? 'Unlock the workspace' : 'Lock the workspace';
+    const label = on ? 'This workspace is kept for every document. Click to follow the document again' : 'Keep this workspace for every document';
     if (this.lock.dataset.on !== String(on)) {
       this.lock.dataset.on = String(on);
       this.lock.innerHTML = icon(on ? 'lock' : 'unlock', 16);

@@ -57,15 +57,17 @@ body { font-size: var(--fs-12); line-height: 1.35; }
 .cv-main {
   display: grid;
   grid-template-columns: var(--cv-rail-w) minmax(0, 1fr) var(--cv-dock-w);
-  grid-template-rows: var(--cv-tabs-h) minmax(0, 1fr) var(--cv-cmdline-h);
+  grid-template-rows: var(--cv-tabs-h) var(--cv-tools-h, 0px) minmax(0, 1fr) var(--cv-cmdline-h);
   grid-template-areas:
     "tabs tabs tabs"
+    "tools tools tools"
     "rail stage dock"
     "rail cmd dock";
   min-width: 0;
   min-height: 0;
 }
 .cv-main > .cv-doc-tabs { grid-area: tabs; min-width: 0; }
+.cv-main > .cv-toolbar { grid-area: tools; min-width: 0; min-height: 0; }
 .cv-main > .cv-rail { grid-area: rail; min-width: 0; min-height: 0; }
 .cv-main > .cv-stage { grid-area: stage; min-width: 0; min-height: 0; }
 .cv-main > .cv-dock { grid-area: dock; min-width: 0; min-height: 0; }

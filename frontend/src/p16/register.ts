@@ -80,16 +80,9 @@ commands.add(
 onShellMounted((ctx) => {
   const root = ctx.hosts.root;
   bimStage.mount(ctx.hosts.stage);
-  const seen = new Set<string>();
   let shown = '';
   const apply = (): void => {
-    const ws = root.dataset.workspace;
     const id = String(docStore.activeId ?? '');
-    if (isB() && ws !== 'bim' && !seen.has(id)) {
-      seen.add(id);
-      const sel = root.querySelector<HTMLSelectElement>('.cv-tt-select');
-      if (sel) { sel.value = 'bim'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
-    }
     if (root.dataset.workspace === 'bim' && isB()) {
       void bimStage.show();
       if (shown !== id) { shown = id; for (const p of PANELS) reveal(p); }

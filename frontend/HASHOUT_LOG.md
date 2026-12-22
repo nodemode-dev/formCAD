@@ -7,6 +7,20 @@ Living record of decisions and removed context for the interface, newest first. 
 The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.
 
 The DWG file type no longer says it needs a converter, and the preference is worded as an extra: reading and writing are built in. The name still changes to the 2000 format when a LibreDWG converter is switched on, because saving then goes through it.
+## Named tools and a workspace that follows the document · v0.72.0 (ui/tool-bar.ts, ui/tool-sets.ts, ui/tool-icons.ts, ui/workspace-follow.ts, ui/menu-spec.ts, ui/shell-part1.ts, ui/titlebar-tools.ts, ui/prefs.ts, view3d/mount.ts, styles/toolbar.css, styles/status.css, p14b/register.ts, p16/register.ts)
+
+Tools: a row above the drawing, one set per workspace plus one for an open sketch. `tool-sets.ts` holds only which menu a group comes from and which of its commands stand in front; membership and labels come from the menus and the command registry, and a command that is not in the named menu is dropped. In Drafting and in a sketch the rail's own label wins, because the menu calls the plain circle "Center, Radius" under its Circle submenu. The group name under the tools opens every command of the group.
+
+Fitting: all buttons are measured once per language and height, then the fullest group gives up its last tool until the row fits; two tools per group always stay and below that the row scrolls. Nothing is rebuilt on a resize or a workspace change, sets are only shown and hidden. Tools use `aria-disabled` so their title still explains them.
+
+Default: named for new users, icons for people who already have stored window settings. The first start decides (`lookFor`: any `formCAD.` key in storage means an existing user) and `pinToolLook` writes it down, or a second start would take a new user for an old one. The compact look is the rail and the 3D icon bars, unchanged.
+
+Workspace: `WorkspaceFollow` maps the document's kind to a workspace when another document, or a layout tab, becomes active. A workspace chosen by hand is remembered for that document in `sessionStorage`, so a reload keeps it. The lock beside the name now has a meaning: locked, nothing follows. The BIM and Electronics studios switched the select themselves and ignored the lock; those blocks are gone.
+
+3D view: whether it is showing is now kept per document. It used to stay on when another tab was a plain drawing, where LINE then drew nothing anyone could see. An empty part or assembly opens in it. Its note for an empty document sat under the canvas and had never been visible.
+
+Status bar: the reserved widths added up to 1660 px, so at 1440 the kernel button and the jobs button were cut off. Widths now step down at 2000, 1840, 1700 and 1440.
+
 ## Mouse presets, wheel settings, 3D mouse, keyboard in the 3D view · v0.72.0 (view3d/nav.ts, view3d/puck.ts, view3d/nav-prefs.ts, view3d/rig.ts, view3d/viewport.ts, canvas/input.ts, ui/pref-extras.ts, ui/settings-dialog.ts, ui/prefs.ts, ui/menu-spec.ts)
 
 Presets: `nav.ts` holds six tables of button and key to orbit, pan or zoom, named by what they do. The first one is the old behaviour. OrbitControls swaps orbit and pan on its own when Shift or Ctrl is held, so the rig sets the opposite action before it sees the press (`bindButtons`, capture). A button with no entry does nothing on a drag; clicks still select.

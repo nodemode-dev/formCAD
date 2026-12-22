@@ -368,7 +368,7 @@ export const TOOL_MENUS: Readonly<Record<ToolMenu, () => MenuItem[]>> = {
   file: () => file(() => 0),
   part: () => partMenu().filter((i) => typeof i === 'string'),
   sheetmetal: () => under(partMenu(), 'Sheet Metal'),
-  sketching: sketch,
+  sketching: () => ['pt-finish-sketch', SEP, ...sketch()],
   constraints: () => { const items = parametric(); return [...under(items, 'Geometric Constraints'), SEP, E('AutoConstrain', 'autoconstrain'), E('Delete Constraints', 'delconstraint')]; },
   sizes: () => under(parametric(), 'Dimensional Constraints'),
   assembly,

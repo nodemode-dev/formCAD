@@ -5,7 +5,7 @@ import { api } from '../io/api';
 import { events } from '../io/events';
 import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
-import { delayedIndicator, el, q, setClass, setDisabled, setTitle, store, stored } from '../ui/dom';
+import { delayedIndicator, el, q, setClass, setDisabled, setText, setTitle, store, stored } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { layoutState } from '../ui/layout-state';
@@ -100,14 +100,15 @@ export class View3dController {
   private token = 0;
   private expectPoint = false;
   private firstFit = true;
+  private readonly shown = new Map<string, boolean>();
 
   constructor(private readonly root: HTMLElement, stage: HTMLElement, status: HTMLElement) {
     this.stage = stage;
     this.host = el<HTMLElement>(
       '<div class="cv-view3d" aria-label="3D view" aria-hidden="true">' +
       '<div class="v3-bar" role="toolbar" aria-label="3D view tools">' +
-      `<button class="v3-btn" type="button" data-cmd="v3-extents">${icon('fitView', 16)}</button>` +
-      `<button class="v3-btn" type="button" data-cmd="v3-proj-toggle">${icon('perspective', 16)}</button>` +
+      `<button class="v3-btn" type="button" data-cmd="v3-extents">${icon('fitView', 16)}<span class="v3-name">${t('Fit')}</span></button>` +
+      `<button class="v3-btn" type="button" data-cmd="v3-proj-toggle">${icon('perspective', 16)}<span class="v3-name">${t('Perspective')}</span></button>` +
       '<span class="v3-sep"></span>' +
       LEVEL_IDS.map(([id, label]) => `<button class="v3-seg" type="button" data-cmd="v3-level-${id}" aria-pressed="false">${t(label)}</button>`).join('') +
       '</div><div class="v3-note"></div></div>');
@@ -207,7 +208,12 @@ export class View3dController {
       this.cacheDoc = '';
       this.cacheRev = 0;
       if (!last) { void this.leave(); this.sync(); return; }
-      if (this.on) { this.firstFit = true; this.schedule(); }
+      const doc = docStore.current();
+      const blank = !!doc && (doc.kind === 'part' || doc.kind === 'assembly') && !doc.entities && (doc.tab ?? 'model') === 'model';
+      const want = this.shown.get(last) ?? (doc?.kind === 'drawing' ? false : blank || this.on);
+      if (this.on && !want) void this.leave(false);
+      else if (this.on) { this.firstFit = true; this.schedule(); }
+      else { this.token++; if (want) void this.enter(); }
       this.sync();
     });
     layoutState.onChange(() => { if (this.on && layoutState.inLayout) void this.leave(); });
@@ -227,6 +233,7 @@ export class View3dController {
       for (const b of Array.from(this.root.querySelectorAll<HTMLElement>(`[data-cmd="${cmd}"]`))) setTitle(b, t(text));
     };
     label('v3-toggle', 'Switch between the drawing and the 3D view');
+    setText(this.bar.querySelector('[data-cmd="v3-extents"] .v3-name'), t('Fit'));
     label('v3-extents', 'Zoom to the whole model');
     label('v3-proj-toggle', 'Perspective or parallel projection');
     label('v3-grid', 'Grid on the construction plane');
@@ -257,6 +264,7 @@ export class View3dController {
         b.dataset.shown = want;
         b.firstElementChild?.replaceWith(el(icon(want, b.closest('.v3-bar') ? 16 : 14)));
       }
+      setText(b.querySelector('.v3-name'), t(want === 'parallel' ? 'Parallel' : 'Perspective'));
     }
     const mode = vp ? vp.mode : this.prefs.mode;
     if (this.modeSel.value !== mode) this.modeSel.value = mode;
@@ -266,7 +274,7 @@ export class View3dController {
     setClass(this.host, 'is-empty', this.on && !!vp && !vp.hasBodies);
     setClass(this.host, 'is-pending', !!vp && vp.pending !== '');
     const note = q(this.host, '.v3-note');
-    const text = this.failed ? t('The 3D view needs WebGL, which this device does not offer.') : t('This drawing has no 3D bodies yet. Open a STEP file to see one here.');
+    const text = this.failed ? t('The 3D view needs WebGL, which this device does not offer.') : docStore.current()?.kind === 'part' ? t('This part is empty. Choose Start Sketch to begin, or open a STEP file.') : t('This drawing has no 3D bodies yet. Open a STEP file to see one here.');
     if (note.textContent !== text) note.textContent = text;
   }
 
@@ -302,6 +310,7 @@ export class View3dController {
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     if (mine !== this.token) { vp.setActive(false); return; }
     this.on = true;
+    this.shown.set(docStore.activeId, true);
     this.sync();
     vp.renderNow(true);
     vp.canvas.focus({ preventScroll: true });
@@ -309,10 +318,11 @@ export class View3dController {
     vp.warm();
   }
 
-  async leave(): Promise<void> {
+  async leave(keep = true): Promise<void> {
     if (!this.on) return;
     this.token++;
     this.on = false;
+    if (keep && docStore.activeId) this.shown.set(docStore.activeId, false);
     this.sync();
     this.vp?.setActive(false);
     document.dispatchEvent(new CustomEvent('formcad:cursor', { detail: null }));

@@ -12,7 +12,7 @@ import { showAbout, showCommandReference } from './info-dialogs';
 import { MenuBar, PopupMenu } from './menu';
 import { buildMenus, ENGINE_COMMANDS, RECENT_SLOTS, registerEngineCatalogue } from './menu-spec';
 import { NativeMenus, textFieldFocused, wantsNativeMenus } from './native-menu';
-import { loadPrefs, updatePrefs } from './prefs';
+import { loadPrefs, pinToolLook, updatePrefs } from './prefs';
 import { StatusBar } from './status';
 import { DRAFT_TOGGLES, sysvars } from './sysvar-store';
 import { JobTracker } from './jobs-list';
@@ -21,6 +21,8 @@ import { readChoice, setTheme, THEMES } from './themes';
 import { toast } from './toast';
 import { TitleTools, WORKSPACE_LOCK_KEY, WORKSPACES } from './titlebar-tools';
 import { onLanguage } from './i18n';
+import { ToolBar } from './tool-bar';
+import { WorkspaceFollow } from './workspace-follow';
 
 const VIEW_KEY = 'formCAD.view';
 const VIEW_FLAGS = ['tabs', 'status', 'rail', 'menubar'] as const;
@@ -32,6 +34,8 @@ let caps: Capabilities | null = null;
 let status: StatusBar | null = null;
 let home: HomeScreen | null = null;
 let tools: TitleTools | null = null;
+let toolBar: ToolBar | null = null;
+let follow: WorkspaceFollow | null = null;
 let captions: CaptionButtons | null = null;
 let root: HTMLElement | null = null;
 
@@ -72,7 +76,10 @@ function applyChrome(): void {
   const p = loadPrefs();
   setClass(root, 'is-dock-hidden', !p.showDock);
   setClass(root, 'is-cmd-hidden', !p.showCommandLine);
+  setClass(root, 'is-labelled', p.toolLook === 'labelled');
 }
+
+export const labelledTools = (): ToolBar | null => (loadPrefs().toolLook === 'labelled' ? toolBar : null);
 
 function report(label: string, state: CommandLineState, doc: string): void {
   document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc, state } }));
@@ -138,6 +145,7 @@ function registerCommands(): void {
     { id: 'anim-on', label: 'On', group: 'View', checked: () => loadPrefs().animations && !loadPrefs().reduceMotion, run: () => { updatePrefs({ animations: true, reduceMotion: false }); } },
     { id: 'anim-off', label: 'Off', group: 'View', checked: () => !loadPrefs().animations, run: () => { updatePrefs({ animations: false }); } },
     { id: 'win-toolsets', label: 'Tool Sets', keys: ['Mod+3'], group: 'Window', checked: () => !viewFlags().rail, run: () => flipView('rail') },
+    { id: 'toggle-tool-names', label: 'Tool Names', icon: 'text', group: 'Window', description: 'Show tools as a row of named buttons, or as icons only', checked: () => loadPrefs().toolLook === 'labelled', run: () => { updatePrefs({ toolLook: loadPrefs().toolLook === 'labelled' ? 'compact' : 'labelled' }); } },
     { id: 'win-properties', label: 'Properties Inspector', keys: ['Mod+1'], group: 'Window', checked: () => loadPrefs().showDock, run: () => { updatePrefs({ showDock: !loadPrefs().showDock }); applyChrome(); ui('palette:properties'); } },
     { id: 'win-layers', label: 'Layers Palette', group: 'Window', run: () => { updatePrefs({ showDock: true }); applyChrome(); ui('palette:properties'); } },
     { id: 'win-filetabs', label: 'File Tab', group: 'Window', checked: () => !viewFlags().tabs, run: () => flipView('tabs') },
@@ -198,14 +206,22 @@ function mount(ctx: AppContext): void {
 
   tools = new TitleTools(hosts.titlebar, {
     commands,
-    arrange: (w) => { hosts.root.dataset.workspace = w.id; },
+    arrange: (w, byHand) => {
+      hosts.root.dataset.workspace = w.id;
+      if (byHand) follow?.chosen(w.id);
+      toolBar?.show();
+    },
     locked: () => stored(WORKSPACE_LOCK_KEY) === '1',
     setLocked: (on) => {
       store(WORKSPACE_LOCK_KEY, on ? '1' : '0');
       setClass(hosts.root, 'is-workspace-locked', on);
+      if (!on) follow?.released();
     },
   });
   hosts.root.dataset.workspace = tools.currentId();
+  pinToolLook();
+  toolBar = new ToolBar(hosts.toolbar, commands, () => tools?.currentId() ?? 'drafting');
+  follow = new WorkspaceFollow({ current: () => tools?.currentId() ?? '', locked: () => stored(WORKSPACE_LOCK_KEY) === '1', apply: (id) => tools?.choose(id, false) });
   setClass(hosts.root, 'is-workspace-locked', stored(WORKSPACE_LOCK_KEY) === '1');
   captions = new CaptionButtons(hosts.titlebar, () => !usesDesktopTitleBar());
   if (movesOldTitleBarChoice()) void setDesktopTitleBar(true).then(() => captions?.sync()).catch(() => undefined);
