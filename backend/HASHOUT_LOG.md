@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Standard sizes, tapered holes, hole tables of assemblies · v0.77.0 (app/data/standard-sizes.json, app/toolbox/standard.py, gens.py, app/solid/holes.py, app/part/threads.py, features_shapes.py, features_core.py, app/drawann/holetable.py, app/views/sources.py)
+
+**Sizes.** `standard-sizes.json` is typed by hand from the page images of six published Indian Standards (five carry ISO tables), each table naming its source. `holes.load` lays its rows over the older generated table and under the user's own; `gens.size_rows` does the same for fasteners. `setup/hole_tables.py` still describes the two older files only.
+
+**Tapered hole.** It is a drafted circular cut, because the kernel's hole has no taper below ten degrees. The kernel's drafted prism ignores the reversed face, so a drafted cut into the face it is drawn on removed nothing. `features_core.turned` hands over the same profile seen from behind instead.
+
+**Hole tables.** Cones become countersinks, or a tapered hole when nothing else is there; the point of a drill has only one ring and is left out. Threads are read from the features of the part file (`part/threads.py`), so they are known after a restart and inside an assembly. In an assembly only the hole nearest the viewer counts where several lie over each other.
+
 ## Assemblies of hundreds of parts · v0.77.0 (app/mates/structure.py, net.py, ops.py, boxtree.py, clash.py, interf.py, blocking.py, explode.py)
 
 **Degrees of freedom.** The old analysis ran one rank test over all rows for every mate: 120 s for 200 parts and 405 mates. `structure.analyse` uses two facts. A dependency between relative constraints is a set of forces in balance, so it never crosses a body that alone joins two parts of the mate graph; ranks are counted per biconnected block, and a block whose parts did not move is remembered (`_blocks`, `_rows`, keyed by the numbers themselves). The free motions come from eliminating one body at a time, least connected first (`nullspace`), which also gives the count that must agree: when the two differ (mates not satisfied, so a row is no longer a pure force) the ranks are counted again per island, and small assemblies fall back to the old way (`analyse_whole`). Mates that remember a world direction (`ABSOLUTE`) are tied to the ground in the graph.

@@ -109,6 +109,6 @@ def tool_of(fid, step):
     from app.part import features_shapes
 
     call = features_shapes.hole_plan(step)
-    if step.warnings:
+    if step.warnings or call["method"] != HoleTool.method:
         return None
     return HoleTool(fid, call["params"], step.p("cosmetic") is not False)

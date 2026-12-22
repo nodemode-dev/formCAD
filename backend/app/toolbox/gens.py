@@ -3,10 +3,11 @@ import math
 from pathlib import Path
 
 from app.solid import work
+from app.toolbox import standard
 
-NOTE = "Sizes are entered by the user or imported from the user's own table. Hex nuts (ISO 4032) and socket head cap screws (ISO 4762, M14 and up) can also take a size from a table that names its source for every value. No catalogue or section table ships with FormCAD; the shapes are generic parametric models and the designation text is a label only."
+NOTE = "Hex screws (ISO 4017), socket head cap screws (ISO 4762), hex nuts (ISO 4032) and machined washers (IS 2016) take a standard size from a table that names its source for every value. Other sizes are entered by the user or imported from the user's own table. No maker's catalogue ships with FormCAD; the shapes are generic parametric models and the designation text is a label only."
 SIZES_FILE = Path(__file__).resolve().parents[1] / "data" / "fastener-sizes.json"
-SIZE_FIELDS = {"hex_nut": ("pitch", "across_flats", "thickness"), "socket_screw": ("pitch", "head_d", "head_h", "socket_s")}
+SIZE_FIELDS = {"hex_nut": ("pitch", "across_flats", "thickness"), "socket_screw": ("pitch", "head_d", "head_h", "socket_s"), "hex_screw": ("pitch", "across_flats", "head_h"), "washer": ("d", "outer_d", "thickness")}
 _sizes: dict = {}
 
 
@@ -20,7 +21,11 @@ def size_table() -> dict:
 
 
 def size_rows(kind: str) -> list:
-    return [r for r in size_table().get(kind) or [] if isinstance(r, dict) and isinstance(r.get("id"), str)]
+    held = {r["id"]: r for r in size_table().get(kind) or [] if isinstance(r, dict) and isinstance(r.get("id"), str)}
+    held.update({r["id"]: r for r in standard.rows(kind) if r["id"] not in held})
+    return sorted(held.values(), key=lambda r: float(r.get("nominal") or 0.0))
+
+
 BULGE90 = math.tan(math.radians(90.0) / 4.0)
 
 P = lambda name, default, lo, hi, label, derived=None: {"name": name, "default": default, "min": lo, "max": hi, "label": label, "derived": derived}
@@ -82,7 +87,7 @@ class GenError(ValueError):
 
 
 def kinds() -> list:
-    srcs = size_table().get("sources") or {}
+    srcs = {**(size_table().get("sources") or {}), **standard.sources()}
     out = []
     for k, v in KINDS.items():
         row = {"kind": k, "group": v["group"], "label": v["label"], "params": [dict(p) for p in v["params"]], "note": NOTE}
@@ -103,7 +108,7 @@ def from_size(kind: str, raw: dict) -> dict:
         raise GenError("No sourced size %s for %s; enter its dimensions, or use one of %s." % (size, KINDS[kind]["label"].lower(), ", ".join(r["id"] for r in size_rows(kind)) or "none"))
     out = {k: v for k, v in raw.items() if k != "size"}
     if out.get("d") in (None, ""):
-        out["d"] = row["nominal"]
+        out["d"] = row.get("d") or row["nominal"]
     for key in SIZE_FIELDS[kind]:
         if out.get(key) in (None, "") and row.get(key) is not None:
             out[key] = row[key]

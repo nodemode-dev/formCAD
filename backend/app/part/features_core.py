@@ -76,6 +76,25 @@ def thin_of(step):
     return {"mode": step.p("thin_mode") or "one", "t1": t1, "t2": step.length("thin2") or 0.0, "flip": bool(step.p("thin_flip"))}
 
 
+def turned(prof):
+    """The same profile seen from behind: its frame looks the other way, so a tapered tool leaves on that side."""
+
+    def seg(s):
+        out = dict(s)
+        for key in ("a", "b", "c"):
+            if s.get(key) is not None:
+                out[key] = [s[key][0], -s[key][1]]
+        if s.get("bulge"):
+            out["bulge"] = -s["bulge"]
+        return out
+
+    def ring(r):
+        return {**r, "segs": [seg(s) for s in r["segs"]]}
+
+    frame = {**prof["frame"], "normal": [-c for c in prof["frame"]["normal"]]}
+    return {**prof, "frame": frame, "regions": [{"outer": ring(r["outer"]), "holes": [ring(h) for h in r.get("holes") or []]} for r in prof.get("regions") or []]}
+
+
 def extrude_plan(op):
     def plan(step):
         prof = step.profile("sketch")
@@ -112,6 +131,8 @@ def extrude_plan(op):
         thin = thin_of(step)
         if thin:
             p["thin"] = thin
+        elif ang and p["flip"] and not step.p("two") and end1 in ("blind", "through"):
+            p.update(profile=turned(prof), flip=False, start_offset=-p["start_offset"])
         return {"method": "feat_extrude", "params": p}
 
     return plan

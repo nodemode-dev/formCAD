@@ -228,9 +228,11 @@ export function showWhen(type: string, name: string, v: Record<string, unknown>)
   if (SHEET_TYPES.has(type)) return sheetShown(type, name, g);
   if (type === 'hole') {
     const k = g('kind');
-    if (name === 'depth') return g('end') === 'blind';
+    if (name === 'depth') return g('end') === 'blind' || k === 'tapered';
     if (name === 'diameter') return k !== 'tapped';
-    if (name === 'fit') return k !== 'tapped';
+    if (name === 'fit') return k !== 'tapped' && k !== 'tapered';
+    if (name === 'taper') return k === 'tapered';
+    if (name === 'end' || name === 'tip_angle') return k !== 'tapered';
     if (name === 'cbore_diameter' || name === 'cbore_depth') return k === 'counterbore';
     if (name === 'csk_diameter' || name === 'csk_angle') return k === 'countersink';
     if (name === 'tap_drill' || name === 'thread_nominal' || name === 'thread_pitch' || name === 'thread_depth' || name === 'cosmetic') return k === 'tapped';

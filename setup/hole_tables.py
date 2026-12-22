@@ -108,8 +108,8 @@ CLEAR_1821 = [
 
 NOTICE = ("Every number in this table names its source, a published standard identical to the ISO standard it cites, and says how well it could be read: "
           "two_sources (two independent standards agree), read_twice (one source, two readings agree), read_once (one reading only). A value that could not be read is left empty "
-          "and must be typed. Coarse pitches and tap drills cover M1 to M64; clearance holes are given only from M42 to M64, because the only free copy of ISO 273 is too badly scanned below that; "
-          "counterbore and countersink sizes do not ship, because no free published source for them was found. Check every value against your own copy of the standard. "
+          "and must be typed. Coarse pitches and tap drills cover M1 to M64; clearance holes from M1, counterbores and countersinks come from standard-sizes.json beside this file. "
+          "Check every value against your own copy of the standard. "
           "Add rows in your own copy of this file; a row in your copy replaces the shipped row with the same key.")
 
 
@@ -202,7 +202,7 @@ def fasteners_doc() -> dict:
         "format": 1,
         "units": "mm",
         "generated_by": "setup/hole_tables.py",
-        "notice": "Hex nut sizes follow ISO 4032:2023 and socket head cap screw head sizes ISO 4762:2004 (M14 and up only), each read from the published standard named in its source. Thickness and head sizes are the standards' maximum values. Sizes not listed are entered by hand.",
+        "notice": "Hex nut sizes follow ISO 4032:2023 and socket head cap screw head sizes ISO 4762:2004 (M14 and up here, smaller ones in standard-sizes.json), each read from the published standard named in its source. Thickness and head sizes are the standards' maximum values. Sizes not listed are entered by hand.",
         "sources": {k: SOURCES[k] for k in ("BIS-IS-1364-3-2025", "BIS-IS-2269-2006")},
         "hex_nut": nuts,
         "socket_screw": screws,

@@ -93,7 +93,7 @@ export const toolboxSpec = (): ReturnType<typeof dockPanel> => dockPanel({
       const s = spec();
       const row = s?.sizes.find((r) => r.id === std.get());
       if (!s || !row) { noteLine.set(s ? `${t(s.group)}: ${s.label}` : ''); return; }
-      s.params.forEach((p, i) => { const v = row.values[p.name === 'd' ? 'nominal' : p.name]; if (typeof v === 'number') pc[i].set(v); });
+      s.params.forEach((p, i) => { const v = row.values[p.name] ?? (p.name === 'd' ? row.values.nominal : undefined); if (typeof v === 'number') pc[i].set(v); });
       noteLine.set(`${row.id} · ${t(row.status.replace(/_/g, ' '))} · ${t('Source:')} ${row.source}${row.note ? ` ${t(row.note)}` : ''}`);
     });
 

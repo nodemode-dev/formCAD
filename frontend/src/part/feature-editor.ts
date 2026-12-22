@@ -362,7 +362,7 @@ export class FeatureEditor {
     const keys = row ? (row.sources?.length ? row.sources : [row.source]) : [];
     const titles = keys.map((k) => holeCache?.sources?.[k]?.title).filter((s): s is string => !!s);
     const src = titles.length ? ` ${t(titles.length > 1 ? 'Sources:' : 'Source:')} ${titles.join('; ')}` : '';
-    const empty = form.type === 'thread' ? 'With no size, the size and pitch come from the table row whose diameter matches the face, or from the tapped hole that made it.' : 'Counterbore and countersink sizes do not ship: no free published source for them was found. Type your own numbers.';
+    const empty = form.type === 'thread' ? 'With no size, the size and pitch come from the table row whose diameter matches the face, or from the tapped hole that made it.' : 'Pick a size to take the clearance, counterbore, countersink or tap drill from the table. A number you type stays as typed.';
     setText(form.sizeNote, row ? t(STATUS_WORDS[row.status] ?? 'Unverified seed value.') + (row.note ? ` ${t(row.note)}` : '') + src : t(empty));
     setClass(form.sizeNote, 'is-warn', !!row && row.status !== 'read_twice' && row.status !== 'two_sources');
     if (!row || !fill) return;
