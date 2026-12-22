@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from app.building import data, query
 from app.building import model as M
 from app.core.outputs import OutputRefused, checked
+from app.doc import ids
 from app.routers.building import FAILURES, _fail, edit, read
 
 router = APIRouter(tags=["bimdata"])
@@ -112,10 +113,7 @@ def designer_save(doc_id: str, body: DesignBody) -> dict:
         if not defn["id"]:
             if len(S) >= DS.MAX_SCHEDULES:
                 raise DS.DesignerError("A project keeps at most %d schedules." % DS.MAX_SCHEDULES)
-            n = len(S) + 1
-            while "SC%d" % n in S:
-                n += 1
-            defn["id"] = "SC%d" % n
+            defn["id"] = ids.free("SC", S, ids.base_of(h))
         S[defn["id"]] = defn
         return defn
 

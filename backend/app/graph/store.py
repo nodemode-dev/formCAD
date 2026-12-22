@@ -17,7 +17,7 @@ class StoreError(ValueError):
 
 def header(d) -> dict:
     raw = d.header.get(HEADER)
-    out = {"schema": 1, "next": 1}
+    out = {"schema": 1, "next": 1 + (d.id_base or 0)}
     if isinstance(raw, dict):
         out.update(copy.deepcopy(raw))
     return out

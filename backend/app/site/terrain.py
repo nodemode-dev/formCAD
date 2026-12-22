@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 
+from app.doc import ids
 from app.site.store import SiteError
 
 
@@ -510,14 +511,15 @@ def add_points(S: dict, raw: dict) -> dict:
         raise SiteError("Give the points as a list of x, y, z with an optional name and code.")
     P = S.setdefault("points", {})
     made = []
+    n = ids.base_of(S) + (1 if ids.base_of(S) else len(P) + 1)
     for r in rows:
         if isinstance(r, dict):
             x, y, z, name, code = float(r["x"]), float(r["y"]), float(r.get("z", 0.0)), str(r.get("name") or ""), str(r.get("code") or "")
         else:
             x, y, z, name, code = float(r[0]), float(r[1]), float(r[2]) if len(r) > 2 else 0.0, "", ""
-        pid = "CP%d" % (len(P) + 1)
-        while pid in P:
-            pid += "a"
+        while "CP%d" % n in P:
+            n += 1
+        pid = "CP%d" % n
         P[pid] = {"id": pid, "name": (name or pid)[:40], "code": code[:40], "x": x, "y": y, "z": z}
         made.append(pid)
     return {"made": made, "points": len(P)}

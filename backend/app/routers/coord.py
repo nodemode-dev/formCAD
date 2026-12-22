@@ -11,6 +11,7 @@ from app.bim import federation, links, store
 from app.building import export
 from app.building import model as bmodel
 from app.building import service as bservice
+from app.doc import ids
 from app.routers.bim import MAX_TOPICS, _author, _doc, _edit, _guard, _now, _read
 from app.services import bim
 
@@ -179,7 +180,7 @@ def save_clash_set(doc_id: str, body: ClashSetBody) -> dict:
         sets = _sets(h)
         if len(sets) >= 100:
             raise store.BimStoreError("A project keeps at most 100 clash sets.")
-        sid = next((k for k, s in sets.items() if s["name"] == body.name.strip()), "") or "CS%d" % (len(sets) + 1)
+        sid = next((k for k, s in sets.items() if s["name"] == body.name.strip()), "") or ids.free("CS", sets, ids.base_of(h))
         while sid in sets and sets[sid]["name"] != body.name.strip():
             sid = "CS" + uuid.uuid4().hex[:4]
         old = sets.get(sid) or {}

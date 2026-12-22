@@ -79,6 +79,12 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
 
 **Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+## Numbers per person in the newer stores, and the building set made again · v0.81.0 (app/doc/ids.py, app/building/model.py, authoring.py, sheets.py, app/site/survey.py, terrain.py, app/routers/bimdata.py, coord.py, structure.py, sheets.py, app/graph, pmi, additive, toolbox, pcb stores)
+
+Storeys, grid lines, survey points, schedules, clash sets, load cases and combinations were numbered by the length of their list, so two people in a shared project gave the same number to different things. `ids.free` counts inside the range of the copy; the range is read from the store's own `next`, which is always kept in it. Alone in a project the numbers are what they were. `mates` and `assembly` still start at 1 when both people make the first record at the same moment.
+
+`SHEETS["made"]` lists the views and sheets of the automatic set. Making the set again removes those and leaves the sheets of the site and sheets made by hand. Projects saved before this have no such list; there the building sheets go, as before, and sheets that hold a drawing of the site stay. A new sheet takes the first free number from A-101.
+
 ## Hostile files, and the draw order in DWG · v0.81.0 (app/interchange/errors.py, files.py, draworder.py, dxf_read.py, dxf_write.py, app/doc/container.py, blockdefs.py, app/services/kernel.py, app/site/tin.py, exchange.py, gis.py, app/review/bcf.py, app/bim/federation.py)
 
 **A reader that trips refuses the file.** `in_plain_words` (all import formats) and `reads_a_file` (site data) turn an error of Python's own into one sentence and write the cause to the log. The engine's own refusals pass with their text. `container.load` does the same for .fcad.

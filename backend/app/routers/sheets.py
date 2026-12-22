@@ -154,13 +154,10 @@ def unplace(doc_id: str, sid: str, body: PlaceBody) -> dict:
 @router.post("/docs/{doc_id}/sheets/auto")
 def auto(doc_id: str, body: AutoBody) -> dict:
     def run(h, S):
-        if (S["sheets"] or S["views"]) and not body.replace:
+        if not body.replace and any(v["type"] not in SH.SITE.TYPES for v in S["views"].values()):
             raise SH.SheetError("The project already has views or sheets; pass replace to start the set again.")
         if body.replace:
-            fresh = SH.blank()
-            fresh["rules"], fresh["titles"] = S["rules"], S["titles"]
-            S.clear()
-            S.update(fresh)
+            SH.clear_set(S)
         return SH.default_set(h, S, body.paper)
 
     return edit(doc_id, "BSHEETSET", run)

@@ -67,6 +67,8 @@ def header(d) -> dict:
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
+    else:
+        base["made"] = []
     if int(base.get("schema", 1)) > SCHEMA:
         raise SheetError("These sheets were written with schema %s by a newer FormCAD; this version reads schema %d." % (base.get("schema"), SCHEMA))
     base["_site"] = lambda: _site_header(d)
@@ -298,7 +300,8 @@ def add_sheet(S: dict, raw: dict) -> dict:
     if len(S["sheets"]) >= MAX_SHEETS:
         raise SheetError("A set holds at most %d sheets." % MAX_SHEETS)
     paper = _paper(raw.get("paper") or "A1")
-    number = str(raw.get("number") or "A-%03d" % (101 + len(S["sheets"])))[:20]
+    used = {s["number"] for s in S["sheets"]}
+    number = str(raw.get("number") or next(n for n in ("A-%03d" % k for k in range(101, 10000)) if n not in used))[:20]
     if any(s["number"] == number for s in S["sheets"]):
         raise SheetError("Sheet number %s is taken." % number)
     s = {"id": _new_id(S, "S"), "number": number, "name": str(raw.get("name") or "Sheet")[:80], "paper": paper["name"], "views": []}
@@ -713,7 +716,29 @@ def layout_views(h: dict, S: dict, vids: list, paper_name: str = "A1", start_nam
     return made
 
 
+def clear_set(S: dict) -> None:
+    """Takes away what `default_set` made and nothing else. A project saved before the set was remembered loses its building
+    sheets, as it always did, and keeps every sheet that holds a drawing of the site."""
+    made = S.get("made")
+    if made is None:
+        views = {k for k, v in S["views"].items() if v["type"] not in SITE.TYPES}
+        sheets = {s["id"] for s in S["sheets"] if all(p["view"] in views for p in s["views"])}
+    else:
+        views = sheets = set(made)
+    S["sheets"] = [s for s in S["sheets"] if s["id"] not in sheets]
+    for vid in [k for k in S["views"] if k in views]:
+        remove_view(S, vid)
+    S["made"] = []
+
+
 def default_set(h: dict, S: dict, paper_name: str = "A1") -> list:
+    had = {*S["views"], *(s["id"] for s in S["sheets"])}
+    made = _default_set(h, S, paper_name)
+    S["made"] = [i for i in [*S["views"], *(s["id"] for s in S["sheets"])] if i not in had]
+    return made
+
+
+def _default_set(h: dict, S: dict, paper_name: str) -> list:
     plans, cuts, tabs = [], [], []
     box = D.model_box(h)
     for st in h["storeys"]:

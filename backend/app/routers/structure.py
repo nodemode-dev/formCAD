@@ -1,4 +1,3 @@
-import uuid
 from collections import OrderedDict
 from typing import Any, Optional
 
@@ -6,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from app.building import model as bmodel
+from app.doc import ids
 from app.routers.bim import _edit, _read
 from app.structure import frame as F
 
@@ -142,10 +142,8 @@ def add_case(doc_id: str, body: CaseBody) -> dict:
         for a in body.areas:
             if float(a.get("q", 0.0)) < 0 or float(a.get("q", 0.0)) > 1000:
                 raise F.StructureError("An area load is 0 to 1000 kN/m2.")
-        c = {"id": "LC%d" % (len(S["cases"]) + 1 + sum(1 for x in S["cases"] if x["id"] == "LC%d" % (len(S["cases"]) + 1))), "name": body.name.strip()[:60] or "Case", "kind": body.kind,
+        c = {"id": ids.free("LC", {x["id"] for x in S["cases"]}, doc.drawing.id_base or 0), "name": body.name.strip()[:60] or "Case", "kind": body.kind,
              "self_weight": body.self_weight, "members": body.members[:5000], "nodes": body.nodes[:5000], "areas": body.areas[:500]}
-        while any(x["id"] == c["id"] for x in S["cases"]):
-            c["id"] = "LC" + uuid.uuid4().hex[:4]
         S["cases"].append(c)
         S["results"] = None
         return c
@@ -171,13 +169,11 @@ def drop_case(doc_id: str, cid: str) -> dict:
 @router.post("/docs/{doc_id}/structure/combos")
 def add_combo(doc_id: str, body: ComboBody) -> dict:
     def run(S, doc):
-        ids = {c["id"] for c in S["cases"]}
-        bad = [k for k in body.factors if k not in ids]
+        cases = {c["id"] for c in S["cases"]}
+        bad = [k for k in body.factors if k not in cases]
         if bad or not body.factors:
             raise F.StructureError("A combination names existing load cases with a factor each%s." % ((": no " + ", ".join(bad)) if bad else ""))
-        cb = {"id": "CO%d" % (len(S["combos"]) + 1), "name": body.name.strip()[:60] or "Combination", "factors": {k: float(v) for k, v in body.factors.items()}}
-        while any(x["id"] == cb["id"] for x in S["combos"]):
-            cb["id"] = "CO" + uuid.uuid4().hex[:4]
+        cb = {"id": ids.free("CO", {x["id"] for x in S["combos"]}, doc.drawing.id_base or 0), "name": body.name.strip()[:60] or "Combination", "factors": {k: float(v) for k, v in body.factors.items()}}
         S["combos"].append(cb)
         S["results"] = None
         return cb
@@ -198,7 +194,7 @@ def standard_combos(doc_id: str) -> dict:
             if fw and not w:
                 continue
             factors = {**{c: fg for c in g}, **{c: fq for c in q}, **{c: fw for c in w if fw}}
-            cb = {"id": "CO%d" % (len(S["combos"]) + 1), "name": name, "factors": factors}
+            cb = {"id": ids.free("CO", {x["id"] for x in S["combos"]}, doc.drawing.id_base or 0), "name": name, "factors": factors}
             S["combos"].append(cb)
             made.append(cb)
         S["results"] = None

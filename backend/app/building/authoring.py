@@ -4,15 +4,13 @@ import math
 from app.building import model as M
 from app.building import types
 from app.building.walls import nearest
+from app.doc import ids
 
 ARC_STEPS = 48
 
 
 def _gid(h: dict) -> str:
-    n = len(h["grids"]) + 1
-    while any(g["id"] == "G%d" % n for g in h["grids"]):
-        n += 1
-    return "G%d" % n
+    return ids.free("G", {g["id"] for g in h["grids"]}, ids.base_of(h))
 
 
 def _name(h: dict, name) -> str:

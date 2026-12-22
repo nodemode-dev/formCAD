@@ -84,6 +84,26 @@ def test_a_side_road_drawn_a_little_short_joins_and_the_finished_ground_follows_
     assert names.count(ground) == 1 and len(names) == 2
 
 
+def test_making_the_building_set_again_leaves_the_road_sheets_and_sheets_made_by_hand(site):
+    doc = site.doc
+    ground = flat_ground(site, 0.0)
+    road = site("alignment_save", name="Road", corners=[{"x": 0, "y": 0}, {"x": 90000, "y": 0}], profile=[[0, 0, 0], [90000, 500, 0]])["id"]
+    site("sheets_along", alignment=road, surface=ground)
+    doc.post("/building/elements", {"kind": "wall", "storey": "L0", "start": [0, 0], "end": [9000, 0], "height": 3000})
+    doc.post("/sheets/auto", {})
+    doc.post("/sheets/sheets", {"name": "By hand"})
+
+    def names():
+        return sorted(s["name"] for s in doc.get("/sheets")["sheets"])
+
+    before = names()
+    assert "By hand" in before and len(before) == 5
+    doc.post("/sheets/auto", {"replace": True})
+    after = doc.get("/sheets")
+    assert names() == before and sum(v["type"].startswith("site") for v in after["views"]) == 2
+    assert len({s["number"] for s in after["sheets"]}) == 5
+
+
 def test_a_land_xml_file_states_the_length_of_a_road_with_a_curve(site, tmp_path):
     r = 60.0
     site("alignment_save", name="Bend", corners=[{"x": 0, "y": 0}, {"x": 200e3, "y": 0, "radius": r * 1000}, {"x": 200e3, "y": 150e3}])

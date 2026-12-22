@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 
+from app.doc import ids
 from app.site.tin import SiteError, reads_a_file
 
 MARKS = ("cross", "circle", "square", "triangle", "tree", "dot", "none")
@@ -165,7 +166,10 @@ def read_dxf(path: str) -> dict:
 
 def add(St: dict, pts: list, shift=(0.0, 0.0, 0.0)) -> dict:
     P = St.setdefault("points", {})
-    n = St.get("next_point") or len(P) + 1
+    base = ids.base_of(St)
+    n = St.get("next_point") or 0
+    if not base < n < base + ids.SPAN:
+        n = base + 1 if base else len(P) + 1
     made = []
     for r in pts:
         while "CP%d" % n in P:

@@ -2,7 +2,7 @@ import hashlib
 import json
 import re
 
-from app.doc import blockedit
+from app.doc import blockedit, ids
 from app.doc.model import MISSING, SPACE_MODEL, Drawing, block_space
 from app.doc.refedit import RECORD
 
@@ -18,7 +18,7 @@ OWN_PATHS = {"BIM": (("area",), ("models", "*", "path"), ("bcf", "path"), ("bcf"
 XREF_OWN = ("status", "reason", "resolved", "objects")
 CURRENT = {"CLAYER": ("layers", "0"), "CELTYPE": ("linetypes", "ByLayer"), "TEXTSTYLE": ("textstyles", "Standard"), "DIMSTYLE": ("dimstyles", "Standard"), "CMLEADERSTYLE": ("mleaderstyles", "Standard"), "CTABLESTYLE": ("tablestyles", "Standard")}
 SPAN = 1 << 22
-ID_SPAN = 100000
+ID_SPAN = ids.SPAN
 MAX_SLOT = 1000
 IDS = re.compile(r'"[A-Za-z]{1,4}(\d{1,9})"|"(?:id|n)": (\d{1,9})\b')
 COUNTERS = {name: ("next",) for name in ("ADDITIVE", "GRAPHS", "REVIEW", "INSPECTION", "SYSTEMS", "ELECTRICAL", "PERFORM", "BUILDING", "SHEETS", "BIM", "SITE", "PMI", "PARTTREE", "ECAD_PCB", "MBD", "CONCEPT", "COMPONENTS")}

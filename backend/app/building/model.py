@@ -2,6 +2,8 @@ import copy
 import math
 import pickle
 
+from app.doc import ids
+
 SCHEMA = 1
 HEADER = "BUILDING"
 MAX_ELEMENTS = 20000
@@ -111,8 +113,12 @@ def add_storey(h: dict, name: str, elevation=None, height=3000.0) -> dict:
     elev = num(elevation, "elevation") if elevation is not None else (top["elevation"] + top["height"] if top else 0.0)
     if any(abs(s["elevation"] - elev) < 1e-6 for s in h["storeys"]):
         raise BuildingError("A storey already sits at %g mm." % elev)
-    sid = "L%d" % h["nstorey"]
-    h["nstorey"] += 1
+    base = ids.base_of(h)
+    if base:
+        sid = ids.free("L", {s["id"] for s in h["storeys"]}, base)
+    else:
+        sid = "L%d" % h["nstorey"]
+        h["nstorey"] += 1
     s = {"id": sid, "name": str(name or "Level %d" % len(h["storeys"]))[:80], "elevation": elev, "height": num(height, "height", 1.0, 1e5)}
     h["storeys"].append(s)
     h["storeys"].sort(key=lambda x: x["elevation"])
@@ -148,10 +154,8 @@ def remove_storey(h: dict, sid: str) -> dict:
 def add_grid(h: dict, name: str, axis: str, offset, start=None, end=None) -> dict:
     if axis not in ("x", "y"):
         raise BuildingError("A grid line runs along x or y.")
-    g = {"id": "G%d" % (len(h["grids"]) + 1), "name": str(name or "")[:8] or str(len(h["grids"]) + 1), "axis": axis, "offset": num(offset, "offset"),
+    g = {"id": ids.free("G", {x["id"] for x in h["grids"]}, ids.base_of(h)), "name": str(name or "")[:8] or str(len(h["grids"]) + 1), "axis": axis, "offset": num(offset, "offset"),
          "start": num(start if start is not None else -2000, "start"), "end": num(end if end is not None else 20000, "end")}
-    while any(x["id"] == g["id"] for x in h["grids"]):
-        g["id"] = "G%d" % (int(g["id"][1:]) + 1)
     h["grids"].append(g)
     return g
 
