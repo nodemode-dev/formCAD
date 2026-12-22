@@ -1,5 +1,6 @@
 import { MEDIA } from '../canvas/media';
 import { commands } from '../ui/commands';
+import { docStore } from '../ui/doc-store';
 import type { DockPanel } from '../ui/dock';
 import { el, patchList, q, setClass, setHidden, setText, setTitle } from '../ui/dom';
 import { t } from '../ui/i18n';
@@ -198,6 +199,16 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
 
       root.append(tree.root, lib.root, scenes.root, paintBox.root, sun.root, boxes.root, photos.root);
       body.appendChild(root);
+      let doc = docStore.activeId;
+      docStore.onChange(() => {
+        if (docStore.activeId === doc) return;
+        doc = docStore.activeId;
+        picked.clear();
+        shut.clear();
+        PlaceTool.component = '';
+        PhotoTool.id = '';
+        paint();
+      });
       direct.onChange(paint);
       document.addEventListener('formcad:direct', () => paint());
       document.addEventListener('formcad:selection', () => {

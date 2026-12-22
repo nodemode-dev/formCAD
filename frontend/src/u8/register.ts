@@ -68,6 +68,7 @@ docStore.onChange(() => {
   if (docStore.activeId === last) return;
   last = docStore.activeId;
   analysis?.clearAll();
+  gumball?.clear();
   void gumball?.refresh();
   void analysis?.refresh();
 });

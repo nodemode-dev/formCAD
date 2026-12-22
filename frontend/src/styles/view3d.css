@@ -45,8 +45,8 @@
 }
 .v3-btn { width: 26px; }
 .v3-name { display: none; }
-.cv-app.is-labelled .v3-bar .v3-btn { display: inline-flex; align-items: center; gap: var(--space-1); width: auto; padding: 0 var(--space-2); white-space: nowrap; }
-.cv-app.is-labelled .v3-bar .v3-name { display: inline; }
+.cv-app.is-labelled :is(.v3-bar, .pt-tools3d) .v3-btn { display: inline-flex; align-items: center; gap: var(--space-1); width: auto; padding: 0 var(--space-2); white-space: nowrap; }
+.cv-app.is-labelled :is(.v3-bar, .pt-tools3d) .v3-name { display: inline; }
 .v3-canvas:focus-visible, .cv-app .ec-cv:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
 .v3-btn:focus-visible, .v3-seg:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
 .v3-seg { min-width: 38px; padding: 0 var(--space-2); }

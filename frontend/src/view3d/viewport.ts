@@ -20,6 +20,8 @@ import { ShadeLight } from './shade';
 
 export interface Target { snap: SnapHit | null; edge: EdgeHit | null; face: FaceHit | null }
 
+export interface ViewPage { plane: ConstructionPlane; section: { on: boolean; flip: boolean; offset: number }; camera: CameraSpec }
+
 export interface ViewTool {
   hover?(px: number, py: number): boolean;
   click?(px: number, py: number, e: PointerEvent): boolean;
@@ -676,6 +678,26 @@ export class Viewport3D {
     this.hoverHL.setClip(planes);
     this.applyAll();
     this.invalidate();
+  }
+
+  get page(): ViewPage { return { plane: this.plane, section: { ...this.section }, camera: this.getCamera() }; }
+
+  openPage(page: ViewPage | null): void {
+    this.job = null;
+    this.onPick = null;
+    this.pointer = null;
+    this.cycle = 0;
+    this.setPhoto(null);
+    this.setPoses(null);
+    this.setPreview(null);
+    this.setFocus(null);
+    this.sel = EMPTY;
+    this.clearHover();
+    this.syncHighlights();
+    this.box = null;
+    this.section = page ? { ...page.section } : { on: false, flip: false, offset: 0 };
+    this.setPlane(page?.plane ?? STARTING_PLANE);
+    if (page) this.setCamera(page.camera, false); else this.rig.lookFrom(HOME_DIRECTION, false);
   }
 
   setScene(model: SceneModel, keepView: boolean): void {

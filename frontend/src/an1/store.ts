@@ -105,7 +105,7 @@ class StoryStore {
         this.list = null; this.selected = ''; this.cache.clear(); this.stop(); this.stage.hide();
       } else {
         const list = await boardApi.list(id).catch(() => null);
-        if (id !== this.id()) break;
+        if (id !== this.id()) { this.again = true; continue; }
         this.list = list;
         const names = Object.keys(list?.boards ?? {});
         if (!names.includes(this.selected)) { this.selected = names[0] ?? ''; this.frame = 0; }

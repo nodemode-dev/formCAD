@@ -69,6 +69,7 @@ export class DirectLive {
 
   private follow(): void {
     const s = direct.state;
+    if (!s) this.stop();
     const n = this.inside();
     this.vp.setFocus(n ? bodiesOf(n) : null);
     this.tools.layer.sceneChanged();

@@ -3,7 +3,7 @@ import { registerDockPanel } from '../ui/dock';
 import { commands } from '../ui/commands';
 import { registerInterceptor } from '../ui/dialogs/intercept';
 import { docStore } from '../ui/doc-store';
-import { el, q, setClass, setDisabled, setTitle } from '../ui/dom';
+import { el, q, setClass, setDisabled, setText, setTitle } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { MODEL, serves } from '../ui/panel-gate';
@@ -75,13 +75,13 @@ function registerCommands(): void {
 function buildToolbar(host: HTMLElement): void {
   const bar = el<HTMLElement>('<div class="pt-tools3d" role="toolbar" aria-label="Part tools"></div>');
   for (const [cmd, ic, label] of TOOLBAR) {
-    const b = el<HTMLButtonElement>(`<button class="v3-btn" type="button" data-cmd="${cmd}">${icon(ic, 16)}</button>`);
+    const b = el<HTMLButtonElement>(`<button class="v3-btn" type="button" data-cmd="${cmd}">${icon(ic, 16)}<span class="v3-name"></span></button>`);
     b.dataset.label = label;
     bar.appendChild(b);
   }
   host.appendChild(bar);
   const words = (): void => {
-    for (const b of Array.from(bar.querySelectorAll<HTMLButtonElement>('button'))) setTitle(b, t(b.dataset.label ?? ''));
+    for (const b of Array.from(bar.querySelectorAll<HTMLButtonElement>('.v3-btn'))) { setTitle(b, t(b.dataset.label ?? '')); setText(b.querySelector('.v3-name'), t(b.dataset.label ?? '')); }
   };
   const state = (): void => {
     for (const b of Array.from(bar.querySelectorAll<HTMLButtonElement>('button'))) {

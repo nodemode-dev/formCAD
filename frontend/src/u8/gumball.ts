@@ -129,10 +129,18 @@ export class GumballLayer implements ViewLayer {
     } catch {
       next = null;
     }
+    if (id !== this.id()) return;
     const was = this.live();
     this.state = next;
     this.paintBar();
     if (was || this.live()) this.vp.invalidate();
+  }
+
+  clear(): void {
+    this.drag = null;
+    this.pending = null;
+    this.state = null;
+    this.paintBar();
   }
 
   private paintBar(): void {

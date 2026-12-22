@@ -94,6 +94,7 @@ class JointStore {
       } while (this.again);
     } finally {
       this.busy = false;
+      if (id !== this.id()) this.schedule(50);
     }
   }
 

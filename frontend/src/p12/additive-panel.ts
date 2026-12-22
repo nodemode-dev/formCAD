@@ -51,7 +51,7 @@ async function refresh(): Promise<void> {
         if (df) { state.defaults = df; for (const f of subs) f(); }
       }
     } while (again);
-  } finally { busy = false; }
+  } finally { busy = false; if (id !== docStore.activeId && addGate()) schedule(50); }
 }
 const schedule = (delay = 150): void => { if (timer) return; timer = window.setTimeout(() => { timer = 0; void refresh(); }, delay); };
 const addGate = gate(['additive'], MODEL, () => schedule(0));

@@ -3,7 +3,7 @@ import { messageOf } from '../part/store';
 import { commands } from '../ui/commands';
 import { registerDockPanel } from '../ui/dock';
 import { docStore } from '../ui/doc-store';
-import { el, q, setClass, setDisabled, setTitle } from '../ui/dom';
+import { el, q, setClass, setDisabled, setText, setTitle } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
@@ -83,12 +83,12 @@ function buildToolbar(host: HTMLElement): void {
   bar.append(el('<span class="v3-sep"></span>'));
   const nodes: HTMLButtonElement[] = [];
   for (const [cmd, ic, label] of defs) {
-    const b = el<HTMLButtonElement>(`<button class="v3-btn sm-v3" type="button" data-cmd="${cmd}">${icon(ic, 16)}</button>`);
+    const b = el<HTMLButtonElement>(`<button class="v3-btn sm-v3" type="button" data-cmd="${cmd}">${icon(ic, 16)}<span class="v3-name"></span></button>`);
     b.dataset.label = label;
     bar.appendChild(b);
     nodes.push(b);
   }
-  const words = (): void => { for (const b of nodes) setTitle(b, t(b.dataset.label ?? '')); };
+  const words = (): void => { for (const b of nodes) { setTitle(b, t(b.dataset.label ?? '')); setText(b.querySelector('.v3-name'), t(b.dataset.label ?? '')); } };
   const state = (): void => {
     for (const b of nodes) {
       setDisabled(b, !(commands.get(b.dataset.cmd ?? '')?.enabled?.() ?? true));

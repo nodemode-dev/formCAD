@@ -87,6 +87,6 @@ export class ShadeLight {
     this.ground.position.set(c.x, c.y, Math.min(lo.z, 0) - r * 2e-4);
     this.paper.scale.set(reach * 1.4, reach * 1.4, 1);
     this.paper.position.set(c.x, c.y, Math.min(lo.z, 0) - r * 6e-4);
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
   }
 }

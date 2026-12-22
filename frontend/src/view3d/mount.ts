@@ -17,7 +17,7 @@ import { parseScene } from './scene-format';
 import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapPoint } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { NamedViews3dDialog } from './views-dialog';
-import { Viewport3D } from './viewport';
+import { Viewport3D, type ViewPage } from './viewport';
 
 const PREF_KEY = 'formCAD.view3d';
 const enc = encodeURIComponent;
@@ -100,8 +100,10 @@ export class View3dController {
   private token = 0;
   private expectPoint = false;
   private asking = false;
+  private readonly pages = new Map<string, ViewPage>();
   private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[] }>();
   private firstFit = true;
+  private arrived = false;
   private readonly shown = new Map<string, boolean>();
 
   constructor(private readonly root: HTMLElement, stage: HTMLElement, status: HTMLElement) {
@@ -206,7 +208,11 @@ export class View3dController {
     let last = docStore.activeId;
     docStore.onChange(() => {
       if (docStore.activeId === last) { this.sync(); return; }
+      if (last && this.vp && this.on) this.pages.set(last, this.vp.page);
       last = docStore.activeId;
+      this.hold = '';
+      const page = (last && this.pages.get(last)) || null;
+      this.vp?.openPage(page);
       this.cache.clear();
       this.cacheDoc = '';
       this.cacheRev = 0;
@@ -216,7 +222,7 @@ export class View3dController {
       const blank = !!doc && (doc.kind === 'part' || doc.kind === 'assembly') && !doc.entities && (doc.tab ?? 'model') === 'model';
       const want = this.shown.get(last) ?? (doc?.kind === 'drawing' ? false : blank || this.on);
       if (this.on && !want) void this.leave(false);
-      else if (this.on) { this.firstFit = true; this.schedule(); }
+      else if (this.on) { this.firstFit = !page; this.arrived = true; this.schedule(); }
       else { this.token++; if (want) void this.enter(); }
       this.sync();
     });
@@ -395,8 +401,10 @@ export class View3dController {
         }
         const bodies = [...this.cache.values()];
         const model: SceneModel = { rev: this.cacheRev, bodies, snaps: [...bodies.flatMap((b) => b.snaps), ...snapSources.flatMap((f) => f(id))] };
-        const keep = !this.firstFit && (vp.hasBodies || !bodies.length || vp.tool !== null);
+        const keep = !this.firstFit && (this.arrived || vp.hasBodies || !bodies.length || vp.tool !== null);
         vp.setScene(model, keep);
+        if (this.arrived && this.on) this.follow(true);
+        this.arrived = false;
         this.firstFit = false;
         this.sync();
       } while (this.again);
@@ -404,6 +412,7 @@ export class View3dController {
       this.busy = false;
     }
     void first;
+    if (docStore.activeId !== id && this.on) this.schedule();
   }
 
   private async pullSelection(): Promise<void> {
@@ -411,7 +420,7 @@ export class View3dController {
     if (!id || !this.vp) return;
     try {
       const s = await api.getSelection(id);
-      if (this.on) this.vp.setBodySelection(s.handles.map(Number));
+      if (this.on && id === docStore.activeId) this.vp.setBodySelection(s.handles.map(Number));
     } catch {
       return;
     }
@@ -426,7 +435,7 @@ export class View3dController {
       .catch((e: unknown) => toast(e instanceof Error ? e.message : 'The selection was not sent', 'error'));
   }
 
-  private follow(): void {
+  private follow(fresh = false): void {
     const wait = docStore.activeId ? this.waits.get(docStore.activeId) : undefined;
     const expect = wait?.expect ?? 'none';
     this.expectPoint = expect === 'point' || expect === 'distance' || expect === 'angle';
@@ -434,7 +443,7 @@ export class View3dController {
     if (this.vp) this.vp.commandRuns = !!wait?.active;
     this.vp?.askObject(asks);
     if (asks && this.on) this.vp?.setBodySelection(wait?.picked ?? []);
-    else if (this.asking && !asks && this.on) void this.pullSelection();
+    else if ((this.asking || fresh) && !asks && this.on) void this.pullSelection();
     this.asking = asks;
   }
 

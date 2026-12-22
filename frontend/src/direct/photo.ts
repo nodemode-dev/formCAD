@@ -34,8 +34,9 @@ async function picture(id: string): Promise<ImageBitmap | null> {
 
 export async function showPhoto(vp: Viewport3D, id: string): Promise<boolean> {
   const row = direct.state?.photos.find((p) => p.id === id);
+  const doc = docStore.activeId;
   const image = row ? await picture(id) : null;
-  if (!row || !image) return false;
+  if (!row || !image || docStore.activeId !== doc) return false;
   vp.setPhoto({ image, width: row.width, height: row.height, camera: row.camera });
   return true;
 }

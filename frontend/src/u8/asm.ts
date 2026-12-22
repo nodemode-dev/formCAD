@@ -116,6 +116,7 @@ class AsmStore {
       } while (this.again);
     } finally {
       this.busy = false;
+      if (id !== this.id()) this.schedule(50);
     }
   }
 
@@ -180,4 +181,8 @@ export const topOf = (instance: string): string => instance.split(/[/#]/)[0];
 export const asm = new AsmStore();
 
 events.on('doc', (e) => { if (e.id === docStore.activeId) asm.schedule(); });
-docStore.onChange(() => asm.schedule(50));
+let shown = docStore.activeId;
+docStore.onChange(() => {
+  if (docStore.activeId !== shown) { shown = docStore.activeId; asm.selected = ''; }
+  asm.schedule(50);
+});

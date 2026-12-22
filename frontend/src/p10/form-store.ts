@@ -104,6 +104,15 @@ class FormStore {
     void this.pullSoft();
   }
 
+  leave(): void {
+    this.active = null;
+    this.cage = null;
+    this.cages = [];
+    this.weights = null;
+    this.sel.clear();
+    this.emit('cage');
+  }
+
   setActive(handle: number | null): void {
     if (handle === this.active) return;
     this.active = handle;
@@ -262,5 +271,12 @@ class FormStore {
 export const form = new FormStore();
 
 events.on('doc', (e) => { if (e.id === docStore.activeId) form.queue(); });
-docStore.onChange(() => { form.queue(); });
+let shown = docStore.activeId;
+docStore.onChange(() => {
+  if (docStore.activeId !== shown) {
+    shown = docStore.activeId;
+    form.leave();
+  }
+  form.queue();
+});
 document.addEventListener('formcad:selection', () => { form.adoptViewBody(); form.readViewSelection(); });
