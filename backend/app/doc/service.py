@@ -11,7 +11,7 @@ from app.doc.model import Drawing
 from app.sysvars import registry as sv
 
 EXT = ".fcad"
-FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj")
+FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply")
 MAX_RECENT = 30
 
 
@@ -130,7 +130,9 @@ class Service:
             try:
                 drawing, manifest = container.load(full)
             except container.ContainerError as err:
-                raise DocumentFault(err.message)
+                from app.interchange import whatis
+
+                raise DocumentFault(whatis.refusal(full) or err.message)
             name = os.path.splitext(os.path.basename(full))[0]
             doc = Document(drawing, name, full, _kind(manifest), drawing.metric)
             doc.created = str(manifest.get("created") or doc.created)

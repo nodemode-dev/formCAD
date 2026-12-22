@@ -6,6 +6,7 @@ import zipfile
 from datetime import datetime, timezone
 
 from app import __version__
+from app.core import plaintext
 from app.doc import tables as T
 from app.doc.model import Drawing
 
@@ -255,6 +256,8 @@ def load(path: str):
         data = json.loads(raw, parse_constant=_reject_constant)
     except ValueError as err:
         raise ContainerError("document.json is not valid JSON: " + str(err), "badjson")
+    if plaintext.ESCAPED.search(raw):
+        data = plaintext.clean_deep(data)
     validate_document(data)
     try:
         d = Drawing.from_dict(data)

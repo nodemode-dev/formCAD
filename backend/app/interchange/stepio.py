@@ -3,7 +3,7 @@ import os
 import re
 
 from app.core import guard
-from app.interchange import fileunits
+from app.interchange import fileunits, stepedges
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
@@ -16,6 +16,7 @@ KERNEL_UNIT = {"mm": "mm", "cm": "cm", "m": "m", "in": "inch", "ft": "foot", "um
 INSUNITS = {"in": 1, "ft": 2, "mm": 4, "cm": 5, "m": 6, "km": 7, "mil": 9}
 MAX_BODIES = 5000
 MACRO_BODIES = 200
+UNBOUNDED = 1e50
 SCHEMA_NAME = {"ap203": "AP203 (CONFIG_CONTROL_DESIGN)", "ap214": "AP214 (automotive design, IS)", "ap242": "AP242 (DIS schema, OCCT 8.0.1, not edition 3)"}
 LAYER_BAD = re.compile(r'[<>/\\":;?*|=`,]')
 
@@ -53,7 +54,8 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
     if kunit not in KERNEL_UNIT:
         kunit = "mm"
     try:
-        res = work.kcall("xde_read", {"path": path, "unit": KERNEL_UNIT[kunit], "pmi": want_pmi}, work.LONG)
+        with stepedges.readable(path, report) as ready:
+            res = work.kcall("xde_read", {"path": ready, "unit": KERNEL_UNIT[kunit], "pmi": want_pmi}, work.LONG)
     except work.SolidError as err:
         raise InterchangeError(str(err), "kernel")
     cap = body_cap()
@@ -68,6 +70,8 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
                 work.kcall("shape_free", {"ids": [x["id"] for x in res["bodies"]]}, 10.0)
             except work.SolidError:
                 pass
+            if ext is None or ext >= UNBOUNDED:
+                raise InterchangeError('"%s" has faces without a boundary: the 3D kernel could not read the curves some of its edges are drawn on, so the body has no size. The file was not opened. Save it again from the program that made it, with edges as lines, arcs or splines.' % (b.get("name") or "A body"), "unbounded")
             raise InterchangeError("A body in the file has no usable size (its unit factor is zero, negative or absurd). The file is refused; check the length unit in the STEP header.", "badunit")
         sizes.append((b.get("name") or "A body", ext))
     for name, ext in sizes:

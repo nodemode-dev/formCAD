@@ -1,7 +1,8 @@
 import copy
 import os
 
-from app.interchange import dwg, dxfcommon
+from app.core import plaintext
+from app.interchange import dwg, dxfcommon, whatis
 from app.interchange.errors import InterchangeError, Report
 
 MODEL_EXT = (".step", ".stp", ".iges", ".igs")
@@ -45,7 +46,7 @@ def detect(path: str) -> str:
     guess = sniff(path) if os.path.isfile(path) else ""
     if guess:
         return guess
-    raise InterchangeError('Files of type "%s" are not supported.' % e, "unsupported")
+    raise InterchangeError(whatis.refusal(path) or 'Files of type "%s" are not supported.' % e, "unsupported")
 
 
 MODEL_OPTIONS = {
@@ -59,7 +60,7 @@ MODEL_OPTIONS = {
 
 def formats() -> dict:
     read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")]
-    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG (needs a converter)", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
+    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
     return {
         "read": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in read],
         "write": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in write],
@@ -131,6 +132,8 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
         raise InterchangeError("Files of this type are not read here.", "unsupported")
     from app.doc.kinds import blockcache
 
+    if kind not in (".dxf", ".dwt", ".dwg"):
+        plaintext.clean_drawing(d)
     blockcache.refresh_all(d)
     return d, report, kind
 

@@ -1,4 +1,5 @@
 import copy
+import io
 import logging
 import math
 import os
@@ -7,9 +8,10 @@ import ezdxf
 from ezdxf import recover as ezrecover
 from ezdxf.lldxf import const as ZC
 
+from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dxfobjs
+from app.interchange import dxfobjs, dxftext
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 
@@ -1265,18 +1267,53 @@ def load_ezdxf(path: str, recover: bool, report: Report):
             report.warn("Left out or repaired while reading: %s" % text)
 
 
+def _repaired(path: str, words):
+    try:
+        if words.text is None:
+            return ezrecover.readfile(path)
+        return ezrecover.read(io.BytesIO(words.escaped()))
+    except ZC.DXFStructureError as err:
+        marked, n = _marked(path, words, err)
+        if not n:
+            raise
+        return ezrecover.read(io.BytesIO(marked.escaped()))
+
+
+def _marked(path: str, words, err) -> tuple:
+    return dxftext.with_markers(path, words) if "subclass" in str(err) else (words, 0)
+
+
 def _load_ezdxf(path: str, recover: bool, report: Report):
     auditor = None
+    try:
+        words = dxftext.load(path)
+    except OSError as err:
+        raise InterchangeError("Cannot open the file: %s" % err, "io")
+    if words.note:
+        report.note(words.note)
     if recover:
-        doc, auditor = ezrecover.readfile(path)
+        doc, auditor = _repaired(path, words)
         report.note("The file was repaired while reading.")
         return doc, auditor
     try:
-        return ezdxf.readfile(path), None
+        if words.text is None:
+            return ezdxf.readfile(path), None
+        doc = ezdxf.read(words.stream())
+        doc.encoding = words.encoding
+        return doc, None
     except (ZC.DXFStructureError, ZC.DXFError, UnicodeDecodeError, ValueError, KeyError, IndexError) as err:
+        try:
+            marked, n = _marked(path, words, err)
+            if n:
+                doc = ezdxf.read(marked.stream())
+                doc.encoding = marked.encoding
+                report.note("%d object%s named no class for %s values; the names were filled in while reading." % (n, "" if n == 1 else "s", "its" if n == 1 else "their"))
+                return doc, None
+        except (ZC.DXFError, ValueError, KeyError, IndexError, OSError):
+            pass
         report.note("The file has structure errors (%s); reading again in repair mode." % err)
         try:
-            doc, auditor = ezrecover.readfile(path)
+            doc, auditor = _repaired(path, words)
         except Exception as err2:
             raise InterchangeError("The DXF file could not be read, even in repair mode: %s" % err2, "corrupt")
         return doc, auditor
@@ -1303,4 +1340,6 @@ def read_file(path: str, recover: bool = False, report: Report | None = None):
         raise
     except Exception as err:
         raise InterchangeError("The DXF content could not be turned into a drawing: %s" % err, "baddoc")
+    if auditor is not None or dxftext.is_binary(src):
+        plaintext.clean_drawing(d)
     return d, report
