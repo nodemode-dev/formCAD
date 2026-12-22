@@ -312,7 +312,7 @@ const windowMenu = (): MenuItem[] => section('Window', () => [
 ]);
 
 const help = (): MenuItem[] => section('Help', () => [
-  'help', E('Open Sample Drawing', 'opensample'), E('Check for Updates...', 'checkupdates'), SEP, 'about',
+  'help', S('Learn by Doing', 'guide-plan', 'guide-bracket', SEP, 'guide-leave'), E('Open Sample Drawing', 'opensample'), E('Check for Updates...', 'checkupdates'), SEP, 'about',
 ]);
 
 const annotateMenu = (): MenuItem[] => [

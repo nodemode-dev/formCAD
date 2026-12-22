@@ -379,6 +379,8 @@ export const ICONS: Record<string, string> = {
   bim: s('<path d="M4 20V9l8-5 8 5v11"/><path d="M4 20h16"/><path d="M9 20v-6h6v6"/><path d="M4 12.500h16"/>'),
   issue: s('<path d="M5 20V4.500"/><path d="M5 5h11l-2 3.500 2 3.500H5"/>'),
   checklist: s('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.500 6l1.500 1.500L7.500 5M3.500 12l1.500 1.500L7.500 11M3.500 18l1.500 1.500L7.500 17"/>'),
+  guidePlan: `<svg viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h46v38H18z"/><path d="M22 12h38v30H22z"/><path d="M44 12v12M44 33v9"/><path d="M44 33a9 9 0 0 1-9-9h9"/><path d="M18 56h46M18 52v8M64 52v8M16.500 57.500l3-3M62.500 57.500l3-3"/><path d="M8 8v38M4 8h8M4 46h8M6.500 9.500l3-3M6.500 47.500l3-3"/></svg>`,
+  guideBracket: `<svg viewBox="0 0 72 72" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 38l24-14 32 14v9L38 62 10 49c-2.500-1.200-4-3-4-5z"/><path d="M6 38c0 2 1.500 3.600 4 4.800L38 55l24-15.500M38 55v7"/><ellipse cx="29" cy="38" rx="7" ry="3.600"/><path d="M22 38v2.500c0 2 3.100 3.600 7 3.600"/></svg>`,
 };
 
 export function icon(name: string, size = 16): string {

@@ -3,6 +3,7 @@ import { commands } from './commands';
 import { DEMOS, isDemo, openDemo, type DemoId } from './demos';
 import type { DocStore } from './doc-store';
 import { el, escapeHtml, isMac, patchList, pendingClass, q, setClass, setHidden, setText, setTitle } from './dom';
+import { finishedGuides, SESSIONS } from './guide/sessions';
 import { HomeFiles, type FilesTab } from './home-files';
 import { icon } from './icons';
 import { toast } from './toast';
@@ -74,6 +75,7 @@ export class HomeScreen {
     const filters = `<div class="cv-home-filters">${chips}</div><label class="cv-home-search">${icon('search', 14)}<input class="cv-home-search-input" type="search" placeholder="Search templates" aria-label="Search templates" spellcheck="false"></label>`;
     const tplGrid = `<div class="cv-card-grid cv-tpl-grid">${tiles}</div><p class="cv-home-none" hidden>No templates match.</p>`;
     const demos = DEMOS.map((m) => `<button class="cv-card" type="button" data-demo="${m.id}"><span class="cv-card-preview" aria-hidden="true"><img alt="" decoding="async" draggable="false" width="640" height="400" src="${m.picture}"></span><span class="cv-card-body"><span class="cv-card-name">${escapeHtml(m.title)}</span><span class="cv-card-meta" title="${escapeHtml(m.line)}">${escapeHtml(m.line)}</span></span></button>`).join('');
+    const guides = SESSIONS.map((s) => `<button class="cv-card cv-guide-card" type="button" data-cmd="guide-${s.id}"><span class="cv-card-preview is-art" aria-hidden="true">${icon(s.art, 72)}<span class="cv-guide-tick" data-guide="${s.id}" hidden>${icon('check', 14)}</span></span><span class="cv-card-body"><span class="cv-card-name">${s.title}</span><span class="cv-card-meta" title="${s.line}">${s.line}</span></span></button>`).join('');
     const nav = `${navItem('start', 'home', 'Start')}${navItem('recent', 'history', 'Recent')}${navItem('templates', 'sheet', 'Templates')}${navItem('projects', 'folder', 'Projects')}${navItem('outputs', 'download', 'Outputs')}`;
     const narrowItem = (v: Page, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-v="${v}">${icon(ic, 16)}<span>${label}</span></button>`;
     const narrow = `${narrowItem('start', 'home', 'Start')}${narrowItem('recent', 'history', 'Recent')}${narrowItem('templates', 'sheet', 'Templates')}${narrowItem('projects', 'folder', 'Projects')}${narrowItem('outputs', 'download', 'Outputs')}`;
@@ -109,6 +111,7 @@ export class HomeScreen {
           </div>
         </div>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Recent</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="recent">See all</button></div><div class="cv-home-slot" data-slot="start"></div>${recentAux}</section>
+        <section class="cv-home-section" data-section="guides"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Learn by doing</h2><span class="cv-home-section-note">A guided session on a real document, at your own pace</span></div><div class="cv-card-grid">${guides}</div></section>
         <section class="cv-home-section" data-section="demos"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Demos</h2><span class="cv-home-section-note">Each opens as a new untitled copy</span></div><div class="cv-card-grid cv-demo-grid">${demos}</div></section>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">New from template</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="templates">See all</button>${filters}</div>${tplGrid}</section>
       </div>
@@ -280,6 +283,8 @@ export class HomeScreen {
   private paint(): void {
     for (const n of Array.from(this.root.querySelectorAll<HTMLElement>('.cv-home-page'))) setHidden(n, n.dataset.page !== this.page);
     for (const n of Array.from(this.root.querySelectorAll<HTMLElement>('.cv-home-nav-item[data-v]'))) setClass(n, 'is-active', n.dataset.v === this.page);
+    const done = finishedGuides();
+    for (const n of Array.from(this.root.querySelectorAll<HTMLElement>('.cv-guide-tick'))) setHidden(n, !done.includes(n.dataset.guide ?? ''));
     const h = new Date().getHours();
     setText(this.root.querySelector('[data-page="start"] .cv-home-title'), h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
   }

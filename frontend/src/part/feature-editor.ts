@@ -190,6 +190,7 @@ export class FeatureEditor {
     this.presetSketches(form);
     await this.fillHole(form);
     this.show(schema.label, iconFor(type), partStore.types.get(type)?.label ?? type, '');
+    this.takeSelection(form);
     this.afterOpen(form);
   }
 
@@ -403,6 +404,16 @@ export class FeatureEditor {
     const hits = view.kind === 'edge' ? sel.edges.map((e) => e.edge) : sel.faces.map((f) => f.face);
     for (const pid of hits) view.add({ send: { pid }, text: `${view.kind === 'edge' ? 'Edge' : 'Face'} ${pid}`, pid });
     this.highlightRefs();
+  }
+
+  private takeSelection(form: Form): void {
+    const now = this.ctrl()?.vp?.sel;
+    if (!now) return;
+    const sel: SelectionState = { bodies: [], faces: [...now.faces], edges: [...now.edges] };
+    for (const kind of ['edge', 'face']) {
+      const slots = [...form.slots.values()].filter((s) => s.kind === kind && !s.row.hidden);
+      if (slots.length === 1) this.picked(slots[0], sel);
+    }
   }
 
   private highlightRefs(): void {

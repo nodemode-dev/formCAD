@@ -7,6 +7,16 @@ Living record of decisions and removed context for the interface, newest first. 
 The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.
 
 The DWG file type no longer says it needs a converter, and the preference is worded as an extra: reading and writing are built in. The name still changes to the 2000 format when a LibreDWG converter is switched on, because saving then goes through it.
+## Guided first sessions · v0.72.0 (ui/guide/sessions.ts, ui/guide/guide.ts, ui/home.ts, ui/icons.ts, ui/output/register.ts, styles/guide.css, part/sketch-entry.ts, part/feature-editor.ts)
+
+Two sessions, a small plan and a bracket, start from Home or Help and make an ordinary document. `sessions.ts` is data: each step says what to do, which tool to point at and a test on the document itself (entities, features and their state, finished exports). The card reads the document again after every change to it and moves on by itself; a step that was done stays done, so an undo does not send anyone back. Any way of doing the step counts: a circle instead of a rectangle, an extruded cut instead of the hole builder.
+
+The card is not modal, folds to its title, can be left at any time and says so when another document is in front. Its height is fixed so that no step moves it. The session survives a reload in `sessionStorage`. An export is taken from the job feed, because the engine keeps no list per document.
+
+The plan session sets DIMSCALE 50 and TEXTSIZE 150 on its own document, or text in a 6 m plan could not be read, and places the view so that the card covers nothing that has to be clicked.
+
+Found on the way: Start Sketch opened its plane list at the bottom left corner of the window, it opens under the button now; Fillet, Chamfer and the like ignored what was selected and now take it; Export proposes STEP for parts and assemblies instead of DXF.
+
 ## Views that keep up with large models · v0.72.0 (canvas/gl.ts, canvas/painter.ts, canvas/renderer.ts, view3d/body-batch.ts, view3d/viewport.ts, view3d/kit.ts)
 
 Drawing: a still frame of the entities, 30 % larger than the view on each side, is kept in a texture. While only the centre of the view or the rubber band changes, that picture is copied and the moving layers are drawn over it. The stamp that decides whether it still holds is the scale, the size, the theme, the display revision and the store's build count. It is made on the second frame with the same stamp, so a zoom or an edit costs nothing extra. Used from 2,000 objects and not while pictures are shown. A pan by a fraction of a pixel is rounded and drawn exactly 140 ms after the last move.

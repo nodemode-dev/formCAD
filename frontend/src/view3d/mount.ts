@@ -271,7 +271,7 @@ export class View3dController {
     setDisabled(this.modeSel, !ok);
     setClass(this.stage, 'is-3d', this.on);
     this.host.setAttribute('aria-hidden', String(!this.on));
-    setClass(this.host, 'is-empty', this.on && !!vp && !vp.hasBodies);
+    setClass(this.host, 'is-empty', this.on && !!vp && !vp.hasBodies && !(docStore.current()?.kind === 'part' && docStore.current()?.entities));
     setClass(this.host, 'is-pending', !!vp && vp.pending !== '');
     const note = q(this.host, '.v3-note');
     const text = this.failed ? t('The 3D view needs WebGL, which this device does not offer.') : docStore.current()?.kind === 'part' ? t('This part is empty. Choose Start Sketch to begin, or open a STEP file.') : t('This drawing has no 3D bodies yet. Open a STEP file to see one here.');
