@@ -49,6 +49,10 @@ class Network:
         sizes = [b.size for b in bodies] or [100.0]
         self.L = float(scale) if scale else max(1.0, float(np.mean(sizes)))
         self.tol = 1e-10 * max(1.0, self.L)
+        self.trail = self.lead = self.went = None
+        self.reseed()
+
+    def reseed(self):
         self.rng = np.random.default_rng(11)
 
     def pose(self, cid, over=None):
@@ -79,21 +83,32 @@ class Network:
                     seen.append(c)
         return seen
 
-    def jac_mate(self, m, f0, central, scale_rot=True):
+    def jac_mate(self, m, f0, central, scale_rot=True, near=None, exact=False):
         cols = {}
+        still = self.worlds(m)
+        near = {} if near is None else near
         for c in dict.fromkeys(m.comps()):
             b = self.bodies[c]
             if b.fixed:
                 continue
+            block = eqs.slopes(m, still, c) if exact else None
+            if block is not None:
+                if scale_rot:
+                    block[:, 3:] /= self.L
+                cols[c] = block
+                continue
+            if c not in near:
+                near[c] = [self.bump(b, j, h) for h in ((CTR, -CTR) if central else (FWD,)) for j in range(6)]
+
+            def at(pose):
+                return eqs.residual(m, [eqs.world(s, pose) if s.comp == c else w for s, w in zip(m.sides, still)])
+
             block = np.zeros((f0.size, 6))
             for j in range(6):
                 if central:
-                    fp = self.mate_res(m, {c: self.bump(b, j, CTR)})
-                    fm = self.mate_res(m, {c: self.bump(b, j, -CTR)})
-                    col = (fp - fm) / (2 * CTR)
+                    col = (at(near[c][j]) - at(near[c][j + 6])) / (2 * CTR)
                 else:
-                    fp = self.mate_res(m, {c: self.bump(b, j, FWD)})
-                    col = (fp - f0) / FWD
+                    col = (at(near[c][j]) - f0) / FWD
                 block[:, j] = col
             if scale_rot:
                 block[:, 3:] /= self.L
@@ -156,6 +171,9 @@ class Network:
     def snapshot(self, only=None):
         ids = self.bodies if only is None else only
         return {k: (self.bodies[k].R.copy(), self.bodies[k].t.copy()) for k in ids}
+
+    def loose(self):
+        return [c for c, b in self.bodies.items() if not b.fixed]
 
     def restore(self, snap):
         for k, (r, t) in snap.items():
@@ -250,14 +268,15 @@ class Network:
     def system_for(self, free, mates, extra):
         col = {c: 6 * i for i, c in enumerate(free)}
         n = 6 * len(free)
-        total = sum(self.mate_res(m).size for m in mates) + (3 * len(extra) if extra else 0)
+        fs = [self.mate_res(m) for m in mates]
+        total = sum(f.size for f in fs) + (3 * len(extra) if extra else 0)
         F = np.zeros(total)
         J = np.zeros((total, n))
         r = 0
-        for m in mates:
-            f0 = self.mate_res(m)
+        near: dict = {}
+        for m, f0 in zip(mates, fs):
             F[r:r + f0.size] = f0
-            for c, block in self.jac_mate(m, f0, len(mates) <= FINE).items():
+            for c, block in self.jac_mate(m, f0, len(mates) <= FINE, near=near, exact=True).items():
                 if c in col:
                     J[r:r + f0.size, col[c]:col[c] + 6] = block
             r += f0.size
@@ -337,14 +356,14 @@ class Network:
                 self.restore(start)
         if rep.ok:
             for k in active:
-                eqs.update_state(k, self.worlds(k))
+                eqs.update_state(k, self.worlds)
         rep.ms = (time.perf_counter() - t0) * 1000.0
         return rep
 
     def solve(self, mates=None, extra=None, retries=2, **kw):
         mates = self.active(mates)
         t0 = time.perf_counter()
-        start = self.snapshot()
+        start = self.snapshot(self.loose())
         ok, it, res = True, 0, 0.0
         for part in [mates] if extra or not mates else structure.islands(self, mates):
             good, n, worst = self.solve_part(part, extra, retries, **kw)
@@ -360,7 +379,7 @@ class Network:
             rep.message = "The mates cannot all be satisfied."
         else:
             for m in mates:
-                eqs.update_state(m, self.worlds(m))
+                eqs.update_state(m, self.worlds)
         rep.ms = (time.perf_counter() - t0) * 1000.0
         return rep
 
@@ -443,10 +462,11 @@ class Network:
 
     def descend(self, mates, extra, b, lp, tg, prev, polish=True):
         gap = prev
+        self.trail = None
         for _ in range(80):
             moved = False
             for frac in (1.0, 0.5, 0.25, 0.1):
-                keep = self.snapshot()
+                keep = self.snapshot(self.loose())
                 if not self.tangent_step(mates, extra, frac):
                     break
                 if polish:
@@ -454,6 +474,7 @@ class Network:
                 gap = float(np.linalg.norm(b.R @ lp + b.t - tg))
                 if gap < prev - 1e-9 * self.L:
                     moved = True
+                    self.trail = self.went if self.went and abs(self.went[2]) > 1e-12 else None
                     break
                 self.restore(keep)
             if not moved or prev - gap < 1e-7 * self.L:
@@ -476,7 +497,7 @@ class Network:
         if dx is None:
             return False
         if sides:
-            snap = self.snapshot()
+            snap = self.snapshot(free)
             before = self.residual(mates)
             self.step(free, dx * frac)
             after = self.residual(mates)
@@ -487,6 +508,7 @@ class Network:
                 if dx is None:
                     return False
         self.step(free, dx * frac)
+        self.went = None if self.lead is None else (*self.lead, float(self.lead[0] @ dx) * frac)
         return True
 
     def null_step(self, Jh, Js, rs):
@@ -496,17 +518,38 @@ class Network:
             N = Vt[rank:].T
         else:
             N = np.eye(Js.shape[1])
+        self.lead = None
         if N.shape[1] == 0:
             return None
-        dx = N @ np.linalg.lstsq(Js @ N, -rs, rcond=1e-6)[0]
+        reach = Js @ N
+        _, s, Vt = np.linalg.svd(reach, full_matrices=False)
+        dx = self.one_way(N @ Vt[0], reach @ Vt[0], rs) if s.size == 1 or s[1] <= 1e-6 * s[0] else None
+        if dx is None:
+            dx = N @ np.linalg.lstsq(reach, -rs, rcond=1e-6)[0]
         big = float(np.max(np.abs(dx))) if dx.size else 0.0
         if big < 1e-12 * self.L:
             return None
         limit = 0.25 * self.L
         return dx * (limit / big) if big > limit else dx
 
+    def one_way(self, n, col, rs):
+        slope, flat = float(col @ rs), float(col @ col)
+        if flat < 1e-12:
+            return None
+        self.lead = (n, slope)
+        a = -slope / flat
+        if self.trail is not None:
+            n0, slope0, went = self.trail
+            bend = (slope * math.copysign(1.0, float(n @ n0)) - slope0) / went
+            if bend > 0.05 * flat:
+                b = -slope / bend
+                a = b if abs(b) < 4.0 * abs(a) else 4.0 * a
+        return a * n
+
     def one_sided(self, mates):
         out, r = [], 0
+        if not any(m.kind in ("limitdistance", "limitangle", "slot") for m in mates):
+            return out
         for m in mates:
             n = self.mate_res(m).size
             if m.kind in ("limitdistance", "limitangle") or (m.kind == "slot" and m.opt.get("position", "free") not in ("centre", "center")):

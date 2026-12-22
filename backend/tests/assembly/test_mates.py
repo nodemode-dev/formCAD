@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from tests.assembly.helpers import axis, copy_parts, flat, plane, point, pose, rot, spot, transform_of, direction
+from tests.assembly.helpers import axis, copy_parts, flat, matrix, plane, point,pose, rot, spot, transform_of, direction
 from tests.support.engine import Refused
 
 TOL = 1e-7
@@ -130,6 +130,23 @@ def test_deleting_a_mate_removes_it_and_returns_the_freedom(pair):
     made = mate(pair, "coincident", [plane("C1", (0, 0, 10), (0, 0, 1)), plane("C2", (0, 0, 0), (0, 0, -1))])
     pair.delete("/mates/%s" % made["mate"]["name"])
     assert pair.get("/mates")["mates"] == [] and dof(pair) == 6
+
+
+def test_letting_go_leaves_the_part_where_the_last_step_of_the_drag_showed_it(pair):
+    mate(pair, "concentric", [axis("C1", (25, 30, 0), (0, 0, 1), 3.0), axis("C2", (0, 0, 0), (0, 0, 1), 3.0)])
+    mate(pair, "coincident", [plane("C1", (0, 0, 10), (0, 0, 1)), plane("C2", (0, 0, 0), (0, 0, -1))])
+    rest = transform_of(pair, "C2")
+    held = point(rest, (12, 0, 5))
+    turn = math.atan2(held[1] - 30.0, held[0] - 25.0)
+    for step in (0.2, 0.9, 1.7, 2.4):
+        to = [25.0 + 40.0 * math.cos(turn + step), 30.0 + 40.0 * math.sin(turn + step), 31.0]
+        shown = pair.post("/mates/drag", {"component": "C2", "point": list(held), "target": to})["poses"]["C2"]
+    assert np.array_equal(transform_of(pair, "C2"), rest)
+    pair.post("/mates/drag", {"component": "C2", "point": list(held), "target": to, "commit": True})
+    m = transform_of(pair, "C2")
+    assert np.allclose(m, matrix(shown), atol=1e-9)
+    nearest = (25.0 + 12.0 * math.cos(turn + 2.4), 30.0 + 12.0 * math.sin(turn + 2.4))
+    assert np.allclose(point(m, (12, 0, 5))[:2], nearest, atol=1e-2)
 
 
 def test_undo_of_a_mate_puts_the_part_back_and_redo_solves_it_again(pair):

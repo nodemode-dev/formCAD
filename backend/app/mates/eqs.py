@@ -98,7 +98,7 @@ def _vec(e):
 
 def _cross_rows(a, b, sign):
     if sign == "any":
-        return np.cross(a, b)
+        return rig.cross(a, b)
     s = 1.0 if sign == "anti" else -1.0
     return a + s * b
 
@@ -115,7 +115,7 @@ def _order(a, b):
 
 
 def _line_dist_vec(p, ax):
-    return np.cross(p - ax["p"], ax["d"])
+    return rig.cross(p - ax["p"], ax["d"])
 
 
 def _plane_off(pl, p):
@@ -131,7 +131,7 @@ def _need_r(e, what):
 def _angle_between(a, b, about=None):
     if about is not None:
         return rig.signed_angle(a, b, about)
-    return math.atan2(float(np.linalg.norm(np.cross(a, b))), float(a @ b))
+    return math.atan2(float(np.linalg.norm(rig.cross(a, b))), float(a @ b))
 
 
 def res_coincident(m, W):
@@ -148,7 +148,7 @@ def res_coincident(m, W):
     if ka == PL and kb == PT:
         return np.array([_plane_off(a, b["p"])])
     if ka == AX and kb == AX:
-        return np.concatenate([_cross_rows(a["d"], b["d"], al if al != "auto" else "any"), np.cross(b["p"] - a["p"], a["d"])])
+        return np.concatenate([_cross_rows(a["d"], b["d"], al if al != "auto" else "any"), rig.cross(b["p"] - a["p"], a["d"])])
     if ka == AX and kb == PT:
         return _line_dist_vec(b["p"], a)
     if ka == PT and kb == PT:
@@ -182,7 +182,7 @@ def res_distance(m, W):
     if ka == PL and kb == PT:
         return np.array([sd * _plane_off(a, b["p"]) - v])
     if ka == AX and kb == AX:
-        return np.concatenate([np.cross(a["d"], b["d"]), [float(np.linalg.norm(np.cross(b["p"] - a["p"], a["d"]))) - v]])
+        return np.concatenate([rig.cross(a["d"], b["d"]), [float(np.linalg.norm(rig.cross(b["p"] - a["p"], a["d"]))) - v]])
     if ka == AX and kb == PT:
         return np.array([float(np.linalg.norm(_line_dist_vec(b["p"], a))) - v])
     if ka == PT and kb == PT:
@@ -211,7 +211,7 @@ def res_angle(m, W):
         if na < 1e-9 or nb < 1e-9:
             raise MateError("The references lie along the rotation axis, so the angle is undefined.")
         pa, pb = pa / na, pb / nb
-        s = float(about @ np.cross(pa, pb))
+        s = float(about @ rig.cross(pa, pb))
         c = float(pa @ pb)
         return np.array([math.atan2(s * math.cos(v) - c * math.sin(v), c * math.cos(v) + s * math.sin(v))])
     if v < 1e-9 or math.pi - v < 1e-9:
@@ -234,7 +234,7 @@ def res_perpendicular(m, W):
     if a["k"] == PT or b["k"] == PT:
         raise MateError("Perpendicular needs planes or axes.")
     if (a["k"] == PL) != (b["k"] == PL):
-        return np.cross(a["d"], b["d"])
+        return rig.cross(a["d"], b["d"])
     return np.array([float(a["d"] @ b["d"])])
 
 
@@ -254,7 +254,7 @@ def res_tangent(m, W):
     if ka == AX and kb == AX:
         ra, rb = _need_r(a, "Tangent"), _need_r(b, "Tangent")
         want = ra + rb if mode == "external" else abs(ra - rb)
-        return np.concatenate([np.cross(a["d"], b["d"]), [float(np.linalg.norm(np.cross(b["p"] - a["p"], a["d"]))) - want]])
+        return np.concatenate([rig.cross(a["d"], b["d"]), [float(np.linalg.norm(rig.cross(b["p"] - a["p"], a["d"]))) - want]])
     if ka == AX and kb == PT:
         ra, rb = _need_r(a, "Tangent"), _need_r(b, "Tangent")
         want = ra + rb if mode == "external" else abs(ra - rb)
@@ -462,6 +462,63 @@ def residual(m: Mate, W: list) -> np.ndarray:
     return np.asarray(RES[m.kind](m, W), dtype=float).reshape(-1)
 
 
+EXACT = {"coincident": "auto", "concentric": "auto", "distance": "anti", "parallel": "any"}
+
+
+def _swing(m, i, W, c) -> tuple:
+    if m.sides[i].comp != c:
+        return np.zeros((3, 6)), np.zeros((3, 6))
+    dp, dd = np.eye(3, 6), np.zeros((3, 6))
+    dp[:, 3:] = -rig.skew((W[i]["p"] - W[i]["t"]).tolist())
+    dd[:, 3:] = -rig.skew(W[i]["d"].tolist())
+    return dp, dd
+
+
+def slopes(m: Mate, W: list, c) -> np.ndarray | None:
+    if m.kind not in EXACT or len(W) != 2 or CV in (W[0]["k"], W[1]["k"]):
+        return None
+    i, j = (0, 1) if _order(W[0], W[1]) else (1, 0)
+    if m.kind == "parallel":
+        i, j = 0, 1
+    a, b = W[i], W[j]
+    ka, kb = a["k"], b["k"]
+    dap, dad = _swing(m, i, W, c)
+    dbp, dbd = _swing(m, j, W, c)
+    gap, dgap = b["p"] - a["p"], dbp - dap
+    al = m.opt.get("align", "any" if EXACT[m.kind] == "auto" else EXACT[m.kind])
+    if al == "auto":
+        al = "any" if m.kind == "parallel" or ka == AX else "anti"
+
+    def turned():
+        if al == "any" or (m.kind == "distance" and ka == AX):
+            return rig.skew(a["d"].tolist()) @ dbd - rig.skew(b["d"].tolist()) @ dad
+        return dad + (1.0 if al == "anti" else -1.0) * dbd
+
+    def leaning():
+        return (b["d"] @ dad + a["d"] @ dbd)[None]
+
+    if m.kind == "parallel":
+        return None if PT in (ka, kb) else turned() if (ka == PL) == (kb == PL) else leaning()
+    if ka == PL:
+        off = (a["d"] @ dgap + gap @ dad)[None]
+        if m.kind == "distance":
+            off = _side(m, a, b) * off
+        return off if kb == PT else np.concatenate([leaning() if kb == AX else turned(), off])
+    if ka == PT:
+        if m.kind != "distance":
+            return dgap
+        far = float(np.linalg.norm(gap))
+        return (gap @ dgap)[None] / far if far > NEAR else None
+    apart = rig.skew(gap.tolist()) @ dad - rig.skew(a["d"].tolist()) @ dgap
+    if m.kind == "distance":
+        u = rig.cross(gap, a["d"])
+        far = float(np.linalg.norm(u))
+        if far <= NEAR:
+            return None
+        apart = (u @ apart)[None] / far
+    return apart if kb == PT else np.concatenate([turned(), apart])
+
+
 def resolve(m: Mate, W: list) -> None:
     a, b = W[0], W[1]
     k = m.kind
@@ -575,8 +632,11 @@ def _resolve_shape(m: Mate, W: list) -> None:
         res_cam(m, W)
 
 
-def update_state(m: Mate, W: list) -> None:
+def update_state(m: Mate, worlds) -> None:
     st = m.opt.setdefault("state", {})
+    if m.kind not in MECHANICAL and m.kind not in joint_eq.KINDS:
+        return
+    W = worlds(m)
     if m.kind in joint_eq.KINDS:
         joint_eq.update_state(m, W)
     elif m.kind == "gear":

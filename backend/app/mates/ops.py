@@ -486,9 +486,27 @@ def still_of(doc, model: Model) -> set:
     return held[2]
 
 
+def resting(doc) -> Model:
+    held = getattr(doc, "mates_drag", None)
+    if held is None or held[0] != doc.rev or held[1] is not doc.drawing:
+        model = Model(doc.drawing)
+        held = (doc.rev, doc.drawing, model, {m.id: copy.deepcopy(m.opt.get("state")) for m in model.net.mates})
+        doc.mates_drag = held
+        return model
+    model = held[2]
+    model.net.restore(model.start)
+    model.net.reseed()
+    for m in model.net.mates:
+        if held[3][m.id] is None:
+            m.opt.pop("state", None)
+        else:
+            m.opt["state"] = copy.deepcopy(held[3][m.id])
+    return model
+
+
 def drag(doc, cid, point, target, commit=False) -> dict:
-    model = Model(doc.drawing)
-    cid = flex.home(doc.drawing, cid)
+    model = Model(doc.drawing) if commit else resting(doc)
+    cid =flex.home(doc.drawing, cid)
     b = model.net.bodies.get(cid)
     if b is None:
         raise S.MateRefused("Component %s is not in the solve." % cid)

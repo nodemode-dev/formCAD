@@ -2,6 +2,15 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Dragging in a large assembly · v0.81.0 (app/mates/ops.py, net.py, eqs.py, rig.py)
+
+Every step of a drag is still the full solve from the stored place, so letting go gives what the last step showed. It is faster for four reasons.
+
+- `ops.resting` keeps the model of the drag with the document until its revision changes. Each step puts the places, the counted turns and the random numbers back first; without that a step would depend on the ones before it.
+- `eqs.slopes` gives the exact derivatives of coincident, concentric, distance and parallel mates. Other mates are still measured by moving a little. The count of degrees of freedom (`structure.py`) keeps the measured ones, because its limits were set with them.
+- When the dragged point can only move along a curve, `one_way` uses the change of slope between two steps to find the nearest place. The old way crept towards it, up to 80 rounds for a roller pulled far from its circle, and stopped up to 0.005 mm short; now it takes 3 to 10.
+- `rig.cross` replaces NumPy's cross product for three numbers, with the same result to the last bit and 25 times faster.
+
 ## What changed in a building since the view last asked · v0.81.0 (app/building/service.py, solids.py, geometry.py, app/routers/bim.py, building.py, docs.py, app/doc/document.py)
 
 `GET bim/building/changes?have=<key>` answers in one binary block: a flag when nothing changed, else for each element its number and its place in the list the caller holds (-1 for new), and the points and triangles of the new ones. The last three lists sent for each document are kept (`_sent`). An element counts as unchanged when its arrays are the same objects, which the cache of solids guarantees. An unknown key gets the whole building. The older `mesh` and `elements` routes stay for imported models and for other programs.
