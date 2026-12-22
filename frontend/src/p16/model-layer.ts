@@ -27,6 +27,7 @@ interface Part {
   min: Vec3;
   max: Vec3;
   v0?: Uint32Array;
+  boxes?: Float32Array;
 }
 
 function decode(buf: ArrayBuffer): { pos: Float32Array; idx: Uint32Array; t0: Uint32Array; tn: Uint32Array; col: Float32Array } {
@@ -44,6 +45,7 @@ function decode(buf: ArrayBuffer): { pos: Float32Array; idx: Uint32Array; t0: Ui
 
 const CHANGES = 0x43494246;
 const SAME = 1;
+const CUT_FROM = 200;
 
 type Row = [string, string, number, number, number, number, number];
 interface Changes { key: string; same: boolean; rows: Row[]; ids: Uint32Array; source: Int32Array; pos: Float32Array; tris: Uint32Array }
@@ -74,6 +76,8 @@ export class ModelLayer implements ViewLayer {
   moveHook: ((px: number, py: number) => void) | null = null;
   private guideSet: Guide[] = [];
   private cursor: { p: Vec3; label: string; snap: string } | null = null;
+  private touched: Array<[Vec3, Vec3]> | null = null;
+  private cut: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; of: THREE.Mesh } | null = null;
   private seen = '';
   private hadPoints = false;
   private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
@@ -164,16 +168,70 @@ export class ModelLayer implements ViewLayer {
     this.hadPoints = this.points.size > 0;
   }
 
+  only(hit: ((min: Vec3, max: Vec3) => boolean) | null): void {
+    const part = this.parts.get(NATIVE);
+    if (!hit) {
+      if (!this.cut) return;
+      this.group.remove(this.cut.mesh);
+      this.cut.geo.dispose();
+      this.cut.of.visible = true;
+      this.cut = null;
+      return;
+    }
+    if (!this.group.visible || !part?.v0 || !part.mesh.visible || part.elements.length < CUT_FROM) return;
+    const b = this.boxes(part, part.v0);
+    const min: Vec3 = [0, 0, 0], max: Vec3 = [0, 0, 0];
+    const keep: number[] = [];
+    let count = 0;
+    for (let i = 0; i < part.elements.length; i++) {
+      for (let k = 0; k < 3; k++) { min[k] = b[i * 6 + k]; max[k] = b[i * 6 + 3 + k]; }
+      if (hit(min, max)) { keep.push(i); count += part.tn[i] * 3; }
+    }
+    const idx = new Uint32Array(count);
+    let at = 0;
+    for (const i of keep) { idx.set(part.idx.subarray(part.t0[i] * 3, (part.t0[i] + part.tn[i]) * 3), at); at += part.tn[i] * 3; }
+    const whole = part.mesh.geometry, geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', whole.getAttribute('position'));
+    geo.setAttribute('color', whole.getAttribute('color'));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.boundingSphere = whole.boundingSphere;
+    const mesh = new THREE.Mesh(geo, part.mesh.material);
+    mesh.layers.mask = part.mesh.layers.mask;
+    this.group.add(mesh);
+    part.mesh.visible = false;
+    this.cut = { mesh, geo, of: part.mesh };
+  }
+
+  private boxes(part: Part, v0: Uint32Array): Float32Array {
+    if (!part.boxes) {
+      part.boxes = new Float32Array(part.elements.length * 6);
+      for (let i = 0; i < part.elements.length; i++) this.boxOf(part, v0, i);
+    }
+    return part.boxes;
+  }
+
+  private boxOf(part: Part, v0: Uint32Array, i: number): [Vec3, Vec3] {
+    const p = part.mesh.geometry.getAttribute('position').array as Float32Array;
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (let v = v0[i] * 3; v < v0[i + 1] * 3; v += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], p[v + k]); max[k] = Math.max(max[k], p[v + k]); }
+    part.boxes?.set([...min, ...max], i * 6);
+    return [min, max];
+  }
+
   async hurry(): Promise<void> {
     if (!this.group.visible || !this.parts.has(NATIVE)) return;
+    this.touched = null;
     try {
       if (!await this.load({ id: NATIVE }, false)) return;
     } catch {
       return;
     }
+    const was = JSON.stringify(this.box);
     this.measure();
     this.vp.updateBounds();
-    this.vp.invalidate();
+    const spots = this.touched as Array<[Vec3, Vec3]> | null;
+    if (spots && JSON.stringify(this.box) === was) for (const [min, max] of spots) this.vp.invalidateBox(min, max);
+    else this.vp.invalidate();
     await new Promise<void>((done) => { window.setTimeout(done, 700); requestAnimationFrame(() => requestAnimationFrame(() => done())); });
   }
 
@@ -277,6 +335,7 @@ export class ModelLayer implements ViewLayer {
     const geo = part.mesh.geometry;
     const pos = geo.getAttribute('position') as THREE.BufferAttribute, idx = geo.getIndex() as THREE.BufferAttribute;
     const none = this.plain();
+    const spots: Array<[Vec3, Vec3]> = [];
     let v = 0, t = 0, coloured = false;
     r = 0;
     for (let i = 0; i < c.source.length; i++) {
@@ -284,11 +343,13 @@ export class ModelLayer implements ViewLayer {
       if (c.source[i] === i) continue;
       const row = c.rows[r++];
       part.elements[i].cls = row[1];
+      spots.push(this.boxOf(part, v0, i));
       (pos.array as Float32Array).set(c.pos.subarray(v * 3, (v + row[2]) * 3), v0[i] * 3);
       pos.addUpdateRange(v0[i] * 3, row[2] * 3);
       for (let k = 0; k < row[3] * 3; k++) part.idx[part.t0[i] * 3 + k] = c.tris[t * 3 + k] + v0[i];
       idx.addUpdateRange(part.t0[i] * 3, row[3] * 3);
       coloured = this.fill(part.base, v0[i], row, none) || coloured;
+      spots.push(this.boxOf(part, v0, i));
       v += row[2];
       t += row[3];
     }
@@ -296,6 +357,7 @@ export class ModelLayer implements ViewLayer {
     idx.needsUpdate = true;
     if (coloured) { const col = geo.getAttribute('color') as THREE.BufferAttribute; (col.array as Float32Array).set(part.base); col.needsUpdate = true; }
     this.close(part, geo);
+    this.touched = spots;
     part.key = c.key;
     return true;
   }

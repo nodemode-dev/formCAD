@@ -180,6 +180,12 @@ export class BodyBatch {
     if (BATCH_MODES.has(mode)) for (const c of this.chunks) this.dress(c);
   }
 
+  pick(hit: (v: BodyView) => boolean): Array<[BodyView, boolean]> {
+    const out: Array<[BodyView, boolean]> = [];
+    for (const c of this.chunks) for (const v of c.members) if (hit(v)) out.push([v, c.lines.visible]);
+    return out;
+  }
+
   frame(cam: THREE.PerspectiveCamera | THREE.OrthographicCamera, height: number, hurry: boolean): void {
     if (!this.group.visible) return;
     const faces = FACE_VISIBLE[this.mode], lines = EDGES_VISIBLE[this.mode];

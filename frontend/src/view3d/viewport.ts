@@ -29,6 +29,7 @@ type PlaneJob = null | { kind: 'three'; pts: Vec3[] } | { kind: 'face' };
 
 const SLOW_MS = 40;
 const SLOW_AFTER = 2;
+const EDGE_ROOM = 6;
 const EMPTY: SelectionState = { bodies: [], faces: [], edges: [] };
 const sameSel = (a: SelectionState, b: SelectionState): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -62,6 +63,8 @@ export class Viewport3D {
   private readonly batch: BodyBatch;
   private posed = new Set<number>();
   private stale = true;
+  private part: number[] | null = null;
+  private readonly near = new THREE.Group();
   private moving = false;
   private restTimer = 0;
   private slow = 0;
@@ -112,7 +115,7 @@ export class Viewport3D {
     this.probe.setAttribute('aria-hidden', 'true');
     host.append(this.canvas, this.overlay.canvas, this.probe);
     this.pal = readPalette(host);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(this.pal.bg, 1);
     this.renderer.localClippingEnabled = true;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -120,7 +123,7 @@ export class Viewport3D {
     this.kit = new ModeKit(this.pal);
     this.rig = new Rig(this.canvas);
     this.batch = new BodyBatch(this.kit);
-    this.scene.add(this.group, this.batch.group, this.previewGroup, this.refGeo.group, this.hemi, this.key, this.key.target);
+    this.scene.add(this.group, this.near, this.batch.group,this.previewGroup, this.refGeo.group, this.hemi, this.key, this.key.target);
     this.grid = new ConstructionGrid(this.plane, this.pal);
     this.scene.add(this.grid.mesh);
     this.grid.ask = (a) => (this.ls.askGrid ? this.ls.askGrid(a) : Promise.reject(new Error('No engine')));
@@ -520,13 +523,17 @@ export class Viewport3D {
   setPoses(map: Map<number, THREE.Matrix4 | null> | null): void {
     const before = this.posed;
     this.posed = new Set();
+    const still = new THREE.Matrix4();
     for (const [id, v] of this.views) {
       const m = map?.get(id) ?? null;
       if (m) this.posed.add(id);
-      if (m || before.has(id)) v.setPose(m);
+      if (!m && !before.has(id)) continue;
+      const same = v.group.matrix.equals(m ?? still);
+      if (!same) this.invalidateBox(v.min, v.max, v.group.matrix);
+      v.setPose(m);
+      if (!same) this.invalidateBox(v.min, v.max, v.group.matrix);
     }
     if (before.size !== this.posed.size || [...before].some((id) => !this.posed.has(id))) this.arrange();
-    this.invalidate();
   }
 
   fitLayers(): void {
@@ -889,12 +896,86 @@ export class Viewport3D {
     this.touch();
   }
 
+  invalidateBox(min: Vec3, max: Vec3, pose: THREE.Matrix4 | null = null): void {
+    if (this.stale) { this.touch(); return; }
+    const whole = !this.isActive || this.moving || this.shade.on || this.photo !== null || this.cubeOnly || this.renderer.getPixelRatio() !== this.dpr;
+    const at = whole ? null : this.screenBox(min, max, pose);
+    if (!at) { this.invalidate(); return; }
+    const p = this.part, r = p ? [Math.min(p[0], at[0]), Math.min(p[1], at[1]), Math.max(p[2], at[2]), Math.max(p[3], at[3])] : at;
+    const c = this.cube.visible ? this.cube.rect(this.w) : null;
+    if ((r[2] - r[0]) * (r[3] - r[1]) > this.w * this.h * 0.6 || (c && r[0] < c.x + c.size && r[2] > c.x && r[1] < c.y + c.size && r[3] > c.y)) { this.invalidate(); return; }
+    this.part = r;
+    this.touch();
+  }
+
+  private toScreen(): THREE.Matrix4 {
+    const cam = this.rig.camera;
+    return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  }
+
+  private screenBox(min: Vec3, max: Vec3, pose: THREE.Matrix4 | null = null, base = this.toScreen()): number[] | null {
+    const e = (pose ? base.clone().multiply(pose) : base).elements;
+    const out = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < 8; k++) {
+      const x = k & 1 ? max[0] : min[0], y = k & 2 ? max[1] : min[1], z = k & 4 ? max[2] : min[2];
+      const w = e[3] * x + e[7] * y + e[11] * z + e[15];
+      if (!(w > 1e-9)) return null;
+      const sx = (((e[0] * x + e[4] * y + e[8] * z + e[12]) / w + 1) / 2) * this.w, sy = ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / w) / 2) * this.h;
+      out[0] = Math.min(out[0], sx);
+      out[1] = Math.min(out[1], sy);
+      out[2] = Math.max(out[2], sx);
+      out[3] = Math.max(out[3], sy);
+    }
+    return [Math.max(0, Math.floor(out[0] - EDGE_ROOM)), Math.max(0, Math.floor(out[1] - EDGE_ROOM)), Math.min(this.w, Math.ceil(out[2] + EDGE_ROOM)), Math.min(this.h, Math.ceil(out[3] + EDGE_ROOM))];
+  }
+
   private touch(): void {
     if (this.raf || !this.isActive) return;
     this.raf = requestAnimationFrame(() => {
       this.raf = 0;
-      if (this.stale) this.renderNow(); else this.drawOverlay();
+      if (this.stale) this.renderNow(); else if (this.part) this.renderPart(this.part); else this.drawOverlay();
     });
+  }
+
+  private renderPart(r: number[]): void {
+    this.part = null;
+    const t0 = performance.now();
+    if (r[2] <= r[0] || r[3] <= r[1]) { this.drawOverlay(); return; }
+    const base = this.toScreen();
+    const hit = (min: Vec3, max: Vec3, pose: THREE.Matrix4 | null = null): boolean => {
+      const b = this.screenBox(min, max, pose, base);
+      return !b || (b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]);
+    };
+    for (const l of this.layers) l.frame?.();
+    const joined = this.batch.group.visible;
+    const away: BodyView[] = [];
+    if (joined) {
+      for (const [v, lined] of this.batch.pick((b) => hit(b.min, b.max))) {
+        if (!lined) v.lines.visible = false;
+        this.near.add(v.group);
+      }
+      this.batch.group.visible = false;
+    }
+    if (this.group.visible) for (const v of this.views.values()) {
+      if (v.group.parent !== this.group || hit(v.min, v.max, v.group.matrix)) continue;
+      v.group.visible = false;
+      away.push(v);
+    }
+    for (const l of this.layers) l.only?.(hit);
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(r[0], this.h - r[3], r[2] - r[0], r[3] - r[1]);
+    this.renderer.render(this.scene, this.rig.camera);
+    this.renderer.setScissorTest(false);
+    for (const l of this.layers) l.only?.(null);
+    for (const v of away) v.group.visible = true;
+    if (joined) {
+      this.batch.group.visible = true;
+      for (const v of this.views.values()) if (v.group.parent === this.near) v.apply(this.kit, this.modeOf(v.data.id));
+      this.near.clear();
+    }
+    this.drawOverlay();
+    this.frames++;
+    this.lastCpuMs = performance.now() - t0;
   }
 
   private move(): void {
@@ -933,6 +1014,7 @@ export class Viewport3D {
   renderNow(force = false): void {
     if (!this.isActive && !force) return;
     this.stale = false;
+    this.part = null;
     const t0 = performance.now();
     const hurry = this.moving && this.slow >= SLOW_AFTER;
     this.setSharpness(hurry && this.slow >= 2 * SLOW_AFTER ? this.dpr * 0.5 : this.dpr);
