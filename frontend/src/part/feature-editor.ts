@@ -9,6 +9,7 @@ import { view3d, type View3dController } from '../view3d/mount';
 import type { SelectionState } from '../view3d/types';
 import { part, previewFeature, type Feature, type HoleRow, type HoleTable, type RefRecord, type RefSchema, type TypeSchema } from './api';
 import { makeField, pretty, showWhen, slotShown, type FieldView } from './fields';
+import { gaugeRow, type GaugeRow } from './gauge-row';
 import { iconFor } from './kinds';
 import { RefSlotView } from './ref-field';
 import { messageOf, partStore } from './store';
@@ -23,12 +24,13 @@ interface Form {
   slots: Map<string, RefSlotView>;
   size?: HTMLSelectElement;
   sizeNote?: HTMLElement;
+  gauge?: GaugeRow;
 }
 
 const STATUS_WORDS: Record<string, string> = {
   two_sources: 'Two published standards give the same value.',
   read_twice: 'Read twice from one public copy of the source; not a statement of any standard.',
-  read_once: 'Read once only. Check it against your standard before use.',
+  read_once: 'Read once only from its source. An engineer checks it before use.',
   illegible_in_source: 'Not legible in the source. Type the pitch yourself.',
 };
 
@@ -133,6 +135,10 @@ export class FeatureEditor {
         });
         props.append(row, note);
         continue;
+      }
+      if (p.name === 'thickness' && (schema.type === 'base_flange' || schema.type === 'convert_sheet')) {
+        form.gauge = gaugeRow((mm) => { form.fields.get('thickness')?.set(`${mm} mm`); change(); });
+        props.appendChild(form.gauge.row);
       }
       const bendList = (schema.type === 'bend_relief' && p.name === 'bends') || (schema.type === 'corner_relief' && p.name === 'corners');
       const f = bendList ? bendField(p, change, p.name === 'corners') : makeField(p, change);
@@ -259,6 +265,7 @@ export class FeatureEditor {
   }
 
   private afterOpen(form: Form): void {
+    void form.gauge?.load();
     this.panel.classList.add('is-open');
     this.panel.setAttribute('aria-hidden', 'false');
     this.schedule(60);
@@ -523,6 +530,7 @@ export class FeatureEditor {
       const done = mode.kind === 'new'
         ? await part.add(id, { type: mode.type, params: c.params, refs: c.refs, after: mode.after, ...(label ? { label } : {}) })
         : await part.edit(id, mode.fid, { params: c.params, refs: c.refs, ...(label ? { label } : {}) });
+      await this.form.gauge?.keep();
       partStore.refresh(0);
       await this.ctrl()?.refresh();
       this.close();

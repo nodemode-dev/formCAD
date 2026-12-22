@@ -173,6 +173,11 @@ def gauges(d) -> list:
             out.append({**copy.deepcopy(row), "origin": "library"})
     for gid, row in sorted(document(d)["gauges"].items()):
         out.append({**copy.deepcopy(row), "id": gid, "origin": "document"})
+    from app.sizes import store
+
+    own = store.gauges()
+    if own:
+        out.append({"id": "own-sizes", "name": "Your own gauges", "material": "", "source": "", "entries": [{"gauge": g["name"], "thickness_mm": g["thickness_mm"], "material": g["material"], "source": g["source"]} for g in own], "origin": "own"})
     return out
 
 

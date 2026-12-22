@@ -87,7 +87,7 @@ def _guard(path: str) -> None:
 @router.get("/steel/profiles")
 def profiles() -> dict:
     cat = S.catalogue()
-    return {"profiles": [{"name": k, **{x: v[x] for x in ("kind", "d", "w", "mass") if x in v}} for k, v in sorted(cat.items())]}
+    return {"profiles": [{"name": k, **{x: v[x] for x in ("kind", "d", "w", "mass", "own") if x in v}} for k, v in sorted(cat.items())]}
 
 
 @router.post("/docs/{doc_id}/building/steel/connections")

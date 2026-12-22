@@ -25,6 +25,14 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **The old one stays until the new one runs.** `kernel.settle` starts the new release; when it answers, the older folders go, when it does not, the new folder goes and the old worker comes back, with a message that says so. The mesher waits for a running study first.
 
 **BIM.** Unsaved changes to a linked model live in the worker, so a running BIM worker is not replaced: the new one is used from the next start. If it does not start then, it is removed and the one before it is used.
+## Size tables of the user's own · v0.82.0 (app/sizes/store.py, app/routers/sizes.py, app/building/steel.py, model.py, app/weld/sections.py, shapes.py, app/sheetmetal/tables.py)
+
+One file form for seven kinds: a column says the type, a column the unit, so one table can mix them. `read` judges every row and stores nothing; `take` keeps the possible ones in `size-tables.json` in the data folder. A name taken by a built-in profile, or by another kind, is refused, because a member stores its profile by name.
+
+**In the project.** `OWNSIZES` in the drawing's header holds the sizes it uses. The building copies them on every save of its own (`follow_building`); weld frames and sheets store numbers, not names, so the panel says which size was used (`sizes/use`). `known()` reads the computer's sizes and those of all open projects, so a project from another computer brings its profiles along.
+
+**Weldments** got the shapes `beam` and `tee`, and `channel` an optional flange thickness. They are drawn with sharp corners; the root radius counts in the steel area only. `profiles.json` still works.
+
 ## Values compared with published sources · v0.82.0 (app/building/shapecodes.py, app/electrical/calc.py, app/systems/losses.py, store.py, app/data/*.json)
 
 BS 8666 dimensions A to E go to the nearest 5 mm, and the formulas take these rounded values, so the length on the schedule can be worked out again from its own row. The former radius is cut to whole millimetres (87 for 25 mm). PVC cables above 300 mm² use 103 and 68: the size is worked out with the common factor first and again with the lower one when it passes 300. The large washing machine asks for DN 65, the nearest size in the pipe list to the DN 70 that is usual. Notes no longer ask people to compare with a standard they may not have; they name the source and say that an engineer checks.

@@ -5,6 +5,7 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, cardTable, checkCtl, idField, keyedList, note, numberCtl, reportBox, section, selectCtl, starts, textField, tip } from './kit';
 import { bimStage } from './stage';
+import { onOwnSizes, showSizeTables } from '../ui/size-tables';
 import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
@@ -52,7 +53,7 @@ export function steelPanel(): DockPanel {
         const storey = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0');
         const bodyM: Json = kind.get() === 'column' ? { kind: 'column', storey, at: a, profile: prof.get(), height: z0.get() ?? 3000, rotation: rot.get() ?? 0 } : { kind: 'beam', storey, start: a, end: b, z: z0.get() ?? 3000, z2: z1.get() ?? z0.get() ?? 3000, profile: prof.get() };
         void bim.build<Json>('POST', 'elements', bodyM).then((r) => { if (r) mrep.set([fill('{id} added', { id: (r.result as Json).id })]); });
-      }, 'primary')), mrep.el);
+      }, 'primary'), button('My sizes...', showSizeTables)), mrep.el);
 
       const cn = section('Connections');
       const ccol = idField('Column', ['column', 'beam']);
@@ -413,11 +414,21 @@ export function steelPanel(): DockPanel {
       }
       body.append(tabs, ...areas.flatMap(([, , list]) => list));
       open(stored(TAB_KEY) ?? 'members');
-      void req<Json>('GET', '/api/steel/profiles').then((r) => {
+      let profDoc = '', profSig = '';
+      const loadProfiles = (): void => void req<Json>('GET', '/api/steel/profiles').then((r) => {
         const sel = prof.input as HTMLSelectElement;
-        sel.replaceChildren(...((r.profiles ?? []) as Json[]).map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m`; return o; }));
+        const list = [...((r.profiles ?? []) as Json[])].sort((a, b) => Number(!!b.own) - Number(!!a.own));
+        const sig = JSON.stringify(list);
+        if (sig === profSig) return;
+        const now = sel.value, first = !profSig;
+        profSig = sig;
+        sel.replaceChildren(...list.map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`; return o; }));
         starts(prof, 'HEA200');
+        if (!first && list.some((p) => p.name === now)) sel.value = now;
       }).catch(() => undefined);
+      loadProfiles();
+      onOwnSizes(loadProfiles);
+      bim.onChange(() => { if (bim.docId !== profDoc) { profDoc = bim.docId; loadProfiles(); } });
       let rev = '';
       const paint = (): void => {
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;

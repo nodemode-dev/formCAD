@@ -16,6 +16,10 @@ Choosing a file opens the app's file dialog; the engine reads the file, so agent
 ## Offer of a newer worker · v0.82.0 (ui/status.ts, ui/settings-dialog.ts, p13/study-panel.ts, p16/models-panel.ts, styles/status.css)
 
 The kernel badge keeps its text and width and gets a dot; a click asks before it downloads. The dot is always there and only hidden, so nothing moves. Preferences, Modeling has the same as a button. The mesher's offer is in the Simulation panel and the BIM worker's in the BIM models panel, where their install buttons are. While the kernel is replaced the badge no longer says that none is installed. The percentage in Preferences was a hundred times too small.
+## Your own size tables · v0.82.0 (ui/size-tables.ts, part/gauge-row.ts, p16/steel-panel.ts, p15/weld-panel.ts)
+
+One dialog for all kinds, opened from Steel, Weldment, the sheet metal features and Tools, Customize. The two views (kept sizes, check of a file) are built once and swapped. Rows that are refused or look odd come first. Panels follow `onOwnSizes`. The gauge row writes the thickness with its unit (`1.519 mm`), so it holds in an inch drawing.
+
 ## Report or review · v0.82.0 (ui/report-issue.ts, p16/review-button.ts, .github/ISSUE_TEMPLATE/)
 
 `readSections` takes only what is safe by its kind: number fields, tick boxes, options that the program itself offers (`data-fixed`, set where a list is built from constants), result columns with numbers or checks. Text fields never come along, a first column of names becomes the row number, lines with a file name are dropped, and every name the project holds (`projectNames`) is cut out of what is left. A new list with names in it is therefore left out until somebody marks its options as fixed.

@@ -65,6 +65,10 @@ def catalogue() -> dict:
                 out[str(k)[:60]] = {**v, "code": str(v.get("code") or ("I" if v["kind"] == "i" else "M"))[:2]}
     except (OSError, ValueError, AttributeError):
         pass
+    from app.sizes import store
+
+    for k, v in store.steel_profiles().items():
+        out.setdefault(k, v)
     for v in out.values():
         v["area"] = area(v)
         v["mass"] = round(v["area"] * 1e-6 * DENSITY, 2)

@@ -16,9 +16,12 @@ def doc() -> dict:
 
 def rows(shape: str) -> list:
     """Standard sizes of a profile shape with the values a member takes and where they were read."""
+    from app.sizes import store
+
     table = (doc().get("tables") or {}).get(shape)
+    own = store.weld_rows(shape)
     if not table:
-        return []
+        return own
     source = (doc().get("sources") or {}).get(table["source"]) or {}
     out = []
     for raw in table["rows"]:
@@ -30,4 +33,4 @@ def rows(shape: str) -> list:
         else:
             name = "%g x %g x %g" % (values["a"], values["b"], values["t"])
         out.append({"id": name, "values": values, "area": area, "source": table["source"], "title": source.get("title", ""), "status": "read_once"})
-    return sorted(out, key=lambda r: tuple(r["values"].values()))
+    return own + sorted(out, key=lambda r: tuple(r["values"].values()))

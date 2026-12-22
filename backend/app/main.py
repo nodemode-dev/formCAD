@@ -72,6 +72,7 @@ ROUTERS = [
     ("app.routers.bimdata", "/api"),
     ("app.routers.review", "/api"),
     ("app.routers.steel", "/api"),
+    ("app.routers.sizes", "/api"),
     ("app.routers.site", "/api"),
     ("app.routers.concept", "/api"),
     ("app.routers.direct", "/api/docs"),

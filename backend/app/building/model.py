@@ -52,6 +52,9 @@ def save(d, h: dict) -> None:
     before = d.header.get(HEADER)
     rooms.follow(before if isinstance(before, dict) else {}, h)
     d.set_header(HEADER, clone(h))
+    from app.sizes import store
+
+    store.follow_building(d, h)
 
 
 def ensure(d) -> dict:

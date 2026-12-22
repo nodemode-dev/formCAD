@@ -59,6 +59,8 @@ aside.pp.is-open { visibility: visible; pointer-events: auto; }
 .pp-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-12); }
 .pp-row[hidden], .pp-ref[hidden], .pp-note[hidden] { display: none; }
 .pp-row .pp-in { width: 100%; }
+.pp-row.pp-gauge { row-gap: var(--space-1); }
+.pp-row.pp-gauge > .cv-btn { grid-column: 2; justify-self: start; }
 .pp-row.pp-check, .pp-check { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--fs-12); }
 .pp-row.pp-check[hidden] { display: none; }
 .pp-unit { color: var(--text-muted); font-size: var(--fs-11); }

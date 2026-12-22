@@ -1,6 +1,7 @@
 import { api } from '../io/api';
 import { setHidden } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { onOwnSizes, showSizeTables, useOwnSize } from '../ui/size-tables';
 import { toast } from '../ui/toast';
 import {
   arr, button, buttons, docApi, docId, docKind, dockPanel, f3, fillSelect, guard, msgLine, nn, numberCtl, obj, rowOf, section, selectCtl,
@@ -8,9 +9,9 @@ import {
 } from './kit';
 
 const CORNERS: Array<readonly [string, string]> = [['miter', 'Mitre'], ['butt', 'Butt, trim priority'], ['cope', 'Cope'], ['none', 'None']];
-const SIZE_NAMES = ['w', 'h', 't', 'r', 'd', 'a', 'b'];
+const SIZE_NAMES = ['w', 'h', 't', 'r', 'd', 'a', 'b', 'tf'];
 
-interface Size { id: string; title: string; values: Record<string, number> }
+interface Size { id: string; title: string; own: string; values: Record<string, number> }
 interface Shape { shape: string; fields: Array<{ name: string; label: string }>; sizes?: Size[] }
 
 export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
@@ -44,7 +45,7 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
     const mStd = selectCtl('Standard size', []);
     const mSrc = msgLine();
     sMem.body.append(mTab.el, mId.el, mLabel.el, mA.el, mB.el, mProf.el, mStd.el, sizeRow, mSrc.el, mMsg.el,
-      buttons(button('Add member', () => { void saveMember(true); }, 'primary'), button('Update', () => { void saveMember(false); }), button('Remove', () => { void removeMember(); }, 'danger')));
+      buttons(button('Add member', () => { void saveMember(true); }, 'primary'), button('Update', () => { void saveMember(false); }), button('Remove', () => { void removeMember(); }, 'danger'), button('My sizes...', showSizeTables)));
 
     const sJ = section('Corners and joints');
     const jAt = vecCtl('Joint point');
@@ -90,7 +91,7 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
       const std = mStd.input as HTMLSelectElement;
       if (std.dataset.shape !== (sh?.shape ?? '')) {
         std.dataset.shape = sh?.shape ?? '';
-        fillSelect(std, [['', t('Typed sizes')] as const, ...(sh?.sizes ?? []).map((r) => [r.id, r.id] as const)]);
+        fillSelect(std, [['', t('Typed sizes')] as const, ...(sh?.sizes ?? []).map((r) => [r.id, r.own ? `${r.id} · ${t('my size')}` : r.id] as const)]);
         std.value = '';
         mSrc.set('');
       }
@@ -147,6 +148,13 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
       return ids.size ? { profiles: [...ids].map((id) => ({ kind: 'feature', id })) } : undefined;
     };
 
+    async function keepSize(): Promise<void> {
+      const size = findShape(mProf.get().replace(/^sh:/, ''))?.sizes?.find((r) => r.id === mStd.get());
+      if (size?.own) await useOwnSize(size.own, size.id).catch(() => undefined);
+    }
+
+    onOwnSizes(() => { shapes = []; (mStd.input as HTMLSelectElement).dataset.shape = '-'; void load(); });
+
     async function saveMember(add: boolean): Promise<void> {
       const m = memberFromForm();
       if (!m) return;
@@ -155,10 +163,10 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
       else next = members.map((x) => (str(x.id) === current ? m : x));
       if (!fid) {
         const r = await guard(() => docApi('POST', 'part/features', { type: 'weld_frame', params: { members: next }, refs: sketchRefs(next) ?? {}, label: 'Frame' }));
-        if (r) { current = str(m.id); }
+        if (r) { current = str(m.id); await keepSize(); }
         return;
       }
-      if (await sendParams({ members: next }, sketchRefs(next))) current = str(m.id);
+      if (await sendParams({ members: next }, sketchRefs(next))) { current = str(m.id); await keepSize(); }
     }
 
     async function removeMember(): Promise<void> {
@@ -243,7 +251,7 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
         docApi('GET', `weld${tolV ? `?tolerance=${tolV}` : ''}`),
         shapes.length ? Promise.resolve(null) : docApi('GET', 'weld/shapes'),
       ]);
-      if (sh) shapes = arr(sh.shapes).map((s) => ({ shape: str(s.shape), fields: arr(s.fields).map((f) => ({ name: str(f.name), label: str(f.label) })), sizes: arr(s.sizes).map((r) => ({ id: str(r.id), title: str(r.title), values: Object.fromEntries(Object.entries(obj(r.values)).filter(([, v]) => typeof v === 'number')) as Record<string, number> })) }));
+      if (sh) shapes = arr(sh.shapes).map((s) => ({ shape: str(s.shape), fields: arr(s.fields).map((f) => ({ name: str(f.name), label: str(f.label) })), sizes: arr(s.sizes).map((r) => ({ id: str(r.id), title: str(r.title), own: str(r.own), values: Object.fromEntries(Object.entries(obj(r.values)).filter(([, v]) => typeof v === 'number')) as Record<string, number> })) }));
       const feats = arr(tree.features);
       const frame = feats.find((f) => f.type === 'weld_frame');
       sketches = feats.filter((f) => f.type === 'sketch').map((f) => [`sk:${str(f.id)}`, `${str(f.label) || str(f.id)} (sketch)`] as const);
