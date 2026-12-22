@@ -2,6 +2,61 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.81.0 · 2026-12-22
+
+Two reviews of the whole app, the faults they found fixed, and everything new in 29 languages.
+
+Added
+
+- Reviewing together: a plan set of up to 32 MB goes through the team server, or a colleague points it at an own copy.
+- Clear print on scanned sheets is read, so those sheets are numbered and searched. It works offline and takes some seconds a sheet.
+- Bars that the concrete design asks for are placed in one step. A drawing of the bars of a beam or column is made in one step too.
+- A bar set is moved, spread and lengthened by dragging it in the view. Extra bars round openings of a slab are an option of the mesh.
+- BS 8666 shape codes in the bending schedule for the shapes FormCAD bends.
+- A whole storey, or everything picked, is copied to several storeys at once.
+- Make Building from Bodies: bodies pulled up with the mouse become storeys with walls, slabs and a roof.
+- Files dropped on the window open, one or several at once.
+- Window has an entry for the Team panel.
+
+Improved
+
+- The texts of everything added since 0.69.0 are translated into 29 languages.
+- One change in a building of 10,000 elements shows in about half a second. Dragging in an assembly of 200 parts runs at 15 steps a second or more. Neither needs a graphics card.
+- Every command that asks for objects takes clicks in the 3D view.
+- The Steel panel has five tabs, labels in the building panels wrap, and their tables fit the panel.
+- Markups are easy to pick, move as a whole and are resized on the sheet. Yellow, orange and black are new.
+- Tap drills of coarse threads follow ISO 2306.
+- Agents can do all site work, and can write exports inside the folders you granted.
+- The manual, the wiki and the agent skills cover everything since 0.69.0.
+
+Fixed
+
+- Security: a drawing can no longer name a program to start for an energy calculation, and a hostile BCF file can no longer write outside its folder on Windows.
+- Sharing a drawing no longer tells the others where its linked files lie on your computer.
+- Python macros run again in the installed app. None had since 0.69.0.
+- Damaged and hostile files of every kind are refused with a sentence instead of an error, a hang or full memory.
+- The overall dimensions of a plan measure the structure only. A door that opens outwards made the building longer.
+- Bars no longer run through openings of slabs, footings and walls, and the bending schedule counts them right.
+- Weights and stiffnesses in the frame analysis count the root radii. They were up to 5 percent low.
+- Undo, redo, copy, select all and Delete work while the command line has the focus and is empty.
+- Select all and Delete on 100,000 lines takes 2 seconds instead of up to 2 minutes.
+- Dragging the gumball changes the document and not only the picture.
+- DWG keeps the draw order from version 2004 on. Block attributes that are off in a file stay off.
+- The profile and the sheets of a road follow when it gets longer or shorter.
+- Panels show nothing of the project that was open before, and every field starts fresh.
+- Copies of a wall on other storeys bring its doors, windows and openings.
+- The text of a sheet note no longer runs commands.
+- Hidden lines are no longer drawn over visible edges in drawing views.
+- Realtime pan and zoom work.
+- Two people who make something at the same moment no longer get the same number, and both keep their survey points.
+
+Known issues
+
+- Long help sentences in the building and site panels, and messages of the engine, are in English in every language.
+- Revit projects open as shapes only. Text in serif or typewriter print on scanned sheets is not read.
+- Only whole bodies take a material. A single face takes a colour.
+- Opening files by dropping them on the desktop window has not been tried on macOS or Windows.
+
 ## 0.80.0 · 2026-12-22
 
 Roads, junctions, parcels, storm water, water supply and survey, drawn in the view and on sheets.
