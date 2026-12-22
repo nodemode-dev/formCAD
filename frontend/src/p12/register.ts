@@ -1,4 +1,3 @@
-import { onShellMounted } from '../app';
 import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
 import { registerDockPanel } from '../ui/dock';
@@ -57,12 +56,3 @@ commands.add(
   { id: 'p12-sim-stock', label: 'Simulated Stock', group: 'View', run: () => { simView.layer?.setShown(!(simView.layer?.shown ?? false)); }, checked: () => simView.layer?.shown ?? false, enabled: has },
   { id: 'p12-layers', label: 'Layer Preview', group: 'View', run: () => { previewView.layer?.setShown(!(previewView.layer?.shown ?? false)); }, checked: () => previewView.layer?.shown ?? false, enabled: has },
 );
-
-onShellMounted((ctx) => {
-  const root = ctx.hosts.root;
-  const apply = (): void => {
-    if (root.dataset.workspace === 'manufacture') { reveal('cam'); reveal('camtools'); reveal('camsim'); }
-  };
-  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
-  apply();
-});

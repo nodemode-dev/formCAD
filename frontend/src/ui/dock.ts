@@ -1,6 +1,9 @@
+import { commands } from './commands';
+import { DOCK_HEIGHTS, dockGroups, dockSet } from './dock-sets';
 import { el, q, setClass, setHidden, setStyleVar, setText, store, stored } from './dom';
 import { icon } from './icons';
 import { onLanguage, t } from './i18n';
+import { PopupMenu } from './menu';
 
 export interface DockPanel {
   id: string;
@@ -32,6 +35,8 @@ const STATE_KEY = 'formCAD.dockGroups';
 const COLLAPSE_KEY = 'formCAD.dockCollapsed';
 const ORDER_KEY = 'formCAD.dockOrder';
 const HEIGHT_KEY = 'formCAD.dockHeights';
+const SPACE_KEY = 'formCAD.dockSpaces';
+const UNRANKED = 10000;
 const GROUP_MIN = 96;
 const DRAG_START = 6;
 
@@ -76,19 +81,64 @@ function loadState(): Record<string, boolean> {
   }
 }
 
-const clampWidth = (n: number): number => Math.min(DOCK_MAX, Math.max(DOCK_MIN, Math.round(n)));
+interface Arrangement { order?: string[]; folded?: Record<string, boolean>; heights?: Record<string, number>; panels?: Record<string, boolean> }
+
+function loadSpaces(): Record<string, Arrangement> {
+  try {
+    const v: unknown = JSON.parse(stored(SPACE_KEY) ?? '{}');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out: Record<string, Arrangement> = {};
+    for (const [space, raw] of Object.entries(v as Record<string, Arrangement | null>)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const kept = <T>(from: unknown, ok: (x: unknown) => boolean): Record<string, T> => Object.fromEntries(Object.entries((from ?? {}) as Record<string, unknown>).filter(([, x]) => ok(x))) as Record<string, T>;
+      out[space] = {
+        ...(Array.isArray(raw.order) ? { order: raw.order.filter((x) => typeof x === 'string') } : {}),
+        folded: kept<boolean>(raw.folded, (x) => typeof x === 'boolean'),
+        heights: kept<number>(raw.heights, (x) => typeof x === 'number' && Number.isFinite(x) && (x === 0 || x >= GROUP_MIN)),
+        panels: kept<boolean>(raw.panels, (x) => typeof x === 'boolean'),
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+let workspace = '';
+let area = '';
+
+export function setDockWorkspace(id: string): void {
+  workspace = id;
+  live?.enter();
+}
+
+export function setDockArea(id: string): void {
+  area = id;
+  live?.enter();
+}
+
+const spaceNow = (): string => (workspace === 'bim' && area ? `bim:${area}` : workspace || 'drafting');
+
+const clampWidth =(n: number): number => Math.min(DOCK_MAX, Math.max(DOCK_MIN, Math.round(n)));
 
 export class Dock {
   private readonly groups = new Map<string, Group>();
   private readonly column: HTMLElement;
   private readonly grip: HTMLElement;
-  private folded: Record<string, boolean> = loadState();
+  private oldFolded: Record<string, boolean> = loadState();
+  private oldOrder: string[] = loadOrder();
+  private oldHeights: Record<string, number> = loadHeights();
+  private spaces: Record<string, Arrangement> = loadSpaces();
+  private space = spaceNow();
+  private readonly scrolls = new Map<string, number>();
+  private readonly more: HTMLButtonElement;
+  private readonly moreStrip: HTMLButtonElement;
+  private readonly moreMenu = new PopupMenu(commands, null, true);
+  private menuClosedAt = 0;
   private readonly strip: HTMLElement;
   private readonly fly: HTMLElement;
   private readonly collapseBtn: HTMLButtonElement;
   private flyOpen: { g: Group; mark: Comment } | null = null;
-  private order: string[] = loadOrder();
-  private heights: Record<string, number> = loadHeights();
   private readonly dropLine: HTMLElement;
   private justMoved = false;
 
@@ -96,14 +146,19 @@ export class Dock {
     this.grip = el('<div class="cv-dock-grip" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabindex="0"></div>');
     this.column = el('<div class="cv-dock-column"></div>');
     this.dropLine = el('<div class="cv-drop-line" aria-hidden="true"></div>');
-    this.column.appendChild(this.dropLine);
+    this.more = el<HTMLButtonElement>(`<button class="cv-dock-more" type="button" aria-haspopup="menu">${icon('plus', 14)}<span class="cv-dock-more-name"></span></button>`);
+    this.moreStrip = el<HTMLButtonElement>(`<button class="cv-strip-btn" type="button" aria-haspopup="menu">${icon('plus', 16)}</button>`);
+    this.column.append(this.dropLine, this.more);
     this.strip = el('<div class="cv-dock-strip" role="toolbar" aria-orientation="vertical"></div>');
     const expand = el<HTMLButtonElement>(`<button class="cv-strip-btn cv-strip-expand" type="button">${icon('collapseLeft', 16)}</button>`);
-    this.strip.append(expand);
+    this.strip.append(expand, this.moreStrip);
+    for (const b of [this.more, this.moreStrip]) b.addEventListener('click', () => this.openMore(b));
+    this.moreMenu.onClose = () => { this.menuClosedAt = performance.now(); };
     this.fly = el('<div class="cv-dock-fly" hidden></div>');
     this.collapseBtn = el<HTMLButtonElement>(`<button class="cv-group-collapse" type="button">${icon('collapseRight', 14)}</button>`);
     const paintTitles = (): void => {
-      for (const [b, text] of [[expand, t('Expand panels')], [this.collapseBtn, t('Collapse to icons')]] as const) { b.title = text; if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text); }
+      for (const [b, text] of [[expand, t('Expand panels')], [this.collapseBtn, t('Collapse to icons')], [this.moreStrip, t('More Panels')]] as const) { b.title = text; if (b.getAttribute('aria-label') !== text) b.setAttribute('aria-label', text); }
+      setText(q(this.more, '.cv-dock-more-name'), t('More Panels'));
     };
     paintTitles();
     onLanguage(paintTitles);
@@ -116,7 +171,77 @@ export class Dock {
     document.addEventListener('keydown', (e) => { if (this.flyOpen && e.key === 'Escape') this.closeFly(); });
     this.bindGrip();
     live = this;
+    commands.add({ id: 'dock-more', label: 'More Panels', icon: 'dock', group: 'Window', run: () => { if (this.host.offsetWidth) this.openMore(this.isCollapsed() ? this.moreStrip : this.more); } });
     for (const p of pending.splice(0)) this.add(p);
+  }
+
+  enter(): void {
+    const next = spaceNow();
+    if (next === this.space) return;
+    this.closeFly();
+    if (this.moreMenu.isOpen) this.moreMenu.close();
+    this.scrolls.set(this.space, this.column.scrollTop);
+    const before = new Set(this.sorted().filter((g) => this.visible(g)));
+    this.space = next;
+    this.arrange(before);
+    this.column.scrollTop = this.scrolls.get(next) ?? 0;
+  }
+
+  private get mine(): Arrangement { return this.spaces[this.space] ?? {}; }
+
+  private keep(change: Arrangement): void {
+    this.spaces = { ...this.spaces, [this.space]: { ...this.mine, ...change } };
+    store(SPACE_KEY, JSON.stringify(this.spaces));
+  }
+
+  private visible(g: Group): boolean {
+    const id = g.panel.id;
+    return this.mine.panels?.[id] ?? (this.oldOrder.length > 0 || dockSet(this.space).includes(id));
+  }
+
+  private sorted(): Group[] {
+    return Array.from(this.groups.values()).sort((a, b) => this.rank(a) - this.rank(b));
+  }
+
+  private arrange(before?: ReadonlySet<Group>): void {
+    this.closeFly();
+    const held = document.activeElement instanceof HTMLElement && this.column.contains(document.activeElement) ? document.activeElement : null;
+    let rootAt: Element | null = this.column.firstElementChild, stripAt: Element | null = this.strip.firstElementChild?.nextElementSibling ?? null;
+    for (const g of this.sorted()) {
+      const on = this.visible(g);
+      setClass(g.root, 'is-away', !on);
+      setClass(g.strip, 'is-away', !on);
+      if (g.root === rootAt) rootAt = rootAt.nextElementSibling;
+      else { const at = g.body.scrollTop; this.column.insertBefore(g.root, rootAt); if (at) g.body.scrollTop = at; }
+      if (g.strip === stripAt) stripAt = stripAt.nextElementSibling;
+      else this.strip.insertBefore(g.strip, stripAt);
+      this.paint(g, on && !before?.has(g));
+    }
+    this.crown();
+    if (held && document.activeElement !== held && held.isConnected && held.offsetParent) held.focus({ preventScroll: true });
+  }
+
+  private crown(): void {
+    const first = this.sorted().find((g) => this.visible(g))?.root;
+    if (first && this.collapseBtn.parentElement !== first) first.appendChild(this.collapseBtn);
+    setClass(this.column, 'is-bare', !first);
+  }
+
+  setPanel(id: string, on: boolean): void {
+    const g = this.groups.get(id);
+    if (!g || this.visible(g) === on) return;
+    this.keep({ panels: { ...this.mine.panels, [id]: on } });
+    this.arrange(new Set(this.sorted().filter((x) => x !== g)));
+  }
+
+  private openMore(from: HTMLElement): void {
+    if (performance.now() - this.menuClosedAt < 250) return;
+    const ids = this.ids().filter((id) => workspace === 'bim' || !id.startsWith('bim'));
+    this.moreMenu.setItems(dockGroups(ids).map((g) => ({ label: g.label, items: g.ids.map((id) => `dock-panel-${id}`) })));
+    this.moreMenu.relabel();
+    from.focus({ preventScroll: true });
+    const r = from.getBoundingClientRect();
+    this.moreMenu.openAt(Math.round(r.left), Math.round(r.top));
   }
 
   add(panel: DockPanel): void {
@@ -150,22 +275,39 @@ export class Dock {
     this.bindSplit(group, split);
     this.place(group);
     this.paint(group);
+    const cmd = `dock-panel-${panel.id}`;
+    if (!commands.get(cmd)) {
+      commands.add({
+        id: cmd,
+        label: panel.label,
+        icon: panel.icon,
+        group: 'Panels',
+        checked: () => this.visible(group),
+        enabled: () => workspace === 'bim' || !panel.id.startsWith('bim'),
+        run: (params) => {
+          const on = typeof params?.show === 'boolean' ? params.show : !this.visible(group);
+          if (on) document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${panel.id}` } }));
+          else this.setPanel(panel.id, false);
+        },
+      });
+    }
   }
 
   private rank(g: Group): number {
-    const at = this.order.indexOf(g.panel.id);
-    return at >= 0 ? at : 10000 + (g.panel.order ?? 100);
+    const order = this.mine.order ?? this.oldOrder;
+    const at = (order.length ? order : dockSet(this.space)).indexOf(g.panel.id);
+    return at >= 0 ? at : UNRANKED + (g.panel.order ?? 100);
   }
 
   private sized(g: Group): number {
-    return this.heights[g.panel.id] ?? 0;
+    return this.mine.heights?.[g.panel.id] ?? this.oldHeights[g.panel.id] ?? DOCK_HEIGHTS[g.panel.id] ?? 0;
   }
 
   private setHeight(g: Group, px: number, save: boolean): void {
     const next = px > 0 ? Math.max(GROUP_MIN, Math.round(px)) : 0;
-    if (next) this.heights = { ...this.heights, [g.panel.id]: next };
-    else { const { [g.panel.id]: _gone, ...rest } = this.heights; this.heights = rest; }
-    if (save) store(HEIGHT_KEY, JSON.stringify(this.heights));
+    const heights = { ...this.mine.heights, [g.panel.id]: next };
+    if (save) this.keep({ heights });
+    else this.spaces = { ...this.spaces, [this.space]: { ...this.mine, heights } };
     this.paint(g);
   }
 
@@ -202,7 +344,7 @@ export class Dock {
   }
 
   private slotAt(y: number, moving: Group): { before: Group | null; top: number } {
-    const rest = Array.from(this.groups.values()).filter((g) => g !== moving && g.root.parentElement === this.column).sort((a, b) => this.rank(a) - this.rank(b));
+    const rest = this.sorted().filter((g) => g !== moving && this.visible(g) && g.root.parentElement === this.column);
     const base = this.column.getBoundingClientRect().top - this.column.scrollTop;
     for (const g of rest) {
       const r = g.root.getBoundingClientRect();
@@ -244,13 +386,13 @@ export class Dock {
   }
 
   private moveBefore(g: Group, before: Group | null): void {
-    const ids = Array.from(this.groups.values()).filter((x) => x !== g).sort((a, b) => this.rank(a) - this.rank(b)).map((x) => x.panel.id);
+    const was = this.sorted().filter((x) => this.visible(x)).map((x) => x.panel.id);
+    const ids = was.filter((id) => id !== g.panel.id);
     const at = before ? ids.indexOf(before.panel.id) : ids.length;
     ids.splice(at < 0 ? ids.length : at, 0, g.panel.id);
-    if (ids.join('|') === Array.from(this.groups.values()).sort((a, b) => this.rank(a) - this.rank(b)).map((x) => x.panel.id).join('|')) return;
-    this.order = ids;
-    store(ORDER_KEY, JSON.stringify(ids));
-    this.place(g);
+    if (ids.join('|') === was.join('|')) return;
+    this.keep({ order: ids });
+    this.arrange(new Set(this.groups.values()));
   }
 
   has(id: string): boolean {
@@ -262,14 +404,13 @@ export class Dock {
   }
 
   isFolded(id: string): boolean {
-    return !!this.folded[id];
+    return this.mine.folded?.[id] ?? !!this.oldFolded[id];
   }
 
   fold(id: string, folded?: boolean): void {
     const g = this.groups.get(id);
     if (!g) return;
-    this.folded = { ...this.folded, [id]: folded ?? !this.folded[id] };
-    store(STATE_KEY, JSON.stringify(this.folded));
+    this.keep({ folded: { ...this.mine.folded, [id]: folded ?? !this.isFolded(id) } });
     this.paint(g);
   }
 
@@ -277,30 +418,36 @@ export class Dock {
     const g = this.groups.get(id);
     if (!g) return;
     if (this.isCollapsed()) this.setCollapsed(false);
+    this.setPanel(id, true);
     this.fold(id, false);
     g.root.scrollIntoView({ block: 'nearest' });
   }
 
   resetLayout(): void {
-    this.folded = {};
-    this.order = [];
-    this.heights = {};
+    this.closeFly();
+    this.oldFolded = {};
+    this.oldOrder = [];
+    this.oldHeights = {};
+    this.spaces = {};
     store(STATE_KEY, '{}');
     store(ORDER_KEY, '[]');
     store(HEIGHT_KEY, '{}');
-    for (const g of Array.from(this.groups.values()).sort((a, b) => this.rank(a) - this.rank(b))) { this.place(g); this.paint(g); }
+    store(SPACE_KEY, '{}');
+    this.arrange();
+    this.column.scrollTop = 0;
     this.deps.commit(300);
   }
 
   private place(group: Group): void {
     const rank = this.rank(group);
-    const next = Array.from(this.groups.values()).filter((g) => g !== group && this.rank(g) > rank).sort((a, b) => this.rank(a) - this.rank(b))[0];
+    const next = this.sorted().find((g) => g !== group && this.rank(g) > rank);
     const rootAt = next ? next.root : this.dropLine;
-    const stripAt = next ? next.strip : null;
+    const stripAt = next ? next.strip : this.moreStrip;
+    setClass(group.root, 'is-away', !this.visible(group));
+    setClass(group.strip, 'is-away', !this.visible(group));
     if (group.root.nextElementSibling !== rootAt || group.root.parentElement !== this.column) this.column.insertBefore(group.root, rootAt);
     if (group.strip.nextElementSibling !== stripAt || group.strip.parentElement !== this.strip) this.strip.insertBefore(group.strip, stripAt);
-    const first = this.column.firstElementChild;
-    if (first && this.collapseBtn.parentElement !== first) first.appendChild(this.collapseBtn);
+    this.crown();
   }
 
   isCollapsed(): boolean {
@@ -340,15 +487,15 @@ export class Dock {
     setHidden(this.fly, true);
   }
 
-  private paint(g: Group): void {
-    const folded = !!this.folded[g.panel.id];
+  private paint(g: Group, wake = this.visible(g)): void {
+    const folded = this.isFolded(g.panel.id);
     const h = folded ? 0 : this.sized(g);
     setClass(g.root, 'is-folded', folded);
     setClass(g.root, 'is-sized', h > 0);
     setStyleVar(g.root, '--group-h', h > 0 ? `${h}px` : '');
     setHidden(g.body, folded);
     g.head.setAttribute('aria-expanded', String(!folded));
-    if (!folded && g.api && g.api.show) g.api.show();
+    if (wake && !folded && g.api && g.api.show) g.api.show();
   }
 
   private bindGrip(): void {

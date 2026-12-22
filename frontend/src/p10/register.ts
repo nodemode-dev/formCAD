@@ -76,9 +76,7 @@ commands.add(
 onShellMounted((ctx) => {
   const root = ctx.hosts.root;
   const apply = (): void => {
-    const on = root.dataset.workspace === 'form';
-    setEditing(on);
-    if (on) reveal('form');
+    setEditing(root.dataset.workspace === 'form');
   };
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
   apply();

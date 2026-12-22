@@ -49,7 +49,6 @@ onShellMounted((ctx) => {
   const apply = (): void => {
     if (root.dataset.workspace === 'electronics' && isE()) {
       void ecStage.show();
-      reveal('ecsch'); reveal('ecpcb'); reveal('ecout');
     } else if (ecStage.isOpen()) void ecStage.hide();
   };
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });

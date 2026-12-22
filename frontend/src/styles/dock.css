@@ -13,7 +13,13 @@
 .cv-group-head:hover .cv-group-chev { background: var(--surface-raised); color: var(--text-primary); }
 .cv-group.is-folded .cv-group-chev { rotate: -90deg; }
 .cv-group-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 6px 10px 8px; }
+.cv-group.is-grow:not(.is-folded) > .cv-group-body { overflow-y: auto; }
 .cv-group-body[hidden] { display: none; }
+
+.cv-group.is-away, .cv-strip-btn.is-away { display: none; }
+.cv-dock-more { position: sticky; bottom: 0; z-index: var(--z-local-4); display: flex; align-items: center; justify-content: center; gap: 6px; flex: none; width: 100%; height: 32px; margin-top: auto; padding: 0; border: 0; border-top: 1px solid var(--line-1); background: var(--surface-1); color: var(--text-secondary); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+.cv-dock-more:hover { background: var(--surface-raised); color: var(--text-primary); }
+.cv-dock-more:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
 
 .cv-group { --group-h: auto; }
 .cv-dock-column { position: relative; }

@@ -1,4 +1,3 @@
-import { onShellMounted } from '../app';
 import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
 import { registerDockPanel } from '../ui/dock';
@@ -38,12 +37,3 @@ commands.add(
   { id: 'p13-cancel', label: 'Cancel Solve', group: 'Simulate', run: () => { void sim.cancel(); }, enabled: () => sim.running },
   { id: 'p13-show-result', label: 'Simulation Result', group: 'View', run: () => { sim.layer?.setShown(!(sim.layer?.shown ?? false)); }, checked: () => sim.layer?.shown ?? false, enabled: has },
 );
-
-onShellMounted((ctx) => {
-  const root = ctx.hosts.root;
-  const apply = (): void => {
-    if (root.dataset.workspace === 'simulate') { reveal('sim'); reveal('simresult'); }
-  };
-  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
-  apply();
-});

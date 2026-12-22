@@ -119,7 +119,5 @@ onShellMounted((ctx) => {
   document.dispatchEvent(new CustomEvent('formcad:draw-host'));
   let lastDoc = docStore.activeId;
   docStore.onChange(() => { if (docStore.activeId !== lastDoc) { lastDoc = docStore.activeId; host.disarm(); } });
-  let shown = false;
-  drawStore.onChange(() => { if (!shown && drawStore.inLayout) { shown = true; ui('panel:reveal:drawviews'); } });
   if (import.meta.env.DEV) Object.assign(window, { formcadDraw: { store: drawStore, host, rt } });
 });
