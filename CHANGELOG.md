@@ -2,6 +2,42 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.80.0 · 2026-12-22
+
+Roads, junctions, parcels, storm water, water supply and survey, drawn in the view and on sheets.
+
+Added
+
+- Draw a road in the view: click its corners, then drag them. Give it a profile that follows the ground, and drag the profile points in a chart. Profiles have vertical curves.
+- Road junctions with rounded corners. A side road that stops up to 12 m short is brought to the main road.
+- Roads are cut into the ground, and the finished ground follows every later change to a road.
+- Lanes that widen, or take their level, from another line.
+- Parcels: draw them, find them from boundary lines and roads, divide them into lots by area and frontage, split them, and list areas, bearings and lengths.
+- Parking layouts with stall angle, aisles, islands and accessible stalls.
+- Plan and profile sheets with match lines, cross section sheets and table sheets, published as PDF, DWG or DXF.
+- Rainfall curves, time of concentration, street inlets, storms with infiltration, detention ponds, and water supply networks with pumps and tanks.
+- Survey points from text files and from DXF and DWG drawings, with groups, styles by code, lines from field codes, and traverse adjustment by the compass rule or least squares with a closure report.
+- Put the project on the map with 191 built-in grids or your own, and bring GeoJSON, shapefiles and GeoTIFF elevation in and out.
+- LAZ and E57 point clouds open without extra software.
+
+Improved
+
+- The Site panel has six tabs, and everything with a place can be drawn in the view.
+- Point clouds show more detail as you come closer, up to 3 million points at once. Every point is kept.
+- Large sites are much faster: a 5 km road over 200,000 points is made in about 1.4 seconds instead of about 18.
+- IFC 4.3 files carry vertical curves, pavement and the place on the map.
+
+Fixed
+
+- Side slopes no longer fold over each other at sharp inside corners.
+- One slope that missed the ground no longer removes the slopes of the whole road.
+- Survey drawings whose objects lack class names were refused. A level that is far from all others is now named and left out of the surface.
+- The 3D view could stay black when a project opened while the view was still loading.
+
+Known issues
+
+- Drainage, pond and water supply results match published examples, but an engineer must check them before use.
+
 ## 0.79.0 · 2026-12-22
 
 Buildings with named types, notes on sheets, services that join by themselves, and heat loss for each room.
