@@ -21,8 +21,6 @@ let py: Py;
 let bridge: any;
 const sockets = new Map<number, number>();
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
-let manifest: Manifest;
-let ifcReady: Promise<void> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let unsavedSince = 0;
 let saveCost = 0;
@@ -66,41 +64,35 @@ function changed(): void {
   saveTimer = setTimeout(() => void autosave(), Math.max(50, Math.min(quiet, left)));
 }
 
-function loadIfc(): Promise<void> {
-  ifcReady ??= (async () => {
-    if (!manifest.ifc?.length) return;
-    post({ t: 'note', text: 'Loading the IFC reader. It is needed once in each visit.' });
-    for (const w of manifest.ifc) {
+async function loadIfc(names: string[]): Promise<void> {
+  try {
+    const got = await Promise.all(names.map(async (w) => {
       const res = await fetch(`${base}wheels/ifc/${w}`);
-      if (!res.ok) throw new Error('The IFC reader could not be loaded; check the connection and try again.');
-      py.unpackArchive(await res.arrayBuffer(), 'wheel');
-    }
-    py.runPython('import importlib; importlib.invalidate_caches()');
-  })().catch((e) => { ifcReady = null; throw e; });
-  return ifcReady;
-}
-
-function wantsIfc(m: { path: string; body: ArrayBuffer | null }): boolean {
-  return m.path.endsWith('/open') && !!m.body && /\.ifc(zip|xml)?"/i.test(new TextDecoder().decode(m.body));
+      if (!res.ok) throw new Error(`${w}: ${res.status}`);
+      return res.arrayBuffer();
+    }));
+    for (const b of got) py.unpackArchive(b, 'wheel');
+    if (!py.pyimport('app.web.bim_inproc').warm()) console.warn('The IFC reader did not start.');
+  } catch (e) { console.warn('The IFC reader could not be loaded.', e); }
 }
 
 async function boot(): Promise<void> {
   post({ t: 'progress', text: 'Loading the engine runtime' });
-  const man = manifest = (await (await fetch(`${base}web-manifest.json`)).json()) as Manifest;
+  const man = (await (await fetch(`${base}web-manifest.json`)).json()) as Manifest;
   const mod = await import(/* @vite-ignore */ `${base}pyodide/pyodide.mjs`);
   py = await mod.loadPyodide({ indexURL: `${base}pyodide/`, stdout: () => undefined, stderr: () => undefined }) as Py;
   post({ t: 'progress', text: 'Loading maths and geometry libraries' });
   await py.loadPackage(man.packages, { messageCallback: () => undefined, errorCallback: () => undefined });
+  py.unpackArchive(await (await fetch(`${base}engine.zip`)).arrayBuffer(), 'zip', { extractDir: '/engine' });
+  py.runPython('import sys; sys.path.insert(0, "/engine")');
+  await loadIfc(man.ifc ?? []);
   const mp = py.pyimport('micropip');
   await mp.install(man.wheels.map((w) => `${base}wheels/${w}`), { deps: false });
-  post({ t: 'progress', text: 'Unpacking formCAD' });
-  py.unpackArchive(await (await fetch(`${base}engine.zip`)).arrayBuffer(), 'zip', { extractDir: '/engine' });
   for (const dir of ['/data', '/files']) {
     py.FS.mkdirTree(dir);
     py.FS.mount(py.FS.filesystems.IDBFS, {}, dir);
   }
   await new Promise<void>((ok) => py.FS.syncfs(true, () => ok()));
-  py.runPython('import sys; sys.path.insert(0, "/engine")');
   post({ t: 'progress', text: 'Starting the engine' });
   bridge = py.pyimport('app.web.bridge').BRIDGE;
   const info = (await bridge.start('/data')).toJs({ dict_converter: Object.fromEntries });
@@ -109,10 +101,7 @@ async function boot(): Promise<void> {
 
 async function request(m: { id: number; method: string; path: string; query: string; headers: string; body: ArrayBuffer | null }): Promise<void> {
   try {
-    if (wantsIfc(m)) await loadIfc();
-    const ask = (): Promise<any> => bridge.request(m.method, m.path, m.query, m.headers, new Uint8Array(m.body ?? new ArrayBuffer(0)));
-    let r = await ask();
-    if (bridge.wants_ifc()) { r.destroy(); await loadIfc(); r = await ask(); }
+    const r = await bridge.request(m.method, m.path, m.query, m.headers, new Uint8Array(m.body ?? new ArrayBuffer(0)));
     const [status, headers, body] = r.toJs() as [number, string, Uint8Array];
     r.destroy();
     const copy = body.slice();

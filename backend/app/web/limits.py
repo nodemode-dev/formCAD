@@ -28,6 +28,7 @@ def apply(bim_script: str = "") -> None:
 
         bim.resolve = lambda: (["inprocess:" + bim_script], bim_script, "browser")
         bim.kernel = Stand(kernel, Worker=InProcess)
+        bim.record = lambda: {"licence": "LGPL-3.0-or-later"}
     else:
         bim.config = seen
 

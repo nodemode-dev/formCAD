@@ -25,7 +25,7 @@ IFC_PURE = "-0.9.1+a963c38-py3-none-any.whl"
 IFC_WHEELS = {
     "ifcopenshell_pure_python": "31241f65e0b92274fb0e7d7972af6ab8d1a590169d2e7ae79768d9e314307771",
     "ifcopenshell": "c6471ffda789e534a3a86291071726b72170d97cb5ecb6e67559dfe5546e54b0",
-    "ifcopenshell_geometry_kernel_manifold": "472d10f8378ed2ab9284608d6079ae01bbaa8fe9db67542e9d3fe9de596ad65b",
+    "ifcopenshell_geometry_kernel_opencascade": "5a6e4d66420b9ffe0dbffba1c36999fe714de79d565927d6468575e925ec3046",
     "ifcopenshell_geometry_mapping_ifc2x3": "67ceeb6195dc53003801716bc19a6b562f832ffe1e4f5302ffaeb8dd2c246ff8",
     "ifcopenshell_geometry_mapping_ifc4": "833ff774a80fcdc45121a35b2f31252b740a633a233602eac4b95b0b540492e4",
     "ifcopenshell_geometry_mapping_ifc4x3_add2": "18a27e8ec69910f8f04d8b54780d940bad1dc8bf62eb2907a0df2017a221d910",

@@ -31,11 +31,6 @@ class Bridge:
         await self.life.__aenter__()
         return {"version": __version__}
 
-    def wants_ifc(self) -> bool:
-        from app.web import bim_inproc
-
-        return bim_inproc.wanted()
-
     def autosave(self) -> dict:
         from app.doc.service import service
 

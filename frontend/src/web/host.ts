@@ -196,7 +196,6 @@ async function start(): Promise<void> {
     else if (m.t === 'progress') screen.set(m.text);
     else if (m.t === 'ready') { screen.done(); readyResolve(); }
     else if (m.t === 'failed') screen.fail(m.error);
-    else if (m.t === 'note') void say(m.text);
     else if (m.t === 'storage' && m.error) void say('The browser could not store your work; its space for this site may be full. Save your drawings as files now.', 'error');
   };
 }
