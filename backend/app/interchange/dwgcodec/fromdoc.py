@@ -1,9 +1,11 @@
+import base64
 import collections
 import math
 
 from ezdxf.math import OCS, Vec3
 
 from app.doc import scene_objs
+from app.interchange import dwgkept
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
 from app.interchange.dwgcodec.bits import BitWriter
@@ -702,6 +704,7 @@ class Builder:
         self.root_h = 0
         self.inserts = collections.defaultdict(list)
         self.carry_cpp = {}
+        self.kept_classes = {}
 
     def new_handle(self) -> int:
         h = self.seed
@@ -1342,6 +1345,21 @@ class Builder:
         r = self.e_circle(e, owner, "ARC")
         r["start_angle"] = _rad(e.dxf.start_angle)
         r["end_angle"] = _rad(e.dxf.end_angle)
+        return r
+
+    def e_formcad_dwgentity(self, e, owner):
+        data = dwgkept.of_entity(e)
+        if data is None or int(data.get("ver") or 0) != self.ver:
+            return None
+        name = str(data["type"])
+        c = data.get("class") or {}
+        proxy = bool(data.get("proxy"))
+        if name not in CLASSES and name not in NUM:
+            self.kept_classes[name] = (str(c.get("cpp") or "AcDbEntity"), str(c.get("app") or ODBX), int(c.get("flags") or 0), True, 25, 0)
+        r = self.entity(e, "PROXY_ENTITY" if proxy else name, owner)
+        dwgkept.fill(r, data, self.tnum(name) if proxy else 0)
+        if data.get("sab"):
+            self.g.acis[r["handle"]] = base64.b64decode(data["sab"])
         return r
 
     def e_ellipse(self, e, owner):
@@ -3711,7 +3729,7 @@ class Builder:
                 self.cnum[nm] = 500 + len(self.cnum)
                 names.append(nm)
         for nm in sorted(names, key=lambda x: self.cnum[x]):
-            cpp, app, proxy, ent, dv, mt = CLASSES.get(nm, (self.carry_cpp.get(nm) or "AcDb" + nm.title().replace("_", ""), ODBX, 0, False, 20, 0))
+            cpp, app, proxy, ent, dv, mt = CLASSES.get(nm) or self.kept_classes.get(nm, (self.carry_cpp.get(nm) or "AcDb" + nm.title().replace("_", ""), ODBX, 0, False, 20, 0))
             num = self.cnum[nm]
             cnt = self.ccount[nm]
             if nm == "ACDBPLACEHOLDER":

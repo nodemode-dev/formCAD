@@ -596,7 +596,9 @@ class Unknown(Entity):
 
             return scene_objs_d.bounds_of(self)
         if self.type_name not in ("REGION", "3DSOLID", "BODY"):
-            return None
+            from app.display import kept_d
+
+            return kept_d.bounds_of(self)
         from app.display import acis_d
 
         return acis_d.bounds_of(self)

@@ -11,7 +11,7 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dxfobjs, dxftext
+from app.interchange import dwgkept, dxfobjs, dxftext
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 
@@ -635,9 +635,13 @@ class Reader:
         if e.is_2d_polyline:
             verts = []
             for v in e.vertices:
+                if int(v.dxf.get("flags", 0) or 0) & 16:
+                    continue
                 loc = v.dxf.location
                 verts.append({"p": [float(loc[0]), float(loc[1])], "bulge": float(v.dxf.get("bulge", 0.0) or 0.0), "sw": float(v.dxf.get("start_width", 0.0) or 0.0), "ew": float(v.dxf.get("end_width", 0.0) or 0.0)})
-            return LwPolyline(vertices=verts, closed=bool(e.is_closed), elevation=float(e.dxf.get("elevation", (0, 0, 0))[2]) if e.dxf.hasattr("elevation") else 0.0)
+            pl = LwPolyline(vertices=verts, closed=bool(e.is_closed), elevation=float(e.dxf.get("elevation", (0, 0, 0))[2]) if e.dxf.hasattr("elevation") else 0.0, linetype_gen=bool(int(e.dxf.get("flags", 0) or 0) & 128))
+            pl.extra["old_style"] = True
+            return pl
         return self.unknown(e)
 
     def r_spline(self, e):
@@ -1100,7 +1104,11 @@ class Reader:
                 else:
                     flat.append([t.code, str(v)])
             u.raw = {"dxf_tags": flat}
-            if u.type_name in ("REGION", "3DSOLID", "BODY") and self.keep_acis(e, u):
+            if u.type_name == dwgkept.TYPE:
+                data = dwgkept.of_tags(flat) or {}
+                u.type_name = str(data.get("type") or u.type_name)
+                self.r.note("Entity type %s is not decoded; its picture is drawn and its data is written again when the drawing is saved as DWG %s." % (u.type_name, data.get("ver", "")))
+            elif u.type_name in ("REGION", "3DSOLID", "BODY") and self.keep_acis(e, u):
                 self.r.note("Entity type %s is kept with its ACIS data and drawn from it." % u.type_name)
             elif u.type_name in ACIS_SURFACES and self.keep_acis(e, u):
                 self.r.note("Entity type %s is kept with its ACIS data but not shown." % u.type_name)

@@ -288,6 +288,14 @@ _last_native_error = [""]
 NATIVE_WRITE = {"R2000": 2000, "R2004": 2004, "R2007": 2007, "R2010": 2010, "R2013": 2013, "R2018": 2018}
 
 
+def year_of(version: str) -> int:
+    """The DWG version that the built-in writer will write, 0 when another program writes the file."""
+    s = load_settings()
+    if s["dwgEnabled"] and (s["dwgConverter"] or find_tool(ODA_NAMES) or find_tool(LIBRE_WRITE)):
+        return 0
+    return NATIVE_WRITE.get(str(version or "R2018").upper(), 0)
+
+
 def _native_write(dxf_path: str, dest: str, version: str) -> list | None:
     ver = NATIVE_WRITE.get(str(version or "R2018").upper())
     if ver is None:

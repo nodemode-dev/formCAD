@@ -2,6 +2,15 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## DWG entities that are not decoded survive a save · v0.73.0 (app/interchange/dwgkept.py, dwgdoc.py, dxf_read.py, dxf_write.py, dwgcodec/fromdoc.py, app/display/kept_d.py)
+
+Procedural surfaces and the objects of add-on programs were dropped, or turned into loose polylines from their stored picture. Their undecoded bits now travel in the drawing as one unknown entity and go back into a DWG of the same version, with the class row, and with the class number of an add-on object rewritten to its new row. The stored picture is drawn from the bits. Another version, or DXF, cannot take the bits: the report says so.
+
+- An old-style 2D polyline remembers its form (`extra.old_style`) and is written as POLYLINE again. The frame points of a curve-fitted polyline are no longer read as corners.
+- A multileader is written as a multileader into DWG 2000 and 2004 too. A DXF of those versions still gets plain leaders and text, because `dwg_year` is set only on the way to a DWG.
+
+Checked with a reader that shares no code with FormCAD: entity counts of the four sample drawings equal the originals, apart from the sheet viewport that FormCAD writes for every layout.
+
 ## Blocks, groups, texts, cages and pages of 3DM files · v0.73.0 (app/interchange/threedmfile.py, threedmextra.py)
 
 The kernel's 3DM library skips block placements, texts, dots, subdivision objects and page windows, and the kernel folder is closed for this release. `threedmfile.py` reads those from the archive's own chunks and joins them to the worker's objects by object id.

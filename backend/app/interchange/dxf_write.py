@@ -10,7 +10,7 @@ from ezdxf.math import Vec2, Vec3
 
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dxfobjs
+from app.interchange import dwgkept, dxfobjs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 
@@ -54,6 +54,7 @@ class Writer:
         self.rank = C.version_rank(self.version)
         self.r = report or Report()
         self.precision = precision
+        self.dwg_year = 0
         self.doc = None
         self.msp = None
         self.paper = {}
@@ -565,7 +566,7 @@ class Writer:
                 return self.w_unknown(e, lay)
             self.r.drop(e.kind)
             return
-        if self.rank < R2000 and e.kind == "lwpolyline":
+        if e.kind == "lwpolyline" and (self.rank < R2000 or e.extra.get("old_style")):
             fn = self.w_polyline2d
         if self.rank < R2000 and e.kind in ("mtext", "spline", "ellipse", "hatch", "leader", "mleader", "mline", "wipeout", "ray", "xline", "table", "assoc_array", "helix", "region"):
             fn = self.r12_fallback(e)
@@ -928,7 +929,7 @@ class Writer:
         return ent
 
     def w_mleader(self, e, lay):
-        if self.rank >= R2007:
+        if self.rank >= (R2000 if self.dwg_year else R2007):
             try:
                 from ezdxf.render.mleader import ConnectionSide
 
@@ -1219,6 +1220,13 @@ class Writer:
         if not tags:
             self.r.drop(e.type_name or "unknown")
             return
+        kept = dwgkept.of_tags(tags)
+        if kept is not None:
+            if int(kept.get("ver") or 0) != self.dwg_year:
+                self.r.drop(e.type_name)
+                self.r.note("%s holds data that only a DWG file of version %s can take; it is not in this file." % (e.type_name, kept.get("ver")))
+                return
+            tags = [[c, e.layer or "0"] if int(c) == 8 else [c, v] for c, v in tags]
         try:
             from ezdxf.entities import factory
             from ezdxf.lldxf.extendedtags import ExtendedTags
@@ -1402,15 +1410,17 @@ def _hex_rgb(v):
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
-def build(drawing, version: str = "", report: Report | None = None, precision: int = 16):
+def build(drawing, version: str = "", report: Report | None = None, precision: int = 16, dwg_year: int = 0):
     w = Writer(drawing, version, report, precision)
+    w.dwg_year = dwg_year
     doc = w.run()
     return doc, w
 
 
-def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False) -> Report:
+def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False, dwg_year: int = 0) -> Report:
+    """`dwg_year` is set when the DXF is only the way to a DWG file of that version."""
     report = report or Report()
-    doc, w = build(drawing, version, report, precision)
+    doc, w = build(drawing, version, report, precision, dwg_year)
     dest = os.path.realpath(os.path.expanduser(path))
     folder = os.path.dirname(dest) or "."
     os.makedirs(folder, exist_ok=True)

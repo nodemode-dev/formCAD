@@ -182,7 +182,7 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
 
         with tempfile.TemporaryDirectory(prefix="fcdwgw_") as tmp:
             mid = os.path.join(tmp, "tmp.dxf")
-            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision)
+            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=dwg.year_of(ver or "R2018"))
             for n in dwg.dxf_to_dwg(mid, path, ver or "R2018"):
                 report.note(n)
         return report

@@ -8,7 +8,7 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgread, dxfobjs
+from app.interchange import dwgkept, dwgread, dxfobjs
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
@@ -446,6 +446,7 @@ def build(info: dict):
         notes["Non-graphical objects were not read (%s)" % str(err)[:60]] += 1
         imp.imported, imp.replace, imp.merged, imp.owners = [], {}, {}, set()
     class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
+    undecoded = 0
     for h, o in sorted(objs.items()):
         if o.name.startswith("TYPE_") and recs.get(h, {}).get("_name") in TAGGED and recs[h].get("_entity"):
             _from_rec(o, recs[h])
@@ -467,6 +468,19 @@ def build(info: dict):
                     skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
                     continue
                 notes["%s kept as a block reference (%s)" % (o.name, str(err)[:40])] += 1
+        if o.name not in DRAWN and dwgkept.keepable(o.name, recs.get(h), class_entities):
+            _from_rec(o, recs[h])
+            space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
+            handle = "%X" % h if ctx["free"](h) else doc.entitydb.next_handle()
+            try:
+                if space is not None and imp.undecoded(space, o, recs[h], handle):
+                    if handle == "%X" % h:
+                        kept.add(handle)
+                    undecoded += 1
+                    placed += 1
+                    continue
+            except (ValueError, IndexError, KeyError, TypeError, ezdxf.DXFError) as err:
+                notes["An undecoded %s could not be kept (%s)" % (o.name, str(err)[:40])] += 1
         if o.name not in DRAWN:
             if o.name in NOT_YET or o.name in class_entities:
                 space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
@@ -504,7 +518,7 @@ def build(info: dict):
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines,
-                 "classes": [dxfobjs.CARRY_CLASS] if imp.carry_rows else []}
+                 "classes": ([dxfobjs.CARRY_CLASS] if imp.carry_rows else []) + ([dwgkept.CLASS] if undecoded else [])}
 
 
 def _from_rec(o, r: dict) -> None:
@@ -1166,6 +1180,7 @@ class _Importer:
         self.appnames = {h: str(r.get("name") or "") for h, r in recs.items() if r.get("_name") == "APPID"}
         self.cpp = {str(c.get("dxf")): str(c.get("cpp") or "") for c in (info.get("classes") or {}).values() if not c.get("entity")}
         self.carry_rows = {}
+        self.classes = info.get("classes") or {}
 
     def x(self, v):
         h = _ref(v)
@@ -1244,6 +1259,21 @@ class _Importer:
             t.append((92 if self.doc.dxfversion < "AC1021" else 160, len(g)))
             t += [(310, ch) for ch in _chunks(bytes(g))]
         return t
+
+    def undecoded(self, space, o, rec: dict, handle: str) -> bool:
+        name = rec["_name"]
+        cls = next((c for c in self.classes.values() if c.get("dxf") == name), {})
+        tags = self.entity_tags(dwgkept.TYPE, o, {}, handle)
+        if getattr(space, "is_any_paperspace", False):
+            tags.insert(3, (67, 1))
+        tags += dwgkept.pack(rec, name, cls, self.ver, o.fields.get("sab"), self.classes)
+        for app, xt in self.xdata(rec):
+            tags += [(1001, app)] + xt
+        e = self.load(tags)
+        space.add_entity(e)
+        if e.dxf.get("owner") != space.block_record_handle:
+            e.dxf.owner = space.block_record_handle
+        return True
 
     def entity(self, space, o, rec: dict, handle: str) -> bool:
         fn = getattr(self, "t_" + o.name.lower(), None)

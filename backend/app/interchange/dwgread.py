@@ -570,8 +570,8 @@ def read_classes(c: Container) -> dict:
         limit = r.end - 8
         while r.p < limit:
             num = r.bs()
-            r.bs()
-            r.tv()
+            flags = r.bs()
+            app = r.tv()
             cpp = r.tv()
             dxf = r.tv()
             r.b()
@@ -581,7 +581,7 @@ def read_classes(c: Container) -> dict:
                     r.bl()
             if num < 500 or not dxf:
                 break
-            out[num] = {"dxf": dxf, "cpp": cpp, "entity": item == 0x1F2}
+            out[num] = {"dxf": dxf, "cpp": cpp, "app": app, "flags": flags, "entity": item == 0x1F2}
     except (IndexError, struct.error):
         pass
     return out
@@ -1562,7 +1562,7 @@ def attach_acis(c, objs: dict) -> None:
         return
     for h, data in store.items():
         o = objs.get(h)
-        if o is not None and o.name in ("REGION", "3DSOLID", "BODY"):
+        if o is not None:
             o.fields["sab"] = data
 
 
