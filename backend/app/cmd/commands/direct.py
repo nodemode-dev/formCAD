@@ -566,7 +566,7 @@ def paintface_exec(ctx, args):
         rgb = colour_of(args.get("colour", args.get("color")))
         put = lambda h, faces: run(direct.paint, ctx.doc, h, faces, rgb)
     else:
-        put = lambda h, faces: run(direct.dress, ctx.doc, h, faces, want)
+        put = lambda h, faces: run(direct.put_look, ctx.doc, h, faces, want)
     if args.get("whole"):
         out = [put(h, []) for h in bodies(ctx, args, ("solidbody", "meshbody"))]
         return {**out[-1], "bodies": len(out)}

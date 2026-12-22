@@ -1300,7 +1300,7 @@ def paint(doc, handle, faces, rgb) -> dict:
     return {"bodies": len(every), "faces": len(faces or [])}
 
 
-def dress(doc, handle, faces, want) -> dict:
+def put_look(doc, handle, faces, want) -> dict:
     """Material and picture for faces of a body, or for all of it; `want` holds only what changes."""
     d = doc.drawing
     every = alike(d, handle)

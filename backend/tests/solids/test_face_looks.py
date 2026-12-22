@@ -55,6 +55,8 @@ def test_a_picture_on_a_face_survives_edits_undo_saving_component_copies_and_the
     doc.redo()
     ok(doc, "pushpull", body=h, faces=[face(doc, h, [0, 0, 1])], distance=20)
     assert volumes(doc)[h] == pytest.approx(100 * 60 * 60) and pictured(doc) == {h: turned}
+    ok(doc, "shell", body=h, faces=[face(doc, h, [0, 0, 1])], thickness=2)
+    assert volumes(doc)[h] == pytest.approx(100 * 60 * 60 - 96 * 56 * 58) and pictured(doc) == {h: turned}
 
     made = ok(doc, "component", handles=[h], name="Crate")
     ok(doc, "compplace", component=made["definition"], at=[300, 0, 0], degrees=90)
