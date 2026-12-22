@@ -1268,7 +1268,7 @@ def p_att_invisible(L, o):
 def s_att_invisible(L, o, v):
     e, i = attribute(L, o)
     hide = need_bool(v)
-    change(L, obj(L, "ent", e.handle), lambda m: m.attributes[i].__setitem__("vis", not hide))
+    change(L, obj(L, "ent", e.handle), lambda m: m.attributes[i].update(hidden=hide, off=False, vis=not hide))
 
 
 @prop("attrib", "ObjectName")

@@ -93,6 +93,8 @@ def sync_insert(d, ins, renames: dict | None = None) -> int:
         if prev is None and renames:
             prev = old.get(str(renames.get(key, "")).casefold())
         fresh.append(new_instance(adef, prev["value"] if prev is not None else None))
+        if prev is not None and prev.get("off"):
+            fresh[-1].update(off=True, vis=False)
     ins.attributes = fresh
     return len(fresh)
 
@@ -110,12 +112,17 @@ def sync_block(d, name: str, renames: dict | None = None) -> int:
     return n
 
 
-def is_shown(adef, attmode: int) -> bool:
-    if attmode == 0:
-        return False
-    if attmode == 2:
+def is_hidden(adef, att=None) -> bool:
+    if (att or {}).get("off"):
         return True
-    return not mode_of(adef, "invisible")
+    own = (att or {}).get("hidden")
+    return mode_of(adef, "invisible") if own is None else bool(own)
+
+
+def is_shown(adef, attmode: int, att=None) -> bool:
+    if attmode == 0 or (att or {}).get("off") or (att is None and not adef.visible):
+        return False
+    return attmode == 2 or not is_hidden(adef, att)
 
 
 def _inverse_linear(m):
@@ -167,7 +174,7 @@ def shown_texts(d, ins, attmode: int | None = None, m=None) -> list:
     defs = {a.tag.casefold(): a for a in definitions(d, rec["name"])}
     for att in ins.attributes or []:
         adef = defs.get(str(att.get("tag", "")).casefold())
-        if adef is None or not is_shown(adef, attmode):
+        if adef is None or not is_shown(adef, attmode, att):
             continue
         out.append((att, reference_text(adef, att.get("value", ""), m, att)))
     for adef in constant_defs(d, rec["name"]):
@@ -190,7 +197,7 @@ def cache_rows(d, ins) -> list:
             continue
         t = reference_text(adef, att.get("value", ""), m, att)
         anchor = t.align_point if t.align_point is not None else t.position
-        rows.append({"at": [float(anchor[0]), float(anchor[1])], "vis": not mode_of(adef, "invisible"), "lock_position": bool(att.get("lock_position", False)) or mode_of(adef, "lock_position")})
+        rows.append({"at": [float(anchor[0]), float(anchor[1])], "vis": not is_hidden(adef, att), "lock_position": bool(att.get("lock_position", False)) or mode_of(adef, "lock_position")})
     return rows
 
 

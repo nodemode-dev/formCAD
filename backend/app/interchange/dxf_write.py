@@ -803,7 +803,8 @@ class Writer:
                         attrs["width"] = t.width_factor
                     if adef.oblique:
                         attrs["oblique"] = math.degrees(adef.oblique)
-                    fl = (1 if (att.get("vis") is False) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
+                    own = att.get("hidden")
+                    fl = (1 if (AT.mode_of(adef, "invisible") if own is None else own) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
                     attrs["flags"] = fl
                     attrs["layer"] = att.get("layer") or adef.layer or e.layer or "0"
                     col = att.get("color")
@@ -816,6 +817,8 @@ class Writer:
                 else:
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": _p3(e.position), "height": 2.5, "layer": e.layer or "0"}
                 att_ent = ent.add_attrib(tag, attrs["text"], insert=attrs["insert"], dxfattribs={k: v for k, v in attrs.items() if k not in ("tag", "text", "insert")})
+                if att.get("off"):
+                    att_ent.dxf.invisible = 1
                 if att.get("lock_position") and self.rank >= R2007:
                     att_ent.dxf.lock_position = 1
         return ent

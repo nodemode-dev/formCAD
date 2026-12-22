@@ -701,7 +701,12 @@ class Reader:
             col = int(a.dxf.get("color", 256)) if not a.dxf.hasattr("true_color") else "#%06X" % (int(a.dxf.true_color) & 0xFFFFFF)
             lt = str(a.dxf.get("linetype", "BYLAYER"))
             rec = {"tag": tag, "value": C.unesc_line(a.dxf.get("text", "")), "lock_position": bool(a.dxf.get("lock_position", 0)), "layer": None, "color": None, "linetype": None, "lineweight": None, "shift": None, "at": None, "vis": not bool(int(a.dxf.get("flags", 0) or 0) & 1)}
+            if int(a.dxf.get("invisible", 0) or 0) & 1:
+                rec["off"], rec["vis"] = True, False
             if adef is not None:
+                hidden = bool(int(a.dxf.get("flags", 0) or 0) & 1)
+                if hidden != bool(int(adef.dxf.get("flags", 0) or 0) & 1):
+                    rec["hidden"] = hidden
                 if lay.casefold() != str(adef.dxf.get("layer", "0")).casefold() and lay != "0":
                     rec["layer"] = lay
                 if col != adef.dxf.get("color", 256) and col != 256:
