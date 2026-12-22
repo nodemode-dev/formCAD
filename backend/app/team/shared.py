@@ -21,7 +21,7 @@ SPAN = 1 << 22
 ID_SPAN = 100000
 MAX_SLOT = 1000
 IDS = re.compile(r'"[A-Za-z]{1,4}(\d{1,9})"|"(?:id|n)": (\d{1,9})\b')
-COUNTERS = {name: ("next",) for name in ("ADDITIVE", "GRAPHS", "REVIEW", "INSPECTION", "SYSTEMS", "BUILDING", "SHEETS", "BIM", "SITE", "PMI", "PARTTREE", "ECAD_PCB", "MBD", "CONCEPT", "COMPONENTS")}
+COUNTERS = {name: ("next",) for name in ("ADDITIVE", "GRAPHS", "REVIEW", "INSPECTION", "SYSTEMS", "ELECTRICAL", "PERFORM", "BUILDING", "SHEETS", "BIM", "SITE", "PMI", "PARTTREE", "ECAD_PCB", "MBD", "CONCEPT", "COMPONENTS")}
 COUNTERS.update({"ASSEMBLY": ("next", "next_pattern"), "MATES": ("next", "next_step")})
 ID_TABLES = {"PARTTREE": ("features",), "ASSEMBLY": ("components", "patterns"), "MATES": ("mates",), "GRAPHS": ("graphs",)}
 

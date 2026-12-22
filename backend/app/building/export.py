@@ -78,6 +78,8 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
             rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z + e["height"], "depth": e["thickness"]}
         elif e["kind"] == "space" and not e.get("holes"):
             rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z, "depth": e["height"]}
+        elif e["kind"] == "space":
+            rec["geometry"] = {"type": "mesh", **_mesh(shapes.prism(e["outline"], z, z + e["height"]) - shapes.prism([q if M.area(q) > 0 else q[::-1] for q in e["holes"]], z - 1.0, z + e["height"] + 1.0))}
         elif e["kind"] == "rebar":
             from app.building import rebar as RB
 

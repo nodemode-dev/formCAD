@@ -116,6 +116,8 @@ class Shapes:
         return hit["box"]
 
     def volume(self, e: dict) -> float:
+        if e["kind"] == "space":
+            return (abs(M.area(e["outline"])) - sum(abs(M.area(q)) for q in e.get("holes") or [])) * float(e["height"])
         hit = self.entry(e)
         if "volume" not in hit:
             hit["volume"] = 0.0 if isinstance(hit["solid"], tuple) else float(hit["solid"].volume())

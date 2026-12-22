@@ -16,7 +16,7 @@ export function libraryPart(): Part {
   let list: Json[] = [];
   let sig = '';
   const pick = selectCtl('Object', [['table', 'Table']], () => { o.object = pick.get(); o.objectParams = {}; sizes(); tools.refresh(); });
-  const slot = el('<div class="bim-slot"></div>');
+  const slot = el('<div class="bim-slot bim-pick-fields"></div>');
   const turn = numberCtl('Object rotation (degrees)', 0, () => { o.rotation = turn.get() ?? 0; });
   const unit = selectCtl('The file is in', [['mm', 'Millimetres'], ['cm', 'Centimetres'], ['m', 'Metres'], ['in', 'Inches']]);
   const rep = note('');

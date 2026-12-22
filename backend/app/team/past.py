@@ -6,7 +6,7 @@ from app.team.livehost import MAX_SNAPSHOT, unpack
 from app.team.wire import TeamError
 
 MAX_LIST = 2000
-AREAS = {"BUILDING": "Building", "REVIEW": "Review and takeoff", "SITE": "Site", "CONCEPT": "Concept", "SYSTEMS": "Systems", "SHEETS": "Sheets", "BIM": "BIM models and issues", "PARTTREE": "Feature order", "ASSEMBLY": "Assembly"}
+AREAS = {"BUILDING": "Building", "REVIEW": "Review and takeoff", "SITE": "Site", "CONCEPT": "Concept", "SYSTEMS": "Systems", "ELECTRICAL": "Electrical", "PERFORM": "Performance", "SHEETS": "Sheets", "BIM": "BIM models and issues", "PARTTREE": "Feature order", "ASSEMBLY": "Assembly"}
 
 
 def drawing_at(s, rev: int):
