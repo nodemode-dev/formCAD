@@ -1,5 +1,6 @@
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
+from app.doc import events
 from app.standards import batch as B
 from app.standards import check as K
 from app.standards.check import StandardsError
@@ -7,6 +8,7 @@ from app.standards.check import StandardsError
 GROUP = "format"
 FILE_KEY = "STANDARDSFILE"
 SKIP_KEY = "STANDARDSIGNORE"
+CURRENT = ("CLAYER", "TEXTSTYLE", "DIMSTYLE", "CELTYPE")
 
 
 def allowed(path) -> None:
@@ -65,7 +67,12 @@ def mend(ctx, args) -> dict:
     if ids is None:
         off = set(skipped(ctx))
         ids = [p["id"] for p in K.check(ctx.d, std) if p["id"] not in off]
-    return K.fix(ctx.d, std, [str(i) for i in ids], args.get("replace"))
+    before = {k: ctx.d.header.get(k) for k in CURRENT}
+    out = K.fix(ctx.d, std, [str(i) for i in ids], args.get("replace"))
+    for k, v in before.items():
+        if ctx.d.header.get(k) != v:
+            events.publish({"type": "sysvar", "name": k, "value": ctx.d.header.get(k), "doc": ctx.doc.id})
+    return out
 
 
 def leave(ctx, args) -> dict:

@@ -149,6 +149,8 @@ export const ICONS: Record<string, string> = {
   block: s('<rect x="3.5" y="3.5" width="17" height="17" rx="1.5" stroke-dasharray="3 2"/><circle cx="9.5" cy="9.5" r="2.5"/><rect x="12.5" y="12.5" width="5" height="5" rx=".6"/>'),
   insert: s('<rect x="9" y="9" width="11.5" height="11.5" rx="1.5" stroke-dasharray="3 2"/><path d="M3.5 3.5l6 6M3.5 9V3.5H9"/>'),
   layer: s('<path d="M12 5l9 5-9 5-9-5z" fill="currentColor" fill-opacity=".18"/><path d="M3 14.5l9 5 9-5"/>'),
+  sheetSet: s('<path d="M7.5 3.5H20v13H7.5z"/><path d="M4 7v13.5h12.5"/><path d="M10.5 7.5h6M10.5 10.5h4"/><path d="M14.5 13.5H20"/>'),
+  standards: s('<rect x="4" y="3.5" width="16" height="17" rx="1.5"/><path d="M7.5 8l1.3 1.3L11 7M7.5 13l1.3 1.3L11 12M7.5 17.5h3"/><path d="M13.5 8.3h3.5M13.5 13.3h3.5M13.5 17.5h3.5"/>'),
   layers: s('<path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/><path d="M3.5 12l8.5 4.5 8.5-4.5"/><path d="M3.5 16l8.5 4.5 8.5-4.5"/>'),
   properties: s('<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/>'),
   snap: s('<path d="M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4z"/><path d="M6 7.5h4M14 7.5h4"/>'),

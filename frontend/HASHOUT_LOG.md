@@ -5,6 +5,15 @@ Living record of decisions and removed context for the interface, newest first. 
 ## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
 
 Open and Import list SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and Open now also lists STEP, IGES, 3MF, glTF and PLY, which the engine opened already but the list hid. Export gains Parasolid text (`.x_t`). These types skip the import options window: they state their own units, so there is nothing to ask, and the report shows in the notes as for DWG.
+## Sheet sets, standards and PDF lines · v0.74.0 (sheetset/, canvas/underlay-lines.ts, canvas/interact/snaps.ts, styles/sheetset.css, ui/icons.ts, ui/menu-spec.ts)
+
+Two dock panels, both patched in place with a list of fixed height, so nothing below them moves. The sheet set panel keeps only the answer of the last action; the engine holds the set, and each button sends one action. It follows the drawing in front: a drawing that belongs to a set brings that set up. Sheets are dragged, or moved with Up and Down for the keyboard.
+
+The standards panel reads by GET when a drawing comes to the front, because a command would end the one that is running there. Fixes go through the command, so Undo takes them back.
+
+The commands SHEETSET, STANDARDS, PDFIMPORT, PDFATTACH and IMAGEATTACH typed in the window open the panel, the dialog or the file dialog. Attaching asks for the file and then hands it to the command, which goes on asking for page and point as before.
+
+Snapping to a PDF: `linesNear` fetches the lines of a page once (kept for 12 pages) into a tree and gives the snap search small stand-in items around the cursor, each its own item, so crossings between two of them count. The first look at a page starts the fetch and finds nothing yet.
 
 ## The refused tab waits its turn · v0.70.0 (io/window-key.ts, ui/file-dialogs.ts, ui/output/dwg-prefs.ts)
 

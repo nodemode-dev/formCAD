@@ -52,6 +52,7 @@ const file = (recentCount: () => number): MenuItem[] => section('File', () => [
     E('Version 2007', 'defaultsaveformat', '2007'), E('Version 2004', 'defaultsaveformat', '2004'), E('Version 2000', 'defaultsaveformat', '2000')),
   SEP, E('Import...', 'import'), E('Export...', 'export'), 'sm-flat-export', E('Export to PDF...', 'exportpdf'),
   E('Print...', 'plot', undefined, ['Mod+P']), E('Plot Preview', 'plotpreview'), E('Batch Publish...', 'publish'), E('Sheet Books to PDF...', 'sheetbooks'),
+  E('Sheet Set Manager', 'sheetset'),
   SEP, E('Page Setup Manager...', 'pagesetup'), E('Plotter Manager...', 'plottermanager'), E('Plot Style Manager...', 'stylesmanager'),
   SEP, S('Drawing Utilities', E('Audit', 'audit'), E('Recover...', 'recover'), E('Drawing Recovery Manager...', 'drawingrecovery')),
 ]);
@@ -80,7 +81,7 @@ const view = (): MenuItem[] => section('View', () => [
 ]);
 
 const insert = (): MenuItem[] => section('Insert', () => [
-  E('Block...', 'insert'), E('DWG Reference...', 'xattach'), E('Raster Image Reference...', 'imageattach'), E('PDF Underlay...', 'pdfattach'), E('Data Link...', 'datalink'), S('Layout', E('New Layout', 'layout', 'new')),
+  E('Block...', 'insert'), E('DWG Reference...', 'xattach'), E('Raster Image Reference...', 'imageattach'), E('PDF Underlay...', 'pdfattach'), E('Import PDF...', 'pdfimport'), E('Data Link...', 'datalink'), S('Layout', E('New Layout', 'layout', 'new')),
   SEP, E('Image Reference...', 'imageattach'), E('Table...', 'table'),
 ]);
 
@@ -291,7 +292,7 @@ const tools = (): MenuItem[] => section('Tools', () => [
     E('Send Under Objects', 'draworder', 'under'), E('Send Hatches to Back', 'draworder', 'hatchback'),
     S('Bring Annotations to Front', E('All Annotation Objects', 'draworder', 'annoall'), E('Text Objects Only', 'draworder', 'annotext'),
       E('Dimension Objects Only', 'draworder', 'annodim'), E('Leaders Only', 'draworder', 'annoleader'))),
-  E('Group', 'group'), E('Ungroup', 'ungroup'),
+  E('Group', 'group'), E('Ungroup', 'ungroup'), E('Drawing Standards...', 'standards'),
   S('Isolate', E('Isolate Objects', 'isolateobjects'), E('Hide Objects', 'hideobjects'), E('End Object Isolation', 'unisolateobjects')),
   SEP, E('Block Editor', 'bedit'), E('Open Xref', 'xopen'),
   S('Xref and Block In-place Editing', E('Edit Reference In-Place', 'refedit'), E('Add to Working Set', 'refset', 'add'), E('Save Reference Edits', 'refclose', 'save')),
