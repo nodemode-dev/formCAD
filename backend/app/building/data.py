@@ -7,7 +7,7 @@ from datetime import datetime
 
 from app.building import geometry as G
 from app.building import model as M
-from app.building import rooms
+from app.building import rooms, solids
 from app.core.eastern import EASTERN
 
 MAX_HISTORY = 50
@@ -42,7 +42,11 @@ def variables(h: dict, e: dict) -> dict:
     return out
 
 
-def measure(h: dict, e: dict) -> dict:
+def shapes(h: dict):
+    return solids.Shapes(h)
+
+
+def measure(h: dict, e: dict, made=None) -> dict:
     out = {}
     if e["kind"] == "wall":
         pts = G.axis_points(e)
@@ -54,7 +58,7 @@ def measure(h: dict, e: dict) -> dict:
     if e["kind"] in M.HOSTED:
         out["area"] = float(e["width"]) * float(e["height"])
     try:
-        out["volume"] = G.solid_volume(h, e)
+        out["volume"] = (made or solids.Shapes(h)).volume(e)
     except Exception:
         pass
     return out
@@ -253,41 +257,7 @@ def apply_definitions(h: dict) -> dict:
     return {"added": added, "definitions": len(definitions())}
 
 
-COBIE_SHEETS = ("Contact", "Facility", "Floor", "Space", "Zone", "Type", "Component", "System", "Attribute")
+def cobie(h: dict, path: str, author: str = "", drawing=None) -> dict:
+    from app.building import cobie as CB
 
-
-def cobie(h: dict, path: str, author: str = "") -> dict:
-    from app.doc import xlsxwrite
-
-    who = author or "author@example.com"
-    when = now()
-    p = h["project"]
-    names = {s["id"]: s["name"] for s in h["storeys"]}
-    head = ["Name", "CreatedBy", "CreatedOn"]
-    contact = [["Email", "CreatedBy", "CreatedOn", "Category", "Company", "Phone"], [who, who, when, "Author", "", ""]]
-    facility = [head + ["Category", "ProjectName", "SiteName", "LinearUnits", "AreaUnits", "VolumeUnits", "AreaMeasurement"], [p.get("building") or "Building", who, when, "", p.get("name") or "Project", p.get("site") or "Site", "millimeters", "square meters", "cubic meters", "Net area from space outlines"]]
-    floor = [head + ["Category", "Elevation", "Height"]] + [[s["name"], who, when, "Floor", s["elevation"], s["height"]] for s in h["storeys"]]
-    space = [head + ["Category", "FloorName", "Description", "RoomTag", "NetFloorArea"]]
-    zone = [head + ["Category", "SpaceNames"]]
-    types, comps, attrs = {}, [], [head + ["Category", "SheetName", "RowName", "Value", "Unit"]]
-    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] == "space":
-            m = rooms.measure(h, e)
-            space.append([e.get("number") or e["id"], who, when, (e.get("classification") or {}).get("code", ""), names.get(e["storey"], e["storey"]), e["name"], e.get("number") or "", m["area_m2"]])
-            continue
-        if e["kind"] in ("mass",):
-            continue
-        cls = G.IFC.get(e["kind"], "IfcBuildingElementProxy") if e["kind"] not in ("object", "freeform") else e.get("ifc_class", "IfcBuildingElementProxy")
-        tname = "%s %s" % (cls[3:], e.get("material") or (e.get("definition") or ""))
-        if e["kind"] in M.HOSTED:
-            tname = "%s %dx%d" % (cls[3:], round(e["width"]), round(e["height"]))
-        types.setdefault(tname.strip(), (cls, e))
-        comps.append([e.get("name") or e["id"], who, when, tname.strip(), "", names.get(e["storey"], e["storey"]), e.get("status", "new"), e["id"]])
-        for pset, vals in (e.get("psets") or {}).items():
-            for k, v in vals.items():
-                attrs.append(["%s.%s" % (pset, k), who, when, "Requirement", "Component", e.get("name") or e["id"], v, ""])
-    type_rows = [head + ["Category", "Description", "AssetType"]] + [[n, who, when, (e.get("classification") or {}).get("code", ""), cls, "Fixed"] for n, (cls, e) in sorted(types.items())]
-    comp_rows = [head + ["TypeName", "Space", "Description", "SerialNumber", "TagNumber"]] + [[c[0], c[1], c[2], c[3], c[5], c[6], "", c[7]] for c in comps]
-    system = [head + ["Category", "ComponentNames"]]
-    xlsxwrite.write(path, [("Contact", contact), ("Facility", facility), ("Floor", floor), ("Space", space), ("Zone", zone), ("Type", type_rows), ("Component", comp_rows), ("System", system), ("Attribute", attrs)])
-    return {"path": path, "floors": len(floor) - 1, "spaces": len(space) - 1, "types": len(type_rows) - 1, "components": len(comp_rows) - 1, "attributes": len(attrs) - 1}
+    return CB.write(h, path, author, drawing)

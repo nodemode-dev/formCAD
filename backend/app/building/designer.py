@@ -1,11 +1,14 @@
+import contextvars
 import csv
 import math
 
 from app.building import data as DA
 from app.building import model as M
 
-BUILDING = ("wall", "door", "window", "space", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "object", "rebar", "connection", "mass")
-SOURCES = BUILDING + ("element", "steel", "systems_run", "systems_equipment", "site_structure", "site_pipe", "site_pad", "punch")
+BUILDING = ("wall", "door", "window", "space", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "object", "rebar", "connection", "mass", "ceiling", "opening", "dormer")
+SOURCES = BUILDING + ("element", "steel", "type", "zone", "systems_run", "systems_equipment", "systems_fitting", "circuit", "panel", "site_structure", "site_pipe", "site_pad", "punch")
+LINKED = ("without", "with", "only")
+DOC: contextvars.ContextVar = contextvars.ContextVar("schedule_doc", default=None)
 OPS = ("=", "!=", "<", "<=", ">", ">=", "contains", "empty", "not empty")
 TOTALS = ("none", "sum", "count", "avg", "min", "max")
 LOCKED = {"id", "kind", "storey", "psets", "outline", "path", "start", "end", "at", "layers", "profile", "openings", "history", "expr"}
@@ -22,12 +25,49 @@ def _flat(prefix: str, d: dict, out: dict) -> None:
             out[prefix + k] = v
 
 
-def rows_of(doc, h: dict, source: str) -> list:
+def rows_of(doc, h: dict, source: str, linked: str = "without") -> list:
     if source not in SOURCES:
         raise DesignerError("A schedule lists %s." % ", ".join(SOURCES))
+    doc = doc or DOC.get()
+    out = []
+    if linked != "only":
+        out = _own(doc, h, source)
+    if linked != "without" and doc is not None and (source in BUILDING or source == "element"):
+        from app.bim import links
+
+        title = (h.get("project") or {}).get("name") or "Building model"
+        for r in out:
+            r["model"] = title
+        out = out + links.rows(doc, source)
+    return out
+
+
+def _own(doc, h: dict, source: str) -> list:
     names = {s["id"]: s["name"] for s in h["storeys"]}
     out = []
+    if source == "type":
+        from app.building import types as TY
+
+        for x in TY.summary(h):
+            r = {"id": x["id"]}
+            _flat("", {k: v for k, v in x.items() if k != "id"}, r)
+            out.append(r)
+        return out
+    if source == "zone":
+        from app.building import zones
+
+        for z in zones.summary(h):
+            r = {"id": z["id"], "rooms_named": ", ".join(h["elements"][s].get("name") or s for s in z["spaces"])}
+            _flat("", {k: v for k, v in z.items() if k not in ("id", "color")}, r)
+            out.append(r)
+        return out
+    if source in ("circuit", "panel"):
+        from app.electrical import store as EL
+
+        return EL.rows(EL.header(doc.drawing), source)
     if source in BUILDING or source in ("element", "steel"):
+        shapes = DA.shapes(h)
+        types = h.get("types") or {}
         for e in sorted(h["elements"].values(), key=lambda x: (x.get("storey", ""), x["id"])):
             if source == "steel" and not (e["kind"] in ("column", "beam") and (e.get("profile") or {}).get("kind") == "i"):
                 continue
@@ -37,7 +77,12 @@ def rows_of(doc, h: dict, source: str) -> list:
                 continue
             r = {"id": e["id"], "kind": e["kind"], "storey": names.get(e.get("storey"), e.get("storey", ""))}
             _flat("", {k: v for k, v in e.items() if k not in LOCKED}, r)
-            for k, v in DA.measure(h, e).items():
+            if e["kind"] == "space":
+                _flat("finish_", e.get("finishes") or {}, r)
+                r["zones"] = ", ".join(z["name"] for z in (h.get("zones") or {}).values() if e["id"] in z["spaces"])
+            if e.get("type") in types:
+                r["type_name"] = types[e["type"]]["name"]
+            for k, v in DA.measure(h, e, shapes).items():
                 r[k + ("_m" if k in ("length", "perimeter") else "_m2" if k == "area" else "_m3" if k == "volume" else "")] = round(v / (1000.0 if k in ("length", "perimeter") else 1e6 if k == "area" else 1e9 if k == "volume" else 1.0), 4)
             if e.get("profile"):
                 r["profile"] = e["profile"].get("name") or e["profile"].get("kind")
@@ -50,7 +95,14 @@ def rows_of(doc, h: dict, source: str) -> list:
         from app.systems import store as Y
 
         Ys = Y.header(doc.drawing)
-        if source == "systems_run":
+        if source == "systems_fitting":
+            from app.systems import network
+
+            for f0 in network.fittings(Ys):
+                r = {"id": f0["id"], "system": (Ys["systems"].get(f0["system"]) or {}).get("name", f0["system"])}
+                _flat("", {k: v for k, v in f0.items() if k not in ("id", "system")}, r)
+                out.append(r)
+        elif source == "systems_run":
             for r0 in Ys["runs"].values():
                 r = {"id": r0["id"], "system": (Ys["systems"].get(r0["system"]) or {}).get("name", r0["system"]), "length_m": round(Y.length(r0) / 1000.0, 3)}
                 _flat("", {k: v for k, v in r0.items() if k not in ("path", "id", "system")}, r)
@@ -151,7 +203,10 @@ def check(defn: dict) -> dict:
             raise DesignerError("A filter compares with %s." % ", ".join(OPS))
         filters.append({"key": str(f.get("key") or ""), "op": op, "value": f.get("value")})
     sort = [{"key": str(s.get("key") or ""), "desc": bool(s.get("desc"))} for s in defn.get("sort") or [] if s.get("key")]
-    return {"id": str(defn.get("id") or ""), "name": str(defn.get("name") or "Schedule")[:80], "source": src, "fields": fields, "calc": calc, "filters": filters, "sort": sort,
+    linked = str(defn.get("linked") or "without")
+    if linked not in LINKED:
+        raise DesignerError("Linked models are %s." % ", ".join(LINKED))
+    return {"id": str(defn.get("id") or ""), "name": str(defn.get("name") or "Schedule")[:80], "source": src, "linked": linked, "fields": fields, "calc": calc, "filters": filters, "sort": sort,
             "group_by": str(defn.get("group_by") or ""), "totals": bool(defn.get("totals", True)), "itemise": bool(defn.get("itemise", True))}
 
 
@@ -171,7 +226,8 @@ def evaluate(doc, h: dict, defn: dict) -> dict:
     from app.review import plansets as PS
 
     d = check(defn)
-    rows = rows_of(doc, h, d["source"])
+    rows = rows_of(doc, h, d["source"], d["linked"])
+    available = fields_of(rows)[:400]
     for r in rows:
         for c in d["calc"]:
             names = {k: _num(v) for k, v in r.items() if _num(v) is not None and str(k).isidentifier()}
@@ -218,7 +274,7 @@ def evaluate(doc, h: dict, defn: dict) -> dict:
     calc_keys = {c["key"] for c in d["calc"]}
     editable = [own and k not in LOCKED and not k.endswith(("_m", "_m2", "_m3")) and k != "profile" and k not in calc_keys for k in keys]
     return {"schedule": d, "columns": [{"key": f["key"], "label": f["label"], "editable": editable[i]} for i, f in enumerate(d["fields"])], "table": table,
-            "count": len(rows), "available": fields_of(rows_of(doc, h, d["source"]))[:400]}
+            "count": len(rows), "available": available}
 
 
 def edit_cell(h: dict, defn: dict, eid: str, key: str, value) -> dict:
@@ -228,6 +284,8 @@ def edit_cell(h: dict, defn: dict, eid: str, key: str, value) -> dict:
     if key in LOCKED or key.endswith(("_m", "_m2", "_m3")) or key == "profile":
         raise DesignerError("%s is measured or structural and cannot be typed in a schedule." % key)
     e = h["elements"].get(eid)
+    if e is None and ":" in eid:
+        raise DesignerError("That row comes from a linked model; change it in the Properties of that model.")
     if e is None:
         raise KeyError("No element %s." % eid)
     if "." in key:

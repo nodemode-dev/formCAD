@@ -7,7 +7,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.bim import federation, store
+from app.bim import federation, links, store
 from app.building import export
 from app.building import model as bmodel
 from app.building import service as bservice
@@ -51,7 +51,7 @@ def _handle(doc, h: dict, mid: str, tmp: list) -> str:
         tmp.append((handle, d))
         return handle
     rec = store.model(h, mid)
-    return federation.live(doc.id, rec)["handle"]
+    return links.handle(h, doc.id, rec)
 
 
 def _release(tmp: list) -> None:

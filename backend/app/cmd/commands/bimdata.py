@@ -44,4 +44,4 @@ def bcobie_exec(ctx, args):
     why = barred.path_refusal(target, ctx.runner)
     if why:
         raise CommandError(why)
-    return data.cobie(M.header(ctx.d), target)
+    return data.cobie(M.header(ctx.d), target, "", ctx.d)

@@ -14,6 +14,7 @@ import ifcopenshell.api.root
 import ifcopenshell.api.spatial
 import ifcopenshell.api.unit
 import ifcopenshell.geom
+import ifcopenshell.util.unit
 import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 
@@ -356,8 +357,26 @@ def placement(params: dict) -> dict:
     return {"id": e.id(), "matrix": [[float(v) for v in row] for row in mat]}
 
 
+def moved(params: dict) -> dict:
+    f = ifcopenshell.file.from_string(model(params)["file"].to_string())
+    k = ifcopenshell.util.unit.calculate_unit_scale(f)
+    M = np.array(params["matrix"], float)
+    M[:3, 3] = M[:3, 3] / 1000.0 / k
+    for p in f.by_type("IfcLocalPlacement"):
+        if p.PlacementRelTo is not None:
+            continue
+        W = M @ np.array(up.get_axis2placement(p.RelativePlacement), dtype=float)
+        p.RelativePlacement = f.createIfcAxis2Placement3D(f.createIfcCartesianPoint(W[:3, 3].tolist()), f.createIfcDirection(W[:3, 2].tolist()), f.createIfcDirection(W[:3, 0].tolist()))
+    for s in f.by_type("IfcBuildingStorey"):
+        if s.Elevation is not None:
+            s.Elevation = float(s.Elevation) + float(M[2, 3])
+    mid = "m%d" % next(NEXT)
+    MODELS[mid] = {"file": f, "path": model(params)["path"], "dirty": False}
+    return {"model": mid}
+
+
 METHODS = {
-    "open": open_model, "create": create, "close": close, "summary": lambda p: model(p) and summary(str(p.get("model"))),
+    "moved": moved, "open": open_model, "create": create, "close": close, "summary": lambda p: model(p) and summary(str(p.get("model"))),
     "tree": tree, "props": props, "set_props": set_props, "set_attr": set_attr, "delete": delete, "copy": copy, "save": save,
     "geometry": geometry, "add_proxy": add_proxy, "placement": placement, "build_ifc": bim_build.build_ifc,
     "georef_read": lambda p: bim_exchange.georef_read(model(p)["file"]), "georef_write": lambda p: bim_exchange.georef_write(model(p), p),

@@ -9,6 +9,7 @@ import ifcopenshell.api.alignment
 import ifcopenshell.api.context
 import ifcopenshell.api.geometry
 import ifcopenshell.api.project
+import ifcopenshell.api.pset
 import ifcopenshell.api.root
 import ifcopenshell.api.style
 import ifcopenshell.api.unit
@@ -93,7 +94,10 @@ def site_ifc(params: dict) -> dict:
     return {"path": out, "bytes": os.path.getsize(out), "schema": "IFC4X3_ADD2", "counts": counts, "alignments": made}
 
 
-SERVICES = ("IfcDuctSegment", "IfcPipeSegment", "IfcUnitaryEquipment", "IfcFan", "IfcPump", "IfcBoiler", "IfcChiller", "IfcAirTerminal", "IfcTank")
+SERVICES = ("IfcDuctSegment", "IfcPipeSegment", "IfcUnitaryEquipment", "IfcFan", "IfcPump", "IfcBoiler", "IfcChiller", "IfcAirTerminal", "IfcTank",
+            "IfcDuctFitting", "IfcPipeFitting", "IfcSpaceHeater", "IfcSanitaryTerminal", "IfcFireSuppressionTerminal", "IfcDistributionChamberElement", "IfcValve", "IfcDamper",
+            "IfcElectricDistributionBoard", "IfcOutlet", "IfcLightFixture", "IfcSwitchingDevice", "IfcElectricAppliance", "IfcElectricMotor", "IfcCableCarrierSegment")
+SYSTEM_TYPES = {"supply": "AIRCONDITIONING", "return": "VENTILATION", "exhaust": "EXHAUST", "heating": "HEATING", "chilled": "CHILLEDWATER", "domestic": "DOMESTICCOLDWATER", "drainage": "DRAINAGE", "sprinkler": "FIREPROTECTION", "electrical": "ELECTRICAL"}
 
 
 def services_ifc(params: dict) -> dict:
@@ -114,6 +118,7 @@ def services_ifc(params: dict) -> dict:
     for s in params.get("systems") or []:
         g = ifcopenshell.api.root.create_entity(f, ifc_class="IfcDistributionSystem", name=str(s["name"])[:60])
         g.GlobalId = bim_build.stable_guid(key, "system:" + s["id"])
+        g.PredefinedType = SYSTEM_TYPES.get(s.get("type"), "NOTDEFINED")
         groups[s["id"]] = g
         members[s["id"]] = []
     placed = []
@@ -128,6 +133,9 @@ def services_ifc(params: dict) -> dict:
         ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4))
         ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
         placed.append(el)
+        for name, values in (it.get("psets") or {}).items():
+            ps = ifcopenshell.api.pset.add_pset(f, product=el, name=str(name))
+            ifcopenshell.api.pset.edit_pset(f, pset=ps, properties=values)
         if it.get("system") in members:
             members[it["system"]].append(el)
         counts[cls] = counts.get(cls, 0) + 1

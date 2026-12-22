@@ -222,7 +222,7 @@ def cobie(doc_id: str, body: PathBody) -> dict:
     _guard(target)
     from app.routers.bim import _author
 
-    return read(doc_id, lambda h, d: data.cobie(h, target, _author()))
+    return read(doc_id, lambda h, d: data.cobie(h, target, _author(), d.drawing))
 
 
 def _bsdd_path() -> str:

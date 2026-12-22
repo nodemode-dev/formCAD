@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW10 v0.79.0 moved copies, map units, more service classes (bim_methods.py, bim_exchange.py, bim_site.py)
+
+`moved` opens a copy of a model with every root placement multiplied by a matrix, for clash checks and import of a model that is linked somewhere else. `georef_read` tells the map unit in metres; without one the project unit counts, as the standard says. `georef_write` with `metres` writes a metre map unit and the matching scale. `services_ifc` takes fittings, fixtures and electrical classes, a type per system and property sets.
+
 ## BW9 v0.79.0 types, axes, zones, grids, and more that comes back (bim_types.py, bim_build.py, bim_native.py)
 
 `build_ifc` takes `types`, `zones` and `grids`. A type becomes an IfcWallType and so on, with its layer set, the common property set and `FormCAD_Type` for sizes that IFC has no field for; its elements share the layer set. The relation is written directly, because `api.type.assign_type` would map representations and add layer usages. Walls carry an Axis representation (an arc for a curved wall), doors and windows a placement at their corner and their overall size, so another reader finds them. All of it is optional: an older engine sends none of it and an older worker ignores it.

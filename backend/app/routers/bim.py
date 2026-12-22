@@ -9,7 +9,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
-from app.bim import federation, store
+from app.bim import federation, links, store
 from app.building import model as bmodel
 from app.building import service as bservice
 from app.bim.federation import FederationError
@@ -166,6 +166,11 @@ def _summary(h: dict, doc) -> dict:
     yrec = rsystems.native_summary(doc)
     if yrec:
         models.append(yrec)
+    from app.routers import electrical as relectrical
+
+    erec = relectrical.native_summary(doc)
+    if erec:
+        models.append(erec)
     from app.routers import structure as rstruct
 
     if rstruct.has_results(doc):
@@ -301,13 +306,17 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
             from app.routers import systems as rsystems
 
             return federation.encode(rsystems.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
+        if mid == "E":
+            from app.routers import electrical as relectrical
+
+            return federation.encode(relectrical.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         if mid == "A":
             from app.routers import structure as rstruct
 
             return federation.encode(rstruct.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
-        arrays = federation.load_npz(cur["mesh"])
+        arrays, _mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
         origin = h["origin"] or federation.ensure_origin(dict(h), arrays)
         return federation.encode(arrays, origin)
 
@@ -339,6 +348,11 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
 
             arrays = rsystems.arrays(doc)
             return {"model": mid, "key": "systems-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        if mid == "E":
+            from app.routers import electrical as relectrical
+
+            arrays = relectrical.arrays(doc)
+            return {"model": mid, "key": "electrical-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         if mid == "A":
             from app.routers import structure as rstruct
 
@@ -346,8 +360,8 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
             return {"model": mid, "key": "analysis-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
-        arrays = federation.load_npz(cur["mesh"])
-        return {"model": mid, "key": cur["mesh_key"], "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        arrays, mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
+        return {"model": mid, "key": cur["mesh_key"] + mark, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
 
     return _read(doc_id, run)
 
@@ -358,7 +372,7 @@ def tree(doc_id: str, mid: str) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "summary": {"counts": bservice.summary(hb)["counts"]}, **bservice.tree(hb)}
-        if mid in ("S", "C", "Y", "A"):
+        if mid in ("S", "C", "Y", "A", "E"):
             return {"model": mid, "summary": {"counts": {}}, "tree": [], "unplaced": [], "unplaced_count": 0}
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
@@ -377,6 +391,11 @@ def props(doc_id: str, mid: str, body: IdsBody) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "elements": [bservice.props(hb, str(i)) for i in body.ids]}
+        if mid in ("Y", "E"):
+            from app.routers import electrical as relectrical
+            from app.routers import systems as rsystems
+
+            return {"model": mid, "elements": [(rsystems if mid == "Y" else relectrical).props(doc, str(i)) for i in body.ids]}
         cur = federation.live(doc.id, store.model(h, mid))
         return {"model": mid, "elements": bim.call("props", {"model": cur["handle"], "ids": body.ids})["elements"]}
 

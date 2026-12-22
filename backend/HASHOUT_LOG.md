@@ -111,6 +111,28 @@ A cut whose depth ends within two millionths of a parallel face of the body ends
 `doc.inside` is the group being edited; it is not saved and not shared.
 
 **Menu commands.** `graphedit.py` and `startfiles.py` hold commands the menus named and nobody had written. `SAVEASVERSION` is the version for DXF and DWG files saved without choosing one.
+## Linked models in place, copy and monitor, COBie, and schedules over links · v0.79.0 (app/bim/links.py, app/routers/biml.py, bim.py, coord.py, authoring.py, app/building/cobie.py, designer.py, data.py)
+
+**Placing.** The project keeps one survey (`h["survey"]` in the BIM header: easting, northing and height in metres of the project origin, and the turn from project north to true north, anticlockwise). A link has a mode: its own origin, by shared coordinates (computed from its map conversion each time, so a new survey moves it), or a place given by hand. The matrix is applied to the mesh when it is sent, and is part of the mesh key. Clash checks and making a link editable need the exact file, so the worker opens a moved copy (`moved`), kept until the file, its edits or the matrix change.
+
+**Copy and monitor.** What was copied is kept per model and GlobalId as it was then. The report compares three things: the link now, the link then, and ours, so "they moved it" and "we moved it" are told apart. Accept changes ours; ignore only takes the new state as known.
+
+**Schedules.** `linked` adds rows of linked files, read in batches of 200 and kept until the file changes. They have ids `model:GlobalId` and cannot be typed in. A schedule on a sheet has no document in its arguments; the sheet routes put it in `designer.DOC`.
+
+**COBie.** `cobie.py` has the columns of COBie 2.4. A zone or system has one row per room or component. A door lists the rooms on both its sides.
+
+## Connected ducts and pipes, routing, and wiring · v0.79.0 (app/systems/network.py, losses.py, bodies.py, route.py, store.py, app/electrical/, app/routers/systems.py, electrical.py)
+
+**Networks are derived, not stored.** Ends within 12 mm join, an end on another run makes a tee, an end inside equipment connects it. Flows start at terminals and are solved by Newton steps on node pressures (friction plus fittings), so trees and loops use one path; in a tree the answer is the sum whatever the losses are. Return, exhaust and drainage run towards the source.
+
+**Fittings** get their id from the runs they join, so a loss coefficient typed for one stays with it. Pipes use the 3-K method, ducts the textbook table for bends and tees, size changes Borda-Carnot and 0.5(1 - A2/A1). They have their own bodies: bends are turned, not mitred, when there is room.
+
+**Waste** adds discharge units, not litres: Q = K sqrt(sum of units), never less than the largest fixture, against Manning (n 0.011) at the chosen filling. `fall` keeps the plan and lifts everything from the outlet up.
+
+**Routes.** A* over a grid whose lines include both ends, on obstacles that are the real bodies cut in slices and grown by half the size plus the clearance, so sloping and round things block only where they are. Walls that carry nothing cost extra instead of blocking. The result is checked again as an exact body.
+
+**Wiring.** Voltage drop is summed along the chain of devices with the load that is left. Without a current table the app sizes on voltage drop and short circuit only and says that current was not checked; it holds no table of its own.
+
 ## Element types, clean joins, any roof, and shapes that are built once · v0.79.0 (app/building/types.py, kinds.py, walls.py, skeleton.py, shapes.py, solids.py, placing.py, zones.py, hlr.py, geometry.py, model.py, rooms.py, drawings.py, export.py, service.py, app/routers/buildingtypes.py, building.py)
 
 **Types.** An element stores the values of its type as well as its id, so everything that reads `thickness` or `width` works as before and old files need nothing. Changing a type renews its elements in one step; if one of them cannot take the value the whole change is refused. A value changed on one element is kept in `own` and stops following; every other value still follows. Connections have a `type` field of their own meaning, so only `M.TYPED` kinds look types up.

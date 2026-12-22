@@ -6,6 +6,7 @@ import numpy as np
 
 import ifcopenshell
 import ifcopenshell.api.georeference
+import ifcopenshell.util.unit
 
 
 def _now():
@@ -24,6 +25,14 @@ def georef_read(f) -> dict:
         out["map_conversion"] = {k: getattr(conv, k, None) for k in ("Eastings", "Northings", "OrthogonalHeight", "XAxisAbscissa", "XAxisOrdinate", "Scale")}
     if crs is not None:
         out["crs"] = {k: getattr(crs, k, None) for k in ("Name", "Description", "GeodeticDatum", "VerticalDatum", "MapProjection", "MapZone")}
+    project = ifcopenshell.util.unit.calculate_unit_scale(f)
+    unit = getattr(crs, "MapUnit", None) if crs is not None else None
+    if unit is not None and unit.is_a("IfcSIUnit"):
+        out["map_unit_m"] = ifcopenshell.util.unit.get_prefix_multiplier(unit.Prefix)
+    elif unit is not None and unit.is_a("IfcConversionBasedUnit"):
+        out["map_unit_m"] = float(unit.ConversionFactor.ValueComponent.wrappedValue)
+    else:
+        out["map_unit_m"] = project
     sites = f.by_type("IfcSite")
     if sites:
         s = sites[0]
@@ -44,6 +53,10 @@ def georef_write(m: dict, params: dict) -> dict:
     if not f.by_type("IfcMapConversion"):
         ifcopenshell.api.georeference.add_georeferencing(f)
     ifcopenshell.api.georeference.edit_georeferencing(f, projected_crs={k: v for k, v in crs.items() if k in allowed_crs}, coordinate_operation={k: float(v) for k, v in conv.items() if k in allowed_conv and v is not None})
+    if params.get("metres"):
+        target = f.by_type("IfcProjectedCRS")[0]
+        target.MapUnit = f.createIfcSIUnit(None, "LENGTHUNIT", None, "METRE")
+        f.by_type("IfcMapConversion")[0].Scale = ifcopenshell.util.unit.calculate_unit_scale(f)
     m["dirty"] = True
     return georef_read(f)
 

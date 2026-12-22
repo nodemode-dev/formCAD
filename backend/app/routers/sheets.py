@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.bim import store as bstore
+from app.building import designer
 from app.building import drawings as D
 from app.building import model as M
 from app.building import sheets as SH
@@ -74,6 +75,7 @@ def edit(doc_id: str, label: str, fn):
                     bstore.ensure(doc.drawing)
                 h = M.header(doc.drawing)
                 S = SH.header(doc.drawing)
+                designer.DOC.set(doc)
                 result = fn(h, S)
                 SH.save(doc.drawing, S)
         except FAILURES as err:
@@ -85,6 +87,7 @@ def read(doc_id: str, fn):
     doc = _doc(doc_id)
     with doc.lock:
         try:
+            designer.DOC.set(doc)
             return fn(M.header(doc.drawing), SH.header(doc.drawing), doc)
         except FAILURES as err:
             _fail(err)
