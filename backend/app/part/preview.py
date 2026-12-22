@@ -20,11 +20,13 @@ def isolated_cache(doc):
     shadow.applied = getattr(real, "applied", None)
     shadow.sides = dict(real.sides)
     shadow.trash = Discard()
+    shadow.posed = dict(getattr(real, "posed", None) or {})
     return real, shadow
 
 
 def free_new(real, shadow):
-    ids = []
+    kept = getattr(real, "posed", None) or {}
+    ids = [got[0] for key, got in shadow.posed.items() if key not in kept]
     for fid, e in shadow.entries.items():
         if real.entries.get(fid) is e:
             continue

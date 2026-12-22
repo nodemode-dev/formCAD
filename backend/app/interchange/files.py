@@ -316,5 +316,9 @@ def save_document(doc, path: str, version: str = "", binary: bool = False) -> Re
     fx = (doc.drawing.foreign or {}).get("dxf", {}) if hasattr(doc.drawing, "foreign") else {}
     if not version and fx.get("acadver"):
         version = dxfcommon.default_version(fx["acadver"])
+    if not version and ext in (".dxf", ".dwg"):
+        from app.sysvars import registry as sv
+
+        version = dxfcommon.parse_version(sv.session_value("SAVEASVERSION"))
     rep = write_any(doc.drawing, target, version, binary)
     return rep

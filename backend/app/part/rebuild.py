@@ -8,7 +8,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
-from app.part import batch, names, profile, registry, store
+from app.part import batch, lanes, names, profile, registry, store
 from app.part.registry import PartError, RefLost
 from app.services import kernel
 from app.solid import work
@@ -154,6 +154,10 @@ def parents_of(rec, known) -> list:
             found.append(ref["id"])
         for tok in FEATURE_ID.findall(ref.get("key") or ""):
             found.append(tok)
+        if ref.get("kind") == "body" and ref.get("id"):
+            found.append(ref["id"])
+    if rec.get("lane") and rec.get("type") != "sketch":
+        found.append(rec["lane"])
     out = []
     for f in found:
         if f != rec["id"] and f in known and f not in out:
@@ -378,11 +382,15 @@ class Rebuilder:
         self.planned = {}
         self.wait = 0
         self.pause = 1
+        self.tips = {}
         self.report = {"rebuilt": [], "reused": [], "errors": [], "ms": 0.0}
 
     def ref_hash(self, rec):
         parts = []
         for slot, ref in flat_refs(rec):
+            if ref.get("kind") == "body":
+                parts.append([slot, "body", ref.get("id") or "", self.tips.get(ref.get("id") or "", (None, ""))[1]])
+                continue
             parts.append([slot, ref.get("kind"), ref.get("key"), ref.get("id")])
             if ref.get("id") and ref["id"] in self.cache.entries:
                 parts.append(self.cache.entries[ref["id"]].hash)
@@ -414,9 +422,8 @@ class Rebuilder:
         active = order
         if t.get("rollback") in order:
             active = order[: order.index(t["rollback"]) + 1]
-        prev = None
-        prev_hash = ""
-        dirty = False
+        tips = self.tips
+        dirty = set()
         states = {}
         for fid in order:
             if fid not in active:
@@ -424,22 +431,26 @@ class Rebuilder:
         for at, fid in enumerate(active):
             rec = recs[fid]
             ft = registry.TYPES.get(rec["type"])
-            if self.start == fid:
-                dirty = True
+            lane = store.lane_of(rec)
+            prev, prev_hash = tips.get(lane, (None, ""))
+            takes = [r.get("id") or "" for _s, r in flat_refs(rec) if r.get("kind") == "body"]
+            if self.start == fid or dirty & set(takes):
+                dirty.add(lane)
             if ft is None:
                 e = self.fail_entry(prev, "The feature type %s is not installed." % rec["type"])
                 self.cache.entries[fid] = e
-                prev = e
+                tips[lane] = (e, prev_hash)
                 states[fid] = ("error", e.message, [], {}, 0.0, "")
                 continue
             ev_t = time.perf_counter()
             try:
                 values = evaluate(d, ft, rec.get("params"))
+                if lane and lane != fid and lane not in tips and not ft.sketch:
+                    raise PartError("The body this feature belongs to is gone.")
             except PartError as err:
                 e = self.fail_entry(prev, str(err))
                 self.swap(fid, e)
-                prev = e
-                prev_hash = "x" + prev_hash
+                tips[lane] = (e, "x" + prev_hash)
                 states[fid] = ("error", e.message, [], {}, 0.0, "")
                 continue
             if rec.get("suppressed"):
@@ -448,14 +459,14 @@ class Rebuilder:
                 e.hash = self.feature_hash(rec, values, prev_hash)
                 self.copy_through(e, prev)
                 self.swap(fid, e)
-                prev, prev_hash = e, e.hash
+                tips[lane] = (e, e.hash)
                 states[fid] = ("suppressed", "", [], {}, 0.0, e.hash)
                 continue
             hsh = self.feature_hash(rec, values, prev_hash)
             old = self.cache.entries.get(fid)
             if ft.sketch:
                 e = self.build_sketch(rec, ft, values, prev, hsh)
-            elif old is not None and old.hash == hsh and not self.force and not dirty and not old.error:
+            elif old is not None and old.hash == hsh and not self.force and lane not in dirty and not old.error:
                 e = old
                 self.report["reused"].append(fid)
             else:
@@ -463,16 +474,21 @@ class Rebuilder:
             if e is not old:
                 self.swap(fid, e)
             if fid in self.report["rebuilt"] and not ft.sketch:
-                dirty = True
-            prev, prev_hash = e, e.hash if e.hash else prev_hash
+                dirty.add(lane)
+            tips[lane] = (e, e.hash if e.hash else prev_hash)
             status = "error" if e.error else ("warning" if e.warnings else "ok")
             states[fid] = (status, e.message, e.warnings, e.failed, e.ms, e.hash)
             if e.error:
                 self.report["errors"].append(fid)
+            elif takes and not values.get("keep_tools"):
+                for used in takes:
+                    if used != lane:
+                        tips.pop(used, None)
         for fid in list(self.cache.entries):
             if fid not in recs:
                 drop_entry(self.cache, fid)
-        self.finish(t, recs, order, active, prev, prev_hash, states)
+        last, last_hash = tips.get("", (None, ""))
+        self.finish(t, recs, order, active, last, last_hash, states)
         release(self.cache)
         self.report["ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return self.report
@@ -583,7 +599,7 @@ class Rebuilder:
                 raise PartError("%s needs a body; add a base feature before it." % ft.label)
             if step.base is not None:
                 params.setdefault("id", step.base)
-            res = {"passthrough": True} if call.get("passthrough") else kcall(call["method"], params)
+            res = {"passthrough": True} if call.get("passthrough") else call["run"](step) if call.get("run") else kcall(call["method"], params)
             if res.get("ok") is False:
                 msg = res.get("message") or "The kernel could not build this feature."
                 failed = res.get("failed") or {}
@@ -660,7 +676,7 @@ class Rebuilder:
             got = kcall("feat_signatures", {"id": nid, tag: list(idx)}, work.SHORT)
             return {int(k): v for k, v in (got.get(tag) or {}).items()}
 
-        fk, ek = names.name_result(fid, res, step.base, step.base_faces, step.base_edges, adjacency, sig_fetch)
+        fk, ek = names.name_result(fid, res, step.base, step.base_faces, step.base_edges, adjacency, sig_fetch, None, getattr(step, "joined", None))
         e = Entry()
         e.hash = hsh
         e.wid = nid
@@ -698,8 +714,10 @@ class Rebuilder:
 
     def finish(self, t, recs, order, active, last, last_hash, states):
         d = self.d
-        self.fitting = self.settle and last is not None and t["built"] == last_hash
-        t["built"] = last_hash if last is not None else ""
+        if any(self.tips):
+            last_hash = hashlib.sha1(json.dumps(sorted((k, h) for k, (_e, h) in self.tips.items())).encode()).hexdigest()[:20]
+        self.fitting = self.settle and bool(self.tips) and t["built"] == last_hash
+        t["built"] = last_hash if self.tips else ""
         for fid in order:
             rec = recs[fid]
             status, message, warnings, failed, ms, hsh = states.get(fid, ("stale", "", [], {}, 0.0, ""))
@@ -711,6 +729,7 @@ class Rebuilder:
                 store.put(d, q)
         self.apply_body(t, last)
         self.apply_sides(t, recs, active)
+        lanes.apply(self, t, recs)
         if t != store.tree(d):
             store.save_tree(d, t)
 
@@ -723,6 +742,8 @@ class Rebuilder:
                 continue
             for x in e.extras:
                 wanted["%s:%d" % (fid, x["piece"])] = (fid, x)
+        for key in lanes.taken_sides(recs, active):
+            wanted.pop(key, None)
         held = dict(t.get("sides") or {})
         base_body = d.get(int(t.get("body") or 0)) if t.get("body") else None
         base = (base_body.name if base_body is not None else "") or getattr(self.doc, "name", "") or "Part"

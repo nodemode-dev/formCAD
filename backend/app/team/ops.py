@@ -427,9 +427,9 @@ def derived(d, atom: tuple) -> bool:
     if type(tree) is not dict:
         return False
     if atom[0] == "h":
-        return atom[1] == "PARTTREE" and len(atom) > 2 and atom[2] in ("names", "built", "body", "sides")
+        return atom[1] == "PARTTREE" and len(atom) > 2 and atom[2] in ("names", "built", "body", "sides", "lanes", "looks")
     if atom[0] == "e":
-        return atom[1] == tree.get("body") or atom[1] in (tree.get("sides") or {}).values()
+        return atom[1] == tree.get("body") or atom[1] in (tree.get("sides") or {}).values() or atom[1] in (tree.get("lanes") or {}).values()
     return False
 
 

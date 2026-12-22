@@ -28,6 +28,13 @@ def follow(doc, tx) -> None:
     if not store.has_part(d):
         return
     keys = list(tx.before)
+    made = set((store.tree(d).get("lanes") or {}).values())
+    lost = [k[1] for k in keys if k[0] == "e" and k[1] in made and k[1] not in d.ents]
+    if lost:
+        from app.part import direct
+
+        direct.erased(doc, lost)
+        return
     handles = watched_handles(d)
     hit = any((k[0] == "e" and k[1] in handles) or (k[0] == "t" and k[1] in WATCHED_TABLES) for k in keys)
     if not hit:

@@ -52,6 +52,10 @@ def ordered(d, t=None) -> list:
     return [recs[f] for f in t["order"] if f in recs]
 
 
+def lane_of(rec) -> str:
+    return str((rec or {}).get("lane") or "")
+
+
 def new_id(t: dict) -> str:
     fid = "F%d" % t["next"]
     t["next"] += 1

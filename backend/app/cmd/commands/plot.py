@@ -258,7 +258,7 @@ def svgout_exec(ctx, args):
     return pack(res)
 
 
-@command("publish", group="output", label="Publish", description="Plot several layouts into one PDF file; sheets that name a file take their layout from that drawing, so one job can publish a set of drawings.", menu="File > Publish...", undoable=False, repeatable=False)
+@command("publish", aliases=("sheetbooks",), group="output", label="Publish", description="Plot several layouts into one PDF file; sheets that name a file take their layout from that drawing, so one job can publish a set of drawings.", menu="File > Publish...", undoable=False, repeatable=False)
 def publish(ctx):
     names = ["Model"] + L.names(ctx.d)
     for n in names:
@@ -291,7 +291,7 @@ def publish_exec(ctx, args):
     return pack(res)
 
 
-@command("preview", aliases=("pre",), group="output", label="Plot Preview", description="Render the plot of the current layout as a preview image.", menu="File > Plot Preview", undoable=False, repeatable=False)
+@command("preview", aliases=("pre", "plotpreview"), group="output", label="Plot Preview", description="Render the plot of the current layout as a preview image.", menu="File > Plot Preview", undoable=False, repeatable=False)
 def preview(ctx):
     name = current_name(ctx)
     try:

@@ -58,10 +58,17 @@ def cage_bases(drawing) -> set:
     return out
 
 
+def feature_bases(drawing) -> set:
+    tbl = drawing.tables.get("features")
+    if tbl is None:
+        return set()
+    return {str(r["params"]["blob"]) for r in tbl.values() if r.get("type") == "base_body" and (r.get("params") or {}).get("blob")}
+
+
 def container_entries(drawing) -> list:
     if not drawing.blobs:
         return []
-    live = {e.blob for e in bodies(drawing)} | kept_copies(drawing) | cage_bases(drawing)
+    live = {e.blob for e in bodies(drawing)} | kept_copies(drawing) | cage_bases(drawing) | feature_bases(drawing)
     from app.sim import records as sim_records
 
     live |= sim_records.blobs_in_use(drawing)

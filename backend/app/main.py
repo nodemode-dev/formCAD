@@ -69,6 +69,7 @@ ROUTERS = [
     ("app.routers.steel", "/api"),
     ("app.routers.site", "/api"),
     ("app.routers.concept", "/api"),
+    ("app.routers.direct", "/api/docs"),
     ("app.routers.live", "/api"),
     ("app.routers.knowledge", "/api"),
     ("app.routers.perform", "/api"),

@@ -283,8 +283,11 @@ def gather(rb, at, active, recs):
     from app.part import rebuild
 
     tools, profiles, segs = [], {}, 0
+    lane = recs[active[at]].get("lane") or ""
     for fid in active[at:]:
         rec = recs[fid]
+        if (rec.get("lane") or "") != lane:
+            break
         ft = TYPES.get(rec["type"])
         if ft is None or rec.get("suppressed") or ft.type not in ("sketch", "extrude_cut") or len(tools) >= MAX_TOOLS:
             break

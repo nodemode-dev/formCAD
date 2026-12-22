@@ -282,7 +282,7 @@ class Coedit:
             if op[0] == "t" and op[1] == "features" and op[3][0] == "{" and "state" in op[3][1]:
                 op = [op[0], op[1], op[2], ["{", {k: v for k, v in op[3][1].items() if k != "state"}]]
             if op[0] == "h" and op[1] == "PARTTREE" and op[2][0] == "{":
-                op = [op[0], op[1], ["{", {k: v for k, v in op[2][1].items() if k not in ("names", "built", "body", "sides")}]]
+                op = [op[0], op[1], ["{", {k: v for k, v in op[2][1].items() if k not in ("names", "built", "body", "sides", "lanes", "looks")}]]
             out.append(op)
         return out
 

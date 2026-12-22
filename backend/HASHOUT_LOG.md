@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Many bodies in one feature tree, push and pull, components · v0.76.0 (app/part/lanes.py, components.py, direct.py, regions.py, carry.py, features_direct.py, rebuild.py, tree.py, names.py, preview.py, hook.py, app/routers/direct.py, app/cmd/commands/direct.py, viewset.py, graphedit.py, startfiles.py, app/bodies/multibody.py, app/gumball/ops.py, app/concept/store.py, figures.py)
+
+**Lanes.** A part had one chain of features and one body. A feature record now may carry `lane`: the id of the feature that started its body, or nothing for the main body. The rebuild keeps the last result of every lane (`Rebuilder.tips`), so a change in one lane leaves the others alone, and hashes and the dirty mark are kept per lane. `t["lanes"]` holds the drawing's body for each place, `t["looks"]` the name, colour and material of a body that is not shown at the moment. A reference to a face or edge finds its lane by its key, so every existing feature works on any body without knowing about lanes. A sketch on a face belongs to the lane of that face; a sketch on a plane belongs to none.
+
+- `join_bodies` takes the tip of other lanes and uses them up; its references are of kind `body`. `combine_body` with drawing handles stays for bodies outside the tree.
+- `base_body` starts a lane from a stored shape or from a piece or copy another feature made. `lanes.adopt` calls it the first time someone works on a body that is not in the tree (an imported STEP solid, a box from a command). The body keeps its handle, its face numbers and its look. `blobs.feature_bases` keeps the stored shape in the file.
+- Erasing a body of a lane in the drawing removes the lane's features (`hook.follow`).
+
+**Push and pull** is `feat_thicken` on the face, which is an exact prism for a flat face and an exact ring for a cylinder, with the history the names need. No kernel change was needed. A second pull on the face the last feature made changes that feature; pulling the end of the last extrude changes its depth; pulling a rounded edge changes the fillet's radius. Sides that follow (`offsetface`) cannot be had from one kernel call: inwards the body is split at the new height and the pieces that do not hold the face are kept; outwards the new outline is computed from the planes beside the face and lofted, or a cone's angle is measured and carried on. Moving the faces of a hole or boss heals the body without them, takes the difference in both directions as solids, moves those, and puts them back. `compose` joins the histories of the steps so names survive.
+
+**Drawing on faces.** Shapes go into an ordinary sketch on the face or plane. `regions.find` runs the drawing's own planar graph over the shapes and the outline of the face, so a line across a face gives two areas. Pulling an area makes a sketch of its outline when the drawn sketch holds more than that one area; lines that bound nothing else afterwards are removed.
+
+**Components** live in the header `COMPONENTS` (ids from `id_base`): definitions name lanes and placed children, placements are rigid 3 by 4 matrices. The bodies in the drawing are copies the kernel moves. Copies carry the same face numbers as the original, so a face picked on any copy resolves to the one feature tree, and points are turned back by the copy's matrix. `keep_handles` matches old and new places by lane and position, so grouping does not change what is selected. Make unique copies the features and sketches with new ids (`swap_ids`). The main body becomes a lane when it joins a component (`demote`).
+
+`doc.inside` is the group being edited; it is not saved and not shared.
+
+**Menu commands.** `graphedit.py` and `startfiles.py` hold commands the menus named and nobody had written. `SAVEASVERSION` is the version for DXF and DWG files saved without choosing one.
+
 ## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)
 
 `foreign.EXT` is the one list; the file browser's kinds are taken from it. `whatis` drops the formats that open now, and a Parasolid, SAB or SketchUp file with a wrong ending is told which ending to use. The agent tools for opening and exporting name the new types.

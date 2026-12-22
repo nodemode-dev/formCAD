@@ -64,12 +64,33 @@ def add_part_feature(doc, type_name, params, label):
         raise BodyError(str(err))
 
 
+def in_tree(name, d, bodies, *args):
+    from app.doc.service import service
+    from app.part import store
+    from app.part.registry import PartError
+
+    if not store.has_part(d) or not store.tree(d).get("lanes"):
+        return [], bodies
+    doc = next((x for x in list(service.docs.values()) if x.drawing is d), None)
+    if doc is None:
+        return [], bodies
+    from app.part import direct
+
+    try:
+        return getattr(direct, name)(doc, bodies, *args)
+    except PartError as err:
+        raise BodyError(str(err))
+
+
 def combine(d, op, handles, keep_tools=False, fuzzy=None, force=False, retry=True) -> dict:
     if op not in OPS:
         raise BodyError("Choose add, subtract or common.")
     bodies = unique_bodies(d, handles)
     if len(bodies) < 2:
         raise BodyError("Combine needs at least two different bodies.")
+    joined, _rest = in_tree("join_owned", d, bodies, op, bool(keep_tools), bool(force))
+    if joined:
+        return joined
     doc, owned = part_owner(d, bodies)
     if owned:
         if doc is None or bodies[0].handle != owned:
@@ -143,6 +164,9 @@ def split(d, handle, planes=None, tools=None, keep_tools=True, fuzzy=None, force
         raise BodyError("A body cannot split itself.")
     if not specs and not tool_bodies:
         raise BodyError("Give a cutting plane or a surface body to split with.")
+    cut, _rest = in_tree("split_owned", d, [body], planes or [], tool_bodies, bool(force))
+    if cut:
+        return cut
     doc, owned = part_owner(d, [body] + tool_bodies)
     if owned:
         if body.handle != owned:
@@ -220,7 +244,7 @@ def move(d, handles, params) -> dict:
     if not bodies:
         raise BodyError("Give the bodies to move.")
     scaled(d, params, 1)
-    moved = []
+    moved, bodies = in_tree("move_owned", d, bodies, params)
     doc, owned = part_owner(d, bodies)
     if owned:
         raw = {k: params.get(k) for k in ("translate", "rotate") if params.get(k) is not None}
@@ -249,7 +273,8 @@ def copy_bodies(d, handles, params, count=1) -> dict:
         raise BodyError("The number of copies must be a whole number.")
     if not 1 <= count <= MAX_COPIES:
         raise BodyError("Make between 1 and %d copies." % MAX_COPIES)
-    made = []
+    scaled(d, params, 1)
+    made, bodies = in_tree("copy_owned", d, bodies, params, count)
     doc, owned = part_owner(d, bodies)
     if owned:
         scaled(d, params, 1)

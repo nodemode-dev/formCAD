@@ -3,7 +3,7 @@ from app.part import profile
 from app.part.registry import FeatureType, Param, PartError, RefLost, RefSlot, register
 from app.solid import dressup, planes
 
-PLANE_CHOICES = ["XY", "XZ", "YZ", "face", "source"]
+PLANE_CHOICES = ["XY", "XZ", "YZ", "face", "source", "free"]
 PLANE_KIND = 0
 MAX_DEPTH_MM = 1.0e6
 
@@ -48,6 +48,12 @@ def sketch_frame(step):
     if mode == "source":
         fr = step.plane("plane")
         return frame_of(fr["origin"], fr["z"], fr["x"])
+    if mode == "free":
+        n, x = step.p("normal"), step.p("xdir")
+        o = step.p("origin") or [0.0, 0.0, 0.0]
+        if not n or not x:
+            raise PartError("The drawing plane has no direction.")
+        return frame_of([float(v) * step.mm for v in o], [float(v) for v in n], [float(v) for v in x])
     raise PartError("Unknown sketch plane %s." % mode)
 
 
@@ -164,6 +170,7 @@ register(FeatureType("sketch", "Sketch", group="sketch", needs_body=False, sketc
     Param("offset", "length", 0.0, label="Offset"),
     Param("origin", "vector", None, label="Origin on face"),
     Param("xdir", "vector", None, label="X direction on face"),
+    Param("normal", "vector", None, label="Direction of a free plane"),
 ], refs=[RefSlot("face", "face", required=False, label="Face"), RefSlot("plane", "plane", required=False, label="Plane")]))
 
 EXTRUDE_PARAMS = [

@@ -122,9 +122,15 @@ def worker_params(aff, s: float) -> dict:
 def transform_solid(doc, body, aff, copy_flag: bool):
     d = doc.drawing
     s = work.mm(d)
-    owned = multibody.part_owner(d, [body])[1]
-    if owned and aff.kind == "scale":
-        raise OpError("The body of a part with a feature tree cannot be scaled here; copy it first.")
+    if aff.kind == "scale" and not copy_flag:
+        from app.part import direct, lanes
+        from app.part.registry import PartError
+
+        if lanes.path_of(d, body.handle) is not None:
+            try:
+                return direct.scale_body(doc, body.handle, aff)
+            except PartError as err:
+                raise OpError(str(err))
     try:
         if aff.kind in ("move", "rotate"):
             params = solid_params(aff, s)
