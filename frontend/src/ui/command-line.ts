@@ -1,7 +1,8 @@
 import { api, ApiError, type CommandLineState, type CommandMeta } from '../io/api';
 import { anyDialogOpen } from './dialogs';
 import { interceptCommand } from './dialogs/intercept';
-import { el, patchList, q, setClass, setHidden, setText, store, stored } from './dom';
+import { el, patchList, q, setClass, setHidden, setText, setTitle, store, stored } from './dom';
+import { message, onMessages, optionMeaning, promptText, t } from './i18n';
 import { icon } from './icons';
 import { barFloor, flagMore, menuCap, menuKeys, moreHint, placeAt } from './menu';
 import { sysvars } from './sysvar-store';
@@ -13,6 +14,7 @@ const RECALL_MAX = 200;
 const RECENT_MAX = 8;
 const SUGGEST_MAX = 8;
 const KEYWORD_SLOTS = 16;
+const MEANINGS_MAX = 5;
 const LINE_CHOICES = [0, 1, 3, 5, 8, 12];
 const RECALL_KEY = 'formCAD.cmdRecall';
 
@@ -176,6 +178,7 @@ export class CommandLine {
     }, true);
     window.addEventListener('resize', () => { this.closeMenu(); this.placePop(); this.hideSuggestions(); });
     window.addEventListener('keydown', (e) => this.route(e));
+    onMessages(() => this.render());
     deps.onActiveDoc(() => this.switchDoc());
     this.switchDoc();
   }
@@ -285,7 +288,7 @@ export class CommandLine {
     const s = this.state, has = !!this.docId;
     setText(this.name, s.active ? (s.command ?? '').toUpperCase() : '');
     setHidden(this.name, !s.active || !s.command);
-    const text = has ? s.prompt : 'No drawing open';
+    const text = has ? promptText(s.prompt) : t('No drawing open');
     this.emitHint(has && s.active ? s.prompt : '');
     const open = text.indexOf('['), close = open >= 0 ? text.indexOf(']', open) : -1;
     const withOptions = s.options.length > 0 && open >= 0 && close > open;
@@ -295,16 +298,22 @@ export class CommandLine {
     this.kwSlots.forEach((b, i) => {
       const o = withOptions ? s.options[i] : undefined;
       setHidden(b, !o);
-      if (o) { b.dataset.key = o.key; setText(b, o.label); }
+      if (o) {
+        b.dataset.key = o.key;
+        setText(b, o.label);
+        const means = optionMeaning(o.label);
+        setTitle(b, means);
+        if (means && s.options.length <= MEANINGS_MAX) b.dataset.means = means; else delete b.dataset.means;
+      }
     });
-    const placeholder = !has ? 'Open a drawing to use the command line' : s.active ? '' : 'Type a command';
+    const placeholder = !has ? t('Open a drawing to use the command line') : s.active ? '' : t('Type a command');
     if (this.input.placeholder !== placeholder) this.input.placeholder = placeholder;
     const lines = this.deps.lines();
     const shown = this.visibleHistory().slice(Math.max(0, this.visibleHistory().length - lines));
     patchList(this.history, shown, {
       key: (l) => l.key,
-      create: (l) => { const n = el('<div class="cv-cmd-line"></div>'); setText(n, l.text); return n; },
-      update: (n, l) => setText(n, l.text),
+      create: (l) => { const n = el('<div class="cv-cmd-line"></div>'); setText(n, promptText(l.text)); return n; },
+      update: (n, l) => setText(n, promptText(l.text)),
     });
     setHidden(this.history, lines === 0);
     this.renderPop();
@@ -330,8 +339,8 @@ export class CommandLine {
     const near = this.popBody.scrollHeight - this.popBody.scrollTop - this.popBody.clientHeight < LINE_H * 2;
     patchList(this.popBody, this.visibleHistory(), {
       key: (l) => l.key,
-      create: (l) => { const n = el('<div class="cv-cmd-line"></div>'); setText(n, l.text); return n; },
-      update: (n, l) => setText(n, l.text),
+      create: (l) => { const n = el('<div class="cv-cmd-line"></div>'); setText(n, promptText(l.text)); return n; },
+      update: (n, l) => setText(n, promptText(l.text)),
     });
     if (near) this.popBody.scrollTop = this.popBody.scrollHeight;
   }
@@ -565,7 +574,7 @@ export class CommandLine {
       setClass(row, 'is-selected', i === 0);
       if (s) {
         setText(q(row, '.cv-cmd-ac-text'), s.text);
-        setText(q(row, '.cv-cmd-ac-label'), s.label);
+        setText(q(row, '.cv-cmd-ac-label'), message(s.label));
       }
     });
     setHidden(this.ac, false);

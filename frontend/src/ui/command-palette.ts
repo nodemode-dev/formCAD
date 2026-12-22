@@ -3,7 +3,7 @@ import type { Commands } from './commands';
 import { Dialog } from './dialogs';
 import { el, q, setClass, setHidden, setHtml, setText, setTitle, store, stored } from './dom';
 import { icon } from './icons';
-import { t } from './i18n';
+import { message, t } from './i18n';
 
 export function fuzzyScore(query: string, text: string): number | null {
   const needle = Array.from(query.toLowerCase()), raw = Array.from(text), hay = raw.map((c) => c.toLowerCase()), m = needle.length, n = hay.length;
@@ -148,8 +148,8 @@ export class CommandPalette extends Dialog {
     }
     for (const m of this.deps.engineCommands()) {
       if (m.name.includes('.') || known.has(m.name)) continue;
-      const label = m.label || titleCase(m.name);
-      const names = [m.name, ...m.aliases];
+      const english = m.label || titleCase(m.name), label = message(english);
+      const names = [m.name, ...m.aliases, ...(label === english ? [] : [english])];
       const score = Math.max(...[fuzzyScore(query, label), ...names.map((n) => fuzzyScore(query, n))].map((s) => s ?? -Infinity));
       if (!Number.isFinite(score)) continue;
       const key = `engine:${m.name}`;
@@ -159,7 +159,7 @@ export class CommandPalette extends Dialog {
         meta: ['Command', m.name.toUpperCase(), m.aliases.length ? m.aliases.map((a) => a.toUpperCase()).join(', ') : ''].filter(Boolean).join(' · '),
         icon: 'cmdline',
         enabled: true,
-        why: m.description,
+        why: message(m.description),
         score: score - 1 + first(key),
         on: false,
         run: () => this.deps.runEngine(m.name),

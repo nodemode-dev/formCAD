@@ -1,0 +1,57 @@
+Cmd
+Dn
+Esc
+fx
+Refusal
+Error
+AbortedRender
+SceneFormatError
+ag-msg is-bad
+v3-level-{1}
+body-{1}
+decal-{1}
+decal{1}
+F.Cu
+B.Cu
+Tool "{1}" is already registered
+AaBbCc 123
+FormCAD render done
+Arial
+Verdana
+Georgia
+Calibri
+Graphite
+Dusk
+Fjord
+Aurora
+Cocoa
+{1}-flat{2}.dxf
+GeoJSON
+GeoTIFF
+LandXML 1.2
+gbXML 7.03
+SHA-256 {1}
+{1}: *Active
+Re
+Pa
+Hz
+Xt
+Xc
+Yt
+Yc
+Id
+fx
+{1}: mean {2}, max {3}
+{1} nu_xy {2} · {3} {4}
+Ra 3.2
+Pa s
+BCF 3.0
+BCF 2.1
+ARCH D
+ANSI D
+EN 1993-1-1
+Times New Roman
+Courier New
+DejaVu Sans
+Open 30
+{1} {2} in {3} {4}.

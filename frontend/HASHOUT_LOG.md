@@ -2,6 +2,20 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Engine messages in other languages · v0.82.0 (ui/i18n.ts, ui/i18n/match.ts, books.ts, messages/*.ts, ui/command-line.ts, command-palette.ts, output/notes.ts, canvas/interact/controller.ts, styles/cmdline.css)
+
+**The engine keeps sending English.** Agents, scripts, logs and tests read it. The page translates what it shows. `messages/<group>.ts` lists the English texts under a key made from the text itself, so a new text moves no other row and a changed text drops its old translation. `messages/<lang>/<group>.ts` holds the translations. Without such a folder nothing of this is loaded; `fr-CA` and `es-MX` fall back to their parent.
+
+**Matching** (`Book`). Whole texts by a map. A text with inserted values is cut at its marks, and stands in the index under the rarest whole word it has, so a message is compared with a few candidates and no regular expression is made from a text. Measured with all lists on 3,292 messages caught from the engine tests: 17 microseconds each, 2,852 known (the rest are mostly tables of variables). Inserted values stay as they are.
+
+**What belongs to a person is not touched.** Texts on the page (`t`, the page translator) match a pattern only when it has two whole words and ten letters; short ones such as "Body {1}" and single option words count only where the engine alone speaks (command line, notices, the hint). Several sentences on the page need all of them known. Rows of names keep texts under four words, places that hold only names are in `SKIP`, and a choice that is its own value or a table cell takes short texts from the older tables only. Layer names and layer descriptions were translated in the layer manager before; they are not now.
+
+**Prompts.** `Book.prompt` reads 'message or [Options] <default>: typed' and translates the message alone. The button still sends the English word; its meaning stands beside it with up to five options and in its title always. `Copy History` copies the English.
+
+**When.** Interface texts, options and prompts load with the language before the app starts; refusals and reports follow when the page is idle, 1,000 rows at a time. With full-size stand-in tables the app stood after 850 to 960 ms, in French without them 750 to 1,050 ms.
+
+No translation of these lists is in the tree yet.
+
 ## Models open in 3D · v0.82.0 (part/register.ts, part/api.ts)
 
 `autoEnter` asked for a closed solid or a feature, so a file of meshes or open sheet bodies (JT, SketchUp) opened on an empty flat view. It now also starts in 3D when the engine says that model space holds only bodies. A drawing with anything flat in it still opens flat.

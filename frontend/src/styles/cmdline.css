@@ -15,6 +15,7 @@
 .cv-cmd-kw { display: inline-flex; flex: none; align-items: center; color: var(--text-muted); }
 .cv-cmd-opts { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-1); }
 .cv-cmd-kw-btn { position: relative; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-ink); font: inherit; cursor: pointer; }
+.cv-cmd-kw-btn[data-means]::after { content: attr(data-means); margin-inline-start: var(--space-1); color: var(--text-muted); }
 .cv-cmd-kw-btn:hover { background: var(--accent-soft); }
 .cv-cmd-kw-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 .cv-cmd-kw-btn + .cv-cmd-kw-btn::before { content: '/'; position: absolute; left: calc(-1 * var(--space-2) - 2px); color: var(--text-muted); pointer-events: none; }

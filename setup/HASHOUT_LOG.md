@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Lists of texts to translate · v0.82.0 (messages.py, ui_texts.mjs, ui_texts_left_out.txt, tests/test_messages.py)
+
+`messages.py build` reads `backend/app` with Python's `ast` and writes the lists in `frontend/src/ui/i18n/messages/`: options, prompts (with command names, labels and descriptions), common (refusals and notes a person is likely to meet, chosen by the files in `COMMON`) and rest. It follows a text through helper functions to the prompt or the exception, opens choices such as "" or "es" into one text each, and turns every other inserted value into {1}, {2}. `unread` names the places it cannot read (64, mostly errors passed on from another place). **After any change to a message in the engine run `build` and commit the lists**; `check` fails otherwise, and `tests/test_messages.py` runs it in CI (about 30 seconds).
+
+`ui_texts.mjs` lists the English texts of the interface without a key, with the parser that comes with Vite. `messages.py add-ui FILE` adds its output (`plain`) to the list `ui`. What is no text for people stands in `ui_texts_left_out.txt`. This one is not run in CI.
+
+`out FOLDER` writes `number|English` for the translators, `take FOLDER ENGLISH_FOLDER` turns `<file>.<lang>.txt` into tables. Numbers hold only for the English files they came from, so keep those until the translation is back. A row is left out when its placeholders or its words in square brackets differ from the English, or when it has an em dash.
+
+The messages of the kernel, mesher and BIM workers are not in the lists.
+
 ## Worker releases · v0.82.0 (../release/, freeze_bim, freeze_bim.bat, build_web.py, tests/test_release_tools.py)
 
 **A second release of a worker could not be put together.** Each build job starts from the record in the tree. After 8.0.1 that record lists all four platforms, `update_record.py` replaced one of them, and `merge_records.py` then stopped with "appears twice". A record of another release number now starts empty; the pins of the upstream sources stay.
