@@ -72,6 +72,11 @@ def _fail(err):
     raise HTTPException(400, str(err))
 
 
+class Nothing(Exception):
+    def __init__(self, result):
+        self.result = result
+
+
 def edit(doc_id: str, label: str, fn):
     doc = _doc(doc_id)
     with doc.lock:
@@ -84,6 +89,8 @@ def edit(doc_id: str, label: str, fn):
                 h = M.ensure(doc.drawing)
                 result = fn(h, doc)
                 M.save(doc.drawing, h)
+        except Nothing as none:
+            result = none.result
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
         return {"rev": doc.rev, "result": result}

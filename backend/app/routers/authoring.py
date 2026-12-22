@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.building import authoring as A
-from app.routers.building import edit
+from app.routers.building import Nothing, edit
 
 router = APIRouter(tags=["building"])
 
@@ -54,7 +54,14 @@ def insert_storey(doc_id: str, body: Body) -> dict:
 @router.post("/docs/{doc_id}/building/copy-to-storeys")
 def copy_to_storeys(doc_id: str, body: Body) -> dict:
     v = _v(body)
-    return edit(doc_id, "BCOPY", lambda h, d: A.copy_to_storeys(h, list(v.get("elements") or []), list(v.get("storeys") or []), str(v.get("from") or "")))
+
+    def run(h, d):
+        out = A.copy_to_storeys(h, list(v.get("elements") or []), list(v.get("storeys") or []), str(v.get("from") or ""))
+        if not out["made"]:
+            raise Nothing(out)
+        return out
+
+    return edit(doc_id, "BCOPY", run)
 
 
 @router.post("/docs/{doc_id}/bim/models/{mid}/to-building")

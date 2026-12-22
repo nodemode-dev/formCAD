@@ -51,7 +51,7 @@ def norm(St: dict, v: dict, out: dict) -> dict:
         c = St["corridors"].get(cid)
         if c is None:
             raise SiteError("Make a corridor first." if not cid else "No corridor %s." % cid)
-        out.update(corridor=cid, stations=[float(s) for s in v.get("stations") or []][:200], columns=max(1, int(num("columns", 2))), vexag=num("vexag", 1.0), cell=[float(x) for x in v.get("cell") or []])
+        out.update(corridor=cid, stations=[float(s) for s in v.get("stations") or []][:200], columns=max(1, int(num("columns", 2))), vexag=num("vexag", 1.0), cell=[float(x) for x in v.get("cell") or []], every=num("every", 0.0))
         out["name"] = out["name"] or "Cross sections"
     else:
         k = str(v.get("table") or "parcels")
@@ -658,7 +658,7 @@ def stretch(h: dict, S: dict, St: dict, aid: str) -> None:
             return
 
 
-def across(h: dict, S: dict, St: dict, raw: dict) -> dict:
+def _pages(St: dict, raw: dict) -> dict:
     from app.building import sheets as SH
     from app.site.corridor import sections_of
 
@@ -682,23 +682,63 @@ def across(h: dict, S: dict, St: dict, raw: dict) -> dict:
     nc, nr = int(W * scale // cw), int(H * scale // ch)
     if nc < 1 or nr < 1:
         raise SiteError("A cross section does not fit on %s at 1:%d; use a larger sheet or a smaller scale." % (paper["name"].split(" (")[0], scale))
-    tag = "across:" + cid
-    _drop(S, tag)
     per = nc * nr
     pages = [rows[i:i + per] for i in range(0, len(rows), per)]
     if len(pages) > 60:
         raise SiteError("That makes %d sheets; space the sections further apart." % len(pages))
-    al = St["alignments"].get(c["alignment"], {"name": cid})
+    views = [{"type": "sitesections", "corridor": cid, "stations": [r["sta"] for r in pg], "columns": min(nc, math.ceil(len(pg) / min(nr, max(math.ceil(len(pg) / nc), 1)))), "vexag": vx, "cell": [cw, ch], "every": every, "scale": scale} for pg in pages]
+    return {"corridor": cid, "alignment": c["alignment"], "views": views, "paper": paper["name"], "area": area, "scale": scale, "sections": len(rows)}
+
+
+def across(h: dict, S: dict, St: dict, raw: dict) -> dict:
+    from app.building import sheets as SH
+
+    plan = _pages(St, raw)
+    cid, area, tag = plan["corridor"], plan["area"], "across:" + plan["corridor"]
+    _drop(S, tag)
+    al = St["alignments"].get(plan["alignment"], {"name": cid})
     made = []
-    for i, pg in enumerate(pages):
-        tall = min(nr, max(math.ceil(len(pg) / nc), 1))
-        s = SH.add_sheet(S, {"paper": paper["name"], "number": _number(S, int(str(raw.get("first") or 301)) + i), "name": "%s cross sections %d of %d" % (al["name"], i + 1, len(pages))})
+    for i, one in enumerate(plan["views"]):
+        s = SH.add_sheet(S, {"paper": plan["paper"], "number": _number(S, int(str(raw.get("first") or 301)) + i), "name": "%s cross sections %d of %d" % (al["name"], i + 1, len(plan["views"]))})
         s["set"] = tag
-        v = SH.add_view(h, S, {"type": "sitesections", "corridor": cid, "stations": [r["sta"] for r in pg], "columns": min(nc, math.ceil(len(pg) / tall)), "vexag": vx, "cell": [cw, ch], "scale": scale, "set": tag, "name": "Cross sections"})
-        _, _, high = SH._paper_box(SH.view_prims(h, S, v), scale)
+        v = SH.add_view(h, S, {**one, "set": tag, "name": "Cross sections"})
+        _, _, high = SH._paper_box(SH.view_prims(h, S, v), plan["scale"])
         SH.place(S, s["id"], v["id"], [area[0], round(max(area[3] - high - SH.TITLE_BAND, area[1]), 1)])
-        made.append({"id": s["id"], "number": s["number"], "sections": len(pg)})
-    return {"sheets": made, "scale": scale, "sections": len(rows), "corridor": cid}
+        made.append({"id": s["id"], "number": s["number"], "sections": len(one["stations"])})
+    return {"sheets": made, "scale": plan["scale"], "sections": plan["sections"], "corridor": cid}
+
+
+def follow_across(h: dict, S: dict, St: dict, cid: str) -> bool:
+    from app.building import sheets as SH
+
+    tag = "across:" + cid
+    old = [s for s in S["sheets"] if s.get("set") == tag]
+    mine = [[S["views"][p["view"]] for p in s["views"] if S["views"].get(p["view"], {}).get("set") == tag] for s in old]
+    if not old or cid not in St["corridors"] or any(len(m) != 1 for m in mine):
+        return False
+    views = [m[0] for m in mine]
+    was = [x for v in views for x in v["stations"]]
+    gaps = np.diff(was)
+    every = views[0].get("every") or (float(np.median(gaps)) if len(gaps) else 20000.0)
+    raw = {"corridor": cid, "every": every, "paper": old[0]["paper"], "scale": views[0]["scale"], "vexag": views[0]["vexag"], "first": "".join(c for c in old[0]["number"] if c.isdigit()) or 301}
+    try:
+        plan = _pages(St, raw)
+    except SiteError:
+        return False
+    new = plan["views"]
+    if [v["stations"] for v in new] == [v["stations"] for v in views] and np.allclose([v["cell"] for v in new], [v["cell"] for v in views], atol=1.0):
+        return False
+    if len(new) != len(old):
+        across(h, S, St, raw)
+        return True
+    for s, v, n in zip(old, views, new):
+        tall = SH._paper_box(SH.view_prims(h, S, v), v["scale"])[2] if v.get("cell") else 0.0
+        v.update({k: n[k] for k in ("stations", "columns", "cell", "every")})
+        high = SH._paper_box(SH.view_prims(h, S, v), v["scale"])[2]
+        spot = next(p for p in s["views"] if S["views"].get(p["view"]) is v)
+        if spot.get("at"):
+            spot["at"] = [spot["at"][0], round(max(spot["at"][1] + tall - high, plan["area"][1]), 1)]
+    return True
 
 
 def tables(h: dict, S: dict, St: dict, raw: dict) -> dict:

@@ -114,7 +114,7 @@ def clash(doc_id: str, body: ClashBody) -> dict:
                 if len(b["topics"]) < MAX_TOPICS:
                     t = {"guid": str(uuid.uuid4()), "title": "Clash: %s %s with %s %s" % (c["a_class"][3:], c["a_name"] or c["a"], c["b_class"][3:], c["b_name"] or c["b"]),
                          "description": "%s, %.0f mm, found by a %s run of %s against %s." % (c["type"], c["distance"], body.mode, names.get(body.a, body.a), names.get(body.b or body.a, body.b or body.a)),
-                         "status": "Open", "type": "Clash", "author": _author(), "created": _now(), "assigned": "", "model": body.a, "comments": [],
+                         "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(), "assigned": "", "model": body.a, "comments": [],
                          "viewpoints": [{"name": "clash", "camera": {k: cam[k] for k in ("position", "direction", "up", "fov")}, "selection": [c["a"], c["b"]], "clipping": []}]}
                     b["topics"].append(t)
                     rec["topic"] = t["guid"]
@@ -260,7 +260,7 @@ def run_clash_set(doc_id: str, sid: str) -> dict:
                 t = topics.get(it.get("topic") or "")
                 if t is None and len(b["topics"]) < MAX_TOPICS:
                     t = {"guid": str(uuid.uuid4()), "title": "Clash: %s %s with %s %s" % (c["a_class"][3:], c["a_name"] or c["a"], c["b_class"][3:], c["b_name"] or c["b"]),
-                         "description": "%s, %.0f mm, from clash set %s." % (c["type"], c["distance"], s["name"]), "status": "Open", "type": "Clash", "author": _author(), "created": _now(),
+                         "description": "%s, %.0f mm, from clash set %s." % (c["type"], c["distance"], s["name"]), "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(),
                          "assigned": it.get("assignee", ""), "model": s["a"], "comments": [], "labels": ["clash", s["name"]],
                          "viewpoints": [{"name": "clash", "camera": {k: cam[k] for k in ("position", "direction", "up", "fov")}, "selection": [c["a"], c["b"]], "clipping": []}]}
                     b["topics"].append(t)

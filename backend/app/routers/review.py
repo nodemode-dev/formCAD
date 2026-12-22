@@ -22,6 +22,7 @@ from app.review import snapping as SN
 from app.review import store as S
 from app.review import symbols as SY
 from app.review import takeoff as T
+from app.routers.bim import _author
 from app.services import bim
 
 router = APIRouter(tags=["review"])
@@ -112,12 +113,6 @@ def _fail(err):
     if isinstance(err, KeyError):
         raise HTTPException(404, str(err.args[0]) if err.args else "Not found.")
     raise HTTPException(400, str(err))
-
-
-def _author() -> str:
-    from app.routers.bim import _author as a
-
-    return a()
 
 
 def _guard(path: str) -> None:
@@ -383,12 +378,12 @@ def calibrate(doc_id: str, sid: str, n: int, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/review/marks")
 def add_mark(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "MARKUP", lambda R, d: S.add_mark(R, body.model_extra or {}, _author()))
+    return edit(doc_id, "MARKUP", lambda R, d: S.add_mark(R, body.model_extra or {}, _author(doc_id)))
 
 
 @router.patch("/docs/{doc_id}/review/marks/{mid}")
 def change_mark(doc_id: str, mid: str, body: Body) -> dict:
-    return edit(doc_id, "MARKUP", lambda R, d: S.edit_mark(R, mid, body.model_extra or {}, _author()))
+    return edit(doc_id, "MARKUP", lambda R, d: S.edit_mark(R, mid, body.model_extra or {}, _author(doc_id)))
 
 
 @router.get("/docs/{doc_id}/review/marks")
@@ -411,12 +406,12 @@ def remove_mark(doc_id: str, mid: str) -> dict:
 
 @router.post("/docs/{doc_id}/review/punch")
 def add_punch(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "PUNCH", lambda R, d: S.add_punch(R, body.model_extra or {}, _author()))
+    return edit(doc_id, "PUNCH", lambda R, d: S.add_punch(R, body.model_extra or {}, _author(doc_id)))
 
 
 @router.patch("/docs/{doc_id}/review/punch/{pid}")
 def edit_punch(doc_id: str, pid: str, body: Body) -> dict:
-    return edit(doc_id, "PUNCH", lambda R, d: S.edit_punch(R, pid, {**(body.model_extra or {}), "_who": _author()}))
+    return edit(doc_id, "PUNCH", lambda R, d: S.edit_punch(R, pid, {**(body.model_extra or {}), "_who": _author(doc_id)}))
 
 
 @router.delete("/docs/{doc_id}/review/punch/{pid}")
@@ -554,7 +549,7 @@ def add_voice(doc_id: str, body: VoiceBody) -> dict:
         data = base64.b64decode(body.data, validate=True)
     except ValueError:
         raise HTTPException(400, "The recording is not valid base64.")
-    return edit(doc_id, "VOICENOTE", lambda R, d: S.add_voice(R, d.id, body.model_dump(exclude={"data"}), data, _author()))
+    return edit(doc_id, "VOICENOTE", lambda R, d: S.add_voice(R, d.id, body.model_dump(exclude={"data"}), data, _author(doc_id)))
 
 
 @router.get("/docs/{doc_id}/review/voice/{vid}")

@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Names in a shared review, cross section sheets, empty copies · v0.81.0 (app/routers/bim.py, review.py, coord.py, building.py, authoring.py, site.py, app/site/follow.py, plansheets.py)
+
+**Author.** `_author` takes the document: in a live session it is the name given when joining, with "(agent)" after it for an agent, else the computer's user name as before. Marks, replies, punch items, voice notes, issues, clash topics and COBie use it. Marks made before sharing keep the name they had.
+
+**Cross section sheets follow.** Every site edit ends in `follow.sections`, not only a moved road, because a remade corridor can also get other stations. It compares stations and cell size with what `_pages` would lay out now; the same number of sheets is changed in place and keeps its numbers, names and top edge, another number is laid out again. The spacing is stored with the view (`every`); older sheets give it by the distance of their sections. When the sections no longer fit on the paper the road edit still goes through and the sheets stay.
+
+**Empty copy.** `building.Nothing` leaves the transaction with a result: rolled back, no revision, no undo step.
+
 ## Bars from the design, bar drawings, dragging, shape codes · v0.81.0 (app/building/rebardesign.py, rebarviews.py, rebaredit.py, shapecodes.py, rebar.py, steel.py, sheets.py, app/data/rebar/bs-8666.json, app/structure/concrete.py)
 
 **From the design.** The concrete check now also gives its cage in numbers (`cage`). `rebardesign.place` runs the member design for every solved combination, takes the largest count and the closest links over all parts of a member, and places them with `beam_cage` or `column_cage` at the very positions the check used (`beam_layout`, `rect_layout`), in layers when it needs them. Checks that fail are named with the result. Bars run the whole length; they are not curtailed.

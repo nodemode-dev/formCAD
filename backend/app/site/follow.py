@@ -132,6 +132,22 @@ def profile(old: dict, new: dict, ground=None) -> list:
     return _shorter(([first] if first else []) + inside + ([last] if last else []))
 
 
+def sections(d, St: dict) -> None:
+    from app.building import model as M
+    from app.building import sheets as SH
+    from app.site import plansheets as PS
+
+    sets = {str(v.get("set") or "") for v in ((d.drawing.header.get(SH.HEADER) or {}).get("views") or {}).values()}
+    cids = sorted(s[7:] for s in sets if s.startswith("across:"))
+    if not cids:
+        return
+    S = SH.header(d.drawing)
+    S["_site"] = lambda: St
+    h = M.header(d.drawing)
+    if [c for c in cids if PS.follow_across(h, S, St, c)]:
+        SH.save(d.drawing, S)
+
+
 def sheets(d, St: dict, aid: str, old: dict) -> None:
     from app.building import model as M
     from app.building import sheets as SH

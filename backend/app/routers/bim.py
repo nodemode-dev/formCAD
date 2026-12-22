@@ -139,8 +139,13 @@ def _guard(*paths: str) -> None:
                 raise HTTPException(403, why)
 
 
-def _author() -> str:
+def _author(doc_id: str) -> str:
+    from app.team import live
+
+    s = live.sessions.get(doc_id)
     caller = guard.CALLER.get()
+    if s is not None and s.user:
+        return "%s (agent)" % s.user if caller else s.user
     return "FormCAD agent" if caller else (os.environ.get("USER") or os.environ.get("USERNAME") or "FormCAD user")
 
 
@@ -578,7 +583,7 @@ def ids_check(doc_id: str, body: CheckBody) -> dict:
             rec = store.model(h, mid)
             cur = federation.live(doc.id, rec)
             out = (bcf_out[:-4] + "-" + mid + bcf_out[-4:]) if bcf_out and len(mids) > 1 else bcf_out
-            rep = bim.call("ids_check", {"model": cur["handle"], "ids_path": ids_path, "bcf_out": out, "author": _author()}, timeout=900.0)
+            rep = bim.call("ids_check", {"model": cur["handle"], "ids_path": ids_path, "bcf_out": out, "author": _author(doc_id)}, timeout=900.0)
             reports.append({**rep, "model": mid, "name": rec["name"]})
         stamp = {"path": ids_path, "when": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "passed": all(r["passed"] for r in reports), "models": [{"model": r["model"], "passed": r["passed"], "failed_elements": r["failed_elements"]} for r in reports]}
         h["ids"] = [stamp] + [s for s in h["ids"] if s["path"] != ids_path][:9]
@@ -652,7 +657,7 @@ def bcf_add(doc_id: str, body: TopicBody) -> dict:
         b = _bcf(h)
         if len(b["topics"]) >= MAX_TOPICS:
             raise BimStoreError("A project holds at most %d topics." % MAX_TOPICS)
-        who = _author()
+        who = _author(doc_id)
         topic = {"guid": str(uuid.uuid4()), "title": title, "description": body.description[:4000], "status": body.status, "type": body.type, "author": who, "created": _now(),
                  "assigned": body.assigned[:120], "priority": body.priority[:40], "labels": [x[:60] for x in body.labels[:40] if x.strip()], "due": body.due[:40], "stage": body.stage[:60],
                  "links": [x[:500] for x in body.links[:20] if x.strip()], "related": [], "docs": [], "model": body.model, "comments": [], "viewpoints": []}
@@ -692,11 +697,11 @@ def bcf_edit(doc_id: str, guid: str, body: TopicEdit) -> dict:
             mine = {t["guid"] for t in b["topics"]}
             topic["related"] = [g for g in body.related[:50] if g in mine and g != guid]
         if body.comment.strip():
-            c = {"guid": str(uuid.uuid4()), "author": _author(), "date": _now(), "text": body.comment.strip()[:4000], "viewpoint": ""}
+            c = {"guid": str(uuid.uuid4()), "author": _author(doc_id),"date": _now(), "text": body.comment.strip()[:4000], "viewpoint": ""}
             if body.reply_to:
                 c["reply_to"] = body.reply_to[:40]
             topic.setdefault("comments", []).append(c)
-        topic["modified"], topic["modified_author"] = _now(), _author()
+        topic["modified"], topic["modified_author"] = _now(), _author(doc_id)
         return topic
 
     return _edit(doc_id, "BCFEDIT", run)
@@ -787,8 +792,8 @@ def bcf_viewpoint(doc_id: str, guid: str, body: ViewpointBody) -> dict:
         vp = _new_viewpoint(b, topic.get("folder") or guid, body)
         topic.setdefault("viewpoints", []).append(vp)
         if body.comment.strip():
-            topic.setdefault("comments", []).append({"guid": str(uuid.uuid4()), "author": _author(), "date": _now(), "text": body.comment.strip()[:4000], "viewpoint": vp["guid"]})
-        topic["modified"], topic["modified_author"] = _now(), _author()
+            topic.setdefault("comments", []).append({"guid": str(uuid.uuid4()), "author": _author(doc_id),"date": _now(), "text": body.comment.strip()[:4000], "viewpoint": vp["guid"]})
+        topic["modified"], topic["modified_author"] = _now(), _author(doc_id)
         return vp
 
     return _edit(doc_id, "BCFVIEW", run)

@@ -14,6 +14,7 @@ from app.routers.bim import _edit, _guard, _read
 from app.services import bim
 from app.site import align as A
 from app.site import exchange
+from app.site import follow as F
 from app.site import grading as G
 from app.site import store as S
 from app.site import terrain as TR
@@ -131,6 +132,7 @@ def _change(doc_id: str, label: str, fn):
         St = _site(doc)
         out = fn(St, doc, h)
         S.save(doc.drawing, St)
+        F.sections(doc, St)
         if h.get("origin") is None:
             a = S.mesh(St)
             if not len(a["verts"]):
