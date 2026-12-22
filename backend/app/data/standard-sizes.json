@@ -4,6 +4,13 @@
  "standard": "iso_metric_coarse",
  "notice": "Sizes read from the page images of published Indian Standards that adopt the ISO tables named with each source. Only the numbers are used, in this file's own layout. Check a size against your own copy of the standard before you make a part to it.",
  "sources": {
+  "ISO-2306-1972": {
+   "title": "ISO 2306: 1972, Drills for use prior to tapping screw threads",
+   "publisher": "International Organization for Standardization",
+   "url": "https://cdn.standards.iteh.ai/samples/7135/5bef5f85e78040d6b848307ffd62d83f/ISO-2306-1972.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Coarse pitch series, read from the public preview of the standard. IS 10952: 1984, which adopts it, agrees in all 25 sizes that its copy shows clearly."
+  },
   "BIS-IS-1821-1987": {
    "title": "IS 1821: 1987, Dimensions for clearance holes for bolts and screws (third revision)",
    "publisher": "Bureau of Indian Standards",
@@ -51,6 +58,12 @@
   }
  },
  "tables": {
+  "tap_drill": {
+   "source": "ISO-2306-1972",
+   "columns": ["id", "pitch", "diameter"],
+   "status": "two_sources",
+   "rows": [["M1", 0.25, 0.75], ["M1.1", 0.25, 0.85], ["M1.2", 0.25, 0.95], ["M1.4", 0.3, 1.1], ["M1.6", 0.35, 1.25], ["M1.8", 0.35, 1.45], ["M2", 0.4, 1.6], ["M2.2", 0.45, 1.75], ["M2.5", 0.45, 2.05], ["M3", 0.5, 2.5], ["M3.5", 0.6, 2.9], ["M4", 0.7, 3.3], ["M4.5", 0.75, 3.7], ["M5", 0.8, 4.2], ["M6", 1.0, 5.0], ["M7", 1.0, 6.0], ["M8", 1.25, 6.8], ["M9", 1.25, 7.8], ["M10", 1.5, 8.5], ["M11", 1.5, 9.5], ["M12", 1.75, 10.2], ["M14", 2.0, 12.0], ["M16", 2.0, 14.0], ["M18", 2.5, 15.5], ["M20", 2.5, 17.5], ["M22", 2.5, 19.5], ["M24", 3.0, 21.0], ["M27", 3.0, 24.0], ["M30", 3.5, 26.5], ["M33", 3.5, 29.5], ["M36", 4.0, 32.0], ["M39", 4.0, 35.0], ["M42", 4.5, 37.5], ["M45", 4.5, 40.5], ["M48", 5.0, 43.0], ["M52", 5.0, 47.0], ["M56", 5.5, 50.5]]
+  },
   "clearance": {
    "source": "BIS-IS-1821-1987",
    "columns": ["id", "fine", "medium", "coarse"],
