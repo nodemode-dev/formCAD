@@ -161,6 +161,38 @@ def moldsplit_exec(ctx, args):
     return out
 
 
+@command("moldfitting", group="solids", label="Mold Fitting", description="Add a cooling channel, ejector pins, a sprue, a runner or a gate to the mold, on points of the parting plane; core and cavity are cut again.", menu="Tools > Mold > Add Channel, Pin, Sprue, Runner or Gate")
+def moldfitting(ctx):
+    from app.mold import fittings
+
+    kinds = list(fittings.KINDS)
+    k = yield ctx.keyword("Fitting [%s]" % "/".join(kinds), kinds, "channel")
+    if k.kind != "keyword":
+        return
+    n = yield ctx.number("Diameter, or the width of a gate", default=fittings.KINDS[k.value].get("diameter") or fittings.KINDS[k.value]["width"], positive=True)
+    if n.kind != "number":
+        return
+    pts = []
+    while True:
+        p = yield ctx.point("Next point on the parting plane" if pts else "First point on the parting plane", base=pts[-1] if pts else None)
+        if p.kind != "point":
+            break
+        pts.append([float(p.value[0]), float(p.value[1])])
+    if not pts:
+        return
+    moldfitting_exec(ctx, {"kind": k.value, "points": pts, ("width" if k.value == "gate" else "diameter"): float(n.value)})
+
+
+@executes("moldfitting")
+def moldfitting_exec(ctx, args):
+    out = guarded(service.fitting, ctx.doc, args)
+    fit = out["split"].get("fittings") or {"items": [], "notes": []}
+    ctx.say("MOLDFITTING: %d fitting(s) in the mold." % len(fit["items"]))
+    for note in fit["notes"]:
+        ctx.say(note)
+    return out
+
+
 @command("moldclear", group="solids", label="Clear Mold", description="Erase the mold bodies made by the block and split commands.", menu="Tools > Mold > Clear")
 def moldclear(ctx):
     gone = service.clear(ctx.d)

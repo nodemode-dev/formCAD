@@ -2,14 +2,14 @@ import math
 
 from app.bodies import multibody
 from app.core import guard
-from app.mold import settings
+from app.mold import fittings, settings
 from app.mold.settings import MoldError
 from app.solid import work
 from app.solid.work import SolidError
 
 LAYER = "Mold"
-ROLES = ("core", "cavity", "block", "parting_surface", "shut_offs", "part_shrunk")
-NAMES = {"core": "Mold core", "cavity": "Mold cavity", "block": "Mold block", "parting_surface": "Parting surface", "shut_offs": "Shut-off surfaces", "part_shrunk": "Part with shrinkage"}
+ROLES = ("core", "cavity", "block", "parting_surface", "shut_offs", "part_shrunk", "ejector_pin", "feed")
+NAMES = {"ejector_pin": "Ejector pin", "feed": "Sprue, runner and gate","core": "Mold core", "cavity": "Mold cavity", "block": "Mold block", "parting_surface": "Parting surface", "shut_offs": "Shut-off surfaces", "part_shrunk": "Part with shrinkage"}
 AGENT_GRID = 5
 
 
@@ -250,6 +250,17 @@ def split(doc, args) -> dict:
         raise
     chk = check_units(res["check"], s)
     name = body.name or "Body"
+    try:
+        fit = fittings.cut(d, cfg["pull"], height * s, res["core"]["id"], res["cavity"]["id"], wid)
+    except (MoldError, SolidError) as err:
+        free(temps)
+        raise MoldError(str(err))
+    if fit:
+        temps += fit["spare"] + fit["pins"] + [fit["feed"]]
+        for side in ("core", "cavity"):
+            if fit[side] != res[side]["id"]:
+                temps.append(fit[side])
+                res[side] = {"id": fit[side], "summary": call("shape_summary", {"id": fit[side]})["summary"], "volume": call("body_props", {"id": fit[side]})["volume"]}
     gone = clear(d)
     made = {}
     keep = {"core": res["core"], "cavity": res["cavity"], "parting_surface": res.get("parting_surface"), "shut_offs": res.get("shut_offs")}
@@ -261,6 +272,16 @@ def split(doc, args) -> dict:
         if h:
             made[role] = h
             used.add(piece["id"])
+    if fit:
+        pins = []
+        for w in fit["pins"]:
+            pins.append(make_body(d, {"id": w, "summary": call("shape_summary", {"id": w})["summary"]}, "ejector_pin", name))
+            used.add(w)
+        if pins:
+            made["ejector_pins"] = pins
+        if fit["feed"]:
+            made["feed"] = make_body(d, {"id": fit["feed"], "summary": call("shape_summary", {"id": fit["feed"]})["summary"]}, "feed", name)
+            used.add(fit["feed"])
     if info["scaled"] and bool((args or {}).get("keep_part", True)):
         made["part_shrunk"] = make_body(d, {"id": prep[0], "summary": call("shape_summary", {"id": prep[0]})["summary"]}, "part_shrunk", name)
         used.add(prep[0])
@@ -283,7 +304,11 @@ def split(doc, args) -> dict:
         "ok": bool(chk["ok"]) and all(pieces[k]["solids"] == 1 and pieces[k]["valid"] for k in ("core", "cavity")),
         "ms": res["ms"],
     }
-    settings.store_result(d, {"split": {"height": height, "bodies": made, "check": chk, "shut_offs": out["shut_offs"], "shrink": {"percent": info["percent"], "convention": info["convention"], "factors": info["factors"]}, "ok": out["ok"]}})
+    if fit:
+        out["fittings"] = {"items": fit["rows"], "notes": fit["notes"], "feed_volume": fit["feed_volume"], "shot_volume": fit["feed_volume"] + chk["part"]}
+        out["ok"] = out["ok"] and all(r["ok"] for r in fit["rows"])
+    given = {k: v for k, v in (args or {}).items() if v is not None}
+    settings.store_result(d, {"split": {"args": given, "fittings": out.get("fittings"),"height": height, "bodies": made, "check": chk, "shut_offs": out["shut_offs"], "shrink": {"percent": info["percent"], "convention": info["convention"], "factors": info["factors"]}, "ok": out["ok"]}})
     return out
 
 
@@ -293,4 +318,29 @@ def report(doc) -> dict:
     live = {}
     for e in products(d):
         live[(e.source or {}).get("role")] = e.handle
-    return {"settings": settings.current(d), "result": last, "products": live}
+    return {"settings": settings.current(d), "result": last, "products": live, "fittings": list(fittings.items(d).values()), "kinds": {k: {n: x for n, x in v.items() if n != "points"} for k, v in fittings.KINDS.items()}}
+
+
+def refit(doc) -> dict:
+    """Make the halves again with the fittings of now, the way they were split last."""
+    last = (settings.last_result(doc.drawing).get("split") or {}).get("args") or {}
+    return split(doc, last)
+
+
+def fitting(doc, args) -> dict:
+    d = doc.drawing
+    fid = str(args.get("id") or "")
+    body = {k: v for k, v in args.items() if k not in ("id", "remove")}
+    if args.get("remove"):
+        fittings.remove(d, fid)
+        rec = None
+    elif fid:
+        rec = fittings.change(d, fid, body)
+    else:
+        rec = fittings.add(d, body)
+        fid = rec["id"]
+    out = refit(doc)
+    row = next((r for r in (out.get("fittings") or {}).get("items", []) if r["id"] == fid), None)
+    if row is not None and not row["ok"]:
+        raise MoldError(row["message"])
+    return {"fitting": rec, "split": out}
