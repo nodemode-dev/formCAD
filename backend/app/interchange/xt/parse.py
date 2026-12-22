@@ -110,7 +110,7 @@ class Text:
     def __init__(self, data, pos=0):
         lines = data[pos:].decode("latin-1").replace("\r", "").split("\n")
         wide = max(map(len, lines))
-        self.b = "".join(x if len(x) == wide or x.endswith(" ") else x + " " for x in lines)
+        self.b = "".join(x if len(x) == wide or x.endswith(" ") or y.startswith(" ") else x + " " for x, y in zip(lines, lines[1:] + [" "]))
         self.i = 0
 
     def token(self):

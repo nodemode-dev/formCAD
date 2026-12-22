@@ -10,7 +10,8 @@ THREEDM_EXT = (".3dm",)
 NEW_MESH_EXT = (".3mf", ".glb", ".gltf", ".ply")
 MESH_EXT = (".stl", ".obj") + NEW_MESH_EXT
 READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT + foreign.EXT
-WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + THREEDM_EXT + MESH_EXT
+SOLID_EXT = (".x_t",)
+WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + SOLID_EXT + THREEDM_EXT + MESH_EXT
 PLOT_EXT = (".svg", ".png", ".pdf")
 NATIVE = ".fcad"
 MERGED = ("layers", "linetypes", "textstyles", "dimstyles", "mleaderstyles", "tablestyles", "mlinestyles", "scales")
@@ -52,6 +53,8 @@ def detect(path: str) -> str:
 MODEL_OPTIONS = {
     "step": ["schema", "unit", "pmi", "bodies"],
     "iges": ["unit", "bodies"],
+    "xt": ["bodies"],
+    "solidworks": ["configuration"],
     "3mf": ["unit", "linear", "angular", "bodies"],
     "glb": ["linear", "angular", "bodies"],
     "ply": ["unit", "binary", "linear", "angular", "bodies"],
@@ -60,7 +63,7 @@ MODEL_OPTIONS = {
 
 def formats() -> dict:
     read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")] + foreign.FORMATS
-    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
+    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".x_t", "Parasolid text (needs the kernel)", "xt"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
     return {
         "read": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in read],
         "write": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in write],
@@ -154,6 +157,11 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
             opts["schema"] = str(version).lower()
         stepio.write_file(drawing, path, report, opts, doc)
         return report
+    if kind in SOLID_EXT:
+        from app.interchange.xt import export
+
+        export.write_file(drawing, path, report, options, doc)
+        return report
     if kind in NEW_MESH_EXT:
         from app.meshes import exchange
 
@@ -219,6 +227,15 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
                         d.table_set(t, copy.deepcopy(rec))
                         if t == "layers":
                             added["layers"] += 1
+        for name, data in src.blobs.items():
+            d.blobs.setdefault(name, data)
+        if src.tables.get("graphs"):
+            from app.graph import store as graph_store
+
+            rows = graph_store.records(src)
+            for rec in rows:
+                graph_store.create(d, rec["label"], rec["definition"])
+            added["graphs"] = len(rows)
         remap = {}
         taken = set()
         for rec in list(src.tables["blocks"].values()):
@@ -261,8 +278,6 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
             if c.kind == "solidbody":
                 from app.solid import ids
 
-                for path, data in src.blobs.items():
-                    d.blobs.setdefault(path, data)
                 old_faces, old_edges = list(c.face_ids), list(c.edge_ids)
                 c.face_ids, c.edge_ids = ids.fresh(d, len(c.face_ids), len(c.edge_ids))
                 for a, b in zip(old_faces, c.face_ids):
@@ -273,8 +288,6 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
             if c.kind == "meshbody":
                 from app.solid import ids
 
-                for path, data in src.blobs.items():
-                    d.blobs.setdefault(path, data)
                 c.face_ids, c.edge_ids = ids.fresh(d, len(c.face_ids), len(c.edge_ids))
                 c.lineage = {}
             handle_map[e.handle] = d.add_entity(c, SPACE_MODEL)

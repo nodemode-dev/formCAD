@@ -437,6 +437,27 @@ def meet(s1, s2, x, q, t, size):
     return x
 
 
+def halfway(s1, s2, a, b, g, size):
+    """A point of the curve where two surfaces meet, about half way between two others."""
+    along = (b - a) / size
+    if isinstance(s2, Rim) and s2.support is s1:
+        s1, s2 = s2, s1
+    if isinstance(s1, Rim) and s1.support is s2:
+        c = s1.c
+        ta, tb = c.nearest(a), c.nearest(b)
+        if c.period and abs(tb - ta) > 0.5 * c.period:
+            tb += c.period if tb < ta else -c.period
+        if tb != ta:
+            m = s2.foot(c.eval(0.5 * (ta + tb)))[0]
+            if float(np.linalg.norm(m - a)) < 2 * size and float(np.linalg.norm(m - b)) < 2 * size:
+                return m
+    try:
+        return meet(s1, s2, g, g, along, size)
+    except BrepError:
+        mid = 0.5 * (a + b)
+        return meet(s1, s2, mid, mid, along, size)
+
+
 def trace(s1, s2, pts, tol, closed=False, limit=3000):
     """Points along the curve where two surfaces meet, close enough that a cubic through them stays within tol. The points
     given lie on the curve, in order."""
@@ -452,8 +473,8 @@ def trace(s1, s2, pts, tol, closed=False, limit=3000):
             size = float(np.linalg.norm(b - a))
             if not settled[k] and size > 40 * tol:
                 g = bezier_mid(fit, k)
-                m = meet(s1, s2, g, g, (b - a) / size, size)
-                if float(np.linalg.norm(m - g)) > tol:
+                m = halfway(s1, s2, a, b, g, size)
+                if apart(fit, k, m) > tol:
                     out += [m, b]
                     marks += [False, False]
                     continue
@@ -461,6 +482,24 @@ def trace(s1, s2, pts, tol, closed=False, limit=3000):
             marks.append(True)
         pts, settled = out, marks
     return pts
+
+
+def apart(fit, k, m):
+    """How far a point lies from one span of a cubic, measured across it near the middle."""
+    C = fit[1][3 * k : 3 * k + 4]
+    t = 0.5
+    for _ in range(4):
+        p, d = bezier(C, t)
+        dd = float(d @ d)
+        if dd < 1e-300:
+            break
+        t = min(1.0, max(0.0, t + float((m - p) @ d) / dd))
+    return float(np.linalg.norm(m - bezier(C, t)[0]))
+
+
+def bezier(C, t):
+    u = 1.0 - t
+    return u * u * u * C[0] + 3 * u * u * t * C[1] + 3 * u * t * t * C[2] + t * t * t * C[3], 3 * (u * u * (C[1] - C[0]) + 2 * u * t * (C[2] - C[1]) + t * t * (C[3] - C[2]))
 
 
 def cubic(pts, closed=False):

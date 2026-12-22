@@ -175,9 +175,9 @@ def export_file(doc_id: str, body: SaveBody) -> dict:
 
     def run():
         target = body.path
-        if files.ext_of(target) in files.MODEL_EXT + files.NEW_MESH_EXT:
+        if files.ext_of(target) in files.MODEL_EXT + files.SOLID_EXT + files.NEW_MESH_EXT:
             try:
-                target = outputs.checked(body.path, files.MODEL_EXT + files.NEW_MESH_EXT)
+                target = outputs.checked(body.path, files.MODEL_EXT + files.SOLID_EXT + files.NEW_MESH_EXT)
             except outputs.OutputRefused as err:
                 raise InterchangeError(str(err), "refused")
         report = files.write_any(doc.drawing, target, body.version or "", body.binary, 16, body.options, doc)

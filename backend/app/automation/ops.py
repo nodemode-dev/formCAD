@@ -298,7 +298,7 @@ def export(doc, path: str, version: str = "", window=None, view: str = "", layou
     from app.output import plot
     from app.output import request as R
 
-    models = files.MODEL_EXT + files.THREEDM_EXT + files.MESH_EXT
+    models = files.MODEL_EXT + files.SOLID_EXT + files.THREEDM_EXT + files.MESH_EXT
     full = checked_output(path, tuple(EXPORT_KINDS) + (".dxf", ".dwg") + models)
     granted(full)
     ext = os.path.splitext(full)[1].lower()

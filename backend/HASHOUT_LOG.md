@@ -13,6 +13,20 @@ The kernel worker cannot change in this release, so every foreign solid takes on
 
 Checked on the one SAT sample against its STEP twin (five bodies, same names, boxes, face counts) and on the ACIS solids inside the DWG samples against the volume of FormCAD's own tessellation.
 
+## Grasshopper definitions become graphs · v0.73.0 (app/interchange/ghdef/, files.py merge_into)
+
+The .gh form is the .ghx form's tree of named chunks and typed items in deflated binary; the XML names the type numbers, so `archive.py` reads both into one tree. `equals.py` pairs a component with a FormCAD node only when both give the same result. Cull Pattern keeps where FormCAD's node removes, so it becomes a Dispatch; Shift List and Shift Paths count the other way and stay placeholders. A component that uses a port without a counterpart (a wire on it, or stored data that differs from the neutral value) stays a placeholder too, so no wire is ever lost: the 29 samples keep every one.
+
+- Move, Rotate, Scale, Mirror, End Points and Box 2Pt become a few nodes each. Components with any number of inputs become a row of nodes. Sums of points and vectors use the vector nodes, found by following the wires back to a typed port.
+- Expressions are taken over only when they are plain arithmetic over at most four names. Trigonometry is refused: the other program works in radians, FormCAD's calculator in degrees.
+- Script components keep their text in `settings.text`. Nothing in a file is ever run.
+- Component numbers are kept for the ones seen in samples, for objects whose name was changed.
+- `merge_into` now copies shape blobs once instead of once for every body, and carries graphs over.
+
+## Parasolid export · v0.73.0 (app/interchange/xt/write.py, export.py, brep/stepin.py)
+
+The worker writes each body as STEP, `stepin.py` reads that back into the neutral model, and `write.py` writes schema 12006 text, which the reference tells other programs to use. Seams are taken out: the format closes a cylinder without one, and a loop that runs an edge both ways is split there. Edges carry exact curves only; when one strays more than 1e-8 m from its faces the report says by how much, because the other program may want to heal it. Checked by reading the files back with the same volume, area and face count, and against the node layout of the reference's worked example. No other program has opened one.
+
 ## Parasolid files and SolidWorks files · v0.73.0 (app/interchange/xt/, solidworks/, brep/evalgeo.py, shapetext.py, assemble.py, compound.py, safexml.py)
 
 Parasolid follows the published XT format reference, in the copy its publisher prints as Annex E of the JT v10 reference, and the text layout of the 2008 edition. `xt/schema.py` is the node table of base schema 13006; files of version 14 and later carry the changes to it before the first node of each type, and `xt/parse.py` applies them. What the reference gets wrong or leaves open, settled with sample data:

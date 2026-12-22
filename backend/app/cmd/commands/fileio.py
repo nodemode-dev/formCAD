@@ -8,7 +8,8 @@ from app.doc.service import DocumentFault, service
 from app.interchange import files
 from app.interchange.errors import InterchangeError
 
-HINT = {"open": ".dxf, .dwg, .dwt, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply or .fcad", "saveas": ".fcad, .dxf, .dwg, .dwt or .3dm", "export": ".dxf, .dwg, .dwt, .svg, .png, .pdf, .step, .iges, .3dm, .stl, .obj, .3mf, .glb or .ply", "import": ".dxf, .dwg, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf or .ply"}
+OTHERS = ".sat, .sab, .x_t, .x_b, .sldprt, .sldasm, .slddrw, .skp, .rvt, .gh, .ghx"
+HINT = {"open": ".dxf, .dwg, .dwt, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s or .fcad" % OTHERS, "saveas": ".fcad, .dxf, .dwg, .dwt or .3dm", "export": ".dxf, .dwg, .dwt, .svg, .png, .pdf, .step, .iges, .x_t, .3dm, .stl, .obj, .3mf, .glb or .ply", "import": ".dxf, .dwg, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s" % OTHERS}
 
 
 def stem(ctx) -> str:
@@ -55,7 +56,7 @@ def do_saveas(ctx, path, version="", binary=False):
     try:
         if ext in (".dxf", ".dwg", ".dwt"):
             service.save_foreign(ctx.doc, path, version, binary)
-        elif ext in (".svg", ".png", ".pdf", ".step", ".stp", ".iges", ".igs"):
+        elif ext in (".svg", ".png", ".pdf", ".step", ".stp", ".iges", ".igs") + files.SOLID_EXT:
             raise CommandError("Use EXPORT to write %s files." % ext[1:].upper())
         else:
             service.save(ctx.doc, path)
@@ -86,11 +87,11 @@ def export_interchange(ctx, path, version, binary, unit, options):
 
 def do_export(ctx, path, version="", binary=False, unit="", options=None):
     try:
-        path = outputs.checked(path, (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + tuple(files.MODEL_EXT) + files.THREEDM_EXT + files.MESH_EXT, ".dxf")
+        path = outputs.checked(path, (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + tuple(files.MODEL_EXT) + files.SOLID_EXT + files.THREEDM_EXT + files.MESH_EXT, ".dxf")
     except outputs.OutputRefused as err:
         raise CommandError(str(err))
     ext = files.ext_of(path)
-    if ext in files.MODEL_EXT or ext in files.NEW_MESH_EXT:
+    if ext in files.MODEL_EXT + files.SOLID_EXT + files.NEW_MESH_EXT:
         return export_interchange(ctx, path, version, binary, unit, options)
     if ext in files.THREEDM_EXT or ext in files.MESH_EXT:
         return export_threedm_mesh(ctx, path, ext, version, binary, unit)

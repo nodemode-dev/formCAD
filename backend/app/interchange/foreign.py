@@ -25,15 +25,21 @@ def solidworks(path, report, target, options):
     return bring.drawing(path, report, target, options)
 
 
+def grasshopper(path, report, target, options):
+    from app.interchange.ghdef import read
+
+    return read.drawing(path, report, target, options)
+
+
 READERS = {
     ".sat": acis, ".sab": acis, ".x_t": parasolid, ".xmt_txt": parasolid, ".x_b": parasolid, ".xmt_bin": parasolid,
-    ".sldprt": solidworks, ".sldasm": solidworks, ".slddrw": solidworks,
+    ".sldprt": solidworks, ".sldasm": solidworks, ".slddrw": solidworks, ".gh": grasshopper, ".ghx": grasshopper,
 }
 FORMATS = [
     (".sat", "ACIS text (needs the kernel)", "sat"), (".sab", "ACIS binary (needs the kernel)", "sat"),
     (".x_t", "Parasolid text (needs the kernel)", "xt"), (".xmt_txt", "Parasolid text (needs the kernel)", "xt"),
     (".x_b", "Parasolid binary (needs the kernel)", "xt"), (".xmt_bin", "Parasolid binary (needs the kernel)", "xt"),
     (".sldprt", "SolidWorks part (needs the kernel)", "solidworks"), (".sldasm", "SolidWorks assembly (needs the kernel)", "solidworks"),
-    (".slddrw", "SolidWorks drawing", "solidworks"),
+    (".slddrw", "SolidWorks drawing", "solidworks"), (".gh", "Grasshopper definition", "graph"), (".ghx", "Grasshopper definition, XML", "graph"),
 ]
 EXT = tuple(READERS)

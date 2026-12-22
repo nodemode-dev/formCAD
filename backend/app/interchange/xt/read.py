@@ -603,7 +603,7 @@ def tree(data, report, name=""):
         tops = [1]
     nodes = [x for x in (node_of(i) for i in tops) if x is not None]
     if reader.fitted:
-        report.note("%d curve%s where surfaces meet kept the accuracy of the points stored in the file." % (reader.fitted, "" if reader.fitted == 1 else "s"))
+        report.warn("%d curve%s where surfaces meet could not be followed and kept only the accuracy of the points stored in the file." % (reader.fitted, "" if reader.fitted == 1 else "s"))
     out = B.Node(name)
     for x in nodes:
         if x.children:
