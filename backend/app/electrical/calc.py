@@ -5,6 +5,8 @@ BREAKERS = (6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 
 RESISTIVITY = {"copper": 23.7, "aluminium": 37.6}
 REACTANCE = 0.08
 FAULT_K = {("copper", "pvc"): 115.0, ("copper", "xlpe"): 143.0, ("aluminium", "pvc"): 76.0, ("aluminium", "xlpe"): 94.0}
+FAULT_K_LARGE = {("copper", "pvc"): 103.0, ("aluminium", "pvc"): 68.0}
+LARGE = 300.0
 CONDUIT_FILL = {1: 53.0, 2: 31.0}
 
 
@@ -19,7 +21,10 @@ def drop(amps: float, metres: float, size: float, pf: float, phases: int, materi
 
 
 def fault_size(amps: float, seconds: float, material: str = "copper", insulation: str = "pvc") -> float:
-    return amps * math.sqrt(seconds) / FAULT_K[(material, insulation)]
+    kind = (material, insulation)
+    heat = amps * math.sqrt(seconds)
+    size = heat / FAULT_K[kind]
+    return heat / FAULT_K_LARGE.get(kind, FAULT_K[kind]) if size > LARGE else size
 
 
 def carries(E: dict, cable: dict, phases: int, size: float | None = None):

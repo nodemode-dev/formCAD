@@ -6,7 +6,7 @@ import { sizeOf, systemId } from './systems-draw';
 import { tools } from './tools';
 
 const GEAR: ReadonlyArray<readonly [string, string]> = [['terminal', 'Air terminal'], ['air handler', 'Air handler'], ['fan', 'Fan'], ['damper', 'Damper'], ['fixture', 'Sanitary fixture'], ['outlet', 'Sewer connection'], ['radiator', 'Radiator'], ['pump', 'Pump'], ['boiler', 'Boiler'], ['chiller', 'Chiller'], ['tank', 'Tank'], ['valve', 'Valve'], ['sprinkler', 'Sprinkler']];
-const FIXTURES: ReadonlyArray<readonly [string, string]> = [['washbasin', 'Washbasin'], ['wc', 'Toilet'], ['shower', 'Shower'], ['bath', 'Bath'], ['sink', 'Kitchen sink'], ['dishwasher', 'Dishwasher'], ['washing machine', 'Washing machine'], ['floor drain', 'Floor drain']];
+const FIXTURES: ReadonlyArray<readonly [string, string]> = [['washbasin', 'Washbasin'], ['wc', 'Toilet'], ['wc 9 l', 'Toilet, 9 litre flush'], ['shower', 'Shower'], ['bath', 'Bath'], ['sink', 'Kitchen sink'], ['dishwasher', 'Dishwasher'], ['washing machine', 'Washing machine'], ['washing machine 12 kg', 'Washing machine, 6 to 12 kg'], ['floor drain', 'Floor drain']];
 const INSULATION: ReadonlyArray<readonly [string, string]> = [['mineral wool', 'Mineral wool'], ['phenolic foam', 'Phenolic foam'], ['nitrile rubber', 'Nitrile rubber'], ['polyurethane', 'Polyurethane']];
 const PIPES = ['15', '20', '25', '32', '40', '50', '65', '80', '100', '125', '150', '200', '250', '300'];
 const enc = encodeURIComponent;

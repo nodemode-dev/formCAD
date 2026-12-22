@@ -2,7 +2,7 @@
  "format": 1,
  "units": "mm",
  "standard": "iso_metric_coarse",
- "notice": "Sizes read from the page images of published Indian Standards that adopt the ISO tables named with each source. Only the numbers are used, in this file's own layout. Check a size against your own copy of the standard before you make a part to it.",
+ "notice": "Sizes read from the page images of published Indian Standards that adopt the ISO tables named with each source. Only the numbers are used, in this file's own layout. An engineer checks a size before a part is made to it.",
  "sources": {
   "ISO-2306-1972": {
    "title": "ISO 2306: 1972, Drills for use prior to tapping screw threads",

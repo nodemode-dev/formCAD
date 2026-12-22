@@ -1,7 +1,7 @@
 {
  "format": 1,
  "units": "mm",
- "notice": "Sizes read from published Indian Standards, in this file's own layout. A row is kept only when the area printed beside it agrees with the area worked out from the sizes. Check a size against your own copy of the standard and with your supplier.",
+ "notice": "Sizes read from published Indian Standards, in this file's own layout. A row is kept only when the area printed beside it agrees with the area worked out from the sizes. Check with your supplier that a size is made, and have an engineer check the result.",
  "sources": {
   "BIS-IS-18573-2024": {
    "title": "IS 18573: 2024, Cold formed welded carbon steel square and rectangular hollow sections for mechanical, general engineering and decorative purposes",

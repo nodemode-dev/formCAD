@@ -111,7 +111,7 @@ export class FeatureEditor {
     const sized = schema.type === 'hole' || schema.type === 'thread';
     if (sized) {
       const notice = el<HTMLElement>(`<p class="pp-note" data-hole-notice></p>`);
-      setText(notice, t('Every size names its published source and how well it could be read. Check values against your own copy of the standard.'));
+      setText(notice, t('Every size names its published source and how well it could be read. An engineer checks a size before a part is made to it.'));
       props.appendChild(notice);
     }
     for (const p of schema.params) {

@@ -36,7 +36,7 @@ export function ribbon(pts: Vec3[], w: number): Vec3[] | null {
 }
 
 const EQ: Record<string, [number, number]> = { 'air handler': [2000, 1000], chiller: [2000, 1000], boiler: [2000, 1000], radiator: [1000, 100], sprinkler: [60, 60], valve: [120, 120], damper: [300, 300] };
-const FX: Record<string, [number, number]> = { washbasin: [550, 450], shower: [900, 900], bath: [1700, 750], sink: [800, 500], dishwasher: [600, 600], 'washing machine': [600, 600], wc: [370, 650], 'floor drain': [150, 150] };
+const FX: Record<string, [number, number]> = { washbasin: [550, 450], shower: [900, 900], bath: [1700, 750], sink: [800, 500], dishwasher: [600, 600], 'washing machine': [600, 600], 'washing machine 12 kg': [700, 800], wc: [370, 650], 'wc 9 l': [370, 650], 'floor drain': [150, 150] };
 const DEV: Record<string, [number, number]> = { light: [600, 600], heater: [900, 100], motor: [400, 300], charger: [300, 150], appliance: [120, 60] };
 const path = (w: () => number) => (s: Sketch): Vec3[] | null => ribbon(s.hover ? [...s.pts, s.hover] : s.pts, w());
 const spot = (size: () => [number, number]) => (s: Sketch): Vec3[] | null => (s.hover ? box(s.hover, [1, 0], ...size()) : null);

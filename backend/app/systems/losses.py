@@ -11,7 +11,8 @@ THREE_K = {
 DUCT_K = {"elbow": 0.3, "long": 0.2, "branch": 1.0, "through": 0.2}
 ENTRY, EXIT = 0.5, 1.0
 INLINE_K = {"valve": 0.15, "damper": 0.2}
-FIXTURES = {"washbasin": (0.5, 40), "shower": (0.6, 50), "bath": (0.8, 50), "sink": (0.8, 50), "dishwasher": (0.8, 50), "washing machine": (0.8, 50), "wc": (2.0, 100), "floor drain": (0.8, 50)}
+FIXTURES = {"washbasin": (0.5, 40), "shower": (0.6, 50), "bath": (0.8, 50), "sink": (0.8, 50), "dishwasher": (0.8, 50), "washing machine": (0.8, 50), "washing machine 12 kg": (1.5, 65),
+            "wc": (2.0, 100), "wc 9 l": (2.5, 100), "floor drain": (0.8, 50)}
 USE = {"dwelling": 0.5, "frequent": 0.7, "congested": 1.0, "special": 1.2}
 MANNING = 0.011
 

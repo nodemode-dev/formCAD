@@ -13,7 +13,7 @@ EQUIPMENT = ("air handler", "fan", "pump", "boiler", "chiller", "terminal", "tan
 IFC_CLASS = {"air handler": "IfcUnitaryEquipment", "fan": "IfcFan", "pump": "IfcPump", "boiler": "IfcBoiler", "chiller": "IfcChiller", "terminal": "IfcAirTerminal", "tank": "IfcTank",
              "radiator": "IfcSpaceHeater", "fixture": "IfcSanitaryTerminal", "sprinkler": "IfcFireSuppressionTerminal", "outlet": "IfcDistributionChamberElement", "valve": "IfcValve", "damper": "IfcDamper"}
 SIZES = {"air handler": (2000, 1000, 1200), "chiller": (2000, 1000, 1200), "boiler": (2000, 1000, 1200), "radiator": (1000, 100, 600), "fixture": (500, 450, 200), "sprinkler": (60, 60, 60), "outlet": (600, 600, 600), "valve": (120, 120, 120), "damper": (300, 300, 300)}
-FIXTURE_SIZES = {"washbasin": (550, 450, 200), "shower": (900, 900, 150), "bath": (1700, 750, 550), "sink": (800, 500, 200), "dishwasher": (600, 600, 850), "washing machine": (600, 600, 850), "wc": (370, 650, 400), "floor drain": (150, 150, 80)}
+FIXTURE_SIZES = {"washbasin": (550, 450, 200), "shower": (900, 900, 150), "bath": (1700, 750, 550), "sink": (800, 500, 200), "dishwasher": (600, 600, 850), "washing machine": (600, 600, 850), "washing machine 12 kg": (700, 800, 1000), "wc": (370, 650, 400), "wc 9 l": (370, 650, 400),"floor drain": (150, 150, 80)}
 MATERIALS = {"mineral wool": 0.035, "phenolic foam": 0.021, "nitrile rubber": 0.036, "polyurethane": 0.025}
 MAX_ITEMS = 20000
 

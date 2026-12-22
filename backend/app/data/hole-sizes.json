@@ -2,7 +2,7 @@
  "format": 1,
  "units": "mm",
  "generated_by": "setup/hole_tables.py",
- "notice": "Every number in this table names its source, a published standard identical to the ISO standard it cites, and says how well it could be read: two_sources (two independent standards agree), read_twice (one source, two readings agree), read_once (one reading only). A value that could not be read is left empty and must be typed. Coarse pitches and tap drills cover M1 to M64; clearance holes from M1, counterbores and countersinks come from standard-sizes.json beside this file. Check every value against your own copy of the standard. Add rows in your own copy of this file; a row in your copy replaces the shipped row with the same key.",
+ "notice": "Every number in this table names its source, a published standard identical to the ISO standard it cites, and says how well it could be read: two_sources (two independent standards agree), read_twice (one source, two readings agree), read_once (one reading only). A value that could not be read is left empty and must be typed. Coarse pitches and tap drills cover M1 to M64; clearance holes from M1, counterbores and countersinks come from standard-sizes.json beside this file. An engineer checks a size before a part is made to it.Add rows in your own copy of this file; a row in your copy replaces the shipped row with the same key.",
  "user_file": "hole-sizes.json in the FormCAD data folder",
  "sources": {
   "BIS-IS-4218-2-2001": {
