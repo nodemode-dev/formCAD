@@ -25,6 +25,10 @@ A section of its own in place of one typed list of storey ids: what is picked or
 `kit.ts` wraps `reportBox`, `readout`, `note` and `textField` for p16: each goes back to what it showed when it was built. A text field with its own change handler is left alone, because setting it would look like typing. Tables that only a button fills are emptied by hand where they are made. A panel that compares a revision has to compare the document with it: two projects can both be at revision 5, which kept the old weights in the Steel panel. Answers that come after a switch are dropped by the document's id.
 
 **Several picked.** `clicked` takes the click of the view: Shift or Ctrl adds and removes. `pick` is still the last one, so panels for one element need no change; `picked()` gives all ids, used by move, copy, delete and copying to storeys. `want` hands the next fitting click to a field (`idField`) instead of selecting.
+## Dragging a point of the cage · v0.81.0 (p10/form-layer.ts)
+
+Pressing within 7 px of a cage point and dragging moves it in the plane of the screen, and the rest of the selection with it; without a drag it stays a click. It comes before the arrows, which start at the same point. Only with the tools Select and Move and without Shift or Ctrl, which add to the selection.
+
 ## What belongs to one document · v0.81.0 (view3d/viewport.ts, mount.ts, direct/panel.ts, photo.ts, live.ts, part/refgeo-ui.ts, p10/form-store.ts, p12/cam-store.ts, u8/asm.ts, gumball.ts, io/closing.ts, window-key.ts, ui/doc-store.ts)
 
 One viewport serves all documents, and handles start at 256 in each, so anything kept by handle lit up in the next one. `openPage` empties the view at a switch: photo, preview, poses, focus, clip box, selection, waiting picks. Section, construction plane and camera are kept per document (`page`) and come back. New per-document state of the viewport must be added to `openPage`.
