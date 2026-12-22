@@ -38,6 +38,9 @@ function codeBlock(label: string): { el: HTMLElement; set(v: string): void } {
   const root = el('<div class="cv-field ap-code"><span></span><div class="ap-codebox"><pre class="ap-pre" tabindex="0"></pre><button class="cv-btn" type="button">Copy</button></div></div>');
   setText(q(root, 'span'), t(label));
   const pre = q(root, '.ap-pre');
+  pre.setAttribute('role', 'textbox');
+  pre.setAttribute('aria-readonly', 'true');
+  pre.setAttribute('aria-label', t(label));
   const btn = q<HTMLButtonElement>(root, 'button');
   setText(btn, t('Copy'));
   btn.addEventListener('click', () => { void copyText(pre.textContent ?? ''); });

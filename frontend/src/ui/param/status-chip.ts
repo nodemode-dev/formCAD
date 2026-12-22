@@ -18,6 +18,7 @@ export class ConstraintChip {
     this.root = el<HTMLButtonElement>('<button class="cv-st-cons" type="button" aria-live="polite"><i class="cv-st-cons-dot"></i><span class="cv-st-cons-text"></span></button>');
     const hint = status.querySelector('.cv-st-hint');
     status.insertBefore(this.root, hint);
+    setTitle(this.root, t('Parameters Manager'));
     this.root.addEventListener('click', open);
     canvas.on('display', () => { this.paint(this.status); this.later(); });
     selectionBus.onChange(() => this.paint(this.status));
@@ -81,7 +82,7 @@ export class ConstraintChip {
       if (s.dangling.length) title += ` · ${s.dangling.length} ${t('constraints lost their objects')}`;
     }
     setText(this.root.querySelector('.cv-st-cons-text'), text);
-    setTitle(this.root, title);
+    setTitle(this.root, title || t('Parameters Manager'));
     setHidden(this.root, false);
   }
 }

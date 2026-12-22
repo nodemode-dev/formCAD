@@ -464,8 +464,10 @@ export class LayerManager extends Dialog {
     setText(q(lwBtn, 'span'), t(lineweightLabel(r.lineweight)));
     const tr = q<HTMLInputElement>(n, '.lm-c-transparency');
     setValue(tr, String(r.transparency));
+    setTitle(tr, t('Transparency'));
     const vf = q<HTMLButtonElement>(n, '.lm-c-vp_freeze');
     const vfOn = !!r.vp_freeze;
+    setTitle(vf, t('VP Freeze'));
     setClass(vf, 'is-off', vfOn);
     if (vf.dataset.s !== (vfOn ? '1' : '0')) { vf.dataset.s = vfOn ? '1' : '0'; vf.innerHTML = icon(vfOn ? 'snow' : 'sun', 16); }
     const vc = q(n, '.lm-c-vp_color');

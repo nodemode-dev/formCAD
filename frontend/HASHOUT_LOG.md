@@ -7,6 +7,16 @@ Living record of decisions and removed context for the interface, newest first. 
 The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.
 
 The DWG file type no longer says it needs a converter, and the preference is worded as an extra: reading and writing are built in. The name still changes to the 2000 format when a LibreDWG converter is switched on, because saving then goes through it.
+## Names, focus and keyboard · v0.72.0 (ui/dropdown.ts, styles/focus.css, ui/command-palette.ts, ui/param/status-chip.ts, ui/panels/layer-manager.ts, ui/panels/prop-rows.ts, ui/auto/automation-prefs.ts, ui/auto/appload-dialog.ts)
+
+A sweep through Home, 12 workspaces, two feature panels and 27 dialogs looked for controls without a name, without a visible focus and without a way to reach them by keyboard. The styled dropdown was the main offender: it took only the select's own `aria-label`, so 15 panels had nameless ones. It now takes the text that stands before it. The native select behind it was still a tab stop, one invisible pixel wide; it is out of the tab order and hands focus on.
+
+`focus.css` comes last because several inputs set their border with a higher specificity than the shared focus rule. A box shadow does not show on a canvas, hence the outline there.
+
+Still by arrows only, on purpose: rows of a list whose search box keeps the focus (command search) and buttons inside a toolbar.
+
+Load Application threw when a command was still running, because the engine then answers without the two lists.
+
 ## Guided first sessions · v0.72.0 (ui/guide/sessions.ts, ui/guide/guide.ts, ui/home.ts, ui/icons.ts, ui/output/register.ts, styles/guide.css, part/sketch-entry.ts, part/feature-editor.ts)
 
 Two sessions, a small plan and a bracket, start from Home or Help and make an ordinary document. `sessions.ts` is data: each step says what to do, which tool to point at and a test on the document itself (entities, features and their state, finished exports). The card reads the document again after every change to it and moves on by itself; a step that was done stays done, so an undo does not send anyone back. Any way of doing the step counts: a circle instead of a rectangle, an extruded cut instead of the hole builder.
