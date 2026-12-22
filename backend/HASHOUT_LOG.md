@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Bars at openings · v0.81.0 (app/building/rebarvoids.py, rebar.py, rebarhosts.py, steel.py, app/routers/steel.py)
+
+`Voids` knows the openings of one slab or straight wall, those that belong to it and shafts that pass through it. It answers which parts of a line keep the cover: the cover of the ends along the bar, the cover of the sides plus half a bar across it. The two differ, so the plane is stretched in one direction, set off, and shrunk back. Every bar that goes into a slab or a wall passes `cut_all` in `_add`, also wall meshes, corner bars and trimmers; remains shorter than four diameters are dropped. Bars with bends that lose an arm keep only the bent piece.
+
+**Trimmers** replace the bars that were cut: half of them on each side of the opening, at least two, one anchorage past the corners, and moved aside where a bar of the mesh lies.
+
+**The cover check** runs the same cut half a millimetre tighter and counts the bars that change. It also looks at the outline of slabs now. An opening made after the bars is reported; `rebar/cut-openings` cuts them.
+
+The second direction of a top mesh lay above the first, in the cover; it now lies below it. The outer bars of a mesh keep the cover with their surface and not with their middle.
+
 ## Section properties with their roundings · v0.81.0 (app/building/steel.py, nc1.py, app/structure/frame.py, design.py)
 
 The frame analysis worked out I sections as three rectangles, 3.6 percent short for IPE300. `frame.section` now takes every open and hollow section from `design.props`, so analysis, member checks and weights share one set of numbers. The catalogue holds the roundings (`ROUNDS`): root radii of I, channel and angle, toe radii, the 8 percent slope of channel flanges with the thickness measured at half the width, and corner radii 1.5 t outside and 1.0 t inside for hot finished hollow sections. `steel.area` has them in closed form, `design._shape` as an outline for the moments. Round tubes use the exact circle, not the 32 sides of the drawing.

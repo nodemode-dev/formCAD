@@ -70,6 +70,38 @@ def test_nc1_files_carry_tolerance_camber_marking_and_the_fold_of_a_bent_plate(d
     assert fold[4] == pytest.approx(math.degrees(math.atan2(6000, 3000)), abs=0.01)
 
 
+def test_slab_bars_stop_at_an_opening_and_a_later_opening_is_reported(doc):
+    slab = add(doc, kind="slab", outline=[[0, 0], [6000, 0], [6000, 5000], [0, 5000]], thickness=200)
+    add(doc, kind="opening", host=slab, outline=[[2000, 1500], [3500, 1500], [3500, 3000], [2000, 3000]])
+    doc.post(STEEL + "mesh", {"slab": slab, "spacing": 200, "diameter": 12, "cover": 30})
+
+    def rows():
+        got = doc.get(STEEL + "schedule")
+        return sorted((r["length_m"], r["number"]) for r in got["rows"]), got["total_m"], got["cover"]
+
+    along = [(1.94, 8), (2.44, 8), (5.94, 17)]
+    across = [(1.44, 8), (1.94, 8), (4.94, 22)]
+    assert rows() == (sorted(along + across), pytest.approx(sum(a * n for a, n in along + across)), [])
+    add(doc, kind="opening", host=slab, outline=[[4500, 500], [5500, 500], [5500, 1200], [4500, 1200]])
+    assert sum(c["bars"] for c in rows()[2]) == 4 + 6
+    doc.post(STEEL + "rebar/cut-openings", {})
+    assert rows()[2] == []
+
+
+def test_member_self_weight_is_the_catalogue_weight(doc):
+    weights = {"IPE300": 42.2, "HEA200": 42.3, "UPN200": 25.3, "L100X10": 15.0, "SHS100X5": 14.7, "CHS114.3X5": 13.5}
+    for i, name in enumerate(weights):
+        for x in (0, 6000):
+            add(doc, kind="column", at=[x, i * 5000], profile="HEA200", height=3000)
+        add(doc, kind="beam", start=[0, i * 5000], end=[6000, i * 5000], z=3000, profile=name)
+    doc.put("/structure/settings", {"base": "fixed", "beam_ends": "pinned"})
+    case = doc.post("/structure/cases", {"name": "Dead", "kind": "dead", "self_weight": True})
+    doc.post("/structure/solve")
+    first = doc.get("/structure")["cases"][0]["id"]
+    beams = [m for m in doc.get("/structure/results/%s" % first, limit=100)["members"] if m["kind"] == "beam"]
+    assert case and sorted(m["M_kNm"] for m in beams) == pytest.approx(sorted(round(kg * 9.81 / 1000.0 * 36.0 / 8.0, 2) for kg in weights.values()), abs=0.011)
+
+
 def bar_sets(node):
     if isinstance(node, dict):
         if node.get("kind") == "rebar" and "bars" in node:

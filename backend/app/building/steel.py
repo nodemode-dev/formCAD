@@ -459,41 +459,41 @@ def model_rebar_length(h: dict) -> float:
     return sum(round(bar_length(b)) for e in h["elements"].values() if e["kind"] == "rebar" and M.visible(h, e) for b in e["bars"]) / 1000.0
 
 
-def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12.0, cover: float = 30.0, layer: str = "bottom") -> list:
+def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12.0, cover: float = 30.0, layer: str = "bottom", trim: bool = False, trim_bars: int = 0) -> list:
     s = h["elements"].get(slab_id)
     if s is None or s["kind"] != "slab":
         raise M.BuildingError("A mesh goes in a slab; give its id.")
     if not 50.0 <= spacing <= 1000.0:
         raise M.BuildingError("Bar spacing is 50 to 1000 mm.")
-    import pyclipper
-
-    from app.building import rebar
+    from app.building import rebar, rebarvoids
 
     top = M.base_z(h, s)
+    sg = 1.0 if layer == "bottom" else -1.0
     z = (top - s["thickness"] + cover + diameter / 2.0) if layer == "bottom" else (top - cover - diameter / 2.0)
-    ring = [(int(round(p[0])), int(round(p[1]))) for p in s["outline"]]
-    off = pyclipper.PyclipperOffset()
-    off.AddPath(ring, pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
-    inner = off.Execute(-cover)
-    if not inner:
+    side = cover + diameter / 2.0
+    V = rebarvoids.Voids(h, s)
+    lo, hi = np.min(V.edge, axis=0), np.max(V.edge, axis=0)
+    if min(hi - lo) <= 2.0 * side:
         raise M.BuildingError("The slab is too small for that cover.")
-    poly = [[float(x), float(y)] for x, y in inner[0]]
-    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
     made = []
-    for direction, dz in (("x", 0.0), ("y", diameter)):
+    for k, direction in enumerate("xy"):
+        room = float(hi[1 - k] - lo[1 - k]) - 2.0 * side
+        n = int(math.floor(room / spacing + 1e-6)) + 1
+        start = float(lo[1 - k]) + side + (room - (n - 1) * spacing) / 2.0
+        zz = z + sg * k * diameter
         bars = []
-        lo, hi = (min(ys), max(ys)) if direction == "x" else (min(xs), max(xs))
-        n = int(math.floor((hi - lo) / spacing)) + 1
-        start = lo + ((hi - lo) - (n - 1) * spacing) / 2.0
         for i in range(n):
             c = start + i * spacing
-            for seg in _chords(poly, c, direction):
-                a, b = seg
-                if b - a < 2 * diameter:
+            p, q = ((lo[0], c), (hi[0], c)) if k == 0 else ((c, lo[1]), (c, hi[1]))
+            for u, w in V.runs(p, q, cover, side):
+                a, b = (round(float(lo[k] + (hi[k] - lo[k]) * x), 3) for x in (u, w))
+                if b - a < 4.0 * diameter:
                     continue
-                bars += rebar.split([[a, c, z + dz], [b, c, z + dz]] if direction == "x" else [[c, a, z + dz], [c, b, z + dz]], diameter, rebar.rules(h))
+                bars += rebar.split([[a, c, zz], [b, c, zz]] if k == 0 else [[c, a, zz], [c, b, zz]], diameter, rebar.rules(h))
         if bars:
             made.append(M.add(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
+    if trim:
+        made += rebarvoids.trim_slab(h, s, {"cover": cover, "bar_d": diameter, "spacing": spacing, "layers": (layer,), "trim_bars": trim_bars})
     return made
 
 

@@ -34,6 +34,8 @@ class MeshBody(BaseModel):
     diameter: float = 12.0
     cover: float = 30.0
     layer: str = "bottom"
+    trim: bool = False
+    trim_bars: int = 0
 
 
 class PathBody(BaseModel):
@@ -115,7 +117,14 @@ def rule(doc_id: str, body: RuleBody) -> dict:
 def mesh(doc_id: str, body: MeshBody) -> dict:
     if body.layer not in ("bottom", "top"):
         raise HTTPException(400, "A mesh layer is bottom or top.")
-    return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in S.mesh_for(h, body.slab, body.spacing, body.diameter, body.cover, body.layer)])
+    return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in S.mesh_for(h, body.slab, body.spacing, body.diameter, body.cover, body.layer, body.trim, body.trim_bars)])
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/cut-openings")
+def rebar_cut_openings(doc_id: str) -> dict:
+    from app.building import rebarvoids
+
+    return edit(doc_id, "BREBAR", lambda h, d: rebarvoids.recut(h))
 
 
 @router.get("/rebar/shape-tables")

@@ -15,8 +15,8 @@ def _loose(e: dict, what: str) -> dict:
     return e
 
 
-def _add(h: dict, host: dict, bars: list, d: float, cov: dict, mark: str, role: str, what: str = "", lapped: bool = True) -> dict:
-    e = RB._add(h, host, [[np.asarray(p, float).tolist() for p in b] for b in bars], d, cov, "%s-%s" % (host["id"], mark), role, lapped)
+def _add(h: dict, host: dict, bars: list, d: float, cov: dict, mark: str, role: str, what: str = "", lapped: bool = True, also: tuple = (), bent: bool = False) -> dict:
+    e = RB._add(h, host, [[np.asarray(p, float).tolist() for p in b] for b in bars], d, cov, "%s-%s" % (host["id"], mark), role, lapped, also, bent)
     return _loose(e, what) if what else e
 
 
@@ -301,7 +301,7 @@ def corner(h: dict, wall: dict, other: dict, o: dict) -> list:
         else:
             bars.append(ell(ua, ub, True, z))
             bars.append(ell(ua, ub, False, z + d))
-    return [_add(h, wall, bars, d, cov, "%s-C" % other["id"], "EDGE", "corner bars")]
+    return [_add(h, wall, bars, d, cov, "%s-C" % other["id"], "EDGE", "corner bars", also=(other,), bent=True)]
 
 
 def starters(h: dict, slab: dict, col: dict, o: dict) -> list:
