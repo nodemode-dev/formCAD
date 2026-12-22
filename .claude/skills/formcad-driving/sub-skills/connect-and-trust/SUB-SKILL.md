@@ -16,7 +16,7 @@ Modes: headless (default, in-process drawings, no window); `--connect auto` or `
 
 ## First call
 
-Call `formcad_status` before planning. It returns the app version, `kernel` and `mesher` (each with `state` installed, installing or not installed, a `version`, a `message`, and `how` a person installs a missing one), `granted_folders`, the `settings_file` where a person grants more, and the open documents. Plan from it: without the kernel only 2D drafting, meshes and non-solid graph nodes work; without the mesher no study runs. `bim` says the same for the BIM worker. In a headless server the first answer can be `not installed` for a kernel or BIM worker that is there and has not been started: make one 3D or IFC call, ask again, and believe the second answer. An agent cannot install any of them: tell the person which button to press and stop that branch of the plan.
+Call `formcad_status` before planning. It returns the app version, `kernel` and `mesher` (each with `state` installed, installing or not installed, a `version`, a `message`, and `how` a person installs a missing one), `granted_folders`, the `settings_file` where a person grants more, and the open documents. Plan from it: without the kernel only 2D drafting, meshes and non-solid graph nodes work; without the mesher no study runs. `bim` says the same for the BIM worker. An agent cannot install any of them: tell the person which button to press and stop that branch of the plan.
 
 ## Tools
 

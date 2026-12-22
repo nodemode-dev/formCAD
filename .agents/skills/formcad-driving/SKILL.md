@@ -25,18 +25,18 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 | Parts, sketches, features, surfaces, forms, meshes, plastic, weldments, molds | `sub-skills/parts-and-surfaces/SUB-SKILL.md` |
 | Push and pull faces, draw on faces, round edges, several bodies, groups, components, imported solids | `sub-skills/direct-modelling/SUB-SKILL.md` |
 | Sheet metal and flat patterns | `sub-skills/sheet-metal/SUB-SKILL.md` |
-| Assemblies, mates, joints, motion, vault | `sub-skills/assemblies-and-motion/SUB-SKILL.md` |
+| Assemblies, mates, flexible sub-assemblies, exploded views, parts lists, joints, motion | `sub-skills/assemblies-and-motion/SUB-SKILL.md` |
 | Drawing views, annotation, BOM, plotting, PDF, sheet sets, toolbox, inspection | `sub-skills/drawings-and-output/SUB-SKILL.md` |
 | Graphs, headless runs, the CLI, scripts | `sub-skills/graph-and-headless/SUB-SKILL.md` |
 | Simulation, topology, generative, flow | `sub-skills/simulation-and-generative/SUB-SKILL.md` |
 | CAM, cutting, nesting, slicing | `sub-skills/manufacture/SUB-SKILL.md` |
 | STEP, IGES, 3MF, GLB, PMI, Parasolid, SolidWorks, SketchUp, Revit files, electronics, harness, pipes | `sub-skills/interchange-and-electronics/SUB-SKILL.md` |
 | Buildings, element types, sheets, takeoff, steel, ducts, pipes, wiring, energy, IFC, IDS, BCF | `sub-skills/bim/SUB-SKILL.md` |
-| Ground surfaces, roads, pads, networks, LandXML | `sub-skills/site/SUB-SKILL.md` |
+| Ground surfaces, roads, junctions, parcels, parking, pads, drainage, water supply, survey points, map grids, LandXML | `sub-skills/site/SUB-SKILL.md` |
 
 ## Core loop
 
-0. `formcad_status` first: it says whether the 3D kernel, the mesher and the BIM worker are installed and which folders are granted. Plan only what it allows. In a headless server the first answer can say "not installed" for a kernel or BIM worker that has not been started yet: run one 3D or BIM call and ask again before you give up.
+0. `formcad_status` first: it says whether the 3D kernel, the mesher and the BIM worker are installed and which folders are granted. Plan only what it allows.
 1. Discover: `formcad_list_commands` with a filter gives command ids. With a shell, `formcad-engine commands [text] --compact` also prints each command's `parameters`, and `scripts/list_tools.py --filter [text]` the listed tools with their schemas. Never invent a tool or argument; `references/command-catalogue.md` lists every command by group but the live list wins.
 2. Create or open a document with `formcad_new_document` and an explicit `template` (`metric`, `part`, `assembly`, `drawing-mm-a3`, `surface`, `form`, `graph`, `ecad`, `bim`; a bare call is not metric).
 3. Act. The standard profile lists `cmd_[id]` tools only for common drafting commands and read-only ones; calling another by its tool name is refused. Run every other command with `formcad_execute`: `{"command": "pushpull", "args": {"body": 257, "face": 6, "distance": 5}}`. Wherever this pack writes `cmd_[id]` and your tool list does not show it, use that form with the same arguments. `formcad_command_line` types like a person (spaces act as Enter). Studies and toolpaths run as jobs: `formcad_sim_start` or `formcad_cam_start`, then poll `formcad_job_status`.
@@ -46,6 +46,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 
 ## Traps
 
+- A failed feature stays in the tree and in the undo history. Mend it with `featedit` or remove it with `featdelete` or `formcad_undo` before you add the next one.
 - A `cmd_` tool whose schema lists only `inputs` has hidden argument names: if it fails with an internal error, type it with `formcad_command_line`.
 - Feature parameters go at top level (for example `depth1`, `thickness`) or in `params`; scanned names in tool schemas are hints.
 - The BIM studio tools take `what` and `values`; an unknown `what` is answered with the list of names. That list is what this version takes.

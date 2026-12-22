@@ -10,7 +10,7 @@ Every action is one feature in the tree, so it can be edited later with `featedi
 ## Verified recipe: plate with a hole and a rounded corner
 
 1. `formcad_new_document` with template `part`.
-2. `facedraw` with `plane` `{"origin": [0,0,0], "normal": [0,0,1], "x": [1,0,0]}`, `shapes` `[{"type": "poly", "points": [[0,0,0],[40,0,0],[40,20,0],[0,20,0]]}]` and `pull` 10. `result.handle` is the body.
+2. `facedraw` with `plane` `XY` (or XZ, YZ, or `{"origin": [0,0,0], "normal": [0,0,1], "x": [1,0,0]}`), `shapes` `[{"type": "poly", "points": [[0,0,0],[40,0,0],[40,20,0],[0,20,0]]}]` and `pull` 10. `result.handle` is the body.
 3. `formcad_topology` with that `handle`: each face has a `pid`, a `centre` and, when flat, a `normal`. Pick the face by its normal and centre, never by its place in the list.
 4. `pushpull` with `body`, `face` (the pid of the top) and `distance` 5. The body is now 15 high, volume 12000.
 5. Read the topology again, because a feature can renumber faces. `facedraw` with `body`, `face` (the top) and `shapes` `[{"type": "circle", "c": [20,10,15], "r": 4}]` and `pull` -15 cuts a hole through. A negative pull goes into the body. Volume 11246.0.

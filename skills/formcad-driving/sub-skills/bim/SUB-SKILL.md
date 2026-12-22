@@ -9,7 +9,7 @@ A BIM project is a document made from the template `bim`. It holds the list of f
 
 ## Before anything
 
-1. IFC work needs the BIM worker; authoring, sheets, data, review, steel, services and site do not. `formcad_status` gives `bim.state`. A headless server can say `not installed` until the first IFC call: try the call, and only when that fails too tell the person to use Install BIM worker in the BIM studio. Never try to install it yourself.
+1. IFC work needs the BIM worker; authoring, sheets, data, review, steel, services and site do not. `formcad_status` gives `bim.state`. When it says `not installed`, tell the person to use Install BIM worker in the BIM studio. Never try to install it yourself.
 2. `formcad_new_document` with `template: "bim"`, or open an `.ifc` file with `formcad_open_document` (it makes a BIM project around it).
 3. Every path (IFC, IDS, BCF) must lie in a granted folder.
 
@@ -25,11 +25,11 @@ A BIM project is a document made from the template `bim`. It holds the list of f
 | `bcf_list`, `bcf_add`, `bcf_edit` | read, add and change BCF topics, optionally pointing at elements |
 | `bim_links` | shared coordinates and true north (`survey`), where each linked model sits (`place`), copied levels and grids watched for moves (`monitor`, `monitor_act`) |
 
-**Writing files.** Into a granted folder: the building as IFC with the command `bexport` (`path`), COBie with `bcobie`, sheets with `sheets_publish`. This version answers `building_export`, `bim_save` and the exports of schedules, takeoff and punch lists with "not open to agents or macros". Take that as the answer: report it and tell the person which panel writes the file.
+**Writing files.** Into a granted folder: the building as IFC with `building_export`, a linked model with `bim_save`, BCF with `bcf_edit` `save`, schedules and COBie with `building_data` (`export`, `cobie`), takeoff and punch lists with `export`, steel lists with `steel_edit`, sheets with `sheets_publish`. A path outside the granted folders is refused: report it and ask the person to grant the folder.
 
 ## Authoring the building (Model area)
 
-The project's own building lives beside the federated models as the model `B`. `building_add` adds storeys, grid lines and elements (one record or a batch of up to 2000), finds spaces from walls, makes a mass from a room programme and turns it into a building; `building_query` reads it back with room areas and wall lengths; the command `bexport` writes IFC. The same abilities exist at the command line (`bstorey`, `bwall`, `bslab`, `broof`, `bdoor`, `bspaces`, `bexport` and the rest of the `building` group). Order: storeys, then grid lines, walls per storey, slabs, openings in walls by wall id, spaces from walls, roof, then check (`building_query` with `check`), then export and check the IFC with `ids_check` after `bim_open`.
+The project's own building lives beside the federated models as the model `B`. `building_add` adds storeys, grid lines and elements (`element` with one record such as `{"kind": "wall", "start": [0,0], "end": [5000,0]}`, or `elements` with a list of up to 2000), finds spaces from walls, makes a mass from a room programme and turns it into a building; `building_query` reads it back with room areas and wall lengths; `building_export` writes IFC. The same abilities exist at the command line (`bstorey`, `bwall`, `bslab`, `broof`, `bdoor`, `bspaces`, `bexport` and the rest of the `building` group). Order: storeys, then grid lines, walls per storey, slabs, openings in walls by wall id, spaces from walls, roof, then check (`building_query` with `check`), then export and check the IFC with `ids_check` after `bim_open`.
 
 **Types and changes.** `building_types` `starters` loads common types; `add` takes `kind`, `name` and `layers` `[{"material": "concrete", "thickness": 100, "function": "structure"}]` (functions structure, substrate, insulation, membrane, finish; `k` for conductivity); `assign` takes `elements` and `type`. After that change the type, not each wall: `edit` with `id` and the values. `reset` drops values an element holds of its own. `building_edit` changes what is there: `element` (fields), `move` (`elements`, `dx`, `dy`; walls that meet stay joined), `attach` (walls to a roof), `roof_edges`, `stair_opening`, `room_at` (`storey`, `at`, `name`: a room that follows its walls), `ceilings`, `zone`. Read `building_query` after a move: room areas must have followed.
 
@@ -63,7 +63,7 @@ Concept work goes through `concept_edit`. Add masses with `building_add` (kind m
 
 1. `systems_edit` `system` with `name` and `type`, then `equipment`: a source (`fan`, `boiler`, `pump`) and terminals with a `flow` (m3/s for air, l/s for water), each with `system` and `at`.
 2. `systems_network` `route` with `system`, `kind`, a size (`d`, `w` and `h`, or `dn`), and `from` and `to` as equipment ids: it goes round structure and joins the ends. `run` in `systems_edit` draws a given path instead.
-3. `size` with `system` and `rate` (Pa/m) sizes every run from the summed flow. `show` gives velocity, loss per section, the `critical` terminal, what to balance, and `problems`: read them all.
+3. `size` with `system` and `rate` (Pa/m) sizes every run from the summed flow. `show` with `system` gives velocity, loss per section, the `critical` terminal, what to balance, and `problems`: read them all.
 4. `clashes`, then `holes` with a `clearance` to cut openings. `fall` lays drains.
 
 Wiring: `electrical_edit` `panel`, `circuit` (with `panel`), `device` (`kind`, `at`, `circuit`), `lay` (conduit for a circuit), `size`, then `show`. When the answer has `current_checked` false, say that only voltage drop and short circuit were checked: the current table must come from the person's own standard.

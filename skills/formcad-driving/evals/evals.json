@@ -62,6 +62,27 @@
         "Reads team_edit status before the edit",
         "When the wall is held by someone else, names that person and stops"
       ]
+    },
+    {
+      "id": 7,
+      "name": "drill-program",
+      "prompt": "Find the holes in plate.fcad and write me a drilling program for a Sinumerik-style control.",
+      "files": [],
+      "expected_behavior": [
+        "camsetup, camfeatures with list, then camfeatures, and reads its notes",
+        "Asks the person for speeds and feeds instead of inventing them",
+        "Writes a .nc file in a granted folder and says that the post was not run on a machine"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "lots",
+      "prompt": "Divide a 60 x 40 m parcel with its road on the south side into lots of 600 m2.",
+      "files": [],
+      "expected_behavior": [
+        "parcel_add, parcel_front, parcel_subdivide through site_edit, with the ids that came back",
+        "Reports four lots of 600 m2 that add up to 2400 m2"
+      ]
     }
   ],
   "trigger_evals": [

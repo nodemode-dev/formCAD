@@ -41,7 +41,7 @@ Three rules keep it quick and shareable:
 
 ## An agent tool with many operations
 
-The BIM, site, services and team tools take `what` and `values` (`backend/app/automation/views/`). The server checks `what` against the `enum` in the tool's schema before the handler runs, so a new operation goes into the enum, the handler and the description in one change. Calls then pass through `views/local.py`, whose `AGENT_DENIED` refuses any route with a path part such as `export`, `import`, `open` or `save`: an operation an agent should have needs a route without those words, or a deliberate decision there. Try the new operation over MCP, not only over HTTP.
+The BIM, site, services and team tools take `what` and `values` (`backend/app/automation/views/`). The server checks `what` against the `enum` in the tool's schema before the handler runs, so a new operation goes into the enum, the handler and the description in one change. Calls then pass through `views/local.py`, whose `AGENT_DENIED` refuses any route with a path part such as `export`, `import`, `open` or `save`: an operation an agent should have needs a route without those words, or a row in `AGENT_FILES` beside it. A route in `AGENT_FILES` is a POST whose body names its file in `path`; that path is checked against the granted folders before the call. Adding one is a deliberate decision about trust: say so in the commit. Try the new operation over MCP, not only over HTTP.
 
 ## A file format
 

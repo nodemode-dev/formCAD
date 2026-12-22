@@ -1,6 +1,6 @@
 ---
 name: site
-description: Does site and civil work in a FormCAD BIM project through site_edit, covering ground surfaces, alignments, corridors, pads, cut and fill, storm and sanitary networks, rain and LandXML. Use for terrain, roads, grading, drainage, earthwork volumes or survey points in FormCAD.
+description: Does site and civil work in a FormCAD BIM project through site_edit, covering ground surfaces, alignments, corridors, junctions, parcels, parking, pads, cut and fill, storm, sanitary and water networks, survey points, map grids, plan and profile sheets and LandXML. Use for terrain, roads, lots, grading, drainage, earthwork volumes or survey points in FormCAD.
 ---
 
 # Site and civil work
@@ -19,11 +19,21 @@ Work in a document made from the template `bim`. The tool is `site_edit` with `w
 
 Grading from a feature line (`grading`, `grading_volume`, `grading_balance`, `grading_paste`), design checks (`design_check` with a speed), `offset`, `corridor_regions`, `sections`, `mass_haul`, networks (`structure`, `pipe`, `catchment`, `network_design`, `check`), `rain` and `route`. `remove` takes `kind` and `id`.
 
-The Site panel can do more: junctions, parcels, parking, inlets, ponds, water supply, map grids, plan and profile sheets. The tool takes those names (for example `junction`, `parcel_subdivide`, `water_solve`) only when its `what` list shows them. When it refuses one with the list of names, tell the person which section of the Site panel does it: Roads, Land, Water, Map or Sheets.
+Ids come back in `result.id` and are numbered over all kinds (`T1`, `AL2`, `L3`, `CR9`): use the id you were given, never one you guess.
+
+- **Roads.** `alignment_save` with `name`, `corners` `[{"x": 5000, "y": 50000, "radius": 40000}]`, `follow_ground` (a surface) and `every` makes an alignment that can be changed by its `id`. `corridor`, then `junction` with `main`, `side`, `radius`, `blend` and `surface`: both alignments need a profile. Report `steepest_percent`. `corridor_finish` or `finish` true cuts the roads into the ground.
+- **Land.** `parcel_add` with `outline`, `parcel_front` with `id` and `at` (a point on the road side), then `parcel_subdivide` with `id`, `area_m2` and `frontage_m`. The lots must add up to the parcel. `parcel_table` lists areas and bearings; `parking` fills an outline.
+- **Water supply.** `water_node` (`kind` reservoir with `head_m`, junction with `z` and `demand_l_s`), `water_link` (`from`, `to`, `diameter`), `water_solve`. Report pressures, `low` and `dry`.
+- **Storm water.** `idf`, `catchment` with an `inlet`, `inlets`, `network_design`, `storm`, `pond`. The rainfall comes from the person.
+- **Survey.** `survey_import` with `path` and `order` (`pnezd`, `penzd` and so on), `group`, `survey_surface`, `traverse`.
+- **Map.** `geo` with `crs` such as `EPSG:32633` and `lat`, `lon`; `geo_list` names the grids.
+- **Sheets.** `sheets_along` with `alignment`, `paper` and `scale`, `sheets_across`, `sheets_tables`; publish with `sheets_publish`.
+
+The tool's description has the values of every operation.
 
 ## Files
 
-Point files and clouds (LAS, LAZ, E57, CSV, TXT, XYZ) must lie in a granted folder. To write LandXML run the command `blandxml` with `path` in a granted folder. This version answers `landxml_import` and `landxml_export` of the tool with "not open to agents or macros": for an import, ask the person to use Site exchange in the Site panel.
+Every path must lie in a granted folder: points and clouds in (LAS, LAZ, E57, CSV, TXT, XYZ, DXF, DWG), `landxml_import` and `landxml_export` (`.xml`), `map_import` and `map_export` (GeoJSON, shapefile, GeoTIFF), `ifc_export`, `table_export`. A path outside is refused: report it.
 
 ## Say plainly
 
