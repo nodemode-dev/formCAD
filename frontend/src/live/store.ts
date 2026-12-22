@@ -32,6 +32,7 @@ class LiveStore {
   following = '';
   private readonly listeners = new Set<(what: LiveChange, cid: string) => void>();
   private seq = 0;
+  private news = 0;
 
   constructor() {
     events.on('live', (e) => this.receive(e));
@@ -65,12 +66,14 @@ class LiveStore {
     const id = this.doc;
     const n = ++this.seq;
     if (!id) return;
+    const news = this.news;
     let s: LiveStatus;
     try { s = await req<LiveStatus>('GET', docUrl(id, 'team')); } catch { return; }
     if (n !== this.seq || id !== this.doc) return;
     const was = this.status.linked;
     this.status = s;
     this.setPeople(s.people ?? []);
+    if (news !== this.news) void this.refresh();
     if (was || s.linked) { this.emit('state'); this.emit('people'); this.emit('holds'); }
   }
 
@@ -91,6 +94,8 @@ class LiveStore {
   private receive(e: { id: string; kind: string; [key: string]: unknown }): void {
     if (e.kind === 'note' && (e.id === this.doc)) toast(String(e.text), e.tone === 'warn' ? 'error' : 'info');
     if (e.id !== this.doc) return;
+    if (e.kind === 'state' || e.kind === 'peers') this.news++;
+    if (e.kind === 'peers' && !this.status.linked) { void this.refresh(); return; }
     if (e.kind === 'state') {
       if (e.state === 'off') { this.status = OFF; this.setPeople([]); this.emit('state'); this.emit('people'); return; }
       if (!this.status.linked) { void this.refresh(); return; }

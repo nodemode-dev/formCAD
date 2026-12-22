@@ -126,7 +126,7 @@ export class DocStore {
 
   async openPath(path: string): Promise<DocSummary | null> {
     try {
-      const foreign = !/\.fcad$/i.test(path.trim());
+      const foreign = !/\.(fcad|ifc|ifczip|ifcxml)$/i.test(path.trim());
       let options: object | undefined;
       if (foreign && openHooks.ask) {
         const asked = await openHooks.ask(path);

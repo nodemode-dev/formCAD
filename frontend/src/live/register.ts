@@ -20,7 +20,7 @@ commands.add(
 
 onShellMounted((ctx) => {
   const overlay = new LiveOverlay(ctx.hosts.stage);
-  startSending();
+  startSending(ctx.hosts.stage);
   const attach = (vp: Viewport3D): void => overlay.watch(vp);
   document.addEventListener('formcad:view3d-created', (e) => attach((e as CustomEvent<{ vp: Viewport3D }>).detail.vp));
   onView3d((c) => { if (c.vp) attach(c.vp); });

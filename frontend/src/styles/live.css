@@ -1,4 +1,4 @@
-.lv-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: var(--z-local-5); contain: strict; }
+.lv-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: var(--z-raised); contain: strict; }
 .lv-point { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; color: var(--peer); will-change: transform; transition: transform 70ms linear; }
 .lv-point.is-off, .lv-strip.is-off { visibility: hidden; transition: none; }
 .lv-point svg { display: block; flex: none; }
@@ -29,7 +29,7 @@ button.lv-face { cursor: pointer; }
 .lv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); min-height: 28px; padding: 3px var(--space-2); font-size: var(--fs-12); }
 .lv-row + .lv-row { border-top: 1px solid var(--border-soft); }
 .lv-row.is-selected { background: var(--accent-soft); }
-.lv-row-main { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.lv-row-main { flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
 .lv-row-sub { flex: 1 1 100%; order: 3; color: var(--text-muted); font-size: var(--fs-11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-mini { height: 22px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-secondary, var(--text-primary)); font: inherit; font-size: var(--fs-11); cursor: pointer; }
 .lv-mini:hover { background: var(--bg-hover); color: var(--text-primary); }

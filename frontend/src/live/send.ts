@@ -55,9 +55,11 @@ export function ask(): void {
   timer = window.setTimeout(() => void send(), EVERY);
 }
 
-export function startSending(): void {
+export function startSending(stage: HTMLElement): void {
+  stage.addEventListener('pointerleave', () => { at = null; ask(); });
   document.addEventListener('formcad:cursor', (e) => {
     const d = (e as CustomEvent<{ x: number; y: number; z?: number } | null>).detail;
+    if (!d && view3d()?.on) return;
     at = d ? [round(d.x), round(d.y), ...(d.z !== undefined && view3d()?.on ? [round(d.z)] : [])] : null;
     ask();
   });
