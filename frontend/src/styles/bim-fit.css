@@ -1,0 +1,93 @@
+.bim-panel .bim-note { height: auto; min-height: 1.4em; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.bim-panel .xw-line { min-height: 0; overflow: visible; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bim-panel .xw-report { display: block; height: calc(var(--xw-rows, 6) * 18px + 2 * var(--space-1) + 2px); min-height: 0; overflow-y: auto; }
+.bim-panel .xw-report:not(:has(.xw-line:not(:empty))) { border-color: transparent; background: transparent; }
+.bim-panel .xw-job { grid-column: 1; margin-top: 0; }
+.bim-panel .xw-job + .xw-report { margin-top: calc(-46px - var(--space-2)); }
+.bim-panel .xw-job:not(.is-idle) { position: relative; z-index: var(--z-local-2); padding: 0 var(--space-2); background: var(--surface-1); }
+
+.bim-panel .cv-field.is-stack { grid-template-columns: minmax(0, 1fr); row-gap: 2px; height: auto; }
+.bim-toolrow > .bim-tool { border-color: var(--line-2); color: var(--text-primary); }
+.bim-toolrow > .bim-tool.is-on { border-color: var(--accent-line); }
+.bim-toolrow > .bim-mini { border-color: var(--line-1); }
+
+.bim-list:empty::before, .bim-table-wrap[data-none]:has(tbody:empty)::after { content: attr(data-none); display: block; padding: var(--space-2) var(--space-3); color: var(--text-secondary); font-size: var(--fs-12); line-height: 1.45; white-space: normal; }
+.bim-panel .bim-row:not(.site-row):has(> .bim-name:first-child) { display: flex; flex-wrap: wrap; }
+.bim-panel .bim-name { white-space: normal; overflow-wrap: anywhere; }
+.bim-panel .bim-row:not(.site-row) > .bim-name:first-child { flex: 0 1 auto; max-width: 100%; }
+.bim-panel .bim-row:not(.site-row) > .bim-name:first-child ~ .bim-acts { flex: 1 0 auto; }
+
+.bim-panel .bim-table-wrap { container-type: inline-size; }
+.bim-panel .bim-table th, .bim-panel .bim-table td { padding-inline: var(--space-1); }
+.bim-panel .bim-table th { white-space: normal; vertical-align: bottom; }
+.bim-panel .bim-table td:first-child { min-width: 72px; white-space: normal; overflow-wrap: anywhere; }
+.bim-panel .bim-table td.take-num { white-space: nowrap; }
+.bim-cell { max-width: 100%; }
+.bim-x { display: grid; place-items: center; width: var(--ctl-sm); padding: 0; }
+.bim-x svg { width: 12px; height: 12px; }
+.bim-table .is-roomy { display: none; }
+@container (min-width: 460px) { .bim-table .is-roomy { display: table-cell; } }
+
+.take-items tr { cursor: pointer; }
+@container (max-width: 459px) {
+  .take-formulas thead { display: none; }
+  .take-formulas .bim-table, .take-formulas tbody { display: block; }
+  .take-formulas tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 2px var(--space-1); padding: var(--space-1); border-bottom: 1px solid var(--line-1); }
+  .take-formulas td { display: grid; align-content: end; height: auto; min-width: 0; padding: 0; border: 0; }
+  .take-formulas td::before { content: attr(data-h); color: var(--text-secondary); font-size: var(--fs-11); }
+  .take-formulas td:nth-child(1) { grid-column: 1 / 4; }
+  .take-formulas td:nth-child(8) { grid-column: 4; grid-row: 1; justify-items: end; }
+  .take-formulas td:nth-child(2) { grid-column: 1 / 4; }
+  .take-formulas .bim-cell { min-width: 0; width: 100%; border-color: var(--line-1); }
+}
+.bim-panel .bim-topic-head { align-items: start; padding-block: var(--space-1); }
+.bim-panel .bim-topic-title { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 459px) {
+  .take-changes thead { display: none; }
+  .take-changes .bim-table, .take-changes tbody { display: block; }
+  .take-changes tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); }
+  .take-changes td { display: block; height: auto; min-width: 0; padding: 0; border: 0; text-align: left; }
+  .take-changes td[data-h]::before { content: attr(data-h); display: block; color: var(--text-secondary); font-size: var(--fs-11); }
+  .take-changes td:nth-child(1) { grid-column: 1 / 4; font-weight: 600; }
+  .take-changes td:nth-child(6) { grid-column: 4; grid-row: 1; text-align: right; white-space: normal; }
+  .bim-panel .take-changes td.take-num { white-space: normal; }
+}
+@container (max-width: 459px) {
+  .bim-cards thead { display: none; }
+  .bim-cards .bim-table, .bim-cards tbody { display: block; }
+  .bim-cards tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 2px var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-1); }
+  .bim-panel .bim-cards td { display: block; height: auto; min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .bim-cards td::before { content: attr(data-h); display: block; color: var(--text-secondary); font-size: var(--fs-11); font-weight: 400; }
+  .bim-cards td:first-child { font-weight: 600; }
+  .bim-cards td:first-child::before { display: none; }
+  .bim-cards td:empty { display: none; }
+  .bim-cards .bim-cell { width: 100%; border-color: var(--line-1); }
+}
+
+.site-grid .bim-table { table-layout: fixed; }
+.bim-panel .site-grid .bim-table td:first-child { min-width: 0; }
+.site-grid .site-cell, .site-grid select.site-cell { width: 100%; min-width: 0; }
+.site-grid th.is-x { width: calc(var(--ctl-sm) + 4px); }
+.site-grid td:has(> .bim-x) { padding: 0; }
+.site-grid, .bim-table-wrap { isolation: isolate; }
+.site-tabs { z-index: var(--z-local-4); }
+.site-pair:has(> .is-stack) { grid-template-columns: minmax(0, 1fr); }
+.site-place { align-items: end; }
+.site-place > .cv-field { grid-template-columns: minmax(0, 1fr); row-gap: 2px; height: auto; }
+.bim-panel td > .cv-dd-btn { width: 100%; height: calc(var(--ctl-sm) - 2px); padding: 0 2px 0 var(--space-1); gap: 2px; border-color: transparent; font-size: var(--fs-11); }
+.bim-panel td > .cv-dd-btn:hover { border-color: var(--line-1); }
+
+.site-grid.is-cards thead { display: none; }
+.site-grid.is-cards .bim-table, .site-grid.is-cards tbody { display: block; }
+.site-grid.is-cards tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.8fr) var(--ctl-sm); gap: 2px var(--space-1); align-items: end; padding: var(--space-1); border-bottom: 1px solid var(--line-1); }
+.bim-panel .site-grid.is-cards td { display: grid; align-content: end; height: auto; min-width: 0; padding: 0; border: 0; }
+.site-grid.is-cards td::before { content: attr(data-h); color: var(--text-secondary); font-size: var(--fs-11); }
+.site-grid.is-cards td.is-wide { grid-column: 1 / 3; }
+.site-grid.is-cards td:last-child { grid-column: 4; grid-row: 1; }
+.site-grid.is-cards .site-cell { border-color: var(--line-1); }
+.site-grid.is-cards input[type="checkbox"] { justify-self: start; margin: 4px 0; }
+
+@media (max-width: 1360px) { .bim-stat { display: none; } }
+.bim-marks { height: 200px; }
+.bim-panel .site-tabs { background: var(--bg-secondary); }
+.bim-panel .cv-field > span:first-child { color: var(--text-secondary); }

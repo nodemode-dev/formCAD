@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, note, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { lines } from './site-panel';
 import { bimStage } from './stage';
 import { roomsPart } from './rooms-part';
@@ -19,10 +19,10 @@ export function dataPanel(): DockPanel {
       body.classList.add('bim-panel');
 
       const fd = section('Find');
-      const ask = textField('Find', '');
+      const ask = stacked(textField('Say what to look for', ''));
       ask.input.placeholder = t('doors wider than 900 on level 0');
       const said = note('');
-      const flist = el('<div class="bim-list bim-found" role="list"></div>');
+      const flist = emptyWord(el('<div class="bim-list bim-found" role="list"></div>'), t('Elements that are found show here and light up in the view.'));
       const find = async (): Promise<void> => {
         const r = await bim.build<Json>('POST', 'find', { text: ask.get() });
         if (!r) return;
@@ -49,7 +49,7 @@ export function dataPanel(): DockPanel {
 
       const sc = section('Schedules');
       const kind = selectCtl('Schedule', [['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['wall', 'Walls'], ['element', 'All elements']]);
-      const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      const wrap = emptyWord(el('<div class="bim-table-wrap bim-cards"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>'), t('The model has none of these yet.'));
       const headRow = q(wrap, 'thead tr');
       const tbody = q(wrap, 'tbody');
       let cols: Json[] = [];
@@ -60,6 +60,8 @@ export function dataPanel(): DockPanel {
         while (tr.children.length > cols.length) tr.lastElementChild?.remove();
         cols.forEach((c, i) => {
           const td = tr.children[i] as HTMLElement;
+          const head = i ? t(String(c.label)) : '';
+          if (td.dataset.h !== head) td.dataset.h = head;
           const v = row.cells[i];
           if (c.editable) {
             let inp = td.querySelector<HTMLInputElement>('input');

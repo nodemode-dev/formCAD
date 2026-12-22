@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, textField, tip } from './kit';
-import { takeColour, takeNames } from './review-over';
+import { takeColour, takeNames, unitWord } from './review-over';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
 import { bim, type Json } from './store';
@@ -12,6 +12,8 @@ import { revisionPart } from './takeoff-revision';
 import { findsPart, scaleExtras, setsPart } from './takeoff-sets';
 
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
+
+const ROOMY = new Set([3, 4, 5, 7]);
 
 function money(v: unknown): string { return v === null || v === undefined ? '' : Number(v).toFixed(2); }
 
@@ -45,9 +47,10 @@ export function takeoffPanel(): DockPanel {
       void loadRecipes().then(() => bim.emit());
 
       const it = section('Items');
-      const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      const wrap = el('<div class="bim-table-wrap take-items"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      wrap.dataset.none = t('Nothing measured yet. Choose Length, Area or Count and click on the sheet.');
       const heads = ['Item', 'Quantity', 'Unit', 'Unit cost', 'Labour', 'Waste %', 'Total', ''];
-      q(wrap, 'thead tr').replaceChildren(...heads.map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+      q(wrap, 'thead tr').replaceChildren(...heads.map((h, i) => { const th = el('<th></th>'); setText(th, h ? t(h) : ''); setClass(th, 'is-roomy', ROOMY.has(i)); setClass(th, 'take-num', i === 1 || i === 6); return th; }));
       const total = reportBox(1);
       const editCell = (tr: HTMLElement, i: number, key: string): HTMLInputElement => {
         let inp = tr.children[i].querySelector<HTMLInputElement>('input');
@@ -60,7 +63,7 @@ export function takeoffPanel(): DockPanel {
         return inp;
       };
       const renderItems = keyedList<Json>(q(wrap, 'tbody'), () => {
-        const tr = el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><button class="bim-mini" type="button" data-a="del"></button></td></tr>');
+        const tr = el('<tr><td></td><td class="take-num"></td><td></td><td class="is-roomy"></td><td class="is-roomy"></td><td class="is-roomy"></td><td class="take-num"></td><td class="is-roomy"><button class="bim-mini" type="button" data-a="del"></button></td></tr>');
         setText(q(tr, '[data-a="del"]'), t('Remove'));
         q(tr, '[data-a="del"]').addEventListener('click', () => void bim.reviewCall('DELETE', `takeoff/items/${encodeURIComponent(tr.dataset.id ?? '')}`));
         tr.addEventListener('click', (e) => { if ((e.target as Element).closest('input,button')) return; const x = ((bim.review?.takeoff?.items ?? []) as Json[]).find((y) => y.id === tr.dataset.id); if (!x) return; if (x.set) bim.setPage(String(x.set), Number(x.page)); bim.select({ kind: 'item', id: String(x.id) }); });
@@ -74,7 +77,7 @@ export function takeoffPanel(): DockPanel {
         setText(first.lastElementChild, `${r.name}${r.source === 'model' ? ` (${t('model')})` : r.superseded ? ` (${t('earlier issue')})` : r.flag === 'check' ? ` (${t('check')})` : ''}`);
         setClass(tr, 'is-old', !!r.superseded); setClass(tr, 'is-flag', r.flag === 'check'); setClass(tr, 'is-on', bim.rsel?.kind === 'item' && bim.rsel.id === r.id);
         setText(tr.children[1] as HTMLElement, r.quantity === null || r.quantity === undefined ? t('calibrate') : Number(r.quantity).toFixed(r.unit === 'each' ? 0 : 3));
-        setText(tr.children[2] as HTMLElement, String(r.unit));
+        setText(tr.children[2] as HTMLElement, unitWord(r.unit));
         ([[3, 'unit_cost'], [4, 'labour'], [5, 'waste']] as Array<[number, string]>).forEach(([i, k]) => { const inp = editCell(tr, i, k); const s = String(r[k] ?? 0); if (document.activeElement !== inp && inp.value !== s) inp.value = s; });
         setText(tr.children[6] as HTMLElement, money(r.line_total));
       }, (r) => String(r.id));
@@ -89,7 +92,7 @@ export function takeoffPanel(): DockPanel {
         for (const p of [ps, fs, ip, bp, rv]) p.paint();
         paintScale(); paintExtras();
         const pg = bim.reviewPage();
-        state.set(pg ? (pg.scale ? `${t('Scale')} 1:${Number(pg.scale).toFixed(Number(pg.scale) < 10 ? 3 : 1)} · ${pg.calibrated}` : t('This sheet is not calibrated yet.')) : t('Add a drawing set first.'), !!pg && !pg.scale);
+        state.set(pg ? (pg.scale ? `${t('Scale')} 1:${Number(Number(pg.scale).toFixed(Number(pg.scale) < 10 ? 3 : 1))} ·${pg.calibrated}` : t('This sheet is not calibrated yet.')) : t('Add a drawing set first.'), !!pg && !pg.scale);
         const tk = (bim.review?.takeoff ?? {}) as Json;
         renderItems((tk.items ?? []) as Json[]);
         total.set([`${t('Total')} ${money(tk.total)} ${tk.currency ?? ''}`]);

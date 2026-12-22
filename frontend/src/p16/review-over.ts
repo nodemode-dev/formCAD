@@ -11,6 +11,8 @@ export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<
   return n;
 }
 
+export const unitWord = (u: unknown): string => String(u ?? '').replace(/^m([23])$/, (_s, n: string) => (n === '2' ? 'm²' : 'm³'));
+
 export function takeNames(): string[] {
   const out: string[] = [];
   for (const it of (bim.review?.takeoff?.items ?? []) as Json[]) if (it.source !== 'model' && !out.includes(String(it.name))) out.push(String(it.name));
@@ -70,7 +72,7 @@ export class Legend {
       const row = el('<div class="rv-legend-row"><i></i><span></span><b></b></div>');
       (row.firstElementChild as HTMLElement).style.setProperty('--rv-ink', takeColour(name, names));
       setText(row.children[1], name);
-      setText(row.children[2], `${r.q.toFixed(r.unit === 'each' ? 0 : 2)} ${r.unit}`);
+      setText(row.children[2], `${r.q.toFixed(r.unit === 'each' ? 0 : 2)} ${unitWord(r.unit)}`);
       return row;
     }));
   }

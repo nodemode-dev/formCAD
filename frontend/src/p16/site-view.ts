@@ -18,13 +18,16 @@ export type PickKind = 'point' | 'line' | 'area';
 export interface PickAsk { kind: PickKind; hint: string; most?: number; start?: number[][]; done(points: number[][]): void }
 interface Corner { x: number; y: number; radius: number; spiral: number; p: Vec3 }
 interface Handle { id: string; name: string; corners: Corner[] }
-interface Label { c: string; id: string; p: Vec3; t: string }
+interface Label { c: string; id: string; p: Vec3; t: string; s?: [Vec3, Vec3] }
 interface Mark { c: string; id: string; m: string; p: Vec3; color?: number; t?: string; out?: boolean }
 
 const CLASS: Record<string, readonly [string, typeof MEDIA.siteAlign]> = {
   alignment: ['--site-align', MEDIA.siteAlign], offset: ['--site-offset', MEDIA.siteOffset], parcel: ['--site-parcel', MEDIA.siteParcel], course: ['--site-parcel', MEDIA.siteParcel], parking: ['--site-parking', MEDIA.siteParking],
   accessible: ['--site-access', MEDIA.siteAccess], island: ['--site-island', MEDIA.siteIsland], water: ['--site-water', MEDIA.siteWater], drain: ['--site-drain', MEDIA.siteDrain], survey: ['--site-parking', MEDIA.siteParking], map: ['--site-map', MEDIA.siteMap],
 };
+const RANK: Record<string, number> = { parcel: 0, alignment: 2, course: 3 };
+const PLACES: ReadonlyArray<readonly [number, number]> = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]];
+const STACK: typeof PLACES = [[0, 0], [0, 1], [0, -1], [0, 2], [0, -2], [0, 3]];
 const FONT = '11px -apple-system, "Segoe UI", Inter, system-ui, sans-serif';
 
 function arcs(c: Array<{ x: number; y: number; radius: number }>): Array<[number, number]> {
@@ -184,7 +187,7 @@ export class SiteView implements ViewLayer {
         }
       }
     }
-    this.labels = (d.labels ?? []) as Label[];
+    this.labels = ((d.labels ?? []) as Label[]).map((l, i) => ({ l, i })).sort((p, q2) => (RANK[p.l.c] ?? 1) - (RANK[q2.l.c] ?? 1) || p.i - q2.i).map((v) => v.l);
     this.marks = (d.marks ?? []) as Mark[];
     if (!this.drag) this.handles = (d.handles ?? []) as Handle[];
     for (const m of this.marks) if (!m.out) for (let a = 0; a < 3; a++) { if (m.p[a] < lo[a]) lo[a] = m.p[a]; if (m.p[a] > hi[a]) hi[a] = m.p[a]; }
@@ -375,6 +378,34 @@ export class SiteView implements ViewLayer {
     if (!r) { this.stamp = ''; void this.sync(); }
   }
 
+  private stride(g: CanvasRenderingContext2D, project: Projector, id: string): number {
+    const row = this.labels.filter((l) => l.c === 'alignment' && l.id === id).map((l) => ({ s: project(l.p), w: g.measureText(l.t).width }));
+    let need = 1;
+    for (let i = 1; i < row.length; i++) {
+      const a = row[i - 1].s, b = row[i].s;
+      if (!a || !b) continue;
+      const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+      need = Math.max(need, Math.min((row[i].w + 14) / Math.max(dx, 0.01), 18 / Math.max(dy, 0.01)));
+    }
+    return [1, 2, 5, 10, 20, 50, 100].find((v) => v >= need - 0.05) ?? 200;
+  }
+
+  private place(g: CanvasRenderingContext2D, ink: InkColors, grid: Set<number>, s: { x: number; y: number }, said: string, places: typeof PLACES, must: boolean): void {
+    const tw = g.measureText(said).width, half = 6, step = 15;
+    const cells = (x: number, y: number): [number, number, number, number] => [Math.floor((x - tw / 2 - 4) / 12) + 40, Math.floor((x + tw / 2 + 4) / 12) + 40, Math.floor((y - half) / 3) + 30, Math.floor((y + half) / 3) + 30];
+    const free = (x: number, y: number): boolean => { const [a, b, y0, y1] = cells(x, y); for (let v = y0; v <= y1; v++) for (let u = a; u <= b; u++) if (grid.has(v * 4096 + u)) return false; return true; };
+    const at = places.find(([dx, dy]) => free(s.x + dx * (tw / 2 + 6), s.y + dy * step)) ?? (must ? places[0] : null);
+    if (!at) return;
+    const x = s.x + at[0] * (tw / 2 + 6), y = s.y + at[1] * step;
+    const [a, b, y0, y1] = cells(x, y);
+    for (let v = y0; v <= y1; v++) for (let u = a; u <= b; u++) grid.add(v * 4096 + u);
+    g.lineWidth = 3;
+    g.strokeStyle = ink.tipBg;
+    g.fillStyle = ink.tipText;
+    g.strokeText(said, x - tw / 2, y);
+    g.fillText(said, x - tw / 2, y);
+  }
+
   draw(g: CanvasRenderingContext2D, project: Projector, ink: InkColors): void {
     if (!this.group.visible) return;
     const css = (n: string, f: typeof MEDIA.siteAlign): string => tokenHexCss(n, f, document.body);
@@ -385,7 +416,7 @@ export class SiteView implements ViewLayer {
     g.lineWidth = 1.2;
     const { w, h } = this.vp.size;
     const seen = new Map<string, string>();
-    const colour = (m: Mark): string => { const k = m.color ? `a${m.color}` : m.c; let v = seen.get(k); if (!v) { const [n, f] = CLASS[m.c] ?? CLASS.map; v = m.color ? aciHex(m.color) : css(n, f); seen.set(k, v); } return v; };
+    const colour = (m: Mark): string => { const k = m.color ? `a${m.color}` : m.c; let v = seen.get(k); if (!v) { const [n, f] = CLASS[m.c] ?? CLASS.map; v = m.color === 7 ? ink.tipText : m.color ? aciHex(m.color) : css(n, f); seen.set(k, v); } return v; };
     const text = this.marks.length < 250, dense = this.marks.length > 600;
     let shown = 0;
     const gap = this.thin;
@@ -410,22 +441,28 @@ export class SiteView implements ViewLayer {
     const want = 2 ** Math.max(0, Math.ceil(Math.log2(Math.max(1, (shown * gap) / 3000))));
     if (want > gap || want * 2 < gap || (want === 1 && gap === 2)) { this.thin = want; this.vp.invalidate(); }
     const grid = new Set<number>();
+    let lots: Array<{ s: { x: number; y: number }; t: string[] }> = [];
+    const settle = (): void => {
+      for (const v of lots) this.place(g, ink, grid, v.s, v.t[0], STACK, true);
+      for (const v of lots) if (v.t[1]) this.place(g, ink, grid, v.s, v.t[1], STACK, false);
+      lots = [];
+    };
+    let road = '', nth = 0, every = 1;
     for (const l of this.labels) {
+      if (l.c === 'alignment') {
+        if (l.id !== road) { road = l.id; nth = 0; every = this.stride(g, project, l.id); }
+        if (nth++ % every) continue;
+      }
       const s = project(l.p);
       if (!s || s.x < 0 || s.y < 0 || s.x > w || s.y > h) continue;
-      const tw = g.measureText(l.t).width;
-      const y0 = Math.floor((s.y - 9) / 6) + 8, y1 = Math.floor((s.y + 9) / 6) + 8;
-      const a = Math.floor((s.x - tw / 2 - 4) / 12) + 40, b = Math.floor((s.x + tw / 2 + 4) / 12) + 40;
-      let free = true;
-      for (let y = y0; y <= y1 && free; y++) for (let x = a; x <= b && free; x++) free = !grid.has(y * 4096 + x);
-      if (!free) continue;
-      for (let y = y0; y <= y1; y++) for (let x = a; x <= b; x++) grid.add(y * 4096 + x);
-      g.lineWidth = 3;
-      g.strokeStyle = ink.tipBg;
-      g.strokeText(l.t, s.x - tw / 2, s.y);
-      g.fillStyle = ink.tipText;
-      g.fillText(l.t, s.x - tw / 2, s.y);
+      if (l.s) {
+        const p = project(l.s[0]), r = project(l.s[1]);
+        if (!p || !r || Math.hypot(p.x - r.x, p.y - r.y) < g.measureText(l.t).width * 0.9) continue;
+      }
+      if (l.c === 'parcel') lots.push({ s, t: l.t.split('  ') });
+      else { settle(); this.place(g, ink, grid, l.c === 'alignment' && this.editing ? { x: s.x + g.measureText(l.t).width / 2 + 9, y: s.y } : s, l.t, l.c === 'alignment' ? STACK.slice(0, 1) : l.c === 'course' ? STACK.slice(0, 3) : PLACES, false); }
     }
+    settle();
     if (this.editing && bim.area === 'site') {
       const [n, f] = CLASS.alignment;
       for (const k of this.handles) k.corners.forEach((c, i) => {

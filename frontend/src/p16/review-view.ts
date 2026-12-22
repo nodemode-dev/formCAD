@@ -6,7 +6,7 @@ import { toast } from '../ui/toast';
 import { AwayCard } from './review-file';
 import { Carry, grabNodes } from './review-grab';
 import { Handles } from './review-handles';
-import { Legend, overNodes, svg, takeColour } from './review-over';
+import { Legend, overNodes, svg, takeColour, unitWord } from './review-over';
 import { PageZoom } from './review-zoom';
 import { bim, type Json } from './store';
 
@@ -345,7 +345,7 @@ class ReviewView {
     else for (const q of p) g.append(svg('circle', { cx: q[0], cy: q[1], r: 2.2, class: 'rv-take-dot' }));
     if (p.length) {
       const tx = svg('text', { x: p[0][0] + 2, y: p[0][1] - 2, class: 'rv-label' });
-      tx.textContent = `${it.name}${it.quantity != null ? ` ${Number(it.quantity).toFixed(it.unit === 'each' ? 0 : 2)} ${it.unit}` : ''}`;
+      tx.textContent = `${it.name}${it.quantity != null ? ` ${Number(it.quantity).toFixed(it.unit === 'each' ? 0 : 2)} ${unitWord(it.unit)}` : ''}`;
       g.append(tx);
     }
     return g;

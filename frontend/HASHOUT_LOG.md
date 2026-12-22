@@ -46,6 +46,14 @@ Loading loops that ended with `break` when the document had changed forgot that 
 ## Keys while the command line has the focus · v0.81.0 (ui/native-menu.ts, ui/shell-part1.ts, app.ts)
 
 Every typed command leaves the focus in the command line, and the edit commands refused to run while any text field had it. `textFieldTakes(id)` decides now: an empty command line gives undo, redo, cut, copy and select all to the drawing, with text in it they stay with the text. Paste is the text of the system clipboard, unless objects were the last thing copied and the window has not lost the focus since. Delete works on the drawing when the line is empty, something is selected and no command runs, or it would end the command in progress; function keys always do.
+## Building panels in a narrow dock · v0.81.0 (styles/bim-fit.css, p16/kit.ts, site-forms.ts, site-view.ts, data-panel.ts, takeoff-panel.ts, takeoff-money.ts, takeoff-revision.ts, review-search.ts, review-panel.ts)
+
+**Nothing is cut off at the usual width.** `bim-fit.css` holds the rules for all building panels: notes, reports, names and first columns wrap. `kit.selectCtl` puts the label above the list when one of its entries is longer than `LONG` letters; `choice` does the same for names that come later. `emptyWord` gives an empty list or table one line that says what will stand there. An empty report shows no frame, but its place stays reserved, and a progress bar uses the place of the report after it.
+
+**Tables.** Under 460 pixels (a container query) schedules, recipes and changed quantities show each row as a small card with the headings in the cells; a wide dock shows the full table. The list of measured items leaves out unit cost, labour and waste there, which are fields of the picked item now, with a button to remove it.
+
+**Site labels.** Lots come first and are always named; the area stands above or below where there is room. A bearing shows only when its side is longer than the text. Stations of a road show at even steps that fit, and beside the line while its corners can be dragged. Points in colour 7 are dark on a light ground.
+
 ## A set whose file is not here · v0.81.0 (p16/review-file.ts, review-view.ts, review-panel.ts, takeoff-sets.ts, styles/p16.css)
 
 In a shared project `addSet` sends a new PDF to the team server by itself; sets from before get "Send to the others". `AwayCard` stands on the empty sheet, names the file and offers an own copy or the one on the server, which it fetches by itself the first time. Markups stay visible behind it.

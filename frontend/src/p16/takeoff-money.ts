@@ -2,7 +2,7 @@ import { el, q, setText, setValue } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { docUrl, req, text } from '../u8/net';
-import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { button, buttons, emptyWord, keyedList, note, numberCtl, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
 import { toolButtons } from './review-tools';
 import { ropts } from './review-view';
 import { bim, type Json } from './store';
@@ -26,12 +26,16 @@ export function itemPart(changed: () => void): Part {
   const state = note('');
   const name = textField('Name', '', (v) => void patch({ name: v }));
   const group = textField('Assembly for the bid', '', (v) => void patch({ assembly: v }));
+  const cost = numberCtl('Unit cost', 0, () => void patch({ unit_cost: cost.get() ?? 0 }));
+  const work = numberCtl('Labour per unit', 0, () => void patch({ labour: work.get() ?? 0 }));
+  const waste = numberCtl('Waste %', 0, () => void patch({ waste: waste.get() ?? 0 }));
   const depth = numberCtl('Depth or height (mm)', 0, () => void patch({ depth: depth.get() ?? 0 }));
   const slope = numberCtl('Slope (%)', 0, () => void patch({ slope: slope.get() ?? 0 }));
   const row = el('<div class="bim-toolrow"></div>');
   const paintHole = toolButtons(row, [['hole', 'Cut a hole out of the area']]);
-  const pick = selectCtl('Recipe', []);
+  const pick = stacked(selectCtl('Recipe', []));
   const tb = table(['Material', 'Formula', 'Unit', 'Unit cost', 'Labour', 'Quantity', 'Total', ''], 'take-formulas');
+  emptyWord(tb.el, t('No recipe. The item counts with its own unit cost.'));
   const save = textField('Name for this recipe', '');
   const rep = reportBox(2);
   const keys = ['name', 'expr', 'unit', 'unit_cost', 'labour'];
@@ -39,6 +43,7 @@ export function itemPart(changed: () => void): Part {
   const render = keyedList<Json>(tb.body, (f) => {
     const tr = el(`<tr>${keys.map((k) => `<td><input class="bim-cell" type="text" spellcheck="false" autocomplete="off" data-k="${k}"></td>`).join('')}<td class="take-num"></td><td class="take-num"></td><td><button class="bim-mini" type="button"></button></td></tr>`);
     const i = Number(f.i);
+    ['Material', 'Formula', 'Unit', 'Unit cost', 'Labour', 'Quantity', 'Total'].forEach((h, k) => { (tr.children[k] as HTMLElement).dataset.h = t(h); });
     setText(q(tr, 'button'), t('Remove'));
     tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
       inp.setAttribute('aria-label', t(inp.dataset.k === 'expr' ? 'Formula' : inp.dataset.k === 'name' ? 'Material' : inp.dataset.k === 'unit' ? 'Unit' : inp.dataset.k === 'labour' ? 'Labour' : 'Unit cost'));
@@ -53,7 +58,8 @@ export function itemPart(changed: () => void): Part {
     setText(tr.children[5], m ? `${Number(m.quantity).toFixed(2)}` : '');
     setText(tr.children[6], m ? money(m.total) : '');
   }, (f) => `${f.item}|${f.i}`);
-  s.body.append(state.el, name.el, group.el, depth.el, slope.el, row, pick.el, buttons(button('Use the recipe', () => { const f = recipeOf(pick.get()); if (f) void patch({ formulas: f }); }, 'primary'),
+  const gone = button('Remove it', () => { const it = chosen(); if (it) { bim.select(null); void bim.reviewCall('DELETE', `takeoff/items/${enc(String(it.id))}`); } else toast(t('Pick an item first.'), 'info'); });
+  s.body.append(state.el, name.el, group.el, cost.el, work.el, waste.el, buttons(gone), depth.el, slope.el, row, pick.el, buttons(button('Use the recipe', () => { const f = recipeOf(pick.get()); if (f) void patch({ formulas: f }); }, 'primary'),
     button('Add a line', () => void patch({ formulas: [...lines(), { name: t('Material'), expr: 'q', unit: String(chosen()?.unit ?? ''), unit_cost: 0, labour: 0 }] }))),
   tip(t('A formula turns the measurement into a material: q is the quantity, a the area, p the outline length, h the length around cut-outs, d the depth in metres. Example: ceil(a*1.1/11.52).')), tb.el, save.el,
   buttons(button('Save as my recipe', () => {
@@ -70,6 +76,9 @@ export function itemPart(changed: () => void): Part {
       state.set(!it ? t('Click an item in the list or on the sheet. Drag its corners to change it; double-click a corner to remove it.') : it.flag ? `${t(it.flag === 'check' ? 'Check this one' : 'Followed the drawing')}: ${it.flag_note ?? ''}` : `${it.id} · ${t('drag its corners on the sheet to change it')}`, it?.flag === 'check');
       setValue(name.input as HTMLInputElement, String(it?.name ?? ''));
       setValue(group.input as HTMLInputElement, String(it?.assembly ?? ''));
+      setValue(cost.input as HTMLInputElement, String(it?.unit_cost ?? 0));
+      setValue(work.input as HTMLInputElement, String(it?.labour ?? 0));
+      setValue(waste.input as HTMLInputElement, String(it?.waste ?? 0));
       setValue(depth.input as HTMLInputElement, String(it?.depth ?? 0));
       setValue(slope.input as HTMLInputElement, String(it?.slope ?? 0));
       options(pick.input as HTMLSelectElement, recipeRows('Choose a recipe'));

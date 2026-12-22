@@ -3,7 +3,7 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
-import { button, buttons, checkCtl, keyedList, reportBox, section, selectCtl, textField, tip } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
 import { reviewView } from './review-view';
 import { bim, type Json, type Lit } from './store';
 import { numberResult, numberSheets, options, setRows, sheetName, type Part } from './takeoff-sets';
@@ -20,7 +20,7 @@ export function searchSection(): Part {
   const rep = reportBox(2);
   const ask = textField('Words to find', '');
   const all = checkCtl('In every set', true);
-  const list = el('<div class="bim-list rv-hits" role="list"></div>');
+  const list = emptyWord(el('<div class="bim-list rv-hits" role="list"></div>'), t('Words that are found show here and on the sheets.'));
   const render = keyedList<Json>(list, () => {
     const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span></div>');
     r.addEventListener('click', () => { const h = hits[Number(r.dataset.i)]; if (h) reviewView.goTo(String(h.set), Number(h.page), h.box as number[]); });
@@ -49,8 +49,8 @@ export function searchSection(): Part {
   };
   ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void go(); });
   s.body.append(tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Scanned sheets are pictures and are not read.')),
-    buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })), bar.el,
-    ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, rep.el,
+    buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })),
+    ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, bar.el, rep.el,
     buttons(button('Save PDF with the markups...', () => void pickPath('save', 'Save Annotated PDF', 'reviewed.pdf', PDF, 'Save').then(async (p) => {
       if (!p) return;
       try { const r = await req<Json>('POST', docUrl(bim.docId, `review/sets/${enc(bim.rset)}/annotated`), { path: p }); rep.set([`${r.path}`, `${r.annotations} ${t('markups written')}`]); } catch (e) { rep.set([text(e)], true); }
@@ -97,11 +97,11 @@ export function fitWords(f: Json): string {
 
 export function compareSection(): Part {
   const s = section('Compare sheets');
-  const set = selectCtl('Against set', [], () => { pages(); });
-  const page = selectCtl('Sheet', []);
+  const set = stacked(selectCtl('Against set', [], () => { pages(); }));
+  const page = stacked(selectCtl('Sheet', []));
   const how = selectCtl('Line up', [['auto', 'By itself'], ['pair', 'By two points I pick'], ['none', 'Not at all']]);
   const rep = reportBox(5);
-  const list = el('<div class="bim-list rv-hits" role="list"></div>');
+  const list = emptyWord(el('<div class="bim-list rv-hits" role="list"></div>'), t('Nothing compared yet.'));
   let places: Json[] = [];
   let asked = '';
   const pages = (): void => {

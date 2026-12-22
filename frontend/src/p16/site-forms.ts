@@ -1,6 +1,7 @@
 import { el, q, setClass, setText, store, stored } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, keyedList, section as plain, selectCtl, textField } from './kit';
+import { ICONS } from '../ui/icons';
+import { button, keyedList, LONG, section as plain, selectCtl, textField } from './kit';
 import { siteView, type PickKind } from './site-view';
 import { bim, type Json } from './store';
 
@@ -76,6 +77,7 @@ export function choice(label: string, read: () => Array<[string, string]>, empty
     sig = next;
     known = new Set(list.map(([k]) => k));
     const keep = sel.value;
+    setClass(c.el, 'is-stack', t(empty).length > LONG || list.some(([, n]) => n.length > LONG));
     sel.replaceChildren(new Option(t(empty), ''), ...list.map(([v, n]) => new Option(n, v)));
     const want = latest && fresh.length ? fresh[fresh.length - 1][0] : list.some(([k]) => k === keep) ? keep : latest ? list[list.length - 1]?.[0] ?? '' : '';
     sel.value = want;
@@ -126,23 +128,24 @@ export function thingList(empty: string, name: (x: Json) => string, meta: (x: Js
   };
 }
 
-export interface GridCol { key: string; label: string; kind?: 'number' | 'text' | 'select' | 'check'; options?: ReadonlyArray<readonly [string, string]>; width?: string }
+export interface GridCol { key: string; label: string; kind?: 'number' | 'text' | 'select' | 'check'; options?: ReadonlyArray<readonly [string, string]>; width?: string; wide?: boolean }
 
 export function gridTable(cols: GridCol[], onChange?: () => void, fixedRows = false): { el: HTMLElement; get(): Json[]; set(r: Json[]): void; add(r?: Json): void } {
   const wrap = el('<div class="site-grid"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+  setClass(wrap, 'is-cards', cols.some((c) => c.wide));
   const head = q(wrap, 'thead tr'), body = q(wrap, 'tbody');
-  head.replaceChildren(...cols.map((c) => { const h = el('<th></th>'); setText(h, t(c.label)); return h; }), ...(fixedRows ? [] : [el('<th></th>')]));
+  head.replaceChildren(...cols.map((c) => { const h = el('<th></th>'); setText(h, t(c.label)); if (c.width) h.style.width = c.width; return h; }), ...(fixedRows ? [] : [el('<th class="is-x"></th>')]));
   const make = (r: Json): HTMLElement => {
     const tr = el('<tr></tr>');
     for (const c of cols) {
-      const td = el('<td></td>');
+      const td = el(`<td${c.wide ? ' class="is-wide"' : ''}></td>`);
+      td.dataset.h = t(c.label);
       let i: HTMLInputElement | HTMLSelectElement;
       if (c.kind === 'select') {
         i = el<HTMLSelectElement>('<select class="bim-cell site-cell"></select>');
         for (const [v, n] of c.options ?? []) i.append(new Option(t(n), v));
       } else i = el<HTMLInputElement>(c.kind === 'check' ? '<input type="checkbox">' : '<input class="bim-cell site-cell" type="text" spellcheck="false" autocomplete="off">');
       if (fixedRows && i instanceof HTMLInputElement) i.readOnly = true;
-      if (c.width) i.style.width = c.width;
       i.dataset.k = c.key;
       i.setAttribute('aria-label', t(c.label));
       if (c.kind === 'check') (i as HTMLInputElement).checked = !!r[c.key]; else i.value = r[c.key] === undefined || r[c.key] === null ? '' : String(r[c.key]);
@@ -153,8 +156,9 @@ export function gridTable(cols: GridCol[], onChange?: () => void, fixedRows = fa
     }
     if (!fixedRows) {
       const td = el('<td></td>');
-      const x = el('<button class="bim-mini" type="button"></button>');
-      setText(x, t('Remove'));
+      const x = el(`<button class="bim-mini bim-x" type="button">${ICONS.close}</button>`);
+      x.title = t('Remove');
+      x.setAttribute('aria-label', t('Remove'));
       x.addEventListener('click', () => { tr.remove(); onChange?.(); });
       td.append(x);
       tr.append(td);

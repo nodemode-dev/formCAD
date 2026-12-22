@@ -53,8 +53,8 @@ def build(St: dict, origin) -> dict:
     def line(cls, oid, pts, color=None, out=False):
         lines.append({"c": cls, "id": oid, "pts": np.round(np.asarray(pts, float) - o, 1).ravel().tolist(), **({"color": color} if color else {}), **({"out": True} if out else {})})
 
-    def label(cls, p, text, oid=""):
-        labels.append({"c": cls, "id": oid, "p": np.round(np.asarray(p, float) - o, 1).tolist(), "t": text})
+    def label(cls, p, text, oid="", side=None):
+        labels.append({"c": cls, "id": oid, "p": np.round(np.asarray(p, float) - o, 1).tolist(), "t": text, **({"s": np.round(_drape(tin, np.asarray(side, float)[:, :2], 90.0) - o, 1).tolist()} if side is not None else {})})
 
     for k, al in St["alignments"].items():
         lo, hi = P.span(al)
@@ -91,7 +91,7 @@ def build(St: dict, origin) -> dict:
             for c in d["courses"]:
                 if c["length_m"] >= 5.0:
                     m = c["mid"] if c["type"] == "curve" else [(c["from"][0] + c["to"][0]) / 2.0, (c["from"][1] + c["to"][1]) / 2.0]
-                    label("course", _drape(tin, np.array([m[:2]]), 90.0)[0], "%s %.2f" % (c["bearing"], c["length_m"]) if c["type"] == "line" else "R %.2f L %.2f" % (c["radius_m"], c["length_m"]), p["id"])
+                    label("course", _drape(tin, np.array([m[:2]]), 90.0)[0], "%s %.2f" % (c["bearing"], c["length_m"]) if c["type"] == "line" else "R %.2f L %.2f" % (c["radius_m"], c["length_m"]), p["id"], [c["from"][:2], c["to"][:2]])
     for p in (St.get("parking") or {}).values():
         flat = p.get("level")
         put = (lambda r: _drape(tin, _dense(r, 5000.0, True), 110.0)) if flat in (None, "") else (lambda r: np.c_[_dense(r, 1e9, True), np.full(len(r) + 1, float(flat) + 40.0)])

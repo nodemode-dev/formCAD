@@ -2,8 +2,9 @@ import { el, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
-import { button, buttons, keyedList, reportBox, section, selectCtl, tip } from './kit';
+import { button, buttons, emptyWord, keyedList, reportBox, section, selectCtl, stacked, tip } from './kit';
 import { fitWords, pairPicker } from './review-search';
+import { unitWord } from './review-over';
 import { reviewView } from './review-view';
 import { bim, type Json, type Lit } from './store';
 import { options, setRows, table, type Part } from './takeoff-sets';
@@ -19,19 +20,21 @@ function around(pts: number[][]): number[] {
 
 export function revisionPart(): Part {
   const s = section('New issue of the drawings');
-  const a = selectCtl('Earlier issue', [], () => clear());
-  const b = selectCtl('New issue', [], () => clear());
+  const a = stacked(selectCtl('Earlier issue', [], () => clear()));
+  const b = stacked(selectCtl('New issue', [], () => clear()));
   const how = selectCtl('Line up', [['auto', 'By itself'], ['pair', 'By two points I pick'], ['none', 'Not at all']]);
   const bar = progressBar();
   let stop = false;
   bar.onCancel(() => { stop = true; });
   const rep = reportBox(4);
-  const tb = table(['Item', 'Was', 'Is', 'Change', 'Cost', '']);
+  const HEADS = ['Item', 'Was', 'Is', 'Change', 'Cost', ''];
+  const tb = table(HEADS, 'take-changes');
   let got: Json[] = [];
   let points: { a: number[][]; b: number[][] } | null = null;
   const rows = (): Json[] => got.flatMap((g) => ((g.rows ?? []) as Json[]).map((r) => ({ ...r, g })));
   const render = keyedList<Json>(tb.body, () => {
     const tr = el('<tr data-sub="0"><td></td><td class="take-num"></td><td class="take-num"></td><td class="take-num"></td><td class="take-num"></td><td></td></tr>');
+    HEADS.slice(1, 5).forEach((h, i) => { (tr.children[i + 1] as HTMLElement).dataset.h = t(h); });
     tr.addEventListener('click', () => {
       const r = rows().find((x) => x.id === tr.dataset.id);
       if (!r) return;
@@ -43,7 +46,7 @@ export function revisionPart(): Part {
   }, (tr, r) => {
     tr.dataset.id = String(r.id);
     const d = r.unit === 'each' ? 0 : 2;
-    [String(r.name), `${Number(r.a ?? 0).toFixed(d)} ${r.unit}`, `${Number(r.b ?? 0).toFixed(d)} ${r.unit}`, signed(r.change, d), signed(r.cost_change, 2), t(SAYS[String(r.status)] ?? String(r.status))].forEach((v, i) => setText(tr.children[i], v));
+    [String(r.name), `${Number(r.a ?? 0).toFixed(d)} ${unitWord(r.unit)}`, `${Number(r.b ?? 0).toFixed(d)} ${unitWord(r.unit)}`, signed(r.change, d), signed(r.cost_change, 2), t(SAYS[String(r.status)] ?? String(r.status))].forEach((v, i) => setText(tr.children[i], v));
     setClass(tr, 'is-over', r.status === 'check' || r.status === 'gone');
     if (tr.title !== String(r.note ?? '')) tr.title = String(r.note ?? '');
   }, (r) => String(r.id));
@@ -102,7 +105,7 @@ export function revisionPart(): Part {
     rep.set([`${(x.items as string[]).length} ${t('measurements copied to the new issue')}`, `${x.moved} ${t('followed the drawing')} · ${x.check} ${t('to check')} · ${x.gone} ${t('gone')}`, t('The earlier issue stays in the list, struck through, and no longer counts in the total.')], Number(x.check) > 0);
   };
   s.body.append(tip(t('Add the new issue as its own set, then compare. Each measurement is looked up again on the new sheet and its change in quantity and cost is listed; changed places are lit on both sheets.')), a.el, b.el, how.el,
-    buttons(button('Compare quantities', () => { points = null; void run(); }, 'primary'), button('Carry the measurements over', () => void carry()), button('Hide the changes', () => { bim.rlit = []; bim.emit(); })), bar.el, tb.el, rep.el);
+    buttons(button('Compare quantities', () => { points = null; void run(); }, 'primary'), button('Carry the measurements over', () => void carry()), button('Hide the changes', () => { bim.rlit = []; bim.emit(); })), emptyWord(tb.el, t('Nothing compared yet.')), bar.el, rep.el);
   return {
     root: s.root,
     paint() {

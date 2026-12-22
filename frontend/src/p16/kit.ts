@@ -1,10 +1,10 @@
 import { el, setClass, setText } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, readout as baseReadout, reportBox as baseReport, textField as baseField, type ReportBox } from '../p14b/kit';
+import { button, readout as baseReadout, reportBox as baseReport, selectCtl as plainSelect, textField as baseField, type ReportBox } from '../p14b/kit';
 import { bim, NATIVE, type Json } from './store';
 
-export { button, buttons, checkCtl, guard, numberCtl, selectCtl, dirOf } from '../p14b/kit';
+export { button, buttons, checkCtl, guard, numberCtl, dirOf } from '../p14b/kit';
 export { section } from '../u8/ui';
 
 function fresh<T extends unknown[]>(set: (...v: T) => void, start: T): (...v: T) => void {
@@ -91,6 +91,17 @@ export function note(text = ''): { el: HTMLElement; set(v: string, bad?: boolean
   set(text);
   return { el: n, set: fresh<[string, boolean?]>(set, [text]) };
 }
+
+export function stacked<T extends { el: HTMLElement }>(c: T): T { c.el.classList.add('is-stack'); return c; }
+
+export const LONG = 12;
+
+export function selectCtl(...a: Parameters<typeof plainSelect>): ReturnType<typeof plainSelect> {
+  const c = plainSelect(...a);
+  return a[1].some(([, name]) => t(name).length > LONG) ? stacked(c) : c;
+}
+
+export function emptyWord(host: HTMLElement, text: string): HTMLElement { host.dataset.none = text; return host; }
 
 export function tip(text: string): HTMLElement {
   const n = note(text).el;

@@ -5,7 +5,7 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { req, text } from '../u8/net';
-import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, emptyWord, keyedList, note, numberCtl, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { compareSection, searchSection } from './review-search';
 import { addSet, away, chooseCopy, sendable, sendSet } from './review-file';
 import { toolButtons } from './review-tools';
@@ -31,8 +31,8 @@ export function reviewPanel(): DockPanel {
     build(body) {
       body.classList.add('bim-panel');
       const st = section('Drawing sets');
-      const slist = el('<div class="bim-list bim-rsets" role="list"></div>');
-      const page = selectCtl('Sheet', []);
+      const slist = emptyWord(el('<div class="bim-list bim-rsets" role="list"></div>'), t('No set yet. Add a PDF, DXF or DWG file.'));
+      const page = stacked(selectCtl('Sheet', []));
       const goto = textField('Go to sheet number', '');
       page.input.addEventListener('change', () => bim.setPage(bim.rset, Number(page.get())));
       goto.input.addEventListener('keydown', (e) => {
@@ -77,7 +77,7 @@ export function reviewPanel(): DockPanel {
       const url = textField('Hyperlink address', '', (v) => { ropts.url = v; });
       const image = textField('Image file', '', (v) => { ropts.image = v; });
       const kits = el('<div class="bim-toolrow"></div>');
-      const setSel = selectCtl('Tool set', []);
+      const setSel = stacked(selectCtl('Tool set', []));
       const setName = textField('Name for a new tool set', '');
       const krep = reportBox(1);
       mk.body.append(note(t('Pick a tool, then click on the sheet: two clicks for a box, cloud, ellipse, line, arrow, callout, text box, dimension, hyperlink or image; one for text or a stamp; clicks then Enter or a double-click for a polygon, polyline or area; drag for ink. Esc cancels. Dimensions and areas need a calibrated sheet.')).el,
@@ -123,7 +123,7 @@ export function reviewPanel(): DockPanel {
 
       const ml = section('Markup list');
       const mfilter = selectCtl('Show', [['', 'All markups'], ['Open', 'Open'], ['Accepted', 'Accepted'], ['Rejected', 'Rejected'], ['Completed', 'Completed'], ['Cancelled', 'Cancelled']], () => paint());
-      const mlist = el('<div class="bim-list bim-marks" role="list"></div>');
+      const mlist = emptyWord(el('<div class="bim-list bim-marks" role="list"></div>'), t('No markups in this set.'));
       ml.body.append(mfilter.el, mlist);
       const renderMarks = keyedList<Json>(mlist, () => {
         const r = el('<div class="bim-topic" role="listitem"><div class="bim-topic-head"><span class="bim-topic-title"></span><span class="bim-topic-status"></span></div>' +
@@ -162,7 +162,7 @@ export function reviewPanel(): DockPanel {
       const pwho = textField('Assignee', '', (v) => { ropts.assignee = v; });
       const pbtn = el('<div class="bim-toolrow"></div>');
       const paintPunch = toolButtons(pbtn, [['punch', 'Pin on the sheet']]);
-      const plist = el('<div class="bim-list bim-punch" role="list"></div>');
+      const plist = emptyWord(el('<div class="bim-list bim-punch" role="list"></div>'), t('No punch items.'));
       const prep = reportBox(2);
       const pprio = selectCtl('Priority', [['Normal', 'Normal'], ['Low', 'Low'], ['High', 'High'], ['Critical', 'Critical']]);
       pprio.input.addEventListener('change', () => { ropts.priority = pprio.get(); });

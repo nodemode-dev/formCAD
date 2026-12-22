@@ -35,7 +35,7 @@ function groups(): Section {
   const rep = reportBox(2);
   const list = thingList('No groups yet.', (g) => String(g.name), (g) => `${g.count} ${t('points')}${g.hidden ? ` · ${t('hidden')}` : ''}`, (g) => void site('group_remove', { id: g.id }));
   const pickOf = (): Json | undefined => ((data.groups ?? []) as Json[]).find((g) => g.id === list.selected());
-  const st = gridTable([{ key: 'match', label: 'Code', width: '56px' }, { key: 'mark', label: 'Mark', kind: 'select', options: [['cross', 'Cross'], ['circle', 'Circle'], ['square', 'Square'], ['triangle', 'Triangle'], ['tree', 'Tree'], ['dot', 'Dot'], ['none', 'Hidden']] }, { key: 'color', label: 'Colour', kind: 'number', width: '40px' }, { key: 'layer', label: 'Layer', width: '96px' }, { key: 'breakline', label: 'Break', kind: 'check' }]);
+  const st = gridTable([{ key: 'match', label: 'Code' }, { key: 'mark', label: 'Mark', kind: 'select', options: [['cross', 'Cross'], ['circle', 'Circle'], ['square', 'Square'], ['triangle', 'Triangle'], ['tree', 'Tree'], ['dot', 'Dot'], ['none', 'Hidden']] }, { key: 'color', label: 'Colour', kind: 'number' }, { key: 'layer', label: 'Layer', wide: true }, { key: 'breakline', label: 'Break', kind: 'check' }]);
   const w = { begin: textField('Line begins', 'B'), end: textField('Line ends', 'E'), curve: textField('Curve begins', 'BC'), straight: textField('Curve ends', 'EC'), close: textField('Line closes', 'CL') };
   const help = note(t('Points with the same code and number, such as EP1, are joined into a line.'));
   const load = async (): Promise<void> => {

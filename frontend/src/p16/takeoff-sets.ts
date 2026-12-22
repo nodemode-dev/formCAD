@@ -3,7 +3,7 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
-import { button, buttons, checkCtl, keyedList, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, numberCtl, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
 import { addSet } from './review-file';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
@@ -57,8 +57,8 @@ export function numberResult(r: Json): string[] {
 
 export function setsPart(): Part {
   const s = section('Plan set');
-  const set = selectCtl('Drawing set', [], () => bim.setPage(set.get(), 1));
-  const page = selectCtl('Sheet', [], () => bim.setPage(bim.rset, Number(page.get())));
+  const set = stacked(selectCtl('Drawing set', [], () => bim.setPage(set.get(), 1)));
+  const page = stacked(selectCtl('Sheet', [], () => bim.setPage(bim.rset, Number(page.get()))));
   const bar = progressBar();
   const rep = reportBox(2);
   let stop = false;
@@ -91,7 +91,7 @@ export function scaleExtras(body: HTMLElement): () => void {
   const rn = textField('Region name', '', (v) => { ropts.regionName = v; });
   const rrow = el('<div class="bim-toolrow"></div>');
   const paintRegion = toolButtons(rrow, [['region', 'Draw a region with its own scale']]);
-  const list = el('<div class="bim-list bim-rsets" role="list"></div>');
+  const list = emptyWord(el('<div class="bim-list bim-rsets" role="list"></div>'), t('No region with its own scale on this sheet.'));
   const render = keyedList<Json>(list, () => {
     const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><button class="bim-mini" type="button" data-a="del"></button></span></div>');
     setText(q(r, '[data-a="del"]'), t('Remove'));
