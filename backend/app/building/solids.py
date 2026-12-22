@@ -26,8 +26,9 @@ def form(e: dict) -> bytes:
 
 
 class Shapes:
-    def __init__(self, h: dict):
+    def __init__(self, h: dict, forms: dict | None = None):
         self.h = h
+        self.form = (lambda e: forms[e["id"]]) if forms is not None else form
         self.hosted: dict = {}
         self.shafts: list = []
         found, joints = [], False
@@ -61,26 +62,26 @@ class Shapes:
             j = self.joins.get(e["id"]) or {}
             a = e.get("attach") or {}
             for t in (h["elements"].get(a.get("top") or ""), h["elements"].get(a.get("base") or "")):
-                deps += (form(t), M.base_z(h, t)) if t else ()
+                deps += (self.form(t), M.base_z(h, t)) if t else ()
             deps += (j.get("key"), form({x: e.get(x) for x in ("shape", "height")}))
-            deps += tuple(form(o) for o in self.hosted.get(e["id"], []))
+            deps += tuple(self.form(o) for o in self.hosted.get(e["id"], []))
             return ("wall", e["id"], *self._tops(e), deps)
         if k in M.HOSTED or k == "dormer":
             host = h["elements"].get(e["host"])
-            deps = (form(host), M.base_z(h, host)) if host else ()
+            deps = (self.form(host), M.base_z(h, host)) if host else ()
         elif k in ("slab", "roof", "ceiling"):
-            deps = tuple(form(o) for o in self.hosted.get(e["id"], [])) + tuple((form(o), *self._tops(o)) for o in self.shafts)
+            deps = tuple(self.form(o) for o in self.hosted.get(e["id"], [])) + tuple((self.form(o), *self._tops(o)) for o in self.shafts)
         elif k == "railing" and e.get("host"):
             host = h["elements"].get(e["host"])
-            deps = (form(host), M.base_z(h, host)) if host else ()
+            deps = (self.form(host), M.base_z(h, host)) if host else ()
         elif k in ("column", "beam"):
             hl = self.drilled.get(e["id"])
             deps = (repr(hl),) if hl else ()
         elif k == "connection":
-            deps = tuple((form(h["elements"][m]), M.base_z(h, h["elements"][m])) for m in e.get("members") or [] if m in h["elements"])
+            deps = tuple((self.form(h["elements"][m]),M.base_z(h, h["elements"][m])) for m in e.get("members") or [] if m in h["elements"])
         elif k == "object":
             deps = (pack((h.get("objects") or {}).get(e["definition"])),)
-        return (k, form(e), *self._tops(e), deps)
+        return (k, self.form(e), *self._tops(e), deps)
 
     def entry(self, e: dict) -> dict:
         key = self.key(e)

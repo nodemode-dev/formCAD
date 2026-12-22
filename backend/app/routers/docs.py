@@ -148,10 +148,10 @@ def redo(doc_id: str, body: Optional[StepsBody] = None) -> dict:
 
 
 @router.get("/{doc_id}/snapshot")
-def snapshot(doc_id: str, since: int = 0) -> Response:
+def snapshot(doc_id: str, since: int = 0, header: bool = True) -> Response:
     doc = _doc(doc_id)
     with doc.lock:
-        body = doc.snapshot_json(since)
+        body = doc.snapshot_json(since, header)
     return Response(body, media_type="application/json")
 
 

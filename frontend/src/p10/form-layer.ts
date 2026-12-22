@@ -171,9 +171,10 @@ export class FormLayer implements ViewLayer {
   private sync(what: 'cage' | 'sel' | 'tool' | 'soft'): void {
     const cage = form.cage;
     const show = this.editing && !!cage;
-    if (this.group.visible !== show) this.group.visible = show;
+    const was = this.group.visible;
+    if (was !== show) this.group.visible = show;
     this.paintBar();
-    if (!show || !cage) { this.vp.invalidate(); return; }
+    if (!show || !cage) { if (was) this.vp.invalidate(); return; }
     if (what === 'cage' || this.seenCage !== cage) { this.seenCage = cage; this.buildPoints(); this.buildSym(); this.seenSel = -1; }
     this.buildSelection();
     this.vp.invalidate();

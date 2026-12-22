@@ -652,6 +652,8 @@ export class Viewport3D {
 
   setScene(model: SceneModel, keepView: boolean): void {
     const old = new Map(this.views);
+    const moved = this.posed.size > 0 || this.hoverSel !== EMPTY || !keepView || this.shade.on;
+    const changed = moved || model.bodies.length !== old.size || model.bodies.some((b) => old.get(b.id)?.data !== b) || [...old.values()].some((v) => v.painted);
     this.views.clear();
     this.posed = new Set();
     if (model.bodies.length < old.size / 2) this.slow = 0;
@@ -680,7 +682,7 @@ export class Viewport3D {
     this.syncHighlights();
     if (!keepView) this.zoomExtents(false);
     for (const l of this.layers) l.sceneChanged?.();
-    this.invalidate();
+    if (changed) this.invalidate(); else this.touch();
   }
 
   bounds(): { min: Vec3; max: Vec3 } {
@@ -715,7 +717,7 @@ export class Viewport3D {
     this.renderer.shadowMap.enabled = this.shade.on;
     this.key.intensity = this.shade.on ? 0.55 : 2.1;
     if (was !== this.shade.on) this.applyAll();
-    this.invalidate();
+    if (was || this.shade.on) this.invalidate();
   }
 
   setMode(m: DisplayMode): void {

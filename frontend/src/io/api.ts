@@ -185,6 +185,7 @@ export const api = {
   undo: (id: string, steps?: number): Promise<UndoResult> => call('POST', `/api/docs/${enc(id)}/undo`, steps === undefined ? {} : { steps }),
   redo: (id: string, steps?: number): Promise<UndoResult> => call('POST', `/api/docs/${enc(id)}/redo`, steps === undefined ? {} : { steps }),
   snapshot: (id: string, since?: number): Promise<Snapshot> => call('GET', `/api/docs/${enc(id)}/snapshot${since === undefined ? '' : `?since=${since}`}`),
+  tables: (id: string): Promise<Snapshot> => call('GET', `/api/docs/${enc(id)}/snapshot?since=2147483647&header=false`),
 
   display: (id: string, since?: number, space?: string): Promise<DisplayPayload> => {
     const q = [since === undefined ? '' : `since=${since}`, space ? `space=${encodeURIComponent(space)}` : ''].filter(Boolean).join('&');

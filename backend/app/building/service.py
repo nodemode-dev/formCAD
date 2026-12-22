@@ -1,28 +1,85 @@
 import hashlib
+import json
+import struct
+from collections import OrderedDict
+
+import numpy as np
 
 from app.building import geometry as G
 from app.building import model as M
 from app.building import rooms, solids, types, walls
 
 MODEL_ID = "B"
+CHANGES_MAGIC = 0x43494246
+SAME = 1
+KEEP_SENT = 3
 _cache: dict = {}
+_sent: dict = {}
 
 
-def key(h: dict, mode: str, storey: str, kinds, upto: int = 0) -> str:
-    raw = solids.pack([[solids.form(e) for e in h["elements"].values()], [(e.get("status"), e.get("option"), e.get("seq")) for e in h["elements"].values()],
+def key(h: dict, forms: dict, mode: str, storey: str, kinds, upto: int = 0) -> str:
+    raw = solids.pack([[forms[k] for k in h["elements"]], [(e.get("status"), e.get("option"), e.get("seq")) for e in h["elements"].values()],
                        h["storeys"], h["options"], [(k, v.get("graph", {}).get("name")) for k, v in (h.get("objects") or {}).items()], mode, storey, sorted(kinds or []), upto])
     return hashlib.sha1(raw + solids.pack([(e.get("layers"), e.get("priority"), e.get("unjoined")) for e in h["elements"].values() if e["kind"] == "wall"])).hexdigest()[:16]
 
 
-def arrays(doc_id: str, h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0) -> tuple:
-    k = key(h, mode, storey, kinds, upto)
+def _built(doc_id: str, h: dict, mode: str, storey: str, kinds, upto: int) -> dict:
+    forms = {eid: solids.form(e) for eid, e in h["elements"].items()}
+    k = key(h, forms, mode, storey, kinds, upto)
     hit = _cache.get(doc_id)
-    if hit and hit[0] == k:
-        return k, hit[1]
-    parts = G.build(h, mode, storey, kinds, upto)
-    arr = G.arrays(parts, numbers(h))
-    _cache[doc_id] = (k, arr)
-    return k, arr
+    if not hit or hit["key"] != k:
+        hit = _cache[doc_id] = {"key": k, "parts": G.build(h, mode, storey, kinds, upto, forms),"numbers": numbers(h)}
+    return hit
+
+
+def arrays(doc_id: str, h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0) -> tuple:
+    hit = _built(doc_id, h, mode, storey, kinds, upto)
+    if "arrays" not in hit:
+        hit["arrays"] = G.arrays(hit["parts"], hit["numbers"])
+    return hit["key"], hit["arrays"]
+
+
+def changes(doc_id: str, stamp: tuple, read, mode: str, storey: str, kinds, upto: int, origin: list, gap: float, have: str) -> bytes:
+    ask = (stamp, mode, storey, tuple(kinds or ()), upto, tuple(origin), gap)
+    sent = _sent.setdefault(doc_id, OrderedDict())
+    if have and have in sent and sent[have]["ask"] == ask:
+        return _pack({"key": have}, SAME)
+    h = read()
+    hit = _built(doc_id, h, mode, storey, kinds, upto)
+    parts = hit["parts"]
+    order = {s["id"]: i for i, s in enumerate(sorted(h["storeys"], key=lambda s: s["elevation"]))} if gap > 0 else {}
+    lift = [order.get(h["elements"][p["id"]]["storey"], 0) * gap for p in parts] if gap > 0 else [0.0] * len(parts)
+    tag = "%s-%s" % (hit["key"], hashlib.sha1(repr((origin, gap)).encode()).hexdigest()[:8])
+    old = sent.get(have)
+    sent[tag] = {"ask": ask, "parts": parts, "lift": lift, "origin": list(origin)}
+    sent.move_to_end(tag)
+    while len(sent) > KEEP_SENT:
+        sent.popitem(last=False)
+    if have == tag:
+        return _pack({"key": tag}, SAME)
+    was = {p["id"]: i for i, p in enumerate(old["parts"])} if old and old["origin"] == list(origin) else {}
+    source = np.full(len(parts), -1, np.int32)
+    fresh = []
+    for i, p in enumerate(parts):
+        j = was.get(p["id"])
+        if j is not None:
+            q = old["parts"][j]
+            if q["verts"] is p["verts"] and q["tris"] is p["tris"] and q["colour"] == p["colour"] and q["class"] == p["class"] and old["lift"][j] == lift[i]:
+                source[i] = j
+                continue
+        fresh.append(i)
+    rows = [[parts[i]["id"], parts[i]["class"], len(parts[i]["verts"]), len(parts[i]["tris"]), *(round(float(c), 5) for c in parts[i]["colour"][:3])] for i in fresh]
+    base = np.asarray(origin, np.float64)
+    verts = [(parts[i]["verts"] - (base - (0.0, 0.0, lift[i]))).astype(np.float32) for i in fresh]
+    tris = [parts[i]["tris"].astype(np.uint32) for i in fresh]
+    ids = np.asarray([hit["numbers"][p["id"]] for p in parts], np.uint32)
+    return _pack({"key": tag, "rows": rows}, 0, len(parts), sum(map(len, verts)), sum(map(len, tris)), [ids, source, *verts, *tris])
+
+
+def _pack(info: dict, flags: int, n: int = 0, nv: int = 0, nt: int = 0, blocks=()) -> bytes:
+    text = json.dumps(info, separators=(",", ":")).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    return struct.pack("<8I", CHANGES_MAGIC, 1, flags, n, nv, nt, len(text), 0) + text + b"".join(b.tobytes() for b in blocks)
 
 
 def numbers(h: dict) -> dict:

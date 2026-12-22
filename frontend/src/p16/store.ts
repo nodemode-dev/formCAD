@@ -63,11 +63,13 @@ class BimStore {
   explode = 0;
   found: string[] = [];
   tintSource: TintSource = '';
+  lead: (() => Promise<void>) | null = null;
   private coordSig = '';
   private poll = 0;
   private readonly subs = new Set<() => void>();
   private readonly pickSubs = new Set<() => void>();
   private timer = 0;
+  private due = 0;
   private seq = 0;
   private propSeq = 0;
 
@@ -93,7 +95,11 @@ class BimStore {
   }
 
   schedule(delay = 80): void {
-    if (this.timer || !this.isBim()) return;
+    if (!this.isBim()) return;
+    const due = performance.now() + delay;
+    if (this.timer && this.due <= due) return;
+    window.clearTimeout(this.timer);
+    this.due = due;
     this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh(); }, delay);
   }
 
@@ -101,6 +107,8 @@ class BimStore {
     if (!this.docId || !this.isBim()) return;
     const seq = ++this.seq;
     const id = this.docId;
+    if (this.loaded && this.lead) await this.lead();
+    if (seq !== this.seq || id !== this.docId) return;
     try {
       const [sum, building, sheets, coord, review, site, concept] = await Promise.all([req<Json>('GET', this.url()), req<Json>('GET', docUrl(id, 'building')), req<Json>('GET', docUrl(id, 'sheets')), req<Json>('GET', this.url('state')), req<Json>('GET', docUrl(id, 'review')), req<Json>('GET', docUrl(id, 'site')), req<Json>('GET', docUrl(id, 'concept'))]);
       const now = String(sum?.area);

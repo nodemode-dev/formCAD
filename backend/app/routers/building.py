@@ -9,6 +9,7 @@ from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
+from app.doc.fastcopy import no_collect
 from app.doc.service import DocumentFault, service as docs
 from app.services import bim
 
@@ -77,7 +78,7 @@ def edit(doc_id: str, label: str, fn):
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
         try:
-            with doc.transaction(label):
+            with no_collect(), doc.transaction(label):
                 if not bstore.is_bim(doc.drawing):
                     bstore.ensure(doc.drawing)
                 h = M.ensure(doc.drawing)

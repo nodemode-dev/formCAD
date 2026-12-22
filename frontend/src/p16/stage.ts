@@ -94,6 +94,7 @@ class BimStage {
     });
     bim.onChange(() => { this.paint(); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
     bim.onPick(() => { this.layer?.select(bim.pick); this.paint(); });
+    bim.lead = async () => { if (this.open) await this.layer?.hurry(); };
     this.paint();
   }
 

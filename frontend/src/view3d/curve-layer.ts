@@ -168,6 +168,7 @@ export class CurveLayer implements ViewLayer {
     const gripBy = new Map<number, Array<{ id: string; kind: string }>>();
     for (const s of sets) gripBy.set(Number(s.h), s.grips.map((g) => ({ id: String(g.id), kind: g.kind ?? '' })));
     const seen = new Set<number>();
+    let changed = false;
     for (const row of rows) {
       if (row.error) continue;
       seen.add(row.handle);
@@ -192,16 +193,18 @@ export class CurveLayer implements ViewLayer {
       if (it.key !== key) {
         it.key = key;
         this.paint(it, row.samples);
+        changed = true;
       }
     }
     for (const [h, it] of this.items) {
       if (seen.has(h)) continue;
       this.drop(it);
       this.items.delete(h);
+      changed = true;
     }
     this.syncVisible();
     if (!this.fitted && this.items.size && !this.vp.hasBodies) { this.fitted = true; this.vp.fitLayers(); }
-    this.vp.invalidate();
+    if (changed) this.vp.invalidate();
   }
 
   bounds(): { min: Vec3; max: Vec3 } | null {
@@ -228,6 +231,7 @@ export class CurveLayer implements ViewLayer {
   }
 
   private clear(): void {
+    if (!this.items.size) return;
     for (const it of this.items.values()) this.drop(it);
     this.items.clear();
     this.vp.invalidate();
@@ -355,6 +359,7 @@ export class CurveLayer implements ViewLayer {
     if (!it) return;
     const to: Vec3 = [q[0], q[1], d.grip.at[2]];
     d.grip.at = to;
+    it.key = '';
     if (d.kind === 'cv') {
       it.row.poles[d.index] = to;
       it.cv[d.index].at = to;

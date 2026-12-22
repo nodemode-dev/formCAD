@@ -285,11 +285,11 @@ class Document:
             self.path = path
         self.modified = now_iso()
 
-    def snapshot_json(self, since: int = 0) -> bytes:
+    def snapshot_json(self, since: int = 0, header: bool = True) -> bytes:
         with no_collect():
-            return pydantic_core.to_json(self.snapshot(since, True), inf_nan_mode="null")
+            return pydantic_core.to_json(self.snapshot(since, True, header), inf_nan_mode="null")
 
-    def snapshot(self, since: int = 0, rows: bool = False) -> dict:
+    def snapshot(self, since: int = 0, rows: bool = False, header: bool = True) -> dict:
         d = self.drawing
         removed = []
         if since <= 0:
@@ -308,7 +308,7 @@ class Document:
             "removed": removed,
             "order": order,
             "tables": {n: t.to_list() for n, t in d.tables.items() if n not in ("plotstyles",)},
-            "header": copy.deepcopy(d.header),
+            "header": copy.deepcopy(d.header) if header else {},
             "view": copy.deepcopy(self.view),
             "extents": list(box) if box else None,
             "selection": list(self.selection),

@@ -8,7 +8,7 @@ import type { Palette } from '../view3d/kit';
 import type { Guide } from './infer';
 import type { Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
-import { bim, type Json, type Pick } from './store';
+import { bim, NATIVE, type Json, type Pick } from './store';
 
 const MAGIC = 0x4d494246;
 const EMPTY_SITE: { min: Vec3; max: Vec3 } = { min: [-6000, -5000, 0], max: [6000, 5000, 3000] };
@@ -26,6 +26,7 @@ interface Part {
   elements: Element[];
   min: Vec3;
   max: Vec3;
+  v0?: Uint32Array;
 }
 
 function decode(buf: ArrayBuffer): { pos: Float32Array; idx: Uint32Array; t0: Uint32Array; tn: Uint32Array; col: Float32Array } {
@@ -39,6 +40,21 @@ function decode(buf: ArrayBuffer): { pos: Float32Array; idx: Uint32Array; t0: Ui
     tn: new Uint32Array(buf.slice(head[8], head[8] + ne * 4)),
     col: new Float32Array(buf.slice(head[9], head[9] + ne * 16)),
   };
+}
+
+const CHANGES = 0x43494246;
+const SAME = 1;
+
+type Row = [string, string, number, number, number, number, number];
+interface Changes { key: string; same: boolean; rows: Row[]; ids: Uint32Array; source: Int32Array; pos: Float32Array; tris: Uint32Array }
+
+function decodeChanges(buf: ArrayBuffer): Changes {
+  const [magic, version, flags, n, nv, nt, len] = new Uint32Array(buf, 0, 8);
+  if (magic !== CHANGES || version !== 1) throw new Error('The model mesh has the wrong header.');
+  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 32, len))) as { key: string; rows?: Row[] };
+  let at = 32 + len;
+  const next = (count: number): number => { const from = at; at += count * 4; return from; };
+  return { key: info.key, same: (flags & SAME) !== 0, rows: info.rows ?? [], ids: new Uint32Array(buf, next(n), n), source: new Int32Array(buf, next(n), n), pos: new Float32Array(buf, next(nv * 3), nv * 3), tris: new Uint32Array(buf, next(nt * 3), nt * 3) };
 }
 
 export class ModelLayer implements ViewLayer {
@@ -148,12 +164,25 @@ export class ModelLayer implements ViewLayer {
     this.hadPoints = this.points.size > 0;
   }
 
+  async hurry(): Promise<void> {
+    if (!this.group.visible || !this.parts.has(NATIVE)) return;
+    try {
+      if (!await this.load({ id: NATIVE }, false)) return;
+    } catch {
+      return;
+    }
+    this.measure();
+    this.vp.updateBounds();
+    this.vp.invalidate();
+    await new Promise<void>((done) => { window.setTimeout(done, 700); requestAnimationFrame(() => requestAnimationFrame(() => done())); });
+  }
+
   async sync(models: Json[], force = false): Promise<void> {
     const want = new Set(models.map((m) => String(m.id)));
     for (const [id, p] of this.parts) {
       if (!want.has(id)) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); this.parts.delete(id); }
     }
-    await Promise.all(models.map((m) => this.load(m, force)));
+    const fresh = (await Promise.all(models.map((m) => this.load(m, force)))).some((x) => x);
     for (const m of models) {
       const p = this.parts.get(String(m.id));
       if (!p) continue;
@@ -164,29 +193,30 @@ export class ModelLayer implements ViewLayer {
       if (mat.opacity !== op || mat.transparent !== transparent) { mat.opacity = op; mat.transparent = transparent; mat.depthWrite = !transparent; mat.needsUpdate = true; }
     }
     this.measure();
-    const seen = models.map((m) => { const id = String(m.id); return `${id}:${this.parts.get(id)?.key ?? ''}:${m.visible !== false}:${m.opacity ?? 1}`; }).join('|');
-    if (seen !== this.seen || force) { this.seen = seen; this.vp.invalidate(); }
+    const seen = models.map((m) => { const id = String(m.id); return `${id}:${this.parts.has(id)}:${m.visible !== false}:${m.opacity ?? 1}`; }).join('|');
+    if (seen !== this.seen || fresh || force) { this.seen = seen; this.vp.invalidate(); }
   }
 
-  private async load(m: Json, force: boolean): Promise<void> {
+  private async load(m: Json, force: boolean): Promise<boolean> {
     const id = String(m.id);
     const cur = this.parts.get(id);
-    if (m.exists === false) return;
-    if (this.loading.has(id)) { this.again.set(id, m); return; }
+    if (m.exists === false) return false;
+    if (this.loading.has(id)) { this.again.set(id, m); return false; }
     this.loading.add(id);
     try {
       const q = bim.meshQuery(id);
+      if (id === NATIVE) return await this.loadBuilding(q, force);
       const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements${q}`));
       const key = String(els.key ?? '');
-      if (cur && !force && cur.key === key) return;
+      if (cur && !force && cur.key === key) return false;
       const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh${q}`));
-      if (!buf) return;
+      if (!buf) return false;
       const d = decode(buf);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
       geo.setIndex(new THREE.BufferAttribute(d.idx, 1));
       const base = new Float32Array((d.pos.length / 3) * 3);
-      const fallback = new THREE.Color().setHex(tokenHex('--bim-element', MEDIA.bimElement, document.body));
+      const fallback = this.plain();
       for (let e = 0; e < d.t0.length; e++) {
         const c = d.col.subarray(e * 4, e * 4 + 3);
         const r = c[0] || fallback.r, g = c[1] || fallback.g, b = c[2] || fallback.b;
@@ -200,17 +230,138 @@ export class ModelLayer implements ViewLayer {
       mesh.userData.model = id;
       const elements = ((els.elements ?? []) as Json[]).map((x) => ({ id: Number(x.id), guid: String(x.guid), cls: String(x.class) }));
       this.parts.set(id, { mesh, key, t0: d.t0, tn: d.tn, base, idx: d.idx, elements, min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] });
-      if (this.white) this.applyWhite();
-      if (this.tints?.size) this.paintTint(id);
-      if (this.selected?.model === id) this.paintSelection(this.selected, true);
+      this.repaint(id);
+      return true;
     } finally {
       this.loading.delete(id);
       const next = this.again.get(id);
       if (next) {
         this.again.delete(id);
-        void this.load(next, false).then(() => { this.measure(); this.vp.invalidate(); });
+        void this.load(next, false).then((fresh) => { if (fresh) { this.measure(); this.vp.invalidate(); } });
       }
     }
+  }
+
+  private repaint(id: string): void {
+    this.vp.shade.dirty();
+    if (this.white) this.applyWhite();
+    if (this.tints?.size) this.paintTint(id);
+    if (this.selected?.model === id) this.paintSelection(this.selected, true);
+  }
+
+  private async loadBuilding(query: string, force: boolean): Promise<boolean> {
+    const cur = this.parts.get(NATIVE);
+    const have = force ? '' : cur?.key ?? '';
+    const ask = async (key: string): Promise<Changes | null> => {
+      const buf = await buffer(bim.url(`building/changes${query}&have=${encodeURIComponent(key)}`));
+      return buf && decodeChanges(buf);
+    };
+    let c = await ask(have);
+    if (c && have && this.parts.get(NATIVE) !== cur) c = await ask('');
+    if (!c || c.same) return false;
+    const now = this.parts.get(NATIVE);
+    if (!now || !this.patch(now, c)) this.splice(now, c);
+    this.repaint(NATIVE);
+    return true;
+  }
+
+  private patch(part: Part, c: Changes): boolean {
+    const v0 = part.v0;
+    if (!v0 || part.elements.length !== c.source.length) return false;
+    let r = 0;
+    for (let i = 0; i < c.source.length; i++) {
+      if (c.source[i] === i) continue;
+      const row = c.source[i] < 0 ? c.rows[r++] : null;
+      if (!row || row[0] !== part.elements[i].guid || row[2] !== v0[i + 1] - v0[i] || row[3] !== part.tn[i]) return false;
+    }
+    const geo = part.mesh.geometry;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute, idx = geo.getIndex() as THREE.BufferAttribute;
+    const none = this.plain();
+    let v = 0, t = 0, coloured = false;
+    r = 0;
+    for (let i = 0; i < c.source.length; i++) {
+      part.elements[i].id = c.ids[i];
+      if (c.source[i] === i) continue;
+      const row = c.rows[r++];
+      part.elements[i].cls = row[1];
+      (pos.array as Float32Array).set(c.pos.subarray(v * 3, (v + row[2]) * 3), v0[i] * 3);
+      pos.addUpdateRange(v0[i] * 3, row[2] * 3);
+      for (let k = 0; k < row[3] * 3; k++) part.idx[part.t0[i] * 3 + k] = c.tris[t * 3 + k] + v0[i];
+      idx.addUpdateRange(part.t0[i] * 3, row[3] * 3);
+      coloured = this.fill(part.base, v0[i], row, none) || coloured;
+      v += row[2];
+      t += row[3];
+    }
+    pos.needsUpdate = true;
+    idx.needsUpdate = true;
+    if (coloured) { const col = geo.getAttribute('color') as THREE.BufferAttribute; (col.array as Float32Array).set(part.base); col.needsUpdate = true; }
+    this.close(part, geo);
+    part.key = c.key;
+    return true;
+  }
+
+  private splice(old: Part | undefined, c: Changes): void {
+    const n = c.source.length;
+    const from = old?.v0 ? old : undefined, was = from?.v0 ?? new Uint32Array(1);
+    const v0 = new Uint32Array(n + 1), t0 = new Uint32Array(n), tn = new Uint32Array(n);
+    let nt = 0;
+    for (let i = 0, r = 0; i < n; i++) {
+      const s = c.source[i];
+      const row = s < 0 ? c.rows[r++] : null;
+      v0[i + 1] = v0[i] + (row ? row[2] : was[s + 1] - was[s]);
+      tn[i] = row ? row[3] : from?.tn[s] ?? 0;
+      t0[i] = nt;
+      nt += tn[i];
+    }
+    const pos = new Float32Array(v0[n] * 3), base = new Float32Array(v0[n] * 3), idx = new Uint32Array(nt * 3);
+    const elements: Element[] = [];
+    const none = this.plain();
+    const had =from?.mesh.geometry.getAttribute('position').array as Float32Array | undefined;
+    for (let i = 0, r = 0, v = 0, t = 0; i < n; i++) {
+      const s = c.source[i];
+      if (s >= 0 && from && had) {
+        pos.set(had.subarray(was[s] * 3, was[s + 1] * 3), v0[i] * 3);
+        base.set(from.base.subarray(was[s] * 3, was[s + 1] * 3), v0[i] * 3);
+        const shift = v0[i] - was[s];
+        for (let k = 0; k < tn[i] * 3; k++) idx[t0[i] * 3 + k] = from.idx[from.t0[s] * 3 + k] + shift;
+        elements.push({ ...from.elements[s], id: c.ids[i] });
+        continue;
+      }
+      const row = c.rows[r++];
+      pos.set(c.pos.subarray(v * 3, (v + row[2]) * 3), v0[i] * 3);
+      for (let k = 0; k < row[3] * 3; k++) idx[t0[i] * 3 + k] = c.tris[t * 3 + k] + v0[i];
+      this.fill(base, v0[i], row, none);
+      elements.push({ id: c.ids[i], guid: row[0], cls: row[1] });
+      v += row[2];
+      t += row[3];
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(base.slice(), 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mesh = old?.mesh ?? new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));
+    if (old) { mesh.geometry.dispose(); mesh.geometry = geo; } else this.group.add(mesh);
+    mesh.userData.model = NATIVE;
+    const part: Part = { mesh, key: c.key, t0, tn, v0, base, idx, elements, min: [0, 0, 0], max: [0, 0, 0] };
+    this.close(part, geo);
+    this.parts.set(NATIVE, part);
+  }
+
+  private plain(): THREE.Color { return new THREE.Color().setHex(tokenHex('--bim-element', MEDIA.bimElement, document.body)); }
+
+  private fill(base: Float32Array, at: number, row: Row, none: THREE.Color): boolean {
+    const c = [Math.fround(row[4] || none.r), Math.fround(row[5] || none.g), Math.fround(row[6] || none.b)];
+    if (row[2] && base[at * 3] === c[0] && base[at * 3 + 1] === c[1] && base[at * 3 + 2] === c[2]) return false;
+    for (let v = at; v < at + row[2]; v++) base.set(c, v * 3);
+    return true;
+  }
+
+  private close(part: Part, geo: THREE.BufferGeometry): void {
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    const bb = geo.boundingBox ?? new THREE.Box3();
+    part.min = [bb.min.x, bb.min.y, bb.min.z];
+    part.max = [bb.max.x, bb.max.y, bb.max.z];
   }
 
   private measure(): void {

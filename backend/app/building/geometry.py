@@ -373,8 +373,8 @@ def colour(e: dict, mode: str) -> tuple:
     return KIND_COLOUR.get(e["kind"], (0.8, 0.8, 0.8))
 
 
-def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0) -> list:
-    shapes = solids.Shapes(h)
+def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0, forms: dict | None = None) -> list:
+    shapes = solids.Shapes(h, forms)
     out = []
     for e in sorted(h["elements"].values(), key=lambda x: (x["kind"], x["id"])):
         if not M.visible(h, e) or (storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds) or (upto and e.get("seq") and e["seq"] > upto):

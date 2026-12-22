@@ -17,6 +17,7 @@ from app.bim.store import BimStoreError
 from app.core import guard
 from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
+from app.doc.fastcopy import no_collect
 from app.doc.service import DocumentFault, service
 from app.services import bim
 
@@ -323,6 +324,16 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
         arrays, _mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
         origin = h["origin"] or federation.ensure_origin(dict(h), arrays)
         return federation.encode(arrays, origin)
+
+    return Response(content=_read(doc_id, run), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/docs/{doc_id}/bim/building/changes")
+def changes(doc_id: str, have: str = "", mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> Response:
+    def run(h, doc):
+        with no_collect():
+            return bservice.changes(doc.id, (doc.rev, id(doc.drawing)), lambda: bmodel.header(doc.drawing), mode if mode in ("material", "renovation") else "material", storey, [k for k in kinds.split(",") if k] if kinds else None, max(0, int(upto)),
+                                    h["origin"] or [0.0, 0.0, 0.0], min(max(explode, 0.0), 1e5), have)
 
     return Response(content=_read(doc_id, run), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 

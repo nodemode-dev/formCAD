@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Redraw after an edit of a large building · v0.81.0 (view3d/viewport.ts, curve-layer.ts, p10/form-layer.ts, u8/gumball.ts, direct/layer.ts, p16/model-layer.ts, store.ts, stage.ts, io/api.ts, ui/panels/properties-panel.ts)
+
+**One frame for one edit.** `invalidate` draws the whole model, about 0.6 s for 10,000 elements without a graphics card. Curves, form, gumball, direct modelling, the sun and `setScene` asked for it after every edit, four frames before the new geometry. They now ask only when something of theirs changed or was visible. A layer that patches its own objects in place must do the same.
+
+**Only what changed.** `ModelLayer` keeps the building with a key and asks `bim/building/changes?have=<key>`. `patch` writes the changed elements into the buffers when their sizes stay the same and uploads those ranges only; `splice` puts new buffers together from the old ones when an element came, went or has another size. Colours are always uploaded whole, because the selection paints into the same array and an update range left behind would hide it. If the part is replaced while the answer is on its way, all of it is asked for again.
+
+**View before panels.** `bim.lead` lets the view load and draw first; the summaries, trees and schedules follow. An earlier `schedule` now wins over a later one that already waits.
+
+**Not done: leaving out faces that point away.** It halves the time of a frame, but about one pixel in a hundred along edges changes by a few steps of 255, because hidden faces shine through there today.
+
+The properties panel read the whole header, 2.5 MB for such a building, for six lists of names. `api.tables` leaves the header out.
+
 ## New texts in 29 languages · v0.81.0 (ui/i18n.ts, ui/i18n/keys.ts, keys-more.ts, tables/*.e.ts)
 
 `keys-more.ts` holds the English texts added since 0.69.0 and `keys.ts` spreads it at its end, so row numbers go on from 2467. Their translations are the fifth part of each language, `<lang>.e.ts`, found with `import.meta.glob`, so a later part needs no line in `LOADERS`. New texts go at the end of `keys-more.ts` and of every `e` file.

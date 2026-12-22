@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## What changed in a building since the view last asked · v0.81.0 (app/building/service.py, solids.py, geometry.py, app/routers/bim.py, building.py, docs.py, app/doc/document.py)
+
+`GET bim/building/changes?have=<key>` answers in one binary block: a flag when nothing changed, else for each element its number and its place in the list the caller holds (-1 for new), and the points and triangles of the new ones. The last three lists sent for each document are kept (`_sent`). An element counts as unchanged when its arrays are the same objects, which the cache of solids guarantees. An unknown key gets the whole building. The older `mesh` and `elements` routes stay for imported models and for other programs.
+
+The stored form of each element is made once for each build (`forms`) and shared by the key and the solids. Edits and this route run without garbage collection, which took a third of their time in a large drawing.
+
+`snapshot?header=false` leaves the header out.
+
 ## Fittings of a mould, section sizes, quick views of large models · v0.77.0 (app/mold/fittings.py, app/weld/sections.py, app/data/section-sizes.json, app/views/build.py, app/cmd/commands/drawann.py, app/assembly/scene.py)
 
 **Fittings.** A channel, pin, sprue, runner or gate is a solid that is subtracted from the plates it passes. It is refused when it breaks into the part and only warned about when it comes near another fitting, because a designer moves both until they clear.

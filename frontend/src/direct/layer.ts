@@ -39,6 +39,7 @@ export class DirectLayer implements ViewLayer {
   private owned: Array<{ dispose: () => void }> = [];
   private paintOwned: Array<{ dispose: () => void }> = [];
   private sig = '';
+  private paintSig = '{}';
   private hot: Fill | null = null;
   private stand: BodyView[] = [];
 
@@ -86,6 +87,9 @@ export class DirectLayer implements ViewLayer {
   rebuild(): void {
     const s = direct.state;
     const sig = s ? JSON.stringify([s.drawings, s.guides]) : '';
+    const paint = JSON.stringify(s?.paint ?? {});
+    const changed = sig !== this.sig || paint !== this.paintSig;
+    this.paintSig = paint;
     if (sig !== this.sig) {
       this.sig = sig;
       for (const o of this.owned) o.dispose();
@@ -116,7 +120,7 @@ export class DirectLayer implements ViewLayer {
       }
     }
     this.paint();
-    this.vp.invalidate();
+    if (changed) this.vp.invalidate();
   }
 
   sceneChanged(): void { this.paint(); }

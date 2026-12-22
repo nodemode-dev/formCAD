@@ -123,14 +123,16 @@ export class GumballLayer implements ViewLayer {
 
   async refresh(): Promise<void> {
     const id = this.id();
-    if (!id) { this.state = null; this.paintBar(); this.vp.invalidate(); return; }
+    let next: GumballState | null = null;
     try {
-      this.state = await req<GumballState>('GET', docUrl(id, 'gumball'));
+      if (id) next = await req<GumballState>('GET', docUrl(id, 'gumball'));
     } catch {
-      this.state = null;
+      next = null;
     }
+    const was = this.live();
+    this.state = next;
     this.paintBar();
-    this.vp.invalidate();
+    if (was || this.live()) this.vp.invalidate();
   }
 
   private paintBar(): void {
