@@ -58,6 +58,8 @@ export class ModelLayer implements ViewLayer {
   moveHook: ((px: number, py: number) => void) | null = null;
   private guideSet: Guide[] = [];
   private cursor: { p: Vec3; label: string; snap: string } | null = null;
+  private seen = '';
+  private hadPoints = false;
   private readonly preview = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ depthTest: false }));
 
   constructor(private readonly vp: Viewport3D) {
@@ -142,7 +144,8 @@ export class ModelLayer implements ViewLayer {
       }
     }
     for (const p of this.points.values()) p.visible = shown;
-    this.vp.invalidate();
+    if (this.points.size || this.hadPoints) this.vp.invalidate();
+    this.hadPoints = this.points.size > 0;
   }
 
   async sync(models: Json[], force = false): Promise<void> {
@@ -161,7 +164,8 @@ export class ModelLayer implements ViewLayer {
       if (mat.opacity !== op || mat.transparent !== transparent) { mat.opacity = op; mat.transparent = transparent; mat.depthWrite = !transparent; mat.needsUpdate = true; }
     }
     this.measure();
-    this.vp.invalidate();
+    const seen = models.map((m) => { const id = String(m.id); return `${id}:${this.parts.get(id)?.key ?? ''}:${m.visible !== false}:${m.opacity ?? 1}`; }).join('|');
+    if (seen !== this.seen || force) { this.seen = seen; this.vp.invalidate(); }
   }
 
   private async load(m: Json, force: boolean): Promise<void> {
@@ -189,7 +193,6 @@ export class ModelLayer implements ViewLayer {
         for (let t = d.t0[e]; t < d.t0[e] + d.tn[e]; t++) for (let k = 0; k < 3; k++) { const v = d.idx[t * 3 + k]; base[v * 3] = r; base[v * 3 + 1] = g; base[v * 3 + 2] = b; }
       }
       geo.setAttribute('color', new THREE.BufferAttribute(base.slice(), 3));
-      geo.computeVertexNormals();
       geo.computeBoundingBox();
       const bb = geo.boundingBox ?? new THREE.Box3();
       const mesh = cur?.mesh ?? new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }));

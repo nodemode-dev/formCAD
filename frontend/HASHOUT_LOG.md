@@ -40,6 +40,8 @@ Living record of decisions and removed context for the interface, newest first. 
 
 A part is a section with its own `paint`; the panel that holds it calls that on every change. Drawing tools for services work at a height above the floor (`z`), and their preview is a ribbon as wide as the run. The engine makes the joins (`meet`), so what the mouse draws and what an agent sends are joined the same way.
 
+`model-layer.ts` asks for a redraw only when a model's key, visibility or opacity changed, and no longer computes normals, which flat shading does not read. With 10,000 elements and no graphics card a frame takes 0.6 to 0.8 s, so each needless redraw is felt; the ones left after an edit come from the curve, form and gumball layers.
+
 Systems, electrical and perform are read only while their area is open; before, one visit made every later refresh of the project ask for them.
 
 ## Drawing tools, types, picked element and the sheet desk · v0.79.0 (p16/draw.ts, tools.ts, infer.ts, types-panel.ts, element-panel.ts, sheet-desk.ts, views-more.ts, sheets-panel.ts, model-panel.ts, stage.ts, register.ts, ui/dock-sets.ts, styles/p16.css)
