@@ -106,7 +106,7 @@ function install(): void {
   window.WebSocket = Shim;
 }
 
-function bootScreen(): { set: (s: string) => void; done: () => void; fail: (s: string) => void } {
+function bootScreen(): { set: (s: string) => void; title: (s: string) => void; done: () => void; fail: (s: string) => void } {
   const el = document.createElement('div');
   el.className = 'web-boot';
   const title = document.createElement('strong');
@@ -115,12 +115,75 @@ function bootScreen(): { set: (s: string) => void; done: () => void; fail: (s: s
   line.textContent = 'Your files stay on this computer.';
   el.append(title, line);
   document.body.appendChild(el);
-  return { set: (s) => { line.textContent = s; }, done: () => el.remove(), fail: (s) => { title.textContent = 'formCAD could not start'; line.textContent = s; } };
+  return { set: (s) => { line.textContent = s; }, title: (s) => { title.textContent = s; }, done: () => el.remove(), fail: (s) => { title.textContent = 'formCAD could not start'; line.textContent = s; } };
 }
 
-function start(): void {
+const LOCK = 'formcad-engine';
+
+async function say(text: string, kind: 'info' | 'error' = 'info', action?: { label: string; run: () => void }): Promise<void> {
+  const [{ toast }, { t }] = await Promise.all([import('../ui/toast'), import('../ui/i18n')]);
+  toast(t(text), kind, action ? { actions: [{ label: t(action.label), run: action.run }], ms: 60000 } : undefined);
+}
+
+async function onlyTab(screen: { title: (s: string) => void; set: (s: string) => void }): Promise<void> {
+  if (!navigator.locks) return;
+  await new Promise<void>((go) => {
+    const hold = (): Promise<never> => { go(); return new Promise<never>(() => undefined); };
+    void navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => {
+      if (lock) return hold();
+      screen.title('formCAD is open in another tab');
+      screen.set('Your work is kept in one place, so one tab at a time can use it. Close the other tab and this one starts by itself.');
+      void navigator.locks.request(LOCK, () => { screen.title('Starting formCAD in your browser'); screen.set('Your files stay on this computer.'); return hold(); });
+      return undefined;
+    });
+  });
+}
+
+async function recover(): Promise<void> {
+  const list = await (await fetch('/api/docs/recovery')).json() as { items?: Array<{ file: string; title: string }> };
+  let n = 0;
+  for (const it of list.items ?? []) {
+    const r = await fetch('/api/docs/recovery/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ file: it.file }) });
+    if (r.ok) n++;
+  }
+  if (n) void say(n === 1 ? 'The drawing you had open was brought back. Save it to keep it as a file.' : 'The drawings you had open were brought back. Save them to keep them as files.');
+}
+
+async function keepOffline(): Promise<void> {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  const had = !!navigator.serviceWorker.controller;
+  const reg = await navigator.serviceWorker.register(new URL('sw.js', new URL(import.meta.env.BASE_URL, location.href)).href, { updateViaCache: 'none' });
+  let asked = false;
+  const offer = (): void => {
+    if (asked || !reg.waiting || !navigator.serviceWorker.controller) return;
+    asked = true;
+    void say('A newer formCAD is ready. Your open drawings are kept.', 'info', { label: 'Use it now', run: () => {
+      void call({ t: 'save-now' }).then(() => {
+        navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+        reg.waiting?.postMessage('use');
+      });
+    } });
+  };
+  const watch = (sw: ServiceWorker | null): void => sw?.addEventListener('statechange', () => {
+    if (sw.state === 'installed') offer();
+    if (sw.state === 'activated' && !had) void say('formCAD is now kept on this computer and starts without a network.');
+  });
+  watch(reg.installing);
+  reg.addEventListener('updatefound', () => watch(reg.installing));
+  offer();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) void reg.update().catch(() => undefined); });
+}
+
+async function start(): Promise<void> {
   install();
   const screen = bootScreen();
+  await onlyTab(screen);
+  void navigator.storage?.persist?.();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) worker?.postMessage({ t: 'save-now', id: 0 }); });
+  void ready.then(async () => {
+    await recover().catch(() => undefined);
+    await keepOffline().catch(() => undefined);
+  });
   worker = new Worker(new URL('./engine-worker.ts', import.meta.url), { type: 'module', name: new URL(import.meta.env.BASE_URL, location.href).href });
   worker.onmessage = (ev: MessageEvent): void => {
     const m = ev.data;
@@ -133,6 +196,8 @@ function start(): void {
     else if (m.t === 'progress') screen.set(m.text);
     else if (m.t === 'ready') { screen.done(); readyResolve(); }
     else if (m.t === 'failed') screen.fail(m.error);
+    else if (m.t === 'note') void say(m.text);
+    else if (m.t === 'storage' && m.error) void say('The browser could not store your work; its space for this site may be full. Save your drawings as files now.', 'error');
   };
 }
 
@@ -202,4 +267,4 @@ async function flushSaves(): Promise<void> {
   }
 }
 
-if (WEB) start();
+if (WEB) void start();
