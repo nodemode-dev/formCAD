@@ -16,11 +16,12 @@ from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Int
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.LocOpe import LocOpe_DPrism
 from OCP.ShapeFix import ShapeFix_Face
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED, TopAbs_SOLID, TopAbs_VERTEX
-from OCP.TopExp import TopExp
+from OCP.BRepTools import BRepTools
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE
+from OCP.TopExp import TopExp, TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Face
 from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as AncestorMap
-from OCP.gp import gp_Ax1, gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Lin, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
 
 import kernel_ops as ops
 import kernel_store as store
@@ -391,6 +392,35 @@ def faces_in(shape):
     return [TopoDS.Face(mp.FindKey(i)) for i in range(1, mp.Extent() + 1)]
 
 
+def from_behind(profile):
+    def seg(s):
+        out = {k: [v[0], -v[1]] if k in ("a", "b", "c") and v is not None else v for k, v in s.items()}
+        if s.get("bulge"):
+            out["bulge"] = -float(s["bulge"])
+        return out
+
+    def ring(loop):
+        return {**loop, "segs": [seg(s) for s in loop["segs"]]}
+
+    return {**profile, "regions": [{"outer": ring(r["outer"]), "holes": [ring(h) for h in r.get("holes") or []]} for r in profile.get("regions") or []]}
+
+
+def facing_away(face):
+    pln = BRepAdaptor_Surface(face).Plane()
+    back = gp_Pln(gp_Ax3(pln.Location(), pln.Axis().Direction().Reversed(), pln.XAxis().Direction()))
+    outer = BRepTools.OuterWire_s(face)
+    mk = BRepBuilderAPI_MakeFace(back, outer)
+    ex = TopExp_Explorer(face, TopAbs_WIRE)
+    while ex.More():
+        wire = TopoDS.Wire(ex.Current())
+        if not wire.IsSame(outer):
+            mk.Add(wire)
+        ex.Next()
+    if not mk.IsDone():
+        raise RuntimeError("The profile could not be turned to the other side.")
+    return fix_face(mk.Face())
+
+
 def make_prism_tool(items, vec, draft, caps):
     shapes = []
     roles = []
@@ -401,7 +431,7 @@ def make_prism_tool(items, vec, draft, caps):
             normal = face_plane_dir(face)
             spine = face
             if normal is not None and normal.Dot(vec) < 0:
-                spine = TopoDS.Face(face.Reversed())
+                spine = facing_away(face)
             sign = 1.0 if draft > 0 else -1.0
             dp = LocOpe_DPrism(spine, length / math.cos(ang), sign * ang)
             tool = dp.Shape()
@@ -531,12 +561,12 @@ def history_rows(maker, in_shape, in_maps, out_maps):
             deleted = bool(maker.IsDeleted(sub))
             to = []
             if not deleted:
-                to = ops.index_list(dst, list(maker.Modified(sub)))
+                to = ops.index_list(dst, maker.Modified(sub))
                 if not to:
                     idx = dst.FindIndex(sub)
                     if idx > 0:
                         to = [idx - 1]
-            for g in ops.index_list(dst, list(maker.Generated(sub))):
+            for g in ops.index_list(dst, maker.Generated(sub)):
                 if g not in to:
                     to.append(g)
             if len(to) > 1:
@@ -557,12 +587,12 @@ def tool_created(maker, tool, roles, out_maps):
         src = tool_maps["faces"].FindKey(idx)
         if maker.IsDeleted(src):
             continue
-        targets = ops.index_list(out_maps["faces"], list(maker.Modified(src)))
+        targets = ops.index_list(out_maps["faces"], maker.Modified(src))
         if not targets:
             hit = out_maps["faces"].FindIndex(src)
             if hit > 0:
                 targets = [hit - 1]
-        for g in ops.index_list(out_maps["faces"], list(maker.Generated(src))):
+        for g in ops.index_list(out_maps["faces"], maker.Generated(src)):
             if g not in targets:
                 targets.append(g)
         for k, t in enumerate(sorted(targets)):
@@ -581,7 +611,7 @@ def adjacency(ident):
         j = anc.FindIndex(e)
         faces = []
         if j > 0:
-            for f in anc.FindFromIndex(j):
+            for f in store.items(anc.FindFromIndex(j)):
                 k = maps["faces"].FindIndex(f) - 1
                 if k >= 0 and k not in faces:
                     faces.append(k)
@@ -589,10 +619,10 @@ def adjacency(ident):
     return out
 
 
-def package(result, source_id, rows_by_input, created, warnings=None, extra=None):
+def package(result, source_id, rows_by_input, created, warnings=None, extra=None, summary=None):
     ident = store.put(result)
     out_maps = store.maps_of(ident)
-    out = {"ok": True, "id": ident, "summary": store.summarize(result), "history": {"inputs": rows_by_input(out_maps)}, "created": {"faces": created(out_maps) if callable(created) else created, "edges": {}}, "adjacency": adjacency(ident), "warnings": warnings or [], "errors": []}
+    out = {"ok": True, "id": ident, "summary": summary or store.summarize(result), "history": {"inputs": rows_by_input(out_maps)}, "created": {"faces": created(out_maps) if callable(created) else created, "edges": {}}, "adjacency": adjacency(ident), "warnings": warnings or [], "errors": []}
     if extra:
         out.update(extra)
     return out
@@ -611,12 +641,13 @@ def combine(base_id, base, tool, roles, op, what):
     if base is None:
         if op == "cut":
             raise RuntimeError("There is no body to cut yet.")
-        check_result(tool, what)
-        return lambda: package(tool, None, lambda om: [], lambda om: tool_created_new(tool, roles, om))
-    v0 = volume_of(base)
+        whole = check_result(tool, what)
+        return lambda: package(tool, None, lambda om: [], lambda om: tool_created_new(tool, roles, om), summary=whole)
+    held = store.SHAPES.get(str(base_id))
+    v0 = held.volume if held is not None and held.shape is base and held.volume is not None else volume_of(base)
     maker = run_boolean("fuse" if op == "add" else "cut", base, tool)
     result = maker.Shape()
-    check_result(result, what)
+    summary = check_result(result, what)
     v1 = volume_of(result)
     warnings = []
     if op == "add" and v1 <= v0 + 1e-9:
@@ -632,7 +663,12 @@ def combine(base_id, base, tool, roles, op, what):
     def created(om):
         return tool_created(maker, tool, roles, om)
 
-    return lambda: package(result, base_id, rows, created, warnings, {"tool": store.put(tool)})
+    def build():
+        out = package(result, base_id, rows, created, warnings, {"tool": store.put(tool)}, summary)
+        store.entry(out["id"]).volume = v1
+        return out
+
+    return build
 
 
 def tool_created_new(tool, roles, out_maps):
@@ -718,7 +754,7 @@ def feature_extrude_feat(p, base_id, base, ax, items, op, dir1, spec):
     if not mk.IsDone():
         raise RuntimeError("The extrusion could not reach that face; it may be parallel to the direction or behind the profile.")
     result = mk.Shape()
-    check_result(result, "extrusion")
+    summary = check_result(result, "extrusion")
     v0 = volume_of(base)
     v1 = volume_of(result)
     if (op == "add" and v1 <= v0 + 1e-9) or (op == "cut" and v1 >= v0 - 1e-9):
@@ -746,7 +782,7 @@ def feature_extrude_feat(p, base_id, base, ax, items, op, dir1, spec):
             out[str(i)] = "cap:end" if k == 0 else "cap:end#%d" % k
         return out
 
-    return package(result, base_id, rows, created)
+    return package(result, base_id, rows, created, summary=summary)
 
 
 def extrude(p):
@@ -766,6 +802,9 @@ def extrude(p):
         dir1.Reverse()
     unit1 = gp_Dir(dir1)
     thin = p.get("thin") or None
+    if flip and not thin and number(p, "draft1", 0.0) and (base is None or end_spec(p, "1").get("type") not in ("face", "next")):
+        ax = gp_Ax2(ax.Location(), unit1, ax.XDirection())
+        profile = from_behind(profile)
     items = profile_faces(ax, profile, thin)
     span = bbox_diag(base) if base is not None else 0.0
     reach = 4.0 * span + 10.0 + abs(offset)

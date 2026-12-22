@@ -1,5 +1,6 @@
 import math
 
+from app.services import kernel
 from app.solid import work
 from app.solid.work import SolidError
 from app.views import model
@@ -88,7 +89,7 @@ def apply(params: dict, plain: dict, cutouts: list) -> dict:
         for c in cutouts:
             on = [origin[i] + n[i] * (front - c["depth"] - here) for i in range(3)]
             sec = {"kind": "full", "points": [on, [on[i] + x[i] for i in range(3)]], "pnormal": y, "keep": [-v for v in n]}
-            cut = work.kcall("view_build", {**params, "section": sec, "clip": {"polygon": c["polygon"]}, "origin": on, "attribute": False}, work.LONG)
+            cut = work.kcall("view_build", {**params, "section": sec, "clip": {"polygon": c["polygon"]}, "origin": origin if kernel.does("section-clip") else on, "attribute": False}, work.LONG)
             faces.extend(cut["faces"])
     except SolidError as err:
         raise ViewError("The broken-out section could not be made: %s" % err)

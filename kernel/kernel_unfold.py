@@ -460,7 +460,7 @@ def unfold_solid(p):
         j = anc.FindIndex(e)
         got = []
         if j > 0:
-            for f in anc.FindFromIndex(j):
+            for f in store.items(anc.FindFromIndex(j)):
                 k = maps["faces"].FindIndex(f) - 1
                 got.append(k)
         edge_faces[i - 1] = got

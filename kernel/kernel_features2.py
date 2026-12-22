@@ -97,7 +97,7 @@ def edge_valence(shape):
     out = {}
     for i in range(1, m.Extent() + 1):
         seen = []
-        for e in m.FindFromIndex(i):
+        for e in store.items(m.FindFromIndex(i)):
             if not any(e.IsSame(s) for s in seen):
                 seen.append(e)
         out[i - 1] = len(seen)

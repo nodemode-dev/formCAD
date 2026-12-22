@@ -257,6 +257,10 @@ def call(method: str, params: dict | None = None, timeout: float = 30.0):
         return _worker.call(method, params, timeout)
 
 
+def does(what: str) -> bool:
+    return what in ((probe() or {}).get("does") or [])
+
+
 def describe() -> dict:
     info = probe()
     with _lock:

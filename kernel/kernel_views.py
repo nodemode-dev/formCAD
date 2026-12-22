@@ -21,6 +21,7 @@ from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
 from OCP.ShapeFix import ShapeFix_Face
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound
 from OCP.collections import List_TopoDS_Shape as ShapeList
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
@@ -32,6 +33,7 @@ TYPES = {"sharp": RType.HLRBRep_Sharp, "smooth": RType.HLRBRep_Rg1Line, "sewn": 
 MAX_PIECES = 200000
 MAX_ATTRIBUTE = 6000
 FACE_CAP = 400
+FLAT = 1e-6
 
 
 def vec3(v):
@@ -248,8 +250,8 @@ def hlr_pieces(shape, normal, up, origin, mode, deflection):
         diag = math.dist(bb[:3], bb[3:]) if bb else 1.0
         BRepMesh_IncrementalMesh(shape, max(deflection, diag * 1e-4), False, 0.5, True)
         algo = HLRBRep_PolyAlgo()
-        algo.Load(shape)
-        algo.Projector(HLRAlgo_Projector(ax))
+        algo.Load(shape.Moved(TopLoc_Location(trsf_translate([-c for c in origin]))) if any(origin) else shape)
+        algo.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(*n), gp_Dir(*x))))
         algo.Update()
         sh = HLRBRep_PolyHLRToShape()
         sh.Update(algo)
@@ -852,8 +854,14 @@ def grow(rec, lo, hi):
 def clip_faces(vfaces, face):
     out = []
     for f in vfaces:
+        lo, hi = bbox(f)[2::3]
+        level = hi - lo <= FLAT
+        at = 0.5 * (lo + hi) if level else lo - 1.0
+        window = face if level and abs(at) <= FLAT else BRepBuilderAPI_Transform(face, trsf_translate([0.0, 0.0, at]), True).Shape()
+        if not level:
+            window = BRepPrimAPI_MakePrism(window, gp_Vec(0.0, 0.0, hi - lo + 2.0)).Shape()
         try:
-            res = boolean(BRepAlgoAPI_Common, [f], [face]).Shape()
+            res = boolean(BRepAlgoAPI_Common, [f], [window]).Shape()
         except RuntimeError:
             continue
         ex = TopExp_Explorer(res, TopAbs_FACE)

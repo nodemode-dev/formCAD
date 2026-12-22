@@ -1,6 +1,7 @@
 import math
 
 from app.part.registry import FeatureType, Param, PartError, RefLost, RefSlot, register
+from app.services import kernel
 from app.solid import holes
 
 SWEEP_MODES = ["corrected_frenet", "frenet", "fixed", "binormal"]
@@ -119,14 +120,14 @@ def hole_plan(step):
         raise PartError("Place at least one point in the hole sketch.")
     values = {p.name: step.p(p.name) for p in step.ft.params}
     if values.get("kind") == "tapered":
-        return tapered_plan(step, prof, values)
+        return tapered_plan(step, prof, values, {"positions": pts, "normal": normal, "xdir": xdir})
     spec, info, notes = holes.resolve(values, step.mm)
     for n in notes:
         step.warn(n)
     return {"method": "feat_hole", "params": {"spec": spec, "positions": pts, "normal": normal, "xdir": xdir}}
 
 
-def tapered_plan(step, prof, values):
+def tapered_plan(step, prof, values, places):
     wide = step.length("diameter")
     depth = step.length("depth")
     included = float(values.get("taper") or 0.0)
@@ -139,6 +140,8 @@ def tapered_plan(step, prof, values):
     end = wide - 2.0 * depth * math.tan(math.radians(included) / 2.0)
     if end <= 1e-3:
         raise PartError("The taper closes before %g mm; it can be at most %.4g mm deep." % (depth, wide / 2.0 / math.tan(math.radians(included) / 2.0)))
+    if kernel.does("tapered-hole"):
+        return {"method": "feat_hole", "params": {"spec": {"kind": "tapered", "diameter": wide, "depth": depth, "taper": included}, **places}}
     side = 1.0 if step.p("flip") else -1.0
     frame = {**prof["frame"], "normal": [side * float(c) for c in prof["frame"]["normal"]]}
     rings = [{"outer": {"closed": True, "segs": [{"t": "circle", "c": [float(q["u"]), side * float(q["v"])], "r": wide / 2.0, "role": "hole%d" % k}]}, "holes": []} for k, q in enumerate(prof.get("points") or [])]

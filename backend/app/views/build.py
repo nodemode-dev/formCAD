@@ -1,6 +1,7 @@
 import time
 
 from app.doc import layouts
+from app.services import kernel
 from app.solid import work
 from app.views import cutout, model, sources
 from app.views.model import ViewError
@@ -78,7 +79,7 @@ def carried(params: dict, by: list) -> dict:
 def draw(params: dict) -> dict:
     res = work.kcall("view_build", params, LONG)
     at = [float(c) for c in res["origin"]]
-    if res["stats"]["mode"] != "draft" or not any(at):
+    if res["stats"]["mode"] != "draft" or not any(at) or kernel.does("quick-origin"):
         return res
     res = work.kcall("view_build", carried(params, at), LONG)
     res["origin"] = at

@@ -1,6 +1,7 @@
 from app.param import sketch as K
 from app.part import profile
 from app.part.registry import FeatureType, Param, PartError, RefLost, RefSlot, register
+from app.services import kernel
 from app.solid import dressup, planes
 
 PLANE_CHOICES = ["XY", "XZ", "YZ", "face", "source", "free"]
@@ -131,7 +132,7 @@ def extrude_plan(op):
         thin = thin_of(step)
         if thin:
             p["thin"] = thin
-        elif ang and p["flip"] and not step.p("two") and end1 in ("blind", "through"):
+        elif ang and p["flip"] and not step.p("two") and end1 in ("blind", "through") and not kernel.does("draft-behind"):
             p.update(profile=turned(prof), flip=False, start_offset=-p["start_offset"])
         return {"method": "feat_extrude", "params": p}
 

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Two kernel releases, one engine · v0.82.0 (app/services/kernel.py, app/part/features_core.py, features_shapes.py, batchholes.py, app/views/build.py, cutout.py)
+
+`kernel.does(name)` asks the running worker whether it does something itself. Four workarounds for the 8.0.1 worker stay behind it: the profile turned over for a reversed drafted extrusion (`draft-behind`), the tapered hole as a drafted cut (`tapered-hole`), the quick view drawn twice (`quick-origin`) and the broken-out section with its origin on the cut (`section-clip`). They can go when no app can run a worker older than 8.0.1-2 any more. A tapered hole is still not batched with others: its faces carry the names of a drafted cut.
+
 ## Names in a shared review, cross section sheets, empty copies · v0.81.0 (app/routers/bim.py, review.py, coord.py, building.py, authoring.py, site.py, app/site/follow.py, plansheets.py)
 
 **Author.** `_author` takes the document: in a live session it is the name given when joining, with "(agent)" after it for an agent, else the computer's user name as before. Marks, replies, punch items, voice notes, issues, clash topics and COBie use it. Marks made before sharing keep the name they had.

@@ -182,7 +182,7 @@ def solid_check(shape):
 
 def index_list(mapping, lst):
     out = []
-    for s in lst:
+    for s in store.items(lst):
         idx = mapping.FindIndex(s)
         if idx > 0:
             out.append(idx - 1)
@@ -200,12 +200,12 @@ def input_history(maker, in_shape, in_maps, out_maps):
             deleted = bool(maker.IsDeleted(sub))
             to = []
             if not deleted:
-                to = index_list(dst, list(maker.Modified(sub)))
+                to = index_list(dst, maker.Modified(sub))
                 if not to:
                     idx = dst.FindIndex(sub)
                     if idx > 0:
                         to = [idx - 1]
-            gen = index_list(dst, list(maker.Generated(sub)))
+            gen = index_list(dst, maker.Generated(sub))
             for g in gen:
                 if g not in to:
                     to.append(g)
