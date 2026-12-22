@@ -262,6 +262,7 @@ class CommandRunner:
             "rev": doc.rev,
             "dirty": doc.dirty,
             "selection": list(doc.selection),
+            "picked": list(run.sel.selected) if run is not None and run.sel is not None else [],
         }
         if self.result is not None:
             out["result"] = self.result
@@ -315,7 +316,7 @@ class CommandRunner:
             raise InputError("Invalid point.")
         if len(vals) not in (2, 3) or not all(math.isfinite(v) for v in vals):
             raise InputError("Invalid point.")
-        pt = [vals[0], vals[1], 0.0]
+        pt = [vals[0], vals[1], vals[2] if len(vals) == 3 and abs(vals[2]) > 1e-9 else 0.0]
         if self.doc.active_vp:
             from app.doc import viewports
 

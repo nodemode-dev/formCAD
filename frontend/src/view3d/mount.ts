@@ -99,6 +99,8 @@ export class View3dController {
   private timer = 0;
   private token = 0;
   private expectPoint = false;
+  private asking = false;
+  private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[] }>();
   private firstFit = true;
   private readonly shown = new Map<string, boolean>();
 
@@ -162,6 +164,7 @@ export class View3dController {
         onCursor: (p) => document.dispatchEvent(new CustomEvent('formcad:cursor', { detail: p ? { x: p[0], y: p[1], z: p[2] } : null })),
         onHint: (text) => hint(text),
         onPoint: (p, snap) => this.sendPoint(p, snap?.kind ?? null),
+        onObject: (handle, p, drop) => this.sendObject(handle, p, drop),
       });
       vp.mode = this.prefs.mode;
       vp.level = this.prefs.level;
@@ -207,6 +210,7 @@ export class View3dController {
       this.cache.clear();
       this.cacheDoc = '';
       this.cacheRev = 0;
+      this.follow();
       if (!last) { void this.leave(); this.sync(); return; }
       const doc = docStore.current();
       const blank = !!doc && (doc.kind === 'part' || doc.kind === 'assembly') && !doc.entities && (doc.tab ?? 'model') === 'model';
@@ -218,10 +222,13 @@ export class View3dController {
     });
     layoutState.onChange(() => { if (this.on && layoutState.inLayout) void this.leave(); });
     onThemeChange(() => this.vp?.refreshTheme());
-    document.addEventListener('formcad:command-state', (e) => {
-      const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
-      if (d.doc === docStore.activeId) this.expectPoint = !!d.state.active && (d.state.expect === 'point' || d.state.expect === 'distance' || d.state.expect === 'angle');
-    });
+    for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
+      document.addEventListener(name, (e) => {
+        const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
+        this.waits.set(d.doc, { active: d.state.active, expect: d.state.active ? d.state.expect ?? 'none' : 'none', picked: d.state.picked ?? [] });
+        if (d.doc === docStore.activeId) this.follow();
+      });
+    }
     document.addEventListener('formcad:set-selection', (e) => {
       const d = (e as CustomEvent<{ handles?: Array<string | number>; commit?: boolean }>).detail;
       if (this.on && this.vp && d.commit === false) this.vp.setBodySelection((d.handles ?? []).map(Number));
@@ -315,7 +322,8 @@ export class View3dController {
     this.sync();
     vp.renderNow(true);
     vp.canvas.focus({ preventScroll: true });
-    void this.pullSelection();
+    this.follow();
+    if (!this.asking) void this.pullSelection();
     vp.warm();
   }
 
@@ -416,6 +424,29 @@ export class View3dController {
     void call('PUT', `/api/docs/${enc(id)}/selection`, { handles: s.bodies, mode: 'set', faces: s.faces, edges: s.edges, owners })
       .then(() => document.dispatchEvent(new CustomEvent('formcad:selection', { detail: { doc: id, handles: s.bodies } })))
       .catch((e: unknown) => toast(e instanceof Error ? e.message : 'The selection was not sent', 'error'));
+  }
+
+  private follow(): void {
+    const wait = docStore.activeId ? this.waits.get(docStore.activeId) : undefined;
+    const expect = wait?.expect ?? 'none';
+    this.expectPoint = expect === 'point' || expect === 'distance' || expect === 'angle';
+    const asks = expect === 'selection' || expect === 'entity';
+    if (this.vp) this.vp.commandRuns = !!wait?.active;
+    this.vp?.askObject(asks);
+    if (asks && this.on) this.vp?.setBodySelection(wait?.picked ?? []);
+    else if (this.asking && !asks && this.on) void this.pullSelection();
+    this.asking = asks;
+  }
+
+  private sendObject(handle: number, p: [number, number, number], drop: boolean): void {
+    const id = docStore.activeId;
+    const wait = id ? this.waits.get(id) : undefined;
+    if (!id || !wait) return;
+    const known = wait.expect === 'selection' && (drop || wait.picked.includes(handle));
+    const body = known ? { selection: { handles: [handle], mode: 'remove' as const } } : { pick: { point: [p[0], p[1]] as [number, number], handle } };
+    void api.sendCanvasInput(id, body)
+      .then((state) => document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state } })))
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : t('The engine did not answer'), 'error'));
   }
 
   private sendPoint(p: [number, number, number], snap: string | null): void {

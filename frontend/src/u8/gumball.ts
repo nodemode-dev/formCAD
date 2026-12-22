@@ -202,7 +202,7 @@ export class GumballLayer implements ViewLayer {
 
   private live(): GumballState | null {
     const s = this.state;
-    return s && s.on && s.origin && s.selection.length ? s : null;
+    return s && s.on && s.origin && s.selection.length && !this.vp.wantsObject ? s : null;
   }
 
   private layout(s: GumballState): { o: Vec3; k: number } {
@@ -309,6 +309,7 @@ export class GumballLayer implements ViewLayer {
     const c = this.vp.project(o);
     if (!c) return null;
     const dist = Math.hypot(p.x - c.x, p.y - c.y);
+    if (!from.start) return { value: Math.max(MIN_FACTOR, Math.exp((p.x - c.x - (p.y - c.y)) / ARM)) };
     return { value: Math.max(MIN_FACTOR, dist / Math.max(from.start, 1)) };
   }
 
@@ -326,7 +327,7 @@ export class GumballLayer implements ViewLayer {
     let start = 0, angle = 0;
     let shift: [number, number] = [0, 0];
     if (part.kind === 'move' || part.kind === 'scale') start = lineParam(ray, o, s.axes[part.axis]) ?? 0;
-    else if (part.kind === 'uniform') { const c = this.vp.project(o); start = c ? Math.hypot(p.x - c.x, p.y - c.y) : 1; if (start < 14) start = 40; }
+    else if (part.kind === 'uniform') { const c = this.vp.project(o); start = c ? Math.hypot(p.x - c.x, p.y - c.y) : 1; if (start < 14) start = 0; }
     else {
       const hp = planeHit(ray, o, s.axes[part.axis]);
       if (hp) {
@@ -362,8 +363,7 @@ export class GumballLayer implements ViewLayer {
     }
   }
 
-  private dragOp(): Op {
-    const d = this.drag as NonNullable<GumballLayer['drag']>;
+  private dragOp(d: NonNullable<GumballLayer['drag']>): Op {
     return this.opFor(d.part, d.value, d.part.kind === 'plane' ? d.unwrapped : 0);
   }
 
@@ -394,7 +394,7 @@ export class GumballLayer implements ViewLayer {
       d.value = got.value;
       if (e.shiftKey && d.part.kind === 'move') d.value = Math.round(d.value / this.vp.gridStep) * this.vp.gridStep;
     }
-    this.queuePreview(this.dragOp());
+    this.queuePreview(this.dragOp(d));
     this.vp.invalidate();
   }
 
@@ -462,6 +462,11 @@ export class GumballLayer implements ViewLayer {
     if (!d) return;
     const id = this.id();
     if (!id) return;
+    if (e.type === 'pointercancel') {
+      this.vp.setPoses(null);
+      await this.refresh();
+      return;
+    }
     if (d.relocate) {
       if (d.moved && this.state?.origin) {
         const p = this.rel(e);
@@ -481,7 +486,7 @@ export class GumballLayer implements ViewLayer {
       return;
     }
     const copy = this.copy || e.altKey;
-    await this.send(this.dragOp(), copy);
+    await this.send(this.dragOp(d), copy);
   }
 
   async send(op: Op, copy = false): Promise<boolean> {

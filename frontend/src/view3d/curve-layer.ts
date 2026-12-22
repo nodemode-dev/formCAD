@@ -333,6 +333,7 @@ export class CurveLayer implements ViewLayer {
     const hit = this.hitCurve(p.x, p.y);
     if (hit === null) return;
     e.stopPropagation();
+    if (this.vp.wantsObject) { this.vp.giveObject(hit, this.planePoint(p.x, p.y, [0, 0, 0]) ?? [0, 0, 0], e.shiftKey); return; }
     selection.select([hit], e.shiftKey ? 'add' : 'set');
   }
 

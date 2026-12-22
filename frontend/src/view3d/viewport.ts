@@ -212,6 +212,7 @@ export class Viewport3D {
     if (this.tool?.key?.(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.job) { this.cancelPlaneJob(); e.preventDefault(); return; }
+      if (this.commandRuns) return;
       if (this.sel.bodies.length || this.sel.faces.length || this.sel.edges.length) { this.setSelection(EMPTY, true); e.preventDefault(); }
     } else if (e.key === 'Tab' && this.snapOn && this.hover.snap && !e.shiftKey) {
       this.cycle++;
@@ -308,8 +309,22 @@ export class Viewport3D {
 
   private modeOf(id: number): DisplayMode { return this.focus && !this.focus.has(id) ? 'ghosted' : this.mode; }
 
+  private asked = false;
+  commandRuns = false;
+
+  get wantsObject(): boolean { return this.asked && !this.onPick && !this.tool; }
+
+  askObject(on: boolean): void {
+    if (this.asked === on) return;
+    this.asked = on;
+    this.clearHover();
+    this.schedulePick();
+  }
+
+  giveObject(handle: number, p: Vec3, drop: boolean): void { this.ls.onObject?.(handle, p, drop); }
+
   private selectionFor(tg: Target): SelectionState {
-    const lvl = this.level;
+    const lvl = this.wantsObject ? 'body' : this.level;
     if (lvl === 'edge') return tg.edge ? { bodies: [], faces: [], edges: [{ body: tg.edge.body.data.id, edge: tg.edge.edge }] } : EMPTY;
     if (lvl === 'face') return tg.face ? { bodies: [], faces: [{ body: tg.face.body.data.id, face: tg.face.face }], edges: [] } : EMPTY;
     if (lvl === 'body') {
@@ -382,6 +397,11 @@ export class Viewport3D {
     const tg = this.pickTarget(px, py);
     if (this.job) { this.jobClick(tg, px, py); return; }
     const hit = this.selectionFor(tg);
+    if (this.wantsObject) {
+      const at = this.cursorPoint(tg, { x: px, y: py });
+      if (hit.bodies.length) this.giveObject(hit.bodies[0], at ?? [0, 0, 0], additive);
+      return;
+    }
     if (this.snapOn && tg.snap) {
       const pt = tg.snap.p;
       this.ls.onPoint?.(pt, tg.snap);
@@ -389,6 +409,7 @@ export class Viewport3D {
       const pt = this.cursorPoint(tg, { x: px, y: py });
       if (pt) this.ls.onPoint?.(pt, null);
     }
+    if (this.commandRuns && !this.onPick) return;
     if (!additive) { this.setSelection(hit, true); return; }
     const next: SelectionState = { bodies: [...this.sel.bodies], faces: [...this.sel.faces], edges: [...this.sel.edges] };
     for (const b of hit.bodies) toggle(next.bodies, b, (x, y) => x === y);

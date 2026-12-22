@@ -1,3 +1,4 @@
+import { api, type CommandLineState } from '../io/api';
 import { docStore } from '../ui/doc-store';
 import { setClass } from '../ui/dom';
 import { t } from '../ui/i18n';
@@ -41,6 +42,7 @@ export class DirectTools {
   private raf = 0;
   private kept: { level: PickLevel; snap: boolean } | null = null;
   private lastFrame = 0;
+  private running = false;
 
   constructor(readonly vp: Viewport3D) {
     this.layer = new DirectLayer(vp);
@@ -55,8 +57,17 @@ export class DirectTools {
     document.addEventListener('keydown', (e) => this.stray(e), true);
     direct.onChange(() => this.mark());
     let last = docStore.activeId;
-    docStore.onChange(() => { if (docStore.activeId !== last) { last = docStore.activeId; this.set(null); } });
+    docStore.onChange(() => { if (docStore.activeId !== last) { last = docStore.activeId; this.running = false; this.set(null); } });
     document.addEventListener('formcad:view3d', () => this.set(null));
+    for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
+      document.addEventListener(name, (e) => {
+        const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
+        if (d.doc !== docStore.activeId) return;
+        const began = d.state.active && !this.running;
+        this.running = d.state.active;
+        if (began) this.set(null);
+      });
+    }
   }
 
   register(id: string, make: () => Tool): void { this.made.set(id, make); }
@@ -65,6 +76,11 @@ export class DirectTools {
   get current(): string { return this.tool?.id ?? ''; }
 
   async choose(id: string): Promise<void> {
+    const doc = docStore.activeId;
+    if (doc && this.running) {
+      const state = await api.cancelCommand(doc).catch(() => null);
+      if (state) document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc, state } }));
+    }
     await view3d()?.with3d(() => { this.set(this.current === id ? null : id); });
   }
 

@@ -33,6 +33,7 @@ export interface CommandLineState {
   transparent?: boolean;
   expect?: 'point' | 'distance' | 'angle' | 'selection' | 'entity' | 'keyword' | 'text' | 'number' | 'none';
   base?: [number, number] | null;
+  picked?: number[];
   preview?: boolean;
   accepts?: string[];
   snapOverride?: string | null;

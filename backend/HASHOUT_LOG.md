@@ -41,6 +41,9 @@ Compared with the published values as remembered, not looked up again, for 24 se
 The overall dimensions took the box of everything drawn, so a door leaf that swings outwards made the house longer. `_overall` takes the walls, columns and curtain walls of the storey, or its slabs and beams when there are none. Stairs, furniture, railings, roofs, door leaves, symbols, tags and demolished walls stay out. The box of the drawing still says how far out the dimension line stands, so it clears a door leaf. Sections and elevations have no overall dimension of their own; their ground and level lines no longer reach out for bar tags.
 
 `spread` moves section and elevation marks apart: a section keeps its line and gets longer ends, an elevation slides along the side it looks from. A mark placed by hand stays where it is. The map of the sheet uses the same places, so what is grabbed is what is seen.
+## Points and picks from the 3D view · v0.81.0 (app/cmd/runner.py)
+
+`_clean` keeps the third number of a point, so a sphere set on top of a box sits there and not on the ground. The command state lists the objects picked so far as `picked`, which the 3D view lights.
 
 ## Dragging in a large assembly · v0.81.0 (app/mates/ops.py, net.py, eqs.py, rig.py)
 
