@@ -50,8 +50,13 @@ const PRIMS: Array<[string, string, Record<string, unknown>]> = [
   ['plane', 'Form Plane', { size: [40, 40], segments: [4, 4] }],
 ];
 
+const LENGTHS = new Set(['size', 'radius', 'height', 'major', 'minor']);
+const BUILDING = 200;
+
 async function makePrimitive(kind: string, args: Record<string, unknown>): Promise<void> {
-  const r = await runCmd<{ handles?: number[] }>(`subd${kind}`, { origin: [0, 0, 0], ...args });
+  const k = docStore.current()?.kind === 'bim' ? BUILDING : 1;
+  const grown = Object.fromEntries(Object.entries(args).map(([n, v]) => [n, !LENGTHS.has(n) ? v : Array.isArray(v) ? v.map((x) => Number(x) * k) : Number(v) * k]));
+  const r = await runCmd<{ handles?: number[] }>(`subd${kind}`, { origin: [0, 0, 0], ...grown });
   if (!r) return;
   await form.refresh();
   const h = r.handles?.[r.handles.length - 1];

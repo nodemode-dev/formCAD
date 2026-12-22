@@ -2,7 +2,7 @@ import type { Viewport3D } from '../view3d/viewport';
 import type { Vec3 } from '../view3d/types';
 import { lineParam, planeHit, type Ray } from '../u8/geo';
 import { direct } from './api';
-import { add, cross, dist, dot, flatten, len, mul, planeAt, sub, unit, type Plane } from './vec';
+import { add, AIMED, clean, cross, dist, dot, flatten, len, mul, planeAt, STORED, sub, unit, type Plane } from './vec';
 
 export type LineKind = 'x' | 'y' | 'z' | 'parallel' | 'perpendicular' | 'from' | 'free';
 export interface GuideLine { a: Vec3; b: Vec3; kind: LineKind }
@@ -75,6 +75,11 @@ export class Inference3d {
   }
 
   solve(px: number, py: number, plane: Plane | null, prev: Vec3 | null, now = performance.now()): Found | null {
+    const f = this.seek(px, py, plane, prev, now);
+    return f ? { ...f, p: clean(f.p, f.mark === 'point' || f.mark === 'mid' || f.mark === 'center' ? STORED : AIMED) } : null;
+  }
+
+  private seek(px: number, py: number, plane: Plane | null, prev: Vec3 | null, now: number): Found | null {
     const vp = this.vp;
     const ray = vp.rayAt(px, py);
     const seen = vp.look(px, py);

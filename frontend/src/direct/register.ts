@@ -5,7 +5,8 @@ import { docStore } from '../ui/doc-store';
 import { el, setClass, setDisabled, setText, setTitle } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
-import { onView3d } from '../view3d/mount';
+import { bim } from '../p16/store';
+import { onView3d, view3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
 import { direct } from './api';
 import { DrawTool, type ShapeKind } from './draw';
@@ -13,7 +14,8 @@ import { RoundTool, SweepTool } from './edges';
 import { DirectLive } from './live';
 import { DirectTools } from './manager';
 import { directPanel } from './panel';
-import { BoxTool, EraseTool, MoveTool, PaintTool, PlaceTool, TapeTool } from './place';
+import { choosePhoto, PhotoTool } from './photo';
+import { BoxTool, EraseTool, FigureTool, MoveTool, PaintTool, PlaceTool, TapeTool } from './place';
 import { PushTool } from './push';
 import { WalkTool } from './walk';
 
@@ -57,6 +59,8 @@ function attach(vp: Viewport3D): void {
   h.register('sectionbox', () => new BoxTool(h));
   h.register('walk', () => new WalkTool(h));
   h.register('place', () => new PlaceTool(h));
+  h.register('photo', () => new PhotoTool(h));
+  h.register('figure', () => new FigureTool(h));
   live = new DirectLive(vp, h);
   live.onPlay = () => document.dispatchEvent(new CustomEvent('formcad:direct'));
   h.onChange(() => document.dispatchEvent(new CustomEvent('formcad:direct')));
@@ -83,7 +87,11 @@ function buildBar(host: HTMLElement, h: DirectTools): void {
       if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
       setDisabled(b, !has());
     }
+    const c = h.vp.cubeRect();
+    bar.style.setProperty('--dx-top', `${Math.round(c.y + c.size + 8)}px`);
+    setClass(bar, 'is-off', bim.isBim() && bim.area !== 'concept' && !h.current);
   };
+  bim.onChange(() => requestAnimationFrame(state));
   words();
   state();
   onLanguage(words);
@@ -97,12 +105,21 @@ onView3d((c) => { if (c.vp) attach(c.vp); });
 registerDockPanel(directPanel(() => tools, () => live));
 
 async function choose(id: string): Promise<void> {
-  const c = (await import('../view3d/mount')).view3d();
-  c?.create();
+  view3d()?.create();
   await tools?.choose(id);
 }
 
 for (const [id, label, , ic] of TOOLS) commands.add({ id: `dx-${id}`, label, group: 'Model', icon: ic, run: () => { void choose(id); }, enabled: has, checked: () => tools?.current === id });
+async function match(): Promise<void> {
+  const c = view3d();
+  c?.create();
+  if (tools) { const h = tools; await c?.with3d(() => { void choosePhoto(h); }); }
+}
+
+export function placeFigure(kind: string): void { FigureTool.kind = kind; tools?.set(null); void choose('figure'); }
+
+commands.add({ id: 'dx-photo', label: 'Match a Photo...', group: 'Model', icon: 'fileImage', run: () => { void match(); }, enabled: has });
+registerInterceptor(['photomatch'], () => { if (!has()) return false; void match(); return true; });
 commands.add({ id: 'dx-outliner', label: 'Outliner', group: 'Window', icon: 'viewList', run: () => document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: 'panel:reveal:direct' } })), enabled: has });
 
 const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool); return true; });

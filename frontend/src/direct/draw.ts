@@ -4,7 +4,7 @@ import { direct, type Args, type Area, type Drawing } from './api';
 import type { Found } from './infer3d';
 import type { DirectTools, Tool } from './manager';
 import { PushTool, unitName } from './push';
-import { add, at, cross, dist, dot, fmt, len, mul, niceStep, parse, sub, unit, uv, type Plane } from './vec';
+import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, parse, sub, unit, uv, type Plane } from './vec';
 
 export type ShapeKind = 'line' | 'rect' | 'circle' | 'polygon' | 'arc' | 'freehand';
 
@@ -110,7 +110,7 @@ export class DrawTool implements Tool {
   }
 
   private round(p: Vec3, pl: Plane): Vec3 {
-    const base = this.pts[this.pts.length - 1] ?? pl.origin;
+    const base = this.pts[this.pts.length - 1] ?? flatten([0, 0, 0], pl);
     const step = niceStep(worldPerPixel(this.host.vp, p) * 4);
     if (this.kind === 'circle' || this.kind === 'polygon' || this.kind === 'line') {
       const d = sub(p, base);
@@ -118,7 +118,7 @@ export class DrawTool implements Tool {
     }
     const [u, v] = this.spans(base, p, pl);
     const off = dot(sub(p, base), pl.n);
-    return add(add(base, add(mul(pl.x, Math.round(u / step) * step), mul(pl.y, Math.round(v / step) * step))), mul(pl.n, off));
+    return clean(add(add(base, add(mul(pl.x, Math.round(u / step) * step), mul(pl.y, Math.round(v / step) * step))), mul(pl.n, off)), AIMED);
   }
 
   private show(f: Found | null): void {

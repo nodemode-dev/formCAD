@@ -1,3 +1,5 @@
+import { placeFigure } from '../direct/register';
+import { commands } from '../ui/commands';
 import { el, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
@@ -67,7 +69,7 @@ export function conceptPanel(): DockPanel {
       const timeNote = note('');
       const off = numberCtl('UTC offset (hours)', 1);
       const north = numberCtl('True north from the project y axis (deg)', 0);
-      const shadows = checkCtl('Cast shadows on the ground', false);
+      const shadows = checkCtl('Cast shadows', false);
       const srep = reportBox(2);
       const hhmm = (): string => { const m = Number(time.value); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
       let timer = 0;
@@ -120,14 +122,14 @@ export function conceptPanel(): DockPanel {
       }, 'primary'), button('Previous', () => step(-1)), button('Next', () => step(1))), wrap);
 
       const eb = section('Entourage, guides and sketch');
-      const eKind = selectCtl('Item', [['tree', 'Tree'], ['person', 'Person'], ['car', 'Car']]);
+      const eKind = selectCtl('Item', [['tree', 'Tree'], ['conifer', 'Conifer'], ['bush', 'Bush'], ['person', 'Person'], ['child', 'Child'], ['seated', 'Seated person'], ['car', 'Car'], ['van', 'Van'], ['bicycle', 'Bicycle'], ['bench', 'Bench'], ['lamp', 'Street lamp']]);
       const eAt = textField('At (x, y)', '0, -5000');
       const eRot = numberCtl('Rotation (deg)', 0);
       const gA = textField('Guide from (x, y, z)', '0, 0, 0');
       const gB = textField('Guide to (x, y, z)', '12000, 0, 0');
       const stroke = textField('Stroke points (x, y; x, y; ...)', '');
       const erep = reportBox(3);
-      eb.body.append(eKind.el, eAt.el, eRot.el, buttons(button('Place', () => {
+      eb.body.append(eKind.el, buttons(button('Place with the mouse', () => placeFigure(eKind.get()), 'primary')), eAt.el, eRot.el, buttons(button('Place', () => {
         const at = xy(eAt.get());
         if (at) void bim.conceptCall('POST', 'entourage', { kind: eKind.get(), at, rotation: eRot.get() ?? 0 });
       })), gA.el, gB.el, buttons(button('Measure and add guide', () => {
@@ -156,7 +158,12 @@ export function conceptPanel(): DockPanel {
         if (r) xrep.set([`${r.path} · ${r.elements} ${t('elements')}`]);
       }), 'primary')), xrep.el);
 
-      body.append(mb.root, sb.root, vb.root, eb.root, xb.root);
+      const fb = section('Smooth form');
+      const go2 = (id: string) => (): void => { commands.run(id); };
+      fb.body.append(note(t('Add a form, then drag the points, edges and faces of its cage.')).el, buttons(button('Box', go2('fm-box'), 'primary'), button('Cylinder', go2('fm-cylinder')), button('Sphere', go2('fm-sphere'))),
+        buttons(button('Edit cage', go2('fm-edit')), button('Move', go2('fm-move')), button('Scale', go2('fm-scale')), button('Make solid', go2('fm-convert'))));
+
+      body.append(mb.root, sb.root, vb.root, eb.root, fb.root, xb.root);
       let pending = '';
       let sig = '';
       const paint = (): void => {

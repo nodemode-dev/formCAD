@@ -17,6 +17,12 @@ Living record of decisions and removed context for the interface, newest first. 
 
 **Editing in place** uses `vp.setFocus`: bodies outside are drawn as in ghosted display and cannot be picked. **Walking** casts nine rays ahead and one down for each step against the same meshes that are drawn; the camera's opening angle is wider while walking and put back after.
 
+**Points are made neat before they are sent.** The view keeps coordinates as 32 bit numbers, so a corner at 150 could come back as 150.00001. A wall drawn from such a point and cut 150 deep kept a skin no thicker than a hair. `clean` drops the digits that cannot be right, and the first point on a face rounds from the origin and not from where the pointer touched the face.
+
+**Matching a photo** (direct/photo.ts): the photo is the scene's background and the camera is pinned to the one the engine worked out (`rig.pin`), with its own opening angle. Turning the view lets go of the photo. The camera controls stay away while pinned, or they would straighten the horizon.
+
+**In a building project** the bar of tools shows only in the Concept area. The shadow receives a faint sheet of paper under it in dark themes, because a shadow on black cannot be seen.
+
 **Fit from straight above** measured the box with the wrong side directions and cut the model off; it now takes them from the camera.
 
 **Menus.** Entries that named engine commands which did not exist now open what does the job: templates and samples open the start page and the demos, the save format sets the preference, the 3D mouse opens its settings. The entry for an update check is gone, because formCAD makes none.

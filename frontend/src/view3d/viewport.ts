@@ -58,6 +58,7 @@ export class Viewport3D {
   private focus: Set<number> | null = null;
   private box: { min: Vec3; max: Vec3 } | null = null;
   readonly shade = new ShadeLight();
+  private photo: { image: CanvasImageSource; width: number; height: number; camera: { position: Vec3; direction: Vec3; up: Vec3; fov: number } } | null = null;
   private readonly batch: BodyBatch;
   private posed = new Set<number>();
   private stale = true;
@@ -133,7 +134,7 @@ export class Viewport3D {
     this.scene.add(this.shade.group);
     this.overlay.ink = resolveInk(this.probe);
     this.rig.onChange = () => { this.move(); if (!this.interacting) this.schedulePick(); };
-    this.rig.onInteract = (on) => { this.interacting = on; if (on) this.clearHover(); };
+    this.rig.onInteract = (on) => { this.interacting = on; if (on) { if (this.photo) this.setPhoto(null); this.clearHover(); } };
     this.rig.onSettled = () => this.schedulePick();
     this.bind();
     this.ro = new ResizeObserver(() => this.resize());
@@ -710,7 +711,7 @@ export class Viewport3D {
 
   setSun(on: boolean, direction: Vec3): void {
     const was = this.shade.on;
-    this.shade.set(on, direction);
+    this.shade.set(on, direction, this.pal.dark);
     this.renderer.shadowMap.enabled = this.shade.on;
     this.key.intensity = this.shade.on ? 0.55 : 2.1;
     if (was !== this.shade.on) this.applyAll();
@@ -806,6 +807,41 @@ export class Viewport3D {
   getCamera(): CameraSpec { return this.rig.getSpec(); }
   setCamera(spec: CameraSpec, animate = true): void { this.rig.setSpec(spec, animate); }
 
+  setPhoto(p: { image: CanvasImageSource; width: number; height: number; camera: { position: Vec3; direction: Vec3; up: Vec3; fov: number } } | null): void {
+    this.photo = p;
+    this.layPhoto();
+    if (!p) this.rig.unpin();
+    this.invalidate();
+  }
+
+  photoBox(): { x: number; y: number; scale: number } | null {
+    const p = this.photo;
+    if (!p) return null;
+    const scale = Math.min(this.w / p.width, this.h / p.height);
+    return { x: (this.w - p.width * scale) / 2, y: (this.h - p.height * scale) / 2, scale };
+  }
+
+  private layPhoto(): void {
+    const p = this.photo, box = this.photoBox();
+    (this.scene.background as THREE.Texture | null)?.dispose?.();
+    this.scene.background = null;
+    if (!p || !box) return;
+    const c = document.createElement('canvas');
+    c.width = Math.round(this.w * this.dpr);
+    c.height = Math.round(this.h * this.dpr);
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.fillStyle = `#${this.pal.bg.getHexString()}`;
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(p.image, box.x * this.dpr, box.y * this.dpr, p.width * box.scale * this.dpr, p.height * box.scale * this.dpr);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.scene.background = tex;
+    const tan = Math.tan(THREE.MathUtils.degToRad(p.camera.fov) / 2) * (this.h / (p.height * box.scale));
+    const far = Math.hypot(...p.camera.position);
+    this.rig.pin({ ...p.camera, fov: THREE.MathUtils.radToDeg(2 * Math.atan(tan)) }, far);
+  }
+
   refreshTheme(): void {
     this.pal = readPalette(this.host);
     this.renderer.setClearColor(this.pal.bg, 1);
@@ -816,6 +852,7 @@ export class Viewport3D {
     this.hoverHL.setColor(highlightColor(this.pal, 'hover'));
     this.overlay.ink = resolveInk(this.probe);
     for (const l of this.layers) l.palette?.(this.pal);
+    this.shade.tone(this.pal.dark);
     this.applyAll();
     this.invalidate();
   }
@@ -841,6 +878,7 @@ export class Viewport3D {
     this.hoverHL.setResolution(w, h);
     this.overlay.size(w, h, this.dpr);
     for (const l of this.layers) l.resolution?.(w, h);
+    if (this.photo) this.layPhoto();
     this.renderNow(true);
   }
 

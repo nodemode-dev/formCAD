@@ -23,6 +23,7 @@ export class Rig {
   private h = 1;
   private orthoHeight = 100;
   private anim = 0;
+  private pinned = false;
   private lastMid = 0;
   private lastMidAt: [number, number] = [0, 0];
   private nav: NavSettings = DEFAULT_NAV;
@@ -214,6 +215,30 @@ export class Rig {
     this.moveTo(dir.normalize(), new THREE.Vector3(...spec.target), spec.height, animate);
   }
 
+  pin(p: { position: Vec3; direction: Vec3; up: Vec3; fov: number }, reach: number): void {
+    this.cancelAnim();
+    if (this.projection !== 'perspective') this.setProjection('perspective');
+    this.pinned = true;
+    const c = this.persp, d = new THREE.Vector3(...p.direction);
+    c.position.set(...p.position);
+    this.target.copy(c.position).addScaledVector(d, Math.max(reach, 1e-3));
+    c.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(c.position, this.target, new THREE.Vector3(...p.up)));
+    c.fov = p.fov;
+    this.ctlP.target.copy(this.target);
+    this.clipRange();
+    c.updateProjectionMatrix();
+    this.onChange();
+  }
+
+  unpin(): void {
+    if (!this.pinned) return;
+    this.pinned = false;
+    this.persp.fov = FOV;
+    this.persp.up.copy(UP);
+    this.persp.updateProjectionMatrix();
+    this.controls.update();
+  }
+
   moveTo(dir: THREE.Vector3, target: THREE.Vector3, height: number, animate: boolean): void {
     this.cancelAnim();
     const from = {
@@ -320,7 +345,7 @@ export class Rig {
   }
 
   update(): void {
-    this.controls.update();
+    if (!this.pinned) this.controls.update();
   }
 
   dispose(): void {

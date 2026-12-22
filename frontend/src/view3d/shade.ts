@@ -16,7 +16,8 @@ export class ShadeLight {
   readonly group = new THREE.Group();
   on = false;
   private readonly sun = new THREE.DirectionalLight(MEDIA.keyLight, 2.4);
-  private readonly ground: THREE.Mesh;
+  private readonly ground: THREE.Mesh<THREE.PlaneGeometry, THREE.ShadowMaterial>;
+  private readonly paper: THREE.Mesh;
   private direction = new THREE.Vector3(0.4, -0.6, 0.7);
   private stale = true;
   private span = '';
@@ -26,15 +27,28 @@ export class ShadeLight {
     this.sun.shadow.mapSize.set(MAP, MAP);
     this.sun.shadow.autoUpdate = false;
     this.sun.shadow.radius = 2;
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32 }));
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
     this.ground.receiveShadow = true;
     this.ground.userData.noShade = true;
     this.ground.renderOrder = -1;
-    this.group.add(this.sun, this.sun.target, this.ground);
+    const disc = new THREE.CircleGeometry(1, 64);
+    const fade = new Float32Array(disc.getAttribute('position').count * 4).fill(1);
+    for (let i = 1; i < fade.length / 4; i++) fade[i * 4 + 3] = 0;
+    disc.setAttribute('color', new THREE.BufferAttribute(fade, 4));
+    this.paper = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: MEDIA.keyLight, vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false }));
+    this.paper.renderOrder = -2;
+    this.paper.userData.noShade = true;
+    this.group.add(this.sun, this.sun.target, this.paper, this.ground);
     this.group.visible = false;
   }
 
-  set(on: boolean, direction: Vec3): void {
+  tone(dark: boolean): void {
+    this.paper.visible = dark;
+    this.ground.material.opacity = dark ? 0.8 : 0.32;
+  }
+
+  set(on: boolean, direction: Vec3, dark = false): void {
+    this.tone(dark);
     this.on = on && direction[2] > 0.01;
     this.direction.set(...direction).normalize();
     this.group.visible = this.on;
@@ -71,6 +85,8 @@ export class ShadeLight {
     const reach = r * 2 + (hi.z - lo.z) / Math.max(this.direction.z, 0.08) * 1.2;
     this.ground.scale.set(reach * 2, reach * 2, 1);
     this.ground.position.set(c.x, c.y, Math.min(lo.z, 0) - r * 2e-4);
+    this.paper.scale.set(reach * 1.4, reach * 1.4, 1);
+    this.paper.position.set(c.x, c.y, Math.min(lo.z, 0) - r * 6e-4);
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 }

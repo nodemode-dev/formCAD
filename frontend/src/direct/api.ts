@@ -26,7 +26,9 @@ export interface SunState { lat: number; lon: number; date: string; time: string
 export interface SceneRow { id: string; name: string; camera: { position: Vec3; target: Vec3; projection: 'perspective' | 'parallel'; height: number }; sun?: SunState; box?: string }
 export interface GuideRow { id: string; from: Vec3; to: Vec3; length: number }
 export interface BoxRow { id: string; name: string; on: boolean; min: Vec3; max: Vec3 }
+export interface PhotoRow { id: string; name: string; width: number; height: number; x_lines: number[][][]; y_lines: number[][][]; origin: number[]; end: number[]; axis: 'x' | 'y' | 'z'; length: number; camera: { position: Vec3; direction: Vec3; up: Vec3; fov: number } }
 export interface DirectState {
+  photos: PhotoRow[];
   rev: number;
   mm: number;
   inside: string;

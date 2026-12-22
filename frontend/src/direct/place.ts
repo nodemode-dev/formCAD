@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { MEDIA } from '../canvas/media';
 import type { Vec3 } from '../view3d/types';
-import { hex, lineParam } from '../u8/geo';
+import { bim } from '../p16/store';
+import { hex, lineParam, worldPerPixel } from '../u8/geo';
 import { bodiesOf, direct, ownerOf } from './api';
 import type { DirectTools, Tool } from './manager';
 import { unitName } from './push';
@@ -370,7 +371,7 @@ export class PaintTool implements Tool {
   start(): void { this.words(); }
 
   words(): void {
-    this.host.strip.say('Click a face to paint it. Shift paints the whole body. Choose colours in the Model panel.');
+    this.host.strip.say('Click a face to paint it. Shift paints the whole body. Choose colours in the Outliner.');
     this.host.strip.value(null);
     this.host.strip.set([{ id: 'whole', label: 'Whole body', on: this.whole }, { id: 'none', label: 'Take colour off', on: PaintTool.colour === 'none' }]);
   }
@@ -437,6 +438,44 @@ export class EraseTool implements Tool {
   click(): boolean { return true; }
 }
 
+export class FigureTool implements Tool {
+  readonly id = 'figure';
+  static kind = 'tree';
+  private degrees = 0;
+
+  constructor(private readonly host: DirectTools) {}
+
+  start(): void { this.words(); }
+  stop(): void { this.host.infer.reset(); }
+
+  private words(): void {
+    this.host.strip.say('Click where it stands. It stays on the pointer for more.');
+    this.host.strip.value('Turn', fmt(this.degrees), '°');
+    this.host.strip.set([{ id: 'turn', label: 'Turn 90°', on: false }]);
+  }
+
+  hover(px: number, py: number): boolean {
+    const f = this.host.infer.solve(px, py, this.host.vp.look(px, py).face ? null : planeAt([0, 0, 0], [0, 0, 1]), null);
+    this.host.layer.found = f;
+    const r = f ? worldPerPixel(this.host.vp, f.p) * 16 : 0;
+    this.host.layer.chain = f ? Array.from({ length: 24 }, (_x, i) => add(f.p, [r * Math.cos((i * Math.PI) / 12), r * Math.sin((i * Math.PI) / 12), 0])) : [];
+    this.host.layer.chainClosed = true;
+    this.host.vp.invalidate();
+    return true;
+  }
+
+  press(px: number, py: number): boolean {
+    this.hover(px, py);
+    const p = this.host.layer.found?.p;
+    if (p) void bim.conceptCall('POST', 'entourage', { kind: FigureTool.kind, at: p, rotation: this.degrees });
+    return true;
+  }
+
+  click(): boolean { return true; }
+  value(text: string): void { const v = parse(text); if (v !== null) { this.degrees = v; this.words(); } }
+  chip(_id: string): void { this.degrees = (this.degrees + 90) % 360; this.words(); }
+}
+
 export class PlaceTool implements Tool {
   readonly id = 'place';
   static component = '';
@@ -449,7 +488,7 @@ export class PlaceTool implements Tool {
 
   private words(): void {
     const c = direct.state?.library.find((x) => x.id === PlaceTool.component);
-    this.host.strip.say(c ? 'Click where the component stands. It stays on the pointer for more copies.' : 'Choose a component in the Model panel first.');
+    this.host.strip.say(c ? 'Click where the component stands. It stays on the pointer for more copies.' : 'Choose a component in the Outliner first.');
     this.host.strip.value('Turn', fmt(this.degrees), '°');
     this.host.strip.set([{ id: 'turn', label: 'Turn 90°', on: false }]);
   }

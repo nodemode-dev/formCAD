@@ -1,4 +1,5 @@
-.dx-bar { position: absolute; top: 132px; right: var(--space-2); z-index: var(--z-raised); display: flex; flex-direction: column; gap: 2px; max-height: calc(100% - 180px); overflow-y: auto; padding: 2px; border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--glass-bg); box-shadow: var(--shadow-sm); scrollbar-width: none; }
+.dx-bar.is-off { visibility: hidden; pointer-events: none; }
+.dx-bar { --dx-top: 132px; position: absolute; top: var(--dx-top); right: var(--space-2); z-index: var(--z-raised); display: flex; flex-direction: column; gap: 2px; max-height: calc(100% - var(--dx-top) - 48px); overflow-y: auto; padding: 2px; border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--glass-bg); box-shadow: var(--shadow-sm); scrollbar-width: none; }
 .dx-bar::-webkit-scrollbar { display: none; }
 .dx-bar .v3-btn { width: 28px; flex: none; }
 .dx-bar .v3-btn .v3-name { display: none; }
@@ -6,7 +7,7 @@
 .cv-app.is-labelled .dx-bar .v3-btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: auto; padding: 0 var(--space-2); white-space: nowrap; }
 .cv-app.is-labelled .dx-bar .v3-btn .v3-name { display: inline; }
 
-.dx-live .v3-note { visibility: hidden; }
+.cv-view3d.dx-live.is-empty .v3-note { visibility: hidden; opacity: 0; }
 .dx-strip { position: absolute; left: var(--space-2); right: 160px; bottom: 46px; width: max-content; margin: 0 auto; z-index: var(--z-selected); display: flex; align-items: center; gap: var(--space-3); min-height: 34px; max-width: calc(100% - 168px); padding: 3px var(--space-3); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--surface-1); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: var(--fs-12); visibility: hidden; pointer-events: none; }
 .dx-strip.is-on { visibility: visible; pointer-events: auto; }
 .dx-hint { min-width: 0; color: var(--text-secondary); }

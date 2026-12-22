@@ -176,13 +176,13 @@ export class DirectTools {
 
   run(command: string, args: Args): Promise<Made | null> { return this.guard(() => direct.run(command, args)); }
 
-  async guard(fn: () => Promise<Made>): Promise<Made | null> {
+  async guard(fn: () => Promise<Made>, tell: (text: string) => void = (text) => toast(text, 'error')): Promise<Made | null> {
     if (this.busy) return null;
     this.busy = true;
     try {
       return await fn();
     } catch (e) {
-      toast(e instanceof Error ? t(e.message) : t('The engine did not answer'), 'error');
+      tell(e instanceof Error ? t(e.message) : t('The engine did not answer'));
       return null;
     } finally {
       this.busy = false;

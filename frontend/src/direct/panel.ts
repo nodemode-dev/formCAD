@@ -1,4 +1,5 @@
 import { MEDIA } from '../canvas/media';
+import { commands } from '../ui/commands';
 import type { DockPanel } from '../ui/dock';
 import { el, patchList, q, setClass, setHidden, setText, setTitle } from '../ui/dom';
 import { t } from '../ui/i18n';
@@ -9,6 +10,7 @@ import { view3d } from '../view3d/mount';
 import { bodiesOf, direct, type Node } from './api';
 import type { DirectLive } from './live';
 import type { DirectTools } from './manager';
+import { PhotoTool } from './photo';
 import { PaintTool, PlaceTool } from './place';
 
 interface Row { n: Node; depth: number }
@@ -120,6 +122,10 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
       const boxList = el('<div class="dx-list is-short"></div>');
       boxes.body.append(boxList, buttons(button('Section box', () => { void tools()?.choose('sectionbox'); }), button('Show everything', () => run('sectionbox', { show: '' }))));
 
+      const photos = section('Site photos');
+      const photoList = el('<div class="dx-list is-short"></div>');
+      photos.body.append(photoList, buttons(button('Match a photo...', () => { commands.run('dx-photo'); })));
+
       const paintBox = section('Paint');
       const chips = el('<div class="dx-swatches" role="listbox"></div>');
       const own = el<HTMLInputElement>('<input type="color" class="dx-own">');
@@ -172,6 +178,12 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
         }, null, (id, v) => run('bodyrename', { item: id, name: v }));
         simple(sceneList, (s?.scenes ?? []).map((c) => ({ id: c.id, name: c.name, on: false, note: '' })), (id) => { const c = direct.state?.scenes.find((x) => x.id === id); if (c) void view3d()?.with3d(() => live()?.show(c)); }, (id) => run('viewscene', { action: 'remove', id }), (id, v) => run('viewscene', { action: 'rename', id, name: v }));
         simple(boxList, (s?.boxes ?? []).map((b) => ({ id: b.id, name: b.name, on: b.on, note: '' })), (id) => run('sectionbox', { show: direct.state?.boxes.find((b) => b.id === id)?.on ? '' : id }), (id) => run('sectionbox', { remove: id }), null);
+        simple(photoList, (s?.photos ?? []).map((p) => ({ id: p.id, name: p.name, on: tools()?.current === 'photo' && PhotoTool.id === p.id, note: '' })), (id) => {
+          PhotoTool.id = id;
+          const h = tools();
+          if (h?.current === 'photo') h.set(null);
+          void h?.choose('photo');
+        }, (id) => { tools()?.set(null); view3d()?.vp?.setPhoto(null); run('photomatch', { remove: id }); }, null);
         if (s) {
           cast.set(s.sun.shadows);
           if (document.activeElement !== day && day.value !== s.sun.date) day.value = s.sun.date;
@@ -184,7 +196,7 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
         setText(play, t(live()?.playing ? 'Stop' : 'Play'));
       };
 
-      root.append(tree.root, lib.root, scenes.root, paintBox.root, sun.root, boxes.root);
+      root.append(tree.root, lib.root, scenes.root, paintBox.root, sun.root, boxes.root, photos.root);
       body.appendChild(root);
       direct.onChange(paint);
       document.addEventListener('formcad:direct', () => paint());

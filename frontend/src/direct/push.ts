@@ -4,12 +4,13 @@ import { DEFAULT_BODY_COLOR } from '../view3d/kit';
 import type { Vec3 } from '../view3d/types';
 import { api } from '../io/api';
 import { docStore } from '../ui/doc-store';
+import { t } from '../ui/i18n';
 import { lineParam, worldPerPixel } from '../u8/geo';
 import { direct, type Area, type Args, type Drawing } from './api';
 import { flatFace } from './infer3d';
 import { Trial, type DirectTools, type Tool } from './manager';
 import { Lift, patchOfArea, patchOfFace, Ring } from './shapes';
-import { add, at, cross, dist, dot, fmt, len, mul, niceStep, parse, planeAt, sub, unit, uv } from './vec';
+import { add, at, cross, dist, dot, fmt, len, mul, neat, niceStep, parse, planeAt, STORED, sub, unit, uv } from './vec';
 
 type Mode = 'same' | 'add' | 'new' | 'follow';
 
@@ -192,7 +193,7 @@ export class PushTool implements Tool {
     l.label = '';
     const snap = vp.look(px, py).snap;
     const up = snap && (t.kind === 'area' || snap.body !== t.body || t.kind === 'face') ? dot(sub(snap.p, t.point), t.dir) : null;
-    if (t.kind !== 'tube' && up !== null && Math.abs(up) > step / 100) { d = up; l.label = 'Up to the point'; }
+    if (t.kind !== 'tube' && up !== null && Math.abs(up) > step / 100) { d = neat(up, STORED, Math.max(Math.abs(up), ...(snap as { p: Vec3 }).p.map(Math.abs))); l.label = 'Up to the point'; }
     else if (this.last && Math.abs(d - this.last.d) < l.perPx * 5) { d = this.last.d; l.label = 'Same as before'; }
     else if (t.kind === 'tube') { const r = Math.max(step, Math.round(this.radius(t, d) / step) * step); d = t.hole ? t.radius - r : r - t.radius; }
     else d = Math.round(d / step) * step;
@@ -207,7 +208,7 @@ export class PushTool implements Tool {
     this.host.layer.tag = `${this.shown(l)} ${unitName()}`.trim();
     this.host.layer.tagAt = add(l.target.point, mul(l.target.dir, d));
     this.host.layer.found = null;
-    if (l.label) this.host.layer.tag = `${this.host.layer.tag} · ${l.label}`;
+    if (l.label) this.host.layer.tag = `${this.host.layer.tag} · ${t(l.label)}`;
     this.host.strip.value(l.target.kind === 'tube' ? 'Radius' : 'Distance', this.shown(l), unitName());
     const ask = this.exact(l, d);
     if (ask && Math.abs(d) > 1e-9) this.trial.ask(ask.what, ask.args);

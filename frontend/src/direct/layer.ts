@@ -9,6 +9,7 @@ import type { InkColors } from '../view3d/overlay';
 import type { BodyData, Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
 import { hex } from '../u8/geo';
+import { t } from '../ui/i18n';
 import { direct, type Area, type Drawing } from './api';
 import type { Found, GuideLine } from './infer3d';
 import { patchOfArea } from './shapes';
@@ -133,9 +134,11 @@ export class DirectLayer implements ViewLayer {
       for (const [c, pids] of by) {
         const [r, g, b] = c.split(',').map(Number);
         const geo = v.facePatch(pids);
-        const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace), roughness: 0.52, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 0.5, clippingPlanes: this.vp.kit.clip.length ? this.vp.kit.clip : null });
+        const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace), roughness: 0.52, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: this.vp.kit.clip.length ? this.vp.kit.clip : null });
         this.paintOwned.push(geo, mat);
-        this.paints.add(new THREE.Mesh(geo, mat));
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.renderOrder = 0.5;
+        this.paints.add(mesh);
       }
     }
     this.vp.shade.dirty();
@@ -231,7 +234,7 @@ export class DirectLayer implements ViewLayer {
         g.stroke();
       }
     }
-    const text = [this.tag, f?.label ?? ''].filter(Boolean).join(' · ');
+    const text = [this.tag, f?.label ? t(f.label) : ''].filter(Boolean).join(' · ');
     const at = this.tagAt ?? f?.p ?? null;
     if (text && at) {
       const q = project(at);

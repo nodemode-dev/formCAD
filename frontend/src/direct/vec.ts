@@ -31,6 +31,17 @@ export function niceStep(raw: number): number {
   return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
 }
 
+export const STORED = 2.4e-7;
+export const AIMED = 2e-6;
+
+export function neat(v: number, error: number, size = Math.abs(v)): number {
+  if (!(size > 0)) return v;
+  const places = Math.max(0, Math.min(12, -Math.ceil(Math.log10(size * error))));
+  return Number(v.toFixed(places)) + 0;
+}
+
+export const clean = (p: Vec3, error: number): Vec3 => { const size = Math.max(...p.map(Math.abs)); return [neat(p[0], error, size), neat(p[1], error, size), neat(p[2], error, size)]; };
+
 export function fmt(v: number): string {
   const a = Math.abs(v);
   const d = a >= 100 ? 1 : a >= 1 ? 2 : 4;
