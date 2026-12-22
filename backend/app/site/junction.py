@@ -9,6 +9,7 @@ from app.site import roads as R
 from app.site.tin import SiteError
 
 EDGE = 2000.0
+REACH = 12000.0
 
 
 def _half(asm: dict, side: str) -> float:
@@ -51,6 +52,31 @@ def _meet(m: dict, s: dict) -> tuple:
         return float(P.project(m, np.c_[p["x"], p["y"]])[0][0]), float(b), 0.0
     i = int(np.nanargmin(np.where(ok, np.abs(off), np.nan)))
     return float(ms[i]), float(sta[i]), float(abs(off[i]))
+
+
+def _reach(St: dict, main: str, side: str, most: float = REACH) -> bool:
+    m, s = St["alignments"][main], St["alignments"][side]
+    sm, ss, gap = _meet(m, s)
+    lo, hi = P.span(s)
+    end = ss - lo > hi - ss
+    stub = hi - ss if end else ss - lo
+    c = P.to_corners(s)
+    if stub > most or gap > most or (gap < 1.0 and stub < 1.0) or c is None or hi - lo < 3.0 * max(stub, gap):
+        return False
+    q = P.locate(m, [sm])
+    c[-1 if end else 0].update({"x": float(q["x"][0]), "y": float(q["y"][0])})
+    new = A.norm({**{k: s[k] for k in ("name", "station") if k in s}, "corners": c})
+    d = P.span(new)[1] - hi
+    prof = [list(p) for p in s.get("profile") or []]
+    if prof and end:
+        prof[-1][0] += d
+    elif prof:
+        prof = [prof[0]] + [[p[0] + d, *p[1:]] for p in prof[1:]]
+    if any(b[0] - a[0] < 1.0 for a, b in zip(prof, prof[1:])):
+        return False
+    new["profile"] = prof
+    St["alignments"][side] = new
+    return True
 
 
 def _corner(m: dict, s: dict, om: float, os_: float, s0: float) -> tuple:
@@ -279,6 +305,7 @@ def add(St: dict, raw: dict) -> dict:
         raise SiteError("A corner radius is from 0.5 m to 200 m.")
     if blend < 1000.0:
         raise SiteError("The blend length is 1 m or more.")
+    moved = main != side and _reach(St, main, side)
     _take_road(St, main, {**raw, "assembly": raw.get("main_assembly")})
     _take_road(St, side, {**raw, "assembly": raw.get("side_assembly")})
     j = {"id": "", "name": str(raw.get("name") or "")[:80], "main": main, "side": side, "radius": rad, "blend": blend, "surface": str(raw.get("surface") or "")}
@@ -291,7 +318,7 @@ def add(St: dict, raw: dict) -> dict:
     St.setdefault("junctions", {})[j["id"]] = j
     for a in (main, side):
         _road(St, a)
-    return summary(St, j)
+    return {**summary(St, j), "side_moved": moved}
 
 
 def summary(St: dict, j: dict) -> dict:
@@ -301,6 +328,9 @@ def summary(St: dict, j: dict) -> dict:
 def remake(St: dict, aid: str) -> list:
     hit = [j for j in (St.get("junctions") or {}).values() if aid in (j["main"], j["side"])]
     for j in hit:
+        if j["arms"] == 1:
+            lo, hi = P.span(St["alignments"][j["side"]])
+            _reach(St, j["main"], j["side"], max(REACH, (hi - lo) / 3.0))
         _solve(St, j)
     for a in sorted({x for j in hit for x in (j["main"], j["side"])}):
         _road(St, a)
@@ -338,3 +368,38 @@ def finished(St: dict, ids: list, name: str = "") -> dict:
     if not base:
         raise SiteError("Make the corridor over a surface first.")
     return finish(St, base, meshes, name or "Finished ground", "corridor " + " ".join(ids))
+
+
+def reground(St: dict, sid: str) -> None:
+    if any(s.get("live") == sid for s in St["surfaces"].values()):
+        for aid in sorted({c["alignment"] for c in St["corridors"].values() if not c.get("junction")}):
+            C.remake(St, aid)
+        for j in list((St.get("junctions") or {}).values()):
+            remake(St, j["main"])
+        follow(St)
+
+
+def follow(St: dict, start: bool = False) -> str:
+    live = next((s for s in St["surfaces"].values() if s.get("live")), None)
+    if live is not None and live["live"] not in St["surfaces"]:
+        live.pop("live")
+        live = None
+    if not St["corridors"] or not St["surfaces"] or (live is None and not start):
+        if live is not None:
+            St["surfaces"].pop(live["id"])
+            if live["live"] in St["surfaces"]:
+                St["surfaces"][live["live"]]["hidden"] = False
+        return ""
+    base = {k: s.get("hidden") for k, s in St["surfaces"].items()}
+    if live is not None:
+        St["surfaces"].pop(live["id"])
+    r = finished(St, [], live["name"] if live else "")
+    new = St["surfaces"].pop(r["id"])
+    new["live"] = r["hidden"]
+    if live is not None:
+        new["id"] = live["id"]
+        St["surfaces"][r["hidden"]]["hidden"] = base.get(r["hidden"])
+        if live.get("hidden"):
+            new["hidden"] = True
+    St["surfaces"][new["id"]] = new
+    return new["id"]

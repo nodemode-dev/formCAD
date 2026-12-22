@@ -106,7 +106,7 @@ def _locator(v: np.ndarray, t: np.ndarray) -> dict:
     P = v[t][:, :, :2]
     lo, hi = P.min(axis=1), P.max(axis=1)
     o = lo.min(axis=0)
-    n = max(1, int(np.sqrt(len(t)) / 2))
+    n = int(np.sqrt(len(t))) + 8
     size = np.maximum((hi.max(axis=0) - o) / n, 1e-9)
     c0 = np.clip(((lo - o) / size).astype(np.int64), 0, n - 1)
     c1 = np.clip(((hi - o) / size).astype(np.int64), 0, n - 1)

@@ -131,7 +131,7 @@ def _loss(L: dict, q: float, length: float, formula: str, nu: float) -> tuple:
     return math.copysign(h, q), max(g, 1e-9)
 
 
-def solve(W: dict, levels: dict | None = None, factor: float = 1.0, shut: set | None = None, start: dict | None = None) -> dict:
+def solve(W: dict, levels: dict | None = None, factor: float = 1.0, shut: set | None = None, start: dict | None = None, part: bool = False) -> dict:
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import spsolve
 
@@ -141,6 +141,8 @@ def solve(W: dict, levels: dict | None = None, factor: float = 1.0, shut: set | 
     fixed.update({k: n["z"] / 1000.0 + (levels or {}).get(k, n["level_m"]) for k, n in nodes.items() if n["kind"] == "tank"})
     if not fixed:
         raise SiteError("A pressure network needs a reservoir or a tank to feed it.")
+    if not links and part:
+        return {"heads": dict(fixed), "flows": {}, "loss": {}, "lengths": {}, "iterations": 0, "dry": [k for k, n in nodes.items() if n["kind"] == "junction"]}
     if not links:
         raise SiteError("The pressure network has no open pipes.")
     reach, more = set(fixed), True
@@ -151,7 +153,7 @@ def solve(W: dict, levels: dict | None = None, factor: float = 1.0, shut: set | 
                 reach |= {L["from"], L["to"]}
                 more = True
     dry = [k for k, n in nodes.items() if n["kind"] == "junction" and k not in reach]
-    if any(nodes[k]["demand_l_s"] for k in dry):
+    if not part and any(nodes[k]["demand_l_s"] for k in dry):
         raise SiteError("No open pipe leads water to %s." % ", ".join(k for k in dry if nodes[k]["demand_l_s"]))
     free = [k for k, n in nodes.items() if n["kind"] == "junction" and k in reach]
     ix = {k: i for i, k in enumerate(free)}
@@ -232,7 +234,7 @@ def day(W: dict, hours: float, step: float, least: float = 0.0) -> dict:
         f = pat[int(t // (24.0 / len(pat)) if len(pat) != 24 else t) % len(pat)]
         shut = set()
         for _ in range(len(tanks) + 1):
-            r = solve(W, lv, f, shut, q0)
+            r = solve(W, lv, f, shut, q0, bool(shut))
             flow = {k: sum(r["flows"].get(i, 0.0) * (1 if L["to"] == k else -1) for i, L in links.items() if k in (L["from"], L["to"])) for k in tanks}
             bad = {i for k, n in tanks.items() for i, L in links.items() if k in (L["from"], L["to"]) and i not in shut and ((lv[k] <= n["low_m"] + 1e-9 and flow[k] < -1e-9) or (lv[k] >= n["high_m"] - 1e-9 and flow[k] > 1e-9))}
             if not bad:
@@ -242,7 +244,9 @@ def day(W: dict, hours: float, step: float, least: float = 0.0) -> dict:
         rep = report(W, r, f, least)
         for k in rep["low"]:
             low[k] = min(low.get(k, 1e9), next(x["pressure_m"] for x in rep["nodes"] if x["id"] == k))
-        rows.append({"hour": round(t, 4), "factor": f, "levels": {k: round(v, 4) for k, v in lv.items()}, "tank_l_s": {k: round(v * 1000.0, 3) for k, v in flow.items()},
+        none = [k for k in r["dry"] if W["nodes"][k]["demand_l_s"]]
+        low.update({k: 0.0 for k in none})
+        rows.append({"hour": round(t, 4), "factor": f, "without_water": none, "levels": {k: round(v, 4) for k, v in lv.items()}, "tank_l_s": {k: round(v * 1000.0, 3) for k, v in flow.items()},
                      "lowest_m": round(min((x["pressure_m"] for x in rep["nodes"] if x["kind"] == "junction"), default=0.0), 3), "pumps_kw": round(sum(x.get("power_kw", 0.0) for x in rep["links"]), 3)})
         go = min(step, hours - t) if hours - t > 1e-9 else step
         for k, n in tanks.items():

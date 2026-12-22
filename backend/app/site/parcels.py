@@ -258,6 +258,20 @@ def set_front(St: dict, pid: str, at) -> dict:
     return describe(rec)
 
 
+def _road_side(St: dict, ring: list) -> tuple:
+    a = np.asarray(ring, float)
+    b = np.roll(a, -1, axis=0)
+    size = np.hypot(*(b - a).T)
+    t = np.linspace(0.05, 0.95, 7)
+    far = np.full(len(a), np.inf)
+    for al in St["alignments"].values():
+        p = (a[:, None] + (b - a)[:, None] * t[None, :, None]).reshape(-1, 2)
+        off = np.abs(P.project(al, p)[1]).reshape(len(a), -1)
+        far = np.minimum(far, np.where(np.isnan(off), np.inf, off).mean(axis=1))
+    i = int(np.argmin(far)) if np.isfinite(far).any() else int(np.argmax(size))
+    return tuple((a[i] + b[i]) / 2.0)
+
+
 def _get(St: dict, pid: str) -> dict:
     p = (St.get("parcels") or {}).get(pid)
     if p is None:
@@ -296,6 +310,8 @@ def subdivide(St: dict, pid: str, raw: dict) -> dict:
     count = int(raw.get("count") or 0)
     if amin <= 0 and fmin <= 0 and count < 2:
         raise SiteError("Give a least area, a least frontage, or a number of lots.")
+    if len(_front_chain(rec)) < 2:
+        set_front(St, pid, _road_side(St, rec["ring"]))
     chain = _front_chain(rec)
     if len(chain) < 2:
         raise SiteError("Pick the side of the parcel that faces the road first.")

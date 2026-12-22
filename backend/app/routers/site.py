@@ -85,7 +85,7 @@ def summary_of(St: dict) -> dict:
 
     pts = list((St.get("points") or {}).values())
     water = St.get("water") or {}
-    return {"schema": St["schema"], "clouds": list(St["clouds"].values()), "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden")} for s in St["surfaces"].values()],
+    return {"schema": St["schema"], "clouds": list(St["clouds"].values()), "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden"), "live": bool(s.get("live"))} for s in St["surfaces"].values()],
             "alignments": [{"id": k, "name": a["name"], "stations": A.stations(a), "elements": a["elements"], "profile": a["profile"], "start": a["start"], "bearing": a["bearing"]} for k, a in St["alignments"].items()],
             "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": pack.count(c["mesh_t"]), "volumes": c.get("volumes"), "misses": c.get("misses", 0), "junction": bool(c.get("junction")), "regions": c.get("regions"), "targets": c.get("targets")} for c in St["corridors"].values()],
             "junctions": [{k: j[k] for k in ("id", "name", "main", "side", "radius", "blend", "steepest_percent", "misses")} for j in (St.get("junctions") or {}).values()],
@@ -122,6 +122,7 @@ def _anchor(St: dict) -> list:
     out = [[*a["start"], (a.get("profile") or [[0, 0.0]])[0][1]] for a in St["alignments"].values()]
     out += [[p["x"], p["y"], p["z"]] for p in list((St.get("points") or {}).values())[:1000]]
     out += [[*p["ring"][0], 0.0] for p in (St.get("parcels") or {}).values()] + [[*p["outline"][0], 0.0] for p in (St.get("parking") or {}).values()]
+    out += [q for c in St["clouds"].values() for q in c.get("bbox") or []]
     return out + [[*n["at"], n["z"]] for n in ((St.get("water") or {}).get("nodes") or {}).values()]
 
 
@@ -153,7 +154,7 @@ def _get(doc_id: str, fn):
 
 @router.get("/docs/{doc_id}/site")
 def site_summary(doc_id: str) -> dict:
-    return _get(doc_id, lambda St, d, h: summary_of(St))
+    return _get(doc_id, lambda St, d, h: {**summary_of(St), "stamp": civil._cached(d, "stamp", lambda: uuid.uuid4().hex)})
 
 
 @router.post("/docs/{doc_id}/site/clouds")
@@ -183,7 +184,9 @@ def remove(doc_id: str, kind: str, oid: str) -> dict:
 
     def run(St, d, h):
         if kind == "junctions":
-            return civil.J.remove(St, oid)
+            out = civil.J.remove(St, oid)
+            civil.J.follow(St)
+            return out
         St.setdefault(kind, {})
         if oid not in St[kind]:
             raise KeyError("No %s %s." % (kind[:-1], oid))
@@ -197,7 +200,11 @@ def remove(doc_id: str, kind: str, oid: str) -> dict:
                 del St["offsets"][k]
         if kind == "corridors" and St[kind][oid].get("junction"):
             raise T.SiteError("Corridor %s is part of a junction; remove the junction first." % oid)
-        del St[kind][oid]
+        gone = St[kind].pop(oid)
+        if kind == "surfaces" and gone.get("live") in St["surfaces"]:
+            St["surfaces"][gone["live"]]["hidden"] = False
+        if kind in ("alignments", "corridors"):
+            civil.J.follow(St)
         if kind == "structures":
             for pid in [p for p, v in St["pipes"].items() if oid in (v["from"], v["to"])]:
                 del St["pipes"][pid]
@@ -372,7 +379,7 @@ def network_design(doc_id: str, body: RoadBody) -> dict:
     from app.site import roads as R
 
     v = body.model_extra or {}
-    return _change(doc_id, "SITENET", lambda St, d, h: R.design_network(St, float(v.get("intensity", 50.0)), float(v.get("n", 0.013)), float(v.get("min_cover", 900.0)),
+    return _change(doc_id, "SITENET", lambda St, d, h: R.design_network(St, float(v.get("intensity") or 50.0),float(v.get("n", 0.013)), float(v.get("min_cover", 900.0)),
                                                                           float(v.get("min_slope", 0.5)), float(v.get("vmin", 0.6)), float(v.get("vmax", 3.0)), str(v.get("network") or ""),
                                                                           civil.Dr.curve(St, v["years"], bool(v.get("fitted"))) if v.get("years") else None, float(v.get("inlet_min") or 10.0)))
 
@@ -395,7 +402,12 @@ def pad_balance(doc_id: str, pid: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/site/surfaces/{sid}/edit")
 def surface_edit(doc_id: str, sid: str, body: Body) -> dict:
-    return _change(doc_id, "SITETINEDIT", lambda St, d, h: TR.edit_surface(St, sid, body.model_extra or {}))
+    def run(St, d, h):
+        out = TR.edit_surface(St, sid, body.model_extra or {})
+        civil.J.reground(St, sid)
+        return out
+
+    return _change(doc_id, "SITETINEDIT", run)
 
 
 @router.post("/docs/{doc_id}/site/gradings")

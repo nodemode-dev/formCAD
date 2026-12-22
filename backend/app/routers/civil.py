@@ -92,7 +92,10 @@ def refresh(St, aid):
     for o in (St.get("offsets") or {}).values():
         if o["alignment"] == aid:
             o["points"] = offset_alignment(St["alignments"][aid], o["offset"], o.get("widen"))
-    return C.remake(St, aid)
+    out = C.remake(St, aid)
+    if out:
+        J.follow(St)
+    return out
 
 
 def corridor_make(St, v, d):
@@ -349,6 +352,13 @@ EDITS = {
     "survey_import": ("SITESURVEY", survey_import), "group": ("SITESURVEY", lambda St, v, d: V.set_group(St, v)), "group_remove": ("SITESURVEY", group_remove), "points_clear": ("SITESURVEY", points_clear), "styles": ("SITESURVEY", lambda St, v, d: {"styles": V.set_styles(St, v.get("rows") or [])}),
     "codes": ("SITESURVEY", codes), "survey_surface": ("SITETIN", lambda St, v, d: V.surface(St, d.id, v)), "traverse_save": ("SITESURVEY", lambda St, v, d: V.save_traverse(St, v)), "geo": ("SITEGEO", lambda St, v, d: Z.set_geo(St, v)), "map_import": ("SITEMAP", map_import),
 }
+ROADS = ("corridor_make","junction", "junction_remove")
+
+
+def _ground(St, out: dict, start: bool) -> dict:
+    return {**out, "ground": J.follow(St, start)}
+
+
 SHEETS = {"sheets_along": PS.along, "sheets_across": PS.across, "sheets_tables": PS.tables}
 
 
@@ -363,7 +373,7 @@ def do(doc_id: str, op: str, body: Body) -> dict:
             return {"result": _get(doc_id, lambda St, d, h: READS[op](St, v, d))}
         if op in EDITS:
             label, fn = EDITS[op]
-            return _change(doc_id, label, lambda St, d, h: fn(St, v, d))
+            return _change(doc_id, label, (lambda St, d, h: _ground(St, fn(St, v, d), bool(v.get("finish")))) if op in ROADS else lambda St, d, h: fn(St, v, d))
         if op in SHEETS:
             return RS.edit(doc_id, "BSHEET", lambda h, S_: SHEETS[op](h, S_, RS.SH.site_of(S_), v))
     except (TypeError, AttributeError, IndexError) as err:

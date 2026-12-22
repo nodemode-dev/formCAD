@@ -51,6 +51,15 @@ Systems, electrical and perform are read only while their area is open; before, 
 The Picked element panel changes one element; the Types panel changes all of a type. Wall profiles and roof edges are small SVG pictures that are edited in place and sent when the pointer is released.
 
 The sheet is an image with an SVG layer over it in paper millimetres. The engine says where every note, mark and callout lies (`map`) and which model point is under the pointer (`snap`), so the page holds no geometry of its own. Moving the pointer draws the plain position at once and the snapped one when the answer comes.
+## The Site panel by mouse · v0.80.0 (p16/site-*.ts, p16/stage.ts, p16/register.ts, styles/site.css, styles/tokens.css, canvas/media.ts, styles/u8.css)
+
+- The panel had one long column of typed coordinates. It now has six tabs (Ground, Roads, Land, Water, Map, Sheets) of sections that fold; which are open is remembered. Everything with a place is drawn in the view, and the typed fields stay for exact numbers.
+- `SiteView` is one view layer for all lines, contours, marks, labels and corner handles, fed by `site/lines` and `site/contours.bin`. It asks again only when the site's `stamp` changes. Lines are pulled towards the eye in clip space, because lines that lie on the ground otherwise flicker into it.
+- Clicking snaps to corners, marks and parcel points first, then to the centreline of a road, then to the ground.
+- Above 600 survey points only as many are drawn as leave about 3,000 on screen, in steps of two and with a gap between going up and coming down, so that the number does not change back and forth.
+- Point clouds load by box: the coarsest boxes in view first, then finer ones until points stand 1.5 pixels apart or 3 million are shown.
+- Tables and lists patch their cells; only the small charts are drawn anew.
+- `.u8-btn.is-primary` had no hover rule of its own, so its dark text stood on a dark ground while the pointer was over it.
 
 ## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
 

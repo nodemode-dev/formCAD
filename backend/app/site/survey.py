@@ -12,7 +12,7 @@ ORDERS = ("auto", "pnezd", "penzd", "nezd", "enzd", "xyz")
 DEFAULT_STYLES = [
     {"match": "EP*", "mark": "cross", "color": 1, "layer": "SURVEY-ROAD", "breakline": True}, {"match": "TOB*", "mark": "cross", "color": 30, "layer": "SURVEY-BANK", "breakline": True}, {"match": "TOE*", "mark": "cross", "color": 32, "layer": "SURVEY-BANK", "breakline": True},
     {"match": "CL*", "mark": "cross", "color": 2, "layer": "SURVEY-ROAD", "breakline": True}, {"match": "TREE*", "mark": "tree", "color": 3, "layer": "SURVEY-TREE", "breakline": False}, {"match": "BLD*", "mark": "square", "color": 5, "layer": "SURVEY-BLDG", "breakline": False},
-    {"match": "FNC*", "mark": "triangle", "color": 6, "layer": "SURVEY-FENCE", "breakline": False}, {"match": "CP*", "mark": "triangle", "color": 1, "layer": "SURVEY-CONTROL", "breakline": False}, {"match": "*", "mark": "cross", "color": 7, "layer": "SURVEY", "breakline": False},
+    {"match": "FNC*", "mark": "triangle", "color": 6, "layer": "SURVEY-FENCE", "breakline": False}, {"match": "CP*", "mark": "triangle", "color": 1, "layer": "SURVEY-CONTROL", "breakline": False}, {"match": "GS*", "mark": "dot", "color": 8, "layer": "SURVEY-GROUND", "breakline": False}, {"match": "*", "mark": "cross", "color": 7, "layer": "SURVEY", "breakline": False},
 ]
 CODES = {"begin": "B", "end": "E", "curve": "BC", "straight": "EC", "close": "CL"}
 

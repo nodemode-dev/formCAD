@@ -197,7 +197,9 @@ def inlets(St: dict, rain, inlet_min: float = 10.0) -> dict:
     if not todo:
         raise SiteError("Give one structure or more an inlet first.")
     came, rows, left = {k: 0.0 for k in todo}, [], dict(todo)
-    wait = {k: sum(1 for s in todo.values() if s["inlet"].get("bypass_to") == k) for k in todo}
+    down = {p["from"]: p["to"] for p in St["pipes"].values() if p["to"] in todo}
+    goes = {k: s["inlet"].get("bypass_to") or down.get(k) for k, s in todo.items()}
+    wait = {k: sum(1 for to in goes.values() if to == k) for k in todo}
     while left:
         k = next((k for k in left if wait[k] <= 0), None)
         if k is None:
@@ -207,7 +209,7 @@ def inlets(St: dict, rain, inlet_min: float = 10.0) -> dict:
         i = float(rain(float(c.get("tc_min") or inlet_min)))
         q = float(c.get("c", 0.0)) * i * float(c.get("area_ha", 0.0)) / 360.0 + came[k]
         r = inlet(q, s["inlet"])
-        to = s["inlet"].get("bypass_to")
+        to = goes[k]
         if to in wait:
             came[to] += r["passed_l_s"] / 1000.0
             wait[to] -= 1

@@ -16,6 +16,8 @@ MAX_CLOUDS = 20
 MAX_SURFACES = 20
 SURF_LIMIT = 400_000
 _tins: "OrderedDict[str, dict]" = OrderedDict()
+_points: "OrderedDict[str, dict]" = OrderedDict()
+FIELDS = ("id", "name", "code", "x", "y", "z")
 
 
 def blank() -> dict:
@@ -29,6 +31,13 @@ def header(d) -> dict:
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
+    if isinstance(base.get("points"), str):
+        s = base["points"]
+        if s not in _points:
+            _points[s] = {r[0]: dict(zip(FIELDS, r)) for r in pack.unrows(s)}
+            while len(_points) > 6:
+                _points.popitem(last=False)
+        base["points"] = dict(_points[s])
     if int(base.get("schema", 1)) > SCHEMA:
         raise SiteError("This site was written with schema %s by a newer FormCAD; this version reads schema %d." % (base["schema"], SCHEMA))
     if int(base.get("schema", 1)) < 2:
@@ -64,7 +73,15 @@ def mesh_of(o: dict) -> dict:
 
 
 def save(d, S: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(S))
+    out = copy.deepcopy({k: v for k, v in S.items() if k != "points"})
+    P = S.get("points")
+    if P:
+        s = next((k for k, v in reversed(_points.items()) if v == P), None)
+        if s is None:
+            s = pack.rows([[p[f] for f in FIELDS] for p in P.values()])
+            _points[s] = dict(P)
+        out["points"] = s
+    d.set_header(HEADER, out)
 
 
 def new_id(S: dict, prefix: str) -> str:
@@ -144,7 +161,7 @@ def summary_surface(s: dict) -> dict:
 def tin_of(S: dict, sid: str) -> dict:
     s = S["surfaces"].get(sid)
     if s is None:
-        raise KeyError("No surface %s." % sid)
+        raise KeyError("No surface %s." % sid if sid else "Make a surface first.")
     return mesh_of(s)
 
 

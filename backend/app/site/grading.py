@@ -12,7 +12,7 @@ def _area(P: np.ndarray) -> float:
     return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
 
-def grade(S: dict, raw: dict, keep: str = "") -> dict:
+def grade(S: dict, raw: dict, keep: str = "", cells: float = 160000.0) -> dict:
     pts = np.asarray([[float(c) for c in p[:3]] for p in raw.get("feature") or []], float)
     if len(pts) < 2:
         raise SiteError("A feature line has two points or more, each with x, y and z.")
@@ -49,7 +49,7 @@ def grade(S: dict, raw: dict, keep: str = "") -> dict:
     else:
         rec["id"] = new_id(S, "R")
     S.setdefault("gradings", {})[rec["id"]] = rec
-    return {**{k: v for k, v in rec.items() if not k.startswith("mesh_")}, **volumes(S, rec["id"])}
+    return {**{k: v for k, v in rec.items() if not k.startswith("mesh_")}, **volumes(S, rec["id"], cells=cells)}
 
 
 def graded_tin(rec: dict) -> dict:
@@ -78,7 +78,7 @@ def graded_tin(rec: dict) -> dict:
     return {"verts": V, "tris": T_[np.abs(cr) > 1e-6]}
 
 
-def volumes(S: dict, gid: str, cell: float = 0.0) -> dict:
+def volumes(S: dict, gid: str, cell: float = 0.0, cells: float = 160000.0) -> dict:
     rec = S.get("gradings", {}).get(gid)
     if rec is None:
         raise KeyError("No grading %s." % gid)
@@ -86,7 +86,7 @@ def volumes(S: dict, gid: str, cell: float = 0.0) -> dict:
     ex = tin_of(S, rec["surface"])
     lo, hi = g["verts"][:, :2].min(axis=0), g["verts"][:, :2].max(axis=0)
     span = hi - lo
-    h = cell or max(float(np.sqrt(span[0] * span[1] / 160000.0)), 100.0)
+    h = cell or max(float(np.sqrt(span[0] * span[1] / cells)), 100.0)
     xs = np.arange(lo[0] + h / 2, hi[0], h)
     ys = np.arange(lo[1] + h / 2, hi[1], h)
     X, Y = np.meshgrid(xs, ys)
@@ -107,10 +107,10 @@ def balance(S: dict, gid: str, target_net: float = 0.0, tol: float = 0.5) -> dic
     base = np.asarray(rec["feature"], float)
     raw = {"feature": base.tolist(), "closed": rec["closed"], "surface": rec["surface"], "cut_slope": rec["cut_slope"], "fill_slope": rec["fill_slope"], "reach": rec["reach"], "side": rec["side"], "name": rec["name"]}
 
-    def run(dz):
+    def run(dz, cells=10000.0):
         f = base.copy()
         f[:, 2] += dz
-        r = grade(S, {**raw, "feature": f.tolist()}, gid)
+        r = grade(S, {**raw, "feature": f.tolist()}, gid, cells)
         return r["net_m3"] - target_net, r
 
     m = 0.0
@@ -118,7 +118,8 @@ def balance(S: dict, gid: str, target_net: float = 0.0, tol: float = 0.5) -> dic
     lo, flo = 0.0, f
     b = f / max(r["area_m2"], 1.0) * 1300.0
     hi = fhi = None
-    while abs(f) > tol and hi is None:
+    rough = max(tol, r["area_m2"] * 0.002)
+    while abs(f) > rough and hi is None:
         b = math.copysign(min(max(abs(b), 20.0), 10000.0), f)
         fb, rb = run(b)
         if fb * flo <= 0:
@@ -131,7 +132,7 @@ def balance(S: dict, gid: str, target_net: float = 0.0, tol: float = 0.5) -> dic
         if abs(fb) < abs(f):
             m, f, r = b if hi == b else lo, fb, rb
     for i in range(30):
-        if hi is None or abs(f) <= tol or abs(hi - lo) < 0.5:
+        if hi is None or abs(f) <= rough or abs(hi - lo) < 0.5:
             break
         m = (lo + hi) / 2.0 if i % 3 == 2 else lo - flo * (hi - lo) / (fhi - flo)
         f, r = run(m)
@@ -139,7 +140,17 @@ def balance(S: dict, gid: str, target_net: float = 0.0, tol: float = 0.5) -> dic
             lo, flo = m, f
         else:
             hi, fhi = m, f
-    f, r = run(m)
+    f, r = run(m, 160000.0)
+    best = (abs(f), m)
+    for _ in range(5):
+        if abs(f) <= tol:
+            break
+        m += f / max(r["area_m2"], 1.0) * 1000.0
+        f, r = run(m, 160000.0)
+        best = min(best, (abs(f), m))
+    if best[1] != m:
+        m = best[1]
+        f, r = run(m, 160000.0)
     return {**r, "shift_mm": round(m, 1)}
 
 

@@ -182,6 +182,10 @@ DWG publishing uses the built-in writer; it was opened again with 295 entities o
 - Point clouds keep all points on disk in an octree of thinned levels (`clouds.build`); the window asks for the boxes it needs.
 - Sheets. Site views are four more view types of the building sheets; `sheets.header` carries a function that reads the site, never saved. Making the building sheet set again still starts from an empty set and so drops site sheets.
 - New operations go through one route, `site/do/{op}`; the agent tool `site_edit` offers the same names.
+- Finished ground that follows. A road drawn at ground level lies partly under the ground and cannot be seen, so `finish: true` keeps one finished ground (`live` on the surface names the ground under it) and `junction.follow` makes it again, under the same id, after every change to a road, a junction or that ground.
+- A side road drawn by hand never ends exactly on the main road. `junction._reach` moves its end onto the centreline when it is within 12 m, and when a later change to the main road leaves it behind by up to a third of its length.
+- Survey points are one packed string in the header as well: 200,000 of them as records cost 1 s for each read and 2 s for each edit.
+- `grading.balance` searches with 10,000 cells and ends with 160,000: 1.8 s where it took 8.8 s.
 - Coordinates above 10 km from zero in an imported file set the project's place on the map and are taken off, so the project stays near zero.
 
 ## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)

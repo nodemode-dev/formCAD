@@ -16,6 +16,7 @@ import { performPanel } from './perform-panel';
 import { systemsPanel } from './systems-panel';
 import { electricalPanel } from './electrical-panel';
 import { sitePanel } from './site-panel';
+import { attachSiteView } from './site-view';
 import { steelPanel } from './steel-panel';
 import { takeoffPanel } from './takeoff-panel';
 import { dataPanel } from './data-panel';
@@ -39,6 +40,7 @@ function attach(vp: Viewport3D): void {
   bimStage.layer = layer;
   bimStage.vp = vp;
   vp.addLayer(layer);
+  attachSiteView(vp);
   if (import.meta.env.DEV) Object.assign(window, { formcadP16: { bim, bimStage, layer, vp } });
 }
 

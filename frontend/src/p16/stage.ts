@@ -16,6 +16,7 @@ class BimStage {
   vp: Viewport3D | null = null;
   stage: HTMLElement | null = null;
   root: HTMLElement | null = null;
+  readonly synced = new Set<() => void>();
   private stat!: HTMLElement;
   private tabBtns = new Map<string, HTMLButtonElement>();
   private toolBtns = new Map<string, HTMLButtonElement>();
@@ -179,7 +180,8 @@ class BimStage {
   private async sync(): Promise<void> {
     if (!this.open || !this.layer || !bim.sum) return;
     await this.layer.sync(bim.models());
-    await this.layer.clouds((bim.site?.clouds ?? []) as Json[], bim.model('S')?.visible !== false);
+    await this.layer.clouds(((bim.site?.clouds ?? []) as Json[]).filter((c) => !c.lod), bim.model('S')?.visible !== false);
+    for (const f of this.synced) f();
     this.layer.setWhite(bim.concept?.style === 'white');
     const key = bim.docId;
     this.vp?.updateBounds();

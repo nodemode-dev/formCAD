@@ -121,8 +121,9 @@ def build(St: dict, origin) -> dict:
         S = V._state(St)
         off = {i for g in S["groups"].values() if g.get("hidden") for i in V.members(St, g)}
         few = len(pts) <= 400
+        every = max(1, math.ceil(len(pts) / MAX_MARKS))
         for i, p in enumerate(pts.values()):
-            if p["id"] in off or i >= MAX_MARKS:
+            if i % every or p["id"] in off:
                 continue
             st = V.style_of(S["styles"], p["code"])
             if st["mark"] == "none":
@@ -135,10 +136,16 @@ def build(St: dict, origin) -> dict:
             q = l if np.abs(l[:, 2]).max() > 0 else _drape(tin, l[:, :2])
             line("map", m["id"], q)
     for s in St["structures"].values():
-        label("drain", [*s["at"], s["rim"]], s["name"], s["id"])
+        label("drain", [*s["at"], s["rim"] + 90.0], s["name"], s["id"])
+        marks.append({"c": "drain", "id": s["id"], "m": "circle", "p": np.round(np.array([*s["at"], s["rim"] + 90.0], float) - o, 1).tolist()})
     for p in St["pipes"].values():
         a, b = St["structures"].get(p["from"]), St["structures"].get(p["to"])
         if a and b:
+            t = np.linspace(0.0, 1.0, 1 + max(1, min(80, int(math.dist(a["at"], b["at"]) / 2000.0))))[:, None]
+            path = _drape(tin, np.asarray(a["at"], float) * (1 - t) + np.asarray(b["at"], float) * t, 90.0)
+            if tin is None or np.isnan(path).any():
+                path[:, 2] = (a["rim"] * (1 - t) + b["rim"] * t)[:, 0] + 90.0
+            line("drain", p["id"], path)
             label("drain", [(a["at"][0] + b["at"][0]) / 2, (a["at"][1] + b["at"][1]) / 2, max(a["rim"], b["rim"])], "%s  %d mm" % (p["id"], p["diameter"]), p["id"])
     return {"lines": lines, "labels": labels[:3000], "marks": marks, "handles": handles, "surface": sid}
 

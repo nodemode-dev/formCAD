@@ -209,6 +209,17 @@
   --take-8: #a16207;
   --site-low: #3d7a4c;
   --site-high: #c8a870;
+  --site-align: #e5484d;
+  --site-offset: #f0a35e;
+  --site-parcel: #4f8ff7;
+  --site-parking: #d9d9de;
+  --site-access: #3ba0ff;
+  --site-island: #4fae6a;
+  --site-water: #22b8cf;
+  --site-drain: #5c8ae6;
+  --site-map: #8b8b94;
+  --site-contour: #344238;
+  --site-contour-major: #7a4a22;
   --struct-ramp-0: #2f6bff;
   --struct-ramp-1: #26c6e8;
   --struct-ramp-2: #22c55e;
