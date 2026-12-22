@@ -219,7 +219,7 @@ def bearing_text(dx: float, dy: float, style: str = "quadrant") -> str:
     az = math.degrees(math.atan2(dx, dy)) % 360.0
 
     def dms(a):
-        s = round(a * 3600.0)
+        s = round(a * 3600.0) % 1296000
         return "%d°%02d'%02d\"" % (s // 3600, s // 60 % 60, s % 60)
 
     if style == "azimuth":

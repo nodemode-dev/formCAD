@@ -5,15 +5,15 @@ import { ask, gridTable, pair, placeCtl, rows, section, site, thingList, type Se
 import { siteView } from './site-view';
 import { bim, type Json } from './store';
 
-const SURVEY: FileKind[] = [{ name: 'Survey points', extensions: ['csv', 'txt', 'asc', 'pnt', 'xyz', 'dxf'] }];
+const SURVEY: FileKind[] = [{ name: 'Survey points', extensions: ['csv', 'txt', 'asc', 'pnt', 'xyz', 'dxf', 'dwg'] }];
 const TXT: FileKind[] = [{ name: 'Text report', extensions: ['txt'] }];
 
 function points(): Section {
   const s = section('Survey points');
   const order = selectCtl('Columns of the file', [['auto', 'Find out from the file'], ['pnezd', 'Number, north, east, level, code'], ['penzd', 'Number, east, north, level, code'], ['nezd', 'North, east, level, code'], ['enzd', 'East, north, level, code']]);
   const surf = checkCtl('Make a surface from them', true);
-  const rep = reportBox(3);
-  const help = note(t('Text files and DXF, in metres.'));
+  const rep = reportBox(4);
+  const help = note(t('Text files in metres, and DXF or DWG drawings.'));
   const codes = note('');
   s.body.append(help.el, order.el, surf.el, buttons(button('Import survey points...', () => void pickPath('open', 'Import Survey Points', '', SURVEY, 'Import').then(async (p) => {
     if (!p) return;
@@ -22,7 +22,7 @@ function points(): Section {
     const r = await site('survey_import', { path: p, order: order.get(), surface: surf.get() });
     if (!r) return;
     const f = r.surface as Json | undefined, g = r.geo as Json;
-    rep.set([`${Number(r.made).toLocaleString()} ${t('points')}${Number(r.skipped) ? ` · ${r.skipped} ${t('lines left out')}` : ''}`, f ? `${f.id} ${f.name}: ${Number(f.triangles).toLocaleString()} ${t('triangles')}, ${f.breaklines} ${t('breaklines')}` : '', g?.origin ? `${t('Project zero is at')} ${(g.origin as number[]).slice(0, 2).join(', ')}` : '']);
+    rep.set([`${Number(r.made).toLocaleString()} ${t('points')}${Number(r.skipped) ? ` · ${r.skipped} ${t('lines left out')}` : ''}`, f ? `${f.id} ${f.name}: ${Number(f.triangles).toLocaleString()} ${t('triangles')}, ${f.breaklines} ${t('breaklines')}` : '', (r.odd as string[]).length ? `${t('Left out of the surface, the level looks wrong')}: ${(r.odd as string[]).slice(0, 5).join(', ')}` : '', g?.origin ?`${t('Project zero is at')} ${(g.origin as number[]).slice(0, 2).join(', ')}` : '']);
   }), 'primary'), button('Remove all points', () => void site('points_clear'))), rep.el, codes.el);
   return { root: s.root, body: s.body, paint: () => { const n = Number(bim.site?.point_count ?? 0); codes.set(n ? `${n.toLocaleString()} ${t('points in the project')}` : ''); } };
 }

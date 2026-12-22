@@ -36,7 +36,7 @@ def _float(s: str):
 
 def read_file(path: str, order: str = "auto") -> dict:
     ext = os.path.splitext(path)[1].lower()
-    if ext == ".dxf":
+    if ext in (".dxf", ".dwg"):
         return read_dxf(path)
     if order not in ORDERS:
         raise SiteError("The order of the columns is %s." % ", ".join(ORDERS))
@@ -91,13 +91,24 @@ def _guess(rows: list) -> str:
 
 
 def read_dxf(path: str) -> dict:
-    import ezdxf
+    import shutil
 
-    try:
-        d = ezdxf.readfile(path)
-    except (OSError, ezdxf.DXFError) as err:
-        raise SiteError("The DXF file cannot be read: %s" % err)
+    import ezdxf
     from ezdxf import units
+
+    from app.interchange import dwg, dxf_read
+    from app.interchange.errors import InterchangeError, Report
+
+    work = None
+    try:
+        if path.lower().endswith(".dwg"):
+            path, work = dwg.dwg_to_dxf(path, report=Report())
+        d = dxf_read.load_ezdxf(path, False, Report())[0]
+    except (OSError, ezdxf.DXFError, InterchangeError) as err:
+        raise SiteError("The drawing cannot be read: %s" % err)
+    finally:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
 
     k = units.conversion_factor(d.units, units.MM) if d.units else 1000.0
     pts, texts, lines = [], [], []
@@ -335,14 +346,23 @@ def surface(St: dict, doc_id: str, raw: dict) -> dict:
             raise KeyError("No point group %s." % gid)
         ids = members(St, g)
     else:
-        ids = list(P)
+        out = set(raw.get("leave_out") or [])
+        ids = [i for i in P if i not in out]
     if len(ids) < 3:
         raise SiteError("That group holds fewer than three points.")
     pts = [[P[i]["x"], P[i]["y"], P[i]["z"]] for i in ids]
     keep = set(ids)
     brk = [l["points"] for l in linework(St) if l["breakline"] and any(i in keep for i in l["ids"])] if raw.get("lines", True) else []
     out = add_surface(St, doc_id, {"points": pts, "breaklines": brk + (raw.get("breaklines") or []), "max_edge": raw.get("max_edge") or 0, "name": raw.get("name") or "Survey ground"})
-    return {**out, "breaklines": len(brk)}
+    return {**out, "breaklines": len(brk) + len(raw.get("breaklines") or [])}
+
+
+def odd(St: dict, ids: list) -> list:
+    z = np.array([St["points"][i]["z"] for i in ids], float)
+    if len(z) < 8:
+        return []
+    a, b, c = np.percentile(z, [25, 50, 75])
+    return [ids[k] for k in np.nonzero(np.abs(z - b) > 10.0 * max(c - a, 1000.0))[0]]
 
 
 def _dms(v) -> float:
@@ -357,7 +377,7 @@ def _dms(v) -> float:
 
 
 def dms(a: float) -> str:
-    s = round(abs(a) * 36000.0) / 10.0
+    s = round(abs(a) * 36000.0) % 12960000 / 10.0
     return "%s%d°%02d'%04.1f\"" % ("-" if a < 0 else "", int(s // 3600), int(s // 60) % 60, s % 60)
 
 

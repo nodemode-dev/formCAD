@@ -235,10 +235,12 @@ def survey_import(St, v, d):
         for p in pts:
             p["x"], p["y"], p["z"] = (float(x) for x in Z.from_map(g, [[p["x"] / 1000.0, p["y"] / 1000.0, p["z"] / 1000.0]])[0])
         lines = [Z.from_map(g, np.asarray(l) / 1000.0).tolist() for l in lines]
+    had = set(St.get("points") or {})
     r = V.add(St, pts)
-    out = {**r, "order": f["order"], "skipped": f["skipped"], "lines": len(lines), "geo": Z.describe(St)}
+    odd = V.odd(St, [i for i in St["points"] if i not in had])
+    out = {**r, "order": f["order"], "skipped": f["skipped"], "lines": len(lines), "geo": Z.describe(St), "odd": odd[:50]}
     if v.get("surface"):
-        out["surface"] = V.surface(St, d.id, {"breaklines": lines})
+        out["surface"] = V.surface(St, d.id, {"breaklines": lines, "leave_out": odd})
     return out
 
 
