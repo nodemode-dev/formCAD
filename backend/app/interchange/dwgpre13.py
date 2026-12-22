@@ -50,18 +50,31 @@ DIM_REALS = (("DIMSCALE", 40), ("DIMASZ", 41), ("DIMEXO", 42), ("DIMDLI", 43), (
              ("DIMTM", 48), ("DIMTXT", 140), ("DIMCEN", 141), ("DIMTSZ", 142), ("DIMALTF", 143), ("DIMLFAC", 144), ("DIMTVP", 145))
 DIM_BYTES = ("DIMTOL", "DIMLIM", "DIMTIH", "DIMTOH", "DIMSE1", "DIMSE2", "DIMTAD", "DIMZIN", "DIMALT", "DIMALTD", "DIMTOFL", "DIMSAH", "DIMTIX",
              "DIMSOXD")
-FIRST_NAMES = {"layer": b"0", "ltype": b"CONTINUOUS", "style": b"STANDARD", "vport": b"*ACTIVE", "appid": b"ACAD"}
-NAME_BYTES = 32
-PROBE_ROWS, PROBE_BYTES = 256, 512
-WHOLE_ONLY = ("view", "ucs", "vport", "dimstyle", "vx")
-UNREAD = {
-    "layer": "Layer colours, line types and the off, frozen and locked states were not read from this old drawing; layers have the default colour",
-    "ltype": "Line type patterns were not read from this old drawing; its line types are drawn solid",
-    "style": "Fonts and sizes of text styles were not read from this old drawing",
-    "view": "Named views were not read from this old drawing",
-    "ucs": "Named coordinate systems were not read from this old drawing",
-    "vport": "Viewport settings were not read from this old drawing",
-    "dimstyle": "Dimension styles were not read from this old drawing; its dimensions use the standard style",
+ENTRY_FIELDS = {
+    "block": (("addr", "I"),),
+    "layer": (("color", "h"), ("ltype", "h")),
+    "ltype": (("description", "48s"), ("align", "B"), ("count", "B"), ("length", "d"), ("dashes", "dashes")),
+    "style": (("height", "d"), ("width", "d"), ("oblique", "d"), ("gen", "B"), ("last", "d"), ("font", "64s"), ("bigfont", "64s")),
+    "view": (("height", "d"), ("center", "2d"), ("width", "d"), ("direction", "3d"), ("flag_3d", "H")),
+    "ucs": (("origin", "3d"), ("xaxis", "3d"), ("yaxis", "3d")),
+    "vport": (("lower_left", "2d"), ("upper_right", "2d"), ("target", "3d"), ("direction", "3d"), ("twist", "d"), ("height", "d"), ("center", "2d"),
+              ("aspect", "d"), ("lens", "d"), ("front", "d"), ("back", "d"), ("mode", "H"), ("circle_zoom", "H"), ("fast_zoom", "H"),
+              ("ucs_icon", "H"), ("snap_on", "H"), ("grid_on", "H"), ("snap_style", "H"), ("snap_isopair", "H"), ("snap_angle", "d"),
+              ("snap_base", "2d"), ("snap_spacing", "2d"), ("grid_spacing", "2d")),
+    "appid": (),
+    "dimstyle": tuple((key, "d") for key, _code in DIM_REALS) + tuple((key, "B") for key in DIM_BYTES) + (
+        ("DIMPOST", "16s"), ("DIMAPOST", "16s"), ("DIMBLK", "16s"), ("DIMBLK1", "16s"), ("DIMBLK2", "66s"), ("DIMCLRD", "H"), ("DIMCLRE", "H"),
+        ("DIMCLRT", "H"), ("DIMUPT", "B"), ("DIMTFAC", "d"), ("DIMGAP", "d")),
+    "vx": (("vport_entity", "H"), ("vport_index", "H"), ("previous", "H")),
+}
+R11_FIELDS = {"block": (("entity", "h"),), "view": (("target", "3d"), ("mode", "H"), ("lens", "d"), ("front", "d"), ("back", "d"), ("twist", "d"))}
+ENTRY_SIZES = {
+    3: {"block": 37, "layer": 37, "ltype": 187, "style": 130, "view": 91},
+    7: {"block": 38, "layer": 38, "ltype": 188, "style": 194, "view": 92},
+    8: {"block": 38, "layer": 38, "ltype": 188, "style": 194, "view": 92},
+    9: {"block": 37, "layer": 37, "ltype": 187, "style": 194, "view": 91},
+    10: {"block": 37, "layer": 37, "ltype": 187, "style": 194, "view": 149, "ucs": 105, "vport": 249, "appid": 33},
+    11: {"block": 45, "layer": 41, "ltype": 191, "style": 198, "view": 153, "ucs": 109, "vport": 253, "appid": 37, "dimstyle": 324, "vx": 43},
 }
 
 
@@ -124,13 +137,6 @@ def _str(b: bytes, codepage: str) -> str:
         return b.decode("latin-1")
 
 
-def _name_at(row: bytes, k: int | None) -> bytes | None:
-    if k is None:
-        return None
-    text, end, _rest = row[k:k + NAME_BYTES].partition(b"\0")
-    return text if end and all(b >= 0x20 and b != 0x7F for b in text) else None
-
-
 class Reader:
     def __init__(self, raw: bytes):
         self.d = raw
@@ -146,8 +152,6 @@ class Reader:
         self.skipped = collections.Counter()
         self.bad = 0
         self.count = 0
-        self.name_columns = None
-        self.block_column = None
         if len(raw) < 0x5E:
             raise ValueError("file too short")
         (self.es, self.ee, self.bs, braw, self.xs, xraw) = struct.unpack_from("<iiiIiI", raw, 0x14)
@@ -158,9 +162,9 @@ class Reader:
             size, n, _u, beg = struct.unpack_from("<HH2sI", raw, 0x2C + 10 * i)
             self.tables[name] = (size, n, beg)
         self.limit = self.es - (18 if self.lv >= 11 else 0)
-        if self.lv >= 11:
+        if self.lv >= 10:
             for name, off in LATE_TABLES:
-                if off + 10 <= self.limit:
+                if off + 10 <= self.limit and name in ENTRY_SIZES[self.lv]:
                     size, n, _u, beg = struct.unpack_from("<HH2sI", raw, off)
                     self.tables[name] = (size, n, beg)
         self.header = self._header()
@@ -207,67 +211,30 @@ class Reader:
         return out
 
     def _record(self, name: str, c: Cur, size: int) -> dict:
-        """What the file itself proves about one table entry: its name, and for a block where its objects start."""
-        row = c.take(size)
-        at = self._name_column(name)
-        out = {"flag": 0, "name": _str(_name_at(row, at) or b"", self.codepage)}
-        if name in UNREAD:
-            self.notes[UNREAD[name]] = 1
-        if name in WHOLE_ONLY:
-            out["bad"] = True
-        if name == "block":
-            col, starts = self._block_column()
-            addr = struct.unpack_from("<I", row, col)[0] if col is not None else -1
-            if self.bsize and addr & 0xBFFFFFFF not in starts:
-                self.notes["A block whose contents could not be located was left out"] += 1
-                out["bad"] = True
-            out["addr"] = max(addr, 0)
+        """One table entry: a flag byte and the name, then the fields of its table; bytes nobody has explained keep their position as name."""
+        first, r11 = c.p, self.lv >= 11
+        sizes = [ENTRY_SIZES[self.lv]] if self.lv in ENTRY_SIZES else ENTRY_SIZES.values()
+        if size not in [s.get(name) for s in sizes]:
+            self.notes["The %s table has entries of an unusual length (%d bytes); its values may be wrong" % (name, size)] = 1
+        if r11:
+            c.end -= 2
+        out = {"flag": c.u("B"), "name": c.text(32, self.codepage)}
+        if r11:
+            out["used"] = c.u("h")
+        for key, kind in ENTRY_FIELDS[name] + (R11_FIELDS.get(name, ()) if r11 else ()):
+            if key == "bigfont" and c.end - c.p < 64:
+                break
+            if kind == "dashes":
+                room = Cur(c.take(12 * 8), 0, 12 * 8)
+                out[key] = [room.rd() for _ in range(min(out["count"], 12))]
+            elif kind.endswith("s"):
+                out[key] = c.text(int(kind[:-1]), self.codepage)
+            else:
+                out[key] = c.u(kind)
+        if c.p < c.end:
+            at = c.p - first
+            out["unknown_at_%d" % at] = c.take(c.end - c.p)
         return out
-
-    def _rows(self, name: str) -> list:
-        size, n, beg = self.tables.get(name, (0, 0, 0))
-        if size <= 0 or n <= 0 or beg <= 0 or beg + size * n > len(self.d):
-            return []
-        return [self.d[beg + i * size:beg + (i + 1) * size][:PROBE_BYTES] for i in range(min(n, PROBE_ROWS))]
-
-    def _name_column(self, name: str) -> int | None:
-        """The place of the name in an entry, taken from the entries every drawing starts with."""
-        if self.name_columns is None:
-            self.name_columns = {}
-            for table, word in FIRST_NAMES.items():
-                rows = self._rows(table)
-                k = rows[0].upper().find(word + b"\0") if rows else -1
-                if k >= 0 and all(_name_at(r, k) is not None for r in rows):
-                    self.name_columns[table] = k
-        if name in self.name_columns:
-            return self.name_columns[name]
-        agreed = set(self.name_columns.values())
-        return agreed.pop() if len(agreed) == 1 else None
-
-    def _block_column(self) -> tuple:
-        """The place of the address in a block entry: the one column whose numbers are starts of blocks in the block section."""
-        if self.block_column is None:
-            starts = set()
-            p, end = self.bs, min(self.bs + self.bsize, len(self.d))
-            while 0 < p and p + 4 <= end:
-                step = struct.unpack_from("<H", self.d, p + 2)[0]
-                if step < 8 or p + step > end:
-                    break
-                if self.d[p] & 0x7F == 12:
-                    starts.add(p - self.bs)
-                p += step
-            rows = self._rows("block")
-            best, found = 0, {}
-            for k in range(len(rows[0]) - 3 if rows and starts else 0):
-                values = tuple(struct.unpack_from("<I", r, k)[0] & 0xBFFFFFFF for r in rows)
-                hits = tuple(v if v in starts else None for v in values)
-                score = len(set(hits) - {None})
-                if score > best:
-                    best, found = score, {}
-                if score and score == best:
-                    found.setdefault(hits, k)
-            self.block_column = (next(iter(found.values())) if len(found) == 1 else None, starts)
-        return self.block_column
 
     def section(self, which: str):
         if which == "entities":
@@ -703,6 +670,8 @@ class Builder:
                     continue
                 active = True
                 name = "*Active"
+                if name in doc.viewports:
+                    doc.viewports.delete_config(name)
             _set(doc.viewports.new(name), {
                 "lower_left": r["lower_left"], "upper_right": r["upper_right"], "center": r["center"], "height": r["height"],
                 "aspect_ratio": r["aspect"], "target": r["target"], "direction": r["direction"], "view_twist": _deg(r["twist"]),
