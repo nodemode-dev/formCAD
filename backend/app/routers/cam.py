@@ -3,7 +3,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.cam import export, feeds, gen, jobs, limits, model, post, registry, store, tools
+from app.cam import export, feeds, gen, jobs, limits, model, post, recognize, registry, store, toolfiles, tools
 from app.cam import hook as _hook
 from app.cam.limits import CamError
 from app.doc.document import CommandFailed
@@ -40,6 +40,18 @@ class PreviewIn(BaseModel):
 
 class MoveIn(BaseModel):
     index: int
+
+
+class ToolFileIn(BaseModel):
+    text: str
+    format: str = ""
+    units: str = "mm"
+    replace: bool = False
+
+
+class FeaturesIn(BaseModel):
+    setup: str
+    features: Optional[list[str]] = None
 
 
 def _doc(doc_id: str):
@@ -135,6 +147,22 @@ def add_tool(body: Body) -> dict:
         _fail(err)
 
 
+@router.get("/cam/tools/file")
+def tools_out(format: str = "json") -> dict:
+    try:
+        return toolfiles.out(tools.load_all(), format)
+    except GUARDED as err:
+        _fail(err)
+
+
+@router.post("/cam/tools/file")
+def tools_in(body: ToolFileIn) -> dict:
+    try:
+        return toolfiles.merge(body.text, body.format, body.units, body.replace)
+    except GUARDED as err:
+        _fail(err)
+
+
 @router.put("/cam/tools/{tid}")
 def edit_tool(tid: str, body: Body) -> dict:
     try:
@@ -165,6 +193,17 @@ def get_cam(doc_id: str) -> dict:
     doc = _doc(doc_id)
     with doc.lock:
         return store.view(doc)
+
+
+@router.get("/docs/{doc_id}/cam/features")
+def get_features(doc_id: str, setup: str) -> dict:
+    return _read(doc_id, lambda doc: recognize.find(doc, model.get_setup(doc.drawing, setup)))
+
+
+@router.post("/docs/{doc_id}/cam/features")
+def use_features(doc_id: str, body: FeaturesIn) -> dict:
+    doc = _doc(doc_id)
+    return _edit(doc_id, "CAM FEATURES", lambda d: recognize.plan(doc, model.get_setup(d, body.setup), body.features))
 
 
 @router.post("/docs/{doc_id}/cam/setups")

@@ -441,7 +441,7 @@ def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=Non
     d = doc.drawing
     g = geometry or {}
     kind = g.get("kind")
-    m = to_wcs_setup(doc, setup)
+    m = np.eye(4) if g.get("frame") == "wcs" else to_wcs_setup(doc, setup)
     if kind == "polygons":
         return geom.normalize(_poly_rings(g.get("paths") or [], g.get("z", 0.0), m))
     if kind == "rect":
@@ -480,7 +480,7 @@ def build_region(doc, setup, geometry, tool_radius=0.0, section_z=None, tris=Non
 def build_points(doc, setup, geometry, tris=None) -> list:
     g = geometry or {}
     kind = g.get("kind")
-    m = to_wcs_setup(doc, setup)
+    m = np.eye(4) if g.get("frame") == "wcs" else to_wcs_setup(doc, setup)
     if kind == "points":
         pts = g.get("points") or []
         limits.need(len(pts), "holes", "Hole list")

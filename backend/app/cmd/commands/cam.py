@@ -1,4 +1,4 @@
-from app.cam import export, gen, post, registry, store, tools
+from app.cam import export, gen, model, post, registry, store, tools
 from app.cam.limits import CamError, Cancelled
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
@@ -97,6 +97,27 @@ def camop_exec(ctx, args):
     else:
         rec = run(store.add_op, ctx.d, args)
     return {"id": rec["id"], "op": rec}
+
+
+@command("camfeatures", group="solids", label="Find Holes and Pockets", description="Find the holes and pockets a setup can reach in the solid bodies, imported ones too, and add drilling, boring and pocket operations for them.", menu="Manufacture > Find Holes and Pockets")
+def camfeatures(ctx):
+    s = yield ctx.text("Setup id", "S1")
+    if s.kind != "text":
+        return
+    out = camfeatures_exec(ctx, {"setup": s.value.strip()})
+    ctx.say("%d operation(s) added." % len(out["ops"]))
+    for note in out["notes"][:10]:
+        ctx.say(note)
+
+
+@executes("camfeatures")
+def camfeatures_exec(ctx, args):
+    from app.cam import recognize
+
+    setup = run(model.get_setup, ctx.d, str(args.get("setup") or "S1"))
+    if args.get("list"):
+        return run(recognize.find, ctx.doc, setup)
+    return run(recognize.plan, ctx.doc, setup, args.get("features"))
 
 
 @command("camdelete", group="solids", label="Delete Manufacture Item", description="Delete an operation or a setup.", menu="Manufacture > Delete")

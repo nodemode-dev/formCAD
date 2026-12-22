@@ -47,6 +47,11 @@ def arc_samples(c, r, a0, a1, ccw, n=8):
     return out
 
 
+def run_up(C, P0, S):
+    """A point straight behind the free end of a quarter circle lead, one radius further from the contour."""
+    return S[0] + C[0] - P0[0], S[1] + C[1] - P0[1]
+
+
 def lead_ok(points, forbid_rings, keep_rings) -> bool:
     for pt in points:
         if forbid_rings is not None and geom.inside(pt, forbid_rings):
@@ -76,6 +81,9 @@ def generate(ctx):
     keep = region.offset(-(t.radius - 0.001)).rings if side == "inside" else None
     if side == "inside" and not keep:
         raise CamError("The tool is too large for this region.")
+    if control:
+        forbid = region.offset(-0.001).rings if side == "outside" else None
+        keep = region.offset(0.001).rings if side == "inside" else None
     passes = []
     for k in range(n_pass):
         extra = stl + (n_pass - 1 - k) * rstep
@@ -142,6 +150,12 @@ def generate(ctx):
                     start_pt = P0
                 else:
                     start_pt = lead_in[1]
+                    if control and p["lead_in"] != "line":
+                        straight = run_up(lead_in[0], P0, lead_in[1])
+                        if lead_ok([straight], forbid, keep):
+                            start_pt = straight
+                        else:
+                            ctx.warn("Cutter compensation in the control needs a straight move before the lead-in arc, and there is no room for one here; use a line lead-in.")
                 if li == 0 or pen.pos is None:
                     pen.over(start_pt[0], start_pt[1], h.retract)
                     if h.feed < h.retract - 1e-9:
@@ -157,6 +171,8 @@ def generate(ctx):
                     if p["lead_in"] == "line":
                         pen.feed(P0[0], P0[1], z, f["vf_cut"], "lead")
                     else:
+                        if math.dist(start_pt, S) > 1e-9:
+                            pen.feed(S[0], S[1], z, f["vf_cut"], "lead")
                         pen.arc("ccw" if n_left else "cw", P0[0], P0[1], z, C[0], C[1], z, f["vf_cut"], "lead")
                 common.cut_polyline(pen, [P0] + list(ring[1:]) + [P0], z, f["vf_cut"], "cut", p["arc_tolerance"])
                 if math.dist(pen.pos[:2], P0) > 1e-9:
@@ -192,6 +208,10 @@ def generate(ctx):
                             pen.arc("ccw" if n_left else "cw", E2[0], E2[1], z, C2[0], C2[1], z, f["vf_cut"], "lead")
                 if control:
                     moves.append(["comp", "off", 0])
+                    if p["lead_out"] not in ("none", "line") and lead_in is not None and math.dist(pen.pos[:2], tail) > 1e-9:
+                        away = run_up(C2, tail, E2)
+                        if lead_ok([away], forbid, keep):
+                            pen.feed(away[0], away[1], z, f["vf_cut"], "lead")
                 done += 1
                 ctx.progress(done / max(total, 1))
     pen.finish()

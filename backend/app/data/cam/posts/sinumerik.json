@@ -3,11 +3,17 @@
  "name": "Sinumerik-style mill (ISO words)",
  "version": 1,
  "extension": ".mpf",
- "description": "Mill program in Sinumerik-style syntax with ISO path words: semicolon comments, T and M6 tool change with D1, G54 to G57 work offsets, drilling cycles written out as moves. Written from public descriptions of the dialect; check it on your machine before cutting.",
+ "description": "Mill program in Sinumerik-style syntax with ISO path words: semicolon comments, T and M6 tool change with D1, G54 to G57 work offsets, drilling cycles CYCLE81, CYCLE82 and CYCLE83 called with MCALL. Written from public descriptions of the dialect; check it on your machine before cutting.",
  "caps": {
   "arcs": true,
   "helix": true,
-  "cycles": [],
+  "cycles": [
+   "drill",
+   "dwell",
+   "peck",
+   "chip"
+  ],
+  "cycle_modal": true,
   "cutter_comp": true,
   "tool_length": false,
   "tool_change": true,
@@ -74,7 +80,25 @@
   "feed": "G1 {pos}[ F{f}]",
   "arc_cw": "G2 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
   "arc_ccw": "G3 {pos}[ I{i}][ J{j}][ K{k}][ F{f}]",
-  "dwell": "G4 P{seconds}",
+  "dwell": "G4 F{seconds}",
+  "cycle_drill": [
+   "F{cf}",
+   "MCALL CYCLE81({r},{top},{clear},{z})"
+  ],
+  "cycle_dwell": [
+   "F{cf}",
+   "MCALL CYCLE82({r},{top},{clear},{z},,{p})"
+  ],
+  "cycle_peck": [
+   "F{cf}",
+   "MCALL CYCLE83({r},{top},{clear},{z},,{first},,0,0,0,1,1)"
+  ],
+  "cycle_chip": [
+   "F{cf}",
+   "MCALL CYCLE83({r},{top},{clear},{z},,{first},,0,0,0,1,0)"
+  ],
+  "cycle_at": "G0 X{x} Y{y}",
+  "cycle_cancel": "MCALL",
   "wcs": "{code}",
   "comp_left": "G41",
   "comp_right": "G42",

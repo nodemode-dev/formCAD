@@ -10,10 +10,11 @@ from app.cam.limits import CamError
 from app.core import config
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-VARS = {"program", "date", "units", "units_code", "tool", "name", "h", "d", "rpm", "code", "f", "x", "y", "z", "a", "b", "c", "i", "j", "k", "r", "q", "p", "seconds", "text", "pos", "line", "slot", "n", "setup", "op", "cx", "cy", "cz"}
-TEMPLATE_KEYS = ("header", "footer", "tool_change", "spindle_cw", "spindle_ccw", "spindle_off", "coolant_flood", "coolant_mist", "coolant_off", "rapid", "feed", "arc_cw", "arc_ccw", "dwell", "cycle_start", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_cancel", "wcs", "comp_left", "comp_right", "comp_off", "comment", "stop_optional", "stop_hard", "plane_xy", "plane_zx", "plane_yz", "setup_start", "op_start")
-LIST_KEYS = ("header", "footer", "tool_change", "setup_start", "op_start", "arc_cw", "arc_ccw", "spindle_cw", "spindle_ccw", "dwell")
-CAP_KEYS = {"arcs": bool, "helix": bool, "cycles": list, "cutter_comp": bool, "tool_length": bool, "tool_change": bool, "wcs": list, "rotary": bool, "planes": bool, "line_numbers": bool, "feed_modal": bool, "laser": bool}
+VARS = {"program", "date", "units", "units_code", "tool", "name", "h", "d", "rpm", "code", "f", "x", "y", "z", "a", "b", "c", "i", "j", "k", "r", "q", "p", "seconds", "text", "pos", "line", "slot", "n", "setup", "op", "cx", "cy", "cz", "xy", "comp", "ipa", "iz", "top", "clear", "depth", "first", "cf", "ms"}
+TEMPLATE_KEYS = ("cycle_at", "helix_cw", "helix_ccw", "header", "footer", "tool_change", "spindle_cw", "spindle_ccw", "spindle_off", "coolant_flood", "coolant_mist", "coolant_off", "rapid", "feed", "arc_cw", "arc_ccw", "dwell", "cycle_start", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_cancel", "wcs", "comp_left", "comp_right", "comp_off", "comment", "stop_optional", "stop_hard", "plane_xy", "plane_zx", "plane_yz", "setup_start", "op_start")
+LIST_KEYS = ("header", "footer", "tool_change", "setup_start", "op_start", "arc_cw", "arc_ccw", "spindle_cw", "spindle_ccw", "dwell", "wcs", "helix_cw", "helix_ccw", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_at")
+COMP_WORDS = {"off": "", "left": "", "right": ""}
+CAP_KEYS = {"arcs": bool, "helix": bool, "cycles": list, "cycle_modal": bool, "cutter_comp": bool, "tool_length": bool, "tool_change": bool, "wcs": list, "rotary": bool, "planes": bool, "line_numbers": bool, "feed_modal": bool, "laser": bool}
 TOKEN = re.compile(r"\{([a-z_]+)\}")
 EXPANDERS: dict = {}
 EXTRA_VARS: set = set()
@@ -118,6 +119,10 @@ def validate(spec: dict) -> dict:
         if k not in TEMPLATE_KEYS:
             raise PostError("%s is not a template name." % k)
         if k in LIST_KEYS:
+            if isinstance(v, str) and (k == "wcs" or k.startswith("cycle_")):
+                check_template(k, v)
+                ot[k] = v
+                continue
             if isinstance(v, str):
                 v = [v]
             if not isinstance(v, list):
@@ -137,6 +142,12 @@ def validate(spec: dict) -> dict:
     for kind in outc["cycles"]:
         if "cycle_" + kind not in ot:
             raise PostError("The cycle %s needs a cycle_%s template." % (kind, kind))
+    if outc["cycle_modal"] and "cycle_at" not in ot:
+        raise PostError("A post that calls a cycle at each position needs a cycle_at template.")
+    words = spec.get("comp_words") or {}
+    if not isinstance(words, dict) or any(k not in COMP_WORDS or not re.fullmatch(r"[A-Z0-9]{0,4}", str(v)) for k, v in words.items()):
+        raise PostError("The compensation words are short codes for off, left and right.")
+    out["comp_words"] = {**COMP_WORDS, **words}
     out["templates"] = ot
     for extra in ("laser_power",):
         if extra in spec:
@@ -253,6 +264,8 @@ class Writer:
         self.last_f = None
         self.plane = "xy"
         self.in_cycle = False
+        self.cycle = None
+        self.comp = "off"
         num = spec["number"]
         self.nstep = int(options.get("line_step", num.get("step") or 10))
         self.n = num["start"] - self.nstep if num.get("start") is not None else 0
@@ -280,6 +293,7 @@ class Writer:
         if text is None:
             return
         v = dict(self.base)
+        v["comp"] = self.spec["comp_words"][self.comp]
         v.update(vars_ or {})
         if isinstance(v.get("f"), str):
             v["f"] = v["f"].lstrip("+")
@@ -290,7 +304,7 @@ class Writer:
             self.emit(line)
 
     def emit(self, line: str) -> None:
-        if self.numbers and (self.prefix == "" or not line.startswith(("%", "(", ";"))):
+        if self.numbers and not line.startswith(" ") and (self.prefix == "" or not line.startswith(("%", "(", ";"))):
             self.n += self.nstep
             line = "%s%d %s" % (self.prefix, self.n, line)
         self.lines.append(line)
@@ -310,6 +324,29 @@ class Writer:
     def reset_modal(self) -> None:
         self.last = {}
         self.last_f = None
+
+    def end_cycle(self) -> None:
+        if self.in_cycle:
+            self.put("cycle_cancel")
+        self.in_cycle = False
+        self.cycle = None
+
+    def modal_cycle(self, m, top) -> None:
+        """Define a drilling cycle when its numbers change, then call it at the position."""
+        _, kind, x, y, zb, r, q, p, f = m[:9]
+        if top is None or not zb < top < r - 1e-6:
+            top = r - min(1.0, (r - zb) / 2.0)
+        numbers = (kind, zb, r, q, p, f, top)
+        if not self.in_cycle or numbers != self.cycle:
+            self.end_cycle()
+            step = q if kind in ("peck", "chip") and q else top - zb
+            self.put("cycle_" + kind, {"z": self.fmt(zb), "r": self.fmt(r), "top": self.fmt(top), "clear": self.fmt(r - top).lstrip("+"), "depth": self.fmt(zb - top), "q": self.fmt(min(step, top - zb)).lstrip("+"), "first": self.fmt(max(top - step, zb)), "p": "%g" % (p or 0.0), "cf": self.fmt(f).lstrip("+")})
+            self.cycle = numbers
+            self.in_cycle = True
+            self.last_f = None
+        self.last["x"], self.last["y"] = self.fmt(x), self.fmt(y)
+        self.put("cycle_at", {"x": self.last["x"], "y": self.last["y"]})
+        self.last["z"] = self.fmt(r)
 
 
 def whole(v, default) -> int:
@@ -478,22 +515,34 @@ def generate(items: list, post_id: str, options=None) -> dict:
                 fs = w.fmt(m[8]) if (not caps["feed_modal"] or w.last_f != m[8]) else ""
                 w.last_f = m[8]
                 vars_["f"] = fs
-                w.put("arc_cw" if m[1] == "cw" else "arc_ccw", vars_)
+                vars_["xy"] = "%s%s %s%s" % (spec["axes"]["x"], w.fmt(m[2]), spec["axes"]["y"], w.fmt(m[3]))
+                turn = "cw" if m[1] == "cw" else "ccw"
+                if plane == "xy" and abs(m[4] - pos[2]) > 1e-9 and "helix_" + turn in w.tpl:
+                    vars_["ipa"] = "%+.4f" % math.degrees(T.arc_sweep(pos, m))
+                    grid = spec["number"]["decimals"] + (1 if w.units == "in" else 0)
+                    vars_["iz"] = w.fmt((round(m[4] * w.scale, grid) - round(pos[2] * w.scale, grid)) / w.scale)
+                    w.put("helix_" + turn, vars_)
+                else:
+                    w.put("arc_" + turn, vars_)
                 pos = tuple(m[2:5])
             elif kind == "cycle":
                 _, ck, x, y, zb, r, q, p, f = m[:9]
+                if caps["cycle_modal"]:
+                    w.modal_cycle(m, (item["toolpath"].meta or {}).get("top"))
+                    pos = (x, y, r)
+                    continue
                 if not w.in_cycle:
                     w.put("cycle_start")
                 w.in_cycle = True
                 fs = w.fmt(f) if (not caps["feed_modal"] or w.last_f != f) else ""
                 w.last_f = f
-                w.put("cycle_" + ck, {"x": w.fmt(x), "y": w.fmt(y), "z": w.fmt(zb), "r": w.fmt(r), "q": w.fmt(q) if q else "", "p": ("%g" % p) if p else "", "seconds": ("%g" % p) if p else "", "f": fs})
+                w.put("cycle_" + ck, {"x": w.fmt(x), "y": w.fmt(y), "z": w.fmt(zb), "r": w.fmt(r), "q": w.fmt(q) if q else "", "p": ("%g" % p) if p else "", "seconds": ("%g" % p) if p else "", "ms": "%d" % round((p or 0.0) * 1000.0), "f": fs})
                 w.last["x"] = w.fmt(x)
                 w.last["y"] = w.fmt(y)
                 w.last["z"] = w.fmt(r)
                 pos = (x, y, r)
             elif kind == "dwell":
-                w.put("dwell", {"seconds": "%g" % m[1]})
+                w.put("dwell", {"seconds": "%g" % m[1], "ms": "%d" % round(m[1] * 1000.0)})
             elif kind == "tool":
                 if w.in_cycle:
                     w.put("cycle_cancel")
@@ -518,6 +567,7 @@ def generate(items: list, post_id: str, options=None) -> dict:
             elif kind == "comp":
                 if not caps["cutter_comp"]:
                     raise PostError("%s cannot do cutter compensation; use computer compensation on the operation." % spec["name"])
+                w.comp = m[1] if m[1] in ("left", "right") else "off"
                 w.put("comp_off" if m[1] == "off" else "comp_left" if m[1] == "left" else "comp_right", {"d": m[2]})
             elif kind == "comment":
                 if comments:

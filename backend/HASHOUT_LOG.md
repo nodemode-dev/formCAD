@@ -10,6 +10,14 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **Hole tables.** Cones become countersinks, or a tapered hole when nothing else is there; the point of a drill has only one ring and is left out. Threads are read from the features of the part file (`part/threads.py`), so they are known after a restart and inside an assembly. In an assembly only the hole nearest the viewer counts where several lie over each other.
 
+## Holes and pockets of any solid, tool files, two posts with cycles · v0.77.0 (app/cam/recognize.py, toolfiles.py, post.py, ops/contour.py, ops/drill.py, model.py, app/data/cam/posts/)
+
+**Recognition** reads the faces of the solid in the setup's coordinates, so an imported part works like one made here. A hole is a stack of full, hollow cylinders on one axis; a pocket is a flat floor facing up whose edges meet rising walls, and an edge without a wall makes it open. Operations store points and outlines with `frame: "wcs"`, which skips the change of coordinates.
+
+**Posts.** A post with `cycle_modal` defines a cycle when its numbers change and calls it at each position (`cycle_at`). Lines that start with a blank continue the block above and get no number. `comp_words` puts the compensation into the straight blocks; `helix_cw` and `helix_ccw` take over for arcs that change height. The parameters follow the makers' published programming guides; nothing was tried on a machine. The dwell of two dialects was written in seconds where they read milliseconds.
+
+**Compensation in the control.** The space kept free for lead-ins was measured from the tool centre although the path is the contour itself, so no lead-in ever fitted and the cut began on the contour. It now leads in, with a straight move before the arc, because controls start compensation only on a straight move.
+
 ## Drawings that annotate themselves and follow · v0.77.0 (app/drawann/autodims.py, weldmark.py, bom.py, modelitems.py, drawview.py, app/views/cutout.py, build.py, hook.py, app/cmd/commands/drawdetail.py)
 
 **Edge names in assembly views.** Copies of one part share their edge ids, so an edge used to get its place in the list as a second name and a balloon could move to another copy when a part was added. The name now holds the component (`p7@C3`); the old name is kept as `former` so links in older files still resolve.
