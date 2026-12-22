@@ -27,9 +27,12 @@ def relevant(doc, tx) -> bool:
 def follow(doc, tx) -> None:
     if getattr(tx, "views_done", False) or not relevant(doc, tx):
         return
+    from app.drawann import autodims, bom, holetable
+
     d = doc.drawing
     views = ops.views_of(d)
     if not views:
+        bom.follow(doc)
         return
     tx.views_done = True
     cache = {}
@@ -56,11 +59,12 @@ def follow(doc, tx) -> None:
     if rebuilt:
         from app.dim import assoc
         from app.doc.kinds import drawannlink
-        from app.drawann import holetable
 
         assoc.follow(doc, rebuilt)
         drawannlink.follow(doc, tx)
         holetable.follow(doc, rebuilt)
+        autodims.follow(doc, rebuilt)
+    bom.follow(doc)
 
 
 commit_hooks.register(PRIORITY, follow)

@@ -6,6 +6,7 @@ LINK_FIELDS = {
     "datumsym": (("tip_link", "tip"),),
     "balloon": (("tip_link", "tip"),),
     "finishmark": (("tip_link", "position"),),
+    "weldmark": (("tip_link", "tip"),),
     "centermark": (("link", "center"), ("a_link", "a"), ("b_link", "b")),
 }
 

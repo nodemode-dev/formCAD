@@ -119,16 +119,97 @@ def feature_items(dm) -> list:
             vals = rebuild.evaluate(dm, registry.get(rec["type"]), rec.get("params"))
         except Exception:
             continue
-        if vals.get("end1") != "blind" or not vals.get("depth1"):
-            continue
         plane = Plane(sk["plane"])
         sign = -1.0 if vals.get("flip") else 1.0
-        depth = float(vals["depth1"])
-        a = list(plane.o)
-        b = [a[i] + plane.n[i] * depth * sign for i in range(3)]
-        out.append({"id": "%s.depth1" % rec["id"], "label": rec.get("label", rec["id"]), "kind": "linear", "value": depth, "a": a, "b": b, "sketch": sk["name"], "normal": plane.n, "source": "feature"})
+        start = float(vals.get("start_offset") or 0.0)
+
+        def span(name, lo, hi):
+            a = [plane.o[i] + plane.n[i] * lo for i in range(3)]
+            b = [plane.o[i] + plane.n[i] * hi for i in range(3)]
+            out.append({"id": "%s.%s" % (rec["id"], name), "label": rec.get("label", rec["id"]), "kind": "linear", "value": abs(hi - lo), "a": a, "b": b, "sketch": sk["name"], "normal": plane.n, "source": "feature"})
+
+        depth = float(vals.get("depth1") or 0.0)
+        if vals.get("end1") == "blind" and depth:
+            span("depth1", start, start + sign * depth)
+        elif vals.get("end1") == "mid" and depth:
+            span("depth1", start - depth / 2.0, start + depth / 2.0)
+        if start:
+            span("start_offset", 0.0, start)
+        if vals.get("two") and vals.get("end2") == "blind" and vals.get("depth2"):
+            span("depth2", start, start - sign * float(vals["depth2"]))
+    return out + round_items(dm)
+
+
+def round_items(dm) -> list:
+    """Hole sizes with their depths, and fillet radii."""
+    from app.param.units import mm_per_unit
+    from app.part import features_shapes, rebuild, registry, threads
+
+    out = []
+    mm = mm_per_unit(dm)
+    recs = dm.tables["features"]
+    known = {r["id"]: r for r in recs.values()}
+    rb = threads.Reader(dm)
+    for rec in list(recs.values()):
+        if rec.get("suppressed") or rec.get("type") not in ("hole", "fillet"):
+            continue
+        label = rec.get("label", rec["id"])
+        try:
+            ft = registry.get(rec["type"])
+            vals = rebuild.evaluate(dm, ft, rec.get("params"))
+            if rec["type"] == "fillet":
+                if vals.get("radius"):
+                    out.append({"id": "%s.radius" % rec["id"], "label": label, "kind": "arc", "value": float(vals["radius"]), "radius": float(vals["radius"]), "sketch": rec["id"], "source": "feature"})
+                continue
+            step = threads.Flat(rb, rec, ft, vals, None)
+            prof = threads.sketch_profile(rb, known[(step.refs("sketch") or [{}])[0].get("id")])
+            step.profile = lambda _slot, made=prof: made
+            params = features_shapes.hole_plan(step)["params"]
+        except (registry.PartError, ValueError, KeyError, TypeError):
+            continue
+        spec = params.get("spec")
+        if not spec:
+            continue
+        at = [float(c) / mm for c in params["positions"][0]]
+        n = [float(c) for c in params["normal"]]
+        for name in ("diameter", "cbore_diameter", "csk_diameter"):
+            size = spec.get("tap_drill") if name == "diameter" and spec["kind"] == "tapped" else spec.get(name)
+            if size:
+                out.append({"id": "%s.%s" % (rec["id"], name), "label": label, "kind": "diameter", "value": size / mm, "center": at, "radius": size / mm / 2.0, "normal": n, "sketch": rec["id"], "source": "feature"})
+        for name in ("depth", "cbore_depth"):
+            if spec.get(name):
+                deep = float(spec[name]) / mm
+                out.append({"id": "%s.%s" % (rec["id"], name), "label": label, "kind": "linear", "value": deep, "a": at, "b": [at[i] - n[i] * deep for i in range(3)], "sketch": rec["id"], "normal": n, "source": "feature"})
     return out
 
 
+def level_link(d, view, p, axis, tol):
+    """A corner of the view that lies level with p along the measured axis, the nearest one."""
+    from app.drawann import viewsrc
+
+    best = None
+    for ed in viewsrc.edges(d, view):
+        if ed["type"] != "line":
+            continue
+        for q, t in zip(ed["p"], ("start", "end")):
+            if abs(q[axis] - p[axis]) <= tol:
+                gap = (0 if ed.get("style") in ("visible", "silhouette") else 1, abs(q[1 - axis] - p[1 - axis]))
+                if best is None or gap < best[0]:
+                    best = (gap, {"e": ed["id"], "t": t})
+    return best[1] if best else None
+
+
 def items(dm) -> list:
-    return sketch_items(dm) + feature_items(dm)
+    """The driving dimensions, placed in the model in millimetres."""
+    from app.param.units import mm_per_unit
+
+    out = sketch_items(dm) + feature_items(dm)
+    mm = mm_per_unit(dm)
+    if abs(mm - 1.0) > 1e-12:
+        for it in out:
+            for key in ("a", "b", "center"):
+                if key in it:
+                    it[key] = [c * mm for c in it[key]]
+            if "radius" in it:
+                it["radius"] *= mm
+    return out

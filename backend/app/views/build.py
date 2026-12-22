@@ -2,7 +2,7 @@ import time
 
 from app.doc import layouts
 from app.solid import work
-from app.views import model, sources
+from app.views import cutout, model, sources
 from app.views.model import ViewError
 
 LONG = work.LONG
@@ -72,7 +72,10 @@ def compute(doc, view, first: bool = False) -> tuple:
         return items, flatview.compute(doc, view, items)
     t0 = time.perf_counter()
     try:
-        res = work.kcall("view_build", worker_params(view, items, first), LONG)
+        params = worker_params(view, items, first)
+        res = work.kcall("view_build", params, LONG)
+        if cutout.of(view):
+            res = cutout.apply(params, res, cutout.of(view))
     except work.SolidError as err:
         raise ViewError(str(err))
     res["stats"]["round_trip_ms"] = (time.perf_counter() - t0) * 1000.0

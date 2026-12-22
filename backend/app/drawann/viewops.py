@@ -21,7 +21,7 @@ def view_box(d, view):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
-def centermarks(d, view, st, arcs=False):
+def centermarks(d, view, st, arcs=False, axes=None):
     out = []
     seen = set()
     edges = viewsrc.edges(d, view)
@@ -33,15 +33,17 @@ def centermarks(d, view, st, arcs=False):
                 sweep = (float(ed["a1"]) - float(ed["a0"])) % (2 * math.pi)
                 if sweep < math.pi - 1e-9:
                     continue
-            key = (round(ed["c"][0], 6), round(ed["c"][1], 6), round(float(ed["r"]), 6))
+            key = (round(ed["c"][0], 6), round(ed["c"][1], 6))
             if key in seen:
                 continue
             seen.add(key)
+            ed = max((q for q in edges if q["type"] == ed["type"] and q.get("style", "visible") in ("visible", "silhouette", "sharp") and abs(q["c"][0] - ed["c"][0]) < 1e-6 and abs(q["c"][1] - ed["c"][1]) < 1e-6), key=lambda q: float(q["r"]))
             e = CenterMark(center=[float(ed["c"][0]), float(ed["c"][1]), 0.0], radius=float(ed["r"]), mode="circle", link={"h": view.handle, "e": ed["id"], "t": "center"}, view=view.handle, edge=ed["id"])
             out.append(e)
-    axes = []
     prov = viewsrc.provider_for(view)
-    if hasattr(prov, "axes"):
+    if axes is not None:
+        pass
+    elif hasattr(prov, "axes"):
         axes = list(prov.axes(d, view))
     else:
         axes = silhouette_axes(edges)
@@ -64,7 +66,7 @@ def silhouette_axes(edges):
             continue
         u = (d1[0] / L1, d1[1] / L1)
         for j in range(i + 1, len(sil)):
-            if j in used:
+            if j in used or sil[j].get("face") != e1.get("face"):
                 continue
             a2, b2 = sil[j]["p"]
             L2 = math.hypot(b2[0] - a2[0], b2[1] - a2[1])
@@ -162,7 +164,7 @@ def perimeter_point(rect, s):
     return x0, y1 - s
 
 
-def anchor_for(d, view, key, centre):
+def anchor_for(d, view, key, centre, near=False):
     best = None
     for ed in viewsrc.edges(d, view):
         if ed.get("component", "") not in ([key] if isinstance(key, str) else key) or ed.get("style", "visible") not in ("visible", "silhouette", "sharp"):
@@ -177,7 +179,7 @@ def anchor_for(d, view, key, centre):
             m = (c[0] + r * math.cos(ang), c[1] + r * math.sin(ang))
             link = {"h": view.handle, "e": ed["id"], "t": "ang", "a": ang}
         dist = math.hypot(m[0] - centre[0], m[1] - centre[1])
-        if best is None or dist > best[0] + 1e-9:
+        if best is None or (dist < best[0] - 1e-9 if near else dist > best[0] + 1e-9):
             best = (dist, m, link)
     return best
 

@@ -555,7 +555,7 @@ class Reader:
                 setattr(snap, k, copy.deepcopy(getattr(ent, k)))
             snap.xdata = ent.xdata
             self.restored[snap.handle] = snap
-            if ent.kind == "insert" and kind in ("table", "assoc_array", "gdtframe", "datumsym", "balloon", "finishmark", "centermark"):
+            if ent.kind == "insert" and kind in ("table", "assoc_array", "gdtframe", "datumsym", "balloon", "finishmark", "centermark", "weldmark"):
                 self.drop_blocks.add(getattr(ent, "block", ""))
             if kind == "dimension":
                 drawn = getattr(ent, "block", "")

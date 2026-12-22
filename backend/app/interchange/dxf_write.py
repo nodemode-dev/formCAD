@@ -1177,7 +1177,7 @@ class Writer:
                 continue
         return self.new(lay, "INSERT", {"name": name, "insert": (0.0, 0.0, 0.0)}, e)
 
-    w_gdtframe = w_datumsym = w_balloon = w_finishmark = w_centermark = w_drawann
+    w_gdtframe = w_datumsym = w_balloon = w_finishmark = w_centermark = w_weldmark = w_drawann
 
     def w_drawview(self, e, lay):
         from app.views import export

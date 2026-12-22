@@ -128,6 +128,33 @@ class FinishMark(Annotation):
 
 @entity_kind
 @dataclass
+class WeldMark(Annotation):
+    kind: ClassVar[str] = "weldmark"
+    POINTS: ClassVar[tuple] = ("position", "tip")
+    position: list = field(default_factory=_z)
+    tip: Any = None
+    tip_link: dict = field(default_factory=dict)
+    arrow_side: dict = field(default_factory=dict)
+    other_side: dict = field(default_factory=dict)
+    all_around: bool = False
+    field_weld: bool = False
+    dashed: bool = False
+    tail: str = ""
+    height: float = 0.0
+
+    def apply_transform(self, xf) -> None:
+        self.position = xf.pt(self.position)
+        if self.tip:
+            self.tip = xf.pt(self.tip)
+        _size_xf(self, xf, ("height",))
+        self.tip_link = {}
+
+    def valid(self):
+        return super().valid() and bool(self.arrow_side or self.other_side)
+
+
+@entity_kind
+@dataclass
 class CenterMark(Annotation):
     kind: ClassVar[str] = "centermark"
     POINTS: ClassVar[tuple] = ("center", "a", "b")

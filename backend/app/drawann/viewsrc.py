@@ -51,10 +51,13 @@ def edges(d, view) -> list:
 
 
 def edge(d, view, key):
+    former = None
     for ed in edges(d, view):
         if ed["id"] == key:
             return ed
-    return None
+        if former is None and ed.get("former") == key:
+            former = ed
+    return former
 
 
 def edge_point(ed, link):

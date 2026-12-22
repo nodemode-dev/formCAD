@@ -15,7 +15,7 @@ BUILDER_MODULES = (acis_d, scene_objs_d, insert, shapes, extra_d2, curves3d, arr
 STEP = 1024
 _encode = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
 _states = weakref.WeakKeyDictionary()
-TEXT_KINDS = ("text", "mtext", "insert", "dimension", "attdef", "gdtframe", "datumsym", "balloon", "finishmark")
+TEXT_KINDS = ("text", "mtext", "insert", "dimension", "attdef", "gdtframe", "datumsym", "balloon", "finishmark", "weldmark")
 
 
 class Entry:

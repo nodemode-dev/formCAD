@@ -10,6 +10,16 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **Hole tables.** Cones become countersinks, or a tapered hole when nothing else is there; the point of a drill has only one ring and is left out. Threads are read from the features of the part file (`part/threads.py`), so they are known after a restart and inside an assembly. In an assembly only the hole nearest the viewer counts where several lie over each other.
 
+## Drawings that annotate themselves and follow · v0.77.0 (app/drawann/autodims.py, weldmark.py, bom.py, modelitems.py, drawview.py, app/views/cutout.py, build.py, hook.py, app/cmd/commands/drawdetail.py)
+
+**Edge names in assembly views.** Copies of one part share their edge ids, so an edge used to get its place in the list as a second name and a balloon could move to another copy when a part was added. The name now holds the component (`p7@C3`); the old name is kept as `former` so links in older files still resolve.
+
+**Broken-out section.** The kernel is asked twice: once for the model with a prism taken out of its front, once for a plain section at that depth clipped to the outline, whose faces are hatched. The clip in the kernel works only in the plane through the view's origin, so the second call moves the origin to the floor of the cut. Edges of the cut model have no lasting ids; those that lie where an edge of the whole model lies take over its id.
+
+**Callouts, sets, centre lines.** A callout is a diameter dimension with its own text, so it follows like any dimension; `follow` writes the text again. Centre lines come from the full round faces of the bodies, because the outline that falls on a face's seam is not drawn as an outline.
+
+**Parts lists and balloons** are compared with the assembly after each change and written only when they differ. A balloon whose part went away moves to another copy of the same part.
+
 ## Assemblies of hundreds of parts · v0.77.0 (app/mates/structure.py, net.py, ops.py, boxtree.py, clash.py, interf.py, blocking.py, explode.py)
 
 **Degrees of freedom.** The old analysis ran one rank test over all rows for every mate: 120 s for 200 parts and 405 mates. `structure.analyse` uses two facts. A dependency between relative constraints is a set of forces in balance, so it never crosses a body that alone joins two parts of the mate graph; ranks are counted per biconnected block, and a block whose parts did not move is remembered (`_blocks`, `_rows`, keyed by the numbers themselves). The free motions come from eliminating one body at a time, least connected first (`nullspace`), which also gives the count that must agree: when the two differ (mates not satisfied, so a row is no longer a pure force) the ranks are counted again per island, and small assemblies fall back to the old way (`analyse_whole`). Mates that remember a world direction (`ABSOLUTE`) are tied to the ground in the graph.

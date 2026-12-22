@@ -217,7 +217,13 @@ def centermarks_exec(ctx, args):
     if args.get("replace", True):
         for e in [x for x in ctx.d.entities(ctx.doc.current_space) if x.kind == "centermark" and x.view == view.handle]:
             ctx.d.erase_entity(e.handle)
-    made = [ctx.add(e) for e in viewops.centermarks(ctx.d, view, st, bool(args.get("arcs")))]
+    from app.drawann import autodims
+
+    arcs = bool(args.get("arcs"))
+    made = []
+    for e in viewops.centermarks(ctx.d, view, st, arcs, autodims.axes(ctx.doc, view)):
+        e.extra = {autodims.AUTO: {"arcs": arcs}}
+        made.append(ctx.add(e))
     return {"created": made}
 
 
@@ -368,34 +374,9 @@ def bom_rows(ctx, source):
 
 
 def fill_bom(ctx, t, rows, columns, title):
-    from app.doc import tableops as O
     from app.drawann import bom
 
-    st = settings.get(ctx.d)
-    th = st["bom_text_height"]
-    body = bom.cells(rows, columns)
-    t.col_widths = bom.widths(rows, columns, th)
-    t.text_height = th
-    need = len(body) + int(t.title) + int(t.header)
-    while len(t.cells) < need:
-        t.cells.append([O.new_cell_blank() if hasattr(O, "new_cell_blank") else dict(t.cells[0][0], text="", formula="", span=[1, 1]) for _ in columns])
-        t.row_heights.append(st["bom_row_height"])
-        t.row_styles.append("")
-    del t.cells[need:], t.row_heights[need:], t.row_styles[need:]
-    r0 = 0
-    if t.title:
-        O.set_cell(ctx.d, t, 0, 0, title)
-        r0 = 1
-    if t.header:
-        for c, name in enumerate(columns):
-            O.set_cell(ctx.d, t, r0, c, settings.COLUMN_TITLES[name], "text")
-        r0 += 1
-    for r, row in enumerate(body):
-        for c, v in enumerate(row):
-            O.set_cell(ctx.d, t, r0 + r, c, v, "text")
-    for r in range(len(t.row_heights)):
-        t.row_heights[r] = max(t.row_heights[r], st["bom_row_height"])
-    O.ensure_heights(ctx.d, t)
+    bom.fill(ctx.d, t, rows, columns, title)
 
 
 def pick_columns(ctx, args):
@@ -770,8 +751,17 @@ def viewdim_exec(ctx, args):
             e = DS.new_dimension(ctx, "radius", def_point=[c[0], c[1], 0.0], p15=P, text_point=loc, text_moved=True)
             hints = {"def_point": {"h": view.handle, "e": eid, "t": "center"}, "p15": {"h": view.handle, "e": eid, "t": "ang", "a": ang}}
         DS.apply_state(e, st)
+    elif kind == "ordinate":
+        la, a = end_of(ctx, view, args.get("a"))
+        lb, b = end_of(ctx, view, args.get("b"))
+        e = DS.new_dimension(ctx, "ordinate", def_point=[a[0], a[1], 0.0], p13=[b[0], b[1], 0.0], p14=loc)
+        e.marks["ordinate"] = "y" if str(args.get("axis", "x")).lower() == "y" else "x"
+        DS.apply_state(e, st)
+        hints = {k: v for k, v in (("def_point", la), ("p13", lb)) if v}
     else:
-        raise CommandError("The kind is linear, aligned, radius or diameter.")
+        raise CommandError("The kind is linear, aligned, radius, diameter or ordinate.")
+    e.marks.update(args.get("marks") or {})
+    e.overrides.update(args.get("overrides") or {})
     if args.get("model_item"):
         e.marks["model_item"] = str(args["model_item"])
     k = viewsrc.provider_for(view).scale(ctx.d, view) if hasattr(viewsrc.provider_for(view), "scale") else 1.0
@@ -850,6 +840,9 @@ def modelitems_exec(ctx, args):
                     horiz = abs(tip[0] - pa[0]) >= abs(tip[1] - pa[1])
                     if abs(pb[0] - pa[0] if horiz else pb[1] - pa[1]) < 1e-6:
                         continue
+                if it["source"] == "feature":
+                    la = la if "e" in la else (MI.level_link(d, v, pa, 0 if horiz else 1, tol) or la)
+                    lb = lb if "e" in lb else (MI.level_link(d, v, pb, 0 if horiz else 1, tol) or lb)
                 k = stack.get((v.handle, horiz, my > cy if horiz else mx > cx), 0)
                 stack[(v.handle, horiz, my > cy if horiz else mx > cx)] = k + 1
                 if horiz:
@@ -859,6 +852,17 @@ def modelitems_exec(ctx, args):
                     sign = 1.0 if mx >= cx else -1.0
                     loc = [(box[2] if sign > 0 else box[0]) + sign * (off + 8.0 * k), my]
                 r = viewdim_exec(ctx, {"view": v.handle, "kind": "linear", "a": la, "b": lb, "location": loc, "orientation": "h" if horiz else "v", "model_item": key})
+                seen_items[key] = True
+                placed.append({"item": it["id"], "label": it["label"], "view": v.handle, "dimension": r["created"], "measurement": r["measurement"]})
+            elif it["kind"] == "arc":
+                r_paper = prov.scale(d, v) * it["radius"]
+                ed = next((e2 for e2 in viewsrc.edges(d, v) if e2["type"] == "arc" and e2.get("style") in ("visible", "silhouette") and abs(e2["r"] - r_paper) <= 1e-3 * r_paper), None)
+                if ed is None:
+                    continue
+                mid = viewsrc.edge_point(ed, {"t": "mid"})
+                out = [(mid[i] - ed["c"][i]) / ed["r"] for i in range(2)]
+                loc = [ed["c"][i] + out[i] * (ed["r"] + off) for i in range(2)]
+                r = viewdim_exec(ctx, {"view": v.handle, "kind": "radius", "edge": ed["id"], "location": loc, "model_item": key})
                 seen_items[key] = True
                 placed.append({"item": it["id"], "label": it["label"], "view": v.handle, "dimension": r["created"], "measurement": r["measurement"]})
             else:

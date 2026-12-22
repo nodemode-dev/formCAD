@@ -291,5 +291,9 @@ def center_mark(e, st):
 
 def build(e, st=None, d=None):
     st = st or (settings.get(d) if d is not None else dict(settings.DEFAULTS))
+    if e.kind == "weldmark":
+        from app.drawann import weldmark
+
+        return weldmark.draw(e, st)
     fn = {"gdtframe": gdt_frame, "datumsym": datum_symbol, "balloon": balloon, "finishmark": finish_mark, "centermark": center_mark}[e.kind]
     return fn(e, st)
