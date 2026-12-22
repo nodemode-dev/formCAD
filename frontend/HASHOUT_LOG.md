@@ -64,6 +64,17 @@ Nothing is sent and no frame is asked for while nobody else is there (`live.comp
 The build writes `sw.js` with the list of every file and its hash; the list's hash is the cache's name. The service worker is registered after the engine is ready, so the first start does not compete with it. A new version copies unchanged files from the old cache, checks what it loads against the hash, and waits; the page offers it, saves, and reloads only when the user says so. Old caches go when the new one takes over.
 
 A Web Lock makes sure one tab owns the storage: IndexedDB would keep whichever tab wrote last. A second tab says so and starts by itself when the first closes. After a start the drawings autosaved in the last visit are opened again without a question, because closing a tab is not a decision to lose them.
+## A plan set from PDF to bid with the mouse · v0.78.0 (p16/review-zoom.ts, review-over.ts, review-handles.ts, review-tools.ts, review-search.ts, takeoff-sets.ts, takeoff-money.ts, takeoff-revision.ts, takeoff-panel.ts, review-panel.ts, review-view.ts, store.ts, kit.ts, styles/p16.css, styles/tokens.css, p14b/kit.ts)
+
+The sheet had one size, so a pixel was 0.3 mm of paper and accuracy ended there. `PageZoom` moves and scales the frame; the picture is asked for again at 160, 220 or 300 dpi once the zoom rests and is swapped after it is decoded. `--rv-px` holds the width of a screen pixel in sheet millimetres, so handles, snap marks and lit places keep their size on screen.
+
+Clicks of the measuring tools snap to ends, crossings and lines of the drawing. The engine finds the point, because the lines live there. A click is drawn at once and moved when the answer comes; `finish` waits for the last answer. The draft and the snap mark take no pointer events: they are redrawn between the two halves of a double-click, and a double-click whose target has gone never arrives.
+
+With no tool on, a click selects a markup or a measurement and gives it handles; a small dot in the middle of an edge makes a new corner, a double-click removes one. Callouts and hyperlinks still open on a click, so they are selected from the Markup list.
+
+Finds of a symbol, search hits, changed places and the two-point picker are drawn from fields of the store (`rfinds`, `rlit`, `rpair`), never sent as markups. Colours of items follow the order of their names over eight tokens, so the legend, the list and the sheet agree.
+
+Driven in Chromium: add a PDF set, number it, measure an area, a length and a counted symbol, cut a hole, draw a scale region, check the scale, price, bid, add the new issue, compare, carry over, search. The snapped area and length were exact (99.28 m2 and 16.85 m).
 
 ## The refused tab waits its turn · v0.70.0 (io/window-key.ts, ui/file-dialogs.ts, ui/output/dwg-prefs.ts)
 

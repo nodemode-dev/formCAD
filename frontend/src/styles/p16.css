@@ -167,9 +167,9 @@
 .bim-slot { display: grid; align-content: center; height: var(--ctl-md); }
 .bim-slot > .is-gone { display: none; }
 .bim-found, .bim-clashes { height: 108px; }
-.cv-stage > .bim-page { position: absolute; inset: var(--ctl-lg) 0 0 0; display: grid; place-items: center; background: var(--surface-2); z-index: var(--z-raised); }
+.cv-stage > .bim-page { position: absolute; inset: var(--ctl-lg) 0 0 0; display: block; overflow: hidden; background: var(--surface-2); z-index: var(--z-raised); }
 .cv-stage > .bim-page.is-off { display: none; }
-.bim-page-frame { position: relative; background: var(--canvas-paper); box-shadow: var(--shadow-sm); }
+.bim-page-frame { --rv-px: 0.3; position: absolute; background: var(--canvas-paper); box-shadow: var(--shadow-sm); }
 .bim-page-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .bim-page-img.is-off { visibility: hidden; }
 .bim-page-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
@@ -199,15 +199,55 @@
 .steel-nc .nc-face, .steel-nc .nc-sign, .steel-nc .nc-title { fill: var(--text-secondary); font-size: 16px; font-family: inherit; }
 .rv-areafill { fill: var(--rv-ink); fill-opacity: 0.12; }
 .rv-mark.is-done { opacity: 0.45; }
-.rv-take { fill: none; stroke: var(--bim-select); stroke-width: 0.8; }
-.rv-take-fill { fill: var(--bim-select); fill-opacity: 0.18; }
-.rv-take-dot { fill: var(--bim-select); }
+.rv-item { --rv-ink: var(--take-1); }
+.rv-take { fill: none; stroke: var(--rv-ink); stroke-width: 0.8; }
+.rv-take-fill { fill: var(--rv-ink); fill-opacity: 0.18; }
+.rv-take-dot { fill: var(--rv-ink); fill-opacity: 0.8; }
+.rv-hit { fill: none; stroke: transparent; stroke-width: 3; }
+.rv-item.is-check .rv-take { stroke: var(--bim-clash); stroke-dasharray: 2.4 1.2; }
+.rv-item.is-old { opacity: 0.4; }
+.bim-page-svg.is-idle { cursor: grab; }
+.bim-page-svg.is-idle .rv-item, .bim-page-svg.is-idle .rv-mark, .bim-page-svg.is-idle .rv-find { cursor: pointer; }
+.rv-region { fill: none; stroke: var(--bim-paper-ink); stroke-width: 0.35; stroke-dasharray: 3 1.5; }
+.rv-lit { stroke-width: calc(var(--rv-px) * 2px); pointer-events: none; }
+.rv-lit.is-added { fill: var(--bim-added); fill-opacity: 0.14; stroke: var(--bim-added); }
+.rv-lit.is-removed { fill: var(--bim-clash); fill-opacity: 0.12; stroke: var(--bim-clash); }
+.rv-lit.is-hit { fill: var(--bim-changed); fill-opacity: 0.35; stroke: var(--bim-changed); }
+.rv-find { fill: var(--bim-added); fill-opacity: 0.18; stroke: var(--bim-added); stroke-width: calc(var(--rv-px) * 2px); }
+.rv-find.is-unsure { stroke: var(--bim-changed); fill: var(--bim-changed); }
+.rv-find.is-left { fill-opacity: 0.04; stroke: var(--bim-clash); stroke-dasharray: 1.4 1; }
+.rv-find.is-left.is-unsure { stroke: var(--bim-changed); }
+.rv-pairdot { fill: none; stroke: var(--bim-clash); stroke-width: 0.6; }
+.rv-snapmark { fill: none; stroke: var(--bim-select); stroke-width: calc(var(--rv-px) * 2px); pointer-events: none; }
+.rv-handle { fill: var(--canvas-paper); stroke: var(--bim-paper-ink); stroke-width: calc(var(--rv-px) * 1.4px); cursor: move; }
+.rv-handle.is-mid { fill: var(--take-1); fill-opacity: 0.55; stroke: none; cursor: copy; }
+.rv-zoom { position: absolute; right: var(--space-3); top: var(--space-3); display: grid; gap: var(--space-1); z-index: var(--z-local-2); }
+.rv-zoom .bim-mini { width: var(--ctl-md); height: var(--ctl-md); display: grid; place-items: center; background: var(--surface-1); }
+.rv-zoom svg { width: 16px; height: 16px; }
+.rv-legend { position: absolute; left: var(--space-3); top: var(--space-3); max-width: 280px; padding: var(--space-2); border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-primary); font-size: var(--fs-11); pointer-events: none; z-index: var(--z-local-2); }
+.rv-legend.is-off { display: none; }
+.rv-legend-row { display: grid; grid-template-columns: 10px 1fr auto; gap: var(--space-2); align-items: center; height: 18px; }
+.rv-legend-row i { width: 10px; height: 10px; border-radius: 2px; background: var(--rv-ink); }
+.rv-legend-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-legend-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.take-swatch { display: inline-block; width: 10px; height: 10px; margin-right: var(--space-1); border-radius: 2px; background: var(--rv-ink); }
+.bim-table tr.is-old td { color: var(--text-secondary); text-decoration: line-through; }
+.bim-table tr.is-flag td:first-child { color: var(--bim-clash); }
+.bim-table tr.is-on td { background: var(--accent-soft); }
+.take-formulas { height: 120px; }
+.take-formulas .bim-cell { width: 100%; min-width: 58px; }
+.take-formulas td { padding: 0 2px; }
+.rv-hits { height: 132px; }
+.take-num { text-align: right; font-variant-numeric: tabular-nums; }
 .rv-pin-dot { fill: var(--bim-clash); }
 .rv-voice { cursor: pointer; }
 .rv-voice circle { fill: var(--bim-added); }
 .rv-play { fill: var(--canvas-paper); }
 .rv-draft-line { fill: none; stroke: var(--bim-select); stroke-width: 0.5; stroke-dasharray: 1.5 1; }
 .rv-draft-dot { fill: var(--bim-select); }
+.rv-draft, .rv-snap { pointer-events: none; }
+.bim-page-svg:not(.is-idle) :is(.rv-marks, .rv-over) { pointer-events: none; }
+.bim-note.is-long { height: auto; white-space: normal; }
 .bim-range { width: 100%; accent-color: var(--accent-color); }
 .bim-toolrow { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bim-rsets { height: 84px; }

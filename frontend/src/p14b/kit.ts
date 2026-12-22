@@ -10,7 +10,7 @@ export { button, buttons, checkCtl, numberCtl, selectCtl, readout } from '../u8/
 export { fillSelect } from '../p12/kit';
 
 const FOLD_KEY = 'formCAD.p14b.folds';
-const OPEN_FIRST = new Set(['Sheets', 'Place', 'Selected part', 'ERC', 'Board', 'Layers and tools', 'Selected item', 'Rules and DRC', 'Autorouter', 'Fabrication files', 'Enclosure link', 'Netlist and BOM']);
+const OPEN_FIRST = new Set(['Plan set', 'Sheets','Place', 'Selected part', 'ERC', 'Board', 'Layers and tools', 'Selected item', 'Rules and DRC', 'Autorouter', 'Fabrication files', 'Enclosure link', 'Netlist and BOM']);
 
 function folds(): Record<string, boolean> {
   try { const v: unknown = JSON.parse(stored(FOLD_KEY) ?? '{}'); return v && typeof v === 'object' ? v as Record<string, boolean> : {}; } catch { return {}; }

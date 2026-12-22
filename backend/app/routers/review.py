@@ -18,6 +18,7 @@ from app.review import plansets as PS
 from app.review import registration as RG
 from app.review import revisions as RV
 from app.review import sheettext as ST
+from app.review import snapping as SN
 from app.review import store as S
 from app.review import symbols as SY
 from app.review import takeoff as T
@@ -153,6 +154,14 @@ def read(doc_id: str, fn):
             _fail(err)
 
 
+def _page_path(doc_id: str, sid: str, n: int) -> str:
+    def run(R, d):
+        S.page_of(R, sid, n)
+        return S.get_set(R, sid)["path"]
+
+    return read(doc_id, run)
+
+
 def calc(doc_id: str, fn):
     R = read(doc_id, lambda R, d: R)
     try:
@@ -267,11 +276,36 @@ def drop_scale_region(doc_id: str, sid: str, n: int, i: int) -> dict:
 
 @router.get("/docs/{doc_id}/review/sets/{sid}/pages/{n}/text")
 def page_words(doc_id: str, sid: str, n: int) -> dict:
-    path = read(doc_id, lambda R, d: (S.page_of(R, sid, n), S.get_set(R, sid)["path"])[1])
+    path = _page_path(doc_id, sid, n)
     try:
         return {"lines": ST.lines(path, n), "text": ST.nature(path, n)}
     except P.PageError as err:
         raise HTTPException(400, str(err))
+
+
+@router.get("/docs/{doc_id}/review/sets/{sid}/pages/{n}/snap")
+def page_snap(doc_id: str, sid: str, n: int, x: float, y: float, r: float = 2.0) -> dict:
+    path = _page_path(doc_id, sid, n)
+    if not all(math.isfinite(v) for v in (x, y, r)) or not 0.01 <= r <= 50.0:
+        raise HTTPException(400, "r is 0.01 to 50 sheet millimetres.")
+    try:
+        return {"snap": SN.nearest(path, n, x, y, r)}
+    except P.PageError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.get("/docs/{doc_id}/review/marks/{mid}/image")
+def mark_image(doc_id: str, mid: str) -> Response:
+    from app.doc import underlays
+
+    m = read(doc_id, lambda R, d: next((x for x in R["marks"] if x["id"] == mid and x["kind"] == "image"), None))
+    if m is None or not os.path.isfile(m.get("image") or ""):
+        raise HTTPException(404, "The picture of that markup was not found.")
+    kind = underlays.kind_of(m["image"])
+    if kind not in ("png", "jpeg"):
+        raise HTTPException(400, "A picture is a PNG or JPEG file.")
+    with open(m["image"], "rb") as fh:
+        return Response(fh.read(), media_type="image/" + kind, headers={"Cache-Control": "no-store"})
 
 
 @router.delete("/docs/{doc_id}/review/binders/{bid}")

@@ -1,23 +1,23 @@
-import { buffer, docUrl } from '../u8/net';
+import { buffer, docUrl, req } from '../u8/net';
 import { el, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { ICONS } from '../ui/icons';
 import { toast } from '../ui/toast';
+import { Handles } from './review-handles';
+import { Legend, overNodes, svg, takeColour } from './review-over';
+import { PageZoom } from './review-zoom';
 import { bim, type Json } from './store';
 
-const NS = 'http://www.w3.org/2000/svg';
-const TWO = new Set(['calibrate', 'symbol', 'mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
+const SNAPS = new Set(['calibrate', 'length', 'area', 'hole', 'verify', 'pair', 'region', 'mark:dimension', 'mark:area', 'mark:line', 'mark:polyline', 'mark:polygon']);
+const TWO = new Set(['calibrate', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
 const ONE = new Set(['mark:text', 'mark:stamp', 'punch', 'voice']);
 const DONE = new Set(['Completed', 'Cancelled', 'Rejected']);
 const COLOUR: Record<string, string> = { red: 'var(--bim-clash)', green: 'var(--bim-added)', amber: 'var(--bim-changed)', blue: 'var(--bim-select)' };
 
 export const ropts = { text: '', stamp: 'Approved', colour: 'red', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, all: true, link: 0, punch: '', assignee: '', url: '', image: '', priority: 'Normal',
+  snap: true, turned: true, sizes: false, depth: 0, slope: 0, assembly: '', recipe: null as null | Json[], known: 1000, region: 50, regionName: '',
+  checked: null as null | ((lines: string[], bad: boolean) => void), found: null as null | (() => void),
   voice: null as null | { data: string; mime: string; seconds: number } };
-
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
-  const n = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-  return n;
-}
 
 function cloud(x0: number, y0: number, x1: number, y1: number, r: number): string {
   const pts: string[] = [];
@@ -49,16 +49,41 @@ class ReviewView {
   private hover: number[] | null = null;
   private inking = false;
   private audio: HTMLAudioElement | null = null;
+  private over!: SVGGElement;
+  private hint!: SVGGElement;
+  private handles!: Handles;
+  private readonly legend = new Legend();
+  private snapAt = 0;
+  private snapSeq = 0;
+  private busy = false;
+  private pending: Promise<void> = Promise.resolve();
+  private ending = false;
+  private pages = '';
+  private pictures = new Map<string, string>();
+  zoom!: PageZoom;
 
   mount(stage: HTMLElement): void {
-    this.box = el('<div class="bim-page is-off" aria-label="Sheet review"><div class="bim-page-frame"><img class="bim-page-img" alt=""><svg class="bim-page-svg" xmlns="http://www.w3.org/2000/svg"><g class="rv-marks"></g><g class="rv-draft"></g></svg></div><span class="bim-sheet-note"></span></div>');
+    this.box = el('<div class="bim-page is-off" aria-label="Sheet review"><div class="bim-page-frame"><img class="bim-page-img" alt=""><svg class="bim-page-svg" xmlns="http://www.w3.org/2000/svg"><g class="rv-marks"></g><g class="rv-over"></g><g class="rv-draft"></g><g class="rv-snap"></g></svg></div>' +
+      '<div class="rv-zoom"><button class="bim-mini" type="button" data-z="in"></button><button class="bim-mini" type="button" data-z="out"></button><button class="bim-mini" type="button" data-z="fit"></button></div><span class="bim-sheet-note"></span></div>');
     this.frame = this.box.querySelector('.bim-page-frame') as HTMLElement;
     this.img = this.box.querySelector('img') as HTMLImageElement;
     this.svgEl = this.box.querySelector('svg') as SVGSVGElement;
     this.marks = this.svgEl.querySelector('.rv-marks') as SVGGElement;
     this.draft = this.svgEl.querySelector('.rv-draft') as SVGGElement;
     this.note = this.box.querySelector('.bim-sheet-note') as HTMLElement;
+    this.over = this.svgEl.querySelector('.rv-over') as SVGGElement;
+    this.hint = this.svgEl.querySelector('.rv-snap') as SVGGElement;
+    this.box.appendChild(this.legend.el);
+    this.handles = new Handles(this.svgEl, (e) => this.at(e), (p) => this.snapped(p, true));
     stage.appendChild(this.box);
+    this.zoom = new PageZoom(this.box, this.frame, () => this.size, () => !bim.rtool, () => { this.handles.paint(this.zoom.pixel()); void this.sharpen(); });
+    for (const [z, icon, label] of [['in', 'zoomIn', 'Zoom in'], ['out', 'zoomOut', 'Zoom out'], ['fit', 'fitView', 'Fit the sheet']] as const) {
+      const b = this.box.querySelector(`[data-z="${z}"]`) as HTMLButtonElement;
+      b.innerHTML = ICONS[icon];
+      b.title = t(label);
+      b.setAttribute('aria-label', t(label));
+      b.addEventListener('click', () => { if (z === 'fit') this.zoom.fit(); else this.zoom.by(z === 'in' ? 1.5 : 1 / 1.5); });
+    }
     new ResizeObserver(() => this.fit()).observe(this.box);
     this.svgEl.addEventListener('click', (e) => this.click(e));
     this.svgEl.addEventListener('dblclick', (e) => { e.preventDefault(); void this.finish(); });
@@ -66,8 +91,12 @@ class ReviewView {
       if (this.inking) {
         const p = this.at(e), last = bim.rdraft[bim.rdraft.length - 1];
         if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8) { bim.rdraft = [...bim.rdraft, p]; this.paintDraft(); }
-      } else if (bim.rtool && bim.rdraft.length) { this.hover = this.at(e); this.paintDraft(); }
+      } else if (bim.rtool) {
+        if (bim.rdraft.length) { this.hover = this.at(e); this.paintDraft(); }
+        this.hintSnap(this.at(e));
+      }
     });
+    this.svgEl.addEventListener('pointerleave', () => this.showSnap(null));
     this.svgEl.addEventListener('pointerdown', (e) => {
       if (bim.rtool !== 'mark:ink' || bim.rcompare || e.button !== 0) return;
       this.inking = true;
@@ -76,8 +105,16 @@ class ReviewView {
     });
     this.svgEl.addEventListener('pointerup', () => { if (this.inking) { this.inking = false; void this.finish(); } });
     document.addEventListener('keydown', (e) => {
-      if (this.box.classList.contains('is-off') || !bim.rtool) return;
-      if (e.key === 'Escape') { bim.setTool(''); e.preventDefault(); }
+      if (this.box.classList.contains('is-off')) return;
+      const typing = (e.target as Element | null)?.closest?.('input,textarea,select,[contenteditable]');
+      if (!bim.rtool) {
+        if (typing || !bim.rsel) return;
+        if (e.key === 'Escape') { bim.select(null); e.preventDefault(); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { const s = bim.rsel; e.preventDefault(); e.stopImmediatePropagation(); bim.select(null); void bim.reviewCall('DELETE', s.kind === 'mark' ? `marks/${encodeURIComponent(s.id)}` : `takeoff/items/${encodeURIComponent(s.id)}`); }
+        return;
+      }
+      if (e.key === 'Escape') { bim.rpair = null; bim.setTool(''); e.preventDefault(); }
+      else if ((e.key === 'Backspace' || e.key === 'Delete') && !typing && bim.rdraft.length) { bim.rdraft = bim.rdraft.slice(0, -1); this.paintDraft(); e.preventDefault(); e.stopImmediatePropagation(); }
       else if (e.key === 'Enter') { void this.finish(); e.preventDefault(); }
     });
   }
@@ -85,14 +122,50 @@ class ReviewView {
   show(on: boolean): void { setClass(this.box, 'is-off', !on); if (on) this.fit(); }
 
   private fit(): void {
-    const r = this.box.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    const pad = 16;
+    this.zoom.apply();
+  }
+
+  goTo(set: string, page: number, box: number[]): void {
+    bim.setPage(set, page);
+    void this.sync().then(() => this.zoom.show(box));
+  }
+
+  private dpi(): number {
     const [w, h] = this.size;
-    const k = Math.min((r.width - 2 * pad) / w, (r.height - 2 * pad) / h);
-    const fw = Math.max(1, Math.floor(w * k)), fh = Math.max(1, Math.floor(h * k));
-    if (this.frame.style.width !== `${fw}px`) this.frame.style.width = `${fw}px`;
-    if (this.frame.style.height !== `${fh}px`) this.frame.style.height = `${fh}px`;
+    const want = (this.zoom.base() * this.zoom.k * 25.4 * Math.min(2, window.devicePixelRatio || 1));
+    const most = Math.sqrt((36e6 * 645.16) / (w * h));
+    const step = [110, 160, 220, 300].find((v) => v >= want) ?? 300;
+    return Math.max(40, Math.floor(Math.min(step, most)));
+  }
+
+  private async sharpen(): Promise<void> {
+    if (!bim.rcompare && this.key && !this.key.endsWith(`dpi=${this.dpi()}`)) await this.sync();
+  }
+
+  private async snapped(p: number[], asked: boolean): Promise<number[]> {
+    if (!asked || !ropts.snap || !bim.rset || bim.rcompare) return p;
+    try {
+      const r = await req<{ snap: { at: number[]; kind: string } | null }>('GET', docUrl(bim.docId, `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}/snap?x=${p[0].toFixed(3)}&y=${p[1].toFixed(3)}&r=${Math.max(0.02, 9 * this.zoom.pixel()).toFixed(3)}`));
+      return r.snap ? r.snap.at : p;
+    } catch { return p; }
+  }
+
+  private hintSnap(p: number[]): void {
+    if (!ropts.snap || !SNAPS.has(bim.rtool) || bim.rcompare) { this.showSnap(null); return; }
+    const now = performance.now();
+    if (now - this.snapAt < 70 || this.busy) return;
+    this.snapAt = now;
+    this.busy = true;
+    const mine = ++this.snapSeq;
+    void req<{ snap: { at: number[]; kind: string } | null }>('GET', docUrl(bim.docId, `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}/snap?x=${p[0].toFixed(3)}&y=${p[1].toFixed(3)}&r=${Math.max(0.02, 9 * this.zoom.pixel()).toFixed(3)}`))
+      .then((r) => { if (mine === this.snapSeq) this.showSnap(r.snap); }).catch(() => this.showSnap(null)).finally(() => { this.busy = false; });
+  }
+
+  private showSnap(s: { at: number[]; kind: string } | null): void {
+    if (!s || !bim.rtool) { if (this.hint.childNodes.length) this.hint.replaceChildren(); return; }
+    const r = 6 * this.zoom.pixel(), [x, y] = s.at;
+    const d = s.kind === 'end' ? `M ${x - r} ${y - r} h ${2 * r} v ${2 * r} h ${-2 * r} Z` : s.kind === 'cross' ? `M ${x - r} ${y - r} l ${2 * r} ${2 * r} M ${x - r} ${y + r} l ${2 * r} ${-2 * r}` : `M ${x - r} ${y - r} h ${2 * r} l ${-2 * r} ${2 * r} h ${2 * r} Z`;
+    this.hint.replaceChildren(svg('path', { d, class: 'rv-snapmark' }));
   }
 
   private at(e: MouseEvent): number[] {
@@ -116,10 +189,18 @@ class ReviewView {
       if (sz[0] !== this.size[0] || sz[1] !== this.size[1]) { this.size = sz; this.svgEl.setAttribute('viewBox', `0 0 ${sz[0]} ${sz[1]}`); this.fit(); }
       else if (!this.svgEl.getAttribute('viewBox')) this.svgEl.setAttribute('viewBox', `0 0 ${sz[0]} ${sz[1]}`);
     }
-    const tail = cmp ? `review/compare.png?a_set=${encodeURIComponent(cmp.a_set)}&a_page=${cmp.a_page}&b_set=${encodeURIComponent(cmp.b_set)}&b_page=${cmp.b_page}` : `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}.png?dpi=110`;
+    const place = `${bim.docId}|${bim.rset}|${bim.rpage}`;
+    if (place !== this.pages) { this.pages = place; this.zoom.fit(); }
+    const tail = cmp ? `review/compare.png?a_set=${encodeURIComponent(cmp.a_set)}&a_page=${cmp.a_page}&b_set=${encodeURIComponent(cmp.b_set)}&b_page=${cmp.b_page}${cmp.m ? `&m=${cmp.m.join(',')}` : ''}`
+      : `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}.png?dpi=${this.dpi()}`;
     const key = `${bim.docId}|${tail}`;
     this.paintMarks();
     this.paintDraft();
+    this.over.replaceChildren(...(cmp ? bim.rlit.filter((l) => l.set === cmp.a_set && l.page === cmp.a_page).map((l) => svg('rect', { x: l.box[0] - 1, y: l.box[1] - 1, width: l.box[2] - l.box[0] + 2, height: l.box[3] - l.box[1] + 2, class: `rv-lit is-${l.what}` })) : overNodes()));
+    this.handles.paint(this.zoom.pixel());
+    this.legend.paint();
+    if (!bim.rtool) this.showSnap(null);
+    setClass(this.svgEl, 'is-idle', !bim.rtool);
     if (key === this.key) return;
     this.key = key;
     const mine = ++this.seq;
@@ -174,6 +255,7 @@ class ReviewView {
     const p = m.pts as number[][];
     const col = this.stroke(String(m.colour));
     const g = svg('g', { class: `rv-mark rv-${m.kind}` });
+    g.dataset.mark = String(m.id);
     g.style.setProperty('--rv-ink', col);
     const [a, b] = [p[0], p[p.length - 1]];
     const ptsAttr = p.map((q) => q.join(',')).join(' ');
@@ -188,6 +270,7 @@ class ReviewView {
       g.append(svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'rv-line' }), tick(a), tick(b));
     } else if (m.kind === 'textbox' || m.kind === 'image' || m.kind === 'link') {
       g.append(svg('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), class: m.kind === 'link' ? 'rv-line rv-dash' : 'rv-line' }));
+      if (m.kind === 'image') g.append(this.picture(m, a, b));
       if (m.kind === 'link' && m.url) { g.dataset.url = String(m.url); g.classList.add('is-link'); }
     } else if (m.kind === 'cloud') g.append(svg('path', { d: cloud(a[0], a[1], b[0], b[1], 3), class: 'rv-line' }));
     else if (m.kind === 'rect') g.append(svg('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), class: 'rv-line' }));
@@ -228,11 +311,27 @@ class ReviewView {
     return g;
   }
 
+  private picture(m: Json, a: number[], b: number[]): SVGElement {
+    const n = svg('image', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]), preserveAspectRatio: 'xMidYMid meet' });
+    const key = `${bim.docId}|${m.id}`, have = this.pictures.get(key);
+    if (have) n.setAttribute('href', have);
+    else if (have === undefined) {
+      this.pictures.set(key, '');
+      void buffer(docUrl(bim.docId, `review/marks/${encodeURIComponent(String(m.id))}/image`)).then((d) => { if (!d) return; const u = URL.createObjectURL(new Blob([d])); this.pictures.set(key, u); n.setAttribute('href', u); }).catch(() => undefined);
+    }
+    return n;
+  }
+
   private itemNode(it: Json): SVGElement {
     const p = (it.pts ?? []) as number[][];
-    const g = svg('g', { class: `rv-item rv-${it.kind}` });
-    if (it.kind === 'length') g.append(svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-take' }));
-    else if (it.kind === 'area') g.append(svg('polygon', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-take rv-take-fill' }));
+    const g = svg('g', { class: `rv-item rv-${it.kind}${it.flag === 'check' ? ' is-check' : ''}${it.superseded ? ' is-old' : ''}` });
+    g.dataset.item = String(it.id);
+    g.style.setProperty('--rv-ink', takeColour(String(it.name)));
+    if (it.kind === 'length') g.append(svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-hit' }), svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-take' }));
+    else if (it.kind === 'area') {
+      const d = [p, ...((it.holes ?? []) as number[][][])].map((r) => `M ${r.map((q) => q.join(' ')).join(' L ')} Z`).join(' ');
+      g.append(svg('path', { d, 'fill-rule': 'evenodd', class: 'rv-take rv-take-fill' }));
+    }
     else for (const q of p) g.append(svg('circle', { cx: q[0], cy: q[1], r: 2.2, class: 'rv-take-dot' }));
     if (p.length) {
       const tx = svg('text', { x: p[0][0] + 2, y: p[0][1] - 2, class: 'rv-label' });
@@ -246,9 +345,12 @@ class ReviewView {
     const d = bim.rdraft;
     const pts = this.hover && d.length ? [...d, this.hover] : d;
     const kids: SVGElement[] = [];
+    const boxed = ['symbol', 'region', 'mark:rect', 'mark:cloud', 'mark:highlight', 'mark:ellipse', 'mark:textbox', 'mark:image', 'mark:link'].includes(bim.rtool);
     if (pts.length) {
-      kids.push(svg('polyline', { points: pts.map((q) => q.join(',')).join(' '), class: 'rv-draft-line' }));
-      for (const q of d) kids.push(svg('circle', { cx: q[0], cy: q[1], r: 1.2, class: 'rv-draft-dot' }));
+      if (boxed && pts.length === 2) kids.push(svg('rect', { x: Math.min(pts[0][0], pts[1][0]), y: Math.min(pts[0][1], pts[1][1]), width: Math.abs(pts[1][0] - pts[0][0]), height: Math.abs(pts[1][1] - pts[0][1]), class: 'rv-draft-line' }));
+      else kids.push(svg(['area', 'hole', 'mark:area', 'mark:polygon'].includes(bim.rtool) ? 'polygon' : 'polyline', { points: pts.map((q) => q.join(',')).join(' '), class: 'rv-draft-line' }));
+      const r = Math.min(1.2, 3.5 * this.zoom.pixel());
+      for (const q of d) kids.push(svg('circle', { cx: q[0], cy: q[1], r, class: 'rv-draft-dot' }));
     }
     this.draft.replaceChildren(...kids);
   }
@@ -258,18 +360,34 @@ class ReviewView {
     const link = target.closest<SVGElement>('[data-link]')?.dataset.link;
     const voice = target.closest<SVGElement>('[data-voice]')?.dataset.voice;
     const url = target.closest<SVGElement>('[data-url]')?.dataset.url;
+    if (target.closest('.rv-handles') || this.zoom.panned) return;
     if (!bim.rtool) {
-      if (link) { const [s, p] = link.split('|'); bim.setPage(s, Number(p)); }
+      const find = target.closest<SVGElement>('[data-find]')?.dataset.find;
+      const mark = target.closest<SVGElement>('[data-mark]')?.dataset.mark;
+      const item = target.closest<SVGElement>('[data-item]')?.dataset.item;
+      if (find !== undefined && bim.rfinds) { const f = bim.rfinds.list[Number(find)]; f.keep = !f.keep; bim.emit(); }
+      else if (link) { const [s, p] = link.split('|'); bim.setPage(s, Number(p)); }
       else if (voice) void this.play(voice);
       else if (url) window.open(url, '_blank', 'noopener');
+      else if (item) bim.select({ kind: 'item', id: item });
+      else if (mark) bim.select({ kind: 'mark', id: mark });
+      else bim.select(null);
       return;
     }
     if (bim.rcompare || bim.rtool === 'mark:ink') return;
-    const p = this.at(e);
-    bim.rdraft = [...bim.rdraft, p];
-    const tool = bim.rtool;
-    if ((ONE.has(tool) && bim.rdraft.length >= 1) || (TWO.has(tool) && bim.rdraft.length >= 2)) void this.finish();
-    else this.paintDraft();
+    void this.add(this.at(e));
+  }
+
+  private async add(raw: number[]): Promise<void> {
+    const tool = bim.rtool, place = `${bim.rset}|${bim.rpage}`;
+    bim.rdraft = [...bim.rdraft, raw];
+    const i = bim.rdraft.length - 1;
+    this.paintDraft();
+    if (ropts.snap && SNAPS.has(tool)) {
+      const wait = this.snapped(raw, true);
+      this.pending = Promise.all([this.pending, wait.then((p) => { if (bim.rtool === tool && place === `${bim.rset}|${bim.rpage}` && bim.rdraft[i] === raw) { bim.rdraft[i] = p; this.paintDraft(); } })]).then(() => undefined);
+    }
+    if ((ONE.has(tool) && bim.rdraft.length >= 1) || (TWO.has(tool) && bim.rdraft.length >= 2)) await this.finish();
   }
 
   private async play(id: string): Promise<void> {
@@ -282,8 +400,12 @@ class ReviewView {
   }
 
   async finish(): Promise<void> {
+    if (this.ending) return;
+    this.ending = true;
+    try { await this.pending; } finally { this.ending = false; }
     const tool = bim.rtool;
-    const pts = bim.rdraft;
+    const near = 2.5 * this.zoom.pixel();
+    const pts = bim.rdraft.filter((p, i, all) => !i || tool === 'mark:ink' || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > near);
     bim.rdraft = [];
     this.hover = null;
     this.paintDraft();
@@ -295,11 +417,41 @@ class ReviewView {
       bim.setTool('');
     } else if (tool === 'length' || tool === 'area' || tool === 'count') {
       if ((tool === 'length' && pts.length < 2) || (tool === 'area' && pts.length < 3)) { toast(t(tool === 'area' ? 'An area needs three points or more.' : 'A length needs two points or more.'), 'info'); return; }
-      await bim.reviewCall('POST', 'takeoff/items', { ...base, kind: tool, pts, name: ropts.name, unit_cost: ropts.unit_cost, labour: ropts.labour, waste: ropts.waste });
-    } else if (tool === 'symbol') {
-      const r = await bim.reviewCall<Json>('POST', 'takeoff/count', { ...base, box: [...pts[0], ...pts[1]], name: ropts.name });
-      if (r) toast(`${(r.result as Json).count} ${t('found in the set')}`, 'info');
+      await bim.reviewCall('POST', 'takeoff/items', { ...base, kind: tool, pts, name: ropts.name, unit_cost: ropts.unit_cost, labour: ropts.labour, waste: ropts.waste, assembly: ropts.assembly || undefined,
+        depth: ropts.depth || undefined, slope: ropts.slope || undefined, formulas: ropts.recipe ?? undefined });
+    } else if (tool === 'hole') {
+      const it = bim.rsel?.kind === 'item' ? bim.selected() : undefined;
+      if (!it || it.kind !== 'area' || pts.length < 3) { toast(t('Pick a measured area first, then click three points or more of the cut-out inside it.'), 'info'); return; }
+      await bim.reviewCall('PATCH', `takeoff/items/${encodeURIComponent(String(it.id))}`, { holes: [...((it.holes ?? []) as number[][][]), pts] });
       bim.setTool('');
+    } else if (tool === 'region') {
+      if (pts.length < 2) return;
+      await bim.reviewCall('POST', `sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}/scale-region`, { box: pts.slice(0, 2), scale: ropts.region, name: ropts.regionName });
+      bim.setTool('');
+    } else if (tool === 'verify') {
+      if (pts.length < 2) return;
+      try {
+        const r = await req<Json>('POST', docUrl(bim.docId, `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}/verify-scale`), { points: pts.slice(0, 2), distance: ropts.known });
+        ropts.checked?.([`${t('Measured')} ${Number(r.measured_mm).toFixed(0)} mm · ${t('off by')} ${r.error_percent}%`, t(r.ok ? 'The scale holds.' : 'The scale does not fit; calibrate the sheet again.')], !r.ok);
+      } catch (e) { ropts.checked?.([e instanceof Error ? e.message : String(e)], true); }
+      bim.setTool('');
+    } else if (tool === 'pair') {
+      const pair = bim.rpair;
+      if (!pair || pts.length < 2) return;
+      if (!pair.b) { pair.a.pts = pts.slice(0, 2); bim.setTool(''); pair.done(); }
+      else { pair.b.pts = pts.slice(0, 2); bim.setTool(''); pair.done(); }
+    } else if (tool === 'symbol') {
+      if (pts.length < 2) return;
+      const box = [...pts[0], ...pts[1]], scales = ropts.sizes ? [0.5, 0.75, 1, 1.5, 2] : [1];
+      bim.setTool('');
+      setText(this.note, t('Looking for the symbol on every sheet...'));
+      try {
+        const r = await req<Json>('POST', docUrl(bim.docId, 'review/takeoff/find'), { ...base, box, any_rotation: ropts.turned, scales });
+        bim.rfinds = { set: base.set, how: String(r.how), box, page: base.page, any: ropts.turned, scales, list: ((r.finds ?? []) as Json[]).map((f) => ({ ...f, keep: !!f.sure })) as never };
+        ropts.found?.();
+      } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+      setText(this.note, '');
+      bim.emit();
     } else if (tool.startsWith('mark:')) {
       const kind = tool.slice(5);
       const need = kind === 'area' || kind === 'polygon' ? 3 : kind === 'polyline' || kind === 'ink' ? 2 : 1;

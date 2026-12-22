@@ -24,6 +24,8 @@ export type TintSource = '' | 'find' | 'compare' | 'clash';
 export const NATIVE = 'B';
 
 export interface Pick { model: string; id: number; guid: string; cls: string }
+export interface Find { page: number; at: number[]; box: number[]; score: number; angle: number; mirrored: boolean; sure: boolean; keep: boolean; reads?: string }
+export interface Lit { set: string; page: number; box: number[]; what: 'added' | 'removed' | 'hit' }
 
 class BimStore {
   docId = '';
@@ -51,7 +53,11 @@ class BimStore {
   rpage = 1;
   rtool = '';
   rdraft: number[][] = [];
-  rcompare: { a_set: string; a_page: number; b_set: string; b_page: number } | null = null;
+  rcompare: { a_set: string; a_page: number; b_set: string; b_page: number; m?: number[] } | null = null;
+  rsel: { kind: 'mark' | 'item'; id: string } | null = null;
+  rfinds: { set: string; how: string; list: Find[]; box: number[]; page: number; any: boolean; scales: number[] } | null = null;
+  rlit: Lit[] = [];
+  rpair: { a: { set: string; page: number; pts: number[][] }; b: { set: string; page: number; pts: number[][] } | null; done: () => void } | null = null;
   upto = 0;
   explode = 0;
   found: string[] = [];
@@ -304,13 +310,32 @@ class BimStore {
     this.rpage = page;
     this.rcompare = null;
     this.rdraft = [];
+    this.rsel = null;
     this.emit();
   }
 
   setTool(tool: string): void {
     this.rtool = this.rtool === tool ? '' : tool;
     this.rdraft = [];
+    if (this.rtool && this.rtool !== 'hole') this.rsel = null;
     this.emit();
+  }
+
+  select(sel: { kind: 'mark' | 'item'; id: string } | null): void {
+    if (sel?.id === this.rsel?.id && sel?.kind === this.rsel?.kind) return;
+    this.rsel = sel;
+    this.emit();
+  }
+
+  selected(): Json | undefined {
+    if (!this.rsel) return undefined;
+    const rows = (this.rsel.kind === 'mark' ? this.review?.marks : this.review?.takeoff?.items) as Json[] | undefined;
+    return rows?.find((x) => x.id === this.rsel?.id);
+  }
+
+  pageAt(set: string, page: number): Json | undefined {
+    const s = ((this.review?.sets ?? []) as Json[]).find((x) => x.id === set);
+    return ((s?.pages ?? []) as Json[]).find((p) => p.n === page);
   }
 
   reviewSet(): Json | undefined { return ((this.review?.sets ?? []) as Json[]).find((s) => s.id === this.rset); }

@@ -181,7 +181,7 @@ def png(arr: np.ndarray) -> bytes:
     def chunk(t: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + t + data + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
 
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 2)) + chunk(b"IEND", b"")
 
 
 def gray(arr: np.ndarray) -> np.ndarray:
@@ -224,6 +224,40 @@ def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110
     return out, _regions(only_a, only_b, dpi)
 
 
+def _runs(m: np.ndarray, top: int, left: int, mm: float, ink: int) -> list:
+    h, w = m.shape
+    if min(h, w) * mm < 60.0 or ink > 0.04 * h * w:
+        return [(top, left, top + h, left + w, ink)]
+    step = max(4, int(30.0 / mm))
+    rows, cols = -(-h // step), -(-w // step)
+    pad = np.zeros((rows * step, cols * step), bool)
+    pad[:h, :w] = m
+    count = pad.reshape(rows, step, cols, step).sum(axis=(1, 3))
+    left_over = count > 0
+    out = []
+    while left_over.any() and len(out) < 60:
+        best = (0, 0, 0, 0, 0)
+        for grid, across in ((left_over, True), (left_over.T, False)):
+            for i, line in enumerate(grid):
+                j = 0
+                while j < len(line):
+                    if not line[j]:
+                        j += 1
+                        continue
+                    k = j
+                    while k < len(line) and line[k]:
+                        k += 1
+                    if k - j > best[0]:
+                        best = (k - j, i, j, k, across)
+                    j = k
+        _n, i, j, k, across = best
+        r0, r1, c0, c1 = (i, i + 1, j, k) if across else (j, k, i, i + 1)
+        left_over[r0:r1, c0:c1] = False
+        ys, xs = np.nonzero(pad[r0 * step:r1 * step, c0 * step:c1 * step])
+        out.append((top + r0 * step + int(ys.min()), left + c0 * step + int(xs.min()), top + r0 * step + int(ys.max()) + 1, left + c0 * step + int(xs.max()) + 1, len(ys)))
+    return out
+
+
 def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float) -> list:
     from scipy import ndimage
 
@@ -238,8 +272,8 @@ def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float) -> list:
             px = int(mask[sl].sum())
             if px < 6:
                 continue
-            y0, x0, y1, x1 = sl[0].start, sl[1].start, sl[0].stop, sl[1].stop
-            out.append({"what": what, "box": [x0 * mm, y0 * mm, x1 * mm, y1 * mm], "ink": px})
+            for y0, x0, y1, x1, n_ink in _runs(mask[sl] & (lab[sl] > 0), sl[0].start, sl[1].start, mm, px):
+                out.append({"what": what, "box": [x0 * mm, y0 * mm, x1 * mm, y1 * mm], "ink": n_ink})
     out.sort(key=lambda r: -r["ink"])
     return out[:200]
 

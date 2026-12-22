@@ -39,4 +39,10 @@ export function note(text = ''): { el: HTMLElement; set(v: string, bad?: boolean
   return { el: n, set };
 }
 
-export const fmt = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+export function tip(text: string): HTMLElement {
+  const n = note(text).el;
+  n.classList.add('is-long');
+  return n;
+}
+
+export const fmt =(v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));

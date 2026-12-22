@@ -5,10 +5,12 @@ import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
+import { compareSection, searchSection } from './review-search';
+import { toolButtons } from './review-tools';
 import { ropts } from './review-view';
 import { bim, type Json } from './store';
+import { options, SETS, sheetName } from './takeoff-sets';
 
-const SETS: FileKind[] = [{ name: 'Drawing set', extensions: ['pdf', 'dxf', 'dwg'] }];
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
 const BCF: FileKind[] = [{ name: 'BCF issues', extensions: ['bcf'] }];
 const MARK_LABEL: Record<string, string> = { cloud: 'Cloud', line: 'Line', arrow: 'Arrow', rect: 'Box', ellipse: 'Ellipse', polygon: 'Polygon', polyline: 'Polyline', ink: 'Ink', highlight: 'Highlight',
@@ -17,23 +19,8 @@ const IMAGES: FileKind[] = [{ name: 'Image', extensions: ['png', 'jpg', 'jpeg'] 
 const TOOLSET: FileKind[] = [{ name: 'Markup tool set', extensions: ['json'] }];
 const PUNCH_OUT: FileKind[] = [{ name: 'PDF report', extensions: ['pdf'] }, ...[{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }]];
 
-export function toolButtons(host: HTMLElement, list: ReadonlyArray<readonly [string, string]>): () => void {
-  const btns = new Map<string, HTMLButtonElement>();
-  for (const [id, label] of list) {
-    const b = el<HTMLButtonElement>('<button class="bim-tab bim-tool" type="button"></button>');
-    setText(b, t(label));
-    b.addEventListener('click', () => bim.setTool(id));
-    btns.set(id, b);
-    host.appendChild(b);
-  }
-  return () => { for (const [id, b] of btns) setClass(b, 'is-on', bim.rtool === id); };
-}
-
 function pageOptions(sel: HTMLSelectElement, pages: Json[]): void {
-  const sig = pages.map((p) => `${p.n}|${p.label}`).join(',');
-  if (sel.dataset.sig === sig) return;
-  sel.dataset.sig = sig;
-  sel.replaceChildren(...pages.map((p) => { const o = document.createElement('option'); o.value = String(p.n); o.textContent = `${p.n} · ${p.label}`; return o; }));
+  options(sel, pages.map((p) => [String(p.n), sheetName(p)]));
 }
 
 export function reviewPanel(): DockPanel {
@@ -114,6 +101,16 @@ export function reviewPanel(): DockPanel {
       loadKits();
       loadSets();
 
+      const picked = note('');
+      const change = (b: Json): void => { const m = bim.rsel?.kind === 'mark' ? bim.selected() : undefined; if (m) void bim.reviewCall('PATCH', `marks/${encodeURIComponent(String(m.id))}`, b); else toast(t('Pick a markup on the sheet first.'), 'info'); };
+      const pickRow = buttons(button('Give it this colour', () => change({ colour: ropts.colour })), button('Give it this text', () => change({ text: ropts.text })),
+        button('Remove it', () => { const m = bim.rsel?.kind === 'mark' ? bim.selected() : undefined; if (m) { bim.select(null); void bim.reviewCall('DELETE', `marks/${encodeURIComponent(String(m.id))}`); } else toast(t('Pick a markup on the sheet first.'), 'info'); }));
+      mk.body.append(picked.el, pickRow);
+      const paintPicked = (): void => {
+        const m = bim.rsel?.kind === 'mark' ? bim.selected() : undefined;
+        picked.set(m ? `${m.id} ${t(MARK_LABEL[String(m.kind)] ?? String(m.kind))} · ${t('drag its handles to move or resize it')}` : t('With no tool on, click a markup on the sheet to move, resize or change it.'));
+      };
+
       const ml = section('Markup list');
       const mfilter = selectCtl('Show', [['', 'All markups'], ['Open', 'Open'], ['Accepted', 'Accepted'], ['Rejected', 'Rejected'], ['Completed', 'Completed'], ['Cancelled', 'Cancelled']], () => paint());
       const mlist = el('<div class="bim-list bim-marks" role="list"></div>');
@@ -134,7 +131,7 @@ export function reviewPanel(): DockPanel {
           if ((e.target as Element).closest('.bim-topic-head')) {
             const m = ((bim.review?.marks ?? []) as Json[]).find((x) => x.id === r.dataset.id);
             openMark = openMark === r.dataset.id ? '' : String(r.dataset.id);
-            if (m) bim.setPage(String(m.set), Number(m.page));
+            if (m) { bim.setPage(String(m.set), Number(m.page)); bim.select({ kind: 'mark', id: String(m.id) }); }
             paint();
           }
         });
@@ -204,19 +201,8 @@ export function reviewPanel(): DockPanel {
         if (sel.value !== p.status) sel.value = String(p.status);
       }, (p) => String(p.id));
 
-      const cp = section('Compare sheets');
-      const bset = selectCtl('Against set', []);
-      const bpage = numberCtl('Sheet', 1);
-      const crep = reportBox(4);
-      cp.body.append(bset.el, bpage.el, buttons(button('Compare', () => void (async () => {
-        const body2 = { a_set: bim.rset, a_page: bim.rpage, b_set: bset.get() || bim.rset, b_page: Number(bpage.get() ?? 1) };
-        try {
-          const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/review/compare`, body2);
-          crep.set((r.description ?? []) as string[]);
-          bim.rcompare = body2;
-          bim.emit();
-        } catch (err) { crep.set([text(err)], true); }
-      })(), 'primary'), button('Back to the sheet', () => { bim.rcompare = null; bim.emit(); })), crep.el);
+      const cp = compareSection();
+      const sr = searchSection();
 
       const vn = section('Voice note');
       const vrep = reportBox(1);
@@ -251,7 +237,7 @@ export function reviewPanel(): DockPanel {
       })());
       vn.body.append(note(t('Recorded and played on this computer; the file stays in your FormCAD data folder.')).el, buttons(record), vpin, vrep.el);
 
-      body.append(st.root, mk.root, ml.root, pu.root, cp.root, vn.root);
+      body.append(st.root, sr.root, mk.root, ml.root, pu.root, cp.root, vn.root);
       const paint = (): void => {
         const R = bim.review;
         const sets = (R?.sets ?? []) as Json[];
@@ -261,15 +247,13 @@ export function reviewPanel(): DockPanel {
         const ssel = stamp.input as HTMLSelectElement;
         const stamps = (R?.stamps ?? []) as string[];
         if (ssel.options.length !== stamps.length) { ssel.replaceChildren(...stamps.map((s) => { const o = document.createElement('option'); o.value = s; o.textContent = t(s); return o; })); ssel.value = ropts.stamp; }
-        const bs = bset.input as HTMLSelectElement;
-        const sig = sets.map((s) => `${s.id}|${s.name}`).join(',');
-        if (bs.dataset.sig !== sig) { bs.dataset.sig = sig; bs.replaceChildren(...sets.map((s) => { const o = document.createElement('option'); o.value = String(s.id); o.textContent = String(s.name); return o; })); }
+        cp.paint();
         renderPunch(((R?.punch ?? []) as Json[]).filter(pshown));
         renderMarks(((R?.marks ?? []) as Json[]).filter((m) => m.set === bim.rset && (!mfilter.get() || (m.status ?? 'Open') === mfilter.get())));
         const vs = Object.keys((R?.punch_views ?? {}) as Json);
         const vsel = views.input as HTMLSelectElement;
         if (vsel.dataset.sig !== vs.join('|')) { const keep = vsel.value; vsel.dataset.sig = vs.join('|'); vsel.replaceChildren(new Option(t('None'), ''), ...vs.map((n) => new Option(n, n))); vsel.value = vs.includes(keep) ? keep : ''; }
-        paintTools(); paintPunch(); paintVoice();
+        paintTools(); paintPunch(); paintVoice(); paintPicked();
       };
       bim.onChange(paint);
       paint();

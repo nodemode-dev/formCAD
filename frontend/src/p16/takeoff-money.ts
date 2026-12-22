@@ -1,0 +1,121 @@
+import { el, q, setText, setValue } from '../ui/dom';
+import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
+import { docUrl, req, text } from '../u8/net';
+import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { toolButtons } from './review-tools';
+import { ropts } from './review-view';
+import { bim, type Json } from './store';
+import { money, options, table, type Part } from './takeoff-sets';
+
+const enc = encodeURIComponent;
+let recipes: Json[] = [];
+
+export async function loadRecipes(): Promise<Json[]> {
+  try { recipes = ((await req<Json>('GET', '/api/review/takeoff/recipes')).recipes ?? []) as Json[]; } catch { recipes = []; }
+  return recipes;
+}
+export const recipeRows = (none: string): Array<[string, string]> => [['', t(none)], ...recipes.map((r): [string, string] => [String(r.name), String(r.name)])];
+export const recipeOf = (name: string): Json[] | null => { const r = recipes.find((x) => x.name === name); return r ? (r.formulas as Json[]) : null; };
+
+const chosen = (): Json | undefined => (bim.rsel?.kind === 'item' ? bim.selected() : undefined);
+const patch = (b: Json): Promise<Json | null> => { const it = chosen(); return it ? bim.reviewCall<Json>('PATCH', `takeoff/items/${enc(String(it.id))}`, b) : Promise.resolve(null); };
+
+export function itemPart(changed: () => void): Part {
+  const s = section('Picked item');
+  const state = note('');
+  const name = textField('Name', '', (v) => void patch({ name: v }));
+  const group = textField('Assembly for the bid', '', (v) => void patch({ assembly: v }));
+  const depth = numberCtl('Depth or height (mm)', 0, () => void patch({ depth: depth.get() ?? 0 }));
+  const slope = numberCtl('Slope (%)', 0, () => void patch({ slope: slope.get() ?? 0 }));
+  const row = el('<div class="bim-toolrow"></div>');
+  const paintHole = toolButtons(row, [['hole', 'Cut a hole out of the area']]);
+  const pick = selectCtl('Recipe', []);
+  const tb = table(['Material', 'Formula', 'Unit', 'Unit cost', 'Labour', 'Quantity', 'Total', ''], 'take-formulas');
+  const save = textField('Name for this recipe', '');
+  const rep = reportBox(2);
+  const keys = ['name', 'expr', 'unit', 'unit_cost', 'labour'];
+  const lines = (): Json[] => ((chosen()?.formulas ?? []) as Json[]).map((f) => ({ ...f }));
+  const render = keyedList<Json>(tb.body, (f) => {
+    const tr = el(`<tr>${keys.map((k) => `<td><input class="bim-cell" type="text" spellcheck="false" autocomplete="off" data-k="${k}"></td>`).join('')}<td class="take-num"></td><td class="take-num"></td><td><button class="bim-mini" type="button"></button></td></tr>`);
+    const i = Number(f.i);
+    setText(q(tr, 'button'), t('Remove'));
+    tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
+      inp.setAttribute('aria-label', t(inp.dataset.k === 'expr' ? 'Formula' : inp.dataset.k === 'name' ? 'Material' : inp.dataset.k === 'unit' ? 'Unit' : inp.dataset.k === 'labour' ? 'Labour' : 'Unit cost'));
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+      inp.addEventListener('change', () => { const all = lines(); const k = inp.dataset.k ?? ''; all[i][k] = k === 'unit_cost' || k === 'labour' ? Number(inp.value.replace(',', '.')) || 0 : inp.value; void patch({ formulas: all }).then((r) => { if (!r) bim.emit(); }); });
+    });
+    q(tr, 'button').addEventListener('click', () => void patch({ formulas: lines().filter((_x, k) => k !== i) }));
+    return tr;
+  }, (tr, f) => {
+    const m = f.m as Json | undefined;
+    tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => setValue(inp, String(f[inp.dataset.k ?? ''] ?? '')));
+    setText(tr.children[5], m ? `${Number(m.quantity).toFixed(2)}` : '');
+    setText(tr.children[6], m ? money(m.total) : '');
+  }, (f) => `${f.item}|${f.i}`);
+  s.body.append(state.el, name.el, group.el, depth.el, slope.el, row, pick.el, buttons(button('Use the recipe', () => { const f = recipeOf(pick.get()); if (f) void patch({ formulas: f }); }, 'primary'),
+    button('Add a line', () => void patch({ formulas: [...lines(), { name: t('Material'), expr: 'q', unit: String(chosen()?.unit ?? ''), unit_cost: 0, labour: 0 }] }))),
+  tip(t('A formula turns the measurement into a material: q is the quantity, a the area, p the outline length, h the length around cut-outs, d the depth in metres. Example: ceil(a*1.1/11.52).')), tb.el, save.el,
+  buttons(button('Save as my recipe', () => {
+    const it = chosen();
+    if (!it || !lines().length || !save.get()) { rep.set([t('Pick an item that has a recipe, and type a name for it.')], true); return; }
+    void req<Json>('PUT', '/api/review/takeoff/recipes', { name: save.get(), kind: it.kind, formulas: lines() }).then(async () => { await loadRecipes(); rep.set([`${t('Saved')} ${save.get()}`]); changed(); }).catch((e) => rep.set([text(e)], true));
+  }), button('Forget my recipe', () => { if (pick.get()) void req<Json>('DELETE', `/api/review/takeoff/recipes/${enc(pick.get())}`).then(async () => { await loadRecipes(); changed(); }).catch((e) => toast(text(e), 'error')); }),
+  button('It is right now', () => void patch({ flag: '' }))), rep.el);
+  return {
+    root: s.root,
+    paint() {
+      const it = chosen();
+      const free = it && it.source !== 'model';
+      state.set(!it ? t('Click an item in the list or on the sheet. Drag its corners to change it; double-click a corner to remove it.') : it.flag ? `${t(it.flag === 'check' ? 'Check this one' : 'Followed the drawing')}: ${it.flag_note ?? ''}` : `${it.id} · ${t('drag its corners on the sheet to change it')}`, it?.flag === 'check');
+      setValue(name.input as HTMLInputElement, String(it?.name ?? ''));
+      setValue(group.input as HTMLInputElement, String(it?.assembly ?? ''));
+      setValue(depth.input as HTMLInputElement, String(it?.depth ?? 0));
+      setValue(slope.input as HTMLInputElement, String(it?.slope ?? 0));
+      options(pick.input as HTMLSelectElement, recipeRows('Choose a recipe'));
+      const mats = (it?.materials ?? []) as Json[];
+      render(free ? ((it.formulas ?? []) as Json[]).map((f, i) => ({ ...f, i, item: it.id, m: mats[i] })) : []);
+      paintHole();
+    },
+  };
+}
+
+export function bidPart(): Part {
+  const s = section('Bid');
+  const set = (k: string, v: number | null): void => void bim.reviewCall('PUT', 'takeoff/bid', { [k]: v ?? 0 });
+  const over = numberCtl('Overhead (%)', 10, () => set('overhead', over.get()));
+  const prof = numberCtl('Profit (%)', 8, () => set('profit', prof.get()));
+  const tax = numberCtl('Tax (%)', 0, () => set('tax', tax.get()));
+  const tb = table(['Assembly', 'Material', 'Labour', 'Total']);
+  const rep = reportBox(2);
+  const render = keyedList<Json>(tb.body, () => el('<tr><td></td><td class="take-num"></td><td class="take-num"></td><td class="take-num"></td></tr>'), (tr, r) => {
+    [r.name, r.material === '' ? '' : money(r.material), r.labour === '' ? '' : money(r.labour), money(r.total)].forEach((v, i) => setText(tr.children[i], String(v)));
+  }, (r) => String(r.key));
+  let sig = '';
+  s.body.append(over.el, prof.el, tax.el, tb.el, rep.el);
+  return {
+    root: s.root,
+    paint() {
+      const tk = (bim.review?.takeoff ?? {}) as Json;
+      const use = (tk.bid ?? {}) as Json;
+      over.set(Number(use.overhead ?? 10)); prof.set(Number(use.profit ?? 8)); tax.set(Number(use.tax ?? 0));
+      const now = `${bim.docId}|${tk.total}|${JSON.stringify(use)}|${((tk.items ?? []) as Json[]).map((i) => `${i.name}${i.assembly}${i.line_total}${i.superseded}`).join()}`;
+      if (now === sig || !bim.docId) return;
+      sig = now;
+      void req<Json>('GET', docUrl(bim.docId, 'review/takeoff/bid')).then((b) => {
+        render([...((b.groups ?? []) as Json[]).map((g) => ({ ...g, key: `g${g.name}` })), { key: 'direct', name: t('Direct cost'), material: '', labour: '', total: b.direct }, { key: 'over', name: t('Overhead'), material: '', labour: '', total: b.overhead },
+          { key: 'prof', name: t('Profit'), material: '', labour: '', total: b.profit }, { key: 'tax', name: t('Tax'), material: '', labour: '', total: b.tax }]);
+        rep.set([`${t('Bid')} ${money(b.total)} ${b.currency}`]);
+      }).catch((e) => { sig = ''; rep.set([text(e)], true); });
+    },
+  };
+}
+
+export function measureExtras(body: HTMLElement): () => void {
+  const group = textField('Assembly for the bid', '', (v) => { ropts.assembly = v; });
+  const depth = numberCtl('Depth or height (mm, 0 for none)', 0, () => { ropts.depth = Number(depth.get() ?? 0); });
+  const slope = numberCtl('Slope (%, for a pitched roof)', 0, () => { ropts.slope = Number(slope.get() ?? 0); });
+  const pick = selectCtl('Recipe for new items', [], () => { ropts.recipe = recipeOf(pick.get()); });
+  body.append(group.el, depth.el, slope.el, pick.el);
+  return () => options(pick.input as HTMLSelectElement, recipeRows('No recipe'));
+}
