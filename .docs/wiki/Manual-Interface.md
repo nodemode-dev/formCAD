@@ -95,4 +95,4 @@ The dock at the side shows the panels that fit the workspace. **More Panels** at
 
 ## Home
 
-Window, Home (or the Home button beside the file tabs) shows recent files, the two guided sessions under Learn by doing, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph.
+Window, Home (or the Home button beside the file tabs) shows recent files, the two guided sessions under Learn by doing, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph. **Team** there opens the Team panel, so you can join a project without a document.

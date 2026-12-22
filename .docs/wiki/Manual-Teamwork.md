@@ -4,7 +4,7 @@ Several people can work in one drawing, part or BIM project at the same time, on
 
 ## Start a session
 
-Open the **Team** panel with Window, Team.
+Open the **Team** panel with Window, Team, or with **Team** on Home. Joining needs no open document.
 
 **The host**
 
@@ -29,7 +29,7 @@ Open the **Team** panel with Window, Team.
 | Take back a change | Undo; it takes back only your own changes, and says so when someone changed the same thing after you |
 | Work without a network | go on; the strip counts the changes that wait, and they are sent when the server is back |
 
-What someone is editing is held for them without anyone asking. Your current layer, colour and text height stay your own.
+Markups, replies, punch items and issues carry the name you joined with, also in the annotated PDF. What someone is editing is held for them without anyone asking. Your current layer, colour and text height stay your own.
 
 ## History
 
