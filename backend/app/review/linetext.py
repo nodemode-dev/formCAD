@@ -1,4 +1,5 @@
 import math
+import os
 import threading
 from collections import OrderedDict
 
@@ -18,10 +19,14 @@ STEP = 0.045
 SURE = 0.045
 LIKELY = 0.105
 CELL = 0.04
+LOW = np.array([0.0, -0.6])
+SCALE = 0.0095
 GRID = (50, 60)
+TOUCHING = ("fi", "fl", "ff")
+SELDOM = {**dict.fromkeys("!$|\\[]<>?*_@&%;\u00d8\u00b1\u00b2\u00b3", 0.012), **dict.fromkeys("()", 0.006)}
 ROUND = set("O0oQD")
 BARS = set("Il1|/\\")
-PAIRS = {"8": "SB", "5": "S", "2": "Z", "6": "G", "0": "OD", "1": "I", "S": "85", "B": "8", "Z": "2", "G": "6", "O": "0", "I": "1"}
+PAIRS = {"8": "SB", "5": "S", "2": "Z", "6": "G", "0": "OD", "1": "lI", "S": "85", "B": "8", "Z": "2", "G": "6", "O": "0", "I": "1", "i": "1", "l": "1", "!": "1i", "$": "S5"}
 _lock = threading.Lock()
 _cache: "OrderedDict[tuple, list]" = OrderedDict()
 _sets: dict = {}
@@ -49,25 +54,45 @@ def _field(p: np.ndarray) -> np.ndarray:
     return ndimage.distance_transform_edt(empty).astype(np.float32) * CELL
 
 
-class Letters:
-    def __init__(self, name: str, face, stroke: bool):
-        self.name, self.stroke = name, stroke
-        self.chars, self.pts, self.trees, box, self.adv = [], [], [], [], {}
-        for ch in CHARS:
-            g = face.glyph(ch) if face.has(ch) else None
-            if g is None:
-                continue
-            arr = g.strokes if stroke else [np.vstack([c, c[:1]]) for c in g.contours if len(c) > 1]
-            if not arr:
-                continue
+def _of_face(face, stroke: bool):
+    """Each letter of a typeface as points along its outline, its start and its advance."""
+    for ch in CHARS:
+        g = face.glyph(ch) if face.has(ch) else None
+        if g is None:
+            continue
+        arr = g.strokes if stroke else [np.vstack([c, c[:1]]) for c in g.contours if len(c) > 1]
+        if arr:
             q = np.vstack([_sample(np.asarray(a, float), STEP) for a in arr])
             x0 = q[:, 0].min()
-            q = q - [x0, 0.0]
+            yield ch, q - [x0, 0.0], float(x0), float(g.adv)
+
+
+def _measured() -> list:
+    """The letter shapes that come with FormCAD, measured by setup/build_letters.py from openly licensed typefaces."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "letters.npz")
+    try:
+        with np.load(path, allow_pickle=False) as f:
+            names, chars, counts, starts, points = (f[k] for k in ("names", "chars", "counts", "starts", "points"))
+    except (OSError, KeyError, ValueError):
+        return []
+    rows: dict = {}
+    at = 0
+    for (n, i), k, (x0, adv) in zip(chars.tolist(), counts.tolist(), starts.tolist()):
+        rows.setdefault(n, []).append(((*CHARS, *TOUCHING)[i], points[at:at + k] * SCALE + LOW, x0, adv))
+        at += k
+    return [Letters(str(names[n]), row, False) for n, row in rows.items()]
+
+
+class Letters:
+    def __init__(self, name: str, shapes, stroke: bool):
+        self.name, self.stroke = name, stroke
+        self.chars, self.pts, self.trees, box, self.adv = [], [], [], [], {}
+        for ch, q, x0, adv in shapes:
             self.chars.append(ch)
             self.pts.append(q)
             self.trees.append(cKDTree(q))
             box.append((q[:, 0].max(), q[:, 1].min(), q[:, 1].max()))
-            self.adv[ch] = (float(x0), float(g.adv))
+            self.adv[ch] = (x0, adv)
         self.box = np.array(box) if box else np.zeros((0, 3))
         self.width = {c: float(b[0]) for c, b in zip(self.chars, box)}
         self.field = np.stack([_field(p) for p in self.pts]) if self.pts else np.zeros((0,) + GRID)
@@ -111,7 +136,7 @@ class Letters:
                 best = min(best, s)
                 if best < 0.008:
                     break
-            out.append((best, self.chars[i]))
+            out.append((best + (0.0 if self.stroke else SELDOM.get(self.chars[i], 0.0)), self.chars[i]))
         out.sort()
         out = out[:4]
         if len(self.memo) > 20_000:
@@ -132,9 +157,11 @@ def letter_sets(filled: bool) -> list:
         for name in FACES:
             face = registry.by_stem(name)
             if face is not None and len(out) < 6:
-                out.append(Letters(name, face, False))
+                out.append(Letters(name, _of_face(face, False), False))
+        own = {s.name for s in out} & set(FACES[:3])
+        out += [s for s in _measured() if not (own and s.name == "sans")]
     else:
-        out = [Letters("formcad-stroke", stroke.default(), True)]
+        out = [Letters("formcad-stroke", _of_face(stroke.default(), True), True)]
     with _lock:
         _sets[filled] = out
     return out
@@ -272,12 +299,25 @@ def _signs(g: list, box: np.ndarray, parts: list) -> list:
     return [(np.vstack([parts[i] for i in ids]), l, r) for ids, l, r in out]
 
 
+def _dotted(u: np.ndarray, hits: list) -> list:
+    """Whether a slim sign has a dot above it tells i and j from the bars they are mistaken for."""
+    if u[:, 0].max() > 0.6 or not any(c in "ij" for _s, c in hits):
+        return hits
+    y = np.sort(u[:, 1])
+    gap = np.diff(y)
+    k = int(np.argmax(gap))
+    dot = gap[k] > 0.07 and 0.5 < y[k] < 1.1
+    return sorted((s if (c in "ij") == bool(dot) else s + 0.03, c) for s, c in hits)
+
+
 def _try(signs: list, base: float, H: float, letters: Letters) -> tuple:
     out, total = [], 0.0
     for q, l, r in signs:
         u = (q - [l, base]) / H
         stride = max(1, int(len(u) / 110))
         hits = letters.read(u[::stride])
+        if len(hits) > 1 and not letters.stroke:
+            hits = _dotted(u, hits)
         s = hits[0][0] if hits else 0.4
         out.append((hits, s))
         total += min(s, 0.4)
@@ -301,8 +341,13 @@ def _spaces(signs: list, seq: list, H: float, letters: Letters) -> list:
 
 def _mend(seq: list, text: list, word: list) -> None:
     said = [text[k] for k in word]
-    letters, figures = sum(c.isalpha() for c in said), sum(c.isdigit() for c in said)
+    letters, figures = sum(c.isalpha() and c not in "iIl" for c in said), sum(c.isdigit() for c in said)
+    if letters and any(c.islower() and c not in "il" for c in said) and all(c == "1" for c in said if c.isdigit()):
+        figures = 0
     for k in word:
+        if text[k] in ("i", "I", "l", "|", "!") and figures and not letters and seq[k][0][0][0] <= LIKELY:
+            text[k] = "1"
+            continue
         mates = PAIRS.get(text[k])
         if not mates or letters == figures or text[k].isdigit() == (figures > letters):
             continue
@@ -313,7 +358,7 @@ def _mend(seq: list, text: list, word: list) -> None:
                 break
 
 
-def _choose(seq: list, spaces: list) -> str:
+def _choose(seq: list, spaces: list) -> list:
     words: list = [[]]
     for k in range(len(seq)):
         if spaces[k]:
@@ -351,10 +396,11 @@ def _choose(seq: list, spaces: list) -> str:
                     text[k] = want
                     break
         _mend(seq, text, word)
-    return "".join(text)
+    return text
 
 
-def _line(signs: list, sets: list) -> dict | None:
+def _line(signs: list, sets: list, known: int = 0) -> dict | None:
+    """A row of signs as text. The first `known` sets have fitted other rows of the sheet well: a fair fit there is enough."""
     lows = np.array([q[:, 1].min() for q, _l, _r in signs])
     tops = np.array([q[:, 1].max() for q, _l, _r in signs])
     hts = tops - lows
@@ -372,14 +418,14 @@ def _line(signs: list, sets: list) -> dict | None:
                 guesses.append((base, v))
     probe = signs if len(signs) <= 8 else [signs[int(k)] for k in np.linspace(0, len(signs) - 1, 8)]
     best = None
-    for letters in sets:
+    for turn, letters in enumerate(sets):
         for base, H in guesses:
             mean, _seq = _try(probe, base, H, letters)
-            if best is None or mean < best[0]:
+            if best is None or mean * H < best[0] * best[2]:
                 best = (mean, base, H, letters)
             if mean < 0.014:
                 break
-        if best is not None and best[0] < 0.02:
+        if best is not None and best[0] < (0.032 if turn < known else 0.02):
             break
     if best is None or best[0] > 0.17:
         return None
@@ -392,7 +438,7 @@ def _line(signs: list, sets: list) -> dict | None:
     text = _choose(seq, spaces)
     if sum(c.isalnum() for c in text) < max(1, 0.4 * len(text)):
         return None
-    if len(text) == 1 and (mean > 0.02 or text in "OoIlcxXvVTLUSs01|-"):
+    if len(text) == 1 and (mean > 0.02 or text[0] in "OoIlcxXvVTLUSs01|-"):
         return None
     if len(text) == 2 and mean > 0.05:
         return None
@@ -403,7 +449,7 @@ def _line(signs: list, sets: list) -> dict | None:
 
 
 def spell(parts: list, sets: list) -> list:
-    found, used = [], set()
+    found, used, fits = [], set(), {}
     for turn in (0, 90, 270):
         c, s = {0: (1, 0), 90: (0, 1), 270: (0, -1)}[turn]
         Rm = np.array([[c, -s], [-s, -c]], float)
@@ -414,9 +460,11 @@ def spell(parts: list, sets: list) -> list:
         for g, box in _rows(turned):
             if len(g) > 400:
                 continue
-            got = _line(_signs(g, box, turned), sets)
+            got = _line(_signs(g, box, turned), sorted(sets, key=lambda s: -fits.get(s.name, 0)), sum(n >= 3 for n in fits.values()))
             if got is None:
                 continue
+            if got["sure"] and len(got["text"]) > 4:
+                fits[got["font"]] = fits.get(got["font"], 0) + 1
             if got["sure"] and len(got["text"]) > 2:
                 used.update(live[i] for i in g)
             corner = np.array([[got.pop("x0"), got.pop("y0")], [got.pop("x1"), got.pop("y1")]]) @ Rm

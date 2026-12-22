@@ -5,6 +5,18 @@ Living record of decisions and removed context for the engine, newest first. Rea
 ## Two kernel releases, one engine · v0.82.0 (app/services/kernel.py, app/part/features_core.py, features_shapes.py, batchholes.py, app/views/build.py, cutout.py)
 
 `kernel.does(name)` asks the running worker whether it does something itself. Four workarounds for the 8.0.1 worker stay behind it: the profile turned over for a reversed drafted extrusion (`draft-behind`), the tapered hole as a drafted cut (`tapered-hole`), the quick view drawn twice (`quick-origin`) and the broken-out section with its origin on the cut (`section-clip`). They can go when no app can run a worker older than 8.0.1-2 any more. A tapered hole is still not batched with others: its faces carry the names of a drafted cut.
+## Serif, typewriter and bold print on scans · v0.82.0 (app/review/linetext.py, app/data/letters.npz, setup/build_letters.py)
+
+**Shapes that come with us.** `letters.npz` holds points along the outlines of 970 letters, measured by `setup/build_letters.py` from typefaces under the OFL 1.1 (Liberation Sans and Serif, Gelasio, Montserrat, Poppins) and the GUST Font License (TeX Gyre Cursor and Adventor). No font is stored. The sans faces of the computer are still used; the measured sans stands in when there is none.
+
+**Choice of a set.** The mean distance is weighed by the letter height, so a set cannot win by guessing a larger letter. Sets that fitted three rows of a sheet are tried first, and a fair fit is enough there. `SELDOM` makes rare signs pay a little, for filled print only; lettering drawn as lines goes on as before. A dot above a slim sign decides between i, j and the bars.
+
+**Limits.** Heavy geometric faces that are not among the shapes gain little, and one test face lost a little. Letters that touch are read only for fi, fl and ff.
+
+## What opens in 3D · v0.82.0 (app/routers/bodies.py)
+
+`GET bodies` says `only` when model space holds nothing but bodies. The interface then starts in the 3D view, also for meshes and open sheet bodies, which showed an empty flat view before.
+
 ## JT files · v0.82.0 (app/interchange/jt/, foreign.py, whatis.py, xt/schema.py)
 
 **What it is written from.** The publisher's version 10 reference and the bytes of seven sample files. For versions 8 and 9 no reference was at hand; their layouts were settled by the check sums and counts that stand in the files. `box.py` is the container, `packets.py` the packed lists of all three generations, `topology.py` the walk over triangles (9 and 10), `shapes.py` meshes and lines, `scene.py` nodes, materials, places and properties, `exact.py` the older boundary form, wireframes and the Parasolid data, `pmi.py` annotations, `tree.py` the placed parts, `bring.py` the drawing.
