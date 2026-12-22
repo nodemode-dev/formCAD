@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW11 v0.82.0 ready for its first release, and geometry in the frozen worker (formcad_bim.py, ../setup/freeze_bim, NOTICE.md)
+
+**The frozen worker could not mesh anything.** IfcOpenShell 0.9 loads its schema mappings and kernels as plugins from the folder of `libifcopenshell.plugin`. PyInstaller loads that library through a link one folder up, where only a few of the plugins are, so every geometry call ended in "No geometry mapping registered for ifc4", while `--selfcheck` and `hello` were fine. The frozen worker now names the package folder with `ifcopenshell.set_plugin_search_paths`. The selfcheck writes, meshes and clashes two boxes in each schema, so a freeze on any platform fails when this breaks again. It was also run with every link replaced by a copy, the way the macOS folder is flattened.
+
+**Number.** The first release is 0.9.0: it was named in the records and texts and never published, so nobody has a file under it. A rebuild gets 0.9.0-2.
+
+**Left out of the frozen folder:** `ifctester/webapp` (32 MB, a web page with its own Pyodide and wheels) and `libwgpu_native` (10 MB, no library links it and nothing else names it). `--copy-metadata` for every locked package brings the licence files in, and the version of shapely that `hello` reported as unknown. 316 MB became 275 MB.
+
+**Known limit of the clash check.** IfcOpenShell's `intersection` mode misses some overlaps of aligned boxes: two cubes of 1 m shifted by 500 mm along one axis only, or by 500, 250, 250, are not found, while 500, 100, 300 is. `collision` finds the second, not the first; `clearance` finds both. Not changed here.
+
 ## BW10 v0.79.0 moved copies, map units, more service classes (bim_methods.py, bim_exchange.py, bim_site.py)
 
 `moved` opens a copy of a model with every root placement multiplied by a matrix, for clash checks and import of a model that is linked somewhere else. `georef_read` tells the map unit in metres; without one the project unit counts, as the standard says. `georef_write` with `metres` writes a metre map unit and the matching scale. `services_ifc` takes fittings, fixtures and electrical classes, a type per system and property sets.

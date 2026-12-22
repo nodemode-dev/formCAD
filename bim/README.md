@@ -23,4 +23,4 @@ The BIM worker of FormCAD, a separate program like the kernel and mesher workers
 | `bcf_read` | `path` | topics with comments and viewpoints (camera in metres as written) |
 | `bcf_write` | `path`, `version` (`3.0` or `2.1`), `project`, `topics` | `topics`, `bytes` |
 
-`formcad_bim.py --selfcheck` imports every package and prints the versions. Development: `./formCAD install-bim`; frozen: `./formCAD freeze-bim` into `bim/dist` (shipped from formai-binaries, never inside the app). The engine finds it through `FORMCAD_BIM`, then `<data>/bim/<release>/formcad-bim`, then `bim/formcad_bim.py` beside the repo with its venv.
+`formcad_bim.py --selfcheck` imports every package, writes two boxes in each schema, meshes them, finds their clash and prints the versions; it ends with an error when any of that fails. Development: `./formCAD install-bim`; frozen: `./formCAD freeze-bim` into `bim/dist` (shipped from formai-binaries, never inside the app). The engine finds it through `FORMCAD_BIM`, then `<data>/bim/<release>/formcad-bim`, then `bim/formcad_bim.py` beside the repo with its venv.
