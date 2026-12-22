@@ -308,7 +308,8 @@ export class View3dController {
     vp.setActive(true);
     vp.renderNow(true);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    if (mine !== this.token) { vp.setActive(false); return; }
+    if (mine !== this.token) { if (!this.on) vp.setActive(false); return; }
+    vp.setActive(true);
     this.on = true;
     this.shown.set(docStore.activeId, true);
     this.sync();

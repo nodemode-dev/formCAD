@@ -59,6 +59,7 @@ The sheet is an image with an SVG layer over it in paper millimetres. The engine
 - Above 600 survey points only as many are drawn as leave about 3,000 on screen, in steps of two and with a gap between going up and coming down, so that the number does not change back and forth.
 - Point clouds load by box: the coarsest boxes in view first, then finer ones until points stand 1.5 pixels apart or 3 million are shown.
 - Tables and lists patch their cells; only the small charts are drawn anew.
+- `view3d/mount.ts`: when two calls of `enter()` overlapped, the first one came back after its frame, saw a newer token and switched the view off that the second had just switched on. The view then stayed black. The one that finishes now switches it on again, and the older one leaves a running view alone.
 - `.u8-btn.is-primary` had no hover rule of its own, so its dark text stood on a dark ground while the pointer was over it.
 
 ## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
