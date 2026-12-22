@@ -115,6 +115,8 @@ Storeys, grid lines, survey points, schedules, clash sets, load cases and combin
 
 **Refusals.** `core/refusals.py` turns the engine's own errors that a route did not catch into 400 or 409 with their text. Python's own errors stay server errors, so faults are still seen.
 
+**Macros in the installed app.** Since 0.69.0 the engine moves the pipe it is started with away from number 0 at start (`engine_start.own_stdin`). The installed app starts a macro through the engine program itself, and the macro host still read number 0, so it heard nothing and no Python macro ran there; from the source tree the host is started by Python and worked. The host now takes the pipe from `sys.stdin` and shuts every copy of it before the macro's own code runs.
+
 **Exit.** Command line runs ended with a segmentation fault about once in 80 times on a busy machine, after the work was done: threads of native libraries were still running while Python took itself down. `leave` runs the exit handlers and ends the process at once.
 
 ## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)

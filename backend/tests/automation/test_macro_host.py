@@ -29,6 +29,16 @@ except PermissionError:
 """
 
 
+def test_the_engine_program_starts_a_macro_the_way_the_installed_app_does(tmp_path):
+    macro = tmp_path / "macro.py"
+    macro.write_text("import sys\nprint('ran', repr(sys.stdin.read()))\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FORMCAD_")}
+    env.update(FORMCAD_PIPE="1", FORMCAD_GRANTS="{}", FORMCAD_LIMITS="{}", FORMCAD_MACRO_SHA256=hashlib.sha256(macro.read_bytes()).hexdigest())
+    done = subprocess.run([sys.executable, str(BACKEND / "formcad_engine.py"), "macro", "--host", str(macro)], input='{"go": true}\n', capture_output=True, text=True, timeout=60, cwd=tmp_path, env=env)
+    assert done.returncode == 0 and "hello" in json.loads(done.stdout), done.stderr
+    assert (tmp_path / ".stdout").read_text(encoding="utf-8").strip() == "ran ''"
+
+
 def run_macro(work, source: str, grants=None) -> subprocess.CompletedProcess:
     work.mkdir(parents=True, exist_ok=True)
     macro = work / "macro.py"
