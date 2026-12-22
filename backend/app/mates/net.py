@@ -4,8 +4,10 @@ import time
 
 import numpy as np
 
-from app.mates import eqs, rig
+from app.mates import eqs, rig, structure
 
+WIDE = 300
+REACH = (0, 1, 3)
 RANK_TOL = 1e-6
 FWD = 1e-7
 CTR = 1e-6
@@ -150,8 +152,9 @@ class Network:
             parts.append(self.extra_res(extra))
         return np.concatenate(parts) if parts else np.zeros(0)
 
-    def snapshot(self):
-        return {k: (b.R.copy(), b.t.copy()) for k, b in self.bodies.items()}
+    def snapshot(self, only=None):
+        ids = self.bodies if only is None else only
+        return {k: (self.bodies[k].R.copy(), self.bodies[k].t.copy()) for k in ids}
 
     def restore(self, snap):
         for k, (r, t) in snap.items():
@@ -163,6 +166,24 @@ class Network:
             y = dx[6 * i:6 * i + 6]
             b.t = b.t + y[:3]
             b.R = rig.orthonormal(rig.expm(y[3:] / self.L) @ b.R)
+
+    @staticmethod
+    def damped(JW, J, lam, F):
+        n = J.shape[0]
+        scale = max(1.0, float(np.einsum("ij,ij->", JW, J)) / max(n, 1))
+        if n > WIDE:
+            try:
+                import scipy.sparse as sp
+                from scipy.sparse.linalg import splu
+            except ImportError:
+                pass
+            else:
+                a = sp.csc_matrix(sp.csr_matrix(JW) @ sp.csr_matrix(J).T + sp.identity(n) * (lam * scale))
+                try:
+                    return splu(a, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True}).solve(-F)
+                except RuntimeError as err:
+                    raise np.linalg.LinAlgError(str(err))
+        return np.linalg.solve(JW @ J.T + lam * np.eye(n) * scale, -F)
 
     def lm(self, mates, extra=None, max_it=120, tol=None, lam0=1e-6):
         tol = self.tol if tol is None else tol
@@ -188,12 +209,11 @@ class Network:
                 break
             _, F, J = self.system_for(free, mates, extra)
             JW = J * winv
-            A = JW @ J.T
             nf = float(F @ F)
             improved = False
             for _try in range(12):
                 try:
-                    z = np.linalg.solve(A + lam * np.eye(A.shape[0]) * max(1.0, float(np.trace(A)) / max(A.shape[0], 1)), -F)
+                    z = self.damped(JW, J, lam, F)
                 except np.linalg.LinAlgError:
                     lam *= 10
                     continue
@@ -201,7 +221,7 @@ class Network:
                 big = float(np.max(np.abs(dx))) if dx.size else 0.0
                 if big > limit:
                     dx = dx * (limit / big)
-                snap = self.snapshot()
+                snap = self.snapshot(free)
                 self.step(free, dx)
                 Fn = self.residual(mates, extra)
                 if float(Fn @ Fn) < nf:
@@ -249,21 +269,89 @@ class Network:
             r += 3
         return free, F, J
 
-    def solve(self, mates=None, extra=None, retries=2, **kw):
-        mates = self.active(mates)
-        t0 = time.perf_counter()
-        start = self.snapshot()
+    def solve_part(self, mates, extra, retries, **kw):
+        free = self.free_ids(mates)
+        start = self.snapshot(free)
         ok, it, res = self.lm(mates, extra, **kw)
         tries = 0
         while not ok and tries < retries and mates:
             tries += 1
             self.restore(start)
-            for c in self.free_ids(mates):
+            for c in free:
                 b = self.bodies[c]
                 b.t = b.t + self.rng.normal(0.0, 0.01 * self.L, 3)
                 b.R = rig.orthonormal(rig.expm(self.rng.normal(0.0, 0.02, 3)) @ b.R)
             ok, it2, res = self.lm(mates, extra, **kw)
             it += it2
+        return ok, it, res
+
+    def held_except(self, ids):
+        out = [b for c, b in self.bodies.items() if c not in ids and not b.fixed]
+        for b in out:
+            b.fixed = True
+        return out
+
+    def solve_near(self, m, prefer=()):
+        t0 = time.perf_counter()
+        active = self.active()
+        others = [k for k in active if k.id != m.id]
+        ends = [c for c in self.free_ids([m])]
+        rep = Report()
+        rep.ok = False
+        if not ends or m.kind in structure.ABSOLUTE:
+            return rep
+        start = self.snapshot()
+        near = {c: structure.spread(self, others, [c]) for c in ends}
+        ends.sort(key=lambda c: (c not in prefer, len(near[c]), -list(self.bodies).index(c)))
+        for c in ends:
+            ids = set(near[c])
+            touching = [k for k in others if ids & set(k.comps())]
+            tied = any(k.kind in structure.ABSOLUTE or structure.GROUND in structure.ends_of(self, k) for k in touching)
+            if tied or any(o in ids for o in ends if o != c):
+                continue
+            held = self.held_except({c})
+            before = (self.bodies[c].R.copy(), self.bodies[c].t.copy())
+            ok, it, res = self.lm([m])
+            for b in held:
+                b.fixed = False
+            rep.iterations += it
+            if ok:
+                structure.carry(self, near[c], c, before)
+                rep.ok, rep.residual = True, res
+                break
+            self.restore(start)
+        if not rep.ok:
+            trials = [[c] for c in ends] + [structure.spread(self, others, ends, r) for r in REACH]
+            for ids in trials:
+                ids = set(ids)
+                part = [m] + [k for k in others if ids & set(k.comps())]
+                held = self.held_except(ids)
+                ok, it, res = self.lm(part, max_it=40)
+                for b in held:
+                    b.fixed = False
+                rep.iterations += it
+                if ok:
+                    rep.ok, rep.residual = True, res
+                    break
+                self.restore(start)
+        if rep.ok:
+            for k in active:
+                eqs.update_state(k, self.worlds(k))
+        rep.ms = (time.perf_counter() - t0) * 1000.0
+        return rep
+
+    def solve(self, mates=None, extra=None, retries=2, **kw):
+        mates = self.active(mates)
+        t0 = time.perf_counter()
+        start = self.snapshot()
+        ok, it, res = True, 0, 0.0
+        for part in [mates] if extra or not mates else structure.islands(self, mates):
+            good, n, worst = self.solve_part(part, extra, retries, **kw)
+            it += n
+            res = max(res, worst)
+            if not good:
+                ok = False
+                break
         rep = Report()
         rep.ok, rep.iterations, rep.residual = ok, it, res
         if not ok:
@@ -289,12 +377,34 @@ class Network:
     def worlds_with_frames(self, m):
         return self.worlds(m)
 
-    def drag(self, cid, local_point, target, weight=DRAG_W, polish=True):
+    def drag(self, cid, local_point, target, weight=DRAG_W, polish=True, frozen=()):
+        t0 = time.perf_counter()
+        if cid in frozen:
+            rep = Report()
+            rep.message = "The mates hold this component in place."
+            return rep
+        held = [self.bodies[c] for c in frozen if c in self.bodies and not self.bodies[c].fixed]
+        for x in held:
+            x.fixed = True
+        try:
+            near = set(structure.spread(self, self.active(), [cid]))
+            rest = [x for c, x in self.bodies.items() if c not in near and not x.fixed]
+            for x in rest:
+                x.fixed = True
+            held += rest
+            rep = self.drag_free(cid, local_point, target, weight, polish)
+        finally:
+            for x in held:
+                x.fixed = False
+        rep.ms = (time.perf_counter() - t0) * 1000.0
+        return rep
+
+    def drag_free(self, cid, local_point, target, weight, polish):
         t0 = time.perf_counter()
         b = self.bodies[cid]
         if b.fixed:
             raise eqs.MateError("A fixed component cannot be dragged.")
-        mates = self.active()
+        mates = [m for m in self.active() if any(not self.bodies[c].fixed for c in m.comps())]
         start = self.snapshot()
         lp = np.asarray(local_point, dtype=float)
         tg = np.asarray(target, dtype=float)
@@ -456,6 +566,12 @@ class Network:
 
     def analyse(self, mates=None):
         mates = self.active(mates)
+        try:
+            return structure.analyse(self, mates)
+        except (structure.Unsure, np.linalg.LinAlgError):
+            return self.analyse_whole(mates)
+
+    def analyse_whole(self, mates):
         free = self.free_ids(mates)
         unmated = [c for c, b in self.bodies.items() if not b.fixed and c not in free]
         if mates:

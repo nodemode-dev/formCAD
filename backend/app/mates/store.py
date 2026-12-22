@@ -22,6 +22,9 @@ def header(d) -> dict:
     if isinstance(raw, dict):
         for k, v in raw.items():
             out[k] = copy.deepcopy(v)
+    else:
+        for k in ("next", "next_step"):
+            out[k] += getattr(d, "id_base", None) or 0
     return out
 
 

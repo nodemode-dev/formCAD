@@ -6,7 +6,7 @@ import numpy as np
 
 from app.assembly import store as A
 from app.assembly import xform
-from app.mates import eqs, explain, joint_eq, pick, rig, timing
+from app.mates import eqs, explain, joint_eq, pick, rig, structure, timing
 from app.mates import net as N
 from app.mates import store as S
 from app.param.units import mm_per_unit
@@ -249,8 +249,17 @@ def summary(model: Model, st: dict | None = None) -> dict:
     return {"state": st["state"], "dof": st["dof"], "rank": st["rank"], "residual": st["residual"], "components": comps, "mates": mate_rows(model, st), "redundant": st["redundant"], "groups": [{"bodies": g["bodies"], "grounded": g["grounded"], "dof": g.get("internal", 0)} for g in st["groups"]]}
 
 
-def solve_all(model: Model, label="solve") -> N.Report:
-    rep = model.net.solve()
+def settled(model: Model, new: eqs.Mate) -> bool:
+    res = model.net.residual([m for m in model.net.active() if m.id != new.id])
+    return not res.size or float(np.max(np.abs(res))) <= max(model.net.tol * 100.0, 1e-7)
+
+
+def solve_all(model: Model, label="solve", near=None) -> N.Report:
+    rep = None
+    if near is not None and settled(model, near):
+        rep = model.net.solve_near(near)
+    if rep is None or not rep.ok:
+        rep = model.net.solve()
     timing.record(id(model.d), label, rep.ms, rep.iterations, len(model.bodies), len(model.net.active()))
     return rep
 
@@ -344,7 +353,7 @@ def add_mate(doc, kind, refs, value=None, opt=None, label="", force=False) -> di
         res = model.net.mate_res(m)
     except eqs.MateError as err:
         raise S.MateRefused(str(err), explain.unsupported(str(err)))
-    rep = solve_all(model, "add")
+    rep = solve_all(model, "add", m)
     restore_weights(model, saved)
     if not rep.ok:
         model.net.restore(start)
@@ -455,6 +464,18 @@ def list_mates(doc) -> dict:
     return {"mates": [model.recs[m.id] for m in model.mates], "inactive": model.inactive}
 
 
+def still_of(doc, model: Model) -> set:
+    held = getattr(doc, "mates_still", None)
+    if held is None or held[0] != doc.rev or held[1] is not doc.drawing:
+        try:
+            ids = structure.still(model.net)
+        except (np.linalg.LinAlgError, eqs.MateError):
+            ids = set()
+        held = (doc.rev, doc.drawing, ids)
+        doc.mates_still = held
+    return held[2]
+
+
 def drag(doc, cid, point, target, commit=False) -> dict:
     model = Model(doc.drawing)
     b = model.net.bodies.get(cid)
@@ -463,7 +484,7 @@ def drag(doc, cid, point, target, commit=False) -> dict:
     if b.fixed:
         raise S.MateRefused("Component %s is fixed, so it cannot be dragged." % cid)
     local = b.R.T @ (np.asarray(point, dtype=float) - b.t)
-    rep = model.net.drag(cid, local, np.asarray(target, dtype=float))
+    rep = model.net.drag(cid, local, np.asarray(target, dtype=float), frozen=still_of(doc, model))
     timing.record(id(model.d), "drag", rep.ms, rep.iterations, len(model.bodies), len(model.net.active()))
     ids = model.changed()
     out = {"ok": rep.ok, "message": rep.message, "moved": ids, "poses": poses_of(model, ids), "ms": rep.ms, "iterations": rep.iterations, "residual": rep.residual}

@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Assemblies of hundreds of parts · v0.77.0 (app/mates/structure.py, net.py, ops.py, boxtree.py, clash.py, interf.py, blocking.py, explode.py)
+
+**Degrees of freedom.** The old analysis ran one rank test over all rows for every mate: 120 s for 200 parts and 405 mates. `structure.analyse` uses two facts. A dependency between relative constraints is a set of forces in balance, so it never crosses a body that alone joins two parts of the mate graph; ranks are counted per biconnected block, and a block whose parts did not move is remembered (`_blocks`, `_rows`, keyed by the numbers themselves). The free motions come from eliminating one body at a time, least connected first (`nullspace`), which also gives the count that must agree: when the two differ (mates not satisfied, so a row is no longer a pure force) the ranks are counted again per island, and small assemblies fall back to the old way (`analyse_whole`). Mates that remember a world direction (`ABSOLUTE`) are tied to the ground in the graph.
+
+**Solving.** `solve` treats each island on its own. A new mate first tries `solve_near`: when it joins two groups, the free one is carried over as one rigid piece; otherwise the newest part moves alone, then its neighbours. This is only done when all other mates hold already. Large systems use SciPy's sparse LU when SciPy is there; Android has none and uses the dense solver.
+
+**Dragging.** `ops.still_of` finds the parts that cannot move at all and holds them during the drag; the answer is kept with the document until its revision changes. One-sided mates are left out of that test, because a part resting on its limit can still leave it.
+
+**Interference.** `boxtree.BoxTree` finds the pairs whose boxes meet, `clash.exact` asks the kernel only for pairs it has not seen: the same two shapes in the same relative position give the same answer, whichever copies they are. The answers stay until the kernel restarts.
+
+**Explode suggestion.** The kernel's `asm_blocking` moved every part step by step against every other and did not finish for 200 parts. `blocking.table` draws each part as a map of lowest and highest points along each axis; a part is held in a direction when another one's highest point lies above its lowest in the same cell. Thin slivers from faceted round parts are ignored (`EDGE`). Directions along a part's own mate axes are preferred, and `stand_clear` sets the distances from the inside out so that groups never stop on top of each other.
+
 ## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)
 
 `preview.trial` runs any direct change in a transaction that is rolled back and sends only the bodies that differ. It rebuilds more than once, which showed a fault in the older previews: `release` put a plain list in place of the one that protects the document's shapes, so the second rebuild freed shapes still in use ("No shape s28 in the worker"). The list is now emptied, not replaced, and the preview's own leftovers are collected and freed.
