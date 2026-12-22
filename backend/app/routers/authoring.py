@@ -54,7 +54,7 @@ def insert_storey(doc_id: str, body: Body) -> dict:
 @router.post("/docs/{doc_id}/building/copy-to-storeys")
 def copy_to_storeys(doc_id: str, body: Body) -> dict:
     v = _v(body)
-    return edit(doc_id, "BCOPY", lambda h, d: A.copy_to_storeys(h, list(v.get("elements") or []), list(v.get("storeys") or [])))
+    return edit(doc_id, "BCOPY", lambda h, d: A.copy_to_storeys(h, list(v.get("elements") or []), list(v.get("storeys") or []), str(v.get("from") or "")))
 
 
 @router.post("/docs/{doc_id}/bim/models/{mid}/to-building")

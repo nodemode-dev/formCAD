@@ -2,6 +2,8 @@ import math
 
 import pytest
 
+from tests.support.dxf import Dxf
+
 
 def add(doc, **what):
     return doc.post("/building/elements", what)["result"]["id"]
@@ -32,6 +34,41 @@ def test_walls_that_meet_share_no_volume_and_a_curved_wall_takes_a_door(doc):
     assert whole == pytest.approx(math.pi * 3.0 * 0.2 * 3000.0, rel=0.005)
     add(doc, kind="door", storey="L0", near=[23000, -2900], width=900, height=2100)
     assert whole - litres(doc, bent) == pytest.approx(0.9 * 2.1 * 0.2 * 1000.0, rel=0.03)
+
+
+def test_overall_dimensions_of_a_plan_leave_out_doors_that_swing_outwards(doc, tmp_path):
+    walls = ring(doc, BOX, thickness=300)
+    for i, w in enumerate(walls):
+        add(doc, kind="door", host=w, at=2000, side="right" if i % 2 else "left")
+        add(doc, kind="door", host=w, at=6000, side="left" if i % 2 else "right")
+    view = doc.post("/sheets/views", {"type": "plan", "storey": "L0"})["result"]["id"]
+    sheet = doc.post("/sheets/layout", {"views": [view], "paper": "A1"})["result"][0]["id"]
+    files = doc.post("/sheets/publish", {"format": "dxf", "path": str(tmp_path / "out"), "sheets": [sheet]})["files"]
+    lengths = sorted(e.text(1) for e in Dxf.read(files[0]).entities("TEXT") if e.layer == "A-DIMS")
+    assert lengths == ["10300", "8300"]
+
+
+def test_a_copied_storey_brings_its_doors_windows_openings_bars_and_joints(doc):
+    for name in ("One", "Two"):
+        doc.post("/building/storeys", {"name": name, "height": 3000})
+    walls = ring(doc, BOX, thickness=300)
+    add(doc, kind="door", host=walls[0], at=2000)
+    add(doc, kind="window", host=walls[0], at=6000)
+    slab = add(doc, kind="slab", storey="L0", outline=BOX, thickness=200)
+    add(doc, kind="opening", host=slab, outline=[[2000, 2000], [4000, 2000], [4000, 4000], [2000, 4000]])
+    doc.post("/building/steel/mesh", {"slab": slab})
+    column = add(doc, kind="column", at=[5000, 4000], profile="HEA200", height=3000)
+    beam = add(doc, kind="beam", start=[5000, 4000], end=[9000, 4000], z=3000, profile="IPE300")
+    doc.post("/building/steel/connections", {"type": "fin", "members": [column, beam]})
+
+    def on(storey):
+        return sorted(e["kind"] for e in doc.get("/building")["elements"] if e["storey"] == storey)
+
+    alone = doc.post("/building/copy-to-storeys", {"elements": [walls[0]], "storeys": ["L1"]})["result"]
+    assert len(alone["made"]) == 3 and on("L1") == ["door", "wall", "window"]
+    doc.post("/building/copy-to-storeys", {"from": "L0", "storeys": ["L1", "L2"]})
+    assert on("L1") == on("L2") == on("L0")
+    assert doc.get("/building/steel/rebar/checks")["cover"] == []
 
 
 def test_changing_a_type_changes_its_elements_but_not_a_value_set_on_one(doc):

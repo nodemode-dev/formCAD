@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Copying to other storeys · v0.81.0 (app/building/authoring.py, app/routers/authoring.py)
+
+`_family` adds what hangs on the picked elements (doors, windows, openings, dormers, stair railings, bars) and connections whose members are all picked, and puts each after what it stands on. `from` copies all of one storey. What already stands in the same place on the target is not made twice (`_twin`), so a storey can be copied again after a wall was added below. An element that reaches past the top storey keeps its height instead of stopping the copy. The answer is `{made, storeys, already}`; it was a bare list.
+
 ## Overall dimensions and marks of a plan · v0.81.0 (app/building/drawings.py, sheets.py)
 
 The overall dimensions took the box of everything drawn, so a door leaf that swings outwards made the house longer. `_overall` takes the walls, columns and curtain walls of the storey, or its slabs and beams when there are none. Stairs, furniture, railings, roofs, door leaves, symbols, tags and demolished walls stay out. The box of the drawing still says how far out the dimension line stands, so it clears a door leaf. Sections and elevations have no overall dimension of their own; their ground and level lines no longer reach out for bar tags.

@@ -228,34 +228,98 @@ def insert_storey(h: dict, ref: str, where: str = "above", height=3000.0, name: 
     return new
 
 
-def copy_to_storeys(h: dict, ids: list, targets: list) -> list:
-    picked = [M.get(h, str(i)) for i in ids]
-    if not picked:
+def _family(h: dict, ids: list) -> list:
+    """The picked elements with all they carry, each one after what it stands on."""
+    want = dict.fromkeys(M.get(h, str(i))["id"] for i in ids)
+    grown = True
+    while grown:
+        more = [e["id"] for e in h["elements"].values() if e["id"] not in want and (e.get("host") in want or (e["kind"] == "connection" and all(m in want for m in e["members"])))]
+        want.update(dict.fromkeys(more))
+        grown = bool(more)
+    out, done = [], set()
+    left = [h["elements"][i] for i in want]
+    while left:
+        ready = [e for e in left if not any(i in want and i not in done for i in _leans(e))] or left
+        out += ready
+        done |= {e["id"] for e in ready}
+        left = [e for e in left if e["id"] not in done]
+    return out
+
+
+def _leans(e: dict) -> list:
+    return [i for i in [e.get("host"), *(e.get("members") or []), *(e.get("attach") or {}).values()] if i]
+
+
+def _twin(e: dict) -> str:
+    return repr(sorted((k, v) for k, v in e.items() if k not in ("id", "guid", "name", "number", "history", "seq", "grid", "bar_marks", "mark", "wrapped", *([] if e.get("host") else ["host"]))))
+
+
+def copy_to_storeys(h: dict, ids: list, targets: list, source: str = "") -> dict:
+    """Copies elements, or all of one storey, to other storeys with their doors, windows, openings, bars and connections."""
+    if source:
+        sid = M.storey(h, source)["id"]
+        ids = [e["id"] for e in h["elements"].values() if e["storey"] == sid]
+        if not ids:
+            raise M.BuildingError("Nothing stands on %s." % M.storey(h, sid)["name"])
+    if not ids:
         raise M.BuildingError("Pick elements to copy.")
+    dests = [M.storey(h, str(t))["id"] for t in dict.fromkeys(targets)]
+    if not dests:
+        raise M.BuildingError("Choose the storeys to copy to.")
+    family = _family(h, ids)
     order = [s["id"] for s in h["storeys"]]
-    made = []
-    for t in targets:
-        dest = M.storey(h, t)["id"]
-        mapping = {}
-        for e in sorted(picked, key=lambda x: x["kind"] in M.HOSTED):
+    made, there = [], 0
+    per = {}
+    for dest in dests:
+        mapping: dict = {}
+        known = {_twin(e): e["id"] for e in h["elements"].values() if e["storey"] == dest}
+        first = len(made)
+        for e in family:
             raw = copy.deepcopy(e)
-            for k in ("id", "guid", "grid", "seq"):
+            for k in ("id", "guid", "grid", "seq", "history", "wrapped"):
                 raw.pop(k, None)
+            if raw.get("name") == "%s %s" % (e["kind"].capitalize(), e["id"]):
+                raw["name"] = ""
             shift = order.index(dest) - order.index(e["storey"])
+            up = M.storey(h, dest)["elevation"] - M.storey(h, e["storey"])["elevation"]
             raw["storey"] = dest
             if raw.get("top"):
                 ti = order.index(raw["top"]["storey"]) + shift
-                if not 0 <= ti < len(order):
+                if 0 <= ti < len(order):
+                    raw["top"]["storey"] = order[ti]
+                elif e["kind"] == "opening" or "height" in raw:
+                    raw["height"] = M.top_z(h, e, 0.0) - M.base_z(h, e)
+                    del raw["top"]
+                else:
                     raise M.BuildingError("%s reaches a storey that does not exist above %s." % (e["id"], M.storey(h, dest)["name"]))
-                raw["top"]["storey"] = order[ti]
-            if e["kind"] in M.HOSTED:
-                if e["host"] not in mapping:
-                    continue
+            if e.get("host") in mapping:
                 raw["host"] = mapping[e["host"]]
+            elif e.get("host") and e["host"] in h["elements"]:
+                continue
+            if e.get("members"):
+                raw["members"] = [mapping.get(m, "") for m in e["members"]]
+            if e.get("attach"):
+                raw["attach"] = {k: mapping[i] for k, i in e["attach"].items() if i in mapping}
+            if e.get("bars"):
+                raw["bars"] = [[[p[0], p[1], p[2] + up] for p in b] for b in e["bars"]]
+            if e.get("mesh"):
+                raw["mesh"] = {"verts": [[p[0], p[1], p[2] + up] for p in e["mesh"]["verts"]], "tris": e["mesh"]["tris"]}
+            if (e.get("fab") or {}).get("assembly"):
+                raw["fab"] = {**e["fab"], "assembly": "%s-%s" % (e["fab"]["assembly"], dest)}
+            probe = M.normalise(h, raw)
+            twin = known.get(_twin({**probe, **{k: raw[k] for k in M.KEPT if raw.get(k)}}))
+            if twin:
+                mapping[e["id"]] = twin
+                there += 1
+                continue
             n = M.add(h, raw)
+            for k in M.KEPT:
+                if raw.get(k):
+                    n[k] = raw[k]
             mapping[e["id"]] = n["id"]
             made.append(n["id"])
-    return made
+        per[dest] = len(made) - first
+    return {"made": made, "storeys": per, "already": there}
 
 
 def adopt(h: dict, data: dict) -> dict:
