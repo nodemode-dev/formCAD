@@ -116,6 +116,7 @@ class Session:
         self.sent_bytes = 0
         self.sizes: collections.deque = collections.deque(maxlen=500)
         self.threads: list = []
+        self.replaced: list = []
 
     def attach(self) -> None:
         d = self.doc.drawing
@@ -186,10 +187,10 @@ class Session:
                 if code in (4401, 4403, 4404, 4408, 4409, 4426):
                     self._offline()
                     said = err.rcvd.reason or "The host closed the connection."
-                    if code == 4408 and not self.co.pending:
-                        said = "This shared drawing was opened again from another copy of the same file, so this window stopped sharing. Leave and join again to edit in both."
-                    if code == 4408 and "slow" in (err.rcvd.reason or "") and self.live:
-                        said = ""
+                    if code == 4408:
+                        now = time.monotonic()
+                        self.replaced = [x for x in self.replaced if now - x < 60.0] + [now]
+                        said = "This shared drawing is open in another window under the same place, so this one stopped sharing. Stop sharing here and open it again from the Team panel to edit in both." if len(self.replaced) > 5 else ""
                     if said:
                         self._set("refused", said)
                         return
@@ -672,13 +673,14 @@ def open_shared(url: str, remote: str) -> dict:
     for s in list(sessions.values()):
         if s.url == url and s.remote == remote:
             return s.doc.summary()
-    who = wire.person(url)
+    who, cid = wire.person(url), secrets.token_hex(12)
+    seat = wire.request(url, "POST", "/live/docs/%s/seat?cid=%s" % (remote, cid))
     r = wire.request(url, "GET", "/live/docs/%s/snapshot" % remote, whole=True, timeout=300.0)
     d = shared.build(json.loads(unpack(r.content, MAX_SNAPSHOT)))
     rows = wire.request(url, "GET", "/live/docs")
     info = next((x for x in rows["docs"] if x["id"] == remote), {"name": "Shared", "kind": "drawing"})
     doc = Document(d, info["name"], "", info["kind"], d.metric)
-    link = {"url": url, "doc": remote, "name": info["name"], "user": who.get("name", ""), "uid": who.get("uid", ""), "cid": secrets.token_hex(12), "rev": int(r.headers["X-Rev"]), "slot": shared.MAX_SLOT, "origin": shared.origin_of(d), "role": rows["role"],
+    link = {"url": url, "doc": remote, "name": info["name"], "user": who.get("name", ""), "uid": who.get("uid", ""), "cid": cid, "rev": int(r.headers["X-Rev"]), "slot": seat["slot"], "origin": seat["origin"], "role": rows["role"],
             "cert": wire.pinned(url) or None, "fresh": True}
     s = Session(doc, link)
     s._fetch_blobs(blob_names(d))

@@ -11,6 +11,17 @@ def wanted() -> bool:
     return got
 
 
+def _mesh_kernel() -> None:
+    import ifcopenshell.geom as geom
+
+    real = geom.iterator
+
+    def iterator(settings, file, _threads=1, include=None, exclude=None, geometry_library="manifold"):
+        return real(settings, file, 1, include=include, exclude=exclude, geometry_library="manifold")
+
+    geom.iterator = iterator
+
+
 class InProcess:
     def __init__(self, command: list) -> None:
         folder = str(Path(command[0].split(":", 1)[1]).parent)
@@ -21,6 +32,10 @@ class InProcess:
 
     def _load(self) -> None:
         if self.methods is None:
+            import os
+
+            os.cpu_count = lambda: 1
+            _mesh_kernel()
             import formcad_bim
             from bim_methods import METHODS
 

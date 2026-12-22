@@ -99,6 +99,7 @@ class Peer:
         self.ready = asyncio.Event()
         self.presence = None
         self.dead = False
+        self.replaced = False
         self.agent = 0.0
 
     def info(self) -> dict:
@@ -371,8 +372,8 @@ class LiveDoc:
             seat = self.seat(peer.cid, peer.uid)
             old = self.peers.pop(peer.cid, None)
             if old is not None:
-                old.dead = True
-                old.send("")
+                old.dead = old.replaced = True
+                old.loop.call_soon_threadsafe(old.ready.set)
             self.left.pop(peer.cid, None)
             self.peers[peer.cid] = peer
             rows = self.since(hello["since"]) if type(hello.get("since")) is int else None
@@ -720,6 +721,17 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
         await run_in_threadpool(doc.accept, peer, msg)
         return {"rev": doc.rev}
 
+    @app.post("/live/docs/{doc_id}/seat")
+    def live_seat(doc_id: str, cid: str, who: dict = Depends(member)) -> dict:
+        if not CID.match(cid):
+            raise HTTPException(400, "Not a proper name for a copy.")
+        doc = project.doc(doc_id)
+        try:
+            with doc.lock:
+                return {"slot": doc.seat(cid, who["uid"])["slot"], "origin": doc.meta["origin"]}
+        except Refused as err:
+            raise HTTPException(409, err.message)
+
     @app.delete("/live/docs/{doc_id}/seat")
     def live_leave(doc_id: str, cid: str, who: dict = Depends(member)) -> dict:
         doc = project.doc(doc_id)
@@ -879,7 +891,7 @@ async def _pump(ws: WebSocket, peer: Peer) -> None:
                 if text:
                     await ws.send_text(text)
             if peer.dead:
-                await ws.close(4408, "Replaced or too slow.")
+                await ws.close(4408 if peer.replaced else 4410, "Opened again elsewhere." if peer.replaced else "Fell too far behind.")
                 return
     except (WebSocketDisconnect, RuntimeError):
         pass
