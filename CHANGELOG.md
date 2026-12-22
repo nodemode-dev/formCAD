@@ -2,6 +2,41 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.76.0 · 2026-12-22
+
+Model by dragging: push and pull faces, draw on the model, and reuse components.
+
+Added
+
+- Push and pull any flat face with the mouse, on your own parts and on imported solids. Drag, or click and move, or type a distance. Every pull is one feature that you can edit later.
+- Drag a round face to change its radius, and drag an edge to round or chamfer it. The result shows while you drag.
+- Draw lines, rectangles, circles, polygons and arcs straight on a face or on the ground, with help lines along axes, edges and points. A line across a face splits it. Pull a closed area at once.
+- Draw freehand: a rough stroke becomes clean lines and arcs.
+- Several bodies in one part, each with its own features in one tree.
+- Groups and components. Place copies, edit one where it stands with the rest dimmed, and every copy follows. Make a copy unique when it should not.
+- An Outliner with bodies, groups, components, scenes, paint, sun, section boxes and site photos.
+- Move or copy bodies from corner to corner, and type x5 for five copies in a row.
+- Sweep a round, square or drawn shape along edges by dragging.
+- Tape measure with guides, section boxes with handles, and paint for single faces.
+- Walk through a model at eye height. You climb steps, fall off edges and do not pass through walls.
+- Shadows fall on the model itself, not only on the ground.
+- Match the view to a site photo, so that you model on top of it.
+- Eleven kinds of trees, people, vehicles and street furniture, placed with the mouse, and smooth forms in the Concept area.
+- Section Analysis: area and centre of the cut through each body.
+
+Improved
+
+- Scenes move smoothly from one to the next, and keep their section box.
+- The Solid, Sketch and Graph menus: every entry runs. Project and intersect edges into a sketch, move, offset and delete faces, patterns and joining of bodies are commands.
+- New from Template opens the templates, Open Sample offers the three samples, and the default save version is kept.
+
+Fixed
+
+- Zoom to Fit cut the model off when you looked straight down.
+- A preview could make later changes fail with "No shape in the worker".
+- A cut that ended a hair before the far side left a thin skin.
+- The menu entry for an update check is gone. FormCAD makes no such check.
+
 ## 0.75.0 · 2026-12-22
 
 Several people can work in one drawing or part at once, and the browser edition keeps your work and starts without a network.
