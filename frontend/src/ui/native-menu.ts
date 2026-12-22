@@ -30,7 +30,19 @@ export function textFieldFocused(): boolean {
   return a instanceof HTMLElement && a.isContentEditable;
 }
 
-const BARE_KEY = /^(F\d{1,2}|Delete|Backspace|Escape|Enter|Tab|Space)$/;
+let objectsCopied = false;
+export const noteObjectsCopied = (): void => { objectsCopied = true; };
+for (const ev of ['copy', 'cut'] as const) document.addEventListener(ev, () => { objectsCopied = false; });
+window.addEventListener('blur', () => { objectsCopied = false; });
+
+export function textFieldTakes(id: string): boolean {
+  if (!textFieldFocused()) return false;
+  const a = document.activeElement as HTMLInputElement;
+  if (!a.classList.contains('cv-cmd-input') || a.value !== '') return true;
+  return id === 'paste' && !objectsCopied;
+}
+
+const BARE_KEY =/^(F\d{1,2}|Delete|Backspace|Escape|Enter|Tab|Space)$/;
 
 export class NativeMenus {
   private items: Array<{ id: string; item: { setEnabled(on: boolean): Promise<void>; setChecked?(on: boolean): Promise<void> } }> = [];
@@ -62,7 +74,7 @@ export class NativeMenus {
           text: t(this.commands.label(cmd)),
           enabled: this.enabled(spec),
           action: () => {
-            if (TEXT_EDITS.has(spec) && textFieldFocused()) void import('@tauri-apps/api/core').then((m) => m.invoke('text_edit', { action: spec })).catch(() => { document.execCommand(spec === 'select-all' ? 'selectAll' : spec); });
+            if (TEXT_EDITS.has(spec) && textFieldTakes(spec)) void import('@tauri-apps/api/core').then((m) => m.invoke('text_edit', { action: spec })).catch(() => { document.execCommand(spec === 'select-all' ? 'selectAll' : spec); });
             else this.commands.run(spec);
             this.refresh();
           },
@@ -101,7 +113,7 @@ export class NativeMenus {
   }
 
   private enabled(id: string): boolean {
-    if (TEXT_EDITS.has(id) && textFieldFocused()) return true;
+    if (TEXT_EDITS.has(id) && textFieldTakes(id)) return true;
     const cmd = this.commands.get(id);
     return !!cmd && this.commands.enabled(cmd);
   }

@@ -13,7 +13,7 @@ import { HomeScreen, DropOverlay } from './home';
 import { showAbout, showCommandReference } from './info-dialogs';
 import { MenuBar, PopupMenu } from './menu';
 import { buildMenus, ENGINE_COMMANDS, RECENT_SLOTS, registerEngineCatalogue } from './menu-spec';
-import { NativeMenus, textFieldFocused, wantsNativeMenus } from './native-menu';
+import { NativeMenus, noteObjectsCopied, textFieldTakes,wantsNativeMenus } from './native-menu';
 import { loadPrefs, pinToolLook, updatePrefs } from './prefs';
 import { StatusBar } from './status';
 import { DRAFT_TOGGLES, sysvars } from './sysvar-store';
@@ -125,7 +125,7 @@ async function sample(id: DemoId): Promise<void> {
 
 function registerCommands(): void {
   const doc = (): boolean => hasDoc();
-  const edit = (): boolean => hasDoc() && !textFieldFocused();
+  const edit = (id: string) => (): boolean => hasDoc() && !textFieldTakes(id);
   const recentAt = (i: number) => docStore.recent[i];
   const list: Command[] = [
     { id: 'new', label: 'New Drawing...', keys: ['Mod+N'], icon: 'newFile', group: 'File', run: () => void docStore.create() },
@@ -143,12 +143,12 @@ function registerCommands(): void {
     { id: 'close-others', label: 'Close All Other Drawings', group: 'File', enabled: () => docStore.docs.length > 1, run: () => void docStore.closeAll(docStore.activeId ?? undefined) },
     { id: 'copy-path', label: 'Copy Full File Path', group: 'File', enabled: () => !!docStore.current()?.path, run: () => { void navigator.clipboard?.writeText(docStore.current()?.path ?? '').catch(() => undefined); } },
     { id: 'clear-recent', label: 'Clear Recent Files', group: 'File', enabled: () => docStore.recent.length > 0, run: () => docStore.clearRecent() },
-    { id: 'undo', label: 'Undo', keys: ['Mod+Z'], icon: 'undo', group: 'Edit', enabled: edit, run: () => void stepHistory('undo') },
-    { id: 'redo', label: 'Redo', keys: ['Shift+Mod+Z', 'Mod+Y'], icon: 'redo', group: 'Edit', enabled: edit, run: () => void stepHistory('redo') },
-    { id: 'cut', label: 'Cut', keys: ['Mod+X'], icon: 'cut', group: 'Edit', enabled: edit, run: () => void runEngine('Cut', 'cutclip') },
-    { id: 'copy', label: 'Copy', keys: ['Mod+C'], icon: 'duplicate', group: 'Edit', enabled: edit, run: () => void runEngine('Copy', 'copyclip') },
-    { id: 'paste', label: 'Paste', keys: ['Mod+V'], icon: 'paste', group: 'Edit', enabled: edit, run: () => void runEngine('Paste', 'pasteclip') },
-    { id: 'select-all', label: 'Select All', keys: ['Mod+A'], group: 'Edit', enabled: edit, run: () => void runEngine('Select All', 'selectall') },
+    { id: 'undo', label: 'Undo', keys: ['Mod+Z'], icon: 'undo', group: 'Edit', enabled: edit('undo'), run: () => void stepHistory('undo') },
+    { id: 'redo', label: 'Redo', keys: ['Shift+Mod+Z', 'Mod+Y'], icon: 'redo', group: 'Edit', enabled: edit('redo'), run: () => void stepHistory('redo') },
+    { id: 'cut', label: 'Cut', keys: ['Mod+X'], icon: 'cut', group: 'Edit', enabled: edit('cut'), run: () => { noteObjectsCopied(); void runEngine('Cut', 'cutclip'); } },
+    { id: 'copy', label: 'Copy', keys: ['Mod+C'], icon: 'duplicate', group: 'Edit', enabled: edit('copy'), run: () => { noteObjectsCopied(); void runEngine('Copy', 'copyclip'); } },
+    { id: 'paste', label: 'Paste', keys: ['Mod+V'], icon: 'paste', group: 'Edit', enabled: edit('paste'), run: () => void runEngine('Paste', 'pasteclip') },
+    { id: 'select-all', label: 'Select All', keys: ['Mod+A'], group: 'Edit', enabled: edit('select-all'), run: () => void runEngine('Select All', 'selectall') },
     { id: 'language', label: 'Interface Language...', group: 'Edit', run: () => { if (!commands.run('settings', { section: 'language' })) toast('Preferences are not available yet', 'error'); } },
     { id: 'home', label: 'Start', icon: 'home', group: 'Window', run: () => { if (home?.isShown && docStore.docs.length) home.hide(); else home?.show(); } },
     { id: 'help', label: 'Command Reference', keys: ['F1'], icon: 'help', group: 'Help', run: () => showCommandReference(commands) },

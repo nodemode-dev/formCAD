@@ -25,6 +25,9 @@ A section of its own in place of one typed list of storey ids: what is picked or
 `kit.ts` wraps `reportBox`, `readout`, `note` and `textField` for p16: each goes back to what it showed when it was built. A text field with its own change handler is left alone, because setting it would look like typing. Tables that only a button fills are emptied by hand where they are made. A panel that compares a revision has to compare the document with it: two projects can both be at revision 5, which kept the old weights in the Steel panel. Answers that come after a switch are dropped by the document's id.
 
 **Several picked.** `clicked` takes the click of the view: Shift or Ctrl adds and removes. `pick` is still the last one, so panels for one element need no change; `picked()` gives all ids, used by move, copy, delete and copying to storeys. `want` hands the next fitting click to a field (`idField`) instead of selecting.
+## Keys while the command line has the focus · v0.81.0 (ui/native-menu.ts, ui/shell-part1.ts, app.ts)
+
+Every typed command leaves the focus in the command line, and the edit commands refused to run while any text field had it. `textFieldTakes(id)` decides now: an empty command line gives undo, redo, cut, copy and select all to the drawing, with text in it they stay with the text. Paste is the text of the system clipboard, unless objects were the last thing copied and the window has not lost the focus since. Delete works on the drawing when the line is empty; function keys always do.
 
 ## Redraw after an edit of a large building · v0.81.0 (view3d/viewport.ts, curve-layer.ts, p10/form-layer.ts, u8/gumball.ts, direct/layer.ts, p16/model-layer.ts, store.ts, stage.ts, io/api.ts, ui/panels/properties-panel.ts)
 

@@ -123,7 +123,8 @@ function bindShortcuts(): void {
     const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const combo = comboOf(e);
     const cmd = commands.forCombo(combo);
-    if (!cmd || (typing && !combo.includes('Mod+'))) return;
+    const line = t instanceof HTMLInputElement && t.classList.contains('cv-cmd-input') && (/F\d{1,2}$/.test(combo) || (combo === 'Delete' && t.value === ''));
+    if (!cmd || (typing && !line && !combo.includes('Mod+'))) return;
     if (commands.run(cmd.id)) e.preventDefault();
   });
 }
