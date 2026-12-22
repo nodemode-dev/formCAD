@@ -63,7 +63,8 @@ def coordinates(c):
             else:
                 v = P.undo(P.two(c), P.LAG1) & 0xFFFFFFFF
             sums.append(v)
-            v = v.astype(np.uint32).view(np.float32).astype(np.float64)
+            with np.errstate(invalid="ignore"):
+                v = v.astype(np.uint32).view(np.float32).astype(np.float64)
         if len(v) != n:
             raise JtError("The points of a mesh are damaged.")
         out.append(v)

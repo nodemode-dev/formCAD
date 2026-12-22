@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Models open in 3D · v0.82.0 (part/register.ts, part/api.ts)
+
+`autoEnter` asked for a closed solid or a feature, so a file of meshes or open sheet bodies (JT, SketchUp) opened on an empty flat view. It now also starts in 3D when the engine says that model space holds only bodies. A drawing with anything flat in it still opens flat.
+
 ## First values for every field, bars through the concrete, Team on Home · v0.81.0 (p16/fresh.ts, kit.ts, store.ts, register.ts, model-layer.ts, steel-panel.ts, site-forms.ts, u8/net.ts, ui/dock.ts, home.ts, live/panel.ts)
 
 **One sweep in place of field by field.** `register.ts` hands the body of every BIM panel to `fresh.ts`. When the document changes, `freshFields` puts every input, list and text area in them back to its first value: the browser's own `defaultValue`, `defaultChecked` and `defaultSelected`, which the controls of `kit.ts` set from the value they are built with. `starts` gives another first value (an empty number, HEA200), `gridTable.start` the first rows. `lasts` marks what belongs to the computer: the AI provider, the bSDD switch, the server address and name of the Team panel.

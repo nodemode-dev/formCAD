@@ -106,7 +106,7 @@ function autoEnter(): void {
     seen.add(id);
     let wanted = (tree?.features.length ?? 0) > 0;
     if (!wanted) {
-      try { wanted = (await part.bodies(id)).some((b) => (b.summary.solids ?? 0) > 0); } catch { wanted = false; }
+      try { wanted = await part.inSpace(id); } catch { wanted = false; }
       if (docStore.activeId !== id) return;
     }
     const space = docStore.current()?.space ?? '';

@@ -9,6 +9,7 @@ from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 from app.param import ops
 from app.param import store as S
+from app.solid.scene import BODY_KINDS
 from app.solid.work import SolidError
 
 router = APIRouter(tags=["bodies"])
@@ -140,7 +141,11 @@ def _read(doc_id: str, fn):
 
 @router.get("/{doc_id}/bodies")
 def list_bodies(doc_id: str) -> dict:
-    return _read(doc_id, lambda d: {"bodies": multibody.describe(d)})
+    def look(d):
+        kinds = {e.kind for e in d.entities("model")}
+        return {"bodies": multibody.describe(d), "only": bool(kinds) and kinds <= set(BODY_KINDS)}
+
+    return _read(doc_id, look)
 
 
 @router.post("/{doc_id}/bodies/combine")
