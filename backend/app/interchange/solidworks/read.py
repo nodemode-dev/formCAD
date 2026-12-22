@@ -89,19 +89,7 @@ class Assembly:
         return self.files[key]
 
     def tree(self, box, name, wanted, depth=0, trail=()):
-        root = info.xml(box, info.TREE)
-        if root is None:
-            raise InterchangeError("The assembly does not list its components in a form FormCAD reads.", "damaged")
-        files = {e.get("id"): e for e in safexml.each(root, "swFile")}
-        models = {e.get("id"): e for e in safexml.each(root, "swModel")}
-        confs = list(safexml.each(root, "swConfiguration"))
-        pick = next((e for e in confs if wanted and (e.get("swName") or "").casefold() == str(wanted).casefold()), None) or next((e for e in confs if e.get("swMostRecentConfiguration") == "YES"), None)
-        top = models.get(pick.get("swModelRef")) if pick is not None else None
-        if top is None:
-            top = next((m for m in models.values() if any(safexml.tag(c) == "swReference" for c in m)), None)
-        if top is None:
-            return B.Node(name)
-        return self.model(box, top, models, files, name, depth, trail)
+        raise NotImplementedError
 
     def model(self, box, m, models, files, name, depth, trail):
         out = B.Node(name)

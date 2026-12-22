@@ -183,66 +183,7 @@ class Reader:
         return out
 
     def _record(self, name: str, c: Cur, size: int) -> dict:
-        cp = self.codepage
-        r = {"flag": c.u("B"), "name": c.text(32, cp)}
-        used = self.lv >= 11
-        if used and name != "vx":
-            c.u("h")
-        if name == "block":
-            r["addr"] = c.u("I")
-        elif name == "layer":
-            r["color"] = c.u("h")
-            r["ltype"] = c.u("h")
-        elif name == "style":
-            r["height"], r["width"], r["oblique"] = c.u("3d")
-            r["gen"] = c.u("B")
-            r["last"] = c.rd()
-            r["font"] = c.text(64, cp)
-            r["bigfont"] = c.text(64, cp) if c.end - c.p >= 64 else ""
-        elif name == "ltype":
-            r["description"] = c.text(48, cp)
-            r["align"] = c.u("B")
-            n = c.u("B")
-            r["length"] = c.rd()
-            dashes = [c.rd() for _ in range(12)]
-            r["dashes"] = dashes[:min(n, 12)]
-        elif name == "view":
-            r["height"] = c.rd()
-            r["center"] = c.p2()
-            r["width"] = c.rd()
-            if c.end - c.p >= 24:
-                r["direction"] = c.p3()
-            if c.end - c.p >= 2 + 24 + 2 + 32:
-                c.u("H")
-                r["target"] = c.p3()
-                r["mode"] = c.u("H")
-                r["lens"], r["front"], r["back"], r["twist"] = c.u("4d")
-        elif name == "ucs":
-            r["origin"], r["xaxis"], r["yaxis"] = c.p3(), c.p3(), c.p3()
-        elif name == "vport":
-            r["lower_left"], r["upper_right"] = c.p2(), c.p2()
-            r["target"], r["direction"] = c.p3(), c.p3()
-            r["twist"], r["height"] = c.rd(), c.rd()
-            r["center"] = c.p2()
-            r["aspect"], r["lens"], r["front"], r["back"] = c.u("4d")
-            r["mode"] = c.u("H")
-            r["circle_zoom"], r["fast_zoom"], r["ucs_icon"], r["snap_on"], r["grid_on"], r["snap_style"], r["snap_isopair"] = c.u("7H")
-            r["snap_angle"] = c.rd()
-            r["snap_base"], r["snap_spacing"], r["grid_spacing"] = c.p2(), c.p2(), c.p2()
-        elif name == "dimstyle":
-            for key, _code in DIM_REALS:
-                r[key] = c.rd()
-            for key in DIM_BYTES:
-                r[key] = c.u("B")
-            r["DIMPOST"] = c.text(16, cp)
-            r["DIMAPOST"] = c.text(16, cp)
-            r["DIMBLK"] = c.text(16, cp)
-            r["DIMBLK1"] = c.text(16, cp)
-            r["DIMBLK2"] = c.text(66, cp)
-            r["DIMCLRD"], r["DIMCLRE"], r["DIMCLRT"] = c.u("3H")
-            r["DIMUPT"] = c.u("B")
-            r["DIMTFAC"], r["DIMGAP"] = c.u("2d")
-        return r
+        raise NotImplementedError
 
     def section(self, which: str):
         if which == "entities":
