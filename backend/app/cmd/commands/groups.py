@@ -18,9 +18,7 @@ def _carry(ctx) -> list:
 
 
 def _new(chosen, more):
-    for h in more:
-        if h not in chosen:
-            chosen.append(h)
+    chosen[:] = dict.fromkeys(chosen + list(more))
 
 
 def _plural(n: int) -> str:

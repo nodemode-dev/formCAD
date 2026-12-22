@@ -117,6 +117,17 @@ def get_grips(doc_id: str, handles: str = "") -> dict:
         return {"sets": grips.grip_sets(doc, wanted)}
 
 
+class GripsBody(BaseModel):
+    handles: list[int]
+
+
+@router.post("/{doc_id}/grips/read")
+def read_grips(doc_id: str, body: GripsBody) -> dict:
+    doc = _doc(doc_id)
+    with doc.lock:
+        return {"sets": grips.grip_sets(doc, body.handles)}
+
+
 @router.post("/{doc_id}/grip")
 def grip_edit(doc_id: str, body: GripBody) -> dict:
     doc = _doc(doc_id)

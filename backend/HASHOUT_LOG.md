@@ -41,6 +41,14 @@ Compared with the published values as remembered, not looked up again, for 24 se
 The overall dimensions took the box of everything drawn, so a door leaf that swings outwards made the house longer. `_overall` takes the walls, columns and curtain walls of the storey, or its slabs and beams when there are none. Stairs, furniture, railings, roofs, door leaves, symbols, tags and demolished walls stay out. The box of the drawing still says how far out the dimension line stands, so it clears a door leaf. Sections and elevations have no overall dimension of their own; their ground and level lines no longer reach out for bar tags.
 
 `spread` moves section and elevation marks apart: a section keeps its line and gets longer ends, an elevation slides along the side it looks from. A mark placed by hand stays where it is. The map of the sheet uses the same places, so what is grabbed is what is seen.
+## Hidden attributes of block references · v0.81.0 (app/doc/attribs.py, interchange/dxf_read.py, dxf_write.py, routers/blocks.py, lisp/lib_vla.py)
+
+A reference stores two facts of its own about an attribute. `off` is the object flag (group 60), which blocks with visibility states use; nothing shows such an attribute, `ATTMODE` 2 included, and ATTSYNC keeps it. `hidden` is the attribute flag where it differs from the definition; None means as the definition says, and ATTSYNC drops it. `vis` stays what it was, a cache of the outcome that `cache_rows` writes over, so nothing may be stored there. Both go back out to DXF and DWG.
+
+## Everything selected in a large drawing · v0.81.0 (app/gumball/state.py, routers/gumball.py, properties.py, canvas.py, cmd/commands/groups.py)
+
+With 100,000 lines selected the gumball looked each handle up in a list and held the document for 81 s. It uses a dict, takes the ends of lines in one array and keeps the points until the document changes; 0.2 s, then 0.04 s. The view asks with `quick=true`, which measures nothing while the gumball is off. GROUP had the same fault, 40 s, now under 1 s. Handles no longer travel in the address: `POST properties/read` and `POST grips/read`.
+
 ## Points and picks from the 3D view · v0.81.0 (app/cmd/runner.py)
 
 `_clean` keeps the third number of a point, so a sphere set on top of a box sits there and not on the ground. The command state lists the objects picked so far as `picked`, which the 3D view lights.

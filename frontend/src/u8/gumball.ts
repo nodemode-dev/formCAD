@@ -125,7 +125,7 @@ export class GumballLayer implements ViewLayer {
     const id = this.id();
     let next: GumballState | null = null;
     try {
-      if (id) next = await req<GumballState>('GET', docUrl(id, 'gumball'));
+      if (id) next = await req<GumballState>('GET', docUrl(id, 'gumball?quick=true'));
     } catch {
       next = null;
     }

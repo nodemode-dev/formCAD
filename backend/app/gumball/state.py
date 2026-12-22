@@ -45,15 +45,15 @@ def plane_record(raw) -> dict:
 def selection_handles(doc, handles=None) -> list:
     d = doc.drawing
     raw = handles if handles is not None else doc.selection
-    out = []
+    out = {}
     for h in raw or []:
         try:
             e = d.get(int(h))
         except (TypeError, ValueError):
             e = None
-        if e is not None and e.handle not in out:
-            out.append(e.handle)
-    return out
+        if e is not None:
+            out[e.handle] = True
+    return list(out)
 
 
 def entity_points(d, e, s: float) -> np.ndarray:
@@ -102,9 +102,23 @@ def entity_points(d, e, s: float) -> np.ndarray:
 def selection_points(doc, handles: list) -> np.ndarray:
     d = doc.drawing
     s = work.mm(d)
-    chunks = [entity_points(d, d.get(h), s) for h in handles]
+    found = [d.get(h) for h in handles]
+    ends = [(p[0], p[1], p[2] if len(p) > 2 else 0.0) for e in found if e.kind == "line" for p in (e.start, e.end)]
+    chunks = [entity_points(d, e, s) for e in found if e.kind != "line"]
     chunks = [c for c in chunks if len(c)]
+    if ends:
+        chunks.append(np.asarray(ends, dtype=np.float64))
     return np.concatenate(chunks) if chunks else np.zeros((0, 3))
+
+
+def cached_points(doc, st: dict, handles: list) -> np.ndarray:
+    if doc.in_tx():
+        return selection_points(doc, handles)
+    key = (doc.rev, tuple(handles))
+    kept = st.get("points")
+    if kept is None or kept[0] != key:
+        kept = st["points"] = (key, selection_points(doc, handles))
+    return kept[1]
 
 
 def object_frame(doc, handle, face=None) -> list:
@@ -162,7 +176,7 @@ def describe(doc, handles=None) -> dict:
         st = memory(doc)
         picked = selection_handles(doc, handles)
         axes = current_frame(doc, st)
-        pts = selection_points(doc, picked)
+        pts = cached_points(doc, st, picked)
         box = None
         auto = None
         if len(pts):
