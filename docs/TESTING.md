@@ -27,7 +27,7 @@ backend/venv/bin/python -m playwright install chromium
 | browser | pytest, Playwright | `e2e/` | the dev build on 5290 and a live engine on 8290 that the run starts itself, a fresh browser context for each test |
 | scripts | pytest | `setup/tests/` | the `./formCAD` dispatcher and the setup scripts |
 
-The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`.
+The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`, `site`.
 
 ## What the shared base gives a test
 

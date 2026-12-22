@@ -19,3 +19,6 @@ Every data file or table that ships with FormCAD, with where its values come fro
 | Cost rates and prices | `backend/app/costing/profile.py` (`DEFAULTS`) | example placeholders, labelled as such in every estimate and report until the user enters a value; structure cited to MTRC (MC2), NIST Design-for-Cost, MDPI Sustainability 13(1) 319 (CC BY 3.0) |
 | DFM thresholds | `backend/app/costing/dfm.py` (`RULES`) | each row carries its source, read date and single source flag; vendor design guides (Hubs, Protolabs), not standards |
 | Mold shrinkage | none ships | a user value with a stated convention |
+| Map grids and ellipsoids | `backend/app/site/geodesy.py` | parameters as published by the national mapping agencies and in the EPSG dataset; formulas from IOGP Guidance Note 7-2; compared with an independent projection library within 2 mm |
+| Street inlet constants | `backend/app/site/drainage.py` | FHWA HEC-22, a United States government publication |
+| Check values of the civil tests | `backend/tests/site/` | the two-loop water network of Alperovits and Shamir (1977), the curb opening example of FHWA HEC-22, the Transverse Mercator example of IOGP Guidance Note 7-2; the rest is geometry worked out in the test |
