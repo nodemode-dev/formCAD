@@ -109,20 +109,13 @@ def _edit(doc_id: str, label: str, fn, undoable: bool = True):
     with doc.lock:
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
-        from app.team import client as team
-
-        live = label.startswith("BCF") and label not in ("BCFSAVE", "BCFSERVER")
         try:
-            before = team.review_snapshot(doc.drawing) if live else None
             with doc.transaction(label, undoable):
                 h = store.ensure(doc.drawing)
                 result = fn(h, doc)
                 store.save(doc.drawing, h)
-                team.review_after(doc.drawing, before, label)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        except team.TeamError as err:
-            raise HTTPException(err.status, "The change was not made because the team server refused it: %s" % err)
         return {"rev": doc.rev, "result": result}
 
 

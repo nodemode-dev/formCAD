@@ -469,21 +469,6 @@ def tools() -> list:
             return _result(local.json_of("POST", base + "/" + what, body=vals))
         raise OpError("what is list, settings, gbxml, energy, lifecycle, quantities, materials, map, factors or import.")
 
-    def t_team(a):
-        doc = _doc(a)
-        what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
-        base = "/api/docs/%s/team" % doc.id
-        if what == "status":
-            return _result(local.json_of("GET", base))
-        if what in ("sync", "leave"):
-            return _result(local.json_of("POST", base + "/" + what, body={}))
-        if what in ("reserve", "release"):
-            return _result(local.json_of("POST", base + "/" + what, body={"ids": vals.get("ids") or []}))
-        if what == "join":
-            return _result(local.json_of("POST", base + "/join", body=vals))
-        raise OpError("what is status, join, sync, reserve, release or leave.")
-
     def t_publish(a):
         doc = _doc(a)
         return _result(local.json_of("POST", "/api/docs/%s/sheets/publish" % doc.id, body={"format": str(a.get("format") or "pdf"), "path": str(a.get("path") or ""), "sheets": [str(s) for s in a.get("sheets") or []]}))
@@ -565,7 +550,4 @@ def tools() -> list:
         ("perform_edit", "Building performance. what 'list' returns the thermal model summary, whether EnergyPlus was found, and the last energy and life cycle results; 'settings' ({lat, lon, postcode, weather .epw path, energyplus path}); 'gbxml' ({path .xml}) writes gbXML 7.03; 'energy' ({weather, heating, cooling}) runs an annual EnergyPlus simulation when EnergyPlus is installed (it takes up to a few minutes); 'materials' lists the model's materials with their mapped factor and suggestions; 'factors' ({q, source oekobaudat|clf|openepd, unit}) searches the factor library; 'map' ({material, factor id or null}) sets a material's factor; 'import' ({path, kind clf|openepd}) adds the CLF baselines spreadsheet or openEPD declarations the user downloaded; 'lifecycle' ({path optional}) gives A1-A3 kg CO2e from the mapped factors, with the owner's own CSV table (material, unit m3|m2|kg, factor, density) winning where given; 'quantities' lists the quantities. Report figures from the results with their sources, never estimates.",
          _obj({"what": {"type": "string", "enum": ["list", "settings", "gbxml", "energy", "lifecycle", "quantities", "materials", "map", "factors", "import"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
          _ann("Analyse performance", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_perform),
-        ("team_edit", "Shared BIM projects on the owner's own network. what 'status' shows users and reservations; 'join' ({url, token, user}) links this project to a team server (a project token is a secret: only use one the user gave); 'sync' pulls other people's changes; 'reserve' and 'release' ({ids}) hold elements so others cannot change them; 'leave' unlinks. Edits to elements another user reserved are refused.",
-         _obj({"what": {"type": "string", "enum": ["status", "join", "sync", "reserve", "release", "leave"]}, "values": {"type": "object"}, "document": DOC}, ["what"]),
-         _ann("Work on a shared project", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True), t_team),
     ]

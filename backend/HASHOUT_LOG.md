@@ -166,6 +166,37 @@ Nearly all the time went into calling one Python function per constraint and per
 - A refusal finds the equations that depend on each other from the elimination, checks that this small set alone cannot be met and names it. When a length only shows up in the second order (a level line that could tilt), the set grows by the neighbours first and is then thinned out. The old search, which left out one constraint at a time, is kept for sketches of up to 48 equations and for sets it cannot find.
 
 Fully constrained grid of 3,000 lines with 8,999 constraints: state 3.5 s to 0.6 s, one dimension changed 4.3 s to 0.4 s, a dragged corner 8.9 s to 0.3 s, a refused dimension 18.5 s to 0.7 s.
+## Several people in one drawing · v0.75.0 (app/team/patch.py, ops.py, shared.py, coedit.py, live.py, livehost.py, past.py, wire.py, server.py, host.py, app/routers/live.py, app/automation/views/team.py, app/doc/document.py, undo.py, model.py, editstate.py, tables.py, dynblock.py, app/param/store.py, app/part/store.py, tree.py, the header stores of site, concept, systems, sheets, building, bim and review)
+
+**One order, one function.** The host keeps each shared document as a `Drawing` and a log. `ops.apply` is the only code that changes a shared document from operations, on the host and on every computer, so the same log gives the same document. Every rule that looks at more than one object (an object on a layer that is gone, a layer still in use, a space that is not empty, a reorder of handles that no longer exist) is decided inside `apply`, never by the sender.
+
+**From a commit to operations.** `Document._commit` calls `live.stage` before a change is final and `live.committed` after it. `ops.build` compares the transaction's record with the drawing and writes a short list: add, change of fields, delete, replace, table record, table order, space, header value. Header values and records are compared inside (`patch.diff`), so a site or a building sends one element, not the whole header. Lists of names or ids are sent as insertions after a neighbour, long lists as the part that changed. The same function run the other way gives the inverse. A change that cannot be shared, a viewer's change and a change to something held are refused here, before anything happened, through the usual `CommandFailed`.
+
+**Rebase.** Local changes apply at once and wait in `pending`. When someone else's change arrives first, the waiting ones are taken off with their inverses, theirs is applied, and ours are applied again with new inverses. A command that is still open is lifted off and put back the same way; its objects keep their identity because commands hold references to them. Work done without a connection is the same list, only longer, and is saved with the file (`TEAM.queue`).
+
+**What is not shared.** `shared.PERSONAL` holds each person's current settings (current layer, text height, fillet radius and so on); viewports, block editor scratch spaces, the content of external references, the active BIM area and the local paths of linked files stay local too. Counters named `next` are never sent.
+
+**Numbers that cannot meet.** Each copy gets a seat: a range of handles, face ids and feature or record numbers (`shared.seat`, `Drawing.id_base`). Two people adding objects or features at the same moment never pick the same number. Where a name can still clash (two blocks named alike), the host refuses the later one, the change is taken back, and a copy of the drawing with it goes under Recover.
+
+**Undo.** A step holds its operations instead of its old values. Undo applies the inverse as a new change of its own, after asking `conflict`: if someone else changed the same field, object or element since, the step is left out with their name. What a part derives (feature states, face names, the body) never blocks an undo; when others changed the part meanwhile, the inputs go back and the part is rebuilt.
+
+**Parts.** The person who edits sends the features and the finished body, by its content name. When two people's part edits crossed, the one whose edit came second rebuilds once and sends the result (`settle`); `mend_order` first puts features after what they use, because two allowed reorders can add up to one that is not.
+
+**Host.** Every message is checked for size, form, role and hold before it is applied; an object that is not valid geometry is refused and the drawing put back. The log is flushed to disk before anyone is told. A checkpoint is written every 2000 changes and for each named version. Tokens travel only in headers; access logs are off. A member's name is protected by a key made at joining, so an author in the history is the person who joined under that name. The two tokens (editor, viewer) are kept in the system's password store, so a host that restarts does not lock everyone out.
+
+**The older protocol** (`/join`, `/push`, `/events`) only shared the building and the review. It is gone; a project file of that kind is turned into a shared document the first time it is hosted, and an older FormCAD is told to update.
+
+A file remembers where it was shared only for the path it was saved to (`team/places.json`). A copy of the file, or one checked out of the vault, opens as a plain drawing; otherwise two copies would send under one name.
+
+Checked with random edits, undos, redos, dropped lines and offline spells by three programs on one drawing and one part, comparing a hash of the whole state with the host and with a fourth copy that only watched. The numbers are in the phase report.
+
+## The vault meets a team server · v0.75.0 (app/vault/remote.py, app/team/vaulthost.py)
+
+The host keeps an ordinary vault. A push asks which stored pieces are missing, sends those one by one, then sends versions, trees and branches in one request that either happens or does not. An interrupted transfer goes on where it stopped, because pieces that arrived are not asked for again; large members are already cut into pieces. The host checks each piece against its name, each list of parts against its name, and the file of every new branch head against its checksum. A branch moves only forward. If both sides moved, pull puts their work on `name~abcdef`, which the vault's own merge takes. A lock on the server stops everyone else's push. Comments are not sent: their numbers are local.
+
+## The browser keeps its work · v0.75.0 (app/web/limits.py, bim_inproc.py, bridge.py, compat.py)
+
+`Bridge.autosave` calls the same autosaver the desktop runs on a thread; the worker calls it two seconds after the last change and at most twelve seconds after the first. Lock files of earlier visits are removed at start, since one tab at a time owns the storage. `limits.apply` gives every desktop-only service one message without touching the services. IFC runs in the page: `bim_inproc` loads the BIM worker's own code beside the LGPL parts of IfcOpenShell only (parser, schemas, the OpenCascade geometry kernel); the CGAL kernels and the BCF and IDS packages are not in the browser build, and work that needs them says so.
 
 ## A new tab takes the window over · v0.70.0 (app/core/window_key.py, app/routers/window.py, frontend io/window-key.ts)
 

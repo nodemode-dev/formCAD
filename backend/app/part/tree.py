@@ -410,9 +410,9 @@ def create_sketch(doc, name=None, plane="XY", offset=0.0, face=None, origin=None
     d = d_of(doc)
     if not name:
         n = 1
-        while S.get_sketch(d, "Sketch%d" % n) is not None:
+        while S.get_sketch(d, "Sketch%d%s" % (n, d.name_tag)) is not None:
             n += 1
-        name = "Sketch%d" % n
+        name = "Sketch%d%s" % (n, d.name_tag)
     params = {"sketch": name, "plane": plane, "offset": offset}
     refs = {}
     plane_rec = plane

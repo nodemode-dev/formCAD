@@ -11,7 +11,6 @@ from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service as docs
 from app.services import bim
-from app.team import client as team
 
 router = APIRouter(tags=["building"])
 FAILURES = (BuildingError, OutputRefused, ValueError, KeyError, CommandFailed)
@@ -82,14 +81,10 @@ def edit(doc_id: str, label: str, fn):
                 if not bstore.is_bim(doc.drawing):
                     bstore.ensure(doc.drawing)
                 h = M.ensure(doc.drawing)
-                before = team.snapshot(doc.drawing)
                 result = fn(h, doc)
-                team.after_edit(doc.drawing, before, h, label)
                 M.save(doc.drawing, h)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        except team.TeamError as err:
-            raise HTTPException(err.status if err.status in (401, 403, 409) else 503, str(err))
         return {"rev": doc.rev, "result": result}
 
 

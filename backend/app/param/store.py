@@ -69,8 +69,9 @@ def get_con(d, cid: int):
 
 
 def next_id(d) -> int:
-    ids = [r["id"] for r in records(d, CONS)]
-    return (max(ids) + 1) if ids else 1
+    base = d.id_base
+    ids = [r["id"] for r in records(d, CONS) if base is None or base < r["id"] < base + 100000]
+    return (max(ids) + 1) if ids else (base or 0) + 1
 
 
 def put_con(d, rec: dict) -> None:

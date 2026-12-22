@@ -14,6 +14,8 @@ IMPERIAL_EXTRA = (("1/128\" = 1'-0\"", 1, 1536), ("1/64\" = 1'-0\"", 1, 768), ("
 
 
 class Table:
+    base = 0
+
     def __init__(self, name: str):
         self.name = name
         self._items: dict = {}
@@ -40,7 +42,7 @@ class Table:
         self._free.clear()
 
     def first_free(self, prefix: str) -> str:
-        n = self._free.get(prefix, 1)
+        n = self._free.get(prefix, self.base + 1)
         while self.has("%s%d" % (prefix, n)):
             n += 1
         self._free[prefix] = n

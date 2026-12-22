@@ -23,6 +23,10 @@ def block_space(name: str) -> str:
 
 
 class Drawing:
+    id_base = None
+    name_tag = ""
+    link = None
+
     def __init__(self, metric: bool = True):
         self.metric = metric
         self.header: dict = drawing_defaults(metric)

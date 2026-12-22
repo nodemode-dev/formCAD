@@ -3,6 +3,8 @@ from app.doc import blockedit, refedit, xref
 
 def persistent_dict(drawing, keep_edits: bool = False) -> dict:
     data = drawing.to_dict(rows=True)
+    if drawing.link is not None:
+        data["header"]["TEAM"] = drawing.link.pack()
     if not keep_edits:
         refedit.strip_for_save(data)
         blockedit.strip_for_save(data)

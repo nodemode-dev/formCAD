@@ -93,6 +93,7 @@ class Tx:
         self.label = label
         self.before = Before()
         self.live = False
+        self.replay = False
 
     def note(self, key, reader) -> None:
         if key not in self.before:
@@ -105,6 +106,7 @@ class Step:
         self.before = before
         self.state_before = state_before
         self.state_after = state_after
+        self.shared: list = []
 
 
 class UndoManager:
@@ -142,6 +144,7 @@ class UndoManager:
             return
         if self.group is not None:
             self.group.before.absorb(step.before)
+            self.group.shared += step.shared
             if self.group.state_before is None:
                 self.group.state_before = step.state_before
             self.group.state_after = step.state_after

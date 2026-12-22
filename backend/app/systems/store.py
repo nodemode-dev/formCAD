@@ -24,6 +24,7 @@ def blank() -> dict:
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     base = blank()
+    base["next"] += d.id_base or 0
     if isinstance(raw, dict):
         base.update(copy.deepcopy(raw))
     if int(base.get("schema", 1)) > SCHEMA:

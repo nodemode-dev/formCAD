@@ -21,11 +21,26 @@ class Bridge:
 
         compat.install()
         from app import __version__, main
+        from app.core import config
+        from app.web import limits
 
+        limits.apply(os.path.join(os.path.dirname(os.path.dirname(kernel)), "bim", "formcad_bim.py"))
+        limits.tidy(str(config.autosave_dir()))
         self.app = main.app
         self.life = main.lifespan(self.app)
         await self.life.__aenter__()
         return {"version": __version__}
+
+    def wants_ifc(self) -> bool:
+        from app.web import bim_inproc
+
+        return bim_inproc.wanted()
+
+    def autosave(self) -> dict:
+        from app.doc.service import service
+
+        saved = service.saver.save_now()
+        return {"saved": saved, "dirty": sum(1 for d in list(service.docs.values()) if d.dirty and d.state_id != d.autosaved_state)}
 
     def _headers(self, given: dict) -> list:
         from app.core import guard, window_key

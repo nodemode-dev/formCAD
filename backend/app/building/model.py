@@ -28,6 +28,7 @@ def blank() -> dict:
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     base = blank()
+    base["next"] += d.id_base or 0
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v

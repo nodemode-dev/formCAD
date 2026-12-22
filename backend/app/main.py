@@ -69,7 +69,7 @@ ROUTERS = [
     ("app.routers.steel", "/api"),
     ("app.routers.site", "/api"),
     ("app.routers.concept", "/api"),
-    ("app.routers.team", "/api"),
+    ("app.routers.live", "/api"),
     ("app.routers.knowledge", "/api"),
     ("app.routers.perform", "/api"),
     ("app.routers.systems", "/api"),

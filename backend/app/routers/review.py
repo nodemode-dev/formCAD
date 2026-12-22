@@ -106,21 +106,15 @@ def edit(doc_id: str, label: str, fn, undoable: bool = True):
     with doc.lock:
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
-        from app.team import client as team
-
         try:
-            before = team.review_snapshot(doc.drawing)
             with doc.transaction(label, undoable):
                 if not bstore.is_bim(doc.drawing):
                     bstore.ensure(doc.drawing)
                 R = S.header(doc.drawing)
                 out = fn(R, doc)
                 S.save(doc.drawing, R)
-                team.review_after(doc.drawing, before, label)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        except team.TeamError as err:
-            raise HTTPException(err.status, "The change was not made because the team server refused it: %s" % err)
         return {"rev": doc.rev, "result": out}
 
 

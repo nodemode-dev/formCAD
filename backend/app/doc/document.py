@@ -36,6 +36,7 @@ class Document:
         self.modified = self.created
         self.rev = 0
         self.undo = UndoManager()
+        self.live = None
         self.lock = threading.RLock()
         self._tx = None
         self._tx_depth = 0
@@ -138,7 +139,7 @@ class Document:
         self._tx_depth -= 1
         if self._tx_depth > 0:
             return None
-        if tx.before:
+        if tx.before and not tx.replay:
             commit_hooks.run(self, tx)
         self._tx = None
         self.drawing.recorder = None
@@ -146,6 +147,8 @@ class Document:
             return None
         deltas = changes(tx.before, self.drawing.ents)
         bad = self._check_changed(tx.before, deltas)
+        if not bad and self.live is not None:
+            bad = self.live.stage(tx, deltas)
         if bad:
             self.drawing.restore(tx.before)
             raise CommandFailed(bad)
@@ -159,6 +162,8 @@ class Document:
         if undoable:
             tx.before.update(deltas)
         step = Step(tx.label, tx.before, before_state, self.state_id)
+        if self.live is not None:
+            self.live.committed(step)
         if undoable:
             self.undo.record(step)
         return step
@@ -211,6 +216,9 @@ class Document:
                 self.header_rev = rev
 
     def _swap(self, step: Step) -> None:
+        if self.live is not None:
+            self.live.swap(step)
+            return
         d = self.drawing
         with no_collect():
             d.exchange(step.before)

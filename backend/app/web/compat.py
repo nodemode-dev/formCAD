@@ -2,7 +2,7 @@ import asyncio
 import concurrent.futures
 import threading
 
-DESKTOP_ONLY = ("formcad-autosave", "graph-shape-sweeper", "formcad-kernel-reader", "pty-", "formcad-control", "team-host", "formcad-local",
+DESKTOP_ONLY = ("formcad-autosave", "graph-shape-sweeper", "formcad-kernel-reader", "pty-", "formcad-control", "team-", "formcad-local",
                 "first-message-", "install-", "formcad-mesher-install", "formcad-bim-install", "formcad-dwg-install", "formcad-kernel-install")
 
 
