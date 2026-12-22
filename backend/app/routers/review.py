@@ -1,5 +1,6 @@
 import base64
 import json
+import math
 import os
 from typing import Any, Optional
 
@@ -14,7 +15,11 @@ from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service as docs
 from app.review import pages as P
 from app.review import plansets as PS
+from app.review import registration as RG
+from app.review import revisions as RV
+from app.review import sheettext as ST
 from app.review import store as S
+from app.review import symbols as SY
 from app.review import takeoff as T
 from app.services import bim
 
@@ -53,6 +58,9 @@ class CompareBody(BaseModel):
     a_page: int
     b_set: str
     b_page: int
+    align: str = "auto"
+    a_points: list[list[float]] = []
+    b_points: list[list[float]] = []
 
 
 class CountBody(BaseModel):
@@ -64,6 +72,24 @@ class CountBody(BaseModel):
     pages: list[int] = []
     any_rotation: bool = False
     scales: list[float] = []
+    finds: Optional[list[dict[str, Any]]] = None
+    unit_cost: Optional[float] = None
+    labour: Optional[float] = None
+    waste: Optional[float] = None
+    assembly: str = ""
+
+
+class RecipeBody(BaseModel):
+    name: str
+    kind: str = "area"
+    formulas: list[dict[str, Any]] = []
+
+
+class CarryBody(BaseModel):
+    a_set: str
+    b_set: str
+    pairs: list[dict[str, Any]] = []
+    align: str = "auto"
 
 
 class ToolsBody(BaseModel):
@@ -127,13 +153,21 @@ def read(doc_id: str, fn):
             _fail(err)
 
 
+def calc(doc_id: str, fn):
+    R = read(doc_id, lambda R, d: R)
+    try:
+        return fn(R)
+    except (*FAILURES, bim.BimError) as err:
+        _fail(err)
+
+
 @router.get("/docs/{doc_id}/review")
 def summary(doc_id: str) -> dict:
     def run(R, d):
         sets = [R["sets"][sid] for sid in R["order"] if sid in R["sets"]]
         return {"rev": d.rev, "sets": sets, "marks": R["marks"], "punch": R["punch"], "voice": R["voice"], "takeoff": T.table(R), "assemblies": R["assemblies"],
                 "stamps": list(S.STAMPS), "marks_kinds": list(S.MARKS), "punch_status": list(S.PUNCH_STATUS), "mark_status": list(S.MARK_STATUS), "priorities": list(S.PRIORITY),
-                "punch_views": R.get("punch_views") or {}}
+                "punch_views": R.get("punch_views") or {}, "binders": R.get("binders") or []}
 
     return read(doc_id, run)
 
@@ -198,12 +232,13 @@ def find_page(doc_id: str, sid: str, label: str) -> dict:
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/index")
 def index_set(doc_id: str, sid: str) -> dict:
+    calc(doc_id, lambda R: PS.index_set(R, sid))
     return edit(doc_id, "REVIEWINDEX", lambda R, d: PS.index_set(R, sid))
 
 
 @router.get("/docs/{doc_id}/review/search")
 def search_sets(doc_id: str, q: str, sets: str = "") -> dict:
-    return read(doc_id, lambda R, d: {"hits": PS.search(R, q, [s for s in sets.split(",") if s])})
+    return calc(doc_id, lambda R: {"hits": PS.search(R, q, [s for s in sets.split(",") if s])})
 
 
 @router.post("/docs/{doc_id}/review/binders")
@@ -216,6 +251,39 @@ def add_binder(doc_id: str, body: Body) -> dict:
 def scale_region(doc_id: str, sid: str, n: int, body: Body) -> dict:
     v = body.model_extra or {}
     return edit(doc_id, "TAKEOFFSCALE", lambda R, d: PS.calibrate_region(R, sid, n, v.get("box"), v))
+
+
+@router.delete("/docs/{doc_id}/review/sets/{sid}/pages/{n}/scale-region/{i}")
+def drop_scale_region(doc_id: str, sid: str, n: int, i: int) -> dict:
+    def run(R, d):
+        regs = S.page_of(R, sid, n).get("regions") or []
+        if not 0 <= i < len(regs):
+            raise KeyError("The sheet has no scale region %d." % i)
+        regs.pop(i)
+        return {"regions": len(regs)}
+
+    return edit(doc_id, "TAKEOFFSCALE", run)
+
+
+@router.get("/docs/{doc_id}/review/sets/{sid}/pages/{n}/text")
+def page_words(doc_id: str, sid: str, n: int) -> dict:
+    path = read(doc_id, lambda R, d: (S.page_of(R, sid, n), S.get_set(R, sid)["path"])[1])
+    try:
+        return {"lines": ST.lines(path, n), "text": ST.nature(path, n)}
+    except P.PageError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.delete("/docs/{doc_id}/review/binders/{bid}")
+def drop_binder(doc_id: str, bid: str) -> dict:
+    def run(R, d):
+        keep = [b for b in R.get("binders") or [] if b["id"] != bid]
+        if len(keep) == len(R.get("binders") or []):
+            raise KeyError("No plan set %s." % bid)
+        R["binders"] = keep
+        return {"removed": bid}
+
+    return edit(doc_id, "REVIEWBINDER", run)
 
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/pages/{n}/verify-scale")
@@ -235,7 +303,7 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
 
 
 @router.get("/docs/{doc_id}/review/takeoff/bid")
-def bid_summary(doc_id: str, overhead: float = 10.0, profit: float = 8.0, tax: float = 0.0) -> dict:
+def bid_summary(doc_id: str, overhead: Optional[float] = None, profit: Optional[float] = None, tax: Optional[float] = None) -> dict:
     return read(doc_id, lambda R, d: T.bid(R, overhead, profit, tax))
 
 
@@ -436,25 +504,33 @@ def get_voice(doc_id: str, vid: str) -> Response:
 
 @router.post("/docs/{doc_id}/review/compare")
 def compare(doc_id: str, body: CompareBody) -> dict:
-    def run(R, d):
-        pa, pb = S.page_of(R, body.a_set, body.a_page), S.page_of(R, body.b_set, body.b_page)
+    def run(R):
+        pa, _pb = S.page_of(R, body.a_set, body.a_page), S.page_of(R, body.b_set, body.b_page)
         a, b = S.get_set(R, body.a_set)["path"], S.get_set(R, body.b_set)["path"]
-        _img, regions = P.compare(a, body.a_page, b, body.b_page)
-        words = P.describe_changes(regions, P.page_text(a, body.a_page), P.page_text(b, body.b_page), max(pa["w"], pb["w"]), max(pa["h"], pb["h"]))
-        return {"regions": regions[:60], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed")}
+        fit = RV._matrix(R, (body.a_set, body.a_page), (body.b_set, body.b_page), body.model_dump())
+        _img, regions = P.compare(a, body.a_page, b, body.b_page, m=tuple(fit["matrix"]))
+        words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
+        return {"regions": regions[:60], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed"), "fit": fit}
 
-    return read(doc_id, run)
+    return calc(doc_id, run)
 
 
 @router.get("/docs/{doc_id}/review/compare.png")
-def compare_png(doc_id: str, a_set: str, a_page: int, b_set: str, b_page: int) -> Response:
-    def run(R, d):
+def compare_png(doc_id: str, a_set: str, a_page: int, b_set: str, b_page: int, m: str = "") -> Response:
+    try:
+        fit = tuple(float(v) for v in m.split(",")) if m else None
+    except ValueError:
+        fit = ()
+    if fit is not None and (len(fit) != 6 or not all(math.isfinite(v) for v in fit) or not 0.02 <= RG.scale_of(fit) <= 50.0):
+        raise HTTPException(400, "m is the six numbers of the fit that compare returned.")
+
+    def run(R):
         S.page_of(R, a_set, a_page)
         S.page_of(R, b_set, b_page)
-        img, _ = P.compare(S.get_set(R, a_set)["path"], a_page, S.get_set(R, b_set)["path"], b_page)
+        img, _ = P.compare(S.get_set(R, a_set)["path"], a_page, S.get_set(R, b_set)["path"], b_page, m=fit)
         return P.png(img)
 
-    return Response(read(doc_id, run), media_type="image/png", headers={"Cache-Control": "no-store"})
+    return Response(calc(doc_id, run), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/docs/{doc_id}/review/takeoff/items")
@@ -485,20 +561,88 @@ def count_symbol(doc_id: str, body: CountBody) -> dict:
         s = S.get_set(R, body.set)
         S.page_of(R, body.set, body.page)
         pages = body.pages or [p["n"] for p in s["pages"]]
-        thr = max(0.5, min(body.threshold, 0.99))
-        if body.any_rotation or body.scales:
-            scales = tuple(min(2.0, max(0.5, float(x))) for x in (body.scales or [1.0]))[:5]
-            hits = PS.count_any(s["path"], pages, body.page, body.box, thr, scales=scales)
+        scales = _scales(body)
+        if body.finds is None:
+            got = SY.find(s["path"], pages, body.page, body.box, body.any_rotation, scales, max(0.5, min(body.threshold, 0.99)))
+            hits, checked = [f for f in got["finds"] if f["sure"]], got["check"]
         else:
-            hits = P.count_symbol(s["path"], pages, body.page, body.box, thr)
+            hits, checked = [{"page": int(f["page"]), "at": f["at"]} for f in body.finds], 0
+            pages = sorted({h["page"] for h in hits})
+        prices = {k: getattr(body, k) for k in ("unit_cost", "labour", "waste") if getattr(body, k) is not None}
         made = []
         for pn in pages:
             pts = [h["at"] for h in hits if h["page"] == pn]
             if pts:
-                made.append(T.add_item(R, {"kind": "count", "name": body.name, "set": body.set, "page": pn, "pts": pts}))
-        return {"count": len(hits), "pages": {str(m["page"]): len(m["pts"]) for m in made}, "items": [m["id"] for m in made]}
+                made.append(T.add_item(R, {"kind": "count", "name": body.name, "set": body.set, "page": pn, "pts": pts, "assembly": body.assembly, **prices,
+                                           "symbol": {"page": body.page, "box": body.box, "any_rotation": body.any_rotation, "scales": list(scales)}}))
+        return {"count": len(hits), "pages": {str(m["page"]): len(m["pts"]) for m in made}, "items": [m["id"] for m in made], "unsure": checked}
 
     return edit(doc_id, "TAKEOFFCOUNT", run)
+
+
+def _scales(body: CountBody) -> tuple:
+    return tuple(min(2.0, max(0.5, float(x))) for x in (body.scales or [1.0]))[:5]
+
+
+@router.post("/docs/{doc_id}/review/takeoff/find")
+def find_symbol(doc_id: str, body: CountBody) -> dict:
+    def run(R):
+        s = S.get_set(R, body.set)
+        S.page_of(R, body.set, body.page)
+        return SY.find(s["path"], body.pages or [p["n"] for p in s["pages"]], body.page, body.box, body.any_rotation, _scales(body), max(0.5, min(body.threshold, 0.99)))
+
+    return calc(doc_id, run)
+
+
+@router.get("/review/takeoff/recipes")
+def get_recipes() -> dict:
+    return {"recipes": T.recipes()}
+
+
+@router.put("/review/takeoff/recipes")
+def put_recipe(body: RecipeBody) -> dict:
+    try:
+        return {"recipe": T.save_recipe(body.name, body.kind, body.formulas), "recipes": T.recipes()}
+    except (S.ReviewError, ValueError, TypeError) as err:
+        raise HTTPException(400, str(err))
+
+
+@router.delete("/review/takeoff/recipes/{name}")
+def delete_recipe(name: str) -> dict:
+    try:
+        T.drop_recipe(name)
+    except KeyError as err:
+        raise HTTPException(404, str(err.args[0]))
+    return {"recipes": T.recipes()}
+
+
+@router.put("/docs/{doc_id}/review/takeoff/bid")
+def set_bid(doc_id: str, body: Body) -> dict:
+    def run(R, d):
+        R["bid"] = T.rates(R, body.model_extra or {})
+        return T.bid(R)
+
+    return edit(doc_id, "TAKEOFFBID", run)
+
+
+@router.get("/docs/{doc_id}/review/takeoff/revision/pairs")
+def revision_pairs(doc_id: str, a_set: str, b_set: str) -> dict:
+    return read(doc_id, lambda R, d: RV.pairs(R, a_set, b_set))
+
+
+@router.post("/docs/{doc_id}/review/takeoff/revision")
+def revision_sheet(doc_id: str, body: CompareBody) -> dict:
+    def run(R):
+        got = RV.sheet(R, body.a_set, body.a_page, body.b_set, body.b_page, body.model_dump())
+        return {**got, "summary": RV.summary(got["rows"])}
+
+    return calc(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/review/takeoff/revision/carry")
+def revision_carry(doc_id: str, body: CarryBody) -> dict:
+    todo, ready = calc(doc_id, lambda R: RV.prepare(R, body.a_set, body.b_set, body.pairs or None, {"align": body.align}))
+    return edit(doc_id, "TAKEOFFREVISION", lambda R, d: RV.carry(R, body.a_set, body.b_set, todo, ready))
 
 
 @router.post("/docs/{doc_id}/review/takeoff/model")
@@ -516,8 +660,14 @@ def export_takeoff(doc_id: str, body: PathBody) -> dict:
 
     def run(R, d):
         rows = T.export_rows(R)
-        S.write_rows(target, rows, "Takeoff")
-        return {"path": target, "items": len(rows) - 2, "total": T.table(R)["total"]}
+        if target.lower().endswith(".xlsx"):
+            from app.doc import xlsxwrite
+
+            xlsxwrite.write(target, [("Takeoff", rows), ("Bid", T.bid_rows(R))])
+        else:
+            S.write_rows(target, rows, "Takeoff")
+        t = T.table(R)
+        return {"path": target, "items": len(t["items"]) - t["superseded"], "total": t["total"]}
 
     return read(doc_id, run)
 

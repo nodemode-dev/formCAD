@@ -11,8 +11,11 @@ import numpy as np
 PT_MM = 25.4 / 72.0
 MAX_PAGES = 500
 SET_EXT = (".pdf", ".dxf", ".dwg")
+SHEET_SIDE = 1200.0
+SHEET_RATIOS = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000, 25000, 50000, 100000)
 _lock = threading.Lock()
 _cache: "OrderedDict[str, tuple]" = OrderedDict()
+_sheets: dict = {}
 SCALE_RE = re.compile(r"\b1\s*:\s*(\d{1,5})\b")
 NUMBER_RE = re.compile(r"\b([A-Z]{1,3}[-.]?\d{2,4}(?:\.\d{1,2})?)\b")
 
@@ -52,6 +55,16 @@ def _dxf_window(doc) -> list:
     return [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad]
 
 
+def _placed(doc) -> tuple:
+    from app.param import units
+
+    win = _dxf_window(doc)
+    real = units.mm_per_unit(doc.drawing)
+    side = max(win[2] - win[0], win[3] - win[1]) * real
+    n = next((k for k in SHEET_RATIOS if side / k <= SHEET_SIDE), side / SHEET_SIDE)
+    return win, real, float(n)
+
+
 def describe(path: str) -> dict:
     kind = kind_of(path)
     if kind == "pdf":
@@ -79,9 +92,9 @@ def describe(path: str) -> dict:
                 pdf.close()
         return {"kind": "pdf", "pages": pages}
     doc = _drawing(path)
-    win = _dxf_window(doc)
-    unit = 1.0 if doc.drawing.metric else 25.4
-    return {"kind": kind, "pages": [{"n": 1, "w": (win[2] - win[0]) * unit, "h": (win[3] - win[1]) * unit, "label": os.path.splitext(os.path.basename(path))[0][:40], "scale_hint": None, "window": win, "unit": unit}]}
+    win, real, n = _placed(doc)
+    unit = real / n
+    return {"kind": kind, "pages": [{"n": 1, "w": (win[2] - win[0]) * unit, "h": (win[3] - win[1]) * unit, "label": os.path.splitext(os.path.basename(path))[0][:40], "scale_hint": None, "window": win, "unit": unit, "ratio": n}]}
 
 
 def _label(text: str, n: int) -> str:
@@ -99,6 +112,32 @@ def _mtime(path: str) -> float:
         return os.path.getmtime(path)
     except OSError:
         return -1.0
+
+
+def sheet_of(path: str):
+    from app.output import build, request as R
+    from app.output.sheet import Sheet
+
+    key = (path, _mtime(path))
+    with _lock:
+        if key in _sheets:
+            return _sheets[key]
+    doc = _drawing(path)
+    win, real, n = _placed(doc)
+    k = real / n
+    w, h = (win[2] - win[0]) * k, (win[3] - win[1]) * k
+    req = R.clean({"layouts": ["Model"]})
+    spec = {"name": "Model", "model": True, "ps": None, "width": w, "height": h, "paper": "", "landscape": True, "margins": [0.0] * 4, "printable": [0.0, 0.0, w, h], "unit": k, "area": "extents", "window": None,
+            "fit": False, "scale": 1.0, "explicit_scale": True, "center": False, "offset": [0.0, 0.0], "lineweights": True, "transparency": True, "display_styles": True, "style_table": ""}
+    with doc.lock:
+        sb = build.SheetBuilder(doc, req, spec, R.style_table(doc.drawing, spec), build.Cache(doc, False, False), "png")
+        sb.sheet = Sheet("Model", w, h, spec["printable"])
+        sb.draw_items("model", (k, -win[0] * k, -win[1] * k))
+    with _lock:
+        _sheets[key] = sb.sheet
+        while len(_sheets) > 4:
+            _sheets.pop(next(iter(_sheets)))
+    return sb.sheet
 
 
 def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
@@ -121,16 +160,9 @@ def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
             finally:
                 pdf.close()
     else:
-        from app.output import plot, raster
+        from app.output import raster
 
-        doc = _drawing(path)
-        win = _dxf_window(doc)
-        unit = 1.0 if doc.drawing.metric else 25.4
-        w, h = (win[2] - win[0]) * unit, (win[3] - win[1]) * unit
-        reqs = plot.requests_of({"layouts": ["Model"], "area": "window", "window": [[win[0], win[1]], [win[2], win[3]]], "scale": "1:1", "paper": {"width": w, "height": h}, "margins": [0, 0, 0, 0]})
-        with doc.lock:
-            sheets, _dev = plot.make_sheets(doc, reqs, "png")
-        img, _used = raster.render(sheets[0], dpi)
+        img, _used = raster.render(sheet_of(path), dpi)
         arr = np.asarray(img)[:, :, :3].copy()
     with _lock:
         _cache[key] = (arr,)
@@ -156,19 +188,36 @@ def gray(arr: np.ndarray) -> np.ndarray:
     return arr[:, :, :3].astype(np.float32).mean(axis=2) / 255.0
 
 
-def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 80.0) -> tuple:
+def inks(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110.0, m=None) -> tuple:
     a = gray(render(path_a, page_a, dpi))
-    b = gray(render(path_b, page_b, dpi))
-    h, w = max(a.shape[0], b.shape[0]), max(a.shape[1], b.shape[1])
-    A = np.ones((h, w), np.float32)
-    B = np.ones((h, w), np.float32)
-    A[:a.shape[0], :a.shape[1]] = a
-    B[:b.shape[0], :b.shape[1]] = b
-    ink_a, ink_b = A < 0.6, B < 0.6
-    out = np.full((h, w, 3), 255, np.uint8)
-    both = ink_a & ink_b
-    only_a = ink_a & ~ink_b
-    only_b = ink_b & ~ink_a
+    if m is None or max(abs(x - y) for x, y in zip(m, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))) < 1e-7:
+        b = gray(render(path_b, page_b, dpi))
+        h, w = max(a.shape[0], b.shape[0]), max(a.shape[1], b.shape[1])
+        A = np.ones((h, w), np.float32)
+        B = np.ones((h, w), np.float32)
+        A[:a.shape[0], :a.shape[1]] = a
+        B[:b.shape[0], :b.shape[1]] = b
+        return A < 0.7, B < 0.7
+    from app.review import registration
+
+    s = registration.scale_of(m)
+    fine = min(300.0, max(40.0, dpi * s))
+    b = 1.0 - gray(render(path_b, page_b, fine))
+    k = dpi / fine
+    warp = registration._warp(b, (m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * dpi / 25.4, m[5] * dpi / 25.4), a.shape)
+    return a < 0.7, warp > 0.3
+
+
+def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110.0, m=None) -> tuple:
+    from scipy import ndimage
+
+    ink_a, ink_b = inks(path_a, page_a, path_b, page_b, dpi, m)
+    slack = np.ones((3, 3), bool)
+    turns = 1 if m is None else 2
+    out = np.full(ink_a.shape + (3,), 255, np.uint8)
+    only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack, iterations=turns)
+    only_b = ink_b & ~ndimage.binary_dilation(ink_a, slack, iterations=turns)
+    both = (ink_a | ink_b) & ~only_a & ~only_b
     out[both] = (110, 110, 110)
     out[only_a] = (220, 40, 40)
     out[only_b] = (20, 120, 230)
@@ -239,43 +288,3 @@ def page_text(path: str, page: int) -> str:
             return ""
         finally:
             pdf.close()
-
-
-def count_symbol(path: str, pages: list, page: int, box: list, threshold: float = 0.82, dpi: float = 100.0) -> list:
-    mm = 25.4 / dpi
-    src = gray(render(path, page, dpi))
-    x0, y0, x1, y1 = [int(round(v / mm)) for v in (min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3]))]
-    tpl = src[max(y0, 0):y1, max(x0, 0):x1]
-    if tpl.shape[0] < 4 or tpl.shape[1] < 4:
-        raise PageError("Draw a box around one symbol, at least 1 mm across.")
-    if tpl.size > 250 * 250:
-        raise PageError("The symbol box is too large; draw it close around one symbol.")
-    t = tpl - tpl.mean()
-    tn = float(np.sqrt((t * t).sum()))
-    if tn < 1e-6:
-        raise PageError("The box holds no drawing.")
-    hits = []
-    for pn in pages:
-        img = gray(render(path, pn, dpi))
-        hits += [{"page": pn, "at": [x * mm, y * mm]} for x, y in _match(img, t, tn, threshold)]
-    return hits
-
-
-def _match(img: np.ndarray, t: np.ndarray, tn: float, threshold: float) -> list:
-    from scipy import ndimage
-    from scipy.signal import fftconvolve
-
-    th, tw = t.shape
-    if img.shape[0] < th or img.shape[1] < tw:
-        return []
-    num = fftconvolve(img, t[::-1, ::-1], mode="valid")
-    ones = np.ones_like(t)
-    s1 = fftconvolve(img, ones, mode="valid")
-    s2 = fftconvolve(img * img, ones, mode="valid")
-    n = t.size
-    var = np.maximum(s2 - s1 * s1 / n, 1e-9)
-    ncc = num / (np.sqrt(var) * tn)
-    ncc[var < 1e-4] = 0.0
-    peaks = (ncc >= threshold) & (ncc == ndimage.maximum_filter(ncc, size=(max(3, th // 2), max(3, tw // 2))))
-    ys, xs = np.nonzero(peaks)
-    return [(float(x + tw / 2.0), float(y + th / 2.0)) for x, y in zip(xs, ys)]

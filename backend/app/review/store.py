@@ -11,6 +11,7 @@ from app.review import pages as P
 SCHEMA = 1
 HEADER = "REVIEW"
 MARKS = ("cloud", "line", "arrow", "rect", "text", "stamp", "callout", "highlight", "ellipse", "polygon", "polyline", "ink", "dimension", "area", "textbox", "image", "link")
+MARK_NEEDS = {"dimension": 2, "area": 3, "polygon": 3, "polyline": 2, "ink": 2, "ellipse": 2, "textbox": 2, "image": 2, "link": 2}
 MARK_STATUS = ("Open", "Accepted", "Rejected", "Completed", "Cancelled")
 STAMPS = ("Approved", "Approved as noted", "Revise and resubmit", "Rejected", "For information", "Reviewed")
 PUNCH_STATUS = ("Open", "In progress", "Ready to check", "Closed")
@@ -79,7 +80,7 @@ def add_set(R: dict, path: str, name: str = "") -> dict:
     rec = {"id": sid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:120], "path": path, "kind": info["kind"], "pages": info["pages"], "added": now()}
     for pg in rec["pages"]:
         if info["kind"] != "pdf":
-            pg["scale"] = 1.0 / pg.get("unit", 1.0)
+            pg["scale"] = float(pg.get("ratio") or 1.0)
             pg["calibrated"] = "from the drawing's units"
         elif pg.get("scale_hint"):
             pg["scale"] = float(pg["scale_hint"])
@@ -108,7 +109,7 @@ def find_page(R: dict, sid: str, label: str) -> dict:
     s = get_set(R, sid)
     want = str(label or "").strip().lower()
     for p in s["pages"]:
-        if p["label"].lower() == want or str(p["n"]) == want:
+        if want and want in (p["label"].lower(), str(p.get("number") or "").lower(), str(p["n"])):
             return p
     for p in s["pages"]:
         if want and want in p["label"].lower():
@@ -145,7 +146,7 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
     if kind not in MARKS:
         raise ReviewError("A markup is one of %s." % ", ".join(MARKS))
     pg = page_of(R, str(raw.get("set") or ""), int(raw.get("page") or 1))
-    need = {"dimension": 2, "area": 3, "polygon": 3, "polyline": 2, "ink": 2, "ellipse": 2, "textbox": 2, "image": 2, "link": 2}.get(kind, 1)
+    need = MARK_NEEDS.get(kind, 1)
     m = {"id": new_id(R, "K"), "kind": kind, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "pts": _pts(raw.get("pts"), need), "text": str(raw.get("text") or "")[:2000],
          "colour": str(raw.get("colour") or "red")[:20], "author": author, "when": now(), "status": "Open", "replies": [], "subject": str(raw.get("subject") or "")[:120]}
     if kind == "stamp":
@@ -167,23 +168,30 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
             raise ReviewError("An image markup takes a .png or .jpg file that exists.")
         m["image"] = img
     if kind in ("dimension", "area"):
-        from app.review import plansets as PS
-
-        scale = PS.scale_at(pg, m["pts"])
-        if not scale:
-            raise ReviewError("Calibrate the sheet (or the region) before measuring on it.")
-        if kind == "dimension":
-            m["value"] = round(sum(math.dist(a, b) for a, b in zip(m["pts"], m["pts"][1:])) * scale, 1)
-            m["unit"] = "mm"
-            m["text"] = m["text"] or "%.0f mm" % m["value"]
-        else:
-            ring = m["pts"]
-            a = abs(sum(ring[i][0] * ring[(i + 1) % len(ring)][1] - ring[(i + 1) % len(ring)][0] * ring[i][1] for i in range(len(ring)))) / 2.0
-            m["value"] = round(a * scale * scale / 1e6, 3)
-            m["unit"] = "m2"
-            m["text"] = m["text"] or "%.2f m²" % m["value"]
+        _measure(pg, m)
+        m["text"] = m["text"] or _reading(m)
     R["marks"].append(m)
     return m
+
+
+def _measure(pg: dict, m: dict) -> None:
+    from app.review import plansets as PS
+
+    scale = PS.scale_at(pg, m["pts"])
+    if not scale:
+        raise ReviewError("Calibrate the sheet (or the region) before measuring on it.")
+    if m["kind"] == "dimension":
+        m["value"] = round(sum(math.dist(a, b) for a, b in zip(m["pts"], m["pts"][1:])) * scale, 1)
+        m["unit"] = "mm"
+        return
+    ring = m["pts"]
+    a = abs(sum(ring[i][0] * ring[(i + 1) % len(ring)][1] - ring[(i + 1) % len(ring)][0] * ring[i][1] for i in range(len(ring)))) / 2.0
+    m["value"] = round(a * scale * scale / 1e6, 3)
+    m["unit"] = "m2"
+
+
+def _reading(m: dict) -> str:
+    return "%.0f mm" % m.get("value", 0.0) if m["kind"] == "dimension" else "%.2f m²" % m.get("value", 0.0)
 
 
 def edit_mark(R: dict, mid: str, raw: dict, author: str) -> dict:
@@ -195,6 +203,13 @@ def edit_mark(R: dict, mid: str, raw: dict, author: str) -> dict:
             raise ReviewError("A markup's status is %s." % ", ".join(MARK_STATUS))
         m["status"] = raw["status"]
         m.setdefault("replies", []).append({"author": author, "when": now(), "text": "Status set to %s." % raw["status"], "status": raw["status"]})
+    if raw.get("pts") is not None:
+        m["pts"] = _pts(raw["pts"], MARK_NEEDS.get(m["kind"], 1))
+        if m["kind"] in ("dimension", "area"):
+            was = m.get("text") == _reading(m)
+            _measure(page_of(R, m["set"], m["page"]), m)
+            if was:
+                m["text"] = _reading(m)
     for k, n in (("text", 2000), ("colour", 20), ("subject", 120)):
         if raw.get(k) is not None:
             m[k] = str(raw[k])[:n]
