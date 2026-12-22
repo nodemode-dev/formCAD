@@ -3,8 +3,8 @@ import pytest
 from tests.support.engine import Refused
 
 
-def test_a_staircase_of_40_linked_lines_follows_a_new_dimension_and_refuses_a_second_one(doc):
-    steps = [(10 * ((k + 1) // 2), 10 * (k // 2)) for k in range(41)]
+def test_a_staircase_of_100_linked_lines_follows_a_new_dimension_and_refuses_a_second_one(doc):
+    steps = [(10 * ((k + 1) // 2), 10 * (k // 2)) for k in range(101)]
     doc.type("LINE", *["%d,%d" % p for p in steps], "")
     lines = doc.handles()
     doc.command("autoconstrain", handles=lines, types=["coincident", "horizontal", "vertical"])

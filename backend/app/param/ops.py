@@ -178,6 +178,53 @@ def add_constraint(d, kind, raw_refs, expr=None, value=None, driving=True, label
     return out
 
 
+def add_relations(d, pairs) -> list | None:
+    rows = [(kind, norm_refs(refs)) for kind, refs in pairs]
+    handles = sorted({h for _, refs in rows for h, _ in refs})
+    try:
+        scope_name = settle_sketch(d, handles, None)
+    except S.ParamError:
+        return None
+    net = adapt.load(d, seeds=handles, sketch=scope_name or None)
+    sk = net.sk
+    first = S.next_id(d)
+    waiting = {}
+    for k, (kind, refs) in enumerate(rows):
+        rec = {"id": first + k, "kind": kind, "refs": refs, "sketch": scope_name, "label": "", "expr": "", "value": None, "driving": True, "ctx": {}}
+        waiting[rec["id"]] = rec
+    kept = {}
+    while waiting:
+        for cid, rec in list(waiting.items()):
+            try:
+                sk.restore(cid, rec["kind"], net.refs(rec["refs"]), None, None, {})
+                net.recs[cid] = rec
+            except (SolverFault, S.ParamError):
+                sk.cons.pop(cid, None)
+                del waiting[cid]
+        rep = sk.solve()
+        if not rep.ok:
+            return None
+        extra = {r["id"]: r for r in rep.redundant if r["id"] in waiting}
+        for cid in extra:
+            sk.remove(cid)
+            net.recs.pop(cid, None)
+        fresh = {cid: rec for cid, rec in waiting.items() if cid not in extra}
+        kept.update(fresh)
+        waiting = {cid: waiting[cid] for cid, r in extra.items() if fresh and any(c["id"] in extra for c in r["duplicates"])}
+    rep = sk.solve()
+    if not rep.ok:
+        return None
+    made = []
+    for k, rec in enumerate(sorted(kept.values(), key=lambda r: r["id"])):
+        rec["ctx"] = copy.deepcopy(sk.cons[rec["id"]].ctx)
+        rec["id"] = first + k
+        S.put_con(d, rec)
+        made.append(rec)
+    commit_net(d, net)
+    mark(d)
+    return [(rec["id"], [h for h, _ in rec["refs"]]) for rec in made]
+
+
 def unused_check(d, ids) -> None:
     gone = set(ids)
     removing = [S.get_con(d, i) for i in gone]

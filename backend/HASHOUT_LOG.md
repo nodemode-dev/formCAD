@@ -99,6 +99,10 @@ SolidWorks was worked out from the 43 sample files alone. Older files are OLE co
 - Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
 - `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
 - XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Auto-constrain in one solve · v0.74.0 (app/param/infer.py, ops.py)
+
+AUTOCONSTRAIN added its relations one at a time, with a full solve for each and for every relation it then refused, and stopped at 200 objects. The geometry already meets these relations, so they now go in together: one analysis finds the rows that follow from earlier ones, and those relations are taken out again. A relation that depended on one taken out is tried once more, which gives the same choice as before. On five random drawings the set of relations was the same as one by one: 40 objects took 0.7 s instead of 9.7 s. When a set cannot be solved it is halved, down to one by one. Pairs that can touch come from their boxes. The limit is 1,000 objects; inferring while drawing still looks at 200.
+
 ## Clipboard, draw order and other drafting commands the menus named · v0.74.0 (app/cmd/commands/clipboard.py, draworder.py, isolate.py, overkill.py, texttools.py, shortcuts.py)
 
 The menus, the canvas menu and Ctrl+C, X and V called engine commands that did not exist, so they did nothing. These are the drafting ones.
