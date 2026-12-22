@@ -104,6 +104,28 @@ def test_making_the_building_set_again_leaves_the_road_sheets_and_sheets_made_by
     assert len({s["number"] for s in after["sheets"]}) == 5
 
 
+def test_the_profile_the_sheets_and_the_land_xml_reach_the_end_of_a_road_made_longer_or_shorter(site, tmp_path):
+    doc = site.doc
+    flat_ground(site, 0.0)
+    road = site("alignment_save", name="Road", corners=[{"x": 0, "y": 0}, {"x": 100e3, "y": 0}], profile=[[0, 1000], [40e3, 3000, 20e3], [100e3, 2000]])["id"]
+    site("sheets_along", alignment=road)
+
+    def ends():
+        path = tmp_path / "road.xml"
+        doc.post("/site/landxml/export", {"path": str(path)})
+        tags = [(e.tag.split("}")[1], e) for e in ElementTree.parse(path).iter()]
+        length = [float(e.get("length")) for t, e in tags if t == "Alignment"][0]
+        levels = [[float(v) for v in e.text.split()] for t, e in tags if t in ("PVI", "ParaCurve")]
+        views = [v["end"] / 1000.0 for v in doc.get("/sheets")["views"] if v["type"] in ("siteplan", "siteprofile")]
+        return length, levels, views
+
+    site("alignment_save", id=road, corners=[{"x": 0, "y": 0}, {"x": 150e3, "y": 0}])
+    assert ends() == (150.0, [[0.0, 1.0], [40.0, 3.0], [150.0, 2.0]], [150.0, 150.0])
+    site("alignment_save", id=road, corners=[{"x": 0, "y": 0}, {"x": 80e3, "y": 0}])
+    length, levels, views = ends()
+    assert length == levels[-1][0] == 80.0 and levels[1] == [40.0, 3.0] and views == [80.0, 80.0]
+
+
 def test_a_land_xml_file_states_the_length_of_a_road_with_a_curve(site, tmp_path):
     r = 60.0
     site("alignment_save", name="Bend", corners=[{"x": 0, "y": 0}, {"x": 200e3, "y": 0, "radius": r * 1000}, {"x": 200e3, "y": 150e3}])

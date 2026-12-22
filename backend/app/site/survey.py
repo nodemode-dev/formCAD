@@ -382,6 +382,17 @@ def odd(St: dict, ids: list) -> list:
     return [ids[k] for k in np.nonzero(np.abs(z - b) > 10.0 * max(c - a, 1000.0))[0]]
 
 
+def stray(St: dict) -> set:
+    ids = list(St.get("points") or {})
+    out = set(odd(St, ids))
+    if len(ids) < 8:
+        return out
+    xy = np.array([[St["points"][i]["x"], St["points"][i]["y"]] for i in ids], float)
+    a, b, c = np.percentile(xy, [25, 50, 75], axis=0)
+    far = np.abs(xy - b).max(axis=1) > 10.0 * max(float((c - a).max()), 1000.0)
+    return out | {ids[k] for k in np.nonzero(far)[0]}
+
+
 def _dms(v) -> float:
     if isinstance(v, (int, float)):
         return float(v)

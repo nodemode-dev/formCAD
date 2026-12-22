@@ -50,8 +50,8 @@ def build(St: dict, origin) -> dict:
     tin = tin_of(St, sid) if sid else None
     lines, labels, marks, handles = [], [], [], []
 
-    def line(cls, oid, pts, color=None):
-        lines.append({"c": cls, "id": oid, "pts": np.round(np.asarray(pts, float) - o, 1).ravel().tolist(), **({"color": color} if color else {})})
+    def line(cls, oid, pts, color=None, out=False):
+        lines.append({"c": cls, "id": oid, "pts": np.round(np.asarray(pts, float) - o, 1).ravel().tolist(), **({"color": color} if color else {}), **({"out": True} if out else {})})
 
     def label(cls, p, text, oid=""):
         labels.append({"c": cls, "id": oid, "p": np.round(np.asarray(p, float) - o, 1).tolist(), "t": text})
@@ -121,6 +121,7 @@ def build(St: dict, origin) -> dict:
         S = V._state(St)
         off = {i for g in S["groups"].values() if g.get("hidden") for i in V.members(St, g)}
         few = len(pts) <= 400
+        lost = V.stray(St)
         every = max(1, math.ceil(len(pts) / MAX_MARKS))
         for i, p in enumerate(pts.values()):
             if i % every or p["id"] in off:
@@ -128,9 +129,9 @@ def build(St: dict, origin) -> dict:
             st = V.style_of(S["styles"], p["code"])
             if st["mark"] == "none":
                 continue
-            marks.append({"c": "survey", "id": p["id"], "m": st["mark"], "color": st["color"], "p": np.round(np.array([p["x"], p["y"], p["z"]]) - o, 1).tolist(), **({"t": "%s %s" % (p["name"], p["code"])} if few else {})})
+            marks.append({"c": "survey", "id": p["id"], "m": st["mark"], "color": st["color"], "p": np.round(np.array([p["x"], p["y"], p["z"]]) - o, 1).tolist(), **({"t": "%s %s" % (p["name"], p["code"])} if few else {}), **({"out": True} if p["id"] in lost else {})})
         for l in V.linework(St):
-            line("survey", l["code"], np.asarray(l["points"]) + [0, 0, 40.0], l["color"])
+            line("survey", l["code"], np.asarray(l["points"]) + [0, 0, 40.0], l["color"], not lost.isdisjoint(l["ids"]))
     for m in (St.get("maps") or {}).values():
         for l in map_lines(m)[:20000]:
             q = l if np.abs(l[:, 2]).max() > 0 else _drape(tin, l[:, :2])

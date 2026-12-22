@@ -19,7 +19,7 @@ export interface PickAsk { kind: PickKind; hint: string; most?: number; start?: 
 interface Corner { x: number; y: number; radius: number; spiral: number; p: Vec3 }
 interface Handle { id: string; name: string; corners: Corner[] }
 interface Label { c: string; id: string; p: Vec3; t: string }
-interface Mark { c: string; id: string; m: string; p: Vec3; color?: number; t?: string }
+interface Mark { c: string; id: string; m: string; p: Vec3; color?: number; t?: string; out?: boolean }
 
 const CLASS: Record<string, readonly [string, typeof MEDIA.siteAlign]> = {
   alignment: ['--site-align', MEDIA.siteAlign], offset: ['--site-offset', MEDIA.siteOffset], parcel: ['--site-parcel', MEDIA.siteParcel], course: ['--site-parcel', MEDIA.siteParcel], parking: ['--site-parking', MEDIA.siteParking],
@@ -156,7 +156,7 @@ export class SiteView implements ViewLayer {
   private fill(): void {
     const d = this.data;
     if (!d) return;
-    const rows = (d.lines ?? []) as Array<{ c: string; id: string; pts: number[]; color?: number }>;
+    const rows = (d.lines ?? []) as Array<{ c: string; id: string; pts: number[]; color?: number; out?: boolean }>;
     let n = 0;
     for (const r of rows) n += Math.max(0, r.pts.length / 3 - 1) * 2;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
@@ -174,7 +174,7 @@ export class SiteView implements ViewLayer {
     for (const r of rows) {
       const k = colour(r.c, r.color);
       const m = r.pts.length / 3;
-      for (let i = 0; i < m; i++) for (let a = 0; a < 3; a++) { const v = r.pts[i * 3 + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+      if (!r.out) for (let i = 0; i < m; i++) for (let a = 0; a < 3; a++) { const v = r.pts[i * 3 + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
       if (r.c === 'parcel' || r.c === 'parking' || r.c === 'survey') for (let i = 0; i < m && this.snaps.length < 6000; i++) this.snaps.push([r.pts[i * 3], r.pts[i * 3 + 1], r.pts[i * 3 + 2]]);
       for (let i = 0; i < m - 1; i++) {
         for (let e = 0; e < 2; e++) {
@@ -187,7 +187,7 @@ export class SiteView implements ViewLayer {
     this.labels = (d.labels ?? []) as Label[];
     this.marks = (d.marks ?? []) as Mark[];
     if (!this.drag) this.handles = (d.handles ?? []) as Handle[];
-    for (const m of this.marks) for (let a = 0; a < 3; a++) { if (m.p[a] < lo[a]) lo[a] = m.p[a]; if (m.p[a] > hi[a]) hi[a] = m.p[a]; }
+    for (const m of this.marks) if (!m.out) for (let a = 0; a < 3; a++) { if (m.p[a] < lo[a]) lo[a] = m.p[a]; if (m.p[a] > hi[a]) hi[a] = m.p[a]; }
     const g = this.lines.geometry;
     g.dispose();
     const geo = new THREE.BufferGeometry();

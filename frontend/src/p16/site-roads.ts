@@ -87,7 +87,11 @@ function shapeRoad(): Section {
     const r = await site('alignment_save', { id, ...(c.length > 1 ? { corners: c } : {}), profile: p, ...extra });
     if (r) { const made = (r.remade ?? []) as string[]; rep.set([made.length ? `${t('Saved. Rebuilt')} ${made.join(', ')}` : t('Saved.')]); }
   };
-  s.body.append(sel.el, corners.el, buttons(button('Add corner', () => pick('point', 'Click the place of the new last corner.', (q) => { corners.add({ x: Number(m(q[0][0], 3)), y: Number(m(q[0][1], 3)), radius: '', spiral: '' }); void save(); }))), fig.el, prof.el,
+  s.body.append(sel.el, corners.el, buttons(button('Add corner', () => pick('point', 'Click the place of the new last corner.', (q) => {
+    const have = corners.get(), turn = (have.map((r) => Number(r.radius)).filter((v) => v > 0).at(-1)) ?? 100;
+    corners.set([...have.map((r, i) => (i === have.length - 1 && !Number(r.radius) ? { ...r, radius: turn } : r)), { x: Number(m(q[0][0], 3)), y: Number(m(q[0][1], 3)), radius: '', spiral: '' }]);
+    void save();
+  }))), fig.el, prof.el,
     buttons(button('Add profile point', () => { const p = pv(); const e = p.at(-1); prof.add(e ? { s: e[0] + 20, z: e[1], l: '' } : { s: 0, z: 0, l: '' }); draw(); }), button('Follow the ground', () => void save({ follow_ground: true, every: 50000 })), button('Save', () => void save(), 'primary')), rep.el);
   let sig = '';
   return { root: s.root, body: s.body, paint: () => { sel.paint(); const a = rows('alignments').find((x) => x.id === sel.get()); const n = JSON.stringify([a?.elements, a?.profile, a?.start]); if (n !== sig) { sig = n; void open(); } } };

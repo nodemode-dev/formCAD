@@ -10,6 +10,7 @@ from app.site import align as A
 from app.site import clouds as CL
 from app.site import corridor as C
 from app.site import drainage as Dr
+from app.site import follow as F
 from app.site import geodesy as Z
 from app.site import junction as J
 from app.site import mapio
@@ -62,11 +63,37 @@ def alignment_save(St, v, d):
     if raw.get("equations"):
         lo, hi = P.span(al)
         al["equations"] = [e for e in raw["equations"] if lo <= e["back"] <= hi]
+    went = bool(old) and F.moved(old, al)
+    given = al["profile"] if v.get("profile") is not None else None
     if raw.get("follow_ground"):
-        al["profile"] = ground_profile(St, al, float(raw.get("every") or 50000.0))
+        al["every"] = float(raw.get("every") or 50000.0)
+        al["profile"] = ground_profile(St, al, al["every"])
+    elif old and old.get("every") and (given is None or F._same(old["profile"], given)):
+        al["every"] = old["every"]
+        if went:
+            al["profile"] = on_ground(St, old, al)
+    elif went and F.keeps(old, given):
+        al["profile"] = F.profile({**old, "profile": given or old["profile"]}, al, lambda a, s: level_at(St, a, s))
     aid = aid or S.new_id(St, "AL")
     St["alignments"][aid] = al
-    return {"id": aid, "stations": A.stations(al), "remade": refresh(St, aid)}
+    remade = refresh(St, aid)
+    if went:
+        F.sheets(d, St, aid, old)
+    return {"id": aid, "stations": A.stations(al), "remade": remade}
+
+
+def level_at(St, al, s):
+    import numpy as np
+
+    g = PS._ground(St, al, np.array([s]))
+    return None if g is None or np.isnan(g[0]) else float(g[0])
+
+
+def on_ground(St, old, al):
+    try:
+        return ground_profile(St, al, al["every"])
+    except SiteError:
+        return F.profile(old, al)
 
 
 def ground_profile(St, al, every):
@@ -82,6 +109,10 @@ def ground_profile(St, al, every):
     if ok.sum() < 2:
         raise SiteError("The alignment lies off the surface.")
     pts = [[round(float(a), 1), round(float(b), 1)] for a, b in zip(s[ok], g[ok])]
+    if pts[0][0] > lo + 1.0:
+        pts.insert(0, [round(lo, 4), pts[0][1]])
+    if pts[-1][0] < hi - 1.0:
+        pts.append([round(hi, 4), pts[-1][1]])
     gap = min(b[0] - a[0] for a, b in zip(pts, pts[1:]))
     return [p if i in (0, len(pts) - 1) else [*p, round(gap * 0.6, 1)] for i, p in enumerate(pts)]
 

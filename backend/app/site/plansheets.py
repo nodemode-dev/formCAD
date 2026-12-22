@@ -629,6 +629,35 @@ def along(h: dict, S: dict, St: dict, raw: dict) -> dict:
     return {"sheets": made, "scale": scale, "vexag": pick, "alignment": aid}
 
 
+def stretch(h: dict, S: dict, St: dict, aid: str) -> None:
+    from app.building import sheets as SH
+
+    tag, al = "along:" + aid, St["alignments"][aid]
+    old = [s for s in S["sheets"] if s.get("set") == tag]
+    pair = lambda s: {v["type"]: v for v in (S["views"].get(p["view"]) for p in s["views"]) if v and v.get("set") == tag}
+    if not old or any(set(pair(s)) != {"siteplan", "siteprofile"} for s in old):
+        return
+    paper = SH._paper(old[0]["paper"])
+    one = pair(old[0])
+    scale, vx = one["siteplan"]["scale"], one["siteprofile"]["vexag"]
+    _, _, area = SH.sheet_area(paper)
+    W, H = area[2] - area[0], area[3] - area[1]
+    lo, hi = P.span(al)
+    usable = (W - 44.0) * scale
+    n = max(1, int(math.ceil((hi - lo) / usable - 1e-9)))
+    again = {"alignment": aid, "paper": paper["name"], "scale": scale, "first": "".join(c for c in old[0]["number"] if c.isdigit()) or 101}
+    if n != len(old):
+        along(h, S, St, again)
+        return
+    for i, s in enumerate(old):
+        for v in pair(s).values():
+            v["start"], v["end"] = lo + min(usable * i, hi - lo), lo + min(usable * (i + 1), hi - lo)
+        a, b = (SH._paper_box(SH.view_prims(h, S, pair(s)[t]), scale) for t in ("siteplan", "siteprofile"))
+        if a[2] + b[2] + 2 * SH.TITLE_BAND > H + 0.5:
+            along(h, S, St, again)
+            return
+
+
 def across(h: dict, S: dict, St: dict, raw: dict) -> dict:
     from app.building import sheets as SH
     from app.site.corridor import sections_of
