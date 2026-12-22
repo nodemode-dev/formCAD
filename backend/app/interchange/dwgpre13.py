@@ -50,6 +50,19 @@ DIM_REALS = (("DIMSCALE", 40), ("DIMASZ", 41), ("DIMEXO", 42), ("DIMDLI", 43), (
              ("DIMTM", 48), ("DIMTXT", 140), ("DIMCEN", 141), ("DIMTSZ", 142), ("DIMALTF", 143), ("DIMLFAC", 144), ("DIMTVP", 145))
 DIM_BYTES = ("DIMTOL", "DIMLIM", "DIMTIH", "DIMTOH", "DIMSE1", "DIMSE2", "DIMTAD", "DIMZIN", "DIMALT", "DIMALTD", "DIMTOFL", "DIMSAH", "DIMTIX",
              "DIMSOXD")
+FIRST_NAMES = {"layer": b"0", "ltype": b"CONTINUOUS", "style": b"STANDARD", "vport": b"*ACTIVE", "appid": b"ACAD"}
+NAME_BYTES = 32
+PROBE_ROWS, PROBE_BYTES = 256, 512
+WHOLE_ONLY = ("view", "ucs", "vport", "dimstyle", "vx")
+UNREAD = {
+    "layer": "Layer colours, line types and the off, frozen and locked states were not read from this old drawing; layers have the default colour",
+    "ltype": "Line type patterns were not read from this old drawing; its line types are drawn solid",
+    "style": "Fonts and sizes of text styles were not read from this old drawing",
+    "view": "Named views were not read from this old drawing",
+    "ucs": "Named coordinate systems were not read from this old drawing",
+    "vport": "Viewport settings were not read from this old drawing",
+    "dimstyle": "Dimension styles were not read from this old drawing; its dimensions use the standard style",
+}
 
 
 class DwgOldUnsupported(InterchangeError):
@@ -82,6 +95,8 @@ class Cur:
     def u(self, fmt: str):
         n = struct.calcsize(fmt)
         v = struct.unpack_from("<" + fmt, self.take(n))
+        if "d" in fmt and not all(map(math.isfinite, v)):
+            raise ValueError("a coordinate is not a number")
         return v[0] if len(v) == 1 else v
 
     def rd(self) -> float:
@@ -109,6 +124,13 @@ def _str(b: bytes, codepage: str) -> str:
         return b.decode("latin-1")
 
 
+def _name_at(row: bytes, k: int | None) -> bytes | None:
+    if k is None:
+        return None
+    text, end, _rest = row[k:k + NAME_BYTES].partition(b"\0")
+    return text if end and all(b >= 0x20 and b != 0x7F for b in text) else None
+
+
 class Reader:
     def __init__(self, raw: bytes):
         self.d = raw
@@ -124,6 +146,8 @@ class Reader:
         self.skipped = collections.Counter()
         self.bad = 0
         self.count = 0
+        self.name_columns = None
+        self.block_column = None
         if len(raw) < 0x5E:
             raise ValueError("file too short")
         (self.es, self.ee, self.bs, braw, self.xs, xraw) = struct.unpack_from("<iiiIiI", raw, 0x14)
@@ -183,7 +207,67 @@ class Reader:
         return out
 
     def _record(self, name: str, c: Cur, size: int) -> dict:
-        raise NotImplementedError
+        """What the file itself proves about one table entry: its name, and for a block where its objects start."""
+        row = c.take(size)
+        at = self._name_column(name)
+        out = {"flag": 0, "name": _str(_name_at(row, at) or b"", self.codepage)}
+        if name in UNREAD:
+            self.notes[UNREAD[name]] = 1
+        if name in WHOLE_ONLY:
+            out["bad"] = True
+        if name == "block":
+            col, starts = self._block_column()
+            addr = struct.unpack_from("<I", row, col)[0] if col is not None else -1
+            if self.bsize and addr & 0xBFFFFFFF not in starts:
+                self.notes["A block whose contents could not be located was left out"] += 1
+                out["bad"] = True
+            out["addr"] = max(addr, 0)
+        return out
+
+    def _rows(self, name: str) -> list:
+        size, n, beg = self.tables.get(name, (0, 0, 0))
+        if size <= 0 or n <= 0 or beg <= 0 or beg + size * n > len(self.d):
+            return []
+        return [self.d[beg + i * size:beg + (i + 1) * size][:PROBE_BYTES] for i in range(min(n, PROBE_ROWS))]
+
+    def _name_column(self, name: str) -> int | None:
+        """The place of the name in an entry, taken from the entries every drawing starts with."""
+        if self.name_columns is None:
+            self.name_columns = {}
+            for table, word in FIRST_NAMES.items():
+                rows = self._rows(table)
+                k = rows[0].upper().find(word + b"\0") if rows else -1
+                if k >= 0 and all(_name_at(r, k) is not None for r in rows):
+                    self.name_columns[table] = k
+        if name in self.name_columns:
+            return self.name_columns[name]
+        agreed = set(self.name_columns.values())
+        return agreed.pop() if len(agreed) == 1 else None
+
+    def _block_column(self) -> tuple:
+        """The place of the address in a block entry: the one column whose numbers are starts of blocks in the block section."""
+        if self.block_column is None:
+            starts = set()
+            p, end = self.bs, min(self.bs + self.bsize, len(self.d))
+            while 0 < p and p + 4 <= end:
+                step = struct.unpack_from("<H", self.d, p + 2)[0]
+                if step < 8 or p + step > end:
+                    break
+                if self.d[p] & 0x7F == 12:
+                    starts.add(p - self.bs)
+                p += step
+            rows = self._rows("block")
+            best, found = 0, {}
+            for k in range(len(rows[0]) - 3 if rows and starts else 0):
+                values = tuple(struct.unpack_from("<I", r, k)[0] & 0xBFFFFFFF for r in rows)
+                hits = tuple(v if v in starts else None for v in values)
+                score = len(set(hits) - {None})
+                if score > best:
+                    best, found = score, {}
+                if score and score == best:
+                    found.setdefault(hits, k)
+            self.block_column = (next(iter(found.values())) if len(found) == 1 else None, starts)
+        return self.block_column
 
     def section(self, which: str):
         if which == "entities":

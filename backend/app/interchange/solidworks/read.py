@@ -89,7 +89,28 @@ class Assembly:
         return self.files[key]
 
     def tree(self, box, name, wanted, depth=0, trail=()):
-        raise NotImplementedError
+        """The component list of one assembly file, begun at the model its configuration points to."""
+        root = info.xml(box, info.TREE)
+        if root is None:
+            raise InterchangeError("The component list inside the assembly cannot be read.", "damaged")
+        lists = {"swFile": {}, "swModel": {}}
+        starts = {}
+        for e in root.iter():
+            kind = safexml.tag(e)
+            if kind in lists and e.get("id"):
+                lists[kind].setdefault(e.get("id"), e)
+            elif kind == "swConfiguration":
+                starts.setdefault(e.get("swID"), e.get("swModelRef"))
+        files, models = lists["swFile"], lists["swModel"]
+        row, _rows = choose(box, wanted)
+        start = models.get(starts.get(str(row["id"]))) if row is not None else None
+        if start is None:
+            placed = {e.get("swModelRef") for e in safexml.each(root, "swReference")}
+            start = next((m for key, m in models.items() if key not in placed and any(safexml.tag(c) == "swReference" for c in m)), None)
+        if start is None:
+            raise InterchangeError("The assembly does not say which components it has.", "damaged")
+        outer = tuple(k for k in trail if not k.isdigit())
+        return self.model(box, start, models, files, name, depth, outer + (start.get("id"),))
 
     def model(self, box, m, models, files, name, depth, trail):
         out = B.Node(name)
