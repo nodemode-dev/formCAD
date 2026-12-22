@@ -26,6 +26,9 @@ def wrap(kind):
 
 
 def lookup(ctx, e):
+    tables = ctx.d.tables
+    if not tables.get("constraints") and not tables.get("sketches"):
+        return None
     from app.param import marks
 
     return marks.mark_for(ctx.doc, e.handle)

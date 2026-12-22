@@ -165,6 +165,9 @@ def union_bounds(a, b):
 def bounds_of_points(points):
     if not points:
         return None
+    if len(points) == 2:
+        (ax, ay), (bx, by) = points[0][:2], points[1][:2]
+        return (bx if bx < ax else ax), (by if by < ay else ay), (bx if bx > ax else ax), (by if by > ay else ay)
     xs = [p[0] for p in points]
     ys = [p[1] for p in points]
     return min(xs), min(ys), max(xs), max(ys)
@@ -181,8 +184,14 @@ def box_inside(inner, outer) -> bool:
 def finite_tree(value) -> bool:
     if isinstance(value, float):
         return math.isfinite(value)
-    if isinstance(value, (list, tuple)):
-        return all(finite_tree(v) for v in value)
     if isinstance(value, dict):
-        return all(finite_tree(v) for v in value.values())
+        value = value.values()
+    elif not isinstance(value, (list, tuple)):
+        return True
+    for v in value:
+        if type(v) is float:
+            if v - v != 0.0:
+                return False
+        elif not finite_tree(v):
+            return False
     return True

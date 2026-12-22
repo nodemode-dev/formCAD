@@ -6,7 +6,10 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from app.doc import commit_hooks, events, geom
+import pydantic_core
+
+from app.doc import commit_hooks, events
+from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
 from app.doc.undo import Step, Tx, UndoManager
 
@@ -108,8 +111,7 @@ class Document:
             return
         self._tx = None
         self.drawing.recorder = None
-        for key, val in list(tx.before.items()):
-            self.drawing.apply_key(key, val)
+        self.drawing.restore(tx.before)
         if tx.live:
             self.rev += 1
             self._touch(tx.before.keys(), self.rev)
@@ -126,6 +128,10 @@ class Document:
         return True
 
     def commit(self, undoable: bool = True) -> Step | None:
+        with no_collect():
+            return self._commit(undoable)
+
+    def _commit(self, undoable: bool) -> Step | None:
         tx = self._tx
         if tx is None:
             return None
@@ -140,8 +146,7 @@ class Document:
             return None
         bad = self._check_changed(tx.before)
         if bad:
-            for key, val in list(tx.before.items()):
-                self.drawing.apply_key(key, val)
+            self.drawing.restore(tx.before)
             raise CommandFailed(bad)
         self.rev += 1
         self._touch(tx.before.keys(), self.rev)
@@ -162,10 +167,10 @@ class Document:
             ent = self.drawing.ents.get(key[1])
             if ent is None:
                 continue
-            if not geom.finite_tree(ent.to_dict()):
+            if not ent.finite():
                 return "The result has non-finite numbers."
             box = ent.bounds()
-            if box and any(abs(v) > LARGE for v in box):
+            if box and max(box) > LARGE or box and min(box) < -LARGE:
                 return "The result is too large."
         return ""
 
@@ -203,10 +208,8 @@ class Document:
 
     def _swap(self, step: Step) -> None:
         d = self.drawing
-        for key, val in list(step.before.items()):
-            cur = d.read_key(key)
-            d.apply_key(key, val)
-            step.before[key] = cur
+        with no_collect():
+            d.exchange(step.before)
         self.rev += 1
         self._touch(step.before.keys(), self.rev)
         self.state_id = step.state_before
@@ -270,16 +273,19 @@ class Document:
             self.path = path
         self.modified = now_iso()
 
-    def snapshot(self, since: int = 0) -> dict:
+    def snapshot_json(self, since: int = 0) -> bytes:
+        with no_collect():
+            return pydantic_core.to_json(self.snapshot(since, True), inf_nan_mode="null")
+
+    def snapshot(self, since: int = 0, rows: bool = False) -> dict:
         d = self.drawing
-        ents = []
         removed = []
         if since <= 0:
-            ents = [e.to_dict() for e in d.ordered_entities()]
+            found = d.ordered_entities()
         else:
-            for h, r in self.ent_rev.items():
-                if r > since and h in d.ents:
-                    ents.append(d.ents[h].to_dict())
+            found = [d.ents[h] for h, r in self.ent_rev.items() if r > since and h in d.ents]
+        ents = [e.as_row() for e in found] if rows else [e.to_dict() for e in found]
+        if since > 0:
             removed = [h for h, r in self.removed_rev.items() if r > since and h not in d.ents]
         order = {s: list(hs) for s, hs in d.spaces.items() if since <= 0 or self.space_rev.get(s, 0) > since}
         box = d.extents()

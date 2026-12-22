@@ -1,6 +1,7 @@
 import copy
 
 from app.doc import commit_hooks
+from app.doc.undo import held
 
 PRIORITY = 60
 
@@ -21,9 +22,10 @@ def follow(doc, tx) -> None:
     if not keys:
         return
     changed = {k[1] for k in keys}
-    new = {h for h in changed if d.get(h) is not None and tx.before[("e", h)] is None}
+    made = {k[1] for k, v in held(tx.before) if v is None and k[0] == "e"}
+    new = {h for h in made if d.get(h) is not None}
     if S.has_constraints(d):
-        edited = {h for h in changed if d.get(h) is not None and tx.before[("e", h)] is not None}
+        edited = {h for h in changed if d.get(h) is not None and h not in made}
         gone = {h for h in changed if d.get(h) is None}
         if gone:
             drop_dangling(doc, d, gone)

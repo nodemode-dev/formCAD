@@ -34,6 +34,19 @@ class Table:
     def drop(self, name: str) -> None:
         self._items.pop(self.key(name), None)
 
+    def keys(self) -> list:
+        return list(self._items)
+
+    def arrange(self, order: list) -> None:
+        if list(self._items) == order:
+            return
+        old = dict(self._items)
+        self._items.clear()
+        for key in order:
+            if key in old:
+                self._items[key] = old.pop(key)
+        self._items.update(old)
+
     def names(self) -> list:
         return [r["name"] for r in self._items.values()]
 

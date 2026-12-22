@@ -3,6 +3,9 @@ import copy
 from app.doc import geom
 from app.doc import tables as T
 from app.doc.entities import Entity, entity_from_dict
+from app.doc.fastcopy import clone, no_collect
+from app.doc.spaces import Spaces
+from app.doc.undo import held
 from app.sysvars.defs import drawing_defaults
 
 MISSING = object()
@@ -36,6 +39,14 @@ class Drawing:
         self.session_hidden: set = set()
         self.populate_defaults()
 
+    @property
+    def spaces(self) -> Spaces:
+        return self._spaces
+
+    @spaces.setter
+    def spaces(self, value: dict) -> None:
+        self._spaces = value if isinstance(value, Spaces) else Spaces(value)
+
     def populate_defaults(self) -> None:
         m = self.metric
         for rec in T.standard_linetypes(m):
@@ -64,12 +75,20 @@ class Drawing:
         return h
 
     def _rec_entity(self, h: int) -> None:
-        if self.recorder is not None:
-            self.recorder.note(("e", h), lambda: self.ents[h].to_dict() if h in self.ents else None)
+        rec = self.recorder
+        if rec is not None:
+            key = ("e", h)
+            if key not in rec.before:
+                e = self.ents.get(h)
+                rec.before[key] = e.clone() if e is not None else None
 
     def _rec_space(self, name: str) -> None:
-        if self.recorder is not None:
-            self.recorder.note(("s", name), lambda: list(self.spaces[name]) if name in self.spaces else None)
+        rec = self.recorder
+        if rec is not None:
+            key = ("s", name)
+            if key not in rec.before:
+                lst = self._spaces.get(name)
+                rec.before[key] = list(lst) if lst is not None else None
 
     def _rec_table(self, table: str, name: str) -> None:
         if self.recorder is not None:
@@ -77,13 +96,13 @@ class Drawing:
 
             def read():
                 rec = self.tables[table].get(name)
-                return copy.deepcopy(rec) if rec is not None else None
+                return clone(rec) if rec is not None else None
 
             self.recorder.note(("t", table, key), read)
 
     def _rec_header(self, name: str) -> None:
         if self.recorder is not None:
-            self.recorder.note(("h", name), lambda: copy.deepcopy(self.header[name]) if name in self.header else MISSING)
+            self.recorder.note(("h", name), lambda: clone(self.header[name]) if name in self.header else MISSING)
 
     def get(self, h: int):
         return self.ents.get(h)
@@ -117,9 +136,8 @@ class Drawing:
             ent.layer = "0"
         self._rec_entity(ent.handle)
         self._rec_space(space)
-        self.ensure_space(space)
         self.ents[ent.handle] = ent
-        self.spaces[space].append(ent.handle)
+        self._spaces.append(space, ent.handle)
         return ent.handle
 
     def erase_entity(self, h: int):
@@ -129,9 +147,7 @@ class Drawing:
         self._rec_entity(h)
         self._rec_space(ent.owner)
         del self.ents[h]
-        lst = self.spaces.get(ent.owner)
-        if lst is not None and h in lst:
-            lst.remove(h)
+        self._spaces.discard(ent.owner, h)
         return ent
 
     def restore_entity(self, ent: Entity) -> bool:
@@ -140,7 +156,7 @@ class Drawing:
         self._rec_entity(ent.handle)
         self._rec_space(ent.owner)
         self.ents[ent.handle] = ent
-        self.spaces[ent.owner].append(ent.handle)
+        self._spaces.append(ent.owner, ent.handle)
         return True
 
     def modify(self, h: int) -> Entity:
@@ -160,6 +176,9 @@ class Drawing:
         self.tables[table].put(record)
 
     def table_remove(self, table: str, name: str) -> None:
+        rec = self.recorder
+        if rec is not None and self.tables[table].has(name) and ("o", table) not in rec.before:
+            rec.before[("o", table)] = self.tables[table].keys()
         self._rec_table(table, name)
         self.tables[table].drop(name)
 
@@ -199,12 +218,34 @@ class Drawing:
                 yield e
 
     def extents(self, space: str = SPACE_MODEL):
-        box = None
+        shown: dict = {}
+        hidden = self.session_hidden
+        found = False
+        x0 = y0 = x1 = y1 = 0.0
         for e in self.entities(space):
-            if not e.visible or not self.layer_visible(e.layer) or e.handle in self.session_hidden:
+            if not e.visible or e.handle in hidden:
                 continue
-            box = geom.union_bounds(box, e.bounds())
-        return box
+            on = shown.get(e.layer)
+            if on is None:
+                on = shown[e.layer] = self.layer_visible(e.layer)
+            if not on:
+                continue
+            b = e.bounds()
+            if b is None:
+                continue
+            if not found:
+                x0, y0, x1, y1 = b
+                found = True
+                continue
+            if b[0] < x0:
+                x0 = b[0]
+            if b[1] < y0:
+                y0 = b[1]
+            if b[2] > x1:
+                x1 = b[2]
+            if b[3] > y1:
+                y1 = b[3]
+        return (x0, y0, x1, y1) if found else None
 
     def define_block(self, name: str, base=None, description: str = "", xref: dict | None = None) -> dict:
         rec = {"name": name, "base": list(base or [0.0, 0.0, 0.0]), "description": description, "explodable": True, "insunits": self.header.get("INSUNITS", 0), "annotative": False, "anonymous": name.startswith("*"), "xref": xref}
@@ -234,13 +275,15 @@ class Drawing:
                     out.append(e)
         return out
 
-    def to_dict(self) -> dict:
+    def to_dict(self, rows: bool = False) -> dict:
+        with no_collect():
+            ents = [e.as_row() for e in self.ordered_entities()] if rows else [e.to_dict() for e in self.ordered_entities()]
         return {
             "metric": self.metric,
             "header": copy.deepcopy(self.header),
             "tables": {n: t.to_list() for n, t in self.tables.items()},
             "spaces": list(self.spaces.keys()),
-            "entities": [e.to_dict() for e in self.ordered_entities()],
+            "entities": ents,
             "next_handle": self.next_handle,
             "tolerances": dict(self.tolerances),
             "relations": copy.deepcopy(self.relations),
@@ -252,7 +295,12 @@ class Drawing:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Drawing":
+    def from_dict(cls, data: dict, owned: bool = False) -> "Drawing":
+        with no_collect():
+            return cls._from_dict(data, owned)
+
+    @classmethod
+    def _from_dict(cls, data: dict, owned: bool) -> "Drawing":
         d = cls(bool(data.get("metric", True)))
         d.tables = {n: T.Table(n) for n in T.TABLE_NAMES}
         for name, items in data.get("tables", {}).items():
@@ -269,13 +317,15 @@ class Drawing:
             d.spaces.setdefault(block_space(rec["name"]), [])
         top = FIRST_HANDLE
         for raw in data.get("entities", []):
-            e = entity_from_dict(raw)
-            if e.handle in d.ents or e.handle <= 0:
+            e = entity_from_dict(raw, owned)
+            h = e.handle
+            if h in d.ents or h <= 0:
                 e.handle = 0
                 continue
-            d.ents[e.handle] = e
-            d.spaces.setdefault(e.owner, []).append(e.handle)
-            top = max(top, e.handle + 1)
+            d.ents[h] = e
+            d._spaces.append(e.owner, h)
+            if h >= top:
+                top = h + 1
         d.next_handle = max(int(data.get("next_handle", FIRST_HANDLE)), top)
         d.tolerances = {**d.tolerances, **data.get("tolerances", {})}
         d.relations = copy.deepcopy(data.get("relations", {}))
@@ -288,10 +338,10 @@ class Drawing:
         kind = key[0]
         if kind == "e":
             h = key[1]
-            old = self.ents.get(h)
             if value is None:
-                if old is not None:
-                    self.ents.pop(h, None)
+                self.ents.pop(h, None)
+            elif isinstance(value, Entity):
+                self.ents[h] = value
             else:
                 self.ents[h] = entity_from_dict(value)
         elif kind == "s":
@@ -304,12 +354,38 @@ class Drawing:
             if value is None:
                 tbl._items.pop(key[2], None)
             else:
-                tbl._items[key[2]] = copy.deepcopy(value)
+                tbl._items[key[2]] = clone(value)
         elif kind == "h":
             if value is MISSING:
                 self.header.pop(key[1], None)
             else:
-                self.header[key[1]] = copy.deepcopy(value)
+                self.header[key[1]] = clone(value)
+
+        elif kind == "o":
+            self.tables[key[1]].arrange(value)
+
+    def exchange(self, before: dict) -> None:
+        orders = {key: self.read_key(key) for key in before if key[0] == "o"}
+        for key, value in held(before):
+            if key[0] == "e":
+                cur = self.ents.get(key[1])
+            elif key[0] != "o":
+                cur = self.read_key(key)
+            else:
+                continue
+            self.apply_key(key, value)
+            before[key] = cur
+        for key, cur in orders.items():
+            self.apply_key(key, before[key])
+            before[key] = cur
+
+    def restore(self, before: dict) -> None:
+        for key, value in held(before):
+            if key[0] != "o":
+                self.apply_key(key, value)
+        for key, value in held(before):
+            if key[0] == "o":
+                self.apply_key(key, value)
 
     def read_key(self, key: tuple):
         kind = key[0]
@@ -324,4 +400,6 @@ class Drawing:
             return copy.deepcopy(rec) if rec is not None else None
         if kind == "h":
             return copy.deepcopy(self.header[key[1]]) if key[1] in self.header else MISSING
+        if kind == "o":
+            return self.tables[key[1]].keys()
         return None

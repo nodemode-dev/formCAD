@@ -1,6 +1,6 @@
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from app.doc.document import CommandFailed
@@ -148,10 +148,11 @@ def redo(doc_id: str, body: Optional[StepsBody] = None) -> dict:
 
 
 @router.get("/{doc_id}/snapshot")
-def snapshot(doc_id: str, since: int = 0) -> dict:
+def snapshot(doc_id: str, since: int = 0) -> Response:
     doc = _doc(doc_id)
     with doc.lock:
-        return doc.snapshot(since)
+        body = doc.snapshot_json(since)
+    return Response(body, media_type="application/json")
 
 
 @router.get("/{doc_id}/state")

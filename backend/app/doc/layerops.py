@@ -226,7 +226,7 @@ def prune_noop(doc) -> None:
     if tx is None:
         return
     d = doc.drawing
-    for key in [k for k in tx.before if k[0] in ("t", "h")]:
+    for key in [k for k in tx.before if k[0] in ("t", "h", "o")]:
         if d.read_key(key) == tx.before[key]:
             del tx.before[key]
 

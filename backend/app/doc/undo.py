@@ -1,11 +1,47 @@
+from app.doc.entities import Entity
+
 MAX_STEPS = 2000
 MAX_MARKS = 1000
+
+
+def _row(value):
+    return value.as_row() if isinstance(value, Entity) else value
+
+
+class Before(dict):
+    def __getitem__(self, key):
+        return _row(dict.__getitem__(self, key))
+
+    def __iter__(self):
+        return dict.__iter__(self)
+
+    def get(self, key, default=None):
+        return _row(dict.get(self, key, default))
+
+    def pop(self, key, *default):
+        return _row(dict.pop(self, key, *default))
+
+    def values(self):
+        return [_row(v) for v in dict.values(self)]
+
+    def trait(self, key, name, default=None):
+        value = dict.get(self, key)
+        if isinstance(value, Entity):
+            return getattr(value, name, default)
+        return value.get(name, default) if isinstance(value, dict) else default
+
+    def items(self):
+        return [(k, _row(v)) for k, v in dict.items(self)]
+
+
+def held(before: dict):
+    return dict.items(before)
 
 
 class Tx:
     def __init__(self, label: str):
         self.label = label
-        self.before: dict = {}
+        self.before = Before()
         self.live = False
 
     def note(self, key, reader) -> None:
@@ -55,7 +91,7 @@ class UndoManager:
         if self.control == "none":
             return
         if self.group is not None:
-            for k, v in step.before.items():
+            for k, v in held(step.before):
                 self.group.before.setdefault(k, v)
             if self.group.state_before is None:
                 self.group.state_before = step.state_before
@@ -76,7 +112,7 @@ class UndoManager:
     def begin_group(self) -> None:
         if self.group is not None:
             self.end_group()
-        self.group = Step("Group", {}, None, None)
+        self.group = Step("Group", Before(), None, None)
 
     def end_group(self) -> bool:
         g = self.group

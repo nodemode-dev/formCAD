@@ -7,6 +7,7 @@ import time
 from app.doc import container, events, templates
 from app.doc.autosave import AutoSaver
 from app.doc.document import Document
+from app.doc.fastcopy import release_heap
 from app.doc.model import Drawing
 from app.sysvars import registry as sv
 
@@ -248,6 +249,7 @@ class Service:
             if self.active_id == doc.id:
                 self.active_id = next(reversed(self.docs), "") if self.docs else ""
             self.epoch += 1
+        release_heap()
         events.publish({"type": "docs", "reason": "close", "id": doc.id, "epoch": self.epoch})
         return True
 

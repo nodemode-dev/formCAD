@@ -13,8 +13,7 @@ def relevant(doc, tx) -> bool:
             ent = d.ents.get(key[1])
             if ent is not None and ent.kind in ("solidbody", "meshbody"):
                 return True
-            old = tx.before[key]
-            if isinstance(old, dict) and old.get("kind") in ("solidbody", "meshbody"):
+            if tx.before.trait(key, "kind") in ("solidbody", "meshbody"):
                 return True
         elif kind == "t" and key[1] in WATCHED_TABLES:
             return True

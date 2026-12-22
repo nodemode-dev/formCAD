@@ -5,9 +5,12 @@ import tempfile
 import zipfile
 from datetime import datetime, timezone
 
+import pydantic_core
+
 from app import __version__
 from app.core import plaintext
 from app.doc import tables as T
+from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
 
 FORMAT = "formcad"
@@ -36,6 +39,13 @@ def _reject_constant(name):
     raise ValueError("non-finite number " + name)
 
 
+def read_json(raw: bytes):
+    try:
+        return pydantic_core.from_json(raw, allow_inf_nan=False)
+    except ValueError:
+        return json.loads(raw, parse_constant=_reject_constant)
+
+
 def build_manifest(drawing: Drawing, title: str, created: str, modified: str | None = None, kind: str = "drawing") -> dict:
     h = drawing.header
     return {
@@ -57,7 +67,8 @@ def encode(drawing: Drawing, title: str, created: str, kind: str = "drawing", ke
     from app.doc import editstate
 
     try:
-        doc_bytes = json.dumps(editstate.persistent_dict(drawing, keep_edits), separators=(",", ":"), allow_nan=False).encode("utf-8")
+        with no_collect():
+            doc_bytes = json.dumps(editstate.persistent_dict(drawing, keep_edits), separators=(",", ":"), allow_nan=False).encode("utf-8")
         man_bytes = json.dumps(build_manifest(drawing, title, created, None, kind), indent=2, allow_nan=False).encode("utf-8")
     except ValueError as err:
         raise ContainerError("The drawing holds numbers that cannot be stored: " + str(err), "nonfinite")
@@ -185,6 +196,10 @@ def validate_document(data) -> None:
     if not isinstance(ents, list):
         raise ContainerError("document.json: entities must be a list.", "baddoc")
     for i, e in enumerate(ents):
+        if type(e) is dict and type(e.get("kind")) is str and type(e.get("owner", "model")) is str:
+            h = e.get("handle")
+            if type(h) is int and h > 0:
+                continue
         if not isinstance(e, dict) or not isinstance(e.get("kind"), str):
             raise ContainerError("document.json: entity " + str(i) + " has no kind.", "baddoc")
         h = e.get("handle")
@@ -252,17 +267,20 @@ def load(path: str):
             stored = blobs.read_entries(zf)
         except (zipfile.BadZipFile, OSError, RuntimeError) as err:
             raise ContainerError("A stored 3D part cannot be read: " + str(err), "corrupt")
-    try:
-        data = json.loads(raw, parse_constant=_reject_constant)
-    except ValueError as err:
-        raise ContainerError("document.json is not valid JSON: " + str(err), "badjson")
-    if plaintext.ESCAPED.search(raw):
-        data = plaintext.clean_deep(data)
-    validate_document(data)
-    try:
-        d = Drawing.from_dict(data)
-    except (KeyError, TypeError, ValueError) as err:
-        raise ContainerError("document.json could not be built: " + str(err), "baddoc")
-    d.blobs.update(stored)
-    repair(d)
-    return d, man
+    with no_collect():
+        try:
+            data = read_json(raw)
+        except ValueError as err:
+            raise ContainerError("document.json is not valid JSON: " + str(err), "badjson")
+        if plaintext.ESCAPED.search(raw):
+            data = plaintext.clean_deep(data)
+        del raw
+        validate_document(data)
+        try:
+            d = Drawing.from_dict(data, owned=True)
+        except (KeyError, TypeError, ValueError) as err:
+            raise ContainerError("document.json could not be built: " + str(err), "baddoc")
+        del data
+        d.blobs.update(stored)
+        repair(d)
+        return d, man

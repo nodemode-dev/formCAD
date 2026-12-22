@@ -42,6 +42,21 @@ STEP: the kernel drops an EDGE_CURVE whose curve is a COMPOSITE_CURVE; its faces
 ## Selections and erasing that grow with the drawing · v0.70.0 (app/cmd/runner.py, commands/modify.py, modify_trim.py, modify_transform.py, groups.py, tables.py, hatch.py, dim_quick.py)
 
 A selection stays an ordered list, because commands act in pick order, but membership is asked of a set or a dict built once. `lines-100k.fcad`: select all 88 s to 0.1 s, erase 186 s to about 5 s, both undone and oopsed into the same draw order. `_erase` removes the handles from the space in one pass; one copy of the order before the erase is shared by all the rows OOPS keeps, instead of up to 128 neighbours a row. OOPS walks the same 64 neighbours to each side as before, over a linked chain, so inserting costs the same however long the space is. `_erase` calls the drawing's recorder directly (`_rec_space`, `_rec_entity`); if the drawing gains a bulk erase, use that. Other lookups that grew with the drawing: the stretch areas and handle filter, the rows kept for trim and extend, group members, data link handles, the hatch's picked objects and the quick dimension's point merge (a grid of cells four tolerances wide). Lookups over layer names, faces or loops stay lists: they grow with those, not with the drawing.
+## Entity copies, undo and draw order that scale · v0.71.0 (app/doc/fastcopy.py, spaces.py, entities.py, model.py, undo.py, document.py, geom.py, container.py, editstate.py, tables.py, layerops.py, app/doc/kinds/hatchlink.py, constrainthook.py, app/routers/docs.py, app/views/hook.py, app/cam/hook.py, app/cmd/grips.py, app/display/constraint_marks.py)
+
+`copy.deepcopy` of every field was most of the time of move, undo, open and save. `fastcopy.clone` copies the plain values a drawing holds (numbers, text, lists, dictionaries, tuples) and hands anything else to `deepcopy`. `Entity.clone` copies the field dictionary at once and then only the fields that can hold a list or a dictionary (`soft_names`: every field not declared `int`, `float`, `str` or `bool`). `as_row()` gives the same dictionary as `to_dict()` without copying the values; it is for reading at once (a file, a snapshot, a hook), never for keeping or changing.
+
+An undo record now holds the entity itself, not a dictionary. The rule that keeps history safe: the object in the record belongs to the record alone. Recording clones the live entity before it is changed; undo swaps the two objects, so the live one moves into the record and nothing is copied. `Tx.before` still looks like a dictionary of dictionaries to the commit hooks (`Before` turns an entity into a row when it is read), `trait()` reads one field without making the row, and `held()` gives the stored objects. `apply_key` still copies a dictionary it is given.
+
+Removing a table record and undoing it used to put the record at the end of its table. A step now notes the order of the table's keys the first time a record is removed (key `("o", table)`), and undo, redo and rollback put it back last.
+
+`Drawing.spaces` is a `Spaces`: erasing an object notes its handle, and the list is filtered once, the next time anyone reads it. The list keeps its identity. Code that holds a list across an erase must read it from `spaces` again to see the change.
+
+Python's garbage collector walked the whole drawing again and again while a large edit made new objects. `no_collect()` holds it off for commit, undo, open, save and snapshot; when much was made, what is alive is then set aside with `gc.freeze()`, and given back after 200 such steps or when a document closes, so cycles are still collected. The first threshold is 50,000 instead of 2,000.
+
+The snapshot is written to JSON inside the document's lock by `pydantic_core.to_json`, which the engine already ships with; files are still written by `json.dumps`, which refuses what cannot be read back. A file is read by `pydantic_core.from_json`, and by `json.loads` when that refuses it, so the messages are the same.
+
+Checked with random sequences of edits, undos and redos run on the old and the new engine: the same full state after every step. The old engine failed its own check only on the order of table records.
 
 ## The engine's first step · v0.69.0 (engine_start.py, formcad_engine.py, app/core/runtime.py)
 
