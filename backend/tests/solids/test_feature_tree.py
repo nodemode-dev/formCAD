@@ -145,3 +145,52 @@ def test_a_part_saved_and_opened_again_rebuilds_to_the_same_solid(doc, docs, tmp
     assert after["volume"] == pytest.approx(before["volume"], **TIGHT)
     assert after["volume"] == pytest.approx(8000 - CORNER * 4 * 20 - PI * 6.25 * 20, **TIGHT)
     assert after["centroid"] == pytest.approx(before["centroid"], abs=1e-9)
+
+
+@pytest.mark.kernel
+def test_many_cuts_rebuilt_together_match_exact_volumes_at_every_step_and_keep_their_references(doc):
+    kit.metric(doc)
+    base = kit.box(doc, 120, 60, 20)
+    cuts = []
+    for i in range(8):
+        x, y = 15 + (i % 4) * 28, 15 + (i // 4) * 28
+        shape = ("RECTANG", "%d,%d" % (x - 4, y - 3), "%d,%d" % (x + 4, y + 3)) if i % 3 == 2 else ("CIRCLE", "%d,%d" % (x, y), "%g" % (3 + i / 4))
+        cuts.append(kit.cut(doc, kit.sketch(doc, "XY", shape), 20 if i % 2 else 8))
+    notch = kit.cut(doc, kit.rectangle(doc, 112, 25, 130, 35), 20)
+    areas = [48.0 if i % 3 == 2 else PI * (3 + i / 4) ** 2 for i in range(8)]
+
+    def expected(depth, count, notched=True):
+        gone = sum(a * (min(20, depth) if i % 2 else 8) for i, a in enumerate(areas[:count]))
+        return 120 * 60 * depth - gone - (8 * 10 * min(20, depth) if notched else 0)
+
+    rounded = kit.add(doc, "fillet", {"radius": 1}, {"edges": [{"key": "e(%s|%s)" % tuple(sorted(["%s:cap:start" % base, "%s:side:h%d" % (cuts[1], hole_handle(doc, cuts[1]))]))}]})
+    assert rounded["state"]["status"] == "ok"
+    with_fillet = kit.volume(doc)
+    round_off = expected(20, 8) - with_fillet
+    assert round_off != 0
+    edit(doc, base, params={"depth1": 30})
+    assert kit.status(doc, rounded["id"]) == "ok" and all(kit.status(doc, f) == "ok" for f in cuts + [notch])
+    assert kit.volume(doc) == pytest.approx(expected(30, 8) - round_off, **TIGHT)
+    for count in (3, 6):
+        doc.post("/part/rollback", {"to": cuts[count - 1]})
+        assert kit.volume(doc) == pytest.approx(expected(30, count, False), **TIGHT)
+    doc.post("/part/rollback", {"to": None})
+    assert kit.volume(doc) == pytest.approx(expected(30, 8) - round_off, **TIGHT)
+
+
+def hole_handle(doc, cut):
+    sketch = kit.feature(doc, cut)["refs"]["sketch"]
+    fid = (sketch[0] if isinstance(sketch, list) else sketch)["id"]
+    name = kit.feature(doc, fid)["params"]["sketch"]
+    return next(e["handle"] for e in doc.entities("circle") if e["owner"] == "sketch:" + name)
+
+
+@pytest.mark.kernel
+def test_a_face_picked_after_undoing_a_depth_change_is_the_face_of_the_restored_body(doc):
+    kit.metric(doc)
+    base = kit.box(doc, 10, 10, 20)
+    edit(doc, base, params={"depth1": 25})
+    doc.undo()
+    face = doc.post("/part/refs", {"kind": "face", "feature": base, "role": "cap:end"})
+    assert face["sig"]["c"][2] == pytest.approx(20.0, abs=1e-9)
+    assert kit.volume(doc) == pytest.approx(2000.0, **TIGHT)

@@ -46,11 +46,13 @@ def inherit(rows, old_keys, out):
                 out[new] = old_keys[o] if rank == 0 else "%s#%d" % (old_keys[o], rank)
 
 
-def name_result(fid, result, base_wid, base_faces, base_edges, adjacency, sig_fetch=None):
+def name_result(fid, result, base_wid, base_faces, base_edges, adjacency, sig_fetch=None, named=None):
     nf = int(result["summary"]["faces"])
     ne = int(result["summary"]["edges"])
     fk = [None] * nf
     ek = [None] * ne
+    for i, key in (named or {}).items():
+        fk[i] = key
     for inp in (result.get("history") or {}).get("inputs") or []:
         if base_wid is None or inp.get("id") != base_wid:
             continue

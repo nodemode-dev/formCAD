@@ -28,11 +28,7 @@ def free_new(real, shadow):
     for fid, e in shadow.entries.items():
         if real.entries.get(fid) is e:
             continue
-        if e.owns and e.wid:
-            ids.append(e.wid)
-        if e.tool:
-            ids.append(e.tool)
-        ids.extend(x["wid"] for x in e.extras)
+        ids.extend(e.owned())
     if ids:
         try:
             kernel.call("shape_free", {"ids": ids}, 10.0)

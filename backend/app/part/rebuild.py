@@ -8,7 +8,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
-from app.part import names, profile, registry, store
+from app.part import batch, names, profile, registry, store
 from app.part.registry import PartError, RefLost
 from app.services import kernel
 from app.solid import work
@@ -17,15 +17,37 @@ from app.solid.work import SolidError
 FEATURE_ID = re.compile(r"F\d+(?=:)")
 
 
+def deferred(name):
+    held = "_" + name
+
+    def read(self):
+        return getattr(self.later.shape(), name) if self.later is not None else getattr(self, held)
+
+    def write(self, value):
+        self.later = None
+        setattr(self, held, value)
+
+    return property(read, write)
+
+
 class Entry:
+    wid = deferred("wid")
+    faces = deferred("faces")
+    edges = deferred("edges")
+    summary = deferred("summary")
+    adjacency = deferred("adjacency")
+
     def __init__(self):
+        self.later = None
+        self._wid = None
+        self._faces = []
+        self._edges = []
+        self._summary = None
+        self._adjacency = None
+        self._tool = None
+        self.seed = None
         self.hash = ""
-        self.wid = None
         self.owns = False
-        self.faces = []
-        self.edges = []
-        self.summary = None
-        self.tool = None
         self.profile = None
         self.error = False
         self.message = ""
@@ -33,8 +55,36 @@ class Entry:
         self.failed = {}
         self.ms = 0.0
         self.status = "ok"
-        self.adjacency = None
         self.extras = []
+
+    @property
+    def tool(self):
+        if self._tool is None and self.seed is not None:
+            self._tool = self.seed.seed()
+        return self._tool
+
+    @tool.setter
+    def tool(self, value):
+        self._tool = value
+
+    def share(self, prev) -> None:
+        self.later = None
+        if prev is None:
+            self._wid, self._faces, self._edges, self._summary, self._adjacency = None, [], [], None, None
+        elif prev.later is not None:
+            self.later = prev.later
+        else:
+            self._wid, self._faces, self._edges, self._summary, self._adjacency = prev._wid, prev._faces, prev._edges, prev._summary, prev._adjacency
+
+    def owned(self) -> list:
+        out = []
+        if self.owns:
+            got = self._wid if self.later is None else self.later.got and self.later.got.wid
+            if got:
+                out.append(got)
+        if self._tool:
+            out.append(self._tool)
+        return out + [x["wid"] for x in self.extras]
 
 
 class Cache:
@@ -84,12 +134,8 @@ def release(cache: Cache) -> None:
 def drop_entry(cache: Cache, fid: str) -> None:
     e = cache.entries.pop(fid, None)
     if e is not None:
-        if e.owns and e.wid:
-            cache.trash.append(e.wid)
-        if e.tool:
-            cache.trash.append(e.tool)
-        for x in e.extras:
-            cache.trash.append(x["wid"])
+        for wid in e.owned():
+            cache.trash.append(wid)
 
 
 def flat_refs(rec):
@@ -151,16 +197,23 @@ class Step:
         self.ft = ft
         self.values = values
         self.prev = prev
-        self.base = prev.wid if prev is not None else None
-        self.base_faces = prev.faces if prev is not None else []
-        self.base_edges = prev.edges if prev is not None else []
-        self.nfaces = len(self.base_faces)
-        self.nedges = len(self.base_edges)
         self.mm = U.mm_per_unit(rb.d)
         self.warnings = []
         self.touched = {"faces": {}, "edges": {}}
         self._sigs = {}
         self._index = {}
+
+    @property
+    def base(self):
+        return self.prev.wid if self.prev is not None else None
+
+    @property
+    def base_faces(self):
+        return self.prev.faces if self.prev is not None else []
+
+    @property
+    def base_edges(self):
+        return self.prev.edges if self.prev is not None else []
 
     def p(self, name):
         return self.values.get(name)
@@ -320,6 +373,11 @@ class Rebuilder:
         self.start = start
         self.cache = sync_cache(doc)
         self.healed = False
+        self.settle = False
+        self.fitting = False
+        self.planned = {}
+        self.wait = 0
+        self.pause = 1
         self.report = {"rebuilt": [], "reused": [], "errors": [], "ms": 0.0}
 
     def ref_hash(self, rec):
@@ -363,7 +421,7 @@ class Rebuilder:
         for fid in order:
             if fid not in active:
                 states[fid] = ("rolled", "", [], {}, 0.0, "")
-        for fid in active:
+        for at, fid in enumerate(active):
             rec = recs[fid]
             ft = registry.TYPES.get(rec["type"])
             if self.start == fid:
@@ -401,7 +459,7 @@ class Rebuilder:
                 e = old
                 self.report["reused"].append(fid)
             else:
-                e = self.build(rec, ft, values, prev, hsh)
+                e = self.build_batched(at, active, recs, prev, hsh) or self.build(rec, ft, values, prev, hsh)
             if e is not old:
                 self.swap(fid, e)
             if fid in self.report["rebuilt"] and not ft.sketch:
@@ -422,18 +480,15 @@ class Rebuilder:
     def swap(self, fid, e):
         old = self.cache.entries.get(fid)
         if old is not None and old is not e:
-            if old.owns and old.wid and old.wid != e.wid:
-                self.cache.trash.append(old.wid)
-            if old.tool and old.tool != e.tool:
-                self.cache.trash.append(old.tool)
-            for x in old.extras:
-                self.cache.trash.append(x["wid"])
+            kept = e.owned()
+            for wid in old.owned():
+                if wid not in kept:
+                    self.cache.trash.append(wid)
         self.cache.entries[fid] = e
 
     def copy_through(self, e, prev):
-        if prev is None:
-            return
-        e.wid, e.faces, e.edges, e.summary = prev.wid, prev.faces, prev.edges, prev.summary
+        if prev is not None:
+            e.share(prev)
 
     def fail_entry(self, prev, message, errors=None, failed=None):
         e = Entry()
@@ -462,7 +517,7 @@ class Rebuilder:
         old = self.cache.entries.get(rec["id"])
         if old is not None and old.hash == h2 and not old.error and not self.force:
             self.report["reused"].append(rec["id"])
-            old.faces, old.edges, old.wid, old.summary = (prev.faces, prev.edges, prev.wid, prev.summary) if prev else ([], [], None, None)
+            old.share(prev)
             return old
         e = Entry()
         e.hash = h2
@@ -480,6 +535,41 @@ class Rebuilder:
         if q is not None:
             q["segs"] = segs
             store.put(self.d, q)
+
+    def build_batched(self, at, active, recs, prev, hsh):
+        fid = active[at]
+        if recs[fid]["type"] != "extrude_cut":
+            return None
+        if fid not in self.planned:
+            if self.wait > 0:
+                self.wait -= 1
+                return None
+            t0 = time.perf_counter()
+            reserve_kernel()
+            tried, got = batch.build(self, at, active, recs, prev)
+            if got is None:
+                self.pause = min(64, self.pause * 2) if tried else self.pause
+                self.wait = self.pause if tried else 0
+                return None
+            self.pause = 1
+            chain, shape = got
+            ms = round((time.perf_counter() - t0) * 1000.0 / len(chain.tools), 2)
+            for k, tool in enumerate(chain.tools):
+                self.planned[tool.fid] = (chain, k, shape if k == len(chain.tools) - 1 else None, ms)
+        chain, k, shape, ms = self.planned.pop(fid)
+        e = Entry()
+        e.hash = hsh
+        e.status = "built"
+        e.owns = True
+        later = batch.Later(chain, k)
+        if shape is None:
+            e.later = later
+        else:
+            e.wid, e.faces, e.edges, e.summary, e.adjacency = shape.wid, shape.faces, shape.edges, shape.summary, shape.adjacency
+        e.seed = later
+        e.ms = ms
+        self.report["rebuilt"].append(fid)
+        return e
 
     def build(self, rec, ft, values, prev, hsh):
         step = Step(self, rec, ft, values, prev)
@@ -524,7 +614,6 @@ class Rebuilder:
         e.hash = hsh
         e.status = "built"
         self.copy_through(e, prev)
-        e.adjacency = prev.adjacency if prev is not None else None
         return e
 
     def keep_piece(self, res, step):
@@ -609,13 +698,14 @@ class Rebuilder:
 
     def finish(self, t, recs, order, active, last, last_hash, states):
         d = self.d
+        self.fitting = self.settle and last is not None and t["built"] == last_hash
         t["built"] = last_hash if last is not None else ""
         for fid in order:
             rec = recs[fid]
             status, message, warnings, failed, ms, hsh = states.get(fid, ("stale", "", [], {}, 0.0, ""))
             new_state = {"status": status, "message": message, "warnings": warnings, "ms": ms, "failed": failed, "hash": hsh}
             old_state = rec.get("state") or {}
-            if {k: v for k, v in old_state.items() if k != "ms"} != {k: v for k, v in new_state.items() if k != "ms"} or (ms and old_state.get("ms") != ms):
+            if {k: v for k, v in old_state.items() if k != "ms"} != {k: v for k, v in new_state.items() if k != "ms"} or (ms and not self.settle and old_state.get("ms") != ms):
                 q = copy.deepcopy(self.d.tables[store.TABLE].get(fid))
                 q["state"] = new_state
                 store.put(d, q)
@@ -647,6 +737,9 @@ class Rebuilder:
                 body = None
             if body is not None and self.cache.sides.get(key) == (x["wid"], body.handle) and body.blob:
                 continue
+            if self.fitting and body is not None and body.blob:
+                self.cache.sides[key] = (x["wid"], body.handle)
+                continue
             source = {"op": "part-" + x["role"], "feature": fid, "piece": x["piece"]}
             name = "%s (%d)" % (base, x["piece"]) if x["role"] == "piece" else "%s copy %d" % (base, x["piece"])
             if body is None:
@@ -673,6 +766,9 @@ class Rebuilder:
             t["body"] = 0
             return
         if body is not None and getattr(self.cache, "applied", None) == (last.wid, handle) and body.blob:
+            return
+        if self.fitting and body is not None and body.blob:
+            self.cache.applied = (last.wid, handle)
             return
         blob = work.save_shape(d, last.wid)
         fids, flin = names.assign_pids(d, t, last.faces, "faces")
@@ -703,7 +799,7 @@ def reserve_kernel():
     work.reset_if_restarted()
 
 
-def rebuild(doc, force=False, start=None) -> dict:
+def rebuild(doc, force=False, start=None, settle=False) -> dict:
     d = doc.drawing
     if not store.has_part(d):
         return {"rebuilt": [], "reused": [], "errors": [], "ms": 0.0}
@@ -711,6 +807,7 @@ def rebuild(doc, force=False, start=None) -> dict:
     if tx is not None:
         tx.part_done = True
     rb = Rebuilder(doc, force, start)
+    rb.settle = settle
     try:
         return rb.run()
     except SolidError as err:
@@ -726,5 +823,15 @@ def ensure_built(doc) -> None:
     active = t["order"]
     if t.get("rollback") in active:
         active = active[: active.index(t["rollback"]) + 1]
-    if any(f not in cache.entries for f in active if not (store.get(d, f) or {}).get("suppressed")):
-        rebuild(doc)
+    recs = store.records(d)
+    if any(outdated(cache.entries.get(f), recs.get(f) or {}) for f in active):
+        rebuild(doc, settle=True)
+
+
+def outdated(entry, rec) -> bool:
+    if rec.get("suppressed"):
+        return False
+    if entry is None:
+        return True
+    state = rec.get("state") or {}
+    return state.get("status") in ("ok", "warning") and bool(state.get("hash")) and state["hash"] != entry.hash
