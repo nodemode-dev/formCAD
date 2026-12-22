@@ -1,16 +1,17 @@
 import { ApiError } from '../../io/api';
-import { agentsApi, type AgentsChoice, type AgentsPatch, type AgentsState } from '../../io/api-agents';
+import { agentsApi, type AgentsChoice, type AgentsGranted, type AgentsPatch, type AgentsState } from '../../io/api-agents';
 import { events } from '../../io/events';
 import { el, q, setChecked, setHidden, setText } from '../dom';
 import { onLanguage, t } from '../i18n';
 import { selectRow } from '../panels/controls';
 import { enable, segRow } from '../panels/pref-rows';
+import { grantRows } from './agent-grants';
 
 type Settings = Pick<AgentsState, 'choice' | 'profile' | 'headless' | 'changedOutside'>;
 
 const CHOICES: ReadonlyArray<readonly [AgentsChoice, string, string]> = [
-  ['ask', 'Ask each time', 'FormCAD shows a question in the window whenever an outside agent wants to make a change.'],
-  ['allowed', 'Allow all outside agents', 'Outside agents on this computer may change your drawings without asking.'],
+  ['ask', 'Ask, except for what is allowed below', 'FormCAD shows a question in the window when an outside agent wants to change a drawing or write a file.'],
+  ['allowed', 'Always allow every outside agent', 'Every outside agent on this computer may change your drawings without asking. Writing files is still asked.'],
   ['blocked', 'Block all outside agents', "Every outside agent is refused, FormCAD's own agent tabs included."],
 ];
 const UNREACHABLE = 'The FormCAD engine is not reachable, so this setting cannot be read or changed now.';
@@ -49,8 +50,9 @@ export function agentRows(register: (sync: () => void) => void): HTMLElement[] {
   error.setAttribute('role', 'status');
   let current: Settings | null = null;
 
-  const apply = (s: Settings): void => {
+  const apply = (s: Settings & Partial<AgentsGranted>): void => {
     current = { choice: s.choice, profile: s.profile, headless: s.headless, changedOutside: s.changedOutside };
+    grants.apply(s);
     choice.set(s.choice);
     profile.set(s.profile);
     headless.set(s.headless);
@@ -68,11 +70,13 @@ export function agentRows(register: (sync: () => void) => void): HTMLElement[] {
   const pull = (): void => { agentsApi.get().then(apply, fail); };
   const write = (patch: AgentsPatch): void => { agentsApi.set(patch).then(apply, fail); };
 
+  const grants = grantRows();
   const choice = choiceGroup((v) => write({ choice: v }));
   const profile = selectRow(t('Tools offered to agents'), [['standard', t('Standard')], ['full', t('Full')], ['restricted', t('Restricted')]], (v) => write({ profile: v as Settings['profile'] }));
   const headless = segRow(t('When no window is open'), [['allow', t('Allow')], ['refuse', t('Refuse')]], (v) => write({ headless: v as Settings['headless'] }));
   controls.append(
     choice.el,
+    grants.el,
     profile.el,
     note('Standard offers the tools made for agents and every command that only reads. Full offers every command. Restricted is Standard without files or folders the agent chooses: no opening, exporting or saving to a new path, and no free command line. Agent tabs always get Full.'),
     headless.el,

@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import secrets
 import shlex
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.automation import control, macros, mcp, plugins
+from app.automation import control, macros, mcp, plugins, stdio
 from app.core import config, guard
 
 router = APIRouter(tags=["automation"])
@@ -80,8 +81,11 @@ def client_config(extra: list) -> dict:
     cmd = engine_command()
     args = cmd[1:] + ["run", "mcp"] + extra
     entry = {"command": cmd[0], "args": args}
+    own = "%s=%s" % (stdio.KEY_ENV, secrets.token_urlsafe(24)) if "--connect" in extra else ""
+    if own:
+        entry["env"] = dict([own.split("=", 1)])
     return {
-        "addLine": "claude mcp add formcad -- " + quote(cmd + ["run", "mcp"] + extra),
+        "addLine": "claude mcp add formcad %s-- " % ("--env %s " % own if own else "") + quote(cmd + ["run", "mcp"] + extra),
         "mcpJson": json.dumps({"mcpServers": {"formcad": entry}}, indent=2),
         "desktopJson": json.dumps({"mcpServers": {"formcad": entry}}, indent=2),
     }

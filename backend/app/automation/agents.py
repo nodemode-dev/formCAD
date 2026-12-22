@@ -1,9 +1,12 @@
 import hashlib
 import hmac
+import json
+import os
 import re
 import secrets
 import threading
 import time
+from dataclasses import dataclass
 
 from app.automation import macros
 from app.core import config
@@ -19,7 +22,16 @@ PROFILE_HEADER = "x-formcad-mcp-profile"
 AGENT_HEADER = "x-formcad-agent"
 ASK_SECONDS = 90.0
 MAX_PATH_LINES = 6
-OFFERS = ["deny", "once", "always"]
+OFFERS = ["deny", "once", "session", "always"]
+GRANTS_KEY = "agentGrants"
+FOLDERS_KEY = "agentFolders"
+KEY_HEADER = "x-formcad-agent-key"
+LINK_HEADER = "x-formcad-agent-connection"
+SESSION_HEADER = "mcp-session-id"
+MIN_SECRET = 16
+MAX_GRANTS = 200
+MAX_SESSIONS = 500
+LEVELS = ("draw", "files")
 PATHLIKE = re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
 RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
 
@@ -36,12 +48,53 @@ RESTRICTED = ("The restricted tool profile does not let an agent choose files or
 
 _lock = threading.RLock()
 _waiting: dict[str, dict] = {}
+_sessions: dict[str, str] = {}
+_for_now: list[dict] = []
 HEADLESS = {"on": False}
 RANK = {"restricted": 0, "standard": 1, "full": 2}
 
 
 class SettingError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class Caller:
+    """Who calls: the name an agent gives itself, and the hashes of the key it was set up with and of its connection."""
+
+    name: str = ""
+    key: str = ""
+    link: str = ""
+
+    @property
+    def proof(self) -> str:
+        return "key" if self.key else "connection" if self.link else "name" if self.name else "none"
+
+
+def _digest(secret: str) -> str:
+    secret = (secret or "").strip()
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest() if len(secret) >= MIN_SECRET else ""
+
+
+def _plain_name(name) -> str:
+    return "".join(c for c in name if c.isprintable()).strip()[:80] if isinstance(name, str) else ""
+
+
+def open_session(name: str) -> str:
+    sid = secrets.token_urlsafe(24)
+    with _lock:
+        _sessions[sid] = _plain_name(name)
+        while len(_sessions) > MAX_SESSIONS:
+            _sessions.pop(next(iter(_sessions)))
+    return sid
+
+
+def caller(headers, name: str = "") -> Caller:
+    sid = headers.get(SESSION_HEADER) or ""
+    with _lock:
+        known = _sessions.get(sid)
+    link = _digest(headers.get(LINK_HEADER) or "") or (_digest(sid) if known is not None else "")
+    return Caller(_plain_name(headers.get(AGENT_HEADER) or "") or _plain_name(name) or known or "", _digest(headers.get(KEY_HEADER) or ""), link)
 
 
 _SEAL = {"key": None}
@@ -108,6 +161,105 @@ def update(changes: dict) -> dict:
     return out
 
 
+def _seal_grants(value: dict) -> str:
+    text = "grants|" + json.dumps({"filesAll": bool(value.get("filesAll")), "grants": value.get("grants") or []}, sort_keys=True, separators=(",", ":"))
+    return hmac.new(_key(), text.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _standing() -> dict:
+    """The lasting permissions, or none at all when they were changed outside FormCAD."""
+    stored = macros.load_settings().get(GRANTS_KEY)
+    if stored is None:
+        return {"filesAll": False, "grants": [], "changedOutside": False}
+    sound = isinstance(stored, dict) and isinstance(stored.get("grants"), list) and isinstance(stored.get("seal"), str)
+    if not sound or not hmac.compare_digest(stored["seal"], _seal_grants(stored)):
+        return {"filesAll": False, "grants": [], "changedOutside": True}
+    return {"filesAll": bool(stored.get("filesAll")), "grants": list(stored["grants"]), "changedOutside": False}
+
+
+def _keep(files_all: bool, grants: list) -> None:
+    value = {"filesAll": bool(files_all), "grants": grants}
+    data = macros.load_settings()
+    data[GRANTS_KEY] = dict(value, seal=_seal_grants(value))
+    macros.save_settings(data)
+
+
+def folders() -> list:
+    given = macros.load_settings().get(FOLDERS_KEY, [])
+    return [str(p) for p in given if isinstance(p, str) and p] if isinstance(given, list) else []
+
+
+def set_folder(path: str, granted: bool) -> None:
+    full = os.path.realpath(os.path.expanduser((path or "").strip()))
+    if granted and (not (path or "").strip() or not os.path.isdir(full)):
+        raise SettingError("%s is not a folder on this computer." % (path or "That"))
+    if granted and os.path.dirname(full) == full:
+        raise SettingError("A whole disk is not granted. Choose a folder in it.")
+    with _lock:
+        have = folders()
+        keep = [p for p in have if p != path and os.path.realpath(os.path.expanduser(p)) != full]
+        data = macros.load_settings()
+        data[FOLDERS_KEY] = keep + [full] if granted else keep
+        macros.save_settings(data)
+    _tell_grants()
+
+
+def granted_view() -> dict:
+    with _lock:
+        kept = _standing()
+        rows = [dict(g, lasts="always") for g in kept["grants"]] + [dict(g, lasts="session") for g in _for_now]
+    shown = [{"id": g["id"], "agent": g["agent"], "level": g["level"], "folder": g["folder"], "since": g["since"], "lasts": g["lasts"],
+              "proof": Caller(g["agent"], g["key"], g["link"]).proof} for g in rows]
+    return {"filesAll": kept["filesAll"], "grants": shown, "folders": folders(), "grantsChangedOutside": kept["changedOutside"]}
+
+
+def _tell_grants() -> None:
+    _publish({"type": "consent", "event": "grants", **granted_view()})
+
+
+def set_files_all(on: bool) -> None:
+    with _lock:
+        _keep(on, _standing()["grants"])
+    _tell_grants()
+
+
+def _add_grant(who: Caller, level: str, folder: str, lasting: bool) -> None:
+    grant = {"id": secrets.token_urlsafe(9), "agent": who.name, "key": who.key, "link": "" if lasting else who.link, "level": level, "folder": folder, "since": int(time.time())}
+
+    def same(g: dict) -> bool:
+        return all(g[k] == grant[k] for k in ("agent", "key", "link", "level", "folder"))
+
+    with _lock:
+        if lasting:
+            kept = _standing()
+            _keep(kept["filesAll"], ([g for g in kept["grants"] if not same(g)] + [grant])[-MAX_GRANTS:])
+        else:
+            _for_now[:] = ([g for g in _for_now if not same(g)] + [grant])[-MAX_GRANTS:]
+    _tell_grants()
+
+
+def revoke(gid: str | None) -> int:
+    """Takes back one permission, or every one when no id is given."""
+    with _lock:
+        kept = _standing()
+        lasting = [g for g in kept["grants"] if gid is not None and g["id"] != gid]
+        now = [g for g in _for_now if gid is not None and g["id"] != gid]
+        gone = len(kept["grants"]) - len(lasting) + len(_for_now) - len(now)
+        if len(lasting) != len(kept["grants"]) or gid is None:
+            _keep(kept["filesAll"] and gid is not None, lasting)
+        _for_now[:] = now
+    _tell_grants()
+    return gone
+
+
+def _held(who: Caller, level: str) -> list:
+    if who.proof == "none":
+        return []
+    with _lock:
+        rows = _standing()["grants"] + [g for g in _for_now if g["link"] == who.link]
+    return [g for g in rows if g["level"] == level and g["agent"] == who.name and g["key"] == who.key]
+
+
 def _publish(event: dict) -> None:
     try:
         from app.routers.events import hub
@@ -128,12 +280,10 @@ def _window_live() -> bool:
 
 
 def public(request: dict) -> dict:
-    return {k: request[k] for k in ("id", "agent", "what", "offers", "always", "expires", "escape", "notes") if k in request}
+    return {k: request[k] for k in ("id", "agent", "proof", "level", "folder", "what", "offers", "always", "expires", "escape", "notes") if k in request}
 
 
 def describe_args(args: dict) -> list:
-    import json
-
     def plain(value) -> str:
         text = json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
         return "".join(c if c.isprintable() else " " for c in text)
@@ -166,19 +316,44 @@ def blocked() -> bool:
     return state()["choice"] == "blocked"
 
 
-def permit(agent: str, what: str, wait_s: float = ASK_SECONDS, notes: list | None = None) -> str | None:
+def permit(who: Caller, what: str, targets: list | None = None, only_files: bool = False, notes: list | None = None, wait_s: float = ASK_SECONDS) -> tuple:
+    """A refusal or None, and the folders this call may write in (None: the granted folders are the only limit)."""
+    from app.automation import filewrites
+
+    targets = list(targets or [])
     now = state()
     if now["choice"] == "blocked":
-        return BLOCKED
-    if now["choice"] == "allowed":
-        return None
+        return BLOCKED, ()
+    with _lock:
+        everywhere = _standing()["filesAll"]
+    held = [g["folder"] for g in _held(who, "files")]
+    missing = [] if everywhere else [t for t in targets if not any(filewrites.inside(t, f) for f in held)]
+    draws = not (only_files and targets) and now["choice"] != "allowed" and not _held(who, "draw")
     if HEADLESS["on"]:
-        return None if now["headless"] == "allow" else HEADLESS_REFUSED
+        if (draws or missing) and now["headless"] != "allow":
+            return HEADLESS_REFUSED, ()
+        return None, None
+    for folder in targets:
+        if not filewrites.granted(folder):
+            return filewrites.NOT_GRANTED % folder, ()
+    if draws:
+        refused = _ask(who, what, "draw", "", notes, wait_s)
+        if refused:
+            return refused, ()
+    for folder in missing:
+        refused = _ask(who, what, "files", folder, notes, wait_s)
+        if refused:
+            return refused, ()
+    return None, None if everywhere else tuple(held + missing)
+
+
+def _ask(who: Caller, what: str, level: str, folder: str, notes: list | None, wait_s: float) -> str | None:
     if not _window_live():
         return NO_WINDOW
+    offers = [o for o in OFFERS if o in ("deny", "once") or (who.proof != "none" if o == "session" else bool(who.name or who.key))]
     rid = secrets.token_urlsafe(12)
-    request = {"id": rid, "agent": (agent or "")[:80], "what": what[:300], "offers": list(OFFERS), "always": "all",
-               "expires": int((time.time() + wait_s) * 1000), "escape": "deny", "done": threading.Event(), "answer": None}
+    request = {"id": rid, "agent": who.name, "proof": who.proof, "level": level, "folder": folder, "what": what[:300], "offers": offers, "always": "agent",
+               "expires": int((time.time() + wait_s) * 1000), "escape": "deny", "done": threading.Event(), "answer": None, "who": who}
     if notes:
         request["notes"] = list(notes)
     with _lock:
@@ -193,23 +368,39 @@ def permit(agent: str, what: str, wait_s: float = ASK_SECONDS, notes: list | Non
             _publish({"type": "consent", "event": "withdrawn", "id": rid})
     if not answered:
         return NO_ANSWER
-    return None if request["answer"] in ("once", "always") else DECLINED
+    if blocked():
+        return BLOCKED
+    return None if request["answer"] in ("once", "session", "always") else DECLINED
 
 
 def answer(rid: str, reply: str) -> dict | None:
     if reply not in OFFERS:
         raise SettingError("answer is one of %s." % ", ".join(OFFERS))
     with _lock:
-        request = _waiting.pop(rid, None)
+        request = _waiting.get(rid)
+        if request is not None and reply not in request["offers"]:
+            raise SettingError("That answer was not offered for this request.")
+        _waiting.pop(rid, None)
     if request is None:
         return None
-    if reply == "always":
-        update({"choice": "allowed"})
+    if reply in ("session", "always"):
+        _add_grant(request["who"], request["level"], request["folder"], reply == "always")
+    choice = state()["choice"]
+    _settle(request, reply, choice)
+    if reply in ("session", "always"):
+        with _lock:
+            covered = [r for r in _waiting.values() if (r["who"], r["level"], r["folder"]) == (request["who"], request["level"], request["folder"])]
+            for r in covered:
+                _waiting.pop(r["id"], None)
+        for r in covered:
+            _settle(r, reply, choice)
+    return {"ok": True, "id": rid, "answer": reply, "choice": choice}
+
+
+def _settle(request: dict, reply: str, choice: str) -> None:
     request["answer"] = reply
     request["done"].set()
-    choice = state()["choice"]
-    _publish({"type": "consent", "event": "answered", "id": rid, "answer": reply, "choice": choice})
-    return {"ok": True, "id": rid, "answer": reply, "choice": choice}
+    _publish({"type": "consent", "event": "answered", "id": request["id"], "answer": reply, "choice": choice})
 
 
 def choose_profile(asked: str, tab: bool) -> str:

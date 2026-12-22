@@ -3,7 +3,8 @@ import threading
 import time
 
 from app import __version__
-from app.automation import agents, forms, ops
+from app.automation import agents, filewrites, forms, ops
+from app.core import guard
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -33,7 +34,8 @@ INSTRUCTIONS = (
     "result says so and whether to retry. Batch your changes into fewer calls (formcad_script) so they are asked about once. "
     "Long work runs as a job: formcad_sim_start or formcad_cam_start returns a job id at once; poll formcad_job_status until its "
     "state is done, failed or cancelled, and read the result there. formcad_graph_run solves a node graph without the window. "
-    "Files: a path you pass must lie inside a granted folder (formcad_status lists them and names the settings file where a person grants more); anything else is refused with the reason. "
+    "Files: a path you pass must lie inside a granted folder (formcad_status lists them; a person grants more in Settings, Agents); anything else is refused with the reason. "
+    "Writing files is asked separately from changing a drawing, once for each folder: name the file in the call itself (formcad_export, or formcad_execute with its path). "
     "Every document is addressed by its id; omit it to use the active one."
 )
 
@@ -266,7 +268,7 @@ def t_status(a):
         "mesher": part(mesher.status(), "A person installs it with Install mesher in the Studies panel of the FormCAD window."),
         "bim": part(bim.status(), "A person installs it with Install BIM worker in the BIM studio of the FormCAD window."),
         "granted_folders": barred._granted(None, "agent"),
-        "folder_rule": "A path you pass must lie inside a granted folder. A person grants a folder by adding it to the agentFolders list in the settings file named here.",
+        "folder_rule": "A path you pass must lie inside a granted folder. A person grants a folder in Settings, Agents (or in the agentFolders list of the settings file named here). Writing files there is asked separately from changing a drawing.",
         "settings_file": str(_settings_file()),
         "documents": len(service.docs),
         "active_document": service.active_id,
@@ -420,27 +422,32 @@ RESOURCES = [
 
 
 class Server:
-    def __init__(self, mode: str = "core", profile: str | None = None, client: str = "", tab: bool = False):
+    def __init__(self, mode: str = "core", profile: str | None = None, client: str = "", tab: bool = False, who: agents.Caller | None = None):
         self.mode = mode
         self.legacy = False
         self.handlers = {n: h for n, _, _, _, h in fixed_tools()}
         self.profile = profile or agents.choose_profile("", tab)
         self.client = client
         self.tab = tab
+        self.who = who
+        filewrites.watch()
 
     def tools(self, mode: str) -> list:
         return [t for t in tool_list(mode) if agents.offered(t, self.profile)]
 
-    def gate(self, tool: dict, args: dict) -> str | None:
+    def gate(self, tool: dict, args: dict) -> tuple:
         if agents.blocked():
-            return agents.BLOCKED
+            return agents.BLOCKED, ()
         refused = agents.path_refusal(tool, args, self.profile)
-        if refused or self.tab or (tool.get("annotations") or {}).get("readOnlyHint"):
-            return refused
+        if refused or self.tab:
+            return refused, None
+        if (tool.get("annotations") or {}).get("readOnlyHint"):
+            return None, ()
         crowded = agents.too_many_paths(args)
-        if crowded and agents.state()["choice"] == "ask" and not agents.HEADLESS["on"]:
-            return crowded
-        return agents.permit(self.client, agents.asked_what(tool), notes=agents.describe_args(args))
+        if crowded and not agents.HEADLESS["on"]:
+            return crowded, ()
+        folders, only = filewrites.targets(tool, args)
+        return agents.permit(self.who or agents.Caller(self.client), agents.asked_what(tool), folders, only, agents.describe_args(args))
 
     def capabilities(self) -> dict:
         return {"tools": {"listChanged": False}, "resources": {"listChanged": False, "subscribe": False}}
@@ -488,11 +495,15 @@ class Server:
         if bad:
             raise RpcError(INVALID_PARAMS, bad)
         started = time.monotonic()
-        refusal = self.gate(tool, args)
+        refusal, writes = self.gate(tool, args)
         if refusal:
             self.report(tool, name, False, started, refusal)
             return _result({"ok": False, "error": refusal}, True)
-        out = self.run_tool(tool, name, args)
+        mark = guard.WRITES.set(writes)
+        try:
+            out = self.run_tool(tool, name, args)
+        finally:
+            guard.WRITES.reset(mark)
         self.report(tool, name, not out.get("isError"), started)
         return out
 
@@ -557,8 +568,6 @@ class Server:
         raise RpcError(METHOD_NOT_FOUND, "Method not found: %s." % method)
 
     def handle(self, msg, era_hint: str = "") -> dict | None:
-        from app.core import guard
-
         mark = guard.CALLER.set("agent")
         try:
             return self.handle_as_agent(msg, era_hint)

@@ -14,6 +14,7 @@ class AgentSettings(BaseModel):
     choice: Optional[str] = None
     profile: Optional[str] = None
     headless: Optional[str] = None
+    filesAll: Optional[bool] = None
 
 
 class Answer(BaseModel):
@@ -33,7 +34,37 @@ def _view(window: bool) -> dict:
     out = agents.state()
     if window:
         out["requests"] = agents.pending()
+        out.update(agents.granted_view())
     return out
+
+
+class Folder(BaseModel):
+    path: str
+    granted: bool = True
+
+
+@router.put("/agents/folders")
+def folder(body: Folder, request: Request) -> dict:
+    _from_window(request)
+    try:
+        agents.set_folder(body.path, body.granted)
+    except agents.SettingError as err:
+        raise HTTPException(400, str(err))
+    return _view(True)
+
+
+@router.delete("/agents/grants")
+def revoke_all(request: Request) -> dict:
+    _from_window(request)
+    agents.revoke(None)
+    return _view(True)
+
+
+@router.delete("/agents/grants/{gid}")
+def revoke(gid: str, request: Request) -> dict:
+    _from_window(request)
+    agents.revoke(gid)
+    return _view(True)
 
 
 @router.get("/agents")
@@ -45,7 +76,10 @@ def read(request: Request) -> dict:
 def write(body: AgentSettings, request: Request) -> dict:
     _from_window(request)
     changes = {k: v for k, v in body.model_dump().items() if v is not None}
+    files_all = changes.pop("filesAll", None)
     try:
+        if files_all is not None:
+            agents.set_files_all(files_all)
         agents.update(changes)
     except agents.SettingError as err:
         raise HTTPException(400, str(err))

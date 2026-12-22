@@ -16,6 +16,11 @@ Choosing a file opens the app's file dialog; the engine reads the file, so agent
 ## Offer of a newer worker · v0.82.0 (ui/status.ts, ui/settings-dialog.ts, p13/study-panel.ts, p16/models-panel.ts, styles/status.css)
 
 The kernel badge keeps its text and width and gets a dot; a click asks before it downloads. The dot is always there and only hidden, so nothing moves. Preferences, Modeling has the same as a button. The mesher's offer is in the Simulation panel and the BIM worker's in the BIM models panel, where their install buttons are. While the kernel is replaced the badge no longer says that none is installed. The percentage in Preferences was a hundred times too small.
+## The app's own question for outside agents · v0.82.0 (ui/auto/agent-consent.ts, agent-grants.ts, agent-rows.ts, agent-dock.ts)
+
+The shared dock module knows three answers (`deny`, `once`, `always`) and must not be changed here. `AgentConsent` extends its `Consent` and is handed over through the module's `parts`, so the module draws no box of its own and its guide still explains the question. The adapter gives neither `consent` nor `storedChoice`. Should the module get a fourth answer: `ConsentChoice` needs `session`, `ConsentRequest` a sentence about who asks (`proof`) and a level with a folder, and `consent.ts` a fourth button.
+
+Decline has the focus when the box opens, and Allow once is the highlighted button, not a lasting one.
 
 ## First values for every field, bars through the concrete, Team on Home · v0.81.0 (p16/fresh.ts, kit.ts, store.ts, register.ts, model-layer.ts, steel-panel.ts, site-forms.ts, u8/net.ts, ui/dock.ts, home.ts, live/panel.ts)
 

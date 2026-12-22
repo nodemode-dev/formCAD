@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import sys
 import urllib.error
 import urllib.parse
@@ -8,6 +9,8 @@ import urllib.request
 TOKEN_FILE = "session.token"
 PORT_FILE = "engine.port"
 TIMEOUT = 300.0
+KEY_ENV = "FORMCAD_AGENT_KEY"
+CONNECTION = secrets.token_urlsafe(24)
 
 
 def _emit(out, text: str) -> None:
@@ -84,6 +87,10 @@ def forward(url: str, token: str, text: str, version: str = "", agent: str = "")
         req.add_header("MCP-Protocol-Version", version)
     if agent and agent.isascii():
         req.add_header("X-FormCAD-Agent", agent)
+    req.add_header("X-FormCAD-Agent-Connection", CONNECTION)
+    key = os.environ.get(KEY_ENV, "").strip()
+    if key and key.isascii() and key.isprintable():
+        req.add_header("X-FormCAD-Agent-Key", key)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
             body = res.read().decode("utf-8")

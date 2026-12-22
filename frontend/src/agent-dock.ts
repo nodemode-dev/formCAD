@@ -1,11 +1,10 @@
 import { onShellMounted } from './app';
-import type { ConsentRequest, DockAdapter, DockAgentStatus, DockChannel, DockErrorKind, DockTerminal } from './dock/adapter';
+import type { DockAdapter, DockAgentStatus, DockChannel, DockErrorKind, DockTerminal } from './dock/adapter';
 import { Dock } from './dock/dock';
 import { ApiError } from './io/api';
-import { agentsApi } from './io/api-agents';
-import { events } from './io/events';
 import { terminalApi, termSocket } from './io/terminal-api';
 import { activityTab } from './ui/auto/agent-activity';
+import { AgentConsent } from './ui/auto/agent-consent';
 import { commands } from './ui/commands';
 import { DOCK_KEY, setDockTourSeen } from './dock-tour';
 import { anyDialogOpen } from './ui/dialogs';
@@ -57,24 +56,6 @@ function errorKind(err: unknown): DockErrorKind | null {
   return null;
 }
 
-function subscribeConsent(add: (request: ConsentRequest) => void, withdraw: (id: string) => void): void {
-  const shown = new Set<string>();
-  const drop = (id: string): void => { shown.delete(id); withdraw(id); };
-  const recover = async (): Promise<void> => {
-    let waiting: ConsentRequest[];
-    try { waiting = (await agentsApi.get()).requests ?? []; } catch { return; }
-    const live = new Set(waiting.map((r) => r.id));
-    for (const id of [...shown]) if (!live.has(id)) drop(id);
-    for (const r of waiting) { shown.add(r.id); add(r); }
-  };
-  events.on('consent', (e) => {
-    if (e.event === 'asked') { shown.add(e.request.id); add(e.request); return; }
-    if (e.event === 'withdrawn' || e.event === 'answered') drop(e.id);
-  });
-  events.onState((s) => { if (s === 'open') void recover(); });
-  void recover();
-}
-
 export function formcadAgentDock(): DockAdapter<Extra> {
   return {
     words: { app: 'FormCAD', noun: 'drawing', lead: LEAD, example: 'draw a 40 by 20 rectangle at the origin', start: './formCAD' },
@@ -92,6 +73,7 @@ export function formcadAgentDock(): DockAdapter<Extra> {
     strings: {
       grok: 'Grok Build',
       tourClose: 'Skip',
+      tourAskBody: 'If another AI program on this computer wants to change your drawing or write a file, FormCAD asks you first in a box in the middle of the window. Choose Decline, Allow once, Allow until FormCAD closes or Always allow. Settings, Agents lists what you allowed and takes it back.',
       tourInstalledBody: `Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. ${PROGRAMS} each get a button of their own here when they are on this computer, and More agents installs any that are missing.`,
       tourReadyBody: `Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. ${PROGRAMS} each get a button of their own here when they are on this computer, and More agents installs any that are missing.`,
     },
@@ -122,14 +104,6 @@ export function formcadAgentDock(): DockAdapter<Extra> {
         return null;
       }
     },
-    consent: {
-      subscribe: subscribeConsent,
-      answer: (id, choice) => agentsApi.answer(id, choice),
-    },
-    storedChoice: {
-      get: async () => { const s = await agentsApi.get(); return { value: s.choice, changedOutside: s.changedOutside }; },
-      set: async (value) => { await agentsApi.set({ choice: value }); },
-    },
     openSettings: () => { commands.run('settings', { section: 'Agents' }); },
   };
 }
@@ -139,7 +113,8 @@ let agentDock: Dock<Extra> | null = null;
 export const theAgentDock = (): Dock<Extra> | null => agentDock;
 
 onShellMounted(({ hosts }) => {
-  const dock = new Dock(formcadAgentDock());
+  const adapter = formcadAgentDock();
+  const dock = new Dock(adapter, { consent: new AgentConsent(adapter) });
   agentDock = dock;
   dock.mount(hosts.root, hosts.status);
   commands.add(

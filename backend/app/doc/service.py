@@ -209,13 +209,15 @@ class Service:
         target = (path or doc.path or "").strip()
         if not target:
             raise DocumentFault("The drawing has no file name yet; give a path.")
-        if path:
-            from app.core import outputs
+        from app.core import outputs
 
-            try:
+        try:
+            if path:
                 target = outputs.checked(target, (".fcad", ".dxf", ".dwg", ".dwt"), EXT)
-            except outputs.OutputRefused as err:
-                raise DocumentFault(str(err))
+            else:
+                outputs.allow(target)
+        except outputs.OutputRefused as err:
+            raise DocumentFault(str(err))
         if os.path.splitext(target)[1].lower() in (".dxf", ".dwg", ".dwt"):
             return self.save_foreign(doc, target)
         if os.path.splitext(target)[1] == "":

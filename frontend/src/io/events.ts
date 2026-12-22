@@ -1,7 +1,6 @@
-import type { ConsentRequest } from '../dock/adapter';
 import { token, type DocSummary, type KernelStatus } from './api';
 import { socketUrl, windowKeyReady } from './window-key';
-import type { AgentsChoice, AgentsHeadless, AgentsProfile } from './api-agents';
+import type { AgentQuestion, AgentsChoice, AgentsGranted, AgentsHeadless, AgentsProfile } from './api-agents';
 
 export interface DocEvent { type: 'doc'; id: string; rev: number; [key: string]: unknown }
 export interface DocsEvent { type: 'docs'; docs?: DocSummary[]; [key: string]: unknown }
@@ -30,7 +29,8 @@ export interface BimWorkerEvent { type: 'bimworker'; available?: boolean; instal
 export interface WindowEvent { type: 'window'; request: 'state' | 'capture'; rid: string; target?: 'auto' | '3d' | '2d'; size?: number; [key: string]: unknown }
 
 export type ConsentEvent =
-  | { type: 'consent'; event: 'asked'; request: ConsentRequest }
+  | { type: 'consent'; event: 'asked'; request: AgentQuestion }
+  | ({ type: 'consent'; event: 'grants' } & AgentsGranted)
   | { type: 'consent'; event: 'withdrawn'; id: string }
   | { type: 'consent'; event: 'answered'; id: string; answer: string; choice: string }
   | { type: 'consent'; event: 'choice'; choice: AgentsChoice; profile: AgentsProfile; headless: AgentsHeadless; changedOutside: boolean };

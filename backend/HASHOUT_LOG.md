@@ -25,6 +25,15 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **The old one stays until the new one runs.** `kernel.settle` starts the new release; when it answers, the older folders go, when it does not, the new folder goes and the old worker comes back, with a message that says so. The mesher waits for a running study first.
 
 **BIM.** Unsaved changes to a linked model live in the worker, so a running BIM worker is not replaced: the new one is used from the next start. If it does not start then, it is removed and the one before it is used.
+## Permissions of outside agents · v0.82.0 (app/automation/agents.py, filewrites.py, mcp.py, stdio.py, app/routers/agents.py, mcp.py, app/core/outputs.py, guard.py, app/cmd/script.py)
+
+**Two levels.** Changing a drawing (`draw`) and writing files in a folder (`files`) are asked and kept apart. `choice: allowed` covers drawings only; `filesAll` is its counterpart for files. A command that only writes files asks one question, everything else that also names a file asks both.
+
+**Who.** `Caller` holds the name an agent gives itself and the hashes of its key (`X-FormCAD-Agent-Key`, from `FORMCAD_AGENT_KEY` in the agent's own configuration; the lines in Preferences bring a new one each time) and of its connection (made by the bridge, or `Mcp-Session-Id` for agents that speak HTTP). A lasting permission needs the same name and key; one for the session also the same connection. Without a name and a key an agent can be allowed once only.
+
+**Kept.** Lasting permissions stand in `automation.json` under `agentGrants` with a seal of their own; a broken seal means none of them counts. Those for the session live in memory. The old seal did not change, so settings of 0.81.0 stay valid; an old `allowed` now still asks about files.
+
+**Fail closed.** `filewrites.targets` reads the folders from the arguments. What it cannot see is caught later: `guard.WRITES` carries the folders of this call, `outputs.checked`, `service.save` and an audit hook on every opened file refuse the rest. Scripts keep the value of the call that started them. Saving in place now needs a granted folder too. Agent tabs of the dock and a headless run with Allow are not limited beyond the granted folders.
 
 ## Two kernel releases, one engine · v0.82.0 (app/services/kernel.py, app/part/features_core.py, features_shapes.py, batchholes.py, app/views/build.py, cutout.py)
 

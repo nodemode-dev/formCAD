@@ -9,6 +9,22 @@
 .ag-msg[hidden] { display: none; }
 .ag-msg { color: var(--text-secondary); }
 .ag-msg.is-bad { color: var(--danger-text); }
+.ag-grants { display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-grants [hidden] { display: none; }
+.ag-sub { color: var(--text-primary); font-size: var(--fs-12); }
+.ag-all { align-self: flex-start; }
+.ag-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+
+.ac [hidden] { display: none; }
+.ac-box { display: flex; flex-direction: column; gap: var(--space-2); width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: var(--space-4); border: 1px solid var(--dock-outline, var(--dock-border)); border-radius: var(--dock-radius-md); background: var(--dock-bg); color: var(--text-primary); user-select: text; -webkit-user-select: text; }
+.ac-title { margin: 0; font-size: var(--dock-fs-md); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ac-count, .ac-proof, .ac-what, .ac-folder, .ac-error { margin: 0; }
+.ac-what, .ac-folder { font-size: var(--fs-12); line-height: 1.45; overflow-wrap: anywhere; }
+.ac-folder { display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); padding: var(--space-2); border-radius: var(--radius); background: var(--surface-1); }
+.ac-folder span { font-family: var(--font-mono); }
+.ac-notes { min-height: 0; max-height: 180px; overflow-y: auto; color: var(--text-secondary); font-size: var(--fs-11); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.ac-error { color: var(--danger-text); font-size: var(--fs-12); }
+.ac-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-1); }
 
 .aa { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--dock-bg); color: var(--dock-text); font-size: var(--dock-fs-sm); }
 .aa-head { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: var(--ctl-md); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--dock-border); }
