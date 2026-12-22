@@ -10,6 +10,7 @@ from app.doc.entities import Line, Point, Polyline3d, Spline
 from app.doc.kinds.nurbscurve import NurbsCurve
 from app.gumball import frame as fr
 from app.gumball import state
+from app.render import looks
 from app.solid import work
 from app.solid.work import SolidError
 
@@ -152,6 +153,7 @@ def transform_solid(doc, body, aff, copy_flag: bool):
         if copy_flag:
             new = work.new_body(d, res["id"], res["summary"], body.name, dict(body.source, copied=True), body.rgb)
             new.material = body.material
+            looks.carry(body, new)
             handle = d.add_entity(new, body.owner)
             d.modify(handle).layer = body.layer
             return [handle]

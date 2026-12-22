@@ -5,6 +5,14 @@ Living record of decisions and removed context for the interface, newest first. 
 ## Models open in 3D · v0.82.0 (part/register.ts, part/api.ts)
 
 `autoEnter` asked for a closed solid or a feature, so a file of meshes or open sheet bodies (JT, SketchUp) opened on an empty flat view. It now also starts in 3D when the engine says that model space holds only bodies. A drawing with anything flat in it still opens flat.
+## Materials and pictures on faces · v0.82.0 (render/looks.ts, scene.ts, live.ts, capture.ts, panel.ts, direct/brush.ts, place.ts, layer.ts, panel.ts, styles/direct.css)
+
+One `brush` holds what the next click puts on a face; the Paint tool, the Outliner and the Faces section of the Render panel show the same one. The numbers of the picture belong to the face painted last, and they are there, only switched off, before a picture is chosen, so nothing moves.
+
+`layOut` gives the places of a picture in the same way as `lay` in `backend/app/render/looks.py`; change both. Faces with a look are drawn over the body as before with colours. In the 3D view a material is its colour, metal and roughness; the rest shows in renders. Pictures are loaded before a render starts, and stay in a cache by content.
+
+Choosing a file opens the app's file dialog; the engine reads the file, so agents use the same command (`paintface`).
+
 ## Offer of a newer worker · v0.82.0 (ui/status.ts, ui/settings-dialog.ts, p13/study-panel.ts, p16/models-panel.ts, styles/status.css)
 
 The kernel badge keeps its text and width and gets a dot; a click asks before it downloads. The dot is always there and only hidden, so nothing moves. Preferences, Modeling has the same as a button. The mesher's offer is in the Simulation panel and the BIM worker's in the BIM models panel, where their install buttons are. While the kernel is replaced the badge no longer says that none is installed. The percentage in Preferences was a hundred times too small.

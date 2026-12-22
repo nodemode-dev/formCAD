@@ -9,10 +9,11 @@ import { toast } from '../ui/toast';
 import { button, buttons, checkCtl, numberCtl, section } from '../u8/ui';
 import { view3d } from '../view3d/mount';
 import { bodiesOf, direct, type Node } from './api';
+import { brush, brushButtons, materialRow, pictureRows } from './brush';
 import type { DirectLive } from './live';
 import type { DirectTools } from './manager';
 import { PhotoTool } from './photo';
-import { PaintTool, PlaceTool } from './place';
+import { PlaceTool } from './place';
 
 interface Row { n: Node; depth: number }
 
@@ -131,7 +132,8 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
       const chips = el('<div class="dx-swatches" role="listbox"></div>');
       const own = el<HTMLInputElement>('<input type="color" class="dx-own">');
       setTitle(own, t('Own colour'));
-      const take = (c: string): void => { PaintTool.colour = c; swatches(); const h = tools(); if (h && h.current !== 'paint') void h.choose('paint'); };
+      const armed = (on: boolean): void => { const h = tools(); if (h && (h.current === 'paint') !== on) void h.choose('paint'); };
+      const take = (c: string): void => { brush.take({ kind: 'colour', colour: c }); armed(true); };
       for (const c of MEDIA.paints) {
         const b = el<HTMLButtonElement>('<button class="dx-swatch" type="button" role="option"></button>');
         b.dataset.colour = c;
@@ -142,8 +144,16 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
       }
       own.addEventListener('change', () => take(own.value));
       chips.appendChild(own);
-      const swatches = (): void => { for (const b of Array.from(chips.querySelectorAll<HTMLElement>('.dx-swatch'))) setClass(b, 'is-on', b.dataset.colour === PaintTool.colour); };
-      paintBox.body.append(chips);
+      const material = materialRow(() => armed(true));
+      const picture = pictureRows(() => armed(true));
+      const acts = brushButtons(() => tools()?.current === 'paint', armed);
+      const swatches = (): void => {
+        const now = brush.now.kind === 'colour' ? brush.now.colour : '';
+        for (const b of Array.from(chips.querySelectorAll<HTMLElement>('.dx-swatch'))) setClass(b, 'is-on', b.dataset.colour === now);
+        for (const p of [material, picture, acts]) p.paint();
+      };
+      brush.onChange(swatches);
+      paintBox.body.append(chips, material.el, acts.el, picture.el);
 
       const simple = (host: HTMLElement, rows: Array<{ id: string; name: string; on: boolean; note: string }>, open: (id: string) => void, drop: ((id: string) => void) | null, renamed: ((id: string, v: string) => void) | null): void => {
         patchList(host, rows, {
@@ -208,9 +218,10 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
         PlaceTool.component = '';
         PhotoTool.id = '';
         paint();
+        swatches();
       });
       direct.onChange(paint);
-      document.addEventListener('formcad:direct', () => paint());
+      document.addEventListener('formcad:direct', () => { paint(); swatches(); });
       document.addEventListener('formcad:selection', () => {
         const sel = new Set(view3d()?.vp?.sel.bodies ?? []);
         if (!sel.size) { if (picked.size) { picked.clear(); paint(); } return; }
@@ -223,7 +234,7 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
       });
       swatches();
       paint();
-      return { show: () => { if (!direct.state) direct.refresh(0); paint(); } };
+      return { show: () => { if (!direct.state) direct.refresh(0); void brush.load(true); paint(); } };
     },
   };
 }

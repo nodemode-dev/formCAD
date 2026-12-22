@@ -3,6 +3,7 @@ import math
 
 from app.bodies import refgeo
 from app.doc.kinds.solidbody import SolidBody
+from app.render import looks
 from app.solid import ids, work
 from app.solid.work import SolidError
 
@@ -185,6 +186,7 @@ def split(d, handle, planes=None, tools=None, keep_tools=True, fuzzy=None, force
     res = guarded(work.kcall, "split", {"body": wid, "planes": specs, "tools": tool_wids, "fuzzy": fuzz * s, "force": bool(force)}, work.LONG)
     pieces = res["pieces"]
     old_faces, old_edges, old_lineage = list(body.face_ids), list(body.edge_ids), dict(body.lineage)
+    old_looks = copy.deepcopy((body.paint, body.skin))
     taken_f, taken_e = set(), set()
     source = {"op": "split", "from": body.name}
     made = []
@@ -198,6 +200,7 @@ def split(d, handle, planes=None, tools=None, keep_tools=True, fuzzy=None, force
             target = d.modify(body.handle)
         else:
             target = SolidBody(name="%s (%d)" % (body.name or "Body", i + 1), version=0, rgb=list(body.rgb), layer=body.layer, material=body.material)
+        target.paint, target.skin = looks.passed(old_looks, old_faces, faces, lineage)
         blob = guarded(work.save_shape, d, piece["id"])
         target.blob = blob
         target.version = int(target.version) + 1
@@ -297,6 +300,7 @@ def copy_bodies(d, handles, params, count=1) -> dict:
                 nb = guarded(work.new_body, d, res["id"], res["summary"], name, {"op": "copy", "from": b.name}, b.rgb)
                 nb.layer = b.layer
                 nb.material = b.material
+                looks.carry(b, nb)
                 try:
                     d.add_entity(nb, b.owner)
                 except ValueError as err:

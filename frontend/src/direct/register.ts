@@ -9,6 +9,7 @@ import { bim } from '../p16/store';
 import { onView3d, view3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
 import { direct } from './api';
+import { brush } from './brush';
 import { DrawTool, type ShapeKind } from './draw';
 import { RoundTool, SweepTool } from './edges';
 import { DirectLive } from './live';
@@ -64,6 +65,7 @@ function attach(vp: Viewport3D): void {
   live = new DirectLive(vp, h);
   live.onPlay = () => document.dispatchEvent(new CustomEvent('formcad:direct'));
   h.onChange(() => document.dispatchEvent(new CustomEvent('formcad:direct')));
+  brush.run = (command, args) => h.run(command, args);
   buildBar(vp.host, h);
   if (import.meta.env.DEV) Object.assign(window, { formcadDirect: { tools: h, live, store: direct } });
 }

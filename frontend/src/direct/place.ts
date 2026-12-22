@@ -3,7 +3,8 @@ import { MEDIA } from '../canvas/media';
 import type { Vec3 } from '../view3d/types';
 import { bim } from '../p16/store';
 import { hex, lineParam, worldPerPixel } from '../u8/geo';
-import { bodiesOf, direct, ownerOf } from './api';
+import { bodiesOf, direct, ownerOf, type Args } from './api';
+import { brush } from './brush';
 import type { DirectTools, Tool } from './manager';
 import { unitName } from './push';
 import { add, dist, fmt, mul, parse, planeAt, sub, unit } from './vec';
@@ -363,38 +364,66 @@ export class BoxTool implements Tool {
 
 export class PaintTool implements Tool {
   readonly id = 'paint';
-  static colour: string = MEDIA.paints[4];
   private whole = false;
+  private off: () => void = () => undefined;
 
   constructor(private readonly host: DirectTools) {}
 
-  start(): void { this.words(); }
+  start(): void { this.off = brush.onChange(() => this.words()); void brush.load(); this.words(); }
+  stop(): void { this.off(); brush.picking = false; brush.emit(); }
 
   words(): void {
-    this.host.strip.say('Click a face to paint it. Shift paints the whole body. Choose colours in the Outliner.');
-    this.host.strip.value(null);
-    this.host.strip.set([{ id: 'whole', label: 'Whole body', on: this.whole }, { id: 'none', label: 'Take colour off', on: PaintTool.colour === 'none' }]);
+    const p = brush.last?.doc === direct.doc ? brush.last?.picture : null;
+    this.host.strip.say(brush.picking ? 'Click the face whose look you want.' : p ? 'Click a face, Shift for the whole body.' : 'Click a face to paint it, Shift for the whole body. Colours, materials and pictures are in the Outliner.');
+    this.host.strip.value(p ? 'Picture width' : null, p ? fmt(p.size[0]) : '', unitName());
+    this.host.strip.set([
+      { id: 'whole', label: 'Whole body', on: this.whole },
+      { id: 'pick', label: 'Pick up', title: 'Take the look of a face', on: brush.picking },
+      { id: 'none', label: 'Take off', title: 'Take colour, material and picture off', on: !brush.picking && brush.now.kind === 'none' },
+      ...(p ? [{ id: 'turn', label: 'Turn 90', title: 'Turn the picture a quarter', on: false }] : []),
+    ]);
   }
 
   hover(px: number, py: number): boolean {
     const f = this.host.vp.look(px, py).face;
-    this.host.vp.light(f && !this.whole ? [{ body: f.body.data.id, face: f.face }] : [], [], f && this.whole ? [f.body.data.id] : []);
+    const all = this.whole && !brush.picking;
+    this.host.vp.light(f && !all ? [{ body: f.body.data.id, face: f.face }] : [], [], f && all ? [f.body.data.id] : []);
     return true;
   }
 
   press(px: number, py: number, e: PointerEvent): boolean {
     const f = this.host.vp.look(px, py).face;
     if (!f) return false;
-    const whole = this.whole || e.shiftKey;
-    void this.host.run('paintface', { ...(whole ? { handles: [f.body.data.id], whole: true } : { body: f.body.data.id, faces: [f.face] }), colour: PaintTool.colour });
+    const at = { body: f.body.data.id, faces: [f.face] };
+    if (brush.picking) { void this.pick(at); return true; }
+    const args = this.whole || e.shiftKey ? { handles: [f.body.data.id], whole: true } : at;
+    void this.host.run('paintface', { ...args, ...brush.args() }).then((made) => brush.applied(args, made));
     return true;
+  }
+
+  private async pick(at: Args): Promise<void> {
+    const got = await this.host.run('paintface', { ...at, pick: true });
+    if (!got) return;
+    if (got.look) brush.take({ kind: 'look', look: got.look as Args });
+    else if (typeof got.colour === 'string' && got.colour !== 'none') brush.take({ kind: 'colour', colour: got.colour });
+    else brush.take({ kind: 'none' });
+    brush.applied(at, got);
   }
 
   click(): boolean { return true; }
 
+  value(text: string): void {
+    const v = parse(text), p = brush.last?.picture;
+    if (v && v > 0 && p) void brush.adjust({ size: [v, (v * p.size[1]) / p.size[0]] });
+  }
+
   chip(id: string): void {
-    if (id === 'whole') this.whole = !this.whole; else PaintTool.colour = PaintTool.colour === 'none' ? MEDIA.paints[4] : 'none';
-    this.words();
+    if (id === 'whole') this.whole = !this.whole;
+    else if (id === 'pick') brush.picking = !brush.picking;
+    else if (id === 'turn') { void brush.adjust({ turn: ((brush.last?.picture?.turn ?? 0) + 90) % 360 }); return; }
+    else if (brush.now.kind === 'none') brush.take({ kind: 'colour', colour: MEDIA.paints[4] });
+    else brush.take({ kind: 'none' });
+    brush.emit();
   }
 }
 

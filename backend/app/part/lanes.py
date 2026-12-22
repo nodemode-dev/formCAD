@@ -1,3 +1,5 @@
+import copy
+
 from app.doc.kinds.solidbody import SolidBody
 from app.part import components as CO
 from app.part import names, store
@@ -29,6 +31,8 @@ def look_of(e) -> dict:
     out = {"name": e.name, "layer": e.layer, "rgb": list(e.rgb or []), "material": e.material}
     if getattr(e, "paint", None):
         out["paint"] = {k: list(v) for k, v in e.paint.items()}
+    if getattr(e, "skin", None):
+        out["skin"] = copy.deepcopy(e.skin)
     return out
 
 
@@ -91,6 +95,8 @@ def apply(rb, t, recs) -> None:
             body = SolidBody(name=look.get("name") or next_name(d), version=0, rgb=list(look.get("rgb") or []), material=look.get("material") or "", layer=look.get("layer") if d.layer(look.get("layer") or "") else "0")
             if look.get("paint"):
                 body.paint = dict(look["paint"])
+            if look.get("skin"):
+                body.skin = copy.deepcopy(look["skin"])
             body.blob = blob
             fill(d, body, blob, fids, eids, {**flin, **elin}, summary, lane, path)
             held[path] = d.add_entity(body, "model")

@@ -9,10 +9,13 @@ from app.doc import blockdefs, geom, groups
 from app.doc.blockio import MERGED_TABLES
 from app.doc.entities import entity_from_dict
 from app.doc.kinds.drawannlink import LINK_FIELDS
-from app.param.units import INSUNITS_MM
+from app.param.units import INSUNITS_MM, mm_per_unit
 from app.doc.model import SPACE_MODEL, Drawing, block_space, layout_space
+from app.render import looks
+from app.solid import blobs, work
 
-TIED = ("solidbody", "meshbody", "drawview")
+TIED = ("drawview",)
+BODIES = ("solidbody", "meshbody")
 SHEET_ONLY = ("viewport",)
 _lock = threading.Lock()
 _held: dict = {}
@@ -81,6 +84,11 @@ def gather(src, handles) -> Drawing:
         twin.handle = e.handle
         twin.owner = SPACE_MODEL
         out._spaces.append(SPACE_MODEL, e.handle)
+    solid = [e for e in rows if e.kind in BODIES]
+    if solid:
+        want = {(blobs.part_path(e.blob) if e.kind == "solidbody" else "%s%s.fmesh" % (blobs.MESH_DIR, e.blob)) for e in solid}
+        want.update(blobs.PICTURE_DIR + n for n in looks.mentions([e.skin for e in solid]))
+        out.blobs.update({n: src.blobs[n] for n in want if n in src.blobs})
     out.next_handle = max(src.next_handle, out.next_handle)
     blocks = {r["name"]: r for r in _blocks_of(src, rows)}
     for rec in _arrow_blocks(src, names):
@@ -201,8 +209,17 @@ def _pastable(ctx, clip, space) -> tuple:
     rows = list(clip["drawing"].entities(SPACE_MODEL))
     away = clip["doc"] != ctx.doc.id
     on_sheet = space.startswith(layout_space(""))
-    keep = [e for e in rows if not (away and e.kind in TIED) and (on_sheet or e.kind not in SHEET_ONLY)]
+    keep = [e for e in rows if not (away and (e.kind in TIED or e.kind in BODIES and space != SPACE_MODEL)) and (on_sheet or e.kind not in SHEET_ONLY)]
     return keep, len(rows) - len(keep)
+
+
+def _settle_body(d, clip_d, e, twin) -> None:
+    k = mm_per_unit(clip_d) / mm_per_unit(d)
+    twin.offset = [float(v) * k for v in twin.offset]
+    looks.moved_in(d, e, twin)
+    looks.rescale(twin, k)
+    twin.source = {"op": "copy", "from": e.name}
+    twin.extent = work.extent_of(d, (twin.summary or {}).get("bbox"))
 
 
 def place(ctx, clip, vec, space=None) -> dict:
@@ -220,8 +237,14 @@ def place(ctx, clip, vec, space=None) -> dict:
     names = _bring_tables(ctx, clip["drawing"])
     twins: dict = {}
     made = []
+    away = clip["doc"] != ctx.doc.id
+    if away:
+        for name, data in clip["drawing"].blobs.items():
+            d.blobs.setdefault(name, data)
     for e in rows:
         twin = e.copy_as_new()
+        if away and e.kind in BODIES:
+            _settle_body(d, clip["drawing"], e, twin)
         twin.move_by(vec)
         _rename_blocks(twin, names)
         try:

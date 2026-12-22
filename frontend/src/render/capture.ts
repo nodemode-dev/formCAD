@@ -3,6 +3,7 @@ import { parseScene } from '../view3d/scene-format';
 import type { CameraSpec } from '../view3d/types';
 import { AbortedRender, PathEngine, sleep0 } from './engine';
 import { loadEnvironment } from './env';
+import { loadPictures } from './looks';
 import { decals as fetchDecals, renderBodies, sceneBuffer, type RenderBodyRow, type RenderSettings } from './net';
 import { cameraFrom, RenderScene } from './scene';
 
@@ -40,6 +41,7 @@ export const BAND_PIXELS = 8_500_000;
 export async function loadRenderScene(docId: string): Promise<RenderScene> {
   const parsed = parseScene(await sceneBuffer(docId), true);
   const [{ bodies: rows }, { decals }] = await Promise.all([renderBodies(docId), fetchDecals(docId)]);
+  await loadPictures(docId, rows.flatMap((r) => r.looks ?? []));
   return new RenderScene({ bodies: parsed.bodies, hidden: parsed.hidden, mmPerUnit: parsed.mmPerUnit, rows, decals });
 }
 

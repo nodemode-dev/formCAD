@@ -27,6 +27,7 @@ class SolidBody(Entity):
     extent: list = field(default_factory=list)
     material: str = ""
     paint: dict = field(default_factory=dict)
+    skin: dict = field(default_factory=dict)
 
     def move_by(self, d) -> None:
         self.offset = [self.offset[0] + d[0], self.offset[1] + d[1], self.offset[2] + (d[2] if len(d) > 2 else 0.0)]

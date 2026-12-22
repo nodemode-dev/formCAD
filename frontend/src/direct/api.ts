@@ -4,6 +4,7 @@ import { docUrl, req } from '../u8/net';
 import { events } from '../io/events';
 import { view3d } from '../view3d/mount';
 import { parseScene } from '../view3d/scene-format';
+import type { FaceLook } from '../render/looks';
 import type { BodyData, Vec3 } from '../view3d/types';
 
 export interface Node {
@@ -34,6 +35,7 @@ export interface DirectState {
   inside: string;
   items: Node[];
   paint: Record<string, Record<string, number[]>>;
+  looks?: Record<string, FaceLook[]>;
   library: Array<{ id: string; name: string; kind: string; uses: number; bodies: number }>;
   drawings: Drawing[];
   sun: SunState;

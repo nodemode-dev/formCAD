@@ -187,11 +187,12 @@ class Coedit:
 
     def _blobs(self, c) -> list:
         d = self.doc.drawing
-        if not d.blobs or not ('"blob"' in c.text or '"mesh_blob"' in c.text):
+        if not d.blobs or not ('"blob"' in c.text or '"mesh_blob"' in c.text or '"pic"' in c.text):
             return []
+        from app.render import looks
         from app.solid import blobs
 
-        out = []
+        out = [p for p in (blobs.PICTURE_DIR + n for n in looks.mentions(c.text)) if p in d.blobs]
         for m in BLOB.finditer(c.text):
             for path in (blobs.PART_DIR + m.group(1) + ".brep", blobs.MESH_DIR + m.group(1) + ".fmesh", blobs.SIM_DIR + m.group(1) + ".npz"):
                 if path in d.blobs and path not in out:

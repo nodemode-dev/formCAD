@@ -32,6 +32,7 @@ MAX_BATCH = 256 * 1024 * 1024
 MAX_SNAPSHOT = 512 * 1024 * 1024
 MAX_SMALL = 64 * 1024
 MAX_BLOB = 256 * 1024 * 1024
+MAX_PICTURE = 16 * 1024 * 1024
 MAX_STORE = 32 * 1024 * 1024 * 1024
 MAX_DOCS = 200
 MAX_PEERS = 64
@@ -52,7 +53,7 @@ NAME = re.compile(r"^[^\x00-\x1f\x7f/\\<>:\"|?*]{1,80}$")
 USER = re.compile(r"^[^\W_][\w .'-]{0,59}$")
 CID = re.compile(r"^[0-9a-f]{16,40}\Z")
 DOC_ID = re.compile(r"^[0-9a-f]{12}$")
-BLOB = re.compile(r"^(?:parts/([0-9a-f]{24})\.brep|meshes/([0-9a-f]{24})\.fmesh|sim/([0-9a-f]{24})\.npz|files/([0-9a-f]{64})\.bin)\Z")
+BLOB = re.compile(r"^(?:parts/([0-9a-f]{24})\.brep|meshes/([0-9a-f]{24})\.fmesh|sim/([0-9a-f]{24})\.npz|pictures/([0-9a-f]{24})\.(?:png|jpg|webp|uv)|files/([0-9a-f]{64})\.bin)\Z")
 HOLD = re.compile(r"^[eth]/[^\x00-\x1f]{1,250}$")
 
 
@@ -793,11 +794,12 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
         tmp = path.with_name("%s.%s.part" % (path.name, secrets.token_hex(4)))
         sha, size = hashlib.sha256(), 0
         want = name.split(".")[0]
+        most = MAX_PICTURE if folder == "pictures" and not name.endswith(".uv") else MAX_BLOB
         try:
             with open(tmp, "wb") as fh:
                 async for chunk in request.stream():
                     size += len(chunk)
-                    if size > MAX_BLOB:
+                    if size > most:
                         raise HTTPException(413, "The content is larger than the team server accepts.")
                     sha.update(chunk)
                     fh.write(chunk)

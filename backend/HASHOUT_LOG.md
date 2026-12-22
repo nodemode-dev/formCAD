@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Materials and pictures on faces · v0.82.0 (app/render/looks.py, app/meshes/dress.py, gltf.py, threemf.py, formats.py, files.py, exchange.py, app/part/direct.py, lanes.py, app/doc/kinds/solidbody.py, meshbody.py, app/cmd/commands/direct.py, clipboard.py, app/team/, app/interchange/sketchup/)
+
+**Where it is kept.** `skin` on a solid holds a look for a face number, or for `*`, the whole body; colours stay in `paint`, and a face has one or the other. A look holds the values of its material, not only the name, so a drawing looks the same where the library lacks it. An imported mesh holds runs of triangles; they count only for the mesh blob they name.
+
+**Pictures** are blobs under `pictures/`, named by their content: PNG, JPEG, WebP, at most 16 MB and 8192 pixels a side. Kind and size are read from the header; nothing is decoded in the engine. A picture that no look uses is not saved.
+
+**Lying on the face.** `fit` decides once for each face: flat, round (cylinder and cone, fitted on the points because the normals of the mesh are averages) or box. Offsets start at the lower left corner of the face, the seam of a full cylinder is at the back. It is worked out in the place of the component, so every copy looks the same. `lay` and `coords` here and `layOut` in `frontend/src/render/looks.ts` are the same formula; change both.
+
+**Files.** glTF and 3MF carry the pictures inside; OBJ gets an MTL file and the pictures beside it. 3MF has no WebP, and no metal or roughness. Reading sorts triangles by look. Pictures a text file names are read from its own folder only. STEP is as before: colours.
+
+**SketchUp.** The reader is unchanged; the picture, its size and the opacity it already read are passed on for a whole body. Files from 2021 on keep their pictures in a part that is not read.
+
+**Clipboard.** Solids and meshes now also paste into another document, with new face numbers, their pictures and the size in the units there.
+
+**Live.** `pictures/` goes the way of other blobs. The team server must be of this version; it refuses more than 16 MB and content that does not match the name.
+
 ## A newer worker is offered, never taken · v0.82.0 (app/services/kernel.py, mesher.py, bim.py)
 
 `status()` of the three workers has `newer`: the release on record when it is higher than the newest one in the data folder, there are files for this platform, and the worker runs from that folder. A worker from the repository, from `FORMCAD_KERNEL` or pinned with `FORMCAD_KERNEL_RELEASE` is never offered another. Releases compare as numbers (`8.0.1-10` is after `8.0.1-9`), also when the engine picks the newest folder.

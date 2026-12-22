@@ -3,6 +3,7 @@ import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { MEDIA } from '../canvas/media';
 import type { BodyData, CameraSpec } from '../view3d/types';
 import { applyAppearance, appearanceKey, physicalFrom } from './materials';
+import { lookGeometry, texture, trianglesFor, type FaceLook } from './looks';
 import type { Appearance, Decal, RenderBodyRow, RenderSettings } from './net';
 
 export interface RenderInput {
@@ -13,7 +14,7 @@ export interface RenderInput {
   decals: Decal[];
 }
 
-interface Entry { id: number; group: THREE.Group; mesh: THREE.Mesh; key: string; decals: THREE.Mesh[] }
+interface Entry { id: number; group: THREE.Group; mesh: THREE.Mesh; whole: THREE.Mesh; parts: THREE.Mesh[]; key: string; decals: THREE.Mesh[] }
 
 export class RenderScene {
   readonly scene = new THREE.Scene();
@@ -39,13 +40,17 @@ export class RenderScene {
       geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((b.positions.length / 3) * 2), 2));
       geo.setIndex(new THREE.BufferAttribute(b.indices, 1));
       geo.computeBoundingBox();
-      const mesh = new THREE.Mesh(geo, row ? this.material(row.appearance) : this.fallback());
-      mesh.name = b.name;
+      const plain = row ? this.material(row.appearance) : this.fallback();
       const group = new THREE.Group();
       group.name = `body-${b.id}`;
-      group.add(mesh);
+      const dressed = row?.looks?.length ? this.dress(b, row.looks) : null;
+      const mesh = new THREE.Mesh(dressed ? dressed.rest : geo, plain);
+      mesh.name = b.name;
+      if (!dressed || dressed.rest.attributes.position.count) group.add(mesh);
+      if (dressed) group.add(...dressed.parts);
       this.root.add(group);
-      this.entries.set(b.id, { id: b.id, group, mesh, key: row?.key ?? '', decals: [] });
+      const whole = dressed ? new THREE.Mesh(geo, plain) : mesh;
+      this.entries.set(b.id, { id: b.id, group, mesh, whole, parts: dressed?.parts ?? [], key: row?.key ?? '', decals: [] });
       if (geo.boundingBox) this.box.union(geo.boundingBox);
     }
     for (const d of input.decals) if (d.visible) this.addDecal(d);
@@ -80,6 +85,22 @@ export class RenderScene {
       this.mats.set(key, m);
     }
     return m;
+  }
+
+  private dress(b: BodyData, looks: FaceLook[]): { rest: THREE.BufferGeometry; parts: THREE.Mesh[] } {
+    const left = new Set<number>(b.triFace.keys());
+    const parts: THREE.Mesh[] = [];
+    for (const l of looks) {
+      const tris = trianglesFor(b, l).filter((t) => left.has(t));
+      if (!tris.length) continue;
+      for (const t of tris) left.delete(t);
+      const map = l.picture ? texture(l.picture) : null;
+      const key = `${appearanceKey(l.material)}|${map ? l.picture : ''}`;
+      let m = this.mats.get(key);
+      if (!m) { m = physicalFrom(l.material, this.mmPerUnit); m.map = map; this.mats.set(key, m); }
+      parts.push(new THREE.Mesh(lookGeometry(b, tris, l.map), m));
+    }
+    return { rest: lookGeometry(b, [...left], undefined), parts };
   }
 
   setAppearance(id: number, a: Appearance): void {
@@ -126,7 +147,7 @@ export class RenderScene {
     const eul = new THREE.Euler().setFromQuaternion(q);
     let geo: THREE.BufferGeometry;
     try {
-      geo = new DecalGeometry(target.mesh, pos, eul, new THREE.Vector3(d.size[0], d.size[1], d.depth));
+      geo = new DecalGeometry(target.whole, pos, eul, new THREE.Vector3(d.size[0], d.size[1], d.depth));
     } catch {
       return;
     }
@@ -183,7 +204,7 @@ export class RenderScene {
 
   dispose(): void {
     for (const e of this.entries.values()) {
-      e.mesh.geometry.dispose();
+      for (const m of [e.mesh, e.whole, ...e.parts]) m.geometry.dispose();
       for (const d of e.decals) { d.geometry.dispose(); (d.material as THREE.Material).dispose(); }
     }
     for (const m of this.mats.values()) m.dispose();

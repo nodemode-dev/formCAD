@@ -7,7 +7,8 @@ MAX_BLOB = 256 * 1024 * 1024
 MAX_BLOBS_TOTAL = 4096
 MESH_DIR = "meshes/"
 SIM_DIR = "sim/"
-NAME = re.compile(r"^(parts/[0-9a-f]{24}\.brep|cache/[0-9a-f]{24}-[0-9a-z.]{1,12}\.mesh|meshes/[0-9a-f]{24}\.fmesh|sim/[0-9a-f]{24}\.npz)$")
+PICTURE_DIR = "pictures/"
+NAME = re.compile(r"^(pictures/[0-9a-f]{24}\.(?:png|jpg|webp|uv)|parts/[0-9a-f]{24}\.brep|cache/[0-9a-f]{24}-[0-9a-z.]{1,12}\.mesh|meshes/[0-9a-f]{24}\.fmesh|sim/[0-9a-f]{24}\.npz)$")
 
 
 def digest(data: bytes) -> str:
@@ -72,8 +73,17 @@ def container_entries(drawing) -> list:
     from app.sim import records as sim_records
 
     live |= sim_records.blobs_in_use(drawing)
+    pictures = None
     out = []
     for path, data in drawing.blobs.items():
+        if path.startswith(PICTURE_DIR):
+            if pictures is None:
+                from app.render import looks
+
+                pictures = looks.in_use(drawing)
+            if path[len(PICTURE_DIR):] in pictures:
+                out.append((path, data))
+            continue
         if path.startswith(PART_DIR):
             blob = path[len(PART_DIR):-len(".brep")]
         elif path.startswith(MESH_DIR):

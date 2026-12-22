@@ -1,6 +1,6 @@
 import copy
 
-from app.render import appearances
+from app.render import appearances, looks
 from app.solid import scene as base
 
 TABLE = "render"
@@ -69,11 +69,15 @@ def rows(doc) -> list:
             row, how = _effective(amap, ["h:%d" % e.handle], getattr(e, "material", "") or "", e.rgb)
             out.append({"id": handle, "key": "h:%d" % e.handle, "instance_key": "", "name": e.name or "Body", "material": getattr(e, "material", "") or "", "appearance": row, "from": how, "assigned": amap.get("h:%d" % e.handle, "")})
     else:
+        dressed = looks.dressed(d)
         for e in d.ordered_entities():
             if e.kind not in base.BODY_KINDS:
                 continue
             row, how = _effective(amap, ["h:%d" % e.handle], getattr(e, "material", "") or "", e.rgb)
-            out.append({"id": e.handle, "key": "h:%d" % e.handle, "instance_key": "", "name": e.name or "Body", "material": getattr(e, "material", "") or "", "appearance": row, "from": how, "assigned": amap.get("h:%d" % e.handle, "")})
+            own = ((getattr(e, "skin", None) or {}).get(looks.WHOLE) or {}).get("material")
+            if own:
+                row, how = looks.full(own), "painted"
+            out.append({"id": e.handle, "key": "h:%d" % e.handle, "instance_key": "", "name": e.name or "Body", "material": getattr(e, "material", "") or "", "appearance": row, "from": how, "assigned": amap.get("h:%d" % e.handle, ""), "looks": dressed.get(e.handle) or []})
     return out
 
 

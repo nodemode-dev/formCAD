@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { loadPictures, lookGeometry, missing, texture, trianglesFor, trim, viewMaterial, type FaceLook } from '../render/looks';
+import { appearanceKey } from '../render/materials';
 import { BodyView } from '../view3d/body-view';
-import type { Palette } from '../view3d/kit';
+import { FACE_VISIBLE, type Palette } from '../view3d/kit';
 import type { Projector, ViewLayer } from '../view3d/layer';
 import type { InkColors } from '../view3d/overlay';
 import type { BodyData, Vec3 } from '../view3d/types';
@@ -37,7 +39,8 @@ export class DirectLayer implements ViewLayer {
   private readonly guideMat = new LineMaterial({ linewidth: 1.4, worldUnits: false, dashed: false });
   private fills: Fill[] = [];
   private owned: Array<{ dispose: () => void }> = [];
-  private paintOwned: Array<{ dispose: () => void }> = [];
+  private paintMats: THREE.Material[] = [];
+  private shapes = new Map<BodyData, Map<string, THREE.BufferGeometry>>();
   private sig = '';
   private paintSig = '{}';
   private hot: Fill | null = null;
@@ -87,7 +90,7 @@ export class DirectLayer implements ViewLayer {
   rebuild(): void {
     const s = direct.state;
     const sig = s ? JSON.stringify([s.drawings, s.guides]) : '';
-    const paint = JSON.stringify(s?.paint ?? {});
+    const paint = JSON.stringify(s?.looks ?? {});
     const changed = sig !== this.sig || paint !== this.paintSig;
     this.paintSig = paint;
     if (sig !== this.sig) {
@@ -125,26 +128,52 @@ export class DirectLayer implements ViewLayer {
 
   sceneChanged(): void { this.paint(); }
 
+  frame(): void {
+    const mode = this.vp.mode;
+    this.paints.visible = !this.stand.length && FACE_VISIBLE[mode] && mode !== 'hiddenLine' && mode !== 'ghosted' && mode !== 'xray';
+    const clip = this.vp.kit.clip.length ? this.vp.kit.clip : null;
+    const push = mode === 'shaded' ? -0.5 : 0.5;
+    for (const m of this.paintMats) {
+      if (m.clippingPlanes !== clip || (clip && m.userData.clips !== clip.length)) { m.clippingPlanes = clip; m.userData.clips = clip?.length ?? 0; m.needsUpdate = true; }
+      m.polygonOffsetFactor = m.polygonOffsetUnits = push;
+    }
+  }
+
   private paint(): void {
-    for (const o of this.paintOwned) o.dispose();
-    this.paintOwned = [];
+    const doc = direct.doc;
+    for (const m of this.paintMats) m.dispose();
+    this.paintMats = [];
     this.paints.clear();
-    const map = direct.state?.paint ?? {};
-    for (const [h, faces] of Object.entries(map)) {
+    const mats = new Map<string, THREE.Material>();
+    const kept = new Map<BodyData, Map<string, THREE.BufferGeometry>>();
+    const used = new Set<string>();
+    const late: FaceLook[] = [];
+    for (const [h, rows] of Object.entries(direct.state?.looks ?? {})) {
+      for (const r of rows) for (const n of [r.picture, r.map?.pic]) if (n) used.add(n);
       const v = this.vp.bodyViews.get(Number(h));
       if (!v || this.vp.dimmed(Number(h))) continue;
-      const by = new Map<string, number[]>();
-      for (const [pid, c] of Object.entries(faces)) by.set(c.join(), [...(by.get(c.join()) ?? []), Number(pid)]);
-      for (const [c, pids] of by) {
-        const [r, g, b] = c.split(',').map(Number);
-        const geo = v.facePatch(pids);
-        const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace), roughness: 0.52, metalness: 0.02, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: this.vp.kit.clip.length ? this.vp.kit.clip : null });
-        this.paintOwned.push(geo, mat);
+      const mine = new Map<string, THREE.BufferGeometry>();
+      kept.set(v.data, mine);
+      const before = this.shapes.get(v.data);
+      for (const r of rows) {
+        if (missing([r]).length) { late.push(r); continue; }
+        const key = JSON.stringify([r.faces, r.run, r.map]);
+        const geo = before?.get(key) ?? lookGeometry(v.data, trianglesFor(v.data, r), r.map);
+        before?.delete(key);
+        mine.set(key, geo);
+        const look = `${appearanceKey(r.material)}|${r.picture}`;
+        let mat = mats.get(look);
+        if (!mat) { mat = viewMaterial(r.material, r.picture ? texture(r.picture) : null); mats.set(look, mat); }
         const mesh = new THREE.Mesh(geo, mat);
-        mesh.renderOrder = 0.5;
+        mesh.renderOrder = mat.transparent ? 0.6 : 0.5;
         this.paints.add(mesh);
       }
     }
+    for (const old of this.shapes.values()) for (const g of old.values()) g.dispose();
+    this.shapes = kept;
+    this.paintMats = [...mats.values()];
+    if (late.length) void loadPictures(doc, late).then((got) => { if (got && direct.doc === doc) { this.paint(); this.vp.invalidate(); } });
+    else trim(used);
     this.vp.shade.dirty();
   }
 
@@ -176,7 +205,6 @@ export class DirectLayer implements ViewLayer {
     for (const v of this.stand) { this.work.remove(v.group); v.dispose(); }
     this.stand = (bodies ?? []).map((b) => new BodyView(b));
     for (const v of this.stand) { v.apply(this.vp.kit, this.vp.mode); this.work.add(v.group); }
-    this.paints.visible = !this.stand.length;
     this.vp.invalidate();
   }
 
@@ -280,7 +308,7 @@ export class DirectLayer implements ViewLayer {
   }
 
   dispose(): void {
-    for (const o of [...this.owned, ...this.paintOwned]) o.dispose();
+    for (const o of [...this.owned, ...this.paintMats, ...[...this.shapes.values()].flatMap((x) => [...x.values()])]) o.dispose();
     this.fillMat.dispose();
     this.hotMat.dispose();
     this.lineMat.dispose();

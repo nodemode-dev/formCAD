@@ -1,3 +1,6 @@
+import os
+
+from app.cmd import barred
 from app.cmd.commands.part import add_from, brief, find_feature, sketch_feature
 from app.cmd.commands.surfaces import ask_style
 from app.cmd.context import CommandError, CommandUndone
@@ -5,6 +8,7 @@ from app.cmd.registry import command, executes
 from app.param import store as S
 from app.part import carry, direct, store, tree
 from app.part.registry import PartError
+from app.render import looks
 from app.solid.work import SolidError
 
 GROUP = "solids"
@@ -50,14 +54,14 @@ def picked(ctx, args, kind) -> tuple:
     return int(body), [int(p) for p in pids]
 
 
-def bodies(ctx, args) -> list:
+def bodies(ctx, args, kinds=("solidbody",)) -> list:
     got = [int(h) for h in many(args.get("handles", args.get("bodies")))]
     if not got:
         got = list(ctx.runner.current_selection())
         for r in (ctx.doc.subselection.get("faces") or []) + (ctx.doc.subselection.get("edges") or []):
             if r.get("body") is not None and int(r["body"]) not in got:
                 got.append(int(r["body"]))
-    got = [h for h in got if ctx.d.get(h) is not None and ctx.d.get(h).kind == "solidbody"]
+    got = [h for h in got if ctx.d.get(h) is not None and ctx.d.get(h).kind in kinds]
     if not got:
         raise CommandError("Select the bodies first.")
     return got
@@ -516,21 +520,58 @@ def colour_of(v):
     raise CommandError("Give a colour as #rrggbb or three numbers from 0 to 1.")
 
 
-@command("paintface", group=GROUP, label="Paint Face", description="Give the selected faces, or a whole body, a colour.", menu="Modify > Paint Face")
+@command("paintface", group=GROUP, label="Paint Face", description="Give the selected faces, or a whole body, a colour, a material of the render library, or a picture file with its size, turn and offset.", menu="Modify > Paint Face")
 def paintface(ctx):
-    c = yield ctx.text("Colour (#rrggbb, or none to clear)")
-    if c.kind == "text":
-        paintface_exec(ctx, {"colour": c.value})
+    c = yield ctx.text("Colour (#rrggbb), material, picture file, or none to clear")
+    if c.kind != "text":
+        return
+    word = str(c.value or "").strip()
+    if word.startswith("#") or word.lower() in ("", "none"):
+        paintface_exec(ctx, {"colour": word.lower()})
+    elif os.path.splitext(word)[1].lower() in PICTURES:
+        paintface_exec(ctx, {"path": word})
+    else:
+        paintface_exec(ctx, {"material": word})
+
+
+PICTURES = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def picture_from(ctx, path) -> dict:
+    full = os.path.expanduser(str(path))
+    why = barred.path_refusal(full, ctx.runner)
+    if why:
+        raise CommandError(why)
+    if not os.path.isfile(full):
+        raise CommandError("No picture at %s." % path)
+    if os.path.getsize(full) > looks.MAX_PICTURE:
+        raise CommandError("A picture on a face is at most %d MB." % (looks.MAX_PICTURE >> 20))
+    with open(full, "rb") as fh:
+        return looks.put_picture(ctx.d, fh.read(), os.path.basename(full))
 
 
 @executes("paintface")
 def paintface_exec(ctx, args):
-    rgb = colour_of(args.get("colour", args.get("color")))
+    if args.get("pick"):
+        body, faces = picked(ctx, args, "face")
+        return run(direct.look_at, ctx.doc, body, faces[0])
+    want = {k: args[k] for k in ("size", "turn", "offset") if args.get(k) is not None}
+    if isinstance(args.get("look"), dict):
+        want["look"] = args["look"]
+    if args.get("material"):
+        want["material"] = run(looks.material, args["material"])
+    if args.get("path"):
+        want["picture"] = run(picture_from, ctx, args["path"])
+    if not want:
+        rgb = colour_of(args.get("colour", args.get("color")))
+        put = lambda h, faces: run(direct.paint, ctx.doc, h, faces, rgb)
+    else:
+        put = lambda h, faces: run(direct.dress, ctx.doc, h, faces, want)
     if args.get("whole"):
-        out = [run(direct.paint, ctx.doc, h, [], rgb) for h in bodies(ctx, args)]
-        return {"bodies": len(out)}
+        out = [put(h, []) for h in bodies(ctx, args, ("solidbody", "meshbody"))]
+        return {**out[-1], "bodies": len(out)}
     body, faces = picked(ctx, args, "face")
-    return run(direct.paint, ctx.doc, body, faces, rgb)
+    return put(body, faces)
 
 
 @command("component", aliases=("makecomponent",), group=GROUP, label="Make Component", description="Turn bodies into a component; every placed copy follows when one is edited.", menu="Modify > Components > Make Component")

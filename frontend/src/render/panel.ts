@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MEDIA } from '../canvas/media';
+import { arm, brush, brushButtons, materialRow, paintsNow, pictureRows } from '../direct/brush';
 import { docStore } from '../ui/doc-store';
 import type { DockPanel } from '../ui/dock';
 import { el, patchList, q, setChecked, setClass, setDisabled, setHidden, setText, setValue } from '../ui/dom';
@@ -86,6 +87,16 @@ export function renderPanel(api: PanelApi): DockPanel {
       const clear = button('Use the material', () => void doAssign(null));
       sApp.body.append(list, picker.el, prov.el, buttons(assign, clear));
 
+      const sFace = section('Faces');
+      const fMat = materialRow(() => arm(true));
+      const fAct = brushButtons(paintsNow, arm);
+      const fPic = pictureRows(() => arm(true));
+      const paintFaces = (): void => { for (const p of [fMat, fAct, fPic]) p.paint(); };
+      sFace.body.append(fMat.el, fAct.el, fPic.el);
+      brush.onChange(paintFaces);
+      document.addEventListener('formcad:direct', paintFaces);
+      paintFaces();
+
       const sNew = section('New appearance');
       const nName = el<HTMLInputElement>('<input class="cv-input" type="text" maxlength="80" spellcheck="false" autocomplete="off" aria-label="Appearance name">');
       const nColor = colorInput(() => undefined);
@@ -137,7 +148,7 @@ export function renderPanel(api: PanelApi): DockPanel {
       sOut.body.append(buttons(imgBtn), tFrames.el, tSweep.el, buttons(tPrev, tRender));
 
       const err = el('<p class="u8-note rn-error" role="alert"></p>');
-      body.append(sView.root, sEnv.root, sApp.root, sNew.root, sDec.root, sQ.root, sOut.root, err);
+      body.append(sView.root, sEnv.root, sApp.root, sFace.root, sNew.root, sDec.root, sQ.root, sOut.root, err);
 
       function syncTurn(): void { setText(tPrev, api.turntable.on ? t('Stop preview') : t('Preview turntable')); }
       function syncDecalForm(): void {
@@ -163,6 +174,7 @@ export function renderPanel(api: PanelApi): DockPanel {
         if (!name) { toast(t('Give the appearance a name first.'), 'error'); return; }
         const ok = await renderStore.addAppearance({ name, base_color: nColor.value, metallic: nMetal.get() ?? 0, roughness: nRough.get() ?? 0.5, category: 'other' });
         if (!ok) return;
+        void brush.load(true);
         setValue(picker.input as HTMLSelectElement, name);
         nName.value = '';
         paintProv();
@@ -382,7 +394,7 @@ export function renderPanel(api: PanelApi): DockPanel {
       docStore.onChange(() => { void renderStore.load(); });
       paintAll();
       stats({ samples: 0, target: 0, state: 'off', message: '', scale: 0.5 });
-      return { show: () => { void renderStore.load(); } };
+      return { show: () => { void renderStore.load(); void brush.load(); } };
     },
   };
 }

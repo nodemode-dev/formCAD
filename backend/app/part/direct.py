@@ -11,6 +11,7 @@ from app.part import components as CO
 from app.part import features_core as FC
 from app.part import lanes, names, rebuild, regions, store, tree
 from app.part.registry import PartError
+from app.render import looks as LK
 from app.solid import scene, work
 from app.solid.work import SolidError
 
@@ -1257,36 +1258,115 @@ def rename(doc, what, name) -> dict:
     return {"name": label}
 
 
+def alike(d, handle) -> list:
+    """A body and every placed copy of it."""
+    e = d.get(int(handle))
+    if e is None or e.kind not in ("solidbody", "meshbody"):
+        raise PartError("Choose a body.")
+    path = lanes.path_of(d, e.handle)
+    lane = CO.split_path(path)[1] if path else ""
+    held = store.tree(d).get("lanes") or {}
+    return [h for p, h in held.items() if lane and p.rpartition(":")[2] == lane] or [e.handle]
+
+
 def paint(doc, handle, faces, rgb) -> dict:
     d = doc.drawing
-    e = d.get(int(handle))
-    if e is None or e.kind != "solidbody":
-        raise PartError("Choose a solid body.")
     colour = None
     if rgb is not None:
         colour = [max(0.0, min(1.0, float(v))) for v in rgb]
         if len(colour) != 3:
             raise PartError("A colour has red, green and blue.")
-    path = lanes.path_of(d, e.handle)
-    lane = CO.split_path(path)[1] if path else ""
-    held = store.tree(d).get("lanes") or {}
-    every = [h for p, h in held.items() if lane and p.rpartition(":")[2] == lane] or [e.handle]
+    every = alike(d, handle)
     for h in every:
         b = d.modify(h)
-        if not faces:
+        if not faces or b.kind == "meshbody":
             b.rgb = colour or []
-            b.paint = {}
+            b.skin = {}
+            if b.kind == "solidbody":
+                b.paint = {}
             continue
         now = {k: v for k, v in (b.paint or {}).items()}
+        skin = {k: v for k, v in (b.skin or {}).items()}
         for p in faces:
             if int(p) not in b.face_ids:
                 raise PartError("That face is not there any more.")
+            skin.pop(str(int(p)), None)
             if colour is None:
                 now.pop(str(int(p)), None)
             else:
                 now[str(int(p))] = colour
         b.paint = {k: v for k, v in now.items() if int(k) in b.face_ids}
+        b.skin = {k: v for k, v in skin.items() if not k.isdigit() or int(k) in b.face_ids}
     return {"bodies": len(every), "faces": len(faces or [])}
+
+
+def dress(doc, handle, faces, want) -> dict:
+    """Material and picture for faces of a body, or for all of it; `want` holds only what changes."""
+    d = doc.drawing
+    every = alike(d, handle)
+    first = d.get(every[0] if d.get(int(handle)) is None else int(handle))
+    whole = not faces or first.kind == "meshbody"
+    pids = [] if whole else [int(p) for p in faces]
+    if any(p not in first.face_ids for p in pids):
+        raise PartError("That face is not there any more.")
+    size = want.get("size")
+    looks = {}
+    for key in map(str, pids or [LK.WHOLE]):
+        old = (first.skin or {}).get(key) or (first.skin or {}).get(LK.WHOLE) or next(iter((first.skin or {}).get("runs") or []), {})
+        look = {k: dict(old[k]) for k in ("material", "picture") if k in old and not ("material" in want or "picture" in want or "look" in want)}
+        if "look" in want:
+            look = copy.deepcopy(want["look"])
+        if want.get("material"):
+            look["material"] = dict(want["material"])
+        if want.get("picture"):
+            look["picture"] = dict(want["picture"])
+            if look.get("material"):
+                look["material"]["base_color"] = "#ffffff"
+        p = look.get("picture")
+        if any(k in want for k in ("size", "turn", "offset")) and not p:
+            raise PartError("Put a picture on the face first.")
+        if p:
+            if size is None and not p.get("size"):
+                back = LK.poses(d).get(first.handle)
+                w, h = LK.reach(d, first, pids[:1], back)
+                size = [w, w * p["px"][1] / p["px"][0]] if w > 1e-9 else [1.0, p["px"][1] / p["px"][0]]
+            elif size is not None and (not isinstance(size, (list, tuple)) or len(size) < 2 or not size[1]):
+                w = float(size[0] if isinstance(size, (list, tuple)) else size)
+                size = [w, w * p["px"][1] / p["px"][0]]
+            for k, v in (("size", size), ("turn", want.get("turn")), ("offset", want.get("offset"))):
+                if v is not None:
+                    p[k] = v
+                    p.pop("uv", None)
+        try:
+            looks[key] = LK.clean(look)
+        except LK.LookError as err:
+            raise PartError(str(err))
+        if looks[key].get("picture") and LK.read(d, looks[key]["picture"]["pic"]) is None:
+            raise PartError("That picture is not in the document.")
+    for h in every:
+        b = d.modify(h)
+        if whole:
+            b.skin = copy.deepcopy(looks)
+            if b.kind == "solidbody":
+                b.paint = {}
+            continue
+        b.skin = {**{k: v for k, v in (b.skin or {}).items() if not k.isdigit() or int(k) in b.face_ids}, **copy.deepcopy(looks)}
+        b.paint = {k: v for k, v in (b.paint or {}).items() if k not in looks and int(k) in b.face_ids}
+    return {"bodies": len(every), "faces": len(pids), "look": looks[next(iter(looks))]}
+
+
+def look_at(doc, handle, face) -> dict:
+    """What a face looks like, in the words paintface takes."""
+    e = doc.drawing.get(int(handle))
+    if e is None or e.kind not in ("solidbody", "meshbody"):
+        raise PartError("Choose a body.")
+    key = str(int(face)) if face is not None else LK.WHOLE
+    skin, own = e.skin or {}, (getattr(e, "paint", None) or {}).get(key)
+    got = skin.get(key) or (None if own else skin.get(LK.WHOLE) or next(iter(skin.get("runs") or []), None))
+    if got:
+        return {"look": {k: got[k] for k in ("material", "picture") if k in got}}
+    rgb = own or (list(e.rgb) if len(e.rgb or []) == 3 else None)
+    return {"colour": "#%02x%02x%02x" % tuple(round(max(0.0, min(1.0, v)) * 255) for v in rgb) if rgb else "none"}
 
 
 def outline(doc) -> dict:
@@ -1320,7 +1400,7 @@ def outline(doc) -> dict:
         if e.kind == "solidbody" and e.handle not in shown and e.handle != t.get("body"):
             top.append(body(e.handle, None))
     paints = {str(e.handle): e.paint for e in d.ents.values() if e.kind == "solidbody" and getattr(e, "paint", None)}
-    return {"inside": "/".join(inside_of(doc)), "items": [x for x in top if x], "paint": paints,
+    return {"inside": "/".join(inside_of(doc)), "items": [x for x in top if x], "paint": paints, "looks": {str(h): r for h, r in LK.dressed(d).items()},
             "library": [{"id": df["id"], "name": df["name"], "kind": df["kind"], "uses": CO.uses(C, df["id"]), "bodies": len(df["lanes"])} for df in C["defs"].values()]}
 
 

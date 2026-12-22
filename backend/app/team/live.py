@@ -595,7 +595,9 @@ def blob_names(d) -> list:
 
 
 def names_in(text: str, blobs) -> list:
-    out = []
+    from app.render import looks
+
+    out = [blobs.PICTURE_DIR + n for n in looks.mentions(text)]
     kinds = {"solidbody": blobs.PART_DIR + "%s.brep", "meshbody": blobs.MESH_DIR + "%s.fmesh"}
     data = json.loads(text)
     for e in data["entities"]:
