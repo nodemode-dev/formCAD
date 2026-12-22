@@ -234,6 +234,7 @@ def open_as_project(path: str) -> dict:
         raise HTTPException(400, str(err))
     doc = service.new(os.path.splitext(os.path.basename(full))[0][:60], "bim")
     add_model(doc.id, PathBody(path=full))
+    _edit(doc.id, "BIMAREA", lambda h, d: store.set_area(h, "coordinate"), undoable=False)
     return doc.summary()
 
 

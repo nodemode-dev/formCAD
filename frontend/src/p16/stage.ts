@@ -1,5 +1,6 @@
 import { buffer, docUrl } from '../u8/net';
 import { commands } from '../ui/commands';
+import { setDockArea } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
@@ -25,7 +26,7 @@ class BimStage {
   private sheetSeq = 0;
   private sheetUrl = '';
   private turned3d = false;
-  private fitted = new Set<string>();
+  private fitted = '';
   private open = false;
 
   mount(stage: HTMLElement): void {
@@ -36,10 +37,11 @@ class BimStage {
       '<button class="bim-btn" type="button" data-a="open"></button>' +
       '<button class="bim-btn" type="button" data-a="fit"></button>' +
       '<button class="bim-btn" type="button" data-a="clear"></button>' +
-      '<span class="bim-modelbar"><span class="bim-sep"></span><select class="bim-select bim-storey" aria-label="Storey"></select>' +
+      '<span class="bim-grow"></span><span class="bim-stat"></span></div>' +
+      '<div class="bim-modelbar"><select class="bim-select bim-storey" aria-label="Storey"></select>' +
       '<select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select>' +
-      '<span class="bim-tools"></span><button class="bim-btn" type="button" data-a="finish"></button></span>' +
-      '<span class="bim-grow"></span><span class="bim-stat"></span></div></section>',
+      '<span class="bim-sep"></span><span class="bim-tools"></span><button class="bim-btn" type="button" data-a="finish"></button></div>' +
+      '<p class="bim-start is-off" role="status"></p></section>',
     );
     this.root = root;
     stage.appendChild(root);
@@ -111,6 +113,8 @@ class BimStage {
     this.layer?.setShown(false);
     if (this.turned3d && this.stage.classList.contains('is-3d')) commands.run('v3-toggle');
     this.turned3d = false;
+    this.fitted = '';
+    this.vp?.setTopInset(0);
     setClass(this.stage, 'is-bim', false);
   }
 
@@ -118,6 +122,7 @@ class BimStage {
     if (id === bim.area) return;
     if (tools.tool) tools.cancel();
     bim.area = id;
+    setDockArea(id);
     this.paint();
     void this.loadSheet();
     await bim.call('POST', 'area', { area: id });
@@ -171,7 +176,12 @@ class BimStage {
     await this.layer.clouds((bim.site?.clouds ?? []) as Json[], bim.model('S')?.visible !== false);
     this.layer.setWhite(bim.concept?.style === 'white');
     const key = bim.docId;
-    if (!this.fitted.has(key) && this.layer.parts.size) { this.fitted.add(key); this.vp?.fitLayers(); }
+    this.vp?.updateBounds();
+    if (this.fitted !== key && (this.layer.parts.size || this.empty())) { this.fitted = key; this.vp?.fitLayers(); }
+  }
+
+  private empty(): boolean {
+    return bim.loaded && !!bim.building && !bim.models().length && !((bim.building.elements ?? []) as unknown[]).length;
   }
 
   private paint(): void {
@@ -180,6 +190,10 @@ class BimStage {
     for (const [id, b] of this.tabBtns) { setClass(b, 'is-on', id === bim.area); b.setAttribute('aria-selected', String(id === bim.area)); }
     root.dataset.area = bim.area;
     setClass(q(root, '.bim-modelbar'), 'is-off', bim.area !== 'model');
+    this.vp?.setTopInset(this.open ? q(root, '.bim-head').offsetHeight + q(root, '.bim-modelbar').offsetHeight : 0);
+    const start = q(root, '.bim-start');
+    setClass(start, 'is-off', bim.area !== 'model' || !this.empty());
+    setText(start, tools.tool === 'wall' ? t('Click where the wall starts, then where it ends. Press Enter to finish.') : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
     setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
     const paper = this.open && (bim.area === 'review' || bim.area === 'takeoff');
     if (paper !== !reviewView.box.classList.contains('is-off')) { reviewView.show(paper); void reviewView.sync(); }

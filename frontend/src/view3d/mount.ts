@@ -386,7 +386,7 @@ export class View3dController {
         }
         const bodies = [...this.cache.values()];
         const model: SceneModel = { rev: this.cacheRev, bodies, snaps: [...bodies.flatMap((b) => b.snaps), ...snapSources.flatMap((f) => f(id))] };
-        const keep = !this.firstFit && vp.hasBodies;
+        const keep = !this.firstFit && (vp.hasBodies || !bodies.length);
         vp.setScene(model, keep);
         this.firstFit = false;
         this.sync();

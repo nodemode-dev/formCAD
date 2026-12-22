@@ -91,7 +91,8 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
   ],
   bim: [
     { id: 'project', name: 'Project', menu: 'bim', first: ['p16-new-project', 'p16-add-model'] },
-    { id: 'panels', name: 'Panels', menu: 'bim', first: ['p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel'] },
+    { id: 'build', name: 'Build', menu: 'bim', first: ['p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column'] },
+    { id: 'panels', name: 'Panels', menu: 'bim', first: ['p16-models-panel', 'p16-issues-panel'] },
     { ...VIEW, first: ['zoom-fit', 'v3-home', 'v3-section'] },
     OUTPUT,
   ],

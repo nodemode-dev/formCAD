@@ -15,7 +15,7 @@ class BimStoreError(ValueError):
 
 
 def blank() -> dict:
-    return {"schema": SCHEMA, "next": 1, "area": "coordinate", "origin": None, "models": {}, "order": [], "bcf": None, "views": [], "ids": []}
+    return {"schema": SCHEMA, "next": 1, "area": "model", "origin": None, "models": {}, "order": [], "bcf": None, "views": [], "ids": []}
 
 
 def header(d) -> dict:

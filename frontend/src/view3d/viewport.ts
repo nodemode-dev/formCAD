@@ -631,7 +631,7 @@ export class Viewport3D {
     return { min, max };
   }
 
-  private updateBounds(): void {
+  updateBounds(): void {
     const { min, max } = this.bounds();
     const c: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
     const r = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
@@ -683,6 +683,12 @@ export class Viewport3D {
 
   cubeRect(): { x: number; y: number; size: number } {
     return this.cube.rect(this.w);
+  }
+
+  setTopInset(px: number): void {
+    if (this.cube.top === px) return;
+    this.cube.top = px;
+    this.invalidate();
   }
 
   zoomExtents(animate: boolean): void {

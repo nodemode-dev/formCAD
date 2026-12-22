@@ -11,6 +11,7 @@ import type { Viewport3D } from '../view3d/viewport';
 import { bim, type Json, type Pick } from './store';
 
 const MAGIC = 0x4d494246;
+const EMPTY_SITE: { min: Vec3; max: Vec3 } = { min: [-6000, -5000, 0], max: [6000, 5000, 3000] };
 const TINT_FALLBACK: Record<string, typeof MEDIA.bimSelect> = { '--bim-select': MEDIA.bimSelect, '--bim-added': MEDIA.bimAdded, '--bim-changed': MEDIA.bimChanged, '--bim-clash': MEDIA.bimClash };
 
 interface Element { id: number; guid: string; cls: string }
@@ -82,7 +83,7 @@ export class ModelLayer implements ViewLayer {
     });
   }
 
-  bounds(): { min: Vec3; max: Vec3 } | null { return this.group.visible ? this.box : null; }
+  bounds(): { min: Vec3; max: Vec3 } | null { return this.group.visible ? this.box ?? EMPTY_SITE : null; }
 
   palette(): void { this.pickColour.setHex(tokenHex('--bim-select', MEDIA.bimSelect, document.body)); }
 

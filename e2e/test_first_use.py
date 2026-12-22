@@ -43,6 +43,27 @@ def test_the_workspace_follows_the_document_unless_it_is_locked(page, api):
     assert _workspace(page) == "Drafting"
 
 
+def _panels(page) -> list:
+    return page.evaluate("() => Array.from(document.querySelectorAll('.cv-dock-column > .cv-group')).filter((e) => e.offsetHeight > 0).map((e) => e.dataset.panel)")
+
+
+def test_the_side_panels_fit_the_document_and_an_empty_building_takes_a_first_wall_of_real_size(page, api):
+    new_drawing(page, api)
+    until(lambda: _panels(page) == ["properties", "layers"], 5, what="the drafting panels")
+    api.post("/api/docs", {"template": "bim", "name": "House"})
+    until(lambda: _panels(page)[:1] == ["bimbuild"], 8, what="the building model panel on top")
+    hint = page.locator(".bim-start")
+    until(lambda: hint.is_visible() and "first wall" in hint.inner_text(), 8, what="the line on the first wall")
+    page.locator("[data-tool=p16-draw-wall]").click()
+    for x, y in ((400, 600), (700, 560)):
+        page.mouse.move(x, y, steps=3)
+        page.mouse.click(x, y)
+    walls = lambda: [e for e in api.get(f"/api/docs/{api.active()}/building")["elements"] if e["kind"] == "wall"]
+    until(lambda: len(walls()) == 1, 8, what="the wall")
+    assert 1.0 < walls()[0]["length_m"] < 30.0
+    until(lambda: not hint.is_visible(), 5, what="the line to go")
+
+
 def test_a_guided_session_goes_on_only_when_the_document_has_the_step_and_can_be_left(page, api):
     page.locator("[data-cmd=guide-plan]").click()
     title = page.locator(".cv-guide-title")

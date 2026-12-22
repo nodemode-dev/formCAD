@@ -33,4 +33,4 @@
 .cv-app.is-labelled:not([data-workspace='drafting'], .is-rail-hidden) aside.pp { top: 46px; }
 .cv-app:not([data-workspace='form']) .xw-formbar.is-idle { display: none; }
 .cv-app.is-labelled[data-workspace='form'] .xw-formbar { top: 44px; left: var(--space-2); transform: none; }
-.cv-app:is([data-workspace='bim'], [data-workspace='electronics']) .v3-note { display: none; }
+.cv-app:is([data-workspace='bim'], [data-workspace='electronics']) .v3-note, .cv-stage.is-bim .v3-bar { display: none; }

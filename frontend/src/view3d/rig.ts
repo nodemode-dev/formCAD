@@ -143,7 +143,7 @@ export class Rig {
   }
 
   clipRange(): void {
-    const R = this.radius;
+    const R = Math.max(this.radius, this.visibleHeightAtTarget());
     const toCenter = this.camera.position.distanceTo(this.center);
     if (this.projection === 'perspective') {
       const far = toCenter + R * 2.2;

@@ -31,7 +31,7 @@ class BimStore {
   worker: Json | null = null;
   loaded = false;
   error = '';
-  area = 'coordinate';
+  area = 'model';
   pick: Pick | null = null;
   props: Json | null = null;
   trees = new Map<string, Json>();

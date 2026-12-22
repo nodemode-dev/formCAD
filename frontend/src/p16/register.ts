@@ -1,7 +1,7 @@
 import { onShellMounted } from '../app';
 import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
-import { registerDockPanel } from '../ui/dock';
+import { registerDockPanel, setDockArea } from '../ui/dock';
 import { onView3d } from '../view3d/mount';
 import type { Viewport3D } from '../view3d/viewport';
 import { issuesPanel } from './issues-panel';
@@ -24,11 +24,11 @@ import { addModel, modelsPanel } from './models-panel';
 import { propsPanel } from './props-panel';
 import { bimStage } from './stage';
 import { bim } from './store';
+import { TOOLS, tools } from './tools';
 import { treePanel } from './tree-panel';
 
 const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
 const isB = (): boolean => !!docStore.current() && bim.isBim();
-const PANELS = ['bimmodels', 'bimtree', 'bimprops', 'bimissues', 'bimbuild', 'bimsheets', 'bimdata', 'bimcoord', 'bimreview', 'bimtakeoff', 'bimsteel', 'bimsite', 'bimconcept', 'bimsystems', 'bimperform', 'bimteam'];
 
 function attach(vp: Viewport3D): void {
   if (bimStage.layer) return;
@@ -75,22 +75,22 @@ commands.add(
   { id: 'p16-issues-panel', label: 'Issues and Checks Panel', group: 'Window', run: () => reveal('bimissues'), enabled: isB },
   { id: 'p16-install-worker', label: 'Install BIM Worker', group: 'BIM', run: () => { void bim.installWorker(); } },
   { id: 'p16-clear-pick', label: 'Clear BIM Selection', group: 'BIM', run: () => bim.setPick(null), enabled: () => isB() && !!bim.pick },
+  ...TOOLS.map(([id, label]) => ({
+    id: `p16-draw-${id}`, label, group: 'BIM',
+    run: async () => { if (bim.area !== 'model') await bimStage.setArea('model'); tools.set(id); },
+    enabled: () => isB() && bimStage.isOpen(), checked: () => !!tools.tool && tools.tool === id,
+  })),
 );
 
 onShellMounted((ctx) => {
   const root = ctx.hosts.root;
   bimStage.mount(ctx.hosts.stage);
-  let shown = '';
   const apply = (): void => {
-    const id = String(docStore.activeId ?? '');
-    if (root.dataset.workspace === 'bim' && isB()) {
-      void bimStage.show();
-      if (shown !== id) { shown = id; for (const p of PANELS) reveal(p); }
-    } else {
-      shown = '';
-      if (bimStage.isOpen()) void bimStage.hide();
-    }
+    if (root.dataset.workspace === 'bim' && isB()) void bimStage.show();
+    else if (bimStage.isOpen()) void bimStage.hide();
   };
+  setDockArea(bim.area);
+  bim.onChange(() => setDockArea(bim.area));
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
   docStore.onChange(() => { bim.switchDoc(); apply(); });
   apply();
