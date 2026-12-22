@@ -11,7 +11,7 @@ export class Handles {
   readonly group = svg('g', { class: 'rv-handles' });
   private live: number[][] | null = null;
   private holes: number[][][] | null = null;
-  private drag: { ring: number; i: number; id: number } | null = null;
+  private drag: { ring: number; i: number; id: number; side?: number[] } | null = null;
 
   constructor(private readonly host: SVGSVGElement, private readonly at: (e: MouseEvent) => number[], private readonly snap: Snapper) {
     host.appendChild(this.group);
@@ -27,6 +27,18 @@ export class Handles {
     if (!this.drag) { this.live = ((x.pts ?? []) as number[][]).map((p) => [...p]); this.holes = ((x.holes ?? []) as number[][][]).map((h) => h.map((p) => [...p])); }
     const kind = String(x.kind);
     const kids: SVGElement[] = [];
+    if (BOXED.has(kind) && (this.live ?? []).length > 1) {
+      const live = this.live as number[][], a = live[0], b = live[live.length - 1], s = 4.5 * px;
+      if (this.drag) kids.push(svg('polyline', { points: corners(live).map((p) => p.join(',')).join(' '), class: 'rv-draft-line' }));
+      for (const u of [0, 0.5, 1]) for (const v of [0, 0.5, 1]) {
+        if (u === 0.5 && v === 0.5) continue;
+        const h = svg('rect', { x: a[0] + (b[0] - a[0]) * u - s, y: a[1] + (b[1] - a[1]) * v - s, width: 2 * s, height: 2 * s, class: `rv-handle${u === 0.5 ? ' is-ns' : v === 0.5 ? ' is-ew' : ''}` });
+        h.dataset.h = `0|${u}:${v}|box`;
+        kids.push(h);
+      }
+      this.group.replaceChildren(...kids);
+      return;
+    }
     const rings = [this.live ?? [], ...(this.holes ?? [])];
     rings.forEach((ring, r) => {
       const closed = r > 0 || CLOSED.has(kind);
@@ -52,6 +64,13 @@ export class Handles {
     e.stopPropagation();
     const [r, i, what] = h.split('|');
     let at = Number(i);
+    if (what === 'box') {
+      const [u, v] = i.split(':').map(Number), live = this.live as number[][];
+      this.live = [live[0], live[live.length - 1]].map((p) => [...p]);
+      this.drag = { ring: 0, i: 0, id: e.pointerId, side: [u, v] };
+      this.group.setPointerCapture(e.pointerId);
+      return;
+    }
     if (what === 'mid') { this.ring(Number(r)).splice(at + 1, 0, this.at(e)); at += 1; }
     this.drag = { ring: Number(r), i: at, id: e.pointerId };
     this.group.setPointerCapture(e.pointerId);
@@ -59,16 +78,26 @@ export class Handles {
 
   private move(e: PointerEvent): void {
     if (!this.drag || this.drag.id !== e.pointerId) return;
-    this.ring(this.drag.ring)[this.drag.i] = this.at(e);
+    this.put(this.at(e));
     this.paint(Number(getComputedStyle(this.host).getPropertyValue('--rv-px')) || 1);
+  }
+
+  private put(p: number[]): void {
+    const d = this.drag;
+    if (!d) return;
+    if (!d.side) { this.ring(d.ring)[d.i] = p; return; }
+    [0, 1].forEach((k) => { const w = d.side![k]; if (w !== 0.5) (this.live as number[][])[w][k] = p[k]; });
   }
 
   private async up(e: PointerEvent): Promise<void> {
     const d = this.drag;
     if (!d || d.id !== e.pointerId) return;
-    const p = await this.snap(this.at(e));
-    this.ring(d.ring)[d.i] = p;
+    this.put(d.side ? this.at(e) : await this.snap(this.at(e)));
     this.drag = null;
+    if (d.side) {
+      const [a, b] = this.live as number[][];
+      if (Math.abs(a[0] - b[0]) < 1 || Math.abs(a[1] - b[1]) < 1) { this.live = null; bim.emit(); return; }
+    }
     await this.send();
   }
 

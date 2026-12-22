@@ -3,6 +3,7 @@ import { el, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { ICONS } from '../ui/icons';
 import { toast } from '../ui/toast';
+import { Carry, grabNodes } from './review-grab';
 import { Handles } from './review-handles';
 import { Legend, overNodes, svg, takeColour } from './review-over';
 import { PageZoom } from './review-zoom';
@@ -12,9 +13,9 @@ const SNAPS = new Set(['calibrate', 'length', 'area', 'hole', 'verify', 'pair', 
 const TWO = new Set(['calibrate', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
 const ONE = new Set(['mark:text', 'mark:stamp', 'punch', 'voice']);
 const DONE = new Set(['Completed', 'Cancelled', 'Rejected']);
-const COLOUR: Record<string, string> = { red: 'var(--bim-clash)', green: 'var(--bim-added)', amber: 'var(--bim-changed)', blue: 'var(--bim-select)' };
+export const MARK_COLOURS = ['red', 'blue', 'green', 'amber', 'yellow', 'orange', 'black'] as const;
 
-export const ropts = { text: '', stamp: 'Approved', colour: 'red', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, all: true, link: 0, punch: '', assignee: '', url: '', image: '', priority: 'Normal',
+export const ropts = { chosen: false, text: '', stamp: 'Approved', colour: 'red', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, all: true, link: 0, punch: '', assignee: '', url: '', image: '', priority: 'Normal',
   snap: true, turned: true, sizes: false, depth: 0, slope: 0, assembly: '', recipe: null as null | Json[], known: 1000, region: 50, regionName: '',
   checked: null as null | ((lines: string[], bad: boolean) => void), found: null as null | (() => void),
   voice: null as null | { data: string; mime: string; seconds: number } };
@@ -40,6 +41,8 @@ class ReviewView {
   private img!: HTMLImageElement;
   private svgEl!: SVGSVGElement;
   private marks!: SVGGElement;
+  private grab!: SVGGElement;
+  private carry!: Carry;
   private draft!: SVGGElement;
   private note!: HTMLElement;
   private key = '';
@@ -63,18 +66,20 @@ class ReviewView {
   zoom!: PageZoom;
 
   mount(stage: HTMLElement): void {
-    this.box = el('<div class="bim-page is-off" aria-label="Sheet review"><div class="bim-page-frame"><img class="bim-page-img" alt=""><svg class="bim-page-svg" xmlns="http://www.w3.org/2000/svg"><g class="rv-marks"></g><g class="rv-over"></g><g class="rv-draft"></g><g class="rv-snap"></g></svg></div>' +
+    this.box = el('<div class="bim-page is-off" aria-label="Sheet review"><div class="bim-page-frame"><img class="bim-page-img" alt=""><svg class="bim-page-svg" xmlns="http://www.w3.org/2000/svg"><g class="rv-grabs"></g><g class="rv-marks"></g><g class="rv-over"></g><g class="rv-draft"></g><g class="rv-snap"></g></svg></div>' +
       '<div class="rv-zoom"><button class="bim-mini" type="button" data-z="in"></button><button class="bim-mini" type="button" data-z="out"></button><button class="bim-mini" type="button" data-z="fit"></button></div><span class="bim-sheet-note"></span></div>');
     this.frame = this.box.querySelector('.bim-page-frame') as HTMLElement;
     this.img = this.box.querySelector('img') as HTMLImageElement;
     this.svgEl = this.box.querySelector('svg') as SVGSVGElement;
     this.marks = this.svgEl.querySelector('.rv-marks') as SVGGElement;
+    this.grab = this.svgEl.querySelector('.rv-grabs') as SVGGElement;
     this.draft = this.svgEl.querySelector('.rv-draft') as SVGGElement;
     this.note = this.box.querySelector('.bim-sheet-note') as HTMLElement;
     this.over = this.svgEl.querySelector('.rv-over') as SVGGElement;
     this.hint = this.svgEl.querySelector('.rv-snap') as SVGGElement;
     this.box.appendChild(this.legend.el);
     this.handles = new Handles(this.svgEl, (e) => this.at(e), (p) => this.snapped(p, true));
+    this.carry = new Carry(this.svgEl, (e) => this.at(e), () => this.size, (on) => { this.zoom.panned = on; }, () => { this.paintMarks(); this.handles.paint(this.zoom.pixel()); });
     stage.appendChild(this.box);
     this.zoom = new PageZoom(this.box, this.frame, () => this.size, () => !bim.rtool, () => { this.handles.paint(this.zoom.pixel()); void this.sharpen(); });
     for (const [z, icon, label] of [['in', 'zoomIn', 'Zoom in'], ['out', 'zoomOut', 'Zoom out'], ['fit', 'fitView', 'Fit the sheet']] as const) {
@@ -194,7 +199,7 @@ class ReviewView {
     const tail = cmp ? `review/compare.png?a_set=${encodeURIComponent(cmp.a_set)}&a_page=${cmp.a_page}&b_set=${encodeURIComponent(cmp.b_set)}&b_page=${cmp.b_page}${cmp.m ? `&m=${cmp.m.join(',')}` : ''}`
       : `review/sets/${encodeURIComponent(bim.rset)}/pages/${bim.rpage}.png?dpi=${this.dpi()}`;
     const key = `${bim.docId}|${tail}`;
-    this.paintMarks();
+    if (!this.carry.busy) this.paintMarks();
     this.paintDraft();
     this.over.replaceChildren(...(cmp ? bim.rlit.filter((l) => l.set === cmp.a_set && l.page === cmp.a_page).map((l) => svg('rect', { x: l.box[0] - 1, y: l.box[1] - 1, width: l.box[2] - l.box[0] + 2, height: l.box[3] - l.box[1] + 2, class: `rv-lit is-${l.what}` })) : overNodes()));
     this.handles.paint(this.zoom.pixel());
@@ -247,9 +252,10 @@ class ReviewView {
       }
     }
     this.marks.replaceChildren(...nodes);
+    this.grab.replaceChildren(...grabNodes(this.marks));
   }
 
-  private stroke(c: string): string { return COLOUR[c] ?? COLOUR.red; }
+  private stroke(c: string): string { return `var(--mark-${(MARK_COLOURS as readonly string[]).includes(c) ? c : 'red'})`; }
 
   private markNode(m: Json): SVGElement {
     const p = m.pts as number[][];
@@ -286,7 +292,7 @@ class ReviewView {
     if (m.text || m.kind === 'stamp') {
       const at = m.kind === 'callout' ? b : a;
       if (m.kind === 'stamp') {
-        const w = Math.max(30, String(m.text).length * 2.4 + 6);
+        const w = Math.max(30, String(m.text).length * 2.8 + 6, (String(m.author).length + 19) * 1.45 + 6);
         g.append(svg('rect', { x: at[0], y: at[1], width: w, height: 14, rx: 1.5, class: 'rv-line' }));
         const t1 = svg('text', { x: at[0] + 3, y: at[1] + 6, class: 'rv-stamp' });
         t1.textContent = String(m.text).toUpperCase();
@@ -327,7 +333,7 @@ class ReviewView {
     const g = svg('g', { class: `rv-item rv-${it.kind}${it.flag === 'check' ? ' is-check' : ''}${it.superseded ? ' is-old' : ''}` });
     g.dataset.item = String(it.id);
     g.style.setProperty('--rv-ink', takeColour(String(it.name)));
-    if (it.kind === 'length') g.append(svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-hit' }), svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-take' }));
+    if (it.kind === 'length') g.append(svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-take' }));
     else if (it.kind === 'area') {
       const d = [p, ...((it.holes ?? []) as number[][][])].map((r) => `M ${r.map((q) => q.join(' ')).join(' L ')} Z`).join(' ');
       g.append(svg('path', { d, 'fill-rule': 'evenodd', class: 'rv-take rv-take-fill' }));
@@ -365,7 +371,8 @@ class ReviewView {
       const find = target.closest<SVGElement>('[data-find]')?.dataset.find;
       const mark = target.closest<SVGElement>('[data-mark]')?.dataset.mark;
       const item = target.closest<SVGElement>('[data-item]')?.dataset.item;
-      if (find !== undefined && bim.rfinds) { const f = bim.rfinds.list[Number(find)]; f.keep = !f.keep; bim.emit(); }
+      if (e.shiftKey && mark) bim.select({ kind: 'mark', id: mark });
+      else if (find !== undefined && bim.rfinds) { const f = bim.rfinds.list[Number(find)]; f.keep = !f.keep; bim.emit(); }
       else if (link) { const [s, p] = link.split('|'); bim.setPage(s, Number(p)); }
       else if (voice) void this.play(voice);
       else if (url) window.open(url, '_blank', 'noopener');

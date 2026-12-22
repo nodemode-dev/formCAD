@@ -61,8 +61,9 @@ export function reviewPanel(): DockPanel {
       const mtext = textField('Text', '', (v) => { ropts.text = v; });
       const stamp = selectCtl('Stamp', []);
       stamp.input.addEventListener('change', () => { ropts.stamp = stamp.get(); });
-      const colour = selectCtl('Colour', [['red', 'Red'], ['blue', 'Blue'], ['green', 'Green'], ['amber', 'Amber']]);
-      colour.input.addEventListener('change', () => { ropts.colour = colour.get(); });
+      const colour = selectCtl('Colour', [['red', 'Red'], ['blue', 'Blue'], ['green', 'Green'], ['amber', 'Amber'], ['yellow', 'Yellow'], ['orange', 'Orange'], ['black', 'Black']]);
+      colour.input.addEventListener('change', () => { ropts.colour = colour.get(); ropts.chosen = true; });
+      const usual = (): void => { if (!ropts.chosen) { ropts.colour = bim.rtool === 'mark:highlight' ? 'yellow' : 'red'; if (colour.get() !== ropts.colour) colour.set(ropts.colour); } };
       const link = numberCtl('Callout links to sheet', 1, () => { ropts.link = Number(link.get() ?? 1); });
       const url = textField('Hyperlink address', '', (v) => { ropts.url = v; });
       const image = textField('Image file', '', (v) => { ropts.image = v; });
@@ -79,7 +80,7 @@ export function reviewPanel(): DockPanel {
         kits.replaceChildren(...((r.tools ?? []) as Json[]).map((tl) => {
           const b = el<HTMLButtonElement>('<button class="bim-mini" type="button"></button>');
           setText(b, String(tl.name));
-          b.addEventListener('click', () => { ropts.colour = String(tl.colour); colour.set(ropts.colour); if (tl.kind === 'stamp') { ropts.stamp = String(tl.text); stamp.set(ropts.stamp); } else if (tl.text) { ropts.text = String(tl.text); mtext.set(ropts.text); } bim.setTool(`mark:${tl.kind}`); });
+          b.addEventListener('click', () => { ropts.colour = String(tl.colour); ropts.chosen = true; colour.set(ropts.colour); if (tl.kind === 'stamp') { ropts.stamp = String(tl.text); stamp.set(ropts.stamp); } else if (tl.text) { ropts.text = String(tl.text); mtext.set(ropts.text); } bim.setTool(`mark:${tl.kind}`); });
           return b;
         }));
       }).catch(() => undefined);
@@ -253,7 +254,7 @@ export function reviewPanel(): DockPanel {
         const vs = Object.keys((R?.punch_views ?? {}) as Json);
         const vsel = views.input as HTMLSelectElement;
         if (vsel.dataset.sig !== vs.join('|')) { const keep = vsel.value; vsel.dataset.sig = vs.join('|'); vsel.replaceChildren(new Option(t('None'), ''), ...vs.map((n) => new Option(n, n))); vsel.value = vs.includes(keep) ? keep : ''; }
-        paintTools(); paintPunch(); paintVoice(); paintPicked();
+        usual(); paintTools(); paintPunch(); paintVoice(); paintPicked();
       };
       bim.onChange(paint);
       paint();

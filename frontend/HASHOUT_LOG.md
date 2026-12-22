@@ -46,6 +46,13 @@ Loading loops that ended with `break` when the document had changed forgot that 
 ## Keys while the command line has the focus · v0.81.0 (ui/native-menu.ts, ui/shell-part1.ts, app.ts)
 
 Every typed command leaves the focus in the command line, and the edit commands refused to run while any text field had it. `textFieldTakes(id)` decides now: an empty command line gives undo, redo, cut, copy and select all to the drawing, with text in it they stay with the text. Paste is the text of the system clipboard, unless objects were the last thing copied and the window has not lost the focus since. Delete works on the drawing when the line is empty, something is selected and no command runs, or it would end the command in progress; function keys always do.
+## Markups by hand · v0.81.0 (p16/review-grab.ts, review-handles.ts, review-view.ts, review-panel.ts, styles/p16.css, styles/tokens.css)
+
+Every markup and measured item has a clear copy of its outline 16 screen pixels wide under all visible lines (`.rv-grabs`), so a click counts up to 8 pixels away and the visible line of another markup still wins. Words, stamps, highlights, pictures and text boxes catch the click anywhere inside.
+
+`Carry` moves a markup as a whole by dragging it, picked or not; a measured item only when it is picked, since moving it by accident could change a scale region. Shift and a click picks a callout or a hyperlink instead of following it. Shapes given by two corners have eight handles.
+
+Named colours have tokens of their own (`--mark-red` and so on). They used the state colours of the building views before, and the selection colour is orange, so Blue was orange. A highlight now takes its colour too, as it did in the saved PDF; Yellow is offered as long as no colour was chosen.
 
 ## Redraw after an edit of a large building · v0.81.0 (view3d/viewport.ts, curve-layer.ts, p10/form-layer.ts, u8/gumball.ts, direct/layer.ts, p16/model-layer.ts, store.ts, stage.ts, io/api.ts, ui/panels/properties-panel.ts)
 
