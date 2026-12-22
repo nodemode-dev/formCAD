@@ -40,7 +40,8 @@ async def _send(method: str, path: str, params: dict | None, body) -> httpx.Resp
 
 
 AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video", "export", "import", "link", "materiallib", "save", "saveas", "save-check", "plot", "3dm"})
-PATHLIKE = re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
+AGENT_FILES = re.compile(r"^/api/(?:docs/[^/]+/(?:building/export|building/(?:schedules|designer)/[^/]+/export|building/steel/(?:schedule|lists)/export|bim/models/[^/]+/save|bim/bcf/(?:open|save)|review/(?:punch|takeoff)/export|site/landxml/(?:import|export))|rebar/shape-tables/import)\Z")
+PATHLIKE =re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
 
 
 def permitted(method: str, path: str, params: dict | None = None) -> bool:
@@ -53,11 +54,17 @@ def permitted(method: str, path: str, params: dict | None = None) -> bool:
         return guard._macro_route_ok(path, method)
     if who == "agent":
         parts = [p for p in path.split("/") if p]
-        return not any(p in AGENT_DENIED for p in parts[3:])
+        return method == "POST" and bool(AGENT_FILES.match(path)) or not any(p in AGENT_DENIED for p in parts[3:])
     return True
 
 
 def call(method: str, path: str, params: dict | None = None, body=None) -> httpx.Response:
+    if AGENT_FILES.match(path) and isinstance(body, dict) and body.get("path"):
+        from app.cmd import barred
+
+        why = barred.path_refusal(str(body["path"]))
+        if why:
+            raise OpError(why)
     if not permitted(method, path, None) or not permitted(method, path, params):
         if permitted(method, path, None):
             raise OpError("A query parameter that names a file or folder is not open to agents or macros.")

@@ -241,6 +241,7 @@ def export_dae(doc_id: str, body: PathBody) -> dict:
         from app.routers import site as rsite
 
         target = checked(body.path, (".dae",), ".dae")
+        _guard(target)
         parts = []
         if bservice.has_geometry(h):
             parts.append(("Building", bservice.arrays(d.id, h)[1]))

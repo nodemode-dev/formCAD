@@ -392,9 +392,26 @@ def facedraw(ctx):
     facedraw_exec(ctx, {"plane": {"origin": [0, 0, z], "normal": [0, 0, 1], "x": [1, 0, 0]}, "shapes": [{"type": "poly", "points": [[p[0], p[1], z], [q[0], p[1], z], [q[0], q[1], z], [p[0], q[1], z]]}]})
 
 
+def surface_of(args) -> dict:
+    if args.get("face") is not None:
+        if args.get("body") is None:
+            raise CommandError("Say which body the face belongs to.")
+        return {"body": int(args["body"]), "face": int(args["face"])}
+    plane = args.get("plane") or "XY"
+    if isinstance(plane, str):
+        named = {"XY": ([0, 0, 1], [1, 0, 0]), "XZ": ([0, -1, 0], [1, 0, 0]), "YZ": ([1, 0, 0], [0, 1, 0])}.get(plane.strip().upper())
+        if named is None:
+            raise CommandError("The plane is XY, XZ or YZ, or a plane with an origin, a normal and an x direction.")
+        o = [float(v) for v in args.get("origin") or [0, 0, 0]] + [0.0]
+        return {"origin": o[:3], "normal": named[0], "x": named[1]}
+    if not isinstance(plane, dict):
+        raise CommandError("The plane is XY, XZ or YZ, or a plane with an origin, a normal and an x direction.")
+    return dict(plane)
+
+
 @executes("facedraw")
 def facedraw_exec(ctx, args):
-    target = {"body": int(args["body"]), "face": int(args["face"])} if args.get("face") is not None else dict(args.get("plane") or {})
+    target = surface_of(args)
     out = run(direct.draw, ctx.doc, target, many(args.get("shapes")))
     pull = args.get("pull")
     if pull:
@@ -429,7 +446,7 @@ def facestroke(ctx):
 
 @executes("facestroke")
 def facestroke_exec(ctx, args):
-    target = {"body": int(args["body"]), "face": int(args["face"])} if args.get("face") is not None else dict(args.get("plane") or {})
+    target = surface_of(args)
     out = run(direct.stroke, ctx.doc, target, many(args.get("points")), args.get("tolerance") or 0.0)
     ctx.say("%d shapes drawn in %s." % (len(out["shapes"]), out["id"]))
     return out

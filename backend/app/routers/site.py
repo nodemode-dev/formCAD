@@ -499,6 +499,7 @@ def landxml_export(doc_id: str, body: PathBody) -> dict:
 
     def run(St, d, h):
         target = checked(body.path, (".xml",), ".xml")
+        _guard(target)
         text = exchange.landxml(St)
         tmp = target + ".part"
         with open(tmp, "w", encoding="utf-8") as fh:
@@ -534,6 +535,7 @@ def ifc_export(doc_id: str, body: IfcBody) -> dict:
         raise HTTPException(400, "Add a surface or an alignment before exporting.")
     try:
         target = checked(body.path, (".ifc", ".ifczip"), ".ifc")
+        _guard(target)
         out = bim.call("site_ifc", {**params, "out": target})
     except OutputRefused as err:
         raise HTTPException(400, str(err))

@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core.outputs import checked
-from app.perform import constructions, energy, envelope, gbxml, lifecycle, thermal
+from app.perform import constructions, energy, energy_tools, envelope, gbxml, lifecycle, thermal
 from app.routers.building import edit, read
 
 router = APIRouter(tags=["perform"])
@@ -41,11 +41,12 @@ def settings(d) -> dict:
     raw = d.header.get(HEADER)
     if isinstance(raw, dict):
         base.update(copy.deepcopy(raw))
+    base["energyplus"] = energy_tools.chosen()
     return base
 
 
 def _save(d, s: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(s))
+    d.set_header(HEADER, copy.deepcopy({k: v for k, v in s.items() if k != "energyplus"}))
 
 
 @router.get("/docs/{doc_id}/perform")
@@ -184,6 +185,7 @@ def write_idf(doc_id: str, body: Body) -> dict:
 
     def run(h, d):
         target = checked(str(v.get("path") or ""), (".idf",), ".idf")
+        _guard(target)
         s = settings(d.drawing)
         out = energy.idf(thermal.model(h, s["constructions"]), str(v.get("version") or "24.1"), (h.get("project") or {}).get("name") or "FormCAD building", systems=s["systems"], zone_system=s["zone_system"])
         with open(target + ".part", "w", encoding="utf-8") as fh:
@@ -196,13 +198,22 @@ def write_idf(doc_id: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/perform/settings")
 def perform_settings(doc_id: str, body: Body) -> dict:
+    raw = body.model_extra or {}
+    if "energyplus" in raw:
+        from app.core import guard
+
+        if guard.CALLER.get():
+            raise HTTPException(403, "The EnergyPlus program is chosen by a person in the FormCAD window, because it is started on this computer.")
+        energy_tools.choose(str(raw["energyplus"] or "")[:400])
+    if raw.get("weather"):
+        _guard(str(raw["weather"]))
+
     def run(h, d):
         s = settings(d.drawing)
-        raw = body.model_extra or {}
         for k in ("lat", "lon"):
             if k in raw:
                 s[k] = float(raw[k])
-        for k in ("postcode", "weather", "energyplus"):
+        for k in ("postcode", "weather"):
             if k in raw:
                 s[k] = str(raw[k] or "")[:400]
         if not -90 <= s["lat"] <= 90 or not -180 <= s["lon"] <= 180:
@@ -219,6 +230,7 @@ def export_gbxml(doc_id: str, body: PathBody) -> dict:
 
     def run(h, d):
         target = checked(body.path, (".xml",), ".xml")
+        _guard(target)
         s = settings(d.drawing)
         tm = thermal.model(h, s["constructions"])
         text = gbxml.export(h, tm, (h.get("project") or {}).get("name") or "FormCAD building", s["lat"], s["lon"], s["postcode"])

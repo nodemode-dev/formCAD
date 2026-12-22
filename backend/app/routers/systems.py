@@ -317,6 +317,7 @@ def export_ifc(doc_id: str, body: IfcBody) -> dict:
     params = read(doc_id, payload)
     try:
         target = checked(body.path, (".ifc", ".ifczip"), ".ifc")
+        _guard(target)
         try:
             out = bim.call("services_ifc", {**params, "out": target}, timeout=600.0)
         except bim.BimError as err:

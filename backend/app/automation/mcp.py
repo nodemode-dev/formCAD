@@ -256,9 +256,10 @@ def t_status(a):
 
     from app.doc.service import service
 
-    seen = mesher.status()
-    if not seen.get("available") and not seen.get("installing"):
-        mesher.probe()
+    for service_of in (kernel, mesher, bim):
+        seen = service_of.status()
+        if not seen.get("available") and not seen.get("installing"):
+            service_of.probe()
     return _result({
         "version": __version__,
         "kernel": part(kernel.status(), "A person installs it with Install kernel in the status bar of the FormCAD window."),

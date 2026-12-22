@@ -79,6 +79,14 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
 
 **Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+## What agents may write, and no program from a drawing · v0.81.0 (app/automation/views/local.py, bim.py, app/automation/mcp.py, app/routers/perform.py, site.py, concept.py, systems.py, review.py, app/perform/energy_tools.py, app/cmd/commands/direct.py)
+
+**Files for agents.** `AGENT_DENIED` refuses every route whose name holds export, import, open or save, which also shut the tools that are meant to write. `AGENT_FILES` lists the routes that are open again. A route may be on that list only if it checks the final path itself with `barred.path_refusal`, which follows links and `..`. The path is checked once more before the call. Several routes checked the name as typed and added the extension afterwards, so `name` passed and `name.xml`, a link that leads out of the folder, was written; they now check the finished name.
+
+**EnergyPlus.** Its path was kept in the drawing and started with `--version` whenever the Perform summary was read. A drawing from somebody else, or a teammate in a shared one, could therefore start any program on this computer. The path now lives in `energyplus.json` in the data folder, only the window can set it, and what a drawing says is ignored.
+
+`site_operations()` builds the list of site operations from the engine's own tables. `formcad_status` asks all three workers, not only the mesher.
+
 ## The team server under attack, plain refusals, a clean exit · v0.81.0 (app/team/livehost.py, ops.py, vaulthost.py, server.py, app/vault/store.py, commit.py, app/core/refusals.py, formcad_engine.py)
 
 **Viewers take no place.** Every copy of a shared drawing had one of 1,000 places, which sets its range of handles and ids. A viewer never makes anything, so all viewers now share the place above the last one and nothing is stored for them. Before, one viewer could ask for all places and nobody could open the drawing again. A viewer who joins again as an editor gets a real place through the welcome message, which could always change it. Viewers also stop at 48 of the 64 connections and 400 of the 500 names.

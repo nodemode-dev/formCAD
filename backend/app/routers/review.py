@@ -796,6 +796,7 @@ def tool_set_action(action: str, body: ToolSetBody) -> dict:
         p = body.path.strip()
         if p and not os.path.isdir(p):
             raise HTTPException(400, "The shared tool library is a folder that exists.")
+        _guard(p)
         with open(os.path.join(str(config.data_dir()), "markup-tool-library.txt"), "w", encoding="utf-8") as fh:
             fh.write(p)
         return {"shared_folder": p}
