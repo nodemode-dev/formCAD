@@ -2,6 +2,34 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.73.0 · 2026-12-22
+
+FormCAD opens SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and DWG files open and save about four times faster.
+
+Added
+
+- SolidWorks parts, assemblies and drawings open (`.sldprt`, `.sldasm`, `.slddrw`). Parts come in as solids, with their configurations; assemblies with every part in its place; drawings with the lines their sheets store.
+- Parasolid files (`.x_t`, `.x_b`) and ACIS files (`.sat`, `.sab`) open as real solids, and solids export as Parasolid text (`.x_t`).
+- SketchUp models of versions 6 to 21 open (`.skp`), with groups and components, layers, colours, loose lines and texts, as meshes in true size.
+- Revit projects, families and templates open (`.rvt`, `.rfa`, `.rte`): the levels, the project information, the version, and the 3D elements as meshes on a layer per category, with their material colours.
+- Grasshopper definitions open as a graph (`.gh`, `.ghx`), with wires, sliders, panels, groups and notes. Components FormCAD does not have stay as placeholders with their wires. Scripts are kept as text and never run.
+- 3DM files bring their blocks with every placement, groups, texts, dots, subdivision bodies, named views and pages.
+
+Improved
+
+- DWG files open and save three to four times faster. A 1.1 MB drawing of 25,000 objects opens in about 5 seconds, and 100,000 lines save in about 8.
+- Objects in a DWG that FormCAD cannot decode are drawn from their stored picture, and go back into the file unchanged when you save it in the same DWG version.
+- The Open and Import lists show every type that opens.
+
+Fixed
+
+- A single empty line in a 3DM file no longer stops the whole file.
+- Old polylines and multileaders keep their form when a DWG is opened and saved.
+
+Known issues
+
+- SolidWorks feature history, Revit parameters, views and sheets, and SketchUp textures are not read. Revit files were tried from versions 2022 and 2024 only.
+
 ## 0.72.0 · 2026-12-22
 
 Tools have names, the window follows the document you are in, and two guided sessions teach the basics on real work.
