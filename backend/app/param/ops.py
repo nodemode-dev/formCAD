@@ -254,7 +254,7 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
             for r in changed:
                 v = stored[r["id"]] + (values[r["id"]] - stored[r["id"]]) * t
                 try:
-                    srep = sk.set_value(r["id"], v)
+                    srep = sk.set_value(r["id"], v, analyse=False)
                 except SolverFault:
                     ok = False
                     break
@@ -266,7 +266,7 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
         if not ok:
             net = adapt.load(d, seeds=seeds, scope=scope)
             before = list(net.sk._x)
-            bad = net.sk.solve()
+            bad = net.sk.solve(analyse=False)
             info = explain.explain(d, net, bad, changed[0]["id"], before)
             raise Refused("Refused: the new values cannot all be met. " + info["message"] + " The drawing was not changed.", info)
     out = []

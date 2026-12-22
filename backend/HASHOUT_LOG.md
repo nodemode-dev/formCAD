@@ -99,6 +99,16 @@ SolidWorks was worked out from the 43 sample files alone. Older files are OLE co
 - Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
 - `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
 - XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Sketches of thousands of objects · v0.74.0 (app/solve/batch.py, numeric.py, model.py, app/param/explain.py, ops.py)
+
+Nearly all the time went into calling one Python function per constraint and per variable, and into turning the whole list of values into an array for each constraint added.
+
+- `batch.py` writes the common constraints a second time, over arrays: everything linear becomes one sparse matrix, the rest is grouped by kind and evaluated together. Derivatives come from a complex step, so they are exact. `constraints.py` stays the reference; a constraint without a template (splines, ellipses, blocks, arc middles) still runs its own function. 1,106 random constraints gave the same values and derivatives both ways. A new constraint kind needs no template to work.
+- Only the independent groups whose equations do not hold are solved.
+- How free each object is came from a dense basis of all motions. Now the basis is multiplied by a few random columns while it is built: the rank of an object's rows does not change, and the memory stays small.
+- A refusal finds the equations that depend on each other from the elimination, checks that this small set alone cannot be met and names it. When a length only shows up in the second order (a level line that could tilt), the set grows by the neighbours first and is then thinned out. The old search, which left out one constraint at a time, is kept for sketches of up to 48 equations and for sets it cannot find.
+
+Fully constrained grid of 3,000 lines with 8,999 constraints: state 3.5 s to 0.6 s, one dimension changed 4.3 s to 0.4 s, a dragged corner 8.9 s to 0.3 s, a refused dimension 18.5 s to 0.7 s.
 
 ## A new tab takes the window over · v0.70.0 (app/core/window_key.py, app/routers/window.py, frontend io/window-key.ts)
 
