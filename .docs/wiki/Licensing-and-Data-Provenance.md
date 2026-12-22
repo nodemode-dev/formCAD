@@ -18,15 +18,15 @@ GPL and AGPL code never enters a distributed build. Code from the sibling GPL pr
 
 FormCAD is written from functional specifications. Nobody opens, fetches, quotes or copies another CAD product's code, and no commercial product is named in code, identifiers, comments or the interface, except file-format names. Readers for closed formats were worked out from sample files and published specifications, not from another program's code.
 
-## Why no standard tables ship
+## Tables from standards
 
-Standards tables (fastener sizes, structural profiles, bend tables, tube data, cost rates, emission factors) are copyrighted compilations or carry terms that do not allow redistribution. FormCAD therefore:
+Many standards tables (bend tables, beam and channel profiles, cost rates, emission factors) are copyrighted compilations or carry terms that do not allow redistribution. FormCAD therefore:
 
 - ships a **formula** where one exists (a bend deduction from K-factor, a land pattern from a rule),
 - ships an **empty, user-editable table** where the data is a table, or
 - ships a value only with a **cited source for each value** whose terms allow it (the simulation materials name their handbook and page; plastic rules name theirs).
 
-The toolbox generates hardware from sizes you enter. The weldment profiles come from dimensions you enter. The cost profile starts empty. Rule values carry a source and a flag when only one source supports them. If a value has no source, it is blank, and the interface says so.
+Numbers do ship for threads, clearance holes, counterbores, countersinks, screws, nuts, washers, square and rectangular tubes and angles. They were typed by hand from published Indian Standards, in FormCAD's own layout, without the standard's text; each table names its source (`backend/app/data/hole-sizes.json`, `fastener-sizes.json`, `standard-sizes.json`, `section-sizes.json`). Other sizes you enter. The cost profile starts empty. Rule values carry a source and a flag when only one source supports them. If a value has no source, it is blank, and the interface says so.
 
 ## Notices
 

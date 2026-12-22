@@ -2,9 +2,11 @@
 
 **Assemblies.** Components by safe file reference (`asminsert`), 18 mate kinds with degree-of-freedom counts (`mate`, `matestatus`), explode (`explodeview`), interference (`interfere`), bill of materials (`asmbom`). Contract: `docs/ASSEMBLY_SCHEMA.md`.
 
+Model, Assembly also makes a mate by dragging a face or edge onto another component, explodes the assembly by dragging parts away, mirrors components, and brings linked parts up to date. A part edited in its assembly can follow a face or the holes of a neighbour. Sub-assemblies can be flexible at every level, in mixed units.
+
 **Joints and motion.** `joint`, `motionstudy`, `contactset`, `dynamics`. Dynamics is unavailable on Intel Macs.
 
-**Drawings.** Views from 3D (`viewbase`, `viewprojected`, `viewsection`, `viewdetail`), model dimensions (`viewdim`), tolerance frames (`gdtframe`), balloons (`balloon`), tables (`bomtable`), title blocks (`titleblock`).
+**Drawings.** Views from 3D (`viewbase`, `viewprojected`, `viewsection`, `viewdetail`), model dimensions (`viewdim`), tolerance frames (`gdtframe`), balloons (`balloon`), tables (`bomtable`, `holetable`), title blocks (`titleblock`). Broken-out sections (`viewcutout`), hole callouts (`holecallouts`), ordinate and baseline sets (`viewordinate`, `viewbaseline`), weld symbols (`weldsymbol`), or the usual annotation in one step (`drawdetail`). All follow the model.
 
 **Inspection.** `inspection`, `inspectionexport`, `mbdview` for numbered characteristics and model-based views.
 

@@ -4,7 +4,7 @@ Several people can work in one drawing, part or BIM project at the same time, on
 
 ## Start a session
 
-Open the **Team** panel: tick it under **More Panels** at the foot of the side dock, or type Team in Search Commands (Mod+K).
+Open the **Team** panel with Window, Team.
 
 **The host**
 

@@ -10,4 +10,4 @@
 
 **Interchange.** DXF R12 to R2018, SVG in, STEP AP203, AP214 and AP242 with semantic product manufacturing information, IGES and 3DM through the kernel, meshes STL, OBJ, PLY, 3MF, GLB and glTF. DWG opens from release 2 to 2018 and saves from 2000 to 2018. SolidWorks, SketchUp, Revit, Grasshopper, Parasolid and ACIS files open; [[Manual-Files-and-Output]] says what comes over. Use `import`, `export`, `open`, `saveas`.
 
-**Limits.** What a DWG save leaves out is listed in the save notes; draw order is not kept. The clipboard is FormCAD's own, not the operating system's. Mesh formats without units get a warning. A trimmed 3DM face is kept better by STEP. Details in the manual, chapters 2 to 4.
+**Limits.** What a DWG save leaves out is listed in the save notes; a DWG 2000 file does not keep the draw order, from 2004 on it is kept. The clipboard is FormCAD's own, not the operating system's. Mesh formats without units get a warning. A trimmed 3DM face is kept better by STEP. Details in the manual, chapters 2 to 4.

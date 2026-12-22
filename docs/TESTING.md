@@ -24,7 +24,7 @@ backend/venv/bin/python -m playwright install chromium
 | unit | vitest, happy-dom | `frontend/tests/unit/` | exported interface functions and stores, no browser |
 | engine | pytest | `backend/tests/` (tests without a worker marker) | the real FastAPI app in process, with a temporary data folder and a fresh document for each test |
 | workers | pytest | `backend/tests/` (tests marked `kernel`, `mesher` or `bim`) | the same app with the worker programs running |
-| browser | pytest, Playwright | `e2e/` | the dev build on 5290 and a live engine on 8290 that the run starts itself, a fresh browser context for each test |
+| browser | pytest, Playwright | `e2e/` | the interface, built once at the start and served on 5290, and a live engine on 8290 that the run starts itself, a fresh browser context for each test |
 | scripts | pytest | `setup/tests/` | the `./formCAD` dispatcher and the setup scripts |
 
 The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`, `building` (walls, types, rooms, services, wiring, drawing review, takeoff, steel and bars) and `site` (surfaces, roads, parcels, drainage, water supply, survey and map grids). Sheet sets and drawing standards are tested in `annotation`, files of other programs in `interchange`, and shared drawings in `core/test_teamwork.py`. The browser tests have one file per subject; `e2e/test_first_use.py` covers the guided sessions, the named tools and the panels, and `e2e/test_direct_modelling.py` the tools that drag faces and edges.
@@ -75,4 +75,4 @@ A change in behaviour updates its tests in the same pull request. New test data 
 
 ## CI
 
-Every pull request runs one job, `test`, on Linux. It installs the engine, the frontend and the development kernel, mesher and BIM worker from their lock files, then runs the five layers one step each, so the step that fails names the layer. The worker tests run against the worker code in this repository, not against the published workers, so a change to `kernel/`, `mesher/` or `bim/` is tested as it stands. The tests do not run on macOS or Windows in CI.
+Every pull request runs one job, `test`, on Linux. It installs the engine, the frontend and the development kernel, mesher and BIM worker from their lock files, then runs the five layers one step each, so the step that fails names the layer. Each test step stops after 7 minutes, unit and scripts after 3. The worker tests run against the worker code in this repository, not against the published workers, so a change to `kernel/`, `mesher/` or `bim/` is tested as it stands. The tests do not run on macOS or Windows in CI.

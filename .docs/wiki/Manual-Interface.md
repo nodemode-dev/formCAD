@@ -16,7 +16,7 @@ Every command in the menus is the same command the command line, scripts and age
 | --- | --- |
 | File | New, New from Template..., Open, Open Recent, Close, Close All, Save, Save As, Default Save Format (DXF or DWG, version 2000 to 2018), Import..., Export..., Export to PDF..., Print... (Mod+P), Plot Preview, Batch Publish..., Sheet Books to PDF..., Sheet Set Manager, Page Setup Manager..., Plotter Manager..., Plot Style Manager..., Drawing Utilities (Audit, Recover..., Drawing Recovery Manager...). On Android also Save a Copy to the Device... and Share... |
 | Edit | Undo, Redo, Cut, Copy, Copy with Base Point (Shift+Mod+C), Cut with Base Point, Paste, Paste as Block (Shift+Mod+V), Paste to Original Coordinates, Clear (Delete), Select All, Quick Select..., Find..., Interface Language... |
-| View | Regen, Regen All, Redraw, Zoom (Realtime, Window, Previous, In, Out, All, Extents, Dynamic, Object), Pan, Named Views..., Viewports, Attribute Display, Show Annotative Objects, 3D View, Mouse Navigation, Render, ViewCube, UCS icon, Interface Theme, Interface Size, Accessibility, Use the Desktop's Titlebar (Linux) |
+| View | Regen, Regen All, Redraw, Zoom (Realtime, Window, Previous, In, Out, All, Extents, Object), Pan (Realtime, Left, Right, Up, Down), Named Views..., Viewports, Attribute Display, Show Annotative Objects, 3D View, Mouse Navigation, Render, ViewCube, UCS icon, Interface Theme, Interface Size, Accessibility, Use the Desktop's Titlebar (Linux) |
 | Insert | Block..., DWG Reference..., Raster Image Reference..., PDF Underlay..., Import PDF..., Data Link..., Layout, Image Reference..., Table... |
 | Format | Layers..., Layer Tools, Layer States Manager..., Color..., Linetype..., Lineweight..., Plot Style..., Text Style..., Dimension Style..., Table Style..., Multileader Style..., Multiline Style..., Point Style..., Units..., Drawing Limits, Thickness, Scale List..., Rename... |
 | Draw | Line, Polyline, 3D Polyline, Multiline, Construction Line, Ray, Circle, Arc, Ellipse, Rectangle, Polygon, Donut, Spline, Helix, Revision Cloud, Point, Center Mark, Center Line, Break Line, 2D Solid, Wipeout, Region, Boundary..., Hatch..., Gradient..., Table..., Text, Block |
@@ -25,8 +25,10 @@ Every command in the menus is the same command the command line, scripts and age
 | Model | Direct (push or pull, draw on faces, move, round, paint, tape measure, components, section box, walk, match a photo), Sketch, Parametric (geometric and dimensional constraints), Part, Solid, Assembly, Curve, Surface, Form, Mesh, Graph |
 | Engineer | Simulate, Generate, Manufacture, Produce (weldments, molds, toolbox, inspection, cost), Routing, Electronics |
 | Tools | Preferences..., Drafting Settings..., Cycle Isometric Plane (F5), Inquiry (Distance, Radius, Angle, Area, Region/Mass Properties, Volume, List, ID Point, QuickCalc, Set Variable), Quick Select..., Draw Order, Group, Ungroup, Drawing Standards..., Isolate, Block Editor, Open Xref, in-place editing, Customize, Extra Tools, Count, Compare Drawings..., Data Extraction..., LISP Console..., Load Application..., Run Script..., Macro Recorder..., 3D Navigation Preferences |
-| Window | Tool Sets, Tool Names, Properties Inspector, Layers Palette, QuickCalc, Quick Properties, Reference Manager, File Tab, Status Bar, Command Line, Command History, In-window Menu Bar, Agent Dock, Hide Palettes, Reset Palettes, Reset Panel Layout, Workspace, Home, Layer Manager..., Blocks, Parameters Manager, Jobs, Vault |
+| Window | Tool Sets, Tool Names, Properties Inspector, Layers Palette, QuickCalc, Quick Properties, Reference Manager, File Tab, Status Bar, Command Line, Command History, In-window Menu Bar, Agent Dock, Hide Palettes, Reset Palettes, Reset Panel Layout, Workspace, Home, Layer Manager..., Blocks, Parameters Manager, Jobs, Vault, Team |
 | Help | Command Reference, Learn by Doing, Open Sample, About FormCAD |
+
+Realtime pan and zoom work in drawings and in 3D: drag with the left button to pan, or up and down to zoom. Esc, Enter or a right click ends it.
 
 The workspace chapters ([[Workspaces]]) explain the Model and Engineer menus in depth.
 

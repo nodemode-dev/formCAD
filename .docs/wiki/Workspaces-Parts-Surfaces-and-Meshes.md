@@ -1,6 +1,6 @@
 # Parts, surfaces and meshes
 
-**Parts.** A feature tree with rollback on the kernel: `partsketch`, `featextrude`, `featrevolve`, `featcut`, configurations (`config`), design tables (`designtable`), materials (`material`), mass (`bodymass`). A part can hold several bodies.
+**Parts.** A feature tree with rollback on the kernel: `partsketch`, `featextrude`, `featrevolve`, `featcut`, configurations (`config`), design tables (`designtable`), materials (`material`), mass (`bodymass`). A part can hold several bodies. Face fillets, full rounds, fillets that change along the edge, lofts with guides or closed into a ring, layout patterns and wraps are feature types too (Model, Part, or `featadd`).
 
 **Direct modelling.** Drag faces, edges and bodies in the 3D view, also on imported solids; every action is a feature you can edit later. Push or Pull (`pushpull`), draw on a face or the ground (`facedraw`), round an edge (`roundedge`), sweep along edges (`sweepalong`), move or copy by a corner. Model, Direct holds the tools.
 
@@ -12,8 +12,8 @@
 
 **Meshes and plastic.** Repair, reduce, remesh and mesh to solid (`meshrepair`, `meshreduce`, `meshremesh`, `meshtobrep`); plastic features and wall checks (`plasticrule`, `wallthickness`).
 
-**Weldments and molds.** Frames and cut lists (`weldframe`, `weldcutlist`); draft, parting and cavity split (`molddraft`, `moldparting`, `moldsplit`).
+**Weldments and molds.** Frames and cut lists (`weldframe`, `weldcutlist`); draft, parting and cavity split (`molddraft`, `moldparting`, `moldsplit`); cooling channels, ejector pins, sprue, runner and gate (`moldfitting`).
 
-**Toolbox.** Hardware generators from sizes you enter (`toolboxinsert`, `toolboximport`).
+**Toolbox.** Hardware generators, with standard sizes for screws, nuts, washers, square and rectangular tubes and angles, or from sizes you enter (`toolboxinsert`, `toolboximport`).
 
-**Limits.** 3D needs the kernel worker. Cones, balls and free surfaces cannot be dragged; use the features. No standards tables ship: sizes, profiles and bend data are yours or formula-derived. See manual chapters 6 to 9, 21 and 22.
+**Limits.** 3D needs the kernel worker. Cones, balls and free surfaces cannot be dragged; use the features. Beams, channels, round tubes and sheet gauges have no size table, and bend tables are yours. Mold flow and cooling are not calculated. See manual chapters 6 to 9, 21 and 22.

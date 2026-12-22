@@ -9,7 +9,8 @@ A project is one .fcad file. It holds the drawing, the part feature trees, assem
 ## New, open and save
 
 - **File, New** (Mod+N) or **New from Template...** starts a drawing.
-- **File, Open...** (Mod+O) picks the format by the file's extension. Drawings also open from the Home screen, where you can drop a .fcad, .dxf or .ifc file to open it.
+- **File, Open...** (Mod+O) picks the format by the file's extension. Drawings also open from the Home screen.
+- **Drop files on the window** to open them, one or several at once, of any type Open takes. The original is not touched; Save asks where to put the drawing. Drop an assembly together with its parts. A dropped IFC model is kept as a copy in the data folder. Dropping was tried in the browser, not yet in the desktop window.
 - **File, Save** (Mod+S) and **Save As...** (Shift+Mod+S). Save As chooses the format by the extension you give.
 - **File, Default Save Format** makes DXF or DWG the default, and the DWG or DXF version (2018, 2013, 2010, 2007, 2004 or 2000).
 - If an imported file's units differ from the drawing's, FormCAD asks whether to convert or keep the numbers.
@@ -27,7 +28,7 @@ A project is one .fcad file. It holds the drawing, the part feature trees, assem
 | BIM | IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 (see [[Workspaces-BIM]]) |
 | Output | PDF (with layers and searchable text), PNG, SVG |
 
-**DWG.** FormCAD reads and writes DWG with its own reader and writer, keeping layers, blocks, dimensions, multileaders, tables, solids and the drawing's non-graphical objects. Objects it cannot decode are drawn from their stored picture and go back into the file unchanged when you save in the DWG version it came in. Draw order is not kept in a DWG. For release 1, password-protected or damaged files, or to save DWG through another program, turn on Use a DWG converter in Preferences, Open and Save, DWG files, and either point FormCAD at a converter you installed, or install the DWG tools when they are offered (GNU LibreDWG, downloaded and checked file by file; it saves DWG 2000 only). What a save leaves out is listed in the save notes.
+**DWG.** FormCAD reads and writes DWG with its own reader and writer, keeping layers, blocks, dimensions, multileaders, tables, solids and the drawing's non-graphical objects. Objects it cannot decode are drawn from their stored picture and go back into the file unchanged when you save in the DWG version it came in. A 2000 file does not keep the draw order; from 2004 on it does. For release 1, password-protected or damaged files, or to save DWG through another program, turn on Use a DWG converter in Preferences, Open and Save, DWG files, and either point FormCAD at a converter you installed, or install the DWG tools when they are offered (GNU LibreDWG, downloaded and checked file by file; it saves DWG 2000 only). What a save leaves out is listed in the save notes.
 
 **STEP.** A STEP file with something FormCAD cannot represent opens with a report of what was dropped.
 
