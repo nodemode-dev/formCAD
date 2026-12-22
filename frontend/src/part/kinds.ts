@@ -71,7 +71,7 @@ export const CREATE: CreateEntry[] = [
   { type: 'shell', label: 'Shell', cmd: 'pt-shell', group: 'dressup' },
   { type: 'draft', label: 'Draft', cmd: 'pt-draft', group: 'dressup' },
   { type: 'pattern', label: 'Pattern', cmd: 'pt-pattern', group: 'pattern' },
-  { type: 'pattern_on', label: 'Pattern on Sketch, Curve or Table', cmd: 'pt-pattern-on', group: 'pattern' },
+  { type: 'pattern_on', label: 'Layout Pattern', cmd: 'pt-pattern-on', group: 'pattern' },
   { type: 'mirror', label: 'Mirror', cmd: 'pt-mirror', group: 'pattern' },
   { type: 'wrap', label: 'Wrap', cmd: 'pt-wrap', group: 'shape' },
   { type: 'delete_face', label: 'Delete Face', cmd: 'pt-delete-face', group: 'dressup' },

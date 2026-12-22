@@ -70,7 +70,7 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **Full round.** The circle that touches the three faces is solved in their cross section, and what lies outside it is cut: an extruded cut for a bar, a revolved cut for the rim of a ring. **Face fillet** rounds the edges the two sets of faces share.
 
-**Pattern on sketch, curve, area or table** moves the seed's own solid and cuts or adds all copies at once. Copies are named after their place (`i3`, or the grid cell of a fill), so adding one does not rename the others.
+**Layout pattern** (`pattern_on`: on points of a sketch, a curve, an area or a table) moves the seed's own solid and cuts or adds all copies at once. Copies are named after their place (`i3`, or the grid cell of a fill), so adding one does not rename the others.
 
 **Wrap** bends a flat slab of the sketch around the axis with the kernel's bend, which is exact in length, and turns it into place. **Text** in a sketch is a profile when the sketch holds nothing else; single-line fonts are widened to 14 percent of their height. Text entities stay out of the sketch's constrained objects.
 

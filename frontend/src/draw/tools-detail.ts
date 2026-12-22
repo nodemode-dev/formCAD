@@ -36,7 +36,7 @@ export function cutoutTool(h: ToolHost): Tool {
     title: 'Broken-out section',
     opts,
     finishLabel: 'Cut',
-    hint: () => (!view ? 'Click inside the view, then click the corners of the outline to cut open.' : `Click the next corner (${pts.length} so far), then press Enter or Cut.`),
+    hint: () => (!view ? 'Click the first corner of the outline to cut open, inside a view.' : `Click the next corner (${pts.length} so far), then press Enter or Cut.`),
     enter: () => { view = null; pts = []; },
     leave: () => { view = null; pts = []; },
     move: (p) => { if (pts.length) paint(p); },

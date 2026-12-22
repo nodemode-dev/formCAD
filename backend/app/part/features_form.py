@@ -527,7 +527,7 @@ register(FeatureType("face_fillet", "Face fillet", group="dressup", plan=face_fi
 
 register(FeatureType("full_round", "Full round", group="dressup", plan=full_round_plan, params=[], refs=[RefSlot("centre", "face", label="Middle face"), RefSlot("sides", "face", multi=True, required=False, label="Sides")], roles=("side:*",)))
 
-register(FeatureType("pattern_on", "Pattern on sketch, curve, area or table", group="dressup", plan=pattern_plan, params=[
+register(FeatureType("pattern_on", "Layout pattern", group="dressup", plan=pattern_plan, params=[
     Param("way", "enum", "points", choices=WAYS, label="Places from"),
     Param("op", "enum", "auto", choices=["auto", "fuse", "cut"], label="Operation"),
     Param("count", "int", 4, min=2, max=MAX_PATTERN, label="Count along the curve"),

@@ -40,6 +40,7 @@ const CHOICE_WORDS: Record<string, string> = {
   rolled: 'Rolled',
   heal: 'Delete and heal',
   patch: 'Delete and patch',
+  'way:table': 'Table of places',
   points: 'Points of a sketch',
   fill: 'Fill an outline',
 };
@@ -100,7 +101,7 @@ function choice(p: ParamSchema, change: () => void): FieldView {
   for (const c of p.choices ?? []) {
     const o = document.createElement('option');
     o.value = String(c);
-    o.textContent = t(CHOICE_WORDS[String(c)] ?? pretty(String(c)));
+    o.textContent = t(CHOICE_WORDS[`${p.name}:${c}`] ?? CHOICE_WORDS[String(c)] ?? pretty(String(c)));
     sel.appendChild(o);
   }
   row.appendChild(sel);
