@@ -1,0 +1,36 @@
+.lv-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: var(--z-local-5); contain: strict; }
+.lv-point { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; color: var(--peer); will-change: transform; transition: transform 70ms linear; }
+.lv-point.is-off, .lv-strip.is-off { visibility: hidden; transition: none; }
+.lv-point svg { display: block; flex: none; }
+.lv-name { margin: 12px 0 0 -2px; padding: 1px var(--space-1); border-radius: var(--radius-xs); background: var(--peer); color: var(--peer-ink); font-size: var(--fs-11); font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.lv-bot .lv-name { background: var(--bg-primary); color: var(--peer); box-shadow: inset 0 0 0 1px var(--peer); }
+.lv-box { position: absolute; left: 0; top: 0; border: 1px solid var(--peer); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--peer) 8%, transparent); }
+.lv-box.is-held { border-width: 2px; }
+.lv-box[hidden] { display: none; }
+.lv-strip { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); min-height: 28px; padding: 2px var(--space-2); border: 1px solid var(--border-soft); border-radius: 999px; background: color-mix(in srgb, var(--bg-primary) 88%, transparent); z-index: var(--z-raised); }
+.lv-chip { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--fs-11); white-space: nowrap; }
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex: none; }
+.is-live > .lv-dot { background: var(--ok); }
+.is-away > .lv-dot { background: var(--warn); }
+.is-stopped > .lv-dot { background: var(--danger); }
+.lv-faces { display: inline-flex; gap: 3px; }
+.lv-face { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--peer); color: var(--peer-ink); font: inherit; font-size: 10px; font-weight: 700; flex: none; }
+button.lv-face { cursor: pointer; }
+.lv-face.is-followed { box-shadow: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--peer); }
+.lv-face:focus-visible, .lv-person:focus-visible, .lv-mini:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.lv-now { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; font-size: var(--fs-12); color: var(--text-primary); }
+.lv-people { display: flex; flex-direction: column; }
+.lv-person { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; font-size: var(--fs-12); text-align: left; cursor: pointer; }
+.lv-person:hover { background: var(--bg-hover); }
+.lv-person.is-followed { background: var(--accent-soft); }
+.lv-person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-person-doing { color: var(--text-muted); font-size: var(--fs-11); }
+.lv-list { display: flex; flex-direction: column; min-height: 30px; max-height: 220px; overflow-y: auto; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-primary); }
+.lv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); min-height: 28px; padding: 3px var(--space-2); font-size: var(--fs-12); }
+.lv-row + .lv-row { border-top: 1px solid var(--border-soft); }
+.lv-row.is-selected { background: var(--accent-soft); }
+.lv-row-main { flex: 1 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.lv-row-sub { flex: 1 1 100%; order: 3; color: var(--text-muted); font-size: var(--fs-11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-mini { height: 22px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-secondary, var(--text-primary)); font: inherit; font-size: var(--fs-11); cursor: pointer; }
+.lv-mini:hover { background: var(--bg-hover); color: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) { .lv-point { transition: none; } }

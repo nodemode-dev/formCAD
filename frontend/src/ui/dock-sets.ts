@@ -13,7 +13,7 @@ export const DOCK_SETS: Readonly<Record<string, readonly string[]>> = {
   render: ['render', 'an1-board'],
   electronics: ['ecsch', 'ecpcb', 'ecout'],
   bim: ['bimbuild', 'bimtree', 'bimprops'],
-  'bim:coordinate': ['bimmodels', 'bimtree', 'bimprops', 'bimissues', 'bimcoord', 'bimteam'],
+  'bim:coordinate': ['bimmodels', 'bimtree', 'bimprops', 'bimissues', 'bimcoord', 'team'],
   'bim:model': ['bimbuild', 'bimtree', 'bimprops'],
   'bim:sheets': ['bimsheets', 'bimtree'],
   'bim:data': ['bimdata', 'bimprops', 'bimtree'],
@@ -30,7 +30,7 @@ export const DOCK_HEIGHTS: Readonly<Record<string, number>> = { cam: 360, sim: 3
 
 const GENERAL = 'General';
 const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  [GENERAL, ['properties', 'layers', 'doc-info', 'sysvars', 'quickcalc', 'knowledge', 'assistant', 'toolbox', 'vault']],
+  [GENERAL, ['properties', 'layers', 'doc-info', 'sysvars', 'quickcalc', 'knowledge', 'assistant', 'toolbox', 'vault', 'team']],
   ['Drawing', ['drawviews', 'viewprops']],
   ['Part', ['features', 'configurations', 'refgeo', 'sm-cutlist', 'weld', 'plastic', 'mold', 'pmi', 'inspect', 'check', 'cost']],
   ['Assembly', ['asm-tree', 'asm-mates', 'joints', 'motion', 'asm-explode', 'asm-check', 'asm-bom', 'harness', 'pipes', 'schem']],
@@ -40,7 +40,7 @@ const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['Simulate', ['sim', 'simresult', 'simcalc', 'gen']],
   ['Render', ['render', 'an1-board']],
   ['Electronics', ['ecsch', 'ecpcb', 'ecout']],
-  ['BIM', ['bimbuild', 'bimtree', 'bimprops', 'bimmodels', 'bimissues', 'bimcoord', 'bimteam', 'bimsheets', 'bimdata', 'bimreview', 'bimtakeoff', 'bimsteel', 'bimsite', 'bimconcept', 'bimsystems', 'bimperform']],
+  ['BIM', ['bimbuild', 'bimtree', 'bimprops', 'bimmodels', 'bimissues', 'bimcoord', 'bimsheets', 'bimdata', 'bimreview', 'bimtakeoff', 'bimsteel', 'bimsite', 'bimconcept', 'bimsystems', 'bimperform']],
 ];
 
 export const dockSet = (space: string): readonly string[] => DOCK_SETS[space] ?? DOCK_SETS[space.split(':')[0]] ?? PLAIN;

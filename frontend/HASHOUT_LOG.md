@@ -18,6 +18,17 @@ The standards panel reads by GET when a drawing comes to the front, because a co
 The commands SHEETSET, STANDARDS, PDFIMPORT, PDFATTACH and IMAGEATTACH typed in the window open the panel, the dialog or the file dialog. Attaching asks for the file and then hands it to the command, which goes on asking for page and point as before.
 
 Snapping to a PDF: `linesNear` fetches the lines of a page once (kept for 12 pages) into a tree and gives the snap search small stand-in items around the cursor, each its own item, so crossings between two of them count. The first look at a page starts the fetch and finds nothing yet.
+## People in the drawing · v0.75.0 (live/store.ts, overlay.ts, send.ts, panel.ts, register.ts, styles/live.css, styles/tokens.css, io/events.ts, ui/icons.ts, ui/dock-sets.ts, part/register.ts, p16/register.ts)
+
+The Team panel is for every document now and replaces the BIM one. Pointers, selections and names sit on one layer above the drawing and the 3D view and move by transform only, so nobody else's pointer makes the canvas draw. Nodes are made once for each person and hidden, not removed. The strip with the state and the faces is out of the flow, so people coming and going move nothing.
+
+Nothing is sent and no frame is asked for while nobody else is there (`live.company`). With company the page sends its pointer, view and what it edits at most 15 times a second and only when something changed; the engine adds the selection and the running command. Following a view sets the canvas or the 3D camera from the other person's; the first own click or wheel turn ends it.
+
+## The browser edition starts without a network · v0.75.0 (web/host.ts, engine-worker.ts, sw.js, vite.web.config.ts)
+
+The build writes `sw.js` with the list of every file and its hash; the list's hash is the cache's name. The service worker is registered after the engine is ready, so the first start does not compete with it. A new version copies unchanged files from the old cache, checks what it loads against the hash, and waits; the page offers it, saves, and reloads only when the user says so. Old caches go when the new one takes over.
+
+A Web Lock makes sure one tab owns the storage: IndexedDB would keep whichever tab wrote last. A second tab says so and starts by itself when the first closes. After a start the drawings autosaved in the last visit are opened again without a question, because closing a tab is not a decision to lose them.
 
 ## The refused tab waits its turn · v0.70.0 (io/window-key.ts, ui/file-dialogs.ts, ui/output/dwg-prefs.ts)
 

@@ -379,6 +379,7 @@ export const ICONS: Record<string, string> = {
   pipe: s('<path d="M4 6h8a4 4 0 0 1 4 4v8"/><path d="M4 9.500h7a1.500 1.500 0 0 1 1.500 1.500v7"/><path d="M14 18h4"/>'),
   schematic: s('<path d="M3 12h4l1.500-4 3 8 3-8L16 12h5"/><path d="M12 4v2M12 18v2"/>'),
   bim: s('<path d="M4 20V9l8-5 8 5v11"/><path d="M4 20h16"/><path d="M9 20v-6h6v6"/><path d="M4 12.500h16"/>'),
+  people: s('<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19c.500-3.300 2.900-5 6-5s5.500 1.700 6 5"/><path d="M15.500 5.600a3 3 0 0 1 0 5.800M17.300 14.300c2 .7 3.300 2.300 3.700 4.700"/>'),
   bmWall: s('<path d="M3.500 6h17v12h-17z"/><path d="M3.500 10h17M3.500 14h17M9 6v4M15 6v4M6.500 10v4M12 10v4M17.500 10v4M9 14v4M15 14v4"/>'),
   bmSlab: s('<path d="M3 13l9-5 9 5-9 5z"/><path d="M3 13v2.500l9 5 9-5V13"/>'),
   bmRoof: s('<path d="M3 13l9-7 9 7"/><path d="M6 11v8h12v-8"/>'),

@@ -14,7 +14,6 @@ import { reviewPanel } from './review-panel';
 import { conceptPanel } from './concept-panel';
 import { performPanel } from './perform-panel';
 import { systemsPanel } from './systems-panel';
-import { teamPanel } from './team-panel';
 import { sitePanel } from './site-panel';
 import { steelPanel } from './steel-panel';
 import { takeoffPanel } from './takeoff-panel';
@@ -57,7 +56,6 @@ registerDockPanel(sitePanel());
 registerDockPanel(conceptPanel());
 registerDockPanel(systemsPanel());
 registerDockPanel(performPanel());
-registerDockPanel(teamPanel());
 
 async function addToProject(): Promise<void> {
   if (isB()) { await addModel(); return; }

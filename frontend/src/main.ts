@@ -33,6 +33,7 @@ import './p14b/register';
 import './p15/register';
 import './p16/register';
 import './sheetset/register';
+import './live/register';
 import './an1/register';
 import './render/register';
 import './agent-dock';

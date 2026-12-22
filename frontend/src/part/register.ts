@@ -20,6 +20,7 @@ import { messageOf, partStore } from './store';
 import { featureTreePanel } from './tree-panel';
 
 let editor: FeatureEditor | null = null;
+export const editingFeature = (): string | null => editor?.editing ?? null;
 let sketches: SketchEntry | null = null;
 let table: DesignTableDialog | null = null;
 let materials: MaterialDialog | null = null;
