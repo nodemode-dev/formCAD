@@ -2,6 +2,41 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.72.0 · 2026-12-22
+
+Tools have names, the window follows the document you are in, and two guided sessions teach the basics on real work.
+
+Added
+
+- Tools have names. Every workspace shows its tools above the drawing in named groups, and the name of a group opens everything else in it. If you have used FormCAD before, you keep the icons down the side; Window, Tool Names or Preferences, Workspace switches between the two.
+- Two guided first sessions on Home: draw and dimension a small plan, and make a bracket. Each step watches your document and goes on when you have done it. You can skip a step or leave at any time.
+- Six ways to orbit, pan and zoom the 3D view with the mouse, the direction of the wheel, and zoom towards the cursor or the middle, under Preferences, 3D Navigation. The wheel settings also apply to drawings.
+- A 3D mouse can be connected where the window offers a device interface, with speeds for pan, zoom and orbit and a setting to follow only the strongest axis. It is off until you connect it.
+- With the 3D view focused, the arrow keys orbit, Shift with an arrow key pans, and plus and minus zoom.
+
+Improved
+
+- The workspace follows the document: a part opens in Part, an assembly in Assembly, a building in BIM, a layout in Drawing. The lock beside the workspace name keeps one workspace for everything, and a workspace you choose by hand is remembered for that document.
+- The side panels fit the workspace, and an empty building opens on Model with its tools in reach.
+- The 3D view is remembered per document, so a plain drawing no longer comes up in 3D because another tab was.
+- Panning a drawing of 100,000 lines is smooth, and models with many bodies turn several times faster. Moving the mouse over the 3D view no longer redraws it.
+- Fillet, Chamfer, Shell and the like take the edges or faces you already selected.
+- Export proposes STEP for parts, assemblies, surfaces and forms.
+- Every button and field has a name for screen readers and shows when it has the keyboard focus.
+
+Fixed
+
+- The status bar was cut off at the right on windows narrower than about 1,700 pixels.
+- Home View did not turn back to the home direction.
+- The hint in an empty 3D view was hidden behind the grid.
+- Dropdowns were two stops for the Tab key, one of them invisible.
+- 3D Mouse in the Tools menu did nothing.
+- Load Application failed when a command was still running.
+
+Known issues
+
+- The 3D mouse is untested with real hardware. The macOS and Linux desktop windows offer no WebHID, so there it works only as a gamepad.
+
 ## 0.71.0 · 2026-12-22
 
 Large drawings and parts with many features respond several times faster.
