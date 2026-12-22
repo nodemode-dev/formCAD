@@ -56,8 +56,9 @@ def log_path(data: Path) -> Path:
 
 
 def start_logging(data: Path) -> Path:
-    stop_logging()
     path = log_path(data)
+    reopened = any(h.get_name() == "formcad-file" and h.baseFilename == os.path.abspath(path) for h in logging.getLogger("formcad").handlers)
+    stop_logging()
     try:
         size = int(os.environ.get("FORMCAD_LOG_BYTES", "") or LOG_BYTES)
     except ValueError:
@@ -71,7 +72,8 @@ def start_logging(data: Path) -> Path:
         log.addHandler(handler)
         if name == "formcad" or log.level == logging.NOTSET or log.level > level:
             log.setLevel(level)
-    logging.getLogger("formcad").info("engine started, pid %s, data folder %s", os.getpid(), data)
+    if not reopened:
+        logging.getLogger("formcad").info("engine started, pid %s, data folder %s", os.getpid(), data)
     return path
 
 

@@ -7,6 +7,8 @@ import { events } from './io/events';
 import { terminalApi, termSocket } from './io/terminal-api';
 import { activityTab } from './ui/auto/agent-activity';
 import { commands } from './ui/commands';
+import { DOCK_KEY, setDockTourSeen } from './dock-tour';
+import { anyDialogOpen } from './ui/dialogs';
 import { isMac } from './ui/dom';
 import { t } from './ui/i18n';
 
@@ -78,12 +80,18 @@ export function formcadAgentDock(): DockAdapter<Extra> {
     words: { app: 'FormCAD', noun: 'drawing', lead: LEAD, example: 'draw a 40 by 20 rectangle at the origin', start: './formCAD' },
     placement: {
       mode: 'own',
-      storage: { key: 'formCAD.agentDock' },
+      storage: { key: DOCK_KEY },
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
+    firstRun: () => {
+      if (anyDialogOpen()) return false;
+      setDockTourSeen(true);
+      return true;
+    },
     strings: {
       grok: 'Grok Build',
+      tourClose: 'Skip',
       tourInstalledBody: `Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. ${PROGRAMS} each get a button of their own here when they are on this computer, and More agents installs any that are missing.`,
       tourReadyBody: `Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. ${PROGRAMS} each get a button of their own here when they are on this computer, and More agents installs any that are missing.`,
     },
@@ -143,6 +151,16 @@ onShellMounted(({ hosts }) => {
       description: 'Show or hide the agent dock: a terminal, Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama with FormCAD connected. Tabs keep running while it is hidden.',
       checked: () => dock.isOpen(),
       run: () => { dock.toggle(); },
+    },
+    {
+      id: 'agent-dock-tour',
+      label: 'Show agent dock tour again',
+      icon: 'agent',
+      group: 'Window',
+      run: () => {
+        setDockTourSeen(dock.isOpen());
+        if (dock.isOpen()) void dock.guide();
+      },
     },
     {
       id: 'agent-dock-terminal',

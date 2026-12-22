@@ -375,7 +375,8 @@ export class SettingsDialog extends Dialog {
     add('Agents',
       grp('Permissions', ...agentRows((fn) => this.syncs.push(fn))),
       grp('Outside agents', address.el, tokenFile.el, nt('An outside agent connects to the address above and sends the token from the file in the X-FormCAD-Token header. The token changes every time the engine starts.'), nt('The control port, when it is switched on with a control-port option, is trusted completely: anything that can read its token file on this computer acts as you, with no limits on files or settings. Leave it off unless a program you wrote needs it.')),
-      grp('Connect Claude Code', ...mcpRows((fn) => this.syncs.push(fn))));
+      grp('Connect Claude Code', ...mcpRows((fn) => this.syncs.push(fn))),
+      this.dockTourGroup(grp));
 
     add('Assistant', grp('Language model provider', ...providerRows()));
 
@@ -411,8 +412,15 @@ export class SettingsDialog extends Dialog {
     new ResizeObserver(() => this.queueWire()).observe(frame);
     window.addEventListener('resize', () => this.queueWire());
     this.button('Done', 'primary', () => this.close());
+    this.nav.addEventListener('keydown', (e) => this.railKey(e));
+    this.scrim.addEventListener('keydown', (e) => this.keepInside(e));
+    this.onClose = () => this.openers(false);
 
     this.grid.innerHTML = themeSwatchesHtml();
+    const more = q(this.grid, '.nm-theme-more');
+    const paintMore = (): void => setText(more, t('More looks'));
+    paintMore();
+    onLanguage(paintMore);
     this.grid.addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-theme-id]')?.dataset.themeId;
       if (!id) return;
@@ -438,6 +446,7 @@ export class SettingsDialog extends Dialog {
       void sysvars.load();
       void api.kernelStatus().then((s) => { this.kernel = s; this.queueSync(); }, () => undefined);
       this.open();
+      this.openers(true);
     }
     if (section && this.sections.has(section)) {
       this.showSection(section);
@@ -446,12 +455,58 @@ export class SettingsDialog extends Dialog {
     this.queueWire();
   }
 
+  private openers(on: boolean): void {
+    for (const b of Array.from(document.querySelectorAll<HTMLElement>('[data-prefs-open]'))) b.setAttribute('aria-expanded', String(on));
+  }
+
+  private railKey(e: KeyboardEvent): void {
+    const names = Array.from(this.sections.keys()), at = names.indexOf(this.current);
+    const to = e.key === 'ArrowDown' ? at + 1 : e.key === 'ArrowUp' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? names.length - 1 : -2;
+    if (to === -2 || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const name = names[(to + names.length) % names.length];
+    this.showSection(name, 'smooth');
+    this.nav.querySelector<HTMLElement>('.cv-prefs-railtab.is-active')?.focus({ preventScroll: true });
+  }
+
+  private keepInside(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === ',') { e.preventDefault(); this.close(); return; }
+    if (e.key !== 'Tab') return;
+    const stops = Array.from(this.shell.frame.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]'))
+      .filter((n) => n.tabIndex >= 0 && !(n as HTMLButtonElement).disabled && n.offsetParent !== null);
+    if (!stops.length) return;
+    const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge && document.activeElement !== this.shell.frame) return;
+    e.preventDefault();
+    (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+  }
+
   private titleBarGroup(grp: (label: string, ...content: HTMLElement[]) => HTMLElement, nt: (text: string) => HTMLElement): HTMLElement {
     const row = toggleRow('Use the desktop\'s titlebar', (on) => { if (on !== usesDesktopTitleBar()) this.deps.commands.run('desktop-title-bar'); });
     this.syncs.push(() => row.set(usesDesktopTitleBar()));
     const group = grp('Window', row.el, nt('FormCAD draws its own titlebar with the menus in it. With this on, the desktop draws the titlebar and the menus sit in a row under it.'));
     setHidden(group, !onLinuxShell());
     return group;
+  }
+
+  private dockTourGroup(grp: (label: string, ...content: HTMLElement[]) => HTMLElement): HTMLElement {
+    const { commands } = this.deps;
+    const note = el('<p class="cv-note cv-prefs-reserve" role="status"></p>');
+    const row = buttonRow('Agent dock tour', 'Show agent dock tour again', () => {
+      const open = !!commands.get('agent-dock')?.checked?.();
+      if (open) this.close();
+      commands.run('agent-dock-tour');
+      if (!open) setText(note, t('The tour starts the next time you open the agent dock.'));
+    }, 'ghost');
+    const paint = (): void => {
+      setText(q(row.el, 'span'), t('Agent dock tour'));
+      setText(row.button, t('Show agent dock tour again'));
+      setText(note, '');
+    };
+    paint();
+    onLanguage(paint);
+    this.syncs.push(() => { if (!this.isOpen) setText(note, ''); });
+    return grp('Agent Dock', row.el, note);
   }
 
   private change(patch: Partial<Prefs>): void {
@@ -510,7 +565,7 @@ export class SettingsDialog extends Dialog {
   }
 
   private pairSelect(label: string, light: boolean, key: 'themeLight' | 'themeDark'): HTMLElement {
-    const options = Object.entries(THEMES).filter(([id, th]) => (!th.retired || id === this.prefs[key]) && !!th.light === light).map(([id, th]) => [id, th.label] as const);
+    const options = Object.entries(THEMES).filter(([, th]) => !!th.light === light).map(([id, th]) => [id, th.label] as const);
     const row = selectRow(label, options, (v) => {
       this.change({ [key]: v } as Partial<Prefs>);
       if (this.prefs.themeMode === 'fixed' && !!THEMES[readChoice().theme]?.light === light) setTheme(v);
@@ -704,6 +759,7 @@ export class SettingsDialog extends Dialog {
     } catch {
       return;
     }
+    await new Promise((done) => setTimeout(done, 400));
     location.reload();
   }
 
@@ -730,9 +786,9 @@ export class SettingsDialog extends Dialog {
       setClass(b, 'is-active', active);
       const border = active ? c.accentColor : THEMES[id]?.vars['--border-color'] ?? '';
       if (b.dataset.border !== border) { b.dataset.border = border; b.style.borderColor = border; }
-      const title = THEMES[id]?.label ?? id;
-      if (b.title !== title) b.title = title;
+      if (b.getAttribute('aria-pressed') !== String(active)) b.setAttribute('aria-pressed', String(active));
     }
+    setText(q(this.grid, '.nm-theme-name'), THEMES[c.theme]?.label ?? '');
     patchList(this.toolList, toolList(), {
       key: (tool) => tool.id,
       create: (tool) => {
@@ -761,6 +817,7 @@ export class SettingsDialog extends Dialog {
       const on = tab.dataset.section === name;
       setClass(tab, 'is-active', on);
       tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
     }
     this.queueWire();
   }

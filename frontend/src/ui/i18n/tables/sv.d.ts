@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Lägg till utskriftsserver",
   2459: "Utskriftsservern har lagts till",
   2460: "Skickar plotten till skrivaren",
+  2461: "Rundtur i agentdockan",
+  2462: "Visa rundturen i agentdockan igen",
+  2463: "Rundturen startar nästa gång du öppnar agentdockan.",
+  2464: "Fler utseenden",
+  2465: "Hoppa över",
+  2466: "Namnlisten kunde inte ändras.",
 };
 export default T;

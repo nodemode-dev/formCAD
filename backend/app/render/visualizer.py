@@ -39,7 +39,7 @@ def settings() -> dict:
         s = {}
     s = {k: s.get(k, "") for k in ("url", "model", "format", "size")}
     s["format"] = s["format"] or "images-edit"
-    s["has_key"] = bool(s["url"] and secrets.get(_secret(s["url"])))
+    s["has_key"] = bool(s["url"] and secrets.summary(_secret(s["url"]))[0])
     return s
 
 

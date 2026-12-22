@@ -7,9 +7,9 @@ description: Registers the FormCAD MCP server, chooses headless or live mode, an
 
 ## Register
 
-- Checkout: `claude mcp add formcad -- /path/to/formCAD/backend/venv/bin/python /path/to/formCAD/backend/formcad_engine.py mcp` (or `./formCAD mcp`).
-- Installed app: `claude mcp add formcad -- "[install-dir]/formcad-engine" mcp`.
-- `.mcp.json`: `{"mcpServers": {"formcad": {"command": "[install-dir]/formcad-engine", "args": ["mcp"]}}}` with an absolute path; Claude Desktop uses the same block in its config and needs a restart.
+- Checkout: `claude mcp add formcad -- /path/to/formCAD/backend/venv/bin/python /path/to/formCAD/backend/formcad_engine.py run mcp` (or `./formCAD run mcp`). `run mcp --check` prints one JSON line with the version and the number of tools. The shorter `mcp` and `--mcp` do the same as `run mcp`.
+- Installed app: `claude mcp add formcad -- "[install-dir]/formcad-engine" run mcp`.
+- `.mcp.json`: `{"mcpServers": {"formcad": {"command": "[install-dir]/formcad-engine", "args": ["run", "mcp"]}}}` with an absolute path; Claude Desktop uses the same block in its config and needs a restart.
 - `GET /api/automation/status` on a running engine returns these strings filled in.
 
 Modes: headless (default, in-process drawings, no window); `--connect auto` or `--connect HOST:PORT` bridges to the running app so edits appear in the window (loopback only; reads `engine.port` and `session.token` from the data folder, or `FORMCAD_URL` and `FORMCAD_TOKEN`); the server lists the core tools by default (the fixed `formcad_*` tools plus the curated drafting `cmd_*` tools) and every other command stays reachable through `formcad_execute`; `--tools all` lists one tool per command, which is hundreds of schemas, so ask for it only when a client needs them listed. `--settings-dir DIR` picks a data folder (empty means throwaway). HTTP `POST /mcp` also exists behind the token guard. The session token reaches `/mcp` and nothing else: every `/api` route but `/api/health` answers only the FormCAD window, which holds its own window key, so drive the app through the tools, never through the REST routes.

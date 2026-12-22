@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Yazdırma Sunucusu Ekle",
   2459: "Yazdırma sunucusu eklendi",
   2460: "Çizim yazıcıya gönderiliyor",
+  2461: "Ajan doku turu",
+  2462: "Ajan doku turunu yeniden göster",
+  2463: "Tur, ajan dokunu bir sonraki açışınızda başlar.",
+  2464: "Diğer görünümler",
+  2465: "Atla",
+  2466: "Başlık çubuğu değiştirilemedi.",
 };
 export default T;

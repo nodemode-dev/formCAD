@@ -3,7 +3,7 @@ import { anyDialogOpen } from './dialogs';
 import { interceptCommand } from './dialogs/intercept';
 import { el, patchList, q, setClass, setHidden, setText, store, stored } from './dom';
 import { icon } from './icons';
-import { barFloor, flagMore, menuCap, moreHint } from './menu';
+import { barFloor, flagMore, menuCap, menuKeys, moreHint, placeAt } from './menu';
 import { sysvars } from './sysvar-store';
 import { toast } from './toast';
 
@@ -143,6 +143,11 @@ export class CommandLine {
     this.menuList.addEventListener('scroll', () => flagMore(this.menu, this.menuList), { passive: true });
     const overlay = document.getElementById('overlay-root') ?? document.body;
     overlay.append(this.pop, this.ac, this.menu);
+    menuKeys({
+      isOpen: () => !this.menu.hidden,
+      rows: () => Array.from(this.menuList.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')).filter((b) => b.offsetParent !== null),
+      close: () => { this.closeMenu(); this.input.focus({ preventScroll: true }); },
+    });
 
     this.input.addEventListener('keydown', (e) => this.onKey(e));
     this.input.addEventListener('input', () => { this.recallAt = -1; this.refreshSuggestions(); });
@@ -584,9 +589,7 @@ export class CommandLine {
     const floor = barFloor();
     this.menu.style.maxHeight = `${menuCap(floor)}px`;
     this.menuList.scrollTop = 0;
-    const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
-    this.menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - w - 4))}px`;
-    this.menu.style.top = `${Math.max(floor, Math.min(y, window.innerHeight - h - 4))}px`;
+    placeAt(this.menu, x, y, floor);
     flagMore(this.menu, this.menuList, true);
   }
 

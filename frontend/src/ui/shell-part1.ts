@@ -1,6 +1,6 @@
 import { onCapabilities, onShellMounted, type AppContext } from '../app';
 import { api, ApiError, type Capabilities, type CommandLineState } from '../io/api';
-import { CaptionButtons, DESKTOP_TITLE_BAR_KEY, onLinuxShell, usesDesktopTitleBar } from './caption-buttons';
+import { CaptionButtons, movesOldTitleBarChoice, onLinuxShell, setDesktopTitleBar, usesDesktopTitleBar } from './caption-buttons';
 import { commands, type Command } from './commands';
 import { docStore } from './doc-store';
 import { interceptCommand } from './dialogs/intercept';
@@ -130,7 +130,7 @@ function registerCommands(): void {
     { id: 'about', label: 'About FormCAD', icon: 'info', group: 'Help', run: () => showAbout(caps?.version ?? null) },
     { id: 'jobs', label: 'Jobs', icon: 'viewList', group: 'Window', checked: () => !!status?.jobsOpen, run: () => status?.toggleJobs() },
     { id: 'install-kernel', label: 'Install Kernel...', icon: 'kernel', group: 'Model', enabled: () => !!caps && !caps.kernel.available, run: () => status?.installKernel() },
-    { id: 'desktop-title-bar', label: 'Use the Desktop\'s Titlebar', group: 'View', enabled: onLinuxShell, checked: usesDesktopTitleBar, run: () => { store(DESKTOP_TITLE_BAR_KEY, usesDesktopTitleBar() ? '0' : '1'); captions?.sync(); } },
+    { id: 'desktop-title-bar', label: 'Use the Desktop\'s Titlebar', group: 'View', enabled: onLinuxShell, checked: usesDesktopTitleBar, run: () => { void setDesktopTitleBar(!usesDesktopTitleBar()).then(() => captions?.sync()).catch(() => toast('The titlebar could not be changed.', 'error')); } },
     { id: 'theme-system', label: 'Use System Setting', group: 'View', checked: () => loadPrefs().themeMode === 'system', run: () => { updatePrefs({ themeMode: 'system' }); const p = loadPrefs(); setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? p.themeDark : p.themeLight); } },
     { id: 'theme-light', label: 'Light', group: 'View', checked: () => loadPrefs().themeMode === 'fixed' && !!THEMES[readChoice().theme]?.light, run: () => { const p = updatePrefs({ themeMode: 'fixed' }); setTheme(p.themeLight); } },
     { id: 'theme-dark', label: 'Dark', group: 'View', checked: () => loadPrefs().themeMode === 'fixed' && !THEMES[readChoice().theme]?.light, run: () => { const p = updatePrefs({ themeMode: 'fixed' }); setTheme(p.themeDark); } },
@@ -208,6 +208,7 @@ function mount(ctx: AppContext): void {
   hosts.root.dataset.workspace = tools.currentId();
   setClass(hosts.root, 'is-workspace-locked', stored(WORKSPACE_LOCK_KEY) === '1');
   captions = new CaptionButtons(hosts.titlebar, () => !usesDesktopTitleBar());
+  if (movesOldTitleBarChoice()) void setDesktopTitleBar(true).then(() => captions?.sync()).catch(() => undefined);
 
   const tabMenu = new PopupMenu(commands, null, true);
   tabMenu.setItems(['new', 'open', '-', 'save', 'save-as', 'save-all', '-', 'close', 'close-others', '-', 'copy-path']);

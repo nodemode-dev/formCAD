@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Lisää tulostuspalvelin",
   2459: "Lisättiin tulostuspalvelin",
   2460: "Piirrosta lähetetään tulostimelle",
+  2461: "Agenttitelakan esittely",
+  2462: "Näytä agenttitelakan esittely uudelleen",
+  2463: "Esittely alkaa, kun seuraavan kerran avaat agenttitelakan.",
+  2464: "Lisää ulkoasuja",
+  2465: "Ohita",
+  2466: "Otsikkopalkkia ei voitu vaihtaa.",
 };
 export default T;

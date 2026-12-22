@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The window gives up on a silent engine and says why · v0.69.0 (src/engine_start.rs, src/main.rs)
+
+The shell waited for ever for the engine's address, so an engine held by antivirus or stuck in its start left only the splash. FormWav's pattern: 90 seconds for the address, 10 more for the window key and the session token (stdout and stderr are separate pipes, so the address can arrive first), and one second after the engine ends for its last output. Every failure ends in one dialog with the cause, the engine's last 12 lines (never a key or a token line), or the lines its log got since this start, and the log's path. The dialog runs off the main thread and the splash is hidden first. `data_folder()` now answers on all three platforms, since the log's path needs it; Windows skips `canonicalize`, which would print a `\\?\` path. A main window that cannot be built also ends in the dialog; it used to leave the app running with no window.
+
+## The window's frame and its settings are the shell's · v0.69.0 (src/titlebar.rs, src/window_store.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`titlebar.rs` is FormVis's idea with one state more. Windows and Linux windows are built without the system frame and macOS keeps its own; on Linux `titlebar.json` in the config folder says whether the person wants the desktop's frame, read before the window exists, so no frame comes and goes. The page is told through `window.__FORMCAD_TITLEBAR` (`own`, `desktop`, or `unset` when no file was ever written, which lets the page hand over the older choice). `start-resize-dragging` is in the capability for the page's resize edges.
+
+`window_store.rs` is FormPath's module. The engine takes a free port at every start and web storage belongs to an address with its port, so themes, panel sizes, preferences and the dock tour's flag started empty each time. An initialization script puts the saved entries back before any page script and sends changes to `window-store.json` in the config folder (at most 8 MB, 250 ms after the last change). It holds no key or token: those are in the engine's key store.
+
 ## A relaunch reaches a working window · v0.63.1 (src/main.rs)
 
 Issue #44. The single-instance callback used to only open paths and show the main window, so a relaunch handed to an instance that had lost its main window (and was not starting, no splash) showed nothing. That instance now opens the exit gate, ends its engine and restarts itself. When the engine exits because another engine holds the data folder, the shell reads the engine's "FormCAD is already running on ..." line and shows it, with what to do, in place of the generic failed-to-start message.

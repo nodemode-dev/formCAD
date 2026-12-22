@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Přidat tiskový server",
   2459: "Přidán tiskový server",
   2460: "Odesílání výkresu do tiskárny",
+  2461: "Prohlídka doku agentů",
+  2462: "Znovu zobrazit prohlídku doku agentů",
+  2463: "Prohlídka se spustí, až příště otevřete dok agentů.",
+  2464: "Další vzhledy",
+  2465: "Přeskočit",
+  2466: "Titulkovou lištu se nepodařilo změnit.",
 };
 export default T;

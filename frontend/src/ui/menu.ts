@@ -23,6 +23,36 @@ export function flagMore(panel: HTMLElement, list: HTMLElement, instant = false)
   if (instant) { void getComputedStyle(panel.lastElementChild ?? panel).opacity; setClass(panel, 'no-fade', false); }
 }
 
+export function placeAt(panel: HTMLElement, x: number, y: number, floor: number): void {
+  const { width: w, height: h } = panel.getBoundingClientRect();
+  const left = Math.max(MENU_PAD, Math.min(x + w <= window.innerWidth - MENU_PAD ? x : x - w, window.innerWidth - w - MENU_PAD));
+  const top = Math.max(floor, Math.min(y + h <= window.innerHeight - MENU_PAD ? y : y - h, window.innerHeight - h - MENU_PAD));
+  panel.style.left = `${Math.round(left)}px`;
+  panel.style.top = `${Math.round(top)}px`;
+}
+
+export interface MenuKeys { isOpen: () => boolean; rows: () => HTMLButtonElement[]; close: () => void; into?: (row: HTMLButtonElement) => boolean; out?: () => boolean }
+
+export function menuKeys(m: MenuKeys): void {
+  document.addEventListener('keydown', (e) => {
+    if (!m.isOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
+    const rows = m.rows(), at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (i: number): void => rows[(i + rows.length) % rows.length]?.focus();
+    if (e.key === 'Escape') { if (!m.out?.()) m.close(); }
+    else if (e.key === 'Tab') m.close();
+    else if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(-1);
+    else if (e.key === 'ArrowLeft') m.out?.();
+    else if (e.key === 'ArrowRight') { if (at >= 0) m.into?.(rows[at]); }
+    else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) { if (!m.into?.(rows[at])) rows[at].click(); }
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+}
+
 export function trimSeparators(items: MenuItem[]): MenuItem[] {
   const out: MenuItem[] = [];
   for (const i of items) {
@@ -47,6 +77,7 @@ export class PopupMenu {
   private openSub: PopupMenu | null = null;
   private subTop = 0;
   private floor: number | null = null;
+  private back: HTMLElement | null = null;
   onClose: (() => void) | null = null;
 
   constructor(private readonly commands: Commands, private readonly parent: PopupMenu | null = null, standalone = false) {
@@ -56,7 +87,15 @@ export class PopupMenu {
     document.getElementById('overlay-root')?.appendChild(this.panel);
     this.panel.addEventListener('contextmenu', (e) => e.preventDefault());
     this.list.addEventListener('scroll', () => { if (this.list.scrollTop !== this.subTop) this.closeSub(); this.showMore(); }, { passive: true });
-    if (standalone) document.addEventListener('pointerdown', (e) => { if (this.isOpen && !this.contains(e.target as Node)) this.close(); }, true);
+    if (!standalone) return;
+    document.addEventListener('pointerdown', (e) => { if (this.isOpen && !this.contains(e.target as Node)) this.close(); }, true);
+    menuKeys({
+      isOpen: () => this.isOpen,
+      rows: () => this.deepest().items(),
+      close: () => this.close(),
+      into: (row) => { const sub = this.deepest().openSubAt(row); sub?.items()[0]?.focus(); return !!sub; },
+      out: () => this.deepest().leave(),
+    });
   }
 
   get isOpen(): boolean { return !this.panel.hidden; }
@@ -148,18 +187,15 @@ export class PopupMenu {
   }
 
   openAt(x: number, y: number): void {
+    const from = document.activeElement;
+    if (from instanceof HTMLElement && !from.closest('.cv-menu')) this.back = from;
     this.floor = barFloor();
     this.refresh();
     this.panel.style.visibility = 'hidden';
     this.panel.hidden = false;
     this.panel.style.maxHeight = `${menuCap(this.floor)}px`;
     this.list.scrollTop = 0;
-    const { width: w, height: h } = this.panel.getBoundingClientRect();
-    const fitsRight = x + w <= window.innerWidth - 4, fitsBelow = y + h <= window.innerHeight - 4;
-    const left = Math.max(4, Math.min(fitsRight ? x : x - w, window.innerWidth - w - 4));
-    const top = Math.max(this.floor, Math.min(fitsBelow ? y : y - h, window.innerHeight - h - 4));
-    this.panel.style.left = `${Math.round(left)}px`;
-    this.panel.style.top = `${Math.round(top)}px`;
+    placeAt(this.panel, x, y, this.floor);
     this.showMore(true);
     this.panel.style.visibility = '';
   }
@@ -223,7 +259,10 @@ export class PopupMenu {
   close(): void {
     this.closeSub();
     if (this.panel.hidden) return;
+    const inside = this.panel.contains(document.activeElement), back = this.back;
+    this.back = null;
     this.panel.hidden = true;
+    if (inside && back?.isConnected) back.focus();
     this.onClose?.();
   }
 }

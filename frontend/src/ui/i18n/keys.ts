@@ -2460,4 +2460,10 @@ export const KEYS: readonly string[] = [
   "Add Print Server",
   "Added the print server",
   "Sending the plot to the printer",
+  "Agent dock tour",
+  "Show agent dock tour again",
+  "The tour starts the next time you open the agent dock.",
+  "More looks",
+  "Skip",
+  "The titlebar could not be changed.",
 ];

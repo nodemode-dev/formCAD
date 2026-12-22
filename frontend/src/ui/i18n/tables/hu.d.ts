@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Nyomtatószerver hozzáadása",
   2459: "Hozzáadva a nyomtatószerver",
   2460: "A rajz küldése a nyomtatóra",
+  2461: "Az ügynök dokk bemutatója",
+  2462: "Az ügynök dokk bemutatójának ismételt megjelenítése",
+  2463: "A bemutató az ügynök dokk következő megnyitásakor indul.",
+  2464: "További megjelenések",
+  2465: "Kihagyás",
+  2466: "A címsort nem sikerült módosítani.",
 };
 export default T;

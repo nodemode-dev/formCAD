@@ -887,5 +887,11 @@ const T: Record<number, string> = {
   2458: "Tambahkan Server Cetak",
   2459: "Server cetak ditambahkan",
   2460: "Mengirim plot ke printer",
+  2461: "Tur dock agen",
+  2462: "Tampilkan lagi tur dock agen",
+  2463: "Tur dimulai saat Anda membuka dock agen berikutnya.",
+  2464: "Tampilan lainnya",
+  2465: "Lewati",
+  2466: "Bilah judul tidak dapat diubah.",
 };
 export default T;

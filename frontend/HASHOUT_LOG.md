@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Home's side panel edge takes the keyboard · v0.69.0 (ui/home.ts)
+
+The edge could only be dragged. It now has a place in the tab order: Left and Right move it 8 px (32 with Shift), Home and End go to its limits, 180 and 420 px, and Enter or a double-click puts back 232.
+
+## The family pass: gear, themes, dock tour, menus, Preferences keys, title row · v0.69.0 (ui/icons.ts, ui/themes.ts, ../index.html, dock-tour.ts, agent-dock.ts, ui/menu.ts, canvas/interact/menu.ts, part/tree-panel.ts, ui/command-line.ts, graph/popups.ts, ui/settings-dialog.ts, ui/caption-buttons.ts, ui/titlebar-tools.ts, ui/shell-part1.ts, ui/home.ts, styles/titlebar.css, styles/settings.css)
+
+Gear: `settings` is the family's solid gear, the same path as FormDeck, and the button sits at the far right of the title row after the title tools. Every opener carries `data-prefs-open`, whose `aria-expanded` follows the window.
+
+Themes: the family's 26 come first in the picker, in the family's order (`FAMILY_THEMES`, the first 26 keys of `THEMES`), then the 13 looks FormCAD offered besides them under More looks. `retired` is gone, so the eight themes that only a saved choice could show are offered again, and Graphite, Dusk, Fjord, Aurora and Cocoa are new in both tables (`themes.ts` and the head script). No id changed its colours.
+
+Dock tour: the shared `dock/` module is untouched. `firstRun` in the adapter writes `seen` into the dock's own entry (`formCAD.agentDock`) as the tour starts, so closing the dock half way counts too, and answers false while a dialog is open so the next opening tries again. Preferences, Agents has the row that clears the flag; the command `agent-dock-tour` does the work. The flag, like every other window setting, was lost at each start because the engine picks a new port; the shell now keeps the window's storage in a file (shell log).
+
+Menus: `placeAt` (flip, then clamp) and `menuKeys` (arrows, Home, End, Enter, Escape, Tab) in `ui/menu.ts` serve every menu opened at a point: tabs, canvas, feature tree and command line. The command line and feature tree menus used to clamp only, which put the pointer on a row. `menuKeys` stops the event at once, or the canvas would read the same Escape as cancelling the command. Focus goes back where it was. Scrolling the canvas menu closes its open submenu.
+
+Preferences: Up, Down, Home and End walk the rail (one tab stop), Tab stays inside, Mod+comma closes. Reset waits 400 ms before the reload so the shell has written the emptied storage.
+
+Title row: the shell builds the window with or without the system frame (shell log); the page only reads `__FORMCAD_TITLEBAR` and no longer switches decorations after load. The eight resize edges are FormVis's; before, a frameless window could not be resized by its border on every desktop. A choice kept in the page's storage by 0.67 and 0.68 moves to the shell's file once (`unset`).
+
 ## Printers in the Plot dialog (issue #51) · v0.68.0 (ui/output/plot-dialog.ts, ui/output/page-form.ts, ui/output/output-api.ts, ui/i18n/keys.ts, ui/i18n/tables/*.d.ts, README.md)
 
 The engine lists each printer as a plot device (`Printer: <name>`, output `printer`; engine log), so the Printer/plotter list shows them with no new control. `PageForm` keeps every device's output (`outputs`) and works out the chosen one in `applyMode`, so the form follows a change of device; before, `deviceOutput` was set only when a layout loaded. Copies sits under the device, always there and enabled only for a printer, so choosing a device never moves the form; the request carries `copies` only for a printer. With a printer chosen, OK does not ask for a file: the dialog says the plot is being sent and the toast names the printer the job reports (`printed`). Add Print Server... asks for an address (ipp://, ipps://, http://, https://, or \\server\printer on Windows), the engine checks and keeps it, and the dialog lists the devices again with the new printer chosen. Four strings (Copies, Add Print Server, Added the print server, Sending the plot to the printer) are added at rows 2457 to 2460 in all 27 base languages; `setup/i18n.py check` reports 29 languages, 0 problems. Not checked: the dialog in a running window.

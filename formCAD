@@ -25,7 +25,7 @@ usage: ./formCAD [command] [options]
   desktop dev|build     run or bundle the desktop app
   doctor                check the toolchain, installs and ports
   test [layer] [args]   run the tests: unit, engine, workers, browser, scripts, or all of them; args go to the runner
-  mcp                   the engine's MCP server over stdio
+  run mcp [--check]     the engine's MCP server over stdio (also: mcp, --mcp); --check prints its name, version and tool count
   agents sync|check|install [--dry-run]
                         mirror skills into .claude/skills and .agents/skills and write agents/manifest.json;
                         check the kit; register FormCAD with Claude Code, Codex, Cursor, Antigravity and Grok Build
@@ -36,6 +36,10 @@ EOF
 }
 cmd="${1:-boot}"
 [ $# -gt 0 ] && shift
+if [ "$cmd" = run ] && [ "${1:-}" = mcp ]; then
+  cmd=mcp
+  shift
+fi
 case "$cmd" in
   boot|dev) exec setup/boot_all "$@" ;;
   install) exec setup/install_all "$@" ;;
@@ -61,7 +65,7 @@ case "$cmd" in
     esac ;;
   doctor) exec setup/doctor "$@" ;;
   test) exec setup/test "$@" ;;
-  mcp) exec setup/mcp "$@" ;;
+  mcp|--mcp) exec setup/mcp "$@" ;;
   agents) exec setup/agents "$@" ;;
   clean) exec setup/clean "$@" ;;
   version|--version|-V)

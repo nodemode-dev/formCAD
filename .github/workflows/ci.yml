@@ -113,6 +113,10 @@ jobs:
           mkdir -p frontend/dist src-tauri/engine
           printf '<!doctype html>\n' > frontend/dist/index.html
           : > src-tauri/engine/.keep
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Type check the shell
         working-directory: src-tauri
         run: cargo check --locked
@@ -122,9 +126,21 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Linux packages
+        timeout-minutes: 15
+        uses: nodemode-dev/formcompiler/actions/linux-packages@main
+        with:
+          playwright: "1.63.0"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/requirements-test.txt
+            kernel/requirements_kernel.lock
+            mesher/requirements_mesher.lock
+            bim/requirements_bim.lock
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -179,6 +195,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
       - name: Install the engine and PyInstaller
         run: |
           setup/install_backend

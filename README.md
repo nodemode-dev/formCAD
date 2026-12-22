@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.68.0" src="https://img.shields.io/badge/version-0.68.0-eef0f4?style=flat-square">
+  <img alt="version 0.69.0" src="https://img.shields.io/badge/version-0.69.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.68.0" src="https://img.shields.io/badge/status-Live%20--%20v0.68.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.69.0" src="https://img.shields.io/badge/status-Live%20--%20v0.69.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -90,7 +90,9 @@
 797 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 85 tools by default and 808 with `--tools all`: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
 
 ```sh
-./formCAD mcp                                  # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formCAD run mcp                              # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formCAD run mcp --check                      # its name, version and number of tools as one line of JSON
+"[install folder]/formcad-engine" run mcp      # the same server from an installed app
 ./formCAD agents install [--dry-run]           # register that server with all five programs for this user
 ./formCAD agents sync | check                  # mirror skills/ into .claude/skills and .agents/skills, check the kit
 python backend/formcad_engine.py commands      # print the command catalogue as JSON

@@ -2,7 +2,7 @@
   "mcpServers": {
     "formcad": {
       "command": "${workspaceFolder}/formCAD",
-      "args": ["mcp"]
+      "args": ["run", "mcp"]
     }
   }
 }

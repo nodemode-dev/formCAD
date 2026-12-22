@@ -10,16 +10,19 @@ use tauri_plugin_shell::ShellExt;
 
 #[cfg(target_os = "linux")]
 mod desktop_entry;
+mod engine_start;
 mod packaged;
 mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
 mod text_edit;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
 mod win_job;
 mod window_state;
+mod window_store;
 
 struct Backend(Mutex<Option<CommandChild>>);
 
@@ -119,10 +122,31 @@ fn stays_home(target: &tauri::Url, home: &str) -> bool {
     }
 }
 
-fn close_splash(handle: &tauri::AppHandle) {
+type EngineStep = Result<CommandEvent, Option<engine_start::Wait>>;
+
+fn start_limit(late: &tauri::async_runtime::Sender<EngineStep>, limit: std::time::Duration, wait: Option<engine_start::Wait>) {
+    let late = late.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(limit);
+        let _ = late.blocking_send(Err(wait));
+    });
+}
+
+fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail: &engine_start::Tail) {
+    let text = engine_start::message(&failure, &tail.lines());
+    eprintln!("formcad: {text}");
     if let Some(splash) = handle.get_webview_window("splash") {
-        let _ = splash.close();
+        let _ = splash.hide();
     }
+    let _ = handle
+        .dialog()
+        .message(text)
+        .title(engine_start::APP)
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .blocking_show();
+    open_exit_gate(handle);
+    kill_backend(handle);
+    handle.exit(1);
 }
 
 fn open_exit_gate(handle: &tauri::AppHandle) {
@@ -224,12 +248,11 @@ fn user_data_dir_arg(args: &[String]) -> Option<String> {
         .filter(|dir| !dir.is_empty())
 }
 
-#[cfg(target_os = "linux")]
 fn data_folder() -> std::path::PathBuf {
     use std::path::PathBuf;
     let args: Vec<String> = std::env::args().collect();
     let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
-    let home = || var("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = || var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default();
     let explicit = user_data_dir_arg(&args).or_else(|| var("FORMCAD_DATA_DIR"));
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)).unwrap_or_default();
     let portable = args.iter().any(|a| a == "--portable")
@@ -242,6 +265,10 @@ fn data_folder() -> std::path::PathBuf {
         }
     } else if portable {
         beside.join("FormCADData")
+    } else if cfg!(target_os = "macos") {
+        home().join("Library").join("Application Support").join("FormCAD")
+    } else if cfg!(windows) {
+        var("APPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Roaming")).join("FormCAD")
     } else {
         match var("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()) {
             Some(base) => base.join("FormCAD"),
@@ -249,6 +276,9 @@ fn data_folder() -> std::path::PathBuf {
         }
     };
     let absolute = if folder.is_absolute() { folder } else { std::env::current_dir().unwrap_or_default().join(folder) };
+    if cfg!(windows) {
+        return absolute;
+    }
     std::fs::canonicalize(&absolute).unwrap_or(absolute)
 }
 
@@ -309,7 +339,9 @@ fn main() {
             desktop_entry_status,
             desktop_entry_set,
             ui_scale::ui_scale_get,
-            ui_scale::ui_scale_set
+            ui_scale::ui_scale_set,
+            titlebar::titlebar_set,
+            window_store::window_store_set
         ])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -321,17 +353,12 @@ fn main() {
             reveal::round_splash(&handle);
             let launch_args: Vec<String> = std::env::args().collect();
             open_paths(&handle, paths_from_args(&launch_args, None));
+            engine_start::mark_log(&data_folder());
             let engine = match (packaged::engine_folder(), packaged::dev_backend()) {
                 (Some(program), _) => app.shell().command(program),
                 (None, Some((python, script))) => app.shell().command(python).args([script]),
                 (None, None) => {
-                    close_splash(&handle);
-                    handle
-                        .dialog()
-                        .message("The FormCAD engine is missing. Reinstall the app.")
-                        .title("FormCAD")
-                        .blocking_show();
-                    handle.exit(1);
+                    std::thread::spawn(move || engine_failed(&handle, engine_start::Failure::Missing, &engine_start::Tail::default()));
                     return Ok(());
                 }
             };
@@ -348,14 +375,9 @@ fn main() {
             }
             let (mut rx, child) = match engine.spawn() {
                 Ok(pair) => pair,
-                Err(_) => {
-                    close_splash(&handle);
-                    handle
-                        .dialog()
-                        .message("The FormCAD engine failed to start. Please relaunch the app.")
-                        .title("FormCAD")
-                        .blocking_show();
-                    handle.exit(1);
+                Err(err) => {
+                    let failure = engine_start::Failure::NotStarted(err.to_string());
+                    std::thread::spawn(move || engine_failed(&handle, failure, &engine_start::Tail::default()));
                     return Ok(());
                 }
             };
@@ -367,18 +389,44 @@ fn main() {
                 let pattern = regex::Regex::new(r"http://127\.0\.0\.1:(\d+)").unwrap();
                 let key_pattern = regex::Regex::new(r"formcad-window-key: ([A-Za-z0-9_-]{32,})").unwrap();
                 let token_pattern = regex::Regex::new(r"formcad-session-token: ([A-Za-z0-9_-]{32,})").unwrap();
+                let (tx, mut events) = tauri::async_runtime::channel::<EngineStep>(64);
+                let late = tx.clone();
+                tauri::async_runtime::spawn(async move {
+                    while let Some(event) = rx.recv().await {
+                        if tx.send(Ok(event)).await.is_err() {
+                            break;
+                        }
+                    }
+                    let _ = tx.send(Err(None)).await;
+                });
+                start_limit(&late, engine_start::Wait::Address.limit(), Some(engine_start::Wait::Address));
                 let mut port: Option<u16> = None;
                 let mut key: Option<String> = None;
                 let mut session: Option<String> = None;
-                let mut busy: Option<String> = None;
-                while let Some(event) = rx.recv().await {
-                    let text = match event {
-                        CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-                        CommandEvent::Terminated(_) => break,
-                        _ => continue,
+                let mut waiting = false;
+                let mut stopped = false;
+                let mut tail = engine_start::Tail::default();
+                let mut failure = engine_start::Failure::Stopped(None);
+                while let Some(step) = events.recv().await {
+                    let text = match step {
+                        Ok(CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
+                        Ok(CommandEvent::Terminated(ended)) => {
+                            failure = engine_start::Failure::Stopped(ended.code);
+                            stopped = true;
+                            start_limit(&late, engine_start::EXIT_WAIT, None);
+                            continue;
+                        }
+                        Ok(_) => continue,
+                        Err(None) => break,
+                        Err(Some(_)) if stopped => break,
+                        Err(Some(engine_start::Wait::Address)) if port.is_some() => continue,
+                        Err(Some(wait)) => {
+                            failure = engine_start::Failure::TimedOut(wait);
+                            break;
+                        }
                     };
-                    if busy.is_none() && text.contains("FormCAD is already running on") {
-                        busy = text.lines().find(|line| line.contains("FormCAD is already running on")).map(|line| line.trim().to_string());
+                    for line in text.lines() {
+                        tail.push(line);
                     }
                     if key.is_none() {
                         key = key_pattern.captures(&text).map(|c| c[1].to_string());
@@ -386,12 +434,19 @@ fn main() {
                     if session.is_none() {
                         session = token_pattern.captures(&text).map(|c| c[1].to_string());
                     }
-                    if let Some(found) = pattern.captures(&text).and_then(|c| c[1].parse::<u16>().ok()) {
-                        port = Some(found);
+                    if port.is_none() {
+                        port = pattern.captures(&text).and_then(|c| c[1].parse::<u16>().ok());
+                    }
+                    if port.is_some() && key.is_some() && session.is_some() {
                         break;
                     }
+                    if port.is_some() && !waiting {
+                        waiting = true;
+                        start_limit(&late, engine_start::Wait::Key.limit(), Some(engine_start::Wait::Key));
+                    }
                 }
-                match port {
+                drop(late);
+                match port.filter(|_| key.is_some() && session.is_some() && !stopped) {
                     Some(port) => {
                         let url = format!("http://127.0.0.1:{port}");
                         let place = window_state::load(&handle);
@@ -415,6 +470,7 @@ fn main() {
                             .inner_size(width, height)
                             .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
                             .disable_drag_drop_handler()
+                            .initialization_script(window_store::script(&handle, &url))
                             .initialization_script(match (&session, &key) {
                                 (Some(token), Some(value)) => format!("if (window.location.origin === {url:?}) {{ window.__FORMCAD_TOKEN = {token:?}; window.__FORMCAD_WINDOW_KEY = {value:?}; }}"),
                                 (Some(token), None) => format!("if (window.location.origin === {url:?}) {{ window.__FORMCAD_TOKEN = {token:?}; }}"),
@@ -438,34 +494,24 @@ fn main() {
                         };
                         #[cfg(target_os = "macos")]
                         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+                        #[cfg(not(target_os = "macos"))]
+                        let builder = builder.decorations(titlebar::decorated(&handle)).initialization_script(titlebar::script(&handle));
                         let builder = builder.on_page_load(|window, payload| {
                             ui_scale::apply(window.as_ref());
                             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                                 traffic_lights::place(&window.as_ref().window());
                             }
                         });
-                        if let Ok(window) = builder.build() {
-                            reveal::conceal(&window);
-                            traffic_lights::place(&window.as_ref().window());
-                            window_state::restore(&window, &place);
-                        } else {
-                            close_splash(&handle);
+                        match builder.build() {
+                            Ok(window) => {
+                                reveal::conceal(&window);
+                                traffic_lights::place(&window.as_ref().window());
+                                window_state::restore(&window, &place);
+                            }
+                            Err(_) => engine_failed(&handle, engine_start::Failure::Window, &engine_start::Tail::default()),
                         }
                     }
-                    None => {
-                        close_splash(&handle);
-                        let message = match busy {
-                            Some(line) => format!("{line} Close the other FormCAD window, or end the engine process it names, then open FormCAD again."),
-                            None => "The FormCAD engine failed to start. Please relaunch the app.".to_string(),
-                        };
-                        let _ = handle
-                            .dialog()
-                            .message(message)
-                            .title("FormCAD")
-                            .blocking_show();
-                        kill_backend(&handle);
-                        handle.exit(1);
-                    }
+                    None => engine_failed(&handle, failure, &tail),
                 }
             });
             Ok(())
