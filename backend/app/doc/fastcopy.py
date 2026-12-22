@@ -23,6 +23,29 @@ def clone(v):
     return copy.deepcopy(v)
 
 
+def identical(a, b) -> bool:
+    if a is b:
+        return True
+    t = type(a)
+    if t is not type(b):
+        return False
+    if t is list or t is tuple:
+        if len(a) != len(b):
+            return False
+        for x, y in zip(a, b):
+            if x is not y and not identical(x, y):
+                return False
+        return True
+    if t is dict:
+        if len(a) != len(b):
+            return False
+        for (j, x), (k, y) in zip(a.items(), b.items()):
+            if j != k or type(j) is not type(k) or x is not y and not identical(x, y):
+                return False
+        return True
+    return False
+
+
 @contextmanager
 def no_collect():
     with _gc_lock:

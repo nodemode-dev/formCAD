@@ -11,7 +11,7 @@ import pydantic_core
 from app.doc import commit_hooks, events
 from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
-from app.doc.undo import Step, Tx, UndoManager
+from app.doc.undo import Step, Tx, UndoManager, shrink
 
 MAX_VIEW_HISTORY = 50
 LARGE = 1e300
@@ -155,6 +155,8 @@ class Document:
         self.modified = now_iso()
         if not self.dirty_since:
             self.dirty_since = time.time()
+        if undoable:
+            shrink(tx.before, self.drawing.ents)
         step = Step(tx.label, tx.before, before_state, self.state_id)
         if undoable:
             self.undo.record(step)

@@ -243,10 +243,7 @@ def set_current(d, name: str) -> str:
 
 
 def next_layer_name(d, base: str = "Layer") -> str:
-    i = 1
-    while d.layer("%s%d" % (base, i)) is not None:
-        i += 1
-    return "%s%d" % (base, i)
+    return d.tables["layers"].first_free(base)
 
 
 def create_layer(d, name: str = "", props: dict | None = None) -> dict:
@@ -523,15 +520,16 @@ def thaw_all(d) -> int:
 
 
 def layers_of(d, handles) -> list:
-    out = []
+    used = {}
     for h in handles:
         e = d.get(int(h))
         if e is not None:
-            rec = d.layer(e.layer or "0")
-            nm = rec["name"] if rec else (e.layer or "0")
-            if nm not in out:
-                out.append(nm)
-    return out
+            used[e.layer or "0"] = True
+    out = {}
+    for name in used:
+        rec = d.layer(name)
+        out[rec["name"] if rec else name] = True
+    return list(out)
 
 
 def move_objects(d, handles, layer: str) -> dict:

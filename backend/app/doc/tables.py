@@ -17,6 +17,7 @@ class Table:
     def __init__(self, name: str):
         self.name = name
         self._items: dict = {}
+        self._free: dict = {}
 
     @staticmethod
     def key(name: str) -> str:
@@ -32,7 +33,18 @@ class Table:
         self._items[self.key(record["name"])] = record
 
     def drop(self, name: str) -> None:
-        self._items.pop(self.key(name), None)
+        self.drop_key(self.key(name))
+
+    def drop_key(self, key: str) -> None:
+        self._items.pop(key, None)
+        self._free.clear()
+
+    def first_free(self, prefix: str) -> str:
+        n = self._free.get(prefix, 1)
+        while self.has("%s%d" % (prefix, n)):
+            n += 1
+        self._free[prefix] = n
+        return "%s%d" % (prefix, n)
 
     def keys(self) -> list:
         return list(self._items)
@@ -64,6 +76,7 @@ class Table:
 
     def load_list(self, items: list) -> None:
         self._items = {}
+        self._free = {}
         for rec in items:
             self.put(copy.deepcopy(rec))
 

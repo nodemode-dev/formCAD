@@ -1,4 +1,5 @@
-from app.doc.entities import Entity
+from app.doc.entities import Entity, field_names
+from app.doc.fastcopy import identical
 
 MAX_STEPS = 2000
 MAX_MARKS = 1000
@@ -34,8 +35,48 @@ class Before(dict):
         return [(k, _row(v)) for k, v in dict.items(self)]
 
 
+    def absorb(self, later: dict) -> None:
+        for key, value in dict.items(later):
+            if key not in self:
+                self[key] = value
+                continue
+            mine = dict.__getitem__(self, key)
+            if type(mine) is Delta:
+                if type(value) is Delta:
+                    for name, old in value.items():
+                        mine.setdefault(name, old)
+                elif isinstance(value, Entity):
+                    value.__dict__.update(mine)
+                    self[key] = value
+
+
 def held(before: dict):
     return dict.items(before)
+
+
+class Delta(dict):
+    __slots__ = ()
+
+    def swap(self, live: Entity) -> None:
+        have = live.__dict__
+        names = field_names(type(live))
+        if len(have) != len(names):
+            for name in [n for n in have if n not in names]:
+                del have[name]
+        for name, old in self.items():
+            self[name] = have[name]
+            have[name] = old
+
+
+def shrink(before: dict, ents: dict) -> None:
+    for key, was in dict.items(before):
+        if key[0] != "e" or not isinstance(was, Entity):
+            continue
+        live = ents.get(key[1])
+        if live is None or type(live) is not type(was):
+            continue
+        now = live.__dict__
+        before[key] = Delta([(name, old) for name, old in was.__dict__.items() if old is not now[name] and not identical(old, now[name])])
 
 
 class Tx:
@@ -91,8 +132,7 @@ class UndoManager:
         if self.control == "none":
             return
         if self.group is not None:
-            for k, v in held(step.before):
-                self.group.before.setdefault(k, v)
+            self.group.before.absorb(step.before)
             if self.group.state_before is None:
                 self.group.state_before = step.state_before
             self.group.state_after = step.state_after

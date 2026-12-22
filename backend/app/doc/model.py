@@ -5,7 +5,7 @@ from app.doc import tables as T
 from app.doc.entities import Entity, entity_from_dict
 from app.doc.fastcopy import clone, no_collect
 from app.doc.spaces import Spaces
-from app.doc.undo import held
+from app.doc.undo import Delta, held
 from app.sysvars.defs import drawing_defaults
 
 MISSING = object()
@@ -36,6 +36,7 @@ class Drawing:
         self.tolerances: dict = {"absolute": geom.EPS, "angular": geom.EPS, "parallel": geom.PARALLEL_EPS}
         self.relations: dict = {}
         self.recorder = None
+        self.group_serial = 0
         self.session_hidden: set = set()
         self.populate_defaults()
 
@@ -352,7 +353,7 @@ class Drawing:
         elif kind == "t":
             tbl = self.tables[key[1]]
             if value is None:
-                tbl._items.pop(key[2], None)
+                tbl.drop_key(key[2])
             else:
                 tbl._items[key[2]] = clone(value)
         elif kind == "h":
@@ -369,6 +370,10 @@ class Drawing:
         for key, value in held(before):
             if key[0] == "e":
                 cur = self.ents.get(key[1])
+                if type(value) is Delta:
+                    if cur is not None:
+                        value.swap(cur)
+                    continue
             elif key[0] != "o":
                 cur = self.read_key(key)
             else:
