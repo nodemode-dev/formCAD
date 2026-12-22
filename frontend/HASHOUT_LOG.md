@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The refused tab waits its turn · v0.70.0 (io/window-key.ts, ui/file-dialogs.ts, ui/output/dwg-prefs.ts)
+
+The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.
+
+The DWG file type no longer says it needs a converter, and the preference is worded as an extra: reading and writing are built in. The name still changes to the 2000 format when a LibreDWG converter is switched on, because saving then goes through it.
+
 ## Home's side panel edge takes the keyboard · v0.69.0 (ui/home.ts)
 
 The edge could only be dragged. It now has a place in the tab order: Left and Right move it 8 px (32 with Shift), Home and End go to its limits, 180 and 420 px, and Enter or a double-click puts back 232.

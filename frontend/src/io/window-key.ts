@@ -2,6 +2,8 @@ import { token } from './api';
 
 const HEADER = 'X-FormCAD-Window-Key';
 const STORE = 'formcad.windowKey';
+const HANDOVER = 'formcad.windowHandover';
+const WATCH_MS = 1500;
 const inPage = typeof window !== 'undefined' && typeof window.fetch === 'function';
 const plain: typeof fetch = inPage ? window.fetch.bind(window) : (...args: Parameters<typeof fetch>) => fetch(...args);
 
@@ -34,12 +36,46 @@ async function load(): Promise<void> {
   if (typeof given === 'string' && given) { key = given; return; }
   const before = kept();
   if (before && await works(before)) { key = before; return; }
+  for (let tries = 0; tries < 3; tries += 1) {
+    const got = await claim();
+    if (got.key) { key = got.key; return; }
+    refused = got.detail;
+    if (!got.wait) {
+      if (got.wait === 0) window.setTimeout(watch, WATCH_MS);
+      return;
+    }
+    await new Promise((done) => { window.setTimeout(done, got.wait! * 1000 + 100); });
+  }
+}
+
+interface Claim { key: string; detail: string; wait: number | null }
+
+async function claim(): Promise<Claim> {
   try {
-    const res = await plain('/api/window/key', { method: 'POST', headers: tokenHeaders() });
-    const body = res.ok ? await res.json() as { key?: unknown } : await res.json().catch(() => ({})) as { detail?: unknown };
-    if ('key' in body && typeof body.key === 'string' && body.key) { key = body.key; keep(key); return; }
-    if (res.status === 409 && 'detail' in body && typeof body.detail === 'string') refused = body.detail;
-  } catch { key = ''; }
+    const hand = heirloom();
+    const res = await plain('/api/window/key', { method: 'POST', headers: { ...tokenHeaders(), ...(hand ? { 'X-FormCAD-Handover': hand } : {}) } });
+    const body = await res.json().catch(() => ({})) as { key?: unknown; handover?: unknown; detail?: unknown; wait?: unknown };
+    if (res.ok && typeof body.key === 'string' && body.key) {
+      keep(body.key);
+      if (typeof body.handover === 'string') bequeath(body.handover);
+      return { key: body.key, detail: '', wait: null };
+    }
+    const said = res.status === 409 && typeof body.detail === 'string' ? body.detail : '';
+    return { key: '', detail: said, wait: typeof body.wait === 'number' ? body.wait : null };
+  } catch { return { key: '', detail: '', wait: null }; }
+}
+
+function heirloom(): string {
+  try { return localStorage.getItem(HANDOVER) ?? ''; } catch { return ''; }
+}
+
+function bequeath(value: string): void {
+  try { localStorage.setItem(HANDOVER, value); } catch { return; }
+}
+
+async function watch(): Promise<void> {
+  if (!document.hidden && (await claim()).key) { location.reload(); return; }
+  window.setTimeout(watch, WATCH_MS);
 }
 
 let refused = '';

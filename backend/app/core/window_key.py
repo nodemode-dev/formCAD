@@ -2,9 +2,12 @@ import hmac
 import json
 import os
 import secrets
+import threading
+import time
 from urllib.parse import parse_qs
 
 HEADER = "x-formcad-window-key"
+HANDOVER_HEADER = "x-formcad-handover"
 INTERNAL_HEADER = "x-formcad-internal"
 LINE = "formcad-window-key: "
 TOKEN_LINE = "formcad-session-token: "
@@ -14,6 +17,10 @@ REFUSED = "Only the FormCAD window can do this. Agents reach FormCAD through /mc
 KEY = secrets.token_urlsafe(32)
 INTERNAL = secrets.token_urlsafe(32)
 STATE = {"claimed": False, "secondClaim": False}
+GRACE = 3.0
+_HAND = {"over": ""}
+_ALIVE = {"sockets": 0, "seen": 0.0}
+_LOCK = threading.Lock()
 
 
 def stdout_mode() -> bool:
@@ -36,14 +43,33 @@ def held(headers) -> bool:
     return valid(headers.get(HEADER))
 
 
-def claim() -> str | None:
+def claim(handover: str = "") -> dict | None:
+    """The key for the first page that asks, and after that only for a page that brings the handover secret the last
+    page left in its browser, once that page is gone. `wait` is how long until it counts as gone, 0 while it is open."""
+    global KEY
     if stdout_mode():
         return None
-    if STATE["claimed"]:
-        STATE["secondClaim"] = True
-        return None
-    STATE["claimed"] = True
-    return KEY
+    with _LOCK:
+        if STATE["claimed"]:
+            if not _same(handover, _HAND["over"]):
+                STATE["secondClaim"] = True
+                return {"key": None, "wait": None}
+            if _ALIVE["sockets"]:
+                return {"key": None, "wait": 0.0}
+            left = GRACE - (time.monotonic() - _ALIVE["seen"])
+            if left > 0:
+                return {"key": None, "wait": round(left, 2)}
+            KEY = secrets.token_urlsafe(32)
+        STATE["claimed"] = True
+        _HAND["over"] = secrets.token_urlsafe(32)
+        _ALIVE["seen"] = time.monotonic()
+        return {"key": KEY, "handover": _HAND["over"]}
+
+
+def _count(step: int) -> None:
+    with _LOCK:
+        _ALIVE["sockets"] += step
+        _ALIVE["seen"] = time.monotonic()
 
 
 def _needs_key(path: str) -> bool:
@@ -66,13 +92,21 @@ class WindowKeyGuard:
             await self.app(scope, receive, send)
             return
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
-        if valid(headers.get(HEADER)) or internal(headers.get(INTERNAL_HEADER)):
+        if internal(headers.get(INTERNAL_HEADER)):
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] == "http" and valid(headers.get(HEADER)):
+            _count(0)
             await self.app(scope, receive, send)
             return
         if scope["type"] == "websocket":
             query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
-            if valid((query.get("key") or [None])[0]):
-                await self.app(scope, receive, send)
+            if valid(headers.get(HEADER)) or valid((query.get("key") or [None])[0]):
+                _count(1)
+                try:
+                    await self.app(scope, receive, send)
+                finally:
+                    _count(-1)
                 return
             await send({"type": "websocket.close", "code": 4403})
             return

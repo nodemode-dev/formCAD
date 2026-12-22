@@ -1,6 +1,7 @@
 import json
 import re
 import shutil
+import time
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
@@ -211,3 +212,30 @@ def test_an_agent_points_the_autosave_folder_inside_a_granted_folder(engine, doc
         assert not failed and out["value"] == inside
     finally:
         engine.put("/api/sysvars/SAVEFILEPATH", {"value": before})
+
+
+def test_a_new_page_takes_over_only_with_the_last_pages_secret_and_only_once_that_page_is_gone(engine, monkeypatch):
+    from app.core import window_key
+
+    monkeypatch.setattr(window_key, "KEY", window_key.KEY)
+    monkeypatch.setattr(window_key, "GRACE", 0.3)
+    monkeypatch.setitem(window_key.STATE, "claimed", False)
+    page = {"Origin": "http://" + LOCAL["host"]}
+
+    def ask(**more):
+        return engine.raw("POST", "/api/window/key", window=False, headers={**page, **more})
+
+    def works(key):
+        return engine.raw("GET", "/api/docs", window=False, headers={"X-FormCAD-Window-Key": key}).status_code == 200
+
+    first = ask().json()
+    assert works(first["key"])
+    mine = {"X-FormCAD-Handover": first["handover"]}
+    with engine.client.websocket_connect("/api/events?token=%s&key=%s" % (engine.token, first["key"]), headers=LOCAL):
+        time.sleep(0.4)
+        assert ask(**mine).status_code == 409
+    time.sleep(0.4)
+    assert [ask().status_code, ask(**{"X-FormCAD-Handover": "guess"}).status_code] == [409, 409]
+    second = ask(**mine).json()
+    assert works(second["key"]) and not works(first["key"])
+    assert ask(**mine).status_code == 409

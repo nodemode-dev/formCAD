@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from app.automation import agents
 from app.automation.views import window
@@ -24,18 +25,20 @@ async def reply(rid: str, request: Request) -> dict:
     return {"ok": True}
 
 
-@router.post("/window/key")
-def claim_key(request: Request) -> dict:
+@router.post("/window/key", response_model=None)
+def claim_key(request: Request) -> dict | JSONResponse:
     if window_key.stdout_mode():
         raise HTTPException(404, "Not Found")
     if request.scope.get("formcad_caller") or not request.headers.get("origin"):
         raise HTTPException(403, window_key.REFUSED)
     if agents.HEADLESS["on"]:
         raise HTTPException(409, "FormCAD is running without its window, so there is no window to hand a key to.")
-    key = window_key.claim()
-    if key is None:
-        raise HTTPException(409, "This engine already has its window. Close the other FormCAD page, or reload that one.")
-    return {"key": key, "header": window_key.HEADER}
+    got = window_key.claim(request.headers.get(window_key.HANDOVER_HEADER) or "") or {}
+    if got.get("key"):
+        return {"key": got["key"], "header": window_key.HEADER, "handover": got["handover"]}
+    if got.get("wait") is None:
+        raise HTTPException(409, "This engine already has its window, and this page did not come from it. Use that page, open a new one in the same browser after closing it, or restart FormCAD.")
+    return JSONResponse({"detail": "FormCAD is open in another tab. Close that tab, and this one takes over.", "wait": got["wait"]}, 409)
 
 
 @router.get("/window/key")

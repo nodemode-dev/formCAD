@@ -2,6 +2,17 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## A new tab takes the window over · v0.70.0 (app/core/window_key.py, app/routers/window.py, frontend io/window-key.ts)
+
+In browser mode the first page got the window key and nothing ever let it go, so closing the tab locked the user out until the engine restarted. Letting any page claim once the old one is gone would have handed the window to an outside agent: it holds the session token, can send any Origin header, and only has to wait. So a claim after the first needs two things.
+
+- Proof of descent. Each claim answers with a handover secret, which the page keeps in its origin's `localStorage`. A new tab of the same browser reads it; a program that talks HTTP never sees it (`GET /api/window/key` does not mention it). Someone who can read the browser's profile on disk could already read the window key itself, kept in `sessionStorage` since 0.35.0, so nothing weaker was added. Another browser or a private window has no secret and stays refused.
+- The old page is gone. `WindowKeyGuard` counts the websockets opened with the window key and notes the last request made with it. While one is open the answer is 409 with `wait` 0; after the last closes, `GRACE` (3 seconds) must pass, so a reload or a dropped connection keeps its window.
+
+A takeover makes a new `KEY` and a new secret, so the old page's key stops working and a secret serves once. An outside claim, with or without a guess, is still refused and still sets `secondClaim`. The desktop shell is untouched: there the route answers 404.
+
+The refused tab asks again every 1.5 seconds while it is visible and reloads when it gets the key. Checked in Chromium: a second tab refused while the first was open, working 6.6 seconds after it closed on a loaded machine; a program with the session token refused at every point; a new tab after all were closed works; another browser profile refused.
+
 ## What a DWG round trip lost · v0.70.0 (app/interchange/dwgdoc.py, dwgread.py, dwg.py, acis.py, dwgcodec/fromdoc.py, dxf_read.py, dxf_write.py, app/automation/views/bim.py)
 
 Found by decoding every object of each sample DWG and of its re-saved copy with the record codec and comparing them field by field, not only by counting. No independent DWG reader was available: the DWG tools' release answers 404, and nothing else was installed.
