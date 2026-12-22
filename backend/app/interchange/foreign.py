@@ -37,10 +37,16 @@ def sketchup(path, report, target, options):
     return bring.drawing(path, report, target, options)
 
 
+def revit(path, report, target, options):
+    from app.interchange.revit import bring
+
+    return bring.drawing(path, report, target, options)
+
+
 READERS = {
     ".sat": acis, ".sab": acis, ".x_t": parasolid, ".xmt_txt": parasolid, ".x_b": parasolid, ".xmt_bin": parasolid,
     ".sldprt": solidworks, ".sldasm": solidworks, ".slddrw": solidworks, ".gh": grasshopper, ".ghx": grasshopper,
-    ".skp": sketchup,
+    ".skp": sketchup, ".rvt": revit, ".rfa": revit, ".rte": revit,
 }
 FORMATS = [
     (".sat", "ACIS text (needs the kernel)", "sat"), (".sab", "ACIS binary (needs the kernel)", "sat"),
@@ -48,6 +54,6 @@ FORMATS = [
     (".x_b", "Parasolid binary (needs the kernel)", "xt"), (".xmt_bin", "Parasolid binary (needs the kernel)", "xt"),
     (".sldprt", "SolidWorks part (needs the kernel)", "solidworks"), (".sldasm", "SolidWorks assembly (needs the kernel)", "solidworks"),
     (".slddrw", "SolidWorks drawing", "solidworks"), (".gh", "Grasshopper definition", "graph"), (".ghx", "Grasshopper definition, XML", "graph"),
-    (".skp", "SketchUp model", "mesh"),
+    (".skp", "SketchUp model", "mesh"), (".rvt", "Revit project", "mesh"), (".rfa", "Revit family", "mesh"), (".rte", "Revit template", "mesh"),
 ]
 EXT = tuple(READERS)

@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Revit files · v0.73.0 (app/interchange/revit/)
+
+Worked out from the nine sample files. A Revit file is a compound file. Streams longer than 64896 bytes carry 353 check bytes after every 64896; without those every deflated block passes its own checksum. `Formats/Latest` describes every class of that version: name, parent, fields and their types. So `schema.py` reads the classes from the file and `decode.py` reads any element with them, and nothing about a class is fixed in code.
+
+- An object that a pointer owns is not stored in place. It follows the object being read, in the order of the pointers. A field that only refers to an object is a plain number.
+- Every element has a stored 3D picture: faces on exact surfaces with shared edges, placements of symbols, and filters by view. `picture.py` evaluates the filters for an uncut 3D view with fine detail and turns the faces into triangles. Edge points are worked out once and used by both faces, so neighbours fit.
+- Elements of a family's own document, prototypes, design options, demolished elements, masses, construction parts, rooms and light source shapes stay out; what is left out of the model is counted in the report.
+- Above 3000 bodies, elements of one category, level and material are joined.
+- Not read: views, sheets, notes, dimensions, rooms, wall layers, links, and the rules between elements. Trees drawn by a render plug-in have no shape in the file.
+
+Checked: over 99 % of all element records decode to their last byte. The two sides of over 50 000 shared edges agree to 1e-4 ft for every surface kind except 20 edges. Placed elements were compared with the box that the file stores with each; that found a transposed turn, now fixed. Some joined walls stand up to 0.33 ft past their stored box; the reason is not known.
+
 ## SketchUp files · v0.73.0 (app/interchange/sketchup/)
 
 Two forms, both worked out from the sample files. Up to 2020 (and later when saved so) the file is one stream of numbered objects: a class is named where it first appears, every object and class takes the next number, and later mentions are that number. Reading starts at the first material or layer; the numbers before it are found from the first class number that comes back. From 2021 on the file is a zip whose `model.dat` is a tree of tagged records.
