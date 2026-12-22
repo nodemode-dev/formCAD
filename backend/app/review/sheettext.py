@@ -7,7 +7,8 @@ from app.review import linetext
 from app.review import pages as P
 
 SHEET_NO = re.compile(r"(?<![A-Za-z0-9])([A-Z]{1,3}[- .]?\d{1,3}(?:\.\d{1,3})?)(?![A-Za-z0-9])")
-NOT_TITLE = re.compile(r"^\W*(scale|date|drawn|checked|approved|project|client|sheet|drawing|dwg|rev|revision|title|status|issue|job|size|by|no\.?|number|phase|\u00a9|copyright)\b", re.I)
+NOT_TITLE = re.compile(r"^\W*(scale|date|drawn|checked|approved|project|client|sheet|drawing|dwg|rev|revision|title|status|issue|job|size|by|no\.?|number|phase|\u00a9|copyright|for (?:tender|construction|information|approval|review|comment|permit)|not for construction|preliminary|as.built)\b", re.I)
+TITLE_HEAD = re.compile(r"^(?:drawing |sheet |dwg\.? )?(?:title|name)\W*$", re.I)
 STEEL = re.compile(r"^(IPE|HEA|HEB|HEM|UPN|UPE|SHS|RHS|CHS|PL|FL|HP|UB|UC|M\d|W\d|L\d|C\d\d/|S\d{3}|B\d{3}|DN|H\d)")
 FEW = 24
 _lock = threading.Lock()
@@ -120,6 +121,12 @@ def nature(path: str, page: int) -> str:
     return "lines" if vectors.has_drawing(path, page) else "scan"
 
 
+def _under(q: list, b: list) -> bool:
+    if q[3] - q[1] > q[2] - q[0]:
+        return b[1] < q[3] and b[3] > q[1] and (-1.0 <= b[0] - q[2] <= 12.0 or -1.0 <= q[0] - b[2] <= 12.0)
+    return b[0] < q[2] and b[2] > q[0] and -1.0 <= b[1] - q[3] <= 12.0
+
+
 def number_of(path: str, page: int, w: float, h: float) -> tuple:
     got = lines(path, page)
     if not got:
@@ -139,6 +146,7 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
     if best is None:
         return "", ""
     at = best[2]["box"]
+    heads = [r["box"] for r in got if TITLE_HEAD.match(r["text"].strip())]
     title = None
     for r in got:
         said = r["text"].strip()
@@ -147,9 +155,12 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
         b = r["box"]
         dy = max(b[1] - at[3], at[1] - b[3], 0.0)
         dx = max(b[0] - at[2], at[0] - b[2], 0.0)
-        if dy > 70.0 or dx > 130.0 or b[0] < 0.35 * w:
+        along, across = (dy, dx) if at[3] - at[1] > at[2] - at[0] else (dx, dy)
+        if across > 70.0 or along > 200.0 or b[0] < 0.35 * w:
             continue
-        s = r["h"] - 0.02 * (dx + dy)
+        s = r["h"] - 0.02 * (dx + dy) + (4.0 if any(_under(q, b) for q in heads) else 0.0)
+        if along > 130.0 and s < 3.0:
+            continue
         if title is None or s > title[0]:
             title = (s, said)
     return best[1], title[1] if title else ""

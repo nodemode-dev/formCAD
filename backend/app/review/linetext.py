@@ -21,6 +21,7 @@ CELL = 0.04
 GRID = (50, 60)
 ROUND = set("O0oQD")
 BARS = set("Il1|/\\")
+PAIRS = {"8": "SB", "5": "S", "2": "Z", "6": "G", "0": "OD", "1": "I", "S": "85", "B": "8", "Z": "2", "G": "6", "O": "0", "I": "1"}
 _lock = threading.Lock()
 _cache: "OrderedDict[tuple, list]" = OrderedDict()
 _sets: dict = {}
@@ -68,6 +69,7 @@ class Letters:
             box.append((q[:, 0].max(), q[:, 1].min(), q[:, 1].max()))
             self.adv[ch] = (float(x0), float(g.adv))
         self.box = np.array(box) if box else np.zeros((0, 3))
+        self.width = {c: float(b[0]) for c, b in zip(self.chars, box)}
         self.field = np.stack([_field(p) for p in self.pts]) if self.pts else np.zeros((0,) + GRID)
         self.pad = np.stack([p[np.linspace(0, len(p) - 1, 64).astype(int)] for p in self.pts]) if self.pts else np.zeros((0, 64, 2))
         self.memo: dict = {}
@@ -204,6 +206,7 @@ def _rows(parts: list) -> list:
     cx = (box[T, 0] + box[T, 2]) / 2.0
     cy = (box[T, 1] + box[T, 3]) / 2.0
     tree = cKDTree(np.column_stack([cx, cy]))
+    later = []
     for i in order:
         i = int(i)
         ci = ((box[i, 0] + box[i, 2]) / 2.0, (box[i, 1] + box[i, 3]) / 2.0)
@@ -220,11 +223,33 @@ def _rows(parts: list) -> list:
                 continue
             if small >= 0.45 * big and over < 0.55 * small:
                 continue
-            if small < 0.45 * big and -over > (0.42 if gap <= 0.0 else 0.35) * big:
+            if small < 0.45 * big:
+                if -over <= (0.42 if gap <= 0.0 else 0.35) * big:
+                    later.append((i, j) if h[i] < h[j] else (j, i))
                 continue
             a, b = find(i), find(j)
             if a != b:
                 root[a] = b
+    runs: dict = {}
+    for i in order:
+        runs.setdefault(find(int(i)), []).append(int(i))
+    words: dict = {}
+    for g in runs.values():
+        b = box[g]
+        high = float(h[g].max())
+        if len(g) > 1 and high >= SMALLEST and float(b[:, 2].max() - b[:, 0].min()) >= 1.5 * high:
+            words.update(dict.fromkeys(g, high))
+    host: dict = {}
+    for i, j in later:
+        if words.get(i, 0.0) > 0.17 * h[j]:
+            continue
+        far = math.hypot(*(max(max(box[i, k], box[j, k]) - min(box[i, k + 2], box[j, k + 2]), 0.0) for k in (0, 1)))
+        if i not in host or far < host[i][0]:
+            host[i] = (far, j)
+    for i, (_far, j) in host.items():
+        a, b = find(i), find(j)
+        if a != b:
+            root[a] = b
     groups: dict = {}
     for i in order:
         groups.setdefault(find(int(i)), []).append(int(i))
@@ -261,15 +286,31 @@ def _try(signs: list, base: float, H: float, letters: Letters) -> tuple:
 
 def _spaces(signs: list, seq: list, H: float, letters: Letters) -> list:
     out = [False]
+    wide = [(r - l) / H / letters.width[h[0][1]] for (_q, l, r), (h, _s) in zip(signs, seq) if h and letters.width[h[0][1]] > 0.25]
+    k_ = min(max(float(np.median(wide)), 0.5), 1.3) if len(wide) > 2 else 1.0
     for k in range(1, len(signs)):
         a, b = seq[k - 1][0], seq[k][0]
         if not a or not b:
-            out.append((signs[k][1] - signs[k - 1][2]) / H > 0.62)
+            out.append((signs[k][1] - signs[k - 1][2]) / H > 0.62 * k_)
             continue
         xa, adv = letters.adv[a[0][1]]
-        pen = signs[k - 1][1] / H - xa + adv
-        out.append(signs[k][1] / H - letters.adv[b[0][1]][0] - pen > 0.24)
+        pen = signs[k - 1][1] / H + (adv - xa) * k_
+        out.append(signs[k][1] / H - letters.adv[b[0][1]][0] * k_ - pen > 0.24 * min(k_, 1.0))
     return out
+
+
+def _mend(seq: list, text: list, word: list) -> None:
+    said = [text[k] for k in word]
+    letters, figures = sum(c.isalpha() for c in said), sum(c.isdigit() for c in said)
+    for k in word:
+        mates = PAIRS.get(text[k])
+        if not mates or letters == figures or text[k].isdigit() == (figures > letters):
+            continue
+        hits = seq[k][0]
+        for s, c in hits[1:]:
+            if c in mates and s <= hits[0][0] + 0.03 and c.isdigit() == (figures > letters):
+                text[k] = c
+                break
 
 
 def _choose(seq: list, spaces: list) -> str:
@@ -309,6 +350,7 @@ def _choose(seq: list, spaces: list) -> str:
                 if want in close:
                     text[k] = want
                     break
+        _mend(seq, text, word)
     return "".join(text)
 
 

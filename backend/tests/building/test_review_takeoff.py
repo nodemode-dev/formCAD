@@ -46,7 +46,7 @@ def add_set(doc, path):
 
 def test_lettering_drawn_as_lines_is_read_from_a_plotted_sheet(engine, doc, tmp_path):
     drawn = engine.new_doc(template="drawing-mm-a3")
-    said = {(310, 40): ("5", "A-101"), (310, 25): ("3.5", "GROUND FLOOR PLAN"), (100, 100): ("2.5", "Shower 12.5 m2"), (60, 200): ("3", "Office 27")}
+    said = {(311, 48): ("1.8", "SHEET NO."), (310, 40): ("7", "A-101"), (310, 25): ("3.5", "GROUND FLOOR PLAN"), (100, 100): ("2.5", "Shower 12.5 m2"), (60, 200): ("3", "Office 27")}
     for (x, y), (size, words) in said.items():
         drawn.type("TEXT", "%d,%d" % (x, y), size, "0", words, "")
     path = tmp_path / "plan.pdf"
@@ -59,6 +59,8 @@ def test_lettering_drawn_as_lines_is_read_from_a_plotted_sheet(engine, doc, tmp_
     lines = [r["text"] for r in doc.get("/review/sets/%s/pages/1/text" % sid)["lines"]]
     for _size, words in said.values():
         assert words in lines
+    named = doc.post("/review/sets/%s/index" % sid)["result"]["sheets"][0]
+    assert (named["number"], named["title"]) == ("A-101", "GROUND FLOOR PLAN")
 
 
 def test_a_measured_room_follows_its_wall_onto_a_moved_new_issue(doc, tmp_path):

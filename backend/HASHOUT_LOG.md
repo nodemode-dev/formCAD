@@ -68,6 +68,16 @@ With 100,000 lines selected the gumball looked each handle up in a list and held
 ## Points and picks from the 3D view · v0.81.0 (app/cmd/runner.py)
 
 `_clean` keeps the third number of a point, so a sphere set on top of a box sits there and not on the ground. The command state lists the objects picked so far as `picked`, which the 3D view lights.
+## Lettering in title blocks · v0.81.0 (app/review/linetext.py, sheettext.py)
+
+Tried on eight sheets with title blocks written by another program as outlines or strokes, one of them upright and one on a turned page. No sheet number was read: the small label "SHEET NO." right above the 7 mm number was taken into its row. Small parts now join a larger letter only after the rows are built, only the nearest one, and never when they belong to a word of their own. Seven of the eight are numbered and titled now.
+
+Condensed letters: the spaces are measured with the median width of the letters found, and a figure among letters (or the other way round) takes its twin (8 and S, 5 and S, 0 and O) when that fits nearly as well.
+
+The title is the line under a label such as "Drawing title" when there is one, and lines such as "For tender" are not titles. In an upright block along the edge the distances are swapped.
+
+A bold geometric typeface that is not among `FACES` is still misread (R as E, C as O), and the sheet keeps its old name.
+
 ## Drawing sets in a shared project · v0.81.0 (app/team/setfiles.py, shared.py, live.py, app/review/store.py, app/routers/review.py, app/bim/store.py)
 
 **The place of a file stays here.** Sharing a drawing sent the whole REVIEW, BIM and SITE stores, and a set added later went as one new record, so the others got the path of the file on my computer. `shared.snapshot(d, False)` and `shared.outward` leave the own paths out when they leave the computer, and `open_shared` forgets any an older host still holds. The pending change itself keeps the path: when changes are lined up again after somebody else's, it is applied once more here.
