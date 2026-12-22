@@ -51,7 +51,7 @@ set "DO=0"
 if /i "%WHICH%"=="all" set "DO=1"
 if /i "%WHICH%"=="browser" set "DO=1"
 if "%DO%"=="1" (
-  echo [formCAD] the app in a browser ^(Playwright, dev build on 5290, engine on 8290^)
+  echo [formCAD] the app in a browser ^(Playwright, the built interface on 5290, engine on 8290^)
   pushd "%ROOT%"
   "%PY%" -m pytest e2e %REST% || set "FAIL=1"
   popd

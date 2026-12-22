@@ -61,7 +61,7 @@ def test_the_side_panels_fit_the_document_and_an_empty_building_takes_a_first_wa
     walls = lambda: [e for e in api.get(f"/api/docs/{api.active()}/building")["elements"] if e["kind"] == "wall"]
     until(lambda: len(walls()) == 1, 8, what="the wall")
     assert 1.0 < walls()[0]["length_m"] < 30.0
-    until(lambda: not hint.is_visible(), 5, what="the line to go")
+    until(lambda: "first wall" not in hint.inner_text(), 5, what="the line on the first wall to go")
 
 
 def test_a_guided_session_goes_on_only_when_the_document_has_the_step_and_can_be_left(page, api):

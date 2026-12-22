@@ -182,7 +182,7 @@ def read(path: str, files_dir: str = "") -> dict:
         return _read(path, files_dir)
     except BcfError:
         raise
-    except (ET.ParseError, ValueError, KeyError, IndexError, TypeError, AttributeError, RuntimeError, OSError, EOFError, zipfile.BadZipFile, zlib.error) as err:
+    except (ET.ParseError, ValueError, LookupError, TypeError, AttributeError, RuntimeError, OSError, EOFError, zipfile.BadZipFile, zlib.error) as err:
         raise BcfError("The BCF file could not be read; it is damaged.") from err
 
 

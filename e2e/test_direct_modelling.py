@@ -2,13 +2,11 @@ import pytest
 from helpers import until
 
 NAMED = """
-async () => {
-  const spec = await import('/src/ui/menu-spec.ts');
-  const sets = await import('/src/ui/tool-sets.ts');
-  const { commands } = await import('/src/ui/commands.ts');
-  const named = [...spec.ENGINE_COMMANDS.values()].map((c) => c.name);
-  const shown = new Set(spec.buildMenus(() => 0).flatMap((m) => sets.idsOf(typeof m.items === 'function' ? m.items() : m.items)));
-  for (const groups of Object.values(sets.TOOL_SETS)) for (const g of groups) g.first.forEach((id) => shown.add(id));
+() => {
+  const { commands, buildMenus, ENGINE_COMMANDS, idsOf, TOOL_SETS } = window.formcadShell;
+  const named = [...ENGINE_COMMANDS.values()].map((c) => c.name);
+  const shown = new Set(buildMenus(() => 0).flatMap((m) => idsOf(typeof m.items === 'function' ? m.items() : m.items)));
+  for (const groups of Object.values(TOOL_SETS)) for (const g of groups) g.first.forEach((id) => shown.add(id));
   return { named, dead: [...shown].filter((id) => !commands.get(id)) };
 }
 """
@@ -31,8 +29,8 @@ def test_every_command_that_a_menu_or_toolbar_names_can_be_run(page, api):
 
 
 def test_a_rectangle_drawn_and_pulled_with_the_mouse_is_a_solid_of_that_size(page, api):
-    page.evaluate("async () => { const m = await import('/src/ui/doc-store.ts'); await m.docStore.create('part'); }")
-    page.evaluate("async () => { const m = await import('/src/view3d/mount.ts'); await m.view3d().with3d(() => {}); }")
+    page.evaluate("async () => { await window.formcadShell.docStore.create('part'); }")
+    page.evaluate("async () => { await window.formcadShell.view3d().with3d(() => {}); }")
     page.locator('.dx-bar [data-cmd="dx-rect"]').click()
 
     def at(*p):

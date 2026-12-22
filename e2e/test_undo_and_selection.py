@@ -20,7 +20,7 @@ def _count(api) -> int:
     return len(api.entities())
 
 
-def test_ctrl_z_removes_the_line_and_ctrl_y_restores_it_in_the_engine_and_on_the_canvas(page, api):
+def test_undo_and_redo_by_key_and_by_menu_take_the_line_away_and_bring_it_back_in_the_engine_and_on_the_canvas(page, api):
     view = _one_line(page, api)
     quiet_pointer(page)
     assert inked(page, view, ALONG) == [True] * 4
@@ -34,10 +34,6 @@ def test_ctrl_z_removes_the_line_and_ctrl_y_restores_it_in_the_engine_and_on_the
     assert lines(api) == [LINE]
     quiet_pointer(page)
     assert inked(page, view, ALONG) == [True] * 4
-
-
-def test_undo_and_redo_from_the_edit_menu_remove_and_restore_the_line(page, api):
-    focus_canvas(page, _one_line(page, api))
     open_menu(page, "Edit").get_by_role("menuitem", name="Undo").first.click()
     until(lambda: _count(api) == 0, 5, what="undo")
     open_menu(page, "Edit").get_by_role("menuitem", name="Redo").first.click()

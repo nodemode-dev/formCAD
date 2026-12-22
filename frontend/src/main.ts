@@ -43,6 +43,7 @@ import './ui/desktop-entry';
 import { startPlatform } from './ui/platform';
 import './io/android';
 
+if (import.meta.env.DEV) void import('./dev-hooks');
 startPlatform();
 startScale();
 void startLanguage().finally(() => { startApp(); startPageTranslator(); });

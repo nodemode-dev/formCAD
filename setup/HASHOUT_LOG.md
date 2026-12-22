@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Test steps have a time limit, and the browser tests load the built interface · v0.81.0 (../.github/workflows/ci.yml, ../e2e/, ../frontend/src/dev-hooks.ts, test, test.bat)
+
+No test step may take more than seven minutes, so each step of the `test` job has a limit. The browser suite loaded the dev server, which sends several hundred modules for each fresh page. It now builds the interface once (under two seconds, not minified, in development mode so the hooks for tests are there) and serves it with Vite's preview: 329 to 199 seconds for the suite. The bundle is also what users get, so a fault that only the build has shows here. Tests cannot import source files from a bundle; `dev-hooks.ts` puts the few modules they need on `window.formcadShell`, in development mode only.
+
+Two browser tests went because others prove the same: an unknown command (`tests/drawing/test_command_line.py`) and undo from the menu, now part of the undo test.
+
 ## One command for MCP, faster Linux jobs and caches · v0.69.0 (agents.py, ../formCAD, ../formCAD.bat, ../.github/workflows/ci.yml)
 
 The family's command is `[program] run mcp`; `mcp` and `--mcp` stay for registrations people already have. The launchers match only the pair `run mcp`, because the engine's own `run` command executes drawings and scripts. `agents.py` now writes `run mcp` into Claude Code, Codex, Cursor, Antigravity and Grok, and `ours` accepts the old arguments too, so a second `agents install` moves an older entry over instead of calling it someone else's. `agents/manifest.json` has `mcp.launch`, read from the engine name in `packaged.rs`, the `engine` resource in `tauri.conf.json` and the entry file; when one of them moves, the sync stops with a message, so FormPortal and FormMCP never get a wrong program.

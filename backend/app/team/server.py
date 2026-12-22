@@ -30,6 +30,10 @@ def tokens(project: str, renew: bool = False) -> dict:
 
 
 def make_app(folder: Path, name: str, token: str, viewer: str = "") -> FastAPI:
+    try:
+        os.chmod(folder, 0o700)
+    except OSError:
+        pass
     project = livehost.LiveProject(folder / (name + ".live"), folder / (name + ".json"))
 
     @asynccontextmanager
