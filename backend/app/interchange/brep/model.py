@@ -105,7 +105,7 @@ class Body:
 class Node:
     """One entry of a product tree: a set of bodies, placed children, or both. The matrix is 3 rows of 4, in millimetres."""
 
-    __slots__ = ("name", "bodies", "children", "matrix", "key")
+    __slots__ = ("name", "bodies", "children", "matrix", "key", "hidden", "file", "config")
 
     def __init__(self, name, bodies=None, children=None, matrix=None, key=None):
         self.name = name
@@ -113,6 +113,8 @@ class Node:
         self.children = children or []
         self.matrix = matrix
         self.key = key
+        self.hidden = False
+        self.file = self.config = ""
 
 
 def vec(*v):
@@ -246,3 +248,61 @@ def patch(du, dv, poles, weights, fu, fv):
     ku, mu = packed_knots(U)
     kv, mv = packed_knots(V)
     return Geo("patch", du=du, dv=dv, poles=P, weights=W, ku=ku, mu=mu, kv=kv, mv=mv)
+
+
+def segment(g, a, b):
+    """The part of a clamped spline curve from a to b. A closed curve may run over its seam: then b is not above a."""
+    deg = g["deg"]
+    U = flat_knots(g["knots"], g["mults"])
+    H = homogeneous(g["poles"], g["weights"])
+    lo, hi = U[0], U[-1]
+    eps = 1e-10 * (hi - lo)
+
+    def cut(x, y):
+        P, K = H, U
+        for t in (x, y):
+            t = min(max(t, lo), hi)
+            near = K[int(np.argmin(np.abs(K - t)))]
+            t = near if abs(near - t) <= eps else t
+            if lo < t < hi:
+                P, K = _insert(P, K, deg, t, max(0, deg - int(np.sum(K == t))))
+        x, y = (K[int(np.argmin(np.abs(K - t)))] for t in (x, y))
+        i = int(np.searchsorted(K, x, side="right")) - deg - 1
+        j = int(np.searchsorted(K, y, side="left"))
+        inner = [k for k in K if x < k < y]
+        return P[i : j], np.concatenate([[x] * (deg + 1), inner, [y] * (deg + 1)])
+
+    if b > a + eps:
+        P, K = cut(a, b)
+    else:
+        if hi - a <= eps:
+            P, K = cut(lo, b)
+        elif b - lo <= eps:
+            P, K = cut(a, hi)
+        else:
+            P, K = cut(a, hi)
+            Q, L = cut(lo, b)
+            P = np.concatenate([P, Q[1:]])
+            K = np.concatenate([K[:-1], L[deg + 1 :] + (hi - lo)])
+    C, W = cartesian(P, g["weights"] is not None)
+    ks, ms = packed_knots(K)
+    return Geo("bspline", deg=deg, poles=C, weights=W, knots=ks, mults=ms)
+
+
+LENGTHS = ("r", "r2", "dist")
+PLACES = ("p", "poles")
+
+
+def scaled(g, k):
+    """The same curve or surface with every length times k. Directions, angles, weights and knots stay."""
+    out = {}
+    for name, v in g.a.items():
+        if name in LENGTHS:
+            out[name] = v * k
+        elif name in PLACES:
+            out[name] = np.asarray(v, dtype=float) * k
+        elif isinstance(v, Geo):
+            out[name] = scaled(v, k)
+        else:
+            out[name] = v
+    return Geo(g.kind, **out)

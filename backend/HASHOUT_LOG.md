@@ -13,6 +13,23 @@ The kernel worker cannot change in this release, so every foreign solid takes on
 
 Checked on the one SAT sample against its STEP twin (five bodies, same names, boxes, face counts) and on the ACIS solids inside the DWG samples against the volume of FormCAD's own tessellation.
 
+## Parasolid files and SolidWorks files · v0.73.0 (app/interchange/xt/, solidworks/, brep/evalgeo.py, shapetext.py, assemble.py, compound.py, safexml.py)
+
+Parasolid follows the published XT format reference, in the copy its publisher prints as Annex E of the JT v10 reference, and the text layout of the 2008 edition. `xt/schema.py` is the node table of base schema 13006; files of version 14 and later carry the changes to it before the first node of each type, and `xt/parse.py` applies them. What the reference gets wrong or leaves open, settled with sample data:
+
+- A cone widens along its axis (`P + vA`), not against it as the formula in the reference says. Every dowel pin came out turned inside until this was changed.
+- The list node in the base schema has another field order than the reference prints. The order used is the one in the reference's own worked example. Schema 12006 has 13 owner flags and no field names in an attribute definition, which only that example shows.
+- In text, a line that was cut short lost the space at its end; the reader puts it back, or "0" at the end of one line and "12" on the next read as 012.
+
+Curves where surfaces meet are stored as a few points with the promise that the surfaces define the rest. `evalgeo.trace` follows both surfaces until a cubic through the points stays within 2e-8 m; the surfaces have a nearest-point rule each, also for rolling-ball rounds and the surface that cuts a support along a round. A round itself is written as a spline patch: exact arcs across, a cubic along the spine.
+
+SolidWorks was worked out from the 43 sample files alone. Older files are OLE compound files with zlib blocks behind a 16 byte mark, newer ones are zip-like records with a key and names whose half bytes are swapped (`solidworks/box.py` has the layout). `Contents/Config-N-Partition` is a Parasolid partition followed by deltas, which only serve undo in the other program and are ignored. `COMPINSTANCETREE` is XML with every component's file, configuration and matrix. `VBLists` in a drawing holds the visible edges of each view in model space, after the image of the model's Z axis on the sheet and the view's scale; circles and arcs keep their centre. Where a view sits on the sheet was not found, so views are laid out side by side at full size. Feature names are listed in the report; features are not rebuilt, because their parameters are not readable without guessing.
+
+- Part files of an assembly are looked for only in the folder of the assembly and below it. The absolute paths stored in the file are never opened.
+- Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
+- `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
+- XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+
 ## A new tab takes the window over · v0.70.0 (app/core/window_key.py, app/routers/window.py, frontend io/window-key.ts)
 
 In browser mode the first page got the window key and nothing ever let it go, so closing the tab locked the user out until the engine restarted. Letting any page claim once the old one is gone would have handed the window to an outside agent: it holds the session token, can send any Origin header, and only has to wait. So a claim after the first needs two things.

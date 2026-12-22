@@ -13,6 +13,27 @@ def acis(path, report, target, options):
     return bring.drawing(acisin.read(path, report), path, _ext(path), report, target, options)
 
 
-READERS = {".sat": acis, ".sab": acis}
-FORMATS = [(".sat", "ACIS text (needs the kernel)", "sat"), (".sab", "ACIS binary (needs the kernel)", "sat")]
+def parasolid(path, report, target, options):
+    from app.interchange.xt import bring
+
+    return bring.drawing(path, report, target, options)
+
+
+def solidworks(path, report, target, options):
+    from app.interchange.solidworks import bring
+
+    return bring.drawing(path, report, target, options)
+
+
+READERS = {
+    ".sat": acis, ".sab": acis, ".x_t": parasolid, ".xmt_txt": parasolid, ".x_b": parasolid, ".xmt_bin": parasolid,
+    ".sldprt": solidworks, ".sldasm": solidworks, ".slddrw": solidworks,
+}
+FORMATS = [
+    (".sat", "ACIS text (needs the kernel)", "sat"), (".sab", "ACIS binary (needs the kernel)", "sat"),
+    (".x_t", "Parasolid text (needs the kernel)", "xt"), (".xmt_txt", "Parasolid text (needs the kernel)", "xt"),
+    (".x_b", "Parasolid binary (needs the kernel)", "xt"), (".xmt_bin", "Parasolid binary (needs the kernel)", "xt"),
+    (".sldprt", "SolidWorks part (needs the kernel)", "solidworks"), (".sldasm", "SolidWorks assembly (needs the kernel)", "solidworks"),
+    (".slddrw", "SolidWorks drawing", "solidworks"),
+]
 EXT = tuple(READERS)
