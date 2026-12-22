@@ -31,6 +31,19 @@ def guarded(fn):
     return run
 
 
+def exact_view(ctx, handle):
+    view = viewsrc.need(ctx.d, handle)
+    if getattr(view, "state", None) and view.state.get("mode_used") == "draft":
+        from app.views import ops as view_ops
+
+        try:
+            view_ops.edit(ctx.doc, view.handle, {"mode": "exact"})
+        except view_ops.ViewError as err:
+            raise CommandError(str(err))
+        view = viewsrc.need(ctx.d, handle)
+    return view
+
+
 def ask_point(ctx, msg, **kw):
     r = yield ctx.point(msg, **kw)
     return r.value if r.kind == "point" else None
@@ -212,7 +225,7 @@ def centermarks(ctx):
 @executes("centermarks")
 @guarded
 def centermarks_exec(ctx, args):
-    view = viewsrc.need(ctx.d, args.get("view"))
+    view = exact_view(ctx, args.get("view"))
     st = settings.get(ctx.d)
     if args.get("replace", True):
         for e in [x for x in ctx.d.entities(ctx.doc.current_space) if x.kind == "centermark" and x.view == view.handle]:
@@ -654,7 +667,7 @@ def autoballoon(ctx):
 @executes("autoballoon")
 @guarded
 def autoballoon_exec(ctx, args):
-    view = viewsrc.need(ctx.d, args.get("view"))
+    view = exact_view(ctx, args.get("view"))
     st = settings.get(ctx.d)
     if args.get("table"):
         t = ctx.d.get(int(args["table"]))
@@ -711,7 +724,7 @@ def viewdim_exec(ctx, args):
 
     from app.cmd import dim_support as DS
 
-    view = viewsrc.need(ctx.d, args.get("view"))
+    view = exact_view(ctx, args.get("view"))
     kind = str(args.get("kind", "linear")).lower()
     loc = ops.pt(args.get("location"), "location")
     st = {}

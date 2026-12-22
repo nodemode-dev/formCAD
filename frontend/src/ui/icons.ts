@@ -284,6 +284,8 @@ export const ICONS: Record<string, string> = {
   dwAux: s('<path d="M4 18L14 6h6v12z"/><path d="M5.500 7.500l8 6" stroke-dasharray="2 1.600" opacity=".6"/>'),
   dwBreak: s('<path d="M3.500 9h6l1.500 2.500L13.500 8l1.500 3h5.500"/><path d="M3.500 15.500h6l1.500 2.500 2.500-3.500 1.500 3h5.500"/>'),
   dwCrop: s('<path d="M7 3.500v13h13.500M3.500 7H17v13.500"/>'),
+  dwCutout: s('<path d="M4 6h16v12H4z"/><path d="M8 18c-1-3 1.500-3.500 1-6s2-3.500 1.500-6"/><path d="M4 11l5-5M4 16.500l5.500-5.500"/>'),
+  dwWeld: s('<path d="M4 19l5-7h11"/><path d="M4 19l.700-3.200M4 19l2.900-1.500"/><path d="M13 12v5l5-5"/>'),
   dwUpdate: s('<path d="M19 12a7 7 0 1 1-2.200-5.100"/><path d="M19.500 4.500v4h-4"/>'),
   dwDim: s('<path d="M4 7v10M20 7v10M4 12h16"/><path d="M7 10l-3 2 3 2M17 10l3 2-3 2"/>'),
   dwFrame: s('<rect x="3" y="8" width="18" height="8" rx="1"/><path d="M8 8v8M15 8v8"/><circle cx="5.500" cy="12" r="1.200"/>'),

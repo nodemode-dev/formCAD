@@ -107,6 +107,7 @@ class AsmStore {
         this.explode = explode;
         this.worlds.clear();
         const walk = (n: TreeNode): void => {
+          this.worlds.set(n.key, matrixOf(n.world));
           if (n.depth === 0 && !n.index) this.worlds.set(n.cid, matrixOf(n.world));
           n.children.forEach(walk);
         };
@@ -151,9 +152,11 @@ class AsmStore {
     if (!poses) { vp.setPoses(null); return; }
     const map = new Map<number, THREE.Matrix4 | null>();
     for (const [bid, v] of vp.bodyViews) {
-      const top = topOf(v.data.instance || v.data.component || '');
-      const next = poses[top];
-      const old = this.worlds.get(top);
+      let key = v.data.instance || v.data.component || '';
+      while (key.includes('/') && !(poses[key] && this.worlds.has(key))) key = key.slice(0, key.lastIndexOf('/'));
+      if (!poses[key]) key = topOf(key);
+      const next = poses[key];
+      const old = this.worlds.get(key);
       if (next && old) map.set(bid, matrixOf(next).multiply(old.clone().invert()));
     }
     vp.setPoses(map);

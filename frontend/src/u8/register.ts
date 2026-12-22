@@ -12,8 +12,9 @@ import type { Viewport3D } from '../view3d/viewport';
 import { AnalysisColors } from './analysis-colors';
 import { analysisPanel } from './analysis-panel';
 import { asm, isAssembly } from './asm';
-import { bomPanel, checkPanel, explodePanel, insertComponent, matesPanel, treePanel } from './asm-panels';
+import { bomPanel, checkPanel, explodePanel, insertComponent, matesPanel, mirrorComponents, treePanel, updateLinkedParts } from './asm-panels';
 import { DragTool } from './asm-motion';
+import { AsmTools } from './asm-tools';
 import './context';
 import { GumballLayer } from './gumball';
 import { docUrl, req, text } from './net';
@@ -21,6 +22,7 @@ import { Snap3dLayer } from './snap3d';
 
 export let gumball: GumballLayer | null = null;
 export let dragTool: DragTool | null = null;
+export let asmTools: AsmTools | null = null;
 export let analysis: AnalysisColors | null = null;
 export let snaps: Snap3dLayer | null = null;
 
@@ -33,6 +35,9 @@ function attach(vp: Viewport3D): void {
   gumball = new GumballLayer(vp, snaps);
   analysis = new AnalysisColors(vp);
   dragTool = new DragTool(vp);
+  asmTools = new AsmTools(vp);
+  asmTools.watch(() => { if (asmTools?.mode && dragTool?.enabled) dragTool.set(false); });
+  dragTool.onChange = () => { if (dragTool?.enabled) asmTools?.set(''); };
   vp.addLayer(snaps);
   vp.addLayer(gumball);
   vp.addLayer(analysis);
@@ -128,4 +133,8 @@ commands.add(
   { id: 'u8-bom-panel', label: 'Bill of Materials', group: 'Window', run: () => reveal('asm-bom'), enabled: has },
   { id: 'u8-asm-solve', label: 'Solve Mates', group: 'Assembly', run: () => { const id = asm.id(); if (id) void req('POST', docUrl(id, 'mates/solve')).then(() => view3d()?.refresh()).then(() => asm.schedule(0)).catch((e: unknown) => toast(text(e), 'error')); }, enabled: isAssembly },
   { id: 'u8-asm-drag', label: 'Drag Component', group: 'Assembly', run: () => { dragTool?.set(!dragTool.enabled); }, checked: () => !!dragTool?.enabled, enabled: isAssembly },
+  { id: 'u8-asm-matedrag', label: 'Mate by Dragging', group: 'Assembly', run: () => { void view3d()?.with3d(() => asmTools?.set(asmTools.mode === 'mate' ? '' : 'mate')); }, checked: () => asmTools?.mode === 'mate', enabled: isAssembly },
+  { id: 'u8-asm-explodedrag', label: 'Explode by Dragging', group: 'Assembly', run: () => { void view3d()?.with3d(() => asmTools?.set(asmTools.mode === 'explode' ? '' : 'explode')); }, checked: () => asmTools?.mode === 'explode', enabled: isAssembly },
+  { id: 'u8-asm-mirror', label: 'Mirror Components...', group: 'Assembly', run: () => { void mirrorComponents(); }, enabled: isAssembly },
+  { id: 'u8-asm-links', label: 'Update Linked Parts', group: 'Assembly', run: () => { void updateLinkedParts(); }, enabled: isAssembly },
 );

@@ -43,10 +43,15 @@ class MoveIn(BaseModel):
 
 
 class ToolFileIn(BaseModel):
-    text: str
+    text: Optional[str] = None
+    path: Optional[str] = None
     format: str = ""
     units: str = "mm"
     replace: bool = False
+
+
+class ToolFileOut(BaseModel):
+    path: str
 
 
 class FeaturesIn(BaseModel):
@@ -158,7 +163,18 @@ def tools_out(format: str = "json") -> dict:
 @router.post("/cam/tools/file")
 def tools_in(body: ToolFileIn) -> dict:
     try:
-        return toolfiles.merge(body.text, body.format, body.units, body.replace)
+        text, fmt = body.text, body.format
+        if body.path:
+            text, fmt = toolfiles.load(body.path)
+        return toolfiles.merge(text or "", fmt, body.units, body.replace)
+    except GUARDED as err:
+        _fail(err)
+
+
+@router.post("/cam/tools/save")
+def tools_save(body: ToolFileOut) -> dict:
+    try:
+        return toolfiles.save(body.path)
     except GUARDED as err:
         _fail(err)
 

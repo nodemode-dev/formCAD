@@ -61,6 +61,20 @@
 .u8-ctx-bar[hidden] { display: none; }
 .u8-ctx-bar button { height: 24px; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
 .u8-ctx-bar button:hover { background: var(--bg-hover); }
+.u8-ctx-bar button.is-on { border-color: var(--accent-color); background: var(--accent-soft); }
+.u8-ctx-links { position: absolute; left: 50%; bottom: calc(var(--space-2) * 2 + 30px); transform: translateX(-50%); z-index: var(--z-raised); width: 320px; padding: var(--space-2); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--glass-bg); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: var(--fs-12); }
+.u8-ctx-links[hidden], .u8-ctx-links [hidden] { display: none; }
+.u8-ctx-list { max-height: 156px; overflow-y: auto; }
+.u8-ctx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1); min-height: 26px; }
+.u8-ctx-row.is-lost .u8-ctx-name { color: var(--danger-text); }
+.u8-ctx-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u8-ctx-row .u8-mini { height: 20px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); cursor: pointer; }
+.u8-ctx-row .u8-mini:hover, .u8-ctx-row .u8-mini[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-hover); }
+.u8-ctx-empty { margin: 0; color: var(--text-muted); }
+.u8-ctx-foot { display: flex; align-items: center; justify-content: space-between; padding-top: var(--space-2); }
+.u8-ctx-all { display: flex; align-items: center; gap: var(--space-1); }
+.u8-ctx-update { height: 24px; padding: 0 var(--space-2); border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
+.u8-row.is-group { color: var(--text-secondary); font-weight: 600; }
 .u8-slider { width: 100%; accent-color: var(--accent-color); }
 .u8-explain { padding: var(--space-2); border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--danger-text); font-size: var(--fs-12); overflow-wrap: anywhere; }
 .u8-explain[hidden] { display: none; }

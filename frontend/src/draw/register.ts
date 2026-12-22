@@ -45,6 +45,12 @@ defs.push(
   ['dw-bom-update', 'Update Parts Lists', () => { void rt.bomUpdate(); }, () => !!docStore.activeId],
   ['dw-centermarks', 'Centre Marks on Selected View', () => { void rt.viewAction('centermarks', 'Centre marks: '); }, hasView],
   ['dw-hatch', 'Hatch Section View', () => { void rt.viewAction('sectionhatch', 'Hatches: '); }, hasView],
+  ['dw-cutout', 'Broken-out Section', () => rt.armCutout()],
+  ['dw-weld', 'Weld Symbol', () => rt.armWeld()],
+  ['dw-annotate', 'Annotate Selected View', () => { void rt.viewAction('drawdetail', 'Annotations: '); }, hasView],
+  ['dw-callouts', 'Hole Callouts on Selected View', () => { void rt.viewAction('holecallouts', 'Hole callouts: '); }, hasView],
+  ['dw-ordinate', 'Ordinate Set on Selected View', () => { void rt.viewAction('viewordinate', 'Ordinate dimensions: '); }, hasView],
+  ['dw-baseline', 'Baseline Set on Selected View', () => { void rt.viewAction('viewbaseline', 'Baseline dimensions: '); }, hasView],
   ['dw-titleblock', 'Title Block...', () => rt.openTitleBlock(), () => !!docStore.activeId],
   ['dw-settings', 'Annotation Settings...', () => rt.openSettings(), () => !!docStore.activeId],
   ['dw-panel-views', 'Drawing Views Panel', () => ui('panel:reveal:drawviews'), () => !!docStore.activeId],
@@ -75,6 +81,12 @@ registerInterceptor(['titleblock', 'docprops'], () => { if (!docStore.activeId) 
 registerInterceptor(['gdtstyle'], () => { if (!docStore.activeId) return false; rt.openSettings(); return true; });
 registerInterceptor(['autoballoon'], mine(() => { void rt.autoBalloons(); }));
 registerInterceptor(['centermarks'], mine(() => { void rt.viewAction('centermarks', 'Centre marks: '); }));
+registerInterceptor(['viewcutout'], mine(() => rt.armCutout()));
+registerInterceptor(['weldsymbol', 'weldmark'], mine(() => rt.armWeld()));
+registerInterceptor(['drawdetail'], mine(() => { void rt.viewAction('drawdetail', 'Annotations: '); }));
+registerInterceptor(['holecallouts'], mine(() => { void rt.viewAction('holecallouts', 'Hole callouts: '); }));
+registerInterceptor(['viewordinate'], mine(() => { void rt.viewAction('viewordinate', 'Ordinate dimensions: '); }));
+registerInterceptor(['viewbaseline'], mine(() => { void rt.viewAction('viewbaseline', 'Baseline dimensions: '); }));
 registerInterceptor(['sectionhatch'], mine(() => { void rt.viewAction('sectionhatch', 'Hatches: '); }));
 
 const run = (id: string) => (): void => { commands.run(id); };

@@ -16,21 +16,23 @@ interface EdgeRec { id: string; kind: 'line' | 'circle' | 'arc'; pts: Array<{ t:
 const ORDER = ['sharp_v', 'outline_v', 'smooth_v', 'sewn_v'];
 const edgeCache = new Map<number, { sig: string; edges: EdgeRec[] }>();
 
-interface Rec { t: string; a?: Pt; b?: Pt; c?: Pt; r?: number; a0?: number; a1?: number; pid?: number }
+interface Rec { t: string; a?: Pt; b?: Pt; c?: Pt; r?: number; a0?: number; a1?: number; pid?: number; s?: number[] }
 
 async function edgesOf(v: ViewInfo): Promise<EdgeRec[]> {
   const hit = edgeCache.get(v.handle);
   if (hit && hit.sig === v.state.sig) return hit.edges;
   const id = docStore.activeId;
   if (!id) return [];
-  const r = await call<{ cache?: { classes?: Record<string, Rec[]> } }>('GET', `/api/docs/${encodeURIComponent(id)}/drawviews/${v.handle}?cache=true`);
+  const r = await call<{ cache?: { classes?: Record<string, Rec[]>; items?: Array<{ component?: string }> } }>('GET', `/api/docs/${encodeURIComponent(id)}/drawviews/${v.handle}?cache=true`);
   const classes = r.cache?.classes ?? {};
+  const items = r.cache?.items ?? [];
   const used = new Set<string>();
   const out: EdgeRec[] = [];
   const k = v.scale / (v.unitMm || 1);
   for (const cls of ['sharp_v', 'outline_v', 'smooth_v', 'sewn_v', 'sharp_h', 'smooth_h', 'sewn_h', 'outline_h']) {
     (classes[cls] ?? []).forEach((rec, i) => {
-      let ident = rec.pid ? `p${rec.pid}` : `${cls}.${i}`;
+      const comp = rec.pid && rec.s ? items[rec.s[0]]?.component ?? '' : '';
+      let ident = rec.pid ? `p${rec.pid}${comp ? `@${comp}` : ''}` : `${cls}.${i}`;
       if (used.has(ident)) ident = `${ident}.${i}`;
       used.add(ident);
       if (!ORDER.includes(cls)) return;

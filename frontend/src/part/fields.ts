@@ -40,6 +40,8 @@ const CHOICE_WORDS: Record<string, string> = {
   rolled: 'Rolled',
   heal: 'Delete and heal',
   patch: 'Delete and patch',
+  points: 'Points of a sketch',
+  fill: 'Fill an outline',
 };
 
 const numeric = (s: string): number | null => {
@@ -214,6 +216,12 @@ export function showWhen(type: string, name: string, v: Record<string, unknown>)
   if (type === 'pattern') {
     if (name === 'directions') return g('pattern') === 'linear';
     if (name === 'axis' || name === 'angle' || name === 'step') return g('pattern') === 'circular';
+  }
+  if (type === 'pattern_on') {
+    const way = g('way');
+    if (name === 'count' || name === 'spacing' || name === 'align') return way === 'curve' || (name === 'spacing' && way === 'fill');
+    if (name === 'grid' || name === 'margin' || name === 'turn') return way === 'fill';
+    if (name === 'table') return way === 'table';
   }
   if (type === 'sweep' || type === 'sweep_cut') {
     if (name === 'binormal') return g('mode') === 'binormal';

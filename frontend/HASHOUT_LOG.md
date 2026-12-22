@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Assemblies by dragging, links to neighbours, more drawing tools · v0.77.0 (u8/asm-tools.ts, context-links.ts, context.ts, asm.ts, asm-panels.ts, register.ts, draw/tools-detail.ts, palette.ts, runtime.ts, register.ts, p12/cam-panel.ts, tool-panel.ts, p15/mold-panel.ts, part/kinds.ts, fields.ts, styles/u8.css, ui/icons.ts, menu-spec.ts, tool-sets.ts, tool-icons.ts)
+
+**Dragging a mate.** `AsmTools` takes the press in the capture phase, so neither the camera nor the selection sees it. Letting go on another component asks the engine for the mates that fit and shows the result as poses only; the mate is written when Add mate is pressed. An answer that comes late is dropped by its number (`asking`).
+
+**Dragging an explode step** moves along the axis that looks closest to the pointer's way on the screen, unless one is chosen. The distance is rounded to two digits, and typing a number changes the last step.
+
+**Links to neighbours.** The faint bodies around an edited part cannot be picked by the view, so `ContextLinks` casts its own ray at them while one of its two buttons is on. The engine keeps the links; the list only shows them. A link can be frozen alone or all at once.
+
+**Interference** rows with the same two parts stand under one heading, and the list empties when another document comes to the front.
+
 ## Direct modelling with the mouse · v0.76.0 (direct/, view3d/viewport.ts, shade.ts, kit.ts, rig.ts, mount.ts, u8/snap3d.ts, styles/direct.css, ui/menu-spec.ts, ui/shell-part1.ts, ui/tool-sets.ts, ui/dock-sets.ts, part/register.ts, part/kinds.ts)
 
 **One tool at a time.** `DirectTools` (manager.ts) owns the tool, the strip with hint, value and choices, the layer that draws, and the inference. A tool gets hover, press, drag, release, key, value and choice. The view knows only `vp.tool` with three hooks. Presses are taken on the host in the capture phase, so the camera controls never see them; a press the tool does not want goes on to the camera, and Alt with the left button always does. Keys that arrive while a button has the focus still reach the tool.

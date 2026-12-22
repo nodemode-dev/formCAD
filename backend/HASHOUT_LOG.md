@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Fittings of a mould, section sizes, quick views of large models · v0.77.0 (app/mold/fittings.py, app/weld/sections.py, app/data/section-sizes.json, app/views/build.py, app/cmd/commands/drawann.py, app/assembly/scene.py)
+
+**Fittings.** A channel, pin, sprue, runner or gate is a solid that is subtracted from the plates it passes. It is refused when it breaks into the part and only warned about when it comes near another fitting, because a designer moves both until they clear.
+
+**Section sizes** hold square, rectangular and angle rows typed from published Indian Standards, each table with its source. Beams, channels and round tubes are missing because no table that may be shipped was read for them.
+
+**Views over 600 faces** are drawn in the quick mode, which knows nothing about which part an edge belongs to, so nothing could be placed on them: automatic balloons on a 200-part assembly placed none. A command that needs the edges (`exact_view`) now switches the view to the exact mode and leaves it there, or the balloons would lose their edges at the next update. The threshold stays, because the exact mode takes about ten times as long.
+
+**The kernel's quick mode ignores the origin** it is given, so such a view sat away from where it was placed. `build.carried` moves the model instead and puts the numbers back after.
+
+**The scene of an assembly numbers faces and edges by place**, one up, because the mate tools count that way. It carried the stable ids before; edges start after the faces there, so an edge picked for a mate meant another one.
+
 ## Standard sizes, tapered holes, hole tables of assemblies · v0.77.0 (app/data/standard-sizes.json, app/toolbox/standard.py, gens.py, app/solid/holes.py, app/part/threads.py, features_shapes.py, features_core.py, app/drawann/holetable.py, app/views/sources.py)
 
 **Sizes.** `standard-sizes.json` is typed by hand from the page images of six published Indian Standards (five carry ISO tables), each table naming its source. `holes.load` lays its rows over the older generated table and under the user's own; `gens.size_rows` does the same for fasteners. `setup/hole_tables.py` still describes the two older files only.

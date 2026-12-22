@@ -62,6 +62,30 @@ def add_ids(result: dict, items: list) -> None:
                 rec["fpid"] = fids[s[2] - 1]
 
 
+def carried(params: dict, by: list) -> dict:
+    items = []
+    for it in params["items"]:
+        m = list(it.get("matrix") or [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+        for i in range(3):
+            m[4 * i + 3] -= by[i]
+        items.append(dict(it, matrix=m))
+    out = {**params, "items": items, "origin": [0.0, 0.0, 0.0], "mode": "draft"}
+    if params.get("section"):
+        out["section"] = dict(params["section"], points=[[p[i] - by[i] for i in range(3)] for p in params["section"]["points"]])
+    return out
+
+
+def draw(params: dict) -> dict:
+    res = work.kcall("view_build", params, LONG)
+    at = [float(c) for c in res["origin"]]
+    if res["stats"]["mode"] != "draft" or not any(at):
+        return res
+    res = work.kcall("view_build", carried(params, at), LONG)
+    res["origin"] = at
+    res["model_bbox"] = [c + at[i % 3] for i, c in enumerate(res["model_bbox"])]
+    return res
+
+
 def compute(doc, view, first: bool = False) -> tuple:
     items = sources.resolve(doc, view.source)
     if len(items) > sources.MAX_ITEMS:
@@ -73,7 +97,9 @@ def compute(doc, view, first: bool = False) -> tuple:
     t0 = time.perf_counter()
     try:
         params = worker_params(view, items, first)
-        res = work.kcall("view_build", params, LONG)
+        if cutout.of(view):
+            params["mode"] = "exact"
+        res = draw(params)
         if cutout.of(view):
             res = cutout.apply(params, res, cutout.of(view))
     except work.SolidError as err:

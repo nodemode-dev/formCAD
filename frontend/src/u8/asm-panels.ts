@@ -1,3 +1,4 @@
+import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
 import type { DockPanel } from '../ui/dock';
 import { el, patchList, q, setClass, setHidden, setText, setValue } from '../ui/dom';
@@ -56,6 +57,51 @@ export async function insertComponent(): Promise<void> {
   }
 }
 
+const mirrorBy = { plane: 'YZ', way: 'auto' };
+
+function pickedComponents(): string[] {
+  const vp = view3d()?.vp;
+  const out = new Set<string>(vp ? vp.sel.bodies.map((b) => asm.componentOfBody(b)).filter(Boolean) : []);
+  if (!out.size && asm.selected) out.add(asm.selected);
+  return [...out];
+}
+
+function mirrorPlane(comps: string[]): unknown | null {
+  if (mirrorBy.plane !== 'face') return mirrorBy.plane;
+  const vp = view3d()?.vp;
+  const f = vp?.sel.faces[0];
+  const v = f ? vp?.bodyViews.get(f.body) : undefined;
+  const comp = v?.data.instance || v?.data.component || '';
+  return f && comp && !comps.includes(comp) ? { comp, face: Math.max(0, f.face - 1) } : null;
+}
+
+export async function mirrorComponents(): Promise<void> {
+  const id = asm.id();
+  if (!id) return;
+  const comps = pickedComponents();
+  if (!comps.length) { toast(t('Select the components to mirror first.'), 'info'); return; }
+  const plane = mirrorPlane(comps);
+  if (!plane) { toast(t('Pick a flat face of another component as the mirror plane, with the components still selected in the tree.'), 'info'); return; }
+  let notes: string[] = [];
+  if (await guarded(async () => { notes = (await req<{ notes: string[] }>('POST', docUrl(id, 'assembly/mirror'), { components: comps, plane, way: mirrorBy.way })).notes; })) {
+    if (notes.length) toast(notes.join(' '), 'info');
+    await sceneSettled();
+  }
+}
+
+export async function updateLinkedParts(): Promise<void> {
+  const id = asm.id();
+  if (!id) return;
+  try {
+    const r = await req<{ parts: Array<{ path: string; moved: unknown[]; message: string }> }>('POST', docUrl(id, 'assembly/links/update'), {});
+    const bad = r.parts.filter((p) => p.message).map((p) => p.message);
+    toast(bad.length ? bad.join(' ') : r.parts.length ? `${r.parts.length} ${t('linked part(s) brought up to date.')}` : t('Every linked part is up to date.'), bad.length ? 'error' : 'info');
+    await sceneSettled();
+  } catch (e) {
+    toast(text(e), 'error');
+  }
+}
+
 export function treePanel(): DockPanel {
   return {
     id: 'asm-tree', label: 'Assembly', icon: 'add', order: 30,
@@ -68,7 +114,11 @@ export function treePanel(): DockPanel {
       );
       const list = el('<div class="u8-list" role="tree" aria-label="Components"></div>');
       const status = el('<p class="u8-note"></p>');
-      live.append(bar, list, status);
+      const mir = section('Mirror and links');
+      const mPlane = selectCtl('Mirror plane', [['YZ', 'YZ plane'], ['XZ', 'XZ plane'], ['XY', 'XY plane'], ['face', 'Picked face']], () => { mirrorBy.plane = mPlane.get(); });
+      const mWay = selectCtl('Copies', [['auto', 'Same part where it is symmetric'], ['same', 'Always the same part'], ['mirrored', 'Always a mirrored part']], () => { mirrorBy.way = mWay.get(); });
+      mir.body.append(mPlane.el, mWay.el, buttons(button('Mirror selected', () => void mirrorComponents(), 'primary'), button('Update linked parts', () => void updateLinkedParts())));
+      live.append(bar, list, status, mir.root);
       const id = (): string => asm.id() ?? '';
       const patch = (cid: string, b: Record<string, unknown>): void => { void guarded(() => req('PATCH', docUrl(id(), `assembly/components/${cid}`), b)).then(() => sceneSettled()); };
       const make = (): HTMLElement => {
@@ -119,7 +169,12 @@ export function treePanel(): DockPanel {
               const eb = act('E', '', () => { void editInContext(id(), n.cid); });
               eb.dataset.a = 'edit';
               acts.append(eb);
-              const fb = act('X', '', () => { const cur = asm.flat().find((x) => x.key === n.key); patch(n.cid, { flexible: !(cur?.flexible ?? false) }); });
+            }
+            if (n.type === 'assembly' && !acts.querySelector('[data-a="flex"]')) {
+              const fb = act('X', '', () => {
+                const cur = asm.flat().find((x) => x.key === n.key);
+                void guarded(() => req('POST', docUrl(id(), 'assembly/flexible'), { component: n.key, flexible: !(cur?.flexible ?? false) })).then(() => sceneSettled());
+              });
               fb.dataset.a = 'flex';
               acts.append(fb);
             }
@@ -231,7 +286,7 @@ export function matesPanel(drag: () => { enabled: boolean; set(on: boolean): voi
         setHidden(pickD, n < 4);
         if (picking >= n) setPick(-1);
       };
-      add.body.append(kind.el, value.el, ...refRead.map((r) => r.el), buttons(pickA, pickB, pickC, pickD, addBtn));
+      add.body.append(buttons(button('Drag a face onto a face', () => commands.run('u8-asm-matedrag'), 'primary')), kind.el, value.el, ...refRead.map((r) => r.el), buttons(pickA, pickB, pickC, pickD, addBtn));
       syncRefs();
 
       const showExplain = (x: Explanation | null): void => explain.show(x, (mid) => { void guarded(() => req('DELETE', docUrl(asm.id() ?? '', `mates/${mid}`))).then(() => { showExplain(null); return sceneSettled(); }); });
@@ -446,7 +501,7 @@ export function explodePanel(): DockPanel {
         run(() => req('POST', url('/steps'), { comps: [...comps], dir: dir.get(), dist: dist.get() ?? 50, name: `Step ${(asm.explode.views[views.get()]?.steps.length ?? 0) + 1}` }));
       });
       const del = button('Delete view', () => { if (views.get()) run(() => req('DELETE', url(''))); }, 'danger');
-      live.append(views.el, el('<div class="u8-btns"></div>'), steps, dir.el, dist.el, buttons(addStep, del), scrub);
+      live.append(views.el, el('<div class="u8-btns"></div>'), steps, buttons(button('Drag components apart', () => commands.run('u8-asm-explodedrag'), 'primary')), dir.el, dist.el, buttons(addStep, del), scrub);
       const row0 = live.children[1] as HTMLElement;
       row0.append(newName, create, auto);
       const label = readout('Position');
@@ -547,7 +602,8 @@ export function explodePanel(): DockPanel {
 }
 
 interface Hit { a: string; b: string; label_a: string; label_b: string; components: string[]; volume?: number; distance?: number }
-interface CheckReply { interferences: Hit[]; clearances: Hit[]; count: number; ms: number; bodies: number; errors: unknown[] }
+interface Group { names: [string, string]; volume: number; count: number; rows: number[] }
+interface CheckReply { interferences: Hit[]; clearances: Hit[]; groups: Group[]; count: number; ms: number; bodies: number; errors: unknown[] }
 
 export function checkPanel(): DockPanel {
   return {
@@ -564,7 +620,7 @@ export function checkPanel(): DockPanel {
       const sTo = numberCtl('To', 360);
       const sCount = numberCtl('Samples', 24);
       const sweepOut = readout('Sweep');
-      let rows: Array<{ key: string; main: string; sub: string; comps: string[] }> = [];
+      let rows: Array<{ key: string; main: string; sub: string; comps: string[]; group: boolean }> = [];
       const paintRows = (): void => {
         patchList(list, rows, {
           key: (r) => r.key,
@@ -572,7 +628,8 @@ export function checkPanel(): DockPanel {
           update: (row, r) => {
             setText(q(row, '.u8-row-name'), r.main);
             setText(q(row, '.u8-row-sub'), r.sub);
-            row.onclick = () => { asm.select(r.comps); };
+            row.onclick = () => { asm.select(r.comps); view3d()?.vp?.zoomToSelection(); };
+            setClass(row, 'is-group', r.group);
           },
         });
       };
@@ -586,8 +643,12 @@ export function checkPanel(): DockPanel {
             setText(pill, `${res.count} ${t('interferences')}`);
             setText(ms, `${res.bodies} ${t('bodies')} · ${fmt(res.ms, 3)} ms`);
             rows = [
-              ...res.interferences.map((h, i) => ({ key: `i${i}`, main: `${h.label_a} / ${h.label_b}`, sub: `${fmt(h.volume)} ${t('volume')}`, comps: h.components })),
-              ...res.clearances.map((h, i) => ({ key: `c${i}`, main: `${h.label_a} / ${h.label_b}`, sub: `${fmt(h.distance)} ${t('apart')}`, comps: h.components })),
+              ...res.groups.flatMap((g, k) => {
+                const hits = g.rows.map((i) => ({ key: `i${i}`, main: `${res.interferences[i].label_a} / ${res.interferences[i].label_b}`, sub: `${fmt(g.volume)} ${t('volume')}`, comps: res.interferences[i].components, group: false }));
+                if (g.count < 2) return hits;
+                return [{ key: `g${k}`, main: `${g.count} x ${g.names[0]} / ${g.names[1]}`, sub: `${fmt(g.volume)} ${t('each')}`, comps: [...new Set(hits.flatMap((h) => h.comps))], group: true }, ...hits];
+              }),
+              ...res.clearances.map((h, i) => ({ key: `c${i}`, main: `${h.label_a} / ${h.label_b}`, sub: `${fmt(h.distance)} ${t('apart')}`, comps: h.components, group: false })),
             ];
             paintRows();
             const all = [...new Set(res.interferences.flatMap((h) => h.components))];
@@ -614,8 +675,17 @@ export function checkPanel(): DockPanel {
         })();
       });
       live.append(clearance.el, buttons(check), head, list, sweepMate.el, sFrom.el, sTo.el, sCount.el, buttons(sweep), sweepOut.el);
+      let shown = asm.id();
       asm.onChange(() => {
         paint();
+        if (asm.id() !== shown) {
+          shown = asm.id();
+          rows = [];
+          paintRows();
+          pill.dataset.s = '';
+          setText(pill, '');
+          setText(ms, '');
+        }
         if (!isAssembly() || !asm.id()) return;
         void req<{ mates: Array<{ id: number; name: string; label: string; kind: string }> }>('GET', docUrl(asm.id() ?? '', 'mates')).then((r) => {
           const opts = r.mates.filter((m) => m.kind === 'distance' || m.kind === 'angle');
@@ -630,7 +700,7 @@ export function checkPanel(): DockPanel {
   };
 }
 
-interface BomRow { item: string; name: string; qty: number; ext_qty: number; part_number: string; description: string; material: string; status: string; level: number; cid: string }
+interface BomRow { item: string; name: string; qty: number; ext_qty: number; part_number: string; description: string; material: string; status: string; level: number; cid: string; config?: string; props?: Record<string, string> }
 interface BomReply { mode: string; rows: BomRow[]; warnings: string[]; total_parts: number; items: number }
 
 export function bomPanel(): DockPanel {
@@ -639,8 +709,21 @@ export function bomPanel(): DockPanel {
     build(body) {
       const { live, paint } = shell(body, 'Open an assembly to see its bill of materials.');
       const mode = selectCtl('Mode', [['indented', 'Indented'], ['top', 'Top level'], ['flat', 'Flat']], () => void load());
-      const wrap = el('<div class="u8-list" aria-label="Bill of materials"><table class="u8-table"><thead><tr><th>#</th><th></th><th>Qty</th><th>Part number</th><th>Description</th><th>Material</th><th>Status</th></tr></thead><tbody></tbody></table></div>');
+      const wrap = el('<div class="u8-list" aria-label="Bill of materials"><table class="u8-table"><thead><tr><th>#</th><th></th><th>Qty</th><th>Part number</th><th>Description</th><th>Material</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>');
       const tbody = q(wrap, 'tbody');
+      const head = q(wrap, 'thead tr');
+      setText(head.lastElementChild as HTMLElement, t('Configuration'));
+      const own = el('<label class="cv-field"><span></span><input class="cv-input" type="text" spellcheck="false" autocomplete="off"></label>');
+      setText(q(own, 'span'), t('Own columns'));
+      const ownIn = q<HTMLInputElement>(own, 'input');
+      ownIn.placeholder = t('vendor, finish');
+      ownIn.addEventListener('keydown', (e) => e.stopPropagation());
+      ownIn.addEventListener('change', () => void load());
+      const extra = (): string[] => ownIn.value.split(',').map((s) => s.trim().toLowerCase().replace(/[\s-]+/g, '_')).filter(Boolean);
+      const fitCells = (row: HTMLElement, tag: 'th' | 'td', n: number): void => {
+        while (row.children.length < 8 + n) row.appendChild(document.createElement(tag));
+        while (row.children.length > 8 + n) row.lastElementChild?.remove();
+      };
       const warn = el('<p class="u8-note"></p>');
       const total = readout('Parts');
       const exportBtn = button('Export CSV', () => {
@@ -648,20 +731,26 @@ export function bomPanel(): DockPanel {
         if (!id) return;
         void (async () => {
           const p = await pickPath('save', 'Export Bill of Materials', 'bom.csv', [{ name: 'CSV table', extensions: ['csv'] }], 'Export');
-          if (p && await guarded(() => req('POST', docUrl(id, 'assembly/bom/export'), { path: p, mode: mode.get() }))) toast(t('Bill of materials exported.'), 'info');
+          if (p && await guarded(() => req('POST', docUrl(id, 'assembly/bom/export'), { path: p, mode: mode.get(), columns: ['item', 'name', 'qty', 'part_number', 'description', 'material', 'revision', 'config', ...extra().map((n) => `prop:${n}`)] }))) toast(t('Bill of materials exported.'), 'info');
         })();
       });
-      live.append(mode.el, wrap, total.el, warn, buttons(button('Refresh', () => void load()), exportBtn));
+      live.append(mode.el, own, wrap, total.el, warn, buttons(button('Refresh', () => void load()), exportBtn));
       const load = async (): Promise<void> => {
         const id = asm.id();
         if (!id || !isAssembly()) return;
         try {
           const r = await req<BomReply>('GET', docUrl(id, `assembly/bom?mode=${mode.get()}`));
+          const names = extra();
+          fitCells(head, 'th', names.length);
+          names.forEach((n, i) => setText(head.children[8 + i] as HTMLElement, n.replace(/_/g, ' ')));
           patchList(tbody, r.rows.map((x, i) => ({ ...x, key: `${i}:${x.item}` })), {
             key: (x) => x.key,
-            create: () => el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'),
+            create: () => el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'),
             update: (tr, x) => {
+              fitCells(tr, 'td', names.length);
               const c = Array.from(tr.children) as HTMLElement[];
+              setText(c[7], x.config ?? '');
+              names.forEach((n, i) => setText(c[8 + i], x.props?.[n] ?? ''));
               setText(c[0], String(Number(x.key.split(':')[0]) + 1));
               setText(c[1], x.name);
               c[1].style.paddingLeft = `${x.level * 10 + 4}px`;

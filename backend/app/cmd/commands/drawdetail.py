@@ -109,7 +109,7 @@ def holecallouts(ctx):
 @executes("holecallouts")
 @guarded
 def holecallouts_exec(ctx, args):
-    view = viewsrc.need(ctx.d, args.get("view"))
+    view = base.exact_view(ctx, args.get("view"))
     try:
         plans = autodims.callouts(ctx.doc, view)
     except holetable.HoleTableError as err:
@@ -147,7 +147,7 @@ def as_end(q) -> dict:
 
 
 def dim_set(ctx, args, kind):
-    view = viewsrc.need(ctx.d, args.get("view"))
+    view = base.exact_view(ctx, args.get("view"))
     what = str(args.get("what", "all")).lower()
     if what not in ("holes", "corners", "all"):
         raise CommandError("Dimension holes, corners or all.")
@@ -217,7 +217,7 @@ def drawdetail(ctx):
 @executes("drawdetail")
 @guarded
 def drawdetail_exec(ctx, args):
-    view = viewsrc.need(ctx.d, args.get("view"))
+    view = base.exact_view(ctx, args.get("view"))
     out = {"centers": base.centermarks_exec(ctx, {"view": view.handle})["created"], "callouts": [], "dimensions": []}
     if args.get("callouts", True):
         try:

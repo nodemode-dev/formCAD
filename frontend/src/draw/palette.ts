@@ -22,6 +22,7 @@ const ANNOT: Tile[] = [
   { id: 'balloon', icon: 'dwBalloon', label: 'Balloon', run: () => rt.armBalloon() },
   { id: 'bom', icon: 'dwBom', label: 'Parts list', run: () => rt.armBom() },
   { id: 'finish', icon: 'dwFinish', label: 'Finish mark', run: () => rt.armFinish() },
+  { id: 'weld', icon: 'dwWeld', label: 'Weld symbol', run: () => rt.armWeld() },
 ];
 
 const VIEWTOOLS: Tile[] = [
@@ -30,6 +31,7 @@ const VIEWTOOLS: Tile[] = [
   { id: 'aux', icon: 'dwAux', label: 'Auxiliary', run: () => rt.armAux() },
   { id: 'break', icon: 'dwBreak', label: 'Break', run: () => rt.armBreak() },
   { id: 'crop', icon: 'dwCrop', label: 'Crop', run: () => rt.armCrop() },
+  { id: 'cutout', icon: 'dwCutout', label: 'Broken-out section', run: () => rt.armCutout() },
   { id: 'flat', icon: 'smFlat', label: 'Flat pattern', run: () => rt.armFlat() },
 ];
 
@@ -101,7 +103,11 @@ export function palettePanel(): DockPanel {
       const frameEdit = button('Edit frame...', () => { void rt.openFrameEditor(); });
       const title = button('Title block...', () => rt.openTitleBlock());
       const sets = button('Settings...', () => rt.openSettings());
-      ann.body.append(annTiles.root, row(autoB, bomUp), row(cm, hatch), row(frameEdit, title), row(sets));
+      const all = button('Annotate view', () => { void rt.viewAction('drawdetail', 'Annotations: '); });
+      const holes = button('Hole callouts', () => { void rt.viewAction('holecallouts', 'Hole callouts: '); });
+      const ords = button('Ordinate set', () => { void rt.viewAction('viewordinate', 'Ordinate dimensions: '); });
+      const bases = button('Baseline set', () => { void rt.viewAction('viewbaseline', 'Baseline dimensions: '); });
+      ann.body.append(annTiles.root, row(all, holes), row(ords, bases), row(autoB, bomUp), row(cm, hatch), row(frameEdit, title), row(sets));
 
       body.append(note, model.root, std.root, vt.root, list.root, ann.root);
 

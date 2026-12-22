@@ -34,7 +34,7 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
   ],
   assembly: [
     { id: 'components', name: 'Components', menu: 'assembly', first: ['u8-asm-insert', 'u8-asm-panel'] },
-    { id: 'position', name: 'Position', menu: 'assembly', first: ['u8-mates-panel', 'u8-asm-drag', 'u8-asm-solve'] },
+    { id: 'position', name: 'Position', menu: 'assembly', first: ['u8-asm-matedrag', 'u8-mates-panel', 'u8-asm-drag', 'u8-asm-solve'] },
     { id: 'motion', name: 'Motion', menu: 'assembly', first: ['p11-joints-panel', 'p11-motion-panel', 'p11-run-study'] },
     { id: 'check', name: 'Check', menu: 'assembly', first: ['u8-check-panel', 'u8-bom-panel', 'u8-explode-panel'] },
     VIEW, OUTPUT,
@@ -56,7 +56,7 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
   drawing: [
     { id: 'sheet', name: 'Sheet', menu: 'drawing', first: ['x:layout:new', 'dw-titleblock', 'x:pagesetup'] },
     { id: 'views', name: 'Views', menu: 'drawing', first: ['dw-base-front', 'dw-base-top', 'dw-base-iso', 'dw-section', 'dw-detail', 'dw-update'] },
-    { id: 'annotate', name: 'Annotate', menu: 'drawing', first: ['dw-dim', 'dw-centermarks', 'dw-frame', 'dw-datum', 'dw-finish'] },
+    { id: 'annotate', name: 'Annotate', menu: 'drawing', first: ['dw-annotate', 'dw-dim', 'dw-callouts', 'dw-centermarks', 'dw-frame', 'dw-datum', 'dw-finish', 'dw-weld'] },
     { id: 'tables', name: 'Tables', menu: 'drawing', first: ['dw-bom', 'dw-balloon', 'x:holetable'] },
     { ...OUTPUT, first: ['x:plot', 'x:exportpdf', 'x:export'] },
   ],

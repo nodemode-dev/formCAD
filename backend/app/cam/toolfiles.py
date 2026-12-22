@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import os
 import re
 
 from app.cam import limits, tools
@@ -114,6 +115,48 @@ def read(text: str, fmt: str = "", units: str = "mm") -> list:
     if fmt == "tbl":
         return from_tbl(text, scale)
     raise CamError("A tool file is json, csv or tbl.")
+
+
+EXTS = (".json", ".csv", ".tbl", ".txt")
+
+
+def load(path: str) -> tuple:
+    from app.cmd import barred
+
+    raw = os.path.expanduser(str(path or "").strip())
+    why = barred.path_refusal(raw, None) if barred.caller() else ""
+    if why:
+        raise CamError(why)
+    full = os.path.realpath(raw)
+    ext = os.path.splitext(full)[1].lower()
+    if ext not in EXTS:
+        raise CamError("A tool file is a %s file." % ", ".join(EXTS))
+    if not os.path.isfile(full):
+        raise CamError("The file %s is not there." % os.path.basename(raw))
+    if os.path.getsize(full) > MAX_TEXT:
+        raise CamError("The tool file is larger than %d MB." % (MAX_TEXT // 1048576))
+    with open(full, "rb") as fh:
+        data = fh.read()
+    if b"\x00" in data[:4096]:
+        raise CamError("The file is not a text file.")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    return text, "" if ext == ".txt" else ext[1:]
+
+
+def save(path: str) -> dict:
+    from app.core import outputs
+
+    try:
+        full = outputs.checked(path, (".json", ".csv", ".tbl"), ".json")
+    except outputs.OutputRefused as err:
+        raise CamError(str(err))
+    rows = tools.load_all()
+    with open(full, "w", encoding="utf-8", newline="") as fh:
+        fh.write(out(rows, os.path.splitext(full)[1][1:])["text"])
+    return {"path": full, "tools": len(rows)}
 
 
 def merge(text: str, fmt: str = "", units: str = "mm", replace: bool = False) -> dict:
