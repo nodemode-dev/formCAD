@@ -18,7 +18,7 @@ BASE = {
     29: ("POINT", "node_id:d attributes_groups:p owner:p next:p previous:p pvec:v"),
     30: ("LINE", "G pvec:v direction:v"),
     31: ("CIRCLE", "G centre:v normal:v x_axis:v radius:f"),
-    32: ("ELLIPSE", "node_id:d attributes_groups:p owner:p next:p previous:p geometric_owner:p centre:v sense:c normal:v x_axis:v major_radius:f minor_radius:f"),
+    32: ("ELLIPSE", "G centre:v normal:v x_axis:v major_radius:f minor_radius:f"),
     38: ("INTERSECTION", "G surface:p2 chart:p start:p end:p"),
     40: ("CHART", "base_parameter:f base_scale:f chart_count:d chordal_error:f angular_error:f parameter_error:f2 hvec:h1"),
     41: ("LIMIT", "type:c hvec:h1"),
@@ -68,8 +68,8 @@ BASE = {
     136: ("NURBS_CURVE", "degree:n n_vertices:d vertex_dim:n n_knots:d knot_type:u periodic:l closed:l rational:l curve_form:u bspline_vertices:p knot_mult:p knots:p"),
     137: ("SP_CURVE", "G surface:p b_curve:p original:p tolerance_to_original:f"),
     141: ("GEOMETRIC_OWNER", "owner:p next:p previous:p shared_geometry:p"),
-    163: ("HELIX_CU_FORM", "axis_pt:v axis_dir:v point:v hand:c turns:i pitch:f tol:f"),
-    184: ("HELIX_SU_FORM", "axis_pt:v axis_dir:v hand:c turns:i pitch:f gap:f tol:f"),
+    163: ("HELIX_SU_FORM", "axis_pt:v axis_dir:v hand:c turns:i pitch:f gap:f tol:f"),
+    184: ("HELIX_CU_FORM", "axis_pt:v axis_dir:v point:v hand:c turns:i pitch:f tol:f"),
 }
 # What schema 12006, the one the reference tells other programs to write, has different. Seen in the example it prints.
 EARLIER = {80: "next:p identifier:p type_id:d actions:u8 legal_owners:l13 fields:u1"}

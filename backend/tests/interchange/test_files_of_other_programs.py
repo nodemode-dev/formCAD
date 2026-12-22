@@ -174,10 +174,10 @@ def test_damaged_drawings_and_hostile_survey_files_are_refused_with_a_sentence(e
     assert len(engine.docs()) == before
 
 
-@pytest.mark.parametrize("name", ["a.sat", "a.sab", "a.x_t", "a.x_b", "a.sldprt", "a.sldasm", "a.skp", "a.rvt", "a.gh", "a.ghx", "a.3dm", "a.dwg"])
+@pytest.mark.parametrize("name", ["a.sat", "a.sab", "a.x_t", "a.x_b", "a.sldprt", "a.sldasm", "a.skp", "a.rvt", "a.gh", "a.ghx", "a.3dm", "a.dwg", "a.jt"])
 def test_a_damaged_file_of_another_program_is_refused_with_a_reason(engine, tmp_path, name):
     heads = {".sat": SPHERE[:150].encode(), ".sab": b"ACIS BinaryFile" + b"\x90\x01", ".x_t": b"**ABCDEFGHIJKLMNOPQRSTUVWXYZ", ".x_b": b"PS\0\0", ".skp": sketchup_box((1, 1, 1))[:300],
-             ".sldprt": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", ".sldasm": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", ".rvt": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", ".ghx": b"<Archive><chunks>", ".3dm": b"3D Geometry File Format ", ".dwg": b"AC1032"}
+             ".sldprt": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", ".sldasm": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", ".rvt": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", ".ghx": b"<Archive><chunks>", ".3dm": b"3D Geometry File Format ", ".dwg": b"AC1032", ".jt": b"Version 9.5 JT".ljust(80) + b"\0" * 25}
     path = tmp_path / name
     path.write_bytes(heads.get(path.suffix, b"") + b"\xff" * 700)
     before = len(engine.docs())

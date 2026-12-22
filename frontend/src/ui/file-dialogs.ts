@@ -29,10 +29,11 @@ const XT: FileKind = { name: 'Parasolid text model', extensions: ['x_t'] };
 const PARASOLID: FileKind = { name: 'Parasolid model', extensions: ['x_t', 'x_b', 'xmt_txt', 'xmt_bin'] };
 const ACIS: FileKind = { name: 'ACIS model', extensions: ['sat', 'sab'] };
 const SOLIDWORKS: FileKind = { name: 'SolidWorks part, assembly or drawing', extensions: ['sldprt', 'sldasm', 'slddrw'] };
+const JT: FileKind = { name: 'JT model', extensions: ['jt'] };
 const SKETCHUP: FileKind = { name: 'SketchUp model', extensions: ['skp'] };
 const REVIT: FileKind = { name: 'Revit project or family', extensions: ['rvt', 'rfa', 'rte'] };
 const GRASSHOPPER: FileKind = { name: 'Grasshopper definition', extensions: ['gh', 'ghx'] };
-const OTHER_PROGRAMS: FileKind[] = [SOLIDWORKS, PARASOLID, ACIS, SKETCHUP, REVIT, GRASSHOPPER];
+const OTHER_PROGRAMS: FileKind[] = [SOLIDWORKS, PARASOLID, ACIS, JT, SKETCHUP, REVIT, GRASSHOPPER];
 const OTHER_EXT = OTHER_PROGRAMS.flatMap((k) => k.extensions);
 
 export const MESH_KINDS: FileKind[] = [{ name: 'Mesh and model files', extensions: ['3dm', 'stl', 'obj', 'ply', '3mf'] }, DM3, STL, OBJ, PLY, MF3];

@@ -5,6 +5,15 @@ Living record of decisions and removed context for the engine, newest first. Rea
 ## Two kernel releases, one engine · v0.82.0 (app/services/kernel.py, app/part/features_core.py, features_shapes.py, batchholes.py, app/views/build.py, cutout.py)
 
 `kernel.does(name)` asks the running worker whether it does something itself. Four workarounds for the 8.0.1 worker stay behind it: the profile turned over for a reversed drafted extrusion (`draft-behind`), the tapered hole as a drafted cut (`tapered-hole`), the quick view drawn twice (`quick-origin`) and the broken-out section with its origin on the cut (`section-clip`). They can go when no app can run a worker older than 8.0.1-2 any more. A tapered hole is still not batched with others: its faces carry the names of a drafted cut.
+## JT files · v0.82.0 (app/interchange/jt/, foreign.py, whatis.py, xt/schema.py)
+
+**What it is written from.** The publisher's version 10 reference and the bytes of seven sample files. For versions 8 and 9 no reference was at hand; their layouts were settled by the check sums and counts that stand in the files. `box.py` is the container, `packets.py` the packed lists of all three generations, `topology.py` the walk over triangles (9 and 10), `shapes.py` meshes and lines, `scene.py` nodes, materials, places and properties, `exact.py` the older boundary form, wireframes and the Parasolid data, `pmi.py` annotations, `tree.py` the placed parts, `bring.py` the drawing.
+
+**Where the files differ from the printed reference.** The list of rare values follows only when the frequency table marks one. 64-bit fields are written lower half first, their limits plain, their rare values plain. Annotation views carry name and value pairs, line starts have four bytes. In version 8 whole numbers of the boundary form are differences throughout, index lists second differences. Poles run along u first. XT node 32 has its sense before the centre, and 163 and 184 are swapped; both were wrong in our XT reader and writer too.
+
+**Choices.** Exact geometry wins; its triangles are read only when it cannot be built, when the placement mirrors or stretches it (a component may do neither), or when its size does not fit the triangles (0.4 to 1.6), which means the unit was not understood. An all-solid file becomes an assembly with embedded components; one with triangles becomes mesh bodies in groups, because components hold solids only. Of several levels of detail the first is taken, a coarser one when it cannot be read. Annotations are drawn as numbers of glyph shapes in newer files, so their words are put together from the values beside them.
+
+**Limits.** 40 million numbers and 256 MB for each segment, 2 GB for the file, because a packed list can be far longer than its bytes. A Huffman table does not say which of two equally rare branches comes first; the tree is accepted when every value comes as often as the table says.
 
 ## Names in a shared review, cross section sheets, empty copies · v0.81.0 (app/routers/bim.py, review.py, coord.py, building.py, authoring.py, site.py, app/site/follow.py, plansheets.py)
 

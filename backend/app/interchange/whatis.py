@@ -1,4 +1,5 @@
 import os
+import re
 
 NATIVE = ".fcad"
 STEP = "Save it as STEP (.step) in the program that made it, and open that file here."
@@ -17,7 +18,6 @@ KNOWN = {
     ".psm": ("a Solid Edge sheet metal part", STEP),
     ".catpart": ("a CATIA part", STEP),
     ".catproduct": ("a CATIA assembly", STEP),
-    ".jt": ("a JT model", STEP),
     ".brep": ("a BREP model", STEP),
     ".fcstd": ("an FCStd model", STEP),
     ".scad": ("an SCAD script", MESH),
@@ -81,9 +81,11 @@ def refusal(path: str) -> str:
     for mark, what, right in OPENS:
         if head.lstrip().startswith(mark):
             return '"%s" holds %s. Change the end of its name to %s, and open it again.' % (name, what, right)
+    if re.match(rb"Version \d+\.\d+ JT", head):
+        return '"%s" holds a JT model. Change the end of its name to .jt, and open it again.' % name
     known = KNOWN.get(ext) or next((KNOWN[e] for mark, e in BY_HEAD if mark in head), None)
     if known is not None:
         return '"%s" is %s, which FormCAD does not open. %s' % (name, known[0], known[1])
     if ext == NATIVE:
         return '"%s" is not a FormCAD drawing: its content is damaged or belongs to another program.' % name
-    return '"%s" is not a file type FormCAD opens. It opens FCAD, DXF, DWG, SVG, STEP, IGES, 3DM, IFC, STL, OBJ, 3MF, PLY, glTF, SAT, SAB, Parasolid, SolidWorks, SketchUp, Revit and Grasshopper files.' % name
+    return '"%s" is not a file type FormCAD opens. It opens FCAD, DXF, DWG, SVG, STEP, IGES, 3DM, IFC, STL, OBJ, 3MF, PLY, glTF, SAT, SAB, Parasolid, JT, SolidWorks, SketchUp, Revit and Grasshopper files.' % name
