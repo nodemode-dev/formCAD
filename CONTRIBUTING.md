@@ -122,7 +122,7 @@ engineering diligence, not legal advice.
 
 ### Rules for every contribution
 
-- Clean room: never open, fetch, quote or copy the source, the help text or the files of any other CAD, CAM, CAE or EDA product, and never name one in code, identifiers, comments or the interface. The only places a product name may appear are a file-format name and the README's "instead of" line.
+- Clean room: never open, fetch, quote or copy the source, the help text or the files of any other CAD, CAM, CAE or EDA product, and never name one in code, identifiers, comments or the interface. The only places a product name may appear are a file-format name, the README's "instead of" line, its "Opens files of" list and its trademark line.
 - Patents: do not add a feature, or a dependency that provides one, that reproduces a method you know to be patented. If you are unsure, open an issue that describes what the feature does, not which patent it resembles. Patent numbers stay out of code, commits, comments, logs and changelogs.
 - Copyright: never trace or import another vendor's icons, and never bundle another vendor's templates, standards tables, libraries, sample files, fonts or symbols. Sample documents and previews come from this repository's own scripts and the app's own captures.
 - Licences: every new dependency, binary, font or data file gets a row in `NOTICE.md` in the same commit that adds it. GPL stays outside the distributed app, AGPL nowhere, LGPL only as a separate, replaceable, unpatched program, MPL files unedited. CC BY credited, CC BY-SA only unmodified, CC NC and ND never.

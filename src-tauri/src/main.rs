@@ -11,6 +11,8 @@ use tauri_plugin_shell::ShellExt;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+#[cfg(target_os = "linux")]
+mod open_with;
 mod packaged;
 mod reveal;
 #[cfg(target_os = "linux")]
@@ -58,6 +60,7 @@ fn desktop_entry_status(app: tauri::AppHandle, state: tauri::State<'_, desktop_e
 #[tauri::command]
 fn desktop_entry_set(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>, on: bool) -> Result<desktop_entry::Status, String> {
     desktop_entry::set_enabled(&app, &DESKTOP, on)?;
+    open_with::follow(on);
     Ok(desktop_entry::status(&app, &state, &DESKTOP))
 }
 
@@ -348,7 +351,7 @@ fn main() {
         .manage(Backend(Mutex::new(None)))
         .setup(|app| {
             #[cfg(target_os = "linux")]
-            desktop_entry::sync(app.handle(), &DESKTOP);
+            open_with::follow(desktop_entry::sync(app.handle(), &DESKTOP) != desktop_entry::Outcome::Off);
             let handle = app.handle().clone();
             reveal::round_splash(&handle);
             let launch_args: Vec<String> = std::env::args().collect();
