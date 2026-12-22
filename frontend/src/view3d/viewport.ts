@@ -16,8 +16,15 @@ import { Rig } from './rig';
 import type { AngleConvention, CameraSpec, ConstructionPlane, DisplayMode, PickLevel, PlaneSpec, Projection, SceneModel, SelectionState, SnapHit, SnapKind, Vec3, ViewListener } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { directionFor, HOME_DIRECTION, standardView } from './views';
+import { ShadeLight } from './shade';
 
-interface Target { snap: SnapHit | null; edge: EdgeHit | null; face: FaceHit | null }
+export interface Target { snap: SnapHit | null; edge: EdgeHit | null; face: FaceHit | null }
+
+export interface ViewTool {
+  hover?(px: number, py: number): boolean;
+  click?(px: number, py: number, e: PointerEvent): boolean;
+  key?(e: KeyboardEvent): boolean;
+}
 type PlaneJob = null | { kind: 'three'; pts: Vec3[] } | { kind: 'face' };
 
 const SLOW_MS = 40;
@@ -45,7 +52,12 @@ export class Viewport3D {
   frames = 0;
   lastCpuMs = 0;
   onPick: ((s: SelectionState) => void) | null = null;
+  tool: ViewTool | null = null;
+  ignore: ReadonlySet<number> = new Set();
   batchFrom = 24;
+  private focus: Set<number> | null = null;
+  private box: { min: Vec3; max: Vec3 } | null = null;
+  readonly shade = new ShadeLight();
   private readonly batch: BodyBatch;
   private posed = new Set<number>();
   private stale = true;
@@ -117,7 +129,8 @@ export class Viewport3D {
     this.hoverHL = new Highlight(look, highlightColor(this.pal, 'hover'), this.kit.resolution);
     this.selHL = new Highlight(look, highlightColor(this.pal, 'select'), this.kit.resolution);
     this.scene.add(this.hoverHL.group, this.selHL.group);
-    this.picker = new Picker(this.rig, () => (this.bodiesHidden ? [] : [...this.views.values()]), () => (this.snapOn && !this.bodiesHidden ? this.model.snaps : []));
+    this.picker = new Picker(this.rig, () => (this.bodiesHidden ? [] : this.focus || this.ignore.size ? [...this.views.values()].filter((v) => (!this.focus || this.focus.has(v.data.id)) && !this.ignore.has(v.data.id)) : [...this.views.values()]), () => (this.snapOn && !this.bodiesHidden ? (this.ignore.size ? this.model.snaps.filter((s) => !this.ignore.has(s.body)) : this.model.snaps) : []));
+    this.scene.add(this.shade.group);
     this.overlay.ink = resolveInk(this.probe);
     this.rig.onChange = () => { this.move(); if (!this.interacting) this.schedulePick(); };
     this.rig.onInteract = (on) => { this.interacting = on; if (on) this.clearHover(); };
@@ -187,10 +200,12 @@ export class Viewport3D {
       if (dir) this.lookFrom(directionFor(dir));
       return;
     }
+    if (this.tool?.click?.(p.x, p.y, e)) return;
     this.click(p.x, p.y, e.shiftKey || e.ctrlKey || e.metaKey);
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (this.tool?.key?.(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.job) { this.cancelPlaneJob(); e.preventDefault(); return; }
       if (this.sel.bodies.length || this.sel.faces.length || this.sel.edges.length) { this.setSelection(EMPTY, true); e.preventDefault(); }
@@ -252,6 +267,43 @@ export class Viewport3D {
     return { snap, edge, face };
   }
 
+  look(px: number, py: number, reach = 7): Target {
+    this.picker.sync(this.w, this.h);
+    const occl = FACES_OCCLUDE[this.mode];
+    const face = FACE_VISIBLE[this.mode] ? this.picker.face(px, py) : null;
+    let edge = EDGES_VISIBLE[this.mode] || reach > 7 ? this.picker.edge(px, py, reach) : null;
+    if (edge && occl && face && edge.depth > face.depth + Math.max(face.depth * 2e-3, 1e-6)) edge = null;
+    const list = this.snapOn ? this.picker.snapCandidates(px, py, 10, this.snapAllowed).filter((s) => this.picker.visibleAt(s, occl)) : [];
+    return { snap: list[0] ?? null, edge, face };
+  }
+
+  light(faces: Array<{ body: number; face: number }>, edges: Array<{ body: number; edge: number }> = [], bodies: number[] = []): void {
+    const s: SelectionState = { bodies, faces, edges };
+    if (sameSel(s, this.hoverSel)) return;
+    this.hoverSel = s;
+    this.syncHighlights();
+    this.invalidate();
+  }
+
+  setFocus(ids: number[] | null): void {
+    const next = ids ? new Set(ids) : null;
+    if (next === this.focus || (next && this.focus && next.size === this.focus.size && [...next].every((i) => this.focus?.has(i)))) return;
+    this.focus = next;
+    this.applyAll();
+    this.invalidate();
+  }
+
+  dimmed(id: number): boolean { return !!this.focus && !this.focus.has(id); }
+
+  setClipBox(box:{ min: Vec3; max: Vec3 } | null): void {
+    this.box = box;
+    this.applySection();
+  }
+
+  get clipBox(): { min: Vec3; max: Vec3 } | null { return this.box; }
+
+  private modeOf(id: number): DisplayMode { return this.focus && !this.focus.has(id) ? 'ghosted' : this.mode; }
+
   private selectionFor(tg: Target): SelectionState {
     const lvl = this.level;
     if (lvl === 'edge') return tg.edge ? { bodies: [], faces: [], edges: [{ body: tg.edge.body.data.id, edge: tg.edge.edge }] } : EMPTY;
@@ -282,6 +334,10 @@ export class Viewport3D {
     if (!p || this.interacting) return;
     if (this.cube.contains(p.x, p.y, this.w)) {
       this.setHover({ snap: null, edge: null, face: null }, this.cube.describe(p.x, p.y, this.w));
+      return;
+    }
+    if (this.tool?.hover?.(p.x, p.y)) {
+      if (this.hoverSel !== EMPTY || this.tip || this.hover.snap) this.clearHover();
       return;
     }
     const tg = this.pickTarget(p.x, p.y);
@@ -401,7 +457,7 @@ export class Viewport3D {
     const apart = new Set<number>(this.posed);
     for (const [id, v] of this.views) if (v.painted) apart.add(id);
     if (this.proxied !== null) apart.add(this.proxied);
-    const joined = this.views.size >= this.batchFrom && BATCH_MODES.has(this.mode) && apart.size <= this.views.size / 2;
+    const joined = !this.focus && !this.shade.on && this.views.size >= this.batchFrom && BATCH_MODES.has(this.mode) && apart.size <= this.views.size / 2;
     if (joined) this.batch.build([...this.views.values()], apart); else this.batch.clear();
     this.batch.group.visible = shown && joined;
     this.group.visible = shown;
@@ -579,6 +635,12 @@ export class Viewport3D {
       const o = new THREE.Vector3(...this.plane.origin).addScaledVector(new THREE.Vector3(...this.plane.z), this.section.offset);
       planes.push(new THREE.Plane().setFromNormalAndCoplanarPoint(n, o));
     }
+    if (this.box) {
+      for (let k = 0; k < 3; k++) {
+        const n = new THREE.Vector3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0);
+        planes.push(new THREE.Plane(n.clone(), -this.box.min[k]), new THREE.Plane(n.clone().negate(), this.box.max[k]));
+      }
+    }
     this.kit.applyClip(planes);
     this.clipPaint(planes);
     this.selHL.setClip(planes);
@@ -620,7 +682,7 @@ export class Viewport3D {
     this.invalidate();
   }
 
-  private bounds(): { min: Vec3; max: Vec3 } {
+  bounds(): { min: Vec3; max: Vec3 } {
     const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
     if (!this.bodiesHidden) for (const v of this.views.values()) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], v.min[k]); max[k] = Math.max(max[k], v.max[k]); }
     for (const l of this.layers) {
@@ -639,10 +701,20 @@ export class Viewport3D {
   }
 
   private applyAll(): void {
-    for (const v of this.views.values()) v.apply(this.kit, this.mode);
+    for (const [id, v] of this.views) v.apply(this.kit, this.modeOf(id));
     for (const v of this.previewViews) v.apply(this.kit, this.mode);
     this.batch.apply(this.mode);
     this.arrange();
+    this.shade.dirty();
+  }
+
+  setSun(on: boolean, direction: Vec3): void {
+    const was = this.shade.on;
+    this.shade.set(on, direction);
+    this.renderer.shadowMap.enabled = this.shade.on;
+    this.key.intensity = this.shade.on ? 0.55 : 2.1;
+    if (was !== this.shade.on) this.applyAll();
+    this.invalidate();
   }
 
   setMode(m: DisplayMode): void {
@@ -812,6 +884,12 @@ export class Viewport3D {
     return this.canvas;
   }
 
+  flush(): void {
+    this.move();
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    this.renderNow();
+  }
+
   renderNow(force = false): void {
     if (!this.isActive && !force) return;
     this.stale = false;
@@ -827,6 +905,7 @@ export class Viewport3D {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     this.key.position.copy(cam.position).addScaledVector(up, d * 0.5).addScaledVector(right, -d * 0.35);
     this.key.target.position.copy(this.rig.target);
+    this.shade.frame(this.renderer, this.scene, this.bounds());
     this.renderer.setViewport(0, 0, this.w, this.h);
     this.batch.frame(cam, this.h, hurry);
     if (this.moving) this.timeFrame(t0);

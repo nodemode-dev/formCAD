@@ -3,7 +3,7 @@ const PLAIN = ['properties', 'layers'];
 export const DOCK_SETS: Readonly<Record<string, readonly string[]>> = {
   drafting: PLAIN,
   drawing: [...PLAIN, 'drawviews', 'viewprops'],
-  part: ['features', 'configurations', 'refgeo', 'properties'],
+  part: ['features', 'direct', 'configurations', 'refgeo', 'properties'],
   assembly: ['asm-tree', 'asm-mates', 'joints', 'asm-bom'],
   surface: [...PLAIN, 'analysis3d'],
   form: ['form', ...PLAIN],
@@ -21,7 +21,7 @@ export const DOCK_SETS: Readonly<Record<string, readonly string[]>> = {
   'bim:takeoff': ['bimtakeoff'],
   'bim:steel': ['bimsteel', 'bimprops'],
   'bim:site': ['bimsite'],
-  'bim:concept': ['bimconcept'],
+  'bim:concept': ['bimconcept', 'direct'],
   'bim:systems': ['bimsystems'],
   'bim:perform': ['bimperform'],
 };
@@ -32,7 +32,7 @@ const GENERAL = 'General';
 const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   [GENERAL, ['properties', 'layers', 'doc-info', 'sysvars', 'quickcalc', 'knowledge', 'assistant', 'toolbox', 'vault', 'team']],
   ['Drawing', ['drawviews', 'viewprops']],
-  ['Part', ['features', 'configurations', 'refgeo', 'sm-cutlist', 'weld', 'plastic', 'mold', 'pmi', 'inspect', 'check', 'cost']],
+  ['Part', ['features', 'direct', 'configurations', 'refgeo', 'sm-cutlist', 'weld', 'plastic', 'mold', 'pmi', 'inspect', 'check', 'cost']],
   ['Assembly', ['asm-tree', 'asm-mates', 'joints', 'motion', 'asm-explode', 'asm-check', 'asm-bom', 'harness', 'pipes', 'schem']],
   ['Surface', ['analysis3d', 'bool-diag', 'meshws']],
   ['Form', ['form']],

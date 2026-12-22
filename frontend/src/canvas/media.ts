@@ -24,6 +24,7 @@ export const MEDIA = {
   glyphDark: [232, 232, 232, 1] as Rgba,
   glyphLight: [32, 32, 32, 1] as Rgba,
   body3d: 0xb4bcc6,
+  paints: ['#f2efe6', '#c9b79c', '#a9764b', '#6f4e37', '#c8553d', '#e0a43b', '#7c9a5e', '#4f7f8f', '#3d5a80', '#8d99ae', '#4a4e57', '#1f2126'],
   skyLight: 0xffffff,
   groundLight: 0x70767f,
   keyLight: 0xffffff,

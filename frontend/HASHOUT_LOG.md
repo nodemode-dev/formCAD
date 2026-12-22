@@ -2,6 +2,25 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Direct modelling with the mouse · v0.76.0 (direct/, view3d/viewport.ts, shade.ts, kit.ts, rig.ts, mount.ts, u8/snap3d.ts, styles/direct.css, ui/menu-spec.ts, ui/shell-part1.ts, ui/tool-sets.ts, ui/dock-sets.ts, part/register.ts, part/kinds.ts)
+
+**One tool at a time.** `DirectTools` (manager.ts) owns the tool, the strip with hint, value and choices, the layer that draws, and the inference. A tool gets hover, press, drag, release, key, value and choice. The view knows only `vp.tool` with three hooks. Presses are taken on the host in the capture phase, so the camera controls never see them; a press the tool does not want goes on to the camera, and Alt with the left button always does. Keys that arrive while a button has the focus still reach the tool.
+
+**Preview.** Dragging moves a mesh made once at the press (`Lift` is a prism scaled by its matrix, `Ring` a cylinder face pushed along its normals, `RoundStrip` the arc along a straight edge), so a frame costs well under a millisecond before drawing. Where the result cuts into the body the mesh alone does not show it: `Trial` asks `/direct/preview` for the exact body, one request at a time and always the newest value, and puts it in place of the body. The drag draws in the same animation frame it is handled in (`vp.flush`).
+
+- A click without a move holds the face to the pointer until the next click. Typing after a finished pull undoes it and does it again with the new value, as long as the pointer has not moved.
+- The place of a rectangle or line is decided by the face under the pointer that also holds the first point, so a line may start on an edge.
+- The radius of a round face is fitted to the mesh's points. Its normals are off by a degree or more and gave a wrong radius.
+- `snap3d` keeps quiet while a tool is on; two sets of marks were drawn otherwise.
+
+**Shadows on the model.** `ShadeLight` is one directional light with a shadow map that is drawn again only when the sun, the bodies or the bounds change, not when the camera moves. The joined batch of many bodies is off while it shines, because it has its own shader.
+
+**Editing in place** uses `vp.setFocus`: bodies outside are drawn as in ghosted display and cannot be picked. **Walking** casts nine rays ahead and one down for each step against the same meshes that are drawn; the camera's opening angle is wider while walking and put back after.
+
+**Fit from straight above** measured the box with the wrong side directions and cut the model off; it now takes them from the camera.
+
+**Menus.** Entries that named engine commands which did not exist now open what does the job: templates and samples open the start page and the demos, the save format sets the preference, the 3D mouse opens its settings. The entry for an update check is gone, because formCAD makes none.
+
 ## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
 
 Open and Import list SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and Open now also lists STEP, IGES, 3MF, glTF and PLY, which the engine opened already but the list hid. Export gains Parasolid text (`.x_t`). These types skip the import options window: they state their own units, so there is nothing to ask, and the report shows in the notes as for DWG.

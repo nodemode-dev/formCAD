@@ -277,7 +277,8 @@ export class Rig {
     const d = (dir ?? this.direction()).clone().normalize();
     const z = d.clone();
     const x = new THREE.Vector3().crossVectors(UP, z);
-    if (x.lengthSq() < 1e-12) x.set(1, 0, 0);
+    if (x.lengthSq() < 1e-8) x.set(1, 0, 0);
+    if (!dir) x.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
     x.normalize();
     const y = new THREE.Vector3().crossVectors(z, x).normalize();
     const a = this.w / this.h;

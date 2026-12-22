@@ -113,6 +113,20 @@ export class ModeKit {
     return m;
   }
 
+  private readonly cutOn = { value: 0 };
+  private readonly cutColor = { value: new THREE.Color() };
+
+  private cutFace<M extends THREE.Material>(m: M): M {
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.cutOn = this.cutOn;
+      shader.uniforms.cutColor = this.cutColor;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float cutOn;\nuniform vec3 cutColor;')
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (cutOn > 0.5 && !gl_FrontFacing) gl_FragColor = vec4(cutColor, 1.0);');
+    };
+    return m;
+  }
+
   private makeFace(mode: DisplayMode, color: number): THREE.Material {
     const clippingPlanes = this.clip.length ? this.clip : null;
     const common = { side: THREE.DoubleSide, clippingPlanes };
@@ -127,9 +141,9 @@ export class ModeKit {
       case 'technical':
         return new THREE.MeshLambertMaterial({ ...common, ...offset, color: new THREE.Color(color).lerp(this.palette.paper, 0.72) });
       case 'shadedEdges':
-        return new THREE.MeshStandardMaterial({ ...common, ...offset, color, roughness: 0.52, metalness: 0.06 });
+        return this.cutFace(new THREE.MeshStandardMaterial({ ...common, ...offset, color, roughness: 0.52, metalness: 0.06 }));
       default:
-        return new THREE.MeshStandardMaterial({ ...common, color, roughness: 0.52, metalness: 0.06 });
+        return this.cutFace(new THREE.MeshStandardMaterial({ ...common, color, roughness: 0.52, metalness: 0.06 }));
     }
   }
 
@@ -183,6 +197,8 @@ export class ModeKit {
     this.clip.length = 0;
     this.clip.push(...planes);
     const list = planes.length ? this.clip : null;
+    this.cutOn.value = planes.length ? 1 : 0;
+    this.cutColor.value.copy(this.palette.accent);
     for (const m of this.faces.values()) { m.clippingPlanes = list; m.needsUpdate = true; }
     for (const m of this.edges.values()) { m.clippingPlanes = list; m.needsUpdate = true; }
     if (this.outlineMat) { this.outlineMat.clippingPlanes = list; this.outlineMat.needsUpdate = true; }

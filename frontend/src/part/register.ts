@@ -119,7 +119,10 @@ function autoEnter(): void {
 
 registerInterceptor(['bodymass', 'massprops3d'], () => { if (!hasDoc()) return false; void mass?.showFor().catch(failed); return true; });
 registerInterceptor(['material'], () => { if (!hasDoc()) return false; void materials?.showFor().catch(failed); return true; });
-registerInterceptor(['designtable'], () => { if (!hasDoc()) return false; void table?.showFor().catch(failed); return true; });
+for (const [name, cmd] of [['revolve', 'pt-revolve'], ['sweep', 'pt-sweep'], ['loft', 'pt-loft'], ['hole', 'pt-hole'], ['shell', 'pt-shell'], ['draft', 'pt-draft'], ['rib', 'pt-rib'], ['sketchfinish', 'pt-finish-sketch']]) {
+  registerInterceptor([name], () => { const c = commands.get(cmd); if (!hasDoc() || !c || c.enabled?.() === false) return false; void c.run(); return true; });
+}
+registerInterceptor(['designtable'],() => { if (!hasDoc()) return false; void table?.showFor().catch(failed); return true; });
 
 onShellMounted((ctx) => {
   table = new DesignTableDialog();

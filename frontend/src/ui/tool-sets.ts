@@ -23,6 +23,7 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
     { id: 'finish', name: 'Sketch', menu: 'sketching', whole: true, first: ['pt-finish-sketch'] },
   ],
   part: [
+    { id: 'direct', name: 'Direct', menu: 'direct', whole: true, first: ['dx-push', 'dx-rect', 'dx-round'] },
     { id: 'sketch', name: 'Sketch', menu: 'part', first: ['pt-sketch'] },
     { id: 'shape', name: 'Shape', menu: 'part', first: ['pt-extrude', 'pt-extrude-cut', 'pt-hole', 'pt-revolve', 'pt-sweep', 'pt-loft', 'pt-rib'] },
     { id: 'finish', name: 'Finish', menu: 'part', first: ['pt-fillet', 'pt-chamfer', 'pt-shell', 'pt-draft'] },

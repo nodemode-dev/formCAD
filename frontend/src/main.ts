@@ -21,6 +21,7 @@ import './view3d/extract-ui';
 import './part/register';
 import './sheet/register';
 import './u8/register';
+import './direct/register';
 import './draw/register';
 import './graph/register';
 import './graphx/register';

@@ -44,7 +44,7 @@ export class ToolBar {
         this.queue();
       });
     }
-    for (const name of ['formcad:selection', 'formcad:set-selection', 'formcad:view3d', 'formcad:prefs-changed']) document.addEventListener(name, () => this.queue());
+    for (const name of ['formcad:selection', 'formcad:set-selection', 'formcad:view3d', 'formcad:direct','formcad:prefs-changed']) document.addEventListener(name, () => this.queue());
     docStore.onChange(() => { this.show(); this.queue(); });
     onLanguage(() => { this.words++; this.label(); this.fit(); });
     new ResizeObserver(() => this.fit()).observe(host);

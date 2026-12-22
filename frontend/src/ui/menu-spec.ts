@@ -44,10 +44,10 @@ const recentItems = (count: () => number): MenuItem[] => {
 };
 
 const file = (recentCount: () => number): MenuItem[] => section('File', () => [
-  'new', E('New from Template...', 'newfromtemplate'), 'open',
+  'new', 'new-from-template', 'open',
   { label: 'Open Recent', items: recentItems(recentCount) },
   SEP, 'close', 'close-all', SEP, 'save', 'save-as', 'android-save-copy', 'android-share',
-  S('Default Save Format', E('DXF', 'defaultsaveformat', 'dxf'), E('DWG', 'defaultsaveformat', 'dwg'), SEP,
+  S('Default Save Format', 'save-kind-dxf', 'save-kind-dwg', SEP,
     E('Version 2018', 'defaultsaveformat', '2018'), E('Version 2013', 'defaultsaveformat', '2013'), E('Version 2010', 'defaultsaveformat', '2010'),
     E('Version 2007', 'defaultsaveformat', '2007'), E('Version 2004', 'defaultsaveformat', '2004'), E('Version 2000', 'defaultsaveformat', '2000')),
   SEP, E('Import...', 'import'), E('Export...', 'export'), 'sm-flat-export', E('Export to PDF...', 'exportpdf'),
@@ -76,7 +76,7 @@ const view = (): MenuItem[] => section('View', () => [
   SEP, S('3D View', ...V3_MENU), S('Mouse Navigation', ...NAV_PRESETS.map((p) => `nav-${p.id}`), SEP, 'nav-zoom-reversed', 'nav-zoom-cursor', SEP, 'prefs-navigation'), S('Render', 'rn-toggle', 'rn-panel', SEP, 'rn-image', 'rn-turntable'), SEP, 'toggle-viewcube', 'toggle-ucs-icon', SEP,
   S('Interface Theme', 'theme-system', 'theme-light', 'theme-dark'),
   S('Interface Size', 'ui-zoom-in', 'ui-zoom-out', 'ui-zoom-reset'),
-  S('Accessibility', E('Show System Cursor', 'systemcursor'), S('Animation Effects', 'anim-system', 'anim-on', 'anim-off')),
+  S('Accessibility', 'system-cursor', S('Animation Effects', 'anim-system', 'anim-on', 'anim-off')),
   SEP, 'desktop-title-bar',
 ]);
 
@@ -177,6 +177,13 @@ const partMenu = (): MenuItem[] => section('Part', () => [
   S('Plastic', 'pl-boss', 'pl-rib', 'pl-snap', 'pl-lip', 'pl-groove', SEP, 'pl-panel', E('Plastic Checks', 'plasticcheck'), E('Wall Thickness Map', 'wallthickness')), SEP,
   'pt-edit', 'pt-rebuild', 'pt-force-rebuild', 'pt-roll-end', SEP,
   'pt-design-table', 'pt-materials', 'pt-mass',
+]);
+
+const directMenu = (): MenuItem[] => section('Model', () => [
+  'dx-push', SEP, 'dx-line', 'dx-rect', 'dx-circle', 'dx-polygon', 'dx-arc', 'dx-freehand', SEP,
+  'dx-move', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
+  E('Make Component', 'component'), E('Group Bodies', 'bodygroup'), E('Edit in Place', 'compedit'), E('Close Group', 'compclose'), E('Make Unique', 'compunique'), E('Ungroup Bodies', 'compexplode'), 'dx-outliner', SEP,
+  'dx-sectionbox', 'dx-walk',
 ]);
 
 const model = (): MenuItem[] => section('Model', () => [
@@ -302,7 +309,7 @@ const tools = (): MenuItem[] => section('Tools', () => [
   S('Extra Tools', E('Break-line Symbol', 'breakline'), E('Convert Text to Mtext', 'txt2mtxt'), E('Explode Attributes to Text', 'burst'),
     E('Move/Copy/Rotate', 'mocoro'), E('Replace Block...', 'blockreplace')),
   E('Count', 'count'), E('Compare Drawings...', 'compare'), E('Data Extraction...', 'dataextraction'), SEP,
-  E('LISP Console...', 'lispconsole'), E('Load Application...', 'appload'), E('Run Script...', 'script'), E('Macro Recorder...', 'macrorecorder'), E('3D Mouse...', 'mouse3d'),
+  E('LISP Console...', 'lispconsole'), E('Load Application...', 'appload'), E('Run Script...', 'script'), E('Macro Recorder...', 'macrorecorder'), 'prefs-navigation',
 ]);
 
 const windowMenu = (): MenuItem[] => section('Window', () => [
@@ -314,7 +321,7 @@ const windowMenu = (): MenuItem[] => section('Window', () => [
 ]);
 
 const help = (): MenuItem[] => section('Help', () => [
-  'help', S('Learn by Doing', 'guide-plan', 'guide-bracket', SEP, 'guide-leave'), E('Open Sample Drawing', 'opensample'), E('Check for Updates...', 'checkupdates'), SEP, 'about',
+  'help', S('Learn by Doing', 'guide-plan', 'guide-bracket', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'about',
 ]);
 
 const annotateMenu = (): MenuItem[] => [
@@ -322,6 +329,7 @@ const annotateMenu = (): MenuItem[] => [
 ];
 
 const modelMenu = (): MenuItem[] => [
+  S('Direct', ...directMenu()), SEP,
   S('Sketch', ...sketch()), S('Parametric', ...parametric()), SEP,
   S('Part', ...partMenu()), S('Solid', ...model()), S('Assembly', ...assembly()), SEP,
   S('Curve', ...curve()), S('Surface', ...surface()), S('Form', ...formMenu()), S('Mesh', ...meshMenu()), SEP,
@@ -358,7 +366,7 @@ const under = (items: MenuItem[], label: string): MenuItem[] => {
 };
 
 export type ToolMenu = 'draw' | 'modify' | 'annotate' | 'layers' | 'inquiry' | 'view' | 'file' | 'part' | 'sheetmetal' | 'sketching' | 'constraints' | 'sizes' | 'assembly' | 'curve' | 'surface'
-  | 'form' | 'drawing' | 'graph' | 'manufacture' | 'simulate' | 'render' | 'storyboard' | 'electronics' | 'bim';
+  | 'form' | 'drawing' | 'graph' | 'manufacture' | 'simulate' | 'render' | 'storyboard' | 'electronics' | 'bim' | 'direct';
 
 export const TOOL_MENUS: Readonly<Record<ToolMenu, () => MenuItem[]>> = {
   draw,
@@ -369,6 +377,7 @@ export const TOOL_MENUS: Readonly<Record<ToolMenu, () => MenuItem[]>> = {
   view: () => { const items = view(); return ['zoom-fit', SEP,...under(items, 'Zoom'), SEP, ...under(items, '3D View')]; },
   file: () => file(() => 0),
   part: () => partMenu().filter((i) => typeof i === 'string'),
+  direct: directMenu,
   sheetmetal: () => under(partMenu(), 'Sheet Metal'),
   sketching: () => ['pt-finish-sketch', SEP, ...sketch()],
   constraints: () => { const items = parametric(); return [...under(items, 'Geometric Constraints'), SEP, E('AutoConstrain', 'autoconstrain'), E('Delete Constraints', 'delconstraint')]; },

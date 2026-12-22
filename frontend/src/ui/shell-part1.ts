@@ -2,6 +2,7 @@ import { onCapabilities, onShellMounted, type AppContext } from '../app';
 import { api, ApiError, type Capabilities, type CommandLineState } from '../io/api';
 import { CaptionButtons, movesOldTitleBarChoice, onLinuxShell, setDesktopTitleBar, usesDesktopTitleBar } from './caption-buttons';
 import { commands, type Command } from './commands';
+import { DEMOS, openDemo, type DemoId } from './demos';
 import { docStore } from './doc-store';
 import { interceptCommand } from './dialogs/intercept';
 import { watchExitRequests } from './exit-guard';
@@ -28,7 +29,7 @@ const VIEW_KEY = 'formCAD.view';
 const VIEW_FLAGS = ['tabs', 'status', 'rail', 'menubar'] as const;
 type ViewFlag = (typeof VIEW_FLAGS)[number];
 
-const NO_DOC = new Set(['newfromtemplate', 'import', 'opensample', 'checkupdates', 'appload', 'mouse3d', 'plottermanager', 'stylesmanager', 'aliasedit', 'recover', 'drawingrecovery', 'publish', 'sheetbooks']);
+const NO_DOC = new Set(['import', 'appload', 'plottermanager', 'stylesmanager', 'aliasedit', 'recover', 'drawingrecovery', 'publish', 'sheetbooks']);
 
 let caps: Capabilities | null = null;
 let status: StatusBar | null = null;
@@ -110,12 +111,27 @@ async function stepHistory(kind: 'undo' | 'redo'): Promise<void> {
   }
 }
 
+async function sample(id: DemoId): Promise<void> {
+  try {
+    const doc = await openDemo(id);
+    await docStore.refresh();
+    docStore.switchTo(doc.id);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'The sample could not be opened', 'error');
+  }
+}
+
 function registerCommands(): void {
   const doc = (): boolean => hasDoc();
   const edit = (): boolean => hasDoc() && !textFieldFocused();
   const recentAt = (i: number) => docStore.recent[i];
   const list: Command[] = [
     { id: 'new', label: 'New Drawing...', keys: ['Mod+N'], icon: 'newFile', group: 'File', run: () => void docStore.create() },
+    { id: 'new-from-template', label: 'New from Template...', icon: 'sheet', group: 'File', run: () => home?.show('templates') },
+    { id: 'save-kind-dxf', label: 'DXF', group: 'File', checked: () => loadPrefs().saveFormat !== 'dwg', run: () => { updatePrefs({ saveFormat: 'dxf' }); } },
+    { id: 'save-kind-dwg', label: 'DWG', group: 'File', checked: () => loadPrefs().saveFormat === 'dwg', run: () => { updatePrefs({ saveFormat: 'dwg' }); } },
+    { id: 'system-cursor', label: 'Show System Cursor', group: 'View', checked: () => loadPrefs().systemCursor, run: () => { updatePrefs({ systemCursor: !loadPrefs().systemCursor }); } },
+    ...DEMOS.map((m) => ({ id: `sample-${m.id}`, label: m.title, group: 'Help', run: () => void sample(m.id) })),
     { id: 'open', label: 'Open...', keys: ['Mod+O'], icon: 'folderOpen', group: 'File', run: () => void docStore.openByPrompt() },
     { id: 'save', label: 'Save', keys: ['Mod+S'], icon: 'save', group: 'File', enabled: doc, run: () => void docStore.save() },
     { id: 'save-as', label: 'Save As...', keys: ['Shift+Mod+S'], icon: 'saveAs', group: 'File', enabled: doc, run: () => void docStore.saveAs() },
