@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Overall dimensions and marks of a plan · v0.81.0 (app/building/drawings.py, sheets.py)
+
+The overall dimensions took the box of everything drawn, so a door leaf that swings outwards made the house longer. `_overall` takes the walls, columns and curtain walls of the storey, or its slabs and beams when there are none. Stairs, furniture, railings, roofs, door leaves, symbols, tags and demolished walls stay out. The box of the drawing still says how far out the dimension line stands, so it clears a door leaf. Sections and elevations have no overall dimension of their own; their ground and level lines no longer reach out for bar tags.
+
+`spread` moves section and elevation marks apart: a section keeps its line and gets longer ends, an elevation slides along the side it looks from. A mark placed by hand stays where it is. The map of the sheet uses the same places, so what is grabbed is what is seen.
+
 ## Dragging in a large assembly · v0.81.0 (app/mates/ops.py, net.py, eqs.py, rig.py)
 
 Every step of a drag is still the full solve from the stored place, so letting go gives what the last step showed. It is faster for four reasons.

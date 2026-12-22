@@ -333,6 +333,17 @@ def _hole_marks(o: dict) -> list:
     return out
 
 
+CARRYING = (("wall", "column", "curtain"), ("slab", "beam", "freeform"))
+
+
+def _overall(rows: list) -> list | None:
+    for kinds in CARRYING:
+        got = [b for k, b in rows if k in kinds]
+        if got:
+            return [min(b[0] for b in got), min(b[1] for b in got), max(b[3] for b in got), max(b[4] for b in got)]
+    return None
+
+
 def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = None) -> list:
     st = M.storey(h, storey)
     zc = st["elevation"] + float(opts.get("cut", 1200.0))
@@ -341,7 +352,7 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
     sh = shapes_of(h)
     gone = set(opts.get("hide") or [])
     up = opts.get("look") == "up"
-    cut, below, over, prims, joined = [], [], [], [], []
+    cut, below, over, prims, joined, solidly = [], [], [], [], [], []
     for eid, e in h["elements"].items():
         if e["kind"] in M.HOSTED or e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
             continue
@@ -354,6 +365,8 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
         if b is None:
             continue
         lo, hi = b[2], b[5]
+        if (own or lo < zc < hi) and (reno != "all" or e.get("status") != "demolish"):
+            solidly.append((e["kind"], b))
         raw = isinstance(s, tuple)
         layer_tag = "A-DEMO" if e.get("status") == "demolish" and reno == "all" else None
         look = layer_tag or ("A-STAIR" if e["kind"] == "stair" else "A-FURN" if e["kind"] == "object" else "A-BEYOND")
@@ -410,12 +423,13 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
     if opts.get("dims", True):
         if h["grids"]:
             prims += _grid_dims(h, box, scale)
-        prims += _dim([box[0], box[1]], [box[2], box[1]], [0, -1], 10.0 * scale, scale)
-        prims += _dim([box[0], box[1]], [box[0], box[3]], [-1, 0], 18.0 * scale, scale)
+        x0, y0, x1, y1 = _overall(solidly) or box
+        prims += _dim([x0, y0], [x1, y0], [0, -1], 10.0 * scale + y0 - min(box[1], y0), scale)
+        prims += _dim([x0, y0], [x0, y1], [-1, 0], 18.0 * scale + x0 - min(box[0], x0), scale)
     if h["grids"] and opts.get("grids", True):
         prims += _grid_prims(h, box, scale)
-    for mk in markers or []:
-        prims += _marker(mk, box, scale)
+    for mk in spread(markers or [], box, scale):
+        prims += _marker(mk, scale)
     return prims
 
 
@@ -549,9 +563,9 @@ def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool =
         if it:
             items.append(it)
     prims += hide(items, cuts)
+    box = _bbox(prims)
     if cut:
         prims += _rebar_tags(h, np.asarray(F, float), L, float(depth), scale, reno)
-    box = _bbox(prims)
     if box is None:
         raise DrawingError("The section line crosses nothing within its depth.")
     pad = 8.0 * scale
@@ -604,14 +618,45 @@ def mark_spot(mk: dict, box: list, scale: float) -> list:
     return [min(max(mid[0], box[0] - 60.0 * scale), box[2] + 60.0 * scale), min(max(mid[1], box[1] - 60.0 * scale), box[3] + 60.0 * scale)]
 
 
-def _marker(mk: dict, box: list, scale: float) -> list:
-    out = []
-    r = 5.0 * scale
+def _mark_axes(mk: dict) -> tuple:
     p0, p1 = np.asarray(mk["p0"], float), np.asarray(mk["p1"], float)
     u = (p1 - p0) / (np.linalg.norm(p1 - p0) or 1.0)
-    d = np.array([-u[1], u[0]])
+    return p0, p1, u, np.array([-u[1], u[0]])
+
+
+def spread(marks: list, box: list, scale: float) -> list:
+    r = 5.0 * scale
+    taken, out = [], []
+
+    def free(c) -> bool:
+        return all(float(np.linalg.norm(c - q)) >= 3.2 * r for q in taken)
+
+    for mk in marks:
+        if mk["type"] != "section":
+            continue
+        p0, p1, u, d = _mark_axes(mk)
+        reach = []
+        for q, s in ((p0, -1.0), (p1, 1.0)):
+            k = next((k for k in range(12) if free(q + u * s * (4.0 * scale + r + 2.4 * r * k) + d * 0.55 * r)), 0)
+            reach.append(4.0 * scale + 2.4 * r * k)
+            taken.append(q + u * s * (reach[-1] + r) + d * 0.55 * r)
+        out.append({**mk, "reach": reach})
+    for mk in sorted((m for m in marks if m["type"] != "section"), key=lambda m: not m.get("mark")):
+        _p0, _p1, u, d = _mark_axes(mk)
+        c = np.array(mark_spot(mk, box, scale))
+        if not mk.get("mark"):
+            c = next((q for k in range(24) for q in [c + u * (0.8 * r * ((k + 1) // 2) * (1.0 if k % 2 else -1.0))] if free(q + d * 0.55 * r)), c)
+        taken.append(c + d * 0.55 * r)
+        out.append({**mk, "spot": [float(c[0]), float(c[1])]})
+    return out
+
+
+def _marker(mk: dict, scale: float) -> list:
+    out = []
+    r = 5.0 * scale
+    p0, p1, u, d = _mark_axes(mk)
     if mk["type"] == "section":
-        a, b = p0 - u * 4.0 * scale, p1 + u * 4.0 * scale
+        a, b = p0 - u * mk["reach"][0], p1 + u * mk["reach"][1]
         out.append({"k": "pl", "L": "A-SECT-MARK", "e": "", "pts": [a.tolist(), b.tolist()]})
         for q, s in ((a, -1.0), (b, 1.0)):
             c = q + u * s * r
@@ -620,7 +665,7 @@ def _marker(mk: dict, box: list, scale: float) -> list:
             tri = [(c + d * r * 2.1).tolist(), (c + d * r - u * r * 0.8).tolist(), (c + d * r + u * r * 0.8).tolist()]
             out.append({"k": "h", "L": "A-SECT-MARK", "e": "", "loops": [tri], "solid": True})
     else:
-        c = np.array(mark_spot(mk, box, scale))
+        c = np.array(mk["spot"])
         out.append({"k": "c", "L": "A-ELEV-MARK", "e": "", "c": c.tolist(), "r": r})
         out += _bubble(c.tolist(), mk["label"], mk.get("sheet", ""), scale, "A-ELEV-MARK")
         tri = [(c + d * r * 2.1).tolist(), (c + d * r - u * r * 0.8).tolist(), (c + d * r + u * r * 0.8).tolist()]

@@ -576,8 +576,8 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
         if v["type"] == "plan":
             out = N.area_fill(h, v) + out
             if v.get("marks", True):
-                for mk in markers(S, h):
-                    out += D._marker(mk, box, s)
+                for mk in D.spread(markers(S, h), box, s):
+                    out += D._marker(mk, s)
         crop = v.get("crop")
         if crop:
             out = N.clip(out, crop, s)
@@ -1028,11 +1028,11 @@ def sheet_map(h: dict, S: dict, sid: str) -> dict:
             rec["notes"].append({"id": nid, "type": n["type"], "what": n.get("what"), "s": n.get("s"), "box": [*at(q[:2]), *at(q[2:])], "hot": at(hot) if hot else None})
         if v["type"] == "plan" and v.get("marks", True):
             box = _body(h, v)[1]
-            for mk in marks:
+            for mk in D.spread(marks, box, s):
                 if mk["type"] == "section":
                     rec["marks"].append({"view": mk["view"], "type": "section", "label": mk["label"], "p0": at(mk["p0"]), "p1": at(mk["p1"]), "depth": round(mk["depth"] / s, 3)})
                 else:
-                    rec["marks"].append({"view": mk["view"], "type": "elevation", "label": mk["label"], "at": at(D.mark_spot(mk, box, s))})
+                    rec["marks"].append({"view": mk["view"], "type": "elevation", "label": mk["label"], "at": at(mk["spot"])})
         for c in S["views"].values():
             if c.get("parent") == v["id"] and c.get("crop"):
                 rec["calls"].append({"view": c["id"], "label": c.get("label", ""), "box": [*at(c["crop"][:2]), *at(c["crop"][2:])]})
