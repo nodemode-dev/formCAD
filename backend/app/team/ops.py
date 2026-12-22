@@ -388,7 +388,7 @@ def apply(d, ops: list, strict: bool = False) -> set:
                         new.update({x: v for x, v in cur.items() if shared.is_counter(x, v)})
                 d.header[name] = new
             elif cur is not MISSING:
-                d.header[name] = clone(P.apply(cur, p))
+                d.header[name] = clone(P.apply(cur, p, _join))
             touched.add(("h", name))
     return touched
 

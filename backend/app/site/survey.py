@@ -18,10 +18,18 @@ DEFAULT_STYLES = [
 CODES = {"begin": "B", "end": "E", "curve": "BC", "straight": "EC", "close": "CL"}
 
 
+def named(styles: list) -> list:
+    seen, out = {}, []
+    for s in styles:
+        n = seen[s["match"]] = seen.get(s["match"], 0) + 1
+        out.append({**s, "id": s["match"] if n == 1 else "%s %d" % (s["match"], n)})
+    return out
+
+
 def _state(St: dict) -> dict:
     S = St.setdefault("survey", {})
     S.setdefault("groups", {})
-    S.setdefault("styles", [dict(s) for s in DEFAULT_STYLES])
+    S.setdefault("styles", named(DEFAULT_STYLES))
     S.setdefault("codes", dict(CODES))
     S.setdefault("traverses", {})
     return S
@@ -106,8 +114,10 @@ def read_dxf(path: str) -> dict:
         if path.lower().endswith(".dwg"):
             path, work = dwg.dwg_to_dxf(path, report=Report())
         d = dxf_read.load_ezdxf(path, False, Report())[0]
-    except (OSError, ezdxf.DXFError, InterchangeError) as err:
+    except InterchangeError as err:
         raise SiteError("The drawing cannot be read: %s" % err)
+    except (OSError, ezdxf.DXFError) as err:
+        raise SiteError("The drawing cannot be read. It is damaged, or it cannot be opened.") from err
     finally:
         if work:
             shutil.rmtree(work, ignore_errors=True)
@@ -170,15 +180,17 @@ def add(St: dict, pts: list, shift=(0.0, 0.0, 0.0)) -> dict:
     n = St.get("next_point") or 0
     if not base < n < base + ids.SPAN:
         n = base + 1 if base else len(P) + 1
+    n -= base
+    stem = "CP" + ids.mark_of(base) + "%d"
     made = []
     for r in pts:
-        while "CP%d" % n in P:
+        while stem % n in P:
             n += 1
-        pid = "CP%d" % n
+        pid = stem % n
         n += 1
         P[pid] = {"id": pid, "name": str(r.get("name") or pid)[:40], "code": str(r.get("code") or "")[:60], "x": r["x"] - shift[0], "y": r["y"] - shift[1], "z": r["z"] - shift[2]}
         made.append(pid)
-    St["next_point"] = n
+    St["next_point"] = base + n
     return {"made": len(made), "first": made[0] if made else "", "points": len(P)}
 
 
@@ -245,7 +257,7 @@ def set_styles(St: dict, rows: list) -> list:
         out.append({"match": m[:40], "mark": mk, "color": c, "layer": re.sub(r"[<>/\\\":;?*|=`,]", "-", str(r.get("layer") or "SURVEY"))[:60], "breakline": bool(r.get("breakline"))})
     if not out:
         raise SiteError("Keep one style row or more.")
-    _state(St)["styles"] = out[:200]
+    _state(St)["styles"] = named(out[:200])
     return _state(St)["styles"]
 
 

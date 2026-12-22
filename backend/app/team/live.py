@@ -651,6 +651,7 @@ def share(doc, url: str, name: str, kind: str = "") -> dict:
         _idle(doc)
         d = doc.drawing
         d.header.pop(shared.LINK, None)
+        shared.by_record(d)
         wire_blobs = [n for n in blob_names(d) if n in d.blobs]
         for i in range(0, len(wire_blobs), 2000):
             for n in wire.request(url, "POST", "/live/blobs/have", wire_blobs[i:i + 2000])["missing"]:

@@ -176,6 +176,22 @@ def test_site_and_concept_work_travels_like_the_drawing_does(team, docs):
     until(lambda: len(doc.get("/site")["structures"]) == 2)
 
 
+def test_survey_points_two_people_add_at_the_same_moment_are_both_kept(team, docs):
+    doc = docs()
+    share(doc, team, "survey")
+    ben = Other(team, doc)
+    point = lambda key: {"id": key, "name": key, "code": "GS", "x": 0.0, "y": 9000.0, "z": 5.0}
+    names = lambda: sorted(p["name"] for p in doc.get("/site")["points"])
+    doc.post("/site/points", {"points": [{"x": 1, "y": 2, "z": 3, "name": "a1"}]})
+    until(lambda: sent(doc))
+    ben.change(["h", "SITE", ["+", {"points": {"CPA1": point("CPA1")}}]])
+    until(lambda: names() == ["CPA1", "a1"])
+    doc.post("/site/points", {"points": [{"x": 4, "y": 5, "z": 6, "name": "a2"}]})
+    until(lambda: sent(doc))
+    ben.change(["h", "SITE", ["{", {"points": ["{", {"CPA2": ["+", point("CPA2")]}]}]])
+    until(lambda: names() == ["CPA1", "CPA2", "a1", "a2"])
+
+
 def test_two_vaults_meet_on_the_team_server_and_show_a_conflict(team, docs, engine, tmp_path):
     doc = docs()
     doc.command("line", points=[[0, 0], [30, 40]])

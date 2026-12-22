@@ -79,6 +79,24 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
 
 **Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+## Survey points one by one in shared drawings · v0.81.0 (app/site/store.py, pack.py, survey.py, terrain.py, app/doc/ids.py, app/team/shared.py, ops.py, patch.py, live.py)
+
+A shared change replaces a packed text whole, so of two people adding points at the same moment one lost theirs. While a drawing is shared the points are held as records by id (`store.by_record`, called when a drawing is shared and when a shared copy is built); the next save after leaving packs them again. A key that two people make at the same moment inside a store is joined like a store that both make (`patch.apply` takes `ops._join`).
+
+Points of a person who is not the host carry letters, `CPA1`: a list can pass the 100,000 numbers of one seat and run into the next seat's. Code styles got an `id`, so rows merge too.
+
+**Corners and faces of a surface change together.** They are two packed texts. If one person changed levels only, the corners of one edit met the faces of another, and contours failed. The faces now carry a mark of their corners. Two edits of the same surface at the same moment still end with the later one, whole.
+
+Looked at and left: map lines, corridor sections and rings are written once per record or made again from their inputs.
+
+## Dropped files, views by hand, damaged DXF · v0.81.0 (app/core/dropped.py, app/routers/window.py, app/doc/service.py, app/cmd/commands/settings.py, views.py, app/doc/viewops.py, app/interchange/dxf_read.py)
+
+**A page never learns where a dropped file lies.** `POST /api/window/drop` keeps a copy under `dropped/` in the data folder and gives its path back, and the page opens that like any path. Only the window may call it. The files of one drop share a folder, so an assembly finds its parts. A document opened from there has no path, so Save asks where: saving into the copy would look like saving the original. Folders go after 30 days, except those with an IFC model, which a project reads again.
+
+`ZOOM` from the menu always zoomed to the extents, because it read `mode` and the menu sends `option`. In, Out and the pan steps tell the canvas a factor or a share of the screen, since the engine does not know how far the wheel has moved the view. Dynamic is gone: nothing performed it.
+
+A damaged DXF gets one sentence; the reader's own words go to the log.
+
 ## Numbers per person in the newer stores, and the building set made again · v0.81.0 (app/doc/ids.py, app/building/model.py, authoring.py, sheets.py, app/site/survey.py, terrain.py, app/routers/bimdata.py, coord.py, structure.py, sheets.py, app/graph, pmi, additive, toolbox, pcb stores)
 
 Storeys, grid lines, survey points, schedules, clash sets, load cases and combinations were numbered by the length of their list, so two people in a shared project gave the same number to different things. `ids.free` counts inside the range of the copy; the range is read from the store's own `next`, which is always kept in it. Alone in a project the numbers are what they were. `mates` and `assembly` still start at 1 when both people make the first record at the same moment.

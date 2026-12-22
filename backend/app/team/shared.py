@@ -155,7 +155,15 @@ def build(data: dict) -> Drawing:
     container.validate_document(data)
     d = Drawing.from_dict(data, owned=True)
     container.repair(d)
+    by_record(d)
     return d
+
+
+def by_record(d) -> None:
+    if "SITE" in d.header:
+        from app.site import store
+
+        store.by_record(d)
 
 
 def adopt(d, old) -> None:

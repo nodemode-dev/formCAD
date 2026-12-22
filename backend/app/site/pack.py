@@ -36,9 +36,10 @@ def unpoints(s: str) -> np.ndarray:
     return np.cumsum(d, axis=0, dtype=np.int64) * STEP + np.array([float(c) for c in o.split(",")])
 
 
-def faces(t) -> str:
+def faces(t, of: str = "") -> str:
+    """`of` is the packed corners the faces belong to: its mark makes both values change together, so two people's edits never mix."""
     t = np.asarray(t, np.int64).reshape(-1, 3)
-    return "t4|%d|%s" % (len(t), _zip(t.astype("<i4").T.tobytes()))
+    return "t4.%08x|%d|%s" % (zlib.crc32(of.encode("ascii")), len(t), _zip(t.astype("<i4").T.tobytes()))
 
 
 def unfaces(s: str) -> np.ndarray:

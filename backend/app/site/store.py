@@ -29,20 +29,39 @@ def header(d) -> dict:
     base = blank()
     base["next"] += d.id_base or 0
     if isinstance(raw, dict):
-        for k, v in copy.deepcopy(raw).items():
-            base[k] = v
-    if isinstance(base.get("points"), str):
-        s = base["points"]
-        if s not in _points:
-            _points[s] = {r[0]: dict(zip(FIELDS, r)) for r in pack.unrows(s)}
-            while len(_points) > 6:
-                _points.popitem(last=False)
-        base["points"] = dict(_points[s])
+        base.update(copy.deepcopy({k: v for k, v in raw.items() if k != "points"}))
+        held = raw.get("points")
+        if isinstance(held, str):
+            base["points"] = dict(_unpacked(held))
+        elif held is not None:
+            base["points"] = {k: dict(p) for k, p in held.items()}
     if int(base.get("schema", 1)) > SCHEMA:
         raise SiteError("This site was written with schema %s by a newer FormCAD; this version reads schema %d." % (base["schema"], SCHEMA))
     if int(base.get("schema", 1)) < 2:
         _upgrade(base)
     return base
+
+
+def _unpacked(s: str) -> dict:
+    if s not in _points:
+        _points[s] = {r[0]: dict(zip(FIELDS, r)) for r in pack.unrows(s)}
+        while len(_points) > 6:
+            _points.popitem(last=False)
+    return _points[s]
+
+
+def by_record(d) -> None:
+    """Shared drawings travel record by record, so the packed point list is held open while a drawing is shared."""
+    raw = d.header.get(HEADER)
+    if not isinstance(raw, dict):
+        return
+    if isinstance(raw.get("points"), str):
+        raw = d.header[HEADER] = {**raw, "points": {k: dict(p) for k, p in _unpacked(raw["points"]).items()}}
+    look = raw.get("survey")
+    if isinstance(look, dict) and any("id" not in s for s in look.get("styles") or ()):
+        from app.site import survey
+
+        d.header[HEADER] = {**raw, "survey": {**look, "styles": survey.named(look["styles"])}}
 
 
 def _upgrade(S: dict) -> None:
@@ -55,7 +74,8 @@ def _upgrade(S: dict) -> None:
 
 
 def set_mesh(o: dict, verts, tris) -> dict:
-    o["mesh_v"], o["mesh_t"] = pack.points(verts), pack.faces(tris)
+    o["mesh_v"] = pack.points(verts)
+    o["mesh_t"] = pack.faces(tris, o["mesh_v"])
     return o
 
 
@@ -75,7 +95,11 @@ def mesh_of(o: dict) -> dict:
 def save(d, S: dict) -> None:
     out = copy.deepcopy({k: v for k, v in S.items() if k != "points"})
     P = S.get("points")
-    if P:
+    if d.id_base is not None and P is not None:
+        old = (d.header.get(HEADER) or {}).get("points")
+        old = old if isinstance(old, dict) else {}
+        out["points"] = {k: old[k] if old.get(k) == p else dict(p) for k, p in P.items()}
+    elif P:
         s = next((k for k, v in reversed(_points.items()) if v == P), None)
         if s is None:
             s = pack.rows([[p[f] for f in FIELDS] for p in P.values()])
@@ -146,7 +170,7 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
 
     tin = TR.build(pts, raw)
     sid = new_id(S, "T")
-    S["surfaces"][sid] = {"id": sid, "name": str(raw.get("name") or "Existing ground")[:80], "mesh_v": pack.points(tin["verts"]), "mesh_t": pack.faces(tin["tris"]),
+    S["surfaces"][sid] = {**set_mesh({"id": sid, "name": str(raw.get("name") or "Existing ground")[:80]}, tin["verts"], tin["tris"]),
                           "breaklines": raw.get("breaklines") or [], "soft_breaklines": raw.get("soft_breaklines") or [], "outer": raw.get("outer") or None,
                           "hides": raw.get("hides") or [], "max_edge": float(raw.get("max_edge") or 0.0), "source": raw.get("cloud") or raw.get("path") or "points"}
     return {**summary_surface(S["surfaces"][sid]), "unrecovered": tin.get("unrecovered", 0)}

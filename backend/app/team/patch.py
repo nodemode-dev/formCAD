@@ -193,7 +193,7 @@ def diff(a, b, name: str = ""):
     return ["=", b]
 
 
-def apply(a, p):
+def apply(a, p, join=None):
     op = p[0]
     if op == "=" or op == "+":
         return p[1]
@@ -205,9 +205,9 @@ def apply(a, p):
             if q[0] == "-":
                 out.pop(k, None)
             elif q[0] == "+":
-                out[k] = q[1]
+                out[k] = join(out[k], q[1]) if join and k in out else q[1]
             elif k in out:
-                out[k] = apply(out[k], q)
+                out[k] = apply(out[k], q, join)
         return out
     if type(a) not in (list, tuple):
         return a
