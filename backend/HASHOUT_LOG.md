@@ -14,6 +14,18 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **Explode suggestion.** The kernel's `asm_blocking` moved every part step by step against every other and did not finish for 200 parts. `blocking.table` draws each part as a map of lowest and highest points along each axis; a part is held in a direction when another one's highest point lies above its lowest in the same cell. Thin slivers from faceted round parts are ignored (`EDGE`). Directions along a part's own mate axes are preferred, and `stand_clear` sets the distances from the inside out so that groups never stop on top of each other.
 
+## Flexible at every level, other units, mirrored copies, links to neighbours · v0.77.0 (app/mates/flex.py, suggest.py, pick.py, ops.py, app/assembly/walk.py, model.py, mirror.py, links.py, bom.py, app/routers/asmx.py)
+
+**Units.** `walk._expand` now scales the placements inside a sub-assembly to the units of the assembly that holds it; before, a sub-assembly in inches stood 25.4 times too close together. Flexible positions (`flex`) are kept in the units of the top assembly, and `flex.scaled_mate` turns the copied mates into them.
+
+**Flexible levels.** `flex_def.children` holds paths ("C3" or "C3/C5"), and `sub` marks a nested sub-assembly whose parts move too; mates carry `at`, the sub-assembly they come from. A nested one is flexible when its own file says so or when the user says so here (`flex_subs`, `flex_rigid`). The solver has one body for each level. `flex.home` names the body of the solver a part belongs to, and `pick.resolve` moves picked geometry into that body's frame, so a mate may be put on a part of a rigid sub-assembly. When a sub-assembly changes between rigid and flexible, `rehome` moves the mates over. Pattern copies of a flexible sub-assembly follow the positions of the first one.
+
+**Mirror.** A copy is a proper rotation. `own_plane` looks for a symmetry plane of the part by comparing its faces; a symmetric part is used again, any other gets a mirrored file next to the assembly (always mirrored in its own YZ plane, so all copies share it). The file remembers its source in `MIRROROF`, and reloading it takes over a change of the source.
+
+**Links to neighbours.** While a part is edited in place, a face, edge or corner of a neighbour becomes reference geometry of the part, with its numbers as parameters, or the hole centres of a face become a sketch of points. The part keeps the assembly's path, the neighbour's key and the face's id and signature. Links are read again when the part is opened in place, or for all parts from the assembly; a frozen link is left alone. The plane's origin is the point of it nearest to the part's origin, not the middle of the face, so that a sketch on it does not slide when the face grows.
+
+**Suggested mates.** `suggest.options` lists what fits two picks, best first; two round edges give an insert (same axis and faces together). The preview solves without storing anything.
+
 ## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)
 
 `preview.trial` runs any direct change in a transaction that is rolled back and sends only the bodies that differ. It rebuilds more than once, which showed a fault in the older previews: `release` put a plain list in place of the one that protects the document's shapes, so the second rebuild freed shapes still in use ("No shape s28 in the worker"). The list is now emptied, not replaced, and the preview's own leftovers are collected and freed.

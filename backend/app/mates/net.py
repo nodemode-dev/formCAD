@@ -7,6 +7,7 @@ import numpy as np
 from app.mates import eqs, rig, structure
 
 WIDE = 300
+FINE = 8
 REACH = (0, 1, 3)
 RANK_TOL = 1e-6
 FWD = 1e-7
@@ -256,7 +257,7 @@ class Network:
         for m in mates:
             f0 = self.mate_res(m)
             F[r:r + f0.size] = f0
-            for c, block in self.jac_mate(m, f0, False).items():
+            for c, block in self.jac_mate(m, f0, len(mates) <= FINE).items():
                 if c in col:
                     J[r:r + f0.size, col[c]:col[c] + 6] = block
             r += f0.size
@@ -311,7 +312,7 @@ class Network:
                 continue
             held = self.held_except({c})
             before = (self.bodies[c].R.copy(), self.bodies[c].t.copy())
-            ok, it, res = self.lm([m])
+            ok, it, res = self.lm([m], lam0=1e-13)
             for b in held:
                 b.fixed = False
             rep.iterations += it
@@ -326,7 +327,7 @@ class Network:
                 ids = set(ids)
                 part = [m] + [k for k in others if ids & set(k.comps())]
                 held = self.held_except(ids)
-                ok, it, res = self.lm(part, max_it=40)
+                ok, it, res = self.lm(part, max_it=40, lam0=1e-13)
                 for b in held:
                     b.fixed = False
                 rep.iterations += it

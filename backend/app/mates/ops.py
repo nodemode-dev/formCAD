@@ -6,7 +6,7 @@ import numpy as np
 
 from app.assembly import store as A
 from app.assembly import xform
-from app.mates import eqs, explain, joint_eq, pick, rig, structure, timing
+from app.mates import eqs, explain, flex, joint_eq, pick, rig, structure, timing
 from app.mates import net as N
 from app.mates import store as S
 from app.param.units import mm_per_unit
@@ -110,9 +110,9 @@ class Model:
         anchor = next((b for b in bodies if b.id == cid), None)
         if anchor is None:
             return
-        A0 = anchor.matrix()
         over = r.get("flex") or {}
         kids = {}
+        held = {"": anchor}
         for k in r["flex_def"].get("children", []):
             try:
                 local = xform.as_matrix(over.get(k["id"], k.get("transform")))
@@ -120,11 +120,13 @@ class Model:
                 local = np.eye(4)
             key = cid + "/" + k["id"]
             kids[k["id"]] = key
+            above = held.get(k["id"].rpartition("/")[0], anchor)
             fixed = bool(k.get("fixed"))
-            b = N.Body(key, A0 @ local, fixed and anchor.fixed)
+            b = N.Body(key, above.matrix() @ local, fixed and above.fixed)
+            held[k["id"]] = b
             bodies.append(b)
-            if fixed and not anchor.fixed:
-                self._sub_lock(anchor, b)
+            if fixed and not above.fixed:
+                self._sub_lock(above, b)
         for rec in r["flex_def"].get("mates", []):
             try:
                 m = to_mate(rec)
@@ -133,7 +135,7 @@ class Model:
             miss = False
             for s in m.sides:
                 if s.comp is None:
-                    s.comp = cid
+                    s.comp = cid + "/" + rec["at"] if rec.get("at") else cid
                 elif s.comp in kids:
                     s.comp = kids[s.comp]
                 else:
@@ -179,12 +181,12 @@ class Model:
             moved.append(c)
         for host, rec in pending.items():
             if rec.get("flexible"):
-                inv = np.linalg.inv(self.net.bodies[host].matrix())
-                flex = dict(rec.get("flex") or {})
+                places = dict(rec.get("flex") or {})
                 for b in self.net.bodies.values():
                     if b.id.startswith(host + "/"):
-                        flex[b.id.split("/", 1)[1]] = xform.to_list(inv @ b.matrix())
-                rec["flex"] = flex
+                        above = self.net.bodies[b.id.rpartition("/")[0]]
+                        places[b.id.split("/", 1)[1]] = xform.to_list(np.linalg.inv(above.matrix()) @ b.matrix())
+                rec["flex"] = places
             A.put(self.d, rec)
         return moved
 
@@ -302,14 +304,22 @@ def new_record(d, kind, refs, geoms, value, opt, label, mid) -> dict:
     return {"id": mid, "name": S.key(mid), "label": label or "", "kind": kind, "refs": refs, "geom": geoms, "value": None if value is None else float(value), "opt": opt, "suppressed": False}
 
 
+def bare(ref) -> bool:
+    return not any(ref.get(k) is not None for k in ("face", "edge", "vertex", "origin", "geom"))
+
+
+def lock_ref(d, ref) -> dict:
+    return {"comp": flex.home(d, str(ref.get("comp"))), "kind": eqs.PT, "p": [0.0, 0.0, 0.0]}
+
+
 def resolve_refs(doc, kind, refs) -> tuple:
     lo, hi = REF_COUNT.get(kind, (2, 2))
     if not isinstance(refs, list) or not lo <= len(refs) <= hi:
         raise S.MateRefused("A %s mate needs %s references." % (kind, ("%d or %d" % (lo, hi)) if lo != hi else str(lo)))
     geoms = []
     for r in refs:
-        if kind == "lock" and isinstance(r, dict) and not any(r.get(k) is not None for k in ("face", "edge", "vertex", "origin", "geom")):
-            geoms.append({"comp": str(r.get("comp")), "kind": eqs.PT, "p": [0.0, 0.0, 0.0]})
+        if kind == "lock" and isinstance(r, dict) and bare(r):
+            geoms.append(lock_ref(doc.drawing, r))
             continue
         try:
             g = pick.resolve(doc, r)
@@ -478,6 +488,7 @@ def still_of(doc, model: Model) -> set:
 
 def drag(doc, cid, point, target, commit=False) -> dict:
     model = Model(doc.drawing)
+    cid = flex.home(doc.drawing, cid)
     b = model.net.bodies.get(cid)
     if b is None:
         raise S.MateRefused("Component %s is not in the solve." % cid)

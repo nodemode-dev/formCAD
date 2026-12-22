@@ -49,6 +49,7 @@ ROUTERS = [
     ("app.routers.plastic", "/api/docs"),
     ("app.routers.mold", "/api/docs"),
     ("app.routers.assembly", "/api/docs"),
+    ("app.routers.asmx", "/api/docs"),
     ("app.routers.mates", "/api/docs"),
     ("app.routers.joints", "/api/docs"),
     ("app.routers.anim", "/api/docs"),

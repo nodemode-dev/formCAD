@@ -134,6 +134,8 @@ def asmflags(ctx):
 
 @executes("asmflags")
 def asmflags_exec(ctx, args):
+    if "/" in str(args.get("component") or "") and args.get("flexible") is not None:
+        return run(model.set_flags, ctx.doc, str(args["component"]), None, None, None, args["flexible"])
     cid = comp_id(ctx, args.get("component"))
     out = {}
     if args.get("label") is not None:

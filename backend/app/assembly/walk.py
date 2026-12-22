@@ -105,19 +105,37 @@ def _matrix(rec) -> np.ndarray:
         return xform.identity()
 
 
+def _scaled(m: np.ndarray, k: float) -> np.ndarray:
+    if abs(k - 1.0) < 1e-12:
+        return m
+    out = m.copy()
+    out[:3, 3] *= k
+    return out
+
+
+def _inner(rec, flex, unit):
+    head = rec["id"] + "/"
+    held = {k[len(head):]: v for k, v in flex.items() if k.startswith(head)} if flex else {}
+    if held or not rec.get("flexible"):
+        return held or None
+    own = rec.get("flex") or {}
+    return {k: xform.to_list(_scaled(xform.as_matrix(v), unit)) for k, v in own.items()} if unit != 1.0 else own or None
+
+
 def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, overlay, out, opts, cache, flex=None):
     comps = store.components(host_d)
     pats = {}
     for p in store.patterns(host_d):
         pats.setdefault(p["seed"], []).append(p)
     host_mmu = mm_per_unit(host_d)
+    unit = host_mmu / opts["mmu"]
     by_id = {r["id"]: r for r in comps}
     for rec in comps:
         cid = rec["id"]
         sup = bool(overlay["suppress"].get(cid, rec.get("suppressed"))) if overlay else bool(rec.get("suppressed"))
         vis = bool(overlay["visible"].get(cid, rec.get("visible", True))) if overlay else bool(rec.get("visible", True))
         conf = str(overlay["component_config"].get(cid, rec.get("config") or "")) if overlay else str(rec.get("config") or "")
-        local = _matrix(dict(rec, transform=flex[cid])) if flex and cid in flex else _matrix(rec)
+        local = _scaled(_matrix(dict(rec, transform=flex[cid])), 1.0 / unit) if flex and cid in flex else _matrix(rec)
         lite = None
         held = opts.get("light")
         if held is not None and rec["type"] == "part" and prefix + cid not in held:
@@ -141,7 +159,8 @@ def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, 
             if len(out) >= MAX_INSTANCES:
                 raise AssemblyError("The assembly holds more than %d instances." % MAX_INSTANCES)
             key = prefix + cid + ("#%d" % idx if idx else "")
-            world = parent_world @ pm @ local
+            placed = _scaled(pm @ local, unit)
+            world = parent_world @ placed
             part = lp
             if lp is not None and lp.source != "light" and rec["type"] == "part" and conf and conf != (lp.active_config or "") and conf in lp.configs:
                 try:
@@ -151,14 +170,14 @@ def _expand(host_d, host_path, parent_world, prefix, parent_path, stack, depth, 
                 except Exception as err:
                     status = dict(status, message=(status.get("message") + " " if status.get("message") else "") + "Configuration %s could not be built: %s" % (conf, err))
                     cache[ckey] = (status, lp)
-            inst = Instance(key, cid, parent_path + (key,), depth, rec, world, pm @ local, sup, vis, status, part, pid, idx, host_d)
+            inst = Instance(key, cid, parent_path + (key,), depth, rec, world, placed, sup, vis, status, part, pid, idx, host_d)
             inst.config = conf
             out.append(inst)
             if sup or lp is None or rec["type"] != "assembly" or not lp.is_assembly:
                 continue
             mark = len(out)
             ov = cfg.overlay(lp.drawing, conf) if conf else None
-            _expand(lp.drawing, lp.path, world, key + "/", inst.path, stack + (lp.path,), depth + 1, ov, out, opts, cache, rec.get("flex") if rec.get("flexible") and not idx else None)
+            _expand(lp.drawing, lp.path, world, key + "/", inst.path, stack + (lp.path,), depth + 1, ov, out, opts, cache, _inner(rec, flex, unit))
             bad = [{"key": o.key, "status": o.status["status"], "message": o.status["message"]} for o in out[mark:] if o.status["status"] != "loaded"]
             if bad and not status["nested"]:
                 status["nested"] = bad[:50]
@@ -170,7 +189,7 @@ def instances(doc, include_suppressed: bool = False, folders=(), deep: bool = Fa
     stack = (os.path.realpath(host_path),) if host_path else ()
     out: list = []
     use = light.enabled(d) if lightweight is None else bool(lightweight)
-    opts = {"include_suppressed": include_suppressed, "folders": folders, "deep": deep, "light": light.resolved(d) if use else None, "top": d}
+    opts = {"include_suppressed": include_suppressed, "folders": folders, "deep": deep, "light": light.resolved(d) if use else None, "top": d, "mmu": mm_per_unit(d)}
     _expand(d, host_path, xform.identity(), "", (), stack, 0, None, out, opts, {})
     return out
 
