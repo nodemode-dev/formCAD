@@ -1,4 +1,6 @@
-export type NavAct = 'orbit' | 'pan' | 'zoom';
+import { hand } from '../canvas/hand';
+
+export type NavAct ='orbit' | 'pan' | 'zoom';
 export type NavMod = '' | 'shift' | 'ctrl' | 'alt';
 export interface NavBinding { button: 0 | 1 | 2; mod: NavMod; act: NavAct }
 export interface NavPreset { id: string; label: string; bindings: readonly NavBinding[] }
@@ -24,5 +26,6 @@ export function navAct(preset: string, button: number, keys: NavKeys): NavAct | 
   const held = [keys.shift && 'shift', keys.ctrl && 'ctrl', keys.alt && 'alt'].filter(Boolean) as NavMod[];
   if (held.length > 1) return null;
   const mod = held[0] ?? '';
+  if (button === 0 && !mod && hand()) return hand();
   return navPreset(preset).bindings.find((x) => x.button === button && x.mod === mod)?.act ?? null;
 }

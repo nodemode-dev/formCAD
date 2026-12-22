@@ -146,7 +146,7 @@ export interface DocEventInfo {
   id: string;
   rev: number;
   reason?: string;
-  view?: { mode?: string; center?: number[]; height?: number; [key: string]: unknown };
+  view?: { mode?: string; center?: number[]; height?: number; screens?: number[]; times?: number; [key: string]: unknown };
 }
 
 export type CursorMode = 'point' | 'pick' | 'none';

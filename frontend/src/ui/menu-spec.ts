@@ -66,7 +66,7 @@ const edit = (): MenuItem[] => section('Edit', () => [
 const view = (): MenuItem[] => section('View', () => [
   E('Regen', 'regen'), E('Regen All', 'regenall'), E('Redraw', 'redraw'), SEP,
   S('Zoom', E('Realtime', 'zoom', 'realtime'), E('Window', 'zoom', 'window'), E('Previous', 'zoom', 'previous'), E('In', 'zoom', 'in'), E('Out', 'zoom', 'out'),
-    E('All', 'zoom', 'all'), E('Extents', 'zoom', 'extents'), E('Dynamic', 'zoom', 'dynamic'), E('Object', 'zoom', 'object')),
+    E('All', 'zoom', 'all'), E('Extents', 'zoom', 'extents'), E('Object', 'zoom', 'object')),
   S('Pan', E('Realtime', 'pan', 'realtime'), E('Left', 'pan', 'left'), E('Right', 'pan', 'right'), E('Up', 'pan', 'up'), E('Down', 'pan', 'down')),
   E('Named Views...', 'view'),
   S('Viewports', E('1 Viewport', 'vports', '1'), E('2 Viewports', 'vports', '2'), E('3 Viewports', 'vports', '3'), E('4 Viewports', 'vports', '4'), SEP,

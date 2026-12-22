@@ -161,20 +161,20 @@ def delete_views(d, spec) -> list:
     return gone
 
 
-def pan_by(doc, dx: float, dy: float) -> dict:
+def pan_by(doc, dx: float, dy: float, **told) -> dict:
     c = doc.view["center"]
     h = doc.view["height"]
     center = [c[0] - dx, c[1] - dy]
     check_size(center, h)
     doc.set_view(center, h)
-    return doc.request_view("pan", center=center, height=h)
+    return doc.request_view("pan", center=center, height=h, **told)
 
 
 def pan_step(doc, direction: str) -> dict:
     h = float(doc.view["height"])
     w = h * getattr(doc, "aspect", 1.6)
     dx, dy = {"left": (w * PAN_STEP, 0.0), "right": (-w * PAN_STEP, 0.0), "up": (0.0, -h * PAN_STEP), "down": (0.0, h * PAN_STEP)}[direction.lower()]
-    return pan_by(doc, dx, dy)
+    return pan_by(doc, dx, dy, screens=[dx / w, -dy / h])
 
 
 def regen(doc, everywhere: bool) -> int:

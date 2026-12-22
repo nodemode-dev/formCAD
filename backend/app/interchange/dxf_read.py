@@ -1367,14 +1367,19 @@ def _load_ezdxf(path: str, recover: bool, report: Report):
                 return doc, None
         except (ZC.DXFError, ValueError, KeyError, IndexError, OSError):
             pass
-        report.note("The file has structure errors (%s); reading again in repair mode." % err)
+        log = logging.getLogger("formcad.interchange")
+        log.info("reading a damaged DXF again in repair mode: %r", err)
+        report.note("The file has structure errors, so it was read again in repair mode.")
         try:
             doc, auditor = _repaired(path, words)
+        except InterchangeError as err2:
+            raise InterchangeError("The DXF file could not be read, even in repair mode: %s" % err2, "corrupt") from err2
         except Exception as err2:
-            raise InterchangeError("The DXF file could not be read, even in repair mode%s" % (": %s" % err2 if isinstance(err2, (ZC.DXFError, InterchangeError)) else ". It is damaged."), "corrupt") from err2
+            log.info("a damaged DXF could not be repaired: %r", err2)
+            raise InterchangeError("This DXF file is damaged and could not be repaired. Save it again from the program that made it, or use another copy.", "corrupt") from err2
         return doc, auditor
     except IOError as err:
-        raise InterchangeError("Cannot open the file: %s" % err, "io")
+        raise InterchangeError("Cannot open the file: %s" % err.strerror if err.strerror else "This file is not a DXF drawing, or it is empty.", "io") from err
 
 
 def read_file(path: str, recover: bool = False, report: Report | None = None, held: dict | None = None):
@@ -1400,7 +1405,8 @@ def read_file(path: str, recover: bool = False, report: Report | None = None, he
     except InterchangeError:
         raise
     except Exception as err:
-        raise InterchangeError("The DXF content could not be turned into a drawing: %s" % err, "baddoc")
+        logging.getLogger("formcad.interchange").exception("a DXF could not be turned into a drawing")
+        raise InterchangeError("This DXF file holds something FormCAD could not turn into a drawing. It is damaged. Save it again from the program that made it, or use another copy.", "baddoc") from err
     if auditor is not None or dxftext.is_binary(src):
         plaintext.clean_drawing(d)
     return d, report

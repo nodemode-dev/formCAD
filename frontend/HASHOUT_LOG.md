@@ -11,6 +11,11 @@ Living record of decisions and removed context for the interface, newest first. 
 **Links to neighbours.** The faint bodies around an edited part cannot be picked by the view, so `ContextLinks` casts its own ray at them while one of its two buttons is on. The engine keeps the links; the list only shows them. A link can be frozen alone or all at once.
 
 **Interference** rows with the same two parts stand under one heading, and the list empties when another document comes to the front.
+## Pan and zoom by hand, and dropped files · v0.81.0 (canvas/hand.ts, input.ts, renderer.ts, mount.ts, view3d/nav.ts, ui/drop-files.ts, ui/home.ts, ui/menu-spec.ts, ui/shell-part1.ts, styles/canvas.css)
+
+`hand.ts` holds the mode for the drawing and the 3D view. The left button drags while it is on. Esc, Enter, a right click, any other key or a press outside the view ends it, and Esc or Enter then does nothing else, so a command waiting underneath goes on. The cursor comes from a class on the body; nothing is added to the page.
+
+`drop-files.ts` sends dropped files to the engine and opens them one after another through `docStore.openPath`, with its questions. Parts dropped with their assembly, and pictures or material files dropped with a model, are only kept beside it. The shell leaves drops to the page (`disable_drag_drop_handler`), so one path serves the desktop, the browser and the browser edition.
 
 ## Direct modelling with the mouse · v0.76.0 (direct/, view3d/viewport.ts, shade.ts, kit.ts, rig.ts, mount.ts, u8/snap3d.ts, styles/direct.css, ui/menu-spec.ts, ui/shell-part1.ts, ui/tool-sets.ts, ui/dock-sets.ts, part/register.ts, part/kinds.ts)
 

@@ -1,9 +1,11 @@
+import os
+
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.automation import agents
 from app.automation.views import window
-from app.core import window_key
+from app.core import dropped, window_key
 
 router = APIRouter(tags=["window"])
 MAX_BODY = 32 << 20
@@ -23,6 +25,31 @@ async def reply(rid: str, request: Request) -> dict:
     if not window.answer(rid, body):
         raise HTTPException(404, "Nothing is waiting for that reply.")
     return {"ok": True}
+
+
+@router.post("/window/drop")
+async def drop(request: Request, group: str, name: str) -> dict:
+    if request.scope.get("formcad_caller"):
+        raise HTTPException(403, window_key.REFUSED)
+    try:
+        path = dropped.place(group, name)
+    except ValueError as err:
+        raise HTTPException(400, str(err))
+    size = 0
+    try:
+        with open(path, "wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > dropped.MAX_FILE:
+                    raise HTTPException(413, "This file is larger than 1 GB. Use Open instead of dropping it.")
+                f.write(chunk)
+    except OSError as err:
+        os.path.exists(path) and os.remove(path)
+        raise HTTPException(507, "The dropped file could not be kept: %s." % (err.strerror or "the disk refused it"))
+    except HTTPException:
+        os.remove(path)
+        raise
+    return {"path": path, "size": size}
 
 
 @router.post("/window/key", response_model=None)

@@ -7,6 +7,7 @@ import { docStore } from './doc-store';
 import { interceptCommand } from './dialogs/intercept';
 import { watchExitRequests } from './exit-guard';
 import { setClass, stored, store } from './dom';
+import { openDropped } from './drop-files';
 import { onOpenPaths } from './file-dialogs';
 import { HomeScreen, DropOverlay } from './home';
 import { showAbout, showCommandReference } from './info-dialogs';
@@ -94,7 +95,8 @@ async function runEngine(label: string, name: string, option?: string): Promise<
   if (!doc) return;
   if (!option && interceptCommand(name)) return;
   try {
-    report(label, option ? await api.runCommand(doc.id, name, { option }) : await api.sendInput(doc.id, name), doc.id);
+    const asks = name === 'zoom' && (option === 'window' || option === 'object');
+    report(label, asks ? await api.sendInput(doc.id, `${name} ${option}`) : option ? await api.runCommand(doc.id, name, { option }) : await api.sendInput(doc.id, name), doc.id);
   } catch (e) {
     toast(e instanceof ApiError || e instanceof Error ? e.message : 'The engine did not answer', 'error');
   }
@@ -261,7 +263,7 @@ function mount(ctx: AppContext): void {
   home.onVisibility((shown) => { tabs.setHome(shown); setClass(document.body, 'cv-home-open', shown); });
   tabs.setHome(home.isShown);
   setClass(document.body, 'cv-home-open', home.isShown);
-  new DropOverlay(hosts.stage, (path) => void docStore.openPath(path));
+  new DropOverlay(hosts.stage, openDropped);
 
   status = new StatusBar(hosts.status, { commands, sysvars, docs: docStore, jobs });
   docStore.onChange(() => status?.syncToggles());

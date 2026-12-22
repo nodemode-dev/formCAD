@@ -1,6 +1,7 @@
 import type { Camera } from './camera';
 import { zoomFactorFor } from './camera';
 import type { Chrome, ChromePart } from './chrome';
+import { hand, type Hand } from './hand';
 import type { CanvasEvents, DragInfo, PointerInfo } from './types';
 
 export interface InputHost {
@@ -27,6 +28,7 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
   let lastMiddle = 0;
   let down: { button: number; px: number; py: number; x: number; y: number; dragging: boolean; id: number } | null = null;
   let exclusive = false;
+  let held: { act: Hand; px: number; py: number } | null = null;
 
   const local = (e: MouseEvent): { px: number; py: number } => {
     const r = el.getBoundingClientRect();
@@ -65,14 +67,21 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
     }
     exclusive = false;
     el.setPointerCapture(e.pointerId);
+    if (e.button === 0 && hand()) {
+      held = { act: hand()!, px, py };
+      lastX = e.clientX;
+      lastY = e.clientY;
+      return;
+    }
     const [x, y] = h.cam.toWorld(px, py);
     down = { button: e.button, px, py, x, y, dragging: false, id: e.pointerId };
   };
 
   const onMove = (e: PointerEvent): void => {
     const { px, py } = local(e);
-    if (panning) {
-      h.cam.panBy(e.clientX - lastX, e.clientY - lastY);
+    if (panning || held) {
+      if (held?.act === 'zoom') h.cam.zoomAt(Math.exp((lastY - e.clientY) * 0.008), held.px, held.py);
+      else h.cam.panBy(e.clientX - lastX, e.clientY - lastY);
       lastX = e.clientX;
       lastY = e.clientY;
       h.setPointer({ px, py });
@@ -109,6 +118,11 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
       exclusive = false;
       return;
     }
+    if (held && (e.button === 0 || e.type === 'pointercancel')) {
+      held = null;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      return;
+    }
     const d = down;
     if (!d || d.button !== e.button) return;
     down = null;
@@ -118,7 +132,7 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
   };
 
   const onLeave = (): void => {
-    if (down || panning) return;
+    if (down || panning || held) return;
     h.hoverPart(null);
     h.setPointer(null);
   };
@@ -149,7 +163,7 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
   const onDouble = (e: MouseEvent): void => {
     if (e.button !== 0) return;
     const { px, py } = local(e);
-    if (h.chrome.hit(px, py)) return;
+    if (h.chrome.hit(px, py) || hand()) return;
     h.emit('dblclick', info(e, px, py));
   };
 

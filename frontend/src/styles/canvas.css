@@ -9,6 +9,9 @@
 .cv-canvas-host.is-chrome { cursor: pointer; }
 body.show-system-cursor .cv-canvas-host { cursor: crosshair; }
 body.show-system-cursor .cv-canvas-host.is-chrome { cursor: pointer; }
+body.is-hand-pan :is(.cv-canvas-host, .v3-canvas) { cursor: grab; }
+body.is-hand-pan :is(.cv-canvas-host, .v3-canvas):active { cursor: grabbing; }
+body.is-hand-zoom :is(.cv-canvas-host, .v3-canvas) { cursor: ns-resize; }
 .cv-canvas-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: transparent; }
 .cv-canvas-scene, .cv-canvas-bg { pointer-events: none; }
 .cv-canvas-top { cursor: inherit; outline: none; touch-action: none; }

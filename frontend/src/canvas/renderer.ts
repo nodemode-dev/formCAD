@@ -7,6 +7,7 @@ import { handlesOf, hitMark, markState } from './cmarks';
 import { css, isDark } from './color';
 import { CpuPainter } from './cpu';
 import { GlPainter } from './gl';
+import { hand } from './hand';
 import { bindInput } from './input';
 import { OverlayStore, drawOverlays, type OverlayEnv } from './overlay';
 import { newDyn, type DynLayer, type PaintView, type Painter } from './painter';
@@ -435,7 +436,7 @@ export class Renderer implements CanvasApi {
     drawOverlays(ctx, env, this.overlays);
     const system = this.deps.systemCursor();
     const part = this.chrome.hover;
-    if (this.pointer && !system && !part && !this.chrome.menuOpen) {
+    if (this.pointer && !system && !part && !this.chrome.menuOpen && !hand()) {
       drawCursor(ctx, {
         sizePct: this.cfg.cursorSize,
         pickbox: this.cfg.pickbox,
@@ -561,6 +562,16 @@ export class Renderer implements CanvasApi {
   private applyView(v: NonNullable<DocEventInfo['view']>): void {
     if (v.mode === 'extents') {
       this.fitNow();
+      return;
+    }
+    if (Array.isArray(v.screens)) {
+      this.cam.panBy(v.screens[0] * this.cssW, v.screens[1] * this.cssH);
+      this.viewChanged();
+      return;
+    }
+    if (typeof v.times === 'number') {
+      this.cam.zoomAt(v.times, this.cssW / 2, this.cssH / 2);
+      this.viewChanged();
       return;
     }
     const c = v.center;

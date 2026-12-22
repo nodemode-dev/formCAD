@@ -102,7 +102,7 @@ export class HomeScreen {
         <div class="cv-home-hero">
           <span class="cv-home-hero-icon">${icon('drawing', 26)}</span>
           <div class="cv-home-hero-text"><div class="cv-home-hero-title">Start a drawing or open a model</div>
-            <div class="cv-home-hero-sub">Drop a .fcad or .dxf file anywhere in the window to open it. Other formats come in through Import.</div>
+            <div class="cv-home-hero-sub">Drop one or more files anywhere in the window to open them.</div>
             <div class="cv-home-formats">${formats}</div></div>
           <div class="cv-home-hero-actions">
             <button class="cv-home-action is-primary" type="button" data-cmd="new">${icon('newFile', 14)}<span class="cv-home-label">New drawing...</span>${key('N')}</button>
@@ -329,13 +329,11 @@ export class HomeScreen {
   }
 }
 
-const OPENABLE = /\.(fcad|dxf|ifc|ifczip|ifcxml)$/i;
-
 export class DropOverlay {
-  private readonly node = el(`<div class="cv-drop" hidden><div class="cv-drop-card">${icon('upload', 28)}<span>Drop a .fcad, .dxf or .ifc file to open it</span></div></div>`);
+  private readonly node = el(`<div class="cv-drop" hidden><div class="cv-drop-card">${icon('upload', 28)}<span>Drop files to open them</span></div></div>`);
   private depth = 0;
 
-  constructor(host: HTMLElement, private readonly openPath: (path: string) => void) {
+  constructor(host: HTMLElement, take: (files: File[], folders: string[]) => void) {
     host.appendChild(this.node);
     const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
     window.addEventListener('dragenter', (e) => {
@@ -359,19 +357,8 @@ export class DropOverlay {
       e.preventDefault();
       this.depth = 0;
       setHidden(this.node, true);
-      this.take(Array.from(e.dataTransfer?.files ?? []));
+      const folders = Array.from(e.dataTransfer?.items ?? [], (i) => i.webkitGetAsEntry?.()).filter((n) => n?.isDirectory).map((n) => n!.name);
+      take(Array.from(e.dataTransfer?.files ?? []).filter((f) => !folders.includes(f.name)), folders);
     });
-  }
-
-  private take(files: File[]): void {
-    for (const f of files) {
-      if (!OPENABLE.test(f.name)) {
-        toast(`${f.name}: only .fcad, .dxf and .ifc open by drop. Use Import for other formats.`, 'error');
-        continue;
-      }
-      const path = (f as File & { path?: string }).path;
-      if (path) this.openPath(path);
-      else toast(`${f.name}: this window does not share the file location. Use Open and type the path.`, 'error');
-    }
   }
 }

@@ -8,6 +8,7 @@ import { store, stored } from '../ui/dom';
 import { loadPrefs } from '../ui/prefs';
 import { sysvars } from '../ui/sysvar-store';
 import { toast } from '../ui/toast';
+import { startHand, stopHand } from './hand';
 import { mountCanvas } from './index';
 import { attachInteraction } from './interact';
 import type { CanvasApi, CursorMode } from './types';
@@ -49,9 +50,14 @@ onShellMounted((ctx) => {
   docStore.onChange(() => {
     if (docStore.activeId === last) return;
     last = docStore.activeId;
+    stopHand();
     c.setDocument(last);
   });
 
+  events.on('doc', (e) => {
+    const mode = (e.view as { mode?: string } | undefined)?.mode;
+    if (e.id === docStore.activeId && (mode === 'realtime' || mode === 'realtime-pan')) startHand(mode === 'realtime' ? 'zoom' : 'pan');
+  });
   events.on('doc', (e) => c.applyDocEvent({ id: e.id, rev: e.rev, reason: typeof e.reason === 'string' ? e.reason : undefined, view: e.view as never }));
   events.onState((s) => { if (s === 'open') c.refresh(); });
 
