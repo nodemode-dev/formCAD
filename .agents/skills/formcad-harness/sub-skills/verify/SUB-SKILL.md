@@ -15,13 +15,15 @@ The owner forbids self-written tests until asked (law 10 in `CLAUDE.md`; a `TEST
 4. Boot and probe: boot the engine, then `scripts/health_probe.py --wait 30`.
 5. Interface: from `frontend/`, `npm run typecheck` (`tsc --noEmit`), and `npm run build` for the production build. For a UI change also verify zero flash under 4x CPU and network throttling in a real browser (law 2); describe what you observed, do not claim it unrun.
 6. MCP: `scripts/mcp_smoke.py --root .` from the pack root. A wrong `--root` exits 2 with the missing dispatcher path.
-7. Headless CLI, through the same interpreter as the engine (`backend/venv/bin/python backend/formcad_engine.py` stands for `formcad-engine`): `info FILE`, `convert IN OUT`, `run ... --command "id {json}"`, `commands FILTER`, `graph run FILE.graph`, `plugin list`, `macro list`. Exit codes: 0 success, 1 a command failed, 2 usage; `graph run` adds 3 missing node type, 4 timeout, 5 cancelled.
+7. Headless CLI, through the same interpreter as the engine (`backend/venv/bin/python backend/formcad_engine.py` stands for `formcad-engine`): `info FILE`, `convert IN OUT`, `run ... --command "id {json}"`, `commands FILTER`, `graph run FILE.graph`, `standards STANDARD FILE_OR_FOLDER`, `plugin list`, `macro list`. Exit codes: 0 success, 1 a command failed, 2 usage; `graph run` adds 3 missing node type, 4 timeout, 5 cancelled.
 8. Fixture exits: pick the fixture for the feature (see `sub-skills/fixtures-and-exits/SUB-SKILL.md`), run it through the engine and compare the stated numbers.
-9. Text lint, the CI script: no U+2014 in tracked markdown and no emoji in tracked text; shell scripts parse with `bash -n` and keep mode 100755.
+9. Speed, for a change to `backend/app/doc/`, `backend/app/display/`, the command runner or the feature tree: `perf` before and after (`perf 5000 --no-part` is a quick look; bare `perf` uses 100,000 lines and a part of 40 holes and exits 1 when the part's volume is off). Times vary with the machine's load, so compare runs made one after the other.
+10. The test layers: `./formCAD test engine -k [word]` for the area you touched; `docs/TESTING.md` lists the areas and markers. For `backend/app/team/`, run `-k teamwork`.
+11. Text lint, the CI script: no U+2014 in tracked markdown and no emoji in tracked text; shell scripts parse with `bash -n` and keep mode 100755. `./formCAD agents check` compares the README's tool counts, the skill mirrors and the dock module.
 
 ## What CI runs
 
-`.github/workflows/ci.yml` has jobs for the frontend (`npm ci`, `tsc --noEmit`, `npm run build`), the backend (compile, selfcheck, boot and curl `/api/health`), scripts (shell syntax, executable bits, the em dash and emoji lint), and a three-OS engine freeze with a licence scan. Match these locally before reporting a change as verified.
+`.github/workflows/ci.yml` has jobs for the frontend (`npm ci`, `tsc --noEmit`, `npm run build`), the backend (compile, selfcheck, boot and curl `/api/health`), scripts (shell syntax, executable bits, the em dash and emoji lint), the shell's `cargo check`, a `test` job that runs all five layers on Linux with the workers required, and a three-OS engine freeze with a licence scan. Match these locally before reporting a change as verified.
 
 ## Reporting
 

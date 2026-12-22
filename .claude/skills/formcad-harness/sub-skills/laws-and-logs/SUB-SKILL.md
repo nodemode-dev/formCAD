@@ -24,7 +24,7 @@ Source of truth: `CLAUDE.md` (and `AGENTS.md`, which defers to it). Read both at
 ## Layout facts that bite
 
 - `backend/app/main.py` `ROUTERS` is the only place routers are mounted.
-- `frontend/src/app.ts` is the composition root; shell sections register from `ui/shell-part1.ts` and `ui/shell-part2.ts`; dock panels use `registerDockPanel`.
+- `frontend/src/app.ts` is the composition root; shell sections register from `ui/shell-part1.ts` and `ui/shell-part2.ts`; dock panels use `registerDockPanel`, and `DOCK_SETS` in `ui/dock-sets.ts` says which workspace shows them. Only `ui/workspace-follow.ts` switches the workspace when a document opens.
 - Read `backend/HASHOUT_LOG.md` and `frontend/HASHOUT_LOG.md` before editing those trees. Log your decisions at the top of the file, newest first, in the same change: what was decided where the spec was silent, what was removed and why, limits and caps with their agent and window values.
 - When the sprint says not to touch `frontend/`, or to stay inside one folder, that overrides your instinct to fix something nearby. Other agents build in the same tree at the same time.
 

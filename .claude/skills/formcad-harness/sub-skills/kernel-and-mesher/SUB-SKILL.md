@@ -23,6 +23,8 @@ Worker method tables live in `kernel/README.md` and `mesher/README.md`; method c
 
 The BIM worker (`bim/formcad_bim.py`, program `formcad-bim`) speaks the same protocol. It carries IfcOpenShell, whose wheel bundles GPL geometry plugins, and bcf-client (GPL-3.0), so it is published as a GPL archive (`bim-gpl-[release]-[triple]`) and only ever runs as its own process; the engine never imports it. Its methods are in `bim/README.md`; dev install `./formCAD install-bim`, selfcheck `bim/venv/bin/python bim/formcad_bim.py --selfcheck`, engine selfcheck key `bim_record`. Its record `bim-licence.json` has no files until the first release is built, so Install BIM worker says no build is published and the dev venv is the way to run it.
 
+In the browser build both run inside the page instead: `backend/app/web/kernel_inproc.py` and `backend/app/web/bim_inproc.py`, the second with IfcOpenShell's LGPL wheels only (`IFC_WHEELS` in `setup/build_web.py`, pinned by SHA-256). A worker release does not move with the app, so a new method parameter is optional on both sides, and an older worker must still answer.
+
 ## Inspect and repair
 
 | Need | Do |

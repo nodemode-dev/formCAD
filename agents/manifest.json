@@ -1942,6 +1942,7 @@
         "assemblies-and-motion",
         "bim",
         "connect-and-trust",
+        "direct-modelling",
         "drafting-2d",
         "drawings-and-output",
         "graph-and-headless",
@@ -1951,6 +1952,8 @@
         "render-and-animation",
         "sheet-metal",
         "simulation-and-generative",
+        "site",
+        "teamwork",
         "vault"
       ]
     },

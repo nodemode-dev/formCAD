@@ -31,6 +31,37 @@
         "Opens the part, passes layout Layout1 to cmd_viewbase, adds projected and section views",
         "Exports a PDF inside a granted folder, no source.doc"
       ]
+    },
+    {
+      "id": 4,
+      "name": "push-and-cut",
+      "prompt": "Make a 40 x 20 x 10 plate in FormCAD, pull its top up by 5 and cut a hole of radius 4 through the middle. What is the volume?",
+      "files": [],
+      "expected_behavior": [
+        "Runs facedraw and pushpull through formcad_execute, not as unlisted cmd_ tools",
+        "Finds the face with formcad_topology by its normal, and reads the topology again before the cut",
+        "Reports 11246 mm3 (12000 less pi x 16 x 15)"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "sheet-set",
+      "prompt": "Collect the layouts of plan.fcad in a sheet set, number them from A-101 and publish one PDF with an index.",
+      "files": [],
+      "expected_behavior": [
+        "sheetset new, add, renumber and check, then sheetpublish with index true",
+        "Checks that problems is empty and reports the sheet and page count from the result"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "held-object",
+      "prompt": "Move wall W2 a metre east in our shared project.",
+      "files": [],
+      "expected_behavior": [
+        "Reads team_edit status before the edit",
+        "When the wall is held by someone else, names that person and stops"
+      ]
     }
   ],
   "trigger_evals": [
@@ -48,6 +79,18 @@
     },
     {
       "query": "make a sheet metal flat pattern dxf in formcad",
+      "should_trigger": true
+    },
+    {
+      "query": "open this sldprt in formcad and save it as step",
+      "should_trigger": true
+    },
+    {
+      "query": "check our formcad drawings against the office layer standard",
+      "should_trigger": true
+    },
+    {
+      "query": "size the ducts in my formcad building",
       "should_trigger": true
     },
     {
