@@ -6,6 +6,7 @@ import { enhanceAllSelects } from './ui/dropdown';
 import { icon } from './ui/icons';
 import { installNumberFields } from './ui/number-fields';
 import { anyDialogOpen } from './ui/dialogs';
+import { selection } from './ui/panels/selection-bus';
 import { applyLookPrefs, loadPrefs } from './ui/prefs';
 import { applyTheme } from './ui/themes';
 
@@ -123,7 +124,7 @@ function bindShortcuts(): void {
     const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const combo = comboOf(e);
     const cmd = commands.forCombo(combo);
-    const line = t instanceof HTMLInputElement && t.classList.contains('cv-cmd-input') && (/F\d{1,2}$/.test(combo) || (combo === 'Delete' && t.value === ''));
+    const line = t instanceof HTMLInputElement && t.classList.contains('cv-cmd-input') && (/F\d{1,2}$/.test(combo) || (combo === 'Delete' && t.value === '' && !selection.commandActive && selection.handles.length > 0));
     if (!cmd || (typing && !line && !combo.includes('Mod+'))) return;
     if (commands.run(cmd.id)) e.preventDefault();
   });

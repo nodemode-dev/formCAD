@@ -45,7 +45,7 @@ Loading loops that ended with `break` when the document had changed forgot that 
 
 ## Keys while the command line has the focus · v0.81.0 (ui/native-menu.ts, ui/shell-part1.ts, app.ts)
 
-Every typed command leaves the focus in the command line, and the edit commands refused to run while any text field had it. `textFieldTakes(id)` decides now: an empty command line gives undo, redo, cut, copy and select all to the drawing, with text in it they stay with the text. Paste is the text of the system clipboard, unless objects were the last thing copied and the window has not lost the focus since. Delete works on the drawing when the line is empty; function keys always do.
+Every typed command leaves the focus in the command line, and the edit commands refused to run while any text field had it. `textFieldTakes(id)` decides now: an empty command line gives undo, redo, cut, copy and select all to the drawing, with text in it they stay with the text. Paste is the text of the system clipboard, unless objects were the last thing copied and the window has not lost the focus since. Delete works on the drawing when the line is empty, something is selected and no command runs, or it would end the command in progress; function keys always do.
 
 ## Redraw after an edit of a large building · v0.81.0 (view3d/viewport.ts, curve-layer.ts, p10/form-layer.ts, u8/gumball.ts, direct/layer.ts, p16/model-layer.ts, store.ts, stage.ts, io/api.ts, ui/panels/properties-panel.ts)
 

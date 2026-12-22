@@ -1,5 +1,7 @@
 import json
+import time
 
+import numpy as np
 import pytest
 
 from tests.support.engine import Refused
@@ -22,6 +24,23 @@ def _move_line(doc, handle):
     doc.type("MOVE")
     doc.select(handles=[handle])
     doc.type("", "0,0", "5,5")
+
+
+def test_everything_in_a_drawing_of_100000_lines_is_selected_read_and_deleted_within_seconds(docs, fixtures):
+    doc = docs.open(fixtures / "lines-100k.fcad")
+    began = time.perf_counter()
+    doc.post("/gumball/on", {"on": True})
+    handles = doc.command("selectall")["selection"]
+    ends = np.array([[e["start"][:2], e["end"][:2]] for e in doc.entities("line")]).reshape(-1, 2)
+    assert len(handles) == 100000
+    assert doc.get("/gumball")["origin"][:2] == pytest.approx(((ends.min(axis=0) + ends.max(axis=0)) / 2).tolist())
+    read = doc.post("/properties/read", {"handles": handles})
+    assert read["count"] == 100000 and list(read["kinds"]) == ["line"]
+    doc.command("erase")
+    assert doc.entities() == []
+    doc.undo()
+    assert len(doc.command("selectall")["selection"]) == 100000
+    assert time.perf_counter() - began < 25
 
 
 def test_a_new_current_layer_receives_the_next_drawn_objects(doc):
