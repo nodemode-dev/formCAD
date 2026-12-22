@@ -30,7 +30,7 @@ The second direction of a top mesh lay above the first, in the cover; it now lie
 
 The frame analysis worked out I sections as three rectangles, 3.6 percent short for IPE300. `frame.section` now takes every open and hollow section from `design.props`, so analysis, member checks and weights share one set of numbers. The catalogue holds the roundings (`ROUNDS`): root radii of I, channel and angle, toe radii, the 8 percent slope of channel flanges with the thickness measured at half the width, and corner radii 1.5 t outside and 1.0 t inside for hot finished hollow sections. `steel.area` has them in closed form, `design._shape` as an outline for the moments. Round tubes use the exact circle, not the 32 sides of the drawing.
 
-Compared with published tables for 24 sections (IPE, HEA, HEB, UPN, equal angles, square and round tubes): weight, area and both second moments agree to the last printed digit or within 0.4 percent. The torsion constant of channels is 5 percent low, on the safe side. The solids and the drawn sections keep sharp corners.
+Compared with the published values as remembered, not looked up again, for 24 sections (IPE, HEA, HEB, UPN, equal angles, square and round tubes): weight, area and both second moments agree to the last printed digit or within 0.4 percent. The torsion constant of channels is 5 percent low, on the safe side. The solids and the drawn sections keep sharp corners.
 
 ## Copying to other storeys · v0.81.0 (app/building/authoring.py, app/routers/authoring.py)
 
