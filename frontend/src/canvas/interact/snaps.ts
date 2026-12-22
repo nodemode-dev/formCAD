@@ -1,4 +1,5 @@
 import { runsOf } from '../pick';
+import { linesNear } from '../underlay-lines';
 import type { CanvasApi, DisplayItem, Geom, Handle, Pt, Rect } from '../types';
 import { centroid, ccwSweep, dist, ellipseAt, ellipseSweep, intersect, lerp, nearestOn, onSweep, perpFeet, polar, segMid, segsOf, tangentPoints, TAU, type Seg } from './geom';
 
@@ -161,6 +162,7 @@ export function findSnaps(env: SnapEnv): SnapCandidate[] {
   const reach = mask & (OS.app) ? ap * 20 : ap;
   const rect: Rect = [cursor[0] - reach, cursor[1] - reach, cursor[0] + reach, cursor[1] + reach];
   let items = canvas.itemsIn(rect).filter((it) => it.geom && (env.hatch || it.kind !== 'hatch'));
+  if (items.some((it) => it.kind === 'underlay')) items = items.flatMap((it) => [it, ...linesNear(it, rect)]);
   if (items.length > MAX_ITEMS) items = items.slice(0, MAX_ITEMS);
   items.sort((a, b) => boxDist(a.bounds, cursor) - boxDist(b.bounds, cursor));
   const hits: SnapCandidate[] = [];

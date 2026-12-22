@@ -99,6 +99,22 @@ SolidWorks was worked out from the 43 sample files alone. Older files are OLE co
 - Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
 - `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
 - XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Lines out of a PDF page · v0.74.0 (app/output/pdfvector.py, app/cmd/commands/pdfimport.py, app/cmd/runner.py, app/routers/display.py)
+
+`pdfvector.read` walks a page's objects through PDFium's own functions, forms inside forms too, and gives every path and text in the page as it is shown (rotation and crop box applied, points from the lower left corner). Both the snaps and the import use it, so what is snapped to is what is imported.
+
+- Curves are recognised, because PDF knows no circles. One cubic is an arc when its quarter points lie on the circle through its ends and middle; a run of short chords of one length that keep turning the same way is an arc when all its points fit one circle. Tolerances are a few thousandths of a point, since most writers round there. Anything else stays a spline.
+- Clip paths are used as their bounding box: lines are cut at it, curves that cross it stay whole.
+- A layer comes from the marked content's optional content name. Without one, layers are PDF_Geometry, PDF_Fills and PDF_Text. The commonest colour and line width of a layer become the layer's own, so most objects are ByLayer.
+- Text pieces on one base line and close together are joined, since many writers place each glyph alone. The height comes from the font that will draw the text and the width factor from the length in the PDF.
+- Snapping: the page's lines are not entities. The runner puts stand-ins with the underlay's handle among the objects near the point, for typed and for deferred snaps (perpendicular, tangent); a deferred one keeps its curve. The interface asks once for the lines of a page and searches them itself. `PDFOSNAP` 0 turns it off.
+
+## TIFF, BMP and interlaced PNG · v0.74.0 (app/output/rasterfiles.py, app/doc/underlays.py, app/output/pdfwrite.py)
+
+Written from the TIFF 6.0 and BMP descriptions. Packed bits, the predictor, tiles, planes, orientation, palettes and the sixteen-bit forms are decoded here. Fax (groups 3 and 4), JPEG strips and long LZW strips are handed to PDFium inside a one-image PDF in memory: PDF uses the same codes, and an A0 scan at 400 dpi takes seconds instead of minutes. `through_pdfium` returns the raw samples, so an LZW strip travels as a grey picture of its bytes. The old bit order of LZW, floating point samples and the rarer codecs are refused by name.
+
+A black and white scan goes into a plotted PDF as it is, one bit a pixel, still fax-coded when the file has one strip. Pictures over 16 million pixels are averaged down for the screen (4,096 a side) and for picture plots. Every form was compared with the pictures an independent TIFF library reads: no difference.
+
 ## Sketches of thousands of objects · v0.74.0 (app/solve/batch.py, numeric.py, model.py, app/param/explain.py, ops.py)
 
 Nearly all the time went into calling one Python function per constraint and per variable, and into turning the whole list of values into an array for each constraint added.

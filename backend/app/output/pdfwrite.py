@@ -325,6 +325,11 @@ def image_xobject(pdf, key):
                     cs = "/DeviceRGB" if colors == 3 else "/DeviceGray"
                 parms = "/DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >>" % (colors, p["bits"], p["w"])
                 return pdf.stream("%s /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d /Filter /FlateDecode %s" % (head, p["w"], p["h"], cs, p["bits"], parms), p["idat"], compress=False)
+        if source == "image" and U.kind_of(path) == "tiff":
+            scan = U.tiff_scan(path, page)
+            if scan is not None:
+                w, h, spec, data, squeeze = scan
+                return pdf.stream("%s /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 1 %s" % (head, w, h, spec), data, compress=squeeze)
         px = U.pixels(path, page, side)
     except (U.UnderlayError, OSError):
         return None

@@ -73,7 +73,8 @@ export interface HatchFields {
   gradient: { name: string; color1: string | number; color2: string | number; tint: number; one: boolean; angle: number; centered: boolean } | null;
   loops: Array<{ outer: boolean }>;
 }
-export interface MTextProps { position?: number[]; height?: number; width?: number; attachment?: number | string; justify?: string; rotation?: number; style?: string; line_spacing?: number; exact?: boolean; columns?: unknown; [key: string]: unknown }
+export interface UnderlayLines { w: number; h: number; lines: number[][]; arcs: number[][]; splines: number[][] }
+export interface MTextProps{ position?: number[]; height?: number; width?: number; attachment?: number | string; justify?: string; rotation?: number; style?: string; line_spacing?: number; exact?: boolean; columns?: unknown; [key: string]: unknown }
 export interface MTextPending { pending: true; props: MTextProps }
 export interface MTextRecord { handle: number; contents: string; props: MTextProps; plain: string; layer: string }
 
@@ -198,6 +199,8 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, res.statusText || `Request failed (${res.status})`);
     return await res.blob();
   },
+
+  underlayLines: (id: string, handle: string | number): Promise<UnderlayLines> => call('GET', `/api/docs/${enc(id)}/underlays/${enc(String(handle))}/lines`),
 
   notices: async (): Promise<string> => {
     const headers: Record<string, string> = {};

@@ -106,6 +106,7 @@ class Deferred:
     handle: int
     near: list
     ref: list
+    curve: object = None
 
 
 class Run:
@@ -137,6 +138,7 @@ class CommandRunner:
         self.result = None
         self.snap_override = None
         self.deferred = None
+        self.pdf_lines: dict = {}
         self.sel_areas: list = []
         self.script = None
         self.recorder = None
@@ -291,7 +293,7 @@ class CommandRunner:
 
     def jig_prepare(self, cursor):
         pend = self.deferred
-        ent = self.doc.drawing.get(pend.handle) if pend is not None else None
+        ent = (pend.curve or self.doc.drawing.get(pend.handle)) if pend is not None else None
         if pend is None or ent is None:
             return lambda: None
         old = list(pend.ref)
@@ -507,6 +509,32 @@ class CommandRunner:
             self._select_window(sel, kind, pts)
             sel.window = None
 
+    def _with_pdf_lines(self, ents, handle, near, aperture, mode):
+        self.pdf_lines = {}
+        from app.sysvars import registry as sv
+
+        if not any(e.kind == "underlay" and e.source == "pdf" for e in ents) or not sv.get_var(self.doc, "PDFOSNAP"):
+            return ents, handle
+        from app.output import pdfvector
+
+        out = []
+        for e in ents:
+            if e.kind != "underlay" or e.source != "pdf":
+                out.append(e)
+                continue
+            lines = pdfvector.near(self.doc, e, near, aperture)
+            out.extend(lines)
+            if handle is not None and str(handle) == str(e.handle):
+                handle = None
+            if mode in snaps.DEFERRABLE:
+                hit = snaps.nearest_curve(lines, near, aperture)
+                if hit is not None:
+                    self.pdf_lines[e.handle] = hit
+        return out, handle
+
+    def _curve(self, handle):
+        return self.pdf_lines.get(handle) or self.doc.drawing.get(handle)
+
     def _effective(self, pt, snap, base, allow_defer):
         mode = str(snap["mode"]).lower() if snap and snap.get("mode") else None
         handle = snap.get("handle") if snap else None
@@ -514,6 +542,8 @@ class CommandRunner:
         want = self.snap_override
         aperture = self._aperture(snap)
         ents = list(self.run.ctx.visible_entities())
+        if want or mode in snaps.DEFERRABLE:
+            ents, handle = self._with_pdf_lines(ents, handle, near, aperture, want or mode)
         if want == "none":
             mode = None
         elif want and mode != want:
@@ -532,7 +562,7 @@ class CommandRunner:
                 handle = found[1]
             mode = want
         if mode in snaps.DEFERRABLE:
-            ent = self._ent(handle) or snaps.nearest_curve(ents, near, aperture)
+            ent = self.pdf_lines.get(handle) or self._ent(handle) or snaps.nearest_curve(ents, near, aperture)
             if ent is None:
                 raise snaps.SnapError("%s needs a curve there." % snaps.LABELS[mode])
             if self.deferred is not None:
@@ -553,11 +583,11 @@ class CommandRunner:
         pend = self.deferred
         d = self.doc.drawing
         if pend is not None:
-            ent1 = d.get(pend.handle)
+            ent1 = pend.curve or d.get(pend.handle)
             if ent1 is None:
                 self.deferred = None
             elif defer is not None:
-                ent2 = d.get(defer[1])
+                ent2 = self._curve(defer[1])
                 p1, p2 = snaps.pair(pend.mode, ent1, pend.near, defer[0], ent2, defer[2])
                 pend.ref[0], pend.ref[1] = p1[0], p1[1]
                 pt[0], pt[1] = p2[0], p2[1]
@@ -569,7 +599,7 @@ class CommandRunner:
                 self.deferred = None
                 return
         if defer is not None:
-            self.deferred = Deferred(defer[0], defer[1], list(defer[2]), pt)
+            self.deferred = Deferred(defer[0], defer[1], list(defer[2]), pt, self.pdf_lines.get(defer[1]))
 
     def begin_call(self) -> None:
         self._out = []

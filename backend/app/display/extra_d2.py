@@ -41,7 +41,7 @@ def underlay(e, ctx):
     from app.doc import underlays as U
 
     full = U.resolve(e.path, U.folder_of(ctx.doc))
-    found = bool(full) and U.kind_of(full) in (("pdf",) if e.source == "pdf" else ("png", "jpeg"))
+    found = bool(full) and U.kind_of(full) in (("pdf",) if e.source == "pdf" else U.IMAGE_KINDS)
     ring = e.clip_ring() or e.outline()
     flat = [v for p in ring for v in xy(p)]
     mode = int(ctx.d.header.get("PDFFRAME" if e.source == "pdf" else "IMAGEFRAME", 1))
@@ -55,7 +55,7 @@ def underlay(e, ctx):
     if found and e.show:
         o, r, t = (xy(p) for p in e.corners)
         clip = e.clip_ring()
-        prims.append({"t": "img", "pts": o + r + t, "clip": [v for p in clip for v in xy(p)] if clip else None, "fade": int(e.fade), "v": "%s-%d" % (U.stamp(full), int(e.page))})
+        prims.append({"t": "img", "pts": o + r + t, "clip": [v for p in clip for v in xy(p)] if clip else None, "fade": int(e.fade), "v": "%s-%d" % (U.stamp(full), int(e.page)), "pdf": e.source == "pdf"})
     return {"type": "compound", "parts": parts}, prims, grip_list([(xy(e.corners[0]), "ins")]), _box([xy(p) for p in ring])
 
 

@@ -34,8 +34,12 @@ def natural_size(d, full: str, info: dict) -> tuple:
     k = unit_mm(d)
     if info["kind"] == "pdf":
         return info["w"] / 72.0 * 25.4 / k, info["h"] / 72.0 * 25.4 / k
-    dpi = (png_dpi(full) if info["kind"] == "png" else 0.0) or PX_DPI
-    return info["w"] / dpi * 25.4 / k, info["h"] / dpi * 25.4 / k
+    if info["kind"] in ("tiff", "bmp"):
+        dx, dy = info["dpi"]
+    else:
+        dx = dy = png_dpi(full) if info["kind"] == "png" else 0.0
+    dx, dy = (dx, dy) if dx > 0 and dy > 0 else (PX_DPI, PX_DPI)
+    return info["w"] / dx * 25.4 / k, info["h"] / dy * 25.4 / k
 
 
 def make(ctx, path: str, source: str, point, scale: float, rotation: float, page: int = 1, width=None) -> Underlay:
@@ -68,6 +72,13 @@ def make(ctx, path: str, source: str, point, scale: float, rotation: float, page
     return e
 
 
+def many_pages(ctx, path: str) -> bool:
+    try:
+        return U.probe(U.resolve(path, U.folder_of(ctx.doc))).get("pages", 1) > 1
+    except U.UnderlayError:
+        return False
+
+
 def attach_flow(ctx, source):
     word = "PDF" if source == "pdf" else "image"
     p = yield ctx.text("Enter path of the %s file to attach" % word)
@@ -75,7 +86,7 @@ def attach_flow(ctx, source):
         return
     path = p.value.strip().strip('"')
     page = 1
-    if source == "pdf":
+    if source == "pdf" or many_pages(ctx, path):
         n = yield ctx.number("Enter page number", default=1, integer=True, positive=True)
         if n.kind == "number":
             page = int(n.value)
@@ -117,7 +128,7 @@ def attach_exec(ctx, args, source):
     return {"handle": h, "path": e.path, "corners": e.corners, "page": e.page}
 
 
-@command("imageattach", group="block", label="Attach Image", description="Attach a PNG or JPEG image as an underlay.", menu="Insert > Raster Image Reference...")
+@command("imageattach", group="block", label="Attach Image", description="Attach a PNG, JPEG, TIFF or BMP image as an underlay. Args: path, point, scale, rotation, width, page (of a TIFF).", menu="Insert > Raster Image Reference...")
 def imageattach(ctx):
     yield from attach_flow(ctx, "image")
 
