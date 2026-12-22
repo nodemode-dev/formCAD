@@ -10,7 +10,8 @@ import {
 const CORNERS: Array<readonly [string, string]> = [['miter', 'Mitre'], ['butt', 'Butt, trim priority'], ['cope', 'Cope'], ['none', 'None']];
 const SIZE_NAMES = ['w', 'h', 't', 'r', 'd', 'a', 'b'];
 
-interface Shape { shape: string; fields: Array<{ name: string; label: string }> }
+interface Size { id: string; title: string; values: Record<string, number> }
+interface Shape { shape: string; fields: Array<{ name: string; label: string }>; sizes?: Size[] }
 
 export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
   id: 'weld', label: 'Weldment', icon: 'weld', order: 46, note: 'Open a part to build a weldment.', need: () => docKind() !== 'assembly', kinds: ['part'],
@@ -40,7 +41,9 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
     const sizeRow = rowOf(...sizeCtl.map((c) => c.el));
     sizeRow.classList.add('p15-sizes');
     const mMsg = msgLine();
-    sMem.body.append(mTab.el, mId.el, mLabel.el, mA.el, mB.el, mProf.el, sizeRow, mMsg.el,
+    const mStd = selectCtl('Standard size', []);
+    const mSrc = msgLine();
+    sMem.body.append(mTab.el, mId.el, mLabel.el, mA.el, mB.el, mProf.el, mStd.el, sizeRow, mSrc.el, mMsg.el,
       buttons(button('Add member', () => { void saveMember(true); }, 'primary'), button('Update', () => { void saveMember(false); }), button('Remove', () => { void removeMember(); }, 'danger')));
 
     const sJ = section('Corners and joints');
@@ -84,8 +87,21 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
         const span = c.el.querySelector('span');
         if (span && span.textContent !== t(lab)) span.textContent = t(lab);
       });
+      const std = mStd.input as HTMLSelectElement;
+      if (std.dataset.shape !== (sh?.shape ?? '')) {
+        std.dataset.shape = sh?.shape ?? '';
+        fillSelect(std, [['', t('Typed sizes')] as const, ...(sh?.sizes ?? []).map((r) => [r.id, r.id] as const)]);
+        std.value = '';
+        mSrc.set('');
+      }
+      setHidden(mStd.el, !sh?.sizes?.length);
     };
     mProf.input.addEventListener('change', paintSizes);
+    mStd.input.addEventListener('change', () => {
+      const row = findShape(mProf.get().replace(/^sh:/, ''))?.sizes?.find((r) => r.id === mStd.get());
+      mSrc.set(row ? `${t('Source:')} ${row.title}` : '');
+      if (row) sizeCtl.forEach((c, i) => { const v = row.values[SIZE_NAMES[i]]; if (typeof v === 'number') c.set(v); });
+    });
 
     const fillForm = (m: Json | undefined): void => {
       if (!m) return;
@@ -227,7 +243,7 @@ export const weldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
         docApi('GET', `weld${tolV ? `?tolerance=${tolV}` : ''}`),
         shapes.length ? Promise.resolve(null) : docApi('GET', 'weld/shapes'),
       ]);
-      if (sh) shapes = arr(sh.shapes).map((s) => ({ shape: str(s.shape), fields: arr(s.fields).map((f) => ({ name: str(f.name), label: str(f.label) })) }));
+      if (sh) shapes = arr(sh.shapes).map((s) => ({ shape: str(s.shape), fields: arr(s.fields).map((f) => ({ name: str(f.name), label: str(f.label) })), sizes: arr(s.sizes).map((r) => ({ id: str(r.id), title: str(r.title), values: Object.fromEntries(Object.entries(obj(r.values)).filter(([, v]) => typeof v === 'number')) as Record<string, number> })) }));
       const feats = arr(tree.features);
       const frame = feats.find((f) => f.type === 'weld_frame');
       sketches = feats.filter((f) => f.type === 'sketch').map((f) => [`sk:${str(f.id)}`, `${str(f.label) || str(f.id)} (sketch)`] as const);

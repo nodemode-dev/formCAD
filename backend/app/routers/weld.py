@@ -3,6 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 
 from app.routers.part import _read
+from app.param.units import mm_per_unit
 from app.weld import cutlist, records, shapes
 
 router = APIRouter(tags=["weldment"])
@@ -45,7 +46,7 @@ def get_cutlist_csv(doc_id: str, tolerance: Optional[float] = None) -> dict:
 
 @router.get("/{doc_id}/weld/shapes")
 def get_shapes(doc_id: str) -> dict:
-    return _read(doc_id, lambda doc: {"shapes": shapes.listing()})
+    return _read(doc_id, lambda doc: {"shapes": shapes.listing(mm_per_unit(doc.drawing))})
 
 
 LIBRARY_SHAPES = {

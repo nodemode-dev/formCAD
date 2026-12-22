@@ -17,8 +17,11 @@ class ShapeError(ValueError):
     pass
 
 
-def listing() -> list:
-    return [{"shape": k, "fields": [{"name": n, "label": lab} for n, lab in v]} for k, v in SHAPES.items()]
+def listing(mm: float = 1.0) -> list:
+    """The profile shapes with their fields, and standard sizes in the units of the drawing."""
+    from app.weld import sections
+
+    return [{"shape": k, "fields": [{"name": n, "label": lab} for n, lab in v], "sizes": [{**r, "values": {n: x / mm for n, x in r["values"].items()}} for r in sections.rows(k)]} for k, v in SHAPES.items()]
 
 
 def line(a, b, role):

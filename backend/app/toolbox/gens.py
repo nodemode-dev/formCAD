@@ -7,7 +7,7 @@ from app.toolbox import standard
 
 NOTE = "Hex screws (ISO 4017), socket head cap screws (ISO 4762), hex nuts (ISO 4032) and machined washers (IS 2016) take a standard size from a table that names its source for every value. Other sizes are entered by the user or imported from the user's own table. No maker's catalogue ships with FormCAD; the shapes are generic parametric models and the designation text is a label only."
 SIZES_FILE = Path(__file__).resolve().parents[1] / "data" / "fastener-sizes.json"
-SIZE_FIELDS = {"hex_nut": ("pitch", "across_flats", "thickness"), "socket_screw": ("pitch", "head_d", "head_h", "socket_s"), "hex_screw": ("pitch", "across_flats", "head_h"), "washer": ("d", "outer_d", "thickness")}
+SIZE_FIELDS = {"hex_nut": ("pitch", "across_flats", "thickness"), "socket_screw": ("pitch", "head_d", "head_h", "socket_s"), "hex_screw": ("pitch", "across_flats", "head_h"), "washer": ("d", "outer_d", "thickness"), "rect_tube": ("h", "b", "t", "outer_r"), "angle": ("a", "b", "t")}
 _sizes: dict = {}
 
 
@@ -20,7 +20,20 @@ def size_table() -> dict:
     return _sizes["doc"]
 
 
+def section_rows(kind: str) -> list:
+    from app.weld import sections
+
+    out = []
+    for r in sections.rows(kind):
+        v = r["values"]
+        size = {"h": v["h"], "b": v["w"], "t": v["t"], "outer_r": v["r"]} if kind == "rect_tube" else v
+        out.append({"id": r["id"], "status": r["status"], "source": r["source"], "title": r["title"], **size})
+    return out
+
+
 def size_rows(kind: str) -> list:
+    if kind in ("rect_tube", "angle"):
+        return section_rows(kind)
     held = {r["id"]: r for r in size_table().get(kind) or [] if isinstance(r, dict) and isinstance(r.get("id"), str)}
     held.update({r["id"]: r for r in standard.rows(kind) if r["id"] not in held})
     return sorted(held.values(), key=lambda r: float(r.get("nominal") or 0.0))
@@ -92,7 +105,7 @@ def kinds() -> list:
     for k, v in KINDS.items():
         row = {"kind": k, "group": v["group"], "label": v["label"], "params": [dict(p) for p in v["params"]], "note": NOTE}
         if k in SIZE_FIELDS:
-            row["sizes"] = [{"id": r["id"], "status": r.get("status", ""), "source": (srcs.get(r.get("source")) or {}).get("title", ""), "note": r.get("note", ""), "values": {f: r[f] for f in ("nominal",) + SIZE_FIELDS[k] if r.get(f) is not None}} for r in size_rows(k)]
+            row["sizes"] = [{"id": r["id"], "status": r.get("status", ""), "source": r.get("title") or (srcs.get(r.get("source")) or {}).get("title", ""), "note": r.get("note", ""), "values": {f: r[f] for f in ("nominal",) + SIZE_FIELDS[k] if r.get(f) is not None}} for r in size_rows(k)]
         out.append(row)
     return out
 
@@ -107,7 +120,7 @@ def from_size(kind: str, raw: dict) -> dict:
     if row is None:
         raise GenError("No sourced size %s for %s; enter its dimensions, or use one of %s." % (size, KINDS[kind]["label"].lower(), ", ".join(r["id"] for r in size_rows(kind)) or "none"))
     out = {k: v for k, v in raw.items() if k != "size"}
-    if out.get("d") in (None, ""):
+    if out.get("d") in (None, "") and row.get("nominal"):
         out["d"] = row.get("d") or row["nominal"]
     for key in SIZE_FIELDS[kind]:
         if out.get(key) in (None, "") and row.get(key) is not None:
