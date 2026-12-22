@@ -5,6 +5,7 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
 import { bim, type Json } from './store';
+import { factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
 import { analysisKind } from './structure-analysis';
 import { areaLoad } from './structure-loads';
 import { memberDesign } from './structure-design';
@@ -18,7 +19,7 @@ const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { n
 const JSONF: FileKind[] = [{ name: 'Analytical model', extensions: ['json'] }];
 const CODES: FileKind[] = [{ name: 'Shape code table', extensions: ['csv', 'json'] }];
 
-const TYPES: [string, string][] = [['endplate', 'End plate'], ['fin', 'Fin plate'], ['clip', 'Clip angles'], ['moment', 'Extended end plate'], ['baseplate', 'Base plate'], ['cap', 'Cap plate'],
+const TYPES: [string, string][] = [['endplate', 'End plate'], ['fin', 'Fin plate'], ['clip', 'Clip angles'], ['bent', 'Bent plate'], ['moment', 'Extended end plate'], ['baseplate', 'Base plate'], ['cap', 'Cap plate'],
   ['splice', 'Splice'], ['gusset', 'Bracing gusset']];
 const LABEL: Record<string, string> = Object.fromEntries(TYPES);
 const NC1F: FileKind[] = [{ name: 'DSTV NC1 file', extensions: ['nc1', 'nc'] }];
@@ -118,12 +119,18 @@ export function steelPanel(): DockPanel {
         [r.connection, said('conn', r.check_id, r.check), `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
       }, (r) => `${r.connection}|${r.check}`);
+      const leftBox = el('<div class="steel-left"></div>');
+      const leftOut = strengthNotes(leftBox);
+      const sets = factorSets(() => void loadStrength());
       const loadStrength = async (): Promise<void> => {
         if (!bim.docId || !bim.isBim()) return;
         const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/strength`).catch(() => null);
         if (!r) return;
         const all = (r.rows ?? []) as Json[];
         srows(all);
+        leftOut((r.left_out ?? []) as Json[]);
+        await sets.load();
+        sets.show(String((r.factors as Json | undefined)?.name ?? ''));
         srep.set([all.length ? (Number(r.failing) ? fill('{n} checks fail', { n: r.failing }) : t('Every check holds.')) : t('No connection has design forces yet.'), said('basis', r.basis_id, r.basis)], Number(r.failing) > 0);
       };
       const setForces = (): void => {
@@ -131,7 +138,7 @@ export function steelPanel(): DockPanel {
         if (!id) { srep.set([t('Pick a connection in the view first.')], true); return; }
         void bim.build('PATCH', `elements/${encodeURIComponent(id)}`, { forces: { V: fV.get() ?? 0, N: fN.get() ?? 0, M: fM.get() ?? 0 } }).then(() => loadStrength());
       };
-      st.body.append(fV.el, fN.el, fM.el, buttons(button('Set on the picked connection', setForces, 'primary'), button('Check strength', () => void loadStrength())), swrap, srep.el);
+      st.body.append(fV.el, fN.el, fM.el, buttons(button('Set on the picked connection', setForces, 'primary'), button('Check strength', () => void loadStrength())), swrap, srep.el, leftBox, sets.el);
 
       const cu = section('Cuts and copes');
       const cmem = textField('Member', '');
@@ -207,7 +214,7 @@ export function steelPanel(): DockPanel {
           const cover = (sched.cover ?? []) as Json[];
           const lap = sched.lap_d === undefined ? String(sched.lap) : fill('{n} x diameter', { n: sched.lap_d });
           rrep.set([fill('Total {m} m · {kg} kg (model {mm} m)', { m: sched.total_m, kg: sched.mass_kg, mm: sched.model_total_m }), cover.length ? `${fill('{n} sets break the cover', { n: cover.length })}: ${cover.map((c) => c.element).join(', ')}` : t('Cover is kept everywhere.'),
-            fill('Stock length {m} m, laps {lap}', { m: sched.stock_m, lap }), `${t('Shape codes')}: ${t(String(sched.shape_codes))} (${t(String(sched.shape_codes_status))})`], cover.length > 0);
+            [fill('Stock length {m} m, laps {lap}', { m: sched.stock_m, lap }), ...((sched.couplers ?? []) as Json[]).map((c) => fill('{n} couplers H{d}', { n: c.number, d: c.size })), ...(Number(sched.too_long) ? [fill('{n} bars longer than the stock length', { n: sched.too_long })] : [])].join(' · '), `${t('Shape codes')}: ${t(String(sched.shape_codes))} (${t(String(sched.shape_codes_status))})`], cover.length > 0);
         } catch (e) { rrep.set([text(e)], true); }
       };
       const congest = (): void => {
@@ -238,6 +245,8 @@ export function steelPanel(): DockPanel {
           if (r) rrep.set([fill('{path} · {n} rows', { path: r.path, n: r.rows })]);
         }))));
 
+      const bars = moreBars((ids, id) => { rrep.set([fill('{n} bar sets placed in {host}', { n: ids.length, host: id })]); void loadSchedule(); });
+      const flights = steelStairs();
       const fb = section('Fabrication and erection');
       const step = el<HTMLInputElement>('<input class="bim-range" type="range" min="0" max="0" step="1" value="0" aria-label="Erection step">');
       const stepNote = note('');
@@ -284,7 +293,7 @@ export function steelPanel(): DockPanel {
           if (r) frep.set([fill('{n} DXF files in {folder}', { n: (r.files as string[]).length, folder: r.folder })]);
         }))), ncBox, ncNote.el,
         buttons(button('Assembly drawing of the picked member', () => { const id = pickedPiece(); if (!id || id.startsWith('CN')) { frep.set([t('Pick a column or a beam first.')], true); return; } sheetOf('assembly', { element: id }, `Assembly ${id}`); }),
-          button('Steel arrangement of this storey', () => { const st = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0'); sheetOf('arrangement', { storey: st }, `Steel arrangement ${st}`); })));
+          button('Steel arrangement of this storey', () => { const st = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0'); sheetOf('arrangement', { storey: st }, `Steel arrangement ${st}`); })), ...projectLists(), ...shopSettings());
 
       const an = section('Structural analysis');
       const arep = reportBox(3);
@@ -344,7 +353,7 @@ export function steelPanel(): DockPanel {
       let resDoc = '';
       bim.onChange(() => { if (bim.docId !== resDoc) { resDoc = bim.docId; void loadResults(); void loadChecks(); void design.refreshOptions(); void shells.settings(); } });
 
-      body.append(mb.root, cn.root, st.root, cu.root, rb.root, fb.root, an.root, shells.root, design.root);
+      body.append(mb.root, cn.root, st.root, cu.root, rb.root, bars.section.root, flights.root, fb.root, an.root, shells.root, design.root);
       void req<Json>('GET', '/api/steel/profiles').then((r) => {
         const sel = prof.input as HTMLSelectElement;
         sel.replaceChildren(...((r.profiles ?? []) as Json[]).map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m`; return o; }));
@@ -355,7 +364,7 @@ export function steelPanel(): DockPanel {
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;
         if (step.max !== String(steps)) step.max = String(steps);
         const r = String(bim.building?.rev ?? '');
-        if (r !== rev) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); }
+        if (r !== rev) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); void sets.load(); void bars.load(); }
       };
       bim.onPick(() => {
         const g = bim.pick?.model === 'B' ? bim.pick.guid : '';
@@ -365,6 +374,7 @@ export function steelPanel(): DockPanel {
         else if (g.startsWith('S') && !g.startsWith('SP') && !g.startsWith('ST') && document.activeElement !== slab.input) slab.set(g);
         if (/^(B|C)\d/.test(g) && document.activeElement !== cmem.input) cmem.set(g);
         if (/^(B|C|W|S)\d/.test(g) && document.activeElement !== rhost.input) rhost.set(g);
+        if (/^(C|W|S|ST|D|WN)\d/.test(g)) bars.pick(g);
       });
       bim.onChange(paint);
       paint();

@@ -17,7 +17,7 @@ from app.doc.model import Drawing, layout_space
 
 SCHEMA = 1
 HEADER = "SHEETS"
-TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement")
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement", "part")
 SIDES = ("north", "south", "east", "west")
 DETAILS = ("auto", "coarse", "medium", "fine")
 SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
@@ -129,6 +129,15 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         st = M.storey(h, sid)
         out["storey"] = sid
         out["name"] = out["name"] or "%s steel arrangement" % st["name"]
+    elif t == "part":
+        from app.building import fabrication
+
+        out["element"], out["piece"] = str(v.get("element") or ""), str(v.get("piece") or "")
+        kind, p = fabrication.piece(h, out["element"], out["piece"])
+        if "scale" not in raw and not old:
+            span = max(p["w"], p["h"]) if kind == "plate" else p["L"]
+            out["scale"] = next((s for s in SCALES if s >= 2 and span / s <= 110.0), SCALES[-1])
+        out["name"] = out["name"] or out["piece"]
     elif t in ("member", "assembly"):
         eid = str(v.get("element") or "")
         el = h["elements"].get(eid)
@@ -272,6 +281,10 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
         return D.member(h, v["element"], s)
     if v["type"] == "assembly":
         return D.assembly(h, v["element"], s)
+    if v["type"] == "part":
+        from app.building import fabrication
+
+        return fabrication.drawing(h, v["element"], v["piece"], s)
     if v["type"] == "arrangement":
         return D.arrangement(h, v["storey"], s)
     if v["type"] == "bending":

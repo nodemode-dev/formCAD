@@ -125,9 +125,13 @@ def frame(h: dict, e: dict) -> tuple:
     return a, t, side, up
 
 
+def framing(h: dict, e: dict) -> bool:
+    return M.visible(h, e) and not (e.get("fab") or {}).get("assembly")
+
+
 def joints(h: dict, tol: float = 60.0) -> list:
-    cols = [e for e in h["elements"].values() if e["kind"] == "column" and M.visible(h, e)]
-    beams = [e for e in h["elements"].values() if e["kind"] == "beam" and M.visible(h, e)]
+    cols = [e for e in h["elements"].values() if e["kind"] == "column" and framing(h, e)]
+    beams = [e for e in h["elements"].values() if e["kind"] == "beam" and framing(h, e)]
     out = []
     for bm in beams:
         a, b = axis(h, bm)
@@ -396,8 +400,23 @@ def bar_length(bar: list) -> float:
     return float(sum(np.linalg.norm(np.asarray(b, float) - np.asarray(a, float)) for a, b in zip(bar, bar[1:])))
 
 
+def _by_size(rows: list) -> list:
+    out: dict = {}
+    for r in rows:
+        g = out.setdefault(r["size"], {"size": r["size"], "number": 0, "total_m": 0.0, "mass_kg": 0.0})
+        g["number"] += r["number"]
+        g["total_m"] += r["total_m"]
+        g["mass_kg"] += r["mass_kg"]
+    return [{**g, "total_m": round(g["total_m"], 3), "mass_kg": round(g["mass_kg"], 2)} for _k, g in sorted(out.items())]
+
+
 def bending_schedule(h: dict, table: str = "") -> dict:
+    from app.building import rebar as RB
+
     t = table_for(h, table)
+    R = RB.rules(h)
+    shown: list = []
+    too_long = 0
     rows = []
     total = 0.0
     mass = 0.0
@@ -408,23 +427,27 @@ def bending_schedule(h: dict, table: str = "") -> dict:
         bm = e.get("bar_marks") or []
         for i, bar in enumerate(e["bars"]):
             L = bar_length(bar)
-            pieces = max(1, math.ceil((L - 1e-6) / STOCK)) if L > STOCK else 1
-            laps = (pieces - 1) * LAP_D * e["diameter"]
-            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], shape_code(bar, t=t), round(L + laps))
-            g = groups.setdefault(key, {"n": 0, "pieces": pieces})
+            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], shape_code(bar, t=t), round(L))
+            g = groups.setdefault(key, {"n": 0, "long": bool(L > R["stock"] + 0.5 and shape_class(bar) != "spiral")})
             g["n"] += 1
+            too_long += g["long"]
+        shown.append(e)
         for (mark, code, L), g in sorted(groups.items()):
             each = L / 1000.0
             kg_m = e["diameter"] ** 2 / 162.0
             rows.append({"member": e["host"] or e["id"], "mark": mark, "type": "H", "size": e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
-                         "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "laps": g["pieces"] - 1, "element": e["id"]})
-            total += each * g["n"]
-            mass += each * g["n"] * kg_m
-    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "lap_d": LAP_D, "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
+                         "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "long": g["long"], "element": e["id"]})
+            total += rows[-1]["total_m"]
+            mass += rows[-1]["mass_kg"]
+    sleeves: dict = {}
+    for c in RB.couplers(shown):
+        sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
+    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long,
+            "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
 
 
 def model_rebar_length(h: dict) -> float:
-    return sum(bar_length(b) for e in h["elements"].values() if e["kind"] == "rebar" and M.visible(h, e) for b in e["bars"]) / 1000.0
+    return sum(round(bar_length(b)) for e in h["elements"].values() if e["kind"] == "rebar" and M.visible(h, e) for b in e["bars"]) / 1000.0
 
 
 def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12.0, cover: float = 30.0, layer: str = "bottom") -> list:
@@ -434,6 +457,8 @@ def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12
     if not 50.0 <= spacing <= 1000.0:
         raise M.BuildingError("Bar spacing is 50 to 1000 mm.")
     import pyclipper
+
+    from app.building import rebar
 
     top = M.base_z(h, s)
     z = (top - s["thickness"] + cover + diameter / 2.0) if layer == "bottom" else (top - cover - diameter / 2.0)
@@ -457,7 +482,7 @@ def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12
                 a, b = seg
                 if b - a < 2 * diameter:
                     continue
-                bars.append([[a, c, z + dz], [b, c, z + dz]] if direction == "x" else [[c, a, z + dz], [c, b, z + dz]])
+                bars += rebar.split([[a, c, z + dz], [b, c, z + dz]] if direction == "x" else [[c, a, z + dz], [c, b, z + dz]], diameter, rebar.rules(h))
         if bars:
             made.append(M.add(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
     return made
@@ -538,7 +563,7 @@ def analytical(h: dict, tol: float = 10.0) -> dict:
         snap[(j["beam"], j["end"])] = np.array([ca[0], ca[1], min(top, max(float(ca[2]), j["at"][2]))])
         snap[(j["beam"], j["end"])][2] = top if abs(j["at"][2] - top) < h["elements"][j["beam"]]["profile"]["d"] + 60.0 else j["at"][2]
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] not in ("column", "beam") or not M.visible(h, e):
+        if e["kind"] not in ("column", "beam") or not framing(h, e):
             continue
         a, b = axis(h, e)
         if e["kind"] == "beam":

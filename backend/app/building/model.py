@@ -12,7 +12,7 @@ ROOFS = ("flat", "single", "hip")
 PROFILES = ("rect", "circle", "i", "channel", "angle", "tee")
 STAIRS = ("straight", "l", "u", "spiral")
 HOSTED = ("door", "window")
-KEPT = ("expr", "history", "seq", "grid")
+KEPT = ("expr", "history", "seq", "grid", "fab")
 LIMIT = 1.0e7
 
 

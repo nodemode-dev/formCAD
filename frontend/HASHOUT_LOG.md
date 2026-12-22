@@ -64,6 +64,12 @@ Nothing is sent and no frame is asked for while nobody else is there (`live.comp
 The build writes `sw.js` with the list of every file and its hash; the list's hash is the cache's name. The service worker is registered after the engine is ready, so the first start does not compete with it. A new version copies unchanged files from the old cache, checks what it loads against the hash, and waits; the page offers it, saves, and reloads only when the user says so. Old caches go when the new one takes over.
 
 A Web Lock makes sure one tab owns the storage: IndexedDB would keep whichever tab wrote last. A second tab says so and starts by itself when the first closes. After a start the drawings autosaved in the last visit are opened again without a question, because closing a tab is not a decision to lose them.
+## Factors, shop data, steel stairs and more bars in the steel panel · v0.78.0 (p16/steel-make.ts, steel-panel.ts, styles/p16.css, styles/u8.css)
+
+The new controls live in `steel-make.ts`; `steel-panel.ts` only places them. The factor fields are written out in the interface with the recommended values, so they are there before the engine answers and nothing moves. Fields that do not belong to the chosen kind are hidden, not removed. What a check leaves out is said under the results, never only in the manual.
+
+A primary button took the hover background of a plain button and kept its own dark text, so its name could not be read while the pointer was on it, which is always the case right after a click. It has the hover colour of the primary tokens now.
+
 ## A plan set from PDF to bid with the mouse · v0.78.0 (p16/review-zoom.ts, review-over.ts, review-handles.ts, review-tools.ts, review-search.ts, takeoff-sets.ts, takeoff-money.ts, takeoff-revision.ts, takeoff-panel.ts, review-panel.ts, review-view.ts, store.ts, kit.ts, styles/p16.css, styles/tokens.css, p14b/kit.ts)
 
 The sheet had one size, so a pixel was 0.3 mm of paper and accuracy ended there. `PageZoom` moves and scales the frame; the picture is asked for again at 160, 220 or 300 dpi once the zoom rests and is swapped after it is decoded. `--rv-px` holds the width of a screen pixel in sheet millimetres, so handles, snap marks and lit places keep their size on screen.

@@ -113,7 +113,7 @@ def build(h: dict, S: dict) -> dict:
         z = top if abs(j["at"][2] - top) < h["elements"][j["beam"]]["profile"]["d"] + 60.0 else j["at"][2]
         snap[(j["beam"], j["end"])] = np.array([ca[0], ca[1], z])
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] not in ("column", "beam") or not M.visible(h, e) or not e.get("profile"):
+        if e["kind"] not in ("column", "beam") or not M.visible(h, e) or not e.get("profile") or (e.get("fab") or {}).get("assembly"):
             continue
         a, b = ST.axis(h, e)
         if e["kind"] == "beam":

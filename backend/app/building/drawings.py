@@ -754,16 +754,25 @@ def assembly(h: dict, eid: str, scale: float) -> list:
     def proj(q) -> list:
         q = np.asarray(q, float)
         return [float(np.dot(q - ca, t)), float(np.dot(q - a, up)) + d / 2.0]
-    parts_list = []
+    from app.building import strength
+
+    parts_list, ratios = [], []
     bolts: dict = {}
     for cid, P in sorted(detailing.all_parts(h).items()):
         cn = h["elements"][cid]
         if eid not in cn["members"]:
             continue
+        top = strength.worst(h, cn)
+        if top:
+            ratios.append("%s %s: %d%% (%s)%s" % (cid, detailing.LABELS[cn["type"]], round(top["utilisation"] * 100.0), top["check"], "" if top["ok"] else "  FAILS"))
         for pl in P["plates"]:
             if pl["on"] != eid:
                 continue
-            loop = pl["outline"][:-1] if pl["outline"] else [(-pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, pl["h"] / 2.0), (-pl["w"] / 2.0, pl["h"] / 2.0)]
+            if pl.get("fold"):
+                flat = "%s  PL%g x %d x %d folded  %s  %.1f kg" % (pl["name"], pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl))
+                parts_list.append(flat)
+                pl = {**pl, **{k: pl["fold"]["legs"][0][k] for k in ("c", "u", "v", "n", "w", "h")}}
+            loop =pl["outline"][:-1] if pl["outline"] else [(-pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, pl["h"] / 2.0), (-pl["w"] / 2.0, pl["h"] / 2.0)]
             pts = []
             for x, y in loop:
                 for z in (-pl["t"] / 2.0, pl["t"] / 2.0):
@@ -771,7 +780,8 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             xs_, ys_ = [q[0] for q in pts], [q[1] for q in pts]
             prims.append({"k": "pg", "L": "A-BEYOND", "e": cid, "pts": [[min(xs_), min(ys_)], [max(xs_), min(ys_)], [max(xs_), max(ys_)], [min(xs_), max(ys_)]]})
             prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, max(ys_)], "s": pl["name"], "h": 2.5, "al": "bl"})
-            parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (pl["name"], pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
+            if not pl.get("fold"):
+                parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (pl["name"], pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
         for wd in P["welds"]:
             if wd["on"] != eid:
                 continue
@@ -781,38 +791,51 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             k = (b["size"], b["grade"], b["length"], b["anchor"])
             bolts[k] = bolts.get(k, 0) + b["count"]
     y = -(e["profile"]["w"] + 60.0 * scale)
-    lines = ["Parts"] + parts_list + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
+    lines = (["Parts"] + parts_list if parts_list else []) + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
+    if ratios:
+        lines += ["Connection checks"] + ratios
     for i, s in enumerate(lines):
-        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0.0, y - i * 6.0 * scale], "s": s, "h": 2.8 if i and s not in ("Bolts",) else 3.2, "al": "tl"})
+        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0.0, y - i * 6.0 * scale], "s": s, "h": 2.8 if i and s not in ("Bolts", "Connection checks") else 3.2, "al": "tl"})
     return prims
 
 
 def arrangement(h: dict, storey: str, scale: float) -> list:
-    from app.building import detailing, steel
+    from app.building import detailing, steel, strength
 
     M.storey(h, storey)
     prims = []
-    abbrev = {"endplate": "EP", "baseplate": "BP", "fin": "FP", "moment": "MP", "clip": "CA", "cap": "CP", "splice": "SP", "gusset": "GP"}
+    built: dict = {}
+    abbrev = {"bent": "BE", "endplate": "EP", "baseplate": "BP", "fin": "FP", "moment": "MP", "clip": "CA", "cap": "CP", "splice": "SP", "gusset": "GP"}
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         if e["storey"] != storey or not M.visible(h, e) or e["kind"] not in ("column", "beam") or not e["profile"].get("name"):
             continue
         p = e["profile"]
         a, t, side, up = steel.frame(h, e)
+        group = (e.get("fab") or {}).get("assembly")
+        if group:
+            built.setdefault(group, []).extend([e["at"]] if e["kind"] == "column" else [e["start"], e["end"]])
         if e["kind"] == "column":
             c = np.asarray(e["at"], float)
             s2, u2 = side[:2] * p["w"] / 2.0, up[:2] * p["d"] / 2.0
             prims.append({"k": "pg", "L": "A-CUT", "e": e["id"], "pts": [(c - s2 - u2).tolist(), (c + s2 - u2).tolist(), (c + s2 + u2).tolist(), (c - s2 + u2).tolist()]})
+            if group:
+                continue
             prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + np.array([p["w"], p["d"]]) * 0.6).tolist(), "s": "%s %s" % (e["id"], p["name"]), "h": 2.5, "al": "bl"})
             continue
         ca, cb = detailing.cut_axis(h, e)
         hs = side[:2] * p["w"] / 2.0
         for sg in (-1.0, 1.0):
             prims.append({"k": "pl", "L": "A-BEYOND", "e": e["id"], "pts": [(ca[:2] + hs * sg).tolist(), (cb[:2] + hs * sg).tolist()]})
+        if group:
+            continue
         mid = (ca[:2] + cb[:2]) / 2.0
         ang = math.degrees(math.atan2(t[1], t[0]))
         if ang > 90.0 or ang <= -90.0:
             ang += 180.0
         prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (mid + side[:2] * (p["w"] / 2.0 + 40.0)).tolist(), "s": "%s %s" % (e["id"], p["name"]), "h": 2.5, "al": "bc", "rot": ang})
+    for mark, pts in sorted(built.items()):
+        q = np.asarray(pts, float)
+        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": "", "p": [float(q[:, 0].mean()), float(q[:, 1].max()) + 3.0 * scale], "s": mark, "h": 2.5, "al": "bc"})
     for cid, P in sorted(detailing.all_parts(h).items()):
         cn = h["elements"][cid]
         if cn["storey"] != storey or not P["plates"] + P["angles"]:
@@ -820,8 +843,16 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
         pts = [pl["c"] for pl in P["plates"]] + [an["heel"] for an in P["angles"]]
         c = np.mean(np.asarray(pts, float), axis=0)
         r = 4.0 * scale
+        held = h["elements"].get(cn["members"][1]) if len(cn["members"]) > 1 else None
+        if held and held["kind"] == "beam":
+            ha, hb = (np.asarray(v, float)[:2] for v in steel.axis(h, held))
+            way = (hb - ha) if np.linalg.norm(ha - c[:2]) < np.linalg.norm(hb - c[:2]) else (ha - hb)
+            c[:2] += way / (np.linalg.norm(way) or 1.0) * r * 1.4
         prims.append({"k": "c", "L": "A-DIMS", "e": cid, "c": c[:2].tolist(), "r": r})
         prims.append({"k": "t", "L": "A-DIMS", "e": cid, "p": c[:2].tolist(), "s": abbrev.get(cn["type"], "C"), "h": 2.0, "al": "mc"})
+        top = strength.worst(h, cn)
+        if top:
+            prims.append({"k": "t", "L": "A-DIMS", "e": cid, "p": (c[:2] + [0.0, -r - 1.0 * scale]).tolist(), "s": "%d%%%s" % (round(top["utilisation"] * 100.0), "" if top["ok"] else " !"), "h": 2.0, "al": "tc"})
     return prims
 
 
