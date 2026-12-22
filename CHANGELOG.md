@@ -2,6 +2,36 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.69.0 · 2026-12-21
+
+FormCAD looks and works like the rest of the Form family, starts more reliably on Windows, and has one command for its MCP server.
+
+Added
+
+- All 26 of the family's themes in Preferences, then FormCAD's own under More looks. The theme you chose stays chosen.
+- Preferences has Show agent dock tour again. The tour now shows by itself only once, even if you skip it.
+- The arrow keys move between the sections of Preferences, and Ctrl+comma closes it as well as opening it.
+- On Windows and Linux the window can be resized from every edge and corner.
+- Home's side panel can be resized from the keyboard, and a double-click on its edge puts back the usual width.
+- `formCAD run mcp` starts the MCP server, as in every Form app, and `run mcp --check` starts it, counts its tools and ends. `mcp` still works.
+
+Changed
+
+- The Settings gear is the family's, at the right end of the title row.
+- Menus that open at the pointer stay inside the window, never open under the pointer, and take the arrow keys and Escape.
+
+Fixed
+
+- If the engine does not start within 90 seconds, FormCAD says so, shows the engine's last lines and names its log, instead of leaving the splash up for ever.
+- On Windows, two ways a start could hang are closed. The engine no longer asks a system service (WMI) that may never answer, and nothing it loads or starts can wait on the pipe to its window, which stopped FormWav on one PC. Neither was reported for FormCAD.
+- An API key the system's password store cannot take is kept encrypted. Before, it was kept in a plain file only you could read; those files are encrypted at the next start.
+- Opening Preferences no longer makes your system ask for a password for keys saved with this version or used since.
+- Your theme, panel sizes and other window settings are kept from one start to the next.
+
+Known issues
+
+- The new start on Windows and macOS is untested on those systems.
+
 ## 0.68.0 · 2026-12-16
 
 Added
