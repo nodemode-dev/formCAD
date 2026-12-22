@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import export, massing, objects, rooms, service
+from app.building import export, massing, objects, placing, rooms, service
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -138,36 +138,7 @@ def remove_grid(doc_id: str, gid: str) -> dict:
 
 @router.post("/docs/{doc_id}/building/elements")
 def add_element(doc_id: str, body: Body) -> dict:
-    raw = dict(body.model_extra or {})
-
-    def run(h, d):
-        if raw.get("grid"):
-            a, b = raw.pop("grid")
-            raw["at"] = M.grid_point(h, str(a), str(b))
-        if raw.get("kind") in M.HOSTED and raw.get("near") and not raw.get("host"):
-            raw["host"], raw["at"] = nearest_wall(h, str(raw.get("storey") or ""), M.pt(raw.pop("near"), "near"))
-        return M.add(h, raw)
-
-    return edit(doc_id, "BELEMENT", run)
-
-
-def nearest_wall(h: dict, storey: str, p: list) -> tuple:
-    import numpy as np
-
-    best = None
-    q = np.asarray(p, float)
-    for w in h["elements"].values():
-        if w["kind"] != "wall" or (storey and w["storey"] != storey) or abs(w.get("bulge", 0.0)) > 1e-9:
-            continue
-        a, b = np.asarray(w["start"], float), np.asarray(w["end"], float)
-        seg = b - a
-        u = max(0.0, min(1.0, float((q - a) @ seg) / float(seg @ seg)))
-        dist = float(np.linalg.norm(a + u * seg - q))
-        if best is None or dist < best[0]:
-            best = (dist, w["id"], u * float(np.linalg.norm(seg)))
-    if best is None or best[0] > 1000.0:
-        raise BuildingError("Click on a straight wall to place it.")
-    return best[1], best[2]
+    return edit(doc_id, "BELEMENT", lambda h, d: M.add(h, placing.resolve(h, dict(body.model_extra or {}))))
 
 
 @router.post("/docs/{doc_id}/building/elements/batch")
@@ -175,7 +146,7 @@ def add_batch(doc_id: str, body: Body) -> dict:
     items = (body.model_extra or {}).get("elements") or []
     if not isinstance(items, list) or not items or len(items) > 2000:
         raise HTTPException(400, "Give elements, a list of 1 to 2000 element records.")
-    return edit(doc_id, "BELEMENT", lambda h, d: [M.add(h, dict(r))["id"] for r in items])
+    return edit(doc_id, "BELEMENT", lambda h, d: [M.add(h, placing.resolve(h, dict(r)))["id"] for r in items])
 
 
 @router.patch("/docs/{doc_id}/building/elements/{eid}")

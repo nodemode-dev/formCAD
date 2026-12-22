@@ -34,9 +34,12 @@ LAYERS = {
     "A-OVHD": (8, 13, "HIDDEN"), "A-DEMO": (1, 25, "DASHED"), "A-DOOR": (7, 25, "Continuous"), "A-GLAZ": (5, 18, "Continuous"),
     "A-TAGS": (7, 18, "Continuous"), "A-AREA-IDEN": (7, 25, "Continuous"), "A-GRID": (8, 13, "CENTER"), "A-GRID-IDEN": (7, 18, "Continuous"),
     "A-DIMS": (7, 13, "Continuous"), "A-SECT-MARK": (7, 35, "Continuous"), "A-ELEV-MARK": (7, 35, "Continuous"), "A-GRND": (7, 70, "Continuous"),
-    "A-LEVL": (8, 13, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
+    "A-LEVL": (8, 13, "DASHED"), "A-CLNG": (8, 13, "Continuous"), "A-HOLE": (8, 13, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
     "A-ANNO-TABL": (7, 18, "Continuous"), "S-REBAR": (1, 25, "Continuous"), "S-REBAR-TAG": (1, 13, "Continuous"),
 }
+
+
+HATCH_SCALE = {"AR-CONC": 0.3, "NET": 0.5, "DOTS": 0.5, "ANSI31": 0.6, "ANSI33": 0.6}
 
 
 class SheetError(ValueError):
@@ -539,7 +542,7 @@ class _Pen:
                 if p.get("solid"):
                     ent = Hatch(pattern="SOLID", solid=True, loops=loops, style=0)
                 else:
-                    ent = Hatch(pattern=p.get("pattern", "ANSI31"), loops=loops, pattern_scale=1.0 if p.get("pattern") != "AR-CONC" else 0.05, style=0)
+                    ent = Hatch(pattern=p.get("pattern", "ANSI31"), loops=loops, pattern_scale=HATCH_SCALE.get(p.get("pattern"), 1.0), style=0)
                 self.add(ent, p)
             elif k == "c":
                 self.add(Circle(center=[*f(p["c"]), 0.0], radius=r(p["r"])), p)

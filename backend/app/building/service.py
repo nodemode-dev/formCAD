@@ -1,19 +1,17 @@
 import hashlib
-import json
-
-import numpy as np
 
 from app.building import geometry as G
 from app.building import model as M
-from app.building import rooms
+from app.building import rooms, solids, types, walls
 
 MODEL_ID = "B"
 _cache: dict = {}
 
 
 def key(h: dict, mode: str, storey: str, kinds, upto: int = 0) -> str:
-    raw = json.dumps({"e": h["elements"], "s": h["storeys"], "o": h["options"], "obj": {k: v.get("graph", {}).get("name") for k, v in (h.get("objects") or {}).items()}, "m": mode, "st": storey, "k": sorted(kinds or []), "u": upto}, sort_keys=True, default=str)
-    return hashlib.sha1(raw.encode()).hexdigest()[:16]
+    raw = solids.pack([[solids.form(e) for e in h["elements"].values()], [(e.get("status"), e.get("option"), e.get("seq")) for e in h["elements"].values()],
+                       h["storeys"], h["options"], [(k, v.get("graph", {}).get("name")) for k, v in (h.get("objects") or {}).items()], mode, storey, sorted(kinds or []), upto])
+    return hashlib.sha1(raw + solids.pack([(e.get("layers"), e.get("priority"), e.get("unjoined")) for e in h["elements"].values() if e["kind"] == "wall"])).hexdigest()[:16]
 
 
 def arrays(doc_id: str, h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0) -> tuple:
@@ -42,13 +40,17 @@ def summary(h: dict) -> dict:
         if e["kind"] == "space":
             row.update(rooms.measure(h, e), number=e.get("number"))
         if e["kind"] == "wall":
-            row["length_m"] = round(sum(float(np.linalg.norm(b - a)) for a, b in zip(G.axis_points(e), G.axis_points(e)[1:])) / 1000.0, 3)
+            row["length_m"] = round(walls.length(e) / 1000.0, 3)
             row["thickness"] = e["thickness"]
+        for k in ("type", "own", "loose", "zone", "roof", "shape"):
+            if e.get(k):
+                row[k] = e[k]
         els.append(row)
     counts: dict = {}
     for e in h["elements"].values():
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
-    return {"storeys": h["storeys"], "grids": h["grids"], "elements": els, "counts": counts, "options": h["options"], "project": h.get("project"), "mappings": sorted((h.get("mappings") or {}).keys()), "visible": h.get("visible", True)}
+    return {"storeys": h["storeys"], "grids": h["grids"], "elements": els, "counts": counts, "options": h["options"], "project": h.get("project"), "mappings": sorted((h.get("mappings") or {}).keys()), "visible": h.get("visible", True),
+            "types": types.summary(h), "zones": list((h.get("zones") or {}).values())}
 
 
 def props(h: dict, eid: str) -> dict:
@@ -58,18 +60,23 @@ def props(h: dict, eid: str) -> dict:
     if e["kind"] == "space":
         q["FormCAD_Space"] = rooms.measure(h, e)
     elif e["kind"] == "wall":
-        q["FormCAD_Wall"] = {"Length_m": round(float(np.linalg.norm(np.asarray(e["end"]) - np.asarray(e["start"]))) / 1000.0, 3), "Thickness_mm": e["thickness"], "Height_mm": M.top_z(h, e, e["height"]) - M.base_z(h, e)}
+        q["FormCAD_Wall"] = {"Length_m": round(walls.length(e) / 1000.0, 3), "Thickness_mm": e["thickness"], "Height_mm": M.top_z(h, e, e["height"]) - M.base_z(h, e)}
     try:
         q.setdefault("FormCAD_Volume", {})["Volume_m3"] = round(G.solid_volume(h, e) / 1e9, 4)
     except Exception:
         pass
+    t = (h.get("types") or {}).get(e.get("type") or "")
+    if t:
+        q["Type"] = {k: v for k, v in t.items() if isinstance(v, (int, float, str, bool)) and k not in ("id", "kind", "guid")}
+        if t.get("layers"):
+            q["Type"]["layers"] = " | ".join("%s %g" % (l["material"], l["thickness"]) for l in t["layers"])
     params = {k: v for k, v in e.items() if k not in ("psets", "mesh", "id", "name", "kind") and isinstance(v, (int, float, str, bool))}
     if e.get("expr"):
         from app.building import data
 
         q["FormCAD_Expressions"] = data.expressions(h, e)
     return {"history": list(e.get("history") or [])[-20:],"id": numbers(h).get(e["id"], 0), "guid": e["id"], "class": G.IFC[e["kind"]] if e["kind"] not in ("object", "freeform") else e.get("ifc_class"), "name": e.get("name") or "", "attributes": attrs,
-            "psets": {**e.get("psets", {}), "FormCAD_Parameters": params}, "qtos": q, "type": None, "container": {"class": "IfcBuildingStorey", "name": M.storey(h, e["storey"])["name"]}, "native": True}
+            "psets": {**e.get("psets", {}), "FormCAD_Parameters": params}, "qtos": q, "type": {"class": G.IFC[e["kind"]] + "Type", "name": t["name"], "id": t["id"]} if t else None, "container": {"class": "IfcBuildingStorey", "name": M.storey(h, e["storey"])["name"]}, "native": True}
 
 
 def tree(h: dict) -> dict:

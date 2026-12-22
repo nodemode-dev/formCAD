@@ -1,5 +1,4 @@
 import hashlib
-import json
 import math
 from collections import OrderedDict
 
@@ -7,14 +6,14 @@ import manifold3d as mf
 import numpy as np
 import pyclipper
 
-from app.building import geometry as G
+from app.building import hlr
 from app.building import model as M
-from app.building import rooms
+from app.building import rooms, walls
+from app.building import solids as S
+from app.building.hlr import hide
 
-Q = 10.0
-CREASE = math.cos(math.radians(20.0))
-CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", "stair", "railing", "beam")
-SKIP = ("space", "mass")
+CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", "stair", "railing", "beam", "dormer", "ceiling")
+SKIP = ("space", "mass", "opening")
 RENOVATION = ("all", "existing", "proposed")
 _CACHE: "OrderedDict[str, dict]" = OrderedDict()
 
@@ -24,32 +23,45 @@ class DrawingError(ValueError):
 
 
 def signature(h: dict) -> str:
-    return hashlib.sha256(json.dumps({k: h.get(k) for k in ("storeys", "grids", "elements", "options", "objects")}, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(S.pack([h.get(k) for k in ("storeys", "grids", "elements", "options", "objects", "types", "zones")])).hexdigest()[:24]
+
+
+def shapes_of(h: dict) -> S.Shapes:
+    sig = signature(h)
+    hit = _CACHE.get(sig)
+    if hit is None:
+        hit = _CACHE[sig] = S.Shapes(h)
+        while len(_CACHE) > 4:
+            _CACHE.popitem(last=False)
+    else:
+        _CACHE.move_to_end(sig)
+    return hit
 
 
 def solids(h: dict) -> dict:
-    sig = signature(h)
-    hit = _CACHE.get(sig)
-    if hit is not None:
-        _CACHE.move_to_end(sig)
-        return hit
-    hosted = {}
-    for e in h["elements"].values():
-        if e["kind"] in M.HOSTED and M.visible(h, e):
-            hosted.setdefault(e["host"], []).append(e)
-    ext = G._ends(h)
-    out = {}
-    for e in h["elements"].values():
-        if not M.visible(h, e) or e["kind"] in SKIP:
-            continue
-        s = G.element_solid(h, e, ext, hosted)
-        if isinstance(s, tuple) or s.is_empty():
-            continue
-        out[e["id"]] = s
-    _CACHE[sig] = out
-    while len(_CACHE) > 4:
-        _CACHE.popitem(last=False)
-    return out
+    sh = shapes_of(h)
+    if not hasattr(sh, "drawn"):
+        sh.drawn = {}
+        for e in h["elements"].values():
+            if M.visible(h, e) and e["kind"] not in SKIP:
+                s = sh.solid(e)
+                if not isinstance(s, tuple) and not s.is_empty():
+                    sh.drawn[e["id"]] = s
+    return sh.drawn
+
+
+def reach(h: dict, e: dict) -> tuple | None:
+    z = M.base_z(h, e)
+    k = e["kind"]
+    if k in ("wall", "column") and not e.get("attach") and not e.get("cuts"):
+        return z, M.top_z(h, e, e["height"])
+    if k == "slab":
+        return z - e["thickness"], z
+    if k == "ceiling":
+        return z + e["height"], z + e["height"] + e["thickness"]
+    if k == "curtain":
+        return z - 100.0, z + e["height"] + 100.0
+    return None
 
 
 def shown(e: dict, renovation: str) -> bool:
@@ -61,131 +73,17 @@ def shown(e: dict, renovation: str) -> bool:
     return True
 
 
-def _ints(ring) -> list:
-    return [(int(round(p[0] * Q)), int(round(p[1] * Q))) for p in ring]
-
-
-def _floats(path) -> list:
-    return [[p[0] / Q, p[1] / Q] for p in path]
-
-
 def _polys(cs) -> list:
     return [[[float(x), float(y)] for x, y in ring] for ring in cs.to_polygons() if len(ring) >= 3]
 
 
-def _edges(t) -> list:
-    mesh = t.to_mesh()
-    v = np.asarray(mesh.vert_properties, np.float64)[:, :3]
-    f = np.asarray(mesh.tri_verts, np.int64)
-    if not len(f):
-        return []
-    n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    ln = np.linalg.norm(n, axis=1)
-    ok = ln > 1e-12
-    n[ok] /= ln[ok, None]
-    front = n[:, 2] > 1e-6
-    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
-    owner = np.concatenate([np.arange(len(f))] * 3)
-    key = np.sort(e, axis=1)
-    order = np.lexsort((key[:, 1], key[:, 0]))
-    key, owner = key[order], owner[order]
-    out = []
-    i = 0
-    m = len(key)
-    while i < m:
-        j = i + 1
-        while j < m and key[j, 0] == key[i, 0] and key[j, 1] == key[i, 1]:
-            j += 1
-        fs = owner[i:j]
-        if len(fs) == 1:
-            keep = bool(front[fs[0]])
-        else:
-            a, b = fs[0], fs[1]
-            keep = bool(front[a] != front[b]) or (bool(front[a] or front[b]) and float(np.dot(n[a], n[b])) < CREASE)
-        if keep:
-            p, q = v[key[i, 0]], v[key[i, 1]]
-            out.append([[float(p[0]), float(p[1])], [float(q[0]), float(q[1])]])
-        i = j
-    return out
-
-
-def _chain(segs: list) -> list:
-    ends = {}
-    for i, s in enumerate(segs):
-        for k in (0, 1):
-            ends.setdefault((round(s[k][0], 3), round(s[k][1], 3)), []).append((i, k))
-    used = [False] * len(segs)
-    out = []
-    for i, s in enumerate(segs):
-        if used[i]:
-            continue
-        used[i] = True
-        path = [s[0], s[1]]
-        for side in (1, 0):
-            while True:
-                tip = path[-1] if side == 1 else path[0]
-                nxt = None
-                for j, k in ends.get((round(tip[0], 3), round(tip[1], 3)), []):
-                    if not used[j]:
-                        nxt = (j, k)
-                        break
-                if nxt is None:
-                    break
-                j, k = nxt
-                used[j] = True
-                other = segs[j][1 - k]
-                if side == 1:
-                    path.append(other)
-                else:
-                    path.insert(0, other)
-        out.append(path)
-    return out
-
-
-def _union(paths: list) -> list:
-    if not paths:
-        return []
-    pc = pyclipper.Pyclipper()
-    pc.AddPaths(paths, pyclipper.PT_SUBJECT, True)
-    return pc.Execute(pyclipper.CT_UNION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
-
-
-def _clip_open(paths: list, polys: list, mode) -> list:
-    if not paths:
-        return []
-    if not polys:
-        return paths if mode == pyclipper.CT_DIFFERENCE else []
-    pc = pyclipper.Pyclipper()
-    good = [p for p in paths if len(p) >= 2 and len(set(p)) >= 2]
-    if not good:
-        return []
-    pc.AddPaths(good, pyclipper.PT_SUBJECT, False)
-    pc.AddPaths(polys, pyclipper.PT_CLIP, True)
-    tree = pc.Execute2(mode, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
-    return pyclipper.OpenPathsFromPolyTree(tree)
-
-
-def hide(items: list, occluders: list | None = None) -> list:
-    occ = _union([_ints(r) for r in (occluders or [])])
-    out = []
-    for it in sorted(items, key=lambda x: -x["near"]):
-        paths = [_ints(p) for p in _chain(it["segs"])]
-        kept = _clip_open(paths, occ, pyclipper.CT_DIFFERENCE)
-        for p in kept:
-            if len(p) >= 2:
-                out.append({"k": "pl", "L": it["L"], "e": it["e"], "pts": _floats(p)})
-        if it["sil"]:
-            occ = _union(occ + [_ints(r) for r in it["sil"]])
-    return out
-
-
 def _view_item(t, eid: str, layer: str) -> dict | None:
+    if isinstance(t, tuple):
+        return hlr.item(t[1], t[2], eid, layer)
     if t.is_empty():
         return None
-    segs = _edges(t)
-    if not segs:
-        return None
-    return {"near": float(t.bounding_box()[5]), "e": eid, "L": layer, "segs": segs, "sil": _polys(t.project())}
+    m = t.to_mesh64()
+    return hlr.item(np.asarray(m.vert_properties)[:, :3], m.tri_verts, eid, layer)
 
 
 def _detail(scale: float, want: str) -> str:
@@ -203,126 +101,76 @@ def _cut_prims(e: dict, polys: list, detail: str, layer: str = "A-CUT") -> list:
         if detail == "coarse":
             out.append({"k": "h", "L": layer + "-PATT", "e": e["id"], "loops": polys, "solid": True})
         else:
-            mat = str(e.get("material", "")).lower()
-            pattern = "AR-CONC" if "concrete" in mat else "ANSI32" if "steel" in mat else "ANSI31"
-            out.append({"k": "h", "L": layer + "-PATT", "e": e["id"], "loops": polys, "solid": False, "pattern": pattern})
+            out.append({"k": "h", "L": layer + "-PATT", "e": e["id"], "loops": polys, "solid": False, "pattern": hatch_of(e.get("material"))})
     for r in polys:
         out.append({"k": "pg", "L": layer, "e": e["id"], "pts": r})
     return out
 
 
-def _offset_line(pts: list, o: float) -> list:
+FINE = 100.0
+
+
+def _merge(rings: list) -> list:
+    paths = [[(int(round(p[0] * FINE)), int(round(p[1] * FINE))) for p in r] for r in rings]
+    grown = pyclipper.PyclipperOffset(10.0)
+    grown.AddPaths(hlr.union(paths), pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
+    back = pyclipper.PyclipperOffset(10.0)
+    back.AddPaths(grown.Execute(0.5 * FINE), pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
+    return [[[x / FINE, y / FINE] for x, y in p] for p in pyclipper.CleanPolygons(back.Execute(-0.5 * FINE), 0.2 * FINE) if len(p) >= 3]
+
+
+def _wall_cuts(h: dict, sh, cut: list, detail: str) -> list:
+    groups: dict = {}
+    for e, polys in cut:
+        look = (e.get("status"),) if detail == "fine" else (e.get("status"), bool(e.get("external")), str(e.get("material")))
+        groups.setdefault(look, (e, []))[1].extend(polys)
     out = []
-    n = len(pts)
-    for i in range(n):
-        a = pts[max(i - 1, 0)]
-        b = pts[min(i + 1, n - 1)]
-        d = np.asarray(b, float) - np.asarray(a, float)
-        L = float(np.linalg.norm(d)) or 1.0
-        nn = np.array([-d[1], d[0]]) / L
-        p = np.asarray(pts[i], float) + nn * o
-        out.append([float(p[0]), float(p[1])])
+    if detail == "fine":
+        rows: dict = {}
+        for e, polys in cut:
+            layers = e.get("layers") or []
+            if len(layers) < 2:
+                rows.setdefault((e.get("status"), bool(e.get("external")), str(e.get("material")), ""), (e, str(e.get("material")), []))[2].extend(polys)
+                continue
+            whole = mf.CrossSection([[tuple(p) for p in r] for r in polys])
+            for lay, rings in zip(layers, sh.joins[e["id"]]["layers"]):
+                got = _polys(mf.CrossSection([[tuple(p) for p in r] for r in rings]) ^ whole) if rings else []
+                rows.setdefault((e.get("status"), bool(e.get("external")), str(e.get("material")), lay["material"]), (e, lay["material"], []))[2].extend(got)
+        for e, mat, rings in rows.values():
+            rings = _merge(rings)
+            if not rings:
+                continue
+            out.append({"k": "h", "L": "A-CUT-PATT", "e": e["id"], "loops": rings, "solid": False, "pattern": hatch_of(mat)})
+            out += [{"k": "pg", "L": "A-CUT-LAYR", "e": e["id"], "pts": r} for r in rings]
+    for e, rings in groups.values():
+        rings = _merge(rings)
+        if detail != "fine":
+            out += _cut_prims(e, rings, detail)
+        else:
+            out += [{"k": "pg", "L": "A-CUT", "e": e["id"], "pts": r} for r in rings]
     return out
 
 
-def _meet(a0, da, b0, db):
-    den = da[0] * db[1] - da[1] * db[0]
-    if abs(den) < 1e-9:
-        return None
-    s = ((b0[0] - a0[0]) * db[1] - (b0[1] - a0[1]) * db[0]) / den
-    return a0 + da * s
+def hatch_of(material: str) -> str:
+    m = str(material or "").lower()
+    if "insul" in m or "wool" in m or "eps" in m or "pir" in m or "fibre" in m:
+        return "NET"
+    if "brick" in m or "block" in m:
+        return "ANSI31"
+    if "concrete" in m or "screed" in m:
+        return "AR-CONC"
+    if "steel" in m or "metal" in m or "alumin" in m:
+        return "ANSI32"
+    if "timber" in m or "wood" in m:
+        return "ANSI33"
+    if "plaster" in m or "render" in m or "gypsum" in m:
+        return "DOTS"
+    return "ANSI31"
 
 
-def _junction_area(h: dict, e: dict, clip: list) -> list:
-    pts = [np.asarray(p, float) for p in G.axis_points(e)]
-    big = 4.0 * (e["thickness"] + sum(float(np.linalg.norm(b - a)) for a, b in zip(pts, pts[1:])) + 1000.0)
-    for end in (0, 1):
-        c = pts[0] if end == 0 else pts[-1]
-        da = (pts[1] - pts[0]) if end == 0 else (pts[-2] - pts[-1])
-        da = da / (np.linalg.norm(da) or 1.0)
-        for o in h["elements"].values():
-            if o is e or o["kind"] != "wall" or o["storey"] != e["storey"] or not M.visible(h, o):
-                continue
-            op = [np.asarray(p, float) for p in G.axis_points(o)]
-            reach = max(o["thickness"], e["thickness"]) * 0.51
-            if np.linalg.norm(op[0] - c) < reach or np.linalg.norm(op[-1] - c) < reach:
-                db = (op[1] - op[0]) if np.linalg.norm(op[0] - c) < reach else (op[-2] - op[-1])
-                db = db / (np.linalg.norm(db) or 1.0)
-                if abs(da[0] * db[1] - da[1] * db[0]) < 1e-6:
-                    continue
-                na, nb = np.array([-da[1], da[0]]), np.array([-db[1], db[0]])
-                ta, tb = e["thickness"] / 2.0, o["thickness"] / 2.0
-                best = None
-                for sb in (1.0, -1.0):
-                    p1 = _meet(c + na * ta, da, c + nb * tb * sb, db)
-                    p2 = _meet(c - na * ta, da, c - nb * tb * sb, db)
-                    if p1 is None or p2 is None or np.linalg.norm(p2 - p1) < 1e-9:
-                        continue
-                    mm = (p2 - p1) / np.linalg.norm(p2 - p1)
-                    sn = np.array([-mm[1], mm[0]])
-                    if (sn @ da) * (sn @ db) >= 0:
-                        continue
-                    cost = float(np.linalg.norm(p1 - c) + np.linalg.norm(p2 - c))
-                    if best is None or cost < best[0]:
-                        best = (cost, p1, p2)
-                if best is None:
-                    continue
-                m = best[2] - best[1]
-                m = m / (np.linalg.norm(m) or 1.0)
-                side = np.array([-m[1], m[0]])
-                if side @ da < 0:
-                    side = -side
-                q = best[1]
-                half = [q - m * big, q + m * big, q + m * big + side * big, q - m * big + side * big]
-                pc = pyclipper.Pyclipper()
-                pc.AddPaths(clip, pyclipper.PT_SUBJECT, True)
-                pc.AddPath(_ints(half), pyclipper.PT_CLIP, True)
-                clip = pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
-                continue
-            for s, t in zip(op, op[1:]):
-                seg = t - s
-                L2 = float(seg @ seg)
-                if L2 < 1e-9:
-                    continue
-                u = float((c - s) @ seg) / L2
-                if 0.0 <= u <= 1.0 and np.linalg.norm(s + u * seg - c) < reach:
-                    band = G._band(op, o["thickness"])
-                    pc = pyclipper.Pyclipper()
-                    pc.AddPaths(clip, pyclipper.PT_SUBJECT, True)
-                    pc.AddPath(_ints(band), pyclipper.PT_CLIP, True)
-                    clip = pc.Execute(pyclipper.CT_DIFFERENCE, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
-                    break
-    return clip
-
-
-def _layer_lines(e: dict, polys: list, plan_xy=True, h: dict | None = None) -> list:
-    if e["kind"] != "wall" or len(e.get("layers") or []) < 2:
-        return []
-    axis = [[float(p[0]), float(p[1])] for p in G.axis_points(e)]
-    t = e["thickness"]
-    acc = -t / 2.0
-    out = []
-    clip = _union([_ints(r) for r in polys])
-    if h is not None and clip:
-        clip = _junction_area(h, e, clip)
-    for lay in e["layers"][:-1]:
-        acc += lay["thickness"]
-        line = _offset_line(axis, acc)
-        long = [line[0], *line[1:]]
-        d0 = np.asarray(long[1]) - np.asarray(long[0])
-        d1 = np.asarray(long[-1]) - np.asarray(long[-2])
-        n0, n1 = float(np.linalg.norm(d0)) or 1.0, float(np.linalg.norm(d1)) or 1.0
-        long[0] = list(np.asarray(long[0]) - d0 / n0 * t)
-        long[-1] = list(np.asarray(long[-1]) + d1 / n1 * t)
-        for p in _clip_open([_ints(long)], clip, pyclipper.CT_INTERSECTION):
-            out.append({"k": "pl", "L": "A-CUT-LAYR", "e": e["id"], "pts": _floats(p)})
-    return out
-
-
-def _along(host: dict, at: float) -> tuple:
-    a, b = np.asarray(host["start"], float), np.asarray(host["end"], float)
-    d = (b - a) / (np.linalg.norm(b - a) or 1.0)
-    return a + d * at, d, np.array([-d[1], d[0]])
+def _along(host: dict, at: float, width: float = 0.0) -> tuple:
+    c, d, n, _ = walls.frame_at(host, at, width)
+    return np.asarray(c), np.asarray(d), np.asarray(n)
 
 
 def _opening_symbols(h: dict, o: dict, scale: float, zc: float) -> list:
@@ -332,22 +180,22 @@ def _opening_symbols(h: dict, o: dict, scale: float, zc: float) -> list:
     z0 = M.base_z(h, host) + o["sill"]
     if not (z0 < zc < z0 + o["height"]):
         return []
-    c, d, n = _along(host, o["at"])
+    c, d, n = _along(host, o["at"], o["width"])
     w, t = o["width"], host["thickness"]
     out = []
     if o["kind"] == "door":
-        sgn = 1.0 if o.get("swing", "left") == "left" else -1.0
-        hinge = c - d * w / 2.0 * sgn
-        shut = c + d * w / 2.0 * sgn
-        side = n * (t / 2.0)
-        hp = hinge + side
-        tip = hp + n * w
-        out.append({"k": "pl", "L": "A-DOOR", "e": o["id"], "pts": [[float(hp[0]), float(hp[1])], [float(tip[0]), float(tip[1])]]})
-        a0 = math.atan2((shut + side - hp)[1], (shut + side - hp)[0])
-        a1 = math.atan2(n[1], n[0])
-        if sgn < 0:
-            a0, a1 = a1, a0
-        out.append({"k": "a", "L": "A-DOOR", "e": o["id"], "c": [float(hp[0]), float(hp[1])], "r": float(w), "a0": a0, "a1": a1})
+        if o.get("side") == "right":
+            n = -n
+        two = o.get("leaves") == 2
+        leaf = w / 2.0 if two else w
+        for sgn in (1.0, -1.0) if two else (1.0 if o.get("swing", "left") == "left" else -1.0,):
+            hp = c - d * w / 2.0 * sgn + n * (t / 2.0)
+            tip = hp + n * leaf
+            out.append({"k": "pl", "L": "A-DOOR", "e": o["id"], "pts": [[float(hp[0]), float(hp[1])], [float(tip[0]), float(tip[1])]]})
+            a0, a1 = math.atan2(d[1] * sgn, d[0] * sgn), math.atan2(n[1], n[0])
+            if (d[0] * n[1] - d[1] * n[0]) * sgn < 0:
+                a0, a1 = a1, a0
+            out.append({"k": "a", "L": "A-DOOR", "e": o["id"], "c": [float(hp[0]), float(hp[1])], "r": float(leaf), "a0": a0, "a1": a1})
     else:
         for off in (-t / 2.0, -15.0, 15.0, t / 2.0):
             p0, p1 = c - d * w / 2.0 + n * off, c + d * w / 2.0 + n * off
@@ -462,46 +310,90 @@ def _grid_dims(h: dict, box: list, scale: float) -> list:
     return out
 
 
+def _tiles(e: dict) -> list:
+    ring = e["outline"]
+    t = float(e["tile"])
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    cx, cy = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0
+    lines = []
+    for lo, hi, mid, along in ((min(xs), max(xs), cx, 0), (min(ys), max(ys), cy, 1)):
+        n = int((hi - lo) / t / 2.0) + 1
+        for k in range(-n, n + 1):
+            v = mid + k * t
+            if lo < v < hi:
+                lines.append(hlr.ints([(v, min(ys)), (v, max(ys))] if along == 0 else [(min(xs), v), (max(xs), v)]))
+    return [{"k": "pl", "L": "A-CLNG", "e": e["id"], "pts": hlr.floats(p)} for p in hlr.clip_open(lines, [hlr.ints(ring)], pyclipper.CT_INTERSECTION)]
+
+
+def _hole_marks(o: dict) -> list:
+    ring = o["outline"]
+    out = [{"k": "pg", "L": "A-HOLE", "e": o["id"], "pts": [list(p) for p in ring]}]
+    if len(ring) == 4:
+        out += [{"k": "pl", "L": "A-HOLE", "e": o["id"], "pts": [list(ring[0]), list(ring[2])]}, {"k": "pl", "L": "A-HOLE", "e": o["id"], "pts": [list(ring[1]), list(ring[3])]}]
+    return out
+
+
 def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = None) -> list:
     st = M.storey(h, storey)
     zc = st["elevation"] + float(opts.get("cut", 1200.0))
     detail = _detail(scale, opts.get("detail", "auto"))
     reno = opts.get("renovation", "all")
-    sol = solids(h)
-    cut, below, over, prims = [], [], [], []
-    for eid, s in sol.items():
-        e = h["elements"][eid]
-        if e["kind"] in M.HOSTED or not shown(e, reno):
+    sh = shapes_of(h)
+    gone = set(opts.get("hide") or [])
+    up = opts.get("look") == "up"
+    cut, below, over, prims, joined = [], [], [], [], []
+    for eid, e in h["elements"].items():
+        if e["kind"] in M.HOSTED or e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
             continue
-        lo, hi = s.bounding_box()[2], s.bounding_box()[5]
+        own = e["storey"] == storey
+        r = reach(h, e)
+        if r and not own and not r[0] < zc < r[1]:
+            continue
+        s = sh.solid(e)
+        b = sh.box(e)
+        if b is None:
+            continue
+        lo, hi = b[2], b[5]
+        raw = isinstance(s, tuple)
         layer_tag = "A-DEMO" if e.get("status") == "demolish" and reno == "all" else None
-        if lo < zc < hi and e["kind"] in CUT_KINDS:
+        look = layer_tag or ("A-STAIR" if e["kind"] == "stair" else "A-FURN" if e["kind"] == "object" else "A-BEYOND")
+        if lo < zc < hi and e["kind"] in CUT_KINDS and not raw:
             polys = _polys(s.slice(zc))
             if layer_tag:
                 prims += [{"k": "pg", "L": layer_tag, "e": eid, "pts": r} for r in polys]
+            elif e["kind"] == "wall":
+                joined.append((e, polys))
             else:
                 prims += _cut_prims(e, polys, detail)
-                if detail == "fine":
-                    prims += _layer_lines(e, polys, h=h)
             cut += polys
-            if e["kind"] == "stair" or e["storey"] == storey:
-                part = s.trim_by_plane([0.0, 0.0, -1.0], -zc)
-                it = _view_item(part, eid, layer_tag or ("A-STAIR" if e["kind"] == "stair" else "A-BEYOND"))
+            if (e["kind"] == "stair" or own) and e["kind"] != "wall":
+                part = s.trim_by_plane([0.0, 0.0, 1.0], zc).mirror([0.0, 0.0, 1.0]) if up else s.trim_by_plane([0.0, 0.0, -1.0], -zc)
+                it = _view_item(part, eid, look)
                 if it:
                     below.append(it)
-        elif hi <= zc and e["storey"] == storey:
-            it = _view_item(s, eid, layer_tag or ("A-STAIR" if e["kind"] == "stair" else "A-FURN" if e["kind"] == "object" else "A-BEYOND"))
+        elif own and (lo >= zc if up else hi <= zc):
+            it = _view_item((s[0], np.asarray(s[1], float) * (1.0, 1.0, -1.0), np.asarray(s[2])[:, ::-1]) if up and raw else s.mirror([0.0, 0.0, 1.0]) if up else s, eid, look)
             if it:
                 below.append(it)
-        elif lo >= zc and e["storey"] == storey and e["kind"] in ("beam", "slab", "roof"):
+            if up and e["kind"] == "ceiling" and e.get("tile"):
+                prims += _tiles(e)
+        elif lo >= zc and own and not up and not raw and e["kind"] in ("beam", "slab", "roof", "dormer"):
             for r in _polys(s.project()):
                 over.append({"k": "pg", "L": "A-OVHD", "e": eid, "pts": r})
+    prims += _wall_cuts(h, sh, joined, detail)
     prims += hide(below, cut)
     prims += over
+    for o in h["elements"].values():
+        if o["kind"] == "opening" and o["storey"] == storey and o.get("outline") and "opening" not in gone and M.visible(h, o) and not up:
+            prims += _hole_marks(o)
+    tags = opts.get("tags", True)
     for e in h["elements"].values():
+        if e["kind"] in gone:
+            continue
         if e["kind"] in M.HOSTED and e["storey"] == storey and M.visible(h, e) and shown(e, reno):
-            prims += _opening_symbols(h, e, scale, zc)
-        if e["kind"] == "stair" and e["storey"] == storey and M.visible(h, e):
+            got = _opening_symbols(h, e, scale, zc)
+            prims += got if tags else [p for p in got if p["L"] != "A-TAGS"]
+        if e["kind"] == "stair" and e["storey"] == storey and M.visible(h, e) and not up:
             a = math.radians(e["direction"])
             p0 = np.asarray(e["start"], float)
             p1 = p0 + np.array([math.cos(a), math.sin(a)]) * min(e["going"] * (e["risers"] - 1), 0.8 * e["going"] * e["risers"])
@@ -584,6 +476,30 @@ def _rebar_tags(h: dict, F: np.ndarray, L: float, depth: float, scale: float, re
     return out
 
 
+def _section_layers(h: dict, sh, e: dict, F: np.ndarray, polys: list) -> list:
+    layers = e.get("layers") or []
+    if len(layers) < 2 or not polys or e["kind"] not in ("wall", "slab", "ceiling"):
+        return []
+    whole = mf.CrossSection([[tuple(p) for p in r] for r in polys])
+    out = []
+    z = M.base_z(h, e) + (e["height"] + e["thickness"] if e["kind"] == "ceiling" else 0.0)
+    for i, lay in enumerate(layers):
+        if e["kind"] == "wall":
+            rings = sh.joins[e["id"]]["layers"][i]
+            if not rings:
+                continue
+            b = sh.box(e)
+            band = mf.CrossSection([[tuple(p) for p in r] for r in rings]).extrude(b[5] - b[2] + 2.0).translate([0.0, 0.0, b[2] - 1.0]).transform(F).slice(0.0)
+        else:
+            band = mf.CrossSection([[(-1e7, z - lay["thickness"]), (1e7, z - lay["thickness"]), (1e7, z), (-1e7, z)]])
+            z -= lay["thickness"]
+        got = _polys(band ^ whole)
+        if got:
+            out.append({"k": "h", "L": "A-CUT-PATT", "e": e["id"], "loops": got, "solid": False, "pattern": hatch_of(lay["material"])})
+            out += [{"k": "pg", "L": "A-CUT-LAYR", "e": e["id"], "pts": r} for r in got]
+    return out
+
+
 def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool = True) -> list:
     p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
     L = float(np.linalg.norm(p1 - p0))
@@ -594,18 +510,39 @@ def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool =
     detail = _detail(scale, opts.get("detail", "auto"))
     reno = opts.get("renovation", "all")
     cuts, items, prims = [], [], []
-    for eid, s in solids(h).items():
-        e = h["elements"][eid]
-        if not shown(e, reno):
+    sh = shapes_of(h)
+    gone = set(opts.get("hide") or [])
+    for eid, e in h["elements"].items():
+        if e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
+            continue
+        b = sh.box(e)
+        if b is None:
+            continue
+        flat = [(x - p0[0], y - p0[1]) for x in (b[0], b[3]) for y in (b[1], b[4])]
+        along, across = [q[0] * u[0] + q[1] * u[1] for q in flat], [q[0] * u[1] - q[1] * u[0] for q in flat]
+        if min(along) > L + 1.0 or max(along) < -1.0 or min(across) > 0.0 or max(across) < -float(depth):
+            continue
+        s = sh.solid(e)
+        layer = "A-DEMO" if e.get("status") == "demolish" and reno == "all" else "A-BEYOND"
+        if isinstance(s, tuple):
+            v = np.asarray(s[1], float) @ F[:, :3].T + F[:, 3]
+            if v[:, 2].max() <= 0.0:
+                it = hlr.item(v, s[2], eid, layer)
+                items += [it] if it else []
             continue
         t = s.transform(F)
         bb = t.bounding_box()
         if bb[0] > L + 1.0 or bb[3] < -1.0:
             continue
-        layer = "A-DEMO" if e.get("status") == "demolish" and reno == "all" else "A-BEYOND"
         if cut and bb[2] < 0.0 < bb[5] and e["kind"] not in M.HOSTED:
             polys = _polys(t.slice(0.0))
-            prims += _cut_prims(e, polys, "coarse" if detail != "fine" else "medium") if layer != "A-DEMO" else [{"k": "pg", "L": "A-DEMO", "e": eid, "pts": r} for r in polys]
+            rows = _section_layers(h, sh, e, F, polys) if detail == "fine" and layer != "A-DEMO" else []
+            if layer == "A-DEMO":
+                prims += [{"k": "pg", "L": "A-DEMO", "e": eid, "pts": r} for r in polys]
+            elif rows:
+                prims += rows + [{"k": "pg", "L": "A-CUT", "e": eid, "pts": r} for r in polys]
+            else:
+                prims += _cut_prims(e, polys, "coarse" if detail != "fine" else "medium")
             cuts += polys
         part = t.trim_by_plane([0.0, 0.0, -1.0], 0.0).trim_by_plane([0.0, 0.0, 1.0], -float(depth))
         it = _view_item(part, eid, layer)
@@ -639,11 +576,13 @@ def axon(h: dict, scale: float, opts: dict) -> list:
     F = np.array([[*x, 0.0], [*y, 0.0], [*z, 0.0]], float)
     reno = opts.get("renovation", "all")
     items = []
-    for eid, s in solids(h).items():
-        e = h["elements"][eid]
-        if not shown(e, reno):
+    sh = shapes_of(h)
+    gone = set(opts.get("hide") or [])
+    for eid, e in h["elements"].items():
+        if e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
             continue
-        it = _view_item(s.transform(F), eid, "A-BEYOND")
+        s = sh.solid(e)
+        it = hlr.item(np.asarray(s[1], float) @ F[:, :3].T, s[2], eid, "A-BEYOND") if isinstance(s, tuple) else _view_item(s.transform(F), eid, "A-BEYOND")
         if it:
             items.append(it)
     if not items:

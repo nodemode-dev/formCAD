@@ -2,14 +2,15 @@ import numpy as np
 
 from app.building import geometry as G
 from app.building import model as M
+from app.building import shapes, solids, walls
 
-MAPPING_DEFAULT = {"classes": {}, "predefined": {"wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
+MAPPING_DEFAULT = {"classes": {}, "predefined": {"ceiling": "CEILING", "wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
 
 
 def _mesh(s) -> dict:
     if isinstance(s, tuple):
         return {"verts": np.asarray(s[1]).tolist(), "tris": np.asarray(s[2]).tolist()}
-    m = s.to_mesh()
+    m = s.to_mesh64()
     return {"verts": np.asarray(m.vert_properties, np.float64)[:, :3].round(4).tolist(), "tris": np.asarray(m.tri_verts, np.int64).tolist()}
 
 
@@ -33,37 +34,33 @@ def set_mapping(h: dict, name: str, raw: dict) -> dict:
 
 
 def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map_name: str = "", key: str = "") -> dict:
-    hosted = {}
-    for e in h["elements"].values():
-        if e["kind"] in M.HOSTED and M.visible(h, e):
-            hosted.setdefault(e["host"], []).append(e)
-    ext = G._ends(h)
-    from app.building import steel
-
-    drilled = steel.holes(h) if any(c["kind"] == "connection" for c in h["elements"].values()) else {}
+    sh = solids.Shapes(h)
+    drilled = sh.drilled
     elements = []
     bolts_out: list = []
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if not M.visible(h, e) or e["kind"] == "mass":
+        if not M.visible(h, e) or e["kind"] in ("mass", "opening"):
             continue
         z = M.base_z(h, e)
         rec = {"id": e["id"], "kind": e["kind"], "class": G.IFC[e["kind"]] if e["kind"] not in ("object", "freeform") else e.get("ifc_class") or G.IFC[e["kind"]],
                "name": e["name"], "storey": e["storey"], "status": e.get("status"), "external": e.get("external", False), "psets": e.get("psets") or {},
                "classification": e.get("classification"), "material": e.get("material"), "layers": e.get("layers") or [], "colour": list(G.colour(e, "material")) + [1.0]}
-        if e["kind"] == "wall" and abs(e.get("bulge", 0.0)) < 1e-9:
-            a, b = np.asarray(e["start"], float), np.asarray(e["end"], float)
-            d = (b - a) / np.linalg.norm(b - a)
-            x0, x1 = ext.get(e["id"], (0.0, 0.0))
-            rec["geometry"] = {"type": "wall", "start": (a - d * x0).tolist(), "end": (b + d * x1).tolist(), "thickness": e["thickness"], "height": M.top_z(h, e, e["height"]) - z, "z": z}
+        if e.get("type") and e["kind"] in M.TYPED:
+            rec["type_id"] = e["type"]
+        if e["kind"] == "wall":
+            rings = sh.joins[e["id"]]["rings"]
+            rec["axis"] = [[round(p[0], 4), round(p[1], 4)] for p in walls.axis(e)]
+            rec["bulge"] = float(e.get("bulge") or 0.0)
+            if sh.plain_wall(e) and len(rings) == 1:
+                rec["geometry"] = {"type": "extrude", "outline": [[p[0], p[1]] for p in rings[0]], "z": z, "depth": M.top_z(h, e, e["height"]) - z}
+            else:
+                rec["geometry"] = {"type": "mesh", **_mesh(sh.wall_body(e))}
         elif e["kind"] == "slab":
             rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z - e["thickness"], "depth": e["thickness"]}
-        elif e["kind"] == "space":
+        elif e["kind"] == "ceiling":
+            rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z + e["height"], "depth": e["thickness"]}
+        elif e["kind"] == "space" and not e.get("holes"):
             rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z, "depth": e["height"]}
-            rec["number"] = e.get("number")
-            from app.building import rooms
-
-            q = rooms.measure(h, e)
-            rec["psets"] = {**rec["psets"], "FormCAD_Space": {"NetFloorArea_m2": q["area_m2"], "Volume_m3": q["volume_m3"]}}
         elif e["kind"] == "rebar":
             from app.building import rebar as RB
 
@@ -83,9 +80,23 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
         elif e["kind"] == "column" and abs(e.get("rotation", 0.0)) < 360 and not drilled.get(e["id"]):
             rec["geometry"] = {"type": "profile", "profile": e["profile"], "at": e["at"], "z": z, "depth": M.top_z(h, e, e["height"]) - z, "rotation": e.get("rotation", 0.0)}
         else:
-            rec["geometry"] = {"type": "mesh", **_mesh(G.element_solid(h, e, ext, hosted))}
+            body = sh.solid(e)
+            if not isinstance(body, tuple) and body.is_empty():
+                continue
+            rec["geometry"] = {"type": "mesh", **_mesh(body)}
+        if e["kind"] == "space":
+            from app.building import rooms
+
+            rec["number"] = e.get("number")
+            q = rooms.measure(h, e)
+            rec["psets"] = {**rec["psets"], "FormCAD_Space": {"NetFloorArea_m2": q["area_m2"], "Volume_m3": q["volume_m3"]}}
+            f = e.get("finishes") or {}
+            if f:
+                rec["psets"]["Pset_SpaceCoveringRequirements"] = {{"floor": "FloorCovering", "base": "SkirtingBoard", "wall": "WallCovering", "ceiling": "CeilingCovering"}[k]: v for k, v in f.items()}
         if e["kind"] == "wall":
-            rec["voids"] = [{"id": o["id"], **_mesh(G._opening(h, e, o, 1.0))} for o in hosted.get(e["id"], [])]
+            rec["voids"] = [{"id": o["id"], **_mesh(shapes.opening(h, e, o, 1.0))} for o in sh.hosted.get(e["id"], [])]
+        elif e["kind"] in ("slab", "ceiling"):
+            rec["voids"] = _voids(h, sh, e, rec["geometry"])
         if e["kind"] in M.HOSTED:
             rec["fills"] = e["id"]
         elements.append(rec)
@@ -93,4 +104,31 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]
     proj = dict(h.get("project") or {})
     proj["key"] = key or proj.get("key") or "formcad"
-    return {"out": out, "schema": schema, "mvd": mvd, "mapping": mapping(h, map_name), "project": proj, "storeys": storeys, "elements": elements}
+    here = {e["id"] for e in elements}
+    zones = [{**z, "spaces": [s for s in z.get("spaces") or [] if s in here]} for z in (h.get("zones") or {}).values()]
+    return {"out": out, "schema": schema, "mvd": mvd, "mapping": mapping(h, map_name), "project": proj, "storeys": storeys, "elements": elements, "types": _types(h), "zones": zones, "grids": _grids(h)}
+
+
+def _voids(h: dict, sh: solids.Shapes, e: dict, g: dict) -> list:
+    out = []
+    lo, hi = g["z"], g["z"] + g["depth"]
+    for o in sh.hosted.get(e["id"], []):
+        if o["kind"] == "opening":
+            out.append({"id": o["id"], **_mesh(shapes.prism(o["outline"], lo - 1.0, hi + 1.0))})
+    for o in sh.shafts:
+        z0, z1 = M.base_z(h, o) + 1.0, M.top_z(h, o, o["height"]) + 1.0
+        cut = shapes.prism(o["outline"], lo - 1.0, hi + 1.0)
+        if z0 < (lo + hi) / 2.0 < z1 and not (cut ^ shapes.prism(e["outline"], lo, hi)).is_empty():
+            out.append({"id": "%s:%s" % (o["id"], e["id"]), **_mesh(cut)})
+    return out
+
+
+def _types(h: dict) -> list:
+    used = {e.get("type") for e in h["elements"].values()}
+    return [{**t, "class": G.IFC[t["kind"]], "colour": list(G.KIND_COLOUR[t["kind"]])} for t in (h.get("types") or {}).values() if t["id"] in used]
+
+
+def _grids(h: dict) -> list:
+    from app.building import authoring
+
+    return [{"id": g["id"], "name": g["name"], "points": [[float(p[0]), float(p[1])] for p in authoring.geom(g)], "side": "U" if g["axis"] == "x" else "V" if g["axis"] == "y" else "W"} for g in h["grids"]]

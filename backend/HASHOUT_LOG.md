@@ -111,6 +111,21 @@ A cut whose depth ends within two millionths of a parallel face of the body ends
 `doc.inside` is the group being edited; it is not saved and not shared.
 
 **Menu commands.** `graphedit.py` and `startfiles.py` hold commands the menus named and nobody had written. `SAVEASVERSION` is the version for DXF and DWG files saved without choosing one.
+## Element types, clean joins, any roof, and shapes that are built once · v0.79.0 (app/building/types.py, kinds.py, walls.py, skeleton.py, shapes.py, solids.py, placing.py, zones.py, hlr.py, geometry.py, model.py, rooms.py, drawings.py, export.py, service.py, app/routers/buildingtypes.py, building.py)
+
+**Types.** An element stores the values of its type as well as its id, so everything that reads `thickness` or `width` works as before and old files need nothing. Changing a type renews its elements in one step; if one of them cannot take the value the whole change is refused. A value changed on one element is kept in `own` and stops following; every other value still follows. Connections have a `type` field of their own meaning, so only `M.TYPED` kinds look types up.
+
+**Joins.** `walls.network` gives each wall its outline and one outline per layer. Walls that meet with their ends share a mitre; with three or more ends each wall gets its sector up to the common node. At a T each layer runs on until it meets a layer of equal or higher rank (structure, substrate, insulation, membrane, finish), and lower layers it passes are cut. Where walls cross, rank, then priority, then thickness decide. The outlines are a partition: their areas add up to the area of the union, so volumes no longer count a corner twice. Results are cached per wall by its own data and that of its neighbours.
+
+**Roofs.** `skeleton.py` moves the edges inward by events (edge and split), each at its own speed, so edges may have their own slopes; speed 0 is a gable. The faces must add up to the outline or the older way of convex parts is used. Compared with the closed formulas for square, rectangle and gable, and run on 400 random outlines without a failure.
+
+**Shapes.** `solids.Shapes` builds an element once and keeps it under a key made of everything its shape depends on (its fields, its join, what it hosts, what it stands on). An edit rebuilds only what changed. The key is `marshal` version 2, which is the same for equal data; headers are copied with pickle, about ten times faster than `deepcopy`.
+
+**Rooms.** A room is a hole in the union of the wall outlines, closed over gaps up to 4 mm, so areas are net to the real wall faces. Rooms made from walls keep a point inside (`follow`); `M.save` looks at the storeys whose walls changed and gives those rooms their new outline. A room whose walls no longer close keeps its last outline and is marked `loose`.
+
+**Hidden lines.** `hlr.py` tests edges against the triangles of the same element and of every element whose depth range overlaps; elements wholly in front hide by their outline, which is much cheaper.
+
+A hatch of concrete at 1:50 was 234,000 strokes and took five of the six seconds of a plan; its scale is now 0.3.
 
 ## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)
 

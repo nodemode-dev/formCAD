@@ -1,17 +1,19 @@
 import copy
 import math
+import pickle
 
 SCHEMA = 1
 HEADER = "BUILDING"
 MAX_ELEMENTS = 20000
 MAX_STOREYS = 120
 MAX_POINTS = 2000
-KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar")
+KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar", "ceiling", "opening", "dormer")
 STATUS = ("new", "existing", "demolish", "temporary")
-ROOFS = ("flat", "single", "hip")
+ROOFS = ("flat", "single", "hip", "gable")
 PROFILES = ("rect", "circle", "i", "channel", "angle", "tee")
-STAIRS = ("straight", "l", "u", "spiral")
+STAIRS = ("straight", "l", "u", "spiral", "winder", "uwinder")
 HOSTED = ("door", "window")
+TYPED = ("wall", "slab", "roof", "ceiling", "door", "window", "column", "beam", "stair", "railing", "curtain")
 KEPT = ("expr", "history", "seq", "grid", "fab")
 LIMIT = 1.0e7
 
@@ -22,7 +24,7 @@ class BuildingError(ValueError):
 
 def blank() -> dict:
     return {"schema": SCHEMA, "next": 1, "storeys": [{"id": "L0", "name": "Level 0", "elevation": 0.0, "height": 3000.0}], "nstorey": 1,
-            "grids": [], "elements": {}, "options": {"sets": {}, "active": {}}, "objects": {}, "mappings": {}, "project": {"name": "", "site": "Site", "building": "Building"}}
+            "grids": [], "elements": {}, "options": {"sets": {}, "active": {}}, "objects": {}, "mappings": {}, "types": {}, "zones": {}, "project": {"name": "", "site": "Site", "building": "Building"}}
 
 
 def header(d) -> dict:
@@ -30,13 +32,24 @@ def header(d) -> dict:
     base = blank()
     base["next"] += d.id_base or 0
     if isinstance(raw, dict):
-        for k, v in copy.deepcopy(raw).items():
+        for k, v in clone(raw).items():
             base[k] = v
     return base
 
 
+def clone(v):
+    try:
+        return pickle.loads(pickle.dumps(v, pickle.HIGHEST_PROTOCOL))
+    except Exception:
+        return copy.deepcopy(v)
+
+
 def save(d, h: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(h))
+    from app.building import rooms
+
+    before = d.header.get(HEADER)
+    rooms.follow(before if isinstance(before, dict) else {}, h)
+    d.set_header(HEADER, clone(h))
 
 
 def ensure(d) -> dict:
@@ -182,6 +195,12 @@ def _common(h: dict, raw: dict, out: dict) -> dict:
         if out["option"]["name"] not in names:
             names.append(out["option"]["name"])
         h["options"]["active"].setdefault(out["option"]["set"], names[0])
+    if raw.get("type") and out["kind"] in TYPED:
+        out["type"] = str(raw["type"])
+        if raw.get("own"):
+            out["own"] = [str(k) for k in raw["own"]]
+    if raw.get("keynote"):
+        out["keynote"] = str(raw["keynote"])[:40]
     out["offset"] = num(raw.get("offset", 0.0), "offset")
     top = raw.get("top")
     if top:
@@ -217,19 +236,25 @@ def normalise(h: dict, raw: dict) -> dict:
     kind = str(raw.get("kind") or "")
     if kind not in KINDS:
         raise BuildingError("An element kind is one of %s." % ", ".join(KINDS))
+    if raw.get("type") and kind in TYPED:
+        from app.building import types
+
+        raw = types.fill(h, raw)
     e = _common(h, raw, {"kind": kind})
     if kind == "wall":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
         if math.dist(e["start"], e["end"]) < 1.0:
             raise BuildingError("A wall is at least 1 mm long.")
         e["bulge"] = num(raw.get("bulge", 0.0), "bulge", -1.0, 1.0)
-        layers = raw.get("layers") or []
-        e["layers"] = [{"material": str(l.get("material") or "Material")[:60], "thickness": num(l.get("thickness"), "layer thickness", 1, 2000), "core": bool(l.get("core", False))} for l in layers][:12]
+        from app.building import kinds, types
+
+        e["layers"] = types.layers(raw.get("layers"))
         e["thickness"] = sum(l["thickness"] for l in e["layers"]) if e["layers"] else num(raw.get("thickness", 200), "thickness", 1, 5000)
         e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 1, 1e5)
         e["external"] = bool(raw.get("external", False))
         e["material"] = str(raw.get("material") or (e["layers"][0]["material"] if e["layers"] else "Concrete"))[:60]
         e["priority"] = int(num(raw.get("priority", 50), "priority", 0, 100))
+        kinds.wall_more(h, raw, e)
     elif kind in ("slab", "mass", "space"):
         e["outline"] = poly(raw.get("outline"), "outline")
         e["thickness"] = num(raw.get("thickness", 200 if kind == "slab" else 0), "thickness", 0, 1e5)
@@ -242,17 +267,24 @@ def normalise(h: dict, raw: dict) -> dict:
             e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 1, 1e5)
             if not e["name"]:
                 raise BuildingError("A space needs a name.")
+            from app.building import kinds
+
+            kinds.space_more(h, raw, e)
         if kind == "slab":
-            e["material"] = str(raw.get("material") or "Concrete")[:60]
+            from app.building import kinds
+
+            kinds.layered(h, raw, e, 200.0, "Concrete")
     elif kind == "roof":
         e["outline"] = poly(raw.get("outline"), "outline")
         e["roof"] = str(raw.get("roof") or "flat")
         if e["roof"] not in ROOFS:
-            raise BuildingError("A roof is flat, single or hip.")
+            raise BuildingError("A roof is flat, single, hip or gable.")
         e["slope"] = num(raw.get("slope", 30 if e["roof"] != "flat" else 0), "slope", 0, 75)
         e["edge"] = int(num(raw.get("edge", 0), "edge", 0, len(e["outline"]) - 1))
-        e["thickness"] = num(raw.get("thickness", 250), "thickness", 1, 5000)
-        e["material"] = str(raw.get("material") or "Roof covering")[:60]
+        from app.building import kinds
+
+        kinds.layered(h, raw, e, 250.0, "Roof covering")
+        kinds.roof_more(h, raw, e)
     elif kind == "column":
         e["at"] = pt(raw.get("at"), "at")
         e["profile"] = _profile(raw.get("profile"))
@@ -282,12 +314,17 @@ def normalise(h: dict, raw: dict) -> dict:
         e["going"] = num(raw.get("going", 250), "going", 100, 1000)
         e["shape"] = str(raw.get("shape") or "straight")
         if e["shape"] not in STAIRS:
-            raise BuildingError("A stair is straight, l, u or spiral.")
+            raise BuildingError("A stair is straight, l, u, winder, uwinder or spiral.")
         e["turn"] = "right" if raw.get("turn") == "right" else "left"
+        from app.building import kinds
+
+        kinds.stair_more(h, raw, e)
         if e["shape"] == "spiral":
             e["radius"] = num(raw.get("radius", 150), "centre radius", 0, 5000)
     elif kind == "railing":
-        e["path"] = poly(raw.get("path"), "path", closed=False)
+        from app.building import kinds
+
+        kinds.railing_more(h, raw, e)
         e["height"] = num(raw.get("height", 1000), "height", 100, 3000)
     elif kind == "curtain":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
@@ -301,12 +338,32 @@ def normalise(h: dict, raw: dict) -> dict:
             raise BuildingError("A %s sits in a wall; give host, the wall's id." % kind)
         e["host"] = host["id"]
         e["storey"] = host["storey"]
-        length = math.dist(host["start"], host["end"])
-        e["width"] = num(raw.get("width", 900 if kind == "door" else 1200), "width", 100, length)
-        e["height"] = num(raw.get("height", 2100 if kind == "door" else 1200), "height", 100, host["height"])
-        e["sill"] = 0.0 if kind == "door" else num(raw.get("sill", 900), "sill", 0, host["height"] - e["height"])
-        e["at"] = min(max(num(raw.get("at", length / 2), "at", 0.0, length), e["width"] / 2), length - e["width"] / 2)
+        from app.building import kinds
+
+        if kind == "door":
+            kinds.in_wall(h, {**raw, "sill": 0.0}, e, host, 900.0, 2100.0, 0.0)
+        else:
+            kinds.in_wall(h, raw, e, host, 1200.0, 1200.0, 900.0)
         e["swing"] = str(raw.get("swing") or "left") if kind == "door" else ""
+        if raw.get("side") == "right" and kind == "door":
+            e["side"] = "right"
+        for k, lo, hi in (("frame", 5, 1000), ("leaves", 1, 2), ("cols", 1, 50), ("rows", 1, 50)):
+            if raw.get(k) and (k, raw[k]) not in (("frame", 50.0), ("leaves", 1), ("cols", 1), ("rows", 1)):
+                e[k] = num(raw[k], k, lo, hi) if k == "frame" else int(num(raw[k], k, lo, hi))
+        if raw.get("material"):
+            e["material"] = str(raw["material"])[:60]
+    elif kind == "ceiling":
+        from app.building import kinds
+
+        kinds.ceiling(h, raw, e)
+    elif kind == "opening":
+        from app.building import kinds
+
+        kinds.opening(h, raw, e)
+    elif kind == "dormer":
+        from app.building import kinds
+
+        kinds.dormer(h, raw, e)
     elif kind == "connection":
         from app.building import steel
 
@@ -351,7 +408,8 @@ def starter_names() -> tuple:
     return tuple(objects.STARTER)
 
 
-PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F", "connection": "CN", "rebar": "RB"}
+PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F", "connection": "CN", "rebar": "RB",
+          "ceiling": "CE", "opening": "OP", "dormer": "DM"}
 
 
 def add(h: dict, raw: dict) -> dict:
@@ -373,18 +431,40 @@ def get(h: dict, eid: str) -> dict:
     return e
 
 
-def edit(h: dict, eid: str, values: dict) -> dict:
+def renew(h: dict, eid: str, raw: dict) -> dict:
+    e = normalise(h, raw)
+    e["id"] = eid
+    e["name"] = e["name"] or raw.get("name") or h["elements"][eid]["name"]
+    for k in KEPT:
+        if raw.get(k):
+            e[k] = raw[k]
+    h["elements"][eid] = e
+    return e
+
+
+def renew_children(h: dict, ids) -> list:
+    lost = []
+    for child in [c for c in h["elements"].values() if c.get("host") in ids]:
+        try:
+            renew(h, child["id"], child)
+        except BuildingError:
+            lost.append(child["id"])
+    return lost
+
+
+def edit(h: dict, eid: str, values: dict, back: bool = False) -> dict:
+    from app.building import types
+
     old = get(h, eid)
-    merged = {**copy.deepcopy(old), **(values or {})}
+    values = values or {}
+    merged = {**clone(old), **values}
     if merged["kind"] in HOSTED and "at" not in values:
         merged.setdefault("at", old["at"])
-    e = normalise(h, merged)
-    e["id"] = eid
-    e["name"] = e["name"] or old["name"]
-    for k in KEPT:
-        if merged.get(k):
-            e[k] = merged[k]
-    h["elements"][eid] = e
+    if "thickness" in values and "layers" not in values and old.get("layers"):
+        merged["layers"] = types.thicken(old["layers"], num(values["thickness"], "thickness", 1, 1e5))
+    if merged.get("type") and merged["kind"] in TYPED and not back and merged["type"] == old.get("type"):
+        merged["own"] = types.drift(h, merged)
+    e = renew(h, eid, merged)
     for child in list(h["elements"].values()):
         if child.get("host") == eid:
             try:
@@ -395,16 +475,23 @@ def edit(h: dict, eid: str, values: dict) -> dict:
 
 
 def remove(h: dict, ids) -> list:
-    gone = []
-    for eid in list(ids):
-        if eid in h["elements"]:
-            gone.append(eid)
-            del h["elements"][eid]
-            for child in [c["id"] for c in h["elements"].values() if c.get("host") == eid]:
-                gone.append(child)
-                del h["elements"][child]
+    want = {i for i in ids if i in h["elements"]}
+    gone = [i for i in dict.fromkeys(ids) if i in want]
+    grown = want
+    while grown:
+        grown = {c["id"] for c in h["elements"].values() if c.get("host") in want and c["id"] not in want}
+        want |= grown
+        gone += sorted(grown)
     if not gone:
         raise KeyError("None of those elements exists.")
+    for eid in gone:
+        del h["elements"][eid]
+    for e in h["elements"].values():
+        a = e.get("attach")
+        if a and (a.get("top") in want or a.get("base") in want):
+            e["attach"] = {k: v for k, v in a.items() if v not in want}
+            if not e["attach"]:
+                del e["attach"]
     return gone
 
 

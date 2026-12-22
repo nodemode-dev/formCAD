@@ -1,130 +1,124 @@
 import math
 
-import numpy as np
 import pyclipper
 
-from app.building import geometry as G
 from app.building import model as M
+from app.building import walls
 
 SCALE = 1000.0
-TOL = 1.0
+GAP = 2.0
 
 
-def _segments(walls: list) -> list:
-    segs = []
-    for w in walls:
-        pts = G.axis_points(w)
-        for a, b in zip(pts, pts[1:]):
-            segs.append((np.asarray(a, float), np.asarray(b, float), w))
-    return segs
+def _grow(paths: list, d: float) -> list:
+    co = pyclipper.PyclipperOffset(10.0)
+    co.AddPaths(paths, pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
+    return co.Execute(d * SCALE)
 
 
-def _split(segs: list) -> list:
-    cuts = [[0.0, 1.0] for _ in segs]
-    for i, (a, b, _w) in enumerate(segs):
-        for j, (c, d, _o) in enumerate(segs):
-            if i == j:
-                continue
-            r, s = b - a, d - c
-            den = r[0] * s[1] - r[1] * s[0]
-            if abs(den) < 1e-9:
-                for p in (c, d):
-                    L2 = float(r @ r)
-                    u = float((p - a) @ r) / L2
-                    if 0 < u < 1 and np.linalg.norm(a + u * r - p) < TOL:
-                        cuts[i].append(u)
-                continue
-            q = c - a
-            u = (q[0] * s[1] - q[1] * s[0]) / den
-            v = (q[0] * r[1] - q[1] * r[0]) / den
-            if -1e-9 <= u <= 1 + 1e-9 and -1e-9 <= v <= 1 + 1e-9:
-                cuts[i].append(min(max(u, 0.0), 1.0))
-    out = []
-    for (a, b, w), us in zip(segs, cuts):
-        us = sorted(set(round(u, 9) for u in us))
-        for u0, u1 in zip(us, us[1:]):
-            if (u1 - u0) * np.linalg.norm(b - a) > TOL:
-                out.append((a + (b - a) * u0, a + (b - a) * u1, w))
-    return out
-
-
-def _key(p) -> tuple:
-    return (round(float(p[0]) / TOL), round(float(p[1]) / TOL))
-
-
-def faces(walls: list) -> list:
-    edges = _split(_segments(walls))
-    nodes, adj = {}, {}
-    for a, b, w in edges:
-        ka, kb = _key(a), _key(b)
-        if ka == kb:
-            continue
-        nodes[ka], nodes[kb] = a, b
-        adj.setdefault(ka, {})[kb] = w
-        adj.setdefault(kb, {})[ka] = w
-    order = {}
-    for k, nb in adj.items():
-        p = nodes[k]
-        order[k] = sorted(nb, key=lambda q: math.atan2(nodes[q][1] - p[1], nodes[q][0] - p[0]))
-    used = set()
-    rings = []
-    for u in adj:
-        for v in adj[u]:
-            if (u, v) in used:
-                continue
-            ring, walls_on = [], []
-            a, b = u, v
-            for _ in range(10000):
-                used.add((a, b))
-                ring.append(nodes[a])
-                walls_on.append(adj[a][b])
-                lst = order[b]
-                i = lst.index(a)
-                c = lst[(i - 1) % len(lst)]
-                a, b = b, c
-                if (a, b) == (u, v):
-                    break
-            else:
-                continue
-            pts = [[float(p[0]), float(p[1])] for p in ring]
-            if len(pts) >= 3 and M.area(pts) > 1e4:
-                rings.append((pts, walls_on))
+def _bounds(h: dict, storey: str) -> tuple:
+    found = [w for w in h["elements"].values() if w["storey"] == storey and w["kind"] in ("wall", "curtain") and M.visible(h, w)]
+    plain = [w for w in found if w["kind"] == "wall"]
+    rings = [r for j in walls.network(plain).values() for r in j["rings"]]
+    for c in found:
+        if c["kind"] == "curtain":
+            L = math.dist(c["start"], c["end"])
+            u = ((c["end"][0] - c["start"][0]) / L, (c["end"][1] - c["start"][1]) / L)
+            a, b, n = c["start"], c["end"], (-u[1] * 75.0, u[0] * 75.0)
+            far = 100.0
+            a, b = (a[0] - u[0] * far, a[1] - u[1] * far), (b[0] + u[0] * far, b[1] + u[1] * far)
+            rings.append([(a[0] - n[0], a[1] - n[1]), (b[0] - n[0], b[1] - n[1]), (b[0] + n[0], b[1] + n[1]), (a[0] + n[0], a[1] + n[1])])
     return rings
 
 
-def _inset(pts: list, d: float) -> list:
-    co = pyclipper.PyclipperOffset()
-    co.AddPath([(int(p[0] * SCALE), int(p[1] * SCALE)) for p in pts], pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
-    res = co.Execute(-d * SCALE)
-    if not res:
-        return []
-    best = max(res, key=lambda r: abs(pyclipper.Area(r)))
-    return [[x / SCALE, y / SCALE] for x, y in best]
-
-
 def detect(h: dict, storey: str) -> list:
-    walls = [w for w in h["elements"].values() if w["kind"] == "wall" and w["storey"] == storey and M.visible(h, w)]
+    rings = _bounds(h, storey)
+    if not rings:
+        return []
+    paths = [[(int(round(p[0] * SCALE)), int(round(p[1] * SCALE))) for p in r] for r in rings]
     out = []
-    for pts, on in faces(walls):
-        half = sum(w["thickness"] for w in on) / (2.0 * len(on))
-        inner = _inset(pts, half)
-        if len(inner) >= 3 and abs(M.area(inner)) > 1e4:
-            out.append({"outline": inner, "centreline_area": abs(M.area(pts))})
+    closed = _grow(walls.union(paths), GAP)
+    islands = [p for p in closed if pyclipper.Area(p) > 0]
+    for p in closed:
+        if pyclipper.Area(p) >= 0:
+            continue
+        inner = [q for q in islands if q is not p and pyclipper.PointInPolygon(q[0], p) == 1]
+        around = max(_grow([p[::-1]], GAP) or [[]], key=lambda r: abs(pyclipper.Area(r)) if r else 0.0)
+        ring = [[x / SCALE, y / SCALE] for x, y in pyclipper.CleanPolygon(around, 1.0 * SCALE)] if around else []
+        if len(ring) < 3 or abs(M.area(ring)) < 1e4:
+            continue
+        rec = {"outline": ring}
+        holes = [[[x / SCALE, y / SCALE] for x, y in q] for q in inner if not any(q2 is not q and pyclipper.PointInPolygon(q[0], q2) == 1 for q2 in inner)]
+        if holes:
+            rec["holes"] = holes
+        out.append(rec)
     return out
 
 
-def make_spaces(h: dict, storey: str, prefix: str = "") -> list:
+def seed(ring: list) -> list:
+    cx, cy = (sum(p[i] for p in ring) / len(ring) for i in (0, 1))
+    if _inside((cx, cy), ring):
+        return [cx, cy]
+    ys = sorted({p[1] for p in ring})
+    best = None
+    for a, b in zip(ys, ys[1:]):
+        y = (a + b) / 2.0
+        xs = sorted(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) for p, q in zip(ring, ring[1:] + ring[:1]) if (p[1] > y) != (q[1] > y))
+        for x0, x1 in zip(xs[::2], xs[1::2]):
+            score = min(x1 - x0, b - a)
+            if best is None or score > best[0]:
+                best = (score, [(x0 + x1) / 2.0, y])
+    return best[1] if best else [cx, cy]
+
+
+def _line(h: dict, storey: str) -> bytes:
+    from app.building import solids
+
+    keys = ("start", "end", "bulge", "thickness", "layers", "priority", "unjoined", "option")
+    return solids.pack([(e["id"], [e.get(k) for k in keys]) for e in (h.get("elements") or {}).values() if e.get("storey") == storey and e["kind"] in ("wall", "curtain")] + [h.get("options", {}).get("active")])
+
+
+def follow(old: dict, h: dict) -> list:
+    storeys = {e["storey"] for e in h["elements"].values() if e["kind"] == "space" and e.get("follow")}
+    moved = []
+    for s in storeys:
+        if old and _line(old, s) == _line(h, s):
+            continue
+        found = detect(h, s)
+        for e in [x for x in h["elements"].values() if x["kind"] == "space" and x["storey"] == s and x.get("follow")]:
+            hit = next((r for r in found if _inside(e["follow"], r["outline"]) and not any(_inside(e["follow"], q) for q in r.get("holes") or [])), None)
+            if hit is None:
+                e["loose"] = True
+                continue
+            e.pop("loose", None)
+            e.pop("holes", None)
+            if hit.get("holes"):
+                e["holes"] = hit["holes"]
+            if hit["outline"] != e["outline"]:
+                e["outline"] = hit["outline"]
+                e["follow"] = seed(hit["outline"])
+                moved.append(e["id"])
+    return moved
+
+
+def make_spaces(h: dict, storey: str, prefix: str = "", at=None, name: str = "") -> list:
     st = M.storey(h, storey)
     existing = [e for e in h["elements"].values() if e["kind"] == "space" and e["storey"] == storey]
     made = []
-    n = len(existing)
+    taken = {e.get("number") for e in existing}
+    n = 0
     for r in detect(h, storey):
-        c = np.mean(np.asarray(r["outline"]), axis=0)
+        c = seed(r["outline"])
+        if at is not None and not _inside(at, r["outline"]):
+            continue
         if any(_inside(c, e["outline"]) for e in existing):
             continue
         n += 1
+        while "%s%02d" % (prefix or st["name"].split()[-1][:3], n) in taken:
+            n += 1
         number = "%s%02d" % (prefix or st["name"].split()[-1][:3], n)
-        made.append(M.add(h, {"kind": "space", "storey": storey, "outline": r["outline"], "name": "Room %s" % number, "number": number}))
+        made.append(M.add(h, {"kind": "space", "storey": storey, "outline": r["outline"], "holes": r.get("holes"), "name": name or "Room %s" % number, "number": number, "follow": c}))
+    if at is not None and not made:
+        raise M.BuildingError("No room is enclosed there, or it is placed already.")
     return made
 
 
@@ -139,6 +133,6 @@ def _inside(p, ring) -> bool:
 
 
 def measure(h: dict, e: dict) -> dict:
-    a = abs(M.area(e["outline"]))
+    a = abs(M.area(e["outline"])) - sum(abs(M.area(q)) for q in e.get("holes") or [])
     per = sum(math.dist(e["outline"][i], e["outline"][(i + 1) % len(e["outline"])]) for i in range(len(e["outline"])))
     return {"area_m2": round(a / 1e6, 3), "perimeter_m": round(per / 1000, 3), "volume_m3": round(a * e["height"] / 1e9, 3)}
