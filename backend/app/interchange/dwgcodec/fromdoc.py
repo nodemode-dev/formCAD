@@ -2817,9 +2817,9 @@ class Builder:
         r["def_point1"] = _p3(c.get(1010, (0, 0, 0)))
         r["def_point2"] = _p3(c.get(1011, (0, 0, 0)))
         nid = int(c.get(170, 4))
-        r["prop_ids"] = [{"v": int(c.get(91, 0))} for _ in range(nid)][:4] + [{"v": 0}] * max(0, 4 - nid)
+        r["code_91"] = [{"v": int(c.get(91, 0))} for _ in range(nid)][:4] + [{"v": 0}] * max(0, 4 - nid)
         r["prop_infos"] = [self.prop_list(c, 171 + k, 92 + k, 301 + k) for k in range(4)]
-        r["parameter_base_location"] = int(c.get(177, 0))
+        r["code_177"] =int(c.get(177, 0))
         c.at("AcDbBlockLinearParameter")
         r.update(label=str(c.get(305, "")), description=str(c.get(306, "")), offset=float(c.get(140, 0.0)))
         c.get(307)
@@ -2836,7 +2836,7 @@ class Builder:
         r["prop_id"] = int(c.get(93, 0))
         r["prop_infos"] = [self.prop_list(c, 170, 91, 301), self.prop_list(c, 171, 92, 302)]
         c.at("AcDbBlockVisibilityParameter")
-        r.update(is_initialized=int(c.get(281, 0)), label=str(c.get(301, "")), description=str(c.get(302, "")), unknown_b=int(c.get(91, 0)))
+        r.update(code_281=int(c.get(281, 0)), label=str(c.get(301, "")), description=str(c.get(302, "")), code_91=int(c.get(91, 0)))
         n = int(c.get(93, 0))
         r["ents"] = [{"h": self.href(c.get(331))} for _ in range(n)]
         states = []

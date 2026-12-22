@@ -1880,13 +1880,13 @@ class _Importer:
     def o_blocklinearparameter(self, r: dict) -> list:
         t = self.block_parameter(r) + [(100, "AcDbBlock2PtParameter"), (1010, r.get("def_point1", (0, 0, 0))), (1011, r.get("def_point2", (0, 0, 0))),
                                        (170, 4)]
-        t += [(91, p.get("v", 0)) for p in (r.get("prop_ids") or [])[:4]]
+        t += [(91, p.get("v", 0)) for p in (r.get("code_91") or [])[:4]]
         for k, info in enumerate((r.get("prop_infos") or [])[:4]):
             conns = info.get("conns") or []
             t.append((171 + k, len(conns)))
             for c in conns:
                 t += [(92 + k, c.get("code", 0)), (301 + k, c.get("name", ""))]
-        t += [(177, r.get("parameter_base_location", 0)), (100, "AcDbBlockLinearParameter"), (305, r.get("label", "")),
+        t += [(177, r.get("code_177", 0)), (100, "AcDbBlockLinearParameter"), (305, r.get("label", "")),
               (306, r.get("description", "")), (140, r.get("offset", 0.0)), (307, ""), (96, r.get("value_flags", 0)), (141, r.get("minimum", 0.0)),
               (142, r.get("maximum", 0.0)), (143, r.get("increment", 0.0)), (175, len(r.get("values") or []))]
         t += [(144, v.get("v", 0.0)) for v in r.get("values") or []]
@@ -1901,8 +1901,8 @@ class _Importer:
             for c in conns:
                 t += [(code, c.get("code", 0)), (name, c.get("name", ""))]
         ents = [self.hx(e.get("h")) for e in r.get("ents") or []]
-        t += [(100, "AcDbBlockVisibilityParameter"), (281, r.get("is_initialized", 0)), (301, r.get("label", "")), (302, r.get("description", "")),
-              (91, r.get("unknown_b", 0)), (93, len(ents))] + [(331, h) for h in ents]
+        t += [(100, "AcDbBlockVisibilityParameter"), (281, r.get("code_281", 0)), (301, r.get("label", "")), (302, r.get("description", "")),
+              (91, r.get("code_91", 0)), (93, len(ents))] + [(331, h) for h in ents]
         states = r.get("states") or []
         t.append((92, len(states)))
         for s in states:
