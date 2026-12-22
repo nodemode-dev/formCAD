@@ -103,8 +103,15 @@ def _lt(name: str, description: str, elements: list, metric: bool) -> dict:
     return {"name": name, "description": description, "elements": els, "pattern_length": total}
 
 
+def _mark(shape: str, scale: float, x: float) -> dict:
+    return {"length": 0.0, "shape": shape, "style": "", "scale": scale, "rotation": 0.0, "absolute": False, "x": x, "y": 0.0}
+
+
+def _word(text: str, scale: float, x: float) -> dict:
+    return {"length": 0.0, "text": text, "style": "Standard", "scale": scale, "rotation": 0.0, "absolute": False, "upright": True, "x": x, "y": -scale / 2.0}
+
+
 def standard_linetypes(metric: bool) -> list:
-    o = {"length": 0.0, "text": "o", "style": "Standard", "scale": 0.1, "rotation": 0.0, "absolute": False, "x": -0.1, "y": -0.05}
     defs = [
         ("BORDER", "Border ____ ____ . ____ ____ .", [0.5, -0.25, 0.5, -0.25, 0.0, -0.25]),
         ("CENTER", "Center ____ _ ____ _ ____ _", [1.25, -0.25, 0.25, -0.25]),
@@ -123,8 +130,15 @@ def standard_linetypes(metric: bool) -> list:
         ("HIDDENX2", "Hidden (2x) ____ ____ ____", [0.5, -0.25]),
         ("PHANTOM", "Phantom ______ __ __ ______", [1.25, -0.25, 0.25, -0.25, 0.25, -0.25]),
         ("PHANTOM2", "Phantom (.5x) ___ _ _ ___", [0.625, -0.125, 0.125, -0.125, 0.125, -0.125]),
-        ("FENCELINE1", "Fenceline circle ----0----0----", [0.25, -0.1, o, -0.1, 1.0]),
-        ("ZIGZAG", "Zig zag /\\/\\/\\/\\/\\", [0.0001, -0.2, {"length": 0.0, "shape": "ZIG", "style": "", "scale": 0.2, "rotation": 0.0, "absolute": False, "x": 0.0, "y": 0.0}, -0.2]),
+        ("FENCELINE1", "Fenceline circle ----0----0----", [0.25, -0.1, _mark("CIRC1", 0.1, -0.1), -0.1, 1.0]),
+        ("ZIGZAG", "Zig zag /\\/\\/\\/\\/\\", [0.0001, -0.2, {"length": 0.0, "shape": "ZIG", "style": "", "scale": 0.2, "rotation": 0.0, "absolute": False, "x": -0.2, "y": 0.0}, -0.6]),
+        ("FENCELINE2", "Fenceline square ----[]-----[]----", [0.25, -0.1, _mark("BOX", 0.1, -0.1), -0.1, 1.0]),
+        ("TRACKS", "Tracks -|-|-|-|-|-|-|-", [0.15, _mark("TRACK1", 0.25, 0.0), 0.15]),
+        ("GAS_LINE", "Gas line ----GAS----GAS----", [1.0, -0.05, _word("GAS", 0.12, 0.0), -0.38]),
+        ("HOT_WATER", "Hot water ----HW----HW----", [1.0, -0.05, _word("HW", 0.12, 0.0), -0.28]),
+        ("COLD_WATER", "Cold water ----CW----CW----", [1.0, -0.05, _word("CW", 0.12, 0.0), -0.28]),
+        ("SEWER", "Sewer ----S----S----", [1.0, -0.05, _word("S", 0.12, 0.0), -0.13]),
+        ("ELECTRIC", "Electric ----E----E----", [1.0, -0.05, _word("E", 0.12, 0.0), -0.13]),
     ]
     out = [
         {"name": "ByBlock", "description": "", "elements": [], "pattern_length": 0.0},

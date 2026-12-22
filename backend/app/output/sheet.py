@@ -64,14 +64,16 @@ def canon_dash(pattern, scale):
             if out and out[-1][0] == on:
                 out.append([not on, 0.0])
             out.append([on, n])
+    joined = 0.0
     if len(out) > 1 and out[0][0] == out[-1][0] and out[0][1] > 0 and out[-1][1] > 0:
-        out[0][1] += out[-1][1]
+        joined = out[-1][1]
+        out[0][1] += joined
         out.pop()
     if not out:
         return None
     if out[0][0] is False:
         out.append(out.pop(0))
-        lead = out[-1][1]
+        lead = out[-1][1] - joined
     else:
         lead = 0.0
     if len(out) % 2:
@@ -80,7 +82,7 @@ def canon_dash(pattern, scale):
     total = sum(arr)
     if total <= 0 or all(not x[0] or x[1] == 0 for x in out[0::2]) and all(x[1] == 0 for x in out):
         return None
-    phase = (total - lead) % total if lead else 0.0
+    phase = (total - lead) % total if lead else joined if out[0][0] else 0.0
     return tuple(arr), phase
 
 

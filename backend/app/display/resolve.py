@@ -43,7 +43,7 @@ def pattern_of(rec):
             out.append(v)
     if not out or all(v < 0 for v in out):
         return None
-    if len(out) == 1 and out[0] > 0:
+    if len(out) == 1 and out[0] > 0 and not any("text" in el or "shape" in el for el in rec["elements"]):
         return None
     return out
 

@@ -13,6 +13,7 @@ from app.interchange import dxfcommon as C
 from app.interchange import dwgkept, dxfobjs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
+from app.text import linepattern
 
 MAX_ARRAY_BLOCK = 20000
 R2000 = 1
@@ -159,6 +160,10 @@ class Writer:
                 self.r.warn('Linetype "%s" was written without its pattern.' % n)
         for rec in d.tables["textstyles"].values():
             self.write_textstyle(rec)
+        for rec in d.tables["linetypes"].values():
+            pat = linepattern.to_tags(rec, doc) if rec["name"] in doc.linetypes else None
+            if pat is not None:
+                doc.linetypes.get(rec["name"]).pattern_tags = pat
         for rec in d.tables["layers"].values():
             self.write_layer(rec)
         for rec in d.tables["dimstyles"].values():

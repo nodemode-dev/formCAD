@@ -99,6 +99,14 @@ SolidWorks was worked out from the 43 sample files alone. Older files are OLE co
 - Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
 - `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
 - XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Words and shapes inside linetypes · v0.74.0 (app/text/linepattern.py, app/display/linesymbols.py, resolve.py, insert.py, state.py, app/output/sheet.py, app/doc/tables.py, dxf_read.py, dxf_write.py, dwgdoc.py)
+
+A pattern keeps its text and shapes as elements of length zero, placed at the end of the element before them, which is where the linetype file and both CAD formats attach them. `linepattern` reads and writes the bracket form of a linetype file, the DXF tags and the DWG record; the DWG writer already took them from the DXF tags. Where two symbols follow each other a dash of -1e-9 carries the second and is dropped again on reading.
+
+The engine places the symbols, not the interface: dashes start at the start of a line in both, so the two agree, and plots get the same prims. A symbol that is drawn never takes the line's dashes (`solid`). More than 2,000 repeats on one object draw no symbols. Upright text (`U=`) turns about its own middle; DXF and DWG have no field for it, so it survives only in formCAD's own files and records. Shapes come from the shape file beside the drawing through the DXF library's reader; five common ones are drawn here when the file is missing.
+
+Found on the way: a plotted dash pattern that begins and ends with a line started in the wrong place, because the joined piece moved the phase and nothing took it back (`canon_dash`).
+
 ## Lines out of a PDF page · v0.74.0 (app/output/pdfvector.py, app/cmd/commands/pdfimport.py, app/cmd/runner.py, app/routers/display.py)
 
 `pdfvector.read` walks a page's objects through PDFium's own functions, forms inside forms too, and gives every path and text in the page as it is shown (rotation and crop box applied, points from the lower left corner). Both the snaps and the import use it, so what is snapped to is what is imported.

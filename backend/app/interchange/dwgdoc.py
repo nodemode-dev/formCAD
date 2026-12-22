@@ -9,6 +9,7 @@ from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
 from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs
+from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
@@ -70,6 +71,11 @@ def _move(doc, e, h: int) -> bool:
     e.dxf.handle = k
     doc.entitydb[k] = e
     return True
+
+
+def _style_handle(doc, o, name) -> str:
+    st = doc.styles.get(name) if name else doc.styles.find_shx(o.fields["font"]) if o is not None and o.name == "STYLE" and o.fields.get("font") else None
+    return st.dxf.handle if st is not None else ""
 
 
 def _move_block(doc, layout, rec) -> None:
@@ -361,6 +367,7 @@ def build(info: dict):
         st = doc.styles.add(name, font=o.fields.get("font") or "txt", dxfattribs={"height": o.fields.get("height", 0.0), "width": o.fields.get("width") or 1.0,
                                                                                        "oblique": o.fields.get("oblique", 0.0)})
         _move(doc, st, h)
+    linepattern.dress(doc, recs, ltypes, lambda v: _style_handle(doc, objs.get(_ref(v)), styles.get(_ref(v))), info["version"] >= 2007)
     info["_ltypes"] = ltypes
     info["_styles"] = styles
     layers = {}

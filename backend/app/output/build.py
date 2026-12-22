@@ -509,7 +509,7 @@ class SheetBuilder:
             elif kind == "pl":
                 a = np.array(p["pts"], dtype=float).reshape(-1, 2)
                 st, _ps = sub.stroke_style()
-                self.emit_polyline(a, bool(p.get("closed")), st, M)
+                self.emit_polyline(a, bool(p.get("closed")), st._replace(dash=None) if p.get("solid") else st, M)
             elif kind == "tri":
                 a = np.array(p["pts"], dtype=float).reshape(-1, 3, 2)
                 st, ps = sub.fill_style()

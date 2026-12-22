@@ -14,6 +14,7 @@ from app.interchange import dxfcommon as C
 from app.interchange import dwgkept, dxfobjs, dxftext
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
+from app.text import linepattern
 
 MAX_FILE = 512 * 1024 * 1024
 ACIS_SURFACES = {"SURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE"}
@@ -170,13 +171,10 @@ class Reader:
             if rec is None:
                 els = []
                 try:
-                    pat = list(lt.pattern_tags.tags) if False else []
-                    p = lt.pattern_tags
-                    vals = [t.value for t in p.tags if t.code == 49]
-                    els = [{"length": float(v)} for v in vals]
+                    els = linepattern.from_tags(lt.pattern_tags.tags, doc)
                 except Exception:
                     els = []
-                rec = {"name": n, "description": lt.dxf.get("description", "") or "", "elements": els, "pattern_length": float(sum(abs(e["length"]) for e in els))}
+                rec = {"name": n, "description": lt.dxf.get("description", "") or "", "elements": els, "pattern_length": linepattern.total(els)}
             d.tables["linetypes"].put(rec)
         for st in doc.styles:
             n = st.dxf.name

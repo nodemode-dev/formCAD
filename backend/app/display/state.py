@@ -5,10 +5,11 @@ from bisect import bisect_right
 LINE_HOOKS = []
 
 from app.cmd.grips import grips_of
-from app.display import acis_d, annot, arrays, attribs, constraint_marks, curves3d, dimensions, drawann_d, drawview_d, extra_d2, hatch_d, insert, kept_d, palette, scene_objs_d, shapes, viewport_frame, xref_clip
+from app.display import acis_d, annot, arrays, attribs, constraint_marks, curves3d, dimensions, drawann_d, drawview_d, extra_d2, hatch_d, insert, kept_d, linesymbols, palette, scene_objs_d, shapes, viewport_frame, xref_clip
 from app.display.resolve import Context
 from app.doc import annotation
 
+LINE_HOOKS.append(linesymbols.line_hook)
 BUILDER_MODULES = (acis_d, scene_objs_d, insert, shapes, extra_d2, curves3d, arrays, annot, hatch_d, dimensions, viewport_frame, attribs, xref_clip, constraint_marks, drawann_d, drawview_d)
 STEP = 1024
 _encode = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
@@ -115,6 +116,8 @@ def make_entry(e, ctx, order, rev):
     if prims and e.kind in TEXT_KINDS:
         fix_prims(prims)
     lt = pp.lt
+    if lt is not None and e.kind in linesymbols.KINDS:
+        prims = list(prims) + linesymbols.prims(ctx, g, lt)
     if lt is not None and e.kind == "lwpolyline" and e.linetype_gen:
         lt = dict(lt)
         lt["gen"] = True
