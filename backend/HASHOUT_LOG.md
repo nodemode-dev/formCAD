@@ -62,6 +62,8 @@ An undo record now holds the entity itself, not a dictionary. The rule that keep
 
 When a command ends, `changes()` cuts each record of an object that still exists to the fields that changed (`Delta`, compared by `identical`, which counts a value as unchanged only when every number in it is the same object, so 1 and 1.0 or 0.0 and -0.0 are different). Undo then swaps those fields in the live object. Steps that are joined into one (UNDO BEgin and End, a routine, a live graph edit) must go through `Before.absorb`, never `setdefault`: two deltas of one object have to be merged field by field. A change made outside a transaction to a field the step does not hold is no longer taken back by undoing that step.
 
+Rotate, scale, mirror and align already work on a copy of each object, so `Drawing.replace` puts that copy in the drawing and hands the old object to the record: no second and third copy. Whoever calls it must not touch either object afterwards.
+
 Removing a table record and undoing it used to put the record at the end of its table. A step now notes the order of the table's keys the first time a record is removed (key `("o", table)`), and undo, redo and rollback put it back last.
 
 `Drawing.spaces` is a `Spaces`: erasing an object notes its handle, and the list is filtered once, the next time anyone reads it. The list keeps its identity. Code that holds a list across an erase must read it from `spaces` again to see the change.

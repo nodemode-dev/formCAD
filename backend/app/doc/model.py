@@ -165,6 +165,15 @@ class Drawing:
         self._rec_entity(h)
         return ent
 
+    def replace(self, h: int, ent: Entity) -> Entity:
+        old = self.ents[h]
+        ent.handle, ent.owner = h, old.owner
+        rec = self.recorder
+        if rec is not None and ("e", h) not in rec.before:
+            rec.before[("e", h)] = old
+        self.ents[h] = ent
+        return ent
+
     def set_header(self, name: str, value) -> None:
         self._rec_header(name)
         self.header[name] = value

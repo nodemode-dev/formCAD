@@ -52,7 +52,7 @@ def _commit(ctx, handles, fn, copy):
             except ValueError:
                 skipped += 1
         else:
-            grips._assign(ctx.d.modify(e.handle), c)
+            ctx.d.replace(e.handle, c)
             made.append(e.handle)
     if skipped:
         ctx.say("%d object(s) could not be changed that way." % skipped)
