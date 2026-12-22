@@ -2,6 +2,29 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.71.0 · 2026-12-22
+
+Large drawings and parts with many features respond several times faster.
+
+Added
+
+- `formcad-engine perf` times opening, displaying, editing, undoing and saving a drawing, then builds a part of 40 holes and checks its volume against exact mathematics. `--no-part` leaves the part out and `--json` prints the rows for a script.
+
+Improved
+
+- Undo and redo of a change to 100,000 objects take about a tenth of a second instead of six.
+- Moving 100,000 objects takes about 2 seconds instead of 6; rotating, scaling and mirroring them take 3 to 5 seconds instead of about 15.
+- Copying 40,000 objects takes about 1 second instead of 5 or more.
+- A drawing of 100,000 lines opens in about 1 second instead of 4 to 6, and saves in about 1 second instead of 4.
+- Changing the depth of the first feature under 40 separate holes rebuilds the part in about half a second instead of 6.5.
+- Undo keeps only the fields of an object that changed, so a long history of large edits takes less memory.
+- Grouping 20,000 objects at once, making thousands of groups or layers, and deleting layers with their objects no longer slow down out of proportion.
+
+Fixed
+
+- A face or edge picked after undoing a change to a part was measured on the body from before the undo. It is now measured on the body you see.
+- Undoing a deleted or renamed layer, group or style puts it back in its old place in the list, not at the end.
+
 ## 0.70.0 · 2026-12-22
 
 Large selections are fast, and drawings from other programs open and save with nothing dropped that FormCAD can read.
