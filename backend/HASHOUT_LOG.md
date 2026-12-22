@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)
+
+`foreign.EXT` is the one list; the file browser's kinds are taken from it. `whatis` drops the formats that open now, and a Parasolid, SAB or SketchUp file with a wrong ending is told which ending to use. The agent tools for opening and exporting name the new types.
+
 ## DWG opens and saves about four times faster · v0.73.0 (app/interchange/dwgread.py, dwgplain.py, steady.py, dwgcodec/)
 
 A DWG still passes through a DXF text on its way in and out, because many styles and objects only get their full form when that text is read. The plain entities (line, circle, arc, point, light polyline, ellipse, solid, trace, 3D face, without extended data, reactors, dictionary or group) come out of the round trip with the same records, so `dwgplain` takes them out before the text is written and puts them back in their old order after it is read. `held` carries them; without it the functions work as before, and an outside converter always gets the whole DXF.

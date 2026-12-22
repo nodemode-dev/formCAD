@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
+
+Open and Import list SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and Open now also lists STEP, IGES, 3MF, glTF and PLY, which the engine opened already but the list hid. Export gains Parasolid text (`.x_t`). These types skip the import options window: they state their own units, so there is nothing to ask, and the report shows in the notes as for DWG.
+
 ## The refused tab waits its turn · v0.70.0 (io/window-key.ts, ui/file-dialogs.ts, ui/output/dwg-prefs.ts)
 
 The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.

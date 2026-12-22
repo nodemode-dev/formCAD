@@ -44,10 +44,10 @@ def test_half_a_character_sent_by_a_program_never_stops_the_drawing_from_being_r
 
 
 def test_a_file_formcad_cannot_open_is_named_with_the_way_round_it(engine, tmp_path):
-    path = tmp_path / "housing.x_t"
-    path.write_bytes(b"**ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    path = tmp_path / "housing.CATPart"
+    path.write_bytes(b"V5_CFV2\x00\x00\x00\x01")
     said = engine.raw("POST", "/api/docs/open", json={"path": str(path)}).json()["detail"]
-    assert "Parasolid" in said and "STEP" in said
+    assert "CATIA" in said and "STEP" in said
 
 
 @pytest.mark.kernel
