@@ -337,7 +337,7 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
             from app.routers import site as rsite
 
             arrays = rsite.arrays(doc)
-            return {"model": mid, "key": "site-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+            return {"model": mid, "key": "site-%s" % arrays["stamp"], "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         if mid == "C":
             from app.routers import concept as rconcept
 

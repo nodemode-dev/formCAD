@@ -22,10 +22,6 @@ def _edges(tris: list) -> dict:
     return m
 
 
-def _nearest(xy: np.ndarray, p) -> int:
-    return int(np.argmin(((xy - np.asarray(p[:2])) ** 2).sum(axis=1)))
-
-
 def enforce(verts: np.ndarray, tris: np.ndarray, segments: list, max_iter: int = 20000) -> tuple:
     from collections import deque
 
@@ -45,14 +41,45 @@ def enforce(verts: np.ndarray, tris: np.ndarray, segments: list, max_iter: int =
         if _orient(xy[t[0]], xy[t[1]], xy[t[2]]) < 0:
             t = [t[0], t[2], t[1]]
         T[i] = t
+        for v in t:
+            around.setdefault(v, set()).add(i)
         for k in range(3):
             E.setdefault(key(t[k], t[(k + 1) % 3]), []).append(i)
+
+    around = {}
+    for i, t in enumerate(T):
+        for v in t:
+            around.setdefault(v, set()).add(i)
+
+    def walk(a, b):
+        out = []
+        t = None
+        for i in around.get(a, ()):
+            if a in T[i]:
+                e = [v for v in T[i] if v != a]
+                if _cross(xy[a], xy[b], xy[e[0]], xy[e[1]]):
+                    t = i
+                    break
+        while t is not None:
+            out.append(key(*e))
+            ts = E.get(key(*e)) or []
+            t = next((i for i in ts if i != t), None)
+            if t is None:
+                return None
+            o = next(v for v in T[t] if v not in e)
+            if o == b:
+                return out
+            e = next(([o, v] for v in e if _cross(xy[a], xy[b], xy[o], xy[v])), None)
+            if e is None or len(out) > len(T):
+                return None
+        return None
 
     missing = 0
     for a, b in segments:
         if a == b or E.get(key(a, b)):
             continue
-        q = deque(e for e, ts in E.items() if ts and a not in e and b not in e and _cross(xy[a], xy[b], xy[e[0]], xy[e[1]]))
+        found = walk(a, b)
+        q = deque(found if found is not None else [e for e, ts in E.items() if ts and a not in e and b not in e and _cross(xy[a], xy[b], xy[e[0]], xy[e[1]])])
         it = stall = 0
         while q and it < max_iter and stall <= len(q):
             it += 1
@@ -99,18 +126,27 @@ def constrained(pts: np.ndarray, breaklines: list, outer: list | None = None, hi
     nb = len([b for b in (breaklines or []) if len(b) >= 2])
     lines = _split_crossings(lines)
     allp = np.vstack([l[:, :3] for l in lines] + [base]) if lines else base
-    _, keep = np.unique(np.round(allp[:, :2], 1), axis=0, return_index=True)
-    allp = allp[np.sort(keep)].copy()
+    allp = allp[Tn.distinct(allp)].copy()
     if len(allp) < 3:
         raise SiteError("A surface needs three points or more.")
     segs = []
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(allp[:, :2])
     for li, l in enumerate(lines):
-        idx = [_nearest(allp[:, :2], q) for q in l]
+        idx = tree.query(l[:, :2])[1].tolist()
         for i, j in zip(idx, idx[1:]):
             if i != j:
-                segs += _through(allp, i, j, setz=li < nb)
+                segs += _through(allp, i, j, setz=li < nb, tree=tree)
     tri = Delaunay(allp[:, :2]).simplices.astype(np.int64)
-    tri, missing = enforce(allp, tri, segs)
+    missing = 0
+    if segs:
+        from app.site.merge import crossed
+
+        s = np.asarray(segs)
+        on = crossed({"verts": allp, "tris": tri}, allp[s[:, 0]], allp[s[:, 1]], True)
+        part, missing = enforce(allp, tri[on], segs)
+        tri = np.vstack([tri[~on], part])
     c = allp[tri][:, :, :2].mean(axis=1)
     keep = np.ones(len(tri), bool)
     if outer:
@@ -144,7 +180,7 @@ def edit_surface(S: dict, sid: str, raw: dict) -> dict:
     if s is None:
         raise KeyError("No surface %s." % sid)
     op = str(raw.get("op") or "")
-    v = np.asarray(s["verts"], float)
+    v = St.mesh_of(s)["verts"].copy()
     if op == "add_points":
         add = np.asarray([[float(c) for c in p[:3]] for p in raw.get("points") or []], float)
         if not len(add):
@@ -183,7 +219,7 @@ def edit_surface(S: dict, sid: str, raw: dict) -> dict:
             raise SiteError("A boundary is outer, hide or clear.")
     elif op == "swap_edge":
         a, b = int(raw.get("a", -1)), int(raw.get("b", -1))
-        T = [list(t) for t in s["tris"]]
+        T = St.mesh_of(s)["tris"].tolist()
         E = _edges(T)
         ts = E.get((min(a, b), max(a, b))) or []
         if len(ts) != 2:
@@ -197,24 +233,27 @@ def edit_surface(S: dict, sid: str, raw: dict) -> dict:
         for t in ([o0, o1, a], [o1, o0, b]):
             out.append(t if _orient(xy[t[0]], xy[t[1]], xy[t[2]]) > 0 else [t[0], t[2], t[1]])
         T[ts[0]], T[ts[1]] = out
-        s["tris"] = T
+        St.set_mesh(s, v, T)
         return {**St.summary_surface(s), "op": op}
     elif op != "rebuild":
         raise SiteError("A surface edit is add_points, delete_points, raise, lower, set_z, add_breakline, boundary, swap_edge or rebuild.")
     tin = build(v, {"breaklines": s.get("breaklines"), "soft_breaklines": s.get("soft_breaklines") if op == "add_breakline" and raw.get("soft") else None,
                     "outer": s.get("outer"), "hides": s.get("hides"), "max_edge": s.get("max_edge", 0.0)})
-    s["verts"], s["tris"] = np.round(tin["verts"], 2).tolist(), tin["tris"].tolist()
+    St.set_mesh(s, tin["verts"], tin["tris"])
     return {**St.summary_surface(s), "op": op, "unrecovered": tin.get("unrecovered", 0)}
 
 
-def _through(P: np.ndarray, i: int, j: int, tol: float = 1.0, setz: bool = True) -> list:
+def _through(P: np.ndarray, i: int, j: int, tol: float = 1.0, setz: bool = True, tree=None) -> list:
     a, b = P[i, :2], P[j, :2]
     d = b - a
     L2 = float(d @ d)
     if L2 <= 0:
         return []
     lo, hi = np.minimum(a, b) - tol, np.maximum(a, b) + tol
-    cand = np.nonzero(np.all((P[:, :2] >= lo) & (P[:, :2] <= hi), axis=1))[0]
+    if tree is not None:
+        cand = np.asarray(sorted(tree.query_ball_point((a + b) / 2.0, np.sqrt(L2) / 2.0 + tol)), np.int64)
+    else:
+        cand = np.nonzero(np.all((P[:, :2] >= lo) & (P[:, :2] <= hi), axis=1))[0]
     w = P[cand, :2] - a
     t = (w @ d) / L2
     off = np.abs(w[:, 0] * d[1] - w[:, 1] * d[0]) / np.sqrt(L2)
@@ -230,9 +269,13 @@ def _through(P: np.ndarray, i: int, j: int, tol: float = 1.0, setz: bool = True)
 def _split_crossings(lines: list) -> list:
     segs = [(li, k, l[k, :3], l[k + 1, :3]) for li, l in enumerate(lines) for k in range(len(l) - 1)]
     extra = {}
+    if not segs:
+        return lines
+    ends = np.asarray([[s[2][:2], s[3][:2]] for s in segs])
+    lo, hi = ends.min(axis=1), ends.max(axis=1)
     for i in range(len(segs)):
         li, ki, p, q = segs[i]
-        for j in range(i + 1, len(segs)):
+        for j in (i + 1 + np.nonzero((lo[i + 1:] <= hi[i]).all(axis=1) & (hi[i + 1:] >= lo[i]).all(axis=1))[0]).tolist():
             lj, kj, r, s = segs[j]
             if li == lj and abs(ki - kj) <= 1:
                 continue
@@ -302,7 +345,9 @@ def balance_pad(S: dict, pid: str, target_net: float = 0.0, tol: float = 0.05) -
 
 
 def mass_haul(corridor: dict, shrink: float = 0.9) -> dict:
-    secs = [s for s in corridor.get("sections") or [] if "cut_m2" in s]
+    from app.site.corridor import sections_of
+
+    secs = [s for s in sections_of(corridor) if "cut_m2" in s]
     if len(secs) < 2:
         raise SiteError("The corridor needs sections with ground to draw a mass-haul diagram; make it over a surface.")
     rows, acc = [{"sta": secs[0]["sta"], "ordinate_m3": 0.0}], 0.0

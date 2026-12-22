@@ -1,4 +1,5 @@
 import os
+import uuid
 from collections import OrderedDict
 from typing import Any, Optional
 
@@ -8,15 +9,18 @@ from pydantic import BaseModel
 
 from app.bim import federation
 from app.core.outputs import OutputRefused, checked
+from app.routers import civil
 from app.routers.bim import _edit, _guard, _read
 from app.services import bim
 from app.site import align as A
+from app.site import exchange
 from app.site import grading as G
 from app.site import store as S
 from app.site import terrain as TR
 from app.site import tin as T
 
 router = APIRouter(tags=["site"])
+router.include_router(civil.router)
 MODEL_ID = "S"
 _mesh_cache: "OrderedDict[tuple, dict]" = OrderedDict()
 
@@ -75,31 +79,50 @@ def _surface(St: dict, sid: str) -> str:
 
 
 def summary_of(St: dict) -> dict:
-    return {"schema": St["schema"], "clouds": list(St["clouds"].values()), "surfaces": [S.summary_surface(s) for s in St["surfaces"].values()],
+    from app.site import geodesy as Z
+    from app.site import pack
+    from app.site import parking as K
+
+    pts = list((St.get("points") or {}).values())
+    water = St.get("water") or {}
+    return {"schema": St["schema"], "clouds": list(St["clouds"].values()), "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden")} for s in St["surfaces"].values()],
             "alignments": [{"id": k, "name": a["name"], "stations": A.stations(a), "elements": a["elements"], "profile": a["profile"], "start": a["start"], "bearing": a["bearing"]} for k, a in St["alignments"].items()],
-            "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": len(c["tris"])} for c in St["corridors"].values()],
+            "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": pack.count(c["mesh_t"]), "volumes": c.get("volumes"), "misses": c.get("misses", 0), "junction": bool(c.get("junction")), "regions": c.get("regions"), "targets": c.get("targets")} for c in St["corridors"].values()],
+            "junctions": [{k: j[k] for k in ("id", "name", "main", "side", "radius", "blend", "steepest_percent", "misses")} for j in (St.get("junctions") or {}).values()],
+            "offsets": [{k: o[k] for k in ("id", "alignment", "offset", "widen")} for o in (St.get("offsets") or {}).values()],
+            "parcels": [{"id": p["id"], "name": p["name"], "number": p["number"], "kind": p.get("kind", "lot"), "front": bool(p.get("front")), "area_m2": round(abs(civil.L.area(p["ring"])) / 1e6, 2)} for p in (St.get("parcels") or {}).values()],
+            "parking": [K.summary(p) for p in (St.get("parking") or {}).values()], "maps": [{k: m[k] for k in ("id", "name", "count")} for m in (St.get("maps") or {}).values()],
+            "water": {"nodes": list((water.get("nodes") or {}).values()), "links": list((water.get("links") or {}).values()), "formula": water.get("formula", "hw"), "pattern": water.get("pattern") or []},
+            "geo": Z.describe(St), "idf": St.get("idf"), "point_count": len(pts),
             "pads": list(St["pads"].values()), "structures": list(St["structures"].values()), "pipes": list(St["pipes"].values()),
             "routes": [{k: r[k] for k in ("id", "length_m", "cost")} for r in St["routes"].values()],
             "gradings": [{k: g[k] for k in ("id", "name", "surface", "closed", "cut_slope", "fill_slope", "fails")} for g in (St.get("gradings") or {}).values()],
-            "points": list((St.get("points") or {}).values()),
+            "points": pts[:2000],
             "rain": None if not St.get("rain") else {k: St["rain"][k] for k in ("cell", "pond_volume_m3")} | {"ponds": len(St["rain"]["ponds"]), "paths": len(St["rain"]["paths"])},
             "contour": St["contour"], "show": St["show"]}
 
 
 def has_site(doc) -> bool:
-    St = _site(doc)
-    return bool(St["surfaces"] or St["corridors"] or St["structures"] or St["pads"] or St["routes"])
+    St = doc.drawing.header.get(S.HEADER) or {}
+    return any(St.get(k) for k in ("surfaces", "corridors", "structures", "pads", "routes", "gradings"))
 
 
 def arrays(doc) -> dict:
-    key = (doc.id, doc.rev)
-    hit = _mesh_cache.get(key)
-    if hit is None:
-        hit = S.mesh(_site(doc))
-        _mesh_cache[key] = hit
+    raw = doc.drawing.header.get(S.HEADER)
+    hit = _mesh_cache.get(doc.id)
+    if hit is None or hit[0] is not raw:
+        hit = (raw, {**S.mesh(_site(doc)), "stamp": uuid.uuid4().hex})
+        _mesh_cache[doc.id] = hit
         while len(_mesh_cache) > 4:
             _mesh_cache.popitem(last=False)
-    return hit
+    return hit[1]
+
+
+def _anchor(St: dict) -> list:
+    out = [[*a["start"], (a.get("profile") or [[0, 0.0]])[0][1]] for a in St["alignments"].values()]
+    out += [[p["x"], p["y"], p["z"]] for p in list((St.get("points") or {}).values())[:1000]]
+    out += [[*p["ring"][0], 0.0] for p in (St.get("parcels") or {}).values()] + [[*p["outline"][0], 0.0] for p in (St.get("parking") or {}).values()]
+    return out + [[*n["at"], n["z"]] for n in ((St.get("water") or {}).get("nodes") or {}).values()]
 
 
 def _change(doc_id: str, label: str, fn):
@@ -109,6 +132,8 @@ def _change(doc_id: str, label: str, fn):
         S.save(doc.drawing, St)
         if h.get("origin") is None:
             a = S.mesh(St)
+            if not len(a["verts"]):
+                a = {**a, "verts": np.asarray(_anchor(St), float).reshape(-1, 3)}
             if len(a["verts"]):
                 federation.ensure_origin(h, a)
         return out
@@ -153,19 +178,31 @@ def cloud_points(doc_id: str, cid: str) -> Response:
 
 @router.delete("/docs/{doc_id}/site/{kind}/{oid}")
 def remove(doc_id: str, kind: str, oid: str) -> dict:
-    if kind not in ("clouds", "surfaces", "alignments", "corridors", "pads", "structures", "pipes", "routes", "gradings", "points"):
+    if kind not in ("clouds", "surfaces", "alignments", "corridors", "pads", "structures", "pipes", "routes", "gradings", "points", "parcels", "parking", "maps", "offsets", "junctions"):
         raise HTTPException(404, "No such site collection.")
 
     def run(St, d, h):
+        if kind == "junctions":
+            return civil.J.remove(St, oid)
         St.setdefault(kind, {})
         if oid not in St[kind]:
             raise KeyError("No %s %s." % (kind[:-1], oid))
+        if kind == "alignments":
+            used = [j["id"] for j in (St.get("junctions") or {}).values() if oid in (j["main"], j["side"])]
+            if used:
+                raise T.SiteError("Alignment %s belongs to junction %s; remove the junction first." % (oid, used[0]))
+            for cid in [k for k, c in St["corridors"].items() if c["alignment"] == oid]:
+                del St["corridors"][cid]
+            for k in [k for k, o in (St.get("offsets") or {}).items() if o["alignment"] == oid]:
+                del St["offsets"][k]
+        if kind == "corridors" and St[kind][oid].get("junction"):
+            raise T.SiteError("Corridor %s is part of a junction; remove the junction first." % oid)
         del St[kind][oid]
         if kind == "structures":
             for pid in [p for p, v in St["pipes"].items() if oid in (v["from"], v["to"])]:
                 del St["pipes"][pid]
         if kind == "clouds":
-            for suffix in (".npy", "-ground.npy"):
+            for suffix in (".npy", "-ground.npy", ".lod", ".lod.json"):
                 path = os.path.join(S.cloud_dir(d.id), oid + suffix)
                 if os.path.isfile(path):
                     os.remove(path)
@@ -226,10 +263,7 @@ def add_alignment(doc_id: str, body: Body) -> dict:
 @router.put("/docs/{doc_id}/site/alignments/{aid}")
 def set_alignment(doc_id: str, aid: str, body: Body) -> dict:
     def run(St, d, h):
-        if aid not in St["alignments"]:
-            raise KeyError("No alignment %s." % aid)
-        St["alignments"][aid] = A.norm(body.model_extra or {})
-        return {"id": aid, "stations": A.stations(St["alignments"][aid])}
+        return civil.alignment_save(St, {**(body.model_extra or {}), "id": aid}, d)
 
     return _change(doc_id, "SITEALIGN", run)
 
@@ -242,7 +276,7 @@ def alignment(doc_id: str, aid: str, step: float = 5000.0, surface: str = "") ->
             raise KeyError("No alignment %s." % aid)
         tin = S.tin_of(St, surface or next(iter(St["surfaces"]))) if (surface or St["surfaces"]) else None
         pts = A.walk(al, max(step, 500.0))
-        return {"id": aid, "stations": A.stations(al), "grades": A.grades(al), "axis": [[p["sta"], p["x"], p["y"]] for p in pts], "profile": A.ground_profile(al, tin, max(step, 500.0))}
+        return {"id": aid, "stations": A.stations(al), "grades": A.grades(al), "curves": A.curves(al), "axis": [[p["sta"], p["x"], p["y"]] for p in pts], "profile": A.ground_profile(al, tin, max(step, 500.0))}
 
     return _get(doc_id, run)
 
@@ -250,14 +284,7 @@ def alignment(doc_id: str, aid: str, step: float = 5000.0, surface: str = "") ->
 @router.post("/docs/{doc_id}/site/corridors")
 def add_corridor(doc_id: str, body: CorridorBody) -> dict:
     def run(St, d, h):
-        al = St["alignments"].get(body.alignment)
-        if al is None:
-            raise KeyError("No alignment %s." % body.alignment)
-        tin = S.tin_of(St, _surface(St, body.surface)) if (body.surface or St["surfaces"]) else None
-        c = A.corridor(al, body.assembly, tin, max(body.step, 1000.0))
-        cid = S.new_id(St, "CR")
-        St["corridors"][cid] = {"id": cid, "alignment": body.alignment, "assembly": body.assembly, "verts": np.round(c["verts"], 2).tolist(), "tris": c["tris"].tolist()}
-        return {"id": cid, "triangles": len(c["tris"])}
+        return civil.C.make(St, {"alignment": body.alignment, "surface": body.surface, "assembly": body.assembly, "step": body.step})
 
     return _change(doc_id, "SITECORR", run)
 
@@ -306,22 +333,10 @@ def alignment_offset(doc_id: str, aid: str, body: RoadBody) -> dict:
 
 @router.post("/docs/{doc_id}/site/corridors/regions")
 def add_corridor_regions(doc_id: str, body: RoadBody) -> dict:
-    from app.site import roads as R
-
     v = body.model_extra or {}
-
-    def run(St, d, h):
-        aid = str(v.get("alignment") or "")
-        al = _al(St, aid)
-        sid = str(v.get("surface") or "")
-        tin = S.tin_of(St, _surface(St, sid)) if (sid or St["surfaces"]) else None
-        c = R.corridor(al, list(v.get("regions") or []), tin, max(float(v.get("step", 5000.0)), 1000.0), float(v.get("crossfall", 2.5)), v.get("superelevation"))
-        cid = S.new_id(St, "CR")
-        St["corridors"][cid] = {"id": cid, "alignment": aid, "regions": v.get("regions"), "verts": np.round(c["verts"], 2).tolist(), "tris": c["tris"].tolist(),
-                                "sections": c["sections"], "volumes": c["volumes"]}
-        return {"id": cid, "triangles": len(c["tris"]), "sections": len(c["sections"]), "volumes": c["volumes"]}
-
-    return _change(doc_id, "SITECORR", run)
+    if not v.get("regions"):
+        raise HTTPException(400, "A corridor needs at least one region with an assembly.")
+    return _change(doc_id, "SITECORR", lambda St, d, h: civil.C.make(St, v))
 
 
 @router.get("/docs/{doc_id}/site/corridors/{cid}/sections")
@@ -330,7 +345,7 @@ def corridor_sections(doc_id: str, cid: str) -> dict:
         c = St["corridors"].get(cid)
         if c is None:
             raise KeyError("No corridor %s." % cid)
-        return {"id": cid, "sections": c.get("sections") or [], "volumes": c.get("volumes")}
+        return {"id": cid, "sections": civil.C.sections_of(c), "volumes": c.get("volumes")}
 
     return _get(doc_id, run)
 
@@ -358,7 +373,8 @@ def network_design(doc_id: str, body: RoadBody) -> dict:
 
     v = body.model_extra or {}
     return _change(doc_id, "SITENET", lambda St, d, h: R.design_network(St, float(v.get("intensity", 50.0)), float(v.get("n", 0.013)), float(v.get("min_cover", 900.0)),
-                                                                          float(v.get("min_slope", 0.5)), float(v.get("vmin", 0.6)), float(v.get("vmax", 3.0)), str(v.get("network") or "")))
+                                                                          float(v.get("min_slope", 0.5)), float(v.get("vmin", 0.6)), float(v.get("vmax", 3.0)), str(v.get("network") or ""),
+                                                                          civil.Dr.curve(St, v["years"], bool(v.get("fitted"))) if v.get("years") else None, float(v.get("inlet_min") or 10.0)))
 
 
 @router.post("/docs/{doc_id}/site/pads")
@@ -471,8 +487,7 @@ def landxml_export(doc_id: str, body: PathBody) -> dict:
 
     def run(St, d, h):
         target = checked(body.path, (".xml",), ".xml")
-        text = A.to_landxml(list(St["alignments"].values()), [{"name": s["name"], "verts": s["verts"], "tris": s["tris"]} for s in St["surfaces"].values()])
-        text = TR.extend_landxml(text, St)
+        text = exchange.landxml(St)
         tmp = target + ".part"
         with open(tmp, "w", encoding="utf-8") as fh:
             fh.write(text)
@@ -492,44 +507,7 @@ def landxml_import(doc_id: str, body: PathBody) -> dict:
         raise HTTPException(400, "A LandXML file is at most 512 MB.")
     with open(body.path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
-    data = A.from_landxml(text)
-    extra = TR.read_extra(text)
-
-    def run(St, d, h):
-        made = []
-        for al in data["alignments"]:
-            aid = S.new_id(St, "AL")
-            St["alignments"][aid] = al
-            made.append(aid)
-        for s in data["surfaces"]:
-            if len(St["surfaces"]) >= S.MAX_SURFACES:
-                raise T.SiteError("A project holds at most %d surfaces." % S.MAX_SURFACES)
-            sid = S.new_id(St, "T")
-            src = extra["surfaces"].get(s["name"]) or {}
-            St["surfaces"][sid] = {"id": sid, "name": s["name"][:80], "verts": s["verts"], "tris": s["tris"], "breaklines": src.get("breaklines") or [], "soft_breaklines": src.get("soft_breaklines") or [],
-                                   "outer": src.get("outer"), "hides": src.get("hides") or [], "max_edge": 0.0, "source": body.path}
-            made.append(sid)
-        if extra["points"]:
-            made += TR.add_points(St, {"points": extra["points"]})["made"]
-        ids = {}
-        for s in extra["structures"]:
-            if s["at"] is None or s["rim"] != s["rim"]:
-                continue
-            r = S.add_structure(St, {"name": s["desc"], "at": s["at"], "rim": s["rim"], "invert": s["invert"] if s["invert"] == s["invert"] else s["rim"] - 1500.0,
-                                     "diameter": s["diameter"], "network": s["network"] or "storm"})
-            ids[s["name"]] = r["id"]
-            made.append(r["id"])
-        for p in extra["pipes"]:
-            if p["from"] in ids and p["to"] in ids and ids[p["from"]] != ids[p["to"]]:
-                raw = {"from": ids[p["from"]], "to": ids[p["to"]], "diameter": p["diameter"]}
-                if p["invert_out"] is not None:
-                    raw["invert_out"] = p["invert_out"]
-                if p["invert_in"] is not None:
-                    raw["invert_in"] = p["invert_in"]
-                made.append(S.add_pipe(St, raw)["id"])
-        return {"made": made, "features": extra["features"]}
-
-    return _change(doc_id, "SITELANDXML", run)
+    return _change(doc_id, "SITELANDXML", lambda St, d, h: exchange.read_landxml(St, text, body.path))
 
 
 @router.post("/docs/{doc_id}/site/ifc")
@@ -537,14 +515,7 @@ def ifc_export(doc_id: str, body: IfcBody) -> dict:
     _guard(body.path)
 
     def payload(St, d, h):
-        als = []
-        for al in St["alignments"].values():
-            segs = []
-            for e, (p0, _p1) in zip(al["elements"], A.ends(al)):
-                segs.append({**e, "start": [p0["x"], p0["y"]], "dir": p0["th"]})
-            als.append({"name": al["name"], "station": al["station"], "segments": segs, "profile": al["profile"]})
-        return {"out": body.path, "key": d.id, "name": d.name if hasattr(d, "name") else "FormCAD site",
-                "surfaces": [{"id": s["id"], "name": s["name"], "verts": s["verts"], "tris": s["tris"]} for s in St["surfaces"].values()], "alignments": als}
+        return {"out": body.path, "key": d.id, "name": d.name if hasattr(d, "name") else "FormCAD site", **exchange.ifc(St)}
 
     params = _get(doc_id, payload)
     if not params["surfaces"] and not params["alignments"]:

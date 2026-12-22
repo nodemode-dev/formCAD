@@ -168,6 +168,21 @@ A placement on a sheet keeps the point of the view that sits at its corner (`o`)
 Drawn views are cached by the building's signature and the settings that matter, so moving a note does not draw the building again.
 
 DWG publishing uses the built-in writer; it was opened again with 295 entities on the sheet that was tried.
+## Civil and site · v0.80.0 (app/site/, app/routers/civil.py, app/routers/site.py, app/building/sheets.py, app/automation/views/bim.py, bim/bim_site.py)
+
+- Storage. Meshes in the `SITE` header were nested lists, and every read and every save copies the header, so a surface of 200,000 points cost 2.5 s for each click. `pack.py` keeps points (0.01 mm steps) and faces as one compressed string each; strings copy for free, and the decoded arrays are cached under the string itself. Header schema 2; schema 1 is upgraded on reading.
+- Corridors. `corridor.py` replaces both older sweeps (`align.corridor`, `roads.corridor`): all stations at once, one column for each part so a missing daylight no longer drops the slope of the whole road, sections at every profile point, curve end and target end. A 5 km road over 200,000 points takes 1.4 s; it took about 18 s. Targets are lines projected on the alignment, so an offset, another road or a drawn line are the same thing.
+- Junctions. The level of the mouth is a smooth blend, by distance, of the main road's crossfall plane carried outwards and the side road's own section. The kerb returns are strips along the arc with the parts of the main road's edge turning into those of the side road. Roads in a junction are rebuilt from `roads` in the header with openings and gaps, so moving an alignment remakes everything.
+- Grading. Each stretch of the feature line gives a plane; every plane is cut where a neighbour lies above it (fill) or below it (cut), which is the trimmed offset. Outlines never cross themselves. Volumes of an L of 60 by 60 m with 1:3 slopes agree with the integral of the offset areas to 0.01 %. `side` left and right of an open line were swapped; now left is left.
+- Finished ground. `merge.paste` cuts the outline out of the old triangles and keeps the rest, instead of a new triangulation of everything.
+- Rain. The fill level is a minimum spanning tree from the rim, so flow leaves hollows by their lowest lip. A storm loses water by curve number, constant rate, Horton or coefficient; hollows fill first and pass on what is left.
+- Drainage formulas: rational method with travel time, HEC-22 gutter and inlet equations, TR-55 and Kirpich times, level pool routing. Pressure networks use the global gradient method with sparse matrices. Checked against the two-loop network of Alperovits and Shamir (heads within 0.05 m of the published ones), HEC-22 example 4-9a and a published level pool example.
+- Projections: Krüger series to n^6 and the ellipsoidal cone; all 191 grids of the table agree with an independent library within 2 mm, and with the worked examples of IOGP Guidance Note 7-2 to the centimetre.
+- LAZ needs `lazrs` (MIT; its Rust crates are MIT, Apache-2.0 or Unlicense). E57 is read here from its published layout. Without `lazrs` a LAZ file is refused with a message. Page checksums of E57 are not checked.
+- Point clouds keep all points on disk in an octree of thinned levels (`clouds.build`); the window asks for the boxes it needs.
+- Sheets. Site views are four more view types of the building sheets; `sheets.header` carries a function that reads the site, never saved. Making the building sheet set again still starts from an empty set and so drops site sheets.
+- New operations go through one route, `site/do/{op}`; the agent tool `site_edit` offers the same names.
+- Coordinates above 10 km from zero in an imported file set the project's place on the map and are taken off, so the project stays near zero.
 
 ## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)
 

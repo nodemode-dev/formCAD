@@ -16,12 +16,13 @@ from app.doc import tables as T
 from app.doc.document import Document
 from app.doc.entities import Arc, Circle, Hatch, LwPolyline, Text
 from app.doc.model import Drawing, layout_space
+from app.site import plansheets as SITE
 
 SCHEMA = 1
 HEADER = "SHEETS"
-TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement", "part", "legend")
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement", "part", "legend") + SITE.TYPES
 DRAWN = ("plan", "section", "elevation", "axon")
-TABLES = ("schedule", "drawlist", "bending", "legend")
+TABLES = ("schedule", "drawlist", "bending", "legend", "sitetable")
 TEMPLATE = ("scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "marks", "fill", "look")
 LEGENDS = ("wall", "slab", "roof", "ceiling", "door", "window", "column", "beam", "stair", "keynote", "room", "department", "occupancy", "floor", "zone")
 _BODIES: "OrderedDict[tuple, tuple]" = OrderedDict()
@@ -44,6 +45,7 @@ LAYERS = {
     "A-LEVL": (8, 13, "DASHED"), "A-CLNG": (8, 13, "Continuous"), "A-HOLE": (8, 13, "DASHED"), "A-AREA-PATT": (9, 9, "Continuous"), "A-ANNO-NOTE": (7, 18, "Continuous"), "A-ANNO-LOST": (1, 25, "Continuous"),
     "A-DETL": (7, 25, "Continuous"), "A-DETL-DASH": (7, 18, "DASHED"), "A-DETL-PATT": (8, 9, "Continuous"), "A-ANNO-CROP": (8, 9, "Continuous"), "A-CALL-MARK": (7, 35, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
     "A-ANNO-TABL": (7, 18, "Continuous"), "S-REBAR": (1, 25, "Continuous"), "S-REBAR-TAG": (1, 13, "Continuous"),
+    **SITE.LAYERS,
 }
 
 
@@ -67,11 +69,24 @@ def header(d) -> dict:
             base[k] = v
     if int(base.get("schema", 1)) > SCHEMA:
         raise SheetError("These sheets were written with schema %s by a newer FormCAD; this version reads schema %d." % (base.get("schema"), SCHEMA))
+    base["_site"] = lambda: _site_header(d)
     return base
 
 
+def _site_header(d) -> dict:
+    from app.site.store import header as site_header
+
+    return site_header(d)
+
+
+def site_of(S: dict) -> dict:
+    if "_site" not in S:
+        raise SheetError("The project has no site to draw.")
+    return S["_site"]()
+
+
 def save(d, S: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(S))
+    d.set_header(HEADER, copy.deepcopy({k: v for k, v in S.items() if k != "_site"}))
 
 
 def _new_id(S: dict, prefix: str) -> str:
@@ -114,6 +129,8 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
     out["renovation"] = str(v.get("renovation") or "all")
     if out["renovation"] not in D.RENOVATION:
         raise SheetError("A renovation filter is all, existing or proposed.")
+    if t in SITE.TYPES:
+        return SITE.norm(site_of(S), v, out)
     if t == "plan":
         sid = str(v.get("storey") or "")
         st = M.storey(h, sid)
@@ -546,6 +563,8 @@ def anchor(h: dict, S: dict, sheet: dict) -> dict:
 
 
 def view_prims(h: dict, S: dict, v: dict) -> list:
+    if v["type"] in SITE.TYPES:
+        return SITE.prims(site_of(S), v)
     v = effective(S, v)
     s = v["scale"]
     if v["type"] in DRAWN:

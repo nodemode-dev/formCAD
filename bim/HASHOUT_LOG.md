@@ -13,6 +13,9 @@ Living record of decisions and removed context for the `formcad-bim` worker, new
 `native` returns types, grid axes, ceilings, flat roofs, slab openings, and `rest`, the elements it cannot read as parameters, which the engine keeps as editable meshes. The top of a slab extruded upwards is its start plus its depth; before, it came back one thickness too low.
 
 Points and sizes of bars were multiplied to metres in a file in millimetres, so a cage came out a thousandth of its size. The file is in millimetres and they are written as they are. Checked with the validator of ifcopenshell: no messages.
+## BW9 v0.80.0 site export with curves, roads and place (bim_site.py)
+
+`site_ifc` writes vertical curves as PARABOLICARC segments between the constant grades, corridors and junctions as IfcPavement inside one IfcRoad, and the place on the map as IfcMapConversion with IfcProjectedCRS (a grid in feet gets a conversion based map unit). The new parameters are optional, and profile points stay pairs, so an older engine or worker still works with the other; an older worker leaves the new parts out, which the answer shows by having no `georef`.
 
 ## BW8 v0.54.0 reinforcement and fasteners (bim_build.py)
 

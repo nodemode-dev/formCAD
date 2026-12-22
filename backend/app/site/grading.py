@@ -1,31 +1,10 @@
+import math
+
 import numpy as np
 
+from app.site import faces
 from app.site import tin as T
-from app.site.store import SiteError, new_id, tin_of
-
-
-def _normals(P: np.ndarray, closed: bool) -> np.ndarray:
-    n = len(P)
-    N = np.zeros((n, 2))
-    for i in range(n):
-        acc, one = np.zeros(2), None
-        for j, k in ((i - 1, i), (i, i + 1)):
-            if not closed and (j < 0 or k >= n):
-                continue
-            a, b = P[j % n, :2], P[k % n, :2]
-            d = b - a
-            L = np.hypot(*d)
-            if L > 0:
-                nn = np.array([d[1], -d[0]]) / L
-                acc += nn
-                one = nn
-        L = np.hypot(*acc)
-        if L <= 0 or one is None:
-            N[i] = (1.0, 0.0)
-            continue
-        u = acc / L
-        N[i] = u / max(float(np.dot(u, one)), 0.25)
-    return N
+from app.site.store import SiteError, mesh_of, new_id, set_mesh, tin_of
 
 
 def _area(P: np.ndarray) -> float:
@@ -33,39 +12,7 @@ def _area(P: np.ndarray) -> float:
     return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
 
-def daylight(tin: dict, at: np.ndarray, normal: np.ndarray, cut: float, fill: float, reach: float) -> dict:
-    g0 = T.sample(tin, at[None, :2])[0]
-    if np.isnan(g0):
-        return {"ok": False, "why": "off the surface"}
-    up = g0 > at[2]
-    s = cut if up else fill
-    step = max(reach / 400.0, 50.0)
-    prev = 0.0
-    for i in range(1, 401):
-        d = i * step
-        xy = at[:2] + normal * d
-        g = T.sample(tin, xy[None, :])[0]
-        if np.isnan(g):
-            return {"ok": False, "why": "the slope runs off the surface"}
-        z = at[2] + (d / s) * (1 if up else -1)
-        if (g - z) * (1 if up else -1) <= 0:
-            lo, hi = prev, d
-            for _ in range(40):
-                m = (lo + hi) / 2.0
-                xm = at[:2] + normal * m
-                gm = T.sample(tin, xm[None, :])[0]
-                zm = at[2] + (m / s) * (1 if up else -1)
-                if (gm - zm) * (1 if up else -1) <= 0:
-                    hi = m
-                else:
-                    lo = m
-            xy = at[:2] + normal * hi
-            return {"ok": True, "pt": [float(xy[0]), float(xy[1]), float(at[2] + (hi / s) * (1 if up else -1))], "dist": float(hi), "kind": "cut" if up else "fill"}
-        prev = d
-    return {"ok": False, "why": "no daylight within %.0f m" % (reach / 1000.0)}
-
-
-def grade(S: dict, raw: dict) -> dict:
+def grade(S: dict, raw: dict, keep: str = "") -> dict:
     pts = np.asarray([[float(c) for c in p[:3]] for p in raw.get("feature") or []], float)
     if len(pts) < 2:
         raise SiteError("A feature line has two points or more, each with x, y and z.")
@@ -78,28 +25,36 @@ def grade(S: dict, raw: dict) -> dict:
     if cut <= 0 or fill <= 0:
         raise SiteError("Slopes are given as horizontal to one vertical, greater than zero.")
     reach = float(raw.get("reach", 100000.0))
-    N = _normals(pts, closed)
-    if closed and _area(pts) < 0:
-        N = -N
     side = str(raw.get("side") or ("out" if closed else "left"))
-    if side == "right" or side == "in":
-        N = -N
-    day, fails = [], []
-    for i, (p, n) in enumerate(zip(pts, N)):
-        r = daylight(tin, p, n, cut, fill, reach)
-        if r["ok"]:
-            day.append(r["pt"])
-        else:
-            fails.append({"vertex": i, "why": r["why"]})
-            day.append([float(p[0] + n[0] * 1000.0), float(p[1] + n[1] * 1000.0), float(p[2])])
-    gid = new_id(S, "R")
-    rec = {"id": gid, "name": str(raw.get("name") or "Grading")[:80], "surface": sid, "feature": pts.tolist(), "closed": closed, "side": side,
-           "cut_slope": cut, "fill_slope": fill, "reach": reach, "daylight": day, "fails": fails}
-    S.setdefault("gradings", {})[gid] = rec
-    return {**rec, **volumes(S, gid)}
+    if side not in (("out", "in") if closed else ("left", "right")):
+        raise SiteError("A closed feature line grades out or in, an open one to its left or right.")
+    right = (_area(pts) > 0) == (side == "out") if closed else side == "right"
+    g = faces.grade(tin, pts, closed, right, cut, fill, reach, closed and side == "out")
+    V, tris = faces.triangles(g["cells"])
+    ring = faces.outline(V, tris)
+    if closed and side == "out":
+        from app.site.terrain import constrained
+
+        inner = constrained(pts, [np.vstack([pts, pts[:1]]).tolist()], outer=pts[:, :2].tolist())
+        tris = np.vstack([tris, inner["tris"] + len(V)])
+        V = np.vstack([V, inner["verts"]])
+        ring = [r for r in faces.outline(V, tris) if _area(np.asarray(r)) > 0]
+    if not len(tris):
+        raise SiteError("The feature line lies on the ground already; there is nothing to grade.")
+    rec = {"id": "", "name": str(raw.get("name") or "Grading")[:80], "surface": sid, "feature": pts.tolist(), "closed": closed, "side": side,
+           "cut_slope": cut, "fill_slope": fill, "reach": reach, "daylight": [[round(float(c), 2) for c in p] for r in ring[:1] for p in r], "fails": g["fails"]}
+    set_mesh(rec, V, tris)
+    if keep:
+        rec["id"] = keep
+    else:
+        rec["id"] = new_id(S, "R")
+    S.setdefault("gradings", {})[rec["id"]] = rec
+    return {**{k: v for k, v in rec.items() if not k.startswith("mesh_")}, **volumes(S, rec["id"])}
 
 
 def graded_tin(rec: dict) -> dict:
+    if "mesh_v" in rec:
+        return mesh_of(rec)
     F, D = np.asarray(rec["feature"], float), np.asarray(rec["daylight"], float)
     n = len(F)
     V = np.vstack([F, D])
@@ -141,7 +96,7 @@ def volumes(S: dict, gid: str, cell: float = 0.0) -> dict:
     ok = ~np.isnan(zg) & ~np.isnan(ze)
     dz = (ze - zg)[ok]
     a = h * h
-    cut, fill = float(dz[dz > 0].sum() * a / 1e9), float(-dz[dz < 0].sum() * a / 1e9)
+    cut, fill = float(np.clip(dz, 0, None).sum() * a / 1e9), float(np.clip(-dz, 0, None).sum() * a / 1e9)
     return {"cut_m3": round(cut, 2), "fill_m3": round(fill, 2), "net_m3": round(cut - fill, 2), "area_m2": round(ok.sum() * a / 1e6, 2), "cell_mm": round(h, 1)}
 
 
@@ -155,51 +110,56 @@ def balance(S: dict, gid: str, target_net: float = 0.0, tol: float = 0.5) -> dic
     def run(dz):
         f = base.copy()
         f[:, 2] += dz
-        S["gradings"].pop(gid, None)
-        r = grade(S, {**raw, "feature": f.tolist()})
-        S["gradings"].pop(r["id"], None)
-        r["id"] = gid
-        S["gradings"][gid] = {k: r[k] for k in ("id", "name", "surface", "feature", "closed", "side", "cut_slope", "fill_slope", "reach", "daylight", "fails")}
+        r = grade(S, {**raw, "feature": f.tolist()}, gid)
         return r["net_m3"] - target_net, r
 
-    lo, hi = -10000.0, 10000.0
-    flo, _ = run(lo)
-    fhi, _ = run(hi)
-    if flo * fhi > 0:
-        run(0.0)
-        raise SiteError("No raise or drop within 10 m balances this grading to that target.")
-    r = None
-    for _ in range(40):
-        m = (lo + hi) / 2.0
-        f, r = run(m)
-        if abs(f) <= tol or hi - lo < 1.0:
+    m = 0.0
+    f, r = run(0.0)
+    lo, flo = 0.0, f
+    b = f / max(r["area_m2"], 1.0) * 1300.0
+    hi = fhi = None
+    while abs(f) > tol and hi is None:
+        b = math.copysign(min(max(abs(b), 20.0), 10000.0), f)
+        fb, rb = run(b)
+        if fb * flo <= 0:
+            hi, fhi = b, fb
+        elif abs(b) >= 10000.0:
+            run(0.0)
+            raise SiteError("No raise or drop within 10 m balances this grading to that target.")
+        else:
+            lo, flo, b = b, fb, b * 1.8
+        if abs(fb) < abs(f):
+            m, f, r = b if hi == b else lo, fb, rb
+    for i in range(30):
+        if hi is None or abs(f) <= tol or abs(hi - lo) < 0.5:
             break
-        if (f > 0) == (flo > 0):
+        m = (lo + hi) / 2.0 if i % 3 == 2 else lo - flo * (hi - lo) / (fhi - flo)
+        f, r = run(m)
+        if f * flo > 0:
             lo, flo = m, f
         else:
-            hi = m
+            hi, fhi = m, f
+    f, r = run(m)
     return {**r, "shift_mm": round(m, 1)}
 
 
 def paste(S: dict, gid: str, name: str = "") -> dict:
-    from app.site import store as St
-    from app.site.terrain import _inside, constrained
-
     rec = S.get("gradings", {}).get(gid)
     if rec is None:
         raise KeyError("No grading %s." % gid)
-    g = graded_tin(rec)
-    ex = tin_of(S, rec["surface"])
-    D = np.asarray(rec["daylight"], float)
-    if rec["closed"]:
-        ring = D
-    else:
-        ring = np.vstack([np.asarray(rec["feature"], float), D[::-1]])
-    keep = ex["verts"][~_inside(ex["verts"][:, :2], ring[:, :2])]
-    allp = np.vstack([keep, g["verts"]])
-    hard = [np.vstack([ring, ring[:1]]).tolist(), np.asarray(rec["feature"], float).tolist() + ([rec["feature"][0]] if rec["closed"] else [])]
-    tin = constrained(allp, hard)
+    return finish(S, rec["surface"], [graded_tin(rec)], name, "grading " + gid, [rec["feature"] + ([rec["feature"][0]] if rec["closed"] else [])])
+
+
+def finish(S: dict, base: str, meshes: list, name: str, source: str, lines: list | None = None) -> dict:
+    from app.site import merge
+    from app.site import store as St
+
+    if len(S["surfaces"]) >= St.MAX_SURFACES:
+        raise SiteError("A project holds at most %d surfaces." % St.MAX_SURFACES)
+    ex = tin_of(S, base)
+    at = np.cumsum([0] + [len(m["verts"]) for m in meshes[:-1]])
+    ex = merge.paste(ex, np.vstack([m["verts"] for m in meshes]), np.vstack([m["tris"] + k for m, k in zip(meshes, at)]))
     sid = new_id(S, "T")
-    S["surfaces"][sid] = {"id": sid, "name": (name or "Finished ground")[:80], "verts": np.round(tin["verts"], 2).tolist(), "tris": tin["tris"].tolist(),
-                          "breaklines": hard, "soft_breaklines": [], "outer": None, "hides": [], "max_edge": 0.0, "source": "grading " + gid}
-    return {**St.summary_surface(S["surfaces"][sid]), "unrecovered": tin["unrecovered"]}
+    S["surfaces"][sid] = set_mesh({"id": sid, "name": (name or "Finished ground")[:80], "breaklines": lines or [], "soft_breaklines": [], "outer": None, "hides": [], "max_edge": 0.0, "source": source}, ex["verts"], ex["tris"])
+    S["surfaces"][base]["hidden"] = True
+    return {**St.summary_surface(S["surfaces"][sid]), "unrecovered": 0, "hidden": base}

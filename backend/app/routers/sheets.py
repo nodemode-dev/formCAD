@@ -100,7 +100,7 @@ def summary(S: dict) -> dict:
 
 @router.get("/docs/{doc_id}/sheets")
 def get_sheets(doc_id: str) -> dict:
-    return read(doc_id, lambda h, S, d: {"rev": d.rev, "building": D.signature(h), **summary(S)})
+    return read(doc_id, lambda h, S, d: {"rev": d.rev, "building": D.signature(h) + SH.SITE.signature(d.drawing.header.get("SITE")), **summary(S)})
 
 
 @router.post("/docs/{doc_id}/sheets/views")
