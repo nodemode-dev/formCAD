@@ -42,5 +42,6 @@ class Scene:
         self.materials = {}
         self.layers = {}
         self.textures = 0
+        self.pictures = {}
         self.other = {}
         self.cut = ""

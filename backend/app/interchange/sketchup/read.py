@@ -77,6 +77,10 @@ def convert(s, root, data: bytes, cut: str) -> Scene:
             see = o.f.get("alpha", 1.0) if o.f.get("see") else 1.0
             out.materials[id(o)] = (o.f["name"], (r, g, b), max(0.0, min(1.0, see)) if see == see else 1.0)
             out.textures += int(o.f.get("kind") == 1)
+            held = o.f["texture"].f if o.f.get("kind") == 1 else {}
+            pic = held.get("picture")
+            if isinstance(pic, stream.Obj) and pic.f.get("data") and held.get("size"):
+                out.pictures[id(o)] = (bytes(pic.f["data"]), held["size"], (held.get("path") or "").replace("\\", "/").rpartition("/")[2])
         elif isinstance(o, stream.Obj) and o.cls == "CLayer":
             out.layers[id(o)] = (o.f.get("name") or "", not o.f.get("flags"))
     key = lambda x: None if s.get(x) is None else id(s.get(x))

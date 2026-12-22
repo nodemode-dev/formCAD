@@ -1,5 +1,6 @@
 """A SketchUp scene as a FormCAD drawing: mesh bodies with their layer and colour, lines, texts and groups."""
 
+import copy
 import os
 
 import numpy as np
@@ -14,6 +15,7 @@ from app.meshes import core
 from app.meshes import store as mesh_store
 from app.meshes.core import Mesh, MeshError
 from app.param.units import INSUNITS_MM, mm_per_unit
+from app.render import looks
 
 INCH = 25.4
 UNITS = {0: 1, 1: 2, 2: 4, 3: 5, 4: 6}
@@ -201,8 +203,11 @@ def drawing(path: str, report, target=None, options=None):
         raise InterchangeError("The SketchUp file holds no faces, lines or texts that can be shown.", "empty")
     report.note("SketchUp file saved by version %s." % (scene.version or "unknown"))
     report.note("Faces come in as triangle meshes; groups and components are placed one by one and kept as groups.")
-    if scene.textures:
-        report.note("%d material%s a picture; its average colour is used." % (scene.textures, " has" if scene.textures == 1 else "s have"))
+    if report.counts.get("pictures"):
+        report.note("Pictures come in at their true size; how a picture was moved or turned on a face is not read.")
+    bare = scene.textures - len(scene.pictures)
+    if bare > 0:
+        report.note("%d material%s a picture that is not read; its average colour is used." % (bare, " has" if bare == 1 else "s have"))
     for cls, n in scene.other.items():
         report.drop(SAID.get(cls, "SketchUp object of an unknown kind"), n)
     if tree.hidden:
@@ -222,6 +227,7 @@ class Fill:
         self.s = mm_per_unit(d)
         self.bad = 0
         self.made = {}
+        self.skins = {}
 
     def note_bad(self) -> None:
         self.bad += 1
@@ -282,10 +288,35 @@ class Fill:
             return
         rgb = (self.scene.materials.get(mat) or (None, None))[1] or WHITE
         ent.rgb = [c / 255.0 for c in rgb]
+        ent.skin = self.skin(mat, rgb)
         ent.layer = layer
         self.d.add_entity(ent, "model")
         self.made.setdefault(slots, (names, []))[1].append(ent.handle)
         self.report.count("meshes")
+
+    def skin(self, mat, rgb) -> dict:
+        """See-through materials and pictures of the file as the look of a whole body."""
+        if mat not in self.skins:
+            name, _rgb, see = self.scene.materials.get(mat) or ("", WHITE, 1.0)
+            held = self.scene.pictures.get(mat)
+            look = {}
+            if held:
+                data, size, title = held
+                try:
+                    p = looks.put_picture(self.d, data, title)
+                    look["picture"] = {**p, "size": [float(v) * INCH / self.s for v in size]}
+                    self.report.count("pictures")
+                except (looks.LookError, ValueError) as err:
+                    self.report.warn("A picture was left out: %s" % err)
+            if look or see < 1.0:
+                base = "#ffffff" if look else "#%02x%02x%02x" % tuple(rgb)
+                look["material"] = {"name": looks.clean_name(name).lstrip("@ ").strip() or "Material", "base_color": base, "opacity": see, "roughness": 0.6}
+            try:
+                self.skins[mat] = {looks.WHOLE: looks.clean(look)} if look else {}
+            except (looks.LookError, ValueError) as err:
+                self.report.warn("A material was left out: %s" % err)
+                self.skins[mat] = {}
+        return copy.deepcopy(self.skins[mat])
 
     def lines(self, runs, world, layer, slots) -> None:
         for path, own in runs:

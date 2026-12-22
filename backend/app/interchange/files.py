@@ -208,6 +208,8 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
         bodies = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody")]
         res = mesh_files.write_file(drawing, path, bodies, str(version).lower() != "ascii")
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
+        if res["beside"]:
+            report.note("Written beside it: %s." % ", ".join(res["beside"]))
         return report
     raise InterchangeError('Files of type "%s" cannot be written here.' % (kind or "this"), "unsupported")
 
@@ -282,21 +284,10 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
                 c.block = remap[c.block.casefold()]
             if c.kind == "dimension":
                 c.associativity = {}
-            if c.kind == "solidbody":
-                from app.solid import ids
+            if c.kind in ("solidbody", "meshbody"):
+                from app.render import looks
 
-                old_faces, old_edges = list(c.face_ids), list(c.edge_ids)
-                c.face_ids, c.edge_ids = ids.fresh(d, len(c.face_ids), len(c.edge_ids))
-                for a, b in zip(old_faces, c.face_ids):
-                    pid_map[(e.handle, "face", a)] = b
-                for a, b in zip(old_edges, c.edge_ids):
-                    pid_map[(e.handle, "edge", a)] = b
-                c.lineage = {}
-            if c.kind == "meshbody":
-                from app.solid import ids
-
-                c.face_ids, c.edge_ids = ids.fresh(d, len(c.face_ids), len(c.edge_ids))
-                c.lineage = {}
+                pid_map.update({(e.handle, *old): new for old, new in looks.moved_in(d, e, c).items()})
             handle_map[e.handle] = d.add_entity(c, SPACE_MODEL)
             added["objects"] += 1
         if handle_map and isinstance(src.header.get("PMI"), dict):

@@ -131,6 +131,8 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
             bodies = [e for e in (chosen or d.entities("model")) if e.kind in ("meshbody", "solidbody")]
             res = mesh_files.write_file(d, path, bodies, str(version).lower() != "ascii", unit)
             report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
+            if res["beside"]:
+                report.note("Written beside it: %s." % ", ".join(res["beside"]))
             report.warn("%s carries no unit; one unit in this file is %g mm, so say so to whoever opens it." % (ext[1:].upper(), res["unit_mm"]))
             report.extra["mesh"] = res
     except InterchangeError as err:
