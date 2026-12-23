@@ -4,6 +4,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
+import { guardVoice } from '../ui/voice-guard';
 import { req, text } from '../u8/net';
 import { button, buttons, emptyWord, keyedList, note, numberCtl, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { compareSection, searchSection } from './review-search';
@@ -220,6 +221,7 @@ export function reviewPanel(): DockPanel {
       const paintVoice = toolButtons(vpin, [['voice', 'Pin the recording']]);
       let rec: MediaRecorder | null = null;
       let started = 0;
+      guardVoice(() => rec !== null || ropts.voice !== null);
       const record = button('Record', () => void (async () => {
         if (rec) { rec.stop(); return; }
         try {

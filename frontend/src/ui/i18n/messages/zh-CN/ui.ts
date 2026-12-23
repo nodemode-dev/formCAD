@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "关闭那个标签页，此页会自动接管。",
   m7cp8xr: "FormCAD 已在另一个浏览器中打开",
   m866sjm: "请在最先打开的窗口中继续。若要在此处使用 FormCAD，请将其退出，重新启动，并先于另一个窗口打开此页面。",
+  ma8tuqu: "语音备注还没有标记到图纸上。如果现在关闭，它将会丢失。",
 };
 export default T;

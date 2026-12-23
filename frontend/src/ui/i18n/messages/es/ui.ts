@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Cierra esa pestaña y esta tomará el relevo por sí sola.",
   m7cp8xr: "FormCAD está abierto en otro navegador",
   m866sjm: "Sigue en la ventana que se abrió primero. Para usar FormCAD aquí, ciérralo, inícialo de nuevo y abre esta página antes que la otra.",
+  ma8tuqu: "La nota de voz aún no está fijada en una hoja. Si cierras ahora, la perderás.",
 };
 export default T;

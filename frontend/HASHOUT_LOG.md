@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## A voice note is not lost by a key or a close · v0.84.1 (ui/reload-guard.ts, ui/voice-guard.ts, ui/exit-guard.ts, p16/review-panel.ts, p16/review-view.ts, app.ts, graph/canvas.ts, ui/i18n/messages/*/ui.ts)
+
+A voice note lives in the page until it is pinned: first in the recorder, then in `ropts.voice`. Both count, and nothing new is stored. A pin that the engine refuses, for example while a command runs, keeps the note; it was thrown away before. `reload-guard.ts` is a shared family file, byte-identical; it stops Refresh and Back, a mouse's Back button too (at `mouseup`: in Chromium, so in WebView2 too, only that event stops it), and asks before the page is left. The shell already held its close, so `exit-guard.ts` only asks one question more, before the one about unsaved drawings. Quit on a Mac reaches it too since this version (`../src-tauri/HASHOUT_LOG.md`). `voice-guard.ts` stands between, so that `app.ts` and `exit-guard.ts` need not import the review panel. The shortcuts in `app.ts` skip keys that something else has used; F5 is also Cycle Isometric Plane, so a key held for a voice note still reaches them. The graph solves on F5 and keeps the key to itself, or both would run.
+
+## The browser's menu stays away · v0.84.1 (ui/browser-menu.ts, main.ts, public/splash.html)
+
+A right-click where FormCAD has no menu of its own opened the one of the web view: Back, Refresh, Save as, Print. `browser-menu.ts` is a shared family file, byte-identical in every app; change it in the family. It listens on `document` in the bubble phase, so the menus of FormCAD run first. The browser's menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press selects text there and no browser menu exists. The browser edition (`WEB`) keeps the menu, since that page stands in the visitor's own browser. `render.html` is left out: its window is never shown.
+
 ## Looks of faces in assemblies · v0.82.0 (direct/layer.ts, render/looks.ts, view3d/scene-format.ts, types.ts)
 
 A body of an assembly has `way`, twelve numbers that lead back into its part; `lookGeometry` lays a picture out there. The painted faces take the matrix of their body in every frame, so they go along when a component is dragged, exploded or animated.

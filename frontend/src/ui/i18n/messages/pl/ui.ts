@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Zamknij tamtą kartę, a ta przejmie pracę sama.",
   m7cp8xr: "FormCAD jest otwarty w innej przeglądarce",
   m866sjm: "Pracuj dalej w oknie otwartym jako pierwsze. Aby używać FormCAD-a tutaj, zamknij go, uruchom ponownie i otwórz tę stronę przed tamtą.",
+  ma8tuqu: "Notatka głosowa nie jest jeszcze przypięta na arkuszu. Jeśli teraz zamkniesz okno, zostanie utracona.",
 };
 export default T;

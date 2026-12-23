@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Close that tab, and this one takes over by itself.",
   m7cp8xr: "FormCAD is open in another browser",
   m866sjm: "Go on in the window that was opened first. To use FormCAD here instead, quit it, start it again and open this page before the other one.",
+  ma8tuqu: "The voice note is not pinned to a sheet yet. Closing now loses it.",
 };
 export default T;

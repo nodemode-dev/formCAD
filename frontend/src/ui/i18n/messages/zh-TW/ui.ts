@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "關閉那個分頁，此頁會自動接手。",
   m7cp8xr: "FormCAD 已在另一個瀏覽器中開啟",
   m866sjm: "請在最先開啟的視窗中繼續。若要在此處使用 FormCAD，請將其結束，重新啟動，並先於另一個視窗開啟此頁面。",
+  ma8tuqu: "語音備註還沒有標記到圖紙上。如果現在關閉，它將會遺失。",
 };
 export default T;

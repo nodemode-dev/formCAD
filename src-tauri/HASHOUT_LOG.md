@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## Quit on a Mac asks like the close button · v0.84.1 (src/main.rs, ../frontend/src/ui/native-menu.ts, ../frontend/src/ui/exit-guard.ts)
+
+The exit handshake was meant for close and quit, but the system's own Quit item sends `terminate:`, which ends the app with neither a close request nor `ExitRequested`, so Cmd+Q lost an unpinned voice note and unsaved drawings without a question. The app menu has an item of its own in that place, `app-quit`, with the same words and key, as in FormMorpheus and FormCut. The shell hears it, not the page, and calls `exit(0)`, which goes through `ask_page_to_quit` as before.
+
+A page that hangs must not keep Quit from working. The page answers every request at once with `confirm_exit` and `cancel` true, which clears `QuitAsked`; a Quit more than 8 seconds after one that got no answer ends the app. With that first answer the page also says whether it has something to ask, and only then the window comes forward, because Quit can reach a minimised window.
+
+Quit in the Dock's menu and logging out still end the app without asking. Compiled for macOS and Linux, not tried on a Mac.
+
 ## A content security policy for the splash page · v0.83.0 (tauri.conf.json)
 
 `csp` covers the pages the shell serves itself, which is the splash page. Tauri adds the hashes of its inline script and style at build time. The main window loads the engine's address and gets the engine's own header (backend/app/core/pagepolicy.py).

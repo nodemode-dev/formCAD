@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
@@ -38,6 +39,10 @@ struct OpenQueue(Mutex<Opens>);
 
 struct ExitGate(AtomicBool);
 
+struct QuitAsked(Mutex<Option<Instant>>);
+
+const QUIT: &str = "app-quit";
+const ANSWER_LIMIT: Duration = Duration::from_secs(8);
 const FALLBACK_SIZE: (f64, f64) = (1323.0, 860.0);
 const MIN_SIZE: (f64, f64) = (980.0, 640.0);
 const SCREEN_FRACTION: f64 = 0.9;
@@ -167,6 +172,14 @@ fn ask_page_to_quit(handle: &tauri::AppHandle) -> bool {
     handle.emit("formcad://exit-requested", ()).is_ok()
 }
 
+fn quit(handle: &tauri::AppHandle) {
+    let unanswered = handle.state::<QuitAsked>().0.lock().is_ok_and(|mut asked| asked.get_or_insert_with(Instant::now).elapsed() > ANSWER_LIMIT);
+    if unanswered {
+        open_exit_gate(handle);
+    }
+    handle.exit(0);
+}
+
 fn show_main_window(handle: &tauri::AppHandle) {
     if let Some(window) = handle.get_webview_window("main") {
         let _ = window.unminimize();
@@ -228,7 +241,13 @@ fn take_pending_opens(queue: tauri::State<OpenQueue>) -> Vec<String> {
 }
 
 #[tauri::command]
-fn confirm_exit(app: tauri::AppHandle, cancel: Option<bool>) {
+fn confirm_exit(app: tauri::AppHandle, cancel: Option<bool>, ask: Option<bool>) {
+    if let Ok(mut asked) = app.state::<QuitAsked>().0.lock() {
+        *asked = None;
+    }
+    if ask == Some(true) {
+        show_main_window(&app);
+    }
     if cancel == Some(true) {
         return;
     }
@@ -324,6 +343,7 @@ fn main() {
         .plugin(single_instance())
         .manage(OpenQueue(Mutex::new(Opens::default())))
         .manage(ExitGate(AtomicBool::new(false)))
+        .manage(QuitAsked(Mutex::new(None)))
         .manage(window_state::Memory::default())
         .on_window_event(|window, event| {
             window_state::track(window, event);
@@ -537,6 +557,7 @@ fn main() {
                 api.prevent_exit();
             }
         }
+        RunEvent::MenuEvent(event) if event.id() == QUIT => quit(handle),
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
             let paths = urls

@@ -476,7 +476,7 @@ class ReviewView {
       await bim.reviewCall('POST', 'punch', { ...base, at: pts[0], title: ropts.punch, assignee: ropts.assignee, priority: ropts.priority });
     } else if (tool === 'voice') {
       if (!ropts.voice) { toast(t('Record a voice note in the Review panel first.'), 'info'); return; }
-      await bim.reviewCall('POST', 'voice', { ...base, at: pts[0], ...ropts.voice });
+      if (!(await bim.reviewCall('POST', 'voice', { ...base, at: pts[0], ...ropts.voice }))) return;
       ropts.voice = null;
       bim.setTool('');
     }

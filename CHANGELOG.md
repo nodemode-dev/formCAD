@@ -2,6 +2,14 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.84.1 · 2026-12-23
+
+Fixed
+
+- Right-clicking the window no longer opens the browser's menu (Back, Refresh, Save as, Print). Text fields and the terminal keep Cut, Copy and Paste, and FormCAD's own right-click menus work as before.
+- Refresh, Back and closing the window no longer lose a voice note of a review unasked. While one is recorded, and until it is pinned to a sheet, those keys and a mouse's Back button leave the page alone and closing asks first. A note that could not be pinned, because a command was still running, is kept for another try.
+- On a Mac, Quit FormCAD (Cmd+Q) asks about a voice note and about unsaved drawings first, as the close button does. Before, it ended the app at once.
+
 ## 0.84.0 · 2026-12-23
 
 SolidWorks parts open with their feature list.

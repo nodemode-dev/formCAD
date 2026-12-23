@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Tutup tab itu, dan tab ini akan mengambil alih sendiri.",
   m7cp8xr: "FormCAD terbuka di browser lain",
   m866sjm: "Lanjutkan di jendela yang dibuka lebih dulu. Untuk memakai FormCAD di sini, keluar dari FormCAD, jalankan lagi, dan buka halaman ini sebelum yang lain.",
+  ma8tuqu: "Catatan suara belum disematkan pada lembar. Jika Anda menutup sekarang, catatan itu akan hilang.",
 };
 export default T;
