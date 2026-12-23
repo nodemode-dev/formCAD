@@ -2,6 +2,24 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.82.1 · 2026-12-23
+
+Faults that two outside reviews found, and plain words about IFC.
+
+Improved
+
+- `convert` and `run --export` on the command line also write STEP, IGES, Parasolid text, 3DM, STL, OBJ, 3MF, GLB and PLY.
+- Tables of other programs in DXF and DWG files come in as FormCAD tables with their cells.
+- The home screen shows IFC only where a BIM worker runs or can be installed, and the README says that none is published yet.
+
+Fixed
+
+- Tables of other programs were left out of DXF and DWG drawings.
+- The command line told people to rename an IFC file to `.step`, which cannot work.
+- A second tab of the same browser takes over once the first is closed. It showed a home screen where nothing worked.
+- A second browser says where FormCAD is open, in place of a home screen where nothing worked.
+- The engine's log held the session token and the window key. It names neither now.
+
 ## 0.82.0 · 2026-12-22
 
 Revit projects open as buildings, JT files open, faces carry materials and pictures, you decide what each agent may do, and the whole interface speaks 29 languages.
