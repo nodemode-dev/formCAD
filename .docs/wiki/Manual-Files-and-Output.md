@@ -45,7 +45,7 @@ A project is one .fcad file. It holds the drawing, the part feature trees, assem
 
 A file FormCAD cannot read is refused with a line that says what it is and how to bring it over.
 
-**Colours and pictures of faces.** GLB keeps material and picture; OBJ with its MTL file keeps colour, metal, roughness, opacity and picture (keep the files in one folder); 3MF keeps colour, opacity and PNG or JPEG pictures; STEP keeps colours only; STL has none.
+**Colours and pictures of faces.** GLB keeps material and picture; OBJ with its MTL file keeps colour, metal, roughness, opacity and picture (keep the files in one folder); 3MF keeps colour, opacity and PNG or JPEG pictures; STEP and IGES keep the colours of bodies and faces; STL has none. A building goes into DXF and DWG as the floor plans of its storeys.
 
 **Open with.** FormCAD stands under Open with for the files it reads and is the default only for .fcad.
 
