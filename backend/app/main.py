@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import config, guard, plaintext, refusals, runtime, window_key
+from app.core import config, guard, logsafe, plaintext, refusals, runtime, window_key
 from app.routers.events import hub
 from app.services import kernel, secrets, terminal
 
@@ -179,6 +179,7 @@ def create_app() -> FastAPI:
     app.add_middleware(window_key.WindowKeyGuard)
     app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
     app.add_middleware(guard.Guard, origins=config.allowed_origins())
+    logsafe.install()
     refusals.install(app)
     register(app)
     dist = config.dist_dir()

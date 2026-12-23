@@ -9,6 +9,7 @@ export interface Capabilities {
   dataDir: string;
   dataDirSource: string;
   kernel: KernelInfo;
+  ifc: 'ready' | 'install' | 'none';
   desktop: boolean;
 }
 
@@ -118,6 +119,11 @@ function keptToken(): string {
 
 function keepToken(value: string): void {
   try { sessionStorage.setItem(TOKEN_STORE, value); } catch { return; }
+}
+
+export function adoptToken(value: string): void {
+  cachedToken = value;
+  keepToken(value);
 }
 
 export function token(): string {

@@ -153,6 +153,9 @@ html[dir='rtl'] :is(.cv-stage, .cv-cmdline, .cv-cmd-pop, .ft-term) { direction: 
 .cv-btn-primary { background: var(--accent-color); border-color: transparent; color: var(--accent-contrast); }
 .cv-btn-primary:hover { background: var(--accent-color-hover); color: var(--accent-contrast); }
 .cv-btn-ghost { background: transparent; border-color: transparent; }
+.cv-locked { display: grid; align-content: center; justify-items: center; gap: var(--space-3); height: 100vh; padding: var(--space-4); background: var(--surface-0); color: var(--text-secondary); font-size: var(--fs-14); text-align: center; }
+.cv-locked h1 { margin: 0; color: var(--text-primary); font-size: 20px; font-weight: 500; }
+.cv-locked p { margin: 0; max-width: 46ch; line-height: 1.5; }
 .cv-btn-danger { background: transparent; border-color: var(--danger-fill); color: var(--danger-soft); }
 .cv-btn-danger:hover { background: var(--danger-fill); border-color: var(--danger-fill); color: var(--text-on-accent); }
 
