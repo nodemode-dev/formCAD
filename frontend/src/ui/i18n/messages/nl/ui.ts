@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "De nieuwere geometriekernel downloaden? De huidige blijft werken tot de nieuwe is gecontroleerd en draait. Uw tekeningen veranderen niet.",
   mjoyg55: "Downloaden",
   mqbpepw: "Aanzichten worden getekend",
+  m80vrx5: "Muren, bladen en lijsten",
+  msa06q6: "Een ogenblik",
+  mhr16vo: "FormCAD was open op een ander tabblad en verhuist hierheen.",
+  mvjawah: "FormCAD is open op een ander tabblad",
+  m1ovyab: "Sluit dat tabblad, dan neemt dit het vanzelf over.",
+  m7cp8xr: "FormCAD is open in een andere browser",
+  m866sjm: "Ga verder in het venster dat het eerst is geopend. Om FormCAD hier te gebruiken, sluit je het af, start je het opnieuw en open je deze pagina vóór de andere.",
 };
 export default T;

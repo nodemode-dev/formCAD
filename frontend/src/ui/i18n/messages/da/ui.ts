@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Vil du hente den nyere geometrikerne? Den, du har, virker fortsat, indtil den nye er kontrolleret og kører. Dine tegninger ændres ikke.",
   mjoyg55: "Hent",
   mqbpepw: "Tegner visningerne",
+  m80vrx5: "Vægge, tegningsark og lister",
+  msa06q6: "Et øjeblik",
+  mhr16vo: "FormCAD var åben i en anden fane og flytter hertil.",
+  mvjawah: "FormCAD er åben i en anden fane",
+  m1ovyab: "Luk den fane, så overtager denne af sig selv.",
+  m7cp8xr: "FormCAD er åben i en anden browser",
+  m866sjm: "Fortsæt i det vindue, der blev åbnet først. Vil du bruge FormCAD her, så afslut det, start det igen, og åbn denne side før den anden.",
 };
 export default T;

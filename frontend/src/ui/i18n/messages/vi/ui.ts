@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Tải xuống nhân hình học mới hơn? Nhân bạn đang có vẫn hoạt động cho đến khi nhân mới được kiểm tra và chạy. Bản vẽ của bạn không thay đổi.",
   mjoyg55: "Tải xuống",
   mqbpepw: "Đang vẽ các hình chiếu",
+  m80vrx5: "Tường, bản vẽ và bảng thống kê",
+  msa06q6: "Chờ một chút",
+  mhr16vo: "FormCAD đang mở ở thẻ khác và chuyển sang đây.",
+  mvjawah: "FormCAD đang mở ở thẻ khác",
+  m1ovyab: "Đóng thẻ đó, thẻ này sẽ tự tiếp quản.",
+  m7cp8xr: "FormCAD đang mở trong trình duyệt khác",
+  m866sjm: "Hãy tiếp tục ở cửa sổ được mở trước. Để dùng FormCAD ở đây, hãy thoát FormCAD, khởi động lại và mở trang này trước trang kia.",
 };
 export default T;

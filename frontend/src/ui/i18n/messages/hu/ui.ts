@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Letöltöd az újabb geometriai kernelt? A meglévő tovább működik, amíg az új ellenőrzése be nem fejeződik és el nem indul. A rajzaid nem változnak.",
   mjoyg55: "Letöltés",
   mqbpepw: "Nézetek rajzolása",
+  m80vrx5: "Falak, lapok és kimutatások",
+  msa06q6: "Egy pillanat",
+  mhr16vo: "A FormCAD egy másik lapon volt nyitva, és ide költözik.",
+  mvjawah: "A FormCAD egy másik lapon van nyitva",
+  m1ovyab: "Zárd be azt a lapot, és ez magától átveszi a munkát.",
+  m7cp8xr: "A FormCAD egy másik böngészőben van nyitva",
+  m866sjm: "Folytasd abban az ablakban, amelyik először nyílt meg. Ha itt szeretnéd használni a FormCADet, lépj ki belőle, indítsd újra, és ezt az oldalt nyisd meg a másik előtt.",
 };
 export default T;

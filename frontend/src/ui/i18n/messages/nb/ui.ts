@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Vil du laste ned den nyere geometrikjernen? Den du har, virker fortsatt til den nye er kontrollert og kjører. Tegningene dine endres ikke.",
   mjoyg55: "Last ned",
   mqbpepw: "Tegner visningene",
+  m80vrx5: "Vegger, ark og lister",
+  msa06q6: "Et øyeblikk",
+  mhr16vo: "FormCAD var åpen i en annen fane og flytter hit.",
+  mvjawah: "FormCAD er åpen i en annen fane",
+  m1ovyab: "Lukk den fanen, så tar denne over av seg selv.",
+  m7cp8xr: "FormCAD er åpen i en annen nettleser",
+  m866sjm: "Fortsett i vinduet som ble åpnet først. For å bruke FormCAD her i stedet, avslutt det, start det på nytt og åpne denne siden før den andre.",
 };
 export default T;

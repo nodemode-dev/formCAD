@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Scaricare il kernel geometrico più recente? Quello che hai continua a funzionare finché il nuovo non è verificato e in esecuzione. I tuoi disegni non cambiano.",
   mjoyg55: "Scarica",
   mqbpepw: "Disegno delle viste in corso",
+  m80vrx5: "Muri, tavole e abachi",
+  msa06q6: "Un momento",
+  mhr16vo: "FormCAD era aperto in un'altra scheda e si sposta qui.",
+  mvjawah: "FormCAD è aperto in un'altra scheda",
+  m1ovyab: "Chiudi quella scheda e questa subentra da sola.",
+  m7cp8xr: "FormCAD è aperto in un altro browser",
+  m866sjm: "Continua nella finestra aperta per prima. Per usare FormCAD qui, chiudilo, avvialo di nuovo e apri questa pagina prima dell'altra.",
 };
 export default T;

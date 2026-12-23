@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Download the newer geometry kernel? The one you have keeps working until the new one is checked and running. Your drawings do not change.",
   mjoyg55: "Download",
   mqbpepw: "Drawing the views",
+  m80vrx5: "Walls, sheets and schedules",
+  msa06q6: "One moment",
+  mhr16vo: "FormCAD was open in another tab and moves here.",
+  mvjawah: "FormCAD is open in another tab",
+  m1ovyab: "Close that tab, and this one takes over by itself.",
+  m7cp8xr: "FormCAD is open in another browser",
+  m866sjm: "Go on in the window that was opened first. To use FormCAD here instead, quit it, start it again and open this page before the other one.",
 };
 export default T;

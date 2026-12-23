@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "是否下載較新的幾何核心？在新核心通過檢查並執行之前，您現有的核心會繼續運作。您的圖面不會改變。",
   mjoyg55: "下載",
   mqbpepw: "正在繪製視圖",
+  m80vrx5: "牆、圖紙和明細表",
+  msa06q6: "請稍候",
+  mhr16vo: "FormCAD 之前在另一個分頁中開啟，現在移到這裡。",
+  mvjawah: "FormCAD 已在另一個分頁中開啟",
+  m1ovyab: "關閉那個分頁，此頁會自動接手。",
+  m7cp8xr: "FormCAD 已在另一個瀏覽器中開啟",
+  m866sjm: "請在最先開啟的視窗中繼續。若要在此處使用 FormCAD，請將其結束，重新啟動，並先於另一個視窗開啟此頁面。",
 };
 export default T;

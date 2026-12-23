@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Preuzeti novije geometrijsko jezgro? Postojeće radi dok se novo ne proveri i ne pokrene. Vaši crteži se ne menjaju.",
   mjoyg55: "Preuzmi",
   mqbpepw: "Crtanje pogleda",
+  m80vrx5: "Zidovi, listovi i specifikacije",
+  msa06q6: "Trenutak",
+  mhr16vo: "FormCAD je bio otvoren na drugoj kartici i prelazi ovamo.",
+  mvjawah: "FormCAD je otvoren na drugoj kartici",
+  m1ovyab: "Zatvorite tu karticu, a ova će sama preuzeti rad.",
+  m7cp8xr: "FormCAD je otvoren u drugom pregledaču",
+  m866sjm: "Nastavite u prozoru koji je prvi otvoren. Da biste FormCAD koristili ovde, zatvorite ga, pokrenite ponovo i otvorite ovu stranicu pre one druge.",
 };
 export default T;

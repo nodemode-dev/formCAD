@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "¿Descargar el núcleo geométrico más reciente? El que tienes sigue funcionando hasta que el nuevo esté comprobado y en marcha. Tus dibujos no cambian.",
   mjoyg55: "Descargar",
   mqbpepw: "Dibujando las vistas",
+  m80vrx5: "Muros, planos y tablas",
+  msa06q6: "Un momento",
+  mhr16vo: "FormCAD estaba abierto en otra pestaña y se traslada aquí.",
+  mvjawah: "FormCAD está abierto en otra pestaña",
+  m1ovyab: "Cierra esa pestaña y esta tomará el relevo por sí sola.",
+  m7cp8xr: "FormCAD está abierto en otro navegador",
+  m866sjm: "Sigue en la ventana que se abrió primero. Para usar FormCAD aquí, ciérralo, inícialo de nuevo y abre esta página antes que la otra.",
 };
 export default T;
