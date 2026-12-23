@@ -77,7 +77,7 @@ class Live:
             return 0, None
 
     def kill(self):
-        self.proc.send_signal(signal.SIGKILL)
+        self.proc.kill()
         self.proc.wait(timeout=30)
         self.out.close()
 
@@ -119,6 +119,7 @@ def test_the_window_key_opens_window_routes_the_session_key_alone_does_not_and_r
     assert live.ask("GET", "/api/docs", host="evil.example:%d" % live.port)[0] == 403
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows guards the file by its folder in the person's profile, not by a mode")
 def test_the_session_key_file_is_readable_by_its_owner_only(live):
     assert (live.data / "session.token").stat().st_mode & 0o077 == 0
 

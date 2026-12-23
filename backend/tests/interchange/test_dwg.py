@@ -1,3 +1,4 @@
+import os
 import stat
 
 import pytest
@@ -20,6 +21,8 @@ def dwg_settings(engine, data_dir):
 
 
 def script(path, body):
+    if os.name == "nt":
+        pytest.skip("the stand-in converter is a shell script")
     path.write_text("#!/bin/sh\n" + body + "\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return path

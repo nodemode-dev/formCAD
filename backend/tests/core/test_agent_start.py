@@ -43,7 +43,7 @@ set TOOL_HOME=%~dp0\r
 
 def runnable_file(path, text=""):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 

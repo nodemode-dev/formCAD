@@ -13,7 +13,7 @@ def serve(repo, tmp_path, lines: list, *extra) -> tuple[int, list, str]:
     env = dict(os.environ, FORMCAD_DATA_DIR=str(tmp_path))
     env.pop("FORMCAD_LOCKED", None)
     text = "".join(json.dumps(m) + "\n" for m in lines)
-    done = subprocess.run([str(repo / "formCAD"), "mcp", "--settings-dir", str(tmp_path), *extra], input=text, capture_output=True, text=True, timeout=90, cwd=str(repo), env=env)
+    done = subprocess.run([str(repo / ("formCAD.bat" if os.name == "nt" else "formCAD")), "mcp", "--settings-dir", str(tmp_path), *extra], input=text, capture_output=True, text=True, timeout=90, cwd=str(repo), env=env)
     replies = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
     return done.returncode, replies, done.stderr
 
