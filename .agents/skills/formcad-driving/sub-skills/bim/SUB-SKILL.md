@@ -9,8 +9,8 @@ A BIM project is a document made from the template `bim`. It holds the list of f
 
 ## Before anything
 
-1. IFC work needs the BIM worker; authoring, sheets, data, review, steel, services and site do not. `formcad_status` gives `bim.state`. When it says `not installed`, tell the person to use Install BIM worker in the BIM studio. Never try to install it yourself.
-2. `formcad_new_document` with `template: "bim"`, or open an `.ifc` file with `formcad_open_document` (it makes a BIM project around it).
+1. IFC work needs the BIM worker; authoring, sheets, data, review, steel, services and site do not. `formcad_status` gives `bim.state`. When it says `not installed`, tell the person to use Install BIM worker in the BIM studio; when that answers that no build is published yet, IFC files cannot be opened, saved or exported in an installed app, nor checked or clashed, and only a checkout can install it (`./formCAD install-bim`). Never try to install it yourself. BCF and Revit projects work without it.
+2. `formcad_new_document` with `template: "bim"`, or open an `.ifc` file or a Revit project with `formcad_open_document` (it makes a BIM project; for Revit see `sub-skills/interchange-and-electronics/SUB-SKILL.md`).
 3. Every path (IFC, IDS, BCF) must lie in a granted folder.
 
 ## Tools
@@ -47,7 +47,7 @@ Notes follow the model. `note` with `view`, `type` `row` and `p0`, `p1` dimensio
 
 `review_edit` adds a PDF, DXF or DWG set, finds a sheet by number, places markups and punch items, exports the punch list (CSV, XLSX or BCF) and compares two sheets in words. `takeoff_edit` measures lengths, areas and counts on calibrated sheets, counts a symbol across a set, adds quantities from the building and exports the list. Points are millimetres from the sheet's top-left corner. Calibrate before measuring (`review_edit` with `calibrate`); a quantity of null means the sheet has no scale. `search` returns `unread`, the scanned sheets not read yet: run `index` on their set and search again before you say that a word is not there. A line whose source is `scan` can be misread: show it to the person.
 
-Order for a bid: `review_edit` `add_set`, `index` (reads sheet numbers, also from lettering drawn as lines and from clear print on scans, which takes some seconds a sheet; stroke lettering and handwriting on a scan are mostly not read), `calibrate`, `verify_scale` against a known length, then `takeoff_edit` `item`s, then `bid` with `overhead`, `profit` and `tax`. For symbols call `find` first and look at `sure`; pass the ones to keep as `finds` to `count`. For a new issue of the drawings add it as its own set, `revision_pairs` with `a_set` and `b_set`, `revision` for each pair, report the changes in quantity and cost, and `revision_carry` only when the person agrees: it takes the earlier issue out of the total.
+Order for a bid: `review_edit` `add_set`, `index` (reads sheet numbers, also from lettering drawn as lines and from clear print on scans, which takes some seconds a sheet; about one word in four of serif or typewriter print can be wrong, and stroke lettering and handwriting on a scan are mostly not read), `calibrate`, `verify_scale` against a known length, then `takeoff_edit` `item`s, then `bid` with `overhead`, `profit` and `tax`. For symbols call `find` first and look at `sure`; pass the ones to keep as `finds` to `count`. For a new issue of the drawings add it as its own set, `revision_pairs` with `a_set` and `b_set`, `revision` for each pair, report the changes in quantity and cost, and `revision_carry` only when the person agrees: it takes the earlier issue out of the total.
 
 ## Steel and rebar
 

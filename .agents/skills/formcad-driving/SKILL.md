@@ -1,6 +1,6 @@
 ---
 name: formcad-driving
-description: "Operates FormCAD through its MCP server and headless CLI. Use when asked to draw, model, dimension, mate, export or check a design in FormCAD, push or pull faces, publish a sheet set, check drawings against an office standard, author a building or site, simulate or manufacture a part, open or convert files (DWG, STEP, SolidWorks, SketchUp, Revit, Grasshopper), work in a drawing several people share, register the formcad MCP server, grant folders to an agent, or run a .graph or .fcad headless. Covers the granted-folder trust model, the command catalogue and recipes with verified tool names. Not for changing FormCAD source code, installing or freezing it (formcad-harness)."
+description: "Operates FormCAD through its MCP server and headless CLI. Use when asked to draw, model, dimension, mate, export or check a design in FormCAD, push or pull faces, publish a sheet set, check drawings against an office standard, author a building or site, simulate or manufacture a part, open or convert files (DWG, STEP, JT, SolidWorks, SketchUp, Revit, Grasshopper), work in a drawing several people share, register the formcad MCP server, grant folders to an agent, or run a .graph or .fcad headless. Covers the granted-folder trust model, the command catalogue and recipes with verified tool names. Not for changing FormCAD source code, installing or freezing it (formcad-harness)."
 license: Apache-2.0
 metadata:
   product: FormCAD
@@ -30,7 +30,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 | Graphs, headless runs, the CLI, scripts | `sub-skills/graph-and-headless/SUB-SKILL.md` |
 | Simulation, topology, generative, flow | `sub-skills/simulation-and-generative/SUB-SKILL.md` |
 | CAM, cutting, nesting, slicing | `sub-skills/manufacture/SUB-SKILL.md` |
-| STEP, IGES, 3MF, GLB, PMI, Parasolid, SolidWorks, SketchUp, Revit files, electronics, harness, pipes | `sub-skills/interchange-and-electronics/SUB-SKILL.md` |
+| STEP, IGES, 3MF, GLB, PMI, Parasolid, JT, SolidWorks, SketchUp, Revit files, electronics, harness, pipes | `sub-skills/interchange-and-electronics/SUB-SKILL.md` |
 | Buildings, element types, sheets, takeoff, steel, ducts, pipes, wiring, energy, IFC, IDS, BCF | `sub-skills/bim/SUB-SKILL.md` |
 | Ground surfaces, roads, junctions, parcels, parking, pads, drainage, water supply, survey points, map grids, LandXML | `sub-skills/site/SUB-SKILL.md` |
 
@@ -42,7 +42,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 3. Act. The standard profile lists `cmd_[id]` tools only for common drafting commands and read-only ones; calling another by its tool name is refused. Run every other command with `formcad_execute`: `{"command": "pushpull", "args": {"body": 257, "face": 6, "distance": 5}}`. Wherever this pack writes `cmd_[id]` and your tool list does not show it, use that form with the same arguments. `formcad_command_line` types like a person (spaces act as Enter). Studies and toolpaths run as jobs: `formcad_sim_start` or `formcad_cam_start`, then poll `formcad_job_status`.
 4. Check every result: `ok`, `error`, `output`; what a command made is in `result` (`result.handle`, `result.created`). A part feature returns a `state` with status ok or error; read it before the next step.
 5. Verify by measurement: `formcad_inspect`, `formcad_query_entities`, `formcad_render`, `cmd_bodymass`, check commands. Edits are undoable with `formcad_undo`.
-6. Save and export only inside granted folders.
+6. Save and export only inside granted folders. The person is asked for each folder apart from changes to a drawing; a refusal is an answer.
 
 ## Traps
 

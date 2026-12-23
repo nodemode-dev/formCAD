@@ -1,6 +1,6 @@
 ---
 name: direct-modelling
-description: Models in FormCAD by pushing and pulling faces, drawing on faces, rounding edges, and working with several bodies, groups and components, also on imported solids. Use when asked to pull a face, move a hole, edit an imported STEP or SolidWorks solid, make copies that follow each other, or cut a section through bodies.
+description: Models in FormCAD by pushing and pulling faces, drawing on faces, rounding edges, painting faces with colours, materials or pictures, and working with several bodies, groups and components, also on imported solids. Use when asked to pull a face, move a hole, edit an imported STEP or SolidWorks solid, make copies that follow each other, or cut a section through bodies.
 ---
 
 # Direct modelling
@@ -35,6 +35,17 @@ Every action is one feature in the tree, so it can be edited later with `featedi
 | Area and centre of a cut | `sectionanalysis` `plane` XY, XZ or YZ, `offset` |
 
 `shapes` take `line` (`a`, `b`), `arc` (`a`, `m`, `b`), `circle` (`c`, `r`) and `poly` (`points`). Points are in world coordinates and must lie on the face or plane.
+
+## Colour, material and picture of a face
+
+`paintface` with `body` and `faces` (pids) takes one of these; `handles` with `whole` true does the whole body.
+
+- `colour` `#cc3300`, or `none` to take every look off.
+- `material`, a name of the render library such as `Gold, polished`. An unknown name is refused.
+- `path`, a PNG, JPEG or WebP file in a granted folder, with `size` (a width, or [width, height], in document units), `turn` in degrees and `offset` [x, y] from the lower left corner of the face.
+- `pick` true returns the `look` of a face; pass it as `look` to put it on another.
+
+Looks go out and come in with GLB, OBJ and 3MF (`sub-skills/interchange-and-electronics/SUB-SKILL.md`). An assembly does not show them on its parts.
 
 ## Components
 
