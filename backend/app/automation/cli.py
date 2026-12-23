@@ -6,11 +6,13 @@ import threading
 import time
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
-CONVERT_OUT = (".pdf", ".png", ".svg", ".dxf", ".dwg", ".fcad")
+MODEL_OUT = (".step", ".stp", ".iges", ".igs", ".x_t", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".ply")
+CONVERT_OUT = (".pdf", ".png", ".svg", ".dxf", ".dwg", ".fcad") + MODEL_OUT
 HELP = """usage: formcad-engine <command> [options]
 
   info FILE [--compact]               print a JSON summary of a drawing
-  convert IN OUT [options]            convert by the extension of OUT: pdf, png, svg, dxf, dwg, fcad
+  convert IN OUT [options]            convert by the extension of OUT: pdf, png, svg, dxf, dwg, fcad,
+                                      step, iges, x_t, 3dm, stl, obj, 3mf, glb, ply
         --window X1 Y1 X2 Y2          show exactly this rectangle (image outputs)
         --view extents|current        framing for image outputs
         --layout NAME  --dpi N  --paper NAME  --dxf-version R2018  --in-place
@@ -217,8 +219,8 @@ def do_convert(doc, out_path: str, opts: dict) -> dict:
     if not os.path.isdir(folder):
         raise Failed("The folder %s does not exist." % folder)
     try:
-        if ext in (".dxf", ".dwg"):
-            report = files.write_any(doc.drawing, out_path, opts.get("--dxf-version") or "", False, doc=doc)
+        if ext in (".dxf", ".dwg") + MODEL_OUT:
+            report = files.write_any(doc.drawing, out_path, opts.get("--dxf-version") or "" if ext in (".dxf", ".dwg") else "", False, doc=doc)
             return {"path": os.path.abspath(out_path), "format": ext[1:], "notes": report.summary()}
         if ext == ".fcad":
             from app.doc.service import service
