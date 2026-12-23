@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.meshes import core
+from app.meshes import closed, core
 from app.meshes.core import Mesh, MeshError
 
 COLLINEAR = 1e-7
@@ -105,14 +105,10 @@ def section_own(m: Mesh, origin, normal) -> list:
 
 
 def section_manifold(m: Mesh, origin, normal):
-    import manifold3d as mf
-
     x, y, n = frame(normal)
     rot = np.stack([x, y, n])
-    local = (m.v - np.asarray(origin)) @ rot.T
-    mesh = mf.Mesh64(local, m.t.astype(np.uint64))
-    solid = mf.Manifold(mesh)
-    if solid.status() != mf.Error.NoError or solid.is_empty():
+    solid = closed.solid((m.v - np.asarray(origin)) @ rot.T, m.t)
+    if solid is None or solid.is_empty():
         return None
     cs = solid.slice(0.0)
     out = []

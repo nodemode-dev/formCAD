@@ -5,6 +5,7 @@ import numpy as np
 
 from app.building import kit
 from app.building import model as M
+from app.meshes import closed
 
 
 class Builder:
@@ -202,10 +203,10 @@ def solid(h: dict, e: dict):
         v = np.asarray(mesh["verts"], np.float64) @ np.array([[math.cos(a), math.sin(a), 0.0], [-math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]]) + [e["at"][0], e["at"][1], M.base_z(h, e)]
         t = np.asarray(mesh["tris"], np.uint32)
         try:
-            s = mf.Manifold(mf.Mesh(vert_properties=v.astype(np.float32), tri_verts=t))
+            s = closed.solid(v, t, single=True)
         except Exception:
-            s = mf.Manifold()
-        return s if not s.is_empty() else ("mesh", v, t)
+            s = None
+        return s if s is not None and not s.is_empty() else ("mesh", v, t)
     s = mf.Manifold()
     for p in evaluate(h, e):
         ring = [tuple(q) for q in p["ring"]]

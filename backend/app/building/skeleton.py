@@ -2,6 +2,8 @@ import math
 
 import manifold3d as mf
 
+from app.meshes import closed
+
 EPS = 1e-7
 
 
@@ -292,5 +294,5 @@ def solid(fs: list, z: float, floor: float):
     for a, b in edges:
         if (b, a) not in edges:
             all_t += [(a, a + n, b + n), (a, b + n, b)]
-    m = mf.Manifold(mf.Mesh64(vert_properties=np.array(verts + low, np.float64), tri_verts=np.array(all_t, np.uint64)))
-    return m
+    m = closed.solid(np.array(verts + low, np.float64), all_t)
+    return mf.Manifold() if m is None else m

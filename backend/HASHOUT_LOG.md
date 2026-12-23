@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## One door to the solids library, faster hidden lines · v0.82.0 (app/meshes/closed.py, solidops.py, section.py, app/building/forms.py, geometry.py, objects.py, skeleton.py, hlr.py)
+
+**`closed.solid` is the only place that builds a library solid from triangles.** A mesh with an unpaired edge ended a process (one of 900 random damaged balls) and kept another busy without end. It is refused before the library sees it; building elements then stay bare triangles. Do not call `mf.Manifold(mf.Mesh...)` elsewhere.
+
+**Hidden lines.** Three things took the time. Every line was compared with every triangle: `pairs` halves the field until few are left. What stands in front was joined anew for each element: `Front` joins parts of like size only and gives the outlines near one box. The outline of a tree was the union of all its triangles: `rims` takes the edges that do not cancel, which wind the same. Large triangles (over 0.25 m2) hide things on their own, because a wall as a whole is seldom in front.
+
+**Lines on the edge of an outline.** The clipping library decides such lines by chance, so `uncovered` decides them now: covered when both sides, 0.2 mm away, are. A line along a silhouette is drawn, on top of the silhouette. A line at the seam of an outline and a triangle that is not wholly in front also stays; it lies on an edge that is drawn anyway.
+
 ## Materials and pictures on faces · v0.82.0 (app/render/looks.py, app/meshes/dress.py, gltf.py, threemf.py, formats.py, files.py, exchange.py, app/part/direct.py, lanes.py, app/doc/kinds/solidbody.py, meshbody.py, app/cmd/commands/direct.py, clipboard.py, app/team/, app/interchange/sketchup/)
 
 **Where it is kept.** `skin` on a solid holds a look for a face number, or for `*`, the whole body; colours stay in `paint`, and a face has one or the other. A look holds the values of its material, not only the name, so a drawing looks the same where the library lacks it. An imported mesh holds runs of triangles; they count only for the mesh blob they name.
@@ -89,7 +97,7 @@ BS 8666 dimensions A to E go to the nearest 5 mm, and the formulas take these ro
 
 **Doors and windows** may carry a `look`: the stored shape in the frame of their opening. It is used as long as width, height and type are what they were when it was read; after that FormCAD's own door is drawn, because the stored one no longer fits.
 
-**`forms.solid` tests that every edge has its partner before the solid library sees the mesh.** manifold3d 3.5.4 reads uninitialised memory in its own test for that and crashed the engine on one of the damaged copies tried. The check gave the library's verdict on all 9327 shapes tried. `meshes/solidops.py`, `meshes/section.py`, `building/objects.py` and the older freeform path still call the library directly.
+**`forms.solid` tests that every edge has its partner before the solid library sees the mesh.** manifold3d 3.5.4 reads uninitialised memory in its own test for that and crashed the engine on one of the damaged copies tried. The check gave the library's verdict on all 9327 shapes tried. It stands in `meshes/closed.py` now, for all callers.
 
 **Drawings.** Open shapes are cut by `hlr.split`: the lines of the cut, and what remains below it; cut triangles share their new points, or each would show its edges. The clipping library sometimes puts points of an outline into an open line that runs along it, so a stair edge ran on across a hall. When a result leaves the box of its element, `uncovered` clips that element by crossings instead. A view of a sheet that cannot be drawn becomes a line of text in its place; the rest of the sheet is drawn.
 

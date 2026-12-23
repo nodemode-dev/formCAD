@@ -92,24 +92,11 @@ def moved(mesh: dict, dx: float, dy: float, dz: float = 0.0) -> dict:
 
 
 def solid(v, t, tolerance: float):
-    """A solid from points and triangles, or None. The library reads stray memory and can crash on a mesh with an edge that
-    has no partner, so that is found out here first."""
-    import manifold3d as mf
+    """A solid from points and triangles, or None."""
+    from app.meshes import closed
 
-    v, t = np.array(v, np.float64), np.array(t, np.int64)
-    if not len(t) or t.min() < 0 or t.max() >= len(v) or not np.isfinite(v).all():
-        return None
-    raw = mf.Mesh64(vert_properties=v, tri_verts=t.astype(np.uint64), tolerance=tolerance)
-    raw.merge()
-    one = np.arange(len(v))
-    if len(raw.merge_from_vert):
-        one[np.asarray(raw.merge_from_vert, np.int64)] = np.asarray(raw.merge_to_vert, np.int64)
-    w = one[t]
-    a, b = np.concatenate([w[:, 0], w[:, 1], w[:, 2]]), np.concatenate([w[:, 1], w[:, 2], w[:, 0]])
-    if not np.array_equal(np.sort(a * len(v) + b), np.sort(b * len(v) + a)):
-        return None
-    s = mf.Manifold(raw)
-    return s if s.status() == mf.Error.NoError and not s.is_empty() and s.volume() > 0 else None
+    s = closed.solid(v, t, tolerance)
+    return s if s is not None and not s.is_empty() and s.volume() > 0 else None
 
 
 def body(mesh: dict):

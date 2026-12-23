@@ -5,6 +5,7 @@ import numpy as np
 
 from app.building import model as M
 from app.building import solids, walls
+from app.meshes import closed
 
 KIND_COLOUR = {
     "ceiling": (0.90, 0.90, 0.88), "dormer": (0.66, 0.40, 0.34), "opening": (0.60, 0.60, 0.60),
@@ -271,16 +272,16 @@ def other_solid(h: dict, e: dict, drilled: dict):
         v = np.asarray(e["mesh"]["verts"], np.float64)
         t = np.asarray(e["mesh"]["tris"], np.uint32)
         try:
-            s = mf.Manifold(mf.Mesh(vert_properties=v.astype(np.float32), tri_verts=t))
-            if not s.is_empty():
+            s = closed.solid(v, t, single=True)
+            if s is not None and not s.is_empty():
                 return s
         except Exception:
             pass
         w = e.get("wrapped")
         if w and w.get("verts"):
             try:
-                s = mf.Manifold(mf.Mesh(vert_properties=np.asarray(w["verts"], np.float32), tri_verts=np.asarray(w["tris"], np.uint32)))
-                if not s.is_empty():
+                s = closed.solid(w["verts"], w["tris"], single=True)
+                if s is not None and not s.is_empty():
                     return s
             except Exception:
                 pass
@@ -302,7 +303,8 @@ def wrapped_of(e: dict, prev=None):
     if isinstance(prev, dict) and prev.get("key") == key:
         return prev
     try:
-        if not mf.Manifold(mf.Mesh(vert_properties=v.astype(np.float32), tri_verts=t)).is_empty():
+        s = closed.solid(v, t, single=True)
+        if s is not None and not s.is_empty():
             return None
     except Exception:
         pass
