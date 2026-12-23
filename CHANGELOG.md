@@ -2,6 +2,64 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.82.0 · 2026-12-22
+
+Revit projects open as buildings, JT files open, faces carry materials and pictures, you decide what each agent may do, and the whole interface speaks 29 languages.
+
+Added
+
+- A Revit project opens as a BIM project: walls with their layers, doors, windows, floors, ceilings, roofs, columns, beams and bars as editable elements where the shape agrees within 3 mm, everything else with its own shape, colours and data. Storeys, grids, rooms, plans, sections, elevations, 3D views, schedules, texts, dimensions, tags and sheets come over. The import report counts what is editable, what is a shape and what is missing.
+- JT files open, versions 8 to 10, with exact solids where the file has them.
+- A material or a picture goes on a single face, with a size, a turn and an offset. It shows in the 3D view, in assemblies and in renders. GLB, OBJ and 3MF write and read it.
+- Outside agents ask with Decline, Allow once, Allow until FormCAD closes and Always allow this agent. Writing files is asked apart from changing a drawing, one folder at a time. Preferences, Agents lists every permission and takes it back.
+- Help, Report or Review, and Send a review in the engineering sections, open a filled-in issue on GitHub in your browser. FormCAD sends nothing itself and leaves out names, files and places.
+- Your own size tables for gauges, beams, channels, tees, tubes, angles and hollow sections, from CSV or Excel.
+- FormCAD stands under "Open with" for the files of other programs it reads.
+- Serif, typewriter and bold print on scanned sheets is read.
+- Solids and meshes are copied to the clipboard and pasted into another document.
+- When a newer kernel, mesher or BIM worker is out, the app offers it and asks first.
+- Two plumbing fixtures: a washing machine for 6 to 12 kg and a toilet with a 9 litre flush.
+- STEP and IGES keep the colours of single faces (kernel 8.0.1-2).
+
+Improved
+
+- All texts of the interface, the prompts of the everyday commands and the common messages of the engine are in 29 languages. The meaning of an option stands beside it; options are still typed in English.
+- The home screen runs from right to left in Arabic.
+- Adding a hole to a part that already has many takes about a third of the time (kernel 8.0.1-2).
+- Views of large imported buildings are drawn two to five times faster. A note says how far a sheet is, and the project stays free meanwhile.
+- A building goes into DXF and DWG as the floor plans of its storeys at true size.
+- Files that hold only meshes open in the 3D view.
+- The readers of assembly lists and of layers, styles and views in drawings from release 2 to R12 were written again from sample files and public format descriptions.
+- SketchUp files saved before version 2021 bring their pictures.
+- Standard values of bending shapes, discharge units, conduit fill, conductor resistance, steel sections and tap drills were checked against named sources. Two were corrected: bending dimensions go in steps of 5 mm, and the fault factors of PVC cables above 300 mm2 are lower.
+
+Changed
+
+- "Allow all outside agents" of earlier versions covers drawings only now. Files are asked, and an agent saves in place only in a granted folder.
+- On Windows, DXF and IFC files go back to the program that opened them before FormCAD was installed.
+- Colours of whole bodies in STEP and IGES are written and read as other programs do (kernel 8.0.1-2). Files of other programs look lighter than before.
+- A team server has to run 0.82.0 for pictures on faces.
+
+Fixed
+
+- The status bar and Properties show the settings of the drawing in front. They kept those of another drawing, and missed a layer that a command made current.
+- The head of the Properties panel was squeezed since 0.7.0.
+- Clash checks find walls, slabs and boxes whose faces lie in one plane.
+- A height typed for a wall that is bound to a storey takes effect, or is refused with the reason.
+- The parts of an assembly go into STL, OBJ, GLB, 3MF, PLY and 3DM files. Every export names what it leaves out.
+- Exporting a solid to 3DM after it was shown no longer ends the kernel (kernel 8.0.1-2).
+- A damaged mesh can no longer end the engine.
+- A DWG file of release 2000 that is cut off is refused. It opened as an empty drawing.
+- Names of layers, blocks and styles are never translated.
+- Cut faces show in a cropped section view and between break lines (kernel 8.0.1-2).
+
+Known issues
+
+- No BIM worker has been published yet, so an installed app cannot open IFC files. Building in FormCAD and opening Revit projects work.
+- The rarer prompts and messages, and those of the workers, are still English. No native speaker has read the translations.
+- Curtain walls, stairs, railings and ducts of a Revit project come as shapes that cannot be edited. Projects of 2022 and 2024 were tried.
+- Large models take minutes to go into a 3DM file, and the kernel does nothing else meanwhile.
+
 ## 0.81.0 · 2026-12-22
 
 Two reviews of the whole app, the faults they found fixed, and everything new in 29 languages.
