@@ -415,6 +415,39 @@ def dressed(d) -> dict:
     return {e.handle: r for e in have if (r := rows(d, e, back.get(e.handle)))}
 
 
+def face_colours(e) -> list:
+    """The plain colour of every face of a solid that has one of its own, by the number of the face: its paint, or the base
+    colour of its material. A face with a picture has none."""
+    paint, skin = getattr(e, "paint", None) or {}, getattr(e, "skin", None) or {}
+    out = []
+    for i, pid in enumerate(e.face_ids):
+        k = str(pid)
+        look = skin.get(k) or (None if k in paint else skin.get(WHOLE))
+        if look and not look.get("picture") and look.get("material"):
+            c = full(look["material"])["base_color"]
+            out.append([i, *(int(c[n:n + 2], 16) / 255.0 for n in (1, 3, 5))])
+        elif not look and k in paint:
+            out.append([i, *(float(v) for v in paint[k][:3])])
+    return out
+
+
+def loss(ents, name: str, keeps=()) -> str:
+    """A sentence on what of the looks of faces a file of this kind does not hold; empty when nothing is lost."""
+    kinds, n = set(), 0
+    for e in ents:
+        skin = getattr(e, "skin", None) or {}
+        worn = [v for v in skin.values() if isinstance(v, dict)] + list(skin.get("runs") or [])
+        had = ({"colours"} if getattr(e, "paint", None) else set()) | ({"materials"} if any(v.get("material") for v in worn) else set()) | ({"pictures"} if any(v.get("picture") for v in worn) else set())
+        had -= set(keeps)
+        kinds |= had
+        n += bool(had)
+    if not kinds:
+        return ""
+    said = [k for k in ("colours", "materials", "pictures") if k in kinds]
+    said = said[0] if len(said) == 1 else "%s and %s" % (", ".join(said[:-1]), said[-1])
+    return "%s holds no %s of single faces; those of %d %s not in the file." % (name, said.replace(" and ", " or "), n, "body are" if n == 1 else "bodies are")
+
+
 def rescale(e, k: float) -> None:
     if abs(k - 1.0) < 1e-12:
         return

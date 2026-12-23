@@ -29,7 +29,7 @@ def hello(_params: dict) -> dict:
     return out
 
 
-DOES = ("draft-behind", "quick-origin", "section-clip", "tapered-hole")
+DOES = ("draft-behind", "face-colours", "quick-origin", "section-clip", "tapered-hole")
 
 METHODS = {"hello": hello}
 

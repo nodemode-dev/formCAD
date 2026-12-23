@@ -8,6 +8,7 @@ from app.interchange.errors import InterchangeError, Report
 from app.meshes import dress, formats, store
 from app.meshes.core import Mesh, MeshError, weld
 from app.param.units import LENGTH_MM, mm_per_unit
+from app.render import looks
 from app.solid import scene, work
 from app.solid.work import SolidError
 
@@ -200,4 +201,4 @@ def write_file(d, path: str, entities: list, binary: bool = True, unit: str = ""
             fh.write(raw)
         os.replace(full + ".part", full)
     tri = sum(len(m.t) for _n, m in parts)
-    return {"path": path, "objects": len(parts), "triangles": tri, "bytes": len(data), "form": "binary" if binary and ext == ".stl" else ("ascii" if ext == ".stl" else "obj"), "unit_mm": scale, "beside": list(beside)}
+    return {"path": path, "objects": len(parts), "triangles": tri, "bytes": len(data), "form": "binary" if binary and ext == ".stl" else ("ascii" if ext == ".stl" else "obj"), "unit_mm": scale, "beside": list(beside), "lost": looks.loss(entities, "STL") if ext == ".stl" else ""}

@@ -9,6 +9,7 @@ from app.interchange.fileunits import ALIASES, document_unit, unit_key
 from app.meshes import core, dress, gltf, ply, store, threemf
 from app.meshes.core import Mesh, MeshError, weld
 from app.param.units import LENGTH_MM, mm_per_unit
+from app.render import looks
 from app.solid import scene, work
 from app.solid.work import SolidError
 
@@ -241,6 +242,7 @@ def write_new(d, path: str, entities, options, report: Report) -> dict:
         form = "binary" if binary else "ascii"
         report.note("PLY has no unit field; the unit %s is stated in a comment line." % key)
         report.warn("PLY is a unitless format; the numbers are in %s." % key)
+        report.lost(looks.loss(entities, "PLY"))
     else:
         raise InterchangeError("Files of type %s are not written here." % ext, "unsupported")
     tmp = path + ".part"

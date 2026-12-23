@@ -55,6 +55,10 @@ class Report:
         if text not in self.warnings and len(self.warnings) < 200:
             self.warnings.append(text)
 
+    def lost(self, text: str) -> None:
+        if text:
+            self.warn(text)
+
     def to_dict(self) -> dict:
         out = {"notes": list(self.notes), "warnings": list(self.warnings), "counts": dict(self.counts), "dropped": dict(self.dropped), "converted": dict(self.converted)}
         if self.extra:

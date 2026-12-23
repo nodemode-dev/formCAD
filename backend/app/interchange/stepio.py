@@ -7,6 +7,8 @@ from app.interchange import fileunits, stepedges
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
+from app.render import looks
+from app.services import kernel
 from app.solid import work
 
 STEP_EXT = (".step", ".stp")
@@ -349,7 +351,8 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
         else:
             schema = "ap242"
             report.note("The document carries PMI, so the AP242 schema was used.")
-    kernel_bodies = {}
+    kernel_bodies, worn = {}, []
+    paints = kernel.does("face-colours")
     try:
         for key, b in bodies.items():
             if "lp" in b:
@@ -357,6 +360,11 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
             else:
                 wid = work.worker_id(d, b["entity"])
             kernel_bodies[key] = {"id": wid, "name": b["name"], "rgb": b["rgb"], "layers": b["layers"]}
+            e = b["entity"] if "entity" in b else b["pb"].ent if b["lp"].source != "light" else b["lp"].full_body(b["pb"])[1].ent
+            if e is not None:
+                worn.append(e)
+                if paints and (faces := looks.face_colours(e)):
+                    kernel_bodies[key]["faces"] = faces
         res = work.kcall("xde_write", {"path": path, "schema": schema, "unit": KERNEL_UNIT[unit], "nodes": nodes, "bodies": kernel_bodies, "pmi": pmi_items}, work.LONG)
     except work.SolidError as err:
         raise InterchangeError(str(err), "kernel")
@@ -368,6 +376,9 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
     if pmi_items and options.get("verify", True):
         pmi_report["read_back"] = verify(path, pmi_items)
     report.note("%s written: %d bod%s, %d node%s, unit %s." % ("IGES" if iges else "STEP " + SCHEMA_NAME[schema], len(bodies), "y" if len(bodies) == 1 else "ies", len(nodes), "" if len(nodes) == 1 else "s", unit))
+    if res.get("painted"):
+        report.note("%d face%s written with a colour of %s own; of a material that is its base colour." % (res["painted"], " is" if res["painted"] == 1 else "s are", "its" if res["painted"] == 1 else "their"))
+    report.lost(looks.loss(worn, "IGES" if iges else "STEP", ("colours",) if paints else ()))
     if res.get("validation"):
         report.note("Volume, area and centroid validation properties were written for %d part%s." % (res["validation"], "" if res["validation"] == 1 else "s"))
     if pmi_report["written"]:

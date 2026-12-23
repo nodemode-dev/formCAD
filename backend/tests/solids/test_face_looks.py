@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import struct
 import zlib
@@ -80,7 +81,13 @@ def test_a_picture_on_a_face_survives_edits_undo_saving_component_copies_and_the
 
 
 def test_materials_and_pictures_of_faces_go_out_with_glb_obj_and_3mf_and_come_back(doc, docs, tmp_path):
-    _h, data = painted(doc, tmp_path)
+    h, data = painted(doc, tmp_path)
+    ok(doc, "paintface", body=h, faces=[face(doc, h, [0, 0, 1])], colour="#336699")
+    said = doc.post("/interchange/export", {"path": str(tmp_path / "crate.step")})["notes"]
+    colour = re.findall(r"COLOUR_RGB\('[^']*',([^)]*)\)", (tmp_path / "crate.step").read_text())
+    assert [float(v) for v in colour[0].split(",")] == pytest.approx([0.2, 0.4, 0.6], abs=1e-3)
+    assert any("holds no pictures" in w for w in said["warnings"])
+    doc.undo()
     for ext in ("glb", "obj", "3mf"):
         path = tmp_path / ("crate." + ext)
         ok(doc, "export", path=str(path))

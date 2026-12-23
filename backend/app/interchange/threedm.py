@@ -12,6 +12,7 @@ from app.interchange.threedmextra import Extra
 from app.meshes import store as mesh_store
 from app.meshes.core import Mesh, MeshError
 from app.param.units import INSUNITS_MM, mm_per_unit
+from app.render import looks
 from app.solid import surfwork, work
 from app.solid.work import SolidError
 
@@ -253,6 +254,7 @@ def write(d, path: str, report: Report, version: int = 0, unit: str = "", entiti
             out["verify_ok"] = all(r["ok"] for r in rows)
     for kind, n in skipped.items():
         report.drop(kind, n)
+    report.lost(looks.loss([e for e in pool if e.kind in ("solidbody", "meshbody")], "3DM as written here"))
     report.note("Written as 3DM archive version %d in %s; model tolerance %g mm (%s)." % (out["archive_version"], out["unit"], tolm["tol"], tolm["absolute_source"]))
     for item in out["lossy"]:
         report.warn(item["message"])

@@ -225,6 +225,7 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
             drawing = flat.drawing(doc, report)[0]
         bodies = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody")]
         res = mesh_files.write_file(drawing, path, bodies, str(version).lower() != "ascii")
+        report.lost(res["lost"])
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
         if res["beside"]:
             report.note("Written beside it: %s." % ", ".join(res["beside"]))
