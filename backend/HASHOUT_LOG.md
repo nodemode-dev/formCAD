@@ -14,6 +14,8 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **What a file loses of faces** (app/render/looks.py, app/interchange/, app/meshes/). STEP and IGES keep colours of faces with a worker that has `face-colours`; a material goes as its base colour. `looks.loss` makes the sentence on the rest for STEP, IGES, 3DM, STL, PLY and Parasolid.
 
+**A cut-off DWG of 2000 or older** (app/interchange/dwgread.py). The list of objects stands near the end. When the file ends before it does, or when it is empty, the file is refused; an empty list used to count as an empty drawing.
+
 ## Looks of faces in assemblies · v0.82.0 (app/assembly/dress.py, parts.py, scene.py, app/render/targets.py, app/routers/render.py, app/part/direct.py)
 
 The part keeps its looks, the assembly shows them. `dress.rows` numbers the faces as the 3D picture of the assembly does and leaves the layout in the part's own place. Each body of that picture carries `way`, the matrix back into its part, so a moved component needs no new layout and its picture cannot lag behind it. Pictures are served from the assembly or from the file of the part. What an assembly keeps of a part (`cache`) has its rows under `skin`, and the pictures go into the assembly's own store, so they also show when the file is missing or was not loaded in full. Assemblies saved before this show them without the file only after the component is reloaded.

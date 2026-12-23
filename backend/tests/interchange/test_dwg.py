@@ -64,6 +64,18 @@ def test_a_dwg_export_with_no_converter_is_written_by_the_built_in_writer_and_re
     assert kinds == ["CIRCLE", "LINE"]
 
 
+def test_a_release_2000_dwg_cut_off_before_its_list_of_objects_is_refused_and_not_opened_empty(engine, dwg_settings, doc, tmp_path):
+    ok(doc, "line", points=[[0, 0], [5, 5]])
+    whole = tmp_path / "whole.dwg"
+    ok(doc, "export", path=str(whole), version="R2000")
+    before = [d["id"] for d in engine.docs()]
+    for part in (0.2, 0.5, 0.8):
+        (tmp_path / "cut.dwg").write_bytes(whole.read_bytes()[:int(whole.stat().st_size * part)])
+        r = engine.raw("POST", "/api/interchange/open", json={"path": str(tmp_path / "cut.dwg")})
+        assert r.status_code == 400 and "incomplete" in r.json()["detail"], part
+    assert [d["id"] for d in engine.docs()] == before
+
+
 def test_a_converter_with_an_unknown_program_name_is_refused_and_the_settings_stay_as_they_were(engine, dwg_settings):
     r = engine.raw("PUT", "/api/interchange/dwg", json={"enabled": True, "converter": "/usr/bin/cat"})
     assert r.status_code == 400 and "ODAFileConverter" in r.json()["detail"]

@@ -385,6 +385,8 @@ class Container:
         seek, size = rec[1]
         self.classes = raw[seek + 16:seek + size]
         seek, size = rec[2]
+        if seek + size > len(raw):
+            raise DwgUnsupported("The DWG file is incomplete: it ends before the list of its objects. Get the whole file again.")
         self.handles = raw[seek:seek + size]
 
     def _r2004(self) -> None:
@@ -1600,6 +1602,8 @@ def read(path: str) -> dict:
         omap = object_map(c.handles)
     except (struct.error, IndexError, KeyError, ValueError) as err:
         raise DwgUnsupported("The DWG file is damaged or truncated.") from err
+    if not omap:
+        raise DwgUnsupported("The DWG file is damaged: the list of its objects is empty.")
     if len(omap) > OBJECTS_MAX:
         raise DwgUnsupported("The DWG has more objects than the built-in reader opens.")
     objs = {}
