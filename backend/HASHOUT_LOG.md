@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## What the first runs on macOS and Windows found · v0.84.0
+
+**Python macros on Windows** (app/automation/macros.py `past_launcher`). `python.exe` of a virtual environment only starts the real Python as a second process. A macro may have one process, so nothing started. The real Python is started now, with `__PYVENV_LAUNCHER__` naming the environment, as `multiprocessing` in the standard library does it. The frozen engine has no such starter and was not affected; running from source and a virtual environment chosen in the preferences were. Starting it directly also leaves no moment in which a second process runs outside the job object.
+
+**Keychain on macOS** (tests/conftest.py, e2e/conftest.py). The tests run with a stand-in home, which holds no login keychain. Saving the key of a team then waits for a dialog nobody sees. `PYTHON_KEYRING_BACKEND` gives the tests and every engine they start the null store, so `services/secrets.py` uses its own file. The app itself is unchanged.
+
 ## Proof and speed · v0.83.0
 
 **Content security policy** (app/core/pagepolicy.py, app/main.py `Frontend`). Sent with every HTML page: own scripts, own server and its sockets, `blob:` and `data:` for pictures and sound, nothing else. The one inline script, which sets the theme before the first paint, is allowed by its hash, taken when the page is sent. Styles need `'unsafe-inline'` because panels are built from markup with style attributes. `ipc:` is for the desktop shell. The browser tests serve the built interface from another port; `_engine_policy` in e2e/conftest.py gives that server the engine's own header, and a refusal in the console fails the test.
