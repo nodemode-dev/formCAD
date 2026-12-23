@@ -186,6 +186,16 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
     if kind in (".dxf", ".dwt", ".dwg") and (parts := len(flat.shown(doc)[0])):
         report.drop("solidbody", parts)
         report.warn("%d solid%s of the components %s not in the file: DXF and DWG are written without solids. Choose STEP, 3DM or a mesh format for them." % (parts, "" if parts == 1 else "s", "is" if parts == 1 else "are"))
+    if kind in (".dxf", ".dwt", ".dwg") and drawing.header.get("BUILDING"):
+        from app.building import planfile
+
+        own = bool(drawing.ents)
+        drawn = planfile.plans(drawing, report)
+        if not own and (drawn is None or not drawn.ents):
+            raise InterchangeError("DXF and DWG hold no building elements, and no storey has anything to draw in plan. Choose IFC, or publish the sheets.", "empty")
+        if drawn is None:
+            report.warn("DXF and DWG hold no building elements; the building is not in the file. Choose IFC to keep it.")
+        drawing = drawn or drawing
     if kind in (".dxf", ".dwt"):
         return dxf_write.write_file(drawing, path, ver, report, precision, binary)
     if kind == ".dwg":
