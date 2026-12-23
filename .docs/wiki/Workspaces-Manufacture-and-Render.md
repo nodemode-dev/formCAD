@@ -4,7 +4,7 @@
 
 **Print.** FormCAD's own slicer: `slice`, `orientstudy`, `arrangeplate`, `additiveexport`. Marlin G-code, supports, a layer preview.
 
-**Render and animation.** Path-traced rendering, environments and appearances that name their sources, final frames up to 4K, storyboards and MP4 video. No GPU timings are claimed.
+**Render and animation.** Path-traced rendering, materials and pictures on single faces, environments and appearances that name their sources, final frames up to 4K, storyboards and MP4 video. No GPU timings are claimed.
 
 **Costing.** A profile of your own rates; per-part estimates; design-for-manufacture findings with editable thresholds; emissions from factors you import. Nothing is pre-filled.
 

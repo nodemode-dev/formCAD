@@ -46,9 +46,25 @@ A run's result carries `sandbox` with `system`, `files`, `network` and `programs
 
 ## Granted folders
 
-A macro or agent may read and write files only inside folders it was granted. For a macro the grant is the run's own list. For agents it is the `agentFolders` setting, which only you can change in the window. Paths are resolved to their real location before the check, so a link out of a granted folder does not escape it. Output extensions are forced by the engine.
+A macro or agent may read and write files only inside folders it was granted. For a macro the grant is the run's own list. For agents it is the `agentFolders` setting; you grant folders in Preferences, Agents, and an agent cannot change the list. Paths are resolved to their real location before the check, so a link out of a granted folder does not escape it. Output extensions are forced by the engine.
 
 Inside a granted folder an agent can write exports and saved models: IFC (`building_export`, `bim_save`), BCF files, schedules, takeoff, punch and steel lists, and LandXML. It can also read a rebar shape table there. Anywhere else these are refused.
+
+## Permission of outside agents
+
+Two things are asked, and kept, apart (`backend/app/automation/agents.py`, `filewrites.py`):
+
+| Level | Asked when | Covers |
+| --- | --- | --- |
+| Change drawings | a tool that is not read-only runs | drawings, never files |
+| Write files | a call names a file to write | one granted folder and the folders in it |
+
+The answers are Decline, Allow once, Allow until FormCAD closes, and Always allow this agent. A lasting permission belongs to the agent's name, and to its key when it has one; one for the session also belongs to the same connection. Without a name and a key an agent can be allowed only once. Always allow every outside agent (`choice` allowed) covers drawings; its counterpart for files is a box of its own. With no window open, the setting When no window is open decides. Agent tabs of the dock are yours and are not asked.
+
+- An agent's name travels as `X-FormCAD-Agent`, its key as `X-FormCAD-Agent-Key` (from `FORMCAD_AGENT_KEY` in the agent's own configuration; the line in Preferences brings a new one each time), its connection as `X-FormCAD-Agent-Connection` (the stdio bridge) or `Mcp-Session-Id` (HTTP).
+- Lasting permissions stand in `automation.json` under a seal. When the file was changed outside FormCAD, none of them counts and FormCAD asks again.
+- What the arguments do not show is caught later: every file a call opens for writing is compared with the folders that call was allowed.
+- Routes for the window: `DELETE /api/automation/agents/grants` (all) or `/grants/{id}` (one), and `PUT /api/automation/agents/folders`.
 
 ## Plugins
 

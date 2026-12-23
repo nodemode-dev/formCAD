@@ -27,7 +27,7 @@ backend/venv/bin/python -m playwright install chromium
 | browser | pytest, Playwright | `e2e/` | the interface, built once at the start and served on 5290, and a live engine on 8290 that the run starts itself, a fresh browser context for each test |
 | scripts | pytest | `setup/tests/` | the `./formCAD` dispatcher and the setup scripts |
 
-The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`, `building` (walls, types, rooms, services, wiring, drawing review, takeoff, steel and bars) and `site` (surfaces, roads, parcels, drainage, water supply, survey and map grids). Sheet sets and drawing standards are tested in `annotation`, files of other programs in `interchange`, and shared drawings in `core/test_teamwork.py`. The browser tests have one file per subject; `e2e/test_first_use.py` covers the guided sessions, the named tools and the panels, and `e2e/test_direct_modelling.py` the tools that drag faces and edges.
+The engine tests are grouped by area: `core`, `drawing`, `modify`, `annotation`, `interchange`, `solids`, `meshsim`, `assembly`, `manufacture`, `electronics`, `automation`, `building` (walls, types, rooms, services, wiring, drawing review, takeoff, steel and bars) and `site` (surfaces, roads, parcels, drainage, water supply, survey and map grids). Sheet sets and drawing standards are tested in `annotation`, files of other programs in `interchange`, and shared drawings in `core/test_teamwork.py`. The browser tests have one file per subject; `e2e/test_first_use.py` covers the guided sessions, the named tools and the panels, and `e2e/test_direct_modelling.py` the tools that drag faces and edges. In the scripts layer `setup/tests/test_messages.py` fails when a message of the engine changed and the lists for translators were not made again (`python3 setup/messages.py build`). Tests of Revit and JT files use what can be made in the test; the real files they were checked with stay outside the repository.
 
 ## What the shared base gives a test
 
@@ -44,7 +44,7 @@ def test_a_line_typed_on_the_command_line_lands_in_the_document(doc):
 
 `e2e/conftest.py` provides `page` (the app loaded in a fresh context; the test fails on any page error or any 5xx answer), `api` (reads the engine behind the page) and the helpers `throttle`, `watch_dom` and `dom_report` for the no-flash checks.
 
-Markers: `kernel`, `mesher`, `bim`, `live` (starts the real engine process on a free port) and `slow` (more than ten seconds). No test uses `bim` yet, so IFC round trips are checked by hand before a release.
+Markers: `kernel`, `mesher`, `bim`, `live` (starts the real engine process on a free port) and `slow` (more than ten seconds). Only the clash checks use `bim` so far, so IFC round trips are checked by hand before a release.
 
 To measure speed instead of behaviour, run `backend/venv/bin/python backend/formcad_engine.py perf`: it times the everyday work on 100,000 lines and says when a goal was missed.
 

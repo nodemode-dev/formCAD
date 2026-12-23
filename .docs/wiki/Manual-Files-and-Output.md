@@ -22,7 +22,7 @@ A project is one .fcad file. It holds the drawing, the part feature trees, assem
 | Native | .fcad |
 | 2D exchange | DXF (release 12 to 2018), DWG (open: release 2 to R12, R13, R14, 2000 to 2018; save: 2000, 2004, 2007, 2010, 2013, 2018), SVG (read) |
 | 3D exchange (needs the kernel) | STEP (AP203, AP214, AP242 with product manufacturing information), IGES, 3DM, Parasolid (open: .x_t, .x_b; save: .x_t), ACIS (open: .sat, .sab) |
-| Files of other programs (open only) | SolidWorks (.sldprt, .sldasm, .slddrw), SketchUp (.skp), Revit (.rvt, .rfa, .rte), Grasshopper (.gh, .ghx) |
+| Files of other programs (open only) | SolidWorks (.sldprt, .sldasm, .slddrw), SketchUp (.skp), Revit (.rvt, .rfa, .rte), JT (.jt), Grasshopper (.gh, .ghx) |
 | Meshes | STL, OBJ, PLY, 3MF, GLB, glTF. STL and OBJ carry no unit, so each import and export warns |
 | Pictures and PDF pages | PNG, JPEG, TIFF, BMP and PDF, attached under a drawing; a PDF page can also become drawing objects |
 | BIM | IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 (see [[Workspaces-BIM]]) |
@@ -37,12 +37,17 @@ A project is one .fcad file. It holds the drawing, the part feature trees, assem
 | File | You get | Left out |
 | --- | --- | --- |
 | SolidWorks | finished solids of each configuration, assemblies with every part in place, the lines of drawing sheets | the feature history, mates, live views |
-| SketchUp, versions 6 to 21 | groups, components, layers, colours, loose lines and texts, as meshes | textures, dimensions, section planes, scenes |
-| Revit, checked with 2022 and 2024 | levels, project information and the shape of the 3D elements, as meshes on a layer per category | parameters, views, sheets, rooms, links, wall layers |
+| SketchUp, versions 6 to 21 | groups, components, layers, colours, loose lines and texts, as meshes; pictures from files older than version 2021 | pictures of later files, dimensions, section planes, scenes |
+| Revit, checked with 2022 and 2024 | a BIM project: elements with their data, editable where the shape matches, levels, grids, rooms, views, schedules, sheets | families as parametric objects, links, perspective views, renderings, legends, detail views; the import report names them |
+| JT, versions 8 to 10 | exact solids where the file has them, else the finest mesh; names, placements, units, colours, layers, wireframes; annotations as text | picture textures, colours of single faces |
 | Grasshopper | the graph with its wires, sliders and notes | results of components FormCAD does not have, which stay as placeholders; scripts are kept as text and never run |
 | Parasolid, ACIS | real solids and sheets | bodies that could not be rebuilt; the report names them |
 
 A file FormCAD cannot read is refused with a line that says what it is and how to bring it over.
+
+**Colours and pictures of faces.** GLB keeps material and picture; OBJ with its MTL file keeps colour, metal, roughness, opacity and picture (keep the files in one folder); 3MF keeps colour, opacity and PNG or JPEG pictures; STEP keeps colours only; STL has none.
+
+**Open with.** FormCAD stands under Open with for the files it reads and is the default only for .fcad.
 
 ## Import and export
 

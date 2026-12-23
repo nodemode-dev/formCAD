@@ -13,9 +13,10 @@ The engine is the Python and FastAPI program in `backend/`. It owns every open d
 | `backend/app/core/guard.py`, `backend/app/core/window_key.py` | session token, per-run macro tokens, the window key every `/api` route needs |
 | `backend/app/core/eastern.py` | US Eastern time stamps |
 | `backend/app/doc/` | the drawing database: `document.py`, `model.py`, `undo.py`, `container.py` (the .fcad zip container), `autosave.py`, `recover.py` |
-| `backend/app/interchange/` | every file format: `files.py` lists what opens and saves, `whatis.py` names what does not and says what to do instead; DWG in `dwgcodec/`, and readers for files of other programs in `solidworks/`, `sketchup/`, `revit/`, `xt/`, `ghdef/` and `acisin.py` |
+| `backend/app/interchange/` | every file format: `files.py` lists what opens and saves, `whatis.py` names what does not and says what to do instead; DWG in `dwgcodec/`, and readers for files of other programs in `solidworks/`, `sketchup/`, `revit/` (which also makes the building model: `bim.py`, `native.py`, `views.py`), `jt/`, `xt/`, `ghdef/` and `acisin.py` |
+| `backend/app/sizes/` | the user's own size tables: read, checked, kept in `size-tables.json`, exported |
 | `backend/app/sheetset/`, `backend/app/standards/` | sheet sets (`.fcset`) and checks against a standard drawing |
-| `backend/app/part/`, `backend/app/routers/direct.py` | the feature tree with several bodies, groups and components (`components.py`), and the routes behind dragging faces and edges |
+| `backend/app/part/`, `backend/app/routers/direct.py` | the feature tree with several bodies, groups and components (`components.py`), and the routes behind dragging faces and edges; `looks` in `/direct` and `/render/bodies` are the materials and pictures of faces, and `GET /api/docs/{id}/render/pictures/{name}` serves a picture |
 | `backend/app/team/` | several people in one document (see [[Live-Editing]]) |
 | `backend/app/web/` | what the browser build changes: the kernel and the IFC reader in the page, autosave, the limits |
 | `backend/app/cmd/registry.py` | the `command` decorator and `COMMANDS`; `load_modules` imports every module in `backend/app/cmd/commands/` |

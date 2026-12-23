@@ -17,16 +17,16 @@ Preferences opens with Tools, Preferences... or Mod+, (on a Mac also from the Fo
 | **User Preferences** | **Interface language**, **Limits and clicks** (Largest array (objects); Time-sensitive right-click: a quick right-click is Enter and holding opens the menu) |
 | **Profiles** | **Profile**: FormCAD keeps your preferences, object snap modes and drafting toggles and restores them at start. Reset to Defaults (keeps the interface language) and Copy as JSON |
 | **3D Navigation** | **Mouse and keyboard** (six sets of mouse buttons, wheel direction, zoom towards the cursor) and **3D mouse** (connect one, speeds for pan, zoom and orbit, follow only the strongest axis; not tested with real hardware) |
-| **Modeling** | **Kernel**: Status, Version, Location, and Install the modeling kernel |
+| **Modeling** | **Kernel**: Status, Version, Location, Install the modeling kernel, and the offer of a newer one when there is one |
 | **Graph** | **Graph editor** options, shown when a graph is open |
 | **Performance** | **Display** (Wheel zoom strength, Show lineweights on screen, Show transparency on screen, Fill solids and hatches; turning these off speeds up large drawings) and **Engine** (platform and engine version) |
 | **Plugins** | **Registered tools**, **Installed plugins**, **Graph node types from plugins**, **Python macros** |
-| **Agents** | **Permissions** (the folders agents may read and write), **Outside agents**, **Connect Claude Code**, **Agent Dock** (Show agent dock tour again) |
+| **Agents** | **What agents may do now** (every permission with its date; Remove takes one back, Take all back all of them), **Folders agents may use** (Grant folder), **Outside agents** (ask, or always allow every one of them), When no window is open, Tools offered to agents, **Connect Claude Code** (its line brings a key of its own), **Agent Dock** (Show agent dock tour again) |
 | **Assistant** | **Language model provider**: turn the Assistant on, choose the provider, address, model and key |
 
 ## Notes
 
-- **Interface language.** Edit, Interface Language... or Preferences, Interface. FormCAD's interface has English and 29 translations. Some panels (Studies, BIM, sheet metal, machining, vault, graph and others) still show part of their text in English.
+- **Interface language.** Edit, Interface Language... or Preferences, Interface. FormCAD's interface has English and 29 translations. Prompts, refusals and reports appear in your language too, where they are translated; what has no translation yet stays English. Type the options of a prompt in English, as shown in the square brackets. Messages of the kernel, mesher and BIM worker stay English.
 - **Interface size.** View, Interface Size, or Mod with +, - and 0.
 - **Agent folders.** Only you can grant folders to agents, here in the window; an agent cannot change this setting.
 - **Keys** for the Assistant's provider are kept in the system's secret store, never in the settings file. Where the system has none, they are kept in an encrypted file only you can read.

@@ -24,7 +24,7 @@ The interface is the vanilla TypeScript and Vite program in `frontend/`. It owns
 | `frontend/src/part/`, `frontend/src/sheet/`, `frontend/src/draw/`, `frontend/src/graph/`, `frontend/src/p10/` to `frontend/src/p16/`, `frontend/src/an1/`, `frontend/src/u8/` | workspace modules, each with a `register.ts` |
 | `frontend/src/dock/` | the family's shared agent dock module (version 2.3.1), kept byte for byte; `frontend/src/dock/CONTRACT.md` states what an engine must provide |
 | `frontend/src/agent-dock.ts` | FormCAD's adapter for the shared dock (tabs, OpenCode and Ollama, the Grok Build label) |
-| `frontend/src/ui/i18n/` | `keys.ts`, `langs.ts` and per-language tables under `frontend/src/ui/i18n/tables/` |
+| `frontend/src/ui/i18n/` | `keys.ts`, `langs.ts`, per-language tables under `frontend/src/ui/i18n/tables/`, and in `messages/` the lists of every engine prompt, refusal and report, matched by `match.ts` |
 | `frontend/src/ui/platform.ts` | reads `window.__FORM_PLATFORM__` from the Android shell and sets the desktop, tablet or phone layout |
 | `frontend/src/styles/tokens.css` | colour, spacing and z-index tokens |
 | `frontend/src/ui/icons.ts` | inline `currentColor` SVG icons |
@@ -39,7 +39,7 @@ The interface is the vanilla TypeScript and Vite program in `frontend/`. It owns
 
 In development Vite serves on 127.0.0.1:5290 with `strictPort` and `host: false`, and proxies `/api` (including WebSockets) to the engine on 8290 (`FORMCAD_BACKEND_PORT` changes it). The dev server reads `session.token` from the engine's data folder and stamps it on proxied requests and into the page, so the window can call the engine. In the desktop app the shell injects the key and token instead (see [[Desktop-Shell]]).
 
-`langs.ts` lists 30 language codes: English, the source, plus 29 translated tables (Arabic is right to left; `es-MX` and `fr-CA` fall back to their parent). Strings are looked up by key; `python3 setup/i18n.py check` fails any table that is missing a row.
+`langs.ts` lists 30 language codes: English, the source, plus 29 translated tables (Arabic is right to left; `es-MX` and `fr-CA` fall back to their parent). Strings are looked up by key; `python3 setup/i18n.py check` fails any table that is missing a row. The engine speaks English; the interface shows its messages translated where a table has them. After changing a message in the engine run `python3 setup/messages.py build` and commit the lists. A text without a translation is shown in English.
 
 ## The contract
 

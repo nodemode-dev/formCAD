@@ -20,7 +20,7 @@ Sharing a project with others works for every kind of document and has its own p
 
 ## Where to start
 
-Create a BIM project from Templates; it opens on Model. Choose Wall, click where it starts and ends, and press Enter. An `.ifc` file opened with File Open starts on Coordinate. The BIM worker (IfcOpenShell) is a separate GPL program the app runs as its own process; in a checkout, `./formCAD install-bim` makes its venv.
+Create a BIM project from Templates; it opens on Model. Choose Wall, click where it starts and ends, and press Enter. An `.ifc` file opened with File Open starts on Coordinate, and a Revit project opens as a building model with its data, views and sheets. Whether a BIM worker has been published, and what works without one, stands in manual chapter 25.1. The BIM worker (IfcOpenShell) is a separate GPL program the app runs as its own process; in a checkout, `./formCAD install-bim` makes its venv.
 
 ## For agents
 

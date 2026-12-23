@@ -14,7 +14,7 @@ FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer w
 | Plot to a printer or IPP print server (v0.68.0) | **In testing** · tested on Linux with a PDF printer only; Windows, macOS, ipps:// and physical printers are untested (CHANGELOG known issue) |
 | Android (v0.67.0) | **In testing** · built as an experimental formcompiler extra; 2D only, no workers · see [[Android]] |
 | Several people in one document | **In testing** · checked with several copies on one Linux computer, not yet between computers · see [[Manual-Teamwork]] and [[Live-Editing]] |
-| SolidWorks, SketchUp, Revit, Grasshopper, Parasolid and ACIS files | Working for the kinds listed in manual chapter 4 · see [[Manual-Files-and-Output]] |
+| SolidWorks, SketchUp, Revit, JT, Grasshopper, Parasolid and ACIS files | Working for the kinds listed in manual chapter 4 · see [[Manual-Files-and-Output]] |
 | Browser build | Working · engine, kernel and IFC reader in WebAssembly, starts without a network after the first visit; desktop-only features listed in manual chapter 26 |
 | Agents and MCP | Stable · 91 tools by default, stdio and HTTP · see [[Agents-and-MCP]] |
 | Tests | Five layers (unit, engine, workers, browser, scripts) run in CI · see [[Development-Workflow]] |

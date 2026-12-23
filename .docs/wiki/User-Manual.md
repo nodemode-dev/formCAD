@@ -51,7 +51,7 @@ Window, Workspace switches between **Drafting**, **Part**, **Assembly**, **Surfa
 | | macOS | Windows | Linux | Browser build |
 | --- | --- | --- | --- | --- |
 | Menus | in the system menu bar only | in FormCAD's own title bar | in FormCAD's own title bar, or under the desktop's title bar (View, Use the Desktop's Titlebar) | in the window |
-| 3D kernel, mesher, BIM worker | install on first use | install on first use | install on first use | the kernel and the IFC reader run in the tab; the mesher is desktop only (manual chapter 26) |
+| 3D kernel, mesher, BIM worker | install on first use | install on first use | install on first use | the kernel and the IFC reader run in the tab; the mesher is desktop only (manual chapter 26). For the BIM worker on the desktop see manual chapter 25.1 first |
 | Printing to a printer | untested in v0.68.0 | untested in v0.68.0 | tested with CUPS and IPP | not available |
 | Joints and motion | not on an Intel Mac | yes | yes | see chapter 26 |
 

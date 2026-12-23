@@ -29,7 +29,9 @@ From a FormCAD checkout, `./formCAD agents install` connects Claude Code, Codex,
 ## What agents and macros may do
 
 - They can read and change drawings through commands.
-- They can read and write files only in the folders you grant in Preferences, **Agents**, **Permissions**. Only you can change that list, in the window.
+- An agent from outside FormCAD asks before it changes a drawing. You answer **Decline**, **Allow once**, **Allow until FormCAD closes** or **Always allow this agent**. Writing files is a question of its own and names the folder; a yes to drawings never covers files.
+- They can read and write files only in the folders you grant in Preferences, **Agents**. The same page lists every permission with its date and takes it back.
+- The name in the question is what the agent says about itself. The line under **Connect Claude Code** gives it a key of its own, and a lasting permission then needs that key.
 - Some commands are never available to them: changing settings, material libraries, tolerances, plugin enabling, converter paths and vault administration.
 - Long computations they start get smaller size limits than yours.
 - In a shared drawing an agent works as you: the others see it as your agent, and what another person is editing is refused to it (see [[Manual-Teamwork]]).

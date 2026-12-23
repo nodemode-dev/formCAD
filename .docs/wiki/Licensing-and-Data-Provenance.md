@@ -26,7 +26,7 @@ Many standards tables (bend tables, beam and channel profiles, cost rates, emiss
 - ships an **empty, user-editable table** where the data is a table, or
 - ships a value only with a **cited source for each value** whose terms allow it (the simulation materials name their handbook and page; plastic rules name theirs).
 
-Numbers do ship for threads, clearance holes, counterbores, countersinks, screws, nuts, washers, square and rectangular tubes and angles. They were typed by hand from published Indian Standards, in FormCAD's own layout, without the standard's text; each table names its source (`backend/app/data/hole-sizes.json`, `fastener-sizes.json`, `standard-sizes.json`, `section-sizes.json`). Other sizes you enter. The cost profile starts empty. Rule values carry a source and a flag when only one source supports them. If a value has no source, it is blank, and the interface says so.
+Numbers do ship for threads, clearance holes, counterbores, countersinks, screws, nuts, washers, square and rectangular tubes and angles. They were typed by hand from published Indian Standards, in FormCAD's own layout, without the standard's text; each table names its source (`backend/app/data/hole-sizes.json`, `fastener-sizes.json`, `standard-sizes.json`, `section-sizes.json`). Tap drills follow the public preview of ISO 2306. Other sizes you enter or import with your own size tables. The cost profile starts empty. Rule values carry a source and a flag when only one source supports them. If a value has no source, it is blank, and the interface says so.
 
 ## Notices
 

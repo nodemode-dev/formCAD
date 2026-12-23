@@ -18,7 +18,8 @@ The desktop shell is the Tauri 2 program in `src-tauri/`. It shows a splash, sta
 | `src-tauri/tauri.conf.json` | identifier `ai.nodemode.formcad`, version (a version site), bundle targets `all`, resources `engine` and `THIRD-PARTY-NOTICES.txt` |
 | `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` | crate version (version sites) and dependencies |
 | `src-tauri/capabilities/default.json` | the window's permissions |
-| `src-tauri/windows/hooks.nsh` | the Windows installer ends a running engine before install and uninstall |
+| `src-tauri/tauri.windows.conf.json`, `src-tauri/linux/`, `src-tauri/src/open_with.rs` | FormCAD under Open with for the files it reads; only `.fcad` is its own type |
+| `src-tauri/windows/hooks.nsh` | the Windows installer ends a running engine before install and uninstall, and registers Open with |
 | `src-tauri/HASHOUT_LOG.md` | the shell's decision log |
 | `rust-toolchain.toml` | the pinned Rust toolchain |
 

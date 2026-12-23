@@ -81,7 +81,7 @@
   <tr>
     <td width="33%" valign="top"><h4>2D and 3D modelling</h4>Draw and modify · Dimensions · Blocks · Layouts and plotting · Sheet sets · Drawing standards · PDF import · Sketch constraints · Parts · Direct modelling: push and pull, draw on faces, components · Assemblies · Drawing views · Sheet metal · NURBS · Subdivision forms · Meshes</td>
     <td width="33%" valign="top"><h4>Engineering workspaces</h4>Weldments · Molds · Toolbox · Costing · Simulation · Generative design · Electronics · Harness and pipe routing · Manufacture · 3D print slicer · Renders · BIM: author buildings with element types, live drawing sets, data and schedules, clash checks, drawing review, takeoff from PDF to a priced bid, steel and rebar detailing, roads, parcels, grading, drainage and water supply, concept massing, sun and shadows, ducts, pipes and wiring with sizing, gbXML and EnergyPlus runs, federate IFC models, IDS checks, BCF issues</td>
-    <td width="33%" valign="top"><h4>Formats</h4>Open and save: DXF, DWG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB, glTF, Parasolid text · Open: SVG, Parasolid, SAT, SAB, SolidWorks, SketchUp, Revit, Grasshopper · Site: LandXML, LAS, LAZ, E57, GeoJSON, shapefile, GeoTIFF · BIM: IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
+    <td width="33%" valign="top"><h4>Formats</h4>Open and save: DXF, DWG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB, glTF, Parasolid text · Open: SVG, Parasolid, SAT, SAB, JT, SolidWorks, SketchUp, Revit, Grasshopper · Site: LandXML, LAS, LAZ, E57, GeoJSON, shapefile, GeoTIFF · BIM: IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
   </tr>
 </table>
 
@@ -89,13 +89,12 @@
 
 - **AutoCAD** (`.dwg`, `.dxf`): drawings with layers, blocks, dimensions, hatches, layouts and 3D solids, and saves them again. Tested with 61 DWG files of the formats 2000 to 2018.
 - **SolidWorks** (`.sldprt`, `.sldasm`, `.slddrw`): parts as solids with their configurations, assemblies with every part in its place, the lines of drawing sheets. Tested with 43 files, from the older file form and from versions 2017 to 2019.
-- **Revit** (`.rvt`, `.rfa`, `.rte`): levels, project information and the 3D elements as meshes, on one layer per category. Tested with nine projects of versions 2022 and 2024.
-  <!-- 0.82.0: the fuller Revit support (grids, walls, doors, types, parameters, rooms, views, sheets) goes into the line above. -->
-- **SketchUp** (`.skp`): groups, components, layers, colours, loose lines and texts, as meshes in true size. Tested with 12 models of versions 6 to 21.
+- **Revit** (`.rvt`, `.rte`, `.rfa`): a project as a building model with levels, grids, types, parameters, rooms, views, schedules and sheets. Walls, doors, windows, floors, roofs, columns, beams and bars are editable where FormCAD's element matches the stored shape within 3 mm; everything else keeps its shape and data. Families come as meshes. Tested with nine projects of versions 2022 and 2024, not with families or templates.
+- **SketchUp** (`.skp`): groups, components, layers, colours, loose lines and texts, as meshes in true size, with their pictures from files older than version 2021. Tested with 12 models of versions 6 to 21.
 - **Rhino** (`.3dm`): curves, surfaces, solids, meshes, subdivision objects, blocks, texts and page windows; curves, surfaces, solids and meshes are saved again. Tested with 22 files of versions 5 to 9.
 - **Grasshopper** (`.gh`, `.ghx`): the definition as a graph with its wires and values; components without an equal stay as placeholders, scripts are never run. Tested with 29 definitions.
 - **Parasolid** (`.x_t`, `.x_b`) and **ACIS** (`.sat`, `.sab`): solids and sheet bodies. Tested with the solids inside the SolidWorks files above and with one SAT file; saving is Parasolid text only.
-  <!-- 0.82.0: the JT line goes here, with what comes over and the versions tested. -->
+- **JT** (`.jt`): exact solids where the file has them, else the finest mesh, with part names, placements, units, colours, layers and wireframes; annotations as text. Tested with seven files of versions 8.0, 8.1, 9.5, 10.3 and 10.5; not saved.
 
 Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapter 4 says for each format what is left out.
 
@@ -105,7 +104,7 @@ Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapte
 
 ## Built for agents
 
-895 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 91 tools by default and 911 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
+895 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 91 tools by default and 911 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use. An agent from outside asks you in the window before it changes a drawing (once, until FormCAD closes, or always) and asks apart before it writes a file.
 
 ```sh
 ./formCAD run mcp                              # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
@@ -137,7 +136,7 @@ Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`]
 
 FormCAD collects nothing about you and has no account, no telemetry and no update check. It makes a request outside your computer only in these cases, each one started by you:
 
-- **Install kernel**, **Install mesher**, **Install BIM worker**, and the installs of the DWG tools and EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships.
+- **Install kernel**, **Install mesher**, **Install BIM worker**, and the installs of the DWG tools and EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. [Manual chapter 25.1](docs/MANUAL.md#251-coordinate) says whether a BIM worker has been published.
 - **Download** on a render environment fetches that one HDR file from Poly Haven (`dl.polyhaven.org`) and checks it against the catalogue the app ships. Three environments ship with the app and need no download.
 - **The agent dock** shows the line that installs Claude Code, Codex, Cursor, Antigravity or Grok when one is missing. FormCAD runs that line only when you press Install, in a tab that shows it; that program's own installer then contacts its maker. A program you start in a tab then talks to its own service as it always does.
 - **Services you turn on yourself:** the Assistant's language model, the AI visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print server. Each is off until you name it or tick it.
