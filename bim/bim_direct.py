@@ -459,9 +459,9 @@ class Reader:
 
 def split(f, products) -> tuple:
     """What this module read, as (product, corners, triangles, colour), the products left for the kernel, and the ids of
-    those that show the kernel's colour of their class: the first element of a class without a colour of its own."""
+    those the kernel gets for the colour of their class only: the plainest element of a class without a colour."""
     reader = Reader(f)
-    read, rest, known, samples = [], [], set(), set()
+    read, rest, plainest = [], [], {}
     for p in products:
         try:
             if not reader.usable:
@@ -473,10 +473,8 @@ def split(f, products) -> tuple:
         except (ArithmeticError, AttributeError, IndexError, TypeError, ValueError):
             rest.append(p)
             continue
-        if colour is None and p.is_a() not in known:
-            known.add(p.is_a())
-            samples.add(p.id())
-            rest.append(p)
-            continue
+        if colour is None and len(T) < plainest.get(p.is_a(), (math.inf, None))[0]:
+            plainest[p.is_a()] = (len(T), p)
         read.append((p, V, T, colour))
-    return read, rest, samples
+    samples = [p for _n, p in plainest.values()]
+    return read, rest + samples, {p.id() for p in samples}

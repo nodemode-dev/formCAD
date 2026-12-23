@@ -285,7 +285,7 @@ def geometry(params: dict) -> dict:
     chosen = [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]] if params.get("ids") else None
     read, include, samples = bim_direct.split(m["file"], chosen if chosen is not None else m["file"].by_type("IfcElement"))
     if chosen is None:
-        done = {e.id() for e, _v, _t, _c in read}
+        done = {e.id() for e, _v, _t, _c in read} - samples
         include = [p for p in m["file"].by_type("IfcProduct") if p.id() not in done and p.Representation] if done else None
     verts, tris, vstart, tstart, ids, guids, classes, colours = [], [], [], [], [], [], [], []
     nv = nt = 0
@@ -316,7 +316,7 @@ def geometry(params: dict) -> dict:
             colour = _colour(g, ms[0])
             if int(shape.id) in samples:
                 usual[str(shape.type)] = colour
-            if len(v) and len(t):
+            elif len(v) and len(t):
                 put(v, t, shape.id, shape.guid, shape.type, colour)
             if not it.next():
                 break
