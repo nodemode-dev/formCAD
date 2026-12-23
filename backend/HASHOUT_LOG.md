@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Findings of the review · v0.82.0
+
+**Height of a wall** (app/building/model.py, service.py, data.py). A typed height takes away the binding of the top to a storey. A wall with a profile or an attached top refuses it, because the height would change nothing. `model.tall` is the height that counts; the properties show it, not the stored number, which goes stale when a storey moves.
+
 ## Looks of faces in assemblies · v0.82.0 (app/assembly/dress.py, parts.py, scene.py, app/render/targets.py, app/routers/render.py, app/part/direct.py)
 
 The part keeps its looks, the assembly shows them. `dress.rows` numbers the faces as the 3D picture of the assembly does and leaves the layout in the part's own place. Each body of that picture carries `way`, the matrix back into its part, so a moved component needs no new layout and its picture cannot lag behind it. Pictures are served from the assembly or from the file of the part. What an assembly keeps of a part (`cache`) has its rows under `skin`, and the pictures go into the assembly's own store, so they also show when the file is missing or was not loaded in full. Assemblies saved before this show them without the file only after the component is reloaded.

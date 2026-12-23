@@ -114,10 +114,16 @@ def props(h: dict, eid: str) -> dict:
     e = M.get(h, eid)
     attrs = {"Name": e.get("name"), "Description": e.get("description"), "Tag": e["id"]}
     q = {}
+    high = round(M.tall(h, e), 3) if e["kind"] in ("wall", "column", "opening") else None
+    if e["kind"] == "wall" and e.get("attach"):
+        from app.building import drawings
+
+        box = drawings.shapes_of(h).box(e)
+        high = round(box[5] - box[2], 3) if box else high
     if e["kind"] == "space":
         q["FormCAD_Space"] = rooms.measure(h, e)
     elif e["kind"] == "wall":
-        q["FormCAD_Wall"] = {"Length_m": round(walls.length(e) / 1000.0, 3), "Thickness_mm": e["thickness"], "Height_mm": M.top_z(h, e, e["height"]) - M.base_z(h, e)}
+        q["FormCAD_Wall"] = {"Length_m": round(walls.length(e) / 1000.0, 3), "Thickness_mm": e["thickness"], "Height_mm": high}
     try:
         q.setdefault("FormCAD_Volume", {})["Volume_m3"] = round(G.solid_volume(h, e) / 1e9, 4)
     except Exception:
@@ -128,6 +134,8 @@ def props(h: dict, eid: str) -> dict:
         if t.get("layers"):
             q["Type"]["layers"] = " | ".join("%s %g" % (l["material"], l["thickness"]) for l in t["layers"])
     params = {k: v for k, v in e.items() if k not in ("psets", "mesh", "id", "name", "kind") and isinstance(v, (int, float, str, bool))}
+    if high is not None and "height" in params:
+        params["height"] = high
     if e.get("expr"):
         from app.building import data
 

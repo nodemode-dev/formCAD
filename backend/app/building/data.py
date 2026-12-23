@@ -51,7 +51,7 @@ def measure(h: dict, e: dict, made=None) -> dict:
     if e["kind"] == "wall":
         pts = G.axis_points(e)
         out["length"] = float(sum(math.dist(a, b) for a, b in zip(pts, pts[1:])))
-        out["area"] = out["length"] * float(e.get("height", 0.0))
+        out["area"] = out["length"] * M.tall(h, e)
     if e["kind"] in ("space", "slab", "mass", "roof") and e.get("outline"):
         out["area"] = abs(M.area(e["outline"]))
         out["perimeter"] = sum(math.dist(e["outline"][i], e["outline"][(i + 1) % len(e["outline"])]) for i in range(len(e["outline"])))

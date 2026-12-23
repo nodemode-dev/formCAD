@@ -492,6 +492,13 @@ def edit(h: dict, eid: str, values: dict, back: bool = False) -> dict:
     old = get(h, eid)
     values = values or {}
     merged = {**clone(old), **values}
+    if "height" in values and old["kind"] in ("wall", "column", "opening"):
+        if "shape" not in values and old.get("shape"):
+            raise BuildingError("The profile of this wall gives its height. Drag the corners of the profile, or make it a plain wall again first.")
+        if "attach" not in values and (old.get("attach") or {}).get("top"):
+            raise BuildingError("The top of this wall is attached to %s. Detach it first, then give the height." % old["attach"]["top"])
+        if "top" not in values and old.get("top") and abs(num(values["height"], "height", 1, 1e5) - tall(h, old)) > 0.05:
+            merged.pop("top")
     if merged["kind"] in HOSTED and "at" not in values:
         merged.setdefault("at", old["at"])
     if "thickness" in values and "layers" not in values and old.get("layers"):
@@ -561,6 +568,13 @@ def set_option(h: dict, set_name: str, name: str) -> dict:
 
 def base_z(h: dict, e: dict) -> float:
     return storey(h, e["storey"])["elevation"] + float(e.get("offset", 0.0))
+
+
+def tall(h: dict, e: dict) -> float:
+    """How high a wall, column or opening really is: a bound top or a profile counts before the stored height."""
+    if e.get("shape") and e["kind"] == "wall":
+        return max(p[1] for p in e["shape"])
+    return top_z(h, e, float(e.get("height") or 0.0)) - base_z(h, e)
 
 
 def top_z(h: dict, e: dict, default_height: float) -> float:
