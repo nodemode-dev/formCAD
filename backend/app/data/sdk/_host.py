@@ -605,7 +605,7 @@ def _channel():
     except (AttributeError, OSError, ValueError):
         source = 0
     reader, writer = os.dup(source), os.dup(1)
-    output = os.open(os.path.join(WORKDIR, ".stdout"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    output = os.open(os.path.join(WORKDIR, ".stdout"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
     os.dup2(output, 1)
     os.close(output)
     empty = os.open(os.devnull, os.O_RDONLY)
