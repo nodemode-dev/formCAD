@@ -3,7 +3,7 @@ import os
 import re
 
 from app.core import guard
-from app.interchange import fileunits, stepedges
+from app.interchange import fileunits, stepedges, whatis
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
@@ -35,6 +35,8 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
     from app.doc.model import Drawing
 
     options = options or {}
+    if whatis.holds_ifc(path):
+        raise InterchangeError(whatis.refusal(path), "unsupported")
     info = fileunits.inspect_file(path, target)
     file_key = info["unit"] or "mm"
     d = Drawing(True if target is None else target.metric)
