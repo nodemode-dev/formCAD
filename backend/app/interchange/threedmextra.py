@@ -58,7 +58,7 @@ def moved(item: dict, M) -> dict:
     elif kind == "point":
         out["position"] = pts([item["position"]])[0]
     elif kind == "solid":
-        res = work.kcall("transform", {"id": item["id"], "matrix": [float(v) for v in M[:3].reshape(-1)]}, work.LONG)
+        res = work.kcall("transform" if rigid(M) else "an_affine", {"id": item["id"], "matrix": [float(v) for v in M[:3].reshape(-1)]}, work.LONG)
         out["id"], out["summary"] = res["id"], res["summary"]
     elif kind in ("mesh", "points"):
         out["matrix"] = M
@@ -75,6 +75,7 @@ class Extra:
         self.done = {}
         self.placed = 0
         self.stretched = self.deep = self.lost = 0
+        self.unheld = {}
 
     def member(self, item) -> bool:
         rec = self.found["objects"].get(item.get("uuid"))
@@ -125,7 +126,12 @@ class Extra:
         self.layouts()
         self.named()
         if self.stretched:
-            self.report.drop("solid inside a block placement with unequal scales", self.stretched)
+            self.report.convert("solid stretched by its block placement, now with free-form faces", self.stretched)
+        for name, n in self.unheld.items():
+            if name:
+                self.report.warn("The block %s is empty or linked from another file; its %d placements were left out." % (name, n))
+            else:
+                self.report.warn("%d block placements name a block that is not in the file; they were left out." % n)
         if self.lost:
             self.report.drop("object of a block that could not be placed", self.lost)
         if self.deep:
@@ -143,8 +149,9 @@ class Extra:
     def instance(self, rec, outer, hs, trail) -> None:
         key = rec["data"]["def"]
         block = self.found["defs"].get(key)
-        if block is None:
-            self.lost += 1
+        if block is None or not block["members"]:
+            name = block["name"] if block else ""
+            self.unheld[name] = self.unheld.get(name, 0) + 1
             return
         if key in trail or len(trail) >= MAX_DEPTH:
             self.deep += 1
@@ -157,13 +164,12 @@ class Extra:
             sub = self.found["objects"].get(ident)
             item = self.items.get(ident)
             if item is not None:
-                if item["kind"] == "solid" and not rigid(M):
-                    self.stretched += 1
-                    continue
                 try:
                     h = self.put(moved(item, M))
                 except (SolidError, InterchangeError):
                     h = 0
+                if h and item["kind"] == "solid" and not rigid(M):
+                    self.stretched += 1
             elif sub is None or sub["error"] or not sub["what"]:
                 h = 0
             elif sub["what"] == "instance":
