@@ -55,10 +55,20 @@ def sniff(data: bytes) -> tuple:
     raise LookError("A picture on a face is a PNG, JPEG or WebP file.")
 
 
+def whole(ext: str, data: bytes) -> bool:
+    if ext == "png":
+        return b"IDAT" in data and b"IEND" in data[-64:]
+    if ext == "webp":
+        return int.from_bytes(data[4:8], "little") + 8 <= len(data)
+    return b"\xff\xd9" in data[-1024:]
+
+
 def put_picture(d, data: bytes, name: str = "") -> dict:
     if len(data) > MAX_PICTURE:
         raise LookError("A picture on a face is at most %d MB." % (MAX_PICTURE >> 20))
     ext, w, h = sniff(data)
+    if not whole(ext, data):
+        raise LookError("The picture file is cut off. Save or copy it again.")
     if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
         raise LookError("A picture on a face is at most %d pixels wide and high." % MAX_SIDE)
     pic = "%s.%s" % (blobs.digest(data), ext)
