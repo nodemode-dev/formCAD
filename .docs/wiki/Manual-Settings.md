@@ -26,7 +26,7 @@ Preferences opens with Tools, Preferences... or Mod+, (on a Mac also from the Fo
 
 ## Notes
 
-- **Interface language.** Edit, Interface Language... or Preferences, Interface. FormCAD's interface has English and 29 translations. Prompts, refusals and reports appear in your language too, where they are translated; what has no translation yet stays English. Type the options of a prompt in English, as shown in the square brackets. Messages of the kernel, mesher and BIM worker stay English.
+- **Interface language.** Edit, Interface Language... or Preferences, Interface. FormCAD's interface has English and 29 translations. All texts of the interface, the prompts of the everyday commands and the common refusals and reports are translated; rarer prompts and messages are still English. Type the options of a prompt in English, as shown in the square brackets. Messages of the kernel, mesher and BIM worker stay English.
 - **Interface size.** View, Interface Size, or Mod with +, - and 0.
 - **Agent folders.** Only you can grant folders to agents, here in the window; an agent cannot change this setting.
 - **Keys** for the Assistant's provider are kept in the system's secret store, never in the settings file. Where the system has none, they are kept in an encrypted file only you can read.
