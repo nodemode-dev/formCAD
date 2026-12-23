@@ -216,6 +216,10 @@ jobs:
           fc_venv
           cd backend
           python -m pytest tests/core tests/automation -m "$LAYER" $STUCK
+      - name: What the sandbox of macOS refused
+        if: ${{ failure() && runner.os == 'macOS' }}
+        timeout-minutes: 3
+        run: sudo log show --last 8m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' | grep -i python | tail -80 || true
       - name: Engine, everything else
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 7

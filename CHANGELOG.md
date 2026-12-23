@@ -14,6 +14,7 @@ Added
 Fixed
 
 - Windows: Python macros did not start when FormCAD ran from source, or when the Python chosen in the preferences belongs to a virtual environment.
+- macOS: Python macros did not start with a Python from Homebrew or python.org, so not when FormCAD ran from source.
 - The engine tests no longer wait for a keychain on macOS, and they keep out of the key store of the system everywhere.
 
 Known issues
