@@ -100,7 +100,7 @@ The last line must end in "BIM part from release bim-0.9.0".
 
 After the BIM worker, change the paragraph "The BIM worker in this version" in `docs/MANUAL.md`, chapter 25.1: it is the one place that says none is published. Commit the five files and the manual together, then copy the two records to formai-binaries. Its preflight compares them with this repository's `main`, so merge here first.
 
-**The change formcompiler needs for `kind=bim`**, all in `.github/workflows/binaries.yml`:
+**The change formcompiler needs for `kind=bim`** comes with formcompiler 0.37.2; an older one refuses the kind. It is all in `.github/workflows/binaries.yml`:
 
 1. `inputs.kind.options`: add `bim`.
 2. "The tag is free and a release can be created" and "Create the draft release": in the `case` that sets `tag`, add `bim) tag="bim-$RELEASE" ;;`.
