@@ -163,7 +163,7 @@ class Service:
                 raise DocumentFault(str(err))
             name = os.path.splitext(os.path.basename(full))[0]
             keep = full if kind in (".dxf", ".dwg") and not dropped.inside(full) else ""
-            doc = Document(drawing, name, keep, "drawing", drawing.metric)
+            doc = Document(drawing, name, keep, _kind({"kind": report.extra.pop("document", "drawing")}), drawing.metric)
             doc.import_notes = report.to_dict()
             from app.doc import xref
 

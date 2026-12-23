@@ -13,8 +13,8 @@ FINE = 3
 SPACE_VIEW = 3
 
 
-def shown(conditions) -> bool:
-    """Whether a part is seen in an uncut 3D view with fine detail."""
+def shown(conditions, detail: int = FINE) -> bool:
+    """Whether a part is seen in an uncut 3D view with this detail, 3 for fine down to 1 for coarse."""
     for c in conditions:
         if c is None:
             continue
@@ -22,7 +22,7 @@ def shown(conditions) -> bool:
             if not c.get("m_negateDirCondition"):
                 return False
         elif c.kind == "GConditionInt":
-            now = {1: SPACE_VIEW, 3: FINE}.get(c.get("m_param"), 0)
+            now = {1: SPACE_VIEW, 3: detail}.get(c.get("m_param"), 0)
             same = now == c.get("m_value")
             if same == (c.get("m_comp") == 3):
                 return False
@@ -48,7 +48,17 @@ class Parts:
         self.failed = 0
 
 
-def collect(node, numbered: dict, category: int = -1) -> Parts:
+def seen(node, numbered: dict) -> Parts:
+    """The finest picture that holds a shape. Thin rods and some fittings have one for coarse views only."""
+    out = Parts()
+    for detail in (FINE, 2, 1):
+        out = collect(node, numbered, -1, detail)
+        if out.meshes or out.places or out.failed:
+            break
+    return out
+
+
+def collect(node, numbered: dict, category: int = -1, detail: int = FINE) -> Parts:
     out = Parts()
     stack = [(node, category, 0)]
     while stack:
@@ -60,7 +70,7 @@ def collect(node, numbered: dict, category: int = -1) -> Parts:
             own = ident(info.get("m_categoryId"))
             cat = own if own != -1 else cat
         k = n.kind
-        if k == "GFilter" and not shown(n.get("m_oConditions") or ()):
+        if k == "GFilter" and not shown(n.get("m_oConditions") or (), detail):
             continue
         if k == "Geometry":
             if n["m_pFaces"]:
@@ -73,7 +83,7 @@ def collect(node, numbered: dict, category: int = -1) -> Parts:
                 own = n.get("m_oEmbeddedSymbolGRep")
                 M = transform(at["m_Trf"])
                 if own is not None and own.kind:
-                    inner = collect(own, numbered, cat)
+                    inner = collect(own, numbered, cat, detail)
                     out.failed += inner.failed
                     for mat, c, v, t in inner.meshes:
                         out.meshes.append((mat, c, v @ M[:3, :3].T + M[:3, 3], t[:, ::-1] if np.linalg.det(M[:3, :3]) < 0 else t))
@@ -86,6 +96,25 @@ def collect(node, numbered: dict, category: int = -1) -> Parts:
             for s in reversed(subs):
                 if s is not None and not (solid and s.kind == "GGroup"):
                     stack.append((s, cat, depth + 1))
+    return out
+
+
+def swings(node) -> list:
+    """Level quarter circles that a picture shows only where it is seen or cut from above."""
+    out, stack = [], [(node, False, 0)]
+    while stack:
+        n, cut, depth = stack.pop()
+        if n is None or depth > 60:
+            continue
+        if n.kind == "GFilter":
+            cut = cut or any(c is not None and c.kind in ("GConditionCut", "GConditionDir") and abs(c["m_dir"][2]) > 0.99 for c in n.get("m_oConditions") or ())
+        elif n.kind == "GArc" and cut:
+            a, b = n["m_endParams"]
+            x, y, o, r = (np.asarray(n[k], dtype=np.float64) for k in ("m_xVec", "m_yVec", "m_center", "m_radius"))
+            if 1.0 < abs(b - a) < 1.8 and abs(x[2]) < 1e-6 and abs(y[2]) < 1e-6:
+                m = (a + b) / 2.0
+                out.append((o, o + r * (np.cos(m) * x + np.sin(m) * y), float(r)))
+        stack.extend((s, cut, depth + 1) for s in n.get("m_subNodes") or ())
     return out
 
 
@@ -374,9 +403,9 @@ def refine(s, uv, pts, tri, wide):
         if two is None or len(two) != 2:
             return None
         i, j = two
-        c = next(x for x in tris[i] if x not in key)
-        d = next(x for x in tris[j] if x not in key)
-        return i, j, c, d
+        c = next((x for x in tris[i] if x not in key), None)
+        d = next((x for x in tris[j] if x not in key), None)
+        return None if c is None or d is None else (i, j, c, d)
 
     fresh = len(tris)
     dirty = list(owner)

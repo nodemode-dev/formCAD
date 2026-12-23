@@ -72,6 +72,24 @@ class Decoder:
             raise Bad("%d bytes are left over" % (self.end - self.p))
         return top
 
+    def loose(self, data, at: int, end: int, number: int) -> Obj:
+        """The record as far as it can be followed. Data of add-on programs stands in the middle of some records in a form
+        of its own; the record's own fields and what they point at directly come before it."""
+        self.start(data, at, end)
+        try:
+            top = self.obj(number)
+        except (struct.error, IndexError) as err:
+            raise Bad(str(err))
+        while self.later:
+            o, num = self.later.popleft()
+            try:
+                self.fill(o, num)
+            except (Bad, struct.error, IndexError):
+                o.clear()
+                o.kind = ""
+                break
+        return top
+
     def head(self, data, at: int, end: int, number: int) -> Obj:
         """Only the fields of the record itself, without what its pointers own."""
         self.start(data, at, end)
@@ -180,6 +198,13 @@ class Decoder:
             self.p += SIZES[kind]
             return v
         raise Bad("a field of an unknown kind (%d)" % kind)
+
+
+def bare(x):
+    """What an object with a single field holds."""
+    while isinstance(x, dict) and len(x) == 1:
+        x = next(iter(x.values()))
+    return x
 
 
 def ident(x) -> int:

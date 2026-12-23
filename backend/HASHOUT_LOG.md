@@ -71,6 +71,18 @@ BS 8666 dimensions A to E go to the nearest 5 mm, and the formulas take these ro
 **Choices.** Exact geometry wins; its triangles are read only when it cannot be built, when the placement mirrors or stretches it (a component may do neither), or when its size does not fit the triangles (0.4 to 1.6), which means the unit was not understood. An all-solid file becomes an assembly with embedded components; one with triangles becomes mesh bodies in groups, because components hold solids only. Of several levels of detail the first is taken, a coarser one when it cannot be read. Annotations are drawn as numbers of glyph shapes in newer files, so their words are put together from the values beside them.
 
 **Limits.** 40 million numbers and 256 MB for each segment, 2 GB for the file, because a packed list can be far longer than its bytes. A Huffman table does not say which of two equally rare branches comes first; the tree is accepted when every value comes as often as the table says.
+## Revit projects as building models · v0.82.0 (app/interchange/revit/, app/doc/service.py)
+
+**The stored shape is the judge.** A wall, floor, roof, ceiling, column or beam is built from its stored parameters, its solid is compared with the stored one, and what is left over must be thinner than 3 mm on average (`fit.TOL`). Where two members meet, a piece that the stored neighbour fills does not count, because joints are shared differently. Else the element keeps its stored shape (`freeform`) with its data. Walls are tried in up to four ways: joined or butt ends, plain or with a stored outline. An unflipped wall is turned round so that its first layer lies where FormCAD puts it; the material of the faces agreed in all 28 cases checked.
+
+**No value is made up.** Built-in parameters are only numbers in the file. `names.BUILTIN` names 85 of them from the published reference; all others are counted in the report and left out. A user parameter whose unit is not known is left out too. Bar cover is not read and is 0.
+
+**One bad record costs one element.** `Decoder.loose` skips add-on data it cannot follow; `Native.steady` lets a damaged element fall back to its shape; points beyond a million feet and room floors of more than 5000 triangles are refused.
+
+**What opens as what.** A `.rvt` or `.rte` opens as a BIM project. A `.rfa`, and any import into an open drawing, still gives meshes on layers.
+
+**Views.** Plans, ceiling plans, sections, elevations, 3D views and schedules whose fields FormCAD has. Scales FormCAD lacks go to the nearest and are named in the report. Tags come as text at their place. Room shapes come from the stored room solid and do not follow moved walls (`loose`).
+
 ## Building elements with a stored shape · v0.82.0 (app/building/forms.py, model.py, geometry.py, solids.py, hlr.py, drawings.py, sheets.py, app/solid/blobs.py, app/team/live.py)
 
 **A shape is a slice of a big mesh.** An element read from another program names `{"blob", "v", "t", "m"}`: a mesh in the drawing's own store, a range of its points and triangles, and a placement. Thousands of elements share a few blobs, a move changes twelve numbers, and undo copies no points. `paint` gives colours as runs of points. Blobs still named by an element are kept on saving and sent to a live session.

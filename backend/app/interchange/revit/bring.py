@@ -9,6 +9,8 @@ from app.doc import groups as grouping
 from app.doc import tables as T
 from app.interchange.errors import InterchangeError
 from app.interchange.revit import read
+from app.interchange.revit.bim import BORDER, LIGHT_SOURCE, MASSES
+from app.interchange.revit.names import CATEGORIES, KINDS
 from app.interchange.revit.store import Store
 from app.meshes import core
 from app.meshes import store as mesh_store
@@ -21,20 +23,6 @@ MAX_TRIANGLES = 12_000_000
 MAX_DEPTH = 24
 WELD = 1e-4
 WHITE = (200, 200, 200)
-CATEGORIES = {
-    -2000011: "Walls", -2000014: "Windows", -2000023: "Doors", -2000032: "Floors", -2000035: "Roofs", -2000038: "Ceilings", -2000080: "Furniture",
-    -2000100: "Columns", -2000120: "Stairs", -2000126: "Railings", -2000151: "Generic models", -2000170: "Curtain panels", -2000171: "Curtain wall mullions",
-    -2000180: "Ramps", -2001000: "Casework", -2001040: "Electrical equipment", -2001060: "Electrical fixtures", -2001100: "Furniture systems",
-    -2001120: "Lighting fixtures", -2001140: "Mechanical equipment", -2001160: "Plumbing fixtures", -2001180: "Parking", -2001220: "Roads", -2001260: "Site",
-    -2001300: "Structural foundations", -2001320: "Structural framing", -2001330: "Structural columns", -2001340: "Topography", -2001350: "Specialty equipment",
-    -2001360: "Planting", -2001370: "Entourage", -2008000: "Ducts", -2008010: "Duct fittings", -2008013: "Air terminals", -2008016: "Duct accessories",
-    -2008044: "Pipes", -2008049: "Pipe fittings", -2008055: "Pipe accessories", -2008099: "Sprinklers", -2008126: "Cable tray fittings", -2008128: "Conduit fittings",
-    -2008130: "Cable trays", -2008132: "Conduits", -2009000: "Rebar",
-    -2001321: "Structural framing", -2001322: "Structural framing", -2001324: "Structural framing", -2001392: "Floors", -2000999: "Walls",
-}
-LIGHT_SOURCE = -2001121
-MASSES = (-2003400, -2003404)
-KINDS = {"SWall": "Walls", "Floor": "Floors", "Roof": "Roofs", "ProfileRoof": "Roofs", "Ceiling": "Ceilings", "BaseRailing": "Railings", "SiteSurface": "Topography", "BuildingPad": "Site", "StairsElement": "Stairs", "MultistoryStairs": "Stairs", "Stairs": "Stairs", "WallSweep": "Walls"}
 PROJECT = {"name": "Project name", "number": "Project number", "client": "Client", "address": "Address", "status": "Status", "date": "Issue date", "author": "Author", "building": "Building", "organization": "Organization"}
 
 
@@ -80,7 +68,7 @@ class Fill:
         self.seen.add(id(parts))
         flip = np.linalg.det(M[:3, :3]) < 0
         for mat, own, v, t in parts.meshes:
-            if self.m.styles.get(own, (0, own))[1] == LIGHT_SOURCE:
+            if self.m.styles.get(own, (0, own))[1] in (LIGHT_SOURCE, BORDER):
                 continue
             self.total += len(t)
             if self.total > MAX_TRIANGLES:
@@ -108,7 +96,7 @@ class Fill:
 
     def run(self) -> None:
         jobs, late = [], {"demolished element": 0, "element of a design option": 0, "construction part (its wall, floor or roof is read instead)": 0, "mass study": 0}
-        main = {-1, None}
+        main = {-1, None, *self.m.main_options}
         for e in self.m.elements.values():
             if e.demolished:
                 late["demolished element"] += 1
@@ -183,12 +171,57 @@ class Fill:
         return ent.handle
 
 
+def project(d, reader, report, stem: str) -> None:
+    """The building model of a project in the drawing's own BIM store, and what became of everything in the report."""
+    from app.bim import store as bim_store
+    from app.building import model as M
+    from app.doc import templates
+    from app.interchange.revit import facts, views
+    from app.interchange.revit.bim import Build
+
+    f = facts.Facts(reader)
+    b = Build(d, f, report)
+    done = b.run()
+    v = views.Views(d, b, report)
+    seen = v.run()
+    b.h["project"]["name"] = b.h["project"]["name"] or stem[:120]
+    M.save(d, b.h)
+    bim_store.ensure(d)
+    templates.apply(d, templates.TEMPLATES["bim"])
+    report.extra["document"] = "bim"
+    rows = [{"category": k, "editable": n[0], "shape": n[1], "missing": n[2]} for k, n in sorted(done["count"].items())]
+    for r in rows:
+        report.note("%s: %s." % (r["category"], ", ".join(w % r[k] for k, w in (("editable", "%d editable"), ("shape", "%d as shapes with their data"), ("missing", "%d not brought over")) if r[k])))
+    for what, n in b.late.items():
+        report.drop(what, n)
+    for what, n in v.left.items():
+        report.drop(what, n)
+    if b.lost:
+        report.drop("placed symbol without a stored shape", b.lost)
+    if b.failed:
+        report.drop("face that could not be drawn", b.failed)
+    report.count("editable elements", sum(r["editable"] for r in rows))
+    report.count("elements kept as shapes", sum(r["shape"] for r in rows))
+    for k, n in {**seen, "levels": len(b.h["storeys"]), "grid lines": done["grids"], "types": len(b.h["types"]), "parameter values": f.read}.items():
+        if n:
+            report.count(k, n)
+    if f.unnamed:
+        report.note("%d built-in parameters have only a number in the file; FormCAD does not know their names or units and leaves them out." % len(f.unnamed))
+    if any(r["shape"] for r in rows):
+        report.note("An element is editable when FormCAD's own wall, floor, column or the like has the stored shape within 3 mm; two that meet may share the corner in another way. Every other element keeps its stored shape and its data.")
+    report.extra["revit"] = {"elements": rows}
+    if not b.h["elements"]:
+        report.warn("No element of this file holds a 3D shape that can be shown.")
+
+
 def drawing(path: str, report, target=None, options=None):
     from app.doc.model import Drawing
 
     store = Store(path)
     about = read.file_info(store)
-    model = read.Reader(store).run()
+    reader = read.Reader(store)
+    model = reader.run()
+    whole = target is None and os.path.splitext(path)[1].lower() in (".rvt", ".rte")
     if target is not None:
         code = int(target.header.get("INSUNITS", 0) or 0)
         code = code if code in INSUNITS_MM else (4 if target.metric else 1)
@@ -197,11 +230,14 @@ def drawing(path: str, report, target=None, options=None):
     d = Drawing(code not in (1, 2, 3, 10))
     d.header["INSUNITS"] = code
     stem = os.path.splitext(os.path.basename(path))[0]
-    Fill(d, model, report, stem).run()
+    if whole:
+        project(d, reader, report, stem)
+    else:
+        Fill(d, model, report, stem).run()
     told = {PROJECT[k]: v for k, v in model.project.items() if k in PROJECT}
     levels = sorted(((n, round(z * FOOT, 4)) for n, z in model.levels.values()), key=lambda r: r[1])
     pic = read.preview(store)
-    report.extra["revit"] = {"version": about.get("version", ""), "build": about.get("build", ""), "title": model.project.get("title", ""), "project": told,
+    report.extra["revit"] = {**report.extra.get("revit", {}), "version": about.get("version", ""), "build": about.get("build", ""), "title": model.project.get("title", ""), "project": told,
                              "levels": [{"name": n, "elevation_mm": z} for n, z in levels], "links": model.links, "preview": base64.b64encode(pic).decode("ascii") if 0 < len(pic) < 400000 else ""}
     report.note("Revit file of version %s, build %s." % (about.get("version") or "unknown", about.get("build") or "unknown"))
     if told:
@@ -212,7 +248,9 @@ def drawing(path: str, report, target=None, options=None):
         report.drop("linked file %s" % name)
     if model.bad:
         report.note("%d records of the file could not be read." % model.bad)
-    report.note("Elements come in as meshes of their stored 3D shape. Views, sheets, notes, dimensions, rooms and the rules between elements are not read.")
+    if whole:
+        return d
+    report.note("Elements come in as meshes of their stored 3D shape. Open the project by itself to get its building model with types, parameters, rooms, views and sheets.")
     if not list(d.entities("model")):
         report.warn("No element of this file holds a 3D shape that can be shown.")
     return d

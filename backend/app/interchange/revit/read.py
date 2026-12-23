@@ -23,11 +23,12 @@ OPENING = re.compile("Opening")
 
 
 class Element:
-    __slots__ = ("id", "kind", "level", "type", "option", "demolished", "parts", "category", "bits")
+    __slots__ = ("id", "kind", "level", "type", "option", "demolished", "parts", "category", "bits", "bits_class")
 
-    def __init__(self, num, kind):
+    def __init__(self, num, kind, cls=0):
         self.id = num
         self.kind = kind
+        self.bits_class = cls
         self.level = self.type = self.option = -1
         self.demolished = False
         self.parts = None
@@ -47,10 +48,11 @@ class Model:
         self.elements = {}
         self.symbols = {}
         self.options = {}
+        self.main_options = set()
         self.links = []
         self.count = 0
         self.bad = 0
-        self.left = {}
+        self.bare = {}
 
 
 def file_info(store: Store) -> dict:
@@ -127,6 +129,10 @@ class Reader:
         self.fixed = self.form.size - 2
         self.line = {}
         self.main = {}
+        self.raw = {}
+        self.own = {}
+        self.index = {}
+        self.arcs = {}
 
     def lineage(self, number: int) -> tuple:
         got = self.line.get(number)
@@ -164,6 +170,7 @@ class Reader:
             for num, cls, a, z in self.records(data):
                 if cls == shape:
                     index[num] = (data, a, z)
+        self.index = index
         self.pictures(index)
         return m
 
@@ -173,6 +180,7 @@ class Reader:
             return
         m = self.model
         kind = line[0]
+        self.raw[num] = (data, a, z, cls)
         try:
             head = self.dec.head(data, a, z, self.schema.names["Element"].number)
         except Bad:
@@ -182,6 +190,8 @@ class Reader:
         if inside and kind not in LOOKS and "Symbol" not in line:
             return
         self.main[num] = kind
+        if not inside:
+            self.own[num] = kind
         try:
             if "Level" in line:
                 o = self.dec.read(data, a, z, cls)
@@ -200,6 +210,8 @@ class Reader:
                 m.categories[num] = (c.get("m_name") or "", ident(c.get("m_parentCategoryId")))
             elif kind == "DesignOption":
                 m.options[num] = self.dec.head(data, a, z, cls).get("m_strName") or ""
+            elif kind == "DesignOptionSet":
+                m.main_options.add(ident(self.dec.head(data, a, z, cls).get("m_mainDesignOption")))
             elif "Symbol" in line:
                 o = self.dec.read(data, a, z, cls)
                 info = o.get("m_symbolInfo") or {}
@@ -216,7 +228,7 @@ class Reader:
             m.bad += 1
         if inside or ident(head.get("m_ownerDBViewId")) != -1 or NOT_BUILT.intersection(line) or OPENING.search(kind):
             return
-        e = m.elements[num] = Element(num, kind)
+        e = m.elements[num] = Element(num, kind, cls)
         e.level = ident(head.get("m_assocLevelId"))
         e.option = ident(head.get("m_designOptionId"))
         e.demolished = ident(head.get("m_demolishedPhaseId")) != -1
@@ -239,19 +251,32 @@ class Reader:
         data, a, z = got
         try:
             top = self.dec.read(data, a, z, self.schema.names["GElement"].number)
-            parts = picture.collect(top, self.dec.numbered)
+            parts = picture.seen(top, self.dec.numbered)
         except (Bad, KeyError, TypeError, ValueError, IndexError):
             m.bad += 1
             return None
         m.symbols[num] = parts
         return parts
 
+    def swings(self, num: int) -> list:
+        """The quarter circles in the plan picture of a door: hinge, middle of the arc, radius."""
+        got = self.arcs.get(num)
+        if got is None:
+            got = self.arcs[num] = []
+            if num in self.index:
+                try:
+                    top = self.dec.read(*self.index[num], self.schema.names["GElement"].number)
+                    got += picture.swings(top)
+                except (Bad, KeyError, TypeError, ValueError, IndexError):
+                    pass
+        return got
+
     def pictures(self, index: dict) -> None:
         m = self.model
         for num, e in list(m.elements.items()):
             parts = self.look(index, num) if num in index else None
             if parts is None or not (parts.meshes or parts.places):
-                del m.elements[num]
+                m.bare[num] = m.elements.pop(num)
                 continue
             e.parts = parts
             data, a, z, cls = e.bits
