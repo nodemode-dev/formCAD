@@ -6,13 +6,17 @@ from collections import OrderedDict
 
 import numpy as np
 
+from app.output import rasterfiles
+
 MAX_FILE = 512 * 1024 * 1024
 MAX_SIDE = 65535
 DECODE_PIXELS = 16_000_000
 SCREEN_SIDE = 2048
 PLOT_SIDE = 6000
 CACHE_ITEMS = 8
-EXT_KIND = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".pdf": "pdf"}
+RASTER_SIDE = 4096
+EXT_KIND = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".pdf": "pdf", ".tif": "tiff", ".tiff": "tiff", ".bmp": "bmp"}
+IMAGE_KINDS = ("png", "jpeg", "tiff", "bmp")
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
 
@@ -75,7 +79,9 @@ def kind_of(full: str) -> str:
         return "jpeg"
     if head[:5] == b"%PDF-":
         return "pdf"
-    return ""
+    if rasterfiles.is_tiff(head):
+        return "tiff"
+    return "bmp" if rasterfiles.is_bmp(head) else ""
 
 
 def _read(full: str) -> bytes:
@@ -150,16 +156,30 @@ def probe(full: str, page: int = 1) -> dict:
         raise UnderlayError("The file %s was not found." % os.path.basename(full))
     kind = kind_of(full)
     if not kind:
-        raise UnderlayError("Only PNG, JPEG and PDF files can be attached.")
+        raise UnderlayError("Only PNG, JPEG, TIFF, BMP and PDF files can be attached.")
     if kind == "pdf":
         info = pdf_info(full, page)
         info["kind"] = "pdf"
+        return info
+    if kind in ("tiff", "bmp"):
+        data = _read(full)
+        info = _raster(lambda: rasterfiles.Tiff(data).info(page) if kind == "tiff" else rasterfiles.bmp_info(data))
+        info["kind"] = kind
         return info
     with open(full, "rb") as fh:
         head = fh.read(256 * 1024)
     info = png_info(head) if kind == "png" else jpeg_info(head)
     info["kind"] = kind
     return info
+
+
+def _raster(make):
+    try:
+        return make()
+    except rasterfiles.RasterError as err:
+        raise UnderlayError(str(err))
+    except (IndexError, KeyError, ValueError, struct.error, MemoryError):
+        raise UnderlayError("The picture file is damaged or stored in a way that is not read.")
 
 
 def _cached(key, make):
@@ -217,6 +237,31 @@ def _unfilter(raw: bytes, w: int, h: int, bpp: int, stride: int) -> np.ndarray:
     return out
 
 
+def adam7(w: int, h: int) -> list:
+    out = []
+    for x, y, dx, dy in ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)):
+        pw, ph = (w - x + dx - 1) // dx, (h - y + dy - 1) // dy
+        if pw > 0 and ph > 0:
+            out.append((x, y, dx, dy, pw, ph))
+    return out
+
+
+def _woven(raw: bytes, passes: list, w: int, h: int, depth: int, bpp: int) -> np.ndarray:
+    fine = depth < 8
+    cell = depth if fine else depth // 8
+    out = np.zeros((h, w, cell), dtype=np.uint8)
+    pos = 0
+    for x, y, dx, dy, pw, ph in passes:
+        stride = (pw * depth + 7) // 8
+        part = _unfilter(raw[pos:pos + ph * (stride + 1)], pw, ph, bpp, stride)
+        pos += ph * (stride + 1)
+        if fine:
+            part = np.unpackbits(part, axis=1)[:, : pw * depth]
+        out[y::dy, x::dx] = part.reshape(ph, pw, cell)
+    flat = out.reshape(h, w * cell)
+    return np.packbits(flat, axis=1) if fine else flat
+
+
 def png_chunks(data: bytes):
     i = 8
     n = len(data)
@@ -250,18 +295,17 @@ def decode_png(data: bytes) -> np.ndarray:
     w, h, bits, ctype = p["w"], p["h"], p["bits"], p["ctype"]
     if w * h > DECODE_PIXELS:
         raise UnderlayError("The PNG image is larger than %d million pixels." % (DECODE_PIXELS // 1_000_000))
-    if p["interlace"]:
-        raise UnderlayError("Interlaced PNG images are not read; save the image without interlacing.")
     chans = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
     stride = (w * chans * bits + 7) // 8
     bpp = max(1, chans * bits // 8)
-    expect = h * (stride + 1)
+    passes = adam7(w, h) if p["interlace"] else []
+    expect = sum(ph * ((pw * chans * bits + 7) // 8 + 1) for _x, _y, _dx, _dy, pw, ph in passes) if passes else h * (stride + 1)
     z = zlib.decompressobj()
     try:
         raw = z.decompress(p["idat"], expect + 1)
     except zlib.error as err:
         raise UnderlayError("The PNG image data is damaged: %s" % err)
-    rows = _unfilter(raw, w, h, bpp, stride)
+    rows = _woven(raw, passes, w, h, chans * bits, bpp) if passes else _unfilter(raw, w, h, bpp, stride)
     if bits == 16:
         samples = rows.reshape(h, w * chans, 2)[:, :, 0]
     elif bits == 8:
@@ -348,7 +392,11 @@ def pixels(full: str, page: int = 1, side: int = PLOT_SIDE) -> np.ndarray:
             return decode_jpeg(full)
         if kind == "pdf":
             return render_pdf(full, page, side)
-        raise UnderlayError("Only PNG, JPEG and PDF files can be shown.")
+        if kind == "tiff":
+            return _raster(lambda: rasterfiles.tiff_pixels(_read(full), page, DECODE_PIXELS))
+        if kind == "bmp":
+            return _raster(lambda: rasterfiles.bmp_pixels(_read(full), DECODE_PIXELS))
+        raise UnderlayError("Only PNG, JPEG, TIFF, BMP and PDF files can be shown.")
 
     return _cached(key, make)
 
@@ -363,7 +411,25 @@ def screen_bytes(full: str, page: int = 1) -> tuple:
         key = ("screen", full, stamp(full), page)
         data = _cached(key, lambda: pngwrite.encode(render_pdf(full, page, SCREEN_SIDE)[:, :, :3].copy(), level=4))
         return data, "image/png"
-    raise UnderlayError("Only PNG, JPEG and PDF files can be shown.")
+    if kind in ("tiff", "bmp"):
+        return _cached(("screen", full, stamp(full), page), lambda: _screen_png(pixels(full, page))), "image/png"
+    raise UnderlayError("Only PNG, JPEG, TIFF, BMP and PDF files can be shown.")
+
+
+def _screen_png(px: np.ndarray) -> bytes:
+    from app.output import pngwrite
+
+    h, w = px.shape[:2]
+    k = max(1, -(-max(w, h) // RASTER_SIDE))
+    if (px[:, :, 3] < 255).any():
+        return pngwrite.encode(rasterfiles.shrink(px, k), level=4)
+    if (px[::7, :, 0] == px[::7, :, 1]).all() and (px[:, :, 0] == px[:, :, 2]).all():
+        return pngwrite.encode(rasterfiles.shrink(px[:, :, :1], k), level=4)
+    return pngwrite.encode(rasterfiles.shrink(px[:, :, :3], k), level=4)
+
+
+def tiff_scan(full: str, page: int):
+    return _raster(lambda: rasterfiles.tiff_pdf_image(_read(full), page))
 
 
 def png_passthrough(full: str):

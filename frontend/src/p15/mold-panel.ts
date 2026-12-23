@@ -3,8 +3,9 @@ import { toast } from '../ui/toast';
 import { view3d } from '../view3d/mount';
 import {
   arr, button, buttons, checkCtl, docApi, dockPanel, f3, guard, msgLine, nn, numberCtl, obj, reportBox, rowOf, section, selectCtl,
-  str, table, vecCtl, mini, type Json,
+  str, table, textCtl, vecCtl, mini, type Json,
 } from './kit';
+import { q, setHidden, setText } from '../ui/dom';
 import { moldState, type DraftClass } from './mold-layer';
 
 const AXES: Array<[string, number[]]> = [['+X', [1, 0, 0]], ['-X', [-1, 0, 0]], ['+Y', [0, 1, 0]], ['-Y', [0, -1, 0]], ['+Z', [0, 0, 1]], ['-Z', [0, 0, -1]]];
@@ -50,7 +51,63 @@ export const moldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
     const splitRep = reportBox(6);
     sSplit.body.append(keepB.el, keepP.el, buttons(button('Make block', () => { void block(); }), button('Split core and cavity', () => { void split(); }, 'primary'), button('Erase mold bodies', () => { void clear(); }, 'danger')), splitRep.el);
 
-    live.append(sSet.root, sAn.root, sPart.root, sSplit.root);
+    const sFit = section('Channels, pins and feed');
+    const fTable = table([{ key: 'id', label: 'Id', w: '44px' }, { key: 'kind', label: 'Kind' }, { key: 'size', label: 'Size', w: '58px', right: true }, { key: 'state', label: 'Cut', w: '70px', right: true }], 120);
+    let picked = '';
+    let fits: Json[] = [];
+    const fKind = selectCtl('Add', [['channel', 'Cooling channel'], ['pin', 'Ejector pins'], ['sprue', 'Sprue'], ['runner', 'Runner'], ['gate', 'Gate']], () => paintFit());
+    const fSide = selectCtl('Side', [['core', 'Core'], ['cavity', 'Cavity'], ['both', 'Both sides']]);
+    const fSize = numberCtl('Diameter', 8);
+    const fDeep = numberCtl('Distance from the parting plane', 20);
+    const fPts = textCtl('Points (x y, x y)');
+    const fRep = msgLine();
+    const SIZES: Record<string, number> = { channel: 8, pin: 4, sprue: 3, runner: 5, gate: 3 };
+    let shownKind = '';
+    const paintFit = (): void => {
+      const k = fKind.get();
+      setHidden(fSide.el, k === 'pin' || k === 'sprue');
+      setHidden(fDeep.el, k !== 'channel' && k !== 'gate');
+      const lab = q(fSize.el, 'span'), deep = q(fDeep.el, 'span');
+      setText(lab, t(k === 'gate' ? 'Width' : 'Diameter'));
+      setText(deep, t(k === 'gate' ? 'Thickness' : 'Distance from the parting plane'));
+      if (k !== shownKind) { shownKind = k; fSize.set(SIZES[k]); fDeep.set(k === 'gate' ? 1 : 20); fSide.set(k === 'gate' ? 'cavity' : k === 'runner' ? 'both' : 'core'); }
+    };
+    const showFits = (list: Json[], rows: Json[]): void => {
+      fits = list;
+      fTable.set(fits.map((f) => {
+        const r = rows.find((x) => str(x.id) === str(f.id));
+        return { key: str(f.id), cells: [str(f.id), str(f.kind), f3(nn(f.diameter ?? f.width), 2), !r ? '' : r.ok ? f3(nn(r.removed), 1) : t('failed')] };
+      }));
+      fTable.empty(fits.length ? '' : t('No channels, pins or gates yet.'));
+    };
+    fTable.pick((k) => { picked = k; });
+    const addFit = async (): Promise<void> => {
+      const pts = fPts.get().split(',').map((p) => p.trim().split(/\s+/).map(Number)).filter((p) => p.length >= 2 && p.every(Number.isFinite));
+      if (!pts.length) { fRep.set(t('Type the points on the parting plane, like 10 0, 40 0.'), true); return; }
+      const k = fKind.get();
+      const b: Json = { kind: k, points: pts, [k === 'gate' ? 'width' : 'diameter']: fSize.get() };
+      if (k !== 'pin' && k !== 'sprue') b.side = fSide.get() === 'both' && k !== 'runner' ? 'core' : fSide.get();
+      if (k === 'channel') b.level = fDeep.get();
+      if (k === 'gate') b.thickness = fDeep.get();
+      const r = await guard(() => docApi('POST', 'mold/fittings', b));
+      if (r) await afterFit(obj(r.split));
+    };
+    const dropFit = async (): Promise<void> => {
+      if (!picked) { toast(t('Pick a row first.'), 'info'); return; }
+      const r = await guard(() => docApi('DELETE', `mold/fittings/${encodeURIComponent(picked)}`));
+      picked = '';
+      if (r) await afterFit(obj(r.split));
+    };
+    const afterFit = async (s: Json): Promise<void> => {
+      const f = obj(s.fittings);
+      const notes = Array.isArray(f.notes) ? (f.notes as string[]) : [];
+      await load();
+      fRep.set([nn(f.feed_volume) ? `${t('Sprue, runner and gate')}: ${f3(nn(f.feed_volume), 1)}; ${t('shot')}: ${f3(nn(f.shot_volume), 1)}.` : '', ...notes].filter(Boolean).join(' '), false);
+    };
+    sFit.body.append(fTable.el, fKind.el, fSide.el, fSize.el, fDeep.el, fPts.el, buttons(button('Add to the mold', () => { void addFit(); }, 'primary'), button('Remove', () => { void dropFit(); }, 'danger')), fRep.el);
+    paintFit();
+
+    live.append(sSet.root, sAn.root, sPart.root, sSplit.root, sFit.root);
 
     const useSelected = (): void => {
       const s = view3d()?.vp?.sel;
@@ -160,6 +217,7 @@ export const moldSpec = (): ReturnType<typeof dockPanel> => dockPanel({
       const r = await docApi('GET', 'mold');
       paintSettings(obj(r.settings));
       const split0 = obj(obj(r.result).split);
+      showFits(arr(r.fittings), arr(obj(split0.fittings).items));
       if (Object.keys(split0).length && obj(split0.check).ok !== undefined) splitRep.set(checkLines(obj(split0.check)), !obj(split0.check).ok);
     }
 

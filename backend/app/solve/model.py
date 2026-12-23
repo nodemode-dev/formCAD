@@ -5,6 +5,7 @@ import numpy as np
 
 from . import constraints as K
 from . import numeric as N
+from .batch import System, template
 from .errors import SolverFault
 
 PARAMS = {"point": 2, "line": 4, "circle": 3, "arc": 5, "ellipse": 5, "param": 1}
@@ -31,6 +32,7 @@ class Report:
         self.entities = {}
         self.redundant = []
         self.conflicts = []
+        self.cores = []
         self.constraint = None
         self.iterations = 0
         self.moved = 0.0
@@ -164,7 +166,8 @@ class Sketch:
             pre = K.PREFIX[kind]
             self._count[pre] = self._count.get(pre, 0) + 1
             name = "%s%d" % (pre, self._count[pre])
-        return N.Cons(cid, kind, group, refs, value, name, rows, np.array(vars_, dtype=int), fn, ctx, ents)
+        tpl = template(lambda r: K.split_ref(self, r), kind, refs, value, ctx)
+        return N.Cons(cid, kind, group, refs, value, name, rows, np.array(vars_, dtype=int), fn, ctx, ents, tpl)
 
     def _label(self, c):
         return {"id": c.id, "kind": c.kind, "name": c.name}
@@ -217,11 +220,11 @@ class Sketch:
         del self.cons[cid]
         self._drop_aux(cid)
 
-    def set_value(self, cid, value):
+    def set_value(self, cid, value, analyse=True):
         old = self.cons[cid]
         c = self._make(old.kind, old.refs, value, old.name, old.ctx, cid)
         self.cons[cid] = c
-        rep = self.solve()
+        rep = self.solve(analyse)
         if not rep.ok:
             self.cons[cid] = old
             rep.refused = True
@@ -268,6 +271,43 @@ class Sketch:
                 found.append(c)
         return found
 
+    def _analyse_wide(self, x, rep):
+        cons = [c for c in self.cons.values() if c.ents]
+        ents = list(self.ents.values())
+        cols = np.concatenate([np.arange(e.off, e.off + e.n) for e in ents])
+        cmap = {c: k for k, c in enumerate(cols.tolist())}
+        owners = [c.id for c in cons for _ in range(c.rows)]
+        _, J = N.assemble_sparse(cons, x.copy(), cmap, len(cols), central=True)
+        _, Z, dependent, free = N.echelon(J, width=max(8, max(e.n for e in ents)) + 4)
+        deps = N.dependent_sparse(J, dependent, owners) if dependent else {}
+        rep.dof += free
+        touched = self._note_redundant(deps, {c.id: c for c in cons}, rep)
+        used = {e for c in cons for e in c.ents}
+        sizes = {}
+        k = 0
+        for e in ents:
+            sizes.setdefault(e.n, []).append((e.id, k))
+            k += e.n
+        dof = {}
+        for n, rows in sizes.items():
+            if free:
+                at = np.array([k for _, k in rows])[:, None] + np.arange(n)[None, :]
+                dof.update(zip((i for i, _ in rows), N.ranks(Z[at]).tolist()))
+        for e in ents:
+            d = dof.get(e.id, 0)
+            rep.entities[e.id] = {"kind": e.kind, "dof": d, "status": "over" if e.id in touched else "unconstrained" if e.id not in used else "fully" if d == 0 else "under"}
+
+    def _note_redundant(self, deps, by_id, rep):
+        touched = set()
+        for cid, groups in deps.items():
+            dup = sorted({d for g in groups for d in g if d != cid})
+            rep.redundant.append({
+                "id": cid, "kind": by_id[cid].kind, "name": by_id[cid].name,
+                "rows": len(groups), "duplicates": [self._label(self.cons[d]) for d in dup],
+            })
+            touched.update(by_id[cid].ents)
+        return touched
+
     def _analyse(self, ent_ids, cons, x, rep):
         cols = []
         for eid in ent_ids:
@@ -278,39 +318,22 @@ class Sketch:
         owners = []
         for c in cons:
             owners.extend([c.id] * c.rows)
-        null = None
-        deps = {}
-        if len(owners) > N.SPARSE_ROWS:
-            _, Js = N.assemble_sparse(cons, x.copy(), cmap, n, central=True)
-            _, null, dependent = N.echelon(Js)
-            if dependent:
-                deps = N.dependent_sparse(Js, dependent, owners)
-        if null is None:
-            if cons:
-                F, J = N.assemble(cons, x.copy(), cmap, n, central=True)
-            else:
-                J = np.zeros((0, n))
-            Jn, live = N.normalize_rows(J)
-            null = N.null_basis(Jn[live], n) if cons else np.eye(n)
-            deps = N.dependent_rows(Jn, live, owners) if cons else {}
+        if cons:
+            F, J = N.assemble(cons, x.copy(), cmap, n, central=True)
+        else:
+            J = np.zeros((0, n))
+        Jn, live = N.normalize_rows(J)
+        null = N.null_basis(Jn[live], n) if cons else np.eye(n)
+        deps = N.dependent_rows(Jn, live, owners) if cons else {}
         rep.dof += null.shape[1]
-        by_id = {c.id: c for c in cons}
-        touched = {}
-        for cid, groups in deps.items():
-            dup = sorted({d for g in groups for d in g if d != cid})
-            rep.redundant.append({
-                "id": cid, "kind": by_id[cid].kind, "name": by_id[cid].name,
-                "rows": len(groups), "duplicates": [self._label(self.cons[d]) for d in dup],
-            })
-            for e in by_id[cid].ents:
-                touched[e] = True
+        touched = self._note_redundant(deps, {c.id: c for c in cons}, rep)
         used = {e for c in cons for e in c.ents}
         for eid in ent_ids:
             e = self.ents[eid]
             k = cmap[e.off]
             sub = null[k:k + e.n]
             dof = N.numeric_rank(sub) if sub.size else 0
-            if touched.get(eid):
+            if eid in touched:
                 st = "over"
             elif eid not in used:
                 st = "unconstrained"
@@ -320,6 +343,28 @@ class Sketch:
                 st = "under"
             rep.entities[eid] = {"kind": e.kind, "dof": dof, "status": st}
 
+    def _unsettled(self, comps, x0, w, x1, rep):
+        comps = [c for c in comps if c[1]]
+        if sum(c.rows for _, cons in comps for c in cons) <= N.SPARSE_ROWS:
+            return comps
+        cons = [c for _, part in comps for c in part]
+        F = np.abs(System(cons, range(len(x0)), len(x0)).residual(x0, x0))
+        out = []
+        r = 0
+        for ent_ids, part in comps:
+            rows = sum(c.rows for c in part)
+            reach = max(1.0, max(abs(x0[i]) for c in part for i in c.vars.tolist())) if rows else 1.0
+            if rows and float(F[r:r + rows].max()) > 1e-10 * reach:
+                out.append((ent_ids, part))
+            r += rows
+        if len(out) > 4:
+            ok, xn, it, _nf = N.solve_system([c for _, part in out for c in part], x0, w, max_it=12)
+            if ok:
+                rep.iterations += it
+                x1[:] = xn
+                return []
+        return out
+
     def solve(self, analyse=True):
         t0 = time.perf_counter()
         rep = Report()
@@ -328,11 +373,18 @@ class Sketch:
         x1 = x0.copy()
         failed = []
         comps = self._components()
-        for ent_ids, cons in comps:
-            if not cons:
-                continue
-            ok, xn, it, nf = N.solve_system(cons, x0, w)
+        for ent_ids, cons in self._unsettled(comps, x0, w, x1, rep):
+            cores = []
+
+            def doubt():
+                cores.extend(N.cores(cons, x0, w))
+                return bool(cores)
+
+            ok, xn, it, nf = N.solve_system(cons, x0, w, doubt=doubt)
             rep.iterations += it
+            if not ok and not cores and sum(c.rows for c in cons) > N.SPARSE_ROWS:
+                doubt()
+            rep.cores.extend([c.id for c in part] for part in cores)
             if ok:
                 for c in cons:
                     for i in c.vars:
@@ -345,8 +397,10 @@ class Sketch:
         if failed:
             rep.ok = False
             seen = {}
+            known = {i for part in rep.cores for i in part}
             for ent_ids, cons in failed:
-                for c in self._probe_conflicts(cons, x0, w) or [c for c in cons if np.max(np.abs(c.fn(x0))) > 1e-9]:
+                hit = [c for c in cons if c.id in known]
+                for c in hit or self._probe_conflicts(cons, x0, w) or [c for c in cons if np.max(np.abs(c.fn(x0))) > 1e-9]:
                     seen[c.id] = self._label(c)
             rep.conflicts = list(seen.values())
             rep.status = "conflict"
@@ -364,8 +418,11 @@ class Sketch:
         return rep
 
     def _analyse_all(self, comps, x, rep, keep_status=False):
-        for ent_ids, cons in comps:
-            self._analyse(ent_ids, cons, x, rep)
+        if sum(c.rows for c in self.cons.values()) > N.SPARSE_ROWS:
+            self._analyse_wide(x, rep)
+        else:
+            for ent_ids, cons in comps:
+                self._analyse(ent_ids, cons, x, rep)
         if keep_status:
             return
         if rep.redundant:

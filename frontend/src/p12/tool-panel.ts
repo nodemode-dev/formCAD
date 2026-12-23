@@ -3,7 +3,8 @@ import { el, patchList, q, setClass, setHidden, setText, setValue } from '../ui/
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { docStore } from '../ui/doc-store';
-import { button, buttons } from '../u8/ui';
+import { pickPath } from '../ui/file-dialogs';
+import { button, buttons, checkCtl, selectCtl } from '../u8/ui';
 import { cam, type LibTool } from './cam-store';
 import { fieldForm, type FieldSpec } from './fields';
 import { camUrl, fixed, guard, mini, reportBox, req, section, type Json } from './kit';
@@ -61,7 +62,24 @@ export function toolPanel(): DockPanel {
       const list = el('<div class="u8-list cm-list" role="listbox" aria-label="Tools"></div>');
       const empty = el('<p class="u8-note cm-empty"></p>');
       setText(empty, t('No tools yet. Fill in the form and save.'));
-      sLib.body.append(list, empty);
+      const swap = checkCtl('Replace tools with the same number', false);
+      const units = selectCtl('Units of the file', [['mm', 'Millimetres'], ['in', 'Inches']]);
+      sLib.body.append(list, empty, swap.el, units.el, buttons(button('Import tools...', () => { void importTools(); }), button('Export tools...', () => { void exportTools(); })));
+      async function importTools(): Promise<void> {
+        const path = await pickPath('open', t('Import tools'), '', [{ name: t('Tool files'), extensions: ['json', 'csv', 'tbl', 'txt'] }], t('Import'));
+        if (!path) return;
+        const r = await guard(() => req<{ added: number[]; changed: number[]; refused: string[] }>('POST', camUrl('/tools/file'), { path, units: units.get(), replace: swap.get() }));
+        if (!r) return;
+        await cam.loadLibrary();
+        toast([`${r.added.length} ${t('tool(s) added,')} ${r.changed.length} ${t('replaced.')}`, ...r.refused.slice(0, 4)].join(' '), r.refused.length ? 'error' : 'info');
+        paint();
+      }
+      async function exportTools(): Promise<void> {
+        const path = await pickPath('save', t('Export tools'), 'tools.csv', [{ name: t('Tool files'), extensions: ['csv', 'json', 'tbl'] }], t('Export'));
+        if (!path) return;
+        const r = await guard(() => req<{ tools: number }>('POST', camUrl('/tools/save'), { path }));
+        if (r) toast(`${r.tools} ${t('tool(s) written.')}`, 'info');
+      }
 
       const sEdit = section('Tool');
       const form = fieldForm(TOOL_SPECS, (name, value) => { put(draft as unknown as Json, name, value); paintDirty(true); });

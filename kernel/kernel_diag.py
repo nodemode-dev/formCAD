@@ -170,7 +170,7 @@ class Chain:
         for s in shapes:
             if self.hist.IsRemoved(s):
                 continue
-            nxt = list(self.hist.Modified(s))
+            nxt = store.items(self.hist.Modified(s))
             out.extend(nxt if nxt else [s])
         return out
 
@@ -178,10 +178,10 @@ class Chain:
         return bool(self.first.IsDeleted(s))
 
     def Modified(self, s):
-        return self._map(list(self.first.Modified(s)) or ([] if self.first.IsDeleted(s) else [s]))
+        return self._map(store.items(self.first.Modified(s)) or ([] if self.first.IsDeleted(s) else [s]))
 
     def Generated(self, s):
-        return self._map(list(self.first.Generated(s)))
+        return self._map(store.items(self.first.Generated(s)))
 
 
 def fix_shape(shape, tol):

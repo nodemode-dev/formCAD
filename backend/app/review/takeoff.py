@@ -2,6 +2,21 @@ import math
 
 from app.review import store as S
 
+BID = {"overhead": 10.0, "profit": 8.0, "tax": 0.0}
+
+
+def _line(name: str, expr: str, unit: str) -> dict:
+    return {"name": name, "expr": expr, "unit": unit, "unit_cost": 0.0, "labour": 0.0}
+
+
+RECIPES = [
+    {"name": "Concrete slab", "kind": "area", "formulas": [_line("Concrete", "a*d*1.05", "m3"), _line("Edge formwork", "(p+h)*d", "m2"), _line("Mesh sheets 2.4 x 4.8", "ceil(a*1.1/11.52)", "each")]},
+    {"name": "Tiled floor", "kind": "area", "formulas": [_line("Tiles", "a*1.1", "m2"), _line("Adhesive, 20 kg bags", "ceil(a*4/20)", "each"), _line("Skirting", "p", "m")]},
+    {"name": "Painted surface, two coats", "kind": "area", "formulas": [_line("Paint", "a*2/11", "l")]},
+    {"name": "Stud wall (depth is the wall height)", "kind": "length", "formulas": [_line("Studs at 600", "ceil(q/0.6)+1", "each"), _line("Plates", "q*3", "m"), _line("Board 1.2 x 2.4, both sides", "ceil(q*d*2*1.1/2.88)", "each")]},
+    {"name": "Strip footing 600 wide", "kind": "length", "formulas": [_line("Concrete", "q*0.6*d*1.05", "m3"), _line("Side formwork", "q*d*2", "m2"), _line("Main bars, 4 rows", "q*4*1.1", "m")]},
+]
+
 
 def _area(pts: list) -> float:
     return abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2.0
@@ -52,6 +67,10 @@ def add_item(R: dict, raw: dict) -> dict:
     pts = S._pts(raw.get("pts"), 1 if kind == "count" else 2 if kind == "length" else 3)
     it = {"id": S.new_id(R, "T"), "name": str(raw.get("name") or kind.capitalize())[:120], "kind": kind, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "pts": pts,
           "mark": str(raw.get("mark") or "")[:40], "assembly": str(raw.get("assembly") or "")[:80], "when": S.now()}
+    if raw.get("symbol") and kind == "count":
+        s = raw["symbol"]
+        b = S._pts([s["box"][:2], s["box"][2:4]], 2)
+        it["symbol"] = {"page": int(s.get("page") or it["page"]), "box": b[0] + b[1], "any_rotation": bool(s.get("any_rotation")), "scales": [float(x) for x in (s.get("scales") or [1.0])][:5]}
     _shape(it, raw)
     _prices(it, raw)
     R["items"].append(it)
@@ -76,7 +95,7 @@ def _shape(it: dict, raw: dict) -> None:
 
         out = []
         for f in raw["formulas"][:40]:
-            plansets.formula(f.get("expr", "q"), {"q": 1.0, "p": 1.0, "a": 1.0, "d": 1.0})
+            plansets.formula(f.get("expr", "q"), {"q": 1.0, "p": 1.0, "a": 1.0, "d": 1.0, "h": 1.0})
             out.append({"name": str(f.get("name") or "Material")[:80], "expr": str(f.get("expr") or "q")[:200], "unit": str(f.get("unit") or "")[:12],
                         "unit_cost": float(f.get("unit_cost") or 0.0), "labour": float(f.get("labour") or 0.0)})
         it["formulas"] = out
@@ -87,32 +106,37 @@ def materials(R: dict, it: dict, q: dict) -> list:
 
     if not it.get("formulas") or q["value"] is None:
         return []
-    names = {"q": q["value"], "a": q.get("area_m2", q["value"]), "d": float(it.get("depth", 0.0)) / 1000.0, "p": 0.0}
+    names = {"q": q["value"], "a": q.get("area_m2", q["value"]), "d": float(it.get("depth", 0.0)) / 1000.0, "p": 0.0, "h": 0.0}
     if it["kind"] == "area":
         pg = S.page_of(R, it["set"], it["page"])
         k = plansets.scale_at(pg, it["pts"]) or 0.0
         names["p"] = _length(it["pts"], True) * k / 1000.0
+        names["h"] = sum(_length(hole, True) for hole in it.get("holes") or []) * k / 1000.0
     out = []
     for f in it["formulas"]:
         v = plansets.formula(f["expr"], names)
-        out.append({"name": f["name"], "quantity": round(v, 4), "unit": f["unit"], "material": round(v * f["unit_cost"], 2), "labour_cost": round(v * f["labour"], 2),
-                    "total": round(v * (f["unit_cost"] + f["labour"]), 2)})
+        out.append({"name": f["name"], "quantity": round(v, 4), "unit": f["unit"], "unit_cost": f["unit_cost"], "labour": f["labour"], "material": round(v * f["unit_cost"], 2), "labour_cost": round(v * f["labour"], 2),
+                    "total": round(round(v * f["unit_cost"], 2) + round(v * f["labour"], 2), 2)})
     return out
 
 
-def bid(R: dict, overhead: float = 10.0, profit: float = 8.0, tax: float = 0.0) -> dict:
+def bid(R: dict, overhead: float | None = None, profit: float | None = None, tax: float | None = None) -> dict:
     t = table(R)
+    use = rates(R, {"overhead": overhead, "profit": profit, "tax": tax})
+    overhead, profit, tax = use["overhead"], use["profit"], use["tax"]
     groups = {}
     for r in t["items"]:
+        if r["superseded"]:
+            continue
         g = groups.setdefault(r.get("assembly") or r["name"], {"material": 0.0, "labour": 0.0})
-        g["material"] += (r.get("material") or 0.0) + sum(m["material"] for m in r.get("materials") or [])
-        g["labour"] += (r.get("labour_cost") or 0.0) + sum(m["labour_cost"] for m in r.get("materials") or [])
+        g["material"] += round(r.get("material") or 0.0, 2) + sum(m["material"] for m in r.get("materials") or [])
+        g["labour"] += round(r.get("labour_cost") or 0.0, 2) + sum(m["labour_cost"] for m in r.get("materials") or [])
     direct = sum(g["material"] + g["labour"] for g in groups.values())
     oh = direct * overhead / 100.0
     pr = (direct + oh) * profit / 100.0
     tx = (direct + oh + pr) * tax / 100.0
     return {"groups": [{"name": k, "material": round(v["material"], 2), "labour": round(v["labour"], 2), "total": round(v["material"] + v["labour"], 2)} for k, v in sorted(groups.items())],
-            "direct": round(direct, 2), "overhead": round(oh, 2), "profit": round(pr, 2), "tax": round(tx, 2), "total": round(direct + oh + pr + tx, 2), "currency": t["currency"]}
+            "direct": round(direct, 2), "overhead": round(oh, 2), "profit": round(pr, 2), "tax": round(tx, 2), "total": round(direct + oh + pr + tx, 2), "currency": t["currency"], "rates": use}
 
 
 def _prices(it: dict, raw: dict) -> None:
@@ -140,8 +164,11 @@ def edit_item(R: dict, iid: str, raw: dict) -> dict:
         it["assembly"] = str(raw["assembly"])[:80]
     if raw.get("pts") is not None and it.get("source") != "model":
         it["pts"] = S._pts(raw["pts"], 1 if it["kind"] == "count" else 2 if it["kind"] == "length" else 3)
+    if raw.get("flag") is not None and not raw["flag"]:
+        it.pop("flag", None)
+        it.pop("flag_note", None)
     _shape(it, raw)
-    _prices(it, {k: raw[k] for k in ("unit_cost", "labour", "waste") if raw.get(k) is not None})
+    _prices(it, {k: raw[k] if raw.get(k) is not None else it.get(k, 0.0) for k in ("unit_cost", "labour", "waste")})
     if any(raw.get(k) is not None for k in ("unit_cost", "labour", "waste")):
         S.remember_price(it["name"], it["unit_cost"], it["labour"], it["waste"])
     return it
@@ -181,15 +208,94 @@ def from_model(R: dict, h: dict) -> list:
 
 
 def table(R: dict) -> dict:
-    rows, total = [], 0.0
+    rows, total, old = [], 0.0, 0
     for it in R["items"]:
         q = quantity(R, it)
         c = cost(q, it)
         mats = materials(R, it, q) if it.get("source") != "model" else []
-        rows.append({**{k: it.get(k) for k in ("id", "name", "kind", "set", "page", "mark", "assembly", "unit_cost", "labour", "waste", "source", "colour", "depth", "slope")}, "pts": it.get("pts", [])[:2000],
-                     "quantity": q["value"], "unit": q["unit"], "note": q.get("note", ""), "materials": mats, **c})
-        total += (c["total"] or 0.0) + sum(m["total"] for m in mats)
-    return {"items": rows, "total": round(total, 2), "currency": R.get("currency", "USD")}
+        line = None if c["total"] is None else round(round(c["material"], 2) + round(c["labour_cost"], 2) + sum(m["material"] + m["labour_cost"] for m in mats), 2)
+        past = superseded(R, it)
+        rows.append({**{k: it.get(k) for k in ("id", "name", "kind", "set", "page", "mark", "assembly", "unit_cost", "labour", "waste", "source", "colour", "depth", "slope", "formulas", "holes", "flag", "flag_note", "from")}, "pts": it.get("pts", [])[:2000],
+                     "quantity": q["value"], "unit": q["unit"], "note": q.get("note", ""), "materials": mats, **c, "line_total": line, "superseded": past})
+        if past:
+            old += 1
+        else:
+            total += line or 0.0
+    return {"items": rows, "total": round(total, 2), "currency": R.get("currency", "USD"), "superseded": old, "bid": rates(R)}
+
+
+def superseded(R: dict, it: dict) -> bool:
+    st = R["sets"].get(it.get("set") or "")
+    if st is None:
+        return False
+    pg = next((p for p in st["pages"] if p["n"] == it.get("page")), None)
+    return bool(pg and (pg.get("superseded") or {}).get("set") in R["sets"])
+
+
+def rates(R: dict, raw: dict | None = None) -> dict:
+    cur = {**BID, **(R.get("bid") or {})}
+    for k in BID:
+        if raw and raw.get(k) is not None:
+            v = float(raw[k])
+            if not 0.0 <= v <= 500.0:
+                raise S.ReviewError("Overhead, profit and tax are percentages from 0 to 500.")
+            cur[k] = v
+    return cur
+
+
+def recipes_path() -> str:
+    import os
+
+    from app.core import config
+
+    return os.path.join(str(config.data_dir()), "takeoff-recipes.json")
+
+
+def recipes() -> list:
+    import json
+
+    try:
+        with open(recipes_path(), encoding="utf-8") as fh:
+            own = json.load(fh)
+        own = [r for r in own if isinstance(r, dict) and r.get("name") and isinstance(r.get("formulas"), list)]
+    except (OSError, ValueError, TypeError):
+        own = []
+    names = {r["name"] for r in own}
+    return [{**r, "own": True} for r in own] + [{**r, "own": False} for r in RECIPES if r["name"] not in names]
+
+
+def save_recipe(name: str, kind: str, formulas: list) -> dict:
+    import json
+    import os
+
+    name = str(name or "").strip()[:80]
+    if not name:
+        raise S.ReviewError("A recipe needs a name.")
+    probe = {"kind": kind if kind in S.TAKE else "area"}
+    _shape(probe, {"formulas": formulas})
+    if not probe["formulas"]:
+        raise S.ReviewError("A recipe needs at least one line.")
+    rec = {"name": name, "kind": probe["kind"], "formulas": probe["formulas"]}
+    own = [{k: r[k] for k in ("name", "kind", "formulas")} for r in recipes() if r["own"] and r["name"] != name] + [rec]
+    _write_recipes(own[-500:], json, os)
+    return rec
+
+
+def drop_recipe(name: str) -> None:
+    import json
+    import os
+
+    own = [{k: r[k] for k in ("name", "kind", "formulas")} for r in recipes() if r["own"]]
+    if name not in {r["name"] for r in own}:
+        raise KeyError("No recipe of yours is called %s." % name)
+    _write_recipes([r for r in own if r["name"] != name], json, os)
+
+
+def _write_recipes(rows: list, json, os) -> None:
+    tmp = recipes_path() + ".part"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(rows, fh, indent=1)
+    os.replace(tmp, recipes_path())
 
 
 def export_rows(R: dict) -> list:
@@ -197,8 +303,20 @@ def export_rows(R: dict) -> list:
     names = {sid: s["name"] for sid, s in R["sets"].items()}
     rows = [["Id", "Item", "Kind", "Set", "Page", "Mark", "Assembly", "Quantity", "Unit", "Waste %", "Quantity with waste", "Unit cost", "Labour per unit", "Material", "Labour", "Total"]]
     for r in t["items"]:
+        if r["superseded"]:
+            continue
         rows.append([r["id"], r["name"], r["kind"], names.get(r["set"] or "", "model" if r.get("source") == "model" else ""), r["page"] or "", r["mark"], r["assembly"],
                      None if r["quantity"] is None else round(r["quantity"], 4), r["unit"], r["waste"], None if r.get("quantity_with_waste") is None else round(r["quantity_with_waste"], 4),
                      r["unit_cost"], r["labour"], None if r["material"] is None else round(r["material"], 2), None if r["labour_cost"] is None else round(r["labour_cost"], 2), None if r["total"] is None else round(r["total"], 2)])
+        for m in r["materials"]:
+            rows.append([r["id"], "%s: %s" % (r["name"], m["name"]), "recipe", "", "", "", r["assembly"], m["quantity"], m["unit"], "", "", m["unit_cost"], m["labour"], m["material"], m["labour_cost"], m["total"]])
     rows.append(["", "Total", "", "", "", "", "", "", "", "", "", "", "", "", "", t["total"]])
+    return rows
+
+
+def bid_rows(R: dict) -> list:
+    b = bid(R)
+    r = b["rates"]
+    rows = [["Assembly", "Material", "Labour", "Total"]] + [[g["name"], g["material"], g["labour"], g["total"]] for g in b["groups"]]
+    rows += [["Direct cost", "", "", b["direct"]], ["Overhead %g%%" % r["overhead"], "", "", b["overhead"]], ["Profit %g%%" % r["profit"], "", "", b["profit"]], ["Tax %g%%" % r["tax"], "", "", b["tax"]], ["Bid", "", "", b["total"]]]
     return rows

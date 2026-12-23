@@ -36,9 +36,14 @@ def collect(ctx, handles, round_only=False):
 
 def dedupe(pts, tol=1e-9):
     out = []
+    cells: dict = {}
+    step = tol * 4.0
     for p in pts:
-        if all(abs(p[0] - q[0]) > tol or abs(p[1] - q[1]) > tol for q in out):
+        i, j = math.floor(p[0] / step), math.floor(p[1] / step)
+        near = (q for a in (i - 1, i, i + 1) for b in (j - 1, j, j + 1) for q in cells.get((a, b), ()))
+        if all(abs(p[0] - q[0]) > tol or abs(p[1] - q[1]) > tol for q in near):
             out.append(p)
+            cells.setdefault((i, j), []).append(p)
     return out
 
 

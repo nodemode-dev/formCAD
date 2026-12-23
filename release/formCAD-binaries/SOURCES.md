@@ -24,10 +24,16 @@ Where the source of every LGPL part of a binary release lives. The pin of each u
 
 | Part | Licence | Source | Notes |
 | --- | --- | --- | --- |
-| IfcOpenShell 0.9.0 (`ifcopenshell`, `ifctester`, `ifcdiff`, `ifcclash`, `ifccsv`) | LGPL-3.0-or-later | `https://github.com/IfcOpenShell/IfcOpenShell` at the 0.9.0 release, packed into the source asset | the wheel bundles geometry kernel plugins built on CGAL (GPL-3.0-or-later), OpenCascade 7.8 and OpenCOLLADA |
-| bcf-client 0.9.0 | GPL-3.0 | the same repository, folder `src/bcf` | decides, with the CGAL plugins, that the archive is GPL-3.0-or-later as a whole |
-| OpenCascade Technology 7.8 (inside the ifcopenshell wheel) | LGPL-2.1-only with the Open CASCADE exception 1.0 | `https://github.com/Open-Cascade-SAS/OCCT` at the version the wheel names | |
-| formcad-bim worker | Apache-2.0 | `bim/` of the FormCAD repository at the release commit | |
+| IfcOpenShell 0.9.0.post1 (`ifcopenshell`) | LGPL-3.0-or-later | `https://github.com/IfcOpenShell/IfcOpenShell/archive/refs/tags/ifcopenshell-python-0.9.0post1.tar.gz` (commit `2744f8426bdef98a486406628a121298a5479690`) | the wheel holds the libraries below; three plugins have CGAL compiled in and are GPL-3.0-or-later, and the Windows archive leaves them out |
+| `ifctester`, `ifcdiff`, `ifcclash`, `ifccsv`, `bcf-client` 0.9.0 | LGPL-3.0-or-later; bcf-client GPL-3.0 | `https://github.com/IfcOpenShell/IfcOpenShell/archive/refs/tags/ifcopenshell-python-0.9.0.tar.gz` (commit `7ba701972f7182322e0a00db8f0e1f3de5f69840`) | bcf-client, and on Linux and macOS the CGAL plugins, decide that the archive is GPL-3.0-or-later as a whole |
+| IfcOpenShell 0.9.1+a963c38 for the browser | LGPL-3.0-or-later | `https://github.com/IfcOpenShell/IfcOpenShell/archive/a963c382789a188734c5a334a2ee59f77586081f.tar.gz` | nine wheels of `https://ifcopenshell.github.io/wasm-wheels/`, unchanged, in `bim-web-<release>.tar.gz`; pins in `templates/web-bim.json` |
+| OpenCascade Technology 7.8.1 (inside the ifcopenshell wheel) | LGPL-2.1-only with the Open CASCADE exception 1.0 | `https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_8_1.tar.gz` | |
+| CGAL 5.6.3 (Linux, macOS) | GPL-3.0-or-later and LGPL-3.0-or-later by package | `https://github.com/CGAL/cgal/archive/refs/tags/v5.6.3.tar.gz` | compiled in; not in the Windows archive |
+| GMP 6.3.0, MPFR 3.1.6 | LGPL-3.0-or-later | `https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz`, `https://ftp.gnu.org/gnu/mpfr/mpfr-3.1.6.tar.xz` | separate files on Linux and macOS |
+| GEOS 3.14.1 (inside the shapely wheel) | LGPL-2.1-or-later | `https://github.com/libgeos/geos/archive/refs/tags/3.14.1.tar.gz` | |
+| OpenCOLLADA, libxml2 2.13.8, RocksDB, Boost 1.86.0 and 1.92.0 | permissive | addresses in the record's `source.upstream` | compiled into, or linked by, the plugins with CGAL; the OpenCOLLADA version is UNVERIFIED |
+| PCRE, Manifold, PROJ, Zstandard, Eigen, JSON for Modern C++, SVG++, the GCC runtime with libquadmath, Python and system libraries | permissive, the GCC runtime exception, or LGPL-2.1 (libquadmath) | addresses in `templates/libraries-bim.json` | not packed |
+| formcad-bim worker | Apache-2.0 | `bim/` of the FormCAD repository at the release commit, in the source asset under `worker/`, with the scripts that build it under `build/` | |
 
 ## formcad-dwg-tools (tag `dwg-<release>`)
 

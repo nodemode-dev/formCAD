@@ -5,6 +5,7 @@ import ifcopenshell.util.placement as upl
 import ifcopenshell.util.unit as uun
 import numpy as np
 
+import bim_types
 
 def _scale(f) -> float:
     return uun.calculate_unit_scale(f) * 1000.0
@@ -110,6 +111,7 @@ def _wall(e, k: float, z0: dict) -> dict | None:
     ex = _extrusion(e)
     axis = _rep(e, "Axis")
     start = end = None
+    bulge = 0.0
     if axis is not None:
         for item in axis.Items:
             if item.is_a("IfcPolyline") and len(item.Points) >= 2:
@@ -117,6 +119,11 @@ def _wall(e, k: float, z0: dict) -> dict | None:
                 start, end = _xy(m, (a[0] * k, a[1] * k)), _xy(m, (b[0] * k, b[1] * k))
             elif item.is_a("IfcTrimmedCurve") or item.is_a("IfcIndexedPolyCurve"):
                 pts = getattr(getattr(item, "Points", None), "CoordList", None)
+                if pts and len(pts) == 3 and any(s.is_a("IfcArcIndex") for s in item.Segments or []):
+                    a, c, b = pts
+                    chord = math.dist(a, b) or 1.0
+                    sag = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / chord
+                    bulge = 2.0 * sag / chord
                 if pts:
                     start, end = _xy(m, (pts[0][0] * k, pts[0][1] * k)), _xy(m, (pts[-1][0] * k, pts[-1][1] * k))
     thick = _layers_thickness(e, k)
@@ -152,9 +159,14 @@ def _wall(e, k: float, z0: dict) -> dict | None:
                 world = [np.array(_xy(m @ _pos(ex, k), p)) for p in pts]
                 d = [float((w - np.array(start)) @ n) for w in world]
                 thick = max(d) - min(d)
+                if abs(bulge) > 1e-9:
+                    chord, turn = float(np.linalg.norm(ax)), 4.0 * math.atan(abs(bulge))
+                    run = chord / (2.0 * math.sin(turn / 2.0)) * turn
+                    size = abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2.0
+                    thick = round(size / run)
     if start is None or end is None or math.dist(start, end) < 1.0 or not thick or not height:
         return None
-    return {"kind": "wall", "start": start, "end": end, "thickness": round(thick, 3), "height": round(height, 3), "offset": round(float(m[2, 3]) - z0.get(_storey_of(e), 0.0), 3),
+    return {"kind": "wall", "start": start, "end": end, "bulge": round(bulge, 6), "layers": bim_types._layers(uel.get_material(e), k), "thickness": round(thick, 3), "height": round(height, 3), "offset": round(float(m[2, 3]) - z0.get(_storey_of(e), 0.0), 3),
             "material": _material_name(e) or "Concrete", "external": bool(uel.get_pset(e, "Pset_WallCommon", "IsExternal")), "name": e.Name or ""}
 
 
@@ -167,8 +179,23 @@ def _slab(e, k: float, z0: dict, kind: str) -> dict | None:
         return None
     m = _matrix(e, k) @ _pos(ex, k)
     outline = [_xy(m, p) for p in pts]
-    top = float(m[2, 3])
+    down = float((m[:3, :3] @ np.array(ex.ExtrudedDirection.DirectionRatios, dtype=float))[2]) < 0
+    if abs(float(m[2, 2])) < 0.999:
+        return None
+    low = float(m[2, 3]) - (ex.Depth * k if down else 0.0)
+    top = low if kind == "space" else low + ex.Depth * k
     out = {"kind": kind, "outline": outline, "name": e.Name or ""}
+    if kind == "ceiling":
+        out["thickness"] = round(ex.Depth * k, 3)
+        out["material"] = _material_name(e) or "Plasterboard"
+        out["height"] = round(low - z0.get(_storey_of(e), 0.0), 3)
+        return out
+    if kind == "roof":
+        out["roof"] = "flat"
+        out["thickness"] = round(ex.Depth * k, 3)
+        out["material"] = _material_name(e) or "Roof covering"
+        out["offset"] = round(low - z0.get(_storey_of(e), 0.0), 3)
+        return out
     if kind == "space":
         out["height"] = round(ex.Depth * k, 3)
         out["number"] = e.Name or ""
@@ -176,6 +203,7 @@ def _slab(e, k: float, z0: dict, kind: str) -> dict | None:
         out["offset"] = round(top - z0.get(_storey_of(e), 0.0), 3)
     else:
         out["thickness"] = round(ex.Depth * k, 3)
+        out["layers"] = bim_types._layers(uel.get_material(e), k)
         out["material"] = _material_name(e) or "Concrete"
         out["offset"] = round(top - z0.get(_storey_of(e), 0.0), 3)
     return out
@@ -242,9 +270,54 @@ def _opening(e, k: float, host_ids: dict) -> dict | None:
     sill = float(m[2, 3]) - (wall.get("_z", 0.0))
     kind = "door" if e.is_a("IfcDoor") else "window"
     out = {"kind": kind, "host_guid": host.GlobalId, "width": round(w, 3), "height": round(hgt, 3), "at": round(along, 3), "name": e.Name or ""}
+    if abs(wall.get("bulge") or 0.0) > 1e-9:
+        c = np.array(_xy(m, (w / 2, 0)))
+        out["near"] = [round(float(c[0]), 3), round(float(c[1]), 3)]
     if kind == "window":
         out["sill"] = round(max(0.0, sill), 3)
     return out
+
+
+def _holes(e, k: float) -> list:
+    out = []
+    for rel in getattr(e, "HasOpenings", None) or []:
+        op = rel.RelatedOpeningElement
+        if getattr(op, "HasFillings", None):
+            continue
+        ex = _extrusion(op)
+        pts = _profile_points(ex.SweptArea, k) if ex is not None else None
+        if pts:
+            m = _matrix(op, k) @ _pos(ex, k)
+            if abs(float(m[2, 2])) > 0.999:
+                out.append({"kind": "opening", "host_guid": e.GlobalId, "outline": [_xy(m, p) for p in pts], "guid": op.GlobalId})
+            continue
+        r = _rep(op, "Body")
+        flat = []
+        for item in (r.Items if r is not None else []):
+            for pt in _vertices(item):
+                flat.append(pt)
+        if flat:
+            m = _matrix(op, k)
+            w = [m @ np.array([p[0] * k, p[1] * k, p[2] * k, 1.0]) for p in flat]
+            low = min(p[2] for p in w)
+            ring = []
+            for p in w:
+                q = [round(float(p[0]), 2), round(float(p[1]), 2)]
+                if p[2] < low + 0.5 and q not in ring:
+                    ring.append(q)
+            c = [sum(p[i] for p in ring) / len(ring) for i in (0, 1)]
+            ring.sort(key=lambda p: math.atan2(p[1] - c[1], p[0] - c[0]))
+            if len(ring) >= 3:
+                out.append({"kind": "opening", "host_guid": e.GlobalId, "outline": ring, "guid": op.GlobalId})
+    return out
+
+
+def _vertices(item) -> list:
+    if item.is_a("IfcTriangulatedFaceSet") or item.is_a("IfcPolygonalFaceSet"):
+        return list(item.Coordinates.CoordList)
+    if item.is_a("IfcFacetedBrep"):
+        return [p.Coordinates for face in item.Outer.CfsFaces for b in face.Bounds for p in b.Bound.Polygon]
+    return []
 
 
 def native(f) -> dict:
@@ -259,13 +332,18 @@ def native(f) -> dict:
     for i, s in enumerate(storeys):
         s["height"] = round(storeys[i + 1]["elevation"] - s["elevation"], 3) if i + 1 < len(storeys) else 3000.0
     out, skipped, walls = [], {}, {}
+    types, of = bim_types.read(f, k)
+    rest = []
 
     def keep(e, rec):
         if rec is None:
             skipped[e.is_a()] = skipped.get(e.is_a(), 0) + 1
+            rest.append({"guid": e.GlobalId, "class": e.is_a(), "name": e.Name or "", "storey_guid": _storey_of(e), "material": _material_name(e)})
             return
         rec["guid"] = e.GlobalId
         rec["storey_guid"] = _storey_of(e)
+        if e.GlobalId in of:
+            rec["type_guid"] = of[e.GlobalId]
         out.append(rec)
 
     for e in f.by_type("IfcWall"):
@@ -275,6 +353,18 @@ def native(f) -> dict:
             walls[e.GlobalId] = {**rec, "_z": z0.get(rec["storey_guid"], 0.0) + rec.get("offset", 0.0)}
     for e in f.by_type("IfcSlab"):
         keep(e, _slab(e, k, z0, "slab"))
+        out.extend(_holes(e, k) if out and out[-1]["guid"] == e.GlobalId else [])
+    for e in f.by_type("IfcRoof"):
+        if getattr(e, "IsDecomposedBy", None) and e.Representation is None:
+            continue
+        keep(e, _slab(e, k, z0, "roof"))
+    for e in f.by_type("IfcCovering"):
+        if e.PredefinedType == "CEILING":
+            keep(e, _slab(e, k, z0, "ceiling"))
+    for cls in ("IfcStair", "IfcRailing", "IfcCurtainWall", "IfcMember", "IfcPlate", "IfcFooting", "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcBuildingElementProxy"):
+        for e in f.by_type(cls):
+            if e.Representation is not None and not any(r["guid"] == e.GlobalId for r in rest):
+                keep(e, None)
     for e in f.by_type("IfcSpace"):
         keep(e, _slab(e, k, z0, "space"))
     for e in f.by_type("IfcColumn"):
@@ -283,4 +373,5 @@ def native(f) -> dict:
         keep(e, _beam(e, k, z0))
     for e in list(f.by_type("IfcDoor")) + list(f.by_type("IfcWindow")):
         keep(e, _opening(e, k, walls))
-    return {"storeys": storeys, "elements": out, "skipped": skipped}
+    used = {r.get("type_guid") for r in out}
+    return {"storeys": storeys, "elements": out, "skipped": skipped, "types": [t for t in types if t["guid"] in used], "rest": rest, "grids": bim_types.read_grids(f, k, _matrix, _xy)}

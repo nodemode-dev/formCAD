@@ -3,7 +3,7 @@ import copy
 from app.param import sketch as K
 from app.param import store as S
 from app.param import units as U
-from app.part import features_bodies, features_core, features_modify, features_shapes, names, rebuild, registry, store
+from app.part import features_bodies, features_core, features_direct, features_form, features_modify, features_shapes, lanes, names, rebuild, registry, store
 from app.part.registry import PartError
 from app.plastic import features as plastic_features
 from app.sheetmetal import features as sheet_features
@@ -50,7 +50,7 @@ def describe(d, rec, t, kids=None, recs=None):
     return {
         "id": rec["id"], "type": rec["type"], "label": rec["label"], "group": ft.group if ft else "", "index": order.index(rec["id"]) if rec["id"] in order else -1,
         "suppressed": bool(rec.get("suppressed")), "params": rec.get("params") or {}, "refs": rec.get("refs") or {}, "state": rec.get("state") or store.blank_state(),
-        "parents": rebuild.parents_of(rec, recs), "children": kids.get(rec["id"], []), "rolled": bool(t.get("rollback") and t["rollback"] in order and order.index(rec["id"]) > order.index(t["rollback"])),
+        "lane": store.lane_of(rec), "parents": rebuild.parents_of(rec, recs), "children": kids.get(rec["id"], []), "rolled": bool(t.get("rollback") and t["rollback"] in order and order.index(rec["id"]) > order.index(t["rollback"])),
     }
 
 
@@ -78,31 +78,90 @@ def need(doc, fid):
     return rec
 
 
-def context_entry(doc, before_fid):
+def context_entry(doc, before_fid, lane=""):
+    got = context_tips(doc, before_fid).get(lane)
+    return got if got is not None else (None, None)
+
+
+def context_tips(doc, before_fid) -> dict:
     d = d_of(doc)
     t = store.tree(d)
     rebuild.ensure_built(doc)
     cache = rebuild.cache_of(doc)
+    recs = store.records(d)
     order = t["order"]
     ids = order[: order.index(before_fid) + 1] if before_fid in order else list(order)
-    for f in reversed(ids):
-        e = cache.entries.get(f)
-        if e is not None and not e.error:
-            return f, e
-    return None, None
+    out = {}
+    for f in ids:
+        rec, e = recs.get(f), cache.entries.get(f)
+        if rec is None or e is None or e.error:
+            continue
+        out[store.lane_of(rec)] = (f, e)
+        if not (rec.get("params") or {}).get("keep_tools") and not rec.get("suppressed"):
+            for _slot, ref in rebuild.flat_refs(rec):
+                if ref.get("kind") == "body" and (ref.get("id") or "") != store.lane_of(rec):
+                    out.pop(ref.get("id") or "", None)
+    return out
+
+
+def lane_holding(doc, tag, key, before_fid):
+    for lane, (_f, e) in context_tips(doc, before_fid).items():
+        if key in (e.faces if tag == "faces" else e.edges):
+            return lane
+    return None
+
+
+def key_of(doc, t, raw):
+    if not isinstance(raw, dict):
+        return raw if isinstance(raw, str) else None
+    if raw.get("key"):
+        return raw["key"]
+    if raw.get("pid") is not None:
+        return inverse_names(t).get(int(raw["pid"]))
+    if raw.get("feature") and raw.get("role"):
+        return "%s:%s" % (raw["feature"], raw["role"])
+    return None
+
+
+def infer_lane(doc, ft, refs, ctx_fid) -> str:
+    t = store.tree(d_of(doc))
+    for slot, raw in (refs or {}).items():
+        spec = ft.slot(slot)
+        if spec is None or raw is None or spec.kind not in ("face", "edge"):
+            continue
+        for item in raw if isinstance(raw, list) else [raw]:
+            key = key_of(doc, t, item)
+            lane = lane_holding(doc, "faces" if spec.kind == "face" else "edges", key, ctx_fid) if key else None
+            if lane is not None:
+                return lane
+    for slot, raw in (refs or {}).items():
+        spec = ft.slot(slot)
+        if spec is None or raw is None or spec.kind not in ("sketch", "feature"):
+            continue
+        item = raw[0] if isinstance(raw, list) and raw else raw
+        fid = item if isinstance(item, str) else (item or {}).get("id") if isinstance(item, dict) else None
+        rec = store.get(d_of(doc), fid) if fid else None
+        if rec is not None and (rec["type"] != "sketch" or (rec.get("refs") or {}).get("face")):
+            return store.lane_of(rec)
+    return ""
 
 
 def inverse_names(t):
     return {pid: key for key, pid in t["names"].items()}
 
 
-def make_ref(doc, kind, raw, ctx_fid):
+def make_ref(doc, kind, raw, ctx_fid, lane=None):
     d = d_of(doc)
     t = store.tree(d)
     if isinstance(raw, str):
-        raw = {"id": raw} if kind in ("feature", "sketch") else {"key": raw}
+        raw = {"id": raw} if kind in ("feature", "sketch", "body") else {"key": raw}
     if not isinstance(raw, dict):
         raise PartError("A reference is an object.")
+    if kind == "body":
+        key = str(raw.get("id") or "")
+        if key not in context_tips(doc, ctx_fid):
+            raise PartError("That body does not exist at this point in the tree.")
+        return {"kind": "body", "id": key}
     if kind in ("feature", "sketch"):
         fid = raw.get("id") or raw.get("feature")
         if not fid or store.get(d, fid) is None:
@@ -119,7 +178,7 @@ def make_ref(doc, kind, raw, ctx_fid):
         if p is not None:
             s = U.mm_per_unit(d)
             return {"kind": "vertex", "sig": {"p": [float(v) * s for v in p]}, "ctx": ctx_fid}
-        _f, entry = context_entry(doc, ctx_fid)
+        _f, entry = context_entry(doc, ctx_fid, lane or "")
         if entry is None or raw.get("index") is None:
             raise PartError("Give a vertex position.")
         got = work.kcall("feat_signatures", {"id": entry.wid, "vertices": [int(raw["index"])]}, work.SHORT)["vertices"]
@@ -136,7 +195,9 @@ def make_ref(doc, kind, raw, ctx_fid):
             raise PartError("The persistent id %s is not known to this part." % raw["pid"])
     if not key and raw.get("feature") and raw.get("role"):
         key = "%s:%s" % (raw["feature"], raw["role"])
-    fid, entry = context_entry(doc, ctx_fid)
+    if lane is None:
+        lane = lane_holding(doc, tag, key, ctx_fid) if key else ""
+    fid, entry = context_entry(doc, ctx_fid, lane or "")
     if entry is None or entry.wid is None:
         raise PartError("There is no body yet to pick %s from." % ("a face" if kind == "face" else "an edge"))
     keys = entry.faces if tag == "faces" else entry.edges
@@ -147,6 +208,8 @@ def make_ref(doc, kind, raw, ctx_fid):
         key = keys[i]
     if not key:
         raise PartError("A %s reference needs pid, key, index or feature and role." % kind)
+    if key not in keys and lane_holding(doc, tag, key, ctx_fid) is not None:
+        raise PartError("One feature works on one body; that %s belongs to another body." % kind)
     if key not in keys:
         raise PartError("That %s does not exist at this point in the tree. Roll the bar back or pick it on the state before the new feature." % kind)
     idx = keys.index(key)
@@ -155,7 +218,7 @@ def make_ref(doc, kind, raw, ctx_fid):
     return {"kind": kind, "key": key, "ctx": fid, "sig": sig, "pid": pid}
 
 
-def normalize_refs(doc, ft, refs, ctx_fid):
+def normalize_refs(doc, ft, refs, ctx_fid, lane=None):
     out = {}
     for slot, raw in (refs or {}).items():
         spec = ft.slot(slot)
@@ -164,7 +227,7 @@ def normalize_refs(doc, ft, refs, ctx_fid):
         if raw is None:
             continue
         items = raw if isinstance(raw, list) else [raw]
-        made = [make_ref(doc, spec.kind, it, ctx_fid) for it in items]
+        made = [make_ref(doc, spec.kind, it, ctx_fid, lane) for it in items]
         if not spec.multi and len(made) > 1:
             raise PartError("%s takes one reference in %s." % (ft.label, slot))
         out[slot] = made if spec.multi else made[0]
@@ -215,7 +278,7 @@ def after_edit(doc, start=None):
     return {"rebuilt": [], "reused": [], "errors": [], "ms": 0.0, "stale": True}
 
 
-def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, suppressed=False):
+def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, suppressed=False, lane=None, look=None):
     d = d_of(doc)
     ft = registry.get(type_name)
     t = store.tree(d)
@@ -227,13 +290,22 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if after and after not in t["order"]:
         raise PartError("There is no feature %s to insert after." % after)
     pos = t["order"].index(after) + 1 if after else 0
-    made = normalize_refs(doc, ft, refs, after or None)
+    fresh = lane == "new"
+    if lane is None:
+        lane = infer_lane(doc, ft, refs, after or None)
+    made = normalize_refs(doc, ft, refs, after or None, lane)
     t = store.tree(d)
     fid = store.new_id(t)
+    if fresh:
+        lane = fid
     values = {p.name: copy.deepcopy(p.default) for p in ft.params}
     values.update(copy.deepcopy(params or {}))
     name = check_label(d, label) if label else default_label(d, ft)
     rec = {"name": fid, "id": fid, "type": ft.type, "label": name, "params": values, "refs": made, "suppressed": bool(suppressed), "state": store.blank_state()}
+    if lane:
+        rec["lane"] = lane
+    if look is not None:
+        look(t, fid)
     t["order"].insert(pos, fid)
     if t["rollback"] and after == t["rollback"]:
         t["rollback"] = fid
@@ -245,6 +317,15 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     out = get_feature(doc, fid)
     out["report"] = report
     return out
+
+
+def carry_equations(d, fid) -> None:
+    from app.param import ops as PO
+
+    mark = fid.lower() + "_"
+    if any(mark in str(r.get("expr") or "").lower() for r in S.user_params(d) + S.dim_records(d)):
+        scope = S.Scope(d)
+        PO.apply_values(d, scope, PO.reevaluate(d, scope))
 
 
 def edit_feature(doc, fid, label=None, params=None, refs=None, suppressed=None):
@@ -261,7 +342,7 @@ def edit_feature(doc, fid, label=None, params=None, refs=None, suppressed=None):
         i = t["order"].index(fid)
         ctx = t["order"][i - 1] if i > 0 else None
         merged = dict(rec.get("refs") or {})
-        fresh = normalize_refs(doc, ft, refs, ctx)
+        fresh = normalize_refs(doc, ft, refs, ctx, store.lane_of(rec))
         for slot in refs:
             if refs[slot] is None:
                 merged.pop(slot, None)
@@ -270,6 +351,8 @@ def edit_feature(doc, fid, label=None, params=None, refs=None, suppressed=None):
     if suppressed is not None:
         rec["suppressed"] = bool(suppressed)
     store.put(d, rec)
+    if params is not None:
+        carry_equations(d, fid)
     report = after_edit(doc, start=fid)
     out = get_feature(doc, fid)
     out["report"] = report
@@ -313,6 +396,7 @@ def delete_feature(doc, fid, cascade=False, with_sketch=False):
                 K.delete(d, name)
             except S.ParamError:
                 pass
+    lanes.forget(doc, gone)
     report = after_edit(doc, start=t["order"][0] if t["order"] else None)
     return {"deleted": gone, "report": report}
 
@@ -406,13 +490,23 @@ def sketch_space(name):
     return "sketch:" + name
 
 
-def create_sketch(doc, name=None, plane="XY", offset=0.0, face=None, origin=None, xdir=None, after=None, entities=(), source=None):
+def free_plane(params, free):
+    n, o = [float(v) for v in free["normal"]], [float(v) for v in free["origin"]]
+    for key, pl in K.PLANES.items():
+        if sum(a * b for a, b in zip(pl["normal"], n)) > 1.0 - 1e-12:
+            params["plane"], params["offset"] = key, sum(a * b for a, b in zip(o, n))
+            return key
+    params.update(plane="free", origin=o, xdir=[float(v) for v in free["x"]], normal=n)
+    return {"name": "Free", "origin": o, "x": params["xdir"], "normal": n}
+
+
+def create_sketch(doc, name=None, plane="XY", offset=0.0, face=None, origin=None, xdir=None, after=None, entities=(), source=None, free=None):
     d = d_of(doc)
     if not name:
         n = 1
-        while S.get_sketch(d, "Sketch%d" % n) is not None:
+        while S.get_sketch(d, "Sketch%d%s" % (n, d.name_tag)) is not None:
             n += 1
-        name = "Sketch%d" % n
+        name = "Sketch%d%s" % (n, d.name_tag)
     params = {"sketch": name, "plane": plane, "offset": offset}
     refs = {}
     plane_rec = plane
@@ -441,6 +535,8 @@ def create_sketch(doc, name=None, plane="XY", offset=0.0, face=None, origin=None
         params["plane"] = "source"
         refs["plane"] = source
         plane_rec = {"name": "Reference", "origin": [0.0, 0.0, 0.0], "x": [1.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0]}
+    elif free is not None:
+        plane_rec = free_plane(params, free)
     elif plane not in K.PLANES:
         raise PartError("The plane is XY, XZ or YZ, or give a face.")
     space = sketch_space(name)
@@ -479,7 +575,7 @@ def sketch_exit(doc):
         sk = S.get_sketch(d, name)
         if sk is not None:
             have = set(sk["entities"])
-            attached = [h for h in d.spaces.get(space, []) if h not in have and h in d.ents]
+            attached = [h for h in d.spaces.get(space, []) if h not in have and h in d.ents and d.ents[h].kind not in ("text", "mtext")]
             if attached:
                 K.add_entities(d, name, attached)
     doc.current_space = "model"

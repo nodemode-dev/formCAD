@@ -5,7 +5,9 @@ import numpy as np
 from app.building import model as M
 from app.building import steel as S
 
-RULES = {"lap": 50.0, "anchorage": 40.0, "hook": 135.0, "hook_ext": 10.0, "stock": 12000.0}
+RULES = {"lap": 50.0, "anchorage": 40.0, "hook": 135.0, "hook_ext": 10.0, "stock": 12000.0, "splice": "lap", "coupler_from": 20.0}
+SPLICES = ("lap", "coupler")
+SLEEVE_AT = 500.0
 FACES = ("top", "bottom", "sides", "ends")
 HOSTS = ("beam", "column", "wall", "slab")
 
@@ -26,8 +28,41 @@ def set_rules(h: dict, raw: dict) -> dict:
             cur[k] = M.num(raw[k], k, lo, hi)
     if cur["hook"] not in (90.0, 135.0, 180.0):
         raise RebarError("A hook bends 90, 135 or 180 degrees.")
+    if "splice" in raw:
+        if raw["splice"] not in SPLICES:
+            raise RebarError("Long bars are joined by a lap or a coupler.")
+        cur["splice"] = raw["splice"]
+    if "coupler_from" in raw:
+        cur["coupler_from"] = M.num(raw["coupler_from"], "smallest bar with couplers", 6, 60)
     h.setdefault("project", {})["rebar_rules"] = cur
     return cur
+
+
+def coupled(R: dict, d: float) -> bool:
+    return R.get("splice") == "coupler" and d >= R.get("coupler_from", 20.0) - 1e-6
+
+
+def couplers(sets: list) -> list:
+    ends: dict = {}
+    for e in sets:
+        for bar in e["bars"]:
+            if len(bar) < 2 or len(bar) > 40:
+                continue
+            for p, q in ((bar[0], bar[1]), (bar[-1], bar[-2])):
+                v = np.asarray(p, float) - np.asarray(q, float)
+                n = float(np.linalg.norm(v))
+                if n > 1e-6:
+                    ends.setdefault((e["diameter"], *(int(round(c / 2.0)) for c in p)), []).append((p, v / n))
+    out = []
+    for key, rows in ends.items():
+        while len(rows) > 1:
+            p, v = rows.pop()
+            mate = next((i for i, (_q, w) in enumerate(rows) if float(np.dot(v, w)) < -0.999), None)
+            if mate is None:
+                continue
+            rows.pop(mate)
+            out.append({"at": [float(c) for c in p], "dir": [float(c) for c in v], "diameter": key[0]})
+    return out
 
 
 def covers(raw, default: float = 30.0) -> dict:
@@ -60,7 +95,7 @@ def split(bar: list, d: float, R: dict) -> list:
     stock = R["stock"]
     if L <= stock:
         return [bar]
-    lap = R["lap"] * d
+    lap = 0.0 if coupled(R, d) else R["lap"] * d
     if lap >= stock / 2.0:
         raise RebarError("The lap is longer than half a stock bar.")
     out = []
@@ -87,8 +122,10 @@ def _link(c, ya, za, side, up, d: float, R: dict) -> list:
     TL, TR = c - side * ya + up * za, c + side * ya + up * za
     BR, BL = c + side * ya - up * za, c - side * ya - up * za
     ext = R["hook_ext"] * d
-    tail = (side - up) / math.sqrt(2.0) * ext
     ax = np.cross(side, up) * d
+    if R["hook"] == 90.0:
+        return [(TL - up * ext).tolist(), TL.tolist(), TR.tolist(), BR.tolist(), (BL + ax).tolist(), (TL + ax).tolist(), (TL + ax + side * ext).tolist()]
+    tail = (side - up) / math.sqrt(2.0) * ext
     return [(TL + tail).tolist(), TL.tolist(), TR.tolist(), BR.tolist(), (BL + ax).tolist(), (TL + ax).tolist(), (TL + ax + tail).tolist()]
 
 
@@ -100,12 +137,30 @@ def _frame(h: dict, e: dict) -> tuple:
     raise RebarError("That host has no member axis.")
 
 
-def _add(h: dict, host: dict, bars: list, d: float, cov: dict, mark: str, role: str, lapped: bool = True) -> dict:
+def _add(h: dict, host: dict, bars: list, d: float, cov: dict, mark: str, role: str, lapped: bool = True, also: tuple = (), bent: bool = False) -> dict:
     R = rules(h)
+    if host["kind"] in ("slab", "wall"):
+        from app.building import rebarvoids
+
+        bars = rebarvoids.cut_all([rebarvoids.Voids(h, w) for w in (host, *also)], bars, d, cov)
+        if bent:
+            bars = [b for b in bars if len(b) > 2]
+        if not bars:
+            raise RebarError("The openings leave no room for bars.")
     out = []
     for bar in bars:
         out += split(bar, d, R) if lapped else [bar]
-    return M.add(h, {"kind": "rebar", "storey": host["storey"], "bars": out, "diameter": d, "host": host["id"], "cover": cov, "mark": mark, "role": role})
+    return keep(h, {"kind": "rebar", "storey": host["storey"], "bars": out, "diameter": d, "host": host["id"], "cover": cov, "mark": mark, "role": role})
+
+
+def keep(h: dict, raw: dict) -> dict:
+    """Adds a bar set and takes away the one that was placed under the same name in the same host."""
+    name = str(raw["mark"]).removeprefix(raw["host"] + "-")
+    e = M.add(h, raw)
+    for o in [x["id"] for x in h["elements"].values() if x["kind"] == "rebar" and x["host"] == e["host"] and x["id"] != e["id"] and (x.get("fab") or {}).get("set") == name]:
+        M.remove(h, [o])
+    e["fab"] = {"set": name}
+    return e
 
 
 def beam_cage(h: dict, host: dict, o: dict) -> list:
@@ -118,16 +173,26 @@ def beam_cage(h: dict, host: dict, o: dict) -> list:
     dl, db, dt = o.get("link_d", 8.0), o.get("bottom_d", 16.0), o.get("top_d", 12.0)
     nb, nt = int(o.get("bottom", 3)), int(o.get("top", 2))
     s = float(o.get("spacing", 200.0))
-    if not 50.0 <= s <= 600.0 or not 2 <= nb <= 12 or not 2 <= nt <= 12:
-        raise RebarError("Links are 50 to 600 mm apart, with 2 to 12 bars top and bottom.")
-    yi = w / 2.0 - cov["sides"] - dl
+    if not 50.0 <= s <= 600.0 or not 2 <= nb <= 40 or not 2 <= nt <= 40:
+        raise RebarError("Links are 50 to 600 mm apart, with 2 to 40 bars top and bottom.")
+    from app.structure.concrete import beam_layout
+
+    legs = max(2, int(o.get("legs", 2)))
     made = []
-    for n, dia, z, sg, name, role in ((nb, db, -dd / 2.0 + cov["bottom"] + dl + db / 2.0, 1.0, "B", "MAIN"), (nt, dt, dd / 2.0 - cov["top"] - dl - dt / 2.0, -1.0, "T", "MAIN")):
+    for n, dia, sg, name in ((nb, db, 1.0, "B"), (nt, dt, -1.0, "T")):
+        rows = (o.get("layers") or {}).get("bottom" if name == "B" else "top") or [n]
+        if len(rows) == 1 and (w - 2.0 * (cov["sides"] + dl) - dia) / max(n - 1, 1) < dia + 5.0:
+            raise RebarError("%d bars of %g mm do not fit side by side in %s." % (n, dia, host["id"]))
+        pitch = float(o.get("pitch") or 2.0 * dia)
+        face = cov["bottom"] if name == "B" else cov["top"]
+        low = name == "B"
+        pts = beam_layout(w - 2.0 * (cov["sides"] - face), dd, n if low else 0, 0 if low else n, face + dl + dia / 2.0, rows if low else [], [] if low else rows, pitch)
         bars = []
-        for i in range(n):
-            y = -yi + dia / 2.0 + i * (2.0 * yi - dia) / (n - 1)
-            p0 = a + t * cov["ends"] + side * y + up * z
-            p1 = a + t * (L - cov["ends"]) + side * y + up * z
+        for y, z in pts:
+            deep = dd / 2.0 + sg * z - face - dl - dia / 2.0
+            inset = cov["ends"] + (dia / 2.0 + deep if o.get("hooks", True) else 0.0)
+            p0 = a + t * inset + side * y + up * z
+            p1 = a + t * (L - inset) + side * y + up * z
             leg = up * sg
             if o.get("hooks", True):
                 h0 = _hooks(p0, t, leg, dia, {**R, "hook": 90.0})
@@ -135,18 +200,32 @@ def beam_cage(h: dict, host: dict, o: dict) -> list:
                 bars.append([q.tolist() for q in h0[::-1]] + [p0.tolist(), p1.tolist()] + [q.tolist() for q in h1])
             else:
                 bars.append([p0.tolist(), p1.tolist()])
-        made.append(_add(h, host, bars, dia, cov, "%s-%s" % (host["id"], name), role))
+        made.append(_add(h, host, bars, dia, cov, "%s-%s" % (host["id"], name), "MAIN"))
     ztop = dd / 2.0 - cov["top"] - dl / 2.0
     zbot = -dd / 2.0 + cov["bottom"] + dl / 2.0
     ya = w / 2.0 - cov["sides"] - dl / 2.0
-    n = int((L - 2.0 * cov["ends"]) // s) + 1
-    x0 = (L - (n - 1) * s) / 2.0
+    xs = _link_rows(L, cov["ends"] + dl / 2.0, s, dl * (1 + 2 * ((legs + 1) // 2 - 1)))
     links = []
-    for k in range(n):
-        c = a + t * (x0 + k * s) + up * ((ztop + zbot) / 2.0)
+    for x in xs:
+        c = a + t * x + up * ((ztop + zbot) / 2.0)
         links.append(_link(c, ya, (ztop - zbot) / 2.0, side, up, dl, R))
+        for j in range(1, (legs + 1) // 2):
+            links.append(_link(c + t * 2.0 * dl * j, ya * (1.0 - 2.0 * j / (2 * ((legs + 1) // 2) - 1)), (ztop - zbot) / 2.0, side, up, dl, R))
     made.append(_add(h, host, links, dl, cov, "%s-L" % host["id"], "LIGATURE"))
     return made
+
+
+def _link_rows(L: float, inset: float, s: float, d: float) -> list:
+    room = L - 2.0 * inset - d
+    n = max(1, int(math.floor(room / s + 1e-6)) + 1)
+    x0 = inset + (room - (n - 1) * s) / 2.0
+    return [x0 + k * s for k in range(n)]
+
+
+def _stacks(h: dict) -> list:
+    from app.building import detailing
+
+    return detailing.column_stacks(h)
 
 
 def column_cage(h: dict, host: dict, o: dict) -> list:
@@ -156,7 +235,11 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
     a, L, t, side, up = _frame(h, host)
     dl, dm = o.get("link_d", 8.0), o.get("bar_d", 16.0)
     s = float(o.get("spacing", 200.0))
-    lap = R["lap"] * dm if o.get("starters", True) else 0.0
+    sleeve = coupled(R, dm)
+    lap = (SLEEVE_AT if sleeve else R["lap"] * dm) if o.get("starters", True) else 0.0
+    foot = cov["ends"]
+    if sleeve and any(s["upper"] == host["id"] for s in _stacks(h)):
+        foot = SLEEVE_AT
     made = []
     if p["kind"] == "circle":
         rad = p["d"] / 2.0 - cov["sides"] - dl - dm / 2.0
@@ -165,10 +248,10 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
         for i in range(n):
             ang = 2.0 * math.pi * i / n
             off = side * math.cos(ang) * rad + up * math.sin(ang) * rad
-            bars.append([(a + off + t * cov["ends"]).tolist(), (a + off + t * (L + lap)).tolist()])
+            bars.append([(a + off + t * foot).tolist(), (a + off + t * (L + lap)).tolist()])
         made.append(_add(h, host, bars, dm, cov, "%s-V" % host["id"], "MAIN"))
         rs = p["d"] / 2.0 - cov["sides"] - dl / 2.0
-        z0, z1 = cov["ends"], L - cov["ends"]
+        z0, z1 = cov["ends"] + dl / 2.0, L - cov["ends"] - dl / 2.0
         turns = max(1.0, (z1 - z0) / s)
         steps = int(math.ceil(turns * 16))
         spiral = [(a + t * (z0 + (z1 - z0) * k / steps) + side * math.cos(2 * math.pi * turns * k / steps) * rs + up * math.sin(2 * math.pi * turns * k / steps) * rs).tolist() for k in range(steps + 1)]
@@ -184,12 +267,17 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
         raise RebarError("A column face holds 2 to 10 bars.")
     yi, zi = w / 2.0 - cov["sides"] - dl - dm / 2.0, dd / 2.0 - cov["sides"] - dl - dm / 2.0
     ring = set()
-    for i in range(nper):
-        f = -1.0 + 2.0 * i / (nper - 1)
-        for y, z in ((f * yi, -zi), (f * yi, zi), (-yi, f * zi), (yi, f * zi)):
-            ring.add((round(y, 3), round(z, 3)))
+    if o.get("count"):
+        from app.structure.concrete import rect_layout
+
+        ring = {(round(float(y), 3), round(float(z), 3)) for y, z in rect_layout(w, dd, int(o["count"]), cov["sides"] + dl + dm / 2.0)}
+    else:
+        for i in range(nper):
+            f = -1.0 + 2.0 * i / (nper - 1)
+            for y, z in ((f * yi, -zi), (f * yi, zi), (-yi, f * zi), (yi, f * zi)):
+                ring.add((round(y, 3), round(z, 3)))
     bars = []
-    crank = bool(o.get("crank", True)) and lap > 0
+    crank = bool(o.get("crank", True)) and lap > 0 and not sleeve
     for y, z in sorted(ring):
         base = a + side * y + up * z
         if crank:
@@ -198,12 +286,10 @@ def column_cage(h: dict, host: dict, o: dict) -> list:
             k0 = L - lap - 6.0 * dm
             bars.append([(base + t * cov["ends"]).tolist(), (base + t * k0).tolist(), (base + t * (k0 + 6.0 * dm) + inward * dm).tolist(), (base + t * (L + lap) + inward * dm).tolist()])
         else:
-            bars.append([(base + t * cov["ends"]).tolist(), (base + t * (L + lap)).tolist()])
+            bars.append([(base + t * foot).tolist(), (base + t * (L + lap)).tolist()])
     made.append(_add(h, host, bars, dm, cov, "%s-V" % host["id"], "MAIN"))
-    n = int((L - 2.0 * cov["ends"]) // s) + 1
-    x0 = (L - (n - 1) * s) / 2.0
     ya, za = w / 2.0 - cov["sides"] - dl / 2.0, dd / 2.0 - cov["sides"] - dl / 2.0
-    links = [_link(a + t * (x0 + k * s), ya, za, side, up, dl, R) for k in range(n)]
+    links = [_link(a + t * x, ya, za, side, up, dl, R) for x in _link_rows(L, cov["ends"] + dl / 2.0, s, dl)]
     made.append(_add(h, host, links, dl, cov, "%s-L" % host["id"], "LIGATURE"))
     return made
 
@@ -252,7 +338,7 @@ def wall_mesh(h: dict, host: dict, o: dict) -> list:
                               (a + t * x - n * yh + up * (z + dh)).tolist(), (a + t * (x + sgx * lu) - n * yh + up * (z + dh)).tolist()])
     made.append(_add(h, host, hz, dh, cov, "%s-H" % host["id"], "MAIN"))
     if ubars:
-        made.append(_add(h, host, ubars, dh, cov, "%s-U" % host["id"], "MAIN"))
+        made.append(_add(h, host, ubars, dh, cov, "%s-U" % host["id"], "MAIN", bent=True))
     return made
 
 
@@ -264,40 +350,82 @@ def footing_mat(h: dict, host: dict, o: dict) -> list:
         raise RebarError("Footing bars are 75 to 500 mm apart.")
     top = M.base_z(h, host)
     bot = top - host["thickness"]
-    poly = [[float(p[0]), float(p[1])] for p in host["outline"]]
-    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    from app.building import rebarvoids
+
+    V = rebarvoids.Voids(h, host)
+    xs, ys = [p[0] for p in V.edge], [p[1] for p in V.edge]
+    bent = bool(o.get("bend_up", True))
+    along, across = cov["ends"] + (d / 2.0 if bent else 0.0), cov["sides"] + d / 2.0
     made = []
-    layers = [("bottom", 1.0)] + ([("top", -1.0)] if o.get("top", False) else [])
+    layers = [q for q in (("bottom", 1.0), ("top", -1.0)) if q[0] in (o.get("layers") or (("bottom", "top") if o.get("top", False) else ("bottom",)))]
     for layer, sg in layers:
         for direction, k in (("x", 0), ("y", 1)):
             z = (bot + cov["bottom"] + d / 2.0 + k * d) if layer == "bottom" else (top - cov["top"] - d / 2.0 - k * d)
             zt = (top - cov["top"] - d / 2.0) if layer == "bottom" else (bot + cov["bottom"] + d / 2.0)
             lo, hi = (min(ys), max(ys)) if direction == "x" else (min(xs), max(xs))
-            lo, hi = lo + cov["sides"] + d / 2.0, hi - cov["sides"] - d / 2.0
-            n = int((hi - lo) // s) + 1
+            lo, hi = lo + across, hi - across
+            if hi < lo:
+                raise RebarError("The slab is too small for that cover.")
+            n = int((hi - lo) / s + 1e-6) + 1
             start = lo + ((hi - lo) - (n - 1) * s) / 2.0
             bars = []
+            e0, e1 = (min(xs), max(xs)) if direction == "x" else (min(ys), max(ys))
             for i in range(n):
                 c = start + i * s
-                for p0, p1 in S._chords(poly, c, direction):
-                    p0, p1 = p0 + cov["ends"], p1 - cov["ends"]
+                for u, w in V.runs(*(((e0, c), (e1, c)) if direction == "x" else ((c, e0), (c, e1))), along, across):
+                    p0, p1 = round(float(e0 + (e1 - e0) * u), 3), round(float(e0 + (e1 - e0) * w), 3)
                     if p1 - p0 < 4.0 * d:
                         continue
                     A = [p0, c, z] if direction == "x" else [c, p0, z]
                     B = [p1, c, z] if direction == "x" else [c, p1, z]
-                    if o.get("bend_up", True):
+                    if bent:
                         bars.append([[A[0], A[1], zt], A, B, [B[0], B[1], zt]])
                     else:
                         bars.append([A, B])
             if bars:
                 made.append(_add(h, host, bars, d, cov, "%s-%s%s" % (host["id"], layer[0].upper(), direction.upper()), "MAIN"))
+    if o.get("trim"):
+        made += rebarvoids.trim_slab(h, host, {**o, "cover": cov, "bar_d": d, "spacing": s, "layers": [q[0] for q in layers]})
     return made
 
 
 def place(h: dict, host_id: str, o: dict) -> list:
     host = h["elements"].get(host_id)
     if host is None:
-        raise RebarError("Give the id of a beam, column, wall or footing.")
+        raise RebarError("Give the id of a beam, column, wall, footing, stair, door or window.")
+    from app.building import rebarhosts as RH
+
+    what = str(o.get("what") or "")
+    if what == "corbel":
+        return RH.corbel(h, host, o)
+    if what in ("corner", "starters"):
+        other = h["elements"].get(str(o.get("other") or ""))
+        if other is None:
+            raise RebarError("Give the other %s in other, by id." % ("wall" if what == "corner" else "element, the column that stands on the footing"))
+        if what == "corner":
+            return RH.corner(h, host, other, o)
+        if host["kind"] != "slab":
+            raise RebarError("Starter bars stand in a footing, which is a slab.")
+        return RH.starters(h, host, other, o)
+    if what == "pilecap":
+        if host["kind"] != "slab":
+            raise RebarError("A pile cap is a slab.")
+        return RH.pile_cap(h, host, o.get("piles") or [], o)
+    if what:
+        raise RebarError("Bars can be placed as corbel, corner, starters or pilecap, or left to the kind of host.")
+    if host["kind"] == "stair":
+        return RH.stair(h, host, o)
+    if host["kind"] in M.HOSTED or (host["kind"] == "opening" and host.get("width")):
+        return RH.trimmers(h, host, o)
+    if host["kind"] == "opening":
+        from app.building import rebarvoids
+
+        made = []
+        for s in [e for e in h["elements"].values() if e["kind"] == "slab"]:
+            made += rebarvoids.trim_slab(h, s, {**o, "trim_bars": o.get("bars") or o.get("trim_bars")}, host["id"])
+        if not made:
+            raise RebarError("That opening goes through no slab.")
+        return made
     if host["kind"] == "beam":
         return beam_cage(h, host, o)
     if host["kind"] == "column":
@@ -306,7 +434,7 @@ def place(h: dict, host_id: str, o: dict) -> list:
         return wall_mesh(h, host, o)
     if host["kind"] == "slab":
         return footing_mat(h, host, o)
-    raise RebarError("Reinforcement is placed in a beam, column, wall or slab or footing.")
+    raise RebarError("Reinforcement is placed in a beam, column, wall, slab, footing or stair, or round a door, window or opening.")
 
 
 def signature(bar: list, d: float) -> tuple:
@@ -400,19 +528,32 @@ def ifc_attributes(e: dict) -> dict:
 
 
 def cover_check(h: dict) -> list:
+    from app.building import rebarvoids
+
     out = []
+    voids: dict = {}
     for e in h["elements"].values():
         if e["kind"] != "rebar" or e.get("host") not in h["elements"]:
             continue
         host = h["elements"][e["host"]]
         cv = e.get("covers") or covers(e.get("cover"))
+        if host["kind"] in ("slab", "wall"):
+            V = voids.get(host["id"]) or voids.setdefault(host["id"], rebarvoids.Voids(h, host))
+            n = rebarvoids.touching(V, e["bars"], e["diameter"], cv)
+            if n:
+                out.append({"element": e["id"], "host": host["id"], "bars": n, "detail": "%d bars in an opening or too close to its edge" % n, "detail_id": "bars_in_opening"})
+        if (e.get("fab") or {}).get("free"):
+            continue
         r = e["diameter"] / 2.0
         bad = 0
         if host["kind"] in ("beam", "column") and host["profile"]["kind"] in ("rect", "circle"):
             a, L, t, side, up = _frame(h, host)
             w, dd = host["profile"]["w"], host["profile"]["d"]
             for bar in e["bars"]:
-                for p in bar:
+                P = [np.asarray(p, float) for p in bar]
+                turned = [any(abs(float(np.dot(q - v, t))) < 0.3 * float(np.linalg.norm(q - v)) for q in P[max(i - 1, 0):i] + P[i + 1:i + 2]) for i, v in enumerate(P)]
+                for p, square in zip(bar, turned):
+                    ce = cv["ends"] + (r if square else 0.0) - 0.5
                     rel = np.asarray(p, float) - a
                     x, y, z = float(np.dot(rel, t)), float(np.dot(rel, side)), float(np.dot(rel, up))
                     top_c, bot_c = (cv["top"], cv["bottom"]) if host["kind"] == "beam" else (cv["sides"], cv["sides"])
@@ -420,7 +561,7 @@ def cover_check(h: dict) -> list:
                         inside = math.hypot(y, z) + r <= dd / 2.0 - cv["sides"] + 0.5
                     else:
                         inside = abs(y) + r <= w / 2.0 - cv["sides"] + 0.5 and z - r >= -dd / 2.0 + bot_c - 0.5 and z + r <= dd / 2.0 - top_c + 0.5
-                    if not inside or (host["kind"] == "beam" and not (cv["ends"] - 0.5 <= x <= L - cv["ends"] + 0.5)) or (host["kind"] == "column" and x < cv["ends"] - 0.5):
+                    if not inside or (host["kind"] == "beam" and not ce <= x <= L - ce) or (host["kind"] == "column" and x < ce):
                         bad += 1
                         break
         elif host["kind"] == "wall":
@@ -435,7 +576,7 @@ def cover_check(h: dict) -> list:
             top = M.base_z(h, host)
             bot = top - host["thickness"]
             for bar in e["bars"]:
-                if any(p[2] - r < bot + cv["bottom"] - 0.5 or p[2] + r > top - cv["top"] + 0.5 for p in bar):
+                if any(p[2] - r < bot + cv["bottom"] - 0.5 or p[2] + r > top - cv["top"] + 0.5 for p in bar) or rebarvoids.outside(voids[host["id"]], [bar], e["diameter"], cv):
                     bad += 1
         if bad:
             out.append({"element": e["id"], "host": host["id"], "bars": bad, "detail": "%d bars closer to a face than the cover" % bad, "detail_id": "bars_inside_cover"})

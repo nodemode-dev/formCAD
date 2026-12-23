@@ -139,6 +139,8 @@ def face_ref(d, ref: dict) -> tuple:
 
 
 def edge_ref(d, ref: dict) -> tuple:
+    if ref.get("body") is None:
+        raise SolidError("An edge is given as its body and its number.")
     body = body_of(d, ref["body"])
     idx = int(ref["edge_index"]) if ref.get("edge_index") is not None else index_of(body.edge_ids, ref.get("edge"), "edge")
     return body, {"id": worker_id(d, body), "index": idx}

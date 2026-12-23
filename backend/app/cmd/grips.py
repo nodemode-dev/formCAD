@@ -1,6 +1,4 @@
-import copy
 import math
-from dataclasses import fields
 
 from app.cmd import annot_grips, jig
 from app.doc import geom
@@ -624,10 +622,7 @@ def plan(doc, handle, grip, mode, to, base=None, copy_flag=False, ref=None, opti
 
 
 def _assign(target, clone) -> None:
-    for f in fields(type(target)):
-        if f.name in ("handle", "owner"):
-            continue
-        setattr(target, f.name, copy.deepcopy(getattr(clone, f.name)))
+    target.assign(clone)
 
 
 def run(doc, handle, grip, mode, to, base=None, copy_flag=False, preview=False, ref=None, option=None, value=None, more=None) -> dict:

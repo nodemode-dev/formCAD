@@ -4,14 +4,14 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import export, massing, objects, rooms, service
+from app.building import export, massing, objects, placing, rooms, service, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
+from app.doc.fastcopy import no_collect
 from app.doc.service import DocumentFault, service as docs
 from app.services import bim
-from app.team import client as team
 
 router = APIRouter(tags=["building"])
 FAILURES = (BuildingError, OutputRefused, ValueError, KeyError, CommandFailed)
@@ -72,24 +72,27 @@ def _fail(err):
     raise HTTPException(400, str(err))
 
 
+class Nothing(Exception):
+    def __init__(self, result):
+        self.result = result
+
+
 def edit(doc_id: str, label: str, fn):
     doc = _doc(doc_id)
     with doc.lock:
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
         try:
-            with doc.transaction(label):
+            with no_collect(), doc.transaction(label):
                 if not bstore.is_bim(doc.drawing):
                     bstore.ensure(doc.drawing)
                 h = M.ensure(doc.drawing)
-                before = team.snapshot(doc.drawing)
                 result = fn(h, doc)
-                team.after_edit(doc.drawing, before, h, label)
                 M.save(doc.drawing, h)
+        except Nothing as none:
+            result = none.result
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        except team.TeamError as err:
-            raise HTTPException(err.status if err.status in (401, 403, 409) else 503, str(err))
         return {"rev": doc.rev, "result": result}
 
 
@@ -143,36 +146,7 @@ def remove_grid(doc_id: str, gid: str) -> dict:
 
 @router.post("/docs/{doc_id}/building/elements")
 def add_element(doc_id: str, body: Body) -> dict:
-    raw = dict(body.model_extra or {})
-
-    def run(h, d):
-        if raw.get("grid"):
-            a, b = raw.pop("grid")
-            raw["at"] = M.grid_point(h, str(a), str(b))
-        if raw.get("kind") in M.HOSTED and raw.get("near") and not raw.get("host"):
-            raw["host"], raw["at"] = nearest_wall(h, str(raw.get("storey") or ""), M.pt(raw.pop("near"), "near"))
-        return M.add(h, raw)
-
-    return edit(doc_id, "BELEMENT", run)
-
-
-def nearest_wall(h: dict, storey: str, p: list) -> tuple:
-    import numpy as np
-
-    best = None
-    q = np.asarray(p, float)
-    for w in h["elements"].values():
-        if w["kind"] != "wall" or (storey and w["storey"] != storey) or abs(w.get("bulge", 0.0)) > 1e-9:
-            continue
-        a, b = np.asarray(w["start"], float), np.asarray(w["end"], float)
-        seg = b - a
-        u = max(0.0, min(1.0, float((q - a) @ seg) / float(seg @ seg)))
-        dist = float(np.linalg.norm(a + u * seg - q))
-        if best is None or dist < best[0]:
-            best = (dist, w["id"], u * float(np.linalg.norm(seg)))
-    if best is None or best[0] > 1000.0:
-        raise BuildingError("Click on a straight wall to place it.")
-    return best[1], best[2]
+    return edit(doc_id, "BELEMENT", lambda h, d: M.add(h, placing.resolve(h, dict(body.model_extra or {}))))
 
 
 @router.post("/docs/{doc_id}/building/elements/batch")
@@ -180,7 +154,7 @@ def add_batch(doc_id: str, body: Body) -> dict:
     items = (body.model_extra or {}).get("elements") or []
     if not isinstance(items, list) or not items or len(items) > 2000:
         raise HTTPException(400, "Give elements, a list of 1 to 2000 element records.")
-    return edit(doc_id, "BELEMENT", lambda h, d: [M.add(h, dict(r))["id"] for r in items])
+    return edit(doc_id, "BELEMENT", lambda h, d: [M.add(h, placing.resolve(h, dict(r)))["id"] for r in items])
 
 
 @router.patch("/docs/{doc_id}/building/elements/{eid}")
@@ -252,6 +226,8 @@ def add_object_definition(doc_id: str, body: Body) -> dict:
         why = barred.path_refusal(str(v["path"]))
         if why:
             raise HTTPException(403, why)
+        if str(v["path"]).lower().endswith((".stl", ".obj")):
+            return edit(doc_id, "BOBJECTDEF", lambda h, d: objects.add_mesh(h, str(v.get("name") or ""), str(v["path"]), str(v.get("unit") or "mm"), str(v.get("ifc_class") or "IfcFurniture")))
         graph = runner.read_graph_file(str(v["path"]))
     if not isinstance(graph, dict):
         raise HTTPException(400, "Give graph (a graph definition) or path (a .graph file).")
@@ -313,7 +289,7 @@ def export_ifc(doc_id: str, body: ExportBody) -> dict:
     def run(h, d):
         if not h["elements"]:
             raise BuildingError("The building has no elements to export.")
-        return bim.call("build_ifc", export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=d.id), timeout=900.0)
+        return export.write(export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=d.id))
 
     return read(doc_id, run)
 
@@ -345,13 +321,19 @@ def snap_features(doc_id: str, storey: str = "") -> dict:
             if k in ("wall", "beam", "curtain") and e.get("start") and e.get("end"):
                 a, b = [float(v) for v in e["start"][:2]], [float(v) for v in e["end"][:2]]
                 pts += [{"at": a, "kind": "end", "id": e["id"]}, {"at": b, "kind": "end", "id": e["id"]}]
-                segs.append({"a": a, "b": b, "kind": k, "id": e["id"]})
-            elif k in ("slab", "space", "roof", "mass") and e.get("outline"):
+                line = walls.axis(e) if k == "wall" else [a, b]
+                segs += [{"a": list(p), "b": list(q), "kind": k, "id": e["id"], **({"t": e["thickness"]} if k == "wall" else {})} for p, q in zip(line, line[1:])]
+            elif k in ("slab", "space", "roof", "mass", "ceiling", "opening") and e.get("outline"):
                 ring = [[float(v) for v in p[:2]] for p in e["outline"]]
                 pts += [{"at": p, "kind": "corner", "id": e["id"]} for p in ring]
                 segs += [{"a": ring[i], "b": ring[(i + 1) % len(ring)], "kind": "edge", "id": e["id"]} for i in range(len(ring))]
             elif k == "column" and e.get("at"):
                 pts.append({"at": [float(v) for v in e["at"][:2]], "kind": "column", "id": e["id"]})
+            elif k == "stair":
+                from app.building import shapes
+
+                for ring, _z in shapes.stair_layout(e, 0.0)["treads"]:
+                    pts += [{"at": [float(p[0]), float(p[1])], "kind": "corner", "id": e["id"]} for p in ring[:4]]
             elif k == "railing" and e.get("path"):
                 path = [[float(v) for v in p[:2]] for p in e["path"]]
                 pts += [{"at": p, "kind": "end", "id": e["id"]} for p in path]

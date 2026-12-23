@@ -1,9 +1,11 @@
+import { placeFigure } from '../direct/register';
+import { commands } from '../ui/commands';
 import { el, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import type { CameraSpec } from '../view3d/types';
-import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl, starts, textField } from './kit';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
@@ -29,7 +31,7 @@ export function conceptPanel(): DockPanel {
       const dist = numberCtl('Distance (mm, negative pushes in)', 3000);
       const from = numberCtl('Pull from (mm along the face, empty for all)', 0);
       const to = numberCtl('Pull to (mm along the face)', 0);
-      from.set(null); to.set(null);
+      starts(from); starts(to);
       const mrep = reportBox(2);
       const loadFaces = async (): Promise<void> => {
         const id = mSel.get();
@@ -67,7 +69,7 @@ export function conceptPanel(): DockPanel {
       const timeNote = note('');
       const off = numberCtl('UTC offset (hours)', 1);
       const north = numberCtl('True north from the project y axis (deg)', 0);
-      const shadows = checkCtl('Cast shadows on the ground', false);
+      const shadows = checkCtl('Cast shadows', false);
       const srep = reportBox(2);
       const hhmm = (): string => { const m = Number(time.value); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
       let timer = 0;
@@ -81,6 +83,7 @@ export function conceptPanel(): DockPanel {
       for (const c of [lat, lon, off, north]) c.input.addEventListener('change', send);
       date.input.addEventListener('change', send);
       shadows.input.addEventListener('change', send);
+      bim.onSwitch(() => window.clearTimeout(timer));
       const study = (): void => void bim.conceptCall<Json>('POST', 'sun/study', { times: ['09:00', '12:00', '15:00'] }, false).then((r) => {
         if (r) srep.set(((r.steps ?? []) as Json[]).map((s) => `${s.time}: ${t('altitude')} ${Number(s.altitude).toFixed(1)}°, ${t('azimuth')} ${Number(s.azimuth).toFixed(1)}°`));
       });
@@ -91,6 +94,7 @@ export function conceptPanel(): DockPanel {
       const sName = textField('Scene name', '');
       const wrap = el('<div class="bim-table-wrap bim-scenes"><table class="bim-table"><tbody></tbody></table></div>');
       let current = -1;
+      bim.onSwitch(() => { current = -1; });
       const go = (sc: Json): void => {
         const cam = sc.camera as Json;
         const rig = bimStage.vp?.rig;
@@ -120,14 +124,14 @@ export function conceptPanel(): DockPanel {
       }, 'primary'), button('Previous', () => step(-1)), button('Next', () => step(1))), wrap);
 
       const eb = section('Entourage, guides and sketch');
-      const eKind = selectCtl('Item', [['tree', 'Tree'], ['person', 'Person'], ['car', 'Car']]);
+      const eKind = selectCtl('Item', [['tree', 'Tree'], ['conifer', 'Conifer'], ['bush', 'Bush'], ['person', 'Person'], ['child', 'Child'], ['seated', 'Seated person'], ['car', 'Car'], ['van', 'Van'], ['bicycle', 'Bicycle'], ['bench', 'Bench'], ['lamp', 'Street lamp']]);
       const eAt = textField('At (x, y)', '0, -5000');
       const eRot = numberCtl('Rotation (deg)', 0);
       const gA = textField('Guide from (x, y, z)', '0, 0, 0');
       const gB = textField('Guide to (x, y, z)', '12000, 0, 0');
       const stroke = textField('Stroke points (x, y; x, y; ...)', '');
       const erep = reportBox(3);
-      eb.body.append(eKind.el, eAt.el, eRot.el, buttons(button('Place', () => {
+      eb.body.append(eKind.el, buttons(button('Place with the mouse', () => placeFigure(eKind.get()), 'primary')), eAt.el, eRot.el, buttons(button('Place', () => {
         const at = xy(eAt.get());
         if (at) void bim.conceptCall('POST', 'entourage', { kind: eKind.get(), at, rotation: eRot.get() ?? 0 });
       })), gA.el, gB.el, buttons(button('Measure and add guide', () => {
@@ -156,7 +160,12 @@ export function conceptPanel(): DockPanel {
         if (r) xrep.set([`${r.path} · ${r.elements} ${t('elements')}`]);
       }), 'primary')), xrep.el);
 
-      body.append(mb.root, sb.root, vb.root, eb.root, xb.root);
+      const fb = section('Smooth form');
+      const go2 = (id: string) => (): void => { commands.run(id); };
+      fb.body.append(note(t('Add a form, then drag the points, edges and faces of its cage.')).el, buttons(button('Box', go2('fm-box'), 'primary'), button('Cylinder', go2('fm-cylinder')), button('Sphere', go2('fm-sphere'))),
+        buttons(button('Edit cage', go2('fm-edit')), button('Move', go2('fm-move')), button('Scale', go2('fm-scale')), button('Make solid', go2('fm-convert'))));
+
+      body.append(mb.root, sb.root, vb.root, eb.root, fb.root, xb.root);
       let pending = '';
       let sig = '';
       const paint = (): void => {
@@ -164,7 +173,7 @@ export function conceptPanel(): DockPanel {
         if (!c) return;
         const masses = (c.masses ?? []) as Json[];
         render((c.scenes ?? []) as Json[]);
-        const next = JSON.stringify([masses.map((m) => [m.id, m.name]), c.sun, c.style]);
+        const next = JSON.stringify([bim.docId, masses.map((m) => [m.id, m.name]), c.sun, c.style]);
         if (next === sig) return;
         sig = next;
         const sel = mSel.input as HTMLSelectElement;

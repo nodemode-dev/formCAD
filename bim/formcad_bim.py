@@ -47,7 +47,37 @@ def reply(obj: dict) -> None:
         os._exit(0)
 
 
+def find_plugins() -> None:
+    if not getattr(sys, "frozen", False):
+        return
+    import ifcopenshell
+
+    ifcopenshell.set_plugin_search_paths([os.path.dirname(os.path.abspath(ifcopenshell.__file__))])
+
+
+def trial() -> None:
+    import tempfile
+
+    from bim_methods import METHODS
+
+    faces = ((0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7))
+    with tempfile.TemporaryDirectory(prefix="formcad-bim-") as folder:
+        for schema in ("IFC2X3", "IFC4", "IFC4X3"):
+            ident = METHODS["create"]({"schema": schema})["model"]
+            for x in (0.0, 500.0):
+                corners = [[x + dx, x * 0.2 + dy, x * 0.6 + dz] for dz in (0.0, 1000.0) for dx, dy in ((0.0, 0.0), (1000.0, 0.0), (1000.0, 1000.0), (0.0, 1000.0))]
+                METHODS["add_proxy"]({"model": ident, "name": "Box", "mesh": {"verts": corners, "tris": [list(f) for f in faces]}})
+            made = METHODS["geometry"]({"model": ident, "out": os.path.join(folder, schema + ".npz")})
+            size = [round(hi - lo) for lo, hi in zip(*made["bbox"])]
+            if made["triangles"] != 24 or size != [1500, 1100, 1300]:
+                raise RuntimeError("%s: the trial boxes came back as %d triangles of size %s" % (schema, made["triangles"], size))
+            if len(METHODS["clash"]({"models": [ident]})["clashes"]) != 1:
+                raise RuntimeError("%s: the clash of the trial boxes was not found" % schema)
+            METHODS["close"]({"model": ident})
+
+
 def serve() -> int:
+    find_plugins()
     from bim_methods import METHODS
 
     isolate_stdout()
@@ -88,9 +118,11 @@ def selfcheck() -> int:
         import bcf
 
         info["ifcopenshell_version"] = ifcopenshell.version
+        find_plugins()
+        trial()
         info["ifc"] = "ok"
     except Exception as err:
-        info["ifc"] = "missing: %s" % err
+        info["ifc"] = "failed: %s" % err
         print(json.dumps(info))
         return 1
     print(json.dumps(info))

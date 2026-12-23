@@ -52,9 +52,8 @@ def resolve() -> tuple[list[str], str, str] | None:
             return [str(path)], str(path), "env"
     folder = root()
     release = os.environ.get("FORMCAD_BIM_RELEASE", "").strip()
-    if not release and folder.is_dir():
-        found = sorted(p.name for p in folder.iterdir() if p.is_dir() and not p.name.startswith("."))
-        release = found[-1] if found else ""
+    if not release:
+        release = (kernel.releases(folder) or [""])[-1]
     if release:
         installed = folder / release / EXE
         if installed.is_file():
@@ -111,8 +110,14 @@ def probe(force: bool = False):
             if worker is not None:
                 worker.stop()
             _message = str(err)
+            if _found[2] == "installed" and len(kernel.releases(root())) > 1 and not os.environ.get("FORMCAD_BIM_RELEASE", "").strip():
+                shutil.rmtree(Path(_found[1]).parent, ignore_errors=True)
+                return probe(True)
             _failed_at = time.monotonic()
             return None
+        if _found[2] == "installed" and not os.environ.get("FORMCAD_BIM_RELEASE", "").strip():
+            for older in kernel.releases(root())[:-1]:
+                shutil.rmtree(root() / older, ignore_errors=True)
         _worker, _info, _failed_at = worker, info, 0.0
         _message = "BIM worker ready, IfcOpenShell %s." % info.get("ifcopenshell", "unknown")
         return _info
@@ -149,6 +154,7 @@ def status() -> dict:
             "installing": _install["installing"],
             "progress": _install["progress"],
             "message": message,
+            "newer": kernel.newer(record(), root(), found[2], "FORMCAD_BIM_RELEASE") if found else "",
         }
 
 
@@ -208,8 +214,12 @@ def run_install(rec: dict, release: str, target: str) -> None:
                 worker.chmod(0o755)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        _set("BIM worker installed.", 1.0, False)
-        refresh()
+        with _lock:
+            running = _worker is not None and _worker.alive()
+        if running:
+            _set("The newer BIM worker is installed. FormCAD uses it from the next start, so changes to open models are kept.", 1.0, False)
+            return
+        _set(kernel.settle(base, release, refresh) or "BIM worker installed.", 1.0, False)
     except Exception as err:
         _set("The BIM worker could not be installed (%s). Nothing was installed." % err, 0.0, False)
 

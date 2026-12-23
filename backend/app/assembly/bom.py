@@ -2,13 +2,15 @@ import csv
 import io
 import os
 
+from app.assembly import props as P
 from app.assembly import refs, store, walk
 from app.assembly.store import AssemblyError
 
 COLUMNS = {
     "find": "Find", "level": "Level", "name": "Name", "part_number": "Part number", "description": "Description", "material": "Material", "qty": "Qty", "ext_qty": "Total qty",
-    "revision": "Revision", "file": "File", "status": "Status", "type": "Type",
+    "revision": "Revision", "file": "File", "status": "Status", "type": "Type", "config": "Configuration",
 }
+OWN = "prop:"
 DEFAULT_COLUMNS = ("find", "part_number", "description", "material", "qty")
 MODES = ("top", "indented", "flat")
 LEAD = ("=", "+", "-", "@", "\t", "\r")
@@ -28,7 +30,8 @@ def props_of(inst) -> dict:
 def identity(inst, props: dict) -> str:
     pn = (props.get("part_number") or "").strip()
     if pn:
-        return "pn:" + pn.casefold()
+        conf = (getattr(inst, "config", "") or "").casefold()
+        return "pn:" + pn.casefold() + ("#" + conf if conf and conf != "default" else "")
     rec = inst.record
     if rec["type"] == "embedded":
         return "emb:" + rec["id"]
@@ -44,7 +47,8 @@ def describe(inst) -> dict:
     return {
         "item": identity(inst, p), "name": inst.record["label"], "type": inst.record["type"], "part_number": p.get("part_number", ""), "description": p.get("description") or p.get("title") or "",
         "material": material, "revision": p.get("revision", ""), "file": (inst.record.get("ref") or {}).get("path", "") if inst.record["type"] != "embedded" else "(embedded)",
-        "status": inst.status["status"] + (" (copy)" if inst.status["stale"] else ""), "cid": inst.cid, "config": getattr(inst, "config", ""),
+        "status": inst.status["status"] + (" (copy)" if inst.status["stale"] else ""), "cid": inst.cid, "config": getattr(inst, "config", "") or (getattr(lp, "active_config", "") if lp is not None else ""),
+        "props": {k: v for k, v in p.items() if v != ""},
     }
 
 
@@ -185,22 +189,37 @@ def columns_for(cols) -> list:
     out = []
     for c in cols or DEFAULT_COLUMNS:
         k = str(c).strip().lower()
-        if k not in COLUMNS:
-            raise AssemblyError("%s is not a BOM column; use %s." % (c, ", ".join(COLUMNS)))
+        if k.startswith(OWN):
+            k = OWN + P.key_of(k[len(OWN):])
+        elif k not in COLUMNS:
+            raise AssemblyError("%s is not a BOM column; use %s, or %s and the name of a property." % (c, ", ".join(COLUMNS), OWN))
         if k not in out:
             out.append(k)
     return out
+
+
+def title_of(column: str) -> str:
+    if column.startswith(OWN):
+        name = column[len(OWN):].replace("_", " ")
+        return name[:1].upper() + name[1:]
+    return COLUMNS[column]
+
+
+def value_of(row: dict, column: str):
+    if column.startswith(OWN):
+        return (row.get("props") or {}).get(column[len(OWN):], "")
+    return row.get(column, "")
 
 
 def to_csv(info: dict, cols) -> str:
     cols = columns_for(cols)
     buf = io.StringIO(newline="")
     w = csv.writer(buf, lineterminator="\r\n")
-    w.writerow([COLUMNS[c] for c in cols])
+    w.writerow([title_of(c) for c in cols])
     for r in info["rows"]:
         out = []
         for c in cols:
-            v = r.get(c, "")
+            v = value_of(r, c)
             if c == "name" and info["mode"] == "indented":
                 v = ("  " * int(r["level"])) + str(v)
             out.append(cell(v))

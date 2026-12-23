@@ -392,13 +392,22 @@ def _corners(box, m):
     return geom.bounds_of_points(pts)
 
 
-def block_bounds(d, name: str, depth: int = 0):
+def block_bounds(d, name: str, depth: int = 0, held: dict | None = None):
+    """`held` keeps the box of a block at each depth. Without it ten blocks that each hold ten of the next take 10^10 steps."""
     if depth > MAX_DEPTH:
         return None
+    held = {} if held is None else held
+    key = (name.casefold(), depth)
+    if key not in held:
+        held[key] = _block_bounds(d, name, depth, held)
+    return held[key]
+
+
+def _block_bounds(d, name: str, depth: int, held: dict):
     box = None
     for c in children(d, name):
         if c.kind == "insert":
-            b = insert_bounds(d, c, depth + 1)
+            b = insert_bounds(d, c, depth + 1, held)
         else:
             try:
                 b = c.bounds()
@@ -409,11 +418,11 @@ def block_bounds(d, name: str, depth: int = 0):
     return box
 
 
-def insert_bounds(d, ins, depth: int = 0):
+def insert_bounds(d, ins, depth: int = 0, held: dict | None = None):
     rec = lookup(d, ins.block)
     if rec is None or depth > MAX_DEPTH:
         return geom.bounds_of_points([ins.position])
-    inner = block_bounds(d, rec["name"], depth)
+    inner = block_bounds(d, rec["name"], depth, held)
     if inner is None:
         return geom.bounds_of_points([ins.position])
     box = None

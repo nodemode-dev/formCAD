@@ -1,45 +1,58 @@
 import csv
+import functools
 import heapq
+import logging
 import math
 import os
-import struct
 
 import numpy as np
 
 MAX_POINTS = 5_000_000
 MAX_TIN = 400_000
 DISPLAY = 300_000
+FAR = 1e12
 
 
 class SiteError(ValueError):
     pass
 
 
+def reads_a_file(fn):
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except SiteError:
+            raise
+        except MemoryError as err:
+            raise SiteError("The file needs more memory than this computer can give. It is very large or damaged.") from err
+        except OSError as err:
+            raise SiteError("The file cannot be read: %s." % (err.strerror or "it is not available")) from err
+        except Exception as err:
+            if type(err).__module__.startswith("app."):
+                raise SiteError(str(err)) from err
+            logging.getLogger("formcad.site").exception("a file could not be read")
+            raise SiteError("The file could not be read. It is damaged, or it holds something FormCAD does not know.") from err
+
+    return run
+
+
+@reads_a_file
 def read_points(path: str) -> np.ndarray:
     ext = os.path.splitext(path)[1].lower()
     if ext in (".csv", ".txt", ".xyz", ".pts"):
-        return _read_text(path)
-    if ext == ".las":
-        return _read_las(path)
-    if ext == ".laz":
-        try:
-            import laspy
-        except ImportError:
-            raise SiteError("LAZ files need the laspy and lazrs packages, which FormCAD does not ship; save the cloud as LAS or CSV.")
-        f = laspy.read(path)
-        return np.column_stack([f.x, f.y, f.z]).astype(np.float64) * 1000.0
-    if ext == ".e57":
-        try:
-            import pye57
-        except ImportError:
-            raise SiteError("E57 files need the pye57 package, which FormCAD does not ship; save the scan as LAS or CSV.")
-        e = pye57.E57(path)
-        out = []
-        for i in range(e.scan_count):
-            d = e.read_scan(i, ignore_missing_fields=True)
-            out.append(np.column_stack([d["cartesianX"], d["cartesianY"], d["cartesianZ"]]))
-        return np.vstack(out).astype(np.float64) * 1000.0
-    raise SiteError("Points come from CSV, TXT, XYZ, LAS, LAZ or E57 files.")
+        p = _read_text(path)
+    elif ext in (".las", ".laz", ".e57"):
+        from app.site import clouds
+
+        p = clouds.read_e57(path) if ext == ".e57" else clouds.read_las(path)
+    else:
+        raise SiteError("Points come from CSV, TXT, XYZ, LAS, LAZ or E57 files.")
+    if len(p) and not (p.min() > -FAR and p.max() < FAR):
+        p = p[(np.abs(p) < FAR).all(axis=1)]
+    if len(p) < 3:
+        raise SiteError("The file holds fewer than three points of x, y, z.")
+    return p
 
 
 def _read_text(path: str) -> np.ndarray:
@@ -67,36 +80,6 @@ def _read_text(path: str) -> np.ndarray:
     return np.asarray(rows, np.float64) * 1000.0
 
 
-def _read_las(path: str) -> np.ndarray:
-    with open(path, "rb") as fh:
-        head = fh.read(375)
-        if head[:4] != b"LASF":
-            raise SiteError("Not a LAS file.")
-        vmaj, vmin = head[24], head[25]
-        off = struct.unpack_from("<I", head, 96)[0]
-        fmt = head[104] & 0x3F
-        rec = struct.unpack_from("<H", head, 105)[0]
-        n = struct.unpack_from("<I", head, 107)[0]
-        if vmaj == 1 and vmin >= 4 and len(head) >= 255:
-            n64 = struct.unpack_from("<Q", head, 247)[0]
-            n = n64 or n
-        sx, sy, sz = struct.unpack_from("<3d", head, 131)
-        ox, oy, oz = struct.unpack_from("<3d", head, 155)
-        if n > MAX_POINTS:
-            step = math.ceil(n / MAX_POINTS)
-        else:
-            step = 1
-        fh.seek(off)
-        raw = np.frombuffer(fh.read(rec * n), dtype=np.uint8)
-    if fmt > 10 or rec < 12 or len(raw) < rec * n:
-        raise SiteError("The LAS file is cut short or uses an unknown point format.")
-    xyz = raw.reshape(n, rec)[::step, :12].copy().view("<i4").reshape(-1, 3).astype(np.float64)
-    xyz[:, 0] = xyz[:, 0] * sx + ox
-    xyz[:, 1] = xyz[:, 1] * sy + oy
-    xyz[:, 2] = xyz[:, 2] * sz + oz
-    return xyz * 1000.0
-
-
 def decimate(p: np.ndarray, limit: int = DISPLAY, ground: bool = False) -> np.ndarray:
     if len(p) <= limit:
         return p
@@ -112,8 +95,15 @@ def decimate(p: np.ndarray, limit: int = DISPLAY, ground: bool = False) -> np.nd
     return p[order[first]]
 
 
+def distinct(p: np.ndarray) -> np.ndarray:
+    q = np.round(p[:, :2] * 10.0).astype(np.int64)
+    q -= q.min(axis=0)
+    _, keep = np.unique(q[:, 0] * (int(q[:, 1].max()) + 1) + q[:, 1], return_index=True)
+    return np.sort(keep)
+
+
 def build_tin(pts: np.ndarray, breaklines: list | None = None, max_edge: float = 0.0) -> dict:
-    from scipy.spatial import Delaunay
+    from scipy.spatial import Delaunay, QhullError
 
     p = decimate(pts, MAX_TIN // 2, ground=True)
     extra = []
@@ -127,11 +117,14 @@ def build_tin(pts: np.ndarray, breaklines: list | None = None, max_edge: float =
         extra.append(b[-1])
     if extra:
         p = np.vstack([p, np.asarray(extra)])
-    _, keep = np.unique(np.round(p[:, :2], 1), axis=0, return_index=True)
-    p = p[np.sort(keep)]
+    p = p[(np.abs(p) < FAR).all(axis=1)]
+    p = p[distinct(p)] if len(p) else p
     if len(p) < 3:
         raise SiteError("A surface needs three points or more.")
-    tri = Delaunay(p[:, :2])
+    try:
+        tri = Delaunay(p[:, :2])
+    except QhullError as err:
+        raise SiteError("These points make no surface: they lie on one line, or a few of them are very far from the rest.") from err
     t = tri.simplices.astype(np.int64)
     if max_edge > 0:
         e = np.max([np.linalg.norm(p[t[:, i], :2] - p[t[:, (i + 1) % 3], :2], axis=1) for i in range(3)], axis=0)
@@ -147,7 +140,7 @@ def _locator(v: np.ndarray, t: np.ndarray) -> dict:
     P = v[t][:, :, :2]
     lo, hi = P.min(axis=1), P.max(axis=1)
     o = lo.min(axis=0)
-    n = max(1, int(np.sqrt(len(t)) / 2))
+    n = int(np.sqrt(len(t))) + 8
     size = np.maximum((hi.max(axis=0) - o) / n, 1e-9)
     c0 = np.clip(((lo - o) / size).astype(np.int64), 0, n - 1)
     c1 = np.clip(((hi - o) / size).astype(np.int64), 0, n - 1)
@@ -210,10 +203,11 @@ def volume_to_plane(tin: dict, polygon: list, z0: float) -> dict:
     cut = fill = area = 0.0
     xs = np.array([p[0] for p in polygon])
     ys = np.array([p[1] for p in polygon])
-    for tri in t:
+    box = v[t][:, :, :2]
+    lo, hi = box.min(axis=1), box.max(axis=1)
+    near = (hi[:, 0] >= xs.min()) & (lo[:, 0] <= xs.max()) & (hi[:, 1] >= ys.min()) & (lo[:, 1] <= ys.max())
+    for tri in t[near]:
         P = v[tri]
-        if P[:, 0].max() < xs.min() or P[:, 0].min() > xs.max() or P[:, 1].max() < ys.min() or P[:, 1].min() > ys.max():
-            continue
         pc = pyclipper.Pyclipper()
         pc.AddPath([(int(round(x * Q)), int(round(y * Q))) for x, y in P[:, :2]], pyclipper.PT_SUBJECT, True)
         pc.AddPath(poly, pyclipper.PT_CLIP, True)
@@ -270,7 +264,7 @@ def _poly_vol(pts: list) -> float:
     return vol
 
 
-def contours(tin: dict, interval: float) -> list:
+def contours(tin: dict, interval: float, packed: bool = False) -> list:
     v, t = tin["verts"], tin["tris"]
     if interval <= 0:
         raise SiteError("A contour interval is above zero.")
@@ -294,13 +288,15 @@ def contours(tin: dict, interval: float) -> list:
             cross = (za < 0) != (zb < 0)
             s = np.where(cross, za / np.where(za == zb, 1.0, za - zb), 0.0)
             hits.append((cross, a[:, :2] + (b[:, :2] - a[:, :2]) * s[:, None]))
-        segs = []
-        for k in range(len(sel)):
-            pts = [h[1][k].tolist() + [float(lv)] for h in hits if h[0][k]]
-            if len(pts) == 2:
-                segs.append(pts)
-        if segs:
-            out.append({"z": float(lv), "segments": segs})
+        on = np.stack([h[0] for h in hits])
+        at = np.stack([h[1] for h in hits])
+        two = np.nonzero(on.sum(axis=0) == 2)[0]
+        if len(two):
+            i = on[:, two].argmax(axis=0)
+            j = 2 - on[::-1, two].argmax(axis=0)
+            seg = np.full((len(two), 2, 3), float(lv))
+            seg[:, 0, :2], seg[:, 1, :2] = at[i, two], at[j, two]
+            out.append({"z": float(lv), "segments": seg if packed else seg.tolist()})
     return out
 
 
@@ -331,53 +327,12 @@ def grid(tin: dict, cell: float) -> tuple:
     return lo, z
 
 
-def rain(tin: dict, cell: float = 1000.0, pond: float = 50.0) -> dict:
+def rain(tin: dict, cell: float = 1000.0, pond: float = 50.0, storm: dict | None = None) -> dict:
     lo, z = grid(tin, cell)
-    ny, nx = z.shape
-    valid = ~np.isnan(z)
-    filled = np.where(valid, z, np.inf).copy()
-    seen = ~valid
-    heap = []
-    for y in range(ny):
-        for x in range(nx):
-            if valid[y, x] and (x in (0, nx - 1) or y in (0, ny - 1) or not valid[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2].all()):
-                heapq.heappush(heap, (filled[y, x], y, x))
-                seen[y, x] = True
-    while heap:
-        h, y, x = heapq.heappop(heap)
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                yy, xx = y + dy, x + dx
-                if 0 <= yy < ny and 0 <= xx < nx and not seen[yy, xx]:
-                    seen[yy, xx] = True
-                    filled[yy, xx] = max(filled[yy, xx], h)
-                    heapq.heappush(heap, (filled[yy, xx], yy, xx))
-    depth = np.where(valid, filled - z, 0.0)
-    ponds = [[float(lo[0] + x * cell), float(lo[1] + y * cell), float(depth[y, x])] for y, x in zip(*np.nonzero(depth > pond))]
-    acc = np.ones_like(z)
-    order = np.argsort(np.where(valid, filled, -np.inf), axis=None)[::-1]
-    down = {}
-    for idx in order:
-        y, x = divmod(int(idx), nx)
-        if not valid[y, x]:
-            continue
-        best, bz = None, filled[y, x]
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                yy, xx = y + dy, x + dx
-                if (dy or dx) and 0 <= yy < ny and 0 <= xx < nx and valid[yy, xx]:
-                    zz = filled[yy, xx] + (1e-6 if (dy and dx) else 0.0)
-                    if zz < bz:
-                        best, bz = (yy, xx), zz
-        if best:
-            down[(y, x)] = best
-            acc[best] += acc[y, x]
-    thr = max(8.0, 0.002 * valid.sum())
-    paths = []
-    for (y, x), (yy, xx) in down.items():
-        if acc[y, x] >= thr:
-            paths.append([[float(lo[0] + x * cell), float(lo[1] + y * cell), float(z[y, x])], [float(lo[0] + xx * cell), float(lo[1] + yy * cell), float(z[yy, xx])]])
-    return {"cell": cell, "ponds": ponds[:20000], "pond_volume_m3": round(float(depth[depth > pond].sum()) * cell * cell / 1e9, 3), "paths": paths[:20000]}
+    from app.site import runoff
+
+    W = runoff.basin(z)
+    return runoff.report(lo, z, W, cell, pond, storm)
 
 
 def route(tin: dict, a: list, b: list, cell: float = 2000.0, max_slope: float = 15.0) -> dict:

@@ -20,7 +20,7 @@ def _count(api) -> int:
     return len(api.entities())
 
 
-def test_ctrl_z_removes_the_line_and_ctrl_y_restores_it_in_the_engine_and_on_the_canvas(page, api):
+def test_undo_and_redo_by_key_and_by_menu_take_the_line_away_and_bring_it_back_in_the_engine_and_on_the_canvas(page, api):
     view = _one_line(page, api)
     quiet_pointer(page)
     assert inked(page, view, ALONG) == [True] * 4
@@ -34,15 +34,28 @@ def test_ctrl_z_removes_the_line_and_ctrl_y_restores_it_in_the_engine_and_on_the
     assert lines(api) == [LINE]
     quiet_pointer(page)
     assert inked(page, view, ALONG) == [True] * 4
-
-
-def test_undo_and_redo_from_the_edit_menu_remove_and_restore_the_line(page, api):
-    focus_canvas(page, _one_line(page, api))
     open_menu(page, "Edit").get_by_role("menuitem", name="Undo").first.click()
     until(lambda: _count(api) == 0, 5, what="undo")
     open_menu(page, "Edit").get_by_role("menuitem", name="Redo").first.click()
     until(lambda: _count(api) == 1, 5, what="redo")
     assert lines(api) == [LINE]
+
+
+def test_undo_works_by_key_right_after_a_typed_command_and_leaves_typed_text_alone(page, api):
+    new_drawing(page, api)
+    type_in(page, "CIRCLE", "200,100", "20")
+    assert len(api.entities("circle")) == 1
+    page.keyboard.type("li")
+    page.keyboard.press("Control+z")
+    page.wait_for_timeout(300)
+    assert len(api.entities("circle")) == 1
+    page.locator(".cv-cmd-input").fill("")
+    page.keyboard.press("Control+z")
+    until(lambda: _count(api) == 0, 5, what="undo")
+    page.keyboard.press("Control+y")
+    until(lambda: _count(api) == 1, 5, what="redo")
+    [circle] = api.entities("circle")
+    assert circle["center"][:2] == [200.0, 100.0] and circle["radius"] == 20.0
 
 
 def test_clicking_a_line_selects_it_in_the_engine_and_shows_grips_at_its_ends(page, api):

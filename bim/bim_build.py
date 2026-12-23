@@ -19,6 +19,8 @@ import ifcopenshell.api.style
 import ifcopenshell.api.unit
 import ifcopenshell.guid
 
+import bim_types
+
 MVD = {
     "IFC4": {"reference": "ViewDefinition [ReferenceView_V1.2]", "design": "ViewDefinition [DesignTransferView_V1.0]"},
     "IFC2X3": {"reference": "ViewDefinition [CoordinationView_V2.0]", "design": "ViewDefinition [CoordinationView_V2.0]"},
@@ -26,7 +28,7 @@ MVD = {
 }
 ALLOWED = {"IfcWall", "IfcSlab", "IfcRoof", "IfcColumn", "IfcBeam", "IfcStair", "IfcRailing", "IfcCurtainWall", "IfcDoor", "IfcWindow", "IfcSpace", "IfcBuildingElementProxy",
            "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcCovering", "IfcPlate", "IfcMember", "IfcFooting", "IfcRamp", "IfcChimney", "IfcShadingDevice",
-           "IfcReinforcingBar", "IfcMechanicalFastener", "IfcElementAssembly"}
+           "IfcReinforcingBar", "IfcMechanicalFastener", "IfcElementAssembly", "IfcElectricAppliance", "IfcSpaceHeater"}
 SI = 0.001
 STATUS = {"new": "NEW", "existing": "EXISTING", "demolish": "DEMOLISH", "temporary": "TEMPORARY"}
 COMMON = {"IfcWall": "Pset_WallCommon", "IfcSlab": "Pset_SlabCommon", "IfcRoof": "Pset_RoofCommon", "IfcColumn": "Pset_ColumnCommon", "IfcBeam": "Pset_BeamCommon",
@@ -144,6 +146,14 @@ def build_ifc(params: dict) -> dict:
             materials[name] = ifcopenshell.api.material.add_material(f, name=name)
         return materials[name]
 
+    plan: list = []
+
+    def axis_context():
+        if not plan:
+            plan.append(ifcopenshell.api.context.add_context(f, context_type="Model", context_identifier="Axis", target_view="GRAPH_VIEW", parent=model))
+        return plan[0]
+
+    kinds = bim_types.make(f, params.get("types") or [], material, lambda t: stable_guid(key, "type:" + t), schema)
     made, openings = {}, {}
     counts: dict = {}
     for e in params.get("elements") or []:
@@ -170,22 +180,29 @@ def build_ifc(params: dict) -> dict:
             items = []
             for bar in g["bars"]:
                 if schema == "IFC2X3" or len(bar) == 2 or len(bar) > 50:
-                    curve = f.createIfcPolyline([f.createIfcCartesianPoint([float(c) * SI for c in p[:3]]) for p in bar])
+                    curve = f.createIfcPolyline([f.createIfcCartesianPoint([float(c) for c in p[:3]]) for p in bar])
                 else:
                     pts, segs = _bends(bar, float(g.get("bend") or 2.0 * g["diameter"]))
-                    curve = f.createIfcIndexedPolyCurve(f.createIfcCartesianPointList3D([tuple(float(c) * SI for c in q) for q in pts]),
+                    curve = f.createIfcIndexedPolyCurve(f.createIfcCartesianPointList3D([tuple(float(c) for c in q) for q in pts]),
                                                         [f.createIfcLineIndex(s[1:]) if s[0] == "L" else f.createIfcArcIndex(s[1:]) for s in segs], False)
-                items.append(f.createIfcSweptDiskSolid(curve, float(g["diameter"]) / 2.0 * SI, None, None, None))
+                items.append(f.createIfcSweptDiskSolid(curve, float(g["diameter"]) / 2.0, None, None, None))
             rep = f.createIfcShapeRepresentation(body, "Body", "AdvancedSweptSolid", items)
             ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4), is_si=False)
         else:
-            rep = _mesh_rep(f, body, g["verts"], g["tris"], SI)
-            ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4), is_si=False)
+            fr = e.get("frame")
+            verts, place = g["verts"], np.eye(4)
+            if fr:
+                place = _matrix(fr["at"][0], fr["at"][1], fr["at"][2], float(fr["angle"]))
+                verts = ((np.asarray(verts, float) - place[:3, 3]) @ place[:3, :3]).tolist()
+            rep = _mesh_rep(f, body, verts, g["tris"], SI)
+            ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=place, is_si=False)
+        if e.get("size") and hasattr(el, "OverallWidth"):
+            el.OverallWidth, el.OverallHeight = float(e["size"][0]), float(e["size"][1])
         rb = e.get("rebar")
         if rb and cls == "IfcReinforcingBar":
-            el.NominalDiameter = float(rb["diameter"]) * SI
-            el.CrossSectionArea = float(rb["area"]) * SI * SI
-            el.BarLength = float(rb["length"]) * SI
+            el.NominalDiameter = float(rb["diameter"])
+            el.CrossSectionArea = float(rb["area"])
+            el.BarLength = float(rb["length"])
             if schema == "IFC2X3":
                 el.SteelGrade = str(rb.get("grade") or "B500B")
                 el.BarRole = rb["role"]
@@ -193,10 +210,12 @@ def build_ifc(params: dict) -> dict:
                 el.PredefinedType = rb["role"]
         fa = e.get("fastener")
         if fa and cls == "IfcMechanicalFastener":
-            el.NominalDiameter = float(fa["diameter"]) * SI
-            el.NominalLength = float(fa["length"]) * SI
+            el.NominalDiameter = float(fa["diameter"])
+            el.NominalLength = float(fa["length"])
             if schema != "IFC2X3":
                 el.PredefinedType = "ANCHORBOLT" if fa.get("anchor") else "BOLT"
+        if e.get("axis"):
+            ifcopenshell.api.geometry.assign_representation(f, product=el, representation=bim_types.axis(f, axis_context(), e["axis"], float(e.get("bulge") or 0.0), schema))
         ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
         rgb = e.get("colour") or [0.8, 0.8, 0.8, 1.0]
         ifcopenshell.api.style.assign_representation_styles(f, shape_representation=rep, styles=[style_for(e.get("material") or cls, rgb[:3], rgb[3] if len(rgb) > 3 else 1.0)])
@@ -209,7 +228,12 @@ def build_ifc(params: dict) -> dict:
                 el.Name = str(e.get("number") or e.get("name") or e["id"])
             else:
                 ifcopenshell.api.spatial.assign_container(f, products=[el], relating_structure=st)
-        if e.get("layers"):
+        kind = kinds.get(e.get("type_id") or "")
+        if kind:
+            kind["products"].append(el)
+        if kind and kind["layers"] is not None and not e.get("own_layers"):
+            ifcopenshell.api.material.assign_material(f, products=[el], type="IfcMaterialLayerSet", material=kind["layers"])
+        elif e.get("layers"):
             lset = ifcopenshell.api.material.add_material_set(f, name="%s layers" % (e.get("name") or e["id"]), set_type="IfcMaterialLayerSet")
             for layer in e["layers"]:
                 lay = ifcopenshell.api.material.add_layer(f, layer_set=lset, material=material(layer["material"]))
@@ -256,8 +280,12 @@ def build_ifc(params: dict) -> dict:
     for e in params.get("elements") or []:
         if e.get("fills") and e["fills"] in openings:
             ifcopenshell.api.feature.add_filling(f, opening=openings[e["fills"]], element=made[e["id"]])
+    bim_types.bind(f, kinds)
+    zones = bim_types.zones(f, params.get("zones") or [], made, lambda z: stable_guid(key, "zone:" + z))
+    if params.get("grids"):
+        bim_types.grids(f, params["grids"], model, site, stable_guid(key, "grid"))
     stem, ext = os.path.splitext(out)
     tmp = stem + ".part" + ext
     f.write(tmp, format=".ifc", zipped=ext.lower() == ".ifczip")
     os.replace(tmp, out)
-    return {"path": out, "bytes": os.path.getsize(out), "schema": schema, "mvd": MVD[schema][mvd], "counts": dict(sorted(counts.items())), "elements": len(made), "openings": len(openings)}
+    return {"path": out, "bytes": os.path.getsize(out), "schema": schema, "mvd": MVD[schema][mvd], "counts": dict(sorted(counts.items())), "elements": len(made), "openings": len(openings), "types": len(kinds), "zones": zones, "grids": len(params.get("grids") or [])}

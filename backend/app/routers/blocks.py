@@ -1,7 +1,7 @@
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.doc import attribs, battman, blockdefs, dataextract, purge
 from app.doc.entities import Insert
@@ -13,7 +13,7 @@ router = APIRouter(tags=["blocks"])
 class DefineBody(BaseModel):
     name: str
     handles: list[int]
-    base: list[float] = [0.0, 0.0, 0.0]
+    base: list[float] = Field(default=[0.0, 0.0, 0.0], min_length=2, max_length=3)
     description: str = ""
     annotative: bool = False
     explodable: bool = True
@@ -128,7 +128,7 @@ def get_attributes(doc_id: str, handle: int) -> dict:
         rows = []
         for att in ins.attributes or []:
             adef = defs.get(att["tag"].casefold())
-            rows.append({"tag": att["tag"], "value": att.get("value", ""), "prompt": adef.prompt if adef else "", "invisible": bool(adef and attribs.mode_of(adef, "invisible")), "lock_position": bool(att.get("lock_position")), "layer": att.get("layer"), "color": att.get("color")})
+            rows.append({"tag": att["tag"], "value": att.get("value", ""), "prompt": adef.prompt if adef else "", "invisible": bool(adef and attribs.is_hidden(adef, att)), "lock_position": bool(att.get("lock_position")), "layer": att.get("layer"), "color": att.get("color")})
         constants = [{"tag": a.tag, "value": a.default} for a in attribs.constant_defs(d, ins.block)]
         return {"block": ins.block, "attributes": rows, "constants": constants}
 

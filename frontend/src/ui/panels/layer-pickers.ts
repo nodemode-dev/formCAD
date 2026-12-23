@@ -7,7 +7,7 @@ import { aciHex } from './pref-rows';
 export const LINEWEIGHT_STEPS = [-3, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
 export const lineweightLabel = (v: number): string => (v < 0 ? 'Default' : `${(v / 100).toFixed(2)} mm`);
 
-const LIBRARY_LINETYPES = ['BORDER', 'CENTER', 'CENTER2', 'CENTERX2', 'DASHDOT', 'DASHDOT2', 'DASHED', 'DASHED2', 'DASHEDX2', 'DIVIDE', 'DOT', 'DOT2', 'HIDDEN', 'HIDDEN2', 'HIDDENX2', 'PHANTOM', 'PHANTOM2', 'FENCELINE1', 'ZIGZAG'];
+const LIBRARY_LINETYPES = ['BORDER', 'CENTER', 'CENTER2', 'CENTERX2', 'DASHDOT', 'DASHDOT2', 'DASHED', 'DASHED2', 'DASHEDX2', 'DIVIDE', 'DOT', 'DOT2', 'HIDDEN', 'HIDDEN2', 'HIDDENX2', 'PHANTOM', 'PHANTOM2', 'FENCELINE1', 'FENCELINE2', 'ZIGZAG', 'TRACKS', 'GAS_LINE', 'HOT_WATER', 'COLD_WATER', 'SEWER', 'ELECTRIC'];
 const STANDARD_NINE = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const GRAYS = [250, 251, 252, 253, 254, 255];
 const SHADE_ORDER = [0, 2, 4, 6, 8, 1, 3, 5, 7, 9];

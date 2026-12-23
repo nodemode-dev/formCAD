@@ -2,6 +2,8 @@ import json
 
 from app.display.resolve import Context
 from app.display.state import session_values, space_key, state_for
+from app.doc.fastcopy import no_collect
+from app.sheetset import fields as sheet_fields
 
 
 class NoSuchSpace(Exception):
@@ -20,8 +22,9 @@ def build(doc, since=None, space="model"):
     if key is None:
         raise NoSuchSpace(str(space))
     state = state_for(doc, key)
-    state.update(doc)
-    full, items, removed = state.collect(doc, None if since is None else int(since))
+    with no_collect(), sheet_fields.at(key):
+        state.update(doc)
+        full, items, removed = state.collect(doc, None if since is None else int(since))
     ctx = Context(doc, session_values())
     layers = json.dumps(ctx.layer_summary(), separators=(",", ":"), ensure_ascii=False)
     ext = json.dumps(state.ext) if state.ext else "null"

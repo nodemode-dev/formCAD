@@ -4,6 +4,7 @@ import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req } from '../u8/net';
 import { button, buttons, guard, IFC_SAVE, keyedList, note, numberCtl, pickIfc, readout, section, textField } from './kit';
+import { linksPart } from './links-part';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
@@ -81,7 +82,10 @@ export function modelsPanel(): DockPanel {
       geo.body.append(gstat.el, crs.el, east.el, north.el, height.el, gnote.el, buttons(button('Write georeferencing', () => void writeGeo(), 'primary')));
 
       let selected = '';
+      bim.onSwitch(() => { selected = ''; });
+      const links = linksPart(() => selected);
       const paintSel = (): void => {
+        links.paint();
         for (const row of Array.from(list.children) as HTMLElement[]) setClass(row, 'is-on', row.dataset.id === selected);
         const m = bim.model(selected);
         for (const c of [rename.input, opacity.input, crs.input, east.input, north.input, height.input]) (c as HTMLInputElement).disabled = !m;
@@ -110,8 +114,10 @@ export function modelsPanel(): DockPanel {
         const w = bim.worker;
         const ready = !!w?.available;
         wline.set(w ? String(w.message ?? '') : t('Checking the BIM worker...'), !!w && !ready && !w.installing);
-        setClass(install, 'is-off', ready || !!w?.installing);
-        setClass(worker.root, 'is-ready', ready);
+        const newer = ready ? String(w?.newer ?? '') : '';
+        setText(install, newer ? `${t('Download the newer BIM worker')} (${newer})` : t('Install BIM worker'));
+        setClass(install, 'is-off', (ready && !newer) || !!w?.installing);
+        setClass(worker.root, 'is-ready', ready && !newer && !w?.installing);
         const models = bim.models();
         empty.set(models.length ? '' : t('No models yet. Add an IFC file to federate it here.'));
         render(models);
@@ -119,7 +125,7 @@ export function modelsPanel(): DockPanel {
         if (!selected && models.length) { selected = String(models[0].id); void loadGeo(); }
         paintSel();
       };
-      body.append(worker.root, fed.root, look.root, geo.root);
+      body.append(worker.root, fed.root, look.root, ...links.roots, geo.root);
       bim.onChange(paint);
       paint();
       void bim.workerStatus();

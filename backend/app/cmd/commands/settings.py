@@ -437,21 +437,24 @@ def _zoom_scale(ctx, text):
         raise CommandError("Requires a scale factor (n, nX or nXP).")
     n = float(m.group(1))
     if m.group(2):
-        height = ctx.doc.view["height"] / n
-    else:
-        lim = _limits_box(ctx.d)
-        height = (lim[3] - lim[1]) / n
-    _apply_view(ctx, "scale", ctx.doc.view["center"], height, factor=n)
+        _apply_view(ctx, "scale", ctx.doc.view["center"], ctx.doc.view["height"] / n, factor=n, times=n)
+        return
+    lim = _limits_box(ctx.d)
+    _apply_view(ctx, "scale", ctx.doc.view["center"], (lim[3] - lim[1]) / n, factor=n)
+
+
+def _zoom_by_hand(ctx):
+    ctx.doc.request_view("realtime")
+    ctx.say("Drag up to zoom in and down to zoom out. Esc, Enter or a right click ends it.")
 
 
 @command("zoom", aliases=("z",), group="view", label="Zoom", description="Zoom: window, scale, all, center, extents, previous, object.", menu="View > Zoom", transparent=True, undoable=False, repeatable=False)
 def zoom(ctx):
-    p = ctx.point("Specify corner of window, enter a scale factor (nX or nXP)", ["All", "Center", "Dynamic", "Extents", "Previous", "Scale", "Window", "Object"], default_text="real time")
+    p = ctx.point("Specify corner of window, enter a scale factor (nX or nXP)", ["All", "Center", "Extents", "Previous", "Scale", "Window", "Object"], default_text="real time")
     p.accepts = ("point", "number", "text")
     r = yield p
     if r.kind == "enter":
-        ctx.doc.request_view("realtime")
-        ctx.say("Realtime zoom is performed on the canvas.")
+        _zoom_by_hand(ctx)
         return
     if r.kind == "number":
         _zoom_scale(ctx, str(r.value))
@@ -511,9 +514,6 @@ def zoom(ctx):
             if box:
                 center, height = _view_box_fit(ctx.doc, box, 0.05)
                 _apply_view(ctx, "object", center, height)
-    else:
-        ctx.doc.request_view(k.lower())
-        ctx.say("%s zoom is performed on the canvas." % k)
 
 
 def _zoom_window(ctx, a, b):
@@ -527,12 +527,18 @@ def _zoom_window(ctx, a, b):
 
 @executes("zoom")
 def zoom_exec(ctx, args):
-    mode = str(args.get("mode", "extents")).lower()
+    mode = str(args.get("mode") or args.get("option") or "extents").lower()
     if mode == "extents":
         _zoom_extents(ctx)
+    elif mode == "realtime":
+        _zoom_by_hand(ctx)
+    elif mode in ("in", "out"):
+        _zoom_scale(ctx, "2x" if mode == "in" else "0.5x")
     elif mode == "all":
         _zoom_all(ctx)
     elif mode == "window":
+        if "p1" not in args or "p2" not in args:
+            raise CommandError("Give p1 and p2, two corners of the window.")
         a, b = geom.as_pt(args["p1"]), geom.as_pt(args["p2"])
         for _ in _zoom_window(ctx, a, b):
             pass

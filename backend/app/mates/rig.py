@@ -5,6 +5,12 @@ import numpy as np
 EYE = np.eye(3)
 
 
+def cross(a, b) -> np.ndarray:
+    a0, a1, a2 = a.tolist()
+    b0, b1, b2 = b.tolist()
+    return np.array([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0])
+
+
 def skew(v) -> np.ndarray:
     return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
 
@@ -81,4 +87,4 @@ def signed_angle(a, b, k) -> float:
     if na < 1e-12 or nb < 1e-12:
         return 0.0
     pa, pb = pa / na, pb / nb
-    return math.atan2(float(k @ np.cross(pa, pb)), float(pa @ pb))
+    return math.atan2(float(k @ cross(pa, pb)), float(pa @ pb))

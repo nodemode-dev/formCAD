@@ -84,17 +84,31 @@ def test_a_drawing_saved_in_the_projects_folder_is_listed_in_recent_and_opens_fr
     path = target(data_dir / "Projects")
     _draw_two(page, api)
     _save_as(page, path)
-    until(lambda: path.is_file(), 10, what="saved file")
+    until(lambda: path.is_file() and not api.docs()[0]["dirty"], 10, what="saved file")
+    page.locator(".cv-tab.is-dirty").wait_for(state="detached", timeout=5000)
+    page.wait_for_function("(p) => window.formcadShell.docStore.recent.some((r) => r.path === p)", arg=str(path), timeout=5000)
     menu = open_menu(page, "File")
     menu.get_by_role("menuitem", name="Open Recent").hover()
     until(lambda: page.locator(".cv-menu[role=menu]:not([hidden])", has_text=path.name).count() > 0, 5, what="recent entry in the File menu")
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     page.locator(".cv-menu[role=menu]:not([hidden])").first.wait_for(state="hidden", timeout=5000)
-    page.locator(".cv-tab.is-dirty").wait_for(state="detached", timeout=5000)
     page.locator(".cv-tab .cv-tab-close").first.click()
     until(lambda: api.docs() == [], 5, what="closed")
     item = page.locator(".cv-hf-item", has_text=path.name).filter(visible=True).first
     item.wait_for(state="visible", timeout=10000)
     item.click()
     until(lambda: api.docs() and api.docs()[0]["path"] == str(path), 10, what="opened from recent")
+
+
+def test_files_dropped_on_the_window_open_and_an_unknown_type_gets_a_plain_sentence(page, api):
+    new_drawing(page, api)
+    page.evaluate("""async () => {
+        const circle = '0\\nSECTION\\n2\\nENTITIES\\n0\\nCIRCLE\\n8\\n0\\n10\\n5\\n20\\n5\\n40\\n2\\n0\\nENDSEC\\n0\\nEOF\\n';
+        const dt = new DataTransfer();
+        for (const [name, text] of [['one.dxf', circle], ['notes.txt', 'hello'], ['two.dxf', circle]]) dt.items.add(new File([text], name));
+        for (const kind of ['dragenter', 'dragover', 'drop']) document.body.dispatchEvent(new DragEvent(kind, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }""")
+    until(lambda: [d["name"] for d in api.docs()][1:] == ["one", "two"], 10, what="both dropped drawings open")
+    assert [d["path"] for d in api.docs()][1:] == ["", ""] and len(api.entities("circle")) == 1
+    page.get_by_text("FormCAD cannot open this type of file: notes.txt").first.wait_for(timeout=5000)

@@ -5,6 +5,7 @@ export type AngleUnit = 'deg' | 'rad' | 'grad';
 export type ThemeMode = 'fixed' | 'system';
 export type AnimationMode = 'system' | 'on' | 'off';
 export type FileSaveKind ='dxf' | 'dwg';
+export type ToolLook = 'labelled' | 'compact';
 
 export const SAVE_VERSIONS: ReadonlyArray<readonly [string, string]> = [['2000', '2000'], ['2004', '2004'], ['2007', '2007'], ['2010', '2010'], ['2013', '2013'], ['2018', '2018']];
 export const ANIMATION_MODES: ReadonlyArray<readonly [AnimationMode, string]> = [['system', 'Use System Setting'], ['on', 'On'], ['off', 'Off']];
@@ -43,6 +44,15 @@ export interface Prefs {
   saveVersion: string;
   snapMarkerSize: number;
   timeRightClick: boolean;
+  toolLook: ToolLook;
+  navPreset: string;
+  zoomReversed: boolean;
+  zoomToCursor: boolean;
+  puckOn: boolean;
+  puckMove: number;
+  puckZoom: number;
+  puckTurn: number;
+  puckDominant: boolean;
   shortcuts: Record<string, string[]>;
 }
 
@@ -77,6 +87,15 @@ export const DEFAULT_PREFS: Prefs = {
   saveVersion: '2018',
   snapMarkerSize: 11,
   timeRightClick: true,
+  toolLook: 'labelled',
+  navPreset: 'left-orbit',
+  zoomReversed: false,
+  zoomToCursor: true,
+  puckOn: false,
+  puckMove: 1,
+  puckZoom: 1,
+  puckTurn: 1,
+  puckDominant: false,
   shortcuts: {},
 };
 
@@ -114,6 +133,17 @@ export function systemLang(): Lang {
     return 'en';
   }
   return 'en';
+}
+
+let firstLook: ToolLook | null = null;
+
+function lookFor(saved: unknown): ToolLook {
+  if (saved === 'labelled' || saved === 'compact') return saved;
+  if (firstLook) return firstLook;
+  let used = false;
+  try { for (let i = 0; i < localStorage.length && !used; i++) used = (localStorage.key(i) ?? '').startsWith('formCAD.'); } catch { used = false; }
+  firstLook = used ? 'compact' : 'labelled';
+  return firstLook;
 }
 
 export function loadPrefs(): Prefs {
@@ -156,12 +186,27 @@ export function loadPrefs(): Prefs {
     saveVersion: pick(r.saveVersion, SAVE_VERSIONS, d.saveVersion),
     snapMarkerSize: whole(r.snapMarkerSize, 5, 31, d.snapMarkerSize),
     timeRightClick: flag(r.timeRightClick, d.timeRightClick),
+    toolLook: lookFor(r.toolLook),
+    navPreset: text(r.navPreset, d.navPreset),
+    zoomReversed: flag(r.zoomReversed, d.zoomReversed),
+    zoomToCursor: flag(r.zoomToCursor, d.zoomToCursor),
+    puckOn: flag(r.puckOn, d.puckOn),
+    puckMove: num(r.puckMove, 0.1, 4, d.puckMove),
+    puckZoom: num(r.puckZoom, 0.1, 4, d.puckZoom),
+    puckTurn: num(r.puckTurn, 0.1, 4, d.puckTurn),
+    puckDominant: flag(r.puckDominant, d.puckDominant),
     shortcuts: cleanShortcuts(r.shortcuts),
   };
 }
 
 export function savePrefs(p: Prefs): void {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { return; }
+}
+
+export function pinToolLook(): void {
+  let kept: unknown;
+  try { kept = (JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Record<string, unknown>).toolLook; } catch { kept = undefined; }
+  if (kept !== 'labelled' && kept !== 'compact') savePrefs(loadPrefs());
 }
 
 export function updatePrefs(patch: Partial<Prefs>): Prefs {

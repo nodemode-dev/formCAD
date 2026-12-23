@@ -65,7 +65,7 @@ def generate(ctx):
         pen.pos = (hole["x"], hole["y"], r_plane)
         ctx.progress((i + 1) / len(ordered))
     pen.rapid(pen.pos[0], pen.pos[1], h.clearance, k="retract")
-    ctx.meta = {"holes": len(ordered), "bottom": z_bot, "cycle": kind}
+    ctx.meta = {"holes": len(ordered), "bottom": z_bot, "cycle": kind, "top": h.top}
     return T.Toolpath(moves, ctx.meta)
 
 

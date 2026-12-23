@@ -7,7 +7,7 @@ from app.doc import hatchfill as H
 from app.doc import patterns
 from app.text import single
 from app.text.model import affine
-from app.views import geom2d, model
+from app.views import covered, geom2d, model
 
 TEXT_H_MM = 3.5
 ARROW_MM = 3.0
@@ -142,7 +142,7 @@ def parent_marks(ctx, e, parts, prims, pts):
 @builder("drawview")
 def drawview(e, ctx):
     cache = e.cache or {}
-    classes = cache.get("classes") or {}
+    classes = covered.shown(cache.get("classes") or {}, e.show)
     unit = e.unit_mm or 1.0
     k = float(e.scale) / unit
     m = affine(k, 0.0, 0.0, k, e.position[0], e.position[1])

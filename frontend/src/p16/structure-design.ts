@@ -1,9 +1,10 @@
 import { el, setClass, setText } from '../ui/dom';
 import { language, onLanguage, t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
-import { keyedList, reportBox, section, selectCtl } from './kit';
+import { button, buttons, cardTable, keyedList, reportBox, section, selectCtl, tip } from './kit';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
-import { barsText, checkLabel, checkRows, choiceLabel, governingLabel, optionLabel, unitLabel } from './structure-words';
+import { barsText, checkLabel, checkRows, choiceLabel, fill, governingLabel, optionLabel, unitLabel } from './structure-words';
 
 const MATERIALS: [string, string][] = [['concrete', 'Concrete'], ['timber', 'Timber'], ['steel', 'Steel']];
 const MAT: Record<string, string> = Object.fromEntries(MATERIALS);
@@ -17,14 +18,14 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
   const s = section('Member design');
   const family = selectCtl('Design codes', [['EN', 'Eurocodes'], ['US', 'US codes']], () => void put({ family: family.get() }));
   const orep = reportBox(1);
-  const owrap = el('<div class="bim-table-wrap"><table class="bim-table bim-map"><thead><tr></tr></thead><tbody></tbody></table></div>');
-  (owrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Material', 'Option', 'Value'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+  const otab = cardTable(['Material', 'Option', 'Value']), owrap = otab.el;
+  owrap.classList.add('is-options');
   const send = (o: Opt, v: string | boolean): void => {
     const value = typeof v === 'boolean' || o.kind === 'choice' || !Number.isFinite(Number(v)) ? v : Number(v);
     void put({ materials: { [o.mat]: { [o.key]: value } } });
   };
-  const opts = keyedList<Opt>(owrap.querySelector('tbody') as HTMLElement, (o) => {
-    const tr = el('<tr><td></td><td></td><td></td></tr>');
+  const opts = keyedList<Opt>(otab.body, (o) => {
+    const tr = otab.row();
     const ctl = o.kind === 'choice' ? el<HTMLSelectElement>('<select class="cv-input"></select>')
       : o.kind === 'bool' ? el<HTMLInputElement>('<input type="checkbox">') : el<HTMLInputElement>('<input class="bim-cell" type="text" inputmode="decimal" spellcheck="false" autocomplete="off">');
     ctl.addEventListener('change', () => { const cur = tr.dataset.opt; if (cur) send(JSON.parse(cur) as Opt, ctl instanceof HTMLInputElement && ctl.type === 'checkbox' ? ctl.checked : ctl.value); });
@@ -46,7 +47,7 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
       if (ctl.dataset.sig !== cs) {
         const shown = o.choices.map(([v, l, id]) => [v, choiceLabel(o.mat, o.key, id, v, l)]);
         if (ctl.options.length === shown.length && [...ctl.options].every((op, i) => op.value === shown[i][0])) [...ctl.options].forEach((op, i) => { if (op.text !== shown[i][1]) op.text = shown[i][1]; });
-        else ctl.replaceChildren(...shown.map(([v, l]) => new Option(l, v)));
+        else ctl.replaceChildren(...shown.map(([v, l]) => { const o = new Option(l, v); o.dataset.fixed = '1'; return o; }));
         ctl.dataset.sig = cs;
       }
     }
@@ -55,12 +56,11 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
   }, (o) => `${o.mat}|${o.key}|${o.kind}`);
 
   const drep = reportBox(3);
-  const dwrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-  (dwrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Member', 'Ratio', 'Governing check', 'Code', 'Material', 'As top mm2', 'As bottom mm2', 'Links mm2/m'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
+  const dtab = cardTable(['Member', 'Ratio', 'Governing check', 'Code', 'Material', 'As top mm2', 'As bottom mm2', 'Links mm2/m']), dwrap = dtab.el;
   const open = new Set<string>();
   let last: Json[] = [];
-  const lines = keyedList<Line>(dwrap.querySelector('tbody') as HTMLElement, () => {
-    const tr = el('<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+  const lines = keyedList<Line>(dtab.body, () => {
+    const tr = dtab.row();
     tr.addEventListener('click', () => {
       const m = tr.dataset.member;
       if (!m || tr.dataset.sub === '1') return;
@@ -120,7 +120,26 @@ export function memberDesign(): { root: HTMLElement; load(rid: string): Promise<
     lines(out);
   };
 
-  s.body.append(family.el, owrap, orep.el, dwrap, drep.el);
+  const prep = reportBox(4);
+  const place = (ids: string[]): void => void bim.build<Json>('POST', 'steel/rebar/design', { members: ids }).then((r) => {
+    if (!r) return;
+    const x = r.result as Json;
+    const done = (x.placed ?? []) as Json[], left = (x.skipped ?? []) as Json[];
+    const lines = done.map((p) => {
+      const failing = (p.failing as string[]).length ? ` · ${t('fails')}: ${(p.failing as string[]).join(', ')}` : '';
+      return (p.bars ? fill('{m}: {n} H{d}, links H{l} at {s}', { m: p.member, n: p.bars, d: p.bar, l: p.link, s: p.spacing })
+        : fill('{m}: {b} H{d} bottom, {o} top, links H{l} at {s}', { m: p.member, b: p.bottom, o: p.top, d: p.bar, l: p.link, s: p.spacing })) + failing;
+    });
+    prep.set([fill('Bars placed in {n} members', { n: done.length }), ...left.map((p) => `${p.member}: ${p.reason}`), ...lines].slice(0, 4), left.length > 0 || done.some((p) => (p.failing as string[]).length > 0));
+  });
+  const placePicked = (): void => {
+    const ids = bim.picked().filter((g) => /^[BC]\d/.test(g));
+    if (!ids.length) { prep.set([t('Pick a concrete beam or column first.')], true); return; }
+    place(ids);
+  };
+  s.body.append(family.el, owrap, orep.el, dwrap, drep.el, tip(t('Place the bars the design asks for, over every combination that was solved.')),
+    buttons(button('In the picked members', placePicked, 'primary'), button('In every concrete member', () => place([]))), prep.el);
+  s.body.append(sendReview('Member design', () => [s.root]));
   for (const tb of [owrap, dwrap]) (tb.querySelector('tbody') as HTMLElement).setAttribute('data-no-i18n', '');
   let shownOpts: Opt[] = [];
   onLanguage(() => { opts(shownOpts); paintLines(); });

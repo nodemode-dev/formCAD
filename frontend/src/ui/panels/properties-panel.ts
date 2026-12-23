@@ -176,7 +176,7 @@ export function propertiesPanel(): DockPanel {
         const doc = docStore.activeId;
         if (!doc) return;
         try {
-          const s = await api.snapshot(doc, 2147483647);
+          const s = await api.tables(doc);
           const names = (key: string): string[] => ((s.tables[key] as Array<{ name: string }> | undefined) ?? []).map((r) => r.name);
           tables = { layers: names('layers'), linetypes: names('linetypes'), textstyles: names('textstyles'), dimstyles: names('dimstyles'), mleaderstyles: names('mleaderstyles'), tablestyles: names('tablestyles') };
           tablesDoc = `${doc}:${s.rev}`;

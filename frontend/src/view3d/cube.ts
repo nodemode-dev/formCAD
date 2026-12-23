@@ -98,8 +98,10 @@ export class ViewCube {
     }
   }
 
+  top = 0;
+
   rect(w: number): { x: number; y: number; size: number } {
-    return { x: w - SIZE - MARGIN, y: MARGIN, size: SIZE };
+    return { x: w - SIZE - MARGIN, y: this.top + MARGIN, size: SIZE };
   }
 
   contains(px: number, py: number, w: number): boolean {

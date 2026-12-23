@@ -2,6 +2,356 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Looks of faces in assemblies · v0.82.0 (direct/layer.ts, render/looks.ts, view3d/scene-format.ts, types.ts)
+
+A body of an assembly has `way`, twelve numbers that lead back into its part; `lookGeometry` lays a picture out there. The painted faces take the matrix of their body in every frame, so they go along when a component is dragged, exploded or animated.
+
+## A sheet that is still being drawn · v0.82.0 (p16/stage.ts, u8/net.ts, styles/p16.css)
+
+`whenDrawn` asks again as long as the engine answers 202. The note under the sheet says which view is drawn and how far it is. After an edit the old picture stays, faded, because it no longer shows the model; another sheet starts as empty paper. The picture, the note and the paper keep their places. The marks of the desk are loaded with the picture, not before it.
+
+## Engine messages in other languages · v0.82.0 (ui/i18n.ts, ui/i18n/match.ts, books.ts, messages/*.ts, ui/command-line.ts, command-palette.ts, output/notes.ts, canvas/interact/controller.ts, styles/cmdline.css)
+
+**The engine keeps sending English.** Agents, scripts, logs and tests read it. The page translates what it shows. `messages/<group>.ts` lists the English texts under a key made from the text itself, so a new text moves no other row and a changed text drops its old translation. `messages/<lang>/<group>.ts` holds the translations. Without such a folder nothing of this is loaded; `fr-CA` and `es-MX` fall back to their parent.
+
+**Matching** (`Book`). Whole texts by a map. A text with inserted values is cut at its marks, and stands in the index under the rarest whole word it has, so a message is compared with a few candidates and no regular expression is made from a text. Measured with all lists on 3,292 messages caught from the engine tests: 17 microseconds each, 2,852 known (the rest are mostly tables of variables). Inserted values stay as they are.
+
+**What belongs to a person is not touched.** Texts on the page (`t`, the page translator) match a pattern only when it has two whole words and ten letters; short ones such as "Body {1}" and single option words count only where the engine alone speaks (command line, notices, the hint). Several sentences on the page need all of them known. Rows of names keep texts under four words, places that hold only names are in `SKIP`, and a choice that is its own value or a table cell takes short texts from the older tables only. Layer names and layer descriptions were translated in the layer manager before; they are not now.
+
+**Prompts.** `Book.prompt` reads 'message or [Options] <default>: typed' and translates the message alone. The button still sends the English word; its meaning stands beside it with up to five options and in its title always. `Copy History` copies the English.
+
+**When.** Interface texts, options and prompts load with the language before the app starts; refusals and reports follow when the page is idle, 1,000 rows at a time. With full-size stand-in tables the app stood after 850 to 960 ms, in French without them 750 to 1,050 ms.
+
+**What is translated.** All interface texts, the common refusals, the options and the prompts of the everyday commands, in 29 languages. The other prompts and the rare messages (`rest`) are English everywhere; the lists are ready for translators.
+
+**Room for meanings.** The meaning beside an option stands there only when the whole line fits the width of the command line, else in its title alone. Then the prompt gives up its fixed half of the line; without meanings it keeps it, so that the options stay in place in English.
+
+**Right to left.** The home screen turns round in Arabic. The drawing area and the command line keep left to right on purpose: coordinates and options are typed that way.
+
+`.pp-head` and `.pp-pick` name parts of both the Properties panel and the feature editor. The rules in `part.css` are bound to the element (`header`, `button`); without that they squeezed the head of the Properties panel, from 0.7.0 to 0.81.0.
+
+## An empty building is fitted once its layer shows · v0.82.0 (p16/stage.ts, ui/doc-store.ts)
+
+`show` waited a fixed 400 ms for the 3D view and showed the model layer after that. A building that loaded sooner was fitted while the layer was hidden; a hidden layer has no bounds, so the view took the fallback of 200 mm and counted as fitted. Fast computers met it, slow ones did not. `sync` now shows the layer before it measures, and `show` waits for `is-3d` itself, at most 4 s.
+
+The first list of documents can arrive after one was made here. Those that stand behind it in the list were opened later, so the newest of them comes to the front, as with every later list.
+
+## Settings follow the drawing in front · v0.82.0 (ui/sysvar-store.ts, ui/shell-part1.ts)
+
+The store of settings asked the engine for "the active drawing", which there is the last one anybody asked about, and learned only of settings changed by SETVAR. A layer made current by a command, or another tab, left the old value in the status bar and Properties. The store now names its drawing (`follow`), ignores settings of others, and loads again when the engine marks a change of the drawing with `settings` (`Document.announce` compares the header).
+
+## Models open in 3D · v0.82.0 (part/register.ts, part/api.ts)
+
+`autoEnter` asked for a closed solid or a feature, so a file of meshes or open sheet bodies (JT, SketchUp) opened on an empty flat view. It now also starts in 3D when the engine says that model space holds only bodies. A drawing with anything flat in it still opens flat.
+## Materials and pictures on faces · v0.82.0 (render/looks.ts, scene.ts, live.ts, capture.ts, panel.ts, direct/brush.ts, place.ts, layer.ts, panel.ts, styles/direct.css)
+
+One `brush` holds what the next click puts on a face; the Paint tool, the Outliner and the Faces section of the Render panel show the same one. The numbers of the picture belong to the face painted last, and they are there, only switched off, before a picture is chosen, so nothing moves.
+
+`layOut` gives the places of a picture in the same way as `lay` in `backend/app/render/looks.py`; change both. Faces with a look are drawn over the body as before with colours. In the 3D view a material is its colour, metal and roughness; the rest shows in renders. Pictures are loaded before a render starts, and stay in a cache by content.
+
+Choosing a file opens the app's file dialog; the engine reads the file, so agents use the same command (`paintface`).
+
+## Offer of a newer worker · v0.82.0 (ui/status.ts, ui/settings-dialog.ts, p13/study-panel.ts, p16/models-panel.ts, styles/status.css)
+
+The kernel badge keeps its text and width and gets a dot; a click asks before it downloads. The dot is always there and only hidden, so nothing moves. Preferences, Modeling has the same as a button. The mesher's offer is in the Simulation panel and the BIM worker's in the BIM models panel, where their install buttons are. While the kernel is replaced the badge no longer says that none is installed. The percentage in Preferences was a hundred times too small.
+## Your own size tables · v0.82.0 (ui/size-tables.ts, part/gauge-row.ts, p16/steel-panel.ts, p15/weld-panel.ts)
+
+One dialog for all kinds, opened from Steel, Weldment, the sheet metal features and Tools, Customize. The two views (kept sizes, check of a file) are built once and swapped. Rows that are refused or look odd come first. Panels follow `onOwnSizes`. The gauge row writes the thickness with its unit (`1.519 mm`), so it holds in an inch drawing.
+
+## Report or review · v0.82.0 (ui/report-issue.ts, p16/review-button.ts, .github/ISSUE_TEMPLATE/)
+
+`readSections` takes only what is safe by its kind: number fields, tick boxes, options that the program itself offers (`data-fixed`, set where a list is built from constants), result columns with numbers or checks. Text fields never come along, a first column of names becomes the row number, lines with a file name are dropped, and every name the project holds (`projectNames`) is cut out of what is left. A new list with names in it is therefore left out until somebody marks its options as fixed.
+
+The address leaves out `template`: GitHub does not say what happens when a template and a text come together, and the text has the headings of the template already. It stays under 7,000 characters, 2,000 in the Windows shell; rows go from the last table first. The desktop shell opens it with the shell plugin's `open`, which its capability already allows.
+
+## The app's own question for outside agents · v0.82.0 (ui/auto/agent-consent.ts, agent-grants.ts, agent-rows.ts, agent-dock.ts)
+
+The shared dock module knows three answers (`deny`, `once`, `always`) and must not be changed here. `AgentConsent` extends its `Consent` and is handed over through the module's `parts`, so the module draws no box of its own and its guide still explains the question. The adapter gives neither `consent` nor `storedChoice`. Should the module get a fourth answer: `ConsentChoice` needs `session`, `ConsentRequest` a sentence about who asks (`proof`) and a level with a folder, and `consent.ts` a fourth button.
+
+Decline has the focus when the box opens, and Allow once is the highlighted button, not a lasting one.
+## Several colours in one building element · v0.82.0 (p16/model-layer.ts)
+
+A row of the building may end in colour runs: a count of points and a colour, one after the other. The layer fills the vertex colours from them, so a window keeps its glass and frame in one mesh and one pick. A row without runs is filled with its one colour as before.
+
+## First values for every field, bars through the concrete, Team on Home · v0.81.0 (p16/fresh.ts, kit.ts, store.ts, register.ts, model-layer.ts, steel-panel.ts, site-forms.ts, u8/net.ts, ui/dock.ts, home.ts, live/panel.ts)
+
+**One sweep in place of field by field.** `register.ts` hands the body of every BIM panel to `fresh.ts`. When the document changes, `freshFields` puts every input, list and text area in them back to its first value: the browser's own `defaultValue`, `defaultChecked` and `defaultSelected`, which the controls of `kit.ts` set from the value they are built with. `starts` gives another first value (an empty number, HEA200), `gridTable.start` the first rows. `lasts` marks what belongs to the computer: the AI provider, the bSDD switch, the server address and name of the Team panel.
+
+**Why events are sent.** Fields hide others, and mirrors such as `tools.options` follow their handlers. So each field that changed gets its events, and `quietly` keeps every request made meanwhile from leaving: many handlers store in the project. A request that waits on a timer (sun) is dropped by its panel. Checked by changing every field in every area (465 stayed before; none now but the lasting ones) and by comparing with a freshly loaded window, also for two projects that both hold data.
+
+**Bars.** While the Bars tab is open the building is drawn at a quarter of its opacity and the bars once more, solid, in a mesh of their own that shares positions and colours. A click asks that mesh first, also 4 pixels to each side; when a field waits for a host, bars are left out. Rows of the bending schedule pick their set.
+
+**Team on Home.** A panel with `home: true` opens beside Home in the frame that collapsed panels already use, because the dock lies under Home. It closes when a document opens.
+
+**Tables.** `cardTable` builds the tables of Steel, Perform, Systems, Electrical and Rooms: cards in a narrow panel, columns in a wide one. The tick boxes under Show element types ran out of the panel because the text column could not shrink.
+
+## Steel panel in tabs, dragging of bars · v0.81.0 (p16/steel-panel.ts, steel-make.ts, structure-design.ts, bar-grips.ts, sheets-panel.ts, register.ts)
+
+**Tabs.** Members, Connections, Bars, Shop and site, Analysis. All sections are built once; a tab only sets a class, so nothing is made or removed (measured: no node changes with a processor four times slower). The last tab is remembered.
+
+**Reports.** What a button did now stands in a line of its own. It shared the box of the schedule, which was written again a moment later when the panel followed the change.
+
+**`BarGrips`** draws five grips over a picked bar set in the Steel area: middle, first and last row, both ends of the bars. It takes the press in the capture phase, so the camera does not turn. While dragging only outlines move, in steps of 5 mm; the engine cuts, checks the cover and shortens the move, and the view follows its answer. Links have no ends to pull.
+
+## Text of a sheet note · v0.81.0 (p16/sheet-desk.ts)
+
+The first click asks the engine for the nearest point, and letters typed meanwhile went to the command line and started commands. The field in the tool row now has the focus from the moment the tool is chosen and keeps it through clicks on the sheet (`mousedown` is prevented there). Enter places the note. When the engine refuses, the points and the text stay and the reason stands under the tool row; other tools show the reason there too.
+
+## Copying to other storeys · v0.81.0 (p16/copy-storeys.ts, model-panel.ts)
+
+A section of its own in place of one typed list of storey ids: what is picked or all of one storey, and a tick for each target. The answer names how many came to each storey and how many stood there already.
+
+## Nothing of one project in the next · v0.81.0 (p16/store.ts, kit.ts, stage.ts, model-layer.ts, tools.ts, draw.ts, and the panels of p16)
+
+`switchDoc` cleared four fields of the store; the building, sheets, review, site, concept, the chosen storey and sheet, tints and the erection step stayed until the new answers came, and what only a button writes stayed for good. It now clears all of them and calls `onSwitch` before the panels paint.
+
+`kit.ts` wraps `reportBox`, `readout`, `note` and `textField` for p16: each goes back to what it showed when it was built. A text field with its own change handler is left alone, because setting it would look like typing. Tables that only a button fills are emptied by hand where they are made. A panel that compares a revision has to compare the document with it: two projects can both be at revision 5, which kept the old weights in the Steel panel. Answers that come after a switch are dropped by the document's id.
+
+**Several picked.** `clicked` takes the click of the view: Shift or Ctrl adds and removes. `pick` is still the last one, so panels for one element need no change; `picked()` gives all ids, used by move, copy, delete and copying to storeys. `want` hands the next fitting click to a field (`idField`) instead of selecting.
+## Dragging a point of the cage · v0.81.0 (p10/form-layer.ts)
+
+Pressing within 7 px of a cage point and dragging moves it in the plane of the screen, and the rest of the selection with it; without a drag it stays a click. It comes before the arrows, which start at the same point. Only with the tools Select and Move and without Shift or Ctrl, which add to the selection.
+
+## What belongs to one document · v0.81.0 (view3d/viewport.ts, mount.ts, direct/panel.ts, photo.ts, live.ts, part/refgeo-ui.ts, p10/form-store.ts, p12/cam-store.ts, u8/asm.ts, gumball.ts, io/closing.ts, window-key.ts, ui/doc-store.ts)
+
+One viewport serves all documents, and handles start at 256 in each, so anything kept by handle lit up in the next one. `openPage` empties the view at a switch: photo, preview, poses, focus, clip box, selection, waiting picks. Section, construction plane and camera are kept per document (`page`) and come back. New per-document state of the viewport must be added to `openPage`.
+
+Loading loops that ended with `break` when the document had changed forgot that somebody had asked again in the meantime, so the new document was never loaded. They schedule once more now.
+
+**Closed documents.** All fetches go through the wrapper in `window-key.ts`; `whileOpen` stops the waiting ones of a document that is closing and answers later ones itself with 404, so the callers behave as before and the console stays quiet. If something else than the interface closes a document, requests sent before its event arrives still fail.
+
+## Commands that ask for objects take clicks in the 3D view · v0.81.0 (view3d/viewport.ts, mount.ts, curve-layer.ts, types.ts, direct/manager.ts, u8/gumball.ts)
+
+`View3dController.follow` reads what the running command of the active drawing expects, from both command events (a typed command fires only `formcad:cmdline-applied`, so points were lost before). While it asks for objects the view picks whole bodies whatever the filter says and sends them as `pick`; Shift or a second click takes one out. The bodies picked so far come back as `picked` in the command state and are the ones lit. While a command runs, clicks no longer select faces and Escape goes to the command. A command that starts puts the direct modelling tool away; choosing a tool cancels a waiting command. Dialogs that pick through `vp.onPick` keep the clicks.
+
+**Gumball.** `onRelease` cleared the drag before `dragOp` read it, so no drag was ever written. `dragOp` takes the drag now. A cancelled pointer puts the body back. A uniform scale that starts at the centre grows to the right and up; it used to jump to a tenth.
+
+## Keys while the command line has the focus · v0.81.0 (ui/native-menu.ts, ui/shell-part1.ts, app.ts)
+
+Every typed command leaves the focus in the command line, and the edit commands refused to run while any text field had it. `textFieldTakes(id)` decides now: an empty command line gives undo, redo, cut, copy and select all to the drawing, with text in it they stay with the text. Paste is the text of the system clipboard, unless objects were the last thing copied and the window has not lost the focus since. Delete works on the drawing when the line is empty, something is selected and no command runs, or it would end the command in progress; function keys always do.
+## Building panels in a narrow dock · v0.81.0 (styles/bim-fit.css, p16/kit.ts, site-forms.ts, site-view.ts, data-panel.ts, takeoff-panel.ts, takeoff-money.ts, takeoff-revision.ts, review-search.ts, review-panel.ts)
+
+**Nothing is cut off at the usual width.** `bim-fit.css` holds the rules for all building panels: notes, reports, names and first columns wrap. `kit.selectCtl` puts the label above the list when one of its entries is longer than `LONG` letters; `choice` does the same for names that come later. `emptyWord` gives an empty list or table one line that says what will stand there. An empty report shows no frame, but its place stays reserved, and a progress bar uses the place of the report after it.
+
+**Tables.** Under 460 pixels (a container query) schedules, recipes and changed quantities show each row as a small card with the headings in the cells; a wide dock shows the full table. The list of measured items leaves out unit cost, labour and waste there, which are fields of the picked item now, with a button to remove it.
+
+**Site labels.** Lots come first and are always named; the area stands above or below where there is room. A bearing shows only when its side is longer than the text. Stations of a road show at even steps that fit, and beside the line while its corners can be dragged. Points in colour 7 are dark on a light ground.
+
+## A set whose file is not here · v0.81.0 (p16/review-file.ts, review-view.ts, review-panel.ts, takeoff-sets.ts, styles/p16.css)
+
+In a shared project `addSet` sends a new PDF to the team server by itself; sets from before get "Send to the others". `AwayCard` stands on the empty sheet, names the file and offers an own copy or the one on the server, which it fetches by itself the first time. Markups stay visible behind it.
+
+The note under a sheet has its own ground now. It was grey on white wherever the sheet reached under it.
+
+## Markups by hand · v0.81.0 (p16/review-grab.ts, review-handles.ts, review-view.ts, review-panel.ts, styles/p16.css, styles/tokens.css)
+
+Every markup and measured item has a clear copy of its outline 16 screen pixels wide under all visible lines (`.rv-grabs`), so a click counts up to 8 pixels away and the visible line of another markup still wins. Words, stamps, highlights, pictures and text boxes catch the click anywhere inside.
+
+`Carry` moves a markup as a whole by dragging it, picked or not; a measured item only when it is picked, since moving it by accident could change a scale region. Shift and a click picks a callout or a hyperlink instead of following it. Shapes given by two corners have eight handles.
+
+Named colours have tokens of their own (`--mark-red` and so on). They used the state colours of the building views before, and the selection colour is orange, so Blue was orange. A highlight now takes its colour too, as it did in the saved PDF; Yellow is offered as long as no colour was chosen.
+
+## Redraw after an edit of a large building · v0.81.0 (view3d/viewport.ts, curve-layer.ts, p10/form-layer.ts, u8/gumball.ts, direct/layer.ts, p16/model-layer.ts, store.ts, stage.ts, io/api.ts, ui/panels/properties-panel.ts)
+
+**One frame for one edit.** `invalidate` draws the whole model, about 0.6 s for 10,000 elements without a graphics card. Curves, form, gumball, direct modelling, the sun and `setScene` asked for it after every edit, four frames before the new geometry. They now ask only when something of theirs changed or was visible. A layer that patches its own objects in place must do the same.
+
+**Only what changed.** `ModelLayer` keeps the building with a key and asks `bim/building/changes?have=<key>`. `patch` writes the changed elements into the buffers when their sizes stay the same and uploads those ranges only; `splice` puts new buffers together from the old ones when an element came, went or has another size. Colours are always uploaded whole, because the selection paints into the same array and an update range left behind would hide it. If the part is replaced while the answer is on its way, all of it is asked for again.
+
+**Only the part of the picture that changed.** `invalidateBox` takes the box of what moved, before and after, and `renderPart` draws the scene again inside that rectangle of the screen: a scissor, only the bodies whose box meets it (`BodyBatch.pick`), and for the building only its elements there (`ModelLayer.only`). The rest of the picture stays, which needs `preserveDrawingBuffer`; whole frames cost the same with it. `setPoses` and an edit that keeps the sizes of the buffers use it. The whole view is drawn when the camera moves, the sun or a photo is on, the rectangle covers over 60 percent or touches the view cube, or the bounds of the building change. Compared with a whole redraw the picture is the same, except where two faces lie in one plane: the software renderer rounds depth differently under a scissor, about a hundred pixels in such a spot.
+
+**View before panels.** `bim.lead` lets the view load and draw first; the summaries, trees and schedules follow. An earlier `schedule` now wins over a later one that already waits.
+
+**Not done: leaving out faces that point away.** It halves the time of a frame, but about one pixel in a hundred along edges changes by a few steps of 255, because hidden faces shine through there today.
+
+The properties panel read the whole header, 2.5 MB for such a building, for six lists of names. `api.tables` leaves the header out.
+
+## New texts in 29 languages · v0.81.0 (ui/i18n.ts, ui/i18n/keys.ts, keys-more.ts, tables/*.e.ts)
+
+`keys-more.ts` holds the English texts added since 0.69.0 and `keys.ts` spreads it at its end, so row numbers go on from 2467. Their translations are the fifth part of each language, `<lang>.e.ts`, found with `import.meta.glob`, so a later part needs no line in `LOADERS`. New texts go at the end of `keys-more.ts` and of every `e` file.
+
+Long help sentences of the building and site panels and all engine messages stay English for now. No native speaker has read the new rows.
+
+## Assemblies by dragging, links to neighbours, more drawing tools · v0.77.0 (u8/asm-tools.ts, context-links.ts, context.ts, asm.ts, asm-panels.ts, register.ts, draw/tools-detail.ts, palette.ts, runtime.ts, register.ts, p12/cam-panel.ts, tool-panel.ts, p15/mold-panel.ts, part/kinds.ts, fields.ts, styles/u8.css, ui/icons.ts, menu-spec.ts, tool-sets.ts, tool-icons.ts)
+
+**Dragging a mate.** `AsmTools` takes the press in the capture phase, so neither the camera nor the selection sees it. Letting go on another component asks the engine for the mates that fit and shows the result as poses only; the mate is written when Add mate is pressed. An answer that comes late is dropped by its number (`asking`).
+
+**Dragging an explode step** moves along the axis that looks closest to the pointer's way on the screen, unless one is chosen. The distance is rounded to two digits, and typing a number changes the last step.
+
+**Links to neighbours.** The faint bodies around an edited part cannot be picked by the view, so `ContextLinks` casts its own ray at them while one of its two buttons is on. The engine keeps the links; the list only shows them. A link can be frozen alone or all at once.
+
+**Interference** rows with the same two parts stand under one heading, and the list empties when another document comes to the front.
+## Pan and zoom by hand, and dropped files · v0.81.0 (canvas/hand.ts, input.ts, renderer.ts, mount.ts, view3d/nav.ts, ui/drop-files.ts, ui/home.ts, ui/menu-spec.ts, ui/shell-part1.ts, styles/canvas.css)
+
+`hand.ts` holds the mode for the drawing and the 3D view. The left button drags while it is on. Esc, Enter, a right click, any other key or a press outside the view ends it, and Esc or Enter then does nothing else, so a command waiting underneath goes on. The cursor comes from a class on the body; nothing is added to the page.
+
+`drop-files.ts` sends dropped files to the engine and opens them one after another through `docStore.openPath`, with its questions. Parts dropped with their assembly, and pictures or material files dropped with a model, are only kept beside it. The shell leaves drops to the page (`disable_drag_drop_handler`), so one path serves the desktop, the browser and the browser edition.
+
+## Direct modelling with the mouse · v0.76.0 (direct/, view3d/viewport.ts, shade.ts, kit.ts, rig.ts, mount.ts, u8/snap3d.ts, styles/direct.css, ui/menu-spec.ts, ui/shell-part1.ts, ui/tool-sets.ts, ui/dock-sets.ts, part/register.ts, part/kinds.ts)
+
+**One tool at a time.** `DirectTools` (manager.ts) owns the tool, the strip with hint, value and choices, the layer that draws, and the inference. A tool gets hover, press, drag, release, key, value and choice. The view knows only `vp.tool` with three hooks. Presses are taken on the host in the capture phase, so the camera controls never see them; a press the tool does not want goes on to the camera, and Alt with the left button always does. Keys that arrive while a button has the focus still reach the tool.
+
+**Preview.** Dragging moves a mesh made once at the press (`Lift` is a prism scaled by its matrix, `Ring` a cylinder face pushed along its normals, `RoundStrip` the arc along a straight edge), so a frame costs well under a millisecond before drawing. Where the result cuts into the body the mesh alone does not show it: `Trial` asks `/direct/preview` for the exact body, one request at a time and always the newest value, and puts it in place of the body. The drag draws in the same animation frame it is handled in (`vp.flush`).
+
+- A click without a move holds the face to the pointer until the next click. Typing after a finished pull undoes it and does it again with the new value, as long as the pointer has not moved.
+- The place of a rectangle or line is decided by the face under the pointer that also holds the first point, so a line may start on an edge.
+- The radius of a round face is fitted to the mesh's points. Its normals are off by a degree or more and gave a wrong radius.
+- `snap3d` keeps quiet while a tool is on; two sets of marks were drawn otherwise.
+
+**Shadows on the model.** `ShadeLight` is one directional light with a shadow map that is drawn again only when the sun, the bodies or the bounds change, not when the camera moves. The joined batch of many bodies is off while it shines, because it has its own shader.
+
+**Editing in place** uses `vp.setFocus`: bodies outside are drawn as in ghosted display and cannot be picked. **Walking** casts nine rays ahead and one down for each step against the same meshes that are drawn; the camera's opening angle is wider while walking and put back after.
+
+**Points are made neat before they are sent.** The view keeps coordinates as 32 bit numbers, so a corner at 150 could come back as 150.00001. A wall drawn from such a point and cut 150 deep kept a skin no thicker than a hair. `clean` drops the digits that cannot be right, and the first point on a face rounds from the origin and not from where the pointer touched the face.
+
+**Matching a photo** (direct/photo.ts): the photo is the scene's background and the camera is pinned to the one the engine worked out (`rig.pin`), with its own opening angle. Turning the view lets go of the photo. The camera controls stay away while pinned, or they would straighten the horizon.
+
+**In a building project** the bar of tools shows only in the Concept area. The shadow receives a faint sheet of paper under it in dark themes, because a shadow on black cannot be seen.
+
+**Fit from straight above** measured the box with the wrong side directions and cut the model off; it now takes them from the camera.
+
+**Menus.** Entries that named engine commands which did not exist now open what does the job: templates and samples open the start page and the demos, the save format sets the preference, the 3D mouse opens its settings. The entry for an update check is gone, because formCAD makes none.
+## Services, wiring, links, rooms, library and energy panels · v0.79.0 (p16/systems-draw.ts, systems-parts.ts, systems-panel.ts, electrical-panel.ts, links-part.ts, rooms-part.ts, library-part.ts, energy-parts.ts, store.ts, tools.ts, model-panel.ts, models-panel.ts, data-panel.ts, perform-panel.ts, register.ts, ui/dock-sets.ts)
+
+A part is a section with its own `paint`; the panel that holds it calls that on every change. Drawing tools for services work at a height above the floor (`z`), and their preview is a ribbon as wide as the run. The engine makes the joins (`meet`), so what the mouse draws and what an agent sends are joined the same way.
+
+`model-layer.ts` asks for a redraw only when a model's key, visibility or opacity changed, and no longer computes normals, which flat shading does not read. With 10,000 elements and no graphics card a frame takes 0.6 to 0.8 s, so each needless redraw is felt; the ones left after an edit come from the curve, form and gumball layers.
+
+Systems, electrical and perform are read only while their area is open; before, one visit made every later refresh of the project ask for them.
+
+## Drawing tools, types, picked element and the sheet desk · v0.79.0 (p16/draw.ts, tools.ts, infer.ts, types-panel.ts, element-panel.ts, sheet-desk.ts, views-more.ts, sheets-panel.ts, model-panel.ts, stage.ts, register.ts, ui/dock-sets.ts, styles/p16.css)
+
+`draw.ts` is a list of tools: how many clicks, a hint, an optional preview, an optional height, and what to send. A new tool is one entry; the bar shows the entries of the current area. The preview replaces the rubber line, so a door shows its width on the wall and a stair its outline before anything is made.
+
+The Picked element panel changes one element; the Types panel changes all of a type. Wall profiles and roof edges are small SVG pictures that are edited in place and sent when the pointer is released.
+
+The sheet is an image with an SVG layer over it in paper millimetres. The engine says where every note, mark and callout lies (`map`) and which model point is under the pointer (`snap`), so the page holds no geometry of its own. Moving the pointer draws the plain position at once and the snapped one when the answer comes.
+## The Site panel by mouse · v0.80.0 (p16/site-*.ts, p16/stage.ts, p16/register.ts, styles/site.css, styles/tokens.css, canvas/media.ts, styles/u8.css)
+
+- The panel had one long column of typed coordinates. It now has six tabs (Ground, Roads, Land, Water, Map, Sheets) of sections that fold; which are open is remembered. Everything with a place is drawn in the view, and the typed fields stay for exact numbers.
+- `SiteView` is one view layer for all lines, contours, marks, labels and corner handles, fed by `site/lines` and `site/contours.bin`. It asks again only when the site's `stamp` changes. Lines are pulled towards the eye in clip space, because lines that lie on the ground otherwise flicker into it.
+- Clicking snaps to corners, marks and parcel points first, then to the centreline of a road, then to the ground.
+- Above 600 survey points only as many are drawn as leave about 3,000 on screen, in steps of two and with a gap between going up and coming down, so that the number does not change back and forth.
+- Point clouds load by box: the coarsest boxes in view first, then finer ones until points stand 1.5 pixels apart or 3 million are shown.
+- Tables and lists patch their cells; only the small charts are drawn anew.
+- `view3d/mount.ts`: when two calls of `enter()` overlapped, the first one came back after its frame, saw a newer token and switched the view off that the second had just switched on. The view then stayed black. The one that finishes now switches it on again, and the older one leaves a running view alone.
+- `.u8-btn.is-primary` had no hover rule of its own, so its dark text stood on a dark ground while the pointer was over it.
+
+## File types of other programs in the open and import lists · v0.73.0 (ui/file-dialogs.ts)
+
+Open and Import list SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and Open now also lists STEP, IGES, 3MF, glTF and PLY, which the engine opened already but the list hid. Export gains Parasolid text (`.x_t`). These types skip the import options window: they state their own units, so there is nothing to ask, and the report shows in the notes as for DWG.
+## Draw order and text entries of the menu · v0.74.0 (ui/menu-spec.ts, draw/register.ts)
+
+The Draw Order entries now send plain commands instead of one command with an option. A command with an option runs at once and cannot ask for objects, so with nothing selected it did nothing. Modify, Object has a Text group: scale, justify, number. TOLERANCE is another name for the tolerance frame.
+
+## Sheet sets, standards and PDF lines · v0.74.0 (sheetset/, canvas/underlay-lines.ts, canvas/interact/snaps.ts, styles/sheetset.css, ui/icons.ts, ui/menu-spec.ts)
+
+Two dock panels, both patched in place with a list of fixed height, so nothing below them moves. The sheet set panel keeps only the answer of the last action; the engine holds the set, and each button sends one action. It follows the drawing in front: a drawing that belongs to a set brings that set up. Sheets are dragged, or moved with Up and Down for the keyboard.
+
+The standards panel reads by GET when a drawing comes to the front, because a command would end the one that is running there. Fixes go through the command, so Undo takes them back.
+
+The commands SHEETSET, STANDARDS, PDFIMPORT, PDFATTACH and IMAGEATTACH typed in the window open the panel, the dialog or the file dialog. Attaching asks for the file and then hands it to the command, which goes on asking for page and point as before.
+
+Snapping to a PDF: `linesNear` fetches the lines of a page once (kept for 12 pages) into a tree and gives the snap search small stand-in items around the cursor, each its own item, so crossings between two of them count. The first look at a page starts the fetch and finds nothing yet.
+## People in the drawing · v0.75.0 (live/store.ts, overlay.ts, send.ts, panel.ts, register.ts, styles/live.css, styles/tokens.css, io/events.ts, ui/icons.ts, ui/dock-sets.ts, part/register.ts, p16/register.ts)
+
+The Team panel is for every document now and replaces the BIM one. Pointers, selections and names sit on one layer above the drawing and the 3D view and move by transform only, so nobody else's pointer makes the canvas draw. Nodes are made once for each person and hidden, not removed. The strip with the state and the faces is out of the flow, so people coming and going move nothing.
+
+Nothing is sent and no frame is asked for while nobody else is there (`live.company`). With company the page sends its pointer, view and what it edits at most 15 times a second and only when something changed; the engine adds the selection and the running command. Following a view sets the canvas or the 3D camera from the other person's; the first own click or wheel turn ends it.
+
+## The browser edition starts without a network · v0.75.0 (web/host.ts, engine-worker.ts, sw.js, vite.web.config.ts)
+
+The build writes `sw.js` with the list of every file and its hash; the list's hash is the cache's name. The service worker is registered after the engine is ready, so the first start does not compete with it. A new version copies unchanged files from the old cache, checks what it loads against the hash, and waits; the page offers it, saves, and reloads only when the user says so. Old caches go when the new one takes over.
+
+A Web Lock makes sure one tab owns the storage: IndexedDB would keep whichever tab wrote last. A second tab says so and starts by itself when the first closes. After a start the drawings autosaved in the last visit are opened again without a question, because closing a tab is not a decision to lose them.
+## Factors, shop data, steel stairs and more bars in the steel panel · v0.78.0 (p16/steel-make.ts, steel-panel.ts, styles/p16.css, styles/u8.css)
+
+The new controls live in `steel-make.ts`; `steel-panel.ts` only places them. The factor fields are written out in the interface with the recommended values, so they are there before the engine answers and nothing moves. Fields that do not belong to the chosen kind are hidden, not removed. What a check leaves out is said under the results, never only in the manual.
+
+A primary button took the hover background of a plain button and kept its own dark text, so its name could not be read while the pointer was on it, which is always the case right after a click. It has the hover colour of the primary tokens now.
+
+## A plan set from PDF to bid with the mouse · v0.78.0 (p16/review-zoom.ts, review-over.ts, review-handles.ts, review-tools.ts, review-search.ts, takeoff-sets.ts, takeoff-money.ts, takeoff-revision.ts, takeoff-panel.ts, review-panel.ts, review-view.ts, store.ts, kit.ts, styles/p16.css, styles/tokens.css, p14b/kit.ts)
+
+The sheet had one size, so a pixel was 0.3 mm of paper and accuracy ended there. `PageZoom` moves and scales the frame; the picture is asked for again at 160, 220 or 300 dpi once the zoom rests and is swapped after it is decoded. `--rv-px` holds the width of a screen pixel in sheet millimetres, so handles, snap marks and lit places keep their size on screen.
+
+Clicks of the measuring tools snap to ends, crossings and lines of the drawing. The engine finds the point, because the lines live there. A click is drawn at once and moved when the answer comes; `finish` waits for the last answer. The draft and the snap mark take no pointer events: they are redrawn between the two halves of a double-click, and a double-click whose target has gone never arrives.
+
+With no tool on, a click selects a markup or a measurement and gives it handles; a small dot in the middle of an edge makes a new corner, a double-click removes one. Callouts and hyperlinks still open on a click, so they are selected from the Markup list.
+
+Finds of a symbol, search hits, changed places and the two-point picker are drawn from fields of the store (`rfinds`, `rlit`, `rpair`), never sent as markups. Colours of items follow the order of their names over eight tokens, so the legend, the list and the sheet agree.
+
+Driven in Chromium: add a PDF set, number it, measure an area, a length and a counted symbol, cut a hole, draw a scale region, check the scale, price, bid, add the new issue, compare, carry over, search. The snapped area and length were exact (99.28 m2 and 16.85 m).
+
+## The refused tab waits its turn · v0.70.0 (io/window-key.ts, ui/file-dialogs.ts, ui/output/dwg-prefs.ts)
+
+The page keeps the engine's handover secret in `localStorage` and sends it when it claims the window key; the reasoning is in the engine's log. A claim answered with a wait above 0 is repeated after it, at most three times, before the page's other requests go out, so opening a new tab right after closing the old one just starts a little later. A wait of 0 means another tab is open: the page says so and asks again every 1.5 seconds while visible, then reloads, since everything it asked for before was refused.
+
+The DWG file type no longer says it needs a converter, and the preference is worded as an extra: reading and writing are built in. The name still changes to the 2000 format when a LibreDWG converter is switched on, because saving then goes through it.
+## Panels that fit the workspace, and an empty building · v0.72.0 (ui/dock.ts, ui/dock-sets.ts, ui/shell-part2.ts, styles/dock.css, p16/stage.ts, p16/register.ts, p16/store.ts, p16/model-layer.ts, styles/p16.css, view3d/mount.ts, view3d/rig.ts, view3d/cube.ts, p13/register.ts, p14b/register.ts, draw/register.ts, backend/app/bim/store.py, backend/app/routers/bim.py)
+
+Side dock. All 62 panels stood in one column in every workspace, features first. `dock-sets.ts` names the panels of each workspace, and of each area in BIM, in their order; the rest are one click away under More Panels at the foot of the column, by group, with a tick. Asking for a panel from a menu shows it as before and it stays in that workspace. Order, folding, height and which panels show are kept per workspace in `formCAD.dockSpaces`. The old keys are still read: whoever moved a panel by hand before keeps that order, with every panel, in every workspace until they move something there or use Reset Panels. A change of workspace moves and hides the existing nodes in the same task as the attribute change, so there is no frame in between; nothing is rebuilt. Each panel has a command, `dock-panel-<id>`, which takes `show: true` or `false`.
+
+BIM, electronics, manufacture, simulate and form each revealed their own panels on arrival, which unfolded what had been folded, opened a dock that was hidden and scrolled to the last one; that is why a new project showed Team. Removed, as was the reveal of Drawing Views on the first layout. Manufacture and Simulation studies start 360 px high and scroll inside, so that the panel after them is in view too.
+
+Empty building. A new project opens on Model, an opened IFC file on Coordinate. The drawing tools of Model stood in the same row as the area tabs, 2,011 pixels wide in a 1,152 pixel view, so none of them could be seen; they have a row of their own and stand in the tool row as commands `p16-draw-wall` and so on. The empty view was half a metre wide, so a first wall came out 118 mm long; an empty site now counts as 12 by 10 m. Every edit in a building moved the camera back to that half metre because a scene without solid bodies was always refitted; the view is now kept. The clip range follows what the view shows, or a wide view of a small scene cut the grid down to a strip. The view cube moves below the bars.
+
+`padding-bottom: 1px` on `.bim-root`: when the bars cover their own layer exactly, Chromium without a graphics card leaves a black strip as high as the bars at the foot of the canvas.
+
+## Names, focus and keyboard · v0.72.0 (ui/dropdown.ts, styles/focus.css, ui/command-palette.ts, ui/param/status-chip.ts, ui/panels/layer-manager.ts, ui/panels/prop-rows.ts, ui/auto/automation-prefs.ts, ui/auto/appload-dialog.ts)
+
+A sweep through Home, 12 workspaces, two feature panels and 27 dialogs looked for controls without a name, without a visible focus and without a way to reach them by keyboard. The styled dropdown was the main offender: it took only the select's own `aria-label`, so 15 panels had nameless ones. It now takes the text that stands before it. The native select behind it was still a tab stop, one invisible pixel wide; it is out of the tab order and hands focus on.
+
+`focus.css` comes last because several inputs set their border with a higher specificity than the shared focus rule. A box shadow does not show on a canvas, hence the outline there.
+
+Still by arrows only, on purpose: rows of a list whose search box keeps the focus (command search) and buttons inside a toolbar.
+
+Load Application threw when a command was still running, because the engine then answers without the two lists.
+
+## Guided first sessions · v0.72.0 (ui/guide/sessions.ts, ui/guide/guide.ts, ui/home.ts, ui/icons.ts, ui/output/register.ts, styles/guide.css, part/sketch-entry.ts, part/feature-editor.ts)
+
+Two sessions, a small plan and a bracket, start from Home or Help and make an ordinary document. `sessions.ts` is data: each step says what to do, which tool to point at and a test on the document itself (entities, features and their state, finished exports). The card reads the document again after every change to it and moves on by itself; a step that was done stays done, so an undo does not send anyone back. Any way of doing the step counts: a circle instead of a rectangle, an extruded cut instead of the hole builder.
+
+The card is not modal, folds to its title, can be left at any time and says so when another document is in front. Its height is fixed so that no step moves it. The session survives a reload in `sessionStorage`. An export is taken from the job feed, because the engine keeps no list per document.
+
+The plan session sets DIMSCALE 50 and TEXTSIZE 150 on its own document, or text in a 6 m plan could not be read, and places the view so that the card covers nothing that has to be clicked.
+
+Found on the way: Start Sketch opened its plane list at the bottom left corner of the window, it opens under the button now; Fillet, Chamfer and the like ignored what was selected and now take it; Export proposes STEP for parts and assemblies instead of DXF.
+
+## Views that keep up with large models · v0.72.0 (canvas/gl.ts, canvas/painter.ts, canvas/renderer.ts, view3d/body-batch.ts, view3d/viewport.ts, view3d/kit.ts)
+
+Drawing: a still frame of the entities, 30 % larger than the view on each side, is kept in a texture. While only the centre of the view or the rubber band changes, that picture is copied and the moving layers are drawn over it. The stamp that decides whether it still holds is the scale, the size, the theme, the display revision and the store's build count. It is made on the second frame with the same stamp, so a zoom or an edit costs nothing extra. Used from 2,000 objects and not while pictures are shown. A pan by a fraction of a pixel is rounded and drawn exactly 140 ms after the last move.
+
+3D: from 24 bodies on, bodies of one colour that lie near each other are joined into chunks of up to 64, one draw for faces and one for edges. Picking and highlights still use the single bodies, which leave the scene graph. A body with its own pose, paint or stand-in is left out of its chunk, so dragging one body rebuilds one chunk. Ghosted, x-ray and technical still draw body by body because their look depends on the order.
+
+While the camera moves and frames take longer than 40 ms twice, bodies smaller than 120 px are drawn from a thinned mesh (vertices snapped to five cells across the body) with 1 px edges, and at half resolution if that is still slow. Full quality returns 180 ms after the last move. At rest the joined view is the same pixels as before.
+
+Moving the mouse over the 3D view redrew the whole scene each time. It now redraws only the overlay unless the highlight changed. Bodies whose data did not change keep their view across a refresh.
+
+## Named tools and a workspace that follows the document · v0.72.0 (ui/tool-bar.ts, ui/tool-sets.ts, ui/tool-icons.ts, ui/workspace-follow.ts, ui/menu-spec.ts, ui/shell-part1.ts, ui/titlebar-tools.ts, ui/prefs.ts, view3d/mount.ts, styles/toolbar.css, styles/status.css, p14b/register.ts, p16/register.ts)
+
+Tools: a row above the drawing, one set per workspace plus one for an open sketch. `tool-sets.ts` holds only which menu a group comes from and which of its commands stand in front; membership and labels come from the menus and the command registry, and a command that is not in the named menu is dropped. In Drafting and in a sketch the rail's own label wins, because the menu calls the plain circle "Center, Radius" under its Circle submenu. The group name under the tools opens every command of the group.
+
+Fitting: all buttons are measured once per language and height, then the fullest group gives up its last tool until the row fits; two tools per group always stay and below that the row scrolls. Nothing is rebuilt on a resize or a workspace change, sets are only shown and hidden. Tools use `aria-disabled` so their title still explains them.
+
+Default: named for new users, icons for people who already have stored window settings. The first start decides (`lookFor`: any `formCAD.` key in storage means an existing user) and `pinToolLook` writes it down, or a second start would take a new user for an old one. The compact look is the rail and the 3D icon bars, unchanged.
+
+Workspace: `WorkspaceFollow` maps the document's kind to a workspace when another document, or a layout tab, becomes active. A workspace chosen by hand is remembered for that document in `sessionStorage`, so a reload keeps it. The lock beside the name now has a meaning: locked, nothing follows. The BIM and Electronics studios switched the select themselves and ignored the lock; those blocks are gone.
+
+3D view: whether it is showing is now kept per document. It used to stay on when another tab was a plain drawing, where LINE then drew nothing anyone could see. An empty part or assembly opens in it. Its note for an empty document sat under the canvas and had never been visible.
+
+Status bar: the reserved widths added up to 1660 px, so at 1440 the kernel button and the jobs button were cut off. Widths now step down at 2000, 1840, 1700 and 1440.
+
+## Mouse presets, wheel settings, 3D mouse, keyboard in the 3D view · v0.72.0 (view3d/nav.ts, view3d/puck.ts, view3d/nav-prefs.ts, view3d/rig.ts, view3d/viewport.ts, canvas/input.ts, ui/pref-extras.ts, ui/settings-dialog.ts, ui/prefs.ts, ui/menu-spec.ts)
+
+Presets: `nav.ts` holds six tables of button and key to orbit, pan or zoom, named by what they do. The first one is the old behaviour. OrbitControls swaps orbit and pan on its own when Shift or Ctrl is held, so the rig sets the opposite action before it sees the press (`bindButtons`, capture). A button with no entry does nothing on a drag; clicks still select.
+
+Wheel: the direction is the sign of `zoomSpeed`, set per wheel event and put back to plus on a press so that drag zoom never reverses. The two wheel settings also drive the 2D canvas.
+
+3D mouse: `puck.ts` decodes the reports (1 move, 2 turn, or both in a 12-byte report 1, 3 buttons), scales them to -1..1 at 350 counts and moves the camera on a frame loop that stops when the cap is at rest. Nothing is asked of the device interface until Connect is pressed; after that it reconnects at start. The filter is the HID usage for multi-axis controllers, not a maker. Where only the Gamepad interface exists, that is polled. No hardware was here: only made-up reports were run.
+
+`pref-extras.ts` exists so Preferences can show rows made by the 3D view without importing it, which would change the order in which the shell parts mount.
+
+`home()` started two camera moves and the second cancelled the first, so Home view never turned back to the home direction. It is one move now. The 3D canvas is in the tab order; Tab only cycles snaps while one is under the cursor, or focus could never leave.
+
 ## Home's side panel edge takes the keyboard · v0.69.0 (ui/home.ts)
 
 The edge could only be dragged. It now has a place in the tab order: Left and Right move it 8 px (32 with Shift), Home and End go to its limits, 180 and 420 px, and Enter or a double-click puts back 232.

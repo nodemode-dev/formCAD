@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## "Open with" for the files of other programs · v0.82.0 (tauri.conf.json, tauri.windows.conf.json, windows/hooks.nsh, linux/, src/open_with.rs, src/main.rs, android/app/src/main/AndroidManifest.xml)
+
+Only `.fcad` belongs to FormCAD. Everything else is offered and never taken.
+
+- **macOS:** `rank: Alternate` for other types, `Owner` and an exported type for `.fcad`.
+- **Windows:** the bundler's `fileAssociations` makes the app the default of every type listed (its `APP_ASSOCIATE` writes the default value of the extension). `tauri.windows.conf.json` therefore replaces the list with `.fcad`, and `windows/hooks.nsh` adds the others under `OpenWithProgids` and `Applications\...\SupportedTypes`. It also gives `.dxf`, `.ifc` and `.ifczip` back, which older versions took, from the backup the bundler wrote. The MSI has no such hook: it registers `.fcad` only.
+- **Linux deb and rpm:** `linux/formcad.desktop` replaces the bundler's entry, because that one ends without `%F`. `linux/formcad-mime.xml` tells the system the types it does not know. A desktop entry cannot say "not by default": when no other program knows a type and the person has chosen none, the desktop may take FormCAD.
+- **AppImage:** `desktop_entry.rs` is shared with the family and names no types. `open_with.rs` writes a second entry with `NoDisplay=true` beside it and removes it when the first one is turned off.
+- **Android:** a second filter goes by the end of the file name (`pathSuffix`, Android 12 and later) for apps that show it in the address; files without it already matched as `application/octet-stream`.
+
+Checked: the shell compiles, a deb was bundled round a stand-in program and its entry validated, `open_with.rs` was run and `gio` found the types, the installer hooks compile with makensis. Not run on macOS, Windows or Android.
+
 ## The window gives up on a silent engine and says why · v0.69.0 (src/engine_start.rs, src/main.rs)
 
 The shell waited for ever for the engine's address, so an engine held by antivirus or stuck in its start left only the splash. FormWav's pattern: 90 seconds for the address, 10 more for the window key and the session token (stdout and stderr are separate pipes, so the address can arrive first), and one second after the engine ends for its last output. Every failure ends in one dialog with the cause, the engine's last 12 lines (never a key or a token line), or the lines its log got since this start, and the log's path. The dialog runs off the main thread and the splash is hidden first. `data_folder()` now answers on all three platforms, since the log's path needs it; Windows skips `canonicalize`, which would print a `\\?\` path. A main window that cannot be built also ends in the dialog; it used to leave the app running with no window.

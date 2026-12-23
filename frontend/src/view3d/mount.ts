@@ -5,7 +5,7 @@ import { api } from '../io/api';
 import { events } from '../io/events';
 import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
-import { delayedIndicator, el, q, setClass, setDisabled, setTitle, store, stored } from '../ui/dom';
+import { delayedIndicator, el, q, setClass, setDisabled, setText, setTitle, store, stored } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { layoutState } from '../ui/layout-state';
@@ -17,7 +17,7 @@ import { parseScene } from './scene-format';
 import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapPoint } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { NamedViews3dDialog } from './views-dialog';
-import { Viewport3D } from './viewport';
+import { Viewport3D, type ViewPage } from './viewport';
 
 const PREF_KEY = 'formCAD.view3d';
 const enc = encodeURIComponent;
@@ -99,15 +99,20 @@ export class View3dController {
   private timer = 0;
   private token = 0;
   private expectPoint = false;
+  private asking = false;
+  private readonly pages = new Map<string, ViewPage>();
+  private readonly waits = new Map<string, { active: boolean; expect: string; picked: number[] }>();
   private firstFit = true;
+  private arrived = false;
+  private readonly shown = new Map<string, boolean>();
 
   constructor(private readonly root: HTMLElement, stage: HTMLElement, status: HTMLElement) {
     this.stage = stage;
     this.host = el<HTMLElement>(
       '<div class="cv-view3d" aria-label="3D view" aria-hidden="true">' +
       '<div class="v3-bar" role="toolbar" aria-label="3D view tools">' +
-      `<button class="v3-btn" type="button" data-cmd="v3-extents">${icon('fitView', 16)}</button>` +
-      `<button class="v3-btn" type="button" data-cmd="v3-proj-toggle">${icon('perspective', 16)}</button>` +
+      `<button class="v3-btn" type="button" data-cmd="v3-extents">${icon('fitView', 16)}<span class="v3-name">${t('Fit')}</span></button>` +
+      `<button class="v3-btn" type="button" data-cmd="v3-proj-toggle">${icon('perspective', 16)}<span class="v3-name">${t('Perspective')}</span></button>` +
       '<span class="v3-sep"></span>' +
       LEVEL_IDS.map(([id, label]) => `<button class="v3-seg" type="button" data-cmd="v3-level-${id}" aria-pressed="false">${t(label)}</button>`).join('') +
       '</div><div class="v3-note"></div></div>');
@@ -161,6 +166,7 @@ export class View3dController {
         onCursor: (p) => document.dispatchEvent(new CustomEvent('formcad:cursor', { detail: p ? { x: p[0], y: p[1], z: p[2] } : null })),
         onHint: (text) => hint(text),
         onPoint: (p, snap) => this.sendPoint(p, snap?.kind ?? null),
+        onObject: (handle, p, drop) => this.sendObject(handle, p, drop),
       });
       vp.mode = this.prefs.mode;
       vp.level = this.prefs.level;
@@ -202,20 +208,33 @@ export class View3dController {
     let last = docStore.activeId;
     docStore.onChange(() => {
       if (docStore.activeId === last) { this.sync(); return; }
+      if (last && this.vp && this.on) this.pages.set(last, this.vp.page);
       last = docStore.activeId;
+      this.hold = '';
+      const page = (last && this.pages.get(last)) || null;
+      this.vp?.openPage(page);
       this.cache.clear();
       this.cacheDoc = '';
       this.cacheRev = 0;
+      this.follow();
       if (!last) { void this.leave(); this.sync(); return; }
-      if (this.on) { this.firstFit = true; this.schedule(); }
+      const doc = docStore.current();
+      const blank = !!doc && (doc.kind === 'part' || doc.kind === 'assembly') && !doc.entities && (doc.tab ?? 'model') === 'model';
+      const want = this.shown.get(last) ?? (doc?.kind === 'drawing' ? false : blank || this.on);
+      if (this.on && !want) void this.leave(false);
+      else if (this.on) { this.firstFit = !page; this.arrived = true; this.schedule(); }
+      else { this.token++; if (want) void this.enter(); }
       this.sync();
     });
     layoutState.onChange(() => { if (this.on && layoutState.inLayout) void this.leave(); });
     onThemeChange(() => this.vp?.refreshTheme());
-    document.addEventListener('formcad:command-state', (e) => {
-      const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
-      if (d.doc === docStore.activeId) this.expectPoint = !!d.state.active && (d.state.expect === 'point' || d.state.expect === 'distance' || d.state.expect === 'angle');
-    });
+    for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) {
+      document.addEventListener(name, (e) => {
+        const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
+        this.waits.set(d.doc, { active: d.state.active, expect: d.state.active ? d.state.expect ?? 'none' : 'none', picked: d.state.picked ?? [] });
+        if (d.doc === docStore.activeId) this.follow();
+      });
+    }
     document.addEventListener('formcad:set-selection', (e) => {
       const d = (e as CustomEvent<{ handles?: Array<string | number>; commit?: boolean }>).detail;
       if (this.on && this.vp && d.commit === false) this.vp.setBodySelection((d.handles ?? []).map(Number));
@@ -227,6 +246,7 @@ export class View3dController {
       for (const b of Array.from(this.root.querySelectorAll<HTMLElement>(`[data-cmd="${cmd}"]`))) setTitle(b, t(text));
     };
     label('v3-toggle', 'Switch between the drawing and the 3D view');
+    setText(this.bar.querySelector('[data-cmd="v3-extents"] .v3-name'), t('Fit'));
     label('v3-extents', 'Zoom to the whole model');
     label('v3-proj-toggle', 'Perspective or parallel projection');
     label('v3-grid', 'Grid on the construction plane');
@@ -257,16 +277,17 @@ export class View3dController {
         b.dataset.shown = want;
         b.firstElementChild?.replaceWith(el(icon(want, b.closest('.v3-bar') ? 16 : 14)));
       }
+      setText(b.querySelector('.v3-name'), t(want === 'parallel' ? 'Parallel' : 'Perspective'));
     }
     const mode = vp ? vp.mode : this.prefs.mode;
     if (this.modeSel.value !== mode) this.modeSel.value = mode;
     setDisabled(this.modeSel, !ok);
     setClass(this.stage, 'is-3d', this.on);
     this.host.setAttribute('aria-hidden', String(!this.on));
-    setClass(this.host, 'is-empty', this.on && !!vp && !vp.hasBodies);
+    setClass(this.host, 'is-empty', this.on && !!vp && !vp.hasBodies && !(docStore.current()?.kind === 'part' && docStore.current()?.entities));
     setClass(this.host, 'is-pending', !!vp && vp.pending !== '');
     const note = q(this.host, '.v3-note');
-    const text = this.failed ? t('The 3D view needs WebGL, which this device does not offer.') : t('This drawing has no 3D bodies yet. Open a STEP file to see one here.');
+    const text = this.failed ? t('The 3D view needs WebGL, which this device does not offer.') : docStore.current()?.kind === 'part' ? t('This part is empty. Choose Start Sketch to begin, or open a STEP file.') : t('This drawing has no 3D bodies yet. Open a STEP file to see one here.');
     if (note.textContent !== text) note.textContent = text;
   }
 
@@ -300,19 +321,23 @@ export class View3dController {
     vp.setActive(true);
     vp.renderNow(true);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    if (mine !== this.token) { vp.setActive(false); return; }
+    if (mine !== this.token) { if (!this.on) vp.setActive(false); return; }
+    vp.setActive(true);
     this.on = true;
+    this.shown.set(docStore.activeId, true);
     this.sync();
     vp.renderNow(true);
     vp.canvas.focus({ preventScroll: true });
-    void this.pullSelection();
+    this.follow();
+    if (!this.asking) void this.pullSelection();
     vp.warm();
   }
 
-  async leave(): Promise<void> {
+  async leave(keep = true): Promise<void> {
     if (!this.on) return;
     this.token++;
     this.on = false;
+    if (keep && docStore.activeId) this.shown.set(docStore.activeId, false);
     this.sync();
     this.vp?.setActive(false);
     document.dispatchEvent(new CustomEvent('formcad:cursor', { detail: null }));
@@ -376,8 +401,10 @@ export class View3dController {
         }
         const bodies = [...this.cache.values()];
         const model: SceneModel = { rev: this.cacheRev, bodies, snaps: [...bodies.flatMap((b) => b.snaps), ...snapSources.flatMap((f) => f(id))] };
-        const keep = !this.firstFit && vp.hasBodies;
+        const keep = !this.firstFit && (this.arrived || vp.hasBodies || !bodies.length || vp.tool !== null);
         vp.setScene(model, keep);
+        if (this.arrived && this.on) this.follow(true);
+        this.arrived = false;
         this.firstFit = false;
         this.sync();
       } while (this.again);
@@ -385,6 +412,7 @@ export class View3dController {
       this.busy = false;
     }
     void first;
+    if (docStore.activeId !== id && this.on) this.schedule();
   }
 
   private async pullSelection(): Promise<void> {
@@ -392,7 +420,7 @@ export class View3dController {
     if (!id || !this.vp) return;
     try {
       const s = await api.getSelection(id);
-      if (this.on) this.vp.setBodySelection(s.handles.map(Number));
+      if (this.on && id === docStore.activeId) this.vp.setBodySelection(s.handles.map(Number));
     } catch {
       return;
     }
@@ -405,6 +433,29 @@ export class View3dController {
     void call('PUT', `/api/docs/${enc(id)}/selection`, { handles: s.bodies, mode: 'set', faces: s.faces, edges: s.edges, owners })
       .then(() => document.dispatchEvent(new CustomEvent('formcad:selection', { detail: { doc: id, handles: s.bodies } })))
       .catch((e: unknown) => toast(e instanceof Error ? e.message : 'The selection was not sent', 'error'));
+  }
+
+  private follow(fresh = false): void {
+    const wait = docStore.activeId ? this.waits.get(docStore.activeId) : undefined;
+    const expect = wait?.expect ?? 'none';
+    this.expectPoint = expect === 'point' || expect === 'distance' || expect === 'angle';
+    const asks = expect === 'selection' || expect === 'entity';
+    if (this.vp) this.vp.commandRuns = !!wait?.active;
+    this.vp?.askObject(asks);
+    if (asks && this.on) this.vp?.setBodySelection(wait?.picked ?? []);
+    else if ((this.asking || fresh) && !asks && this.on) void this.pullSelection();
+    this.asking = asks;
+  }
+
+  private sendObject(handle: number, p: [number, number, number], drop: boolean): void {
+    const id = docStore.activeId;
+    const wait = id ? this.waits.get(id) : undefined;
+    if (!id || !wait) return;
+    const known = wait.expect === 'selection' && (drop || wait.picked.includes(handle));
+    const body = known ? { selection: { handles: [handle], mode: 'remove' as const } } : { pick: { point: [p[0], p[1]] as [number, number], handle } };
+    void api.sendCanvasInput(id, body)
+      .then((state) => document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state } })))
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : t('The engine did not answer'), 'error'));
   }
 
   private sendPoint(p: [number, number, number], snap: string | null): void {

@@ -1,5 +1,7 @@
 import os
 
+from app.core import guard
+
 
 class OutputRefused(Exception):
     pass
@@ -19,7 +21,7 @@ def _class_of(head: bytes) -> str:
     return "text"
 
 
-EXPECT = {".fcad": ("zip",), ".dwg": ("dwg",), ".pdf": ("pdf",), ".png": ("png",), ".dwt": ("text", "dwg", "zip"), ".dxf": ("text", "binary"), ".stl": ("text", "binary"), ".3dm": ("text", "binary"), ".3mf": ("zip",), ".zip": ("zip",), ".glb": ("binary",), ".gltf": ("text", "binary"), ".ply": ("text", "binary"), ".mp4": ("binary",), ".webm": ("text", "binary"), ".ifc": ("text",), ".ifczip": ("zip",), ".bcf": ("zip",), ".bcfzip": ("zip",), ".ids": ("text",), ".xlsx": ("zip",), ".csv": ("text",)}
+EXPECT = {".fcad": ("zip",), ".dwg": ("dwg",), ".pdf": ("pdf",), ".png": ("png",), ".dwt": ("text", "dwg", "zip"), ".dxf": ("text", "binary"), ".stl": ("text", "binary"), ".3dm": ("text", "binary"), ".3mf": ("zip",), ".zip": ("zip",), ".glb": ("binary",), ".gltf": ("text", "binary"), ".ply": ("text", "binary"), ".mp4": ("binary",), ".webm": ("text", "binary"), ".ifc": ("text",), ".ifczip": ("zip",), ".bcf": ("zip",), ".bcfzip": ("zip",), ".ids": ("text",), ".xlsx": ("zip",), ".csv": ("text",), ".tif": ("binary",), ".tiff": ("binary",), ".shp": ("binary",)}
 
 
 def checked(path: str, allowed: tuple, default: str = "") -> str:
@@ -50,4 +52,15 @@ def checked(path: str, allowed: tuple, default: str = "") -> str:
             want = EXPECT.get(ext, ("text",))
             if _class_of(head) not in want:
                 raise OutputRefused("%s already exists and is a different kind of file; it is not replaced." % os.path.basename(full))
+    allow(full)
     return full
+
+
+def allow(full: str) -> None:
+    if guard.WRITES.get() is None:
+        return
+    from app.automation import filewrites
+
+    why = filewrites.refusal(full)
+    if why:
+        raise OutputRefused(why)

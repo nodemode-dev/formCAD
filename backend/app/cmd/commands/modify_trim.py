@@ -62,12 +62,15 @@ def add_after(ctx, new, after_handle, owner) -> int:
 
 def snap_rows(ctx, handles):
     rows = []
+    place: dict = {}
     for h in handles:
         e = ctx.d.get(h)
         if e is None:
             continue
         lst = ctx.d.spaces[e.owner]
-        rows.append({"data": e.to_dict(), "index": lst.index(h) if h in lst else len(lst)})
+        if e.owner not in place:
+            place[e.owner] = {x: i for i, x in enumerate(lst)}
+        rows.append({"data": e.to_dict(), "index": place[e.owner].get(h, len(lst))})
     return rows
 
 

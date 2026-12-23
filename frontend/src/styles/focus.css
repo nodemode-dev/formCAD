@@ -1,0 +1,7 @@
+.cv-app :is(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color'], .cv-cmd-input, .cv-home-search-input, .cv-hf-input), textarea):focus-visible,
+.cv-dialog :is(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']), textarea):focus-visible { outline: 1px solid var(--accent-color); outline-offset: 0; border-color: var(--accent-color); }
+.cv-app input[type='range']:focus-visible, .cv-dialog input[type='range']:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; border-radius: var(--radius-sm); }
+.cv-app .cv-dock-split:focus-visible::after { background: var(--accent-color); }
+:is(.cv-home-search, .cv-hf-filter):has(input:focus-visible) { outline: 2px solid var(--accent-color); outline-offset: -1px; }
+.pp-swatch:has(input:focus-visible) { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.pt-menu button:focus-visible { outline: 0; background: var(--accent-soft); }

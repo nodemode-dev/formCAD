@@ -10,14 +10,28 @@ from app.automation import mcp as protocol
 router = APIRouter(tags=["mcp"])
 MAX_BODY = 8 * 1024 * 1024
 HEADER_MISMATCH = -32020
+META_CLIENT = "io.modelcontextprotocol/clientInfo"
 
 
 def _mismatch(message: str) -> JSONResponse:
     return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": HEADER_MISMATCH, "message": message}}, status_code=400)
 
 
-def _process(text: str, version: str, mode: str = "core", profile: str = "standard", client: str = "", tab: bool = False) -> str | None:
-    return protocol.Server(mode, profile, client, tab).handle_text(text, version)
+def _process(text: str, version: str, mode: str = "core", profile: str = "standard", who: agents.Caller | None = None, tab: bool = False) -> str | None:
+    return protocol.Server(mode, profile, who.name if who else "", tab, who).handle_text(text, version)
+
+
+def _said_name(text: str) -> tuple:
+    """The name in the message itself, and whether the message opens a connection."""
+    if '"initialize"' not in text and META_CLIENT not in text:
+        return "", False
+    try:
+        msg = json.loads(text)
+        params = msg.get("params") or {}
+        info = params.get("clientInfo") or (params.get("_meta") or {}).get(META_CLIENT) or {}
+        return str(info.get("name") or ""), msg.get("method") == "initialize"
+    except (AttributeError, ValueError):
+        return "", False
 
 
 @router.post("/mcp")
@@ -47,12 +61,14 @@ async def post(request: Request) -> Response:
         profile = agents.choose_profile(request.headers.get(agents.PROFILE_HEADER) or request.query_params.get("profile") or "", tab)
     except agents.SettingError as err:
         return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": protocol.INVALID_PARAMS, "message": str(err)}}, status_code=400)
-    client = (request.headers.get(agents.AGENT_HEADER) or "").strip()[:80]
+    said, opens = _said_name(text)
+    who = agents.caller(request.headers, said)
     mode = "all" if request.query_params.get("tools") == "all" else "core"
-    reply = await run_in_threadpool(_process, text, version, mode, profile, client, tab)
+    reply = await run_in_threadpool(_process, text, version, mode, profile, who, tab)
     if reply is None:
         return Response(status_code=202)
-    return Response(content=reply, media_type="application/json")
+    headers = {agents.SESSION_HEADER: agents.open_session(who.name)} if opens and not tab and not request.headers.get(agents.LINK_HEADER) else None
+    return Response(content=reply, media_type="application/json", headers=headers)
 
 
 @router.get("/mcp")

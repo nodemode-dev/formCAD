@@ -2,6 +2,499 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.82.0 · 2026-12-22
+
+Revit projects open as buildings, JT files open, faces carry materials and pictures, you decide what each agent may do, and the whole interface speaks 29 languages.
+
+Added
+
+- A Revit project opens as a BIM project: walls with their layers, doors, windows, floors, ceilings, roofs, columns, beams and bars as editable elements where the shape agrees within 3 mm, everything else with its own shape, colours and data. Storeys, grids, rooms, plans, sections, elevations, 3D views, schedules, texts, dimensions, tags and sheets come over. The import report counts what is editable, what is a shape and what is missing.
+- JT files open, versions 8 to 10, with exact solids where the file has them.
+- A material or a picture goes on a single face, with a size, a turn and an offset. It shows in the 3D view, in assemblies and in renders. GLB, OBJ and 3MF write and read it.
+- Outside agents ask with Decline, Allow once, Allow until FormCAD closes and Always allow this agent. Writing files is asked apart from changing a drawing, one folder at a time. Preferences, Agents lists every permission and takes it back.
+- Help, Report or Review, and Send a review in the engineering sections, open a filled-in issue on GitHub in your browser. FormCAD sends nothing itself and leaves out names, files and places.
+- Your own size tables for gauges, beams, channels, tees, tubes, angles and hollow sections, from CSV or Excel.
+- FormCAD stands under "Open with" for the files of other programs it reads.
+- Serif, typewriter and bold print on scanned sheets is read.
+- Solids and meshes are copied to the clipboard and pasted into another document.
+- When a newer kernel, mesher or BIM worker is out, the app offers it and asks first.
+- Two plumbing fixtures: a washing machine for 6 to 12 kg and a toilet with a 9 litre flush.
+- STEP and IGES keep the colours of single faces (kernel 8.0.1-2).
+
+Improved
+
+- All texts of the interface, the prompts of the everyday commands and the common messages of the engine are in 29 languages. The meaning of an option stands beside it; options are still typed in English.
+- The home screen runs from right to left in Arabic.
+- Adding a hole to a part that already has many takes about a third of the time (kernel 8.0.1-2).
+- Views of large imported buildings are drawn two to five times faster. A note says how far a sheet is, and the project stays free meanwhile.
+- A building goes into DXF and DWG as the floor plans of its storeys at true size.
+- Files that hold only meshes open in the 3D view.
+- The readers of assembly lists and of layers, styles and views in drawings from release 2 to R12 were written again from sample files and public format descriptions.
+- SketchUp files saved before version 2021 bring their pictures.
+- Standard values of bending shapes, discharge units, conduit fill, conductor resistance, steel sections and tap drills were checked against named sources. Two were corrected: bending dimensions go in steps of 5 mm, and the fault factors of PVC cables above 300 mm2 are lower.
+
+Changed
+
+- "Allow all outside agents" of earlier versions covers drawings only now. Files are asked, and an agent saves in place only in a granted folder.
+- On Windows, DXF and IFC files go back to the program that opened them before FormCAD was installed.
+- Colours of whole bodies in STEP and IGES are written and read as other programs do (kernel 8.0.1-2). Files of other programs look lighter than before.
+- A team server has to run 0.82.0 for pictures on faces.
+
+Fixed
+
+- The status bar and Properties show the settings of the drawing in front. They kept those of another drawing, and missed a layer that a command made current.
+- A new building opens at the size of a house also on a fast computer. The view could stay 20 cm wide, and the first wall came out a few centimetres long.
+- A document that an agent opens right after the start comes to the front.
+- The head of the Properties panel was squeezed since 0.7.0.
+- Clash checks find walls, slabs and boxes whose faces lie in one plane.
+- A height typed for a wall that is bound to a storey takes effect, or is refused with the reason.
+- The parts of an assembly go into STL, OBJ, GLB, 3MF, PLY and 3DM files. Every export names what it leaves out.
+- Exporting a solid to 3DM after it was shown no longer ends the kernel (kernel 8.0.1-2).
+- A damaged mesh can no longer end the engine.
+- A DWG file of release 2000 that is cut off is refused. It opened as an empty drawing.
+- Names of layers, blocks and styles are never translated.
+- Cut faces show in a cropped section view and between break lines (kernel 8.0.1-2).
+
+Known issues
+
+- No BIM worker has been published yet, so an installed app cannot open IFC files. Building in FormCAD and opening Revit projects work.
+- The rarer prompts and messages, and those of the workers, are still English. No native speaker has read the translations.
+- Curtain walls, stairs, railings and ducts of a Revit project come as shapes that cannot be edited. Projects of 2022 and 2024 were tried.
+- Large models take minutes to go into a 3DM file, and the kernel does nothing else meanwhile.
+
+## 0.81.0 · 2026-12-22
+
+Two reviews of the whole app, the faults they found fixed, and everything new in 29 languages.
+
+Added
+
+- Reviewing together: a plan set of up to 32 MB goes through the team server, or a colleague points it at an own copy.
+- Clear print on scanned sheets is read, so those sheets are numbered and searched. It works offline and takes some seconds a sheet.
+- Bars that the concrete design asks for are placed in one step. A drawing of the bars of a beam or column is made in one step too.
+- A bar set is moved, spread and lengthened by dragging it in the view. Extra bars round openings of a slab are an option of the mesh.
+- BS 8666 shape codes in the bending schedule for the shapes FormCAD bends.
+- A whole storey, or everything picked, is copied to several storeys at once.
+- Make Building from Bodies: bodies pulled up with the mouse become storeys with walls, slabs and a roof.
+- Files dropped on the window open, one or several at once.
+- Window has an entry for the Team panel.
+
+Improved
+
+- The texts of everything added since 0.69.0 are translated into 29 languages.
+- One change in a building of 10,000 elements shows in about half a second. Dragging in an assembly of 200 parts runs at 15 steps a second or more. Neither needs a graphics card.
+- Every command that asks for objects takes clicks in the 3D view.
+- The Steel panel has five tabs, labels in the building panels wrap, and their tables fit the panel.
+- Markups are easy to pick, move as a whole and are resized on the sheet. Yellow, orange and black are new.
+- Tap drills of coarse threads follow ISO 2306.
+- Agents can do all site work, and can write exports inside the folders you granted.
+- The manual, the wiki and the agent skills cover everything since 0.69.0.
+
+Fixed
+
+- Security: a drawing can no longer name a program to start for an energy calculation, and a hostile BCF file can no longer write outside its folder on Windows.
+- Sharing a drawing no longer tells the others where its linked files lie on your computer.
+- Python macros run again in the installed app. None had since 0.69.0.
+- Damaged and hostile files of every kind are refused with a sentence instead of an error, a hang or full memory.
+- The overall dimensions of a plan measure the structure only. A door that opens outwards made the building longer.
+- Bars no longer run through openings of slabs, footings and walls, and the bending schedule counts them right.
+- Weights and stiffnesses in the frame analysis count the root radii. They were up to 5 percent low.
+- Undo, redo, copy, select all and Delete work while the command line has the focus and is empty.
+- Select all and Delete on 100,000 lines takes 2 seconds instead of up to 2 minutes.
+- Dragging the gumball changes the document and not only the picture.
+- DWG keeps the draw order from version 2004 on. Block attributes that are off in a file stay off.
+- The profile and the sheets of a road follow when it gets longer or shorter.
+- Panels show nothing of the project that was open before, and every field starts fresh.
+- Copies of a wall on other storeys bring its doors, windows and openings.
+- The text of a sheet note no longer runs commands.
+- Hidden lines are no longer drawn over visible edges in drawing views.
+- Realtime pan and zoom work.
+- Two people who make something at the same moment no longer get the same number, and both keep their survey points.
+
+Known issues
+
+- Long help sentences in the building and site panels, and messages of the engine, are in English in every language.
+- Revit projects open as shapes only. Text in serif or typewriter print on scanned sheets is not read.
+- Only whole bodies take a material. A single face takes a colour.
+- Opening files by dropping them on the desktop window has not been tried on macOS or Windows.
+
+## 0.80.0 · 2026-12-22
+
+Roads, junctions, parcels, storm water, water supply and survey, drawn in the view and on sheets.
+
+Added
+
+- Draw a road in the view: click its corners, then drag them. Give it a profile that follows the ground, and drag the profile points in a chart. Profiles have vertical curves.
+- Road junctions with rounded corners. A side road that stops up to 12 m short is brought to the main road.
+- Roads are cut into the ground, and the finished ground follows every later change to a road.
+- Lanes that widen, or take their level, from another line.
+- Parcels: draw them, find them from boundary lines and roads, divide them into lots by area and frontage, split them, and list areas, bearings and lengths.
+- Parking layouts with stall angle, aisles, islands and accessible stalls.
+- Plan and profile sheets with match lines, cross section sheets and table sheets, published as PDF, DWG or DXF.
+- Rainfall curves, time of concentration, street inlets, storms with infiltration, detention ponds, and water supply networks with pumps and tanks.
+- Survey points from text files and from DXF and DWG drawings, with groups, styles by code, lines from field codes, and traverse adjustment by the compass rule or least squares with a closure report.
+- Put the project on the map with 191 built-in grids or your own, and bring GeoJSON, shapefiles and GeoTIFF elevation in and out.
+- LAZ and E57 point clouds open without extra software.
+
+Improved
+
+- The Site panel has six tabs, and everything with a place can be drawn in the view.
+- Point clouds show more detail as you come closer, up to 3 million points at once. Every point is kept.
+- Large sites are much faster: a 5 km road over 200,000 points is made in about 1.4 seconds instead of about 18.
+- IFC 4.3 files carry vertical curves, pavement and the place on the map.
+
+Fixed
+
+- Side slopes no longer fold over each other at sharp inside corners.
+- One slope that missed the ground no longer removes the slopes of the whole road.
+- Survey drawings whose objects lack class names were refused. A level that is far from all others is now named and left out of the surface.
+- The 3D view could stay black when a project opened while the view was still loading.
+
+Known issues
+
+- Drainage, pond and water supply results match published examples, but an engineer must check them before use.
+
+## 0.79.0 · 2026-12-22
+
+Buildings with named types, notes on sheets, services that join by themselves, and heat loss for each room.
+
+Added
+
+- Named types for walls, slabs, roofs, ceilings, doors, windows, columns, beams, stairs, railings and curtain walls, with layers, sizes, fire and heat data. Change a type and every element of it follows; a value you set on one element stays yours. Types go to IFC and come back.
+- Doors and windows in curved walls, wall profiles you drag, walls attached to roofs and slabs, dormers, roof and slab openings, shafts, ceilings, stairs with winders and railings that sit on them.
+- Hipped roofs over any outline, also with sloping inside corners, and with a slope or gable for each edge.
+- Dimensions, notes, tags, levels and detail lines placed on a sheet with the mouse; they follow the model. Movable section and elevation markers, callouts, view templates, keynotes, area plans and legends.
+- Rooms that follow their walls, room finishes, departments and zones.
+- Linked models by shared coordinates, by hand, or origin on origin; true north; saved positions. Copy levels and grids from a link and get a list of what moved there.
+- Schedules can list linked IFC models beside the building, and also types, zones, fittings, circuits and electrical panels.
+- Ducts and pipes that join by themselves with bends, branches and reducers. Flows add up from the terminals, fittings lose pressure, and the panel shows the hardest terminal to reach and what to balance.
+- A route around columns, beams and slabs, a clash check for services, openings cut for runs, drains laid to a fall, and insulation with its heat loss.
+- Electrical: panels, circuits, devices, conduit and tray, a load schedule by phase, voltage drop, conduit fill, and cable sizing from a table you enter.
+- Energy: the layers of your own types or a construction you give, walls and floors that pass heat between rooms, four kinds of heating and cooling besides ideal air, and a heat loss for each room.
+- Twenty ready pieces of furniture and fittings with sizes you can set, and objects from OBJ or STL files.
+- New drawing tools show a preview before you click, and agents can do the same through six new tools.
+
+Improved
+
+- Walls join by the function of their layers at corners, T joints, crossings and where several walls meet, and no corner is counted twice in volumes.
+- Hidden lines are right inside one element too.
+- COBie has all its columns, with zones and systems filled.
+- A linked IFC model can be made editable whole: what has no parameters comes in as an editable mesh.
+- A building of 10,000 elements opens, redraws after an edit and draws a plan much faster.
+
+Fixed
+
+- Reinforcing bars were a thousandth of their size in exported IFC files.
+- Slabs read from some IFC files sat one thickness too low.
+- A window counted for the room above as well in the energy model.
+- A room around a core was exported slightly too small.
+- Schedules of ducts, equipment and site objects did not work on a sheet.
+
+Known issues
+
+- FormCAD writes the energy model as an EnergyPlus file. No simulation with the new systems has been run yet.
+- Route around shows only a straight line until it has found its way.
+
+## 0.78.0 · 2026-12-22
+
+Price a job from its drawings, see what a new issue changes, and detail more steel and rebar.
+
+Added
+
+- Price a job from a PDF with the mouse alone: add a set, number its sheets, measure with clicks that snap to the drawing's own lines, give items a recipe, and read the bid with overhead, profit and tax.
+- A new issue of the drawings: choose the earlier and the new set and see, item by item, what changed in quantity and cost. Changed places are lit on the sheet. Carry the measurements over, and the ones to look at again are flagged.
+- Symbols you box are searched on the lines of the drawing, also turned, mirrored and at other sizes. You keep or drop each find before anything is counted.
+- Lettering that was drawn as lines is read, so sheets plotted without real text can be numbered. Find in the sets searches every sheet.
+- Drag the corners of a measured area or length, add or remove corners, and cut a hole out of an area. Move, resize and recolour markups the same way.
+- Draw a region with its own scale, and check a sheet's scale against a known length.
+- Bent plate connections for beams that meet a column or beam at an angle.
+- Your own set of partial factors for connections, kept on your computer and stored in the project that uses it.
+- Camber, length tolerance and marking for steel pieces, written into the NC1 files. Bent plates carry their fold line.
+- Drawings of every plate, angle and member in one run, with equal pieces drawn once.
+- Project lists of members, plates and angles, bolts and welds with totals, also as an Excel file.
+- Steel stairs, ladders with a cage, and handrails, built from real members.
+- Bars for stairs, corbels, wall corners and junctions, door and window openings, column starters in a footing, and pile caps.
+- Couplers instead of laps from a bar size you choose, counted in the bar list.
+
+Improved
+
+- Comparing two sheets lines them up first, also when the new one is moved, scaled or turned. If it cannot, pick the same two points on both.
+- Pictures appear in the annotated PDF and the punch report as pictures, PNG files with see-through parts included.
+- Every connection type now has strength checks, and the panel says what each check leaves out. The assembly and arrangement drawings show how far each connection is used.
+- A legend shows each takeoff item in its own colour.
+
+Fixed
+
+- DXF and DWG sets could not be shown in Review, and inch drawings measured 25.4 times too short.
+- The bar list added laps that were not in the drawing. It now adds up to the bars that are drawn.
+- Changing an item could overwrite its labour price with the one in the price list.
+- NC1 files of plates gave the weight of the piece where the format asks for the weight per metre, and solid round and flat bars had the wrong profile code.
+- The text of the main button in a panel could not be read while the pointer was on it.
+
+Known issues
+
+- Connection and reinforcement results are working aids. An engineer must check them before use.
+
+## 0.77.0 · 2026-12-22
+
+Large assemblies that stay quick, richer parts and drawings, and shop work from any solid.
+
+Added
+
+- Make a mate by dragging a face or an edge of one component onto another. FormCAD offers the mates that fit, shows the result, and writes the mate when you agree.
+- Make exploded steps by dragging components apart, or let FormCAD suggest all of them.
+- Flexible sub-assemblies at every level, also when the sub-assembly is drawn in other units.
+- Mirror components: the same part turned where that is enough, a mirrored part file where it is not.
+- A part edited in its assembly can follow a face or the holes of a neighbour. Freeze links one by one or all at once, and bring them up to date from the assembly.
+- Lofts through a closed ring of sections and along guide curves, face fillets, full rounds, and fillets whose radius changes along the edge.
+- Layout patterns: repeat a feature on the points of a sketch, along a curve, over an area or from a table.
+- Wrap a sketch or text around a cylinder, raised or cut. Tapered holes.
+- Standard sizes for clearance holes, counterbores, countersinks, screws, nuts, washers, square and rectangular tubes and angles. Every table names its source.
+- Drawings: broken-out sections, hole callouts, ordinate and baseline sets, dimensions taken from the features, and weld symbols. All follow the model.
+- Parts lists with the configuration and your own columns. Lists and balloons follow when parts come and go.
+- Find holes and pockets in any solid, imported ones too, and make the operations for them.
+- Drilling cycles in the Sinumerik-style and conversational posts, with cutter compensation and work offsets in the conversational one.
+- Tool library import and export as CSV, JSON and tool table.
+- Moulds: cooling channels, ejector pins, sprue, runner and gate as real geometry, checked against the part.
+
+Improved
+
+- Assemblies of 200 parts open, solve, explode and report overlaps in a moment. Overlaps of the same two parts are listed together.
+- Changing or adding a feature near the end of a long part no longer rebuilds its start.
+- A feature that fails says what to do about it.
+- Hole tables read countersinks, counterbores, threads and tapers, also in views of an assembly, and leave out holes you cannot see.
+
+Fixed
+
+- Automatic balloons on a large assembly placed none.
+- A view of a large model sat beside the place where it was put.
+- An edge picked for a mate could stand for another edge.
+- A tapered cut into the face it was drawn on removed nothing.
+- Cutter compensation in the control started on the contour, without a lead-in.
+- Dwell times in the Fanuc-style, Haas-style and Sinumerik-style posts were written in the wrong unit or word.
+- Check boxes that do not apply to a feature stayed visible in its panel.
+
+Known issues
+
+- Dragging a component in an assembly of 200 parts runs at five to six steps a second.
+- No machine has run the new drilling cycles. Try them in the air first.
+
+## 0.76.0 · 2026-12-22
+
+Model by dragging: push and pull faces, draw on the model, and reuse components.
+
+Added
+
+- Push and pull any flat face with the mouse, on your own parts and on imported solids. Drag, or click and move, or type a distance. Every pull is one feature that you can edit later.
+- Drag a round face to change its radius, and drag an edge to round or chamfer it. The result shows while you drag.
+- Draw lines, rectangles, circles, polygons and arcs straight on a face or on the ground, with help lines along axes, edges and points. A line across a face splits it. Pull a closed area at once.
+- Draw freehand: a rough stroke becomes clean lines and arcs.
+- Several bodies in one part, each with its own features in one tree.
+- Groups and components. Place copies, edit one where it stands with the rest dimmed, and every copy follows. Make a copy unique when it should not.
+- An Outliner with bodies, groups, components, scenes, paint, sun, section boxes and site photos.
+- Move or copy bodies from corner to corner, and type x5 for five copies in a row.
+- Sweep a round, square or drawn shape along edges by dragging.
+- Tape measure with guides, section boxes with handles, and paint for single faces.
+- Walk through a model at eye height. You climb steps, fall off edges and do not pass through walls.
+- Shadows fall on the model itself, not only on the ground.
+- Match the view to a site photo, so that you model on top of it.
+- Eleven kinds of trees, people, vehicles and street furniture, placed with the mouse, and smooth forms in the Concept area.
+- Section Analysis: area and centre of the cut through each body.
+
+Improved
+
+- Scenes move smoothly from one to the next, and keep their section box.
+- The Solid, Sketch and Graph menus: every entry runs. Project and intersect edges into a sketch, move, offset and delete faces, patterns and joining of bodies are commands.
+- New from Template opens the templates, Open Sample offers the three samples, and the default save version is kept.
+
+Fixed
+
+- Zoom to Fit cut the model off when you looked straight down.
+- A preview could make later changes fail with "No shape in the worker".
+- A cut that ended a hair before the far side left a thin skin.
+- The menu entry for an update check is gone. FormCAD makes no such check.
+
+## 0.75.0 · 2026-12-22
+
+Several people can work in one drawing or part at once, and the browser edition keeps your work and starts without a network.
+
+Added
+
+- Work in one drawing, part or project with several people at once, on your own server. Every change reaches the others in a moment, and everyone ends with the same document.
+- See who is here: names, colours, pointers in the drawing and in 3D, selections and the command they are in. Click a face to follow that person's view.
+- What someone is editing is held for them. You can also hold a selection for as long as you need it.
+- Undo takes back only your own changes. When someone changed the same thing since, FormCAD says who and leaves it alone.
+- Keep working when the network drops. Your changes wait, are saved with the file, and are sent when the server is back.
+- History with authors and times. Name a version, compare it with now, open it as a copy or restore it. A restore is one step of Undo.
+- Two tokens: the editor token to work, the viewer token to look only.
+- Site, concept, systems, sheets and takeoff are shared, as the building model and the review already were.
+- The vault connects to the team server: send and fetch versions, lock a file for everyone, and see when both sides changed. A broken transfer goes on where it stopped.
+- In the browser: autosave, and the drawings you had open come back after a crash or a closed tab.
+- In the browser: FormCAD starts without a network after the first visit, and offers a newer version when there is one.
+- In the browser: IFC files open, show in 3D and save.
+
+Improved
+
+- The Team panel is there for every document, no longer only for BIM projects.
+- A team server that restarts keeps its tokens, so nobody has to join again.
+- In the browser, parts that need the desktop app say so in one sentence.
+
+Fixed
+
+- Opening an IFC file with Open said that it held a STEP model.
+
+Known issues
+
+- Live editing was tested with several programs on one computer, not yet between computers. The browser edition cannot join a team server.
+- Files a project points to, such as linked IFC models and PDF sets, are not sent through the team server.
+
+## 0.74.0 · 2026-12-22
+
+Sheet sets, drawing standards, PDF pages as real geometry, and a working clipboard.
+
+Added
+
+- Sheet sets. Collect the layouts of many drawings in one set, group them, put them in order and number them. A sheet list in a drawing and the texts of the title blocks follow the set.
+- Publish a whole sheet set, or the sheets you pick, to one PDF with a clickable index, bookmarks and sheet numbers. Package it as a zip with every outside drawing, image and PDF the sheets need.
+- Import a PDF page as drawing objects: lines, circles, arcs, curves, fills, text and the PDF's layers, at the scale you state.
+- Snap to the lines of an attached PDF: ends, middles, centres, perpendicular and tangent points.
+- Attach TIFF and BMP pictures, fax-packed scans among them.
+- Linetypes with words and shapes inside, such as a gas line, show them on screen and in plots, and keep them in DXF and DWG. Seven more come with FormCAD.
+- Drawing standards. Check a drawing against the layers, linetypes and styles of your office, fix one difference or all of them, and take the fix back with Undo. Check a folder of drawings from the window or the command line.
+- Cut, Copy and Paste of drawing objects, also into another drawing, with Copy with Base Point, Paste as Block and Paste to Original Coordinates.
+- Draw order: bring objects to the front, send them to the back, above or under others, and hatches to the back.
+- Isolate or hide objects, select similar objects, and add another like the selected one.
+- Delete Duplicate Objects removes copies that lie on each other and merges overlapping lines and arcs.
+- Scale, justify and number texts, and join single-line texts into one multiline text.
+
+Improved
+
+- Sketches with thousands of constrained objects stay quick to change, and a dimension that does not fit is refused in under two seconds.
+- Dragging a corner of a large constrained sketch is about ten to thirty times faster.
+- Auto-constrain takes up to 1,000 objects instead of 200.
+
+Fixed
+
+- Ctrl+C, Ctrl+X and Ctrl+V did nothing in a drawing.
+- Menu entries for draw order, isolation, duplicates, area, tolerance, block description and annotative objects called commands that did not exist.
+- Interlaced PNG pictures plot.
+- Text used only by the second or a later drawing of a published PDF no longer has missing letters.
+- Drawings published without being open show their outside drawings.
+- Dash patterns that begin and end with a dash start in the right place in plots.
+- The field that counts blocks no longer always says 0.
+
+## 0.73.0 · 2026-12-22
+
+FormCAD opens SolidWorks, Parasolid, ACIS, SketchUp, Revit and Grasshopper files, and DWG files open and save about four times faster.
+
+Added
+
+- SolidWorks parts, assemblies and drawings open (`.sldprt`, `.sldasm`, `.slddrw`). Parts come in as solids, with their configurations; assemblies with every part in its place; drawings with the lines their sheets store.
+- Parasolid files (`.x_t`, `.x_b`) and ACIS files (`.sat`, `.sab`) open as real solids, and solids export as Parasolid text (`.x_t`).
+- SketchUp models of versions 6 to 21 open (`.skp`), with groups and components, layers, colours, loose lines and texts, as meshes in true size.
+- Revit projects, families and templates open (`.rvt`, `.rfa`, `.rte`): the levels, the project information, the version, and the 3D elements as meshes on a layer per category, with their material colours.
+- Grasshopper definitions open as a graph (`.gh`, `.ghx`), with wires, sliders, panels, groups and notes. Components FormCAD does not have stay as placeholders with their wires. Scripts are kept as text and never run.
+- 3DM files bring their blocks with every placement, groups, texts, dots, subdivision bodies, named views and pages.
+
+Improved
+
+- DWG files open and save three to four times faster. A 1.1 MB drawing of 25,000 objects opens in about 5 seconds, and 100,000 lines save in about 8.
+- Objects in a DWG that FormCAD cannot decode are drawn from their stored picture, and go back into the file unchanged when you save it in the same DWG version.
+- The Open and Import lists show every type that opens.
+
+Fixed
+
+- A single empty line in a 3DM file no longer stops the whole file.
+- Old polylines and multileaders keep their form when a DWG is opened and saved.
+
+Known issues
+
+- SolidWorks feature history, Revit parameters, views and sheets, and SketchUp textures are not read. Revit files were tried from versions 2022 and 2024 only.
+
+## 0.72.0 · 2026-12-22
+
+Tools have names, the window follows the document you are in, and two guided sessions teach the basics on real work.
+
+Added
+
+- Tools have names. Every workspace shows its tools above the drawing in named groups, and the name of a group opens everything else in it. If you have used FormCAD before, you keep the icons down the side; Window, Tool Names or Preferences, Workspace switches between the two.
+- Two guided first sessions on Home: draw and dimension a small plan, and make a bracket. Each step watches your document and goes on when you have done it. You can skip a step or leave at any time.
+- Six ways to orbit, pan and zoom the 3D view with the mouse, the direction of the wheel, and zoom towards the cursor or the middle, under Preferences, 3D Navigation. The wheel settings also apply to drawings.
+- A 3D mouse can be connected where the window offers a device interface, with speeds for pan, zoom and orbit and a setting to follow only the strongest axis. It is off until you connect it.
+- With the 3D view focused, the arrow keys orbit, Shift with an arrow key pans, and plus and minus zoom.
+
+Improved
+
+- The workspace follows the document: a part opens in Part, an assembly in Assembly, a building in BIM, a layout in Drawing. The lock beside the workspace name keeps one workspace for everything, and a workspace you choose by hand is remembered for that document.
+- The side panels fit the workspace, and an empty building opens on Model with its tools in reach.
+- The 3D view is remembered per document, so a plain drawing no longer comes up in 3D because another tab was.
+- Panning a drawing of 100,000 lines is smooth, and models with many bodies turn several times faster. Moving the mouse over the 3D view no longer redraws it.
+- Fillet, Chamfer, Shell and the like take the edges or faces you already selected.
+- Export proposes STEP for parts, assemblies, surfaces and forms.
+- Every button and field has a name for screen readers and shows when it has the keyboard focus.
+
+Fixed
+
+- The status bar was cut off at the right on windows narrower than about 1,700 pixels.
+- Home View did not turn back to the home direction.
+- The hint in an empty 3D view was hidden behind the grid.
+- Dropdowns were two stops for the Tab key, one of them invisible.
+- 3D Mouse in the Tools menu did nothing.
+- Load Application failed when a command was still running.
+
+Known issues
+
+- The 3D mouse is untested with real hardware. The macOS and Linux desktop windows offer no WebHID, so there it works only as a gamepad.
+
+## 0.71.0 · 2026-12-22
+
+Large drawings and parts with many features respond several times faster.
+
+Added
+
+- `formcad-engine perf` times opening, displaying, editing, undoing and saving a drawing, then builds a part of 40 holes and checks its volume against exact mathematics. `--no-part` leaves the part out and `--json` prints the rows for a script.
+
+Improved
+
+- Undo and redo of a change to 100,000 objects take about a tenth of a second instead of six.
+- Moving 100,000 objects takes about 2 seconds instead of 6; rotating, scaling and mirroring them take 3 to 5 seconds instead of about 15.
+- Copying 40,000 objects takes about 1 second instead of 5 or more.
+- A drawing of 100,000 lines opens in about 1 second instead of 4 to 6, and saves in about 1 second instead of 4.
+- Changing the depth of the first feature under 40 separate holes rebuilds the part in about half a second instead of 6.5.
+- Undo keeps only the fields of an object that changed, so a long history of large edits takes less memory.
+- Grouping 20,000 objects at once, making thousands of groups or layers, and deleting layers with their objects no longer slow down out of proportion.
+
+Fixed
+
+- A face or edge picked after undoing a change to a part was measured on the body from before the undo. It is now measured on the body you see.
+- Undoing a deleted or renamed layer, group or style puts it back in its old place in the list, not at the end.
+
+## 0.70.0 · 2026-12-22
+
+Large selections are fast, and drawings from other programs open and save with nothing dropped that FormCAD can read.
+
+Added
+
+- In the browser, a new tab takes over once the old one is closed. While another tab is open the new one says so, and it carries on by itself after you close the other.
+- Opening a file FormCAD cannot read says what the file is and what to do instead, for some forty file types.
+- Open takes 3MF, GLB, glTF and PLY files; before, only Import did.
+
+Improved
+
+- Selecting 100,000 objects takes about a tenth of a second instead of a minute and a half, and erasing them about 5 seconds instead of three minutes.
+- DXF text is read by what the file really holds, not only by the encoding it declares. Japanese, Korean and Chinese character escapes and Vietnamese accents come out right.
+- Hatches keep the line pattern the other program drew, also when it uses a pattern FormCAD does not have.
+- A damaged DWG says why it cannot be opened.
+
+Fixed
+
+- A DWG opened and saved again keeps dimension pictures, splines drawn through points, leader arrows, gradient fills, hatch boundaries made of lines and arcs, hatch links to their outline, object thickness, linetype generation, hidden attributes, frozen layers and clip shapes of viewports, and lineweights of objects with low handles.
+- Hatches written to DXF and DWG are drawn correctly by other programs; the pattern lines had the wrong angle and spacing.
+- 3D solids whose placement is stored as text no longer drop out when saved as DWG 2004 to 2010.
+- DXF files with polylines that lack their class name open.
+- STEP files whose edges are chains of curves open as closed solids; they were refused with a false message about units.
+- One badly encoded text can no longer stop a whole drawing from being shown.
+- DWG saving is no longer labelled as needing a converter.
+
 ## 0.69.0 · 2026-12-21
 
 FormCAD looks and works like the rest of the Form family, starts more reliably on Windows, and has one command for its MCP server.

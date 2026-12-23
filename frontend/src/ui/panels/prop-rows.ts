@@ -1,5 +1,6 @@
 import type { PropertyField } from '../../io/api';
 import { el, q, setClass, setHidden, setText, setTitle, setValue } from '../dom';
+import { t } from '../i18n';
 import { aciHex } from './pref-rows';
 
 export interface PropRow {
@@ -143,10 +144,12 @@ export function boolRow(label: string, commit: Commit): PropRow {
 export interface ChoiceOptions {
   label?: (value: string) => string;
   extra?: boolean;
+  /** The values are names people gave, so they are never translated. */
+  names?: boolean;
 }
 
 export function choiceRow(label: string, commit: Commit, opts: ChoiceOptions = {}): PropRow {
-  const { root } = frame(label, '<select class="cv-input pp-in"></select>');
+  const { root } = frame(label, `<select class="cv-input pp-in"${opts.names ? ' translate="no"' : ''}></select>`);
   const sel = q<HTMLSelectElement>(root, 'select');
   sel.setAttribute('aria-label', label);
   sel.addEventListener('change', () => { if (sel.value !== '') commit(sel.value); });
@@ -183,12 +186,13 @@ export function swatchOf(v: unknown): string {
 }
 
 export function colorRow(label: string, commit: Commit, trueColor = true): PropRow {
-  const wrap = trueColor ? '<span class="pp-swatch"><i></i><input type="color" tabindex="-1"></span>' : '<span class="pp-swatch"><i></i></span>';
+  const wrap = trueColor ? '<span class="pp-swatch"><i></i><input type="color"></span>' : '<span class="pp-swatch"><i></i></span>';
   const { root } = frame(label, `<div class="pp-color">${wrap}<select class="cv-input pp-in"></select></div>`);
   const sel = q<HTMLSelectElement>(root, 'select');
   const dot = q<HTMLElement>(root, '.pp-swatch i');
   const pick = trueColor ? q<HTMLInputElement>(root, 'input[type="color"]') : null;
   sel.setAttribute('aria-label', label);
+  pick?.setAttribute('aria-label', `${label}: ${t('Any color')}`);
   sel.addEventListener('change', () => {
     const v = sel.value;
     if (v === '') return;

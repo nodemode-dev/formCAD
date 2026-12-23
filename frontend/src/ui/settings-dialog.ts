@@ -11,6 +11,7 @@ import { aciRow, buttonRow, colorDefaultRow, enable, infoRow, pathRow, radioRow,
 import {
   ANGLE_UNITS, ANIMATION_MODES, DEFAULT_PREFS, DRAW_UNITS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
 } from './prefs';
+import { prefExtras } from './pref-extras';
 import { dwgRows } from './output/dwg-prefs';
 import { agentRows } from './auto/agent-rows';
 import { providerRows } from './providers';
@@ -41,6 +42,7 @@ export const PREF_SECTIONS: ReadonlyArray<readonly [string, string, string]> = [
   ['plot', 'Plot and Publish', 'Plot and Publish'],
   ['user', 'User Preferences', 'User Preferences'],
   ['profiles', 'Profiles', 'Profiles'],
+  ['navigation', '3D Navigation', '3D Navigation'],
   ['modeling', 'Modeling', 'Modeling'],
   ['graph', 'Graph', 'Graph'],
   ['performance', 'Performance', 'Performance'],
@@ -53,7 +55,7 @@ const RAIL_ICONS: Record<string, string> = {
   'General': 'pfGeneral', 'Interface': 'pfInterface', 'Workspace': 'pfWorkspace', 'Display': 'pfDisplay', 'Drafting': 'pfDrafting',
   'Selection': 'pfSelection', 'Snaps and Tracking': 'pfSnaps', 'Units and Precision': 'pfUnits', 'Open and Save': 'pfFile',
   'Plot and Publish': 'pfPlot', 'User Preferences': 'pfLanguage', 'Profiles': 'pfHistory', 'Modeling': 'pfModeling', 'Graph': 'pfGraph',
-  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat',
+  'Performance': 'pfPerformance', 'Plugins': 'pfPlugins', 'Agents': 'pfAgents', 'Assistant': 'agentChat', '3D Navigation': 'cube',
 };
 
 type VarValue = number | string | number[];
@@ -184,6 +186,9 @@ export class SettingsDialog extends Dialog {
       grp('Motion and Notices', this.animationRow(), this.pSlider('Notice duration (seconds, 0 stays)', 'noticeSeconds', 0, 60, 1, DEFAULT_PREFS.noticeSeconds)));
 
     add('Workspace',
+      grp('Tools',
+        this.pSelect('Tool buttons', 'toolLook', [['labelled', 'Names and icons, above the drawing'], ['compact', 'Icons only, down the side']]),
+        nt('The workspace follows the document: a part opens in Part, an assembly in Assembly. The lock beside the workspace name keeps one workspace for every document.')),
       grp('Panels',
         this.pToggle('Show command line', 'showCommandLine'),
         this.pToggle('Show side dock', 'showDock'),
@@ -333,6 +338,9 @@ export class SettingsDialog extends Dialog {
         buttonRow('Report', 'Copy as JSON', () => { void this.copyReport(); }, 'ghost').el,
         nt('Reset keeps the interface language.')));
 
+    const nav = prefExtras.navigation?.((fn) => this.syncs.push(fn));
+    if (nav) add('3D Navigation', grp('Mouse and keyboard', ...nav.mouse), grp('3D mouse', ...nav.puck));
+
     const kStatus = infoRow('Status');
     const kVersion = infoRow('Version');
     const kPath = infoRow('Location');
@@ -340,11 +348,13 @@ export class SettingsDialog extends Dialog {
     this.syncs.push(() => {
       const k = this.kernel ?? this.deps.capabilities()?.kernel ?? null;
       const live = this.kernel;
-      kStatus.set(live?.installing ? `Installing ${Math.round(live.progress)} %` : k?.available ? 'Available' : 'Not installed');
+      kStatus.set(live?.installing ? `Installing ${Math.round(live.progress * 100)} %` : k?.available ? 'Available' : 'Not installed');
       kVersion.set(k?.version ?? '');
       kPath.set((this.deps.capabilities()?.kernel.path) ?? '');
-      setText(this.kernelNote, live?.message || (k?.available ? 'Solid modeling is ready.' : 'Drawing and editing in 2D work without the kernel.'));
-      install.button.disabled = !!(k?.available || live?.installing);
+      const newer = k?.available ? k.newer ?? '' : '';
+      setText(this.kernelNote, newer && !live?.installing ? t('A newer kernel can be downloaded. The one you have keeps working until the new one is checked and running.') : live?.message || (k?.available ? 'Solid modeling is ready.' : 'Drawing and editing in 2D work without the kernel.'));
+      setText(install.button, newer ? `${t('Download the newer kernel')} (${newer})` : t('Install the modeling kernel'));
+      install.button.disabled = !!((k?.available && !newer) || live?.installing);
     });
     add('Modeling', grp('Kernel', kStatus.el, kVersion.el, kPath.el, install.el, this.kernelNote));
 
@@ -433,7 +443,7 @@ export class SettingsDialog extends Dialog {
     document.addEventListener('formcad:prefs-changed', () => { if (this.isOpen) { this.prefs = loadPrefs(); this.queueSync(); } });
     sysvars.onChange(() => { if (this.isOpen) this.queueSync(); });
     events.on('kernel', (e) => {
-      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '' };
+      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '', newer: e.newer };
       if (this.isOpen) this.queueSync();
     });
     this.showSection('General');

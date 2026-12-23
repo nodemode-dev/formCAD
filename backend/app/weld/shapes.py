@@ -8,7 +8,9 @@ SHAPES = {
     "round_bar": [("d", "Diameter")],
     "round_tube": [("d", "Outer diameter"), ("t", "Wall")],
     "angle": [("a", "Leg one"), ("b", "Leg two"), ("t", "Thickness")],
-    "channel": [("h", "Depth"), ("b", "Flange width"), ("t", "Thickness")],
+    "channel": [("h", "Depth"), ("b", "Flange width"), ("t", "Thickness"), ("tf", "Flange thickness (optional)")],
+    "beam": [("h", "Depth"), ("b", "Flange width"), ("t", "Web thickness"), ("tf", "Flange thickness")],
+    "tee": [("h", "Depth"), ("b", "Flange width"), ("t", "Web thickness"), ("tf", "Flange thickness")],
 }
 BULGE_90 = math.tan(math.pi / 8.0)
 
@@ -17,8 +19,11 @@ class ShapeError(ValueError):
     pass
 
 
-def listing() -> list:
-    return [{"shape": k, "fields": [{"name": n, "label": lab} for n, lab in v]} for k, v in SHAPES.items()]
+def listing(mm: float = 1.0) -> list:
+    """The profile shapes with their fields, and standard sizes in the units of the drawing."""
+    from app.weld import sections
+
+    return [{"shape": k, "fields": [{"name": n, "label": lab} for n, lab in v], "sizes": [{**r, "values": {n: x / mm for n, x in r["values"].items()}} for r in sections.rows(k)]} for k, v in SHAPES.items()]
 
 
 def line(a, b, role):
@@ -103,11 +108,18 @@ def regions_of(spec, mm):
         pts = [(x0, y0), (x0 + a, y0), (x0 + a, y0 + t), (x0 + t, y0 + t), (x0 + t, y0 + b), (x0, y0 + b)]
         return [{"outer": poly(pts, "o"), "holes": []}], "angle %gx%gx%g" % (a / mm, b / mm, t / mm)
     h, b, t = n("h"), n("b"), n("t")
-    if min(h, b, t) <= 0 or t * 2 >= h or t >= b:
+    f = n("tf", kind != "channel") or t
+    if min(h, b, t, f) <= 0 or f * (1 if kind == "tee" else 2) >= h or t >= b:
         raise ShapeError("The thickness must be positive and less than half the depth and less than the flange width.")
     x0, y0 = -b / 2.0, -h / 2.0
-    pts = [(x0, y0), (x0 + b, y0), (x0 + b, y0 + t), (x0 + t, y0 + t), (x0 + t, y0 + h - t), (x0 + b, y0 + h - t), (x0 + b, y0 + h), (x0, y0 + h)]
-    return [{"outer": poly(pts, "o"), "holes": []}], "channel %gx%gx%g" % (h / mm, b / mm, t / mm)
+    if kind == "channel":
+        pts = [(x0, y0), (x0 + b, y0), (x0 + b, y0 + f), (x0 + t, y0 + f), (x0 + t, y0 + h - f), (x0 + b, y0 + h - f), (x0 + b, y0 + h), (x0, y0 + h)]
+    elif kind == "beam":
+        pts = [(x0, y0), (x0 + b, y0), (x0 + b, y0 + f), (t / 2, y0 + f), (t / 2, -y0 - f), (x0 + b, -y0 - f), (x0 + b, -y0), (x0, -y0), (x0, -y0 - f), (-t / 2, -y0 - f), (-t / 2, y0 + f), (x0, y0 + f)]
+    else:
+        pts = [(-t / 2, y0), (t / 2, y0), (t / 2, -y0 - f), (x0 + b, -y0 - f), (x0 + b, -y0), (x0, -y0), (x0, -y0 - f), (-t / 2, -y0 - f)]
+    size = "%gx%gx%g" % (h / mm, b / mm, t / mm)
+    return [{"outer": poly(pts, "o"), "holes": []}], "%s %s" % (kind, size if abs(f - t) < 1e-9 else "%sx%g" % (size, f / mm))
 
 
 def points_of(regions) -> list:

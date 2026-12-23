@@ -8,7 +8,9 @@ import ifcopenshell.api.aggregate
 import ifcopenshell.api.alignment
 import ifcopenshell.api.context
 import ifcopenshell.api.geometry
+import ifcopenshell.api.georeference
 import ifcopenshell.api.project
+import ifcopenshell.api.pset
 import ifcopenshell.api.root
 import ifcopenshell.api.style
 import ifcopenshell.api.unit
@@ -24,6 +26,51 @@ def _radius(r, turn):
     if r is None or r == 0:
         return 0.0
     return float(r) * SI * (1.0 if turn == "left" else -1.0)
+
+
+def _vertical(pv: list, curves: list) -> list:
+    out, at = [], float(pv[0][0])
+    z, cs = float(pv[0][1]), sorted(curves, key=lambda c: c["from"])
+    for (sa, za), (sb, zb) in zip(pv, pv[1:]):
+        g = (zb - za) / max(sb - sa, 1e-9)
+        nxt = next((c for c in cs if abs(c["from"] + c["length"] / 2.0 - sb) < 1.0), None)
+        end = nxt["from"] if nxt else sb
+        if end - at > 1.0:
+            out.append((at, z, end - at, g, g))
+            z, at = z + g * (end - at), end
+        if nxt:
+            out.append((at, z, nxt["length"], nxt["g1"], nxt["g2"]))
+            z, at = z + (nxt["g1"] + nxt["g2"]) / 2.0 * nxt["length"], nxt["to"]
+    return out
+
+
+def _roads(f, body, key: str, site, rows: list) -> int:
+    if not rows:
+        return 0
+    road = ifcopenshell.api.root.create_entity(f, ifc_class="IfcRoad", name="Roads")
+    road.GlobalId = bim_build.stable_guid(key, "roads")
+    ifcopenshell.api.aggregate.assign_object(f, products=[road], relating_object=site)
+    made = []
+    for r in rows:
+        el = ifcopenshell.api.root.create_entity(f, ifc_class="IfcPavement", name=str(r.get("name") or r["id"])[:80])
+        el.GlobalId = bim_build.stable_guid(key, "road:" + r["id"])
+        rep = ifcopenshell.api.geometry.add_mesh_representation(f, context=body, vertices=[(np.asarray(r["verts"], float) * SI).tolist()], faces=[[list(map(int, t)) for t in r["tris"]]])
+        ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4))
+        ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
+        made.append(el)
+    f.createIfcRelContainedInSpatialStructure(ifcopenshell.guid.new(), None, None, None, made, road)
+    return len(made)
+
+
+def _place(f, g: dict) -> None:
+    ifcopenshell.api.georeference.add_georeferencing(f)
+    unit = float(g.get("unit_m") or 1.0)
+    crs = {k: v for k, v in g["crs"].items() if v}
+    ifcopenshell.api.georeference.edit_georeferencing(f, projected_crs=crs, coordinate_operation={k: float(v) for k, v in g["map_conversion"].items()})
+    if unit != 1.0:
+        dims = f.createIfcDimensionalExponents(1, 0, 0, 0, 0, 0, 0)
+        ratio = f.createIfcMeasureWithUnit(f.createIfcLengthMeasure(unit), f.createIfcSIUnit(None, "LENGTHUNIT", None, "METRE"))
+        f.by_type("IfcProjectedCRS")[0].MapUnit = f.createIfcConversionBasedUnit(dims, "LENGTHUNIT", "US survey foot" if abs(unit - 1200.0 / 3937.0) < 1e-9 else "map unit", ratio)
 
 
 def _alignment(f, a: dict) -> dict:
@@ -46,10 +93,10 @@ def _alignment(f, a: dict) -> dict:
     if len(pv) >= 2:
         vert = ifcopenshell.api.alignment.get_vertical_layout(al)
         s0 = float(a.get("station") or 0.0)
-        for i, ((sa, za), (sb, zb)) in enumerate(zip(pv, pv[1:])):
-            g = (zb - za) / max(sb - sa, 1e-9)
-            p = f.createIfcAlignmentVerticalSegment(StartTag="V%d" % (i + 1), EndTag=None, StartDistAlong=(sa - s0) * SI, HorizontalLength=(sb - sa) * SI,
-                                                    StartHeight=za * SI, StartGradient=g, EndGradient=g, RadiusOfCurvature=None, PredefinedType="CONSTANTGRADIENT")
+        for i, (sa, za, L, g1, g2) in enumerate(_vertical(pv, a.get("curves") or [])):
+            bend = abs(g2 - g1) > 1e-12
+            p = f.createIfcAlignmentVerticalSegment(StartTag="V%d" % (i + 1), EndTag=None, StartDistAlong=(sa - s0) * SI, HorizontalLength=L * SI, StartHeight=za * SI, StartGradient=g1, EndGradient=g2,
+                                                    RadiusOfCurvature=L * SI / (g2 - g1) if bend else None, PredefinedType="PARABOLICARC" if bend else "CONSTANTGRADIENT")
             ifcopenshell.api.alignment.create_layout_segment(f, vert, p)
     ifcopenshell.api.alignment.add_stationing_referent(f, "Start", al, 0.0, float(a.get("station") or 0.0) * SI)
     return {"name": al.Name, "segments": len(a["segments"])}
@@ -86,14 +133,22 @@ def site_ifc(params: dict) -> dict:
     for a in params.get("alignments") or []:
         made.append(_alignment(f, a))
         counts["IfcAlignment"] = counts.get("IfcAlignment", 0) + 1
+    n = _roads(f, body, key, site, params.get("roads") or [])
+    if n:
+        counts["IfcPavement"] = n
+    if params.get("georef"):
+        _place(f, params["georef"])
     stem, ext = os.path.splitext(out)
     tmp = stem + ".part" + ext
     f.write(tmp, format=".ifc", zipped=ext.lower() == ".ifczip")
     os.replace(tmp, out)
-    return {"path": out, "bytes": os.path.getsize(out), "schema": "IFC4X3_ADD2", "counts": counts, "alignments": made}
+    return {"path": out, "bytes": os.path.getsize(out), "schema": "IFC4X3_ADD2", "counts": counts, "alignments": made, "georef": bool(params.get("georef"))}
 
 
-SERVICES = ("IfcDuctSegment", "IfcPipeSegment", "IfcUnitaryEquipment", "IfcFan", "IfcPump", "IfcBoiler", "IfcChiller", "IfcAirTerminal", "IfcTank")
+SERVICES = ("IfcDuctSegment", "IfcPipeSegment", "IfcUnitaryEquipment", "IfcFan", "IfcPump", "IfcBoiler", "IfcChiller", "IfcAirTerminal", "IfcTank",
+            "IfcDuctFitting", "IfcPipeFitting", "IfcSpaceHeater", "IfcSanitaryTerminal", "IfcFireSuppressionTerminal", "IfcDistributionChamberElement", "IfcValve", "IfcDamper",
+            "IfcElectricDistributionBoard", "IfcOutlet", "IfcLightFixture", "IfcSwitchingDevice", "IfcElectricAppliance", "IfcElectricMotor", "IfcCableCarrierSegment")
+SYSTEM_TYPES = {"supply": "AIRCONDITIONING", "return": "VENTILATION", "exhaust": "EXHAUST", "heating": "HEATING", "chilled": "CHILLEDWATER", "domestic": "DOMESTICCOLDWATER", "drainage": "DRAINAGE", "sprinkler": "FIREPROTECTION", "electrical": "ELECTRICAL"}
 
 
 def services_ifc(params: dict) -> dict:
@@ -114,6 +169,7 @@ def services_ifc(params: dict) -> dict:
     for s in params.get("systems") or []:
         g = ifcopenshell.api.root.create_entity(f, ifc_class="IfcDistributionSystem", name=str(s["name"])[:60])
         g.GlobalId = bim_build.stable_guid(key, "system:" + s["id"])
+        g.PredefinedType = SYSTEM_TYPES.get(s.get("type"), "NOTDEFINED")
         groups[s["id"]] = g
         members[s["id"]] = []
     placed = []
@@ -128,6 +184,9 @@ def services_ifc(params: dict) -> dict:
         ifcopenshell.api.geometry.edit_object_placement(f, product=el, matrix=np.eye(4))
         ifcopenshell.api.geometry.assign_representation(f, product=el, representation=rep)
         placed.append(el)
+        for name, values in (it.get("psets") or {}).items():
+            ps = ifcopenshell.api.pset.add_pset(f, product=el, name=str(name))
+            ifcopenshell.api.pset.edit_pset(f, pset=ps, properties=values)
         if it.get("system") in members:
             members[it["system"]].append(el)
         counts[cls] = counts.get(cls, 0) + 1

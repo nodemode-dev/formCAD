@@ -21,7 +21,9 @@ HELP = """usage: formcad-engine <command> [options]
   commands [FILTER] [--compact]       print the command catalogue as JSON
   mcp [--connect HOST:PORT|auto] [--tools all|core]
                                       MCP server on standard input and output
-  perf [N|FILE]                       time the engine on N objects or a drawing
+  perf [N|FILE] [--no-part] [--json]  time the engine on N objects or a drawing, and on a part of 40 holes
+  standards STANDARD FILE|DIR|SET ... [--fix] [--out REPORT] [--json]
+                                      check drawings against a standards file or drawing
   sample NAME OUT                     write a sample drawing: bracket or floor
   plugin seal DIR | list              hash a plugin folder into its manifest, or list plugins
   macro list                          list Python macros and their trust state
@@ -216,7 +218,7 @@ def do_convert(doc, out_path: str, opts: dict) -> dict:
         raise Failed("The folder %s does not exist." % folder)
     try:
         if ext in (".dxf", ".dwg"):
-            report = files.write_any(doc.drawing, out_path, opts.get("--dxf-version") or "", False)
+            report = files.write_any(doc.drawing, out_path, opts.get("--dxf-version") or "", False, doc=doc)
             return {"path": os.path.abspath(out_path), "format": ext[1:], "notes": report.summary()}
         if ext == ".fcad":
             from app.doc.service import service
@@ -516,37 +518,59 @@ def cmd_mcp(argv: list) -> int:
 
 
 def cmd_perf(argv: list) -> int:
-    pos, opts = parse(argv, {"--settings-dir": (1, False)})
+    pos, opts = parse(argv, {"--settings-dir": (1, False), "--json": (0, False), "--no-part": (0, False)})
     settings_dir(opts)
     if len(pos) > 1:
         raise Usage("perf takes a count or a file.")
     headless()
-    from app import display
+    from app.automation import perf
     from app.doc.entities import Line
     from app.doc.service import service
 
-    rows = []
-    t0 = time.perf_counter()
+    sheet = perf.Sheet()
     if pos and not pos[0].isdigit():
-        doc = open_any(pos[0])
         label = os.path.basename(pos[0])
+        doc = sheet.time("open %s" % label, lambda: open_any(pos[0]))
     else:
-        n = max(1, min(int(pos[0]) if pos else 200000, 20000000))
+        n = max(1, min(int(pos[0]) if pos else 100000, 20000000))
         doc = service.new("perf", "")
-        for k in range(n):
-            doc.drawing.add_entity(Line(start=[k % 1000, k // 1000, 0.0], end=[k % 1000 + 0.5, k // 1000 + 0.5, 0.0]), "model")
         label = "%d synthetic lines" % n
-    rows.append(("build", time.perf_counter() - t0))
-    t0 = time.perf_counter()
-    payload = display.build(doc, None, "model")
-    rows.append(("display list (%d bytes)" % len(payload), time.perf_counter() - t0))
-    t0 = time.perf_counter()
-    doc.drawing.extents("model")
-    rows.append(("extents", time.perf_counter() - t0))
-    sys.stdout.write("%s\n" % label)
-    for name, secs in rows:
-        sys.stdout.write("%-34s %9.3f s\n" % (name, secs))
-    return EXIT_OK
+
+        def fill():
+            for k in range(n):
+                doc.drawing.add_entity(Line(start=[k % 1000, k // 1000, 0.0], end=[k % 1000 + 0.5, k // 1000 + 0.5, 0.0]), "model")
+
+        sheet.time("build", fill)
+    try:
+        perf.drawing(sheet, doc)
+        if "--no-part" not in opts:
+            perf.part(sheet)
+    except perf.PerfError as exc:
+        raise Failed(str(exc))
+    if "--json" in opts:
+        out({"subject": label, "rows": sheet.rows})
+    else:
+        sys.stdout.write("%s\n%s" % (label, perf.text_of(sheet)))
+    return EXIT_FAILED if sheet.failed else EXIT_OK
+
+
+def cmd_standards(argv: list) -> int:
+    pos, opts = parse(argv, {"--settings-dir": (1, False), "--fix": (0, False), "--out": (1, False), "--json": (0, False)})
+    settings_dir(opts)
+    if len(pos) < 2:
+        raise Usage("standards takes a standards file and at least one drawing, folder or sheet set.")
+    headless()
+    from app.standards import batch, check
+
+    try:
+        res = batch.run(check.load(pos[0]), pos[1:], "--fix" in opts, opts.get("--out") or "")
+    except check.StandardsError as exc:
+        raise Failed(str(exc))
+    if "--json" in opts:
+        out(res)
+    else:
+        sys.stdout.write(batch.text_of(res))
+    return EXIT_FAILED if res["failed"] or res["problems"] > res["fixed"] else EXIT_OK
 
 
 def cmd_plugin(argv: list) -> int:
@@ -679,7 +703,7 @@ def host_macro(argv: list) -> int:
     return int(ns["main"]() or 0)
 
 
-COMMANDS = {"info": cmd_info, "convert": cmd_convert, "run": cmd_run, "commands": cmd_commands, "mcp": cmd_mcp, "perf": cmd_perf, "sample": cmd_sample, "plugin": cmd_plugin, "macro": cmd_macro, "graph": cmd_graph}
+COMMANDS = {"info": cmd_info, "convert": cmd_convert, "run": cmd_run, "commands": cmd_commands, "mcp": cmd_mcp, "perf": cmd_perf, "standards": cmd_standards,"sample": cmd_sample, "plugin": cmd_plugin, "macro": cmd_macro, "graph": cmd_graph}
 
 
 def main(argv: list) -> int:

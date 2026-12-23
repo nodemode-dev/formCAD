@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fcbin
 
+HERE = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/nodemode-dev/formai-binaries"
 
 
@@ -58,6 +59,8 @@ def finish(args, record, out, made):
     kind = fcbin.spec_of(args.kind)
     if args.fetch_sources:
         made.append(build_source_asset(args, record, out))
+    if kind.get("web") and (args.fetch_sources or args.web):
+        made.append(build_web_asset(args, record, out))
     record_copy = out / kind["record"]
     if Path(args.record).resolve() != record_copy.resolve():
         shutil.copyfile(args.record, record_copy)
@@ -84,10 +87,10 @@ def build_source_asset(args, record, out):
     tree.mkdir(parents=True)
     for item in record["source"]["upstream"]:
         url = item["url"]
-        if not url.endswith(".tar.gz") or item.get("role") == "binary":
+        if not url.endswith((".tar.gz", ".tar.xz")) or item.get("role") == "binary":
             continue
         target = tree / url.rsplit("/", 1)[-1] if "/archive/" not in url else tree / f"{item['name'].split()[0]}-{item['version']}.tar.gz"
-        with urllib.request.urlopen(url, timeout=120) as response, open(target, "wb") as handle:
+        with urllib.request.urlopen(url, timeout=600) as response, open(target, "wb") as handle:
             shutil.copyfileobj(response, handle)
         digest = fcbin.sha256_file(target)
         if item.get("sha256") and item["sha256"] != digest:
@@ -97,17 +100,56 @@ def build_source_asset(args, record, out):
     if args.lock:
         shutil.copyfile(args.lock, tree / "requirements.lock")
     here = Path(args.records_dir or Path(args.record).parent).parent
-    for extra in ("SOURCES.md", "LGPL-OFFER.txt"):
-        if (here / extra).is_file():
+    for extra in ("SOURCES.md", kind.get("offer", "LGPL-OFFER.txt")):
+        if extra and (here / extra).is_file():
             shutil.copyfile(here / extra, tree / extra)
-    for src in args.worker_src or []:
-        src = Path(src)
-        destination = tree / "worker" / src.name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, destination)
+    copy_files(args.worker_src, tree / "worker")
+    root = HERE.parents[1]
+    copy_files([p for p in (root / "setup" / "lib.sh", *sorted((root / "setup").glob(f"*_{args.kind}*")), *sorted((root / args.kind).glob("requirements_*"))) if p.is_file()], tree / "build")
     archive = out / f"{name}.tar.gz"
     fcbin.reproducible_tar(tree, name, archive)
     shutil.rmtree(out / ".source")
+    return archive
+
+
+def copy_files(files, folder):
+    for src in files or []:
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, folder / Path(src).name)
+
+
+def build_web_asset(args, record, out):
+    spec = fcbin.spec_of(args.kind)["web"]
+    if not args.worker_src:
+        sys.exit("the browser part needs --worker-src, the Python files of the worker")
+    parts = fcbin.load(HERE / "templates" / spec["parts"])
+    release = record["release"]
+    name = spec["folder"].format(release=release)
+    tree = out / ".web" / name
+    if tree.exists():
+        shutil.rmtree(tree)
+    (tree / "wheels").mkdir(parents=True)
+    listed = []
+    for wheel in parts["wheels"]:
+        url = parts["base"] + wheel["file"].replace("+", "%2B")
+        target = tree / "wheels" / f"{wheel['name']}.whl"
+        with urllib.request.urlopen(url, timeout=600) as response, open(target, "wb") as handle:
+            shutil.copyfileobj(response, handle)
+        digest = fcbin.sha256_file(target)
+        if digest != wheel["sha256"]:
+            sys.exit(f"{wheel['file']}: sha256 {digest} does not match the pin {wheel['sha256']}")
+        listed.append({"path": f"wheels/{wheel['name']}.whl", "file": wheel["file"], "url": url, "sha256": digest, "licence": parts["licence"], "source": parts["source"]})
+    fcbin.dump(tree / "wheels.json", listed)
+    copy_files(args.worker_src, tree / args.kind)
+    copy_files([HERE / "licences" / doc for doc in spec["documents"]] + [HERE / fcbin.offer_name(args.kind)], tree)
+    readme = (HERE / "templates" / f"README-{args.kind}-web.md").read_text(encoding="utf-8")
+    (tree / "README.md").write_text(readme.format(release=release, version=parts["version"], source=parts["source"]), encoding="utf-8", newline="\n")
+    archive = out / spec["asset"].format(release=release)
+    fcbin.reproducible_tar(tree, name, archive)
+    shutil.rmtree(out / ".web")
+    record["web"] = {"asset": archive.name, "folder": name, "sha256": fcbin.sha256_file(archive), "bytes": archive.stat().st_size, "licence": parts["licence"], "wheels": listed}
+    fcbin.dump(args.record, record)
+    print(f"packed {archive.name} ({archive.stat().st_size} bytes), {len(listed)} wheels and {len(args.worker_src)} files of the worker")
     return archive
 
 
@@ -173,6 +215,9 @@ def app_record(args):
                 if entry.get("link"):
                     row["link"] = entry["link"]
             flat["files"].append(row)
+    web = record.get("web")
+    if web:
+        flat["web"] = {"url": f"{REPO}/releases/download/{kind['tag']}-{{release}}/{kind['web']['asset']}", **{k: web[k] for k in ("folder", "sha256", "bytes", "licence")}}
     fcbin.dump(args.out, flat)
     print(f"wrote {args.out} with {len(flat['files'])} file rows")
 
@@ -216,6 +261,7 @@ def main():
             p.add_argument("--lock")
             p.add_argument("--records-dir")
             p.add_argument("--fetch-sources", action="store_true")
+            p.add_argument("--web", action="store_true", help="also pack the browser part, which downloads its pinned wheels (--fetch-sources does it too)")
             p.add_argument("--worker-src", nargs="*")
     args = ap.parse_args()
     {"pack": pack, "finalize": finalize, "app-record": app_record, "check": check}[args.cmd](args)

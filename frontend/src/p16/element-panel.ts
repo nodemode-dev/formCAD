@@ -1,0 +1,148 @@
+import { el, setClass } from '../ui/dom';
+import type { DockPanel } from '../ui/dock';
+import { t } from '../ui/i18n';
+import { docUrl, req } from '../u8/net';
+import { button, buttons, note, numberCtl, readout, section, selectCtl, tip } from './kit';
+import { bim, type Json } from './store';
+import { tools } from './tools';
+import { fillTypes } from './types-panel';
+
+const FIELDS: Record<string, ReadonlyArray<readonly [string, string]>> = {
+  wall: [['height', 'Height (mm)'], ['thickness', 'Thickness (mm)'], ['offset', 'Offset from the storey (mm)']], slab: [['thickness', 'Thickness (mm)'], ['offset', 'Offset from the storey (mm)']],
+  roof: [['slope', 'Slope (degrees)'], ['thickness', 'Thickness (mm)'], ['offset', 'Offset from the storey (mm)']], ceiling: [['height', 'Height (mm)'], ['thickness', 'Thickness (mm)'], ['tile', 'Tile size (mm, 0 for none)']],
+  door: [['width', 'Width (mm)'], ['height', 'Height (mm)'], ['at', 'Along the wall (mm)']], window: [['width', 'Width (mm)'], ['height', 'Height (mm)'], ['sill', 'Sill (mm)'], ['at', 'Along the wall (mm)']],
+  opening: [['width', 'Width (mm)'], ['height', 'Height (mm)'], ['sill', 'Sill (mm)'], ['at', 'Along the wall (mm)']], column: [['height', 'Height (mm)'], ['rotation', 'Rotation (degrees)']], beam: [['z', 'Height at the start (mm)'], ['z2', 'Height at the end (mm)']],
+  stair: [['width', 'Width (mm)'], ['going', 'Going (mm)'], ['risers', 'Risers'], ['rise', 'Rise (mm)'], ['direction', 'Direction (degrees)'], ['waist', 'Waist (mm, 0 for solid)'], ['winders', 'Winders per turn']],
+  railing: [['height', 'Height (mm)'], ['spacing', 'Post spacing (mm)']], curtain: [['height', 'Height (mm)'], ['cols', 'Panels across'], ['rows', 'Panels up']], dormer: [['width', 'Width (mm)'], ['height', 'Front height (mm)'], ['slope', 'Slope (degrees)']],
+  object: [['rotation', 'Rotation (degrees)']], space: [['height', 'Height (mm)']],
+};
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (tag: string, attrs: Record<string, string>): SVGElement => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+const enc = encodeURIComponent;
+
+export function elementPanel(): DockPanel {
+  return {
+    id: 'bimpick', label: 'Picked element', icon: 'properties', order: 63,
+    build(body) {
+      body.classList.add('bim-panel');
+      const id = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
+      const row = (): Json | undefined => ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === id());
+      const patch = (values: Json): void => { if (id()) void bim.build('PATCH', `elements/${enc(id())}`, values).then(() => bim.loadProps()); };
+
+      const top = section('Picked element');
+      const what = note(t('Pick an element of the building in the view.'));
+      const type = selectCtl('Type', [['', 'No type']], () => { if (id()) void bim.build('POST', 'types/assign', { elements: [id()], type: type.get() }).then(() => bim.loadProps()); });
+      const own = readout('Own values');
+      const slot = el('<div class="bim-slot bim-pick-fields"></div>');
+      top.body.append(what.el, type.el, own.el, buttons(button('Use the type\'s values', () => { if (id()) void bim.build('POST', 'types/reset', { elements: [id()] }).then(() => bim.loadProps()); })), slot);
+
+      const mv = section('Move and copy');
+      mv.body.append(tip(t('Then click two points in the view. Walls that meet a moved wall stay joined.')), buttons(
+        button('Move', () => tools.set('move'), 'primary'), button('Copy', () => tools.set('copy')),
+        button('Delete', () => { if (id()) void bim.build('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); }); }, 'danger')));
+
+      const wl = section('Wall: top, base and profile');
+      const end = selectCtl('Attach its', [['top', 'Top'], ['base', 'Base']]);
+      const scope = selectCtl('For', [['one', 'This wall'], ['storey', 'Every wall of its storey']]);
+      const wallIds = (): string[] => (scope.get() === 'one' ? [id()] : ((bim.building?.elements ?? []) as Json[]).filter((x) => x.kind === 'wall' && x.storey === row()?.storey).map((x) => String(x.id)));
+      const wnote = note('');
+      const art = svg('svg', { class: 'bim-art', role: 'img' }) as SVGSVGElement;
+      wl.body.append(end.el, scope.el, buttons(button('Attach to roof or slab', () => { if (id()) void bim.build<Json>('POST', 'attach', { elements: wallIds(), end: end.get() }).then((r) => { if (r) wnote.set(`${((r.result as Json).attached as string[]).length} ${t('attached')}`); }); }, 'primary'), button('Detach', () => { if (id()) void bim.build('POST', 'attach', { elements: wallIds(), detach: true }); })), wnote.el, art as unknown as HTMLElement,
+        tip(t('Drag a corner. Double-click an edge for a new corner, a corner to remove it.')), buttons(button('Plain wall again', () => patch({ shape: null }))));
+
+      let ring: number[][] = [];
+      let view: Json | null = null;
+      let drag = -1;
+      const at = (e: PointerEvent | MouseEvent): number[] => { const m = art.getScreenCTM(); if (!m) return [0, 0]; const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return [p.x, -p.y]; };
+      const drawWall = (): void => {
+        if (!view) { art.replaceChildren(); return; }
+        const L = Number(view.length), H = Math.max(Number(view.top), ...ring.map((p) => p[1]));
+        const pad = Math.max(L, H) * 0.06;
+        art.setAttribute('viewBox', `${-pad} ${-H - pad} ${L + 2 * pad} ${H + 2 * pad}`);
+        const pts = (r: number[][]): string => r.map((p) => `${p[0]},${-p[1]}`).join(' ');
+        art.replaceChildren(svg('polygon', { class: 'bim-art-wall', points: pts(ring), 'data-e': 'ring' }), ...((view.openings ?? []) as Json[]).map((o) => svg('polygon', { class: 'bim-art-hole', points: pts(o.ring as number[][]) })),
+          ...ring.map((p, i) => svg('circle', { class: 'bim-art-dot', cx: String(p[0]), cy: String(-p[1]), r: String(pad * 0.32), 'data-i': String(i) })));
+      };
+      art.addEventListener('pointerdown', (e) => { const i = (e.target as Element).getAttribute('data-i'); if (i === null) return; drag = Number(i); art.setPointerCapture(e.pointerId); });
+      art.addEventListener('pointermove', (e) => {
+        if (drag < 0 || !view) return;
+        const p = at(e), L = Number(view.length);
+        const s = p[0] < L * 0.02 ? 0 : p[0] > L * 0.98 ? L : Math.round(p[0] / 50) * 50;
+        ring[drag] = [Math.max(0, Math.min(L, s)), Math.max(0, Math.round(p[1] / 50) * 50)];
+        drawWall();
+      });
+      art.addEventListener('pointerup', () => { if (drag >= 0) { drag = -1; patch({ shape: ring }); } });
+      art.addEventListener('dblclick', (e) => {
+        const i = (e.target as Element).getAttribute('data-i');
+        if (i !== null) { if (ring.length > 3) { ring.splice(Number(i), 1); patch({ shape: ring }); } return; }
+        const p = at(e);
+        let best = 0, bd = Infinity;
+        ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]; const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1; const u = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l2)); const d = Math.hypot(p[0] - a[0] - u * (b[0] - a[0]), p[1] - a[1] - u * (b[1] - a[1])); if (d < bd) { bd = d; best = k; } });
+        ring.splice(best + 1, 0, [Math.round(p[0]), Math.max(0, Math.round(p[1]))]);
+        drawWall();
+      });
+
+      const rf = section('Roof edges');
+      const plan = svg('svg', { class: 'bim-art', role: 'img' }) as SVGSVGElement;
+      const shape = selectCtl('Roof shape', [['hip', 'Hipped'], ['gable', 'Gabled'], ['single', 'Single slope'], ['flat', 'Flat']], () => patch({ roof: shape.get(), edges: null, ...(shape.get() !== 'flat' && !Number(slopeNow) ? { slope: 30 } : {}) }));
+      const eslope = numberCtl('Slope of the picked edge (degrees)', 30, () => setEdge({ slope: eslope.get() }));
+      let edges: Json[] = [];
+      let edge = 0;
+      let slopeNow = 0;
+      const setEdge = (v: Json): void => patch({ edges: edges.map((x, i) => (i === edge ? v : x.gable ? { gable: true } : x.slope !== slopeNow ? { slope: x.slope } : null)) });
+      rf.body.append(shape.el, note(t('Click an edge to pick it.')).el, plan as unknown as HTMLElement, eslope.el, buttons(button('Make it a gable', () => setEdge({ gable: true }), 'primary'), button('Make it slope', () => setEdge({ slope: eslope.get() ?? 30 }))));
+      const drawRoof = (): void => {
+        if (!edges.length) { plan.replaceChildren(); return; }
+        const xs = edges.map((e) => Number(e.start[0])), ys = edges.map((e) => Number(e.start[1]));
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = Math.max(x1 - x0, y1 - y0) * 0.08;
+        plan.setAttribute('viewBox', `${x0 - pad} ${-y1 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
+        plan.replaceChildren(...edges.map((e, i) => svg('line', { class: `bim-art-edge${e.gable ? ' is-gable' : ''}${i === edge ? ' is-on' : ''}`, x1: String(e.start[0]), y1: String(-e.start[1]), x2: String(e.end[0]), y2: String(-e.end[1]), 'data-i': String(i) })));
+      };
+      plan.addEventListener('click', (e) => { const i = (e.target as Element).getAttribute('data-i'); if (i === null) return; edge = Number(i); eslope.set(Number(edges[edge]?.slope ?? 30)); drawRoof(); });
+
+      const st = section('Stair');
+      const sshape = selectCtl('Stair shape', [['straight', 'Straight'], ['l', 'Quarter turn'], ['u', 'Half turn'], ['winder', 'Quarter turn with winders'], ['uwinder', 'Half turn with winders'], ['spiral', 'Spiral']], () => patch({ shape: sshape.get() }));
+      const head = numberCtl('Headroom (mm)', 2000);
+      st.body.append(sshape.el, head.el, buttons(button('Cut the slab above', () => { if (id()) void bim.build('POST', 'stair-opening', { stair: id(), headroom: head.get() ?? 2000 }); }, 'primary'), button('Railings on both sides', () => { if (id()) void bim.build('POST', 'elements/batch', { elements: ['left', 'right'].map((side) => ({ kind: 'railing', host: id(), side })) }); })));
+
+      const dr = section('Door');
+      dr.body.append(buttons(button('Flip hinge side', () => patch({ swing: props('swing') === 'right' ? 'left' : 'right' })), button('Flip opening side', () => patch({ side: props('side') === 'right' ? 'left' : 'right' }))));
+      const props = (k: string): unknown => ((bim.props?.psets as Json | undefined)?.FormCAD_Parameters as Json | undefined)?.[k];
+
+      body.append(top.root, mv.root, wl.root, rf.root, st.root, dr.root);
+      const ctl = new Map<string, ReturnType<typeof numberCtl>>();
+      let kind = '';
+      let art0 = '';
+      const load = async (): Promise<void> => {
+        const e = row(), key = `${bim.docId}|${id()}|${bim.sum?.rev}`;
+        if (!e || key === art0) return;
+        art0 = key;
+        if (e.kind === 'wall') { const v = await req<Json>('GET', docUrl(bim.docId, `building/walls/${enc(id())}/profile`)).catch(() => null); if (v && v.id === id()) { view = v; ring = (v.shape as number[][]).map((p) => [...p]); drawWall(); } }
+        if (e.kind === 'roof') { const v = await req<Json>('GET', docUrl(bim.docId, `building/roofs/${enc(id())}/edges`)).catch(() => null); if (v) { edges = v.edges as Json[]; edge = Math.min(edge, edges.length - 1); drawRoof(); } }
+      };
+      const paint = (): void => {
+        const e = row();
+        const k = String(e?.kind ?? '');
+        what.set(e ? `${e.name} · ${e.id}` : t('Pick an element of the building in the view.'));
+        if (k !== kind) {
+          kind = k;
+          ctl.clear();
+          slot.replaceChildren(...(FIELDS[k] ?? []).map(([f, label]) => { const c = numberCtl(label, 0, () => { const v = c.get(); if (v !== null) patch({ [f]: v }); }); ctl.set(f, c); return c.el; }));
+        }
+        fillTypes(type.input as HTMLSelectElement, k || '-', 'No type');
+        type.set(String(e?.type ?? ''));
+        own.set(((e?.own ?? []) as string[]).join(', ') || t('none'));
+        for (const [f, c] of ctl) { const v = props(f); setClass(c.el, 'is-gone', v === undefined && !['offset', 'waist'].includes(f)); if (document.activeElement !== c.input) c.set(v === undefined ? 0 : Math.round(Number(v) * 100) / 100); }
+        slopeNow = Number(props('slope') ?? 0);
+        shape.set(String(props('roof') ?? 'hip'));
+        sshape.set(String(props('shape') ?? 'straight'));
+        for (const [s, on] of [[wl, 'wall'], [rf, 'roof'], [st, 'stair'], [dr, 'door']] as const) setClass(s.root, 'is-gone', k !== on);
+        void load();
+      };
+      bim.onChange(paint);
+      bim.onPick(paint);
+      paint();
+      return { show: paint };
+    },
+  };
+}

@@ -50,6 +50,32 @@ DIM_REALS = (("DIMSCALE", 40), ("DIMASZ", 41), ("DIMEXO", 42), ("DIMDLI", 43), (
              ("DIMTM", 48), ("DIMTXT", 140), ("DIMCEN", 141), ("DIMTSZ", 142), ("DIMALTF", 143), ("DIMLFAC", 144), ("DIMTVP", 145))
 DIM_BYTES = ("DIMTOL", "DIMLIM", "DIMTIH", "DIMTOH", "DIMSE1", "DIMSE2", "DIMTAD", "DIMZIN", "DIMALT", "DIMALTD", "DIMTOFL", "DIMSAH", "DIMTIX",
              "DIMSOXD")
+ENTRY_FIELDS = {
+    "block": (("addr", "I"),),
+    "layer": (("color", "h"), ("ltype", "h")),
+    "ltype": (("description", "48s"), ("align", "B"), ("count", "B"), ("length", "d"), ("dashes", "dashes")),
+    "style": (("height", "d"), ("width", "d"), ("oblique", "d"), ("gen", "B"), ("last", "d"), ("font", "64s"), ("bigfont", "64s")),
+    "view": (("height", "d"), ("center", "2d"), ("width", "d"), ("direction", "3d"), ("flag_3d", "H")),
+    "ucs": (("origin", "3d"), ("xaxis", "3d"), ("yaxis", "3d")),
+    "vport": (("lower_left", "2d"), ("upper_right", "2d"), ("target", "3d"), ("direction", "3d"), ("twist", "d"), ("height", "d"), ("center", "2d"),
+              ("aspect", "d"), ("lens", "d"), ("front", "d"), ("back", "d"), ("mode", "H"), ("circle_zoom", "H"), ("fast_zoom", "H"),
+              ("ucs_icon", "H"), ("snap_on", "H"), ("grid_on", "H"), ("snap_style", "H"), ("snap_isopair", "H"), ("snap_angle", "d"),
+              ("snap_base", "2d"), ("snap_spacing", "2d"), ("grid_spacing", "2d")),
+    "appid": (),
+    "dimstyle": tuple((key, "d") for key, _code in DIM_REALS) + tuple((key, "B") for key in DIM_BYTES) + (
+        ("DIMPOST", "16s"), ("DIMAPOST", "16s"), ("DIMBLK", "16s"), ("DIMBLK1", "16s"), ("DIMBLK2", "66s"), ("DIMCLRD", "H"), ("DIMCLRE", "H"),
+        ("DIMCLRT", "H"), ("DIMUPT", "B"), ("DIMTFAC", "d"), ("DIMGAP", "d")),
+    "vx": (("vport_entity", "H"), ("vport_index", "H"), ("previous", "H")),
+}
+R11_FIELDS = {"block": (("entity", "h"),), "view": (("target", "3d"), ("mode", "H"), ("lens", "d"), ("front", "d"), ("back", "d"), ("twist", "d"))}
+ENTRY_SIZES = {
+    3: {"block": 37, "layer": 37, "ltype": 187, "style": 130, "view": 91},
+    7: {"block": 38, "layer": 38, "ltype": 188, "style": 194, "view": 92},
+    8: {"block": 38, "layer": 38, "ltype": 188, "style": 194, "view": 92},
+    9: {"block": 37, "layer": 37, "ltype": 187, "style": 194, "view": 91},
+    10: {"block": 37, "layer": 37, "ltype": 187, "style": 194, "view": 149, "ucs": 105, "vport": 249, "appid": 33},
+    11: {"block": 45, "layer": 41, "ltype": 191, "style": 198, "view": 153, "ucs": 109, "vport": 253, "appid": 37, "dimstyle": 324, "vx": 43},
+}
 
 
 class DwgOldUnsupported(InterchangeError):
@@ -82,6 +108,8 @@ class Cur:
     def u(self, fmt: str):
         n = struct.calcsize(fmt)
         v = struct.unpack_from("<" + fmt, self.take(n))
+        if "d" in fmt and not all(map(math.isfinite, v)):
+            raise ValueError("a coordinate is not a number")
         return v[0] if len(v) == 1 else v
 
     def rd(self) -> float:
@@ -134,9 +162,9 @@ class Reader:
             size, n, _u, beg = struct.unpack_from("<HH2sI", raw, 0x2C + 10 * i)
             self.tables[name] = (size, n, beg)
         self.limit = self.es - (18 if self.lv >= 11 else 0)
-        if self.lv >= 11:
+        if self.lv >= 10:
             for name, off in LATE_TABLES:
-                if off + 10 <= self.limit:
+                if off + 10 <= self.limit and name in ENTRY_SIZES[self.lv]:
                     size, n, _u, beg = struct.unpack_from("<HH2sI", raw, off)
                     self.tables[name] = (size, n, beg)
         self.header = self._header()
@@ -183,66 +211,30 @@ class Reader:
         return out
 
     def _record(self, name: str, c: Cur, size: int) -> dict:
-        cp = self.codepage
-        r = {"flag": c.u("B"), "name": c.text(32, cp)}
-        used = self.lv >= 11
-        if used and name != "vx":
-            c.u("h")
-        if name == "block":
-            r["addr"] = c.u("I")
-        elif name == "layer":
-            r["color"] = c.u("h")
-            r["ltype"] = c.u("h")
-        elif name == "style":
-            r["height"], r["width"], r["oblique"] = c.u("3d")
-            r["gen"] = c.u("B")
-            r["last"] = c.rd()
-            r["font"] = c.text(64, cp)
-            r["bigfont"] = c.text(64, cp) if c.end - c.p >= 64 else ""
-        elif name == "ltype":
-            r["description"] = c.text(48, cp)
-            r["align"] = c.u("B")
-            n = c.u("B")
-            r["length"] = c.rd()
-            dashes = [c.rd() for _ in range(12)]
-            r["dashes"] = dashes[:min(n, 12)]
-        elif name == "view":
-            r["height"] = c.rd()
-            r["center"] = c.p2()
-            r["width"] = c.rd()
-            if c.end - c.p >= 24:
-                r["direction"] = c.p3()
-            if c.end - c.p >= 2 + 24 + 2 + 32:
-                c.u("H")
-                r["target"] = c.p3()
-                r["mode"] = c.u("H")
-                r["lens"], r["front"], r["back"], r["twist"] = c.u("4d")
-        elif name == "ucs":
-            r["origin"], r["xaxis"], r["yaxis"] = c.p3(), c.p3(), c.p3()
-        elif name == "vport":
-            r["lower_left"], r["upper_right"] = c.p2(), c.p2()
-            r["target"], r["direction"] = c.p3(), c.p3()
-            r["twist"], r["height"] = c.rd(), c.rd()
-            r["center"] = c.p2()
-            r["aspect"], r["lens"], r["front"], r["back"] = c.u("4d")
-            r["mode"] = c.u("H")
-            r["circle_zoom"], r["fast_zoom"], r["ucs_icon"], r["snap_on"], r["grid_on"], r["snap_style"], r["snap_isopair"] = c.u("7H")
-            r["snap_angle"] = c.rd()
-            r["snap_base"], r["snap_spacing"], r["grid_spacing"] = c.p2(), c.p2(), c.p2()
-        elif name == "dimstyle":
-            for key, _code in DIM_REALS:
-                r[key] = c.rd()
-            for key in DIM_BYTES:
-                r[key] = c.u("B")
-            r["DIMPOST"] = c.text(16, cp)
-            r["DIMAPOST"] = c.text(16, cp)
-            r["DIMBLK"] = c.text(16, cp)
-            r["DIMBLK1"] = c.text(16, cp)
-            r["DIMBLK2"] = c.text(66, cp)
-            r["DIMCLRD"], r["DIMCLRE"], r["DIMCLRT"] = c.u("3H")
-            r["DIMUPT"] = c.u("B")
-            r["DIMTFAC"], r["DIMGAP"] = c.u("2d")
-        return r
+        """One table entry: a flag byte and the name, then the fields of its table; bytes nobody has explained keep their position as name."""
+        first, r11 = c.p, self.lv >= 11
+        sizes = [ENTRY_SIZES[self.lv]] if self.lv in ENTRY_SIZES else ENTRY_SIZES.values()
+        if size not in [s.get(name) for s in sizes]:
+            self.notes["The %s table has entries of an unusual length (%d bytes); its values may be wrong" % (name, size)] = 1
+        if r11:
+            c.end -= 2
+        out = {"flag": c.u("B"), "name": c.text(32, self.codepage)}
+        if r11:
+            out["used"] = c.u("h")
+        for key, kind in ENTRY_FIELDS[name] + (R11_FIELDS.get(name, ()) if r11 else ()):
+            if key == "bigfont" and c.end - c.p < 64:
+                break
+            if kind == "dashes":
+                room = Cur(c.take(12 * 8), 0, 12 * 8)
+                out[key] = [room.rd() for _ in range(min(out["count"], 12))]
+            elif kind.endswith("s"):
+                out[key] = c.text(int(kind[:-1]), self.codepage)
+            else:
+                out[key] = c.u(kind)
+        if c.p < c.end:
+            at = c.p - first
+            out["unknown_at_%d" % at] = c.take(c.end - c.p)
+        return out
 
     def section(self, which: str):
         if which == "entities":
@@ -538,7 +530,7 @@ def read(path: str) -> dict:
             which, at = r.resolve(rec["addr"] | 0x40000000) if rec["addr"] >> 24 == 0 else r.resolve(rec["addr"])
             blocks.append(r.walk(which, at, True) if r.bsize else [])
     except (ValueError, struct.error, IndexError) as err:
-        raise DwgOldUnsupported("The DWG file is damaged or truncated (%s)." % str(err)[:60])
+        raise DwgOldUnsupported("The DWG file is damaged or truncated.") from err
     return {"tag": r.tag, "level": r.lv, "release": RELEASES[r.lv], "header": r.header, "tables": tables, "entities": ents, "blocks": blocks,
             "notes": r.notes, "skipped": r.skipped, "unreadable": r.bad}
 
@@ -678,6 +670,8 @@ class Builder:
                     continue
                 active = True
                 name = "*Active"
+                if name in doc.viewports:
+                    doc.viewports.delete_config(name)
             _set(doc.viewports.new(name), {
                 "lower_left": r["lower_left"], "upper_right": r["upper_right"], "center": r["center"], "height": r["height"],
                 "aspect_ratio": r["aspect"], "target": r["target"], "direction": r["direction"], "view_twist": _deg(r["twist"]),

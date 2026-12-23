@@ -753,6 +753,7 @@ def _beam(m, b, h, dg, L, opts, mat, family, t=0.0) -> dict:
     bars_txt = {"bottom": _bars_text(nb, bar, lb), "top": _bars_text(nt, bar, lt), "links": links_txt}
     reinf = {"top_mm2": round(top, 0), "bottom_mm2": round(bot, 0), "links_mm2_per_m": round(max(sh["req"], 0.0) * 1000.0, 0), "min_mm2": round(max(amin_b, amin_t), 0),
              "torsion_long_mm2": round(sh["Asl_T"], 0), "effective_depth_mm": round(d_b, 1), "effective_depth_top_mm": round(d_t, 1), "layers": {"bottom": lb, "top": lt},
+             "cage": {"bar": bar, "link": link, "legs": legs, "spacing": s, "cover": cover, "pitch": pitch, "bottom": nb, "top": nt},
              "provided": bars_txt if given else None, "suggested": None if given else bars_txt}
     if shy:
         reinf["links_y_mm2_per_m"] = round(need_y * 1000.0, 0)
@@ -971,7 +972,7 @@ def _column(m, kind, w, d, dg, L, opts, mat, family, t=0.0) -> dict:
     if bix is not None:
         _row(rows, "shear_biaxial", "biaxial shear", bix, "22.5.1.10")
     out = {"checks": rows, "column": {"bars": len(sec.Ab), "bar_mm": bar, "As_mm2": round(sec.As, 0), "required_min_mm2": round(asmin, 0), "max_mm2": round(asmax, 0),
-                                      "links": "%g mm at %g mm" % (link, s), "design_points": [{"N_kN": round(p[0] / 1e3, 1), "My_kNm": round(p[1] / 1e6, 1), "Mz_kNm": round(p[2] / 1e6, 1)} for p in pts],
+                                      "links": "%g mm at %g mm" % (link, s), "cage": {"bar": bar, "link": link, "legs": legs, "spacing": s, "cover": cover, "count": len(sec.Ab)}, "design_points": [{"N_kN": round(p[0] / 1e3, 1), "My_kNm": round(p[1] / 1e6, 1), "Mz_kNm": round(p[2] / 1e6, 1)} for p in pts],
                                       "slenderness": info, "second_order_analysis": second, "designed": not nb_given},
            "interaction": {"y": sec.summary("y"), "z": sec.summary("z")}, "note": "" if nb_given else "Bars are designed; give the bar count in the member settings to check them."}
     return out

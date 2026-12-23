@@ -4,6 +4,26 @@ Living record of decisions and removed context for the `formcad-kernel` worker, 
 
 Entries older than v0.21.0 are in `backend/HASHOUT_LOG.md`, which logged the engine and the kernel together; look there for anything this file does not hold. From v0.21.0 a change to a file in `kernel/` is logged here.
 
+## KW15 v0.82.0 worker release 8.0.1-2: faster history, and four faults (kernel_store.py, kernel_ops.py, kernel_feat.py, kernel_shapes.py, kernel_views.py, formcad_kernel.py)
+
+**`does`.** `hello` returns `does`, a list of names of faults this worker no longer has: `draft-behind`, `quick-origin`, `section-clip`, `tapered-hole`. The released 8.0.1 worker sends no such list, so the engine keeps its workaround there (`services/kernel.py` `does`). A name is only ever added, never reused for something else.
+
+**History.** Iterating a `List_TopoDS_Shape` in Python costs 0.2 to 0.4 ms, also for an empty one; `Extent`, `First` and `Last` cost under 0.001 ms. `store.items` reads lists of up to two shapes that way, and nearly all lists are that short. The same slow loop sat in `adjacency`. A result was also checked and summarized twice, and the volume of the base was measured again although the call before had measured it: the summary is now passed on and the volume stays with the stored shape. A cut into a plate of 39 holes went from 0.18 to 0.05 s in the worker. What is left is the boolean (about half) and the validity check; neither got faster by running parallel.
+
+**Reversed drafted profile.** The drafted prism takes its direction from the plane of the face and ignores the face's orientation. `extrude` now mirrors the profile onto a plane that looks the other way (`from_behind`), exactly what the engine did, so faces come out in the same order. Only turning the face (`facing_away`) gave the same solid with faces in another order; it stays for thin walls. A drafted thin wall round a closed outline still fails, in either direction, as before.
+
+**Tapered hole.** `hole` takes the kind `tapered` with `diameter` at the face, `depth` and `taper` (included angle, 0.01 to 120 degrees). It is built as a drafted prism with the roles the engine's drafted cut had (`side:hole0`, `cap:end`), because old documents name faces by them. A countersink angle may be as small as 0.01.
+
+**Colours of single faces in STEP and IGES.** `xde_write` takes `faces` for a body, rows of face number, red, green and blue, and sets them on sub-shapes; `does` has `face-colours`. Colours of faces and of whole bodies are given and read as sRGB, the numbers an author typed. Up to 8.0.1-1 those of whole bodies went in and out as linear values, so another program showed our files lighter and we showed theirs darker. Colours already stored in a drawing do not change.
+
+**A shown body and NURBS.** `BRepBuilderAPI_NurbsConvert` can read past the end of a triangulation and end the worker. 3DM and the deforming tools give it a copy without triangles now, as `kernel_surf`, `kernel_cv` and single 3DM faces did already. Five of 53 STEP files crashed after they had been shown.
+
+**Quick views.** The polygon hidden line algorithm ignores the location of its projector, so the shape is moved by the view's origin instead; the mesh is shared, not made again.
+
+**Cut faces in a clip or between breaks** were intersected with a window at depth zero of the view. The window now moves to the depth of the face, and for a face that is not parallel to the view it becomes a prism.
+
+Compared with the worker before over 80 random parts of four to seven features, with a quick, an exact and a broken-out view of each, through the engine: 79 parts gave the same names, ids, volumes, areas and view lines, with the largest difference 1e-14. The other part, a shell that falls in pieces, gave another order of ids from run to run with the old worker alone. All 283 kernel tests passed with either worker.
+
 ## KW14 v0.56.0 datum targets and composite frames in AP242 (kernel_xde.py)
 
 `build_pmi` writes each datum target as its own datum object on the datum feature, with IsDatumTarget, type, number and length or width; the result in the file is a PLACED_DATUM_TARGET_FEATURE per target. A composite frame's lower segment is a second geometric tolerance on the same feature with its own datums. `read_pmi` turns target datum objects back into targets of their letter, dropping the copies OCCT reports twice, and keeps each datum letter once in a tolerance's frame.

@@ -1,5 +1,4 @@
 import fnmatch
-import re
 
 from app.cmd.context import CommandError
 from app.cmd.props_flow import ask_triple
@@ -8,6 +7,7 @@ from app.cmd.registry import command, executes
 from app.doc import props as P
 from app.doc import tables as T
 from app.sysvars import SysvarError
+from app.text import linepattern
 
 RESERVED = ("bylayer", "byblock", "continuous")
 
@@ -165,16 +165,8 @@ def parse_lin(text: str) -> list:
             cur = {"name": head[0].strip(), "description": head[1].strip() if len(head) > 1 else "", "elements": [], "pattern_length": 0.0}
             out.append(cur)
         elif cur is not None and line[:1].upper() in ("A", "R", "U"):
-            body = re.sub(r"\[[^\]]*\]", "", line)
-            nums = [p for p in body.split(",")[1:] if p.strip()]
-            els = []
-            for p in nums:
-                try:
-                    els.append({"length": float(p)})
-                except ValueError:
-                    continue
-            cur["elements"] = els
-            cur["pattern_length"] = sum(abs(e["length"]) for e in els)
+            cur["elements"] = linepattern.parse_body(line.partition(",")[2])
+            cur["pattern_length"] = linepattern.total(cur["elements"])
     return out
 
 

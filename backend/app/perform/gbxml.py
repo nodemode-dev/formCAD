@@ -1,7 +1,7 @@
 import re
 import xml.etree.ElementTree as ET
 
-from app.perform import constructions as C
+from app.perform.envelope import u_of
 from app.perform.thermal import poly_area
 
 NS = "http://www.gbxml.org/schema"
@@ -44,15 +44,13 @@ def export(h: dict, tm: dict, name: str = "FormCAD building", lat: float = 0.0, 
         ET.SubElement(sp, "Volume").text = "%.3f" % (z["volume"] / 1e9)
     n = 0
     m = 0
-    used = set()
+    used: dict = {}
     for s in tm["surfaces"]:
-        if s["other"] and s["type"] in ("InteriorWall",) and s["zone"] > s["other"]:
-            continue
-        if s["type"] == "Ceiling":
+        if s.get("back") and s["type"] == "InteriorWall" or s["type"] == "Ceiling":
             continue
         n += 1
-        used.add(s["type"])
-        su = ET.SubElement(campus, "Surface", {"id": "su-%d" % n, "surfaceType": s["type"], "constructionIdRef": "cn-" + C.key(s["type"])})
+        used.setdefault(s["con"], s["type"])
+        su = ET.SubElement(campus, "Surface", {"id": "su-%d" % n, "surfaceType": s["type"], "constructionIdRef": "cn-" + s["con"]})
         ET.SubElement(su, "Name").text = "%s %s %d" % (s["type"], s["zone"], n)
         ET.SubElement(su, "AdjacentSpaceId", {"spaceIdRef": _id("sp-", s["zone"])})
         if s["other"]:
@@ -63,22 +61,22 @@ def export(h: dict, tm: dict, name: str = "FormCAD building", lat: float = 0.0, 
             op = ET.SubElement(su, "Opening", {"id": "op-%d" % m, "openingType": o["type"]})
             ET.SubElement(op, "Name").text = o["id"]
             if o["type"] == "FixedWindow":
-                ET.SubElement(op, "U-value", {"unit": "WPerSquareMeterK"}).text = "%.3f" % C.GLAZING["u"]
-                ET.SubElement(op, "SolarHeatGainCoeff", {"unit": "Fraction"}).text = "%.3f" % C.GLAZING["shgc"]
+                ET.SubElement(op, "U-value", {"unit": "WPerSquareMeterK"}).text = "%.3f" % o["glazing"]["u"]
+                ET.SubElement(op, "SolarHeatGainCoeff", {"unit": "Fraction"}).text = "%.3f" % o["glazing"]["shgc"]
             _poly(op, o["poly"])
-    mats = set()
-    for t in sorted(used):
-        cn = ET.SubElement(root, "Construction", {"id": "cn-" + C.key(t)})
-        ET.SubElement(cn, "Name").text = C.CONSTRUCTIONS[t][0]
-        ET.SubElement(cn, "U-value", {"unit": "WPerSquareMeterK"}).text = "%.4f" % C.u_value(t)
-        ET.SubElement(cn, "LayerId", {"layerIdRef": "ly-" + C.key(t)})
-    for t in sorted(used):
-        ly = ET.SubElement(root, "Layer", {"id": "ly-" + C.key(t)})
-        for mk in C.CONSTRUCTIONS[t][1]:
+    mats: dict = {}
+    for k, t in used.items():
+        con = tm["constructions"][k]
+        cn = ET.SubElement(root, "Construction", {"id": "cn-" + k})
+        ET.SubElement(cn, "Name").text = con["name"]
+        ET.SubElement(cn, "U-value", {"unit": "WPerSquareMeterK"}).text = "%.4f" % u_of(con, t)
+        ET.SubElement(cn, "LayerId", {"layerIdRef": "ly-" + k})
+    for k in used:
+        ly = ET.SubElement(root, "Layer", {"id": "ly-" + k})
+        for r in tm["constructions"][k]["rows"]:
+            mk = mats.setdefault(tuple(r[x] for x in ("name", "thickness", "k", "rho", "cp")), ("%d" % (len(mats) + 1), r))[0]
             ET.SubElement(ly, "MaterialId", {"materialIdRef": "mt-" + mk})
-            mats.add(mk)
-    for mk in sorted(mats):
-        mm = C.MATERIALS[mk]
+    for mk, mm in mats.values():
         mt = ET.SubElement(root, "Material", {"id": "mt-" + mk})
         ET.SubElement(mt, "Name").text = mm["name"]
         ET.SubElement(mt, "R-value", {"unit": "SquareMeterKPerW"}).text = "%.4f" % (mm["thickness"] / mm["k"])

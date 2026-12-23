@@ -140,6 +140,10 @@ export const part = {
   refgeoEdit: (id: string, name: string, body: Record<string, unknown>): Promise<unknown> => call('PUT', `${base(id)}/refgeo/${enc(name)}`, body),
   refgeoRemove: (id: string, name: string): Promise<unknown> => call('DELETE', `${base(id)}/refgeo/${enc(name)}`),
   bodies: async (id: string): Promise<BodyRow[]> => (await call<{ bodies: BodyRow[] }>('GET', `${base(id)}/bodies`)).bodies,
+  inSpace: async (id: string): Promise<boolean> => {
+    const got = await call<{ bodies: BodyRow[]; only?: boolean }>('GET', `${base(id)}/bodies`);
+    return got.only === true || got.bodies.some((b) => (b.summary.solids ?? 0) > 0);
+  },
   configs: (id: string): Promise<ConfigList> => call('GET', `${base(id)}/configs`),
   configAdd: (id: string, body: Record<string, unknown>): Promise<unknown> => call('POST', `${base(id)}/configs`, body),
   configRemove: (id: string, name: string): Promise<unknown> => call('DELETE', `${base(id)}/configs/${enc(name)}`),

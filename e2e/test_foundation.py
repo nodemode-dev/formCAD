@@ -1,13 +1,10 @@
 from conftest import dom_report, watch_dom
 
 
-def test_the_app_reaches_its_start_screen_with_no_error_and_no_failed_request(page):
+def test_the_app_reaches_its_start_screen_with_no_error_no_failed_request_and_no_document(page, api):
     assert page.locator(".cv-app").count() == 1
     assert page.get_by_text("Start a drawing or open a model").is_visible()
     assert not [w for w in page.warnings if w.startswith("error")]
-
-
-def test_the_engine_behind_the_page_has_no_document_before_one_is_made(page, api):
     assert api.docs() == []
 
 

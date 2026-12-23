@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.69.0" src="https://img.shields.io/badge/version-0.69.0-eef0f4?style=flat-square">
+  <img alt="version 0.82.0" src="https://img.shields.io/badge/version-0.82.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.69.0" src="https://img.shields.io/badge/status-Live%20--%20v0.69.0-2ea043?style=flat-square">
+  <img alt="Status: Live - v0.82.0" src="https://img.shields.io/badge/status-Live%20--%20v0.82.0-2ea043?style=flat-square">
 </p>
 
 <p align="center">
@@ -45,8 +45,8 @@
 
 <table>
   <tr>
-    <td width="25%" valign="top"><h3>Drafting</h3>Every 2D command, layers, layouts, blocks and plotting to PDF, PNG and SVG, to this computer's printers or to an IPP print server, in one project file.</td>
-    <td width="25%" valign="top"><h3>Parametric parts</h3>A feature tree with rollback on an OpenCascade kernel, with references that survive edits.</td>
+    <td width="25%" valign="top"><h3>Drafting</h3>The full 2D floor: layers, layouts, blocks, sheet sets and plotting to PDF, PNG and SVG, to this computer's printers or to an IPP print server.</td>
+    <td width="25%" valign="top"><h3>Parametric parts</h3>A feature tree with rollback on an OpenCascade kernel, and faces you push, pull and draw on with the mouse.</td>
     <td width="25%" valign="top"><h3>NURBS surfaces</h3>Blend and match surfaces to G2, then check the seams with zebra, curvature and deviation analysis.</td>
     <td width="25%" valign="top"><h3>Agent-ready</h3>The same engine from the window, the command line and an MCP server.</td>
   </tr>
@@ -79,15 +79,32 @@
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h4>2D and 3D modelling</h4>Draw and modify · Dimensions · Blocks · Layouts and plotting · Sketch constraints · Parts · Assemblies · Drawing views · Sheet metal · NURBS · Subdivision forms · Meshes</td>
-    <td width="33%" valign="top"><h4>Engineering workspaces</h4>Weldments · Molds · Toolbox · Costing · Simulation · Generative design · Electronics · Harness and pipe routing · Manufacture · 3D print slicer · Renders · BIM: author buildings, live drawing sets, data and schedules, clash checks, drawing review and takeoff, steel and rebar detailing, site surfaces, alignments, grading and drainage, concept massing with push and pull, sun and shadows, ducts and pipes with sizing, gbXML and EnergyPlus runs, shared projects with reservations, federate IFC models, IDS checks, BCF issues</td>
-    <td width="33%" valign="top"><h4>Formats</h4>Interchange: DXF, SVG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB · BIM: IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
+    <td width="33%" valign="top"><h4>2D and 3D modelling</h4>Draw and modify · Dimensions · Blocks · Layouts and plotting · Sheet sets · Drawing standards · PDF import · Sketch constraints · Parts · Direct modelling: push and pull, draw on faces, components · Assemblies · Drawing views · Sheet metal · NURBS · Subdivision forms · Meshes</td>
+    <td width="33%" valign="top"><h4>Engineering workspaces</h4>Weldments · Molds · Toolbox · Costing · Simulation · Generative design · Electronics · Harness and pipe routing · Manufacture · 3D print slicer · Renders · BIM: author buildings with element types, live drawing sets, data and schedules, clash checks, drawing review, takeoff from PDF to a priced bid, steel and rebar detailing, roads, parcels, grading, drainage and water supply, concept massing, sun and shadows, ducts, pipes and wiring with sizing, gbXML and EnergyPlus runs, federate IFC models, IDS checks, BCF issues</td>
+    <td width="33%" valign="top"><h4>Formats</h4>Open and save: DXF, DWG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB, glTF, Parasolid text · Open: SVG, Parasolid, SAT, SAB, JT, SolidWorks, SketchUp, Revit, Grasshopper · Site: LandXML, LAS, LAZ, E57, GeoJSON, shapefile, GeoTIFF · BIM: IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
   </tr>
 </table>
 
+**Opens files of**
+
+- **AutoCAD** (`.dwg`, `.dxf`): drawings with layers, blocks, dimensions, hatches, layouts and 3D solids, and saves them again. Tested with 61 DWG files of the formats 2000 to 2018.
+- **SolidWorks** (`.sldprt`, `.sldasm`, `.slddrw`): parts as solids with their configurations, assemblies with every part in its place, the lines of drawing sheets. Tested with 43 files, from the older file form and from versions 2017 to 2019.
+- **Revit** (`.rvt`, `.rte`, `.rfa`): a project as a building model with levels, grids, types, parameters, rooms, views, schedules and sheets. Walls, doors, windows, floors, roofs, columns, beams and bars are editable where FormCAD's element matches the stored shape within 3 mm; everything else keeps its shape and data. Families come as meshes. Tested with nine projects of versions 2022 and 2024, not with families or templates.
+- **SketchUp** (`.skp`): groups, components, layers, colours, loose lines and texts, as meshes in true size, with their pictures from files older than version 2021. Tested with 12 models of versions 6 to 21.
+- **Rhino** (`.3dm`): curves, surfaces, solids, meshes, subdivision objects, blocks, texts and page windows; curves, surfaces, solids and meshes are saved again. Tested with 22 files of versions 5 to 9.
+- **Grasshopper** (`.gh`, `.ghx`): the definition as a graph with its wires and values; components without an equal stay as placeholders, scripts are never run. Tested with 29 definitions.
+- **Parasolid** (`.x_t`, `.x_b`) and **ACIS** (`.sat`, `.sab`): solids and sheet bodies. Tested with the solids inside the SolidWorks files above and with one SAT file; saving is Parasolid text only.
+- **JT** (`.jt`): exact solids where the file has them, else the finest mesh, with part names, placements, units, colours, layers and wireframes; annotations as text. Tested with seven files of versions 8.0, 8.1, 9.5, 10.3 and 10.5; not saved.
+
+Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapter 4 says for each format what is left out.
+
+**Work together.** Several people edit one drawing, part or project at the same time over a server of your own, with presence, holds, undo of your own changes, offline work and history. Manual chapter 27 says how; it has been tested on one computer so far, not between computers.
+
+**New to CAD?** Home has two guided sessions: draw a small plan, and make a bracket.
+
 ## Built for agents
 
-797 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 85 tools by default and 808 with `--tools all`: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use.
+895 commands live in one registry; the window, the CLI and the MCP server all call the same ones. The MCP server offers 91 tools by default and 911 with `--tools all`, once Preferences, Agents, Tools offered to agents is set to Full: the short list keeps an agent's context small, and every command is still reachable through `formcad_execute`. `formcad_status` tells an agent whether the 3D kernel, the mesher and the BIM worker are installed and which folders it may use. An agent from outside asks you in the window before it changes a drawing (once, until FormCAD closes, or always) and asks apart before it writes a file.
 
 ```sh
 ./formCAD run mcp                              # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
@@ -98,6 +115,8 @@
 python backend/formcad_engine.py commands      # print the command catalogue as JSON
 python backend/formcad_engine.py info FILE     # JSON summary of a drawing, headless
 python backend/formcad_engine.py graph run FILE.graph   # solve a node graph without the interface
+python backend/formcad_engine.py standards STANDARD FOLDER   # check drawings against your office standard
+python backend/formcad_engine.py perf          # time the everyday work on 100,000 lines
 ```
 
 Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`](skills): `formcad-harness` and `formcad-driving`. A checkout already names the server for Claude Code ([`.mcp.json`](.mcp.json)), Cursor ([`.cursor/mcp.json`](.cursor/mcp.json)) and Codex ([`.codex/config.toml`](.codex/config.toml)); open the folder in any of them after `./formCAD install`.
@@ -115,13 +134,15 @@ Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`]
 
 ## What FormCAD sends over the network
 
-FormCAD collects nothing about you and has no account, no telemetry and no update check. It makes a request outside your computer in three cases only, each one started by you:
+FormCAD collects nothing about you and has no account, no telemetry and no update check. It makes a request outside your computer only in these cases, each one started by you:
 
-- **Install kernel**, **Install mesher** and **Install BIM worker** download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships.
+- **Install kernel**, **Install mesher**, **Install BIM worker**, and the installs of the DWG tools and EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. [Manual chapter 25.1](docs/MANUAL.md#251-coordinate) says whether a BIM worker has been published.
 - **Download** on a render environment fetches that one HDR file from Poly Haven (`dl.polyhaven.org`) and checks it against the catalogue the app ships. Three environments ship with the app and need no download.
 - **The agent dock** shows the line that installs Claude Code, Codex, Cursor, Antigravity or Grok when one is missing. FormCAD runs that line only when you press Install, in a tab that shows it; that program's own installer then contacts its maker. A program you start in a tab then talks to its own service as it always does.
+- **Services you turn on yourself:** the Assistant's language model, the AI visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print server. Each is off until you name it or tick it.
+- **A team server you join** receives the documents you share on it. It runs on a computer of yours; there is no hosted one.
 
-Nothing else is sent. The engine listens on 127.0.0.1 only.
+**Report or Review** and **Send a review** send nothing: they open a new issue on GitHub in your browser with the text you saw, and you send it there or not. Nothing else is sent. The engine listens on 127.0.0.1 only. The one exception is a team server: it opens its own port on the address you give when you press Start hosting.
 
 ## Download
 
@@ -161,7 +182,7 @@ cd formCAD
 
 Set `FORMCAD_DATA_DIR`, `FORMCAD_PORT` or `FORMCAD_KERNEL` in the shell to move the data folder, the engine port or the kernel worker.
 
-**The whole app in a browser tab:** `python3 setup/build_web.py`, then `npx vite build -c vite.web.config.ts` in `frontend/`, gives `frontend/dist-web/`, a static folder that any web host can serve. The engine and the OpenCascade kernel run inside the tab in WebAssembly, so opened files stay on the user's computer and nothing needs installing. Manual chapter 26 lists what stays desktop-only.
+**The whole app in a browser tab:** `python3 setup/build_web.py`, then `npx vite build -c vite.web.config.ts` in `frontend/`, gives `frontend/dist-web/`, a static folder that any web host can serve. The engine and the OpenCascade kernel run inside the tab in WebAssembly, so opened files stay on the user's computer and nothing needs installing. IFC files open there too, drawings are saved in the browser as you work, and after the first visit it starts without a network. Manual chapter 26 lists what stays desktop-only.
 
 **Tests:** `./formCAD test` runs them all; `./formCAD test engine` (or `unit`, `workers`, `browser`, `scripts`) runs one layer. [`docs/TESTING.md`](docs/TESTING.md) says what each layer covers and what a test must do to be accepted.
 
@@ -195,3 +216,5 @@ Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 FormCAD is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md) (the ledger) and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (the full licence texts, shipped with the app).
 
 <sub>Screenshot content: a bracket and a node graph made for this README, plus a sample NURBS surface from `fixtures/`.</sub>
+
+<sub>AutoCAD, DWG, DXF, Revit, SOLIDWORKS, ACIS, SAT, SketchUp, Rhinoceros, Grasshopper, Parasolid and JT are trademarks or registered trademarks of their owners in the United States and/or other countries: Autodesk (AutoCAD, DWG, DXF, Revit), Dassault Systemes SolidWorks (SOLIDWORKS), Spatial (ACIS, SAT), Trimble (SketchUp), Robert McNeel & Associates (Rhinoceros, Grasshopper), Siemens (Parasolid, JT). FormCAD is not affiliated with or endorsed by any of them; the names describe file formats and compatibility only.</sub>

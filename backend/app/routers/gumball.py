@@ -28,8 +28,10 @@ def _guard(fn, *a, **k):
 
 
 @router.get("/{doc_id}/gumball")
-def gumball_state(doc_id: str, handles: str = "") -> dict:
+def gumball_state(doc_id: str, handles: str = "", quick: bool = False) -> dict:
     doc = _doc(doc_id)
+    if quick and not _guard(state.memory, doc)["on"]:
+        return _guard(state.describe, doc, [])
     wanted = [int(h) for h in handles.split(",") if h.strip().isdigit()] if handles else None
     return _guard(state.describe, doc, wanted)
 

@@ -3,6 +3,7 @@ import math
 
 from app.bodies import refgeo
 from app.doc.kinds.solidbody import SolidBody
+from app.render import looks
 from app.solid import ids, work
 from app.solid.work import SolidError
 
@@ -64,12 +65,33 @@ def add_part_feature(doc, type_name, params, label):
         raise BodyError(str(err))
 
 
+def in_tree(name, d, bodies, *args):
+    from app.doc.service import service
+    from app.part import store
+    from app.part.registry import PartError
+
+    if not store.has_part(d) or not store.tree(d).get("lanes"):
+        return [], bodies
+    doc = next((x for x in list(service.docs.values()) if x.drawing is d), None)
+    if doc is None:
+        return [], bodies
+    from app.part import direct
+
+    try:
+        return getattr(direct, name)(doc, bodies, *args)
+    except PartError as err:
+        raise BodyError(str(err))
+
+
 def combine(d, op, handles, keep_tools=False, fuzzy=None, force=False, retry=True) -> dict:
     if op not in OPS:
         raise BodyError("Choose add, subtract or common.")
     bodies = unique_bodies(d, handles)
     if len(bodies) < 2:
         raise BodyError("Combine needs at least two different bodies.")
+    joined, _rest = in_tree("join_owned", d, bodies, op, bool(keep_tools), bool(force))
+    if joined:
+        return joined
     doc, owned = part_owner(d, bodies)
     if owned:
         if doc is None or bodies[0].handle != owned:
@@ -143,6 +165,9 @@ def split(d, handle, planes=None, tools=None, keep_tools=True, fuzzy=None, force
         raise BodyError("A body cannot split itself.")
     if not specs and not tool_bodies:
         raise BodyError("Give a cutting plane or a surface body to split with.")
+    cut, _rest = in_tree("split_owned", d, [body], planes or [], tool_bodies, bool(force))
+    if cut:
+        return cut
     doc, owned = part_owner(d, [body] + tool_bodies)
     if owned:
         if body.handle != owned:
@@ -161,6 +186,7 @@ def split(d, handle, planes=None, tools=None, keep_tools=True, fuzzy=None, force
     res = guarded(work.kcall, "split", {"body": wid, "planes": specs, "tools": tool_wids, "fuzzy": fuzz * s, "force": bool(force)}, work.LONG)
     pieces = res["pieces"]
     old_faces, old_edges, old_lineage = list(body.face_ids), list(body.edge_ids), dict(body.lineage)
+    old_looks = copy.deepcopy((body.paint, body.skin))
     taken_f, taken_e = set(), set()
     source = {"op": "split", "from": body.name}
     made = []
@@ -174,6 +200,7 @@ def split(d, handle, planes=None, tools=None, keep_tools=True, fuzzy=None, force
             target = d.modify(body.handle)
         else:
             target = SolidBody(name="%s (%d)" % (body.name or "Body", i + 1), version=0, rgb=list(body.rgb), layer=body.layer, material=body.material)
+        target.paint, target.skin = looks.passed(old_looks, old_faces, faces, lineage)
         blob = guarded(work.save_shape, d, piece["id"])
         target.blob = blob
         target.version = int(target.version) + 1
@@ -220,7 +247,7 @@ def move(d, handles, params) -> dict:
     if not bodies:
         raise BodyError("Give the bodies to move.")
     scaled(d, params, 1)
-    moved = []
+    moved, bodies = in_tree("move_owned", d, bodies, params)
     doc, owned = part_owner(d, bodies)
     if owned:
         raw = {k: params.get(k) for k in ("translate", "rotate") if params.get(k) is not None}
@@ -249,7 +276,8 @@ def copy_bodies(d, handles, params, count=1) -> dict:
         raise BodyError("The number of copies must be a whole number.")
     if not 1 <= count <= MAX_COPIES:
         raise BodyError("Make between 1 and %d copies." % MAX_COPIES)
-    made = []
+    scaled(d, params, 1)
+    made, bodies = in_tree("copy_owned", d, bodies, params, count)
     doc, owned = part_owner(d, bodies)
     if owned:
         scaled(d, params, 1)
@@ -262,19 +290,27 @@ def copy_bodies(d, handles, params, count=1) -> dict:
         sides = store.tree(d).get("sides") or {}
         made.extend(h for k, h in sorted(sides.items(), key=lambda kv: int(kv[0].rsplit(":", 1)[1])) if k.startswith(out["id"] + ":"))
         bodies = [b for b in bodies if b.handle != owned]
-    for b in bodies:
-        wid = guarded(work.worker_id, d, b)
-        for k in range(1, count + 1):
-            res = guarded(work.kcall, "transform", {**scaled(d, params, k), "id": wid}, work.LONG)
-            name = "%s copy" % (b.name or "Body") if count == 1 else "%s copy %d" % (b.name or "Body", k)
-            nb = guarded(work.new_body, d, res["id"], res["summary"], name, {"op": "copy", "from": b.name}, b.rgb)
-            nb.layer = b.layer
-            nb.material = b.material
-            try:
-                d.add_entity(nb, b.owner)
-            except ValueError as err:
-                raise BodyError(str(err))
-            made.append(nb.handle)
+    placed = []
+    try:
+        for b in bodies:
+            wid = guarded(work.worker_id, d, b)
+            for k in range(1, count + 1):
+                res = guarded(work.kcall, "transform", {**scaled(d, params, k), "id": wid}, work.LONG)
+                name = "%s copy" % (b.name or "Body") if count == 1 else "%s copy %d" % (b.name or "Body", k)
+                nb = guarded(work.new_body, d, res["id"], res["summary"], name, {"op": "copy", "from": b.name}, b.rgb)
+                nb.layer = b.layer
+                nb.material = b.material
+                looks.carry(b, nb)
+                try:
+                    d.add_entity(nb, b.owner)
+                except ValueError as err:
+                    raise BodyError(str(err))
+                placed.append(nb.handle)
+    except BodyError:
+        for h in placed:
+            d.erase_entity(h)
+        raise
+    made.extend(placed)
     return {"handles": made, "message": "Copied to %d new bodies." % len(made)}
 
 

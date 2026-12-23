@@ -37,7 +37,7 @@ if wants browser; then
   needs_pytest
   cd "$FORMCAD_ROOT"
   if "$py" -c "import playwright" >/dev/null 2>&1; then
-    run "the app in a browser (Playwright, dev build on 5290, engine on 8290)" "$py" -m pytest e2e "$@"
+    run "the app in a browser (Playwright, the built interface on 5290, engine on 8290)" "$py" -m pytest e2e "$@"
   else
     fc_say "browser tests need Playwright: $py -m pip install -r backend/requirements-test.txt && $py -m playwright install chromium"
     [ "$which" = browser ] && fail=1

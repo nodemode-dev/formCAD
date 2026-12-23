@@ -5,10 +5,14 @@ import posixpath
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 VERSIONS = ("2.1", "3.0")
 MAX_TOPICS = 5000
 MAX_BYTES = 512 * 1024 * 1024
+MAX_OPEN = 1024 * 1024 * 1024
+MAX_TEXT = 32 * 1024 * 1024
+MAX_FILES = 50000
 TOPIC_KEYS = ("ReferenceLink", "ReferenceLinks", "Title", "Priority", "Index", "Labels", "CreationDate", "CreationAuthor", "ModifiedDate", "ModifiedAuthor", "DueDate", "AssignedTo", "Stage",
               "Description", "BimSnippet", "DocumentReference", "DocumentReferences", "RelatedTopic", "RelatedTopics", "Comments", "Viewpoints")
 VIS_KEYS = ("Components", "OrthogonalCamera", "PerspectiveCamera", "Lines", "ClippingPlanes", "Bitmap", "Bitmaps")
@@ -174,6 +178,15 @@ def read_markup(data: bytes, version: str) -> dict:
 
 
 def read(path: str, files_dir: str = "") -> dict:
+    try:
+        return _read(path, files_dir)
+    except BcfError:
+        raise
+    except (ET.ParseError, ValueError, LookupError, TypeError, AttributeError, RuntimeError, OSError, EOFError, zipfile.BadZipFile, zlib.error) as err:
+        raise BcfError("The BCF file could not be read; it is damaged.") from err
+
+
+def _read(path: str, files_dir: str = "") -> dict:
     if not os.path.isfile(path):
         raise BcfError("The BCF file was not found.")
     if os.path.getsize(path) > MAX_BYTES:
@@ -185,8 +198,13 @@ def read(path: str, files_dir: str = "") -> dict:
     with z:
         names = [n for n in z.namelist() if not n.endswith("/")]
         for n in names:
-            if n.startswith("/") or ".." in n.split("/"):
-                raise BcfError("The BCF archive holds a file outside its own folders: %s" % n)
+            if n.startswith("/") or ".." in n.split("/") or "\\" in n or ":" in n or "\x00" in n:
+                raise BcfError("The BCF archive holds a file outside its own folders: %s" % n[:200])
+        if len(names) > MAX_FILES or sum(i.file_size for i in z.infolist()) > MAX_OPEN:
+            raise BcfError("The BCF archive unpacks to more than FormCAD accepts.")
+        for i in z.infolist():
+            if i.filename.lower().endswith((".bcf", ".bcfv", ".bcfp", ".version")) and i.file_size > MAX_TEXT:
+                raise BcfError("A part of the BCF archive is larger than FormCAD accepts.")
         version = "2.1"
         if "bcf.version" in names:
             v = ET.fromstring(z.read("bcf.version"))

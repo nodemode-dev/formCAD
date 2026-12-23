@@ -41,7 +41,7 @@ def check_record(kind_name, path, problems):
             if doc not in names:
                 problems.append(f"{path.name}/{triple}: notice {doc} is not in the file list")
     for item in record.get("source", {}).get("upstream", []):
-        if record.get("targets") and (item.get("url", "").endswith(".tar.gz") or item.get("role") == "binary") and not item.get("sha256"):
+        if record.get("targets") and (item.get("url", "").endswith((".tar.gz", ".tar.xz")) or item.get("role") == "binary") and not item.get("sha256"):
             problems.append(f"{path.name}: upstream {item['name']} has no pinned sha256")
     if "keep" in kind:
         for triple, target in record.get("targets", {}).items():
@@ -63,6 +63,8 @@ def check_app_record(kind_name, record, app_path, problems):
     have = sorted((e["triple"], e["path"], e["sha256"]) for e in app.get("files", []))
     if want != have:
         problems.append(f"{app_path.name}: the app record does not list the same files as the release record")
+    if (app.get("web") or {}).get("sha256") != (record.get("web") or {}).get("sha256"):
+        problems.append(f"{app_path.name}: the browser part differs from the release record")
 
 
 def main():
@@ -84,6 +86,8 @@ def main():
         record = check_record(kind_name, path, problems)
         if args.published and args.kind in (None, kind_name) and not (record.get("release") and record.get("targets")):
             problems.append(f"{path.name}: not filled in")
+        if args.published and args.kind in (None, kind_name) and spec.get("web") and record.get("targets") and not record.get("web"):
+            problems.append(f"{path.name}: the browser part is missing, pack with --fetch-sources")
         if args.app_data and record.get("targets"):
             check_app_record(kind_name, record, Path(args.app_data) / fcbin.app_record_name(kind_name), problems)
     if problems:

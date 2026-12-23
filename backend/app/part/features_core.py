@@ -1,9 +1,10 @@
 from app.param import sketch as K
 from app.part import profile
 from app.part.registry import FeatureType, Param, PartError, RefLost, RefSlot, register
+from app.services import kernel
 from app.solid import dressup, planes
 
-PLANE_CHOICES = ["XY", "XZ", "YZ", "face", "source"]
+PLANE_CHOICES = ["XY", "XZ", "YZ", "face", "source", "free"]
 PLANE_KIND = 0
 MAX_DEPTH_MM = 1.0e6
 
@@ -48,6 +49,12 @@ def sketch_frame(step):
     if mode == "source":
         fr = step.plane("plane")
         return frame_of(fr["origin"], fr["z"], fr["x"])
+    if mode == "free":
+        n, x = step.p("normal"), step.p("xdir")
+        o = step.p("origin") or [0.0, 0.0, 0.0]
+        if not n or not x:
+            raise PartError("The drawing plane has no direction.")
+        return frame_of([float(v) * step.mm for v in o], [float(v) for v in n], [float(v) for v in x])
     raise PartError("Unknown sketch plane %s." % mode)
 
 
@@ -68,6 +75,25 @@ def thin_of(step):
     if not t1 or t1 <= 0:
         raise PartError("The thin wall thickness must be positive.")
     return {"mode": step.p("thin_mode") or "one", "t1": t1, "t2": step.length("thin2") or 0.0, "flip": bool(step.p("thin_flip"))}
+
+
+def turned(prof):
+    """The same profile seen from behind: its frame looks the other way, so a tapered tool leaves on that side."""
+
+    def seg(s):
+        out = dict(s)
+        for key in ("a", "b", "c"):
+            if s.get(key) is not None:
+                out[key] = [s[key][0], -s[key][1]]
+        if s.get("bulge"):
+            out["bulge"] = -s["bulge"]
+        return out
+
+    def ring(r):
+        return {**r, "segs": [seg(s) for s in r["segs"]]}
+
+    frame = {**prof["frame"], "normal": [-c for c in prof["frame"]["normal"]]}
+    return {**prof, "frame": frame, "regions": [{"outer": ring(r["outer"]), "holes": [ring(h) for h in r.get("holes") or []]} for r in prof.get("regions") or []]}
 
 
 def extrude_plan(op):
@@ -106,6 +132,8 @@ def extrude_plan(op):
         thin = thin_of(step)
         if thin:
             p["thin"] = thin
+        elif ang and p["flip"] and not step.p("two") and end1 in ("blind", "through") and not kernel.does("draft-behind"):
+            p.update(profile=turned(prof), flip=False, start_offset=-p["start_offset"])
         return {"method": "feat_extrude", "params": p}
 
     return plan
@@ -164,6 +192,7 @@ register(FeatureType("sketch", "Sketch", group="sketch", needs_body=False, sketc
     Param("offset", "length", 0.0, label="Offset"),
     Param("origin", "vector", None, label="Origin on face"),
     Param("xdir", "vector", None, label="X direction on face"),
+    Param("normal", "vector", None, label="Direction of a free plane"),
 ], refs=[RefSlot("face", "face", required=False, label="Face"), RefSlot("plane", "plane", required=False, label="Plane")]))
 
 EXTRUDE_PARAMS = [
@@ -221,7 +250,20 @@ def fillet_build(step):
     faces = step.faces("faces") if step.refs("faces") else []
     if not edges and not faces:
         raise RefLost("Choose the edges or faces to round.", "edges")
-    return {"edges": edges or None, "faces": faces or None, "radius": step.p("radius"), "profile": step.p("profile")}
+    out = {"edges": edges or None, "faces": faces or None, "radius": step.p("radius"), "profile": step.p("profile")}
+    law = {}
+    if step.p("along"):
+        rows = sorted((float(a), float(r)) for a, r in step.p("along"))
+        if len(rows) < 2 or rows[0][0] < 0 or rows[-1][0] > 1 or any(r <= 0 for _a, r in rows):
+            raise PartError("The radii along the edge are pairs of a place from 0 to 1 and a radius above 0, two or more.")
+        law = {"points": [[0.0, rows[0][1]]] * (rows[0][0] > 0) + [list(q) for q in rows] + [[1.0, rows[-1][1]]] * (rows[-1][0] < 1)}
+    elif step.p("radius2"):
+        law = {"radius1": step.p("radius"), "radius2": step.p("radius2")}
+    if law:
+        if faces and not edges:
+            raise PartError("A changing radius needs edges; pick them instead of a face.")
+        out["edges"] = [e if isinstance(e, dict) else {"edge": e, **law} for e in edges]
+    return out
 
 
 def chamfer_build(step):
@@ -254,6 +296,8 @@ def mirror_build(step):
 
 register(FeatureType("fillet", "Fillet", group="dressup", plan=dress_plan("fillet", fillet_build), params=[
     Param("radius", "length", 1.0, min=0.0, label="Radius"),
+    Param("radius2", "length", None, min=0.0, label="Radius at the other end"),
+    Param("along", "json", None, label="Radii along the edge"),
     Param("profile", "enum", "rational", choices=["rational", "quasi_angular", "polynomial"], label="Profile"),
     Param("sizes", "json", None, label="Per edge sizes"),
 ], refs=[RefSlot("edges", "edge", multi=True, required=False, label="Edges"), RefSlot("faces", "face", multi=True, required=False, label="Faces")], roles=("~",)))

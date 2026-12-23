@@ -1,6 +1,8 @@
 import io
 import re
 
+from app.interchange import dwgkept
+
 KEY = "objects"
 LINK = "dxfobj"
 LINK_ATTRS = ("material_handle", "visualstyle_handle", "visual_style_handle", "sun_handle", "history_handle", "background_handle", "shade_plot_handle")
@@ -719,6 +721,7 @@ def add_classes(doc, rows=()) -> None:
         return
     known = {str(r[0]).upper(): r for r in rows}
     known[CARRY_TYPE] = CARRY_CLASS
+    known[dwgkept.TYPE] = dwgkept.CLASS
     for name in sorted(used):
         if name in have:
             continue

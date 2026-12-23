@@ -8,19 +8,21 @@ from app.concept.shape import ConceptError
 SCHEMA = 1
 HEADER = "CONCEPT"
 STYLES = ("shaded", "white", "material")
-ENTOURAGE = ("tree", "person", "car")
+ENTOURAGE = ("tree", "conifer", "bush", "person", "child", "seated", "car", "van", "bicycle", "bench", "lamp")
+MAX_BOXES = 50
 MAX_SCENES = 200
 MAX_ITEMS = 2000
 
 
 def blank() -> dict:
     return {"schema": SCHEMA, "next": 1, "sun": {"lat": 51.4779, "lon": 0.0, "date": "2026-06-21", "time": "12:00", "utc_offset": 1.0, "north": 0.0, "shadows": False},
-            "style": "shaded", "edges": True, "scenes": [], "entourage": {}, "materials": {}, "guides": [], "sketches": []}
+            "style": "shaded", "edges": True, "scenes": [], "entourage": {}, "materials": {}, "guides": [], "sketches": [], "boxes": [], "photos": []}
 
 
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     base = blank()
+    base["next"] += d.id_base or 0
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
@@ -78,15 +80,55 @@ def add_scene(C: dict, raw: dict) -> dict:
             raise ConceptError("A scene needs a camera with a position and a target.")
     sc = {"id": new_id(C, "SC"), "name": str(raw.get("name") or "Scene %d" % (len(C["scenes"]) + 1))[:60],
           "camera": {"position": [float(x) for x in cam["position"]], "target": [float(x) for x in cam["target"]], "projection": str(cam.get("projection") or "perspective"), "height": float(cam.get("height") or 10000.0)},
-          "style": raw.get("style") if raw.get("style") in STYLES else C["style"], "edges": bool(raw.get("edges", C["edges"])), "sun": dict(C["sun"]), "explode": float(raw.get("explode") or 0.0)}
+          "style": raw.get("style") if raw.get("style") in STYLES else C["style"], "edges": bool(raw.get("edges", C["edges"])), "sun": dict(C["sun"]), "explode": float(raw.get("explode") or 0.0),
+          "box": next((b["id"] for b in C.get("boxes") or [] if b.get("on")), "")}
     C["scenes"].append(sc)
     return sc
+
+
+def three(v, what: str) -> list:
+    if not (isinstance(v, (list, tuple)) and len(v) >= 2 and all(isinstance(x, (int, float)) and math.isfinite(x) for x in v)):
+        raise ConceptError("%s is a point with numbers." % what)
+    return [float(v[0]), float(v[1]), float(v[2]) if len(v) > 2 else 0.0]
+
+
+def set_box(C: dict, raw: dict) -> dict:
+    lo, hi = three(raw.get("min"), "The low corner"), three(raw.get("max"), "The high corner")
+    lo, hi = [min(a, b) for a, b in zip(lo, hi)], [max(a, b) for a, b in zip(lo, hi)]
+    if any(b - a < 1e-6 for a, b in zip(lo, hi)):
+        raise ConceptError("A section box needs a length, a width and a height.")
+    box = next((b for b in C["boxes"] if b["id"] == raw.get("id")), None)
+    if box is None:
+        if len(C["boxes"]) >= MAX_BOXES:
+            raise ConceptError("A model holds at most %d section boxes." % MAX_BOXES)
+        box = {"id": new_id(C, "SB"), "name": str(raw.get("name") or "Section box %d" % (len(C["boxes"]) + 1))[:60], "on": True}
+        C["boxes"].append(box)
+    if raw.get("name"):
+        box["name"] = str(raw["name"])[:60]
+    box.update(min=lo, max=hi)
+    show_box(C, box["id"] if raw.get("on", True) else "")
+    return box
+
+
+def show_box(C: dict, bid: str) -> None:
+    if bid and not any(b["id"] == bid for b in C["boxes"]):
+        raise ConceptError("There is no section box %s." % bid)
+    for b in C["boxes"]:
+        b["on"] = b["id"] == bid
+
+
+def light(C: dict) -> dict:
+    from app.concept import sun
+
+    s = C["sun"]
+    p = sun.position(s["lat"], s["lon"], sun.parse(s["date"], s["time"], s["utc_offset"]))
+    return {**s, "altitude": p["altitude"], "azimuth": p["azimuth"], "direction": sun.direction(p["altitude"], p["azimuth"], float(s.get("north") or 0.0))}
 
 
 def add_entourage(C: dict, raw: dict) -> dict:
     kind = str(raw.get("kind") or "")
     if kind not in ENTOURAGE:
-        raise ConceptError("Entourage is a tree, a person or a car.")
+        raise ConceptError("Choose one of: %s." % ", ".join(ENTOURAGE))
     if len(C["entourage"]) >= MAX_ITEMS:
         raise ConceptError("A project holds at most %d entourage items." % MAX_ITEMS)
     at = raw.get("at") or [0, 0, 0]

@@ -3,6 +3,8 @@ import os
 import ifcopenshell
 import ifcopenshell.geom
 
+from bim_overlap import Shape, find
+
 MAX_CLASHES = 5000
 SKIP = ("IfcOpeningElement", "IfcSpace", "IfcSite", "IfcBuilding", "IfcBuildingStorey", "IfcProject", "IfcAnnotation", "IfcGrid", "IfcVirtualElement")
 
@@ -30,18 +32,24 @@ def clash(models: list, params: dict) -> dict:
     b_cls = [str(c) for c in params.get("b_classes") or []]
     s = ifcopenshell.geom.settings()
     s.set("use-world-coords", True)
-    tree = ifcopenshell.geom.tree(backend="opencascade.trianglebvh")
-    for m in models:
-        it = ifcopenshell.geom.iterator(s, m["file"], max(1, min(os.cpu_count() or 1, 8)), include=_elements(m["file"], []) or None)
-        if it.initialize():
-            while True:
-                tree.add_element(it.get())
-                if not it.next():
-                    break
     fa, fb = models[0]["file"], models[-1]["file"]
     ea, eb = _elements(fa, a_cls), _elements(fb, b_cls)
     if not ea or not eb:
         return {"clashes": [], "a": len(ea), "b": len(eb)}
+    tree = ifcopenshell.geom.tree(backend="opencascade.trianglebvh")
+    shapes: list = []
+    for m in models:
+        it = ifcopenshell.geom.iterator(s, m["file"], max(1, min(os.cpu_count() or 1, 8)), include=_elements(m["file"], []) or None)
+        got: dict = {}
+        shapes.append(got)
+        if it.initialize():
+            while True:
+                x = it.get()
+                tree.add_element(x)
+                if len(x.geometry.faces):
+                    got[x.guid] = Shape(x.guid, x.geometry.verts, x.geometry.faces)
+                if not it.next():
+                    break
     if mode == "intersection":
         raw = tree.clash_intersection_many(ea, eb, tolerance=tol, check_all=True)
     elif mode == "clearance":
@@ -64,7 +72,20 @@ def clash(models: list, params: dict) -> dict:
                     "point": [(p1[i] + p2[i]) * 500.0 for i in range(3)], "distance": float(c.distance) * 1000.0, "type": str(ifcopenshell.geom.tree.get_clash_type(c.clash_type))})
         if len(out) >= MAX_CLASHES:
             break
+    named = {e.GlobalId: e for e in (*ea, *eb)}
+    joined = _joined(models)
+    least = tol if mode == "intersection" else 1e-4
+    known = lambda g, h: (tuple(sorted((g, h))) if same else (g, h)) in seen or frozenset((g, h)) in joined
+    sides = [[got[e.GlobalId] for e in rows if e.GlobalId in got] for rows, got in ((ea, shapes[0]), (eb, shapes[-1]))]
+    for ga, gb, deep, at in find(*sides, max(least, 1e-4), known, MAX_CLASHES - len(out)):
+        a, b = named[ga], named[gb]
+        out.append({"a": ga, "b": gb, "a_class": a.is_a(), "b_class": b.is_a(), "a_name": a.Name or "", "b_name": b.Name or "",
+                    "point": [float(v) * 1000.0 for v in at], "distance": 0.0 if mode == "clearance" else deep * 1000.0, "type": {"intersection": "protrusion"}.get(mode, mode)})
     return {"clashes": out, "a": len(ea), "b": len(eb)}
+
+
+def _joined(models: list) -> set:
+    return {frozenset((r.RelatingElement.GlobalId, r.RelatedElement.GlobalId)) for m in models for r in m["file"].by_type("IfcRelConnectsPathElements") if r.RelatingElement and r.RelatedElement}
 
 
 def diff(old_path: str, new_path: str) -> dict:

@@ -95,10 +95,11 @@ def follow(doc, tx):
         if cur is not None:
             if cur.kind == "hatch" and cur.associative:
                 affected.add(h)
-            affected.update(reactor_hatches(cur))
-        old = tx.before.get(("e", h))
-        if isinstance(old, dict):
-            affected.update(reactor_hatches(old))
+            if cur.reactors:
+                affected.update(reactor_hatches(cur))
+        old = tx.before.trait(("e", h), "reactors")
+        if old:
+            affected.update(reactor_hatches({"reactors": old}))
     for hh in sorted(affected):
         hatch = d.ents.get(hh)
         if hatch is None or hatch.kind != "hatch" or not hatch.associative:

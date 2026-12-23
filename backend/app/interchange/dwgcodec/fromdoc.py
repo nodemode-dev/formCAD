@@ -1,9 +1,11 @@
+import base64
 import collections
 import math
 
 from ezdxf.math import OCS, Vec3
 
 from app.doc import scene_objs
+from app.interchange import dwgkept
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
 from app.interchange.dwgcodec.bits import BitWriter
@@ -129,6 +131,11 @@ TABLES = (("BLOCK_CONTROL", "block_records", "BLOCK_HEADER"), ("LAYER_CONTROL", 
           ("VPORT_CONTROL", "viewports", "VPORT"), ("APPID_CONTROL", "appids", "APPID"), ("DIMSTYLE_CONTROL", "dimstyles", "DIMSTYLE"))
 
 
+LOOK_ATTRS = ("layer", "linetype", "color", "true_color", "transparency", "color_name", "ltscale", "invisible", "lineweight", "plotstyle_handle",
+              "plotstyle_enum", "material_handle", "shadow_mode")
+PLAIN = (int, float, str, tuple, bytes, bool, type(None))
+
+
 def _hx(v) -> int:
     if v is None or v == "":
         return 0
@@ -223,11 +230,13 @@ class _Ref(int):
 
 def _drop_dangling(x, live):
     if isinstance(x, dict):
-        if set(x) >= {"code", "ref"} and len(x) <= 3:
+        if len(x) <= 3 and "ref" in x and "code" in x:
             if x["ref"] and x["ref"] not in live:
                 x["ref"] = 0
             return x
         for k, v in x.items():
+            if type(v) in PLAIN:
+                continue
             if isinstance(v, _Ref):
                 if v and v not in live:
                     x[k] = _Ref(0)
@@ -702,6 +711,8 @@ class Builder:
         self.root_h = 0
         self.inserts = collections.defaultdict(list)
         self.carry_cpp = {}
+        self.kept_classes = {}
+        self.looks = {}
 
     def new_handle(self) -> int:
         h = self.seed
@@ -808,6 +819,16 @@ class Builder:
         else:
             rec["entmode"] = 0
             rec["owner"] = {"code": 4, "ref": owner}
+        ns = e.dxf.__dict__
+        key = (type(e), *[ns.get(k) for k in LOOK_ATTRS])
+        look = self.looks.get(key)
+        if look is None:
+            look = self.looks[key] = self.look(e)
+        rec.update(look)
+        return rec
+
+    def look(self, e) -> dict:
+        rec = {}
         d = _D(e)
         rec["layer"] = self.layer_h(d.get("layer", "0"))
         lt = str(d.get("linetype", "BYLAYER") or "BYLAYER")
@@ -1344,6 +1365,21 @@ class Builder:
         r["end_angle"] = _rad(e.dxf.end_angle)
         return r
 
+    def e_formcad_dwgentity(self, e, owner):
+        data = dwgkept.of_entity(e)
+        if data is None or int(data.get("ver") or 0) != self.ver:
+            return None
+        name = str(data["type"])
+        c = data.get("class") or {}
+        proxy = bool(data.get("proxy"))
+        if name not in CLASSES and name not in NUM:
+            self.kept_classes[name] = (str(c.get("cpp") or "AcDbEntity"), str(c.get("app") or ODBX), int(c.get("flags") or 0), True, 25, 0)
+        r = self.entity(e, "PROXY_ENTITY" if proxy else name, owner)
+        dwgkept.fill(r, data, self.tnum(name) if proxy else 0)
+        if data.get("sab"):
+            self.g.acis[r["handle"]] = base64.b64decode(data["sab"])
+        return r
+
     def e_ellipse(self, e, owner):
         r = self.entity(e, "ELLIPSE", owner)
         d = _D(e)
@@ -1452,8 +1488,8 @@ class Builder:
                 r["weights"] = w
             r["fit_points"] = []
         elif len(fit) >= 2:
-            r["scenario"] = 2
-            r["spline_flags"] = ((flags >> 7) & 0xFF) | 1 | (4 if flags & 1 else 0)
+            r["scenario"] = 1 if self.ver >= 2013 else 2
+            r["spline_flags"] = ((flags >> 7) & 0xFF) | 9 | (4 if flags & 1 else 0)
             r["knot_param"] = 0
             r["fit_tol"] = float(d.get("fit_tolerance", 1e-10))
             r["start_tangent"] = _p3(d.get("start_tangent", (0, 0, 0)))
@@ -1827,7 +1863,7 @@ class Builder:
                 r["reserved"] = 0
                 r["gradient_angle"] = _rad(grad.rotation)
                 r["gradient_shift"] = 1.0 if grad.centered else 0.0
-                r["gradient_single"] = 1 if grad.number_of_colors == 1 else 0
+                r["gradient_single"] = 1 if grad.one_color or grad.number_of_colors == 1 else 0
                 r["gradient_tint"] = float(grad.tint)
                 cols = [grad.color1, grad.color2][:max(1, grad.number_of_colors)]
                 r["gradient_colors"] = [{"value": float(i), "unknown": 0, "rgb": 0xC2000000 | ((c[0] << 16) | (c[1] << 8) | c[2]), "ignored": 0}
@@ -1888,14 +1924,16 @@ class Builder:
 
     def hatch_edge(self, ed) -> dict:
         k = ed.type.name
+        if k in ("ARC", "ELLIPSE"):
+            first, last = (ed.start_angle, ed.end_angle) if ed.ccw else (360.0 - ed.end_angle, 360.0 - ed.start_angle)
         if k == "LINE":
             return {"kind": 1, "start": _p2(ed.start), "end": _p2(ed.end)}
         if k == "ARC":
-            return {"kind": 2, "center": _p2(ed.center), "radius": float(ed.radius), "start_angle": _rad(ed.start_angle),
-                    "end_angle": _rad(ed.end_angle), "ccw": 1 if ed.ccw else 0}
+            return {"kind": 2, "center": _p2(ed.center), "radius": float(ed.radius), "start_angle": _rad(first),
+                    "end_angle": _rad(last), "ccw": 1 if ed.ccw else 0}
         if k == "ELLIPSE":
             return {"kind": 3, "center": _p2(ed.center), "major": _p2(ed.major_axis), "ratio": float(ed.ratio),
-                    "start_angle": _rad(ed.start_angle), "end_angle": _rad(ed.end_angle), "ccw": 1 if ed.ccw else 0}
+                    "start_angle": _rad(first), "end_angle": _rad(last), "ccw": 1 if ed.ccw else 0}
         if k == "SPLINE":
             w = [float(x) for x in (ed.weights or [])]
             rat = 1 if w and len(w) == len(ed.control_points) else 0
@@ -2779,9 +2817,9 @@ class Builder:
         r["def_point1"] = _p3(c.get(1010, (0, 0, 0)))
         r["def_point2"] = _p3(c.get(1011, (0, 0, 0)))
         nid = int(c.get(170, 4))
-        r["prop_ids"] = [{"v": int(c.get(91, 0))} for _ in range(nid)][:4] + [{"v": 0}] * max(0, 4 - nid)
+        r["code_91"] = [{"v": int(c.get(91, 0))} for _ in range(nid)][:4] + [{"v": 0}] * max(0, 4 - nid)
         r["prop_infos"] = [self.prop_list(c, 171 + k, 92 + k, 301 + k) for k in range(4)]
-        r["parameter_base_location"] = int(c.get(177, 0))
+        r["code_177"] =int(c.get(177, 0))
         c.at("AcDbBlockLinearParameter")
         r.update(label=str(c.get(305, "")), description=str(c.get(306, "")), offset=float(c.get(140, 0.0)))
         c.get(307)
@@ -2798,7 +2836,7 @@ class Builder:
         r["prop_id"] = int(c.get(93, 0))
         r["prop_infos"] = [self.prop_list(c, 170, 91, 301), self.prop_list(c, 171, 92, 302)]
         c.at("AcDbBlockVisibilityParameter")
-        r.update(is_initialized=int(c.get(281, 0)), label=str(c.get(301, "")), description=str(c.get(302, "")), unknown_b=int(c.get(91, 0)))
+        r.update(code_281=int(c.get(281, 0)), label=str(c.get(301, "")), description=str(c.get(302, "")), code_91=int(c.get(91, 0)))
         n = int(c.get(93, 0))
         r["ents"] = [{"h": self.href(c.get(331))} for _ in range(n)]
         states = []
@@ -3538,7 +3576,7 @@ class Builder:
 
         def swap(x):
             if isinstance(x, dict):
-                if set(x) >= {"code", "ref"} and len(x) <= 4 and not isinstance(x.get("ref"), (dict, list)):
+                if len(x) <= 4 and "ref" in x and "code" in x and not isinstance(x.get("ref"), (dict, list)):
                     if x["ref"] == old:
                         x["ref"] = new
                         x.pop("n", None)
@@ -3557,7 +3595,7 @@ class Builder:
 
         for r in self.recs.values():
             for k, v in r.items():
-                if k == "handle" or k.startswith("_"):
+                if type(v) in PLAIN or k == "handle" or k.startswith("_"):
                     continue
                 if isinstance(v, _Ref) and v == old:
                     r[k] = _Ref(new)
@@ -3584,7 +3622,12 @@ class Builder:
                 if r.get("material_flags") == 3 and not ok(r.get("material")):
                     r["material_flags"] = 0
         for r in live.values():
-            _drop_dangling(r, live)
+            for k, v in r.items():
+                if type(v) is _Ref:
+                    if v and v not in live:
+                        r[k] = _Ref(0)
+                elif v and type(v) in (dict, list):
+                    _drop_dangling(v, live)
         if self.placeholder not in live:
             self.placeholder = 0
         for k in list(self.nod):
@@ -3709,7 +3752,7 @@ class Builder:
                 self.cnum[nm] = 500 + len(self.cnum)
                 names.append(nm)
         for nm in sorted(names, key=lambda x: self.cnum[x]):
-            cpp, app, proxy, ent, dv, mt = CLASSES.get(nm, (self.carry_cpp.get(nm) or "AcDb" + nm.title().replace("_", ""), ODBX, 0, False, 20, 0))
+            cpp, app, proxy, ent, dv, mt = CLASSES.get(nm) or self.kept_classes.get(nm, (self.carry_cpp.get(nm) or "AcDb" + nm.title().replace("_", ""), ODBX, 0, False, 20, 0))
             num = self.cnum[nm]
             cnt = self.ccount[nm]
             if nm == "ACDBPLACEHOLDER":

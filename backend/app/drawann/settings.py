@@ -3,7 +3,13 @@ import copy
 KEY = "FC_DRAWANN"
 ORDER_NAMES = ("characteristic", "tolerance", "datum1", "datum2", "datum3")
 BOM_COLUMNS = ("item", "part_number", "description", "material", "qty")
-COLUMN_TITLES = {"item": "ITEM", "part_number": "PART NUMBER", "description": "DESCRIPTION", "material": "MATERIAL", "qty": "QTY"}
+COLUMN_TITLES = {"item": "ITEM", "part_number": "PART NUMBER", "description": "DESCRIPTION", "material": "MATERIAL", "qty": "QTY", "revision": "REV", "config": "CONFIGURATION"}
+OWN = "prop:"
+
+
+def column_title(name: str) -> str:
+    return name[len(OWN):].replace("_", " ").upper() if name.startswith(OWN) else COLUMN_TITLES[name]
+
 
 DEFAULTS = {
     "text_height": 3.5,
@@ -50,9 +56,11 @@ def check_columns(cols) -> list:
     if not isinstance(cols, (list, tuple)) or not cols:
         raise SettingsError("The BOM columns are a list of names.")
     names = [str(x).strip().lower() for x in cols]
-    for n in names:
-        if n not in BOM_COLUMNS:
-            raise SettingsError("Column %s is not known; use %s." % (n, ", ".join(BOM_COLUMNS)))
+    for i, n in enumerate(names):
+        if n.startswith(OWN) and n[len(OWN):].strip():
+            names[i] = OWN + "_".join(n[len(OWN):].replace("-", " ").split())
+        elif n not in COLUMN_TITLES:
+            raise SettingsError("Column %s is not known; use %s, or %s and the name of a property." % (n, ", ".join(COLUMN_TITLES), OWN))
     if len(set(names)) != len(names):
         raise SettingsError("A column appears twice.")
     return names

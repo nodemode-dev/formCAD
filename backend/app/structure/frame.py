@@ -56,19 +56,12 @@ def material_of(S: dict, e: dict) -> tuple:
 
 def section(p: dict) -> dict:
     k = p.get("kind")
-    if k in ("channel", "tee", "angle") or p.get("t"):
+    if k in ("i", "channel", "tee", "angle") or p.get("t"):
         from app.structure import design
 
         P = design.props(p)
         return {"A": float(P["A"]), "Iy": float(P["Iy"]), "Iz": float(P["Iz"]), "J": float(P["J"]), "d": p["d"], "w": p.get("w") or p["d"]}
-    if k == "i":
-        d, b, tw, tf = p["d"], p["w"], p.get("tw", 8.0), p.get("tf", 12.0)
-        hw = d - 2 * tf
-        A = 2 * b * tf + hw * tw
-        Iy = (b * d ** 3 - (b - tw) * hw ** 3) / 12.0
-        Iz = (2 * tf * b ** 3 + hw * tw ** 3) / 12.0
-        J = (2 * b * tf ** 3 + hw * tw ** 3) / 3.0
-    elif k == "circle":
+    if k == "circle":
         d = p["d"]
         A = math.pi * d * d / 4.0
         Iy = Iz = math.pi * d ** 4 / 64.0
@@ -112,8 +105,9 @@ def build(h: dict, S: dict) -> dict:
         top = float(cb[2])
         z = top if abs(j["at"][2] - top) < h["elements"][j["beam"]]["profile"]["d"] + 60.0 else j["at"][2]
         snap[(j["beam"], j["end"])] = np.array([ca[0], ca[1], z])
+    secs: dict = {}
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] not in ("column", "beam") or not M.visible(h, e) or not e.get("profile"):
+        if e["kind"] not in ("column", "beam") or not M.visible(h, e) or not e.get("profile") or (e.get("fab") or {}).get("assembly"):
             continue
         a, b = ST.axis(h, e)
         if e["kind"] == "beam":
@@ -123,7 +117,10 @@ def build(h: dict, S: dict) -> dict:
             continue
         mat_key, mat = material_of(S, e)
         roll = math.radians(e.get("rotation", 0.0)) if e["kind"] == "column" else 0.0
-        members.append({"id": e["id"], "kind": e["kind"], "a": node(a), "b": node(b), "sec": section(e["profile"]), "mat": mat, "mat_name": mat_key, "roll": roll,
+        shape = repr(e["profile"])
+        if shape not in secs:
+            secs[shape] = section(e["profile"])
+        members.append({"id": e["id"], "kind": e["kind"], "a": node(a), "b": node(b), "sec": secs[shape], "mat": mat, "mat_name": mat_key, "roll": roll,
                         "profile": e["profile"].get("name") or e["profile"]["kind"], "parent": e["id"]})
     if len(members) > MAX_MEMBERS:
         raise StructureError("The analytical model is limited to %d members." % MAX_MEMBERS)

@@ -1,4 +1,7 @@
+import math
+
 from app.part.registry import FeatureType, Param, PartError, RefLost, RefSlot, register
+from app.services import kernel
 from app.solid import holes
 
 SWEEP_MODES = ["corrected_frenet", "frenet", "fixed", "binormal"]
@@ -68,9 +71,10 @@ def loft_plan(op):
                     cond["direction"] = [float(c) for c in d]
                 p[which] = cond
         guides = profiles_of(step, "guides")
-        if guides:
-            p["guides"] = guides
-            step.warn("Guide curves are recorded but the kernel loft uses the sections only.")
+        if guides or step.p("closed"):
+            from app.part import features_form
+
+            return features_form.skin_loft(step, op, profiles_of(step, "sections"), guides, bool(step.p("closed")))
         return {"method": "feat_loft", "params": p}
 
     return plan
@@ -115,10 +119,34 @@ def hole_plan(step):
     if not pts:
         raise PartError("Place at least one point in the hole sketch.")
     values = {p.name: step.p(p.name) for p in step.ft.params}
+    if values.get("kind") == "tapered":
+        return tapered_plan(step, prof, values, {"positions": pts, "normal": normal, "xdir": xdir})
     spec, info, notes = holes.resolve(values, step.mm)
     for n in notes:
         step.warn(n)
     return {"method": "feat_hole", "params": {"spec": spec, "positions": pts, "normal": normal, "xdir": xdir}}
+
+
+def tapered_plan(step, prof, values, places):
+    wide = step.length("diameter")
+    depth = step.length("depth")
+    included = float(values.get("taper") or 0.0)
+    if not wide or wide <= 0:
+        raise PartError("A tapered hole needs its diameter at the face.")
+    if not depth or depth <= 0:
+        raise PartError("A tapered hole needs a depth: type how deep the taper runs.")
+    if included <= 0:
+        raise PartError("Type the included angle of the taper. A taper of 1 in 16 is 3.58 degrees.")
+    end = wide - 2.0 * depth * math.tan(math.radians(included) / 2.0)
+    if end <= 1e-3:
+        raise PartError("The taper closes before %g mm; it can be at most %.4g mm deep." % (depth, wide / 2.0 / math.tan(math.radians(included) / 2.0)))
+    if kernel.does("tapered-hole"):
+        return {"method": "feat_hole", "params": {"spec": {"kind": "tapered", "diameter": wide, "depth": depth, "taper": included}, **places}}
+    side = 1.0 if step.p("flip") else -1.0
+    frame = {**prof["frame"], "normal": [side * float(c) for c in prof["frame"]["normal"]]}
+    rings = [{"outer": {"closed": True, "segs": [{"t": "circle", "c": [float(q["u"]), side * float(q["v"])], "r": wide / 2.0, "role": "hole%d" % k}]}, "holes": []} for k, q in enumerate(prof.get("points") or [])]
+    profile = {"frame": frame, "regions": rings, "open": [], "points": [], "axis_lines": {}}
+    return {"method": "feat_extrude", "params": {"op": "cut", "profile": profile, "flip": False, "start_offset": 0.0, "end1": {"type": "blind", "depth": depth}, "draft1": included / 2.0, "draft2": included / 2.0}}
 
 
 def hole_finish(step, res):
@@ -151,6 +179,7 @@ LOFT_PARAMS = [
     Param("ruled", "bool", False, label="Straight between sections"),
     Param("smoothing", "bool", True, label="Smooth fit"),
     Param("check", "bool", True, label="Match section starts"),
+    Param("closed", "bool", False, label="Close the loop"),
     Param("apex", "vector", None, label="End point"),
     Param("start_kind", "enum", "none", choices=END_KINDS, label="Start tangent"),
     Param("start_magnitude", "length", 0.3, min=0.01, max=2.0, label="Start strength", unit="x"),
@@ -193,10 +222,11 @@ register(FeatureType("hole", "Hole builder", group="shape features", needs_body=
     Param("cbore_depth", "length", None, min=0.0, label="Counterbore depth"),
     Param("csk_diameter", "length", None, min=0.0, label="Countersink diameter"),
     Param("csk_angle", "angle", 90.0, min=10.0, max=170.0, label="Countersink angle"),
+    Param("taper", "angle", 3.579821, min=0.01, max=120.0, label="Taper, included angle"),
     Param("tap_drill", "length", None, min=0.0, label="Tap drill diameter"),
     Param("thread_nominal", "length", None, min=0.0, label="Thread nominal diameter"),
     Param("thread_pitch", "length", None, min=0.0, label="Thread pitch"),
     Param("thread_depth", "length", None, min=0.0, label="Thread depth"),
     Param("cosmetic", "bool", True, label="Cosmetic thread"),
     Param("flip", "bool", False, label="Other direction"),
-], refs=[RefSlot("sketch", "sketch", label="Hole centres")], roles=("hole*:*",)))
+], refs=[RefSlot("sketch", "sketch", label="Hole centres")], roles=("hole*:*", "side:hole*")))

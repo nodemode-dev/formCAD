@@ -120,6 +120,8 @@ def faces(doc_id: str, mid: str) -> dict:
 
 @router.post("/docs/{doc_id}/concept/pushpull")
 def push_pull(doc_id: str, body: PushBody) -> dict:
+    if body.face != "top" and not str(body.face).isdecimal():
+        raise HTTPException(400, 'A face of a mass is "top" or the number of a side.')
     face = body.face if body.face == "top" else int(body.face)
     return edit(doc_id, "PUSHPULL", lambda h, d: shape.push_pull(h, body.mass, face, body.distance, body.start, body.end))
 
@@ -239,6 +241,7 @@ def export_dae(doc_id: str, body: PathBody) -> dict:
         from app.routers import site as rsite
 
         target = checked(body.path, (".dae",), ".dae")
+        _guard(target)
         parts = []
         if bservice.has_geometry(h):
             parts.append(("Building", bservice.arrays(d.id, h)[1]))

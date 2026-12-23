@@ -193,34 +193,23 @@ def set_transform(doc, cid: str, matrix, relative: bool = False, force: bool = F
 
 
 def flex_snapshot(doc, rec: dict) -> dict:
-    from app.mates import store as MS
+    from app.mates import flex
 
-    if rec["type"] != "assembly":
-        raise AssemblyError("Only a sub-assembly can be flexible.")
-    inst = next((i for i in walk.instances(doc) if i.cid == rec["id"] and i.depth == 0 and not i.index), None)
-    lp = inst.part if inst else None
-    if lp is None or not getattr(lp, "is_assembly", False):
-        raise AssemblyError("The file of %s is not loaded, so it cannot be made flexible." % rec["label"])
-    if abs(mm_per_unit(lp.drawing) - mm_per_unit(doc.drawing)) > 1e-12:
-        raise AssemblyError("%s uses other units than this assembly, so it stays rigid." % rec["label"])
-    kids = [{"id": c["id"], "transform": c.get("transform"), "fixed": bool(c.get("fixed"))} for c in store.components(lp.drawing) if not c.get("suppressed")]
-    mates = [copy.deepcopy(m) for m in MS.records(lp.drawing) if not m.get("suppressed")]
-    return {"children": kids, "mates": mates, "at": now()}
+    return flex.snapshot(doc, rec)
 
 
 def set_flags(doc, cid: str, visible=None, suppressed=None, fixed=None, flexible=None) -> dict:
     _guard(doc)
     d = doc.drawing
+    out = {}
+    if flexible is not None:
+        from app.mates import flex
+
+        out = flex.set_flexible(doc, cid, bool(flexible))
+        if "/" in str(cid):
+            return out
     rec = store.need(d, cid)
-    snap = flex_snapshot(doc, rec) if flexible else None
     live = d.modify_record(store.COMPONENTS, rec["id"])
-    if flexible:
-        live["flexible"] = True
-        live["flex_def"] = snap
-        live["flex"] = {k: v for k, v in (live.get("flex") or {}).items() if any(c["id"] == k for c in snap["children"])}
-    elif flexible is not None:
-        for k in ("flexible", "flex_def", "flex"):
-            live.pop(k, None)
     if visible is not None and bool(live.get("visible", True)) != bool(visible):
         old = bool(live.get("visible", True))
         live["visible"] = bool(visible)
@@ -231,7 +220,7 @@ def set_flags(doc, cid: str, visible=None, suppressed=None, fixed=None, flexible
         cfg.note_change(d, "suppress", rec["id"], bool(suppressed), old)
     if fixed is not None:
         live["fixed"] = bool(fixed)
-    return {"id": rec["id"], "visible": live.get("visible", True), "suppressed": live.get("suppressed", False), "fixed": live.get("fixed", False), "flexible": bool(live.get("flexible"))}
+    return {"id": rec["id"], "visible": live.get("visible", True), "suppressed": live.get("suppressed", False), "fixed": live.get("fixed", False), "flexible": bool(live.get("flexible")), "warnings": out.get("warnings", [])}
 
 
 def rename(doc, cid: str, label: str) -> dict:
@@ -312,6 +301,11 @@ def reload(doc, cid: str, folders=(), deep: bool = False, relative: bool = True)
         raise AssemblyError("The file for %s was not found (searched %d places). Use Find File, or Replace to choose another file." % (rec["label"], len(log)))
     parts.forget(real)
     lp = _load(real)
+    if rec["type"] == "part" and lp.drawing.header.get("MIRROROF"):
+        from app.assembly import mirror
+
+        if mirror.refresh(real):
+            lp = _load(real)
     check_cycle(doc, lp)
     if (rec["type"] == "assembly") != lp.is_assembly:
         raise AssemblyError("The file is %s, but this component is %s." % ("an assembly" if lp.is_assembly else "a part", "an assembly" if rec["type"] == "assembly" else "a part"))

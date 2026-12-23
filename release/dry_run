@@ -7,6 +7,7 @@ release=""
 out=""
 freeze=no
 repro=no
+web=""
 usage() {
   cat <<'EOF'
 release/dry_run: build the kernel, mesher or BIM worker archive, its record and checksums locally.
@@ -16,8 +17,9 @@ release/dry_run: build the kernel, mesher or BIM worker archive, its record and 
   --release R            release number (default: the OpenCascade or Netgen version of the pins)
   --freeze               run ./formCAD freeze-kernel (or freeze-mesher, freeze-bim) when the frozen folder is missing
   --repro                pack twice and require identical archives
+  --web                  with --kind bim: also pack the browser part; this downloads its nine pinned wheels, 13 MB
 
-Uses the existing kernel/dist, mesher/dist or bim/dist. Nothing is signed, fetched or published.
+Uses the existing kernel/dist, mesher/dist or bim/dist. Nothing is signed or published, and nothing is fetched without --web.
 EOF
 }
 while [ $# -gt 0 ]; do
@@ -27,6 +29,7 @@ while [ $# -gt 0 ]; do
     --release) release="$2"; shift ;;
     --freeze) freeze=yes ;;
     --repro) repro=yes ;;
+    --web) web=--web ;;
     -h|--help) usage; exit 0 ;;
     *) fc_die "unknown option $1" ;;
   esac
@@ -76,7 +79,7 @@ fc_say "staging $src as $folder"
 cp -a "$src" "$out/stage/$folder"
 
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-315532800}"
-"$py" -I "$tools/stage_notices.py" --kind "$kind" --stage "$out/stage/$folder" --release "$release" --triple "$triple"
+"$py" -I "$tools/stage_notices.py" --strict --kind "$kind" --stage "$out/stage/$folder" --release "$release" --triple "$triple"
 
 vpy="$venv/bin/python"; [ -x "$vpy" ] || vpy="$venv/Scripts/python.exe"
 if [ -x "$vpy" ]; then "$vpy" -I "$FORMCAD_ROOT/release/sbom/make_lock.py" "$out/requirements.lock"; else : > "$out/requirements.lock"; fi
@@ -88,7 +91,7 @@ cp "$FORMCAD_ROOT/release/formCAD-binaries/records/$record" "$out/records/$recor
 
 pack() {
   "$py" -I "$tools/pack_release.py" pack --kind "$kind" --record "$out/records/$record" --out "$1" \
-    --stage-root "$out/stage" --lock "$out/requirements.lock" --worker-src $worker
+    --stage-root "$out/stage" --lock "$out/requirements.lock" $web --worker-src $worker
 }
 pack "$out/release"
 "$py" -I "$tools/pack_release.py" check --kind "$kind" --record "$out/records/$record" --out "$out/release"

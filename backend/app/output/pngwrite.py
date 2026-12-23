@@ -14,7 +14,7 @@ def chunk(kind, data):
 def encode(pixels, dpi=None, level=6):
     arr = np.ascontiguousarray(pixels, dtype=np.uint8)
     h, w, ch = arr.shape
-    kind = {3: 2, 4: 6}[ch]
+    kind = {1: 0, 3: 2, 4: 6}[ch]
     out = [SIGNATURE, chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, kind, 0, 0, 0))]
     if dpi:
         ppm = int(round(float(dpi) / 0.0254))

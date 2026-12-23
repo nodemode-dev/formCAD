@@ -21,6 +21,7 @@ URL = os.environ.get("FORMCAD_E2E_URL", "http://127.0.0.1:5290/")
 API = os.environ.get("FORMCAD_E2E_API", "http://127.0.0.1:8290")
 GIVEN_DATA = os.environ.get("FORMCAD_E2E_DATA")
 DATA = Path(GIVEN_DATA or tempfile.mkdtemp(prefix="formcad-e2e-"))
+BUILD = DATA / "interface"
 READY = ".cv-app"
 REAL_HOME = Path.home().resolve()
 HOME_VARIABLES = ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
@@ -118,8 +119,11 @@ def servers():
         if not _answers(URL):
             vite = FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"
             node = shutil.which("node") or "node"
-            started.append(_start([node, str(vite), "--host", "127.0.0.1", "--port", "5290", "--strictPort"], FRONTEND, env))
-            _wait(URL, 90, "The dev build")
+            built = subprocess.run([node, str(vite), "build", "--mode", "development", "--outDir", str(BUILD), "--emptyOutDir", "--minify", "false", "--sourcemap", "false"], cwd=FRONTEND, env={**env, "NODE_ENV": "development"}, capture_output=True, text=True, timeout=300)
+            if built.returncode:
+                pytest.exit("The interface did not build:\n%s" % (built.stdout + built.stderr)[-3000:], returncode=1)
+            started.append(_start([node, str(vite), "preview", "--outDir", str(BUILD), "--host", "127.0.0.1", "--port", "5290", "--strictPort"], FRONTEND, env))
+            _wait(URL, 90, "The interface")
         yield
     finally:
         for proc in reversed(started):
@@ -217,6 +221,7 @@ def open_app(page) -> list:
     page.on("response", lambda r: page.failed.append("%d %s" % (r.status, r.url)) if r.status >= 500 else None)
     page.goto(URL)
     page.wait_for_selector(READY, timeout=60000)
+    page.wait_for_function("() => !!window.formcadShell", timeout=10000)
     return errors
 
 

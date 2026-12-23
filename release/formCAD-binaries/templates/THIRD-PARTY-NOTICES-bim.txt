@@ -5,13 +5,15 @@ License, version 3 or later, because it carries parts under that licence. It run
 separate program; FormCAD talks to it over standard input and output and never links it.
 
 Licence texts in this archive
-  GPL-3.0.txt          GNU General Public License, version 3
-  LGPL-3.0.txt         GNU Lesser General Public License, version 3
+  GPL-3.0.txt                 GNU General Public License, version 3
+  LGPL-3.0.txt                GNU Lesser General Public License, version 3
+  LGPL-2.1.txt                GNU Lesser General Public License, version 2.1
+  OCCT-EXCEPTION.txt          Open CASCADE exception 1.0 to it
+  BIM-LIBRARIES-LICENCES.txt  the permissive licences of the libraries listed below
+  *.dist-info folders in the library folder: the licence files of the Python packages
 
-Parts and their licences
+Python packages and their licences
   ifcopenshell 0.9.0.post1            LGPL-3.0-or-later
-  geometry kernel plugins built on CGAL (inside the ifcopenshell wheel)   GPL-3.0-or-later
-  OpenCascade Technology 7.8 (inside the ifcopenshell wheel)            LGPL-2.1-only with the Open CASCADE exception 1.0
   ifctester 0.9.0, ifcdiff 0.9.0, ifcclash 0.9.0, ifccsv 0.9.0          LGPL-3.0-or-later
   bcf-client 0.9.0                    GPL-3.0
   numpy, shapely, lark, xmlschema, elementpath, xsdata, deepdiff, orderly-set, pystache,
@@ -20,8 +22,12 @@ Parts and their licences
   defusedxml, pyparsing, odfpy       permissive or dual licences, each named in requirements.lock
   formcad-bim worker                  Apache-2.0 (formCAD repository, folder bim/)
 
-GMP and MPFR, when the geometry kernel plugins carry them as shared libraries, are LGPL-3.0
-or later; their source is part of the source asset named below.
+Shared libraries
+
+Every work whose compiled files can be in an archive of this release, on any platform. The
+files of this archive, one by one, are in SHARED-LIBRARIES.txt.
+
+{libraries}
 
 Written offer of source code
 

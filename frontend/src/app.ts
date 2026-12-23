@@ -6,6 +6,7 @@ import { enhanceAllSelects } from './ui/dropdown';
 import { icon } from './ui/icons';
 import { installNumberFields } from './ui/number-fields';
 import { anyDialogOpen } from './ui/dialogs';
+import { selection } from './ui/panels/selection-bus';
 import { applyLookPrefs, loadPrefs } from './ui/prefs';
 import { applyTheme } from './ui/themes';
 
@@ -23,6 +24,7 @@ const SHELL = `<div class="cv-app">
 <button class="cv-brand" type="button" data-cmd="home" title="Home" aria-label="Home">${icon('home', 18)}</button>
 <div class="cv-tabs"><div class="cv-tab-strip" role="tablist"></div><button class="cv-icon-btn" type="button" data-cmd="new" title="New" aria-label="New">${icon('add', 16)}</button></div>
 </div>
+<div class="cv-toolbar"></div>
 <aside class="cv-rail" aria-label="Tools"></aside>
 <main class="cv-stage"><div class="cv-canvas-host" aria-label="Drawing area"></div><div class="cv-options" aria-label="Tool options" hidden></div></main>
 <section class="cv-dock" aria-label="Panels"></section>
@@ -44,6 +46,7 @@ export interface ShellHosts {
   tabStrip: HTMLElement;
   newDocButton: HTMLButtonElement;
   options: HTMLElement;
+  toolbar: HTMLElement;
   rail: HTMLElement;
   stage: HTMLElement;
   canvasHost: HTMLElement;
@@ -74,6 +77,7 @@ export function mountShell(appHost: HTMLElement): ShellHosts {
     tabStrip: q(root, '.cv-tab-strip'),
     newDocButton: q<HTMLButtonElement>(root, '.cv-tabs > .cv-icon-btn'),
     options: q(root, '.cv-options'),
+    toolbar: q(root, '.cv-toolbar'),
     rail: q(root, '.cv-rail'),
     stage: q(root, '.cv-stage'),
     canvasHost: q(root, '.cv-canvas-host'),
@@ -120,7 +124,8 @@ function bindShortcuts(): void {
     const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const combo = comboOf(e);
     const cmd = commands.forCombo(combo);
-    if (!cmd || (typing && !combo.includes('Mod+'))) return;
+    const line = t instanceof HTMLInputElement && t.classList.contains('cv-cmd-input') && (/F\d{1,2}$/.test(combo) || (combo === 'Delete' && t.value === '' && !selection.commandActive && selection.handles.length > 0));
+    if (!cmd || (typing && !line && !combo.includes('Mod+'))) return;
     if (commands.run(cmd.id)) e.preventDefault();
   });
 }

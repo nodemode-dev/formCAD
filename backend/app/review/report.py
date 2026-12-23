@@ -1,10 +1,9 @@
 import datetime
 import hashlib
 import os
-import struct
-import zlib
 
 from app.output.pdfwrite import Pdf, num
+from app.review import pictures
 
 W, H = 595.28, 841.89
 M = 42.0
@@ -40,42 +39,12 @@ def _wrap(s: str, size: float, width: float) -> list:
     return out
 
 
-def _jpeg_size(data: bytes):
-    i = 2
-    while i < len(data) - 9:
-        if data[i] != 0xFF:
-            i += 1
-            continue
-        mk = data[i + 1]
-        if mk in (0xC0, 0xC1, 0xC2):
-            h, w = struct.unpack(">HH", data[i + 5:i + 9])
-            comps = data[i + 9]
-            return w, h, comps
-        i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
-    return None
-
-
-def _png(data: bytes):
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        return None
-    w, h, depth, ctype, _c, _f, inter = struct.unpack(">IIBBBBB", data[16:29])
-    if depth != 8 or inter != 0 or ctype not in (0, 2):
-        return None
-    idat, i = b"", 8
-    while i < len(data):
-        n = struct.unpack(">I", data[i:i + 4])[0]
-        kind = data[i + 4:i + 8]
-        if kind == b"IDAT":
-            idat += data[i + 8:i + 8 + n]
-        i += 12 + n
-    return w, h, (1 if ctype == 0 else 3), idat
-
-
 class Report:
     def __init__(self, title: str):
         self.pdf = Pdf(compress=True)
         self.pages, self.ops, self.images = [], [], {}
         self.title = title
+        self.why = ""
         self.y = 0.0
         self.font = self.pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
         self.bold = self.pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
@@ -121,35 +90,26 @@ class Report:
         self.y -= hgt
 
     def image(self, path: str, max_w: float, max_h: float, x: float = M) -> bool:
-        try:
-            with open(path, "rb") as fh:
-                data = fh.read(30 * 1024 * 1024)
-        except OSError:
-            return False
-        key = hashlib.sha1(data).hexdigest()[:12]
+        key = hashlib.sha1(os.path.abspath(path).encode("utf-8", "replace")).hexdigest()[:12]
         if key not in self.images:
-            if data[:2] == b"\xff\xd8":
-                s = _jpeg_size(data)
-                if not s or s[2] not in (1, 3):
-                    return False
-                w, h, comps = s
-                n = self.pdf.add(("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
-                                  % (w, h, "DeviceGray" if comps == 1 else "DeviceRGB", len(data))).encode("latin-1") + data + b"\nendstream")
-            else:
-                p = _png(data)
-                if not p:
-                    return False
-                w, h, comps, idat = p
-                n = self.pdf.add(("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors %d /Columns %d >> /Length %d >>\nstream\n"
-                                  % (w, h, "DeviceGray" if comps == 1 else "DeviceRGB", comps, w, len(idat))).encode("latin-1") + idat + b"\nendstream")
-            self.images[key] = (n, w, h)
-        n, w, h = self.images[key]
+            try:
+                pic = pictures.load(path)
+            except pictures.PictureError as err:
+                self.why = str(err)
+                return False
+            mask = ""
+            if pic["mask"] is not None:
+                mask = " /SMask %d 0 R" % self.pdf.stream("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode" % (pic["w"], pic["h"]), pic["mask"], compress=False)
+            n = self.pdf.stream("/Type /XObject /Subtype /Image /Width %d /Height %d %s%s" % (pic["w"], pic["h"], pic["head"], mask), pic["data"], compress=False)
+            self.images[key] = (n, {k: pic[k] for k in ("w", "h", "turn")})
+        n, pic = self.images[key]
+        w, h = pictures.size(pic)
         k = min(max_w / w, max_h / h)
         dw, dh = w * k, h * k
         self.need(dh + 4)
         name = "Im" + key
         self.images_on[name] = n
-        self.ops.append("q %s 0 0 %s %s %s cm /%s Do Q" % (num(dw), num(dh), num(x), num(self.y - dh), name))
+        self.ops.append("q %s cm /%s Do Q" % (" ".join(num(v) for v in pictures.placed(pic, x, self.y - dh, dw, dh)), name))
         self.y -= dh + 4
         return True
 
@@ -213,6 +173,6 @@ def punch_pdf(R: dict, items: list, path: str, title: str, filt: dict | None, la
                 embedded += 1
             else:
                 skipped += 1
-                rep.text("Photo not embedded (only JPEG and plain PNG are): %s" % os.path.basename(ph), 9, grey=True)
+                rep.text("Photo not shown: %s. %s" % (os.path.basename(ph), rep.why), 9, grey=True)
     pages = rep.save(path)
     return {"path": path, "items": len(items), "pages": pages, "photos": embedded, "photos_skipped": skipped}

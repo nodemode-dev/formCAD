@@ -1,5 +1,6 @@
 import { onShellMounted } from '../app';
-import { ToolRail, type RailGroupSpec, type RailTool as Tool } from './tool-rail';
+import { noteRailTools } from './tool-icons';
+import { ToolRail,type RailGroupSpec, type RailTool as Tool } from './tool-rail';
 
 const GROUPS: Tool[][] = [
   [
@@ -145,6 +146,8 @@ const CLUSTERS: RailGroupSpec[][] = [
     { id: 'sheet', name: 'Sheet Metal', cmds: ['sm-base', 'sm-edge', 'sm-miter', 'sm-hem', 'sm-jog', 'sm-sketched', 'sm-relief', 'sm-convert', 'sm-flat'] },
   ],
 ];
+
+noteRailTools(GROUPS.flat());
 
 onShellMounted((ctx) => {
   new ToolRail(ctx.hosts.rail, CLUSTERS, GROUPS.flat());

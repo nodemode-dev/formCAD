@@ -9,7 +9,30 @@ KINDS = ("line", "arc", "spiral")
 NS = "http://www.landxml.org/schema/LandXML-1.2"
 
 
+def _pvis(raw) -> list:
+    out = []
+    for p in (raw or [])[:500]:
+        L = float(p[2]) if len(p) > 2 and p[2] not in (None, "") else 0.0
+        if L < 0:
+            raise SiteError("A vertical curve has a length of zero or more.")
+        out.append([float(p[0]), float(p[1])] + ([L] if L > 0 else []))
+    pv = sorted(out)
+    for a, b in zip(pv, pv[1:]):
+        if a[0] == b[0]:
+            raise SiteError("Two profile points share the station %.3f m." % (a[0] / 1000.0))
+        la, lb = (a[2] if len(a) > 2 and a is not pv[0] else 0.0), (b[2] if len(b) > 2 and b is not pv[-1] else 0.0)
+        if la / 2 + lb / 2 > b[0] - a[0] + 1e-6:
+            raise SiteError("The vertical curves at %.3f m and %.3f m overlap; make one shorter." % (a[0] / 1000.0, b[0] / 1000.0))
+    return pv
+
+
 def norm(raw: dict) -> dict:
+    corners = None
+    if raw.get("corners"):
+        from app.site.plan import from_corners
+
+        corners = from_corners(raw["corners"])
+        raw = {**raw, **{k: corners[k] for k in ("start", "bearing", "elements")}}
     els = []
     for e in (raw.get("elements") or [])[:500]:
         k = str(e.get("type") or "")
@@ -40,7 +63,7 @@ def norm(raw: dict) -> dict:
         raise SiteError("An alignment needs one element or more.")
     start = [float(v) for v in (raw.get("start") or [0.0, 0.0])[:2]]
     return {"name": str(raw.get("name") or "Alignment")[:80], "start": start, "bearing": float(raw.get("bearing", 90.0)), "station": float(raw.get("station", 0.0)), "elements": els,
-            "profile": [[float(p[0]), float(p[1])] for p in (raw.get("profile") or [])][:500]}
+            "profile": _pvis(raw.get("profile")), **({"corners": corners["corners"]} if corners else {})}
 
 
 def _curv(r):
@@ -95,20 +118,44 @@ def ends(al: dict) -> list:
 
 
 def profile_z(al: dict, sta: float):
+    z = profile_zs(al, [sta])
+    return None if z is None else float(z[0])
+
+
+def profile_zs(al: dict, stas):
     pv = sorted(al.get("profile") or [])
     if not pv:
         return None
-    if sta <= pv[0][0]:
-        return pv[0][1]
-    for (s0, z0), (s1, z1) in zip(pv, pv[1:]):
-        if s0 <= sta <= s1:
-            return z0 + (z1 - z0) * (sta - s0) / max(s1 - s0, 1e-9)
-    return pv[-1][1]
+    s = np.asarray(stas, float)
+    ps, pz = np.array([p[0] for p in pv]), np.array([p[1] for p in pv])
+    z = np.interp(s, ps, pz)
+    for c in curves(al):
+        x = s - c["from"]
+        on = (x > 0) & (x < c["length"])
+        z[on] = c["z"] + c["g1"] * x[on] + (c["g2"] - c["g1"]) / (2.0 * c["length"]) * x[on] ** 2
+    return z
+
+
+def curves(al: dict) -> list:
+    pv = sorted(al.get("profile") or [])
+    out = []
+    for a, b, c in zip(pv, pv[1:], pv[2:]):
+        L = b[2] if len(b) > 2 else 0.0
+        if L <= 0:
+            continue
+        g1, g2 = (b[1] - a[1]) / (b[0] - a[0]), (c[1] - b[1]) / (c[0] - b[0])
+        rec = {"pvi": b[0], "pvi_z": b[1], "from": b[0] - L / 2.0, "to": b[0] + L / 2.0, "length": L, "g1": g1, "g2": g2, "z": b[1] - g1 * L / 2.0,
+               "kind": "crest" if g1 > g2 else "sag", "k_m": round(L / 1000.0 / max(abs(g2 - g1) * 100.0, 1e-9), 3), "turn": None}
+        if g1 * g2 < 0:
+            x = -g1 * L / (g2 - g1)
+            rec["turn"] = [rec["from"] + x, rec["z"] + g1 * x / 2.0]
+        out.append(rec)
+    return out
 
 
 def grades(al: dict) -> list:
     pv = sorted(al.get("profile") or [])
-    return [{"from": s0, "to": s1, "grade_percent": round((z1 - z0) / max(s1 - s0, 1e-9) * 100.0, 3)} for (s0, z0), (s1, z1) in zip(pv, pv[1:])]
+    return [{"from": a[0], "to": b[0], "grade_percent": round((b[1] - a[1]) / max(b[0] - a[0], 1e-9) * 100.0, 3)} for a, b in zip(pv, pv[1:])]
 
 
 def ground_profile(al: dict, tin: dict | None, step: float = 5000.0) -> list:
@@ -119,58 +166,6 @@ def ground_profile(al: dict, tin: dict | None, step: float = 5000.0) -> list:
         return [{"sta": p["sta"], "ground": None, "design": profile_z(al, p["sta"])} for p in pts]
     z = T.sample(tin, np.array([[p["x"], p["y"]] for p in pts]))
     return [{"sta": round(p["sta"], 3), "ground": None if np.isnan(zz) else round(float(zz), 3), "design": profile_z(al, p["sta"])} for p, zz in zip(pts, z)]
-
-
-def corridor(al: dict, assembly: dict, tin: dict | None = None, step: float = 5000.0) -> dict:
-    lanes = float(assembly.get("lane", 3500.0))
-    n = int(assembly.get("lanes", 2))
-    fall = float(assembly.get("crossfall", 2.5)) / 100.0
-    shoulder = float(assembly.get("shoulder", 1000.0))
-    side = float(assembly.get("side_slope", 3.0))
-    half = lanes * n / 2.0
-    rows = []
-    for p in walk(al, step):
-        zc = profile_z(al, p["sta"])
-        if zc is None:
-            raise SiteError("Give the alignment a vertical profile before making a corridor.")
-        nx, ny = -math.sin(p["th"]), math.cos(p["th"])
-        offs = [-(half + shoulder), -half, 0.0, half, half + shoulder]
-        zs = [zc - abs(o) * fall if abs(o) <= half else zc - half * fall - (abs(o) - half) * fall * 2 for o in offs]
-        row = [[p["x"] + nx * o, p["y"] + ny * o, z] for o, z in zip(offs, zs)]
-        if tin is not None:
-            from app.site import tin as T
-
-            for edge, sgn in ((0, -1.0), (len(row) - 1, 1.0)):
-                ex, ey, ez = row[edge]
-                for k in range(1, 60):
-                    d = k * 500.0
-                    gx, gy = ex + nx * sgn * d, ey + ny * sgn * d
-                    g = T.sample(tin, np.array([[gx, gy]]))[0]
-                    if np.isnan(g):
-                        break
-                    dz = d / side
-                    zz = ez - dz if g < ez else ez + dz
-                    if (g < ez and zz <= g) or (g >= ez and zz >= g):
-                        pt = [gx, gy, float(g)]
-                        row = [pt] + row if sgn < 0 else row + [pt]
-                        break
-        rows.append(row)
-    w = min(len(r) for r in rows)
-    rows = [r[:w] if len(r) == w else _trim(r, w) for r in rows]
-    verts = np.array([p for r in rows for p in r], float)
-    tris = []
-    for i in range(len(rows) - 1):
-        for j in range(w - 1):
-            a, b = i * w + j, i * w + j + 1
-            c, d = (i + 1) * w + j, (i + 1) * w + j + 1
-            tris += [[a, c, b], [b, c, d]]
-    return {"verts": verts, "tris": np.asarray(tris, np.int64), "width": w}
-
-
-def _trim(r: list, w: int) -> list:
-    extra = len(r) - w
-    left = extra // 2
-    return r[left:left + w]
 
 
 def _ne(x, y) -> str:
@@ -213,8 +208,9 @@ def to_landxml(alignments: list, surfaces: list) -> str:
                 sta += e["length"]
             if al.get("profile"):
                 pr = ET.SubElement(ET.SubElement(a, "{%s}Profile" % NS), "{%s}ProfAlign" % NS, {"name": al["name"] + " design"})
-                for s, z in sorted(al["profile"]):
-                    ET.SubElement(pr, "{%s}PVI" % NS).text = "%.6f %.6f" % (s / 1000.0, z / 1000.0)
+                for p in sorted(al["profile"]):
+                    el = ET.SubElement(pr, "{%s}%s" % (NS, "ParaCurve" if len(p) > 2 else "PVI"), {"length": "%.6f" % (p[2] / 1000.0)} if len(p) > 2 else {})
+                    el.text = "%.6f %.6f" % (p[0] / 1000.0, p[1] / 1000.0)
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode")
 
 
@@ -258,10 +254,29 @@ def from_landxml(text: str) -> dict:
         if st_el.tag.endswith("Line") and en is not None:
             n1, e1 = (float(v) for v in en.text.split()[:2])
             bearing = math.degrees(math.atan2(e1 * 1000.0 - first[0], n1 * 1000.0 - first[1])) % 360.0
+        else:
+            c, pi = st_el.find(ns + "Center"), st_el.find(ns + "PI")
+            if c is not None and c.text:
+                nc, ec = (float(v) * 1000.0 for v in c.text.split()[:2])
+                turn = 1.0 if st_el.get("rot") == "ccw" else -1.0
+                bearing = math.degrees(math.atan2((nc - first[1]) * turn, -(ec - first[0]) * turn)) % 360.0
+            elif pi is not None and pi.text and els[0].get("r_start") is None:
+                np_, ep = (float(v) * 1000.0 for v in pi.text.split()[:2])
+                bearing = math.degrees(math.atan2(ep - first[0], np_ - first[1])) % 360.0
+            elif en is not None and en.text:
+                ne, ee = (float(v) * 1000.0 for v in en.text.split()[:2])
+                probe = walk({"start": [0.0, 0.0], "bearing": 0.0, "station": 0.0, "elements": els[:1]}, 1000.0)[-1]
+                bearing = (math.degrees(math.atan2(ee - first[0], ne - first[1])) - math.degrees(math.atan2(probe["x"], probe["y"]))) % 360.0
         prof = []
-        for pvi in a.iter(ns + "PVI"):
+        pa = a.find(ns + "Profile")
+        pa = pa.find(ns + "ProfAlign") if pa is not None else None
+        for pvi in pa if pa is not None else ():
+            tag = pvi.tag[len(ns):]
+            if tag not in ("PVI", "ParaCurve", "UnsymParaCurve", "CircCurve") or not pvi.text:
+                continue
             s, z = (float(v) for v in pvi.text.split()[:2])
-            prof.append([s * 1000.0, z * 1000.0])
+            L = float(pvi.get("length") or 0.0) if tag in ("ParaCurve", "CircCurve") else float(pvi.get("lengthIn") or 0.0) + float(pvi.get("lengthOut") or 0.0)
+            prof.append([s * 1000.0, z * 1000.0, L * 1000.0])
         out["alignments"].append(norm({"name": a.get("name") or "Alignment", "start": [first[0], first[1]], "bearing": bearing, "station": float(a.get("staStart") or 0.0) * 1000.0, "elements": els, "profile": prof}))
     for s in root.iter(ns + "Surface"):
         pts = {}

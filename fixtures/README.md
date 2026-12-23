@@ -4,7 +4,7 @@ Sample data for manual checks and demos. These are data files, not tests.
 
 ## bracket.step and solids.fcad
 
-`bracket.step` is an L bracket made by the kernel worker through the engine's own commands in a millimetre drawing: a closed polyline profile (60 mm and 50 mm legs, 12 mm thick, an inner corner rounded with an 8 mm arc) extruded 40 mm, then two 8 mm holes subtracted through the bottom leg. One solid named `L bracket`, 11 faces, 27 edges, volume 46383.0 mm3, colour 0.62 0.66 0.72, written through EXPORT. Open it with OPEN or IMPORT. `solids.fcad` holds the same bracket plus a box with a vertical hole, a sphere, a cone, a torus and the union of two overlapping boxes (6 solids), with the stored shapes and cached meshes in `parts/` and `cache/`; it also holds the profile polyline of the bracket.
+`bracket.step` is an L bracket made by the kernel worker through the engine's own commands in a millimetre drawing: a closed polyline profile (60 mm and 50 mm legs, 12 mm thick, an inner corner rounded with an 8 mm arc) extruded 40 mm, then two 8 mm holes subtracted through the bottom leg. One solid named `L bracket`, 11 faces, 27 edges, volume 46383.0 mm3, colour 0.81 0.83 0.87 in the file (kernels before 8.0.1-2 wrote and read it as 0.62 0.66 0.72), written through EXPORT. Open it with OPEN or IMPORT. `solids.fcad` holds the same bracket plus a box with a vertical hole, a sphere, a cone, a torus and the union of two overlapping boxes (6 solids), with the stored shapes and cached meshes in `parts/` and `cache/`; it also holds the profile polyline of the bracket.
 
 ## doc-basic.fcad
 

@@ -1,11 +1,15 @@
-import copy
 import math
-from dataclasses import dataclass, field, fields
+from dataclasses import MISSING, dataclass, field, fields
 from typing import Any, ClassVar
 
 from app.doc import geom
+from app.doc.fastcopy import ATOMS, clone
 
 KINDS: dict = {}
+_NAMES: dict = {}
+_SPECS: dict = {}
+_SOFT: dict = {}
+HARD_TYPES = (int, float, str, bool, "int", "float", "str", "bool")
 
 MAX_VERTICES = 1_000_000
 MAX_SPLINE_DEGREE = 64
@@ -14,6 +18,27 @@ MAX_SPLINE_DEGREE = 64
 def entity_kind(cls):
     KINDS[cls.kind] = cls
     return cls
+
+
+def field_names(cls) -> tuple:
+    names = _NAMES.get(cls)
+    if names is None:
+        names = _NAMES[cls] = tuple(f.name for f in fields(cls))
+    return names
+
+
+def soft_names(cls) -> tuple:
+    names = _SOFT.get(cls)
+    if names is None:
+        names = _SOFT[cls] = tuple(f.name for f in fields(cls) if f.type not in HARD_TYPES)
+    return names
+
+
+def field_specs(cls) -> tuple:
+    specs = _SPECS.get(cls)
+    if specs is None:
+        specs = _SPECS[cls] = tuple((f.name, None if f.default is MISSING else f.default, None if f.default_factory is MISSING else f.default_factory) for f in fields(cls))
+    return specs
 
 
 def _z() -> list:
@@ -50,19 +75,83 @@ class Entity:
 
     def to_dict(self) -> dict:
         out = {"kind": self.kind}
-        for f in fields(self):
-            out[f.name] = copy.deepcopy(getattr(self, f.name))
+        have = self.__dict__
+        for name in field_names(type(self)):
+            v = have[name]
+            out[name] = v if type(v) in ATOMS else clone(v)
+        return out
+
+    def as_row(self) -> dict:
+        have = self.__dict__
+        names = field_names(type(self))
+        if len(have) == len(names):
+            return {"kind": self.kind, **have}
+        out = {"kind": self.kind}
+        for name in names:
+            out[name] = have[name]
         return out
 
     @classmethod
-    def from_dict(cls, data: dict):
-        names = {f.name for f in fields(cls)}
-        kwargs = {k: copy.deepcopy(v) for k, v in data.items() if k in names}
-        obj = cls(**kwargs)
-        stray = {k: copy.deepcopy(v) for k, v in data.items() if k not in names and k != "kind"}
-        if stray:
-            obj.extra = {**obj.extra, **stray}
+    def from_dict(cls, data: dict, owned: bool = False):
+        obj = object.__new__(cls)
+        into = obj.__dict__
+        used = 0
+        for name, default, make in field_specs(cls):
+            if name in data:
+                used += 1
+                v = data[name]
+                into[name] = v if owned or type(v) in ATOMS else clone(v)
+            else:
+                into[name] = default if make is None else make()
+        if used < len(data) - ("kind" in data):
+            stray = {k: v if owned else clone(v) for k, v in data.items() if k not in into and k != "kind"}
+            into["extra"] = {**into["extra"], **stray}
         return obj
+
+    def clone(self):
+        cls = type(self)
+        obj = object.__new__(cls)
+        have, into = self.__dict__, obj.__dict__
+        names = field_names(cls)
+        if len(have) == len(names):
+            into.update(have)
+        else:
+            for name in names:
+                into[name] = have[name]
+        for name in soft_names(cls):
+            v = have[name]
+            t = type(v)
+            if t is list:
+                into[name] = [x if type(x) in ATOMS else clone(x) for x in v] if v else []
+            elif t not in ATOMS:
+                into[name] = clone(v)
+        return obj
+
+    def assign(self, other) -> None:
+        have, into = other.__dict__, self.__dict__
+        for name in field_names(type(self)):
+            if name != "handle" and name != "owner":
+                v = have[name]
+                into[name] = v if type(v) in ATOMS else clone(v)
+
+    def finite(self, only=None) -> bool:
+        have = self.__dict__
+        names = field_names(type(self)) if only is None else only
+        for v in have.values() if len(have) == len(names) else [have[name] for name in names]:
+            t = type(v)
+            if t is float:
+                if v - v != 0.0:
+                    return False
+            elif t is list:
+                for x in v:
+                    if type(x) is float:
+                        if x - x != 0.0:
+                            return False
+                    elif type(x) not in ATOMS and not geom.finite_tree(x):
+                        return False
+            elif t not in ATOMS and v and not geom.finite_tree(v):
+                return False
+        return True
 
     def bounds(self):
         return None
@@ -79,15 +168,15 @@ class Entity:
                 v["p"] = _shift(v["p"], d)
 
     def copy_as_new(self):
-        clone = self.from_dict(self.to_dict())
-        clone.handle = 0
-        return clone
+        twin = self.clone()
+        twin.handle = 0
+        return twin
 
     def snap_points(self) -> list:
         return []
 
     def valid(self) -> bool:
-        return geom.finite_tree(self.to_dict())
+        return self.finite()
 
 
 def _shift(p, d) -> list:
@@ -507,7 +596,9 @@ class Unknown(Entity):
 
             return scene_objs_d.bounds_of(self)
         if self.type_name not in ("REGION", "3DSOLID", "BODY"):
-            return None
+            from app.display import kept_d
+
+            return kept_d.bounds_of(self)
         from app.display import acis_d
 
         return acis_d.bounds_of(self)
@@ -515,15 +606,30 @@ class Unknown(Entity):
     def to_dict(self) -> dict:
         out = {"kind": self.type_name or "unknown"}
         for name in BASE_FIELDS:
-            out[name] = copy.deepcopy(getattr(self, name))
-        out.update(copy.deepcopy(self.raw))
+            out[name] = clone(getattr(self, name))
+        out.update(clone(self.raw))
         return out
 
+    def as_row(self) -> dict:
+        out = {"kind": self.type_name or "unknown"}
+        for name in BASE_FIELDS:
+            out[name] = getattr(self, name)
+        out.update(self.raw)
+        return out
+
+    def finite(self, only=None) -> bool:
+        return geom.finite_tree(self.as_row())
+
+    def copy_as_new(self):
+        twin = self.from_dict(self.to_dict())
+        twin.handle = 0
+        return twin
+
     @classmethod
-    def from_dict(cls, data: dict):
+    def from_dict(cls, data: dict, owned: bool = False):
         if "type_name" in data and isinstance(data.get("raw"), dict):
-            return super().from_dict(data)
-        rest = {k: copy.deepcopy(v) for k, v in data.items() if k != "kind"}
+            return super().from_dict(data, owned)
+        rest = {k: v if owned else clone(v) for k, v in data.items() if k != "kind"}
         ent = cls(**{k: v for k, v in rest.items() if k in BASE_FIELDS})
         ent.type_name = str(data.get("kind") or "")
         ent.raw = {k: v for k, v in rest.items() if k not in BASE_FIELDS}
@@ -601,17 +707,17 @@ class Unknown(Entity):
 BASE_FIELDS = tuple(f.name for f in fields(Entity))
 
 
-def entity_from_dict(data: dict) -> Entity:
+def entity_from_dict(data: dict, owned: bool = False) -> Entity:
     kind = data.get("kind")
     cls = KINDS.get(kind)
     if cls is None or cls is Unknown:
-        rest = {k: copy.deepcopy(v) for k, v in data.items() if k not in ("kind",)}
+        rest = {k: v if owned else clone(v) for k, v in data.items() if k not in ("kind",)}
         common = {k: v for k, v in rest.items() if k in BASE_FIELDS}
         ent = Unknown(**common)
         ent.type_name = str(kind or "")
         ent.raw = {k: v for k, v in rest.items() if k not in BASE_FIELDS}
         return ent
-    return cls.from_dict(data)
+    return cls.from_dict(data, owned)
 
 
 from app.doc import kinds  # noqa: E402,F401

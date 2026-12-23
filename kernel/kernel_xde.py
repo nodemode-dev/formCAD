@@ -11,7 +11,7 @@ from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESCAFControl import IGESCAFControl_Reader, IGESCAFControl_Writer
 from OCP.IGESControl import IGESControl_Controller
 from OCP.Interface import Interface_Static
-from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller
 from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
@@ -460,9 +460,25 @@ def xde_read(p):
     }
 
 
+def paint_faces(shape_tool, color_tool, label, shape, rows):
+    """Colours of single faces, given as [number of the face from 0, red, green, blue]. Says how many were set."""
+    if not rows:
+        return 0
+    faces = store.build_maps(shape)["faces"]
+    done = 0
+    for at, r, g, b in rows:
+        if not 0 <= int(at) < faces.Extent():
+            continue
+        sub = shape_tool.AddSubShape(label, faces.FindKey(int(at) + 1))
+        if not sub.IsNull():
+            color_tool.SetColor(sub, Quantity_Color(float(r), float(g), float(b), Quantity_TOC_sRGB), XCAFDoc_ColorType.XCAFDoc_ColorSurf)
+            done += 1
+    return done
+
+
 def set_color(color_tool, label, rgb):
     if rgb and len(rgb) == 3:
-        color_tool.SetColor(label, Quantity_Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), Quantity_TOC_RGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
+        color_tool.SetColor(label, Quantity_Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), Quantity_TOC_sRGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
 
 
 def attach_validation(label, shape):
@@ -662,6 +678,7 @@ def xde_write(p):
         def_labels = {}
         body_loc = {}
         validated = 0
+        painted = 0
         taken = set()
         for key, b in bodies.items():
             full = store.shape_of(b["id"])
@@ -676,6 +693,7 @@ def xde_write(p):
             taken.add(entry_of(lab))
             set_name(lab, b.get("name"))
             set_color(color_tool, lab, b.get("rgb"))
+            painted += paint_faces(shape_tool, color_tool, lab, shape, b.get("faces") or [])
             for layer in b.get("layers") or []:
                 layer_tool.SetLayer(lab, TCollection_ExtendedString(str(layer)), False)
             if attach_validation(lab, shape) and not iges:
@@ -748,7 +766,7 @@ def xde_write(p):
                 raise RuntimeError("The bodies could not be translated to STEP.")
             if writer.Write(path) != IFSelect_RetDone:
                 raise RuntimeError("The STEP file could not be written; the kernel refused the model or its PMI.")
-    out = {"path": path, "schema": "" if iges else file_schema(path), "schema_requested": use, "unit": unit, "bodies": len(bodies), "nodes": len(nodes), "validation": validated, "bytes": os.path.getsize(path)}
+    out = {"path": path, "schema": "" if iges else file_schema(path), "schema_requested": use, "unit": unit, "bodies": len(bodies), "nodes": len(nodes), "validation": validated, "painted": painted, "bytes": os.path.getsize(path)}
     out["entities"] = {} if iges else count_entities(path)
     out["pmi"] = pmi_report
     return out

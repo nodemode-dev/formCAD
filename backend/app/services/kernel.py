@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -23,10 +24,27 @@ RECORD = Path(__file__).resolve().parents[1] / "data" / "kernel-licence.json"
 RETRY_AFTER = 30.0
 HELLO_TIMEOUT = 60.0
 MAX_DOWNLOAD = 800 << 20
+TOO_BIG = "The file needs more memory than this computer can give. It is very large or damaged."
+FILE_READS = ("threedm_info", "threedm_read", "xde_read", "shape_load", "open")
 
 
 class KernelError(RuntimeError):
     pass
+
+
+def memory_limit() -> int:
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") * 0.6) if sys.platform.startswith("linux") else 0
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
+def resident(pid: int) -> int:
+    try:
+        with open("/proc/%d/statm" % pid, "rb") as fh:
+            return int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError):
+        return 0
 
 
 def triple() -> str:
@@ -65,6 +83,36 @@ def script_command(script: Path) -> list[str] | None:
     return [str(python), str(script)] if python else None
 
 
+def order(release: str) -> tuple:
+    return tuple(int(n) for n in re.findall(r"\d+", str(release)))
+
+
+def releases(root: Path) -> list[str]:
+    if not root.is_dir():
+        return []
+    return sorted((p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")), key=lambda n: (order(n), n))
+
+
+def newer(rec: dict, root: Path, source: str | None, env: str) -> str:
+    release = str(rec.get("release") or "")
+    if source != "installed" or not release or os.environ.get(env, "").strip() or not expected_files(rec, triple()):
+        return ""
+    have = releases(root)
+    return release if have and order(release) > order(have[-1]) else ""
+
+
+def settle(root: Path, release: str, refresh) -> str:
+    older = [n for n in releases(root) if n != release and order(n) < order(release)]
+    if refresh()["available"]:
+        for n in older:
+            shutil.rmtree(root / n, ignore_errors=True)
+        return ""
+    if older:
+        shutil.rmtree(root / release, ignore_errors=True)
+        refresh()
+    return "The newer release did not start on this computer, so the one you had is back." if older else ""
+
+
 def resolve() -> tuple[list[str], str, str] | None:
     raw = os.environ.get("FORMCAD_KERNEL", "").strip()
     if raw.startswith("inprocess:"):
@@ -79,9 +127,8 @@ def resolve() -> tuple[list[str], str, str] | None:
             return [str(path)], str(path), "env"
     root = kernel_root()
     release = os.environ.get("FORMCAD_KERNEL_RELEASE", "").strip()
-    if not release and root.is_dir():
-        found = sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
-        release = found[-1] if found else ""
+    if not release:
+        release = (releases(root) or [""])[-1]
     if release:
         installed = root / release / EXE
         if installed.is_file():
@@ -120,10 +167,17 @@ class Worker:
         except (OSError, ValueError) as err:
             raise KernelError(f"The kernel worker is not answering ({err}).") from err
         deadline = time.monotonic() + timeout
+        most = memory_limit() if method in FILE_READS else 0
         while True:
+            left = max(0.0, deadline - time.monotonic())
             try:
-                line = self.lines.get(timeout=max(0.0, deadline - time.monotonic()))
+                line = self.lines.get(timeout=min(left, 0.25) if most else left)
             except queue.Empty as err:
+                if most and time.monotonic() < deadline:
+                    if resident(self.process.pid) < most:
+                        continue
+                    self.process.kill()
+                    raise KernelError(TOO_BIG) from err
                 self.process.kill()
                 try:
                     self.process.wait(timeout=3)
@@ -233,6 +287,10 @@ def call(method: str, params: dict | None = None, timeout: float = 30.0):
         return _worker.call(method, params, timeout)
 
 
+def does(what: str) -> bool:
+    return what in ((probe() or {}).get("does") or [])
+
+
 def describe() -> dict:
     info = probe()
     with _lock:
@@ -241,7 +299,12 @@ def describe() -> dict:
             "version": str(info.get("occt")) if info else None,
             "path": _found[1] if (info and _found) else None,
             "source": _found[2] if (info and _found) else None,
+            "newer": _newer() if info else "",
         }
+
+
+def _newer() -> str:
+    return newer(record(), kernel_root(), _found[2] if _found else None, "FORMCAD_KERNEL_RELEASE")
 
 
 def status() -> dict:
@@ -249,7 +312,7 @@ def status() -> dict:
         ready = _info is not None and _worker is not None and _worker.alive()
         version = str(_info.get("occt")) if ready else None
         message = _install["message"] if _install["installing"] or _install["message"] else _message
-        return {"available": ready, "version": version, "installing": _install["installing"], "progress": _install["progress"], "message": message}
+        return {"available": ready, "version": version, "installing": _install["installing"], "progress": _install["progress"], "message": message, "newer": _newer() if ready else ""}
 
 
 def refresh() -> dict:
@@ -339,9 +402,8 @@ def run_install(rec: dict, release: str, target: str) -> None:
                 worker.chmod(0o755)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        _set("Kernel installed.", 1.0, False)
-        refresh()
-        _publish()
+        problem = settle(root, release, refresh)
+        _set(problem or "Kernel installed.", 1.0, False)
     except Exception as err:
         _set(f"The kernel could not be installed ({err}). Nothing was installed.", 0.0, False)
 

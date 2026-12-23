@@ -12,7 +12,9 @@ Binary releases of the worker programs that FormCAD downloads on first use: two 
 
 The GPL programs are never linked by FormCAD: the app starts them as separate processes and talks to them over standard input and output, the same way it talks to the LGPL workers. Their archives carry `GPL-OFFER.txt` in place of `LGPL-OFFER.txt`.
 
-Triples: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`. A published tag is never replaced; a rebuild gets a new number such as `8.0.1-2`.
+Triples: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`. FormCAD's workers are desktop only (see [Android](#android)). A published tag is never replaced; a rebuild gets a new number such as `8.0.1-2`.
+
+A `bim-<release>` also has `bim-web-<release>.tar.gz`, the part FormCAD's browser build uses: the worker's Python files and IfcOpenShell's own wheels for Pyodide, unchanged, with their licences and addresses (LGPL-3.0-or-later; no GPL part is in it).
 
 The tags `occt-<release>`, `mesher-<release>`, `bim-<release>`, `dwg-<release>` and `energyplus-<release>` are formCAD's. The ffmpeg builds of formcut use `ffmpeg-<release>`, so the prefixes never collide and a release of one app never touches another's.
 
@@ -23,8 +25,8 @@ The paths below are relative to `formcad/`.
 | Path | What it is |
 | --- | --- |
 | `records/` | `occt-licence.json`, `mesher-licence.json`, `bim-licence.json`, `dwg-licence.json` (schema 2, empty until a release is recorded) and `SCHEMA.md` |
-| `licences/` | `LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`, copied unedited from the upstream files |
-| `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts |
+| `licences/` | `LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`, copied unedited from the upstream files, and `BIM-LIBRARIES-LICENCES.txt`, the permissive licences of the libraries in the BIM archives, joined |
+| `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts; `libraries-bim.json`, every compiled file of the BIM archives with licence and source; `web-bim.json`, the pinned wheels of the browser part |
 | `energyplus/` | the EnergyPlus set: its record `energyplus-licence.json` (filled in) and its `THIRD-PARTY-NOTICES` and `README` templates |
 | `licences/EnergyPlus-LICENSE.txt` | the EnergyPlus licence, copied unedited from `LICENSE.txt` of the EnergyPlus repository at tag `v26.2.0` |
 | `LGPL-OFFER.txt`, `GPL-OFFER.txt`, `SOURCES.md` | the written offers of source, and where each source lives |
@@ -88,6 +90,18 @@ gh release create energyplus-26.2.0 dist/* --title "EnergyPlus version 26.2.0 fo
 ```
 
 `update_record.py` refuses an official archive whose size or SHA-256 differs from its pin, and fills a pin that is still empty. The stage folders must be empty or absent. The files of the archives are pinned, not the archives, so packing again gives archives FormCAD accepts. A newer EnergyPlus gets new pins in `REPACKS` and a new tag; a published tag is never replaced.
+
+## Android
+
+Every set here is desktop only; FormCAD treats these features as desktop only on Android. Each set was judged on its own for `aarch64-linux-android` (Android 14, API level 34, arm64-v8a, NDK 28.2.13676358):
+
+| Set | Android | Why |
+| --- | --- | --- |
+| `formcad-dwg-tools` | not built | LibreDWG would build with the NDK, but it is GPL, and no Form APK bundles a GPL program (FormSlot is the one exception), so there is no use for an Android build |
+| `formcad-kernel` | not built | OpenCascade itself builds with the NDK, but the worker is a frozen Python program: PyInstaller has no Android target, and cadquery-ocp, build123d's OpenCascade binding, has no Android build. A port means building OCP's generated binding against an Android CPython, which is a project of its own |
+| `formcad-mesher` | not built | the same: a frozen Python program over Netgen's and OpenCascade's Python bindings, with no Android build of either |
+| `formcad-bim` | not built | a frozen Python program over IfcOpenShell's binding, with no Android build; it would also have to stay a separate GPL program |
+| `energyplus` | not built | unmodified files of the official release archives, and EnergyPlus publishes none for Android |
 
 ## Licence
 

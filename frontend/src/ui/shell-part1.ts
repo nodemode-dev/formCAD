@@ -2,17 +2,20 @@ import { onCapabilities, onShellMounted, type AppContext } from '../app';
 import { api, ApiError, type Capabilities, type CommandLineState } from '../io/api';
 import { CaptionButtons, movesOldTitleBarChoice, onLinuxShell, setDesktopTitleBar, usesDesktopTitleBar } from './caption-buttons';
 import { commands, type Command } from './commands';
+import { DEMOS, openDemo, type DemoId } from './demos';
 import { docStore } from './doc-store';
+import { setDockHome } from './dock';
 import { interceptCommand } from './dialogs/intercept';
 import { watchExitRequests } from './exit-guard';
 import { setClass, stored, store } from './dom';
+import { openDropped } from './drop-files';
 import { onOpenPaths } from './file-dialogs';
 import { HomeScreen, DropOverlay } from './home';
 import { showAbout, showCommandReference } from './info-dialogs';
 import { MenuBar, PopupMenu } from './menu';
 import { buildMenus, ENGINE_COMMANDS, RECENT_SLOTS, registerEngineCatalogue } from './menu-spec';
-import { NativeMenus, textFieldFocused, wantsNativeMenus } from './native-menu';
-import { loadPrefs, updatePrefs } from './prefs';
+import { NativeMenus, noteObjectsCopied, textFieldTakes,wantsNativeMenus } from './native-menu';
+import { loadPrefs, pinToolLook, updatePrefs } from './prefs';
 import { StatusBar } from './status';
 import { DRAFT_TOGGLES, sysvars } from './sysvar-store';
 import { JobTracker } from './jobs-list';
@@ -21,17 +24,21 @@ import { readChoice, setTheme, THEMES } from './themes';
 import { toast } from './toast';
 import { TitleTools, WORKSPACE_LOCK_KEY, WORKSPACES } from './titlebar-tools';
 import { onLanguage } from './i18n';
+import { ToolBar } from './tool-bar';
+import { WorkspaceFollow } from './workspace-follow';
 
 const VIEW_KEY = 'formCAD.view';
 const VIEW_FLAGS = ['tabs', 'status', 'rail', 'menubar'] as const;
 type ViewFlag = (typeof VIEW_FLAGS)[number];
 
-const NO_DOC = new Set(['newfromtemplate', 'import', 'opensample', 'checkupdates', 'appload', 'mouse3d', 'plottermanager', 'stylesmanager', 'aliasedit', 'recover', 'drawingrecovery', 'publish', 'sheetbooks']);
+const NO_DOC = new Set(['import', 'appload', 'plottermanager', 'stylesmanager', 'aliasedit', 'recover', 'drawingrecovery', 'publish', 'sheetbooks']);
 
 let caps: Capabilities | null = null;
 let status: StatusBar | null = null;
 let home: HomeScreen | null = null;
 let tools: TitleTools | null = null;
+let toolBar: ToolBar | null = null;
+let follow: WorkspaceFollow | null = null;
 let captions: CaptionButtons | null = null;
 let root: HTMLElement | null = null;
 
@@ -72,7 +79,10 @@ function applyChrome(): void {
   const p = loadPrefs();
   setClass(root, 'is-dock-hidden', !p.showDock);
   setClass(root, 'is-cmd-hidden', !p.showCommandLine);
+  setClass(root, 'is-labelled', p.toolLook === 'labelled');
 }
+
+export const labelledTools = (): ToolBar | null => (loadPrefs().toolLook === 'labelled' ? toolBar : null);
 
 function report(label: string, state: CommandLineState, doc: string): void {
   document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc, state } }));
@@ -86,7 +96,8 @@ async function runEngine(label: string, name: string, option?: string): Promise<
   if (!doc) return;
   if (!option && interceptCommand(name)) return;
   try {
-    report(label, option ? await api.runCommand(doc.id, name, { option }) : await api.sendInput(doc.id, name), doc.id);
+    const asks = name === 'zoom' && (option === 'window' || option === 'object');
+    report(label, asks ? await api.sendInput(doc.id, `${name} ${option}`) : option ? await api.runCommand(doc.id, name, { option }) : await api.sendInput(doc.id, name), doc.id);
   } catch (e) {
     toast(e instanceof ApiError || e instanceof Error ? e.message : 'The engine did not answer', 'error');
   }
@@ -103,12 +114,27 @@ async function stepHistory(kind: 'undo' | 'redo'): Promise<void> {
   }
 }
 
+async function sample(id: DemoId): Promise<void> {
+  try {
+    const doc = await openDemo(id);
+    await docStore.refresh();
+    docStore.switchTo(doc.id);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'The sample could not be opened', 'error');
+  }
+}
+
 function registerCommands(): void {
   const doc = (): boolean => hasDoc();
-  const edit = (): boolean => hasDoc() && !textFieldFocused();
+  const edit = (id: string) => (): boolean => hasDoc() && !textFieldTakes(id);
   const recentAt = (i: number) => docStore.recent[i];
   const list: Command[] = [
     { id: 'new', label: 'New Drawing...', keys: ['Mod+N'], icon: 'newFile', group: 'File', run: () => void docStore.create() },
+    { id: 'new-from-template', label: 'New from Template...', icon: 'sheet', group: 'File', run: () => home?.show('templates') },
+    { id: 'save-kind-dxf', label: 'DXF', group: 'File', checked: () => loadPrefs().saveFormat !== 'dwg', run: () => { updatePrefs({ saveFormat: 'dxf' }); } },
+    { id: 'save-kind-dwg', label: 'DWG', group: 'File', checked: () => loadPrefs().saveFormat === 'dwg', run: () => { updatePrefs({ saveFormat: 'dwg' }); } },
+    { id: 'system-cursor', label: 'Show System Cursor', group: 'View', checked: () => loadPrefs().systemCursor, run: () => { updatePrefs({ systemCursor: !loadPrefs().systemCursor }); } },
+    ...DEMOS.map((m) => ({ id: `sample-${m.id}`, label: m.title, group: 'Help', run: () => void sample(m.id) })),
     { id: 'open', label: 'Open...', keys: ['Mod+O'], icon: 'folderOpen', group: 'File', run: () => void docStore.openByPrompt() },
     { id: 'save', label: 'Save', keys: ['Mod+S'], icon: 'save', group: 'File', enabled: doc, run: () => void docStore.save() },
     { id: 'save-as', label: 'Save As...', keys: ['Shift+Mod+S'], icon: 'saveAs', group: 'File', enabled: doc, run: () => void docStore.saveAs() },
@@ -118,15 +144,17 @@ function registerCommands(): void {
     { id: 'close-others', label: 'Close All Other Drawings', group: 'File', enabled: () => docStore.docs.length > 1, run: () => void docStore.closeAll(docStore.activeId ?? undefined) },
     { id: 'copy-path', label: 'Copy Full File Path', group: 'File', enabled: () => !!docStore.current()?.path, run: () => { void navigator.clipboard?.writeText(docStore.current()?.path ?? '').catch(() => undefined); } },
     { id: 'clear-recent', label: 'Clear Recent Files', group: 'File', enabled: () => docStore.recent.length > 0, run: () => docStore.clearRecent() },
-    { id: 'undo', label: 'Undo', keys: ['Mod+Z'], icon: 'undo', group: 'Edit', enabled: edit, run: () => void stepHistory('undo') },
-    { id: 'redo', label: 'Redo', keys: ['Shift+Mod+Z', 'Mod+Y'], icon: 'redo', group: 'Edit', enabled: edit, run: () => void stepHistory('redo') },
-    { id: 'cut', label: 'Cut', keys: ['Mod+X'], icon: 'cut', group: 'Edit', enabled: edit, run: () => void runEngine('Cut', 'cutclip') },
-    { id: 'copy', label: 'Copy', keys: ['Mod+C'], icon: 'duplicate', group: 'Edit', enabled: edit, run: () => void runEngine('Copy', 'copyclip') },
-    { id: 'paste', label: 'Paste', keys: ['Mod+V'], icon: 'paste', group: 'Edit', enabled: edit, run: () => void runEngine('Paste', 'pasteclip') },
-    { id: 'select-all', label: 'Select All', keys: ['Mod+A'], group: 'Edit', enabled: edit, run: () => void runEngine('Select All', 'selectall') },
+    { id: 'undo', label: 'Undo', keys: ['Mod+Z'], icon: 'undo', group: 'Edit', enabled: edit('undo'), run: () => void stepHistory('undo') },
+    { id: 'redo', label: 'Redo', keys: ['Shift+Mod+Z', 'Mod+Y'], icon: 'redo', group: 'Edit', enabled: edit('redo'), run: () => void stepHistory('redo') },
+    { id: 'cut', label: 'Cut', keys: ['Mod+X'], icon: 'cut', group: 'Edit', enabled: edit('cut'), run: () => { noteObjectsCopied(); void runEngine('Cut', 'cutclip'); } },
+    { id: 'copy', label: 'Copy', keys: ['Mod+C'], icon: 'duplicate', group: 'Edit', enabled: edit('copy'), run: () => { noteObjectsCopied(); void runEngine('Copy', 'copyclip'); } },
+    { id: 'paste', label: 'Paste', keys: ['Mod+V'], icon: 'paste', group: 'Edit', enabled: edit('paste'), run: () => void runEngine('Paste', 'pasteclip') },
+    { id: 'select-all', label: 'Select All', keys: ['Mod+A'], group: 'Edit', enabled: edit('select-all'), run: () => void runEngine('Select All', 'selectall') },
     { id: 'language', label: 'Interface Language...', group: 'Edit', run: () => { if (!commands.run('settings', { section: 'language' })) toast('Preferences are not available yet', 'error'); } },
     { id: 'home', label: 'Start', icon: 'home', group: 'Window', run: () => { if (home?.isShown && docStore.docs.length) home.hide(); else home?.show(); } },
     { id: 'help', label: 'Command Reference', keys: ['F1'], icon: 'help', group: 'Help', run: () => showCommandReference(commands) },
+    { id: 'size-tables', label: 'Your Own Size Tables...', icon: 'info', group: 'Tools', description: 'Import sheet metal gauges and beam, channel, tee, tube, angle and hollow section sizes from a CSV or Excel file of your own.', run: () => { void import('./size-tables').then((m) => m.showSizeTables()); } },
+    { id: 'report-issue', label: 'Report or Review...', icon: 'info', group: 'Help', description: 'Write a fault or a review of an engineering result, and open it as a new issue on GitHub in your browser. FormCAD sends nothing itself.', run: () => { void import('./report-issue').then((m) => m.showIssue()); } },
     { id: 'about', label: 'About FormCAD', icon: 'info', group: 'Help', run: () => showAbout(caps?.version ?? null) },
     { id: 'jobs', label: 'Jobs', icon: 'viewList', group: 'Window', checked: () => !!status?.jobsOpen, run: () => status?.toggleJobs() },
     { id: 'install-kernel', label: 'Install Kernel...', icon: 'kernel', group: 'Model', enabled: () => !!caps && !caps.kernel.available, run: () => status?.installKernel() },
@@ -138,6 +166,7 @@ function registerCommands(): void {
     { id: 'anim-on', label: 'On', group: 'View', checked: () => loadPrefs().animations && !loadPrefs().reduceMotion, run: () => { updatePrefs({ animations: true, reduceMotion: false }); } },
     { id: 'anim-off', label: 'Off', group: 'View', checked: () => !loadPrefs().animations, run: () => { updatePrefs({ animations: false }); } },
     { id: 'win-toolsets', label: 'Tool Sets', keys: ['Mod+3'], group: 'Window', checked: () => !viewFlags().rail, run: () => flipView('rail') },
+    { id: 'toggle-tool-names', label: 'Tool Names', icon: 'text', group: 'Window', description: 'Show tools as a row of named buttons, or as icons only', checked: () => loadPrefs().toolLook === 'labelled', run: () => { updatePrefs({ toolLook: loadPrefs().toolLook === 'labelled' ? 'compact' : 'labelled' }); } },
     { id: 'win-properties', label: 'Properties Inspector', keys: ['Mod+1'], group: 'Window', checked: () => loadPrefs().showDock, run: () => { updatePrefs({ showDock: !loadPrefs().showDock }); applyChrome(); ui('palette:properties'); } },
     { id: 'win-layers', label: 'Layers Palette', group: 'Window', run: () => { updatePrefs({ showDock: true }); applyChrome(); ui('palette:properties'); } },
     { id: 'win-filetabs', label: 'File Tab', group: 'Window', checked: () => !viewFlags().tabs, run: () => flipView('tabs') },
@@ -198,14 +227,22 @@ function mount(ctx: AppContext): void {
 
   tools = new TitleTools(hosts.titlebar, {
     commands,
-    arrange: (w) => { hosts.root.dataset.workspace = w.id; },
+    arrange: (w, byHand) => {
+      hosts.root.dataset.workspace = w.id;
+      if (byHand) follow?.chosen(w.id);
+      toolBar?.show();
+    },
     locked: () => stored(WORKSPACE_LOCK_KEY) === '1',
     setLocked: (on) => {
       store(WORKSPACE_LOCK_KEY, on ? '1' : '0');
       setClass(hosts.root, 'is-workspace-locked', on);
+      if (!on) follow?.released();
     },
   });
   hosts.root.dataset.workspace = tools.currentId();
+  pinToolLook();
+  toolBar = new ToolBar(hosts.toolbar, commands, () => tools?.currentId() ?? 'drafting');
+  follow = new WorkspaceFollow({ current: () => tools?.currentId() ?? '', locked: () => stored(WORKSPACE_LOCK_KEY) === '1', apply: (id) => tools?.choose(id, false) });
   setClass(hosts.root, 'is-workspace-locked', stored(WORKSPACE_LOCK_KEY) === '1');
   captions = new CaptionButtons(hosts.titlebar, () => !usesDesktopTitleBar());
   if (movesOldTitleBarChoice()) void setDesktopTitleBar(true).then(() => captions?.sync()).catch(() => undefined);
@@ -226,13 +263,14 @@ function mount(ctx: AppContext): void {
     newFromTemplate: (template) => void docStore.create(template),
     openPath: (path) => void docStore.openPath(path),
   });
-  home.onVisibility((shown) => { tabs.setHome(shown); setClass(document.body, 'cv-home-open', shown); });
+  home.onVisibility((shown) => { tabs.setHome(shown); setDockHome(shown); setClass(document.body, 'cv-home-open', shown); });
+  setDockHome(home.isShown);
   tabs.setHome(home.isShown);
   setClass(document.body, 'cv-home-open', home.isShown);
-  new DropOverlay(hosts.stage, (path) => void docStore.openPath(path));
+  new DropOverlay(hosts.stage, openDropped);
 
   status = new StatusBar(hosts.status, { commands, sysvars, docs: docStore, jobs });
-  docStore.onChange(() => status?.syncToggles());
+  docStore.onChange(() => { sysvars.follow(docStore.activeId); status?.syncToggles(); });
 }
 
 onShellMounted(mount);

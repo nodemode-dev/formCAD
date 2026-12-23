@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.building import authoring as A
-from app.routers.building import edit
+from app.routers.building import Nothing, edit
 
 router = APIRouter(tags=["building"])
 
@@ -54,18 +54,29 @@ def insert_storey(doc_id: str, body: Body) -> dict:
 @router.post("/docs/{doc_id}/building/copy-to-storeys")
 def copy_to_storeys(doc_id: str, body: Body) -> dict:
     v = _v(body)
-    return edit(doc_id, "BCOPY", lambda h, d: A.copy_to_storeys(h, list(v.get("elements") or []), list(v.get("storeys") or [])))
+
+    def run(h, d):
+        out = A.copy_to_storeys(h, list(v.get("elements") or []), list(v.get("storeys") or []), str(v.get("from") or ""))
+        if not out["made"]:
+            raise Nothing(out)
+        return out
+
+    return edit(doc_id, "BCOPY", run)
 
 
 @router.post("/docs/{doc_id}/bim/models/{mid}/to-building")
-def to_building(doc_id: str, mid: str) -> dict:
-    from app.bim import federation, store
+def to_building(doc_id: str, mid: str, others: bool = True) -> dict:
+    from app.bim import federation, links, store
     from app.routers.bim import _read
     from app.services import bim
 
     def fetch(h, doc):
-        cur = federation.live(doc.id, store.model(h, mid))
-        return bim.call("native", {"model": cur["handle"]}, timeout=600.0)
+        rec = store.model(h, mid)
+        got = bim.call("native", {"model": links.handle(h, doc.id, rec)}, timeout=600.0)
+        rest = {r["guid"]: r for r in got.get("rest") or []}
+        if rest and others:
+            got["meshes"] = federation.meshes(links.moved_arrays(h, doc.id, rec, federation.load_npz(federation.geometry(doc.id, rec)["mesh"]))[0], rest)
+        return got
 
     data = _read(doc_id, fetch)
     return edit(doc_id, "BIMPORT", lambda h, d: A.adopt(h, data))

@@ -4,6 +4,8 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, keyedList, note, numberCtl, reportBox, section, selectCtl, textField } from './kit';
+import { buildPart, plantPart } from './energy-parts';
+import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 
 const XML: FileKind[] = [{ name: 'gbXML 7.03', extensions: ['xml'] }];
@@ -108,9 +110,10 @@ export function performPanel(): DockPanel {
         const sel = weather.input as HTMLSelectElement;
         if (![...sel.options].some((o) => o.value === p)) sel.append(new Option(p.split(/[\\/]/).pop() ?? p, p));
         sel.value = p;
-      }))), heat.el, cool.el, buttons(runBtn), erep.el, wrap);
+      }))), heat.el, cool.el, buttons(runBtn), erep.el, wrap, sendReview('Energy', () => [eb.root]));
 
       const lb = section('Life cycle');
+      bim.onSwitch(() => uses([]));
       const lrep = reportBox(5);
       const mwrap = el('<div class="bim-table-wrap"><table class="bim-table bim-map"><tbody></tbody></table></div>');
       const searchQ = textField('Search the factor library', '');
@@ -162,11 +165,13 @@ export function performPanel(): DockPanel {
           if (p) await bim.docCall('POST', 'perform/lifecycle', { path: p });
         }))), lrep.el);
 
-      body.append(tb.root, eb.root, lb.root);
+      const parts = [buildPart(), plantPart()];
+      body.append(tb.root, ...parts.map((x) => x.root), eb.root, lb.root);
       let wsig = '';
       const paint = (): void => {
         const p = bim.perform;
         if (!p) return;
+        for (const x of parts) x.paint();
         if (matsFor !== `${bim.docId}:${bim.building?.rev ?? ''}`) void loadMats();
         const th = p.thermal as Json;
         trep.set(th.error ? [String(th.error)] : [`${th.zones} ${t('zones')}, ${th.floor_area_m2} m² ${t('floor')}`, `${t('Glazing')} ${th.openings_m2} m²`], !!th.error);

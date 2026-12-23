@@ -1,4 +1,5 @@
 import copy
+import io
 import logging
 import math
 import os
@@ -7,13 +8,16 @@ import ezdxf
 from ezdxf import recover as ezrecover
 from ezdxf.lldxf import const as ZC
 
+from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dxfobjs
+from app.interchange import draworder, dwgkept, dxfobjs, dxftext
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
+from app.text import linepattern
 
 MAX_FILE = 512 * 1024 * 1024
+ACIS_SURFACES = {"SURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE"}
 HANDLED = {"LINE", "POINT", "CIRCLE", "ARC", "ELLIPSE", "RAY", "XLINE", "SOLID", "TRACE", "LWPOLYLINE", "POLYLINE", "SPLINE", "TEXT", "MTEXT", "ATTDEF", "INSERT", "HATCH", "DIMENSION", "LEADER", "MULTILEADER", "MLINE", "WIPEOUT", "VIEWPORT", "ACAD_TABLE", "IMAGE", "PDFUNDERLAY"}
 
 
@@ -167,13 +171,10 @@ class Reader:
             if rec is None:
                 els = []
                 try:
-                    pat = list(lt.pattern_tags.tags) if False else []
-                    p = lt.pattern_tags
-                    vals = [t.value for t in p.tags if t.code == 49]
-                    els = [{"length": float(v)} for v in vals]
+                    els = linepattern.from_tags(lt.pattern_tags.tags, doc)
                 except Exception:
                     els = []
-                rec = {"name": n, "description": lt.dxf.get("description", "") or "", "elements": els, "pattern_length": float(sum(abs(e["length"]) for e in els))}
+                rec = {"name": n, "description": lt.dxf.get("description", "") or "", "elements": els, "pattern_length": linepattern.total(els)}
             d.tables["linetypes"].put(rec)
         for st in doc.styles:
             n = st.dxf.name
@@ -458,7 +459,7 @@ class Reader:
 
     def read_space(self, lay, space: str) -> None:
         d = self.d
-        for e in lay:
+        for e in draworder.ordered(lay):
             try:
                 self.skip_handles.discard(0)
                 if self.is_marker(e):
@@ -554,12 +555,13 @@ class Reader:
                 setattr(snap, k, copy.deepcopy(getattr(ent, k)))
             snap.xdata = ent.xdata
             self.restored[snap.handle] = snap
-            if ent.kind == "insert" and kind in ("table", "assoc_array", "gdtframe", "datumsym", "balloon", "finishmark", "centermark"):
+            if ent.kind == "insert" and kind in ("table", "assoc_array", "gdtframe", "datumsym", "balloon", "finishmark", "centermark", "weldmark"):
                 self.drop_blocks.add(getattr(ent, "block", ""))
-            if kind == "dimension" and getattr(ent, "block", ""):
-                self.drop_blocks.add(ent.block)
             if kind == "dimension":
-                snap.block = ""
+                drawn = getattr(ent, "block", "")
+                if drawn and not snap.block:
+                    self.drop_blocks.add(drawn)
+                snap.block = drawn if snap.block else ""
             return snap
         extras = payload.get("extras") or {}
         for k, v in extras.items():
@@ -631,9 +633,13 @@ class Reader:
         if e.is_2d_polyline:
             verts = []
             for v in e.vertices:
+                if int(v.dxf.get("flags", 0) or 0) & 16:
+                    continue
                 loc = v.dxf.location
                 verts.append({"p": [float(loc[0]), float(loc[1])], "bulge": float(v.dxf.get("bulge", 0.0) or 0.0), "sw": float(v.dxf.get("start_width", 0.0) or 0.0), "ew": float(v.dxf.get("end_width", 0.0) or 0.0)})
-            return LwPolyline(vertices=verts, closed=bool(e.is_closed), elevation=float(e.dxf.get("elevation", (0, 0, 0))[2]) if e.dxf.hasattr("elevation") else 0.0)
+            pl = LwPolyline(vertices=verts, closed=bool(e.is_closed), elevation=float(e.dxf.get("elevation", (0, 0, 0))[2]) if e.dxf.hasattr("elevation") else 0.0, linetype_gen=bool(int(e.dxf.get("flags", 0) or 0) & 128))
+            pl.extra["old_style"] = True
+            return pl
         return self.unknown(e)
 
     def r_spline(self, e):
@@ -695,7 +701,12 @@ class Reader:
             col = int(a.dxf.get("color", 256)) if not a.dxf.hasattr("true_color") else "#%06X" % (int(a.dxf.true_color) & 0xFFFFFF)
             lt = str(a.dxf.get("linetype", "BYLAYER"))
             rec = {"tag": tag, "value": C.unesc_line(a.dxf.get("text", "")), "lock_position": bool(a.dxf.get("lock_position", 0)), "layer": None, "color": None, "linetype": None, "lineweight": None, "shift": None, "at": None, "vis": not bool(int(a.dxf.get("flags", 0) or 0) & 1)}
+            if int(a.dxf.get("invisible", 0) or 0) & 1:
+                rec["off"], rec["vis"] = True, False
             if adef is not None:
+                hidden = bool(int(a.dxf.get("flags", 0) or 0) & 1)
+                if hidden != bool(int(adef.dxf.get("flags", 0) or 0) & 1):
+                    rec["hidden"] = hidden
                 if lay.casefold() != str(adef.dxf.get("layer", "0")).casefold() and lay != "0":
                     rec["layer"] = lay
                 if col != adef.dxf.get("color", 256) and col != 256:
@@ -754,7 +765,7 @@ class Reader:
         if g is not None:
             h.solid = False
             h.pattern = "SOLID"
-            h.gradient = {"name": str(g.name), "color1": TB.rgb_hex(g.color1), "color2": TB.rgb_hex(g.color2), "tint": float(g.tint), "one": bool(g.one_color), "angle": float(g.rotation), "centered": bool(g.centered)}
+            h.gradient = {"name": str(g.name), "color1": TB.rgb_hex(g.color1), "color2": TB.rgb_hex(g.color2), "tint": float(g.tint), "one": bool(g.one_color), "angle": math.radians(float(g.rotation)), "centered": bool(g.centered)}
         loops = []
         for i, path in enumerate(e.paths):
             verts = self.path_vertices(path)
@@ -764,23 +775,31 @@ class Reader:
             src = [_h(s) for s in getattr(path, "source_boundary_objects", [])]
             loops.append({"vertices": verts, "sources": [s for s in src if s], "outer": bool(flags & 1) or i == 0, "depth": 0 if (flags & 1 or i == 0) else 1})
         h.loops = loops
-        if not patterns_known(h.pattern) and not h.solid and h.gradient is None:
-            h.pattern_lines = self.pattern_lines(e, h)
+        if not h.solid and h.gradient is None:
+            self.pattern_drawn(e, h)
         return h
 
-    def pattern_lines(self, e, h) -> list:
-        out = []
-        try:
-            cs, sn = math.cos(-h.pattern_angle), math.sin(-h.pattern_angle)
-            s = h.pattern_scale or 1.0
-            for ln in e.pattern.lines:
-                ang = math.degrees(math.radians(ln.angle) - h.pattern_angle)
-                bx, by = ln.base_point[0], ln.base_point[1]
-                ox, oy = ln.offset[0], ln.offset[1]
-                out.append({"angle": ang, "origin": [(cs * bx - sn * by) / s, (sn * bx + cs * by) / s], "offset": [(cs * ox - sn * oy) / s, (sn * ox + cs * oy) / s], "dashes": [float(v) / s for v in ln.dash_length_items]})
-        except Exception:
-            return []
-        return out
+    def pattern_drawn(self, e, h) -> None:
+        """A file stores the lines a hatch is drawn with, turned and scaled into the drawing. They are kept unless they are
+        FormCAD's own pattern of that name, where only the start point is taken from them."""
+        from app.doc import patterns
+
+        lines = list(getattr(e.pattern, "lines", None) or [])
+        if not lines:
+            return
+        k = (h.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
+        fams = []
+        for ln in lines:
+            bx, by = _spun(ln.base_point, -h.pattern_angle)
+            ox, oy = _spun(ln.offset, -math.radians(ln.angle))
+            fams.append({"angle": (ln.angle - math.degrees(h.pattern_angle)) % 360.0, "origin": [bx / k, by / k], "offset": [ox / k, oy / k], "dashes": [float(v) / k for v in ln.dash_length_items]})
+        own = patterns.lookup(h.pattern)[1]
+        shift = _same_pattern(fams, own) if own else None
+        if shift is None:
+            h.pattern_lines = fams
+        else:
+            x, y = _spun(shift, h.pattern_angle)
+            h.origin = [round(x * k, 9) + 0.0, round(y * k, 9) + 0.0]
 
     def path_vertices(self, path) -> list:
         try:
@@ -795,46 +814,40 @@ class Reader:
             return []
         return []
 
+    def edge_run(self, ed) -> list:
+        """One edge of a hatch boundary as points in running order, each with the bulge of the piece that follows it."""
+        t = ed.type.name
+        if t == "LINE":
+            return [[float(ed.start[0]), float(ed.start[1]), 0.0], [float(ed.end[0]), float(ed.end[1]), 0.0]]
+        if t == "ARC":
+            sweep = math.radians((float(ed.end_angle) - float(ed.start_angle)) % 360.0) or math.tau
+            a0 = math.radians(float(ed.start_angle))
+            stops = [a0, a0 + sweep / 2.0, a0 + sweep] if sweep > math.pi else [a0, a0 + sweep]
+            bulge = math.tan(sweep / (len(stops) - 1) / 4.0)
+            run = [[ed.center[0] + ed.radius * math.cos(a), ed.center[1] + ed.radius * math.sin(a), bulge] for a in stops]
+            run[-1][2] = 0.0
+            return run if ed.ccw else _turned(run)
+        tool = ed.construction_tool()
+        size = max(1e-9, ed.major_axis.magnitude if t == "ELLIPSE" else _spread(ed.control_points))
+        run = [[float(v[0]), float(v[1]), 0.0] for v in tool.flattening(size * 1e-3)]
+        self.r.convert("hatch edges to polyline")
+        return _turned(run) if t == "ELLIPSE" and not ed.ccw else run
+
     def edge_chain(self, edges) -> list:
-        pts = []
+        out: list = []
         for ed in edges:
-            t = ed.type
-            if t == "LineEdge":
-                a, b = (float(ed.start[0]), float(ed.start[1])), (float(ed.end[0]), float(ed.end[1]))
-                pts.append({"p": [a[0], a[1]], "bulge": 0.0})
-                last = [b[0], b[1]]
-            elif t == "ArcEdge":
-                c, r = ed.center, float(ed.radius)
-                a0, a1 = math.radians(float(ed.start_angle)), math.radians(float(ed.end_angle))
-                ccw = bool(ed.ccw)
-                if ccw:
-                    sweep = (a1 - a0) % math.tau or math.tau
-                else:
-                    sweep = -((a0 - a1) % math.tau or math.tau)
-                s = [c[0] + r * math.cos(a0), c[1] + r * math.sin(a0)]
-                en = [c[0] + r * math.cos(a1), c[1] + r * math.sin(a1)]
-                pts.append({"p": s, "bulge": math.tan(sweep / 4.0) if abs(sweep) < math.tau - 1e-9 else 1.0})
-                last = en
-            else:
-                try:
-                    vs = [(float(v[0]), float(v[1])) for v in ed.flattening(0.01)] if hasattr(ed, "flattening") else []
-                except Exception:
-                    vs = []
-                if hasattr(ed, "construction_tool"):
-                    try:
-                        vs = [(float(v[0]), float(v[1])) for v in ed.construction_tool().flattening(0.01)]
-                    except Exception:
-                        vs = []
-                if not vs:
-                    continue
-                for v in vs[:-1]:
-                    pts.append({"p": [v[0], v[1]], "bulge": 0.0})
-                last = [vs[-1][0], vs[-1][1]]
-                self.r.convert("hatch edges to polyline")
-        if pts and len(edges):
-            if math.hypot(last[0] - pts[0]["p"][0], last[1] - pts[0]["p"][1]) > 1e-9:
-                pts.append({"p": last, "bulge": 0.0})
-        return pts
+            run = self.edge_run(ed)
+            if out:
+                end = out[-1]
+                if math.dist(end[:2], run[-1][:2]) < math.dist(end[:2], run[0][:2]):
+                    run = _turned(run)
+                out.pop()
+                if math.dist(end[:2], run[0][:2]) > 1e-6 * max(1.0, abs(end[0]), abs(end[1])):
+                    out.append(end)
+            out += run
+        if len(out) > 1 and math.dist(out[0][:2], out[-1][:2]) <= 1e-6 * max(1.0, abs(out[0][0]), abs(out[0][1])):
+            out.pop()
+        return [{"p": [x, y], "bulge": b} for x, y, b in out]
 
     def r_dimension(self, e):
         from app.doc.entities import Dimension
@@ -892,15 +905,35 @@ class Reader:
         for i, ld in enumerate(ctx.leaders):
             for j, ln in enumerate(ld.lines):
                 pts = [[float(v[0]), float(v[1])] for v in ln.vertices]
+                end = [float(ld.last_leader_point[0]), float(ld.last_leader_point[1])]
+                if pts and (ld.has_last_leader_line or len(pts) < 2) and math.dist(pts[-1], end) > 1e-9:
+                    pts.append(end)
                 if len(pts) >= 2:
                     leaders.append({"id": len(leaders) + 1, "pts": pts})
+                    if len(leaders) == 1:
+                        ml.dogleg_dir = -1.0 if ld.dogleg_vector[0] < 0 else 1.0
+                        ml.dogleg_length = float(ld.dogleg_length)
         ml.leaders = leaders
+        ml.leader_type = {0: "none", 2: "spline"}.get(int(e.dxf.get("leader_type", 1)), "straight") if leaders else "straight"
+        ml.has_landing = bool(e.dxf.get("has_landing", 1)) and bool(e.dxf.get("has_dogleg", 1))
+        ml.arrow_size = float(ctx.arrow_head_size) if ctx.arrow_head_size else None
+        ml.landing_gap = float(ctx.landing_gap_size)
         mt = ctx.mtext
+        blk = self.doc.entitydb.get(ctx.block.block_record_handle) if ctx.block is not None and ctx.block.block_record_handle else None
         if mt is not None:
             ml.text = str(mt.default_content or "")
             ml.content_pos = _v3(mt.insert)
             ml.content_type = "mtext"
             ml.text_height = float(ctx.char_height) if getattr(ctx, "char_height", None) else None
+            face = self.doc.entitydb.get(mt.style_handle) if mt.style_handle else None
+            if face is not None and face.dxf.hasattr("name"):
+                ml.text_style = str(face.dxf.name)
+        elif blk is not None:
+            ml.content_type = "block"
+            ml.block = str(blk.dxf.name)
+            ml.content_pos = _v3(ctx.block.insert)
+            ml.block_scale = float(ctx.block.scale[0]) or 1.0
+            ml.block_rotation = float(ctx.block.rotation)
         else:
             ml.content_type = "none"
         if leaders:
@@ -1069,13 +1102,19 @@ class Reader:
                     flat.extend([[t.code + 10 * i, repr(float(c))] for i, c in enumerate(v)])
                 elif isinstance(v, bool):
                     flat.append([t.code, "1" if v else "0"])
-                elif isinstance(v, (bytes, bytearray)) and u.type_name in scene_objs.TYPES:
+                elif isinstance(v, (bytes, bytearray)):
                     flat.append([t.code, bytes(v).hex().upper()])
                 else:
                     flat.append([t.code, str(v)])
             u.raw = {"dxf_tags": flat}
-            if u.type_name in ("REGION", "3DSOLID", "BODY") and self.keep_acis(e, u):
+            if u.type_name == dwgkept.TYPE:
+                data = dwgkept.of_tags(flat) or {}
+                u.type_name = str(data.get("type") or u.type_name)
+                self.r.note("Entity type %s is not decoded; its picture is drawn and its data is written again when the drawing is saved as DWG %s." % (u.type_name, data.get("ver", "")))
+            elif u.type_name in ("REGION", "3DSOLID", "BODY") and self.keep_acis(e, u):
                 self.r.note("Entity type %s is kept with its ACIS data and drawn from it." % u.type_name)
+            elif u.type_name in ACIS_SURFACES and self.keep_acis(e, u):
+                self.r.note("Entity type %s is kept with its ACIS data but not shown." % u.type_name)
             elif u.type_name in scene_objs.TYPES:
                 self.r.note("Entity type %s is kept and drawn as a symbol." % u.type_name)
             else:
@@ -1225,13 +1264,37 @@ class Reader:
             d.ents.pop(h, None)
 
 
-def patterns_known(name: str) -> bool:
-    try:
-        from app.doc import patterns
+def _turned(run: list) -> list:
+    return [[p[0], p[1], -run[i - 1][2] if i else 0.0] for i, p in list(enumerate(run))[::-1]]
 
-        return patterns.known(name)
-    except Exception:
-        return False
+
+def _spread(points) -> float:
+    xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
+    return max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0.0
+
+
+def _spun(p, angle: float) -> tuple:
+    c, s = math.cos(angle), math.sin(angle)
+    return c * p[0] - s * p[1], s * p[0] + c * p[1]
+
+
+def _same_pattern(fams: list, own: list):
+    """The start point of a pattern when its lines are the given ones moved as a whole, else None."""
+    if len(fams) != len(own):
+        return None
+    shift = None
+    for a, b in zip(fams, own):
+        turn = (a["angle"] - b["angle"]) % 360.0
+        near = max(1e-9, 2e-3 * math.hypot(*b["offset"]))
+        if min(turn, 360.0 - turn) > 1e-3 or len(a["dashes"]) != len(b.get("dashes") or []):
+            return None
+        if any(abs(p - q) > near for p, q in zip(a["offset"] + a["dashes"], list(b["offset"]) + list(b.get("dashes") or []))):
+            return None
+        move = (a["origin"][0] - b["origin"][0], a["origin"][1] - b["origin"][1])
+        if shift is not None and math.dist(shift, move) > near:
+            return None
+        shift = shift or move
+    return shift
 
 
 class _Heard(logging.Handler):
@@ -1265,26 +1328,67 @@ def load_ezdxf(path: str, recover: bool, report: Report):
             report.warn("Left out or repaired while reading: %s" % text)
 
 
+def _repaired(path: str, words):
+    try:
+        if words.text is None:
+            return ezrecover.readfile(path)
+        return ezrecover.read(io.BytesIO(words.escaped()))
+    except ZC.DXFStructureError as err:
+        marked, n = _marked(path, words, err)
+        if not n:
+            raise
+        return ezrecover.read(io.BytesIO(marked.escaped()))
+
+
+def _marked(path: str, words, err) -> tuple:
+    return dxftext.with_markers(path, words) if "subclass" in str(err) else (words, 0)
+
+
 def _load_ezdxf(path: str, recover: bool, report: Report):
     auditor = None
+    try:
+        words = dxftext.load(path)
+    except OSError as err:
+        raise InterchangeError("Cannot open the file: %s" % err, "io")
+    if words.note:
+        report.note(words.note)
     if recover:
-        doc, auditor = ezrecover.readfile(path)
+        doc, auditor = _repaired(path, words)
         report.note("The file was repaired while reading.")
         return doc, auditor
     try:
-        return ezdxf.readfile(path), None
+        if words.text is None:
+            return ezdxf.readfile(path), None
+        doc = ezdxf.read(words.stream())
+        doc.encoding = words.encoding
+        return doc, None
     except (ZC.DXFStructureError, ZC.DXFError, UnicodeDecodeError, ValueError, KeyError, IndexError) as err:
-        report.note("The file has structure errors (%s); reading again in repair mode." % err)
         try:
-            doc, auditor = ezrecover.readfile(path)
+            marked, n = _marked(path, words, err)
+            if n:
+                doc = ezdxf.read(marked.stream())
+                doc.encoding = marked.encoding
+                report.note("%d object%s named no class for %s values; the names were filled in while reading." % (n, "" if n == 1 else "s", "its" if n == 1 else "their"))
+                return doc, None
+        except (ZC.DXFError, ValueError, KeyError, IndexError, OSError):
+            pass
+        log = logging.getLogger("formcad.interchange")
+        log.info("reading a damaged DXF again in repair mode: %r", err)
+        report.note("The file has structure errors, so it was read again in repair mode.")
+        try:
+            doc, auditor = _repaired(path, words)
+        except InterchangeError as err2:
+            raise InterchangeError("The DXF file could not be read, even in repair mode: %s" % err2, "corrupt") from err2
         except Exception as err2:
-            raise InterchangeError("The DXF file could not be read, even in repair mode: %s" % err2, "corrupt")
+            log.info("a damaged DXF could not be repaired: %r", err2)
+            raise InterchangeError("This DXF file is damaged and could not be repaired. Save it again from the program that made it, or use another copy.", "corrupt") from err2
         return doc, auditor
     except IOError as err:
-        raise InterchangeError("Cannot open the file: %s" % err, "io")
+        raise InterchangeError("Cannot open the file: %s" % err.strerror if err.strerror else "This file is not a DXF drawing, or it is empty.", "io") from err
 
 
-def read_file(path: str, recover: bool = False, report: Report | None = None):
+def read_file(path: str, recover: bool = False, report: Report | None = None, held: dict | None = None):
+    """`held` holds entities of a DWG that are not in the DXF made from it."""
     report = report or Report()
     src = os.path.realpath(os.path.expanduser(path))
     try:
@@ -1294,6 +1398,10 @@ def read_file(path: str, recover: bool = False, report: Report | None = None):
     if size > MAX_FILE:
         raise InterchangeError("The file is larger than the 512 MB limit.", "toolarge")
     doc, auditor = load_ezdxf(src, recover, report)
+    if held:
+        from app.interchange import dwgplain
+
+        dwgplain.put_back(doc, held)
     rd = Reader(doc, report, auditor)
     rd.folder = os.path.dirname(src)
     rd.path = src
@@ -1302,5 +1410,8 @@ def read_file(path: str, recover: bool = False, report: Report | None = None):
     except InterchangeError:
         raise
     except Exception as err:
-        raise InterchangeError("The DXF content could not be turned into a drawing: %s" % err, "baddoc")
+        logging.getLogger("formcad.interchange").exception("a DXF could not be turned into a drawing")
+        raise InterchangeError("This DXF file holds something FormCAD could not turn into a drawing. It is damaged. Save it again from the program that made it, or use another copy.", "baddoc") from err
+    if auditor is not None or dxftext.is_binary(src):
+        plaintext.clean_drawing(d)
     return d, report

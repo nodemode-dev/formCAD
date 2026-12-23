@@ -109,8 +109,8 @@ def _merge_live(doc, gid: str, live: bool) -> None:
         top = steps[-1]
         if prev is not None and len(steps) >= 2 and prev[0] is steps[-2] and now - prev[1] <= LIVE_WINDOW and top.label == prev[0].label:
             keep = steps[-2]
-            for k, v in top.before.items():
-                keep.before.setdefault(k, v)
+            keep.before.absorb(top.before)
+            keep.shared += top.shared
             keep.state_after = top.state_after
             steps.pop()
             top = keep

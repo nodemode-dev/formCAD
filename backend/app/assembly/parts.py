@@ -3,7 +3,7 @@ import threading
 from collections import OrderedDict
 
 from app.assembly import props as P
-from app.assembly import refs
+from app.assembly import dress, refs
 from app.doc import container
 from app.doc.model import SPACE_MODEL
 from app.param.units import mm_per_unit
@@ -93,6 +93,7 @@ def cached_bodies(cache: dict) -> list:
         pb.face_ids = [int(v) for v in (b.get("face_ids") or [])]
         pb.edge_ids = [int(v) for v in (b.get("edge_ids") or [])]
         pb.version = int(b.get("version") or 0)
+        pb.looks = list((b.get("skin") or {}).get("rows") or [])
         out.append(pb)
     return out
 
@@ -200,6 +201,9 @@ def cache_record(host_drawing, lp: LoadedPart, embed: bool = True, config: str =
             "handle": b.handle, "name": b.name, "blob": b.blob, "rgb": b.rgb, "offset": b.offset, "closed": b.closed, "material": b.material, "has_mesh": raw is not None,
             "summary": copy.deepcopy(b.summary), "face_ids": list(b.face_ids), "edge_ids": list(b.edge_ids), "version": int(b.version or 0),
         })
+        skin = dress.keep(host_drawing, lp, b, 64 * 1024 * 1024 - total)
+        if skin:
+            out["bodies"][-1]["skin"] = skin
     return out
 
 

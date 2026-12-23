@@ -25,7 +25,8 @@ _I = {
 
 _UPN = [(80, 45, 6.0, 8.0), (100, 50, 6.0, 8.5), (120, 55, 7.0, 9.0), (140, 60, 7.0, 10.0), (160, 65, 7.5, 10.5), (180, 70, 8.0, 11.0), (200, 75, 8.5, 11.5),
         (220, 80, 9.0, 12.5), (240, 85, 9.5, 13.0), (260, 90, 10.0, 14.0), (300, 100, 10.0, 16.0)]
-_ANGLES = [(50, 5), (60, 6), (70, 7), (80, 8), (90, 9), (100, 10), (120, 12), (150, 15)]
+_ANGLES = [(50, 5, 7), (60, 6, 8), (70, 7, 9), (80, 8, 10), (90, 9, 11), (100, 10, 12), (120, 12, 13), (150, 15, 16)]
+ROUNDS = ("r", "r2", "ro", "ri", "slope")
 
 
 class SteelError(ValueError):
@@ -49,13 +50,13 @@ def catalogue() -> dict:
                 size, h, tw, tf, rr, b = r
             out["%s%d" % (fam, size)] = {"kind": "i", "d": float(h), "w": float(b), "tw": float(tw), "tf": float(tf), "r": float(rr), "code": "I"}
     for a, t in ((80, 4), (100, 5), (120, 6), (150, 8), (200, 10)):
-        out["SHS%dX%d" % (a, t)] = {"kind": "rect", "d": float(a), "w": float(a), "t": float(t), "code": "M"}
+        out["SHS%dX%d" % (a, t)] = {"kind": "rect", "d": float(a), "w": float(a), "t": float(t), "ro": 1.5 * t, "ri": float(t), "code": "M"}
     for dia, t in ((114.3, 5.0), (168.3, 6.3), (219.1, 8.0)):
         out["CHS%gX%g" % (dia, t)] = {"kind": "circle", "w": dia, "d": dia, "t": t, "code": "RO"}
     for size, b, tw, tf in _UPN:
-        out["UPN%d" % size] = {"kind": "channel", "d": float(size), "w": float(b), "tw": tw, "tf": tf, "code": "U"}
-    for a, t in _ANGLES:
-        out["L%dX%d" % (a, t)] = {"kind": "angle", "d": float(a), "w": float(a), "t": float(t), "code": "L"}
+        out["UPN%d" % size] = {"kind": "channel", "d": float(size), "w": float(b), "tw": tw, "tf": tf, "r": tf, "r2": tf / 2.0, "slope": 0.08, "code": "U"}
+    for a, t, rr in _ANGLES:
+        out["L%dX%d" % (a, t)] = {"kind": "angle", "d": float(a), "w": float(a), "t": float(t), "r": float(rr), "r2": rr / 2.0, "code": "L"}
     try:
         with open(_user_path(), encoding="utf-8") as fh:
             extra = json.load(fh)
@@ -64,26 +65,38 @@ def catalogue() -> dict:
                 out[str(k)[:60]] = {**v, "code": str(v.get("code") or ("I" if v["kind"] == "i" else "M"))[:2]}
     except (OSError, ValueError, AttributeError):
         pass
+    from app.sizes import store
+
+    for k, v in store.steel_profiles().items():
+        out.setdefault(k, v)
     for v in out.values():
         v["area"] = area(v)
         v["mass"] = round(v["area"] * 1e-6 * DENSITY, 2)
     return out
 
 
+def full(p: dict) -> dict:
+    rec = catalogue().get(str(p.get("name") or "").upper()) or {}
+    return {**{k: rec[k] for k in ROUNDS if k in rec}, **p}
+
+
 def area(p: dict) -> float:
     if p["kind"] == "i":
         return 2.0 * p["w"] * p["tf"] + (p["d"] - 2.0 * p["tf"]) * p["tw"] + (4.0 - math.pi) * p.get("r", 0.0) ** 2
     if p["kind"] == "channel":
-        return 2.0 * p["w"] * p["tf"] + (p["d"] - 2.0 * p["tf"]) * p["tw"]
+        k = p.get("slope", 0.0)
+        a = math.pi / 2.0 + math.atan(k)
+        corner = 1.0 / math.tan(a / 2.0) - (math.pi - a) / 2.0
+        return p["d"] * p["tw"] + 2.0 * (p["w"] - p["tw"]) * (p["tf"] - k * p["tw"] / 2.0) + 2.0 * corner * (p.get("r", 0.0) ** 2 - p.get("r2", 0.0) ** 2)
     if p["kind"] == "tee":
         return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"]
     if p["kind"] == "angle":
-        return p["t"] * (p["w"] + p["d"] - p["t"])
+        return p["t"] * (p["w"] + p["d"] - p["t"]) + (1.0 - math.pi / 4.0) * (p.get("r", 0.0) ** 2 - 2.0 * p.get("r2", 0.0) ** 2)
     if p["kind"] == "circle":
         t = p.get("t")
         return math.pi * (p["w"] ** 2 - (p["w"] - 2 * t) ** 2) / 4.0 if t else math.pi * p["w"] ** 2 / 4.0
     t = p.get("t")
-    return p["w"] * p["d"] - (p["w"] - 2 * t) * (p["d"] - 2 * t) if t else p["w"] * p["d"]
+    return p["w"] * p["d"] - (p["w"] - 2 * t) * (p["d"] - 2 * t) - (4.0 - math.pi) * (p.get("ro", 0.0) ** 2 - p.get("ri", 0.0) ** 2) if t else p["w"] * p["d"]
 
 
 def profile(name: str) -> dict:
@@ -125,9 +138,13 @@ def frame(h: dict, e: dict) -> tuple:
     return a, t, side, up
 
 
+def framing(h: dict, e: dict) -> bool:
+    return M.visible(h, e) and not (e.get("fab") or {}).get("assembly")
+
+
 def joints(h: dict, tol: float = 60.0) -> list:
-    cols = [e for e in h["elements"].values() if e["kind"] == "column" and M.visible(h, e)]
-    beams = [e for e in h["elements"].values() if e["kind"] == "beam" and M.visible(h, e)]
+    cols = [e for e in h["elements"].values() if e["kind"] == "column" and framing(h, e)]
+    beams = [e for e in h["elements"].values() if e["kind"] == "beam" and framing(h, e)]
     out = []
     for bm in beams:
         a, b = axis(h, bm)
@@ -271,6 +288,8 @@ def shape_class(bar: list) -> str:
             return "spiral"
     if len(pts) == 7 and np.linalg.norm(pts[1] - pts[5]) < 0.25 * min(float(np.linalg.norm(pts[k + 1] - pts[k])) for k in range(1, 4)) and all(abs(t - 90.0) < 3.0 for t in turns[1:4]) and all(abs(t - 135.0) < 12.0 for t in (turns[0], turns[4])):
         return "link_hooked"
+    if len(pts) == 7 and np.linalg.norm(pts[1] - pts[5]) < 0.25 * min(float(np.linalg.norm(pts[k + 1] - pts[k])) for k in range(1, 4)) and all(abs(t - 90.0) < 3.0 for t in turns):
+        return "link_right_angles"
     first, last = _hook_ends(pts, turns)
     if (first or last) and not closed:
         return "hooked_both_ends" if first and last else "hooked_one_end"
@@ -288,14 +307,14 @@ def shape_class(bar: list) -> str:
     return "other"
 
 
-SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "hooked_one_end",
+SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "link_right_angles", "hooked_one_end",
                  "hooked_both_ends", "crank", "spiral", "other")
 DEFAULT_TABLE = "formcad"
 
 
 def shape_keys(bar: list) -> list:
     cls = shape_class(bar)
-    if cls == "link_hooked":
+    if cls in ("link_hooked", "link_right_angles"):
         return [cls, "closed_rectangle"]
     if cls in ("hooked_one_end", "hooked_both_ends"):
         pts = [np.asarray(q, float) for q in bar]
@@ -342,7 +361,8 @@ def table_for(h: dict, table: str = "", tables: dict | None = None) -> dict:
 
 def shape_code(bar: list, table: str = DEFAULT_TABLE, t: dict | None = None) -> str:
     t = t or table_for({}, table)
-    for k in shape_keys(bar):
+    keys = shape_keys(bar)
+    for k in keys[:1] if t.get("strict") else keys:
         if k in t["classes"]:
             return str(t["classes"][k])
     if "other" in t["classes"]:
@@ -396,70 +416,96 @@ def bar_length(bar: list) -> float:
     return float(sum(np.linalg.norm(np.asarray(b, float) - np.asarray(a, float)) for a, b in zip(bar, bar[1:])))
 
 
-def bending_schedule(h: dict, table: str = "") -> dict:
+def _by_size(rows: list) -> list:
+    out: dict = {}
+    for r in rows:
+        g = out.setdefault(r["size"], {"size": r["size"], "number": 0, "total_m": 0.0, "mass_kg": 0.0})
+        g["number"] += r["number"]
+        g["total_m"] += r["total_m"]
+        g["mass_kg"] += r["mass_kg"]
+    return [{**g, "total_m": round(g["total_m"], 3), "mass_kg": round(g["mass_kg"], 2)} for _k, g in sorted(out.items())]
+
+
+def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
+    from app.building import rebar as RB
+    from app.building import shapecodes
+
     t = table_for(h, table)
+    by_rule = shapecodes.RULES.get(str(t.get("rule") or ""))
+    R = RB.rules(h)
+    shown: list = []
+    too_long = 0
     rows = []
     total = 0.0
     mass = 0.0
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] != "rebar" or not M.visible(h, e):
+        if e["kind"] != "rebar" or not M.visible(h, e) or (host and e.get("host") != host):
             continue
         groups: dict = {}
         bm = e.get("bar_marks") or []
         for i, bar in enumerate(e["bars"]):
             L = bar_length(bar)
-            pieces = max(1, math.ceil((L - 1e-6) / STOCK)) if L > STOCK else 1
-            laps = (pieces - 1) * LAP_D * e["diameter"]
-            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], shape_code(bar, t=t), round(L + laps))
-            g = groups.setdefault(key, {"n": 0, "pieces": pieces})
+            code = shape_code(bar, t=t)
+            std = by_rule(code, bar, e["diameter"]) if by_rule else {"dims": {}, "cut": L}
+            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], code, round(std["cut"]), tuple(std["dims"].items()))
+            g = groups.setdefault(key, {"n": 0, "dims": std["dims"], "long": bool(L > R["stock"] + 0.5 and shape_class(bar) != "spiral")})
             g["n"] += 1
-        for (mark, code, L), g in sorted(groups.items()):
+            too_long += g["long"]
+        shown.append(e)
+        for (mark, code, L, _dims), g in sorted(groups.items()):
             each = L / 1000.0
             kg_m = e["diameter"] ** 2 / 162.0
             rows.append({"member": e["host"] or e["id"], "mark": mark, "type": "H", "size": e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
-                         "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "laps": g["pieces"] - 1, "element": e["id"]})
-            total += each * g["n"]
-            mass += each * g["n"] * kg_m
-    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": STOCK / 1000.0, "lap": "%d x diameter" % LAP_D, "lap_d": LAP_D, "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"]}
+                         "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "long": g["long"], "element": e["id"], "dims": g["dims"]})
+            total += rows[-1]["total_m"]
+            mass += rows[-1]["mass_kg"]
+    sleeves: dict = {}
+    for c in RB.couplers(shown):
+        sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
+    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long,
+            "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"],
+            "shape_note": t.get("note") or "", "letters": list(shapecodes.LETTERS) if by_rule else []}
 
 
 def model_rebar_length(h: dict) -> float:
-    return sum(bar_length(b) for e in h["elements"].values() if e["kind"] == "rebar" and M.visible(h, e) for b in e["bars"]) / 1000.0
+    return sum(round(bar_length(b)) for e in h["elements"].values() if e["kind"] == "rebar" and M.visible(h, e) for b in e["bars"]) / 1000.0
 
 
-def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12.0, cover: float = 30.0, layer: str = "bottom") -> list:
+def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12.0, cover: float = 30.0, layer: str = "bottom", trim: bool = False, trim_bars: int = 0) -> list:
     s = h["elements"].get(slab_id)
     if s is None or s["kind"] != "slab":
         raise M.BuildingError("A mesh goes in a slab; give its id.")
     if not 50.0 <= spacing <= 1000.0:
         raise M.BuildingError("Bar spacing is 50 to 1000 mm.")
-    import pyclipper
+    from app.building import rebar, rebarvoids
 
     top = M.base_z(h, s)
+    sg = 1.0 if layer == "bottom" else -1.0
     z = (top - s["thickness"] + cover + diameter / 2.0) if layer == "bottom" else (top - cover - diameter / 2.0)
-    ring = [(int(round(p[0])), int(round(p[1]))) for p in s["outline"]]
-    off = pyclipper.PyclipperOffset()
-    off.AddPath(ring, pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
-    inner = off.Execute(-cover)
-    if not inner:
+    side = cover + diameter / 2.0
+    V = rebarvoids.Voids(h, s)
+    lo, hi = np.min(V.edge, axis=0), np.max(V.edge, axis=0)
+    if min(hi - lo) <= 2.0 * side:
         raise M.BuildingError("The slab is too small for that cover.")
-    poly = [[float(x), float(y)] for x, y in inner[0]]
-    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
     made = []
-    for direction, dz in (("x", 0.0), ("y", diameter)):
+    for k, direction in enumerate("xy"):
+        room = float(hi[1 - k] - lo[1 - k]) - 2.0 * side
+        n = int(math.floor(room / spacing + 1e-6)) + 1
+        start = float(lo[1 - k]) + side + (room - (n - 1) * spacing) / 2.0
+        zz = z + sg * k * diameter
         bars = []
-        lo, hi = (min(ys), max(ys)) if direction == "x" else (min(xs), max(xs))
-        n = int(math.floor((hi - lo) / spacing)) + 1
-        start = lo + ((hi - lo) - (n - 1) * spacing) / 2.0
         for i in range(n):
             c = start + i * spacing
-            for seg in _chords(poly, c, direction):
-                a, b = seg
-                if b - a < 2 * diameter:
+            p, q = ((lo[0], c), (hi[0], c)) if k == 0 else ((c, lo[1]), (c, hi[1]))
+            for u, w in V.runs(p, q, cover, side):
+                a, b = (round(float(lo[k] + (hi[k] - lo[k]) * x), 3) for x in (u, w))
+                if b - a < 4.0 * diameter:
                     continue
-                bars.append([[a, c, z + dz], [b, c, z + dz]] if direction == "x" else [[c, a, z + dz], [c, b, z + dz]])
+                bars += rebar.split([[a, c, zz], [b, c, zz]] if k == 0 else [[c, a, zz], [c, b, zz]], diameter, rebar.rules(h))
         if bars:
-            made.append(M.add(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
+            made.append(rebar.keep(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
+    if trim:
+        made += rebarvoids.trim_slab(h, s, {"cover": cover, "bar_d": diameter, "spacing": spacing, "layers": (layer,), "trim_bars": trim_bars})
     return made
 
 
@@ -538,7 +584,7 @@ def analytical(h: dict, tol: float = 10.0) -> dict:
         snap[(j["beam"], j["end"])] = np.array([ca[0], ca[1], min(top, max(float(ca[2]), j["at"][2]))])
         snap[(j["beam"], j["end"])][2] = top if abs(j["at"][2] - top) < h["elements"][j["beam"]]["profile"]["d"] + 60.0 else j["at"][2]
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] not in ("column", "beam") or not M.visible(h, e):
+        if e["kind"] not in ("column", "beam") or not framing(h, e):
             continue
         a, b = axis(h, e)
         if e["kind"] == "beam":

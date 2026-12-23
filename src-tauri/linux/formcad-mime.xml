@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-formcad">
+    <comment>FormCAD project</comment>
+    <glob pattern="*.fcad"/>
+  </mime-type>
+  <mime-type type="image/vnd.dxf">
+    <comment>DXF drawing</comment>
+    <glob pattern="*.dxf"/>
+  </mime-type>
+  <mime-type type="image/vnd.dwg">
+    <comment>DWG drawing</comment>
+    <glob pattern="*.dwg"/>
+    <glob pattern="*.dwt"/>
+  </mime-type>
+  <mime-type type="application/x-ifc">
+    <comment>IFC building model</comment>
+    <glob pattern="*.ifc"/>
+    <glob pattern="*.ifczip"/>
+    <glob pattern="*.ifcxml"/>
+  </mime-type>
+  <mime-type type="model/step">
+    <comment>STEP model</comment>
+    <glob pattern="*.step"/>
+    <glob pattern="*.stp"/>
+  </mime-type>
+  <mime-type type="model/iges">
+    <comment>IGES model</comment>
+    <glob pattern="*.iges"/>
+    <glob pattern="*.igs"/>
+  </mime-type>
+  <mime-type type="application/x-3dm">
+    <comment>3DM model</comment>
+    <glob pattern="*.3dm"/>
+  </mime-type>
+  <mime-type type="application/x-sldprt">
+    <comment>SLDPRT part</comment>
+    <glob pattern="*.sldprt"/>
+  </mime-type>
+  <mime-type type="application/x-sldasm">
+    <comment>SLDASM assembly</comment>
+    <glob pattern="*.sldasm"/>
+  </mime-type>
+  <mime-type type="application/x-slddrw">
+    <comment>SLDDRW drawing</comment>
+    <glob pattern="*.slddrw"/>
+  </mime-type>
+  <mime-type type="application/x-rvt">
+    <comment>RVT building model</comment>
+    <glob pattern="*.rvt"/>
+    <glob pattern="*.rfa"/>
+    <glob pattern="*.rte"/>
+  </mime-type>
+  <mime-type type="application/x-skp">
+    <comment>SKP model</comment>
+    <glob pattern="*.skp"/>
+  </mime-type>
+  <mime-type type="application/x-gh">
+    <comment>GH graph</comment>
+    <glob pattern="*.gh"/>
+    <glob pattern="*.ghx"/>
+  </mime-type>
+  <mime-type type="model/vnd.parasolid.transmit.text">
+    <comment>X_T solids</comment>
+    <glob pattern="*.x_t"/>
+    <glob pattern="*.xmt_txt"/>
+  </mime-type>
+  <mime-type type="model/vnd.parasolid.transmit.binary">
+    <comment>X_B solids</comment>
+    <glob pattern="*.x_b"/>
+    <glob pattern="*.xmt_bin"/>
+  </mime-type>
+  <mime-type type="application/x-sat">
+    <comment>SAT or SAB solids</comment>
+    <glob pattern="*.sat"/>
+    <glob pattern="*.sab"/>
+  </mime-type>
+  <mime-type type="model/jt">
+    <comment>JT model</comment>
+    <glob pattern="*.jt"/>
+  </mime-type>
+  <mime-type type="model/stl">
+    <comment>STL mesh</comment>
+    <glob pattern="*.stl"/>
+  </mime-type>
+  <mime-type type="model/ply">
+    <comment>PLY mesh</comment>
+    <glob pattern="*.ply"/>
+  </mime-type>
+</mime-info>

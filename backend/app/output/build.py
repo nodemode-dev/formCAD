@@ -11,6 +11,7 @@ from app.doc import annotation, layouts as L, nurbs
 from app.doc.model import layout_space
 from app.output import pdfwrite, plotstyle, request as R, textrun
 from app.output.fontembed import EmbedFont
+from app.sheetset import fields as sheet_fields
 from app.output.sheet import MAX_OPS, Sheet, Style, canon_dash, clip_polyline, clip_ring, rect_ring
 
 TEXT_KINDS = ("text", "mtext", "insert", "dimension", "leader", "mleader", "table")
@@ -137,6 +138,10 @@ class Cache:
         return hit
 
     def build(self, key):
+        with sheet_fields.at(key):
+            return self.build_at(key)
+
+    def build_at(self, key):
         doc = self.doc
         ctx = Context(doc, session_values())
         if self.include_off:
@@ -509,7 +514,7 @@ class SheetBuilder:
             elif kind == "pl":
                 a = np.array(p["pts"], dtype=float).reshape(-1, 2)
                 st, _ps = sub.stroke_style()
-                self.emit_polyline(a, bool(p.get("closed")), st, M)
+                self.emit_polyline(a, bool(p.get("closed")), st._replace(dash=None) if p.get("solid") else st, M)
             elif kind == "tri":
                 a = np.array(p["pts"], dtype=float).reshape(-1, 3, 2)
                 st, ps = sub.fill_style()

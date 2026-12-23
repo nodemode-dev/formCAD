@@ -2,6 +2,39 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW11 v0.82.0 ready for its first release, and geometry in the frozen worker (formcad_bim.py, ../setup/freeze_bim, NOTICE.md)
+
+**The frozen worker could not mesh anything.** IfcOpenShell 0.9 loads its schema mappings and kernels as plugins from the folder of `libifcopenshell.plugin`. PyInstaller loads that library through a link one folder up, where only a few of the plugins are, so every geometry call ended in "No geometry mapping registered for ifc4", while `--selfcheck` and `hello` were fine. The frozen worker now names the package folder with `ifcopenshell.set_plugin_search_paths`. The selfcheck writes, meshes and clashes two boxes in each schema, so a freeze on any platform fails when this breaks again. It was also run with every link replaced by a copy, the way the macOS folder is flattened.
+
+**Number.** The first release is 0.9.0: it was named in the records and texts and never published, so nobody has a file under it. A rebuild gets 0.9.0-2.
+
+**Left out of the frozen folder:** `ifctester/webapp` (32 MB, a web page with its own Pyodide and wheels) and `libwgpu_native` (10 MB, no library links it and nothing else names it). `--copy-metadata` for every locked package brings the licence files in, and the version of shapely that `hello` reported as unknown. 316 MB became 275 MB.
+
+## BW12 v0.82.0 overlaps the triangle tree does not see (bim_overlap.py, bim_coord.py)
+
+**What was missed.** IfcOpenShell compares triangles, so two bodies whose faces lie in one plane are not found: cubes of 1 m shifted by 500 mm along one axis, the same body twice, a post flush in a wall. `intersection` and `collision` missed them, `clearance` missed deep overlaps instead. Walls and slabs are aligned boxes.
+
+**What is done.** The tree still runs. After it, every pair whose boxes share more than the tolerance in all three directions, and which the tree did not report, is checked by `bim_overlap`. Two convex bodies: the depth along every face direction and every cross product of edges, so the answer is exact, and touching gives zero. Others (a wall with openings, an L slab): the levels where faces lie cut the shared box into cells; the middle of each cell is tested by counting how often a line enters and leaves each body, and the stretch inside both has to be longer than the tolerance in three directions. Cells thinner than the tolerance are left out, so touching is never a clash. The directions come from the body, not the world, so a turned building works the same. The points are off the exact middle because a line through the diagonal of a square face counts twice.
+
+**Limits.** At most 24 levels per direction; a body that is not closed or has more than 4,000 triangles is left to the tree. Elements joined by IfcRelConnectsPathElements are not reported by this second check: joined walls share their corner on purpose.
+
+**Checked.** 1,500 random pairs of boxes, L slabs, T shapes and walls with openings, some turned, some 7,000 km from the origin, against the volume that Manifold gives for their intersection: all 1,500 right (283 overlap). 10,240 touching elements: no clash, 0.5 s for this check of about 26 s in all.
+
+## BW10 v0.79.0 moved copies, map units, more service classes (bim_methods.py, bim_exchange.py, bim_site.py)
+
+`moved` opens a copy of a model with every root placement multiplied by a matrix, for clash checks and import of a model that is linked somewhere else. `georef_read` tells the map unit in metres; without one the project unit counts, as the standard says. `georef_write` with `metres` writes a metre map unit and the matching scale. `services_ifc` takes fittings, fixtures and electrical classes, a type per system and property sets.
+
+## BW9 v0.79.0 types, axes, zones, grids, and more that comes back (bim_types.py, bim_build.py, bim_native.py)
+
+`build_ifc` takes `types`, `zones` and `grids`. A type becomes an IfcWallType and so on, with its layer set, the common property set and `FormCAD_Type` for sizes that IFC has no field for; its elements share the layer set. The relation is written directly, because `api.type.assign_type` would map representations and add layer usages. Walls carry an Axis representation (an arc for a curved wall), doors and windows a placement at their corner and their overall size, so another reader finds them. All of it is optional: an older engine sends none of it and an older worker ignores it.
+
+`native` returns types, grid axes, ceilings, flat roofs, slab openings, and `rest`, the elements it cannot read as parameters, which the engine keeps as editable meshes. The top of a slab extruded upwards is its start plus its depth; before, it came back one thickness too low.
+
+Points and sizes of bars were multiplied to metres in a file in millimetres, so a cage came out a thousandth of its size. The file is in millimetres and they are written as they are. Checked with the validator of ifcopenshell: no messages.
+## BW9 v0.80.0 site export with curves, roads and place (bim_site.py)
+
+`site_ifc` writes vertical curves as PARABOLICARC segments between the constant grades, corridors and junctions as IfcPavement inside one IfcRoad, and the place on the map as IfcMapConversion with IfcProjectedCRS (a grid in feet gets a conversion based map unit). The new parameters are optional, and profile points stay pairs, so an older engine or worker still works with the other; an older worker leaves the new parts out, which the answer shows by having no `georef`.
+
 ## BW8 v0.54.0 reinforcement and fasteners (bim_build.py)
 
 Geometry type `bars` writes one IfcSweptDiskSolid per bar. In IFC4 and later the directrix is an IfcIndexedPolyCurve with a line between bends and an arc at each bend, its radius capped so the tangent never takes more than 45 percent of a leg; IFC2X3, straight bars and bars of more than 50 points (spirals) keep a plain polyline. IfcReinforcingBar gets NominalDiameter, CrossSectionArea, BarLength and PredefinedType (SteelGrade and BarRole in IFC2X3). Records with a `fastener` field become IfcMechanicalFastener with NominalDiameter, NominalLength and BOLT or ANCHORBOLT.

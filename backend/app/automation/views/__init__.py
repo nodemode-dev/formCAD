@@ -1,6 +1,6 @@
 import importlib
 
-MODULES = ("read", "render3d", "window", "bodies", "features", "assembly", "topology", "checks", "changes", "bim", "knowledge")
+MODULES = ("read", "render3d", "window", "bodies", "features", "assembly", "topology", "checks", "changes", "bim", "services", "knowledge", "team")
 
 
 def tools() -> list:

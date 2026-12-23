@@ -5,6 +5,7 @@ import numpy as np
 from app.drawann import drawview, settings, tabledata, viewsrc
 
 CYLINDER = 1
+CONE = 2
 PARALLEL = 0.999
 SKEW = (0.3713, 0.1291)
 COLUMNS = ("TAG", "X LOC", "Y LOC", "SIZE")
@@ -31,8 +32,8 @@ def _perp(n):
 def _matrix(m):
     if not m:
         return np.eye(4)
-    a = np.asarray(m, dtype=float)
-    return a.reshape(4, 4)
+    a = np.asarray(m, dtype=float).reshape(-1, 4)
+    return a if len(a) == 4 else np.vstack([a, [0.0, 0.0, 0.0, 1.0]])
 
 
 def _apply(m, p, w=1.0):
@@ -68,19 +69,58 @@ def _circles(d, view):
     return [e for e in viewsrc.edges(d, view) if e.get("type") == "circle"]
 
 
-def _cosmetic(doc, view, items):
-    if (view.source or {}).get("doc") or any(it.matrix for it in items):
-        return []
-    try:
-        from app.part import rebuild
+def _threads(items):
+    from app.part import threads
 
-        store = getattr(rebuild.cache_of(doc), "cosmetic", None) or {}
-    except Exception:
-        return []
-    out = []
-    for threads in store.values():
-        out.extend(threads or [])
+    known, seen, out = {}, set(), []
+    for it in items:
+        d = it.drawing
+        place = (it.component, id(d))
+        if d is None or place in seen:
+            continue
+        seen.add(place)
+        if id(d) not in known:
+            known[id(d)] = threads.of(d)
+        m = _matrix(it.matrix)
+        for th in known[id(d)]:
+            out.append(dict(th, position=_apply(m, th["position"]), axis=_unit(_apply(m, th["axis"], 0.0)), component=it.component))
     return out
+
+
+def _cones(wid, sigs):
+    """Conical hole walls: face index -> small and large diameter, height between them and included angle."""
+    wanted = [int(i) for i, s in sigs.items() if s.get("k") == CONE and s.get("n")]
+    if not wanted:
+        return {}
+    touching = _kcall("feat_topology", {"id": wid}).get("adjacency") or []
+    rings = {f: [i for i, faces in enumerate(touching) if f in faces] for f in wanted}
+    edges = _kcall("feat_signatures", {"id": wid, "edges": sorted({i for r in rings.values() for i in r})}).get("edges") or {}
+    out = {}
+    for f in wanted:
+        n, c = _unit(sigs[str(f)]["n"]), sigs[str(f)]["c"]
+        levels = {}
+        for i in rings[f]:
+            e = edges.get(str(i)) or {}
+            if e.get("r"):
+                levels[round(float(e["r"]), 7)] = sum((e["c"][j] - c[j]) * n[j] for j in range(3))
+        if len(levels) != 2:
+            continue
+        small, large = sorted(levels)
+        height = abs(levels[large] - levels[small])
+        if height > 1e-9:
+            out[f] = {"small": 2.0 * small, "d": 2.0 * large, "height": height, "angle": 2.0 * math.degrees(math.atan((large - small) / height))}
+    return out
+
+
+def on_top(groups) -> list:
+    """Of the holes that lie over each other in different components, the one nearest the viewer."""
+    ranked = sorted(groups, key=lambda g: -max(f["near"] for f in g["faces"]))
+    kept = []
+    for g in ranked:
+        x, y = g["center"]
+        if not any(k["component"] != g["component"] and math.hypot(k["center"][0] - x, k["center"][1] - y) <= 1e-3 * max(1.0, g["faces"][0]["r"]) for k in kept):
+            kept.append(g)
+    return kept
 
 
 def find(doc, view) -> list:
@@ -104,15 +144,17 @@ def find(doc, view) -> list:
         m = _matrix(it.matrix)
         inv = np.linalg.inv(m)
         sigs = (_kcall("feat_signatures", {"id": it.wid, "faces": "all"}).get("faces") or {})
-        for sig in sigs.values():
-            if sig.get("k") != CYLINDER or not sig.get("r") or not sig.get("n"):
+        cones = _cones(it.wid, sigs)
+        for index, sig in sigs.items():
+            cone = cones.get(int(index))
+            if cone is None and (sig.get("k") != CYLINDER or not sig.get("r")) or not sig.get("n"):
                 continue
             n_world = _unit(_apply(m, sig["n"], 0.0))
             if abs(sum(n_world[i] * vn[i] for i in range(3))) < PARALLEL:
                 continue
             if _in_material(it.wid, sig["c"], sig["n"]):
                 continue
-            r = float(sig["r"])
+            r = cone["d"] / 2.0 if cone else float(sig["r"])
             c_world = _apply(m, sig["c"])
             lc = drawview.local_of(view, c_world)
             pc = [pos[0] + k * lc[0], pos[1] + k * lc[1]]
@@ -124,39 +166,50 @@ def find(doc, view) -> list:
                 if dist <= r * k * 1.01 + 1e-6 and (best is None or dist < best[0]):
                     best = (dist, ci)
             center = best[1]["c"] if best else pc
-            face = {"r": r, "a": float(sig.get("a") or 0.0), "c": sig["c"], "n": sig["n"], "wid": it.wid, "inv": inv}
+            face = {"r": r, "a": float(sig.get("a") or 0.0), "c": sig["c"], "n": sig["n"], "wid": it.wid, "inv": inv, "cone": cone, "near": sum(c_world[i] * vn[i] for i in range(3))}
             for g in groups:
-                if math.hypot(g["center"][0] - center[0], g["center"][1] - center[1]) <= 1e-4 * max(1.0, r * k):
+                if g["component"] == it.component and math.hypot(g["center"][0] - center[0], g["center"][1] - center[1]) <= 1e-4 * max(1.0, r * k):
                     g["faces"].append(face)
                     break
             else:
-                groups.append({"center": [float(center[0]), float(center[1])], "faces": [face], "circle": best[1] if best else None})
+                groups.append({"center": [float(center[0]), float(center[1])], "faces": [face], "circle": best[1] if best else None, "component": it.component})
             if len(groups) > MAX_HOLES:
                 raise HoleTableError("The view shows more than %d holes." % MAX_HOLES)
     x_ax, y_ax = drawview.frame(view)
     o = drawview.origin(view)
     out = []
-    for g in groups:
-        radii = sorted({round(f["r"], 6) for f in g["faces"]})
+    for g in on_top(groups):
+        cones = [f["cone"] for f in g["faces"] if f["cone"]]
+        radii = sorted({round(f["r"], 6) for f in g["faces"] if not f["cone"]})
         lx, ly = (g["center"][0] - pos[0]) / k, (g["center"][1] - pos[1]) / k
         world = [o[i] + lx * x_ax[i] + ly * y_ax[i] for i in range(3)]
         steps = []
         for r in radii:
-            fs = [f for f in g["faces"] if abs(f["r"] - r) <= 1e-6]
+            fs = [f for f in g["faces"] if not f["cone"] and abs(f["r"] - r) <= 1e-6]
             h = sum(f["a"] for f in fs) / (2.0 * math.pi * r) if r > 0 else 0.0
             f0 = fs[0]
             n = _unit(f0["n"])
             p_local = _apply(f0["inv"], world)
             u = _perp(n)
-            q = [p_local[i] + 1.05 * r * u[i] for i in range(3)]
+            around = [c for c in cones if c["small"] >= 2.0 * r - 1e-6] if r == radii[0] else []
+            h += sum(c["height"] for c in around)
+            clear = max([r] + [c["d"] / 2.0 for c in around])
+            q = [p_local[i] + 1.05 * clear * u[i] for i in range(3)]
             t_mid = sum((f0["c"][i] - q[i]) * n[i] for i in range(3))
             thick = _thickness(f0["wid"], q, n, t_mid)
             through = thick is not None and h >= thick - 1e-4
             steps.append({"d": 2.0 * r, "depth": h, "through": through})
-        out.append({"center": g["center"], "local": [lx, ly], "world": world, "steps": steps, "circle": g["circle"]})
-    threads = _cosmetic(doc, view, items)
+        taper = None
+        if not steps:
+            taper = max(cones, key=lambda c: c["height"])
+            steps = [{"d": taper["d"], "depth": sum(c["height"] for c in cones), "through": False}]
+            cones = []
+        out.append({"center": g["center"], "local": [lx, ly], "world": world, "steps": steps, "circle": g["circle"], "sinks": sorted(cones, key=lambda c: c["d"]), "taper": taper, "component": g["component"]})
+    threads = _threads(items)
     for hole in out:
         for th in threads:
+            if th["component"] != hole["component"]:
+                continue
             lp = drawview.local_of(view, th.get("position") or [0, 0, 0])
             ax = _unit(th.get("axis") or [0, 0, 1])
             if abs(sum(ax[i] * vn[i] for i in range(3))) < PARALLEL:
@@ -181,9 +234,17 @@ def size_text(hole, unit):
         main += " THRU" if first["through"] and depth >= first["depth"] - 1e-4 else " x %s DEEP" % _fmt(depth, unit)
     else:
         main = "⌀%s %s" % (_fmt(first["d"], unit), "THRU" if first["through"] else "x %s DEEP" % _fmt(first["depth"], unit))
+    if hole.get("taper"):
+        main += ", TAPER %s°" % _angle(hole["taper"]["angle"])
     for s in st[1:]:
         main += ", CBORE ⌀%s x %s DEEP" % (_fmt(s["d"], unit), _fmt(s["depth"], unit))
+    for c in hole.get("sinks") or []:
+        main += ", CSK ⌀%s x %s°" % (_fmt(c["d"], unit), _angle(c["angle"]))
     return main
+
+
+def _angle(v):
+    return ("%.2f" % v).rstrip("0").rstrip(".")
 
 
 def _letters(i):

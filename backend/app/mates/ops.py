@@ -6,7 +6,7 @@ import numpy as np
 
 from app.assembly import store as A
 from app.assembly import xform
-from app.mates import eqs, explain, joint_eq, pick, rig, timing
+from app.mates import eqs, explain, flex, joint_eq, pick, rig, structure, timing
 from app.mates import net as N
 from app.mates import store as S
 from app.param.units import mm_per_unit
@@ -110,9 +110,9 @@ class Model:
         anchor = next((b for b in bodies if b.id == cid), None)
         if anchor is None:
             return
-        A0 = anchor.matrix()
         over = r.get("flex") or {}
         kids = {}
+        held = {"": anchor}
         for k in r["flex_def"].get("children", []):
             try:
                 local = xform.as_matrix(over.get(k["id"], k.get("transform")))
@@ -120,11 +120,13 @@ class Model:
                 local = np.eye(4)
             key = cid + "/" + k["id"]
             kids[k["id"]] = key
+            above = held.get(k["id"].rpartition("/")[0], anchor)
             fixed = bool(k.get("fixed"))
-            b = N.Body(key, A0 @ local, fixed and anchor.fixed)
+            b = N.Body(key, above.matrix() @ local, fixed and above.fixed)
+            held[k["id"]] = b
             bodies.append(b)
-            if fixed and not anchor.fixed:
-                self._sub_lock(anchor, b)
+            if fixed and not above.fixed:
+                self._sub_lock(above, b)
         for rec in r["flex_def"].get("mates", []):
             try:
                 m = to_mate(rec)
@@ -133,7 +135,7 @@ class Model:
             miss = False
             for s in m.sides:
                 if s.comp is None:
-                    s.comp = cid
+                    s.comp = cid + "/" + rec["at"] if rec.get("at") else cid
                 elif s.comp in kids:
                     s.comp = kids[s.comp]
                 else:
@@ -179,12 +181,12 @@ class Model:
             moved.append(c)
         for host, rec in pending.items():
             if rec.get("flexible"):
-                inv = np.linalg.inv(self.net.bodies[host].matrix())
-                flex = dict(rec.get("flex") or {})
+                places = dict(rec.get("flex") or {})
                 for b in self.net.bodies.values():
                     if b.id.startswith(host + "/"):
-                        flex[b.id.split("/", 1)[1]] = xform.to_list(inv @ b.matrix())
-                rec["flex"] = flex
+                        above = self.net.bodies[b.id.rpartition("/")[0]]
+                        places[b.id.split("/", 1)[1]] = xform.to_list(np.linalg.inv(above.matrix()) @ b.matrix())
+                rec["flex"] = places
             A.put(self.d, rec)
         return moved
 
@@ -249,8 +251,17 @@ def summary(model: Model, st: dict | None = None) -> dict:
     return {"state": st["state"], "dof": st["dof"], "rank": st["rank"], "residual": st["residual"], "components": comps, "mates": mate_rows(model, st), "redundant": st["redundant"], "groups": [{"bodies": g["bodies"], "grounded": g["grounded"], "dof": g.get("internal", 0)} for g in st["groups"]]}
 
 
-def solve_all(model: Model, label="solve") -> N.Report:
-    rep = model.net.solve()
+def settled(model: Model, new: eqs.Mate) -> bool:
+    res = model.net.residual([m for m in model.net.active() if m.id != new.id])
+    return not res.size or float(np.max(np.abs(res))) <= max(model.net.tol * 100.0, 1e-7)
+
+
+def solve_all(model: Model, label="solve", near=None) -> N.Report:
+    rep = None
+    if near is not None and settled(model, near):
+        rep = model.net.solve_near(near)
+    if rep is None or not rep.ok:
+        rep = model.net.solve()
     timing.record(id(model.d), label, rep.ms, rep.iterations, len(model.bodies), len(model.net.active()))
     return rep
 
@@ -293,14 +304,22 @@ def new_record(d, kind, refs, geoms, value, opt, label, mid) -> dict:
     return {"id": mid, "name": S.key(mid), "label": label or "", "kind": kind, "refs": refs, "geom": geoms, "value": None if value is None else float(value), "opt": opt, "suppressed": False}
 
 
+def bare(ref) -> bool:
+    return not any(ref.get(k) is not None for k in ("face", "edge", "vertex", "origin", "geom"))
+
+
+def lock_ref(d, ref) -> dict:
+    return {"comp": flex.home(d, str(ref.get("comp"))), "kind": eqs.PT, "p": [0.0, 0.0, 0.0]}
+
+
 def resolve_refs(doc, kind, refs) -> tuple:
     lo, hi = REF_COUNT.get(kind, (2, 2))
     if not isinstance(refs, list) or not lo <= len(refs) <= hi:
         raise S.MateRefused("A %s mate needs %s references." % (kind, ("%d or %d" % (lo, hi)) if lo != hi else str(lo)))
     geoms = []
     for r in refs:
-        if kind == "lock" and isinstance(r, dict) and not any(r.get(k) is not None for k in ("face", "edge", "vertex", "origin", "geom")):
-            geoms.append({"comp": str(r.get("comp")), "kind": eqs.PT, "p": [0.0, 0.0, 0.0]})
+        if kind == "lock" and isinstance(r, dict) and bare(r):
+            geoms.append(lock_ref(doc.drawing, r))
             continue
         try:
             g = pick.resolve(doc, r)
@@ -344,7 +363,7 @@ def add_mate(doc, kind, refs, value=None, opt=None, label="", force=False) -> di
         res = model.net.mate_res(m)
     except eqs.MateError as err:
         raise S.MateRefused(str(err), explain.unsupported(str(err)))
-    rep = solve_all(model, "add")
+    rep = solve_all(model, "add", m)
     restore_weights(model, saved)
     if not rep.ok:
         model.net.restore(start)
@@ -455,15 +474,46 @@ def list_mates(doc) -> dict:
     return {"mates": [model.recs[m.id] for m in model.mates], "inactive": model.inactive}
 
 
+def still_of(doc, model: Model) -> set:
+    held = getattr(doc, "mates_still", None)
+    if held is None or held[0] != doc.rev or held[1] is not doc.drawing:
+        try:
+            ids = structure.still(model.net)
+        except (np.linalg.LinAlgError, eqs.MateError):
+            ids = set()
+        held = (doc.rev, doc.drawing, ids)
+        doc.mates_still = held
+    return held[2]
+
+
+def resting(doc) -> Model:
+    held = getattr(doc, "mates_drag", None)
+    if held is None or held[0] != doc.rev or held[1] is not doc.drawing:
+        model = Model(doc.drawing)
+        held = (doc.rev, doc.drawing, model, {m.id: copy.deepcopy(m.opt.get("state")) for m in model.net.mates})
+        doc.mates_drag = held
+        return model
+    model = held[2]
+    model.net.restore(model.start)
+    model.net.reseed()
+    for m in model.net.mates:
+        if held[3][m.id] is None:
+            m.opt.pop("state", None)
+        else:
+            m.opt["state"] = copy.deepcopy(held[3][m.id])
+    return model
+
+
 def drag(doc, cid, point, target, commit=False) -> dict:
-    model = Model(doc.drawing)
+    model = Model(doc.drawing) if commit else resting(doc)
+    cid =flex.home(doc.drawing, cid)
     b = model.net.bodies.get(cid)
     if b is None:
         raise S.MateRefused("Component %s is not in the solve." % cid)
     if b.fixed:
         raise S.MateRefused("Component %s is fixed, so it cannot be dragged." % cid)
     local = b.R.T @ (np.asarray(point, dtype=float) - b.t)
-    rep = model.net.drag(cid, local, np.asarray(target, dtype=float))
+    rep = model.net.drag(cid, local, np.asarray(target, dtype=float), frozen=still_of(doc, model))
     timing.record(id(model.d), "drag", rep.ms, rep.iterations, len(model.bodies), len(model.net.active()))
     ids = model.changed()
     out = {"ok": rep.ok, "message": rep.message, "moved": ids, "poses": poses_of(model, ids), "ms": rep.ms, "iterations": rep.iterations, "residual": rep.residual}

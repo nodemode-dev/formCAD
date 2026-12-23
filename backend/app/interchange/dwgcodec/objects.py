@@ -884,8 +884,8 @@ def block_2pt_parameter(c, r):
     for i in range(4):
         prop_info(c, c.item(r, "prop_infos", i))
     for i in range(4):
-        c.BL(c.item(r, "prop_ids", i), "v")
-    c.BS(r, "parameter_base_location")
+        c.BL(c.item(r, "code_91", i), "v")
+    c.BS(r, "code_177")
 
 
 @codes("BLOCKLINEARPARAMETER")
@@ -914,10 +914,10 @@ def block_1pt_parameter(c, r):
 @codes("BLOCKVISIBILITYPARAMETER")
 def visibility_parameter(c, r):
     block_1pt_parameter(c, r)
-    c.B(r, "is_initialized")
+    c.B(r, "code_281")
     c.T(r, "label")
     c.T(r, "description")
-    c.B(r, "unknown_b")
+    c.B(r, "code_91")
     _count(c, r, "nents", "BL", "ents")
     _hlist(c, r, "nents", "ents", "h", 4)
     n = _count(c, r, "nstates", "BL", "states")
@@ -1440,10 +1440,10 @@ def assoc_action(c, r):
 @codes("ACDBASSOCNETWORK")
 def assoc_network(c, r):
     assoc_action(c, r)
-    c.BL(r, "network_version")
-    c.BL(r, "network_action_index")
+    c.BL(r, "number_1")
+    c.BL(r, "number_2")
     _owned_list(c, r, "nactions", "actions")
-    c.BL(r, "nowned")
+    c.BL(r, "number_3")
 
 
 @codes("ACDBASSOCVARIABLE")
@@ -1604,7 +1604,7 @@ def alignment_grip(c, r):
 @codes("BLOCKFLIPGRIP")
 def flip_grip(c, r):
     block_grip(c, r)
-    c.BL(r, "combined_state")
+    c.BL(r, "number_1")
     c.P3BD(r, "orientation")
 
 

@@ -2,6 +2,797 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Findings of the review · v0.82.0
+
+**Height of a wall** (app/building/model.py, service.py, data.py). A typed height takes away the binding of the top to a storey. A wall with a profile or an attached top refuses it, because the height would change nothing. `model.tall` is the height that counts; the properties show it, not the stored number, which goes stale when a storey moves.
+
+**Components in exports** (app/assembly/flat.py, app/interchange/files.py, stepio.py, app/cmd/commands/fileio.py). Writers that know no components get `flat.drawing`: a shallow copy of the drawing with every shown body as a solid in its place; the document is not touched. `way_back` on that copy leads each body back into its part, so pictures lie as they do there. DXF and DWG hold no solids and name how many are missing. STEP, IGES and Parasolid keep the structure and now also take solids that belong to no component.
+
+**A building in DXF and DWG** (app/building/planfile.py, app/interchange/files.py). These files hold no building elements, so they get the floor plan of every storey as the sheets draw it at 1:100, brought to true size: the lowest in its place, the others to its right. The report says what is not in the file. A building without anything to draw in plan is refused.
+
+**Make Unique and Ungroup** (app/part/direct.py). The copied features have names of their own, so their faces get new numbers. The looks of the body move to them by the order of the faces, which is the same because the features are.
+
+**What a file loses of faces** (app/render/looks.py, app/interchange/, app/meshes/). STEP and IGES keep colours of faces with a worker that has `face-colours`; a material goes as its base colour. `looks.loss` makes the sentence on the rest for STEP, IGES, 3DM, STL, PLY and Parasolid.
+
+**A cut-off DWG of 2000 or older** (app/interchange/dwgread.py). The list of objects stands near the end. When the file ends before it does, or when it is empty, the file is refused; an empty list used to count as an empty drawing.
+
+## Looks of faces in assemblies · v0.82.0 (app/assembly/dress.py, parts.py, scene.py, app/render/targets.py, app/routers/render.py, app/part/direct.py)
+
+The part keeps its looks, the assembly shows them. `dress.rows` numbers the faces as the 3D picture of the assembly does and leaves the layout in the part's own place. Each body of that picture carries `way`, the matrix back into its part, so a moved component needs no new layout and its picture cannot lag behind it. Pictures are served from the assembly or from the file of the part. What an assembly keeps of a part (`cache`) has its rows under `skin`, and the pictures go into the assembly's own store, so they also show when the file is missing or was not loaded in full. Assemblies saved before this show them without the file only after the component is reloaded.
+
+## Building views are drawn beside the document · v0.82.0 (app/building/drawer.py, sheets.py, drawings.py, forms.py, hlr.py, app/routers/sheets.py, sheetnotes.py)
+
+**`drawer` owns the drawn views.** The key is the signature of the building with the settings of the view, so a drawing can never belong to another state. `body` makes one now, `want` has them made by one thread; both keep a job per key, and a second asker waits for it. An edit gives up the drawings of the earlier state at the next element. Views are kept up to 384 MB as estimated from their points, and never fewer than 24.
+
+**The lock is held only to copy and to compose.** `routers/sheets.drawn` reads copies, has the missing views drawn, and reads again; the page is put together under the lock when nothing is missing any more. Placing, laying out and making the set run on copies first (`ahead`), which draws what the edit then finds. A site view, a schedule and a legend are still made under the lock.
+
+**`preview.svg?progress=1`** answers 202 with `working`, `of` and `part` after 0.7 s. Without `progress` it waits, as other callers expect. Asking again does not copy the building while its revision is the same: a copy of 5,000 elements costs 0.3 s, and the drawing thread slows down a lot when others compute beside it.
+
+## One door to the solids library, faster hidden lines · v0.82.0 (app/meshes/closed.py, solidops.py, section.py, app/building/forms.py, geometry.py, objects.py, skeleton.py, hlr.py)
+
+**`closed.solid` is the only place that builds a library solid from triangles.** A mesh with an unpaired edge ended a process (one of 900 random damaged balls) and kept another busy without end. It is refused before the library sees it; building elements then stay bare triangles. Do not call `mf.Manifold(mf.Mesh...)` elsewhere.
+
+**Hidden lines.** Three things took the time. Every line was compared with every triangle: `pairs` halves the field until few are left. What stands in front was joined anew for each element: `Front` joins parts of like size only and gives the outlines near one box. The outline of a tree was the union of all its triangles: `rims` takes the edges that do not cancel, which wind the same. Large triangles (over 0.25 m2) hide things on their own, because a wall as a whole is seldom in front.
+
+**Lines on the edge of an outline.** The clipping library decides such lines by chance, so `uncovered` decides them now: covered when both sides, 0.2 mm away, are. A line along a silhouette is drawn, on top of the silhouette. A line at the seam of an outline and a triangle that is not wholly in front also stays; it lies on an edge that is drawn anyway.
+
+## Materials and pictures on faces · v0.82.0 (app/render/looks.py, app/meshes/dress.py, gltf.py, threemf.py, formats.py, files.py, exchange.py, app/part/direct.py, lanes.py, app/doc/kinds/solidbody.py, meshbody.py, app/cmd/commands/direct.py, clipboard.py, app/team/, app/interchange/sketchup/)
+
+**Where it is kept.** `skin` on a solid holds a look for a face number, or for `*`, the whole body; colours stay in `paint`, and a face has one or the other. A look holds the values of its material, not only the name, so a drawing looks the same where the library lacks it. An imported mesh holds runs of triangles; they count only for the mesh blob they name.
+
+**Pictures** are blobs under `pictures/`, named by their content: PNG, JPEG, WebP, at most 16 MB and 8192 pixels a side. Kind and size are read from the header; nothing is decoded in the engine. A picture that no look uses is not saved.
+
+**Lying on the face.** `fit` decides once for each face: flat, round (cylinder and cone, fitted on the points because the normals of the mesh are averages) or box. Offsets start at the lower left corner of the face, the seam of a full cylinder is at the back. It is worked out in the place of the component, so every copy looks the same. `lay` and `coords` here and `layOut` in `frontend/src/render/looks.ts` are the same formula; change both.
+
+**Files.** glTF and 3MF carry the pictures inside; OBJ gets an MTL file and the pictures beside it. 3MF has no WebP, and no metal or roughness. Reading sorts triangles by look. Pictures a text file names are read from its own folder only. STEP is as before: colours.
+
+**SketchUp.** The reader is unchanged; the picture, its size and the opacity it already read are passed on for a whole body. Files from 2021 on keep their pictures in a part that is not read.
+
+**Clipboard.** Solids and meshes now also paste into another document, with new face numbers, their pictures and the size in the units there.
+
+**Live.** `pictures/` goes the way of other blobs. The team server must be of this version; it refuses more than 16 MB and content that does not match the name.
+
+## A newer worker is offered, never taken · v0.82.0 (app/services/kernel.py, mesher.py, bim.py)
+
+`status()` of the three workers has `newer`: the release on record when it is higher than the newest one in the data folder, there are files for this platform, and the worker runs from that folder. A worker from the repository, from `FORMCAD_KERNEL` or pinned with `FORMCAD_KERNEL_RELEASE` is never offered another. Releases compare as numbers (`8.0.1-10` is after `8.0.1-9`), also when the engine picks the newest folder.
+
+**The old one stays until the new one runs.** `kernel.settle` starts the new release; when it answers, the older folders go, when it does not, the new folder goes and the old worker comes back, with a message that says so. The mesher waits for a running study first.
+
+**BIM.** Unsaved changes to a linked model live in the worker, so a running BIM worker is not replaced: the new one is used from the next start. If it does not start then, it is removed and the one before it is used.
+## Size tables of the user's own · v0.82.0 (app/sizes/store.py, app/routers/sizes.py, app/building/steel.py, model.py, app/weld/sections.py, shapes.py, app/sheetmetal/tables.py)
+
+One file form for seven kinds: a column says the type, a column the unit, so one table can mix them. `read` judges every row and stores nothing; `take` keeps the possible ones in `size-tables.json` in the data folder. A name taken by a built-in profile, or by another kind, is refused, because a member stores its profile by name.
+
+**In the project.** `OWNSIZES` in the drawing's header holds the sizes it uses. The building copies them on every save of its own (`follow_building`); weld frames and sheets store numbers, not names, so the panel says which size was used (`sizes/use`). `known()` reads the computer's sizes and those of all open projects, so a project from another computer brings its profiles along.
+
+**Weldments** got the shapes `beam` and `tee`, and `channel` an optional flange thickness. They are drawn with sharp corners; the root radius counts in the steel area only. `profiles.json` still works.
+
+## Values compared with published sources · v0.82.0 (app/building/shapecodes.py, app/electrical/calc.py, app/systems/losses.py, store.py, app/data/*.json)
+
+BS 8666 dimensions A to E go to the nearest 5 mm, and the formulas take these rounded values, so the length on the schedule can be worked out again from its own row. The former radius is cut to whole millimetres (87 for 25 mm). PVC cables above 300 mm² use 103 and 68: the size is worked out with the common factor first and again with the lower one when it passes 300. The large washing machine asks for DN 65, the nearest size in the pipe list to the DN 70 that is usual. Notes no longer ask people to compare with a standard they may not have; they name the source and say that an engineer checks.
+
+## Permissions of outside agents · v0.82.0 (app/automation/agents.py, filewrites.py, mcp.py, stdio.py, app/routers/agents.py, mcp.py, app/core/outputs.py, guard.py, app/cmd/script.py)
+
+**Two levels.** Changing a drawing (`draw`) and writing files in a folder (`files`) are asked and kept apart. `choice: allowed` covers drawings only; `filesAll` is its counterpart for files. A command that only writes files asks one question, everything else that also names a file asks both.
+
+**Who.** `Caller` holds the name an agent gives itself and the hashes of its key (`X-FormCAD-Agent-Key`, from `FORMCAD_AGENT_KEY` in the agent's own configuration; the lines in Preferences bring a new one each time) and of its connection (made by the bridge, or `Mcp-Session-Id` for agents that speak HTTP). A lasting permission needs the same name and key; one for the session also the same connection. Without a name and a key an agent can be allowed once only.
+
+**Kept.** Lasting permissions stand in `automation.json` under `agentGrants` with a seal of their own; a broken seal means none of them counts. Those for the session live in memory. The old seal did not change, so settings of 0.81.0 stay valid; an old `allowed` now still asks about files.
+
+**Fail closed.** `filewrites.targets` reads the folders from the arguments. What it cannot see is caught later: `guard.WRITES` carries the folders of this call, `outputs.checked`, `service.save` and an audit hook on every opened file refuse the rest. Scripts keep the value of the call that started them. Saving in place now needs a granted folder too. Agent tabs of the dock and a headless run with Allow are not limited beyond the granted folders.
+
+## Two kernel releases, one engine · v0.82.0 (app/services/kernel.py, app/part/features_core.py, features_shapes.py, batchholes.py, app/views/build.py, cutout.py)
+
+`kernel.does(name)` asks the running worker whether it does something itself. Four workarounds for the 8.0.1 worker stay behind it: the profile turned over for a reversed drafted extrusion (`draft-behind`), the tapered hole as a drafted cut (`tapered-hole`), the quick view drawn twice (`quick-origin`) and the broken-out section with its origin on the cut (`section-clip`). They can go when no app can run a worker older than 8.0.1-2 any more. A tapered hole is still not batched with others: its faces carry the names of a drafted cut.
+## Serif, typewriter and bold print on scans · v0.82.0 (app/review/linetext.py, app/data/letters.npz, setup/build_letters.py)
+
+**Shapes that come with us.** `letters.npz` holds points along the outlines of 970 letters, measured by `setup/build_letters.py` from typefaces under the OFL 1.1 (Liberation Sans and Serif, Gelasio, Montserrat, Poppins) and the GUST Font License (TeX Gyre Cursor and Adventor). No font is stored. The sans faces of the computer are still used; the measured sans stands in when there is none.
+
+**Choice of a set.** The mean distance is weighed by the letter height, so a set cannot win by guessing a larger letter. Sets that fitted three rows of a sheet are tried first, and a fair fit is enough there. `SELDOM` makes rare signs pay a little, for filled print only; lettering drawn as lines goes on as before. A dot above a slim sign decides between i, j and the bars.
+
+**Limits.** Heavy geometric faces that are not among the shapes gain little, and one test face lost a little. Letters that touch are read only for fi, fl and ff.
+
+## What opens in 3D · v0.82.0 (app/routers/bodies.py)
+
+`GET bodies` says `only` when model space holds nothing but bodies. The interface then starts in the 3D view, also for meshes and open sheet bodies, which showed an empty flat view before.
+
+## JT files · v0.82.0 (app/interchange/jt/, foreign.py, whatis.py, xt/schema.py)
+
+**What it is written from.** The publisher's version 10 reference and the bytes of seven sample files. For versions 8 and 9 no reference was at hand; their layouts were settled by the check sums and counts that stand in the files. `box.py` is the container, `packets.py` the packed lists of all three generations, `topology.py` the walk over triangles (9 and 10), `shapes.py` meshes and lines, `scene.py` nodes, materials, places and properties, `exact.py` the older boundary form, wireframes and the Parasolid data, `pmi.py` annotations, `tree.py` the placed parts, `bring.py` the drawing.
+
+**Where the files differ from the printed reference.** The list of rare values follows only when the frequency table marks one. 64-bit fields are written lower half first, their limits plain, their rare values plain. Annotation views carry name and value pairs, line starts have four bytes. In version 8 whole numbers of the boundary form are differences throughout, index lists second differences. Poles run along u first. XT node 32 has its sense before the centre, and 163 and 184 are swapped; both were wrong in our XT reader and writer too.
+
+**Choices.** Exact geometry wins; its triangles are read only when it cannot be built, when the placement mirrors or stretches it (a component may do neither), or when its size does not fit the triangles (0.4 to 1.6), which means the unit was not understood. An all-solid file becomes an assembly with embedded components; one with triangles becomes mesh bodies in groups, because components hold solids only. Of several levels of detail the first is taken, a coarser one when it cannot be read. Annotations are drawn as numbers of glyph shapes in newer files, so their words are put together from the values beside them.
+
+**Limits.** 40 million numbers and 256 MB for each segment, 2 GB for the file, because a packed list can be far longer than its bytes. A Huffman table does not say which of two equally rare branches comes first; the tree is accepted when every value comes as often as the table says.
+## Revit projects as building models · v0.82.0 (app/interchange/revit/, app/doc/service.py)
+
+**The stored shape is the judge.** A wall, floor, roof, ceiling, column or beam is built from its stored parameters, its solid is compared with the stored one, and what is left over must be thinner than 3 mm on average (`fit.TOL`). Where two members meet, a piece that the stored neighbour fills does not count, because joints are shared differently. Else the element keeps its stored shape (`freeform`) with its data. Walls are tried in up to four ways: joined or butt ends, plain or with a stored outline. An unflipped wall is turned round so that its first layer lies where FormCAD puts it; the material of the faces agreed in all 28 cases checked.
+
+**No value is made up.** Built-in parameters are only numbers in the file. `names.BUILTIN` names 85 of them from the published reference; all others are counted in the report and left out. A user parameter whose unit is not known is left out too. Bar cover is not read and is 0.
+
+**One bad record costs one element.** `Decoder.loose` skips add-on data it cannot follow; `Native.steady` lets a damaged element fall back to its shape; points beyond a million feet and room floors of more than 5000 triangles are refused.
+
+**What opens as what.** A `.rvt` or `.rte` opens as a BIM project. A `.rfa`, and any import into an open drawing, still gives meshes on layers.
+
+**Views.** Plans, ceiling plans, sections, elevations, 3D views and schedules whose fields FormCAD has. Scales FormCAD lacks go to the nearest and are named in the report. Tags come as text at their place. Room shapes come from the stored room solid and do not follow moved walls (`loose`).
+
+## Building elements with a stored shape · v0.82.0 (app/building/forms.py, model.py, geometry.py, solids.py, hlr.py, drawings.py, sheets.py, app/solid/blobs.py, app/team/live.py)
+
+**A shape is a slice of a big mesh.** An element read from another program names `{"blob", "v", "t", "m"}`: a mesh in the drawing's own store, a range of its points and triangles, and a placement. Thousands of elements share a few blobs, a move changes twelve numbers, and undo copies no points. `paint` gives colours as runs of points. Blobs still named by an element are kept on saving and sent to a live session.
+
+**Doors and windows** may carry a `look`: the stored shape in the frame of their opening. It is used as long as width, height and type are what they were when it was read; after that FormCAD's own door is drawn, because the stored one no longer fits.
+
+**`forms.solid` tests that every edge has its partner before the solid library sees the mesh.** manifold3d 3.5.4 reads uninitialised memory in its own test for that and crashed the engine on one of the damaged copies tried. The check gave the library's verdict on all 9327 shapes tried. It stands in `meshes/closed.py` now, for all callers.
+
+**Drawings.** Open shapes are cut by `hlr.split`: the lines of the cut, and what remains below it; cut triangles share their new points, or each would show its edges. The clipping library sometimes puts points of an outline into an open line that runs along it, so a stair edge ran on across a hall. When a result leaves the box of its element, `uncovered` clips that element by crossings instead. A view of a sheet that cannot be drawn becomes a line of text in its place; the rest of the sheet is drawn.
+
+## Names in a shared review, cross section sheets, empty copies · v0.81.0 (app/routers/bim.py, review.py, coord.py, building.py, authoring.py, site.py, app/site/follow.py, plansheets.py)
+
+**Author.** `_author` takes the document: in a live session it is the name given when joining, with "(agent)" after it for an agent, else the computer's user name as before. Marks, replies, punch items, voice notes, issues, clash topics and COBie use it. Marks made before sharing keep the name they had.
+
+**Cross section sheets follow.** Every site edit ends in `follow.sections`, not only a moved road, because a remade corridor can also get other stations. It compares stations and cell size with what `_pages` would lay out now; the same number of sheets is changed in place and keeps its numbers, names and top edge, another number is laid out again. The spacing is stored with the view (`every`); older sheets give it by the distance of their sections. When the sections no longer fit on the paper the road edit still goes through and the sheets stay.
+
+**Empty copy.** `building.Nothing` leaves the transaction with a result: rolled back, no revision, no undo step.
+
+## Bars from the design, bar drawings, dragging, shape codes · v0.81.0 (app/building/rebardesign.py, rebarviews.py, rebaredit.py, shapecodes.py, rebar.py, steel.py, sheets.py, app/data/rebar/bs-8666.json, app/structure/concrete.py)
+
+**From the design.** The concrete check now also gives its cage in numbers (`cage`). `rebardesign.place` runs the member design for every solved combination, takes the largest count and the closest links over all parts of a member, and places them with `beam_cage` or `column_cage` at the very positions the check used (`beam_layout`, `rect_layout`), in layers when it needs them. Checks that fail are named with the result. Bars run the whole length; they are not curtailed.
+
+**A set is replaced, not doubled.** `keep` stores the name of a set within its host (`fab.set`) and removes the earlier one of that name. Placing a mesh or a cage again changes it.
+
+**Bar drawing.** A view type `bars`: elevation, one section in the middle and one near the support where the bars differ, tags, spacing of the links and the bar list of the member. The sections have their own scale; everything is drawn in units of the view, so notes and the sheet map work as in other views. Asked again for the same member, its sheet is shown and follows the bars.
+
+**Dragging.** `rebaredit.shape` reads from the bars how they run, how they are spread and where the rows are, so any set can be held, also an imported one. A drag that would break the cover is shortened by halving (14 steps), so it stops at the cover. New rows copy the longest row and are cut at openings.
+
+**BS 8666.** Only shapes formCAD bends and whose code and formula are plain are named: 00, 11, 21, 23, 26, 51, 77. All others are 99, also a link with 135 degree hooks, because code 51 turns its ends by 90 degrees; with the hook rule at 90 degrees the links are made that way (`link_right_angles`). `strict` stops the fallback from a hooked bar to the shape without its hooks. A table with a `rule` gives outside dimensions and the cutting length, rounded up to 25 mm; without one the schedule keeps the centre line.
+
+End legs, links and spirals keep the cover with their surface; they were half a bar too close to the end of the member.
+
+## Bars at openings · v0.81.0 (app/building/rebarvoids.py, rebar.py, rebarhosts.py, steel.py, app/routers/steel.py)
+
+`Voids` knows the openings of one slab or straight wall, those that belong to it and shafts that pass through it. It answers which parts of a line keep the cover: the cover of the ends along the bar, the cover of the sides plus half a bar across it. The two differ, so the plane is stretched in one direction, set off, and shrunk back. Every bar that goes into a slab or a wall passes `cut_all` in `_add`, also wall meshes, corner bars and trimmers; remains shorter than four diameters are dropped. Bars with bends that lose an arm keep only the bent piece.
+
+**Trimmers** replace the bars that were cut: half of them on each side of the opening, at least two, one anchorage past the corners, and moved aside where a bar of the mesh lies.
+
+**The cover check** runs the same cut half a millimetre tighter and counts the bars that change. It also looks at the outline of slabs now. An opening made after the bars is reported; `rebar/cut-openings` cuts them.
+
+The second direction of a top mesh lay above the first, in the cover; it now lies below it. The outer bars of a mesh keep the cover with their surface and not with their middle.
+
+## Section properties with their roundings · v0.81.0 (app/building/steel.py, nc1.py, app/structure/frame.py, design.py)
+
+The frame analysis worked out I sections as three rectangles, 3.6 percent short for IPE300. `frame.section` now takes every open and hollow section from `design.props`, so analysis, member checks and weights share one set of numbers. The catalogue holds the roundings (`ROUNDS`): root radii of I, channel and angle, toe radii, the 8 percent slope of channel flanges with the thickness measured at half the width, and corner radii 1.5 t outside and 1.0 t inside for hot finished hollow sections. `steel.area` has them in closed form, `design._shape` as an outline for the moments. Round tubes use the exact circle, not the 32 sides of the drawing.
+
+Compared with the published values as remembered, not looked up again, for 24 sections (IPE, HEA, HEB, UPN, equal angles, square and round tubes): weight, area and both second moments agree to the last printed digit or within 0.4 percent. The torsion constant of channels is 5 percent low, on the safe side. The solids and the drawn sections keep sharp corners.
+
+## Copying to other storeys · v0.81.0 (app/building/authoring.py, app/routers/authoring.py)
+
+`_family` adds what hangs on the picked elements (doors, windows, openings, dormers, stair railings, bars) and connections whose members are all picked, and puts each after what it stands on. `from` copies all of one storey. What already stands in the same place on the target is not made twice (`_twin`), so a storey can be copied again after a wall was added below. An element that reaches past the top storey keeps its height instead of stopping the copy. The answer is `{made, storeys, already}`; it was a bare list.
+
+## Overall dimensions and marks of a plan · v0.81.0 (app/building/drawings.py, sheets.py)
+
+The overall dimensions took the box of everything drawn, so a door leaf that swings outwards made the house longer. `_overall` takes the walls, columns and curtain walls of the storey, or its slabs and beams when there are none. Stairs, furniture, railings, roofs, door leaves, symbols, tags and demolished walls stay out. The box of the drawing still says how far out the dimension line stands, so it clears a door leaf. Sections and elevations have no overall dimension of their own; their ground and level lines no longer reach out for bar tags.
+
+`spread` moves section and elevation marks apart: a section keeps its line and gets longer ends, an elevation slides along the side it looks from. A mark placed by hand stays where it is. The map of the sheet uses the same places, so what is grabbed is what is seen.
+## A building from drawn and pulled bodies · v0.81.0 (app/concept/bodies.py, cmd/commands/concept.py)
+
+BBODIES turns selected bodies into masses and those into storeys, as Make building does with a typed mass, and deletes the bodies with their features. A body fits if its mesh is a prism: the same outline at the top and the bottom and a volume of outline times height. It must stand on a storey, have at most 48 corners and no holes, because a mass is one outline on a level. Without a number of storeys it makes one every 3 m.
+
+## Hidden lines under visible ones · v0.81.0 (app/views/covered.py, display/drawview_d.py, views/export.py)
+
+A view from the top has the lower edges exactly under the upper ones, and both were drawn, so outlines showed dashes in the screen and in the PDF. `covered.shown` takes away the parts of hidden edges that lie on visible ones, or on hidden ones drawn before: lines by their distance along the line, arcs, circles and ellipses by their angles, other curves by sampled points. Edges seen from the side, stored as flat splines, count as lines. It works when a view is drawn or exported and leaves the stored edges alone, because dimensions refer to them. Views of more than 20,000 edges are left as they are; 16,000 take 2.4 s, once per change, a usual part under 5 ms.
+
+## Shapes that were put away while a command still used them · v0.81.0 (app/solid/work.py, bodies/multibody.py)
+
+The kernel keeps the last 96 bodies used and frees the rest. A command that made or read more than that lost the ids it still held: a circular pattern of 360 stopped after 96 copies with "No shape s3 in the worker", and a union or a STEP export of over 96 bodies would have failed the same way. `kcall` now knows what every freed id stood for (`_gone`: document, blob, offset). When the kernel misses one, the shapes named in the call are loaded again under new ids, the call is repeated with them and they are freed. Small bodies are no longer freed so early: up to 1,000 stay while their files add up to less than 32 MB. If a copy fails for another reason, the copies already made go away again.
+
+## Tap drills · v0.81.0 (app/data/standard-sizes.json)
+
+The coarse series of ISO 2306:1972, M1 to M56, read from the public preview of the standard; the 25 sizes legible in IS 10952 agree. The rows sit in `standard-sizes.json` because that file is typed by hand and its rows replace those of `hole-sizes.json`, which a script writes. M8 is 6.8 mm, not nominal minus pitch. M60 and M64 are not in the standard and stay derived, with the note.
+
+## Hidden attributes of block references · v0.81.0 (app/doc/attribs.py, interchange/dxf_read.py, dxf_write.py, routers/blocks.py, lisp/lib_vla.py)
+
+A reference stores two facts of its own about an attribute. `off` is the object flag (group 60), which blocks with visibility states use; nothing shows such an attribute, `ATTMODE` 2 included, and ATTSYNC keeps it. `hidden` is the attribute flag where it differs from the definition; None means as the definition says, and ATTSYNC drops it. `vis` stays what it was, a cache of the outcome that `cache_rows` writes over, so nothing may be stored there. Both go back out to DXF and DWG.
+
+## Everything selected in a large drawing · v0.81.0 (app/gumball/state.py, routers/gumball.py, properties.py, canvas.py, cmd/commands/groups.py)
+
+With 100,000 lines selected the gumball looked each handle up in a list and held the document for 81 s. It uses a dict, takes the ends of lines in one array and keeps the points until the document changes; 0.2 s, then 0.04 s. The view asks with `quick=true`, which measures nothing while the gumball is off. GROUP had the same fault, 40 s, now under 1 s. Handles no longer travel in the address: `POST properties/read` and `POST grips/read`.
+
+## Points and picks from the 3D view · v0.81.0 (app/cmd/runner.py)
+
+`_clean` keeps the third number of a point, so a sphere set on top of a box sits there and not on the ground. The command state lists the objects picked so far as `picked`, which the 3D view lights.
+## Clear print on scanned sheets · v0.81.0 (app/review/scantext.py, linetext.py, sheettext.py, plansets.py, app/routers/review.py)
+
+A sheet that holds only a picture is drawn at up to 250 dots an inch (24 million pixels at most), cut into ink and paper at the level that parts the two best, and the rim of every small patch of ink is found between the pixels. Those rims are what `linetext.spell` already reads for filled lettering, so no new dependency and no trained model is needed. It reads print in the typefaces of `FACES` that are installed; stroke lettering, handwriting, letters that touch and sheets turned by more than about half a degree are mostly not read, or come out as "likely".
+
+It takes some seconds a sheet, so only `text` and `index` start it; `search` uses what was read and counts the rest as `unread`. A number from a scan needs two figures and a sure reading, and a title must stand under its label when there is one, because a wrong name is worse than none.
+
+## Lettering in title blocks · v0.81.0 (app/review/linetext.py, sheettext.py)
+
+Tried on eight sheets with title blocks written by another program as outlines or strokes, one of them upright and one on a turned page. No sheet number was read: the small label "SHEET NO." right above the 7 mm number was taken into its row. Small parts now join a larger letter only after the rows are built, only the nearest one, and never when they belong to a word of their own. Seven of the eight are numbered and titled now.
+
+Condensed letters: the spaces are measured with the median width of the letters found, and a figure among letters (or the other way round) takes its twin (8 and S, 5 and S, 0 and O) when that fits nearly as well.
+
+The title is the line under a label such as "Drawing title" when there is one, and lines such as "For tender" are not titles. In an upright block along the edge the distances are swapped.
+
+A bold geometric typeface that is not among `FACES` is still misread (R as E, C as O), and the sheet keeps its old name.
+
+## Drawing sets in a shared project · v0.81.0 (app/team/setfiles.py, shared.py, live.py, app/review/store.py, app/routers/review.py, app/bim/store.py)
+
+**The place of a file stays here.** Sharing a drawing sent the whole REVIEW, BIM and SITE stores, and a set added later went as one new record, so the others got the path of the file on my computer. `shared.snapshot(d, False)` and `shared.outward` leave the own paths out when they leave the computer, and `open_shared` forgets any an older host still holds. The pending change itself keeps the path: when changes are lined up again after somebody else's, it is applied once more here.
+
+**The file.** `setfiles.send` puts a PDF of up to 32 MB into the content store the host has for shapes, under `files/<sha256>.bin`. The host already takes only editors, checks the content against its name and limits size and total. The set then names the sum (`sent`), and `fetch` checks sum, PDF head and number of sheets before the copy in `<data>/team/sheets` is used. The protocol did not change. DXF and DWG sets are not sent.
+
+`review` says for each set whether its file is `here`; `file_of` gives one plain message with the name of the file wherever it is needed and missing.
+
+## A profile that follows its road · v0.81.0 (app/site/follow.py, plansheets.py, survey.py, overlay.py, app/routers/civil.py)
+
+**Profile.** `alignment_save` compares the road before and after. A profile made with Follow the ground carries `every` and is read from the ground again until somebody edits it. A drawn profile keeps its points where the road did not change (`_alike` from both ends), moves them with the corners in between, and gets a point at the new end. With the same number of corners the end point moves; with a new corner behind the old end the profile goes on at the same height over the ground, or at the last grade without a ground. A shorter road cuts the profile at its level there. A profile sent along with new corners is treated the same way when it is the old one or ends where the old road ended.
+
+**Sheets.** Views that ended at the end of the road end there again, in the same undo step. The set made along the road keeps its sheets, and only when it needs more or fewer of them, or the profile no longer fits, is it laid out again.
+
+**Fit.** `survey.stray` names points with a level or a place far from all others. They are drawn, but marked `out`, and the view leaves them out of its box.
+
+## Dragging in a large assembly · v0.81.0 (app/mates/ops.py, net.py, eqs.py, rig.py)
+
+Every step of a drag is still the full solve from the stored place, so letting go gives what the last step showed. It is faster for four reasons.
+
+- `ops.resting` keeps the model of the drag with the document until its revision changes. Each step puts the places, the counted turns and the random numbers back first; without that a step would depend on the ones before it.
+- `eqs.slopes` gives the exact derivatives of coincident, concentric, distance and parallel mates. Other mates are still measured by moving a little. The count of degrees of freedom (`structure.py`) keeps the measured ones, because its limits were set with them.
+- When the dragged point can only move along a curve, `one_way` uses the change of slope between two steps to find the nearest place. The old way crept towards it, up to 80 rounds for a roller pulled far from its circle, and stopped up to 0.005 mm short; now it takes 3 to 10.
+- `rig.cross` replaces NumPy's cross product for three numbers, with the same result to the last bit and 25 times faster.
+
+## What changed in a building since the view last asked · v0.81.0 (app/building/service.py, solids.py, geometry.py, app/routers/bim.py, building.py, docs.py, app/doc/document.py)
+
+`GET bim/building/changes?have=<key>` answers in one binary block: a flag when nothing changed, else for each element its number and its place in the list the caller holds (-1 for new), and the points and triangles of the new ones. The last three lists sent for each document are kept (`_sent`). An element counts as unchanged when its arrays are the same objects, which the cache of solids guarantees. An unknown key gets the whole building. The older `mesh` and `elements` routes stay for imported models and for other programs.
+
+The stored form of each element is made once for each build (`forms`) and shared by the key and the solids. Edits and this route run without garbage collection, which took a third of their time in a large drawing.
+
+`snapshot?header=false` leaves the header out.
+
+## Fittings of a mould, section sizes, quick views of large models · v0.77.0 (app/mold/fittings.py, app/weld/sections.py, app/data/section-sizes.json, app/views/build.py, app/cmd/commands/drawann.py, app/assembly/scene.py)
+
+**Fittings.** A channel, pin, sprue, runner or gate is a solid that is subtracted from the plates it passes. It is refused when it breaks into the part and only warned about when it comes near another fitting, because a designer moves both until they clear.
+
+**Section sizes** hold square, rectangular and angle rows typed from published Indian Standards, each table with its source. Beams, channels and round tubes are missing because no table that may be shipped was read for them.
+
+**Views over 600 faces** are drawn in the quick mode, which knows nothing about which part an edge belongs to, so nothing could be placed on them: automatic balloons on a 200-part assembly placed none. A command that needs the edges (`exact_view`) now switches the view to the exact mode and leaves it there, or the balloons would lose their edges at the next update. The threshold stays, because the exact mode takes about ten times as long.
+
+**The kernel's quick mode ignores the origin** it is given, so such a view sat away from where it was placed. `build.carried` moves the model instead and puts the numbers back after.
+
+**The scene of an assembly numbers faces and edges by place**, one up, because the mate tools count that way. It carried the stable ids before; edges start after the faces there, so an edge picked for a mate meant another one.
+
+## Standard sizes, tapered holes, hole tables of assemblies · v0.77.0 (app/data/standard-sizes.json, app/toolbox/standard.py, gens.py, app/solid/holes.py, app/part/threads.py, features_shapes.py, features_core.py, app/drawann/holetable.py, app/views/sources.py)
+
+**Sizes.** `standard-sizes.json` is typed by hand from the page images of six published Indian Standards (five carry ISO tables), each table naming its source. `holes.load` lays its rows over the older generated table and under the user's own; `gens.size_rows` does the same for fasteners. `setup/hole_tables.py` still describes the two older files only.
+
+**Tapered hole.** It is a drafted circular cut, because the kernel's hole has no taper below ten degrees. The kernel's drafted prism ignores the reversed face, so a drafted cut into the face it is drawn on removed nothing. `features_core.turned` hands over the same profile seen from behind instead.
+
+**Hole tables.** Cones become countersinks, or a tapered hole when nothing else is there; the point of a drill has only one ring and is left out. Threads are read from the features of the part file (`part/threads.py`), so they are known after a restart and inside an assembly. In an assembly only the hole nearest the viewer counts where several lie over each other.
+
+## Holes and pockets of any solid, tool files, two posts with cycles · v0.77.0 (app/cam/recognize.py, toolfiles.py, post.py, ops/contour.py, ops/drill.py, model.py, app/data/cam/posts/)
+
+**Recognition** reads the faces of the solid in the setup's coordinates, so an imported part works like one made here. A hole is a stack of full, hollow cylinders on one axis; a pocket is a flat floor facing up whose edges meet rising walls, and an edge without a wall makes it open. Operations store points and outlines with `frame: "wcs"`, which skips the change of coordinates.
+
+**Posts.** A post with `cycle_modal` defines a cycle when its numbers change and calls it at each position (`cycle_at`). Lines that start with a blank continue the block above and get no number. `comp_words` puts the compensation into the straight blocks; `helix_cw` and `helix_ccw` take over for arcs that change height. The parameters follow the makers' published programming guides; nothing was tried on a machine. The dwell of two dialects was written in seconds where they read milliseconds.
+
+**Compensation in the control.** The space kept free for lead-ins was measured from the tool centre although the path is the contour itself, so no lead-in ever fitted and the cut began on the contour. It now leads in, with a straight move before the arc, because controls start compensation only on a straight move.
+
+## Drawings that annotate themselves and follow · v0.77.0 (app/drawann/autodims.py, weldmark.py, bom.py, modelitems.py, drawview.py, app/views/cutout.py, build.py, hook.py, app/cmd/commands/drawdetail.py)
+
+**Edge names in assembly views.** Copies of one part share their edge ids, so an edge used to get its place in the list as a second name and a balloon could move to another copy when a part was added. The name now holds the component (`p7@C3`); the old name is kept as `former` so links in older files still resolve.
+
+**Broken-out section.** The kernel is asked twice: once for the model with a prism taken out of its front, once for a plain section at that depth clipped to the outline, whose faces are hatched. The clip in the kernel works only in the plane through the view's origin, so the second call moves the origin to the floor of the cut. Edges of the cut model have no lasting ids; those that lie where an edge of the whole model lies take over its id.
+
+**Callouts, sets, centre lines.** A callout is a diameter dimension with its own text, so it follows like any dimension; `follow` writes the text again. Centre lines come from the full round faces of the bodies, because the outline that falls on a face's seam is not drawn as an outline.
+
+**Parts lists and balloons** are compared with the assembly after each change and written only when they differ. A balloon whose part went away moves to another copy of the same part.
+
+## Assemblies of hundreds of parts · v0.77.0 (app/mates/structure.py, net.py, ops.py, boxtree.py, clash.py, interf.py, blocking.py, explode.py)
+
+**Degrees of freedom.** The old analysis ran one rank test over all rows for every mate: 120 s for 200 parts and 405 mates. `structure.analyse` uses two facts. A dependency between relative constraints is a set of forces in balance, so it never crosses a body that alone joins two parts of the mate graph; ranks are counted per biconnected block, and a block whose parts did not move is remembered (`_blocks`, `_rows`, keyed by the numbers themselves). The free motions come from eliminating one body at a time, least connected first (`nullspace`), which also gives the count that must agree: when the two differ (mates not satisfied, so a row is no longer a pure force) the ranks are counted again per island, and small assemblies fall back to the old way (`analyse_whole`). Mates that remember a world direction (`ABSOLUTE`) are tied to the ground in the graph.
+
+**Solving.** `solve` treats each island on its own. A new mate first tries `solve_near`: when it joins two groups, the free one is carried over as one rigid piece; otherwise the newest part moves alone, then its neighbours. This is only done when all other mates hold already. Large systems use SciPy's sparse LU when SciPy is there; Android has none and uses the dense solver.
+
+**Dragging.** `ops.still_of` finds the parts that cannot move at all and holds them during the drag; the answer is kept with the document until its revision changes. One-sided mates are left out of that test, because a part resting on its limit can still leave it.
+
+**Interference.** `boxtree.BoxTree` finds the pairs whose boxes meet, `clash.exact` asks the kernel only for pairs it has not seen: the same two shapes in the same relative position give the same answer, whichever copies they are. The answers stay until the kernel restarts.
+
+**Explode suggestion.** The kernel's `asm_blocking` moved every part step by step against every other and did not finish for 200 parts. `blocking.table` draws each part as a map of lowest and highest points along each axis; a part is held in a direction when another one's highest point lies above its lowest in the same cell. Thin slivers from faceted round parts are ignored (`EDGE`). Directions along a part's own mate axes are preferred, and `stand_clear` sets the distances from the inside out so that groups never stop on top of each other.
+
+## Flexible at every level, other units, mirrored copies, links to neighbours · v0.77.0 (app/mates/flex.py, suggest.py, pick.py, ops.py, app/assembly/walk.py, model.py, mirror.py, links.py, bom.py, app/routers/asmx.py)
+
+**Units.** `walk._expand` now scales the placements inside a sub-assembly to the units of the assembly that holds it; before, a sub-assembly in inches stood 25.4 times too close together. Flexible positions (`flex`) are kept in the units of the top assembly, and `flex.scaled_mate` turns the copied mates into them.
+
+**Flexible levels.** `flex_def.children` holds paths ("C3" or "C3/C5"), and `sub` marks a nested sub-assembly whose parts move too; mates carry `at`, the sub-assembly they come from. A nested one is flexible when its own file says so or when the user says so here (`flex_subs`, `flex_rigid`). The solver has one body for each level. `flex.home` names the body of the solver a part belongs to, and `pick.resolve` moves picked geometry into that body's frame, so a mate may be put on a part of a rigid sub-assembly. When a sub-assembly changes between rigid and flexible, `rehome` moves the mates over. Pattern copies of a flexible sub-assembly follow the positions of the first one.
+
+**Mirror.** A copy is a proper rotation. `own_plane` looks for a symmetry plane of the part by comparing its faces; a symmetric part is used again, any other gets a mirrored file next to the assembly (always mirrored in its own YZ plane, so all copies share it). The file remembers its source in `MIRROROF`, and reloading it takes over a change of the source.
+
+**Links to neighbours.** While a part is edited in place, a face, edge or corner of a neighbour becomes reference geometry of the part, with its numbers as parameters, or the hole centres of a face become a sketch of points. The part keeps the assembly's path, the neighbour's key and the face's id and signature. Links are read again when the part is opened in place, or for all parts from the assembly; a frozen link is left alone. The plane's origin is the point of it nearest to the part's origin, not the middle of the face, so that a sketch on it does not slide when the face grows.
+
+**Suggested mates.** `suggest.options` lists what fits two picks, best first; two round edges give an insert (same axis and faces together). The preview solves without storing anything.
+
+## Guided and closed lofts, full rounds, patterns on anything, wraps, text, advice · v0.77.0 (app/part/sections.py, features_form.py, features_shapes.py, features_core.py, textloops.py, profile.py, advice.py, batch.py, batchholes.py, rebuild.py, tree.py, hook.py, app/param/store.py)
+
+**Lofts with guides and closed lofts.** The kernel's loft takes sections only, so the engine makes up to 60 sections in between and lofts those. `sections.Skin` matches the outlines (same side, same start, corners by share of the length), runs a cubic through them, and `Stretch` finds the affine change that carries it onto the guides; what is left is shared out around the outline. Turning sections get longer tangents (`Skin.round`), which makes four circles in a ring a torus to 0.03 percent. A closed loop is two lofts that meet at two of the drawn sections, because the kernel cannot close one on itself; `sequence` joins their histories so that faces keep their names.
+
+**Full round.** The circle that touches the three faces is solved in their cross section, and what lies outside it is cut: an extruded cut for a bar, a revolved cut for the rim of a ring. **Face fillet** rounds the edges the two sets of faces share.
+
+**Layout pattern** (`pattern_on`: on points of a sketch, a curve, an area or a table) moves the seed's own solid and cuts or adds all copies at once. Copies are named after their place (`i3`, or the grid cell of a fill), so adding one does not rename the others.
+
+**Wrap** bends a flat slab of the sketch around the axis with the kernel's bend, which is exact in length, and turns it into place. **Text** in a sketch is a profile when the sketch holds nothing else; single-line fonts are widened to 14 percent of their height. Text entities stay out of the sketch's constrained objects.
+
+**What to do about an error.** `advice.advise` adds a sentence to a message, and for a fillet, chamfer or shell it tries smaller sizes and says how large it can be.
+
+**Sizes of other features in equations.** `F2_depth1` in an expression is that size of that feature. Editing a feature solves the dimensions that use it again.
+
+**Holes built together.** `batchholes` does for Hole features what `batch` does for extruded cuts, and a sketch on a face may now sit between them when the face was there before the run; its frame is worked out once (`Rebuilder.framed`). A hundred holes in a hundred features: 1.8 s instead of about 45 s. Checked by building random parts both ways and comparing every name, state and volume.
+## Survey points one by one in shared drawings · v0.81.0 (app/site/store.py, pack.py, survey.py, terrain.py, app/doc/ids.py, app/team/shared.py, ops.py, patch.py, live.py)
+
+A shared change replaces a packed text whole, so of two people adding points at the same moment one lost theirs. While a drawing is shared the points are held as records by id (`store.by_record`, called when a drawing is shared and when a shared copy is built); the next save after leaving packs them again. A key that two people make at the same moment inside a store is joined like a store that both make (`patch.apply` takes `ops._join`).
+
+Points of a person who is not the host carry letters, `CPA1`: a list can pass the 100,000 numbers of one seat and run into the next seat's. Code styles got an `id`, so rows merge too.
+
+**Corners and faces of a surface change together.** They are two packed texts. If one person changed levels only, the corners of one edit met the faces of another, and contours failed. The faces now carry a mark of their corners. Two edits of the same surface at the same moment still end with the later one, whole.
+
+Looked at and left: map lines, corridor sections and rings are written once per record or made again from their inputs.
+
+## Dropped files, views by hand, damaged DXF · v0.81.0 (app/core/dropped.py, app/routers/window.py, app/doc/service.py, app/cmd/commands/settings.py, views.py, app/doc/viewops.py, app/interchange/dxf_read.py)
+
+**A page never learns where a dropped file lies.** `POST /api/window/drop` keeps a copy under `dropped/` in the data folder and gives its path back, and the page opens that like any path. Only the window may call it. The files of one drop share a folder, so an assembly finds its parts. A document opened from there has no path, so Save asks where: saving into the copy would look like saving the original. Folders go after 30 days, except those with an IFC model, which a project reads again.
+
+`ZOOM` from the menu always zoomed to the extents, because it read `mode` and the menu sends `option`. In, Out and the pan steps tell the canvas a factor or a share of the screen, since the engine does not know how far the wheel has moved the view. Dynamic is gone: nothing performed it.
+
+A damaged DXF gets one sentence; the reader's own words go to the log.
+
+## Numbers per person in the newer stores, and the building set made again · v0.81.0 (app/doc/ids.py, app/building/model.py, authoring.py, sheets.py, app/site/survey.py, terrain.py, app/routers/bimdata.py, coord.py, structure.py, sheets.py, app/graph, pmi, additive, toolbox, pcb stores)
+
+Storeys, grid lines, survey points, schedules, clash sets, load cases and combinations were numbered by the length of their list, so two people in a shared project gave the same number to different things. `ids.free` counts inside the range of the copy; the range is read from the store's own `next`, which is always kept in it. Alone in a project the numbers are what they were. `mates` and `assembly` still start at 1 when both people make the first record at the same moment.
+
+`SHEETS["made"]` lists the views and sheets of the automatic set. Making the set again removes those and leaves the sheets of the site and sheets made by hand. Projects saved before this have no such list; there the building sheets go, as before, and sheets that hold a drawing of the site stay. A new sheet takes the first free number from A-101.
+
+## Hostile files, and the draw order in DWG · v0.81.0 (app/interchange/errors.py, files.py, draworder.py, dxf_read.py, dxf_write.py, app/doc/container.py, blockdefs.py, app/services/kernel.py, app/site/tin.py, exchange.py, gis.py, app/review/bcf.py, app/bim/federation.py)
+
+**A reader that trips refuses the file.** `in_plain_words` (all import formats) and `reads_a_file` (site data) turn an error of Python's own into one sentence and write the cause to the log. The engine's own refusals pass with their text. `container.load` does the same for .fcad.
+
+**Bombs.** Blocks inside blocks: the box of a block is kept per depth while a drawing is read, because ten blocks that each hold ten of the next took 10^10 steps. BCF: sizes are checked before anything is unpacked, and names with a drive letter or a backslash are refused, since on Windows they led out of the folder. IFC zip: 2 GB unpacked at most. While a worker reads a file its memory is watched on Linux and it is stopped at 60 % of the computer's memory; a changed count in a 3DM file made its library ask for 3.5 GB.
+
+**Surfaces.** Points beyond 10^12 mm or not finite are left out, and points on one line get a sentence instead of the triangulation's error.
+
+**Draw order.** DWG is drawn by ascending handle unless a SORTENTSTABLE under the block's extension dictionary gives other handles to sort by. `draworder.stamp` writes one for every space whose objects are not in the order of their handles, from version 2004 on; some programs refuse the class in a 2000 file, so there the save report says that the order is not kept. `ordered` reads the table in DXF and DWG, so drawings from other programs also open in their own order. A table that came with a file is brought up to date on every save. Checked with an independent reader: the pairs of handles are the ones written.
+
+## What agents may write, and no program from a drawing · v0.81.0 (app/automation/views/local.py, bim.py, app/automation/mcp.py, app/routers/perform.py, site.py, concept.py, systems.py, review.py, app/perform/energy_tools.py, app/cmd/commands/direct.py)
+
+**Files for agents.** `AGENT_DENIED` refuses every route whose name holds export, import, open or save, which also shut the tools that are meant to write. `AGENT_FILES` lists the routes that are open again. A route may be on that list only if it checks the final path itself with `barred.path_refusal`, which follows links and `..`. The path is checked once more before the call. Several routes checked the name as typed and added the extension afterwards, so `name` passed and `name.xml`, a link that leads out of the folder, was written; they now check the finished name.
+
+**EnergyPlus.** Its path was kept in the drawing and started with `--version` whenever the Perform summary was read. A drawing from somebody else, or a teammate in a shared one, could therefore start any program on this computer. The path now lives in `energyplus.json` in the data folder, only the window can set it, and what a drawing says is ignored.
+
+`site_operations()` builds the list of site operations from the engine's own tables. `formcad_status` asks all three workers, not only the mesher.
+
+## The team server under attack, plain refusals, a clean exit · v0.81.0 (app/team/livehost.py, ops.py, vaulthost.py, server.py, app/vault/store.py, commit.py, app/core/refusals.py, formcad_engine.py)
+
+**Viewers take no place.** Every copy of a shared drawing had one of 1,000 places, which sets its range of handles and ids. A viewer never makes anything, so all viewers now share the place above the last one and nothing is stored for them. Before, one viewer could ask for all places and nobody could open the drawing again. A viewer who joins again as an editor gets a real place through the welcome message, which could always change it. Viewers also stop at 48 of the 64 connections and 400 of the 500 names.
+
+**Depth.** `ops.too_deep` refuses values nested more than 100 deep. A value of depth 900 was accepted, written to the log and then could fail when the log was read on a shorter or longer stack, which would have locked the drawing for good.
+
+**Sums.** The sum of the whole drawing is kept per revision; a viewer asking for it in a loop held the drawing's lock. A connection that does not read is closed when 64 MB wait for it, not only after 4,000 messages.
+
+**Vault.** Lists of chunks and containers pushed by an editor are checked for form and total size while they are put together; a listing that names one chunk many times would have filled the memory.
+
+**Refusals.** `core/refusals.py` turns the engine's own errors that a route did not catch into 400 or 409 with their text. Python's own errors stay server errors, so faults are still seen.
+
+**Macros in the installed app.** Since 0.69.0 the engine moves the pipe it is started with away from number 0 at start (`engine_start.own_stdin`). The installed app starts a macro through the engine program itself, and the macro host still read number 0, so it heard nothing and no Python macro ran there; from the source tree the host is started by Python and worked. The host now takes the pipe from `sys.stdin` and shuts every copy of it before the macro's own code runs.
+
+**Exit.** Command line runs ended with a segmentation fault about once in 80 times on a busy machine, after the work was done: threads of native libraries were still running while Python took itself down. `leave` runs the exit handlers and ends the process at once.
+
+## Trying a change out, rough strokes, commands that leave nothing behind · v0.76.0 (app/part/preview.py, rebuild.py, direct.py, app/routers/direct.py, app/concept/strokes.py, app/cmd/context.py, runner.py, commands/direct.py, isolate.py)
+
+`preview.trial` runs any direct change in a transaction that is rolled back and sends only the bodies that differ. It rebuilds more than once, which showed a fault in the older previews: `release` put a plain list in place of the one that protects the document's shapes, so the second rebuild freed shapes still in use ("No shape s28 in the worker"). The list is now emptied, not replaced, and the preview's own leftovers are collected and freed.
+
+`strokes.tidy` cuts a pen stroke at its corners, fits lines and arcs between them, turns lines onto the axes and onto each other when they are within seven degrees, and closes the ring when the ends are near. `sketch.fit` still answers for one shape.
+
+`CommandUndone` is a command error after which the runner rolls back. An ordinary `CommandError` keeps what was done up to it, which is right for a polyline and wrong for a cut that failed after its sketch was made.
+
+A cut whose depth ends within two millionths of a parallel face of the body ends on that face (`direct.level_with`). Without that, a depth off by a hair left a skin that closed the hole.
+
+`photomatch.solve` finds the camera of a site photo from two lines along x, two along y, the origin and one known length: the two vanishing points give the focal length (the photo is taken as not cropped, so its centre is the optical axis), their directions the turn, the length the distance. Photos are copied to the data folder by their hash; the document keeps the name of the file and not the picture, so another computer asks for the file again.
+
+`UNISOLATEOBJECTS` takes `handles` to show only those again.
+
+## Many bodies in one feature tree, push and pull, components · v0.76.0 (app/part/lanes.py, components.py, direct.py, regions.py, carry.py, features_direct.py, rebuild.py, tree.py, names.py, preview.py, hook.py, app/routers/direct.py, app/cmd/commands/direct.py, viewset.py, graphedit.py, startfiles.py, app/bodies/multibody.py, app/gumball/ops.py, app/concept/store.py, figures.py)
+
+**Lanes.** A part had one chain of features and one body. A feature record now may carry `lane`: the id of the feature that started its body, or nothing for the main body. The rebuild keeps the last result of every lane (`Rebuilder.tips`), so a change in one lane leaves the others alone, and hashes and the dirty mark are kept per lane. `t["lanes"]` holds the drawing's body for each place, `t["looks"]` the name, colour and material of a body that is not shown at the moment. A reference to a face or edge finds its lane by its key, so every existing feature works on any body without knowing about lanes. A sketch on a face belongs to the lane of that face; a sketch on a plane belongs to none.
+
+- `join_bodies` takes the tip of other lanes and uses them up; its references are of kind `body`. `combine_body` with drawing handles stays for bodies outside the tree.
+- `base_body` starts a lane from a stored shape or from a piece or copy another feature made. `lanes.adopt` calls it the first time someone works on a body that is not in the tree (an imported STEP solid, a box from a command). The body keeps its handle, its face numbers and its look. `blobs.feature_bases` keeps the stored shape in the file.
+- Erasing a body of a lane in the drawing removes the lane's features (`hook.follow`).
+
+**Push and pull** is `feat_thicken` on the face, which is an exact prism for a flat face and an exact ring for a cylinder, with the history the names need. No kernel change was needed. A second pull on the face the last feature made changes that feature; pulling the end of the last extrude changes its depth; pulling a rounded edge changes the fillet's radius. Sides that follow (`offsetface`) cannot be had from one kernel call: inwards the body is split at the new height and the pieces that do not hold the face are kept; outwards the new outline is computed from the planes beside the face and lofted, or a cone's angle is measured and carried on. Moving the faces of a hole or boss heals the body without them, takes the difference in both directions as solids, moves those, and puts them back. `compose` joins the histories of the steps so names survive.
+
+**Drawing on faces.** Shapes go into an ordinary sketch on the face or plane. `regions.find` runs the drawing's own planar graph over the shapes and the outline of the face, so a line across a face gives two areas. Pulling an area makes a sketch of its outline when the drawn sketch holds more than that one area; lines that bound nothing else afterwards are removed.
+
+**Components** live in the header `COMPONENTS` (ids from `id_base`): definitions name lanes and placed children, placements are rigid 3 by 4 matrices. The bodies in the drawing are copies the kernel moves. Copies carry the same face numbers as the original, so a face picked on any copy resolves to the one feature tree, and points are turned back by the copy's matrix. `keep_handles` matches old and new places by lane and position, so grouping does not change what is selected. Make unique copies the features and sketches with new ids (`swap_ids`). The main body becomes a lane when it joins a component (`demote`).
+
+`doc.inside` is the group being edited; it is not saved and not shared.
+
+**Menu commands.** `graphedit.py` and `startfiles.py` hold commands the menus named and nobody had written. `SAVEASVERSION` is the version for DXF and DWG files saved without choosing one.
+## Envelope from the real layers, heat between rooms, ready objects · v0.79.0 (app/perform/envelope.py, thermal.py, energy.py, gbxml.py, app/routers/perform.py, app/building/kit.py, objects.py, export.py)
+
+**Surfaces.** An edge of a room is cut where its neighbour changes, along and in height; floors and ceilings are cut by the rooms above and below. A shared surface is written for both rooms with the same area and points at its partner, so heat flows through it. Leftovers narrower than 300 mm are the thickness of walls and are dropped. A wall is matched on its own storey, so a window no longer counts for the room above as well.
+
+**Constructions** come from a project choice per kind of surface, else the layers of the element or its type, else the old assumed ones. Constructions with equal layers are one.
+
+**Systems.** Ideal air needs no sizing. The others are written as HVACTemplate objects, which EnergyPlus expands with `-x` and sizes on the extreme weeks of the weather file. EnergyPlus was not on this machine: the input was checked by reading, not by a run. `envelope.balance` is a steady heat balance of our own; what rooms pass to each other adds up to zero.
+
+**Ready objects** are Python functions that return rings with a base and a height, faster than a graph and with the same sizes in the panel. A library object may also be an STL or OBJ file. `export.write` falls back to IfcFurniture for appliances and heaters with a worker that does not know those classes.
+
+## Linked models in place, copy and monitor, COBie, and schedules over links · v0.79.0 (app/bim/links.py, app/routers/biml.py, bim.py, coord.py, authoring.py, app/building/cobie.py, designer.py, data.py)
+
+**Placing.** The project keeps one survey (`h["survey"]` in the BIM header: easting, northing and height in metres of the project origin, and the turn from project north to true north, anticlockwise). A link has a mode: its own origin, by shared coordinates (computed from its map conversion each time, so a new survey moves it), or a place given by hand. The matrix is applied to the mesh when it is sent, and is part of the mesh key. Clash checks and making a link editable need the exact file, so the worker opens a moved copy (`moved`), kept until the file, its edits or the matrix change.
+
+**Copy and monitor.** What was copied is kept per model and GlobalId as it was then. The report compares three things: the link now, the link then, and ours, so "they moved it" and "we moved it" are told apart. Accept changes ours; ignore only takes the new state as known.
+
+**Schedules.** `linked` adds rows of linked files, read in batches of 200 and kept until the file changes. They have ids `model:GlobalId` and cannot be typed in. A schedule on a sheet has no document in its arguments; the sheet routes put it in `designer.DOC`.
+
+**COBie.** `cobie.py` has the columns of COBie 2.4. A zone or system has one row per room or component. A door lists the rooms on both its sides.
+
+## Connected ducts and pipes, routing, and wiring · v0.79.0 (app/systems/network.py, losses.py, bodies.py, route.py, store.py, app/electrical/, app/routers/systems.py, electrical.py)
+
+**Networks are derived, not stored.** Ends within 12 mm join, an end on another run makes a tee, an end inside equipment connects it. Flows start at terminals and are solved by Newton steps on node pressures (friction plus fittings), so trees and loops use one path; in a tree the answer is the sum whatever the losses are. Return, exhaust and drainage run towards the source.
+
+**Fittings** get their id from the runs they join, so a loss coefficient typed for one stays with it. Pipes use the 3-K method, ducts the textbook table for bends and tees, size changes Borda-Carnot and 0.5(1 - A2/A1). They have their own bodies: bends are turned, not mitred, when there is room.
+
+**Waste** adds discharge units, not litres: Q = K sqrt(sum of units), never less than the largest fixture, against Manning (n 0.011) at the chosen filling. `fall` keeps the plan and lifts everything from the outlet up.
+
+**Routes.** A* over a grid whose lines include both ends, on obstacles that are the real bodies cut in slices and grown by half the size plus the clearance, so sloping and round things block only where they are. Walls that carry nothing cost extra instead of blocking. The result is checked again as an exact body.
+
+**Wiring.** Voltage drop is summed along the chain of devices with the load that is left. Without a current table the app sizes on voltage drop and short circuit only and says that current was not checked; it holds no table of its own.
+
+## Element types, clean joins, any roof, and shapes that are built once · v0.79.0 (app/building/types.py, kinds.py, walls.py, skeleton.py, shapes.py, solids.py, placing.py, zones.py, hlr.py, geometry.py, model.py, rooms.py, drawings.py, export.py, service.py, app/routers/buildingtypes.py, building.py)
+
+**Types.** An element stores the values of its type as well as its id, so everything that reads `thickness` or `width` works as before and old files need nothing. Changing a type renews its elements in one step; if one of them cannot take the value the whole change is refused. A value changed on one element is kept in `own` and stops following; every other value still follows. Connections have a `type` field of their own meaning, so only `M.TYPED` kinds look types up.
+
+**Joins.** `walls.network` gives each wall its outline and one outline per layer. Walls that meet with their ends share a mitre; with three or more ends each wall gets its sector up to the common node. At a T each layer runs on until it meets a layer of equal or higher rank (structure, substrate, insulation, membrane, finish), and lower layers it passes are cut. Where walls cross, rank, then priority, then thickness decide. The outlines are a partition: their areas add up to the area of the union, so volumes no longer count a corner twice. Results are cached per wall by its own data and that of its neighbours.
+
+**Roofs.** `skeleton.py` moves the edges inward by events (edge and split), each at its own speed, so edges may have their own slopes; speed 0 is a gable. The faces must add up to the outline or the older way of convex parts is used. Compared with the closed formulas for square, rectangle and gable, and run on 400 random outlines without a failure.
+
+**Shapes.** `solids.Shapes` builds an element once and keeps it under a key made of everything its shape depends on (its fields, its join, what it hosts, what it stands on). An edit rebuilds only what changed. The key is `marshal` version 2, which is the same for equal data; headers are copied with pickle, about ten times faster than `deepcopy`.
+
+**Rooms.** A room is a hole in the union of the wall outlines, closed over gaps up to 4 mm, so areas are net to the real wall faces. Rooms made from walls keep a point inside (`follow`); `M.save` looks at the storeys whose walls changed and gives those rooms their new outline. A room whose walls no longer close keeps its last outline and is marked `loose`.
+
+**Hidden lines.** `hlr.py` tests edges against the triangles of the same element and of every element whose depth range overlaps; elements wholly in front hide by their outline, which is much cheaper.
+
+A hatch of concrete at 1:50 was 234,000 strokes and took five of the six seconds of a plan; its scale is now 0.3.
+
+## Notes on views that follow the model · v0.79.0 (app/building/annotate.py, sheets.py, drawings.py, app/routers/sheetnotes.py, app/automation/views/bim.py)
+
+A note never stores where it was clicked but what it was clicked on: two wall faces (their crossing), a face and a distance from the nearer end, a door jamb, a corner of an outline, a roof ridge, a grid crossing, a storey. `annotate.spot` finds that place again each time the view is drawn. If the element is gone the last known place is drawn in red on `A-ANNO-LOST` instead of dropping the note.
+
+A placement on a sheet keeps the point of the view that sits at its corner (`o`). Before, a view was pushed along the paper when a note made it larger. Callouts are ordinary views with `parent` and `crop`; a template's fields win over the view's own when it is drawn, so changing the template needs no rewrite of views.
+
+Drawn views are cached by the building's signature and the settings that matter, so moving a note does not draw the building again.
+
+DWG publishing uses the built-in writer; it was opened again with 295 entities on the sheet that was tried.
+## Civil and site · v0.80.0 (app/site/, app/routers/civil.py, app/routers/site.py, app/building/sheets.py, app/automation/views/bim.py, bim/bim_site.py)
+
+- Storage. Meshes in the `SITE` header were nested lists, and every read and every save copies the header, so a surface of 200,000 points cost 2.5 s for each click. `pack.py` keeps points (0.01 mm steps) and faces as one compressed string each; strings copy for free, and the decoded arrays are cached under the string itself. Header schema 2; schema 1 is upgraded on reading.
+- Corridors. `corridor.py` replaces both older sweeps (`align.corridor`, `roads.corridor`): all stations at once, one column for each part so a missing daylight no longer drops the slope of the whole road, sections at every profile point, curve end and target end. A 5 km road over 200,000 points takes 1.4 s; it took about 18 s. Targets are lines projected on the alignment, so an offset, another road or a drawn line are the same thing.
+- Junctions. The level of the mouth is a smooth blend, by distance, of the main road's crossfall plane carried outwards and the side road's own section. The kerb returns are strips along the arc with the parts of the main road's edge turning into those of the side road. Roads in a junction are rebuilt from `roads` in the header with openings and gaps, so moving an alignment remakes everything.
+- Grading. Each stretch of the feature line gives a plane; every plane is cut where a neighbour lies above it (fill) or below it (cut), which is the trimmed offset. Outlines never cross themselves. Volumes of an L of 60 by 60 m with 1:3 slopes agree with the integral of the offset areas to 0.01 %. `side` left and right of an open line were swapped; now left is left.
+- Finished ground. `merge.paste` cuts the outline out of the old triangles and keeps the rest, instead of a new triangulation of everything.
+- Rain. The fill level is a minimum spanning tree from the rim, so flow leaves hollows by their lowest lip. A storm loses water by curve number, constant rate, Horton or coefficient; hollows fill first and pass on what is left.
+- Drainage formulas: rational method with travel time, HEC-22 gutter and inlet equations, TR-55 and Kirpich times, level pool routing. Pressure networks use the global gradient method with sparse matrices. Checked against the two-loop network of Alperovits and Shamir (heads within 0.05 m of the published ones), HEC-22 example 4-9a and a published level pool example.
+- Projections: Krüger series to n^6 and the ellipsoidal cone; all 191 grids of the table agree with an independent library within 2 mm, and with the worked examples of IOGP Guidance Note 7-2 to the centimetre.
+- LAZ needs `lazrs` (MIT; its Rust crates are MIT, Apache-2.0 or Unlicense). E57 is read here from its published layout. Without `lazrs` a LAZ file is refused with a message. Page checksums of E57 are not checked.
+- Point clouds keep all points on disk in an octree of thinned levels (`clouds.build`); the window asks for the boxes it needs.
+- Sheets. Site views are four more view types of the building sheets; `sheets.header` carries a function that reads the site, never saved. Making the building sheet set again still starts from an empty set and so drops site sheets.
+- New operations go through one route, `site/do/{op}`; the agent tool `site_edit` offers the same names.
+- Finished ground that follows. A road drawn at ground level lies partly under the ground and cannot be seen, so `finish: true` keeps one finished ground (`live` on the surface names the ground under it) and `junction.follow` makes it again, under the same id, after every change to a road, a junction or that ground.
+- A side road drawn by hand never ends exactly on the main road. `junction._reach` moves its end onto the centreline when it is within 12 m, and when a later change to the main road leaves it behind by up to a third of its length.
+- Survey points are one packed string in the header as well: 200,000 of them as records cost 1 s for each read and 2 s for each edit.
+- Survey drawings (DXF, DWG) are read by the interchange reader, which repairs files without class markers. A level further from the middle than ten times the spread of the middle half (at least 10 m) stays a point but is left out of the first surface; two of the four sample surveys hold such a level on purpose.
+- `grading.balance` searches with 10,000 cells and ends with 160,000: 1.8 s where it took 8.8 s.
+- Coordinates above 10 km from zero in an imported file set the project's place on the map and are taken off, so the project stays near zero.
+
+## Lists that name what opens · v0.73.0 (app/interchange/whatis.py, app/routers/system.py, app/automation/mcp.py)
+
+`foreign.EXT` is the one list; the file browser's kinds are taken from it. `whatis` drops the formats that open now, and a Parasolid, SAB or SketchUp file with a wrong ending is told which ending to use. The agent tools for opening and exporting name the new types.
+
+## DWG opens and saves about four times faster · v0.73.0 (app/interchange/dwgread.py, dwgplain.py, steady.py, dwgcodec/)
+
+A DWG still passes through a DXF text on its way in and out, because many styles and objects only get their full form when that text is read. The plain entities (line, circle, arc, point, light polyline, ellipse, solid, trace, 3D face, without extended data, reactors, dictionary or group) come out of the round trip with the same records, so `dwgplain` takes them out before the text is written and puts them back in their old order after it is read. `held` carries them; without it the functions work as before, and an outside converter always gets the whole DXF.
+
+Other costs removed: the bit reader takes whole runs of bits instead of one at a time; the collector of unreachable objects rests while one drawing is read or written (`steady`), as it walked all new objects again and again; entities that share layer, colour, linetype and the rest share one encoded head; the compressor keeps one earlier place for each four bytes and takes longer steps where nothing repeats, for files about 5 % larger.
+
+Checked: over 52 drawings in two versions the records written are the same with and without `held`, apart from ezdxf's time stamps. 56 DWG files read before and after give the same drawings, apart from a default value (70, 0) now kept on 3D faces.
+
+## Revit files · v0.73.0 (app/interchange/revit/)
+
+Worked out from the nine sample files. A Revit file is a compound file. Streams longer than 64896 bytes carry 353 check bytes after every 64896; without those every deflated block passes its own checksum. `Formats/Latest` describes every class of that version: name, parent, fields and their types. So `schema.py` reads the classes from the file and `decode.py` reads any element with them, and nothing about a class is fixed in code.
+
+- An object that a pointer owns is not stored in place. It follows the object being read, in the order of the pointers. A field that only refers to an object is a plain number.
+- Every element has a stored 3D picture: faces on exact surfaces with shared edges, placements of symbols, and filters by view. `picture.py` evaluates the filters for an uncut 3D view with fine detail and turns the faces into triangles. Edge points are worked out once and used by both faces, so neighbours fit.
+- Elements of a family's own document, prototypes, design options, demolished elements, masses, construction parts, rooms and light source shapes stay out; what is left out of the model is counted in the report.
+- Above 3000 bodies, elements of one category, level and material are joined.
+- Not read: views, sheets, notes, dimensions, rooms, wall layers, links, and the rules between elements. Trees drawn by a render plug-in have no shape in the file.
+
+Checked: over 99 % of all element records decode to their last byte. The two sides of over 50 000 shared edges agree to 1e-4 ft for every surface kind except 20 edges. Placed elements were compared with the box that the file stores with each; that found a transposed turn, now fixed. Some joined walls stand up to 0.33 ft past their stored box; the reason is not known.
+
+## SketchUp files · v0.73.0 (app/interchange/sketchup/)
+
+Two forms, both worked out from the sample files. Up to 2020 (and later when saved so) the file is one stream of numbered objects: a class is named where it first appears, every object and class takes the next number, and later mentions are that number. Reading starts at the first material or layer; the numbers before it are found from the first class number that comes back. From 2021 on the file is a zip whose `model.dat` is a tree of tagged records.
+
+- A new object kind in the stream cannot be skipped, because its length is not written. The reader then keeps what it has read of the model's own list and says so. Dimensions and section planes are such kinds: no sample holds one.
+- Faces become triangle meshes, one per placed component, material and layer. Above 1000 placed components they are joined at a higher level of the tree. Hidden faces, groups and layers stay out or off.
+- Triangles come from the installed manifold library, checked by area, with the older ear cutter behind it.
+- Pictures on materials are not carried; the average colour that the file stores is used.
+
+Checked: 12 of 12 samples open (versions 6 to 21), compared by eye with the preview picture in each file. Sizes are round millimetres where the model was drawn so (1001 x 1200 x 551), and the Hearst Tower stands 182.6 m high.
+
+## DWG entities that are not decoded survive a save · v0.73.0 (app/interchange/dwgkept.py, dwgdoc.py, dxf_read.py, dxf_write.py, dwgcodec/fromdoc.py, app/display/kept_d.py)
+
+Procedural surfaces and the objects of add-on programs were dropped, or turned into loose polylines from their stored picture. Their undecoded bits now travel in the drawing as one unknown entity and go back into a DWG of the same version, with the class row, and with the class number of an add-on object rewritten to its new row. The stored picture is drawn from the bits. Another version, or DXF, cannot take the bits: the report says so.
+
+- An old-style 2D polyline remembers its form (`extra.old_style`) and is written as POLYLINE again. The frame points of a curve-fitted polyline are no longer read as corners.
+- A multileader is written as a multileader into DWG 2000 and 2004 too. A DXF of those versions still gets plain leaders and text, because `dwg_year` is set only on the way to a DWG.
+
+Checked with a reader that shares no code with FormCAD: entity counts of the four sample drawings equal the originals, apart from the sheet viewport that FormCAD writes for every layout.
+
+## Blocks, groups, texts, cages and pages of 3DM files · v0.73.0 (app/interchange/threedmfile.py, threedmextra.py)
+
+The kernel's 3DM library skips block placements, texts, dots, subdivision objects and page windows, and the kernel folder is closed for this release. `threedmfile.py` reads those from the archive's own chunks and joins them to the worker's objects by object id.
+
+- Placed blocks are expanded: FormCAD's block table draws plan objects, not solids, so every placement becomes real objects in a group with the block's name. Objects that belong only to a block definition (mode 3) no longer appear in the model a second time.
+- A solid under unequal scales is reported and left out; curves, points and meshes take any matrix.
+- The subdivision cage keeps points, faces and creases. A soft crease with two end values takes their mean.
+- Only plan windows of a page become viewports; side and 3D windows are counted in the report. Named views become the 3D view list's entries.
+- A line without length used to stop the whole import; it is now counted and left out.
+
+Checked: 22 of 22 samples open; the placed blocks' boxes equal the boxes that the file stores with each placement.
+
+## Solids of other programs come in as STEP text · v0.73.0 (app/interchange/foreign.py, brep/, acisin.py)
+
+The kernel worker cannot change in this release, so every foreign solid takes one road: the reader of a format builds a small neutral B-rep (`brep/model.py`: bodies, shells, faces, loops, edges, a curve or surface as a kind with its numbers, millimetres), `brep/stepout.py` writes it as AP214 text, and the worker's `xde_read` reads it through `stepio.read_into`. Names, colours, layers, units and assembly placement travel in the STEP text, so nothing had to be told twice. `brep/bring.py` joins the two reports and warns about any body the kernel's own check rejects.
+
+- `foreign.READERS` is the one list of extensions; the document service, the command line's path guard, the agent tools and the formats route read it. It imports nothing heavy at module level because the document service loads it at start.
+- Splines are clamped by knot insertion before they are written: ACIS leaves out the last end knot and XT may use knots outside the valid range.
+- A closed edge without vertices gets one vertex. A cylinder bounded by two rings and no seam is written that way; the kernel's own healing adds the seam.
+- SAT and SAB: `acis.normalize` already turns every procedural surface and curve into a spline, so the reader handles planes, cones, spheres, tori, splines, lines, ellipses and spline curves only. A shell with a missing face becomes a surface body instead of a false solid. Lumps are sorted by size so the outer shell comes first. Names and colours come from the attribute records that point at a body, or from faces that all share one colour.
+
+Checked on the one SAT sample against its STEP twin (five bodies, same names, boxes, face counts) and on the ACIS solids inside the DWG samples against the volume of FormCAD's own tessellation.
+
+## Grasshopper definitions become graphs · v0.73.0 (app/interchange/ghdef/, files.py merge_into)
+
+The .gh form is the .ghx form's tree of named chunks and typed items in deflated binary; the XML names the type numbers, so `archive.py` reads both into one tree. `equals.py` pairs a component with a FormCAD node only when both give the same result. Cull Pattern keeps where FormCAD's node removes, so it becomes a Dispatch; Shift List and Shift Paths count the other way and stay placeholders. A component that uses a port without a counterpart (a wire on it, or stored data that differs from the neutral value) stays a placeholder too, so no wire is ever lost: the 29 samples keep every one.
+
+- Move, Rotate, Scale, Mirror, End Points and Box 2Pt become a few nodes each. Components with any number of inputs become a row of nodes. Sums of points and vectors use the vector nodes, found by following the wires back to a typed port.
+- Expressions are taken over only when they are plain arithmetic over at most four names. Trigonometry is refused: the other program works in radians, FormCAD's calculator in degrees.
+- Script components keep their text in `settings.text`. Nothing in a file is ever run.
+- Component numbers are kept for the ones seen in samples, for objects whose name was changed.
+- `merge_into` now copies shape blobs once instead of once for every body, and carries graphs over.
+
+## Parasolid export · v0.73.0 (app/interchange/xt/write.py, export.py, brep/stepin.py)
+
+The worker writes each body as STEP, `stepin.py` reads that back into the neutral model, and `write.py` writes schema 12006 text, which the reference tells other programs to use. Seams are taken out: the format closes a cylinder without one, and a loop that runs an edge both ways is split there. Edges carry exact curves only; when one strays more than 1e-8 m from its faces the report says by how much, because the other program may want to heal it. Checked by reading the files back with the same volume, area and face count, and against the node layout of the reference's worked example. No other program has opened one.
+
+## Parasolid files and SolidWorks files · v0.73.0 (app/interchange/xt/, solidworks/, brep/evalgeo.py, shapetext.py, assemble.py, compound.py, safexml.py)
+
+Parasolid follows the published XT format reference, in the copy its publisher prints as Annex E of the JT v10 reference, and the text layout of the 2008 edition. `xt/schema.py` is the node table of base schema 13006; files of version 14 and later carry the changes to it before the first node of each type, and `xt/parse.py` applies them. What the reference gets wrong or leaves open, settled with sample data:
+
+- A cone widens along its axis (`P + vA`), not against it as the formula in the reference says. Every dowel pin came out turned inside until this was changed.
+- The list node in the base schema has another field order than the reference prints. The order used is the one in the reference's own worked example. Schema 12006 has 13 owner flags and no field names in an attribute definition, which only that example shows.
+- In text, a line that was cut short lost the space at its end; the reader puts it back, or "0" at the end of one line and "12" on the next read as 012.
+
+Curves where surfaces meet are stored as a few points with the promise that the surfaces define the rest. `evalgeo.trace` follows both surfaces until a cubic through the points stays within 2e-8 m; the surfaces have a nearest-point rule each, also for rolling-ball rounds and the surface that cuts a support along a round. A round itself is written as a spline patch: exact arcs across, a cubic along the spine.
+
+SolidWorks was worked out from the 43 sample files alone. Older files are OLE compound files with zlib blocks behind a 16 byte mark, newer ones are zip-like records with a key and names whose half bytes are swapped (`solidworks/box.py` has the layout). `Contents/Config-N-Partition` is a Parasolid partition followed by deltas, which only serve undo in the other program and are ignored. `COMPINSTANCETREE` is XML with every component's file, configuration and matrix. `VBLists` in a drawing holds the visible edges of each view in model space, after the image of the model's Z axis on the sheet and the view's scale; circles and arcs keep their centre. Where a view sits on the sheet was not found, so views are laid out side by side at full size. Feature names are listed in the report; features are not rebuilt, because their parameters are not readable without guessing.
+
+- `Assembly.tree`, written again in v0.82.0 without sight of the earlier one, from the XML in the seven sample assemblies: the `id` numbers are unique in the whole document; `swConfiguration` has the configuration number in `swID` and its model in `swModelRef`; a model names its file in `swFileRef` and holds its components as `swReference`. The start is the model of the configuration `choose` picks. When that link is missing it is the first model with components that no component refers to (a fallback of our own; no sample needs it). Model numbers of an outer file are dropped from the trail on entering another file, because every file counts from 1 again.
+- Part files of an assembly are looked for only in the folder of the assembly and below it. The absolute paths stored in the file are never opened.
+- Opening gives an assembly with embedded components that share stored shapes; importing gives placed bodies.
+- `brep/shapetext.py`: the kernel's STEP reader tests every edge of a face against every other one. A gear with 3,700 edges on each end took more than five minutes and hit the time limit. Bodies of flat faces with a loop of more than 500 edges are written in the kernel's own published shape text instead, which skips that test: 49 seconds, nearly all of it the kernel's validity check.
+- XML with declared entities is refused; packed parts have a size limit; the readers have node, depth and time limits.
+## Auto-constrain in one solve · v0.74.0 (app/param/infer.py, ops.py)
+
+AUTOCONSTRAIN added its relations one at a time, with a full solve for each and for every relation it then refused, and stopped at 200 objects. The geometry already meets these relations, so they now go in together: one analysis finds the rows that follow from earlier ones, and those relations are taken out again. A relation that depended on one taken out is tried once more, which gives the same choice as before. On five random drawings the set of relations was the same as one by one: 40 objects took 0.7 s instead of 9.7 s. When a set cannot be solved it is halved, down to one by one. Pairs that can touch come from their boxes. The limit is 1,000 objects; inferring while drawing still looks at 200.
+
+## Clipboard, draw order and other drafting commands the menus named · v0.74.0 (app/cmd/commands/clipboard.py, draworder.py, isolate.py, overkill.py, texttools.py, shortcuts.py)
+
+The menus, the canvas menu and Ctrl+C, X and V called engine commands that did not exist, so they did nothing. These are the drafting ones.
+
+- The clipboard is one small drawing held by the engine process: the objects in their own coordinates, a base point, and only the layers, styles, linetypes and blocks they name. It is not the clipboard of the operating system, and it is empty after a restart. People and agents share it.
+- When the target drawing already has a block of that name, its own definition is used and the command says so; anonymous blocks get a fresh name instead.
+- Links between copied objects (a hatch and its boundary, a dimension and its object) are kept when both were copied and dropped otherwise. Solid bodies, meshes and drawing views are not pasted into another drawing, because their data belongs to the model.
+- Paste keeps the numbers and warns when the units differ. Paste as Block scales by the units, because a reference can carry a scale.
+- Draw order is the order of the space's list, which the display, the plot and the files already follow.
+- Isolation uses the set of hidden handles that belongs to the session: it is not saved and not a step of Undo.
+- Delete Duplicate Objects groups lines by direction and distance before comparing, so 20,000 lines take about 3 s; it was checked against a separate count of the covered lengths.
+- Justify Text measures the drawn text before and after and moves it back by the difference, so nothing shifts on the sheet.
+
+## Sheet sets · v0.74.0 (app/sheetset/, app/cmd/commands/sheetsets.py, app/routers/sheetsets.py, app/doc/fields.py, app/output/pdfwrite.py, plot.py)
+
+A set is a small JSON file (`.fcset`) with groups, sheets in order, and fields. A sheet names a drawing file and a layout; paths are relative to the set. The drawings hold nothing about the set, so putting a sheet in one changes no drawing: a drawing finds its set by looking for `.fcset` files that list it in its own folder and two above, then among the sets used lately. The answer is kept for two seconds.
+
+- Every change reads the file again under a lock, applies one action and writes it whole with its revision one higher. The panel, the SHEETSET command and agents use the same actions.
+- `%{sheet:...}` needs to know which layout it is drawn in, and a text inside a block does not. The space being built is therefore a context variable, set where a space's display list and a plot are built. A document that ever showed such a field carries the set's revision in the display signature, so a change of the set rebuilds it; other documents pay nothing.
+- A sheet list is an ordinary table whose link names the set. It is filled again in every open drawing when the set changes, as one undo step, and in memory for a closed drawing while the set is published.
+- Publishing loads each drawing once, adds index pages made of ordinary texts, and turns `#sheet=` links into page destinations. The outline follows the groups and the page labels are the sheet numbers.
+- The package keeps relative places. A reference that would not be found there (an absolute path, or one outside the set's folder) is copied beside the drawing that uses it, because every reference reader looks there second. No drawing is rewritten.
+
+Found on the way: glyphs used only by the second and later drawings of one PDF were missing from its embedded font, since each drawing brought its own font object; closed drawings were published without their outside drawings; `%{count:...}` always gave 0.
+
+## Drawing standards · v0.74.0 (app/standards/, app/cmd/commands/standards.py, app/automation/cli.py)
+
+The standard is a `.fcstandard` file or any drawing. Problems have ids made of table, name and kind, so a fix or an ignore names a problem and not a place in a list. On, frozen and locked are not compared: they are working states. An unknown name is replaced by, in this order: the file's own `map`, the same name written differently, the only record with the same values, a close spelling, and last the table's plain record. Folding one style into another renames it onto the target with the target's record set aside, so every place `rename` knows is followed. A batch fixes only closed formCAD drawings and keeps their backup.
+
+## Words and shapes inside linetypes · v0.74.0 (app/text/linepattern.py, app/display/linesymbols.py, resolve.py, insert.py, state.py, app/output/sheet.py, app/doc/tables.py, dxf_read.py, dxf_write.py, dwgdoc.py)
+
+A pattern keeps its text and shapes as elements of length zero, placed at the end of the element before them, which is where the linetype file and both CAD formats attach them. `linepattern` reads and writes the bracket form of a linetype file, the DXF tags and the DWG record; the DWG writer already took them from the DXF tags. Where two symbols follow each other a dash of -1e-9 carries the second and is dropped again on reading.
+
+The engine places the symbols, not the interface: dashes start at the start of a line in both, so the two agree, and plots get the same prims. A symbol that is drawn never takes the line's dashes (`solid`). More than 2,000 repeats on one object draw no symbols. Upright text (`U=`) turns about its own middle; DXF and DWG have no field for it, so it survives only in formCAD's own files and records. Shapes come from the shape file beside the drawing through the DXF library's reader; five common ones are drawn here when the file is missing.
+
+Found on the way: a plotted dash pattern that begins and ends with a line started in the wrong place, because the joined piece moved the phase and nothing took it back (`canon_dash`).
+
+## Lines out of a PDF page · v0.74.0 (app/output/pdfvector.py, app/cmd/commands/pdfimport.py, app/cmd/runner.py, app/routers/display.py)
+
+`pdfvector.read` walks a page's objects through PDFium's own functions, forms inside forms too, and gives every path and text in the page as it is shown (rotation and crop box applied, points from the lower left corner). Both the snaps and the import use it, so what is snapped to is what is imported.
+
+- Curves are recognised, because PDF knows no circles. One cubic is an arc when its quarter points lie on the circle through its ends and middle; a run of short chords of one length that keep turning the same way is an arc when all its points fit one circle. Tolerances are a few thousandths of a point, since most writers round there. Anything else stays a spline.
+- Clip paths are used as their bounding box: lines are cut at it, curves that cross it stay whole.
+- A layer comes from the marked content's optional content name. Without one, layers are PDF_Geometry, PDF_Fills and PDF_Text. The commonest colour and line width of a layer become the layer's own, so most objects are ByLayer.
+- Text pieces on one base line and close together are joined, since many writers place each glyph alone. The height comes from the font that will draw the text and the width factor from the length in the PDF.
+- Snapping: the page's lines are not entities. The runner puts stand-ins with the underlay's handle among the objects near the point, for typed and for deferred snaps (perpendicular, tangent); a deferred one keeps its curve. The interface asks once for the lines of a page and searches them itself. `PDFOSNAP` 0 turns it off.
+
+## TIFF, BMP and interlaced PNG · v0.74.0 (app/output/rasterfiles.py, app/doc/underlays.py, app/output/pdfwrite.py)
+
+Written from the TIFF 6.0 and BMP descriptions. Packed bits, the predictor, tiles, planes, orientation, palettes and the sixteen-bit forms are decoded here. Fax (groups 3 and 4), JPEG strips and long LZW strips are handed to PDFium inside a one-image PDF in memory: PDF uses the same codes, and an A0 scan at 400 dpi takes seconds instead of minutes. `through_pdfium` returns the raw samples, so an LZW strip travels as a grey picture of its bytes. The old bit order of LZW, floating point samples and the rarer codecs are refused by name.
+
+A black and white scan goes into a plotted PDF as it is, one bit a pixel, still fax-coded when the file has one strip. Pictures over 16 million pixels are averaged down for the screen (4,096 a side) and for picture plots. Every form was compared with the pictures an independent TIFF library reads: no difference.
+
+## Sketches of thousands of objects · v0.74.0 (app/solve/batch.py, numeric.py, model.py, app/param/explain.py, ops.py)
+
+Nearly all the time went into calling one Python function per constraint and per variable, and into turning the whole list of values into an array for each constraint added.
+
+- `batch.py` writes the common constraints a second time, over arrays: everything linear becomes one sparse matrix, the rest is grouped by kind and evaluated together. Derivatives come from a complex step, so they are exact. `constraints.py` stays the reference; a constraint without a template (splines, ellipses, blocks, arc middles) still runs its own function. 1,106 random constraints gave the same values and derivatives both ways. A new constraint kind needs no template to work.
+- Only the independent groups whose equations do not hold are solved.
+- How free each object is came from a dense basis of all motions. Now the basis is multiplied by a few random columns while it is built: the rank of an object's rows does not change, and the memory stays small.
+- A refusal finds the equations that depend on each other from the elimination, checks that this small set alone cannot be met and names it. When a length only shows up in the second order (a level line that could tilt), the set grows by the neighbours first and is then thinned out. The old search, which left out one constraint at a time, is kept for sketches of up to 48 equations and for sets it cannot find.
+
+Fully constrained grid of 3,000 lines with 8,999 constraints: state 3.5 s to 0.6 s, one dimension changed 4.3 s to 0.4 s, a dragged corner 8.9 s to 0.3 s, a refused dimension 18.5 s to 0.7 s.
+## Several people in one drawing · v0.75.0 (app/team/patch.py, ops.py, shared.py, coedit.py, live.py, livehost.py, past.py, wire.py, server.py, host.py, app/routers/live.py, app/automation/views/team.py, app/doc/document.py, undo.py, model.py, editstate.py, tables.py, dynblock.py, app/param/store.py, app/part/store.py, tree.py, the header stores of site, concept, systems, sheets, building, bim and review)
+
+**One order, one function.** The host keeps each shared document as a `Drawing` and a log. `ops.apply` is the only code that changes a shared document from operations, on the host and on every computer, so the same log gives the same document. Every rule that looks at more than one object (an object on a layer that is gone, a layer still in use, a space that is not empty, a reorder of handles that no longer exist) is decided inside `apply`, never by the sender.
+
+**From a commit to operations.** `Document._commit` calls `live.stage` before a change is final and `live.committed` after it. `ops.build` compares the transaction's record with the drawing and writes a short list: add, change of fields, delete, replace, table record, table order, space, header value. Header values and records are compared inside (`patch.diff`), so a site or a building sends one element, not the whole header. Lists of names or ids are sent as insertions after a neighbour, long lists as the part that changed. The same function run the other way gives the inverse. A change that cannot be shared, a viewer's change and a change to something held are refused here, before anything happened, through the usual `CommandFailed`.
+
+**Rebase.** Local changes apply at once and wait in `pending`. When someone else's change arrives first, the waiting ones are taken off with their inverses, theirs is applied, and ours are applied again with new inverses. A command that is still open is lifted off and put back the same way; its objects keep their identity because commands hold references to them. Work done without a connection is the same list, only longer, and is saved with the file (`TEAM.queue`).
+
+**What is not shared.** `shared.PERSONAL` holds each person's current settings (current layer, text height, fillet radius and so on); viewports, block editor scratch spaces, the content of external references, the active BIM area and the local paths of linked files stay local too. Counters named `next` are never sent.
+
+**Numbers that cannot meet.** Each copy gets a seat: a range of handles, face ids and feature or record numbers (`shared.seat`, `Drawing.id_base`). Two people adding objects or features at the same moment never pick the same number. Where a name can still clash (two blocks named alike), the host refuses the later one, the change is taken back, and a copy of the drawing with it goes under Recover.
+
+**Undo.** A step holds its operations instead of its old values. Undo applies the inverse as a new change of its own, after asking `conflict`: if someone else changed the same field, object or element since, the step is left out with their name. What a part derives (feature states, face names, the body) never blocks an undo; when others changed the part meanwhile, the inputs go back and the part is rebuilt.
+
+**Parts.** The person who edits sends the features and the finished body, by its content name. When two people's part edits crossed, the one whose edit came second rebuilds once and sends the result (`settle`); `mend_order` first puts features after what they use, because two allowed reorders can add up to one that is not.
+
+**Host.** Every message is checked for size, form, role and hold before it is applied; an object that is not valid geometry is refused and the drawing put back. The log is flushed to disk before anyone is told. A checkpoint is written every 2000 changes and for each named version. Tokens travel only in headers; access logs are off. A member's name is protected by a key made at joining, so an author in the history is the person who joined under that name. The two tokens (editor, viewer) are kept in the system's password store, so a host that restarts does not lock everyone out.
+
+**The older protocol** (`/join`, `/push`, `/events`) only shared the building and the review. It is gone; a project file of that kind is turned into a shared document the first time it is hosted, and an older FormCAD is told to update.
+
+A file remembers where it was shared only for the path it was saved to (`team/places.json`). A copy of the file, or one checked out of the vault, opens as a plain drawing; otherwise two copies would send under one name.
+
+Checked with random edits, undos, redos, dropped lines and offline spells by three programs on one drawing and one part, comparing a hash of the whole state with the host and with a fourth copy that only watched. The numbers are in the phase report.
+
+## The vault meets a team server · v0.75.0 (app/vault/remote.py, app/team/vaulthost.py)
+
+The host keeps an ordinary vault. A push asks which stored pieces are missing, sends those one by one, then sends versions, trees and branches in one request that either happens or does not. An interrupted transfer goes on where it stopped, because pieces that arrived are not asked for again; large members are already cut into pieces. The host checks each piece against its name, each list of parts against its name, and the file of every new branch head against its checksum. A branch moves only forward. If both sides moved, pull puts their work on `name~abcdef`, which the vault's own merge takes. A lock on the server stops everyone else's push. Comments are not sent: their numbers are local.
+
+## The browser keeps its work · v0.75.0 (app/web/limits.py, bim_inproc.py, bridge.py, compat.py)
+
+`Bridge.autosave` calls the same autosaver the desktop runs on a thread; the worker calls it two seconds after the last change and at most twelve seconds after the first. Lock files of earlier visits are removed at start, since one tab at a time owns the storage. `limits.apply` gives every desktop-only service one message without touching the services. IFC runs in the page: `bim_inproc` loads the BIM worker's own code beside the LGPL parts of IfcOpenShell only (parser, schemas, mappings, the OpenCascade geometry kernel). That kernel gives empty shapes when the page's own OpenCascade was loaded before it, and installing the page's wheel with micropip already loads it, so the worker unpacks the reader first and `bim_inproc.warm` meshes one box before micropip runs; importing alone is not enough. After that both give correct results. The Manifold kernel is not used: it crashes the page beside the page's own Manifold. When the warm-up fails, IFC work is refused with one sentence instead of giving empty models. Cost: 13 MB in the build and about 2 seconds per start. The CGAL kernels and the BCF and IDS packages are not in the browser build, and work that needs them says so.
+## Connections checked type by type, shop data in NC1, and bars for more hosts · v0.78.0 (app/building/joints.py, strength.py, detailing.py, nc1.py, fabrication.py, steelstairs.py, rebarhosts.py, rebar.py, steel.py, drawings.py, sheets.py, model.py, app/structure/frame.py, app/routers/steel.py)
+
+- `joints.py` holds the resistance formulas of EN 1993-1-8 and EN 1993-1-1 as plain functions with no model in them, so they can be compared with published examples. `strength.py` picks what applies to each connection type and names what it leaves out (`LEFT_OUT`, shown in the panel). A connection without forces is not checked. Where a shorter or longer yield pattern is possible the safe one is used.
+- Partial factors come from the project (`project.connection_factors`), which holds the values and not only the name, so a project gives the same answer on a computer without that set. Sets a user types are kept in `connection-factors.json` in the data folder. No national set ships, because the values would have to be copied from documents we may not redistribute.
+- Bent plates: one plate with a fold line. The flat length puts the neutral line at k times half the thickness, with k = 0.65 + 0.5 log(r/t) and 1 from r = 5 t, as DIN 6935 does. Holes are kept in the flat plate, and the folded shape is worked out from it.
+- NC1: `TO` holds the shortest and longest length difference, `UE` the camber at mid length on face v, `KA` the fold as a line, an angle and a radius, `PU` or `KO` the marking outline by the shop's choice. The weight field of plates is now kg per metre as the header asks; it used to hold the weight of the piece. Solid rounds are RU, and flat bars are B with their width as the height.
+- Stairs, ladders and handrails in steel are ordinary members with `fab.assembly`. The frame solver, joint finder and rule engine skip them, the arrangement drawing names them once, and removing the mark removes them all.
+- Part drawings group equal plates (also turned by 180 degrees) and equal members without holes, so a stair does not fill a set with the same post.
+- The bending schedule used to add laps on its own to bars longer than 12 m. Those bars were not in the model, so the list and the drawing disagreed. Every maker of bars now splits them, the list adds only what is drawn, and a bar that is still longer than the stock length is flagged.
+- Couplers are found where two bars of one size meet end to end in one line; nothing is stored for them. They are counted in the list and not drawn as bodies.
+- The corbel is a strut and tie with the lever arm held to 0.8 d, and links from the splitting force of the strut. Its concrete is a body of its own that hosts the bars (`fab.free` keeps the cover check, which knows only plain shapes, away from it).
+
+Checked against published worked examples: shear of a M20 8.8 bolt 94.1 (94) kN, block tearing 483.3 (483), end plate net section 1420 (1420), base plate thickness 45.1 (45) mm, moment assembly 416.1 (416) kNm, column web in compression 840 (841), column flange row 381 (398, safe side), corbel tie 335.9 (335.9) kN with 772 mm2 and links 415 mm2 (both equal).
+
+## Sheets read as drawings, not only as pictures · v0.78.0 (app/review/vectors.py, linetext.py, sheettext.py, registration.py, symbols.py, revisions.py, pictures.py, appearance.py, pages.py, plansets.py, store.py, takeoff.py, report.py, app/routers/review.py)
+
+`vectors.of` gives every path of a PDF page (through PDFium, with form objects, page rotation and crop box) or of a DXF or DWG set in sheet millimetres from the top left. Text drawn as lines, symbol search and the revision comparison all work on it. A page with fewer than 40 segments counts as a scan.
+
+- DXF and DWG sets could not be shown at all: the page renderer passed the plot window as two points and the plot code wants four numbers. They are drawn at a round ratio that keeps the longest side at 1200 mm or less, and the sheet's scale is that ratio with the drawing's own unit. An inch drawing used to measure 25.4 times too short.
+- `linetext` groups strokes into signs, signs into rows, guesses a baseline and a height, and compares each sign with letter shapes by the mean distance both ways. The shapes are FormCAD's stroke letters, and for filled text the outline fonts installed on the computer. FormCAD writes outline text as triangles, so shared edges are dropped to get the outline back. O and 0, and l, I and 1, are the same shape in the stroke letters; the rest of the word decides, and a search treats them as equal. A row above 0.045 mean error is called likely, above 0.095 it is not returned. Horizontal and upright rows are read, other angles are not. Pictures are not read; the index says scan.
+- `registration.align` finds turn and scale from the log-polar spectrum, plus common print ratios, finds the shift by correlation, and settles each candidate by trimmed nearest-point fits on the linework at 110 dpi. The outer 4.5 percent of the sheet is ignored, because a plan often moves inside a frame that stays. Scale and turn snap to a round value when the overlap does not suffer. Two picked points on each sheet replace all of it.
+- `symbols.find` picks the rarest path in the box as an anchor, tries each path like it on the other pages, and scores by how much of the symbol lies on ink. Extra closed linework inside the found box or different live text makes a find unsure. Without vectors it matches pictures at 100 dpi and settles each find at 250 dpi. The old 100 dpi matchers are gone.
+- `revisions.sheet` keeps a measurement when nothing under it changed. When its line is gone, the edge slides to the new parallel line that explains the most removed lines, so a wall of two lines moves as one. A new sheet whose title says 1:100 but which is printed at half size is measured at 1:200. Carrying over marks the earlier sheet as superseded: its items stay visible and leave the total.
+- PNG pixels with filters are decoded by PDFium from a one-image PDF, because the pure Python row filter needs half a minute for a camera photo. Interlaced files go through it pass by pass. Photos keep the turn their camera wrote.
+- Every markup in the annotated PDF has its own appearance, so readers that do not draw annotations by themselves show it, and pages that are rotated or cropped place them where they were drawn.
+- `edit_item` took prices the user had not sent from the price list and could overwrite an item's labour; it now keeps the item's own.
+
+Checked: 40 rows of stroke text of 1.8 to 4 mm read with 99.6 percent of the characters right, 99.5 percent for outlines of an installed font, 95 percent for outlines of a font that is not installed. A plan moved by 12 and 7 mm, halved, turned by 1.3 degrees, and enlarged with a turn, lined up within 0.1 mm; on a loaded machine that took 4 to 10 seconds.
+
+## A new tab takes the window over · v0.70.0 (app/core/window_key.py, app/routers/window.py, frontend io/window-key.ts)
+
+In browser mode the first page got the window key and nothing ever let it go, so closing the tab locked the user out until the engine restarted. Letting any page claim once the old one is gone would have handed the window to an outside agent: it holds the session token, can send any Origin header, and only has to wait. So a claim after the first needs two things.
+
+- Proof of descent. Each claim answers with a handover secret, which the page keeps in its origin's `localStorage`. A new tab of the same browser reads it; a program that talks HTTP never sees it (`GET /api/window/key` does not mention it). Someone who can read the browser's profile on disk could already read the window key itself, kept in `sessionStorage` since 0.35.0, so nothing weaker was added. Another browser or a private window has no secret and stays refused.
+- The old page is gone. `WindowKeyGuard` counts the websockets opened with the window key and notes the last request made with it. While one is open the answer is 409 with `wait` 0; after the last closes, `GRACE` (3 seconds) must pass, so a reload or a dropped connection keeps its window.
+
+A takeover makes a new `KEY` and a new secret, so the old page's key stops working and a secret serves once. An outside claim, with or without a guess, is still refused and still sets `secondClaim`. The desktop shell is untouched: there the route answers 404.
+
+The refused tab asks again every 1.5 seconds while it is visible and reloads when it gets the key. Checked in Chromium: a second tab refused while the first was open, working 6.6 seconds after it closed on a loaded machine; a program with the session token refused at every point; a new tab after all were closed works; another browser profile refused.
+
+## What a DWG round trip lost · v0.70.0 (app/interchange/dwgdoc.py, dwgread.py, dwg.py, acis.py, dwgcodec/fromdoc.py, dxf_read.py, dxf_write.py, app/automation/views/bim.py)
+
+Found by decoding every object of each sample DWG and of its re-saved copy with the record codec and comparing them field by field, not only by counting. No independent DWG reader was available: the DWG tools' release answers 404, and nothing else was installed.
+
+- SPLINE by fit points in 2013 and later: scenario is 1 there, not 2, with method 1 and "use the knot parameter" 8 (the two real files hold 1 and 9). The closed bit is read back.
+- Dimension pictures: the DXF snapshot of a dimension blanked its block and dropped the picture even when the picture came from the source file. It is dropped now only when FormCAD drew it for the export.
+- An object whose handle was already taken (low handles) got none of the extra values: lineweight, linetype scale, xdata, reactors. `moved` pairs it with its record.
+- Read now: thickness, linetype generation, attribute flags, viewport status, frozen layers and clip, gradient fills, associative hatch links, leader path and style, hatches ByLayer (the DXF library defaults a new hatch to colour 7).
+- Hatch pattern lines were written with the angle converted to degrees twice, the offset not turned into the drawing, the scale applied twice and no metric factor, so any other program drew them wrong; the reader ignored the file's lines. `pattern_drawn` keeps them as FormCAD's own families when they are not FormCAD's pattern of that name.
+- Hatch boundaries of edges were compared by a type name that no longer exists, so line and arc edges were dropped. `edge_run` walks them in order. A clockwise arc is stored with complementary angles in DXF; DWG is written the same way and read by whichever way makes the edges meet.
+- MULTILEADER: a leader line lists its points without the connection point, so lines of one point were dropped. The connection point is the last point in FormCAD.
+- Proxy pictures of unknown objects were kept as the text of a Python bytes value, so a MESH with one was lost on save; old projects are mended on write.
+- ACIS binary with its transform spelled as one text (tag 0x12) converts to text and back.
+
+A failed read says why before it mentions a converter. The converter switch is described as an extra, since reading and writing are built in.
+
+## Files other programs write a little wrong · v0.70.0 (app/interchange/dxftext.py, stepedges.py, whatis.py, dxf_read.py, stepio.py, files.py, app/core/plaintext.py, app/doc/container.py, service.py, app/main.py)
+
+DXF text: `dxftext.load` reads the bytes before the DXF reader does. An all-ASCII file goes on as before. Otherwise the bytes choose between UTF-8 and the declared code page: valid UTF-8 wins over a one-byte code page (it is nearly never valid by chance), and over a two-byte one only when that page fails or four or more characters lie past U+07FF; a file of R2007 or later that is not UTF-8 falls back to its declared page; a byte neither knows is read as Windows Latin. `\U+` surrogate pairs become one character, `\M+nXXXX` is decoded, Vietnamese is composed (NFC). The note names a file whose text is not what it declares. `with_markers` puts back missing class names (`AcDbPolyline` and its like) and is tried only after a structure error that names one.
+
+Half a surrogate pair is legal in JSON and in a Python string but cannot be sent as UTF-8, so one in any object made GET /snapshot fail for the whole document. It is stopped at the doors instead of at the answer: `PlainText` cleans JSON request bodies (it looks for the escape first, so ordinary requests cost one search), the container cleans a stored document, `clean_drawing` cleans repaired or binary DXF files and the model and mesh imports.
+
+STEP: the kernel drops an EDGE_CURVE whose curve is a COMPOSITE_CURVE; its faces are then unbounded (box of 1e100) and the size check blamed the unit. `stepedges.readable` splits such edges in a temporary copy into one edge for each piece, with new vertices at the joints, in every loop that uses them, so neighbouring faces still share edges. Composites of lines, arcs, ellipses, polylines and clamped B-splines, nested and reversed, are taken apart; others stay and the refusal now says the faces have no boundary. A real unit error keeps its own message.
+
+`whatis.refusal` names an unsupported file from its extension or first bytes and says what to do; when SAT or Parasolid files are read, drop their rows. 3MF, GLB, glTF and PLY were readable by Import but refused by Open: `FOREIGN_EXT` now lists them.
+
+## Selections and erasing that grow with the drawing · v0.70.0 (app/cmd/runner.py, commands/modify.py, modify_trim.py, modify_transform.py, groups.py, tables.py, hatch.py, dim_quick.py)
+
+A selection stays an ordered list, because commands act in pick order, but membership is asked of a set or a dict built once. `lines-100k.fcad`: select all 88 s to 0.1 s, erase 186 s to about 5 s, both undone and oopsed into the same draw order. `_erase` removes the handles from the space in one pass; one copy of the order before the erase is shared by all the rows OOPS keeps, instead of up to 128 neighbours a row. OOPS walks the same 64 neighbours to each side as before, over a linked chain, so inserting costs the same however long the space is. `_erase` calls the drawing's recorder directly (`_rec_space`, `_rec_entity`); if the drawing gains a bulk erase, use that. Other lookups that grew with the drawing: the stretch areas and handle filter, the rows kept for trim and extend, group members, data link handles, the hatch's picked objects and the quick dimension's point merge (a grid of cells four tolerances wide). Lookups over layer names, faces or loops stay lists: they grow with those, not with the drawing.
+## Cuts rebuilt together, and a part cache that follows undo · v0.71.0 (app/part/batch.py, rebuild.py, names.py, preview.py)
+
+Rebuilding a part of 40 holes made 40 calls, each slower than the one before. `batch.gather` looks ahead from the first cut that must be built and collects the extruded cuts that follow, with their sketches, as long as each lies on a fixed plane (XY, XZ, YZ), has no draft, thin wall, inner loop or face reference, and its bounding box is clear of every other tool. Cuts with the same depth and direction go to the worker as one `feat_extrude` with many regions; the segment roles carry the feature's id (`F5;h123`), so each new face gets the name it would have had alone. Nothing in the kernel changed.
+
+The result is used only when it is provably what the single cuts give: every face and edge of the body before is carried to exactly one in the result, no edge of the body changed its length or its middle, each tool shows all its side faces once, and the vertices and edges grew by exactly 2 and 3 for each profile segment. Anything else raises `Unfit`, a shorter run is tried, and in the end the cuts are made one by one as before; after a run that does not fit, the next few cuts are not tried together (`pause`).
+
+The bodies between two cuts of a run are not made. Their entries hold a `Later`, which makes the body when something asks for it (a rollback, a preview, an edit in the middle, a pattern of one of the cuts). `Entry.wid`, `faces`, `edges`, `summary` and `adjacency` read through it; use `Entry.owned()` to list worker shapes without making any, and `Entry.share()` to pass a body on.
+
+`ensure_built` now compares the hash each feature was saved with to the hash of its cached body. Undo put the old feature back but the cache kept the newer body, so a face picked after undoing a depth change was measured on the wrong body. That rebuild runs with `settle`: it fills the cache and leaves the document's body, side bodies and build times as they are.
+
+Checked by building the same random parts with and without batching (60 parts, 115 runs, 363 cuts): the same names, states, messages and volumes after every edit, suppression, rollback view and undo.
+
+## Entity copies, undo and draw order that scale · v0.71.0 (app/doc/fastcopy.py, spaces.py, entities.py, model.py, undo.py, document.py, geom.py, container.py, editstate.py, tables.py, layerops.py, app/doc/kinds/hatchlink.py, constrainthook.py, app/routers/docs.py, app/views/hook.py, app/cam/hook.py, app/cmd/grips.py, app/display/constraint_marks.py)
+
+`copy.deepcopy` of every field was most of the time of move, undo, open and save. `fastcopy.clone` copies the plain values a drawing holds (numbers, text, lists, dictionaries, tuples) and hands anything else to `deepcopy`. `Entity.clone` copies the field dictionary at once and then only the fields that can hold a list or a dictionary (`soft_names`: every field not declared `int`, `float`, `str` or `bool`). `as_row()` gives the same dictionary as `to_dict()` without copying the values; it is for reading at once (a file, a snapshot, a hook), never for keeping or changing.
+
+An undo record now holds the entity itself, not a dictionary. The rule that keeps history safe: the object in the record belongs to the record alone. Recording clones the live entity before it is changed; undo swaps the two objects, so the live one moves into the record and nothing is copied. `Tx.before` still looks like a dictionary of dictionaries to the commit hooks (`Before` turns an entity into a row when it is read), `trait()` reads one field without making the row, and `held()` gives the stored objects. `apply_key` still copies a dictionary it is given.
+
+When a command ends, `changes()` cuts each record of an object that still exists to the fields that changed (`Delta`, compared by `identical`, which counts a value as unchanged only when every number in it is the same object, so 1 and 1.0 or 0.0 and -0.0 are different). Undo then swaps those fields in the live object. Steps that are joined into one (UNDO BEgin and End, a routine, a live graph edit) must go through `Before.absorb`, never `setdefault`: two deltas of one object have to be merged field by field. A change made outside a transaction to a field the step does not hold is no longer taken back by undoing that step.
+
+Rotate, scale, mirror and align already work on a copy of each object, so `Drawing.replace` puts that copy in the drawing and hands the old object to the record: no second and third copy. Whoever calls it must not touch either object afterwards.
+
+Removing a table record and undoing it used to put the record at the end of its table. A step now notes the order of the table's keys the first time a record is removed (key `("o", table)`), and undo, redo and rollback put it back last.
+
+`Drawing.spaces` is a `Spaces`: erasing an object notes its handle, and the list is filtered once, the next time anyone reads it. The list keeps its identity. Code that holds a list across an erase must read it from `spaces` again to see the change.
+
+Python's garbage collector walked the whole drawing again and again while a large edit made new objects. `no_collect()` holds it off for commit, undo, open, save and snapshot; when much was made, what is alive is then set aside with `gc.freeze()`, and given back after 200 such steps or when a document closes, so cycles are still collected. The first threshold is 100,000 instead of 2,000.
+
+The snapshot is written to JSON inside the document's lock by `pydantic_core.to_json`, which the engine already ships with; files are still written by `json.dumps`, which refuses what cannot be read back. A file is read by `pydantic_core.from_json`, and by `json.loads` when that refuses it, so the messages are the same.
+
+Lists that were searched once per object are sets now: group members, the next free group and layer name (`Table.first_free`, forgotten whenever a record leaves the table), the layers of a selection, and the comparison of two drawings.
+
+Checked with random sequences of edits, undos and redos run on the old and the new engine: the same full state after every step. The old engine failed its own check only on the order of table records.
+
 ## The engine's first step · v0.69.0 (engine_start.py, formcad_engine.py, app/core/runtime.py)
 
 **The pipe from the window (2026-12-21).** `own_stdin()`, called by `prepare()`, moves stdin to a private descriptor and gives 0 the null device before anything loads. On Windows the C runtime locks descriptor 0 while a read waits; NumPy's OpenBLAS (its Fortran runtime looks at stdin as it loads), or a program that inherits the pipe, then waits for ever. This, not WMI, is what stopped FormWav 2.48.5: no report has shown the WMI hang described below, so that part is a precaution. GFORTRAN_STDIN_UNIT=-1 is set with `os.putenv`, so programs given a copy of `os.environ` do not get it. Checked on Linux with a shim that adds Windows' lock; not run on Windows.
@@ -57,6 +848,12 @@ Design: `design.run` dispatches on `mat_name` (steel `check`, `concrete.check`, 
 ## DWG before R13, R13 and R14 headers, lights, cameras and the rest of the objects · v0.65.0 (app/interchange/dwgpre13.py, app/interchange/dwgread.py, app/interchange/dwgdoc.py, app/interchange/dwg.py, app/interchange/dwgcodec/header.py, objects.py, ents_other.py, fromdoc.py, tables.py, app/interchange/dxf_read.py, dxf_write.py, app/doc/scene_objs.py, app/display/scene_objs_d.py, app/display/state.py, app/solid/scene.py, app/doc/entities.py)
 
 Before R13: `dwgpre13.py` reads release 2 to R12 from the public Kaitai descriptions (CC0-1.0) read as a specification, no code taken; findings beyond them fixed from 392 public drawings (pre-R10 elevation fields and 2D points, z dropped when the elevation bit is set, pre-R10 dimensions without clone point). Release 1 still goes to a converter. No unit is stored: engineering or architectural format means inches, else unitless, and the notes say so.
+
+Table entries of these drawings, written again in v0.82.0 (`Reader._record`): the earlier function was removed because it resembled another project's, and the new author did not see it. The layout comes from the six Kaitai descriptions (AC2.10, AC1002, AC1003, AC1004, AC1006, AC1009; CC0-1.0), read as documentation. One field list per table serves every version, because they differ only in this: R11 and R12 add a use counter after the name and a checksum at the end, 2.10 has no big font, R12 views go on with target, mode, lens, clipping and twist. Bytes no document explains are kept as `unknown_at_<position>`: 37 in blocks and layers, 187 in line types and 91 in views of AC1002 and AC1003, 41 in blocks of AC1009, and 58 bytes at 91 in views of AC1006, which is exactly the length of what R12 views add there, but the document does not say so and they are not used. `ENTRY_SIZES` holds the documented entry lengths; a file whose header gives another length gets a note. AC1.50, AC2.21, AC2.22 and AC1001 have no document and are read with the same lists. R10 stores UCS, viewport and application tables at the places R12 does, and they are read now; the reader looked there only from R11 on.
+
+Where the document and the DXF meaning disagree, DXF was followed: the block flag of AC1009 has external reference at 0x80 and 0x40 in the document, 4 and 32 in DXF (64 is "referenced" there); view names end at a full stop in the document, at a zero in every other table; the layer bit 4 (locked) has no name in the document; the three arrow block names of a dimension style take 16, 16 and 66 bytes in the document and 33 each in the header variables, so they are read but not used.
+
+Checked on made-up drawings of all six documented versions, packed from the documents by a script that does not use the reader's own lists: every value came back, in the DXF too, and the entry lengths agree. No real drawing from before R13 was at hand, so a mistake in a document would not show. Two faults found on the way: the active viewport stood behind the default one of a new drawing and never took effect, and a coordinate that is not a finite number opened and then broke the display (now its object counts as unreadable).
 
 R13 and R14: the whole header is decoded through the codec and `header.dxf_values` gives the DXF variables; units come from the unit format, then the template's MEASUREMENT, then unitless (`units_source` reaches the import notes). Extents and limits are also written onto the layouts because ezdxf copies those over the header on save. The DICTIONARY byte before the entries is R14 only (R13 files had 214 raw dictionaries). VIEW base and named UCS handles exist only with an associated UCS; UCSNAME and PUCSNAME are written as real handles.
 

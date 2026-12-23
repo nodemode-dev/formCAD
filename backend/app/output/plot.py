@@ -67,6 +67,9 @@ def source_doc(doc, path):
             drawing, _, _ = files.read_any(full)
     except Exception as err:
         raise R.PlotError('The drawing "%s" could not be read: %s' % (os.path.basename(full), err))
+    from app.doc import xref
+
+    xref.resolve_all(drawing, full)
     return Document(drawing, os.path.splitext(os.path.basename(full))[0], full, "drawing", drawing.metric)
 
 

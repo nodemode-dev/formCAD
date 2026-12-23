@@ -29,10 +29,10 @@ def bgbxml_exec(ctx, args):
     try:
         target = checked(raw, (".xml",), ".xml")
         h = M.header(ctx.d)
-        tm = thermal.model(h)
+        perf = ctx.d.header.get("PERFORM") or {}
+        tm = thermal.model(h, perf.get("constructions"))
     except (OutputRefused, thermal.PerformError) as err:
         raise CommandError(str(err))
-    perf = ctx.d.header.get("PERFORM") or {}
     text = gbxml.export(h, tm, (h.get("project") or {}).get("name") or "FormCAD building", float(perf.get("lat", 0.0)), float(perf.get("lon", 0.0)), str(perf.get("postcode", "")))
     with open(target + ".part", "w", encoding="utf-8") as fh:
         fh.write(text)

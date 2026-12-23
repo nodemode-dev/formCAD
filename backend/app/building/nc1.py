@@ -43,6 +43,67 @@ def _contour(face: str, pts: list, bevels: dict | None = None) -> list:
     return out
 
 
+MARKING = ("punch", "powder", "none")
+FAB = {"camber": 0.0, "tol_minus": 0.0, "tol_plus": 0.0, "mark": "punch"}
+
+
+def fab_defaults(h: dict) -> dict:
+    return {**FAB, **((h.get("project") or {}).get("fab") or {})}
+
+
+def fab_of(h: dict, e: dict | None) -> dict:
+    return {**fab_defaults(h), "camber": 0.0, **((e or {}).get("fab") or {})}
+
+
+def set_fab(h: dict, ids: list, raw: dict) -> dict:
+    from app.building import model as M
+
+    given = {}
+    if raw.get("camber") is not None:
+        given["camber"] = M.num(raw["camber"], "camber", -500.0, 500.0)
+    for k in ("tol_minus", "tol_plus"):
+        if raw.get(k) is not None:
+            given[k] = M.num(raw[k], "length tolerance", 0.0, 100.0)
+    if raw.get("mark") is not None:
+        if raw["mark"] not in MARKING:
+            raise Nc1Error("Marking is punch, powder or none.")
+        given["mark"] = raw["mark"]
+    if not given:
+        raise Nc1Error("Give a camber, a tolerance or a marking.")
+    if not ids:
+        given.pop("camber", None)
+        h.setdefault("project", {})["fab"] = {**fab_defaults(h), **given}
+        return {"project": h["project"]["fab"]}
+    done = []
+    for i in ids:
+        e = M.get(h, i)
+        if e["kind"] not in ("column", "beam", "connection"):
+            raise Nc1Error("%s is not a steel member or a connection." % i)
+        if given.get("camber") and e["kind"] != "beam":
+            raise Nc1Error("Camber goes on a beam.")
+        e["fab"] = {**(e.get("fab") or {}), **given}
+        done.append(i)
+    return {"members": done, "values": given}
+
+
+def _extras(f: dict, L: float) -> list:
+    out = []
+    if f["tol_minus"] or f["tol_plus"]:
+        out += ["TO", "  %9.2f %9.2f" % (-abs(f["tol_minus"]), abs(f["tol_plus"]))]
+    if f.get("camber"):
+        out += ["UE", "  v %10.2f %9.2f" % (L / 2.0, f["camber"])]
+    return out
+
+
+def _marked(f: dict, loops: list) -> list:
+    if f["mark"] == "none" or not loops:
+        return []
+    out = ["KO" if f["mark"] == "punch" else "PU"]
+    for face, pts in loops:
+        out += _contour(face, pts)
+    return out
+
+
 def _sign(face: str, x: float, y: float, text: str) -> str:
     return "  %s %10.2fu %9.2f %8.2f %8.2fr %s" % (face, x, y, 0.0, 10.0, text[:40])
 
@@ -109,12 +170,20 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
     code = {"i": "I", "circle": "RO", "channel": "U", "angle": "L", "tee": "T"}.get(p["kind"], "M")
     ip = DT._i(p)
     tw, tf = (ip["tw"], ip["tf"]) if p["kind"] == "i" else (p["tw"], p["tf"]) if p["kind"] in ("channel", "tee") else (p["t"], p["t"]) if p.get("t") else (0.0, 0.0)
+    hgt, wid = p["d"], p["w"]
+    if p["kind"] == "circle" and not p.get("t"):
+        code = "RU"
+    elif p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not e.get("cuts"):
+        code, hgt, wid = "B", max(p["d"], p["w"]), min(p["d"], p["w"])
+        tw = tf = wid
     r = S.catalogue().get(p.get("name", ""), {}).get("r", 0.0)
-    mass = round(S.area({**p, "r": r}) * 1e-6 * S.DENSITY, 3)
+    mass = round(S.area(S.full(p)) * 1e-6 * S.DENSITY, 3)
     cuts = e.get("cuts") or []
     ang = {c["end"]: c for c in cuts if c["type"] == "angle"}
     angles = (ang["start"]["web"] if "start" in ang else 0.0, ang["end"]["web"] if "end" in ang else 0.0, ang["start"]["flange_angle"] if "start" in ang else 0.0, ang["end"]["flange_angle"] if "end" in ang else 0.0)
-    lines = _header(order, e["id"], e["id"], e.get("grade") or "S355", p.get("name") or code, code, L, p["d"], p["w"], tf, tw, r, mass, angles)
+    lines = _header(order, e["id"], e["id"], e.get("grade") or "S355", p.get("name") or code, code, L, hgt, wid, tf, tw, r, mass, angles)
+    f = fab_of(h, e)
+    lines += _extras(f, L)
     shaped = [c for c in cuts if c["type"] in ("cope", "notch", "bevel")]
     if shaped and p["kind"] == "i":
         lines.append("AK")
@@ -139,23 +208,27 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
     marks = []
     for P in DT.all_parts(h).values():
         marks += P["marks"].get(e["id"], [])
-    if marks:
-        lines.append("KO")
-        for poly in marks:
-            loc = [member_local(h, e, q, trim0) for q in poly]
-            lines += _contour(loc[0][2], [(x, y) for x, y, _ in loc])
+    loops = []
+    for poly in marks:
+        loc = [member_local(h, e, q, trim0) for q in poly]
+        loops.append((loc[0][2], [(x, y) for x, y, _ in loc]))
+    lines += _marked(f, loops)
     lines += ["SI", _sign("v", min(100.0, L / 4.0), p["d"] / 2.0, e.get("mark") or e["id"])]
     lines.append("EN")
     return "\n".join(lines) + "\n"
 
 
-def plate(pl: dict, order: str = "FormCAD") -> str:
+def plate(pl: dict, order: str = "FormCAD", fab: dict | None = None) -> str:
     w, hh, t = pl["w"], pl["h"], pl["t"]
-    mass_m = w * hh * t * 1e-9 * S.DENSITY if not pl["outline"] else DT.plate_mass(pl)
+    mass_m = hh * t * 1e-6 * S.DENSITY
     lines = _header(order, pl["name"], pl["name"], pl["grade"], "PL%g" % t, "B", w, hh, t, t, t, 0.0, round(mass_m, 3))
+    lines += _extras({**FAB, **(fab or {}), "camber": 0.0}, w)
     if pl["outline"]:
         lines.append("AK")
         lines += _contour("v", [(x + w / 2.0, y + hh / 2.0) for x, y in pl["outline"]])
+    if pl.get("fold"):
+        b = pl["fold"]
+        lines += ["KA", "  %10.2f %9.2f %10.2f %9.2f %8.2f %8.2f" % (b["x"], 0.0, b["x"], hh, b["angle"], b["r"])]
     if pl["holes"]:
         lines.append("BO")
         for q in pl["holes"]:
@@ -170,10 +243,11 @@ def plate(pl: dict, order: str = "FormCAD") -> str:
     return "\n".join(lines) + "\n"
 
 
-def angle(an: dict, order: str = "FormCAD") -> str:
+def angle(an: dict, order: str = "FormCAD", fab: dict | None = None) -> str:
     prof = "L%gx%gx%g" % (an["la"], an["lb"], an["t"])
     area = (an["la"] + an["lb"] - an["t"]) * an["t"]
     lines = _header(order, an["name"], an["name"], an["grade"], prof, "L", an["L"], an["la"], an["lb"], an["t"], an["t"], 0.0, round(area * 1e-6 * S.DENSITY, 3))
+    lines += _extras({**FAB, **(fab or {}), "camber": 0.0}, an["L"])
     lines.append("BO")
     for z, y in an["holes_a"]:
         lines.append(_hole_line("v", z, y, an["d"], an["t"]))
@@ -196,10 +270,11 @@ def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
             P = DT.all_parts(h).get(e["id"])
             if P is None:
                 continue
+            f = fab_of(h, e)
             for pl in P["plates"]:
-                out.append((pl["name"], plate(pl, order)))
+                out.append((pl["name"], plate(pl, order, f)))
             for an in P["angles"]:
-                out.append((an["name"], angle(an, order)))
+                out.append((an["name"], angle(an, order, f)))
     return out
 
 
@@ -211,7 +286,7 @@ def _num(tok: str) -> tuple:
 
 
 def parse(text: str) -> dict:
-    out: dict = {"header": {}, "holes": [], "contours": [], "signs": [], "cuts": [], "other": {}, "blocks": []}
+    out: dict = {"header": {}, "holes": [], "contours": [], "signs": [], "cuts": [], "other": {}, "blocks": [], "tolerance": None, "camber": [], "bends": []}
     block = ""
     st: list = []
     cur = None
@@ -263,6 +338,16 @@ def parse(text: str) -> dict:
                 out["signs"].append({"face": t[0], "x": x, "y": y, "text": t[5] if len(t) > 5 else ""})
             elif block == "SC":
                 out["cuts"].append([float(v) for v in s.split()[:6]])
+            elif block == "TO":
+                pair = sorted(float(v) for v in s.split()[:2])
+                out["tolerance"] = [pair[0], pair[-1]]
+            elif block == "UE":
+                t = s.split()
+                face = t.pop(0) if t[0].isalpha() else "v"
+                out["camber"].append({"face": face, "x": _num(t[0])[0], "y": _num(t[1])[0]})
+            elif block == "KA":
+                v = [float(q) for q in s.split()]
+                out["bends"].append({"from": v[0:2], "to": v[2:4], "angle": v[4], "radius": v[5] if len(v) > 5 else 0.0})
             elif block not in ("EN", ""):
                 out["other"].setdefault(block, []).append(s)
         except (ValueError, IndexError):
@@ -367,6 +452,13 @@ def svg(parsed: dict, width: float = 600.0, strip: float = 60.0) -> str:
                 out.append('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" ry="%.2f" class="nc-hole"/>' % (cx - ln / 2.0 - rx, cy - ry, ln + 2 * rx, 2 * ry, rx, ry))
             else:
                 out.append('<ellipse cx="%.2f" cy="%.2f" rx="%.2f" ry="%.2f" class="nc-hole"/>' % (cx, cy, rx, ry))
+        for b in parsed["bends"] if f == "v" else []:
+            out.append('<line x1="%.2f" y1="%.2f" x2="%.2f" y2="%.2f" class="nc-in"/><text x="%.2f" y="%.2f" class="nc-sign">%g° R%g</text>' % (X(b["from"][0]), Y(f, b["from"][1]), X(b["to"][0]), Y(f, b["to"][1]), X(b["to"][0]) + 4.0, Y(f, b["to"][1]) + 16.0, round(b["angle"], 1), b["radius"]))
+        for b in parsed["camber"]:
+            if b["face"] == f and abs(b["y"]) > 1e-9:
+                mid = Y(f, Hf / 2.0)
+                rise = math.copysign(min(Hf * sv * 0.4, 14.0), b["y"])
+                out.append('<path d="M %.2f %.2f Q %.2f %.2f %.2f %.2f" class="nc-in"/><text x="%.2f" y="%.2f" class="nc-sign">%+g mm</text>' % (X(0), mid, X(b["x"]), mid - 2.0 * rise, X(L), mid, X(b["x"]) + 4.0, mid - rise - 3.0, b["y"]))
         for sg in parsed["signs"]:
             if sg["face"] == f:
                 out.append('<text x="%.2f" y="%.2f" class="nc-sign">%s</text>' % (X(sg["x"]), Y(f, sg["y"]), escape(sg["text"])))
@@ -381,7 +473,7 @@ def summary(parsed: dict) -> dict:
         by[c["block"]] = by.get(c["block"], 0) + 1
     return {"piece": hd.get("piece", ""), "profile": hd.get("profile", ""), "code": hd.get("code", ""), "length": hd.get("length", 0.0), "grade": hd.get("grade", ""),
             "holes": len(parsed["holes"]), "slots": sum(1 for x in parsed["holes"] if x.get("slot")), "contours": by, "signs": len(parsed["signs"]),
-            "saw": [hd.get(k, 0.0) for k in ("web_start", "web_end", "flange_start", "flange_end")], "blocks": sorted(set(parsed["blocks"]))}
+            "tolerance": parsed["tolerance"], "camber": parsed["camber"], "bends": parsed["bends"], "saw": [hd.get(k, 0.0) for k in ("web_start", "web_end", "flange_start", "flange_end")], "blocks": sorted(set(parsed["blocks"]))}
 
 
 def plate_dxf(pl: dict, path: str) -> str:
@@ -410,6 +502,11 @@ def plate_dxf(pl: dict, path: str) -> str:
             msp.add_circle((cx, cy), r, dxfattribs={"layer": "HOLES"})
     if pl.get("grout"):
         msp.add_circle((w / 2.0, hh / 2.0), pl["grout"] / 2.0, dxfattribs={"layer": "HOLES"})
+    if pl.get("fold"):
+        doc.layers.add("BEND")
+        x = pl["fold"]["x"]
+        msp.add_line((x, 0.0), (x, hh), dxfattribs={"layer": "BEND"})
+        msp.add_text("%g deg R%g" % (round(pl["fold"]["angle"], 1), pl["fold"]["r"]), height=min(6.0, hh / 12.0), dxfattribs={"layer": "BEND"}).set_placement((x + 2.0, hh / 2.0))
     msp.add_text("%s PL%g %s" % (pl["name"], pl["t"], pl["grade"]), height=min(10.0, hh / 8.0), dxfattribs={"layer": "MARK"}).set_placement((min(10.0, w / 10.0), min(10.0, hh / 10.0)))
     doc.saveas(path)
     return path

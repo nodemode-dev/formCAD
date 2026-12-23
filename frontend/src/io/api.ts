@@ -2,7 +2,7 @@ import type { DisplayItem, DisplayPayload } from '../canvas/types';
 
 export interface Health { ok: boolean; version: string }
 
-export interface KernelInfo { available: boolean; version: string | null; path: string | null; source: string | null }
+export interface KernelInfo { available: boolean; version: string | null; path: string | null; source: string | null; newer?: string }
 export interface Capabilities {
   version: string;
   platform: string;
@@ -33,6 +33,7 @@ export interface CommandLineState {
   transparent?: boolean;
   expect?: 'point' | 'distance' | 'angle' | 'selection' | 'entity' | 'keyword' | 'text' | 'number' | 'none';
   base?: [number, number] | null;
+  picked?: number[];
   preview?: boolean;
   accepts?: string[];
   snapOverride?: string | null;
@@ -73,7 +74,8 @@ export interface HatchFields {
   gradient: { name: string; color1: string | number; color2: string | number; tint: number; one: boolean; angle: number; centered: boolean } | null;
   loops: Array<{ outer: boolean }>;
 }
-export interface MTextProps { position?: number[]; height?: number; width?: number; attachment?: number | string; justify?: string; rotation?: number; style?: string; line_spacing?: number; exact?: boolean; columns?: unknown; [key: string]: unknown }
+export interface UnderlayLines { w: number; h: number; lines: number[][]; arcs: number[][]; splines: number[][] }
+export interface MTextProps{ position?: number[]; height?: number; width?: number; attachment?: number | string; justify?: string; rotation?: number; style?: string; line_spacing?: number; exact?: boolean; columns?: unknown; [key: string]: unknown }
 export interface MTextPending { pending: true; props: MTextProps }
 export interface MTextRecord { handle: number; contents: string; props: MTextProps; plain: string; layer: string }
 
@@ -94,7 +96,7 @@ export interface CalcRequest { expression?: string; variables?: Record<string, u
 export interface CalcResult { ok: boolean; kind?: string; value?: unknown; text?: string; error?: string; needsPick?: string; units?: Record<string, Record<string, number>> }
 
 export interface FileItem { name: string; path: string; size: number; modified: number | string; kind: string }
-export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string }
+export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string; newer?: string }
 export interface UndoResult { rev: number; label: string }
 
 export class ApiError extends Error {
@@ -173,7 +175,7 @@ export const api = {
   health: (): Promise<Health> => call('GET', '/api/health'),
   capabilities: (): Promise<Capabilities> => call('GET', '/api/capabilities'),
   commands: (): Promise<{ commands: CommandMeta[] }> => call('GET', '/api/commands'),
-  sysvars: (): Promise<{ vars: SysVar[] }> => call('GET', '/api/sysvars'),
+  sysvars: (doc?: string): Promise<{ vars: SysVar[] }> => call('GET', `/api/sysvars${doc ? `?doc=${enc(doc)}` : ''}`),
   setSysvar: (name: string, value: unknown, doc?: string): Promise<{ name: string; value: unknown }> => call('PUT', `/api/sysvars/${enc(name)}`, doc === undefined ? { value } : { doc, value }),
 
   docs: (): Promise<{ docs: DocSummary[]; active?: string | null }> => call('GET', '/api/docs'),
@@ -184,6 +186,7 @@ export const api = {
   undo: (id: string, steps?: number): Promise<UndoResult> => call('POST', `/api/docs/${enc(id)}/undo`, steps === undefined ? {} : { steps }),
   redo: (id: string, steps?: number): Promise<UndoResult> => call('POST', `/api/docs/${enc(id)}/redo`, steps === undefined ? {} : { steps }),
   snapshot: (id: string, since?: number): Promise<Snapshot> => call('GET', `/api/docs/${enc(id)}/snapshot${since === undefined ? '' : `?since=${since}`}`),
+  tables: (id: string): Promise<Snapshot> => call('GET', `/api/docs/${enc(id)}/snapshot?since=2147483647&header=false`),
 
   display: (id: string, since?: number, space?: string): Promise<DisplayPayload> => {
     const q = [since === undefined ? '' : `since=${since}`, space ? `space=${encodeURIComponent(space)}` : ''].filter(Boolean).join('&');
@@ -199,6 +202,8 @@ export const api = {
     return await res.blob();
   },
 
+  underlayLines: (id: string, handle: string | number): Promise<UnderlayLines> => call('GET', `/api/docs/${enc(id)}/underlays/${enc(String(handle))}/lines`),
+
   notices: async (): Promise<string> => {
     const headers: Record<string, string> = {};
     const tok = token();
@@ -213,12 +218,12 @@ export const api = {
   cancelCommand: (id: string): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/cancel`),
   sendCanvasInput: (id: string, body: CanvasInput): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/input`, body),
   preview: (id: string, point: [number, number], snap?: SnapPayload): Promise<{ items: DisplayItem[] }> => call('POST', `/api/docs/${enc(id)}/preview`, snap ? { point, snap } : { point }),
-  gripSets: (id: string, handles: Array<string | number>): Promise<{ sets: Array<{ h: string | number; grips: Array<{ id: string | number; p: [number, number]; kind?: string }> }> }> => call('GET', `/api/docs/${enc(id)}/grips?handles=${handles.join(',')}`),
+  gripSets: (id: string, handles: Array<string | number>): Promise<{ sets: Array<{ h: string | number; grips: Array<{ id: string | number; p: [number, number]; kind?: string }> }> }> => call('POST', `/api/docs/${enc(id)}/grips/read`, { handles }),
   getSelection: (id: string): Promise<{ handles: Array<string | number>; pickfirst: boolean; rev: number }> => call('GET', `/api/docs/${enc(id)}/selection`),
   putSelection: (id: string, handles: Array<string | number>, mode: 'set' | 'add' | 'remove' = 'set'): Promise<{ handles: Array<string | number>; pickfirst: boolean; rev: number }> => call('PUT', `/api/docs/${enc(id)}/selection`, { handles, mode }),
   grip: (id: string, body: GripRequest): Promise<{ items?: DisplayItem[]; rev?: number; label?: string; handles?: Array<string | number> }> => call('POST', `/api/docs/${enc(id)}/grip`, body),
 
-  properties: (id: string, handles?: Array<string | number>): Promise<PropertiesPayload> => call('GET', `/api/docs/${enc(id)}/properties${handles ? `?handles=${handles.join(',')}` : ''}`),
+  properties: (id: string, handles?: Array<string | number>): Promise<PropertiesPayload> => call('POST', `/api/docs/${enc(id)}/properties/read`, handles ? { handles } : {}),
   setProperties: (id: string, handles: Array<string | number>, changes: Record<string, unknown>, kind?: string): Promise<PropertiesResult> => call('PUT', `/api/docs/${enc(id)}/properties`, kind ? { handles, changes, kind } : { handles, changes }),
   find: (id: string, req: FindRequest): Promise<FindResult> => call('POST', `/api/docs/${enc(id)}/find`, req),
   qselectInfo: (id: string, scope: string, kind: string): Promise<QSelectInfo> => call('GET', `/api/docs/${enc(id)}/qselect?scope=${enc(scope)}&kind=${enc(kind)}`),

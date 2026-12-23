@@ -5,10 +5,10 @@ import numpy as np
 from app.building import model as M
 from app.building import steel as S
 
-TYPES = ("endplate", "baseplate", "fin", "moment", "clip", "cap", "splice", "gusset")
-LABELS = {"endplate": "End plate", "baseplate": "Base plate", "fin": "Fin plate", "moment": "Extended end plate", "clip": "Clip angles", "cap": "Cap plate", "splice": "Splice", "gusset": "Bracing gusset"}
+TYPES = ("endplate", "baseplate", "fin", "moment", "clip", "bent", "cap", "splice", "gusset")
+LABELS = {"bent": "Bent plate","endplate": "End plate", "baseplate": "Base plate", "fin": "Fin plate", "moment": "Extended end plate", "clip": "Clip angles", "cap": "Cap plate", "splice": "Splice", "gusset": "Bracing gusset"}
 SINGLE = ("baseplate", "cap")
-SEATED = ("endplate", "fin", "moment", "clip")
+SEATED = ("endplate", "fin", "moment", "clip", "bent")
 CUTS = ("cope", "notch", "angle", "bevel")
 Z = np.array([0.0, 0.0, 1.0])
 _CACHE: dict = {}
@@ -62,10 +62,10 @@ def norm(h: dict, raw: dict, e: dict) -> dict:
         raise M.BuildingError("A connection's end is start or end.")
     b = raw.get("bolts") or {}
     e["bolts"] = {"rows": int(M.num(b.get("rows", 2), "bolt rows", 1, 20)), "cols": int(M.num(b.get("cols", 2), "bolt columns", 1, 6)), "d": M.num(b.get("d", 20), "bolt diameter", 6, 64),
-                  "pitch": M.num(b.get("pitch", 70 if t in ("fin", "clip", "splice", "gusset") else 100), "bolt pitch", 20, 1000), "gauge": M.num(b.get("gauge", 70 if t in ("fin", "gusset") else 100), "bolt gauge", 20, 1000),
+                  "pitch": M.num(b.get("pitch", 70 if t in ("fin", "clip", "bent", "splice", "gusset") else 100), "bolt pitch", 20, 1000), "gauge": M.num(b.get("gauge", 70 if t in ("fin", "gusset") else 100), "bolt gauge", 20, 1000),
                   "grade": str(b.get("grade") or "8.8")[:8]}
     p = raw.get("plate") or {}
-    e["plate"] = {"t": M.num(p.get("t", 25 if t == "baseplate" else 10 if t in ("fin", "clip", "gusset", "splice") else 15), "plate thickness", 3, 200), "w": M.num(p.get("w", 0), "plate width", 0, 3000),
+    e["plate"] = {"t": M.num(p.get("t", 25 if t == "baseplate" else 10 if t in ("fin", "clip", "bent", "gusset", "splice") else 15), "plate thickness", 3, 200), "w": M.num(p.get("w", 0), "plate width", 0, 3000),
                   "h": M.num(p.get("h", 0), "plate height", 0, 3000), "grade": str(p.get("grade") or "S355")[:20]}
     e["weld"] = M.num(raw.get("weld", 6), "weld size", 0, 50)
     f = raw.get("forces") or {}
@@ -290,6 +290,9 @@ def _endplate(h: dict, cn: dict, P: dict, moment: bool) -> None:
             for sg in (-1.0, 1.0):
                 cc = np.array([ca[0], ca[1], zf]) + cside * sg * (cp["tw"] / 2.0 + ow / 2.0)
                 sp_ = _plate(P, cn, cc, cup, cside, Z, ln, ow, st, [], on=col["id"], name="%s-S%d" % (cn["id"], len(P["plates"]) + 1))
+                if sg > 0:
+                    edge = [_world(sp_, x, -ow / 2.0, z) for x, z in ((-ln / 2.0, -st / 2.0), (ln / 2.0, -st / 2.0), (ln / 2.0, st / 2.0), (-ln / 2.0, st / 2.0), (-ln / 2.0, -st / 2.0))]
+                    _mark(P, col["id"], edge)
                 _weld(P, cn, [_world(sp_, -ln / 2.0, -ow / 2.0), _world(sp_, -ln / 2.0, ow / 2.0), _world(sp_, ln / 2.0, ow / 2.0), _world(sp_, ln / 2.0, -ow / 2.0)], cn["weld"], col["id"], sp_["name"])
 
 
@@ -341,6 +344,56 @@ def _clip(h: dict, cn: dict, P: dict) -> None:
     for p in web_pts:
         _hole(P, s["beam"]["id"], cn, p - side * t, -side, bp["tw"])
     P["trims"][s["beam"]["id"]] = {cn["end"]: _trim(s["p"], s["along"], s["face"] + s["n"] * gap, s["n"])}
+
+
+def flat_bend(angle: float, r: float, t: float) -> float:
+    k = max(0.0, min(1.0, 0.65 + 0.5 * math.log10(max(r / t, 0.05)))) if r < 5.0 * t else 1.0
+    return math.radians(angle) * (r + k * t / 2.0)
+
+
+def _bent(h: dict, cn: dict, P: dict) -> None:
+    s = _seat(h, cn)
+    bo, bp = cn["bolts"], s["bp"]
+    t, e, gap = cn["plate"]["t"], cn["edge"], cn["gap"]
+    if s["bside"][2] ** 2 > 0.01:
+        raise DetailError("A bent plate carries a level beam.")
+    r = max(1.5 * t, 6.0)
+    out = _unit([s["along"][0], s["along"][1], 0.0])
+    lean = float(np.dot(out, s["u"]))
+    u = s["u"] if lean <= 0 else -s["u"]
+    turn = math.degrees(math.acos(max(-1.0, min(1.0, -float(np.dot(out, u))))))
+    if not 25.0 <= turn <= 150.0:
+        raise DetailError("A bent plate folds between 25 and 150 degrees; this beam meets its support too flat.")
+    side = _unit(s["bside"]) if float(np.dot(s["bside"], u)) >= 0 else -_unit(s["bside"])
+    back = (r + t) * math.tan(math.radians(turn / 2.0))
+    n = s["n"]
+    heel_off = bp["tw"] / 2.0 / max(math.sin(math.radians(turn)), 0.3)
+    heel = s["face"] + u * heel_off
+    H = (bo["rows"] - 1) * bo["pitch"] + 2.0 * e
+    cols = min(bo["cols"], 2)
+    first = max(back + d0(bo["d"]) / 2.0 + 0.75 * bo["d"], gap / max(math.sin(math.radians(turn)), 0.3) + e)
+    web_x = [first + i * bo["gauge"] for i in range(cols)]
+    sup_x = max(back + 1.3 * bo["d"], 45.0)
+    la, lb = web_x[-1] + e, sup_x + e
+    flat = flat_bend(turn, r, t)
+    fa, fb = la - back, lb - back
+    W = fb + flat + fa
+    ys = [(j - (bo["rows"] - 1) / 2.0) * bo["pitch"] for j in range(bo["rows"])]
+    d = d0(bo["d"])
+    holes = [{"x": lb - sup_x - W / 2.0, "y": y, "d": d, "slot": 0.0} for y in ys] + [{"x": fb + flat + (x - back) - W / 2.0, "y": y, "d": d, "slot": 0.0} for x in web_x for y in ys]
+    pl = _plate(P, cn, heel + out * (la / 2.0) + side * (t / 2.0), out, Z, side, W, H, t, holes, on=s["support"]["id"])
+    pl["fold"] = {"x": fb + flat / 2.0, "angle": turn, "r": r, "legs": [{"c": heel + u * (lb / 2.0) + n * (t / 2.0), "u": u, "v": Z.copy(), "n": n, "w": lb, "h": H, "holes": [(sup_x - lb / 2.0, y) for y in ys]},
+                                                                         {"c": heel + out * (la / 2.0) + side * (t / 2.0), "u": out, "v": Z.copy(), "n": side, "w": la, "h": H, "holes": [(x - la / 2.0, y) for x in web_x for y in ys]}]}
+    leg_s, leg_w = pl["fold"]["legs"]
+    at = [leg_s["c"] + u * x + Z * y + n * (t / 2.0) for x, y in leg_s["holes"]]
+    _bolts(P, cn, at, -n, t + s["drill"])
+    for p in at:
+        _hole(P, s["support"]["id"], cn, p - n * t, -n, s["drill"])
+    web = [leg_w["c"] + out * x + Z * y + side * (t / 2.0) for x, y in leg_w["holes"]]
+    _bolts(P, cn, web, -side, t + bp["tw"])
+    for p in web:
+        _hole(P, s["beam"]["id"], cn, p - side * t, -side, bp["tw"])
+    P["trims"][s["beam"]["id"]] = {cn["end"]: _trim(s["p"], s["along"], s["face"] + n * gap, n)}
 
 
 def _base(h: dict, cn: dict, P: dict, cap: bool) -> None:
@@ -487,6 +540,8 @@ def parts(h: dict, cn: dict) -> dict:
         _fin(h, cn, P)
     elif t == "clip":
         _clip(h, cn, P)
+    elif t == "bent":
+        _bent(h, cn, P)
     elif t in ("baseplate", "cap"):
         _base(h, cn, P, t == "cap")
     elif t == "splice":
@@ -564,6 +619,13 @@ def solid(h: dict, cn: dict, plates: bool = True, bolts: bool = True, group: int
         nonlocal body
         body = m if body is None else body + m
     for pl in P["plates"]:
+        if pl.get("fold"):
+            for leg in pl["fold"]["legs"]:
+                m = mf.Manifold.cube([leg["w"], leg["h"], pl["t"]], True)
+                for x, y in leg["holes"]:
+                    m = m - mf.Manifold.cylinder(pl["t"] * 3.0, pl["holes"][0]["d"] / 2.0, pl["holes"][0]["d"] / 2.0, 20, True).translate([x, y, 0.0])
+                add(place(m, leg["c"], leg["u"], leg["v"], leg["n"]))
+            continue
         if pl["outline"]:
             m = mf.Manifold.extrude(mf.CrossSection([[(float(x), float(y)) for x, y in pl["outline"][:-1]]]), pl["t"]).translate([0.0, 0.0, -pl["t"] / 2.0])
         else:
@@ -619,7 +681,7 @@ def _area(loop: list) -> float:
 
 
 def beam_joints(h: dict, tol: float = 60.0) -> list:
-    beams = [e for e in h["elements"].values() if e["kind"] == "beam" and M.visible(h, e)]
+    beams = [e for e in h["elements"].values() if e["kind"] == "beam" and S.framing(h, e)]
     out = []
     for sec in beams:
         a, b = S.axis(h, sec)
@@ -643,7 +705,7 @@ def beam_joints(h: dict, tol: float = 60.0) -> list:
 
 
 def column_stacks(h: dict, tol: float = 60.0) -> list:
-    cols = [e for e in h["elements"].values() if e["kind"] == "column" and M.visible(h, e)]
+    cols = [e for e in h["elements"].values() if e["kind"] == "column" and S.framing(h, e)]
     out = []
     for lo in cols:
         _, top = S.axis(h, lo)
@@ -693,7 +755,7 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
     uppers = {s["upper"] for s in stacks}
     lowers = {s["lower"] for s in stacks}
     if r["bases"]:
-        for c in [c for c in els.values() if c["kind"] == "column" and M.visible(h, c) and c["id"] not in uppers and c["profile"].get("name")]:
+        for c in [c for c in els.values() if c["kind"] == "column" and S.framing(h, c) and c["id"] not in uppers and c["profile"].get("name")]:
             place({"type": "baseplate", "members": [c["id"]], "bolts": {"rows": 2, "cols": 2, "d": 24}}, ("baseplate", (c["id"],), ""))
     if r["splices"]:
         for s in stacks:
@@ -721,7 +783,7 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
         place({"type": r["beam_beam"], "members": [pri["id"], sec["id"]], "end": j["end"], "bolts": _bolts_for(sec, r["beam_beam"], _i(pri["profile"])["d"] - 2.0 * _i(pri["profile"])["tf"] - 2.0 * _i(pri["profile"])["r"])}, None)
         copes += _cope_for(h, pri, sec, j["end"])
     if r["caps"]:
-        for c in [c for c in els.values() if c["kind"] == "column" and M.visible(h, c) and c["id"] not in lowers and c["profile"].get("name")]:
+        for c in [c for c in els.values() if c["kind"] == "column" and S.framing(h, c) and c["id"] not in lowers and c["profile"].get("name")]:
             place({"type": "cap", "members": [c["id"]], "bolts": {"rows": 2, "cols": 2, "d": 16}}, ("cap", (c["id"],), ""))
     return {"made": made, "total": sum(made.values()), "copes": copes, "skipped": skipped}
 

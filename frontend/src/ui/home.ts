@@ -3,6 +3,7 @@ import { commands } from './commands';
 import { DEMOS, isDemo, openDemo, type DemoId } from './demos';
 import type { DocStore } from './doc-store';
 import { el, escapeHtml, isMac, patchList, pendingClass, q, setClass, setHidden, setText, setTitle } from './dom';
+import { finishedGuides, SESSIONS } from './guide/sessions';
 import { HomeFiles, type FilesTab } from './home-files';
 import { icon } from './icons';
 import { toast } from './toast';
@@ -74,6 +75,7 @@ export class HomeScreen {
     const filters = `<div class="cv-home-filters">${chips}</div><label class="cv-home-search">${icon('search', 14)}<input class="cv-home-search-input" type="search" placeholder="Search templates" aria-label="Search templates" spellcheck="false"></label>`;
     const tplGrid = `<div class="cv-card-grid cv-tpl-grid">${tiles}</div><p class="cv-home-none" hidden>No templates match.</p>`;
     const demos = DEMOS.map((m) => `<button class="cv-card" type="button" data-demo="${m.id}"><span class="cv-card-preview" aria-hidden="true"><img alt="" decoding="async" draggable="false" width="640" height="400" src="${m.picture}"></span><span class="cv-card-body"><span class="cv-card-name">${escapeHtml(m.title)}</span><span class="cv-card-meta" title="${escapeHtml(m.line)}">${escapeHtml(m.line)}</span></span></button>`).join('');
+    const guides = SESSIONS.map((s) => `<button class="cv-card cv-guide-card" type="button" data-cmd="guide-${s.id}"><span class="cv-card-preview is-art" aria-hidden="true">${icon(s.art, 72)}<span class="cv-guide-tick" data-guide="${s.id}" hidden>${icon('check', 14)}</span></span><span class="cv-card-body"><span class="cv-card-name">${s.title}</span><span class="cv-card-meta" title="${s.line}">${s.line}</span></span></button>`).join('');
     const nav = `${navItem('start', 'home', 'Start')}${navItem('recent', 'history', 'Recent')}${navItem('templates', 'sheet', 'Templates')}${navItem('projects', 'folder', 'Projects')}${navItem('outputs', 'download', 'Outputs')}`;
     const narrowItem = (v: Page, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-v="${v}">${icon(ic, 16)}<span>${label}</span></button>`;
     const narrow = `${narrowItem('start', 'home', 'Start')}${narrowItem('recent', 'history', 'Recent')}${narrowItem('templates', 'sheet', 'Templates')}${narrowItem('projects', 'folder', 'Projects')}${narrowItem('outputs', 'download', 'Outputs')}`;
@@ -87,7 +89,7 @@ export class HomeScreen {
       <div class="cv-home-open" hidden><div class="cv-home-nav-sep"></div><div class="cv-home-nav-title">Open drawings</div><div class="cv-home-open-list"></div></div>
       <div class="cv-home-nav-sep"></div>
       <div class="cv-home-nav-title">Create</div>
-      ${cmdItem('new', 'newFile', 'New drawing')}${cmdItem('open', 'folderOpen', 'Open')}${cmdItem('x:import', 'importFile', 'Import')}
+      ${cmdItem('new', 'newFile', 'New drawing')}${cmdItem('open', 'folderOpen', 'Open')}${cmdItem('x:import', 'importFile', 'Import')}${cmdItem('live-panel', 'people', 'Team')}
       <div class="cv-home-nav-foot"><button class="cv-home-nav-item cv-home-back" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to drawing</span></button>${cmdItem('settings', 'settings', 'Preferences')}${cmdItem('help', 'info', 'Help')}</div>
     </nav>
     <div class="cv-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420"></div>
@@ -100,7 +102,7 @@ export class HomeScreen {
         <div class="cv-home-hero">
           <span class="cv-home-hero-icon">${icon('drawing', 26)}</span>
           <div class="cv-home-hero-text"><div class="cv-home-hero-title">Start a drawing or open a model</div>
-            <div class="cv-home-hero-sub">Drop a .fcad or .dxf file anywhere in the window to open it. Other formats come in through Import.</div>
+            <div class="cv-home-hero-sub">Drop one or more files anywhere in the window to open them.</div>
             <div class="cv-home-formats">${formats}</div></div>
           <div class="cv-home-hero-actions">
             <button class="cv-home-action is-primary" type="button" data-cmd="new">${icon('newFile', 14)}<span class="cv-home-label">New drawing...</span>${key('N')}</button>
@@ -109,6 +111,7 @@ export class HomeScreen {
           </div>
         </div>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Recent</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="recent">See all</button></div><div class="cv-home-slot" data-slot="start"></div>${recentAux}</section>
+        <section class="cv-home-section" data-section="guides"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Learn by doing</h2><span class="cv-home-section-note">A guided session on a real document, at your own pace</span></div><div class="cv-card-grid">${guides}</div></section>
         <section class="cv-home-section" data-section="demos"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Demos</h2><span class="cv-home-section-note">Each opens as a new untitled copy</span></div><div class="cv-card-grid cv-demo-grid">${demos}</div></section>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">New from template</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="templates">See all</button>${filters}</div>${tplGrid}</section>
       </div>
@@ -186,7 +189,7 @@ export class HomeScreen {
       const start = q(root, '.cv-home-nav').getBoundingClientRect().width || 232;
       bar.classList.add('is-dragging');
       const mv = (ev: PointerEvent): void => {
-        const raw = start + ev.clientX - x0;
+        const raw = start + (ev.clientX - x0) * (document.documentElement.dir === 'rtl' ? -1 : 1);
         const collapse = raw < 120;
         if (root.classList.contains('is-nav-hidden') !== collapse) setClass(root, 'is-nav-hidden', collapse);
         if (!collapse) root.style.setProperty('--cv-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);
@@ -280,6 +283,8 @@ export class HomeScreen {
   private paint(): void {
     for (const n of Array.from(this.root.querySelectorAll<HTMLElement>('.cv-home-page'))) setHidden(n, n.dataset.page !== this.page);
     for (const n of Array.from(this.root.querySelectorAll<HTMLElement>('.cv-home-nav-item[data-v]'))) setClass(n, 'is-active', n.dataset.v === this.page);
+    const done = finishedGuides();
+    for (const n of Array.from(this.root.querySelectorAll<HTMLElement>('.cv-guide-tick'))) setHidden(n, !done.includes(n.dataset.guide ?? ''));
     const h = new Date().getHours();
     setText(this.root.querySelector('[data-page="start"] .cv-home-title'), h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
   }
@@ -324,13 +329,11 @@ export class HomeScreen {
   }
 }
 
-const OPENABLE = /\.(fcad|dxf|ifc|ifczip|ifcxml)$/i;
-
 export class DropOverlay {
-  private readonly node = el(`<div class="cv-drop" hidden><div class="cv-drop-card">${icon('upload', 28)}<span>Drop a .fcad, .dxf or .ifc file to open it</span></div></div>`);
+  private readonly node = el(`<div class="cv-drop" hidden><div class="cv-drop-card">${icon('upload', 28)}<span>Drop files to open them</span></div></div>`);
   private depth = 0;
 
-  constructor(host: HTMLElement, private readonly openPath: (path: string) => void) {
+  constructor(host: HTMLElement, take: (files: File[], folders: string[]) => void) {
     host.appendChild(this.node);
     const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
     window.addEventListener('dragenter', (e) => {
@@ -354,19 +357,8 @@ export class DropOverlay {
       e.preventDefault();
       this.depth = 0;
       setHidden(this.node, true);
-      this.take(Array.from(e.dataTransfer?.files ?? []));
+      const folders = Array.from(e.dataTransfer?.items ?? [], (i) => i.webkitGetAsEntry?.()).filter((n) => n?.isDirectory).map((n) => n!.name);
+      take(Array.from(e.dataTransfer?.files ?? []).filter((f) => !folders.includes(f.name)), folders);
     });
-  }
-
-  private take(files: File[]): void {
-    for (const f of files) {
-      if (!OPENABLE.test(f.name)) {
-        toast(`${f.name}: only .fcad, .dxf and .ifc open by drop. Use Import for other formats.`, 'error');
-        continue;
-      }
-      const path = (f as File & { path?: string }).path;
-      if (path) this.openPath(path);
-      else toast(`${f.name}: this window does not share the file location. Use Open and type the path.`, 'error');
-    }
   }
 }

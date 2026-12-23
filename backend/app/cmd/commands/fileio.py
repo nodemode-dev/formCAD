@@ -1,5 +1,6 @@
 import os
 
+from app.assembly import flat
 from app.cmd.context import CommandError
 from app.cmd import barred
 from app.cmd.registry import COMMANDS, command, executes
@@ -8,7 +9,8 @@ from app.doc.service import DocumentFault, service
 from app.interchange import files
 from app.interchange.errors import InterchangeError
 
-HINT = {"open": ".dxf, .dwg, .dwt, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply or .fcad", "saveas": ".fcad, .dxf, .dwg, .dwt or .3dm", "export": ".dxf, .dwg, .dwt, .svg, .png, .pdf, .step, .iges, .3dm, .stl, .obj, .3mf, .glb or .ply", "import": ".dxf, .dwg, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf or .ply"}
+OTHERS = ".sat, .sab, .x_t, .x_b, .jt, .sldprt, .sldasm, .slddrw, .skp, .rvt, .rfa, .rte, .gh, .ghx"
+HINT = {"open": ".dxf, .dwg, .dwt, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s or .fcad" % OTHERS, "saveas": ".fcad, .dxf, .dwg, .dwt or .3dm", "export": ".dxf, .dwg, .dwt, .svg, .png, .pdf, .step, .iges, .x_t, .3dm, .stl, .obj, .3mf, .glb or .ply", "import": ".dxf, .dwg, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s" % OTHERS}
 
 
 def stem(ctx) -> str:
@@ -55,7 +57,7 @@ def do_saveas(ctx, path, version="", binary=False):
     try:
         if ext in (".dxf", ".dwg", ".dwt"):
             service.save_foreign(ctx.doc, path, version, binary)
-        elif ext in (".svg", ".png", ".pdf", ".step", ".stp", ".iges", ".igs"):
+        elif ext in (".svg", ".png", ".pdf", ".step", ".stp", ".iges", ".igs") + files.SOLID_EXT:
             raise CommandError("Use EXPORT to write %s files." % ext[1:].upper())
         else:
             service.save(ctx.doc, path)
@@ -72,7 +74,7 @@ def export_interchange(ctx, path, version, binary, unit, options):
     if unit:
         opts.setdefault("unit", unit)
     chosen = [h for h in ctx.doc.selection if ctx.d.get(h) is not None and ctx.d.get(h).kind in ("solidbody", "meshbody")]
-    if chosen:
+    if chosen and not flat.shown(ctx.doc)[0]:
         opts.setdefault("bodies", chosen)
     try:
         report = files.write_any(ctx.d, path, version, binary, 16, opts, ctx.doc)
@@ -86,11 +88,11 @@ def export_interchange(ctx, path, version, binary, unit, options):
 
 def do_export(ctx, path, version="", binary=False, unit="", options=None):
     try:
-        path = outputs.checked(path, (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + tuple(files.MODEL_EXT) + files.THREEDM_EXT + files.MESH_EXT, ".dxf")
+        path = outputs.checked(path, (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + tuple(files.MODEL_EXT) + files.SOLID_EXT + files.THREEDM_EXT + files.MESH_EXT, ".dxf")
     except outputs.OutputRefused as err:
         raise CommandError(str(err))
     ext = files.ext_of(path)
-    if ext in files.MODEL_EXT or ext in files.NEW_MESH_EXT:
+    if ext in files.MODEL_EXT + files.SOLID_EXT + files.NEW_MESH_EXT:
         return export_interchange(ctx, path, version, binary, unit, options)
     if ext in files.THREEDM_EXT or ext in files.MESH_EXT:
         return export_threedm_mesh(ctx, path, ext, version, binary, unit)
@@ -102,7 +104,7 @@ def do_export(ctx, path, version="", binary=False, unit="", options=None):
         P.echo(ctx, res)
         return P.pack(res)
     try:
-        report = files.write_any(ctx.doc.drawing, path, version, binary)
+        report = files.write_any(ctx.doc.drawing, path, version, binary, doc=ctx.doc)
     except InterchangeError as err:
         raise CommandError(str(err))
     ctx.say("Exported %s." % path)
@@ -115,6 +117,8 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
     d = ctx.doc.drawing
     report = Report()
     chosen = [e for e in (d.get(h) for h in ctx.doc.selection) if e is not None]
+    if not chosen:
+        d = flat.drawing(ctx.doc, report)[0]
     try:
         if ext in files.THREEDM_EXT:
             from app.interchange import threedm
@@ -129,7 +133,10 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
 
             bodies = [e for e in (chosen or d.entities("model")) if e.kind in ("meshbody", "solidbody")]
             res = mesh_files.write_file(d, path, bodies, str(version).lower() != "ascii", unit)
+            report.lost(res["lost"])
             report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
+            if res["beside"]:
+                report.note("Written beside it: %s." % ", ".join(res["beside"]))
             report.warn("%s carries no unit; one unit in this file is %g mm, so say so to whoever opens it." % (ext[1:].upper(), res["unit_mm"]))
             report.extra["mesh"] = res
     except InterchangeError as err:

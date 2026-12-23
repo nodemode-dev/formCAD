@@ -878,7 +878,7 @@ class ChainHistory:
     def between(self, s):
         if self.first.IsDeleted(s):
             return []
-        return list(self.first.Modified(s)) or [s]
+        return store.items(self.first.Modified(s)) or [s]
 
     def IsDeleted(self, s):
         return all(self.second.IsDeleted(x) for x in self.between(s))
@@ -889,7 +889,7 @@ class ChainHistory:
     def Generated(self, s):
         out = []
         for x in self.between(s):
-            out.extend(list(self.second.Generated(x)))
+            out.extend(store.items(self.second.Generated(x)))
         return out
 
 
@@ -897,7 +897,7 @@ def images(hist, shapes):
     out = []
     for s in shapes:
         if not hist.IsDeleted(s):
-            out.extend(list(hist.Modified(s)) or [s])
+            out.extend(store.items(hist.Modified(s)) or [s])
     return out
 
 
@@ -919,7 +919,7 @@ def common_edges(shape, side_a, side_b):
     out = []
     for i in range(1, anc.Extent() + 1):
         edge = TopoDS.Edge_s(anc.FindKey(i))
-        faces = [TopoDS.Face_s(f) for f in anc.FindFromIndex(i)]
+        faces = [TopoDS.Face_s(f) for f in store.items(anc.FindFromIndex(i))]
         if BRep_Tool.Degenerated_s(edge):
             continue
         if any(in_a.FindIndex(f) for f in faces) and any(in_b.FindIndex(f) for f in faces):

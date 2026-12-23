@@ -10,7 +10,8 @@ MAX_ITEMS = 2000
 
 
 class Item:
-    def __init__(self, key, kind, wid, matrix, version, body=None, component="", sig=""):
+    def __init__(self, key, kind, wid, matrix, version, body=None, component="", sig="", drawing=None):
+        self.drawing = drawing
         self.key = key
         self.kind = kind
         self.wid = wid
@@ -71,7 +72,7 @@ def _assembly_items(doc, comp: str, load: bool = True) -> list:
             from app.assembly import parts
 
             wid = parts.shapes(inst.part, body) if load else ""
-            items.append(Item("%s:%d" % (inst.key, body.handle), "component", wid, flat, int(body.version), body, inst.key, _sig([(inst.key, body.blob, tuple(round(v, 9) for v in flat))])))
+            items.append(Item("%s:%d" % (inst.key, body.handle), "component", wid, flat, int(body.version), body, inst.key, _sig([(inst.key, body.blob, tuple(round(v, 9) for v in flat))]), inst.part.drawing if inst.part.source == "file" else None))
             if len(items) >= MAX_ITEMS:
                 raise ViewError("The assembly has more than %d bodies; show a sub-assembly." % MAX_ITEMS)
     return items
@@ -104,7 +105,7 @@ def resolve(doc, source: dict, load: bool = True) -> list:
             if comp and str(body.handle) != comp:
                 continue
             wid = parts.shapes(lp, body) if load else ""
-            items.append(Item("%s:%d" % (rel, body.handle), "body", wid, None, int(body.version), body, "", _sig([(body.handle, body.blob, k)])))
+            items.append(Item("%s:%d" % (rel, body.handle), "body", wid, None, int(body.version), body, "", _sig([(body.handle, body.blob, k)]), lp.drawing))
         if not items:
             raise ViewError("The source document has no solid body to show.")
         return items
@@ -120,7 +121,7 @@ def resolve(doc, source: dict, load: bool = True) -> list:
         if not e.blob:
             continue
         wid = work.worker_id(d, e) if load else ""
-        items.append(Item(str(e.handle), "body", wid, None, int(e.version), e, "", _sig([_body_sig(e, d)])))
+        items.append(Item(str(e.handle), "body", wid, None, int(e.version), e, "", _sig([_body_sig(e, d)]), d))
     if not items:
         raise ViewError("There is no solid body to show%s." % (" with handle %s" % comp if comp else ""))
     return items

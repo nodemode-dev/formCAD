@@ -3,10 +3,12 @@ import os
 import re
 
 from app.core import guard
-from app.interchange import fileunits
+from app.interchange import fileunits, stepedges
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
+from app.render import looks
+from app.services import kernel
 from app.solid import work
 
 STEP_EXT = (".step", ".stp")
@@ -16,6 +18,7 @@ KERNEL_UNIT = {"mm": "mm", "cm": "cm", "m": "m", "in": "inch", "ft": "foot", "um
 INSUNITS = {"in": 1, "ft": 2, "mm": 4, "cm": 5, "m": 6, "km": 7, "mil": 9}
 MAX_BODIES = 5000
 MACRO_BODIES = 200
+UNBOUNDED = 1e50
 SCHEMA_NAME = {"ap203": "AP203 (CONFIG_CONTROL_DESIGN)", "ap214": "AP214 (automotive design, IS)", "ap242": "AP242 (DIS schema, OCCT 8.0.1, not edition 3)"}
 LAYER_BAD = re.compile(r'[<>/\\":;?*|=`,]')
 
@@ -53,7 +56,8 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
     if kunit not in KERNEL_UNIT:
         kunit = "mm"
     try:
-        res = work.kcall("xde_read", {"path": path, "unit": KERNEL_UNIT[kunit], "pmi": want_pmi}, work.LONG)
+        with stepedges.readable(path, report) as ready:
+            res = work.kcall("xde_read", {"path": ready, "unit": KERNEL_UNIT[kunit], "pmi": want_pmi}, work.LONG)
     except work.SolidError as err:
         raise InterchangeError(str(err), "kernel")
     cap = body_cap()
@@ -68,6 +72,8 @@ def read_into(path: str, kind: str, report: Report, target=None, options=None):
                 work.kcall("shape_free", {"ids": [x["id"] for x in res["bodies"]]}, 10.0)
             except work.SolidError:
                 pass
+            if ext is None or ext >= UNBOUNDED:
+                raise InterchangeError('"%s" has faces without a boundary: the 3D kernel could not read the curves some of its edges are drawn on, so the body has no size. The file was not opened. Save it again from the program that made it, with edges as lines, arcs or splines.' % (b.get("name") or "A body"), "unbounded")
             raise InterchangeError("A body in the file has no usable size (its unit factor is zero, negative or absurd). The file is refused; check the length unit in the STEP header.", "badunit")
         sizes.append((b.get("name") or "A body", ext))
     for name, ext in sizes:
@@ -256,6 +262,13 @@ def collect_assembly(doc, report):
             nodes.append({"name": label if len(pbs) == 1 else pb.name, "parent": holder, "body": ident, "matrix": mat})
             if len(pbs) == 1:
                 index[inst.key] = len(nodes) - 1
+    loose, _nodes, meshes = collect_flat(d, None)
+    for key, b in loose.items():
+        if d.visible(b["entity"]):
+            bodies[key] = b
+            nodes.append({"name": b["name"], "parent": -1, "body": key, "matrix": None})
+    if meshes:
+        report.warn("%d mesh bod%s left out: this file holds solids and surfaces." % (len(meshes), "y was" if len(meshes) == 1 else "ies were"))
     return bodies, nodes, aparts
 
 
@@ -338,14 +351,20 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
         else:
             schema = "ap242"
             report.note("The document carries PMI, so the AP242 schema was used.")
-    kernel_bodies = {}
+    kernel_bodies, worn = {}, []
+    paints = kernel.does("face-colours")
     try:
         for key, b in bodies.items():
-            if assembly_mode:
+            if "lp" in b:
                 wid = aparts.shapes(b["lp"], b["pb"])
             else:
                 wid = work.worker_id(d, b["entity"])
             kernel_bodies[key] = {"id": wid, "name": b["name"], "rgb": b["rgb"], "layers": b["layers"]}
+            e = b["entity"] if "entity" in b else b["pb"].ent if b["lp"].source != "light" else b["lp"].full_body(b["pb"])[1].ent
+            if e is not None:
+                worn.append(e)
+                if paints and (faces := looks.face_colours(e)):
+                    kernel_bodies[key]["faces"] = faces
         res = work.kcall("xde_write", {"path": path, "schema": schema, "unit": KERNEL_UNIT[unit], "nodes": nodes, "bodies": kernel_bodies, "pmi": pmi_items}, work.LONG)
     except work.SolidError as err:
         raise InterchangeError(str(err), "kernel")
@@ -357,6 +376,9 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
     if pmi_items and options.get("verify", True):
         pmi_report["read_back"] = verify(path, pmi_items)
     report.note("%s written: %d bod%s, %d node%s, unit %s." % ("IGES" if iges else "STEP " + SCHEMA_NAME[schema], len(bodies), "y" if len(bodies) == 1 else "ies", len(nodes), "" if len(nodes) == 1 else "s", unit))
+    if res.get("painted"):
+        report.note("%d face%s written with a colour of %s own; of a material that is its base colour." % (res["painted"], " is" if res["painted"] == 1 else "s are", "its" if res["painted"] == 1 else "their"))
+    report.lost(looks.loss(worn, "IGES" if iges else "STEP", ("colours",) if paints else ()))
     if res.get("validation"):
         report.note("Volume, area and centroid validation properties were written for %d part%s." % (res["validation"], "" if res["validation"] == 1 else "s"))
     if pmi_report["written"]:

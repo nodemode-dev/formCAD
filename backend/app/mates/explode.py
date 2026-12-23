@@ -6,8 +6,6 @@ import numpy as np
 from app.assembly import store as A
 from app.assembly import xform
 from app.mates import store as S
-from app.param.units import mm_per_unit
-from app.solid import work
 
 AXES = {"x": (1, 0, 0), "-x": (-1, 0, 0), "y": (0, 1, 0), "-y": (0, -1, 0), "z": (0, 0, 1), "-z": (0, 0, -1)}
 MAX_STEPS = 500
@@ -184,30 +182,54 @@ def pose(d, name: str, t=None) -> dict:
     return {"view": name, "t": t, "steps": n, "progress": [max(0.0, min(1.0, t - i)) for i in range(n)], "offsets": {c: v.tolist() for c, v in offsets.items()}, "matrices": mats, "lines": lines}
 
 
+def mate_axes(d) -> dict:
+    out = {}
+    for m in S.records(d):
+        if m.get("suppressed") or m["kind"] not in ("concentric", "coincident", "distance", "joint", "slot"):
+            continue
+        for g in m["geom"]:
+            rec = A.get(d, str(g.get("comp") or "").split("/", 1)[0])
+            if rec is None or "/" in str(g.get("comp")) or not g.get("d") or g.get("kind") not in ("axis", "plane"):
+                continue
+            v = np.abs(xform.as_matrix(rec["transform"])[:3, :3] @ np.asarray(g["d"], dtype=float))
+            out[rec["id"]] = out.get(rec["id"], np.zeros(3)) + v * (2.0 if g["kind"] == "axis" else 1.0)
+    return {c: v / max(float(np.max(v)), 1e-9) for c, v in out.items()}
+
+
+def stand_clear(steps, box, fixed, span, margin) -> None:
+    placed = {t: (b[0].copy(), b[1].copy()) for t, b in box.items() if t in fixed}
+    for s in reversed(steps):
+        dv = np.asarray(s["dir"])
+        k = int(np.argmax(np.abs(dv)))
+        side = [q for q in range(3) if q != k]
+        gap = max(0.6 * max(float(box[t][1][k] - box[t][0][k]) for t in s["comps"]), span * margin * 0.2)
+        dist = gap
+        if placed:
+            lo, hi = np.array([p[0] for p in placed.values()]), np.array([p[1] for p in placed.values()])
+            for t in s["comps"]:
+                a, b = box[t]
+                hit = np.all((lo[:, side] < b[side]) & (hi[:, side] > a[side]), axis=1)
+                if hit.any():
+                    dist = max(dist, float(np.max(hi[hit][:, k]) - a[k] if dv[k] > 0 else b[k] - np.min(lo[hit][:, k])) + gap)
+        s["dist"] = round(dist, 4)
+        for t in s["comps"]:
+            placed[t] = (box[t][0] + dv * dist, box[t][1] + dv * dist)
+
+
 def suggest(doc, save_as=None, margin=0.1) -> dict:
-    from app.mates import interf
+    from app.assembly import scene
+    from app.mates import blocking
 
     d = doc.drawing
-    items, meta, mmu = interf.gather(doc)
-    by_top = {}
-    for it in items:
-        m = meta[it["key"]]
-        if m["top"] in by_top:
-            continue
-        by_top[m["top"]] = it
-    if len(by_top) < 2:
+    rows, _issues, mmu = scene.body_rows(doc, 1.0)
+    meshes = blocking.gather(rows, mmu)
+    if len(meshes) < 2:
         raise S.MateRefused("An explode suggestion needs at least two components with solids.")
-    res = work.kcall("asm_blocking", {"items": list(by_top.values())}, work.LONG)
-    block = res["blocking"]
-    cid_of = {it["key"]: top for top, it in by_top.items()}
-    box = {}
-    for top, it in by_top.items():
-        bb = work.kcall("bounds", {"id": it["id"]}, work.SHORT)
-        m = np.array(it["matrix"]).reshape(3, 4)
-        lo, hi = np.array(bb["min"]), np.array(bb["max"])
-        pts = np.array([[x, y, z, 1.0] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
-        w = pts @ m.T
-        box[top] = (w.min(axis=0) / mmu, w.max(axis=0) / mmu)
+    block = blocking.table(meshes)
+    by_top = {top: {"key": top} for top in meshes}
+    cid_of = {top: top for top in meshes}
+    box = {top: (m.reshape(-1, 3).min(axis=0), m.reshape(-1, 3).max(axis=0)) for top, m in meshes.items()}
+    lean = mate_axes(d)
     allc = np.mean([(b[0] + b[1]) / 2 for b in box.values()], axis=0)
     span = max(float(np.max(b[1] - b[0])) for b in box.values())
     fixed = {t for t in by_top if A.get(d, t).get("fixed")}
@@ -239,29 +261,17 @@ def suggest(doc, save_as=None, margin=0.1) -> dict:
             centre = (box[top][0] + box[top][1]) / 2
             out = centre - allc
 
-            def score(v):
+            def score(v, top=top, out=out):
                 v = np.asarray(v, dtype=float)
-                return (float(v @ out) / (np.linalg.norm(out) + 1e-9)) + (0.25 if v[2] > 0 else 0.0)
+                return (float(v @ out) / (np.linalg.norm(out) + 1e-9)) + (0.25 if v[2] > 0 else 0.0) + 3.0 * float(np.abs(v) @ lean.get(top, np.zeros(3)))
 
             pick = max(opts, key=score)
             groups.setdefault(tuple(int(x) for x in pick), []).append(top)
         for dirv, tops in groups.items():
             dv = np.asarray(dirv, dtype=float)
-            dist = 0.0
-            for top in tops:
-                lo, hi = box[top]
-                gap = 0.0
-                for other, (olo, ohi) in box.items():
-                    if other == top:
-                        continue
-                    perp = [k for k in range(3) if abs(dv[k]) < 0.5]
-                    if all(lo[k] < ohi[k] and olo[k] < hi[k] for k in perp):
-                        k = int(np.argmax(np.abs(dv)))
-                        gap = max(gap, (ohi[k] - lo[k]) if dv[k] > 0 else (hi[k] - olo[k]))
-                dist = max(dist, gap)
-            dist = (dist if dist > 0 else span * 0.5) + span * margin
-            steps.append({"id": len(steps) + 1, "name": "Step %d" % (len(steps) + 1), "comps": sorted(tops, key=lambda t: int(t[1:])), "dir": list(map(float, dv)), "dist": round(dist, 4), "interlocked": forced})
+            steps.append({"id": len(steps) + 1, "name": "Step %d" % (len(steps) + 1), "comps": sorted(tops, key=lambda t: int(t[1:])), "dir": list(map(float, dv)), "dist": 0.0, "interlocked": forced})
         remaining -= {t for ts in groups.values() for t in ts}
+    stand_clear(steps, box, fixed, span, margin)
     out = {"steps": steps, "notes": notes, "suggestion": True, "blocked_by_fixed": sorted(fixed)}
     if save_as:
         h = S.header(d)

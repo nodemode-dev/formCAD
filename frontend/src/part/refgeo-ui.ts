@@ -52,7 +52,7 @@ function later(): void {
 export function watchReference(): void {
   events.on('doc', (e) => { if (e.id === docStore.activeId) later(); });
   let last = docStore.activeId;
-  docStore.onChange(() => { if (docStore.activeId !== last) { last = docStore.activeId; later(); } });
+  docStore.onChange(() => { if (docStore.activeId !== last) { last = docStore.activeId; seq++; items = []; push(); for (const w of watchers) w(); later(); } });
   document.addEventListener('formcad:view3d', later);
   later();
 }

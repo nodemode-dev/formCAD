@@ -6,15 +6,18 @@ from collections import OrderedDict
 import numpy as np
 
 from app.site import align as A
+from app.site import pack
 from app.site import tin as T
 from app.site.tin import SiteError
 
-SCHEMA = 1
+SCHEMA = 2
 HEADER = "SITE"
 MAX_CLOUDS = 20
 MAX_SURFACES = 20
 SURF_LIMIT = 400_000
 _tins: "OrderedDict[str, dict]" = OrderedDict()
+_points: "OrderedDict[str, dict]" = OrderedDict()
+FIELDS = ("id", "name", "code", "x", "y", "z")
 
 
 def blank() -> dict:
@@ -24,16 +27,85 @@ def blank() -> dict:
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     base = blank()
+    base["next"] += d.id_base or 0
     if isinstance(raw, dict):
-        for k, v in copy.deepcopy(raw).items():
-            base[k] = v
+        base.update(copy.deepcopy({k: v for k, v in raw.items() if k != "points"}))
+        held = raw.get("points")
+        if isinstance(held, str):
+            base["points"] = dict(_unpacked(held))
+        elif held is not None:
+            base["points"] = {k: dict(p) for k, p in held.items()}
     if int(base.get("schema", 1)) > SCHEMA:
         raise SiteError("This site was written with schema %s by a newer FormCAD; this version reads schema %d." % (base["schema"], SCHEMA))
+    if int(base.get("schema", 1)) < 2:
+        _upgrade(base)
     return base
 
 
+def _unpacked(s: str) -> dict:
+    if s not in _points:
+        _points[s] = {r[0]: dict(zip(FIELDS, r)) for r in pack.unrows(s)}
+        while len(_points) > 6:
+            _points.popitem(last=False)
+    return _points[s]
+
+
+def by_record(d) -> None:
+    """Shared drawings travel record by record, so the packed point list is held open while a drawing is shared."""
+    raw = d.header.get(HEADER)
+    if not isinstance(raw, dict):
+        return
+    if isinstance(raw.get("points"), str):
+        raw = d.header[HEADER] = {**raw, "points": {k: dict(p) for k, p in _unpacked(raw["points"]).items()}}
+    look = raw.get("survey")
+    if isinstance(look, dict) and any("id" not in s for s in look.get("styles") or ()):
+        from app.site import survey
+
+        d.header[HEADER] = {**raw, "survey": {**look, "styles": survey.named(look["styles"])}}
+
+
+def _upgrade(S: dict) -> None:
+    for o in list(S["surfaces"].values()) + list(S["corridors"].values()):
+        if "verts" in o:
+            set_mesh(o, o.pop("verts"), o.pop("tris"))
+        if isinstance(o.get("sections"), list):
+            o["sections"] = pack.rows(o["sections"])
+    S["schema"] = SCHEMA
+
+
+def set_mesh(o: dict, verts, tris) -> dict:
+    o["mesh_v"] = pack.points(verts)
+    o["mesh_t"] = pack.faces(tris, o["mesh_v"])
+    return o
+
+
+def mesh_of(o: dict) -> dict:
+    key = (o["mesh_v"], o["mesh_t"])
+    hit = _tins.get(key)
+    if hit is None:
+        hit = {"verts": pack.unpoints(o["mesh_v"]), "tris": pack.unfaces(o["mesh_t"])}
+        _tins[key] = hit
+        while len(_tins) > 24:
+            _tins.popitem(last=False)
+    else:
+        _tins.move_to_end(key)
+    return hit
+
+
 def save(d, S: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(S))
+    out = copy.deepcopy({k: v for k, v in S.items() if k != "points"})
+    P = S.get("points")
+    if d.id_base is not None and P is not None:
+        old = (d.header.get(HEADER) or {}).get("points")
+        old = old if isinstance(old, dict) else {}
+        out["points"] = {k: old[k] if old.get(k) == p else dict(p) for k, p in P.items()}
+    elif P:
+        s = next((k for k, v in reversed(_points.items()) if v == P), None)
+        if s is None:
+            s = pack.rows([[p[f] for f in FIELDS] for p in P.values()])
+            _points[s] = dict(P)
+        out["points"] = s
+    d.set_header(HEADER, out)
 
 
 def new_id(S: dict, prefix: str) -> str:
@@ -55,11 +127,21 @@ def add_cloud(S: dict, doc_id: str, path: str, name: str = "") -> dict:
         raise SiteError("A project holds at most %d point clouds." % MAX_CLOUDS)
     p = T.read_points(path)
     cid = new_id(S, "P")
-    shown = T.decimate(p)
-    np.save(os.path.join(cloud_dir(doc_id), cid + ".npy"), shown.astype(np.float64))
+    from app.site import clouds
+
+    if S.get("geo"):
+        from app.site import geodesy as Z
+
+        if float(np.abs(p[:, :2]).max()) > 1e7 and S["geo"]["origin"][0]:
+            p = Z.from_map(S["geo"], p / 1000.0)
+    elif float(np.abs(np.median(p[:, :2], axis=0)).max()) > 1e7:
+        o = (np.round(np.median(p[:, :2], axis=0) / 1e4) * 10.0).tolist()
+        S["geo"] = {"crs": {"code": "", "name": "Grid of the file", "method": "local", "datum": "", "unit": 1.0}, "origin": [*o, 0.0], "rotation": 0.0, "scale": 1.0}
+        p = p - [o[0] * 1000.0, o[1] * 1000.0, 0.0]
+    clouds.build(p, os.path.join(cloud_dir(doc_id), cid))
     ground = T.decimate(p, SURF_LIMIT // 2, ground=True)
     np.save(os.path.join(cloud_dir(doc_id), cid + "-ground.npy"), ground.astype(np.float64))
-    rec = {"id": cid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:80], "path": path, "count": int(len(p)), "shown": int(len(shown)), "bbox": [p.min(axis=0).tolist(), p.max(axis=0).tolist()]}
+    rec = {"id": cid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:80], "path": path, "count": int(len(p)), "shown": int(len(p)), "lod": True, "bbox": [p.min(axis=0).tolist(), p.max(axis=0).tolist()]}
     S["clouds"][cid] = rec
     return rec
 
@@ -78,6 +160,8 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
         pts = cloud_points(doc_id, str(raw["cloud"]), ground=True)
     elif raw.get("path"):
         pts = T.read_points(str(raw["path"]))
+    elif isinstance(raw.get("points"), np.ndarray):
+        pts = raw["points"]
     elif raw.get("points"):
         pts = np.asarray([[float(c) for c in p[:3]] for p in raw["points"]], float)
     else:
@@ -86,29 +170,23 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
 
     tin = TR.build(pts, raw)
     sid = new_id(S, "T")
-    S["surfaces"][sid] = {"id": sid, "name": str(raw.get("name") or "Existing ground")[:80], "verts": np.round(tin["verts"], 2).tolist(), "tris": tin["tris"].tolist(),
+    S["surfaces"][sid] = {**set_mesh({"id": sid, "name": str(raw.get("name") or "Existing ground")[:80]}, tin["verts"], tin["tris"]),
                           "breaklines": raw.get("breaklines") or [], "soft_breaklines": raw.get("soft_breaklines") or [], "outer": raw.get("outer") or None,
                           "hides": raw.get("hides") or [], "max_edge": float(raw.get("max_edge") or 0.0), "source": raw.get("cloud") or raw.get("path") or "points"}
     return {**summary_surface(S["surfaces"][sid]), "unrecovered": tin.get("unrecovered", 0)}
 
 
 def summary_surface(s: dict) -> dict:
-    v = np.asarray(s["verts"])
-    return {"id": s["id"], "name": s["name"], "points": len(s["verts"]), "triangles": len(s["tris"]), "z": [float(v[:, 2].min()), float(v[:, 2].max())] if len(v) else None}
+    m = mesh_of(s)
+    v = m["verts"]
+    return {"id": s["id"], "name": s["name"], "points": len(v), "triangles": len(m["tris"]), "z": [float(v[:, 2].min()), float(v[:, 2].max())] if len(v) else None}
 
 
 def tin_of(S: dict, sid: str) -> dict:
     s = S["surfaces"].get(sid)
     if s is None:
-        raise KeyError("No surface %s." % sid)
-    key = "%s|%d|%d|%s|%d|%d" % (sid, len(s["verts"]), len(s["tris"]), s["verts"][0] if s["verts"] else "", id(s["verts"]), id(s["tris"]))
-    hit = _tins.get(key)
-    if hit is None:
-        hit = {"verts": np.asarray(s["verts"], float), "tris": np.asarray(s["tris"], np.int64)}
-        _tins[key] = hit
-        while len(_tins) > 6:
-            _tins.popitem(last=False)
-    return hit
+        raise KeyError("No surface %s." % sid if sid else "Make a surface first.")
+    return mesh_of(s)
 
 
 def add_pad(S: dict, raw: dict) -> dict:
@@ -206,6 +284,8 @@ def mesh(S: dict) -> dict:
         nt += len(t)
 
     for s in S["surfaces"].values():
+        if s.get("hidden"):
+            continue
         tin = tin_of(S, s["id"])
         v, t = tin["verts"], tin["tris"]
         if S["show"].get("bands", True):
@@ -221,21 +301,6 @@ def mesh(S: dict) -> dict:
                     add(v[used], inv.reshape(-1, 3), c, "%s-b%d" % (s["id"], k), "IfcGeographicElement")
         else:
             add(v, t, (0.42, 0.56, 0.38), s["id"], "IfcGeographicElement")
-        if S["show"].get("contours", True):
-            rib = []
-            rtri = []
-            for lv in T.contours(tin, float(S.get("contour") or 1000.0)):
-                for a, b in lv["segments"]:
-                    a, b = np.asarray(a), np.asarray(b)
-                    d = b - a
-                    L = float(np.linalg.norm(d[:2]))
-                    if L < 1e-6:
-                        continue
-                    n = np.array([-d[1], d[0], 0.0]) / L * 60.0
-                    k = len(rib)
-                    rib += [a - n + [0, 0, 30], a + n + [0, 0, 30], b + n + [0, 0, 30], b - n + [0, 0, 30]]
-                    rtri += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
-            add(rib, rtri, (0.20, 0.22, 0.20), "%s-contours" % s["id"], "IfcAnnotation")
         if S["show"].get("slopes"):
             arr, atr = [], []
             for sl in T.slopes(tin, max(1, len(t) // 400)):
@@ -246,8 +311,14 @@ def mesh(S: dict) -> dict:
                 arr += [c + fwd, c - fwd * 0.5 + side, c - fwd * 0.5 - side]
                 atr += [[k, k + 1, k + 2]]
             add(arr, atr, (0.90, 0.40, 0.20), "%s-slopes" % s["id"], "IfcAnnotation")
+    from app.site import corridor as C
+
     for c in S["corridors"].values():
-        add(c["verts"], c["tris"], (0.30, 0.30, 0.32), c["id"], "IfcRoad")
+        for part, colour, v, t in C.painted(c):
+            add(v + [0, 0, 20], t, colour, c["id"] if part == "lane" else "%s-%s" % (c["id"], part), "IfcRoad")
+    for j in (S.get("junctions") or {}).values():
+        jm = mesh_of(j)
+        add(jm["verts"] + [0, 0, 20], jm["tris"], C.PAINT["lane"], j["id"], "IfcRoad")
     if S.get("gradings"):
         from app.site import grading as G
 

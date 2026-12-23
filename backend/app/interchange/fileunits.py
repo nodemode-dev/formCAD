@@ -2,6 +2,7 @@ import os
 import re
 import zipfile
 
+from app.interchange import foreign
 from app.interchange.errors import InterchangeError
 from app.param.units import LENGTH_MM, mm_per_unit
 
@@ -192,7 +193,7 @@ def inspect_file(path: str, d=None) -> dict:
     elif ext in (".step", ".stp", ".iges", ".igs"):
         out["warnings"].append("The file does not declare a length unit that could be read; millimetres are assumed.")
         out["unit"], out["unit_mm"] = "mm", 1.0
-    else:
+    elif ext not in foreign.EXT:
         out["warnings"].append("The format carries no unit; choose the unit the numbers are in.")
     if d is not None:
         name, s = document_unit(d)

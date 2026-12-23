@@ -1,4 +1,5 @@
 import { api, ApiError, type CanvasInput, type CommandLineState, type SnapPayload } from '../../io/api';
+import { optionMeaning, promptText } from '../../ui/i18n';
 import { SNAP_NAMES } from '../overlay';
 import type { CanvasApi, DisplayItem, DragInfo, GripMark, PointerInfo, Pt, SnapMark, TrackMark } from '../types';
 import { IDLE_STATE, pointLike, type Ctx, type Pointer } from './ctx';
@@ -637,11 +638,11 @@ export class Interaction implements Ctx {
     const badge = this.pickActive() && s.cycling > 0 && this.sel.overlap > 1;
     const view: DynView = { ...EMPTY_DYN, visible: true, x: p.px, y: p.py, badge, badgeX: p.px, badgeY: p.py };
     if (this.optOpen && st.options.length) {
-      view.list = { rows: st.options.map((o) => o.label), idx: Math.max(0, this.optIdx) };
+      view.list = { rows: st.options.map((o) => { const means = optionMeaning(o.label); return means ? `${o.label} · ${means}` : o.label; }), idx: Math.max(0, this.optIdx) };
     }
     if (gs) {
       view.boxes = this.liveBoxes(res);
-      view.msg = s.dynprompt ? 'Specify point' : '';
+      view.msg = s.dynprompt ? promptText('Specify point') : '';
       return view;
     }
     if (!st.active) {
@@ -649,7 +650,7 @@ export class Interaction implements Ctx {
       view.msg = typed;
       return view;
     }
-    const prompt = st.prompt.replace(/\s*\[[^\]]*\]/, '').trim();
+    const prompt = promptText(st.prompt).replace(/\s*\[[^\]]*\]/, '').trim();
     if (st.expect === 'point' || (pointLike(st) && st.base)) {
       view.boxes = this.liveBoxes(res);
       const t = this.parseTyped(typed, this.polarFormat());

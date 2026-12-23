@@ -141,7 +141,7 @@ def _nosig(value):
 
 
 def derived_entity(rec) -> bool:
-    return isinstance(rec, dict) and rec.get("kind") == "solidbody" and isinstance(rec.get("source"), dict) and rec["source"].get("op") == "part"
+    return isinstance(rec, dict) and rec.get("kind") == "solidbody" and isinstance(rec.get("source"), dict) and rec["source"].get("op") in ("part", "part-body")
 
 
 def core(eid: str, rec):

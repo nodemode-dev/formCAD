@@ -23,6 +23,28 @@ def get_display(doc_id: str, since: Optional[int] = None, space: str = "model") 
     return Response(content=payload, media_type="application/json")
 
 
+@router.get("/{doc_id}/underlays/{handle}/lines")
+def get_underlay_lines(doc_id: str, handle: int) -> dict:
+    """The lines, arcs and curves of a PDF underlay's page, in page points from its lower left corner."""
+    from app.doc import underlays as U
+    from app.output import pdfvector
+
+    try:
+        doc = service.get(doc_id)
+    except DocumentFault as err:
+        raise HTTPException(err.status, err.message)
+    with doc.lock:
+        e = doc.drawing.get(handle)
+        if e is None or e.kind != "underlay" or e.source != "pdf":
+            raise HTTPException(404, "No such PDF underlay.")
+        full = U.resolve(e.path, U.folder_of(doc))
+        page = int(e.page)
+    try:
+        return pdfvector.curves(pdfvector.read(full, page))
+    except (U.UnderlayError, OSError) as err:
+        raise HTTPException(422, str(err))
+
+
 @router.get("/{doc_id}/underlays/{handle}")
 def get_underlay(doc_id: str, handle: int) -> Response:
     from app.doc import underlays as U
@@ -37,7 +59,7 @@ def get_underlay(doc_id: str, handle: int) -> Response:
             raise HTTPException(404, "No such underlay.")
         full = U.resolve(e.path, U.folder_of(doc))
         page = int(e.page)
-        want = ("pdf",) if e.source == "pdf" else ("png", "jpeg")
+        want = ("pdf",) if e.source == "pdf" else U.IMAGE_KINDS
     if not full or U.kind_of(full) not in want:
         raise HTTPException(404, "The underlay file was not found.")
     try:

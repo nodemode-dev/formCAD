@@ -1,6 +1,6 @@
 from app.doc import commit_hooks
 from app.param import store as S
-from app.part import rebuild, store
+from app.part import profile, rebuild, store
 
 PRIORITY = 80
 WATCHED_TABLES = ("parameters", "sketches", "constraints")
@@ -13,6 +13,7 @@ def watched_handles(d) -> set:
             sk = S.get_sketch(d, rec["params"].get("sketch") or "")
             if sk is not None:
                 out.update(int(h) for h in sk["entities"])
+                out.update(profile.texts_of(d, sk))
         for h in (rec.get("params") or {}).get("tools") or []:
             try:
                 out.add(int(h))
@@ -28,6 +29,13 @@ def follow(doc, tx) -> None:
     if not store.has_part(d):
         return
     keys = list(tx.before)
+    made = set((store.tree(d).get("lanes") or {}).values())
+    lost = [k[1] for k in keys if k[0] == "e" and k[1] in made and k[1] not in d.ents]
+    if lost:
+        from app.part import direct
+
+        direct.erased(doc, lost)
+        return
     handles = watched_handles(d)
     hit = any((k[0] == "e" and k[1] in handles) or (k[0] == "t" and k[1] in WATCHED_TABLES) for k in keys)
     if not hit:

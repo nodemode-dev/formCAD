@@ -3,12 +3,13 @@ from pathlib import Path
 
 from app.core import config
 from app.part.registry import PartError
+from app.toolbox import standard
 
 SHIPPED = Path(__file__).resolve().parents[1] / "data" / "hole-sizes.json"
 USER_NAME = "hole-sizes.json"
 MAX_FILE = 1024 * 1024
 SECTIONS = ("thread_series", "clearance", "counterbore", "countersink", "tap_drill")
-KINDS = ("simple", "counterbore", "countersink", "tapped")
+KINDS = ("simple", "counterbore", "countersink", "tapped", "tapered")
 FITS = ("fine", "medium", "coarse")
 TIP_DEFAULT = 0.0
 NUMBERS = {
@@ -48,9 +49,11 @@ def load() -> dict:
     shipped = read_json(SHIPPED) or {"sources": {}, "notice": "The shipped hole table could not be read."}
     out = {"notice": shipped.get("notice", ""), "sources": dict(shipped.get("sources") or {}), "problems": []}
     user = read_json(user_path())
+    out["sources"].update(standard.sources())
+    printed = {section: standard.rows(section) for section in SECTIONS}
     for section in SECTIONS:
         rows = {}
-        for origin, doc in (("shipped", shipped), ("user", user)):
+        for origin, doc in (("shipped", shipped), ("shipped", printed), ("user", user)):
             if doc is None:
                 continue
             for row in doc.get(section) or []:

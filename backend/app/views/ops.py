@@ -4,7 +4,7 @@ import re
 
 from app.doc import layouts
 from app.doc.kinds.drawview import DrawView
-from app.views import build, model, sources
+from app.views import build, cutout, model, sources
 from app.views.model import ViewError
 
 MAX_VIEWS = 2000
@@ -537,7 +537,7 @@ def info(d, v, cache: bool = False) -> dict:
         "handle": v.handle, "name": v.name, "label": v.label, "vtype": v.vtype, "layout": v.owner[7:], "source": v.source, "vnormal": v.vnormal, "vup": v.vup,
         "scale": v.scale, "scaleText": v.scale_text, "position": v.position, "origin": v.origin, "parent": v.parent, "align": v.align, "section": v.section,
         "detail": v.detail, "broken": v.broken, "crop": v.crop, "show": v.show, "style": v.style, "mode": v.mode, "auto": v.auto, "flat": v.flat, "state": v.state,
-        "bounds": list(v.bounds()), "counts": (v.cache or {}).get("counts", {}), "unitMm": v.unit_mm,
+        "cutouts": cutout.of(v), "bounds": list(v.bounds()), "counts": (v.cache or {}).get("counts", {}), "unitMm": v.unit_mm,
     }
     if cache:
         out["cache"] = v.cache

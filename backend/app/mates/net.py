@@ -4,8 +4,11 @@ import time
 
 import numpy as np
 
-from app.mates import eqs, rig
+from app.mates import eqs, rig, structure
 
+WIDE = 300
+FINE = 8
+REACH = (0, 1, 3)
 RANK_TOL = 1e-6
 FWD = 1e-7
 CTR = 1e-6
@@ -46,6 +49,10 @@ class Network:
         sizes = [b.size for b in bodies] or [100.0]
         self.L = float(scale) if scale else max(1.0, float(np.mean(sizes)))
         self.tol = 1e-10 * max(1.0, self.L)
+        self.trail = self.lead = self.went = None
+        self.reseed()
+
+    def reseed(self):
         self.rng = np.random.default_rng(11)
 
     def pose(self, cid, over=None):
@@ -76,21 +83,32 @@ class Network:
                     seen.append(c)
         return seen
 
-    def jac_mate(self, m, f0, central, scale_rot=True):
+    def jac_mate(self, m, f0, central, scale_rot=True, near=None, exact=False):
         cols = {}
+        still = self.worlds(m)
+        near = {} if near is None else near
         for c in dict.fromkeys(m.comps()):
             b = self.bodies[c]
             if b.fixed:
                 continue
+            block = eqs.slopes(m, still, c) if exact else None
+            if block is not None:
+                if scale_rot:
+                    block[:, 3:] /= self.L
+                cols[c] = block
+                continue
+            if c not in near:
+                near[c] = [self.bump(b, j, h) for h in ((CTR, -CTR) if central else (FWD,)) for j in range(6)]
+
+            def at(pose):
+                return eqs.residual(m, [eqs.world(s, pose) if s.comp == c else w for s, w in zip(m.sides, still)])
+
             block = np.zeros((f0.size, 6))
             for j in range(6):
                 if central:
-                    fp = self.mate_res(m, {c: self.bump(b, j, CTR)})
-                    fm = self.mate_res(m, {c: self.bump(b, j, -CTR)})
-                    col = (fp - fm) / (2 * CTR)
+                    col = (at(near[c][j]) - at(near[c][j + 6])) / (2 * CTR)
                 else:
-                    fp = self.mate_res(m, {c: self.bump(b, j, FWD)})
-                    col = (fp - f0) / FWD
+                    col = (at(near[c][j]) - f0) / FWD
                 block[:, j] = col
             if scale_rot:
                 block[:, 3:] /= self.L
@@ -150,8 +168,12 @@ class Network:
             parts.append(self.extra_res(extra))
         return np.concatenate(parts) if parts else np.zeros(0)
 
-    def snapshot(self):
-        return {k: (b.R.copy(), b.t.copy()) for k, b in self.bodies.items()}
+    def snapshot(self, only=None):
+        ids = self.bodies if only is None else only
+        return {k: (self.bodies[k].R.copy(), self.bodies[k].t.copy()) for k in ids}
+
+    def loose(self):
+        return [c for c, b in self.bodies.items() if not b.fixed]
 
     def restore(self, snap):
         for k, (r, t) in snap.items():
@@ -163,6 +185,24 @@ class Network:
             y = dx[6 * i:6 * i + 6]
             b.t = b.t + y[:3]
             b.R = rig.orthonormal(rig.expm(y[3:] / self.L) @ b.R)
+
+    @staticmethod
+    def damped(JW, J, lam, F):
+        n = J.shape[0]
+        scale = max(1.0, float(np.einsum("ij,ij->", JW, J)) / max(n, 1))
+        if n > WIDE:
+            try:
+                import scipy.sparse as sp
+                from scipy.sparse.linalg import splu
+            except ImportError:
+                pass
+            else:
+                a = sp.csc_matrix(sp.csr_matrix(JW) @ sp.csr_matrix(J).T + sp.identity(n) * (lam * scale))
+                try:
+                    return splu(a, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True}).solve(-F)
+                except RuntimeError as err:
+                    raise np.linalg.LinAlgError(str(err))
+        return np.linalg.solve(JW @ J.T + lam * np.eye(n) * scale, -F)
 
     def lm(self, mates, extra=None, max_it=120, tol=None, lam0=1e-6):
         tol = self.tol if tol is None else tol
@@ -188,12 +228,11 @@ class Network:
                 break
             _, F, J = self.system_for(free, mates, extra)
             JW = J * winv
-            A = JW @ J.T
             nf = float(F @ F)
             improved = False
             for _try in range(12):
                 try:
-                    z = np.linalg.solve(A + lam * np.eye(A.shape[0]) * max(1.0, float(np.trace(A)) / max(A.shape[0], 1)), -F)
+                    z = self.damped(JW, J, lam, F)
                 except np.linalg.LinAlgError:
                     lam *= 10
                     continue
@@ -201,7 +240,7 @@ class Network:
                 big = float(np.max(np.abs(dx))) if dx.size else 0.0
                 if big > limit:
                     dx = dx * (limit / big)
-                snap = self.snapshot()
+                snap = self.snapshot(free)
                 self.step(free, dx)
                 Fn = self.residual(mates, extra)
                 if float(Fn @ Fn) < nf:
@@ -229,14 +268,15 @@ class Network:
     def system_for(self, free, mates, extra):
         col = {c: 6 * i for i, c in enumerate(free)}
         n = 6 * len(free)
-        total = sum(self.mate_res(m).size for m in mates) + (3 * len(extra) if extra else 0)
+        fs = [self.mate_res(m) for m in mates]
+        total = sum(f.size for f in fs) + (3 * len(extra) if extra else 0)
         F = np.zeros(total)
         J = np.zeros((total, n))
         r = 0
-        for m in mates:
-            f0 = self.mate_res(m)
+        near: dict = {}
+        for m, f0 in zip(mates, fs):
             F[r:r + f0.size] = f0
-            for c, block in self.jac_mate(m, f0, False).items():
+            for c, block in self.jac_mate(m, f0, len(mates) <= FINE, near=near, exact=True).items():
                 if c in col:
                     J[r:r + f0.size, col[c]:col[c] + 6] = block
             r += f0.size
@@ -249,21 +289,89 @@ class Network:
             r += 3
         return free, F, J
 
-    def solve(self, mates=None, extra=None, retries=2, **kw):
-        mates = self.active(mates)
-        t0 = time.perf_counter()
-        start = self.snapshot()
+    def solve_part(self, mates, extra, retries, **kw):
+        free = self.free_ids(mates)
+        start = self.snapshot(free)
         ok, it, res = self.lm(mates, extra, **kw)
         tries = 0
         while not ok and tries < retries and mates:
             tries += 1
             self.restore(start)
-            for c in self.free_ids(mates):
+            for c in free:
                 b = self.bodies[c]
                 b.t = b.t + self.rng.normal(0.0, 0.01 * self.L, 3)
                 b.R = rig.orthonormal(rig.expm(self.rng.normal(0.0, 0.02, 3)) @ b.R)
             ok, it2, res = self.lm(mates, extra, **kw)
             it += it2
+        return ok, it, res
+
+    def held_except(self, ids):
+        out = [b for c, b in self.bodies.items() if c not in ids and not b.fixed]
+        for b in out:
+            b.fixed = True
+        return out
+
+    def solve_near(self, m, prefer=()):
+        t0 = time.perf_counter()
+        active = self.active()
+        others = [k for k in active if k.id != m.id]
+        ends = [c for c in self.free_ids([m])]
+        rep = Report()
+        rep.ok = False
+        if not ends or m.kind in structure.ABSOLUTE:
+            return rep
+        start = self.snapshot()
+        near = {c: structure.spread(self, others, [c]) for c in ends}
+        ends.sort(key=lambda c: (c not in prefer, len(near[c]), -list(self.bodies).index(c)))
+        for c in ends:
+            ids = set(near[c])
+            touching = [k for k in others if ids & set(k.comps())]
+            tied = any(k.kind in structure.ABSOLUTE or structure.GROUND in structure.ends_of(self, k) for k in touching)
+            if tied or any(o in ids for o in ends if o != c):
+                continue
+            held = self.held_except({c})
+            before = (self.bodies[c].R.copy(), self.bodies[c].t.copy())
+            ok, it, res = self.lm([m], lam0=1e-13)
+            for b in held:
+                b.fixed = False
+            rep.iterations += it
+            if ok:
+                structure.carry(self, near[c], c, before)
+                rep.ok, rep.residual = True, res
+                break
+            self.restore(start)
+        if not rep.ok:
+            trials = [[c] for c in ends] + [structure.spread(self, others, ends, r) for r in REACH]
+            for ids in trials:
+                ids = set(ids)
+                part = [m] + [k for k in others if ids & set(k.comps())]
+                held = self.held_except(ids)
+                ok, it, res = self.lm(part, max_it=40, lam0=1e-13)
+                for b in held:
+                    b.fixed = False
+                rep.iterations += it
+                if ok:
+                    rep.ok, rep.residual = True, res
+                    break
+                self.restore(start)
+        if rep.ok:
+            for k in active:
+                eqs.update_state(k, self.worlds)
+        rep.ms = (time.perf_counter() - t0) * 1000.0
+        return rep
+
+    def solve(self, mates=None, extra=None, retries=2, **kw):
+        mates = self.active(mates)
+        t0 = time.perf_counter()
+        start = self.snapshot(self.loose())
+        ok, it, res = True, 0, 0.0
+        for part in [mates] if extra or not mates else structure.islands(self, mates):
+            good, n, worst = self.solve_part(part, extra, retries, **kw)
+            it += n
+            res = max(res, worst)
+            if not good:
+                ok = False
+                break
         rep = Report()
         rep.ok, rep.iterations, rep.residual = ok, it, res
         if not ok:
@@ -271,7 +379,7 @@ class Network:
             rep.message = "The mates cannot all be satisfied."
         else:
             for m in mates:
-                eqs.update_state(m, self.worlds(m))
+                eqs.update_state(m, self.worlds)
         rep.ms = (time.perf_counter() - t0) * 1000.0
         return rep
 
@@ -289,12 +397,34 @@ class Network:
     def worlds_with_frames(self, m):
         return self.worlds(m)
 
-    def drag(self, cid, local_point, target, weight=DRAG_W, polish=True):
+    def drag(self, cid, local_point, target, weight=DRAG_W, polish=True, frozen=()):
+        t0 = time.perf_counter()
+        if cid in frozen:
+            rep = Report()
+            rep.message = "The mates hold this component in place."
+            return rep
+        held = [self.bodies[c] for c in frozen if c in self.bodies and not self.bodies[c].fixed]
+        for x in held:
+            x.fixed = True
+        try:
+            near = set(structure.spread(self, self.active(), [cid]))
+            rest = [x for c, x in self.bodies.items() if c not in near and not x.fixed]
+            for x in rest:
+                x.fixed = True
+            held += rest
+            rep = self.drag_free(cid, local_point, target, weight, polish)
+        finally:
+            for x in held:
+                x.fixed = False
+        rep.ms = (time.perf_counter() - t0) * 1000.0
+        return rep
+
+    def drag_free(self, cid, local_point, target, weight, polish):
         t0 = time.perf_counter()
         b = self.bodies[cid]
         if b.fixed:
             raise eqs.MateError("A fixed component cannot be dragged.")
-        mates = self.active()
+        mates = [m for m in self.active() if any(not self.bodies[c].fixed for c in m.comps())]
         start = self.snapshot()
         lp = np.asarray(local_point, dtype=float)
         tg = np.asarray(target, dtype=float)
@@ -332,10 +462,11 @@ class Network:
 
     def descend(self, mates, extra, b, lp, tg, prev, polish=True):
         gap = prev
+        self.trail = None
         for _ in range(80):
             moved = False
             for frac in (1.0, 0.5, 0.25, 0.1):
-                keep = self.snapshot()
+                keep = self.snapshot(self.loose())
                 if not self.tangent_step(mates, extra, frac):
                     break
                 if polish:
@@ -343,6 +474,7 @@ class Network:
                 gap = float(np.linalg.norm(b.R @ lp + b.t - tg))
                 if gap < prev - 1e-9 * self.L:
                     moved = True
+                    self.trail = self.went if self.went and abs(self.went[2]) > 1e-12 else None
                     break
                 self.restore(keep)
             if not moved or prev - gap < 1e-7 * self.L:
@@ -365,7 +497,7 @@ class Network:
         if dx is None:
             return False
         if sides:
-            snap = self.snapshot()
+            snap = self.snapshot(free)
             before = self.residual(mates)
             self.step(free, dx * frac)
             after = self.residual(mates)
@@ -376,6 +508,7 @@ class Network:
                 if dx is None:
                     return False
         self.step(free, dx * frac)
+        self.went = None if self.lead is None else (*self.lead, float(self.lead[0] @ dx) * frac)
         return True
 
     def null_step(self, Jh, Js, rs):
@@ -385,17 +518,38 @@ class Network:
             N = Vt[rank:].T
         else:
             N = np.eye(Js.shape[1])
+        self.lead = None
         if N.shape[1] == 0:
             return None
-        dx = N @ np.linalg.lstsq(Js @ N, -rs, rcond=1e-6)[0]
+        reach = Js @ N
+        _, s, Vt = np.linalg.svd(reach, full_matrices=False)
+        dx = self.one_way(N @ Vt[0], reach @ Vt[0], rs) if s.size == 1 or s[1] <= 1e-6 * s[0] else None
+        if dx is None:
+            dx = N @ np.linalg.lstsq(reach, -rs, rcond=1e-6)[0]
         big = float(np.max(np.abs(dx))) if dx.size else 0.0
         if big < 1e-12 * self.L:
             return None
         limit = 0.25 * self.L
         return dx * (limit / big) if big > limit else dx
 
+    def one_way(self, n, col, rs):
+        slope, flat = float(col @ rs), float(col @ col)
+        if flat < 1e-12:
+            return None
+        self.lead = (n, slope)
+        a = -slope / flat
+        if self.trail is not None:
+            n0, slope0, went = self.trail
+            bend = (slope * math.copysign(1.0, float(n @ n0)) - slope0) / went
+            if bend > 0.05 * flat:
+                b = -slope / bend
+                a = b if abs(b) < 4.0 * abs(a) else 4.0 * a
+        return a * n
+
     def one_sided(self, mates):
         out, r = [], 0
+        if not any(m.kind in ("limitdistance", "limitangle", "slot") for m in mates):
+            return out
         for m in mates:
             n = self.mate_res(m).size
             if m.kind in ("limitdistance", "limitangle") or (m.kind == "slot" and m.opt.get("position", "free") not in ("centre", "center")):
@@ -456,6 +610,12 @@ class Network:
 
     def analyse(self, mates=None):
         mates = self.active(mates)
+        try:
+            return structure.analyse(self, mates)
+        except (structure.Unsure, np.linalg.LinAlgError):
+            return self.analyse_whole(mates)
+
+    def analyse_whole(self, mates):
         free = self.free_ids(mates)
         unmated = [c for c, b in self.bodies.items() if not b.fixed and c not in free]
         if mates:

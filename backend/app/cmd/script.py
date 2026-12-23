@@ -37,6 +37,7 @@ class ScriptRun:
         self.note = ""
         self.caller = ""
         self.files = ()
+        self.writes = None
 
     def info(self) -> dict:
         return {"name": self.name, "line": min(self.index, len(self.lines)), "lines": len(self.lines), "state": self.state, "repeat": self.repeat, "iteration": self.iteration + 1, "note": self.note}
@@ -80,6 +81,7 @@ def start(runner, name: str, lines: list, repeat: bool = False, times: int | Non
 
     sc.caller = guard.CALLER.get()
     sc.files = guard.FILES.get()
+    sc.writes = guard.WRITES.get()
     runner.script = sc
     runner.log("Running script %s." % name)
     return sc
@@ -175,6 +177,9 @@ def drain(runner) -> None:
     sc.wait_until = 0.0
     sc.executing = True
     steps = 0
+    from app.core import guard
+
+    mark = guard.WRITES.set(sc.writes)
     try:
         while runner.script is sc and sc.state == "running":
             if sc.wait_until > time.monotonic():
@@ -204,6 +209,7 @@ def drain(runner) -> None:
                 runner.log("Script %s stopped at line %d. Type RESUME to continue with the next line." % (sc.name, line_no))
                 return
     finally:
+        guard.WRITES.reset(mark)
         sc.executing = False
 
 

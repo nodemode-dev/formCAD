@@ -1,4 +1,5 @@
 import math
+import random
 
 import pytest
 
@@ -117,6 +118,18 @@ def test_mesh_booleans_of_two_overlapping_cubes_follow_inclusion_and_exclusion(d
     assert h.volume(tris) == pytest.approx(expected, rel=1e-9)
     assert h.open_edges(tris) == 0
     assert [e["handle"] for e in doc.entities("meshbody")] == [a]
+
+
+def test_a_union_with_a_torn_mesh_is_refused_with_a_sentence_and_changes_nothing(doc, tmp_path):
+    h.metric(doc)
+    a = imported(doc, tmp_path, cube_triangles(10.0), "a.stl")
+    rng = random.Random(213)
+    points = [tuple(rng.uniform(0.0, 20.0) for _ in range(3)) for _ in range(100)]
+    torn = imported(doc, tmp_path, [tuple(rng.sample(points, 3)) for _ in range(200)], "torn.stl")
+    for base, tool in ((a, torn), (torn, a)):
+        assert "is not a closed manifold mesh" in doc.command("meshboolean", op="union", base=base, tools=[tool])["error"]
+    assert sorted(e["handle"] for e in doc.entities("meshbody")) == sorted([a, torn])
+    assert report(doc, a)["volume"] == pytest.approx(1000.0, rel=1e-9)
 
 
 def test_a_box_mesh_converted_to_a_solid_and_back_keeps_its_volume_and_six_faces(doc, tmp_path):

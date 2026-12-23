@@ -4,7 +4,7 @@ from typing import Callable, Optional
 TYPES: dict = {}
 PLANE_SOURCES: dict = {}
 KINDS = ("length", "angle", "int", "bool", "enum", "text", "vector", "json")
-REF_KINDS = ("face", "edge", "vertex", "sketch", "plane", "feature")
+REF_KINDS = ("face", "edge", "vertex", "sketch", "plane", "feature", "body")
 
 
 class PartError(ValueError):

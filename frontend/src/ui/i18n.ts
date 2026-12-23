@@ -1,4 +1,6 @@
 import { loadPrefs } from './prefs';
+import { FIRST, LATER, fill, hasBook } from './i18n/books';
+import { Book, optionPlain, type Trust } from './i18n/match';
 import { LANG_NAMES, LANG_PARENT, RTL_LANGS, isLang as isLangCode, type Lang } from './i18n/langs';
 
 export type { Lang } from './i18n/langs';
@@ -50,6 +52,7 @@ const LOADERS: Record<Lang, () => Promise<Table>> = {
   'ar': () => rows(import('./i18n/tables/ar.a'), import('./i18n/tables/ar.b'), import('./i18n/tables/ar.c'), import('./i18n/tables/ar.d')),
   'hi': () => rows(import('./i18n/tables/hi.a'), import('./i18n/tables/hi.b'), import('./i18n/tables/hi.c'), import('./i18n/tables/hi.d')),
 };
+const MORE = import.meta.glob<{ default: Record<number, string> }>('./i18n/tables/*.e.ts');
 const tables = new Map<Lang, Table>([['en', {}]]);
 
 const saved = loadPrefs().language;
@@ -66,8 +69,64 @@ async function load(l: Lang): Promise<void> {
     if (!code || tables.has(code) || code === 'en') continue;
     const loader = LOADERS[code];
     if (!loader) throw new Error(`no table for ${code}`);
-    tables.set(code, await loader());
+    const more = MORE[`./i18n/tables/${code}.e.ts`];
+    const [table, extra] = await Promise.all([loader(), more ? rows(more()) : {}]);
+    tables.set(code, { ...table, ...extra });
   }
+  const codes = codesOf(l);
+  if (l === 'en' || books.has(l) || !hasBook(codes)) return;
+  const book = new Book();
+  await fill(book, codes, FIRST);
+  books.set(l, book);
+}
+
+const books = new Map<Lang, Book>();
+const complete = new Set<Lang>();
+const codesOf = (l: Lang): Lang[] => [LANG_PARENT[l], l].filter((c): c is Lang => !!c);
+const whenIdle = (fn: () => void): void => { if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 4000 }); else setTimeout(fn, 300); };
+
+/** The refusals and reports come after the start, when the page has nothing else to do. */
+function loadLater(l: Lang): void {
+  const book = books.get(l);
+  if (!book || complete.has(l)) return;
+  complete.add(l);
+  whenIdle(() => {
+    fill(book, codesOf(l), LATER, () => new Promise((done) => whenIdle(done))).then(() => whenIdle(() => {
+      book.warm();
+      if (current !== l) return;
+      for (const fn of messageListeners) fn();
+      translatePage();
+    }), () => complete.delete(l));
+  });
+}
+
+const messageListeners = new Set<() => void>();
+/** Called when the language changes and when the later part of its messages has come. */
+export function onMessages(fn: () => void): void { messageListeners.add(fn); listeners.add(fn); }
+
+const inBook = (text: string, trust: Trust): string | undefined => books.get(current)?.find(text, trust);
+
+/** A text of the engine: a refusal, a report, a label. Only for places where no text of the person can stand. */
+export function message(english: string): string {
+  if (current === 'en' || !english) return english;
+  const known = t(english);
+  return known !== english ? known : inBook(english, 'message') ?? english;
+}
+
+/** A command prompt or a line of the command history. Options, defaults and what was typed stay as they are. */
+export function promptText(english: string): string {
+  if (current === 'en' || !english) return english;
+  const book = books.get(current);
+  return book ? book.prompt(english, message, (s) => book.has(s) || inTables(s)) ?? english : t(english);
+}
+
+const inTables = (s: string): boolean => codesOf(current).some((c) => tables.get(c)?.[s] !== undefined);
+
+/** What an option word of a prompt means, or nothing when the word is not known. The word to type stays English. */
+export function optionMeaning(word: string): string {
+  if (current === 'en') return '';
+  const plain = optionPlain(word), shown = message(plain);
+  return shown === plain || shown.toLowerCase() === word.toLowerCase() ? '' : shown;
 }
 
 export function t(english: string): string {
@@ -77,7 +136,7 @@ export function t(english: string): string {
   const parent = LANG_PARENT[current];
   const look = (k: string): string | undefined => tables.get(current)?.[k] ?? (parent ? tables.get(parent)?.[k] : undefined);
   const found = look(base) ?? (tail ? look(english) : undefined);
-  if (found === undefined) return english;
+  if (found === undefined) return inBook(english, 'page') ?? english;
   return tail && look(base) !== undefined ? `${found}${tail}` : found;
 }
 
@@ -91,8 +150,6 @@ export function tn(n: number, one: string, other: string): string {
   try { shown = new Intl.NumberFormat(lang === 'en' ? 'en' : lang).format(n); } catch { shown = String(n); }
   return form.replace('{n}', shown);
 }
-
-const known = (text: string): boolean => current !== 'en' && t(text) !== text;
 
 let back: Map<string, string> | null = null;
 
@@ -127,6 +184,7 @@ export async function setLanguage(l: Lang): Promise<void> {
   back = reverse(was);
   translatePage();
   back = null;
+  loadLater(l);
 }
 
 export async function startLanguage(): Promise<void> {
@@ -136,6 +194,7 @@ export async function startLanguage(): Promise<void> {
   current = saved;
   document.documentElement.lang = saved;
   document.documentElement.dir = RTL_LANGS.has(saved) ? 'rtl' : 'ltr';
+  loadLater(saved);
 }
 
 export function onLanguage(fn: () => void): () => void {
@@ -144,7 +203,20 @@ export function onLanguage(fn: () => void): () => void {
 }
 
 const ATTRS = ['title', 'aria-label', 'placeholder'] as const;
-const SKIP = 'textarea, input, script, style, canvas, [contenteditable], [data-no-i18n], .cv-tab-name, .cv-tb-doc, .cv-cmdline, .cv-layer-name, .cv-home-name';
+const SKIP = 'textarea, input, script, style, canvas, [contenteditable], [data-no-i18n], [translate="no"], .cv-tab-name, .cv-tb-doc, .cv-cmd-bar, .cv-cmd-history, .cv-cmd-pop-body, .cv-dyn,.cv-layer-name, .cv-home-name, .cv-st-layer-name, .dx-name, .rg-name, .lp-combo-name, .lm-lt-name, .cv-sv-name, .bim-prop-name, .p11-comments, .bim-topic-comments, .bim-topic-title, .bim-topic-desc, .bim-node-name, .lm-name, .lm-c-description > span, .ss-title, .cv-hf-name, .al-start-name, .lp-name, .cv-home-open-name, .lm-filter-name, .cv-list-name, .op-name, .gp-rname, .pp-chip-t, .ft-dock-tab-title, .cv-cmd-ac-text';
+/** Places that hold only what the engine says, and rows that mostly hold names given by people. */
+const SPOKEN = '.cv-toast-text, .cv-st-hint, .cv-cmd-ac-label';
+const NAMES = '.u8-row-name, .bim-name, .ec-row-name, .dw-row-name, .ap-name';
+const LONGEST = 1200;
+const say = (e: Element | null, s: string): string => books.has(current) && e?.closest(SPOKEN) ? promptText(s) : t(s);
+/** A row of names keeps a short text as it is: 'Wall' can be the name of a body there. Choices that are their own value and table cells take short texts from the older tables only. */
+function isName(n: Text, s: string): boolean {
+  const e = n.parentElement;
+  if (!e || s.split(/\s+/, 4).length > 3) return false;
+  if (e.closest(NAMES)) return true;
+  const data = e instanceof HTMLOptionElement ? e.value === s : !!e.closest('td, [role="cell"], [role="gridcell"]');
+  return data && books.has(current) && !inTables(s);
+}
 const textEn = new WeakMap<Text, { en: string; shown: string }>();
 const attrEn = new WeakMap<Element, Map<string, { en: string; shown: string }>>();
 let observer: MutationObserver | null = null;
@@ -157,21 +229,22 @@ const skipped = (n: Node | null): boolean => {
 function translateText(node: Text): void {
   const raw = node.data, rec = textEn.get(node);
   if (rec && raw === rec.shown) {
-    const next = t(rec.en);
+    const bare = rec.en.trim(), next = rec.en.replace(bare, () => say(node.parentElement, bare));
     if (next !== raw) { rec.shown = next; node.data = next; }
     if (current === 'en' || next === rec.en) textEn.delete(node);
     return;
   }
   const trimmed = raw.trim();
   const source = trimmed ? backOf(trimmed) : undefined;
-  if (source !== undefined && !skipped(node)) {
+  if (source !== undefined && !skipped(node) && !isName(node, trimmed)) {
     const en = raw.replace(trimmed, source), next = raw.replace(trimmed, t(source));
     if (next === en) textEn.delete(node); else textEn.set(node, { en, shown: next });
     node.data = next;
     return;
   }
-  if (!trimmed || trimmed.length > 200 || !known(trimmed) || skipped(node)) { if (rec) textEn.delete(node); return; }
-  const next = raw.replace(trimmed, t(trimmed));
+  const shown = !trimmed || trimmed.length > LONGEST ? trimmed : say(node.parentElement, trimmed);
+  if (shown === trimmed || skipped(node) || isName(node, trimmed)) { if (rec) textEn.delete(node); return; }
+  const next = raw.replace(trimmed, () => shown);
   textEn.set(node, { en: raw, shown: next });
   node.data = next;
 }
@@ -186,7 +259,7 @@ function translateAttrs(node: Element): void {
     let recs = attrEn.get(node);
     const rec = recs?.get(a);
     if (rec && v === rec.shown) {
-      const next = t(rec.en);
+      const next = say(node, rec.en);
       if (next !== v) { rec.shown = next; node.setAttribute(a, next); }
       continue;
     }
@@ -198,9 +271,9 @@ function translateAttrs(node: Element): void {
       node.setAttribute(a, next);
       continue;
     }
-    if (!known(v) || skippedAttr(node)) { recs?.delete(a); continue; }
+    const next = say(node, v);
+    if (next === v || skippedAttr(node)) { recs?.delete(a); continue; }
     if (!recs) { recs = new Map(); attrEn.set(node, recs); }
-    const next = t(v);
     recs.set(a, { en: v, shown: next });
     node.setAttribute(a, next);
   }

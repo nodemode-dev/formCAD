@@ -65,6 +65,7 @@ export class Snap3dLayer implements ViewLayer {
     const c = vp.canvas;
     const move = (e: PointerEvent): void => {
       if (!this.enabled || (e.buttons & 7) !== 0) return;
+      if (this.vp.tool) { this.clear(); return; }
       const r = c.getBoundingClientRect();
       this.ask(e.clientX - r.left, e.clientY - r.top);
     };
@@ -118,7 +119,7 @@ export class Snap3dLayer implements ViewLayer {
   }
 
   draw(g: CanvasRenderingContext2D, project: (p: Vec3) => { x: number; y: number } | null, ink: InkColors, pal: Palette): void {
-    if (!this.enabled || !this.candidates.length) return;
+    if (!this.enabled || !this.candidates.length || this.vp.tool) return;
     const cur = this.current;
     g.save();
     g.lineWidth = 1.5;

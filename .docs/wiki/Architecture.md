@@ -15,6 +15,8 @@ FormCAD is one engine with several faces. The engine owns state; every face (the
 | Desktop shell | `src-tauri/` | Tauri 2 window, splash, title bar; starts the frozen engine from its `engine` resource folder | [[Desktop-Shell]] |
 | Android shell | `android/` | Kotlin WebView app; the engine runs in process under Chaquopy | [[Android]] |
 | MCP server and skills | `backend/app/automation/`, `skills/`, `agents/manifest.json` | MCP over stdio and HTTP, two skill packs, the agent dock | [[Agents-and-MCP]] |
+| Team server | `backend/app/team/`, `frontend/src/live/` | hosts shared documents, from the window or as its own process; every copy keeps a full engine | [[Live-Editing]] |
+| Browser build | `frontend/src/web/`, `backend/app/web/`, `setup/build_web.py` | the engine, the kernel and the IFC reader in WebAssembly, kept for use without a network by a service worker | [[Workers]] |
 | Setup scripts | `setup/`, `formCAD`, `formCAD.bat` | install, boot, freeze, desktop, doctor, test, agents | [[Getting-Started]] |
 
 ## Top-level folders
@@ -52,7 +54,7 @@ The OpenCascade kernel and the mesher are under the LGPL. Running them as separa
 
 ## The engine's folders (selection)
 
-`backend/app/doc` the drawing database and the .fcad container · `backend/app/cmd` the command pipeline · `backend/app/part` the feature tree · `backend/app/assembly` and `backend/app/mates` assemblies · `backend/app/sheetmetal` · `backend/app/graph` · `backend/app/vault` · `backend/app/render` · `backend/app/cam` and `backend/app/cam3d` · `backend/app/sim`, `backend/app/simnl`, `backend/app/topo`, `backend/app/flow` · `backend/app/gen` · `backend/app/ecad`, `backend/app/pcb`, `backend/app/schem` · `backend/app/bim` and `backend/app/building` · `backend/app/structure` · `backend/app/automation` the CLI, MCP, control protocol, macros and plugins. [[Engine]] has the full map.
+`backend/app/doc` the drawing database and the .fcad container · `backend/app/cmd` the command pipeline · `backend/app/part` the feature tree · `backend/app/assembly` and `backend/app/mates` assemblies · `backend/app/sheetmetal` · `backend/app/graph` · `backend/app/vault` · `backend/app/render` · `backend/app/cam` and `backend/app/cam3d` · `backend/app/sim`, `backend/app/simnl`, `backend/app/topo`, `backend/app/flow` · `backend/app/gen` · `backend/app/ecad`, `backend/app/pcb`, `backend/app/schem` · `backend/app/bim` and `backend/app/building` · `backend/app/structure` · `backend/app/review`, `backend/app/site`, `backend/app/concept`, `backend/app/systems`, `backend/app/electrical`, `backend/app/perform` the other areas of the BIM studio · `backend/app/interchange` file formats · `backend/app/sheetset` and `backend/app/standards` · `backend/app/team` shared documents · `backend/app/automation` the CLI, MCP, control protocol, macros and plugins. [[Engine]] has the full map.
 
 ## Data flow of one command
 
@@ -61,5 +63,6 @@ The OpenCascade kernel and the mesher are under the LGPL. Running them as separa
 3. The runner (`backend/app/cmd/runner.py`) applies the registered command (`backend/app/cmd/registry.py`) to the document inside one undo step. Solid work goes to the kernel worker as JSON lines.
 4. The engine publishes an event on its `/api/events` WebSocket (`backend/app/routers/events.py`).
 5. The interface (`frontend/src/io/events.ts`) receives it and patches only the nodes that changed.
+6. In a shared document the change also goes to the team server as a short list of operations, before it is final, so a change to something another person holds is refused with nothing done (`backend/app/team/live.py`).
 
 On the desktop the shell starts the frozen engine on a free port and gives the window its keys; on Android the shell starts the same engine in process; in the browser build the engine runs in a WebAssembly worker (`frontend/src/web/engine-worker.ts`).

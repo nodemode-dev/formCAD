@@ -1,12 +1,18 @@
 import json
 import os
 import stat
+import struct
 import tempfile
 import zipfile
+import zlib
 from datetime import datetime, timezone
 
+import pydantic_core
+
 from app import __version__
+from app.core import plaintext
 from app.doc import tables as T
+from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
 
 FORMAT = "formcad"
@@ -35,6 +41,13 @@ def _reject_constant(name):
     raise ValueError("non-finite number " + name)
 
 
+def read_json(raw: bytes):
+    try:
+        return pydantic_core.from_json(raw, allow_inf_nan=False)
+    except ValueError:
+        return json.loads(raw, parse_constant=_reject_constant)
+
+
 def build_manifest(drawing: Drawing, title: str, created: str, modified: str | None = None, kind: str = "drawing") -> dict:
     h = drawing.header
     return {
@@ -56,7 +69,8 @@ def encode(drawing: Drawing, title: str, created: str, kind: str = "drawing", ke
     from app.doc import editstate
 
     try:
-        doc_bytes = json.dumps(editstate.persistent_dict(drawing, keep_edits), separators=(",", ":"), allow_nan=False).encode("utf-8")
+        with no_collect():
+            doc_bytes = json.dumps(editstate.persistent_dict(drawing, keep_edits), separators=(",", ":"), allow_nan=False).encode("utf-8")
         man_bytes = json.dumps(build_manifest(drawing, title, created, None, kind), indent=2, allow_nan=False).encode("utf-8")
     except ValueError as err:
         raise ContainerError("The drawing holds numbers that cannot be stored: " + str(err), "nonfinite")
@@ -184,6 +198,10 @@ def validate_document(data) -> None:
     if not isinstance(ents, list):
         raise ContainerError("document.json: entities must be a list.", "baddoc")
     for i, e in enumerate(ents):
+        if type(e) is dict and type(e.get("kind")) is str and type(e.get("owner", "model")) is str:
+            h = e.get("handle")
+            if type(h) is int and h > 0:
+                continue
         if not isinstance(e, dict) or not isinstance(e.get("kind"), str):
             raise ContainerError("document.json: entity " + str(i) + " has no kind.", "baddoc")
         h = e.get("handle")
@@ -206,6 +224,9 @@ def repair(d: Drawing) -> None:
         d.tables["textstyles"].put(T.new_textstyle("Standard"))
     if not d.tables["dimstyles"].has("Standard"):
         d.tables["dimstyles"].put(T.new_dimstyle("Standard"))
+    for rec in d.tables["blocks"].values():
+        if not isinstance(rec.get("base"), (list, tuple)) or len(rec["base"]) < 2:
+            rec["base"] = [0.0, 0.0, 0.0]
     for e in d.ents.values():
         if not e.layer:
             e.layer = "0"
@@ -216,6 +237,16 @@ def repair(d: Drawing) -> None:
 
 
 def load(path: str):
+    try:
+        with no_collect():
+            return _load(path)
+    except (zipfile.BadZipFile, zlib.error, struct.error, OSError, EOFError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, IndexError) as err:
+        raise ContainerError("The drawing is damaged and cannot be opened. File, Recover may bring back what is left of it.", "corrupt") from err
+    except MemoryError as err:
+        raise ContainerError("The drawing needs more memory than this computer can give.", "toolarge") from err
+
+
+def _load(path: str):
     src = os.path.realpath(os.path.expanduser(path))
     try:
         st = os.stat(src)
@@ -252,12 +283,14 @@ def load(path: str):
         except (zipfile.BadZipFile, OSError, RuntimeError) as err:
             raise ContainerError("A stored 3D part cannot be read: " + str(err), "corrupt")
     try:
-        data = json.loads(raw, parse_constant=_reject_constant)
+        data = read_json(raw)
     except ValueError as err:
         raise ContainerError("document.json is not valid JSON: " + str(err), "badjson")
+    if plaintext.ESCAPED.search(raw):
+        data = plaintext.clean_deep(data)
     validate_document(data)
     try:
-        d = Drawing.from_dict(data)
+        d = Drawing.from_dict(data, owned=True)
     except (KeyError, TypeError, ValueError) as err:
         raise ContainerError("document.json could not be built: " + str(err), "baddoc")
     d.blobs.update(stored)

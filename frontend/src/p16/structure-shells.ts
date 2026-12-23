@@ -1,7 +1,7 @@
 import { el, setDisabled, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
-import { checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl } from './kit';
+import { cardTable, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl } from './kit';
 import { bim, NATIVE, type Json } from './store';
 import { num, structureView } from './structure-view';
 import { unitLabel } from './structure-words';
@@ -20,9 +20,8 @@ export function shellResults(): { root: HTMLElement; load(r: Json | null, rid: s
   const field = selectCtl('Colour by', FIELDS, () => void show());
   const face = selectCtl('Face', [['true', 'Top'], ['false', 'Bottom']], () => void show());
   const rep = reportBox(3);
-  const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
-  (wrap.querySelector('thead tr') as HTMLElement).replaceChildren(...['Panel', 'Kind', 'Elements', 'Max deflection mm', 'Max moment kNm/m', 'Reinforcement mm2/m'].map((h) => { const th = el('<th></th>'); setText(th, t(h)); return th; }));
-  const rows = keyedList<Json>(wrap.querySelector('tbody') as HTMLElement, () => el('<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>'), (tr, p) => {
+  const tab = cardTable(['Panel', 'Kind', 'Elements', 'Max deflection mm', 'Max moment kNm/m', 'Reinforcement mm2/m']), wrap = tab.el;
+  const rows = keyedList<Json>(tab.body, tab.row, (tr, p) => {
     const as = p.as_req;
     const asText = as === undefined || as === null ? '' : typeof as === 'object' ? Object.values(as as Record<string, number>).map((v) => Math.round(Number(v))).join(' / ') : String(Math.round(Number(as)));
     [String(p.parent), t(KIND[String(p.kind)] ?? String(p.kind)), String(p.elements), num(Number(p.max_w)), num(Number(p.max_m)), asText].forEach((v, i) => setText(tr.children[i] as HTMLElement, v));

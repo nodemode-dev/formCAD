@@ -309,7 +309,7 @@ def _block(sk, refs, x0, ctx, touch):
 
 
 def build(sk, kind, refs, value, ctx):
-    x0 = sk.xarray()
+    x0 = sk._x
     ents = []
     vars_ = []
 
@@ -420,7 +420,7 @@ def build(sk, kind, refs, value, ctx):
         else:
             idx = list(range(ent.off, ent.off + ent.n))
             touch(ent, idx)
-            base = np.array(ctx["base"], dtype=float) if "base" in ctx else x0[idx].copy()
+            base = np.array(ctx["base"], dtype=float) if "base" in ctx else np.array([x0[i] for i in idx], dtype=float)
             ctx["base"] = [float(v) for v in base]
             fn = lambda x: x[idx] - base
             rows = len(idx)

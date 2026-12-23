@@ -118,6 +118,11 @@ class PropsBody(BaseModel):
     remove: list[str] = []
 
 
+class FlexBody(BaseModel):
+    component: str
+    flexible: bool = True
+
+
 def _doc(doc_id: str):
     try:
         return service.get(doc_id)
@@ -224,6 +229,11 @@ def _apply_edit(doc, cid, body: ComponentEdit):
 @router.patch("/{doc_id}/assembly/components/{cid}")
 def edit_component(doc_id: str, cid: str, body: ComponentEdit) -> dict:
     return _edit(doc_id, "ASMEDIT", lambda doc: _apply_edit(doc, cid, body))
+
+
+@router.post("/{doc_id}/assembly/flexible")
+def flexible(doc_id: str, body: FlexBody) -> dict:
+    return _edit(doc_id, "ASMFLAGS", lambda doc: model.set_flags(doc, body.component, flexible=body.flexible))
 
 
 @router.delete("/{doc_id}/assembly/components/{cid}")
@@ -369,7 +379,15 @@ def edit_in_context(doc_id: str, cid: str) -> dict:
     except DocumentFault as err:
         raise HTTPException(err.status, err.message)
     part.in_context = {"host": host.id, "cid": rec["id"], "label": rec["label"], "host_name": host.name}
-    return {"doc": part.summary(), "host": host.id, "cid": rec["id"]}
+    out = {"doc": part.summary(), "host": host.id, "cid": rec["id"]}
+    from app.assembly import links
+
+    if links.items(part.drawing):
+        try:
+            out["links"] = _edit(part.id, "CONTEXTLINK", lambda doc: links.update(doc, host))
+        except HTTPException as err:
+            out["links"] = {"moved": [], "failed": [{"id": "", "message": str(err.detail)}]}
+    return out
 
 
 @router.get("/{doc_id}/assembly/context")

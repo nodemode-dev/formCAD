@@ -10,7 +10,7 @@ Everything outside the window that drives FormCAD: LISP, scripts, macros, plugin
 | Scripts | command lists run with `script` or `rscript` |
 | Macros | recorded command lists and Python macros in an isolated process |
 | Plugins | hashed folders that register commands, nodes or both |
-| CLI | `formcad-engine info`, `convert`, `run`, `commands`, `perf`, `graph run`, and more; no window |
+| CLI | `formcad-engine info`, `convert`, `run`, `commands`, `perf`, `standards`, `graph run`, and more; no window |
 | MCP | a server on standard input and output, or HTTP at `POST /mcp` behind the token; `GET /api/automation/status` prints the lines to register it |
 | Control protocol | newline JSON on a loopback port, turned on with `FORMCAD_CONTROL_PORT` |
 
@@ -46,7 +46,25 @@ A run's result carries `sandbox` with `system`, `files`, `network` and `programs
 
 ## Granted folders
 
-A macro or agent may read and write files only inside folders it was granted. For a macro the grant is the run's own list. For agents it is the `agentFolders` setting, which only you can change in the window. Paths are resolved to their real location before the check, so a link out of a granted folder does not escape it. Output extensions are forced by the engine.
+A macro or agent may read and write files only inside folders it was granted. For a macro the grant is the run's own list. For agents it is the `agentFolders` setting; you grant folders in Preferences, Agents, and an agent cannot change the list. Paths are resolved to their real location before the check, so a link out of a granted folder does not escape it. Output extensions are forced by the engine.
+
+Inside a granted folder an agent can write exports and saved models: IFC (`building_export`, `bim_save`), BCF files, schedules, takeoff, punch and steel lists, and LandXML. It can also read a rebar shape table there. Anywhere else these are refused.
+
+## Permission of outside agents
+
+Two things are asked, and kept, apart (`backend/app/automation/agents.py`, `filewrites.py`):
+
+| Level | Asked when | Covers |
+| --- | --- | --- |
+| Change drawings | a tool that is not read-only runs | drawings, never files |
+| Write files | a call names a file to write | one granted folder and the folders in it |
+
+The answers are Decline, Allow once, Allow until FormCAD closes, and Always allow this agent. A lasting permission belongs to the agent's name, and to its key when it has one; one for the session also belongs to the same connection. Without a name and a key an agent can be allowed only once. Always allow every outside agent (`choice` allowed) covers drawings; its counterpart for files is a box of its own. With no window open, the setting When no window is open decides. Agent tabs of the dock are yours and are not asked.
+
+- An agent's name travels as `X-FormCAD-Agent`, its key as `X-FormCAD-Agent-Key` (from `FORMCAD_AGENT_KEY` in the agent's own configuration; the line in Preferences brings a new one each time), its connection as `X-FormCAD-Agent-Connection` (the stdio bridge) or `Mcp-Session-Id` (HTTP).
+- Lasting permissions stand in `automation.json` under a seal. When the file was changed outside FormCAD, none of them counts and FormCAD asks again.
+- What the arguments do not show is caught later: every file a call opens for writing is compared with the folders that call was allowed.
+- Routes for the window: `DELETE /api/automation/agents/grants` (all) or `/grants/{id}` (one), and `PUT /api/automation/agents/folders`.
 
 ## Plugins
 
@@ -54,7 +72,11 @@ A plugin folder has `plugin.json` with a hash for every file. Nothing is importe
 
 ## Agents over MCP
 
-The server has two transports: standard input and output (`./formCAD run mcp` in a checkout, `formcad-engine run mcp` in an installed app; `run mcp --check` prints the version and the number of tools as one JSON line, and the shorter `mcp` still works), and HTTP at `POST /mcp` on a running engine behind the session token. Register it with the line from `GET /api/automation/status`. The server lists 85 tools by default: the fixed `formcad_*` tools, the BIM, building and BCF tools, and the `cmd_*` tools of the common drafting commands. Every other command runs through `formcad_execute`, and `--tools all` lists one `cmd_*` tool per command, 808 in all (counts from `agents/manifest.json`). Each tool carries read-only, destructive and idempotent hints. `formcad_status` is the first call: it says whether the kernel, the mesher and the BIM worker are installed and which folders are granted. Results are text plus structured content. Agents get the lower trust class, always. The tools are defined in `backend/app/automation/mcp.py`.
+The server has two transports: standard input and output (`./formCAD run mcp` in a checkout, `formcad-engine run mcp` in an installed app; `run mcp --check` prints the version and the number of tools as one JSON line, and the shorter `mcp` still works), and HTTP at `POST /mcp` on a running engine behind the session token. Register it with the line from `GET /api/automation/status`. The server lists 91 tools by default: the fixed `formcad_*` tools, the BIM, building, services, site, review and BCF tools, `team_edit`, the knowledge tools, and the `cmd_*` tools of the common drafting commands. Every other command runs through `formcad_execute`, and `--tools all` lists one `cmd_*` tool per command, 911 in all (counts from `agents/manifest.json`), when Tools offered to agents is set to Full in Preferences, Agents; with Standard it adds only the commands that read. Each tool carries read-only, destructive and idempotent hints. `formcad_status` is the first call: it says whether the kernel, the mesher and the BIM worker are installed and which folders are granted. Results are text plus structured content. Agents get the lower trust class, always. The tools are defined in `backend/app/automation/mcp.py` and, for the areas of the BIM studio and shared drawings, in `backend/app/automation/views/`.
+
+**Many operations in one tool.** The BIM, site, services and team tools take `what`, the operation, and `values`, its arguments; an unknown `what` is answered with the list of names. This keeps the tool list short. `site_edit` takes every operation of the Site panel.
+
+**In a shared drawing** (see [[Live-Editing]]) an agent's edits are sent to everyone under the name of the person who runs it. `team_edit` takes status, join, drawings, open, share, history, version, compare, restore, reserve, release and leave. Changes arrive by themselves; there is no sync operation. A change to something another person is editing is refused with their name.
 
 ## Connecting agent programs
 

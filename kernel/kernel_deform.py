@@ -3,7 +3,7 @@ import math
 import numpy as np
 from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_CompCurve
-from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_NurbsConvert
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepLib import BRepLib
@@ -522,7 +522,7 @@ def deform(p, op, mapping, extra):
         raise RuntimeError("max_points must be a whole number.")
     cap = max(64, min(cap, 250000))
     before = store.summarize(src)
-    converted = BRepBuilderAPI_NurbsConvert(src, True)
+    converted = BRepBuilderAPI_NurbsConvert(BRepBuilderAPI_Copy(src, True, False).Shape(), True)
     if not converted.IsDone():
         raise RuntimeError("The object could not be converted to NURBS surfaces.")
     work = Rebuild(mapping, tol, cap, mirrors(mapping, box))

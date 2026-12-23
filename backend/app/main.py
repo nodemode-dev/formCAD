@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import config, guard, runtime, window_key
+from app.core import config, guard, plaintext, refusals, runtime, window_key
 from app.routers.events import hub
 from app.services import kernel, secrets, terminal
 
@@ -49,6 +49,7 @@ ROUTERS = [
     ("app.routers.plastic", "/api/docs"),
     ("app.routers.mold", "/api/docs"),
     ("app.routers.assembly", "/api/docs"),
+    ("app.routers.asmx", "/api/docs"),
     ("app.routers.mates", "/api/docs"),
     ("app.routers.joints", "/api/docs"),
     ("app.routers.anim", "/api/docs"),
@@ -61,14 +62,21 @@ ROUTERS = [
     ("app.routers.bim", "/api"),
     ("app.routers.building", "/api"),
     ("app.routers.authoring", "/api"),
+    ("app.routers.buildingtypes", "/api"),
     ("app.routers.sheets", "/api"),
-    ("app.routers.coord", "/api"),
+    ("app.routers.sheetnotes", "/api"),
+    ("app.routers.biml", "/api"),
+    ("app.routers.electrical", "/api"),
+    ("app.routers.sheetsets", "/api"),
+    ("app.routers.standards", "/api/docs"),    ("app.routers.coord", "/api"),
     ("app.routers.bimdata", "/api"),
     ("app.routers.review", "/api"),
     ("app.routers.steel", "/api"),
+    ("app.routers.sizes", "/api"),
     ("app.routers.site", "/api"),
     ("app.routers.concept", "/api"),
-    ("app.routers.team", "/api"),
+    ("app.routers.direct", "/api/docs"),
+    ("app.routers.live", "/api"),
     ("app.routers.knowledge", "/api"),
     ("app.routers.perform", "/api"),
     ("app.routers.systems", "/api"),
@@ -167,9 +175,11 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if open_docs else None,
     )
+    app.add_middleware(plaintext.PlainText)
     app.add_middleware(window_key.WindowKeyGuard)
     app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
     app.add_middleware(guard.Guard, origins=config.allowed_origins())
+    refusals.install(app)
     register(app)
     dist = config.dist_dir()
     if dist is not None:

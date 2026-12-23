@@ -1,17 +1,20 @@
 import hashlib
+import logging
 import os
 import struct
 import threading
+import zipfile
 
 import numpy as np
 
 from app.bim import store
-from app.services import bim
+from app.services import bim, kernel
 
 MAGIC = 0x4D494246
 MESH_VERSION = 1
 GEOMETRY_OPS = ("delete", "georef", "place")
 IFC_EXT = (".ifc", ".ifczip", ".ifcxml")
+MAX_TEXT = 2 * 1024 * 1024 * 1024
 
 _lock = threading.RLock()
 _live: dict = {}
@@ -67,8 +70,32 @@ def _apply(handle: str, entry: dict, inverse: bool = False) -> None:
             bim.call("delete", {"model": handle, "ids": present})
 
 
+def _unfit(path: str) -> str:
+    try:
+        if not os.path.getsize(path):
+            return "The IFC file is empty."
+        if path.lower().endswith(".ifczip"):
+            with zipfile.ZipFile(path) as z:
+                if sum(i.file_size for i in z.infolist()) > MAX_TEXT:
+                    return "The IFC archive unpacks to more than FormCAD accepts."
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return "The IFC archive is damaged."
+    return ""
+
+
 def _open(rec: dict) -> dict:
-    s = bim.call("open", {"path": rec["path"]})
+    why = _unfit(rec["path"])
+    if why:
+        raise FederationError(why)
+    try:
+        s = bim.call("open", {"path": rec["path"]})
+    except bim.BimError as err:
+        if kernel.TOO_BIG in str(err):
+            raise FederationError(kernel.TOO_BIG)
+        if not bim.status()["available"]:
+            raise
+        logging.getLogger("formcad.bim").info("the worker did not open a file: %s", err)
+        raise FederationError("The worker does not read .ifcxml files; save the model as .ifc in the program that made it." if rec["path"].lower().endswith(".ifcxml") else "The IFC file could not be read. It is damaged, or it is not an IFC file.")
     return {"handle": s["model"], "path": rec["path"], "mtime": _mtime(rec["path"]), "gen": bim.generation(), "applied": [], "undo": [], "summary": s, "mesh": None}
 
 
@@ -157,6 +184,19 @@ def geometry(doc_id: str, rec: dict) -> dict:
 def load_npz(path: str) -> dict:
     with np.load(path, allow_pickle=False) as z:
         return {k: z[k] for k in z.files}
+
+
+def meshes(arrays: dict, want: dict) -> list:
+    out = []
+    t0 = [*arrays["tstart"].tolist(), len(arrays["tris"])]
+    for i, g in enumerate(arrays["guids"].tolist()):
+        rec = want.get(str(g))
+        sub = arrays["tris"][t0[i]:t0[i + 1]]
+        if rec is None or not len(sub):
+            continue
+        used, inv = np.unique(sub, return_inverse=True)
+        out.append({**rec, "mesh": {"verts": np.asarray(arrays["verts"])[used].round(3).tolist(), "tris": inv.reshape(-1, 3).tolist()}})
+    return out
 
 
 def ensure_origin(h: dict, arrays: dict) -> list:

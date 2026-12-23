@@ -162,16 +162,21 @@ jobs:
       - name: Third-party notices cover what ships
         run: python3 setup/notices.py --check
       - name: Interface logic
+        timeout-minutes: 3
         run: ./formCAD test unit
       - name: Engine
+        timeout-minutes: 7
         run: ./formCAD test engine
       - name: Kernel, mesher and BIM workers
+        timeout-minutes: 7
         env:
           FORMCAD_TEST_WORKERS: required
         run: ./formCAD test workers
       - name: Setup scripts
+        timeout-minutes: 3
         run: ./formCAD test scripts
       - name: The app in a browser
+        timeout-minutes: 7
         run: ./formCAD test browser --reruns 1
 
   engine-freeze:

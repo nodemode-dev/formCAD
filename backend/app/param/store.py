@@ -1,4 +1,5 @@
 import copy
+import re
 
 from app.param import expr as X
 from app.param import units as U
@@ -69,8 +70,9 @@ def get_con(d, cid: int):
 
 
 def next_id(d) -> int:
-    ids = [r["id"] for r in records(d, CONS)]
-    return (max(ids) + 1) if ids else 1
+    base = d.id_base
+    ids = [r["id"] for r in records(d, CONS) if base is None or base < r["id"] < base + 100000]
+    return (max(ids) + 1) if ids else (base or 0) + 1
 
 
 def put_con(d, rec: dict) -> None:
@@ -127,6 +129,25 @@ def name_taken(d, name: str, ignore: str = "") -> bool:
     return any(r["label"].casefold() == low for r in dim_records(d)) or any(p["name"].casefold() == low for p in user_params(d))
 
 
+FEATURE_NAME = re.compile(r"^(F\d+)_([a-z][a-z0-9_]*)$", re.I)
+
+
+def feature_value(d, name: str):
+    m = FEATURE_NAME.match(name)
+    t = d.tables.get("features")
+    rec = t.get(m.group(1).upper()) if m and t is not None else None
+    if rec is None:
+        return None
+    from app.part import registry
+
+    ft = registry.TYPES.get(rec.get("type"))
+    p = ft.param(m.group(2).lower()) if ft is not None else None
+    if p is None or p.kind not in ("length", "angle", "int"):
+        return None
+    v = (rec.get("params") or {}).get(p.name, p.default)
+    return None if v is None or isinstance(v, str) and not v.strip() else v
+
+
 class Scope:
     def __init__(self, d, params=None, dims=None):
         self.d = d
@@ -165,7 +186,16 @@ class Scope:
             return val
         prm = self.params.get(key)
         if prm is None:
-            raise X.ExprError("Unknown name '%s'." % name)
+            held = feature_value(self.d, name)
+            if held is None:
+                raise X.ExprError("Unknown name '%s'." % name)
+            self.stack.append(key)
+            try:
+                val = X.evaluate(held, self.d, self.lookup) if isinstance(held, str) else float(held)
+            finally:
+                self.stack.pop()
+            self.memo[key] = val
+            return val
         self.stack.append(key)
         try:
             val = self.user_value(prm)

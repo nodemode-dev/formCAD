@@ -132,7 +132,14 @@ class CamStore {
       } while (this.again);
     } finally {
       this.busy = false;
+      if (id !== this.id()) this.schedule(50);
     }
+  }
+
+  turnTo(): void {
+    this.autoDoc = '';
+    this.layer?.clear();
+    this.shown.clear();
   }
 
   private syncStale(): void {
@@ -180,4 +187,8 @@ export const cam = new CamStore();
 const camGate = gate(['cam', 'camtools', 'camnest', 'camsim', 'camturn'], MODEL, () => cam.schedule());
 events.on('doc', (e) => { if (e.id === docStore.activeId && camGate()) cam.schedule(); });
 events.on('cam', (e) => { if (e.id === docStore.activeId && e.reason !== 'simulate') cam.schedule(); });
-docStore.onChange(() => cam.schedule(50));
+let shown = docStore.activeId;
+docStore.onChange(() => {
+  if (docStore.activeId !== shown) { shown = docStore.activeId; cam.turnTo(); }
+  cam.schedule(50);
+});

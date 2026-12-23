@@ -2,7 +2,7 @@
  "format": 1,
  "units": "mm",
  "generated_by": "setup/hole_tables.py",
- "notice": "Hex nut sizes follow ISO 4032:2023 and socket head cap screw head sizes ISO 4762:2004 (M14 and up only), each read from the published standard named in its source. Thickness and head sizes are the standards' maximum values. Sizes not listed are entered by hand.",
+ "notice": "Hex nut sizes follow ISO 4032:2023 and socket head cap screw head sizes ISO 4762:2004 (M14 and up here, smaller ones in standard-sizes.json), each read from the published standard named in its source. Thickness and head sizes are the standards' maximum values. Sizes not listed are entered by hand.",
  "sources": {
   "BIS-IS-1364-3-2025": {
    "title": "IS 1364 (Part 3): 2025, Hexagon head bolts, screws and nuts of product grades A and B, Part 3 Hexagon nuts, style 1 (sixth revision)",

@@ -2,34 +2,15 @@ import math
 
 import numpy as np
 
+from app.concept import figures
+
 SHADOW = (0.16, 0.17, 0.22)
-COLOURS = {"tree": [(0.42, 0.30, 0.20), (0.30, 0.52, 0.30)], "person": [(0.35, 0.38, 0.46), (0.86, 0.72, 0.60)], "car": [(0.62, 0.64, 0.70), (0.20, 0.22, 0.26)]}
+GREEN = ("tree", "conifer", "bush")
 
 
 def _m(manifold) -> tuple:
     m = manifold.to_mesh()
     return np.asarray(m.vert_properties, float)[:, :3], np.asarray(m.tri_verts, np.int64)
-
-
-def entourage(kind: str) -> list:
-    import manifold3d as mf
-
-    if kind == "tree":
-        trunk = mf.Manifold.cylinder(2500.0, 150.0, 120.0, 12)
-        crown = mf.Manifold.sphere(1800.0, 16).scale([1.0, 1.0, 1.3]).translate([0, 0, 4300.0])
-        return [_m(trunk), _m(crown)]
-    if kind == "person":
-        body = mf.Manifold.cylinder(1450.0, 230.0, 170.0, 12)
-        head = mf.Manifold.sphere(120.0, 12).translate([0, 0, 1600.0])
-        return [_m(body), _m(head)]
-    body = mf.Manifold.cube([4400.0, 1800.0, 700.0]).translate([-2200.0, -900.0, 350.0])
-    cab = mf.Manifold.cube([2400.0, 1600.0, 600.0]).translate([-1300.0, -800.0, 1050.0])
-    wheels = None
-    for x in (-1400.0, 1400.0):
-        for y in (-950.0, 850.0):
-            w = mf.Manifold.cylinder(200.0, 330.0, 330.0, 16).rotate([90, 0, 0]).translate([x, y + 100.0, 330.0])
-            wheels = w if wheels is None else wheels + w
-    return [_m(body + cab), _m(wheels)]
 
 
 def _place(v: np.ndarray, at, rot: float, scale: float) -> np.ndarray:
@@ -70,8 +51,8 @@ def build(C: dict, shadow_rings: list, ground: float = 0.0) -> dict:
             except Exception:
                 continue
     for e in C["entourage"].values():
-        for i, (v, t) in enumerate(entourage(e["kind"])):
-            add(_place(v, e["at"], e["rotation"], e["scale"]), t, COLOURS[e["kind"]][i], e["id"] if i == 0 else "%s-%d" % (e["id"], i), "IfcGeographicElement" if e["kind"] == "tree" else "IfcBuildingElementProxy")
+        for i, (v, t, colour) in enumerate(figures.parts(e["kind"])):
+            add(_place(v, e["at"], e["rotation"], e["scale"]), t, colour, e["id"] if i == 0 else "%s-%d" % (e["id"], i), "IfcGeographicElement" if e["kind"] in GREEN else "IfcBuildingElementProxy")
     for g in C["guides"]:
         a, b = np.asarray(g["from"], float), np.asarray(g["to"], float)
         d = b - a

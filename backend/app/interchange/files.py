@@ -1,15 +1,18 @@
 import copy
 import os
 
-from app.interchange import dwg, dxfcommon
-from app.interchange.errors import InterchangeError, Report
+from app.core import plaintext
+from app.interchange import dwg, dxfcommon, foreign, whatis
+from app.interchange.errors import InterchangeError, Report, in_plain_words
+from app.interchange.steady import steady
 
 MODEL_EXT = (".step", ".stp", ".iges", ".igs")
 THREEDM_EXT = (".3dm",)
 NEW_MESH_EXT = (".3mf", ".glb", ".gltf", ".ply")
 MESH_EXT = (".stl", ".obj") + NEW_MESH_EXT
-READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT
-WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + THREEDM_EXT + MESH_EXT
+READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT + foreign.EXT
+SOLID_EXT = (".x_t",)
+WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + SOLID_EXT + THREEDM_EXT + MESH_EXT
 PLOT_EXT = (".svg", ".png", ".pdf")
 NATIVE = ".fcad"
 MERGED = ("layers", "linetypes", "textstyles", "dimstyles", "mleaderstyles", "tablestyles", "mlinestyles", "scales")
@@ -45,12 +48,14 @@ def detect(path: str) -> str:
     guess = sniff(path) if os.path.isfile(path) else ""
     if guess:
         return guess
-    raise InterchangeError('Files of type "%s" are not supported.' % e, "unsupported")
+    raise InterchangeError(whatis.refusal(path) or 'Files of type "%s" are not supported.' % e, "unsupported")
 
 
 MODEL_OPTIONS = {
     "step": ["schema", "unit", "pmi", "bodies"],
     "iges": ["unit", "bodies"],
+    "xt": ["bodies"],
+    "solidworks": ["configuration"],
     "3mf": ["unit", "linear", "angular", "bodies"],
     "glb": ["linear", "angular", "bodies"],
     "ply": ["unit", "binary", "linear", "angular", "bodies"],
@@ -58,8 +63,8 @@ MODEL_OPTIONS = {
 
 
 def formats() -> dict:
-    read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")]
-    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG (needs a converter)", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
+    read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")] + foreign.FORMATS
+    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".x_t", "Parasolid text (needs the kernel)", "xt"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
     return {
         "read": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in read],
         "write": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in write],
@@ -89,6 +94,8 @@ def model_drawing(path: str, kind: str, report: Report, target=None, options=Non
     return stepio.read_into(path, kind, report, target, options)
 
 
+@steady
+@in_plain_words
 def read_any(path: str, recover: bool = False, report: Report | None = None, unit: str = "", target=None, options=None):
     report = report or Report()
     unit = str(unit or (options or {}).get("unit") or "")
@@ -104,9 +111,10 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
     if kind in (".dxf", ".dwt"):
         d, _ = dxf_read.read_file(full, recover, report)
     elif kind == ".dwg":
-        produced, work = dwg.dwg_to_dxf(full, report=report)
+        held: dict = {}
+        produced, work = dwg.dwg_to_dxf(full, report=report, held=held)
         try:
-            d, _ = dxf_read.read_file(produced, recover, report)
+            d, _ = dxf_read.read_file(produced, recover, report, held)
         finally:
             import shutil
 
@@ -127,17 +135,23 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
         from app.meshes import files as mesh_files
 
         d = mesh_files.mesh_drawing(full, report, unit, target)
+    elif kind in foreign.READERS:
+        d = foreign.READERS[kind](full, report, target, options)
     else:
         raise InterchangeError("Files of this type are not read here.", "unsupported")
     from app.doc.kinds import blockcache
 
+    if kind not in (".dxf", ".dwt", ".dwg"):
+        plaintext.clean_drawing(d)
     blockcache.refresh_all(d)
     return d, report, kind
 
 
+@steady
 def write_any(drawing, path: str, version: str = "", binary: bool = False, precision: int = 16, options=None, doc=None) -> Report:
     report = Report()
     kind = ext_of(path)
+    from app.assembly import flat
     from app.interchange import dxf_write
 
     ver = dxfcommon.parse_version(version) if version else ""
@@ -149,12 +163,19 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
             opts["schema"] = str(version).lower()
         stepio.write_file(drawing, path, report, opts, doc)
         return report
+    if kind in SOLID_EXT:
+        from app.interchange.xt import export
+
+        export.write_file(drawing, path, report, options, doc)
+        return report
     if kind in NEW_MESH_EXT:
         from app.meshes import exchange
 
         opts = dict(options or {})
         opts.setdefault("binary", bool(binary) or str(version).lower() != "ascii")
         chosen = opts.get("bodies")
+        if doc is not None:
+            drawing, chosen = flat.drawing(doc, report, chosen)
         ents = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody") and (not chosen or e.handle in {int(h) for h in chosen})]
         res = exchange.write_new(drawing, path, ents, opts, report)
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
@@ -162,6 +183,19 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
         return report
     if version and not ver and kind not in THREEDM_EXT + MESH_EXT:
         raise InterchangeError('Unknown DXF version "%s". Use one of %s.' % (version, ", ".join(dxfcommon.VERSION_ORDER)), "badversion")
+    if kind in (".dxf", ".dwt", ".dwg") and (parts := len(flat.shown(doc)[0])):
+        report.drop("solidbody", parts)
+        report.warn("%d solid%s of the components %s not in the file: DXF and DWG are written without solids. Choose STEP, 3DM or a mesh format for them." % (parts, "" if parts == 1 else "s", "is" if parts == 1 else "are"))
+    if kind in (".dxf", ".dwt", ".dwg") and drawing.header.get("BUILDING"):
+        from app.building import planfile
+
+        own = bool(drawing.ents)
+        drawn = planfile.plans(drawing, report)
+        if not own and (drawn is None or not drawn.ents):
+            raise InterchangeError("DXF and DWG hold no building elements, and no storey has anything to draw in plan. Choose IFC, or publish the sheets.", "empty")
+        if drawn is None:
+            report.warn("DXF and DWG hold no building elements; the building is not in the file. Choose IFC to keep it.")
+        drawing = drawn or drawing
     if kind in (".dxf", ".dwt"):
         return dxf_write.write_file(drawing, path, ver, report, precision, binary)
     if kind == ".dwg":
@@ -169,8 +203,10 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
 
         with tempfile.TemporaryDirectory(prefix="fcdwgw_") as tmp:
             mid = os.path.join(tmp, "tmp.dxf")
-            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision)
-            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018"):
+            year = dwg.year_of(ver or "R2018")
+            held = {} if year else None
+            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=year, held=held)
+            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held):
                 report.note(n)
         return report
     if kind in THREEDM_EXT:
@@ -180,14 +216,19 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
             number = int(version) if version else 0
         except ValueError:
             raise InterchangeError('The 3DM archive version "%s" is not a number. Use 0 for the latest or a number from 2 up.' % version, "badversion")
-        threedm.write(drawing, path, report, number)
+        threedm.write(flat.drawing(doc, report)[0] if doc is not None else drawing, path, report, number)
         return report
     if kind in MESH_EXT:
         from app.meshes import files as mesh_files
 
+        if doc is not None:
+            drawing = flat.drawing(doc, report)[0]
         bodies = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody")]
         res = mesh_files.write_file(drawing, path, bodies, str(version).lower() != "ascii")
+        report.lost(res["lost"])
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
+        if res["beside"]:
+            report.note("Written beside it: %s." % ", ".join(res["beside"]))
         return report
     raise InterchangeError('Files of type "%s" cannot be written here.' % (kind or "this"), "unsupported")
 
@@ -214,6 +255,15 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
                         d.table_set(t, copy.deepcopy(rec))
                         if t == "layers":
                             added["layers"] += 1
+        for name, data in src.blobs.items():
+            d.blobs.setdefault(name, data)
+        if src.tables.get("graphs"):
+            from app.graph import store as graph_store
+
+            rows = graph_store.records(src)
+            for rec in rows:
+                graph_store.create(d, rec["label"], rec["definition"])
+            added["graphs"] = len(rows)
         remap = {}
         taken = set()
         for rec in list(src.tables["blocks"].values()):
@@ -253,25 +303,10 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
                 c.block = remap[c.block.casefold()]
             if c.kind == "dimension":
                 c.associativity = {}
-            if c.kind == "solidbody":
-                from app.solid import ids
+            if c.kind in ("solidbody", "meshbody"):
+                from app.render import looks
 
-                for path, data in src.blobs.items():
-                    d.blobs.setdefault(path, data)
-                old_faces, old_edges = list(c.face_ids), list(c.edge_ids)
-                c.face_ids, c.edge_ids = ids.fresh(d, len(c.face_ids), len(c.edge_ids))
-                for a, b in zip(old_faces, c.face_ids):
-                    pid_map[(e.handle, "face", a)] = b
-                for a, b in zip(old_edges, c.edge_ids):
-                    pid_map[(e.handle, "edge", a)] = b
-                c.lineage = {}
-            if c.kind == "meshbody":
-                from app.solid import ids
-
-                for path, data in src.blobs.items():
-                    d.blobs.setdefault(path, data)
-                c.face_ids, c.edge_ids = ids.fresh(d, len(c.face_ids), len(c.edge_ids))
-                c.lineage = {}
+                pid_map.update({(e.handle, *old): new for old, new in looks.moved_in(d, e, c).items()})
             handle_map[e.handle] = d.add_entity(c, SPACE_MODEL)
             added["objects"] += 1
         if handle_map and isinstance(src.header.get("PMI"), dict):
@@ -292,5 +327,9 @@ def save_document(doc, path: str, version: str = "", binary: bool = False) -> Re
     fx = (doc.drawing.foreign or {}).get("dxf", {}) if hasattr(doc.drawing, "foreign") else {}
     if not version and fx.get("acadver"):
         version = dxfcommon.default_version(fx["acadver"])
-    rep = write_any(doc.drawing, target, version, binary)
+    if not version and ext in (".dxf", ".dwg"):
+        from app.sysvars import registry as sv
+
+        version = dxfcommon.parse_version(sv.session_value("SAVEASVERSION"))
+    rep = write_any(doc.drawing, target, version, binary, doc=doc)
     return rep

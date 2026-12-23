@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,7 +23,8 @@ def test_the_engine_serves_the_licence_text_of_every_locked_python_package(engin
     for name, version in locked_versions().items():
         assert f"\npython: {name} {version}\n" in reply.text
     assert "Permission is hereby granted, free of charge" in reply.text
-    assert "\nbinary: formcad-kernel 8.0.1\n" in reply.text and "LGPL-2.1.txt" in reply.text
+    record = json.loads((REPO / "backend" / "app" / "data" / "kernel-licence.json").read_text(encoding="utf-8"))
+    assert f"\nbinary: formcad-kernel {record['release']}\n" in reply.text and "LGPL-2.1.txt" in reply.text
 
 
 def test_the_notices_need_the_session_key_like_every_window_route(engine):

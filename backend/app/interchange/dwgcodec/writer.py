@@ -26,9 +26,10 @@ def version_of(version) -> int:
 
 def encode_graph(g) -> tuple:
     out = []
+    heads = {}
     for rec in g.objects():
         try:
-            out.append((rec["handle"], common.encode_object(rec, g.ver, g.classmap)))
+            out.append((rec["handle"], common.encode_object(rec, g.ver, g.classmap, heads)))
         except (KeyError, TypeError, ValueError, IndexError, OverflowError) as err:
             raise DwgWriteError("Object %X (%s) could not be encoded: %s" % (rec["handle"], rec.get("_name"), err))
     return out

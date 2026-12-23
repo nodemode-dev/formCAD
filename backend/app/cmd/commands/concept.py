@@ -47,7 +47,32 @@ def bpushpull_exec(ctx, args):
     return _run(ctx, lambda h: shape.push_pull(h, str(args.get("mass") or ""), face, float(args.get("distance") or 0.0), args.get("start"), args.get("end")))
 
 
-@command("bdae", group=GROUP, label="Export COLLADA", description="Write the building, the site and the concept items as one COLLADA (.dae) file.", menu="BIM > Concept > Export DAE", undoable=False)
+@command("bbodies", group=GROUP, label="Make Building from Bodies", description="Turn bodies with upright sides, such as drawn and pulled boxes, into storeys with walls, slabs and a roof. The bodies are replaced.", menu="BIM > Concept > Make Building from Bodies")
+def bbodies(ctx):
+    r = yield ctx.select("Select the bodies")
+    if r.kind != "selection":
+        return
+    n = yield ctx.number("Storeys (0 for one every 3 m)", default=0, integer=True, minimum=0, maximum=200)
+    out = bbodies_exec(ctx, {"handles": list(r.value), "storeys": int(n.value) if n.kind == "number" else 0})
+    ctx.say("%d walls and %d slabs made." % (out["walls"], out["slabs"]))
+
+
+@executes("bbodies")
+def bbodies_exec(ctx, args):
+    from app.concept import bodies as CB
+
+    found = [ctx.d.get(int(h)) for h in args.get("handles") or ctx.runner.current_selection()]
+    found = [e for e in found if e is not None and e.kind == "solidbody" and not ctx.locked(e)]
+    if not found:
+        raise CommandError("Select bodies with upright sides first.")
+    out = _run(ctx, lambda h: CB.building_from(ctx.d, h, found, args.get("storeys"), args.get("build", True) is not False))
+    from app.part import direct
+
+    direct.delete_bodies(ctx.doc, [e.handle for e in found])
+    return out
+
+
+@command("bdae",group=GROUP, label="Export COLLADA", description="Write the building, the site and the concept items as one COLLADA (.dae) file.", menu="BIM > Concept > Export DAE", undoable=False)
 def bdae(ctx):
     t = yield ctx.text("COLLADA file to write")
     if t.kind != "text":

@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import threading
 import time
@@ -117,6 +118,30 @@ def test_a_worker_killed_in_the_middle_of_a_call_is_reported_and_a_fresh_worker_
     made = kernel.call("primitive", BOX)
     props = kernel.call("mass_properties", {"id": made["id"]})
     assert props["volume"] == pytest.approx(6000.0, rel=1e-9)
+
+
+@pytest.mark.kernel
+def test_what_the_worker_says_it_does_itself_gives_the_sizes_worked_out_by_hand(kernel):
+    assert {"draft-behind", "quick-origin", "section-clip", "tapered-hole"} <= set(kernel.call("hello")["does"])
+    block = kernel.call("primitive", {"kind": "box", "dx": 100, "dy": 100, "dz": 20})["id"]
+
+    def removed(method, **params):
+        return 200000.0 - kernel.call("mass_properties", {"id": kernel.call(method, {"id": block, **params})["id"]})["volume"]
+
+    def cone(wide, included, depth):
+        narrow = wide - depth * math.tan(math.radians(included / 2))
+        return math.pi * depth / 3 * (wide**2 + wide * narrow + narrow**2)
+
+    ring = {"outer": {"closed": True, "segs": [{"t": "circle", "c": [0, 0], "r": 10, "role": "s0"}]}, "holes": []}
+    profile = {"frame": {"origin": [50, 50, 20], "normal": [0, 0, 1], "xdir": [1, 0, 0]}, "regions": [ring], "open": []}
+    assert removed("feat_extrude", op="cut", profile=profile, flip=True, draft1=5, end1={"type": "blind", "depth": 10}) == pytest.approx(cone(10, 10, 10), rel=1e-9)
+    assert removed("feat_hole", spec={"kind": "tapered", "diameter": 10, "depth": 10, "taper": 3.58}, positions=[[50, 50, 20]], normal=[0, 0, 1]) == pytest.approx(cone(5, 3.58, 10), rel=1e-9)
+
+    front = {"items": [{"id": block}], "normal": [0, -1, 0], "up": [0, 0, 1]}
+    assert kernel.call("view_build", {**front, "mode": "draft", "origin": [30, 0, 5]})["bounds"] == pytest.approx([-30, -5, 70, 15], abs=1e-6)
+    cut = {"kind": "full", "points": [[0, 30, 0], [100, 30, 0]], "pnormal": [0, 0, 1], "keep": [0, 1, 0]}
+    cropped = kernel.call("view_build", {**front, "origin": [50, 50, 10], "section": cut, "clip": {"rect": [-10, -5, 15, 5]}})
+    assert [f["area"] for f in cropped["faces"]] == pytest.approx([250.0], rel=1e-9)
 
 
 @pytest.mark.kernel

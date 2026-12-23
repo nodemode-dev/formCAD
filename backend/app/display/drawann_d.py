@@ -85,6 +85,12 @@ def finishmark(e, ctx):
     return _result(e, ctx, [(xy(e.position), "insert")])
 
 
+@shapes.builder("weldmark")
+def weldmark(e, ctx):
+    grips = [(xy(e.position), "insert")] + ([(xy(e.tip), "end")] if e.tip else [])
+    return _result(e, ctx, grips)
+
+
 @shapes.builder("centermark")
 def centermark(e, ctx):
     grips = [(xy(e.center), "cen")] if e.mode == "circle" else [(xy(e.a), "end"), (xy(e.b), "end")]

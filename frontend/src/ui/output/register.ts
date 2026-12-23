@@ -42,7 +42,8 @@ async function plotFile(id: string, path: string, kind: string): Promise<void> {
 async function exportCommand(): Promise<void> {
   const id = docStore.activeId;
   if (!id) return;
-  const path = await pickExportPath(`${baseName()}.dxf`);
+  const solid = ['part', 'assembly', 'surface', 'form'].includes(docStore.current()?.kind ?? '');
+  const path = await pickExportPath(`${baseName()}.${solid ? 'step' : 'dxf'}`);
   if (!path) return;
   const kind = ext(path);
   if (kind === 'pdf' || kind === 'png' || kind === 'svg') { await plotFile(id, path, kind); return; }

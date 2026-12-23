@@ -52,7 +52,7 @@ def _commit(ctx, handles, fn, copy):
             except ValueError:
                 skipped += 1
         else:
-            grips._assign(ctx.d.modify(e.handle), c)
+            ctx.d.replace(e.handle, c)
             made.append(e.handle)
     if skipped:
         ctx.say("%d object(s) could not be changed that way." % skipped)
@@ -470,7 +470,7 @@ def stretch(ctx):
     if s.kind != "selection" or not s.value:
         return
     handles = list(s.value)
-    areas = [a for a in getattr(ctx.runner, "sel_areas", []) if a["kind"] != "fence"]
+    areas = [{**a, "handles": set(a["handles"])} for a in getattr(ctx.runner, "sel_areas", []) if a["kind"] != "fence"]
     b = yield ctx.point("Specify base point", ["Displacement"], default="Displacement", default_text="Displacement")
     if b.kind == "keyword" or b.kind == "enter":
         d = yield ctx.point("Specify displacement", default=[0.0, 0.0, 0.0], jig=lambda q: _stretch_preview(ctx, handles, areas, [q[0], q[1]]))
@@ -520,8 +520,9 @@ def stretch_exec(ctx, args):
         return {"stretched": _stretch_apply(ctx, handles, [], vec)}
     region = _region(area)
     rows = []
+    wanted = {int(h) for h in args["handles"]} if "handles" in args else None
     for e in ctx.visible_entities():
-        if "handles" in args and e.handle not in [int(h) for h in args["handles"]]:
+        if wanted is not None and e.handle not in wanted:
             continue
         if area["kind"] == "fence":
             if curveops.hit_by_fence(e, area["pts"]):

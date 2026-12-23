@@ -3,7 +3,7 @@ import math
 from app.doc.entities import Arc, Circle, Line, LwPolyline, Solid, Text
 from app.drawann import build
 
-KINDS = ("gdtframe", "datumsym", "balloon", "finishmark", "centermark")
+KINDS = ("gdtframe", "datumsym", "balloon", "finishmark", "centermark", "weldmark")
 
 
 def entities(prims, layer="0", color=256):

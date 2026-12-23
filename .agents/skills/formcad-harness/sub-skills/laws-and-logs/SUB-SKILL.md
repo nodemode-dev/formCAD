@@ -15,7 +15,7 @@ Source of truth: `CLAUDE.md` (and `AGENTS.md`, which defers to it). Read both at
 4. No emoji anywhere. No U+2014 in markdown (use an interpunct, colon, comma or parentheses). Near-zero comments; decisions go to the HASHOUT logs in the same turn.
 5. Versions are `v*.*.*` with dots, bumped together at every version site by hand: `backend/app/__init__.py`, `frontend/src/version.ts`, `frontend/package.json` and its lock, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and its lock, `README.md`, `CHANGELOG.md`. Grep the old version to find them all.
 6. The engine owns all geometry and commands; the interface renders engine state and dispatches. Features land as registered modules.
-7. Clean room: write from functional specs only. Never open, fetch, quote or copy the source of any CAD product and never name one in code, identifiers, comments or UI (file-format names and the README's "instead of" line are the only exceptions).
+7. Clean room: write from functional specs only. Never open, fetch, quote or copy the source of any CAD product and never name one in code, identifiers, comments or UI (file-format names, the README's "instead of" line, its "Opens files of" list and its trademark line are the only exceptions).
 8. Licences: permissive anywhere; MPL unedited; LGPL only as separate, replaceable, unpatched libraries; GPL and AGPL never in a distributed build. Every new dependency gets a `NOTICE.md` row first.
 9. No code from formcompiler or formportal (GPL-3.0-only); meet their data contracts only.
 10. No self-written tests until the owner asks; write `TEST_PLAN.md` instead.
@@ -24,7 +24,7 @@ Source of truth: `CLAUDE.md` (and `AGENTS.md`, which defers to it). Read both at
 ## Layout facts that bite
 
 - `backend/app/main.py` `ROUTERS` is the only place routers are mounted.
-- `frontend/src/app.ts` is the composition root; shell sections register from `ui/shell-part1.ts` and `ui/shell-part2.ts`; dock panels use `registerDockPanel`.
+- `frontend/src/app.ts` is the composition root; shell sections register from `ui/shell-part1.ts` and `ui/shell-part2.ts`; dock panels use `registerDockPanel`, and `DOCK_SETS` in `ui/dock-sets.ts` says which workspace shows them. Only `ui/workspace-follow.ts` switches the workspace when a document opens.
 - Read `backend/HASHOUT_LOG.md` and `frontend/HASHOUT_LOG.md` before editing those trees. Log your decisions at the top of the file, newest first, in the same change: what was decided where the spec was silent, what was removed and why, limits and caps with their agent and window values.
 - When the sprint says not to touch `frontend/`, or to stay inside one folder, that overrides your instinct to fix something nearby. Other agents build in the same tree at the same time.
 

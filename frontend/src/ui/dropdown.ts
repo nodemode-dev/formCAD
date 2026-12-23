@@ -3,13 +3,37 @@ import { icon } from './icons';
 
 interface Row { key: string; head?: string; opt?: HTMLOptionElement; hide: boolean }
 
+function nameOf(select: HTMLSelectElement): string {
+  const own = select.getAttribute('aria-label')?.trim();
+  if (own) return own;
+  for (let n: HTMLElement | null = select, i = 0; n && i < 3; n = n.parentElement, i++) {
+    for (let b = n.previousElementSibling; b; b = b.previousElementSibling) {
+      if (b.matches('button, input, select, .cv-dd-pop') || b.querySelector('button, input, select')) continue;
+      const text = b.textContent?.replace('*', '').trim();
+      if (text) return text;
+    }
+    if (n.matches('label')) break;
+  }
+  return select.title.trim() || select.options[0]?.textContent?.trim() || '';
+}
+
 export function enhanceSelect(select: HTMLSelectElement, opts: { search?: string; onHover?: (value: string | null) => void } = {}): void {
   const btn = el<HTMLButtonElement>(`<button class="cv-dd-btn" type="button" aria-haspopup="listbox"><span class="cv-dd-label"></span>${icon('chevronDown', 12)}</button>`);
   const pop = el(`<div class="cv-dd-pop" role="listbox" hidden>${opts.search ? '<input class="cv-dd-search" type="search">' : ''}<div class="cv-dd-list"></div></div>`);
   const list = pop.querySelector('.cv-dd-list') as HTMLElement;
+  if (select.getAttribute('translate') === 'no') for (const n of [btn.querySelector('.cv-dd-label') as HTMLElement, list]) n.setAttribute('translate', 'no');
   const search = pop.querySelector('.cv-dd-search') as HTMLInputElement | null;
   if (search) { search.placeholder = opts.search as string; search.setAttribute('aria-label', opts.search as string); }
-  btn.setAttribute('aria-label', select.getAttribute('aria-label') ?? '');
+  const name = (): void => {
+    const text = nameOf(select);
+    for (const n of [btn, pop]) if (text && n.getAttribute('aria-label') !== text) n.setAttribute('aria-label', text);
+  };
+  name();
+  requestAnimationFrame(name);
+  btn.addEventListener('focus', name);
+  select.tabIndex = -1;
+  select.setAttribute('aria-hidden', 'true');
+  select.addEventListener('focus', () => btn.focus());
   for (const c of Array.from(select.classList)) if (c !== 'cv-dd-native') btn.classList.add(c);
   new MutationObserver(() => label()).observe(select, { childList: true, subtree: true });
   btn.title = select.title;

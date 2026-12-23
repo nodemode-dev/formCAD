@@ -19,6 +19,10 @@ class PropertiesBody(BaseModel):
     skip_locked: Optional[bool] = Field(True, alias="skipLocked")
 
 
+class HandlesBody(BaseModel):
+    handles: Optional[list[int]] = None
+
+
 class FindBody(BaseModel):
     text: str
     replace: Optional[str] = None
@@ -59,6 +63,15 @@ def get_properties(doc_id: str, handles: str = "") -> dict:
         raise HTTPException(400, "handles must be a comma list of integers.")
     with doc.lock:
         out = P.inspect(doc.drawing, _handles(doc, wanted))
+        out["rev"] = doc.rev
+        return out
+
+
+@router.post("/{doc_id}/properties/read")
+def read_properties(doc_id: str, body: HandlesBody) -> dict:
+    doc = _doc(doc_id)
+    with doc.lock:
+        out = P.inspect(doc.drawing, _handles(doc, body.handles))
         out["rev"] = doc.rev
         return out
 

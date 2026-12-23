@@ -18,12 +18,14 @@ type Part =
   | { kind: 'plane'; axis: number }
   | { kind: 'rotate'; axis: number }
   | { kind: 'scale'; axis: number }
-  | { kind: 'uniform' };
+  | { kind: 'uniform' }
+  | { kind: 'free'; vertex: number };
 
 const AXIS = ['x', 'y', 'z'] as const;
 const ARM = 92;
 const MIN_FACTOR = 0.01;
 const PICK_PX = 10;
+const GRAB_PX = 7;
 
 const same = (a: Part | null, b: Part | null): boolean => !!a && !!b && a.kind === b.kind && (a as { axis?: number }).axis === (b as { axis?: number }).axis;
 
@@ -69,7 +71,7 @@ export class FormLayer implements ViewLayer {
   private hotc = new THREE.Color();
   private softc = new THREE.Color();
   private hot: Part | null = null;
-  private drag: { part: Part; x0: number; y0: number; start: number; angle: number; unwrapped: number; value: number; moved: boolean; shift: [number, number]; origin: Vec3 } | null = null;
+  private drag: { part: Part; x0: number; y0: number; start: number; angle: number; unwrapped: number; value: number; moved: boolean; shift: [number, number]; origin: Vec3; delta?: Vec3 } | null = null;
   private pick: { x: number; y: number } | null = null;
   private seenCage: unknown = null;
   private seenSel = -1;
@@ -171,9 +173,10 @@ export class FormLayer implements ViewLayer {
   private sync(what: 'cage' | 'sel' | 'tool' | 'soft'): void {
     const cage = form.cage;
     const show = this.editing && !!cage;
-    if (this.group.visible !== show) this.group.visible = show;
+    const was = this.group.visible;
+    if (was !== show) this.group.visible = show;
     this.paintBar();
-    if (!show || !cage) { this.vp.invalidate(); return; }
+    if (!show || !cage) { if (was) this.vp.invalidate(); return; }
     if (what === 'cage' || this.seenCage !== cage) { this.seenCage = cage; this.buildPoints(); this.buildSym(); this.seenSel = -1; }
     this.buildSelection();
     this.vp.invalidate();
@@ -353,10 +356,32 @@ export class FormLayer implements ViewLayer {
     return null;
   }
 
+  private near(px: number, py: number, reach: number): number {
+    let best = -1, bd = reach;
+    const n = form.cage?.v.length ?? 0;
+    for (let i = 0; i < n; i++) {
+      const s = this.vp.project(form.world(i));
+      if (!s) continue;
+      const d = Math.hypot(s.x - px, s.y - py);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  private grabbed(p: { x: number; y: number }, e: PointerEvent): number {
+    if (!this.editing || !form.cage || form.mode !== 'vertex' || (form.tool !== 'select' && form.tool !== 'move') || e.shiftKey || e.ctrlKey || e.metaKey) return -1;
+    return this.near(p.x, p.y, GRAB_PX);
+  }
+
   private onHover(e: PointerEvent): void {
-    if (this.drag || (e.buttons & 7) !== 0 || !this.live()) return;
+    if (this.drag || (e.buttons & 7) !== 0) return;
     const p = this.rel(e);
-    const h = this.hit(p.x, p.y);
+    const i = this.grabbed(p, e);
+    if (i < 0 && !this.live()) {
+      if (this.hot) { this.hot = null; this.vp.canvas.style.cursor = ''; }
+      return;
+    }
+    const h: Part | null = i >= 0 ? { kind: 'free', vertex: i } : this.hit(p.x, p.y);
     if (!same(h, this.hot) || (h === null) !== (this.hot === null)) {
       this.hot = h;
       this.vp.canvas.style.cursor = h ? 'pointer' : '';
@@ -393,12 +418,40 @@ export class FormLayer implements ViewLayer {
     }
     const c = this.vp.project(o);
     if (!c) return null;
+    if (!d.start) return { value: Math.max(MIN_FACTOR, Math.exp((p.x - c.x - (p.y - c.y)) / ARM)) };
     return { value: Math.max(MIN_FACTOR, Math.hypot(p.x - c.x, p.y - c.y) / Math.max(d.start, 1)) };
+  }
+
+  private follow(): void {
+    const move = (ev: PointerEvent): void => this.onDrag(ev);
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      this.onRelease(ev);
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    this.vp.invalidate();
   }
 
   private onDown(e: PointerEvent): void {
     if (e.button !== 0 || !this.editing || !form.cage) return;
     const p = this.rel(e);
+    const i = this.grabbed(p, e);
+    if (i >= 0) {
+      e.stopPropagation();
+      e.preventDefault();
+      if (!form.sel.has(i)) form.set([i]);
+      const s = this.vp.project(form.world(i)) ?? p;
+      const part: Part = { kind: 'free', vertex: i };
+      this.drag = { part, x0: p.x, y0: p.y, start: 0, angle: 0, unwrapped: 0, value: 0, moved: false, shift: [p.x - s.x, p.y - s.y], origin: form.world(i), delta: [0, 0, 0] };
+      this.hot = part;
+      this.vp.canvas.focus({ preventScroll: true });
+      this.follow();
+      return;
+    }
     if (this.live()) {
       const part = this.hit(p.x, p.y);
       if (part) {
@@ -410,8 +463,8 @@ export class FormLayer implements ViewLayer {
         let shift: [number, number] = [0, 0];
         const axisVec = (a: number): Vec3 => { const v: Vec3 = [0, 0, 0]; v[a] = 1; return v; };
         if (part.kind === 'move' || part.kind === 'scale') start = lineParam(ray, o, axisVec(part.axis)) ?? 0;
-        else if (part.kind === 'uniform') { const c = this.vp.project(o); start = c ? Math.hypot(p.x - c.x, p.y - c.y) : 1; if (start < 14) start = 40; }
-        else {
+        else if (part.kind === 'uniform') { const c = this.vp.project(o); start = c ? Math.hypot(p.x - c.x, p.y - c.y) : 1; if (start < 14) start = 0; }
+        else if (part.kind !== 'free') {
           const hp = planeHit(ray, o, axisVec(part.axis));
           if (hp) {
             const dd = sub(hp, o);
@@ -422,17 +475,7 @@ export class FormLayer implements ViewLayer {
         }
         this.drag = { part, x0: p.x, y0: p.y, start, angle, unwrapped: 0, value: part.kind === 'scale' || part.kind === 'uniform' ? 1 : 0, moved: false, shift, origin: o };
         this.hot = part;
-        const move = (ev: PointerEvent): void => this.onDrag(ev);
-        const up = (ev: PointerEvent): void => {
-          window.removeEventListener('pointermove', move, true);
-          window.removeEventListener('pointerup', up, true);
-          window.removeEventListener('pointercancel', up, true);
-          this.onRelease(ev);
-        };
-        window.addEventListener('pointermove', move, true);
-        window.addEventListener('pointerup', up, true);
-        window.addEventListener('pointercancel', up, true);
-        this.vp.invalidate();
+        this.follow();
         return;
       }
     }
@@ -445,14 +488,7 @@ export class FormLayer implements ViewLayer {
     if (!down || this.drag || !this.editing || !form.cage || form.mode !== 'vertex') return;
     const p = this.rel(e);
     if (Math.hypot(p.x - down.x, p.y - down.y) > 4) return;
-    let best = -1, bd = PICK_PX;
-    const n = form.cage.v.length;
-    for (let i = 0; i < n; i++) {
-      const s = this.vp.project(form.world(i));
-      if (!s) continue;
-      const d = Math.hypot(s.x - p.x, s.y - p.y);
-      if (d < bd) { bd = d; best = i; }
-    }
+    const best = this.near(p.x, p.y, PICK_PX);
     if (best >= 0) form.set([best], e.shiftKey || e.ctrlKey || e.metaKey);
     else if (!e.shiftKey) form.clear();
   }
@@ -466,7 +502,8 @@ export class FormLayer implements ViewLayer {
     let factor: Vec3 = [1, 1, 1];
     let degrees = 0;
     let axis: Vec3 | undefined;
-    if (part.kind === 'move') delta = mul(unit(part.axis), d.value);
+    if (part.kind === 'free') delta = d.delta ?? delta;
+    else if (part.kind === 'move') delta = mul(unit(part.axis), d.value);
     else if (part.kind === 'plane') { const a = (part.axis + 1) % 3, b = (part.axis + 2) % 3; delta = add(mul(unit(a), d.value), mul(unit(b), d.unwrapped)); }
     else if (part.kind === 'rotate') { degrees = d.value; axis = unit(part.axis); }
     else if (part.kind === 'scale') { factor = [1, 1, 1]; factor[part.axis] = d.value; }
@@ -480,6 +517,17 @@ export class FormLayer implements ViewLayer {
     const p = this.rel(e);
     if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) < 4) return;
     d.moved = true;
+    if (d.part.kind === 'free') {
+      const ray = this.vp.rayAt(p.x - d.shift[0], p.y - d.shift[1]);
+      const look = new THREE.Vector3();
+      this.vp.rig.camera.getWorldDirection(look);
+      const hp = planeHit(ray, d.origin, [look.x, look.y, look.z]);
+      if (!hp) return;
+      d.delta = sub(hp, d.origin);
+      this.preview();
+      this.vp.invalidate();
+      return;
+    }
     const got = this.sample(d, e);
     if (!got) return;
     if (d.part.kind === 'rotate' && got.angle !== undefined) {
@@ -554,13 +602,14 @@ export class FormLayer implements ViewLayer {
     pa.needsUpdate = true;
   }
 
-  private onRelease(_e: PointerEvent): void {
+  private onRelease(e: PointerEvent): void {
     const d = this.drag;
     const cur = this.current();
     this.drag = null;
     this.wire.visible = false;
     if (!d) return;
-    if (!d.moved) { this.vp.invalidate(); return; }
+    if (e.type === 'pointercancel') { this.cancelPreview(); return; }
+    if (!d.moved) { if (d.part.kind === 'free') form.set([d.part.vertex]); this.vp.invalidate(); return; }
     const c = form.cage;
     if (!cur || !c) return;
     const local = sub(d.origin, c.offset as Vec3);

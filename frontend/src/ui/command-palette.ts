@@ -3,7 +3,7 @@ import type { Commands } from './commands';
 import { Dialog } from './dialogs';
 import { el, q, setClass, setHidden, setHtml, setText, setTitle, store, stored } from './dom';
 import { icon } from './icons';
-import { t } from './i18n';
+import { message, t } from './i18n';
 
 export function fuzzyScore(query: string, text: string): number | null {
   const needle = Array.from(query.toLowerCase()), raw = Array.from(text), hay = raw.map((c) => c.toLowerCase()), m = needle.length, n = hay.length;
@@ -61,8 +61,8 @@ function loadRecent(): string[] {
 const titleCase = (s: string): string => s.replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 export class CommandPalette extends Dialog {
-  private readonly input = el<HTMLInputElement>('<input class="cv-input cv-palette-input" type="search" placeholder="Search commands" aria-label="Search commands" spellcheck="false" autocomplete="off">');
-  private readonly list = el('<div class="cv-palette-list" role="listbox" aria-label="Commands"></div>');
+  private readonly input = el<HTMLInputElement>('<input class="cv-input cv-palette-input" type="search" placeholder="Search commands" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="cv-palette-list" aria-autocomplete="list" spellcheck="false" autocomplete="off">');
+  private readonly list = el('<div class="cv-palette-list" id="cv-palette-list" role="listbox" aria-label="Commands"></div>');
   private readonly empty = el('<p class="cv-note cv-palette-empty">No command matches.</p>');
   private readonly rows: HTMLElement[] = [];
   private hits: Hit[] = [];
@@ -74,6 +74,7 @@ export class CommandPalette extends Dialog {
     for (let i = 0; i < SHOWN; i++) {
       const row = el<HTMLButtonElement>('<button class="cv-list-row cv-palette-row" type="button" role="option" tabindex="-1" hidden><span class="cv-palette-icon"></span><span class="cv-list-name"></span><span class="cv-list-meta"></span></button>');
       row.dataset.index = String(i);
+      row.id = `cv-palette-${i}`;
       this.rows.push(row);
       this.list.appendChild(row);
     }
@@ -147,8 +148,8 @@ export class CommandPalette extends Dialog {
     }
     for (const m of this.deps.engineCommands()) {
       if (m.name.includes('.') || known.has(m.name)) continue;
-      const label = m.label || titleCase(m.name);
-      const names = [m.name, ...m.aliases];
+      const english = m.label || titleCase(m.name), label = message(english);
+      const names = [m.name, ...m.aliases, ...(label === english ? [] : [english])];
       const score = Math.max(...[fuzzyScore(query, label), ...names.map((n) => fuzzyScore(query, n))].map((s) => s ?? -Infinity));
       if (!Number.isFinite(score)) continue;
       const key = `engine:${m.name}`;
@@ -158,7 +159,7 @@ export class CommandPalette extends Dialog {
         meta: ['Command', m.name.toUpperCase(), m.aliases.length ? m.aliases.map((a) => a.toUpperCase()).join(', ') : ''].filter(Boolean).join(' · '),
         icon: 'cmdline',
         enabled: true,
-        why: m.description,
+        why: message(m.description),
         score: score - 1 + first(key),
         on: false,
         run: () => this.deps.runEngine(m.name),
@@ -192,5 +193,6 @@ export class CommandPalette extends Dialog {
       setClass(n, 'is-selected', on);
       if (n.getAttribute('aria-selected') !== String(on)) n.setAttribute('aria-selected', String(on));
     });
+    this.input.setAttribute('aria-activedescendant', this.hits.length ? this.rows[this.selected].id : '');
   }
 }

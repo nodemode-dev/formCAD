@@ -61,6 +61,16 @@ def post_split(doc_id: str, body: dict[str, Any] | None = None) -> dict:
     return _edit(doc_id, "MOLDSPLIT", lambda doc: service.split(doc, body or {}))
 
 
+@router.post("/{doc_id}/mold/fittings")
+def post_fitting(doc_id: str, body: dict[str, Any]) -> dict:
+    return _edit(doc_id, "MOLDFITTING", lambda doc: service.fitting(doc, body))
+
+
+@router.delete("/{doc_id}/mold/fittings/{fid}")
+def delete_fitting(doc_id: str, fid: str) -> dict:
+    return _edit(doc_id, "MOLDFITTING", lambda doc: service.fitting(doc, {"id": fid, "remove": True}))
+
+
 @router.delete("/{doc_id}/mold/products")
 def delete_products(doc_id: str) -> dict:
     return _edit(doc_id, "MOLDCLEAR", lambda doc: {"erased": service.clear(doc.drawing)})

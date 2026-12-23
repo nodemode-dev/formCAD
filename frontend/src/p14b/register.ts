@@ -46,17 +46,9 @@ commands.add(
 onShellMounted((ctx) => {
   const root = ctx.hosts.root;
   ecStage.mount(ctx.hosts.stage);
-  const seen = new Set<string>();
   const apply = (): void => {
-    const ws = root.dataset.workspace;
-    if (isE() && ws !== 'electronics' && !seen.has(ec.docId || String(docStore.activeId))) {
-      seen.add(ec.docId || String(docStore.activeId));
-      const sel = root.querySelector<HTMLSelectElement>('.cv-tt-select');
-      if (sel) { sel.value = 'electronics'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
-    }
     if (root.dataset.workspace === 'electronics' && isE()) {
       void ecStage.show();
-      reveal('ecsch'); reveal('ecpcb'); reveal('ecout');
     } else if (ecStage.isOpen()) void ecStage.hide();
   };
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });

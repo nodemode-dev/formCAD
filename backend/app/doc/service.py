@@ -4,14 +4,17 @@ import os
 import threading
 import time
 
+from app.core import dropped
 from app.doc import container, events, templates
 from app.doc.autosave import AutoSaver
 from app.doc.document import Document
+from app.doc.fastcopy import release_heap
 from app.doc.model import Drawing
+from app.interchange import foreign
 from app.sysvars import registry as sv
 
 EXT = ".fcad"
-FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj")
+FOREIGN_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz", ".step", ".stp", ".iges", ".igs", ".3dm", ".stl", ".obj", ".3mf", ".glb", ".gltf", ".ply") + foreign.EXT
 MAX_RECENT = 30
 
 
@@ -130,15 +133,19 @@ class Service:
             try:
                 drawing, manifest = container.load(full)
             except container.ContainerError as err:
-                raise DocumentFault(err.message)
+                from app.interchange import whatis
+
+                raise DocumentFault(whatis.refusal(full) or err.message)
             name = os.path.splitext(os.path.basename(full))[0]
-            doc = Document(drawing, name, full, _kind(manifest), drawing.metric)
+            keep = "" if dropped.inside(full) else full
+            doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
             doc.created = str(manifest.get("created") or doc.created)
             from app.doc import xref
 
             doc.xref_notes = xref.resolve_all(drawing, full)
             self._register(doc)
-        self.add_recent(full)
+        if keep:
+            self.add_recent(full)
         return doc
 
     def open_foreign(self, full: str, recover: bool = False, unit: str = "", options=None) -> Document:
@@ -155,8 +162,8 @@ class Service:
             except InterchangeError as err:
                 raise DocumentFault(str(err))
             name = os.path.splitext(os.path.basename(full))[0]
-            keep = full if kind in (".dxf", ".dwg") else ""
-            doc = Document(drawing, name, keep, "drawing", drawing.metric)
+            keep = full if kind in (".dxf", ".dwg") and not dropped.inside(full) else ""
+            doc = Document(drawing, name, keep, _kind({"kind": report.extra.pop("document", "drawing")}), drawing.metric)
             doc.import_notes = report.to_dict()
             from app.doc import xref
 
@@ -202,13 +209,15 @@ class Service:
         target = (path or doc.path or "").strip()
         if not target:
             raise DocumentFault("The drawing has no file name yet; give a path.")
-        if path:
-            from app.core import outputs
+        from app.core import outputs
 
-            try:
+        try:
+            if path:
                 target = outputs.checked(target, (".fcad", ".dxf", ".dwg", ".dwt"), EXT)
-            except outputs.OutputRefused as err:
-                raise DocumentFault(str(err))
+            else:
+                outputs.allow(target)
+        except outputs.OutputRefused as err:
+            raise DocumentFault(str(err))
         if os.path.splitext(target)[1].lower() in (".dxf", ".dwg", ".dwt"):
             return self.save_foreign(doc, target)
         if os.path.splitext(target)[1] == "":
@@ -246,6 +255,7 @@ class Service:
             if self.active_id == doc.id:
                 self.active_id = next(reversed(self.docs), "") if self.docs else ""
             self.epoch += 1
+        release_heap()
         events.publish({"type": "docs", "reason": "close", "id": doc.id, "epoch": self.epoch})
         return True
 

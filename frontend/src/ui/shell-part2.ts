@@ -4,7 +4,7 @@ import { onCapabilities, onShellMounted, type AppContext } from '../app';
 import { BAR_H, CommandLine, LINE_H } from './command-line';
 import { CommandPalette } from './command-palette';
 import type { Command } from './commands';
-import { Dock, registerDockPanel } from './dock';
+import { Dock, registerDockPanel, setDockWorkspace } from './dock';
 import { docStore } from './doc-store';
 import { setClass, setStyleVar } from './dom';
 import { docInfoPanel } from './panels/doc-info';
@@ -44,6 +44,9 @@ function mount(ctx: AppContext): void {
     }
   };
 
+  const followSpace = (): void => setDockWorkspace(hosts.root.dataset.workspace ?? '');
+  followSpace();
+  new MutationObserver(followSpace).observe(hosts.root, { attributes: true, attributeFilter: ['data-workspace'] });
   const dock = new Dock(hosts.dock, {
     width: () => loadPrefs().dockWidth,
     preview: (px) => setStyleVar(root, '--cv-panel-w', `${px}px`),

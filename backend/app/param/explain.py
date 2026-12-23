@@ -57,6 +57,8 @@ def _dependent(cons, x) -> bool:
 
 
 def conflict_set(net, rep, new_id, x0):
+    if rep.cores:
+        return list(next((c for c in rep.cores if new_id in c), rep.cores[0])), True
     sk = net.sk
     w = sk._weights()
     seeds = {c["id"] for c in rep.conflicts} | {new_id}

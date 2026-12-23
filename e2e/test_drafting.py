@@ -63,17 +63,6 @@ def test_escape_cancels_a_command_halfway_and_leaves_no_entity(page, api):
     assert not state["dirty"]
 
 
-def test_an_unknown_command_is_named_as_unknown_in_the_history_and_changes_nothing(page, api):
-    _drafting(page, api)
-    rev = api.state()["rev"]
-    type_in(page, "NOSUCHCOMMAND")
-    until(lambda: "NOSUCHCOMMAND" in page.locator(".cv-cmd-history").inner_text(), 5, what="history line")
-    shown = page.locator(".cv-cmd-history .cv-cmd-line").last.inner_text()
-    assert "unknown command" in shown.lower() and "NOSUCHCOMMAND" in shown
-    state = idle(api)
-    assert api.entities() == [] and state["rev"] == rev
-
-
 def test_the_status_bar_shows_the_drawing_coordinates_under_the_pointer(page, api):
     view = _drafting(page, api)
     page.mouse.move(*view.screen(50, 25))

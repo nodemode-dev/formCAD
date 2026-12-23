@@ -81,10 +81,12 @@ export class SketchEntry {
     this.menu.style.visibility = 'hidden';
     this.menu.hidden = false;
     const w = this.menu.offsetWidth, h = this.menu.offsetHeight;
-    const r = (anchor ?? document.querySelector('.cv-view3d'))?.getBoundingClientRect() ?? { left: 80, top: 80, bottom: 120 };
+    const button = Array.from(document.querySelectorAll<HTMLElement>('[data-tool="pt-sketch"], .pt-tools3d [data-cmd="pt-sketch"]')).find((n) => n.offsetWidth > 0);
+    const r = (anchor ?? button)?.getBoundingClientRect() ?? { left: 80, top: 80, bottom: 120 };
     this.menu.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - w - 4))}px`;
     this.menu.style.top = `${Math.max(4, Math.min('bottom' in r ? r.bottom + 4 : 80, window.innerHeight - h - 4))}px`;
     this.menu.style.visibility = '';
+    this.menu.querySelector('button')?.focus({ preventScroll: true });
   }
 
   private async create(body: Record<string, unknown>): Promise<void> {

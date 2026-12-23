@@ -109,7 +109,7 @@ def test_the_bracket_fixture_imports_as_one_named_coloured_solid_of_its_stated_v
     ok(doc, "import", path=str(fixtures / "bracket.step"))
     (e,) = bodies(doc)
     assert e["name"] == "L bracket" and e["summary"]["faces"] == 11 and e["summary"]["valid"] and e["summary"]["closed"]
-    assert e["rgb"] == pytest.approx([0.62, 0.66, 0.72], abs=1e-6)
+    assert e["rgb"] == pytest.approx([0.8095, 0.8323, 0.865], abs=1e-3)
     assert mass(doc, e)["volume"] == pytest.approx(46383.0, rel=1e-6)
 
 

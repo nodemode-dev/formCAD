@@ -132,6 +132,8 @@ def _extract(path: str) -> list:
         return out
     if ext == ".docx":
         with zipfile.ZipFile(path) as z:
+            if z.getinfo("word/document.xml").file_size > 128 * 1024 * 1024:
+                raise KnowledgeError("The document is larger than FormCAD reads.")
             xml = z.read("word/document.xml").decode("utf-8", "replace")
         xml = re.sub(r"</w:p>", "\n", xml)
         return _chunks(html.unescape(re.sub(r"<[^>]+>", "", xml)), "")

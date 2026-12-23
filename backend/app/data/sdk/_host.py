@@ -600,12 +600,17 @@ def _limits(subprocess_granted):
 def _channel():
     if os.environ.get("FORMCAD_PIPE") != "1":
         return None
-    reader, writer = os.dup(0), os.dup(1)
+    try:
+        source = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        source = 0
+    reader, writer = os.dup(source), os.dup(1)
     output = os.open(os.path.join(WORKDIR, ".stdout"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.dup2(output, 1)
     os.close(output)
     empty = os.open(os.devnull, os.O_RDONLY)
-    os.dup2(empty, 0)
+    for given in {0, source}:
+        os.dup2(empty, given)
     os.close(empty)
     os.environ.pop("FORMCAD_PIPE", None)
     os.environ["FORMCAD_CHANNEL"] = "%d,%d" % (reader, writer)

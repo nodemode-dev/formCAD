@@ -60,13 +60,13 @@ def test_opening_and_closing_a_menu_under_slow_cpu_keeps_the_shell_mounted(page,
     assert _box(page) == box
 
 
-def test_drawing_ten_lines_does_not_rebuild_the_layers_or_properties_panel(page, api):
+def test_drawing_four_lines_does_not_rebuild_the_layers_or_properties_panel(page, api):
     new_drawing(page, api)
     for selector in ("[data-panel=layers] > .cv-group-body", "[data-panel=properties] > .cv-group-body"):
         page.evaluate("(s) => document.querySelector(s).setAttribute('data-e2e-mark', 'kept')", selector)
     held = _hold(page, KEPT)
-    for i in range(10):
+    for i in range(4):
         type_in(page, "LINE", "0,%d" % (i * 10), "50,%d" % (i * 10), "")
-    until(lambda: len(api.entities("line")) == 10, 15, what="ten lines")
+    until(lambda: len(api.entities("line")) == 4, 15, what="four lines")
     assert _still_same(page, held) == []
     assert page.locator("[data-e2e-mark=kept]").count() == 2

@@ -25,6 +25,7 @@ def blank() -> dict:
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     out = blank()
+    out["next"] += d.id_base or 0
     if isinstance(raw, dict):
         out.update(copy.deepcopy(raw))
     for key in ("profiles", "plates"):

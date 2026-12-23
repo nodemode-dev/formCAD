@@ -1,7 +1,9 @@
 import math
 import os
+import re
 import tempfile
 import threading
+import weakref
 from collections import OrderedDict
 
 from app.doc.kinds.solidbody import SolidBody
@@ -10,10 +12,17 @@ from app.services import kernel
 from app.solid import blobs, ids
 
 LOADED_LIMIT = 96
+SMALL_LIMIT = 1000
+SMALL_BYTES = 32 * 1024 * 1024
 SHORT = 60.0
 LONG = 300.0
 _lock = threading.RLock()
 _loaded: OrderedDict = OrderedDict()
+_from: dict = {}
+_gone: OrderedDict = OrderedDict()
+GONE_LIMIT = 20000
+ORIGIN = (0.0, 0.0, 0.0)
+LOST = re.compile(r"No shape (s\d+) in the worker\.")
 _seen = [0]
 
 
@@ -21,9 +30,61 @@ class SolidError(Exception):
     pass
 
 
+def swapped(value, fresh: dict):
+    if isinstance(value, str):
+        return fresh.get(value, value)
+    if isinstance(value, dict):
+        return {k: swapped(v, fresh) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [swapped(v, fresh) for v in value]
+    return value
+
+
+def named(value, out: set) -> set:
+    if isinstance(value, str):
+        out.add(value)
+    elif isinstance(value, dict):
+        for v in value.values():
+            named(v, out)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            named(v, out)
+    return out
+
+
+def call_again(method: str, params, timeout: float):
+    fresh, extra = {}, []
+    try:
+        with _lock:
+            lost = [(w, _gone[w]) for w in named(params, set()) if w in _gone]
+        for wid, (ref, blob, off) in lost:
+            d = ref()
+            if d is None:
+                continue
+            got = load_blob(d, blob)
+            extra.append(got)
+            if off != ORIGIN:
+                got = kernel.call("transform", {"id": got, "translate": list(off)}, LONG)["id"]
+                extra.append(got)
+            fresh[wid] = got
+        return kernel.call(method, swapped(params, fresh), timeout)
+    finally:
+        if extra:
+            try:
+                kernel.call("shape_free", {"ids": extra}, 10.0)
+            except kernel.KernelError:
+                pass
+
+
 def kcall(method: str, params: dict | None = None, timeout: float = SHORT):
     try:
-        return kernel.call(method, params, timeout)
+        try:
+            return kernel.call(method, params, timeout)
+        except kernel.KernelError as err:
+            lost = LOST.fullmatch(str(err))
+            if lost is None or lost.group(1) not in _gone:
+                raise
+            return call_again(method, params, timeout)
     except kernel.KernelError as err:
         if str(err) == "Unknown method %s." % method:
             raise SolidError("The installed 3D kernel is older than this feature (it has no %s). Install the newer kernel from Preferences when it is offered." % method)
@@ -40,15 +101,21 @@ def reset_if_restarted() -> int:
         raise SolidError(kernel.status().get("message") or "No kernel is installed.")
     if serial != _seen[0]:
         _loaded.clear()
+        _from.clear()
+        _gone.clear()
         _seen[0] = serial
     return serial
 
 
-def remember(key, wid) -> None:
+def remember(key, wid, d) -> None:
     _loaded[key] = wid
     _loaded.move_to_end(key)
-    while len(_loaded) > LOADED_LIMIT:
-        _old, old_wid = _loaded.popitem(last=False)
+    _from[wid] = (weakref.ref(d), len(d.blobs.get(blobs.part_path(key[0])) or b""))
+    while len(_loaded) > LOADED_LIMIT and (len(_loaded) > SMALL_LIMIT or sum(_from[w][1] for w in _loaded.values() if w in _from) > SMALL_BYTES):
+        old, old_wid = _loaded.popitem(last=False)
+        _gone[old_wid] = (_from.pop(old_wid, _from[wid])[0], *old)
+        if len(_gone) > GONE_LIMIT:
+            _gone.popitem(last=False)
         try:
             kernel.call("shape_free", {"ids": [old_wid]}, 10.0)
         except kernel.KernelError:
@@ -79,11 +146,11 @@ def worker_id(d, body) -> str:
         base = _loaded.get(base_key)
         if base is None:
             base = load_blob(d, body.blob)
-            remember(base_key, base)
+            remember(base_key, base, d)
         if off == (0.0, 0.0, 0.0):
             return base
         moved = kcall("transform", {"id": base, "translate": list(off)}, LONG)["id"]
-        remember(key, moved)
+        remember(key, moved, d)
         return moved
 
 
@@ -128,7 +195,7 @@ def apply_result(d, body, wid, summary, source, history_parts=None, keep_lineage
     body.offset = [0.0, 0.0, 0.0]
     body.extent = extent_of(d, summary.get("bbox"))
     with _lock:
-        remember((blob, (0.0, 0.0, 0.0)), wid)
+        remember((blob, (0.0, 0.0, 0.0)), wid, d)
 
 
 def new_body(d, wid, summary, name, source, rgb=None, history_parts=None) -> SolidBody:
@@ -273,7 +340,7 @@ def mesh_for(d, body, detail: float) -> bytes:
         wid = _loaded.get(base_key)
         if wid is None:
             wid = load_blob(d, body.blob)
-            remember(base_key, wid)
+            remember(base_key, wid, d)
     with tempfile.TemporaryDirectory(prefix="fcmesh_") as tmp:
         out = os.path.join(tmp, "body.mesh")
         kcall("tessellate", {"id": wid, "linear": linear, "angular": angular, "path": out}, LONG)

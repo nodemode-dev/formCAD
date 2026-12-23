@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.meshes import core
+from app.meshes import closed, core
 from app.meshes.core import Mesh, MeshError
 from app.meshes.jobs import QUIET
 
@@ -8,13 +8,10 @@ OPS = ("union", "difference", "intersection")
 
 
 def to_manifold(m: Mesh, label: str):
-    import manifold3d as mf
-
     if not len(m.t):
         raise MeshError("%s has no triangles." % label)
-    solid = mf.Manifold(mf.Mesh64(np.array(m.v, dtype=np.float64), np.array(m.t, dtype=np.uint64)))
-    status = solid.status()
-    if status != mf.Error.NoError:
+    solid = closed.solid(m.v, m.t)
+    if solid is None:
         r = core.report(m)
         why = []
         if r["naked_edges"]:
@@ -23,7 +20,7 @@ def to_manifold(m: Mesh, label: str):
             why.append("%d non-manifold edges" % r["nonmanifold_edges"])
         if r["inconsistent_edges"]:
             why.append("%d edges with mismatched direction" % r["inconsistent_edges"])
-        raise MeshError("%s is not a closed manifold mesh (%s%s). Repair it first." % (label, ", ".join(why) or str(status.name), ""))
+        raise MeshError("%s is not a closed manifold mesh (%s%s). Repair it first." % (label, ", ".join(why) or "some edges do not pair up", ""))
     if solid.volume() < 0:
         raise MeshError("%s has its normals pointing inwards; unify its normals first." % label)
     return solid

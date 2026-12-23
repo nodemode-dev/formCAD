@@ -10,6 +10,7 @@ import { onView3d, snapSources, view3d } from '../view3d/mount';
 import { parseScene } from '../view3d/scene-format';
 import type { SnapPoint, Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
+import { ContextLinks } from './context-links';
 import { buffer, docUrl, req, text } from './net';
 
 type Ctx = NonNullable<DocSummary['in_context']>;
@@ -19,6 +20,8 @@ export class ContextLayer implements ViewLayer {
   private readonly mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.18, depthWrite: false });
   private readonly edgeMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.35 });
   private readonly bar: HTMLElement;
+  private readonly links: ContextLinks;
+  private rev = -1;
   private doc = '';
   private gen = 0;
   snaps: SnapPoint[] = [];
@@ -34,6 +37,7 @@ export class ContextLayer implements ViewLayer {
     q(this.bar, '.u8-ctx-save').addEventListener('click', () => void this.finish(true));
     q(this.bar, '.u8-ctx-leave').addEventListener('click', () => void this.finish(false));
     vp.host.append(this.bar);
+    this.links = new ContextLinks(vp, this.bar);
     docStore.onChange(() => this.follow());
     this.follow();
   }
@@ -50,6 +54,12 @@ export class ContextLayer implements ViewLayer {
       setText(q(this.bar, '.u8-ctx-text'), `${t('Editing')} ${ctx.label} ${t('in')} ${ctx.host_name}`);
       setText(q(this.bar, '.u8-ctx-save'), t('Save and return'));
       setText(q(this.bar, '.u8-ctx-leave'), t('Return'));
+      this.links.words();
+    }
+    const rev = ctx ? docStore.current()?.rev ?? 0 : -1;
+    if (rev !== this.rev || (ctx ? id : '') !== this.doc) {
+      this.rev = rev;
+      void this.links.load();
     }
     const want = ctx ? id : '';
     if (want === this.doc) return;
@@ -67,23 +77,30 @@ export class ContextLayer implements ViewLayer {
     const parsed = parseScene(buf);
     const next = new THREE.Group();
     const snaps: SnapPoint[] = [];
+    const near: Array<{ mesh: THREE.Mesh; key: string; triFace: Uint32Array }> = [];
     for (const b of parsed.bodies) {
       if (!b.positions.length) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(b.positions, 3));
       g.setIndex(new THREE.BufferAttribute(b.indices, 1));
-      next.add(new THREE.Mesh(g, this.mat));
+      const mesh = new THREE.Mesh(g, this.mat);
+      next.add(mesh);
+      if (b.instance) near.push({ mesh, key: b.instance, triFace: b.triFace });
       next.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), this.edgeMat));
       for (const s of b.snaps) snaps.push({ ...s, body: -1 });
     }
     this.clear();
     for (const c of [...next.children]) this.group.add(c);
+    this.group.add(this.links.shine);
+    this.links.set(near);
     this.snaps = snaps;
     this.vp.invalidate();
     void view3d()?.refresh();
   }
 
   private clear(): void {
+    this.group.remove(this.links.shine);
+    this.links.set([]);
     for (const c of [...this.group.children]) {
       this.group.remove(c);
       const g = (c as THREE.Mesh).geometry;
@@ -119,11 +136,13 @@ export class ContextLayer implements ViewLayer {
   palette(pal: Palette): void {
     this.mat.color.copy(pal.edgeSoft);
     this.edgeMat.color.copy(pal.edgeSoft);
+    this.links.palette(pal);
     this.vp.invalidate();
   }
 
   dispose(): void {
     this.clear();
+    this.links.dispose();
     this.mat.dispose();
     this.edgeMat.dispose();
     this.bar.remove();

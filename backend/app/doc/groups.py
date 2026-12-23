@@ -24,14 +24,16 @@ def find(d, name):
 
 
 def next_unnamed(d) -> str:
-    n = 1
-    while d.tables[TABLE].has("*A%d" % n):
-        n += 1
-    return "*A%d" % n
+    return d.tables[TABLE].first_free("*A")
 
 
 def next_serial(d) -> int:
-    return max([g.get("serial", 0) for g in d.tables[TABLE].values()], default=0) + 1
+    recs = d.tables[TABLE]._items
+    if recs:
+        last = recs[next(reversed(recs))].get("serial", 0)
+        if last and last == d.group_serial:
+            return last + 1
+    return max([g.get("serial", 0) for g in recs.values()], default=0) + 1
 
 
 def create(d, members, name=None, description="", selectable=True) -> dict:
@@ -44,12 +46,10 @@ def create(d, members, name=None, description="", selectable=True) -> dict:
         raise ValueError("%s is not a valid group name." % name)
     elif d.tables[TABLE].has(name):
         raise ValueError('A group named %s already exists.' % name)
-    seen = []
-    for h in members:
-        if h not in seen and h in d.ents:
-            seen.append(h)
+    seen = [h for h in dict.fromkeys(members) if h in d.ents]
     rec = {"name": name, "description": description or "", "selectable": bool(selectable), "unnamed": unnamed, "members": seen, "serial": next_serial(d)}
     d.table_set(TABLE, rec)
+    d.group_serial = rec["serial"]
     return rec
 
 

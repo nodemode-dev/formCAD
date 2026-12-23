@@ -3,15 +3,31 @@
  "name": "Heidenhain-style conversational",
  "version": 1,
  "extension": ".h",
- "description": "Plain-language conversational program: BEGIN PGM and END PGM framing, numbered blocks from 0, TOOL CALL, L blocks with FMAX, arcs as a CC centre and a C block with DR+ or DR-. Drill cycles are written as moves. Written from public descriptions of the dialect; check it on your machine before cutting.",
+ "description": "Plain-language conversational program: BEGIN PGM and END PGM framing, numbered blocks from 0, TOOL CALL, L blocks with FMAX, arcs as a CC centre and a C block with DR+ or DR-. Holes use drilling cycles 200 and 203 called with M99, the work offset picks a preset with cycle 247, cutter compensation is RL and RR in the L blocks and helices are CP blocks. Written from public descriptions of the dialect; check it on your machine before cutting.",
  "caps": {
   "arcs": true,
   "helix": true,
-  "cycles": [],
-  "cutter_comp": false,
+  "cycles": [
+   "drill",
+   "dwell",
+   "peck",
+   "chip"
+  ],
+  "cycle_modal": true,
+  "cutter_comp": true,
   "tool_length": false,
   "tool_change": true,
-  "wcs": [],
+  "wcs": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
   "rotary": false,
   "planes": false,
   "line_numbers": true,
@@ -34,6 +50,11 @@
   "a": "A",
   "b": "B",
   "c": "C"
+ },
+ "comp_words": {
+  "off": "R0",
+  "left": "RL",
+  "right": "RR"
  },
  "units_codes": {
   "mm": "MM",
@@ -64,20 +85,82 @@
   "coolant_flood": "L M8",
   "coolant_mist": "L M7",
   "coolant_off": "L M9",
-  "rapid": "L {pos} R0 FMAX",
-  "feed": "L {pos} R0[ F{f}]",
+  "rapid": "L {pos} {comp} FMAX",
+  "feed": "L {pos} {comp}[ F{f}]",
   "arc_cw": [
    "CC X{cx} Y{cy}",
-   "C {pos} DR-[ F{f}]"
+   "C {xy} DR-[ F{f}]"
   ],
   "arc_ccw": [
    "CC X{cx} Y{cy}",
-   "C {pos} DR+[ F{f}]"
+   "C {xy} DR+[ F{f}]"
   ],
   "dwell": [
    "CYCL DEF 9.0 DWELL TIME",
    "CYCL DEF 9.1 DWELL {seconds}"
   ],
+  "helix_cw": [
+   "CC X{cx} Y{cy}",
+   "CP IPA{ipa} IZ{iz} DR-[ F{f}]"
+  ],
+  "helix_ccw": [
+   "CC X{cx} Y{cy}",
+   "CP IPA{ipa} IZ{iz} DR+[ F{f}]"
+  ],
+  "wcs": [
+   "CYCL DEF 247 DATUM SETTING ~",
+   "  Q339={slot} ;DATUM NUMBER"
+  ],
+  "cycle_drill": [
+   "CYCL DEF 200 DRILLING ~",
+   "  Q200={clear} ;SET-UP CLEARANCE ~",
+   "  Q201={depth} ;DEPTH ~",
+   "  Q206={cf} ;FEED RATE FOR PLNGNG ~",
+   "  Q202={q} ;PLUNGING DEPTH ~",
+   "  Q210=0 ;DWELL TIME AT TOP ~",
+   "  Q203={top} ;SURFACE COORDINATE ~",
+   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q211={p} ;DWELL TIME AT DEPTH"
+  ],
+  "cycle_dwell": [
+   "CYCL DEF 200 DRILLING ~",
+   "  Q200={clear} ;SET-UP CLEARANCE ~",
+   "  Q201={depth} ;DEPTH ~",
+   "  Q206={cf} ;FEED RATE FOR PLNGNG ~",
+   "  Q202={q} ;PLUNGING DEPTH ~",
+   "  Q210=0 ;DWELL TIME AT TOP ~",
+   "  Q203={top} ;SURFACE COORDINATE ~",
+   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q211={p} ;DWELL TIME AT DEPTH"
+  ],
+  "cycle_peck": [
+   "CYCL DEF 200 DRILLING ~",
+   "  Q200={clear} ;SET-UP CLEARANCE ~",
+   "  Q201={depth} ;DEPTH ~",
+   "  Q206={cf} ;FEED RATE FOR PLNGNG ~",
+   "  Q202={q} ;PLUNGING DEPTH ~",
+   "  Q210=0 ;DWELL TIME AT TOP ~",
+   "  Q203={top} ;SURFACE COORDINATE ~",
+   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q211={p} ;DWELL TIME AT DEPTH"
+  ],
+  "cycle_chip": [
+   "CYCL DEF 203 UNIVERSAL DRILLING ~",
+   "  Q200={clear} ;SET-UP CLEARANCE ~",
+   "  Q201={depth} ;DEPTH ~",
+   "  Q206={cf} ;FEED RATE FOR PLNGNG ~",
+   "  Q202={q} ;PLUNGING DEPTH ~",
+   "  Q210=0 ;DWELL TIME AT TOP ~",
+   "  Q203={top} ;SURFACE COORDINATE ~",
+   "  Q204={clear} ;2ND SET-UP CLEARANCE ~",
+   "  Q212=0 ;DECREMENT ~",
+   "  Q213=99999 ;NR OF BREAKS ~",
+   "  Q205={q} ;MIN. PLUNGING DEPTH ~",
+   "  Q211={p} ;DWELL TIME AT DEPTH ~",
+   "  Q208=FMAX ;RETRACTION FEED RATE ~",
+   "  Q256=0.2 ;DIST FOR CHIP BRKNG"
+  ],
+  "cycle_at": "L X{x} Y{y} R0 FMAX M99",
   "comment": "; {text}",
   "stop_optional": "L M1",
   "stop_hard": "L M0"

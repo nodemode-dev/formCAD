@@ -131,15 +131,16 @@ def diff(d1, d2, space: str) -> dict:
     taken = set()
     for e in a:
         s = sig_a[e.handle]
-        if e.handle in buckets.get(s, ()) and e.handle not in taken:
+        if sig_b.get(e.handle) == s and e.handle not in taken:
             taken.add(e.handle)
             both.append((e.handle, e.handle))
         else:
             left_a.append(e)
     rest_a = []
+    spare = {s: iter(handles) for s, handles in buckets.items()}
     for e in left_a:
         s = sig_a[e.handle]
-        cand = next((h for h in buckets.get(s, ()) if h not in taken), None)
+        cand = next((h for h in spare.get(s, ()) if h not in taken), None)
         if cand is not None:
             taken.add(cand)
             both.append((e.handle, cand))

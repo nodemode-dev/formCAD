@@ -64,7 +64,53 @@
                 <data android:mimeType="model/obj" />
                 <data android:mimeType="model/3mf" />
                 <data android:mimeType="image/svg+xml" />
+                <data android:mimeType="model/gltf-binary" />
+                <data android:mimeType="model/gltf+json" />
+                <data android:mimeType="model/jt" />
+                <data android:mimeType="model/vnd.parasolid.transmit.text" />
+                <data android:mimeType="model/vnd.parasolid.transmit.binary" />
                 <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathSuffix=".fcad" />
+                <data android:pathSuffix=".dxf" />
+                <data android:pathSuffix=".dwg" />
+                <data android:pathSuffix=".dwt" />
+                <data android:pathSuffix=".ifc" />
+                <data android:pathSuffix=".ifczip" />
+                <data android:pathSuffix=".ifcxml" />
+                <data android:pathSuffix=".step" />
+                <data android:pathSuffix=".stp" />
+                <data android:pathSuffix=".iges" />
+                <data android:pathSuffix=".igs" />
+                <data android:pathSuffix=".3dm" />
+                <data android:pathSuffix=".sldprt" />
+                <data android:pathSuffix=".SLDPRT" />
+                <data android:pathSuffix=".sldasm" />
+                <data android:pathSuffix=".SLDASM" />
+                <data android:pathSuffix=".slddrw" />
+                <data android:pathSuffix=".SLDDRW" />
+                <data android:pathSuffix=".rvt" />
+                <data android:pathSuffix=".rfa" />
+                <data android:pathSuffix=".rte" />
+                <data android:pathSuffix=".skp" />
+                <data android:pathSuffix=".gh" />
+                <data android:pathSuffix=".ghx" />
+                <data android:pathSuffix=".x_t" />
+                <data android:pathSuffix=".x_b" />
+                <data android:pathSuffix=".sat" />
+                <data android:pathSuffix=".sab" />
+                <data android:pathSuffix=".jt" />
+                <data android:pathSuffix=".3mf" />
+                <data android:pathSuffix=".ply" />
             </intent-filter>
 
             <intent-filter>

@@ -1,4 +1,5 @@
 import { api, ApiError, type DocSummary, type FileItem } from '../io/api';
+import { docClosed, docStays } from '../io/closing';
 import { events } from '../io/events';
 import { askSaveChanges } from './dialogs';
 import { stored, store } from './dom';
@@ -50,7 +51,7 @@ export class DocStore {
   private readonly listeners = new Set<() => void>();
 
   constructor() {
-    events.on('docs', (e) => { if (e.docs) this.setDocs(e.docs); else this.queue(); });
+    events.on('docs', (e) => { if (e.reason === 'close' && typeof e.id === 'string') docClosed(e.id); if (e.docs) this.setDocs(e.docs); else this.queue(); });
     events.on('doc', () => this.queue());
     events.onState((s) => { if (s === 'open') { void this.refresh(); void this.refreshRecent(); } });
   }
@@ -92,7 +93,8 @@ export class DocStore {
 
   private setDocs(list: DocSummary[]): void {
     const known = new Set(this.docs.map((d) => d.id));
-    const fresh = this.loaded ? list.filter((d) => !known.has(d.id)) : [];
+    const since = this.loaded ? 0 : list.findIndex((d) => d.id === this.activeId) + 1 || list.length;
+    const fresh = list.slice(since).filter((d) => !known.has(d.id));
     this.docs = list;
     this.loaded = true;
     if (fresh.length) this.activeId = fresh[fresh.length - 1].id;
@@ -126,7 +128,7 @@ export class DocStore {
 
   async openPath(path: string): Promise<DocSummary | null> {
     try {
-      const foreign = !/\.fcad$/i.test(path.trim());
+      const foreign = !/\.(fcad|ifc|ifczip|ifcxml)$/i.test(path.trim());
       let options: object | undefined;
       if (foreign && openHooks.ask) {
         const asked = await openHooks.ask(path);
@@ -189,9 +191,11 @@ export class DocStore {
       if (choice === 'cancel') return false;
       if (choice === 'save' && !(await this.save(doc.id))) return false;
     }
+    docClosed(doc.id);
     try {
       await api.closeDoc(doc.id, true);
     } catch (e) {
+      docStays(doc.id);
       toast(failure(e), 'error');
       return false;
     }

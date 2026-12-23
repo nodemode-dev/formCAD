@@ -8,7 +8,8 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgread, dxfobjs
+from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs
+from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
          "POLYLINE_2D", "POLYLINE_3D", "DIMENSION", "ATTDEF", "SPLINE", "HATCH", "POLYFACE", "POLYMESH", "LEADER", "TOLERANCE",
@@ -70,6 +71,11 @@ def _move(doc, e, h: int) -> bool:
     e.dxf.handle = k
     doc.entitydb[k] = e
     return True
+
+
+def _style_handle(doc, o, name) -> str:
+    st = doc.styles.get(name) if name else doc.styles.find_shx(o.fields["font"]) if o is not None and o.name == "STYLE" and o.fields.get("font") else None
+    return st.dxf.handle if st is not None else ""
 
 
 def _move_block(doc, layout, rec) -> None:
@@ -361,6 +367,7 @@ def build(info: dict):
         st = doc.styles.add(name, font=o.fields.get("font") or "txt", dxfattribs={"height": o.fields.get("height", 0.0), "width": o.fields.get("width") or 1.0,
                                                                                        "oblique": o.fields.get("oblique", 0.0)})
         _move(doc, st, h)
+    linepattern.dress(doc, recs, ltypes, lambda v: _style_handle(doc, objs.get(_ref(v)), styles.get(_ref(v))), info["version"] >= 2007)
     info["_ltypes"] = ltypes
     info["_styles"] = styles
     layers = {}
@@ -435,7 +442,7 @@ def build(info: dict):
     dimstyles = _dimstyles(doc, recs, info["version"], styles, ltypes, names)
     tabled = _tables_extra(doc, recs)
     ctx = {"dimstyles": dimstyles,"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs, "notes": notes, "source_dir": info.get("source_dir"),
-           "kept": kept, "names": names, "target": _targets(doc, objs, recs, layers, ltypes, styles, names, spaces),
+           "kept": kept, "moved": {}, "names": names, "target": _targets(doc, objs, recs, layers, ltypes, styles, names, spaces),
            "free": lambda h: "%X" % h not in doc.entitydb and "%X" % h not in kept}
     ctx["target"].update(tabled)
     ctx["ltype_entries"] = next(([_ref(x) for x in r.get("entries") or []] for r in recs.values() if r.get("_name") == "LTYPE_CONTROL"), [])
@@ -446,6 +453,7 @@ def build(info: dict):
         notes["Non-graphical objects were not read (%s)" % str(err)[:60]] += 1
         imp.imported, imp.replace, imp.merged, imp.owners = [], {}, {}, set()
     class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
+    undecoded = 0
     for h, o in sorted(objs.items()):
         if o.name.startswith("TYPE_") and recs.get(h, {}).get("_name") in TAGGED and recs[h].get("_entity"):
             _from_rec(o, recs[h])
@@ -458,6 +466,8 @@ def build(info: dict):
                 if imp.entity(space, o, recs[h], handle):
                     if handle == "%X" % h:
                         kept.add(handle)
+                    elif handle in doc.entitydb:
+                        ctx["moved"][h] = ctx["target"][h] = handle
                     placed += 1
                     continue
             except Exception as err:
@@ -465,6 +475,19 @@ def build(info: dict):
                     skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
                     continue
                 notes["%s kept as a block reference (%s)" % (o.name, str(err)[:40])] += 1
+        if o.name not in DRAWN and dwgkept.keepable(o.name, recs.get(h), class_entities):
+            _from_rec(o, recs[h])
+            space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
+            handle = "%X" % h if ctx["free"](h) else doc.entitydb.next_handle()
+            try:
+                if space is not None and imp.undecoded(space, o, recs[h], handle):
+                    if handle == "%X" % h:
+                        kept.add(handle)
+                    undecoded += 1
+                    placed += 1
+                    continue
+            except (ValueError, IndexError, KeyError, TypeError, ezdxf.DXFError) as err:
+                notes["An undecoded %s could not be kept (%s)" % (o.name, str(err)[:40])] += 1
         if o.name not in DRAWN:
             if o.name in NOT_YET or o.name in class_entities:
                 space = spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
@@ -487,6 +510,8 @@ def build(info: dict):
         try:
             if _add(space, o, ctx, names, owned):
                 placed += 1
+                if "%X" % h not in kept and o.name not in ("MLINE", "DIMENSION"):
+                    ctx["moved"][h] = ctx["target"][h] = space[-1].dxf.handle
         except (ValueError, TypeError, ezdxf.DXFError) as err:
             skipped["%s (%s)" % (o.name, str(err)[:40])] += 1
     for key, d in defs.items():
@@ -500,7 +525,7 @@ def build(info: dict):
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines,
-                 "classes": [dxfobjs.CARRY_CLASS] if imp.carry_rows else []}
+                 "classes": ([dxfobjs.CARRY_CLASS] if imp.carry_rows else []) + ([dwgkept.CLASS] if undecoded else [])}
 
 
 def _from_rec(o, r: dict) -> None:
@@ -564,6 +589,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             if at.name == "ATTRIB" and not at.fields.get("broken") and (at.fields.get("tag") or at.fields.get("multiline")):
                 ae = ins.add_attrib(_tag(at.fields.get("tag")), _attr_text(at.fields), at.fields["insert"], dxfattribs={**_attrs(at, layers), **_text_attrs(at.fields)})
                 _multiline(ae, at.fields)
+                if ae.dxf.handle not in layers["kept"]:
+                    layers["moved"][at.handle] = ae.dxf.handle
     elif n == "LWPOLYLINE":
         pts = f["points"]
         bul = f["bulges"] + [0.0] * (len(pts) - len(f["bulges"]))
@@ -602,6 +629,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
             sp.closed = f["closed"]
         elif len(f["fit"]) >= 2:
             sp = space.add_spline(f["fit"], dxfattribs={**a, "degree": f["degree"] or 3})
+            if f["closed"]:
+                sp.dxf.flags = 1
             if "start_tangent" in f and any(f["start_tangent"]):
                 sp.dxf.start_tangent = f["start_tangent"]
             if "end_tangent" in f and any(f["end_tangent"]):
@@ -851,7 +880,7 @@ def _hatch(space, f: dict, a: dict) -> None:
             h.paths.add_polyline_path(p["poly"], is_closed=p["closed"], flags=p["flag"])
             continue
         ep = h.paths.add_edge_path(flags=p["flag"])
-        for e in p["edges"]:
+        for e in _forward(p["edges"]):
             if e[0] == "line":
                 ep.add_line(e[1], e[2])
             elif e[0] == "arc":
@@ -873,6 +902,48 @@ def _hatch(space, f: dict, a: dict) -> None:
         h.dxf.pattern_double = int(pat.get("double", False))
         if lines:
             h.set_pattern_definition(lines)
+        if "color" not in a:
+            h.dxf.discard("color")
+
+
+def _rgb(raw) -> tuple:
+    v = int(raw) & 0xFFFFFFFF
+    if v >> 24 == 0xC3:
+        return tuple(ezdxf.colors.aci2rgb(v & 0xFF))
+    return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
+
+
+def _edge_ends(e, turned: bool):
+    if e[0] == "line":
+        return e[1], e[2]
+    if e[0] == "spline":
+        return (e[5][0], e[5][-1]) if e[5] else None
+    a0, a1 = (-e[-3], -e[-2]) if turned and not e[-1] else (e[-3], e[-2])
+    if e[0] == "arc":
+        return tuple((e[1][0] + e[2] * math.cos(a), e[1][1] + e[2] * math.sin(a)) for a in (a0, a1))
+    mx, my = e[2]
+    return tuple((e[1][0] + mx * math.cos(a) - my * e[3] * math.sin(a), e[1][1] + my * math.cos(a) + mx * e[3] * math.sin(a)) for a in (a0, a1))
+
+
+def _forward(edges: list) -> list:
+    """A clockwise arc or ellipse of a hatch boundary is stored with its angles counted clockwise, as in DXF; FormCAD
+    before 0.70 stored them counted the other way. Whichever way makes the edges meet is taken, and the result has the
+    angles counted anticlockwise from start to end with the direction beside them."""
+    if all(e[0] in ("line", "spline") or e[-1] for e in edges):
+        return edges
+
+    def gap(turned: bool) -> float:
+        ends = [x for x in (_edge_ends(e, turned) for e in edges) if x]
+        return sum(math.dist(p[1], q[0]) for p, q in zip(ends, ends[1:] + ends[:1]))
+
+    turned = gap(True) <= gap(False) + 1e-9
+    out = []
+    for e in edges:
+        if e[0] in ("arc", "ellipse") and not e[-1]:
+            a0, a1 = (-e[-2], -e[-3]) if turned else (e[-2], e[-3])
+            e = (*e[:-3], a0, a1, e[-1])
+        out.append(e)
+    return out
 
 
 def _name(s) -> str:
@@ -901,12 +972,15 @@ def _text_attrs(f: dict) -> dict:
     return out
 
 
-def to_dxf(path: str, out: str) -> dict:
+def to_dxf(path: str, out: str, held: dict | None = None) -> dict:
+    """`held` receives the entities that skip the text; the reader of the DXF puts them back."""
     info = dwgread.read(path)
     info["source_dir"] = os.path.dirname(os.path.abspath(path))
     try:
         doc, stats = build(info)
         dxfobjs.add_classes(doc, stats.pop("classes", ()))
+        if held is not None:
+            held.update(dwgplain.lift(doc))
         doc.saveas(out)
     except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
@@ -1116,6 +1190,7 @@ class _Importer:
         self.appnames = {h: str(r.get("name") or "") for h, r in recs.items() if r.get("_name") == "APPID"}
         self.cpp = {str(c.get("dxf")): str(c.get("cpp") or "") for c in (info.get("classes") or {}).values() if not c.get("entity")}
         self.carry_rows = {}
+        self.classes = info.get("classes") or {}
 
     def x(self, v):
         h = _ref(v)
@@ -1194,6 +1269,21 @@ class _Importer:
             t.append((92 if self.doc.dxfversion < "AC1021" else 160, len(g)))
             t += [(310, ch) for ch in _chunks(bytes(g))]
         return t
+
+    def undecoded(self, space, o, rec: dict, handle: str) -> bool:
+        name = rec["_name"]
+        cls = next((c for c in self.classes.values() if c.get("dxf") == name), {})
+        tags = self.entity_tags(dwgkept.TYPE, o, {}, handle)
+        if getattr(space, "is_any_paperspace", False):
+            tags.insert(3, (67, 1))
+        tags += dwgkept.pack(rec, name, cls, self.ver, o.fields.get("sab"), self.classes)
+        for app, xt in self.xdata(rec):
+            tags += [(1001, app)] + xt
+        e = self.load(tags)
+        space.add_entity(e)
+        if e.dxf.get("owner") != space.block_record_handle:
+            e.dxf.owner = space.block_record_handle
+        return True
 
     def entity(self, space, o, rec: dict, handle: str) -> bool:
         fn = getattr(self, "t_" + o.name.lower(), None)
@@ -1790,13 +1880,13 @@ class _Importer:
     def o_blocklinearparameter(self, r: dict) -> list:
         t = self.block_parameter(r) + [(100, "AcDbBlock2PtParameter"), (1010, r.get("def_point1", (0, 0, 0))), (1011, r.get("def_point2", (0, 0, 0))),
                                        (170, 4)]
-        t += [(91, p.get("v", 0)) for p in (r.get("prop_ids") or [])[:4]]
+        t += [(91, p.get("v", 0)) for p in (r.get("code_91") or [])[:4]]
         for k, info in enumerate((r.get("prop_infos") or [])[:4]):
             conns = info.get("conns") or []
             t.append((171 + k, len(conns)))
             for c in conns:
                 t += [(92 + k, c.get("code", 0)), (301 + k, c.get("name", ""))]
-        t += [(177, r.get("parameter_base_location", 0)), (100, "AcDbBlockLinearParameter"), (305, r.get("label", "")),
+        t += [(177, r.get("code_177", 0)), (100, "AcDbBlockLinearParameter"), (305, r.get("label", "")),
               (306, r.get("description", "")), (140, r.get("offset", 0.0)), (307, ""), (96, r.get("value_flags", 0)), (141, r.get("minimum", 0.0)),
               (142, r.get("maximum", 0.0)), (143, r.get("increment", 0.0)), (175, len(r.get("values") or []))]
         t += [(144, v.get("v", 0.0)) for v in r.get("values") or []]
@@ -1811,8 +1901,8 @@ class _Importer:
             for c in conns:
                 t += [(code, c.get("code", 0)), (name, c.get("name", ""))]
         ents = [self.hx(e.get("h")) for e in r.get("ents") or []]
-        t += [(100, "AcDbBlockVisibilityParameter"), (281, r.get("is_initialized", 0)), (301, r.get("label", "")), (302, r.get("description", "")),
-              (91, r.get("unknown_b", 0)), (93, len(ents))] + [(331, h) for h in ents]
+        t += [(100, "AcDbBlockVisibilityParameter"), (281, r.get("code_281", 0)), (301, r.get("label", "")), (302, r.get("description", "")),
+              (91, r.get("code_91", 0)), (93, len(ents))] + [(331, h) for h in ents]
         states = r.get("states") or []
         t.append((92, len(states)))
         for s in states:
@@ -2434,6 +2524,51 @@ class _Importer:
             self.doc.objects.add_object(e)
             xd.dictionary[key] = e
 
+    def details(self, e, r: dict) -> None:
+        n, d = r.get("_name"), e.dxf
+        if r.get("thickness") and d.is_supported("thickness"):
+            d.thickness = float(r["thickness"])
+        if n == "LWPOLYLINE" and int(r.get("flag", 0)) & 256 and e.dxftype() == "LWPOLYLINE":
+            d.flags = int(d.get("flags", 0)) | 128
+        elif n == "POLYLINE_2D" and int(r.get("flags", 0)) & 128 and e.dxftype() == "POLYLINE":
+            d.flags = int(d.get("flags", 0)) | 128
+        elif n in ("ATTDEF", "ATTRIB") and e.dxftype() == n:
+            d.flags = int(r.get("flags", 0)) & 15
+            if r.get("lock_position") and self.doc.dxfversion >= "AC1021":
+                d.lock_position = 1
+        elif n == "POINT" and r.get("x_angle") and e.dxftype() == "POINT":
+            d.angle = math.degrees(float(r["x_angle"]))
+        elif n == "LEADER" and e.dxftype() == "LEADER":
+            d.path_type = 1 if r.get("path_type") else 0
+            style = self.ctx["dimstyles"].get(_ref(r.get("dimstyle")))
+            if style:
+                d.dimstyle = style
+        elif n == "VIEWPORT" and e.dxftype() == "VIEWPORT":
+            d.flags = int(r.get("status", 0))
+            d.circle_zoom = int(r.get("circle_zoom", 100))
+            names = [self.ctx["layers"].get(_ref(x)) for x in r.get("frozen") or []]
+            if any(names):
+                e.frozen_layers = [x for x in names if x]
+            clip = self.x(r.get("clip"))
+            if clip:
+                d.clipping_boundary_handle = clip
+        elif n == "HATCH" and e.dxftype() == "HATCH":
+            self.hatch_details(e, r)
+
+    def hatch_details(self, e, r: dict) -> None:
+        if int(r.get("gradient") or 0):
+            cols = [_rgb(g.get("rgb", 0)) for g in r.get("gradient_colors") or []]
+            name = str(r.get("gradient_name") or "LINEAR").upper()
+            if cols:
+                e.set_gradient(cols[0], cols[-1], rotation=math.degrees(float(r.get("gradient_angle", 0.0))), centered=float(r.get("gradient_shift", 0.0)),
+                               one_color=int(r.get("gradient_single", 0)), tint=float(r.get("gradient_tint", 0.0)), name=name)
+        if r.get("associative") and len(r.get("paths") or []) == len(e.paths):
+            links = [[self.x(b) for b in p.get("boundary") or []] for p in r["paths"]]
+            if any(links) and all(all(row) for row in links):
+                e.dxf.associative = 1
+                for path, row in zip(e.paths, links):
+                    path.source_boundary_objects = row
+
     def extras(self) -> None:
         db = self.doc.entitydb
         for h, r in self.recs.items():
@@ -2453,13 +2588,14 @@ class _Importer:
                 for app, tags in self.xdata(r):
                     if not v.has_xdata(app):
                         v.set_xdata(app, tags)
-        for k in self.ctx["kept"]:
+        for k, h in [(k, int(k, 16)) for k in self.ctx["kept"]] + [(k, h) for h, k in self.ctx["moved"].items()]:
             e = db.get(k)
-            r = self.recs.get(int(k, 16))
+            r = self.recs.get(h)
             if e is None or r is None or not e.is_alive:
                 continue
             d = e.dxf
             try:
+                self.details(e, r)
                 lw = int(r.get("lineweight", 29))
                 if 0 <= lw < len(LWEIGHTS) and d.is_supported("lineweight"):
                     d.lineweight = LWEIGHTS[lw]

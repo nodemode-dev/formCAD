@@ -11,6 +11,7 @@ def blank() -> dict:
 def tree(d) -> dict:
     raw = d.header.get(HEADER)
     out = blank()
+    out["next"] += d.id_base or 0
     if isinstance(raw, dict):
         out.update(copy.deepcopy(raw))
     return out
@@ -49,6 +50,10 @@ def ordered(d, t=None) -> list:
     t = t or tree(d)
     recs = records(d)
     return [recs[f] for f in t["order"] if f in recs]
+
+
+def lane_of(rec) -> str:
+    return str((rec or {}).get("lane") or "")
 
 
 def new_id(t: dict) -> str:

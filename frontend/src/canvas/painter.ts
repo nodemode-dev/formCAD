@@ -13,6 +13,8 @@ export interface PaintView {
   contrast: number;
   bg: [number, number, number];
   visible: Rect;
+  stamp?: string;
+  exact?: boolean;
 }
 
 export interface DynLayer {
@@ -29,7 +31,7 @@ export interface Painter {
   readonly kind: 'webgl2' | 'canvas2d';
   readonly retains: boolean;
   resize(cssW: number, cssH: number, dpr: number): void;
-  frame(view: PaintView, chunks: Iterable<Chunk>, dyn: DynLayer[], under?: DynLayer[], pics?: PicDraw[]): void;
+  frame(view: PaintView, chunks: Iterable<Chunk>, dyn: DynLayer[], under?: DynLayer[], pics?: PicDraw[]): boolean | void;
   dropPicture(b: ImageBitmap): void;
   onLost(fn: (restored: boolean) => void): void;
   release(gpu: unknown): void;

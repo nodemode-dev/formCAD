@@ -7,7 +7,7 @@ export function buildRow(def: RowDef, commit: Commit, digits: () => number): Pro
   switch (def.type) {
     case 'number': return numberRow(def.label, commit, digits);
     case 'text': return textRow(def.label, commit);
-    case 'choice': return choiceRow(def.label, commit);
+    case 'choice': return choiceRow(def.label, commit, { names: /layer|style$|block/i.test(def.id) });
     case 'lineweight': return choiceRow(def.label, commit, { label: lineweightName });
     case 'bool': return boolRow(def.label, commit);
     case 'color': return colorRow(def.label, commit);

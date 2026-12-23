@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from app.cmd import jig, registry, snaps
 from app.doc import curveops
-from app.cmd.context import CommandCancel, CommandError, Context
+from app.cmd.context import CommandCancel, CommandError, CommandUndone, Context
 from app.cmd.prompts import Env, Input, InputError, Prompt, format_prompt, match_keyword, parse_point, point_to_input, resolve
 from app.doc import geom
 from app.doc.document import CommandFailed
@@ -106,6 +106,7 @@ class Deferred:
     handle: int
     near: list
     ref: list
+    curve: object = None
 
 
 class Run:
@@ -137,6 +138,7 @@ class CommandRunner:
         self.result = None
         self.snap_override = None
         self.deferred = None
+        self.pdf_lines: dict = {}
         self.sel_areas: list = []
         self.script = None
         self.recorder = None
@@ -260,6 +262,7 @@ class CommandRunner:
             "rev": doc.rev,
             "dirty": doc.dirty,
             "selection": list(doc.selection),
+            "picked": list(run.sel.selected) if run is not None and run.sel is not None else [],
         }
         if self.result is not None:
             out["result"] = self.result
@@ -291,7 +294,7 @@ class CommandRunner:
 
     def jig_prepare(self, cursor):
         pend = self.deferred
-        ent = self.doc.drawing.get(pend.handle) if pend is not None else None
+        ent = (pend.curve or self.doc.drawing.get(pend.handle)) if pend is not None else None
         if pend is None or ent is None:
             return lambda: None
         old = list(pend.ref)
@@ -313,7 +316,7 @@ class CommandRunner:
             raise InputError("Invalid point.")
         if len(vals) not in (2, 3) or not all(math.isfinite(v) for v in vals):
             raise InputError("Invalid point.")
-        pt = [vals[0], vals[1], 0.0]
+        pt = [vals[0], vals[1], vals[2] if len(vals) == 3 and abs(vals[2]) > 1e-9 else 0.0]
         if self.doc.active_vp:
             from app.doc import viewports
 
@@ -375,18 +378,16 @@ class CommandRunner:
         doc = self.doc
         with doc.lock:
             vis = self._visible_handles()
-            found = []
-            for h in handles:
-                if h in vis and h not in found:
-                    found.append(h)
+            found = [h for h in dict.fromkeys(handles) if h in vis]
             if not sv.get_var(doc, "PICKFIRST"):
                 found = []
                 mode = "set"
             found = self._grouped(found)
             if mode == "add":
-                found = list(doc.selection) + [h for h in found if h not in doc.selection]
+                found = list(dict.fromkeys(list(doc.selection) + found))
             elif mode == "remove":
-                found = [h for h in doc.selection if h not in found]
+                gone = set(found)
+                found = [h for h in doc.selection if h not in gone]
             doc.selection = [h for h in found if h in vis]
             doc.announce("selection")
             return list(doc.selection)
@@ -470,11 +471,8 @@ class CommandRunner:
         if sel is None or sel.window is not None:
             raise InputError("No object selection is requested now.")
         vis = self._visible_handles()
-        found = []
-        for h in handles:
-            if h in vis and h not in found:
-                found.append(h)
-        box = payload.get("box")
+        found = [h for h in dict.fromkeys(handles) if h in vis]
+        box =payload.get("box")
         if mode != "remove" and isinstance(box, (list, tuple)) and len(box) == 4:
             try:
                 x0, y0, x1, y1 = (float(v) for v in box)
@@ -512,6 +510,32 @@ class CommandRunner:
             self._select_window(sel, kind, pts)
             sel.window = None
 
+    def _with_pdf_lines(self, ents, handle, near, aperture, mode):
+        self.pdf_lines = {}
+        from app.sysvars import registry as sv
+
+        if not any(e.kind == "underlay" and e.source == "pdf" for e in ents) or not sv.get_var(self.doc, "PDFOSNAP"):
+            return ents, handle
+        from app.output import pdfvector
+
+        out = []
+        for e in ents:
+            if e.kind != "underlay" or e.source != "pdf":
+                out.append(e)
+                continue
+            lines = pdfvector.near(self.doc, e, near, aperture)
+            out.extend(lines)
+            if handle is not None and str(handle) == str(e.handle):
+                handle = None
+            if mode in snaps.DEFERRABLE:
+                hit = snaps.nearest_curve(lines, near, aperture)
+                if hit is not None:
+                    self.pdf_lines[e.handle] = hit
+        return out, handle
+
+    def _curve(self, handle):
+        return self.pdf_lines.get(handle) or self.doc.drawing.get(handle)
+
     def _effective(self, pt, snap, base, allow_defer):
         mode = str(snap["mode"]).lower() if snap and snap.get("mode") else None
         handle = snap.get("handle") if snap else None
@@ -519,6 +543,8 @@ class CommandRunner:
         want = self.snap_override
         aperture = self._aperture(snap)
         ents = list(self.run.ctx.visible_entities())
+        if want or mode in snaps.DEFERRABLE:
+            ents, handle = self._with_pdf_lines(ents, handle, near, aperture, want or mode)
         if want == "none":
             mode = None
         elif want and mode != want:
@@ -537,7 +563,7 @@ class CommandRunner:
                 handle = found[1]
             mode = want
         if mode in snaps.DEFERRABLE:
-            ent = self._ent(handle) or snaps.nearest_curve(ents, near, aperture)
+            ent = self.pdf_lines.get(handle) or self._ent(handle) or snaps.nearest_curve(ents, near, aperture)
             if ent is None:
                 raise snaps.SnapError("%s needs a curve there." % snaps.LABELS[mode])
             if self.deferred is not None:
@@ -558,11 +584,11 @@ class CommandRunner:
         pend = self.deferred
         d = self.doc.drawing
         if pend is not None:
-            ent1 = d.get(pend.handle)
+            ent1 = pend.curve or d.get(pend.handle)
             if ent1 is None:
                 self.deferred = None
             elif defer is not None:
-                ent2 = d.get(defer[1])
+                ent2 = self._curve(defer[1])
                 p1, p2 = snaps.pair(pend.mode, ent1, pend.near, defer[0], ent2, defer[2])
                 pend.ref[0], pend.ref[1] = p1[0], p1[1]
                 pt[0], pt[1] = p2[0], p2[1]
@@ -574,7 +600,7 @@ class CommandRunner:
                 self.deferred = None
                 return
         if defer is not None:
-            self.deferred = Deferred(defer[0], defer[1], list(defer[2]), pt)
+            self.deferred = Deferred(defer[0], defer[1], list(defer[2]), pt, self.pdf_lines.get(defer[1]))
 
     def begin_call(self) -> None:
         self._out = []
@@ -789,7 +815,7 @@ class CommandRunner:
                 return
             except CommandError as err:
                 self._fail(str(err))
-                self._finish(run, "error")
+                self._finish(run, "crash" if isinstance(err, CommandUndone) else "error")
                 return
             except Exception as err:
                 self._crash(run, err)
@@ -825,8 +851,15 @@ class CommandRunner:
         return valid
 
     def _crash(self, run: Run, err: Exception) -> None:
-        self._fail("Internal error in %s: %s" % (run.spec.name.upper(), err))
+        self._fail(self._words(run.spec, err))
         self._finish(run, "crash")
+
+    @staticmethod
+    def _words(spec, err: Exception) -> str:
+        """An error the engine defined itself is a refusal with a text for the user; anything else is a fault."""
+        if type(err).__module__.startswith("app.") and str(err):
+            return str(err)
+        return "Internal error in %s: %s" % (spec.name.upper(), err)
 
     def _finish(self, run: Run, status: str) -> None:
         doc = self.doc
@@ -948,12 +981,17 @@ class CommandRunner:
                 doc.begin(spec.name.upper())
             try:
                 self.result = spec.execute(ctx, args)
+            except CommandUndone as err:
+                if spec.undoable:
+                    doc.rollback()
+                self._fail(str(err))
+                return
             except CommandError as err:
                 self._fail(str(err))
             except Exception as err:
                 if spec.undoable:
                     doc.rollback()
-                self._fail("Internal error in %s: %s" % (spec.name.upper(), err))
+                self._fail(self._words(spec, err))
                 return
             if spec.undoable:
                 from app.doc import groups
@@ -1286,14 +1324,12 @@ class CommandRunner:
     def _apply_selection(self, sel: SelState, found: list) -> None:
         found = self._grouped(found, sel.prompt)
         sel.steps.append(list(sel.selected))
+        n = len(found)
         if sel.mode == "remove":
-            sel.selected = [h for h in sel.selected if h not in found]
-            n = len(found)
+            gone = set(found)
+            sel.selected = [h for h in sel.selected if h not in gone]
         else:
-            n = len(found)
-            for h in found:
-                if h not in sel.selected:
-                    sel.selected.append(h)
+            sel.selected = list(dict.fromkeys(sel.selected + found))
         self.log("%d found, %d total" % (n, len(sel.selected)) if n else "0 found")
 
     def _finish_selection(self) -> None:

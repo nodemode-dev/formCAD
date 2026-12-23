@@ -40,6 +40,9 @@ const CHOICE_WORDS: Record<string, string> = {
   rolled: 'Rolled',
   heal: 'Delete and heal',
   patch: 'Delete and patch',
+  'way:table': 'Table of places',
+  points: 'Points of a sketch',
+  fill: 'Fill an outline',
 };
 
 const numeric = (s: string): number | null => {
@@ -98,7 +101,7 @@ function choice(p: ParamSchema, change: () => void): FieldView {
   for (const c of p.choices ?? []) {
     const o = document.createElement('option');
     o.value = String(c);
-    o.textContent = t(CHOICE_WORDS[String(c)] ?? pretty(String(c)));
+    o.textContent = t(CHOICE_WORDS[`${p.name}:${c}`] ?? CHOICE_WORDS[String(c)] ?? pretty(String(c)));
     sel.appendChild(o);
   }
   row.appendChild(sel);
@@ -215,6 +218,12 @@ export function showWhen(type: string, name: string, v: Record<string, unknown>)
     if (name === 'directions') return g('pattern') === 'linear';
     if (name === 'axis' || name === 'angle' || name === 'step') return g('pattern') === 'circular';
   }
+  if (type === 'pattern_on') {
+    const way = g('way');
+    if (name === 'count' || name === 'spacing' || name === 'align') return way === 'curve' || (name === 'spacing' && way === 'fill');
+    if (name === 'grid' || name === 'margin' || name === 'turn') return way === 'fill';
+    if (name === 'table') return way === 'table';
+  }
   if (type === 'sweep' || type === 'sweep_cut') {
     if (name === 'binormal') return g('mode') === 'binormal';
   }
@@ -228,9 +237,11 @@ export function showWhen(type: string, name: string, v: Record<string, unknown>)
   if (SHEET_TYPES.has(type)) return sheetShown(type, name, g);
   if (type === 'hole') {
     const k = g('kind');
-    if (name === 'depth') return g('end') === 'blind';
+    if (name === 'depth') return g('end') === 'blind' || k === 'tapered';
     if (name === 'diameter') return k !== 'tapped';
-    if (name === 'fit') return k !== 'tapped';
+    if (name === 'fit') return k !== 'tapped' && k !== 'tapered';
+    if (name === 'taper') return k === 'tapered';
+    if (name === 'end' || name === 'tip_angle') return k !== 'tapered';
     if (name === 'cbore_diameter' || name === 'cbore_depth') return k === 'counterbore';
     if (name === 'csk_diameter' || name === 'csk_angle') return k === 'countersink';
     if (name === 'tap_drill' || name === 'thread_nominal' || name === 'thread_pitch' || name === 'thread_depth' || name === 'cosmetic') return k === 'tapped';

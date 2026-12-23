@@ -63,7 +63,7 @@ def blandxml(ctx):
 @executes("blandxml")
 def blandxml_exec(ctx, args):
     from app.core.outputs import OutputRefused, checked
-    from app.site import align as A
+    from app.site import exchange
     from app.site import store as S
 
     try:
@@ -71,7 +71,7 @@ def blandxml_exec(ctx, args):
     except OutputRefused as err:
         raise CommandError(str(err))
     St = S.header(ctx.d)
-    text = A.to_landxml(list(St["alignments"].values()), [{"name": s["name"], "verts": s["verts"], "tris": s["tris"]} for s in St["surfaces"].values()])
+    text = exchange.landxml(St)
     with open(target + ".part", "w", encoding="utf-8") as fh:
         fh.write(text)
     os.replace(target + ".part", target)

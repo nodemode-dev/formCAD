@@ -1,3 +1,4 @@
+import ast
 import copy
 import math
 import os
@@ -9,9 +10,10 @@ from ezdxf.math import Vec2, Vec3
 
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import dxfobjs
+from app.interchange import draworder, dwgkept, dxfobjs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
+from app.text import linepattern
 
 MAX_ARRAY_BLOCK = 20000
 R2000 = 1
@@ -31,6 +33,15 @@ def _p3(p):
     return (float(p[0]), float(p[1]), float(p[2]) if len(p) > 2 else 0.0)
 
 
+def _hexed(v: str) -> str:
+    if not v.startswith(("b'", 'b"')):
+        return v
+    try:
+        return ast.literal_eval(v).hex().upper()
+    except (ValueError, SyntaxError, AttributeError):
+        return v
+
+
 def _p2(p):
     return (float(p[0]), float(p[1]))
 
@@ -44,6 +55,7 @@ class Writer:
         self.rank = C.version_rank(self.version)
         self.r = report or Report()
         self.precision = precision
+        self.dwg_year = 0
         self.doc = None
         self.msp = None
         self.paper = {}
@@ -148,6 +160,10 @@ class Writer:
                 self.r.warn('Linetype "%s" was written without its pattern.' % n)
         for rec in d.tables["textstyles"].values():
             self.write_textstyle(rec)
+        for rec in d.tables["linetypes"].values():
+            pat = linepattern.to_tags(rec, doc) if rec["name"] in doc.linetypes else None
+            if pat is not None:
+                doc.linetypes.get(rec["name"]).pattern_tags = pat
         for rec in d.tables["layers"].values():
             self.write_layer(rec)
         for rec in d.tables["dimstyles"].values():
@@ -555,7 +571,7 @@ class Writer:
                 return self.w_unknown(e, lay)
             self.r.drop(e.kind)
             return
-        if self.rank < R2000 and e.kind == "lwpolyline":
+        if e.kind == "lwpolyline" and (self.rank < R2000 or e.extra.get("old_style")):
             fn = self.w_polyline2d
         if self.rank < R2000 and e.kind in ("mtext", "spline", "ellipse", "hatch", "leader", "mleader", "mline", "wipeout", "ray", "xline", "table", "assoc_array", "helix", "region"):
             fn = self.r12_fallback(e)
@@ -787,7 +803,8 @@ class Writer:
                         attrs["width"] = t.width_factor
                     if adef.oblique:
                         attrs["oblique"] = math.degrees(adef.oblique)
-                    fl = (1 if (att.get("vis") is False) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
+                    own = att.get("hidden")
+                    fl = (1 if (AT.mode_of(adef, "invisible") if own is None else own) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
                     attrs["flags"] = fl
                     attrs["layer"] = att.get("layer") or adef.layer or e.layer or "0"
                     col = att.get("color")
@@ -800,6 +817,8 @@ class Writer:
                 else:
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": _p3(e.position), "height": 2.5, "layer": e.layer or "0"}
                 att_ent = ent.add_attrib(tag, attrs["text"], insert=attrs["insert"], dxfattribs={k: v for k, v in attrs.items() if k not in ("tag", "text", "insert")})
+                if att.get("off"):
+                    att_ent.dxf.invisible = 1
                 if att.get("lock_position") and self.rank >= R2007:
                     att_ent.dxf.lock_position = 1
         return ent
@@ -819,18 +838,27 @@ class Writer:
         elif e.solid or patterns.is_solid(e.pattern):
             ent.set_solid_fill()
         else:
+            from app.doc import hatchfill
+
             fams = patterns.families_of(e)
             cs, sn = math.cos(e.pattern_angle), math.sin(e.pattern_angle)
+            k = float(e.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
+            if e.annotative:
+                k *= self.d.scale_value(str(self.d.header.get("CANNOSCALE", "1:1")))
+            start = hatchfill.resolve_origin(e.origin, e.origin_mode, hatchfill.rings_of(e.loops))
             lines = []
             for f in fams:
-                ang = math.degrees(float(f.get("angle", 0.0)) + e.pattern_angle) if True else 0.0
+                ang = float(f.get("angle", 0.0)) + math.degrees(e.pattern_angle)
                 ox, oy = f.get("origin", [0.0, 0.0])[:2]
                 dx, dy = f.get("offset", [0.0, 0.0])[:2]
-                s = float(e.pattern_scale or 1.0)
-                base = ((cs * ox - sn * oy) * s + e.origin[0], (sn * ox + cs * oy) * s + e.origin[1])
-                off = ((cs * dx - sn * dy) * s, (sn * dx + cs * dy) * s)
-                lines.append((ang, base, off, [float(v) * s for v in f.get("dashes", [])]))
-            ent.set_pattern_fill(e.pattern or "USER", color=7, angle=math.degrees(e.pattern_angle), scale=float(e.pattern_scale or 1.0), definition=lines)
+                ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+                base = ((cs * ox - sn * oy) * k + start[0], (sn * ox + cs * oy) * k + start[1])
+                off = ((ca * dx - sa * dy) * k, (sa * dx + ca * dy) * k)
+                lines.append((ang, base, off, [float(v) * k for v in f.get("dashes", [])]))
+            ent.set_pattern_fill(e.pattern or "USER", color=7, definition=lines, pattern_type=1 if patterns.known(e.pattern) else 2)
+            ent.dxf.pattern_angle = math.degrees(e.pattern_angle)
+            ent.dxf.pattern_scale = float(e.pattern_scale or 1.0)
+        ent.dxf.hatch_style = int(e.style)
         base_color = self.props(e).get("color")
         if base_color is None:
             ent.dxf.discard("color")
@@ -909,7 +937,7 @@ class Writer:
         return ent
 
     def w_mleader(self, e, lay):
-        if self.rank >= R2007:
+        if self.rank >= (R2000 if self.dwg_year else R2007):
             try:
                 from ezdxf.render.mleader import ConnectionSide
 
@@ -924,6 +952,7 @@ class Writer:
                     ml.build(insert=Vec2(e.content_pos[0], e.content_pos[1]))
                     ent = ml.multileader
                     ent.dxf.layer = e.layer or "0"
+                    self.leader_lines(ent, e)
                     return ent
             except Exception as err:
                 self.r.note("A multileader was written as plain leaders and text: %s" % err)
@@ -943,6 +972,39 @@ class Writer:
             return None
         self.r.convert("multileader to leaders")
         return out
+
+    def leader_lines(self, ent, e) -> None:
+        from ezdxf.entities.mleader import LeaderData, LeaderLine
+
+        style = self.d.tables["mleaderstyles"].get(e.style) or {}
+        size = {k: e.size_of(k, style) for k in ("arrow_size", "landing_gap", "dogleg_length") if getattr(e, k) is not None or k.replace("dogleg_length", "dogleg") in style}
+        ctx = ent.context
+        if "arrow_size" in size:
+            ctx.arrow_head_size = ent.dxf.arrow_head_size = size["arrow_size"]
+        if "landing_gap" in size:
+            ctx.landing_gap_size = size["landing_gap"]
+        if "dogleg_length" in size:
+            ent.dxf.dogleg_length = size["dogleg_length"]
+        ent.dxf.has_landing = ent.dxf.has_dogleg = int(bool(e.has_landing))
+        ent.dxf.leader_type = {"none": 0, "straight": 1, "spline": 2}.get(e.leader_type, 1)
+        ends: dict = {}
+        for ld in e.leaders:
+            pts = [Vec3(p[0], p[1], 0.0) for p in ld["pts"]]
+            ends.setdefault((round(pts[-1].x, 9), round(pts[-1].y, 9)), []).append(pts)
+        ctx.leaders.clear()
+        for i, runs in enumerate(ends.values()):
+            data = LeaderData()
+            data.has_last_leader_line = data.has_dogleg_vector = 1
+            data.last_leader_point = runs[0][-1]
+            data.dogleg_vector = Vec3(1.0 if e.dogleg_dir >= 0 else -1.0, 0.0, 0.0)
+            data.dogleg_length = size.get("dogleg_length", 0.0) if e.has_landing else 0.0
+            data.index = i
+            for j, pts in enumerate(runs):
+                line = LeaderLine()
+                line.vertices = pts[:-1]
+                line.index = j
+                data.lines.append(line)
+            ctx.leaders.append(data)
 
     def w_mline(self, e, lay):
         if e.style not in self.doc.mline_styles:
@@ -1118,7 +1180,7 @@ class Writer:
                 continue
         return self.new(lay, "INSERT", {"name": name, "insert": (0.0, 0.0, 0.0)}, e)
 
-    w_gdtframe = w_datumsym = w_balloon = w_finishmark = w_centermark = w_drawann
+    w_gdtframe = w_datumsym = w_balloon = w_finishmark = w_centermark = w_weldmark = w_drawann
 
     def w_drawview(self, e, lay):
         from app.views import export
@@ -1166,6 +1228,13 @@ class Writer:
         if not tags:
             self.r.drop(e.type_name or "unknown")
             return
+        kept = dwgkept.of_tags(tags)
+        if kept is not None:
+            if int(kept.get("ver") or 0) != self.dwg_year:
+                self.r.drop(e.type_name)
+                self.r.note("%s holds data that only a DWG file of version %s can take; it is not in this file." % (e.type_name, kept.get("ver")))
+                return
+            tags = [[c, e.layer or "0"] if int(c) == 8 else [c, v] for c, v in tags]
         try:
             from ezdxf.entities import factory
             from ezdxf.lldxf.extendedtags import ExtendedTags
@@ -1181,7 +1250,7 @@ class Writer:
                 groups[-1].append((c, v))
 
             def load(g):
-                text = "".join("%d\n%s\n" % (int(c), str(v).replace("\n", " ")) for c, v in g)
+                text = "".join("%d\n%s\n" % (int(c), _hexed(str(v)).replace("\n", " ")) for c, v in g)
                 return factory.load(ExtendedTags(Tags(tag_compiler(ascii_tags_loader(io.StringIO(text))))), self.doc)
 
             ent = load(groups[0])
@@ -1349,15 +1418,24 @@ def _hex_rgb(v):
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
-def build(drawing, version: str = "", report: Report | None = None, precision: int = 16):
+def build(drawing, version: str = "", report: Report | None = None, precision: int = 16, dwg_year: int = 0):
     w = Writer(drawing, version, report, precision)
+    w.dwg_year = dwg_year
     doc = w.run()
     return doc, w
 
 
-def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False) -> Report:
+def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False, dwg_year: int = 0, held: dict | None = None) -> Report:
+    """`dwg_year` is set when the DXF is only the way to a DWG file of that version; `held` then receives the entities that skip the text."""
     report = report or Report()
-    doc, w = build(drawing, version, report, precision)
+    doc, w = build(drawing, version, report, precision, dwg_year)
+    lost = draworder.stamp(doc, dwg_year >= 2004)
+    if lost and 0 < dwg_year < 2004:
+        report.note("A DWG file of version 2000 does not keep the draw order; objects lie over each other in the order they were made.")
+    if held is not None:
+        from app.interchange import dwgplain
+
+        held.update(dwgplain.lift(doc))
     dest = os.path.realpath(os.path.expanduser(path))
     folder = os.path.dirname(dest) or "."
     os.makedirs(folder, exist_ok=True)

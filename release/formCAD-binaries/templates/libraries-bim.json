@@ -1,0 +1,240 @@
+{
+  "about": "Every compiled file a formcad-bim archive can hold, by file name, with its licence and where its source is. stage_notices.py writes it into THIRD-PARTY-NOTICES.txt and matches the files of each archive against it. The first matching row counts. A pattern with a slash is matched against the path inside the library folder, one without against the file name. Versions were read from the files of the four wheels.",
+  "parts": [
+    {
+      "name": "IfcOpenShell",
+      "version": "0.9.0.post1",
+      "licence": "LGPL-3.0-or-later",
+      "source": "https://github.com/IfcOpenShell/IfcOpenShell at tag ifcopenshell-python-0.9.0post1",
+      "files": ["_ifcopenshell_wrapper.*", "libifcopenshell.*", "ifcopenshell.*.dll", "ifcopenshell_document_*", "ifcopenshell_parse_schema_*", "ifcopenshell_geometry_mapping_*", "ifcopenshell_geometry_writer_*", "ifcopenshell_geometry_kernel_opencascade.*", "ifcopenshell_geometry_kernel_manifold.*", "ifcopenshell_geometry_kernel_passthrough.*", "ifcopenshell_geometry_tree_*", "ifcopenshell_geometry_dae.*", "ifcopenshell_geometry_glb.*", "ifcopenshell_geometry_igs.*", "ifcopenshell_geometry_obj.*", "ifcopenshell_geometry_stp.*", "ifcopenshell_geometry_svg.*", "ifcopenshell_geometry_ttl.*"]
+    },
+    {
+      "name": "IfcOpenShell plugins with CGAL compiled in (Linux and macOS only)",
+      "version": "0.9.0.post1, CGAL 5.6.3",
+      "licence": "GPL-3.0-or-later, because of the CGAL packages in them",
+      "source": "IfcOpenShell as above; https://github.com/CGAL/cgal at tag v5.6.3",
+      "files": ["ifcopenshell_geometry_kernel_cgal.so", "ifcopenshell_geometry_kernel_cgal.dylib", "ifcopenshell_geometry_kernel_cgalsimple.so", "ifcopenshell_geometry_kernel_cgalsimple.dylib", "ifcopenshell_geometry_svgfill.so", "ifcopenshell_geometry_svgfill.dylib"]
+    },
+    {
+      "name": "OpenCascade Technology",
+      "version": "7.8.1",
+      "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
+      "source": "https://github.com/Open-Cascade-SAS/OCCT at tag V7_8_1",
+      "files": ["libTK*", "TK*.dll"]
+    },
+    {
+      "name": "GMP",
+      "version": "6.3.0",
+      "licence": "LGPL-3.0-or-later OR GPL-2.0-or-later",
+      "source": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz",
+      "files": ["libgmp.*"]
+    },
+    {
+      "name": "MPFR",
+      "version": "3.1.6",
+      "licence": "LGPL-3.0-or-later",
+      "source": "https://ftp.gnu.org/gnu/mpfr/mpfr-3.1.6.tar.xz",
+      "files": ["libmpfr.*"]
+    },
+    {
+      "name": "OpenCOLLADA (with its MathMLSolver, UTF, buffer and ftoa parts)",
+      "version": "the wheel does not say; sources of 1.6.68",
+      "licence": "MIT",
+      "source": "https://github.com/KhronosGroup/OpenCOLLADA at tag v1.6.68",
+      "files": ["libOpenCOLLADA*", "libGeneratedSaxParser.*", "libMathMLSolver.*", "libUTF.*", "libbuffer.*", "libftoa.*"]
+    },
+    {
+      "name": "Boost",
+      "version": "1.86.0 (Linux, macOS) or 1.92.0 (Windows)",
+      "licence": "BSL-1.0",
+      "source": "https://archives.boost.io/release/",
+      "files": ["libboost_*", "boost_*.dll"]
+    },
+    {
+      "name": "libxml2",
+      "version": "2.13.8",
+      "licence": "MIT",
+      "source": "https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.8.tar.xz",
+      "files": ["libxml2.*"]
+    },
+    {
+      "name": "PCRE",
+      "version": "8.41",
+      "licence": "BSD-3-Clause",
+      "source": "https://sourceforge.net/projects/pcre/files/pcre/8.41/",
+      "files": ["libpcre.*", "libpcreposix.*"]
+    },
+    {
+      "name": "Manifold",
+      "version": "the wheel does not say",
+      "licence": "Apache-2.0",
+      "source": "https://github.com/elalish/manifold",
+      "files": ["libmanifold.*", "manifold.dll"]
+    },
+    {
+      "name": "GEOS (inside the shapely wheel)",
+      "version": "3.14.1",
+      "licence": "LGPL-2.1-or-later",
+      "source": "https://github.com/libgeos/geos at tag 3.14.1",
+      "files": ["libgeos*", "geos-*.dll", "geos_c-*.dll"]
+    },
+    {
+      "name": "shapely",
+      "version": "2.2.0",
+      "licence": "BSD-3-Clause",
+      "source": "https://pypi.org/project/shapely/2.2.0/",
+      "files": ["shapely/*"]
+    },
+    {
+      "name": "OpenBLAS with LAPACK (inside the numpy wheel)",
+      "version": "0.3.34",
+      "licence": "BSD-3-Clause",
+      "source": "https://github.com/OpenMathLib/OpenBLAS",
+      "files": ["libscipy_openblas*"]
+    },
+    {
+      "name": "GCC runtime libraries",
+      "version": "of the build that made each wheel or system",
+      "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "source": "https://ftp.gnu.org/gnu/gcc/",
+      "files": ["libgfortran*", "libgcc_s*", "libstdc++*", "libgomp*"]
+    },
+    {
+      "name": "libquadmath of GCC (inside the numpy wheel)",
+      "version": "of the build that made the wheel",
+      "licence": "LGPL-2.1-or-later",
+      "source": "https://ftp.gnu.org/gnu/gcc/ (folder libquadmath)",
+      "files": ["libquadmath*"]
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.4",
+      "licence": "BSD-3-Clause",
+      "source": "https://pypi.org/project/numpy/2.5.4/",
+      "files": ["numpy/*"]
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.3",
+      "licence": "MIT",
+      "source": "https://pypi.org/project/charset-normalizer/3.5.3/",
+      "files": ["charset_normalizer/*", "*__mypyc.*"]
+    },
+    {
+      "name": "MarkupSafe",
+      "version": "3.0.4",
+      "licence": "BSD-3-Clause",
+      "source": "https://pypi.org/project/MarkupSafe/3.0.4/",
+      "files": ["markupsafe/*"]
+    },
+    {
+      "name": "Microsoft Visual C++ and Universal C runtime",
+      "version": "of the build machine or wheel",
+      "licence": "Microsoft Visual Studio redistribution terms",
+      "source": "not applicable, system libraries of Windows",
+      "files": ["msvcp140*", "vcruntime140*", "concrt140*", "vcomp140*", "ucrtbase.dll", "api-ms-win-*"]
+    },
+    {
+      "name": "OpenSSL",
+      "version": "of the Python the archive was built with",
+      "licence": "Apache-2.0",
+      "source": "https://www.openssl.org/source/",
+      "files": ["libssl*", "libcrypto*", "libpyssl.*", "libpycrypto.*", "libpyerrors.*"]
+    },
+    {
+      "name": "SQLite",
+      "version": "of the Python the archive was built with",
+      "licence": "blessing (public domain)",
+      "source": "https://www.sqlite.org/",
+      "files": ["libsqlite3*", "sqlite3.dll"]
+    },
+    {
+      "name": "zlib",
+      "version": "of the build system",
+      "licence": "Zlib",
+      "source": "https://zlib.net/",
+      "files": ["libz.*", "zlib1.dll"]
+    },
+    {
+      "name": "XZ Utils (liblzma)",
+      "version": "of the build system",
+      "licence": "0BSD or public domain",
+      "source": "https://tukaani.org/xz/",
+      "files": ["liblzma*"]
+    },
+    {
+      "name": "bzip2",
+      "version": "of the build system",
+      "licence": "bzip2-1.0.6",
+      "source": "https://sourceware.org/bzip2/",
+      "files": ["libbz2*"]
+    },
+    {
+      "name": "Expat",
+      "version": "of the build system",
+      "licence": "MIT",
+      "source": "https://libexpat.github.io/",
+      "files": ["libexpat*"]
+    },
+    {
+      "name": "libffi",
+      "version": "of the build system",
+      "licence": "MIT",
+      "source": "https://github.com/libffi/libffi",
+      "files": ["libffi*"]
+    },
+    {
+      "name": "GNU Readline",
+      "version": "of the build system",
+      "licence": "GPL-3.0-or-later",
+      "source": "https://ftp.gnu.org/gnu/readline/",
+      "files": ["libreadline*"]
+    },
+    {
+      "name": "ncurses",
+      "version": "of the build system",
+      "licence": "X11-distribute-modifications-variant",
+      "source": "https://ftp.gnu.org/gnu/ncurses/",
+      "files": ["libncurses*", "libtinfo*"]
+    },
+    {
+      "name": "X.Org client libraries",
+      "version": "of the build system",
+      "licence": "MIT",
+      "source": "https://www.x.org/releases/individual/lib/",
+      "files": ["libX11*", "libXau*", "libXdmcp*", "libXext*", "libXrender*", "libxcb*"]
+    },
+    {
+      "name": "libbsd and libmd",
+      "version": "of the build system",
+      "licence": "BSD-3-Clause and other permissive terms",
+      "source": "https://libbsd.freedesktop.org/",
+      "files": ["libbsd*", "libmd.*"]
+    },
+    {
+      "name": "libuuid (util-linux)",
+      "version": "of the build system",
+      "licence": "BSD-3-Clause",
+      "source": "https://www.kernel.org/pub/linux/utils/util-linux/",
+      "files": ["libuuid*"]
+    },
+    {
+      "name": "mpdecimal",
+      "version": "of the build system",
+      "licence": "BSD-2-Clause",
+      "source": "https://www.bytereef.org/mpdecimal/",
+      "files": ["libmpdec*"]
+    },
+    {
+      "name": "Python",
+      "version": "3.12",
+      "licence": "PSF-2.0",
+      "source": "https://www.python.org/downloads/source/",
+      "files": ["libpython3*", "Python", "python3*.dll", "python3.*/*", "lib-dynload/*", "_*.pyd", "pyexpat.pyd", "select.pyd", "unicodedata.pyd"]
+    }
+  ],
+  "compiled_in": [
+    "Compiled into the IfcOpenShell files, found by their names in the binaries, not separate files: Eigen (MPL-2.0, https://gitlab.com/libeigen/eigen), JSON for Modern C++ (MIT, https://github.com/nlohmann/json), SVG++ (BSL-1.0, https://github.com/svgpp/svgpp), RocksDB 10.4.2 on Linux and macOS and 9.11.2 on Windows (Apache-2.0 or GPL-2.0, https://github.com/facebook/rocksdb), Zstandard (BSD-3-Clause, https://github.com/facebook/zstd), PROJ 9.4.1 (MIT, https://github.com/OSGeo/PROJ).",
+    "On Windows also: OpenCOLLADA, libxml2, PCRE and SQLite. The three plugins with CGAL, MPIR and MPFR compiled in are left out of the Windows archive."
+  ]
+}

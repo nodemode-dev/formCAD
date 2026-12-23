@@ -72,7 +72,7 @@ def analysis_ramps(doc_id: str) -> dict:
 
 class CombIn(BaseModel):
     handles: Optional[list] = None
-    edges: Optional[list] = None
+    edges: Optional[list[dict]] = None
     per_span: int = 12
     scale: float = 1.0
 

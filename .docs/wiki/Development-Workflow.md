@@ -10,7 +10,7 @@ Read `CLAUDE.md` and `AGENTS.md` at the repository root first, then `CONTRIBUTIN
 4. **No emoji, no long dash in markdown.** Use the interpunct. Near-zero comments in code; decisions go to the HASHOUT logs in the same change.
 5. **Versions** are `v*.*.*` with dots, bumped together at every version site by hand.
 6. **The engine owns geometry and commands.** The interface renders and dispatches. Features land as registered modules.
-7. **Clean room.** Specs only. Never open, quote or name another CAD, CAM, CAE or EDA product.
+7. **Clean room.** Specs only. Never open, quote or name another CAD, CAM, CAE or EDA product, except file-format names and, in the README, the "Opens files of" list and the trademark line.
 8. **Licences.** Permissive anywhere; MPL unedited; LGPL only as separate, replaceable programs; GPL and AGPL never in a distributed build. A `NOTICE.md` row before any dependency.
 9. **No code from the GPL sibling projects.**
 10. **Tests** are added when the owner asks; until then a TEST_PLAN.md is written in the planning sidecar. A change in behaviour updates its tests in the same pull request, and every test follows the five rules in `docs/TESTING.md`.

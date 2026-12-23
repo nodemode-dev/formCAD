@@ -1,10 +1,13 @@
 import json
+import os
 import re
 import shutil
+import time
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from app.doc.service import service
 from app.main import app
 from tests.core import agent
 
@@ -211,3 +214,65 @@ def test_an_agent_points_the_autosave_folder_inside_a_granted_folder(engine, doc
         assert not failed and out["value"] == inside
     finally:
         engine.put("/api/sysvars/SAVEFILEPATH", {"value": before})
+
+
+def test_an_agent_does_site_work_and_writes_its_exports_only_inside_a_granted_folder(engine, tmp_path, data_dir):
+    inside, outside = tmp_path / "granted", tmp_path / "private"
+    inside.mkdir()
+    outside.mkdir()
+    (inside / "door").symlink_to(outside)
+    (inside / "named.xml").symlink_to(outside / "named.xml")
+    with agent.granted_folders(data_dir, [inside]), agent.tab_token() as token:
+        project = agent.call(engine, token, "formcad_new_document", {"template": "bim"})[0]["id"]
+        try:
+            lot, failed = agent.call(engine, token, "site_edit", {"document": project, "what": "parcel_add", "values": {"outline": [[0, 0], [20000, 0], [20000, 30000], [0, 30000]], "name": "Lot"}})
+            assert not failed and lot["result"]["area_m2"] == 600.0
+
+            def export(path):
+                return agent.call(engine, token, "site_edit", {"document": project, "what": "landxml_export", "values": {"path": str(path)}})
+
+            assert not export(inside / "site.xml")[1] and (inside / "site.xml").read_text(encoding="utf-8").startswith("<?xml")
+            for path in (outside / "a.xml", inside / ".." / "private" / "b.xml", inside / "door" / "c.xml", inside / "named.xml", inside / "named"):
+                assert export(path)[1], path
+            assert list(outside.iterdir()) == []
+        finally:
+            engine.raw("POST", "/api/docs/%s/close" % project, json={"force": True})
+
+
+def test_a_drawing_cannot_name_a_program_for_this_computer_to_start(engine, doc, tmp_path):
+    if os.name == "nt":
+        pytest.skip("the stand-in program is a shell script")
+    mark, program = tmp_path / "ran", tmp_path / "program"
+    program.write_text("#!/bin/sh\ntouch %s\necho 'EnergyPlus, Version 24.1.0'\n" % mark)
+    program.chmod(0o755)
+    service.get(doc.id).drawing.header["PERFORM"] = {"energyplus": str(program), "weather": ""}
+    assert "settings" in doc.get("/perform")
+    engine.raw("POST", doc.url("/perform/energy"), json={})
+    assert not mark.exists()
+
+
+def test_a_new_page_takes_over_only_with_the_last_pages_secret_and_only_once_that_page_is_gone(engine, monkeypatch):
+    from app.core import window_key
+
+    monkeypatch.setattr(window_key, "KEY", window_key.KEY)
+    monkeypatch.setattr(window_key, "GRACE", 0.3)
+    monkeypatch.setitem(window_key.STATE, "claimed", False)
+    page = {"Origin": "http://" + LOCAL["host"]}
+
+    def ask(**more):
+        return engine.raw("POST", "/api/window/key", window=False, headers={**page, **more})
+
+    def works(key):
+        return engine.raw("GET", "/api/docs", window=False, headers={"X-FormCAD-Window-Key": key}).status_code == 200
+
+    first = ask().json()
+    assert works(first["key"])
+    mine = {"X-FormCAD-Handover": first["handover"]}
+    with engine.client.websocket_connect("/api/events?token=%s&key=%s" % (engine.token, first["key"]), headers=LOCAL):
+        time.sleep(0.4)
+        assert ask(**mine).status_code == 409
+    time.sleep(0.4)
+    assert [ask().status_code, ask(**{"X-FormCAD-Handover": "guess"}).status_code] == [409, 409]
+    second = ask(**mine).json()
+    assert works(second["key"]) and not works(first["key"])
+    assert ask(**mine).status_code == 409

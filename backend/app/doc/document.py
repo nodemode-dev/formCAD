@@ -6,9 +6,12 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from app.doc import commit_hooks, events, geom
+import pydantic_core
+
+from app.doc import commit_hooks, events
+from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
-from app.doc.undo import Step, Tx, UndoManager
+from app.doc.undo import Step, Tx, UndoManager, changes
 
 MAX_VIEW_HISTORY = 50
 LARGE = 1e300
@@ -33,6 +36,7 @@ class Document:
         self.modified = self.created
         self.rev = 0
         self.undo = UndoManager()
+        self.live = None
         self.lock = threading.RLock()
         self._tx = None
         self._tx_depth = 0
@@ -63,6 +67,7 @@ class Document:
         self.runner = None
         self.number = 0
         self.aspect = 1.6
+        self.told_header: dict = {}
 
     @property
     def current_space(self) -> str:
@@ -108,8 +113,7 @@ class Document:
             return
         self._tx = None
         self.drawing.recorder = None
-        for key, val in list(tx.before.items()):
-            self.drawing.apply_key(key, val)
+        self.drawing.restore(tx.before)
         if tx.live:
             self.rev += 1
             self._touch(tx.before.keys(), self.rev)
@@ -126,22 +130,28 @@ class Document:
         return True
 
     def commit(self, undoable: bool = True) -> Step | None:
+        with no_collect():
+            return self._commit(undoable)
+
+    def _commit(self, undoable: bool) -> Step | None:
         tx = self._tx
         if tx is None:
             return None
         self._tx_depth -= 1
         if self._tx_depth > 0:
             return None
-        if tx.before:
+        if tx.before and not tx.replay:
             commit_hooks.run(self, tx)
         self._tx = None
         self.drawing.recorder = None
         if not tx.before:
             return None
-        bad = self._check_changed(tx.before)
+        deltas = changes(tx.before, self.drawing.ents)
+        bad = self._check_changed(tx.before, deltas)
+        if not bad and self.live is not None:
+            bad = self.live.stage(tx, deltas)
         if bad:
-            for key, val in list(tx.before.items()):
-                self.drawing.apply_key(key, val)
+            self.drawing.restore(tx.before)
             raise CommandFailed(bad)
         self.rev += 1
         self._touch(tx.before.keys(), self.rev)
@@ -150,22 +160,27 @@ class Document:
         self.modified = now_iso()
         if not self.dirty_since:
             self.dirty_since = time.time()
+        if undoable:
+            tx.before.update(deltas)
         step = Step(tx.label, tx.before, before_state, self.state_id)
+        if self.live is not None:
+            self.live.committed(step)
         if undoable:
             self.undo.record(step)
         return step
 
-    def _check_changed(self, before: dict) -> str:
+    def _check_changed(self, before: dict, deltas: dict) -> str:
         for key in before:
             if key[0] != "e":
                 continue
             ent = self.drawing.ents.get(key[1])
             if ent is None:
                 continue
-            if not geom.finite_tree(ent.to_dict()):
+            delta = deltas.get(key)
+            if not (ent.finite() if delta is None else ent.finite(delta)):
                 return "The result has non-finite numbers."
             box = ent.bounds()
-            if box and any(abs(v) > LARGE for v in box):
+            if box and max(box) > LARGE or box and min(box) < -LARGE:
                 return "The result is too large."
         return ""
 
@@ -202,11 +217,12 @@ class Document:
                 self.header_rev = rev
 
     def _swap(self, step: Step) -> None:
+        if self.live is not None:
+            self.live.swap(step)
+            return
         d = self.drawing
-        for key, val in list(step.before.items()):
-            cur = d.read_key(key)
-            d.apply_key(key, val)
-            step.before[key] = cur
+        with no_collect():
+            d.exchange(step.before)
         self.rev += 1
         self._touch(step.before.keys(), self.rev)
         self.state_id = step.state_before
@@ -241,7 +257,12 @@ class Document:
         return [s.label for s in steps]
 
     def announce(self, reason: str) -> None:
-        events.publish({"type": "doc", "id": self.id, "rev": self.rev, "reason": reason, "dirty": self.dirty})
+        note = {"type": "doc", "id": self.id, "rev": self.rev, "reason": reason, "dirty": self.dirty}
+        now = dict(self.drawing.header)
+        if now != self.told_header:
+            self.told_header = now
+            note["settings"] = True
+        events.publish(note)
 
     def bump(self, reason: str = "view") -> int:
         self.rev += 1
@@ -270,16 +291,19 @@ class Document:
             self.path = path
         self.modified = now_iso()
 
-    def snapshot(self, since: int = 0) -> dict:
+    def snapshot_json(self, since: int = 0, header: bool = True) -> bytes:
+        with no_collect():
+            return pydantic_core.to_json(self.snapshot(since, True, header), inf_nan_mode="null")
+
+    def snapshot(self, since: int = 0, rows: bool = False, header: bool = True) -> dict:
         d = self.drawing
-        ents = []
         removed = []
         if since <= 0:
-            ents = [e.to_dict() for e in d.ordered_entities()]
+            found = d.ordered_entities()
         else:
-            for h, r in self.ent_rev.items():
-                if r > since and h in d.ents:
-                    ents.append(d.ents[h].to_dict())
+            found = [d.ents[h] for h, r in self.ent_rev.items() if r > since and h in d.ents]
+        ents = [e.as_row() for e in found] if rows else [e.to_dict() for e in found]
+        if since > 0:
             removed = [h for h, r in self.removed_rev.items() if r > since and h not in d.ents]
         order = {s: list(hs) for s, hs in d.spaces.items() if since <= 0 or self.space_rev.get(s, 0) > since}
         box = d.extents()
@@ -290,7 +314,7 @@ class Document:
             "removed": removed,
             "order": order,
             "tables": {n: t.to_list() for n, t in d.tables.items() if n not in ("plotstyles",)},
-            "header": copy.deepcopy(d.header),
+            "header": copy.deepcopy(d.header) if header else {},
             "view": copy.deepcopy(self.view),
             "extents": list(box) if box else None,
             "selection": list(self.selection),

@@ -25,8 +25,11 @@ def hello(_params: dict) -> dict:
     out["units"] = "mm"
     out["methods"] = sorted(METHODS)
     out["protocol"] = 2
+    out["does"] = list(DOES)
     return out
 
+
+DOES = ("draft-behind", "face-colours", "quick-origin", "section-clip", "tapered-hole")
 
 METHODS = {"hello": hello}
 

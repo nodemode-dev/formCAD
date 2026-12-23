@@ -7,14 +7,18 @@ cd "$FORMCAD_ROOT/bim"
 ext="$(fc_exe)"
 src="$(fc_native_path "$FORMCAD_ROOT")"
 rm -rf build dist
+notes=()
+while IFS= read -r name; do notes+=(--copy-metadata "$name"); done < <(tr -d '\r' < requirements_bim.lock | sed -n 's/^\([A-Za-z0-9._-]*\)==.*/\1/p')
 pyinstaller --noconfirm --clean --onedir --name formcad-bim \
   --distpath dist --workpath build --specpath build \
   --paths "$src/bim" \
   --collect-all ifcopenshell --collect-all ifctester --collect-all bcf --collect-all ifcdiff --collect-all ifcclash --collect-all ifccsv \
   --hidden-import bim_methods --hidden-import bim_exchange --hidden-import bim_build --hidden-import bim_coord --hidden-import bim_site \
-  --exclude-module tkinter --exclude-module ifctester.web \
-  "$src/bim/formcad_bim.py"
+  --exclude-module tkinter --exclude-module ifctester.web --exclude-module ifctester.webapp \
+  "${notes[@]}" "$src/bim/formcad_bim.py"
 bin="dist/formcad-bim/formcad-bim${ext}"
+rm -rf dist/formcad-bim/_internal/ifctester/webapp dist/formcad-bim/_internal/ifcopenshell/*wgpu_native*
+[ "$(fc_os)" != windows ] || rm -f dist/formcad-bim/_internal/ifcopenshell/ifcopenshell_geometry_kernel_cgal*.dll dist/formcad-bim/_internal/ifcopenshell/ifcopenshell_geometry_svgfill*.dll
 [ "$(fc_os)" != macos ] || fc_flatten_frozen "dist/formcad-bim"
 "$bin" --selfcheck || fc_die "the frozen BIM worker failed its selfcheck"
 reply="$(printf '{"id":1,"method":"hello","params":{}}\n{"id":2,"method":"shutdown","params":{}}\n' | "$bin" | head -n 1)"

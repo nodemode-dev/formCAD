@@ -2,14 +2,10 @@ import ast
 import math
 import operator
 import os
-import re
-
-import numpy as np
 
 from app.review import pages as P
+from app.review import sheettext as T
 from app.review import store as S
-
-SHEET_NO = re.compile(r"\b([A-Z]{1,3}[- .]?\d{1,3}(?:\.\d{1,3})?)\b")
 
 
 def _pdf(path: str):
@@ -18,7 +14,7 @@ def _pdf(path: str):
 
 def index_set(R: dict, sid: str) -> dict:
     st = S.get_set(R, sid)
-    path = st["path"]
+    path = S.file_of(R, sid)
     labels, toc = {}, {}
     if P.kind_of(path) == "pdf":
         pdf = _pdf(path)
@@ -44,13 +40,25 @@ def index_set(R: dict, sid: str) -> dict:
     for pg in st["pages"]:
         n = pg["n"]
         number = labels.get(n) or ""
-        if not number:
-            hits = SHEET_NO.findall(P.page_text(path, n)[-600:] if P.kind_of(path) == "pdf" else "")
-            number = hits[-1] if hits else ""
+        read, title = "", ""
+        plain = not any(c.isdigit() for c in number) or number.isdigit()
+        if toc.get(n) in (number, "Model"):
+            toc.pop(n)
+        if plain or not toc.get(n):
+            read, title = T.number_of(path, n, pg["w"], pg["h"])
+        if plain and read:
+            number = read
         pg["number"] = number or pg.get("label") or str(n)
-        pg["title"] = toc.get(n) or pg.get("title") or ""
-        out.append({"page": n, "number": pg["number"], "title": pg["title"]})
-    return {"set": sid, "sheets": out}
+        if number:
+            pg["label"] = number
+        pg["title"] = toc.get(n) or title or pg.get("title") or ""
+        pg["text"] = T.nature(path, n)
+        if not pg.get("scale"):
+            hint = P._scale_hint(T.text(path, n))
+            if hint:
+                pg["scale_hint"], pg["scale"], pg["calibrated"] = hint, float(hint), "from the title block (1:%d)" % hint
+        out.append({"page": n, "number": pg["number"], "title": pg["title"], "text": pg["text"]})
+    return {"set": sid, "sheets": out, "scans": sum(1 for p in out if p["text"] == "scan"), "unread": sum(1 for p in out if p["text"] == "lines")}
 
 
 def search(R: dict, query: str, sets: list | None = None) -> list:
@@ -59,19 +67,18 @@ def search(R: dict, query: str, sets: list | None = None) -> list:
         raise S.ReviewError("Search for at least two characters.")
     hits = []
     for st in R["sets"].values():
-        if sets and st["id"] not in sets:
-            continue
-        if P.kind_of(st["path"]) != "pdf":
+        if sets and st["id"] not in sets or not S.here(st):
             continue
         for pg in st["pages"]:
-            text = P.page_text(st["path"], pg["n"])
-            low = text.lower()
-            i = low.find(q)
-            while i >= 0 and len(hits) < 500:
-                a, b = max(0, i - 40), min(len(text), i + len(q) + 40)
-                hits.append({"set": st["id"], "page": pg["n"], "sheet": pg.get("number") or pg.get("label") or str(pg["n"]), "text": " ".join(text[a:b].split())})
-                i = low.find(q, i + len(q))
+            if len(hits) >= 500:
+                return hits
+            for f in T.find(st["path"], pg["n"], q, 500 - len(hits)):
+                hits.append({"set": st["id"], "page": pg["n"], "sheet": pg.get("number") or pg.get("label") or str(pg["n"]), **f})
     return hits
+
+
+def unread(R: dict, sets: list | None = None) -> int:
+    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if T.unread(st["path"], pg["n"]))
 
 
 def add_binder(R: dict, name: str, sets: list) -> dict:
@@ -124,44 +131,7 @@ def scale_at(pg: dict, pts: list):
     return pg.get("scale")
 
 
-def count_any(path: str, pages: list, page: int, box: list, threshold: float = 0.82, dpi: float = 100.0, scales=(1.0,)) -> list:
-    from scipy import ndimage
-
-    mm = 25.4 / dpi
-    src = P.gray(P.render(path, page, dpi))
-    x0, y0, x1, y1 = [int(round(v / mm)) for v in (min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3]))]
-    tpl = src[max(y0, 0):y1, max(x0, 0):x1]
-    if tpl.shape[0] < 4 or tpl.shape[1] < 4:
-        raise P.PageError("Draw a box around one symbol, at least 1 mm across.")
-    if tpl.size > 250 * 250:
-        raise P.PageError("The symbol box is too large; draw it close around one symbol.")
-    variants = []
-    for f in (tpl, tpl[:, ::-1]):
-        for k in range(4):
-            v = np.rot90(f, k)
-            for s in scales:
-                vv = ndimage.zoom(v, s, order=1) if abs(s - 1.0) > 1e-6 else v
-                t = vv - vv.mean()
-                tn = float(np.sqrt((t * t).sum()))
-                if tn > 1e-6 and min(t.shape) >= 4:
-                    variants.append((t, tn))
-    if not variants:
-        raise P.PageError("The box holds no drawing.")
-    sep = max(tpl.shape) * mm * 0.5
-    hits = []
-    for pn in pages:
-        img = P.gray(P.render(path, pn, dpi))
-        found = []
-        for t, tn in variants:
-            for x, y in P._match(img, t, tn, threshold):
-                q = [x * mm, y * mm]
-                if all(math.dist(q, o) > sep for o in found):
-                    found.append(q)
-        hits += [{"page": pn, "at": q} for q in found]
-    return hits
-
-
-OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
+OPS ={ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
 FUNCS = {"ceil": math.ceil, "floor": math.floor, "round": round, "sqrt": math.sqrt, "max": max, "min": min}
 CMPS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne}
 
@@ -213,33 +183,40 @@ def formula(expr: str, names: dict) -> float:
 def annotate_pdf(R: dict, sid: str, target: str) -> dict:
     from pypdf import PdfReader, PdfWriter
     from pypdf.annotations import Ellipse, FreeText, Line, Link, Polygon, PolyLine, Rectangle
-    from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, TextStringObject
+    from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
+
+    from app.review import appearance
 
     st = S.get_set(R, sid)
-    if P.kind_of(st["path"]) != "pdf":
+    if st["kind"] != "pdf":
         raise S.ReviewError("Only a PDF set can take its markups back as PDF annotations.")
-    reader = PdfReader(st["path"])
+    reader = PdfReader(S.file_of(R, sid))
     writer = PdfWriter()
     writer.append(reader)
-    colours = {"red": (1, 0, 0), "blue": (0, 0, 1), "green": (0, 0.6, 0), "orange": (1, 0.5, 0), "black": (0, 0, 0), "yellow": (1, 0.9, 0)}
+    colours = {"red": (1, 0, 0), "blue": (0, 0, 1), "green": (0, 0.6, 0), "orange": (1, 0.5, 0), "amber": (1, 0.6, 0), "black": (0, 0, 0), "yellow": (1, 0.9, 0)}
     k = 72.0 / 25.4
     n = 0
     for m in R["marks"]:
         if m["set"] != sid:
             continue
         page = writer.pages[m["page"] - 1]
-        h = float(page.mediabox.height)
-        ox, oy = float(page.mediabox.left), float(page.mediabox.bottom)
-        pts = [(ox + p[0] * k, oy + h - p[1] * k) for p in m["pts"]]
+        put, turn = appearance.placer(page)
+        pts = [put(p) for p in m["pts"]]
         col = colours.get(m.get("colour", "red"), (1, 0, 0))
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         rect = (min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2)
         text = m.get("text") or ""
         kind = m["kind"]
-        if kind in ("rect", "cloud", "highlight", "image") and len(pts) >= 2:
+        look, room = None, rect
+        if kind != "link" or m.get("url"):
+            look, room = appearance.build(writer, m, pts, col, turn, text or ("Image: %s" % os.path.basename(m.get("image") or "") if kind == "image" else ""))
+        if kind == "image" and len(pts) >= 2:
+            a = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Stamp"), NameObject("/Rect"): ArrayObject([FloatObject(v) for v in room])})
+            text = text or "Image: %s" % os.path.basename(m.get("image") or "")
+        elif kind in ("rect", "cloud", "highlight") and len(pts) >= 2:
             a = Rectangle(rect=rect)
-            if kind == "image":
-                text = text or "Image: %s" % os.path.basename(m.get("image") or "")
+            if kind == "cloud":
+                a[NameObject("/BE")] = DictionaryObject({NameObject("/S"): NameObject("/C"), NameObject("/I"): FloatObject(1)})
         elif kind == "ellipse" and len(pts) >= 2:
             a = Ellipse(rect=rect)
         elif kind in ("polygon", "area") and len(pts) >= 3:
@@ -254,17 +231,15 @@ def annotate_pdf(R: dict, sid: str, target: str) -> dict:
         elif kind == "link" and m.get("url"):
             a = Link(rect=rect, url=m["url"])
         elif kind in ("text", "stamp", "callout", "textbox"):
-            x, y = pts[0]
-            if kind == "textbox" and len(pts) >= 2:
-                box = rect
-            else:
-                w = max(60.0, 5.5 * len(text))
-                box = (x, y - 14, x + w, y + 4)
-            a = FreeText(text=text or kind, rect=box, font_size="10pt", border_color="%02x%02x%02x" % tuple(int(c * 255) for c in col))
+            a = FreeText(text=text or kind, rect=room, font_size="10pt", border_color="%02x%02x%02x" % tuple(int(c * 255) for c in col))
         elif len(pts) >= 2:
             a = PolyLine(vertices=pts)
         else:
             continue
+        if look is not None:
+            a[NameObject("/AP")] = look
+            a[NameObject("/Rect")] = ArrayObject([FloatObject(v) for v in room])
+            a[NameObject("/F")] = NumberObject(4)
         a[NameObject("/C")] = ArrayObject([FloatObject(c) for c in col])
         a[NameObject("/T")] = TextStringObject(m.get("author") or "formCAD")
         if m.get("subject"):

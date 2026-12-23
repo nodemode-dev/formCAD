@@ -5,15 +5,17 @@ from bisect import bisect_right
 LINE_HOOKS = []
 
 from app.cmd.grips import grips_of
-from app.display import acis_d, annot, arrays, attribs, constraint_marks, curves3d, dimensions, drawann_d, drawview_d, extra_d2, hatch_d, insert, palette, scene_objs_d, shapes, viewport_frame, xref_clip
+from app.display import acis_d, annot, arrays, attribs, constraint_marks, curves3d, dimensions, drawann_d, drawview_d, extra_d2, hatch_d, insert, kept_d, linesymbols, palette, scene_objs_d, shapes, viewport_frame, xref_clip
 from app.display.resolve import Context
 from app.doc import annotation
+from app.sheetset import fields as sheet_fields
 
+LINE_HOOKS.append(linesymbols.line_hook)
 BUILDER_MODULES = (acis_d, scene_objs_d, insert, shapes, extra_d2, curves3d, arrays, annot, hatch_d, dimensions, viewport_frame, attribs, xref_clip, constraint_marks, drawann_d, drawview_d)
 STEP = 1024
 _encode = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
 _states = weakref.WeakKeyDictionary()
-TEXT_KINDS = ("text", "mtext", "insert", "dimension", "attdef", "gdtframe", "datumsym", "balloon", "finishmark")
+TEXT_KINDS = ("text", "mtext", "insert", "dimension", "attdef", "gdtframe", "datumsym", "balloon", "finishmark", "weldmark")
 
 
 class Entry:
@@ -115,6 +117,8 @@ def make_entry(e, ctx, order, rev):
     if prims and e.kind in TEXT_KINDS:
         fix_prims(prims)
     lt = pp.lt
+    if lt is not None and e.kind in linesymbols.KINDS:
+        prims = list(prims) + linesymbols.prims(ctx, g, lt)
     if lt is not None and e.kind == "lwpolyline" and e.linetype_gen:
         lt = dict(lt)
         lt["gen"] = True
@@ -145,7 +149,7 @@ class DisplayState:
 
     def global_sig(self, doc, ctx):
         s = ctx.session
-        return (ctx.ltscale, ctx.lw_default, ctx.pdmode, ctx.pdsize, ctx.fillmode, ctx.textfill, doc.table_rev.get("linetypes", 0), doc.table_rev.get("textstyles", 0), str(s.get("FONTALT", "")), str(s.get("FONTFALLBACK", "")), frozenset(doc.drawing.session_hidden), doc.drawing.metric, str(doc.drawing.header.get("CANNOSCALE", "1:1")), int(doc.drawing.header.get("ANNOALLVISIBLE", 1)), int(doc.drawing.header.get("ATTMODE", 1)), doc.table_rev.get("scales", 0), doc.table_rev.get("mleaderstyles", 0), doc.table_rev.get("tablestyles", 0), doc.table_rev.get("dimstyles", 0))
+        return (sheet_fields.stamp(doc), ctx.ltscale, ctx.lw_default, ctx.pdmode, ctx.pdsize, ctx.fillmode, ctx.textfill, doc.table_rev.get("linetypes", 0), doc.table_rev.get("textstyles", 0), str(s.get("FONTALT", "")), str(s.get("FONTFALLBACK", "")), frozenset(doc.drawing.session_hidden), doc.drawing.metric, str(doc.drawing.header.get("CANNOSCALE", "1:1")), int(doc.drawing.header.get("ANNOALLVISIBLE", 1)), int(doc.drawing.header.get("ATTMODE", 1)), doc.table_rev.get("scales", 0), doc.table_rev.get("mleaderstyles", 0), doc.table_rev.get("tablestyles", 0), doc.table_rev.get("dimstyles", 0))
 
     def layer_signature(self, ctx):
         out = {}

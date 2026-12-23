@@ -4751,6 +4751,20 @@ def schema_of(name):
     raise AcisError("The ACIS record %s cannot be converted between text and binary form." % name)
 
 
+def _spelled_transform(text: str):
+    """Some writers put a transform into the binary form as one text of numbers and words."""
+    words = text.split()
+    if len(words) != 16 or words[13] not in ("rotate", "no_rotate"):
+        return None
+    try:
+        n = [float(x) for x in words[:13]]
+    except ValueError:
+        return None
+    return [(0x14, tuple(n[0:3])), (0x14, tuple(n[3:6])), (0x14, tuple(n[6:9])), (0x13, tuple(n[9:12])), (0x06, n[12])] + [
+        (0x0B if w.startswith("no_") else 0x0A, None) for w in words[13:]
+    ]
+
+
 def _sab_tag_list(b):
     if b[:15] not in SAB_MAGIC or b[:15] == b"ASM BinaryFile8":
         raise AcisError("The ACIS binary data has an unknown header.")
@@ -4774,6 +4788,10 @@ def _sab_tag_list(b):
             k = struct.unpack_from("<I", b, i)[0]
             v = b[i + 4:i + 4 + k].decode("utf-8", "replace")
             i += 4 + k
+            spelled = _spelled_transform(v) if t == 0x12 else None
+            if spelled:
+                out += spelled
+                continue
         elif t in (0x04, 0x0C, 0x15):
             v = struct.unpack_from("<i", b, i)[0]
             i += 4

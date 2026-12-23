@@ -84,6 +84,7 @@ export class ToolRail {
     const multi = tools.length > 1;
     const node = el<HTMLButtonElement>(`<button class="cv-tool cv-rail-slot" type="button" data-group="${spec.id}" aria-haspopup="${multi ? 'menu' : 'false'}" aria-expanded="false"></button>`);
     setClass(node, 'has-group', multi);
+    node.dataset.holds = spec.cmds.join(' ');
     const fly = el(`<div class="cv-flyout cv-rail-fly" role="menu" data-group="${spec.id}" hidden><div class="cv-rail-fly-title"></div></div>`);
     const slot: Slot = { id: spec.id, name: spec.name, tools, node, faces: [], fly, rows: [], face };
     this.slots.push(slot);

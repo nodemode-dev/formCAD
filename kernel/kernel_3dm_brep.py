@@ -4,7 +4,7 @@ import zlib
 
 from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d
-from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_NurbsConvert
 from OCP.BRepLib import BRepLib
 from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
 from OCP.Geom import Geom_BSplineCurve, Geom_BSplineSurface
@@ -283,7 +283,7 @@ def brep_of_faces(rh, faces, inv, tol, make_curve, make_surface):
     BRep_Builder().MakeCompound(comp)
     for face in faces:
         BRep_Builder().Add(comp, face)
-    conv = BRepBuilderAPI_NurbsConvert(comp, True)
+    conv = BRepBuilderAPI_NurbsConvert(BRepBuilderAPI_Copy(comp, True, False).Shape(), True)
     work = conv.Shape()
     BRepLib.BuildCurves3d_s(work)
     vmap, emap = store.ShapeMap(), store.ShapeMap()

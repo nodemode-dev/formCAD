@@ -9,6 +9,7 @@ import { view3d, type View3dController } from '../view3d/mount';
 import type { SelectionState } from '../view3d/types';
 import { part, previewFeature, type Feature, type HoleRow, type HoleTable, type RefRecord, type RefSchema, type TypeSchema } from './api';
 import { makeField, pretty, showWhen, slotShown, type FieldView } from './fields';
+import { gaugeRow, type GaugeRow } from './gauge-row';
 import { iconFor } from './kinds';
 import { RefSlotView } from './ref-field';
 import { messageOf, partStore } from './store';
@@ -23,12 +24,13 @@ interface Form {
   slots: Map<string, RefSlotView>;
   size?: HTMLSelectElement;
   sizeNote?: HTMLElement;
+  gauge?: GaugeRow;
 }
 
 const STATUS_WORDS: Record<string, string> = {
   two_sources: 'Two published standards give the same value.',
   read_twice: 'Read twice from one public copy of the source; not a statement of any standard.',
-  read_once: 'Read once only. Check it against your standard before use.',
+  read_once: 'Read once only from its source. An engineer checks it before use.',
   illegible_in_source: 'Not legible in the source. Type the pitch yourself.',
 };
 
@@ -111,7 +113,7 @@ export class FeatureEditor {
     const sized = schema.type === 'hole' || schema.type === 'thread';
     if (sized) {
       const notice = el<HTMLElement>(`<p class="pp-note" data-hole-notice></p>`);
-      setText(notice, t('Every size names its published source and how well it could be read. Check values against your own copy of the standard.'));
+      setText(notice, t('Every size names its published source and how well it could be read. An engineer checks a size before a part is made to it.'));
       props.appendChild(notice);
     }
     for (const p of schema.params) {
@@ -133,6 +135,10 @@ export class FeatureEditor {
         });
         props.append(row, note);
         continue;
+      }
+      if (p.name === 'thickness' && (schema.type === 'base_flange' || schema.type === 'convert_sheet')) {
+        form.gauge = gaugeRow((mm) => { form.fields.get('thickness')?.set(`${mm} mm`); change(); });
+        props.appendChild(form.gauge.row);
       }
       const bendList = (schema.type === 'bend_relief' && p.name === 'bends') || (schema.type === 'corner_relief' && p.name === 'corners');
       const f = bendList ? bendField(p, change, p.name === 'corners') : makeField(p, change);
@@ -190,6 +196,7 @@ export class FeatureEditor {
     this.presetSketches(form);
     await this.fillHole(form);
     this.show(schema.label, iconFor(type), partStore.types.get(type)?.label ?? type, '');
+    this.takeSelection(form);
     this.afterOpen(form);
   }
 
@@ -258,6 +265,7 @@ export class FeatureEditor {
   }
 
   private afterOpen(form: Form): void {
+    void form.gauge?.load();
     this.panel.classList.add('is-open');
     this.panel.setAttribute('aria-hidden', 'false');
     this.schedule(60);
@@ -361,7 +369,7 @@ export class FeatureEditor {
     const keys = row ? (row.sources?.length ? row.sources : [row.source]) : [];
     const titles = keys.map((k) => holeCache?.sources?.[k]?.title).filter((s): s is string => !!s);
     const src = titles.length ? ` ${t(titles.length > 1 ? 'Sources:' : 'Source:')} ${titles.join('; ')}` : '';
-    const empty = form.type === 'thread' ? 'With no size, the size and pitch come from the table row whose diameter matches the face, or from the tapped hole that made it.' : 'Counterbore and countersink sizes do not ship: no free published source for them was found. Type your own numbers.';
+    const empty = form.type === 'thread' ? 'With no size, the size and pitch come from the table row whose diameter matches the face, or from the tapped hole that made it.' : 'Pick a size to take the clearance, counterbore, countersink or tap drill from the table. A number you type stays as typed.';
     setText(form.sizeNote, row ? t(STATUS_WORDS[row.status] ?? 'Unverified seed value.') + (row.note ? ` ${t(row.note)}` : '') + src : t(empty));
     setClass(form.sizeNote, 'is-warn', !!row && row.status !== 'read_twice' && row.status !== 'two_sources');
     if (!row || !fill) return;
@@ -403,6 +411,16 @@ export class FeatureEditor {
     const hits = view.kind === 'edge' ? sel.edges.map((e) => e.edge) : sel.faces.map((f) => f.face);
     for (const pid of hits) view.add({ send: { pid }, text: `${view.kind === 'edge' ? 'Edge' : 'Face'} ${pid}`, pid });
     this.highlightRefs();
+  }
+
+  private takeSelection(form: Form): void {
+    const now = this.ctrl()?.vp?.sel;
+    if (!now) return;
+    const sel: SelectionState = { bodies: [], faces: [...now.faces], edges: [...now.edges] };
+    for (const kind of ['edge', 'face']) {
+      const slots = [...form.slots.values()].filter((s) => s.kind === kind && !s.row.hidden);
+      if (slots.length === 1) this.picked(slots[0], sel);
+    }
   }
 
   private highlightRefs(): void {
@@ -512,6 +530,7 @@ export class FeatureEditor {
       const done = mode.kind === 'new'
         ? await part.add(id, { type: mode.type, params: c.params, refs: c.refs, after: mode.after, ...(label ? { label } : {}) })
         : await part.edit(id, mode.fid, { params: c.params, refs: c.refs, ...(label ? { label } : {}) });
+      await this.form.gauge?.keep();
       partStore.refresh(0);
       await this.ctrl()?.refresh();
       this.close();

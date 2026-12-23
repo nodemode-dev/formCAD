@@ -69,17 +69,28 @@ def _poly_edges(d, view, cls, i, rec, comp):
 
 def edge_records(d, view) -> list:
     out = []
-    used = set()
+    used, before = set(), set()
+    items = (view.cache or {}).get("items") or []
     classes = (view.cache or {}).get("classes") or {}
     for cls in ORDER:
         for i, rec in enumerate(classes.get(cls) or []):
             t = rec.get("t")
             comp = _component(view, rec)
             ident = _ident(cls, i, rec)
+            former = ident
+            if rec.get("pid") and rec.get("s") and comp and items[int(rec["s"][0])].get("component"):
+                ident = "%s@%s" % (ident, comp)
+            if former in before:
+                former = "%s.%d" % (former, i)
+            before.add(former)
             if ident in used:
                 ident = "%s.%d" % (ident, i)
             used.add(ident)
             base = {"id": ident, "style": STYLE[cls], "component": comp, "cls": cls}
+            if former != ident:
+                base["former"] = former
+            if cls.startswith("outline") and rec.get("s") and rec["s"][2]:
+                base["face"] = "%d.%d" % (rec["s"][0], rec["s"][2])
             if t == "line":
                 out.append(dict(base, type="line", p=[to_paper(d, view, rec["a"]), to_paper(d, view, rec["b"])]))
             elif t == "circle":

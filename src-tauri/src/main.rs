@@ -11,6 +11,8 @@ use tauri_plugin_shell::ShellExt;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+#[cfg(target_os = "linux")]
+mod open_with;
 mod packaged;
 mod reveal;
 #[cfg(target_os = "linux")]
@@ -58,6 +60,7 @@ fn desktop_entry_status(app: tauri::AppHandle, state: tauri::State<'_, desktop_e
 #[tauri::command]
 fn desktop_entry_set(app: tauri::AppHandle, state: tauri::State<'_, desktop_entry::DesktopEntry>, on: bool) -> Result<desktop_entry::Status, String> {
     desktop_entry::set_enabled(&app, &DESKTOP, on)?;
+    open_with::follow(on);
     Ok(desktop_entry::status(&app, &state, &DESKTOP))
 }
 
@@ -203,9 +206,14 @@ fn paths_from_args(args: &[String], cwd: Option<&str>) -> Vec<String> {
                 Some(dir) if path.is_relative() => std::path::Path::new(dir).join(path),
                 _ => path,
             };
-            full.is_file().then(|| full.to_string_lossy().into_owned())
+            let named = full.is_file() || (full.extension().is_some() && !full.exists());
+            named.then(|| full.to_string_lossy().into_owned())
         })
         .collect()
+}
+
+fn launch_args() -> Vec<String> {
+    std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect()
 }
 
 #[tauri::command]
@@ -250,8 +258,8 @@ fn user_data_dir_arg(args: &[String]) -> Option<String> {
 
 fn data_folder() -> std::path::PathBuf {
     use std::path::PathBuf;
-    let args: Vec<String> = std::env::args().collect();
-    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let args = launch_args();
+    let var =|name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let home = || var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default();
     let explicit = user_data_dir_arg(&args).or_else(|| var("FORMCAD_DATA_DIR"));
     let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)).unwrap_or_default();
@@ -348,10 +356,10 @@ fn main() {
         .manage(Backend(Mutex::new(None)))
         .setup(|app| {
             #[cfg(target_os = "linux")]
-            desktop_entry::sync(app.handle(), &DESKTOP);
+            open_with::follow(desktop_entry::sync(app.handle(), &DESKTOP) != desktop_entry::Outcome::Off);
             let handle = app.handle().clone();
             reveal::round_splash(&handle);
-            let launch_args: Vec<String> = std::env::args().collect();
+            let launch_args = launch_args();
             open_paths(&handle, paths_from_args(&launch_args, None));
             engine_start::mark_log(&data_folder());
             let engine = match (packaged::engine_folder(), packaged::dev_backend()) {

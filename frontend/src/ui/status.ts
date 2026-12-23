@@ -2,6 +2,7 @@ import { fmtLinear } from '../canvas/interact/units';
 import { api, token, type Capabilities, type KernelStatus } from '../io/api';
 import { events } from '../io/events';
 import type { Commands } from './commands';
+import { confirmAction } from './dialogs';
 import type { DocStore } from './doc-store';
 import { pendingClass, q, setClass, setDisabled, setStyleVar, setText, setTitle, type Disposer } from './dom';
 import { onLanguage, t } from './i18n';
@@ -49,7 +50,7 @@ export class StatusBar {
   private offline = false;
   private checked = false;
   private readonly host: HTMLElement;
-  private kernelState: Pick<KernelStatus, 'available' | 'version' | 'installing' | 'progress'> | null = null;
+  private kernelState: Pick<KernelStatus, 'available' | 'version' | 'installing' | 'progress' | 'newer'> | null = null;
   private hintText = '';
   private errText = '';
   private errTimer = 0;
@@ -88,7 +89,7 @@ export class StatusBar {
 
     this.jobsBtn.addEventListener('click', () => this.list.toggle());
     this.busy.addEventListener('click', () => this.list.toggle());
-    this.kernel.addEventListener('click', () => this.installKernel());
+    this.kernel.addEventListener('click', () => { if (this.kernelState?.newer) void this.offerKernel(); else this.installKernel(); });
     d.jobs.onChange(() => this.syncJobs());
     d.sysvars.onChange(() => this.syncToggles());
     d.docs.onChange(() => this.syncToggles());
@@ -99,6 +100,7 @@ export class StatusBar {
         version: e.version !== undefined ? e.version : base.version,
         installing: typeof e.installing === 'boolean' ? e.installing : base.installing,
         progress: typeof e.progress === 'number' ? e.progress : base.progress,
+        newer: e.newer ?? base.newer,
       };
       this.syncKernel();
     });
@@ -132,7 +134,7 @@ export class StatusBar {
   setCapabilities(caps: Capabilities | null): void {
     this.caps = caps;
     this.checked = true;
-    if (caps) this.kernelState = { available: caps.kernel.available, version: caps.kernel.version, installing: this.kernelState?.installing ?? false, progress: this.kernelState?.progress ?? 0 };
+    if (caps) this.kernelState = { available: caps.kernel.available, version: caps.kernel.version, installing: this.kernelState?.installing ?? false, progress: this.kernelState?.progress ?? 0, newer: caps.kernel.newer };
     this.showEngine();
     this.syncKernel();
   }
@@ -219,26 +221,34 @@ export class StatusBar {
     const installing = !!k?.installing;
     if (!k) text = '';
     else if (installing) { text = `${t('Installing kernel')} ${Math.round(Math.min(1, Math.max(0, k.progress > 1 ? k.progress / 100 : k.progress)) * 100)}%`; title = t('Downloading the kernel'); }
-    else if (k.available) { text = `${t('Kernel')} ${k.version ?? ''}`.trim(); title = t('The geometry kernel is installed'); }
+    else if (k.available) { text = `${t('Kernel')} ${k.version ?? ''}`.trim(); title = k.newer ? `${t('A newer geometry kernel can be downloaded')}: ${k.newer}` : t('The geometry kernel is installed'); }
     else { text = t('Install kernel'); title = t('Download the geometry kernel for 3D modeling'); }
     setText(q(this.kernel, '.cv-st-kernel-text'), text);
     setTitle(this.kernel, title);
     setClass(this.kernel, 'is-installing', installing);
     setClass(this.kernel, 'is-missing', !!k && !k.available && !installing);
     setClass(this.kernel, 'is-ready', !!k && k.available && !installing);
-    setDisabled(this.kernel, !k || installing || k.available);
+    setClass(this.kernel, 'is-newer', !!k?.newer && k.available && !installing);
+    setDisabled(this.kernel, !k || installing || (k.available && !k.newer));
     const p = k ? Math.round(Math.min(1, Math.max(0, k.progress > 1 ? k.progress / 100 : k.progress)) * 100) : 0;
     setStyleVar(q(this.kernel, '.cv-st-kernel-bar'), '--p', `${installing ? p : 0}%`);
   }
 
+  private async offerKernel(): Promise<void> {
+    const k = this.kernelState;
+    if (!k?.newer) return;
+    if (await confirmAction(`${t('Kernel')} ${k.newer}`, t('Download the newer geometry kernel? The one you have keeps working until the new one is checked and running. Your drawings do not change.'), 'Download')) this.installKernel();
+  }
+
   installKernel(): void {
-    this.kernelState = { available: false, version: null, installing: true, progress: 0 };
+    const before = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
+    this.kernelState = { ...before, installing: true, progress: 0 };
     this.syncKernel();
     api.kernelInstall().then((s) => {
-      this.kernelState = { available: s.available, version: s.version, installing: s.installing, progress: s.progress };
+      this.kernelState = { available: s.available, version: s.version, installing: s.installing, progress: s.progress, newer: s.newer };
       this.syncKernel();
     }).catch((e: unknown) => {
-      this.kernelState = { available: false, version: null, installing: false, progress: 0 };
+      this.kernelState = before;
       this.syncKernel();
       toast(e instanceof Error ? e.message : 'The kernel could not be installed', 'error');
     });

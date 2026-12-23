@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 
 from app.core import config
+from app.interchange import foreign
 from app.services import kernel
 
 router = APIRouter(tags=["system"])
@@ -18,6 +19,7 @@ KINDS = {
     ".iges": "iges",
     ".igs": "iges",
     ".3dm": "3dm",
+    **{ext: ext[1:] for ext in foreign.EXT},
     ".stl": "stl",
     ".3mf": "3mf",
     ".obj": "obj",

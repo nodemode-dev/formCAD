@@ -1,6 +1,6 @@
 import math
 
-from app.display import flatten, shapes
+from app.display import flatten, linesymbols, shapes
 from app.text.model import affine, compose
 
 MAX_DEPTH = 6
@@ -172,6 +172,8 @@ def expand(rec, m, ctx, pp, depth, state):
                 tag["c7"] = True
         for gg in _flat_parts(xf_geom(g, m)):
             state["parts"].append(part_props(gg, cp))
+            if cp.lt is not None and child.kind in linesymbols.KINDS:
+                state["prims"].extend({**p, **(tag or {})} for p in linesymbols.prims(ctx, gg, cp.lt))
         state["prims"].extend(xf_prims(prims, m, tag))
         nb = xf_bounds(bb, m)
         if nb is not None:

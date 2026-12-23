@@ -85,7 +85,7 @@ class AsmStore {
 
   schedule(delay = 150): void {
     if (this.timer) return;
-    this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh(); }, delay);
+    this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh().catch(() => undefined); }, delay);
   }
 
   async refresh(): Promise<void> {
@@ -107,6 +107,7 @@ class AsmStore {
         this.explode = explode;
         this.worlds.clear();
         const walk = (n: TreeNode): void => {
+          this.worlds.set(n.key, matrixOf(n.world));
           if (n.depth === 0 && !n.index) this.worlds.set(n.cid, matrixOf(n.world));
           n.children.forEach(walk);
         };
@@ -115,6 +116,7 @@ class AsmStore {
       } while (this.again);
     } finally {
       this.busy = false;
+      if (id !== this.id()) this.schedule(50);
     }
   }
 
@@ -151,9 +153,11 @@ class AsmStore {
     if (!poses) { vp.setPoses(null); return; }
     const map = new Map<number, THREE.Matrix4 | null>();
     for (const [bid, v] of vp.bodyViews) {
-      const top = topOf(v.data.instance || v.data.component || '');
-      const next = poses[top];
-      const old = this.worlds.get(top);
+      let key = v.data.instance || v.data.component || '';
+      while (key.includes('/') && !(poses[key] && this.worlds.has(key))) key = key.slice(0, key.lastIndexOf('/'));
+      if (!poses[key]) key = topOf(key);
+      const next = poses[key];
+      const old = this.worlds.get(key);
       if (next && old) map.set(bid, matrixOf(next).multiply(old.clone().invert()));
     }
     vp.setPoses(map);
@@ -177,4 +181,8 @@ export const topOf = (instance: string): string => instance.split(/[/#]/)[0];
 export const asm = new AsmStore();
 
 events.on('doc', (e) => { if (e.id === docStore.activeId) asm.schedule(); });
-docStore.onChange(() => asm.schedule(50));
+let shown = docStore.activeId;
+docStore.onChange(() => {
+  if (docStore.activeId !== shown) { shown = docStore.activeId; asm.selected = ''; }
+  asm.schedule(50);
+});

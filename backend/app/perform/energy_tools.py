@@ -42,6 +42,25 @@ def installed() -> dict | None:
     return None
 
 
+def _chosen_file() -> Path:
+    return config.data_dir() / "energyplus.json"
+
+
+def chosen() -> str:
+    """The program the person at this computer named. It is kept beside the settings and never in a drawing, because a
+    drawing comes from other people and must not name a program to start."""
+    try:
+        got = json.loads(_chosen_file().read_text(encoding="utf-8"))
+        return got["path"] if isinstance(got, dict) and isinstance(got.get("path"), str) else ""
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def choose(path: str) -> str:
+    _chosen_file().write_text(json.dumps({"path": path}), encoding="utf-8")
+    return path
+
+
 def size_mb(rec: dict, target: str) -> float:
     total = sum(int(e.get("bytes") or 0) for e in rec.get("files", []) if e.get("triple") == target and not e.get("link"))
     return round(total / 1e6, 1)

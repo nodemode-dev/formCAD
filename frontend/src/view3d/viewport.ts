@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MEDIA } from '../canvas/media';
 import { t } from '../ui/i18n';
+import { BATCH_MODES, BodyBatch } from './body-batch';
 import { BodyView } from './body-view';
 import { ViewCube } from './cube';
 import { ConstructionGrid } from './grid';
@@ -15,10 +16,22 @@ import { Rig } from './rig';
 import type { AngleConvention, CameraSpec, ConstructionPlane, DisplayMode, PickLevel, PlaneSpec, Projection, SceneModel, SelectionState, SnapHit, SnapKind, Vec3, ViewListener } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { directionFor, HOME_DIRECTION, standardView } from './views';
+import { ShadeLight } from './shade';
 
-interface Target { snap: SnapHit | null; edge: EdgeHit | null; face: FaceHit | null }
+export interface Target { snap: SnapHit | null; edge: EdgeHit | null; face: FaceHit | null }
+
+export interface ViewPage { plane: ConstructionPlane; section: { on: boolean; flip: boolean; offset: number }; camera: CameraSpec }
+
+export interface ViewTool {
+  hover?(px: number, py: number): boolean;
+  click?(px: number, py: number, e: PointerEvent): boolean;
+  key?(e: KeyboardEvent): boolean;
+}
 type PlaneJob = null | { kind: 'three'; pts: Vec3[] } | { kind: 'face' };
 
+const SLOW_MS = 40;
+const SLOW_AFTER = 2;
+const EDGE_ROOM = 6;
 const EMPTY: SelectionState = { bodies: [], faces: [], edges: [] };
 const sameSel = (a: SelectionState, b: SelectionState): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -42,6 +55,22 @@ export class Viewport3D {
   frames = 0;
   lastCpuMs = 0;
   onPick: ((s: SelectionState) => void) | null = null;
+  tool: ViewTool | null = null;
+  ignore: ReadonlySet<number> = new Set();
+  batchFrom = 24;
+  private focus: Set<number> | null = null;
+  private box: { min: Vec3; max: Vec3 } | null = null;
+  readonly shade = new ShadeLight();
+  private photo: { image: CanvasImageSource; width: number; height: number; camera: { position: Vec3; direction: Vec3; up: Vec3; fov: number } } | null = null;
+  private readonly batch: BodyBatch;
+  private posed = new Set<number>();
+  private stale = true;
+  private part: number[] | null = null;
+  private readonly near = new THREE.Group();
+  private moving = false;
+  private restTimer = 0;
+  private slow = 0;
+  private timing = false;
   private readonly group = new THREE.Group();
   private readonly previewGroup = new THREE.Group();
   private previewViews: BodyView[] = [];
@@ -80,21 +109,23 @@ export class Viewport3D {
 
   constructor(readonly host: HTMLElement, private readonly ls: ViewListener) {
     this.canvas.className = 'v3-canvas';
-    this.canvas.tabIndex = -1;
-    this.canvas.setAttribute('aria-label', 'Model view');
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'application');
+    this.canvas.setAttribute('aria-label', t('Model view'));
     this.probe = document.createElement('div');
     this.probe.className = 'v3-probe';
     this.probe.setAttribute('aria-hidden', 'true');
     host.append(this.canvas, this.overlay.canvas, this.probe);
     this.pal = readPalette(host);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(this.pal.bg, 1);
     this.renderer.localClippingEnabled = true;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(this.dpr);
     this.kit = new ModeKit(this.pal);
     this.rig = new Rig(this.canvas);
-    this.scene.add(this.group, this.previewGroup, this.refGeo.group, this.hemi, this.key, this.key.target);
+    this.batch = new BodyBatch(this.kit);
+    this.scene.add(this.group, this.near, this.batch.group,this.previewGroup, this.refGeo.group, this.hemi, this.key, this.key.target);
     this.grid = new ConstructionGrid(this.plane, this.pal);
     this.scene.add(this.grid.mesh);
     this.grid.ask = (a) => (this.ls.askGrid ? this.ls.askGrid(a) : Promise.reject(new Error('No engine')));
@@ -104,10 +135,11 @@ export class Viewport3D {
     this.hoverHL = new Highlight(look, highlightColor(this.pal, 'hover'), this.kit.resolution);
     this.selHL = new Highlight(look, highlightColor(this.pal, 'select'), this.kit.resolution);
     this.scene.add(this.hoverHL.group, this.selHL.group);
-    this.picker = new Picker(this.rig, () => (this.bodiesHidden ? [] : [...this.views.values()]), () => (this.snapOn && !this.bodiesHidden ? this.model.snaps : []));
+    this.picker = new Picker(this.rig, () => (this.bodiesHidden ? [] : this.focus || this.ignore.size ? [...this.views.values()].filter((v) => (!this.focus || this.focus.has(v.data.id)) && !this.ignore.has(v.data.id)) : [...this.views.values()]), () => (this.snapOn && !this.bodiesHidden ? (this.ignore.size ? this.model.snaps.filter((s) => !this.ignore.has(s.body)) : this.model.snaps) : []));
+    this.scene.add(this.shade.group);
     this.overlay.ink = resolveInk(this.probe);
-    this.rig.onChange = () => { this.invalidate(); if (!this.interacting) this.schedulePick(); };
-    this.rig.onInteract = (on) => { this.interacting = on; if (on) this.clearHover(); };
+    this.rig.onChange = () => { this.move(); if (!this.interacting) this.schedulePick(); };
+    this.rig.onInteract = (on) => { this.interacting = on; if (on) { if (this.photo) this.setPhoto(null); this.clearHover(); } };
     this.rig.onSettled = () => this.schedulePick();
     this.bind();
     this.ro = new ResizeObserver(() => this.resize());
@@ -174,14 +206,17 @@ export class Viewport3D {
       if (dir) this.lookFrom(directionFor(dir));
       return;
     }
+    if (this.tool?.click?.(p.x, p.y, e)) return;
     this.click(p.x, p.y, e.shiftKey || e.ctrlKey || e.metaKey);
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (this.tool?.key?.(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.job) { this.cancelPlaneJob(); e.preventDefault(); return; }
+      if (this.commandRuns) return;
       if (this.sel.bodies.length || this.sel.faces.length || this.sel.edges.length) { this.setSelection(EMPTY, true); e.preventDefault(); }
-    } else if (e.key === 'Tab' && this.snapOn) {
+    } else if (e.key === 'Tab' && this.snapOn && this.hover.snap && !e.shiftKey) {
       this.cycle++;
       this.schedulePick();
       e.preventDefault();
@@ -190,6 +225,15 @@ export class Viewport3D {
       const n = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
       if (n) { this.showStandardView(ids[Number(n[1]) - 1]); e.preventDefault(); }
       else if (e.key === 'Home') { this.zoomExtents(true); e.preventDefault(); }
+      else {
+        const x = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        const y = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        const z = e.key === '+' || e.key === '=' ? 0.15 : e.key === '-' ? -0.15 : 0;
+        if (!x && !y && !z) return;
+        const pan = e.shiftKey;
+        this.rig.drive({ right: pan ? x * 0.08 : 0, up: pan ? y * 0.08 : 0, zoom: z, yaw: pan ? 0 : x * 0.13, pitch: pan ? 0 : y * 0.13 });
+        e.preventDefault();
+      }
     }
   }
 
@@ -198,14 +242,11 @@ export class Viewport3D {
     const rest = MODE_ORDER.filter((m) => m !== current);
     const step = (): void => {
       const m = rest.shift();
-      if (!m || !this.isActive) return;
-      const keep = this.mode;
-      this.mode = m;
-      this.applyAll();
-      this.renderer.compile(this.scene, this.rig.camera);
-      this.mode = keep;
-      this.applyAll();
-      this.invalidate();
+      const sample = this.views.values().next().value;
+      if (!m || !sample || !this.isActive) return;
+      sample.apply(this.kit, m);
+      this.renderer.compile(sample.group, this.rig.camera, this.scene);
+      sample.apply(this.kit, this.mode);
       const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
       if (idle) idle(step, { timeout: 4000 }); else window.setTimeout(step, 200);
     };
@@ -233,8 +274,59 @@ export class Viewport3D {
     return { snap, edge, face };
   }
 
+  look(px: number, py: number, reach = 7): Target {
+    this.picker.sync(this.w, this.h);
+    const occl = FACES_OCCLUDE[this.mode];
+    const face = FACE_VISIBLE[this.mode] ? this.picker.face(px, py) : null;
+    let edge = EDGES_VISIBLE[this.mode] || reach > 7 ? this.picker.edge(px, py, reach) : null;
+    if (edge && occl && face && edge.depth > face.depth + Math.max(face.depth * 2e-3, 1e-6)) edge = null;
+    const list = this.snapOn ? this.picker.snapCandidates(px, py, 10, this.snapAllowed).filter((s) => this.picker.visibleAt(s, occl)) : [];
+    return { snap: list[0] ?? null, edge, face };
+  }
+
+  light(faces: Array<{ body: number; face: number }>, edges: Array<{ body: number; edge: number }> = [], bodies: number[] = []): void {
+    const s: SelectionState = { bodies, faces, edges };
+    if (sameSel(s, this.hoverSel)) return;
+    this.hoverSel = s;
+    this.syncHighlights();
+    this.invalidate();
+  }
+
+  setFocus(ids: number[] | null): void {
+    const next = ids ? new Set(ids) : null;
+    if (next === this.focus || (next && this.focus && next.size === this.focus.size && [...next].every((i) => this.focus?.has(i)))) return;
+    this.focus = next;
+    this.applyAll();
+    this.invalidate();
+  }
+
+  dimmed(id: number): boolean { return !!this.focus && !this.focus.has(id); }
+
+  setClipBox(box:{ min: Vec3; max: Vec3 } | null): void {
+    this.box = box;
+    this.applySection();
+  }
+
+  get clipBox(): { min: Vec3; max: Vec3 } | null { return this.box; }
+
+  private modeOf(id: number): DisplayMode { return this.focus && !this.focus.has(id) ? 'ghosted' : this.mode; }
+
+  private asked = false;
+  commandRuns = false;
+
+  get wantsObject(): boolean { return this.asked && !this.onPick && !this.tool; }
+
+  askObject(on: boolean): void {
+    if (this.asked === on) return;
+    this.asked = on;
+    this.clearHover();
+    this.schedulePick();
+  }
+
+  giveObject(handle: number, p: Vec3, drop: boolean): void { this.ls.onObject?.(handle, p, drop); }
+
   private selectionFor(tg: Target): SelectionState {
-    const lvl = this.level;
+    const lvl = this.wantsObject ? 'body' : this.level;
     if (lvl === 'edge') return tg.edge ? { bodies: [], faces: [], edges: [{ body: tg.edge.body.data.id, edge: tg.edge.edge }] } : EMPTY;
     if (lvl === 'face') return tg.face ? { bodies: [], faces: [{ body: tg.face.body.data.id, face: tg.face.face }], edges: [] } : EMPTY;
     if (lvl === 'body') {
@@ -265,6 +357,10 @@ export class Viewport3D {
       this.setHover({ snap: null, edge: null, face: null }, this.cube.describe(p.x, p.y, this.w));
       return;
     }
+    if (this.tool?.hover?.(p.x, p.y)) {
+      if (this.hoverSel !== EMPTY || this.tip || this.hover.snap) this.clearHover();
+      return;
+    }
     const tg = this.pickTarget(p.x, p.y);
     this.setHover(tg, this.describe(tg));
     const pt = this.cursorPoint(tg, p);
@@ -286,22 +382,28 @@ export class Viewport3D {
     if (!sameSel(s, this.hoverSel)) {
       this.hoverSel = s;
       this.syncHighlights();
+      this.invalidate();
     }
     this.ls.onHover?.(text);
-    this.invalidate();
+    this.touch();
   }
 
   private clearHover(): void {
     this.hover = { snap: null, edge: null, face: null };
     this.tip = '';
-    if (this.hoverSel !== EMPTY) { this.hoverSel = EMPTY; this.syncHighlights(); }
-    this.invalidate();
+    if (this.hoverSel !== EMPTY) { this.hoverSel = EMPTY; this.syncHighlights(); this.invalidate(); }
+    this.touch();
   }
 
   private click(px: number, py: number, additive: boolean): void {
     const tg = this.pickTarget(px, py);
     if (this.job) { this.jobClick(tg, px, py); return; }
     const hit = this.selectionFor(tg);
+    if (this.wantsObject) {
+      const at = this.cursorPoint(tg, { x: px, y: py });
+      if (hit.bodies.length) this.giveObject(hit.bodies[0], at ?? [0, 0, 0], additive);
+      return;
+    }
     if (this.snapOn && tg.snap) {
       const pt = tg.snap.p;
       this.ls.onPoint?.(pt, tg.snap);
@@ -309,6 +411,7 @@ export class Viewport3D {
       const pt = this.cursorPoint(tg, { x: px, y: py });
       if (pt) this.ls.onPoint?.(pt, null);
     }
+    if (this.commandRuns && !this.onPick) return;
     if (!additive) { this.setSelection(hit, true); return; }
     const next: SelectionState = { bodies: [...this.sel.bodies], faces: [...this.sel.faces], edges: [...this.sel.edges] };
     for (const b of hit.bodies) toggle(next.bodies, b, (x, y) => x === y);
@@ -365,15 +468,32 @@ export class Viewport3D {
     for (const v of next) { v.apply(this.kit, this.mode); this.previewGroup.add(v.group); }
     for (const v of this.previewViews) { this.previewGroup.remove(v.group); v.dispose(); }
     this.previewViews = next;
-    this.group.visible = next.length === 0 && !this.bodiesHidden;
+    this.arrange();
     this.invalidate();
   }
 
   setBodiesHidden(hidden: boolean): void {
     if (hidden === this.bodiesHidden) return;
     this.bodiesHidden = hidden;
-    this.group.visible = this.previewViews.length === 0 && !hidden;
+    this.arrange();
     this.invalidate();
+  }
+
+  private arrange(): void {
+    const shown = this.previewViews.length === 0 && !this.bodiesHidden;
+    const apart = new Set<number>(this.posed);
+    for (const [id, v] of this.views) if (v.painted) apart.add(id);
+    if (this.proxied !== null) apart.add(this.proxied);
+    const joined = !this.focus && !this.shade.on && this.views.size >= this.batchFrom && BATCH_MODES.has(this.mode) && apart.size <= this.views.size / 2;
+    if (joined) this.batch.build([...this.views.values()], apart); else this.batch.clear();
+    this.batch.group.visible = shown && joined;
+    this.group.visible = shown;
+    for (const [id, v] of this.views) {
+      const own = id !== this.proxied && (!joined || apart.has(id));
+      if (own === (v.group.parent === this.group)) continue;
+      if (own) this.group.add(v.group);
+      else { this.group.remove(v.group); v.group.updateMatrixWorld(true); }
+    }
   }
 
   get previewing(): boolean { return this.previewViews.length > 0; }
@@ -424,8 +544,19 @@ export class Viewport3D {
   }
 
   setPoses(map: Map<number, THREE.Matrix4 | null> | null): void {
-    for (const [id, v] of this.views) v.setPose(map?.get(id) ?? null);
-    this.invalidate();
+    const before = this.posed;
+    this.posed = new Set();
+    const still = new THREE.Matrix4();
+    for (const [id, v] of this.views) {
+      const m = map?.get(id) ?? null;
+      if (m) this.posed.add(id);
+      if (!m && !before.has(id)) continue;
+      const same = v.group.matrix.equals(m ?? still);
+      if (!same) this.invalidateBox(v.min, v.max, v.group.matrix);
+      v.setPose(m);
+      if (!same) this.invalidateBox(v.min, v.max, v.group.matrix);
+    }
+    if (before.size !== this.posed.size || [...before].some((id) => !this.posed.has(id))) this.arrange();
   }
 
   fitLayers(): void {
@@ -450,7 +581,7 @@ export class Viewport3D {
   setProxyBody(id: number | null): void {
     if (id === this.proxied) return;
     this.proxied = id;
-    for (const [k, v] of this.views) v.group.visible = k !== id;
+    this.arrange();
     this.syncHighlights();
     this.invalidate();
   }
@@ -535,6 +666,12 @@ export class Viewport3D {
       const o = new THREE.Vector3(...this.plane.origin).addScaledVector(new THREE.Vector3(...this.plane.z), this.section.offset);
       planes.push(new THREE.Plane().setFromNormalAndCoplanarPoint(n, o));
     }
+    if (this.box) {
+      for (let k = 0; k < 3; k++) {
+        const n = new THREE.Vector3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0);
+        planes.push(new THREE.Plane(n.clone(), -this.box.min[k]), new THREE.Plane(n.clone().negate(), this.box.max[k]));
+      }
+    }
     this.kit.applyClip(planes);
     this.clipPaint(planes);
     this.selHL.setClip(planes);
@@ -543,16 +680,43 @@ export class Viewport3D {
     this.invalidate();
   }
 
+  get page(): ViewPage { return { plane: this.plane, section: { ...this.section }, camera: this.getCamera() }; }
+
+  openPage(page: ViewPage | null): void {
+    this.job = null;
+    this.onPick = null;
+    this.pointer = null;
+    this.cycle = 0;
+    this.setPhoto(null);
+    this.setPoses(null);
+    this.setPreview(null);
+    this.setFocus(null);
+    this.sel = EMPTY;
+    this.clearHover();
+    this.syncHighlights();
+    this.box = null;
+    this.section = page ? { ...page.section } : { on: false, flip: false, offset: 0 };
+    this.setPlane(page?.plane ?? STARTING_PLANE);
+    if (page) this.setCamera(page.camera, false); else this.rig.lookFrom(HOME_DIRECTION, false);
+  }
+
   setScene(model: SceneModel, keepView: boolean): void {
-    for (const v of this.views.values()) { this.group.remove(v.group); v.dispose(); }
+    const old = new Map(this.views);
+    const moved = this.posed.size > 0 || this.hoverSel !== EMPTY || !keepView || this.shade.on;
+    const changed = moved || model.bodies.length !== old.size || model.bodies.some((b) => old.get(b.id)?.data !== b) || [...old.values()].some((v) => v.painted);
     this.views.clear();
+    this.posed = new Set();
+    if (model.bodies.length < old.size / 2) this.slow = 0;
     this.model = model;
     for (const b of model.bodies) {
-      const v = new BodyView(b);
-      if (b.id === this.proxied) v.group.visible = false;
-      this.views.set(b.id, v);
-      this.group.add(v.group);
+      const had = old.get(b.id);
+      if (had?.data !== b) { this.views.set(b.id, new BodyView(b)); continue; }
+      old.delete(b.id);
+      had.setPose(null);
+      had.setPaint(null, null);
+      this.views.set(b.id, had);
     }
+    for (const v of old.values()) { this.group.remove(v.group); v.dispose(); }
     const keep = (s: SelectionState): SelectionState => ({
       bodies: s.bodies.filter((i) => this.views.has(i)),
       faces: s.faces.filter((f) => this.views.get(f.body)?.faceIds.includes(f.face)),
@@ -568,10 +732,10 @@ export class Viewport3D {
     this.syncHighlights();
     if (!keepView) this.zoomExtents(false);
     for (const l of this.layers) l.sceneChanged?.();
-    this.invalidate();
+    if (changed) this.invalidate(); else this.touch();
   }
 
-  private bounds(): { min: Vec3; max: Vec3 } {
+  bounds(): { min: Vec3; max: Vec3 } {
     const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
     if (!this.bodiesHidden) for (const v of this.views.values()) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], v.min[k]); max[k] = Math.max(max[k], v.max[k]); }
     for (const l of this.layers) {
@@ -582,7 +746,7 @@ export class Viewport3D {
     return { min, max };
   }
 
-  private updateBounds(): void {
+  updateBounds(): void {
     const { min, max } = this.bounds();
     const c: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
     const r = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
@@ -590,8 +754,20 @@ export class Viewport3D {
   }
 
   private applyAll(): void {
-    for (const v of this.views.values()) v.apply(this.kit, this.mode);
+    for (const [id, v] of this.views) v.apply(this.kit, this.modeOf(id));
     for (const v of this.previewViews) v.apply(this.kit, this.mode);
+    this.batch.apply(this.mode);
+    this.arrange();
+    this.shade.dirty();
+  }
+
+  setSun(on: boolean, direction: Vec3): void {
+    const was = this.shade.on;
+    this.shade.set(on, direction, this.pal.dark);
+    this.renderer.shadowMap.enabled = this.shade.on;
+    this.key.intensity = this.shade.on ? 0.55 : 2.1;
+    if (was !== this.shade.on) this.applyAll();
+    if (was || this.shade.on) this.invalidate();
   }
 
   setMode(m: DisplayMode): void {
@@ -634,6 +810,12 @@ export class Viewport3D {
     return this.cube.rect(this.w);
   }
 
+  setTopInset(px: number): void {
+    if (this.cube.top === px) return;
+    this.cube.top = px;
+    this.invalidate();
+  }
+
   zoomExtents(animate: boolean): void {
     const { min, max } = this.bounds();
     this.rig.fitBox(min, max, animate);
@@ -670,12 +852,47 @@ export class Viewport3D {
   }
 
   home(): void {
-    this.rig.lookFrom(HOME_DIRECTION, true);
-    this.zoomExtents(true);
+    const { min, max } = this.bounds();
+    this.rig.fitBox(min, max, true, new THREE.Vector3(...HOME_DIRECTION));
   }
 
   getCamera(): CameraSpec { return this.rig.getSpec(); }
   setCamera(spec: CameraSpec, animate = true): void { this.rig.setSpec(spec, animate); }
+
+  setPhoto(p: { image: CanvasImageSource; width: number; height: number; camera: { position: Vec3; direction: Vec3; up: Vec3; fov: number } } | null): void {
+    this.photo = p;
+    this.layPhoto();
+    if (!p) this.rig.unpin();
+    this.invalidate();
+  }
+
+  photoBox(): { x: number; y: number; scale: number } | null {
+    const p = this.photo;
+    if (!p) return null;
+    const scale = Math.min(this.w / p.width, this.h / p.height);
+    return { x: (this.w - p.width * scale) / 2, y: (this.h - p.height * scale) / 2, scale };
+  }
+
+  private layPhoto(): void {
+    const p = this.photo, box = this.photoBox();
+    (this.scene.background as THREE.Texture | null)?.dispose?.();
+    this.scene.background = null;
+    if (!p || !box) return;
+    const c = document.createElement('canvas');
+    c.width = Math.round(this.w * this.dpr);
+    c.height = Math.round(this.h * this.dpr);
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.fillStyle = `#${this.pal.bg.getHexString()}`;
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(p.image, box.x * this.dpr, box.y * this.dpr, p.width * box.scale * this.dpr, p.height * box.scale * this.dpr);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this.scene.background = tex;
+    const tan = Math.tan(THREE.MathUtils.degToRad(p.camera.fov) / 2) * (this.h / (p.height * box.scale));
+    const far = Math.hypot(...p.camera.position);
+    this.rig.pin({ ...p.camera, fov: THREE.MathUtils.radToDeg(2 * Math.atan(tan)) }, far);
+  }
 
   refreshTheme(): void {
     this.pal = readPalette(this.host);
@@ -687,6 +904,7 @@ export class Viewport3D {
     this.hoverHL.setColor(highlightColor(this.pal, 'hover'));
     this.overlay.ink = resolveInk(this.probe);
     for (const l of this.layers) l.palette?.(this.pal);
+    this.shade.tone(this.pal.dark);
     this.applyAll();
     this.invalidate();
   }
@@ -712,12 +930,117 @@ export class Viewport3D {
     this.hoverHL.setResolution(w, h);
     this.overlay.size(w, h, this.dpr);
     for (const l of this.layers) l.resolution?.(w, h);
+    if (this.photo) this.layPhoto();
     this.renderNow(true);
   }
 
   invalidate(): void {
+    this.stale = true;
+    this.touch();
+  }
+
+  invalidateBox(min: Vec3, max: Vec3, pose: THREE.Matrix4 | null = null): void {
+    if (this.stale) { this.touch(); return; }
+    const whole = !this.isActive || this.moving || this.shade.on || this.photo !== null || this.cubeOnly || this.renderer.getPixelRatio() !== this.dpr;
+    const at = whole ? null : this.screenBox(min, max, pose);
+    if (!at) { this.invalidate(); return; }
+    const p = this.part, r = p ? [Math.min(p[0], at[0]), Math.min(p[1], at[1]), Math.max(p[2], at[2]), Math.max(p[3], at[3])] : at;
+    const c = this.cube.visible ? this.cube.rect(this.w) : null;
+    if ((r[2] - r[0]) * (r[3] - r[1]) > this.w * this.h * 0.6 || (c && r[0] < c.x + c.size && r[2] > c.x && r[1] < c.y + c.size && r[3] > c.y)) { this.invalidate(); return; }
+    this.part = r;
+    this.touch();
+  }
+
+  private toScreen(): THREE.Matrix4 {
+    const cam = this.rig.camera;
+    return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  }
+
+  private screenBox(min: Vec3, max: Vec3, pose: THREE.Matrix4 | null = null, base = this.toScreen()): number[] | null {
+    const e = (pose ? base.clone().multiply(pose) : base).elements;
+    const out = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < 8; k++) {
+      const x = k & 1 ? max[0] : min[0], y = k & 2 ? max[1] : min[1], z = k & 4 ? max[2] : min[2];
+      const w = e[3] * x + e[7] * y + e[11] * z + e[15];
+      if (!(w > 1e-9)) return null;
+      const sx = (((e[0] * x + e[4] * y + e[8] * z + e[12]) / w + 1) / 2) * this.w, sy = ((1 - (e[1] * x + e[5] * y + e[9] * z + e[13]) / w) / 2) * this.h;
+      out[0] = Math.min(out[0], sx);
+      out[1] = Math.min(out[1], sy);
+      out[2] = Math.max(out[2], sx);
+      out[3] = Math.max(out[3], sy);
+    }
+    return [Math.max(0, Math.floor(out[0] - EDGE_ROOM)), Math.max(0, Math.floor(out[1] - EDGE_ROOM)), Math.min(this.w, Math.ceil(out[2] + EDGE_ROOM)), Math.min(this.h, Math.ceil(out[3] + EDGE_ROOM))];
+  }
+
+  private touch(): void {
     if (this.raf || !this.isActive) return;
-    this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderNow(); });
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      if (this.stale) this.renderNow(); else if (this.part) this.renderPart(this.part); else this.drawOverlay();
+    });
+  }
+
+  private renderPart(r: number[]): void {
+    this.part = null;
+    const t0 = performance.now();
+    if (r[2] <= r[0] || r[3] <= r[1]) { this.drawOverlay(); return; }
+    const base = this.toScreen();
+    const hit = (min: Vec3, max: Vec3, pose: THREE.Matrix4 | null = null): boolean => {
+      const b = this.screenBox(min, max, pose, base);
+      return !b || (b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]);
+    };
+    for (const l of this.layers) l.frame?.();
+    const joined = this.batch.group.visible;
+    const away: BodyView[] = [];
+    if (joined) {
+      for (const [v, lined] of this.batch.pick((b) => hit(b.min, b.max))) {
+        if (!lined) v.lines.visible = false;
+        this.near.add(v.group);
+      }
+      this.batch.group.visible = false;
+    }
+    if (this.group.visible) for (const v of this.views.values()) {
+      if (v.group.parent !== this.group || hit(v.min, v.max, v.group.matrix)) continue;
+      v.group.visible = false;
+      away.push(v);
+    }
+    for (const l of this.layers) l.only?.(hit);
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(r[0], this.h - r[3], r[2] - r[0], r[3] - r[1]);
+    this.renderer.render(this.scene, this.rig.camera);
+    this.renderer.setScissorTest(false);
+    for (const l of this.layers) l.only?.(null);
+    for (const v of away) v.group.visible = true;
+    if (joined) {
+      this.batch.group.visible = true;
+      for (const v of this.views.values()) if (v.group.parent === this.near) v.apply(this.kit, this.modeOf(v.data.id));
+      this.near.clear();
+    }
+    this.drawOverlay();
+    this.frames++;
+    this.lastCpuMs = performance.now() - t0;
+  }
+
+  private move(): void {
+    this.moving = true;
+    window.clearTimeout(this.restTimer);
+    this.restTimer = window.setTimeout(() => { this.moving = false; if (this.slow >= SLOW_AFTER) this.invalidate(); }, 180);
+    this.invalidate();
+  }
+
+  private setSharpness(ratio: number): void {
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+  }
+
+  private timeFrame(from: number): void {
+    if (this.timing || !this.batch.group.visible) return;
+    this.timing = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      this.timing = false;
+      const ms = performance.now() - from;
+      if (ms > 2 * SLOW_MS) this.slow = Math.min(2 * SLOW_AFTER, this.slow + 1);
+      else if (this.slow < SLOW_AFTER) this.slow = 0;
+    }));
   }
 
   snapshot(): HTMLCanvasElement {
@@ -725,9 +1048,19 @@ export class Viewport3D {
     return this.canvas;
   }
 
+  flush(): void {
+    this.move();
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    this.renderNow();
+  }
+
   renderNow(force = false): void {
     if (!this.isActive && !force) return;
+    this.stale = false;
+    this.part = null;
     const t0 = performance.now();
+    const hurry = this.moving && this.slow >= SLOW_AFTER;
+    this.setSharpness(hurry && this.slow >= 2 * SLOW_AFTER ? this.dpr * 0.5 : this.dpr);
     for (const l of this.layers) l.frame?.();
     const cam = this.rig.camera;
     cam.updateMatrixWorld();
@@ -737,7 +1070,10 @@ export class Viewport3D {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     this.key.position.copy(cam.position).addScaledVector(up, d * 0.5).addScaledVector(right, -d * 0.35);
     this.key.target.position.copy(this.rig.target);
+    this.shade.frame(this.renderer, this.scene, this.bounds());
     this.renderer.setViewport(0, 0, this.w, this.h);
+    this.batch.frame(cam, this.h, hurry);
+    if (this.moving) this.timeFrame(t0);
     if (this.cubeOnly) this.renderer.clear();
     else this.renderer.render(this.scene, cam);
     this.cube.render(this.renderer, this.rig.direction(), this.w, this.h);
@@ -786,6 +1122,8 @@ export class Viewport3D {
         cam.position.copy(this.rig.target).add(offset);
         cam.lookAt(this.rig.target);
         this.rig.update();
+        this.move();
+        if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
         this.renderNow(true);
         requestAnimationFrame(tick);
       };
@@ -798,6 +1136,8 @@ export class Viewport3D {
     for (const o of this.off) o();
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.pickRaf) cancelAnimationFrame(this.pickRaf);
+    window.clearTimeout(this.restTimer);
+    this.batch.clear();
     for (const v of this.views.values()) v.dispose();
     for (const v of this.previewViews) v.dispose();
     this.refGeo.dispose();

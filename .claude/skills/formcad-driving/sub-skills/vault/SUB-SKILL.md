@@ -5,7 +5,7 @@ description: Uses FormCAD's local vault from an agent, covering versions, branch
 
 # The vault
 
-The vault is a local, content-addressed store of document versions with branches, locks, tags and comments. It never leaves the computer. An agent may read it freely and may add versions and comments; it may not create a vault, change lifecycle states, lock, pin, revise or collect garbage, and it may not pass `vault`, `author` or `force` arguments: those belong to the person and the window.
+The vault is a local, content-addressed store of document versions with branches, locks, tags and comments. It stays on the computer unless the person connects it to a team server in the Team panel; sending, fetching and server locks are theirs. When both sides changed, the others' work arrives as a branch that `cmd_vaultmerge` takes. An agent may read it freely and may add versions and comments; it may not create a vault, change lifecycle states, lock, pin, revise or collect garbage, and it may not pass `vault`, `author` or `force` arguments: those belong to the person and the window.
 
 ## Read
 

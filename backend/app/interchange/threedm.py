@@ -1,14 +1,18 @@
 import os
 import tempfile
 
+import numpy as np
+
 from app.display import palette
 from app.doc import tables as T
 from app.doc.entities import Line, Point, Polyline3d
 from app.doc.kinds.nurbscurve import NurbsCurve
 from app.interchange.errors import InterchangeError, Report
+from app.interchange.threedmextra import Extra
 from app.meshes import store as mesh_store
-from app.meshes.core import MeshError
+from app.meshes.core import Mesh, MeshError
 from app.param.units import INSUNITS_MM, mm_per_unit
+from app.render import looks
 from app.solid import surfwork, work
 from app.solid.work import SolidError
 
@@ -17,6 +21,9 @@ INSUNITS_OF = {"Inches": 1, "Feet": 2, "Miles": 3, "Millimeters": 4, "Centimeter
 WRITE_UNIT_OF = {1: "in", 2: "ft", 3: "mi", 4: "mm", 5: "cm", 6: "m", 7: "km", 9: "mil", 10: "yd"}
 IMPERIAL = (1, 2, 3, 10)
 CURVE_KINDS = ("line", "circle", "arc", "ellipse", "lwpolyline", "polyline3d", "spline")
+
+
+MEASURED = 600
 
 
 def call(method: str, params: dict, timeout: float = work.LONG):
@@ -71,8 +78,11 @@ def read_drawing(path: str, report: Report, target=None):
             d.table_set("layers", T.new_layer(nm, color=layer_colour(row["color"]), on=bool(row["visible"]), locked=bool(row["locked"])))
         stem = os.path.splitext(os.path.basename(path))[0]
         counts = {}
+        extra = Extra(d, path, res, names, s, stem, counts, report, lambda item: place(d, item, names, s, stem, counts, report))
         for item in res["items"]:
-            place(d, item, names, s, stem, counts, report)
+            if not extra.member(item):
+                extra.note(item.get("uuid"), extra.put(item))
+        extra.run()
         for key, n in counts.items():
             report.count(key, n)
         rows = res["report"][:MAX_REPORT_ROWS]
@@ -83,9 +93,11 @@ def read_drawing(path: str, report: Report, target=None):
     report.note("3DM archive version %d, units %s, model tolerance %g mm." % (res["archive_version"], res["unit"]["name"], res["abs_tol"]))
     for n in res["notes"]:
         report.note(n)
-    c = res["counts"]
+    c = dict(res["counts"])
+    here = min(sum(extra.done.values()), c.get("skipped", 0))
+    c["converted"], c["skipped"] = c.get("converted", 0) + here, c.get("skipped", 0) - here
     report.note("%d object%s read, %d partly, %d skipped, %d failed." % (c.get("converted", 0), "" if c.get("converted", 0) == 1 else "s", c.get("partial", 0), c.get("skipped", 0), c.get("failed", 0)))
-    for r in res["report"]:
+    for r in extra.rows():
         if r["status"] == "skipped":
             report.drop("3DM " + r["type"] + " (" + r.get("detail", "not read") + ")")
         elif r["status"] == "failed":
@@ -97,7 +109,7 @@ def read_drawing(path: str, report: Report, target=None):
     return d
 
 
-def place(d, item: dict, names: dict, s: float, stem: str, counts: dict, report: Report) -> None:
+def place(d, item: dict, names: dict, s: float, stem: str, counts: dict, report: Report) -> int:
     kind = item["kind"]
     layer = names.get(item.get("layer"), "0")
     label = item.get("name") or ""
@@ -132,21 +144,29 @@ def place(d, item: dict, names: dict, s: float, stem: str, counts: dict, report:
         try:
             with open(item["path"], "rb") as fh:
                 m, pts_only = mesh_store.unpack(fh.read())
+            if item.get("matrix") is not None:
+                M = item["matrix"]
+                m = Mesh(m.v @ M[:3, :3].T + M[:3, 3], m.t if np.linalg.det(M[:3, :3]) > 0 else m.t[:, [0, 2, 1]])
             ent = mesh_store.new_body(d, m, label or "%s %s %d" % (stem, "points" if kind == "points" else "mesh", item["i"] + 1), {"op": "import", "format": "3dm"}, mm_per_unit(d), pts_only)
         except (MeshError, OSError) as err:
             report.warn("A %s could not be stored: %s" % (kind, err))
-            return
+            return 0
         if item.get("color"):
             ent.rgb = [c / 255.0 for c in item["color"]]
         counts["meshes" if kind == "mesh" else "point clouds"] = counts.get("meshes" if kind == "mesh" else "point clouds", 0) + 1
     if ent is None:
-        return
+        return 0
     ent.layer = layer if d.tables["layers"].has(layer) else "0"
     if item.get("color") and kind not in ("solid", "mesh", "points"):
         ent.color = hex_of(item["color"])
     if not item.get("visible", True):
         ent.visible = False
-    d.add_entity(ent, "model")
+    try:
+        d.add_entity(ent, "model")
+    except ValueError:
+        report.drop("3DM %s without size or with unusable numbers" % kind)
+        return 0
+    return ent.handle
 
 
 def unit_key(d, override: str = "") -> str:
@@ -225,10 +245,17 @@ def write(d, path: str, report: Report, version: int = 0, unit: str = "", entiti
         params = {"path": path, "version": int(version), "unit": key, "abs_tol": tolm["tol"], "angle_tol": tolm["angtol"], "layers": layer_rows(d, used), "items": items}
         wrote = call("threedm_write", params, work.LONG * 2)
         out = {"path": path, "archive_version": wrote["version_written"], "unit": wrote["unit"], "written": wrote["written"], "tolerance_mm": tolm["tol"], "tolerance_source": tolm["absolute_source"], "lossy": wrote["lossy"], "failed": wrote["failed"], "skipped": dict(skipped)}
+        ver = None
         if verify and expect:
             vdir = os.path.join(tmp, "verify")
             os.makedirs(vdir, exist_ok=True)
-            ver = call("threedm_verify", {"path": path, "work_dir": vdir, "expect": expect}, work.LONG * 2)
+            try:
+                if sum(x.get("faces", 0) for x in expect) > MEASURED:
+                    raise InterchangeError("It would take minutes with so many faces.", "large")
+                ver = call("threedm_verify", {"path": path, "work_dir": vdir, "expect": expect}, work.LONG)
+            except InterchangeError as err:
+                report.note("The file was not read back and measured. %s" % err)
+        if ver is not None:
             rows = []
             for r in ver["results"]:
                 ok = (not r.get("missing")) and r.get("max", 1e9) <= tolm["tol"] * (1 + 1e-9)
@@ -237,6 +264,7 @@ def write(d, path: str, report: Report, version: int = 0, unit: str = "", entiti
             out["verify_ok"] = all(r["ok"] for r in rows)
     for kind, n in skipped.items():
         report.drop(kind, n)
+    report.lost(looks.loss([e for e in pool if e.kind in ("solidbody", "meshbody")], "3DM as written here"))
     report.note("Written as 3DM archive version %d in %s; model tolerance %g mm (%s)." % (out["archive_version"], out["unit"], tolm["tol"], tolm["absolute_source"]))
     for item in out["lossy"]:
         report.warn(item["message"])

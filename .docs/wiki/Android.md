@@ -8,7 +8,7 @@ FormCAD for Android (since v0.67.0) is the same window and the same engine as th
 | --- | --- |
 | `android/settings.gradle.kts`, `android/build.gradle.kts` | one app module; AGP, Kotlin and the Chaquopy plugin |
 | `android/app/build.gradle.kts` | version from `src-tauri/tauri.conf.json` (or `-PformcadVersion`), `minSdk` 34, `targetSdk` 35, `arm64-v8a` only, signing, Chaquopy with Python 3.13 |
-| `android/app/src/main/AndroidManifest.xml` | one activity, VIEW and SEND filters for CAD files, a FileProvider, loopback-only cleartext |
+| `android/app/src/main/AndroidManifest.xml` | one activity, VIEW and SEND filters for CAD files (a second filter offers the other programs' files; those that need the kernel do not open on Android), a FileProvider, loopback-only cleartext |
 | `android/app/src/main/java/ai/nodemode/formcad/MainActivity.kt` | the WebView, opening files, and the bridge behind File, Save a Copy to the Device and Share |
 | `android/app/src/main/java/ai/nodemode/formcad/Engine.kt` | starts Python once per process and waits for the engine |
 | `android/app/src/main/java/ai/nodemode/formcad/EngineProvider.kt` | the family's shared engine provider, answering only apps signed with the same key |

@@ -3,7 +3,7 @@ import { registerDockPanel } from '../ui/dock';
 import { commands } from '../ui/commands';
 import { registerInterceptor } from '../ui/dialogs/intercept';
 import { docStore } from '../ui/doc-store';
-import { el, q, setClass, setDisabled, setTitle } from '../ui/dom';
+import { el, q, setClass, setDisabled, setText, setTitle } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { MODEL, serves } from '../ui/panel-gate';
@@ -20,6 +20,7 @@ import { messageOf, partStore } from './store';
 import { featureTreePanel } from './tree-panel';
 
 let editor: FeatureEditor | null = null;
+export const editingFeature = (): string | null => editor?.editing ?? null;
 let sketches: SketchEntry | null = null;
 let table: DesignTableDialog | null = null;
 let materials: MaterialDialog | null = null;
@@ -74,13 +75,13 @@ function registerCommands(): void {
 function buildToolbar(host: HTMLElement): void {
   const bar = el<HTMLElement>('<div class="pt-tools3d" role="toolbar" aria-label="Part tools"></div>');
   for (const [cmd, ic, label] of TOOLBAR) {
-    const b = el<HTMLButtonElement>(`<button class="v3-btn" type="button" data-cmd="${cmd}">${icon(ic, 16)}</button>`);
+    const b = el<HTMLButtonElement>(`<button class="v3-btn" type="button" data-cmd="${cmd}">${icon(ic, 16)}<span class="v3-name"></span></button>`);
     b.dataset.label = label;
     bar.appendChild(b);
   }
   host.appendChild(bar);
   const words = (): void => {
-    for (const b of Array.from(bar.querySelectorAll<HTMLButtonElement>('button'))) setTitle(b, t(b.dataset.label ?? ''));
+    for (const b of Array.from(bar.querySelectorAll<HTMLButtonElement>('.v3-btn'))) { setTitle(b, t(b.dataset.label ?? '')); setText(b.querySelector('.v3-name'), t(b.dataset.label ?? '')); }
   };
   const state = (): void => {
     for (const b of Array.from(bar.querySelectorAll<HTMLButtonElement>('button'))) {
@@ -105,7 +106,7 @@ function autoEnter(): void {
     seen.add(id);
     let wanted = (tree?.features.length ?? 0) > 0;
     if (!wanted) {
-      try { wanted = (await part.bodies(id)).some((b) => (b.summary.solids ?? 0) > 0); } catch { wanted = false; }
+      try { wanted = await part.inSpace(id); } catch { wanted = false; }
       if (docStore.activeId !== id) return;
     }
     const space = docStore.current()?.space ?? '';
@@ -118,7 +119,10 @@ function autoEnter(): void {
 
 registerInterceptor(['bodymass', 'massprops3d'], () => { if (!hasDoc()) return false; void mass?.showFor().catch(failed); return true; });
 registerInterceptor(['material'], () => { if (!hasDoc()) return false; void materials?.showFor().catch(failed); return true; });
-registerInterceptor(['designtable'], () => { if (!hasDoc()) return false; void table?.showFor().catch(failed); return true; });
+for (const [name, cmd] of [['revolve', 'pt-revolve'], ['sweep', 'pt-sweep'], ['loft', 'pt-loft'], ['hole', 'pt-hole'], ['shell', 'pt-shell'], ['draft', 'pt-draft'], ['rib', 'pt-rib'], ['sketchfinish', 'pt-finish-sketch']]) {
+  registerInterceptor([name], () => { const c = commands.get(cmd); if (!hasDoc() || !c || c.enabled?.() === false) return false; void c.run(); return true; });
+}
+registerInterceptor(['designtable'],() => { if (!hasDoc()) return false; void table?.showFor().catch(failed); return true; });
 
 onShellMounted((ctx) => {
   table = new DesignTableDialog();

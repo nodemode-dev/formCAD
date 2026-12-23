@@ -43,17 +43,94 @@ UPSTREAM = {
     ],
     "bim": [
         {
-            "name": "IfcOpenShell (ifcopenshell, ifctester, bcf-client, ifcdiff, ifcclash, ifccsv)",
+            "name": "IfcOpenShell (ifcopenshell)",
+            "version": "0.9.0.post1",
+            "licence": "LGPL-3.0-or-later, GPL-3.0-or-later for the plugins with CGAL compiled in",
+            "url": "https://github.com/IfcOpenShell/IfcOpenShell/archive/refs/tags/ifcopenshell-python-0.9.0post1.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "IfcOpenShell (ifctester, bcf-client, ifcdiff, ifcclash, ifccsv)",
             "version": "0.9.0",
-            "licence": "LGPL-3.0-or-later, GPL-3.0-or-later for bcf-client and the CGAL geometry kernel plugins",
-            "url": "https://github.com/IfcOpenShell/IfcOpenShell",
+            "licence": "LGPL-3.0-or-later, GPL-3.0 for bcf-client",
+            "url": "https://github.com/IfcOpenShell/IfcOpenShell/archive/refs/tags/ifcopenshell-python-0.9.0.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "IfcOpenShell (browser wheels)",
+            "version": "0.9.1+a963c38",
+            "licence": "LGPL-3.0-or-later",
+            "url": "https://github.com/IfcOpenShell/IfcOpenShell/archive/a963c382789a188734c5a334a2ee59f77586081f.tar.gz",
             "sha256": None,
         },
         {
             "name": "OpenCascade Technology (build inside the ifcopenshell wheel)",
-            "version": "7.8",
+            "version": "7.8.1",
             "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-            "url": "https://github.com/Open-Cascade-SAS/OCCT",
+            "url": "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_8_1.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "CGAL (Linux and macOS)",
+            "version": "5.6.3",
+            "licence": "GPL-3.0-or-later AND LGPL-3.0-or-later",
+            "url": "https://github.com/CGAL/cgal/archive/refs/tags/v5.6.3.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "GMP (Linux and macOS)",
+            "version": "6.3.0",
+            "licence": "LGPL-3.0-or-later OR GPL-2.0-or-later",
+            "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz",
+            "sha256": None,
+        },
+        {
+            "name": "MPFR (Linux and macOS)",
+            "version": "3.1.6",
+            "licence": "LGPL-3.0-or-later",
+            "url": "https://ftp.gnu.org/gnu/mpfr/mpfr-3.1.6.tar.xz",
+            "sha256": None,
+        },
+        {
+            "name": "GEOS",
+            "version": "3.14.1",
+            "licence": "LGPL-2.1-or-later",
+            "url": "https://github.com/libgeos/geos/archive/refs/tags/3.14.1.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "OpenCOLLADA (the wheel does not say which version)",
+            "version": "1.6.68",
+            "licence": "MIT",
+            "url": "https://github.com/KhronosGroup/OpenCOLLADA/archive/refs/tags/v1.6.68.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "libxml2",
+            "version": "2.13.8",
+            "licence": "MIT",
+            "url": "https://download.gnome.org/sources/libxml2/2.13/libxml2-2.13.8.tar.xz",
+            "sha256": None,
+        },
+        {
+            "name": "RocksDB (Linux and macOS)",
+            "version": "10.4.2",
+            "licence": "Apache-2.0 OR GPL-2.0-only",
+            "url": "https://github.com/facebook/rocksdb/archive/refs/tags/v10.4.2.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "Boost (Linux and macOS)",
+            "version": "1.86.0",
+            "licence": "BSL-1.0",
+            "url": "https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.gz",
+            "sha256": None,
+        },
+        {
+            "name": "Boost (Windows)",
+            "version": "1.92.0",
+            "licence": "BSL-1.0",
+            "url": "https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.gz",
             "sha256": None,
         },
     ],
@@ -80,9 +157,9 @@ GATES = {
         "note": "Netgen's wheel carries its GUI and MPI pieces; the mesher never uses them and the freeze script excludes the GUI modules",
     },
     "bim": {
-        "forbidden_names": ["libx264*", "libx265*", "libavcodec*"],
-        "needs_review": ["libgmp*", "libmpfr*", "libCGAL*", "libquadmath*", "libgfortran*", "libgomp*"],
-        "note": "the whole archive is GPL-3.0-or-later (bcf-client and the CGAL geometry kernel plugins); it is a separate program the app downloads on request and never links; GMP and MPFR are LGPL-3.0 and need their texts and source locations in THIRD-PARTY-NOTICES.txt",
+        "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "ifcopenshell_geometry_kernel_cgal*.dll", "ifcopenshell_geometry_svgfill*.dll"],
+        "needs_review": [],
+        "note": "the whole archive is GPL-3.0-or-later (bcf-client, and on Linux and macOS the plugins with CGAL compiled in); it is a separate program the app downloads on request and never links; SHARED-LIBRARIES.txt in each archive names the work, licence and source of every library file; the Windows archive leaves the CGAL plugins out, because they hold MPIR and MPFR in versions the wheel does not name",
     },
     "dwg": {
         "forbidden_names": ["libx264*", "libavcodec*"],
@@ -168,6 +245,9 @@ def main():
 
     path = Path(args.record)
     record = fcbin.load(path) if path.is_file() else {}
+    if record.get("release") != args.release:
+        record.pop("targets", None)
+        record.pop("web", None)
     record.update(
         {
             "schema": 2,

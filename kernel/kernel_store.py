@@ -19,10 +19,11 @@ LOCK = threading.RLock()
 
 
 class Entry:
-    __slots__ = ("shape", "maps", "meshed")
+    __slots__ = ("shape", "maps", "meshed", "volume")
 
     def __init__(self, shape):
         self.shape = shape
+        self.volume = None
         self.maps = None
         self.meshed = None
 
@@ -70,6 +71,19 @@ def maps_of(ident) -> dict:
     if e.maps is None:
         e.maps = build_maps(e.shape)
     return e.maps
+
+
+def items(shapes) -> list:
+    if isinstance(shapes, list):
+        return shapes
+    count = shapes.Extent()
+    if count == 0:
+        return []
+    if count == 1:
+        return [shapes.First()]
+    if count == 2:
+        return [shapes.First(), shapes.Last()]
+    return list(shapes)
 
 
 def count_of(shape, kind) -> int:

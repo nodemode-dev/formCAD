@@ -9,7 +9,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
-from app.bim import federation, store
+from app.bim import federation, links, store
 from app.building import model as bmodel
 from app.building import service as bservice
 from app.bim.federation import FederationError
@@ -17,6 +17,7 @@ from app.bim.store import BimStoreError
 from app.core import guard
 from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
+from app.doc.fastcopy import no_collect
 from app.doc.service import DocumentFault, service
 from app.services import bim
 
@@ -109,20 +110,13 @@ def _edit(doc_id: str, label: str, fn, undoable: bool = True):
     with doc.lock:
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
-        from app.team import client as team
-
-        live = label.startswith("BCF") and label not in ("BCFSAVE", "BCFSERVER")
         try:
-            before = team.review_snapshot(doc.drawing) if live else None
             with doc.transaction(label, undoable):
                 h = store.ensure(doc.drawing)
                 result = fn(h, doc)
                 store.save(doc.drawing, h)
-                team.review_after(doc.drawing, before, label)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        except team.TeamError as err:
-            raise HTTPException(err.status, "The change was not made because the team server refused it: %s" % err)
         return {"rev": doc.rev, "result": result}
 
 
@@ -145,8 +139,13 @@ def _guard(*paths: str) -> None:
                 raise HTTPException(403, why)
 
 
-def _author() -> str:
+def _author(doc_id: str) -> str:
+    from app.team import live
+
+    s = live.sessions.get(doc_id)
     caller = guard.CALLER.get()
+    if s is not None and s.user:
+        return "%s (agent)" % s.user if caller else s.user
     return "FormCAD agent" if caller else (os.environ.get("USER") or os.environ.get("USERNAME") or "FormCAD user")
 
 
@@ -173,6 +172,11 @@ def _summary(h: dict, doc) -> dict:
     yrec = rsystems.native_summary(doc)
     if yrec:
         models.append(yrec)
+    from app.routers import electrical as relectrical
+
+    erec = relectrical.native_summary(doc)
+    if erec:
+        models.append(erec)
     from app.routers import structure as rstruct
 
     if rstruct.has_results(doc):
@@ -233,7 +237,12 @@ def open_as_project(path: str) -> dict:
     except FederationError as err:
         raise HTTPException(400, str(err))
     doc = service.new(os.path.splitext(os.path.basename(full))[0][:60], "bim")
-    add_model(doc.id, PathBody(path=full))
+    try:
+        add_model(doc.id, PathBody(path=full))
+    except HTTPException:
+        service.close(doc, True)
+        raise
+    _edit(doc.id, "BIMAREA", lambda h, d: store.set_area(h, "coordinate"), undoable=False)
     return doc.summary()
 
 
@@ -307,15 +316,29 @@ def mesh(doc_id: str, mid: str, mode: str = "material", storey: str = "", kinds:
             from app.routers import systems as rsystems
 
             return federation.encode(rsystems.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
+        if mid == "E":
+            from app.routers import electrical as relectrical
+
+            return federation.encode(relectrical.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         if mid == "A":
             from app.routers import structure as rstruct
 
             return federation.encode(rstruct.arrays(doc), h["origin"] or [0.0, 0.0, 0.0])
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
-        arrays = federation.load_npz(cur["mesh"])
+        arrays, _mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
         origin = h["origin"] or federation.ensure_origin(dict(h), arrays)
         return federation.encode(arrays, origin)
+
+    return Response(content=_read(doc_id, run), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/docs/{doc_id}/bim/building/changes")
+def changes(doc_id: str, have: str = "", mode: str = "material", storey: str = "", kinds: str = "", upto: int = 0, explode: float = 0.0) -> Response:
+    def run(h, doc):
+        with no_collect():
+            return bservice.changes(doc.id, (doc.rev, id(doc.drawing)), lambda: bmodel.header(doc.drawing), mode if mode in ("material", "renovation") else "material", storey, [k for k in kinds.split(",") if k] if kinds else None, max(0, int(upto)),
+                                    h["origin"] or [0.0, 0.0, 0.0], min(max(explode, 0.0), 1e5), have)
 
     return Response(content=_read(doc_id, run), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
@@ -334,7 +357,7 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
             from app.routers import site as rsite
 
             arrays = rsite.arrays(doc)
-            return {"model": mid, "key": "site-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+            return {"model": mid, "key": "site-%s" % arrays["stamp"], "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         if mid == "C":
             from app.routers import concept as rconcept
 
@@ -345,6 +368,11 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
 
             arrays = rsystems.arrays(doc)
             return {"model": mid, "key": "systems-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        if mid == "E":
+            from app.routers import electrical as relectrical
+
+            arrays = relectrical.arrays(doc)
+            return {"model": mid, "key": "electrical-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         if mid == "A":
             from app.routers import structure as rstruct
 
@@ -352,8 +380,8 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
             return {"model": mid, "key": "analysis-%d" % doc.rev, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
         rec = store.model(h, mid)
         cur = federation.geometry(doc.id, rec)
-        arrays = federation.load_npz(cur["mesh"])
-        return {"model": mid, "key": cur["mesh_key"], "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
+        arrays, mark = links.moved_arrays(h, doc.id, rec, federation.load_npz(cur["mesh"]))
+        return {"model": mid, "key": cur["mesh_key"] + mark, "elements": federation.elements(arrays), "bbox": federation.bbox(arrays, h["origin"] or [0.0, 0.0, 0.0])}
 
     return _read(doc_id, run)
 
@@ -364,7 +392,7 @@ def tree(doc_id: str, mid: str) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "summary": {"counts": bservice.summary(hb)["counts"]}, **bservice.tree(hb)}
-        if mid in ("S", "C", "Y", "A"):
+        if mid in ("S", "C", "Y", "A", "E"):
             return {"model": mid, "summary": {"counts": {}}, "tree": [], "unplaced": [], "unplaced_count": 0}
         rec = store.model(h, mid)
         cur = federation.live(doc.id, rec)
@@ -383,6 +411,11 @@ def props(doc_id: str, mid: str, body: IdsBody) -> dict:
         if mid == bservice.MODEL_ID:
             hb = bmodel.header(doc.drawing)
             return {"model": mid, "elements": [bservice.props(hb, str(i)) for i in body.ids]}
+        if mid in ("Y", "E"):
+            from app.routers import electrical as relectrical
+            from app.routers import systems as rsystems
+
+            return {"model": mid, "elements": [(rsystems if mid == "Y" else relectrical).props(doc, str(i)) for i in body.ids]}
         cur = federation.live(doc.id, store.model(h, mid))
         return {"model": mid, "elements": bim.call("props", {"model": cur["handle"], "ids": body.ids})["elements"]}
 
@@ -550,7 +583,7 @@ def ids_check(doc_id: str, body: CheckBody) -> dict:
             rec = store.model(h, mid)
             cur = federation.live(doc.id, rec)
             out = (bcf_out[:-4] + "-" + mid + bcf_out[-4:]) if bcf_out and len(mids) > 1 else bcf_out
-            rep = bim.call("ids_check", {"model": cur["handle"], "ids_path": ids_path, "bcf_out": out, "author": _author()}, timeout=900.0)
+            rep = bim.call("ids_check", {"model": cur["handle"], "ids_path": ids_path, "bcf_out": out, "author": _author(doc_id)}, timeout=900.0)
             reports.append({**rep, "model": mid, "name": rec["name"]})
         stamp = {"path": ids_path, "when": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "passed": all(r["passed"] for r in reports), "models": [{"model": r["model"], "passed": r["passed"], "failed_elements": r["failed_elements"]} for r in reports]}
         h["ids"] = [stamp] + [s for s in h["ids"] if s["path"] != ids_path][:9]
@@ -624,7 +657,7 @@ def bcf_add(doc_id: str, body: TopicBody) -> dict:
         b = _bcf(h)
         if len(b["topics"]) >= MAX_TOPICS:
             raise BimStoreError("A project holds at most %d topics." % MAX_TOPICS)
-        who = _author()
+        who = _author(doc_id)
         topic = {"guid": str(uuid.uuid4()), "title": title, "description": body.description[:4000], "status": body.status, "type": body.type, "author": who, "created": _now(),
                  "assigned": body.assigned[:120], "priority": body.priority[:40], "labels": [x[:60] for x in body.labels[:40] if x.strip()], "due": body.due[:40], "stage": body.stage[:60],
                  "links": [x[:500] for x in body.links[:20] if x.strip()], "related": [], "docs": [], "model": body.model, "comments": [], "viewpoints": []}
@@ -664,11 +697,11 @@ def bcf_edit(doc_id: str, guid: str, body: TopicEdit) -> dict:
             mine = {t["guid"] for t in b["topics"]}
             topic["related"] = [g for g in body.related[:50] if g in mine and g != guid]
         if body.comment.strip():
-            c = {"guid": str(uuid.uuid4()), "author": _author(), "date": _now(), "text": body.comment.strip()[:4000], "viewpoint": ""}
+            c = {"guid": str(uuid.uuid4()), "author": _author(doc_id),"date": _now(), "text": body.comment.strip()[:4000], "viewpoint": ""}
             if body.reply_to:
                 c["reply_to"] = body.reply_to[:40]
             topic.setdefault("comments", []).append(c)
-        topic["modified"], topic["modified_author"] = _now(), _author()
+        topic["modified"], topic["modified_author"] = _now(), _author(doc_id)
         return topic
 
     return _edit(doc_id, "BCFEDIT", run)
@@ -759,8 +792,8 @@ def bcf_viewpoint(doc_id: str, guid: str, body: ViewpointBody) -> dict:
         vp = _new_viewpoint(b, topic.get("folder") or guid, body)
         topic.setdefault("viewpoints", []).append(vp)
         if body.comment.strip():
-            topic.setdefault("comments", []).append({"guid": str(uuid.uuid4()), "author": _author(), "date": _now(), "text": body.comment.strip()[:4000], "viewpoint": vp["guid"]})
-        topic["modified"], topic["modified_author"] = _now(), _author()
+            topic.setdefault("comments", []).append({"guid": str(uuid.uuid4()), "author": _author(doc_id),"date": _now(), "text": body.comment.strip()[:4000], "viewpoint": vp["guid"]})
+        topic["modified"], topic["modified_author"] = _now(), _author(doc_id)
         return vp
 
     return _edit(doc_id, "BCFVIEW", run)

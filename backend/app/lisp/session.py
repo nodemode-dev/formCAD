@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 from app.cmd.context import Context
-from app.doc.undo import Step
+from app.doc.undo import Before, Step
 from app.lisp import bridge, support
 from app.lisp.interp import Lisp, Limits, initial_symbols
 from app.lisp.printer import prin1
@@ -400,10 +400,9 @@ def merge_steps(doc, base: int, first, label: str) -> None:
     if base and (len(steps) < base or steps[base - 1] is not first):
         return
     chunk = steps[base:]
-    before: dict = {}
+    before = Before()
     for st in chunk:
-        for k, v in st.before.items():
-            before.setdefault(k, v)
+        before.absorb(st.before)
     merged = Step(label, before, chunk[0].state_before, chunk[-1].state_after)
     del steps[base:]
     steps.append(merged)

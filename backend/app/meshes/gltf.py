@@ -3,10 +3,12 @@ import json
 import math
 import os
 import struct
+from urllib.parse import unquote
 
 import numpy as np
 
 from app.core import guard
+from app.meshes import dress
 from app.meshes.core import Mesh, MeshError
 
 MAX_JSON = 64 * 1024 * 1024
@@ -49,33 +51,88 @@ def pad(blob: bytes, fill: bytes) -> bytes:
     return blob + fill * ((4 - len(blob) % 4) % 4)
 
 
+def pbr_of(row: dict) -> tuple:
+    """A library material as a glTF material, and the extensions it takes."""
+    pbr = {"baseColorFactor": [srgb_to_linear(c) for c in dress.rgb_of(row)] + [float(row["opacity"])], "metallicFactor": float(row["metallic"]), "roughnessFactor": float(row["roughness"])}
+    out = {"name": row["name"], "pbrMetallicRoughness": pbr, "doubleSided": False}
+    if row["opacity"] < 1.0:
+        out["alphaMode"] = "BLEND"
+    ext = {}
+    if row["transmission"] > 0.0:
+        ext["KHR_materials_transmission"] = {"transmissionFactor": float(row["transmission"])}
+        ext["KHR_materials_ior"] = {"ior": float(row["ior"])}
+    if row["clearcoat"] > 0.0:
+        ext["KHR_materials_clearcoat"] = {"clearcoatFactor": float(row["clearcoat"]), "clearcoatRoughnessFactor": float(row["clearcoat_roughness"])}
+    if row["emissive_intensity"] > 0.0:
+        out["emissiveFactor"] = [srgb_to_linear(c) for c in dress.rgb_of({"base_color": row["emissive"]})]
+        ext["KHR_materials_emissive_strength"] = {"emissiveStrength": float(row["emissive_intensity"])}
+    if ext:
+        out["extensions"] = ext
+    return out, set(ext)
+
+
 def write_glb(parts: list, title: str = "FormCAD") -> bytes:
     bin_chunks = []
     views, accessors, meshes, nodes, materials = [], [], [], [], []
+    images, textures = [], []
+    used: set = set()
     offset = 0
-    mat_index = {}
+    mat_index: dict = {}
+    tex_index: dict = {}
+
+    def view(raw: bytes, target: int = 0) -> int:
+        nonlocal offset
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(raw), **({"target": target} if target else {})})
+        bin_chunks.append(pad(raw, b"\x00"))
+        offset += len(bin_chunks[-1])
+        return len(views) - 1
+
+    def points(pos) -> int:
+        lo, hi = pos.min(axis=0), pos.max(axis=0)
+        accessors.append({"bufferView": view(pos.tobytes(), 34962), "componentType": 5126, "count": int(len(pos)), "type": "VEC3", "min": [float(x) for x in lo], "max": [float(x) for x in hi]})
+        return len(accessors) - 1
+
+    def picture(g) -> int:
+        if g["pic"] not in tex_index:
+            kind = g["pic"].rpartition(".")[2]
+            images.append({"bufferView": view(g["picture"]), "mimeType": {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}[kind]})
+            tex = {"sampler": 0, "source": len(images) - 1}
+            if kind == "webp":
+                tex = {"sampler": 0, "extensions": {"EXT_texture_webp": {"source": len(images) - 1}}}
+                used.add("EXT_texture_webp")
+            textures.append(tex)
+            tex_index[g["pic"]] = len(textures) - 1
+        return tex_index[g["pic"]]
+
+    def material(p, g) -> int:
+        row = g["material"]
+        key = (json.dumps(row, sort_keys=True), g["pic"]) if row else (tuple(p.get("rgb") or ()), p.get("material") or "")
+        if key not in mat_index:
+            made, ext = pbr_of(row) if row else (pbr_for(p.get("rgb"), p.get("material")), set())
+            used.update(ext)
+            if g["pic"]:
+                made["pbrMetallicRoughness"]["baseColorTexture"] = {"index": picture(g)}
+            mat_index[key] = len(materials)
+            materials.append(made)
+        return mat_index[key]
+
     for p in parts:
         m = p["mesh"]
         if not len(m.t):
             continue
-        key = (tuple(p.get("rgb") or ()), p.get("material") or "")
-        if key not in mat_index:
-            mat_index[key] = len(materials)
-            materials.append(pbr_for(p.get("rgb"), p.get("material")))
-        pos = (m.v * 0.001).astype("<f4")
-        idx = m.t.astype("<u4")
-        pos_bytes = pad(pos.tobytes(), b"\x00")
-        idx_bytes = pad(idx.tobytes(), b"\x00")
-        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(pos.tobytes()), "target": 34962})
-        bin_chunks.append(pos_bytes)
-        offset += len(pos_bytes)
-        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(idx.tobytes()), "target": 34963})
-        bin_chunks.append(idx_bytes)
-        offset += len(idx_bytes)
-        lo, hi = pos.min(axis=0), pos.max(axis=0)
-        accessors.append({"bufferView": len(views) - 2, "componentType": 5126, "count": int(len(pos)), "type": "VEC3", "min": [float(x) for x in lo], "max": [float(x) for x in hi]})
-        accessors.append({"bufferView": len(views) - 1, "componentType": 5125, "count": int(idx.size), "type": "SCALAR"})
-        meshes.append({"name": str(p.get("name") or "Body")[:120], "primitives": [{"attributes": {"POSITION": len(accessors) - 2}, "indices": len(accessors) - 1, "material": mat_index[key], "mode": 4}]})
+        whole = points((m.v * 0.001).astype("<f4"))
+        prims = []
+        for g in dress.part_groups(p):
+            if g["pic"]:
+                at = points((m.v[m.t[g["tris"]]].reshape(-1, 3) * 0.001).astype("<f4"))
+                uv = np.stack([g["uv"][..., 0], 1.0 - g["uv"][..., 1]], axis=-1).reshape(-1, 2).astype("<f4")
+                accessors.append({"bufferView": view(uv.tobytes(), 34962), "componentType": 5126, "count": int(len(uv)), "type": "VEC2"})
+                prims.append({"attributes": {"POSITION": at, "TEXCOORD_0": len(accessors) - 1}, "material": material(p, g), "mode": 4})
+                continue
+            idx = m.t[g["tris"]].astype("<u4")
+            accessors.append({"bufferView": view(idx.tobytes(), 34963), "componentType": 5125, "count": int(idx.size), "type": "SCALAR"})
+            prims.append({"attributes": {"POSITION": whole}, "indices": len(accessors) - 1, "material": material(p, g), "mode": 4})
+        meshes.append({"name": str(p.get("name") or "Body")[:120], "primitives": prims})
         nodes.append({"name": str(p.get("name") or "Body")[:120], "mesh": len(meshes) - 1})
     if not meshes:
         raise MeshError("There are no triangles to write.")
@@ -91,6 +148,12 @@ def write_glb(parts: list, title: str = "FormCAD") -> bytes:
         "bufferViews": views,
         "buffers": [{"byteLength": offset}],
     }
+    if textures:
+        doc.update(images=images, textures=textures, samplers=[{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}])
+    if used:
+        doc["extensionsUsed"] = sorted(used)
+    if "EXT_texture_webp" in used:
+        doc["extensionsRequired"] = ["EXT_texture_webp"]
     js = pad(json.dumps(doc, separators=(",", ":")).encode("utf-8"), b" ")
     bn = b"".join(bin_chunks)
     total = 12 + 8 + len(js) + 8 + len(bn)
@@ -206,6 +269,104 @@ def node_matrix(node):
     return m
 
 
+def unit_number(v, default: float, hi: float = 1.0) -> float:
+    try:
+        return max(0.0, min(hi, float(v)))
+    except (TypeError, ValueError):
+        return default
+
+
+def surface_of(doc, buffers, mat: dict, index: int, base_dir, warns: list) -> dict:
+    """What a glTF material says that formCAD keeps: a material row, its colour, and the picture with the way it is laid."""
+    pbr = mat.get("pbrMetallicRoughness") or {}
+    ext = mat.get("extensions") or {}
+    f = pbr.get("baseColorFactor")
+    rgb = [round(linear_to_srgb(c), 4) for c in f[:3]] if f else None
+    row = {"name": dress.looks.clean_name(mat.get("name")).lstrip("@ ").strip() or "Material %d" % (index + 1), "base_color": dress.hex_of(rgb or [1.0, 1.0, 1.0]),
+           "metallic": unit_number(pbr.get("metallicFactor"), 1.0), "roughness": unit_number(pbr.get("roughnessFactor"), 1.0)}
+    if mat.get("alphaMode") == "BLEND" and f and len(f) > 3:
+        row["opacity"] = unit_number(f[3], 1.0)
+    glass = ext.get("KHR_materials_transmission") or {}
+    if glass:
+        row["transmission"] = unit_number(glass.get("transmissionFactor"), 0.0)
+        row["ior"] = max(1.0, unit_number((ext.get("KHR_materials_ior") or {}).get("ior"), 1.5, 2.5))
+    coat = ext.get("KHR_materials_clearcoat") or {}
+    if coat:
+        row["clearcoat"], row["clearcoat_roughness"] = unit_number(coat.get("clearcoatFactor"), 0.0), unit_number(coat.get("clearcoatRoughnessFactor"), 0.0)
+    glow = mat.get("emissiveFactor")
+    if glow and max(glow) > 0:
+        row["emissive"] = dress.hex_of([linear_to_srgb(c) for c in glow[:3]])
+        row["emissive_intensity"] = unit_number((ext.get("KHR_materials_emissive_strength") or {}).get("emissiveStrength"), 1.0, 100.0)
+    out = {"rgb": rgb, "row": row, "picture": None, "own": len(set(row) - {"name", "base_color", "metallic", "roughness"}) > 0 or "metallicFactor" in pbr and row["metallic"] > 0.0}
+    tex = pbr.get("baseColorTexture")
+    if isinstance(tex, dict):
+        try:
+            t = doc["textures"][tex["index"]]
+            source = t.get("source", ((t.get("extensions") or {}).get("EXT_texture_webp") or {}).get("source"))
+            image = doc["images"][source]
+            data = image_bytes(doc, buffers, image, base_dir)
+            dress.looks.sniff(data)
+            if len(data) > dress.looks.MAX_PICTURE:
+                raise ValueError("it is larger than %d MB" % (dress.looks.MAX_PICTURE >> 20))
+            move = (tex.get("extensions") or {}).get("KHR_texture_transform") or {}
+            out.update(picture=data, own=True, set=int(move.get("texCoord", tex.get("texCoord", 0))), move=move, title=image.get("name") or os.path.basename(str(image.get("uri") or "")[:200] if not str(image.get("uri") or "").startswith("data:") else "") or row["name"])
+        except (KeyError, IndexError, TypeError, ValueError, OSError) as err:
+            warns.append("The picture of the material \"%s\" could not be read (%s)." % (row["name"], err))
+    return out
+
+
+def image_bytes(doc, buffers, image: dict, base_dir) -> bytes:
+    uri = image.get("uri")
+    if uri is None:
+        view = doc["bufferViews"][image["bufferView"]]
+        buf = buffers[view["buffer"]]
+        a, n = int(view.get("byteOffset", 0)), int(view["byteLength"])
+        if a < 0 or n < 0 or a + n > len(buf):
+            raise ValueError("it reaches past the end of its buffer")
+        return bytes(buf[a:a + n])
+    if uri.startswith("data:"):
+        return base64.b64decode(uri.split(",", 1)[1], validate=False)
+    data = dress.beside(base_dir, unquote(uri)) if base_dir else None
+    if data is None:
+        raise ValueError("%s is not beside the file" % os.path.basename(uri))
+    return data
+
+
+def places(raw, move: dict) -> np.ndarray:
+    uv = raw.astype(np.float64)[:, :2]
+    if raw.dtype.kind == "u":
+        uv = uv / np.iinfo(raw.dtype).max
+    if move:
+        a, (sx, sy), (ox, oy) = float(move.get("rotation", 0.0)), move.get("scale", (1.0, 1.0)), move.get("offset", (0.0, 0.0))
+        u, v = uv[:, 0] * sx, uv[:, 1] * sy
+        uv = np.stack([math.cos(a) * u + math.sin(a) * v + ox, -math.sin(a) * u + math.cos(a) * v + oy], axis=1)
+    return np.stack([uv[:, 0], 1.0 - uv[:, 1]], axis=1)
+
+
+def look_rows(rows: list) -> list:
+    return [{"material": s["row"], "first": a, "count": n, "picture": s.get("picture") if uv is not None else None, "uv": uv, "name": s.get("title")} for a, n, s, uv in rows if s.get("row")]
+
+
+def joined(name: str, here: list) -> dict:
+    """The primitives of one glTF mesh as one body, each a run of triangles with its own look."""
+    at = 0
+    vs, ts, us = [], [], []
+    for v, t, _s, _uv in here:
+        vs.append(v)
+        ts.append(t + at)
+        at += len(v)
+    pos, tri = np.vstack(vs), np.vstack(ts)
+    size = float(np.linalg.norm(np.ptp(pos, axis=0)))
+    m, keep = dress.weld_kept(pos, tri, max(1e-7, size * 2e-6))
+    a = b = 0
+    for _v, t, s, uv in here:
+        mine = keep[a:a + len(t)]
+        us.append((b, int(mine.sum()), s, uv[mine] if uv is not None else None))
+        a += len(t)
+        b += int(mine.sum())
+    return {"name": name, "mesh": m, "rgb": here[0][2]["rgb"], "looks": look_rows([r for r in us if r[1]])}
+
+
 def read_gltf(data: bytes, base_dir=None) -> tuple:
     lim = limits()
     if len(data) > lim["file"]:
@@ -221,7 +382,7 @@ def read_gltf(data: bytes, base_dir=None) -> tuple:
     except RecursionError:
         raise MeshError("The glTF JSON nests too deeply.")
     except (ValueError, UnicodeDecodeError) as err:
-        raise MeshError("The glTF JSON cannot be read (%s)." % err)
+        raise MeshError("The glTF file is damaged: its description cannot be read.") from err
     if not isinstance(doc, dict) or str((doc.get("asset") or {}).get("version", "")) != "2.0":
         raise MeshError("The file is not glTF 2.0.")
     if any(e in doc.get("extensionsRequired", []) for e in ("KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_mesh_quantization")):
@@ -238,6 +399,14 @@ def read_gltf(data: bytes, base_dir=None) -> tuple:
     total = [0, 0]
     visited = set()
     yup = np.array([[1.0, 0, 0, 0], [0, 0, -1.0, 0], [0, 1.0, 0, 0], [0, 0, 0, 1.0]])
+    seen: dict = {}
+
+    def surface(index) -> dict:
+        if not isinstance(index, int) or not 0 <= index < len(mats):
+            return {"rgb": None}
+        if index not in seen:
+            seen[index] = surface_of(doc, buffers, mats[index], index, base_dir, warns)
+        return seen[index]
 
     def visit(index, parent, depth):
         if depth > MAX_DEPTH:
@@ -251,6 +420,7 @@ def read_gltf(data: bytes, base_dir=None) -> tuple:
         mat = parent @ node_matrix(node)
         if "mesh" in node:
             mesh = doc["meshes"][node["mesh"]]
+            here = []
             for prim in mesh.get("primitives", []):
                 mode = prim.get("mode", 4)
                 if mode not in (4, 5, 6):
@@ -282,12 +452,18 @@ def read_gltf(data: bytes, base_dir=None) -> tuple:
                     raise MeshError("A glTF index refers to a vertex that does not exist.")
                 world = (np.c_[pos, np.ones(len(pos))] @ mat.T)[:, :3]
                 z_up = (np.c_[world, np.ones(len(world))] @ yup.T)[:, :3] * 1000.0
-                rgb = None
-                if "material" in prim and prim["material"] < len(mats):
-                    f = (mats[prim["material"]].get("pbrMetallicRoughness") or {}).get("baseColorFactor")
-                    if f:
-                        rgb = [round(linear_to_srgb(c), 4) for c in f[:3]]
-                parts.append({"name": node.get("name") or mesh.get("name") or "Body", "mesh": Mesh(z_up, idx), "rgb": rgb})
+                s = surface(prim.get("material")) if len(idx) else {"rgb": None}
+                uv = None
+                if s.get("picture") is not None and "TEXCOORD_%d" % s["set"] in prim["attributes"]:
+                    uv = places(accessor_array(doc, buffers, prim["attributes"]["TEXCOORD_%d" % s["set"]]), s["move"])
+                    uv = uv[idx] if len(uv) == len(pos) else None
+                here.append((z_up, idx, s, uv))
+            name = node.get("name") or mesh.get("name") or "Body"
+            plain = len({json.dumps(s["row"], sort_keys=True) if s.get("row") else "" for _v, _t, s, _u in here}) < 2 and not any(s.get("picture") for _v, _t, s, _u in here)
+            if len(here) > 1 and not plain:
+                parts.append(joined(name, here))
+            else:
+                parts.extend({"name": name, "mesh": Mesh(v, t), "rgb": s["rgb"], "looks": look_rows([(0, len(t), s, u)]) if s.get("own") else []} for v, t, s, u in here)
         for child in node.get("children", []):
             visit(child, mat, depth + 1)
 

@@ -1,0 +1,39 @@
+.site-tabs { position: sticky; top: 0; z-index: var(--z-local-2); flex-wrap: wrap; padding: var(--space-1) 0; background: var(--surface-1); }
+.site-tabs > .bim-tab { padding: 0 var(--space-1); font-size: var(--fs-11); }
+.site-panel .is-gone { display: none; }
+.site-panel .bim-note { height: auto; min-height: 1.4em; white-space: normal; }
+.site-sec { padding-top: var(--space-1); border-top: 1px solid var(--line-1); }
+.site-sec > .u8-sec-title { display: flex; align-items: center; min-height: var(--ctl-sm); margin: 0; color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
+.site-sec > .u8-sec-title::before { content: ""; width: 5px; height: 5px; margin: 0 var(--space-2) 0 2px; border-right: 1.5px solid var(--text-secondary); border-bottom: 1.5px solid var(--text-secondary); transform: rotate(45deg); }
+.site-sec.is-folded > .u8-sec-title::before { transform: rotate(-45deg); }
+.site-sec > .u8-sec-title:hover { color: var(--accent-color); }
+.site-sec.is-folded > .u8-sec-body { display: none; }
+.site-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); align-items: end; }
+.site-pair > .cv-field { grid-template-columns: minmax(0, 1fr); row-gap: 2px; height: auto; }
+.site-pair > .cv-field.cv-check { grid-template-columns: minmax(0, 1fr) auto; }
+.site-place { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1); align-items: center; }
+.site-shape { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2); align-items: center; min-height: var(--ctl-md); color: var(--text-muted); font-size: var(--fs-12); }
+.site-shape output { color: var(--text-secondary); font-size: var(--fs-11); }
+.site-list-box { position: relative; }
+.bim-list.site-list { height: 112px; }
+.bim-row.site-row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto; }
+.site-row > .bim-acts { grid-column: 3; grid-row: 1; }
+.site-panel .xw-line { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+.site-panel .xw-report { display: block; height: calc(var(--xw-rows, 6) * 18px + 2 * var(--space-1) + 2px); overflow-y: auto; }
+.site-none { position: absolute; inset: 0; display: grid; place-content: center; padding: var(--space-3); color: var(--text-secondary); font-size: var(--fs-12); text-align: center; pointer-events: none; }
+.site-grid { height: 134px; overflow: auto; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
+.site-grid .bim-table td { padding: 0 2px; }
+.site-cell { width: 64px; }
+select.site-cell { width: 92px; }
+.site-chart { margin: 0; border: 1px solid var(--line-1); border-radius: var(--radius-sm); background: var(--surface-field); }
+.site-chart svg { display: block; width: 100%; height: var(--site-chart-h, 150px); touch-action: none; }
+.site-chart figcaption { height: 1.6em; padding: 0 var(--space-2); color: var(--text-secondary); font-size: var(--fs-11); line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-grid { stroke: var(--line-1); stroke-width: 0.6; }
+.sc-tick { fill: var(--text-secondary); font-size: 8px; }
+.sc-ground { fill: none; stroke: var(--site-low); stroke-width: 1.4; }
+.sc-design { fill: none; stroke: var(--site-align); stroke-width: 1.4; }
+.sc-tangent { fill: none; stroke: var(--text-muted); stroke-width: 0.7; stroke-dasharray: 3 3; }
+.sc-dot { fill: var(--surface-1); stroke: var(--site-align); stroke-width: 1.4; cursor: move; }
+.sc-dot:hover { fill: var(--site-align); }
+.cv-stage > .site-hint { position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: var(--z-chrome); display: flex; align-items: center; gap: var(--space-2); max-width: calc(100% - 2 * var(--space-4)); padding: var(--space-1) var(--space-3); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--surface-1); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: var(--fs-12); }
+.cv-stage > .site-hint.is-off, .site-hint > .is-off { display: none; }

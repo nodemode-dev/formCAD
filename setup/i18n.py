@@ -5,9 +5,9 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KEYS_FILE = os.path.join(ROOT, "frontend", "src", "ui", "i18n", "keys.ts")
+KEYS_FILES = [os.path.join(ROOT, "frontend", "src", "ui", "i18n", name) for name in ("keys.ts", "keys-more.ts")]
 TABLES = os.path.join(ROOT, "frontend", "src", "ui", "i18n", "tables")
-PARTS = {"a": (0, 548), "b": (549, 1060), "c": (1061, 1572), "d": (1573, 3099)}
+PARTS = {"a": (0, 548), "b": (549, 1060), "c": (1061, 1572), "d": (1573, 2466), "e": (2467, 5999)}
 VARIANTS = {"es-MX": "es", "fr-CA": "fr"}
 PLACEHOLDER = re.compile(r"\{[a-z0-9]+\}")
 ROW = re.compile(r'^\s*(\d+):\s*("(?:[^"\\]|\\.)*"),\s*$')
@@ -15,7 +15,7 @@ HEAD = "const T: Record<number, string> = {"
 
 
 def read_keys():
-    text = open(KEYS_FILE, encoding="utf-8").read()
+    text = "".join(open(path, encoding="utf-8").read() for path in KEYS_FILES)
     return [json.loads(m.group(1)) for m in re.finditer(r'^  ("(?:[^"\\]|\\.)*"),$', text, re.M)]
 
 

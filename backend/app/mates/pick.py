@@ -65,7 +65,7 @@ def instance_of(doc, cid: str):
     for inst in walk.instances(doc):
         if inst.cid == cid and inst.depth == 0 and not inst.index:
             return inst
-        if "/" in cid and inst.key == cid and inst.depth == 1 and inst.host is not doc.drawing:
+        if "/" in cid and inst.key == cid:
             return inst
     raise PickError("There is no component %s to pick on." % cid)
 
@@ -128,6 +128,16 @@ def resolve(doc, ref: dict) -> dict:
         if ref.get(k) is not None:
             out[k] = float(ref[k]) * inv
     out["comp"] = cid
+    if "/" in cid:
+        from app.assembly.store import AssemblyError
+        from app.mates import flex
+
+        target = flex.home(d, cid)
+        try:
+            out = flex.into(out, flex.frame_change(doc, cid, target))
+        except AssemblyError as err:
+            raise PickError(str(err))
+        out["comp"] = target
     return out
 
 

@@ -8,6 +8,7 @@ import { BalloonEditor, DatumEditor, FrameEditor, SettingsDialog, TitleBlockDial
 import { drawStore } from './store';
 import type { Tool, ToolHost } from './tool-host';
 import { dimensionTool, finishTool, placeTool, runAnnot } from './tools-annot';
+import { cutoutTool, weldTool } from './tools-detail';
 import { auxTool, baseTool, breakTool, cropTool, detailTool, moveDrag, projectDrag, sectionTool } from './tools-view';
 
 const cache = new Map<string, Tool>();
@@ -45,6 +46,8 @@ export const armCrop = (): void => arm(tool('crop', cropTool));
 export const armFlat = (): void => arm(tool('flat', flatViewTool));
 export const armDim = (): void => arm(tool('dim', dimensionTool));
 export const armFinish = (): void => arm(tool('finish', finishTool));
+export const armCutout = (): void => arm(tool('cutout', cutoutTool));
+export const armWeld = (): void => arm(tool('weld', weldTool));
 
 export function armFrame(): void {
   arm(tool('frame', (h) => placeTool(h, {

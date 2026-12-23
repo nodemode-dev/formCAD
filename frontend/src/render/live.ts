@@ -2,6 +2,7 @@ import { setClass } from '../ui/dom';
 import type { CameraSpec } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
 import { PathEngine } from './engine';
+import { loadPictures } from './looks';
 import { renderBodies, decals as fetchDecals, type RenderSettings } from './net';
 import { cameraFrom, RenderScene } from './scene';
 
@@ -96,6 +97,7 @@ export class LiveRender {
     this.report('building', '');
     try {
       const [{ bodies: rows }, { decals }] = await Promise.all([renderBodies(id), fetchDecals(id)]);
+      await loadPictures(id, rows.flatMap((r) => r.looks ?? []));
       this.scene?.dispose();
       this.scene = new RenderScene({ bodies: this.vp.model.bodies, mmPerUnit: 1, rows, decals });
       if (!this.engine) this.engine = new PathEngine(this.canvas, false);

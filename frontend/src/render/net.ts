@@ -1,5 +1,6 @@
 import { req, buffer, docUrl } from '../u8/net';
 import { token } from '../io/api';
+import type { FaceLook } from './looks';
 
 export interface RenderSettings {
   name?: string;
@@ -50,8 +51,9 @@ export interface RenderBodyRow {
   name: string;
   material: string;
   appearance: Appearance;
-  from: 'assigned' | 'material' | 'body colour' | 'default';
+  from: 'assigned' | 'material' | 'body colour' | 'default' | 'painted';
   assigned: string;
+  looks?: FaceLook[];
 }
 
 export interface Decal {

@@ -7,10 +7,11 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.bim import federation, store
+from app.bim import federation, links, store
 from app.building import export
 from app.building import model as bmodel
 from app.building import service as bservice
+from app.doc import ids
 from app.routers.bim import MAX_TOPICS, _author, _doc, _edit, _guard, _now, _read
 from app.services import bim
 
@@ -46,12 +47,12 @@ def _handle(doc, h: dict, mid: str, tmp: list) -> str:
             raise HTTPException(400, "The building has no elements.")
         d = tempfile.mkdtemp(prefix="fc-clash-")
         path = os.path.join(d, "building.ifc")
-        bim.call("build_ifc", export.payload(hb, path, "IFC4", "design", "", key=doc.id), timeout=900.0)
+        export.write(export.payload(hb, path, "IFC4", "design", "", key=doc.id))
         handle = bim.call("open", {"path": path})["model"]
         tmp.append((handle, d))
         return handle
     rec = store.model(h, mid)
-    return federation.live(doc.id, rec)["handle"]
+    return links.handle(h, doc.id, rec)
 
 
 def _release(tmp: list) -> None:
@@ -113,7 +114,7 @@ def clash(doc_id: str, body: ClashBody) -> dict:
                 if len(b["topics"]) < MAX_TOPICS:
                     t = {"guid": str(uuid.uuid4()), "title": "Clash: %s %s with %s %s" % (c["a_class"][3:], c["a_name"] or c["a"], c["b_class"][3:], c["b_name"] or c["b"]),
                          "description": "%s, %.0f mm, found by a %s run of %s against %s." % (c["type"], c["distance"], body.mode, names.get(body.a, body.a), names.get(body.b or body.a, body.b or body.a)),
-                         "status": "Open", "type": "Clash", "author": _author(), "created": _now(), "assigned": "", "model": body.a, "comments": [],
+                         "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(), "assigned": "", "model": body.a, "comments": [],
                          "viewpoints": [{"name": "clash", "camera": {k: cam[k] for k in ("position", "direction", "up", "fov")}, "selection": [c["a"], c["b"]], "clipping": []}]}
                     b["topics"].append(t)
                     rec["topic"] = t["guid"]
@@ -179,7 +180,7 @@ def save_clash_set(doc_id: str, body: ClashSetBody) -> dict:
         sets = _sets(h)
         if len(sets) >= 100:
             raise store.BimStoreError("A project keeps at most 100 clash sets.")
-        sid = next((k for k, s in sets.items() if s["name"] == body.name.strip()), "") or "CS%d" % (len(sets) + 1)
+        sid = next((k for k, s in sets.items() if s["name"] == body.name.strip()), "") or ids.free("CS", sets, ids.base_of(h))
         while sid in sets and sets[sid]["name"] != body.name.strip():
             sid = "CS" + uuid.uuid4().hex[:4]
         old = sets.get(sid) or {}
@@ -259,7 +260,7 @@ def run_clash_set(doc_id: str, sid: str) -> dict:
                 t = topics.get(it.get("topic") or "")
                 if t is None and len(b["topics"]) < MAX_TOPICS:
                     t = {"guid": str(uuid.uuid4()), "title": "Clash: %s %s with %s %s" % (c["a_class"][3:], c["a_name"] or c["a"], c["b_class"][3:], c["b_name"] or c["b"]),
-                         "description": "%s, %.0f mm, from clash set %s." % (c["type"], c["distance"], s["name"]), "status": "Open", "type": "Clash", "author": _author(), "created": _now(),
+                         "description": "%s, %.0f mm, from clash set %s." % (c["type"], c["distance"], s["name"]), "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(),
                          "assigned": it.get("assignee", ""), "model": s["a"], "comments": [], "labels": ["clash", s["name"]],
                          "viewpoints": [{"name": "clash", "camera": {k: cam[k] for k in ("position", "direction", "up", "fov")}, "selection": [c["a"], c["b"]], "clipping": []}]}
                     b["topics"].append(t)

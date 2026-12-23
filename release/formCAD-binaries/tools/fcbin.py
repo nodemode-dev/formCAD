@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import tarfile
+import textwrap
 import zipfile
 from pathlib import Path
 
@@ -47,8 +48,15 @@ KINDS = {
         "readme": "README-bim.md",
         "source_asset": "bim-source-{release}.tar.gz",
         "licence": "GPL-3.0-or-later",
-        "documents": ["GPL-3.0.txt", "LGPL-3.0.txt", "THIRD-PARTY-NOTICES.txt"],
+        "documents": ["GPL-3.0.txt", "LGPL-3.0.txt", "LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "BIM-LIBRARIES-LICENCES.txt", "THIRD-PARTY-NOTICES.txt"],
         "offer": "GPL-OFFER.txt",
+        "libraries": "libraries-bim.json",
+        "web": {
+            "asset": "bim-web-{release}.tar.gz",
+            "folder": "bim-web-{release}",
+            "parts": "web-bim.json",
+            "documents": ["LGPL-3.0.txt", "GPL-3.0.txt", "LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "BIM-LIBRARIES-LICENCES.txt"],
+        },
         "protocol": 1,
     },
     "dwg": {
@@ -352,11 +360,65 @@ def all_paths(root):
     return sorted(out)
 
 
+LIBRARY = re.compile(r"\.(so|dylib|dll|pyd)(\.[0-9.]+)?$", re.IGNORECASE)
+
+
+def is_library(rel):
+    return bool(LIBRARY.search(rel)) or rel.rsplit("/", 1)[-1] == "Python"
+
+
+def part_of(rel, parts):
+    low = rel.lower()
+    for part in parts:
+        for pattern in part["files"]:
+            pattern = pattern.lower()
+            tries = (pattern, "*/" + pattern) if "/" in pattern else (pattern,)
+            subject = low if "/" in pattern else low.rsplit("/", 1)[-1]
+            if any(fnmatch.fnmatchcase(subject, p) for p in tries):
+                return part
+    return None
+
+
+def parts_table(table):
+    lines = []
+    for part in table["parts"]:
+        lines += [f"  {part['name']}, {part['version']}", f"    licence: {part['licence']}", f"    source: {part['source']}", f"    files: {', '.join(part['files'])}"]
+    for text in table.get("compiled_in") or []:
+        lines += ["", *textwrap.wrap(text, 95, initial_indent="  ", subsequent_indent="  ", break_long_words=False)]
+    return "\n".join(lines)
+
+
+def list_libraries(stage, table, release, triple):
+    found, unknown = {}, []
+    for rel in walk_files(stage):
+        if not is_library(rel):
+            continue
+        part = part_of(rel, table["parts"])
+        if part is None:
+            unknown.append(rel)
+        else:
+            found.setdefault(part["name"], (part, []))[1].append(rel)
+    lines = [f"Shared libraries of this archive: release {release}, {triple}", "",
+             "Every compiled library file, with the work it belongs to, its licence and its source.",
+             "Licence texts are beside this file and in the *.dist-info folders of the library folder."]
+    for part, files in (found[p["name"]] for p in table["parts"] if p["name"] in found):
+        lines += ["", f"{part['name']}, {part['version']}", f"  licence: {part['licence']}", f"  source: {part['source']}", *(f"  {rel}" for rel in files)]
+    if unknown:
+        lines += ["", "Not matched to a work yet", *(f"  {rel}" for rel in unknown)]
+    (Path(stage) / "SHARED-LIBRARIES.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return unknown
+
+
 def write_notices(kind, stage, release, triple, here):
     spec = spec_of(kind)
     stage, here = Path(stage), Path(here)
     values = {"release": release, "triple": triple, "version": release.split("-")[0]}
     templates = here / spec.get("home", "templates")
+    unknown = []
+    if spec.get("libraries"):
+        table = load(templates / spec["libraries"])
+        values["libraries"] = parts_table(table)
+        unknown = list_libraries(stage, table, release, triple)
     for name in spec["documents"]:
         if name == "THIRD-PARTY-NOTICES.txt":
             template = (templates / f"THIRD-PARTY-NOTICES-{kind}.txt").read_text(encoding="utf-8")
@@ -372,6 +434,7 @@ def write_notices(kind, stage, release, triple, here):
     offer = offer_name(kind)
     if offer:
         shutil.copyfile(here / offer, stage / offer)
+    return unknown
 
 
 def load(path):

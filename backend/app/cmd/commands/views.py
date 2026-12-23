@@ -127,6 +127,11 @@ def view_exec(ctx, args):
     raise VO.ViewError("Unknown view action %s." % action)
 
 
+def _by_hand(ctx) -> None:
+    ctx.doc.request_view("realtime-pan")
+    ctx.say("Drag to pan the view. Esc, Enter or a right click ends it.")
+
+
 @command("pan", aliases=("p",), group="view", label="Pan", description="Pan the view by a displacement or in a direction.", menu="View > Pan", transparent=True, undoable=False, repeatable=False)
 def pan(ctx):
     p = ctx.point("Specify base point or displacement", ["Left", "Right", "Up", "Down"], default_text="real time")
@@ -134,8 +139,7 @@ def pan(ctx):
     doc = ctx.doc
     try:
         if r.kind == "enter":
-            doc.request_view("realtime-pan")
-            ctx.say("Realtime pan is performed on the canvas.")
+            _by_hand(ctx)
         elif r.kind == "keyword":
             VO.pan_step(doc, r.value)
         elif r.kind == "point":
@@ -152,10 +156,13 @@ def pan(ctx):
 @guard
 def pan_exec(ctx, args):
     doc = ctx.doc
-    if args.get("direction"):
-        if str(args["direction"]).lower() not in ("left", "right", "up", "down"):
+    way = str(args.get("direction") or args.get("option") or "").lower()
+    if way == "realtime":
+        _by_hand(ctx)
+    elif way:
+        if way not in ("left", "right", "up", "down"):
             raise VO.ViewError("Choose left, right, up or down.")
-        VO.pan_step(doc, str(args["direction"]))
+        VO.pan_step(doc, way)
     elif "p1" in args and "p2" in args:
         a, b = geom.as_pt(args["p1"]), geom.as_pt(args["p2"])
         VO.pan_by(doc, b[0] - a[0], b[1] - a[1])

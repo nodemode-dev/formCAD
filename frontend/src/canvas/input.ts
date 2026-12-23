@@ -1,6 +1,7 @@
 import type { Camera } from './camera';
 import { zoomFactorFor } from './camera';
 import type { Chrome, ChromePart } from './chrome';
+import { hand, type Hand } from './hand';
 import type { CanvasEvents, DragInfo, PointerInfo } from './types';
 
 export interface InputHost {
@@ -8,6 +9,7 @@ export interface InputHost {
   chrome: Chrome;
   isMac: boolean;
   zoomFactor(): number;
+  wheel(): { reversed: boolean; toCursor: boolean };
   setPointer(p: { px: number; py: number } | null): void;
   viewChanged(): void;
   zoomExtents(): void;
@@ -26,6 +28,7 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
   let lastMiddle = 0;
   let down: { button: number; px: number; py: number; x: number; y: number; dragging: boolean; id: number } | null = null;
   let exclusive = false;
+  let held: { act: Hand; px: number; py: number } | null = null;
 
   const local = (e: MouseEvent): { px: number; py: number } => {
     const r = el.getBoundingClientRect();
@@ -64,14 +67,21 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
     }
     exclusive = false;
     el.setPointerCapture(e.pointerId);
+    if (e.button === 0 && hand()) {
+      held = { act: hand()!, px, py };
+      lastX = e.clientX;
+      lastY = e.clientY;
+      return;
+    }
     const [x, y] = h.cam.toWorld(px, py);
     down = { button: e.button, px, py, x, y, dragging: false, id: e.pointerId };
   };
 
   const onMove = (e: PointerEvent): void => {
     const { px, py } = local(e);
-    if (panning) {
-      h.cam.panBy(e.clientX - lastX, e.clientY - lastY);
+    if (panning || held) {
+      if (held?.act === 'zoom') h.cam.zoomAt(Math.exp((lastY - e.clientY) * 0.008), held.px, held.py);
+      else h.cam.panBy(e.clientX - lastX, e.clientY - lastY);
       lastX = e.clientX;
       lastY = e.clientY;
       h.setPointer({ px, py });
@@ -108,6 +118,11 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
       exclusive = false;
       return;
     }
+    if (held && (e.button === 0 || e.type === 'pointercancel')) {
+      held = null;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      return;
+    }
     const d = down;
     if (!d || d.button !== e.button) return;
     down = null;
@@ -117,7 +132,7 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
   };
 
   const onLeave = (): void => {
-    if (down || panning) return;
+    if (down || panning || held) return;
     h.hoverPart(null);
     h.setPointer(null);
   };
@@ -126,17 +141,20 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
     e.preventDefault();
     const { px, py } = local(e);
     const cam = h.cam;
+    const { reversed, toCursor } = h.wheel();
+    const sign = reversed ? -1 : 1;
+    const zx = toCursor ? px : cam.width / 2, zy = toCursor ? py : cam.heightPx / 2;
     if (e.ctrlKey) {
-      cam.zoomAt(Math.exp(-e.deltaY * 0.01), px, py);
+      cam.zoomAt(Math.exp(-e.deltaY * 0.01 * sign), zx, zy);
     } else if (h.isMac && e.deltaMode === 0) {
       cam.panBy(-e.deltaX, -e.deltaY);
     } else if (e.shiftKey) {
       cam.panBy(-(e.deltaY || e.deltaX), 0);
     } else {
-      let d = -e.deltaY;
+      let d = -e.deltaY * sign;
       d = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * cam.heightPx : d * 0.5;
       d = Math.max(-150, Math.min(150, d));
-      cam.zoomAt(zoomFactorFor(d, h.zoomFactor()), px, py);
+      cam.zoomAt(zoomFactorFor(d, h.zoomFactor()), zx, zy);
     }
     h.setPointer({ px, py });
     h.viewChanged();
@@ -145,7 +163,7 @@ export function bindInput(el: HTMLElement, h: InputHost): () => void {
   const onDouble = (e: MouseEvent): void => {
     if (e.button !== 0) return;
     const { px, py } = local(e);
-    if (h.chrome.hit(px, py)) return;
+    if (h.chrome.hit(px, py) || hand()) return;
     h.emit('dblclick', info(e, px, py));
   };
 

@@ -421,6 +421,6 @@ def bexport_exec(ctx, args):
         raise CommandError(why)
     h = _h(ctx)
     try:
-        return bim.call("build_ifc", export.payload(h, target, str(args.get("schema") or "IFC4"), str(args.get("mvd") or "reference"), str(args.get("mapping") or ""), key=ctx.doc.id), timeout=900.0)
+        return export.write(export.payload(h, target, str(args.get("schema") or "IFC4"), str(args.get("mvd") or "reference"), str(args.get("mapping") or ""), key=ctx.doc.id))
     except (bim.BimError, KeyError, M.BuildingError) as err:
         raise CommandError(str(err))

@@ -265,7 +265,7 @@ class PageWriter:
             return
         self.set_oc(st.layer)
         self.fill_state(st)
-        ref = self.fonts.setdefault(font.key, [font, "F%d" % len(self.fonts)])[1]
+        font, ref = self.fonts.setdefault(font.key, [font, "F%d" % len(self.fonts)])
         self.out.append("BT")
         self.out.append("/%s 1 Tf" % ref)
         group = None
@@ -325,6 +325,11 @@ def image_xobject(pdf, key):
                     cs = "/DeviceRGB" if colors == 3 else "/DeviceGray"
                 parms = "/DecodeParms << /Predictor 15 /Colors %d /BitsPerComponent %d /Columns %d >>" % (colors, p["bits"], p["w"])
                 return pdf.stream("%s /Width %d /Height %d /ColorSpace %s /BitsPerComponent %d /Filter /FlateDecode %s" % (head, p["w"], p["h"], cs, p["bits"], parms), p["idat"], compress=False)
+        if source == "image" and U.kind_of(path) == "tiff":
+            scan = U.tiff_scan(path, page)
+            if scan is not None:
+                w, h, spec, data, squeeze = scan
+                return pdf.stream("%s /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 1 %s" % (head, w, h, spec), data, compress=squeeze)
         px = U.pixels(path, page, side)
     except (U.UnderlayError, OSError):
         return None
@@ -364,7 +369,41 @@ def write_font(pdf, font, tag):
     return pdf.add("<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>" % (base, cid, tu))
 
 
-def render(sheets, title="", compress=True, layers=True, min_width=0.05, links=True, when=None):
+def page_link(url, page_objs):
+    if not str(url).startswith("#page="):
+        return None
+    n = int(url[6:]) if url[6:].isdigit() else -1
+    return page_objs[n] if 0 <= n < len(page_objs) else 0
+
+
+def write_outline(pdf, tree, page_objs):
+    root = pdf.reserve()
+    ids = [pdf.reserve() for _ in tree]
+    kids = {None: []}
+    stack = []
+    for i, (_t, level, _p) in enumerate(tree):
+        del stack[max(0, level):]
+        parent = stack[-1] if stack else None
+        kids.setdefault(parent, []).append(i)
+        stack.append(i)
+    for parent, group in kids.items():
+        for k, i in enumerate(group):
+            text, _level, page = tree[i]
+            extra = ""
+            if k > 0:
+                extra += " /Prev %d 0 R" % ids[group[k - 1]]
+            if k + 1 < len(group):
+                extra += " /Next %d 0 R" % ids[group[k + 1]]
+            mine = kids.get(i)
+            if mine:
+                extra += " /First %d 0 R /Last %d 0 R /Count %d" % (ids[mine[0]], ids[mine[-1]], len(mine))
+            pdf.put(ids[i], "<< /Title %s /Parent %d 0 R /Dest [%d 0 R /Fit]%s >>" % (text_string(text), root if parent is None else ids[parent], page_objs[page], extra))
+    top = kids[None]
+    pdf.put(root, "<< /Type /Outlines /First %d 0 R /Last %d 0 R /Count %d >>" % (ids[top[0]], ids[top[-1]], len(tree)))
+    return root
+
+
+def render(sheets, title="", compress=True, layers=True, min_width=0.05, links=True, when=None, outline=None, labels=None):
     sheets = list(sheets)[:MAX_PAGES]
     pdf = Pdf(compress)
     ocg_names = {}
@@ -390,22 +429,25 @@ def render(sheets, title="", compress=True, layers=True, min_width=0.05, links=T
     taken = set()
     fonts = {}
     alphas = {1.0: "GS0"}
-    page_objs = []
+    page_objs = [pdf.reserve() for _ in sheets]
     meta = []
-    for sh in sheets:
+    for sh, po in zip(sheets, page_objs):
         pw = PageWriter(sh, {k: (ocg_names[k][0], ocg_names[k][1]) for k in order}, alphas, fonts, min_width)
         data = pw.run()
         cs = pdf.stream("", data)
-        po = pdf.reserve()
         annots = []
         if links:
             for rect, url in sh.links[:MAX_LINKS]:
+                r = [rect[0] * PT_PER_MM, rect[1] * PT_PER_MM, rect[2] * PT_PER_MM, rect[3] * PT_PER_MM]
+                goto = page_link(url, page_objs)
+                if goto is not None:
+                    if goto:
+                        annots.append(pdf.add("<< /Type /Annot /Subtype /Link /Rect [%s] /Border [0 0 0] /Dest [%d 0 R /Fit] >>" % (" ".join(num(v) for v in r), goto)))
+                    continue
                 u = safe_url(url)
                 if u is None:
                     continue
-                r = [rect[0] * PT_PER_MM, rect[1] * PT_PER_MM, rect[2] * PT_PER_MM, rect[3] * PT_PER_MM]
                 annots.append(pdf.add("<< /Type /Annot /Subtype /Link /Rect [%s] /Border [0 0 0] /A << /S /URI /URI (%s) >> >>" % (" ".join(num(v) for v in r), u)))
-        page_objs.append(po)
         meta.append((sh, po, cs, pw, annots))
     font_objs = {}
     for key, (font, ref) in fonts.items():
@@ -439,19 +481,11 @@ def render(sheets, title="", compress=True, layers=True, min_width=0.05, links=T
     pdf.put(pages_root, "<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join("%d 0 R" % p for p in page_objs), len(page_objs)))
     cat = "<< /Type /Catalog /Pages %d 0 R" % pages_root
     if sheets:
-        nums = " ".join("%d << /P %s >>" % (i, text_string(sh.name)) for i, sh in enumerate(sheets))
+        nums = " ".join("%d << /P %s >>" % (i, text_string(labels[i] if labels and i < len(labels) else sh.name)) for i, sh in enumerate(sheets))
         cat += " /PageLabels << /Nums [%s] >>" % nums
-        outlines = pdf.reserve()
-        items = [pdf.reserve() for _ in sheets]
-        for i, (sh, po) in enumerate(zip(sheets, page_objs)):
-            extra = ""
-            if i > 0:
-                extra += " /Prev %d 0 R" % items[i - 1]
-            if i + 1 < len(items):
-                extra += " /Next %d 0 R" % items[i + 1]
-            pdf.put(items[i], "<< /Title %s /Parent %d 0 R /Dest [%d 0 R /Fit]%s >>" % (text_string(sh.name), outlines, po, extra))
-        pdf.put(outlines, "<< /Type /Outlines /First %d 0 R /Last %d 0 R /Count %d >>" % (items[0], items[-1], len(items)))
-        cat += " /Outlines %d 0 R" % outlines
+        cat += " /Outlines %d 0 R" % write_outline(pdf, outline or [(sh.name, 0, i) for i, sh in enumerate(sheets)], page_objs)
+        if outline:
+            cat += " /PageMode /UseOutlines"
     if order:
         on = [ocg_refs[k] for k in order if ocg_names[k][2]]
         off = [ocg_refs[k] for k in order if not ocg_names[k][2]]

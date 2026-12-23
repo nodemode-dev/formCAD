@@ -3,7 +3,8 @@ import threading
 import time
 
 from app import __version__
-from app.automation import agents, forms, ops
+from app.automation import agents, filewrites, forms, ops
+from app.core import guard
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -33,7 +34,8 @@ INSTRUCTIONS = (
     "result says so and whether to retry. Batch your changes into fewer calls (formcad_script) so they are asked about once. "
     "Long work runs as a job: formcad_sim_start or formcad_cam_start returns a job id at once; poll formcad_job_status until its "
     "state is done, failed or cancelled, and read the result there. formcad_graph_run solves a node graph without the window. "
-    "Files: a path you pass must lie inside a granted folder (formcad_status lists them and names the settings file where a person grants more); anything else is refused with the reason. "
+    "Files: a path you pass must lie inside a granted folder (formcad_status lists them; a person grants more in Settings, Agents); anything else is refused with the reason. "
+    "Writing files is asked separately from changing a drawing, once for each folder: name the file in the call itself (formcad_export, or formcad_execute with its path). "
     "Every document is addressed by its id; omit it to use the active one."
 )
 
@@ -256,16 +258,17 @@ def t_status(a):
 
     from app.doc.service import service
 
-    seen = mesher.status()
-    if not seen.get("available") and not seen.get("installing"):
-        mesher.probe()
+    for service_of in (kernel, mesher, bim):
+        seen = service_of.status()
+        if not seen.get("available") and not seen.get("installing"):
+            service_of.probe()
     return _result({
         "version": __version__,
         "kernel": part(kernel.status(), "A person installs it with Install kernel in the status bar of the FormCAD window."),
         "mesher": part(mesher.status(), "A person installs it with Install mesher in the Studies panel of the FormCAD window."),
         "bim": part(bim.status(), "A person installs it with Install BIM worker in the BIM studio of the FormCAD window."),
         "granted_folders": barred._granted(None, "agent"),
-        "folder_rule": "A path you pass must lie inside a granted folder. A person grants a folder by adding it to the agentFolders list in the settings file named here.",
+        "folder_rule": "A path you pass must lie inside a granted folder. A person grants a folder in Settings, Agents (or in the agentFolders list of the settings file named here). Writing files there is asked separately from changing a drawing.",
         "settings_file": str(_settings_file()),
         "documents": len(service.docs),
         "active_document": service.active_id,
@@ -359,7 +362,7 @@ FIXED = [
     ("formcad_list_commands", "List the command catalogue: id, label, menu path, aliases and whether a programmatic form exists, with an optional substring filter.", _obj({"filter": {"type": "string"}, "programmatic_only": {"type": "boolean"}}), _ann("List the commands", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_list_commands),
     ("formcad_list_documents", "List the open drawings and which one is active.", _obj({}), _ann("List the open drawings", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_list_documents),
     ("formcad_new_document", "Create a new empty drawing and make it active.", _obj({"name": {"type": "string"}, "template": {"type": "string"}}), _ann("Create a new drawing", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_new_document),
-    ("formcad_open_document", "Open a file by path: .fcad, .dxf, .dwg, .dwt, .svg, or a model or mesh file (.step, .stp, .iges, .igs, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply; these need the kernel and come back with import notes).", _obj({"path": {"type": "string"}}, ["path"]), _ann("Open a file", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_open_document),
+    ("formcad_open_document", "Open a file by path: .fcad, .dxf, .dwg, .dwt, .svg, or a model or mesh file (.step, .stp, .iges, .igs, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, .sat, .sab, .x_t, .x_b, .jt, .sldprt, .sldasm, .slddrw, .skp, .rvt, .rfa, .gh, .ghx; solids need the kernel, and all come back with import notes).", _obj({"path": {"type": "string"}}, ["path"]), _ann("Open a file", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_open_document),
     ("formcad_save_document", "Save a drawing. Without a path it saves in place; a .dxf or .fcad path saves as.", _obj({"path": {"type": "string"}, "document": DOC}), _ann("Save a drawing", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False), t_save_document),
     ("formcad_close_document", "Close a drawing; refused when it has unsaved changes unless force is true.", _obj({"force": {"type": "boolean"}, "document": DOC}), _ann("Close a drawing", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False), t_close_document),
     ("formcad_inspect", "Summarise a drawing: object counts by kind, layers, blocks, layouts, extents, selection.", _obj({"document": DOC}), _ann("Summarise a drawing", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_inspect),
@@ -371,7 +374,7 @@ FIXED = [
     ("formcad_cancel", "Press Escape: cancel the running command or clear the selection.", _obj({"document": DOC}), _ann("Press Escape", readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_cancel),
     ("formcad_undo", "Undo the last edits of a document, one step per command that changed it (kernel features included). Returns {rev, label, labels, state}: the document's new revision number, the names of the commands taken back (labels, newest first; label is the last of them) and the command line state. Example: {steps:2} takes back the last two commands.",_obj({"steps": {"type": "integer", "minimum": 1}, "document": DOC}), _ann("Undo", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_undo),
     ("formcad_redo", "Redo edits that formcad_undo took back, one step each. A new edit after an undo empties what can be redone. Returns {rev, label, labels, state} as formcad_undo does, naming the commands put back. Example: {steps:1}.",_obj({"steps": {"type": "integer", "minimum": 1}, "document": DOC}), _ann("Redo", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_redo),
-    ("formcad_export", "Export to a file chosen by its extension: .pdf, .png, .svg, .dxf (optionally a DXF version such as R2018), .dwg, or a model or mesh file (.step with version ap203, ap214 or ap242, .iges, .3dm, .stl, .obj, .3mf, .glb, .ply; these need the kernel and return export notes).", _obj({"path": {"type": "string"}, "version": {"type": "string"}, "window": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "layout": {"type": "string"}, "dpi": {"type": "number"}, "paper": {"type": "string"}, "document": DOC}, ["path"]), _ann("Export to a file", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False), t_export),
+    ("formcad_export", "Export to a file chosen by its extension: .pdf, .png, .svg, .dxf (optionally a DXF version such as R2018), .dwg, or a model or mesh file (.step with version ap203, ap214 or ap242, .iges, .x_t, .3dm, .stl, .obj, .3mf, .glb, .ply; these need the kernel and return export notes).", _obj({"path": {"type": "string"}, "version": {"type": "string"}, "window": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4}, "layout": {"type": "string"}, "dpi": {"type": "number"}, "paper": {"type": "string"}, "document": DOC}, ["path"]), _ann("Export to a file", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False), t_export),
     ("formcad_display_list", "Summarise the 2D display list the drawing canvas draws (counts, size); include=true embeds a bounded slice of the JSON. Solid and mesh bodies are drawn only in the 3D view, so they never appear here: when the model space holds any, bodies_3d counts them by kind (count, visible) and note says so.", _obj({"space": {"type": "string"}, "include": {"type": "boolean"}, "max_chars": {"type": "integer"}, "document": DOC}), _ann("Read the 2D display list", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_display),
     ("formcad_get_variable", "Read one system variable of a document, for example LTSCALE, CLAYER, OSMODE or MEASUREMENT. The name is not case sensitive. Returns {name, value}, the name in upper case and the value as a number or text. Example: {name:'CLAYER'} returns {name:'CLAYER', value:'0'}.",_obj({"name": {"type": "string"}, "document": DOC}, ["name"]), _ann("Read a system variable", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_get_variable),
     ("formcad_set_variable", "Set one system variable of a document. A read-only variable or a value outside its range is refused with the reason. Returns {name, value} with the value as it now stands, which may differ from what was sent when the variable rounds or clamps. Example: {name:'LTSCALE', value:2} returns {name:'LTSCALE', value:2.0}.",_obj({"name": {"type": "string"}, "value": {}, "document": DOC}, ["name", "value"]), _ann("Set a system variable", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False), t_set_variable),
@@ -419,27 +422,32 @@ RESOURCES = [
 
 
 class Server:
-    def __init__(self, mode: str = "core", profile: str | None = None, client: str = "", tab: bool = False):
+    def __init__(self, mode: str = "core", profile: str | None = None, client: str = "", tab: bool = False, who: agents.Caller | None = None):
         self.mode = mode
         self.legacy = False
         self.handlers = {n: h for n, _, _, _, h in fixed_tools()}
         self.profile = profile or agents.choose_profile("", tab)
         self.client = client
         self.tab = tab
+        self.who = who
+        filewrites.watch()
 
     def tools(self, mode: str) -> list:
         return [t for t in tool_list(mode) if agents.offered(t, self.profile)]
 
-    def gate(self, tool: dict, args: dict) -> str | None:
+    def gate(self, tool: dict, args: dict) -> tuple:
         if agents.blocked():
-            return agents.BLOCKED
+            return agents.BLOCKED, ()
         refused = agents.path_refusal(tool, args, self.profile)
-        if refused or self.tab or (tool.get("annotations") or {}).get("readOnlyHint"):
-            return refused
+        if refused or self.tab:
+            return refused, None
+        if (tool.get("annotations") or {}).get("readOnlyHint"):
+            return None, ()
         crowded = agents.too_many_paths(args)
-        if crowded and agents.state()["choice"] == "ask" and not agents.HEADLESS["on"]:
-            return crowded
-        return agents.permit(self.client, agents.asked_what(tool), notes=agents.describe_args(args))
+        if crowded and not agents.HEADLESS["on"]:
+            return crowded, ()
+        folders, only = filewrites.targets(tool, args)
+        return agents.permit(self.who or agents.Caller(self.client), agents.asked_what(tool), folders, only, agents.describe_args(args))
 
     def capabilities(self) -> dict:
         return {"tools": {"listChanged": False}, "resources": {"listChanged": False, "subscribe": False}}
@@ -487,11 +495,15 @@ class Server:
         if bad:
             raise RpcError(INVALID_PARAMS, bad)
         started = time.monotonic()
-        refusal = self.gate(tool, args)
+        refusal, writes = self.gate(tool, args)
         if refusal:
             self.report(tool, name, False, started, refusal)
             return _result({"ok": False, "error": refusal}, True)
-        out = self.run_tool(tool, name, args)
+        mark = guard.WRITES.set(writes)
+        try:
+            out = self.run_tool(tool, name, args)
+        finally:
+            guard.WRITES.reset(mark)
         self.report(tool, name, not out.get("isError"), started)
         return out
 
@@ -556,8 +568,6 @@ class Server:
         raise RpcError(METHOD_NOT_FOUND, "Method not found: %s." % method)
 
     def handle(self, msg, era_hint: str = "") -> dict | None:
-        from app.core import guard
-
         mark = guard.CALLER.set("agent")
         try:
             return self.handle_as_agent(msg, era_hint)

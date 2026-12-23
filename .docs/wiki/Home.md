@@ -1,8 +1,8 @@
 # FormCAD wiki
 
-FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer with no account: 2D drafting, parametric parts, NURBS surfaces, assemblies, drawings, manufacture, simulation, electronics, BIM and automation. One Python engine owns every document and command; a vanilla TypeScript window renders it, a Tauri 2 shell wraps it on the desktop, and the same engine runs headless from the command line or through an MCP server for agents. Solid modelling, meshing and BIM run in separate worker programs that the app downloads on request. The README says 797 commands live in one registry, and the MCP server lists 85 tools by default and 808 with `--tools all`.
+FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer with no account: 2D drafting, parametric parts, NURBS surfaces, assemblies, drawings, manufacture, simulation, electronics, BIM and automation. One Python engine owns every document and command; a vanilla TypeScript window renders it, a Tauri 2 shell wraps it on the desktop, and the same engine runs headless from the command line or through an MCP server for agents. Solid modelling, meshing and BIM run in separate worker programs that the app downloads on request. 895 commands live in one registry, and the MCP server lists 91 tools by default and 911 with `--tools all`.
 
-**Current version:** v0.69.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
+**Current version:** v0.82.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
 
 ## Status at a glance
 
@@ -13,16 +13,18 @@ FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer w
 | Simulation, generative design, CAM, electronics, BIM | Working as first versions; the README says all 43 planned phases have landed, many as first versions |
 | Plot to a printer or IPP print server (v0.68.0) | **In testing** · tested on Linux with a PDF printer only; Windows, macOS, ipps:// and physical printers are untested (CHANGELOG known issue) |
 | Android (v0.67.0) | **In testing** · built as an experimental formcompiler extra; 2D only, no workers · see [[Android]] |
-| Browser build | Working · engine and kernel in WebAssembly; desktop-only features listed in manual chapter 26 |
-| Agents and MCP | Stable · 85 tools by default, stdio and HTTP · see [[Agents-and-MCP]] |
+| Several people in one document | **In testing** · checked with several copies on one Linux computer, not yet between computers · see [[Manual-Teamwork]] and [[Live-Editing]] |
+| SolidWorks, SketchUp, Revit, JT, Grasshopper, Parasolid and ACIS files | Working for the kinds listed in manual chapter 4 · see [[Manual-Files-and-Output]] |
+| Browser build | Working · engine, kernel and IFC reader in WebAssembly, starts without a network after the first visit; desktop-only features listed in manual chapter 26 |
+| Agents and MCP | Stable · 91 tools by default, stdio and HTTP · see [[Agents-and-MCP]] |
 | Tests | Five layers (unit, engine, workers, browser, scripts) run in CI · see [[Development-Workflow]] |
 
 ## Where to go
 
-- Using FormCAD: the [[User-Manual]], with [[Manual-Interface]] · [[Manual-Files-and-Output]] · [[Manual-Settings]] · [[Manual-Agents-and-Assistant]] · [[Manual-Android]]
+- Using FormCAD: the [[User-Manual]], with [[Manual-Interface]] · [[Manual-Files-and-Output]] · [[Manual-Settings]] · [[Manual-Teamwork]] · [[Manual-Agents-and-Assistant]] · [[Manual-Android]]
 - New machine or new contributor: [[Getting-Started]]
 - How the parts fit together: [[Architecture]]
-- Subsystems: [[Engine]] · [[Interface]] · [[Workers]] · [[Desktop-Shell]] · [[Android]] · [[Agents-and-MCP]]
+- Subsystems: [[Engine]] · [[Interface]] · [[Workers]] · [[Desktop-Shell]] · [[Android]] · [[Agents-and-MCP]] · [[Live-Editing]]
 - What each workspace does: [[Workspaces]], with [[Workspaces-Drafting-and-Output]] · [[Workspaces-Parts-Surfaces-and-Meshes]] · [[Workspaces-Assemblies-Drawings-and-Vault]] · [[Workspaces-Manufacture-and-Render]] · [[Workspaces-Simulation-and-Generative-Design]] · [[Workspaces-Electronics-and-Routing]] · [[Workspaces-Graph-and-Automation]] · [[Workspaces-BIM]]
 - Licences, workers and data provenance: [[Licensing-and-Data-Provenance]]
 - Conventions, CI and branches: [[Development-Workflow]]

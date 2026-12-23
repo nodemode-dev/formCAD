@@ -3,9 +3,10 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, lasts, note, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { lines } from './site-panel';
 import { bimStage } from './stage';
+import { roomsPart } from './rooms-part';
 import { bim, type Json } from './store';
 
 const XLSX: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }];
@@ -18,10 +19,10 @@ export function dataPanel(): DockPanel {
       body.classList.add('bim-panel');
 
       const fd = section('Find');
-      const ask = textField('Find', '');
+      const ask = stacked(textField('Say what to look for', ''));
       ask.input.placeholder = t('doors wider than 900 on level 0');
       const said = note('');
-      const flist = el('<div class="bim-list bim-found" role="list"></div>');
+      const flist = emptyWord(el('<div class="bim-list bim-found" role="list"></div>'), t('Elements that are found show here and light up in the view.'));
       const find = async (): Promise<void> => {
         const r = await bim.build<Json>('POST', 'find', { text: ask.get() });
         if (!r) return;
@@ -48,7 +49,7 @@ export function dataPanel(): DockPanel {
 
       const sc = section('Schedules');
       const kind = selectCtl('Schedule', [['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['wall', 'Walls'], ['element', 'All elements']]);
-      const wrap = el('<div class="bim-table-wrap"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>');
+      const wrap = emptyWord(el('<div class="bim-table-wrap bim-cards"><table class="bim-table"><thead><tr></tr></thead><tbody></tbody></table></div>'), t('The model has none of these yet.'));
       const headRow = q(wrap, 'thead tr');
       const tbody = q(wrap, 'tbody');
       let cols: Json[] = [];
@@ -59,6 +60,8 @@ export function dataPanel(): DockPanel {
         while (tr.children.length > cols.length) tr.lastElementChild?.remove();
         cols.forEach((c, i) => {
           const td = tr.children[i] as HTMLElement;
+          const head = i ? t(String(c.label)) : '';
+          if (td.dataset.h !== head) td.dataset.h = head;
           const v = row.cells[i];
           if (c.editable) {
             let inp = td.querySelector<HTMLInputElement>('input');
@@ -79,6 +82,7 @@ export function dataPanel(): DockPanel {
           }
         });
       }, (row) => String(row.id));
+      bim.onSwitch(() => renderRows([]));
       let schedSeq = 0;
       const loadSchedule = async (): Promise<void> => {
         if (!bim.docId) return;
@@ -132,7 +136,8 @@ export function dataPanel(): DockPanel {
       const dname = textField('Name', 'New schedule');
       const dsrc = selectCtl('Lists', [['wall', 'Walls'], ['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['slab', 'Slabs'], ['roof', 'Roofs'], ['column', 'Columns'], ['beam', 'Beams'], ['stair', 'Stairs'],
         ['railing', 'Railings'], ['curtain', 'Curtain walls'], ['object', 'Objects'], ['rebar', 'Reinforcement'], ['steel', 'Steel members'], ['element', 'All elements'], ['systems_run', 'Ducts and pipes'],
-        ['systems_equipment', 'Equipment'], ['site_structure', 'Site structures'], ['site_pipe', 'Site pipes'], ['site_pad', 'Grading pads'], ['punch', 'Punch items']]);
+        ['systems_equipment', 'Equipment'], ['systems_fitting', 'Duct and pipe fittings'], ['circuit', 'Circuits'], ['panel', 'Electrical panels'], ['type', 'Element types'], ['zone', 'Zones'], ['ceiling', 'Ceilings'], ['opening', 'Openings'], ['site_structure', 'Site structures'], ['site_pipe', 'Site pipes'], ['site_pad', 'Grading pads'], ['punch', 'Punch items']]);
+      const dlink = selectCtl('Linked IFC models', [['without', 'Leave out'], ['with', 'Together with the building'], ['only', 'Only linked models']]);
       const dfields = lines('Fields, one per line: key | label | total (sum, count, avg, min, max) | decimals', 'id\nstorey\nlength_m | Length m | sum | 2', 4);
       const dcalc = lines('Calculated fields, one per line: name = formula', '', 2);
       const dfilt = lines('Filters, one per line: key op value (=, !=, <, <=, >, >=, contains, empty, not empty)', '', 2);
@@ -140,13 +145,13 @@ export function dataPanel(): DockPanel {
       const dsort = textField('Sort by (key, or key desc)', '');
       const drep = reportBox(2);
       const parse = (): Json => ({
-        name: dname.get(), source: dsrc.get(),
+        name: dname.get(), source: dsrc.get(), linked: dlink.get(),
         fields: dfields.get().split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p[0]).map(([key, label, total, dec]) => ({ key, label: label || key, total: total || 'none', decimals: dec === undefined || dec === '' ? null : Number(dec) })),
         calc: dcalc.get().split('\n').map((l) => l.split('=')).filter((p) => p.length >= 2 && p[0].trim()).map(([k, ...rest]) => ({ key: k.trim(), expr: rest.join('=').trim() })),
         filters: dfilt.get().split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const m = /^(\S+)\s+(not empty|empty|contains|!=|<=|>=|=|<|>)\s*(.*)$/.exec(l); return m ? { key: m[1], op: m[2], value: m[3] } : { key: l, op: 'not empty', value: '' }; }),
         group_by: dgroup.get().trim(), sort: dsort.get().trim() ? [{ key: dsort.get().trim().split(/\s+/)[0], desc: /\sdesc$/i.test(dsort.get().trim()) }] : [],
       });
-      dz.body.append(dname.el, dsrc.el, dfields.el, dcalc.el, dfilt.el, dgroup.el, dsort.el,
+      dz.body.append(dname.el, dsrc.el, dlink.el, dfields.el, dcalc.el, dfilt.el, dgroup.el, dsort.el,
         buttons(button('Preview', () => void req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/designer/preview`, parse()).then((r) => {
           drep.set([`${r.count} ${t('rows')}`, `${t('Fields you can use')}: ${((r.available ?? []) as string[]).slice(0, 40).join(', ')}`]);
         }).catch((e) => drep.set([text(e)], true))), button('Save schedule', () => void bim.build<Json>('POST', 'designer', parse()).then((r) => { if (r) { drep.set([`${t('Saved as')} ${(r.result as Json).id}`]); void loadKinds(String((r.result as Json).id)); } }), 'primary')), drep.el);
@@ -187,13 +192,13 @@ export function dataPanel(): DockPanel {
 
       const hd = section('Handover');
       const hrep = reportBox(2);
-      const bsddOn = checkCtl('Look up bSDD classes online', false, () => void req('PUT', '/api/bsdd', { enabled: bsddOn.get() }).catch((e) => hrep.set([text(e)], true)));
+      const bsddOn = lasts(checkCtl('Look up bSDD classes online', false, () => void req('PUT', '/api/bsdd', { enabled: bsddOn.get() }).catch((e) => hrep.set([text(e)], true))));
       const bq = textField('bSDD search', '');
       const blist = reportBox(5);
       hd.body.append(buttons(button('Export COBie...', () => void pickPath('save', 'Export COBie', 'cobie.xlsx', XLSX, 'Export').then(async (p) => {
         if (!p) return;
         const r = await bim.build<Json>('POST', 'cobie', { path: p });
-        if (r) hrep.set([String(r.path), `${r.floors} ${t('floors')} · ${r.spaces} ${t('spaces')} · ${r.components} ${t('components')}`]);
+        if (r) hrep.set([String(r.path), `${r.floors} ${t('floors')} · ${r.spaces} ${t('spaces')} · ${r.zones} ${t('zones')} · ${r.components} ${t('components')} · ${r.systems} ${t('systems')}`]);
       }), 'primary')), hrep.el, note(t('bSDD lookups send the search text to buildingSMART; they are off until you turn them on.')).el, bsddOn.el, bq.el,
       buttons(button('Search bSDD', () => void (async () => {
         try {
@@ -205,12 +210,14 @@ export function dataPanel(): DockPanel {
       })())), blist.el);
       void req<Json>('GET', '/api/bsdd').then((s) => bsddOn.set(!!s.enabled)).catch(() => undefined);
 
-      body.append(fd.root, sc.root, dz.root, ex.root, at.root, hd.root);
+      const rooms = roomsPart();
+      body.append(fd.root, sc.root, dz.root, rooms.root, ex.root, at.root, hd.root);
       let rev = '';
       const paint = (): void => {
+        rooms.paint();
         renderFound(bim.tintSource === 'find' ? bim.found : []);
-        const r = String(bim.building?.rev ?? '');
-        if (r !== rev) { rev = r; void loadSchedule(); }
+        const r = `${bim.docId}|${bim.building?.rev ?? ''}`;
+        if (r !== rev && bim.building) { rev = r; void loadSchedule(); }
       };
       void showDefs();
       bim.onChange(paint);

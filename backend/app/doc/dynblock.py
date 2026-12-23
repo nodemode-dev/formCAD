@@ -274,10 +274,10 @@ def evaluate(d, source, values) -> list:
 
 
 def _derived_number(d):
-    n = 0
+    n = base = d.tables["blocks"].base
     for r in d.tables["blocks"].values():
         m = re.fullmatch(r"\*U(\d+)", r["name"])
-        if m:
+        if m and (not base or int(m.group(1)) < base + 100000):
             n = max(n, int(m.group(1)))
     return n + 1
 

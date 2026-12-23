@@ -72,11 +72,11 @@ export class AppLoadDialog extends Dialog {
       const [sup, ld, cm] = await Promise.all([auto.support(id), auto.loaded(id), auto.commands(id)]);
       this.folders = sup.folders;
       this.saved = [...sup.folders];
-      this.loaded = ld.loaded;
-      this.commands = cm.commands;
+      this.loaded = ld.loaded ?? [];
+      this.commands = cm.commands ?? [];
       for (const s of STARTUP) {
         const r = await auto.lisp(id, `(findfile "${s.file}")`);
-        this.found[s.file] = r.value && r.value !== 'nil' ? r.value.replace(/^"|"$/g, '') : '';
+        this.found[s.file] = r?.value && r.value !== 'nil' ? r.value.replace(/^"|"$/g, '') : '';
       }
     } catch (e) {
       this.say(e instanceof Error ? e.message : t('The engine did not answer'), true);

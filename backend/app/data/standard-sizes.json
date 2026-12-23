@@ -1,0 +1,139 @@
+{
+ "format": 1,
+ "units": "mm",
+ "standard": "iso_metric_coarse",
+ "notice": "Sizes read from the page images of published Indian Standards that adopt the ISO tables named with each source. Only the numbers are used, in this file's own layout. An engineer checks a size before a part is made to it.",
+ "sources": {
+  "ISO-2306-1972": {
+   "title": "ISO 2306: 1972, Drills for use prior to tapping screw threads",
+   "publisher": "International Organization for Standardization",
+   "url": "https://cdn.standards.iteh.ai/samples/7135/5bef5f85e78040d6b848307ffd62d83f/ISO-2306-1972.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Coarse pitch series, read from the public preview of the standard. IS 10952: 1984, which adopts it, agrees in all 25 sizes that its copy shows clearly."
+  },
+  "BIS-IS-1821-1987": {
+   "title": "IS 1821: 1987, Dimensions for clearance holes for bolts and screws (third revision)",
+   "publisher": "Bureau of Indian Standards",
+   "identical_to": "ISO 273-1979",
+   "url": "https://law.resource.org/pub/in/bis/S01/is.1821.1987.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Read from the page image. The fine and medium series up to M24 also appear in IS 3406 Part 2 and agree."
+  },
+  "BIS-IS-3406-1-1986": {
+   "title": "IS 3406 (Part 1): 1986, Dimensions for countersinks and counterbores, Part 1 Countersinks (second revision)",
+   "publisher": "Bureau of Indian Standards",
+   "url": "https://law.resource.org/pub/in/bis/S01/is.3406.1.1986.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Type A, medium series, 90 degrees. Two reads agree, and the diameters fit the depths the table prints."
+  },
+  "BIS-IS-3406-2-1986": {
+   "title": "IS 3406 (Part 2): 1986, Dimensions for countersinks and counterbores, Part 2 Counterbores (second revision), with amendment 1",
+   "publisher": "Bureau of Indian Standards",
+   "url": "https://law.resource.org/pub/in/bis/S01/is.3406.2.1986.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Type K, for hexagon socket head cap screws. Read from the page image; the M5 depth follows amendment 1 of 1987."
+  },
+  "BIS-IS-2269-2006": {
+   "title": "IS 2269: 2006, Hexagon socket head cap screws (fifth revision)",
+   "publisher": "Bureau of Indian Standards",
+   "identical_to": "ISO 4762:2004",
+   "url": "https://law.resource.org/pub/in/bis/S01/is.2269.2006.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Table 1 read from the page image: greatest head diameter, greatest head height, nominal socket width."
+  },
+  "BIS-IS-1364-2-2002": {
+   "title": "IS 1364 (Part 2): 2002, Hexagon head bolts, screws and nuts of product grades A and B, Part 2 Hexagon head screws",
+   "publisher": "Bureau of Indian Standards",
+   "identical_to": "ISO 4017:1999",
+   "url": "https://law.resource.org/pub/in/bis/S01/is.1364.2.2002.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Table 1 read from the page image: nominal head height and nominal width across flats."
+  },
+  "BIS-IS-2016-1967": {
+   "title": "IS 2016: 1967, Plain washers (first revision), with amendments 1 to 4",
+   "publisher": "Bureau of Indian Standards",
+   "url": "https://law.resource.org/pub/in/bis/S01/is.2016.1967.pdf",
+   "retrieved": "2026-12-22",
+   "reading": "Table 1, machined washers, read from the page image: basic inside diameter, outside diameter and thickness."
+  }
+ },
+ "tables": {
+  "tap_drill": {
+   "source": "ISO-2306-1972",
+   "columns": ["id", "pitch", "diameter"],
+   "status": "two_sources",
+   "rows": [["M1", 0.25, 0.75], ["M1.1", 0.25, 0.85], ["M1.2", 0.25, 0.95], ["M1.4", 0.3, 1.1], ["M1.6", 0.35, 1.25], ["M1.8", 0.35, 1.45], ["M2", 0.4, 1.6], ["M2.2", 0.45, 1.75], ["M2.5", 0.45, 2.05], ["M3", 0.5, 2.5], ["M3.5", 0.6, 2.9], ["M4", 0.7, 3.3], ["M4.5", 0.75, 3.7], ["M5", 0.8, 4.2], ["M6", 1.0, 5.0], ["M7", 1.0, 6.0], ["M8", 1.25, 6.8], ["M9", 1.25, 7.8], ["M10", 1.5, 8.5], ["M11", 1.5, 9.5], ["M12", 1.75, 10.2], ["M14", 2.0, 12.0], ["M16", 2.0, 14.0], ["M18", 2.5, 15.5], ["M20", 2.5, 17.5], ["M22", 2.5, 19.5], ["M24", 3.0, 21.0], ["M27", 3.0, 24.0], ["M30", 3.5, 26.5], ["M33", 3.5, 29.5], ["M36", 4.0, 32.0], ["M39", 4.0, 35.0], ["M42", 4.5, 37.5], ["M45", 4.5, 40.5], ["M48", 5.0, 43.0], ["M52", 5.0, 47.0], ["M56", 5.5, 50.5]]
+  },
+  "clearance": {
+   "source": "BIS-IS-1821-1987",
+   "columns": ["id", "fine", "medium", "coarse"],
+   "status": "read_twice",
+   "rows": [
+    ["M1", 1.1, 1.2, 1.3], ["M1.2", 1.3, 1.4, 1.5], ["M1.4", 1.5, 1.6, 1.8], ["M1.6", 1.7, 1.8, 2.0], ["M1.8", 2.0, 2.1, 2.2],
+    ["M2", 2.2, 2.4, 2.6], ["M2.5", 2.7, 2.9, 3.1], ["M3", 3.2, 3.4, 3.6], ["M3.5", 3.7, 3.9, 4.2], ["M4", 4.3, 4.5, 4.8],
+    ["M4.5", 4.8, 5.0, 5.3], ["M5", 5.3, 5.5, 5.8], ["M6", 6.4, 6.6, 7.0], ["M7", 7.4, 7.6, 8.0], ["M8", 8.4, 9.0, 10.0],
+    ["M10", 10.5, 11.0, 12.0], ["M12", 13.0, 13.5, 14.5], ["M14", 15.0, 15.5, 16.5], ["M16", 17.0, 17.5, 18.5], ["M18", 19.0, 20.0, 21.0],
+    ["M20", 21.0, 22.0, 24.0], ["M22", 23.0, 24.0, 26.0], ["M24", 25.0, 26.0, 28.0], ["M27", 28.0, 30.0, 32.0], ["M30", 31.0, 33.0, 35.0],
+    ["M33", 34.0, 36.0, 38.0], ["M36", 37.0, 39.0, 42.0], ["M39", 40.0, 42.0, 45.0], ["M42", 43.0, 45.0, 48.0], ["M45", 46.0, 48.0, 52.0],
+    ["M48", 50.0, 52.0, 56.0], ["M52", 54.0, 56.0, 62.0], ["M56", 58.0, 62.0, 66.0], ["M60", 62.0, 66.0, 70.0], ["M64", 66.0, 70.0, 74.0]
+   ]
+  },
+  "counterbore": {
+   "source": "BIS-IS-3406-2-1986",
+   "columns": ["id", "diameter", "depth"],
+   "status": "read_once",
+   "note": "For a hexagon socket head cap screw.",
+   "rows": [
+    ["M1.4", 2.8, 1.6], ["M1.6", 3.3, 1.8], ["M2", 4.3, 2.3], ["M2.5", 5.0, 2.9], ["M3", 6.0, 3.4], ["M4", 8.0, 4.6], ["M5", 10.0, 5.7],
+    ["M6", 11.0, 6.8], ["M8", 15.0, 9.0], ["M10", 18.0, 11.0], ["M12", 20.0, 13.0], ["M14", 24.0, 15.0], ["M16", 26.0, 17.5],
+    ["M18", 30.0, 19.5], ["M20", 33.0, 21.5], ["M22", 36.0, 23.5], ["M24", 40.0, 25.5], ["M27", 43.0, 28.5], ["M30", 48.0, 32.0],
+    ["M33", 53.0, 35.0], ["M36", 57.0, 38.0]
+   ]
+  },
+  "countersink": {
+   "source": "BIS-IS-3406-1-1986",
+   "columns": ["id", "diameter", "angle"],
+   "status": "read_twice",
+   "note": "For slotted and cross recessed countersunk head screws.",
+   "rows": [
+    ["M1.6", 3.7, 90], ["M2", 4.6, 90], ["M2.5", 5.7, 90], ["M3", 6.5, 90], ["M3.5", 7.6, 90], ["M4", 8.6, 90], ["M4.5", 9.5, 90],
+    ["M5", 10.4, 90], ["M6", 12.4, 90], ["M8", 16.4, 90], ["M10", 20.4, 90], ["M12", 23.9, 90], ["M14", 26.9, 90], ["M16", 31.9, 90],
+    ["M18", 36.4, 90], ["M20", 40.4, 90]
+   ]
+  },
+  "socket_screw": {
+   "source": "BIS-IS-2269-2006",
+   "columns": ["id", "nominal", "pitch", "head_d", "head_h", "socket_s"],
+   "status": "read_once",
+   "rows": [
+    ["M1.6", 1.6, 0.35, 3.0, 1.6, 1.5], ["M2", 2.0, 0.4, 3.8, 2.0, 1.5], ["M2.5", 2.5, 0.45, 4.5, 2.5, 2.0], ["M3", 3.0, 0.5, 5.5, 3.0, 2.5],
+    ["M4", 4.0, 0.7, 7.0, 4.0, 3.0], ["M5", 5.0, 0.8, 8.5, 5.0, 4.0], ["M6", 6.0, 1.0, 10.0, 6.0, 5.0], ["M8", 8.0, 1.25, 13.0, 8.0, 6.0],
+    ["M10", 10.0, 1.5, 16.0, 10.0, 8.0], ["M12", 12.0, 1.75, 18.0, 12.0, 10.0]
+   ]
+  },
+  "hex_screw": {
+   "source": "BIS-IS-1364-2-2002",
+   "columns": ["id", "nominal", "pitch", "across_flats", "head_h"],
+   "status": "read_twice",
+   "rows": [
+    ["M1.6", 1.6, 0.35, 3.2, 1.1], ["M2", 2.0, 0.4, 4.0, 1.4], ["M2.5", 2.5, 0.45, 5.0, 1.7], ["M3", 3.0, 0.5, 5.5, 2.0], ["M4", 4.0, 0.7, 7.0, 2.8],
+    ["M5", 5.0, 0.8, 8.0, 3.5], ["M6", 6.0, 1.0, 10.0, 4.0], ["M8", 8.0, 1.25, 13.0, 5.3], ["M10", 10.0, 1.5, 16.0, 6.4], ["M12", 12.0, 1.75, 18.0, 7.5],
+    ["M16", 16.0, 2.0, 24.0, 10.0], ["M20", 20.0, 2.5, 30.0, 12.5], ["M24", 24.0, 3.0, 36.0, 15.0], ["M30", 30.0, 3.5, 46.0, 18.7], ["M36", 36.0, 4.0, 55.0, 22.5],
+    ["M42", 42.0, 4.5, 65.0, 26.0], ["M48", 48.0, 5.0, 75.0, 30.0], ["M56", 56.0, 5.5, 85.0, 35.0], ["M64", 64.0, 6.0, 95.0, 40.0]
+   ]
+  },
+  "washer": {
+   "source": "BIS-IS-2016-1967",
+   "columns": ["id", "nominal", "d", "outer_d", "thickness"],
+   "status": "read_once",
+   "note": "Machined washer.",
+   "rows": [
+    ["M1.6", 1.6, 1.7, 4.0, 0.3], ["M2", 2.0, 2.2, 5.0, 0.3], ["M2.5", 2.5, 2.7, 6.5, 0.5], ["M3", 3.0, 3.2, 7.0, 0.5], ["M3.5", 3.5, 3.7, 8.0, 0.8],
+    ["M4", 4.0, 4.3, 9.0, 0.8], ["M4.5", 4.5, 4.8, 10.0, 1.0], ["M5", 5.0, 5.3, 10.0, 1.0], ["M6", 6.0, 6.4, 12.5, 1.6], ["M7", 7.0, 7.4, 14.0, 1.6],
+    ["M8", 8.0, 8.4, 17.0, 1.6], ["M10", 10.0, 10.5, 21.0, 2.0], ["M12", 12.0, 13.0, 24.0, 2.5], ["M14", 14.0, 15.0, 28.0, 2.5], ["M16", 16.0, 17.0, 30.0, 3.0],
+    ["M18", 18.0, 19.0, 34.0, 3.0], ["M20", 20.0, 21.0, 37.0, 3.0], ["M22", 22.0, 23.0, 39.0, 3.0], ["M24", 24.0, 25.0, 44.0, 4.0], ["M27", 27.0, 28.0, 50.0, 4.0],
+    ["M30", 30.0, 31.0, 56.0, 4.0], ["M33", 33.0, 34.0, 60.0, 5.0], ["M36", 36.0, 37.0, 66.0, 5.0], ["M39", 39.0, 40.0, 72.0, 6.0], ["M42", 42.0, 43.0, 78.0, 7.0]
+   ]
+  }
+ }
+}

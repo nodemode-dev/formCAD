@@ -6,9 +6,10 @@ import numpy as np
 from app.core import guard
 from app.interchange.errors import InterchangeError, Report
 from app.interchange.fileunits import ALIASES, document_unit, unit_key
-from app.meshes import core, gltf, ply, store, threemf
+from app.meshes import core, dress, gltf, ply, store, threemf
 from app.meshes.core import Mesh, MeshError, weld
 from app.param.units import LENGTH_MM, mm_per_unit
+from app.render import looks
 from app.solid import scene, work
 from app.solid.work import SolidError
 
@@ -126,6 +127,8 @@ def mesh_drawing_new(path: str, report: Report, unit: str = "", target=None, opt
         diag_mm = float(np.linalg.norm(mm_mesh.v.max(axis=0) - mm_mesh.v.min(axis=0)))
         name = p.get("name") or "%s %d" % (stem, i + 1)
         body = store.new_body(d, mm_mesh, name, {"op": "import", "format": ext[1:], "file": stem}, mm_per_unit(d), rgb=p.get("rgb"))
+        if p.get("looks"):
+            dress.bring(d, body, p["looks"], report)
         d.add_entity(body, "model")
         s = body.summary
         if s["naked_edges"]:
@@ -142,7 +145,7 @@ def mesh_drawing_new(path: str, report: Report, unit: str = "", target=None, opt
     return d
 
 
-def tess_mesh(d, body, linear: float, angular: float) -> Mesh:
+def tessellated(d, body, linear: float, angular: float) -> dict:
     import tempfile
 
     for _attempt in range(4):
@@ -158,6 +161,11 @@ def tess_mesh(d, body, linear: float, angular: float) -> Mesh:
         linear *= 4.0
     if not p["nv"] or not p["nt"]:
         raise MeshError("The solid has no triangles.")
+    return p
+
+
+def tess_mesh(d, body, linear: float, angular: float) -> Mesh:
+    p = tessellated(d, body, linear, angular)
     m = Mesh(p["pos"].astype(np.float64), p["idx"].astype(np.int64).reshape(-1, 3))
     diag = float(np.linalg.norm(m.v.max(axis=0) - m.v.min(axis=0)))
     out_mesh, _ = weld(m, max(1e-7, diag * 2e-6))
@@ -175,16 +183,22 @@ def gather(d, entities, options, report: Report) -> list:
             continue
         if e.kind not in ("meshbody", "solidbody"):
             continue
+        groups = []
         try:
             if e.kind == "meshbody":
                 m = store.load(d, e)
                 m = Mesh(m.v + np.array(e.offset, dtype=np.float64) * mm_per_unit(d), m.t)
+                groups = dress.mesh(d, e, m)
             else:
-                m = tess_mesh(d, e, linear, angular)
-                m = Mesh(m.v + np.array(e.offset, dtype=np.float64) * mm_per_unit(d), m.t)
+                worn = dress.solid(d, e, linear, angular, tessellated)
+                if worn is not None:
+                    m, groups = worn
+                else:
+                    m = tess_mesh(d, e, linear, angular)
+                    m = Mesh(m.v + np.array(e.offset, dtype=np.float64) * mm_per_unit(d), m.t)
         except (SolidError, MeshError) as err:
             raise InterchangeError("%s: %s" % (e.name or "A body", err), "kernel")
-        parts.append({"name": e.name or "Body %d" % e.handle, "mesh": m, "rgb": list(e.rgb) if len(e.rgb or []) == 3 else None, "material": getattr(e, "material", "") or "", "solid": e.kind == "solidbody", "handle": e.handle})
+        parts.append({"name": e.name or "Body %d" % e.handle, "mesh": m, "rgb": list(e.rgb) if len(e.rgb or []) == 3 else None, "material": getattr(e, "material", "") or "", "solid": e.kind == "solidbody", "handle": e.handle, "groups": groups})
     if not parts:
         raise InterchangeError("There are no meshes or solids to write.", "empty")
     return parts
@@ -212,12 +226,14 @@ def write_new(d, path: str, entities, options, report: Report) -> dict:
             raise InterchangeError("A 3MF file takes mm, cm, m, in, ft or um.", "badunit")
         checks(parts, report)
         data = threemf.write_3mf(parts, THREEMF_UNIT[key])
+        if any(g["pic"].endswith(".webp") for p in parts for g in p["groups"]):
+            report.warn("3MF holds no WebP pictures; those faces are written in the colour of their material.")
         form = "3mf"
         report.note("3MF written in %s with %d object%s." % (THREEMF_UNIT[key], len(parts), "" if len(parts) == 1 else "s"))
     elif ext in (".glb", ".gltf"):
         data = gltf.write_glb(parts)
         form = "glb"
-        report.note("glTF written in metres, Y up, with a metallic-roughness material per body.")
+        report.note("glTF written in metres, Y up, with a metallic-roughness material per body, and per face where faces have their own.")
         if ext == ".gltf":
             report.note("A .gltf name was given; the file written is the binary GLB form, which is a valid glTF 2.0 asset.")
     elif ext == ".ply":
@@ -226,6 +242,7 @@ def write_new(d, path: str, entities, options, report: Report) -> dict:
         form = "binary" if binary else "ascii"
         report.note("PLY has no unit field; the unit %s is stated in a comment line." % key)
         report.warn("PLY is a unitless format; the numbers are in %s." % key)
+        report.lost(looks.loss(entities, "PLY"))
     else:
         raise InterchangeError("Files of type %s are not written here." % ext, "unsupported")
     tmp = path + ".part"

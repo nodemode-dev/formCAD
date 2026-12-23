@@ -15,15 +15,18 @@ class BimStoreError(ValueError):
 
 
 def blank() -> dict:
-    return {"schema": SCHEMA, "next": 1, "area": "coordinate", "origin": None, "models": {}, "order": [], "bcf": None, "views": [], "ids": []}
+    return {"schema": SCHEMA, "next": 1, "area": "model", "origin": None, "models": {}, "order": [], "bcf": None, "views": [], "ids": []}
 
 
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     base = blank()
+    base["next"] += d.id_base or 0
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
+    for m in base["models"].values():
+        m.setdefault("path", "")
     return base
 
 

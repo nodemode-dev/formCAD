@@ -31,6 +31,9 @@ def header(d) -> dict:
     out = blank()
     if isinstance(raw, dict):
         out.update(copy.deepcopy(raw))
+    else:
+        for k in ("next", "next_pattern"):
+            out[k] += getattr(d, "id_base", None) or 0
     return out
 
 

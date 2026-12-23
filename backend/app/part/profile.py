@@ -206,6 +206,28 @@ def nest(loops):
     return [regions[i] for i in order]
 
 
+def texts_of(d, rec) -> list:
+    space = str(rec.get("space") or "")
+    if not space.startswith("sketch:"):
+        return []
+    return [h for h in d.spaces.get(space, []) if h in d.ents and d.ents[h].kind in ("text", "mtext")]
+
+
+def text_loops(d, rec, scale) -> list:
+    from app.part import textloops
+
+    out = []
+    for h in texts_of(d, rec):
+        try:
+            found = textloops.rings(d, d.ents[h])
+        except ValueError as err:
+            raise PartError(str(err))
+        for g, ring in enumerate(found):
+            verts = [[p[0] * scale, p[1] * scale] for p in ring]
+            out.append({"closed": True, "segs": [{"t": "line", "a": a, "b": verts[(i + 1) % len(verts)], "bulge": 0.0, "role": "h%d.g%d.s%d" % (h, g, i)} for i, a in enumerate(verts)]})
+    return out
+
+
 def build(d, sketch_name, frame_mm, exclude=(), known=None, out=None) -> dict:
     rec = S.get_sketch(d, sketch_name)
     if rec is None:
@@ -255,6 +277,8 @@ def build(d, sketch_name, frame_mm, exclude=(), known=None, out=None) -> dict:
     tol = 1e-6 * max(1.0, scale)
     more_closed, opened = chain(segments, tol) if segments else ([], [])
     closed.extend(more_closed)
+    if not closed and not opened:
+        closed = text_loops(d, rec, scale)
     return {"frame": frame_mm, "regions": nest(closed) if closed else [], "open": opened, "points": points, "axis_lines": {str(k): v for k, v in axis_lines.items()}}
 
 

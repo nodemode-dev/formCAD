@@ -1158,7 +1158,7 @@ def hole_tool(spec, total):
         pts = [(0.0, 0.0), (cr, 0.0), (cr, -cd), (r, -cd), (r, -length)]
     elif kind == "countersink":
         sr = num(spec, "csk_diameter", None, 1e-6, 1e5) / 2.0
-        ang = num(spec, "csk_angle", 90.0, 10.0, 170.0)
+        ang = num(spec, "csk_angle", 90.0, 0.01, 170.0)
         if sr <= r:
             raise RuntimeError("The countersink must be wider than the hole.")
         sd = (sr - r) / math.tan(math.radians(ang) / 2.0)
@@ -1228,6 +1228,25 @@ def perpendicular(normal):
     return gp_Dir(v.X(), v.Y(), v.Z())
 
 
+def tapered_tool(spec, places, normal, xdir):
+    r = num(spec, "diameter", None, 1e-6, 1e5) / 2.0
+    depth = num(spec, "depth", None, 1e-6, 1e6)
+    half = num(spec, "taper", None, 0.01, 120.0) / 2.0
+    if r - depth * math.tan(math.radians(half)) <= MIN_SIZE:
+        raise RuntimeError("The taper closes before the full depth of the hole.")
+    inward = normal.Reversed()
+    items = []
+    for k, place in enumerate(places):
+        ax = gp_Ax2(ops.pnt(place), inward, xdir)
+        loop = {"closed": True, "segs": [{"t": "circle", "c": [0.0, 0.0], "r": r, "role": "hole%d" % k}]}
+        face = feat.region_face(ax, {"outer": loop})
+        items.append((face, feat.edge_roles_for(ax, face, feat.labels_of(loop), False)))
+    caps = ("cap:start", "cap:end")
+    tool, roles = feat.make_prism_tool(items, gp_Vec(inward).Multiplied(depth), half, caps)
+    roles = feat.label_rest(tool, roles, inward, ops.pnt(places[0]), caps, items)
+    return [tool], roles, {"cosmetic_threads": [], "hole_length": depth, "through": False}
+
+
 def hole_tools(p, base_id):
     base = store.shape_of(base_id)
     spec = p.get("spec") or {}
@@ -1236,9 +1255,11 @@ def hole_tools(p, base_id):
         raise RuntimeError("A hole feature needs between one and %d positions." % MAX_HOLES)
     box = store.bbox_of(base)
     diag = math.sqrt((box[3] - box[0]) ** 2 + (box[4] - box[1]) ** 2 + (box[5] - box[2]) ** 2)
-    pts, names, length, radius = hole_tool(spec, diag * 2.0 + 10.0)
     normal = ops.direction(p.get("normal"))
     xdir = ops.direction(p["xdir"]) if p.get("xdir") else perpendicular(normal)
+    if spec.get("kind") == "tapered":
+        return tapered_tool(spec, places, normal, xdir)
+    pts, names, length, radius = hole_tool(spec, diag * 2.0 + 10.0)
     solids, roles = [], []
     for k, place in enumerate(places):
         solid, r = revolved_tool(pts, names, ops.pnt(place), normal, xdir, "hole%d" % k)

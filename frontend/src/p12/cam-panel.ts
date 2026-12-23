@@ -180,6 +180,54 @@ export function camPanel(): DockPanel {
         genBar.el, opMsg.el, opHost,
       );
 
+      const sFeat = section('Holes and pockets');
+      const fList = el('<div class="u8-list cm-list" role="listbox" aria-label="Holes and pockets"></div>');
+      const fMsg = reportBox(3);
+      let found: Json[] = [];
+      const wanted = new Set<string>();
+      const describe = (f: Json): string => {
+        const d2 = (v: unknown): string => String(Number(Number(v).toFixed(3)));
+        if (f.kind === 'hole') {
+          const steps = (f.steps as Json[]).map((s) => `, ${t('counterbore')} ${d2(s.diameter)}`).join('') + (f.sinks as Json[]).map((s) => `, ${t('countersink')} ${d2(s.diameter)} x ${d2(s.angle)}°`).join('');
+          return `${Number(f.count) > 1 ? `${String(f.count)} x ` : ''}⌀${d2(f.diameter)} ${f.through ? t('through') : `${t('to')} ${d2(f.bottom)}`}${steps}`;
+        }
+        return `${f.kind === 'pocket' ? t('Pocket') : t('Open pocket')}, ${t('depth')} ${d2(Number(f.top) - Number(f.bottom))}, ${t('width')} ${d2(f.width)}`;
+      };
+      const paintFeat = (): void => patchList(fList, found, {
+        key: (f) => String(f.id),
+        create: (f) => {
+          const r = el('<div class="u8-row" role="option"><span class="u8-row-sub"></span><span class="u8-row-name"></span><span></span><span></span></div>');
+          r.addEventListener('click', () => { const id = String(f.id); if (!wanted.delete(id)) wanted.add(id); paintFeat(); });
+          return r;
+        },
+        update: (r, f) => {
+          setText(q(r, '.u8-row-sub'), String(f.id));
+          const n = q(r, '.u8-row-name');
+          setText(n, describe(f));
+          if (n.title !== String(f.guess ?? '')) n.title = String(f.guess ?? '');
+          setClass(r, 'is-selected', wanted.has(String(f.id)));
+        },
+      });
+      const findFeatures = async (): Promise<void> => {
+        const s = cam.setup();
+        const doc = docStore.activeId;
+        if (!s || !doc) { toast(t('Add a setup first.'), 'info'); return; }
+        try {
+          const r = await req<{ features: Json[]; holes: number; pockets: number }>('GET', `/api/docs/${encodeURIComponent(doc)}/cam/features?setup=${encodeURIComponent(s.id)}`);
+          found = r.features;
+          wanted.clear();
+          fMsg.set([`${r.holes} ${t('holes')}, ${r.pockets} ${t('pockets')}.`, t('Click rows to choose some of them; with none chosen all are used.')]);
+        } catch (e) { found = []; fMsg.set([text(e)], true); }
+        paintFeat();
+      };
+      const useFeatures = async (): Promise<void> => {
+        const s = cam.setup();
+        if (!s) { toast(t('Add a setup first.'), 'info'); return; }
+        const r = await cam.put<{ ops: Json[]; notes: string[] }>('POST', '/features', { setup: s.id, features: wanted.size ? [...wanted] : null });
+        if (r) fMsg.set([`${(r as unknown as { ops: Json[] }).ops.length} ${t('operation(s) added.')}`, ...(r as unknown as { notes: string[] }).notes.slice(0, 6)]);
+      };
+      sFeat.body.append(buttons(button('Find holes and pockets', () => { void findFeatures(); }, 'primary'), button('Add operations for them', () => { void useFeatures(); })), fList, fMsg.el);
+
       const sPath = section('Toolpath');
       const showTp = checkCtl('Show toolpaths in the view', true, () => { cam.layer?.setShown(showTp.get()); });
       const showRapid = checkCtl('Show rapid moves', true, () => { cam.layer?.setRapid(showRapid.get()); });
@@ -202,7 +250,7 @@ export function camPanel(): DockPanel {
       outName.placeholder = t('Output file (blank asks)');
       sPost.body.append(postSel.el, buttons(button('Preview code', () => { void preview(); }), button('Export code...', () => { void exportCode(); }, 'primary')), outName, postMsg.el, pre);
 
-      live.append(sSetups.root, sOps.root, sPath.root, sPost.root);
+      live.append(sSetups.root, sFeat.root, sOps.root, sPath.root, sPost.root);
 
       const selSetup = (): Setup | undefined => cam.setup();
       const selOp = (): Op | undefined => cam.op();

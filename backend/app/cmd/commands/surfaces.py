@@ -80,7 +80,7 @@ def curve_args(ctx, args, key="handles", edges_key="edges") -> list:
 def sub_edges(ctx, args, key="edges") -> list:
     given = args.get(key)
     if given:
-        return list(given)
+        return list(given) if isinstance(given, (list, tuple)) else [given]
     return list(ctx.doc.subselection.get("edges") or [])
 
 
@@ -977,6 +977,10 @@ def edge_group(ctx, args):
     refs = sub_edges(ctx, args)
     if not refs:
         raise CommandError("Select the edges first, or give edges as a list of {body, edge}.")
+    if args.get("body") is not None:
+        refs = [r if isinstance(r, dict) else {"body": args["body"], "edge": r} for r in refs]
+    if not all(isinstance(r, dict) and "body" in r and ("edge" in r or "edge_index" in r) for r in refs):
+        raise CommandError("Give edges as a list of {body, edge}, or the body and the numbers of its edges.")
     owner = refs[0]["body"]
     if any(r["body"] != owner for r in refs):
         raise CommandError("Pick edges of one body at a time.")

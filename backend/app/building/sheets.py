@@ -4,6 +4,8 @@ import os
 import re
 from datetime import datetime
 
+from app.building import annotate as N
+from app.building import drawer
 from app.building import drawings as D
 from app.building import model as M
 from app.core.eastern import EASTERN
@@ -14,10 +16,15 @@ from app.doc import tables as T
 from app.doc.document import Document
 from app.doc.entities import Arc, Circle, Hatch, LwPolyline, Text
 from app.doc.model import Drawing, layout_space
+from app.site import plansheets as SITE
 
 SCHEMA = 1
 HEADER = "SHEETS"
-TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement")
+TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member", "bending", "assembly", "arrangement", "part", "bars", "legend") + SITE.TYPES
+DRAWN = ("plan", "section", "elevation", "axon")
+TABLES = ("schedule", "drawlist", "bending", "legend", "sitetable")
+TEMPLATE = ("scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "marks", "fill", "look")
+LEGENDS = ("wall", "slab", "roof", "ceiling", "door", "window", "column", "beam", "stair", "keynote", "room", "department", "occupancy", "floor", "zone")
 SIDES = ("north", "south", "east", "west")
 DETAILS = ("auto", "coarse", "medium", "fine")
 SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
@@ -34,9 +41,14 @@ LAYERS = {
     "A-OVHD": (8, 13, "HIDDEN"), "A-DEMO": (1, 25, "DASHED"), "A-DOOR": (7, 25, "Continuous"), "A-GLAZ": (5, 18, "Continuous"),
     "A-TAGS": (7, 18, "Continuous"), "A-AREA-IDEN": (7, 25, "Continuous"), "A-GRID": (8, 13, "CENTER"), "A-GRID-IDEN": (7, 18, "Continuous"),
     "A-DIMS": (7, 13, "Continuous"), "A-SECT-MARK": (7, 35, "Continuous"), "A-ELEV-MARK": (7, 35, "Continuous"), "A-GRND": (7, 70, "Continuous"),
-    "A-LEVL": (8, 13, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
+    "A-LEVL": (8, 13, "DASHED"), "A-CLNG": (8, 13, "Continuous"), "A-HOLE": (8, 13, "DASHED"), "A-AREA-PATT": (9, 9, "Continuous"), "A-ANNO-NOTE": (7, 18, "Continuous"), "A-ANNO-LOST": (1, 25, "Continuous"),
+    "A-DETL": (7, 25, "Continuous"), "A-DETL-DASH": (7, 18, "DASHED"), "A-DETL-PATT": (8, 9, "Continuous"), "A-ANNO-CROP": (8, 9, "Continuous"), "A-CALL-MARK": (7, 35, "DASHED"), "A-ANNO-TTLB": (7, 25, "Continuous"), "A-ANNO-BRDR": (7, 50, "Continuous"), "A-ANNO-TEXT": (7, 18, "Continuous"),
     "A-ANNO-TABL": (7, 18, "Continuous"), "S-REBAR": (1, 25, "Continuous"), "S-REBAR-TAG": (1, 13, "Continuous"),
+    **SITE.LAYERS,
 }
+
+
+HATCH_SCALE = {"AR-CONC": 0.3, "NET": 0.5, "DOTS": 0.5, "ANSI31": 0.6, "ANSI33": 0.6}
 
 
 class SheetError(ValueError):
@@ -44,29 +56,45 @@ class SheetError(ValueError):
 
 
 def blank() -> dict:
-    return {"schema": SCHEMA, "next": 1, "views": {}, "sheets": [], "rules": [], "titles": {k: "" for k in TITLE_FIELDS}}
+    return {"schema": SCHEMA, "next": 1, "views": {}, "sheets": [], "rules": [], "titles": {k: "" for k in TITLE_FIELDS}, "templates": {}, "keynotes": {}}
 
 
 def header(d) -> dict:
     raw = d.header.get(HEADER)
     base = blank()
+    base["next"] += d.id_base or 0
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
+    else:
+        base["made"] = []
     if int(base.get("schema", 1)) > SCHEMA:
         raise SheetError("These sheets were written with schema %s by a newer FormCAD; this version reads schema %d." % (base.get("schema"), SCHEMA))
+    base["_site"] = lambda: _site_header(d)
     return base
 
 
+def _site_header(d) -> dict:
+    from app.site.store import header as site_header
+
+    return site_header(d)
+
+
+def site_of(S: dict) -> dict:
+    if "_site" not in S:
+        raise SheetError("The project has no site to draw.")
+    return S["_site"]()
+
+
 def save(d, S: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(S))
+    d.set_header(HEADER, copy.deepcopy({k: v for k, v in S.items() if k != "_site"}))
 
 
 def _new_id(S: dict, prefix: str) -> str:
     while True:
         n = "%s%d" % (prefix, S["next"])
         S["next"] += 1
-        if n not in S["views"] and not any(s["id"] == n for s in S["sheets"]):
+        if n not in S["views"] and n not in S.get("templates", {}) and not any(s["id"] == n for s in S["sheets"]):
             return n
 
 
@@ -102,6 +130,8 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
     out["renovation"] = str(v.get("renovation") or "all")
     if out["renovation"] not in D.RENOVATION:
         raise SheetError("A renovation filter is all, existing or proposed.")
+    if t in SITE.TYPES:
+        return SITE.norm(site_of(S), v, out)
     if t == "plan":
         sid = str(v.get("storey") or "")
         st = M.storey(h, sid)
@@ -128,6 +158,22 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         st = M.storey(h, sid)
         out["storey"] = sid
         out["name"] = out["name"] or "%s steel arrangement" % st["name"]
+    elif t == "bars":
+        from app.building import rebarviews
+
+        out["element"] = rebarviews.member_of(h, str(v.get("element") or ""))["id"]
+        if "scale" not in raw and not old:
+            out["scale"] = rebarviews.fitting(h, out["element"])
+        out["name"] = out["name"] or "Bars of %s" % out["element"]
+    elif t == "part":
+        from app.building import fabrication
+
+        out["element"], out["piece"] = str(v.get("element") or ""), str(v.get("piece") or "")
+        kind, p = fabrication.piece(h, out["element"], out["piece"])
+        if "scale" not in raw and not old:
+            span = max(p["w"], p["h"]) if kind == "plate" else p["L"]
+            out["scale"] = next((s for s in SCALES if s >= 2 and span / s <= 110.0), SCALES[-1])
+        out["name"] = out["name"] or out["piece"]
     elif t in ("member", "assembly"):
         eid = str(v.get("element") or "")
         el = h["elements"].get(eid)
@@ -147,6 +193,11 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         out["azimuth"] = M.num(v.get("azimuth", 225.0), "azimuth", -360, 360)
         out["altitude"] = M.num(v.get("altitude", 30.0), "altitude", 5, 85)
         out["name"] = out["name"] or "3D view"
+    elif t == "legend":
+        out["of"] = str(v.get("of") or "wall")
+        if out["of"] not in LEGENDS:
+            raise SheetError("A legend lists one of %s." % ", ".join(LEGENDS))
+        out["name"] = out["name"] or {"keynote": "Keynotes", "floor": "Floor finishes"}.get(out["of"], "%s legend" % out["of"].capitalize())
     elif t == "schedule":
         out["schedule"] = str(v.get("schedule") or "door")
         own = (h.get("schedules") or {}).get(out["schedule"])
@@ -157,7 +208,56 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
         out["name"] = out["name"] or (own["name"] if own else "%s schedule" % out["schedule"].capitalize())
     else:
         out["name"] = out["name"] or "Drawing list"
+    if t in DRAWN:
+        _more(h, S, v, out)
     return out
+
+
+def _more(h: dict, S: dict, v: dict, out: dict) -> None:
+    hide = [str(k) for k in v.get("hide") or [] if k in M.KINDS]
+    if hide:
+        out["hide"] = sorted(set(hide))
+    if v.get("without"):
+        out["without"] = sorted({str(k)[:80] for k in v["without"]})[:200]
+    for k in ("tags", "marks"):
+        if v.get(k) is False:
+            out[k] = False
+    if v.get("template"):
+        if v["template"] not in S["templates"]:
+            raise SheetError("No view template %s." % v["template"])
+        out["template"] = v["template"]
+    crop = v.get("crop")
+    if crop:
+        c = [M.num(x, "crop") for x in crop][:4]
+        if len(c) != 4:
+            raise SheetError("A crop is [x0, y0, x1, y1] in the view.")
+        c = [min(c[0], c[2]), min(c[1], c[3]), max(c[0], c[2]), max(c[1], c[3])]
+        if c[2] - c[0] < 10.0 or c[3] - c[1] < 10.0:
+            raise SheetError("A crop is at least 10 mm wide and high.")
+        out["crop"] = c
+    if v.get("notes"):
+        out["notes"] = v["notes"]
+    if v.get("parent") in S["views"]:
+        out["parent"] = v["parent"]
+        out["label"] = str(v.get("label") or _label(S))[:3]
+    if out["type"] == "plan":
+        if v.get("look") == "up":
+            out["look"] = "up"
+            if v.get("name") in (None, "", "%s plan" % M.storey(h, out["storey"])["name"]):
+                out["name"] = "%s ceiling plan" % M.storey(h, out["storey"])["name"]
+        fill = str(v.get("fill") or "")
+        if fill not in N.FILLS:
+            raise SheetError("An area plan is coloured by %s." % ", ".join(N.FILLS[1:]))
+        if fill:
+            out["fill"] = fill
+    if out["type"] == "elevation":
+        if v.get("p0") and v.get("p1"):
+            out["p0"], out["p1"] = M.pt(v["p0"], "p0"), M.pt(v["p1"], "p1")
+            if math.dist(out["p0"], out["p1"]) < 10.0:
+                raise SheetError("An elevation line is at least 10 mm long.")
+            out["depth"] = M.num(v.get("depth", 50000.0), "depth", 10.0, 1e6)
+        if v.get("mark"):
+            out["mark"] = M.pt(v["mark"], "mark")
 
 
 def add_view(h: dict, S: dict, raw: dict) -> dict:
@@ -173,7 +273,8 @@ def edit_view(h: dict, S: dict, vid: str, raw: dict) -> dict:
     old = S["views"].get(vid)
     if old is None:
         raise SheetError("No view %s." % vid)
-    v = norm_view(h, S, {k: x for k, x in raw.items() if k not in ("id", "type")}, old)
+    pin(h, S, vid)
+    v = norm_view(h, S, {k: x for k, x in raw.items() if k not in ("id", "type", "notes", "parent")}, old)
     v["id"] = vid
     S["views"][vid] = v
     return v
@@ -182,6 +283,9 @@ def edit_view(h: dict, S: dict, vid: str, raw: dict) -> dict:
 def remove_view(S: dict, vid: str) -> None:
     if S["views"].pop(vid, None) is None:
         raise SheetError("No view %s." % vid)
+    for v in S["views"].values():
+        if v.get("parent") == vid:
+            v.pop("parent")
     for s in S["sheets"]:
         s["views"] = [p for p in s["views"] if p["view"] != vid]
 
@@ -204,7 +308,8 @@ def add_sheet(S: dict, raw: dict) -> dict:
     if len(S["sheets"]) >= MAX_SHEETS:
         raise SheetError("A set holds at most %d sheets." % MAX_SHEETS)
     paper = _paper(raw.get("paper") or "A1")
-    number = str(raw.get("number") or "A-%03d" % (101 + len(S["sheets"])))[:20]
+    used = {s["number"] for s in S["sheets"]}
+    number = str(raw.get("number") or next(n for n in ("A-%03d" % k for k in range(101, 10000)) if n not in used))[:20]
     if any(s["number"] == number for s in S["sheets"]):
         raise SheetError("Sheet number %s is taken." % number)
     s = {"id": _new_id(S, "S"), "number": number, "name": str(raw.get("name") or "Sheet")[:80], "paper": paper["name"], "views": []}
@@ -235,52 +340,294 @@ def place(S: dict, sid: str, vid: str, at=None) -> dict:
     s = sheet_of(S, sid)
     if vid not in S["views"]:
         raise SheetError("No view %s." % vid)
-    s["views"] = [p for p in s["views"] if p["view"] != vid]
-    rec = {"view": vid}
+    old = next((p for p in s["views"] if p["view"] == vid), None)
+    rec = {**(old or {}), "view": vid}
     if at is not None:
         rec["at"] = M.pt(at, "at")
-    s["views"].append(rec)
+    if old is None:
+        s["views"].append(rec)
+    else:
+        s["views"][s["views"].index(old)] = rec
     return s
 
 
 def markers(S: dict, h: dict) -> list:
     out = []
+    on = sheets_of(S)
     for v in S["views"].values():
+        if v.get("parent"):
+            continue
+        rec = {"type": v["type"], "label": v.get("label", ""), "sheet": on.get(v["id"], ""), "view": v["id"]}
         if v["type"] == "section":
-            out.append({"type": "section", "p0": v["p0"], "p1": v["p1"], "label": v["label"]})
+            out.append({**rec, "p0": v["p0"], "p1": v["p1"], "depth": v["depth"]})
         elif v["type"] == "elevation":
             try:
-                p0, p1, _ = D.elevation_line(h, v["side"])
+                p0, p1, depth = N.line_of(h, v)
             except D.DrawingError:
                 continue
-            out.append({"type": "elevation", "p0": p0.tolist(), "p1": p1.tolist(), "label": v["label"]})
+            out.append({**rec, "p0": p0, "p1": p1, "depth": depth, "mark": v.get("mark")})
     return out
 
 
-def view_prims(h: dict, S: dict, v: dict) -> list:
-    opts = {"detail": v["detail"], "renovation": v["renovation"]}
+def sheets_of(S: dict) -> dict:
+    return {p["view"]: s["number"] for s in S["sheets"] for p in s["views"]}
+
+
+def effective(S: dict, v: dict) -> dict:
+    t = (S.get("templates") or {}).get(v.get("template") or "")
+    return {**v, **{k: x for k, x in t["fields"].items() if k in TEMPLATE and (k in v or k in ("hide", "tags", "marks", "fill", "look"))}} if t else v
+
+
+def _key(state: str, v: dict) -> tuple:
+    return state, repr({k: v.get(k) for k in ("type", "storey", "scale", "detail", "renovation", "cut", "dims", "grids", "hide", "without", "tags", "look", "p0", "p1", "depth", "side", "azimuth", "altitude")})
+
+
+def _made(h: dict, v: dict) -> tuple:
     s = v["scale"]
+    opts = {k: v.get(k) for k in ("detail", "renovation", "hide", "without", "look") if v.get(k)}
+    opts["tags"] = v.get("tags", True)
     if v["type"] == "plan":
-        return D.plan(h, v["storey"], s, {**opts, "cut": v["cut"], "dims": v["dims"], "grids": v["grids"]}, markers(S, h))
-    if v["type"] == "section":
-        return D.section(h, v["p0"], v["p1"], v["depth"], s, opts, True)
-    if v["type"] == "elevation":
-        p0, p1, depth = D.elevation_line(h, v["side"])
-        return D.section(h, p0, p1, depth, s, opts, False)
+        got = D.plan(h, v["storey"], s, {**opts, "cut": v["cut"], "dims": v["dims"], "grids": v["grids"]})
+    elif v["type"] == "axon":
+        got = D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
+    else:
+        p0, p1, depth = N.line_of(h, v)
+        got = D.section(h, p0, p1, depth, s, opts, v["type"] == "section")
+    return got, D._bbox(got) or [0.0, 0.0, 1.0, 1.0]
+
+
+def _body(h: dict, v: dict) -> tuple:
+    return drawer.body(_key(D.signature(h), v), lambda: _made(h, v))
+
+
+def to_draw(h: dict, S: dict, sheets: list) -> tuple:
+    """The state of the building, how many of the views on some sheets are drawn from it, and those of them not drawn yet."""
+    state, rows = D.signature(h), {}
+    for sheet in sheets:
+        for p in sheet["views"]:
+            v = S["views"].get(p["view"])
+            if v is not None and v["type"] in DRAWN:
+                v = effective(S, v)
+                rows[_key(state, v)] = v
+    return state, len(rows), [(k, lambda v=v: _made(h, v)) for k, v in rows.items() if not drawer.known(k)]
+
+
+def _callouts(S: dict, v: dict, s: float) -> list:
+    out = []
+    on = sheets_of(S)
+    for c in S["views"].values():
+        if c.get("parent") != v["id"] or not c.get("crop"):
+            continue
+        x0, y0, x1, y1 = c["crop"]
+        r = 5.0 * s
+        tip = [x1 + 6.0 * s, y1 + 6.0 * s]
+        k = r / math.sqrt(2.0)
+        out += [{"k": "pg", "L": "A-CALL-MARK", "e": "", "pts": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}, {"k": "pl", "L": "A-SECT-MARK", "e": "", "pts": [[x1, y1], [tip[0], tip[1]]]},
+                {"k": "c", "L": "A-SECT-MARK", "e": "", "c": [tip[0] + k, tip[1] + k], "r": r}]
+        out += D._bubble([tip[0] + k, tip[1] + k], c.get("label", ""), on.get(c["id"], ""), s, "A-SECT-MARK")
+    return out
+
+
+def set_template(h: dict, S: dict, tid: str, raw: dict) -> dict:
+    old = S["templates"].get(tid) if tid else None
+    if tid and old is None:
+        raise SheetError("No view template %s." % tid)
+    name = str(raw.get("name") or (old or {}).get("name") or "").strip()[:60]
+    if not name:
+        raise SheetError("A view template needs a name.")
+    got = {**(old or {}).get("fields", {}), **{k: x for k, x in (raw.get("fields") or {}).items() if k in TEMPLATE}}
+    probe = norm_view(h, S, {"type": "plan", "storey": h["storeys"][0]["id"], **got})
+    rec = {"id": tid or _new_id(S, "VT"), "name": name, "fields": {k: probe[k] for k in got if k in probe}}
+    S["templates"][rec["id"]] = rec
+    return rec
+
+
+def drop_template(S: dict, tid: str) -> dict:
+    if S["templates"].pop(tid, None) is None:
+        raise SheetError("No view template %s." % tid)
+    for v in S["views"].values():
+        if v.get("template") == tid:
+            v.pop("template")
+    return {"removed": tid}
+
+
+def set_keynotes(S: dict, rows: dict, replace: bool = False) -> dict:
+    out = {} if replace else dict(S["keynotes"])
+    for k, x in (rows or {}).items():
+        code = str(k).strip()[:40]
+        if not code:
+            continue
+        if x in (None, ""):
+            out.pop(code, None)
+        else:
+            out[code] = str(x)[:300]
+    if len(out) > 5000:
+        raise SheetError("A project keeps at most 5000 keynotes.")
+    S["keynotes"] = dict(sorted(out.items()))
+    return S["keynotes"]
+
+
+def view_of(S: dict, vid: str) -> dict:
+    v = S["views"].get(vid)
+    if v is None:
+        raise SheetError("No view %s." % vid)
+    return v
+
+
+def pin(h: dict, S: dict, vid: str) -> None:
+    v = S["views"].get(vid)
+    for s in S["sheets"]:
+        for p in s["views"]:
+            if p["view"] == vid and "at" in p and "o" not in p and v and v["type"] in DRAWN and not v.get("crop"):
+                box, _, _ = _paper_box(view_prims(h, S, v), effective(S, v)["scale"])
+                p["o"] = [round(box[0], 3), round(box[1], 3)]
+
+
+def add_note(h: dict, S: dict, vid: str, raw: dict) -> dict:
+    v = view_of(S, vid)
+    pin(h, S, vid)
+    if raw.get("type") == "row":
+        raw = {"type": "dim", "refs": N.row_of(h, v, M.pt(raw.get("p0"), "p0"), M.pt(raw.get("p1"), "p1")), "at": raw.get("at") or raw.get("p0"), "dir": raw.get("dir")}
+    notes = v.setdefault("notes", [])
+    if len(notes) >= 2000:
+        raise SheetError("A view holds at most 2000 notes.")
+    n = N.normal(h, effective(S, v), raw)
+    n["id"] = _new_id(S, "N")
+    notes.append(n)
+    return n
+
+
+def edit_note(h: dict, S: dict, vid: str, nid: str, raw: dict) -> dict:
+    v = view_of(S, vid)
+    for i, n in enumerate(v.get("notes") or []):
+        if n["id"] == nid:
+            pin(h, S, vid)
+            got = N.normal(h, effective(S, v), raw, n)
+            got["id"] = nid
+            v["notes"][i] = got
+            return got
+    raise SheetError("No note %s in %s." % (nid, v["name"]))
+
+
+def drop_note(S: dict, vid: str, nid: str) -> dict:
+    v = view_of(S, vid)
+    left = [n for n in v.get("notes") or [] if n["id"] != nid]
+    if len(left) == len(v.get("notes") or []):
+        raise SheetError("No note %s in %s." % (nid, v["name"]))
+    v["notes"] = left
+    return {"removed": nid}
+
+
+def tag_all(h: dict, S: dict, vid: str, kind: str, what: str) -> dict:
+    v = view_of(S, vid)
+    pin(h, S, vid)
+    have = {(n["e"], n["what"]) for n in v.get("notes") or [] if n["type"] == "tag"}
+    here = v.get("storey")
+    s = effective(S, v)["scale"]
+    made = []
+    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
+        if e["kind"] != kind or not M.visible(h, e) or (here and e["storey"] != here) or (e["id"], what) in have:
+            continue
+        base = N.place(h, v, {"t": "mid", "e": e["id"]})
+        up = (0.0, 6.0 * s) if kind in ("wall", "beam") else (0.0, 0.0)
+        made.append(add_note(h, S, vid, {"type": "tag", "e": e["id"], "what": what, "p": [base[0] + up[0], base[1] + up[1]]})["id"])
+    return {"added": made}
+
+
+def callout(h: dict, S: dict, vid: str, raw: dict) -> dict:
+    v = view_of(S, vid)
+    if v["type"] not in ("plan", "section", "elevation"):
+        raise SheetError("A callout enlarges part of a plan, a section or an elevation.")
+    pin(h, S, vid)
+    keep = {k: x for k, x in v.items() if k not in ("id", "notes", "name", "label", "crop", "parent", "template")}
+    keep["dims"] = False
+    c = add_view(h, S, {**keep, "scale": raw.get("scale") or 20, "detail": raw.get("detail") or "fine", "crop": raw.get("crop"), "parent": vid, "label": _label(S), "name": raw.get("name") or ""})
+    c["name"] = str(raw.get("name") or "Detail %s" % c["label"])[:80]
+    return c
+
+
+def placed(h: dict, S: dict, sheet: dict, cache: dict | None = None) -> list:
+    cache = {} if cache is None else cache
+    _, _, area = sheet_area(_paper(sheet["paper"]))
+    out = []
+    for p in sheet["views"]:
+        v = S["views"].get(p["view"])
+        if v is None:
+            continue
+        v = effective(S, v)
+        if v["id"] not in cache:
+            try:
+                cache[v["id"]] = view_prims(h, S, v)
+            except D.DrawingError as err:
+                cache[v["id"]] = [{"k": "t", "L": "A-ANNO-LOST", "e": "", "p": [0.0, 0.0], "s": str(err), "h": 2.5, "al": "bl"}]
+        prims = cache[v["id"]]
+        box, vw, vh = _paper_box(prims, v["scale"])
+        out.append({"p": p, "view": v, "prims": prims, "box": box, "w": vw, "h": vh, "tables": all(q.get("paper") for q in prims)})
+    taken = [[r["p"]["at"][0], r["p"]["at"][1], r["p"]["at"][0] + r["w"], r["p"]["at"][1] + r["h"] + TITLE_BAND] for r in out if "at" in r["p"]]
+    for r in out:
+        p, v = r["p"], r["view"]
+        if "at" in p:
+            r["at"] = p["at"]
+        else:
+            r["at"] = _free_spot(area, taken, r["w"], r["h"] + TITLE_BAND) or [area[0], area[1]]
+            taken.append([r["at"][0], r["at"][1], r["at"][0] + r["w"], r["at"][1] + r["h"] + TITLE_BAND])
+        pad = 0.0 if r["tables"] else 4.0
+        r["origin"] = v["crop"][:2] if v.get("crop") else p.get("o") or [r["box"][0], r["box"][1]]
+        r["base"] = [r["at"][0] + pad, r["at"][1] + TITLE_BAND + pad]
+    return out
+
+
+def anchor(h: dict, S: dict, sheet: dict) -> dict:
+    for r in placed(h, S, sheet):
+        p = r["p"]
+        if "at" not in p:
+            p["at"] = [round(r["at"][0], 1), round(r["at"][1], 1)]
+        if "o" not in p and r["view"]["type"] in DRAWN and not r["view"].get("crop"):
+            p["o"] = [round(r["origin"][0], 3), round(r["origin"][1], 3)]
+    return sheet
+
+
+def view_prims(h: dict, S: dict, v: dict) -> list:
+    if v["type"] in SITE.TYPES:
+        return SITE.prims(site_of(S), v)
+    v = effective(S, v)
+    s = v["scale"]
+    if v["type"] in DRAWN:
+        body, box = _body(h, v)
+        out = list(body)
+        if v["type"] == "plan":
+            out = N.area_fill(h, v) + out
+            if v.get("marks", True):
+                for mk in D.spread(markers(S, h), box, s):
+                    out += D._marker(mk, s)
+        crop = v.get("crop")
+        if crop:
+            out = N.clip(out, crop, s)
+        return out + _callouts(S, v, s) + N.prims(h, S, v)
+    if v["type"] == "legend":
+        return N.legend(h, S, v)
     if v["type"] == "member":
         return D.member(h, v["element"], s)
     if v["type"] == "assembly":
         return D.assembly(h, v["element"], s)
+    if v["type"] == "part":
+        from app.building import fabrication
+
+        return fabrication.drawing(h, v["element"], v["piece"], s)
     if v["type"] == "arrangement":
         return D.arrangement(h, v["storey"], s)
+    if v["type"] == "bars":
+        from app.building import rebarviews
+
+        return rebarviews.prims(h, v["element"], s)
     if v["type"] == "bending":
         from app.building import steel
 
         bs = steel.bending_schedule(h)
-        return _table_prims({"columns": ["Member", "Bar mark", "Size", "No.", "Length m", "Shape", "Total m", "kg"], "widths": [20, 26, 12, 10, 22, 14, 20, 18],
-                             "rows": [[r["member"], r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"]] for r in bs["rows"]] + [["", "Total", "", "", "", "", bs["total_m"], bs["mass_kg"]]]})
-    if v["type"] == "axon":
-        return D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
+        more = bs["letters"]
+        return _table_prims({"columns": ["Member", "Bar mark", "Size", "No.", "Length m", "Shape", "Total m", "kg", *more], "widths": [20, 26, 12, 10, 22, 14, 20, 18] + [14] * len(more),
+                             "rows": [[r["member"], r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], *(r["dims"].get(k, "") for k in more)] for r in bs["rows"]]
+                             + [["", "Total", "", "", "", "", bs["total_m"], bs["mass_kg"], *([""] * len(more))]]})
     if v["type"] == "schedule":
         own = (h.get("schedules") or {}).get(v["schedule"])
         if own is not None:
@@ -397,7 +744,29 @@ def layout_views(h: dict, S: dict, vids: list, paper_name: str = "A1", start_nam
     return made
 
 
+def clear_set(S: dict) -> None:
+    """Takes away what `default_set` made and nothing else. A project saved before the set was remembered loses its building
+    sheets, as it always did, and keeps every sheet that holds a drawing of the site."""
+    made = S.get("made")
+    if made is None:
+        views = {k for k, v in S["views"].items() if v["type"] not in SITE.TYPES}
+        sheets = {s["id"] for s in S["sheets"] if all(p["view"] in views for p in s["views"])}
+    else:
+        views = sheets = set(made)
+    S["sheets"] = [s for s in S["sheets"] if s["id"] not in sheets]
+    for vid in [k for k in S["views"] if k in views]:
+        remove_view(S, vid)
+    S["made"] = []
+
+
 def default_set(h: dict, S: dict, paper_name: str = "A1") -> list:
+    had = {*S["views"], *(s["id"] for s in S["sheets"])}
+    made = _default_set(h, S, paper_name)
+    S["made"] = [i for i in [*S["views"], *(s["id"] for s in S["sheets"])] if i not in had]
+    return made
+
+
+def _default_set(h: dict, S: dict, paper_name: str) -> list:
     plans, cuts, tabs = [], [], []
     box = D.model_box(h)
     for st in h["storeys"]:
@@ -432,6 +801,7 @@ def autotext(text: str, h: dict, S: dict, sheet: dict, scales: str) -> str:
     vals = {"project": h["project"].get("name") or "Project", "building": h["project"].get("building", ""), "site": h["project"].get("site", ""), "sheet": sheet["number"], "title": sheet["name"],
             "date": _today(), "scale": scales, "index": str(idx), "count": str(len(S["sheets"]))}
     vals.update({k: S["titles"].get(k, "") for k in TITLE_FIELDS})
+    vals.update({k: str(v) for k, v in (sheet.get("fields") or {}).items() if k in ("author", "checker", "date") and v})
     return re.sub(r"\{([a-z]+)\}", lambda m: vals.get(m.group(1), m.group(0)), text)
 
 
@@ -483,6 +853,8 @@ class _Pen:
 
     def _style(self, ent, p: dict):
         ent.layer = p["L"]
+        if p.get("color"):
+            ent.color = int(p["color"])
         e = self.h["elements"].get(p.get("e") or "")
         for r in self.rules:
             if _match(r, e):
@@ -525,7 +897,7 @@ class _Pen:
                 if p.get("solid"):
                     ent = Hatch(pattern="SOLID", solid=True, loops=loops, style=0)
                 else:
-                    ent = Hatch(pattern=p.get("pattern", "ANSI31"), loops=loops, pattern_scale=1.0 if p.get("pattern") != "AR-CONC" else 0.05, style=0)
+                    ent = Hatch(pattern=p.get("pattern", "ANSI31"), loops=loops, pattern_scale=HATCH_SCALE.get(p.get("pattern"), 1.0), style=0)
                 self.add(ent, p)
             elif k == "c":
                 self.add(Circle(center=[*f(p["c"]), 0.0], radius=r(p["r"])), p)
@@ -602,7 +974,7 @@ def _view_title(pen, x: float, y: float, w: float, num: int, v: dict) -> None:
     pen.add(Circle(center=[x + r, y + r + 1.0, 0.0], radius=r), {"L": "A-ANNO-TEXT"})
     _text(pen, [x + r, y + r + 1.0], str(num), 3.0, "mc")
     _text(pen, [x + 2 * r + 3.0, y + r + 2.0], v["name"], 3.5, "bl")
-    if v["type"] not in ("schedule", "drawlist", "bending"):
+    if v["type"] not in TABLES:
         _text(pen, [x + 2 * r + 3.0, y + 1.0], "1:%d" % v["scale"], 2.5, "bl")
     _line(pen, [x + 2 * r + 2.0, y + r + 1.0], [x + max(w, 60.0), y + r + 1.0], "A-ANNO-TEXT")
 
@@ -625,7 +997,7 @@ def compose(h: dict, S: dict, sheet_ids: list | None = None) -> Document:
     first = True
     for sheet in chosen:
         paper = _paper(sheet["paper"])
-        w, hgt, area = sheet_area(paper)
+        w, hgt, _ = sheet_area(paper)
         lname = _layout_name(sheet)
         if first and LO.names(d):
             LO.rename(d, LO.names(d)[0], lname)
@@ -635,37 +1007,68 @@ def compose(h: dict, S: dict, sheet_ids: list | None = None) -> Document:
         first = False
         space = layout_space(lname)
         pen = _Pen(d, space, h, S["rules"])
-        scales = sorted({S["views"][p["view"]]["scale"] for p in sheet["views"] if p["view"] in S["views"] and S["views"][p["view"]]["type"] not in ("schedule", "drawlist", "bending")})
+        rows = placed(h, S, sheet, cache)
+        scales = sorted({r["view"]["scale"] for r in rows if r["view"]["type"] not in TABLES})
         _title_block(pen, h, S, sheet, w, hgt, ", ".join("1:%d" % s for s in scales) or "As shown")
-        sizes = []
-        for p in sheet["views"]:
-            v = S["views"].get(p["view"])
-            if v is None:
-                continue
-            if v["id"] not in cache:
-                cache[v["id"]] = view_prims(h, S, v)
-            prims = cache[v["id"]]
-            box, vw, vh = _paper_box(prims, v["scale"])
-            sizes.append((p, v, prims, box, vw, vh))
-        taken = [[s[0]["at"][0], s[0]["at"][1], s[0]["at"][0] + s[4], s[0]["at"][1] + s[5] + TITLE_BAND] for s in sizes if "at" in s[0]]
-        for num, (p, v, prims, box, vw, vh) in enumerate(sizes, 1):
-            if "at" in p:
-                at = p["at"]
-            else:
-                at = _free_spot(area, taken, vw, vh + TITLE_BAND) or [area[0], area[1]]
-                taken.append([at[0], at[1], at[0] + vw, at[1] + vh + TITLE_BAND])
-            tables = all(q.get("paper") for q in prims)
-            pad = 0.0 if tables else 4.0
-            origin = [box[0], box[1]]
-            place_at = [at[0] + pad, at[1] + TITLE_BAND + pad]
-            pen.emit(prims, (float(v["scale"]), origin, place_at))
-            _view_title(pen, at[0], at[1], vw, num, v)
+        for num, r in enumerate(rows, 1):
+            pen.emit(r["prims"], (float(r["view"]["scale"]), r["origin"], r["base"]))
+            _view_title(pen, r["at"][0], r["at"][1], r["w"], num, r["view"])
     return Document(d, name="Sheets", kind="drawing")
 
 
 def _layout_name(sheet: dict) -> str:
     raw = ("%s %s" % (sheet["number"], sheet["name"])).strip()
     return re.sub(r"[<>/\\\":;?*|=`]", " ", raw)[:200].strip() or sheet["id"]
+
+
+def sheet_map(h: dict, S: dict, sid: str) -> dict:
+    sheet = sheet_of(S, sid)
+    paper = _paper(sheet["paper"])
+    w, hgt, _ = sheet_area(paper)
+    out = []
+    marks = markers(S, h)
+    for r in placed(h, S, sheet):
+        v, s = r["view"], (1.0 if r["tables"] else float(r["view"]["scale"]))
+        o, b = r["origin"], r["base"]
+
+        def at(q):
+            return [round((q[0] - o[0]) / s + b[0], 3), round((q[1] - o[1]) / s + b[1], 3)]
+
+        rec = {"view": v["id"], "type": v["type"], "name": v["name"], "scale": s, "origin": o, "base": b, "at": r["at"], "rect": [r["at"][0], r["at"][1], r["at"][0] + r["w"], r["at"][1] + r["h"] + TITLE_BAND], "notes": [], "marks": [], "calls": []}
+        notes = {n["id"]: n for n in v.get("notes") or []}
+        boxes: dict = {}
+        for p in r["prims"]:
+            if p.get("n"):
+                q = D._bbox([p], s)
+                c = boxes.get(p["n"])
+                boxes[p["n"]] = q if c is None else [min(c[0], q[0]), min(c[1], q[1]), max(c[2], q[2]), max(c[3], q[3])]
+        for nid, q in boxes.items():
+            n = notes[nid]
+            hot = None
+            if n["type"] in ("text", "tag", "level"):
+                base = N.place(h, v, n["to"]) or n["last"]
+                hot = [base[0] + n["d"][0], base[1] + n["d"][1]]
+            elif n["type"] == "dim":
+                u, m = N._axes(n["dir"], n["last"])
+                k = n["last"][0][0] * m[0] + n["last"][0][1] * m[1] + n["off"]
+                mid = [(n["last"][0][i] + n["last"][-1][i]) / 2.0 for i in (0, 1)]
+                k -= mid[0] * m[0] + mid[1] * m[1]
+                hot = [mid[0] + m[0] * k, mid[1] + m[1] * k]
+            rec["notes"].append({"id": nid, "type": n["type"], "what": n.get("what"), "s": n.get("s"), "box": [*at(q[:2]), *at(q[2:])], "hot": at(hot) if hot else None})
+        if v["type"] == "plan" and v.get("marks", True):
+            box = _body(h, v)[1]
+            for mk in D.spread(marks, box, s):
+                if mk["type"] == "section":
+                    rec["marks"].append({"view": mk["view"], "type": "section", "label": mk["label"], "p0": at(mk["p0"]), "p1": at(mk["p1"]), "depth": round(mk["depth"] / s, 3)})
+                else:
+                    rec["marks"].append({"view": mk["view"], "type": "elevation", "label": mk["label"], "at": at(mk["spot"])})
+        for c in S["views"].values():
+            if c.get("parent") == v["id"] and c.get("crop"):
+                rec["calls"].append({"view": c["id"], "label": c.get("label", ""), "box": [*at(c["crop"][:2]), *at(c["crop"][2:])]})
+        if v.get("crop"):
+            rec["crop"] = [*at(v["crop"][:2]), *at(v["crop"][2:])]
+        out.append(rec)
+    return {"paper": [w, hgt], "views": out}
 
 
 def preview_svg(h: dict, S: dict, sid: str) -> bytes:

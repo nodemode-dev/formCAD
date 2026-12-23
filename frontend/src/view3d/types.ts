@@ -23,6 +23,7 @@ export interface BodyData {
   snaps: SnapPoint[];
   component?: string;
   instance?: string;
+  way?: number[];
 }
 
 export interface SnapPoint {
@@ -110,6 +111,7 @@ export interface ViewListener {
   onLevel?: (l: PickLevel) => void;
   onHint?: (text: string) => void;
   onPoint?: (p: Vec3, snap: SnapHit | null) => void;
+  onObject?: (handle: number, p: Vec3, drop: boolean) => void;
 }
 
 export const MODE_LABELS: Record<DisplayMode, string> = {

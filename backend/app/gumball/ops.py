@@ -10,6 +10,7 @@ from app.doc.entities import Line, Point, Polyline3d, Spline
 from app.doc.kinds.nurbscurve import NurbsCurve
 from app.gumball import frame as fr
 from app.gumball import state
+from app.render import looks
 from app.solid import work
 from app.solid.work import SolidError
 
@@ -119,20 +120,29 @@ def worker_params(aff, s: float) -> dict:
     return {}
 
 
+def carry_solids(doc, handles, aff, copy_flag: bool) -> list:
+    d = doc.drawing
+    params = solid_params(aff, work.mm(d))
+    try:
+        got = multibody.copy_bodies(d, handles, params, 1) if copy_flag else multibody.move(d, handles, params)
+    except (SolidError, multibody.BodyError) as err:
+        raise OpError(str(err))
+    return list(got.get("handles") or [])
+
+
 def transform_solid(doc, body, aff, copy_flag: bool):
     d = doc.drawing
     s = work.mm(d)
-    owned = multibody.part_owner(d, [body])[1]
-    if owned and aff.kind == "scale":
-        raise OpError("The body of a part with a feature tree cannot be scaled here; copy it first.")
+    if aff.kind == "scale" and not copy_flag:
+        from app.part import direct, lanes
+        from app.part.registry import PartError
+
+        if lanes.path_of(d, body.handle) is not None:
+            try:
+                return direct.scale_body(doc, body.handle, aff)
+            except PartError as err:
+                raise OpError(str(err))
     try:
-        if aff.kind in ("move", "rotate"):
-            params = solid_params(aff, s)
-            if copy_flag:
-                got = multibody.copy_bodies(d, [body.handle], params, 1)
-                return list(got.get("handles") or [])
-            got = multibody.move(d, [body.handle], params)
-            return list(got.get("handles") or [])
         wid = work.worker_id(d, body)
         if aff.kind == "scale" and not aff.factor:
             rows = aff.rows12()
@@ -143,6 +153,7 @@ def transform_solid(doc, body, aff, copy_flag: bool):
         if copy_flag:
             new = work.new_body(d, res["id"], res["summary"], body.name, dict(body.source, copied=True), body.rgb)
             new.material = body.material
+            looks.carry(body, new)
             handle = d.add_entity(new, body.owner)
             d.modify(handle).layer = body.layer
             return [handle]
@@ -155,6 +166,8 @@ def transform_solid(doc, body, aff, copy_flag: bool):
 
 
 def check_op(op: dict) -> None:
+    if not isinstance(op, dict):
+        raise OpError("Say what to do: move, rotate or scale.")
     kind = str(op.get("type", op.get("op", ""))).lower()
     if kind == "scale":
         for key in ("factor",):
@@ -179,7 +192,7 @@ def apply(doc, op: dict, handles=None, copy_flag: bool = False) -> dict:
         aff = fr.build(op, desc["axes"], np.asarray(desc["origin"], dtype=np.float64))
     except (fr.FrameError, TypeError, ValueError) as err:
         raise OpError(str(err))
-    made, skipped = [], 0
+    made, solids, skipped = [], [], 0
     for h in picked:
         e = d.get(h)
         if e is None:
@@ -187,7 +200,9 @@ def apply(doc, op: dict, handles=None, copy_flag: bool = False) -> dict:
         if locked(doc, e):
             skipped += 1
             continue
-        if e.kind == "solidbody":
+        if e.kind == "solidbody" and aff.kind in ("move", "rotate"):
+            solids.append(h)
+        elif e.kind == "solidbody":
             made.extend(transform_solid(doc, e, aff, copy_flag))
         else:
             got = transform_entity(doc, e, aff, copy_flag)
@@ -195,6 +210,8 @@ def apply(doc, op: dict, handles=None, copy_flag: bool = False) -> dict:
                 made.append(got)
             else:
                 skipped += 1
+    if solids:
+        made.extend(carry_solids(doc, solids, aff, copy_flag))
     st = state.memory(doc)
     if st["manual"] and st.get("origin"):
         st["origin"] = aff.point(st["origin"])

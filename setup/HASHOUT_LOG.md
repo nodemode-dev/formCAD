@@ -2,6 +2,34 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Lists of texts to translate · v0.82.0 (messages.py, ui_texts.mjs, ui_texts_left_out.txt, tests/test_messages.py)
+
+`messages.py build` reads `backend/app` with Python's `ast` and writes the lists in `frontend/src/ui/i18n/messages/`: options, prompts (with command names, labels and descriptions), common (refusals and notes a person is likely to meet, chosen by the files in `COMMON`) and rest. It follows a text through helper functions to the prompt or the exception, opens choices such as "" or "es" into one text each, and turns every other inserted value into {1}, {2}. `unread` names the places it cannot read (64, mostly errors passed on from another place). **After any change to a message in the engine run `build` and commit the lists**; `check` fails otherwise, and `tests/test_messages.py` runs it in CI (about 30 seconds).
+
+`ui_texts.mjs` lists the English texts of the interface without a key, with the parser that comes with Vite. `messages.py add-ui FILE` adds its output (`plain`) to the list `ui`. What is no text for people stands in `ui_texts_left_out.txt`. This one is not run in CI.
+
+`out FOLDER` writes `number|English` for the translators, `take FOLDER ENGLISH_FOLDER` turns `<file>.<lang>.txt` into tables. Numbers hold only for the English files they came from, so keep those until the translation is back. A row is left out when its placeholders or its words in square brackets differ from the English, or when it has an em dash.
+
+The messages of the kernel, mesher and BIM workers are not in the lists.
+
+## Worker releases · v0.82.0 (../release/, freeze_bim, freeze_bim.bat, build_web.py, tests/test_release_tools.py)
+
+**A second release of a worker could not be put together.** Each build job starts from the record in the tree. After 8.0.1 that record lists all four platforms, `update_record.py` replaced one of them, and `merge_records.py` then stopped with "appears twice". A record of another release number now starts empty; the pins of the upstream sources stay.
+
+**The library table.** `templates/libraries-bim.json` names every compiled file a BIM archive can hold. `THIRD-PARTY-NOTICES.txt` is the same on every platform, because the merge requires it, so it carries the whole table; the files of one archive are in its `SHARED-LIBRARIES.txt`. A file without a row is a warning in the release workflow and an error in `dry_run`: an unknown system library of a runner should not throw away an hour of signing, and the release is a draft until a person publishes it.
+
+**The browser part.** `pack_release.py` makes `bim-web-<release>.tar.gz` when it fetches the sources (`finalize --fetch-sources`, which the workflow already calls) or with `--web`. Its name ends in `.tar.gz`, so the workflow uploads it without a change. The app record gets a `web` entry with address and SHA-256. `build_web.py` takes wheels and `bim/*.py` from there when the entry exists, and until then does what it did; the pins moved to `templates/web-bim.json` so both read one list. With a release on record the page holds the released Python files, so a change in `bim/` reaches the browser build with the next BIM release, as on the desktop.
+
+**No CGAL in the Windows BIM archive.** The Windows wheel compiles MPIR and MPFR into its three CGAL plugins without saying which versions, so their source could not be offered. The worker never loads them: `ldd` shows no other file asking for them, and the selfcheck passes with the three taken away (run on Linux). Both freeze scripts delete them on Windows before the selfcheck, so a Windows build that did need them stops there. The rows of `libraries-bim.json` name only the `.so` and `.dylib` files, so a DLL that slips back in is reported as unknown. CGAL 5.5.5 and MPIR left the source list. Linux and macOS keep theirs, whose versions are known.
+
+**Source asset.** `.tar.xz` addresses are packed too, the GPL programs carry `GPL-OFFER.txt` in it, and `build/` has the install and freeze scripts and the pins.
+
+## Test steps have a time limit, and the browser tests load the built interface · v0.81.0 (../.github/workflows/ci.yml, ../e2e/, ../frontend/src/dev-hooks.ts, test, test.bat)
+
+No test step may take more than seven minutes, so each step of the `test` job has a limit. The browser suite loaded the dev server, which sends several hundred modules for each fresh page. It now builds the interface once (under two seconds, not minified, in development mode so the hooks for tests are there) and serves it with Vite's preview: 329 to 199 seconds for the suite. The bundle is also what users get, so a fault that only the build has shows here. Tests cannot import source files from a bundle; `dev-hooks.ts` puts the few modules they need on `window.formcadShell`, in development mode only.
+
+Two browser tests went because others prove the same: an unknown command (`tests/drawing/test_command_line.py`) and undo from the menu, now part of the undo test.
+
 ## One command for MCP, faster Linux jobs and caches · v0.69.0 (agents.py, ../formCAD, ../formCAD.bat, ../.github/workflows/ci.yml)
 
 The family's command is `[program] run mcp`; `mcp` and `--mcp` stay for registrations people already have. The launchers match only the pair `run mcp`, because the engine's own `run` command executes drawings and scripts. `agents.py` now writes `run mcp` into Claude Code, Codex, Cursor, Antigravity and Grok, and `ours` accepts the old arguments too, so a second `agents install` moves an older entry over instead of calling it someone else's. `agents/manifest.json` has `mcp.launch`, read from the engine name in `packaged.rs`, the `engine` resource in `tauri.conf.json` and the entry file; when one of them moves, the sync stops with a message, so FormPortal and FormMCP never get a wrong program.
@@ -28,7 +56,7 @@ Not added: uninstall and status. None of the five targets has them; `agents inst
 
 ## ST2 v0.24.0 language table check (i18n.py)
 
-`python3 setup/i18n.py check` reads `frontend/src/ui/i18n/keys.ts` and every table under `frontend/src/ui/i18n/tables/`, prints how many rows each language has, and lists problems: a part file missing, a line that is not a table row, a row outside its part or repeated, a full language missing rows, an empty row, placeholders such as `{n}` that differ from the English, an em dash. es-MX and fr-CA are override tables and may be short. It exits 1 on any problem. It changes no file and needs only the standard library. The part ranges (a 0 to 548, b 549 to 1060, c 1061 to 1572) live in `PARTS` and must match `LOADERS` in `frontend/src/ui/i18n.ts`.
+`python3 setup/i18n.py check` reads `frontend/src/ui/i18n/keys.ts` and every table under `frontend/src/ui/i18n/tables/`, prints how many rows each language has, and lists problems: a part file missing, a line that is not a table row, a row outside its part or repeated, a full language missing rows, an empty row, placeholders such as `{n}` that differ from the English, an em dash. es-MX and fr-CA are override tables and may be short. It exits 1 on any problem. It changes no file and needs only the standard library. Since 0.81.0 it also reads `keys-more.ts` and the fifth parts, `<lang>.e.ts`. The part ranges (a 0 to 548, b 549 to 1060, c 1061 to 1572, d 1573 to 2466, e from 2467) live in `PARTS` and must match `LOADERS` in `frontend/src/ui/i18n.ts`.
 
 ## ST1 v0.20.1 pinned tools, a hashed engine lock, the Windows agents command and one Node minimum (lib.sh, install_backend, install_kernel, install_mesher, install_frontend, doctor, agents.bat, freeze_backend, their .bat twins, ../formCAD.bat, ../rust-toolchain.toml, ../.nvmrc, ../.github/workflows/ci.yml)
 

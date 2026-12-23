@@ -21,7 +21,7 @@ export type Prim =
   | { t: 'pl'; pts: number[]; closed?: boolean }
   | { t: 'tri'; pts: number[] }
   | { t: 'fill'; rings: number[][]; c?: number[]; mask?: boolean }
-  | { t: 'img'; pts: number[]; clip: number[] | null; fade: number; v: string }
+  | { t: 'img'; pts: number[]; clip: number[] | null; fade: number; v: string; pdf?: boolean }
   | ConstraintBar;
 
 export type ConstraintState = 'none' | 'under' | 'fully' | 'over';
@@ -146,7 +146,7 @@ export interface DocEventInfo {
   id: string;
   rev: number;
   reason?: string;
-  view?: { mode?: string; center?: number[]; height?: number; [key: string]: unknown };
+  view?: { mode?: string; center?: number[]; height?: number; screens?: number[]; times?: number; [key: string]: unknown };
 }
 
 export type CursorMode = 'point' | 'pick' | 'none';
@@ -159,6 +159,7 @@ export interface CanvasDeps {
   onSysvar(fn: (name: string) => void): () => void;
   markerSize(): number;
   systemCursor(): boolean;
+  wheel?(): { reversed: boolean; toCursor: boolean };
   notify(text: string): void;
   store(key: string, value: string): void;
   stored(key: string): string | null;

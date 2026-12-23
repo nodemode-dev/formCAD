@@ -34,10 +34,22 @@ class MeshBody(BaseModel):
     diameter: float = 12.0
     cover: float = 30.0
     layer: str = "bottom"
+    trim: bool = False
+    trim_bars: int = 0
 
 
 class PathBody(BaseModel):
     path: str
+
+
+class FactorBody(BaseModel):
+    name: str = ""
+    values: Optional[dict[str, Any]] = None
+
+
+class PartsBody(BaseModel):
+    paper: str = "A3"
+    members: bool = True
 
 
 class Nc1Body(BaseModel):
@@ -75,7 +87,7 @@ def _guard(path: str) -> None:
 @router.get("/steel/profiles")
 def profiles() -> dict:
     cat = S.catalogue()
-    return {"profiles": [{"name": k, **{x: v[x] for x in ("kind", "d", "w", "mass") if x in v}} for k, v in sorted(cat.items())]}
+    return {"profiles": [{"name": k, **{x: v[x] for x in ("kind", "d", "w", "mass", "own") if x in v}} for k, v in sorted(cat.items())]}
 
 
 @router.post("/docs/{doc_id}/building/steel/connections")
@@ -105,7 +117,14 @@ def rule(doc_id: str, body: RuleBody) -> dict:
 def mesh(doc_id: str, body: MeshBody) -> dict:
     if body.layer not in ("bottom", "top"):
         raise HTTPException(400, "A mesh layer is bottom or top.")
-    return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in S.mesh_for(h, body.slab, body.spacing, body.diameter, body.cover, body.layer)])
+    return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in S.mesh_for(h, body.slab, body.spacing, body.diameter, body.cover, body.layer, body.trim, body.trim_bars)])
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/cut-openings")
+def rebar_cut_openings(doc_id: str) -> dict:
+    from app.building import rebarvoids
+
+    return edit(doc_id, "BREBAR", lambda h, d: rebarvoids.recut(h))
 
 
 @router.get("/rebar/shape-tables")
@@ -161,9 +180,11 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
         from app.review import store as RS
 
         s = S.bending_schedule(h, body.table)
-        head =["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Laps"]
-        rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], r["laps"]] for r in s["rows"]]
-        rows.append(["", "Total", "", "", "", "", s["total_m"], s["mass_kg"], ""])
+        head = ["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Longer than stock"] + ["%s mm" % k for k in s["letters"]]
+        rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else "", *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
+        rows.append(["", "Total", "", sum(r["number"] for r in s["rows"]), "", "", s["total_m"], s["mass_kg"], ""])
+        rows += [["", "Size H%d" % g["size"], "", g["number"], "", "", g["total_m"], g["mass_kg"], ""] for g in s["by_size"]]
+        rows += [["", "Couplers H%d" % c["size"], "", c["number"], "", "", "", "", ""] for c in s["couplers"]]
         RS.write_rows(target, rows, "Bending schedule")
         return {"path": target, "rows": len(s["rows"]), "total_m": s["total_m"]}
 
@@ -197,6 +218,47 @@ def rebar_place(doc_id: str, body: Body) -> dict:
     v = dict(body.model_extra or {})
     host = str(v.pop("host", "") or "")
     return edit(doc_id, "BREBAR", lambda h, d: [e["id"] for e in RB.place(h, host, v)])
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/drawing")
+def rebar_drawing(doc_id: str, body: Body) -> dict:
+    from app.building import rebarviews
+    from app.routers import sheets as sheet_routes
+
+    v = body.model_extra or {}
+    return sheet_routes.edit(doc_id, "BREBARSHEET", lambda h, S: rebarviews.on_sheet(h, S, str(v.get("host") or ""), str(v.get("paper") or "")))
+
+
+@router.get("/docs/{doc_id}/building/steel/rebar/sets/{eid}")
+def rebar_grips(doc_id: str, eid: str) -> dict:
+    from app.building import rebaredit
+
+    return read(doc_id, lambda h, d: rebaredit.grips(h, eid))
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/sets/{eid}/drag")
+def rebar_drag(doc_id: str, eid: str, body: Body) -> dict:
+    from app.building import rebaredit
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BREBAREDIT", lambda h, d: rebaredit.drag(h, eid, str(v.get("grip") or "move"), v.get("by") or [0, 0, 0]))
+
+
+@router.patch("/docs/{doc_id}/building/steel/rebar/sets/{eid}")
+def rebar_change(doc_id: str, eid: str, body: Body) -> dict:
+    from app.building import rebaredit
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BREBAREDIT", lambda h, d: rebaredit.change(h, eid, v.get("spacing"), v.get("diameter")))
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/design")
+def rebar_design(doc_id: str, body: Body) -> dict:
+    from app.building import rebardesign
+    from app.structure import frame as F
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BREBARDESIGN", lambda h, d: rebardesign.place(h, F.header(d.drawing), list(v.get("members") or []), str(v.get("result") or "")))
 
 
 @router.post("/docs/{doc_id}/building/steel/rebar/marks")
@@ -263,9 +325,106 @@ def strength_checks(doc_id: str) -> dict:
 
     def run(h, d):
         rows = strength.all_rows(h)
-        return {"rows": rows, "failing": sum(1 for r in rows if not r["ok"]), "basis": "EN 1993-1-8 design resistances, partial factors 1.0 and 1.25, from the design forces entered on each connection", "basis_id": "en1993_1_8_resistances"}
+        f = strength.factors(h)
+        return {"rows": rows, "failing": sum(1 for r in rows if not r["ok"]), "basis": "EN 1993-1-8 design resistances with the factors named here, from the design forces entered on each connection", "basis_id": "en1993_1_8_named_factors",
+                "factors": f, "left_out": strength.left_out(h)}
 
     return read(doc_id, run)
+
+
+@router.get("/steel/connection-factors")
+def connection_factors() -> dict:
+    from app.building import strength
+
+    return {"recommended": strength.RECOMMENDED, "sets": [{"name": k, "values": v} for k, v in strength.factor_sets().items()],
+            "fields": [{"id": k, "label": strength.WORDS[k], "min": strength.LIMITS[k][0], "max": strength.LIMITS[k][1]} for k in strength.FACTORS]}
+
+
+@router.put("/steel/connection-factors")
+def save_connection_factors(body: FactorBody) -> dict:
+    from app.building import strength
+
+    try:
+        return strength.save_factors(body.name, body.values or {})
+    except M.BuildingError as err:
+        raise HTTPException(400, str(err))
+
+
+@router.delete("/steel/connection-factors")
+def drop_connection_factors(name: str) -> dict:
+    from app.building import strength
+
+    try:
+        strength.drop_factors(name)
+    except KeyError as err:
+        raise HTTPException(404, str(err.args[0]))
+    return {"removed": name}
+
+
+@router.post("/docs/{doc_id}/building/steel/factors")
+def use_connection_factors(doc_id: str, body: FactorBody) -> dict:
+    from app.building import strength
+
+    return edit(doc_id, "BFACTORS", lambda h, d: strength.use_factors(h, body.name, body.values))
+
+
+@router.get("/docs/{doc_id}/building/steel/fabrication")
+def fabrication_settings(doc_id: str) -> dict:
+    return read(doc_id, lambda h, d: {"project": NC.fab_defaults(h), "marking": list(NC.MARKING)})
+
+
+@router.post("/docs/{doc_id}/building/steel/fabrication")
+def set_fabrication(doc_id: str, body: Body) -> dict:
+    v = dict(body.model_extra or {})
+    ids = [str(x) for x in v.pop("ids", None) or []]
+    return edit(doc_id, "BFABRICATION", lambda h, d: NC.set_fab(h, ids, v))
+
+
+@router.get("/docs/{doc_id}/building/steel/lists")
+def steel_lists(doc_id: str) -> dict:
+    from app.building import fabrication
+
+    return read(doc_id, lambda h, d: fabrication.lists(h))
+
+
+@router.post("/docs/{doc_id}/building/steel/lists/export")
+def steel_lists_export(doc_id: str, body: PathBody) -> dict:
+    from app.building import fabrication
+    from app.doc import xlsxwrite
+
+    try:
+        target = checked(body.path, (".xlsx",), ".xlsx")
+    except OutputRefused as err:
+        raise HTTPException(400, str(err))
+    _guard(target)
+
+    def run(h, d):
+        xlsxwrite.write(target, fabrication.tables(h))
+        return {"path": target, "totals": fabrication.lists(h)["totals"]}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/part-sheets")
+def part_sheets(doc_id: str, body: PartsBody) -> dict:
+    from app.building import fabrication
+    from app.routers import sheets as sheet_routes
+
+    return sheet_routes.edit(doc_id, "BPARTSHEETS", lambda h, S: fabrication.part_sheets(h, S, body.paper, body.members))
+
+
+@router.post("/docs/{doc_id}/building/steel/assemblies")
+def add_assembly(doc_id: str, body: Body) -> dict:
+    from app.building import steelstairs
+
+    return edit(doc_id, "BSTEELSTAIR", lambda h, d: steelstairs.place(h, body.model_extra or {}))
+
+
+@router.delete("/docs/{doc_id}/building/steel/assemblies/{mark}")
+def remove_assembly(doc_id: str, mark: str) -> dict:
+    from app.building import steelstairs
+
+    return edit(doc_id, "BSTEELSTAIR", lambda h, d: steelstairs.remove(h, mark))
 
 
 @router.get("/docs/{doc_id}/building/steel/connections/{cid}")
