@@ -7,6 +7,17 @@ Living record of decisions and removed context for the engine, newest first. Rea
 **Python macros on Windows** (app/automation/macros.py `past_launcher`). `python.exe` of a virtual environment only starts the real Python as a second process. A macro may have one process, so nothing started. The real Python is started now, with `__PYVENV_LAUNCHER__` naming the environment, as `multiprocessing` in the standard library does it. The frozen engine has no such starter and was not affected; running from source and a virtual environment chosen in the preferences were. Starting it directly also leaves no moment in which a second process runs outside the job object.
 
 **Keychain on macOS** (tests/conftest.py, e2e/conftest.py). The tests run with a stand-in home, which holds no login keychain. Saving the key of a team then waits for a dialog nobody sees. `PYTHON_KEYRING_BACKEND` gives the tests and every engine they start the null store, so `services/secrets.py` uses its own file. The app itself is unchanged.
+## SolidWorks parts with their feature list · v0.84.0 (app/interchange/solidworks/sketches.py, history.py, rebuilt.py)
+
+**Sources.** 31 sample parts of the owner (BSD and MIT, by their authors on GitHub), looked at byte by byte. No documentation of the format, no other program and no code of one was used. The samples are not in the repository; the tests write their own stream.
+
+**What the file gives.** `swXmlContents/KeyWords` lists every feature with name, kind and dimensions as text. `Contents/Config-N-ResolvedFeatures` holds the sketches: points in metres, lines, arcs and circles by the numbers of their points, construction flag, and the way an arc turns (1 or -1). A curve that starts at point 30 or 31 looks like the mark of a point, so curves are told apart first.
+
+**What the solid gives.** Planes, directions and depths are not read from the stream. A sketch is laid on the three standard planes in every turn, and the one where its lines meet flat faces and its arcs meet cylinders is taken; the reach of those faces is the depth. Dimensions as text choose between several reaches. Hole features take their size from the text and their places from the solid, because the placing sketch holds points without a use.
+
+**The check.** Volume and area within 0.01 percent, bounds within 0.01 percent of the diagonal, against the solid of the file. Any difference, and any feature not understood, leaves the finished solid; no half-built part is shown.
+
+**Not done.** Mates: the word list names none, they are in a stream with internal face numbers. Sketches with overlapping outlines (chosen contours), splines, silhouette edges, fillets, circular patterns, several bodies, and the files whose stream is laid out differently (one of 31).
 
 ## Proof and speed · v0.83.0
 

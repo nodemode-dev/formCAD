@@ -88,7 +88,7 @@
 **Opens files of**
 
 - **AutoCAD** (`.dwg`, `.dxf`): drawings with layers, blocks, dimensions, hatches, layouts and 3D solids, and saves them again. Tested with 61 DWG files of the formats 2000 to 2018.
-- **SolidWorks** (`.sldprt`, `.sldasm`, `.slddrw`): parts as solids with their configurations, assemblies with every part in its place, the lines of drawing sheets. Tested with 43 files, from the older file form and from versions 2017 to 2019.
+- **SolidWorks** (`.sldprt`, `.sldasm`, `.slddrw`): parts as solids with their configurations, simple parts with an editable feature list, assemblies with every part in its place, the lines of drawing sheets. Tested with 43 files, from the older file form and from versions 2017 to 2019.
 - **Revit** (`.rvt`, `.rte`, `.rfa`): a project as a building model with levels, grids, types, parameters, rooms, views, schedules and sheets. Walls, doors, windows, floors, roofs, columns, beams and bars are editable where FormCAD's element matches the stored shape within 3 mm; everything else keeps its shape and data. Families come as meshes. Tested with nine projects of versions 2022 and 2024, not with families or templates.
 - **SketchUp** (`.skp`): groups, components, layers, colours, loose lines and texts, as meshes in true size, with their pictures from files older than version 2021. Tested with 12 models of versions 6 to 21.
 - **Rhino** (`.3dm`): curves, surfaces, solids, meshes, subdivision objects, blocks, texts and page windows; curves, surfaces, solids and meshes are saved again. Tested with 22 files of versions 5 to 9.

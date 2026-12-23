@@ -36,7 +36,7 @@ A project is one .fcad file. It holds the drawing, the part feature trees, assem
 
 | File | You get | Left out |
 | --- | --- | --- |
-| SolidWorks | finished solids of each configuration, assemblies with every part in place, the lines of drawing sheets | the feature history, mates, live views |
+| SolidWorks | finished solids of each configuration; simple parts (extrusions, cuts, revolves, holes, chamfers, rows of copies) with an editable feature list; assemblies with every part in place; the lines of drawing sheets | the feature list of other parts, dimensions of sketches, mates, live views |
 | SketchUp, versions 6 to 21 | groups, components, layers, colours, loose lines and texts, as meshes; pictures from files older than version 2021 | pictures of later files, dimensions, section planes, scenes |
 | Revit, checked with 2022 and 2024 | a BIM project: elements with their data, editable where the shape matches, levels, grids, rooms, views, schedules, sheets | families as parametric objects, links, perspective views, renderings, legends, detail views; the import report names them |
 | JT, versions 8 to 10 | exact solids where the file has them, else the finest mesh; names, placements, units, colours, layers, wireframes; annotations as text | picture textures, colours of single faces |
