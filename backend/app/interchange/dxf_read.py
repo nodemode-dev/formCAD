@@ -716,11 +716,24 @@ class Reader:
             atts.append(rec)
         ins.attributes = atts
         self.shift_jobs.append((ins, [(float(a.dxf.insert[0]), float(a.dxf.insert[1])) for a in e.attribs]))
-        if e.dxftype() == "ACAD_TABLE":
-            self.r.convert("table to block reference")
         return ins
 
-    r_acad_table = r_insert
+    def r_acad_table(self, e):
+        from app.doc.entities import Insert
+        from app.interchange import dxf_table
+
+        name = str(e.dxf.get("geometry", "") or "")
+        blk = self.doc.blocks.get(name) if name else None
+        own = dxf_table.table(e, blk)
+        if own is not None:
+            if name:
+                self.drop_blocks.add(name)
+            return own
+        if blk is None:
+            self.r.warn("A table has neither cells FormCAD reads nor a picture in the file; it is left out.")
+            return None
+        self.r.convert("table to block reference")
+        return Insert(block=name, position=_v3(e.dxf.insert))
 
     def attrib_shifts(self, ins, pts) -> None:
         try:
