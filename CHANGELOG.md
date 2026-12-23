@@ -2,6 +2,24 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.84.0 · 2026-12-23
+
+SolidWorks parts open with their feature list.
+
+Added
+
+- SolidWorks parts made of extrusions, cuts, full revolves, drilled holes, chamfers of round edges and copies in one row open with their features and sketches, ready to edit. Of 31 sample parts 19 do.
+- The rebuilt part is compared with the solid in the file. When volume, area or size differ by more than 0.01 percent, or a feature is not known, the finished solid opens as before and the import notes say why.
+
+Fixed
+
+- Windows: Python macros did not start when FormCAD ran from source, or when the Python chosen in the preferences belongs to a virtual environment.
+- The engine tests no longer wait for a keychain on macOS, and they keep out of the key store of the system everywhere.
+
+Known issues
+
+- Sketches come without their dimensions and constraints. Fillets, splines, sweeps, lofts, sheet metal and parts with several bodies come as finished solids. Mates of assemblies are not read; every part stays where the file placed it.
+
 ## 0.83.0 · 2026-12-23
 
 Large IFC files open several times faster, and more of FormCAD is checked on macOS and Windows.
