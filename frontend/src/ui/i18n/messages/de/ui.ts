@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Schließen Sie jenen Tab, dann übernimmt dieser von selbst.",
   m7cp8xr: "FormCAD ist in einem anderen Browser geöffnet",
   m866sjm: "Arbeiten Sie in dem Fenster weiter, das zuerst geöffnet wurde. Um FormCAD stattdessen hier zu verwenden, beenden Sie es, starten Sie es neu und öffnen Sie diese Seite vor der anderen.",
+  ma8tuqu: "Die Sprachnotiz ist noch auf keinem Blatt angeheftet. Wenn Sie jetzt schließen, geht sie verloren.",
 };
 export default T;

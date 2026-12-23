@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Stäng den fliken, så tar den här över av sig själv.",
   m7cp8xr: "FormCAD är öppet i en annan webbläsare",
   m866sjm: "Fortsätt i fönstret som öppnades först. Vill du använda FormCAD här i stället, avsluta det, starta det igen och öppna den här sidan före den andra.",
+  ma8tuqu: "Röstanteckningen är inte fäst på något blad än. Om du stänger nu går den förlorad.",
 };
 export default T;

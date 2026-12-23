@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Sulje se välilehti, niin tämä jatkaa itsestään.",
   m7cp8xr: "FormCAD on auki toisessa selaimessa",
   m866sjm: "Jatka ikkunassa, joka avattiin ensin. Jos haluat käyttää FormCADia täällä, sulje se, käynnistä se uudelleen ja avaa tämä sivu ennen toista.",
+  ma8tuqu: "Ääniviestiä ei ole vielä kiinnitetty arkille. Jos suljet nyt, se menetetään.",
 };
 export default T;

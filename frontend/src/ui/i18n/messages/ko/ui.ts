@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "그 탭을 닫으면 이 탭이 자동으로 이어받습니다.",
   m7cp8xr: "FormCAD가 다른 브라우저에서 열려 있습니다",
   m866sjm: "먼저 연 창에서 계속하세요. 여기에서 FormCAD를 사용하려면 종료한 뒤 다시 시작하고 다른 쪽보다 먼저 이 페이지를 여세요.",
+  ma8tuqu: "음성 메모가 아직 시트에 핀으로 표시되지 않았습니다. 지금 닫으면 사라집니다.",
 };
 export default T;

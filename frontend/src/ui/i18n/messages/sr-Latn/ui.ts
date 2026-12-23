@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Zatvorite tu karticu, a ova će sama preuzeti rad.",
   m7cp8xr: "FormCAD je otvoren u drugom pregledaču",
   m866sjm: "Nastavite u prozoru koji je prvi otvoren. Da biste FormCAD koristili ovde, zatvorite ga, pokrenite ponovo i otvorite ovu stranicu pre one druge.",
+  ma8tuqu: "Glasovna beleška još nije zakačena na list. Ako sada zatvorite, biće izgubljena.",
 };
 export default T;

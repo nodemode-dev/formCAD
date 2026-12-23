@@ -9,6 +9,7 @@ import { anyDialogOpen } from './ui/dialogs';
 import { selection } from './ui/panels/selection-bus';
 import { applyLookPrefs, loadPrefs } from './ui/prefs';
 import { applyTheme } from './ui/themes';
+import { heldForVoice } from './ui/voice-guard';
 
 const SHELL = `<div class="cv-app">
 <header class="cv-titlebar">
@@ -119,7 +120,7 @@ function bindCommandButtons(root: HTMLElement): void {
 
 function bindShortcuts(): void {
   window.addEventListener('keydown', (e) => {
-    if (anyDialogOpen() || e.defaultPrevented) return;
+    if (anyDialogOpen() || (e.defaultPrevented && !heldForVoice(e))) return;
     const t = e.target;
     const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     const combo = comboOf(e);

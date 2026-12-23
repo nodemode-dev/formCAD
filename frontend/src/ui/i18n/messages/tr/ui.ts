@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "O sekmeyi kapatın, bu sekme kendiliğinden devralır.",
   m7cp8xr: "FormCAD başka bir tarayıcıda açık",
   m866sjm: "İlk açılan pencerede devam edin. FormCAD'i burada kullanmak için onu kapatın, yeniden başlatın ve bu sayfayı diğerinden önce açın.",
+  ma8tuqu: "Sesli not henüz bir sayfaya iğnelenmedi. Şimdi kapatırsanız kaybolacak.",
 };
 export default T;

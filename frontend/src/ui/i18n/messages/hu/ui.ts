@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Zárd be azt a lapot, és ez magától átveszi a munkát.",
   m7cp8xr: "A FormCAD egy másik böngészőben van nyitva",
   m866sjm: "Folytasd abban az ablakban, amelyik először nyílt meg. Ha itt szeretnéd használni a FormCADet, lépj ki belőle, indítsd újra, és ezt az oldalt nyisd meg a másik előtt.",
+  ma8tuqu: "A hangjegyzet még egyik lapon sincs rögzítve. Ha most bezárod az ablakot, elvész.",
 };
 export default T;

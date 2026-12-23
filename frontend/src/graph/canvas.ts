@@ -978,7 +978,7 @@ export class GraphCanvas implements WidgetHost {
     if (!mod && k === 'f') { this.fit(); e.preventDefault(); return; }
     if (!mod && (e.key === '=' || e.key === '+')) { this.zoomBy(1.2); e.preventDefault(); return; }
     if (!mod && e.key === '-') { this.zoomBy(1 / 1.2); e.preventDefault(); return; }
-    if (e.key === 'F5') { void this.data.solve(e.shiftKey); e.preventDefault(); }
+    if (e.key === 'F5') { void this.data.solve(e.shiftKey); e.preventDefault(); e.stopPropagation(); }
   }
 
   private onOver(e: PointerEvent): void {

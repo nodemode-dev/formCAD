@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Sluit dat tabblad, dan neemt dit het vanzelf over.",
   m7cp8xr: "FormCAD is open in een andere browser",
   m866sjm: "Ga verder in het venster dat het eerst is geopend. Om FormCAD hier te gebruiken, sluit je het af, start je het opnieuw en open je deze pagina vóór de andere.",
+  ma8tuqu: "De spraaknotitie is nog niet op een blad vastgeprikt. Als je nu sluit, gaat deze verloren.",
 };
 export default T;

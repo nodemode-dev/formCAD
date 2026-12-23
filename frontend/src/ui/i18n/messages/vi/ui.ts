@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Đóng thẻ đó, thẻ này sẽ tự tiếp quản.",
   m7cp8xr: "FormCAD đang mở trong trình duyệt khác",
   m866sjm: "Hãy tiếp tục ở cửa sổ được mở trước. Để dùng FormCAD ở đây, hãy thoát FormCAD, khởi động lại và mở trang này trước trang kia.",
+  ma8tuqu: "Ghi chú thoại chưa được ghim lên tờ nào. Nếu bạn đóng bây giờ, ghi chú sẽ bị mất.",
 };
 export default T;

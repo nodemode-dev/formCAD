@@ -1,10 +1,13 @@
-import { askSaveChangesAll } from './dialogs';
+import { askSaveChangesAll, confirmAction } from './dialogs';
 import { docStore } from './doc-store';
+import { t } from './i18n';
+import { voiceWaits } from './voice-guard';
 
 let asking = false;
 let watching = false;
 
 async function review(): Promise<boolean> {
+  if (voiceWaits() && !(await confirmAction('Voice note', t('The voice note is not pinned to a sheet yet. Closing now loses it.'), t('Close'), true, t('Cancel')))) return false;
   const dirty = docStore.docs.filter((d) => d.dirty);
   let all: 'save' | 'discard' | null = null;
   for (const doc of dirty) {

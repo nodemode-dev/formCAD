@@ -4006,5 +4006,6 @@ const T: Record<string, string> = {
   m1ovyab: "Lukk den fanen, så tar denne over av seg selv.",
   m7cp8xr: "FormCAD er åpen i en annen nettleser",
   m866sjm: "Fortsett i vinduet som ble åpnet først. For å bruke FormCAD her i stedet, avslutt det, start det på nytt og åpne denne siden før den andre.",
+  ma8tuqu: "Talenotatet er ikke festet på et ark ennå. Hvis du lukker nå, går det tapt.",
 };
 export default T;
