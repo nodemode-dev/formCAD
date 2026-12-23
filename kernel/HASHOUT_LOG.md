@@ -14,7 +14,7 @@ Entries older than v0.21.0 are in `backend/HASHOUT_LOG.md`, which logged the eng
 
 **Tapered hole.** `hole` takes the kind `tapered` with `diameter` at the face, `depth` and `taper` (included angle, 0.01 to 120 degrees). It is built as a drafted prism with the roles the engine's drafted cut had (`side:hole0`, `cap:end`), because old documents name faces by them. A countersink angle may be as small as 0.01.
 
-**Colours of single faces in STEP and IGES.** `xde_write` takes `faces` for a body, rows of face number, red, green and blue, and sets them on sub-shapes; `does` has `face-colours`. They are given as sRGB, the numbers an author typed. The colour of a whole body still goes through the linear form in and out, so another program shows it lighter than FormCAD; that is older and was left.
+**Colours of single faces in STEP and IGES.** `xde_write` takes `faces` for a body, rows of face number, red, green and blue, and sets them on sub-shapes; `does` has `face-colours`. Colours of faces and of whole bodies are given and read as sRGB, the numbers an author typed. Up to 8.0.1-1 those of whole bodies went in and out as linear values, so another program showed our files lighter and we showed theirs darker. Colours already stored in a drawing do not change.
 
 **A shown body and NURBS.** `BRepBuilderAPI_NurbsConvert` can read past the end of a triangulation and end the worker. 3DM and the deforming tools give it a copy without triangles now, as `kernel_surf`, `kernel_cv` and single 3DM faces did already. Five of 53 STEP files crashed after they had been shown.
 

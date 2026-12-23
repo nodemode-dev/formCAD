@@ -11,7 +11,7 @@ from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESCAFControl import IGESCAFControl_Reader, IGESCAFControl_Writer
 from OCP.IGESControl import IGESControl_Controller
 from OCP.Interface import Interface_Static
-from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB, Quantity_TOC_sRGB
+from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Controller
 from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
@@ -478,7 +478,7 @@ def paint_faces(shape_tool, color_tool, label, shape, rows):
 
 def set_color(color_tool, label, rgb):
     if rgb and len(rgb) == 3:
-        color_tool.SetColor(label, Quantity_Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), Quantity_TOC_RGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
+        color_tool.SetColor(label, Quantity_Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), Quantity_TOC_sRGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
 
 
 def attach_validation(label, shape):

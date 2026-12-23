@@ -5,7 +5,7 @@ from OCP.BRep import BRep_Builder
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.IGESControl import IGESControl_Reader
 from OCP.Interface import Interface_Static
-from OCP.Quantity import Quantity_Color, Quantity_TOC_RGB
+from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
 from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_AsIs
 from OCP.TCollection import TCollection_ExtendedString
@@ -43,7 +43,7 @@ def label_color(color_tool, shape):
     col = Quantity_Color()
     for kind in (XCAFDoc_ColorType.XCAFDoc_ColorSurf, XCAFDoc_ColorType.XCAFDoc_ColorGen, XCAFDoc_ColorType.XCAFDoc_ColorCurv):
         if color_tool.GetColor(shape, kind, col):
-            return [round(col.Red(), 4), round(col.Green(), 4), round(col.Blue(), 4)]
+            return [round(v, 4) for v in col.Values(Quantity_TOC_sRGB)]
     return None
 
 
@@ -135,7 +135,7 @@ def save_step(p):
                 TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
             rgb = item.get("rgb")
             if rgb:
-                color_tool.SetColor(label, Quantity_Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), Quantity_TOC_RGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
+                color_tool.SetColor(label, Quantity_Color(float(rgb[0]), float(rgb[1]), float(rgb[2]), Quantity_TOC_sRGB), XCAFDoc_ColorType.XCAFDoc_ColorGen)
         writer = STEPCAFControl_Writer()
         writer.SetColorMode(True)
         writer.SetNameMode(True)
