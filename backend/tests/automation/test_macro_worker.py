@@ -273,6 +273,17 @@ def test_native_code_in_a_macro_cannot_start_a_program_it_wrote_into_its_folder(
     assert done["stdout"].strip() == "refused", done["stderr"]
 
 
+def test_windows_macros_start_the_real_python_and_not_the_starter_a_virtual_environment_holds(tmp_path):
+    real, starter = tmp_path / "real" / "python.exe", tmp_path / "venv" / "Scripts" / "python.exe"
+    for program in (real, starter):
+        program.parent.mkdir(parents=True)
+        program.write_bytes(b"MZ")
+    (tmp_path / "venv" / "pyvenv.cfg").write_text("home = %s\nversion = 3.12.10\n" % real.parent, encoding="utf-8")
+    assert macros.past_launcher(str(starter), True) == (str(real), {"__PYVENV_LAUNCHER__": str(starter)})
+    assert macros.past_launcher(str(real), True) == (str(real), {})
+    assert macros.past_launcher(str(starter), False) == (str(starter), {})
+
+
 def _host(work, source):
     macro = work / "macro.py"
     macro.write_bytes(source)

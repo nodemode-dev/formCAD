@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from app.automation.macros import past_launcher
+
 BACKEND = Path(__file__).resolve().parents[2]
 ENGINE = BACKEND / "formcad_engine.py"
 
@@ -43,7 +45,8 @@ class Live:
         self.data = data
         self.port = port or _free_port()
         self.out = open(data / "engine-output.txt", "ab")
-        self.proc = subprocess.Popen([sys.executable, str(ENGINE)], cwd=str(BACKEND), env=_env(data, self.port), stdout=self.out, stderr=subprocess.STDOUT)
+        python, home = past_launcher(sys.executable)
+        self.proc = subprocess.Popen([python, str(ENGINE)], cwd=str(BACKEND), env={**_env(data, self.port), **home}, stdout=self.out, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if (data / "engine.port").exists() and self.ask("GET", "/api/health", key=None)[0] == 200:
