@@ -78,7 +78,7 @@ def forget_kind(kind: str) -> dict:
     return _try(lambda: {"removed": store.forget(kind)})
 
 
-@router.delete("/sizes/{kind}/{name}")
+@router.delete("/sizes/{kind}/{name:path}")
 def forget(kind: str, name: str) -> dict:
     return _try(lambda: {"removed": store.forget(kind, name)})
 

@@ -269,11 +269,17 @@ def _table(file: str) -> list:
     except OSError:
         raise SizeError("The file cannot be read.")
     try:
-        text = raw.decode("utf-8-sig")
+        text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
     except UnicodeDecodeError:
         text = raw.decode("cp1252", errors="replace")
+    if "\x00" in text:
+        raise SizeError("The file is no text table. Save it as CSV or as an Excel file (.xlsx).")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     first = next((ln for ln in text.splitlines() if ln.strip() and not _note([ln])), "")
-    return list(csv.reader(io.StringIO(text), delimiter=max((";", "\t", ","), key=first.count)))
+    try:
+        return list(csv.reader(io.StringIO(text), delimiter=max((";", "\t", ","), key=first.count)))
+    except csv.Error:
+        raise SizeError("The file is no text table. Save it as CSV or as an Excel file (.xlsx).")
 
 
 def _note(cells: list) -> bool:
