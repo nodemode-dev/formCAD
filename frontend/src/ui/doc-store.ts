@@ -93,7 +93,8 @@ export class DocStore {
 
   private setDocs(list: DocSummary[]): void {
     const known = new Set(this.docs.map((d) => d.id));
-    const fresh = this.loaded ? list.filter((d) => !known.has(d.id)) : [];
+    const since = this.loaded ? 0 : list.findIndex((d) => d.id === this.activeId) + 1 || list.length;
+    const fresh = list.slice(since).filter((d) => !known.has(d.id));
     this.docs = list;
     this.loaded = true;
     if (fresh.length) this.activeId = fresh[fresh.length - 1].id;
