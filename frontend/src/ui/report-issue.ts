@@ -116,21 +116,31 @@ export function issueAddress(title: string, body: string, limit = longest()): { 
   if (whole.length <= limit) return { url: whole, shortened: false };
   const lines = body.split('\n');
   const isRow = (i: number): boolean => /^\|/.test(lines[i] ?? '') && /^\|/.test(lines[i - 1] ?? '') && /^\|/.test(lines[i - 2] ?? '');
-  let left = 0;
-  let url = whole;
-  const told = (): string => { const n = lines.findIndex((l) => l === '## Remarks and source'); const note = `(${left} more rows were left out here because the address was too long.)`; return (n < 0 ? [...lines, '', note] : [...lines.slice(0, n), note, '', ...lines.slice(n)]).join('\n'); };
-  for (let i = lines.length - 1; i > 1 && url.length > limit; i -= 1) {
+  const size = (s: string): number => encodeURIComponent(s).length;
+  const note = (n: number): string => `(${n} more rows were left out here because the address was too long.)`;
+  const gone = new Set<number>();
+  let over = whole.length - limit + size(`${note(lines.length)}\n\n`);
+  for (let i = lines.length - 1; i > 1 && over > 0; i -= 1) {
     if (!isRow(i)) continue;
-    lines.splice(i, 1);
-    left += 1;
-    url = address(title, told());
+    gone.add(i);
+    over -= size(`${lines[i]}\n`);
   }
-  let rest = left ? told() : body;
-  while (url.length > limit && rest) {
-    rest = rest.slice(0, Math.max(0, rest.length - Math.max(20, Math.ceil((url.length - limit) / 3))));
-    url = address(title, `${rest.replace(/[\uD800-\uDBFF]$/, '')}\n\n(shortened)`);
+  const kept = lines.filter((_, i) => !gone.has(i));
+  if (gone.size) {
+    const n = kept.indexOf('## Remarks and source');
+    kept.splice(n < 0 ? kept.length : n, 0, note(gone.size), '');
   }
-  return { url, shortened: true };
+  const rest = kept.join('\n');
+  const url = address(title, rest);
+  if (url.length <= limit) return { url, shortened: true };
+  const end = '\n\n(shortened)';
+  let room = limit - address(title, end).length, cut = '';
+  for (const c of rest) {
+    room -= size(c);
+    if (room < 0) break;
+    cut += c;
+  }
+  return { url: address(title, cut + end), shortened: true };
 }
 
 export async function openAddress(url: string): Promise<void> {
