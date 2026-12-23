@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## The browser's menu stays away · v0.84.1 (ui/browser-menu.ts, main.ts, public/splash.html)
+
+A right-click where FormCAD has no menu of its own opened the one of the web view: Back, Refresh, Save as, Print. `browser-menu.ts` is a shared family file, byte-identical in every app; change it in the family. It listens on `document` in the bubble phase, so the menus of FormCAD run first. The browser's menu stays only where text is typed: `closest("input")` alone would also keep it on sliders, checkboxes and colour swatches. The terminal keeps it because xterm moves its text box under the pointer, so the menu there is Cut, Copy, Paste. Android is skipped: a long press selects text there and no browser menu exists. The browser edition (`WEB`) keeps the menu, since that page stands in the visitor's own browser. `render.html` is left out: its window is never shown.
+
 ## Looks of faces in assemblies · v0.82.0 (direct/layer.ts, render/looks.ts, view3d/scene-format.ts, types.ts)
 
 A body of an assembly has `way`, twelve numbers that lead back into its part; `lookGeometry` lays a picture out there. The painted faces take the matrix of their body in every frame, so they go along when a component is dragged, exploded or animated.

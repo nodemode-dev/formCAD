@@ -1,5 +1,6 @@
-import './web/host';
+import { WEB } from './web/host';
 import { windowLock } from './io/window-key';
+import { hideBrowserMenu } from './ui/browser-menu';
 import { startScale } from './ui/interface-size';
 import { showLocked } from './ui/locked-page';
 import { applyTheme } from './ui/themes';
@@ -45,6 +46,7 @@ import './ui/desktop-entry';
 import { startPlatform } from './ui/platform';
 import './io/android';
 
+if (!WEB) hideBrowserMenu();
 if (import.meta.env.DEV) void import('./dev-hooks');
 startPlatform();
 startScale();
