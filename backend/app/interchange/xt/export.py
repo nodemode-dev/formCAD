@@ -19,7 +19,7 @@ def placed(doc, d, report, chosen):
             if "body" not in n:
                 continue
             b = bodies[n["body"]]
-            wid = aparts.shapes(b["lp"], b["pb"])
+            wid = aparts.shapes(b["lp"], b["pb"]) if "lp" in b else work.worker_id(d, b["entity"])
             if n.get("matrix"):
                 wid = work.kcall("transform", {"id": wid, "matrix": n["matrix"]}, work.LONG)["id"]
             yield wid, n["name"], b["rgb"]

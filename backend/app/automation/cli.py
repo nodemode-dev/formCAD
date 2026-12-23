@@ -218,7 +218,7 @@ def do_convert(doc, out_path: str, opts: dict) -> dict:
         raise Failed("The folder %s does not exist." % folder)
     try:
         if ext in (".dxf", ".dwg"):
-            report = files.write_any(doc.drawing, out_path, opts.get("--dxf-version") or "", False)
+            report = files.write_any(doc.drawing, out_path, opts.get("--dxf-version") or "", False, doc=doc)
             return {"path": os.path.abspath(out_path), "format": ext[1:], "notes": report.summary()}
         if ext == ".fcad":
             from app.doc.service import service

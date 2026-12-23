@@ -1,5 +1,6 @@
 import os
 
+from app.assembly import flat
 from app.cmd.context import CommandError
 from app.cmd import barred
 from app.cmd.registry import COMMANDS, command, executes
@@ -73,7 +74,7 @@ def export_interchange(ctx, path, version, binary, unit, options):
     if unit:
         opts.setdefault("unit", unit)
     chosen = [h for h in ctx.doc.selection if ctx.d.get(h) is not None and ctx.d.get(h).kind in ("solidbody", "meshbody")]
-    if chosen:
+    if chosen and not flat.shown(ctx.doc)[0]:
         opts.setdefault("bodies", chosen)
     try:
         report = files.write_any(ctx.d, path, version, binary, 16, opts, ctx.doc)
@@ -103,7 +104,7 @@ def do_export(ctx, path, version="", binary=False, unit="", options=None):
         P.echo(ctx, res)
         return P.pack(res)
     try:
-        report = files.write_any(ctx.doc.drawing, path, version, binary)
+        report = files.write_any(ctx.doc.drawing, path, version, binary, doc=ctx.doc)
     except InterchangeError as err:
         raise CommandError(str(err))
     ctx.say("Exported %s." % path)
@@ -116,6 +117,8 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
     d = ctx.doc.drawing
     report = Report()
     chosen = [e for e in (d.get(h) for h in ctx.doc.selection) if e is not None]
+    if not chosen:
+        d = flat.drawing(ctx.doc, report)[0]
     try:
         if ext in files.THREEDM_EXT:
             from app.interchange import threedm

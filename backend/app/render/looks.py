@@ -286,7 +286,7 @@ def poses(d) -> dict:
     from app.part import store
 
     held = store.tree(d).get("lanes") or {}
-    out = {}
+    out = dict(getattr(d, "way_back", None) or {})
     for path, _lane, rows in CO.leaves(CO.header(d), [p.rpartition(":")[2] for p in held]):
         if path in held and not CO.is_unit(rows):
             out[held[path]] = np.linalg.inv(CO.square(rows))

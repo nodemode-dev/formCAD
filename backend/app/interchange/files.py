@@ -151,6 +151,7 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
 def write_any(drawing, path: str, version: str = "", binary: bool = False, precision: int = 16, options=None, doc=None) -> Report:
     report = Report()
     kind = ext_of(path)
+    from app.assembly import flat
     from app.interchange import dxf_write
 
     ver = dxfcommon.parse_version(version) if version else ""
@@ -173,6 +174,8 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
         opts = dict(options or {})
         opts.setdefault("binary", bool(binary) or str(version).lower() != "ascii")
         chosen = opts.get("bodies")
+        if doc is not None:
+            drawing, chosen = flat.drawing(doc, report, chosen)
         ents = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody") and (not chosen or e.handle in {int(h) for h in chosen})]
         res = exchange.write_new(drawing, path, ents, opts, report)
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
@@ -180,6 +183,9 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
         return report
     if version and not ver and kind not in THREEDM_EXT + MESH_EXT:
         raise InterchangeError('Unknown DXF version "%s". Use one of %s.' % (version, ", ".join(dxfcommon.VERSION_ORDER)), "badversion")
+    if kind in (".dxf", ".dwt", ".dwg") and (parts := len(flat.shown(doc)[0])):
+        report.drop("solidbody", parts)
+        report.warn("%d solid%s of the components %s not in the file: DXF and DWG are written without solids. Choose STEP, 3DM or a mesh format for them." % (parts, "" if parts == 1 else "s", "is" if parts == 1 else "are"))
     if kind in (".dxf", ".dwt"):
         return dxf_write.write_file(drawing, path, ver, report, precision, binary)
     if kind == ".dwg":
@@ -200,11 +206,13 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
             number = int(version) if version else 0
         except ValueError:
             raise InterchangeError('The 3DM archive version "%s" is not a number. Use 0 for the latest or a number from 2 up.' % version, "badversion")
-        threedm.write(drawing, path, report, number)
+        threedm.write(flat.drawing(doc, report)[0] if doc is not None else drawing, path, report, number)
         return report
     if kind in MESH_EXT:
         from app.meshes import files as mesh_files
 
+        if doc is not None:
+            drawing = flat.drawing(doc, report)[0]
         bodies = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody")]
         res = mesh_files.write_file(drawing, path, bodies, str(version).lower() != "ascii")
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
@@ -312,5 +320,5 @@ def save_document(doc, path: str, version: str = "", binary: bool = False) -> Re
         from app.sysvars import registry as sv
 
         version = dxfcommon.parse_version(sv.session_value("SAVEASVERSION"))
-    rep = write_any(doc.drawing, target, version, binary)
+    rep = write_any(doc.drawing, target, version, binary, doc=doc)
     return rep

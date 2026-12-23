@@ -260,6 +260,13 @@ def collect_assembly(doc, report):
             nodes.append({"name": label if len(pbs) == 1 else pb.name, "parent": holder, "body": ident, "matrix": mat})
             if len(pbs) == 1:
                 index[inst.key] = len(nodes) - 1
+    loose, _nodes, meshes = collect_flat(d, None)
+    for key, b in loose.items():
+        if d.visible(b["entity"]):
+            bodies[key] = b
+            nodes.append({"name": b["name"], "parent": -1, "body": key, "matrix": None})
+    if meshes:
+        report.warn("%d mesh bod%s left out: this file holds solids and surfaces." % (len(meshes), "y was" if len(meshes) == 1 else "ies were"))
     return bodies, nodes, aparts
 
 
@@ -345,7 +352,7 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
     kernel_bodies = {}
     try:
         for key, b in bodies.items():
-            if assembly_mode:
+            if "lp" in b:
                 wid = aparts.shapes(b["lp"], b["pb"])
             else:
                 wid = work.worker_id(d, b["entity"])

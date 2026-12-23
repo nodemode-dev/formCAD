@@ -310,7 +310,7 @@ def export(doc, path: str, version: str = "", window=None, view: str = "", layou
         return {"path": full, "format": ext[1:], "notes": report.to_dict()}
     if ext in (".dxf", ".dwg"):
         try:
-            report = files.write_any(doc.drawing, full, version or "", False)
+            report = files.write_any(doc.drawing, full, version or "", False, doc=doc)
         except InterchangeError as err:
             raise OpError(str(err))
         return {"path": full, "format": ext[1:], "notes": report.to_dict()}
