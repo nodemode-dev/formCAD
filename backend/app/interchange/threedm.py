@@ -23,6 +23,9 @@ IMPERIAL = (1, 2, 3, 10)
 CURVE_KINDS = ("line", "circle", "arc", "ellipse", "lwpolyline", "polyline3d", "spline")
 
 
+MEASURED = 600
+
+
 def call(method: str, params: dict, timeout: float = work.LONG):
     try:
         return work.kcall(method, params, timeout)
@@ -242,10 +245,17 @@ def write(d, path: str, report: Report, version: int = 0, unit: str = "", entiti
         params = {"path": path, "version": int(version), "unit": key, "abs_tol": tolm["tol"], "angle_tol": tolm["angtol"], "layers": layer_rows(d, used), "items": items}
         wrote = call("threedm_write", params, work.LONG * 2)
         out = {"path": path, "archive_version": wrote["version_written"], "unit": wrote["unit"], "written": wrote["written"], "tolerance_mm": tolm["tol"], "tolerance_source": tolm["absolute_source"], "lossy": wrote["lossy"], "failed": wrote["failed"], "skipped": dict(skipped)}
+        ver = None
         if verify and expect:
             vdir = os.path.join(tmp, "verify")
             os.makedirs(vdir, exist_ok=True)
-            ver = call("threedm_verify", {"path": path, "work_dir": vdir, "expect": expect}, work.LONG * 2)
+            try:
+                if sum(x.get("faces", 0) for x in expect) > MEASURED:
+                    raise InterchangeError("It would take minutes with so many faces.", "large")
+                ver = call("threedm_verify", {"path": path, "work_dir": vdir, "expect": expect}, work.LONG)
+            except InterchangeError as err:
+                report.note("The file was not read back and measured. %s" % err)
+        if ver is not None:
             rows = []
             for r in ver["results"]:
                 ok = (not r.get("missing")) and r.get("max", 1e9) <= tolm["tol"] * (1 + 1e-9)
