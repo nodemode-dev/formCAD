@@ -32,6 +32,8 @@ export async function watchExitRequests(): Promise<void> {
     const { listen } = await import('@tauri-apps/api/event');
     const { invoke } = await import('@tauri-apps/api/core');
     await listen('formcad://exit-requested', () => {
+      const ask = voiceWaits() || docStore.docs.some((d) => d.dirty);
+      void invoke('confirm_exit', { cancel: true, ask }).catch(() => undefined);
       if (asking) return;
       asking = true;
       void (async () => {
