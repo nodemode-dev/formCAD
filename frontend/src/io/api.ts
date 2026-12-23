@@ -175,7 +175,7 @@ export const api = {
   health: (): Promise<Health> => call('GET', '/api/health'),
   capabilities: (): Promise<Capabilities> => call('GET', '/api/capabilities'),
   commands: (): Promise<{ commands: CommandMeta[] }> => call('GET', '/api/commands'),
-  sysvars: (): Promise<{ vars: SysVar[] }> => call('GET', '/api/sysvars'),
+  sysvars: (doc?: string): Promise<{ vars: SysVar[] }> => call('GET', `/api/sysvars${doc ? `?doc=${enc(doc)}` : ''}`),
   setSysvar: (name: string, value: unknown, doc?: string): Promise<{ name: string; value: unknown }> => call('PUT', `/api/sysvars/${enc(name)}`, doc === undefined ? { value } : { doc, value }),
 
   docs: (): Promise<{ docs: DocSummary[]; active?: string | null }> => call('GET', '/api/docs'),

@@ -67,6 +67,7 @@ class Document:
         self.runner = None
         self.number = 0
         self.aspect = 1.6
+        self.told_header: dict = {}
 
     @property
     def current_space(self) -> str:
@@ -256,7 +257,12 @@ class Document:
         return [s.label for s in steps]
 
     def announce(self, reason: str) -> None:
-        events.publish({"type": "doc", "id": self.id, "rev": self.rev, "reason": reason, "dirty": self.dirty})
+        note = {"type": "doc", "id": self.id, "rev": self.rev, "reason": reason, "dirty": self.dirty}
+        now = dict(self.drawing.header)
+        if now != self.told_header:
+            self.told_header = now
+            note["settings"] = True
+        events.publish(note)
 
     def bump(self, reason: str = "view") -> int:
         self.rev += 1

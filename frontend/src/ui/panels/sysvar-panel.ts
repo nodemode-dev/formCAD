@@ -91,7 +91,7 @@ export function sysvarPanel(deps: SysvarPanelDeps): DockPanel {
         if (loading) return;
         loading = true;
         try {
-          const r = await api.sysvars();
+          const r = await api.sysvars(deps.activeDoc() ?? undefined);
           vars.clear();
           for (const v of r.vars) vars.set(v.name, v);
         } catch {

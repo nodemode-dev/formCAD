@@ -270,7 +270,7 @@ function mount(ctx: AppContext): void {
   new DropOverlay(hosts.stage, openDropped);
 
   status = new StatusBar(hosts.status, { commands, sysvars, docs: docStore, jobs });
-  docStore.onChange(() => status?.syncToggles());
+  docStore.onChange(() => { sysvars.follow(docStore.activeId); status?.syncToggles(); });
 }
 
 onShellMounted(mount);

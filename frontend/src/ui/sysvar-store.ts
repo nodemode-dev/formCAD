@@ -7,13 +7,29 @@ export class SysvarStore {
   private readonly values = new Map<string, unknown>();
   private readonly listeners = new Set<() => void>();
 
+  private doc: string | undefined;
+  private asked = 0;
+  private wait: number | undefined;
+
   constructor() {
     events.on('sysvar', (e) => {
-      if (typeof e.name !== 'string') return;
+      if (typeof e.name !== 'string' || (e.doc && this.doc && e.doc !== this.doc)) return;
       this.values.set(e.name.toUpperCase(), e.value);
       this.emit();
     });
+    events.on('doc', (e) => {
+      if (!e.settings || e.id !== this.doc) return;
+      window.clearTimeout(this.wait);
+      this.wait = window.setTimeout(() => { void this.load(); }, 60);
+    });
     events.onState((s) => { if (s === 'open') void this.load(); });
+  }
+
+  /** The drawing whose settings the window shows and changes. */
+  follow(doc: string | null): void {
+    if ((doc ?? undefined) === this.doc) return;
+    this.doc = doc ?? undefined;
+    void this.load();
   }
 
   onChange(fn: () => void): () => void {
@@ -26,11 +42,14 @@ export class SysvarStore {
   }
 
   async load(): Promise<void> {
+    const turn = ++this.asked;
     try {
-      const { vars } = await api.sysvars();
+      const { vars } = await api.sysvars(this.doc);
+      if (turn !== this.asked) return;
       for (const v of vars) this.values.set(v.name.toUpperCase(), v.value);
       this.ready = true;
     } catch {
+      if (turn !== this.asked) return;
       this.ready = false;
     }
     this.emit();
@@ -53,8 +72,9 @@ export class SysvarStore {
 
   async set(name: string, value: unknown): Promise<boolean> {
     try {
-      const r = await api.setSysvar(name, value);
-      this.values.set(name.toUpperCase(), r.value);
+      const doc = this.doc;
+      const r = await api.setSysvar(name, value, doc);
+      if (doc === this.doc) this.values.set(name.toUpperCase(), r.value);
       this.emit();
       return true;
     } catch (e) {

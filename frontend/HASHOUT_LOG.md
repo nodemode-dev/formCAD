@@ -30,6 +30,10 @@ A body of an assembly has `way`, twelve numbers that lead back into its part; `l
 
 `.pp-head` and `.pp-pick` name parts of both the Properties panel and the feature editor. The rules in `part.css` are bound to the element (`header`, `button`); without that they squeezed the head of the Properties panel, from 0.7.0 to 0.81.0.
 
+## Settings follow the drawing in front · v0.82.0 (ui/sysvar-store.ts, ui/shell-part1.ts)
+
+The store of settings asked the engine for "the active drawing", which there is the last one anybody asked about, and learned only of settings changed by SETVAR. A layer made current by a command, or another tab, left the old value in the status bar and Properties. The store now names its drawing (`follow`), ignores settings of others, and loads again when the engine marks a change of the drawing with `settings` (`Document.announce` compares the header).
+
 ## Models open in 3D · v0.82.0 (part/register.ts, part/api.ts)
 
 `autoEnter` asked for a closed solid or a feature, so a file of meshes or open sheet bodies (JT, SketchUp) opened on an empty flat view. It now also starts in 3D when the engine says that model space holds only bodies. A drawing with anything flat in it still opens flat.
