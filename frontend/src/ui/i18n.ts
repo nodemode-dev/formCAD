@@ -203,7 +203,7 @@ export function onLanguage(fn: () => void): () => void {
 }
 
 const ATTRS = ['title', 'aria-label', 'placeholder'] as const;
-const SKIP = 'textarea, input, script, style, canvas, [contenteditable], [data-no-i18n], [translate="no"], .cv-tab-name, .cv-tb-doc, .cv-cmd-bar, .cv-cmd-history, .cv-cmd-pop-body, .cv-dyn,.cv-layer-name, .cv-home-name, .cv-st-layer-name, .dx-name, .rg-name, .lp-combo-name, .lm-lt-name, .cv-sv-name, .bim-prop-name, .p11-comments, .bim-topic-comments, .bim-topic-title, .bim-topic-desc, .bim-node-name, .lm-name, .lm-c-description > span, .ss-title, .cv-hf-name, .al-start-name, .gp-rname, .pp-chip-t, .ft-dock-tab-title, .cv-cmd-ac-text';
+const SKIP = 'textarea, input, script, style, canvas, [contenteditable], [data-no-i18n], [translate="no"], .cv-tab-name, .cv-tb-doc, .cv-cmd-bar, .cv-cmd-history, .cv-cmd-pop-body, .cv-dyn,.cv-layer-name, .cv-home-name, .cv-st-layer-name, .dx-name, .rg-name, .lp-combo-name, .lm-lt-name, .cv-sv-name, .bim-prop-name, .p11-comments, .bim-topic-comments, .bim-topic-title, .bim-topic-desc, .bim-node-name, .lm-name, .lm-c-description > span, .ss-title, .cv-hf-name, .al-start-name, .lp-name, .cv-home-open-name, .lm-filter-name, .cv-list-name, .op-name, .gp-rname, .pp-chip-t, .ft-dock-tab-title, .cv-cmd-ac-text';
 /** Places that hold only what the engine says, and rows that mostly hold names given by people. */
 const SPOKEN = '.cv-toast-text, .cv-st-hint, .cv-cmd-ac-label';
 const NAMES = '.u8-row-name, .bim-name, .ec-row-name, .dw-row-name, .ap-name';

@@ -3,7 +3,7 @@ import { Consent } from '../../dock/consent';
 import { agentsApi, type AgentAnswer, type AgentQuestion } from '../../io/api-agents';
 import { events } from '../../io/events';
 import { el, q, setHidden, setText } from '../dom';
-import { t } from '../i18n';
+import { language, t } from '../i18n';
 
 const BUTTONS: ReadonlyArray<readonly [AgentAnswer, string, string]> = [
   ['deny', 'Decline', 'cv-btn'],
@@ -70,9 +70,9 @@ export class AgentConsent extends Consent {
         <h2 class="ac-title" id="ac-title"></h2>
         <p class="ac-count cv-note"></p>
         <p class="ac-what" id="ac-what"></p>
-        <p class="ac-folder"><b></b><span></span></p>
+        <p class="ac-folder"><b></b><span dir="ltr" translate="no"></span></p>
         <p class="ac-proof cv-note"></p>
-        <div class="ac-notes" tabindex="0"></div>
+        <div class="ac-notes" dir="ltr" translate="no" tabindex="0"></div>
         <p class="ac-error" role="alert" hidden></p>
         <div class="ac-buttons"></div>
       </div>
@@ -104,7 +104,7 @@ export class AgentConsent extends Consent {
     setText(q(box, '.ac-title'), t(files ? '{agent} asks to write files' : '{agent} asks to change your drawing').replace('{agent}', who));
     setText(q(box, '.ac-count'), t('Request {n} of {total}').replace('{n}', '1').replace('{total}', String(this.asked.length)));
     setHidden(q(box, '.ac-count'), this.asked.length < 2);
-    setText(q(box, '.ac-what'), t('It asked to {what}.').replace('{what}', r.what));
+    setText(q(box, '.ac-what'), t('It asked to {what}.').replace('{what}', language() === 'en' ? r.what : `\u2068“${r.what}”\u2069`));
     const folder = q(box, '.ac-folder');
     setHidden(folder, !files);
     setText(q(folder, 'b'), t('Write files in this folder and the folders in it'));

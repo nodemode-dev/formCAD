@@ -21,7 +21,7 @@ const startInsert = async (name: string, scale = 1, rotation = 0): Promise<void>
   } catch (e) { toast(text(e), 'error'); }
 };
 const rowNode = (key: string, meta = ''): HTMLElement => {
-  const n = el<HTMLElement>('<button class="cv-list-row u3-row" type="button" role="option"><span></span><span class="u3-row-name"></span><span class="cv-list-meta"></span></button>');
+  const n = el<HTMLElement>('<button class="cv-list-row u3-row" type="button" role="option"><span></span><span class="u3-row-name" translate="no"></span><span class="cv-list-meta"></span></button>');
   n.dataset.key = key;
   setText(q(n, '.u3-row-name'), key);
   setText(q(n, '.cv-list-meta'), meta);
@@ -172,7 +172,7 @@ export class BlockAttributeManager extends Dialog {
   constructor() {
     super('Block Attribute Manager', 520);
     this.body.appendChild(el(
-      '<div class="u3-bm"><label class="cv-field"><span>Block</span><select class="cv-input u3-bsel"></select></label>' +
+      '<div class="u3-bm"><label class="cv-field"><span>Block</span><select class="cv-input u3-bsel" translate="no"></select></label>' +
       '<div class="cv-list u3-list" role="listbox"></div>' +
       '<label class="cv-field"><span>Prompt</span><input class="cv-input u3-bprompt" type="text"></label>' +
       '<label class="cv-field"><span>Default</span><input class="cv-input u3-bdef" type="text"></label>' +

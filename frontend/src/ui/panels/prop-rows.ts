@@ -144,10 +144,12 @@ export function boolRow(label: string, commit: Commit): PropRow {
 export interface ChoiceOptions {
   label?: (value: string) => string;
   extra?: boolean;
+  /** The values are names people gave, so they are never translated. */
+  names?: boolean;
 }
 
 export function choiceRow(label: string, commit: Commit, opts: ChoiceOptions = {}): PropRow {
-  const { root } = frame(label, '<select class="cv-input pp-in"></select>');
+  const { root } = frame(label, `<select class="cv-input pp-in"${opts.names ? ' translate="no"' : ''}></select>`);
   const sel = q<HTMLSelectElement>(root, 'select');
   sel.setAttribute('aria-label', label);
   sel.addEventListener('change', () => { if (sel.value !== '') commit(sel.value); });
