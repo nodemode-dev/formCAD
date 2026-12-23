@@ -109,7 +109,12 @@ class BimStage {
     this.open = true;
     setClass(this.stage, 'is-bim', true);
     const on = this.stage.classList.contains('is-3d');
-    if (!on) { this.turned3d = true; commands.run('v3-toggle'); await new Promise((r) => setTimeout(r, 400)); }
+    if (!on) {
+      this.turned3d = true;
+      commands.run('v3-toggle');
+      for (let i = 0; i < 100 && this.open && !this.stage.classList.contains('is-3d'); i += 1) await new Promise((r) => setTimeout(r, 40));
+      if (!this.open) return;
+    }
     this.layer?.setShown(true);
     if (!bim.loaded) await bim.refresh();
     await this.sync();
@@ -197,6 +202,7 @@ class BimStage {
 
   private async sync(): Promise<void> {
     if (!this.open || !this.layer || !bim.sum) return;
+    this.layer.setShown(true);
     await this.layer.sync(bim.models());
     await this.layer.clouds(((bim.site?.clouds ?? []) as Json[]).filter((c) => !c.lod), bim.model('S')?.visible !== false);
     for (const f of this.synced) f();

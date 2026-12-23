@@ -30,6 +30,12 @@ A body of an assembly has `way`, twelve numbers that lead back into its part; `l
 
 `.pp-head` and `.pp-pick` name parts of both the Properties panel and the feature editor. The rules in `part.css` are bound to the element (`header`, `button`); without that they squeezed the head of the Properties panel, from 0.7.0 to 0.81.0.
 
+## An empty building is fitted once its layer shows · v0.82.0 (p16/stage.ts, ui/doc-store.ts)
+
+`show` waited a fixed 400 ms for the 3D view and showed the model layer after that. A building that loaded sooner was fitted while the layer was hidden; a hidden layer has no bounds, so the view took the fallback of 200 mm and counted as fitted. Fast computers met it, slow ones did not. `sync` now shows the layer before it measures, and `show` waits for `is-3d` itself, at most 4 s.
+
+The first list of documents can arrive after one was made here. Those that stand behind it in the list were opened later, so the newest of them comes to the front, as with every later list.
+
 ## Settings follow the drawing in front · v0.82.0 (ui/sysvar-store.ts, ui/shell-part1.ts)
 
 The store of settings asked the engine for "the active drawing", which there is the last one anybody asked about, and learned only of settings changed by SETVAR. A layer made current by a command, or another tab, left the old value in the status bar and Properties. The store now names its drawing (`follow`), ignores settings of others, and loads again when the engine marks a change of the drawing with `settings` (`Document.announce` compares the header).

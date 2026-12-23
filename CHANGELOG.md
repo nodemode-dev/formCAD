@@ -43,6 +43,8 @@ Changed
 Fixed
 
 - The status bar and Properties show the settings of the drawing in front. They kept those of another drawing, and missed a layer that a command made current.
+- A new building opens at the size of a house also on a fast computer. The view could stay 20 cm wide, and the first wall came out a few centimetres long.
+- A document that an agent opens right after the start comes to the front.
 - The head of the Properties panel was squeezed since 0.7.0.
 - Clash checks find walls, slabs and boxes whose faces lie in one plane.
 - A height typed for a wall that is bound to a storey takes effect, or is refused with the reason.
