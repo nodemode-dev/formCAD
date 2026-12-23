@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "È possibile scaricare un kernel geometrico più recente",
   mv7ahb9: "Scaricare il kernel geometrico più recente? Quello che hai continua a funzionare finché il nuovo non è verificato e in esecuzione. I tuoi disegni non cambiano.",
   mjoyg55: "Scarica",
+  mqbpepw: "Disegno delle viste in corso",
 };
 export default T;

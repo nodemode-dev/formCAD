@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Može da se preuzme novije geometrijsko jezgro",
   mv7ahb9: "Preuzeti novije geometrijsko jezgro? Postojeće radi dok se novo ne proveri i ne pokrene. Vaši crteži se ne menjaju.",
   mjoyg55: "Preuzmi",
+  mqbpepw: "Crtanje pogleda",
 };
 export default T;

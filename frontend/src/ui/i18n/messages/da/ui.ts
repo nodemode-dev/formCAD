@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "En nyere geometrikerne kan hentes",
   mv7ahb9: "Vil du hente den nyere geometrikerne? Den, du har, virker fortsat, indtil den nye er kontrolleret og kører. Dine tegninger ændres ikke.",
   mjoyg55: "Hent",
+  mqbpepw: "Tegner visningerne",
 };
 export default T;

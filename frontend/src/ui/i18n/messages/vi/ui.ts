@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Có thể tải xuống nhân hình học mới hơn",
   mv7ahb9: "Tải xuống nhân hình học mới hơn? Nhân bạn đang có vẫn hoạt động cho đến khi nhân mới được kiểm tra và chạy. Bản vẽ của bạn không thay đổi.",
   mjoyg55: "Tải xuống",
+  mqbpepw: "Đang vẽ các hình chiếu",
 };
 export default T;

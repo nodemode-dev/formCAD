@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Można pobrać nowsze jądro geometryczne",
   mv7ahb9: "Pobrać nowsze jądro geometryczne? Obecne działa, dopóki nowe nie zostanie sprawdzone i uruchomione. Rysunki się nie zmienią.",
   mjoyg55: "Pobierz",
+  mqbpepw: "Rysowanie widoków",
 };
 export default T;

@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "有較新的幾何核心可供下載",
   mv7ahb9: "是否下載較新的幾何核心？在新核心通過檢查並執行之前，您現有的核心會繼續運作。您的圖面不會改變。",
   mjoyg55: "下載",
+  mqbpepw: "正在繪製視圖",
 };
 export default T;

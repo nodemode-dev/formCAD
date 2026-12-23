@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Um núcleo geométrico mais recente pode ser baixado",
   mv7ahb9: "Baixar o núcleo geométrico mais recente? O que você tem continua funcionando até o novo estar verificado e em execução. Seus desenhos não mudam.",
   mjoyg55: "Baixar",
+  mqbpepw: "Desenhando as vistas",
 };
 export default T;

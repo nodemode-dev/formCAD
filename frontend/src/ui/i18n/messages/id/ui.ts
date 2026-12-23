@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Kernel geometri yang lebih baru dapat diunduh",
   mv7ahb9: "Unduh kernel geometri yang lebih baru? Kernel yang Anda miliki tetap bekerja sampai yang baru diperiksa dan berjalan. Gambar Anda tidak berubah.",
   mjoyg55: "Unduh",
+  mqbpepw: "Menggambar tampilan",
 };
 export default T;

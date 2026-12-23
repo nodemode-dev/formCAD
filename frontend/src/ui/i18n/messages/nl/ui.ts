@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Er kan een nieuwere geometriekernel worden gedownload",
   mv7ahb9: "De nieuwere geometriekernel downloaden? De huidige blijft werken tot de nieuwe is gecontroleerd en draait. Uw tekeningen veranderen niet.",
   mjoyg55: "Downloaden",
+  mqbpepw: "Aanzichten worden getekend",
 };
 export default T;

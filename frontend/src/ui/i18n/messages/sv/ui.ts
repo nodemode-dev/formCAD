@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "En nyare geometrikärna kan laddas ned",
   mv7ahb9: "Vill du ladda ned den nyare geometrikärnan? Den du har fortsätter att fungera tills den nya är kontrollerad och körs. Dina ritningar ändras inte.",
   mjoyg55: "Ladda ned",
+  mqbpepw: "Ritar vyerna",
 };
 export default T;

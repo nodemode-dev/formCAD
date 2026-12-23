@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Uudempi geometriaydin on ladattavissa",
   mv7ahb9: "Ladataanko uudempi geometriaydin? Nykyinen toimii, kunnes uusi on tarkistettu ja käynnissä. Piirustuksesi eivät muutu.",
   mjoyg55: "Lataa",
+  mqbpepw: "Piirretään näkymiä",
 };
 export default T;

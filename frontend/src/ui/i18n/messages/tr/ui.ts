@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Daha yeni bir geometri çekirdeği indirilebilir",
   mv7ahb9: "Daha yeni geometri çekirdeği indirilsin mi? Yenisi denetlenip çalışana kadar elinizdeki çalışmaya devam eder. Çizimleriniz değişmez.",
   mjoyg55: "İndir",
+  mqbpepw: "Görünüşler çiziliyor",
 };
 export default T;

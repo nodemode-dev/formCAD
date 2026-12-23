@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Lze stáhnout novější geometrické jádro",
   mv7ahb9: "Stáhnout novější geometrické jádro? Stávající funguje dál, dokud není nové zkontrolováno a spuštěno. Vaše výkresy se nezmění.",
   mjoyg55: "Stáhnout",
+  mqbpepw: "Kreslí se pohledy",
 };
 export default T;

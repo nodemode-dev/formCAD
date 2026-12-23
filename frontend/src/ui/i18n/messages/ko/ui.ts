@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "최신 형상 커널을 다운로드할 수 있습니다",
   mv7ahb9: "최신 형상 커널을 다운로드할까요? 새 커널이 확인되어 실행될 때까지 현재 커널이 계속 작동합니다. 도면은 변경되지 않습니다.",
   mjoyg55: "다운로드",
+  mqbpepw: "뷰를 그리는 중",
 };
 export default T;

@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Un noyau géométrique plus récent peut être téléchargé",
   mv7ahb9: "Télécharger le noyau géométrique plus récent ? Celui que vous avez continue de fonctionner jusqu'à ce que le nouveau soit vérifié et en marche. Vos dessins ne changent pas.",
   mjoyg55: "Télécharger",
+  mqbpepw: "Dessin des vues en cours",
 };
 export default T;

@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "有较新的几何内核可供下载",
   mv7ahb9: "是否下载较新的几何内核？在新内核通过检查并运行之前，您现有的内核会继续工作。您的图纸不会改变。",
   mjoyg55: "下载",
+  mqbpepw: "正在绘制视图",
 };
 export default T;

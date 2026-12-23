@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Letölthető egy újabb geometriai kernel",
   mv7ahb9: "Letöltöd az újabb geometriai kernelt? A meglévő tovább működik, amíg az új ellenőrzése be nem fejeződik és el nem indul. A rajzaid nem változnak.",
   mjoyg55: "Letöltés",
+  mqbpepw: "Nézetek rajzolása",
 };
 export default T;

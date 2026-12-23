@@ -3998,5 +3998,6 @@ const T: Record<string, string> = {
   mhk866z: "Ein neuerer Geometriekernel kann heruntergeladen werden",
   mv7ahb9: "Neueren Geometriekernel herunterladen? Der vorhandene arbeitet weiter, bis der neue geprüft ist und läuft. Ihre Zeichnungen ändern sich nicht.",
   mjoyg55: "Herunterladen",
+  mqbpepw: "Ansichten werden gezeichnet",
 };
 export default T;
