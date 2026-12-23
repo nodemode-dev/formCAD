@@ -10,6 +10,8 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **A building in DXF and DWG** (app/building/planfile.py, app/interchange/files.py). These files hold no building elements, so they get the floor plan of every storey as the sheets draw it at 1:100, brought to true size: the lowest in its place, the others to its right. The report says what is not in the file. A building without anything to draw in plan is refused.
 
+**Make Unique and Ungroup** (app/part/direct.py). The copied features have names of their own, so their faces get new numbers. The looks of the body move to them by the order of the faces, which is the same because the features are.
+
 ## Looks of faces in assemblies · v0.82.0 (app/assembly/dress.py, parts.py, scene.py, app/render/targets.py, app/routers/render.py, app/part/direct.py)
 
 The part keeps its looks, the assembly shows them. `dress.rows` numbers the faces as the 3D picture of the assembly does and leaves the layout in the part's own place. Each body of that picture carries `way`, the matrix back into its part, so a moved component needs no new layout and its picture cannot lag behind it. Pictures are served from the assembly or from the file of the part. What an assembly keeps of a part (`cache`) has its rows under `skin`, and the pictures go into the assembly's own store, so they also show when the file is missing or was not loaded in full. Assemblies saved before this show them without the file only after the component is reloaded.

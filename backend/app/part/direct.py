@@ -1054,10 +1054,14 @@ def make_unique(doc, instance) -> dict:
     CO.box_of(C, ids[:-1])[ids[-1]]["def"] = did
     t = store.tree(d)
     held, stem = dict(t.get("lanes") or {}), "/".join(ids)
+    worn = {}
     for p, h in list(held.items()):
         at, lane = CO.split_path(p)
         if at == ids and lane in copies:
             held["%s:%s" % (stem, copies[lane])] = held.pop(p)
+            e = d.get(h)
+            if e is not None and (e.paint or e.skin):
+                worn[h] = list(e.face_ids), copy.deepcopy(e.paint or {}), copy.deepcopy(e.skin or {})
     t["lanes"] = held
     looks = dict(t.get("looks") or {})
     for a, b in copies.items():
@@ -1068,6 +1072,13 @@ def make_unique(doc, instance) -> dict:
     store.save_tree(d, t)
     CO.save(d, C)
     rebuild.rebuild(doc)
+    for h, (before, paint, skin) in worn.items():
+        e = d.get(h)
+        if e is not None and len(e.face_ids) == len(before):
+            now = {str(a): str(b) for a, b in zip(before, e.face_ids)}
+            e = d.modify(h)
+            e.paint = {now.get(k, k): v for k, v in paint.items()}
+            e.skin = {now.get(k, k): v for k, v in skin.items()}
     return {"definition": did, "instance": stem, "name": C["defs"][did]["name"]}
 
 

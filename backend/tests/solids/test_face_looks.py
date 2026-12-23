@@ -61,6 +61,10 @@ def test_a_picture_on_a_face_survives_edits_undo_saving_component_copies_and_the
     made = ok(doc, "component", handles=[h], name="Crate")
     ok(doc, "compplace", component=made["definition"], at=[300, 0, 0], degrees=90)
     assert list(pictured(doc).values()) == [turned, turned]
+    copy = [i["id"] for i in doc.get("/direct")["items"] if i["kind"] != "body"][1]
+    ok(doc, "compunique", instance=copy)
+    assert list(pictured(doc).values()) == [turned, turned] and list(colours(doc).values()) == [{"#ff0000"}] * 2
+    doc.undo()
 
     other = docs()
     other.set_var("INSUNITS", 5)
