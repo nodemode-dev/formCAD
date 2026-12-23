@@ -1,7 +1,7 @@
 import math
 
+from app.building import forms, walls
 from app.building import model as M
-from app.building import walls
 
 
 def move(h: dict, ids: list, dx, dy, copy: bool = False, stretch: bool = True) -> dict:
@@ -68,7 +68,7 @@ def _shifted(h: dict, e: dict, dx: float, dy: float, riding: bool = False) -> di
     if e.get("follow"):
         out["follow"] = [e["follow"][0] + dx, e["follow"][1] + dy]
     if e.get("mesh"):
-        out["mesh"] = {"verts": [[v[0] + dx, v[1] + dy, v[2]] for v in e["mesh"]["verts"]], "tris": e["mesh"]["tris"]}
+        out["mesh"] = forms.moved(e["mesh"], dx, dy)
         out.pop("wrapped", None)
     if e.get("bars"):
         out["bars"] = [[[p[0] + dx, p[1] + dy, p[2]] for p in b] for b in e["bars"]]

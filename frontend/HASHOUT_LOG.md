@@ -45,6 +45,9 @@ The address leaves out `template`: GitHub does not say what happens when a templ
 The shared dock module knows three answers (`deny`, `once`, `always`) and must not be changed here. `AgentConsent` extends its `Consent` and is handed over through the module's `parts`, so the module draws no box of its own and its guide still explains the question. The adapter gives neither `consent` nor `storedChoice`. Should the module get a fourth answer: `ConsentChoice` needs `session`, `ConsentRequest` a sentence about who asks (`proof`) and a level with a folder, and `consent.ts` a fourth button.
 
 Decline has the focus when the box opens, and Allow once is the highlighted button, not a lasting one.
+## Several colours in one building element · v0.82.0 (p16/model-layer.ts)
+
+A row of the building may end in colour runs: a count of points and a colour, one after the other. The layer fills the vertex colours from them, so a window keeps its glass and frame in one mesh and one pick. A row without runs is filled with its one colour as before.
 
 ## First values for every field, bars through the concrete, Team on Home · v0.81.0 (p16/fresh.ts, kit.ts, store.ts, register.ts, model-layer.ts, steel-panel.ts, site-forms.ts, u8/net.ts, ui/dock.ts, home.ts, live/panel.ts)
 

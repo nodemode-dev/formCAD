@@ -73,6 +73,12 @@ def shown(e: dict, renovation: str) -> bool:
     return True
 
 
+def away(e: dict, opts: dict) -> bool:
+    """Whether a view leaves out the category that an element of another program's model had there."""
+    gone = opts.get("without")
+    return bool(gone) and ((e.get("psets") or {}).get("Element") or {}).get("Category") in gone
+
+
 def _polys(cs) -> list:
     return [[[float(x), float(y)] for x, y in ring] for ring in cs.to_polygons() if len(ring) >= 3]
 
@@ -188,7 +194,11 @@ def _opening_symbols(h: dict, o: dict, scale: float, zc: float) -> list:
             n = -n
         two = o.get("leaves") == 2
         leaf = w / 2.0 if two else w
-        for sgn in (1.0, -1.0) if two else (1.0 if o.get("swing", "left") == "left" else -1.0,):
+        if o.get("swing") == "none":
+            for off in (-t / 2.0, 0.0, t / 2.0):
+                p0, p1 = c - d * w / 2.0 + n * off, c + d * w / 2.0 + n * off
+                out.append({"k": "pl", "L": "A-DOOR", "e": o["id"], "pts": [[float(p0[0]), float(p0[1])], [float(p1[0]), float(p1[1])]]})
+        for sgn in () if o.get("swing") == "none" else (1.0, -1.0) if two else (1.0 if o.get("swing", "left") == "left" else -1.0,):
             hp = c - d * w / 2.0 * sgn + n * (t / 2.0)
             tip = hp + n * leaf
             out.append({"k": "pl", "L": "A-DOOR", "e": o["id"], "pts": [[float(hp[0]), float(hp[1])], [float(tip[0]), float(tip[1])]]})
@@ -354,7 +364,7 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
     up = opts.get("look") == "up"
     cut, below, over, prims, joined, solidly = [], [], [], [], [], []
     for eid, e in h["elements"].items():
-        if e["kind"] in M.HOSTED or e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
+        if e["kind"] in M.HOSTED or e["kind"] in SKIP or e["kind"] in gone or away(e, opts) or not M.visible(h, e) or not shown(e, reno):
             continue
         own = e["storey"] == storey
         r = reach(h, e)
@@ -384,6 +394,12 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
                 it = _view_item(part, eid, look)
                 if it:
                     below.append(it)
+        elif lo < zc < hi and raw and e["kind"] in CUT_KINDS:
+            lines, v, t = hlr.split(np.asarray(s[1], float) * (1.0, 1.0, -1.0 if up else 1.0), s[2], -zc if up else zc)
+            prims += [{"k": "pl", "L": layer_tag or "A-CUT", "e": eid, "pts": [list(q) for q in r]} for r in lines]
+            it = hlr.item(v, t, eid, look) if own and len(t) else None
+            if it:
+                below.append(it)
         elif own and (lo >= zc if up else hi <= zc):
             it = _view_item((s[0], np.asarray(s[1], float) * (1.0, 1.0, -1.0), np.asarray(s[2])[:, ::-1]) if up and raw else s.mirror([0.0, 0.0, 1.0]) if up else s, eid, look)
             if it:
@@ -401,7 +417,7 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
             prims += _hole_marks(o)
     tags = opts.get("tags", True)
     for e in h["elements"].values():
-        if e["kind"] in gone:
+        if e["kind"] in gone or away(e, opts):
             continue
         if e["kind"] in M.HOSTED and e["storey"] == storey and M.visible(h, e) and shown(e, reno):
             got = _opening_symbols(h, e, scale, zc)
@@ -527,7 +543,7 @@ def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool =
     sh = shapes_of(h)
     gone = set(opts.get("hide") or [])
     for eid, e in h["elements"].items():
-        if e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
+        if e["kind"] in SKIP or e["kind"] in gone or away(e, opts) or not M.visible(h, e) or not shown(e, reno):
             continue
         b = sh.box(e)
         if b is None:
@@ -539,9 +555,15 @@ def section(h: dict, p0, p1, depth: float, scale: float, opts: dict, cut: bool =
         s = sh.solid(e)
         layer = "A-DEMO" if e.get("status") == "demolish" and reno == "all" else "A-BEYOND"
         if isinstance(s, tuple):
-            v = np.asarray(s[1], float) @ F[:, :3].T + F[:, 3]
-            if v[:, 2].max() <= 0.0:
-                it = hlr.item(v, s[2], eid, layer)
+            v, t = np.asarray(s[1], float) @ F[:, :3].T + F[:, 3], s[2]
+            if not len(v):
+                continue
+            if v[:, 2].max() > 0.0 and e["kind"] != "rebar":
+                lines, v, t = hlr.split(v, t, 0.0)
+                if cut and e["kind"] not in M.HOSTED:
+                    prims += [{"k": "pl", "L": "A-DEMO" if layer == "A-DEMO" else "A-CUT", "e": eid, "pts": [list(q) for q in r]} for r in lines]
+            if len(t) and v[t][:, :, 2].max() <= 1e-6:
+                it = hlr.item(v, t, eid, layer)
                 items += [it] if it else []
             continue
         t = s.transform(F)
@@ -593,7 +615,7 @@ def axon(h: dict, scale: float, opts: dict) -> list:
     sh = shapes_of(h)
     gone = set(opts.get("hide") or [])
     for eid, e in h["elements"].items():
-        if e["kind"] in SKIP or e["kind"] in gone or not M.visible(h, e) or not shown(e, reno):
+        if e["kind"] in SKIP or e["kind"] in gone or away(e, opts) or not M.visible(h, e) or not shown(e, reno):
             continue
         s = sh.solid(e)
         it = hlr.item(np.asarray(s[1], float) @ F[:, :3].T, s[2], eid, "A-BEYOND") if isinstance(s, tuple) else _view_item(s.transform(F), eid, "A-BEYOND")

@@ -73,6 +73,9 @@ def container_entries(drawing) -> list:
     from app.sim import records as sim_records
 
     live |= sim_records.blobs_in_use(drawing)
+    from app.building import forms
+
+    live |= forms.blobs_of(drawing.header.get("BUILDING"))
     pictures = None
     out = []
     for path, data in drawing.blobs.items():

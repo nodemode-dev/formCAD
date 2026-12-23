@@ -64,11 +64,11 @@ def changes(doc_id: str, stamp: tuple, read, mode: str, storey: str, kinds, upto
         j = was.get(p["id"])
         if j is not None:
             q = old["parts"][j]
-            if q["verts"] is p["verts"] and q["tris"] is p["tris"] and q["colour"] == p["colour"] and q["class"] == p["class"] and old["lift"][j] == lift[i]:
+            if q["verts"] is p["verts"] and q["tris"] is p["tris"] and q["colour"] == p["colour"] and q.get("paint") == p.get("paint") and q["class"] == p["class"] and old["lift"][j] == lift[i]:
                 source[i] = j
                 continue
         fresh.append(i)
-    rows = [[parts[i]["id"], parts[i]["class"], len(parts[i]["verts"]), len(parts[i]["tris"]), *(round(float(c), 5) for c in parts[i]["colour"][:3])] for i in fresh]
+    rows = [[parts[i]["id"], parts[i]["class"], len(parts[i]["verts"]), len(parts[i]["tris"]), *(round(float(c), 5) for c in parts[i]["colour"][:3]), *([parts[i]["paint"]] if len(parts[i].get("paint") or ()) > 1 else [])] for i in fresh]
     base = np.asarray(origin, np.float64)
     verts = [(parts[i]["verts"] - (base - (0.0, 0.0, lift[i]))).astype(np.float32) for i in fresh]
     tris = [parts[i]["tris"].astype(np.uint32) for i in fresh]

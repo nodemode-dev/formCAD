@@ -43,6 +43,63 @@ def clip_open(paths: list, polys: list, mode) -> list:
     return pyclipper.OpenPathsFromPolyTree(pc.Execute2(mode, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO))
 
 
+def uncovered(paths: list, polys: list) -> list:
+    """The parts of open lines outside a union of outlines, by their crossings. The clipping library can put points of the
+    outlines into a line that runs along one of them; this cannot."""
+    a = np.concatenate([np.asarray(p, float) for p in polys])
+    d = np.concatenate([np.roll(np.asarray(p, float), -1, axis=0) for p in polys]) - a
+    out = []
+    for path in paths:
+        for p, q in zip(path, path[1:]):
+            if p == q:
+                continue
+            s, u = np.asarray(p, float), np.asarray(q, float) - p
+            cross = u[0] * d[:, 1] - u[1] * d[:, 0]
+            w = a - s
+            on = np.abs(cross) > 1e-9
+            k = (w[on, 0] * d[on, 1] - w[on, 1] * d[on, 0]) / cross[on]
+            m = (w[on, 0] * u[1] - w[on, 1] * u[0]) / cross[on]
+            cuts = np.unique(np.concatenate([[0.0, 1.0], k[(k > 0) & (k < 1) & (m >= 0) & (m <= 1)]]))
+            for lo, hi in zip(cuts[:-1], cuts[1:]):
+                if (hi - lo) * math.hypot(*u) < 1.0:
+                    continue
+                x, y = s + u * (lo + hi) / 2.0
+                up = (a[:, 1] <= y) != (a[:, 1] + d[:, 1] <= y)
+                if np.count_nonzero(a[up, 0] + (y - a[up, 1]) / d[up, 1] * d[up, 0] > x) % 2 == 0:
+                    out.append([tuple(np.rint(s + u * lo).astype(int).tolist()), tuple(np.rint(s + u * hi).astype(int).tolist())])
+    return out
+
+
+def split(v, t, z: float) -> tuple:
+    """An open shape cut level at z: the lines of the cut, and the triangles that remain below it."""
+    v, t = np.asarray(v, float), np.asarray(t, np.int64)
+    d = v[t][:, :, 2] - z
+    low = d <= 0.0
+    n = low.sum(axis=1)
+    keep, more, segs = [t[n == 3]], [], []
+    extra, shared = [], {}
+
+    def point(i: int, j: int, di: float, dj: float) -> int:
+        key = (i, j) if i < j else (j, i)
+        if key not in shared:
+            shared[key] = len(v) + len(extra)
+            extra.append(v[i] + (v[j] - v[i]) * (di / (di - dj)))
+        return shared[key]
+
+    for k in np.nonzero((n == 1) | (n == 2))[0]:
+        lone = int(np.nonzero(low[k] == (n[k] == 1))[0][0])
+        a, b, c = (int(t[k][(lone + i) % 3]) for i in range(3))
+        da, db, dc = (d[k][(lone + i) % 3] for i in range(3))
+        i, j = point(a, b, da, db), point(a, c, da, dc)
+        p, q = extra[i - len(v)], extra[j - len(v)]
+        segs.append(((float(p[0]), float(p[1])), (float(q[0]), float(q[1]))))
+        more += [[a, i, j]] if n[k] == 1 else [[i, b, c], [i, c, j]]
+    if more:
+        keep.append(np.asarray(more, np.int64))
+        v = np.concatenate([v, np.asarray(extra)])
+    return chain([s for s in segs if math.dist(*s) > 1e-3]), v, np.concatenate(keep)
+
+
 def chain(segs: list) -> list:
     ends: dict = {}
     for i, s in enumerate(segs):
@@ -199,7 +256,11 @@ def hide(items: list, occluders: list | None = None) -> list:
         tri = [items[j]["tri"] for j in mixed.tolist() if len(items[j]["tri"]) and (j != i or len(it["tri"]) > 2)]
         segs = it["segs"]
         seen = _visible(segs, _hidden(segs, np.concatenate(tri))) if tri else [[[float(p[0]), float(p[1])], [float(q[0]), float(q[1])]] for p, q in segs]
-        for p in clip_open([ints(q) for q in chain(seen)], done, pyclipper.CT_DIFFERENCE):
+        whole = [ints(q) for q in chain(seen)]
+        clear = clip_open(whole, done, pyclipper.CT_DIFFERENCE)
+        if done and any(not (b[0] * Q - 5 <= x <= b[2] * Q + 5 and b[1] * Q - 5 <= y <= b[3] * Q + 5) for p in clear for x, y in p):
+            clear = uncovered(whole, done)
+        for p in clear:
             if len(p) >= 2:
                 out.append({"k": "pl", "L": it["L"], "e": it["e"], "pts": floats(p)})
     return out

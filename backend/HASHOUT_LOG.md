@@ -71,6 +71,15 @@ BS 8666 dimensions A to E go to the nearest 5 mm, and the formulas take these ro
 **Choices.** Exact geometry wins; its triangles are read only when it cannot be built, when the placement mirrors or stretches it (a component may do neither), or when its size does not fit the triangles (0.4 to 1.6), which means the unit was not understood. An all-solid file becomes an assembly with embedded components; one with triangles becomes mesh bodies in groups, because components hold solids only. Of several levels of detail the first is taken, a coarser one when it cannot be read. Annotations are drawn as numbers of glyph shapes in newer files, so their words are put together from the values beside them.
 
 **Limits.** 40 million numbers and 256 MB for each segment, 2 GB for the file, because a packed list can be far longer than its bytes. A Huffman table does not say which of two equally rare branches comes first; the tree is accepted when every value comes as often as the table says.
+## Building elements with a stored shape · v0.82.0 (app/building/forms.py, model.py, geometry.py, solids.py, hlr.py, drawings.py, sheets.py, app/solid/blobs.py, app/team/live.py)
+
+**A shape is a slice of a big mesh.** An element read from another program names `{"blob", "v", "t", "m"}`: a mesh in the drawing's own store, a range of its points and triangles, and a placement. Thousands of elements share a few blobs, a move changes twelve numbers, and undo copies no points. `paint` gives colours as runs of points. Blobs still named by an element are kept on saving and sent to a live session.
+
+**Doors and windows** may carry a `look`: the stored shape in the frame of their opening. It is used as long as width, height and type are what they were when it was read; after that FormCAD's own door is drawn, because the stored one no longer fits.
+
+**`forms.solid` tests that every edge has its partner before the solid library sees the mesh.** manifold3d 3.5.4 reads uninitialised memory in its own test for that and crashed the engine on one of the damaged copies tried. The check gave the library's verdict on all 9327 shapes tried. `meshes/solidops.py`, `meshes/section.py`, `building/objects.py` and the older freeform path still call the library directly.
+
+**Drawings.** Open shapes are cut by `hlr.split`: the lines of the cut, and what remains below it; cut triangles share their new points, or each would show its edges. The clipping library sometimes puts points of an outline into an open line that runs along it, so a stair edge ran on across a hall. When a result leaves the box of its element, `uncovered` clips that element by crossings instead. A view of a sheet that cannot be drawn becomes a line of text in its place; the rest of the sheet is drawn.
 
 ## Names in a shared review, cross section sheets, empty copies · v0.81.0 (app/routers/bim.py, review.py, coord.py, building.py, authoring.py, site.py, app/site/follow.py, plansheets.py)
 

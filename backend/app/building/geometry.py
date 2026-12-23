@@ -264,6 +264,10 @@ def other_solid(h: dict, e: dict, drilled: dict):
 
         return objects.solid(h, e)
     if k == "freeform":
+        from app.building import forms
+
+        if forms.stored(e["mesh"]):
+            return forms.body(e["mesh"])
         v = np.asarray(e["mesh"]["verts"], np.float64)
         t = np.asarray(e["mesh"]["tris"], np.uint32)
         try:
@@ -385,6 +389,10 @@ def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: i
         v, t = mesh
         out.append({"id": e["id"], "kind": e["kind"], "class": IFC[e["kind"]] if e["kind"] not in ("object", "freeform") else e.get("ifc_class", IFC[e["kind"]]), "verts": v, "tris": t,
                     "colour": colour(e, mode) + ((0.35,) if e["kind"] in ("space", "mass") else (0.55,) if e["kind"] == "curtain" else (1.0,))})
+        paint = (e.get("look") or e).get("paint") if mode != "renovation" else None
+        if paint and sum(r[0] for r in paint) == len(v):
+            out[-1]["paint"] = paint
+            out[-1]["colour"] = (*max(paint, key=lambda r: r[0])[1:], 1.0)
     return out
 
 

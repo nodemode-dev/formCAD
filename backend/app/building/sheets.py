@@ -218,6 +218,8 @@ def _more(h: dict, S: dict, v: dict, out: dict) -> None:
     hide = [str(k) for k in v.get("hide") or [] if k in M.KINDS]
     if hide:
         out["hide"] = sorted(set(hide))
+    if v.get("without"):
+        out["without"] = sorted({str(k)[:80] for k in v["without"]})[:200]
     for k in ("tags", "marks"):
         if v.get(k) is False:
             out[k] = False
@@ -378,12 +380,12 @@ def effective(S: dict, v: dict) -> dict:
 
 
 def _body(h: dict, v: dict) -> tuple:
-    keep = {k: v.get(k) for k in ("type", "storey", "scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "look", "p0", "p1", "depth", "side", "azimuth", "altitude")}
+    keep = {k: v.get(k) for k in ("type", "storey", "scale", "detail", "renovation", "cut", "dims", "grids", "hide", "without", "tags", "look", "p0", "p1", "depth", "side", "azimuth", "altitude")}
     key = (D.signature(h), repr(keep))
     hit = _BODIES.get(key)
     if hit is None:
         s = v["scale"]
-        opts = {k: v.get(k) for k in ("detail", "renovation", "hide", "look") if v.get(k)}
+        opts = {k: v.get(k) for k in ("detail", "renovation", "hide", "without", "look") if v.get(k)}
         opts["tags"] = v.get("tags", True)
         if v["type"] == "plan":
             got = D.plan(h, v["storey"], s, {**opts, "cut": v["cut"], "dims": v["dims"], "grids": v["grids"]})
@@ -544,7 +546,10 @@ def placed(h: dict, S: dict, sheet: dict, cache: dict | None = None) -> list:
             continue
         v = effective(S, v)
         if v["id"] not in cache:
-            cache[v["id"]] = view_prims(h, S, v)
+            try:
+                cache[v["id"]] = view_prims(h, S, v)
+            except D.DrawingError as err:
+                cache[v["id"]] = [{"k": "t", "L": "A-ANNO-LOST", "e": "", "p": [0.0, 0.0], "s": str(err), "h": 2.5, "al": "bl"}]
         prims = cache[v["id"]]
         box, vw, vh = _paper_box(prims, v["scale"])
         out.append({"p": p, "view": v, "prims": prims, "box": box, "w": vw, "h": vh, "tables": all(q.get("paper") for q in prims)})
@@ -786,6 +791,7 @@ def autotext(text: str, h: dict, S: dict, sheet: dict, scales: str) -> str:
     vals = {"project": h["project"].get("name") or "Project", "building": h["project"].get("building", ""), "site": h["project"].get("site", ""), "sheet": sheet["number"], "title": sheet["name"],
             "date": _today(), "scale": scales, "index": str(idx), "count": str(len(S["sheets"]))}
     vals.update({k: S["titles"].get(k, "") for k in TITLE_FIELDS})
+    vals.update({k: str(v) for k, v in (sheet.get("fields") or {}).items() if k in ("author", "checker", "date") and v})
     return re.sub(r"\{([a-z]+)\}", lambda m: vals.get(m.group(1), m.group(0)), text)
 
 

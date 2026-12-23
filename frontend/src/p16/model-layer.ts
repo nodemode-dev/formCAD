@@ -51,7 +51,7 @@ const CHANGES = 0x43494246;
 const SAME = 1;
 const CUT_FROM = 200;
 
-type Row = [string, string, number, number, number, number, number];
+type Row = [string, string, number, number, number, number, number, Array<[number, number, number, number]>?];
 interface Changes { key: string; same: boolean; rows: Row[]; ids: Uint32Array; source: Int32Array; pos: Float32Array; tris: Uint32Array }
 
 function decodeChanges(buf: ArrayBuffer): Changes {
@@ -471,6 +471,11 @@ export class ModelLayer implements ViewLayer {
   private plain(): THREE.Color { return new THREE.Color().setHex(tokenHex('--bim-element', MEDIA.bimElement, document.body)); }
 
   private fill(base: Float32Array, at: number, row: Row, none: THREE.Color): boolean {
+    if (row[7]) {
+      let v = at;
+      for (const [n, r, g, b] of row[7]) for (const end = Math.min(v + n, at + row[2]); v < end; v++) base.set([r, g, b], v * 3);
+      return true;
+    }
     const c = [Math.fround(row[4] || none.r), Math.fround(row[5] || none.g), Math.fround(row[6] || none.b)];
     if (row[2] && base[at * 3] === c[0] && base[at * 3 + 1] === c[1] && base[at * 3 + 2] === c[2]) return false;
     for (let v = at; v < at + row[2]; v++) base.set(c, v * 3);

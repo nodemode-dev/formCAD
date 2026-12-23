@@ -5,8 +5,8 @@ from collections import OrderedDict
 import manifold3d as mf
 import numpy as np
 
+from app.building import forms, shapes, walls
 from app.building import model as M
-from app.building import shapes, walls
 
 SKIP = {"name", "description", "status", "classification", "psets", "history", "seq", "expr", "option", "grid", "type", "own", "finishes", "department", "material", "external", "number", "keynote", "fire", "thermal", "fab", "follow",
         "layers", "manufacturer", "article", "acoustic", "cost", "guid"}
@@ -97,6 +97,9 @@ class Shapes:
         return self.entry(e)["solid"]
 
     def mesh(self, e: dict) -> tuple | None:
+        form = e.get("mesh") if e["kind"] == "freeform" else (e.get("look") or {}).get("mesh")
+        if forms.stored(form):
+            return self.drawn(e, form)
         hit = self.entry(e)
         if "mesh" not in hit:
             s = hit["solid"]
@@ -107,6 +110,19 @@ class Shapes:
             else:
                 m = s.to_mesh64()
                 hit["mesh"] = (np.asarray(m.vert_properties, np.float64)[:, :3], np.asarray(m.tri_verts, np.uint32))
+        return hit["mesh"]
+
+    def drawn(self, e: dict, form: dict) -> tuple | None:
+        """The triangles of a stored shape as they are, so that its colours keep their places."""
+        key = ("drawn", *self.key(e))
+        hit = _CACHE.get(key)
+        if hit is None:
+            if e["kind"] != "freeform":
+                form = forms.placed(form, shapes.in_opening(self.h, self.h["elements"][e["host"]], e))
+            v, t = forms.arrays(form)
+            hit = _CACHE[key] = {"mesh": (v, t) if len(t) else None}
+            if len(_CACHE) > KEEP:
+                _CACHE.popitem(last=False)
         return hit["mesh"]
 
     def box(self, e: dict) -> tuple | None:
@@ -207,6 +223,8 @@ class Shapes:
         if k == "railing":
             return shapes.railing(h, e)
         if k in M.HOSTED:
+            if e.get("look"):
+                return forms.body(forms.placed(e["look"]["mesh"], shapes.in_opening(h, h["elements"][e["host"]], e)))
             return shapes.filler(h, h["elements"][e["host"]], e)
         from app.building import geometry as G
 

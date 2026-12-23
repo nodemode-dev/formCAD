@@ -30,6 +30,9 @@ def blank() -> dict:
 
 
 def header(d) -> dict:
+    from app.building import forms
+
+    forms.know(d)
     raw = d.header.get(HEADER)
     base = blank()
     base["next"] += d.id_base or 0
@@ -348,7 +351,7 @@ def normalise(h: dict, raw: dict) -> dict:
         from app.building import kinds
 
         if kind == "door":
-            kinds.in_wall(h, {**raw, "sill": 0.0}, e, host, 900.0, 2100.0, 0.0)
+            kinds.in_wall(h, {**raw, "sill": raw.get("sill") or 0.0}, e, host, 900.0, 2100.0, 0.0)
         else:
             kinds.in_wall(h, raw, e, host, 1200.0, 1200.0, 900.0)
         e["swing"] = str(raw.get("swing") or "left") if kind == "door" else ""
@@ -359,6 +362,15 @@ def normalise(h: dict, raw: dict) -> dict:
                 e[k] = num(raw[k], k, lo, hi) if k == "frame" else int(num(raw[k], k, lo, hi))
         if raw.get("material"):
             e["material"] = str(raw["material"])[:60]
+        if raw.get("look"):
+            from app.building import forms
+
+            try:
+                look = forms.look(raw["look"], e["width"], e["height"], e.get("type"))
+            except (TypeError, ValueError) as err:
+                raise BuildingError(str(err))
+            if look:
+                e["look"] = look
     elif kind == "ceiling":
         from app.building import kinds
 
@@ -391,14 +403,27 @@ def normalise(h: dict, raw: dict) -> dict:
         e["ifc_class"] = str(raw.get("ifc_class") or objects.class_of(h, e["definition"]))[:40]
     elif kind == "freeform":
         mesh = raw.get("mesh") or {}
+        e["ifc_class"] = str(raw.get("ifc_class") or "IfcBuildingElementProxy")[:40]
+        e["source"] = str(raw.get("source") or "")[:80]
+        if raw.get("material"):
+            e["material"] = str(raw["material"])[:60]
+        from app.building import forms
+
+        if forms.stored(mesh):
+            try:
+                e["mesh"], runs = forms.check(mesh), forms.paint(raw.get("paint"))
+            except (TypeError, ValueError) as err:
+                raise BuildingError(str(err))
+            if runs:
+                e["paint"] = runs
+            e["wrap"] = False
+            return e
         verts, tris = mesh.get("verts") or [], mesh.get("tris") or []
         if not verts or not tris or len(tris) > 200000:
             raise BuildingError("A freeform element is a mesh of 1 to 200000 triangles.")
         e["mesh"] = {"verts": [[num(c, "vertex") for c in v[:3]] for v in verts], "tris": [[int(i) for i in t[:3]] for t in tris]}
         if any(i < 0 or i >= len(e["mesh"]["verts"]) for t in e["mesh"]["tris"] for i in t):
             raise BuildingError("A triangle names a vertex the mesh does not have.")
-        e["ifc_class"] = str(raw.get("ifc_class") or "IfcBuildingElementProxy")[:40]
-        e["source"] = str(raw.get("source") or "")[:80]
         e["wrap"] = bool(raw.get("wrap", True))
         e["wrap_cell"] = num(raw.get("wrap_cell", 0.0), "wrap_cell", 0, 1e6)
         e.pop("wrapped", None)

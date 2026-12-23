@@ -278,6 +278,12 @@ def opening(h: dict, host: dict, o: dict, extra: float = 2.0):
     return mf.CrossSection([_ccw(opening_ring(o))]).extrude(deep).transform(m)
 
 
+def in_opening(h: dict, host: dict, o: dict) -> list:
+    """The frame of an opening: along the wall, to its left, up, from the middle of the sill in the wall's own middle."""
+    c, d, n, _ = walls.frame_at(host, o["at"], o["width"])
+    return [d[0], n[0], 0.0, c[0], d[1], n[1], 0.0, c[1], 0.0, 0.0, 1.0, M.base_z(h, host) + o["sill"]]
+
+
 def filler(h: dict, host: dict, o: dict):
     c, d, n, _ = walls.frame_at(host, o["at"], o["width"])
     z0 = M.base_z(h, host) + o["sill"]
