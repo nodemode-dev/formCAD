@@ -63,6 +63,12 @@ export const texture = (name: string): THREE.Texture | null => pictures.get(name
 
 const row4 = (m: number[], k: number, x: number, y: number, z: number): number => m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3];
 
+function wayBack(p: Float32Array, m: number[]): Float32Array {
+  const out = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) out[i + k] = row4(m, k * 4, p[i], p[i + 1], p[i + 2]);
+  return out;
+}
+
 export function layOut(p: Float32Array, map: FaceMap): Float32Array {
   const n = p.length / 3;
   const out = new Float32Array(n * 2);
@@ -128,7 +134,7 @@ export function lookGeometry(data: BodyData, tris: readonly number[], map: FaceM
   const own = map?.k === 'uv' ? places.get(map.pic ?? '') : undefined;
   let uv = new Float32Array(tris.length * 6);
   if (own) { const from = tris[0] ?? 0; const whole = own.length >= data.triFace.length * 6; tris.forEach((t, i) => { const o = (whole ? t : t - from) * 6; if (o + 6 <= own.length) uv.set(own.subarray(o, o + 6), i * 6); }); }
-  else if (map && map.k !== 'uv') uv = layOut(pos, map) as Float32Array<ArrayBuffer>;
+  else if (map && map.k !== 'uv') uv = layOut(data.way ? wayBack(pos, data.way) : pos, map) as Float32Array<ArrayBuffer>;
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }

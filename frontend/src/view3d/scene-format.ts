@@ -60,11 +60,11 @@ export function parseScene(buf: ArrayBuffer, verify = true): ParsedScene {
   if (verify && crc32(new Uint8Array(buf, head)) !== u(12)) throw new SceneFormatError('The 3D data fails its checksum.');
   if (tableAt + rows * RECORD > buf.byteLength || removedAt + removedCount * 4 > buf.byteLength || metaAt + metaLen > buf.byteLength) throw new SceneFormatError('The 3D data tables are outside the buffer.');
   let names = new Map<number, string>();
-  let owners = new Map<number, { component: string; instance: string }>();
+  let owners = new Map<number, { component: string; instance: string; way?: number[] }>();
   try {
-    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, metaAt, metaLen))) as { bodies?: Array<{ handle: number; name?: string; component?: string; instance?: string }> };
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, metaAt, metaLen))) as { bodies?: Array<{ handle: number; name?: string; component?: string; instance?: string; way?: number[] }> };
     names = new Map((meta.bodies ?? []).map((b) => [b.handle, b.name ?? '']));
-    owners = new Map((meta.bodies ?? []).filter((b) => b.component).map((b) => [b.handle, { component: b.component ?? '', instance: b.instance ?? '' }]));
+    owners = new Map((meta.bodies ?? []).filter((b) => b.component).map((b) => [b.handle, { component: b.component ?? '', instance: b.instance ?? '', way: b.way }]));
   } catch {
     names = new Map();
   }
@@ -128,6 +128,7 @@ export function parseScene(buf: ArrayBuffer, verify = true): ParsedScene {
       snaps,
       component: owners.get(handle)?.component,
       instance: owners.get(handle)?.instance,
+      way: owners.get(handle)?.way,
     });
   }
   return { rev, delta, removed, bodies, hidden, mmPerUnit: mm };

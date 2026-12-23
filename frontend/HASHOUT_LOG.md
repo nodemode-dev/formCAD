@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Looks of faces in assemblies · v0.82.0 (direct/layer.ts, render/looks.ts, view3d/scene-format.ts, types.ts)
+
+A body of an assembly has `way`, twelve numbers that lead back into its part; `lookGeometry` lays a picture out there. The painted faces take the matrix of their body in every frame, so they go along when a component is dragged, exploded or animated.
+
 ## A sheet that is still being drawn · v0.82.0 (p16/stage.ts, u8/net.ts, styles/p16.css)
 
 `whenDrawn` asks again as long as the engine answers 202. The note under the sheet says which view is drawn and how far it is. After an edit the old picture stays, faded, because it no longer shows the model; another sheet starts as empty paper. The picture, the note and the paper keep their places. The marks of the desk are loaded with the picture, not before it.

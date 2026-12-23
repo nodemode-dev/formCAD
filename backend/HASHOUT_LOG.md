@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Looks of faces in assemblies · v0.82.0 (app/assembly/dress.py, parts.py, scene.py, app/render/targets.py, app/routers/render.py, app/part/direct.py)
+
+The part keeps its looks, the assembly shows them. `dress.rows` numbers the faces as the 3D picture of the assembly does and leaves the layout in the part's own place. Each body of that picture carries `way`, the matrix back into its part, so a moved component needs no new layout and its picture cannot lag behind it. Pictures are served from the assembly or from the file of the part. What an assembly keeps of a part (`cache`) has its rows under `skin`, and the pictures go into the assembly's own store, so they also show when the file is missing or was not loaded in full. Assemblies saved before this show them without the file only after the component is reloaded.
+
 ## Building views are drawn beside the document · v0.82.0 (app/building/drawer.py, sheets.py, drawings.py, forms.py, hlr.py, app/routers/sheets.py, sheetnotes.py)
 
 **`drawer` owns the drawn views.** The key is the signature of the building with the settings of the view, so a drawing can never belong to another state. `body` makes one now, `want` has them made by one thread; both keep a job per key, and a second asker waits for it. An edit gives up the drawings of the earlier state at the next element. Views are kept up to 384 MB as estimated from their points, and never fewer than 24.

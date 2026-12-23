@@ -50,8 +50,9 @@ def rows(doc) -> list:
     amap = assignments(d)
     out = []
     if doc.kind == "assembly":
-        from app.assembly import walk
+        from app.assembly import dress, walk
 
+        dressed = dress.dressed(doc)
         handle = 0
         for inst in walk.instances(doc):
             if inst.record["type"] == "assembly" or inst.part is None:
@@ -61,13 +62,13 @@ def rows(doc) -> list:
                 handle += 1
                 keys = ["i:%s/%s" % (inst.key, b.name), "i:%s" % inst.key]
                 row, how = _effective(amap, keys, b.material or "", b.rgb)
-                out.append({"id": handle, "key": keys[0], "instance_key": keys[1], "name": inst.record["label"] + ("" if len(lp.bodies) == 1 else " / " + b.name), "material": b.material or "", "appearance": row, "from": how, "assigned": next((amap[k] for k in keys if amap.get(k)), "")})
+                out.append({"id": handle, "key": keys[0], "instance_key": keys[1], "name": inst.record["label"] + ("" if len(lp.bodies) == 1 else " / " + b.name), "material": b.material or "", "appearance": row, "from": how, "assigned": next((amap[k] for k in keys if amap.get(k)), ""), "looks": dressed.get(handle) or []})
         for e in d.ordered_entities():
             if e.kind != "solidbody" or e.owner != "model":
                 continue
             handle += 1
             row, how = _effective(amap, ["h:%d" % e.handle], getattr(e, "material", "") or "", e.rgb)
-            out.append({"id": handle, "key": "h:%d" % e.handle, "instance_key": "", "name": e.name or "Body", "material": getattr(e, "material", "") or "", "appearance": row, "from": how, "assigned": amap.get("h:%d" % e.handle, "")})
+            out.append({"id": handle, "key": "h:%d" % e.handle, "instance_key": "", "name": e.name or "Body", "material": getattr(e, "material", "") or "", "appearance": row, "from": how, "assigned": amap.get("h:%d" % e.handle, ""), "looks": dressed.get(handle) or []})
     else:
         dressed = looks.dressed(d)
         for e in d.ordered_entities():

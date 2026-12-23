@@ -131,6 +131,10 @@ export class DirectLayer implements ViewLayer {
   frame(): void {
     const mode = this.vp.mode;
     this.paints.visible = !this.stand.length && FACE_VISIBLE[mode] && mode !== 'hiddenLine' && mode !== 'ghosted' && mode !== 'xray';
+    for (const m of this.paints.children) {
+      const at = this.vp.bodyViews.get(m.userData.body as number)?.group.matrix;
+      if (at && !m.matrix.equals(at)) { m.matrix.copy(at); m.matrixWorldNeedsUpdate = true; }
+    }
     const clip = this.vp.kit.clip.length ? this.vp.kit.clip : null;
     const push = mode === 'shaded' ? -0.5 : 0.5;
     for (const m of this.paintMats) {
@@ -166,6 +170,8 @@ export class DirectLayer implements ViewLayer {
         if (!mat) { mat = viewMaterial(r.material, r.picture ? texture(r.picture) : null); mats.set(look, mat); }
         const mesh = new THREE.Mesh(geo, mat);
         mesh.renderOrder = mat.transparent ? 0.6 : 0.5;
+        mesh.matrixAutoUpdate = false;
+        mesh.userData.body = Number(h);
         this.paints.add(mesh);
       }
     }

@@ -23,6 +23,7 @@ export interface BodyData {
   snaps: SnapPoint[];
   component?: string;
   instance?: string;
+  way?: number[];
 }
 
 export interface SnapPoint {

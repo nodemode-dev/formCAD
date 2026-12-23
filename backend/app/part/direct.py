@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 
+from app.assembly import dress as AD
 from app.concept import strokes
 from app.param import sketch as K
 from app.param import store as S
@@ -1400,7 +1401,7 @@ def outline(doc) -> dict:
         if e.kind == "solidbody" and e.handle not in shown and e.handle != t.get("body"):
             top.append(body(e.handle, None))
     paints = {str(e.handle): e.paint for e in d.ents.values() if e.kind == "solidbody" and getattr(e, "paint", None)}
-    return {"inside": "/".join(inside_of(doc)), "items": [x for x in top if x], "paint": paints, "looks": {str(h): r for h, r in LK.dressed(d).items()},
+    return {"inside": "/".join(inside_of(doc)), "items": [x for x in top if x], "paint": paints, "looks": {str(h): r for h, r in (AD.dressed(doc) if doc.kind == "assembly" else LK.dressed(d)).items()},
             "library": [{"id": df["id"], "name": df["name"], "kind": df["kind"], "uses": CO.uses(C, df["id"]), "bodies": len(df["lanes"])} for df in C["defs"].values()]}
 
 

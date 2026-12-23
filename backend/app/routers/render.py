@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
+from app.assembly import dress
 from app.render import appearances, decals, environments, jobs, looks, settings, targets
 
 router = APIRouter(tags=["render"])
@@ -171,7 +172,7 @@ def get_bodies(doc_id: str) -> dict:
 
 @router.get("/docs/{doc_id}/render/pictures/{name}")
 def get_picture(doc_id: str, name: str) -> Response:
-    data = _read(doc_id, lambda doc: looks.read(doc.drawing, name))
+    data = _read(doc_id, lambda doc: dress.picture(doc, name) if doc.kind == "assembly" else looks.read(doc.drawing, name))
     if data is None:
         raise HTTPException(404, "That picture is not in the document.")
     return Response(content=data, media_type=looks.MEDIA[name.rpartition(".")[2]], headers={"Cache-Control": "private, max-age=86400, immutable", "X-Content-Type-Options": "nosniff"})
