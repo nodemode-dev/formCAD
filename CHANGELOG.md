@@ -2,6 +2,24 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.83.0 · 2026-12-23
+
+Large IFC files open several times faster, and more of FormCAD is checked on macOS and Windows.
+
+Improved
+
+- IFC: a file of 44 MB opens in 5 s in place of 45 s and needs a quarter of the memory, on two cores. Models of plain bodies gain most; elements with openings, arcs and sweeps take as long as before. This comes with the BIM worker built from this version.
+- 3DM: solids in blocks placed with unequal scales come in. Blocks that are empty, linked or missing are named in the import notes.
+- The app's pages carry a content security policy: they run FormCAD's own scripts and talk to FormCAD's own engine, nothing else.
+- The engine tests run on macOS and Windows too, and every frozen engine is started, draws, saves a DWG, opens it again and exports a PDF.
+- 49 new tests for buildings, IFC, ground, roads and water, with values from hand calculation or published formulas.
+
+Fixed
+
+- IFC: mirrored types came in inside out, and some closed bodies had faces turned inwards, which made their volumes wrong.
+- Windows: what a Python macro prints had doubled line breaks.
+- The table of a site with one parcel says "1 lot".
+
 ## 0.82.1 · 2026-12-23
 
 Faults that two outside reviews found, and plain words about IFC.
