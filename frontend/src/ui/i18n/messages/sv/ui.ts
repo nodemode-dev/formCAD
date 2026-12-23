@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Vill du ladda ned den nyare geometrikärnan? Den du har fortsätter att fungera tills den nya är kontrollerad och körs. Dina ritningar ändras inte.",
   mjoyg55: "Ladda ned",
   mqbpepw: "Ritar vyerna",
+  m80vrx5: "Väggar, blad och listor",
+  msa06q6: "Ett ögonblick",
+  mhr16vo: "FormCAD var öppet på en annan flik och flyttar hit.",
+  mvjawah: "FormCAD är öppet på en annan flik",
+  m1ovyab: "Stäng den fliken, så tar den här över av sig själv.",
+  m7cp8xr: "FormCAD är öppet i en annan webbläsare",
+  m866sjm: "Fortsätt i fönstret som öppnades först. Vill du använda FormCAD här i stället, avsluta det, starta det igen och öppna den här sidan före den andra.",
 };
 export default T;

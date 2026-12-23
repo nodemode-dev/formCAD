@@ -57,13 +57,20 @@ OPENS = (
     (b"\xff\xfe\xff\x0eS\x00k\x00e\x00t\x00c\x00h\x00U\x00p\x00", "a SketchUp model", ".skp"),
 )
 
+IFC_EXT = (".ifc", ".ifczip", ".ifcxml")
+IFC_SCHEMA = re.compile(rb"FILE_SCHEMA\s*\(\s*\(\s*'IFC", re.IGNORECASE)
+
 
 def _head(path: str) -> bytes:
     try:
         with open(path, "rb") as fh:
-            return fh.read(256)
+            return fh.read(4096)
     except OSError:
         return b""
+
+
+def holds_ifc(path: str) -> bool:
+    return bool(IFC_SCHEMA.search(_head(path)))
 
 
 def refusal(path: str) -> str:
@@ -78,12 +85,14 @@ def refusal(path: str) -> str:
         return ""
     if not head:
         return '"%s" is empty.' % name
+    if ext in IFC_EXT or IFC_SCHEMA.search(head):
+        return '"%s" holds an IFC building model. Open it in the FormCAD window, where it becomes a BIM project. That needs the BIM worker.' % name
     for mark, what, right in OPENS:
         if head.lstrip().startswith(mark):
             return '"%s" holds %s. Change the end of its name to %s, and open it again.' % (name, what, right)
     if re.match(rb"Version \d+\.\d+ JT", head):
         return '"%s" holds a JT model. Change the end of its name to .jt, and open it again.' % name
-    known = KNOWN.get(ext) or next((KNOWN[e] for mark, e in BY_HEAD if mark in head), None)
+    known = KNOWN.get(ext) or next((KNOWN[e] for mark, e in BY_HEAD if mark in head[:256]), None)
     if known is not None:
         return '"%s" is %s, which FormCAD does not open. %s' % (name, known[0], known[1])
     if ext == NATIVE:

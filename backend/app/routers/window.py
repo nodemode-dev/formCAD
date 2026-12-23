@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.automation import agents
 from app.automation.views import window
-from app.core import dropped, window_key
+from app.core import dropped, guard, window_key
 
 router = APIRouter(tags=["window"])
 MAX_BODY = 32 << 20
@@ -62,7 +62,7 @@ def claim_key(request: Request) -> dict | JSONResponse:
         raise HTTPException(409, "FormCAD is running without its window, so there is no window to hand a key to.")
     got = window_key.claim(request.headers.get(window_key.HANDOVER_HEADER) or "") or {}
     if got.get("key"):
-        return {"key": got["key"], "header": window_key.HEADER, "handover": got["handover"]}
+        return {"key": got["key"], "header": window_key.HEADER, "handover": got["handover"], "token": guard.TOKEN}
     if got.get("wait") is None:
         raise HTTPException(409, "This engine already has its window, and this page did not come from it. Use that page, open a new one in the same browser after closing it, or restart FormCAD.")
     return JSONResponse({"detail": "FormCAD is open in another tab. Close that tab, and this one takes over.", "wait": got["wait"]}, 409)

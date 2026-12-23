@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.82.0" src="https://img.shields.io/badge/version-0.82.0-eef0f4?style=flat-square">
+  <img alt="version 0.82.1" src="https://img.shields.io/badge/version-0.82.1-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square">
-  <img alt="Status: Live - v0.82.0" src="https://img.shields.io/badge/status-Live%20--%20v0.82.0-2ea043?style=flat-square">
+  <a href="https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true"><img alt="Status: Live, with the released versions behind this badge" src="https://img.shields.io/badge/status-Live-2ea043?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -81,7 +81,7 @@
   <tr>
     <td width="33%" valign="top"><h4>2D and 3D modelling</h4>Draw and modify · Dimensions · Blocks · Layouts and plotting · Sheet sets · Drawing standards · PDF import · Sketch constraints · Parts · Direct modelling: push and pull, draw on faces, components · Assemblies · Drawing views · Sheet metal · NURBS · Subdivision forms · Meshes</td>
     <td width="33%" valign="top"><h4>Engineering workspaces</h4>Weldments · Molds · Toolbox · Costing · Simulation · Generative design · Electronics · Harness and pipe routing · Manufacture · 3D print slicer · Renders · BIM: author buildings with element types, live drawing sets, data and schedules, clash checks, drawing review, takeoff from PDF to a priced bid, steel and rebar detailing, roads, parcels, grading, drainage and water supply, concept massing, sun and shadows, ducts, pipes and wiring with sizing, gbXML and EnergyPlus runs, federate IFC models, IDS checks, BCF issues</td>
-    <td width="33%" valign="top"><h4>Formats</h4>Open and save: DXF, DWG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB, glTF, Parasolid text · Open: SVG, Parasolid, SAT, SAB, JT, SolidWorks, SketchUp, Revit, Grasshopper · Site: LandXML, LAS, LAZ, E57, GeoJSON, shapefile, GeoTIFF · BIM: IFC2X3, IFC4, IFC4X3, IDS, BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
+    <td width="33%" valign="top"><h4>Formats</h4>Open and save: DXF, DWG, STEP, IGES, 3DM, STL, OBJ, PLY, 3MF, GLB, glTF, Parasolid text · Open: SVG, Parasolid, SAT, SAB, JT, SolidWorks, SketchUp, Revit, Grasshopper · Site: LandXML, LAS, LAZ, E57, GeoJSON, shapefile, GeoTIFF · BIM: IFC2X3, IFC4, IFC4X3 and IDS (see the note on IFC below), BCF 2.1 and 3.0 · Plots: PDF, PNG, SVG · Native: <code>.fcad</code></td>
   </tr>
 </table>
 
@@ -97,6 +97,8 @@
 - **JT** (`.jt`): exact solids where the file has them, else the finest mesh, with part names, placements, units, colours, layers and wireframes; annotations as text. Tested with seven files of versions 8.0, 8.1, 9.5, 10.3 and 10.5; not saved.
 
 Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapter 4 says for each format what is left out.
+
+**IFC in the installed app:** the BIM worker is not published yet. Until it is, opening and saving IFC, IDS checks and clash checks work from source and in the browser build only. Authoring buildings, sheets and schedules works everywhere.
 
 **Work together.** Several people edit one drawing, part or project at the same time over a server of your own, with presence, holds, undo of your own changes, offline work and history. Manual chapter 27 says how; it has been tested on one computer so far, not between computers.
 

@@ -111,3 +111,14 @@ def test_a_large_drawing_looks_the_same_after_a_pan_as_when_it_is_drawn_afresh(p
     assert lit > 2000
     assert sum(ImageChops.difference(before, fresh).histogram()[60:]) > lit * 0.5
     assert sum(ImageChops.difference(panned, fresh).histogram()[60:]) < lit * 0.01
+
+
+def test_a_second_browser_is_told_where_the_app_is_open_and_shows_nothing_that_cannot_work(page, browser):
+    other = browser.new_context()
+    second = other.new_page()
+    second.goto(page.url)
+    said = second.locator(".cv-locked")
+    until(lambda: said.is_visible() and "open in another browser" in said.inner_text(), 10, what="the page that says where FormCAD is open")
+    assert second.locator(".cv-app").count() == 0
+    other.close()
+    assert page.get_by_text("Start a drawing or open a model").is_visible()

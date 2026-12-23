@@ -1,10 +1,12 @@
-import { token } from './api';
+import { WEB } from '../web/host';
+import { adoptToken, token } from './api';
 import { whileOpen } from './closing';
 
 const HEADER = 'X-FormCAD-Window-Key';
 const STORE = 'formcad.windowKey';
 const HANDOVER = 'formcad.windowHandover';
 const WATCH_MS = 1500;
+const PATIENCE_MS = 600;
 const inPage = typeof window !== 'undefined' && typeof window.fetch === 'function';
 const plain: typeof fetch = inPage ? window.fetch.bind(window) : (...args: Parameters<typeof fetch>) => fetch(...args);
 
@@ -42,7 +44,7 @@ async function load(): Promise<void> {
     if (got.key) { key = got.key; return; }
     refused = got.detail;
     if (!got.wait) {
-      if (got.wait === 0) window.setTimeout(watch, WATCH_MS);
+      if (got.wait === 0) { watching = true; window.setTimeout(watch, WATCH_MS); }
       return;
     }
     await new Promise((done) => { window.setTimeout(done, got.wait! * 1000 + 100); });
@@ -55,13 +57,14 @@ async function claim(): Promise<Claim> {
   try {
     const hand = heirloom();
     const res = await plain('/api/window/key', { method: 'POST', headers: { ...tokenHeaders(), ...(hand ? { 'X-FormCAD-Handover': hand } : {}) } });
-    const body = await res.json().catch(() => ({})) as { key?: unknown; handover?: unknown; detail?: unknown; wait?: unknown };
+    const body = await res.json().catch(() => ({})) as { key?: unknown; handover?: unknown; token?: unknown; detail?: unknown; wait?: unknown };
     if (res.ok && typeof body.key === 'string' && body.key) {
       keep(body.key);
       if (typeof body.handover === 'string') bequeath(body.handover);
+      if (typeof body.token === 'string') adoptToken(body.token);
       return { key: body.key, detail: '', wait: null };
     }
-    const said = res.status === 409 && typeof body.detail === 'string' ? body.detail : '';
+    const said = (res.status === 409 || res.status === 401) && typeof body.detail === 'string' ? body.detail : '';
     return { key: '', detail: said, wait: typeof body.wait === 'number' ? body.wait : null };
   } catch { return { key: '', detail: '', wait: null }; }
 }
@@ -80,8 +83,7 @@ async function watch(): Promise<void> {
 }
 
 let refused = '';
-
-export const windowKeyRefused = (): string => refused;
+let watching = false;
 
 const ready: Promise<void> = inPage ? load() : Promise.resolve();
 
@@ -106,12 +108,17 @@ if (inPage) {
 
 export const windowKeyReady = (): Promise<void> => ready;
 
-if (inPage) {
-  void ready.then(async () => {
-    if (!refused) return;
-    const [{ onShellMounted }, { toast }] = await Promise.all([import('../app'), import('../ui/toast')]);
-    onShellMounted(() => { toast(refused, 'error', { ms: 0 }); });
-  });
+export type Lock = '' | 'soon' | 'tab' | 'elsewhere';
+
+/** Why this page cannot start the app: another tab has it, that tab closed just now, or it is open in another browser. */
+export async function windowLock(): Promise<Lock> {
+  if (WEB) return '';
+  const late = (ms: number): Promise<boolean> => Promise.race([ready.then(() => false), new Promise<boolean>((done) => { window.setTimeout(() => done(true), ms); })]);
+  if (await late(PATIENCE_MS)) {
+    if (refused) return 'soon';
+    await late(PATIENCE_MS * 4);
+  }
+  return !refused || key ? '' : watching ? 'tab' : 'elsewhere';
 }
 
 export const windowKey = (): string => key;

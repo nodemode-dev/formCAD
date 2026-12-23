@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Daha yeni geometri çekirdeği indirilsin mi? Yenisi denetlenip çalışana kadar elinizdeki çalışmaya devam eder. Çizimleriniz değişmez.",
   mjoyg55: "İndir",
   mqbpepw: "Görünüşler çiziliyor",
+  m80vrx5: "Duvarlar, paftalar ve metrajlar",
+  msa06q6: "Bir dakika",
+  mhr16vo: "FormCAD başka bir sekmede açıktı ve buraya geçiyor.",
+  mvjawah: "FormCAD başka bir sekmede açık",
+  m1ovyab: "O sekmeyi kapatın, bu sekme kendiliğinden devralır.",
+  m7cp8xr: "FormCAD başka bir tarayıcıda açık",
+  m866sjm: "İlk açılan pencerede devam edin. FormCAD'i burada kullanmak için onu kapatın, yeniden başlatın ve bu sayfayı diğerinden önce açın.",
 };
 export default T;

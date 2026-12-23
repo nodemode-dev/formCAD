@@ -31,7 +31,7 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'surface', name: 'Surface model', meta: 'Free-form surfaces', cat: 'Model', icon: 'surface' },
   { id: 'form', name: 'Form model', meta: 'Direct form modeling', cat: 'Model', icon: 'cube' },
   { id: 'graph', name: 'Graph', meta: 'Parametric node graph', cat: 'Graph', icon: 'graph' },
-  { id: 'bim', name: 'BIM project', meta: 'Federate and check IFC models', cat: 'Model', icon: 'bim' },
+  { id: 'bim', name: 'BIM project', meta: 'Walls, sheets and schedules', cat: 'Model', icon: 'bim' },
 ];
 
 const CATEGORIES: readonly ('All' | Category)[] = ['All', 'Drawing', 'Model', 'Graph'];
@@ -66,7 +66,7 @@ export class HomeScreen {
     const navItem = (v: Page, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-v="${v}">${icon(ic, 16)}<span>${label}</span>${v === 'start' ? '' : '<span class="cv-home-count">0</span>'}</button>`;
     const cmdItem = (cmd: string, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-cmd="${cmd}"${cmd === 'settings' ? ' data-prefs-open aria-haspopup="dialog" aria-expanded="false"' : ''}>${icon(ic, 16)}<span>${label}</span></button>`;
     const key = (k: string): string => `<kbd class="cv-key">${mod}</kbd><kbd class="cv-key">${k}</kbd>`;
-    const formats = FORMATS.map((f) => `<span class="cv-home-format">${f}</span>`).join('');
+    const formats = FORMATS.map((f) => `<span class="cv-home-format${f === 'IFC' ? ' is-waiting' : ''}">${f}</span>`).join('');
     const tiles = TEMPLATES.map((p, i) => {
       const art = p.sheet ? `<span class="cv-home-sheet" style="aspect-ratio: ${p.sheet[0]} / ${p.sheet[1]}"></span>` : icon(p.icon ?? 'file', 28);
       return `<button class="cv-card" type="button" data-template="${i}"><span class="cv-card-preview is-art" aria-hidden="true">${art}</span><span class="cv-card-body"><span class="cv-card-name">${p.name}</span><span class="cv-card-meta">${p.cat} · ${p.meta}</span></span></button>`;
@@ -165,6 +165,9 @@ export class HomeScreen {
   }
 
   onVisibility(fn: (shown: boolean) => void): void { this.onShown.push(fn); }
+
+  /** IFC stands among the formats only where a BIM worker runs or can be installed. */
+  offerIfc(on: boolean): void { setClass(q(this.root, '.cv-home-format:last-child'), 'is-waiting', !on); }
 
   private sidePanel(): void {
     const root = this.root;

@@ -6,7 +6,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.core import config
 from app.interchange import foreign
-from app.services import kernel
+from app.services import bim, kernel
 
 router = APIRouter(tags=["system"])
 
@@ -59,6 +59,7 @@ def capabilities() -> dict:
         "dataDir": str(config.data_dir()),
         "dataDirSource": config.data_dir_source(),
         "kernel": kernel.describe(),
+        "ifc": bim.offer(),
         "desktop": config.is_desktop(),
     }
 

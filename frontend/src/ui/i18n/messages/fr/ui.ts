@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Télécharger le noyau géométrique plus récent ? Celui que vous avez continue de fonctionner jusqu'à ce que le nouveau soit vérifié et en marche. Vos dessins ne changent pas.",
   mjoyg55: "Télécharger",
   mqbpepw: "Dessin des vues en cours",
+  m80vrx5: "Murs, feuilles et nomenclatures",
+  msa06q6: "Un instant",
+  mhr16vo: "FormCAD était ouvert dans un autre onglet et arrive ici.",
+  mvjawah: "FormCAD est ouvert dans un autre onglet",
+  m1ovyab: "Fermez cet onglet, et celui-ci prend le relais tout seul.",
+  m7cp8xr: "FormCAD est ouvert dans un autre navigateur",
+  m866sjm: "Continuez dans la fenêtre ouverte en premier. Pour utiliser FormCAD ici, quittez-le, relancez-le et ouvrez cette page avant l'autre.",
 };
 export default T;

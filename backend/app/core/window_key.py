@@ -43,6 +43,11 @@ def held(headers) -> bool:
     return valid(headers.get(HEADER))
 
 
+def brings_handover(path: str, method: str, given) -> bool:
+    """A new page of the same browser has no session token yet; the secret the last page left there lets it ask."""
+    return path == "/api/window/key" and method == "POST" and not stdout_mode() and _same(given, _HAND["over"])
+
+
 def claim(handover: str = "") -> dict | None:
     """The key for the first page that asks, and after that only for a page that brings the handover secret the last
     page left in its browser, once that page is gone. `wait` is how long until it counts as gone, 0 while it is open."""

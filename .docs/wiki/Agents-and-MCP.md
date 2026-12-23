@@ -10,7 +10,7 @@ Everything outside the window that drives FormCAD: LISP, scripts, macros, plugin
 | Scripts | command lists run with `script` or `rscript` |
 | Macros | recorded command lists and Python macros in an isolated process |
 | Plugins | hashed folders that register commands, nodes or both |
-| CLI | `formcad-engine info`, `convert`, `run`, `commands`, `perf`, `standards`, `graph run`, and more; no window |
+| CLI | `formcad-engine info`, `convert`, `run`, `commands`, `perf`, `standards`, `graph run`, and more; no window. `convert` and `run --export` write drawings (PDF, PNG, SVG, DXF, DWG, FCAD) and solids (STEP, IGES, Parasolid text, 3DM, STL, OBJ, 3MF, GLB, PLY); solids need the kernel installed |
 | MCP | a server on standard input and output, or HTTP at `POST /mcp` behind the token; `GET /api/automation/status` prints the lines to register it |
 | Control protocol | newline JSON on a loopback port, turned on with `FORMCAD_CONTROL_PORT` |
 

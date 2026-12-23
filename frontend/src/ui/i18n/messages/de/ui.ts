@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Neueren Geometriekernel herunterladen? Der vorhandene arbeitet weiter, bis der neue geprüft ist und läuft. Ihre Zeichnungen ändern sich nicht.",
   mjoyg55: "Herunterladen",
   mqbpepw: "Ansichten werden gezeichnet",
+  m80vrx5: "Wände, Pläne und Listen",
+  msa06q6: "Einen Moment",
+  mhr16vo: "FormCAD war in einem anderen Tab geöffnet und zieht hierher um.",
+  mvjawah: "FormCAD ist in einem anderen Tab geöffnet",
+  m1ovyab: "Schließen Sie jenen Tab, dann übernimmt dieser von selbst.",
+  m7cp8xr: "FormCAD ist in einem anderen Browser geöffnet",
+  m866sjm: "Arbeiten Sie in dem Fenster weiter, das zuerst geöffnet wurde. Um FormCAD stattdessen hier zu verwenden, beenden Sie es, starten Sie es neu und öffnen Sie diese Seite vor der anderen.",
 };
 export default T;

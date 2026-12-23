@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Ladataanko uudempi geometriaydin? Nykyinen toimii, kunnes uusi on tarkistettu ja käynnissä. Piirustuksesi eivät muutu.",
   mjoyg55: "Lataa",
   mqbpepw: "Piirretään näkymiä",
+  m80vrx5: "Seinät, arkit ja luettelot",
+  msa06q6: "Hetkinen",
+  mhr16vo: "FormCAD oli auki toisessa välilehdessä ja siirtyy tänne.",
+  mvjawah: "FormCAD on auki toisessa välilehdessä",
+  m1ovyab: "Sulje se välilehti, niin tämä jatkaa itsestään.",
+  m7cp8xr: "FormCAD on auki toisessa selaimessa",
+  m866sjm: "Jatka ikkunassa, joka avattiin ensin. Jos haluat käyttää FormCADia täällä, sulje se, käynnistä se uudelleen ja avaa tämä sivu ennen toista.",
 };
 export default T;

@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Pobrać nowsze jądro geometryczne? Obecne działa, dopóki nowe nie zostanie sprawdzone i uruchomione. Rysunki się nie zmienią.",
   mjoyg55: "Pobierz",
   mqbpepw: "Rysowanie widoków",
+  m80vrx5: "Ściany, arkusze i zestawienia",
+  msa06q6: "Chwileczkę",
+  mhr16vo: "FormCAD był otwarty na innej karcie i przenosi się tutaj.",
+  mvjawah: "FormCAD jest otwarty na innej karcie",
+  m1ovyab: "Zamknij tamtą kartę, a ta przejmie pracę sama.",
+  m7cp8xr: "FormCAD jest otwarty w innej przeglądarce",
+  m866sjm: "Pracuj dalej w oknie otwartym jako pierwsze. Aby używać FormCAD-a tutaj, zamknij go, uruchom ponownie i otwórz tę stronę przed tamtą.",
 };
 export default T;

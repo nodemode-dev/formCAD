@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Unduh kernel geometri yang lebih baru? Kernel yang Anda miliki tetap bekerja sampai yang baru diperiksa dan berjalan. Gambar Anda tidak berubah.",
   mjoyg55: "Unduh",
   mqbpepw: "Menggambar tampilan",
+  m80vrx5: "Dinding, lembar, dan jadwal",
+  msa06q6: "Sebentar",
+  mhr16vo: "FormCAD tadi terbuka di tab lain dan pindah ke sini.",
+  mvjawah: "FormCAD terbuka di tab lain",
+  m1ovyab: "Tutup tab itu, dan tab ini akan mengambil alih sendiri.",
+  m7cp8xr: "FormCAD terbuka di browser lain",
+  m866sjm: "Lanjutkan di jendela yang dibuka lebih dulu. Untuk memakai FormCAD di sini, keluar dari FormCAD, jalankan lagi, dan buka halaman ini sebelum yang lain.",
 };
 export default T;

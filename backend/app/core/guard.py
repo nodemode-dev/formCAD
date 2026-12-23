@@ -6,6 +6,8 @@ import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from app.core import window_key
+
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 HEADER = "x-formcad-token"
 TOKEN_FILE = "session.token"
@@ -148,6 +150,8 @@ class Guard:
         if scope["type"] == "http" and scope.get("method") == "OPTIONS":
             return True
         if _same(headers.get(HEADER)):
+            return True
+        if scope["type"] == "http" and window_key.brings_handover(scope.get("path", ""), scope.get("method", ""), headers.get(window_key.HANDOVER_HEADER)):
             return True
         if scope["type"] == "http" and _scoped(headers.get(HEADER), scope.get("path", ""), scope.get("method", "")):
             scope["formcad_caller"] = "macro"

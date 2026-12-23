@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Faults two outside reviews found · v0.82.1
+
+**IFC on the command line** (app/interchange/whatis.py, stepio.py). An IFC file begins with the STEP mark, so people were told to rename it to `.step`, and the kernel then found nothing in it. It is known by its ending or by the schema in the first 4 KB, also when it is named `.step`.
+
+**Tables** (app/interchange/dxf_table.py, dxf_read.py). `r_acad_table` was the reader of inserts, which asks for `name`; a table has `geometry`, so every table was lost, from DWG too, because DWG goes through the same reader. The cells are read into FormCAD's own table. Text height and alignment come from the cell, else from the text of the picture that says the same. Cells with blocks, tables read upwards and scaled ones keep their picture as a block reference.
+
+**A second tab or browser** (app/core/guard.py, window_key.py, app/routers/window.py; interface: io/window-key.ts, ui/locked-page.ts). Only the first page gets the session token, so a second tab of the same browser could not even ask to take over; that worked with the development server alone. `POST /api/window/key` now also takes the handover secret in place of the token and gives the token with the key. A page that has neither still gets 401.
+
+**Logs** (app/core/logsafe.py). A browser can hand a socket its token and key only in the address, and uvicorn logs addresses. A filter on its loggers takes the values out.
+
+**What IFC needs** (app/services/bim.py `offer`). `ready`, `install` or `none`; the home screen shows IFC only for the first two, and `setup/tests/test_readme.py` holds README and manual to the record.
+
 ## Findings of the review · v0.82.0
 
 **Height of a wall** (app/building/model.py, service.py, data.py). A typed height takes away the binding of the top to a storey. A wall with a profile or an attached top refuses it, because the height would change nothing. `model.tall` is the height that counts; the properties show it, not the stored number, which goes stale when a storey moves.

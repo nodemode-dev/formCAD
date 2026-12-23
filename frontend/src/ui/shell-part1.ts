@@ -279,6 +279,7 @@ onCapabilities((c) => {
   caps = c;
   status?.setCapabilities(c);
   if (c) {
+    home?.offerIfc(c.ifc !== 'none');
     void docStore.refresh();
     void docStore.refreshRecent();
     void sysvars.load();

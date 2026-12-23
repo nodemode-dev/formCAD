@@ -3999,5 +3999,12 @@ const T: Record<string, string> = {
   mv7ahb9: "Stáhnout novější geometrické jádro? Stávající funguje dál, dokud není nové zkontrolováno a spuštěno. Vaše výkresy se nezmění.",
   mjoyg55: "Stáhnout",
   mqbpepw: "Kreslí se pohledy",
+  m80vrx5: "Stěny, listy a výkazy",
+  msa06q6: "Okamžik",
+  mhr16vo: "FormCAD byl otevřen na jiné kartě a přesouvá se sem.",
+  mvjawah: "FormCAD je otevřen na jiné kartě",
+  m1ovyab: "Zavřete tu kartu a tato převezme práci sama.",
+  m7cp8xr: "FormCAD je otevřen v jiném prohlížeči",
+  m866sjm: "Pokračujte v okně, které bylo otevřeno jako první. Chcete-li FormCAD používat zde, ukončete jej, spusťte znovu a otevřete tuto stránku dříve než tu druhou.",
 };
 export default T;

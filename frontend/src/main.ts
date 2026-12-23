@@ -1,6 +1,8 @@
 import './web/host';
-import './io/window-key';
+import { windowLock } from './io/window-key';
 import { startScale } from './ui/interface-size';
+import { showLocked } from './ui/locked-page';
+import { applyTheme } from './ui/themes';
 import { startApp } from './app';
 import './ui/shell-part1';
 import { startLanguage, startPageTranslator } from './ui/i18n';
@@ -46,4 +48,8 @@ import './io/android';
 if (import.meta.env.DEV) void import('./dev-hooks');
 startPlatform();
 startScale();
-void startLanguage().finally(() => { startApp(); startPageTranslator(); });
+void Promise.all([windowLock(), startLanguage().catch(() => undefined)]).then(([lock]) => {
+  if (lock) { applyTheme(); showLocked(lock); return; }
+  startApp();
+  startPageTranslator();
+});
