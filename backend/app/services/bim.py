@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import sys
 import tarfile
 import tempfile
 import threading
@@ -156,6 +157,13 @@ def status() -> dict:
             "message": message,
             "newer": kernel.newer(record(), root(), found[2], "FORMCAD_BIM_RELEASE") if found else "",
         }
+
+
+def offer() -> str:
+    """What this computer can do with IFC: 'ready', 'install' when a worker is published for it, else 'none'."""
+    if sys.platform == "emscripten" or resolve() is not None:
+        return "ready"
+    return "install" if not config.is_android() and kernel.expected_files(record(), kernel.triple()) else "none"
 
 
 def refresh() -> dict:
