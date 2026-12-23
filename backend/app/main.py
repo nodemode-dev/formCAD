@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.core import config, guard, logsafe, plaintext, refusals, runtime, window_key
+from app.core import config, guard, logsafe, pagepolicy, plaintext, refusals, runtime, window_key
 from app.routers.events import hub
 from app.services import kernel, secrets, terminal
 
@@ -155,13 +155,14 @@ class Frontend(StaticFiles):
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
         target = getattr(response, "path", None)
-        if target and os.path.basename(str(target)) == "index.html":
+        if target and str(target).endswith(".html"):
             html = Path(target).read_text(encoding="utf-8")
-            key = guard.page_token()
+            key = guard.page_token() if os.path.basename(str(target)) == "index.html" else None
             if key is not None:
                 meta = f'<meta name="formcad-token" content="{key}">'
                 html = html.replace("</head>", meta + "</head>", 1) if "</head>" in html else meta + html
-            return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+            host = next((v.decode("latin-1") for k, v in scope.get("headers") or [] if k == b"host"), "")
+            return HTMLResponse(html, headers={"Cache-Control": "no-store", "Content-Security-Policy": pagepolicy.policy(html, host)})
         return response
 
 

@@ -65,6 +65,7 @@ export default defineConfig({
     host: false,
     strictPort: true,
     proxy,
+    headers: process.env.FORMCAD_PAGE_POLICY ? { 'Content-Security-Policy': process.env.FORMCAD_PAGE_POLICY } : {},
   },
   build: {
     outDir: 'dist',
