@@ -9,4 +9,4 @@ if sys.platform.startswith("linux"):
     except ImportError:
         pass
 
-__version__ = "0.84.0"
+__version__ = "0.84.1"
