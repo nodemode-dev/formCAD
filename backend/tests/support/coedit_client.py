@@ -74,9 +74,7 @@ def main():
     from app.team import live, shared, wire
     from tests.support.coedit import Editor
     from app.routers import part  # noqa: F401
-    from app.services import secrets
 
-    secrets.keyring = None
     cable = Cable(cfg["port"])
     url = "http://127.0.0.1:%d" % cable.port
     wire.enter(url, cfg["token"], cfg["name"])

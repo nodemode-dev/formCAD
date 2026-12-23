@@ -24,6 +24,7 @@ DATA = Path(GIVEN_DATA or tempfile.mkdtemp(prefix="formcad-e2e-"))
 BUILD = DATA / "interface"
 READY = ".cv-app"
 REAL_HOME = Path.home().resolve()
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 HOME_VARIABLES = ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(REAL_HOME / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else "AppData/Local/ms-playwright" if os.name == "nt" else ".cache/ms-playwright")))
 

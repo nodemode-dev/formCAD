@@ -39,6 +39,8 @@ def team(engine):
     info = engine.post("/api/team/host", {"project": "t%d" % port, "port": port})
     engine.post("/api/team/join", {"url": info["url"], "token": info["token"], "user": "Ana"})
     yield info
+    for ws in info.get("open", []):
+        ws.close()
     engine.delete("/api/team/host")
 
 
@@ -50,6 +52,7 @@ class Other:
         self.headers = {**auth, "X-Team-Member": "%s:%s" % (who["uid"], who["key"])}
         self.remote = httpx.get(self.url + "/live/docs", headers=self.headers).json()["docs"][-1]["id"]
         self.ws = connect("ws" + self.url[4:] + "/live/docs/%s/socket" % self.remote, additional_headers=self.headers, proxy=None).__enter__()
+        info.setdefault("open", []).append(self.ws)
         self.ws.send(json.dumps({"t": "hello", "proto": 1, "cid": os.urandom(12).hex(), "since": 0}))
         self.seen: list = []
         self.wait("live")
