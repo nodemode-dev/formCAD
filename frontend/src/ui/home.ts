@@ -189,7 +189,7 @@ export class HomeScreen {
       const start = q(root, '.cv-home-nav').getBoundingClientRect().width || 232;
       bar.classList.add('is-dragging');
       const mv = (ev: PointerEvent): void => {
-        const raw = start + ev.clientX - x0;
+        const raw = start + (ev.clientX - x0) * (document.documentElement.dir === 'rtl' ? -1 : 1);
         const collapse = raw < 120;
         if (root.classList.contains('is-nav-hidden') !== collapse) setClass(root, 'is-nav-hidden', collapse);
         if (!collapse) root.style.setProperty('--cv-home-nav-w', `${Math.round(Math.max(180, Math.min(420, raw)))}px`);

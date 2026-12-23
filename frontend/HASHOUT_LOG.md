@@ -14,7 +14,13 @@ Living record of decisions and removed context for the interface, newest first. 
 
 **When.** Interface texts, options and prompts load with the language before the app starts; refusals and reports follow when the page is idle, 1,000 rows at a time. With full-size stand-in tables the app stood after 850 to 960 ms, in French without them 750 to 1,050 ms.
 
-No translation of these lists is in the tree yet.
+**What is translated.** All interface texts, the common refusals, the options and the prompts of the everyday commands, in 29 languages. The other prompts and the rare messages (`rest`) are English everywhere; the lists are ready for translators.
+
+**Room for meanings.** The meaning beside an option stands there only when the whole line fits the width of the command line, else in its title alone. Then the prompt gives up its fixed half of the line; without meanings it keeps it, so that the options stay in place in English.
+
+**Right to left.** The home screen turns round in Arabic. The drawing area and the command line keep left to right on purpose: coordinates and options are typed that way.
+
+`.pp-head` and `.pp-pick` name parts of both the Properties panel and the feature editor. The rules in `part.css` are bound to the element (`header`, `button`); without that they squeezed the head of the Properties panel, from 0.7.0 to 0.81.0.
 
 ## Models open in 3D · v0.82.0 (part/register.ts, part/api.ts)
 

@@ -15,6 +15,8 @@ const RECENT_MAX = 8;
 const SUGGEST_MAX = 8;
 const KEYWORD_SLOTS = 16;
 const MEANINGS_MAX = 5;
+const CELL = 7.3;
+const cells = (s: string): number => [...s].reduce((n, c) => n + (c > '\u1100' ? 2 : 1), 0);
 const LINE_CHOICES = [0, 1, 3, 5, 8, 12];
 const RECALL_KEY = 'formCAD.cmdRecall';
 
@@ -295,6 +297,11 @@ export class CommandLine {
     setText(this.pre, withOptions ? text.slice(0, open) : text);
     setText(this.post, withOptions ? text.slice(close + 1) : '');
     setHidden(this.kw, !withOptions);
+    const shownOptions = withOptions ? s.options : [];
+    const meanings = shownOptions.length <= MEANINGS_MAX && shownOptions.some((o) => optionMeaning(o.label));
+    const need = 200 + cells(text + (s.command ?? '')) * CELL + shownOptions.reduce((n, o) => n + 20 + cells(optionMeaning(o.label)) * CELL, 0);
+    const roomy = meanings && need < this.root.clientWidth;
+    setClass(this.kw, 'has-means', roomy);
     this.kwSlots.forEach((b, i) => {
       const o = withOptions ? s.options[i] : undefined;
       setHidden(b, !o);
@@ -303,7 +310,7 @@ export class CommandLine {
         setText(b, o.label);
         const means = optionMeaning(o.label);
         setTitle(b, means);
-        if (means && s.options.length <= MEANINGS_MAX) b.dataset.means = means; else delete b.dataset.means;
+        if (means && roomy) b.dataset.means = means; else delete b.dataset.means;
       }
     });
     const placeholder = !has ? t('Open a drawing to use the command line') : s.active ? '' : t('Type a command');
