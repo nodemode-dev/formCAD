@@ -14,6 +14,8 @@ Entries older than v0.21.0 are in `backend/HASHOUT_LOG.md`, which logged the eng
 
 **Tapered hole.** `hole` takes the kind `tapered` with `diameter` at the face, `depth` and `taper` (included angle, 0.01 to 120 degrees). It is built as a drafted prism with the roles the engine's drafted cut had (`side:hole0`, `cap:end`), because old documents name faces by them. A countersink angle may be as small as 0.01.
 
+**A shown body and NURBS.** `BRepBuilderAPI_NurbsConvert` can read past the end of a triangulation and end the worker. 3DM and the deforming tools give it a copy without triangles now, as `kernel_surf`, `kernel_cv` and single 3DM faces did already. Five of 53 STEP files crashed after they had been shown.
+
 **Quick views.** The polygon hidden line algorithm ignores the location of its projector, so the shape is moved by the view's origin instead; the mesh is shared, not made again.
 
 **Cut faces in a clip or between breaks** were intersected with a window at depth zero of the view. The window now moves to the depth of the face, and for a face that is not parallel to the view it becomes a prism.
