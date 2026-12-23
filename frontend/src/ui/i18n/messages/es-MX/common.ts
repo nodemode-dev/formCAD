@@ -1,0 +1,23 @@
+const T: Record<string, string> = {
+  ml47q7q: "El archivo necesita más memoria de la que esta computadora puede dar. Es muy grande o está dañado.",
+  meq4aof: "Se están editando los objetos de origen de una matriz; ingresa antes ARRAYCLOSE.",
+  mrs9n7c: "Los objetos de origen del elemento {1} están listos para editar; ingresa ARRAYCLOSE al terminar.",
+  mvmo8ih: "La matriz crearía {1} objetos; el límite es {2}. Ingresa una cantidad menor.",
+  m5vbyfc: "Los elementos abarcarían más de 360 grados; ingresa un ángulo menor o menos elementos.",
+  mu73g6i: "El origen quedaría sin objetos; ingresa ARRAYCLOSE No para descartar los cambios, o borra la matriz.",
+  mhaqeoq: "No se puede hacer el desfase hacia ese lado con esa distancia.",
+  mx4n5iv: "no se puede hacer el desfase de ese objeto",
+  m61ny4f: "Ingresa un grosor de línea en milímetros, como 0.35.",
+  mnummqm: "Ingresa una escala como 1:50 o 0.02.",
+  motvutq: "Ingresa una escala como 1:50.",
+  m52fsrc: "Ingresa una escala como 1:50, 1/50 o 0.02.",
+  mermupy: "No se encontró ningún convertidor de DWG en esta computadora. Instala uno y define su ruta en los ajustes de intercambio.",
+  mtjx1a4: "Esa impresora ya no está en esta computadora.",
+  m3bruas: "La profundidad de extrusión debe ser menor de 1,000,000 mm.",
+  mv3zwvr: "La profundidad de la segunda dirección debe ser menor de 1,000,000 mm.",
+  md8n6iv: "Ingresa la separación del relleno.",
+  mribosa: "Ingresa la tabla: una fila de x, y, z y un ángulo opcional para cada copia.",
+  m6rd65k: "Ingresa la dirección {1}.",
+  mue2sfi: "FormCAD solo envía la clave de {1} por https o a esta computadora; cambia la dirección a https://",
+};
+export default T;
