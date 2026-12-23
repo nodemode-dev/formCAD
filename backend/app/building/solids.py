@@ -99,7 +99,7 @@ class Shapes:
     def mesh(self, e: dict) -> tuple | None:
         form = e.get("mesh") if e["kind"] == "freeform" else (e.get("look") or {}).get("mesh")
         if forms.stored(form):
-            return self.drawn(e, form)
+            return self.stored_form(e, form)
         hit = self.entry(e)
         if "mesh" not in hit:
             s = hit["solid"]
@@ -112,7 +112,7 @@ class Shapes:
                 hit["mesh"] = (np.asarray(m.vert_properties, np.float64)[:, :3], np.asarray(m.tri_verts, np.uint32))
         return hit["mesh"]
 
-    def drawn(self, e: dict, form: dict) -> tuple | None:
+    def stored_form(self, e: dict, form: dict) -> tuple | None:
         """The triangles of a stored shape as they are, so that its colours keep their places."""
         key = ("drawn", *self.key(e))
         hit = _CACHE.get(key)
