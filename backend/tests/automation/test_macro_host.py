@@ -4,6 +4,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 from tests.conftest import BACKEND
 
 HOST = BACKEND / "app" / "data" / "sdk" / "_host.py"
@@ -207,6 +209,7 @@ attempt("local", lambda: socket.getaddrinfo("localhost", 80))
     assert (seen.get("lookup"), seen.get("bytes"), seen.get("local")) == ("refused", "refused", "allowed"), done.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows itself cannot open an endless link")
 def test_a_path_that_cannot_be_resolved_is_refused(tmp_path):
     source = TRY_EACH + """
 os.symlink("loop_b", "loop_a")
@@ -228,6 +231,7 @@ attempt("scandir", lambda: list(os.scandir()))
     assert (seen.get("listdir"), seen.get("scandir")) == ("refused", "refused"), done.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows opens no handle on a folder")
 def test_changes_through_a_folder_handle_follow_the_folder_it_names(tmp_path):
     outside = outside_file(tmp_path)
     source = TRY_EACH + "OUT = %r\n" % str(outside) + """

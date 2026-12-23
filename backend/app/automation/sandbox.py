@@ -80,18 +80,41 @@ def interpreter_paths(cmd: list, env: dict) -> list:
 
 
 def link_chain(path: str) -> list:
-    chain = []
-    here = os.path.abspath(path)
-    for _ in range(40):
-        chain.append(here)
-        if not os.path.islink(here):
-            break
+    links = []
+    here = os.sep
+    rest = os.path.abspath(path).split(os.sep)[::-1]
+    while rest:
+        name = rest.pop()
+        if name in ("", "."):
+            continue
+        if name == "..":
+            here = os.path.dirname(here)
+            continue
+        full = os.path.join(here, name)
         try:
-            target = os.readlink(here)
+            target = os.readlink(full) if os.path.islink(full) and len(links) < 40 else ""
         except OSError:
-            break
-        here = os.path.normpath(os.path.join(os.path.dirname(here), target))
-    return chain
+            target = ""
+        if not target:
+            here = full
+            continue
+        links.append(full)
+        if target.startswith(os.sep):
+            here = os.sep
+        rest.extend(target.split(os.sep)[::-1])
+    return links + [here]
+
+
+def app_programs(exe: str) -> list:
+    version = os.path.dirname(os.path.dirname(_real(exe)))
+    name, kind = os.path.splitext(os.path.basename(os.path.dirname(os.path.dirname(version))))
+    program = os.path.join(version, "Resources", "Python.app", "Contents", "MacOS", name)
+    return [program] if kind == ".framework" and os.path.isfile(program) else []
+
+
+def homebrew_libraries(exe: str) -> list:
+    top, found, _rest = _real(exe).partition("/Cellar/")
+    return [top + "/Cellar", top + "/opt"] if found and top else []
 
 
 def _ancestors(path: str) -> list:
@@ -129,9 +152,10 @@ def darwin_profile(exe: str, reads: list, writes: list, grants: dict) -> str:
     programs = bool(grants.get("subprocess"))
     network = bool(grants.get("network"))
     shielded = _shielded()
-    read_roots = _roots(list(MAC_READS) + list(reads) + (list(MAC_PROGRAM_READS) if programs else []) + (list(MAC_NETWORK_READS) if network else []), shielded)
+    reads = list(MAC_READS) + homebrew_libraries(exe) + list(reads)
+    read_roots = _roots(reads + (list(MAC_PROGRAM_READS) if programs else []) + (list(MAC_NETWORK_READS) if network else []), shielded)
     write_roots = _roots(writes, [])
-    chain = link_chain(exe)
+    chain = list(dict.fromkeys(step for path in [exe, *reads, *writes] for step in link_chain(path)))
     seen = set()
     for item in chain + read_roots + write_roots + list(MAC_WRITES):
         seen.update(_ancestors(item))
@@ -140,7 +164,7 @@ def darwin_profile(exe: str, reads: list, writes: list, grants: dict) -> str:
     if programs:
         rules += ["(allow process-fork)", "(allow process-exec)", "(allow signal (target children))"]
     else:
-        rules.append(_rule("process-exec", "literal", [_real(exe)]))
+        rules.append(_rule("process-exec", "literal", [_real(exe), *app_programs(exe)]))
     if grants.get("anyRead"):
         rules.append("(allow file-read*)")
     else:

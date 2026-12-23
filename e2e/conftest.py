@@ -24,6 +24,7 @@ DATA = Path(GIVEN_DATA or tempfile.mkdtemp(prefix="formcad-e2e-"))
 BUILD = DATA / "interface"
 READY = ".cv-app"
 REAL_HOME = Path.home().resolve()
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 HOME_VARIABLES = ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(REAL_HOME / ("Library/Caches/ms-playwright" if sys.platform == "darwin" else "AppData/Local/ms-playwright" if os.name == "nt" else ".cache/ms-playwright")))
 
@@ -81,6 +82,12 @@ def _start(command: list, cwd: Path, env: dict):
     return subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def _engine_policy() -> str:
+    """The content security policy the engine sends with this build, so the tests run under it."""
+    code = "import sys; from app.core.pagepolicy import policy; print(policy(open(sys.argv[1], encoding='utf-8').read(), sys.argv[2]))"
+    return subprocess.run([_engine_python(), "-c", code, str(BUILD / "index.html"), URL.split("/")[2]], cwd=BACKEND, capture_output=True, text=True, check=True).stdout.strip()
+
+
 def _stop(proc) -> None:
     if proc.poll() is not None:
         return
@@ -122,7 +129,8 @@ def servers():
             built = subprocess.run([node, str(vite), "build", "--mode", "development", "--outDir", str(BUILD), "--emptyOutDir", "--minify", "false", "--sourcemap", "false"], cwd=FRONTEND, env={**env, "NODE_ENV": "development"}, capture_output=True, text=True, timeout=300)
             if built.returncode:
                 pytest.exit("The interface did not build:\n%s" % (built.stdout + built.stderr)[-3000:], returncode=1)
-            started.append(_start([node, str(vite), "preview", "--outDir", str(BUILD), "--host", "127.0.0.1", "--port", "5290", "--strictPort"], FRONTEND, env))
+            ruled = {**env, "FORMCAD_PAGE_POLICY": _engine_policy()}
+            started.append(_start([node, str(vite), "preview", "--outDir", str(BUILD), "--host", "127.0.0.1", "--port", "5290", "--strictPort"], FRONTEND, ruled))
             _wait(URL, 90, "The interface")
         yield
     finally:
@@ -233,6 +241,8 @@ def page(context, api):
     yield pg
     assert not pg.errors, pg.errors
     assert not pg.failed, pg.failed
+    refused = [w for w in pg.warnings if "Content Security Policy" in w]
+    assert not refused, refused
     api.close_all()
 
 

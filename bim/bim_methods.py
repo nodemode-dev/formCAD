@@ -20,6 +20,7 @@ import ifcopenshell.util.placement as up
 
 import bim_build
 import bim_coord
+import bim_direct
 import bim_exchange
 import bim_native
 import bim_site
@@ -29,6 +30,7 @@ NEXT = itertools.count(1)
 MAX_ELEMENTS = 400000
 SCHEMAS = {"IFC2X3": "IFC2X3", "IFC4": "IFC4", "IFC4X3": "IFC4X3_ADD2", "IFC4X3_ADD2": "IFC4X3_ADD2"}
 SIMPLE = (str, int, float, bool)
+PLAIN = [0.78, 0.78, 0.8, 1.0]
 
 
 def model(params: dict) -> dict:
@@ -265,7 +267,8 @@ def _colour(geo, index: int) -> list:
         mat = mats[max(0, min(index, len(mats) - 1))]
         d = mat.diffuse
         rgb = [float(d.r()), float(d.g()), float(d.b())] if hasattr(d, "r") else [float(v) for v in tuple(d)[:3]]
-        alpha = 1.0 - float(getattr(mat, "transparency", 0.0) or 0.0)
+        clear = float(getattr(mat, "transparency", 0.0) or 0.0)
+        alpha = 1.0 - (clear if clear == clear else 0.0)
         return [*rgb, max(0.05, min(alpha, 1.0))]
     except Exception:
         return [0.78, 0.78, 0.8, 1.0]
@@ -279,35 +282,48 @@ def geometry(params: dict) -> dict:
     s = ifcopenshell.geom.settings()
     s.set("use-world-coords", True)
     s.set("apply-default-materials", True)
-    include = None
-    if params.get("ids"):
-        include = [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]]
-    it = ifcopenshell.geom.iterator(s, m["file"], max(1, min(os.cpu_count() or 1, 8)), include=include, geometry_library="opencascade")
+    chosen = [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]] if params.get("ids") else None
+    read, include, samples = bim_direct.split(m["file"], chosen if chosen is not None else m["file"].by_type("IfcElement"))
+    if chosen is None:
+        done = {e.id() for e, _v, _t, _c in read} - samples
+        include = [p for p in m["file"].by_type("IfcProduct") if p.id() not in done and p.Representation] if done else None
     verts, tris, vstart, tstart, ids, guids, classes, colours = [], [], [], [], [], [], [], []
     nv = nt = 0
     failed = 0
-    if it.initialize():
+
+    def put(v, t, ident, guid, cls, colour) -> None:
+        nonlocal nv, nt
+        vstart.append(nv)
+        tstart.append(nt)
+        verts.append(v)
+        tris.append((t + nv).astype(np.uint32))
+        nv += len(v)
+        nt += len(t)
+        ids.append(int(ident))
+        guids.append(str(guid))
+        classes.append(str(cls))
+        colours.append(colour)
+
+    usual: dict = {}
+    it = ifcopenshell.geom.iterator(s, m["file"], max(1, min(os.cpu_count() or 1, 8)), include=include, geometry_library="opencascade") if include or include is None else None
+    if it is not None and it.initialize():
         while True:
             shape = it.get()
             g = shape.geometry
             v = np.asarray(g.verts, dtype=np.float64).reshape(-1, 3) * 1000.0
             t = np.asarray(g.faces, dtype=np.int64).reshape(-1, 3)
-            if len(v) and len(t):
-                vstart.append(nv)
-                tstart.append(nt)
-                verts.append(v)
-                tris.append((t + nv).astype(np.uint32))
-                nv += len(v)
-                nt += len(t)
-                ids.append(int(shape.id))
-                guids.append(str(shape.guid))
-                classes.append(str(shape.type))
-                ms = list(g.material_ids) if len(g.material_ids) else [0]
-                colours.append(_colour(g, ms[0]))
+            ms = list(g.material_ids) if len(g.material_ids) else [0]
+            colour = _colour(g, ms[0])
+            if int(shape.id) in samples:
+                usual[str(shape.type)] = colour
+            elif len(v) and len(t):
+                put(v, t, shape.id, shape.guid, shape.type, colour)
             if not it.next():
                 break
-    else:
+    elif not read:
         failed = 1
+    for e, v, t, colour in read:
+        put(v, t, e.id(), e.GlobalId, e.is_a(), colour or usual.get(e.is_a(), PLAIN))
     V = np.concatenate(verts) if verts else np.zeros((0, 3), np.float64)
     T = np.concatenate(tris) if tris else np.zeros((0, 3), np.uint32)
     np.savez_compressed(out[:-4], verts=V, tris=T, vstart=np.asarray(vstart, np.int64), tstart=np.asarray(tstart, np.int64), ids=np.asarray(ids, np.int64), guids=np.asarray(guids), classes=np.asarray(classes), colours=np.asarray(colours, np.float32).reshape(-1, 4))

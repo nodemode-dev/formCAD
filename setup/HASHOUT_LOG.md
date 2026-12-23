@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Engine tests on macOS and Windows, and a frozen engine that is used · v0.83.0 (.github/workflows/ci.yml, smoke_engine.py)
+
+`engine-systems` runs the engine layer on macOS and Windows in two steps of about the same length, each with a limit of 7 minutes; on two Linux cores they take 1:25 and 1:05. The workers' layer stays on Linux, where they are installed.
+
+`smoke_engine.py` starts the engine from `src-tauri/engine` with an empty data folder and does what a person does first: page, line, circle, text, DWG saved and opened again, PDF. Standard library only, because the frozen engine is checked on machines without the test tools. Under 5 s on Linux. It runs in `engine-freeze` on all four systems.
+
 ## Lists of texts to translate · v0.82.0 (messages.py, ui_texts.mjs, ui_texts_left_out.txt, tests/test_messages.py)
 
 `messages.py build` reads `backend/app` with Python's `ast` and writes the lists in `frontend/src/ui/i18n/messages/`: options, prompts (with command names, labels and descriptions), common (refusals and notes a person is likely to meet, chosen by the files in `COMMON`) and rest. It follows a text through helper functions to the prompt or the exception, opens choices such as "" or "es" into one text each, and turns every other inserted value into {1}, {2}. `unread` names the places it cannot read (64, mostly errors passed on from another place). **After any change to a message in the engine run `build` and commit the lists**; `check` fails otherwise, and `tests/test_messages.py` runs it in CI (about 30 seconds).

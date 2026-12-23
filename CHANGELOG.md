@@ -2,6 +2,43 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.84.0 · 2026-12-23
+
+SolidWorks parts open with their feature list.
+
+Added
+
+- SolidWorks parts made of extrusions, cuts, full revolves, drilled holes, chamfers of round edges and copies in one row open with their features and sketches, ready to edit. Of 31 sample parts 19 do.
+- The rebuilt part is compared with the solid in the file. When volume, area or size differ by more than 0.01 percent, or a feature is not known, the finished solid opens as before and the import notes say why.
+
+Fixed
+
+- Windows: Python macros did not start when FormCAD ran from source, or when the Python chosen in the preferences belongs to a virtual environment.
+- macOS: Python macros did not start with a Python from Homebrew or python.org, so not when FormCAD ran from source.
+- The engine tests no longer wait for a keychain on macOS, and they keep out of the key store of the system everywhere.
+
+Known issues
+
+- Sketches come without their dimensions and constraints. Fillets, splines, sweeps, lofts, sheet metal and parts with several bodies come as finished solids. Mates of assemblies are not read; every part stays where the file placed it.
+
+## 0.83.0 · 2026-12-23
+
+Large IFC files open several times faster, and more of FormCAD is checked on macOS and Windows.
+
+Improved
+
+- IFC: a file of 44 MB opens in 5 s in place of 45 s and needs a quarter of the memory, on two cores. Models of plain bodies gain most; elements with openings, arcs and sweeps take as long as before. This comes with the BIM worker built from this version.
+- 3DM: solids in blocks placed with unequal scales come in. Blocks that are empty, linked or missing are named in the import notes.
+- The app's pages carry a content security policy: they run FormCAD's own scripts and talk to FormCAD's own engine, nothing else.
+- The engine tests run on macOS and Windows too, and every frozen engine is started, draws, saves a DWG, opens it again and exports a PDF.
+- 49 new tests for buildings, IFC, ground, roads and water, with values from hand calculation or published formulas.
+
+Fixed
+
+- IFC: mirrored types came in inside out, and some closed bodies had faces turned inwards, which made their volumes wrong.
+- Windows: what a Python macro prints had doubled line breaks.
+- The table of a site with one parcel says "1 lot".
+
 ## 0.82.1 · 2026-12-23
 
 Faults that two outside reviews found, and plain words about IFC.

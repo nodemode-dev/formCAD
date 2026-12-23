@@ -173,6 +173,22 @@ def interpreter() -> list:
     return [sys.executable, "-I", os.path.join(sdk_dir(), "_host.py")]
 
 
+def past_launcher(python: str, windows: bool = os.name == "nt") -> tuple[str, dict]:
+    if not windows:
+        return python, {}
+    folder = os.path.dirname(python)
+    for place in (folder, os.path.dirname(folder)):
+        try:
+            with open(os.path.join(place, "pyvenv.cfg"), encoding="utf-8-sig") as fh:
+                rows = dict((part.strip() for part in line.split("=", 1)) for line in fh if "=" in line)
+        except (OSError, ValueError):
+            continue
+        base = os.path.join(rows.get("home", ""), os.path.basename(python))
+        if rows.get("home") and os.path.isfile(base):
+            return base, {"__PYVENV_LAUNCHER__": python}
+    return python, {}
+
+
 def clean_env(extra: dict) -> dict:
     env = {}
     if os.name == "nt":
@@ -299,7 +315,10 @@ def run(path: str, base_url: str, doc_id: str = "", timeout: float | None = None
     with open(copy_path, "wb") as fh:
         fh.write(data)
     env = clean_env({"FORMCAD_MACRO_NAME": info["path"], "FORMCAD_MACRO_SHA256": digest, "FORMCAD_PIPE": "1", "FORMCAD_DOC": doc_id, "FORMCAD_LIMITS": json.dumps(limits), "FORMCAD_GRANTS": json.dumps(info["grants"])})
-    cmd = interpreter() + [copy_path] + [str(a) for a in (args or [])]
+    python, *rest = interpreter()
+    python, home = past_launcher(python)
+    env.update(home)
+    cmd = [python, *rest, copy_path] + [str(a) for a in (args or [])]
     cmd, confinement = sandbox.confine(cmd, work, info["grants"], clean_env({}))
     flags = {}
     if os.name == "nt":

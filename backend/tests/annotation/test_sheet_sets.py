@@ -1,9 +1,13 @@
 import io
 import shutil
+import unicodedata
 import zipfile
 
 import pypdf
 import pytest
+
+from app.sheetset.publish import FACES
+from app.text.fonts import registry
 
 
 @pytest.fixture
@@ -24,7 +28,7 @@ def house(engine, tmp_path):
         d = engine.new_doc(template="drawing-mm-a3")
         d.command("xattach", path=str(folder / "grid.fcad"))
         d.command("layout", action="set", name="Layout1")
-        d.command("style", name="Title", font="Liberation Sans")
+        d.command("style", name="Title", font=next((f for f in FACES if registry.find(f) is not None), "txt"))
         d.command("text", text="No %{sheet:number} %{sheet:title} for %{set:client}", point=[100, 20], height=5, style="Title")
         d.command("layout", action="delete", name="Layout2")
         d.save(folder / (name + ".fcad"))
@@ -40,7 +44,7 @@ def test_a_published_sheet_set_is_one_pdf_with_an_index_that_links_to_each_sheet
     folder, where, _act = house
     engine.post("/api/sheetsets/publish", {"path": where, "out": str(folder / "house.pdf")})
     pdf = pypdf.PdfReader(io.BytesIO((folder / "house.pdf").read_bytes()))
-    words = [p.extract_text() for p in pdf.pages]
+    words = [unicodedata.normalize("NFKC", p.extract_text()) for p in pdf.pages]
     assert len(words) == 3
     assert "Ground floor" in words[0] and "Stair" in words[0]
     assert "No A-101 Ground floor for Lake Trust" in words[1]

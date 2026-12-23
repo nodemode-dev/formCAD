@@ -43,7 +43,7 @@ set TOOL_HOME=%~dp0\r
 
 def runnable_file(path, text=""):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 
@@ -68,7 +68,7 @@ def test_an_npm_script_shim_starts_its_script_with_node_and_no_command_interpret
     shim = npm_folder(tmp_path, NPM_SCRIPT_SHIM, "tool.js")
     argv = agent_lookup.start_argv([str(shim), "-c", 'key="a & b"'], env, "win32")
     script = os.path.normpath(shim.parent / "node_modules" / "tool" / "bin" / "tool.js")
-    assert os.path.basename(argv[0]) in ("node.exe", "node")
+    assert os.path.basename(argv[0]).lower() in ("node.exe", "node")
     assert argv[1:] == [script, "-c", 'key="a & b"']
 
 
@@ -153,7 +153,7 @@ def test_an_npm_shim_in_any_letter_case_or_with_trailing_dots_or_spaces_skips_th
     env = fake_env(tmp_path)
     shim = npm_folder(tmp_path, NPM_SCRIPT_SHIM, "tool.js").rename(tmp_path / "npm" / name)
     argv = agent_lookup.start_argv([str(shim), "--", 'a "b" & c'], env, "win32")
-    assert os.path.basename(argv[0]) in ("node.exe", "node")
+    assert os.path.basename(argv[0]).lower() in ("node.exe", "node")
     assert argv[2:] == ["--", 'a "b" & c']
 
 
@@ -162,7 +162,7 @@ def test_a_pnpm_shim_that_sets_node_path_starts_node_and_its_script(tmp_path):
     shim = runnable_file(tmp_path / "pnpm" / "tool.cmd", PNPM_SHIM)
     script = runnable_file(tmp_path / "pnpm" / "global" / "5" / "node_modules" / "tool" / "cli.js")
     argv = agent_lookup.start_argv([str(shim), "a & b"], env, "win32")
-    assert os.path.basename(argv[0]) in ("node.exe", "node")
+    assert os.path.basename(argv[0]).lower() in ("node.exe", "node")
     assert argv[1:] == [str(script), "a & b"]
 
 

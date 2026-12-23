@@ -510,7 +510,7 @@ def table(St: dict, v: dict) -> dict:
 
         t = rows(St)
         return {"columns": ["Lot", "Name", "Area m²", "Area ha", "Frontage m", "Perimeter m"], "widths": [14, 40, 26, 22, 26, 28],
-                "rows": [[p["number"], p["name"], "%.2f" % p["area_m2"], "%.4f" % p["area_ha"], "%.2f" % p["frontage_m"], "%.2f" % p["perimeter_m"]] for p in t["parcels"]] + [["", "%d lots" % t["lots"], "%.2f" % t["lot_area_m2"], "%.4f" % (t["lot_area_m2"] / 1e4), "", ""]]}
+                "rows": [[p["number"], p["name"], "%.2f" % p["area_m2"], "%.4f" % p["area_ha"], "%.2f" % p["frontage_m"], "%.2f" % p["perimeter_m"]] for p in t["parcels"]] + [["", "1 lot" if t["lots"] == 1 else "%d lots" % t["lots"],"%.2f" % t["lot_area_m2"], "%.4f" % (t["lot_area_m2"] / 1e4), "", ""]]}
     if k in ("alignment", "profile"):
         aid = v["of"] or next(iter(St["alignments"]), "")
         al = St["alignments"].get(aid)

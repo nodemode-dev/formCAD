@@ -42,6 +42,7 @@ os.environ["FORMCAD_DATA_DIR"] = str(DATA)
 os.environ["FORMCAD_LIBRARY_DIR"] = str(DATA / "Projects")
 os.environ.setdefault("FORMCAD_DIST", str(DATA / "no-frontend"))
 os.environ.pop("FORMCAD_LOCKED", None)
+os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.null.Keyring"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import platform
+import re
 import socket
 import struct
 import subprocess
@@ -10,7 +11,7 @@ import urllib.parse
 
 import pytest
 
-from app.automation import macros
+from app.automation import macros, sandbox
 from tests.core.test_live_engine import BACKEND, Live
 
 pytestmark = pytest.mark.live
@@ -271,6 +272,43 @@ def test_native_code_in_a_macro_cannot_start_a_program_it_wrote_into_its_folder(
     if report and not report.get("programs"):
         pytest.skip("this system cannot confine programs: %s" % report.get("note"))
     assert done["stdout"].strip() == "refused", done["stderr"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the rules are for macOS and hold paths with forward slashes")
+def test_the_macos_rules_open_every_step_to_a_homebrew_python_and_the_program_it_hands_over_to(tmp_path, monkeypatch):
+    top = tmp_path.resolve()
+    monkeypatch.setattr(sandbox, "_shielded", lambda: [str(top / "home")])
+    version = top / "brew" / "Cellar" / "python@3.14" / "3.14.11" / "Frameworks" / "Python.framework" / "Versions" / "3.14"
+    real, handed = version / "bin" / "python3.14", version / "Resources" / "Python.app" / "Contents" / "MacOS" / "Python"
+    for program in (real, handed):
+        program.parent.mkdir(parents=True)
+        program.write_bytes(b"")
+    shelf, chosen, work = top / "brew" / "Cellar" / "python@3.14" / "3.14.11" / "bin", top / "home" / "venv" / "bin", top / "work"
+    for folder in (shelf, chosen, work, top / "brew" / "opt"):
+        folder.mkdir(parents=True)
+    (shelf / "python3.14").symlink_to("../Frameworks/Python.framework/Versions/3.14/bin/python3.14")
+    (top / "brew" / "opt" / "python@3.14").symlink_to("../Cellar/python@3.14/3.14.11")
+    (chosen / "python3.14").symlink_to(top / "brew" / "opt" / "python@3.14" / "bin" / "python3.14")
+    (chosen / "python").symlink_to("python3.14")
+    lines = sandbox.darwin_profile(str(chosen / "python"), [str(chosen.parent)], [str(work)], {}).splitlines()
+    quoted = {line.split(" (", 1)[0]: set(re.findall(r'"([^"]+)"', line)) for line in lines if '"' in line and "file-write" not in line and '(literal "/"))' not in line}
+    assert quoted["(allow process-exec"] == {str(real), str(handed)}
+    open_folders, looked_at = quoted["(allow file-read*"], quoted["(allow file-read-metadata"]
+    links = [chosen / "python", chosen / "python3.14", top / "brew" / "opt" / "python@3.14", shelf / "python3.14"]
+    for step in [*links, *(parent for link in [*links, real, handed] for parent in link.parents if parent != parent.parent)]:
+        assert str(step) in looked_at or any(str(step).startswith(folder + "/") or str(step) == folder for folder in open_folders), step
+    assert not any(str(top / "home" / "private").startswith(folder + "/") for folder in open_folders)
+
+
+def test_windows_macros_start_the_real_python_and_not_the_starter_a_virtual_environment_holds(tmp_path):
+    real, starter = tmp_path / "real" / "python.exe", tmp_path / "venv" / "Scripts" / "python.exe"
+    for program in (real, starter):
+        program.parent.mkdir(parents=True)
+        program.write_bytes(b"MZ")
+    (tmp_path / "venv" / "pyvenv.cfg").write_text("home = %s\nversion = 3.12.10\n" % real.parent, encoding="utf-8")
+    assert macros.past_launcher(str(starter), True) == (str(real), {"__PYVENV_LAUNCHER__": str(starter)})
+    assert macros.past_launcher(str(real), True) == (str(real), {})
+    assert macros.past_launcher(str(starter), False) == (str(starter), {})
 
 
 def _host(work, source):

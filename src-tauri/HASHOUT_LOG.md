@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## A content security policy for the splash page · v0.83.0 (tauri.conf.json)
+
+`csp` covers the pages the shell serves itself, which is the splash page. Tauri adds the hashes of its inline script and style at build time. The main window loads the engine's address and gets the engine's own header (backend/app/core/pagepolicy.py).
+
 ## "Open with" for the files of other programs · v0.82.0 (tauri.conf.json, tauri.windows.conf.json, windows/hooks.nsh, linux/, src/open_with.rs, src/main.rs, android/app/src/main/AndroidManifest.xml)
 
 Only `.fcad` belongs to FormCAD. Everything else is offered and never taken.

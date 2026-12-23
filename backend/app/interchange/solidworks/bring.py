@@ -4,7 +4,7 @@ from app.interchange import compound
 from app.interchange.brep import assemble, bring
 from app.interchange.brep import model as B
 from app.interchange.errors import InterchangeError
-from app.interchange.solidworks import info, read
+from app.interchange.solidworks import info, read, rebuilt
 from app.interchange.solidworks.box import Box
 
 
@@ -59,7 +59,14 @@ def drawing(path, report, target=None, options=None):
                 if e.kind == "solidbody":
                     e.source = {**e.source, "material": m[:120]}
         steps = [n for n, kind in info.features(box) if kind not in read.QUIET and n]
-        if steps:
+        again = None
+        if steps and target is None and len(node.bodies) == 1 and options.get("features", True):
+            again = rebuilt.attempt(box, config["id"], node.bodies[0], d, name, unit, report)
+        if again is not None:
+            d = again
+            report.extra["document"] = "part"
+            report.extra["features"] = steps[:200]
+        elif steps:
             report.note("The %d entries of the feature list stay in the file; the shape came in as a finished solid, not as features." % len(steps))
             report.extra["features"] = steps[:200]
     if target is None:

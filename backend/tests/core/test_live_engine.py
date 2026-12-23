@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from app.automation.macros import past_launcher
+
 BACKEND = Path(__file__).resolve().parents[2]
 ENGINE = BACKEND / "formcad_engine.py"
 
@@ -43,7 +45,8 @@ class Live:
         self.data = data
         self.port = port or _free_port()
         self.out = open(data / "engine-output.txt", "ab")
-        self.proc = subprocess.Popen([sys.executable, str(ENGINE)], cwd=str(BACKEND), env=_env(data, self.port), stdout=self.out, stderr=subprocess.STDOUT)
+        python, home = past_launcher(sys.executable)
+        self.proc = subprocess.Popen([python, str(ENGINE)], cwd=str(BACKEND), env={**_env(data, self.port), **home}, stdout=self.out, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if (data / "engine.port").exists() and self.ask("GET", "/api/health", key=None)[0] == 200:
@@ -77,7 +80,7 @@ class Live:
             return 0, None
 
     def kill(self):
-        self.proc.send_signal(signal.SIGKILL)
+        self.proc.kill()
         self.proc.wait(timeout=30)
         self.out.close()
 
@@ -119,6 +122,7 @@ def test_the_window_key_opens_window_routes_the_session_key_alone_does_not_and_r
     assert live.ask("GET", "/api/docs", host="evil.example:%d" % live.port)[0] == 403
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows guards the file by its folder in the person's profile, not by a mode")
 def test_the_session_key_file_is_readable_by_its_owner_only(live):
     assert (live.data / "session.token").stat().st_mode & 0o077 == 0
 

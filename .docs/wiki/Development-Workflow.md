@@ -38,7 +38,8 @@ Each tree has a living decision log, newest first, read before editing and writt
 | `scripts` | `bash -n` and the executable bit on every shell script; no em dash in tracked markdown and no emoji in tracked text |
 | `shell` | `cargo check --locked` for the Tauri shell on macOS and Windows |
 | `test` | `setup/notices.py --check`, then `./formCAD test unit`, `engine`, `workers` (workers required), `scripts` and `browser` |
-| `engine-freeze` | on macOS (arm and Intel), Windows and Linux: `./formCAD agents check`, `setup/hole_tables.py --check`, freeze the engine and run its selfcheck, then a licence scan of the frozen engine for GPL and AGPL files |
+| `engine-systems` | the engine tests on macOS and Windows |
+| `engine-freeze` | on macOS (arm and Intel), Windows and Linux: `./formCAD agents check`, `setup/hole_tables.py --check`, freeze the engine and run its selfcheck, start it with `setup/smoke_engine.py` to draw, save, reopen and export, then a licence scan of the frozen engine for GPL and AGPL files |
 
 `.github/workflows/sbom.yml` writes one CycloneDX file per component on demand. `.github/workflows/wiki.yml` publishes `.docs/wiki/` (see [[Home]]).
 

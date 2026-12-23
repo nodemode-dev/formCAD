@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW13 v0.83.0 plain bodies are read without the kernel (bim_direct.py, bim_methods.py `geometry`)
+
+**Measured first.** A file of 44 MB with 251,000 triangles: opening 1 s, geometry 43 s, transfer and display under 0.5 s. The geometry time went into OpenCASCADE's mesher, which was given triangles that were triangles already.
+
+**What is read.** Triangle and polygon sets, faceted solids and surface models, and extruded rectangles and polygons, also through a type. The same file now takes 4 s and 0.4 GB in place of 1.8 GB; 10,240 extruded boxes 4.4 s in place of 11 s. Everything else goes to the kernel as before: openings, clipping, arcs, sweeps, grid placements, a moved origin, styles with more than one plain colour. `Kernel` is raised for any doubt, so a doubt costs time and no shape.
+
+**Why not IfcOpenShell's CGAL kernels.** Nearly as fast, but not in the Windows archive nor in the browser part, and they keep the faces of a file in any order, so signed volumes were off.
+
+**Checked** on eight files, element by element: the same elements, boxes and areas; volumes differ only where the kernel had turned some faces of a closed skin inwards (two equal railings had two volumes, now one). Colours of classes without a style still come from the kernel, once per class.
+
+**Found on the way.** An unset transparency is NaN in this version, which made every opacity 0.05. The display does not use it.
+
 ## BW11 v0.82.0 ready for its first release, and geometry in the frozen worker (formcad_bim.py, ../setup/freeze_bim, NOTICE.md)
 
 **The frozen worker could not mesh anything.** IfcOpenShell 0.9 loads its schema mappings and kernels as plugins from the folder of `libifcopenshell.plugin`. PyInstaller loads that library through a link one folder up, where only a few of the plugins are, so every geometry call ended in "No geometry mapping registered for ifc4", while `--selfcheck` and `hello` were fine. The frozen worker now names the package folder with `ifcopenshell.set_plugin_search_paths`. The selfcheck writes, meshes and clashes two boxes in each schema, so a freeze on any platform fails when this breaks again. It was also run with every link replaced by a copy, the way the macOS folder is flattened.

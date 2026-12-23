@@ -2,6 +2,36 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## What the first runs on macOS and Windows found · v0.84.0
+
+**Python macros on Windows** (app/automation/macros.py `past_launcher`). `python.exe` of a virtual environment only starts the real Python as a second process. A macro may have one process, so nothing started. The real Python is started now, with `__PYVENV_LAUNCHER__` naming the environment, as `multiprocessing` in the standard library does it. The frozen engine has no such starter and was not affected; running from source and a virtual environment chosen in the preferences were. Starting it directly also leaves no moment in which a second process runs outside the job object.
+
+**Keychain on macOS** (tests/conftest.py, e2e/conftest.py). The tests run with a stand-in home, which holds no login keychain. Saving the key of a team then waits for a dialog nobody sees. `PYTHON_KEYRING_BACKEND` gives the tests and every engine they start the null store, so `services/secrets.py` uses its own file. The app itself is unchanged.
+
+**Python macros on macOS** (app/automation/sandbox.py). Homebrew reaches its Python through a linked folder (`opt/python@3.14` to `Cellar`), and `link_chain` followed linked files only, so one link on the way stayed forbidden and the start was refused. It now takes a path step by step. `bin/python3` of a framework build replaces itself with `Resources/Python.app/Contents/MacOS/Python`; the profile names that program too. With a Homebrew Python the macro may read `Cellar` and `opt`, where the libraries of `ssl` and `sqlite3` lie. The one macro test that passed on the runner was the one with the programs grant; its profile differs only in the Homebrew folders and in free starting of programs, so nothing else was missing. When the job fails on macOS it prints what the sandbox refused.
+
+## SolidWorks parts with their feature list · v0.84.0 (app/interchange/solidworks/sketches.py, history.py, rebuilt.py)
+
+**Sources.** 31 sample parts of the owner (BSD and MIT, by their authors on GitHub), looked at byte by byte. No documentation of the format, no other program and no code of one was used. The samples are not in the repository; the tests write their own stream.
+
+**What the file gives.** `swXmlContents/KeyWords` lists every feature with name, kind and dimensions as text. `Contents/Config-N-ResolvedFeatures` holds the sketches: points in metres, lines, arcs and circles by the numbers of their points, construction flag, and the way an arc turns (1 or -1). A curve that starts at point 30 or 31 looks like the mark of a point, so curves are told apart first.
+
+**What the solid gives.** Planes, directions and depths are not read from the stream. A sketch is laid on the three standard planes in every turn, and the one where its lines meet flat faces and its arcs meet cylinders is taken; the reach of those faces is the depth. Dimensions as text choose between several reaches. Hole features take their size from the text and their places from the solid, because the placing sketch holds points without a use.
+
+**The check.** Volume and area within 0.01 percent, bounds within 0.01 percent of the diagonal, against the solid of the file. Any difference, and any feature not understood, leaves the finished solid; no half-built part is shown.
+
+**Not done.** Mates: the word list names none, they are in a stream with internal face numbers. Sketches with overlapping outlines (chosen contours), splines, silhouette edges, fillets, circular patterns, several bodies, and the files whose stream is laid out differently (one of 31).
+
+## Proof and speed · v0.83.0
+
+**Content security policy** (app/core/pagepolicy.py, app/main.py `Frontend`). Sent with every HTML page: own scripts, own server and its sockets, `blob:` and `data:` for pictures and sound, nothing else. The one inline script, which sets the theme before the first paint, is allowed by its hash, taken when the page is sent. Styles need `'unsafe-inline'` because panels are built from markup with style attributes. `ipc:` is for the desktop shell. The browser tests serve the built interface from another port; `_engine_policy` in e2e/conftest.py gives that server the engine's own header, and a refusal in the console fails the test.
+
+**3DM blocks** (app/interchange/threedmextra.py). A solid in a placement with unequal scales was left out, and with it the whole placement when the block held solids only. It goes through `an_affine` now and is counted under converted. A placement whose block is empty, linked or not in the file is named in the notes.
+
+**Windows** (tests, app/data/sdk/_host.py). The engine tests were run on Windows Python 3.12 under Wine before CI got them. One fault in the app came out: the file a macro prints into was opened by handle without `O_BINARY`, so its lines ended twice. Files opened with `os.fdopen` or `mkstemp` are safe, Python sets the mode there. Tests that need a shell script, a handle on a folder or a file mode are skipped on Windows with the reason.
+
+**Expected values** of tests/building and tests/site come from hand calculation or a published formula, written out in the test.
+
 ## Faults two outside reviews found · v0.82.1
 
 **IFC on the command line** (app/interchange/whatis.py, stepio.py). An IFC file begins with the STEP mark, so people were told to rename it to `.step`, and the kernel then found nothing in it. It is known by its ending or by the schema in the first 4 KB, also when it is named `.step`.

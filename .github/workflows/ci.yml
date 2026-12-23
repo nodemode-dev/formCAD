@@ -179,6 +179,56 @@ jobs:
         timeout-minutes: 7
         run: ./formCAD test browser --reruns 1
 
+  engine-systems:
+    needs: [backend]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      LAYER: not kernel and not mesher and not bim
+      STUCK: --durations=10 -o faulthandler_timeout=150 -o faulthandler_exit_on_timeout=true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/requirements-test.txt
+      - name: Install the engine and the test tools
+        id: install
+        run: |
+          setup/install_backend
+          source setup/lib.sh
+          fc_venv
+          pip install -r backend/requirements-test.txt
+      - name: Engine, core and automation
+        timeout-minutes: 7
+        run: |
+          source setup/lib.sh
+          fc_venv
+          cd backend
+          python -m pytest tests/core tests/automation -m "$LAYER" $STUCK
+      - name: What the sandbox of macOS refused
+        if: ${{ failure() && runner.os == 'macOS' }}
+        timeout-minutes: 3
+        run: sudo log show --last 8m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' | grep -i python | tail -80 || true
+      - name: Engine, everything else
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 7
+        run: |
+          source setup/lib.sh
+          fc_venv
+          cd backend
+          python -m pytest tests --ignore=tests/core --ignore=tests/automation -m "$LAYER" $STUCK
+
   engine-freeze:
     needs: [frontend, backend]
     strategy:
@@ -216,6 +266,9 @@ jobs:
         run: setup/install_frontend
       - name: Freeze the engine and run its selfcheck
         run: setup/freeze_backend
+      - name: Start the frozen engine, draw, save, reopen and export
+        timeout-minutes: 4
+        run: python3 setup/smoke_engine.py
       - name: License scan of the frozen engine
         run: |
           source setup/lib.sh
