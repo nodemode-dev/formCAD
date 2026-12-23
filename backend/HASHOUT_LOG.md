@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Proof and speed · v0.83.0
+
+**Content security policy** (app/core/pagepolicy.py, app/main.py `Frontend`). Sent with every HTML page: own scripts, own server and its sockets, `blob:` and `data:` for pictures and sound, nothing else. The one inline script, which sets the theme before the first paint, is allowed by its hash, taken when the page is sent. Styles need `'unsafe-inline'` because panels are built from markup with style attributes. `ipc:` is for the desktop shell. The browser tests serve the built interface from another port; `_engine_policy` in e2e/conftest.py gives that server the engine's own header, and a refusal in the console fails the test.
+
+**3DM blocks** (app/interchange/threedmextra.py). A solid in a placement with unequal scales was left out, and with it the whole placement when the block held solids only. It goes through `an_affine` now and is counted under converted. A placement whose block is empty, linked or not in the file is named in the notes.
+
+**Windows** (tests, app/data/sdk/_host.py). The engine tests were run on Windows Python 3.12 under Wine before CI got them. One fault in the app came out: the file a macro prints into was opened by handle without `O_BINARY`, so its lines ended twice. Files opened with `os.fdopen` or `mkstemp` are safe, Python sets the mode there. Tests that need a shell script, a handle on a folder or a file mode are skipped on Windows with the reason.
+
+**Expected values** of tests/building and tests/site come from hand calculation or a published formula, written out in the test.
+
 ## Faults two outside reviews found · v0.82.1
 
 **IFC on the command line** (app/interchange/whatis.py, stepio.py). An IFC file begins with the STEP mark, so people were told to rename it to `.step`, and the kernel then found nothing in it. It is known by its ending or by the schema in the first 4 KB, also when it is named `.step`.

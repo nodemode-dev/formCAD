@@ -84,8 +84,10 @@ permission question. The window key opens the rest of the engine: every `/api` r
 except `/api/health` and the key's own route. The desktop app's own window receives
 both keys from the app, never from a page the engine serves. Started for a browser
 (`./formCAD serve` or the dev build), the engine gives the window key to the first
-page that asks and to no later one (a reload of that page keeps it); a second page is
-told the engine already has its window. Macros and agent tabs carry their own scoped
+page that asks (a reload keeps it). A second page is told the engine already has its
+window; a second tab of the same browser takes over once the first page is gone. The
+engine's pages carry a content security policy: they run their own scripts and talk to
+their own engine, nothing else. Macros and agent tabs carry their own scoped
 keys, and the command line runs its own engine. A second page, an outside agent,
 another user of the computer or a web site getting a working window key is a
 vulnerability.
