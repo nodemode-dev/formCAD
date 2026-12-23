@@ -2,10 +2,10 @@ import copy
 import math
 import os
 import re
-from collections import OrderedDict
 from datetime import datetime
 
 from app.building import annotate as N
+from app.building import drawer
 from app.building import drawings as D
 from app.building import model as M
 from app.core.eastern import EASTERN
@@ -25,7 +25,6 @@ DRAWN = ("plan", "section", "elevation", "axon")
 TABLES = ("schedule", "drawlist", "bending", "legend", "sitetable")
 TEMPLATE = ("scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "marks", "fill", "look")
 LEGENDS = ("wall", "slab", "roof", "ceiling", "door", "window", "column", "beam", "stair", "keynote", "room", "department", "occupancy", "floor", "zone")
-_BODIES: "OrderedDict[tuple, tuple]" = OrderedDict()
 SIDES = ("north", "south", "east", "west")
 DETAILS = ("auto", "coarse", "medium", "fine")
 SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
@@ -379,27 +378,38 @@ def effective(S: dict, v: dict) -> dict:
     return {**v, **{k: x for k, x in t["fields"].items() if k in TEMPLATE and (k in v or k in ("hide", "tags", "marks", "fill", "look"))}} if t else v
 
 
-def _body(h: dict, v: dict) -> tuple:
-    keep = {k: v.get(k) for k in ("type", "storey", "scale", "detail", "renovation", "cut", "dims", "grids", "hide", "without", "tags", "look", "p0", "p1", "depth", "side", "azimuth", "altitude")}
-    key = (D.signature(h), repr(keep))
-    hit = _BODIES.get(key)
-    if hit is None:
-        s = v["scale"]
-        opts = {k: v.get(k) for k in ("detail", "renovation", "hide", "without", "look") if v.get(k)}
-        opts["tags"] = v.get("tags", True)
-        if v["type"] == "plan":
-            got = D.plan(h, v["storey"], s, {**opts, "cut": v["cut"], "dims": v["dims"], "grids": v["grids"]})
-        elif v["type"] == "axon":
-            got = D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
-        else:
-            p0, p1, depth = N.line_of(h, v)
-            got = D.section(h, p0, p1, depth, s, opts, v["type"] == "section")
-        hit = _BODIES[key] = (got, D._bbox(got) or [0.0, 0.0, 1.0, 1.0])
-        while len(_BODIES) > 60:
-            _BODIES.popitem(last=False)
+def _key(state: str, v: dict) -> tuple:
+    return state, repr({k: v.get(k) for k in ("type", "storey", "scale", "detail", "renovation", "cut", "dims", "grids", "hide", "without", "tags", "look", "p0", "p1", "depth", "side", "azimuth", "altitude")})
+
+
+def _made(h: dict, v: dict) -> tuple:
+    s = v["scale"]
+    opts = {k: v.get(k) for k in ("detail", "renovation", "hide", "without", "look") if v.get(k)}
+    opts["tags"] = v.get("tags", True)
+    if v["type"] == "plan":
+        got = D.plan(h, v["storey"], s, {**opts, "cut": v["cut"], "dims": v["dims"], "grids": v["grids"]})
+    elif v["type"] == "axon":
+        got = D.axon(h, s, {**opts, "azimuth": v["azimuth"], "altitude": v["altitude"]})
     else:
-        _BODIES.move_to_end(key)
-    return hit
+        p0, p1, depth = N.line_of(h, v)
+        got = D.section(h, p0, p1, depth, s, opts, v["type"] == "section")
+    return got, D._bbox(got) or [0.0, 0.0, 1.0, 1.0]
+
+
+def _body(h: dict, v: dict) -> tuple:
+    return drawer.body(_key(D.signature(h), v), lambda: _made(h, v))
+
+
+def to_draw(h: dict, S: dict, sheets: list) -> tuple:
+    """The state of the building, how many of the views on some sheets are drawn from it, and those of them not drawn yet."""
+    state, rows = D.signature(h), {}
+    for sheet in sheets:
+        for p in sheet["views"]:
+            v = S["views"].get(p["view"])
+            if v is not None and v["type"] in DRAWN:
+                v = effective(S, v)
+                rows[_key(state, v)] = v
+    return state, len(rows), [(k, lambda v=v: _made(h, v)) for k, v in rows.items() if not drawer.known(k)]
 
 
 def _callouts(S: dict, v: dict, s: float) -> list:

@@ -690,6 +690,7 @@ const T: Record<string, string> = {
   mqdy2ao: "A {1} is on the top or bottom flange.",
   m0hpau5: "Beam to column is a fin plate, end plate, extended end plate or clip angles; beam to beam is a fin plate, end plate or clip angles.",
   m4hvdcg: "The brace runs along the column face; a gusset needs it to leave the face.",
+  m94406g: "This view cannot be drawn.",
   mfxdd64: "A schedule lists doors, windows or spaces.",
   mrbfhlj: "A section line is at least 10 mm long.",
   mpkxokq: "A shop drawing shows a column or a beam.",

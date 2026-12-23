@@ -1,5 +1,6 @@
 import hashlib
 import math
+import threading
 from collections import OrderedDict
 
 import manifold3d as mf
@@ -16,6 +17,7 @@ CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", 
 SKIP = ("space", "mass", "opening")
 RENOVATION = ("all", "existing", "proposed")
 _CACHE: "OrderedDict[str, dict]" = OrderedDict()
+_GUARD = threading.RLock()
 
 
 class DrawingError(ValueError):
@@ -28,25 +30,27 @@ def signature(h: dict) -> str:
 
 def shapes_of(h: dict) -> S.Shapes:
     sig = signature(h)
-    hit = _CACHE.get(sig)
-    if hit is None:
-        hit = _CACHE[sig] = S.Shapes(h)
-        while len(_CACHE) > 4:
-            _CACHE.popitem(last=False)
-    else:
-        _CACHE.move_to_end(sig)
+    with _GUARD:
+        hit = _CACHE.get(sig)
+        if hit is None:
+            hit = _CACHE[sig] = S.Shapes(h)
+            while len(_CACHE) > 4:
+                _CACHE.popitem(last=False)
+        else:
+            _CACHE.move_to_end(sig)
     return hit
 
 
 def solids(h: dict) -> dict:
     sh = shapes_of(h)
     if not hasattr(sh, "drawn"):
-        sh.drawn = {}
+        got = {}
         for e in h["elements"].values():
             if M.visible(h, e) and e["kind"] not in SKIP:
                 s = sh.solid(e)
                 if not isinstance(s, tuple) and not s.is_empty():
-                    sh.drawn[e["id"]] = s
+                    got[e["id"]] = s
+        sh.drawn = got
     return sh.drawn
 
 

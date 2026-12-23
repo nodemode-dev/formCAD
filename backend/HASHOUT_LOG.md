@@ -2,6 +2,14 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Building views are drawn beside the document · v0.82.0 (app/building/drawer.py, sheets.py, drawings.py, forms.py, hlr.py, app/routers/sheets.py, sheetnotes.py)
+
+**`drawer` owns the drawn views.** The key is the signature of the building with the settings of the view, so a drawing can never belong to another state. `body` makes one now, `want` has them made by one thread; both keep a job per key, and a second asker waits for it. An edit gives up the drawings of the earlier state at the next element. Views are kept up to 384 MB as estimated from their points, and never fewer than 24.
+
+**The lock is held only to copy and to compose.** `routers/sheets.drawn` reads copies, has the missing views drawn, and reads again; the page is put together under the lock when nothing is missing any more. Placing, laying out and making the set run on copies first (`ahead`), which draws what the edit then finds. A site view, a schedule and a legend are still made under the lock.
+
+**`preview.svg?progress=1`** answers 202 with `working`, `of` and `part` after 0.7 s. Without `progress` it waits, as other callers expect. Asking again does not copy the building while its revision is the same: a copy of 5,000 elements costs 0.3 s, and the drawing thread slows down a lot when others compute beside it.
+
 ## One door to the solids library, faster hidden lines · v0.82.0 (app/meshes/closed.py, solidops.py, section.py, app/building/forms.py, geometry.py, objects.py, skeleton.py, hlr.py)
 
 **`closed.solid` is the only place that builds a library solid from triangles.** A mesh with an unpaired edge ended a process (one of 900 random damaged balls) and kept another busy without end. It is refused before the library sees it; building elements then stay bare triangles. Do not call `mf.Manifold(mf.Mesh...)` elsewhere.

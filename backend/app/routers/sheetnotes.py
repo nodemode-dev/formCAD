@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from app.building import annotate as N
 from app.building import model as M
 from app.building import sheets as SH
-from app.routers.sheets import edit, read
+from app.routers.sheets import drawn, edit, read
 
 router = APIRouter(tags=["sheets"])
 
@@ -21,6 +21,7 @@ def _v(body: Body) -> dict[str, Any]:
 
 @router.get("/docs/{doc_id}/sheets/sheets/{sid}/map")
 def sheet_map(doc_id: str, sid: str) -> dict:
+    drawn(doc_id, lambda S: [SH.sheet_of(S, sid)])
     return read(doc_id, lambda h, S, d: {"rev": d.rev, **SH.sheet_map(h, S, sid)})
 
 

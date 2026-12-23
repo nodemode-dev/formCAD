@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## A sheet that is still being drawn · v0.82.0 (p16/stage.ts, u8/net.ts, styles/p16.css)
+
+`whenDrawn` asks again as long as the engine answers 202. The note under the sheet says which view is drawn and how far it is. After an edit the old picture stays, faded, because it no longer shows the model; another sheet starts as empty paper. The picture, the note and the paper keep their places. The marks of the desk are loaded with the picture, not before it.
+
 ## Engine messages in other languages · v0.82.0 (ui/i18n.ts, ui/i18n/match.ts, books.ts, messages/*.ts, ui/command-line.ts, command-palette.ts, output/notes.ts, canvas/interact/controller.ts, styles/cmdline.css)
 
 **The engine keeps sending English.** Agents, scripts, logs and tests read it. The page translates what it shows. `messages/<group>.ts` lists the English texts under a key made from the text itself, so a new text moves no other row and a changed text drops its old translation. `messages/<lang>/<group>.ts` holds the translations. Without such a folder nothing of this is loaded; `fr-CA` and `es-MX` fall back to their parent.

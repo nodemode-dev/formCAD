@@ -1,4 +1,5 @@
 import math
+import threading
 
 import numpy as np
 import pyclipper
@@ -8,6 +9,7 @@ CREASE = math.cos(math.radians(20.0))
 EPS_IN = 0.05
 EPS_Z = 0.5
 LARGE = 250000.0
+WATCH = threading.local()
 
 
 def ints(ring) -> list:
@@ -394,7 +396,10 @@ def hide(items: list, occluders: list | None = None) -> list:
     behind = np.argsort(-far, kind="stable")
     large, sill = _large(items)
     at, seat, out = 0, 0, []
-    for i in np.argsort(-near, kind="stable").tolist():
+    tell = getattr(WATCH, "tell", None)
+    for n, i in enumerate(np.argsort(-near, kind="stable").tolist()):
+        if tell:
+            tell(n / len(items))
         it = items[i]
         fresh = []
         to = seat + int(np.searchsorted(-sill[seat:], -(near[i] + EPS_Z), side="right"))

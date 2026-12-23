@@ -66,4 +66,21 @@ export async function buffer(path: string): Promise<ArrayBuffer | null> {
   return await res.arrayBuffer();
 }
 
+export interface Working { working: number; of: number; part: number }
+
+export async function whenDrawn(path: string, tell: (w: Working) => boolean): Promise<ArrayBuffer | null> {
+  for (;;) {
+    let res: Response;
+    try {
+      res = await fetch(path, { headers: headers(false) });
+    } catch {
+      throw new EngineError(0, 'The engine is not reachable', null);
+    }
+    if (res.status === 404) return null;
+    if (!res.ok) return fail(res);
+    if (res.status !== 202) return await res.arrayBuffer();
+    if (!tell(await res.json() as Working)) return null;
+  }
+}
+
 export const text = (e: unknown, fallback = 'The request failed'): string => (e instanceof Error && e.message ? e.message : fallback);

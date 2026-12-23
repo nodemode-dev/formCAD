@@ -2,6 +2,7 @@
 that thousands of elements share one block of numbers and an edit never copies them."""
 
 import re
+import threading
 import weakref
 from collections import OrderedDict
 
@@ -12,11 +13,13 @@ MAX_TRIANGLES = 1_000_000
 KEEP = 16
 _drawings: "weakref.WeakSet" = weakref.WeakSet()
 _pool: "OrderedDict[str, tuple]" = OrderedDict()
+_guard = threading.Lock()
 
 
 def know(d) -> None:
     if getattr(d, "blobs", None):
-        _drawings.add(d)
+        with _guard:
+            _drawings.add(d)
 
 
 def stored(mesh) -> bool:
@@ -40,21 +43,22 @@ def check(mesh: dict) -> dict:
 
 
 def _whole(blob: str) -> tuple | None:
-    got = _pool.get(blob)
-    if got is not None:
-        _pool.move_to_end(blob)
-        return got
     from app.meshes import store
 
-    path = store.mesh_path(blob)
-    for d in list(_drawings):
-        data = d.blobs.get(path)
-        if data is not None:
-            m, _points = store.unpack(data)
-            got = _pool[blob] = (m.v, m.t)
-            while len(_pool) > KEEP:
-                _pool.popitem(last=False)
+    with _guard:
+        got = _pool.get(blob)
+        if got is not None:
+            _pool.move_to_end(blob)
             return got
+        path = store.mesh_path(blob)
+        for d in list(_drawings):
+            data = d.blobs.get(path)
+            if data is not None:
+                m, _points = store.unpack(data)
+                got = _pool[blob] = (m.v, m.t)
+                while len(_pool) > KEEP:
+                    _pool.popitem(last=False)
+                return got
     return None
 
 

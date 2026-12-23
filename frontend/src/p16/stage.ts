@@ -1,4 +1,4 @@
-import { buffer, docUrl } from '../u8/net';
+import { docUrl, whenDrawn } from '../u8/net';
 import { commands } from '../ui/commands';
 import { setDockArea } from '../ui/dock';
 import { el, q, setClass, setText } from '../ui/dom';
@@ -26,6 +26,7 @@ class BimStage {
   private sheetImg!: HTMLImageElement;
   private sheetNote!: HTMLElement;
   private sheetKey = '';
+  private sheetPage = '';
   private tintSig = '';
   private sheetSeq = 0;
   private sheetUrl = '';
@@ -159,10 +160,22 @@ class BimStage {
     if (key === this.sheetKey) return;
     this.sheetKey = key;
     const seq = ++this.sheetSeq;
-    void desk.load(bim.sheet);
+    const page = `${bim.docId}|${bim.sheet}`;
     try {
-      const data = await buffer(docUrl(bim.docId, `sheets/sheets/${encodeURIComponent(bim.sheet)}/preview.svg`));
+      const data = await whenDrawn(docUrl(bim.docId, `sheets/sheets/${encodeURIComponent(bim.sheet)}/preview.svg?progress=1`), (w) => {
+        if (seq !== this.sheetSeq) return false;
+        if (!this.open || bim.area !== 'sheets') { this.sheetKey = ''; return false; }
+        if (page !== this.sheetPage) {
+          this.sheetPage = '';
+          setClass(this.sheetImg, 'is-off', true);
+          void desk.load('');
+        }
+        setClass(this.sheetImg, 'is-old', true);
+        setText(this.sheetNote, `${t('Drawing the views')}: ${w.working} / ${w.of} · ${Math.round(w.part * 100)} %`);
+        return true;
+      });
       if (seq !== this.sheetSeq || !data) return;
+      void desk.load(bim.sheet);
       const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }));
       const probe = new Image();
       probe.src = url;
@@ -171,6 +184,8 @@ class BimStage {
       this.sheetImg.src = url;
       if (this.sheetUrl) URL.revokeObjectURL(this.sheetUrl);
       this.sheetUrl = url;
+      this.sheetPage = page;
+      setClass(this.sheetImg, 'is-old', false);
       setClass(this.sheetImg, 'is-off', false);
       setText(this.sheetNote, '');
     } catch (e) {
