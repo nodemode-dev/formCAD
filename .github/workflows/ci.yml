@@ -192,6 +192,7 @@ jobs:
         shell: bash
     env:
       LAYER: not kernel and not mesher and not bim
+      STUCK: --durations=10 -o faulthandler_timeout=150 -o faulthandler_exit_on_timeout=true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -202,6 +203,7 @@ jobs:
             backend/requirements.lock
             backend/requirements-test.txt
       - name: Install the engine and the test tools
+        id: install
         run: |
           setup/install_backend
           source setup/lib.sh
@@ -213,14 +215,15 @@ jobs:
           source setup/lib.sh
           fc_venv
           cd backend
-          python -m pytest tests/core tests/automation -m "$LAYER"
+          python -m pytest tests/core tests/automation -m "$LAYER" $STUCK
       - name: Engine, everything else
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 7
         run: |
           source setup/lib.sh
           fc_venv
           cd backend
-          python -m pytest tests --ignore=tests/core --ignore=tests/automation -m "$LAYER"
+          python -m pytest tests --ignore=tests/core --ignore=tests/automation -m "$LAYER" $STUCK
 
   engine-freeze:
     needs: [frontend, backend]
