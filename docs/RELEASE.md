@@ -143,7 +143,7 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 
 ## SBOMs
 
-`release/sbom/formcad_sbom.py --out DIR` writes one CycloneDX 1.6 file per component (engine, frontend, shell, kernel, mesher) from `backend/requirements.txt`, `frontend/package-lock.json`, `src-tauri/Cargo.lock`, the kernel lock and `mesher/requirements_mesher.txt`. OpenCascade and Netgen are added as named components. Licences come from the installed package metadata when the venvs exist; Cargo.lock carries none, so shell components have no licence field until `cargo metadata` data is merged in. `sbom.yml` validates each file against the official CycloneDX 1.6 JSON schema.
+`release/sbom/formcad_sbom.py --out DIR` writes one CycloneDX 1.6 file per component (engine, frontend, shell, kernel, mesher) from `backend/requirements.txt`, `frontend/package-lock.json`, `src-tauri/Cargo.lock`, the kernel lock and `mesher/requirements_mesher.txt`. OpenCascade and Netgen are added as named components. Licences come from the installed package metadata when the venvs exist. A worker's file carries the licence of its whole archive, from its record in `backend/app/data/`, and the script stops when a part of a worker states no licence it knows. Cargo.lock carries none, so shell components have no licence field until `cargo metadata` data is merged in. `sbom.yml` validates each file against the official CycloneDX 1.6 JSON schema.
 
 ## Registry files
 

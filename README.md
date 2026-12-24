@@ -138,7 +138,7 @@ Agent rules are in [`AGENTS.md`](AGENTS.md); two skill packs live in [`skills/`]
 
 FormCAD collects nothing about you and has no account, no telemetry and no update check. It makes a request outside your computer only in these cases, each one started by you:
 
-- **Install kernel**, **Install mesher**, **Install BIM worker**, and the installs of the DWG tools and EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. [Manual chapter 25.1](docs/MANUAL.md#251-coordinate) says whether a BIM worker has been published.
+- **Install kernel**, **Install mesher**, **Install BIM worker** and the install of EnergyPlus download one archive each from the [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on GitHub and check every file against the record the app ships. DWG needs no download: FormCAD reads and writes it itself.
 - **Download** on a render environment fetches that one HDR file from Poly Haven (`dl.polyhaven.org`) and checks it against the catalogue the app ships. Three environments ship with the app and need no download.
 - **The agent dock** shows the line that installs Claude Code, Codex, Cursor, Antigravity or Grok when one is missing. FormCAD runs that line only when you press Install, in a tab that shows it; that program's own installer then contacts its maker. A program you start in a tab then talks to its own service as it always does.
 - **Services you turn on yourself:** the Assistant's language model, the AI visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print server. Each is off until you name it or tick it.
