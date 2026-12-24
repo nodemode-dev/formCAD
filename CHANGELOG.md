@@ -2,6 +2,19 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.85.1 · 2026-12-24
+
+The new build of the 3D kernel, 8.0.1-2.
+
+Changed
+
+- Install kernel downloads build 8.0.1-2, and FormCAD offers it to everyone who has an older one. It cuts holes into parts with many of them faster and keeps the colours of single faces in STEP and IGES.
+
+Fixed
+
+- Colours of whole bodies in STEP and IGES look the same in FormCAD and in other programs. Before, files went out lighter and came in darker.
+- A solid that was shown before no longer stops the kernel when it goes to 3DM or a tool that bends it.
+
 ## 0.85.0 · 2026-12-24
 
 IFC in the installed app.
