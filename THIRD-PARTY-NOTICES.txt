@@ -25640,10 +25640,10 @@ Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/dwg-0.14
 Note: Not bundled and not published yet. When published, formcad-dwg-tools is an optional separate program downloaded from https://github.com/nodemode-dev/formai-binaries/releases/tag/dwg-0.14; its archive carries the licence text, a written offer for the source and the notices of what it contains. Source: https://ftp.gnu.org/gnu/libredwg/libredwg-0.14.tar.xz. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ==============================================================================
-binary: formcad-kernel 8.0.1
+binary: formcad-kernel 8.0.1-2
 Licence: LGPL-2.1-only WITH OCCT-exception-1.0
-Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1
-Note: Not bundled. formcad-kernel is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1, checked file by file against the record shipped with the app, and run as its own process. Its archive carries LGPL-2.1.txt, LGPL-OFFER.txt, OCCT-EXCEPTION.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt.
+Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1-2
+Note: Not bundled. formcad-kernel is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-8.0.1-2, checked file by file against the record shipped with the app, and run as its own process. Its archive carries LGPL-2.1.txt, LGPL-OFFER.txt, OCCT-EXCEPTION.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt.
 
 ==============================================================================
 binary: formcad-mesher 6.2.2608

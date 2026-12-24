@@ -33,9 +33,9 @@ These are the general steps. The next section has the exact commands for the two
 
 **The BIM worker** follows the same path with `-f kind=bim`: tag `bim-<release>`, assets `bim-gpl-<release>-<triple>.tar.gz` and `bim-web-<release>.tar.gz` for the browser build, record `bim-licence.json`, lock `bim/requirements_bim.lock`. Its number follows IfcOpenShell's; the first release, 0.9.0, came out on 2026-12-24. Its archive is GPL-3.0-or-later as a whole and carries `GPL-OFFER.txt`, the licence texts and `SHARED-LIBRARIES.txt`, which names the work, licence and source of every library file; the app only ever runs it as a separate process.
 
-### Next: kernel 8.0.1-2
+### Commands for a kernel and a BIM worker
 
-BIM worker 0.9.0 is published; its commands stay below as the pattern for the next one, with the next release number.
+Kernel 8.0.1-2 and BIM worker 0.9.0 came out on 2026-12-24 with the commands below. They are the pattern for the next ones; use the next release number.
 
 The two do not depend on each other. Publish both before the application release that carries their records: an app whose record names an unpublished release cannot install that worker.
 
@@ -157,4 +157,4 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 - Counsel review of the written offer and of relinking for a frozen onedir (FAM4).
 - Whether the wheel's OpenCascade is unmodified upstream 8.0.1 (the source URL pins tag `V8_0_1`; the tag name and the pins are unchecked until the first fetch).
 - Signing custody for formai-binaries (its own secrets, or a reusable workflow in formcompiler).
-- The BIM worker has been frozen, packed, installed and used on Linux only; the first run of the workflow is its first build on macOS and Windows.
+- BIM worker 0.9.0 is built and self-checked on all four systems by the workflow; installed from its release and used in the app it has been on Linux only.
