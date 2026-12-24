@@ -2,6 +2,14 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.85.0 · 2026-12-24
+
+IFC in the installed app.
+
+Added
+
+- Install BIM worker in the BIM models panel now downloads the worker, release 0.9.0, on macOS, Windows and Linux. With it an installed app opens, links, edits and saves IFC files and runs IDS checks, clash checks, model checks and comparisons.
+
 ## 0.84.1 · 2026-12-23
 
 Fixed

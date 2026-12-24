@@ -1,6 +1,6 @@
 # FormCAD user manual
 
-This manual covers every workspace of FormCAD v0.84.1. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
+This manual covers every workspace of FormCAD v0.85.0. Each chapter says what the workspace does, how to start, the main commands, and the limits, stated plainly. Command names are the ones you type at the command line of the window (case does not matter); each exists in the engine's command catalogue. `./formCAD` is the dispatcher script at the repository root; on Windows use the `.bat` files.
 
 Where a chapter says "a first version", it means the feature works end to end on the cases it was checked against, and nothing more is promised. Where a number is an estimate, the interface labels it so.
 
@@ -446,7 +446,7 @@ The BIM studio gathers the building work in one place, one area per kind of task
 
 **How to start.** Open an `.ifc` file with File Open, or create a BIM project from the Templates page, then Add IFC model. IFC work needs the BIM worker, a separate program. Panels: BIM models, Model tree, IFC properties, Issues and checks.
 
-**The BIM worker in this version.** No BIM worker has been published yet. In an installed app Install BIM worker says so and installs nothing. Until the first release these do not work there: opening, linking, editing and saving IFC files, IFC export of the building, the site and the services, IDS checks, clash checks, model checks, comparing two versions of a model, and Make editable. Everything else of the BIM studio works without it: the building, its sheets, data and schedules, review, takeoff, steel, site work, services, energy, BCF issues, and opening Revit projects. In a repository checkout `./formCAD install-bim` installs the worker, and the browser build opens, shows and saves IFC files with its own reader. When a release is out, Install BIM worker in the BIM models panel downloads it and checks every file.
+**The BIM worker in this version.** Release 0.9.0 is out for macOS (Apple silicon and Intel), Windows and Linux (64-bit). In an installed app, Install BIM worker in the BIM models panel downloads it once, about 100 MB, and checks every file before it is used. Without it these do not work there: opening, linking, editing and saving IFC files, IFC export of the building, the site and the services, IDS checks, clash checks, model checks, comparing two versions of a model, and Make editable. Everything else of the BIM studio works without it: the building, its sheets, data and schedules, review, takeoff, steel, site work, services, energy, BCF issues, and opening Revit projects. In a repository checkout `./formCAD install-bim` installs the worker, and the browser build opens, shows and saves IFC files with its own reader.
 
 **Edits and undo.** Each edit is one undo step and stays unsaved until you save the model; the models panel shows how many are waiting. Undo works across saves for property and attribute edits; an element you deleted and saved stays deleted.
 
