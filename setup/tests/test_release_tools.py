@@ -23,6 +23,8 @@ def tool(name, *args):
 
 
 def test_a_rebuild_under_a_new_number_starts_from_an_empty_record_and_names_every_library(tmp_path):
+    empty = tmp_path / "empty.json"
+    empty.write_text(json.dumps({**json.loads((HOME / "records" / "bim-licence.json").read_text(encoding="utf-8")), "targets": {}}), encoding="utf-8")
     recorded = []
     for release in ("0.9.0", "0.9.0-2"):
         parts = []
@@ -36,7 +38,7 @@ def test_a_rebuild_under_a_new_number_starts_from_an_empty_record_and_names_ever
             listed = (stage / "SHARED-LIBRARIES.txt").read_text(encoding="utf-8")
             assert "GMP, 6.3.0\n  licence: LGPL-3.0-or-later" in listed and "Not matched to a work yet\n  _internal/libnobody.so" in listed
             part = tmp_path / ("%s-%s.json" % (release, triple))
-            shutil.copy(recorded[-1] if recorded else HOME / "records" / "bim-licence.json", part)
+            shutil.copy(recorded[-1] if recorded else empty, part)
             tool("update_record.py", "--kind", "bim", "--record", part, "--triple", triple, "--stage", stage, "--release", release)
             parts.append(part)
         whole = tmp_path / ("%s.json" % release)
