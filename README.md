@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 0.84.1" src="https://img.shields.io/badge/version-0.84.1-eef0f4?style=flat-square">
+  <img alt="version 0.85.0" src="https://img.shields.io/badge/version-0.85.0-eef0f4?style=flat-square">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Vite-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <img alt="Python" src="https://img.shields.io/badge/Python-FastAPI-3776AB?style=flat-square">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f7bf5?style=flat-square">
@@ -98,7 +98,7 @@
 
 Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapter 4 says for each format what is left out.
 
-**IFC in the installed app:** the BIM worker is not published yet. Until it is, opening and saving IFC, IDS checks and clash checks work from source and in the browser build only. Authoring buildings, sheets and schedules works everywhere.
+**IFC in the installed app:** opening and saving IFC, IDS checks and clash checks need the BIM worker, a separate program. **Install BIM worker** in the BIM models panel downloads it once, about 100 MB. Authoring buildings, sheets and schedules works without it.
 
 **Work together.** Several people edit one drawing, part or project at the same time over a server of your own, with presence, holds, undo of your own changes, offline work and history. Manual chapter 27 says how; it has been tested on one computer so far, not between computers.
 

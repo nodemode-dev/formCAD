@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## BIM worker 0.9.0 on record · v0.85.0
+
+`app/data/bim-licence.json` now lists the files of the published release for four systems. Checked with the frozen engine on Linux, an empty data folder and no checkout beside it: the worker downloads, passes the file check, starts, opens IFC files up to 44 MB and saves one. `setup/notices.py` writes the licence text of the Python it runs on, so its output was taken over for the worker's entry only; the app ships Python 3.12.
+
 ## What the first runs on macOS and Windows found · v0.84.0
 
 **Python macros on Windows** (app/automation/macros.py `past_launcher`). `python.exe` of a virtual environment only starts the real Python as a second process. A macro may have one process, so nothing started. The real Python is started now, with `__PYVENV_LAUNCHER__` naming the environment, as `multiprocessing` in the standard library does it. The frozen engine has no such starter and was not affected; running from source and a virtual environment chosen in the preferences were. Starting it directly also leaves no moment in which a second process runs outside the job object.
@@ -12,7 +16,7 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 ## SolidWorks parts with their feature list · v0.84.0 (app/interchange/solidworks/sketches.py, history.py, rebuilt.py)
 
-**Sources.** 31 sample parts of the owner (BSD and MIT, by their authors on GitHub), looked at byte by byte. No documentation of the format, no other program and no code of one was used. The samples are not in the repository; the tests write their own stream.
+**Sources.** 31 public sample parts, from cmuphyscomp/physcomp-solidworks (BSD) and xarial/codestack (MIT) on GitHub, looked at byte by byte. No documentation of the format, no other program and no code of one was used. The samples are not in the repository; the tests write their own stream.
 
 **What the file gives.** `swXmlContents/KeyWords` lists every feature with name, kind and dimensions as text. `Contents/Config-N-ResolvedFeatures` holds the sketches: points in metres, lines, arcs and circles by the numbers of their points, construction flag, and the way an arc turns (1 or -1). A curve that starts at point 30 or 31 looks like the mark of a point, so curves are told apart first.
 

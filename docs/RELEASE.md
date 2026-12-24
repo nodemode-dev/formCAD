@@ -31,9 +31,11 @@ These are the general steps. The next section has the exact commands for the two
 5. Keep the source asset on the release for at least three years after the last distribution.
 6. Someone who has an older release is offered the new one by the next application release: a dot on the kernel badge, Preferences, the Simulation panel and the BIM models panel. Nothing is downloaded until the person agrees, and the old release stays until the new one has started.
 
-**The BIM worker** follows the same path with `-f kind=bim`: tag `bim-<release>`, assets `bim-gpl-<release>-<triple>.tar.gz` and `bim-web-<release>.tar.gz` for the browser build, record `bim-licence.json`, lock `bim/requirements_bim.lock`. Its number follows IfcOpenShell's; 0.9.0 was never published, so the first release keeps it although the worker changed since. Its archive is GPL-3.0-or-later as a whole and carries `GPL-OFFER.txt`, the licence texts and `SHARED-LIBRARIES.txt`, which names the work, licence and source of every library file; the app only ever runs it as a separate process. Until its first release `backend/app/data/bim-licence.json` lists no files and Install BIM worker says so.
+**The BIM worker** follows the same path with `-f kind=bim`: tag `bim-<release>`, assets `bim-gpl-<release>-<triple>.tar.gz` and `bim-web-<release>.tar.gz` for the browser build, record `bim-licence.json`, lock `bim/requirements_bim.lock`. Its number follows IfcOpenShell's; the first release, 0.9.0, came out on 2026-12-24. Its archive is GPL-3.0-or-later as a whole and carries `GPL-OFFER.txt`, the licence texts and `SHARED-LIBRARIES.txt`, which names the work, licence and source of every library file; the app only ever runs it as a separate process.
 
-### Next: kernel 8.0.1-2, then the first BIM worker 0.9.0
+### Next: kernel 8.0.1-2
+
+BIM worker 0.9.0 is published; its commands stay below as the pattern for the next one, with the next release number.
 
 The two do not depend on each other. Publish both before the application release that carries their records: an app whose record names an unpublished release cannot install that worker.
 
@@ -98,7 +100,7 @@ The last line must end in "BIM part from release bim-0.9.0".
 | `release/formCAD-binaries/records/bim-licence.json` | `bim-licence.json` | `formcad/records/` in formai-binaries |
 | `THIRD-PARTY-NOTICES.txt` | written by `setup/notices.py` | |
 
-After the BIM worker, change the paragraph "The BIM worker in this version" in `docs/MANUAL.md`, chapter 25.1: it is the one place that says none is published. Commit the five files and the manual together, then copy the two records to formai-binaries. Its preflight compares them with this repository's `main`, so merge here first.
+After a BIM worker, change its release number in the paragraph "The BIM worker in this version" in `docs/MANUAL.md`, chapter 25.1. Commit the five files and the manual together, then copy the two records to formai-binaries. Its preflight compares them with this repository's `main`, so merge here first.
 
 **The change formcompiler needs for `kind=bim`** comes with formcompiler 0.37.2; an older one refuses the kind. It is all in `.github/workflows/binaries.yml`:
 

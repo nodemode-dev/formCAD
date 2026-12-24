@@ -25631,7 +25631,7 @@ Note: Bundled: kloofendal_48d_partly_cloudy_1k.hdr, kloofendal_overcast_1k.hdr, 
 binary: formcad-bim 0.9.0
 Licence: GPL-3.0-or-later
 Source: https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0
-Note: Not bundled and not published yet. When published, formcad-bim is an optional separate program downloaded from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0; its archive carries the licence text, a written offer for the source and the notices of what it contains. Source: https://github.com/IfcOpenShell/IfcOpenShell. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
+Note: Not bundled. formcad-bim is a separate program the app downloads on request from https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-0.9.0, checked file by file against the record shipped with the app, and run as its own process. Its archive carries BIM-LIBRARIES-LICENCES.txt, GPL-3.0.txt, GPL-OFFER.txt, LGPL-2.1.txt, LGPL-3.0.txt, OCCT-EXCEPTION.txt, SHARED-LIBRARIES.txt, THIRD-PARTY-NOTICES.txt: the full licence texts, the written offer for the source and the notices of everything it contains. The licence text is also at https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ==============================================================================
 binary: formcad-dwg-tools 0.14

@@ -37,7 +37,7 @@ Real failure modes, taken from the CHANGELOG, the HASHOUT logs and the scripts' 
 | an assembly or part of another program opens empty or says it holds only a sketch | the file stores no solid data | save it again with its solids, or as STEP |
 | "This copy of FormCAD was built without the LAZ reader" | `lazrs` is not installed in the engine's environment | run `./formCAD install` in a checkout, or save the cloud as LAS or E57 |
 | clash checks fail on a linked model that was moved, or IFC services come out under a plain class | the BIM worker is older than the engine | install the newer BIM worker when the app offers it; until then link models origin on origin |
-| "No BIM worker build is published yet" | no release of the BIM worker is on record in this version | manual chapter 25.1, "The BIM worker in this version", says what works without it; in a checkout run `./formCAD install-bim` |
+| "No BIM worker build is published yet" | this version of FormCAD is older than 0.85.0, or the computer is not one the worker is built for (macOS, Windows and Linux on 64-bit Intel or AMD, macOS on Apple silicon) | update FormCAD; manual chapter 25.1, "The BIM worker in this version", says what works without it; in a checkout run `./formCAD install-bim` |
 | site sheets are gone after Make sheet set | before v0.81.0 making the building's set again removed them | update; make the lost sheets again from Site, Sheets |
 | a team server cannot be joined: the fingerprint does not match | the address leads to another server, or the host made a new certificate | ask the host for the fingerprint shown in the Team panel now |
 | panels stand in one long column | an arrangement from before v0.72.0 is kept | Window, Reset Panel Layout |
