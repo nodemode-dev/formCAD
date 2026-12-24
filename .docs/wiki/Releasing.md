@@ -48,7 +48,7 @@ The last release commit (`chore(release): 0.68.0`) bumped these together, by han
 
 ## Releasing the kernel, mesher and BIM worker
 
-BIM worker 0.9.0 is published. The next one, kernel 8.0.1-2, has its commands in `docs/RELEASE.md`, "Next". Publish a worker before the application release that carries its record.
+Kernel 8.0.1-2 and BIM worker 0.9.0 are published. The commands for the next ones are in `docs/RELEASE.md`, "Commands for a kernel and a BIM worker". Publish a worker before the application release that carries its record.
 
 Run `release/dry_run`, then the `binaries` workflow in formcompiler by hand with the release number (it checks this repository out, builds and signs the worker on four runners and opens a draft release in formai-binaries). Copy the resulting record over the licence data file in FormCAD. Settle every entry in the record's `needs_review` list before publishing. Keep the source asset on the release for at least three years after the last distribution.
 
