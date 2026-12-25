@@ -2,6 +2,28 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Daily work in each trade · v0.86.0
+
+**A slow worker holds nobody** (app/core/busy.py, app/doc/document.py). While a command only waits for a worker it lends its lock, and Save, autosave and open read the drawing as it was before that command. What cannot wait answers 423 with the name of the work, and Stop puts the drawing back. A request that lost its worker before changing anything runs once more; work that spans two worker starts is never kept, because shape names start again at s1 and could mean another shape. Work inside the engine itself, such as a DXF of 100,000 lines, still holds the lock.
+
+**Recovery** (app/doc/autosave.py, service.py, ondisk.py). A copy is due about 3 seconds after the last change and at the latest after a minute. SAVETIME 1 is the default, and 10 is read as the old default, because every profile holds it. Process number and start time decide whether a copy belongs to a running engine; the age of a lock file refused recovery for five minutes. A file is compared by time, size and hash before it is written over.
+
+**One building, one id** (app/building/identity.py). IFC ids came from the id of the open document, so every reopening gave new ones. The id lives in the project now; older files get one from their content, so nothing is marked as changed.
+
+**What follows what** (app/building/edges.py, rebarfollow.py, called in `model.save`). Outlines made from walls keep a tie per edge, and bar sets keep how they were made. Outlines drawn by hand and bars changed by hand keep their form.
+
+**Clashes and versions are worked out in the engine** (app/bim/clash.py, bodies.py, versions.py). The library of the worker gave distances of 700 mm for touching parts and counted pairs twice, depending on the order of the models. The worker only reads the bodies now, so the published worker serves.
+
+**PDF work has a limit** (app/core/pdfwork.py). Reading and writing PDF files runs in helper processes, 30 to 120 seconds at most, and new files are read back with PDFium before they replace the old. pypdf 7.4.2 alone ended only one of the endless loops. Saving adds to the end of the file, so everything FormCAD does not know stays byte for byte.
+
+**Comparing sheets.** The false finds came from half a pixel of error in laying one sheet on the other, not from the limit for small ink.
+
+**Survey files have one way in** (app/site/survey.py). A numbered list without a title line is read north first, as field books and total stations write it.
+
+**The writer leaves the Block Editor's scratch block out** (dxf_write.py), because its name is not allowed in a DXF.
+
+**Sizes and limits that were typed in.** About 440 steel sections were checked by weight only, and the stair limits of the standards were not compared with their texts.
+
 ## Faults an outside test found · v0.85.3
 
 **Files an agent names** (app/cmd/barred.py `open_refusal`). The granted folder was checked by the name of an argument, and `insert` takes a path in `name`. The check now stands where a file is opened, on the real path, and is asked before anything looks whether the file exists, so a refusal does not tell. The check by name stays as a first line. `container.load` is the last guard for drawings that a drawing or assembly names itself.
