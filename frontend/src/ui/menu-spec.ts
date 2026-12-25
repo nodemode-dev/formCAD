@@ -169,7 +169,7 @@ const sketch = (): MenuItem[] => section('Sketch', () => [
 ]);
 
 const partMenu = (): MenuItem[] => section('Part', () => [
-  'pt-sketch', 'pt-finish-sketch', 'pt-edit-sketch', SEP,
+  'pt-sketch', 'pt-finish-sketch', 'pt-edit-sketch', 'pt-plane', SEP,
   'pt-extrude', 'pt-extrude-cut', 'pt-revolve', 'pt-revolve-cut', 'pt-sweep', 'pt-sweep-cut', 'pt-loft', 'pt-loft-cut', 'pt-boundary', 'pt-rib', 'pt-hole', 'pt-thread', 'pt-thicken', 'pt-wrap', SEP,
   'pt-fillet', 'pt-face-fillet', 'pt-full-round', 'pt-chamfer', 'pt-shell', 'pt-draft', 'pt-pattern', 'pt-pattern-on', 'pt-mirror', 'pt-delete-face', SEP,
   S('Sheet Metal', 'sm-base', 'sm-convert', SEP, 'sm-edge', 'sm-miter', 'sm-hem', 'sm-jog', 'sm-sketched', SEP, 'sm-relief', 'sm-corner', SEP,
@@ -181,7 +181,7 @@ const partMenu = (): MenuItem[] => section('Part', () => [
 
 const directMenu = (): MenuItem[] => section('Model', () => [
   'dx-push', SEP, 'dx-line', 'dx-rect', 'dx-circle', 'dx-polygon', 'dx-arc', 'dx-freehand', SEP,
-  'dx-move', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
+  'dx-move', 'dx-rotate', 'dx-offset', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
   E('Make Component', 'component'), E('Group Bodies', 'bodygroup'), E('Edit in Place', 'compedit'), E('Close Group', 'compclose'), E('Make Unique', 'compunique'), E('Ungroup Bodies', 'compexplode'), 'dx-outliner', SEP,
   E('Make Building from Bodies', 'bbodies'), SEP,
   'dx-sectionbox', 'dx-photo', 'dx-walk',

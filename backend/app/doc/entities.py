@@ -645,6 +645,10 @@ class Unknown(Entity):
 
     def move_by(self, d) -> None:
         if not self.has_acis():
+            from app.interchange import facewire
+
+            if facewire.movable(self.raw):
+                self.raw = facewire.placed(self.raw, ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), (d[0], d[1], d[2] if len(d) > 2 else 0.0))
             return
         from app.interchange import acis
 
@@ -655,9 +659,9 @@ class Unknown(Entity):
 
     def apply_transform(self, xf) -> None:
         from app.cmd import grips
-        from app.interchange import acis
+        from app.interchange import acis, facewire
 
-        if not self.has_acis():
+        if not self.has_acis() and not facewire.movable(self.raw):
             raise grips.GripError(grips.DEGENERATE)
         b = xf.base
         bx, by = float(b[0]), float(b[1])
@@ -674,6 +678,9 @@ class Unknown(Entity):
         else:
             raise grips.GripError(grips.DEGENERATE)
         off = [(bx, by, bz)[i] - sum(m[i][j] * (bx, by, bz)[j] for j in range(3)) for i in range(3)]
+        if not self.has_acis():
+            self.raw = facewire.placed(self.raw, m, off)
+            return
         try:
             self.acis_transform(m, off)
         except acis.AcisError as err:

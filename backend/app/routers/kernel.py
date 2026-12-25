@@ -7,7 +7,7 @@ router = APIRouter(tags=["kernel"])
 
 @router.get("/status")
 def status() -> dict:
-    kernel.probe()
+    kernel.soon()
     return kernel.status()
 
 

@@ -20,7 +20,7 @@ ezdxf==1.4.5   # MIT; its pure Python wheel
 pyparsing==3.3.3   # MIT
 numpy==1.26.2   # BSD-3-Clause; the newest Chaquopy publishes for Python 3.13 on Android
 fonttools==4.68.0   # MIT
-pypdf==6.1.1   # BSD-3-Clause
+pypdf==7.4.2   # BSD-3-Clause
 pypdfium2==5.15.2   # BSD-3-Clause OR Apache-2.0; PyPI's Android wheel
 blake3==1.0.11   # CC0-1.0 OR Apache-2.0; built for Android by setup/android_wheels.py
 ptyprocess==0.7.0   # ISC

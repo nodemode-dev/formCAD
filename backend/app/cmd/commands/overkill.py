@@ -305,7 +305,7 @@ def overkill(ctx):
         return
     mem = ctx.mem.setdefault("overkill", {"tol": 1e-6, "ignore": (), "overlap": True, "ends": True})
     while True:
-        k = yield ctx.keyword("Clean up now or", ["Tolerance", "Ignore", "Overlaps", "Ends", "Done"], default="Done")
+        k = yield ctx.keyword("Clean up now", ["Tolerance", "Ignore", "Overlaps", "Ends", "Done"], default="Done")
         if k.kind == "enter" or (k.kind == "keyword" and k.value == "Done"):
             break
         if k.kind != "keyword":

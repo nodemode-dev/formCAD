@@ -868,6 +868,12 @@ class CommandRunner:
         """An error the engine defined itself is a refusal with a text for the user; anything else is a fault."""
         if type(err).__module__.startswith("app.") and str(err):
             return str(err)
+        tb = err.__traceback__
+        while tb is not None and tb.tb_next is not None:
+            tb = tb.tb_next
+        given = tb.tb_frame.f_locals.get("args") if tb is not None else None
+        if isinstance(err, KeyError) and err.args and isinstance(given, dict) and err.args[0] not in given:
+            return "%s needs the value %s." % (spec.name.upper(), err.args[0])
         logging.getLogger("formcad.commands").error("%s stopped on a fault", spec.name.upper(), exc_info=err)
         return "Internal error in %s: %s" % (spec.name.upper(), err)
 

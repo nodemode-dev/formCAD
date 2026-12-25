@@ -40,6 +40,7 @@ const LIP: Field[] = [
 const GROUPS: Array<[string, Field[]]> = [['Walls', WALL], ['Draft', DRAFT], ['Ribs', RIB], ['Bosses', BOSS], ['Snap fits', SNAP], ['Lip and groove', LIP]];
 const PULLS: ReadonlyArray<readonly [string, string]> = [['0,0,1', '+Z'], ['0,0,-1', '-Z'], ['1,0,0', '+X'], ['-1,0,0', '-X'], ['0,1,0', '+Y'], ['0,-1,0', '-Y']];
 const METHODS: ReadonlyArray<readonly [string, string]> = [['ray', 'Ray (fast, thin walls)'], ['sphere', 'Sphere (thick sections)']];
+const CHECK_METHODS: ReadonlyArray<readonly [string, string]> = [['auto', 'Automatic'], ...METHODS];
 const FEATURES: Array<[string, string, string]> = [['pl-boss', 'plBoss', 'Boss'], ['pl-rib', 'plRib', 'Rib'], ['pl-snap', 'plSnap', 'Snap hook'], ['pl-lip', 'plLip', 'Lip'], ['pl-groove', 'plGroove', 'Groove']];
 
 const sourceOf = (data: Json | null, key: string, material: string): string => {
@@ -105,7 +106,7 @@ export function plasticPanel(): DockPanel {
       sFeat.body.append(featButtons);
 
       const sCheck = section('Checks');
-      const method = selectCtl('Wall method', METHODS);
+      const method = selectCtl('Wall method', CHECK_METHODS);
       const samples = numberCtl('Samples', 4000);
       const bCheck = button('Run checks', () => void runChecks(), 'primary');
       const summary = readout('Summary');

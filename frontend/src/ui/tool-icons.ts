@@ -7,7 +7,7 @@ const OWN: Record<string, string> = {
   'x:export': 'exportFile', 'x:exportpdf': 'pfPlot', 'x:plot': 'print', 'x:zoom:extents': 'fitView', 'v3-toggle': 'cube', 'v3-extents': 'fitView', 'v3-home': 'home', 'v3-section': 'dwSection',
   'x:gcfix': 'lock', 'x:gccoincident': 'point', 'x:gchorizontal': 'minus', 'x:gcvertical': 'pfCursor', 'x:gcparallel': 'mline', 'x:gcperpendicular': 'ortho', 'x:gcequal': 'gcMaths', 'x:gctangent': 'arc', 'x:autoconstrain': 'pfGuides',
   'x:dclinear': 'dimLinear', 'x:dcaligned': 'dimAligned', 'x:dcradius': 'dimRadius', 'x:dcdiameter': 'dimDiameter', 'x:dcangular': 'dimAngular',
-  'pt-sketch': 'sketch', 'pt-finish-sketch': 'check', 'pt-edit-sketch': 'sketch', 'pt-edit': 'sliders', 'pt-rebuild': 'refresh', 'pt-design-table': 'ftTable', 'pt-materials': 'ftMaterial', 'pt-mass': 'ftMass',
+  'pt-sketch': 'sketch', 'pt-finish-sketch': 'check', 'pt-edit-sketch': 'sketch', 'pt-plane': 'ftPlane', 'pt-edit': 'sliders', 'pt-rebuild': 'refresh', 'pt-design-table': 'ftTable', 'pt-materials': 'ftMaterial', 'pt-mass': 'ftMass',
   'x:solidunion': 'csBool', 'x:solidsubtract': 'ftExtrudeCut', 'x:solidintersect': 'csBool', 'x:sectionanalysis': 'dwSection', 'x:moveface': 'move', 'x:offsetface': 'offset',
   'sm-flat': 'smFlat', 'sm-flat-export': 'smDxf', 'sm-rule': 'smRule', 'sm-cutlist': 'smCutList', 'sm-tables': 'smTable',
   'u8-asm-insert': 'insert', 'u8-asm-panel': 'assembly', 'u8-mates-panel': 'link', 'u8-asm-solve': 'refresh', 'u8-asm-drag': 'hand', 'u8-explode-panel': 'explode', 'u8-check-panel': 'inspect', 'u8-bom-panel': 'dwBom',

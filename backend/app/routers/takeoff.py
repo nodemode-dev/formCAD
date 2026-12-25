@@ -1,14 +1,12 @@
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from app.core.outputs import OutputRefused, checked
 from app.review import takeoff as T
-from app.review import takeoffbook as TB
 from app.review import takeoffgroups as G
 from app.review import takeoffmodel as TM
-from app.routers.review import _guard, edit, read
+from app.routers.review import edit, export_takeoff, read
 
 router = APIRouter(tags=["takeoff"])
 
@@ -80,9 +78,4 @@ def units(doc_id: str, body: UnitsBody) -> dict:
 
 @router.post("/docs/{doc_id}/review/takeoff/book/export")
 def export(doc_id: str, body: PathBody) -> dict:
-    try:
-        target = checked(body.path, (".xlsx", ".csv", ".pdf"), ".xlsx")
-    except OutputRefused as err:
-        raise HTTPException(400, str(err))
-    _guard(target)
-    return read(doc_id, lambda R, d: TB.export(R, target))
+    return export_takeoff(doc_id, body)

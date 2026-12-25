@@ -307,7 +307,7 @@ class Writer:
         d = self.d
         for rec in d.tables["blocks"].values():
             n = rec["name"]
-            if "|" in n and self.attached(n):
+            if "|" in n and self.attached(n) or isinstance(rec.get("edit"), dict):
                 continue
             xr = rec.get("xref")
             if isinstance(xr, dict) and "|" not in n:
@@ -480,7 +480,7 @@ class Writer:
         d = self.d
         order = ["model"] + [s for s in d.spaces if s.startswith("layout:")] + [s for s in d.spaces if s.startswith("block:")]
         for space in order:
-            if space.startswith("block:") and self.attached(space[6:]):
+            if space.startswith("block:") and (self.attached(space[6:]) or isinstance((d.tables["blocks"].get(space[6:]) or {}).get("edit"), dict)):
                 continue
             handles = d.spaces.get(space, [])
             lay = self.space_layout(space)

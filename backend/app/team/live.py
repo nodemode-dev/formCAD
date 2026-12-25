@@ -612,8 +612,10 @@ def names_in(text: str, blobs) -> list:
         for m in coedit.BLOB.finditer(json.dumps(r, separators=(",", ":"))):
             out.append(blobs.SIM_DIR + m.group(1) + ".npz")
     from app.building import forms
+    from app.review import kept
 
     out += [kinds["meshbody"] % b for b in sorted(forms.blobs_of((data.get("header") or {}).get("BUILDING")))]
+    out += sorted(kept.in_use(data.get("header") or {}))
     return list(dict.fromkeys(out))
 
 

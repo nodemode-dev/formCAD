@@ -5,6 +5,7 @@ import os
 import threading
 import time
 
+from app.building import identity
 from app.core import dropped
 from app.doc import container, events, templates
 from app.doc.autosave import AutoSaver
@@ -124,6 +125,7 @@ class Service:
             with self.lock:
                 self.counter += 1
                 tdrawing, tkind, _path = loaded
+                identity.renew(tdrawing)
                 doc = Document(tdrawing, name.strip() or "Drawing%d" % self.counter, "", tkind, tdrawing.metric)
                 return self._register(doc)
         if spec is None:
