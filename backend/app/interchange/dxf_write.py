@@ -46,6 +46,11 @@ def _p2(p):
     return (float(p[0]), float(p[1]))
 
 
+def _down(n) -> bool:
+    """FormCAD draws such an object at its stored coordinates, so it is written with the normal pointing up."""
+    return bool(n) and abs(n[0]) <= 1e-12 and abs(n[1]) <= 1e-12 and n[2] < 0
+
+
 class Writer:
     def __init__(self, drawing, version: str = "", report: Report | None = None, precision: int = 16):
         self.d = drawing
@@ -488,7 +493,10 @@ class Writer:
         if abs(float(e.thickness)) > 0:
             a["thickness"] = float(e.thickness)
         n = e.normal
-        if n and (abs(n[0]) > 1e-12 or abs(n[1]) > 1e-12 or abs(n[2] - 1.0) > 1e-12):
+        if _down(n):
+            if e.kind in ("line", "point") and "thickness" in a:
+                a["thickness"] = -a["thickness"]
+        elif n and (abs(n[0]) > 1e-12 or abs(n[1]) > 1e-12 or abs(n[2] - 1.0) > 1e-12):
             a["extrusion"] = _p3(n)
         return a
 
@@ -548,6 +556,8 @@ class Writer:
         if kind in C.FULL_KINDS:
             payload = {"kind": kind, "ent": e.to_dict()}
             payload["ent"]["extra"] = dxfobjs.strip(payload["ent"].get("extra"))
+            if _down(e.normal):
+                payload["ent"]["normal"] = [0.0, 0.0, 1.0]
             sig = C.sig_of(C.sig_values(e))
         else:
             extras = {k: copy.deepcopy(dxfobjs.strip(getattr(e, k)) if k == "extra" else getattr(e, k)) for k in C.BASE_EXTRAS if (dxfobjs.strip(getattr(e, k, None)) if k == "extra" else getattr(e, k, None)) not in (None, [], {}, "ByLayer")}
@@ -816,6 +826,8 @@ class Writer:
                         attrs["linetype"] = att["linetype"]
                 else:
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": _p3(e.position), "height": 2.5, "layer": e.layer or "0"}
+                if ent.dxf.hasattr("extrusion"):
+                    attrs["extrusion"] = ent.dxf.extrusion
                 att_ent = ent.add_attrib(tag, attrs["text"], insert=attrs["insert"], dxfattribs={k: v for k, v in attrs.items() if k not in ("tag", "text", "insert")})
                 if att.get("off"):
                     att_ent.dxf.invisible = 1

@@ -1,7 +1,7 @@
 import math
 
 from app.doc import geom
-from app.doc.entities import Arc, Circle, Ellipse, Insert, Line, LwPolyline, MText, Point, Polyline3d, Solid, Spline, Text
+from app.doc.entities import Arc, AttDef, Circle, Ellipse, Hatch, Insert, Line, LwPolyline, MText, Point, Polyline3d, Solid, Spline, Text
 from app.text.model import affine, compose
 
 ARC_STEP = math.pi / 18.0
@@ -133,17 +133,92 @@ def apply_loose(e, m):
         e.fit_points = [_pt(m, p) for p in e.fit_points]
         return e
     if isinstance(e, (Text, MText)):
-        e.position = _pt(m, e.position)
-        e.height *= math.hypot(m[2], m[3])
-        e.rotation += math.atan2(m[1], m[0])
-        return e
-    if isinstance(e, Insert):
-        e.position = _pt(m, e.position)
-        e.rotation += math.atan2(m[1], m[0])
-        sx, sy = math.hypot(m[0], m[1]), math.hypot(m[2], m[3])
-        e.scale = [e.scale[0] * sx, e.scale[1] * sy, e.scale[2] if len(e.scale) > 2 else sx]
-        return e
+        return _text_through(e, m)
     return None
+
+
+def _frame(m, rot):
+    u, v = _vec(m, [math.cos(rot), math.sin(rot)]), _vec(m, [-math.sin(rot), math.cos(rot)])
+    return u, v, math.hypot(u[0], u[1]), u[0] * v[1] - u[1] * v[0]
+
+
+def _upright(a):
+    c = math.cos(a)
+    return c > 1e-9 or (c > -1e-9 and math.sin(a) > 0)
+
+
+def _text_through(e, m):
+    """Text cannot be drawn mirrored on its own, so through a mirrored block it stays readable and covers the place of its mirror
+    image. Going back through the inverse gives the first text again."""
+    flat = isinstance(e, MText)
+    anchor = None if flat else e.align_point
+    fitted = anchor is not None and e.halign in (3, 5)
+    rot = geom.angle_of(e.position, anchor) if fitted else e.rotation
+    u, _v, ku, det = _frame(m, rot)
+    if ku < geom.EPS or abs(det) < geom.EPS ** 2:
+        return None
+    turned = math.atan2(u[1], u[0])
+    tall = abs(det) / ku
+    e.position = _pt(m, e.position)
+    e.height *= tall
+    if flat:
+        e.width *= ku
+    else:
+        e.width_factor *= ku / tall
+        if anchor is not None:
+            e.align_point = _pt(m, anchor)
+    if det > 0:
+        e.rotation = turned
+        return e
+    same = _upright(rot) == _upright(turned)
+    e.rotation = turned if same else turned + math.pi
+    if flat:
+        row, col = divmod(e.attachment - 1, 3)
+        e.attachment = (2 - row) * 3 + col + 1 if same else row * 3 + (2 - col) + 1
+    elif same:
+        k = 0.0 if e.halign == 4 or (e.valign == 2 and not fitted) else e.height * (1.0 if e.valign == 3 and not fitted else -1.0)
+        d = [-math.sin(turned) * k, math.cos(turned) * k, 0.0]
+        for name in ("position", "align_point"):
+            p = getattr(e, name)
+            if p is not None:
+                setattr(e, name, [p[0] + d[0], p[1] + d[1], p[2]])
+    elif fitted:
+        e.position, e.align_point = e.align_point, e.position
+    elif e.halign == 0:
+        e.halign = 2
+        if not e.valign or e.align_point is None:
+            e.align_point = list(e.position)
+    elif e.halign == 2:
+        e.halign = 0
+        if not e.valign and e.align_point is not None:
+            e.position, e.align_point = e.align_point, None
+    return e
+
+
+def _insert_through(e, m, similar):
+    u, v, kx, det = _frame(m, e.rotation)
+    ky = math.copysign(math.hypot(v[0], v[1]), det)
+    e.position = _pt(m, e.position)
+    e.rotation = math.atan2(u[1], u[0])
+    sy = e.scale[1] if len(e.scale) > 1 else e.scale[0]
+    sz = e.scale[2] if len(e.scale) > 2 else e.scale[0]
+    e.scale = [e.scale[0] * kx, sy * ky, sz * kx if similar else sz]
+    if e.array:
+        k = {"col_spacing": kx, "column_spacing": kx, "row_spacing": ky}
+        e.array = {n: float(a or 0.0) * k[n] if n in k else a for n, a in e.array.items()}
+    box = e.extra.get("box")
+    if box:
+        pts = [_pt(m, p)[:2] for p in ([box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]])]
+        e.extra = {**e.extra, "box": list(geom.bounds_of_points(pts))}
+    return e
+
+
+def _mirror_pattern(e):
+    from app.doc import patterns
+
+    fams = [{**f, "angle": -float(f.get("angle", 0.0)), "origin": [f["origin"][0], -f["origin"][1]], "offset": [f["offset"][0], -f["offset"][1]]}
+            for f in patterns.families_of(e)]
+    e.pattern_lines = [] if fams == patterns.lookup(e.pattern)[1] else fams
 
 
 def _carry(src, out):
@@ -159,10 +234,16 @@ def clone_through(e, m):
 
     c = type(e).from_dict(e.to_dict())
     similar, mirror, sx, sy, theta = classify(m)
+    if isinstance(c, Insert):
+        return _insert_through(c, m, similar)
     if not similar:
         return apply_loose(c, m)
+    if mirror and isinstance(c, (Text, MText, AttDef)):
+        return _text_through(c, m)
     origin = [0.0, 0.0]
     try:
+        if mirror and isinstance(c, Hatch) and not c.solid and not c.gradient:
+            _mirror_pattern(c)
         if abs(sx - 1.0) > 1e-12:
             grips.transform(c, grips.Xf("scale", origin, k=sx))
         if mirror:
