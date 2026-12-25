@@ -329,7 +329,7 @@ def drawings(doc) -> list:
                 seen[rec["id"]] = old
                 out.append({**old[1], "label": rec["label"]})
                 continue
-            fr, rows, ents = rows_of(doc, rec)
+            fr, rows, ents = rows_of(doc, rec) if key[-1] else (frame_units(doc, rec["id"]), [], {})
         except (PartError, SolidError, KeyError, ValueError):
             continue
 
