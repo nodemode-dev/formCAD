@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import notices_crates  # noqa: E402
 import notices_python  # noqa: E402
 import notices_records  # noqa: E402
+import notices_system  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(REPO, "THIRD-PARTY-NOTICES.txt")
@@ -192,11 +193,13 @@ def previous(path: str = OUT) -> List[Section]:
 
 def generate(offline: bool, wheels: Optional[str]) -> List[Section]:
     kept = previous()
-    return [runtime_section(), *python_sections(wheels, kept), *npm_sections(), *crate_sections(offline), *record_sections()]
+    system = [Section("runtime", *row) for row in notices_system.rows()]
+    return [runtime_section(), *system, *python_sections(wheels, kept), *npm_sections(), *crate_sections(offline), *record_sections()]
 
 
 def expected() -> Dict[str, Set[Tuple[str, str]]]:
     return {
+        "runtime": notices_system.keys(),
         "python": {(name, info["version"]) for name, info in notices_python.locked(REPO).items()},
         "npm": {(name, meta["version"]) for name, meta in npm_production()},
         "crate": set(notices_crates.locked_crates(TAURI)),
@@ -212,10 +215,10 @@ def check(path: str = OUT) -> List[str]:
     listed = {(s.kind, s.name, s.version) for s in sections}
     problems: List[str] = []
     for kind, keys in expected().items():
-        have = {(name, version) for k, name, version in listed if k == kind}
+        have = {(name, version) for k, name, version in listed if k == kind and (k, name) != ("runtime", "python")}
         problems += [f"{kind} {n} {v} ships but has no notice" for n, v in sorted(keys - have)]
         problems += [f"{kind} {n} {v} has a notice but no longer ships" for n, v in sorted(have - keys)]
-    if not any(s.kind == "runtime" and s.files for s in sections):
+    if not any((s.kind, s.name) == ("runtime", "python") and s.files for s in sections):
         problems.append("the Python runtime has no licence text")
     for s in sections:
         if not s.files and not s.note:

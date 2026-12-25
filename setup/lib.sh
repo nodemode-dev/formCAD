@@ -90,7 +90,7 @@ fc_rust_fresh() {
 # Python modules that pull in GNU Readline, GNU dbm or Berkeley DB. The freeze .bat files name the same ones.
 FC_LEFT_OUT=(--exclude-module readline --exclude-module _gdbm --exclude-module _dbm --exclude-module dbm.gnu --exclude-module dbm.ndbm)
 fc_check_frozen() {
-  python -I "$(fc_native_path "$FORMCAD_ROOT/setup/check_frozen.py")" "$1" || fc_die "the freeze stopped at its licence check"
+  python -I "$(fc_native_path "$FORMCAD_ROOT/setup/check_frozen.py")" "$@" || fc_die "the freeze stopped at its licence check"
 }
 fc_flatten_frozen() {
   local dir="$1" fw="$1/_internal/Python.framework" lib="$1/_internal/Python" link f links=0

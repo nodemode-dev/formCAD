@@ -49,9 +49,19 @@ def forbidden(folder):
     return sorted(found)
 
 
+def warn_without_notice(folder):
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import notices_system
+    missing = notices_system.without_notice(folder)
+    if missing:
+        print("[formCAD] warning: THIRD-PARTY-NOTICES.txt names no licence for these libraries in the engine; add them to setup/notices_system.py:\n"
+              + "\n".join(f"  {path}" for path in missing), file=sys.stderr)
+
+
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("usage: check_frozen.py <frozen folder>")
+    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["--engine"]):
+        sys.exit("usage: check_frozen.py <frozen folder> [--engine]")
     folder = sys.argv[1]
     if not os.path.isdir(folder):
         sys.exit(f"[formCAD] error: the frozen folder is missing: {folder}")
@@ -60,6 +70,8 @@ def main():
         rows = "\n".join(f"  {path} ({work})" for path, work in found)
         sys.exit(f"[formCAD] error: the frozen folder {folder} holds GPL libraries that FormCAD must not ship:\n{rows}\n"
                  "Leave out the Python module that needs them with --exclude-module in the freeze script, then freeze again.")
+    if sys.argv[2:]:
+        warn_without_notice(folder)
     print(f"[formCAD] no GPL library that must stay out was found in {folder}")
 
 
