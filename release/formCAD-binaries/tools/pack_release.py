@@ -87,7 +87,7 @@ def build_source_asset(args, record, out):
     tree.mkdir(parents=True)
     for item in record["source"]["upstream"]:
         url = item["url"]
-        if not url.endswith((".tar.gz", ".tar.xz")) or item.get("role") == "binary":
+        if not url.endswith(fcbin.SOURCE_FILES) or item.get("role") == "binary":
             continue
         target = tree / url.rsplit("/", 1)[-1] if "/archive/" not in url else tree / f"{item['name'].split()[0]}-{item['version']}.tar.gz"
         with urllib.request.urlopen(url, timeout=600) as response, open(target, "wb") as handle:

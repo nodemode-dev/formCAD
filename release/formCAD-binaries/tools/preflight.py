@@ -43,7 +43,7 @@ def check_record(kind_name, path, problems):
             if doc not in names:
                 problems.append(f"{path.name}/{triple}: notice {doc} is not in the file list")
     for item in record.get("source", {}).get("upstream", []):
-        if record.get("targets") and (item.get("url", "").endswith((".tar.gz", ".tar.xz")) or item.get("role") == "binary") and not item.get("sha256"):
+        if record.get("targets") and (item.get("url", "").endswith(fcbin.SOURCE_FILES) or item.get("role") == "binary") and not item.get("sha256"):
             problems.append(f"{path.name}: upstream {item['name']} has no pinned sha256")
     if "keep" in kind:
         for triple, target in record.get("targets", {}).items():

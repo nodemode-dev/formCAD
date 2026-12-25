@@ -146,6 +146,8 @@ TRIPLES = (
     "x86_64-pc-windows-msvc",
 )
 
+SOURCE_FILES = (".tar.gz", ".tar.xz", ".src.rpm", ".zip")
+
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "315532800"))
 
 

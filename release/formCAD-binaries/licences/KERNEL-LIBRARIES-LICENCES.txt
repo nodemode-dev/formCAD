@@ -187,7 +187,7 @@ OpenSSL 3, cadquery-ocp-novtk and LERC: Apache License 2.0
    END OF TERMS AND CONDITIONS
 
 ==============================================================================
-FreeImage: FreeImage Public License 1.0. FreeImage is also offered under the GNU General Public License 2.0 or 3.0
+FreeImage 3.17.0 and 3.18.0: FreeImage Public License 1.0, the licence this archive uses it under
 ------------------------------------------------------------------------------
 
 FreeImage Public License - Version 1.0

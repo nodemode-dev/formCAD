@@ -28,12 +28,23 @@ program and may be replaced by your own build of the same libraries.
 
 Written offer of source code
 
-The complete corresponding source of the LGPL libraries, the pinned package list
-(requirements.lock) and the source of the worker are on the release page that hosts this
-archive:
+The source named below, the pinned package list (requirements.lock) and the source of the
+worker are on the release page that hosts this archive:
 
   https://github.com/nodemode-dev/formai-binaries/releases/tag/mesher-{release}
   asset: mesher-source-{release}.tar.gz
+
+  Netgen 6.2.2608
+  OpenCascade Technology 7.8.1
+  GCC 8.5.0 with libquadmath and libgfortran, AlmaLinux package 8.5.0-28.el8_10.alma.1 with
+  its patches (Linux)
+
+What the files do not say, so that this archive cannot promise an exact match:
+  The files of Netgen and OpenCascade do not say if their builder changed the source. The
+  unchanged upstream releases are packed.
+  On Linux, libgcc_s.so.1 and libstdc++.so.6 of the build system do not say which GCC build
+  they come from. The source of every GCC release is at https://ftp.gnu.org/gnu/gcc/.
+If you need the source of one of these files, write to the address below; the offer covers them.
 
 If that page is not reachable, write to https://github.com/nodemode-dev/formai-binaries/issues
 and the source will be sent for no more than the cost of distribution. The offer is valid for

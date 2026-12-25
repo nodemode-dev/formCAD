@@ -20,6 +20,15 @@ Parts and their licences
   Python runtime and the other Python packages named in requirements.lock keep their own
   licences; the full list with licences is in the CycloneDX file of this release.
 
+FreeImage
+
+This program uses the FreeImage library (https://freeimage.sourceforge.io/), under the
+FreeImage Public License, version 1.0, which is in KERNEL-LIBRARIES-LICENCES.txt. The source
+code of FreeImage is available under the terms of that licence: it is in the source asset
+occt-source-{release}.tar.gz on the release page named below, with the changes of the Linux
+package as patches, and stays there for at least three years after the last distribution of
+this binary. FreeImage comes without warranty, and nothing here limits your rights in its source.
+
 Shared libraries
 
 Every work whose compiled files can be in an archive of this release, on any platform. The
@@ -32,12 +41,29 @@ program and may be replaced by your own build of the same libraries.
 
 Written offer of source code
 
-The complete corresponding source of the LGPL libraries, the pinned package list
-(requirements.lock) and the source of the worker are on the release page that hosts this
-archive:
+The source named below, the pinned package list (requirements.lock) and the source of the
+worker are on the release page that hosts this archive:
 
   https://github.com/nodemode-dev/formai-binaries/releases/tag/occt-{release}
   asset: occt-source-{release}.tar.gz
+
+  OpenCascade Technology 8.0.1
+  LibRaw 0.19.5, AlmaLinux package 0.19.5-6.el8_10 with its patches (Linux)
+  LibRaw 0.22.2 (macOS, Windows)
+  FreeImage 3.17.0, EPEL package 3.17.0-5.el8 with its patches (Linux)
+  FreeImage 3.18.0 (macOS)
+  GCC 8.5.0 with libquadmath, libgfortran and libgomp, AlmaLinux packages
+  8.5.0-28.el8_10.alma.1 and 8.5.0-29.el8_10.alma.1 with their patches (Linux)
+
+What the files do not say, so that this archive cannot promise an exact match:
+  FreeImage for Windows states no version. The source packed for it is 3.18.0.
+  The files of OpenCascade, and of LibRaw and FreeImage for macOS and Windows, do not say if
+  their builder changed the source. The unchanged upstream releases are packed.
+  On Linux, libquadmath-96973f99-934c22de.so.0.0.0 and libgfortran-040039e1-0352e75f.so.5.0.0
+  of the scipy wheel, and libgcc_s.so.1 and libstdc++.so.6 of the build system, do not say
+  which GCC build they come from. The source of every GCC release is at
+  https://ftp.gnu.org/gnu/gcc/.
+If you need the source of one of these files, write to the address below; the offer covers them.
 
 If that page is not reachable, write to https://github.com/nodemode-dev/formai-binaries/issues
 and the source will be sent for no more than the cost of distribution. The offer is valid for

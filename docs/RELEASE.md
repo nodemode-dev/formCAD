@@ -153,7 +153,7 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 
 ## Open decisions
 
-- Whether the libraries flagged in `licence_gates.needs_review` (libfreeimage, libraw, libjasper in the OpenCascade wheel; libquadmath and GCC runtime pieces; Netgen's GUI and MPI libraries) stay in the archives. FreeImage is offered under GPL or its own licence; settle it before publishing.
+- Whether the libraries flagged in `licence_gates.needs_review` (libfreeimage, libraw, libjasper in the OpenCascade wheel; libquadmath and GCC runtime pieces; Netgen's GUI and MPI libraries) stay in the archives. FreeImage is used under the FreeImage Public License 1.0; its notice and source are in the release.
 - Counsel review of the written offer and of relinking for a frozen onedir (FAM4).
 - Whether the wheel's OpenCascade is unmodified upstream 8.0.1 (the source URL pins tag `V8_0_1`; the tag name and the pins are unchecked until the first fetch).
 - Signing custody for formai-binaries (its own secrets, or a reusable workflow in formcompiler).

@@ -58,3 +58,23 @@ def test_a_worker_archive_names_the_licence_and_source_of_every_library(tmp_path
         listed = (stage / "SHARED-LIBRARIES.txt").read_text(encoding="utf-8").splitlines()
         assert len(libraries) > 100 and not {"  " + path for path in libraries} - set(listed)
         assert (stage / f"{kind.upper()}-LIBRARIES-LICENCES.txt").stat().st_size > 100000
+
+
+def test_the_next_kernel_and_mesher_name_the_source_of_libraw_freeimage_and_libquadmath(tmp_path):
+    wanted = {"kernel": ("LibRaw-0.19.5-6.el8_10.src.rpm", "LibRaw-0.22.2.tar.gz", "freeimage-3.17.0-5.el8.src.rpm", "FreeImage3180.zip", "gcc-8.5.0-28.el8_10.alma.1.src.rpm"), "mesher": ("gcc-8.5.0-28.el8_10.alma.1.src.rpm",)}
+    for kind, names in wanted.items():
+        record, stage = tmp_path / WORKERS[kind][0], tmp_path / kind
+        record.write_bytes((HOME / "records" / WORKERS[kind][0]).read_bytes())
+        before = {i["url"]: i["sha256"] for i in json.loads(record.read_text(encoding="utf-8"))["source"]["upstream"]}
+        (stage / "_internal").mkdir(parents=True)
+        (stage / f"formcad-{kind}").write_text("program", encoding="utf-8")
+        where = ("--kind", kind, "--stage", stage, "--release", WORKERS[kind][1], "--triple", LINUX)
+        assert tool("stage_notices.py", *where).returncode == 0
+        done = tool("update_record.py", *where, "--record", record)
+        assert done.returncode == 0, done.stderr
+        pins = {i["url"]: i["sha256"] for i in json.loads(record.read_text(encoding="utf-8"))["source"]["upstream"]}
+        assert before.items() <= pins.items()
+        assert all(any(url.endswith("/" + name) and len(sha) == 64 for url, sha in pins.items() if sha) for name in names)
+    notice = " ".join((tmp_path / "kernel" / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8").split())
+    assert "uses the FreeImage library" in notice and "under the FreeImage Public License, version 1.0" in notice
+    assert "source code of FreeImage is available under the terms of that licence" in notice

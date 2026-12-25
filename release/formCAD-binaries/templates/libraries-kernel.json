@@ -18,7 +18,7 @@
     {
       "name": "FreeImage",
       "version": "3.17.0 (Linux) or 3.18.0 (macOS; the Windows file does not say)",
-      "licence": "GPL-2.0-only OR GPL-3.0-only OR LicenseRef-FreeImage-Public-License-1.0",
+      "licence": "LicenseRef-FreeImage-Public-License-1.0",
       "source": "https://sourceforge.net/projects/freeimage/",
       "files": ["libfreeimage*", "FreeImage-*.dll"]
     },
@@ -241,7 +241,7 @@
     },
     {
       "name": "libquadmath of GCC (inside the wheels)",
-      "version": "of the build that made each wheel",
+      "version": "8.5.0 (AlmaLinux package 8.5.0-28.el8_10.alma.1); one file of the scipy wheel does not say",
       "licence": "LGPL-2.1-or-later",
       "source": "https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libquadmath",
       "files": ["libquadmath*"]

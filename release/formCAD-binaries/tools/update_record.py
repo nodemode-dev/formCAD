@@ -8,6 +8,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fcbin
 
+GCC_28 = {
+    "name": "GCC with libquadmath, libgfortran and libgomp (Linux, AlmaLinux source package)",
+    "version": "8.5.0-28.el8_10.alma.1",
+    "licence": "GPL-3.0-or-later WITH GCC-exception-3.1, LGPL-2.1-or-later for libquadmath",
+    "url": "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/gcc-8.5.0-28.el8_10.alma.1.src.rpm",
+    "sha256": "c94dbbd2cd6d5d01a5a6822ea18f8ce34942c25a80e17b4682d547d5e652dbd0",
+}
+FREEIMAGE = "LicenseRef-FreeImage-Public-License-1.0"
+
 UPSTREAM = {
     "kernel": [
         {
@@ -23,6 +32,42 @@ UPSTREAM = {
             "licence": "Apache-2.0",
             "url": "https://pypi.org/project/cadquery-ocp-novtk/8.0.1.1.0/",
             "sha256": None,
+        },
+        {
+            "name": "LibRaw (Linux, AlmaLinux source package)",
+            "version": "0.19.5-6.el8_10",
+            "licence": "LGPL-2.1-only OR CDDL-1.0",
+            "url": "https://vault.almalinux.org/8.10/AppStream/Source/Packages/LibRaw-0.19.5-6.el8_10.src.rpm",
+            "sha256": "31b9a716f8d401ba9e36a992444d7ad20b5ac72f67e8d125ee03c9e5462826ac",
+        },
+        {
+            "name": "LibRaw (macOS, Windows)",
+            "version": "0.22.2",
+            "licence": "LGPL-2.1-only OR CDDL-1.0",
+            "url": "https://www.libraw.org/data/LibRaw-0.22.2.tar.gz",
+            "sha256": "de86b035655accff8d4010f1a221fdf50d353cb7b1422ba26f14a0db92612cfa",
+        },
+        {
+            "name": "FreeImage (Linux, EPEL source package)",
+            "version": "3.17.0-5.el8",
+            "licence": FREEIMAGE,
+            "url": "https://kojipkgs.fedoraproject.org/packages/freeimage/3.17.0/5.el8/src/freeimage-3.17.0-5.el8.src.rpm",
+            "sha256": "35f85bfb74bde3c1faaf93a8b585c625c0e29b5e95df68a800a1984c8cebe3ac",
+        },
+        {
+            "name": "FreeImage (macOS; the Windows file does not say its version)",
+            "version": "3.18.0",
+            "licence": FREEIMAGE,
+            "url": "https://downloads.sourceforge.net/project/freeimage/Source%20Distribution/3.18.0/FreeImage3180.zip",
+            "sha256": "f41379682f9ada94ea7b34fe86bf9ee00935a3147be41b6569c9605a53e438fd",
+        },
+        GCC_28,
+        {
+            "name": "GCC with libgomp of the OpenCascade wheel (Linux, AlmaLinux source package)",
+            "version": "8.5.0-29.el8_10.alma.1",
+            "licence": "GPL-3.0-or-later WITH GCC-exception-3.1",
+            "url": "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/gcc-8.5.0-29.el8_10.alma.1.src.rpm",
+            "sha256": "66aa234be56b435ee99420540cff9ee41d89a555e541f6b3e523962e361450fc",
         },
     ],
     "mesher": [
@@ -40,6 +85,7 @@ UPSTREAM = {
             "url": "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_8_1.tar.gz",
             "sha256": None,
         },
+        GCC_28,
     ],
     "bim": [
         {
@@ -133,6 +179,7 @@ UPSTREAM = {
             "url": "https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.gz",
             "sha256": None,
         },
+        GCC_28,
     ],
     "dwg": [
         {
@@ -151,7 +198,7 @@ GATES = {
     "kernel": {
         "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "libgpl*", *READLINE],
         "needs_review": ["libfreeimage*", "libraw*", "libjasper*", "libquadmath*", "libgfortran*", "libgomp*"],
-        "note": "review entries are bundled by the OpenCascade wheel or by numpy, scipy and scikit-learn wheels; each needs its licence text and source location in THIRD-PARTY-NOTICES.txt before a release is published",
+        "note": "review entries are bundled by the OpenCascade wheel or by numpy, scipy and scikit-learn wheels; each needs its licence text and source location in THIRD-PARTY-NOTICES.txt before a release is published; FreeImage is used under the FreeImage Public License 1.0, the owner's choice of 2026-12-24",
     },
     "mesher": {
         "forbidden_names": ["libx264*", "libgpl*", *READLINE],
@@ -250,6 +297,9 @@ def main():
     if record.get("release") != args.release:
         record.pop("targets", None)
         record.pop("web", None)
+        if record.get("release") and args.kind in UPSTREAM:
+            pins = {i["url"]: i.get("sha256") for i in record["source"]["upstream"]}
+            record["source"]["upstream"] = [{**i, "sha256": i["sha256"] or pins.get(i["url"])} for i in UPSTREAM[args.kind]]
     record.update(
         {
             "schema": 2,
