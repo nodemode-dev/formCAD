@@ -211,25 +211,66 @@ def inks(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110.0,
     s = registration.scale_of(m)
     fine = min(300.0, max(40.0, dpi * s))
     b = 1.0 - gray(render(path_b, page_b, fine))
-    k = dpi / fine
-    warp = registration._warp(b, (m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * dpi / 25.4, m[5] * dpi / 25.4), a.shape)
-    return a < 0.7, warp > 0.3
+    return a < 0.7, registration.laid(b, m, cell(path_a, page_a, a.shape), cell(path_b, page_b, b.shape), a.shape) > 0.3
 
 
-def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110.0, m=None) -> tuple:
+_sizes: dict = {}
+
+
+def cell(path: str, page: int, shape: tuple) -> tuple:
+    """What one pixel of a drawn sheet is wide and high in millimetres. A picture has whole pixels, so a sheet is stretched a little to fill them."""
+    key = (path, _mtime(path), page)
+    size = _sizes.get(key)
+    if size is None:
+        if kind_of(path) == "pdf":
+            w, h, _n = apart("app.review.pdfread:size", path, page)
+            size = (w * PT_MM, h * PT_MM)
+        else:
+            sheet = sheet_of(path)
+            size = (sheet.width, sheet.height)
+        if len(_sizes) > 4000:
+            _sizes.clear()
+        _sizes[key] = size
+    return size[0] / shape[1], size[1] / shape[0]
+
+
+COMPARE_DPI = 200.0
+COMPARE_PIXELS = 36_000_000
+LEAST_INK = 0.075
+
+
+def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 0.0, m=None) -> tuple:
+    """Where two sheets differ. Fine enough that one other digit in small text is found, coarser only on sheets larger than A1."""
     from scipy import ndimage
 
+    if not dpi:
+        w, h = cell(path_a, page_a, (1, 1))
+        dpi = max(110.0, min(COMPARE_DPI, 25.4 * math.sqrt(COMPARE_PIXELS / max(w * h, 1.0))))
     ink_a, ink_b = inks(path_a, page_a, path_b, page_b, dpi, m)
     slack = np.ones((3, 3), bool)
-    turns = 1 if m is None else 2
-    out = np.full(ink_a.shape + (3,), 255, np.uint8)
-    only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack, iterations=turns)
-    only_b = ink_b & ~ndimage.binary_dilation(ink_a, slack, iterations=turns)
-    both = (ink_a | ink_b) & ~only_a & ~only_b
-    out[both] = (110, 110, 110)
+    only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack)
+    only_b = ink_b & ~ndimage.binary_dilation(ink_a, slack)
+    regions = _regions(only_a, only_b, dpi, max(4, math.ceil(LEAST_INK * (dpi / 25.4) ** 2)))
+    n = 2 if dpi > 150.0 else 1
+    ink, only_a, only_b = (_pooled(v, n) for v in (ink_a | ink_b, only_a, only_b))
+    out = np.full(ink.shape + (3,), 255, np.uint8)
+    out[ink] = (110, 110, 110)
     out[only_a] = (220, 40, 40)
     out[only_b] = (20, 120, 230)
-    return out, _regions(only_a, only_b, dpi)
+    return out, regions
+
+
+def _pooled(mask: np.ndarray, n: int) -> np.ndarray:
+    """A smaller picture in which every spot of the large one still shows."""
+    if n == 1:
+        return mask
+    h, w = mask.shape
+    out = np.zeros((-(-h // n), -(-w // n)), bool)
+    for i in range(n):
+        for j in range(n):
+            part = mask[i::n, j::n]
+            out[: part.shape[0], : part.shape[1]] |= part
+    return out
 
 
 def _runs(m: np.ndarray, top: int, left: int, mm: float, ink: int) -> list:
@@ -266,21 +307,27 @@ def _runs(m: np.ndarray, top: int, left: int, mm: float, ink: int) -> list:
     return out
 
 
-def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float) -> list:
+def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float, least: int = 6) -> list:
     from scipy import ndimage
 
     mm = 25.4 / dpi
+    k = 4 if dpi > 150.0 else 1
     out = []
     for mask, what in ((only_a, "removed"), (only_b, "added")):
-        grown = ndimage.binary_dilation(mask, iterations=max(2, int(3.0 / mm)))
+        grown = ndimage.binary_dilation(_pooled(mask, k), iterations=max(2, int(3.0 / mm / k)))
         lab, n = ndimage.label(grown)
-        for sl in ndimage.find_objects(lab)[:400]:
+        for i, sl in enumerate(ndimage.find_objects(lab)[:4000], 1):
             if sl is None:
                 continue
-            px = int(mask[sl].sum())
-            if px < 6:
+            own = lab[sl] == i
+            if k > 1:
+                sl = tuple(slice(s.start * k, min(s.stop * k, size)) for s, size in zip(sl, mask.shape))
+                own = np.repeat(np.repeat(own, k, axis=0), k, axis=1)[: sl[0].stop - sl[0].start, : sl[1].stop - sl[1].start]
+            own = mask[sl] & own
+            px = int(own.sum())
+            if px < least:
                 continue
-            for y0, x0, y1, x1, n_ink in _runs(mask[sl] & (lab[sl] > 0), sl[0].start, sl[1].start, mm, px):
+            for y0, x0, y1, x1, n_ink in _runs(own, sl[0].start, sl[1].start, mm, px):
                 out.append({"what": what, "box": [x0 * mm, y0 * mm, x1 * mm, y1 * mm], "ink": n_ink})
     out.sort(key=lambda r: -r["ink"])
     return out[:200]
@@ -317,11 +364,12 @@ def with_words(regions: list, was: list, now: list, m: tuple) -> list:
         if i is None:
             continue
         new = fresh.pop(i)
-        hit = next((r for r in out if min(r["box"][2], new[1][2]) > max(r["box"][0], new[1][0]) and min(r["box"][3], new[1][3]) > max(r["box"][1], new[1][1])), None)
-        if hit is None:
+        hits = [r for r in out if min(r["box"][2], new[1][2]) > max(r["box"][0], new[1][0]) and min(r["box"][3], new[1][3]) > max(r["box"][1], new[1][1])]
+        if not hits:
             out.append({"what": "added", "box": [round(v, 2) for v in new[1]], "ink": 0, "text": new[0], "was": said})
-        elif "text" not in hit:
-            hit.update(text=new[0], was=said)
+        for r in hits:
+            r.setdefault("text", new[0])
+            r.setdefault("was", said)
     return sorted(out, key=lambda r: ("was" not in r, -r["ink"]))
 
 

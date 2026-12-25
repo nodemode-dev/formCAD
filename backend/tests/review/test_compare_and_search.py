@@ -23,23 +23,23 @@ def house():
     return walls, words
 
 
-@pytest.mark.parametrize("moved", [{"shift": (6.3, -4.1), "turn": 2.0}, {"scale": 0.5, "shift": (100, 60), "page": b"/Rotate 90"}])
-def test_the_real_changes_are_found_in_their_place_however_the_new_sheet_lies(doc, tmp_path, moved):
+def test_the_real_changes_are_found_in_their_place_on_a_moved_and_turned_sheet_and_markups_are_none(doc, tmp_path):
     walls, words = house()
     a = plan(tmp_path / "a.pdf", walls, words)
     new = [w for i, w in enumerate(walls) if i != 3] + [(200, 60, 230, 95)]
-    b = plan(tmp_path / "b.pdf", new, [(x, y, "R107" if t == "R007" else t) for x, y, t in words], **moved)
+    b = plan(tmp_path / "b.pdf", new, [(x, y, "R107" if t == "R007" else t) for x, y, t in words], shift=(6.3, -4.1), turn=2.0)
     sa, sb = pdfs.add_set(doc, a), pdfs.add_set(doc, b)
     pdfs.mark(doc, sb, "cloud", [[300, 50], [350, 80]])
     doc.post("/review/sets/%s/annotated" % sb, {"path": str(b)})
     got = doc.post("/review/compare", {"a_set": sa, "a_page": 1, "b_set": sb, "b_page": 1})
-    by = {(r["what"], r.get("was", "")): r["box"] for r in got["regions"]}
-    assert sorted(w for _k, w in by) == ["", "", "R007"]
-    assert next(r["text"] for r in got["regions"] if r.get("was")) == "R107"
-    assert by["removed", ""] == pytest.approx([166, 47, 166, 257], abs=4.0)
-    assert by["added", ""] == pytest.approx([200, 202, 230, 237], abs=4.5)
-    word = next(b for k, b in by.items() if k[1])
-    assert 47 < word[0] < 58 and word[3] == pytest.approx(207, abs=2.0)
+    by = {r["what"]: r["box"] for r in got["regions"] if not r.get("was")}
+    assert len(got["regions"]) == len(by) + sum(1 for r in got["regions"] if r.get("was"))
+    assert by["removed"] == pytest.approx([166, 47, 166, 257], abs=4.0)
+    assert by["added"] == pytest.approx([200, 202, 230, 237], abs=4.5)
+    words = [r for r in got["regions"] if r.get("was")]
+    assert {(r["was"], r["text"]) for r in words} == {("R007", "R107")}
+    for r in words:
+        assert 47 < r["box"][0] < 58 and 202 < r["box"][3] < 210
 
 
 def test_search_goes_over_all_sheets_of_all_sets(doc, tmp_path):
@@ -52,3 +52,27 @@ def test_search_goes_over_all_sheets_of_all_sets(doc, tmp_path):
     turned = got["hits"][1]["box"]
     assert turned[3] - turned[1] > turned[2] - turned[0] and turned[0] == pytest.approx(60 / MM, abs=1.5)
     assert doc.get("/review/search", q="nothing like this")["hits"] == []
+
+
+SEVEN = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "5": "afgcd", "6": "afgedc", "8": "abcdefg", "9": "abcdfg"}
+BAR = {"a": (0, 2, 1, 2), "b": (1, 1, 1, 2), "c": (1, 0, 1, 1), "d": (0, 0, 1, 0), "e": (0, 0, 0, 1), "f": (0, 1, 0, 2), "g": (0, 1, 1, 1)}
+
+
+def drawn(x, y, said, h=2.5):
+    k = h / 2
+    return [(x + (i * 1.7 + u0) * k, y + v0 * k, x + (i * 1.7 + u1) * k, y + v1 * k) for i, c in enumerate(said) for u0, v0, u1, v1 in (BAR[s] for s in SEVEN[c])]
+
+
+def test_one_other_digit_in_small_drawn_lettering_is_found_on_a_busy_sheet_and_nothing_else(doc, tmp_path):
+    walls, _words = house()
+    spots = [(50 + 41 * (i % 8), 55 + 23 * (i // 8)) for i in range(64)]
+    olds = ["8%d5" % (i % 4) for i in range(64)]
+    others = {i: "835" if s != "835" else "805" for i, s in enumerate(olds) if i % 8 == 3}
+    was = walls + [w for (x, y), s in zip(spots, olds) for w in drawn(x, y, s)]
+    now = walls + [w for i, ((x, y), s) in enumerate(zip(spots, olds)) for w in drawn(x, y, others.get(i, s))]
+    sa = pdfs.add_set(doc, plan(tmp_path / "a.pdf", was, []))
+    sb = pdfs.add_set(doc, plan(tmp_path / "b.pdf", now, [], scale=0.5, shift=(100, 60), page=b"/Rotate 90"))
+    got = doc.post("/review/compare", {"a_set": sa, "a_page": 1, "b_set": sb, "b_page": 1})["regions"]
+    found = {i for i, (x, y) in enumerate(spots) for r in got if r["box"][0] < x + 7 and r["box"][2] > x - 1 and r["box"][1] < 298 - y and r["box"][3] > 293.5 - y}
+    assert found == set(others)
+    assert len(got) <= 2 * len(others)

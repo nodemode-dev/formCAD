@@ -899,7 +899,7 @@ def compare(doc_id: str, body: CompareBody) -> dict:
         _img, regions = P.compare(a, body.a_page, b, body.b_page, m=tuple(fit["matrix"]))
         regions = P.with_words(regions, ST.lines(a, body.a_page, False), ST.lines(b, body.b_page, False), tuple(fit["matrix"]))
         words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
-        return {"regions": regions[:60], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed"), "fit": fit}
+        return {"regions": regions[:200], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed"), "fit": fit}
 
     return calc(doc_id, run)
 
