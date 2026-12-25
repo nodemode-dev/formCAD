@@ -132,7 +132,39 @@ def probe(force: bool = False):
         return _info
 
 
+_edits: dict = {}
+READS = ("props", "tree", "summary", "geometry", "georef_read", "checks", "native", "placement", "moved", "save", "ids_check")
+OLD_NATIVE = "This BIM worker cannot make an IFC2X3 model editable. Download the newer BIM worker in the BIM models panel."
+
+
 def call(method: str, params: dict | None = None, timeout: float = 300.0):
+    """One request to the BIM worker. Clash checks and compared versions are worked out in the engine from what the worker reads."""
+    params = params or {}
+    if method in ("clash", "diff"):
+        from app.bim import clash, versions
+
+        if probe() is None:
+            raise BimError(_message)
+        try:
+            if method == "diff":
+                return versions.run(_ask, scratch(), str(params.get("old") or ""), str(params.get("new") or ""))
+            return clash.run(_ask, lambda h: (_generation, _edits.get(h, 0)), scratch(), params)
+        except (ValueError, OSError, MemoryError) as err:
+            raise BimError(str(err) or "There is not enough memory for this check.")
+    ident = str(params.get("model") or "")
+    if method == "close" and "app.bim.clash" in sys.modules:
+        sys.modules["app.bim.clash"].forget(ident)
+    if ident and method not in READS:
+        _edits[ident] = _edits.get(ident, 0) + 1
+    try:
+        return _ask(method, params, timeout)
+    except BimError as err:
+        if method == "native" and "not found in schema" in str(err):
+            raise BimError(OLD_NATIVE)
+        raise
+
+
+def _ask(method: str, params: dict | None = None, timeout: float = 300.0):
     global _serving
     ticket = object()
     with busy.lent(lambda: abort(ticket)):

@@ -558,6 +558,30 @@ def georef(doc_id: str, mid: str) -> dict:
     return _read(doc_id, run)
 
 
+@router.get("/docs/{doc_id}/bim/compare")
+def compared(doc_id: str) -> dict:
+    """The last compare of two versions, element by element, with what changed in words."""
+    from app.bim import versions
+
+    def find(h, doc):
+        c = h.get("compare")
+        if not c:
+            raise KeyError("No versions have been compared yet.")
+        _guard(c["path"])
+        rec = store.model(h, c["model"])
+        return c, rec["path"], rec["name"]
+
+    c, old, name = _read(doc_id, find)
+    got = versions.report(bim.scratch(), old, c["path"])
+    if got is None:
+        try:
+            bim.call("diff", {"old": old, "new": c["path"]})
+        except bim.BimError as err:
+            _fail(err)
+        got = versions.report(bim.scratch(), old, c["path"]) or {"rows": [], "twins": 0, "same": 0}
+    return {"model": c["model"], "name": name, "path": c["path"], "when": c["when"], **got}
+
+
 def _ids_path(path: str) -> str:
     full = os.path.abspath(os.path.expanduser(str(path or "").strip()))
     if not full.lower().endswith((".ids", ".xml")) or not os.path.isfile(full):

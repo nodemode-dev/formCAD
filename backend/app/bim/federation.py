@@ -52,7 +52,13 @@ def _apply(handle: str, entry: dict, inverse: bool = False) -> None:
     elif op == "place":
         if inverse:
             raise FederationError("reopen")
-        got = bim.call("add_proxy", {"model": handle, "ifc_class": entry["ifc_class"], "name": entry["name"], "mesh": entry["mesh"], "psets": entry.get("psets") or {}, "storey": entry.get("storey") or None})
+        ask = {"model": handle, "ifc_class": entry["ifc_class"], "name": entry["name"], "mesh": entry["mesh"], "psets": entry.get("psets") or {}, "storey": entry.get("storey") or None}
+        try:
+            got = bim.call("add_proxy", ask)
+        except bim.BimError as err:
+            if "not found in schema" not in str(err):
+                raise
+            got = bim.call("add_proxy", {**ask, "ifc_class": "IfcFurnishingElement" if entry["ifc_class"] in ("IfcFurniture", "IfcSanitaryTerminal") else "IfcBuildingElementProxy"})
         entry.setdefault("made", got.get("guid"))
     elif op == "georef":
         if inverse:

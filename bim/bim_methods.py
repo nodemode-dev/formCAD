@@ -180,7 +180,7 @@ def props(params: dict) -> dict:
         c = ue.get_container(e)
         out.append({**brief(e), "attributes": info, "psets": {k: {p: _plain(v) for p, v in d.items() if p != "id"} for k, d in ue.get_psets(e, psets_only=True).items()},
                     "qtos": {k: {p: _plain(v) for p, v in d.items() if p != "id"} for k, d in ue.get_psets(e, qtos_only=True).items()},
-                    "type": brief(t) if t else None, "container": brief(c) if c else None})
+                    "type": brief(t) if t else None, "material": bim_native.material_words(e), "container": brief(c) if c else None})
     return {"model": params.get("model"), "elements": out}
 
 
@@ -348,6 +348,8 @@ def add_proxy(params: dict) -> dict:
     cls = str(params.get("ifc_class") or "IfcBuildingElementProxy")
     if cls not in bim_build.ALLOWED or cls in ("IfcSpace",):
         raise ValueError("FormCAD places %s here; %s is not one of them." % (", ".join(sorted(bim_build.ALLOWED - {"IfcSpace"})), cls))
+    if f.schema == "IFC2X3":
+        cls = bim_build.OLDER.get(cls, cls)
     e = ifcopenshell.api.root.create_entity(f, ifc_class=cls, name=str(params.get("name") or "FormCAD body"))
     ifcopenshell.api.geometry.edit_object_placement(f, product=e)
     rep = ifcopenshell.api.geometry.add_mesh_representation(f, context=body, vertices=[(verts * 0.001).tolist()], faces=[faces.tolist()], force_faceted_brep=f.schema == "IFC2X3")

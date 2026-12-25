@@ -8,6 +8,8 @@ from app.building import model as M
 from app.building import identity, shapes, solids, walls
 
 NEWER = ("IfcElectricAppliance", "IfcSpaceHeater")
+OLDER = {"IfcFurniture": "IfcFurnishingElement", "IfcSanitaryTerminal": "IfcFurnishingElement", "IfcElectricAppliance": "IfcFurnishingElement", "IfcSpaceHeater": "IfcFurnishingElement",
+         "IfcChimney": "IfcBuildingElementProxy", "IfcShadingDevice": "IfcBuildingElementProxy"}
 MAPPING_DEFAULT ={"classes": {}, "predefined": {"ceiling": "CEILING", "wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
 
 
@@ -40,6 +42,9 @@ def set_mapping(h: dict, name: str, raw: dict) -> dict:
 def write(params: dict) -> dict:
     from app.services import bim
 
+    if params["schema"] == "IFC2X3":
+        for e in params["elements"]:
+            e["class"] = OLDER.get(e["class"], e["class"])
     try:
         return bim.call("build_ifc", params, timeout=900.0)
     except bim.BimError as err:
