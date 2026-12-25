@@ -7,6 +7,7 @@ import { finishedGuides, SESSIONS } from './guide/sessions';
 import { HomeFiles, type FilesTab } from './home-files';
 import { icon } from './icons';
 import { toast } from './toast';
+import { fileKinds, tradeOf, TRADES } from './trade/trade-list';
 
 export interface HomeDeps {
   docs: DocStore;
@@ -32,11 +33,27 @@ export const TEMPLATES: readonly Template[] = [
   { id: 'form', name: 'Form model', meta: 'Direct form modeling', cat: 'Model', icon: 'cube' },
   { id: 'graph', name: 'Graph', meta: 'Parametric node graph', cat: 'Graph', icon: 'graph' },
   { id: 'bim', name: 'BIM project', meta: 'Walls, sheets and schedules', cat: 'Model', icon: 'bim' },
+  { id: 'ecad', name: 'Electronics design', meta: 'Schematic and circuit board', cat: 'Model', icon: 'ecad' },
+  { id: 'review', name: 'PDF review', meta: 'Markup on drawings', cat: 'Drawing', icon: 'revcloud' },
+  { id: 'takeoff', name: 'Takeoff', meta: 'Quantities from a plan', cat: 'Drawing', icon: 'measure' },
+  { id: 'civil', name: 'Civil site', meta: 'Ground, roads and pipes', cat: 'Model', icon: 'surface' },
+  { id: 'steel', name: 'Steel and rebar', meta: 'Grid, levels and frames', cat: 'Model', icon: 'bmColumn' },
 ];
+
+interface Way { cmd?: string; template?: string; name: string; line: string; icon: string }
+
+const WAYS: readonly Way[] = [
+  { cmd: 'new', name: '2D drawing', line: 'Plans, details and dimensions', icon: 'drawing' },
+  { template: 'part', name: 'Part', line: 'A solid model with features', icon: 'part' },
+  { template: 'assembly', name: 'Assembly', line: 'Parts that fit and move', icon: 'assembly' },
+  { template: 'bim', name: 'Building', line: 'Walls, floors, sheets and lists', icon: 'bim' },
+  ...TRADES.map((x) => ({ cmd: `trade-${x.id}`, name: x.name, line: x.line, icon: x.icon })),
+];
+const COVERED = new Set<string>(['drawing-mm-a3', 'part', 'assembly', 'bim', ...TRADES.map((x) => x.id)]);
 
 const CATEGORIES: readonly ('All' | Category)[] = ['All', 'Drawing', 'Model', 'Graph'];
 
-const FORMATS = ['FCAD', 'DXF', 'DWG', 'STEP', 'IGES', '3DM', 'STL', '3MF', 'OBJ', 'SVG', 'IFC'];
+const FORMATS = ['FCAD', 'DXF', 'DWG', 'PDF', 'STEP', 'IGES', '3DM', 'STL', '3MF', 'OBJ', 'SVG', 'IFC'];
 
 const PAGE_TEXT: Record<FilesTab, { title: string; sub: string }> = {
   recent: { title: 'Recent', sub: 'Drawings and models you opened or saved, newest first.' },
@@ -65,12 +82,14 @@ export class HomeScreen {
     const mod = isMac ? '⌘' : 'Ctrl';
     const navItem = (v: Page, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-v="${v}">${icon(ic, 16)}<span>${label}</span>${v === 'start' ? '' : '<span class="cv-home-count">0</span>'}</button>`;
     const cmdItem = (cmd: string, ic: string, label: string): string => `<button class="cv-home-nav-item" type="button" data-cmd="${cmd}"${cmd === 'settings' ? ' data-prefs-open aria-haspopup="dialog" aria-expanded="false"' : ''}>${icon(ic, 16)}<span>${label}</span></button>`;
-    const key = (k: string): string => `<kbd class="cv-key">${mod}</kbd><kbd class="cv-key">${k}</kbd>`;
     const formats = FORMATS.map((f) => `<span class="cv-home-format${f === 'IFC' ? ' is-waiting' : ''}">${f}</span>`).join('');
-    const tiles = TEMPLATES.map((p, i) => {
+    const ways = WAYS.map((w) => `<button class="cv-way" type="button" ${w.cmd ? `data-cmd="${w.cmd}"` : `data-template="${TEMPLATES.findIndex((x) => x.id === w.template)}"`}><span class="cv-way-icon" aria-hidden="true">${icon(w.icon, 22)}</span><span class="cv-way-text"><span class="cv-way-name">${w.name}</span><span class="cv-way-line">${w.line}</span></span></button>`).join('');
+    const tile = (p: Template, i: number): string => {
       const art = p.sheet ? `<span class="cv-home-sheet" style="aspect-ratio: ${p.sheet[0]} / ${p.sheet[1]}"></span>` : icon(p.icon ?? 'file', 28);
       return `<button class="cv-card" type="button" data-template="${i}"><span class="cv-card-preview is-art" aria-hidden="true">${art}</span><span class="cv-card-body"><span class="cv-card-name">${p.name}</span><span class="cv-card-meta">${p.cat} · ${p.meta}</span></span></button>`;
-    }).join('');
+    };
+    const tiles = TEMPLATES.map(tile).join('');
+    const more = TEMPLATES.map((p, i) => (COVERED.has(p.id) ? '' : tile(p, i))).join('');
     const chips = CATEGORIES.map((c) => `<button class="cv-chip" type="button" data-cat="${c}">${c}<span class="cv-chip-count">${c === 'All' ? TEMPLATES.length : TEMPLATES.filter((t) => t.cat === c).length}</span></button>`).join('');
     const filters = `<div class="cv-home-filters">${chips}</div><label class="cv-home-search">${icon('search', 14)}<input class="cv-home-search-input" type="search" placeholder="Search templates" aria-label="Search templates" spellcheck="false"></label>`;
     const tplGrid = `<div class="cv-card-grid cv-tpl-grid">${tiles}</div><p class="cv-home-none" hidden>No templates match.</p>`;
@@ -98,28 +117,21 @@ export class HomeScreen {
     <div class="cv-home-main">
       <div class="cv-home-narrow">${narrow}</div>
       <div class="cv-home-page" data-page="start">
-        <div class="cv-home-head"><div><h1 class="cv-home-title"></h1><p class="cv-home-sub">Open a drawing or a model, or start from a template.</p></div><div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="open">${icon('folderOpen', 14)}Open file</button><button class="cv-btn" type="button" data-cmd="new">${icon('newFile', 14)}Blank drawing</button></div></div>
-        <div class="cv-home-hero">
-          <span class="cv-home-hero-icon">${icon('drawing', 26)}</span>
-          <div class="cv-home-hero-text"><div class="cv-home-hero-title">Start a drawing or open a model</div>
-            <div class="cv-home-hero-sub">Drop one or more files anywhere in the window to open them.</div>
-            <div class="cv-home-formats">${formats}</div></div>
-          <div class="cv-home-hero-actions">
-            <button class="cv-home-action is-primary" type="button" data-cmd="new">${icon('newFile', 14)}<span class="cv-home-label">New drawing...</span>${key('N')}</button>
-            <button class="cv-home-action" type="button" data-cmd="open">${icon('folderOpen', 14)}<span class="cv-home-label">Open...</span>${key('O')}</button>
-            <button class="cv-home-action is-ghost" type="button" data-cmd="x:import">${icon('importFile', 14)}<span class="cv-home-label">Import...</span></button>
-          </div>
+        <div class="cv-home-head"><div><h1 class="cv-home-title"></h1><p class="cv-home-sub">What do you want to work on?</p></div><div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="open" title="${mod}+O">${icon('folderOpen', 14)}Open file</button><button class="cv-btn" type="button" data-cmd="x:import">${icon('importFile', 14)}Import</button></div></div>
+        <div class="cv-home-hero" data-section="ways">
+          <div class="cv-ways">${ways}</div>
+          <div class="cv-home-drop"><span>Or drop files anywhere in the window</span><div class="cv-home-formats">${formats}</div></div>
         </div>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Recent</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="recent">See all</button></div><div class="cv-home-slot" data-slot="start"></div>${recentAux}</section>
         <section class="cv-home-section" data-section="guides"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Learn by doing</h2><span class="cv-home-section-note">A guided session on a real document, at your own pace</span></div><div class="cv-card-grid">${guides}</div></section>
         <section class="cv-home-section" data-section="demos"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Demos</h2><span class="cv-home-section-note">Each opens as a new untitled copy</span></div><div class="cv-card-grid cv-demo-grid">${demos}</div></section>
-        <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">New from template</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="templates">See all</button>${filters}</div>${tplGrid}</section>
+        <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">More templates</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="templates">See all</button></div><div class="cv-card-grid">${more}</div></section>
       </div>
       ${filesPage('recent')}
       <div class="cv-home-page" data-page="templates" hidden><div class="cv-home-head"><div><h1 class="cv-home-title">Templates</h1><p class="cv-home-sub">Start a new drawing or model from one of ${TEMPLATES.length} templates.</p></div><div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="new">${icon('newFile', 14)}Blank drawing</button></div></div><div class="cv-home-section-head">${filters}</div>${tplGrid}</div>${filesPage('projects', `<div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="settings">${icon('folder', 14)}Library folder...</button></div>`)}${filesPage('outputs')}
     </div>`;
     this.back = q(this.root, '[data-back]');
-    const files = { openPath: d.openPath };
+    const files = { openPath: (path: string): void => { fileKinds.expect(path); d.openPath(path); } };
     const count = (v: FilesTab) => (n: number): void => {
       for (const c of Array.from(this.root.querySelectorAll(`[data-v="${v}"] .cv-home-count`))) setText(c, String(n));
     };
@@ -153,7 +165,8 @@ export class HomeScreen {
       if (card && isDemo(card.dataset.demo)) { void this.demo(card.dataset.demo, card); return; }
       const at = (target.closest('[data-template]') as HTMLElement | null)?.dataset.template;
       const tpl = at !== undefined ? TEMPLATES[Number(at)] : undefined;
-      if (tpl) d.newFromTemplate(tpl.id, tpl.name);
+      if (tradeOf(tpl?.id)) commands.run(`trade-${tpl?.id}`);
+      else if (tpl) d.newFromTemplate(tpl.id, tpl.name);
     });
     host.appendChild(this.root);
     d.docs.onChange(() => this.sync());
