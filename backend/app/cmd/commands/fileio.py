@@ -36,8 +36,15 @@ def notes_line(report) -> str:
     return "%d note%s." % (len(n), "" if len(n) == 1 else "s") if n else ""
 
 
+def allowed(ctx, full):
+    why = barred.open_refusal(full, ctx.runner)
+    if why:
+        raise CommandError(why)
+
+
 def do_open(ctx, path):
     full = os.path.realpath(os.path.expanduser(path))
+    allowed(ctx, full)
     try:
         doc = service.open(full)
     except DocumentFault as err:
@@ -150,6 +157,7 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
 
 
 def do_import(ctx, path, recover=False, unit="", options=None):
+    allowed(ctx, os.path.expanduser(path))
     try:
         out = files.merge_into(ctx.doc, path, "IMPORT", recover, unit, options)
     except InterchangeError as err:

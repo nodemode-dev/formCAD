@@ -311,6 +311,9 @@ READERS = [
     ("standards", {"action": "link", "standard": ".fcad"}),
     ("new", {"template": ".fcad"}),
     ("qnewtemplate", {"template": ".fcad"}),
+    ("open", {"path": ".fcad"}),
+    ("open", {"path": ".dxf"}),
+    ("import", {"path": ".dxf"}),
 ]
 
 
@@ -477,6 +480,19 @@ def test_an_agent_plots_a_persons_drawing_without_reading_its_pictures(engine, d
             assert doc.runner.error == "" and out.stat().st_size > 0
     assert seen == []
     assert shown.count(b'"t":"img"') == 2, "the picture has gone from the display list the person's window shares"
+
+
+def test_the_lines_of_an_outside_pdf_are_not_read_for_an_agent(place):
+    from app.doc.underlays import UnderlayError
+    from app.output import pdfvector
+
+    full = str(place.outside / "secret.pdf")
+    with listening(place.outside) as seen, calling("agent"), pytest.raises(UnderlayError, match="outside the folders granted"):
+        pdfvector.read(full)
+    assert seen == []
+    assert pdfvector.read(full)
+    with calling("agent"), pytest.raises(UnderlayError, match="outside the folders granted"):
+        pdfvector.read(full)
 
 
 def test_a_linked_table_does_not_read_an_outside_file_for_an_agent(desk, place):

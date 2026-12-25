@@ -375,6 +375,7 @@ def merge_texts(texts):
 
 
 def read(full: str, page: int = 1) -> dict:
+    U.need(full)
     key = (full, U.stamp(full), int(page))
     with _lock:
         hit = _cache.get(key)
