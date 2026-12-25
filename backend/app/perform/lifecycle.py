@@ -1,8 +1,6 @@
 import csv
-import math
 import re
 
-from app.building import model as M
 from app.perform.thermal import PerformError
 
 UNITS = ("m3", "m2", "kg")
@@ -30,30 +28,9 @@ def read_factors(path: str) -> dict:
 
 
 def quantities(h: dict) -> list:
-    rows = []
-    for e in h["elements"].values():
-        if not M.visible(h, e):
-            continue
-        k = e["kind"]
-        vol = area = 0.0
-        if k == "wall":
-            L = math.dist(e["start"], e["end"])
-            holes = sum(o["width"] * o["height"] for o in h["elements"].values() if o["kind"] in ("door", "window") and o.get("host") == e["id"])
-            area = max(L * e["height"] - holes, 0.0)
-            vol = area * e["thickness"]
-        elif k in ("slab", "roof"):
-            r = e["outline"]
-            area = abs(sum(r[i][0] * r[(i + 1) % len(r)][1] - r[(i + 1) % len(r)][0] * r[i][1] for i in range(len(r)))) / 2.0
-            vol = area * e["thickness"]
-        elif k in ("column", "beam"):
-            p = e["profile"]
-            sec = p.get("area") or (math.pi * (p["w"] / 2.0) ** 2 if p["kind"] == "circle" else p["w"] * p["d"])
-            L = e["height"] if k == "column" else math.dist(e["start"], e["end"])
-            vol = sec * L
-        else:
-            continue
-        rows.append({"id": e["id"], "kind": k, "material": e.get("material") or "", "volume_m3": vol / 1e9, "area_m2": area / 1e6})
-    return rows
+    from app.building import data
+
+    return data.bill(h)
 
 
 def materials(h: dict) -> list:

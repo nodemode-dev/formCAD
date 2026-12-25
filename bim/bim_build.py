@@ -261,6 +261,8 @@ def build_ifc(params: dict) -> dict:
                 vals[k] = v
             if vals:
                 ifcopenshell.api.pset.edit_pset(f, pset=ifcopenshell.api.pset.add_pset(f, product=el, name=pname), properties=vals)
+        for qname, values in (e.get("quantities") or {}).items():
+            ifcopenshell.api.pset.edit_qto(f, qto=ifcopenshell.api.pset.add_qto(f, product=el, name=qname), properties=values)
         c = e.get("classification")
         if c and c.get("code"):
             sysname = c.get("system") or "Uniclass 2015"

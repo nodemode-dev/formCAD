@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 
+from app.building import data
 from app.building import geometry as G
 from app.building import model as M
 from app.building import shapes, solids, walls
@@ -122,6 +123,7 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
             c, u, _, _ = walls.frame_at(host, e["at"], e["width"])
             rec["frame"] = {"at": [c[0] - u[0] * e["width"] / 2.0, c[1] - u[1] * e["width"] / 2.0, M.base_z(h, host) + e["sill"]], "angle": math.atan2(u[1], u[0])}
             rec["size"] = [e["width"], e["height"]]
+        rec["quantities"] = data.qto(h, e, sh)
         elements.append(rec)
     elements += bolts_out
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]

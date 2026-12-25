@@ -236,6 +236,9 @@ def _scales(page_a: dict, page_b: dict, back: tuple, s: float) -> str:
             x0, y0, x1, y1 = g["box"]
             c = G.apply(back, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
             page_b["regions"].append({**g, "box": [round(float(v), 3) for v in (*c.min(axis=0), *c.max(axis=0))], "scale": g["scale"] * s})
+    if page_a.get("scale_xy") and page_b.get("calibrated") == "from the earlier issue":
+        xy = page_a["scale_xy"]
+        page_b["scale_xy"] = {"x": xy["x"] * s, "y": xy["y"] * s, "base": page_b["scale"], "said": page_b["calibrated"]}
     return note
 
 
