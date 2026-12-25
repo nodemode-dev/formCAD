@@ -86,7 +86,7 @@ def summary_of(St: dict) -> dict:
 
     pts = list((St.get("points") or {}).values())
     water = St.get("water") or {}
-    return {"schema": St["schema"], "clouds": list(St["clouds"].values()), "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden"), "live": bool(s.get("live"))} for s in St["surfaces"].values()],
+    return {"schema": St["schema"], "clouds": [{**c, "missing": not S.cloud_stem(c)} for c in St["clouds"].values()], "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden"), "live": bool(s.get("live"))} for s in St["surfaces"].values()],
             "alignments": [{"id": k, "name": a["name"], "stations": A.stations(a), "elements": a["elements"], "profile": a["profile"], "start": a["start"], "bearing": a["bearing"]} for k, a in St["alignments"].items()],
             "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": pack.count(c["mesh_t"]), "volumes": c.get("volumes"), "misses": c.get("misses", 0), "junction": bool(c.get("junction")), "regions": c.get("regions"), "targets": c.get("targets")} for c in St["corridors"].values()],
             "junctions": [{k: j[k] for k in ("id", "name", "main", "side", "radius", "blend", "steepest_percent", "misses")} for j in (St.get("junctions") or {}).values()],
@@ -168,9 +168,7 @@ def add_cloud(doc_id: str, body: PathBody) -> dict:
 @router.get("/docs/{doc_id}/site/clouds/{cid}/points")
 def cloud_points(doc_id: str, cid: str) -> Response:
     def run(St, doc, h):
-        if cid not in St["clouds"]:
-            raise KeyError("No point cloud %s." % cid)
-        p = S.cloud_points(doc.id, cid)
+        p = S.cloud_points(St, cid)
         o = np.asarray(h["origin"] or p.min(axis=0), float)
         z = p[:, 2]
         t = np.clip((z - z.min()) / max(float(z.max() - z.min()), 1e-9), 0.0, 1.0)
@@ -210,11 +208,6 @@ def remove(doc_id: str, kind: str, oid: str) -> dict:
         if kind == "structures":
             for pid in [p for p, v in St["pipes"].items() if oid in (v["from"], v["to"])]:
                 del St["pipes"][pid]
-        if kind == "clouds":
-            for suffix in (".npy", "-ground.npy", ".lod", ".lod.json"):
-                path = os.path.join(S.cloud_dir(d.id), oid + suffix)
-                if os.path.isfile(path):
-                    os.remove(path)
         return {"removed": oid}
 
     return _change(doc_id, "SITEDEL", run)

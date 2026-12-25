@@ -452,7 +452,14 @@ def parcel_legal(St, v, d):
     return r
 
 
+def cloud_find(St, v, d):
+    path = _need(v, "path", "the file the points came from")
+    _guard(path)
+    return S.cloud_find(St, _need(v, "id", "a point cloud"), path)
+
+
 READS = {
+    "cloud_look": lambda St, v, d: {"path": S.cloud_look(St, _need(v, "id", "a point cloud"), os.path.dirname(d.path or ""))},
     "surface_compare": surface_compare, "surface_report": surface_report, "spots": spots, "closure": lambda St, v, d: G.closure(v), "parcel_legal": parcel_legal, "network_flow": network_flow,
     "corners": corners, "section": section, "parcel_table": lambda St, v, d: L.table(St, str(v.get("style") or "quadrant")), "parking_try": lambda St, v, d: {k: x for k, x in K.layout(v).items() if k not in ("stalls", "accessible", "access_aisles", "islands", "outline", "keep_out")},
     "tc": tc, "intensity": lambda St, v, d: {"mm_h": round(_rain(St, v)(float(v.get("minutes") or 10.0)), 3)}, "inlets": lambda St, v, d: Dr.inlets(St, _rain(St, v), float(v.get("inlet_min") or 10.0)), "inlet_try": lambda St, v, d: Dr.inlet(float(v.get("flow_l_s") or 0.0) / 1000.0, v),
@@ -461,6 +468,7 @@ READS = {
     "storm_loss": lambda St, v, d: {k: round(x, 3) for k, x in runoff.excess(v).items()},
 }
 EDITS = {
+    "cloud_find": ("SITECLOUD", cloud_find),
     "alignment_save": ("SITEALIGN", alignment_save), "corridor_make": ("SITECORR", corridor_make), "corridor_finish": ("SITEFINISH", corridor_finish), "junction": ("SITEJUNCTION", lambda St, v, d: J.add(St, v)), "junction_remove": ("SITEDEL", lambda St, v, d: J.remove(St, _need(v, "id", "a junction"))),
     "surface_show": ("SITESHOW", surface_show), "spots_keep": ("SITESURVEY", spots_keep), "parcel_courses": ("SITEPARCEL", lambda St, v, d: G.parcel(St, v)),
     "parcel_add": ("SITEPARCEL", lambda St, v, d: L.describe(L.make(St, v.get("outline") or [], str(v.get("name") or "")))), "parcel_lines": ("SITEPARCEL", lambda St, v, d: L.from_lines(St, v)), "parcel_front": ("SITEPARCEL", lambda St, v, d: L.set_front(St, _need(v, "id", "a parcel"), v.get("at") or [0, 0])),
@@ -527,9 +535,7 @@ def contour_lines(doc_id: str) -> Response:
 
 
 def _stem(St, d, cid: str) -> str:
-    if cid not in St["clouds"]:
-        raise KeyError("No point cloud %s." % cid)
-    return os.path.join(S.cloud_dir(d.id), cid)
+    return S.cloud_place(St, cid)
 
 
 @router.get("/docs/{doc_id}/site/clouds/{cid}/lod")

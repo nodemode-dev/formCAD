@@ -1,6 +1,11 @@
 import copy
+import hashlib
+import json
 import math
 import os
+import re
+import shutil
+import tempfile
 from collections import OrderedDict
 
 import numpy as np
@@ -17,6 +22,7 @@ MAX_SURFACES = 20
 SURF_LIMIT = 400_000
 _tins: "OrderedDict[str, dict]" = OrderedDict()
 _points: "OrderedDict[str, dict]" = OrderedDict()
+_old_clouds: "OrderedDict[tuple, tuple]" = OrderedDict()
 FIELDS = ("id", "name", "code", "x", "y", "z")
 
 
@@ -114,12 +120,116 @@ def new_id(S: dict, prefix: str) -> str:
     return n
 
 
-def cloud_dir(doc_id: str) -> str:
+def _cloud_root() -> str:
     from app.core import config
 
-    d = os.path.join(str(config.data_dir()), "clouds", doc_id[:40])
-    os.makedirs(d, exist_ok=True)
-    return d
+    return os.path.join(str(config.data_dir()), "clouds")
+
+
+def _keep_cloud(p: np.ndarray) -> str:
+    """The points stay beside the drawing in a folder named after what they are, so every copy of the drawing finds them."""
+    from app.site import clouds
+
+    p = np.ascontiguousarray(p, np.float64)
+    key = hashlib.sha256(p.tobytes()).hexdigest()[:40]
+    home = os.path.join(_cloud_root(), "kept", key)
+    if os.path.isfile(os.path.join(home, "points.lod.json")):
+        return key
+    os.makedirs(os.path.dirname(home), exist_ok=True)
+    work = tempfile.mkdtemp(prefix="new-", dir=os.path.dirname(home))
+    try:
+        clouds.build(p, os.path.join(work, "points"))
+        np.save(os.path.join(work, "points-ground.npy"), T.decimate(p, SURF_LIMIT // 2, ground=True))
+        if not os.path.isfile(os.path.join(home, "points.lod.json")):
+            os.replace(work, home)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return key
+
+
+def _is_cloud(stem: str, rec: dict) -> bool:
+    from app.site import clouds
+
+    lo, hi = rec["bbox"]
+    try:
+        if os.path.isfile(stem + ".lod.json"):
+            i = clouds.index(stem)
+            return i["count"] == rec["count"] and np.allclose([*i["min"], i["z"][1]], [*lo, hi[2]], rtol=0, atol=0.01)
+        if os.path.isfile(stem + ".npy") and not rec.get("lod"):
+            p = np.load(stem + ".npy", mmap_mode="r")
+            return len(p) == rec.get("shown", rec["count"]) and bool((p.min(axis=0) >= np.array(lo) - 0.01).all() and (p.max(axis=0) <= np.array(hi) + 0.01).all())
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        pass
+    return False
+
+
+def cloud_stem(rec: dict) -> str:
+    """Where the points of a cloud are on this computer, without the ending; empty when they are not here.
+
+    Versions before 0.86 kept them in a folder named after one opening of the drawing. Those are used where they lie when their points are the ones the drawing names."""
+    root, key = _cloud_root(), rec.get("store")
+    if isinstance(key, str) and re.fullmatch("[0-9a-f]{40}", key):
+        stem = os.path.join(root, "kept", key, "points")
+        if os.path.isfile(stem + ".lod.json") and os.path.isfile(stem + ".lod"):
+            return stem
+    cid = str(rec.get("id") or "")
+    if not re.fullmatch(r"P\w{1,40}", cid) or not os.path.isdir(root):
+        return ""
+    sign = (root, cid, json.dumps([rec.get("count"), rec.get("bbox"), rec.get("lod")]))
+    when = os.stat(root).st_mtime_ns
+    hit = _old_clouds.get(sign)
+    if hit and hit[0] == when and (not hit[1] or os.path.isdir(os.path.dirname(hit[1]))):
+        return hit[1]
+    found = next((s for s in (os.path.join(root, f, cid) for f in sorted(os.listdir(root)) if f != "kept") if _is_cloud(s, rec)), "")
+    _old_clouds[sign] = (when, found)
+    while len(_old_clouds) > 200:
+        _old_clouds.popitem(last=False)
+    return found
+
+
+def _cloud(S: dict, cid: str) -> dict:
+    rec = S["clouds"].get(cid)
+    if rec is None:
+        raise KeyError("No point cloud %s." % cid)
+    return rec
+
+
+def cloud_place(S: dict, cid: str) -> str:
+    rec = _cloud(S, cid)
+    stem = cloud_stem(rec)
+    if not stem:
+        raise SiteError("The points of cloud %s are not on this computer. Choose Find the points under Ground and pick the file they came from." % rec["name"])
+    return stem
+
+
+def cloud_look(S: dict, cid: str, beside: str = "") -> str:
+    """The file a missing cloud came from, at its old place or beside the drawing, if this program may read it."""
+    from app.core import reach
+
+    path = str(_cloud(S, cid).get("path") or "")
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    tries = [path] + ([os.path.join(beside, name)] if beside and name else [])
+    return next((p for p in tries if p and os.path.isabs(p) and not reach.refusal(p) and os.path.isfile(p)), "")
+
+
+def cloud_find(S: dict, cid: str, path: str) -> dict:
+    """Reads the points of a missing cloud again and lays them where they were, if they are the same ones."""
+    rec = _cloud(S, cid)
+    if not os.path.isfile(path):
+        raise SiteError("There is no file at %s." % path)
+    raw = T.read_points(path)
+    lo, hi = np.asarray(rec["bbox"], float)
+    if len(raw) == rec["count"]:
+        from app.site import geodesy as Z
+
+        for g in (rec.get("grid"), None, S.get("geo")):
+            p = Z.from_map(g, raw / 1000.0) if g else raw
+            if np.allclose(np.ptp(p, axis=0), hi - lo, rtol=0, atol=0.5):
+                off = lo - p.min(axis=0)
+                p = p if (np.abs(off) < 0.01).all() else p + off
+                rec.update(store=_keep_cloud(p), path=path, lod=True, shown=len(p))
+                return rec
+    raise SiteError("That file holds other points than cloud %s: it has %s, the cloud has %s. Add it as a new point cloud instead." % (rec["name"], format(len(raw), ","), format(int(rec["count"]), ",")))
 
 
 def _near(S: dict, p: np.ndarray) -> np.ndarray:
@@ -139,21 +249,18 @@ def _near(S: dict, p: np.ndarray) -> np.ndarray:
 def add_cloud(S: dict, doc_id: str, path: str, name: str = "") -> dict:
     if len(S["clouds"]) >= MAX_CLOUDS:
         raise SiteError("A project holds at most %d point clouds." % MAX_CLOUDS)
-    p = T.read_points(path)
+    raw = T.read_points(path)
     cid = new_id(S, "P")
-    from app.site import clouds
-
-    p = _near(S, p)
-    clouds.build(p, os.path.join(cloud_dir(doc_id), cid))
-    ground = T.decimate(p, SURF_LIMIT // 2, ground=True)
-    np.save(os.path.join(cloud_dir(doc_id), cid + "-ground.npy"), ground.astype(np.float64))
-    rec = {"id": cid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:80], "path": path, "count": int(len(p)), "shown": int(len(p)), "lod": True, "bbox": [p.min(axis=0).tolist(), p.max(axis=0).tolist()]}
+    p = _near(S, raw)
+    g = S.get("geo") if p is not raw else None
+    grid = {"crs": {"unit": g["crs"].get("unit") or 1.0}, **{k: g[k] for k in ("origin", "rotation", "scale")}} if g else None
+    rec = {"id": cid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:80], "path": path, "count": int(len(p)), "shown": int(len(p)), "lod": True, "bbox": [p.min(axis=0).tolist(), p.max(axis=0).tolist()], "store": _keep_cloud(p), "grid": grid}
     S["clouds"][cid] = rec
     return rec
 
 
-def cloud_points(doc_id: str, cid: str, ground: bool = False) -> np.ndarray:
-    path = os.path.join(cloud_dir(doc_id), cid + ("-ground.npy" if ground else ".npy"))
+def cloud_points(S: dict, cid: str, ground: bool = False) -> np.ndarray:
+    path = cloud_place(S, cid) + ("-ground.npy" if ground else ".npy")
     if not os.path.isfile(path):
         raise KeyError("The point cloud %s has no stored points; add it again." % cid)
     return np.load(path)
@@ -163,7 +270,7 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
     if len(S["surfaces"]) >= MAX_SURFACES:
         raise SiteError("A project holds at most %d surfaces." % MAX_SURFACES)
     if raw.get("cloud"):
-        pts = cloud_points(doc_id, str(raw["cloud"]), ground=True)
+        pts = cloud_points(S, str(raw["cloud"]), ground=True)
     elif raw.get("path"):
         pts = _near(S, T.read_points(str(raw["path"])))
     elif isinstance(raw.get("points"), np.ndarray):
