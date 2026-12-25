@@ -31,21 +31,34 @@ def _search() -> list:
     return out
 
 
+def _said(r) -> str:
+    text = (r.stderr or "").strip() or (r.stdout or "").strip()
+    if len(text) > 400:
+        text = text[-400:].partition("\n")[2] or text[-400:]
+    return text or "it ended with code %d and no message" % r.returncode
+
+
 def find(configured: str = "") -> dict:
+    failed = ""
     for p in ([configured] if configured else []) + _search():
         if p and os.path.isfile(p) and os.access(p, os.X_OK):
             try:
-                r = subprocess.run([p, "--version"], capture_output=True, text=True, timeout=30)
-            except (OSError, subprocess.TimeoutExpired):
+                r = subprocess.run([p, "--version"], capture_output=True, text=True, errors="replace", timeout=30)
+            except subprocess.TimeoutExpired:
+                failed = failed or "EnergyPlus at %s does not start: it gave no answer in 30 seconds." % p
+                continue
+            except OSError as err:
+                failed = failed or "EnergyPlus at %s does not start: %s." % (p, err.strerror or err)
                 continue
             m = re.search(r"Version\s+(\d+)\.(\d+)\.(\d+)", r.stdout + r.stderr)
             if not m:
+                failed = failed or "EnergyPlus at %s does not start: %s" % (p, _said(r))
                 continue
             ver = tuple(int(x) for x in m.groups())
             root = os.path.dirname(os.path.realpath(p))
             weather = sorted(glob.glob(os.path.join(root, "WeatherData", "*.epw")))
             return {"path": p, "version": "%d.%d.%d" % ver, "major_minor": "%d.%d" % ver[:2], "supported": ver >= (9, 6, 0), "weather": weather}
-    return {"path": None}
+    return {"path": None, "failed": failed}
 
 
 def _v(p: list) -> str:
@@ -208,15 +221,17 @@ def run(exe: str, idf_text: str, weather: str, folder: str, timeout: int = TIMEO
         fh.write(idf_text)
     t0 = time.time()
     try:
-        r = subprocess.run([exe, *(["-x"] if "HVACTemplate:" in idf_text else []), "-w", weather, "-d", folder, path], capture_output=True, text=True, timeout=timeout, cwd=folder)
+        r = subprocess.run([exe, *(["-x"] if "HVACTemplate:" in idf_text else []), "-w", weather, "-d", folder, path], capture_output=True, text=True, errors="replace", timeout=timeout, cwd=folder)
     except subprocess.TimeoutExpired:
         raise PerformError("EnergyPlus did not finish within %d minutes." % (timeout // 60))
+    except OSError as err:
+        raise PerformError("EnergyPlus could not be started: %s." % (err.strerror or err))
     err = os.path.join(folder, "eplusout.err")
     errs = open(err, encoding="utf-8", errors="replace").read() if os.path.isfile(err) else ""
     severe = [ln.strip() for ln in errs.splitlines() if "** Severe  **" in ln or "**  Fatal  **" in ln][:8]
     sql = os.path.join(folder, "eplusout.sql")
     if r.returncode != 0 or not os.path.isfile(sql):
-        raise PerformError("EnergyPlus stopped: %s" % ("; ".join(severe) or (r.stderr or r.stdout)[-400:]))
+        raise PerformError("EnergyPlus stopped: %s" % ("; ".join(severe) or _said(r)))
     res = results(sql)
     res.update({"seconds": round(time.time() - t0, 1), "warnings": errs.count("** Warning **"), "severe": severe, "folder": folder})
     return res

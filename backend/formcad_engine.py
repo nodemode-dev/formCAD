@@ -154,6 +154,9 @@ def leading_settings_dir(argv: list[str]):
 
 
 def main() -> int:
+    from app.core import child_programs
+
+    child_programs.restore()
     if engine_start.prepare():
         return run_cli(sys.argv[1:])
     lead = leading_settings_dir(sys.argv[1:])
