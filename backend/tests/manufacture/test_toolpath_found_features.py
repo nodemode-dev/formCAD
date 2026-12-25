@@ -91,6 +91,8 @@ def shrunk(finished):
 def machined(part, stock_top):
     setup = part.post("/cam/setups", {"label": "Top", "wcs": {"origin_on": "custom", "origin": [0, 0, 0]}})["id"]
     made = part.post("/cam/features", {"setup": setup})
+    for op in made["ops"]:
+        part.put("/cam/ops/%s" % op["id"], {"feeds": {"rpm": 3000, "vf_cut": 300, "vf_plunge": 100, "vf_ramp": 200}})
     return run(part, setup, stock_top, made)
 
 
