@@ -9,10 +9,11 @@ sep=":"
 ext="$(fc_exe)"
 src="$(fc_native_path "$FORMCAD_ROOT")"
 rm -rf build dist
+fc_lock_notes requirements_kernel.lock
 pyinstaller --noconfirm --clean --onedir --name formcad-kernel \
   --distpath dist --workpath build --specpath build \
   --collect-all OCP --collect-all build123d --hidden-import scipy.spatial --exclude-module tkinter \
-  "${FC_LEFT_OUT[@]}" "$src/kernel/formcad_kernel.py"
+  "${FC_LEFT_OUT[@]}" "${FC_NOTES[@]}" "$src/kernel/formcad_kernel.py"
 fc_check_frozen dist/formcad-kernel
 bin="dist/formcad-kernel/formcad-kernel${ext}"
 [ "$(fc_os)" != macos ] || fc_flatten_frozen "dist/formcad-kernel"
