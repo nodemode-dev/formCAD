@@ -50,13 +50,14 @@ def clone(v):
 
 
 def save(d, h: dict) -> list:
-    from app.building import edges, identity, rooms
+    from app.building import edges, identity, rebarfollow, rooms
 
     identity.keep(d, h)
     before = d.header.get(HEADER)
     before = before if isinstance(before, dict) else {}
     edges.follow(before, h)
     rooms.follow(before, h)
+    rebarfollow.follow(h)
     said = h.pop("_said", [])
     d.set_header(HEADER, clone(h))
     from app.sizes import store

@@ -31,6 +31,34 @@ def test_an_agent_makes_a_floor_that_follows_and_splits_turns_and_lengthens_wall
         assert bad
 
 
+def test_bars_grow_with_a_storey_and_an_agent_numbers_and_cuts_the_steel(engine):
+    from app.building import model as M
+    from app.doc.service import service
+
+    doc = engine.new_doc(template="bim")
+    h = lambda: M.header(service.get(doc.id).drawing)["elements"]
+    height = next(s for s in doc.get("/building")["storeys"] if s["id"] == "L0")["height"]
+    concrete = doc.post("/building/elements", {"kind": "column", "storey": "L0", "at": [0, 0], "height": height, "profile": {"shape": "rect", "w": 400, "d": 400}, "material": "Concrete"})["result"]["id"]
+    for x in (5000, 9000):
+        doc.post("/building/elements", {"kind": "column", "storey": "L0", "at": [x, 0], "height": height, "profile": "HEB200"})
+    with tab_token() as token:
+        def steel(what, **values):
+            got, bad = call(engine, token, "steel_edit", {"what": what, "values": values, "document": doc.id})
+            assert not bad, got
+            return got
+
+        steel("rebar_place", host=concrete)
+        top = lambda: max(p[2] for e in h().values() if e["kind"] == "rebar" and e["host"] == concrete for bar in e["bars"] for p in bar)
+        first = top()
+        doc.patch("/building/storeys/L0", {"height": height + 600})
+        assert h()[concrete]["height"] == pytest.approx(height + 600)
+        assert top() == pytest.approx(first + 600, abs=1.0)
+        steel("number")
+        (part,) = [p for p in steel("marks")["parts"] if "HEB200" in p["size"].replace(" ", "")]
+        assert part["count"] == 2
+        assert steel("cut_list", stock=[12000])
+
+
 def test_a_face_of_another_program_moves_and_turns(engine, tmp_path):
     src = ezdxf.new("R2018")
     src.modelspace().add_3dface([(0, 0, 0), (10, 0, 0), (10, 10, 5), (0, 10, 5)])
