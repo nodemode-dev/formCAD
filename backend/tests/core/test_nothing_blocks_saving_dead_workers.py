@@ -1,5 +1,6 @@
 """The worker dies at every stage: idle, while it starts, in the middle of a call, with several calls waiting."""
 
+import sys
 import threading
 import time
 
@@ -11,8 +12,8 @@ from app.services import bim as bim_service
 from app.services import kernel as kernel_service
 from app.services import mesher as mesher_service
 
-STUB = """#!%s
-import json, os, sys, time
+PYTHON = getattr(sys, "_base_executable", "") or sys.executable
+STUB = """import json, os, sys, time
 folder = %r
 def times(name):
     path = os.path.join(folder, name)
@@ -40,16 +41,13 @@ ERRORS = (kernel_service.KernelError, mesher_service.MesherError, bim_service.Bi
 
 @pytest.fixture()
 def stub(tmp_path, monkeypatch, engine):
-    import sys
-
     file = tmp_path / "worker"
-    file.write_text(STUB % (sys.executable, str(tmp_path)))
-    file.chmod(0o755)
+    file.write_text(STUB % str(tmp_path))
     for s in SERVICES:
         s.stop()
         with getattr(s, "_starting", None) or s._turn:
             s._drop()
-        monkeypatch.setattr(s, "resolve", lambda: ([str(file)], str(file), "env"))
+        monkeypatch.setattr(s, "resolve", lambda: ([PYTHON, str(file)], str(file), "env"))
         monkeypatch.setattr(s, "_failed_at", 0.0)
     yield tmp_path
     for s in SERVICES:

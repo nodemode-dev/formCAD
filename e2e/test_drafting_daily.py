@@ -74,7 +74,7 @@ def test_a_suggestion_starts_its_command_and_a_shaky_click_is_still_a_click(page
     _move(page, view, 0, 0)
     page.keyboard.type("lin")
     page.locator(".cv-cmd-ac-row").first.click()
-    until(lambda: api.state()["command"] == "LINE", what="the suggested command")
+    page.locator(".cv-cmd-name", has_text="LINE").wait_for()
     x, y = view.screen(-60, -20)
     page.mouse.move(x, y)
     page.mouse.down()

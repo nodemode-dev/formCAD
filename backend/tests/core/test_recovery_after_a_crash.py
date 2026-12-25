@@ -101,11 +101,14 @@ def test_a_killed_engine_loses_only_seconds_and_the_next_start_offers_the_drawin
         assert sorted((e["kind"], tuple(e.get("end") or e["center"])) for e in body(home)["entities"]) == [("circle", (5.0, 5.0, 0.0)), ("line", (30.0, 40.0, 0.0))]
         assert not list(folder.glob("*.sv$"))
         type_in(second, back, "CIRCLE", "50,50", "9")
+        told = os.name != "nt"  # Windows ends a program without telling it, so there the copy of the last seconds counts.
+        if not told:
+            until(lambda: list(folder.glob("House_*.sv$")), 15)
         second.proc.send_signal(signal.SIGTERM)
         second.proc.wait(timeout=60)
         left, = folder.glob("House_*.sv$")
         assert sorted(e["radius"] for e in body(left)["entities"] if e["kind"] == "circle") == [2.0, 9.0]
-        assert not list(folder.glob("%d-*.lock" % second.proc.pid))
+        assert not told or not list(folder.glob("%d-*.lock" % second.proc.pid))
     finally:
         second.stop()
 

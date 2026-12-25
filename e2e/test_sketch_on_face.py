@@ -118,7 +118,7 @@ def test_a_sketch_snaps_to_the_corners_and_hole_centres_of_the_part_exactly(page
         box.fill(line)
         box.press("Enter")
         page.wait_for_timeout(120)
-    until(lambda: api.state()["active"], what="the line command")
+    page.locator(".cv-cmd-name", has_text="LINE").wait_for()
     rim = [centre[0] + 6, centre[1]]
     for aim, near in ((corner, (4, 3)), (centre, (3, -4))):
         if aim is centre:

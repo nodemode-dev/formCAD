@@ -13,8 +13,8 @@ from app.services import bim as bim_service
 from app.services import kernel as kernel_service
 from app.services import mesher as mesher_service
 
-STUB = """#!%s
-import json, sys, time
+PYTHON = getattr(sys, "_base_executable", "") or sys.executable
+STUB = """import json, sys, time
 for line in sys.stdin:
     ask = json.loads(line)
     if ask["method"] == "hello":
@@ -30,11 +30,10 @@ for line in sys.stdin:
 def silent(tmp_path, monkeypatch, engine):
     """Workers that start and then never answer."""
     stub = tmp_path / "silent-worker"
-    stub.write_text(STUB % sys.executable)
-    stub.chmod(0o755)
+    stub.write_text(STUB)
     services = (kernel_service, mesher_service, bim_service)
     for s in services:
-        monkeypatch.setattr(s, "resolve", lambda: ([str(stub)], str(stub), "env"))
+        monkeypatch.setattr(s, "resolve", lambda: ([PYTHON, str(stub)], str(stub), "env"))
         s.stop()
         gate = getattr(s, "_starting", None) or kernel_service._turn
         with gate:
@@ -141,7 +140,7 @@ def test_a_worker_that_hangs_is_ended_in_time_and_the_next_call_gets_a_fresh_one
 
 
 def test_a_worker_that_does_not_even_start_leaves_the_status_and_the_window_alone(silent, engine):
-    silent.write_text("#!%s\nimport time\ntime.sleep(600)\n" % sys.executable)
+    silent.write_text("import time\ntime.sleep(600)\n")
     kernel_service.stop()
     assert quick(lambda: kernel_service.soon(0.3)) is None
     state = quick(kernel_service.status)

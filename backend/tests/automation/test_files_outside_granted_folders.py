@@ -1,5 +1,6 @@
 """An outside agent or a macro reads files in the folders a person granted and nowhere else, whatever the argument is called."""
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -392,7 +393,7 @@ def test_an_agents_script_stays_the_agents_when_the_window_moves_it_on(desk, pla
     from app.cmd import script
 
     doc = desk()
-    lines = ['HATCH.PATTERNS {"text": "%s"}' % (place.outside / "secret.pat")]
+    lines = ["HATCH.PATTERNS " + json.dumps({"text": str(place.outside / "secret.pat")})]
     with calling("agent"):
         script.start(doc.runner, "agent's", list(lines))
     with listening(place.outside) as seen:
