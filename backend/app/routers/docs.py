@@ -90,12 +90,16 @@ def open_doc(body: PathBody) -> dict:
 
 @router.get("/recovery")
 def recovery_list() -> dict:
-    return {"items": service.recovery_list()}
+    return {"items": service.recovery_list(), "session": service.saver.instance}
 
 
 @router.post("/recovery/open")
 def recovery_open(body: FileBody) -> dict:
-    return _wrap(lambda: service.recovery_open(body.file).summary())
+    def run() -> dict:
+        doc = service.recovery_open(body.file)
+        return {**doc.summary(), "recovery_notes": doc.recovery_notes}
+
+    return _wrap(run)
 
 
 @router.post("/recovery/discard")

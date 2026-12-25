@@ -2,6 +2,7 @@ import atexit
 import functools
 import json
 import os
+import re
 import threading
 import time
 
@@ -83,6 +84,9 @@ class Service:
             self._started = True
         self.saver.start()
         atexit.register(self.stop)
+        from app.core import runtime
+
+        runtime.before_leaving(self.stop)
 
     def stop(self) -> None:
         if not self._started:
@@ -286,8 +290,8 @@ class Service:
             if runner is not None and runner.run is not None:
                 with doc.lock:
                     runner.cancel_run(quiet=True)
-            self.saver.discard(doc)
             self.docs.pop(doc.id, None)
+            self.saver.discard(doc)
             if self.active_id == doc.id:
                 self.active_id = next(reversed(self.docs), "") if self.docs else ""
             self.epoch += 1
@@ -314,26 +318,53 @@ class Service:
             pass
 
     def recovery_list(self) -> list:
+        self.start()
         return self.saver.listing()
 
     @_opens
     def recovery_open(self, name: str) -> Document:
+        """The copy as an unsaved drawing at its old place. It gets no place where a save would replace something newer: the file changed since, or is open already."""
         path = self.saver.resolve(name)
         if path is None:
             raise DocumentFault("That recovery file is not available.", 404)
+        from app.doc import autosave, recover, xref
+
+        notes: list = []
+        mended = False
         try:
             drawing, manifest = container.load(path)
-        except container.ContainerError as err:
-            raise DocumentFault(err.message)
+        except container.ContainerError:
+            mended = True
+            try:
+                drawing, manifest, notes = recover.tolerant(path)
+            except recover.RecoverError as err:
+                raise DocumentFault("This recovery copy is damaged and cannot be read. It stays where it is: %s" % path) from err
+        try:
+            told = autosave.read_about(path)
+        except Exception:
+            told = {}
+        home = str(told.get("path") or "")
         with self.lock:
-            title =str(manifest.get("title") or "Recovered")
-            doc = Document(drawing, title, "", _kind(manifest), drawing.metric)
+            title = str(told.get("title") or manifest.get("title") or "Recovered")
+            place = home
+            if home and autosave.moved_on(told):
+                place = ""
+                notes.append("%s was changed after this copy was made. The copy has no file of its own yet, so saving it asks for a name." % os.path.basename(home))
+            elif home and any(d.path and os.path.realpath(d.path) == os.path.realpath(home) for d in self.docs.values()):
+                place = ""
+                notes.append("%s is open already. The copy has no file of its own yet, so saving it asks for a name." % os.path.basename(home))
+            if home and not place:
+                title += " (recovered)"
+            doc = Document(drawing, title, place, _kind(manifest), drawing.metric)
             doc.created = str(manifest.get("created") or doc.created)
+            doc.xref_notes = xref.resolve_all(drawing, home)
             doc.saved_state = -1
-            doc.dirty_since = time.time()
+            doc.recovery_notes = notes
+            self.counter = max(self.counter, *[int(n) for n in re.findall(r"^\D+(\d{1,6})$", title)], 0)
             self._register(doc)
-            doc.autosave_file = path
-            doc.autosaved_state = doc.state_id
+            if mended or not self.saver.adopt(doc, path):
+                doc.autosaved_state = -1
+                doc.dirty_since = time.time()
         return doc
 
     def recovery_discard(self, name: str) -> bool:
