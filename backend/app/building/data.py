@@ -47,21 +47,95 @@ def shapes(h: dict):
 
 
 def measure(h: dict, e: dict, made=None) -> dict:
-    out = {}
-    if e["kind"] == "wall":
-        pts = G.axis_points(e)
-        out["length"] = float(sum(math.dist(a, b) for a, b in zip(pts, pts[1:])))
-        out["area"] = out["length"] * M.tall(h, e)
-    if e["kind"] in ("space", "slab", "mass", "roof") and e.get("outline"):
-        out["area"] = abs(M.area(e["outline"]))
-        out["perimeter"] = sum(math.dist(e["outline"][i], e["outline"][(i + 1) % len(e["outline"])]) for i in range(len(e["outline"])))
-    if e["kind"] in M.HOSTED:
-        out["area"] = float(e["width"]) * float(e["height"])
+    """Every size of an element in mm, mm2, mm3 and kg, from its solid: area is net of openings and along the slope, gross_area holds the openings too."""
+    from app.building import shapes as SH
+    from app.building import steel
+
+    out, k = {}, e["kind"]
+    made = made or solids.Shapes(h)
     try:
-        out["volume"] = (made or solids.Shapes(h)).volume(e)
+        out["volume"] = made.volume(e)
     except Exception:
         pass
+    vol, thick = out.get("volume"), float(e.get("thickness") or 0.0)
+    if e.get("outline"):
+        out["area"] = abs(M.area(e["outline"]))
+        out["perimeter"] = sum(math.dist(e["outline"][i], e["outline"][(i + 1) % len(e["outline"])]) for i in range(len(e["outline"])))
+    if k == "wall":
+        pts = G.axis_points(e)
+        out["length"] = float(sum(math.dist(a, b) for a, b in zip(pts, pts[1:])))
+        out["gross_area"] = out["length"] * M.tall(h, e) if made.plain_wall(e) or not thick else float(made.wall_body(e).volume()) / thick
+        out["area"] = vol / thick if vol is not None and thick else out["gross_area"]
+    elif k == "space":
+        out["area"] -= sum(abs(M.area(q)) for q in e.get("holes") or [])
+    elif k in ("slab", "ceiling", "roof"):
+        plan = out["area"]
+        stretch, lift = SH.roof_stretch(e) if k == "roof" else (1.0, thick)
+        out["gross_area"] = plan * stretch
+        if k == "roof":
+            out["plan_area"] = plan
+        out["area"] = out["gross_area"] * min(1.0, vol / (plan * lift)) if vol is not None and plan * lift > 0 else out["gross_area"]
+    elif k in M.HOSTED:
+        out["area"] = float(e["width"]) * float(e["height"])
+    elif k == "curtain":
+        out["length"] = math.dist(e["start"], e["end"])
+        out["area"] = out["length"] * float(e["height"])
+    elif k == "beam":
+        out["length"] = math.dist((*e["start"], e["z"]), (*e["end"], e["z2"]))
+    elif k == "column":
+        out["length"] = M.tall(h, e)
+    elif k == "railing":
+        path = SH.rail_path(h, e)
+        out["length"] = float(sum(math.dist(a, b) for a, b in zip(path, path[1:])))
+    if k in ("beam", "column") and e["profile"].get("name"):
+        kg = steel.catalogue().get(e["profile"]["name"], {}).get("mass") or steel.area(e["profile"]) * 1e-6 * steel.DENSITY
+        out["weight"] = kg * out["length"] / 1000.0
     return out
+
+
+def bill(h: dict) -> list:
+    """Volume and area by element and material; rolled steel counts by its catalogue weight, which holds the root fillets."""
+    from app.building import steel
+
+    made, rows = solids.Shapes(h), []
+    for e in h["elements"].values():
+        if e["kind"] not in ("wall", "slab", "roof", "ceiling", "column", "beam", "stair") or not M.visible(h, e):
+            continue
+        m = measure(h, e, made)
+        vol = m["weight"] / steel.DENSITY if m.get("weight") else m.get("volume", 0.0) / 1e9
+        rows.append({"id": e["id"], "kind": e["kind"], "material": e.get("material") or "", "volume_m3": vol, "area_m2": m.get("area", 0.0) / 1e6})
+    return rows
+
+
+def qto(h: dict, e: dict, made=None) -> dict:
+    """The standard IFC quantity set of an element, by set name: lengths in mm, areas in m2, volumes in m3, weights in kg."""
+    k = e["kind"]
+    m = measure(h, e, made)
+    a = {q: m[q] / 1e6 for q in ("area", "gross_area", "plan_area") if q in m}
+    v, long, thick, kg = m.get("volume", 0.0) / 1e9, m.get("length", 0.0), float(e.get("thickness") or 0.0), m.get("weight")
+    if k == "wall":
+        name, q = "Wall", {"Length": long, "Width": thick, "Height": M.tall(h, e), "GrossSideArea": a["gross_area"], "NetSideArea": a["area"], "GrossVolume": a["gross_area"] * thick / 1000.0, "NetVolume": v}
+    elif k == "slab":
+        name, q = "Slab", {"Depth": thick, "Perimeter": m["perimeter"], "GrossArea": a["gross_area"], "NetArea": a["area"], "GrossVolume": a["gross_area"] * thick / 1000.0, "NetVolume": v}
+    elif k == "roof":
+        name, q = "Roof", {"GrossArea": a["gross_area"], "NetArea": a["area"], "ProjectedArea": a["plan_area"], "NetVolume": v}
+    elif k == "ceiling":
+        name, q = "Covering", {"Width": thick, "GrossArea": a["gross_area"], "NetArea": a["area"]}
+    elif k in ("beam", "column"):
+        name, q = k.capitalize(), {"Length": long, "GrossVolume": v, "NetVolume": v, **({"GrossWeight": kg, "NetWeight": kg} if kg else {})}
+    elif k in M.HOSTED:
+        name, q = k.capitalize(), {"Width": e["width"], "Height": e["height"], "Perimeter": 2.0 * (e["width"] + e["height"]), "Area": a["area"]}
+    elif k == "space":
+        name, q = "Space", {"Height": e["height"], "GrossFloorArea": abs(M.area(e["outline"])) / 1e6, "NetFloorArea": a["area"], "NetVolume": v}
+    elif k == "curtain":
+        name, q = "CurtainWall", {"Length": long, "Height": e["height"], "GrossSideArea": a["area"], "NetSideArea": a["area"]}
+    elif k == "stair":
+        name, q = "StairFlight" if e["shape"] == "straight" else "Stair", {"GrossVolume": v, "NetVolume": v}
+    elif k == "railing":
+        name, q = "Railing", {"Length": long}
+    else:
+        return {}
+    return {"Qto_%sBaseQuantities" % name: {key: round(float(x), 6) for key, x in q.items()}}
 
 
 def set_expression(h: dict, eid: str, name: str, formula: str) -> dict:
