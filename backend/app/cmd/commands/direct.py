@@ -6,7 +6,7 @@ from app.cmd.commands.surfaces import ask_style
 from app.cmd.context import CommandError, CommandUndone
 from app.cmd.registry import command, executes
 from app.param import store as S
-from app.part import carry, direct, store, tree
+from app.part import carry, direct, outlines, store, tree
 from app.part.registry import PartError
 from app.render import looks
 from app.solid.work import SolidError
@@ -470,6 +470,22 @@ def facepull(ctx):
 @executes("facepull")
 def facepull_exec(ctx, args):
     return tell(ctx, run(direct.pull, ctx.doc, args.get("at"), args.get("distance", 0), args.get("sketch"), args.get("target"), str(args.get("result") or "auto")))
+
+
+@command("faceoffset", group=GROUP, label="Offset Outline", description="Draw the outline of a flat face or a drawn area again, further in (negative) or further out, ready to be pulled.", menu="Draw > Modeling > Offset Outline")
+def faceoffset(ctx):
+    body, faces = picked(ctx, {}, "face")
+    d = yield from ask_number(ctx, "Offset distance (negative moves in)")
+    if d is not None:
+        faceoffset_exec(ctx, {"body": body, "face": faces[0], "distance": d})
+
+
+@executes("faceoffset")
+def faceoffset_exec(ctx, args):
+    if args.get("sketch"):
+        return tell(ctx, run(outlines.offset, ctx.doc, args.get("distance", 0), sketch=args["sketch"], at=args.get("at")))
+    body, faces = picked(ctx, args, "face")
+    return tell(ctx, run(outlines.offset, ctx.doc, args.get("distance", 0), body=body, face=faces[0], at=args.get("at")))
 
 
 @command("faceerase", group=GROUP, label="Erase Drawn Lines", description="Erase lines drawn on a face or a plane that no feature uses yet.", menu="")
