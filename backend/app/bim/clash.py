@@ -4,9 +4,7 @@ import uuid
 import zipfile
 from collections import OrderedDict
 
-import numpy as np
-
-from app.bim import bodies
+from app.bim import bodies, federation
 
 MODES = ("intersection", "clearance", "collision")
 KIND = {"intersection": "protrusion", "clearance": "clearance", "collision": "collision"}
@@ -111,17 +109,17 @@ class Model:
     """The bodies of an open model with the names, storeys and bonds a coordination check needs."""
 
     def __init__(self, ask, handle: str, scratch):
-        out = str(scratch / ("coord-%s.npz" % uuid.uuid4().hex))
-        try:
-            ask("geometry", {"model": handle, "out": out}, 1800.0)
-            with np.load(out, allow_pickle=False) as z:
-                arrays = {k: z[k] for k in ("verts", "tris", "vstart", "tstart", "ids", "guids", "classes")}
-        finally:
-            if os.path.isfile(out):
-                os.remove(out)
+        arrays = federation.mesh_of(handle)
+        if arrays is None:
+            out = str(scratch / ("coord-%s.npz" % uuid.uuid4().hex))
+            try:
+                ask("geometry", {"model": handle, "out": out}, 1800.0)
+                arrays = federation.load_npz(out)
+            finally:
+                if os.path.isfile(out):
+                    os.remove(out)
         self.bodies = bodies.read(arrays)
         self.info: dict = {}
-        self.storeys: dict = {}
         tree = ask("tree", {"model": handle}, 900.0)
         self.guid = {b.ident: b.guid for b in self.bodies}
         self.cut = tree.get("unplaced_count", 0) > len(tree.get("unplaced") or [])

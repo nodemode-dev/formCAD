@@ -627,7 +627,8 @@ def bcf_open(doc_id: str, body: PathBody) -> dict:
         raise HTTPException(400, "Give the path of a .bcf or .bcfzip file.")
     from app.review import bcf as BX
 
-    key = uuid.uuid4().hex
+    had = _read(doc_id, lambda h, d: h.get("bcf") or {})
+    key = had.get("store") or uuid.uuid4().hex
     try:
         data = BX.read(full, _bcf_dir(key))
     except (BX.BcfError, ValueError) as err:
@@ -639,8 +640,10 @@ def bcf_open(doc_id: str, body: PathBody) -> dict:
             for vp in t.get("viewpoints") or []:
                 _vp_frame(vp, o, True)
             t.setdefault("model", "")
-        h["bcf"] = {"path": full, "version": data["version"], "project": data["project"], "files": data["files"], "store": key, "topics": data["topics"][:MAX_TOPICS]}
-        return {"topics": len(h["bcf"]["topics"]), "version": data["version"]}
+        b = h.get("bcf") or {}
+        topics, told = BX.join(b.get("topics") or [], data["topics"])
+        h["bcf"] = {**{k: b[k] for k in ("server",) if k in b}, "path": full, "version": data["version"], "project": data["project"], "files": sorted({*(b.get("files") or []), *data["files"]}), "store": key, "topics": topics[:MAX_TOPICS]}
+        return {"topics": len(h["bcf"]["topics"]), "version": data["version"], **told}
 
     return _edit(doc_id, "BCFOPEN", run)
 
@@ -740,7 +743,9 @@ def bcf_save(doc_id: str, body: PathBody) -> dict:
         _guard(target)
         o = h.get("origin") or [0.0, 0.0, 0.0]
         topics = []
+        files = [{"filename": os.path.basename(m["path"]), "external": True} for m in h["models"].values() if m.get("path")]
         for t in copy.deepcopy(b["topics"]):
+            t["header_files"] = t.get("header_files") or files
             for vp in t.get("viewpoints") or []:
                 _vp_frame(vp, o, False)
             topics.append(t)

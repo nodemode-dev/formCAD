@@ -137,6 +137,10 @@ READS = ("props", "tree", "summary", "geometry", "georef_read", "checks", "nativ
 OLD_NATIVE = "This BIM worker cannot make an IFC2X3 model editable. Download the newer BIM worker in the BIM models panel."
 
 
+def edits(handle: str) -> int:
+    return _edits.get(handle, 0)
+
+
 def call(method: str, params: dict | None = None, timeout: float = 300.0):
     """One request to the BIM worker. Clash checks and compared versions are worked out in the engine from what the worker reads."""
     params = params or {}
@@ -148,7 +152,7 @@ def call(method: str, params: dict | None = None, timeout: float = 300.0):
         try:
             if method == "diff":
                 return versions.run(_ask, scratch(), str(params.get("old") or ""), str(params.get("new") or ""))
-            return clash.run(_ask, lambda h: (_generation, _edits.get(h, 0)), scratch(), params)
+            return clash.run(_ask, lambda h: (_generation, edits(h)), scratch(), params)
         except (ValueError, OSError, MemoryError) as err:
             raise BimError(str(err) or "There is not enough memory for this check.")
     ident = str(params.get("model") or "")
