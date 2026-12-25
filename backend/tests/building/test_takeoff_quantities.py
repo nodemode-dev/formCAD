@@ -193,3 +193,18 @@ def test_wrong_input_is_refused_in_words(doc, plan):
         with pytest.raises(Refused) as err:
             measure(doc, plan, **bad)
         assert err.value.status == 400
+
+
+def test_a_new_issue_changes_the_repeated_amount_and_the_summary(doc, tmp_path):
+    shell = box(60, 60, 340, 220) + box(300, 235, 410, 287) + [(200 + 6 * i, 70 + 9 * j, 204 + 6 * i, 72 + 9 * j) for i in range(20) for j in range(3)]
+    sets = [doc.post("/review/sets", {"path": sheet(tmp_path / ("%s.pdf" % n), shell + [(x, 60, x, 220)])})["result"]["id"] for n, x in (("old", 160), ("new", 170))]
+    for sid in sets:
+        scale(doc, sid)
+    measure(doc, sets[0], name="Slab", pts=[[60, 60], [160, 60], [160, 220], [60, 220]], depth=100, times=3, unit_cost=100, trade="Concrete", storey="Typical")
+    row = doc.post("/review/takeoff/revision", {"a_set": sets[0], "a_page": 1, "b_set": sets[1], "b_page": 1, "align": "none"})["rows"][0]
+    was, now = 10 * 16 * 0.1 * 3, 11 * 16 * 0.1 * 3
+    assert (row["a"], row["b"]) == (pytest.approx(was, abs=0.05), pytest.approx(now, abs=0.1))
+    doc.post("/review/takeoff/revision/carry", {"a_set": sets[0], "b_set": sets[1], "pairs": [{"a_page": 1, "b_page": 1}], "align": "none"})
+    s = doc.get("/review/takeoff/summary", by="storey")
+    assert s["superseded"] == 1 and [g["name"] for g in s["groups"]] == ["Typical"]
+    assert s["total"] == pytest.approx(now * 100, abs=10)
