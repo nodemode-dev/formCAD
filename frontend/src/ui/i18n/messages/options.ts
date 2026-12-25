@@ -192,6 +192,7 @@ const T: Record<string, string> = {
   mjnfpnr: "Html",
   mh64ipa: "Pdf",
   m1j9va0: "Cube",
+  m5m18vp: "Survey",
   mxca871: "Baseplate",
   mr7xqwl: "Endplate",
   mrxwev0: "Ruled",
