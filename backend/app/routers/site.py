@@ -523,8 +523,10 @@ def landxml_import(doc_id: str, body: PathBody) -> dict:
 def ifc_export(doc_id: str, body: IfcBody) -> dict:
     _guard(body.path)
 
+    from app.building import identity
+
     def payload(St, d, h):
-        return {"out": body.path, "key": d.id, "name": d.name if hasattr(d, "name") else "FormCAD site", **exchange.ifc(St)}
+        return {"out": body.path, "key": identity.lasting(d),"name": d.name if hasattr(d, "name") else "FormCAD site", **exchange.ifc(St)}
 
     params = _get(doc_id, payload)
     if not params["surfaces"] and not params["alignments"]:

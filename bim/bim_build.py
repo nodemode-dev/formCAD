@@ -161,7 +161,7 @@ def build_ifc(params: dict) -> dict:
         if cls not in ALLOWED:
             raise ValueError("The class %s is not one FormCAD writes." % cls)
         el = ifcopenshell.api.root.create_entity(f, ifc_class=cls, name=str(e.get("name") or e["id"]), predefined_type=predefined.get(e["kind"]) or None)
-        el.GlobalId = stable_guid(key, e["id"])
+        el.GlobalId = e.get("guid") or stable_guid(key, e["id"])
         if hasattr(el, "Tag"):
             el.Tag = e["id"]
         g = e["geometry"]

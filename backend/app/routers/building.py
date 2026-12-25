@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import export, massing, objects, placing, rooms, service, walls
+from app.building import cutting, edges, export, identity, massing, objects, placing, rooms, service, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -88,12 +88,12 @@ def edit(doc_id: str, label: str, fn):
                     bstore.ensure(doc.drawing)
                 h = M.ensure(doc.drawing)
                 result = fn(h, doc)
-                M.save(doc.drawing, h)
+                said = M.save(doc.drawing, h)
         except Nothing as none:
-            result = none.result
+            result, said = none.result, []
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        return {"rev": doc.rev, "result": result}
+        return {"rev": doc.rev, "result": result, **({"notes": said} if said else {})}
 
 
 def read(doc_id: str, fn):
@@ -160,6 +160,60 @@ def add_batch(doc_id: str, body: Body) -> dict:
 @router.patch("/docs/{doc_id}/building/elements/{eid}")
 def edit_element(doc_id: str, eid: str, body: Body) -> dict:
     return edit(doc_id, "BEDIT", lambda h, d: M.edit(h, eid, body.model_extra or {}))
+
+
+@router.post("/docs/{doc_id}/building/from-walls")
+def from_walls(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BFROMWALLS", lambda h, d: {"made": edges.from_walls(h, dict(body.model_extra or {}))})
+
+
+@router.post("/docs/{doc_id}/building/edges")
+def tie_edges(doc_id: str, body: Body) -> dict:
+    v = dict(body.model_extra or {})
+    ids = [str(i) for i in v.get("elements") or []]
+
+    def run(h, d):
+        if v.get("free"):
+            return {"freed": edges.free(h, ids)}
+        if "side" in v or "overhang" in v:
+            return {"edges": {i: edges.state(edges.shift(h, i, str(v.get("side") or ""), v.get("overhang", 0.0))) for i in ids}}
+        return edges.attach(h, ids, v.get("reach", 1.0))
+
+    return edit(doc_id, "BEDGES", run)
+
+
+@router.post("/docs/{doc_id}/building/walls/{wid}/split")
+def split_wall(doc_id: str, wid: str, body: Body) -> dict:
+    return edit(doc_id, "BSPLIT", lambda h, d: cutting.split(h, wid, (body.model_extra or {}).get("at")))
+
+
+@router.post("/docs/{doc_id}/building/walls/split")
+def split_near(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return edit(doc_id, "BSPLIT", lambda h, d: cutting.split(h, placing.wall_near(h, str(v.get("storey") or ""), M.pt(v.get("at"), "point"))[0], v.get("at")))
+
+
+@router.post("/docs/{doc_id}/building/walls/trim")
+def trim_walls(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        p, q = M.pt(v.get("near"), "point"), M.pt(v.get("near2"), "point")
+        one, two = (str(v.get(k) or placing.wall_near(h, str(v.get("storey") or ""), x)[0]) for k, x in (("first", p), ("second", q)))
+        return cutting.trim(h, one, p, two, q, bool(v.get("both", True)))
+
+    return edit(doc_id, "BTRIM", run)
+
+
+@router.post("/docs/{doc_id}/building/walls/turn")
+def turn_walls(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BTURN", lambda h, d: {"turned": cutting.turn(h, list((body.model_extra or {}).get("elements") or []))})
+
+
+@router.post("/docs/{doc_id}/building/walls/{wid}/length")
+def wall_length(doc_id: str, wid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return edit(doc_id, "BMOVE", lambda h, d: cutting.lengthen(h, wid, v.get("length"), str(v.get("end") or "end")))
 
 
 @router.post("/docs/{doc_id}/building/elements/delete")
@@ -289,7 +343,7 @@ def export_ifc(doc_id: str, body: ExportBody) -> dict:
     def run(h, d):
         if not h["elements"]:
             raise BuildingError("The building has no elements to export.")
-        return export.write(export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=d.id))
+        return export.write(export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=identity.of(d.drawing)))
 
     return read(doc_id, run)
 

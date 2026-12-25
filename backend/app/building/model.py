@@ -49,15 +49,20 @@ def clone(v):
         return copy.deepcopy(v)
 
 
-def save(d, h: dict) -> None:
-    from app.building import rooms
+def save(d, h: dict) -> list:
+    from app.building import edges, identity, rooms
 
+    identity.keep(d, h)
     before = d.header.get(HEADER)
-    rooms.follow(before if isinstance(before, dict) else {}, h)
+    before = before if isinstance(before, dict) else {}
+    edges.follow(before, h)
+    rooms.follow(before, h)
+    said = h.pop("_said", [])
     d.set_header(HEADER, clone(h))
     from app.sizes import store
 
     store.follow_building(d, h)
+    return said
 
 
 def ensure(d) -> dict:
@@ -135,14 +140,9 @@ def edit_storey(h: dict, sid: str, values: dict) -> dict:
     s = storey(h, sid)
     if "name" in values:
         s["name"] = str(values["name"] or s["name"])[:80]
-    if "height" in values:
-        s["height"] = num(values["height"], "height", 1.0, 1e5)
-    if "elevation" in values:
-        e = num(values["elevation"], "elevation")
-        if any(o is not s and abs(o["elevation"] - e) < 1e-6 for o in h["storeys"]):
-            raise BuildingError("A storey already sits at %g mm." % e)
-        s["elevation"] = e
-        h["storeys"].sort(key=lambda x: x["elevation"])
+    from app.building import levels
+
+    levels.edit(h, s, values)
     return s
 
 
@@ -281,9 +281,10 @@ def normalise(h: dict, raw: dict) -> dict:
 
             kinds.space_more(h, raw, e)
         if kind == "slab":
-            from app.building import kinds
+            from app.building import edges, kinds
 
             kinds.layered(h, raw, e, 200.0, "Concrete")
+            edges.keep(h, raw, e)
     elif kind == "roof":
         e["outline"] = poly(raw.get("outline"), "outline")
         e["roof"] = str(raw.get("roof") or "flat")
@@ -291,10 +292,11 @@ def normalise(h: dict, raw: dict) -> dict:
             raise BuildingError("A roof is flat, single, hip or gable.")
         e["slope"] = num(raw.get("slope", 30 if e["roof"] != "flat" else 0), "slope", 0, 75)
         e["edge"] = int(num(raw.get("edge", 0), "edge", 0, len(e["outline"]) - 1))
-        from app.building import kinds
+        from app.building import edges, kinds
 
         kinds.layered(h, raw, e, 250.0, "Roof covering")
         kinds.roof_more(h, raw, e)
+        edges.keep(h, raw, e)
     elif kind == "column":
         e["at"] = pt(raw.get("at"), "at")
         e["profile"] = _profile(raw.get("profile"))
@@ -505,14 +507,21 @@ def edit(h: dict, eid: str, values: dict, back: bool = False) -> dict:
         merged["layers"] = types.thicken(old["layers"], num(values["thickness"], "thickness", 1, 1e5))
     if merged.get("type") and merged["kind"] in TYPED and not back and merged["type"] == old.get("type"):
         merged["own"] = types.drift(h, merged)
+    from app.building import edges, holding
+
+    if old["kind"] == "wall":
+        merged["start"], merged["end"] = pt(merged["start"], "start"), pt(merged["end"], "end")
+        if math.dist(merged["start"], merged["end"]) < 1.0:
+            raise BuildingError("A wall is at least 1 mm long.")
+        if old.get("shape") and "shape" not in values and holding.changed(old, merged):
+            merged["shape"] = holding.shape(old, merged)
+    if old.get("bound") and "outline" in values and "bound" not in values:
+        merged["bound"] = edges.edited(old, poly(values["outline"], "outline"))
     e = renew(h, eid, merged)
-    for child in list(h["elements"].values()):
-        if child.get("host") == eid:
-            try:
-                h["elements"][child["id"]] = {**normalise(h, child), "id": child["id"], "name": child["name"], **{k: child[k] for k in KEPT if child.get(k)}}
-            except BuildingError:
-                del h["elements"][child["id"]]
-    return e
+    holding.children(h, old, e)
+    if e["kind"] in ("wall", "curtain") and holding.reversed_(old, e):
+        edges.turned(h, eid)
+    return h["elements"][eid]
 
 
 def remove(h: dict, ids) -> list:

@@ -59,6 +59,13 @@ def ceiling(h: dict, raw: dict, e: dict) -> None:
     e["height"] = M.num(raw.get("height", max(2100.0, M.storey(h, e["storey"])["height"] - 400.0)), "ceiling height", 1, 1e5)
     layered(h, raw, e, 20.0, "Plasterboard")
     e["tile"] = M.num(raw.get("tile", 0.0), "tile size", 0, 5000)
+    _tied(h, raw, e)
+
+
+def _tied(h: dict, raw: dict, e: dict) -> None:
+    from app.building import edges
+
+    edges.keep(h, raw, e)
 
 
 def layered(h: dict, raw: dict, e: dict, thickness: float, material: str) -> None:
@@ -89,8 +96,9 @@ def opening(h: dict, raw: dict, e: dict) -> None:
     if not hid:
         e["outline"] = M.poly(raw.get("outline"), "outline")
         e["height"] = M.num(raw.get("height", M.storey(h, e["storey"])["height"]), "height", 1, 1e6)
+        _tied(h, raw, e)
         return
-    host = h["elements"].get(hid)
+    host =h["elements"].get(hid)
     if host is None or host["kind"] not in (*SPANNING, "wall"):
         raise M.BuildingError("An opening goes through a wall, a slab, a roof or a ceiling.")
     e["host"] = hid
@@ -99,6 +107,7 @@ def opening(h: dict, raw: dict, e: dict) -> None:
         in_wall(h, raw, e, host, 1000.0, 1000.0, 500.0)
         return
     e["outline"] = M.poly(raw.get("outline"), "outline")
+    _tied(h, raw, e)
 
 
 def in_wall(h: dict, raw: dict, e: dict, host: dict, width: float, height: float, sill: float) -> None:

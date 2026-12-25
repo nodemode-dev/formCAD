@@ -37,10 +37,14 @@ def to_building(h: dict, mid: str, wall_thickness: float = 300.0, slab_thickness
     ring = m["outline"]
     for i in range(m["storeys"]):
         lv = levels[i]
-        made["slabs"].append(M.add(h, {"kind": "slab", "storey": lv["id"], "outline": ring, "thickness": slab_thickness})["id"])
+        slab = M.add(h, {"kind": "slab", "storey": lv["id"], "outline": ring, "thickness": slab_thickness})
+        made["slabs"].append(slab["id"])
+        bound = []
         for k in range(len(ring)):
             a, b = ring[k], ring[(k + 1) % len(ring)]
             made["walls"].append(M.add(h, {"kind": "wall", "storey": lv["id"], "start": a, "end": b, "thickness": wall_thickness, "height": each, "external": True})["id"])
-    made["roof"] = M.add(h, {"kind": "roof", "storey": levels[-1]["id"], "outline": ring, "roof": roof, "slope": 0 if roof == "flat" else 25, "thickness": slab_thickness})["id"]
+            bound.append({"w": made["walls"][-1], "f": 0, "o": 0.0, "d": 1})
+        slab["bound"] = bound
+    made["roof"] = M.add(h, {"kind": "roof", "storey": levels[-1]["id"], "outline": ring, "bound": bound,"roof": roof, "slope": 0 if roof == "flat" else 25, "thickness": slab_thickness})["id"]
     del h["elements"][mid]
     return made

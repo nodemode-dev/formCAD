@@ -5,7 +5,7 @@ import numpy as np
 from app.building import data
 from app.building import geometry as G
 from app.building import model as M
-from app.building import shapes, solids, walls
+from app.building import identity, shapes, solids, walls
 
 NEWER = ("IfcElectricAppliance", "IfcSpaceHeater")
 MAPPING_DEFAULT ={"classes": {}, "predefined": {"ceiling": "CEILING", "wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
@@ -125,6 +125,10 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
             rec["size"] = [e["width"], e["height"]]
         rec["quantities"] = data.qto(h, e, sh)
         elements.append(rec)
+    came = identity.own(h)
+    for rec in elements:
+        if rec["id"] in came:
+            rec["guid"] = came[rec["id"]]
     elements += bolts_out
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]
     proj = dict(h.get("project") or {})
