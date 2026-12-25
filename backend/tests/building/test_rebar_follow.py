@@ -110,3 +110,21 @@ def test_one_wide_bend_has_the_length_of_its_legs():
     from app.building import shapecodes
 
     assert shapecodes.bs8666("15", bar, 12.0) == {"dims": {"A": 1000, "C": 600, "r": 24}, "cut": 1600.0}
+
+
+def test_bars_move_and_are_copied_with_their_beam_and_a_set_moved_by_hand_rides_along():
+    from app.building import moving
+
+    h, b = concrete()
+    RB.place(h, b, {})
+    top = box(h, "T", b)[0]["id"]
+    moving.move(h, [top], 0, 20)
+    lows = [box(h, n, b)[1] for n in ("B", "T")]
+    moving.move(h, [b], 1000, 2000)
+    for n, lo in zip(("B", "T"), lows):
+        assert box(h, n, b)[1] - lo == pytest.approx([1000, 2000, 0], abs=0.01)
+    twin = next(i for i in moving.move(h, [b], 0, 5000, copy=True)["made"] if h["elements"][i]["kind"] == "beam")
+    assert box(h, "B", twin)[1] - lows[0] == pytest.approx([1000, 7000, 0], abs=0.01)
+    M.edit(h, twin, {"profile": {"kind": "rect", "w": 300, "d": 650}})
+    assert box(h, "B", twin)[1][2] == pytest.approx(3000 - 650 + 38, abs=0.1)
+    assert S.bending_schedule(h)["stale"] == [box(h, "T", twin)[0]["id"]]

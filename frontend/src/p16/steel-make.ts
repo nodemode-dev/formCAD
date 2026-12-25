@@ -97,14 +97,30 @@ export function projectLists(): HTMLElement[] {
   const paper = selectCtl('Paper', [['A3', 'A3'], ['A2', 'A2'], ['A1', 'A1']]);
   const totals = (s: Json): string => fill('{m} members {mk} kg, {p} plates and angles {pk} kg, {b} bolts', { m: s.members, mk: s.members_kg, p: s.pieces, pk: s.pieces_kg, b: s.bolts });
   const run = (work: Promise<Json>, lines: (r: Json) => string[]): void => void work.then((r) => say.set(lines(r))).catch((e) => say.set([text(e)], true));
-  return [paper.el, buttons(
+  const stock = textField('Stock lengths (mm)', '12000');
+  const saw = numberCtl('Saw cut (mm)', 5);
+  const number = (again: boolean): void => void bim.build<Json>('POST', 'steel/marks', { again }).then((r) => {
+    if (!r) return;
+    const x = r.result as Json;
+    say.set([fill('{n} pieces of {k} kinds, {m} members in {a} kinds of assembly', { n: x.pieces, k: x.parts, m: x.members, a: x.assemblies }), t('Equal pieces have one mark. NC1 files, drawings and lists use it.')]);
+  });
+  const cut = (): void => {
+    const lengths = stock.get().split(/[;,\s]+/).filter(Boolean).map(Number);
+    if (!lengths.length || !lengths.every((v) => Number.isFinite(v) && v > 0)) { say.set([t('Give the stock lengths as numbers, such as 6000, 12000.')], true); return; }
+    run(req<Json>('POST', at('cut-list'), { stock: lengths, saw: saw.get() ?? 5 }), (r) => {
+      const rows = r.profiles as Json[], long = r.too_long as Json[];
+      return [...rows.slice(0, 6).map((p) => fill('{p}: {n} pieces from {b} bars, {w}% left over', { p: p.profile, n: p.pieces, b: p.bars, w: p.waste_percent })), ...(rows.length > 6 ? [fill('and {n} more profiles in the exported lists', { n: rows.length - 6 })] : []),
+        ...(long.length ? [`${t('Longer than the stock')}: ${long.map((q) => q.mark).join(', ')}`] : [])];
+    });
+  };
+  return [buttons(button('Number the parts', () => number(false), 'primary'), button('Number again from the start', () => number(true))), stock.el, saw.el, buttons(button('Cut list', cut)), paper.el, buttons(
     button('Draw every part and member', () => void bim.build<Json>('POST', 'steel/part-sheets', { paper: paper.get() }).then((r) => {
       if (!r) return;
       const x = r.result as Json;
       say.set([fill('{p} part drawings and {m} member drawings on {s} sheets', { p: x.pieces, m: x.members, s: (x.sheets as string[]).length }), ...(x.skipped as string[]).slice(0, 2)]);
       bim.schedule(0);
     }), 'primary'),
-    button('Project lists', () => run(req<Json>('GET', at('lists')), (r) => [totals(r.totals as Json), fill('Steel {kg} kg in all', { kg: (r.totals as Json).steel_kg })])),
+    button('Project lists', () => run(req<Json>('GET', at('lists')), (r) => [totals(r.totals as Json), fill('Steel {kg} kg in all', { kg: (r.totals as Json).steel_kg }), `${fill('{kg} kg with holes and cuts taken off', { kg: (r.totals as Json).net_kg })}${r.changed ? ` · ${fill('{n} parts changed since they were numbered', { n: r.changed })}` : ''}`])),
     button('Export project lists...', () => void pickPath('save', 'Export Project Lists', 'steel-lists.xlsx', BOOK, 'Export').then((p) => { if (p) run(req<Json>('POST', at('lists/export'), { path: p }), (r) => [totals(r.totals as Json), String(r.path)]); }))), say.el];
 }
 

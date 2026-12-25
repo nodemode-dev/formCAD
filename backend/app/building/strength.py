@@ -10,13 +10,15 @@ from app.building import steel as S
 BOLT_FUB = {"4.6": 400.0, "4.8": 400.0, "5.6": 500.0, "5.8": 500.0, "6.8": 600.0, "8.8": 800.0, "10.9": 1000.0}
 BOLT_ALPHA_V = {"4.6": 0.6, "5.6": 0.6, "8.8": 0.6}
 STRESS_AREA = {12: 84.3, 14: 115.0, 16: 157.0, 18: 192.0, 20: 245.0, 22: 303.0, 24: 353.0, 27: 459.0, 30: 561.0, 33: 694.0, 36: 817.0}
-STEEL = {"S235": (235.0, 360.0, 0.80), "S275": (275.0, 430.0, 0.85), "S355": (355.0, 490.0, 0.90), "S420": (420.0, 520.0, 1.00), "S460": (460.0, 540.0, 1.00)}
+STEEL = {"S235": (235.0, 360.0, 0.80), "S275": (275.0, 430.0, 0.85), "S355": (355.0, 490.0, 0.90), "S420": (420.0, 520.0, 1.00), "S460": (460.0, 540.0, 1.00),
+         "A36": (250.0, 400.0, 0.80), "A992": (345.0, 450.0, 0.90), "A572-50": (345.0, 450.0, 0.90), "A500-C": (345.0, 425.0, 0.90)}
 THICK = {"S235": (215.0, 360.0), "S275": (255.0, 410.0), "S355": (335.0, 470.0), "S420": (390.0, 520.0), "S460": (430.0, 540.0)}
+THICK.update({k: v[:2] for k, v in STEEL.items() if k not in THICK})
 
 
 def _steel(grade: str, t: float = 0.0) -> tuple:
-    key = str(grade).upper()[:4]
-    key = key if key in STEEL else "S355"
+    name = str(grade).upper().replace(" ", "")
+    key = next((k for k in STEEL if name.startswith(k)), "S355")
     return (*THICK[key], STEEL[key][2]) if t > 40.0 else STEEL[key]
 
 
@@ -475,13 +477,15 @@ def _gusset(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     cid, b, e = cn["id"], cn["bolts"], cn["edge"]
     bo = _bolt(cn, g)
     br = _member(h, cn["members"][1])
-    rows, cols, t, d0 = b["rows"], min(max(b["cols"], 1), 2), cn["plate"]["t"], bo["d0"]
+    one_leg = br["kind"] == "angle"
+    rows, cols, t, d0 = b["rows"], 1 if one_leg else min(max(b["cols"], 1), 2), cn["plate"]["t"], bo["d0"]
     fy, fu, beta = _steel(cn["plate"]["grade"])
     gx = b["gauge"] if cols == 2 else 0.0
+    toe = br["d"] - DT.back_mark(br["d"]) if one_leg else math.inf
     pts = [((k - (cols - 1) / 2.0) * gx, (r - (rows - 1) / 2.0) * b["pitch"]) for r in range(rows) for k in range(cols)]
     loads = _group(pts, N, V, Mo * 1000.0)
     p1, p2 = b["pitch"] if rows > 1 else math.inf, gx if cols > 1 else math.inf
-    out = [_row(cid, "bolt shear (most loaded bolt)", max(math.hypot(*q) for q in loads), bo["fv"], "kN"), _held(cid, "plate", loads, bo, t, fu, e, e, p1, p2, g), _held(cid, "brace web", loads, bo, br["tw"], br["fu"], e, math.inf, p1, p2, g)]
+    out = [_row(cid, "bolt shear (most loaded bolt)", max(math.hypot(*q) for q in loads), bo["fv"], "kN"), _held(cid, "plate", loads, bo, t, fu, e, e, p1, p2, g), _held(cid, "brace web", loads, bo, br["tw"], br["fu"], e, toe, p1, p2, g)]
     wide = J.whitmore(rows, cols, b["pitch"], gx)
     span = (rows - 1) * b["pitch"] + e
     P = DT.all_parts(h).get(cid) or DT.parts(h, cn)
@@ -492,8 +496,11 @@ def _gusset(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
         if cols > 1:
             out.append(_row(cid, "block tearing of the gusset", N, J.block_tension(t, gx, span, cols, rows, d0, fy, fu, g["gM0"], g["gM2"]) / 1000.0, "kN"))
             out.append(_row(cid, "block tearing of the brace web", N, J.block_tension(br["tw"], gx, span, cols, rows, d0, br["fy"], br["fu"], g["gM0"], g["gM2"]) / 1000.0, "kN"))
-        lag = max(br["A"] - 2.0 * br["w"] * br["tf"] - cols * d0 * br["tw"], 0.0)
-        out.append(_row(cid, "brace at the bolts (web only)", N, 0.9 * lag * br["fu"] / g["gM2"] / 1000.0, "kN"))
+        if one_leg:
+            out.append(_row(cid, "brace at the bolts (one leg)", N, min(J.one_leg(rows, b["pitch"], d0, toe, br["A"], br["tw"], br["fu"], g["gM2"]), br["A"] * br["fy"] / g["gM0"]) / 1000.0, "kN"))
+        else:
+            lag = max(br["A"] - 2.0 * br["w"] * br["tf"] - cols * d0 * br["tw"], 0.0)
+            out.append(_row(cid, "brace at the bolts (web only)", N, 0.9 * lag * br["fu"] / g["gM2"] / 1000.0, "kN"))
     if N < 0:
         s = DT._seat(h, cn)
         far = max(0.0, min(q["x"] for q in pl["holes"]) + pl["w"] / 2.0) / max(abs(float((s["along"] * s["n"]).sum())), 0.2)

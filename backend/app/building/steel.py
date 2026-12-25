@@ -297,6 +297,8 @@ def norm_rebar(h: dict, raw: dict, e: dict) -> dict:
     e["grade"] = str(raw.get("grade") or "B500B")[:20]
     marks = raw.get("bar_marks")
     e["bar_marks"] = [str(m)[:12] for m in marks] if isinstance(marks, list) and len(marks) == len(clean) else []
+    if raw.get("fab"):
+        e["fab"] = raw["fab"]
     e["material"] = "Reinforcing steel"
     return e
 

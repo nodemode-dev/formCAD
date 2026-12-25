@@ -246,3 +246,51 @@ def test_the_reader_takes_the_lines_of_the_published_description():
     assert (got["holes"][2]["slot"], got["holes"][2]["slot_w"], got["holes"][2]["slot_angle"]) == (100, 60, 10)
     ring = NC.traced([(p["x"], p["y"], p["r"]) for p in got["contours"][0]["pts"]])
     assert area(ring) == pytest.approx(300 * 200 - 100 * 80 + (1 - math.pi / 4) * 400, rel=0.0005)
+
+
+def test_a_shop_drawing_shows_the_cut_shape_the_heights_of_the_holes_and_the_leg_of_the_weld():
+    from app.building import drawings as D
+
+    h, c, g = house(column((0, 0), "HEB300", rotation=90), beam((0, 0), (5000, 0), "IPE400"))
+    s = M.add(h, beam((2500, 0), (2500, 3000), "UB254X146X31", cuts=[{"type": "angle", "end": "end", "web": 25}]))["id"]
+    DT.autopilot(h, {"beam_column": "endplate"})
+    K.number(h)
+    seen = D.member(h, s, 10)
+    front = next(q for q in seen if q["k"] == "pg")["pts"]
+    d, L = 251.4, np.linalg.norm(np.subtract(*DT.cut_axis(h, h["elements"][s])))
+    assert min(abs(x - (L - d * math.tan(math.radians(25)))) + abs(y) for x, y in front) < 0.01
+    said = [q["s"] for q in seen if q["k"] == "t"]
+    assert any("2 x d22 in the web" in q for q in said) and any(q.startswith(K.numbers(h)["of"][s]) for q in said) and "45" in said
+    whole = [q["s"] for q in D.assembly(h, g, 20) if q["k"] == "t"]
+    assert "z6" in whole and any(q == "Assembly B101, 1 off" for q in whole) and "2327" in whole
+
+
+def test_an_angle_brace_is_bolted_through_its_leg_and_holds_what_the_standard_gives_one_leg():
+    from app.building import strength
+
+    h, c, b = house(column((0, 0), "HEB200", rotation=90), beam((0, 0), (4000, 0), "L100X10", z=300, z2=3300))
+    DT.autopilot(h, {"bases": False, "caps": False})
+    cn = next(e for e in h["elements"].values() if e["kind"] == "connection")
+    M.edit(h, cn["id"], {"forces": {"N": 150}})
+    e = h["elements"][b]
+    first, last = DT.cut_axis(h, e)
+    plain = solid({**h, "elements": {b: e}}, b).volume() / float(np.linalg.norm(np.subtract(*S.axis(h, e)))) * float(np.linalg.norm(last - first))
+    assert plain - solid(h, b).volume() == pytest.approx(3 * math.pi * 11 ** 2 * 10, rel=0.02)
+    clash = solid(h, b) ^ DT.solid(h, h["elements"][cn["id"]], bolts=False)
+    assert clash.volume() < 1.0
+    row = next(r for r in strength.all_rows(h) if r["check"] == "brace at the bolts (one leg)")
+    beta = 0.5 + 0.2 * (70 / 22 - 2.5) / 2.5
+    assert row["resistance"] == pytest.approx(beta * (S.catalogue()["L100X10"]["area"] - 220) * 490 / 1.25 / 1000, rel=0.02)
+
+
+def test_a_connection_added_by_hand_copes_the_beam_it_carries(doc):
+    main = doc.post("/building/elements", beam((0, 0), (6000, 0), "UB533X210X92"))["result"]["id"]
+    small = doc.post("/building/elements", beam((3000, 0), (3000, 4000), "UB305X165X40"))["result"]["id"]
+    got = doc.post("/building/steel/connections", {"type": "fin", "members": [main, small], "bolts": {"rows": 3, "cols": 1, "d": 20, "pitch": 70}})["result"]
+    assert got["copes"] == 1
+    from app.building.model import header
+    from app.doc.service import service
+
+    h = header(service.get(doc.id).drawing)
+    assert (solid(h, main) ^ solid(h, small)).volume() < 1.0 and (solid(h, main) ^ DT.solid(h, h["elements"][got["id"]], bolts=False)).volume() < 1.0
+    assert all(r["ok"] for r in DT.checks(h))

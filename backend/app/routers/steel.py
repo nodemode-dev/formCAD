@@ -94,7 +94,11 @@ def profiles() -> dict:
 
 @router.post("/docs/{doc_id}/building/steel/connections")
 def add_connection(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "BCONNECT", lambda h, d: M.add(h, {**(body.model_extra or {}), "kind": "connection"}))
+    def run(h, d):
+        cn = M.add(h, {**(body.model_extra or {}), "kind": "connection"})
+        return {**cn, "copes": DT.cut_for(h, cn)}
+
+    return edit(doc_id, "BCONNECT", run)
 
 
 @router.post("/docs/{doc_id}/building/steel/rule")
@@ -477,7 +481,7 @@ def connection_parts(doc_id: str, cid: str) -> dict:
         P = DT.all_parts(h).get(cid) or DT.parts(h, cn)
         plates = [{"name": p["name"], "size": "PL%g x %d x %d" % (p["t"], round(p["w"]), round(p["h"])), "holes": len(p["holes"]), "mass_kg": round(DT.plate_mass(p), 2), "shaped": bool(p["outline"])} for p in P["plates"]]
         angles = [{"name": a["name"], "size": "L%gx%gx%g x %d" % (a["la"], a["lb"], a["t"], round(a["L"])), "holes": len(a["holes_a"]) + len(a["holes_b"])} for a in P["angles"]]
-        welds = [{"part": w["part"], "on": w["on"], "symbol": "%s a%g%s" % (w["kind"], w["a"], " both sides" if w["both"] else ""), "length_mm": round(w["length"])} for w in P["welds"]]
+        welds = [{"part": w["part"], "on": w["on"], "symbol": "%s z%g%s" % (w["kind"], w["a"], " both sides" if w["both"] else ""), "length_mm": round(w["length"])} for w in P["welds"]]
         return {"id": cid, "type": cn["type"], "label": DT.LABELS[cn["type"]], "plates": plates, "angles": angles, "bolts": DT.bolt_list(h, cn), "welds": welds,
                 "holes": {k: len(v) for k, v in P["holes"].items()}, "trims": P["trims"]}
 

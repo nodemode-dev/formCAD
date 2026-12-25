@@ -719,36 +719,74 @@ def member(h: dict, eid: str, scale: float) -> list:
     d, w = p["d"], p["w"]
     prims = []
     gap = 25.0 * scale
-    from app.building import nc1
+    from app.building import nc1, steelmarks
 
-    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [list(q) for q in nc1.traced(nc1._web_loop(L, d, e.get("cuts") or []))[:-1]]})
-    if p["kind"] == "i":
-        for y in (p["tf"], d - p["tf"]):
-            prims.append({"k": "pl", "L": "A-BEYOND", "e": eid, "pts": [[0, y], [L, y]]})
-    y0 = -gap - w
-    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [[0, y0], [L, y0], [L, y0 + w], [0, y0 + w]]})
-    if p["kind"] == "i":
-        for y in (y0 + w / 2.0 - p["tw"] / 2.0, y0 + w / 2.0 + p["tw"] / 2.0):
-            prims.append({"k": "pl", "L": "A-OVHD", "e": eid, "pts": [[0, y], [L, y]]})
-    xs = []
+    cuts = e.get("cuts") or []
+    like = {**p, "kind": "i"}
+    ends = nc1.skew(like, cuts)
+    web = nc1._slanted(nc1._web_loop(L, d, cuts), L, ends, face_z=w / 2.0)
+    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [list(q) for q in nc1.traced(web)[:-1]]})
+    shaped = p["kind"] in ("i", "channel")
+    if shaped:
+        for fl, y in (("bottom", p["tf"]), ("top", d - p["tf"])):
+            own = {c["end"]: c["length"] for c in cuts if c["type"] == "cope" and c["flange"] == fl}
+            x0, x1 = (ends[i][0] + ends[i][1] * y + ends[i][2] * w / 2.0 for i in (0, 1))
+            prims.append({"k": "pl", "L": "A-BEYOND", "e": eid, "pts": [[max(x0, own.get("start", 0.0)), y], [L + min(x1, -own.get("end", 0.0)), y]]})
+    drilled: dict = {"web": [], "top": [], "bottom": []}
     for hole in steel.holes(h).get(eid, []):
         x, y, face = steel.local_hole(h, e, hole)
-        x -= trim0
-        r = hole["d"] / 2.0
-        if face in ("o", "u"):
-            prims.append({"k": "c", "L": "A-DOOR", "e": eid, "c": [x, y0 + y], "r": r})
-        else:
-            prims.append({"k": "c", "L": "A-DOOR", "e": eid, "c": [x, y], "r": r})
-        xs.append(round(x, 1))
-    marks = sorted(set(xs))
-    chain = [0.0] + marks + [L]
-    for p0, p1 in zip(chain, chain[1:]):
-        if p1 - p0 > 0.5:
-            prims += _dim([p0, y0], [p1, y0], [0, -1], 8.0 * scale, scale)
-    prims += _dim([0, d], [L, d], [0, 1], 10.0 * scale, scale, text="%d" % round(L))
-    cat = steel.catalogue().get(p.get("name", ""), {})
-    mass = round(cat.get("mass", steel.area({**p, "r": 0.0}) * 1e-6 * steel.DENSITY) * L / 1000.0, 1)
-    prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 22.0 * scale], "s": "%s  %s  L=%d  %s  %.1f kg  %d holes" % (eid, p.get("name") or p["kind"], round(L), e.get("grade", "S355"), mass, len(xs)), "h": 3.5, "al": "bl"})
+        up = float(np.dot(np.asarray(hole["at"], float) - a, steel.frame(h, e)[3]))
+        drilled["web" if face not in ("o", "u") else "top" if up > 0.0 else "bottom"].append((x - trim0, y, hole["d"]))
+    both = bool(drilled["bottom"]) or any(c["type"] in ("cope", "notch") and c.get("flange") == "bottom" for c in cuts)
+    y0 = -gap - w
+    views = [("web", 0.0, d)]
+    for fl in ("top", "bottom") if both else ("top",):
+        loop = nc1._flange_loop(L, w, p["tw"], cuts, fl) if p["kind"] == "i" else [(0.0, 0.0), (L, 0.0), (L, w), (0.0, w), (0.0, 0.0)]
+        loop = nc1._slanted(loop, L, ends, d if fl == "top" else 0.0)
+        prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [[q[0], y0 + w - q[1]] for q in loop[:-1]]})
+        if p["kind"] == "i":
+            for y in (y0 + w / 2.0 - p["tw"] / 2.0, y0 + w / 2.0 + p["tw"] / 2.0):
+                prims.append({"k": "pl", "L": "A-OVHD", "e": eid, "pts": [[0, y], [L, y]]})
+        elif p["kind"] == "channel":
+            prims.append({"k": "pl", "L": "A-OVHD", "e": eid, "pts": [[0, y0 + p["tw"]], [L, y0 + p["tw"]]]})
+        if both:
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [L + 4.0 * scale, y0 + w / 2.0], "s": "Top flange" if fl == "top" else "Bottom flange, seen from above", "h": 2.5, "al": "ml"})
+        views.append((fl, y0, w))
+        y0 -= gap + w
+    for name, base, high in views:
+        spots = drilled[name]
+        prims += [{"k": "c", "L": "A-DOOR", "e": eid, "c": [x, base + y], "r": q / 2.0} for x, y, q in spots]
+        for vals, size, at, way in ((sorted({round(q[0], 1) for q in spots}), L, lambda v, b=base: [v, b], [0, -1]), (sorted({round(q[1], 1) for q in spots}), high, lambda v, b=base: [0.0, b + v], [-1, 0])):
+            chain = [0.0] + vals + [size]
+            for u, v in zip(chain, chain[1:]):
+                if vals and v - u > 0.5:
+                    prims += _dim(at(u), at(v), way, 8.0 * scale, scale)
+    for c in cuts:
+        if c["type"] != "cope":
+            continue
+        x, y = 0.0 if c["end"] == "start" else L, d if c["flange"] == "top" else 0.0
+        sx, sy = 1.0 if c["end"] == "start" else -1.0, 1.0 if c["flange"] == "top" else -1.0
+        prims += _dim([min(x, x + sx * c["length"]), y], [max(x, x + sx * c["length"]), y], [0, sy], 4.0 * scale, scale)
+        prims += _dim([x, min(y, y - sy * c["depth"])], [x, max(y, y - sy * c["depth"])], [-sx, 0], 4.0 * scale, scale)
+    for c in cuts:
+        if c["type"] == "angle":
+            words = ["%g deg on the web" % abs(c["web"])] * bool(c["web"]) + ["%g deg on the flange" % abs(c["flange_angle"])] * bool(c["flange_angle"])
+            prims.append({"k": "t", "L": "A-DIMS", "e": eid, "p": [0.0 if c["end"] == "start" else L, d + 2.0 * scale], "s": "cut " + ", ".join(words), "h": 2.5, "al": "bl" if c["end"] == "start" else "br"})
+    prims += _dim([0, d], [L, d], [0, 1], 12.0 * scale, scale, text="%d" % round(L))
+    prims += _dim([L, 0], [L, d], [1, 0], 8.0 * scale, scale, text="%g" % round(d, 1))
+    prims += _dim([L, -gap - w], [L, -gap], [1, 0], 8.0 * scale, scale, text="%g" % round(w, 1)) if not both else []
+    mass = round((steel.record(p.get("name")).get("mass") or steel.area(steel.full(p)) * 1e-6 * steel.DENSITY) * L / 1000.0, 1)
+    N = steelmarks.numbers(h)
+    many = next((g["count"] for g in N["parts"] if any(q["name"] == eid for q in g["where"])), 1) if N else 1
+    name = "%s, %d off (%s)" % (N["of"].get(eid, eid), many, eid) if N else eid
+    count: dict = {}
+    for where in ("web", "top", "bottom"):
+        for _x, _y, q in drilled[where]:
+            count[(where, q)] = count.get((where, q), 0) + 1
+    holes = ", ".join("%d x d%g in the %s" % (n, q, "web" if where == "web" else where + " flange") for (where, q), n in count.items())
+    prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 26.0 * scale], "s": "%s  %s  L=%d  %s  %.1f kg  %d holes" % (name, p.get("name") or p["kind"], round(L), e.get("grade", "S355"), mass, sum(count.values())), "h": 3.5, "al": "bl"})
+    if holes:
+        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 20.0 * scale], "s": "Holes: " + holes, "h": 2.5, "al": "bl"})
     return prims
 
 
@@ -761,7 +799,7 @@ def _weld_symbol(at: list, a: float, both: bool, scale: float, eid: str) -> list
     out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": tri})
     if both:
         out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": [[ref[0] + 0.5 * k, ref[1]], [ref[0] + 1.0 * k, ref[1]], [ref[0] + 0.5 * k, ref[1] + 0.5 * k]]})
-    out.append({"k": "t", "L": "A-DIMS", "e": eid, "p": [ref[0] - 0.1 * k, ref[1] - 0.15 * k], "s": "a%g" % a, "h": 2.5, "al": "tr"})
+    out.append({"k": "t", "L": "A-DIMS", "e": eid, "p": [ref[0] - 0.1 * k, ref[1] - 0.15 * k], "s": "z%g" % a, "h": 2.5, "al": "tr"})
     return out
 
 
@@ -779,9 +817,11 @@ def assembly(h: dict, eid: str, scale: float) -> list:
     def proj(q) -> list:
         q = np.asarray(q, float)
         return [float(np.dot(q - ca, t)), float(np.dot(q - a, up)) + d / 2.0]
-    from app.building import strength
+    from app.building import steelmarks, strength
 
-    parts_list, ratios = [], []
+    N = steelmarks.numbers(h)
+    called = lambda pl: "%s (%s)" % (N["of"][pl["name"]], pl["name"]) if N and pl["name"] in N["of"] else pl["name"]
+    parts_list, ratios, welded = [], [], []
     bolts: dict = {}
     for cid, P in sorted(detailing.all_parts(h).items()):
         cn = h["elements"][cid]
@@ -794,19 +834,23 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             if pl["on"] != eid:
                 continue
             if pl.get("fold"):
-                flat = "%s  PL%g x %d x %d folded  %s  %.1f kg" % (pl["name"], pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl))
+                flat = "%s  PL%g x %d x %d folded  %s  %.1f kg" % (called(pl), pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl))
                 parts_list.append(flat)
                 pl = {**pl, **{k: pl["fold"]["legs"][0][k] for k in ("c", "u", "v", "n", "w", "h")}}
             loop =pl["outline"][:-1] if pl["outline"] else [(-pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, -pl["h"] / 2.0), (pl["w"] / 2.0, pl["h"] / 2.0), (-pl["w"] / 2.0, pl["h"] / 2.0)]
-            pts = []
+            pts, top = [], []
             for x, y in loop:
                 for z in (-pl["t"] / 2.0, pl["t"] / 2.0):
-                    pts.append(proj(pl["c"] + pl["u"] * x + pl["v"] * y + pl["n"] * z))
+                    q = pl["c"] + pl["u"] * x + pl["v"] * y + pl["n"] * z
+                    pts.append(proj(q))
+                    top.append(float(np.dot(q - a, side)) - 25.0 * scale - e["profile"]["w"] / 2.0)
             xs_, ys_ = [q[0] for q in pts], [q[1] for q in pts]
-            prims.append({"k": "pg", "L": "A-BEYOND", "e": cid, "pts": [[min(xs_), min(ys_)], [max(xs_), min(ys_)], [max(xs_), max(ys_)], [min(xs_), max(ys_)]]})
-            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, max(ys_)], "s": pl["name"], "h": 2.5, "al": "bl"})
+            for vs in (ys_, top):
+                prims.append({"k": "pg", "L": "A-BEYOND", "e": cid, "pts": [[min(xs_), min(vs)], [max(xs_), min(vs)], [max(xs_), max(vs)], [min(xs_), max(vs)]]})
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, min(ys_) - 1.0 * scale], "s": N["of"].get(pl["name"], pl["name"]) if N else pl["name"], "h": 2.5, "al": "tl"})
+            welded.append(float(np.dot(pl["c"] - ca, t)))
             if not pl.get("fold"):
-                parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (pl["name"], pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
+                parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (called(pl), pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
         for wd in P["welds"]:
             if wd["on"] != eid:
                 continue
@@ -815,8 +859,14 @@ def assembly(h: dict, eid: str, scale: float) -> list:
         for b in detailing.bolt_list(h, cn):
             k = (b["size"], b["grade"], b["length"], b["anchor"])
             bolts[k] = bolts.get(k, 0) + b["count"]
-    y = -(e["profile"]["w"] + 60.0 * scale)
-    lines = (["Parts"] + parts_list if parts_list else []) + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
+    length = float(np.linalg.norm(detailing.cut_axis(h, e)[1] - ca))
+    places = [0.0] + sorted({round(x, 1) for x in welded if 1.0 < x < length - 1.0})
+    for p0, p1 in zip(places, places[1:]):
+        prims += _dim([p0, 0.0], [p1, 0.0], [0, -1], 16.0 * scale, scale)
+    low = min([q[1] for r in prims for q in r.get("pts") or []] + [0.0])
+    y = min(low - 6.0 * scale, -(e["profile"]["w"] + 60.0 * scale))
+    whole = next((g for g in N["assemblies"] if eid in g["ids"]), None) if N else None
+    lines = (["Assembly %s, %d off" % (whole["mark"], whole["count"])] if whole else []) + (["Parts"] + parts_list if parts_list else []) + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
     if ratios:
         lines += ["Connection checks"] + ratios
     for i, s in enumerate(lines):
@@ -825,9 +875,10 @@ def assembly(h: dict, eid: str, scale: float) -> list:
 
 
 def arrangement(h: dict, storey: str, scale: float) -> list:
-    from app.building import detailing, steel, strength
+    from app.building import detailing, steel, steelmarks, strength
 
     M.storey(h, storey)
+    called = (steelmarks.numbers(h) or {}).get("assembly_of", {})
     prims = []
     built: dict = {}
     abbrev = {"bent": "BE", "endplate": "EP", "baseplate": "BP", "fin": "FP", "moment": "MP", "clip": "CA", "cap": "CP", "splice": "SP", "gusset": "GP"}
@@ -845,7 +896,7 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
             prims.append({"k": "pg", "L": "A-CUT", "e": e["id"], "pts": [(c - s2 - u2).tolist(), (c + s2 - u2).tolist(), (c + s2 + u2).tolist(), (c - s2 + u2).tolist()]})
             if group:
                 continue
-            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + np.array([p["w"], p["d"]]) * 0.6).tolist(), "s": "%s %s" % (e["id"], p["name"]), "h": 2.5, "al": "bl"})
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + np.array([p["w"], p["d"]]) * 0.6).tolist(), "s": "%s %s" % (called.get(e["id"], e["id"]), p["name"]), "h": 2.5, "al": "bl"})
             continue
         ca, cb = detailing.cut_axis(h, e)
         hs = side[:2] * p["w"] / 2.0
@@ -857,7 +908,7 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
         ang = math.degrees(math.atan2(t[1], t[0]))
         if ang > 90.0 or ang <= -90.0:
             ang += 180.0
-        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (mid + side[:2] * (p["w"] / 2.0 + 40.0)).tolist(), "s": "%s %s" % (e["id"], p["name"]), "h": 2.5, "al": "bc", "rot": ang})
+        prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (mid + side[:2] * (p["w"] / 2.0 + 40.0)).tolist(), "s": "%s %s" % (called.get(e["id"], e["id"]), p["name"]), "h": 2.5, "al": "bc", "rot": ang})
     for mark, pts in sorted(built.items()):
         q = np.asarray(pts, float)
         prims.append({"k": "t", "L": "A-AREA-IDEN", "e": "", "p": [float(q[:, 0].mean()), float(q[:, 1].max()) + 3.0 * scale], "s": mark, "h": 2.5, "al": "bc"})
