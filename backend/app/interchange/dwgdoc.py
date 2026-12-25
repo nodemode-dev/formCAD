@@ -122,7 +122,17 @@ def _move_block(doc, layout, rec) -> None:
     _move(doc, br.endblk, _ref(rec.get("endblk_entity")))
 
 
-def _dimstyles(doc, recs: dict, ver: int, styles: dict, ltypes: dict, names: dict) -> dict:
+def _reference(block, o, rec: dict, name: str, skipped) -> None:
+    if not o.fields.get("xref") and not o.fields.get("overlaid"):
+        return
+    path = str(rec.get("xref_path") or "")
+    block.dxf.flags = int(block.dxf.get("flags", 0)) | 4 | (8 if o.fields.get("overlaid") else 0)
+    block.dxf.xref_path = path
+    if not path:
+        skipped["path of the external reference " + name] += 1
+
+
+def _dimstyles(doc, recs: dict, ver: int,styles: dict, ltypes: dict, names: dict) -> dict:
     from ezdxf.entities.dimstyle import acdb_dimstyle
 
     out = {}
@@ -363,6 +373,15 @@ def _header_units(doc, info: dict, recs: dict) -> None:
     info["units_source"] = source
 
 
+def _alignment(objs: dict, recs: dict) -> None:
+    """A justified text whose alignment point is left out has it at the origin. FormCAD up to 0.85 left it out when it lay on the insertion point."""
+    if any(r.get("_name") == "APPID" and str(r.get("name")).upper() == "FORMCAD" for r in recs.values()):
+        return
+    for o in objs.values():
+        if o.fields.get("unaligned"):
+            o.fields["align"] = (0.0, 0.0, o.fields["align"][2])
+
+
 def build(info: dict):
     objs = info["objects"]
     notes = collections.Counter()
@@ -371,6 +390,7 @@ def build(info: dict):
     if objs:
         doc.entitydb.handles.reset("%X" % (max(objs) + 1))
     _header_units(doc, info, recs)
+    _alignment(objs, recs)
     ltypes = {}
     for h, o in sorted(objs.items()):
         if o.name != "LTYPE" or not o.fields.get("name") or o.fields.get("broken"):
@@ -435,8 +455,6 @@ def build(info: dict):
         if h in spaces or h in papers:
             continue
         nm = _name(o.fields["name"]) or "BLOCK"
-        if o.fields.get("xref"):
-            skipped["external reference " + nm] += 1
         own = _name((recs.get(_ref((recs.get(h) or {}).get("block_entity"))) or {}).get("name") or "")
         if nm.startswith("*") and own[:2].upper() == nm[:2].upper() and own[2:].isdigit():
             nm = own
@@ -445,6 +463,7 @@ def build(info: dict):
             spaces[h] = doc.blocks.new(safe, base_point=o.fields.get("base", (0, 0, 0)))
             names[h] = safe
             _move_block(doc, spaces[h], recs.get(h))
+            _reference(spaces[h].block, o, recs.get(h) or {}, nm, skipped)
     owned = collections.defaultdict(list)
     for h, o in sorted(objs.items()):
         if o.name in DRAWN or o.name in PARTS:

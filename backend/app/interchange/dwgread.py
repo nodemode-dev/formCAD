@@ -823,6 +823,8 @@ def _text(o, r, hs):
     va = 0 if f & 0x80 else r.bs()
     o.fields.update(insert=(ins[0], ins[1], elev), align=(al[0], al[1], elev), extrusion=ext, oblique=math.degrees(obl), rotation=math.degrees(rot), height=hgt,
                     width=wid, text=txt, gen=gen, halign=ha, valign=va)
+    if f & 2 and (ha or va):
+        o.fields["unaligned"] = True
     _style_ref(o, hs)
 
 

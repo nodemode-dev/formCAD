@@ -11,7 +11,7 @@ from ezdxf.math import Vec2, Vec3
 from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfobjs, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, multiattrib, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -72,6 +72,7 @@ class Writer:
         self.windows = []
         self.region_parts = []
         self.linked = []
+        self.grouped = []
 
     def start(self) -> None:
         top = max([e.handle for e in self.d.ents.values()] + [self.d.next_handle, 0x100])
@@ -295,17 +296,25 @@ class Writer:
         except Exception:
             pass
 
+    def attached(self, name: str) -> bool:
+        """What a loaded reference shows belongs to its own file; a drawing holds only the path."""
+        rec = self.d.tables["blocks"].get(name.split("|", 1)[0]) or {}
+        return isinstance(rec.get("xref"), dict) and rec["xref"].get("status") == "loaded"
+
     def write_blocks(self) -> None:
         d = self.d
         for rec in d.tables["blocks"].values():
             n = rec["name"]
+            if "|" in n and self.attached(n):
+                continue
             xr = rec.get("xref")
             if isinstance(xr, dict) and "|" not in n:
                 path = str(xr.get("path", ""))
                 try:
                     from ezdxf import xref as XR
 
-                    XR.define(self.doc, path, n, overlay=bool(xr.get("overlay")))
+                    XR.define(self.doc, n, path, overlay=bool(xr.get("overlay")))
+                    self.doc.blocks.get(n).block.dxf.flags |= 4
                     br = self.doc.block_records.get(n)
                     self.snap_table(br, rec)
                 except Exception as err:
@@ -467,6 +476,8 @@ class Writer:
         d = self.d
         order = ["model"] + [s for s in d.spaces if s.startswith("layout:")] + [s for s in d.spaces if s.startswith("block:")]
         for space in order:
+            if space.startswith("block:") and self.attached(space[6:]):
+                continue
             handles = d.spaces.get(space, [])
             lay = self.space_layout(space)
             if lay is None:
@@ -721,6 +732,8 @@ class Writer:
         return ent
 
     def w_attdef(self, e, lay):
+        from app.doc import attribs as AT
+
         m = e.modes or {}
         flags = (1 if m.get("invisible") else 0) | (2 if m.get("constant") else 0) | (4 if m.get("verify") else 0) | (8 if m.get("preset") else 0)
         a = {"insert": _p3(e.position), "tag": e.tag.replace(" ", "_"), "prompt": C.esc_line(e.prompt), "text": C.esc_line(e.default), "height": float(e.height), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", "flags": flags, **self.lettering(e)}
@@ -737,7 +750,20 @@ class Writer:
         ent = self.new(lay, "ATTDEF", a, e)
         if m.get("lock_position") and self.rank >= R2007:
             ent.dxf.lock_position = 1
+        t = AT.display_text(e)
+        t.text = e.default
+        self.several(ent, t, AT.several(e))
         return ent
+
+    def several(self, ent, text, kept) -> None:
+        if kept is None:
+            return
+        multiattrib.write(ent, text, kept)
+        if self.rank < C.version_rank("R2018"):
+            ent.discard_mtext()
+            if "\\P" in text.text:
+                self.r.convert("attribute of several lines to one line")
+                self.r.note("Attributes of several lines are kept as such in DXF and DWG files of version 2018 only; here their lines follow each other.")
 
     def w_insert(self, e, lay):
         from app.doc import attribs as AT
@@ -762,7 +788,7 @@ class Writer:
             m = blockxf.insert_matrices(e, rec)[0] if rec else None
             for att in e.attributes:
                 tag = str(att.get("tag", ""))
-                adef = defs.get(tag.casefold())
+                adef = defs.get(tag.casefold()) or AT.stray(att)
                 if adef is not None and m is not None:
                     t = AT.reference_text(adef, att.get("value", ""), m, att, self.d)
                     pos = _p3(t.position)
@@ -781,19 +807,14 @@ class Writer:
                     own = att.get("hidden")
                     fl = (1 if (AT.mode_of(adef, "invisible") if own is None else own) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
                     attrs["flags"] = fl
-                    attrs["layer"] = att.get("layer") or adef.layer or e.layer or "0"
-                    col = att.get("color")
-                    if isinstance(col, int) and col != 256:
-                        attrs["color"] = col
-                    elif adef.color not in (256, None) and isinstance(adef.color, int):
-                        attrs["color"] = adef.color
-                    if att.get("linetype") and str(att["linetype"]).casefold() not in ("bylayer",):
-                        attrs["linetype"] = att["linetype"]
+                    attrs.update(self.props(t))
                 else:
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": _p3(e.position), "height": 2.5, "layer": e.layer or "0"}
                 if ent.dxf.hasattr("extrusion"):
                     attrs["extrusion"] = ent.dxf.extrusion
                 att_ent = ent.add_attrib(tag, attrs["text"], insert=attrs["insert"], dxfattribs={k: v for k, v in attrs.items() if k not in ("tag", "text", "insert")})
+                if adef is not None and m is not None:
+                    self.several(att_ent, t, AT.several(adef, att))
                 if att.get("off"):
                     att_ent.dxf.invisible = 1
                 if att.get("lock_position") and self.rank >= R2007:
@@ -860,7 +881,9 @@ class Writer:
         if not bname:
             bname = self.make_dim_block(e)
         t = DIMTYPE.get(e.dim_type, 0)
-        a = {"dimtype": t | 32 | (128 if e.text_moved else 0) | (64 if (e.dim_type == "ordinate" and e.marks.get("ordinate") == "x") else 0), "defpoint": _p3(e.def_point), "text_midpoint": _p3(e.text_point), "dimstyle": e.style or "Standard", "actual_measurement": float(e.measurement)}
+        a = {"dimtype": t | 32 | (128 if e.text_moved else 0) | (64 if (e.dim_type == "ordinate" and e.marks.get("ordinate") == "x") else 0), "defpoint": _p3(e.def_point), "text_midpoint": _p3(e.text_point), "dimstyle": e.style or "Standard"}
+        if e.measurement:
+            a["actual_measurement"] = float(e.measurement)
         if bname:
             a["geometry"] = bname
         if e.text_override:
@@ -1255,6 +1278,10 @@ class Writer:
                 return
             if e.type_name in scene_objs.TYPES:
                 self.put_scene(ent, e)
+            if e.raw.get("look"):
+                for k in ("color", "true_color", "linetype", "lineweight", "ltscale", "transparency", "invisible"):
+                    ent.dxf.discard(k)
+                ent.update_dxf_attribs({k: v for k, v in self.props(e).items() if k not in ("extrusion", "thickness")})
             for g in groups[1:]:
                 kind = str(g[0][1])
                 sub = load(g)
@@ -1365,6 +1392,8 @@ class Writer:
         hdr = {k: v for k, v in self.d.header.items()}
         self.xrec(fc, "_header", hdr)
         self.xrec(fc, "_handles", {"next": self.d.next_handle})
+        if self.grouped:
+            self.xrec(fc, dxfgroups.MARK, self.grouped)
         self.xrec(fc, "_layers_extra", [{k: v for k, v in r.items()} for r in self.d.tables["layers"].values()])
 
     def xrec(self, fc, name: str, payload) -> None:
@@ -1383,6 +1412,7 @@ class Writer:
         st = self.d.foreign.get(dxfobjs.KEY) if isinstance(self.d.foreign, dict) else None
         if self.rank < R2000:
             return
+        self.grouped = dxfgroups.write(self.doc, self.d)
         if not isinstance(st, dict) or not st.get("items"):
             if self.linked:
                 dxfobjs.Merge(self, {"items": {}}).apply(self.linked)

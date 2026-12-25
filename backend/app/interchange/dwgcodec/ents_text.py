@@ -65,7 +65,7 @@ def _text_flags(r) -> int:
     f = 0
     if _same(r.get("elevation", 0.0), 0.0):
         f |= 1
-    if tuple(r.get("align", ins)) == ins:
+    if tuple(r.get("align", ins)) == ins and not (r.get("halign") or r.get("valign")):
         f |= 2
     if _same(r.get("oblique", 0.0), 0.0):
         f |= 4

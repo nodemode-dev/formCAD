@@ -290,7 +290,7 @@ def _merge(doc, src, kind: str, label: str) -> dict:
     d = doc.drawing
     added = {"objects": 0, "layers": 0, "blocks": 0}
     handle_map, pid_map = {}, {}
-    from app.doc import blockdefs
+    from app.doc import blockdefs, groups
     from app.doc.entities import entity_from_dict
     from app.doc.model import SPACE_MODEL, block_space
 
@@ -361,6 +361,10 @@ def _merge(doc, src, kind: str, label: str) -> dict:
                 pid_map.update({(e.handle, *old): new for old, new in looks.moved_in(d, e, c).items()})
             handle_map[e.handle] = d.add_entity(c, SPACE_MODEL)
             added["objects"] += 1
+        for g in groups.all_groups(src):
+            members = [handle_map[h] for h in g["members"] if h in handle_map]
+            if members:
+                groups.create(d, members, None if g["unnamed"] or groups.find(d, g["name"]) or not groups.valid_name(g["name"]) else g["name"], g["description"], g["selectable"])
         if handle_map and isinstance(src.header.get("PMI"), dict):
             from app.pmi import store as pmi_store
 

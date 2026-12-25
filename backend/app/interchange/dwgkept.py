@@ -7,6 +7,8 @@ import json
 import zlib
 from collections import OrderedDict
 
+from app.interchange import facewire
+
 TYPE = "FORMCAD_DWGENTITY"
 MARK = "AcDbFormcadEntity"
 CLASS = [TYPE, MARK, "formCAD", 1153, 0, 1]
@@ -114,7 +116,7 @@ def lines(raw: dict) -> list:
     """The picture that the file stores with the entity, as lists of points."""
     tags = (raw or {}).get("dxf_tags")
     if not tags or str(tags[0][1]) != TYPE:
-        return []
+        return facewire.lines(raw)
     text = "".join(str(v) for c, v in tags if int(c) == 1)
     key = hashlib.sha1(text.encode("ascii", "replace")).digest()
     if key in _cache:

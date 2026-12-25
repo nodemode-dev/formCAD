@@ -58,7 +58,7 @@ def write_file(drawing, path, report, options=None, doc=None):
     out, worst = write.text(rows)
     with open(path, "w", encoding="ascii", newline="\n") as fh:
         fh.write(out)
-    report.note("%d bod%s written as Parasolid text, schema 12006, in metres." % (len(rows), "y" if len(rows) == 1 else "ies"))
+    report.note("%d bod%s written as Parasolid text, schema 13006, in metres." % (len(rows), "y" if len(rows) == 1 else "ies"))
     if worst > write.EXACT:
         report.warn("Some edges lie up to %.2g mm off their faces, more than the 0.00001 mm the format expects. Check and heal the body in the program that opens it." % (worst * 1000.0))
     worn = [b.ent or (inst.part.full_body(b)[1].ent if inst.part.source == "light" else None) for _n, inst, b in flat.shown(doc)[0]] + [e for e in d.entities("model") if e.kind == "solidbody"]

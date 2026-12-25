@@ -293,6 +293,7 @@ def load_one(d, name, host_path, stack, depth, budget, notes, nested=False):
         x.update(status="unresolved", reason=err.args[0] if err.args else "unreadable")
         notes.append("%s not loaded: %s" % (label, x["reason"]))
         return
+    clear(d, name)
     try:
         n = _import(d, name, src, stack + [path], path, depth, budget, notes)
     except XrefError as err:

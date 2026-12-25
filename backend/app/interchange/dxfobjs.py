@@ -412,8 +412,11 @@ class Merge:
         allowed = None
         if filt and filt in self.w.d.tables and len(self.w.d.tables[filt]):
             allowed = {str(r["name"]).upper() for r in self.w.d.tables[filt].values()}
+        gone = set(self.st.get("groups") or ()) if odict is self.doc.groups.object_dict else ()
         for name, c in self.entries(s):
             if not c or c not in self.items:
+                continue
+            if name.upper() in gone and _key(odict, name) is None:
                 continue
             if allowed is not None and name.upper() not in allowed:
                 continue

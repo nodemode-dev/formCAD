@@ -11,12 +11,13 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfobjs, dxftext, ocs, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxftext, facewire, multiattrib, ocs, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
 
 MAX_FILE = 512 * 1024 * 1024
+CUT_OFF = "This file is cut off before its end, so objects are missing from the drawing. Use another copy of the file if you have one, and do not save over this one."
 ACIS_SURFACES = {"SURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE"}
 HANDLED = {"LINE", "POINT", "CIRCLE", "ARC", "ELLIPSE", "RAY", "XLINE", "SOLID", "TRACE", "LWPOLYLINE", "POLYLINE", "SPLINE", "TEXT", "MTEXT", "ATTDEF", "INSERT", "HATCH", "DIMENSION", "LEADER", "MULTILEADER", "MLINE", "WIPEOUT", "VIEWPORT", "ACAD_TABLE", "IMAGE", "PDFUNDERLAY"}
 
@@ -307,7 +308,7 @@ class Reader:
             except Exception:
                 pass
             bf = int(blk.block.dxf.get("flags", 0) or 0)
-            if bf & 4:
+            if bf & 12:
                 path = str(blk.block.dxf.get("xref_path", "") or "")
                 overlay = bool(bf & 8)
                 try:
@@ -316,6 +317,9 @@ class Reader:
                     info = XR.new_info(path, overlay)
                 except Exception:
                     info = {"path": path, "overlay": overlay, "status": "notloaded", "reason": "", "resolved": "", "objects": 0, "unloaded": False, "typed": False}
+                old = rec.get("xref")
+                if isinstance(old, dict) and old.get("unloaded") and old.get("path") == path:
+                    info["unloaded"] = True
                 rec["xref"] = info
             d.tables["blocks"].put(rec)
             d.spaces.setdefault("block:" + name, [])
@@ -676,6 +680,10 @@ class Reader:
         f = int(x.get("flags", 0) or 0)
         ap = x.get("align_point")
         modes = {"invisible": bool(f & 1), "constant": bool(f & 2), "verify": bool(f & 4), "preset": bool(f & 8), "lock_position": bool(x.get("lock_position", 0))}
+        several = multiattrib.read(e, str(x.get("style", "Standard")))
+        if several:
+            value, kept, t = several
+            return AttDef(tag=str(x.get("tag", "")), prompt=C.unesc_line(x.get("prompt", "")), default=value, modes={**modes, "multiline": True}, extra={"mtext": kept}, **{k: getattr(t, k) for k in ("position", "align_point", "style", "height", "rotation", "halign", "valign", "width_factor")})
         return AttDef(position=_v3(x.insert), tag=str(x.get("tag", "")), prompt=C.unesc_line(x.get("prompt", "")), default=C.unesc_line(x.get("text", "")), height=float(x.get("height", 2.5)), rotation=math.radians(float(x.get("rotation", 0.0) or 0.0)), style=str(x.get("style", "Standard")), modes=modes, align_point=_v3(ap) if ap is not None and (int(x.get("halign", 0) or 0) or int(x.get("valign", 0) or 0)) else None, halign=int(x.get("halign", 0) or 0), valign=int(x.get("valign", 0) or 0), width_factor=float(x.get("width", 1.0) or 1.0), oblique=math.radians(float(x.get("oblique", 0.0) or 0.0)))
 
     def r_insert(self, e):
@@ -695,29 +703,33 @@ class Reader:
         if blk is not None:
             for a in blk.query("ATTDEF"):
                 defs[str(a.dxf.tag).casefold()] = a
-        atts = []
+        atts, texts = [], []
+
+        def look(at) -> dict:
+            own = type(ins)()
+            self.common(at, own)
+            return {"layer": own.layer, "color": own.color, "linetype": own.linetype, "lineweight": own.lineweight}
+
         for a in e.attribs:
             tag = str(a.dxf.get("tag", ""))
             adef = defs.get(tag.casefold())
-            lay = str(a.dxf.get("layer", "0"))
-            col = int(a.dxf.get("color", 256)) if not a.dxf.hasattr("true_color") else "#%06X" % (int(a.dxf.true_color) & 0xFFFFFF)
-            lt = str(a.dxf.get("linetype", "BYLAYER"))
-            rec = {"tag": tag, "value": C.unesc_line(a.dxf.get("text", "")), "lock_position": bool(a.dxf.get("lock_position", 0)), "layer": None, "color": None, "linetype": None, "lineweight": None, "shift": None, "at": None, "vis": not bool(int(a.dxf.get("flags", 0) or 0) & 1)}
+            rec ={"tag": tag, "value": C.unesc_line(a.dxf.get("text", "")), "lock_position": bool(a.dxf.get("lock_position", 0)), "layer": None, "color": None, "linetype": None, "lineweight": None, "shift": None, "at": None, "vis": not bool(int(a.dxf.get("flags", 0) or 0) & 1)}
             if int(a.dxf.get("invisible", 0) or 0) & 1:
                 rec["off"], rec["vis"] = True, False
             if adef is not None:
                 hidden = bool(int(a.dxf.get("flags", 0) or 0) & 1)
                 if hidden != bool(int(adef.dxf.get("flags", 0) or 0) & 1):
                     rec["hidden"] = hidden
-                if lay.casefold() != str(adef.dxf.get("layer", "0")).casefold() and lay != "0":
-                    rec["layer"] = lay
-                if col != adef.dxf.get("color", 256) and col != 256:
-                    rec["color"] = col
-                if lt.upper() not in ("BYLAYER",) and lt.upper() != str(adef.dxf.get("linetype", "BYLAYER")).upper():
-                    rec["linetype"] = lt
+                rec.update({k: v for (k, v), old in zip(look(a).items(), look(adef).values()) if str(v).casefold() != str(old).casefold()})
+            else:
+                rec.update(look(a), hidden=bool(int(a.dxf.get("flags", 0) or 0) & 1))
+            several = multiattrib.read(a, str(a.dxf.get("style", "Standard")))
+            if several:
+                rec["value"], rec["mtext"] = several[:2]
+            texts.append((several[2] if several else self.r_text(a), int(a.dxf.get("text_generation_flag", 0) or 0), ocs.faces_down(a)))
             atts.append(rec)
         ins.attributes = atts
-        self.shift_jobs.append((ins, [(self.r_text(a), int(a.dxf.get("text_generation_flag", 0) or 0), ocs.faces_down(a)) for a in e.attribs]))
+        self.shift_jobs.append((ins, texts))
         return ins
 
     def r_acad_table(self, e):
@@ -752,8 +764,10 @@ class Reader:
                 return
             for row, (text, flags, down) in zip(ins.attributes, texts):
                 adef = defs.get(str(row["tag"]).casefold())
-                if adef is not None:
-                    AT.place_like(self.d, adef, m, row, text, flags, down)
+                if adef is None:
+                    row["stray"] = AT.as_stray(text)
+                    adef = AT.stray(row)
+                AT.place_like(self.d, adef, m, row, text, flags, down)
         except Exception:
             return
 
@@ -1122,6 +1136,10 @@ class Reader:
                 else:
                     flat.append([t.code, str(v)])
             u.raw = {"dxf_tags": flat}
+            if u.type_name in facewire.TYPES + tuple(facewire.WAYS):
+                self.common(e, u)
+                u.normal = [0.0, 0.0, 1.0]
+                u.raw["look"] = True
             if u.type_name == dwgkept.TYPE:
                 data = dwgkept.of_tags(flat) or {}
                 u.type_name = str(data.get("type") or u.type_name)
@@ -1132,7 +1150,7 @@ class Reader:
                 self.r.note("Entity type %s is kept with its ACIS data but not shown." % u.type_name)
             elif u.type_name in scene_objs.TYPES:
                 self.r.note("Entity type %s is kept and drawn as a symbol." % u.type_name)
-            else:
+            elif not facewire.lines(u.raw):
                 self.r.note("Entity type %s is kept but not shown." % u.type_name)
         except Exception as err:
             self.r.drop(u.type_name)
@@ -1248,6 +1266,7 @@ class Reader:
         if remap:
             for sp, lst in d.spaces.items():
                 d.spaces[sp] = [remap.get(h, h) for h in lst]
+        dxfgroups.read(self.doc, d, self.objs, fc)
         hs = fc.get("_handles")
         d.next_handle = max(top + 1, int(hs["next"]) if isinstance(hs, dict) and isinstance(hs.get("next"), int) else 0, d.next_handle)
         rest = fc.get("_drawing")
@@ -1371,6 +1390,16 @@ def _load_ezdxf(path: str, recover: bool, report: Report):
         raise InterchangeError("Cannot open the file: %s" % err, "io")
     if words.note:
         report.note(words.note)
+    if dxftext.cut_off(path):
+        report.warnings.insert(0, CUT_OFF)
+        report.drop("end of the file")
+        if not dxftext.is_binary(path):
+            words = dxftext.mended(path, words)
+            report.note("The file has structure errors, so it was read again in repair mode.")
+            try:
+                return _repaired(path, words)
+            except (ZC.DXFError, ValueError, KeyError, IndexError, TypeError, AttributeError) as err:
+                raise InterchangeError("This DXF file is damaged and could not be repaired. Save it again from the program that made it, or use another copy.", "corrupt") from err
     if recover:
         doc, auditor = _repaired(path, words)
         report.note("The file was repaired while reading.")

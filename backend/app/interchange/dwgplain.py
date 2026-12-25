@@ -1,3 +1,5 @@
+from ezdxf.entities.dxfgroups import DXFGroup
+
 KINDS = {"LINE", "CIRCLE", "ARC", "POINT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE"}
 
 
@@ -9,7 +11,7 @@ def _plain(e, grouped: set) -> bool:
 def lift(doc) -> dict:
     """Takes the entities that need no translation out of a document that is about to become text, and returns the full order of every space
     they were taken from. `put_back` returns them to the document read from that text."""
-    grouped = {e.dxf.handle for _name, g in doc.groups for e in g}
+    grouped = {e.dxf.handle for _name, g in doc.groups if isinstance(g, DXFGroup) for e in g}
     held = {}
     for layout in doc.blocks:
         space = layout.entity_space.entities

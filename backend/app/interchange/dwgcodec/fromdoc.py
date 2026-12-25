@@ -1245,7 +1245,7 @@ class Builder:
         rec["flag64"] = 1
         rec["anonymous"] = 1 if flags & 1 else 0
         rec["hasattrs"] = 1 if any(x.dxftype() == "ATTDEF" for x in ents) else 0
-        rec["xref"] = 1 if flags & 4 else 0
+        rec["xref"] = 1 if flags & 12 else 0
         rec["overlaid"] = 1 if flags & 8 else 0
         rec["base"] = _p3(blk.dxf.get("base_point", (0, 0, 0))) if blk is not None else (0.0, 0.0, 0.0)
         rec["xref_path"] = str(blk.dxf.get("xref_path", "") or "") if blk is not None else ""

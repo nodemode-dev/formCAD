@@ -139,6 +139,41 @@ def load(path: str) -> DxfText:
     return DxfText(text, encoding, note)
 
 
+ENDING = re.compile(rb"(?:^|[\r\n])[ \t]*0[ \t]*\r?\n[ \t]*EOF\b")
+LAST = re.compile(rb"[\r\n][ \t]*0[ \t]*\r?\n[ \t]*ENDSEC\s*$")
+OBJECTS_AT = re.compile(rb"[\r\n][ \t]*2[ \t]*\r?\n[ \t]*ENTITIES\b")
+
+
+def cut_off(path: str) -> bool:
+    """Whether the file stops before the mark that ends every DXF file."""
+    with open(path, "rb") as fh:
+        size = fh.seek(0, io.SEEK_END)
+        fh.seek(max(0, size - 4096))
+        tail = fh.read()
+        if tail.startswith(BINARY) or is_binary(path):
+            return b"EOF" not in tail
+        if ENDING.search(tail):
+            return False
+        fh.seek(0)
+        raw = fh.read()
+    if b"SECTION" not in raw or b"\0" in raw[:HEAD]:
+        return False
+    return not (LAST.search(tail) and OBJECTS_AT.search(raw))
+
+
+def mended(path: str, words: DxfText) -> DxfText:
+    """A file that was cut off, up to its last whole object, with the ending it lacks."""
+    text = words.text
+    if text is None:
+        with open(path, "rb") as fh:
+            text = _loose(fh.read(), "utf-8")
+    lines = text.splitlines()
+    k = len(lines) // 2 * 2 - 2
+    while k > 0 and lines[k].strip() != "0":
+        k -= 2
+    return DxfText("\n".join(lines[:max(k, 0)] + ["0", "ENDSEC", "0", "EOF"]) + "\n", words.encoding or "utf-8", words.note)
+
+
 MARKERS = {
     "LWPOLYLINE": "AcDbPolyline", "SPLINE": "AcDbSpline", "MTEXT": "AcDbMText", "HATCH": "AcDbHatch", "LEADER": "AcDbLeader",
     "MLINE": "AcDbMline", "MESH": "AcDbSubDMesh", "MULTILEADER": "AcDbMLeader", "MLEADER": "AcDbMLeader",
