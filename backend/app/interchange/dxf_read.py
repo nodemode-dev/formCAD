@@ -263,22 +263,23 @@ class Reader:
                     pass
             rec["name"] = n
             d.tables["dimstyles"].put(rec)
-        for name, st in list(self.doc.mline_styles.items()) if hasattr(self.doc.mline_styles, "items") else []:
-            pass
-        snap = fc.get("mlinestyles")
-        try:
-            for st in self.doc.mline_styles:
-                els = []
-                for el in st.elements.elements:
-                    els.append({"offset": float(el.offset), "color": int(el.color), "linetype": str(el.linetype)})
-                d.tables["mlinestyles"].put({"name": st.dxf.name, "description": st.dxf.get("description", "") or "", "elements": els, "start_cap": {"line": False, "outer_arc": False, "inner_arcs": False, "angle": 90.0}, "end_cap": {"line": False, "outer_arc": False, "inner_arcs": False, "angle": 90.0}, "joints": False, "fill": None})
-        except Exception:
-            pass
-        try:
-            for st in self.doc.mleader_styles:
-                d.tables["mleaderstyles"].put({"name": st.dxf.name, "arrow_size": float(st.dxf.get("arrow_head_size", 2.5)), "text_height": float(st.dxf.get("char_height", 2.5)), "landing_gap": float(st.dxf.get("landing_gap_size", 0.0)), "dogleg": float(st.dxf.get("landing_distance", 0.0)), "text_style": "Standard", "annotative": False})
-        except Exception:
-            pass
+        for name, st in self.doc.mline_styles:
+            try:
+                fl = int(st.dxf.get("flags", 0) or 0)
+                els = [{"offset": float(el.offset), "color": int(el.color), "linetype": str(el.linetype)} for el in st.elements.elements]
+                caps = [{"line": bool(fl & 16 * k), "outer_arc": bool(fl & 64 * k), "inner_arcs": bool(fl & 32 * k), "angle": float(st.dxf.get(key, 90.0))} for k, key in ((1, "start_angle"), (16, "end_angle"))]
+                d.tables["mlinestyles"].put({"name": name, "description": st.dxf.get("description", "") or "", "elements": els, "start_cap": caps[0], "end_cap": caps[1], "joints": bool(fl & 2), "fill": int(st.dxf.get("fill_color", 256)) if fl & 1 else None})
+            except Exception as err:
+                self.r.warn("The multiline style %s could not be read: %s" % (name, err))
+        for name, st in self.doc.mleader_styles:
+            try:
+                rec = T.new_mleaderstyle(d.metric, name)
+                for key, dxf in (("arrow_size", "arrow_head_size"), ("text_height", "char_height"), ("landing_gap", "landing_gap_size"), ("dogleg", "dogleg_length")):
+                    if st.dxf.hasattr(dxf):
+                        rec[key] = float(st.dxf.get(dxf))
+                d.tables["mleaderstyles"].put(rec)
+            except Exception as err:
+                self.r.warn("The multileader style %s could not be read: %s" % (name, err))
         for tname, payload in fc.items():
             if tname.startswith("_") or not isinstance(payload, list):
                 continue
@@ -1064,6 +1065,8 @@ class Reader:
             self.r.note('A PDF underlay names its page "%s"; page 1 is used.' % udef.dxf.get("name", ""))
         full = U.resolve(path, getattr(self, "folder", ""))
         try:
+            if not os.path.isfile(full):
+                raise U.UnderlayError("The file was not found.")
             info = U.pdf_info(full, page)
             wp, hp = info["w"], info["h"]
         except U.UnderlayError as err:

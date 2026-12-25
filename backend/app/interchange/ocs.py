@@ -120,6 +120,9 @@ def _underlay(d, e) -> None:
 
 def _mline(d, e) -> None:
     e.scale = 0.0 - e.scale
+    for cap in (e.style_def.get("start_cap"), e.style_def.get("end_cap")):
+        if cap:
+            cap["angle"] = 180.0 - float(cap.get("angle", 90.0))
 
 
 def _region(d, e) -> None:
