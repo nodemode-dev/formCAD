@@ -245,7 +245,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             year = dwg.year_of(ver or "R2018")
             held = {} if year else None
             dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=year, held=held)
-            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held):
+            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held, report=report):
                 report.note(n)
         return tell_dropped(report, parts)
     if kind in THREEDM_EXT:

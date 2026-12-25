@@ -11,7 +11,7 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxftext, facewire, multiattrib, ocs, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -302,7 +302,10 @@ class Reader:
             try:
                 rec["base"] = _v3(blk.block.dxf.get("base_point", (0, 0, 0)))
                 rec["anonymous"] = name.startswith("*")
+                rec["description"] = C.unesc_line(blk.block.dxf.get("description", "") or rec.get("description", ""))
                 if br is not None:
+                    if int(br.dxf.get("scale", 0) or 0):
+                        rec["scaling"] = 1
                     rec["insunits"] = int(br.dxf.get("units", rec.get("insunits", 0)) or 0)
                     rec["explodable"] = bool(br.dxf.get("explode", 1))
             except Exception:
@@ -419,7 +422,7 @@ class Reader:
         try:
             xd = {}
             for app in e.xdata.data.keys() if e.xdata is not None else []:
-                if app in (C.APPID, "ACAD"):
+                if app == C.APPID or app == "ACAD" and e.dxftype() in C.OWN_XDATA:
                     continue
                 xd[app] = [[t.code, t.value if not hasattr(t.value, "x") else [t.value.x, t.value.y, t.value.z]] for t in e.get_xdata(app)]
             dst.xdata = xd
@@ -431,7 +434,7 @@ class Reader:
         d = self.d
         faces = {True: set(), False: set()}
         for e in self.doc.entitydb.values():
-            if e.dxftype() == "DIMENSION":
+            if e.dxftype() in ("DIMENSION", "ARC_DIMENSION"):
                 faces[ocs.faces_down(e)].add(str(e.dxf.get("geometry", "") or "").casefold())
         self.down_pictures = {"block:" + name for name in faces[True] - faces[False]}
         for lay in self.doc.layouts:
@@ -507,7 +510,21 @@ class Reader:
             self.common(e, first)
             first = self.apply_snapshot(e, first)
             ents[0] = self.to_world(e, first, space.casefold() in self.down_pictures)
+            self.keep(e, ents[0])
         return self.linked(e, ents)
+
+    def keep(self, e, ent) -> None:
+        t, x = e.dxftype(), e.dxf
+        ent.extra.pop(C.KEEP, None)
+        kept = {}
+        for k in C.KEPT_ATTRS.get(t, ()):
+            if x.is_supported(k) and x.hasattr(k):
+                v = x.get(k)
+                kept[k] = _v3(v) if hasattr(v, "x") else v
+        if t == "LEADER" and int(x.get("annotation_type", 3) or 0) != 3 and _h(x.get("annotation_handle")):
+            kept.update(annotation=[int(x.annotation_type), _h(x.annotation_handle)], of=ent.handle)
+        if kept:
+            ent.extra[C.KEEP] = {"type": t, **kept}
 
     def to_world(self, e, ent, picture: bool = False):
         x = e.dxf
@@ -638,11 +655,12 @@ class Reader:
             return Polyline3d(points=[_v3(v.dxf.location) for v in e.vertices], closed=bool(e.is_closed))
         if e.is_2d_polyline:
             verts = []
+            sw, ew = (float(e.dxf.get(k, 0.0) or 0.0) for k in ("default_start_width", "default_end_width"))
             for v in e.vertices:
                 if int(v.dxf.get("flags", 0) or 0) & 16:
                     continue
                 loc = v.dxf.location
-                verts.append({"p": [float(loc[0]), float(loc[1])], "bulge": float(v.dxf.get("bulge", 0.0) or 0.0), "sw": float(v.dxf.get("start_width", 0.0) or 0.0), "ew": float(v.dxf.get("end_width", 0.0) or 0.0)})
+                verts.append({"p": [float(loc[0]), float(loc[1])], "bulge": float(v.dxf.get("bulge", 0.0) or 0.0), "sw": float(v.dxf.get("start_width", sw) or 0.0), "ew": float(v.dxf.get("end_width", ew) or 0.0)})
             pl = LwPolyline(vertices=verts, closed=bool(e.is_closed), elevation=float(e.dxf.get("elevation", (0, 0, 0))[2]) if e.dxf.hasattr("elevation") else 0.0, linetype_gen=bool(int(e.dxf.get("flags", 0) or 0) & 128))
             pl.extra["old_style"] = True
             return pl
@@ -671,7 +689,8 @@ class Reader:
         if not x.hasattr("rotation") and x.hasattr("text_direction"):
             td = x.text_direction
             rot = math.degrees(math.atan2(td[1], td[0]))
-        return MText(position=_v3(x.insert), height=float(x.get("char_height", 2.5)), width=float(x.get("width", 0.0) or 0.0), attachment=int(x.get("attachment_point", 1)), rotation=math.radians(rot), style=str(x.get("style", "Standard")), contents=C.unesc_multi(e.text), line_spacing=float(x.get("line_spacing_factor", 1.0) or 1.0), line_spacing_style=int(x.get("line_spacing_style", 1) or 1))
+        text, cols = mtextcolumns.read(e)
+        return MText(columns=cols, position=_v3(x.insert), height=float(x.get("char_height", 2.5)), width=float(e.columns.width if cols else x.get("width", 0.0) or 0.0), attachment=int(x.get("attachment_point", 1)), rotation=math.radians(rot), style=str(x.get("style", "Standard")), contents=C.unesc_multi(text), line_spacing=float(x.get("line_spacing_factor", 1.0) or 1.0), line_spacing_style=int(x.get("line_spacing_style", 1) or 1))
 
     def r_attdef(self, e):
         from app.doc.entities import AttDef
@@ -872,6 +891,23 @@ class Reader:
             out.pop()
         return [{"p": [x, y], "bulge": b} for x, y, b in out]
 
+    def named(self, var: str, handle: str):
+        """The name behind a handle in the overrides of a dimension; the filled arrow of every program has none."""
+        from ezdxf.render.arrows import ARROWS
+
+        if not _h(handle):
+            return "" if "BLK" in var else None
+        rec = self.doc.entitydb.get(handle.upper())
+        if rec is None or not rec.dxf.hasattr("name"):
+            return None
+        return ARROWS.arrow_name(rec.dxf.name) if "BLK" in var else str(rec.dxf.name)
+
+    def r_arc_dimension(self, e):
+        dim = self.r_dimension(e)
+        dim.dim_type = "arc"
+        dim.marks = {}
+        return dim
+
     def r_dimension(self, e):
         from app.doc.entities import Dimension
 
@@ -883,21 +919,21 @@ class Reader:
         dim.def_point = _v3(x.get("defpoint", (0, 0, 0)))
         dim.text_point = _v3(x.get("text_midpoint", (0, 0, 0)))
         for k, name in (("p13", "defpoint2"), ("p14", "defpoint3"), ("p15", "defpoint4"), ("p16", "defpoint5")):
-            v = x.get(name)
-            setattr(dim, k, _v3(v) if v is not None and x.hasattr(name) else None)
+            v = x.get(name) if x.is_supported(name) and x.hasattr(name) else None
+            setattr(dim, k, _v3(v) if v is not None else None)
         dim.text_override = str(x.get("text", "") or "")
         if dim.text_override == "<>":
             dim.text_override = ""
         dim.style = str(x.get("dimstyle", "Standard") or "Standard")
         dim.measurement = float(x.get("actual_measurement", 0.0) or 0.0)
-        dim.rotation = math.radians(float(x.get("angle", 0.0) or 0.0)) if base == 0 else 0.0
+        dim.rotation = math.radians(float(x.get("angle", 0.0) or 0.0)) if base == 0 and x.is_supported("angle") else 0.0
         dim.text_moved = bool(dt & 128)
         dim.block = str(x.get("geometry", "") or "")
         if base == 6:
             dim.marks = {"ordinate": "x" if dt & 64 else "y"}
         try:
             if e.has_xdata("ACAD"):
-                dim.overrides = TB.parse_dstyle(e.get_xdata("ACAD"))
+                dim.overrides = TB.parse_dstyle(e.get_xdata("ACAD"), self.named)
         except Exception as err:
             self.r.drop("dimension style overrides")
             self.r.warn("The style overrides of a dimension could not be read; it uses its style as it is: %s" % (str(err) or type(err).__name__))
@@ -1024,9 +1060,6 @@ class Reader:
             if not full:
                 ul.clip = clip
                 ul.clip_on = bool(flags & 4) and int(e.dxf.get("clipping", 0) or 0) != 0
-        for key, default in (("contrast", 50), ("brightness", 50)):
-            if int(e.dxf.get(key, default) or default) != default:
-                self.r.note("An image's %s is not applied; it is set back to %d when saved." % (key, default))
         return ul
 
     def r_pdfunderlay(self, e):

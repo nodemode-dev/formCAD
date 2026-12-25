@@ -5,9 +5,9 @@ from app.interchange import dwgkept
 
 KEY = "objects"
 LINK = "dxfobj"
-LINK_ATTRS = ("material_handle", "visualstyle_handle", "visual_style_handle", "sun_handle", "history_handle", "background_handle", "shade_plot_handle")
+LINK_ATTRS = ("material_handle", "visualstyle_handle", "visual_style_handle", "sun_handle", "history_handle", "background_handle", "shade_plot_handle", "underlay_def_handle")
 OWNED = ("xdict", "sun_handle", "history_handle")
-SKIP_NOD = {"EZDXF_META", "FORMCAD_DATA", "ACAD_LAYOUT", "ACAD_IMAGE_DICT", "ACAD_PDFDEFINITIONS", "ACAD_DWFDEFINITIONS", "ACAD_DGNDEFINITIONS"}
+SKIP_NOD = {"EZDXF_META", "FORMCAD_DATA", "ACAD_LAYOUT", "ACAD_IMAGE_DICT", "ACAD_PDFDEFINITIONS"}
 FILTERED = {"ACAD_MLINESTYLE": "mlinestyles", "ACAD_MLEADERSTYLE": "mleaderstyles"}
 REPLACE = {"MATERIAL", "VISUALSTYLE", "MLEADERSTYLE", "TABLESTYLE", "SCALE"}
 DICTS = {"DICTIONARY", "ACDBDICTIONARYWDFLT"}

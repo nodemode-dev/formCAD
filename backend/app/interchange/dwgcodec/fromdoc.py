@@ -5,7 +5,7 @@ import math
 from ezdxf.math import OCS, Vec3
 
 from app.doc import scene_objs
-from app.interchange import dwgkept
+from app.interchange import dwgkept, mtextcolumns
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
 from app.interchange.dwgcodec.bits import BitWriter
@@ -683,6 +683,7 @@ class Graph:
         self.classes = {"items": []}
         self.classmap = {}
         self.skipped = collections.Counter()
+        self.lost = collections.Counter()
         self.acis = {}
 
     def objects(self) -> list:
@@ -1319,14 +1320,17 @@ class Builder:
         fn = getattr(self, "e_" + t.lower(), None)
         if fn is None:
             self.g.skipped[t] += 1
+            self.g.lost[t] += 1
             return None
         try:
             rec = fn(e, owner)
         except (ValueError, TypeError, KeyError, AttributeError, IndexError, ZeroDivisionError) as err:
             self.g.skipped["%s (%s)" % (t, str(err)[:40])] += 1
+            self.g.lost[t] += 1
             return None
         if rec is None:
             self.g.skipped[t] += 1
+            self.g.lost[t] += 1
             return None
         self.recs[rec["handle"]] = rec
         return rec
@@ -1609,6 +1613,8 @@ class Builder:
             r.update(ann_version=4, ann_default=1, ann_appid=0, ann_attach=r["attach"], ann_xdir=r["xdir"], ann_insert=r["insert"],
                      ann_rect_width=r["rect_width"], ann_rect_height=r["rect_height"], ann_ext_width=r["ext_width"],
                      ann_ext_height=r["ext_height"], col_type=0)
+            if getattr(e, "has_columns", False):
+                r.update(mtextcolumns.to_record(e.columns))
         return r
 
     def e_insert(self, e, owner):
@@ -1880,14 +1886,12 @@ class Builder:
         r["solid"] = 1 if solid else 0
         assoc = int(d.get("associative", 0))
         paths = []
-        bound = []
         pixel = False
         for p in e.paths:
             flag = int(p.path_type_flags)
             src = [_hx(x) for x in getattr(p, "source_boundary_objects", [])] if assoc else []
             src = [x for x in src if x in self.db_handles]
-            item = {"flag": flag, "nboundary": len(src)}
-            bound += src
+            item = {"flag": flag, "boundary": [{"code": 4, "ref": x} for x in src]}
             if p.type.name == "POLYLINE_PATH" or flag & 2:
                 item["flag"] = flag | 2
                 vs = list(p.vertices)
@@ -1919,7 +1923,6 @@ class Builder:
         if pixel:
             r["pixel_size"] = float(d.get("pixel_size", 1.0)) if d.is_supported("pixel_size") else 1.0
         r["seeds"] = [_p2(s) for s in (e.seeds or [])]
-        r["boundary"] = bound
         return r
 
     def hatch_edge(self, ed) -> dict:

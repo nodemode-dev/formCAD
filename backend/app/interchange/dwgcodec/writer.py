@@ -51,7 +51,7 @@ def to_bytes(doc, version=2018) -> tuple:
     if g.acis and ver >= 2013:
         extras["sections"] = {"AcDb:AcDsPrototype_1b": files.acds_section(g.acis)}
     data = files.write_file(ver, g.header, g.classes, objs, extras)
-    return data, {"version": ver, "objects": len(objs), "skipped": dict(g.skipped)}
+    return data, {"version": ver, "objects": len(objs), "skipped": dict(g.skipped), "lost": dict(g.lost)}
 
 
 def write_dwg(ezdxf_doc, path: str, version=2018) -> dict:

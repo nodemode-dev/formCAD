@@ -9,7 +9,7 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs, sheetfile
+from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs, mtextcolumns, sheetfile
 from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -122,7 +122,12 @@ def _move_block(doc, layout, rec) -> None:
     _move(doc, br.endblk, _ref(rec.get("endblk_entity")))
 
 
-def _reference(block, o, rec: dict, name: str, skipped) -> None:
+def _reference(layout, o, rec: dict, name: str, skipped) -> None:
+    block, row = layout.block, layout.block_record.dxf
+    if rec.get("description"):
+        block.dxf.description = _name(rec["description"])
+    if "insunits" in rec and layout.doc.dxfversion >= "AC1021":
+        row.units, row.explode, row.scale = int(rec["insunits"] or 0), int(rec.get("explodable", 1)), int(rec.get("block_scaling") or 0)
     if not o.fields.get("xref") and not o.fields.get("overlaid"):
         return
     path = str(rec.get("xref_path") or "")
@@ -415,6 +420,11 @@ def build(info: dict):
             if name not in doc.styles:
                 st = doc.styles.add(name, font=o.fields.get("font") or "txt", dxfattribs={"height": o.fields.get("height", 0.0), "width": o.fields.get("width") or 1.0,
                                                                                                "oblique": o.fields.get("oblique", 0.0)})
+                rec = recs.get(h) or {}
+                st.dxf.generation_flags = int(rec.get("generation") or 0) & 6
+                st.dxf.bigfont = str(rec.get("bigfont") or "")
+                if rec.get("vertical"):
+                    st.dxf.flags = int(st.dxf.get("flags", 0)) | 4
                 _move(doc, st, h)
             styles[h] = name
     linepattern.dress(doc, recs, ltypes, lambda v: _style_handle(doc, objs.get(_ref(v)), styles.get(_ref(v))), info["version"] >= 2007)
@@ -463,7 +473,7 @@ def build(info: dict):
             spaces[h] = doc.blocks.new(safe, base_point=o.fields.get("base", (0, 0, 0)))
             names[h] = safe
             _move_block(doc, spaces[h], recs.get(h))
-            _reference(spaces[h].block, o, recs.get(h) or {}, nm, skipped)
+            _reference(spaces[h], o, recs.get(h) or {}, nm, skipped)
     owned = collections.defaultdict(list)
     for h, o in sorted(objs.items()):
         if o.name in DRAWN or o.name in PARTS:
@@ -641,11 +651,12 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     elif n == "LWPOLYLINE":
         pts = f["points"]
         bul = f["bulges"] + [0.0] * (len(pts) - len(f["bulges"]))
-        wid = f["widths"] + [(f["constwidth"], f["constwidth"])] * (len(pts) - len(f["widths"]))
+        const = f["constwidth"] if not f["widths"] else 0.0
+        wid = f["widths"] + [(0.0, 0.0) if const else (f["constwidth"], f["constwidth"])] * (len(pts) - len(f["widths"]))
         rows = [(p[0], p[1], w[0], w[1], b) for p, w, b in zip(pts, wid, bul)]
         if not rows:
             return False
-        space.add_lwpolyline(rows, format="xyseb", close=f["closed"], dxfattribs={**a, "elevation": f["elevation"], "extrusion": f["extrusion"]})
+        space.add_lwpolyline(rows, format="xyseb", close=f["closed"], dxfattribs={**a, "elevation": f["elevation"], "extrusion": f["extrusion"], **({"const_width": const} if const else {})})
     elif n == "POLYLINE_2D":
         vs = [v for v in owned.get(o.handle, []) if v.name == "VERTEX_2D" and not v.fields.get("broken")]
         if not vs:
@@ -668,14 +679,14 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
         space.add_3dface(f["points"], dxfattribs={**a, "invisible_edges": f.get("invis", 0)})
     elif n == "SPLINE":
         if f["control"]:
-            sp = space.add_spline(dxfattribs={**a, "degree": f["degree"]})
+            sp = space.add_spline(degree=f["degree"], dxfattribs=a)
             sp.control_points = f["control"]
             sp.knots = f["knots"]
             if f["weights"]:
                 sp.weights = f["weights"]
             sp.closed = f["closed"]
         elif len(f["fit"]) >= 2:
-            sp = space.add_spline(f["fit"], dxfattribs={**a, "degree": f["degree"] or 3})
+            sp = space.add_spline(f["fit"], degree=f["degree"] or 3, dxfattribs=a)
             if f["closed"]:
                 sp.dxf.flags = 1
             if "start_tangent" in f and any(f["start_tangent"]):
@@ -1061,9 +1072,9 @@ def to_dxf(path: str, out: str, held: dict | None = None) -> dict:
 
 
 LWEIGHTS = (0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211)
-TAGGED = {"MULTILEADER", "MESH", "ACAD_TABLE", "DIMENSION", "MLINE", "LIGHT", "CAMERA", "OLE2FRAME", "OLEFRAME"}
+TAGGED = {"MULTILEADER", "MESH", "ACAD_TABLE", "DIMENSION", "ARC_DIMENSION", "MLINE", "LIGHT", "CAMERA", "OLE2FRAME", "OLEFRAME"}
 DIM_TYPES = {"DIMENSION_LINEAR": 0, "DIMENSION_ALIGNED": 1, "DIMENSION_ANG2LN": 2, "DIMENSION_DIAMETER": 3, "DIMENSION_RADIUS": 4,
-             "DIMENSION_ANG3PT": 5, "DIMENSION_ORDINATE": 6}
+             "DIMENSION_ANG3PT": 5, "DIMENSION_ORDINATE": 6, "ARC_DIMENSION": 8}
 DXF_NAMES = {"PLACEHOLDER": "ACDBPLACEHOLDER"}
 CELL_TAGS = ((0x1, "alignment", 170, "i"), (0x4, "fill_color", 63, "c"), (0x8, "content_color", 64, "c"), (0x2, "fill_none", 283, "i"),
              (0x10, "text_style", 7, "s"), (0x20, "text_height", 140, "d"), (0x800, "right_lineweight", 275, "i"), (0x80, "right_color", 65, "c"),
@@ -1438,6 +1449,9 @@ class _Importer:
               (271, r.get("attach_dir", 0)), (272, r.get("top_attach", 9)), (273, r.get("bottom_attach", 9)), (295, r.get("extend_to_text", 0))]
         return t
 
+    def t_arc_dimension(self, r: dict) -> list:
+        return self.t_dimension(r)
+
     def t_dimension(self, r: dict) -> list:
         kind = r.get("_name", "")
         base = DIM_TYPES.get(kind)
@@ -1460,6 +1474,8 @@ class _Importer:
             t.append((1, r["user_text"]))
         if r.get("text_rotation"):
             t.append((53, math.degrees(r["text_rotation"])))
+        if base in (0, 1) and r.get("ext_rotation"):
+            t.append((52, math.degrees(r["ext_rotation"])))
         if r.get("horiz_dir"):
             t.append((51, math.degrees(r["horiz_dir"])))
         t.append((71, r.get("attach", 5)))
@@ -1478,8 +1494,6 @@ class _Importer:
             t += [(100, "AcDbAlignedDimension"), (13, p("pt13")), (14, p("pt14"))]
             if base == 0:
                 t.append((50, math.degrees(r.get("dim_rotation", 0.0))))
-            if r.get("ext_rotation"):
-                t.append((52, math.degrees(r["ext_rotation"])))
             if base == 0:
                 t.append((100, "AcDbRotatedDimension"))
         elif base == 5:
@@ -1487,6 +1501,9 @@ class _Importer:
         elif base == 2:
             p16 = tuple(r.get("pt16", (0.0, 0.0)))[:2]
             t += [(100, "AcDb2LineAngularDimension"), (13, p("pt13")), (14, p("pt14")), (15, p("pt15")), (16, (p16[0], p16[1], 0.0))]
+        elif base == 8:
+            t += [(100, "AcDbArcDimension"), (13, p("pt13")), (14, p("pt14")), (15, p("pt15")), (70, int(r.get("is_partial", 0))), (40, r.get("start_angle", 0.0)), (41, r.get("end_angle", 0.0)),
+                  (71, int(r.get("has_leader", 0))), (16, p("pt16")), (17, p("pt17"))]
         elif base in (3, 4):
             t += [(100, "AcDbDiametricDimension" if base == 3 else "AcDbRadialDimension"), (15, p("pt15")), (40, r.get("leader_len", 0.0))]
         else:
@@ -2609,6 +2626,15 @@ class _Importer:
             d.flags = int(r.get("flags", 0)) & 15
             if r.get("lock_position") and self.doc.dxfversion >= "AC1021":
                 d.lock_position = 1
+        elif n == "MTEXT" and e.dxftype() == "MTEXT":
+            self.mtext_details(d, r)
+            cols = mtextcolumns.of_record(r)
+            if cols is not None and self.doc.dxfversion >= "AC1032" and not e.has_columns:
+                e.setup_columns(cols)
+        elif n == "IMAGE" and e.dxftype() == "IMAGE":
+            d.brightness, d.contrast, d.fade = (max(0, min(100, int(r.get(k, v)))) for k, v in (("brightness", 50), ("contrast", 50), ("fade", 0)))
+        elif n == "SPLINE" and e.dxftype() == "SPLINE" and float(r.get("fit_tol") or 0.0) > 1e-9:
+            d.fit_tolerance = float(r["fit_tol"])
         elif n == "POINT" and r.get("x_angle") and e.dxftype() == "POINT":
             d.angle = math.degrees(float(r["x_angle"]))
         elif n == "LEADER" and e.dxftype() == "LEADER":
@@ -2616,6 +2642,13 @@ class _Importer:
             style = self.ctx["dimstyles"].get(_ref(r.get("dimstyle")))
             if style:
                 d.dimstyle = style
+            note = self.x(r.get("annotation"))
+            if note and int(r.get("annot_type", 3)) in (0, 1, 2):
+                d.annotation_type, d.annotation_handle = int(r["annot_type"]), note
+            for k, src in (("text_height", "box_height"), ("text_width", "box_width"), ("hookline_direction", "hook_xdir"), ("horizontal_direction", "xdir"),
+                           ("leader_offset_block_ref", "offset_block"), ("leader_offset_annotation_placement", "endpt_proj")):
+                if r.get(src):
+                    d.set(k, r[src])
         elif n == "VIEWPORT" and e.dxftype() == "VIEWPORT":
             d.flags = int(r.get("status", 0))
             d.circle_zoom = int(r.get("circle_zoom", 100))
@@ -2627,6 +2660,26 @@ class _Importer:
                 d.clipping_boundary_handle = clip
         elif n == "HATCH" and e.dxftype() == "HATCH":
             self.hatch_details(e, r)
+
+    def mtext_details(self, d, r: dict) -> None:
+        d.line_spacing_style = 2 if r.get("ls_style") == 2 else 1
+        if 0.25 <= float(r.get("ls_factor", 1.0)) <= 4.0:
+            d.line_spacing_factor = float(r.get("ls_factor", 1.0))
+        d.flow_direction = int(r.get("direction") or 1)
+        if r.get("rect_height"):
+            d.defined_height = float(r["rect_height"])
+        flags = int(r.get("bg_flags") or 0)
+        if not flags & 0x13:
+            return
+        d.bg_fill = flags
+        d.box_fill_scale = float(r.get("bg_scale", 1.5))
+        col = r.get("bg_color") or {}
+        rgb = int(col.get("rgb", 0)) & 0xFFFFFFFF
+        d.bg_fill_color = _aci(col)
+        if rgb >> 24 == 0xC2:
+            d.bg_fill_true_color = rgb & 0xFFFFFF
+        if r.get("bg_transparency"):
+            d.bg_fill_transparency = int(r["bg_transparency"])
 
     def hatch_details(self, e, r: dict) -> None:
         if int(r.get("gradient") or 0):

@@ -6,12 +6,13 @@ from types import SimpleNamespace
 
 import ezdxf
 from ezdxf.document import Drawing as DxfDoc
+from ezdxf.lldxf import const as ZC
 from ezdxf.math import Vec2, Vec3
 
 from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, multiattrib, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, mtextcolumns, multiattrib, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -73,6 +74,7 @@ class Writer:
         self.region_parts = []
         self.linked = []
         self.grouped = []
+        self.bounded = []
 
     def start(self) -> None:
         top = max([e.handle for e in self.d.ents.values()] + [self.d.next_handle, 0x100])
@@ -336,11 +338,13 @@ class Writer:
         self.blocks[n] = blk
         br = blk.block_record
         try:
+            if rec.get("description"):
+                blk.block.dxf.description = C.esc_line(rec["description"])
             units = int(rec.get("insunits", 0) or 0)
             if self.rank >= R2007:
                 br.dxf.units = units
                 br.dxf.explode = 1 if rec.get("explodable", True) else 0
-                br.dxf.scale = 3
+                br.dxf.scale = int(rec.get("scaling", 0) or 0)
         except Exception:
             pass
         self.snap_table(br, rec)
@@ -495,6 +499,10 @@ class Writer:
                 except Exception as err:
                     self.r.drop(e.kind)
                     self.r.warn("A %s (handle %X) was not saved: %s" % (e.kind, e.handle, err))
+        for source, hatch in self.bounded:
+            ent = self.doc.entitydb.get(source)
+            if ent is not None and hatch in self.doc.entitydb:
+                ent.append_reactor_handle(hatch)
         if sketches := sum(1 for s, handles in d.spaces.items() if s.startswith("sketch:") and handles):
             self.r.drop("sketch", sketches)
 
@@ -515,6 +523,20 @@ class Writer:
                     ent.set_xdata(app, [(int(c), v) for c, v in items])
                 except Exception:
                     continue
+
+    def put_kept(self, ent, e) -> None:
+        kept = e.extra.get(C.KEEP) or {}
+        if kept.get("type") != ent.dxftype():
+            return
+        for k in C.KEPT_ATTRS[kept["type"]]:
+            if k in kept and ent.dxf.is_supported(k):
+                try:
+                    ent.dxf.set(k, tuple(kept[k]) if isinstance(kept[k], list) else kept[k])
+                except (ZC.DXFError, ValueError, TypeError):
+                    continue
+        note = kept.get("annotation")
+        if note and kept.get("of") == e.handle and note[1] in self.d.ents:
+            ent.dxf.annotation_type, ent.dxf.annotation_handle = int(note[0]), "%X" % note[1]
 
     def put_snapshot(self, ent, e) -> None:
         kind = e.kind
@@ -571,6 +593,7 @@ class Writer:
             except Exception:
                 pass
         self.fix_handle(first, e.handle)
+        self.put_kept(first, e)
         if e.extra.get(dxfobjs.LINK):
             self.linked.append((first, e))
         self.put_xdata(first, e)
@@ -729,6 +752,8 @@ class Writer:
         a["line_spacing_style"] = int(e.line_spacing_style)
         ent = self.new(lay, "MTEXT", a, e)
         ent.text = C.esc_multi(e.contents).replace("\n", "\\P")
+        if e.columns and self.rank >= C.version_rank("R2018"):
+            mtextcolumns.write(ent, e.columns, float(e.width or 0.0))
         return ent
 
     def w_attdef(self, e, lay):
@@ -857,7 +882,10 @@ class Writer:
             ent.dxf.pattern_angle = math.degrees(e.pattern_angle)
             ent.dxf.pattern_scale = float(e.pattern_scale or 1.0)
         ent.dxf.hatch_style = int(e.style)
-        base_color = self.props(e).get("color")
+        own = self.props(e)
+        if "true_color" in own:
+            ent.dxf.true_color = own["true_color"]
+        base_color = own.get("color")
         if base_color is None:
             ent.dxf.discard("color")
         else:
@@ -873,6 +901,7 @@ class Writer:
             path = ent.paths.add_polyline_path(pts, is_closed=True, flags=flags)
             if e.associative and loop.get("sources"):
                 path.source_boundary_objects = ["%X" % h for h in loop["sources"] if h in self.d.ents]
+                self.bounded += [("%X" % h, "%X" % e.handle) for h in loop["sources"] if h in self.d.ents]
         return ent
 
     def w_dimension(self, e, lay):
@@ -894,15 +923,33 @@ class Writer:
                 a[name] = _p3(v)
         if e.dim_type in ("linear", "aligned"):
             a["angle"] = math.degrees(e.rotation) if e.dim_type == "linear" else 0.0
-        ent = self.new(lay, "DIMENSION", a, e)
+        kind = "DIMENSION"
+        if e.dim_type == "arc" and self.rank >= R2000 and e.p13 and e.p14 and e.p15:
+            kind = "ARC_DIMENSION"
+            ways = [math.atan2(p[1] - e.p15[1], p[0] - e.p15[0]) % math.tau for p in (e.p13, e.p14)]
+            a.update(dimtype=(8 if self.rank >= C.version_rank("R2018") else 5) | a["dimtype"] & ~7, start_angle=ways[0], end_angle=ways[1], is_partial=0, has_leader=0)
+        ent = self.new(lay, kind, a, e)
         if e.overrides:
-            xd = TB.dstyle_xdata(e.overrides)
+            xd = TB.dstyle_xdata(e.overrides, self.handle_of)
             if xd:
                 try:
                     ent.set_xdata("ACAD", xd)
                 except Exception:
                     pass
         return ent
+
+    def handle_of(self, var: str, name: str) -> str:
+        from ezdxf.render.arrows import ARROWS
+
+        if "BLK" not in var:
+            table = self.doc.styles if var == "DIMTXSTY" else self.doc.linetypes
+            return table.get(name).dxf.handle if name and table.has_entry(name) else ""
+        if name in ("", "."):
+            return "0"
+        if self.d.tables["blocks"].has(name):
+            return self.block_layout(name).block_record_handle
+        arrow = ARROWS.arrow_name(name)
+        return ARROWS.arrow_handle(self.doc.blocks, arrow) if ARROWS.is_acad_arrow(arrow) or ARROWS.is_ezdxf_arrow(arrow) else ""
 
     def make_dim_block(self, e) -> str:
         try:
