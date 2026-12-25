@@ -13,7 +13,7 @@ from pathlib import Path
 SPEC = "1.6"
 SPDX = {
     "Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "MPL-2.0", "LGPL-2.1-only", "LGPL-2.1-or-later",
-    "LGPL-3.0-only", "GPL-2.0-only", "GPL-3.0-only", "GPL-3.0-or-later", "0BSD", "BSL-1.0", "Unlicense", "CC0-1.0",
+    "LGPL-3.0-only", "LGPL-3.0-or-later", "GPL-2.0-only", "GPL-3.0-only", "GPL-3.0-or-later", "0BSD", "BSL-1.0", "Unlicense", "CC0-1.0",
     "OFL-1.1", "PSF-2.0", "Python-2.0", "BlueOak-1.0.0", "CC-BY-4.0", "MIT-0", "Unicode-3.0", "Apache-2.0 WITH LLVM-exception",
 }
 CLASSIFIERS = {
@@ -23,9 +23,19 @@ CLASSIFIERS = {
     "ISC License (ISCL)": "ISC",
     "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
     "GNU Lesser General Public License v2 (LGPLv2)": "LGPL-2.1-only",
+    "GNU Lesser General Public License v3 or later (LGPLv3+)": "LGPL-3.0-or-later",
+    "GNU General Public License v3 or later (GPLv3+)": "GPL-3.0-or-later",
     "Python Software Foundation License": "PSF-2.0",
     "zlib/libpng License": "Zlib",
 }
+STATED = {
+    "bcf-client": "GPL-3.0-or-later",
+    "colorama": "BSD-3-Clause",
+    "netgen-occt": "LGPL-2.1-only WITH OCCT-exception-1.0",
+    "ocpsvg": "Apache-2.0",
+    "pywinpty": "MIT",
+}
+RECORDS = {"kernel": "kernel-licence.json", "mesher": "mesher-licence.json", "bim": "bim-licence.json"}
 EXTRA = {
     "kernel": [
         {
@@ -125,7 +135,7 @@ def installed(site):
                 classifier = CLASSIFIERS.get(line.split("::")[-1].strip())
             elif line.startswith("License: ") and not lic and len(line) < 80 and "\n" not in line:
                 short = line[9:].strip()
-                if short and short.upper() != "UNKNOWN":
+                if short and short.upper() != "UNKNOWN" and not short.lower().startswith("copyright"):
                     classifier = classifier or short
             elif line.startswith("Requires-Dist: ") and "extra ==" not in line:
                 dep = re.match(r"Requires-Dist:\s*([A-Za-z0-9_.\-]+)", line)
@@ -158,7 +168,7 @@ def python_components(path, site, closure):
                 "name": item["name"],
                 "version": item["version"],
                 "purl": f"pkg:pypi/{key}@{item['version']}",
-                "licence": known.get("licence"),
+                "licence": STATED.get(key) or known.get("licence"),
                 "hashes": [("SHA-256", h) for h in item["hashes"]],
                 "requires": [d for d in known.get("requires", []) if d in items],
                 "key": key,
@@ -325,6 +335,12 @@ def check(bom):
     return problems
 
 
+def archive_licence(repo, name, own):
+    if name not in RECORDS:
+        return own
+    return json.loads((Path(repo) / "backend" / "app" / "data" / RECORDS[name]).read_text(encoding="utf-8"))["licence"]
+
+
 def plan(repo):
     return {
         "engine": {"kind": "python", "files": ["backend/requirements.txt"], "site": "backend/venv", "licence": "Apache-2.0", "closure": True},
@@ -371,8 +387,10 @@ def main():
             comps = npm_components(files[0], args.include_dev)
         else:
             comps = cargo_components(files[0])
-        bom = build(name, version, spec["licence"], comps, EXTRA.get(name, []), str(files[0].relative_to(repo)) if files[0].is_relative_to(repo) else files[0].name, files)
+        bom = build(name, version, archive_licence(repo, name, spec["licence"]), comps, EXTRA.get(name, []), str(files[0].relative_to(repo)) if files[0].is_relative_to(repo) else files[0].name, files)
         problems = check(bom)
+        if site and name in RECORDS:
+            problems += [f"{c['name']} states no licence this script knows; read its files and add it to STATED" for c in bom["components"] if "licenses" not in c]
         target = out / f"formCAD-v{version}-{name}.cdx.json"
         target.write_text(json.dumps(bom, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         unknown = sum(1 for c in bom["components"] if "licenses" not in c)

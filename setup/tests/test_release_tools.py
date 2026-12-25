@@ -49,6 +49,34 @@ def test_a_rebuild_under_a_new_number_starts_from_an_empty_record_and_names_ever
     assert all(t["archive"] == "bim-gpl-0.9.0-2-%s.tar.gz" % name for name, t in merged["targets"].items())
 
 
+def test_the_parts_list_of_a_worker_has_the_licence_of_its_archive_and_of_every_part(tmp_path):
+    repo = tmp_path / "repo"
+    site = repo / "bim" / "venv" / "lib" / "python3.12" / "site-packages"
+    (repo / "backend" / "app" / "data").mkdir(parents=True)
+    (repo / "backend" / "app" / "data" / "bim-licence.json").write_text('{"licence": "GPL-3.0-or-later"}', encoding="utf-8")
+    parts = {
+        "bcf-client": "Classifier: License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+        "ifcdiff": "Classifier: License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)",
+        "pystache": "License: Copyright (C) 2012 Somebody\nClassifier: License :: OSI Approved :: MIT License",
+    }
+
+    def parts_list(**more):
+        for name, licence in {**parts, **more}.items():
+            folder = site / ("%s-1.0.dist-info" % name)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "METADATA").write_text("Name: %s\nVersion: 1.0\n%s\n\n" % (name, licence), encoding="utf-8")
+        (repo / "bim" / "requirements_bim.txt").write_text("".join("%s==1.0\n" % name for name in {**parts, **more}), encoding="utf-8")
+        return subprocess.run([sys.executable, "-I", str(REPO / "release" / "sbom" / "formcad_sbom.py"), "--repo", str(repo), "--out", str(tmp_path), "--version", "1", "--component", "bim"], capture_output=True, text=True, timeout=60)
+
+    assert parts_list().returncode == 0
+    made = json.loads((tmp_path / "formCAD-v1-bim.cdx.json").read_text(encoding="utf-8"))
+    assert made["metadata"]["component"]["licenses"] == [{"license": {"id": "GPL-3.0-or-later"}}]
+    found = {c["name"]: c["licenses"] for c in made["components"]}
+    assert [found[name][0]["license"]["id"] for name in parts] == ["GPL-3.0-or-later", "LGPL-3.0-or-later", "MIT"]
+    silent = parts_list(nobody="Summary: says nothing")
+    assert silent.returncode == 1 and "nobody states no licence" in silent.stdout
+
+
 def test_the_browser_build_takes_its_bim_part_from_the_release_on_record_and_refuses_another_file(tmp_path, monkeypatch):
     part = tmp_path / "bim-web-7"
     (part / "wheels").mkdir(parents=True)
