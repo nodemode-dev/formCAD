@@ -4,6 +4,7 @@ import { keyedList } from './kit';
 import { inkOf } from './review-draw';
 import { goMark, iconButton, KIND_LABEL, labelOf, STATUSES } from './review-kit';
 import { allMarks, keep, kept, markOf, picks, send } from './review-marks';
+import { menuAt } from './review-menu';
 import { filterMarks, sortMarks, windowed, type Filter, type SortKey } from './review-math';
 import { exportList } from './review-out';
 import { reviewView } from './review-view';
@@ -57,6 +58,7 @@ export function reviewList(): { root: HTMLElement; paint(): void } {
     sel.setAttribute('aria-label', t('Status'));
     sel.addEventListener('change', () => { const id = String(r.dataset.id), ids = picks.has(id) ? picks.ids() : [id]; void send(ids.map((x) => ({ op: 'edit', id: x, status: sel.value }))); });
     r.addEventListener('click', (e) => { if (!(e.target as Element).closest('select, .cv-dd-btn')) choose(String(r.dataset.id), e); });
+    r.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); menuAt(e, null, String(r.dataset.id)); });
     r.addEventListener('dblclick', (e) => { const m = markOf(String(r.dataset.id)); if (m && !(e.target as Element).closest('select, .cv-dd-btn')) { goMark(m); picks.set([String(m.id)]); } });
     return r;
   }, (r, m) => {
@@ -105,6 +107,8 @@ export function reviewList(): { root: HTMLElement; paint(): void } {
     grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', move), { once: true });
   });
   new ResizeObserver(() => { if (rows.clientHeight) draw(); }).observe(rows);
+
+  bim.onSwitch(() => { words.value = ''; for (const f of ['status', 'kind', 'author']) pick(f).value = ''; here = false; sort = 'page'; down = false; from = ''; rows.scrollTop = 0; });
 
   let last = '';
   function paint(): void {

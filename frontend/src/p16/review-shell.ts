@@ -22,6 +22,7 @@ reviewView.whenMounted(() => {
   reviewView.box.append(bars.top, bars.tools, main, list.root);
   reviewView.view.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); menuAt(e, reviewView.at(e)); });
   bindKeys({ chest: (n) => chest.run(n), find: () => side.open('find') });
+  window.addEventListener('focus', () => { if (reviewView.shown) bim.schedule(0, true); });
   const paint = (): void => {
     if (!reviewView.shown) return;
     reviewView.box.dataset.area = bim.area;

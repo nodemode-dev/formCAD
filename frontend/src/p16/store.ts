@@ -78,6 +78,10 @@ class BimStore {
   private due = 0;
   private seq = 0;
   private propSeq = 0;
+  private asked = 0;
+  private answered = 0;
+  private revs: number[] = [];
+  private readonly mine = new Set<number>();
 
   onChange(fn: () => void): void { this.subs.add(fn); }
   onPick(fn: () => void): void { this.pickSubs.add(fn); }
@@ -112,6 +116,7 @@ class BimStore {
     if (id === this.docId) { if (!this.loaded && this.isBim()) this.schedule(0); return; }
     freshFields();
     this.docId = id;
+    this.mine.clear(); this.revs = []; this.asked++;
     this.sum = null; this.loaded = false; this.error = ''; this.pick = null; this.more = []; this.wanted = null; this.props = null;
     this.building = null; this.sheets = null; this.coord = null; this.review = null; this.site = null; this.concept = null;
     this.systems = null; this.electrical = null; this.perform = null;
@@ -125,18 +130,52 @@ class BimStore {
     if (this.isBim()) this.schedule(0);
   }
 
-  schedule(delay = 80): void {
+  /** Remembers a change that this window made to the review alone, so that only the review is read again. */
+  own(rev: unknown): void { if (typeof rev === 'number') this.mine.add(rev); }
+
+  heard(rev: number): void {
+    this.revs.push(rev);
+    if (!this.mine.has(rev)) this.trees.clear();
+    this.schedule(80, true);
+  }
+
+  schedule(delay = 80, review = false): void {
     if (!this.isBim()) return;
+    if (!review) this.asked++;
     const due = performance.now() + delay;
     if (this.timer && this.due <= due) return;
     window.clearTimeout(this.timer);
     this.due = due;
-    this.timer = window.setTimeout(() => { this.timer = 0; void this.refresh(); }, delay);
+    this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      if (this.revs.some((r) => !this.mine.has(r))) { this.trees.clear(); this.asked++; }
+      this.revs = [];
+      void (this.loaded && this.asked === this.answered ? this.readReview() : this.refresh());
+    }, delay);
+  }
+
+  private takeReview(review: Json): void {
+    this.review = review;
+    const rs = (review.sets ?? []) as Json[];
+    if (!rs.some((s) => s.id === this.rset)) { this.rset = String(rs[0]?.id ?? ''); this.rpage = 1; }
+  }
+
+  private async readReview(): Promise<void> {
+    if (!this.docId || !this.isBim()) return;
+    const seq = ++this.seq, id = this.docId;
+    try {
+      const review = await req<Json>('GET', docUrl(id, 'review'));
+      if (seq !== this.seq || id !== this.docId) return;
+      this.takeReview(review);
+      this.error = '';
+    } catch (e) { this.error = text(e); }
+    this.emit();
   }
 
   async refresh(): Promise<void> {
     if (!this.docId || !this.isBim()) return;
-    const seq = ++this.seq;
+    const seq = ++this.seq, asked = Math.max(this.asked, this.answered + 1);
+    this.asked = asked;
     const id = this.docId;
     if (this.loaded && this.lead) await this.lead();
     if (seq !== this.seq || id !== this.docId) return;
@@ -152,9 +191,8 @@ class BimStore {
       this.systems = systems;
       this.electrical = electrical;
       this.perform = perform;
-      this.review = review;
-      const rs = (review.sets ?? []) as Json[];
-      if (!rs.some((s) => s.id === this.rset)) { this.rset = String(rs[0]?.id ?? ''); this.rpage = 1; }
+      this.takeReview(review);
+      this.answered = asked;
       this.coord = coord;
       this.coordSig = JSON.stringify(coord.links ?? []);
       this.watch();
@@ -340,8 +378,9 @@ class BimStore {
 
   async reviewCall<T = Json>(method: string, tail: string, body?: unknown): Promise<T | null> {
     try {
-      const out = await req<T>(method, docUrl(this.docId, tail ? `review/${tail}` : 'review'), body);
-      this.schedule(0);
+      const out = await req<T>(method, docUrl(this.docId, tail ? `review/${tail}` : 'review'), body), alone = tail !== 'punch/issues';
+      if (alone) this.own((out as { rev?: unknown } | undefined)?.rev);
+      this.schedule(0, alone);
       return out;
     } catch (e) {
       toast(text(e), 'error');
@@ -410,5 +449,5 @@ class BimStore {
 
 export const bim = new BimStore();
 
-events.on('doc', (e) => { if (e.id === docStore.activeId && bim.isBim()) { bim.trees.clear(); bim.schedule(); } });
+events.on('doc', (e) => { if (e.id === docStore.activeId && bim.isBim()) bim.heard(e.rev); });
 events.on('bimworker', (e) => { bim.worker = e; bim.emit(); if (e.available) bim.schedule(0); });

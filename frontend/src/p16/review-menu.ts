@@ -53,10 +53,10 @@ commands.add(
 
 let menu: PopupMenu | null = null;
 
-export function menuAt(e: MouseEvent, at: number[]): void {
-  if (bim.rtool || bim.rcompare) return;
+export function menuAt(e: MouseEvent, at: number[] | null, row = ''): void {
+  if (!row && (bim.rtool || bim.rcompare)) return;
   place = at;
-  const id = (e.target as Element).closest<SVGElement>('[data-mark]')?.dataset.mark;
+  const id = row || (e.target as Element).closest<SVGElement>('[data-mark]')?.dataset.mark;
   if (id && !picks.has(id)) picks.set([id]);
   const m = id ? markOf(id) : undefined;
   const items: MenuItem[] = id ? ['rvw-words', ...(m?.url || m?.link && m.link.page !== m.page ? ['rvw-follow'] : []), { label: 'Status', items: STATUSES.map((s) => `rvw-status-${s.toLowerCase()}`) }, '-', 'rvw-cut', 'rvw-copy', 'rvw-paste', 'rvw-double', 'rvw-delete', '-',

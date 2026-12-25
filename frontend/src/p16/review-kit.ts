@@ -52,6 +52,7 @@ export async function useTool(id: string): Promise<void> {
   reviewView.hand = false;
   ropts.text = '';
   ropts.url = '';
+  ropts.told = 0;
   if (bim.rtool === id) { bim.setTool(id); return; }
   if (id === 'mark:image') {
     const path = await pickPath('open', 'Choose Image', ropts.image, IMAGES, 'Choose');

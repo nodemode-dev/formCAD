@@ -14,7 +14,7 @@ const START: Record<string, Partial<Style>> = { highlight: { colour: 'yellow', o
 interface Kept { looks: Record<string, Partial<Style>>; keep: boolean; side: string; sideOpen: boolean; list: boolean; listHigh: number; linked: boolean }
 
 function load(): Kept {
-  const first: Kept = { looks: {}, keep: false, side: 'thumbs', sideOpen: true, list: true, listHigh: 168, linked: true };
+  const first: Kept = { looks: {}, keep: false, side: 'thumbs', sideOpen: true, list: false, listHigh: 168, linked: true };
   try { const v: unknown = JSON.parse(stored(KEY) ?? '{}'); return v && typeof v === 'object' ? { ...first, ...v as Partial<Kept> } : first; } catch { return first; }
 }
 
@@ -78,11 +78,12 @@ export async function send(ops: Op[]): Promise<Json[] | null> {
   if (!ops.length) return [];
   const doc = bim.docId;
   try {
-    const done = (await req<{ result: { marks: Json[] } }>('POST', docUrl(doc, 'review/marks/batch'), { ops })).result.marks, made = done.filter((_m, i) => ops[i].op !== 'delete');
+    const out = await req<{ rev: number; result: { marks: Json[] } }>('POST', docUrl(doc, 'review/marks/batch'), { ops }), done = out.result.marks, made = done.filter((_m, i) => ops[i].op !== 'delete');
     if (doc !== bim.docId) return made;
+    bim.own(out.rev);
     merge(made, new Set(ops.filter((o) => o.op === 'delete').map((o) => String(o.id))));
     bim.emit();
-    bim.schedule(200);
+    bim.schedule(200, true);
     return made;
   } catch (e) {
     toast(text(e), 'error');

@@ -31,7 +31,7 @@ export const scaleAt = (page: Json | undefined, pts: number[][]): number => {
   return Number(inside?.scale ?? page?.scale ?? 0);
 };
 
-export const ropts = { text: '', stamp: 'Approved', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, all: true, link: 0, punch: '', assignee: '', url: '', image: '', priority: 'Normal',
+export const ropts = { text: '', stamp: 'Approved', name: 'Item', unit_cost: 0, labour: 0, waste: 0, distance: 1000, told: 0, all: true, link: 0, punch: '', assignee: '', url: '', image: '', priority: 'Normal',
   snap: true, turned: true, sizes: false, depth: 0, slope: 0, assembly: '', recipe: null as null | Json[], known: 1000, region: 50, regionName: '',
   checked: null as null | ((lines: string[], bad: boolean) => void), found: null as null | (() => void),
   voice: null as null | { data: string; mime: string; seconds: number } };
@@ -166,12 +166,13 @@ class ReviewView {
     return true;
   }
 
-  get engaged(): boolean { return bim.rdraft.length > 0 || !!this.from || !!bim.rtool || !!bim.rsel; }
+  get engaged(): boolean { return bim.rdraft.length > 0 || !!this.from || !!bim.rtool || !!bim.rsel || !!bim.rcompare; }
 
   /** Esc: first the points, then the tool, then the selection. */
   cancel(): boolean {
     if (bim.rdraft.length || this.from) { bim.rdraft = []; this.hover = null; this.from = null; this.net = null; this.inking = false; this.paintDraft(); return true; }
     if (bim.rtool) { bim.rpair = null; bim.setTool(''); return true; }
+    if (bim.rcompare) { bim.rcompare = null; bim.emit(); return true; }
     if (bim.rsel) { picks.set([]); return true; }
     return false;
   }
@@ -518,7 +519,7 @@ class ReviewView {
     if (pts.length < least) { if (pts.length > 1 || least === 3) toast(t(least === 3 ? 'This markup needs three points or more; finish with Enter or a double-click.' : 'This markup needs two points or more.'), 'info'); return; }
     const look = lookOf(kind), body: Json = {}, box = boxOf(pts), last = pts[pts.length - 1];
     if (WORDY.has(kind)) {
-      const said = await typeOn(this.frame, { at: kind === 'textbox' ? [box[0], box[1]] : last, page: this.size, start: ropts.text, width: kind === 'textbox' ? box[2] - box[0] : undefined, size: look.font_size, colour: look.colour });
+      const said = ropts.text || await typeOn(this.frame, { at: kind === 'textbox' ? [box[0], box[1]] : last, page: this.size, width: kind === 'textbox' ? box[2] - box[0] : undefined, size: look.font_size, colour: look.colour });
       this.focus();
       if (!said) return;
       body.text = said;
@@ -569,9 +570,10 @@ class ReviewView {
     const base = { set: bim.rset, page: bim.rpage };
     if (tool === 'known') {
       if (pts.length < 2) return;
-      const real = await this.askScale(pts, 'known');
+      const told = ropts.told, real = told || await this.askScale(pts, 'known');
       if (!real) return;
-      await bim.reviewCall('POST', `sets/${encodeURIComponent(base.set)}/pages/${base.page}/calibrate`, { points: pts.slice(0, 2), distance: real, all_pages: false });
+      ropts.told = 0;
+      await bim.reviewCall('POST', `sets/${encodeURIComponent(base.set)}/pages/${base.page}/calibrate`, { points: pts.slice(0, 2), distance: real, all_pages: told > 0 && ropts.all });
       bim.setTool('');
     } else if (tool === 'length' || tool === 'area' || tool === 'count') {
       if ((tool === 'length' && pts.length < 2) || (tool === 'area' && pts.length < 3)) { toast(t(tool === 'area' ? 'An area needs three points or more.' : 'A length needs two points or more.'), 'info'); return; }
