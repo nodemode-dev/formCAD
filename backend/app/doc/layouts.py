@@ -264,8 +264,9 @@ def apply_changes(d, ps: dict, changes: dict) -> dict:
             raise LayoutError("The paper size must be numbers in millimetres.")
         if not papers.sane(w, h):
             raise LayoutError("The paper sides are between 0 and 5080 millimetres.")
-        out["width"], out["height"] = w, h
-        out["paper"] = papers.name_for_size(w, h)
+        if any(abs(a - b) > 0.01 for a, b in zip(sorted((w, h)), sorted((out["width"], out["height"])))):
+            out["width"], out["height"] = w, h
+            out["paper"] = papers.name_for_size(w, h)
     if "landscape" in ch:
         out["landscape"] = _bool(ch["landscape"], "Landscape")
     lo, hi = min(out["width"], out["height"]), max(out["width"], out["height"])

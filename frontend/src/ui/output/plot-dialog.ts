@@ -172,6 +172,7 @@ export class PlotDialog extends Dialog {
       const done = await followJob(job, `${t('Plot')} ${name}`);
       if (done.state === 'done') {
         toast(`${t('Plotted')} ${name} ${t('to')} ${done.printed || done.path || path}`);
+        for (const note of done.notes ?? []) toast(note);
         this.close();
       } else {
         this.say(done.message);

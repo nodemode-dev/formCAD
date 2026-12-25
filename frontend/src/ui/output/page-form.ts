@@ -45,6 +45,7 @@ export class PageForm {
   private readonly cust: HTMLElement;
   private readonly win: HTMLElement;
   private readonly off: HTMLElement;
+  private view = false;
   private landscape = true;
   private papers: PaperSize[] = [];
   private mode: FormMode = { model: true, scale: true };
@@ -91,19 +92,21 @@ export class PageForm {
 
   private applyMode(): void {
     const model = this.mode.model;
-    setOptions(this.area, model ? AREAS : [['layout', t('Layout')]]);
-    this.area.enable(model);
+    const own = !model && this.mode.scale;
+    setOptions(this.area, model ? AREAS : [['layout', t('Layout')], ...AREAS.map(([v, s]) => [v, t(s)] as const), ...(this.view ? [['view', t('View')] as const] : [])]);
+    this.area.enable(model || own);
     setHidden(this.cust, this.paper.get() !== CUSTOM);
-    setHidden(this.win, !(model && this.area.get() === 'window'));
+    setHidden(this.win, !((model || own) && this.area.get() === 'window'));
+    setHidden(this.pick, !model);
     setClass(this.fit.el, 'op-hold', !model && !this.mode.scale);
     setClass(this.scale.el, 'op-hold', !model && !this.mode.scale);
     this.scale.enable(!this.fit.get());
     setClass(this.center.el, 'op-hold', !model && !this.mode.scale);
-    setClass(this.off, 'op-hold', !model);
+    setClass(this.off, 'op-hold', !model && !own);
     this.deviceOutput = this.outputs[this.device.get() as string] ?? 'pdf';
-    const svgOut = this.deviceOutput === 'svg';
-    this.ox.enable(!this.center.get() && !svgOut);
-    this.oy.enable(!this.center.get() && !svgOut);
+    const shift = own && this.area.get() === 'layout' || !this.center.get() && (own || this.deviceOutput !== 'svg');
+    this.ox.enable(shift);
+    this.oy.enable(shift);
     this.copies.enable(this.deviceOutput === 'printer');
   }
 
@@ -139,8 +142,17 @@ export class PageForm {
     });
   }
 
+  private keep(f: Field, value: string): void {
+    const have = Array.from((f.input as HTMLSelectElement).options, (o) => [o.value, o.textContent ?? ''] as const);
+    if (value && !have.some(([v]) => v === value)) setOptions(f, [...have, [value, value]]);
+  }
+
   fill(s: FormState): void {
     this.landscape = s.landscape;
+    this.view = s.area === 'view';
+    this.applyMode();
+    this.keep(this.device, s.device);
+    this.keep(this.style, s.styleTable);
     this.device.set(s.device);
     const known = this.papers.some((p) => p.name === s.paper);
     this.paper.set(known ? s.paper : CUSTOM);

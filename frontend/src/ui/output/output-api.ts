@@ -17,7 +17,7 @@ export interface PageSetupRecord {
 }
 export interface PlotJob {
   id: string; doc: string; kind: string; state: 'queued' | 'running' | 'done' | 'failed'; message: string; created: number; finished: number | null;
-  output?: string; mime?: string; size?: number; path?: string; printed?: string; pages?: Array<{ name: string; width: number; height: number; empty: boolean }>;
+  output?: string; mime?: string; size?: number; path?: string; printed?: string; notes?: string[]; pages?: Array<{ name: string; width: number; height: number; empty: boolean }>;
 }
 export interface StyleTableInfo { name: string; kind: 'color' | 'named'; description: string; builtin: boolean; stored: boolean; file: string; count: number }
 export interface PlotStyle {

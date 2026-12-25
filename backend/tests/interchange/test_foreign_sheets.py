@@ -450,3 +450,16 @@ def test_a_sheet_renamed_in_capitals_only_keeps_its_objects_in_every_save(docs, 
         d = docs.open(path)
         assert "layout1" in [r["name"] for r in d.get("/layouts")["layouts"]]
         assert [(e["radius"], e["owner"]) for e in d.entities("circle")] == [(7, "layout:layout1")]
+
+
+def test_a_page_setup_given_back_unchanged_keeps_the_paper_of_the_file(docs, tmp_path):
+    d = docs.open(written(tmp_path, "dxf"))
+    before = setup_of(d, "Detail")
+    d.put("/layouts/Detail/pagesetup", {"width": 297, "height": 420, "landscape": True, "plot_area": "layout"})
+    after = setup_of(d, "Detail")
+    assert (after["paper"], after["rotation"], after["sheet"]) == (before["paper"], before["rotation"], before["sheet"]) and "ISO_A3" in after["paper"]
+    d.put("/layouts/Detail/pagesetup", {"orientation": "portrait"})
+    out = tmp_path / "turned.dxf"
+    ok(d, "export", path=str(out))
+    x = ezdxf.readfile(out).layouts.get("Detail").dxf
+    assert (x.paper_width, x.paper_height, x.plot_rotation) == (297, 420, 0)
