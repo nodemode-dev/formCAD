@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 pub const APP: &str = "FormCAD";
+pub const LOST: &str = "FormCAD's engine stopped, so this window cannot go on. Start FormCAD again: it then offers the drawings that have unsaved work.";
 pub const ADDRESS_WAIT: Duration = Duration::from_secs(90);
 pub const KEY_WAIT: Duration = Duration::from_secs(10);
 pub const EXIT_WAIT: Duration = Duration::from_secs(1);

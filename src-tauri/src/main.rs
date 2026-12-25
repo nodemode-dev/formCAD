@@ -157,6 +157,27 @@ fn engine_failed(handle: &tauri::AppHandle, failure: engine_start::Failure, tail
     handle.exit(1);
 }
 
+/// The engine ended while the window was open. An engine that the app ended itself has left its slot before.
+fn engine_lost(handle: &tauri::AppHandle) {
+    let held = handle.state::<Backend>().0.lock().is_ok_and(|mut slot| slot.take().is_some());
+    if !held || handle.state::<ExitGate>().0.load(Ordering::SeqCst) {
+        return;
+    }
+    eprintln!("formcad: the engine stopped while the window was open");
+    let again = handle
+        .dialog()
+        .message(engine_start::LOST)
+        .title(engine_start::APP)
+        .kind(tauri_plugin_dialog::MessageDialogKind::Error)
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom("Start again".into(), "Quit".into()))
+        .blocking_show();
+    open_exit_gate(handle);
+    if again {
+        handle.restart();
+    }
+    handle.exit(1);
+}
+
 fn open_exit_gate(handle: &tauri::AppHandle) {
     handle.state::<ExitGate>().0.store(true, Ordering::SeqCst);
 }
@@ -535,6 +556,12 @@ fn main() {
                                 reveal::conceal(&window);
                                 traffic_lights::place(&window.as_ref().window());
                                 window_state::restore(&window, &place);
+                                while let Some(step) = events.recv().await {
+                                    if matches!(step, Ok(CommandEvent::Terminated(_)) | Err(None)) {
+                                        break;
+                                    }
+                                }
+                                std::thread::spawn(move || engine_lost(&handle));
                             }
                             Err(_) => engine_failed(&handle, engine_start::Failure::Window, &engine_start::Tail::default()),
                         }
