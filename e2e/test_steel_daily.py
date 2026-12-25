@@ -1,7 +1,7 @@
 """A detailer's day in the Steel and rebar panel: members from the section tables, a connection changed, parts numbered, bars that follow the beam."""
 import os
 
-from helpers import new_drawing, pick_workspace, until
+from helpers import until
 
 PANEL = '[data-panel="bimsteel"]'
 
@@ -24,12 +24,11 @@ def shot(page, name):
 
 
 def test_members_a_connection_marks_and_bars_from_the_panel(page, api):
-    doc = new_drawing(page, api)
+    doc = api.post("/api/docs", {"template": "bim", "name": "Frame"})["id"]
     base = "/api/docs/%s/building" % doc
-    pick_workspace(page, "BIM")
-    page.locator(PANEL).wait_for(state="attached", timeout=10000)
-    if not page.locator(PANEL + " .bim-tab").first.is_visible():
-        page.locator(PANEL + " > .cv-group-head").click()
+    page.wait_for_function("() => !!window.formcadP16?.bimStage?.layer && !!window.formcadP16.bim.building", timeout=20000)
+    page.evaluate("() => window.formcadP16.bimStage.setArea('steel')")
+    page.locator(PANEL + " .bim-tab").first.wait_for(state="visible", timeout=10000)
     elements = lambda: api.get(base)["elements"]
     tab(page, "Members")
     until(lambda: field(page, "Section table").locator("option").count() > 10, what="section tables")
@@ -50,14 +49,22 @@ def test_members_a_connection_marks_and_bars_from_the_panel(page, api):
     press(page, "Add member")
     until(lambda: len(elements()) == 3, what="a beam")
     beam = next(e for e in elements() if e["kind"] == "beam")
-    assert (beam["profile"]["name"], beam["grade"]) == ("UB305X165X40", "S275")
+    row = api.get(base + "/steel/lists")["members"][0]
+    assert (row["mark"], row["profile"], row["grade"], row["length_mm"]) == (beam["id"], "UB305X165X40", "S275", 6000)
     shot(page, "members")
 
     tab(page, "Connections")
     press(page, "Connect every joint")
-    joints = until(lambda: [e for e in elements() if e["kind"] == "connection"], what="connections")
-    fin = next(e for e in joints if e["type"] == "fin")
-    page.evaluate("(id) => window.__formcadPick && window.__formcadPick(id)", fin["id"])
+    until(lambda: any(e["kind"] == "connection" for e in elements()), what="connections")
+    held = lambda i: api.get(base + "/steel/connections/" + i)
+    fin = next(e for e in elements() if e["kind"] == "connection" and held(e["id"])["type"] == "fin")
+    page.evaluate("(id) => { const p = window.formcadP16; p.bim.clicked(p.layer.pickOf(id), false); }", fin["id"])
+    until(lambda: field(page, "Bolt rows").input_value() == str(held(fin["id"])["set"]["bolts"]["rows"]) and field(page, "Bolt columns").input_value() == "1", what="the fields of the picked connection")
+    field(page, "Bolt rows").fill("2")
+    field(page, "Plate thickness").fill("12")
+    press(page, "Change the picked connection")
+    until(lambda: held(fin["id"])["set"]["bolts"]["rows"] == 2, what="the changed connection")
+    assert held(fin["id"])["holes"] == {beam["id"]: 2} and held(fin["id"])["plates"][0]["size"].startswith("PL12")
     shot(page, "joints")
 
     tab(page, "Shop and site")

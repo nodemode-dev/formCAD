@@ -76,23 +76,34 @@ export function steelPanel(): DockPanel {
       const leg = numberCtl('Weld leg (mm)', 6);
       const crep = reportBox(4);
       const sizes = (): Json => ({ bolts: { rows: rows.get(), cols: cols.get(), d: dia.get(), pitch: pitch.get(), gauge: gauge.get() }, weld: leg.get() ?? 6, ...(thick.get() ? { plate: { t: thick.get() } } : {}) });
-      const connection = (): Json | undefined => (bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? ((bim.building?.elements ?? []) as Json[]).find((e) => e.id === bim.pick?.guid) : undefined);
-      const fillFrom = (): void => {
-        const e = connection();
-        const b = e?.bolts as Json | undefined;
-        if (!e || !b) return;
+      const joint = (): string => (bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '');
+      const held = async (id: string): Promise<Json | null> => {
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/connections/${encodeURIComponent(id)}`).catch(() => null);
+        return r ? r.set as Json : null;
+      };
+      let filled = '';
+      const fillFrom = async (): Promise<void> => {
+        const id = joint();
+        if (!id || id === filled) { if (!id) filled = ''; return; }
+        filled = id;
+        const e = await held(id);
+        if (!e || id !== joint()) return;
+        const b = e.bolts as Json;
         ctype.set(String(e.type));
-        for (const [c, k] of [[rows, 'rows'], [cols, 'cols'], [dia, 'd'], [pitch, 'pitch'], [gauge, 'gauge']] as const) c.set(Number(b[k]));
+        for (const [c, k] of [[rows, 'rows'], [cols, 'cols'], [dia, 'd'], [pitch, 'pitch'], [gauge, 'gauge']] as const) c.set(Math.round(Number(b[k]) * 10) / 10);
         thick.set(Number((e.plate as Json).t));
         leg.set(Number(e.weld));
       };
-      bim.onPick(fillFrom);
-      const change = (): void => {
-        const e = connection();
+      bim.onPick(() => void fillFrom());
+      const change = async (): Promise<void> => {
+        const id = joint();
+        const e = id ? await held(id) : null;
         if (!e) { crep.set([t('Pick a connection in the view first.')], true); return; }
         const s = sizes();
-        void bim.build<Json>('PATCH', `elements/${encodeURIComponent(String(e.id))}`, { ...s, type: ctype.get(), bolts: { ...(e.bolts as Json), ...(s.bolts as Json) }, plate: { ...(e.plate as Json), ...((s.plate ?? {}) as Json) } })
-          .then((r) => { if (r) { crep.set([fill('{id} changed; its bolts, holes and welds follow', { id: e.id })]); void loadChecks(); } });
+        const r = await bim.build<Json>('PATCH', `elements/${encodeURIComponent(id)}`, { ...s, type: ctype.get(), bolts: { ...(e.bolts as Json), ...(s.bolts as Json) }, plate: { ...(e.plate as Json), ...((s.plate ?? {}) as Json) } });
+        if (!r) return;
+        await loadChecks();
+        crep.set([fill('{id} changed; its bolts, holes and welds follow', { id })]);
       };
       const ctype = selectCtl('Connection', TYPES);
       const add = (): void => {
@@ -139,7 +150,7 @@ export function steelPanel(): DockPanel {
         void bim.build<Json>('POST', 'steel/rule', { like: id }).then((r) => { if (r) { const res = r.result as Json; crep.set([fill('{n} connections placed on {m} joints', { n: (res.made as string[]).length, m: res.joints })]); } });
       };
       cn.body.append(tip(t('Pick a column and a beam in the view to fill their ids, or type them. A beam onto another beam names the carrying beam first.')), ctype.el, ccol.el, cbeam.el, rows.el, cols.el, dia.el, pitch.el, gauge.el, thick.el, leg.el,
-        buttons(button('Add connection', add, 'primary'), button('Change the picked connection', change),button('Copy to similar joints', copy)), rbc.el, rbb.el,
+        buttons(button('Add connection', add, 'primary'), button('Change the picked connection', () => void change()),button('Copy to similar joints', copy)), rbc.el, rbb.el,
         buttons(button('Connect every joint', auto, 'primary'), button('Check connections', () => void loadChecks()), button('Parts of the picked connection', partsOf)), cwrap, crep.el, sendReview('Steel connections', () => [cn.root, st.root]));
 
       const st = section('Connection strength');

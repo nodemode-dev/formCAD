@@ -36,7 +36,14 @@ def bconnect(ctx):
 
 @executes("bconnect")
 def bconnect_exec(ctx, args):
-    return _run(ctx, lambda h: M.add(h, {**args, "kind": "connection"}))
+    from app.building import detailing
+
+    def join(h):
+        cn = M.add(h, {**args, "kind": "connection"})
+        detailing.cut_for(h, cn)
+        return cn
+
+    return _run(ctx, join)
 
 
 @command("brebarmesh", group=GROUP, label="Rebar Mesh", description="Fill a slab with a mesh of bars in two directions at a spacing and cover.", menu="BIM > Steel > Rebar Mesh")
