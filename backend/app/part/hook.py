@@ -4,6 +4,7 @@ from app.part import profile, rebuild, store
 
 PRIORITY = 80
 WATCHED_TABLES = ("parameters", "sketches", "constraints")
+MAX_PASSES = 4
 
 
 def watched_handles(d) -> set:
@@ -49,4 +50,32 @@ def follow(doc, tx) -> None:
         tree.mark_stale(doc)
 
 
+def placed(d) -> dict:
+    from app.bodies import refgeo
+
+    return {r["name"]: (r["geometry"], r["status"]) for r in refgeo.records(d)}
+
+
+def follow_planes(doc, tx) -> None:
+    """Reference geometry moves with the body it was taken from, and the sketches on it move along."""
+    from app.bodies import refgeo
+
+    d = doc.drawing
+    if not any(k[0] == "e" or (k[0] == "t" and k[1] in ("features", refgeo.TABLE)) for k in list(tx.before)) or not refgeo.records(d):
+        return
+    moved = any(k[0] == "t" and k[1] == refgeo.TABLE for k in list(tx.before))
+    used = refgeo.feature_users(d) if store.has_part(d) else {}
+    for _pass in range(MAX_PASSES):
+        was = placed(d)
+        refgeo.rebuild(d)
+        now = placed(d)
+        if not moved and now == was:
+            return
+        if not used or not store.tree(d)["auto"]:
+            return
+        rebuild.rebuild(doc)
+        moved = False
+
+
 commit_hooks.register(PRIORITY, follow)
+commit_hooks.register(PRIORITY + 1, follow_planes)

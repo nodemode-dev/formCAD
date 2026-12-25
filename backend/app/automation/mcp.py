@@ -3,7 +3,7 @@ import threading
 import time
 
 from app import __version__
-from app.automation import agents, filewrites, forms, ops
+from app.automation import agents, filewrites, forms, honest, ops
 from app.core import guard
 
 MODERN = "2026-07-28"
@@ -21,7 +21,9 @@ INSTRUCTIONS = (
     "nodes work without the kernel; parts, surfaces, assemblies, drawing views, STEP, IGES and 3DM need it, and a study needs the "
     "mesher. If one is missing, tell the person to use Install kernel in the status bar or Install mesher in the Studies panel; "
     "you cannot install them. "
-    "To work: open or create a document, then run commands. formcad_list_commands finds a command by word; formcad_execute runs "
+    "To work: open or create a document, then run commands. Every length is in the document's units, which formcad_new_document, "
+    "formcad_open_document and formcad_inspect name; ask for the units you want when you create one. An answer is ok only when what was asked "
+    "was done: a feature that failed, or a parameter a command does not know, answers ok false with what to do. formcad_list_commands finds a command by word; formcad_execute runs "
     "any of them by id with a JSON parameter object and no prompts, and formcad_command_line types a line as a person would. "
     "The cmd_* tools in this list are the same commands for the most common drafting steps; every other command is reached "
     "through formcad_execute, and a cmd_* name built from any command id (dots and dashes written as underscores) can also be called. "
@@ -120,16 +122,17 @@ def t_list_documents(a):
 
     docs = []
     for s in service.summaries():
-        try:
-            notes = ops.import_notes(service.get(s["id"]))
-        except Exception:
-            notes = None
+        doc = service.docs.get(s["id"])
+        if doc is None:
+            continue
+        s = dict(s, **honest.units(doc))
+        notes = ops.import_notes(doc)
         docs.append(dict(s, import_notes=notes) if notes else s)
     return _result({"documents": docs, "active": service.active_id})
 
 
 def t_new_document(a):
-    return _result(ops.new_doc(a.get("name", ""), a.get("template", "")))
+    return _result(ops.new_doc(a.get("name", ""), a.get("template", ""), a.get("units", "")))
 
 
 def t_open_document(a):
@@ -361,7 +364,7 @@ FIXED = [
     ("formcad_execute", "Run any command by id with a JSON parameter object and no prompts or dialogs, for example command line with args {points:[[0,0],[10,5]]}. Use formcad_list_commands to find ids.", _obj({"command": {"type": "string"}, "args": {"type": "object"}, "document": DOC}, ["command"]), _ann("Run a command by id", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False), t_execute),
     ("formcad_list_commands", "List the command catalogue: id, label, menu path, aliases and whether a programmatic form exists, with an optional substring filter.", _obj({"filter": {"type": "string"}, "programmatic_only": {"type": "boolean"}}), _ann("List the commands", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_list_commands),
     ("formcad_list_documents", "List the open drawings and which one is active.", _obj({}), _ann("List the open drawings", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_list_documents),
-    ("formcad_new_document", "Create a new empty drawing and make it active.", _obj({"name": {"type": "string"}, "template": {"type": "string"}}), _ann("Create a new drawing", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_new_document),
+    ("formcad_new_document", "Create a new empty document and make it active. units sets what a length of 1 means (mm, cm, m, in or ft); without it the document starts as the person's setting for new drawings says, which may be inches. template is the kind to start from: part, assembly, metric, imperial, drawing-mm-a3, drawing-inch-ansi-b, surface, form, graph, ecad or bim, or a template file's name; use part for a 3D part. Returns the document with its id, units, mm_per_unit and units_note. Example: {name:'Bracket', template:'part', units:'mm'}.", _obj({"name": {"type": "string"}, "template": {"type": "string"}, "units": {"type": "string", "enum": list(honest.UNIT_CODES), "description": "The unit of every length in the new document."}}), _ann("Create a new drawing", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_new_document),
     ("formcad_open_document", "Open a file by path: .fcad, .dxf, .dwg, .dwt, .svg, or a model or mesh file (.step, .stp, .iges, .igs, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, .sat, .sab, .x_t, .x_b, .jt, .sldprt, .sldasm, .slddrw, .skp, .rvt, .rfa, .gh, .ghx; solids need the kernel, and all come back with import notes).", _obj({"path": {"type": "string"}}, ["path"]), _ann("Open a file", readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False), t_open_document),
     ("formcad_save_document", "Save a drawing. Without a path it saves in place; a .dxf or .fcad path saves as.", _obj({"path": {"type": "string"}, "document": DOC}), _ann("Save a drawing", readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False), t_save_document),
     ("formcad_close_document", "Close a drawing; refused when it has unsaved changes unless force is true.", _obj({"force": {"type": "boolean"}, "document": DOC}), _ann("Close a drawing", readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False), t_close_document),

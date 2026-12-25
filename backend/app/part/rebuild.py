@@ -204,6 +204,7 @@ class Step:
         self.mm = U.mm_per_unit(rb.d)
         self.warnings = []
         self.touched = {"faces": {}, "edges": {}}
+        self.spread = {}
         self._sigs = {}
         self._index = {}
 
@@ -284,11 +285,20 @@ class Step:
         out = []
         if not refs and self.required(slot):
             raise RefLost("Choose the %s for %s." % (slot, self.ft.label), slot)
-        for ref in refs:
+        spec = self.ft.slot(slot)
+        many = spec is not None and spec.multi
+        asked = {r.get("key") for r in refs}
+        self.spread[slot] = []
+        for at, ref in enumerate(refs):
             key = ref.get("key") or ""
             idx = self.key_index(tag).get(key)
-            if idx is not None and ref.get("sig"):
+            if idx is not None and ref.get("sig") and not ref.get("more"):
                 idx = self.sibling(tag, ref, idx, out)
+            if idx is None:
+                idx = next((self.key_index(tag)[k] for k in ref.get("more") or [] if k in self.key_index(tag)), None)
+                if idx is not None:
+                    ref["key"] = (self.base_faces if tag == "faces" else self.base_edges)[idx]
+                    self.rb.healed = True
             if idx is None:
                 sig = ref.get("sig") or {}
                 cand = self.signatures(tag)
@@ -299,8 +309,37 @@ class Step:
                 newkey = (self.base_faces if tag == "faces" else self.base_edges)[idx]
                 ref["key"] = newkey
                 self.rb.healed = True
-            out.append(idx)
-            self.touched[tag][(slot, len(out) - 1)] = idx
+            for i in [idx] + (self.pieces(tag, ref, idx, asked) if many else []):
+                if i in out:
+                    continue
+                out.append(i)
+                self.spread[slot].append(at)
+                self.touched[tag][(slot, len(out) - 1)] = i
+        return out
+
+    def pieces(self, tag, ref, idx, asked):
+        """What later cuts in earlier features made of the picked edge or face besides the piece that kept its name."""
+        keys = self.base_faces if tag == "faces" else self.base_edges
+        kin = [i for i in names.family(keys, idx) if keys[i] not in asked]
+        held = ref.get("more") or []
+        out = [i for i in kin if keys[i] in held]
+        rest = [i for i in kin if keys[i] not in held]
+        sig, peers = ref.get("sig"), ref.get("peers")
+        if rest and sig and (tag == "edges" or peers is not None):
+            cand = self.signatures(tag)
+            if names.part_of(sig, cand.get(str(idx)) or {}):
+                new = [i for i in rest if keys[i] not in (peers or []) and names.part_of(sig, cand[str(i)])]
+                size = "a" if tag == "faces" else "l"
+                if sum(cand[str(i)][size] for i in [idx] + new) <= sig[size] * 1.000001:
+                    out += new
+        more = [keys[i] for i in out]
+        fresh = [keys[i] for i in kin if i not in out]
+        if more != held or fresh != (peers or []) or (peers is None and not self.rb.settle):
+            ref["peers"] = fresh
+            ref["more"] = more
+            if not more:
+                ref.pop("more")
+            self.rb.healed = True
         return out
 
     def faces(self, slot):
@@ -363,7 +402,7 @@ class Step:
         if not refs:
             raise RefLost("Choose the plane for %s." % self.ft.label, slot)
         spec = refs[0]
-        fn = registry.PLANE_SOURCES.get(spec.get("source") or spec.get("kind"))
+        fn = registry.PLANE_SOURCES.get(spec.get("source") or ("refgeo" if spec.get("name") else spec.get("kind")))
         if fn is None:
             raise RefLost("Unknown plane source in %s." % slot, slot)
         return fn(self, spec)
@@ -412,6 +451,10 @@ class Rebuilder:
         parts = [prev_hash, rec["type"], values, self.ref_hash(rec), bool(rec.get("suppressed"))]
         if values.get("tools"):
             parts.append(self.tool_stamp(values))
+        for key in ("plane", "axis"):
+            held = self.d.tables.get("refgeo") if rec["type"] in ("mirror", "pattern") and isinstance(values.get(key), str) else None
+            if held is not None and held.get(values[key]) is not None:
+                parts.append([key, held.get(values[key])["geometry"], held.get(values[key])["status"]])
         blob = json.dumps(parts, sort_keys=True, default=str, separators=(",", ":"))
         return hashlib.sha1(blob.encode()).hexdigest()[:20]
 
@@ -618,6 +661,10 @@ class Rebuilder:
             res = self.keep_piece(res, step)
             e = self.carry(hsh, prev) if res.get("passthrough") else self.accept(rec, ft, step, res, prev, hsh)
             e.extras = self.extras_of(call, res, step)
+            left, of = self.unblended(call, res)
+            if left:
+                e.failed = self.failed_keys(prev, {"edges": left})
+                step.warn("%d of the %d edges asked for could not be worked and stay sharp. Try a smaller size, or take those edges out of this feature." % (len(left), of))
             step.entry = e
             if ft.finish is not None:
                 ft.finish(step, res)
@@ -632,6 +679,18 @@ class Rebuilder:
             if isinstance(err, RefLost):
                 e.failed = {"slot": err.slot, "key": err.key}
             return e
+
+    def unblended(self, call, res):
+        """The edges a fillet or chamfer was asked for that no new face stands on, and how many were asked for."""
+        rows = res.get("contours")
+        if rows is None:
+            return [], 0
+        asked = {int(e["edge"] if isinstance(e, dict) else e) for e in (call.get("params") or {}).get("edges") or []}
+        done = {int(i) for row in rows if row.get("faces") for i in row["edges"]}
+        left = sorted(asked - done)
+        if left and len(left) == len(asked) and not (call.get("params") or {}).get("faces"):
+            raise PartError("None of the edges asked for could be worked. Try a smaller size or other edges.")
+        return left, len(asked)
 
     def carry(self, hsh, prev):
         e = Entry()

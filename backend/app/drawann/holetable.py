@@ -8,6 +8,7 @@ CYLINDER = 1
 CONE = 2
 PARALLEL = 0.999
 SKEW = (0.3713, 0.1291)
+TURNS = ((0.3347, 0.0629), (2.1193, -0.1183), (4.0719, 0.2083), (5.3311, -0.2871))
 COLUMNS = ("TAG", "X LOC", "Y LOC", "SIZE")
 TITLE = "HOLE TABLE"
 MAX_HOLES = 500
@@ -55,6 +56,29 @@ def _in_material(wid, point, n):
     d = _unit([_perp(n)[i] + SKEW[1] * n[i] for i in range(3)])
     behind = [t for t in _hits(wid, point, d) if t < -1e-7]
     return len(behind) % 2 == 1
+
+
+def _boss(wid, face, sig):
+    """Whether a round face is the outside of a boss or shaft: from its axis outward no material follows it."""
+    point, n = sig["c"], _unit(sig["n"])
+    u = _perp(n)
+    w = drawview._cross(n, u)
+    high = float(sig.get("a") or 0.0) / (2.0 * math.pi * float(sig.get("r") or 0.0) or 1.0) if sig.get("k") == CYLINDER else 0.0
+    for turn, part in TURNS:
+        d = [math.cos(turn) * u[i] + math.sin(turn) * w[i] for i in range(3)]
+        ts, count = [], 0
+        last = None
+        for h in _kcall("feat_rays", {"id": wid, "origin": [point[i] + part * high * n[i] for i in range(3)], "dir": d}).get("hits") or []:
+            t = float(h["t"])
+            if last is not None and t - last <= 1e-6:
+                continue
+            last, count = t, count + 1
+            if t > 1e-7:
+                ts.append((t, int(h["face"])))
+        at = next((t for t, f in ts if f == face), None)
+        if at is not None and count % 2 == 0:
+            return sum(1 for t, _f in ts if t > at) % 2 == 0
+    return _in_material(wid, point, sig["n"])
 
 
 def _thickness(wid, point, n, t_mid):
@@ -152,7 +176,7 @@ def find(doc, view) -> list:
             n_world = _unit(_apply(m, sig["n"], 0.0))
             if abs(sum(n_world[i] * vn[i] for i in range(3))) < PARALLEL:
                 continue
-            if _in_material(it.wid, sig["c"], sig["n"]):
+            if _boss(it.wid, int(index), sig):
                 continue
             r = cone["d"] / 2.0 if cone else float(sig["r"])
             c_world = _apply(m, sig["c"])

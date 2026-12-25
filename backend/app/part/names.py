@@ -12,6 +12,43 @@ def base_key(key: str) -> str:
     return head if sep and tail.isdigit() else key
 
 
+def root_key(key: str) -> str:
+    base = base_key(key)
+    while base != key:
+        key, base = base, base_key(base)
+    return key
+
+
+def family(keys, i) -> list:
+    """The other faces or edges that share a name with this one apart from the piece number."""
+    root = root_key(keys[i])
+    return [j for j, k in enumerate(keys) if j != i and k.startswith(root) and root_key(k) == root]
+
+
+def part_of(whole, piece) -> bool:
+    """Whether an edge or face can be a piece of what this signature described."""
+    size = "l" if whole.get("l") is not None else "a"
+    big, small = whole.get(size) or 0.0, piece.get(size) or 0.0
+    tol = 1e-6 * max(big, 1.0)
+    if whole.get("k") != piece.get("k") or not 0.0 < small < big - tol:
+        return False
+    if (whole.get("r") or 0.0) and abs(whole["r"] - (piece.get("r") or 0.0)) > 1e-6 * max(whole["r"], 1.0):
+        return False
+    a, b = whole.get("n"), piece.get("n")
+    if a is None or b is None:
+        return distance(whole["c"], piece["c"]) <= big
+    if abs(sum(x * y for x, y in zip(a, b))) < 0.99999:
+        return False
+    way = [y - x for x, y in zip(whole["c"], piece["c"])]
+    along = sum(x * y for x, y in zip(a, way))
+    if size == "a":
+        return bool(whole.get("r")) or abs(along) <= 1e-4 * max(big ** 0.5, 1.0)
+    if whole.get("r"):
+        return abs(along) <= 1e-4 * max(whole["r"], 1.0) and distance(whole["c"], piece["c"]) <= 2.0 * whole["r"] * 1.000001
+    aside = math.sqrt(max(sum(v * v for v in way) - along * along, 0.0))
+    return aside <= 1e-4 * max(big, 1.0) and abs(along) + small / 2.0 <= big / 2.0 + 1e-4 * max(big, 1.0)
+
+
 def creator(key: str) -> str:
     return key.split(":", 1)[0] if ":" in key else ""
 

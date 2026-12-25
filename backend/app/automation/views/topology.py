@@ -81,7 +81,19 @@ def _near(rows: list, point, field: str) -> list:
     return sorted(rows, key=lambda r: r["distance"])
 
 
-def topology(doc, handle: int, what: str = "both", near=None, surface: str = "", curve: str = "", limit: int = 200) -> dict:
+def only_body(doc) -> int:
+    from app.solid import scene
+
+    with doc.lock:
+        found = [e for e in doc.drawing.ordered_entities() if e.kind in scene.BODY_KINDS]
+    if not found:
+        raise OpError("The document holds no 3D body yet.")
+    if len(found) > 1:
+        raise OpError("Say which body, by its handle: %s." % ", ".join("%d (%s)" % (e.handle, getattr(e, "name", "") or e.kind) for e in found[:20]))
+    return found[0].handle
+
+
+def topology(doc, handle: int,what: str = "both", near=None, surface: str = "", curve: str = "", limit: int = 200) -> dict:
     found = meshes.collect(doc, [int(handle)], 1.0, False)
     if not found:
         raise OpError("No body has handle %s." % handle)
@@ -109,7 +121,7 @@ def tools() -> list:
 
     def handler(a):
         doc = ops.document(str(a.get("document") or ""))
-        return _result(topology(doc, a["handle"], a.get("what", "both"), a.get("near"), a.get("surface", ""), a.get("curve", ""), a.get("limit", 200)))
+        return _result(topology(doc, a["handle"] if a.get("handle") is not None else only_body(doc),a.get("what", "both"), a.get("near"), a.get("surface", ""), a.get("curve", ""), a.get("limit", 200)))
 
     vec = {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
     desc = (
@@ -117,11 +129,11 @@ def tools() -> list:
         "type (plane, cylinder, cone, sphere, torus, bspline and so on), area, centre, bounding box and, for a plane, its normal; each "
         "edge's pid, curve type (line, circle, bspline and so on), length, ends and midpoint. In a part, key is the feature-relative "
         "name. near=[x,y,z] sorts by distance to that point; surface or curve filters by type. Pass a face or edge to a feature as "
-        "{pid: 1043} or {key: 'F2:cap:end'} in its refs. Needs the kernel for solids. Example: {handle:256, what:'edges', curve:'circle'}."
+        "{pid: 1043} or {key: 'F2:cap:end'} in its refs. Needs the kernel for solids. handle may be left out when there is one body. Example: {handle:256,what:'edges', curve:'circle'}."
     )
     schema = _obj({
         "handle": {"type": "integer"}, "what": {"type": "string", "enum": ["both", "faces", "edges"]}, "near": vec,
         "surface": {"type": "string", "enum": list(meshes.SURFACE_KINDS)}, "curve": {"type": "string", "enum": list(meshes.CURVE_KINDS)},
         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ROWS}, "document": DOC,
-    }, ["handle"])
+    })
     return [("formcad_topology", desc, schema, _ann("List faces and edges", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), handler)]

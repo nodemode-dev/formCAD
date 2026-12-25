@@ -243,7 +243,7 @@ def edge_entries(step, slot="edges"):
     edges = step.edges(slot) if step.refs(slot) else []
     sizes = step.p("sizes") or []
     out = []
-    for i, idx in enumerate(edges):
+    for i, idx in zip(step.spread.get(slot, []), edges):
         sz = sizes[i] if i < len(sizes) and isinstance(sizes[i], dict) else None
         out.append({"edge": idx, **sz} if sz else idx)
     return out
@@ -289,13 +289,55 @@ def draft_build(step):
     return {"faces": step.faces("faces"), "angle": step.p("angle"), "pull": step.p("pull") or [0, 0, 1], "neutral_plane": step.p("neutral"), "allow_partial": bool(step.p("allow_partial"))}
 
 
+def flat_of(step, spec):
+    """A mirror plane given as origin and normal, as XY, XZ or YZ, or by the name of a reference plane."""
+    if not isinstance(spec, str):
+        return spec
+    if spec.upper() in K.PLANES:
+        pl = K.PLANES[spec.upper()]
+        return {"origin": pl["origin"], "normal": pl["normal"]}
+    from app.bodies import planesource
+
+    g = planesource.record(step.d, spec)["geometry"]
+    return {"origin": g["origin"], "normal": g["z"]}
+
+
+def axis_line(step, spec):
+    if not isinstance(spec, str):
+        return spec
+    from app.bodies import refgeo
+
+    try:
+        o, way = refgeo.Resolver(step.d).line(spec)
+    except refgeo.RefError as err:
+        raise PartError(str(err))
+    return {"origin": list(o), "direction": list(way)}
+
+
+def seed_op(step):
+    """A repeated hole or cut takes material away in every place, whatever the operation was left at."""
+    from app.part import store
+
+    for ref in step.refs("seed"):
+        rec = store.get(step.d, str(ref.get("id") or "")) or {}
+        if rec.get("type") == "hole" or str(rec.get("type") or "").endswith("_cut"):
+            return "cut"
+    return step.p("op")
+
+
 def pattern_build(step):
-    return {"pattern": step.p("pattern"), "op": step.p("op"), "directions": step.p("directions"), "axis": step.p("axis"), "count": step.p("count"), "angle": step.p("angle"), "step": step.p("step") or None, "skip": step.p("skip"), "include_seed": bool(step.p("include_seed")), "seed": step.seed("seed")}
+    if step.p("pattern") == "circular" and not step.p("axis"):
+        raise PartError("A circular pattern turns about an axis: give x, y, z, the name of a reference axis, or an origin and a direction.")
+    if step.p("pattern") != "circular" and not step.p("directions"):
+        raise PartError("A linear pattern needs directions, as in [{vector: [1, 0, 0], count: 3, spacing: 20}].")
+    return {"pattern": step.p("pattern"), "op": seed_op(step),"directions": step.p("directions"), "axis": axis_line(step, step.p("axis")),"count": step.p("count"), "angle": step.p("angle"), "step": step.p("step") or None, "skip": step.p("skip"), "include_seed": bool(step.p("include_seed")), "seed": step.seed("seed")}
 
 
 def mirror_build(step):
     seed = step.seed("seed") if step.refs("seed") else None
-    return {"mode": step.p("mode"), "plane": step.p("plane"), "op": step.p("op"), "merge": bool(step.p("merge")), "seed": seed}
+    if not step.p("plane"):
+        raise PartError("Choose the mirror plane: XY, XZ, YZ, the name of a reference plane, or an origin and a normal.")
+    return {"mode": step.p("mode"), "plane": flat_of(step, step.p("plane")), "op": seed_op(step), "merge": bool(step.p("merge")), "seed": seed}
 
 
 register(FeatureType("fillet", "Fillet", group="dressup", plan=dress_plan("fillet", fillet_build), params=[

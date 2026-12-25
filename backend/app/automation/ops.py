@@ -2,6 +2,7 @@ import base64
 import os
 import time
 
+from app.automation import honest
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 
@@ -56,12 +57,63 @@ def shape(state: dict) -> dict:
     return out
 
 
+def judged(doc, out: dict, before: dict) -> dict:
+    """The answer with every feature that failed in this step named, and not called ok."""
+    with doc.lock:
+        after = honest.broken(doc)
+        bad = honest.failures(before, after, out.get("result"))
+        body = honest.body_of(doc, out.get("result"))
+        out["rev"] = doc.rev
+    if body:
+        out["body"] = body
+    if bad:
+        out["failed_features"] = bad
+        if out["ok"]:
+            made = out.get("result") if isinstance(out.get("result"), dict) else {}
+            out.update(ok=False, error=honest.failure_text(bad, str(made.get("id") or "")))
+    old = [label for f, (label, _why) in after.items() if f not in {r["id"] for r in bad}]
+    if old:
+        out["still_failed"] = old
+    warned = ((out.get("result") or {}).get("state") or {}) if isinstance(out.get("result"), dict) else {}
+    if isinstance(warned, dict) and warned.get("warnings"):
+        out["warnings"] = warned["warnings"]
+    return out
+
+
 def execute(doc, name: str, args: dict | None = None) -> dict:
-    return shape(doc.get_runner().run_command(str(name), dict(args or {})))
+    from app.cmd import registry
+
+    given = honest.Given(args or {})
+    spec = registry.resolve(str(name).lstrip("'"))
+    with doc.lock:
+        before, last = honest.broken(doc), (doc.undo.steps or [None])[-1]
+        out = shape(doc.get_runner().run_command(str(name), given))
+        if not out["ok"]:
+            out["error"] = honest.plain_error(out["error"], spec)
+        elif spec is not None and spec.execute is not None and not isinstance(dict(args or {}).get("inputs"), list):
+            unread = [k for k in dict(args or {}) if k not in given.read]
+            known = honest.takes(spec) if unread else []
+            odd = [k for k in unread if k not in known]
+            if odd:
+                return left_out(doc, spec, out, odd, known, (doc.undo.steps or [None])[-1] is not last)
+        return judged(doc, out, before)
+
+
+def left_out(doc, spec, out: dict, odd: list, known: list, changed: bool) -> dict:
+    """A command that ran without a parameter it was given did something else than was asked: take it back and say so."""
+    text = "%s does not know %s." % (spec.name.upper(), ", ".join(odd))
+    if known:
+        text += " It takes %s." % ", ".join(known)
+    if changed and spec.undoable and doc.get_runner().run is None:
+        doc.do_undo(1)
+        return dict(out, ok=False, error=text + " Nothing was changed.", rev=doc.rev, result=None)
+    return dict(out, ignored=odd, warnings=[text])
 
 
 def type_line(doc, text: str) -> dict:
-    return shape(doc.get_runner().submit(str(text)))
+    with doc.lock:
+        before = honest.broken(doc)
+    return judged(doc, shape(doc.get_runner().submit(str(text))), before)
 
 
 def send_point(doc, point) -> dict:
@@ -84,6 +136,8 @@ def command_state(doc) -> dict:
 
 def run_script_text(doc, text: str, wait: float = SCRIPT_WAIT) -> dict:
     runner = doc.get_runner()
+    with doc.lock:
+        before = honest.broken(doc)
     state = runner.run_command("script", {"data": str(text)})
     deadline = time.monotonic() + wait
     while time.monotonic() < deadline:
@@ -98,7 +152,7 @@ def run_script_text(doc, text: str, wait: float = SCRIPT_WAIT) -> dict:
     if sc is not None and sc.get("state") == "paused":
         out["ok"] = False
         out["error"] = out["error"] or "The script stopped at line %d: %s" % (sc.get("line", 0), sc.get("note", ""))
-    return out
+    return judged(doc, out, before)
 
 
 def catalogue(filter_text: str = "") -> list:
@@ -202,7 +256,7 @@ def summary(doc) -> dict:
         for e in d.entities(doc.current_space):
             kinds[e.kind] = kinds.get(e.kind, 0) + 1
         box = d.extents(doc.current_space)
-        info = doc.summary()
+        info = described(doc)
         info.update(
             {
                 "kinds": kinds,
@@ -386,26 +440,54 @@ def open_path(path: str) -> dict:
             doc = guarded(lambda: service.open_foreign(full))
         except InterchangeError as err:
             raise OpError(str(err))
-        out = doc.summary()
+        out = described(doc)
         out["notes"] = getattr(doc, "import_notes", {})
         return out
     if ext not in FILE_KINDS + (".svg", ".svgz"):
         raise OpError("Open reads .fcad, .dxf, .dwg, .dwt, .svg, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s files." % ", ".join(files.foreign.EXT))
     doc = guarded(lambda: service.open(full))
-    out = doc.summary()
+    out = described(doc)
     if getattr(doc, "import_notes", None):
         out["notes"] = doc.import_notes
     return out
 
 
-def new_doc(name: str = "", template: str = "") -> dict:
-    return guarded(lambda: service.new(name or "", template or "").summary())
+def described(doc) -> dict:
+    return dict(doc.summary(), **honest.units(doc))
+
+
+def new_doc(name: str = "", template: str = "", units: str = "") -> dict:
+    """A new document in the units asked for, or else as the person set new drawings to start."""
+    from app.sysvars import registry as sv
+
+    unit = str(units or "").strip().lower()
+    unit = {"inch": "in", "inches": "in", "millimetres": "mm", "millimeters": "mm", "feet": "ft"}.get(unit, unit)
+    if unit and unit not in honest.UNIT_CODES:
+        raise OpError("Unknown unit %s. Use %s." % (units, ", ".join(honest.UNIT_CODES)))
+    chosen = str(template or "").strip()
+    usual = "" if chosen or unit else str(sv.session_value("QNEWTEMPLATE") or "").strip()
+    start = chosen or usual or ({"mm": "metric", "cm": "metric", "m": "metric"}.get(unit, "imperial") if unit else "")
+    doc = guarded(lambda: service.new(name or "", start))
+    code = honest.UNIT_CODES.get(unit)
+    if code and int(doc.drawing.header.get("INSUNITS", 0) or 0) != code:
+        doc.drawing.set_header("INSUNITS", code)
+    out = described(doc)
+    if unit:
+        why = "as asked"
+    elif chosen:
+        why = "as the template %s says" % chosen
+    elif usual:
+        why = "as the person's default template says"
+    else:
+        why = "as the person's setting for new drawings says"
+    out["units_note"] = "Lengths in this document are in %s, %s. Pass units (%s) to choose others." % (out["units"], why, ", ".join(honest.UNIT_CODES))
+    return out
 
 
 def save_doc(doc, path: str = "") -> dict:
     if path:
         granted(checked_output(path, FILE_KINDS))
-    return guarded(lambda: service.save(doc, path or "").summary())
+    return guarded(lambda: described(service.save(doc, path or "")))
 
 
 def close_doc(doc, force: bool = False) -> dict:

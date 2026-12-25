@@ -100,7 +100,7 @@ def m_open(p):
 
 
 def m_new(p):
-    return ops.new_doc(str(p.get("name", "")), str(p.get("template", "")))
+    return ops.new_doc(str(p.get("name", "")), str(p.get("template", "")), str(p.get("units", "")))
 
 
 def m_save(p):
