@@ -144,6 +144,14 @@ class Service:
             doc = Document(drawing, title, "", spec["kind"], metric)
             return self._register(doc)
 
+    def _already_open(self, full: str) -> Document | None:
+        with self.lock:
+            for d in self.docs.values():
+                if d.path and os.path.realpath(d.path) == full:
+                    self.active_id = d.id
+                    return d
+        return None
+
     @_opens
     def open(self, path: str) -> Document:
         if not path:
@@ -151,26 +159,28 @@ class Service:
         full = os.path.realpath(os.path.expanduser(path))
         if os.path.splitext(full)[1].lower() in FOREIGN_EXT:
             return self.open_foreign(full)
+        already = self._already_open(full)
+        if already is not None:
+            return already
+        before = ondisk.stamp(full)
+        try:
+            drawing, manifest = container.load(full)
+        except container.ContainerError as err:
+            from app.interchange import whatis
+
+            raise DocumentFault(whatis.refusal(full) or err.message)
+        name = os.path.splitext(os.path.basename(full))[0]
+        keep = "" if dropped.inside(full) else full
+        doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
+        doc.created = str(manifest.get("created") or doc.created)
+        ondisk.note(doc, before)
+        from app.doc import xref
+
+        doc.xref_notes = xref.resolve_all(drawing, full)
         with self.lock:
-            for d in self.docs.values():
-                if d.path and os.path.realpath(d.path) == full:
-                    self.active_id = d.id
-                    return d
-            before = ondisk.stamp(full)
-            try:
-                drawing, manifest = container.load(full)
-            except container.ContainerError as err:
-                from app.interchange import whatis
-
-                raise DocumentFault(whatis.refusal(full) or err.message)
-            name = os.path.splitext(os.path.basename(full))[0]
-            keep = "" if dropped.inside(full) else full
-            doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
-            doc.created = str(manifest.get("created") or doc.created)
-            ondisk.note(doc, before)
-            from app.doc import xref
-
-            doc.xref_notes = xref.resolve_all(drawing, full)
+            already = self._already_open(full)
+            if already is not None:
+                return already
             self._register(doc)
         if keep:
             self.add_recent(full)
@@ -181,30 +191,42 @@ class Service:
         from app.interchange import files
         from app.interchange.errors import InterchangeError
 
-        with self.lock:
-            for d in self.docs.values():
-                if d.path and os.path.realpath(d.path) == full:
-                    self.active_id = d.id
-                    return d
-            before = ondisk.stamp(full)
-            try:
-                drawing, report, kind = files.read_any(full, recover, None, unit, None, options)
-            except InterchangeError as err:
-                raise DocumentFault(str(err))
-            name = os.path.splitext(os.path.basename(full))[0]
-            keep = full if kind in (".dxf", ".dwg") and not dropped.inside(full) else ""
-            doc = Document(drawing, name, keep, _kind({"kind": report.extra.pop("document", "drawing")}), drawing.metric)
-            doc.import_notes = report.to_dict()
-            ondisk.note(doc, before)
-            from app.doc import xref
+        already = self._already_open(full)
+        if already is not None:
+            return already
+        before = ondisk.stamp(full)
+        try:
+            drawing, report, kind = files.read_any(full, recover, None, unit, None, options)
+        except InterchangeError as err:
+            raise DocumentFault(str(err))
+        name = os.path.splitext(os.path.basename(full))[0]
+        keep = full if kind in (".dxf", ".dwg") and not dropped.inside(full) else ""
+        doc = Document(drawing, name, keep, _kind({"kind": report.extra.pop("document", "drawing")}), drawing.metric)
+        doc.import_notes = report.to_dict()
+        ondisk.note(doc, before)
+        from app.doc import xref
 
-            doc.xref_notes = xref.resolve_all(drawing, full)
+        doc.xref_notes = xref.resolve_all(drawing, full)
+        with self.lock:
+            already = self._already_open(full)
+            if already is not None:
+                return already
             self._register(doc)
         if keep:
             self.add_recent(full)
         return doc
 
     def save_foreign(self, doc: Document, target: str, version: str = "", binary: bool = False) -> Document:
+        from app.core import busy
+
+        try:
+            with doc.lock.soon():
+                return self._save_foreign(doc, target, version, binary)
+        except busy.Busy:
+            self.saver.write(doc, 0.0)
+            raise
+
+    def _save_foreign(self, doc: Document, target: str, version: str, binary: bool) -> Document:
         from app.interchange import files
         from app.interchange.errors import InterchangeError
 
@@ -266,16 +288,17 @@ class Service:
             target += EXT
         from app.doc import savecheck
 
-        with doc.lock:
-            if doc.in_tx():
+        with doc.settled() as drawing:
+            if doc.lock.mine() and doc.in_tx():
                 raise DocumentFault("A command is still recording; finish it before saving.", 409)
             if savecheck.guard(doc):
                 raise DocumentFault(savecheck.guard(doc), 409)
             if why := ondisk.refusal(doc, target):
                 raise DocumentFault(why, 409)
-            doc.undo.end_group()
+            if doc.lock.mine():
+                doc.undo.end_group()
             try:
-                dest = container.save(target, doc.drawing, doc.name, doc.created, bool(sv.session_value("ISAVEBAK")), doc.kind)
+                dest = container.save(target, drawing, doc.name, doc.created, bool(sv.session_value("ISAVEBAK")), doc.kind)
             except container.ContainerError as err:
                 raise DocumentFault(err.message)
             except Exception as err:
@@ -298,8 +321,12 @@ class Service:
                 return False
             runner = doc.runner
             if runner is not None and runner.run is not None:
-                with doc.lock:
-                    runner.cancel_run(quiet=True)
+                if doc.lock.acquire(timeout=0.5):
+                    try:
+                        runner.cancel_run(quiet=True)
+                    finally:
+                        doc.lock.release()
+            doc.lock.stop()
             self.docs.pop(doc.id, None)
             self.saver.discard(doc)
             if self.active_id == doc.id:

@@ -10,7 +10,7 @@ import time
 import zipfile
 from datetime import datetime, timezone
 
-from app.core import runtime
+from app.core import busy, runtime
 from app.doc import container, events, ondisk
 from app.sysvars.defs import BY_NAME
 
@@ -261,7 +261,7 @@ class AutoSaver:
                 kept.pop(gone, None)
         return count
 
-    def save_now(self, wait: float = -1) -> int:
+    def save_now(self, wait: float = 1.0) -> int:
         count = 0
         for doc in list(self.docs_fn()):
             if doc.dirty and doc.state_id != doc.autosaved_state:
@@ -279,12 +279,20 @@ class AutoSaver:
         began = time.monotonic()
         heavy = len(doc.drawing.ents) > MANY or sum(map(len, list(doc.drawing.blobs.values()))) > HEAVY
         try:
-            if not doc.lock.acquire(timeout=wait):
+            at_rest = bool(doc.lock.lends) and not doc.lock.mine()
+            if at_rest:
+                with doc.settled() as drawing:
+                    state, told = doc.state_id, about(doc)
+                    data = container.encode(drawing, doc.name, doc.created, doc.kind, True)
+            elif not doc.lock.acquire(timeout=wait):
                 return False
-            held = True
+            held = not at_rest
             try:
-                state, told = doc.state_id, about(doc)
-                if heavy and gently:
+                if held:
+                    state, told = doc.state_id, about(doc)
+                if at_rest:
+                    pass
+                elif heavy and gently:
                     doc.lock.release()
                     held = False
                     data = encode_in_steps(doc)
@@ -304,6 +312,8 @@ class AutoSaver:
                 doc.autosave_file = target
                 doc.autosaved_state = state
                 doc.dirty_since = 0.0 if doc.state_id == state else time.time()
+        except busy.Busy:
+            return False
         except Moved:
             self.moved[doc.id] = self.moved.get(doc.id, 0) + 1
             return False
