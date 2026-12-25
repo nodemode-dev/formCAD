@@ -2,6 +2,18 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Workspaces for daily work · v0.86.0 (p16/review-*.ts, view3d/sketch-backdrop.ts, ui/trade/*, ui/recovery.ts, ui/save-conflict.ts, ui/titlebar-tools.ts)
+
+**Review.** The sheet is one picture and one ink layer; moving the view only transforms both, and the sharp picture comes when the view rests. Letters pick tools only while a sheet is open and no field has the keyboard. The trade toolbar and the review bar call the same `useTool`, so text is typed on the sheet from both. Set Scale with a known length uses the tool `known`; the tool `calibrate` of takeoff has its own length and gave a wrong scale. A markup change reads only `review` again.
+
+**The part behind a sketch** is drawn once by the 3D view into a picture under the 2D canvas and moved with it. The engine gives the edges, so a snap lands on its exact values. It wraps `itemsIn`, `zoomExtents` and `setSpace` of the canvas.
+
+**Reads of a busy drawing** give their connection back and ask again. Six waiting reads used up the browser's connections, and Save waited 48 seconds behind them.
+
+**The command search** showed the first matches in the order of registration, so Line was not among the results for "line". Equal names come first, then those that begin with the words.
+
+**The steel panel** marks its usual profile as the default of the list each time the list is filled, because a new project resets every field to its default.
+
 ## A voice note is not lost by a key or a close · v0.84.1 (ui/reload-guard.ts, ui/voice-guard.ts, ui/exit-guard.ts, p16/review-panel.ts, p16/review-view.ts, app.ts, graph/canvas.ts, ui/i18n/messages/*/ui.ts)
 
 A voice note lives in the page until it is pinned: first in the recorder, then in `ropts.voice`. Both count, and nothing new is stored. A pin that the engine refuses, for example while a command runs, keeps the note; it was thrown away before. `reload-guard.ts` is a shared family file, byte-identical; it stops Refresh and Back, a mouse's Back button too (at `mouseup`: in Chromium, so in WebView2 too, only that event stops it), and asks before the page is left. The shell already held its close, so `exit-guard.ts` only asks one question more, before the one about unsaved drawings. Quit on a Mac reaches it too since this version (`../src-tauri/HASHOUT_LOG.md`). `voice-guard.ts` stands between, so that `app.ts` and `exit-guard.ts` need not import the review panel. The shortcuts in `app.ts` skip keys that something else has used; F5 is also Cycle Isometric Plane, so a key held for a voice note still reaches them. The graph solves on F5 and keeps the key to itself, or both would run.

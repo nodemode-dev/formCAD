@@ -1,4 +1,5 @@
 import math
+import time
 import xml.etree.ElementTree as ET
 
 import numpy as np
@@ -172,10 +173,57 @@ def _ne(x, y) -> str:
     return "%.6f %.6f" % (y / 1000.0, x / 1000.0)
 
 
+def shown_station(al: dict, sta: float, before: bool = False) -> float:
+    """The station written on the plan: past an equation it counts on from the equation's ahead station."""
+    past = [e for e in al.get("equations") or [] if (sta > e["back"] if before else sta >= e["back"])]
+    last = max(past, key=lambda e: e["back"], default=None)
+    return float(sta) if last is None else float(sta) - last["back"] + last["ahead"]
+
+
+def _tangents_meet(p0: dict, p1: dict) -> tuple:
+    a, b = p0["th"], p1["th"]
+    s = math.sin(b - a)
+    dx, dy = p1["x"] - p0["x"], p1["y"] - p0["y"]
+    t = (dx * math.sin(b) - dy * math.cos(b)) / s if abs(s) > 1e-9 else math.hypot(dx, dy) / 2.0
+    return p0["x"] + t * math.cos(a), p0["y"] + t * math.sin(a)
+
+
+def _curve_from_points(el, ns: str, L: float) -> tuple:
+    at = {}
+    for n in ("Start", "Center", "End"):
+        x = el.find(ns + n)
+        if x is not None and x.text and len(x.text.split()) >= 2:
+            at[n] = [float(v) * 1000.0 for v in x.text.split()[:2]]
+    R = float(el.get("radius") or 0.0) * 1000.0
+    if not R and "Start" in at and "Center" in at:
+        R = math.dist(at["Start"], at["Center"])
+    if not L and len(at) == 3:
+        (n0, e0), (nc, ec), (n1, e1) = at["Start"], at["Center"], at["End"]
+        turn = math.atan2(n1 - nc, e1 - ec) - math.atan2(n0 - nc, e0 - ec)
+        L = R * ((turn if el.get("rot") == "ccw" else -turn) % (2.0 * math.pi))
+    return R, L
+
+
+def _split_unequal(pv: list) -> list:
+    """An unequal vertical curve is two parabolas that meet at the station of its corner, each with a corner of its own."""
+    out = []
+    for i, p in enumerate(pv):
+        if len(p) == 4:
+            s, z, a, b = p
+            if a <= 0 or b <= 0 or not 0 < i < len(pv) - 1:
+                out.append([s, z, 0.0])
+                continue
+            g1, g2 = (z - pv[i - 1][1]) / (s - pv[i - 1][0]), (pv[i + 1][1] - z) / (pv[i + 1][0] - s)
+            out += [[s - a / 2.0, z - g1 * a / 2.0, max(a - 2.0, 0.0)], [s + b / 2.0, z + g2 * b / 2.0, max(b - 2.0, 0.0)]]
+        else:
+            out.append(p)
+    return out
+
+
 def to_landxml(alignments: list, surfaces: list) -> str:
     ET.register_namespace("", NS)
-    root = ET.Element("{%s}LandXML" % NS, {"version": "1.2", "date": "2026-01-01", "time": "00:00:00"})
-    ET.SubElement(root, "{%s}Units" % NS).append(ET.Element("{%s}Metric" % NS, {"linearUnit": "meter", "areaUnit": "squareMeter", "volumeUnit": "cubicMeter", "angularUnit": "decimal degrees", "directionUnit": "decimal degrees"}))
+    root = ET.Element("{%s}LandXML" % NS, {"version": "1.2", "date": time.strftime("%Y-%m-%d"), "time": time.strftime("%H:%M:%S")})
+    ET.SubElement(root, "{%s}Units" % NS).append(ET.Element("{%s}Metric" % NS, {"linearUnit": "meter", "areaUnit": "squareMeter", "volumeUnit": "cubicMeter", "temperatureUnit": "celsius", "pressureUnit": "HPA", "diameterUnit": "meter", "angularUnit": "decimal degrees", "directionUnit": "decimal degrees"}))
     if surfaces:
         ss = ET.SubElement(root, "{%s}Surfaces" % NS)
         for s in surfaces:
@@ -204,8 +252,15 @@ def to_landxml(alignments: list, surfaces: list) -> str:
                     attrs.update(rot="ccw" if e["turn"] == "left" else "cw", spiType="clothoid", radiusStart="INF" if e["r_start"] is None else "%.6f" % (e["r_start"] / 1000.0), radiusEnd="INF" if e["r_end"] is None else "%.6f" % (e["r_end"] / 1000.0))
                     el = ET.SubElement(cg, "{%s}Spiral" % NS, attrs)
                 ET.SubElement(el, "{%s}Start" % NS).text = _ne(p0["x"], p0["y"])
+                if e["type"] == "arc":
+                    r = e["radius"] * (1.0 if e["turn"] == "left" else -1.0)
+                    ET.SubElement(el, "{%s}Center" % NS).text = _ne(p0["x"] - r * math.sin(p0["th"]), p0["y"] + r * math.cos(p0["th"]))
+                if e["type"] == "spiral":
+                    ET.SubElement(el, "{%s}PI" % NS).text = _ne(*_tangents_meet(p0, p1))
                 ET.SubElement(el, "{%s}End" % NS).text = _ne(p1["x"], p1["y"])
                 sta += e["length"]
+            for eq in sorted(al.get("equations") or [], key=lambda v: v["back"]):
+                ET.SubElement(a, "{%s}StaEquation" % NS, {"staAhead": "%.6f" % (eq["ahead"] / 1000.0), "staBack": "%.6f" % (shown_station(al, eq["back"], True) / 1000.0), "staInternal": "%.6f" % (eq["back"] / 1000.0)})
             if al.get("profile"):
                 pr = ET.SubElement(ET.SubElement(a, "{%s}Profile" % NS), "{%s}ProfAlign" % NS, {"name": al["name"] + " design"})
                 for p in sorted(al["profile"]):
@@ -242,7 +297,8 @@ def from_landxml(text: str) -> dict:
                     L = math.hypot(n1 - n0, e1 - e0) * 1000.0
                 els.append({"type": "line", "length": L})
             elif tag == "Curve":
-                els.append({"type": "arc", "length": L, "radius": float(el.get("radius")) * 1000.0, "turn": "left" if el.get("rot") == "ccw" else "right"})
+                R, L = _curve_from_points(el, ns, L)
+                els.append({"type": "arc", "length": L, "radius": R, "turn": "left" if el.get("rot") == "ccw" else "right"})
             elif tag == "Spiral":
                 rs, re_ = el.get("radiusStart", "INF"), el.get("radiusEnd", "INF")
                 els.append({"type": "spiral", "length": L, "turn": "left" if el.get("rot") == "ccw" else "right", "r_start": None if rs.upper() == "INF" else float(rs) * 1000.0, "r_end": None if re_.upper() == "INF" else float(re_) * 1000.0})
@@ -268,24 +324,36 @@ def from_landxml(text: str) -> dict:
                 probe = walk({"start": [0.0, 0.0], "bearing": 0.0, "station": 0.0, "elements": els[:1]}, 1000.0)[-1]
                 bearing = (math.degrees(math.atan2(ee - first[0], ne - first[1])) - math.degrees(math.atan2(probe["x"], probe["y"]))) % 360.0
         prof = []
-        pa = a.find(ns + "Profile")
-        pa = pa.find(ns + "ProfAlign") if pa is not None else None
+        pa = next(a.iter(ns + "ProfAlign"), None)
         for pvi in pa if pa is not None else ():
             tag = pvi.tag[len(ns):]
             if tag not in ("PVI", "ParaCurve", "UnsymParaCurve", "CircCurve") or not pvi.text:
                 continue
             s, z = (float(v) for v in pvi.text.split()[:2])
-            L = float(pvi.get("length") or 0.0) if tag in ("ParaCurve", "CircCurve") else float(pvi.get("lengthIn") or 0.0) + float(pvi.get("lengthOut") or 0.0)
-            prof.append([s * 1000.0, z * 1000.0, L * 1000.0])
-        out["alignments"].append(norm({"name": a.get("name") or "Alignment", "start": [first[0], first[1]], "bearing": bearing, "station": float(a.get("staStart") or 0.0) * 1000.0, "elements": els, "profile": prof}))
-    for s in root.iter(ns + "Surface"):
+            if tag == "UnsymParaCurve":
+                prof.append([s * 1000.0, z * 1000.0, float(pvi.get("lengthIn") or 0.0) * 1000.0, float(pvi.get("lengthOut") or 0.0) * 1000.0])
+            else:
+                prof.append([s * 1000.0, z * 1000.0, float(pvi.get("length") or 0.0) * 1000.0 if tag != "PVI" else 0.0])
+        al = norm({"name": a.get("name") or "Alignment", "start": [first[0], first[1]], "bearing": bearing, "station": float(a.get("staStart") or 0.0) * 1000.0, "elements": els, "profile": _split_unequal(sorted(prof))})
+        eqs = [{"back": float(q.get("staInternal")) * 1000.0, "ahead": float(q.get("staAhead")) * 1000.0} for q in a.iter(ns + "StaEquation") if q.get("staInternal") and q.get("staAhead")]
+        if eqs:
+            al["equations"] = sorted(eqs, key=lambda q: q["back"])
+        out["alignments"].append(al)
+    for nth, s in enumerate(root.iter(ns + "Surface")):
         pts = {}
         for p in s.iter(ns + "P"):
             n, e, z = (float(v) for v in p.text.split()[:3])
             pts[p.get("id")] = [e * 1000.0, n * 1000.0, z * 1000.0]
         ids = list(pts)
         index = {k: i for i, k in enumerate(ids)}
-        faces = [[index[i] for i in f.text.split()[:3]] for f in s.iter(ns + "F") if f.text and all(i in index for i in f.text.split()[:3])]
+        faces = []
+        for f in s.iter(ns + "F"):
+            w = (f.text or "").split()[:4]
+            if len(w) < 3 or f.get("i") == "1" or any(i not in index for i in w):
+                continue
+            faces.append([index[i] for i in w[:3]])
+            if len(w) == 4 and w[3] != w[2]:
+                faces.append([index[w[0]], index[w[2]], index[w[3]]])
         if pts and faces:
-            out["surfaces"].append({"name": s.get("name") or "Surface", "verts": [pts[k] for k in ids], "tris": faces})
+            out["surfaces"].append({"name": s.get("name") or "Surface", "nth": nth, "verts": [pts[k] for k in ids], "tris": faces})
     return out

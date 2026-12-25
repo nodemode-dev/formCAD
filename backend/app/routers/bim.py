@@ -223,9 +223,28 @@ def add_model(doc_id: str, body: PathBody) -> dict:
         cur = federation.geometry(doc.id, rec)
         arrays = federation.load_npz(cur["mesh"])
         federation.ensure_origin(h, arrays)
-        return {"model": rec, "summary": cur["summary"], "geometry": cur["mesh_info"]}
+        return {"model": rec, "summary": cur["summary"], "geometry": cur["mesh_info"], "far_m": _far(h, doc, rec, cur["mesh_info"])}
 
     return _edit(doc_id, "BIMLINK", run)
+
+
+def _far(h: dict, doc, rec: dict, info: dict) -> int:
+    """Metres from a new model to the nearest other one when they lie more than a kilometre apart, else 0."""
+    if info.get("empty"):
+        return 0
+    lo, hi = (np.asarray(v, np.float64) for v in info["bbox"])
+    best = None
+    for m in h["models"].values():
+        cur = None if m["id"] == rec["id"] else federation.opened(doc.id, m["id"])
+        if cur is None or not cur.get("mesh_info") or cur["mesh_info"].get("empty"):
+            continue
+        a, b = (np.asarray(v, np.float64) for v in cur["mesh_info"]["bbox"])
+        M = links.matrix(links.position(h, doc.id, m))
+        corners = np.array([[x, y, z] for x in (a[0], b[0]) for y in (a[1], b[1]) for z in (a[2], b[2])]) @ M[:3, :3].T + M[:3, 3]
+        gap = np.maximum(np.maximum(corners.min(axis=0) - hi, lo - corners.max(axis=0)), 0.0)
+        d = float(np.linalg.norm(gap)) / 1000.0
+        best = d if best is None else min(best, d)
+    return int(round(best)) if best is not None and best > 1000.0 else 0
 
 
 def open_as_project(path: str) -> dict:
@@ -558,6 +577,73 @@ def georef(doc_id: str, mid: str) -> dict:
     return _read(doc_id, run)
 
 
+@router.get("/docs/{doc_id}/bim/own-ids")
+def own_ids(doc_id: str) -> dict:
+    """The GlobalIds that the project's own building has in IFC files and clash results, each with its element."""
+    return _read(doc_id, lambda h, doc: {"ids": {g: e for e, g in _own_ids(doc).items()}})
+
+
+def _own_ids(doc) -> dict:
+    """The lasting GlobalId of every element that was made in this project, by its id here."""
+    from app.building import identity
+    from app.routers import electrical as relectrical
+    from app.routers import systems as rsystems
+
+    hb = bmodel.header(doc.drawing)
+    key, came = identity.of(doc.drawing), identity.own(hb)
+    out = {str(g): store.lasting_guid(key, "item:%s" % g) for r in (rsystems, relectrical) if r.native_summary(doc) for g in r.arrays(doc)["guids"]}
+    out.update({e: came.get(e) or store.lasting_guid(key, e) for e in hb["elements"]})
+    return out
+
+
+def _named(vp: dict, doc, known: dict) -> None:
+    """Elements of the project itself go into an issue under their GlobalId, as in the exported IFC file."""
+    C = vp.get("components") or {}
+    rows = [c for part in (C.get("selection") or [], C.get("exceptions") or [], *(g["components"] for g in C.get("coloring") or [])) for c in part]
+    if all(len(str(g)) == 22 for g in [*(vp.get("selection") or []), *(c.get("ifc") or "-" * 22 for c in rows)]):
+        return
+    if not known:
+        known.update(_own_ids(doc))
+    for c in rows:
+        c["ifc"] = known.get(c.get("ifc"), c.get("ifc"))
+    vp["selection"] = [known.get(g, g) for g in vp.get("selection") or []]
+
+
+def _keep_id(doc_id: str) -> None:
+    """A project with services and no building holds no lasting id until one is written into it."""
+    from app.building import identity
+    from app.routers import electrical as relectrical
+    from app.routers import systems as rsystems
+
+    doc = _doc(doc_id)
+    if rsystems.native_summary(doc) or relectrical.native_summary(doc):
+        identity.lasting(doc)
+
+
+@router.get("/docs/{doc_id}/bim/compare")
+def compared(doc_id: str) -> dict:
+    """The last compare of two versions, element by element, with what changed in words."""
+    from app.bim import versions
+
+    def find(h, doc):
+        c = h.get("compare")
+        if not c:
+            raise KeyError("No versions have been compared yet.")
+        _guard(c["path"])
+        rec = store.model(h, c["model"])
+        return c, rec["path"], rec["name"]
+
+    c, old, name = _read(doc_id, find)
+    got = versions.report(bim.scratch(), old, c["path"])
+    if got is None:
+        try:
+            bim.call("diff", {"old": old, "new": c["path"]})
+        except bim.BimError as err:
+            _fail(err)
+        got = versions.report(bim.scratch(), old, c["path"]) or {"rows": [], "twins": 0, "same": 0}
+    return {"model": c["model"], "name": name, "path": c["path"], "when": c["when"], **got}
+
+
 def _ids_path(path: str) -> str:
     full = os.path.abspath(os.path.expanduser(str(path or "").strip()))
     if not full.lower().endswith((".ids", ".xml")) or not os.path.isfile(full):
@@ -603,7 +689,8 @@ def bcf_open(doc_id: str, body: PathBody) -> dict:
         raise HTTPException(400, "Give the path of a .bcf or .bcfzip file.")
     from app.review import bcf as BX
 
-    key = uuid.uuid4().hex
+    had = _read(doc_id, lambda h, d: h.get("bcf") or {})
+    key = had.get("store") or uuid.uuid4().hex
     try:
         data = BX.read(full, _bcf_dir(key))
     except (BX.BcfError, ValueError) as err:
@@ -615,8 +702,10 @@ def bcf_open(doc_id: str, body: PathBody) -> dict:
             for vp in t.get("viewpoints") or []:
                 _vp_frame(vp, o, True)
             t.setdefault("model", "")
-        h["bcf"] = {"path": full, "version": data["version"], "project": data["project"], "files": data["files"], "store": key, "topics": data["topics"][:MAX_TOPICS]}
-        return {"topics": len(h["bcf"]["topics"]), "version": data["version"]}
+        b = h.get("bcf") or {}
+        topics, told = BX.join(b.get("topics") or [], data["topics"])
+        h["bcf"] = {**{k: b[k] for k in ("server",) if k in b}, "path": full, "version": data["version"], "project": data["project"], "files": sorted({*(b.get("files") or []), *data["files"]}), "store": key, "topics": topics[:MAX_TOPICS]}
+        return {"topics": len(h["bcf"]["topics"]), "version": data["version"], **told}
 
     return _edit(doc_id, "BCFOPEN", run)
 
@@ -651,6 +740,7 @@ def bcf_add(doc_id: str, body: TopicBody) -> dict:
     title = body.title.strip()
     if not title or len(title) > 200:
         raise HTTPException(400, "A topic title has 1 to 200 characters.")
+    _keep_id(doc_id)
 
     def run(h, doc):
         b = _bcf(h)
@@ -662,6 +752,7 @@ def bcf_add(doc_id: str, body: TopicBody) -> dict:
                  "links": [x[:500] for x in body.links[:20] if x.strip()], "related": [], "docs": [], "model": body.model, "comments": [], "viewpoints": []}
         if body.camera or body.selection or body.hidden or body.snapshot:
             topic["viewpoints"].append(_new_viewpoint(b, topic["guid"], body))
+            _named(topic["viewpoints"][0], doc, {})
         if body.comment.strip():
             topic["comments"].append({"guid": str(uuid.uuid4()), "author": who, "date": _now(), "text": body.comment[:4000], "viewpoint": topic["viewpoints"][0]["guid"] if topic["viewpoints"] else ""})
         b["topics"].append(topic)
@@ -708,6 +799,8 @@ def bcf_edit(doc_id: str, guid: str, body: TopicEdit) -> dict:
 
 @router.post("/docs/{doc_id}/bim/bcf/save")
 def bcf_save(doc_id: str, body: PathBody) -> dict:
+    _keep_id(doc_id)
+
     def run(h, doc):
         b = _bcf(h)
         from app.review import bcf as BX
@@ -715,10 +808,13 @@ def bcf_save(doc_id: str, body: PathBody) -> dict:
         target = checked(body.path or b.get("path") or "", (".bcf", ".bcfzip"), ".bcf")
         _guard(target)
         o = h.get("origin") or [0.0, 0.0, 0.0]
-        topics = []
+        topics, known = [], {}
+        files = [{"filename": os.path.basename(m["path"]), "external": True} for m in h["models"].values() if m.get("path")]
         for t in copy.deepcopy(b["topics"]):
+            t["header_files"] = t.get("header_files") or files
             for vp in t.get("viewpoints") or []:
                 _vp_frame(vp, o, False)
+                _named(vp, doc, known)
             topics.append(t)
         try:
             out = BX.write(target, topics, body.version or "3.0", b.get("project") or {"name": "FormCAD"}, _bcf_dir(b["store"]), b.get("files") or [])
@@ -777,10 +873,13 @@ class ViewpointBody(BaseModel):
     clipping: list[dict] = []
     snapshot: str = ""
     comment: str = ""
+    onto: bool = False
 
 
 @router.post("/docs/{doc_id}/bim/bcf/topics/{guid}/viewpoints")
 def bcf_viewpoint(doc_id: str, guid: str, body: ViewpointBody) -> dict:
+    _keep_id(doc_id)
+
     def run(h, doc):
         b = _bcf(h)
         topic = next((t for t in b["topics"] if t["guid"] == guid), None)
@@ -789,6 +888,11 @@ def bcf_viewpoint(doc_id: str, guid: str, body: ViewpointBody) -> dict:
         if len(topic.get("viewpoints") or []) >= 50:
             raise BimStoreError("A topic holds at most 50 viewpoints.")
         vp = _new_viewpoint(b, topic.get("folder") or guid, body)
+        _named(vp, doc, {})
+        bare = next((v for v in topic.get("viewpoints") or [] if not v.get("snapshot")), None) if body.onto and vp.get("snapshot") else None
+        if bare is not None:
+            bare.update(snapshot=vp["snapshot"], camera=vp["camera"] or bare.get("camera"))
+            return bare
         topic.setdefault("viewpoints", []).append(vp)
         if body.comment.strip():
             topic.setdefault("comments", []).append({"guid": str(uuid.uuid4()), "author": _author(doc_id),"date": _now(), "text": body.comment.strip()[:4000], "viewpoint": vp["guid"]})

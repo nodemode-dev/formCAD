@@ -52,7 +52,13 @@ def _apply(handle: str, entry: dict, inverse: bool = False) -> None:
     elif op == "place":
         if inverse:
             raise FederationError("reopen")
-        got = bim.call("add_proxy", {"model": handle, "ifc_class": entry["ifc_class"], "name": entry["name"], "mesh": entry["mesh"], "psets": entry.get("psets") or {}, "storey": entry.get("storey") or None})
+        ask = {"model": handle, "ifc_class": entry["ifc_class"], "name": entry["name"], "mesh": entry["mesh"], "psets": entry.get("psets") or {}, "storey": entry.get("storey") or None}
+        try:
+            got = bim.call("add_proxy", ask)
+        except bim.BimError as err:
+            if "not found in schema" not in str(err):
+                raise
+            got = bim.call("add_proxy", {**ask, "ifc_class": "IfcFurnishingElement" if entry["ifc_class"] in ("IfcFurniture", "IfcSanitaryTerminal") else "IfcBuildingElementProxy"})
         entry.setdefault("made", got.get("guid"))
     elif op == "georef":
         if inverse:
@@ -181,10 +187,25 @@ def geometry(doc_id: str, rec: dict) -> dict:
     out = str(bim.scratch() / ("%s-%s-%s.npz" % (doc_id[:12], rec["id"], key)))
     res = bim.call("geometry", {"model": cur["handle"], "out": out}, timeout=900.0)
     old = cur.get("mesh")
-    cur.update(mesh=out, mesh_key=key, mesh_info=res)
+    cur.update(mesh=out, mesh_key=key, mesh_info=res, mesh_edits=bim.edits(cur["handle"]))
     if old and old != out and os.path.isfile(old):
         os.remove(old)
     return cur
+
+
+def opened(doc_id: str, mid: str) -> dict | None:
+    with _lock:
+        cur = _live.get((doc_id, mid))
+        return cur if cur is not None and cur["gen"] == bim.generation() else None
+
+
+def mesh_of(handle: str) -> dict | None:
+    """The bodies already read for the view of an open model, when no edit has changed them since."""
+    with _lock:
+        for cur in _live.values():
+            if cur["handle"] == handle and cur["gen"] == bim.generation() and cur.get("mesh") and cur["mesh_edits"] == bim.edits(handle) and os.path.isfile(cur["mesh"]):
+                return load_npz(cur["mesh"])
+    return None
 
 
 def load_npz(path: str) -> dict:

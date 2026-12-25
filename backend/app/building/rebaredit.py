@@ -2,6 +2,7 @@ import numpy as np
 
 from app.building import model as M
 from app.building import rebar as RB
+from app.building import rebarfollow
 from app.building import rebarvoids as RV
 
 NEAR = 45.0
@@ -164,6 +165,7 @@ def _store(h: dict, e: dict, bars: list) -> None:
     if len(bars) > 5000:
         raise RB.RebarError("A bar set holds at most 5000 bars.")
     e["bars"], e["bar_marks"] = bars, []
+    rebarfollow.by_hand(e)
 
 
 def drag(h: dict, eid: str, grip: str, by) -> dict:
@@ -203,6 +205,7 @@ def change(h: dict, eid: str, spacing=None, diameter=None) -> dict:
     e = _set(h, eid)
     if diameter is not None:
         e["diameter"] = M.num(diameter, "bar diameter", 4, 60)
+        rebarfollow.by_hand(e)
     if spacing is not None:
         gap = M.num(spacing, "spacing", 50, 1000)
         s = shape(e)

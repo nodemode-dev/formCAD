@@ -193,9 +193,10 @@ def test_an_obj_and_its_materials_arrive_together_and_keep_the_file_mode(engine,
     path = folder / "part.obj"
     path.write_bytes(b"old\n")
     path.chmod(0o640)
-    out = ok(doc, "export", path=str(path))
+    before = path.stat().st_mode
+    out =ok(doc, "export", path=str(path))
     assert out["notes"]["extra"]["mesh"]["path"] == str(path)
-    assert path.read_text().count("\nf ") == 4 and path.stat().st_mode & 0o777 == 0o640
+    assert path.read_text().count("\nf ") == 4 and path.stat().st_mode == before
     beside = [line.split(" ", 1)[1] for line in path.read_text().splitlines() if line.startswith("mtllib ")]
     assert len(beside) == 1 and sorted(os.listdir(folder)) == sorted(["part.obj", *beside])
     assert "newmtl" in (folder / beside[0]).read_text()

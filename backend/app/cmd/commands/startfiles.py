@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from app.cmd.commands.filecmds import fault, new_drawing, pack_doc
@@ -9,6 +10,7 @@ from app.interchange import dxfcommon
 
 SAMPLES = Path(__file__).resolve().parents[2] / "data" / "demos"
 SAVE_VERSIONS = [v[1:] for v in dxfcommon.VERSION_ORDER if v != "R12"]
+POINT_UNITS = {"metres": "m", "feet": "ft", "survey": "us-ft"}
 
 
 def template_names() -> list:
@@ -50,7 +52,44 @@ def opensample_exec(ctx, args):
     return pack_doc(doc)
 
 
-@command("defaultsaveformat", group="file", label="Default Save Version", description="Choose the version of DXF and DWG files that are saved without naming one.", menu="File > Default Save Format", undoable=False)
+@command("surveyfile", aliases=("importsurvey",), group="file", label="Import Survey File", description="Bring survey points in metres, feet or US survey feet into a civil site and make the ground surface from them.", repeatable=False)
+def surveyfile(ctx):
+    r = yield ctx.text("Survey file")
+    if r.kind != "text" or not str(r.value).strip():
+        return
+    u = yield ctx.keyword("Units of the file", ["Metres", "Feet", "Survey"], default="Metres")
+    surveyfile_exec(ctx, {"path": str(r.value).strip(), "unit": u.value if u.kind == "keyword" else "Metres"})
+
+
+@executes("surveyfile")
+def surveyfile_exec(ctx, args):
+    from fastapi import HTTPException
+
+    from app.cmd import barred
+    from app.routers import civil, site
+
+    path = os.path.expanduser(str(args.get("path") or "").strip())
+    word = str(args.get("unit") or "").strip().lower()
+    if not path:
+        raise CommandError("Name the survey file to import.")
+    if word and word not in POINT_UNITS:
+        raise CommandError("The units of a survey file are metres, feet or survey (US survey feet).")
+    if ctx.doc.kind != "bim":
+        raise CommandError("Survey points go into a civil site. Start one with Civil on the start page.")
+    path = os.path.realpath(path)
+    why = barred.path_refusal(path, ctx.runner)
+    if why:
+        raise CommandError(why)
+    ask = {"path": path, "order": str(args.get("order") or "auto"), "surface": args.get("surface", True) not in (False, "0", "no", "No")}
+    if word and not path.lower().endswith((".dxf", ".dwg")):
+        ask["unit"] = POINT_UNITS[word]
+    try:
+        return site._change(ctx.doc.id, "SURVEYFILE", lambda St, d, h: civil.survey_import(St, ask, d))["result"]
+    except HTTPException as err:
+        raise CommandError(str(err.detail))
+
+
+@command("defaultsaveformat",group="file", label="Default Save Version", description="Choose the version of DXF and DWG files that are saved without naming one.", menu="File > Default Save Format", undoable=False)
 def defaultsaveformat(ctx):
     now = str(ctx.var("SAVEASVERSION") or "2018").lstrip("R")
     r = yield ctx.keyword("Version", SAVE_VERSIONS, default=now)

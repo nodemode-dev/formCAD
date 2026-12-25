@@ -16,10 +16,10 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
     MEASURE, VIEW, OUTPUT,
   ],
   sketch: [
-    { id: 'draw', name: 'Draw', menu: 'draw', whole: true, first: ['x:line', 'x:rectang', 'x:circle', 'x:point', 'x:arc', 'x:pline', 'x:polygon'] },
-    { id: 'modify', name: 'Modify', menu: 'modify', whole: true, first: ['x:trim', 'x:offset', 'x:mirror', 'x:move', 'x:erase'] },
+    { id: 'draw', name: 'Draw', menu: 'draw', whole: true, first: ['x:line', 'x:rectang', 'x:circle', 'x:point', 'x:arc', 'x:pline', 'x:slot', 'x:polygon'] },
+    { id: 'modify', name: 'Modify', menu: 'modify', whole: true, first: ['x:trim', 'x:fillet', 'x:offset', 'x:mirror', 'x:move', 'x:erase'] },
     { id: 'constrain', name: 'Constrain', menu: 'constraints', whole: true, first: ['x:gchorizontal', 'x:gcvertical', 'x:gccoincident', 'x:gcequal', 'x:gctangent', 'x:gcparallel'] },
-    { id: 'size', name: 'Dimension', menu: 'sizes', whole: true, first: ['x:dclinear', 'x:dcradius', 'x:dcdiameter', 'x:dcangular'] },
+    { id: 'size', name: 'Dimension', menu: 'sizes', whole: true, first: ['x:sketchdim', 'x:dclinear', 'x:dcradius', 'x:dcdiameter', 'x:dcangular'] },
     { id: 'finish', name: 'Sketch', menu: 'sketching', whole: true, first: ['pt-finish-sketch'] },
   ],
   part: [

@@ -137,6 +137,19 @@ def _inverse_linear(m):
 PLACE = ("height", "rotation", "width_factor", "oblique", "halign", "valign")
 
 
+def as_stray(text) -> dict:
+    """What an attribute without a definition in its block needs to be drawn from; `text` is in world coordinates."""
+    return {"style": text.style, "position": list(text.position), "align_point": list(text.align_point) if text.align_point is not None else None, **{k: getattr(text, k) for k in PLACE}}
+
+
+def stray(att):
+    """A definition for an attribute that came with a file whose block does not define it."""
+    row = (att or {}).get("stray")
+    if not row:
+        return None
+    return AttDef(tag=str(att.get("tag", "")), modes={"lock_position": bool(att.get("lock_position"))}, **row)
+
+
 def _local_text(adef, value, att) -> Text:
     """The text in the coordinates of the block: like its definition, or as the drawing it came from has it (`own`)."""
     own = (att or {}).get("own") or {}
@@ -161,6 +174,34 @@ def reference_text(adef, value, m, att=None, d=None) -> Text:
     t.ltscale = adef.ltscale
     t.transparency = adef.transparency
     return t
+
+
+def several(adef, att=None):
+    """What is kept of the multiline text of an attribute; None for an attribute of one line."""
+    if att is not None and att.get("mtext"):
+        return att["mtext"]
+    return (adef.extra.get("mtext") or {}) if mode_of(adef, "multiline") else None
+
+
+def lines_of(t, kept) -> list:
+    """The lines of an attribute, each as a text of its own. The first one lies where the attribute lies."""
+    if kept is None:
+        return [t]
+    out = []
+    step = t.height * 5.0 / 3.0 * float(kept.get("spacing") or 1.0)
+    rows = t.text.split("\\P")
+    held = (int(kept.get("attachment") or 1) - 1) // 3
+    rise = (len(rows) - len(str(kept.get("value", t.text)).split("\\P"))) * held / 2.0
+    for n, line in enumerate(rows):
+        i = n - rise
+        x = copy.deepcopy(t)
+        x.text = line
+        for p in (x.position, x.align_point):
+            if p is not None:
+                p[0] += i * step * math.sin(t.rotation)
+                p[1] -= i * step * math.cos(t.rotation)
+        out.append(x)
+    return out
 
 
 def _anchor(t):
@@ -233,13 +274,13 @@ def shown_texts(d, ins, attmode: int | None = None, m=None) -> list:
     out = []
     defs = {a.tag.casefold(): a for a in definitions(d, rec["name"])}
     for att in ins.attributes or []:
-        adef = defs.get(str(att.get("tag", "")).casefold())
+        adef = defs.get(str(att.get("tag", "")).casefold()) or stray(att)
         if adef is None or not is_shown(adef, attmode, att):
             continue
-        out.append((att, reference_text(adef, att.get("value", ""), m, att, d)))
+        out += [(att, t) for t in lines_of(reference_text(adef, att.get("value", ""), m, att, d), several(adef, att))]
     for adef in constant_defs(d, rec["name"]):
         if is_shown(adef, attmode):
-            out.append((None, reference_text(adef, adef.default, m, None, d)))
+            out += [(None, t) for t in lines_of(reference_text(adef, adef.default, m, None, d), several(adef))]
     return out
 
 
@@ -251,7 +292,7 @@ def cache_rows(d, ins) -> list:
     defs = {a.tag.casefold(): a for a in definitions(d, rec["name"])}
     rows = []
     for att in ins.attributes or []:
-        adef = defs.get(str(att.get("tag", "")).casefold())
+        adef = defs.get(str(att.get("tag", "")).casefold()) or stray(att)
         if adef is None:
             rows.append({"at": None, "vis": False, "lock_position": bool(att.get("lock_position", False))})
             continue

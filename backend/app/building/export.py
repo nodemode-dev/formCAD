@@ -2,11 +2,14 @@ import math
 
 import numpy as np
 
+from app.building import data
 from app.building import geometry as G
 from app.building import model as M
-from app.building import shapes, solids, walls
+from app.building import identity, shapes, solids, walls
 
 NEWER = ("IfcElectricAppliance", "IfcSpaceHeater")
+OLDER = {"IfcFurniture": "IfcFurnishingElement", "IfcSanitaryTerminal": "IfcFurnishingElement", "IfcElectricAppliance": "IfcFurnishingElement", "IfcSpaceHeater": "IfcFurnishingElement",
+         "IfcChimney": "IfcBuildingElementProxy", "IfcShadingDevice": "IfcBuildingElementProxy"}
 MAPPING_DEFAULT ={"classes": {}, "predefined": {"ceiling": "CEILING", "wall": "SOLIDWALL", "slab": "FLOOR", "roof": "NOTDEFINED", "column": "COLUMN", "beam": "BEAM", "door": "DOOR", "window": "WINDOW"}, "rename": {}}
 
 
@@ -39,6 +42,9 @@ def set_mapping(h: dict, name: str, raw: dict) -> dict:
 def write(params: dict) -> dict:
     from app.services import bim
 
+    if params["schema"] == "IFC2X3":
+        for e in params["elements"]:
+            e["class"] = OLDER.get(e["class"], e["class"])
     try:
         return bim.call("build_ifc", params, timeout=900.0)
     except bim.BimError as err:
@@ -122,7 +128,12 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
             c, u, _, _ = walls.frame_at(host, e["at"], e["width"])
             rec["frame"] = {"at": [c[0] - u[0] * e["width"] / 2.0, c[1] - u[1] * e["width"] / 2.0, M.base_z(h, host) + e["sill"]], "angle": math.atan2(u[1], u[0])}
             rec["size"] = [e["width"], e["height"]]
+        rec["quantities"] = data.qto(h, e, sh)
         elements.append(rec)
+    came = identity.own(h)
+    for rec in elements:
+        if rec["id"] in came:
+            rec["guid"] = came[rec["id"]]
     elements += bolts_out
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]
     proj = dict(h.get("project") or {})

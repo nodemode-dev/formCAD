@@ -7,7 +7,17 @@ import { bodiesOf, direct, ownerOf, type Args } from './api';
 import { brush } from './brush';
 import type { DirectTools, Tool } from './manager';
 import { unitName } from './push';
-import { add, dist, fmt, mul, parse, planeAt, sub, unit } from './vec';
+import { length as parse } from './units';
+import { add, clean, dist, dot, fmt, mul, planeAt, STORED, sub, unit } from './vec';
+
+export function bodiesUnder(vp: DirectTools['vp'], px: number, py: number): { handles: number[]; at: Vec3 } | null {
+  const seen = vp.look(px, py);
+  const body = seen.face?.body.data.id ?? seen.edge?.body.data.id;
+  if (body === undefined) return null;
+  const sel = vp.sel.bodies.includes(body) ? vp.sel.bodies : [];
+  const own = ownerOf(body);
+  return { handles: sel.length ? [...sel] : own ? bodiesOf(own) : [body], at: seen.snap && seen.snap.body === body ? seen.snap.p : seen.edge?.point ?? seen.face?.point ?? [0, 0, 0] };
+}
 
 export class MoveTool implements Tool {
   readonly id = 'move';
@@ -21,24 +31,14 @@ export class MoveTool implements Tool {
   stop(): void { this.drop(); this.last = null; }
 
   private words(): void {
-    this.host.strip.say(this.grab ? 'Corners, edges and axes attract the point you hold. Type a distance to finish.' : this.last ? 'Type x5 for five copies in a row.' : 'Drag a body by any point of it. Ctrl leaves a copy behind.');
+    this.host.strip.say(this.grab ? 'Corners, edges and axes attract the point you hold. Type a distance to finish.' : this.last ? 'Type x5 for five copies in a row, or /5 to share the distance.' : 'Drag a body by any point of it. Ctrl leaves a copy behind.');
     this.host.strip.value('Distance', this.grab ? fmt(dist(this.grab.from, this.grab.to)) : '', unitName());
     this.host.strip.set([{ id: 'copy', label: 'Copy', title: 'Leave the original where it is (Ctrl)', on: this.copy }]);
   }
 
-  private under(px: number, py: number): { handles: number[]; at: Vec3 } | null {
-    const vp = this.host.vp;
-    const seen = vp.look(px, py);
-    const body = seen.face?.body.data.id ?? seen.edge?.body.data.id;
-    if (body === undefined) return null;
-    const sel = vp.sel.bodies.includes(body) ? vp.sel.bodies : [];
-    const own = ownerOf(body);
-    return { handles: sel.length ? [...sel] : own ? bodiesOf(own) : [body], at: seen.snap && seen.snap.body === body ? seen.snap.p : seen.edge?.point ?? seen.face?.point ?? [0, 0, 0] };
-  }
-
   hover(px: number, py: number): boolean {
     if (this.grab) { if (this.grab.sticky) this.track(px, py); return true; }
-    const got = this.under(px, py);
+    const got = bodiesUnder(this.host.vp, px, py);
     this.host.vp.light([], [], got?.handles ?? []);
     this.host.vp.canvas.style.cursor = got ? 'grab' : '';
     return true;
@@ -46,7 +46,7 @@ export class MoveTool implements Tool {
 
   press(px: number, py: number): boolean {
     if (this.grab) return true;
-    const got = this.under(px, py);
+    const got = bodiesUnder(this.host.vp, px, py);
     if (!got) return false;
     this.last = null;
     this.grab = { handles: got.handles, from: got.at, to: got.at, x0: px, y0: py, moved: false, sticky: false };
@@ -137,11 +137,12 @@ export class MoveTool implements Tool {
   }
 
   value(text: string): void {
-    const many = /^\s*(?:x\s*(\d+)|(\d+)\s*x)\s*$/i.exec(text);
+    const many = /^\s*(?:x\s*(\d+)|(\d+)\s*x|\/\s*(\d+)|(\d+)\s*\/)\s*$/i.exec(text);
     if (many && this.last) {
-      const n = Number(many[1] ?? many[2]);
+      const n = Number(many[1] ?? many[2] ?? many[3] ?? many[4]);
       const { handles, by } = this.last;
-      if (n > 1) void this.host.run('patternrect', { handles, count: n, step: by }).then(() => { this.last = null; this.words(); });
+      const step = many[1] ?? many[2] ? by : mul(by, -1 / n);
+      if (n > 1) void this.host.run('patternrect', { handles, count: n, step }).then(() => { this.last = null; this.words(); });
       return;
     }
     const v = parse(text);
@@ -157,7 +158,7 @@ export class MoveTool implements Tool {
     if (e.key === 'Shift' && this.grab) { if (!e.repeat) { this.host.infer.hold(true); window.addEventListener('keyup', () => this.host.infer.hold(false), { once: true }); } return true; }
     const lock = ({ ArrowRight: 'x', ArrowLeft: 'y', ArrowUp: 'z' } as const)[e.key as 'ArrowRight'];
     if (lock && this.grab) { this.host.infer.lockTo(lock); return true; }
-    if (e.key === 'x' && this.last) { this.host.strip.take('x'); return true; }
+    if ((e.key === 'x' || e.key === '/') && this.last) { this.host.strip.take(e.key); return true; }
     return false;
   }
 
@@ -173,14 +174,31 @@ export class TapeTool implements Tool {
   private pressAt: [number, number] | null = null;
   private keep = true;
   private kept: { a: Vec3; b: Vec3 } | null = null;
+  private edge: { a: Vec3; b: Vec3 } | null = null;
 
   constructor(private readonly host: DirectTools) {}
 
   start(): void { this.host.vp.canvas.style.cursor = 'crosshair'; this.words(); }
   stop(): void { this.host.infer.reset(); }
 
+  private edgeAt(px: number, py: number): { a: Vec3; b: Vec3 } | null {
+    const e = this.host.vp.look(px, py).edge;
+    const r = e?.body.segmentsOf(e.edge);
+    if (!e || !r || r[1] !== 1) return null;
+    const p = e.body.data.edges.positions, o = r[0] * 6;
+    return { a: clean([p[o], p[o + 1], p[o + 2]], STORED), b: clean([p[o + 3], p[o + 4], p[o + 5]], STORED) };
+  }
+
+  private beside(b: Vec3): { a: Vec3; b: Vec3 } | null {
+    const e = this.edge;
+    if (!e || !this.from || dist(e.a, e.b) < 1e-9) return null;
+    const d = unit(sub(e.b, e.a)), way = sub(b, this.from);
+    const off = sub(way, mul(d, dot(way, d)));
+    return dist(off, [0, 0, 0]) > 1e-9 ? { a: add(e.a, off), b: add(e.b, off) } : null;
+  }
+
   private words(): void {
-    this.host.strip.say(this.from ? 'Click the second point, or type a length for a guide.' : 'Click two points to measure between them.');
+    this.host.strip.say(this.from ? this.edge ? 'Move away from the edge for a guide beside it, and click or type the distance.' : 'Click the second point, or type a length for a guide.' : 'Click two points to measure between them, or an edge for a guide beside it.');
     const r = this.from && this.to ? dist(this.from, this.to) : this.kept ? dist(this.kept.a, this.kept.b) : null;
     this.host.strip.value('Length', r === null ? '' : fmt(r), unitName());
     this.host.strip.set([{ id: 'keep', label: 'Leave a guide', on: this.keep }, { id: 'clear', label: 'Clear guides', on: false }]);
@@ -191,7 +209,8 @@ export class TapeTool implements Tool {
     this.host.layer.found = f;
     if (this.from && f) {
       this.to = f.p;
-      this.host.layer.extraGuides = [{ a: this.from, b: f.p, kind: 'from' }];
+      const line = this.keep ? this.beside(f.p) : null;
+      this.host.layer.extraGuides = [{ a: this.from, b: f.p, kind: 'from' }, ...(line ? [{ ...line, kind: 'parallel' as const }] : [])];
       const d = sub(f.p, this.from);
       this.host.layer.tag = `${fmt(dist(f.p, this.from))} ${unitName()} (${d.map((v) => fmt(Math.abs(v))).join(', ')})`;
       this.host.layer.tagAt = f.p;
@@ -205,7 +224,7 @@ export class TapeTool implements Tool {
     const f = this.host.infer.solve(px, py, null, this.from);
     if (!f) return false;
     this.pressAt = [px, py];
-    if (this.from) { void this.finish(f.p); this.pressAt = null; } else { this.from = f.p; this.kept = null; this.words(); }
+    if (this.from) { void this.finish(f.p); this.pressAt = null; } else { this.edge = f.mark === 'edge' ? this.edgeAt(px, py) : null; this.from = f.p; this.kept = null; this.words(); }
     return true;
   }
 
@@ -222,18 +241,20 @@ export class TapeTool implements Tool {
   private async finish(b: Vec3): Promise<void> {
     const a = this.from;
     if (!a || dist(a, b) < 1e-9) return;
-    this.from = this.to = null;
+    const line = this.beside(b) ?? { a, b };
+    this.from = this.to = this.edge = null;
     this.kept = { a, b };
     this.host.infer.reset();
     this.host.layer.extraGuides = [{ a, b, kind: 'from' }];
-    if (this.keep) await this.host.run('guideline3d', { from: a, to: b });
+    if (this.keep) await this.host.run('guideline3d', { from: line.a, to: line.b });
     this.words();
   }
 
   value(text: string): void {
     const v = parse(text);
     if (v === null || !this.from) return;
-    const d = this.to && dist(this.to, this.from) > 1e-9 ? unit(sub(this.to, this.from)) : [1, 0, 0] as Vec3;
+    const e = this.edge && this.to ? this.beside(this.to) : null;
+    const d = e && this.edge ? unit(sub(e.a, this.edge.a)) : this.to && dist(this.to, this.from) > 1e-9 ? unit(sub(this.to, this.from)) : [1, 0, 0] as Vec3;
     void this.finish(add(this.from, mul(d, v)));
   }
 
@@ -251,7 +272,7 @@ export class TapeTool implements Tool {
 
   cancel(): boolean {
     if (!this.from) return false;
-    this.from = this.to = null;
+    this.from = this.to = this.edge = null;
     this.host.infer.reset();
     this.host.layer.clear();
     this.words();

@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import export, massing, objects, placing, rooms, service, walls
+from app.building import annotate, cutting, edges, export, holding, identity, massing, objects, placing, rooms, service, solids, stairrules, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -88,12 +88,12 @@ def edit(doc_id: str, label: str, fn):
                     bstore.ensure(doc.drawing)
                 h = M.ensure(doc.drawing)
                 result = fn(h, doc)
-                M.save(doc.drawing, h)
+                said = M.save(doc.drawing, h)
         except Nothing as none:
-            result = none.result
+            result, said = none.result, []
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
-        return {"rev": doc.rev, "result": result}
+        return {"rev": doc.rev, "result": result, **({"notes": said} if said else {})}
 
 
 def read(doc_id: str, fn):
@@ -146,7 +146,14 @@ def remove_grid(doc_id: str, gid: str) -> dict:
 
 @router.post("/docs/{doc_id}/building/elements")
 def add_element(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "BELEMENT", lambda h, d: M.add(h, placing.resolve(h, dict(body.model_extra or {}))))
+    return edit(doc_id, "BELEMENT", lambda h, d: _stair_told(h, M.add(h, placing.resolve(h, dict(body.model_extra or {})))))
+
+
+def _stair_told(h: dict, e: dict) -> dict:
+    if e["kind"] == "stair":
+        for line in stairrules.steps(h, e):
+            holding.say(h, "Stair %s: %s" % (e["id"], line))
+    return e
 
 
 @router.post("/docs/{doc_id}/building/elements/batch")
@@ -159,7 +166,72 @@ def add_batch(doc_id: str, body: Body) -> dict:
 
 @router.patch("/docs/{doc_id}/building/elements/{eid}")
 def edit_element(doc_id: str, eid: str, body: Body) -> dict:
-    return edit(doc_id, "BEDIT", lambda h, d: M.edit(h, eid, body.model_extra or {}))
+    return edit(doc_id, "BEDIT", lambda h, d: _stair_told(h, M.edit(h, eid, body.model_extra or {})))
+
+
+@router.post("/docs/{doc_id}/building/from-walls")
+def from_walls(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "BFROMWALLS", lambda h, d: {"made": edges.from_walls(h, dict(body.model_extra or {}))})
+
+
+@router.post("/docs/{doc_id}/building/edges")
+def tie_edges(doc_id: str, body: Body) -> dict:
+    v = dict(body.model_extra or {})
+    ids = [str(i) for i in v.get("elements") or []]
+
+    def run(h, d):
+        if v.get("free"):
+            return {"freed": edges.free(h, ids)}
+        if "side" in v or "overhang" in v:
+            return {"edges": {i: edges.state(edges.shift(h, i, str(v.get("side") or ""), v.get("overhang", 0.0))) for i in ids}}
+        return edges.attach(h, ids, v.get("reach", 1.0))
+
+    return edit(doc_id, "BEDGES", run)
+
+
+@router.post("/docs/{doc_id}/building/walls/{wid}/split")
+def split_wall(doc_id: str, wid: str, body: Body) -> dict:
+    return edit(doc_id, "BSPLIT", lambda h, d: _split(h, d, wid, (body.model_extra or {}).get("at")))
+
+
+def _split(h: dict, d, wid: str, at) -> dict:
+    out = cutting.split(h, wid, at)
+    annotate.parted(d.drawing, h, *out["walls"])
+    return out
+
+
+@router.post("/docs/{doc_id}/building/walls/split")
+def split_near(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return edit(doc_id, "BSPLIT", lambda h, d: _split(h, d, placing.wall_near(h, str(v.get("storey") or ""), M.pt(v.get("at"), "point"))[0], v.get("at")))
+
+
+@router.post("/docs/{doc_id}/building/walls/trim")
+def trim_walls(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+
+    def run(h, d):
+        p, q = M.pt(v.get("near"), "point"), M.pt(v.get("near2"), "point")
+        one, two = (str(v.get(k) or placing.wall_near(h, str(v.get("storey") or ""), x)[0]) for k, x in (("first", p), ("second", q)))
+        return cutting.trim(h, one, p, two, q, bool(v.get("both", True)))
+
+    return edit(doc_id, "BTRIM", run)
+
+
+@router.post("/docs/{doc_id}/building/walls/turn")
+def turn_walls(doc_id: str, body: Body) -> dict:
+    def run(h, d):
+        done = cutting.turn(h, list((body.model_extra or {}).get("elements") or []))
+        annotate.turned(d.drawing, h, done)
+        return {"turned": done}
+
+    return edit(doc_id, "BTURN", run)
+
+
+@router.post("/docs/{doc_id}/building/walls/{wid}/length")
+def wall_length(doc_id: str, wid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    return edit(doc_id, "BMOVE", lambda h, d: cutting.lengthen(h, wid, v.get("length"), str(v.get("end") or "end")))
 
 
 @router.post("/docs/{doc_id}/building/elements/delete")
@@ -205,6 +277,8 @@ def set_project(doc_id: str, body: Body) -> dict:
                 h["project"][k] = str(v[k] or "")[:120]
         if "visible" in v:
             h["visible"] = bool(v["visible"])
+        if "stair_rule" in v:
+            stairrules.choose(h, str(v["stair_rule"]))
         return h["project"]
 
     return edit(doc_id, "BPROJECT", run)
@@ -289,7 +363,7 @@ def export_ifc(doc_id: str, body: ExportBody) -> dict:
     def run(h, d):
         if not h["elements"]:
             raise BuildingError("The building has no elements to export.")
-        return export.write(export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=d.id))
+        return export.write(export.payload(h, target, body.schema_name, body.mvd, body.mapping, key=identity.of(d.drawing)))
 
     return read(doc_id, run)
 
@@ -305,9 +379,20 @@ def check(doc_id: str) -> dict:
                 problems.append({"id": e["id"], "problem": "host wall missing"})
             if e["kind"] not in ("space", "mass") and not any(s["id"] == e.get("storey") for s in h["storeys"]):
                 problems.append({"id": e["id"], "problem": "not on a storey"})
-        return {"problems": problems, "elements": len(h["elements"])}
+            if e["kind"] == "space" and e.get("loose"):
+                problems.append({"id": e["id"], "problem": "the walls around this room do not close, or another room has them"})
+        stairs = [e for e in h["elements"].values() if e["kind"] == "stair" and M.visible(h, e)]
+        sh = solids.Shapes(h) if stairs else None
+        for e in stairs:
+            problems += [{"id": e["id"], "problem": line, "stair": True} for line in stairrules.warnings(h, e, sh)]
+        return {"problems": problems, "elements": len(h["elements"]), "stair_rule": stairrules.rule_of(h), "stair_rules": stairrules.rows()}
 
     return read(doc_id, run)
+
+
+@router.get("/docs/{doc_id}/building/stairs/{sid}/check")
+def check_stair(doc_id: str, sid: str) -> dict:
+    return read(doc_id, lambda h, d: {**stairrules.report(h, sid), "rules": stairrules.rows()})
 
 
 @router.get("/docs/{doc_id}/building/snap")

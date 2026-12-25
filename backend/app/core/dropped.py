@@ -42,7 +42,7 @@ def _sweep() -> None:
     old = time.time() - KEEP_DAYS * 86400
     try:
         for e in os.scandir(folder()):
-            if e.is_dir(follow_symlinks=False) and e.stat(follow_symlinks=False).st_mtime < old and not any(n.lower().endswith((".ifc", ".ifczip", ".ifcxml")) for n in os.listdir(e.path)):
+            if e.is_dir(follow_symlinks=False) and e.stat(follow_symlinks=False).st_mtime < old and not any(n.lower().endswith((".ifc", ".ifczip", ".ifcxml", ".pdf")) for n in os.listdir(e.path)):
                 shutil.rmtree(e.path, ignore_errors=True)
     except OSError:
         return

@@ -37,6 +37,15 @@ export function pick(kind: PickKind, hint: string, done: (p: number[][]) => void
 
 export function numbers(s: string): number[] { return s.split(/[,;\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n)); }
 
+export function lines(label: string, value: string, count: number): { el: HTMLElement; get(): string; set(v: string): void } {
+  const root = el(`<label class="cv-field bim-lines-field"><span></span><textarea class="cv-input bim-lines" rows="${count}" spellcheck="false"></textarea></label>`);
+  setText(q(root, 'span'), t(label));
+  const area = q<HTMLTextAreaElement>(root, 'textarea');
+  area.defaultValue = value;
+  area.addEventListener('keydown', (e) => e.stopPropagation());
+  return { el: root, get: () => area.value, set: (v) => { if (area.value !== v) area.value = v; } };
+}
+
 export interface PlaceCtl { el: HTMLElement; get(): number[] | null; set(p: number[] | null): void }
 
 export function placeCtl(label: string, hint: string, onPick?: () => void): PlaceCtl {

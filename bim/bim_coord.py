@@ -64,7 +64,7 @@ def clash(models: list, params: dict) -> dict:
         if ga == gb:
             continue
         key = tuple(sorted((ga, gb))) if same else (ga, gb)
-        if key in seen:
+        if key in seen or (gb, ga) in seen:
             continue
         seen.add(key)
         p1, p2 = list(c.p1), list(c.p2)
@@ -75,7 +75,7 @@ def clash(models: list, params: dict) -> dict:
     named = {e.GlobalId: e for e in (*ea, *eb)}
     joined = _joined(models)
     least = tol if mode == "intersection" else 1e-4
-    known = lambda g, h: (tuple(sorted((g, h))) if same else (g, h)) in seen or frozenset((g, h)) in joined
+    known = lambda g, h: (g, h) in seen or (h, g) in seen or frozenset((g, h)) in joined
     sides = [[got[e.GlobalId] for e in rows if e.GlobalId in got] for rows, got in ((ea, shapes[0]), (eb, shapes[-1]))]
     for ga, gb, deep, at in find(*sides, max(least, 1e-4), known, MAX_CLASHES - len(out)):
         a, b = named[ga], named[gb]

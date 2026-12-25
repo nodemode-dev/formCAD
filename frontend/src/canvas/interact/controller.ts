@@ -30,6 +30,7 @@ export interface InteractDeps {
 }
 
 const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)?$/;
+const SIZE = /^[\d.][\d.\-/]*(['"][\d.\-/]*"?)?$|^[\d.]+e[-+]?\d+$/i;
 const DEG = Math.PI / 180;
 
 function lineItem(p1: Pt, p2: Pt): DisplayItem {
@@ -74,7 +75,8 @@ export class Interaction implements Ctx {
   private recentCmds: string[] = [];
   private rightDown: { t: number } | null = null;
   private menuWasOpen = false;
-  private dragMode: 'grip' | 'window' | null = null;
+  private dragMode: 'grip' | 'window' | 'fence' | null = null;
+  private trail: Pt[] = [];
   private lock2 = false;
   private optIdx = -1;
   private optOpen = false;
@@ -109,7 +111,10 @@ export class Interaction implements Ctx {
     this.off.push(canvas.on('cursor', (c) => this.onCursor(c)));
     this.off.push(canvas.on('click', (e) => this.onClick(e)));
     this.off.push(canvas.on('drag', (e) => this.onDrag(e)));
-    this.off.push(canvas.on('dblclick', () => { if (this.sel.cancelWindow()) this.schedule(); }));
+    this.off.push(canvas.on('dblclick', () => {
+      if (this.grips.session && !this.grips.session.copies.length) this.grips.cancel();
+      if (this.sel.cancelWindow()) this.schedule();
+    }));
     this.off.push(canvas.on('view', () => this.schedule()));
     this.off.push(canvas.on('display', () => { this.previewKey = ''; this.schedule(); }));
     this.off.push(deps.onSys(() => { this.settings = readSettings(deps.sys); this.schedule(); }));
@@ -258,9 +263,8 @@ export class Interaction implements Ctx {
       this.setJig(null);
       this.lock2 = false;
     }
-    if (!st.active || st.expect !== 'selection') {
-      if (this.sel.pending.size) this.sel.pending = new Set();
-    }
+    const picked = st.active ? st.picked ?? [] : [];
+    if (picked.length || this.sel.pending.size) this.sel.pending = new Set(picked);
     if (!st.active && Array.isArray(st.selection)) this.sel.sync(st.selection);
     if (st.options.length === 0) { this.optOpen = false; this.optIdx = -1; }
     this.sel.prune();
@@ -316,6 +320,7 @@ export class Interaction implements Ctx {
     const s = r.slide;
     if (s && (s.kind === 'ext' || s.kind === 'par')) return { mode: s.kind, handle: s.handle, at: [r.p[0], r.p[1]] };
     if (r.cross && r.tip) return { mode: r.tip.startsWith('Apparent') ? 'app' : 'int', handle: null, at: [r.cross[0], r.cross[1]] };
+    if (this.st.snapOverride) return { mode: 'none', handle: null, at: [r.p[0], r.p[1]], aperture: this.settings.aperture / this.canvas.view.scale };
     return undefined;
   }
 
@@ -357,6 +362,11 @@ export class Interaction implements Ctx {
   private applyLocks(r: Resolved, base: Pt | null): Resolved {
     const s = this.settings;
     const gripOn = this.grips.session !== null;
+    if (gripOn) {
+      const text = this.typedStr();
+      const to = text && !this.grips.session?.ask ? this.grips.typed(text, r.p) : null;
+      if (to) return { ...r, p: to, snap: null, slide: null, cross: null, engaged: [], tip: '' };
+    }
     if (!s.dynmode || !(gripOn || (this.st.active && this.st.expect === 'point')) || r.snap) return r;
     const t = this.parseTyped(this.typedStr(), gripOn || this.polarFormat());
     if (!t.ok || !t.parts.length) return r;
@@ -496,6 +506,7 @@ export class Interaction implements Ctx {
   }
 
   private driveJig(res: Resolved | null): void {
+    if (this.dragMode === 'fence') return;
     const id = this.deps.docId();
     const st = this.st;
     const gs = this.grips.session;
@@ -561,6 +572,15 @@ export class Interaction implements Ctx {
     const p = res?.p ?? this.effPoint;
     if (!p) return [];
     const lin = (v: number): string => fmtLinear(v, s.lunits, s.luprec);
+    if (gs && (gs.mode === 'rotate' || gs.mode === 'scale')) {
+      const at = gs.grips[0].p;
+      const o = gs.base ?? at;
+      const arm = dist(o, at);
+      const typed = NUM.test(text) && text !== '';
+      const turned = angleOf(o, p) - (gs.ref ?? (arm > 1e-10 ? angleOf(o, at) : 0));
+      const live = gs.mode === 'rotate' ? round1((((turned / DEG) % 360) + 360) % 360) : fmtLinear(dist(o, p) / (gs.ref ?? (arm > 1e-10 ? arm : 1)), 2, 4);
+      return [{ label: gs.mode === 'rotate' ? '<' : '', text: typed ? text : live, live: !typed, active: true, locked: false }];
+    }
     if (gs) {
       const a = this.grips.anchor() ?? gs.grips[0].p;
       const t = this.parseTyped(text, true);
@@ -732,14 +752,15 @@ export class Interaction implements Ctx {
     const gs = this.grips.session;
     if (gs) {
       const r = this.compute([e.x, e.y], e.shift);
-      if (e.ctrl) this.grips.addCopy(r.p);
+      if (this.grips.answer(r.p)) return;
+      if (e.ctrl || gs.multi) this.grips.addCopy(r.p);
       else void this.grips.commit(r.p, gs.copies.length > 0);
       return;
     }
     if (st.active) {
       if (pointLike(st)) this.sendPoint(this.compute([e.x, e.y], e.shift));
       else if (st.expect === 'selection') this.sel.click(e, true);
-      else if (st.expect === 'entity') void this.sel.pickEntity(e.px, e.py);
+      else if (st.expect === 'entity') void this.sel.pickEntity(e.px, e.py, e.shift);
       return;
     }
     const mark = this.canvas.markAt(e.px, e.py);
@@ -761,7 +782,14 @@ export class Interaction implements Ctx {
     const st = this.st;
     if (e.phase === 'start') {
       this.dragMode = null;
-      if (this.menu.isOpen || this.grips.session) return;
+      if (this.menu.isOpen) return;
+      if (this.grips.session || (st.active && (pointLike(st) || st.expect === 'entity'))) {
+        if (st.active && st.expect === 'entity' && this.sel.fences() && this.sel.topAt(e.px0, e.py0) === null) {
+          this.dragMode = 'fence';
+          this.trail = [[e.x0, e.y0]];
+        } else this.onClick({ ...e, x: e.x0, y: e.y0, px: e.px0, py: e.py0 });
+        return;
+      }
       if (!st.active) {
         const g = this.grips.hit(e.px0, e.py0);
         if (g) {
@@ -773,6 +801,15 @@ export class Interaction implements Ctx {
       if (this.settings.pickdrag === 0) return;
       if ((!st.active && this.settings.pickfirst) || (st.active && st.expect === 'selection')) this.dragMode = 'window';
       else return;
+    }
+    if (this.dragMode === 'fence') {
+      this.trail.push([e.x, e.y]);
+      if (e.phase === 'end') {
+        this.dragMode = null;
+        this.setJig(null);
+        void this.sel.sweep(this.trail, e.shift);
+      } else this.setJig(this.trail.slice(1).map((p, i) => lineItem(this.trail[i], p)));
+      return;
     }
     if (this.dragMode === 'grip') {
       if (e.phase === 'end') {
@@ -974,13 +1011,21 @@ export class Interaction implements Ctx {
         else this.grips.cycle();
         return;
       }
-      const t = this.parseTyped(typed, true);
+      this.stop(e);
+      this.lock2 = false;
       const r = this.res;
-      if (t.ok && r) {
-        this.stop(e);
+      if (this.grips.word(typed) || this.grips.reference(typed)) {
         this.setTyped('');
-        this.lock2 = false;
-        void this.grips.commit(r.p, this.ctrlDown);
+        return;
+      }
+      const to = r ? this.grips.typed(typed, r.p) : null;
+      const t = this.parseTyped(typed, true);
+      this.setTyped('');
+      const at = to ?? (t.ok && t.sep && r ? r.p : null);
+      if (!at) this.toast('Type a value or one of the options shown.');
+      else if (!this.grips.answer(at)) {
+        if (gs.multi || this.ctrlDown) this.grips.addCopy(at);
+        else void this.grips.commit(at, false);
       }
       return;
     }
@@ -995,6 +1040,10 @@ export class Interaction implements Ctx {
       const d = Number(typed);
       this.stop(e);
       this.sendPoint({ ...r, snap: null, slide: null, cross: null, tip: '', p: [origin[0] + r.dir[0] * d, origin[1] + r.dir[1] * d] });
+      return;
+    }
+    if (!plainNum && SIZE.test(typed) && !acc.includes('number') && !acc.includes('distance') && !acc.includes('angle') && st.base && r.dir) {
+      this.setTyped(`@${typed}<<${plain(angleOf([0, 0], r.dir) / DEG)}`);
       return;
     }
     if (!this.settings.dynmode || /^[@#*]/.test(typed)) return;

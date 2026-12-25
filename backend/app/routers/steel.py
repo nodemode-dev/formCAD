@@ -86,13 +86,19 @@ def _guard(path: str) -> None:
 
 @router.get("/steel/profiles")
 def profiles() -> dict:
+    from app.building import steelsections
+
     cat = S.catalogue()
-    return {"profiles": [{"name": k, **{x: v[x] for x in ("kind", "d", "w", "mass", "own") if x in v}} for k, v in sorted(cat.items())]}
+    return {"profiles": [{"name": k, "family": steelsections.family(k), **{x: v[x] for x in ("kind", "d", "w", "mass", "own") if x in v}} for k, v in sorted(cat.items())]}
 
 
 @router.post("/docs/{doc_id}/building/steel/connections")
 def add_connection(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "BCONNECT", lambda h, d: M.add(h, {**(body.model_extra or {}), "kind": "connection"}))
+    def run(h, d):
+        cn = M.add(h, {**(body.model_extra or {}), "kind": "connection"})
+        return {**cn, "copes": DT.cut_for(h, cn)}
+
+    return edit(doc_id, "BCONNECT", run)
 
 
 @router.post("/docs/{doc_id}/building/steel/rule")
@@ -125,6 +131,13 @@ def rebar_cut_openings(doc_id: str) -> dict:
     from app.building import rebarvoids
 
     return edit(doc_id, "BREBAR", lambda h, d: rebarvoids.recut(h))
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/follow")
+def rebar_follow(doc_id: str) -> dict:
+    from app.building import rebarfollow
+
+    return edit(doc_id, "BREBAR", lambda h, d: rebarfollow.follow(h))
 
 
 @router.get("/rebar/shape-tables")
@@ -181,7 +194,7 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
 
         s = S.bending_schedule(h, body.table)
         head = ["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Longer than stock"] + ["%s mm" % k for k in s["letters"]]
-        rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else "", *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
+        rows = [head] + [[r["member"], r["mark"], r["size_name"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else "", *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
         rows.append(["", "Total", "", sum(r["number"] for r in s["rows"]), "", "", s["total_m"], s["mass_kg"], ""])
         rows += [["", "Size H%d" % g["size"], "", g["number"], "", "", g["total_m"], g["mass_kg"], ""] for g in s["by_size"]]
         rows += [["", "Couplers H%d" % c["size"], "", c["number"], "", "", "", "", ""] for c in s["couplers"]]
@@ -405,6 +418,36 @@ def steel_lists_export(doc_id: str, body: PathBody) -> dict:
     return read(doc_id, run)
 
 
+@router.post("/docs/{doc_id}/building/steel/marks")
+def number_parts(doc_id: str, body: Body) -> dict:
+    from app.building import steelmarks
+
+    v = body.model_extra or {}
+    if v.get("remove"):
+        return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.forget(h))
+    return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.number(h, bool(v.get("again"))))
+
+
+@router.get("/docs/{doc_id}/building/steel/marks")
+def part_marks(doc_id: str) -> dict:
+    from app.building import steelmarks
+
+    def run(h, d):
+        N = steelmarks.numbers(h)
+        return {"numbered": N["numbered"], "changed": N["changed"], "parts": [{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
+                "assemblies": [{k: g[k] for k in ("mark", "main", "parts", "count", "ids")} for g in N["assemblies"]]}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/cut-list")
+def cut_list(doc_id: str, body: Body) -> dict:
+    from app.building import fabrication
+
+    v = body.model_extra or {}
+    return read(doc_id, lambda h, d: fabrication.cutting(h, v.get("stock"), v.get("saw", 5.0)))
+
+
 @router.post("/docs/{doc_id}/building/steel/part-sheets")
 def part_sheets(doc_id: str, body: PartsBody) -> dict:
     from app.building import fabrication
@@ -436,8 +479,8 @@ def connection_parts(doc_id: str, cid: str) -> dict:
         P = DT.all_parts(h).get(cid) or DT.parts(h, cn)
         plates = [{"name": p["name"], "size": "PL%g x %d x %d" % (p["t"], round(p["w"]), round(p["h"])), "holes": len(p["holes"]), "mass_kg": round(DT.plate_mass(p), 2), "shaped": bool(p["outline"])} for p in P["plates"]]
         angles = [{"name": a["name"], "size": "L%gx%gx%g x %d" % (a["la"], a["lb"], a["t"], round(a["L"])), "holes": len(a["holes_a"]) + len(a["holes_b"])} for a in P["angles"]]
-        welds = [{"part": w["part"], "on": w["on"], "symbol": "%s a%g%s" % (w["kind"], w["a"], " both sides" if w["both"] else ""), "length_mm": round(w["length"])} for w in P["welds"]]
-        return {"id": cid, "type": cn["type"], "label": DT.LABELS[cn["type"]], "plates": plates, "angles": angles, "bolts": DT.bolt_list(h, cn), "welds": welds,
+        welds = [{"part": w["part"], "on": w["on"], "symbol": "%s z%g%s" % (w["kind"], w["a"], " both sides" if w["both"] else ""), "length_mm": round(w["length"])} for w in P["welds"]]
+        return {"id": cid, "type": cn["type"], "label": DT.LABELS[cn["type"]], "plates": plates, "angles": angles, "bolts": DT.bolt_list(h, cn), "welds": welds, "set": {k: cn[k] for k in ("type", "members", "end", "bolts", "plate", "weld")},
                 "holes": {k: len(v) for k, v in P["holes"].items()}, "trims": P["trims"]}
 
     return read(doc_id, run)
@@ -459,7 +502,10 @@ def nc1_view(doc_id: str, body: ViewBody) -> dict:
         return {"svg": NC.svg(parsed), "summary": NC.summary(parsed), "source": p}
 
     def run(h, d):
-        got = [t for n, t in NC.pieces(h, [body.id] if body.id else None, h["project"].get("name") or "FormCAD") if not body.piece or n == body.piece]
+        from app.building import steelmarks
+
+        piece = steelmarks.numbers(h)["of"].get(body.piece, body.piece)
+        got = [t for n, t in NC.pieces(h, [body.id] if body.id else None, h["project"].get("name") or "FormCAD") if not piece or n == piece]
         if not got:
             raise S.SteelError("No NC1 piece for %s." % (body.piece or body.id or "the model"))
         parsed = NC.parse(got[0])

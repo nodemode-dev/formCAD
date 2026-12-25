@@ -238,7 +238,10 @@ def geometry_measure(t: dict, f: dict, kind: str, limit: float) -> list:
     for b in f["bodies"][:8]:
         wid = work.worker_id(d, d.get(int(b["handle"])))
         if kind == "min_wall":
-            wall = work.kcall("pl_wall", {"id": wid, "method": "sphere", "samples": 800, "margin": 1.0}, work.LONG)
+            from app.plastic import thickness
+
+            faces = work.kcall("pl_inspect", {"id": wid, "pull": [0, 0, 1], "grid": 3}, work.LONG)["faces"]
+            wall = thickness.measure(work.kcall, wid, 800, faces)
             vals = [v for v in wall["thickness"] if v is not None]
             if vals and min(vals) < limit - 1e-9:
                 out.append(("thinnest sampled wall %.3g mm." % min(vals), {"body": b["handle"]}, round(min(vals), 4)))

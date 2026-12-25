@@ -2,7 +2,7 @@ import type { Vec3 } from '../view3d/types';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 import { infer, type Inferred } from './infer';
-import { box, doorPreview, drawOf, typeFor, windowPreview, type Draw } from './draw';
+import { box, change, doorPreview, drawOf, typeFor, windowPreview, type Draw } from './draw';
 
 export type Tool = '' | 'wall' | 'slab' | 'space' | 'roof' | 'column' | 'door' | 'window' | 'object' | 'railing' | 'tape' | (string & {});
 
@@ -17,7 +17,7 @@ const MULTI = new Set<Tool>(['wall', 'slab', 'space', 'roof', 'railing']);
 class Tools {
   tool: Tool = '';
   pts: Vec3[] = [];
-  options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0 };
+  options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0, joined: true, wallSide: 'outer', overhang: 500 };
   private first: Json = { ...this.options };
   private subs = new Set<() => void>();
   private hover: Vec3 | null = null;
@@ -54,7 +54,15 @@ class Tools {
     return bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0');
   }
 
-  private world(p: Vec3): [number, number] { const o = this.origin(); return [Math.round(p[0] + o[0]), Math.round(p[1] + o[1])]; }
+  private world(p: Vec3): [number, number] { const o = this.origin(); return [Math.round((p[0] + o[0]) * 1000) / 1000, Math.round((p[1] + o[1]) * 1000) / 1000]; }
+
+  private whole(r: Inferred, last: Vec3 | null): Inferred {
+    const p = r.p;
+    if (!r.snap) return { ...r, p: [Math.round(p[0]), Math.round(p[1]), p[2]] };
+    if (!last || !/axis|parallel|perpendicular/.test(r.snap)) return r;
+    const dx = p[0] - last[0], dy = p[1] - last[1], l = Math.hypot(dx, dy), k = l > 1 ? Math.round(l) / l : 1;
+    return { ...r, p: [last[0] + dx * k, last[1] + dy * k, p[2]] };
+  }
 
   set(t: Tool): void {
     this.tool = this.tool === t ? '' : t;
@@ -96,7 +104,8 @@ class Tools {
     if (now - this.hitAt > 60) { this.hitAt = now; this.hit = bimStage.layer?.surfaceAt(px, py) ?? null; }
     const hit = this.hit;
     const corners = hit ? hit.corners.filter((c) => { const s = bimStage.layer?.screenOf(c); return !!s && Math.hypot(s.x - px, s.y - py) < 12; }).map((c): Vec3 => [c[0], c[1], raw[2]]) : [];
-    return infer.solve(raw, this.pts.length ? this.pts[this.pts.length - 1] : null, tol, this.ghost(), corners);
+    const last = this.pts.length ? this.pts[this.pts.length - 1] : null;
+    return this.whole(infer.solve(raw, last, tol, this.ghost(), corners), last);
   }
 
   private move(px: number, py: number): void {
@@ -243,7 +252,7 @@ document.addEventListener('keydown', (e) => {
   if (!tools.tool && e.key === 'Delete' && bimStage.isOpen() && bim.area === 'model' && bim.pick?.model === 'B' && !(e.target as HTMLElement)?.closest?.('input, textarea, select')) {
     e.preventDefault();
     e.stopPropagation();
-    void bim.build('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); });
+    void change('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); });
     return;
   }
   if (!tools.tool || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
@@ -252,7 +261,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Tab' && tools.ghost()) { e.preventDefault(); tools.acceptGhost(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); tools.axis('x'); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); tools.axis('y'); }
-  else if (tools.pts.length && /^[0-9.]$/.test(e.key)) { e.preventDefault(); tools.typed += e.key; tools.retype(); }
+  else if (tools.pts.length && /^[0-9.,]$/.test(e.key)) { e.preventDefault(); tools.typed += e.key === ',' ? '.' : e.key; tools.retype(); }
   else if (e.key === 'Backspace' && tools.typed) { e.preventDefault(); tools.typed = tools.typed.slice(0, -1); tools.retype(); }
   else if (e.key.toLowerCase() === 'g' && tools.tool === 'tape' && e.shiftKey) { e.preventDefault(); tools.clearGuides(); }
   if (e.defaultPrevented) e.stopPropagation();

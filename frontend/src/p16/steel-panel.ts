@@ -40,6 +40,15 @@ export function steelPanel(): DockPanel {
       body.classList.add('bim-panel');
       const mb = section('Members');
       const prof = selectCtl('Profile', []);
+      let profiles: Json[] = [];
+      const showFamily = (want: string): void => {
+        const f = fam.get(), sel = prof.input as HTMLSelectElement;
+        const list = f ? profiles.filter((p) => (p.own ? 'My sizes' : String(p.family)) === f) : profiles;
+        sel.replaceChildren(...list.map((p) => new Option(`${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`, String(p.name), p.name === 'HEA200')));
+        if (list.some((p) => p.name === want)) sel.value = want;
+      };
+      const fam = selectCtl('Section table', [['', 'All section tables']], () => showFamily(prof.get()));
+      const grade = selectCtl('Steel grade', ['S355', 'S235', 'S275', 'S420', 'S460', 'A992', 'A36', 'A572-50', 'A500-C'].map((g) => [g, g] as [string, string]));
       const kind = selectCtl('Member', [['column', 'Column'], ['beam', 'Beam or rafter']]);
       const p0 = textField('At or start (x, y)', '0, 0');
       const p1 = textField('End (x, y) for a beam', '6000, 0');
@@ -47,11 +56,11 @@ export function steelPanel(): DockPanel {
       const z1 = numberCtl('Top at end (mm)', 3000);
       const rot = numberCtl('Column rotation (deg)', 0);
       const mrep = reportBox(1);
-      mb.body.append(prof.el, kind.el, p0.el, p1.el, z0.el, z1.el, rot.el, buttons(button('Add member', () => {
+      mb.body.append(fam.el, prof.el, grade.el, kind.el, p0.el, p1.el, z0.el, z1.el, rot.el, buttons(button('Add member', () => {
         const a = xy(p0.get()), b = xy(p1.get());
         if (!a || (kind.get() === 'beam' && !b)) { mrep.set([t('Give the points as x, y.')], true); return; }
         const storey = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0');
-        const bodyM: Json = kind.get() === 'column' ? { kind: 'column', storey, at: a, profile: prof.get(), height: z0.get() ?? 3000, rotation: rot.get() ?? 0 } : { kind: 'beam', storey, start: a, end: b, z: z0.get() ?? 3000, z2: z1.get() ?? z0.get() ?? 3000, profile: prof.get() };
+        const bodyM: Json = kind.get() === 'column' ? { kind: 'column', storey, at: a, profile: prof.get(), grade: grade.get(), height: z0.get() ?? 3000, rotation: rot.get() ?? 0 } : { kind: 'beam', storey, start: a, end: b, z: z0.get() ?? 3000, z2: z1.get() ?? z0.get() ?? 3000, profile: prof.get(), grade: grade.get() };
         void bim.build<Json>('POST', 'elements', bodyM).then((r) => { if (r) mrep.set([fill('{id} added', { id: (r.result as Json).id })]); });
       }, 'primary'), button('My sizes...', showSizeTables)), mrep.el);
 
@@ -63,12 +72,44 @@ export function steelPanel(): DockPanel {
       const dia = numberCtl('Bolt diameter (mm)', 20);
       const pitch = numberCtl('Pitch (mm)', 100);
       const gauge = numberCtl('Gauge (mm)', 100);
+      const thick = numberCtl('Plate thickness (mm), 0 for the usual one', 0);
+      const leg = numberCtl('Weld leg (mm)', 6);
       const crep = reportBox(4);
+      const sizes = (): Json => ({ bolts: { rows: rows.get(), cols: cols.get(), d: dia.get(), pitch: pitch.get(), gauge: gauge.get() }, weld: leg.get() ?? 6, ...(thick.get() ? { plate: { t: thick.get() } } : {}) });
+      const joint = (): string => (bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '');
+      const held = async (id: string): Promise<Json | null> => {
+        const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/connections/${encodeURIComponent(id)}`).catch(() => null);
+        return r ? r.set as Json : null;
+      };
+      let filled = '';
+      const fillFrom = async (): Promise<void> => {
+        const id = joint();
+        if (!id || id === filled) { if (!id) filled = ''; return; }
+        filled = id;
+        const e = await held(id);
+        if (!e || id !== joint()) return;
+        const b = e.bolts as Json;
+        ctype.set(String(e.type));
+        for (const [c, k] of [[rows, 'rows'], [cols, 'cols'], [dia, 'd'], [pitch, 'pitch'], [gauge, 'gauge']] as const) c.set(Math.round(Number(b[k]) * 10) / 10);
+        thick.set(Number((e.plate as Json).t));
+        leg.set(Number(e.weld));
+      };
+      bim.onPick(() => void fillFrom());
+      const change = async (): Promise<void> => {
+        const id = joint();
+        const e = id ? await held(id) : null;
+        if (!e) { crep.set([t('Pick a connection in the view first.')], true); return; }
+        const s = sizes();
+        const r = await bim.build<Json>('PATCH', `elements/${encodeURIComponent(id)}`, { ...s, type: ctype.get(), bolts: { ...(e.bolts as Json), ...(s.bolts as Json) }, plate: { ...(e.plate as Json), ...((s.plate ?? {}) as Json) } });
+        if (!r) return;
+        await loadChecks();
+        crep.set([fill('{id} changed; its bolts, holes and welds follow', { id })]);
+      };
       const ctype = selectCtl('Connection', TYPES);
       const add = (): void => {
         const members = [ccol.get().trim(), cbeam.get().trim()].filter(Boolean);
         const kind = members.length === 1 && !['baseplate', 'cap'].includes(ctype.get()) ? 'baseplate' : ctype.get();
-        void bim.build<Json>('POST', 'steel/connections', { type: kind, members, bolts: { rows: rows.get(), cols: cols.get(), d: dia.get(), pitch: pitch.get(), gauge: gauge.get() } })
+        void bim.build<Json>('POST', 'steel/connections', { type: kind, members, ...sizes() })
           .then((r) => { if (r) crep.set([fill('{id} added', { id: (r.result as Json).id })]); });
       };
       const rbc = selectCtl('Beam to column', [['fin', 'Fin plate'], ['endplate', 'End plate'], ['clip', 'Clip angles'], ['moment', 'Extended end plate']]);
@@ -108,8 +149,8 @@ export function steelPanel(): DockPanel {
         if (!id) { crep.set([t('Pick a connection in the view first.')], true); return; }
         void bim.build<Json>('POST', 'steel/rule', { like: id }).then((r) => { if (r) { const res = r.result as Json; crep.set([fill('{n} connections placed on {m} joints', { n: (res.made as string[]).length, m: res.joints })]); } });
       };
-      cn.body.append(tip(t('Pick a column and a beam in the view to fill their ids, or type them. A beam onto another beam names the carrying beam first.')), ctype.el, ccol.el, cbeam.el, rows.el, cols.el, dia.el, pitch.el, gauge.el,
-        buttons(button('Add connection', add, 'primary'), button('Copy to similar joints', copy)), rbc.el, rbb.el,
+      cn.body.append(tip(t('Pick a column and a beam in the view to fill their ids, or type them. A beam onto another beam names the carrying beam first.')), ctype.el, ccol.el, cbeam.el, rows.el, cols.el, dia.el, pitch.el, gauge.el, thick.el, leg.el,
+        buttons(button('Add connection', add, 'primary'), button('Change the picked connection', () => void change()),button('Copy to similar joints', copy)), rbc.el, rbb.el,
         buttons(button('Connect every joint', auto, 'primary'), button('Check connections', () => void loadChecks()), button('Parts of the picked connection', partsOf)), cwrap, crep.el, sendReview('Steel connections', () => [cn.root, st.root]));
 
       const st = section('Connection strength');
@@ -216,7 +257,7 @@ export function steelPanel(): DockPanel {
         return tr;
       }, (tr, r) => {
         tr.dataset.id = String(r.element);
-        const cells = [r.mark, `H${r.size}`, r.number, r.length_m, r.shape, r.total_m, r.mass_kg];
+        const cells = [r.mark, r.size_name, r.number, r.length_m, r.shape, r.total_m, r.mass_kg];
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         const dims = Object.entries((r.dims ?? {}) as Json).map(([k, v]) => `${k} ${v}`).join(', ');
         if (tr.title !== dims) tr.title = dims;
@@ -235,7 +276,7 @@ export function steelPanel(): DockPanel {
           const cover = (sched.cover ?? []) as Json[];
           const lap = sched.lap_d === undefined ? String(sched.lap) : fill('{n} x diameter', { n: sched.lap_d });
           rrep.set([fill('Total {m} m · {kg} kg (model {mm} m)', { m: sched.total_m, kg: sched.mass_kg, mm: sched.model_total_m }), cover.length ? `${fill('{n} sets break the cover', { n: new Set(cover.map((c) => c.element)).size })}: ${[...new Set(cover.map((c) => c.element))].join(', ')}` : t('Cover is kept everywhere.'),
-            [fill('Stock length {m} m, laps {lap}', { m: sched.stock_m, lap }), ...((sched.couplers ?? []) as Json[]).map((c) => fill('{n} couplers H{d}', { n: c.number, d: c.size })), ...(Number(sched.too_long) ? [fill('{n} bars longer than the stock length', { n: sched.too_long })] : [])].join(' · '), `${t('Shape codes')}: ${t(String(sched.shape_codes))} (${t(String(sched.shape_codes_status))})`], cover.length > 0);
+            [fill('Stock length {m} m, laps {lap}', { m: sched.stock_m, lap }), ...((sched.couplers ?? []) as Json[]).map((c) => fill('{n} couplers H{d}', { n: c.number, d: c.size })), ...(Number(sched.too_long) ? [fill('{n} bars longer than the stock length', { n: sched.too_long })] : []), ...(((sched.stale ?? []) as string[]).length ? [fill('{n} sets no longer fit their concrete', { n: (sched.stale as string[]).length })] : [])].join(' · '), `${t('Shape codes')}: ${t(String(sched.shape_codes))} (${t(String(sched.shape_codes_status))})`], cover.length > 0);
         } catch (e) { rrep.set([text(e)], true); }
       };
       const congest = (): void => {
@@ -270,8 +311,14 @@ export function steelPanel(): DockPanel {
       });
       rb.body.append(slab.el, sp.el, bd.el, cov.el, lay.el, trim.el, buttons(button('Add mesh', () => void bim.build('POST', 'steel/mesh', { slab: slab.get(), spacing: sp.get(), diameter: bd.get(), cover: cov.get(), layer: lay.get(), trim: trim.get() }).then(() => void loadSchedule()), 'primary')),
         rhost.el, buttons(button('Place bars in the host', placeIn, 'primary'), button('Drawing of its bars', drawing)), placed.el);
+      const follow = (): void => void bim.build<Json>('POST', 'steel/rebar/follow').then(async (r) => {
+        if (!r) return;
+        const x = r.result as { sets: string[]; left: string[] };
+        await loadSchedule();
+        told.set([x.sets.length ? fill('{n} sets made again for their concrete', { n: x.sets.length }) : t('Every set fits its concrete.'), ...(x.left.length ? [`${t('Changed by hand and left as they are')}: ${x.left.join(', ')}`] : [])], x.left.length > 0);
+      });
       const sc = section('Bending schedule');
-      sc.body.append(buttons(button('Number bar marks', marks), button('Check laps and cover', rchecks), button('Cut bars at openings', cutOpen)), told.el,
+      sc.body.append(buttons(button('Number bar marks', marks), button('Check laps and cover', rchecks), button('Cut bars at openings', cutOpen), button('Fit bars to the concrete', follow)), told.el,
         codes.el, buttons(button('Import shape codes...', importCodes)), wrap, rrep.el, buttons(button('Show congestion', congest), button('Export schedule...', () => void pickPath('save', 'Export Bending Schedule', 'bending-schedule.xlsx', TABLE, 'Export').then(async (p) => {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/schedule/export`, { path: p }).catch((e) => { told.set([text(e)], true); return null; });
@@ -422,9 +469,14 @@ export function steelPanel(): DockPanel {
         if (sig === profSig) return;
         const now = sel.value, first = !profSig;
         profSig = sig;
-        sel.replaceChildren(...list.map((p) => { const o = document.createElement('option'); o.value = String(p.name); o.textContent = `${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`; return o; }));
+        profiles = list;
+        const groups = ['', ...new Set(list.map((p) => (p.own ? 'My sizes' : String(p.family))))];
+        const held = fam.get();
+        (fam.input as HTMLSelectElement).replaceChildren(...groups.map((g) => new Option(t(g || 'All section tables'), g)));
+        if (groups.includes(held)) fam.set(held);
+        showFamily(now);
         starts(prof, 'HEA200');
-        if (!first && list.some((p) => p.name === now)) sel.value = now;
+        if (!first && list.some((p) => p.name === now)) showFamily(now);
       }).catch(() => undefined);
       loadProfiles();
       onOwnSizes(loadProfiles);

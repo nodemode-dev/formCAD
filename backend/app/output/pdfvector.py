@@ -1,3 +1,4 @@
+import contextvars
 import ctypes
 import math
 import threading
@@ -382,28 +383,29 @@ def read(full: str, page: int = 1) -> dict:
         if hit is not None:
             _cache.move_to_end(key)
             return hit
-    pdfium = U._pdfium()
-    with U._pdfium_lock:
-        try:
-            pdf = pdfium.PdfDocument(full)
-        except (pdfium.PdfiumError, OSError) as err:
-            raise U.UnderlayError("The PDF could not be opened: %s" % err)
-        try:
-            if not 1 <= page <= len(pdf):
-                raise U.UnderlayError("The PDF has %d page(s); page %d does not exist." % (len(pdf), page))
-            pg = pdf[page - 1]
-            tp = pg.get_textpage()
-            r = Reader(pg, pdfium.raw)
-            r.tp = tp
-            got = r.run()
-            tp.close()
-        finally:
-            pdf.close()
+    got = U._apart("app.output.pdfvector:_read", full, page)
     with _lock:
         _cache[key] = got
         while len(_cache) > KEEP:
             _cache.popitem(last=False)
     return got
+
+
+def _read(src, page: int) -> dict:
+    import pypdfium2 as pdfium
+
+    from app.review import pdfread
+
+    with pdfread.opened(src) as pdf:
+        if not 1 <= page <= len(pdf):
+            raise pdfread.PdfError("The PDF has %d page(s); page %d does not exist." % (len(pdf), page))
+        pg = pdf[page - 1]
+        tp = pg.get_textpage()
+        r = Reader(pg, pdfium.raw)
+        r.tp = tp
+        got = r.run()
+        tp.close()
+        return got
 
 
 def curves(got: dict) -> dict:
@@ -459,6 +461,37 @@ class Grid:
 
 
 _grids: OrderedDict = OrderedDict()
+_coming: dict = {}
+SNAP_WAIT = 3.0
+
+
+def _grid(key: tuple):
+    """The lines of the page, read beside the drawing: a pick waits a moment for them, never as long as a bad PDF would take."""
+    with _lock:
+        grid = _grids.get(key)
+        if grid is not None:
+            return grid
+        ready = _coming.get(key)
+        if ready is None:
+            ready = _coming[key] = threading.Event()
+            caller = contextvars.copy_context()
+            threading.Thread(target=caller.run, args=(_fetch, key, ready), name="formcad-pdf-lines", daemon=True).start()
+    ready.wait(SNAP_WAIT)
+    return _grids.get(key)
+
+
+def _fetch(key: tuple, ready) -> None:
+    try:
+        grid = Grid(curves(read(key[0], key[2])))
+    except (U.UnderlayError, OSError):
+        ready.set()
+        return
+    with _lock:
+        _grids[key] = grid
+        while len(_grids) > KEEP:
+            _grids.popitem(last=False)
+        _coming.pop(key, None)
+    ready.set()
 
 
 def near(doc, e, point, reach) -> list:
@@ -468,16 +501,9 @@ def near(doc, e, point, reach) -> list:
     if e.source != "pdf" or not e.show:
         return []
     full = U.resolve(e.path, U.folder_of(doc))
-    key = (full, U.stamp(full), int(e.page))
-    grid = _grids.get(key)
+    grid = _grid((full, U.stamp(full), int(e.page)))
     if grid is None:
-        try:
-            grid = Grid(curves(read(full, int(e.page))))
-        except U.UnderlayError:
-            return []
-        _grids[key] = grid
-        while len(_grids) > KEEP:
-            _grids.popitem(last=False)
+        return []
     q = e.to_local(point)
     if q is None:
         return []

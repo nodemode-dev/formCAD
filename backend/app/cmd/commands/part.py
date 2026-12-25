@@ -3,9 +3,11 @@ from app.cmd.registry import command, executes
 from app.param import store as S
 from app.part import features_core, hook, rebuild, registry, store, tree
 from app.part.registry import PartError
+from app.solid import holes
 from app.solid.work import SolidError
 
-FAILURES = (PartError, S.ParamError, SolidError, ValueError, KeyError)
+PLANES = ("XY", "XZ", "YZ")
+FAILURES =(PartError, S.ParamError, SolidError, ValueError, KeyError)
 
 
 def run(fn, *args, **kwargs):
@@ -24,7 +26,19 @@ def find_feature(doc, ident):
     hit = [r["id"] for r in recs.values() if r["label"].casefold() == key.casefold()]
     if len(hit) == 1:
         return hit[0]
-    raise CommandError("There is no feature %s." % key)
+    if not key:
+        raise CommandError("Name the feature by its id or its name.")
+    have = [recs[f]["label"] for f in store.tree(d)["order"] if f in recs]
+    if len(hit) > 1:
+        raise CommandError("More than one feature is called %s; use its id: %s." % (key, ", ".join(hit)))
+    raise CommandError("There is no feature %s. %s" % (key, "The features are %s." % ", ".join(have[-12:]) if have else "The part has no features yet."))
+
+
+def known(args, *names):
+    """Refuse a parameter the command does not know instead of building without it."""
+    odd = [k for k in args if k not in names]
+    if odd:
+        raise CommandError("%s %s not known here, so nothing was changed. Use %s." % (", ".join(odd), "is" if len(odd) == 1 else "are", ", ".join(names)))
 
 
 def sketch_ref(doc, ident):
@@ -37,27 +51,57 @@ def sketch_ref(doc, ident):
 
 def brief(out):
     state = out.get("state") or {}
-    text = "%s %s: %s" % (out.get("label", out.get("id", "")), state.get("status", ""), state.get("message", "") or "built")
-    return {"id": out.get("id"), "message": text.strip(), "state": state}
+    status = state.get("status", "")
+    said = state.get("message", "") or (" ".join(state.get("warnings") or []) if status == "warning" else "") or {"stale": "waiting for a rebuild", "suppressed": "suppressed", "rolled": "below the rollback bar"}.get(status, "built")
+    text = "%s %s: %s" % (out.get("label", out.get("id", "")), status, said)
+    return {"id": out.get("id"), "label": out.get("label"), "type": out.get("type"), "message": text.strip(), "state": state}
 
 
-def add_from(ctx, args, type_name, refs=None):
+ADDING = ("params", "refs", "label", "after", "suppressed")
+SKETCHED = ("sketch",) + ADDING
+LOOSE = SKETCHED + ("kind", "cut", "path", "sections", "type")
+SHORT = {"depth": "depth1", "angle": "angle1"}
+SKETCH_TAKES = ("plane", "name", "offset", "face", "origin", "xdir", "after", "entities", "source", "enter")
+EDIT_TAKES = ("id", "feature", "label", "params", "refs", "suppressed")
+
+
+def after_of(doc, args):
+    return find_feature(doc, args["after"]) if args.get("after") else None
+
+
+def add_from(ctx, args, type_name, refs=None, takes=None):
+    ft = run(registry.get, type_name)
+    own = [p.name for p in ft.params]
+    slots = [s.name for s in ft.refs]
+    args = dict(args)
+    for short, name in SHORT.items():
+        if short in args and short not in own and name in own and name not in args:
+            args[name] = args.pop(short)
+    takes = takes or LOOSE
+    known(args, *takes, *(k for k in own + slots if k not in takes))
     params = dict(args.get("params") or {})
-    for key in ("depth1", "depth2", "angle1", "angle2", "end1", "end2", "thin", "flip", "draft1", "draft2"):
+    for key in own:
         if key in args and key not in params:
             params[key] = args[key]
-    out = run(tree.add_feature, ctx.doc, type_name, params, refs if refs is not None else args.get("refs"), args.get("label"), args.get("after"), bool(args.get("suppressed", False)))
+    known(params, *own)
+    given = {k: args[k] for k in slots if k in args and k not in own}
+    if given:
+        refs = {**given, **(refs if refs is not None else args.get("refs") or {})}
+    out = run(tree.add_feature, ctx.doc, type_name, params, refs if refs is not None else args.get("refs"), args.get("label"), after_of(ctx.doc, args), bool(args.get("suppressed", False)))
     ctx.say(brief(out)["message"])
     return brief(out)
 
 
-def sketch_feature(ctx, args, type_name):
+def sketch_feature(ctx, args, type_name, strict=False):
+    if type_name not in registry.TYPES and type_name in holes.KINDS:
+        type_name = "hole"
     refs = dict(args.get("refs") or {})
     if "sketch" in args and "sketch" not in refs:
         refs.update(sketch_ref(ctx.doc, args["sketch"]))
     if "sketch" not in refs:
-        raise CommandError("Give the sketch to use.")
-    return add_from(ctx, args, type_name, refs)
+        names = [r["label"] for r in store.ordered(ctx.doc.drawing) if r["type"] == "sketch"]
+        raise CommandError("Give the sketch to use%s." % (": %s" % ", ".join(names) if names else "; there is none yet, PARTSKETCH makes one"))
+    return add_from(ctx, {k: v for k, v in args.items() if k not in refs}, type_name, refs, SKETCHED if strict else None)
 
 
 @command("partsketch", group="solids", label="Part Sketch", description="Start a sketch feature on a plane and enter it.", menu="Draw > Modeling > Part Sketch")
@@ -71,10 +115,21 @@ def partsketch(ctx):
 
 @executes("partsketch")
 def partsketch_exec(ctx, args):
-    out = run(tree.create_sketch, ctx.doc, args.get("name"), str(args.get("plane", "XY")).upper(), float(args.get("offset", 0.0)), args.get("face"), args.get("origin"), args.get("xdir"), args.get("after"), tuple(args.get("entities") or ()), args.get("source"))
-    if args.get("enter", True):
+    known(args, *SKETCH_TAKES)
+    plane, source = args.get("plane"), args.get("source")
+    if isinstance(plane, dict) and source is None:
+        plane, source = None, plane
+    flat = str(plane or "XY").upper()
+    if plane and flat not in PLANES and args.get("face") is None and source is None:
+        flat, source = "XY", {"name": str(plane)}
+    if source is not None and args.get("offset"):
+        raise CommandError("A sketch on a reference plane lies in that plane; make a reference plane at the offset instead.")
+    out = run(tree.create_sketch, ctx.doc, args.get("name"), flat, float(args.get("offset") or 0.0), args.get("face"), args.get("origin"), args.get("xdir"), after_of(ctx.doc, args), tuple(args.get("entities") or ()), source)
+    enter = bool(args.get("enter", True))
+    if enter:
         run(tree.sketch_enter, ctx.doc, out["id"])
-    return {"id": out["id"], "message": "Sketch %s started." % out["label"]}
+    where = "face" if args.get("face") is not None else out["refs"]["plane"]["name"] if source is not None else flat
+    return {"id": out["id"], "label": out["label"], "type": "sketch", "plane": where, "entered": enter, "message": "Sketch %s started." % out["label"], "state": out.get("state")}
 
 
 @command("partsketchdone", group="solids", label="Finish Part Sketch", description="Leave the sketch and return to the model.", menu="Draw > Modeling > Finish Part Sketch")
@@ -108,7 +163,7 @@ def featextrude(ctx):
 
 @executes("featextrude")
 def featextrude_exec(ctx, args):
-    return sketch_feature(ctx, args, "extrude")
+    return sketch_feature(ctx, args, "extrude", True)
 
 
 @command("featcut", group="solids", label="Extruded Cut", description="Add a cut-extrude feature from a sketch.", menu="Draw > Modeling > Extruded Cut")
@@ -121,7 +176,7 @@ def featcut(ctx):
 
 @executes("featcut")
 def featcut_exec(ctx, args):
-    return sketch_feature(ctx, args, "extrude_cut")
+    return sketch_feature(ctx, args, "extrude_cut", True)
 
 
 @command("featrevolve", group="solids", label="Revolve Feature", description="Add a revolve feature from a sketch and its axis.", menu="Draw > Modeling > Revolve Feature")
@@ -134,7 +189,7 @@ def featrevolve(ctx):
 
 @executes("featrevolve")
 def featrevolve_exec(ctx, args):
-    return sketch_feature(ctx, args, "revolve")
+    return sketch_feature(ctx, args, "revolve", True)
 
 
 @command("featrevolvecut", group="solids", label="Revolved Cut", description="Add a revolve-cut feature from a sketch and its axis.", menu="Draw > Modeling > Revolved Cut")
@@ -147,7 +202,7 @@ def featrevolvecut(ctx):
 
 @executes("featrevolvecut")
 def featrevolvecut_exec(ctx, args):
-    return sketch_feature(ctx, args, "revolve_cut")
+    return sketch_feature(ctx, args, "revolve_cut", True)
 
 
 @command("featadd", group="solids", label="Add Feature", description="Add a feature of any registered type by name.", menu="Draw > Modeling > Add Feature")
@@ -164,7 +219,9 @@ def featadd_exec(ctx, args):
     name = str(args.get("type") or "")
     if not name:
         raise CommandError("Give the feature type.")
-    return add_from(ctx, args, name)
+    if name not in registry.TYPES:
+        raise CommandError("Unknown feature type %s. The types are %s." % (name, ", ".join(sorted(registry.TYPES))))
+    return add_from(ctx, args, name, None, ("type",) + ADDING)
 
 
 @command("features", aliases=("featurelist",), group="solids", label="Feature List", description="List the feature tree with each state.", menu="Tools > Inquiry > Feature List", undoable=False)
@@ -199,7 +256,16 @@ def featedit(ctx):
 @executes("featedit")
 def featedit_exec(ctx, args):
     fid = find_feature(ctx.doc, args.get("id", args.get("feature")))
-    out = run(tree.edit_feature, ctx.doc, fid, args.get("label"), args.get("params"), args.get("refs"), args.get("suppressed"))
+    ft = registry.TYPES.get(store.get(ctx.doc.drawing, fid)["type"])
+    own = [p.name for p in ft.params] if ft else []
+    slots = [s.name for s in ft.refs] if ft else []
+    known(args, *EDIT_TAKES, *(k for k in own + slots if k not in EDIT_TAKES))
+    params = {**{k: args[k] for k in own if k in args and k not in EDIT_TAKES}, **(args.get("params") or {})}
+    refs = {**{k: args[k] for k in slots if k in args and k not in EDIT_TAKES and k not in own}, **(args.get("refs") or {})}
+    if not params and not refs and args.get("label") is None and args.get("suppressed") is None:
+        raise CommandError("Say what to change: params, refs, label or suppressed. This feature has %s." % (", ".join(own) or "no parameters"))
+    known(params, *own)
+    out = run(tree.edit_feature, ctx.doc, fid, args.get("label"), params or None, refs or None, args.get("suppressed"))
     return brief(out)
 
 
@@ -214,8 +280,11 @@ def featdelete(ctx):
 
 @executes("featdelete")
 def featdelete_exec(ctx, args):
-    run(tree.delete_feature, ctx.doc, find_feature(ctx.doc, args.get("id", args.get("feature"))), bool(args.get("cascade", False)), bool(args.get("sketch", False)))
-    return {"message": "Feature deleted."}
+    known(args, "id", "feature", "cascade", "sketch")
+    fid = find_feature(ctx.doc, args.get("id", args.get("feature")))
+    names = {r["id"]: r["label"] for r in store.ordered(ctx.doc.drawing)}
+    out = run(tree.delete_feature, ctx.doc, fid, bool(args.get("cascade", False)), bool(args.get("sketch", False)))
+    return {"deleted": out["deleted"], "message": "Deleted %s." % ", ".join(names.get(g, g) for g in out["deleted"])}
 
 
 def suppress_cmd(ctx, args, flag):
@@ -258,9 +327,11 @@ def featrollback(ctx):
 
 @executes("featrollback")
 def featrollback_exec(ctx, args):
+    known(args, "to", "id")
     to = args.get("to", args.get("id"))
-    run(tree.set_rollback, ctx.doc, find_feature(ctx.doc, to) if to else None)
-    return {"message": "Rollback set."}
+    fid = find_feature(ctx.doc, to) if to else None
+    run(tree.set_rollback, ctx.doc, fid)
+    return {"rollback": fid, "message": "Rolled back to %s." % store.get(ctx.doc.drawing, fid)["label"] if fid else "Rollback bar at the end."}
 
 
 @command("featrebuild", aliases=("rebuildpart",), group="solids", label="Rebuild Part", description="Rebuild from the first changed feature.", menu="Modify > Rebuild Part")

@@ -188,7 +188,7 @@ function speed(): Section {
     if (sel.get()) void bim.siteCall<Json>('POST', `alignments/${encodeURIComponent(sel.get())}/check`, { speed: v.get() ?? 50, e_max: e.get() ?? 6, max_grade: g.get() ?? 8 }).then((r) => {
       if (!r) return;
       const i = (r.issues ?? []) as Json[];
-      rep.set([`${t('Minimum radius')} ${r.min_radius_m} m`, ...(i.length ? i.slice(0, 3).map((x) => `${m(x.station, 1)} m: ${x.detail}`) : [t('Radii, spirals and grades meet the design speed.')])], i.length > 0);
+      rep.set([`${t('Minimum radius')} ${r.min_radius_m} m · ${t('stops within')} ${r.stopping_sight_m} m · K ${r.min_k_crest} / ${r.min_k_sag}`, ...(i.length ? i.slice(0, 3).map((x) => `${m(x.station, 1)} m: ${x.detail}`) : [t('Radii, spirals, grades and vertical curves meet the design speed.')])], i.length > 0);
     });
   }, 'primary')), rep.el);
   return { root: s.root, body: s.body, paint: () => sel.paint() };

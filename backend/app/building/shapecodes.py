@@ -46,9 +46,57 @@ def bs8666(code: str, bar: list, d: float) -> dict:
         a, b, tail = five(s[1] + d), five(s[2] + d), five(max(s[0], s[5]) + h)
         a, b = max(a, b), min(a, b)
         out, cut = {"A": a, "B": b, "C": tail, "D": tail, "r": r}, 2.0 * (a + b + tail) - 2.5 * r - 5.0 * d
+    elif code == "15" and len(s) == 2:
+        a, c = sorted((five(s[0]), five(s[1])), reverse=True)
+        out, cut = {"A": a, "C": c, "r": r}, a + c
     else:
-        cut = sum(s)
+        out, cut = {**outside(s, d), "r": r} if 1 < len(s) <= 6 else {}, run(bar, r + h)
     return {"dims": {k: round(v) for k, v in out.items()}, "cut": math.ceil(cut / STEP - 1e-6) * STEP}
 
 
-RULES = {"bs8666": bs8666}
+def run(bar: list, R: float) -> float:
+    """Length of the centre line with its corners bent round at the radius R."""
+    p = [np.asarray(q, float) for q in bar]
+    legs = [b - a for a, b in zip(p, p[1:])]
+    cut = sum(float(np.linalg.norm(v)) for v in legs)
+    if len(bar) > 40:
+        return cut
+    for u, v in zip(legs, legs[1:]):
+        c = float(np.dot(u, v)) / ((float(np.linalg.norm(u)) * float(np.linalg.norm(v))) or 1.0)
+        a = min(math.acos(max(-1.0, min(1.0, c))), math.radians(150.0))
+        cut -= R * (2.0 * math.tan(a / 2.0) - a)
+    return cut
+
+
+def outside(s: list, d: float) -> dict:
+    """Leg sizes over the outside of the bar: the two sides of a closed link and its tail, or the legs in order."""
+    if len(s) == 6:
+        return {"A": five(max(s[1], s[2]) + d), "B": five(min(s[1], s[2]) + d), "C": five(max(s[0], s[5]) + d / 2.0)}
+    return {k: five(v + (d if 0 < i < len(s) - 1 else d / 2.0)) for i, (k, v) in enumerate(zip("ABCD", s))}
+
+
+BARS_US = ((3, 9.525), (4, 12.7), (5, 15.875), (6, 19.05), (7, 22.225), (8, 25.4), (9, 28.65), (10, 32.26), (11, 35.81), (14, 43.0), (18, 57.33))
+INCH = 25.4
+
+
+def us_size(d: float) -> str:
+    n, near = min(BARS_US, key=lambda q: abs(q[1] - d))
+    return "#%d" % n if abs(near - d) <= 0.06 else ""
+
+
+def aci_bend(d: float, link: bool) -> float:
+    """Least inside bend diameter of ACI 318: ties and stirrups up to No. 5 four bar diameters, else six up to No. 8, eight up to No. 11 and ten above."""
+    if link and d <= 16.0:
+        return 4.0 * d
+    return (6.0 if d <= 25.5 else 8.0 if d <= 36.0 else 10.0) * d
+
+
+def aci318(code: str, bar: list, d: float) -> dict:
+    """Outside sizes and the length along the centre line of the bent bar, rounded up to the inch."""
+    s = _segments(bar)
+    D = aci_bend(d, len(bar) >= 5)
+    out = {"A": s[0]} if len(s) == 1 else {**outside(s, d), "r": D / 2.0} if len(s) <= 6 else {}
+    return {"dims": {k: round(v) for k, v in out.items()}, "cut": math.ceil(run(bar, D / 2.0 + d / 2.0) / INCH - 1e-6) * INCH}
+
+
+RULES = {"bs8666": bs8666, "aci318": aci318}

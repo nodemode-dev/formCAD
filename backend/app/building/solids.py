@@ -9,7 +9,7 @@ from app.building import forms, shapes, walls
 from app.building import model as M
 
 SKIP = {"name", "description", "status", "classification", "psets", "history", "seq", "expr", "option", "grid", "type", "own", "finishes", "department", "material", "external", "number", "keynote", "fire", "thermal", "fab", "follow",
-        "layers", "manufacturer", "article", "acoustic", "cost", "guid"}
+        "layers", "manufacturer", "article", "acoustic", "cost", "guid", "bound"}
 KEEP = 60000
 _CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
 

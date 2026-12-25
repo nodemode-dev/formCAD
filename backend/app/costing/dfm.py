@@ -11,7 +11,6 @@ PROTO = "Protolabs, Sheet Metal Design Guidelines (protolabs.com/services/sheet-
 
 RULES = {
     "wall_min_mm": {"value": 0.8, "process": "machining", "unit": "mm", "source": HUBS, "single": True, "note": "metal walls; 1.5 mm for plastics"},
-    "wall_sample_margin_mm": {"value": 1.0, "process": "machining", "unit": "mm", "source": "FormCAD decision: wall samples are taken no closer than this to a face edge, because the sphere method reads small values at sharp corners", "single": False, "note": "measurement setting, not a design limit"},
     "hole_depth_ratio_warn": {"value": 10.0, "process": "machining", "unit": "x diameter", "source": HUBS, "single": True, "note": "about 4x is best, about 10x typical"},
     "hole_depth_ratio_error": {"value": 40.0, "process": "machining", "unit": "x diameter", "source": HUBS, "single": True, "note": "up to 40x only with special drills"},
     "corner_radius_ratio_min": {"value": 1.0 / 3.0, "process": "machining", "unit": "x cavity depth", "source": HUBS, "single": True, "note": "internal vertical corner radius at least one third of the cavity depth"},
@@ -67,9 +66,11 @@ def fnd(rules, key, severity, message, part, ref=None, measured=None, limit=None
 
 
 def machining(target: dict, f: dict, rules: dict, out: list, checked: list, skipped: list) -> None:
+    from app.plastic import thickness
+
     d = target["drawing"]
     part = target["label"]
-    agent = bool(guard.CALLER.get())
+    agent =bool(guard.CALLER.get())
     for b in f["bodies"][:8]:
         ent = d.get(int(b["handle"]))
         wid = work.worker_id(d, ent)
@@ -97,14 +98,14 @@ def machining(target: dict, f: dict, rules: dict, out: list, checked: list, skip
         checked.append("hole_depth_ratio")
         checked.append("corner_radius_ratio_min")
         wsamples = 400 if agent else 1200
-        wall = work.kcall("pl_wall", {"id": wid, "method": "sphere", "samples": wsamples, "margin": rules["wall_sample_margin_mm"]["value"]}, work.LONG)
+        wall = thickness.measure(work.kcall, wid, wsamples, ins["faces"])
         vals = [(v, i) for i, v in enumerate(wall["thickness"]) if v is not None]
         if vals:
             lo, idx = min(vals)
             lim = rules["wall_min_mm"]["value"]
             if lo < lim - 1e-9:
                 out.append(fnd(rules, "wall_min_mm", "warning", "Thinnest sampled wall is %.3g mm; the guide recommends at least %.3g mm for metal." % (lo, lim), part, dict(ref, at=wall["points"][idx]), round(lo, 4), lim))
-        checked.append("wall_min_mm (sphere method, %d samples)" % wsamples)
+        checked.append("wall_min_mm (through the material, %d samples)" % wsamples)
     skipped.append("thread length (needs thread data on hole features), cavity depth to width, tool access: not measured in this version")
 
 
@@ -189,7 +190,8 @@ def molding(target: dict, f: dict, rules: dict, out: list, checked: list, skippe
     if not rule.current(doc.drawing).get("defined"):
         skipped.append("molding rules: no plastic rule is saved in the part (set one in the plastic rule record first)")
         return
-    res = check.run(doc, {"method": "sphere", "samples": 400 if guard.CALLER.get() else 1500})
+    part = target["label"]
+    res = check.run(doc, {"samples": 400 if guard.CALLER.get() else 1500})
     for x in res["findings"]:
         out.append(FD.make("plastic:" + str(x.get("tag") or x.get("kind")), x["severity"], x["message"], ref={k: x[k] for k in ("face", "face_key", "feature") if k in x}, measured=x.get("value"), limit=x.get("limit"), source="PL1 plastic rule record (cited per value in the plastic data)", category="dfm:molding", part=part))
     checked.append("plastic wall, draft, corners, ribs and bosses (PL1)")

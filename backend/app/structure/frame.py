@@ -41,7 +41,7 @@ def save(d, S: dict) -> None:
 def material_of(S: dict, e: dict) -> tuple:
     mat = str(e.get("material") or "").lower()
     name = str(S["materials"].get(e["id"]) or (mat if mat.startswith(("concrete", "rc", "timber", "wood", "glulam", "alu")) else "") or e.get("grade") or mat).lower()
-    if name.startswith(("s2", "s3", "s4", "a36", "a57", "a99", "steel", "q3")) or (e.get("profile", {}).get("kind") == "i" and not name):
+    if name.startswith(("s2", "s3", "s4", "a36", "a50", "a57", "a99", "steel", "q3")) or (e.get("profile", {}).get("kind") == "i" and not name):
         key = "steel"
     elif name.startswith(("c1", "c2", "c3", "c4", "c5", "concrete", "rc")):
         key = "concrete"

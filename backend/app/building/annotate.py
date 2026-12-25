@@ -307,6 +307,57 @@ def place(h: dict, v: dict, ref: dict) -> tuple | None:
     return None if q is None else projector(h, v)(q)
 
 
+def _reanchor(d, change) -> None:
+    raw = d.header.get("SHEETS")
+    if not isinstance(raw, dict) or not any(v.get("notes") for v in (raw.get("views") or {}).values()):
+        return
+    S = M.clone(raw)
+    for v in S["views"].values():
+        for n in v.get("notes") or []:
+            if n.get("refs"):
+                n["refs"] = [change(r) for r in n["refs"]]
+            if n.get("to"):
+                n["to"] = change(n["to"])
+    if S != raw:
+        d.set_header("SHEETS", S)
+
+
+def turned(d, h: dict, ids: list) -> None:
+    """Dimensions keep their places on walls that swapped their sides."""
+    def change(r: dict) -> dict:
+        t = r.get("t")
+        if t == "face" and r.get("e") in ids:
+            return {**r, "s": -r.get("s", 0), "end": 1 - r.get("end", 0)}
+        if t == "jamb" and (h["elements"].get(r.get("e")) or {}).get("host") in ids:
+            return {**r, "x": -r.get("x", 0), "s": -r.get("s", 0)}
+        if t == "corner":
+            return {**r, **{k: [r[k][0], -r[k][1]] for k in ("a", "b") if r[k][0] in ids}}
+        return r
+
+    _reanchor(d, change)
+
+
+def parted(d, h: dict, one: str, two: str) -> None:
+    """Dimensions on the far part of a split wall belong to the new wall."""
+    a = h["elements"][one]
+    L = walls.length(a)
+
+    def change(r: dict) -> dict:
+        t = r.get("t")
+        if t == "face" and r.get("e") == one:
+            if r.get("end", 0):
+                far = walls.length(h["elements"][two])
+                return {**r, "e": two} if r["d"] <= far else {**r, "d": r["d"] - far}
+            return {**r, "e": two, "d": r["d"] - L} if r["d"] > L else r
+        if t == "corner" and one in (r["a"][0], r["b"][0]):
+            p = spot(h, r)
+            if p and walls.nearest(h["elements"][two], p)[0] < walls.nearest(a, p)[0] - 1.0:
+                return {**r, **{k: [two, r[k][1]] for k in ("a", "b") if r[k][0] == one}}
+        return r
+
+    _reanchor(d, change)
+
+
 def _ref(raw) -> dict:
     if not isinstance(raw, dict) or raw.get("t") not in ("free", "view", "storey", "grid", "corner", "face", "jamb", "vert", "at", "mid"):
         raise NoteError("A point of a note comes from snap.")

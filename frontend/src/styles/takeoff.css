@@ -1,0 +1,10 @@
+.take-draft { pointer-events: none; }
+.take-draft-line { fill: none; stroke: var(--rv-ink, var(--take-1)); stroke-width: calc(var(--rv-px) * 2px); }
+.take-draft-line.is-fill { fill: var(--rv-ink, var(--take-1)); fill-opacity: 0.14; }
+.take-draft-dot { fill: var(--rv-ink, var(--take-1)); }
+.take-draft-first { fill: none; stroke: var(--bim-select); stroke-width: calc(var(--rv-px) * 2px); }
+.take-draft-said { fill: var(--bim-paper-ink); stroke: var(--canvas-paper); stroke-width: calc(var(--rv-px) * 3px); paint-order: stroke; font-size: calc(var(--rv-px) * 13px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.take-defs { position: absolute; width: 0; height: 0; }
+.take-pattern { fill: none; stroke: var(--rv-ink); stroke-width: 0.5; }
+.take-groups tr.is-group td { font-weight: 600; background: var(--surface-field); }
+.bim-table-wrap.take-order { height: 120px; }

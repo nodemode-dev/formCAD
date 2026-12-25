@@ -1,5 +1,4 @@
 import { el, q, setText } from '../ui/dom';
-import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
@@ -9,7 +8,6 @@ import { bim, type Json, type Lit } from './store';
 import { numberResult, numberSheets, options, setRows, sheetName, type Part } from './takeoff-sets';
 
 const enc = encodeURIComponent;
-const PDF: FileKind[] = [{ name: 'PDF', extensions: ['pdf'] }];
 const HOW: Record<string, string> = { text: '', drawn: 'read from lines', scan: 'read from a scan', likely: 'not sure' };
 
 export function searchSection(): Part {
@@ -31,6 +29,7 @@ export function searchSection(): Part {
     setText(q(r, '.bim-meta'), `${h.sheet}${HOW[String(h.source)] ? ` · ${t(HOW[String(h.source)])}` : ''}`);
   }, (h) => `${h.set}|${h.page}|${h.i}`);
   let hits: Json[] = [];
+  bim.onSwitch(() => { hits = []; render(hits); });
   const show = (): void => {
     render(hits);
     bim.rlit = hits.map((h): Lit => ({ set: String(h.set), page: Number(h.page), box: h.box as number[], what: 'hit' }));
@@ -48,13 +47,9 @@ export function searchSection(): Part {
     } catch (e) { rep.set([text(e)], true); }
   };
   ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void go(); });
-  s.body.append(tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Number the sheets also reads clear print on scanned sheets, which takes a while for each.')),
-    buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })),
-    ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, bar.el, rep.el,
-    buttons(button('Save PDF with the markups...', () => void pickPath('save', 'Save Annotated PDF', 'reviewed.pdf', PDF, 'Save').then(async (p) => {
-      if (!p) return;
-      try { const r = await req<Json>('POST', docUrl(bim.docId, `review/sets/${enc(bim.rset)}/annotated`), { path: p }); rep.set([`${r.path}`, `${r.annotations} ${t('markups written')}`]); } catch (e) { rep.set([text(e)], true); }
-    }))));
+  s.body.append(ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), rep.el, list,
+    tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Number the sheets also reads clear print on scanned sheets, which takes a while for each.')),
+    buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })), bar.el);
   return { root: s.root, paint: () => undefined };
 }
 
@@ -118,6 +113,7 @@ export function compareSection(): Part {
     setText(q(r, '.bim-name'), t(p.what === 'added' ? 'Only in the second' : 'Only in the first'));
     setText(q(r, '.bim-meta'), `${(b[2] - b[0]).toFixed(0)} x ${(b[3] - b[1]).toFixed(0)} mm`);
   }, (p) => `${asked}|${p.i}`);
+  bim.onSwitch(() => { places = []; render(places); });
   const run = async (body: Json): Promise<void> => {
     rep.set([t('Comparing...')]);
     try {
@@ -146,10 +142,10 @@ export function compareSection(): Part {
     paint() {
       const rows = setRows();
       options(set.input as HTMLSelectElement, rows);
-      const here = `${rows.length}|${bim.rset}|${bim.rpage}`;
+      const here = `${bim.docId}|${rows.length}|${bim.rset}|${bim.rpage}`;
       if (here !== chosen && !bim.rcompare && !bim.rpair) {
         chosen = here;
-        if (rows.length > 1 && set.get() === bim.rset) set.set(rows.find(([id]) => id !== bim.rset)?.[0] ?? bim.rset);
+        if (rows.length > 1 && (!set.get() || set.get() === bim.rset)) set.set(rows.find(([id]) => id !== bim.rset)?.[0] ?? bim.rset);
         pages();
         const mine = bim.reviewPage(), st = ((bim.review?.sets ?? []) as Json[]).find((x) => x.id === set.get());
         const twin = ((st?.pages ?? []) as Json[]).find((p) => mine && String(p.label) === String(mine.label)) ?? ((st?.pages ?? []) as Json[]).find((p) => p.n === bim.rpage);

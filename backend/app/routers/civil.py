@@ -8,12 +8,14 @@ from app.core.outputs import OutputRefused, checked
 from app.routers.bim import _guard
 from app.site import align as A
 from app.site import clouds as CL
+from app.site import cogo as G
 from app.site import corridor as C
 from app.site import drainage as Dr
 from app.site import follow as F
 from app.site import geodesy as Z
 from app.site import junction as J
 from app.site import mapio
+from app.site import measure as M
 from app.site import overlay
 from app.site import parcels as L
 from app.site import parking as K
@@ -180,8 +182,19 @@ def catch(St, v, d):
         a, c = float(v["area_ha"]), float(v.get("c") if v.get("c") not in (None, "") else 0.7)
         if a < 0 or not 0 <= c <= 1:
             raise SiteError("A catchment has an area of 0 or more hectares and a runoff coefficient from 0 to 1.")
-        s["catchment"] = {"area_ha": a, "c": c, **({"tc_min": float(v["tc_min"])} if v.get("tc_min") not in (None, "") else {})}
+        flow = float(v.get("flow_l_s") or 0.0)
+        if flow < 0:
+            raise SiteError("A steady flow is zero or more.")
+        s["catchment"] = {"area_ha": a, "c": c, **({"tc_min": float(v["tc_min"])} if v.get("tc_min") not in (None, "") else {}), **({"flow_l_s": flow} if flow else {})}
     return s
+
+
+def network_flow(St, v, d):
+    from app.site import roads as R
+
+    tail = v.get("tail_m")
+    return R.design_network(St, float(v.get("intensity") or 50.0), float(v.get("n") or 0.013), network=str(v.get("network") or ""), rain=_rain(St, v) if v.get("years") else None, inlet_min=float(v.get("inlet_min") or 10.0), keep=True,
+                            tail=float(tail) * 1000.0 if tail not in (None, "") else None)
 
 
 def _rain(St, v):
@@ -248,28 +261,51 @@ def _wet(fn):
     return run
 
 
+def _survey_landxml(St, v, d, path):
+    from app.site import exchange
+
+    if os.path.getsize(path) > 512 * 1024 * 1024:
+        raise SiteError("A LandXML file is at most 512 MB.")
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    had, grounds = set(St.get("points") or {}), len(St["surfaces"])
+    exchange.read_landxml(St, text, path)
+    new = [i for i in St.get("points") or {} if i not in had]
+    odd = V.odd(St, new)
+    out = {"made": len(new), "first": new[0] if new else "", "points": len(St.get("points") or {}), "order": "landxml", "skipped": 0, "lines": 0, "geo": Z.describe(St), "odd": odd[:50]}
+    if v.get("surface") and len(St["surfaces"]) == grounds and len(new) >= 3:
+        out["surface"] = V.surface(St, d.id, {"leave_out": odd})
+    return out
+
+
 def survey_import(St, v, d):
     path = _need(v, "path", "a survey file")
     _guard(path)
     if not os.path.isfile(path):
         raise SiteError("There is no file at %s." % path)
-    f = V.read_file(path, str(v.get("order") or "auto"))
-    pts = f["points"]
+    if path.lower().endswith(".xml"):
+        return _survey_landxml(St, v, d, path)
     import numpy as np
 
-    lines = f["lines"]
-    mid = np.median(np.array([[p["x"], p["y"]] for p in pts] or [q[:2] for l in lines for q in l]), axis=0) / 1000.0
     g = St.get("geo")
-    if g is None and float(np.abs(mid).max()) > 1e4:
-        St["geo"] = g = {"crs": {"code": "", "name": "Grid of the survey", "method": "local", "datum": "", "unit": 1.0}, "origin": [round(float(mid[0]), -1), round(float(mid[1]), -1), 0.0], "rotation": 0.0, "scale": 1.0}
+    f = V.read_file(path, str(v.get("order") or "auto"), str(v.get("unit") or ""), (g["crs"].get("unit") or 1.0) if g else 1.0)
+    pts, lines = f["points"], f["lines"]
+    feet = abs(f["unit"] - 0.3048) < 1e-5
+    w = (g["crs"].get("unit") or 1.0) if g else f["unit"] if feet else 1.0
+    mid = np.median(np.array([[p["x"], p["y"]] for p in pts] or [q[:2] for l in lines for q in l]), axis=0) / 1000.0 / w
+    far = float(np.abs(mid).max()) * w > 1e4
+    if g is None and (far or feet):
+        St["geo"] = g = {"crs": {"code": "", "name": "Grid of the survey", "method": "local", "datum": "", "unit": w}, "origin": [round(float(mid[0]), -1), round(float(mid[1]), -1), 0.0] if far else [0.0, 0.0, 0.0], "rotation": 0.0, "scale": 1.0}
     if g and float(np.hypot(*(mid - g["origin"][:2]))) < float(np.hypot(*mid)):
-        for p in pts:
-            p["x"], p["y"], p["z"] = (float(x) for x in Z.from_map(g, [[p["x"] / 1000.0, p["y"] / 1000.0, p["z"] / 1000.0]])[0])
-        lines = [Z.from_map(g, np.asarray(l) / 1000.0).tolist() for l in lines]
+        onto = lambda q: Z.from_map(g, np.asarray(q, float) / 1000.0 / [w, w, 1.0])
+        if pts:
+            for p, x in zip(pts, onto([[p["x"], p["y"], p["z"]] for p in pts]).tolist()):
+                p["x"], p["y"], p["z"] = x
+        lines = [onto(l).tolist() for l in lines]
     had = set(St.get("points") or {})
     r = V.add(St, pts)
     odd = V.odd(St, [i for i in St["points"] if i not in had])
-    out = {**r, "order": f["order"], "skipped": f["skipped"], "lines": len(lines), "geo": Z.describe(St), "odd": odd[:50]}
+    out = {**r, "order": f["order"], "unit_m": f["unit"], "skipped": f["skipped"], "lines": len(lines), "geo": Z.describe(St), "odd": odd[:50]}
     if v.get("surface"):
         out["surface"] = V.surface(St, d.id, {"breaklines": lines, "leave_out": odd})
     return out
@@ -367,7 +403,64 @@ def tc(St, v, d):
     return Dr.concentration(v.get("path") or [], r, float(v.get("least_min") or 5.0))
 
 
+def _tin(St, sid, what):
+    if not sid:
+        raise SiteError("Pick %s first." % what)
+    return S.tin_of(St, sid)
+
+
+def _zone(St, v):
+    if not v.get("parcel"):
+        return v.get("inside") or None
+    return L._get(St, str(v["parcel"]))["ring"]
+
+
+def surface_compare(St, v, d):
+    a, b = str(v.get("base") or ""), str(v.get("top") or "")
+    ta, tb = _tin(St, a, "the ground before"), _tin(St, b, "the ground after")
+    if a == b:
+        raise SiteError("Pick two different surfaces.")
+    return {"base": a, "top": b, **M.between(ta, tb, _zone(St, v))}
+
+
+def surface_report(St, v, d):
+    sid = str(v.get("id") or overlay.shown_surface(St))
+    return {"id": sid, **M.report(_tin(St, sid, "a surface"), _zone(St, v), v.get("limits") or M.SLOPES, int(v.get("bands") or 8))}
+
+
+def spots(St, v, d):
+    if not v.get("points"):
+        raise SiteError("Pick a point first.")
+    return M.spots(St, str(v.get("surface") or overlay.shown_surface(St)), v["points"])
+
+
+def spots_keep(St, v, d):
+    rows = [r for r in spots(St, v, d)["spots"] if r["z"] is not None]
+    if not rows:
+        raise SiteError("There is no ground at that place.")
+    return V.add(St, [{"name": "", "code": "SPOT", "x": r["x"], "y": r["y"], "z": r["z"]} for r in rows])
+
+
+def parcel_legal(St, v, d):
+    r = G.legal(St, v)
+    if v.get("path"):
+        path = _out(str(v["path"]), (".txt",))
+        with open(path + ".part", "w", encoding="utf-8") as fh:
+            fh.write(r["text"] + "\n" + r["seal"] + "\n")
+        os.replace(path + ".part", path)
+        r["path"] = path
+    return r
+
+
+def cloud_find(St, v, d):
+    path = _need(v, "path", "the file the points came from")
+    _guard(path)
+    return S.cloud_find(St, _need(v, "id", "a point cloud"), path)
+
+
 READS = {
+    "cloud_look": lambda St, v, d: {"path": S.cloud_look(St, _need(v, "id", "a point cloud"), os.path.dirname(d.path or ""))},
+    "surface_compare": surface_compare, "surface_report": surface_report, "spots": spots, "closure": lambda St, v, d: G.closure(v), "parcel_legal": parcel_legal, "network_flow": network_flow,
     "corners": corners, "section": section, "parcel_table": lambda St, v, d: L.table(St, str(v.get("style") or "quadrant")), "parking_try": lambda St, v, d: {k: x for k, x in K.layout(v).items() if k not in ("stalls", "accessible", "access_aisles", "islands", "outline", "keep_out")},
     "tc": tc, "intensity": lambda St, v, d: {"mm_h": round(_rain(St, v)(float(v.get("minutes") or 10.0)), 3)}, "inlets": lambda St, v, d: Dr.inlets(St, _rain(St, v), float(v.get("inlet_min") or 10.0)), "inlet_try": lambda St, v, d: Dr.inlet(float(v.get("flow_l_s") or 0.0) / 1000.0, v),
     "water_day": lambda St, v, d: W.day(W.net_of(St), float(v.get("hours") or 24.0), float(v.get("step") or 1.0), float(v.get("least_m") or 0.0)), "survey": lambda St, v, d: V.overview(St), "traverse": lambda St, v, d: V.traverse(v), "traverse_report": traverse_report,
@@ -375,8 +468,9 @@ READS = {
     "storm_loss": lambda St, v, d: {k: round(x, 3) for k, x in runoff.excess(v).items()},
 }
 EDITS = {
+    "cloud_find": ("SITECLOUD", cloud_find),
     "alignment_save": ("SITEALIGN", alignment_save), "corridor_make": ("SITECORR", corridor_make), "corridor_finish": ("SITEFINISH", corridor_finish), "junction": ("SITEJUNCTION", lambda St, v, d: J.add(St, v)), "junction_remove": ("SITEDEL", lambda St, v, d: J.remove(St, _need(v, "id", "a junction"))),
-    "surface_show": ("SITESHOW", surface_show),
+    "surface_show": ("SITESHOW", surface_show), "spots_keep": ("SITESURVEY", spots_keep), "parcel_courses": ("SITEPARCEL", lambda St, v, d: G.parcel(St, v)),
     "parcel_add": ("SITEPARCEL", lambda St, v, d: L.describe(L.make(St, v.get("outline") or [], str(v.get("name") or "")))), "parcel_lines": ("SITEPARCEL", lambda St, v, d: L.from_lines(St, v)), "parcel_front": ("SITEPARCEL", lambda St, v, d: L.set_front(St, _need(v, "id", "a parcel"), v.get("at") or [0, 0])),
     "parcel_subdivide": ("SITEPARCEL", lambda St, v, d: L.subdivide(St, _need(v, "id", "a parcel"), v)), "parcel_split": ("SITEPARCEL", lambda St, v, d: L.split(St, _need(v, "id", "a parcel"), v)), "parcel_edit": ("SITEPARCEL", parcel_edit),
     "parking": ("SITEPARKING", lambda St, v, d: K.edit(St, str(v["id"]), {k: x for k, x in v.items() if k != "id"}) if v.get("id") else K.add(St, v)),
@@ -441,9 +535,7 @@ def contour_lines(doc_id: str) -> Response:
 
 
 def _stem(St, d, cid: str) -> str:
-    if cid not in St["clouds"]:
-        raise KeyError("No point cloud %s." % cid)
-    return os.path.join(S.cloud_dir(d.id), cid)
+    return S.cloud_place(St, cid)
 
 
 @router.get("/docs/{doc_id}/site/clouds/{cid}/lod")

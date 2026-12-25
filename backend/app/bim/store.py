@@ -6,6 +6,7 @@ HEADER = "BIM"
 MAX_MODELS = 32
 MAX_JOURNAL = 5000
 AREAS = ("coordinate", "model", "sheets", "data", "review", "takeoff", "steel", "site", "concept", "systems", "perform")
+GUID_SIGNS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
 OPS = ("pset", "attr", "delete", "georef", "place")
 ATTRS = ("Name", "Description", "ObjectType", "Tag", "LongName")
 
@@ -99,6 +100,12 @@ def push(h: dict, mid: str, entry: dict) -> dict:
     entry = dict(entry, uid=uuid.uuid4().hex[:12])
     rec["journal"].append(entry)
     return entry
+
+
+def lasting_guid(key: str, eid: str) -> str:
+    """The GlobalId the BIM worker gives an element of the project's building."""
+    n = uuid.uuid5(uuid.NAMESPACE_URL, "formcad:%s:%s" % (key, eid)).int
+    return "".join(GUID_SIGNS[(n >> (6 * k)) & 63] for k in range(21, -1, -1))
 
 
 def set_area(h: dict, area: str) -> str:

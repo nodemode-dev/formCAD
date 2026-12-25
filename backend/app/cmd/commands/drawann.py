@@ -193,22 +193,18 @@ def finishmark_exec(ctx, args):
 
 @command("centermark", aliases=("cmark",), group="annotation", label="Center Mark", description="Place a center mark on a circle or a center line between two points.", menu="Dimension > Center Mark")
 def centermark(ctx):
-    c = yield from ask_point(ctx, "Specify the center")
-    if c is None:
-        return
-    r = yield ctx.distance("Specify the radius", base=c, positive=True)
-    if r.kind not in ("number", "distance", "point"):
-        return
-    rad = r.value if r.kind != "point" else geom.dist(c, r.value)
-    try:
-        ctx.add(ops.new_centermark(ctx.d, {"center": [c[0], c[1]], "radius": rad}))
-    except ops.AnnError as err:
-        ctx.say(str(err))
+    from app.cmd.commands import draw_marks
+
+    yield from draw_marks.centermark(ctx)
 
 
 @executes("centermark")
 @guarded
 def centermark_exec(ctx, args):
+    if args.get("handle") or args.get("handles"):
+        from app.cmd.commands import draw_marks
+
+        return draw_marks.centermark_exec(ctx, args)
     e = ops.new_centermark(ctx.d, args)
     return {"created": ctx.add(e), "mode": e.mode}
 

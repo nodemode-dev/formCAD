@@ -624,6 +624,49 @@ def plan(doc, handle, grip, mode, to, base=None, copy_flag=False, ref=None, opti
     return ops
 
 
+def plan_hot(doc, picks, to, base=None, copy_flag=False, more=None) -> list:
+    """Stretch several hot grips by one shift; a grip of another selected object at the same place goes along."""
+    d = doc.drawing
+    tol = d.tolerances["absolute"]
+    hot = []
+    for row in picks[:MAX_COPIES]:
+        try:
+            ent = d.get(int(row["handle"]))
+            gid = row["grip"]
+        except (KeyError, TypeError, ValueError):
+            raise GripError("No grip of a selected object there.")
+        if ent is None:
+            raise GripError("No such object.")
+        if d.layer_locked(ent.layer):
+            raise GripError("The object is on a locked layer.")
+        g = _find(ent, gid)
+        hot.append((ent, g["id"], g["p"]))
+    if not hot:
+        raise GripError("No grip of a selected object there.")
+    if not copy_flag:
+        have = {(e.handle, gid) for e, gid, _p in hot}
+        for ent, _gid, pos in list(hot):
+            for other in _targets(doc, ent)[1 : MAX_OTHERS + 1]:
+                near = next((g for g in grips_of(other) if geom.dist(g["p"], pos) <= tol), None)
+                if near is not None and (other.handle, near["id"]) not in have:
+                    have.add((other.handle, near["id"]))
+                    hot.append((other, near["id"], near["p"]))
+    start = base if base is not None else hot[0][2]
+    ops = []
+    for t in [to] + list(more or [])[:MAX_COPIES] if copy_flag else [to]:
+        shift = [float(t[0]) - start[0], float(t[1]) - start[1]]
+        made: dict = {}
+        for ent, gid, pos in hot:
+            c = made.get(ent.handle)
+            if c is None:
+                c = made[ent.handle] = _clone(ent)
+            stretch(c, gid, [pos[0] + shift[0], pos[1] + shift[1]])
+        ops += [("add" if copy_flag else "replace", h, c) for h, c in made.items()]
+    if not all(c.valid() for _op, _h, c in ops):
+        raise GripError(DEGENERATE)
+    return ops
+
+
 def _assign(target, clone) -> None:
     target.assign(clone)
 
@@ -633,10 +676,18 @@ def run(doc, handle, grip, mode, to, base=None, copy_flag=False, preview=False, 
         rn = doc.get_runner()
         if rn.run is not None:
             raise GripError("Finish or cancel the running command first.")
-        ops = plan(doc, handle, grip, mode, to, base, copy_flag, ref, option, value, more)
+        if isinstance(grip, list):
+            ops = plan_hot(doc, grip, to, base, copy_flag, more)
+        else:
+            ops = plan(doc, handle, grip, mode, to, base, copy_flag, ref, option, value, more)
         d = doc.drawing
         if preview:
-            return {"items": jig.entity_items([c for _o, _h, c in ops], d)}
+            shown = [c for _o, _h, c in ops]
+            if mode in ("stretch", "move") and not copy_flag and option is None:
+                from app.param import live
+
+                shown = live.followed(d, {h: c for _o, h, c in ops})
+            return {"items": jig.entity_items(shown, d)}
         changed = []
         label = "Grip %s" % mode
         with doc.transaction(label):

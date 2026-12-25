@@ -6,18 +6,22 @@ import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { guardVoice } from '../ui/voice-guard';
 import { req, text } from '../u8/net';
-import { button, buttons, emptyWord, keyedList, note, numberCtl, reportBox, section, selectCtl, stacked, textField } from './kit';
-import { compareSection, searchSection } from './review-search';
+import { confirmAction } from '../ui/dialogs';
+import { button, buttons, emptyWord, keyedList, note, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
+import { compareSection } from './review-search';
+import { inkOf } from './review-draw';
 import { addSet, away, chooseCopy, sendable, sendSet } from './review-file';
+import { KIND_LABEL, STATUSES, useTool } from './review-kit';
+import { changePicked, markOf, picks, rememberLook, removePicked } from './review-marks';
+import { toolChest } from './review-menu';
+import { chest } from './review-shell';
 import { toolButtons } from './review-tools';
-import { ropts } from './review-view';
+import { reviewView, ropts } from './review-view';
 import { bim, type Json } from './store';
 import { options, SETS, sheetName } from './takeoff-sets';
 
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
 const BCF: FileKind[] = [{ name: 'BCF issues', extensions: ['bcf'] }];
-const MARK_LABEL: Record<string, string> = { cloud: 'Cloud', line: 'Line', arrow: 'Arrow', rect: 'Box', ellipse: 'Ellipse', polygon: 'Polygon', polyline: 'Polyline', ink: 'Ink', highlight: 'Highlight',
-  text: 'Text', textbox: 'Text box', callout: 'Callout', stamp: 'Stamp', dimension: 'Dimension', area: 'Area', image: 'Image', link: 'Hyperlink' };
 const IMAGES: FileKind[] = [{ name: 'Image', extensions: ['png', 'jpg', 'jpeg'] }];
 const TOOLSET: FileKind[] = [{ name: 'Markup tool set', extensions: ['json'] }];
 const PUNCH_OUT: FileKind[] = [{ name: 'PDF report', extensions: ['pdf'] }, ...[{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }]];
@@ -41,7 +45,7 @@ export function reviewPanel(): DockPanel {
         e.preventDefault();
         void req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/review/sets/${encodeURIComponent(bim.rset)}/find?label=${encodeURIComponent(goto.get())}`).then((p) => bim.setPage(bim.rset, Number(p.n))).catch((err) => toast(text(err), 'error'));
       });
-      st.body.append(slist, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then((p) => { if (p) void addSet(p); }), 'primary')), page.el, goto.el);
+      st.body.append(slist, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then(async (p) => { const r = p ? await addSet(p) : null; if (r) { await bim.refresh(); bim.setPage(String((r.result as Json).id), 1); reviewView.focus(); } }), 'primary')), page.el, goto.el);
       const renderSets = keyedList<Json>(slist, () => {
         const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><button class="bim-mini" type="button" data-a="send"></button><button class="bim-mini" type="button" data-a="own"></button><button class="bim-mini" type="button" data-a="del"></button></span></div>');
         setText(q(r, '[data-a="del"]'), t('Remove'));
@@ -65,35 +69,47 @@ export function reviewPanel(): DockPanel {
         setClass(r, 'is-on', s.id === bim.rset);
       }, (s) => String(s.id));
 
-      const mk = section('Markup');
-      const tools = el('<div class="bim-toolrow"></div>');
-      const paintTools = toolButtons(tools, Object.entries(MARK_LABEL).map(([k, v]) => [`mark:${k}`, v] as const));
-      const mtext = textField('Text', '', (v) => { ropts.text = v; });
-      const stamp = selectCtl('Stamp', []);
-      stamp.input.addEventListener('change', () => { ropts.stamp = stamp.get(); });
-      const colour = selectCtl('Colour', [['red', 'Red'], ['blue', 'Blue'], ['green', 'Green'], ['amber', 'Amber'], ['yellow', 'Yellow'], ['orange', 'Orange'], ['black', 'Black']]);
-      colour.input.addEventListener('change', () => { ropts.colour = colour.get(); ropts.chosen = true; });
-      const usual = (): void => { if (!ropts.chosen) { ropts.colour = bim.rtool === 'mark:highlight' ? 'yellow' : 'red'; if (colour.get() !== ropts.colour) colour.set(ropts.colour); } };
-      const link = numberCtl('Callout links to sheet', 1, () => { ropts.link = Number(link.get() ?? 1); });
-      const url = textField('Hyperlink address', '', (v) => { ropts.url = v; });
-      const image = textField('Image file', '', (v) => { ropts.image = v; });
-      const kits = el('<div class="bim-toolrow"></div>');
+      const mk = section('My tools');
+      const kits = emptyWord(el('<div class="bim-toolrow rvw-chest"></div>'), t('No tools of your own yet.'));
       const setSel = stacked(selectCtl('Tool set', []));
       const setName = textField('Name for a new tool set', '');
       const krep = reportBox(1);
-      mk.body.append(note(t('Pick a tool, then click on the sheet: two clicks for a box, cloud, ellipse, line, arrow, callout, text box, dimension, hyperlink or image; one for text or a stamp; clicks then Enter or a double-click for a polygon, polyline or area; drag for ink. Esc cancels. Dimensions and areas need a calibrated sheet.')).el,
-        tools, mtext.el, stamp.el, colour.el, link.el, url.el, image.el, buttons(button('Choose image...', () => void pickPath('open', 'Choose Image', '', IMAGES, 'Choose').then((p) => { if (p) { image.set(p); ropts.image = p; } }))),
+      mk.body.append(tip(t('Markups you use often, with their colour, line and words. The keys 1 to 9 pick the first nine. Right-click a markup and choose Add to My Tools to keep it here; right-click a tool here to remove it.')),
         kits, setSel.el, setName.el, buttons(button('Use set', () => void toolSet('use', setSel.get())), button('Save as set', () => { if (setName.get().trim()) void toolSet('save', setName.get().trim()); else setName.input.focus(); }),
           button('Import...', () => void pickPath('open', 'Import Tool Set', '', TOOLSET, 'Import').then((p) => { if (p) void toolSet('import', '', p); })),
           button('Export...', () => void pickPath('save', 'Export Tool Set', 'markup-tools.json', TOOLSET, 'Export').then((p) => { if (p) void toolSet('export', '', p); }))), krep.el);
       const loadKits = (): void => void req<Json>('GET', '/api/review/tools').then((r) => {
-        kits.replaceChildren(...((r.tools ?? []) as Json[]).map((tl) => {
-          const b = el<HTMLButtonElement>('<button class="bim-mini" type="button"></button>');
-          setText(b, String(tl.name));
-          b.addEventListener('click', () => { ropts.colour = String(tl.colour); ropts.chosen = true; colour.set(ropts.colour); if (tl.kind === 'stamp') { ropts.stamp = String(tl.text); stamp.set(ropts.stamp); } else if (tl.text) { ropts.text = String(tl.text); mtext.set(ropts.text); } bim.setTool(`mark:${tl.kind}`); });
-          return b;
-        }));
+        own = (r.tools ?? []) as Json[];
+        renderKits(own.map((tl, i) => ({ ...tl, i })));
       }).catch(() => undefined);
+      const takeTool = (tl: Json | undefined): boolean => {
+        if (!tl) return false;
+        const kind = String(tl.kind);
+        rememberLook(kind, Object.fromEntries(['colour', 'width', 'opacity', 'fill', 'font_size'].filter((k) => tl[k] !== undefined && tl[k] !== null && tl[k] !== 0).map((k) => [k, tl[k]])));
+        if (kind === 'stamp') ropts.stamp = String(tl.text);
+        if (bim.rtool === `mark:${kind}`) bim.emit(); else void useTool(`mark:${kind}`);
+        ropts.text = kind === 'stamp' ? '' : String(tl.text ?? '');
+        return true;
+      };
+      const renderKits = keyedList<Json>(kits, () => {
+        const b = el<HTMLButtonElement>('<button class="bim-mini rvw-own" type="button"><i></i><span></span></button>');
+        b.addEventListener('click', () => { takeTool(own[Number(b.dataset.i)]); reviewView.focus(); });
+        b.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const left = own.filter((_x, i) => i !== Number(b.dataset.i));
+          void confirmAction(t('Remove this tool?'), String(own[Number(b.dataset.i)]?.name ?? ''), t('Remove')).then((yes) => { if (yes) void req('PUT', '/api/review/tools', { tools: left }).then(loadKits).catch((err) => toast(text(err), 'error')); });
+        });
+        return b;
+      }, (b, tl) => {
+        b.dataset.i = String(tl.i);
+        (b.firstElementChild as HTMLElement).style.setProperty('--rv-ink', inkOf(tl.colour));
+        setText(b.lastElementChild, String(tl.name));
+        b.title = `${t(KIND_LABEL[String(tl.kind)] ?? String(tl.kind))}${Number(tl.i) < 9 ? ` (${Number(tl.i) + 1})` : ''}`;
+      }, (tl) => `${tl.i}|${tl.kind}|${tl.name}`);
+      let own: Json[] = [];
+      chest.run = (n) => takeTool(own[n - 1]);
+      toolChest.changed = loadKits;
       const loadSets = (): void => void req<Json>('GET', '/api/review/toolsets').then((r) => {
         const rows = (r.sets ?? []) as Json[];
         const sel = setSel.input as HTMLSelectElement;
@@ -112,51 +128,31 @@ export function reviewPanel(): DockPanel {
       loadKits();
       loadSets();
 
+      const ml = section('Selected markup');
       const picked = note('');
-      const change = (b: Json): void => { const m = bim.rsel?.kind === 'mark' ? bim.selected() : undefined; if (m) void bim.reviewCall('PATCH', `marks/${encodeURIComponent(String(m.id))}`, b); else toast(t('Pick a markup on the sheet first.'), 'info'); };
-      const pickRow = buttons(button('Give it this colour', () => change({ colour: ropts.colour })), button('Give it this text', () => change({ text: ropts.text })),
-        button('Remove it', () => { const m = bim.rsel?.kind === 'mark' ? bim.selected() : undefined; if (m) { bim.select(null); void bim.reviewCall('DELETE', `marks/${encodeURIComponent(String(m.id))}`); } else toast(t('Pick a markup on the sheet first.'), 'info'); }));
-      mk.body.append(picked.el, pickRow);
+      const words = textField('Text', '', (v) => { if (picks.ids().length === 1 && markOf(picks.ids()[0])?.text !== v) void changePicked({ text: v, custom: true }); });
+      const about = textField('Subject', '', (v) => { if (picks.ids().length) void changePicked({ subject: v }); });
+      const state = selectCtl('Status', STATUSES.map((s) => [s, s] as const), () => { if (picks.ids().length) void changePicked({ status: state.get() }); });
+      const talk = emptyWord(el('<div class="bim-list rvw-talk" role="list"></div>'), t('No replies.'));
+      const say = textField('Reply', '');
+      const reply = (): void => { const v = say.input.value.trim(); if (!v || !picks.ids().length) return; void changePicked({ reply: v }).then((r) => { if (r) say.input.value = ''; }); };
+      say.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') reply(); });
+      const parts = [words.el, about.el, state.el, talk, say.el, buttons(button('Reply', reply), button('Remove', () => void removePicked()))];
+      ml.body.append(picked.el, ...parts);
+      const renderTalk = keyedList<Json>(talk, () => el('<div class="rvw-said" role="listitem"><b></b><span></span></div>'), (r, x) => { setText(r.children[0], `${x.author} · ${String(x.when ?? '').slice(0, 16).replace('T', ' ')}`); setText(r.children[1], String(x.text)); }, (x) => String(x.i));
+      let shownFor = '';
       const paintPicked = (): void => {
-        const m = bim.rsel?.kind === 'mark' ? bim.selected() : undefined;
-        picked.set(m ? `${m.id} ${t(MARK_LABEL[String(m.kind)] ?? String(m.kind))} · ${t('drag its handles to move or resize it')}` : t('With no tool on, click a markup on the sheet to move, resize or change it.'));
+        const rows = picks.marks(), m = rows[0], many = rows.length > 1;
+        picked.set(!m ? t('Click a markup on the sheet or in the list.') : many ? `${rows.length} ${t('markups selected')}` : `${m.id} · ${t(KIND_LABEL[String(m.kind)] ?? String(m.kind))} · ${m.author}`);
+        for (const p of parts) setClass(p, 'is-off', !m);
+        for (const c of [words, about, say]) (c.input as HTMLInputElement).disabled = !m || (many && c === words);
+        const key = rows.map((x) => x.id).join('|');
+        if (key !== shownFor) { shownFor = key; for (const c of [words, about, say]) c.input.value = ''; }
+        words.set(m && !many ? String(m.text ?? '') : '');
+        about.set(m && !many ? String(m.subject ?? '') : '');
+        state.set(String(m?.status ?? 'Open'));
+        renderTalk(many || !m ? [] : ((m.replies ?? []) as Json[]).map((x, i) => ({ ...x, i })));
       };
-
-      const ml = section('Markup list');
-      const mfilter = selectCtl('Show', [['', 'All markups'], ['Open', 'Open'], ['Accepted', 'Accepted'], ['Rejected', 'Rejected'], ['Completed', 'Completed'], ['Cancelled', 'Cancelled']], () => paint());
-      const mlist = emptyWord(el('<div class="bim-list bim-marks" role="list"></div>'), t('No markups in this set.'));
-      ml.body.append(mfilter.el, mlist);
-      const renderMarks = keyedList<Json>(mlist, () => {
-        const r = el('<div class="bim-topic" role="listitem"><div class="bim-topic-head"><span class="bim-topic-title"></span><span class="bim-topic-status"></span></div>' +
-          '<div class="bim-topic-body"><div class="bim-topic-comments"></div><div class="bim-topic-acts"><select class="cv-input bim-topic-set"></select><input class="cv-input bim-topic-say" type="text" spellcheck="false"><button class="bim-mini" type="button" data-a="say"></button></div></div></div>');
-        const sel = q<HTMLSelectElement>(r, 'select');
-        for (const s of ['Open', 'Accepted', 'Rejected', 'Completed', 'Cancelled']) sel.appendChild(new Option(t(s), s));
-        setText(q(r, '[data-a="say"]'), t('Reply'));
-        const say = q<HTMLInputElement>(r, '.bim-topic-say');
-        say.placeholder = t('Add a reply');
-        say.addEventListener('keydown', (e) => e.stopPropagation());
-        sel.addEventListener('change', () => void bim.reviewCall('PATCH', `marks/${encodeURIComponent(r.dataset.id ?? '')}`, { status: sel.value }));
-        r.addEventListener('click', (e) => {
-          const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
-          if (a === 'say') { if (say.value.trim()) void bim.reviewCall('PATCH', `marks/${encodeURIComponent(r.dataset.id ?? '')}`, { reply: say.value.trim() }).then((x) => { if (x) say.value = ''; }); return; }
-          if ((e.target as Element).closest('.bim-topic-head')) {
-            const m = ((bim.review?.marks ?? []) as Json[]).find((x) => x.id === r.dataset.id);
-            openMark = openMark === r.dataset.id ? '' : String(r.dataset.id);
-            if (m) { bim.setPage(String(m.set), Number(m.page)); bim.select({ kind: 'mark', id: String(m.id) }); }
-            paint();
-          }
-        });
-        return r;
-      }, (r, m) => {
-        r.dataset.id = String(m.id);
-        setText(q(r, '.bim-topic-title'), `${m.id} ${t(MARK_LABEL[String(m.kind)] ?? String(m.kind))}${m.text ? ` · ${m.text}` : ''}`);
-        setText(q(r, '.bim-topic-status'), `${m.author} · ${t(String(m.status ?? 'Open'))}`);
-        setText(q(r, '.bim-topic-comments'), ((m.replies ?? []) as Json[]).map((x) => `${x.author}: ${x.text}`).join('\n'));
-        const sel = q<HTMLSelectElement>(r, 'select');
-        if (document.activeElement !== sel && sel.value !== (m.status ?? 'Open')) sel.value = String(m.status ?? 'Open');
-        setClass(r, 'is-open', openMark === m.id);
-      }, (m) => String(m.id));
-      let openMark = '';
 
       const pu = section('Punch list');
       const ptitle = textField('New item', '', (v) => { ropts.punch = v; });
@@ -213,7 +209,6 @@ export function reviewPanel(): DockPanel {
       }, (p) => String(p.id));
 
       const cp = compareSection();
-      const sr = searchSection();
 
       const vn = section('Voice note');
       const vrep = reportBox(1);
@@ -249,23 +244,19 @@ export function reviewPanel(): DockPanel {
       })());
       vn.body.append(note(t('Recorded and played on this computer; the file stays in your FormCAD data folder.')).el, buttons(record), vpin, vrep.el);
 
-      body.append(st.root, sr.root, mk.root, ml.root, pu.root, cp.root, vn.root);
+      body.append(st.root, ml.root, mk.root, cp.root, pu.root, vn.root);
       const paint = (): void => {
         const R = bim.review;
         const sets = (R?.sets ?? []) as Json[];
         renderSets(sets);
         pageOptions(page.input as HTMLSelectElement, (bim.reviewSet()?.pages ?? []) as Json[]);
         if (page.get() !== String(bim.rpage)) page.set(String(bim.rpage));
-        const ssel = stamp.input as HTMLSelectElement;
-        const stamps = (R?.stamps ?? []) as string[];
-        if (ssel.options.length !== stamps.length) { ssel.replaceChildren(...stamps.map((s) => { const o = document.createElement('option'); o.value = s; o.textContent = t(s); return o; })); ssel.value = ropts.stamp; }
         cp.paint();
         renderPunch(((R?.punch ?? []) as Json[]).filter(pshown));
-        renderMarks(((R?.marks ?? []) as Json[]).filter((m) => m.set === bim.rset && (!mfilter.get() || (m.status ?? 'Open') === mfilter.get())));
         const vs = Object.keys((R?.punch_views ?? {}) as Json);
         const vsel = views.input as HTMLSelectElement;
         if (vsel.dataset.sig !== vs.join('|')) { const keep = vsel.value; vsel.dataset.sig = vs.join('|'); vsel.replaceChildren(new Option(t('None'), ''), ...vs.map((n) => new Option(n, n))); vsel.value = vs.includes(keep) ? keep : ''; }
-        usual(); paintTools(); paintPunch(); paintVoice(); paintPicked();
+        paintPunch(); paintVoice(); paintPicked();
       };
       bim.onChange(paint);
       live.on((what) => { if (what === 'state') bim.emit(); });

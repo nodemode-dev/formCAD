@@ -6,6 +6,7 @@ from collections import OrderedDict
 
 import numpy as np
 
+from app.core import pdfwork
 from app.output import rasterfiles
 
 MAX_FILE = 512 * 1024 * 1024
@@ -22,7 +23,7 @@ SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0
 
 _lock = threading.Lock()
 _cache: OrderedDict = OrderedDict()
-_pdfium_lock = threading.Lock()
+_pdfium_lock = pdfwork.PDFIUM
 
 
 class UnderlayError(ValueError):
@@ -159,20 +160,16 @@ def _pdfium():
 
 def pdf_info(full: str, page: int) -> dict:
     need(full)
-    pdfium = _pdfium()
-    with _pdfium_lock:
-        try:
-            pdf = pdfium.PdfDocument(full)
-        except pdfium.PdfiumError as err:
-            raise UnderlayError("The PDF could not be opened: %s" % err)
-        try:
-            count = len(pdf)
-            if not 1 <= page <= count:
-                raise UnderlayError("The PDF has %d page(s); page %d does not exist." % (count, page))
-            w, h = pdf[page - 1].get_size()
-        finally:
-            pdf.close()
-    return {"w": float(w), "h": float(h), "pages": count}
+    w, h, count = _apart("app.review.pdfread:size", full, page)
+    return {"w": w, "h": h, "pages": count}
+
+
+def _apart(task: str, full: str, *args):
+    _pdfium()
+    try:
+        return pdfwork.call(task, pdfwork.source(full), *args)
+    except pdfwork.PdfError as err:
+        raise UnderlayError(str(err))
 
 
 def probe(full: str, page: int = 1) -> dict:
@@ -393,17 +390,7 @@ def decode_jpeg(full: str) -> np.ndarray:
 
 
 def render_pdf(full: str, page: int, side: int) -> np.ndarray:
-    pdfium = _pdfium()
-    with _pdfium_lock:
-        pdf = pdfium.PdfDocument(full)
-        try:
-            pg = pdf[page - 1]
-            w, h = pg.get_size()
-            scale = max(0.05, min(8.0, side / max(w, h, 1.0)))
-            bm = pg.render(scale=scale, fill_color=(255, 255, 255, 255), may_draw_forms=True)
-            return _bitmap_rgba(bm)
-        finally:
-            pdf.close()
+    return _apart("app.review.pdfread:underlay", full, page, side)
 
 
 def pixels(full: str, page: int = 1, side: int = PLOT_SIDE) -> np.ndarray:

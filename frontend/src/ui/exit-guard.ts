@@ -1,14 +1,20 @@
+import { api } from '../io/api';
 import { askSaveChangesAll, confirmAction } from './dialogs';
 import { docStore } from './doc-store';
 import { t } from './i18n';
+import './recovery';
 import { voiceWaits } from './voice-guard';
+
+const DROP_LIMIT = 3000;
 
 let asking = false;
 let watching = false;
 
-async function review(): Promise<boolean> {
+/** The engine keeps a copy of every drawing still open with unsaved work when it ends, so the ones answered with "Don't Save" are closed first. */
+export async function review(): Promise<boolean> {
   if (voiceWaits() && !(await confirmAction('Voice note', t('The voice note is not pinned to a sheet yet. Closing now loses it.'), t('Close'), true, t('Cancel')))) return false;
   const dirty = docStore.docs.filter((d) => d.dirty);
+  const dropped: string[] = [];
   let all: 'save' | 'discard' | null = null;
   for (const doc of dirty) {
     let choice: 'save' | 'discard' | 'cancel';
@@ -21,7 +27,9 @@ async function review(): Promise<boolean> {
     }
     if (choice === 'cancel') return false;
     if (choice === 'save' && !(await docStore.save(doc.id))) return false;
+    if (choice === 'discard') dropped.push(doc.id);
   }
+  await Promise.race([Promise.allSettled(dropped.map((id) => api.closeDoc(id, true))), new Promise((done) => { window.setTimeout(done, DROP_LIMIT); })]);
   return true;
 }
 

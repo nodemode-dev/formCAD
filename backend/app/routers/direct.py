@@ -9,7 +9,7 @@ from app.concept import photomatch
 from app.concept import store as CS
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
-from app.part import direct, lanes, preview, store
+from app.part import backdrop, direct, lanes, outlines, preview, store
 from app.part.registry import PartError
 from app.solid import scene, work
 from app.solid.work import SolidError
@@ -26,6 +26,14 @@ class PreviewBody(BaseModel):
     what: str
     args: dict[str, Any] = {}
     detail: float = 0.6
+
+
+class OffsetBody(BaseModel):
+    distance: float
+    body: int | None = None
+    face: int | None = None
+    sketch: str | None = None
+    at: list[float] | None = None
 
 
 class SectionBody(BaseModel):
@@ -56,6 +64,11 @@ def direct_state(doc_id: str) -> dict:
     return _run(doc_id, run)
 
 
+@router.get("/{doc_id}/direct/backdrop")
+def direct_backdrop(doc_id: str, sketch: str = "") -> dict:
+    return _run(doc_id, lambda doc: backdrop.view(doc, sketch))
+
+
 @router.get("/{doc_id}/direct/photo/{pid}")
 def direct_photo(doc_id: str, pid: str) -> FileResponse:
     def run(doc):
@@ -66,6 +79,11 @@ def direct_photo(doc_id: str, pid: str) -> FileResponse:
         return FileResponse(path, media_type=photomatch.KINDS[os.path.splitext(path)[1].lower()])
 
     return _run(doc_id, run)
+
+
+@router.post("/{doc_id}/direct/offset")
+def direct_offset(doc_id: str, body: OffsetBody) -> dict:
+    return _run(doc_id, lambda doc: outlines.preview(doc, body.distance, body=body.body, face=body.face, sketch=body.sketch, at=body.at))
 
 
 @router.post("/{doc_id}/direct/edges")

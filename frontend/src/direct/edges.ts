@@ -4,7 +4,8 @@ import { edgeInfo, type Area, type Args, type Drawing, type EdgeInfo } from './a
 import { Trial, type DirectTools, type Tool } from './manager';
 import { unitName } from './push';
 import { cornerOf, RoundStrip, type Corner } from './shapes';
-import { fmt, niceStep, parse } from './vec';
+import { length as parse } from './units';
+import { fmt, niceStep } from './vec';
 
 interface Picked { body: number; edges: number[] }
 

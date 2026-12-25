@@ -93,7 +93,9 @@ fc_lock_notes() {
   local names name
   names="$(python -I "$(fc_native_path "$FORMCAD_ROOT/setup/locked_packages.py")" "$1")" || fc_die "the packages of $1 could not be listed"
   FC_NOTES=()
-  while IFS= read -r name; do FC_NOTES+=(--copy-metadata "${name%$'\r'}"); done <<< "$names"
+  # Whatever Windows puts between the lines becomes a space, so no line ending can stay on a name.
+  for name in ${names//[!A-Za-z0-9._-]/ }; do FC_NOTES+=(--copy-metadata "$name"); done
+  [ "${#FC_NOTES[@]}" -gt 0 ] || fc_die "no package of $1 is installed"
 }
 fc_check_frozen() {
   python -I "$(fc_native_path "$FORMCAD_ROOT/setup/check_frozen.py")" "$@" || fc_die "the freeze stopped at its licence check"

@@ -8,6 +8,7 @@ import { addSet } from './review-file';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
 import { bim, type Json } from './store';
+import { topts } from './takeoff-draw';
 
 export const SETS: FileKind[] = [{ name: 'Drawing set', extensions: ['pdf', 'dxf', 'dwg'] }];
 const enc = encodeURIComponent;
@@ -129,6 +130,8 @@ export function findsPart(name: () => string): Part {
     const keep = f.list.filter((x) => x.keep);
     if (!keep.length) { rep.set([t('No find is kept.')], true); return; }
     const r = await bim.reviewCall<Json>('POST', 'takeoff/count', { set: f.set, page: f.page, box: f.box, name: name(), any_rotation: f.any, scales: f.scales, finds: keep.map((x) => ({ page: x.page, at: x.at })), unit_cost: ropts.unit_cost || undefined, labour: ropts.labour || undefined, waste: ropts.waste || undefined, assembly: ropts.assembly });
+    const more = Object.fromEntries(Object.entries({ trade: topts.trade.trim(), storey: topts.storey.trim(), zone: topts.zone.trim(), colour: topts.colour, times: topts.times === 1 ? '' : topts.times }).filter(([, v]) => v !== ''));
+    if (r && Object.keys(more).length) await bim.reviewCall('PATCH', 'takeoff/items', { ids: (r.result as Json).items, values: more });
     if (r) { rep.set([`${(r.result as Json).count} ${t('counted as')} ${name()}`]); bim.rfinds = null; bim.emit(); }
   };
   ropts.found = () => { at = -1; };

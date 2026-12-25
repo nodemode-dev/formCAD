@@ -83,6 +83,20 @@ def _lift(e: dict) -> float:
     return e["thickness"] / math.cos(math.radians(max(s or [0.0])))
 
 
+def roof_stretch(e: dict) -> tuple:
+    """The surface of a roof along its slopes over its plan area, and how thick it stands upright."""
+    if e["roof"] == "flat" or e.get("slope", 0) <= 0:
+        return 1.0, float(e["thickness"])
+    fs = faces(e) if e["roof"] in ("hip", "gable") else None
+    if fs is None:
+        c = math.cos(math.radians(e["slope"]))
+        return 1.0 / c, e["thickness"] / c
+    sl = slopes(e)
+    plan = [(abs(M.area([list(p) for p in f])), sl[i] or 0.0) for i, f in fs if f is not None]
+    whole = sum(a for a, _s in plan)
+    return (sum(a / math.cos(math.radians(s)) for a, s in plan) / whole if whole else 1.0), _lift(e)
+
+
 def roof_shell(e: dict, z: float):
     ring = _ccw(e["outline"])
     t = e["thickness"]

@@ -38,7 +38,7 @@ const OTHER_EXT = OTHER_PROGRAMS.flatMap((k) => k.extensions);
 
 export const MESH_KINDS: FileKind[] = [{ name: 'Mesh and model files', extensions: ['3dm', 'stl', 'obj', 'ply', '3mf'] }, DM3, STL, OBJ, PLY, MF3];
 const IFC: FileKind = { name: 'IFC model (opens a BIM project)', extensions: ['ifc', 'ifczip', 'ifcxml'] };
-export const OPEN_KINDS: FileKind[] = [{ name: 'All drawings', extensions: ['fcad', 'dxf', 'dwg', 'dwt', 'svg', 'svgz', '3dm', 'stl', 'obj', 'step', 'stp', 'iges', 'igs', '3mf', 'glb', 'gltf', 'ply', 'ifc', 'ifczip', 'ifcxml', ...OTHER_EXT] }, FCAD, DXF, DWG, DWT, SVG, DM3, STL, OBJ, STEP, IGES, MF3, GLTF, PLY, IFC, ...OTHER_PROGRAMS];
+export const OPEN_KINDS: FileKind[] = [{ name: 'All drawings', extensions: ['fcad', 'dxf', 'dwg', 'dwt', 'pdf', 'svg', 'svgz', '3dm', 'stl', 'obj', 'step', 'stp', 'iges', 'igs', '3mf', 'glb', 'gltf', 'ply', 'ifc', 'ifczip', 'ifcxml', ...OTHER_EXT] }, FCAD, DXF, DWG, DWT, PDF, SVG, DM3, STL, OBJ, STEP, IGES, MF3, GLTF, PLY, IFC, ...OTHER_PROGRAMS];
 export const SAVE_KINDS: FileKind[] = [FCAD, DXF, DWG, DWT, DM3];
 export const EXPORT_KINDS: FileKind[] = [DXF, DWG, DWT, SVG, PNG, PDF, DM3, STL, OBJ, STEP, IGES, XT, MF3, GLTF, PLY];
 export const IMPORT_KINDS: FileKind[] = [{ name: 'All importable files', extensions: ['dxf', 'dwg', 'svg', 'svgz', '3dm', 'stl', 'obj', 'step', 'stp', 'iges', 'igs', '3mf', 'glb', 'gltf', 'ply', ...OTHER_EXT] }, DXF, DWG, SVG, DM3, STL, OBJ, STEP, IGES, MF3, GLTF, PLY, ...OTHER_PROGRAMS];

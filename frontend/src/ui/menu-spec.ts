@@ -105,7 +105,7 @@ const draw = (): MenuItem[] => section('Draw', () => [
     E('Start, End, Angle', 'arc.sea'), E('Start, End, Direction', 'arc.sed'), E('Start, End, Radius', 'arc.ser'), E('Center, Start, End', 'arc.cse'),
     E('Center, Start, Angle', 'arc.csa'), E('Center, Start, Length', 'arc.csl'), E('Continue', 'arc.continue')),
   S('Ellipse', E('Center', 'ellipse'), E('Axis, End', 'ellipse.axis'), E('Arc', 'ellipse.arc')),
-  E('Rectangle', 'rectang'), E('Polygon', 'polygon'), E('Donut', 'donut'),
+  E('Rectangle', 'rectang'), E('Rectangle by 3 Points', 'rectang.3p'), E('Slot', 'slot'), E('Polygon', 'polygon'), E('Donut', 'donut'),
   S('Spline', E('Fit Points', 'spline'), E('Control Vertices', 'spline.cv')), E('Helix', 'helix'),
   S('Revision Cloud', E('Rectangular', 'revcloud'), E('Polygonal', 'revcloud.polygonal'), E('Freehand', 'revcloud.freehand')),
   S('Point', E('Single Point', 'point'), E('Multiple Point', 'point.multiple'), E('Divide', 'divide'), E('Measure', 'measure')),
@@ -153,7 +153,7 @@ const parametric = (): MenuItem[] => section('Parametric', () => [
   S('Geometric Constraints', E('Coincident', 'gccoincident'), E('Collinear', 'gccollinear'), E('Concentric', 'gcconcentric'), E('Fix', 'gcfix'),
     E('Parallel', 'gcparallel'), E('Perpendicular', 'gcperpendicular'), E('Horizontal', 'gchorizontal'), E('Vertical', 'gcvertical'),
     E('Tangent', 'gctangent'), E('Smooth', 'gcsmooth'), E('Symmetric', 'gcsymmetric'), E('Equal', 'gcequal'), E('Midpoint', 'gcmidpoint'), E('Block', 'gcblock')),
-  S('Dimensional Constraints', E('Linear', 'dclinear'), E('Aligned', 'dcaligned'), E('Horizontal', 'dchorizontal'), E('Vertical', 'dcvertical'),
+  S('Dimensional Constraints', E('Sketch Dimension', 'sketchdim'), E('Linear', 'dclinear'), E('Aligned', 'dcaligned'), E('Horizontal', 'dchorizontal'), E('Vertical', 'dcvertical'),
     E('Angular', 'dcangular'), E('Radius', 'dcradius'), E('Diameter', 'dcdiameter')),
   S('Constraint Bars', E('Select Objects', 'constraintbar'), E('Show All', 'constraintbar', 'show'), E('Hide All', 'constraintbar', 'hide')),
   S('Dynamic Dimensions', E('Select Objects', 'dcdisplay'), E('Show All', 'dcdisplay', 'show'), E('Hide All', 'dcdisplay', 'hide')),
@@ -163,13 +163,13 @@ const parametric = (): MenuItem[] => section('Parametric', () => [
 
 const sketch = (): MenuItem[] => section('Sketch', () => [
   E('Start Sketch', 'sketch'), E('Sketch on Plane', 'sketchplane'), E('Finish Sketch', 'sketchfinish'), SEP,
-  E('Project Geometry', 'sketchproject'), E('Intersection Curve', 'sketchintersect'), E('Construction Geometry', 'sketchconstruction'), SEP,
+  E('Convert Edges', 'sketchconvert'), E('Project Geometry', 'sketchproject'), E('Intersection Curve', 'sketchintersect'), E('Construction Geometry', 'sketchconstruction'), SEP,
   E('Fillet', 'fillet'), E('Chamfer', 'chamfer'), E('Trim', 'trim'), E('Offset', 'offset'), SEP,
-  E('Sketch Constraints', 'autoconstrain', 'sketch'), E('Dimension', 'dim'), E('Sketch Status', 'sketchstatus'),
+  E('Sketch Constraints', 'autoconstrain', 'sketch'), E('Sketch Relations', 'sketchrelations'), E('Sketch Dimension', 'sketchdim'), E('Sketch Status', 'sketchstatus'),
 ]);
 
 const partMenu = (): MenuItem[] => section('Part', () => [
-  'pt-sketch', 'pt-finish-sketch', 'pt-edit-sketch', SEP,
+  'pt-sketch', 'pt-finish-sketch', 'pt-edit-sketch', 'pt-plane', SEP,
   'pt-extrude', 'pt-extrude-cut', 'pt-revolve', 'pt-revolve-cut', 'pt-sweep', 'pt-sweep-cut', 'pt-loft', 'pt-loft-cut', 'pt-boundary', 'pt-rib', 'pt-hole', 'pt-thread', 'pt-thicken', 'pt-wrap', SEP,
   'pt-fillet', 'pt-face-fillet', 'pt-full-round', 'pt-chamfer', 'pt-shell', 'pt-draft', 'pt-pattern', 'pt-pattern-on', 'pt-mirror', 'pt-delete-face', SEP,
   S('Sheet Metal', 'sm-base', 'sm-convert', SEP, 'sm-edge', 'sm-miter', 'sm-hem', 'sm-jog', 'sm-sketched', SEP, 'sm-relief', 'sm-corner', SEP,
@@ -181,7 +181,7 @@ const partMenu = (): MenuItem[] => section('Part', () => [
 
 const directMenu = (): MenuItem[] => section('Model', () => [
   'dx-push', SEP, 'dx-line', 'dx-rect', 'dx-circle', 'dx-polygon', 'dx-arc', 'dx-freehand', SEP,
-  'dx-move', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
+  'dx-move', 'dx-rotate', 'dx-offset', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
   E('Make Component', 'component'), E('Group Bodies', 'bodygroup'), E('Edit in Place', 'compedit'), E('Close Group', 'compclose'), E('Make Unique', 'compunique'), E('Ungroup Bodies', 'compexplode'), 'dx-outliner', SEP,
   E('Make Building from Bodies', 'bbodies'), SEP,
   'dx-sectionbox', 'dx-photo', 'dx-walk',
@@ -394,7 +394,7 @@ export const TOOL_MENUS: Readonly<Record<ToolMenu, () => MenuItem[]>> = {
   render: () => under(view(), 'Render'),
   storyboard: () => ['an1-panel', 'an1-play', 'an1-close'],
   electronics,
-  bim: () => ['p16-new-project', 'p16-add-model', SEP, 'p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column', 'p16-draw-railing', 'p16-draw-space', 'p16-draw-object', 'p16-draw-tape', SEP, 'p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel', SEP, 'p16-clear-pick', 'p16-install-worker'],
+  bim: () => ['p16-new-project', 'p16-add-model', SEP, 'p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column', 'p16-draw-railing', 'p16-draw-space', 'p16-draw-object', 'p16-draw-tape', SEP, 'p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel', 'p16-coord-panel', SEP, 'p16-clear-pick', 'p16-install-worker'],
 };
 
 export function registerEngineCatalogue(): void {

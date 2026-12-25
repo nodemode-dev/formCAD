@@ -184,6 +184,16 @@ NATIVE_FIELDS = {
     "spline": ("degree", "knots", "control_points", "weights", "fit_points", "closed", "start_tangent", "end_tangent", "fit_tolerance"),
     "mtext": ("position", "height", "width", "attachment", "rotation", "style", "contents", "line_spacing", "line_spacing_style"),
 }
+# What FormCAD has no field for travels with the object and is written again.
+KEEP = "dxfkeep"
+KEPT_ATTRS = {
+    "MTEXT": ("bg_fill", "bg_fill_color", "bg_fill_true_color", "bg_fill_color_name", "bg_fill_transparency", "box_fill_scale", "flow_direction", "defined_height"),
+    "DIMENSION": ("attachment_point", "line_spacing_style", "line_spacing_factor", "text_rotation", "oblique_angle", "flip_arrow_1", "flip_arrow_2", "leader_length"),
+    "LEADER": ("text_height", "text_width", "has_hookline", "hookline_direction", "horizontal_direction", "leader_offset_block_ref", "leader_offset_annotation_placement"),
+    "IMAGE": ("brightness", "contrast"),
+}
+KEPT_ATTRS["ARC_DIMENSION"] = tuple(k for k in KEPT_ATTRS["DIMENSION"] if k not in ("oblique_angle", "leader_length"))
+OWN_XDATA = {"DIMENSION", "ARC_DIMENSION", "MTEXT", "HATCH", "VIEWPORT", "MULTILEADER", "ACAD_TABLE"}
 SIG_KEYS = {
     "assoc_array": ("base",), "table": ("position",), "mleader": ("content_pos",), "dimension": ("def_point",),
     "helix": ("center",), "mline": ("scale",), "region": (),

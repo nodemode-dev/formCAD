@@ -823,6 +823,8 @@ def _text(o, r, hs):
     va = 0 if f & 0x80 else r.bs()
     o.fields.update(insert=(ins[0], ins[1], elev), align=(al[0], al[1], elev), extrusion=ext, oblique=math.degrees(obl), rotation=math.degrees(rot), height=hgt,
                     width=wid, text=txt, gen=gen, halign=ha, valign=va)
+    if f & 2 and (ha or va):
+        o.fields["unaligned"] = True
     _style_ref(o, hs)
 
 
@@ -1436,11 +1438,11 @@ def _layer(o, r, hs):
     o.fields["name"] = r.tv()
     _table_flags(r)
     if r.ver < 2000:
-        fr, off, _nv, lk = r.b(), r.b(), r.b(), r.b()
-        v = fr | (2 if off else 0) | (8 if lk else 0)
+        fr, off, nv, lk = r.b(), r.b(), r.b(), r.b()
+        v = fr | (2 if off else 0) | (4 if nv else 0) | (8 if lk else 0) | 16 | 31 << 5
     else:
         v = r.bs()
-    o.fields.update(frozen=bool(v & 1), off=bool(v & 2), locked=bool(v & 8), plot=bool(v & 16), color=r.cmc())
+    o.fields.update(frozen=bool(v & 1), off=bool(v & 2), new_frozen=bool(v & 4), locked=bool(v & 8), plot=bool(v & 16), lineweight=v >> 5 & 31, color=r.cmc())
     _layer_ltype(o, hs)
 
 

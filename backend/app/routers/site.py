@@ -86,12 +86,12 @@ def summary_of(St: dict) -> dict:
 
     pts = list((St.get("points") or {}).values())
     water = St.get("water") or {}
-    return {"schema": St["schema"], "clouds": list(St["clouds"].values()), "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden"), "live": bool(s.get("live"))} for s in St["surfaces"].values()],
+    return {"schema": St["schema"], "clouds": [{**c, "missing": not S.cloud_stem(c)} for c in St["clouds"].values()], "surfaces": [{**S.summary_surface(s), "visible": not s.get("hidden"), "live": bool(s.get("live"))} for s in St["surfaces"].values()],
             "alignments": [{"id": k, "name": a["name"], "stations": A.stations(a), "elements": a["elements"], "profile": a["profile"], "start": a["start"], "bearing": a["bearing"]} for k, a in St["alignments"].items()],
             "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": pack.count(c["mesh_t"]), "volumes": c.get("volumes"), "misses": c.get("misses", 0), "junction": bool(c.get("junction")), "regions": c.get("regions"), "targets": c.get("targets")} for c in St["corridors"].values()],
             "junctions": [{k: j[k] for k in ("id", "name", "main", "side", "radius", "blend", "steepest_percent", "misses")} for j in (St.get("junctions") or {}).values()],
             "offsets": [{k: o[k] for k in ("id", "alignment", "offset", "widen")} for o in (St.get("offsets") or {}).values()],
-            "parcels": [{"id": p["id"], "name": p["name"], "number": p["number"], "kind": p.get("kind", "lot"), "front": bool(p.get("front")), "area_m2": round(abs(civil.L.area(p["ring"])) / 1e6, 2)} for p in (St.get("parcels") or {}).values()],
+            "parcels": [{"id": p["id"], "name": p["name"], "number": p["number"], "kind": p.get("kind", "lot"), "front": bool(p.get("front")), "area_m2": round(civil.L.true_area(p), 2)} for p in (St.get("parcels") or {}).values()],
             "parking": [K.summary(p) for p in (St.get("parking") or {}).values()], "maps": [{k: m[k] for k in ("id", "name", "count")} for m in (St.get("maps") or {}).values()],
             "water": {"nodes": list((water.get("nodes") or {}).values()), "links": list((water.get("links") or {}).values()), "formula": water.get("formula", "hw"), "pattern": water.get("pattern") or []},
             "geo": Z.describe(St), "idf": St.get("idf"), "point_count": len(pts),
@@ -168,9 +168,7 @@ def add_cloud(doc_id: str, body: PathBody) -> dict:
 @router.get("/docs/{doc_id}/site/clouds/{cid}/points")
 def cloud_points(doc_id: str, cid: str) -> Response:
     def run(St, doc, h):
-        if cid not in St["clouds"]:
-            raise KeyError("No point cloud %s." % cid)
-        p = S.cloud_points(doc.id, cid)
+        p = S.cloud_points(St, cid)
         o = np.asarray(h["origin"] or p.min(axis=0), float)
         z = p[:, 2]
         t = np.clip((z - z.min()) / max(float(z.max() - z.min()), 1e-9), 0.0, 1.0)
@@ -210,11 +208,6 @@ def remove(doc_id: str, kind: str, oid: str) -> dict:
         if kind == "structures":
             for pid in [p for p, v in St["pipes"].items() if oid in (v["from"], v["to"])]:
                 del St["pipes"][pid]
-        if kind == "clouds":
-            for suffix in (".npy", "-ground.npy", ".lod", ".lod.json"):
-                path = os.path.join(S.cloud_dir(d.id), oid + suffix)
-                if os.path.isfile(path):
-                    os.remove(path)
         return {"removed": oid}
 
     return _change(doc_id, "SITEDEL", run)
@@ -383,7 +376,8 @@ def network_design(doc_id: str, body: RoadBody) -> dict:
     v = body.model_extra or {}
     return _change(doc_id, "SITENET", lambda St, d, h: R.design_network(St, float(v.get("intensity") or 50.0),float(v.get("n", 0.013)), float(v.get("min_cover", 900.0)),
                                                                           float(v.get("min_slope", 0.5)), float(v.get("vmin", 0.6)), float(v.get("vmax", 3.0)), str(v.get("network") or ""),
-                                                                          civil.Dr.curve(St, v["years"], bool(v.get("fitted"))) if v.get("years") else None, float(v.get("inlet_min") or 10.0)))
+                                                                          civil.Dr.curve(St, v["years"], bool(v.get("fitted"))) if v.get("years") else None, float(v.get("inlet_min") or 10.0),
+                                                                          tail=float(v["tail_m"]) * 1000.0 if v.get("tail_m") not in (None, "") else None))
 
 
 @router.post("/docs/{doc_id}/site/pads")
@@ -529,8 +523,10 @@ def landxml_import(doc_id: str, body: PathBody) -> dict:
 def ifc_export(doc_id: str, body: IfcBody) -> dict:
     _guard(body.path)
 
+    from app.building import identity
+
     def payload(St, d, h):
-        return {"out": body.path, "key": d.id, "name": d.name if hasattr(d, "name") else "FormCAD site", **exchange.ifc(St)}
+        return {"out": body.path, "key": identity.lasting(d),"name": d.name if hasattr(d, "name") else "FormCAD site", **exchange.ifc(St)}
 
     params = _get(doc_id, payload)
     if not params["surfaces"] and not params["alignments"]:

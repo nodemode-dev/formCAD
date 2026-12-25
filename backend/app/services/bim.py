@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from app.core import config
+from app.core import busy, config
 from app.routers.events import hub
 from app.services import fetch, kernel
 
@@ -18,6 +18,8 @@ RECORD = Path(__file__).resolve().parents[1] / "data" / "bim-licence.json"
 RETRY_AFTER = 30.0
 HELLO_TIMEOUT = 90.0
 MAX_DOWNLOAD = 700 << 20
+HELD = ("model", "models", "old", "new")
+RESTARTED = "The BIM worker had to start again in the middle of this. Nothing was changed; try the step once more."
 
 
 class BimError(RuntimeError):
@@ -68,7 +70,9 @@ def resolve() -> tuple[list[str], str, str] | None:
 
 
 _lock = threading.RLock()
+_starting = threading.RLock()
 _call_lock = threading.Lock()
+_serving = None
 _worker = None
 _info: dict | None = None
 _found = None
@@ -87,12 +91,16 @@ def _drop() -> None:
 
 
 def generation() -> int:
-    return _generation
+    worker = _worker
+    return _generation + (1 if worker is not None and not worker.alive() else 0)
 
 
 def probe(force: bool = False):
     global _worker, _info, _found, _message, _failed_at
-    with _lock:
+    worker, info = _worker, _info
+    if worker is not None and info is not None and worker.alive() and not force:
+        return info
+    with _starting:
         if _worker is not None and _info is not None and _worker.alive() and not force:
             return _info
         _drop()
@@ -103,10 +111,10 @@ def probe(force: bool = False):
             _message = config.DESKTOP_ONLY.format(name="The BIM worker") if config.is_android() else "No BIM worker is installed."
             _failed_at = time.monotonic()
             return None
+        _message = "The BIM worker is starting."
         worker = None
         try:
-            worker = kernel.Worker(_found[0])
-            info = worker.call("hello", timeout=HELLO_TIMEOUT)
+            worker, info = kernel.started(_found[0], "The BIM worker", HELLO_TIMEOUT)
         except (OSError, kernel.KernelError) as err:
             if worker is not None:
                 worker.stop()
@@ -124,20 +132,78 @@ def probe(force: bool = False):
         return _info
 
 
+_edits: dict = {}
+READS = ("props", "tree", "summary", "geometry", "georef_read", "checks", "native", "placement", "moved", "save", "ids_check")
+OLD_NATIVE = "This BIM worker cannot make an IFC2X3 model editable. Download the newer BIM worker in the BIM models panel."
+
+
+def edits(handle: str) -> int:
+    return _edits.get(handle, 0)
+
+
 def call(method: str, params: dict | None = None, timeout: float = 300.0):
-    if not _call_lock.acquire(timeout=timeout):
-        raise BimError("The BIM worker is busy with another model.")
-    try:
-        with _lock:
-            if probe() is None or _worker is None:
-                raise BimError(_message)
-            worker = _worker
+    """One request to the BIM worker. Clash checks and compared versions are worked out in the engine from what the worker reads."""
+    params = params or {}
+    if method in ("clash", "diff"):
+        from app.bim import clash, versions
+
+        if probe() is None:
+            raise BimError(_message)
         try:
-            return worker.call(method, params or {}, timeout)
-        except kernel.KernelError as err:
-            raise BimError(str(err))
-    finally:
-        _call_lock.release()
+            if method == "diff":
+                return versions.run(_ask, scratch(), str(params.get("old") or ""), str(params.get("new") or ""))
+            return clash.run(_ask, lambda h: (_generation, edits(h)), scratch(), params)
+        except (ValueError, OSError, MemoryError) as err:
+            raise BimError(str(err) or "There is not enough memory for this check.")
+    ident = str(params.get("model") or "")
+    if method == "close" and "app.bim.clash" in sys.modules:
+        sys.modules["app.bim.clash"].forget(ident)
+    if ident and method not in READS:
+        _edits[ident] = _edits.get(ident, 0) + 1
+    try:
+        return _ask(method, params, timeout)
+    except BimError as err:
+        if method == "native" and "not found in schema" in str(err):
+            raise BimError(OLD_NATIVE)
+        raise
+
+
+def _ask(method: str, params: dict | None = None, timeout: float = 300.0):
+    global _serving
+    ticket = object()
+    with busy.lent(lambda: abort(ticket)):
+        if not busy.in_turn(_call_lock, timeout, BimError):
+            raise BimError("The BIM worker is busy with another model.")
+        try:
+            # A call that names no model of the dead worker can be asked again.
+            free = not any(name in (params or {}) for name in HELD)
+            for again in (free, False):
+                if probe() is None or _worker is None:
+                    raise BimError(_message)
+                with _lock:
+                    worker = _worker
+                    _serving = ticket
+                busy.check(BimError)
+                if not free:
+                    busy.intact("bim", _generation, RESTARTED, BimError)
+                try:
+                    return worker.call(method, params or {}, timeout)
+                except kernel.KernelError as err:
+                    busy.check(BimError)
+                    if not isinstance(err, kernel.WorkerGone):
+                        raise BimError(str(err))
+                    if not again:
+                        busy.lost(str(err))
+                        raise BimError(str(err))
+        finally:
+            _serving = None
+            _call_lock.release()
+
+
+def abort(ticket) -> None:
+    with _lock:
+        if _serving is ticket and _worker is not None:
+            _worker.process.kill()
 
 
 def status() -> dict:
@@ -172,8 +238,7 @@ def refresh() -> dict:
 
 
 def stop() -> None:
-    with _lock:
-        _drop()
+    kernel.stop_worker("The BIM worker",_starting, _call_lock, _drop)
 
 
 def _set(message: str, progress: float | None = None, installing: bool | None = None) -> None:

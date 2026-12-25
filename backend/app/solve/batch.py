@@ -50,8 +50,16 @@ def _line4(ent):
     return [o, o + 1, o + 2, o + 3]
 
 
-def template(split, kind, refs, value, ctx):
+def template(split, kind, refs, value, ctx, met=None):
     ents = [split(r) for r in refs]
+    if kind == "regular":
+        off = [e.off for e, _p in ents]
+        cos, sin = math.cos(math.tau / len(off)), math.sin(math.tau / len(off)) * ctx["turn"]
+        forms = []
+        for a, b, c in zip(off, off[1:], off[2:]):
+            forms.append([(c, 1.0), (b, -1.0 - cos), (a, cos), (b + 1, sin), (a + 1, -sin)])
+            forms.append([(c + 1, 1.0), (b + 1, -1.0 - cos), (a + 1, cos), (b, -sin), (a, sin)])
+        return Tpl("linear", forms, (0.0,) * len(forms))
     if kind == "distance" and len(ents) == 1 and ents[0][0].kind == "line" and ents[0][1] == "whole":
         ents = [(ents[0][0], "start"), (ents[0][0], "end")]
     pts = [_point(e, p) if e.kind == "point" or p != "whole" else None for e, p in ents]
@@ -136,6 +144,10 @@ def template(split, kind, refs, value, ctx):
         a, b = ents[0][0], ents[1][0]
         if b.kind == "line" and a.kind != "line":
             a, b = b, a
+        if met is not None:
+            if a.kind == "line" and met[0] in ("start", "end"):
+                return Tpl(("tj",), _line4(a) + [b.off, b.off + 1], (0.0 if met[0] == "start" else 1.0,))
+            return None
         if a.kind == "line" and b.kind in ("circle", "arc"):
             return Tpl(("tl",), _line4(a) + [b.off, b.off + 1, b.off + 2], (ctx["s"],))
         if a.kind in ("circle", "arc") and b.kind in ("circle", "arc"):
@@ -198,6 +210,9 @@ def _eval(key, v, c):
         return [_len(px - v[n], py - v[n + 1]) - v[n + 2]]
     if k == "tl":
         return [_off(v[:4], v[4], v[5]) - c[0] * v[6]]
+    if k == "tj":
+        dx, dy, L = _dir(v)
+        return [(dx * (v[0] + c[0] * dx - v[4]) + dy * (v[1] + c[0] * dy - v[5])) / L]
     if k == "tc":
         return [_len(v[3] - v[0], v[4] - v[1]) - (c[0] * v[2] + c[1] * v[5])]
     ax, ay, la = _dir(v[:4])

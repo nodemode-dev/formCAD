@@ -6,7 +6,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from app.core import window_key
+from app.core import busy, window_key
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 HEADER = "x-formcad-token"
@@ -128,7 +128,7 @@ def is_run_token(given: str | None) -> bool:
 
 class Guard:
     def __init__(self, app, origins: list[str]) -> None:
-        self.app = app
+        self.app = busy.SecondTry(app)
         self.allowed = {key for key in (_origin_key(o) for o in origins) if key is not None}
 
     def origin_ok(self, headers: dict[str, str]) -> bool:
@@ -187,6 +187,8 @@ class Guard:
             return
         mark = CALLER.set(scope.get("formcad_caller", ""))
         held = FILES.set(scope.get("formcad_files", ()))
+        busy.ROUTE.set(scope.get("path", ""))
+        busy.RETURNS.set("x-formcad-comes-back" in headers)
         try:
             await self.app(scope, receive, send)
         finally:

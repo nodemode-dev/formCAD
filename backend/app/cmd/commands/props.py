@@ -24,7 +24,7 @@ def _fail(err):
     raise CommandError(str(err))
 
 
-@command("properties", aliases=("pr", "props", "ch"), group="modify", label="Properties", description="Report the properties of the selection.", menu="Modify > Properties", undoable=False, repeatable=False)
+@command("properties", aliases=("pr", "props", "ch", "mo"), group="modify", label="Properties", description="Report the properties of the selection.", menu="Modify > Properties", undoable=False, repeatable=False)
 def properties(ctx):
     s = yield ctx.select("Select objects")
     if s.kind != "selection" or not s.value:
@@ -445,7 +445,7 @@ def matchprop(ctx):
     if src is None:
         return
     while True:
-        p = ctx.select("Select destination object(s) or [Settings]")
+        p = ctx.select("Select destination object(s) or [Settings]", pick_one=True)
         p.options = ["Settings"]
         r = yield p
         if r.kind == "keyword":

@@ -503,6 +503,22 @@ def section_view(St: dict, v: dict) -> list:
     return out
 
 
+def _on_grid(St: dict) -> tuple:
+    """Sheets and tables give a place in the numbers of the survey, not from the project's own zero."""
+    g = St.get("geo")
+    if not g:
+        return "m", lambda x, y, z=0.0: (x / 1000.0, y / 1000.0, z / 1000.0)
+    from app.site import geodesy as Z
+
+    w = g["crs"].get("unit") or 1.0
+
+    def on(x, y, z=0.0):
+        p = Z.to_map(g, [[x, y, z]])[0]
+        return float(p[0]), float(p[1]), float(p[2]) / w
+
+    return "ft" if abs(w - 0.3048) < 1e-5 else "m", on
+
+
 def table(St: dict, v: dict) -> dict:
     k = v["table"]
     if k == "parcels":
@@ -523,10 +539,12 @@ def table(St: dict, v: dict) -> dict:
             g = {x["from"]: x["grade_percent"] for x in A.grades(al)}
             return {"columns": ["Station", "Level m", "Grade out %", "Curve m", "K"], "widths": [28, 24, 26, 22, 18], "rows": [[station_text(al, p[0]), "%.3f" % (p[1] / 1000.0), "%+.3f" % g[p[0]] if p[0] in g else "", "%.1f" % (cv[p[0]]["length"] / 1000.0) if p[0] in cv else "", "%.1f" % cv[p[0]]["k_m"] if p[0] in cv else ""] for p in sorted(al["profile"])]}
         rows = []
+        u, on = _on_grid(St)
+        turn = math.radians((St.get("geo") or {}).get("rotation") or 0.0)
         q = P.poses(al)
         for e, (s, x, y, th, *_r) in zip(al["elements"], q):
-            rows.append([e["type"].capitalize(), station_text(al, s), "%.3f" % (e["length"] / 1000.0), "%.2f" % (e["radius"] / 1000.0) if e["type"] == "arc" else "", P.bearing_text(math.cos(th), math.sin(th)), "%.3f" % (x / 1000.0), "%.3f" % (y / 1000.0)])
-        return {"columns": ["Element", "Station", "Length m", "Radius m", "Bearing", "x m", "y m"], "widths": [20, 26, 24, 22, 34, 26, 26], "rows": rows}
+            rows.append([e["type"].capitalize(), station_text(al, s), "%.3f" % (e["length"] / 1000.0), "%.2f" % (e["radius"] / 1000.0) if e["type"] == "arc" else "", P.bearing_text(math.cos(th + turn), math.sin(th + turn)), *("%.3f" % c for c in on(x, y)[:2])])
+        return {"columns": ["Element", "Station", "Length m", "Radius m", "Bearing", *(["East " + u, "North " + u] if St.get("geo") else ["x m", "y m"])], "widths": [20, 26, 24, 22, 34, 26, 26], "rows": rows}
     if k == "parking":
         return {"columns": ["Area", "Stalls", "Accessible", "Total", "m² per stall"], "widths": [44, 20, 24, 18, 26], "rows": [[p["name"], p["standard"], p["accessible_count"], p["count"], "%.1f" % p["m2_per_stall"]] for p in (St.get("parking") or {}).values()]}
     if k == "drainage":
@@ -537,7 +555,8 @@ def table(St: dict, v: dict) -> dict:
             rows.append([p["id"], a["name"], b["name"], "%.2f" % (L / 1000.0), "%d" % p["diameter"], "%.2f" % ((p["invert_out"] - p["invert_in"]) / max(L, 1.0) * 100.0), "%.3f" % (p["invert_out"] / 1000.0), "%.3f" % (p["invert_in"] / 1000.0)])
         return {"columns": ["Pipe", "From", "To", "Length m", "Size mm", "Slope %", "Invert out", "Invert in"], "widths": [18, 24, 24, 22, 20, 20, 24, 24], "rows": rows}
     if k == "points":
-        return {"columns": ["Point", "East m", "North m", "Level m", "Code"], "widths": [20, 30, 30, 24, 40], "rows": [[p["name"], "%.3f" % (p["x"] / 1000.0), "%.3f" % (p["y"] / 1000.0), "%.3f" % (p["z"] / 1000.0), p["code"]] for p in (St.get("points") or {}).values()]}
+        u, on = _on_grid(St)
+        return {"columns": ["Point", "East " + u, "North " + u, "Level " + u, "Code"], "widths": [20, 30, 30, 24, 40], "rows": [[p["name"], *("%.3f" % c for c in on(p["x"], p["y"], p["z"])), p["code"]] for p in (St.get("points") or {}).values()]}
     from app.site.corridor import sections_of
 
     cid = v["of"] or next(iter(St["corridors"]), "")

@@ -53,7 +53,7 @@ NAME = re.compile(r"^[^\x00-\x1f\x7f/\\<>:\"|?*]{1,80}$")
 USER = re.compile(r"^[^\W_][\w .'-]{0,59}$")
 CID = re.compile(r"^[0-9a-f]{16,40}\Z")
 DOC_ID = re.compile(r"^[0-9a-f]{12}$")
-BLOB = re.compile(r"^(?:parts/([0-9a-f]{24})\.brep|meshes/([0-9a-f]{24})\.fmesh|sim/([0-9a-f]{24})\.npz|pictures/([0-9a-f]{24})\.(?:png|jpg|webp|uv)|files/([0-9a-f]{64})\.bin)\Z")
+BLOB = re.compile(r"^(?:parts/([0-9a-f]{24})\.brep|meshes/([0-9a-f]{24})\.fmesh|sim/([0-9a-f]{24})\.npz|pictures/([0-9a-f]{24})\.(?:png|jpg|webp|uv)|review/([0-9a-f]{24})\.[a-z0-9]{1,8}|files/([0-9a-f]{64})\.bin)\Z")
 HOLD = re.compile(r"^[eth]/[^\x00-\x1f]{1,250}$")
 
 

@@ -115,6 +115,42 @@ def _alive(pid: int) -> bool:
         return True
 
 
+def born(pid: int) -> str:
+    """When that process began, as the system writes it down; a later process with the same number has another. Empty where the system does not say."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            kernel = ctypes.windll.kernel32
+            kernel.OpenProcess.restype = ctypes.c_void_p
+            handle = kernel.OpenProcess(0x1000, False, pid)
+            if not handle:
+                return ""
+            times = [ctypes.c_ulonglong(0) for _ in range(4)]
+            try:
+                known = kernel.GetProcessTimes(ctypes.c_void_p(handle), *[ctypes.byref(t) for t in times])
+            finally:
+                kernel.CloseHandle(ctypes.c_void_p(handle))
+            return str(times[0].value) if known else ""
+        if sys.platform == "darwin":
+            import subprocess
+
+            told = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True, text=True, timeout=5, env={"LC_ALL": "C", "TZ": "UTC"})
+            return told.stdout.strip()
+        with open(f"/proc/{int(pid)}/stat") as handle:
+            return handle.read().rpartition(")")[2].split()[19]
+    except Exception:
+        return ""
+
+
+_LEAVING: list = []
+
+
+def before_leaving(fn) -> None:
+    if fn not in _LEAVING:
+        _LEAVING.append(fn)
+
+
 STARTING_GRACE = 30.0
 PORT_NAME = "engine.port"
 
@@ -167,6 +203,11 @@ def claim(data: Path) -> Path:
 
 
 def release(data: Path) -> None:
+    for fn in list(_LEAVING):
+        try:
+            fn()
+        except Exception:
+            logging.getLogger("formcad").exception("a last step before leaving failed")
     lock = data / LOCK_NAME
     try:
         if int(json.loads(lock.read_text()).get("pid", 0)) == os.getpid():

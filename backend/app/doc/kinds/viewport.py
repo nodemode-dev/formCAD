@@ -2,7 +2,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
-from app.doc import geom
+from app.doc import geom, viewlook
 from app.doc.entities import Entity, entity_kind
 
 
@@ -83,10 +83,14 @@ class Viewport(Entity):
         self.view_center = keep
 
     def to_model(self, p) -> list:
-        return [self.view_center[0] + (p[0] - self.center[0]) * self.scale, self.view_center[1] + (p[1] - self.center[1]) * self.scale, 0.0]
+        a, b, c, d = viewlook.back(self)
+        x, y = (p[0] - self.center[0]) * self.scale, (p[1] - self.center[1]) * self.scale
+        return [self.view_center[0] + a * x + c * y, self.view_center[1] + b * x + d * y, 0.0]
 
     def to_paper(self, p) -> list:
-        return [self.center[0] + (p[0] - self.view_center[0]) / self.scale, self.center[1] + (p[1] - self.view_center[1]) / self.scale, 0.0]
+        a, b, c, d = viewlook.plan(self)
+        x, y = (p[0] - self.view_center[0]) / self.scale, (p[1] - self.view_center[1]) / self.scale
+        return [self.center[0] + a * x + c * y, self.center[1] + b * x + d * y, 0.0]
 
     def contains(self, p) -> bool:
         x, y = p[0], p[1]

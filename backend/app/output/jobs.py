@@ -32,7 +32,7 @@ class Job:
         out = {"id": self.id, "doc": self.doc_id, "kind": self.kind, "state": self.state, "message": self.message, "created": self.created, "finished": self.finished}
         if self.result is not None:
             r = self.result
-            out.update({"output": r["output"], "mime": r["mime"], "size": r["size"], "pages": r["pages"], "path": r.get("path", ""), "printed": r.get("printed", "")})
+            out.update({"output": r["output"], "mime": r["mime"], "size": r["size"], "pages": r["pages"], "path": r.get("path", ""), "printed": r.get("printed", ""), "notes": r.get("notes", [])})
         return out
 
 

@@ -218,8 +218,9 @@ export function findSnaps(env: SnapEnv): SnapCandidate[] {
         const ts = tangentPoints(o.seg, base);
         ts.sort((a, b) => dist(a, cursor) - dist(b, cursor));
         if (ts[0]) add('tan', ts[0], o.item.h, dn);
+        else if (mask === OS.tan) add('tan', near1, o.item.h, dn, 1, true);
       } else add('tan', near1, o.item.h, dn, 1, true);
-    }
+    } else if (mask === OS.tan) add('tan', near1, o.item.h, dn, 1, true);
     if (mask & OS.nea) add('nea', near1, o.item.h, dn, 2);
   }
   if (mask & (OS.int | OS.app)) {

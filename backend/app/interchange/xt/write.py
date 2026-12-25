@@ -1,4 +1,4 @@
-"""Bodies as Parasolid text, schema 12006, the one the reference tells other programs to use."""
+"""Bodies as Parasolid text, schema 13006, the one whose layouts the reference lists. Programs that know only that one read them too."""
 
 import math
 
@@ -6,7 +6,7 @@ import numpy as np
 
 from app.interchange.brep import evalgeo as E
 from app.interchange.brep import model as B
-from app.interchange.xt.schema import BASE, EARLIER, fields
+from app.interchange.xt.schema import BASE, fields
 
 HEADER = """**ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz**************************
 **PARASOLID !"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~0123456789**************************
@@ -16,15 +16,15 @@ APPL=formCAD;
 FORMAT=text;
 GUISE=transmit;
 **PART2;
-SCH=SCH_1200000_12006;
+SCH=SCH_1300000_13006;
 USFLD_SIZE=0;
 **PART3;
 **END_OF_HEADER*****************************************************************
 """
-VERSION = ": TRANSMIT FILE created by modeller version 1200000"
-SCHEMA = "SCH_1200000_12006"
+VERSION = ": TRANSMIT FILE created by modeller version 1300000"
+SCHEMA = "SCH_1300000_13006"
 CODE = {name: code for code, (name, _s) in BASE.items()}
-LAYOUT = {code: fields(EARLIER.get(code, s)) for code, (_n, s) in BASE.items()}
+LAYOUT = {code: fields(s) for code, (_n, s) in BASE.items()}
 EXACT = 1e-8
 LIMIT = 500.0
 
@@ -406,7 +406,7 @@ class BodyWriter:
         if known is None:
             known = self.p.defs = {}
         if name not in known:
-            known[name] = self.p.add("ATTRIB_DEF", identifier=self.p.add("ATT_DEF_ID", string=list(name)), type_id=number, actions=[0, 0, 0, 0, 3, 5, 0, 0], legal_owners=[i in owners for i in range(13)], fields=[kind])
+            known[name] = self.p.add("ATTRIB_DEF", identifier=self.p.add("ATT_DEF_ID", string=list(name)), type_id=number, actions=[0, 0, 0, 0, 3, 5, 0, 0], legal_owners=[i in owners for i in range(14)], fields=[kind])
         return known[name]
 
 

@@ -1,7 +1,7 @@
 import copy
 import math
 
-from app.building import forms, types
+from app.building import edges, forms, identity, types
 from app.building import model as M
 from app.building.walls import nearest
 from app.doc import ids
@@ -204,13 +204,13 @@ def move_grid(h: dict, gid: str, values: dict) -> dict:
     for e in bound:
         b = e["grid"]
         if b.get("cross"):
-            e["at"] = intersect(h, b["names"][0], b["names"][1], e["at"])
+            new = {"at": intersect(h, b["names"][0], b["names"][1], e["at"])}
         elif b["names"][0] == g["name"]:
-            for k, loc in b["points"].items():
-                e[k] = [round(c, 6) for c in _world(g, tuple(loc))]
+            new = {k: [round(c, 6) for c in _world(g, tuple(loc))] for k, loc in b["points"].items()}
         else:
             continue
-        if before[e["id"]] != {k: e[k] for k in POINT_KEYS[e["kind"]]}:
+        if before[e["id"]] != {**before[e["id"]], **new}:
+            M.edit(h, e["id"], new)
             moved.append(e["id"])
     return {"grid": g, "moved": moved}
 
@@ -247,7 +247,7 @@ def _family(h: dict, ids: list) -> list:
 
 
 def _leans(e: dict) -> list:
-    return [i for i in [e.get("host"), *(e.get("members") or []), *(e.get("attach") or {}).values()] if i]
+    return [i for i in [e.get("host"), *(e.get("members") or []), *(e.get("attach") or {}).values(), *(r["w"] for r in e.get("bound") or [] if r)] if i]
 
 
 def _twin(e: dict) -> str:
@@ -275,7 +275,7 @@ def copy_to_storeys(h: dict, ids: list, targets: list, source: str = "") -> dict
         known = {_twin(e): e["id"] for e in h["elements"].values() if e["storey"] == dest}
         first = len(made)
         for e in family:
-            raw = copy.deepcopy(e)
+            raw = identity.fresh(copy.deepcopy(e))
             for k in ("id", "guid", "grid", "seq", "history", "wrapped"):
                 raw.pop(k, None)
             if raw.get("name") == "%s %s" % (e["kind"].capitalize(), e["id"]):
@@ -300,6 +300,8 @@ def copy_to_storeys(h: dict, ids: list, targets: list, source: str = "") -> dict
                 raw["members"] = [mapping.get(m, "") for m in e["members"]]
             if e.get("attach"):
                 raw["attach"] = {k: mapping[i] for k, i in e["attach"].items() if i in mapping}
+            if e.get("bound"):
+                raw["bound"] = [{**r, "w": mapping[r["w"]]} if r and r["w"] in mapping else None for r in e["bound"]]
             if e.get("bars"):
                 raw["bars"] = [[[p[0], p[1], p[2] + up] for p in b] for b in e["bars"]]
             if e.get("mesh"):
@@ -410,7 +412,8 @@ def _offset_edge(outline: list, i: int, d: float) -> list:
 
 
 def push_pull(h: dict, eid: str, face: str, distance) -> dict:
-    e = M.get(h, eid)
+    e = M.clone(M.get(h, eid))
+    was = M.clone(e)
     d = M.num(distance, "distance", -1e6, 1e6)
     k = e["kind"]
     f = str(face or "")
@@ -463,6 +466,8 @@ def push_pull(h: dict, eid: str, face: str, distance) -> dict:
             out = _offset_edge(e["outline"], i, d)
             if abs(M.area(out)) < 1.0:
                 raise M.BuildingError("The outline would vanish.")
+            if e.get("bound"):
+                e["bound"] = edges.pulled(h, e, i, out)
             e["outline"] = out
         else:
             raise M.BuildingError("Faces are top, bottom and edge0, edge1 and so on.")
@@ -482,4 +487,7 @@ def push_pull(h: dict, eid: str, face: str, distance) -> dict:
             e["start"] = [a[0] - u[0] * d, a[1] - u[1] * d]
     else:
         raise M.BuildingError("Push and pull works on walls, curtain walls, slabs, roofs, spaces, masses, columns and beams.")
-    return M.edit(h, eid, {})
+    change = {n: v for n, v in e.items() if v != was.get(n)}
+    if "outline" in change and was.get("bound"):
+        change["bound"] = e["bound"]
+    return M.edit(h, eid, change)

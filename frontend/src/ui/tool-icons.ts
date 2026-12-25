@@ -7,7 +7,7 @@ const OWN: Record<string, string> = {
   'x:export': 'exportFile', 'x:exportpdf': 'pfPlot', 'x:plot': 'print', 'x:zoom:extents': 'fitView', 'v3-toggle': 'cube', 'v3-extents': 'fitView', 'v3-home': 'home', 'v3-section': 'dwSection',
   'x:gcfix': 'lock', 'x:gccoincident': 'point', 'x:gchorizontal': 'minus', 'x:gcvertical': 'pfCursor', 'x:gcparallel': 'mline', 'x:gcperpendicular': 'ortho', 'x:gcequal': 'gcMaths', 'x:gctangent': 'arc', 'x:autoconstrain': 'pfGuides',
   'x:dclinear': 'dimLinear', 'x:dcaligned': 'dimAligned', 'x:dcradius': 'dimRadius', 'x:dcdiameter': 'dimDiameter', 'x:dcangular': 'dimAngular',
-  'pt-sketch': 'sketch', 'pt-finish-sketch': 'check', 'pt-edit-sketch': 'sketch', 'pt-edit': 'sliders', 'pt-rebuild': 'refresh', 'pt-design-table': 'ftTable', 'pt-materials': 'ftMaterial', 'pt-mass': 'ftMass',
+  'pt-sketch': 'sketch', 'pt-finish-sketch': 'check', 'pt-edit-sketch': 'sketch', 'pt-plane': 'ftPlane', 'pt-edit': 'sliders', 'pt-rebuild': 'refresh', 'pt-design-table': 'ftTable', 'pt-materials': 'ftMaterial', 'pt-mass': 'ftMass',
   'x:solidunion': 'csBool', 'x:solidsubtract': 'ftExtrudeCut', 'x:solidintersect': 'csBool', 'x:sectionanalysis': 'dwSection', 'x:moveface': 'move', 'x:offsetface': 'offset',
   'sm-flat': 'smFlat', 'sm-flat-export': 'smDxf', 'sm-rule': 'smRule', 'sm-cutlist': 'smCutList', 'sm-tables': 'smTable',
   'u8-asm-insert': 'insert', 'u8-asm-panel': 'assembly', 'u8-mates-panel': 'link', 'u8-asm-solve': 'refresh', 'u8-asm-drag': 'hand', 'u8-explode-panel': 'explode', 'u8-check-panel': 'inspect', 'u8-bom-panel': 'dwBom',
@@ -25,7 +25,7 @@ const OWN: Record<string, string> = {
   'p13-study-panel': 'simulate', 'p13-mesh': 'meshTools', 'p13-solve': 'gcRun', 'p13-cancel': 'gcStop', 'p13-result-panel': 'history', 'p13-show-result': 'eye', 'p13-calc-panel': 'calculator',
   'rn-toggle': 'rnRender', 'rn-panel': 'sliders', 'rn-image': 'fileImage', 'rn-turntable': 'refresh', 'an1-panel': 'storyboard', 'an1-play': 'playTri', 'an1-close': 'close',
   'p14b-tab-sch': 'schematic', 'p14b-tab-pcb': 'pcb', 'p14b-tab-3d': 'cube', 'p14b-sch-panel': 'schematic', 'p14b-pcb-panel': 'pcb', 'p14b-out-panel': 'fab', 'p14b-drc': 'checklist', 'p14b-route': 'gcRun', 'p14b-route-cancel': 'gcStop',
-  'p16-new-project': 'newFile', 'p16-add-model': 'bim', 'p16-models-panel': 'layers', 'p16-tree-panel': 'viewList', 'p16-props-panel': 'properties', 'p16-issues-panel': 'issue', 'p16-clear-pick': 'close',
+  'p16-new-project': 'newFile', 'p16-add-model': 'bim', 'p16-models-panel': 'layers', 'p16-tree-panel': 'viewList', 'p16-props-panel': 'properties', 'p16-issues-panel': 'issue', 'p16-coord-panel': 'csBool','p16-clear-pick': 'close',
   'p16-draw-wall': 'bmWall', 'p16-draw-slab': 'bmSlab', 'p16-draw-roof': 'bmRoof', 'p16-draw-door': 'bmDoor', 'p16-draw-window': 'bmWindow', 'p16-draw-column': 'bmColumn',
 };
 

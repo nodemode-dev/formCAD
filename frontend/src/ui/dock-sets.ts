@@ -19,7 +19,7 @@ export const DOCK_SETS: Readonly<Record<string, readonly string[]>> = {
   'bim:data': ['bimdata', 'bimprops', 'bimtree'],
   'bim:review': ['bimreview', 'bimissues'],
   'bim:takeoff': ['bimtakeoff'],
-  'bim:steel': ['bimsteel', 'bimprops'],
+  'bim:steel': ['bimsteel', 'bimpick', 'bimprops'],
   'bim:site': ['bimsite'],
   'bim:concept': ['bimconcept', 'direct'],
   'bim:systems': ['bimsystems', 'bimelectrical', 'bimprops'],

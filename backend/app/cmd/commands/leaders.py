@@ -219,7 +219,7 @@ def ask_annotation(ctx):
     return ("text", lines)
 
 
-@command("leader", aliases=("lead",), group="annotation", label="Leader", description="Command-line leader with annotation text, block, copy or none.", menu="Dimension > Leader")
+@command("leader", aliases=("lead", "le", "qleader"), group="annotation", label="Leader", description="Command-line leader with annotation text, block, copy or none.", menu="Dimension > Leader")
 def leader_cmd(ctx):
     mem = ctx.mem.setdefault("leader", {"spline": False, "arrow": True})
     p0 = yield ctx.point("Specify leader start point")

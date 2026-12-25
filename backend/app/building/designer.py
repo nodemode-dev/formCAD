@@ -83,7 +83,8 @@ def _own(doc, h: dict, source: str) -> list:
             if e.get("type") in types:
                 r["type_name"] = types[e["type"]]["name"]
             for k, v in DA.measure(h, e, shapes).items():
-                r[k + ("_m" if k in ("length", "perimeter") else "_m2" if k == "area" else "_m3" if k == "volume" else "")] = round(v / (1000.0 if k in ("length", "perimeter") else 1e6 if k == "area" else 1e9 if k == "volume" else 1.0), 4)
+                unit, part = ("_m", 1e3) if k in ("length", "perimeter") else ("_m2", 1e6) if k.endswith("area") else ("_m3", 1e9) if k == "volume" else ("_kg", 1.0)
+                r[k + unit] = round(v / part, 4)
             if e.get("profile"):
                 r["profile"] = e["profile"].get("name") or e["profile"].get("kind")
             for pset, vals in (e.get("psets") or {}).items():

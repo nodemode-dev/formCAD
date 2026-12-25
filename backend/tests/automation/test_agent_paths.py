@@ -226,7 +226,7 @@ def spy(monkeypatch):
         def call(method, params=None, *rest, _plain=plain, **kw):
             text = str(params) if WATCH["on"] else ""
             for root in WATCH["roots"] if text else ():
-                if root in text:
+                if repr(root)[1:-1] in text:
                     WATCH["hits"].append(("worker", method))
             return _plain(method, params, *rest, **kw)
 

@@ -148,18 +148,52 @@ def build(St: dict, origin) -> dict:
                 path[:, 2] = (a["rim"] * (1 - t) + b["rim"] * t)[:, 0] + 90.0
             line("drain", p["id"], path)
             label("drain", [(a["at"][0] + b["at"][0]) / 2, (a["at"][1] + b["at"][1]) / 2, max(a["rim"], b["rim"])], "%s  %d mm" % (p["id"], p["diameter"]), p["id"])
+    if St["show"].get("contours", True):
+        every = float(St.get("contour") or 1000.0)
+        for s in St["surfaces"].values():
+            if not s.get("hidden"):
+                for x, y, z in contour_labels(mesh_of(s), every):
+                    label("contour", [x, y, z + 60.0], ("%.2f" % (z / 1000.0)).rstrip("0").rstrip("."), s["id"])
     return {"lines": lines, "labels": labels[:3000], "marks": marks, "handles": handles, "surface": sid}
+
+
+def _step(tin: dict, step: float) -> float:
+    while len(tin["verts"]) and float(np.ptp(tin["verts"][:, 2])) / step > 400:
+        step *= 2.0
+    return step
+
+
+def contour_labels(tin: dict, step: float) -> list:
+    """Places for the level on the heavier contours: one near the middle of each level and up to two more far from it."""
+    step = _step(tin, step) * 5.0
+    if not len(tin["tris"]) or len(tin["tris"]) > 250_000:
+        return []
+    size = float(np.ptp(tin["verts"][:, :2], axis=0).max())
+    out = []
+    for lv in T.contours(tin, step, True):
+        m = lv["segments"].mean(axis=1)[:, :2]
+        far = np.hypot(*(m - np.median(m, axis=0)).T)
+        i = int(far.argmin())
+        gap = np.hypot(*(m - m[i]).T)
+        for _ in range(3):
+            out.append((float(m[i][0]), float(m[i][1]), lv["z"]))
+            i = int(gap.argmax())
+            if gap[i] < size * 0.35:
+                break
+            gap = np.minimum(gap, np.hypot(*(m - m[i]).T))
+    return out
 
 
 def contours(St: dict, origin) -> bytes:
     if not St["show"].get("contours", True):
         return b""
     o = np.asarray(origin or [0.0, 0.0, 0.0], float)
-    step = float(St.get("contour") or 1000.0)
+    base = float(St.get("contour") or 1000.0)
     minor, major = [], []
     for s in St["surfaces"].values():
         if s.get("hidden"):
             continue
+        step = _step(mesh_of(s), base)
         for lv in T.contours(mesh_of(s), step, True):
             (major if abs(round(lv["z"] / step)) % 5 == 0 else minor).append(lv["segments"] + [0.0, 0.0, 30.0] - o)
     a = np.vstack(minor).astype("<f4") if minor else np.zeros((0, 2, 3), "<f4")

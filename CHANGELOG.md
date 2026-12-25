@@ -2,6 +2,54 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.86.0 · 2026-12-25
+
+Daily work in each trade: drafting, sketching, PDF review, takeoff, buildings, steel and civil sites. Your work also survives a crash.
+
+Added
+
+- After a crash, FormCAD shows at the next start which drawings have unsaved work and opens them again, ready to be saved to their old place. If the engine stops while the window is open, FormCAD says so and starts again with one click.
+- FormCAD asks before saving over a file that somebody else changed, moved or deleted since you opened it.
+- Review a PDF, Takeoff, Civil and Steel begin on the start page, each with its own tools and first step. PDFs can be dropped anywhere or opened with File, Open, and Recent lists files saved anywhere.
+- PDF review has its own workspace: thumbnails, bookmarks and search beside the sheet, one-key markup typed straight on the sheet, two sheets that move together, a markup list with sorting, filters, status and replies, and measuring with a live reading.
+- Markups are read from and saved into the PDF as real annotations that other programs show and edit. Pages can be combined, split, turned, reordered, flattened and printed.
+- Takeoff has walls with openings, drops, pitches, repeats, packs, feet and yards, summaries by trade, storey and zone, a comparison with the building, a workbook with live formulas and a PDF with coloured sheets.
+- The part stays visible behind an open sketch, square to the face, and its corners, edges and centres can be snapped to.
+- Sketches have a slot, a rectangle by three points, one dimension tool and edges that stay linked to the part. Sketches also stand on reference planes, made with a button.
+- New 3D tools Offset Outline and Rotate or Copy. Typed lengths take units, a double click repeats the last push, and the tape leaves guides beside an edge.
+- Walls can be split, trimmed, extended, turned and given a length. Floors, ceilings and roofs made from walls follow them, and a storey can change its height with what stands on it.
+- Stairs outside the usual limits are named, with limits for several countries.
+- Clashes keep their status, name and note between runs and after reopening. Comparing two versions of a model tells element by element what was added, moved, reshaped or given other properties.
+- Steel has UK, US and more European sections, lasting part marks with quantities, cut lists and net weights.
+- Civil sites have cut and fill between two surfaces, areas by slope and level, spot levels, contour labels, parcels from bearings and distances with a written description, sight distance on vertical curves and a check of pipes as laid.
+- A list shows what is still running, with a button to stop it. The drawing then goes back to how it was before that step.
+- Agents can edit walls, make floors from walls, arrange PDF pages, number steel and make cut lists. Answers name the unit, what failed and which names were wrong.
+
+Fixed
+
+- A slow or hanging 3D, mesh or BIM job no longer blocks saving, autosave or your other drawings. If the 3D kernel stops by itself it starts again, and most steps are repeated without you noticing.
+- Shapes drawn in a part sketch keep their relations: rectangles stay rectangular, slots and fillets stay tangent, and polygons stay regular when corners are dragged or sizes change. Rounding or trimming a corner no longer distorts the outline.
+- ZOOM and PAN work inside layout viewports and during other commands, Last picks the newest object, grips take typed values and options, TRIM and EXTEND take blocks as edges and a line drawn across the waste, and dimensions keep their size when a corner is rounded.
+- Sheets of DWG and DXF drawings from other programs open, plot and save with their own size, place, scale, windows and layer settings. Drawings with doubled layout names open with every sheet kept. Plot style tables beside a drawing are used.
+- Drawings from other programs keep more when saved: groups, reference paths, edited attributes and attributes of several lines, text masks and columns, dimension arrows, arc length dimensions, hatch links, leader links and wipeout layers. Curves of any degree open from DWG with their right shape, justified text stays in place in other programs, and 3D faces and meshes are shown and can be moved.
+- A DXF file that was cut off opens with what is whole and says that objects are missing.
+- Doors and windows stay in place when a neighbouring wall moves.
+- IFC element ids stay the same every time a project is reopened, and issues carry the same ids as the exported file.
+- Clash checks measure the exact distance between surfaces, find touching parts and count each pair once. Opening a BCF file keeps your own topics.
+- Quantities of roofs, walls, slabs and beams come from their real solids in takeoff, schedules, life cycle figures and IFC files.
+- A damaged PDF no longer blocks saving. Comparing sheets finds single digits in small text. Voice notes, pictures and attached files stay with the project.
+- NC1 files follow the DSTV standard for slots, faces, angled ends, cope radii and grout holes. Bars follow their concrete when it moves or changes, and hooked links have their bent cutting length.
+- Survey files in feet are read at their true size, point clouds are found again after closing, moving or copying a project, and LandXML keeps pipe sizes, levels, curves and hidden faces.
+- Fillets follow an edge that a later cut splits, and say when an edge stays sharp. Roughing clears every flat face and names levels it could not cut. Wall thickness is measured correctly in the molding and machining checks.
+- The command search shows the closest names first.
+
+Changed
+
+- Recovery copies are written a few seconds after your last change, and within about a minute while you keep working, instead of every 10 minutes. An interval you set yourself is kept, unless it is 10.
+- In schedule formulas, the area of a wall is now the area without its openings.
+- A numbered survey list without a title line is read as number, north, east, level, code.
+- Making IFC2X3 models editable, keeping the ids of other programs' elements in exported IFC files and naming changed materials need the next BIM worker. Everything else works with the present one.
+
 ## 0.85.3 · 2026-12-24
 
 Fixes for lost work, wrong toolpaths and drawings from other programs.

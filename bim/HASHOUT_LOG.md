@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW14 v0.86.0 needs a new release (bim_build.py, bim_native.py, bim_coord.py, bim_methods.py)
+
+The source holds four things that release 0.9.0 does not: quantities taken from the engine's solids, the GlobalIds of elements that came from another program's file, IFC2X3 models made editable, and changed materials named in a comparison. The engine says so in plain words when it meets the old worker. Clash checks and comparisons moved to the engine; the worker's own remain for older engines.
+
 ## BW13 v0.83.0 plain bodies are read without the kernel (bim_direct.py, bim_methods.py `geometry`)
 
 **Measured first.** A file of 44 MB with 251,000 triangles: opening 1 s, geometry 43 s, transfer and display under 0.5 s. The geometry time went into OpenCASCADE's mesher, which was given triangles that were triangles already.

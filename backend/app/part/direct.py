@@ -313,18 +313,25 @@ def home_matrix(doc, rec) -> np.ndarray:
 
 
 def drawings(doc) -> list:
-    out = []
+    out, seen = [], {}
+    kept = getattr(doc, "direct_drawings", None) or {}
     here = inside_of(doc)
     C = CO.header(doc.drawing)
-    now = CO.find(C, here)[0]["def"] if here else ""
+    now =CO.find(C, here)[0]["def"] if here else ""
     for rec in unused(doc.drawing):
         if (rec.get("home") or "") != now and not (rec.get("refs") or {}).get("face"):
             continue
         try:
-            fr, rows, ents = rows_of(doc, rec)
+            m = home_matrix(doc, rec)
+            key = state_of(doc, rec, m)
+            old = kept.get(rec["id"])
+            if old is not None and old[0] == key:
+                seen[rec["id"]] = old
+                out.append({**old[1], "label": rec["label"]})
+                continue
+            fr, rows, ents = rows_of(doc, rec) if key[-1] else (frame_units(doc, rec["id"]), [], {})
         except (PartError, SolidError, KeyError, ValueError):
             continue
-        m = home_matrix(doc, rec)
 
         def world(q):
             return [round(v, 6) for v in move_point(m, regions.world_of(q, fr))]
@@ -332,7 +339,16 @@ def drawings(doc) -> list:
         out.append({"id": rec["id"], "label": rec["label"], "normal": turn_vector(m, fr["normal"]), "origin": world([0, 0]), "x": turn_vector(m, fr["x"]), "face": bool((rec.get("refs") or {}).get("face")),
                     "curves": [{"handle": h, "kind": e.kind, "points": [world(p) for p in regions.polyline(e)]} for h, e in ents.items()],
                     "regions": [{"ring": [world(p) for p in r["ring"]], "holes": [[world(p) for p in h] for h in r["hole_rings"]], "area": r["area"], "at": world(r["point"]), "drawn": r["drawn"]} for r in rows if r["drawn"]]})
+        seen[rec["id"]] = (key, out[-1])
+    doc.direct_drawings = seen
     return out
+
+
+def state_of(doc, rec, m) -> tuple:
+    rebuild.ensure_built(doc)
+    e = rebuild.cache_of(doc).entries.get(rec["id"])
+    ents = [(h, repr(x.to_dict())) for h, x in sketch_entities(doc.drawing, rec).items()]
+    return (e.hash if e is not None else "", U.mm_per_unit(doc.drawing), m.tobytes(), ents)
 
 
 def target_frame(doc, target):

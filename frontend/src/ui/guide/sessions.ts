@@ -25,6 +25,7 @@ export interface GuideSession {
   end: string;
   view?: { x: number; y: number; height: number };
   vars?: Readonly<Record<string, number>>;
+  kernel?: boolean;
   steps: readonly GuideStep[];
 }
 
@@ -116,6 +117,7 @@ export const BRACKET: GuideSession = {
   icon: 'part',
   art: 'guideBracket',
   template: 'part',
+  kernel: true,
   name: 'My first bracket',
   end: 'That is a parametric part. Every feature stays in the list: double-click one at any time and the part follows.',
   steps: [

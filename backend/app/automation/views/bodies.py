@@ -1,7 +1,8 @@
 import numpy as np
 
-from app.automation import ops
+from app.automation import honest, ops
 from app.automation.ops import OpError
+from app.bodies import materials
 from app.solid import scene, work
 from app.solid.work import SolidError
 
@@ -33,7 +34,7 @@ def listing(doc, handles=None, mass: bool = False, density: float | None = None)
     if wanted is not None and len(rows) != len(wanted):
         missing = sorted(wanted - {r["handle"] for r in rows})
         raise OpError("No body has handle %s." % ", ".join(str(h) for h in missing))
-    out = {"rev": doc.rev, "mm_per_unit": unit, "count": len(rows), "bodies": rows}
+    out = {"rev": doc.rev, "units": honest.units(doc)["units"], "mm_per_unit": unit, "count": len(rows), "bodies": rows}
     notes = ops.import_notes(doc)
     if notes:
         out["import_notes"] = notes
@@ -48,8 +49,18 @@ def listing(doc, handles=None, mass: bool = False, density: float | None = None)
             except SolidError as err:
                 by[e.handle]["mass_error"] = str(err)
                 continue
-            by[e.handle]["mass"] = {k: mp.get(k) for k in ("volume", "area", "mass", "centroid", "inertia", "principal") if k in mp}
-        out["density"] = float(density) if density else 1.0
+            row = {k: mp.get(k) for k in ("volume", "area", "mass", "centroid", "inertia", "principal") if k in mp}
+            if not density:
+                own = materials.density_of(d, e)
+                if own and row.get("volume") is not None:
+                    row.update(mass=row["volume"] * unit**3 * 1e-9 * own, mass_unit="kg", density_kg_m3=own)
+                else:
+                    row.pop("mass", None)
+                    row["mass_note"] = "No mass: the body has no material. Assign one with MATERIAL or give a density."
+            by[e.handle]["mass"] = row
+        if density:
+            out["density"] = float(density)
+        out["mass_units"] = "Volume and area are in cubic and square %s. Inertia is about the centre of mass per unit density. %s" % (out["units"], "Mass is volume times the density given." if density else "Mass is in kilograms, from each body's material.")
     return out
 
 
@@ -110,7 +121,7 @@ def tools() -> list:
     bodies_desc = (
         "List the 3D bodies (solid, mesh and subdivision) as data: handle, name, layer, visible, and for solids whether the shape is "
         "valid and closed, its topology counts, bounding box in drawing units, offset, material and the operation that made it. "
-        "mass=true adds volume, area, mass, centroid and inertia per solid (needs the kernel; density defaults to 1). "
+        "mass=true adds volume, area, mass, centroid and inertia per solid (needs the kernel): the mass in kilograms from the body's material, or volume times the density you give. "
         "Use it to check an import or a modelling step. Example: {mass:true, handles:[42]}."
     )
     interf_desc = (

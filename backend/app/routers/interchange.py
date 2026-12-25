@@ -188,7 +188,8 @@ def export_file(doc_id: str, body: SaveBody) -> dict:
                 target = outputs.checked(body.path, files.MODEL_EXT + files.SOLID_EXT + files.NEW_MESH_EXT)
             except outputs.OutputRefused as err:
                 raise InterchangeError(str(err), "refused")
-        report = files.write_any(doc.drawing, target, body.version or "", body.binary, 16, body.options, doc)
+        with doc.lock:
+            report = files.write_any(doc.drawing, target, body.version or "", body.binary, 16, body.options, doc)
         remember(doc, "write", report.extra.get("pmi"))
         return {"path": target, "notes": report.to_dict()}
 

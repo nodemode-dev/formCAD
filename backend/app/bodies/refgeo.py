@@ -14,8 +14,11 @@ METHODS = {
     "point": ("coordinates", "vertex", "edge_midpoint", "edge_centre", "face_centre", "axis_plane", "centre_of_mass", "offset"),
     "cs": ("world", "three_points", "origin_directions", "plane"),
 }
+AXES = {"XY": "top", "XZ": "front", "YZ": "right"}
+WAYS = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}
 PREFIX = {"plane": "Plane", "axis": "Axis", "point": "Point", "cs": "Coordinate system"}
 NAME = re.compile(r"^[^\x00-\x1f@][^\x00-\x1f]{0,79}$")
+SLOTS = ("plane", "axis", "point", "face", "edge")
 TINY = 1e-9
 MAX_REFS = 2000
 
@@ -74,6 +77,17 @@ class Resolver:
         self.d = d
         self.s = work.mm(d)
         self.cache = {}
+
+    def amount(self, value, what):
+        """A number, or text with a unit or a parameter in it, such as 20 mm or height / 2."""
+        if not isinstance(value, str):
+            return num(value, what)
+        from app.param import expr, store
+
+        try:
+            return num(store.Scope(self.d).evaluate_text(value), what)
+        except (expr.ExprError, store.ParamError) as err:
+            raise RefError("Give %s: %s" % (what, err))
 
     def record(self, name):
         t = self.d.tables.get(TABLE)
@@ -139,6 +153,8 @@ class Resolver:
     def point(self, ref):
         if isinstance(ref, (list, tuple)):
             return v3(ref)
+        if isinstance(ref, str):
+            ref = {"ref": ref}
         if isinstance(ref, dict):
             if "ref" in ref:
                 rec = self.record(ref["ref"])
@@ -156,10 +172,13 @@ class Resolver:
 
     def plane(self, ref):
         if isinstance(ref, str):
+            t = self.d.tables.get(TABLE)
+            if t is not None and t.get(ref) is not None:
+                return self.plane({"ref": ref})
             try:
-                return P.world(ref)
-            except P.PlaneError as err:
-                raise RefError(str(err))
+                return P.world(AXES.get(ref.upper(), ref))
+            except P.PlaneError:
+                raise RefError("There is no plane called %s. Use XY, XZ, YZ, top, bottom, front, back, left, right or the name of a reference plane." % ref)
         if isinstance(ref, dict):
             if "ref" in ref:
                 rec = self.record(ref["ref"])
@@ -171,12 +190,17 @@ class Resolver:
                 g = self.kernel(ref, "face")
                 if g.get("kind") != "plane":
                     raise RefError("That face is not flat, so it does not give a plane.")
-                return frame_from_z("Face", g["origin"], g["normal"], g.get("xdir"))
+                n = unit3(g["normal"])
+                return frame_from_z("Face", scale(n, P.dot(g["origin"], n)), n, g.get("xdir"))
             if "world" in ref:
                 return P.world(ref["world"], v3(ref.get("origin", [0, 0, 0]), "origin"))
         raise RefError("A plane is a face, a named plane or a world plane.")
 
     def line(self, ref):
+        if isinstance(ref, str):
+            if ref.upper() in WAYS:
+                return (0.0, 0.0, 0.0), WAYS[ref.upper()]
+            ref = {"ref": ref}
         if isinstance(ref, dict):
             if "ref" in ref:
                 rec = self.record(ref["ref"])
@@ -228,7 +252,7 @@ def make_plane(r: Resolver, method, p):
         return r.plane(refof(p, "face"))
     if method == "offset":
         pl = r.plane(need(p, "plane"))
-        k = num(need(p, "distance"), "a distance")
+        k = r.amount(need(p, "distance"), "a distance")
         return P.make("Offset", add(pl["origin"], scale(pl["z"], k)), pl["x"], pl["y"], pl["z"])
     if method == "parallel_point":
         pl = r.plane(need(p, "plane"))
@@ -253,7 +277,7 @@ def make_plane(r: Resolver, method, p):
         o, dr = r.line(need(p, "axis"))
         if abs(P.dot(dr, pl["z"])) > 1e-6:
             raise RefError("The axis must lie in, or be parallel to, the starting plane.")
-        deg = num(need(p, "degrees"), "an angle in degrees")
+        deg = r.amount(need(p, "degrees"), "an angle in degrees")
         x, z = rotate_about(pl["x"], dr, deg), rotate_about(pl["z"], dr, deg)
         return P.make("Angle", o, unit3(x), unit3(P.cross(z, x)), unit3(z))
     if method == "midplane":
@@ -427,6 +451,8 @@ def unique_name(d, kind) -> str:
 def check_name(d, name, ignore=""):
     if not isinstance(name, str) or not NAME.match(name):
         raise RefError("A name has 1 to 80 characters and does not start with @.")
+    if name.upper() in AXES or name.upper() in WAYS or name.lower() in P.WORLD:
+        raise RefError("%s is the name of a world plane or axis; choose another." % name)
     t = d.tables[TABLE]
     if t.has(name) and name.casefold() != ignore.casefold():
         raise RefError("%s is already used." % name)
@@ -444,8 +470,51 @@ def create(d, kind, method, params, name=None) -> dict:
 
 
 def uses(rec, name) -> bool:
-    text = repr(rec.get("params"))
-    return ("'ref': %r" % name) in text
+    want = name.casefold()
+
+    def seek(value):
+        if isinstance(value, dict):
+            return any(isinstance(v, str) and (k == "ref" or k in SLOTS) and v.casefold() == want or seek(v) for k, v in value.items())
+        return isinstance(value, list) and any(isinstance(v, str) and v.casefold() == want or seek(v) for v in value)
+
+    return seek(rec.get("params"))
+
+
+def plane_refs(rec) -> list:
+    out = []
+    for ref in (rec.get("refs") or {}).values():
+        out += [r for r in (ref if isinstance(ref, list) else [ref]) if isinstance(r, dict) and r.get("kind") == "plane" and r.get("source") in (None, "refgeo")]
+    return out
+
+
+def feature_users(d) -> dict:
+    """Which features stand on which reference: name in lower case -> feature labels."""
+    from app.part import store
+
+    out: dict = {}
+    for rec in store.records(d).values():
+        names = [str(r.get("name") or r.get("ref") or "") for r in plane_refs(rec)]
+        names += [v for k, v in (rec.get("params") or {}).items() if k in ("plane", "axis") and rec["type"] in ("mirror", "pattern") and isinstance(v, str)]
+        for name in names:
+            out.setdefault(name.casefold(), []).append(rec["label"])
+    return out
+
+
+def rename_features(d, old, new) -> None:
+    from app.part import store
+
+    for rec in list(store.records(d).values()):
+        fixed = copy.deepcopy(rec)
+        for r in plane_refs(fixed):
+            if str(r.get("name") or r.get("ref") or "").casefold() == old.casefold():
+                r.pop("ref", None)
+                r["name"] = new
+        if rec["type"] in ("mirror", "pattern"):
+            for key in ("plane", "axis"):
+                if isinstance(fixed["params"].get(key), str) and fixed["params"][key].casefold() == old.casefold():
+                    fixed["params"][key] = new
+        if fixed != rec:
+            store.put(d, fixed)
 
 
 def update(d, name, params=None, new_name=None, visible=None) -> dict:
@@ -470,6 +539,7 @@ def update(d, name, params=None, new_name=None, visible=None) -> dict:
                 fixed = copy.deepcopy(other)
                 fixed["params"] = rename_in(fixed["params"], old["name"], new_name)
                 d.table_set(TABLE, fixed)
+        rename_features(d, old["name"], new_name)
     d.table_set(TABLE, rec)
     if params is not None:
         rebuild(d)
@@ -478,9 +548,9 @@ def update(d, name, params=None, new_name=None, visible=None) -> dict:
 
 def rename_in(value, old, new):
     if isinstance(value, dict):
-        return {k: (new if (k == "ref" and v == old) else rename_in(v, old, new)) for k, v in value.items()}
+        return {k: (new if (k == "ref" or k in SLOTS) and isinstance(v, str) and v.casefold() == old.casefold() else rename_in(v, old, new)) for k, v in value.items()}
     if isinstance(value, list):
-        return [rename_in(v, old, new) for v in value]
+        return [new if isinstance(v, str) and v.casefold() == old.casefold() else rename_in(v, old, new) for v in value]
     return value
 
 
@@ -489,7 +559,7 @@ def delete(d, name) -> dict:
     rec = t.get(name)
     if rec is None or rec.get("kind") not in KINDS:
         raise RefError("There is no reference geometry called %s." % name)
-    users = [r["name"] for r in records(d) if r["name"] != rec["name"] and uses(r, rec["name"])]
+    users = [r["name"] for r in records(d) if r["name"] != rec["name"] and uses(r, rec["name"])] + feature_users(d).get(rec["name"].casefold(), [])
     if users:
         raise RefError("%s is used by %s; remove those first." % (rec["name"], ", ".join(users)))
     d.table_remove(TABLE, rec["name"])

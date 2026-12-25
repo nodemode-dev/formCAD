@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 
-from app.core import config
+from app.core import busy, config
 from app.routers.events import hub
 from app.services import fetch, kernel
 
@@ -61,8 +61,10 @@ def resolve() -> tuple[list[str], str, str] | None:
 
 
 _lock = threading.RLock()
+_starting = threading.RLock()
 _call_lock = threading.Lock()
 _owner = None
+_aborted = None
 _worker = None
 _info: dict | None = None
 _found = None
@@ -80,7 +82,10 @@ def _drop() -> None:
 
 def probe(force: bool = False):
     global _worker, _info, _found, _message, _failed_at
-    with _lock:
+    worker, info = _worker, _info
+    if worker is not None and info is not None and worker.alive() and not force:
+        return info
+    with _starting:
         if _worker is not None and _info is not None and _worker.alive() and not force:
             return _info
         _drop()
@@ -91,10 +96,10 @@ def probe(force: bool = False):
             _message = config.DESKTOP_ONLY.format(name="The mesher") if config.is_android() else "No mesher is installed."
             _failed_at = time.monotonic()
             return None
+        _message = "The mesher is starting."
         worker = None
         try:
-            worker = kernel.Worker(_found[0])
-            info = worker.call("hello", timeout=HELLO_TIMEOUT)
+            worker, info = kernel.started(_found[0], "The mesher", HELLO_TIMEOUT)
         except (OSError, kernel.KernelError) as err:
             if worker is not None:
                 worker.stop()
@@ -108,26 +113,35 @@ def probe(force: bool = False):
 
 def call(method: str, params: dict | None = None, timeout: float = 120.0, owner=None):
     global _owner
-    if not _call_lock.acquire(timeout=timeout):
-        raise MesherError("The mesher is busy with another study.")
-    try:
-        with _lock:
-            if probe() is None or _worker is None:
-                raise MesherError(_message)
-            worker = _worker
-            _owner = owner
+    owner = owner if owner is not None else object()
+    with busy.lent(lambda: abort(owner)):
+        if not busy.in_turn(_call_lock, timeout, MesherError):
+            raise MesherError("The mesher is busy with another study.")
         try:
-            return worker.call(method, params, timeout)
-        except kernel.KernelError as err:
-            raise MesherError(str(err))
-    finally:
-        _owner = None
-        _call_lock.release()
+            # Every request names its files and none builds on an earlier one, so one that lost its worker can be asked again.
+            for again in (True, False):
+                if probe() is None or _worker is None:
+                    raise MesherError(_message)
+                with _lock:
+                    worker = _worker
+                    _owner = owner
+                busy.check(MesherError)
+                try:
+                    return worker.call(method, params, timeout)
+                except kernel.KernelError as err:
+                    busy.check(MesherError)
+                    if not again or _aborted is owner or not isinstance(err, kernel.WorkerGone):
+                        raise MesherError(str(err))
+        finally:
+            _owner = None
+            _call_lock.release()
 
 
 def abort(owner) -> bool:
+    global _aborted
     with _lock:
         if owner is not None and _owner is owner and _worker is not None and _worker.alive():
+            _aborted = owner
             _worker.process.kill()
             return True
     return False
@@ -156,8 +170,7 @@ def refresh() -> dict:
 
 
 def stop() -> None:
-    with _lock:
-        _drop()
+    kernel.stop_worker("The mesher",_starting, _call_lock, _drop)
 
 
 def _set(message: str, progress: float | None = None, installing: bool | None = None) -> None:

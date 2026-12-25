@@ -299,7 +299,7 @@ def year_of(version: str) -> int:
     return NATIVE_WRITE.get(str(version or "R2018").upper(), 0)
 
 
-def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = None) -> list | None:
+def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = None, report=None) -> list | None:
     ver = NATIVE_WRITE.get(str(version or "R2018").upper())
     if ver is None:
         return None
@@ -319,15 +319,17 @@ def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = No
     notes = ["Saved with the built-in DWG writer (DWG %d)." % ver]
     for kind, n in sorted((info.get("skipped") or {}).items()):
         notes.append("Built-in DWG writer: %d %s not written." % (n, kind))
+    for kind, n in (info.get("lost") or {}).items() if report is not None else ():
+        report.drop(kind, n)
     return notes
 
 
-def dxf_to_dwg(dxf_path: str, dest: str, version: str = "R2018", timeout: int = TIMEOUT, held: dict | None = None) -> list:
-    """`held` holds entities that are not in the DXF; only the built-in writer can add them."""
+def dxf_to_dwg(dxf_path: str, dest: str, version: str = "R2018", timeout: int = TIMEOUT, held: dict | None = None, report=None) -> list:
+    """`held` holds entities that are not in the DXF; only the built-in writer can add them. `report` hears of objects it leaves out."""
     _last_native_error[0] = ""
     s = load_settings()
     own = not held and s["dwgEnabled"] and (s["dwgConverter"] or find_tool(ODA_NAMES) or find_tool(LIBRE_WRITE))
-    native = None if own else _native_write(dxf_path, dest, version, held)
+    native = None if own else _native_write(dxf_path, dest, version, held, report)
     if native is not None:
         return native
     if held:

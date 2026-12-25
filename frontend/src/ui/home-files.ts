@@ -1,7 +1,8 @@
 import { api, type FileItem } from '../io/api';
 import { filterRecent, readHome, toMillis, writeHome } from './doc-store';
-import { el, patchList, q, setClass, setHidden, setText, setTitle } from './dom';
+import { el, patchList, q, setClass, setHidden, setHtml, setText, setTitle } from './dom';
 import { icon } from './icons';
+import { fileKinds } from './trade/trade-list';
 
 export interface HomeFilesDeps {
   openPath: (path: string) => void;
@@ -11,7 +12,7 @@ export type FilesTab = 'recent' | 'projects' | 'outputs';
 type Sort = 'opened' | 'name' | 'size' | 'kind';
 type View = 'grid' | 'list';
 
-interface Row { key: string; name: string; kind: string; size: number; when: number; where: string }
+interface Row { key: string; name: string; kind: string; art: string; size: number; when: number; where: string }
 
 function readPrefs(): { sort: Sort; view: View } {
   const out = { sort: 'opened' as Sort, view: 'grid' as View };
@@ -33,7 +34,10 @@ function whenText(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
-const kindOf = (item: FileItem): string => (item.kind || /\.([A-Za-z0-9]+)$/.exec(item.name)?.[1] || 'fcad').toUpperCase();
+function kindOf(item: FileItem): { kind: string; art: string } {
+  const [kind, art] = fileKinds.label(item.path) ?? [(item.kind || /\.([A-Za-z0-9]+)$/.exec(item.name)?.[1] || 'fcad').toUpperCase(), 'fileImage'];
+  return { kind, art };
+}
 
 const EMPTY: Record<FilesTab, string> = {
   recent: 'Drawings and models you open or save appear here.',
@@ -108,7 +112,7 @@ export class HomeFiles {
       list = [];
     }
     if (run !== this.run) return;
-    this.all = list.map((i) => ({ key: i.path || i.name, name: i.name, kind: kindOf(i), size: i.size, when: toMillis(i.modified), where: i.path }));
+    this.all = list.map((i) => ({ key: i.path || i.name, name: i.name, ...kindOf(i), size: i.size, when: toMillis(i.modified), where: i.path }));
     this.opts.onCount?.(this.all.length);
     this.render();
     setClass(this.root, 'is-pending', false);
@@ -128,7 +132,7 @@ export class HomeFiles {
   }
 
   private row(i: Row): HTMLElement {
-    const n = el(`<div class="cv-hf-item" role="listitem"><button class="cv-hf-open" type="button"><span class="cv-hf-thumb"><span class="cv-hf-glyph">${icon('fileImage', 22)}</span></span><span class="cv-hf-name"></span><span class="cv-hf-kind"></span><span class="cv-hf-size"></span><span class="cv-hf-when"></span></button></div>`);
+    const n = el(`<div class="cv-hf-item" role="listitem"><button class="cv-hf-open" type="button"><span class="cv-hf-thumb"><span class="cv-hf-glyph"></span></span><span class="cv-hf-name"></span><span class="cv-hf-kind"></span><span class="cv-hf-size"></span><span class="cv-hf-when"></span></button></div>`);
     this.fillRow(n, i);
     return n;
   }
@@ -136,6 +140,7 @@ export class HomeFiles {
   private fillRow(n: HTMLElement, i: Row): void {
     setText(q(n, '.cv-hf-name'), i.name);
     setText(q(n, '.cv-hf-kind'), i.kind);
+    setHtml(q(n, '.cv-hf-glyph'), icon(i.art, 22), i.art);
     setText(q(n, '.cv-hf-size'), sizeText(i.size));
     setText(q(n, '.cv-hf-when'), whenText(i.when));
     setTitle(q(n, '.cv-hf-open'), i.where);

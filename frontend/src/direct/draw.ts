@@ -4,7 +4,8 @@ import { direct, type Args, type Area, type Drawing } from './api';
 import type { Found } from './infer3d';
 import type { DirectTools, Tool } from './manager';
 import { PushTool, unitName } from './push';
-import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, parse, sub, unit, uv, type Plane } from './vec';
+import { length as parse, two as sizes } from './units';
+import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, sub, unit, uv, type Plane } from './vec';
 
 export type ShapeKind = 'line' | 'rect' | 'circle' | 'polygon' | 'arc' | 'freehand';
 
@@ -278,7 +279,7 @@ export class DrawTool implements Tool {
     const pl = this.plane, a = this.pts[this.pts.length - 1], b = this.now;
     if (!pl || !a) return;
     if (this.kind === 'rect') {
-      const two = text.trim().split(/\s*[x;*]\s*|\s+|,/i).map(Number).filter((n) => Number.isFinite(n) && n !== 0);
+      const two = sizes(text);
       const u0 = b ? Math.sign(this.spans(a, b, pl)[0]) || 1 : 1, v0 = b ? Math.sign(this.spans(a, b, pl)[1]) || 1 : 1;
       if (!two.length) return;
       void this.take(add(a, add(mul(pl.x, two[0] * u0), mul(pl.y, (two[1] ?? two[0]) * v0))));

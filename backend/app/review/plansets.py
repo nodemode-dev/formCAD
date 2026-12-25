@@ -3,13 +3,20 @@ import math
 import operator
 import os
 
+from app.core import pdfwork, reach
+from app.review import marks as M
 from app.review import pages as P
 from app.review import sheettext as T
 from app.review import store as S
 
 
-def _pdf(path: str):
-    return P._pdfium().PdfDocument(path)
+INDEXED = ("number", "label", "title", "text", "scale_hint", "scale", "calibrated")
+
+
+def take_index(R: dict, sid: str, sheets: dict) -> None:
+    """Puts what index_set found, worked out outside the drawing's lock, on the sheets of the project."""
+    for pg in S.get_set(R, sid)["pages"]:
+        pg.update({k: v for k, v in sheets.get(pg["n"], {}).items() if k not in ("scale", "calibrated") or not pg.get("scale")})
 
 
 def index_set(R: dict, sid: str) -> dict:
@@ -17,25 +24,8 @@ def index_set(R: dict, sid: str) -> dict:
     path = S.file_of(R, sid)
     labels, toc = {}, {}
     if P.kind_of(path) == "pdf":
-        pdf = _pdf(path)
-        try:
-            for i in range(len(pdf)):
-                try:
-                    lab = pdf.get_page_label(i)
-                except Exception:
-                    lab = ""
-                if lab:
-                    labels[i + 1] = str(lab)
-            try:
-                for item in pdf.get_toc():
-                    dest = item.get_dest()
-                    idx = dest.get_index() if dest is not None else None
-                    if idx is not None:
-                        toc.setdefault(int(idx) + 1, item.get_title())
-            except Exception:
-                pass
-        finally:
-            pdf.close()
+        labels, toc, _tree = P.apart("app.review.pdfread:names", path)
+        T.read_ahead(path, [pg["n"] for pg in st["pages"]])
     out = []
     for pg in st["pages"]:
         n = pg["n"]
@@ -61,6 +51,13 @@ def index_set(R: dict, sid: str) -> dict:
     return {"set": sid, "sheets": out, "scans": sum(1 for p in out if p["text"] == "scan"), "unread": sum(1 for p in out if p["text"] == "lines")}
 
 
+SLOW_PAGES = 12
+
+
+def partly(R: dict, sets: list | None = None) -> int:
+    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if T.partly(st["path"], pg["n"]))
+
+
 def search(R: dict, query: str, sets: list | None = None) -> list:
     q = (query or "").strip().lower()
     if len(q) < 2:
@@ -69,16 +66,18 @@ def search(R: dict, query: str, sets: list | None = None) -> list:
     for st in R["sets"].values():
         if sets and st["id"] not in sets or not S.here(st):
             continue
+        T.read_ahead(st["path"], [pg["n"] for pg in st["pages"]])
+        quick = sum(1 for pg in st["pages"] if T.partly(st["path"], pg["n"])) > SLOW_PAGES
         for pg in st["pages"]:
             if len(hits) >= 500:
                 return hits
-            for f in T.find(st["path"], pg["n"], q, 500 - len(hits)):
+            for f in T.find(st["path"], pg["n"], q, 500 - len(hits), quick):
                 hits.append({"set": st["id"], "page": pg["n"], "sheet": pg.get("number") or pg.get("label") or str(pg["n"]), **f})
     return hits
 
 
 def unread(R: dict, sets: list | None = None) -> int:
-    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if T.unread(st["path"], pg["n"]))
+    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if not T.partly(st["path"], pg["n"]) and T.unread(st["path"], pg["n"]))
 
 
 def add_binder(R: dict, name: str, sets: list) -> dict:
@@ -113,12 +112,16 @@ def calibrate_region(R: dict, sid: str, n: int, box: list, raw: dict) -> dict:
 
 
 def verify_scale(R: dict, sid: str, n: int, points: list, distance: float) -> dict:
+    from app.review import takeoff
+
     pg = S.page_of(R, sid, n)
     a, b = S._pts(points, 2)[:2]
-    k = scale_at(pg, [a, b])
-    if not k:
+    x, y, odd = takeoff.scales(pg, [a, b])
+    if not x:
         raise S.ReviewError("Calibrate the sheet first.")
-    measured = math.dist(a, b) * k
+    if odd:
+        raise S.ReviewError(M.CROSSES)
+    measured = M.length([a, b], x, y)
     err = (measured - float(distance)) / max(float(distance), 1e-9) * 100.0
     return {"measured_mm": round(measured, 1), "expected_mm": float(distance), "error_percent": round(err, 2), "ok": abs(err) <= 1.0}
 
@@ -181,82 +184,66 @@ def formula(expr: str, names: dict) -> float:
 
 
 def annotate_pdf(R: dict, sid: str, target: str) -> dict:
-    from pypdf import PdfReader, PdfWriter
-    from pypdf.annotations import Ellipse, FreeText, Line, Link, Polygon, PolyLine, Rectangle
-    from pypdf.generic import ArrayObject, BooleanObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
-
-    from app.review import appearance
-
+    """Writes the markups of a set into its PDF, outside the drawing's lock. The target may be the set's own file."""
     st = S.get_set(R, sid)
     if st["kind"] != "pdf":
         raise S.ReviewError("Only a PDF set can take its markups back as PDF annotations.")
-    reader = PdfReader(S.file_of(R, sid))
-    writer = PdfWriter()
-    writer.append(reader)
-    colours = {"red": (1, 0, 0), "blue": (0, 0, 1), "green": (0, 0.6, 0), "orange": (1, 0.5, 0), "amber": (1, 0.6, 0), "black": (0, 0, 0), "yellow": (1, 0.9, 0)}
-    k = 72.0 / 25.4
-    n = 0
+    path = S.file_of(R, sid)
+    marks = to_write(R, sid)
+    done = P.apart("app.review.notes:write", path, target, marks, st.get("gone") or {}, st.get("uid") or "", limit=pdfwork.LONG, doing="Writing the markups", heavy=True)
+    return {"path": target, "annotations": len(marks), **{k: done[k] for k in ("added", "changed", "removed", "kept", "repaired")}}
+
+
+REPORT_PICTURES = 200
+
+
+def marks_report(R: dict, items: list, target: str, title: str, filt: dict) -> dict:
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="formcad-markups-") as tmp:
+        drawn, left = {}, [REPORT_PICTURES]
+
+        def picture(m: dict) -> str:
+            sid = m["set"]
+            if left[0] <= 0 or sid not in R["sets"]:
+                return ""
+            try:
+                if sid not in drawn:
+                    drawn[sid] = S.file_of(R, sid)
+                    if R["sets"][sid]["kind"] == "pdf":
+                        drawn[sid] = os.path.join(tmp, sid + ".pdf")
+                        pdfwork.unlock(drawn[sid], pdfwork.source(S.file_of(R, sid))[1])
+                        annotate_pdf(R, sid, drawn[sid])
+                if not drawn[sid]:
+                    return ""
+                xs, ys = [p[0] for p in m["pts"]], [p[1] for p in m["pts"]]
+                w, h = max(max(xs) - min(xs) + 40.0, 100.0), max(max(ys) - min(ys) + 30.0, 40.0)
+                w, h = max(w, h * 2.0), max(h, w / 4.0)
+                cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+                px = P.region(drawn[sid], m["page"], [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], min(200.0, 25.4 * 1200.0 / w), True)
+            except (P.PageError, S.ReviewError, OSError):
+                drawn.setdefault(sid, "")
+                return ""
+            left[0] -= 1
+            path = os.path.join(tmp, m["id"] + ".png")
+            with open(path, "wb") as fh:
+                fh.write(P.png(px))
+            return path
+
+        return M.report_pdf(R, items, target, title, filt, picture)
+
+
+def to_write(R: dict, sid: str) -> list:
+    out = []
     for m in R["marks"]:
         if m["set"] != sid:
             continue
-        page = writer.pages[m["page"] - 1]
-        put, turn = appearance.placer(page)
-        pts = [put(p) for p in m["pts"]]
-        col = colours.get(m.get("colour", "red"), (1, 0, 0))
-        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        rect = (min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + 2)
-        text = m.get("text") or ""
-        kind = m["kind"]
-        look, room = None, rect
-        if kind != "link" or m.get("url"):
-            look, room = appearance.build(writer, m, pts, col, turn, text or ("Image: %s" % os.path.basename(m.get("image") or "") if kind == "image" else ""))
-        if kind == "image" and len(pts) >= 2:
-            a = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Stamp"), NameObject("/Rect"): ArrayObject([FloatObject(v) for v in room])})
-            text = text or "Image: %s" % os.path.basename(m.get("image") or "")
-        elif kind in ("rect", "cloud", "highlight") and len(pts) >= 2:
-            a = Rectangle(rect=rect)
-            if kind == "cloud":
-                a[NameObject("/BE")] = DictionaryObject({NameObject("/S"): NameObject("/C"), NameObject("/I"): FloatObject(1)})
-        elif kind == "ellipse" and len(pts) >= 2:
-            a = Ellipse(rect=rect)
-        elif kind in ("polygon", "area") and len(pts) >= 3:
-            a = Polygon(vertices=pts)
-        elif kind in ("line", "arrow", "dimension") and len(pts) >= 2:
-            a = Line(p1=pts[0], p2=pts[-1], rect=rect)
-            if kind in ("arrow", "dimension"):
-                a[NameObject("/LE")] = ArrayObject([NameObject("/OpenArrow" if kind == "dimension" else "/None"), NameObject("/OpenArrow")])
-        elif kind == "ink" and len(pts) >= 2:
-            a = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Ink"), NameObject("/Rect"): ArrayObject([FloatObject(v) for v in rect]),
-                                  NameObject("/InkList"): ArrayObject([ArrayObject([FloatObject(v) for p in pts for v in p])])})
-        elif kind == "link" and m.get("url"):
-            a = Link(rect=rect, url=m["url"])
-        elif kind in ("text", "stamp", "callout", "textbox"):
-            a = FreeText(text=text or kind, rect=room, font_size="10pt", border_color="%02x%02x%02x" % tuple(int(c * 255) for c in col))
-        elif len(pts) >= 2:
-            a = PolyLine(vertices=pts)
-        else:
-            continue
-        if look is not None:
-            a[NameObject("/AP")] = look
-            a[NameObject("/Rect")] = ArrayObject([FloatObject(v) for v in room])
-            a[NameObject("/F")] = NumberObject(4)
-        a[NameObject("/C")] = ArrayObject([FloatObject(c) for c in col])
-        a[NameObject("/T")] = TextStringObject(m.get("author") or "formCAD")
-        if m.get("subject"):
-            a[NameObject("/Subj")] = TextStringObject(m["subject"])
-        if text and kind not in ("text", "stamp", "callout", "textbox"):
-            a[NameObject("/Contents")] = TextStringObject(text)
-        ref = getattr(writer.add_annotation(page_number=m["page"] - 1, annotation=a), "indirect_reference", None)
-        n += 1
-        for r in (m.get("replies") or []) if ref is not None else []:
-            x0, y0 = rect[2], rect[3]
-            rep = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Text"), NameObject("/Rect"): ArrayObject([FloatObject(v) for v in (x0, y0 - 20, x0 + 20, y0)]),
-                                    NameObject("/Contents"): TextStringObject(r["text"]), NameObject("/T"): TextStringObject(r.get("author") or "formCAD"), NameObject("/IRT"): ref,
-                                    NameObject("/RT"): NameObject("/R"), NameObject("/Open"): BooleanObject(False)})
-            if r.get("status"):
-                rep[NameObject("/State")] = TextStringObject(r["status"])
-                rep[NameObject("/StateModel")] = TextStringObject("Review")
-            writer.add_annotation(page_number=m["page"] - 1, annotation=rep)
-    with open(target, "wb") as fh:
-        writer.write(fh)
-    return {"path": target, "annotations": n}
+        m = {**m, "nm": M.name_of(m), "replies": M.answers(m)}
+        for k in ("image", "file"):
+            why = reach.linked(m.get(k) or "", reach.HOST.get()) if m.get(k) else ""
+            if why and k == "file" and not m.get("src"):
+                raise S.ReviewError(why)
+            if why:
+                m[k] = ""
+        out.append(m)
+    return out

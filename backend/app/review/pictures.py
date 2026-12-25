@@ -37,7 +37,7 @@ def _samples(packed: bytes, colours: int, bits: int, w: int, h: int) -> np.ndarr
     start = sum(len(x) for x in out)
     out.append(b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at) + b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % start)
     pdfium = P._pdfium()
-    with P._lock:
+    with U._pdfium_lock:
         pdf = pdfium.PdfDocument(b"".join(out))
         try:
             pg = pdf[0]

@@ -58,13 +58,13 @@ def place(h: dict, S: dict, ids: list | None = None, rid: str = "") -> dict:
             if host["profile"].get("t"):
                 raise RB.RebarError("Bars are not placed in hollow members.")
             if "bottom" in c:
-                made = RB.beam_cage(h, host, {**o, "bottom": c["bottom"], "top": c["top"], "bottom_d": c["bar"], "top_d": c["bar"], "layers": c["layers"], "pitch": c["pitch"]})
+                made = RB.place(h, eid, {**o, "bottom": c["bottom"], "top": c["top"], "bottom_d": c["bar"], "top_d": c["bar"], "layers": c["layers"], "pitch": c["pitch"]})
                 row = {"bottom": c["bottom"], "top": c["top"], "bottom_mm2": round(AREA(c["bar"], c["bottom"])), "top_mm2": round(AREA(c["bar"], c["top"])),
                        "links_mm2_per_m": round(AREA(c["link"], 2 * ((c["legs"] + 1) // 2)) * 1000.0 / c["spacing"])}
             else:
                 if c["legs"] > 2:
                     note.append("Only the outer link is placed; the design counts %d legs." % c["legs"])
-                made = RB.column_cage(h, host, {**o, "bar_d": c["bar"], "count": c["count"], "bars": c["count"], "starters": eid in above})
+                made = RB.place(h, eid, {**o, "bar_d": c["bar"], "count": c["count"], "bars": c["count"], "starters": eid in above})
                 row = {"bars": c["count"], "bars_mm2": round(AREA(c["bar"], c["count"]))}
         except (RB.RebarError, ValueError) as err:
             skipped.append({"member": eid, "reason": str(err)})

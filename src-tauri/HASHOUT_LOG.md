@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## An engine that dies under an open window · v0.86.0 (src/main.rs `engine_lost`, src/engine_start.rs)
+
+The shell listened to its engine only until the window was built, so a window whose engine had died stayed open and did nothing. It listens on now and offers Start again, which leads to Recover Drawings, or Quit. An engine that the app ends itself has left the `Backend` slot before, so a normal quit asks nothing. Tried on Linux: engine killed, started again, drawing offered. Not tried on macOS and Windows.
+
 ## Quit on a Mac asks like the close button · v0.84.1 (src/main.rs, ../frontend/src/ui/native-menu.ts, ../frontend/src/ui/exit-guard.ts)
 
 The exit handshake was meant for close and quit, but the system's own Quit item sends `terminate:`, which ends the app with neither a close request nor `ExitRequested`, so Cmd+Q lost an unpinned voice note and unsaved drawings without a question. The app menu has an item of its own in that place, `app-quit`, with the same words and key, as in FormMorpheus and FormCut. The shell hears it, not the page, and calls `exit(0)`, which goes through `ask_page_to_quit` as before.

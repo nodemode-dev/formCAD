@@ -131,13 +131,12 @@ def _shift(FA: np.ndarray, b: np.ndarray) -> list:
     return out
 
 
-def _points(mask: np.ndarray, dpi: float, most: int, seed: int = 7) -> np.ndarray:
+def _points(mask: np.ndarray, cell: tuple, most: int, seed: int = 7) -> np.ndarray:
     ys, xs = np.nonzero(mask)
     if len(xs) > most:
         pick = np.random.default_rng(seed).choice(len(xs), most, replace=False)
         ys, xs = ys[pick], xs[pick]
-    mm = 25.4 / dpi
-    return np.column_stack([(xs + 0.5) * mm, (ys + 0.5) * mm])
+    return np.column_stack([(xs + 0.5) * cell[0], (ys + 0.5) * cell[1]])
 
 
 def _settle(tree: cKDTree, A: np.ndarray, B: np.ndarray, m: tuple) -> tuple:
@@ -187,6 +186,36 @@ def _snap(tree: cKDTree, B: np.ndarray, m: tuple) -> tuple | None:
     return out
 
 
+def laid(b: np.ndarray, m: tuple, cell_a: tuple, cell_b: tuple, shape: tuple) -> np.ndarray:
+    """The second picture as it lies on the first, pixel middle on pixel middle."""
+    (ax, ay), (bx, by) = cell_a, cell_b
+    k = (m[0] * bx / ax, m[1] * bx / ay, m[2] * by / ax, m[3] * by / ay)
+    return _warp(b, (*k, m[4] / ax + (k[0] + k[2] - 1.0) / 2.0, m[5] / ay + (k[1] + k[3] - 1.0) / 2.0), shape)
+
+
+def _nudge(a: np.ndarray, b: np.ndarray, cell_a: tuple, cell_b: tuple, m: tuple) -> tuple:
+    """The last hundredths of a millimetre, from the grey edges of the lines: whole pixels cannot tell them."""
+    start = m
+    soft = ndimage.gaussian_filter(a, 1.0)
+    for _ in range(6):
+        on = ndimage.gaussian_filter(laid(b, m, cell_a, cell_b, a.shape), 1.0)
+        gy, gx = np.gradient(on)
+        off = np.clip(soft - on, -0.25, 0.25)
+        xx, yy, xy = float((gx * gx).sum()), float((gy * gy).sum()), float((gx * gy).sum())
+        det = xx * yy - xy * xy
+        if det < 1e-6 * max(xx * yy, 1e-9) or xx * yy == 0.0:
+            return start
+        u, v = float((gx * off).sum()), float((gy * off).sum())
+        dx, dy = -(yy * u - xy * v) / det, -(xx * v - xy * u) / det
+        m = (*m[:4], m[4] + dx * cell_a[0], m[5] + dy * cell_a[1])
+        if max(abs(dx), abs(dy)) < 0.003:
+            break
+    if max(abs(m[4] - start[4]), abs(m[5] - start[5])) > 0.5:
+        return start
+    still = max(abs(x - y) for x, y in zip(m[:4], IDENTITY)) < 1e-9 and max(abs(m[4]), abs(m[5])) < 0.03
+    return IDENTITY if still else m
+
+
 def _overlap(ta: cKDTree, A: np.ndarray, B: np.ndarray, m: tuple) -> float:
     q = apply(m, B)
     fwd = float((ta.query(q, distance_upper_bound=NEAR)[0] < NEAR).mean())
@@ -205,7 +234,13 @@ def align(path_a: str, page_a: int, path_b: str, page_b: int) -> dict:
     if fa.sum() < 60 or fb.sum() < 60:
         out = {"matrix": list(IDENTITY), "scale": 1.0, "angle": 0.0, "shift": [0.0, 0.0], "overlap": 0.0, "before": 0.0, "ok": False, "how": "as drawn"}
         return out
-    A, B = _points(_inner(fa), FINE_DPI, 22000), _points(_inner(fb), FINE_DPI, 9000)
+    same = 2.0 * float((fa & fb).sum()) / float(fa.sum() + fb.sum()) if fa.shape == fb.shape else 0.0
+    if same > 0.9:
+        out = {"matrix": list(IDENTITY), "scale": 1.0, "angle": 0.0, "shift": [0.0, 0.0], "overlap": round(same, 3), "before": round(same, 3), "ok": True, "how": "as drawn"}
+        with _lock:
+            _cache[key] = dict(out)
+        return out
+    A, B = _points(_inner(fa), P.cell(path_a, page_a, fa.shape), 22000), _points(_inner(fb), P.cell(path_b, page_b, fb.shape), 9000)
     probe = A[:9000] if len(A) <= 9000 else A[np.random.default_rng(3).choice(len(A), 9000, replace=False)]
     tree = cKDTree(A)
     before = _overlap(tree, probe, B, IDENTITY)
@@ -266,7 +301,8 @@ def align(path_a: str, page_a: int, path_b: str, page_b: int) -> dict:
         clean = _snap(tree, B, m)
         if clean is not None and _overlap(tree, probe, B, clean) >= score - 0.012:
             m = clean
-    centre = [B[:, 0].mean(), B[:, 1].mean()]
+        m = _nudge(1.0 - P.gray(P.render(path_a, page_a, FINE_DPI)), 1.0 - P.gray(P.render(path_b, page_b, FINE_DPI)), P.cell(path_a, page_a, fa.shape), P.cell(path_b, page_b, fb.shape), m)
+    centre =[B[:, 0].mean(), B[:, 1].mean()]
     moved = apply(m, [centre])[0] - centre
     out = {"matrix": [round(v, 8) for v in m], "scale": round(scale_of(m), 5), "angle": round(angle_of(m), 3), "shift": [round(float(moved[0]), 2), round(float(moved[1]), 2)],
            "overlap": round(score, 3), "before": round(before, 3), "ok": bool(score >= 0.3), "how": "lined up" if m != IDENTITY else "as drawn"}

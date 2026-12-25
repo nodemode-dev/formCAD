@@ -1,5 +1,6 @@
 import copy
 
+from app.bodies import planesource
 from app.param import sketch as K
 from app.param import store as S
 from app.param import units as U
@@ -12,6 +13,12 @@ from app.weld import features as weld_features
 
 MAX_FEATURES = 5000
 LABEL_MAX = 80
+REF_HELP = {
+    "face": "Name a face by its persistent id, as in {pid: 12}, or by its key.",
+    "edge": "Name an edge by its persistent id, as in {pid: 12}, or by its key.",
+    "vertex": "Name a corner by its position, as in {p: [0, 0, 10]}.",
+    "plane": "Name a reference plane.",
+}
 
 
 def d_of(doc):
@@ -150,27 +157,40 @@ def inverse_names(t):
     return {pid: key for key, pid in t["names"].items()}
 
 
+def named(d, ident):
+    """The id of the feature with this id or name."""
+    if not ident:
+        return None
+    if store.get(d, str(ident)) is not None:
+        return str(ident)
+    hit = [r["id"] for r in store.records(d).values() if r["label"].casefold() == str(ident).strip().casefold()]
+    return hit[0] if len(hit) == 1 else None
+
+
 def make_ref(doc, kind, raw, ctx_fid, lane=None):
     d = d_of(doc)
     t = store.tree(d)
     if isinstance(raw, str):
-        raw = {"id": raw} if kind in ("feature", "sketch", "body") else {"key": raw}
+        raw = {"id": raw} if kind in ("feature", "sketch", "body") else {"name": raw} if kind == "plane" else {"key": raw}
+    if kind in ("face", "edge") and isinstance(raw, int) and not isinstance(raw, bool):
+        raw = {"pid": raw}
     if not isinstance(raw, dict):
-        raise PartError("A reference is an object.")
+        raise PartError(REF_HELP.get(kind, "A reference is an object."))
     if kind == "body":
         key = str(raw.get("id") or "")
         if key not in context_tips(doc, ctx_fid):
             raise PartError("That body does not exist at this point in the tree.")
         return {"kind": "body", "id": key}
     if kind in ("feature", "sketch"):
-        fid = raw.get("id") or raw.get("feature")
-        if not fid or store.get(d, fid) is None:
-            raise PartError("There is no feature %s." % fid)
+        fid = named(d, raw.get("id") or raw.get("feature"))
+        if fid is None:
+            have = [r["label"] for r in store.ordered(d) if kind != "sketch" or r["type"] == "sketch"]
+            raise PartError("There is no feature %s.%s" % (raw.get("id") or raw.get("feature") or "without a name", " There are %s." % ", ".join(have[-12:]) if have else ""))
+        if kind == "sketch" and store.get(d, fid)["type"] != "sketch":
+            raise PartError("%s is not a sketch." % store.get(d, fid)["label"])
         return {"kind": "feature", "id": fid}
     if kind == "plane":
-        out = copy.deepcopy(raw)
-        out["kind"] = "plane"
-        return out
+        return planesource.reference(d, raw)
     if kind == "vertex":
         if raw.get("sig") and raw["sig"].get("p"):
             return {"kind": "vertex", "sig": raw["sig"], "ctx": ctx_fid}

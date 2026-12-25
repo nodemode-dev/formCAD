@@ -1,9 +1,12 @@
 import { el, setClass } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
 import { docUrl, req } from '../u8/net';
-import { button, buttons, note, numberCtl, readout, section, selectCtl, tip } from './kit';
+import { change, fromWalls } from './draw';
+import { button, buttons, checkCtl, note, numberCtl, readout, section, selectCtl, tip } from './kit';
 import { bim, type Json } from './store';
+import { fill } from './structure-words';
 import { tools } from './tools';
 import { fillTypes } from './types-panel';
 
@@ -27,7 +30,7 @@ export function elementPanel(): DockPanel {
       body.classList.add('bim-panel');
       const id = (): string => (bim.pick?.model === 'B' ? bim.pick.guid : '');
       const row = (): Json | undefined => ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === id());
-      const patch = (values: Json): void => { if (id()) void bim.build('PATCH', `elements/${enc(id())}`, values).then(() => bim.loadProps()); };
+      const patch = (values: Json): void => { if (id()) void change('PATCH', `elements/${enc(id())}`, values).then(() => bim.loadProps()); };
 
       const top = section('Picked element');
       const what = note(t('Pick an element of the building in the view.'));
@@ -37,9 +40,33 @@ export function elementPanel(): DockPanel {
       top.body.append(what.el, type.el, own.el, buttons(button('Use the type\'s values', () => { if (id()) void bim.build('POST', 'types/reset', { elements: [id()] }).then(() => bim.loadProps()); })), slot);
 
       const mv = section('Move and copy');
-      mv.body.append(tip(t('Then click two points in the view. Walls that meet a moved wall stay joined.')), buttons(
+      const joined = checkCtl('Keep walls joined', true, () => { tools.options.joined = joined.get(); });
+      mv.body.append(tip(t('Then click two points in the view, or type the distance and press Enter.')), joined.el, buttons(
         button('Move', () => tools.set('move'), 'primary'), button('Copy', () => tools.set('copy')),
-        button('Delete', () => { if (id()) void bim.build('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); }); }, 'danger')));
+        button('Delete', () => { if (id()) void change('POST', 'elements/delete', { ids: bim.picked() }).then((r) => { if (r) bim.setPick(null); }); }, 'danger')));
+
+      const we = section('Change the wall');
+      const long = numberCtl('Length (mm)', 0, () => { const v = long.get(); if (id() && v) void change('POST', `walls/${enc(id())}/length`, { length: v, end: grows.get() }).then(() => paint()); });
+      const grows = selectCtl('It grows at its', [['end', 'End'], ['start', 'Start']]);
+      const walls = (): string[] => bim.picked().filter((g) => ((bim.building?.elements ?? []) as Json[]).some((x) => x.id === g && (x.kind === 'wall' || x.kind === 'curtain')));
+      we.body.append(long.el, grows.el, tip(t('The wall that meets the moving end goes along.')), buttons(button('Split', () => tools.set('splitwall'), 'primary'), button('Trim to corner', () => tools.set('trimwalls')), button('Extend to wall', () => tools.set('extendwall')),
+        button('Turn sides round', () => { if (id()) void change('POST', 'walls/turn', { elements: walls() }).then(() => bim.loadProps()); })));
+
+      const fw = section('Floor, ceiling or roof from walls');
+      const what2 = selectCtl('Make', [['slab', 'Floor'], ['ceiling', 'Ceiling'], ['roof', 'Roof']], () => { side.set(what2.get() === 'ceiling' ? 'inner' : 'outer'); over.set(what2.get() === 'roof' ? 500 : 0); });
+      const SIDES: ReadonlyArray<readonly [string, string]> = [['outer', 'Outer face'], ['middle', 'Middle of the wall'], ['inner', 'Inner face']];
+      const side = selectCtl('Edge at the', SIDES, () => { tools.options.wallSide = side.get(); });
+      const over = numberCtl('Overhang (mm)', 0);
+      const make = (where: Json): void => { void fromWalls(what2.get(), tools.activeStorey(), tools.options, { side: side.get(), overhang: over.get() ?? 0, ...where }); };
+      fw.body.append(tip(t('It follows the walls when they move. Pick walls that close a ring, or use every wall of the storey.')), what2.el, side.el, over.el, buttons(button('From picked walls', () => { if (!walls().length) toast(t('Pick the walls in the view first. Shift and click picks more than one.')); else make({ walls: walls() }); }, 'primary'), button('From all walls', () => make({})),
+        button('Click in a room', () => { if (what2.get() === 'roof') toast(t('A roof is made from picked walls or from all walls.')); else tools.set(what2.get() === 'slab' ? 'wallfloor' : 'wallceiling'); })));
+
+      const ed = section('Edges and walls');
+      const tied = note('');
+      const eside = selectCtl('Edge at the', [['', 'Mixed'], ...SIDES], () => { if (id() && eside.get()) put(); });
+      const eover = numberCtl('Overhang (mm)', 0, () => put());
+      const put = (): void => { if (id()) void change('POST', 'edges', { elements: [id()], ...(eside.get() ? { side: eside.get() } : {}), overhang: eover.get() ?? 0 }); };
+      ed.body.append(tied.el, eside.el, eover.el, buttons(button('Follow the walls', () => { if (id()) void change('POST', 'edges', { elements: [id()], reach: 1000 }); }, 'primary'), button('Let go of the walls', () => { if (id()) void change('POST', 'edges', { elements: [id()], free: true }); })));
 
       const wl = section('Wall: top, base and profile');
       const end = selectCtl('Attach its', [['top', 'Top'], ['base', 'Base']]);
@@ -103,13 +130,26 @@ export function elementPanel(): DockPanel {
       const st = section('Stair');
       const sshape = selectCtl('Stair shape', [['straight', 'Straight'], ['l', 'Quarter turn'], ['u', 'Half turn'], ['winder', 'Quarter turn with winders'], ['uwinder', 'Half turn with winders'], ['spiral', 'Spiral']], () => patch({ shape: sshape.get() }));
       const head = numberCtl('Headroom (mm)', 2000);
-      st.body.append(sshape.el, head.el, buttons(button('Cut the slab above', () => { if (id()) void bim.build('POST', 'stair-opening', { stair: id(), headroom: head.get() ?? 2000 }); }, 'primary'), button('Railings on both sides', () => { if (id()) void bim.build('POST', 'elements/batch', { elements: ['left', 'right'].map((side) => ({ kind: 'railing', host: id(), side })) }); })));
+      const swarn = note('');
+      const srule = selectCtl('Check against', [['usual', 'Usual limits']], () => { void change('PATCH', 'project', { stair_rule: srule.get() }).then(() => stairs()); });
+      let ruleSig = '';
+      const stairs = async (): Promise<void> => {
+        const sid = id();
+        const v = await req<Json>('GET', docUrl(bim.docId, `building/stairs/${enc(sid)}/check`)).catch(() => null);
+        if (!v || v.id !== id()) return;
+        const rules = v.rules as string[][], sig = rules.map((x) => x[0]).join();
+        if (sig !== ruleSig) { ruleSig = sig; (srule.input as HTMLSelectElement).replaceChildren(...rules.map(([k, n]) => new Option(t(n), k))); }
+        srule.set(String(v.rule));
+        const bad = v.warnings as string[];
+        swarn.set(bad.length ? bad.map((x) => t(x)).join(' ') : fill('Riser {r} mm, going {g} mm: inside the limits.', { r: v.riser, g: v.going }), bad.length > 0);
+      };
+      st.body.append(swarn.el, srule.el, sshape.el, head.el, buttons(button('Cut the slab above', () => { if (id()) void bim.build('POST', 'stair-opening', { stair: id(), headroom: head.get() ?? 2000 }); }, 'primary'), button('Railings on both sides', () => { if (id()) void bim.build('POST', 'elements/batch', { elements: ['left', 'right'].map((side) => ({ kind: 'railing', host: id(), side })) }); })));
 
       const dr = section('Door');
       dr.body.append(buttons(button('Flip hinge side', () => patch({ swing: props('swing') === 'right' ? 'left' : 'right' })), button('Flip opening side', () => patch({ side: props('side') === 'right' ? 'left' : 'right' }))));
       const props = (k: string): unknown => ((bim.props?.psets as Json | undefined)?.FormCAD_Parameters as Json | undefined)?.[k];
 
-      body.append(top.root, mv.root, wl.root, rf.root, st.root, dr.root);
+      body.append(top.root, mv.root, we.root, ed.root, fw.root, wl.root, rf.root, st.root, dr.root);
       const ctl = new Map<string, ReturnType<typeof numberCtl>>();
       let kind = '';
       let art0 = '';
@@ -117,6 +157,7 @@ export function elementPanel(): DockPanel {
         const e = row(), key = `${bim.docId}|${id()}|${bim.sum?.rev}`;
         if (!e || key === art0) return;
         art0 = key;
+        if (e.kind === 'stair') void stairs();
         if (e.kind === 'wall') { const v = await req<Json>('GET', docUrl(bim.docId, `building/walls/${enc(id())}/profile`)).catch(() => null); if (v && v.id === id()) { view = v; ring = (v.shape as number[][]).map((p) => [...p]); drawWall(); } }
         if (e.kind === 'roof') { const v = await req<Json>('GET', docUrl(bim.docId, `building/roofs/${enc(id())}/edges`)).catch(() => null); if (v) { edges = v.edges as Json[]; edge = Math.min(edge, edges.length - 1); drawRoof(); } }
       };
@@ -136,6 +177,17 @@ export function elementPanel(): DockPanel {
         slopeNow = Number(props('slope') ?? 0);
         shape.set(String(props('roof') ?? 'hip'));
         sshape.set(String(props('shape') ?? 'straight'));
+        const straight = k === 'curtain' || (k === 'wall' && !Number(e?.bulge));
+        setClass(we.root, 'is-gone', k !== 'wall' && k !== 'curtain');
+        for (const c of [long, grows]) setClass(c.el, 'is-gone', !straight);
+        if (document.activeElement !== long.input) long.set(Math.round(Number(e?.length_m ?? 0) * 1000));
+        setClass(fw.root, 'is-gone', !!k && k !== 'wall' && k !== 'curtain');
+        setClass(ed.root, 'is-gone', !['slab', 'roof', 'ceiling'].includes(k));
+        const ties = e?.ties as Json | undefined;
+        tied.set(ties ? fill('{n} of {m} edges follow walls.', { n: ties.tied, m: ties.edges }) : t('The edges were drawn by hand and stay where they are.'));
+        eside.set(String(ties?.side ?? ''));
+        if (document.activeElement !== eover.input) eover.set(Number(ties?.overhang ?? 0));
+        for (const c of [eside, eover]) setClass(c.el, 'is-gone', !ties);
         for (const [s, on] of [[wl, 'wall'], [rf, 'roof'], [st, 'stair'], [dr, 'door']] as const) setClass(s.root, 'is-gone', k !== on);
         void load();
       };

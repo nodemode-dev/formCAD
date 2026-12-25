@@ -4,9 +4,10 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { text } from '../u8/net';
 import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
-import { choice, pick, section, type Section } from './site-forms';
+import { ask, choice, lines, pick, section, site, thingList, type Section } from './site-forms';
 import { landSections } from './site-land';
 import { mapSections, sheetSections } from './site-map';
+import { deedSection, measureSection } from './site-measure';
 import { roadSections } from './site-roads';
 import { surveySections } from './site-survey';
 import { attachSiteView, siteView } from './site-view';
@@ -21,14 +22,7 @@ const POINTS: FileKind[] = [{ name: 'Point file', extensions: ['csv', 'txt', 'xy
 const LANDXML: FileKind[] = [{ name: 'LandXML 1.2', extensions: ['xml'] }];
 const IFCX: FileKind[] = [{ name: 'IFC 4.3 site', extensions: ['ifc'] }];
 
-export function lines(label: string, value: string, rows: number): { el: HTMLElement; get(): string; set(v: string): void } {
-  const root = el(`<label class="cv-field bim-lines-field"><span></span><textarea class="cv-input bim-lines" rows="${rows}" spellcheck="false"></textarea></label>`);
-  setText(root.querySelector('span') as HTMLElement, t(label));
-  const area = root.querySelector('textarea') as HTMLTextAreaElement;
-  area.defaultValue = value;
-  area.addEventListener('keydown', (e) => e.stopPropagation());
-  return { el: root, get: () => area.value, set: (v) => { if (area.value !== v) area.value = v; } };
-}
+export { lines };
 
 function pairs(s: string): number[][] {
   return s.split(/[\n;]/).map((r) => r.split(',').map((x) => Number(x.trim()))).filter((p) => p.length >= 2 && p.every((n) => Number.isFinite(n)));
@@ -76,6 +70,19 @@ export function sitePanel(): DockPanel {
         const r = await bim.siteCall<Json>('POST', 'clouds',{ path: p, name: cloudName.get() });
         if (r) { const c = r.result as Json; srep.set([`${c.id} · ${Number(c.count).toLocaleString()} ${t('points')} (${Number(c.shown).toLocaleString()} ${t('shown')})`]); }
       });
+      const clouds = (): Json[] => (bim.site?.clouds ?? []) as Json[];
+      const cloudList = thingList('No point clouds yet.', (c) => String(c.name), (c) => (c.missing ? t('points not on this computer') : `${Number(c.count).toLocaleString()} ${t('points')}`), (c) => void bim.siteCall('DELETE', `clouds/${encodeURIComponent(String(c.id))}`));
+      const findCloud = async (c: Json | undefined): Promise<void> => {
+        if (!c) return;
+        const known = await ask('cloud_look', { id: c.id });
+        const path = String(known?.path ?? '') || await pickPath('open', 'Find the Points of the Cloud', '', POINTS, 'Use');
+        if (!path) return;
+        const v = siteView();
+        if (v) v.clouds.fitNext = true;
+        const r = await site('cloud_find', { id: c.id, path });
+        if (r) srep.set([`${r.name}: ${Number(r.count).toLocaleString()} ${t('points')}`]);
+      };
+      const lost = note(''), lostActs = buttons(button('Find the points...', () => void findCloud(clouds().find((c) => c.missing))));
       const makeSurface = (): void => {
         const groups = brk.get().split(/\n\s*\n/).map((g) => g.split('\n').map((r) => r.split(',').map((x) => Number(x.trim()))).filter((p) => p.length >= 3 && p.every((n) => Number.isFinite(n)))).filter((g) => g.length >= 2);
         const v = siteView();
@@ -89,7 +96,7 @@ export function sitePanel(): DockPanel {
       const bands = checkCtl('Elevation bands', true, () => void bim.siteCall('POST', 'show', { bands: bands.get() }));
       const arrows = checkCtl('Slope arrows', false, () => void bim.siteCall('POST', 'show', { slopes: arrows.get() }));
       const interval = numberCtl('Contour interval (mm)', 1000, () => void bim.siteCall('POST', 'show', { contour: interval.get() ?? 1000 }));
-      sb.body.append(cloudName.el, buttons(button('Add point cloud...', addCloud)), cloudSel.el, brk.el, maxEdge.el, buttons(button('Make surface', makeSurface, 'primary')), contours.el, bands.el, arrows.el, interval.el, srep.el);
+      sb.body.append(cloudName.el, buttons(button('Add point cloud...', addCloud)), cloudList.el, cloudSel.el, brk.el, maxEdge.el, buttons(button('Make surface', makeSurface, 'primary')), contours.el, bands.el, arrows.el, interval.el, srep.el);
 
       const ab = section('Alignments');
       const aSel = selectCtl('Alignment', [['', 'New alignment']]);
@@ -284,16 +291,16 @@ export function sitePanel(): DockPanel {
       });
       tg.body.append(tgSurf.el, tgOp.el, tgPts.el, tgBy.el, buttons(button('Draw in the view', drawEdit), button('Edit surface', editSurface)), tgFeat.el, tgClosed.el, tgLevel.el, buttons(button('Draw the feature line', drawFeature)), tgCut.el, tgFill.el,
         buttons(button('Grade to daylight', grade, 'primary')), tgId.el, buttons(button('Balance cut and fill', balance), button('Make finished ground', paste), button('Mass haul', haul)), tgRep.el);
-      const survey = surveySections(), roads = roadSections(), land = landSections(), water = waterSections(), maps = mapSections(), sheets = sheetSections();
+      const survey = surveySections(), roads = roadSections(), land = landSections(), water = waterSections(), maps = mapSections(), sheets = sheetSections(), measure = measureSection(), deed = deedSection();
       const sets: Record<string, HTMLElement[]> = {
-        ground: [survey[0].root, sb.root, survey[1].root, survey[2].root, tg.root, gb.root, survey[3].root],
+        ground: [survey[0].root, sb.root, survey[1].root, measure.root, survey[2].root, tg.root, gb.root, survey[3].root],
         roads: [...roads.slice(0, 5).map((x) => x.root), ab.root, roads[5].root],
-        land: land.map((x) => x.root),
+        land: [land[0].root, deed.root, ...land.slice(1).map((x) => x.root)],
         water: [water[0].root, water[1].root, nb.root, ...water.slice(2).map((x) => x.root), rb.root],
         map: [...maps.map((x) => x.root), xb.root],
         sheets: sheets.map((x) => x.root),
       };
-      const all: Section[] = [...survey, ...roads, ...land, ...water, ...maps, ...sheets];
+      const all: Section[] = [...survey, measure, deed, ...roads, ...land, ...water, ...maps, ...sheets];
       const nav = el('<div class="bim-tabs site-tabs" role="tablist"></div>');
       const tabs = new Map<string, HTMLElement>();
       let tab = stored(TAB_KEY) ?? 'ground';
@@ -313,7 +320,7 @@ export function sitePanel(): DockPanel {
         tabs.set(id, b);
         nav.append(b);
       }
-      body.append(nav, help.el, ...Object.values(sets).flat());
+      body.append(nav, help.el, lost.el, lostActs,...Object.values(sets).flat());
       show(tab);
 
       let sig = '';
@@ -326,14 +333,18 @@ export function sitePanel(): DockPanel {
         for (const x of all) x.paint?.();
         tgSurf.paint();
         tgId.paint();
-        const clouds = (s.clouds ?? []) as Json[], als = (s.alignments ?? []) as Json[];
-        const next = JSON.stringify([clouds.map((c) => [c.id, c.name]), als.map((a) => [a.id, a.name]), s.show, s.contour]);
+        cloudList.paint(clouds());
+        const gone = clouds().filter((c) => c.missing);
+        lost.set(gone.length ? `${t('The points of this cloud are not on this computer')}: ${gone.map((c) => c.name).join(', ')}. ${t('Pick the file they came from.')}` : '', true);
+        setClass(lostActs, 'is-gone', !gone.length);
+        const als = (s.alignments ?? []) as Json[];
+        const next = JSON.stringify([clouds().map((c) => [c.id, c.name]), als.map((a) => [a.id, a.name]), s.show, s.contour]);
         if (next === sig) return;
         sig = next;
         const csel = cloudSel.input as HTMLSelectElement;
         const keepC = csel.value;
-        csel.replaceChildren(new Option(t('A point file'), ''), ...clouds.map((c) => new Option(`${c.id} ${c.name}`, String(c.id))));
-        csel.value = clouds.some((c) => c.id === keepC) ? keepC : String(clouds[clouds.length - 1]?.id ?? '');
+        csel.replaceChildren(new Option(t('A point file'), ''), ...clouds().map((c) => new Option(`${c.id} ${c.name}`, String(c.id))));
+        csel.value = clouds().some((c) => c.id === keepC) ? keepC : String(clouds().at(-1)?.id ?? '');
         const asel = aSel.input as HTMLSelectElement;
         const keepA = pending || asel.value;
         pending = '';

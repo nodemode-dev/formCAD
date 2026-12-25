@@ -34,6 +34,7 @@ def _moved(St: dict, f) -> dict:
         s0 = al["station"]
         a["station"] = s0 * f["kz"]
         a["profile"] = [[s0 * f["kz"] + (p[0] - s0) * k, z(p[1])] + [q * k for q in p[2:]] for p in al.get("profile") or []]
+        a["equations"] = [{"back": s0 * f["kz"] + (e["back"] - s0) * k, "ahead": e["ahead"] * f["kz"]} for e in al.get("equations") or []]
         for e in a["elements"]:
             for n in ("length", "radius", "r_start", "r_end"):
                 if e.get(n):
@@ -66,7 +67,11 @@ def landxml(St: dict) -> str:
     text = TR.extend_landxml(text, M)
     root = ET.fromstring(text.split("\n", 1)[1])
     q = lambda t: "{%s}%s" % (NS, t)
-    if unit != 1.0:
+    metric = next((n for n, k in METRES.items() if abs(k - unit) < 1e-12), "")
+    if metric:
+        root.find(q("Units"))[0].set("linearUnit", metric)
+        root.find(q("Units"))[0].set("diameterUnit", metric)
+    else:
         u = root.find(q("Units"))
         u.clear()
         ET.SubElement(u, q("Imperial"), {"linearUnit": "USSurveyFoot" if abs(unit - Z.FT_US) < 1e-9 else "foot", "areaUnit": "squareFoot", "volumeUnit": "cubicYard", "temperatureUnit": "fahrenheit", "pressureUnit": "inchHG", "diameterUnit": "foot", "angularUnit": "decimal degrees", "directionUnit": "decimal degrees"})
@@ -85,14 +90,12 @@ def landxml(St: dict) -> str:
     app = ET.Element(q("Application"), {"name": "FormCAD", "manufacturer": "NodeMode"})
     root.insert(at, app)
     if M["parcels"]:
-        from app.site.parcels import courses
+        from app.site.parcels import courses, true_area
 
         ps = ET.SubElement(root, q("Parcels"))
         ne = lambda p: "%.6f %.6f" % (p[1] / 1000.0, p[0] / 1000.0)
         for p in M["parcels"].values():
-            ring = p["ring"]
-            ar = abs(0.5 * sum((ring[i][0] - ring[0][0]) * (ring[(i + 1) % len(ring)][1] - ring[0][1]) - (ring[(i + 1) % len(ring)][0] - ring[0][0]) * (ring[i][1] - ring[0][1]) for i in range(len(ring)))) / 1e6
-            el = ET.SubElement(ps, q("Parcel"), {"name": p["name"], "area": "%.4f" % ar, "parcelType": "Road" if p.get("kind") == "road" else "Single"})
+            el = ET.SubElement(ps, q("Parcel"), {"name": p["name"], "area": "%.4f" % true_area(p), "parcelType": "Road" if p.get("kind") == "road" else "Single"})
             cg = ET.SubElement(el, q("CoordGeom"))
             for c in courses(p):
                 if c["type"] == "curve":
@@ -183,14 +186,19 @@ def read_landxml(St: dict, text: str, source: str) -> dict:
     g = St.get("geo")
     if mids:
         mid = np.median(np.asarray(mids, float), axis=0) / 1000.0
-        if g is None and (crs is not None or float(np.abs(mid).max()) > 1e4):
+        far = float(np.abs(mid).max()) * unit > 1e4
+        if g is None and crs is None and not far and unit != 1.0:
+            St["geo"] = {"crs": {"code": "", "name": "Grid of the file", "method": "local", "datum": "", "unit": unit}, "origin": [0.0, 0.0, 0.0], "rotation": 0.0, "scale": 1.0}
+        elif g is None and (crs is not None or far):
             c = crs if crs is not None and crs["method"] != "geographic" else {"code": "", "name": (cs.get("name") or cs.get("desc") or "Grid of the file")[:80] if cs is not None else "Grid of the file", "method": "local", "datum": "", "unit": unit}
             St["geo"] = g = {"crs": c, "origin": [round(float(mid[0]), -1), round(float(mid[1]), -1), 0.0], "rotation": 0.0, "scale": 1.0}
-        if g and float(np.hypot(*(mid - g["origin"][:2]))) >= float(np.hypot(*mid)):
-            g = None
     if g:
         w = g["crs"].get("unit") or 1.0
-        f = {"k": w / g["scale"], "kz": unit, "z0": -g["origin"][2] * 1000.0, "turn": -g["rotation"], "xy": lambda q: Z.from_map(g, np.asarray(q, float) / 1000.0)}
+        r = 1.0 if abs(unit / w - 1.0) < 1e-5 else unit / w
+        if mids and float(np.hypot(*(mid * r - g["origin"][:2]))) >= float(np.hypot(*(mid * r))):
+            g = None
+    if g:
+        f = {"k": w * r / g["scale"], "kz": unit, "z0": -g["origin"][2] * 1000.0, "turn": -g["rotation"], "xy": lambda q: Z.from_map(g, np.asarray(q, float) * r / 1000.0)}
     else:
         f = {"k": unit, "kz": unit, "z0": 0.0, "turn": 0.0, "xy": lambda q: np.asarray(q, float) * unit}
     z = lambda v: v * f["kz"] + f["z0"]
@@ -207,6 +215,8 @@ def read_landxml(St: dict, text: str, source: str) -> dict:
                 if e.get(n):
                     e[n] *= f["k"]
         al["profile"] = [[s0 * f["kz"] + (p[0] - s0) * f["k"], z(p[1])] + [q * f["k"] for q in p[2:]] for p in al["profile"]]
+        if al.get("equations"):
+            al["equations"] = [{"back": s0 * f["kz"] + (e["back"] - s0) * f["k"], "ahead": e["ahead"] * f["kz"]} for e in al["equations"]]
         aid = S.new_id(St, "AL")
         St["alignments"][aid] = al
         made.append(aid)
@@ -214,7 +224,7 @@ def read_landxml(St: dict, text: str, source: str) -> dict:
         if len(St["surfaces"]) >= S.MAX_SURFACES:
             raise S.SiteError("A project holds at most %d surfaces." % S.MAX_SURFACES)
         sid = S.new_id(St, "T")
-        src = extra["surfaces"].get(s["name"]) or {}
+        src = extra["surfaces"].get(s["nth"]) or {}
         v = np.asarray(s["verts"], float)
         St["surfaces"][sid] = S.set_mesh({"id": sid, "name": s["name"][:80], "breaklines": [[p3(p) for p in b] for b in src.get("breaklines") or []], "soft_breaklines": [[p3(p) for p in b] for b in src.get("soft_breaklines") or []],
                                           "outer": [xy(p) for p in src["outer"]] if src.get("outer") else None, "hides": [[xy(p) for p in b] for b in src.get("hides") or []], "max_edge": 0.0, "source": source}, np.c_[f["xy"](v[:, :2]), v[:, 2] * f["kz"] + f["z0"]], s["tris"])
@@ -226,12 +236,12 @@ def read_landxml(St: dict, text: str, source: str) -> dict:
     for s in extra["structures"]:
         if s["at"] is None or s["rim"] != s["rim"]:
             continue
-        r = S.add_structure(St, {"name": s["desc"], "at": xy(s["at"]), "rim": z(s["rim"]), "invert": z(s["invert"]) if s["invert"] == s["invert"] else z(s["rim"]) - 1500.0, "diameter": s["diameter"] * f["kz"], "network": s["network"] or "storm"})
+        r = S.add_structure(St, {"name": s["desc"], "at": xy(s["at"]), "rim": z(s["rim"]), "invert": z(s["invert"]) if s["invert"] == s["invert"] else z(s["rim"]) - 1500.0, "diameter": s["diameter_mm"], "network": s["network"] or "storm"})
         ids[s["name"]] = r["id"]
         made.append(r["id"])
     for p in extra["pipes"]:
         if p["from"] in ids and p["to"] in ids and ids[p["from"]] != ids[p["to"]]:
-            raw = {"from": ids[p["from"]], "to": ids[p["to"]], "diameter": p["diameter"] * f["kz"]}
+            raw = {"from": ids[p["from"]], "to": ids[p["to"]], "diameter": p["diameter_mm"]}
             for n in ("invert_out", "invert_in"):
                 if p[n] is not None:
                     raw[n] = z(p[n])

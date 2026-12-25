@@ -6,7 +6,7 @@ export interface DocEvent { type: 'doc'; id: string; rev: number; [key: string]:
 export interface DocsEvent { type: 'docs'; docs?: DocSummary[]; [key: string]: unknown }
 export interface SysvarEvent { type: 'sysvar'; name: string; value: unknown; doc?: string; [key: string]: unknown }
 export interface KernelEvent extends Partial<KernelStatus> { type: 'kernel'; [key: string]: unknown }
-export interface JobEvent { type: 'job'; id: string; label?: string; state?: string; progress?: number; message?: string; [key: string]: unknown }
+export interface JobEvent { type: 'job'; id: string; label?: string; state?: string; progress?: number; message?: string; doc?: string; stop?: boolean; [key: string]: unknown }
 
 export interface GraphEvent { type: 'graph'; id: string; graph: string; reason: string; [key: string]: unknown }
 

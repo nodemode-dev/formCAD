@@ -17,6 +17,45 @@ def model_surface(ctx):
     return Surface(tris)
 
 
+LIFT = 1e-3
+
+
+def flats(surf, least: float = 0.0) -> list:
+    """The heights of the flat faces that look up, highest first, where they add up to at least this area."""
+    up = surf.n[:, 2] > 1.0 - 1e-9
+    if not up.any():
+        return []
+    t = surf.t[up]
+    a, b = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    size = 0.5 * np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
+    held: dict = {}
+    for z, s in zip(np.round(t[:, 0, 2], 5).tolist(), size.tolist()):
+        held[z] = held.get(z, 0.0) + s
+    return sorted((z for z, s in held.items() if s >= least), reverse=True)
+
+
+def off_flats(zs, faces, stl: float) -> list:
+    """A level at which the tool would graze a flat face lies a hair above it, so that the face does not block it."""
+    if not faces:
+        return list(zs)
+    f = np.asarray(faces)
+    out = []
+    for z in zs:
+        near = f[np.abs(f + stl - z) < LIFT]
+        out.append(float(near.max()) + stl + LIFT if len(near) else z)
+    return out
+
+
+def with_flats(zs, faces, leave: float, top: float, bottom: float, stl: float) -> list:
+    """The levels and, for every flat face on the way down, one that leaves just the stock to leave on it."""
+    zs = off_flats(zs, faces, stl)
+    for f in faces:
+        z = f + leave + LIFT
+        if bottom - 1e-9 <= z < top - LIFT and not any(-LIFT < have - z < 0.02 for have in zs):
+            zs.append(z)
+    return sorted(zs, reverse=True)
+
+
 def cutter_of(ctx) -> Cutter:
     try:
         return Cutter.from_tool(ctx.tool)

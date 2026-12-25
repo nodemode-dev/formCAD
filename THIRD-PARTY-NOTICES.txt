@@ -8925,10 +8925,10 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 [[ end file pyparsing-3.3.3.dist-info/licenses/LICENSE ]]
 
 ==============================================================================
-python: pypdf 6.1.1
+python: pypdf 7.4.2
 Licence: BSD-3-Clause
 Source: https://github.com/py-pdf/pypdf/issues
-[[ begin file pypdf-6.1.1.dist-info/licenses/LICENSE ]]
+[[ begin file pypdf-7.4.2.dist-info/licenses/LICENSE ]]
 Copyright (c) 2006-2008, Mathieu Fenniak
 Some contributions copyright (c) 2007, Ashish Kulkarni <kulkarni.ashish@gmail.com>
 Some contributions copyright (c) 2014, Steve Witham <switham_github@mac-guyver.com>
@@ -8958,7 +8958,7 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
-[[ end file pypdf-6.1.1.dist-info/licenses/LICENSE ]]
+[[ end file pypdf-7.4.2.dist-info/licenses/LICENSE ]]
 
 ==============================================================================
 python: pypdfium2 5.15.2

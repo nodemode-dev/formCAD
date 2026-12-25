@@ -16,6 +16,8 @@ DEFAULT_STYLES = [
     {"match": "FNC*", "mark": "triangle", "color": 6, "layer": "SURVEY-FENCE", "breakline": False}, {"match": "CP*", "mark": "triangle", "color": 1, "layer": "SURVEY-CONTROL", "breakline": False}, {"match": "GS*", "mark": "dot", "color": 8, "layer": "SURVEY-GROUND", "breakline": False}, {"match": "*", "mark": "cross", "color": 7, "layer": "SURVEY", "breakline": False},
 ]
 CODES = {"begin": "B", "end": "E", "curve": "BC", "straight": "EC", "close": "CL"}
+UNITS = {"m": 1.0, "ft": 0.3048, "us-ft": 1200.0 / 3937.0, "mm": 0.001, "km": 1000.0}
+DXF_UNITS = {1: 0.0254, 2: 0.3048, 3: 1609.344, 4: 0.001, 5: 0.01, 6: 1.0, 7: 1000.0, 10: 0.9144, 14: 0.1, 21: 1200.0 / 3937.0, 22: 100.0 / 3937.0, 23: 3600.0 / 3937.0, 24: 1200.0 * 5280.0 / 3937.0}
 
 
 def named(styles: list) -> list:
@@ -44,10 +46,14 @@ def _float(s: str):
 
 
 @reads_a_file
-def read_file(path: str, order: str = "auto") -> dict:
+def read_file(path: str, order: str = "auto", unit: str = "", else_m: float = 1.0) -> dict:
     ext = os.path.splitext(path)[1].lower()
+    if unit and unit not in UNITS:
+        raise SiteError("The unit of a survey file is %s." % ", ".join(UNITS))
     if ext in (".dxf", ".dwg"):
-        return read_dxf(path)
+        return read_dxf(path, UNITS[unit] if unit else 0.0, else_m)
+    size = UNITS[unit] if unit else else_m
+    mm = size * 1000.0
     if order not in ORDERS:
         raise SiteError("The order of the columns is %s." % ", ".join(ORDERS))
     rows, skipped = [], 0
@@ -78,10 +84,17 @@ def read_file(path: str, order: str = "auto") -> dict:
         x, y = (b, a) if pick in ("pnezd", "nezd") else (a, b)
         z = n[k + 2] if len(w) > k + 2 else None
         rest = w[k + 3:] if z is not None else w[k + 2:]
-        out.append({"name": w[0] if k else str(len(out) + 1), "code": " ".join(c for c in rest if c), "x": x * 1000.0, "y": y * 1000.0, "z": (z or 0.0) * 1000.0, **({} if z is not None else {"flat": True})})
+        out.append({"name": w[0] if k else str(len(out) + 1), "code": " ".join(c for c in rest if c), "x": x * mm, "y": y * mm, "z": (z or 0.0) * mm, **({} if z is not None else {"flat": True})})
     if not out:
         raise SiteError("No line of that file holds a survey point; the columns are number, northing, easting, level and code.")
-    return {"points": out, "order": pick, "skipped": skipped, "lines": []}
+    return {"points": out, "order": pick, "skipped": skipped, "lines": [], "unit": size}
+
+
+def first_is_north(head: str):
+    """Which of the two the title line names first; None when it names neither."""
+    head = head.lower()
+    n, e = (re.search(r"(?<![a-z])(%s)(?![a-z])" % w, head) for w in (r"n|north\w*|y", r"e|east\w*|x"))
+    return None if not n or not e else n.start() < e.start()
 
 
 def _guess(rows: list) -> str:
@@ -92,19 +105,16 @@ def _guess(rows: list) -> str:
             named += 1
         elif len(w) >= 3 and all(v is not None for v in n[:3]):
             plain += 1
-    head = " ".join(rows[0]).lower() if rows else ""
-    east = bool(re.search(r"\b(e|east\w*|x)\b.*\b(n|north\w*|y)\b", head))
+    north = first_is_north(" ".join(rows[0])) if rows and not any(_float(c) is not None for c in rows[0]) else None
     if named >= plain:
-        return "penzd" if east else "pnezd"
-    north = bool(re.search(r"\b(n|north\w*)\b.*\b(e|east\w*)\b", head))
+        return "penzd" if north is False else "pnezd"
     return "nezd" if north else "xyz"
 
 
-def read_dxf(path: str) -> dict:
+def read_dxf(path: str, unit: float = 0.0, else_m: float = 1.0) -> dict:
     import shutil
 
     import ezdxf
-    from ezdxf import units
 
     from app.interchange import dwg, dxf_read
     from app.interchange.errors import InterchangeError, Report
@@ -122,7 +132,8 @@ def read_dxf(path: str) -> dict:
         if work:
             shutil.rmtree(work, ignore_errors=True)
 
-    k = units.conversion_factor(d.units, units.MM) if d.units else 1000.0
+    size = unit or DXF_UNITS.get(d.units) or else_m
+    k = size * 1000.0
     pts, texts, lines = [], [], []
     for e in d.modelspace():
         t = e.dxftype()
@@ -171,7 +182,7 @@ def read_dxf(path: str) -> dict:
         raise SiteError("The DXF holds no points, level texts or 3D lines.")
     for i, p in enumerate(pts, 1):
         p["name"] = p["name"] or str(i)
-    return {"points": pts, "order": "dxf", "skipped": 0, "lines": [l for l in lines if len(l) >= 2]}
+    return {"points": pts, "order": "dxf", "skipped": 0, "lines": [l for l in lines if len(l) >= 2], "unit": size}
 
 
 def add(St: dict, pts: list, shift=(0.0, 0.0, 0.0)) -> dict:
@@ -365,9 +376,11 @@ def surface(St: dict, doc_id: str, raw: dict) -> dict:
     else:
         out = set(raw.get("leave_out") or [])
         ids = [i for i in P if i not in out]
-    if len(ids) < 3:
-        raise SiteError("That group holds fewer than three points.")
     pts = [[P[i]["x"], P[i]["y"], P[i]["z"]] for i in ids]
+    if len(pts) < 3:
+        pts += [[float(c) for c in p[:3]] for l in raw.get("breaklines") or [] for p in l]
+    if len(pts) < 3:
+        raise SiteError("That group holds fewer than three points.")
     keep = set(ids)
     brk = [l["points"] for l in linework(St) if l["breakline"] and any(i in keep for i in l["ids"])] if raw.get("lines", True) else []
     out = add_surface(St, doc_id, {"points": pts, "breaklines": brk + (raw.get("breaklines") or []), "max_edge": raw.get("max_edge") or 0, "name": raw.get("name") or "Survey ground"})
@@ -397,6 +410,10 @@ def _dms(v) -> float:
     if isinstance(v, (int, float)):
         return float(v)
     s = str(v).strip()
+    if s[:1].upper() in ("N", "S"):
+        from app.site.cogo import azimuth
+
+        return azimuth(s)
     m = re.fullmatch(r"([+-]?)(\d+(?:\.\d+)?)(?:[°d\s:-]+(\d+(?:\.\d+)?))?(?:['m\s:-]+(\d+(?:\.\d+)?))?[\"s'\s]*", s)
     if not m:
         raise SiteError("%s is not an angle; write 126°55'17\" or 126.92139." % s)

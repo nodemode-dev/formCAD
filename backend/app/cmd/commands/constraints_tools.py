@@ -179,7 +179,7 @@ make_bar("dcdisplay", (), "dims", "Dynamic dimensions")
 
 
 def settings_action(ctx, args):
-    changes = {k: v for k, v in args.items() if k in ("infer", "distance_tol", "angle_tol", "auto_types", "bars", "dims", "bar_transparency")}
+    changes = {k: v for k, v in args.items() if k in ("infer", "sketch_infer", "distance_tol", "angle_tol", "auto_types", "bars", "dims", "bar_transparency")}
     if changes:
         cfg = guard(ctx, settings.update, changes)
         if "infer" in changes:
@@ -242,6 +242,34 @@ def constraintinfer_exec(ctx, args):
             raise CommandError("Requires an integer between 0 and 1.")
         ctx.setvar("CONSTRAINTINFER", v)
     return {"value": int(ctx.var("CONSTRAINTINFER"))}
+
+
+SKETCH_FREE = "sketch_free"
+
+
+def relations_action(ctx, args):
+    act = str(args.get("action") or "state").lower()
+    if act in ("on", "off"):
+        guard(ctx, settings.update, {"sketch_infer": int(act == "on")})
+        ctx.say("New sketch geometry %s relations." % ("gets" if act == "on" else "gets no"))
+    elif act == "skip":
+        ctx.runner.memory[SKETCH_FREE] = True
+        ctx.say("The next sketch object gets no relations.")
+    elif act != "state":
+        raise CommandError("Choose On, Off or Skip.")
+    return {"on": bool(S.settings(ctx.d)["sketch_infer"]), "skip": bool(ctx.runner.memory.get(SKETCH_FREE))}
+
+
+@command("sketchrelations", aliases=("skrel",), group="constraints", label="Sketch relations", description="Turn the relations that new sketch geometry gets on or off, or leave them out for the next object.", menu="Parametric > Sketch Relations", transparent=True, repeatable=False)
+def sketchrelations(ctx):
+    r = yield ctx.keyword("Relations for new sketch geometry", ["On", "Off", "Skip"], default="Off" if S.settings(ctx.d)["sketch_infer"] else "On")
+    if r.kind in ("keyword", "text"):
+        relations_action(ctx, {"action": str(r.value)})
+
+
+@executes("sketchrelations")
+def sketchrelations_exec(ctx, args):
+    return relations_action(ctx, args)
 
 
 @command("constraintstatus", aliases=("dofstatus",), group="constraints", label="Constraint status", description="Degrees of freedom and defined state.", menu="Parametric > Inspect Constraints", undoable=False, repeatable=False)

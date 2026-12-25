@@ -29,6 +29,7 @@ MVD = {
 ALLOWED = {"IfcWall", "IfcSlab", "IfcRoof", "IfcColumn", "IfcBeam", "IfcStair", "IfcRailing", "IfcCurtainWall", "IfcDoor", "IfcWindow", "IfcSpace", "IfcBuildingElementProxy",
            "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcCovering", "IfcPlate", "IfcMember", "IfcFooting", "IfcRamp", "IfcChimney", "IfcShadingDevice",
            "IfcReinforcingBar", "IfcMechanicalFastener", "IfcElementAssembly", "IfcElectricAppliance", "IfcSpaceHeater"}
+OLDER = {"IfcFurniture": "IfcFurnishingElement", "IfcSanitaryTerminal": "IfcFlowTerminal", "IfcElectricAppliance": "IfcFlowTerminal", "IfcSpaceHeater": "IfcFlowTerminal", "IfcChimney": "IfcBuildingElementProxy", "IfcShadingDevice": "IfcBuildingElementProxy"}
 SI = 0.001
 STATUS = {"new": "NEW", "existing": "EXISTING", "demolish": "DEMOLISH", "temporary": "TEMPORARY"}
 COMMON = {"IfcWall": "Pset_WallCommon", "IfcSlab": "Pset_SlabCommon", "IfcRoof": "Pset_RoofCommon", "IfcColumn": "Pset_ColumnCommon", "IfcBeam": "Pset_BeamCommon",
@@ -161,7 +162,7 @@ def build_ifc(params: dict) -> dict:
         if cls not in ALLOWED:
             raise ValueError("The class %s is not one FormCAD writes." % cls)
         el = ifcopenshell.api.root.create_entity(f, ifc_class=cls, name=str(e.get("name") or e["id"]), predefined_type=predefined.get(e["kind"]) or None)
-        el.GlobalId = stable_guid(key, e["id"])
+        el.GlobalId = e.get("guid") or stable_guid(key, e["id"])
         if hasattr(el, "Tag"):
             el.Tag = e["id"]
         g = e["geometry"]
@@ -261,6 +262,8 @@ def build_ifc(params: dict) -> dict:
                 vals[k] = v
             if vals:
                 ifcopenshell.api.pset.edit_pset(f, pset=ifcopenshell.api.pset.add_pset(f, product=el, name=pname), properties=vals)
+        for qname, values in (e.get("quantities") or {}).items():
+            ifcopenshell.api.pset.edit_qto(f, qto=ifcopenshell.api.pset.add_qto(f, product=el, name=qname), properties=values)
         c = e.get("classification")
         if c and c.get("code"):
             sysname = c.get("system") or "Uniclass 2015"

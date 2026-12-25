@@ -137,9 +137,15 @@ def ceiling_from_space(h: dict, sid: str, raw: dict) -> dict:
     s = M.get(h, sid)
     if s["kind"] != "space":
         raise M.BuildingError("%s is not a room." % sid)
-    e = M.add(h, {**raw, "kind": "ceiling", "storey": s["storey"], "outline": s["outline"], "name": raw.get("name") or "Ceiling %s" % (s.get("number") or s["name"])})
+    from app.building import edges
+
+    def ring(q: list) -> dict:
+        got = edges.along(h, q, s["storey"]) if s.get("follow") else None
+        return {"outline": got[0], "bound": got[1]} if got else {"outline": q}
+
+    e = M.add(h, {**raw, "kind": "ceiling", "storey": s["storey"], **ring(s["outline"]), "name": raw.get("name") or "Ceiling %s" % (s.get("number") or s["name"])})
     for q in s.get("holes") or []:
-        M.add(h, {"kind": "opening", "host": e["id"], "outline": q})
+        M.add(h, {"kind": "opening", "host": e["id"], **ring(q)})
     return e
 
 

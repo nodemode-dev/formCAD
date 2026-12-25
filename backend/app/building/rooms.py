@@ -2,20 +2,20 @@ import math
 
 import pyclipper
 
+from app.building import holding, walls
 from app.building import model as M
-from app.building import walls
 
 SCALE = 1000.0
 GAP = 2.0
 
 
-def _grow(paths: list, d: float) -> list:
+def grow(paths: list, d: float) -> list:
     co = pyclipper.PyclipperOffset(10.0)
     co.AddPaths(paths, pyclipper.JT_MITER, pyclipper.ET_CLOSEDPOLYGON)
     return co.Execute(d * SCALE)
 
 
-def _bounds(h: dict, storey: str) -> tuple:
+def bounds(h: dict, storey: str) -> list:
     found = [w for w in h["elements"].values() if w["storey"] == storey and w["kind"] in ("wall", "curtain") and M.visible(h, w)]
     plain = [w for w in found if w["kind"] == "wall"]
     rings = [r for j in walls.network(plain).values() for r in j["rings"]]
@@ -30,19 +30,23 @@ def _bounds(h: dict, storey: str) -> tuple:
     return rings
 
 
+def closed(rings: list) -> list:
+    """Wall outlines as one shape, gaps of a few millimetres shut."""
+    return grow(walls.union([[(int(round(p[0] * SCALE)), int(round(p[1] * SCALE))) for p in r] for r in rings]), GAP)
+
+
 def detect(h: dict, storey: str) -> list:
-    rings = _bounds(h, storey)
+    rings = bounds(h, storey)
     if not rings:
         return []
-    paths = [[(int(round(p[0] * SCALE)), int(round(p[1] * SCALE))) for p in r] for r in rings]
     out = []
-    closed = _grow(walls.union(paths), GAP)
-    islands = [p for p in closed if pyclipper.Area(p) > 0]
-    for p in closed:
+    shut = closed(rings)
+    islands = [p for p in shut if pyclipper.Area(p) > 0]
+    for p in shut:
         if pyclipper.Area(p) >= 0:
             continue
         inner = [q for q in islands if q is not p and pyclipper.PointInPolygon(q[0], p) == 1]
-        around = max(_grow([p[::-1]], GAP) or [[]], key=lambda r: abs(pyclipper.Area(r)) if r else 0.0)
+        around = max(grow([p[::-1]], GAP) or [[]], key=lambda r: abs(pyclipper.Area(r)) if r else 0.0)
         ring = [[x / SCALE, y / SCALE] for x, y in pyclipper.CleanPolygon(around, 1.0 * SCALE)] if around else []
         if len(ring) < 3 or abs(M.area(ring)) < 1e4:
             continue
@@ -77,6 +81,34 @@ def _line(h: dict, storey: str) -> bytes:
     return solids.pack([(e["id"], [e.get(k) for k in keys]) for e in (h.get("elements") or {}).values() if e.get("storey") == storey and e["kind"] in ("wall", "curtain")] + [h.get("options", {}).get("active")])
 
 
+def _shared(a: list, b: list) -> float:
+    pc = pyclipper.Pyclipper()
+    try:
+        pc.AddPath([(int(round(x)), int(round(y))) for x, y in a], pyclipper.PT_SUBJECT, True)
+        pc.AddPath([(int(round(x)), int(round(y))) for x, y in b], pyclipper.PT_CLIP, True)
+    except pyclipper.ClipperException:
+        return 0.0
+    return sum(abs(pyclipper.Area(p)) for p in pc.Execute(pyclipper.CT_INTERSECTION, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO))
+
+
+def _matched(here: list, found: list) -> dict:
+    """Which enclosed shape each room has now: the one around its middle, else the free one it overlaps most. One shape is one room."""
+    out, taken = {}, set()
+    for e in sorted(here, key=lambda x: (bool(x.get("loose")), -abs(M.area(x["outline"])))):
+        k = next((i for i, r in enumerate(found) if _inside(e["follow"], r["outline"]) and not any(_inside(e["follow"], q) for q in r.get("holes") or [])), None)
+        if k is not None and k not in taken:
+            out[e["id"]] = found[k]
+            taken.add(k)
+    for e in here:
+        if e["id"] in out or e.get("loose") or any(_inside(e["follow"], r["outline"]) for r in found):
+            continue
+        best = max(((_shared(e["outline"], r["outline"]), i) for i, r in enumerate(found) if i not in taken), default=(0.0, -1))
+        if best[0] > 0.1 * abs(M.area(e["outline"])):
+            out[e["id"]] = found[best[1]]
+            taken.add(best[1])
+    return out
+
+
 def follow(old: dict, h: dict) -> list:
     storeys = {e["storey"] for e in h["elements"].values() if e["kind"] == "space" and e.get("follow")}
     moved = []
@@ -84,9 +116,14 @@ def follow(old: dict, h: dict) -> list:
         if old and _line(old, s) == _line(h, s):
             continue
         found = detect(h, s)
-        for e in [x for x in h["elements"].values() if x["kind"] == "space" and x["storey"] == s and x.get("follow")]:
-            hit = next((r for r in found if _inside(e["follow"], r["outline"]) and not any(_inside(e["follow"], q) for q in r.get("holes") or [])), None)
+        here = [x for x in h["elements"].values() if x["kind"] == "space" and x["storey"] == s and x.get("follow")]
+        got = _matched(here, found)
+        for e in here:
+            hit = got.get(e["id"])
             if hit is None:
+                if not e.get("loose"):
+                    twin = any(_inside(e["follow"], r["outline"]) for r in found)
+                    holding.say(h, ("%s now shares its walls with another room. Delete one of the two." if twin else "The walls around %s no longer close. Its area stays as it was.") % e["name"])
                 e["loose"] = True
                 continue
             e.pop("loose", None)

@@ -390,6 +390,12 @@ def footing_mat(h: dict, host: dict, o: dict) -> list:
 
 
 def place(h: dict, host_id: str, o: dict) -> list:
+    from app.building import rebarfollow
+
+    return rebarfollow.noted(h, host_id, "place", o, _place(h, host_id, o))
+
+
+def _place(h: dict, host_id: str, o: dict) -> list:
     host = h["elements"].get(host_id)
     if host is None:
         raise RebarError("Give the id of a beam, column, wall, footing, stair, door or window.")

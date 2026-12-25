@@ -27,6 +27,10 @@ export interface GripSession {
   copies: Pt[];
   drag: boolean;
   base: Pt | null;
+  multi: boolean;
+  ask: 'base' | 'ref' | null;
+  refFrom: Pt | null;
+  ref: number | null;
 }
 
 const MAX_OBJECTS = 200;
@@ -106,9 +110,9 @@ export class Gripper {
 
   begin(g: GripRef, drag: boolean, copy: boolean, option: string | null = null): void {
     const grips = this.hot.length && this.hot.some((q) => q.h === g.h && q.id === g.id) ? [...this.hot] : [g];
-    this.session = { grips, mode: 'stretch', option, copies: [], drag, base: null };
+    this.session = { grips, mode: 'stretch', option, copies: [], drag, base: null, multi: copy && !drag, ask: null, refFrom: null, ref: null };
     this.lastKey = '';
-    if (copy) this.session.copies = [];
+    document.dispatchEvent(new CustomEvent('formcad:gripping', { detail: true }));
     this.announce();
     this.cx.schedule();
   }
@@ -116,6 +120,7 @@ export class Gripper {
   announce(): void {
     const s = this.session;
     if (!s) {
+      document.dispatchEvent(new CustomEvent('formcad:gripping', { detail: false }));
       this.cx.hint('');
       return;
     }
@@ -145,6 +150,7 @@ export class Gripper {
     if (!s) return null;
     const g = s.grips[0];
     if (s.base) return s.base;
+    if (s.mode !== 'stretch' || s.grips.length > 1) return g.p;
     const geom = g.item.geom;
     const id = String(g.id);
     if (geom?.type === 'line') return id === 'start' ? geom.p2 : id === 'end' ? geom.p1 : g.p;
@@ -160,23 +166,105 @@ export class Gripper {
     return g.p;
   }
 
-  private request(to: Pt, preview: boolean, g: GripRef, copy: boolean, more?: Pt[]): GripRequest {
+  private request(pts: Pt[], preview: boolean, copy: boolean): GripRequest {
     const s = this.session as GripSession;
     const first = s.grips[0];
-    const d: Pt = [to[0] - first.p[0], to[1] - first.p[1]];
-    const target: Pt = g === first ? to : [g.p[0] + d[0], g.p[1] + d[1]];
-    const body: GripRequest = { handle: g.h, grip: g.id, mode: s.mode, to: target, preview };
+    const several = s.mode === 'stretch' && !s.option && s.grips.length > 1;
+    const body = { handle: first.h, grip: several ? s.grips.map((g) => ({ handle: g.h, grip: g.id })) : first.id, mode: s.mode, to: pts[0], preview } as GripRequest & { ref?: number };
     if (s.option) body.option = s.option;
     if (s.base) body.base = s.base;
+    if (s.ref !== null) body.ref = s.ref;
     if (copy) body.copy = true;
-    if (more && more.length) body.more = more;
+    if (pts.length > 1) body.more = pts.slice(1);
     return body;
+  }
+
+  /** The point that a typed value stands for; null when the text is no value for the running mode. */
+  typed(text: string, at: Pt): Pt | null {
+    const s = this.session;
+    if (!s) return null;
+    const from = this.anchor() ?? s.grips[0].p;
+    const start = s.base ?? s.grips[0].p;
+    const m = /^(@?)([-+]?[\d.]+)(?:([,<])([-+]?[\d.]+))?$/.exec(text.trim());
+    if (!m) return null;
+    const a = Number(m[2]);
+    const b = m[4] === undefined ? null : Number(m[4]);
+    if (!Number.isFinite(a) || (b !== null && !Number.isFinite(b))) return null;
+    if (m[3] === ',' && b !== null) return m[1] ? [start[0] + a, start[1] + b] : [a, b];
+    const turn = (deg: number): Pt => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    if (m[3] === '<' && b !== null) {
+      const u = turn(b);
+      const o = m[1] ? start : from;
+      return [o[0] + u[0] * a, o[1] + u[1] * a];
+    }
+    const pos = s.grips[0].p;
+    const arm = Math.hypot(pos[0] - start[0], pos[1] - start[1]);
+    if (s.mode === 'rotate') {
+      const zero = s.ref ?? (arm > 1e-10 ? Math.atan2(pos[1] - start[1], pos[0] - start[0]) : 0);
+      const u = turn(a + (zero * 180) / Math.PI);
+      return [start[0] + u[0], start[1] + u[1]];
+    }
+    if (s.mode === 'scale') return a > 0 ? [start[0] + a * (s.ref ?? (arm > 1e-10 ? arm : 1)), start[1]] : null;
+    const l = Math.hypot(at[0] - from[0], at[1] - from[1]);
+    return l > 1e-12 ? [from[0] + ((at[0] - from[0]) / l) * a, from[1] + ((at[1] - from[1]) / l) * a] : null;
+  }
+
+  /** Base point, Copy, Undo, Reference and eXit, typed as words or first letters. */
+  word(text: string): boolean {
+    const s = this.session;
+    const w = text.trim().toLowerCase();
+    if (!s || s.option || !w) return false;
+    const is = (full: string, short: string): boolean => w === short || (w.length >= short.length && full.startsWith(w) && w[0] === full[0]);
+    if (is('base', 'b')) s.ask = 'base';
+    else if (is('copy', 'c')) s.multi = true;
+    else if (is('undo', 'u')) s.copies.pop();
+    else if (is('reference', 'r') && (s.mode === 'rotate' || s.mode === 'scale')) { s.ask = 'ref'; s.refFrom = null; }
+    else if (w === 'x' || is('exit', 'exit')) { this.cancel(); return true; }
+    else return false;
+    this.lastKey = '';
+    this.announce();
+    this.cx.schedule();
+    return true;
+  }
+
+  /** Takes the point as base point or reference; false when the point belongs to the edit itself. */
+  answer(p: Pt): boolean {
+    const s = this.session;
+    if (!s || !s.ask) return false;
+    if (s.ask === 'base') { s.base = p; s.ask = null; }
+    else if (!s.refFrom) s.refFrom = p;
+    else {
+      const d: Pt = [p[0] - s.refFrom[0], p[1] - s.refFrom[1]];
+      s.ref = s.mode === 'rotate' ? Math.atan2(d[1], d[0]) : Math.hypot(d[0], d[1]) || null;
+      s.ask = null;
+    }
+    this.lastKey = '';
+    this.announce();
+    this.cx.schedule();
+    return true;
+  }
+
+  reference(text: string): boolean {
+    const s = this.session;
+    const v = Number(text);
+    if (!s || s.ask !== 'ref' || text.trim() === '' || !Number.isFinite(v)) return false;
+    s.ref = s.mode === 'rotate' ? (v * Math.PI) / 180 : v > 0 ? v : null;
+    s.ask = null;
+    this.lastKey = '';
+    this.announce();
+    this.cx.schedule();
+    return true;
   }
 
   preview(to: Pt): void {
     const s = this.session;
     const id = this.cx.doc();
     if (!s || !id) return;
+    if (s.ask) {
+      this.lastKey = '';
+      this.setJig(null);
+      return;
+    }
     const key = `${to[0].toFixed(9)}|${to[1].toFixed(9)}|${s.mode}|${s.copies.length}|${s.option ?? ''}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
@@ -193,10 +281,9 @@ export class Gripper {
     this.busy = true;
     const seq = ++this.seq;
     try {
-      const copy = s.copies.length > 0;
-      const pts = copy ? [...s.copies, to] : [to];
-      const res = await Promise.all(s.grips.map((g) => api.grip(id, this.request(pts[0], true, g, copy, pts.slice(1)))));
-      if (seq === this.seq && this.session) this.setJig(res.flatMap((r) => r.items ?? []));
+      const copy = s.multi || s.copies.length > 0;
+      const res = await api.grip(id, this.request([...s.copies, to], true, copy));
+      if (seq === this.seq && this.session && !this.session.ask) this.setJig(res.items ?? []);
     } catch {
       if (seq === this.seq) this.setJig(null);
     } finally {
@@ -214,10 +301,8 @@ export class Gripper {
     const s = this.session;
     const id = this.cx.doc();
     if (!s || !id) return;
-    const pts = copy || s.copies.length ? [...s.copies, to] : [to];
-    const isCopy = pts.length > 1 || copy || s.copies.length > 0;
     try {
-      for (const g of s.grips) await api.grip(id, this.request(pts[0], false, g, isCopy, pts.slice(1)));
+      await api.grip(id, this.request([...s.copies, to], false, copy || s.copies.length > 0));
     } catch (e) {
       this.cx.toast(e instanceof ApiError || e instanceof Error ? e.message : 'The grip edit failed');
     }
@@ -239,9 +324,8 @@ export class Gripper {
       this.cancel();
       return;
     }
-    const pts = s.copies;
     try {
-      for (const g of s.grips) await api.grip(id, this.request(pts[0], false, g, true, pts.slice(1)));
+      await api.grip(id, this.request(s.copies, false, true));
     } catch (e) {
       this.cx.toast(e instanceof ApiError || e instanceof Error ? e.message : 'The grip edit failed');
     }

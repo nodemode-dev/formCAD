@@ -360,6 +360,17 @@ export class View3dController {
     if (this.on) void this.load(false).catch(() => undefined);
   }
 
+  async behind(hold: string | null): Promise<Viewport3D | null> {
+    const id = docStore.activeId;
+    const vp = this.create();
+    if (!vp || !id) return null;
+    this.holdAt(hold);
+    while (this.busy) await new Promise((r) => window.setTimeout(r, 20));
+    if (docStore.activeId !== id) return null;
+    await this.load(false);
+    return docStore.activeId === id ? vp : null;
+  }
+
   schedule(): void {
     if (this.timer) return;
     this.timer = window.setTimeout(() => { this.timer = 0; void this.load(false).catch(() => undefined); }, 120);

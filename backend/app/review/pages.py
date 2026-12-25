@@ -8,14 +8,19 @@ from collections import OrderedDict
 
 import numpy as np
 
+from app.core import pdfwork
+
 PT_MM = 25.4 / 72.0
-MAX_PAGES = 500
+MAX_PAGES = 2000
+CACHE_BYTES = 400_000_000
+REGION_SIDE = 4096
 SET_EXT = (".pdf", ".dxf", ".dwg")
 SHEET_SIDE = 1200.0
 SHEET_RATIOS = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000, 25000, 50000, 100000)
 _lock = threading.Lock()
 _cache: "OrderedDict[str, tuple]" = OrderedDict()
 _sheets: dict = {}
+_read: "OrderedDict[tuple, object]" = OrderedDict()
 SCALE_RE = re.compile(r"\b1\s*:\s*(\d{1,5})\b")
 NUMBER_RE = re.compile(r"\b([A-Z]{1,3}[-.]?\d{2,4}(?:\.\d{1,2})?)\b")
 
@@ -32,6 +37,21 @@ def _pdfium():
     return pdfium
 
 
+def apart(task: str, path: str, *args, **kw):
+    """Runs a PDF function in a helper process with a time limit, never inside a lock of the engine."""
+    return apart_many(task, pdfwork.source(path), *args, **kw)
+
+
+def apart_many(task: str, *args, **kw):
+    _pdfium()
+    try:
+        return pdfwork.call(task, *args, **kw)
+    except pdfwork.PdfLocked:
+        raise
+    except pdfwork.PdfError as err:
+        raise PageError(str(err))
+
+
 def kind_of(path: str) -> str:
     ext = os.path.splitext(path)[1].lower()
     if ext not in SET_EXT:
@@ -40,9 +60,27 @@ def kind_of(path: str) -> str:
 
 
 def _drawing(path: str):
-    from app.doc.service import service
+    """The drawing of a DXF or DWG set, read for the review alone: it is not one of the open documents."""
+    from app.doc import xref
+    from app.doc.document import Document
+    from app.interchange import files
+    from app.interchange.errors import InterchangeError
 
-    doc = service.open_foreign(path)
+    key = (path, _mtime(path))
+    with _lock:
+        if key in _read:
+            _read.move_to_end(key)
+            return _read[key]
+    try:
+        drawing, _report, _kind = files.read_any(path, False, None, "", None, None)
+    except InterchangeError as err:
+        raise PageError(str(err))
+    doc = Document(drawing, os.path.splitext(os.path.basename(path))[0], path, "drawing", drawing.metric)
+    xref.resolve_all(drawing, path)
+    with _lock:
+        _read[key] = doc
+        while len(_read) > 4:
+            _read.popitem(last=False)
     return doc
 
 
@@ -68,29 +106,8 @@ def _placed(doc) -> tuple:
 def describe(path: str) -> dict:
     kind = kind_of(path)
     if kind == "pdf":
-        pdfium = _pdfium()
-        with _lock:
-            try:
-                pdf = pdfium.PdfDocument(path)
-            except pdfium.PdfiumError as err:
-                raise PageError("The PDF cannot be read: %s" % err)
-            try:
-                n = len(pdf)
-                if n > MAX_PAGES:
-                    raise PageError("A set holds at most %d pages." % MAX_PAGES)
-                pages = []
-                for i in range(n):
-                    pg = pdf[i]
-                    w, h = pg.get_size()
-                    text = ""
-                    try:
-                        text = pg.get_textpage().get_text_range() or ""
-                    except Exception:
-                        text = ""
-                    pages.append({"n": i + 1, "w": w * PT_MM, "h": h * PT_MM, "label": _label(text, i + 1), "scale_hint": _scale_hint(text)})
-            finally:
-                pdf.close()
-        return {"kind": "pdf", "pages": pages}
+        rows = apart("app.review.pdfread:info", path, MAX_PAGES, limit=60.0)
+        return {"kind": "pdf", "pages": [{"n": i, "w": w * PT_MM, "h": h * PT_MM, "label": _label(text, i), "scale_hint": _scale_hint(text)} for i, (w, h, text) in enumerate(rows, 1)]}
     doc = _drawing(path)
     win, real, n = _placed(doc)
     unit = real / n
@@ -99,7 +116,8 @@ def describe(path: str) -> dict:
 
 def _label(text: str, n: int) -> str:
     found = NUMBER_RE.findall(text or "")
-    return found[-1] if found else "Page %d" % n
+    whole = [f for f in found if "-" in f or "." in f]
+    return (whole or found)[-1] if found else "Page %d" % n
 
 
 def _scale_hint(text: str):
@@ -140,8 +158,9 @@ def sheet_of(path: str):
     return sb.sheet
 
 
-def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
-    key = hashlib.sha1(("%s|%s|%d|%.1f" % (path, _mtime(path), page, dpi)).encode()).hexdigest()
+def render(path: str, page: int, dpi: float = 100.0, marks: bool = False) -> np.ndarray:
+    """The sheet as pixels. Markups that are stored in a PDF are left out unless marks is set."""
+    key = hashlib.sha1(("%s|%s|%d|%.1f|%d" % (path, _mtime(path), page, dpi, marks)).encode()).hexdigest()
     with _lock:
         hit = _cache.get(key)
         if hit is not None:
@@ -149,16 +168,7 @@ def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
             return hit[0]
     kind = kind_of(path)
     if kind == "pdf":
-        pdfium = _pdfium()
-        with _lock:
-            pdf = pdfium.PdfDocument(path)
-            try:
-                if not 1 <= page <= len(pdf):
-                    raise PageError("The set has no page %d." % page)
-                bm = pdf[page - 1].render(scale=dpi / 72.0, rev_byteorder=True, fill_color=(255, 255, 255, 255))
-                arr = np.asarray(bm.to_numpy())[:, :, :3].copy()
-            finally:
-                pdf.close()
+        arr = apart("app.review.pdfread:picture", path, page, dpi, marks, doing="Drawing the page")
     else:
         from app.output import raster
 
@@ -166,9 +176,26 @@ def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
         arr = np.asarray(img)[:, :, :3].copy()
     with _lock:
         _cache[key] = (arr,)
-        while len(_cache) > 24:
+        while len(_cache) > 24 or len(_cache) > 1 and sum(v[0].nbytes for v in _cache.values()) > CACHE_BYTES:
             _cache.popitem(last=False)
     return arr
+
+
+def region(path: str, page: int, box: list, dpi: float, marks: bool = False) -> np.ndarray:
+    """A part of the sheet, box in sheet millimetres, for a sharp picture when zoomed in."""
+    side = max(box[2] - box[0], box[3] - box[1]) / 25.4 * dpi
+    dpi = min(dpi, dpi * REGION_SIDE / max(side, 1.0))
+    if kind_of(path) == "pdf":
+        return apart("app.review.pdfread:picture", path, page, dpi, marks, box, doing="Drawing the page")
+    dpi = min(dpi, 300.0)
+    arr = render(path, page, dpi)
+    k = dpi / 25.4
+    h, w = arr.shape[:2]
+    x0, y0, x1, y1 = (int(round(v * k)) for v in box)
+    out = arr[max(0, y0):min(h, y1), max(0, x0):min(w, x1)]
+    if not out.size:
+        raise PageError("That box is not on the sheet.")
+    return out
 
 
 def png(arr: np.ndarray) -> bytes:
@@ -203,25 +230,66 @@ def inks(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110.0,
     s = registration.scale_of(m)
     fine = min(300.0, max(40.0, dpi * s))
     b = 1.0 - gray(render(path_b, page_b, fine))
-    k = dpi / fine
-    warp = registration._warp(b, (m[0] * k, m[1] * k, m[2] * k, m[3] * k, m[4] * dpi / 25.4, m[5] * dpi / 25.4), a.shape)
-    return a < 0.7, warp > 0.3
+    return a < 0.7, registration.laid(b, m, cell(path_a, page_a, a.shape), cell(path_b, page_b, b.shape), a.shape) > 0.3
 
 
-def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 110.0, m=None) -> tuple:
+_sizes: dict = {}
+
+
+def cell(path: str, page: int, shape: tuple) -> tuple:
+    """What one pixel of a drawn sheet is wide and high in millimetres. A picture has whole pixels, so a sheet is stretched a little to fill them."""
+    key = (path, _mtime(path), page)
+    size = _sizes.get(key)
+    if size is None:
+        if kind_of(path) == "pdf":
+            w, h, _n = apart("app.review.pdfread:size", path, page)
+            size = (w * PT_MM, h * PT_MM)
+        else:
+            sheet = sheet_of(path)
+            size = (sheet.width, sheet.height)
+        if len(_sizes) > 4000:
+            _sizes.clear()
+        _sizes[key] = size
+    return size[0] / shape[1], size[1] / shape[0]
+
+
+COMPARE_DPI = 200.0
+COMPARE_PIXELS = 36_000_000
+LEAST_INK = 0.075
+
+
+def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 0.0, m=None) -> tuple:
+    """Where two sheets differ. Fine enough that one other digit in small text is found, coarser only on sheets larger than A1."""
     from scipy import ndimage
 
+    if not dpi:
+        w, h = cell(path_a, page_a, (1, 1))
+        dpi = max(110.0, min(COMPARE_DPI, 25.4 * math.sqrt(COMPARE_PIXELS / max(w * h, 1.0))))
     ink_a, ink_b = inks(path_a, page_a, path_b, page_b, dpi, m)
     slack = np.ones((3, 3), bool)
-    turns = 1 if m is None else 2
-    out = np.full(ink_a.shape + (3,), 255, np.uint8)
-    only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack, iterations=turns)
-    only_b = ink_b & ~ndimage.binary_dilation(ink_a, slack, iterations=turns)
-    both = (ink_a | ink_b) & ~only_a & ~only_b
-    out[both] = (110, 110, 110)
+    only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack)
+    only_b = ink_b & ~ndimage.binary_dilation(ink_a, slack)
+    regions = _regions(only_a, only_b, dpi, max(4, math.ceil(LEAST_INK * (dpi / 25.4) ** 2)))
+    n = 2 if dpi > 150.0 else 1
+    ink, only_a, only_b = (_pooled(v, n) for v in (ink_a | ink_b, only_a, only_b))
+    out = np.full(ink.shape + (3,), 255, np.uint8)
+    out[ink] = (110, 110, 110)
     out[only_a] = (220, 40, 40)
     out[only_b] = (20, 120, 230)
-    return out, _regions(only_a, only_b, dpi)
+    return out, regions
+
+
+def _pooled(mask: np.ndarray, n: int) -> np.ndarray:
+    """A smaller picture in which every spot of the large one still shows."""
+    if n == 1:
+        return mask
+    h, w = mask.shape
+    out = np.zeros((-(-h // n), -(-w // n)), bool)
+    for i in range(n):
+        for j in range(n):
+            part = mask[i::n, j::n]
+            out[: part.shape[0], : part.shape[1]] |= part
+    return out
 
 
 def _runs(m: np.ndarray, top: int, left: int, mm: float, ink: int) -> list:
@@ -258,24 +326,70 @@ def _runs(m: np.ndarray, top: int, left: int, mm: float, ink: int) -> list:
     return out
 
 
-def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float) -> list:
+def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float, least: int = 6) -> list:
     from scipy import ndimage
 
     mm = 25.4 / dpi
+    k = 4 if dpi > 150.0 else 1
     out = []
     for mask, what in ((only_a, "removed"), (only_b, "added")):
-        grown = ndimage.binary_dilation(mask, iterations=max(2, int(3.0 / mm)))
+        grown = ndimage.binary_dilation(_pooled(mask, k), iterations=max(2, int(3.0 / mm / k)))
         lab, n = ndimage.label(grown)
-        for sl in ndimage.find_objects(lab)[:400]:
+        for i, sl in enumerate(ndimage.find_objects(lab)[:4000], 1):
             if sl is None:
                 continue
-            px = int(mask[sl].sum())
-            if px < 6:
+            own = lab[sl] == i
+            if k > 1:
+                sl = tuple(slice(s.start * k, min(s.stop * k, size)) for s, size in zip(sl, mask.shape))
+                own = np.repeat(np.repeat(own, k, axis=0), k, axis=1)[: sl[0].stop - sl[0].start, : sl[1].stop - sl[1].start]
+            own = mask[sl] & own
+            px = int(own.sum())
+            if px < least:
                 continue
-            for y0, x0, y1, x1, n_ink in _runs(mask[sl] & (lab[sl] > 0), sl[0].start, sl[1].start, mm, px):
+            for y0, x0, y1, x1, n_ink in _runs(own, sl[0].start, sl[1].start, mm, px):
                 out.append({"what": what, "box": [x0 * mm, y0 * mm, x1 * mm, y1 * mm], "ink": n_ink})
     out.sort(key=lambda r: -r["ink"])
     return out[:200]
+
+
+def with_words(regions: list, was: list, now: list, m: tuple) -> list:
+    """Adds words that read otherwise: one digit of a mark or a dimension has too little ink to be found in the picture alone."""
+    a, b, c, d, e, f = m
+
+    def there(box: list) -> list:
+        p = [(x * a + y * c + e, x * b + y * d + f) for x in (box[0], box[2]) for y in (box[1], box[3])]
+        return [min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p)]
+
+    def near(p: list, q: list) -> bool:
+        return abs(p[0] + p[2] - q[0] - q[2]) < 5.0 + 0.5 * (p[2] - p[0]) and abs(p[1] + p[3] - q[1] - q[3]) < 5.0
+
+    olds = [(r["text"], r["box"]) for r in was if r["source"] in ("text", "drawn")]
+    news = [(r["text"], there(r["box"])) for r in now if r["source"] in ("text", "drawn")]
+    places: dict = {}
+    for i, (said, _box) in enumerate(news):
+        places.setdefault(said, []).append(i)
+    same: set = set()
+    gone = []
+    for said, box in olds:
+        i = next((i for i in places.get(said, ()) if i not in same and near(box, news[i][1])), None)
+        if i is None:
+            gone.append((said, box))
+        else:
+            same.add(i)
+    fresh = [n for i, n in enumerate(news) if i not in same]
+    out = [dict(r) for r in regions]
+    for said, box in gone:
+        i = next((i for i, n in enumerate(fresh) if near(box, n[1])), None)
+        if i is None:
+            continue
+        new = fresh.pop(i)
+        hits = [r for r in out if min(r["box"][2], new[1][2]) > max(r["box"][0], new[1][0]) and min(r["box"][3], new[1][3]) > max(r["box"][1], new[1][1])]
+        if not hits:
+            out.append({"what": "added", "box": [round(v, 2) for v in new[1]], "ink": 0, "text": new[0], "was": said})
+        for r in hits:
+            r.setdefault("text", new[0])
+            r.setdefault("was", said)
+    return sorted(out, key=lambda r: ("was" not in r, -r["ink"]))
 
 
 def describe_changes(regions: list, text_a: str, text_b: str, w: float, h: float) -> list:
@@ -313,12 +427,7 @@ def describe_changes(regions: list, text_a: str, text_b: str, w: float, h: float
 def page_text(path: str, page: int) -> str:
     if kind_of(path) != "pdf":
         return ""
-    pdfium = _pdfium()
-    with _lock:
-        pdf = pdfium.PdfDocument(path)
-        try:
-            return pdf[page - 1].get_textpage().get_text_range() or ""
-        except Exception:
-            return ""
-        finally:
-            pdf.close()
+    try:
+        return "\n".join(r["text"] for r in apart("app.review.pdfread:words", path, [page]).get(page, []))
+    except (PageError, pdfwork.PdfLocked):
+        return ""

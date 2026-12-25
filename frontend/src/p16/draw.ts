@@ -1,3 +1,5 @@
+import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
 import type { Vec3 } from '../view3d/types';
 import { bim, type Json } from './store';
 
@@ -66,7 +68,20 @@ function onWall(kind: string, width: number) {
   };
 }
 
-const post = (body: Json): void => { void bim.build('POST', 'elements', body); };
+export async function change(method: string, tail: string, body?: unknown): Promise<Json | null> {
+  const r = await bim.build<Json>(method, tail, body);
+  for (const line of ((r?.notes ?? []) as string[]).slice(0, 3)) toast(line);
+  return r;
+}
+
+const post = (body: Json): void => { void change('POST', 'elements', body); };
+
+const roofLift = (storey: string, o: Json): number => (o.roofAt === 'floor' ? 0 : Number(((bim.building?.storeys ?? []) as Json[]).find((x) => x.id === storey)?.height ?? 0));
+
+export function fromWalls(kind: string, storey: string, o: Json, where: Json): Promise<Json | null> {
+  const more: Record<string, Json> = { slab: {}, ceiling: Number(o.ceiling) ? { height: Number(o.ceiling) } : {}, roof: { roof: o.roof, slope: o.roof === 'flat' ? 0 : Number(o.slope) || 30, offset: roofLift(storey, o), overhang: Number(o.overhang) || 0 } };
+  return change('POST', 'from-walls', { kind, storey, side: kind === 'ceiling' ? 'inner' : o.wallSide ?? 'outer', ...more[kind], ...typeFor(kind, o), ...where });
+}
 
 export const doorPreview = onWall('door', 900);
 export const windowPreview = onWall('window', 1200);
@@ -89,11 +104,12 @@ function stairPreview(s: Sketch): Vec3[] | null {
   return [c(0, -w / 2), c(L1 + w, -w / 2), c(L1 + w, 1.5 * w), c(L1 - L2, 1.5 * w), c(L1 - L2, w / 2), c(0, w / 2), c(0, -w / 2)];
 }
 
-const shift = (copy: boolean) => (w: number[][]): void => {
+const shift = (copy: boolean) => (w: number[][], _storey: string, o: Json): void => {
   const p = bim.pick;
-  if (p?.model !== 'B') return;
-  void bim.build('POST', 'move', { elements: bim.picked(), dx: w[1][0] - w[0][0], dy: w[1][1] - w[0][1], copy });
+  if (p?.model !== 'B') { toast(t('Pick an element first, then choose Move or Copy.')); return; }
+  void change('POST', 'move', { elements: bim.picked(), dx: w[1][0] - w[0][0], dy: w[1][1] - w[0][1], copy, stretch: o.joined !== false });
 };
+const cut = (both: boolean) => (w: number[][], storey: string): void => { void change('POST', 'walls/trim', { storey, near: w[0], near2: w[1], both }); };
 
 addDraw(
   { id: 'move', label: 'Move', area: 'model', mode: 'two', hint: 'Pick an element first, then click where to take hold and where it goes.', run: shift(false) },
@@ -122,4 +138,9 @@ addDraw(
       else if (Math.abs(a[1] - b[1]) < 1) void bim.build('POST', 'grids', { axis: 'y', name, offset: a[1], start: Math.min(a[0], b[0]), end: Math.max(a[0], b[0]) });
       else void bim.build('POST', 'grids/free', { kind: 'line', name, start: a, end: b });
     } },
+  { id: 'splitwall', label: 'Split wall', area: 'model', mode: 'point', hint: 'Click a wall where it is to become two.', run: (w, storey) => void change('POST', 'walls/split', { storey, at: w[0] }) },
+  { id: 'trimwalls', label: 'Trim to corner', area: 'model', mode: 'two', hint: 'Click two walls, each on the part that stays. They are cut or lengthened to meet.', run: cut(true) },
+  { id: 'extendwall', label: 'Extend to wall', area: 'model', mode: 'two', hint: 'Click the wall to lengthen or cut on the part that stays, then the wall it runs to.', run: cut(false) },
+  { id: 'wallfloor', label: 'Floor from walls', area: 'model', mode: 'point', hint: 'Click inside a room. The floor follows the walls around it.', run: (w, storey, o) => void fromWalls('slab', storey, o, { at: w[0] }) },
+  { id: 'wallceiling', label: 'Ceiling from walls', area: 'model', mode: 'point', hint: 'Click inside a room. The ceiling follows the walls around it.', run: (w, storey, o) => void fromWalls('ceiling', storey, o, { at: w[0] }) },
 );

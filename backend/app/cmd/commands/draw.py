@@ -69,10 +69,30 @@ def _arc_from_bulge(ctx, p0, p1, bulge):
 def line(ctx):
     while True:
         first = yield ctx.point("Specify first point")
-        if first.kind != "point":
-            return
-        pts = [first.value]
         made = []
+        if first.kind == "enter":
+            prev = _last_curve(ctx)
+            if prev is None:
+                ctx.say("No line or arc to continue.")
+                return
+            start, phi = _tail_point(prev)
+            if isinstance(prev, Arc) and geom.dist(ctx.last_point(), geom.polar(prev.center, prev.radius, prev.start_angle)) <= ctx.d.tolerances["absolute"]:
+                start, phi = geom.polar(prev.center, prev.radius, prev.start_angle), prev.start_angle - math.pi / 2.0
+            pts = [start]
+            ctx.set_last(start)
+            if isinstance(prev, Arc):
+                size = yield ctx.distance("Length of line", base=start, positive=True, jig=lambda p: jig.rubber(start, geom.polar(start, geom.dist(start, p), phi)))
+                v = dnum(size, start)
+                if v is None or not v > ctx.d.tolerances["absolute"]:
+                    return
+                end = geom.polar(start, v, phi)
+                made.append(ctx.add(Line(start=list(start), end=list(end))))
+                pts.append(end)
+                ctx.set_last(end)
+        elif first.kind != "point":
+            return
+        else:
+            pts = [first.value]
         restart = False
         while True:
             opts = ["Undo"]
@@ -168,23 +188,50 @@ def flow_circle_radius(ctx, center, diameter=False):
         return
 
 
+def _on_circle(ctx, msg, base=None, shape=None):
+    p = ctx.point(msg, base=base, jig=shape)
+    p.hint = "tangent"
+    r = yield p
+    return r if r.kind in ("point", "tangent") else None
+
+
+def _where(r) -> list:
+    return list(r.value) if r.kind == "point" else list(r.value["point"])
+
+
 def flow_circle_3p(ctx):
-    a = yield ctx.point("Specify first point on circle")
-    if a.kind != "point":
+    a = yield from _on_circle(ctx, "Specify first point on circle")
+    if a is None:
         return
-    b = yield ctx.point("Specify second point on circle", base=a.value, jig=lambda p: jig.rubber(a.value, p))
-    if b.kind != "point":
+    b = yield from _on_circle(ctx, "Specify second point on circle", _where(a), lambda p: jig.rubber(_where(a), p))
+    if b is None:
         return
     while True:
-        c = yield ctx.point("Specify third point on circle", base=b.value, jig=lambda p: jig.circle_3p(a.value, b.value, p))
-        if c.kind != "point":
+        c = yield from _on_circle(ctx, "Specify third point on circle", _where(b), lambda p: jig.circle_3p(_where(a), _where(b), p))
+        if c is None:
             return
-        res = geom.circle_from_3pts(a.value, b.value, c.value)
+        res = _circle_touching(ctx, (a, b, c))
         if res is None:
             ctx.say("Circle does not exist.")
             continue
         _finish_circle(ctx, res[0], res[1])
         return
+
+
+def _circle_touching(ctx, picks):
+    if all(r.kind == "point" for r in picks):
+        return geom.circle_from_3pts(*(r.value for r in picks))
+    from app.cmd.commands import draw_curves
+
+    prims = []
+    for r in picks:
+        at = _where(r)
+        prim = {"t": "C", "c": at[:2], "r": 0.0, "pick": at} if r.kind == "point" else draw_curves._prim_of(ctx, r.value)
+        if prim is None:
+            return None
+        prims.append(prim)
+    best = draw_curves._best(prims, draw_curves.solve_ttt(prims))
+    return ([best[1][0], best[1][1], 0.0], best[2]) if best else None
 
 
 def flow_circle_2p(ctx):
@@ -231,11 +278,8 @@ def _tail_point(e):
 
 
 def _last_curve(ctx):
-    found = None
-    for e in ctx.d.entities(ctx.doc.current_space):
-        if isinstance(e, (Line, Arc)):
-            found = e
-    return found
+    found = [e for e in ctx.d.entities(ctx.doc.current_space) if isinstance(e, (Line, Arc))]
+    return max(found, key=lambda e: e.handle) if found else None
 
 
 def _arc_from_start_end_tangent(ctx, s, e, phi):

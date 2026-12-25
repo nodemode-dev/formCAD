@@ -61,7 +61,7 @@ def textedit(ctx):
             ctx.say("That object is on a locked layer.")
             continue
         old = getattr(ent, FIELDS[ent.kind])
-        t = yield ctx.text("Enter new text", tc.first_line(old))
+        t = yield ctx.text("Enter new text", tc.first_line(old) or ("<>" if ent.kind == "dimension" else ""))
         if t.kind != "text":
             continue
         if not t.from_default:

@@ -83,6 +83,8 @@ def normalize(d, ps: dict) -> dict:
     lo, hi = min(w, h), max(w, h)
     out["width"], out["height"] = (hi, lo) if out["landscape"] else (lo, hi)
     out["margins"] = _margins(out["margins"], out["width"], out["height"], base["margins"])
+    if ps and "scale_text" not in ps:
+        out["scale_text"] = scale_text_of(print_scale({**out, "fit": False}))
     if not out.get("paper"):
         out["paper"] = papers.name_for_size(out["width"], out["height"])
     return out
@@ -119,19 +121,76 @@ def printable(ps: dict) -> list:
     return [m[0], m[1], w - m[2], h - m[3]]
 
 
+def base_mm(ps: dict) -> float:
+    return 1.0 if ps.get("paper_mm", True) else 25.4
+
+
+def print_scale(ps: dict) -> float:
+    if ps.get("fit", True):
+        return 1.0
+    v = float(ps.get("scale") or 1.0)
+    return v if math.isfinite(v) and v > 0 else 1.0
+
+
 def unit_mm(d, ps: dict) -> float:
-    return 1.0 if d.metric or ps.get("paper_mm", True) else 25.4
+    """The millimetres on paper that one paper space unit takes."""
+    return base_mm(ps) * print_scale(ps)
+
+
+def paper_start(ps: dict) -> list:
+    """The millimetres from the corner of the paper to 0,0 of paper space. Sheets of other programs count from the printable area."""
+    o = ps.get("offset") or [0.0, 0.0]
+    m = ps["margins"] if ps.get("corner") == "printable" else [0.0, 0.0]
+    return [m[0] + o[0], m[1] + o[1]]
+
+
+def plot_window(ps: dict):
+    w = ps.get("window") or []
+    if len(w) != 4 or w[0] == w[2] or w[1] == w[3]:
+        return None
+    return [min(w[0], w[2]), min(w[1], w[3]), max(w[0], w[2]), max(w[1], w[3])]
+
+
+def placed(area, room, scale, center: bool, offset) -> tuple:
+    """Scale and shift in millimetres that put an area of the drawing on the printable part of the paper; no scale means fit."""
+    x0, y0, x1, y1 = area
+    w, h = x1 - x0, y1 - y0
+    w, h = max(w, h * 1e-9), max(h, w * 1e-9)
+    pw, ph = room[2] - room[0], room[3] - room[1]
+    s = scale
+    if s is None or not math.isfinite(s) or s <= 0:
+        s = min(pw / w, ph / h)
+    if center:
+        return s, room[0] + (pw - w * s) / 2.0 - x0 * s, room[1] + (ph - h * s) / 2.0 - y0 * s
+    return s, room[0] + offset[0] - x0 * s, room[1] + offset[1] - y0 * s
+
+
+def on_paper(d, ps: dict) -> tuple:
+    """Scale and shift from paper space to millimetres on the paper."""
+    win = plot_window(ps) if ps.get("plot_area") == "window" else None
+    k = unit_mm(d, ps)
+    if win is not None:
+        return placed(win, printable(ps), None if ps.get("fit", True) else k, bool(ps.get("center")), ps.get("offset") or [0.0, 0.0])
+    x, y = paper_start(ps)
+    return k, x, y
+
+
+def _units_rect(d, ps: dict, box) -> list:
+    s, tx, ty = on_paper(d, ps)
+    return [(box[0] - tx) / s, (box[1] - ty) / s, (box[2] - tx) / s, (box[3] - ty) / s]
+
+
+def sheet_rect(d, ps: dict) -> list:
+    return _units_rect(d, ps, [0.0, 0.0, *sheet_size(ps)])
 
 
 def sheet_units(d, ps: dict) -> tuple:
-    k = unit_mm(d, ps)
-    w, h = sheet_size(ps)
-    return w / k, h / k
+    x0, y0, x1, y1 = sheet_rect(d, ps)
+    return x1 - x0, y1 - y0
 
 
 def printable_units(d, ps: dict) -> list:
-    k = unit_mm(d, ps)
-    return [v / k for v in printable(ps)]
+    return _units_rect(d, ps, printable(ps))
 
 
 def parse_plot_scale(text) -> float:
@@ -178,6 +237,7 @@ def _bool(v, what):
 
 def apply_changes(d, ps: dict, changes: dict) -> dict:
     out = normalize(d, ps)
+    before = (out["width"], out["height"], out["landscape"])
     ch = dict(changes)
     orient = ch.pop("orientation", None)
     if orient is not None:
@@ -204,12 +264,18 @@ def apply_changes(d, ps: dict, changes: dict) -> dict:
             raise LayoutError("The paper size must be numbers in millimetres.")
         if not papers.sane(w, h):
             raise LayoutError("The paper sides are between 0 and 5080 millimetres.")
-        out["width"], out["height"] = w, h
-        out["paper"] = papers.name_for_size(w, h)
+        if any(abs(a - b) > 0.01 for a, b in zip(sorted((w, h)), sorted((out["width"], out["height"])))):
+            out["width"], out["height"] = w, h
+            out["paper"] = papers.name_for_size(w, h)
     if "landscape" in ch:
         out["landscape"] = _bool(ch["landscape"], "Landscape")
     lo, hi = min(out["width"], out["height"]), max(out["width"], out["height"])
     out["width"], out["height"] = (hi, lo) if out["landscape"] else (lo, hi)
+    if "rotation" in out and before != (out["width"], out["height"], out["landscape"]):
+        if sorted(before[:2]) == [lo, hi]:
+            out["rotation"] = 0 if out["rotation"] % 2 else 1
+        else:
+            out.pop("rotation")
     if "margins" in ch:
         try:
             m = [float(v) for v in ch["margins"]]
@@ -222,7 +288,7 @@ def apply_changes(d, ps: dict, changes: dict) -> dict:
         raise LayoutError("The margins leave no printable area.")
     if "plot_area" in ch:
         a = str(ch["plot_area"]).strip().casefold()
-        if a not in PLOT_AREAS:
+        if a not in PLOT_AREAS and not (a == "view" and out.get("plot_view")):
             raise LayoutError("The plot area is layout, extents, display, window or limits.")
         out["plot_area"] = a
     if "window" in ch:
@@ -253,6 +319,8 @@ def apply_changes(d, ps: dict, changes: dict) -> dict:
             out[key] = _bool(ch[key], label)
     for key in ("device", "style_table"):
         if key in ch:
+            if key == "style_table" and str(ch[key]).strip() != out[key]:
+                out.pop("use_styles", None)
             out[key] = str(ch[key]).strip()
             if len(out[key]) > 255:
                 raise LayoutError("The name is too long.")
@@ -405,8 +473,8 @@ def _default_layout_view(doc, tab: str) -> dict:
     d = doc.drawing
     rec = d.tables["layouts"].get(tab.split(":", 1)[1])
     ps = normalize(d, rec.get("page_setup") if rec else None)
-    w, h = sheet_units(d, ps)
-    return {"center": [w / 2.0, h / 2.0], "height": h * 1.08}
+    x0, y0, x1, y1 = sheet_rect(d, ps)
+    return {"center": [(x0 + x1) / 2.0, (y0 + y1) / 2.0], "height": (y1 - y0) * 1.08}
 
 
 def _enter_view(doc, tab: str) -> None:

@@ -20,7 +20,8 @@ def _run(ctx, fn):
         out = fn(h)
     except (M.BuildingError, KeyError) as err:
         raise CommandError(str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err))
-    M.save(ctx.d, h)
+    for line in M.save(ctx.d, h):
+        ctx.say(line)
     return out
 
 
@@ -58,6 +59,11 @@ def _add(ctx, raw: dict) -> dict:
 
     e = _run(ctx, go)
     ctx.say("%s %s added on %s." % (e["kind"].capitalize(), e["id"], e["storey"]))
+    if e["kind"] == "stair":
+        from app.building import stairrules
+
+        for line in stairrules.steps(_h(ctx), e):
+            ctx.say(line)
     return e
 
 
@@ -407,7 +413,7 @@ def bexport(ctx):
 
 @executes("bexport")
 def bexport_exec(ctx, args):
-    from app.building import export
+    from app.building import export, identity
     from app.cmd import barred
     from app.core.outputs import OutputRefused, checked
     from app.services import bim
@@ -421,6 +427,6 @@ def bexport_exec(ctx, args):
         raise CommandError(why)
     h = _h(ctx)
     try:
-        return export.write(export.payload(h, target, str(args.get("schema") or "IFC4"), str(args.get("mvd") or "reference"), str(args.get("mapping") or ""), key=ctx.doc.id))
+        return export.write(export.payload(h, target, str(args.get("schema") or "IFC4"), str(args.get("mvd") or "reference"), str(args.get("mapping") or ""), key=identity.of(ctx.d)))
     except (bim.BimError, KeyError, M.BuildingError) as err:
         raise CommandError(str(err))

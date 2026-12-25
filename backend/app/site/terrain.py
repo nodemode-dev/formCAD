@@ -379,22 +379,18 @@ def extend_landxml(text: str, S: dict) -> str:
     ET.register_namespace("", NS)
     root = ET.fromstring(text.split("\n", 1)[1] if text.startswith("<?xml") else text)
     q = lambda t: "{%s}%s" % (NS, t)
-    names = {s["name"]: s for s in S["surfaces"].values()}
-    for sf in root.iter(q("Surface")):
-        s = names.get(sf.get("name"))
-        if s is None:
-            continue
+    for sf, s in zip(root.iter(q("Surface")), S["surfaces"].values()):
         src = ET.Element(q("SourceData"))
         if s.get("breaklines") or s.get("soft_breaklines"):
             bls = ET.SubElement(src, q("Breaklines"))
-            for kind, rows in (("standard", s.get("breaklines") or []), ("nonDestructive", s.get("soft_breaklines") or [])):
+            for kind, rows in (("standard", s.get("breaklines") or []), ("nondestructive", s.get("soft_breaklines") or [])):
                 for b in rows:
                     ET.SubElement(ET.SubElement(bls, q("Breakline"), {"brkType": kind}), q("PntList3D")).text = " ".join(_p3(p) for p in b)
         if s.get("outer") or s.get("hides"):
             bd = ET.SubElement(src, q("Boundaries"))
             for kind, rows in (("outer", [s["outer"]] if s.get("outer") else []), ("void", s.get("hides") or [])):
                 for b in rows:
-                    ET.SubElement(ET.SubElement(bd, q("Boundary"), {"bndType": kind, "name": kind}), q("PntList2D")).text = " ".join(_p2(p) for p in b)
+                    ET.SubElement(ET.SubElement(bd, q("Boundary"), {"bndType": kind, "edgeTrim": "true", "name": kind}), q("PntList2D")).text = " ".join(_p2(p) for p in b)
         if len(src):
             sf.insert(0, src)
     pts = list((S.get("points") or {}).values())
@@ -424,17 +420,34 @@ def extend_landxml(text: str, S: dict) -> str:
                 st = ET.SubElement(ss, q("Struct"), {"name": s["id"], "desc": s["name"], "elevRim": "%.4f" % (s["rim"] / 1000.0), "elevSump": "%.4f" % (s["invert"] / 1000.0)})
                 ET.SubElement(st, q("Center")).text = _p2(s["at"])
                 ET.SubElement(st, q("CircStruct"), {"diameter": "%.4f" % (s["diameter"] / 1000.0)})
+                ends = [(p["invert_in"], "in", p["id"]) for p in S["pipes"].values() if p["to"] == s["id"]] + [(p["invert_out"], "out", p["id"]) for p in S["pipes"].values() if p["from"] == s["id"]]
+                for level, way, pid in ends:
+                    ET.SubElement(st, q("Invert"), {"elev": "%.4f" % (level / 1000.0), "flowDir": way, "refPipe": pid})
             pp = ET.SubElement(pn, q("Pipes"))
             for p in S["pipes"].values():
                 if p.get("network", net) != net:
                     continue
-                el = ET.SubElement(pp, q("Pipe"), {"name": p["id"], "refStart": p["from"], "refEnd": p["to"], "elevStart": "%.4f" % (p["invert_out"] / 1000.0), "elevEnd": "%.4f" % (p["invert_in"] / 1000.0)})
+                run = math.dist(S["structures"][p["from"]]["at"], S["structures"][p["to"]]["at"])
+                el = ET.SubElement(pp, q("Pipe"), {"name": p["id"], "refStart": p["from"], "refEnd": p["to"], "length": "%.4f" % (run / 1000.0)})
                 ET.SubElement(el, q("CircPipe"), {"diameter": "%.4f" % (p["diameter"] / 1000.0)})
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="unicode")
 
 
 def _nums(t) -> list:
     return [float(x) for x in (t or "").replace(",", " ").split()]
+
+
+def _across(root, ns: str):
+    """Pipe and manhole diameters have a unit of their own in LandXML, often inches in a file in feet."""
+    from app.site.exchange import FEET, METRES, _unit_of
+
+    head = root.find(ns + "Units")
+    m = next(iter(head), None) if head is not None else None
+    name = (m.get("diameterUnit") or "").lower().replace(" ", "") if m is not None else ""
+    k = FEET.get(name) or METRES.get(name)
+    small = 0.0254 if m is not None and m.tag == ns + "Imperial" else 0.001
+    line = _unit_of(root, ns)
+    return lambda v: float(v) * 1000.0 * (k or (small if float(v) > 10.0 else line))
 
 
 def read_extra(text: str) -> dict:
@@ -451,14 +464,14 @@ def read_extra(text: str) -> dict:
         if len(v) >= 2:
             pts.append({"name": el.get("name") or "", "code": el.get("desc") or el.get("code") or "", "x": v[1] * 1000.0, "y": v[0] * 1000.0, "z": (v[2] * 1000.0) if len(v) > 2 else 0.0})
     surf = {}
-    for sf in root.iter(ns + "Surface"):
+    for nth, sf in enumerate(root.iter(ns + "Surface")):
         d = {"breaklines": [], "soft_breaklines": [], "outer": None, "hides": []}
         for b in sf.iter(ns + "Breakline"):
             for pl in b.iter(ns + "PntList3D"):
                 v = _nums(pl.text)
                 line = [[v[i + 1] * 1000.0, v[i] * 1000.0, v[i + 2] * 1000.0] for i in range(0, len(v) - 2, 3)]
                 if len(line) >= 2:
-                    d["soft_breaklines" if b.get("brkType") == "nonDestructive" else "breaklines"].append(line)
+                    d["soft_breaklines" if (b.get("brkType") or "").lower() == "nondestructive" else "breaklines"].append(line)
         for b in sf.iter(ns + "Boundary"):
             ring = []
             for tag, k in (("PntList2D", 2), ("PntList3D", 3)):
@@ -470,16 +483,20 @@ def read_extra(text: str) -> dict:
                     d["outer"] = ring
                 elif b.get("bndType") in ("void", "island", "hide"):
                     d["hides"].append(ring)
-        surf[sf.get("name") or "Surface"] = d
-    structs, pipes = [], []
+        surf[nth] = d
+    structs, pipes, inverts = [], [], {}
+    across = _across(root, ns)
     for el in root.iter(ns + "Struct"):
         c = el.find(ns + "Center")
         v = _nums(c.text) if c is not None else []
         circ = el.find(ns + "CircStruct")
         net = None
+        for i in el.iter(ns + "Invert"):
+            if i.get("elev") and i.get("refPipe"):
+                inverts[(i.get("refPipe"), el.get("name"))] = float(i.get("elev")) * 1000.0
         structs.append({"name": el.get("name"), "desc": el.get("desc") or el.get("name"), "at": [v[1] * 1000.0, v[0] * 1000.0] if len(v) >= 2 else None,
                         "rim": float(el.get("elevRim", "nan")) * 1000.0, "invert": float(el.get("elevSump", "nan")) * 1000.0,
-                        "diameter": float(circ.get("diameter")) * 1000.0 if circ is not None and circ.get("diameter") else 1200.0, "network": net})
+                        "diameter_mm": across(circ.get("diameter")) if circ is not None and circ.get("diameter") else 1200.0, "network": net})
     for pn in root.iter(ns + "PipeNetwork"):
         kind = pn.get("pipeNetType") or "storm"
         for el in pn.iter(ns + "Struct"):
@@ -488,8 +505,9 @@ def read_extra(text: str) -> dict:
                     s["network"] = kind if kind in ("storm", "sanitary") else "storm"
         for el in pn.iter(ns + "Pipe"):
             circ = el.find(ns + "CircPipe")
-            pipes.append({"name": el.get("name"), "from": el.get("refStart"), "to": el.get("refEnd"), "diameter": float(circ.get("diameter")) * 1000.0 if circ is not None and circ.get("diameter") else 300.0,
-                          "invert_out": float(el.get("elevStart")) * 1000.0 if el.get("elevStart") else None, "invert_in": float(el.get("elevEnd")) * 1000.0 if el.get("elevEnd") else None})
+            level = lambda old, node: float(el.get(old)) * 1000.0 if el.get(old) else inverts.get((el.get("name"), node))
+            pipes.append({"name": el.get("name"), "from": el.get("refStart"), "to": el.get("refEnd"), "diameter_mm": across(circ.get("diameter")) if circ is not None and circ.get("diameter") else 300.0,
+                          "invert_out": level("elevStart", el.get("refStart")), "invert_in": level("elevEnd", el.get("refEnd"))})
     feats = []
     for f in root.iter(ns + "PlanFeature"):
         line = []

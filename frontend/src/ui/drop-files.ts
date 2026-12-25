@@ -19,7 +19,8 @@ async function keep(file: File, group: string): Promise<string> {
 }
 
 async function open(files: File[], folders: string[]): Promise<void> {
-  const known = files.filter((f) => OPENABLE.has(ext(f.name)));
+  const papers = files.filter((f) => ext(f.name) === 'pdf');
+  const known = files.filter((f) => OPENABLE.has(ext(f.name)) || papers.includes(f));
   const beside = known.length ? files.filter((f) => BESIDE.has(ext(f.name))) : [];
   const odd = files.filter((f) => !known.includes(f) && !beside.includes(f)).map((f) => f.name);
   if (odd.length) toast(`${t('FormCAD cannot open this type of file')}: ${odd.join(', ')}`, 'error');
@@ -37,7 +38,9 @@ async function open(files: File[], folders: string[]): Promise<void> {
       toast(`${f.name}: ${failure(e)}`, 'error');
     }
   }
-  for (const p of paths) await docStore.openPath(p);
+  const sheets = paths.filter((p) => ext(p) === 'pdf');
+  for (const p of paths) if (!sheets.includes(p)) await docStore.openPath(p);
+  if (sheets.length) await (await import('./trade/trades')).openPapers(sheets);
 }
 
 export function openDropped(files: File[], folders: string[]): void {

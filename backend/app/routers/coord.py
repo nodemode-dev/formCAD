@@ -7,8 +7,9 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.bim import clash as engine
 from app.bim import federation, links, store
-from app.building import export
+from app.building import export, identity
 from app.building import model as bmodel
 from app.building import service as bservice
 from app.doc import ids
@@ -17,6 +18,7 @@ from app.services import bim
 
 router = APIRouter(tags=["coordination"])
 MODES = ("intersection", "clearance", "collision")
+WORDS = {"clearance": "Gap", "collision": "Touching", "touching": "Touching"}
 LOOK = np.array([1.0, 1.0, -0.8]) / np.linalg.norm([1.0, 1.0, -0.8])
 
 
@@ -47,7 +49,7 @@ def _handle(doc, h: dict, mid: str, tmp: list) -> str:
             raise HTTPException(400, "The building has no elements.")
         d = tempfile.mkdtemp(prefix="fc-clash-")
         path = os.path.join(d, "building.ifc")
-        export.write(export.payload(hb, path, "IFC4", "design", "", key=doc.id))
+        export.write(export.payload(hb, path, "IFC4", "design", "", key=identity.of(doc.drawing)))
         handle = bim.call("open", {"path": path})["model"]
         tmp.append((handle, d))
         return handle
@@ -113,7 +115,7 @@ def clash(doc_id: str, body: ClashBody) -> dict:
                 h["bcf"] = b
                 if len(b["topics"]) < MAX_TOPICS:
                     t = {"guid": str(uuid.uuid4()), "title": "Clash: %s %s with %s %s" % (c["a_class"][3:], c["a_name"] or c["a"], c["b_class"][3:], c["b_name"] or c["b"]),
-                         "description": "%s, %.0f mm, found by a %s run of %s against %s." % (c["type"], c["distance"], body.mode, names.get(body.a, body.a), names.get(body.b or body.a, body.b or body.a)),
+                         "description": "%s, %.0f mm, found by a %s run of %s against %s." % (WORDS.get(c["type"], "Overlap"),c["distance"], body.mode, names.get(body.a, body.a), names.get(body.b or body.a, body.b or body.a)),
                          "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(), "assigned": "", "model": body.a, "comments": [],
                          "viewpoints": [{"name": "clash", "camera": {k: cam[k] for k in ("position", "direction", "up", "fov")}, "selection": [c["a"], c["b"]], "clipping": []}]}
                     b["topics"].append(t)
@@ -227,6 +229,7 @@ def run_clash_set(doc_id: str, sid: str) -> dict:
             raise KeyError("No clash set %s." % sid)
         origin = h.get("origin") or [0.0, 0.0, 0.0]
         items = s.setdefault("items", {})
+        engine.carry(items, res["clashes"])
         seen = set()
         new = again = 0
         b = h.get("bcf") or {"path": "", "version": "3.0", "topics": []}
@@ -260,7 +263,7 @@ def run_clash_set(doc_id: str, sid: str) -> dict:
                 t = topics.get(it.get("topic") or "")
                 if t is None and len(b["topics"]) < MAX_TOPICS:
                     t = {"guid": str(uuid.uuid4()), "title": "Clash: %s %s with %s %s" % (c["a_class"][3:], c["a_name"] or c["a"], c["b_class"][3:], c["b_name"] or c["b"]),
-                         "description": "%s, %.0f mm, from clash set %s." % (c["type"], c["distance"], s["name"]), "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(),
+                         "description": "%s, %.0f mm, from clash set %s." % (WORDS.get(c["type"], "Overlap"),c["distance"], s["name"]), "status": "Open", "type": "Clash", "author": _author(doc_id), "created": _now(),
                          "assigned": it.get("assignee", ""), "model": s["a"], "comments": [], "labels": ["clash", s["name"]],
                          "viewpoints": [{"name": "clash", "camera": {k: cam[k] for k in ("position", "direction", "up", "fov")}, "selection": [c["a"], c["b"]], "clipping": []}]}
                     b["topics"].append(t)

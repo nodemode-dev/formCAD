@@ -25,7 +25,7 @@ const CLASS: Record<string, readonly [string, typeof MEDIA.siteAlign]> = {
   alignment: ['--site-align', MEDIA.siteAlign], offset: ['--site-offset', MEDIA.siteOffset], parcel: ['--site-parcel', MEDIA.siteParcel], course: ['--site-parcel', MEDIA.siteParcel], parking: ['--site-parking', MEDIA.siteParking],
   accessible: ['--site-access', MEDIA.siteAccess], island: ['--site-island', MEDIA.siteIsland], water: ['--site-water', MEDIA.siteWater], drain: ['--site-drain', MEDIA.siteDrain], survey: ['--site-parking', MEDIA.siteParking], map: ['--site-map', MEDIA.siteMap],
 };
-const RANK: Record<string, number> = { parcel: 0, alignment: 2, course: 3 };
+const RANK: Record<string, number> = { parcel: 0, alignment: 2, course: 3, contour: 4 };
 const PLACES: ReadonlyArray<readonly [number, number]> = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]];
 const STACK: typeof PLACES = [[0, 0], [0, 1], [0, -1], [0, 2], [0, -2], [0, 3]];
 const FONT = '11px -apple-system, "Segoe UI", Inter, system-ui, sans-serif';
@@ -460,7 +460,7 @@ export class SiteView implements ViewLayer {
         if (!p || !r || Math.hypot(p.x - r.x, p.y - r.y) < g.measureText(l.t).width * 0.9) continue;
       }
       if (l.c === 'parcel') lots.push({ s, t: l.t.split('  ') });
-      else { settle(); this.place(g, ink, grid, l.c === 'alignment' && this.editing ? { x: s.x + g.measureText(l.t).width / 2 + 9, y: s.y } : s, l.t, l.c === 'alignment' ? STACK.slice(0, 1) : l.c === 'course' ? STACK.slice(0, 3) : PLACES, false); }
+      else { settle(); this.place(g, ink, grid, l.c === 'alignment' && this.editing ? { x: s.x + g.measureText(l.t).width / 2 + 9, y: s.y } : s, l.t, l.c === 'alignment' || l.c === 'contour' ? STACK.slice(0, 1) : l.c === 'course' ? STACK.slice(0, 3) : PLACES, false); }
     }
     settle();
     if (this.editing && bim.area === 'site') {

@@ -37,9 +37,15 @@ def dimstyle_attribs(vars_: dict, version_rank: int) -> dict:
     return out
 
 
-def dstyle_xdata(overrides: dict) -> list:
+def dstyle_xdata(overrides: dict, handle_of=None) -> list:
+    """`handle_of` gives the handle of a block, text style or linetype that a variable names."""
     pairs = []
     for name, val in overrides.items():
+        if name in NAME_VARS and handle_of is not None:
+            h = handle_of(name, str(val or ""))
+            if h:
+                pairs += [(1070, NAME_VARS[name]), (1005, h)]
+            continue
         spec = DIM_CODES.get(name)
         if spec is None:
             continue
@@ -58,8 +64,9 @@ def dstyle_xdata(overrides: dict) -> list:
     return [(1000, "DSTYLE"), (1002, "{")] + pairs + [(1002, "}")]
 
 
-def parse_dstyle(tags) -> dict:
+def parse_dstyle(tags, name_of=None) -> dict:
     out = {}
+    named = {v: k for k, v in NAME_VARS.items()} if name_of is not None else {}
     items = [(t.code, t.value) for t in tags]
     i = 0
     while i < len(items) and items[i][1] != "{":
@@ -80,6 +87,11 @@ def parse_dstyle(tags) -> dict:
             elif kind == "r":
                 v = float(v)
             out[name] = v
+            i += 2
+        elif code == 1070 and val in named and items[i + 1][0] == 1005:
+            v = name_of(named[val], str(items[i + 1][1]))
+            if v is not None:
+                out[named[val]] = v
             i += 2
         else:
             i += 2

@@ -7,7 +7,7 @@ import numpy as np
 
 from app.building import geometry as G
 from app.building import model as M
-from app.building import rooms, solids, types, walls
+from app.building import edges, rooms, solids, types, walls
 
 MODEL_ID = "B"
 CHANGES_MAGIC = 0x43494246
@@ -99,9 +99,12 @@ def summary(h: dict) -> dict:
         if e["kind"] == "wall":
             row["length_m"] = round(walls.length(e) / 1000.0, 3)
             row["thickness"] = e["thickness"]
+            row["bulge"] = e.get("bulge") or 0.0
         for k in ("type", "own", "loose", "zone", "roof", "shape"):
             if e.get(k):
                 row[k] = e[k]
+        if e.get("bound"):
+            row["ties"] = edges.state(e)
         els.append(row)
     counts: dict = {}
     for e in h["elements"].values():

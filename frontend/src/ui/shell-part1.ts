@@ -97,7 +97,7 @@ async function runEngine(label: string, name: string, option?: string): Promise<
   if (!option && interceptCommand(name)) return;
   try {
     const asks = name === 'zoom' && (option === 'window' || option === 'object');
-    report(label, asks ? await api.sendInput(doc.id, `${name} ${option}`) : option ? await api.runCommand(doc.id, name, { option }) : await api.sendInput(doc.id, name), doc.id);
+    report(label, await api.runCommand(doc.id, name, asks ? { inputs: [option] } : option ? { option } : { inputs: [] }), doc.id);
   } catch (e) {
     toast(e instanceof ApiError || e instanceof Error ? e.message : 'The engine did not answer', 'error');
   }

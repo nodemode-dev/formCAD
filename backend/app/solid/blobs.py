@@ -8,7 +8,7 @@ MAX_BLOBS_TOTAL = 4096
 MESH_DIR = "meshes/"
 SIM_DIR = "sim/"
 PICTURE_DIR = "pictures/"
-NAME = re.compile(r"^(pictures/[0-9a-f]{24}\.(?:png|jpg|webp|uv)|parts/[0-9a-f]{24}\.brep|cache/[0-9a-f]{24}-[0-9a-z.]{1,12}\.mesh|meshes/[0-9a-f]{24}\.fmesh|sim/[0-9a-f]{24}\.npz)$")
+NAME = re.compile(r"^(pictures/[0-9a-f]{24}\.(?:png|jpg|webp|uv)|parts/[0-9a-f]{24}\.brep|cache/[0-9a-f]{24}-[0-9a-z.]{1,12}\.mesh|meshes/[0-9a-f]{24}\.fmesh|sim/[0-9a-f]{24}\.npz|review/[0-9a-f]{24}\.[a-z0-9]{1,8})$")
 
 
 def digest(data: bytes) -> str:
@@ -77,8 +77,15 @@ def container_entries(drawing) -> list:
 
     live |= forms.blobs_of(drawing.header.get("BUILDING"))
     pictures = None
+    from app.review import kept
+
+    review = kept.in_use(drawing.header)
     out = []
     for path, data in drawing.blobs.items():
+        if path.startswith(kept.DIR):
+            if path in review:
+                out.append((path, data))
+            continue
         if path.startswith(PICTURE_DIR):
             if pictures is None:
                 from app.render import looks

@@ -250,6 +250,41 @@ def _read(path: str, files_dir: str = "") -> dict:
     return {"version": version, "project": project, "topics": topics, "files": kept, "path": path}
 
 
+def _view_id(t: dict, i: int) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "%s/viewpoint/%d" % (t["guid"], i)))
+
+
+def _when(t: dict) -> float:
+    try:
+        return datetime.datetime.fromisoformat(str(t.get("modified") or t.get("created") or "").replace("Z", "+00:00")).astimezone().timestamp()
+    except ValueError:
+        return 0.0
+
+
+def join(mine: list, theirs: list) -> tuple:
+    """Topics of an opened file laid over the project's own: the later version of a topic counts, comments and views of
+    both stay, and a topic the file does not hold is kept."""
+    out = {t["guid"]: t for t in mine}
+    told = {"added": 0, "updated": 0, "kept": 0}
+    for t in theirs:
+        own = out.get(t["guid"])
+        if own is None:
+            out[t["guid"]] = t
+            told["added"] += 1
+            continue
+        first, second = (t, own) if _when(t) >= _when(own) else (own, t)
+        new = {**second, **first}
+        new["folder"], new["model"] = t.get("folder") or t["guid"], own.get("model") or ""
+        said = {c.get("guid") or (c.get("author"), c.get("text")): c for x in (second, first) for c in x.get("comments") or []}
+        new["comments"] = sorted(said.values(), key=lambda c: str(c.get("date") or ""))
+        views = {v.get("guid") or _view_id(t, i): v for x in (second, first) for i, v in enumerate(x.get("viewpoints") or [])}
+        new["viewpoints"] = [{**v, "guid": g} for g, v in views.items()]
+        told["updated"] += len(said) != len(own.get("comments") or []) or any((new.get(k) or "") != (own.get(k) or "") for k in ("status", "title", "description", "priority", "assigned", "labels"))
+        out[t["guid"]] = new
+    told["kept"] = len(out) - len(theirs)
+    return list(out.values()), told
+
+
 def frame(vp: dict, o: list, inward: bool) -> None:
     def f(p):
         if not p:
@@ -503,7 +538,11 @@ def prepare(t: dict) -> dict:
     out = []
     for i, v in enumerate(t.get("viewpoints") or []):
         v = dict(v)
-        v["guid"] = v.get("guid") or str(uuid.uuid4())
+        v["guid"] = v.get("guid") or _view_id(t, i)
+        pair = v.get("selection") or []
+        if t.get("type") == "Clash" and not v.get("components") and len(pair) == 2:
+            rows = [{"ifc": g, "system": "FormCAD"} for g in pair]
+            v["components"] = {"selection": rows, "exceptions": [], "default_visibility": True, "hints": None, "extra": [], "coloring": [{"color": c, "components": [r]} for c, r in zip(("FFE5484D", "FF30A46C"), rows)]}
         if not v.get("file"):
             v["file"] = "viewpoint.bcfv" if i == 0 else "%s.bcfv" % v["guid"]
         out.append(v)

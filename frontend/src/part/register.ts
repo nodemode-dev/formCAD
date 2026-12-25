@@ -14,7 +14,7 @@ import { configPanel, DesignTableDialog } from './config-ui';
 import { FeatureEditor } from './feature-editor';
 import { CREATE } from './kinds';
 import { MassDialog, MaterialDialog } from './material-ui';
-import { refGeoPanel, watchReference } from './refgeo-ui';
+import { refGeoPanel, startPlane, watchReference } from './refgeo-ui';
 import { SketchEntry } from './sketch-entry';
 import { messageOf, partStore } from './store';
 import { featureTreePanel } from './tree-panel';
@@ -31,6 +31,7 @@ const failed = (e: unknown): void => { toast(messageOf(e), 'error'); };
 
 const TOOLBAR: Array<[string, string, string]> = [
   ['pt-sketch', 'sketch', 'Start Sketch'],
+  ['pt-plane', 'ftPlane', 'Reference Plane'],
   ['pt-extrude', 'extrude', 'Extrude'],
   ['pt-extrude-cut', 'ftExtrudeCut', 'Extruded Cut'],
   ['pt-revolve', 'revolve', 'Revolve'],
@@ -59,6 +60,7 @@ function registerCommands(): void {
     if (f && f.type === 'sketch') void sketches?.edit(f.id);
     else toast(t('Select a sketch in the feature tree first.'));
   });
+  add('pt-plane', 'Reference Plane', () => startPlane());
   for (const c of CREATE) add(c.cmd, c.label, () => { void editor?.openNew(c.type); });
   add('pt-edit', 'Edit Selected Feature', () => {
     const f = partStore.selected;

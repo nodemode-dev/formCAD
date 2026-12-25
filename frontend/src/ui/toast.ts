@@ -1,4 +1,7 @@
+import { stopWork } from '../io/api';
+import { busyDoc } from '../io/closing';
 import { el } from './dom';
+import { t } from './i18n';
 import { icon } from './icons';
 import { loadPrefs } from './prefs';
 
@@ -63,7 +66,8 @@ export function toast(text: string, kind: 'info' | 'error' = 'info', opts: Notic
   const root = document.getElementById('toast-root');
   if (!root) return () => undefined;
   watchPointer(root);
-  const actions = opts.actions ?? [];
+  const busy = busyDoc(text);
+  const actions = opts.actions ?? (busy ? [{ label: t('Stop'), run: () => { stopWork(busy).catch(() => undefined); } }] : []);
   const ms = opts.ms ?? (actions.length ? 10000 : loadPrefs().noticeSeconds * 1000 || (kind === 'error' ? 6000 : 3600));
   const cls = `cv-toast${kind === 'error' ? ' is-error' : ''}`;
   const arm = (n: Element): void => { window.clearTimeout(timers.get(n)); if (ms > 0) timers.set(n, window.setTimeout(() => n.remove(), ms)); };

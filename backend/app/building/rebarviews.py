@@ -220,7 +220,7 @@ def e_cover(r: dict) -> float:
 def _table(h: dict, eid: str, x0: float, y0: float, scale: float) -> list:
     s = steel.bending_schedule(h, "", eid)
     cols = [("Mark", 26), ("Size", 12), ("No.", 10), ("Length m", 20), ("Shape", 14), ("kg", 16)] + [(k, 12) for k in s["letters"]]
-    rows = [[r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["mass_kg"], *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
+    rows = [[r["mark"], r["size_name"], r["number"], r["length_m"], r["shape"], r["mass_kg"], *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
     rows.append(["Total", "", sum(r["number"] for r in s["rows"]), "", "", s["mass_kg"], *([""] * len(s["letters"]))])
     rh, W = 5.0 * scale, sum(c for _, c in cols) * scale
     lines = [[n for n, _ in cols]] + rows

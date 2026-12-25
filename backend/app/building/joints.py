@@ -110,5 +110,14 @@ def web_compression(tfb: float, a: float, tp: float, tfc: float, r: float, tw: f
     return min(omega * beff * tw * fy / g0, omega * rho * beff * tw * fy / g1)
 
 
+def one_leg(rows: int, p1: float, d0: float, e2: float, area: float, t: float, fu: float, g2: float) -> float:
+    """An angle in tension held by one row of bolts in one leg, EN 1993-1-8 clause 3.10.3."""
+    if rows == 1:
+        return 2.0 * max(e2 - 0.5 * d0, 0.0) * t * fu / g2
+    low = 0.4 if rows == 2 else 0.5
+    beta = low + (0.7 - low) * min(1.0, max(0.0, (p1 / d0 - 2.5) / 2.5))
+    return beta * max(area - d0 * t, 0.0) * fu / g2
+
+
 def whitmore(rows: int, cols: int, pitch: float, gauge: float) -> float:
     return (cols - 1) * gauge + 2.0 * (rows - 1) * pitch * math.tan(math.radians(30.0))

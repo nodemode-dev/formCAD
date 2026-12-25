@@ -2,6 +2,7 @@ import copy
 import json
 import math
 import os
+import re
 import tempfile
 import threading
 from pathlib import Path
@@ -166,7 +167,9 @@ def bring_in(d, name: str, refresh: bool = False) -> dict:
     if src is None:
         if have is not None:
             return have
-        raise MaterialError("There is no material called %s in the library." % name)
+        names = [r["name"] for r in library()["materials"]]
+        near = [n for n in names if any(w.casefold() in n.casefold() for w in re.findall(r"\w{3,}", name))]
+        raise MaterialError("There is no material called %s in the library. %s %s." % (name, "Close to it:" if near else "It has", ", ".join((near or names)[:12])))
     rec = {k: copy.deepcopy(src[k]) for k in FIELDS if k in src}
     d.table_set(TABLE, rec)
     return rec

@@ -1,7 +1,7 @@
 import { ApiError } from '../io/api';
 import { events } from '../io/events';
 import { docStore } from '../ui/doc-store';
-import { MODEL, serves } from '../ui/panel-gate';
+import { gate, MODEL, serves } from '../ui/panel-gate';
 import { toast } from '../ui/toast';
 import { part, type Feature, type PartTree, type TypeSchema } from './api';
 
@@ -17,6 +17,8 @@ class PartStore {
   private timer = 0;
   private seq = 0;
   private typesDoc = '';
+  private asked: string | null = null;
+  private readonly panel = gate(['features'], null, () => this.refresh(0));
 
   constructor() {
     events.on('doc', (e) => { if (e.id === docStore.activeId) this.refresh(); });
@@ -50,12 +52,18 @@ class PartStore {
 
   refresh(delay = 90): void {
     if (this.timer) return;
-    this.timer = window.setTimeout(() => { this.timer = 0; if (serves(MODEL)) void this.load(); }, delay);
+    this.timer = window.setTimeout(() => { this.timer = 0; if (serves(MODEL) || this.wanted()) void this.load(); }, delay);
+  }
+
+  private wanted(): boolean {
+    const open = this.panel();
+    return this.asked !== docStore.activeId || this.features.length > 0 || open;
   }
 
   async load(): Promise<void> {
     const id = docStore.activeId;
     const n = ++this.seq;
+    this.asked = id;
     if (!id) {
       if (this.tree) { this.tree = null; this.emit(); }
       return;

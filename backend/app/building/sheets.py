@@ -626,7 +626,7 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
         bs = steel.bending_schedule(h)
         more = bs["letters"]
         return _table_prims({"columns": ["Member", "Bar mark", "Size", "No.", "Length m", "Shape", "Total m", "kg", *more], "widths": [20, 26, 12, 10, 22, 14, 20, 18] + [14] * len(more),
-                             "rows": [[r["member"], r["mark"], "H%d" % r["size"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], *(r["dims"].get(k, "") for k in more)] for r in bs["rows"]]
+                             "rows": [[r["member"], r["mark"], r["size_name"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], *(r["dims"].get(k, "") for k in more)] for r in bs["rows"]]
                              + [["", "Total", "", "", "", "", bs["total_m"], bs["mass_kg"], *([""] * len(more))]]})
     if v["type"] == "schedule":
         own = (h.get("schedules") or {}).get(v["schedule"])

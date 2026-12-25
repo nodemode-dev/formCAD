@@ -7,6 +7,7 @@ import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { bim } from '../p16/store';
 import { onView3d, view3d } from '../view3d/mount';
+import '../view3d/sketch-backdrop';
 import type { Viewport3D } from '../view3d/viewport';
 import { direct } from './api';
 import { brush } from './brush';
@@ -17,7 +18,9 @@ import { DirectTools } from './manager';
 import { directPanel } from './panel';
 import { choosePhoto, PhotoTool } from './photo';
 import { BoxTool, EraseTool, FigureTool, MoveTool, PaintTool, PlaceTool, TapeTool } from './place';
+import { OffsetTool } from './offset';
 import { PushTool } from './push';
+import { RotateTool } from './rotate';
 import { WalkTool } from './walk';
 
 let tools: DirectTools | null = null;
@@ -32,6 +35,8 @@ export const TOOLS: Array<[string, string, string, string]> = [
   ['arc', 'Draw Arc', 'Arc', 'arc'],
   ['freehand', 'Draw Freehand', 'Freehand', 'dxFree'],
   ['move', 'Move or Copy', 'Move or copy', 'move'],
+  ['rotate', 'Rotate or Copy', 'Rotate or copy', 'rotate'],
+  ['offset', 'Offset Outline', 'Offset outline', 'offset'],
   ['round', 'Round Edge by Dragging', 'Round edge', 'fillet'],
   ['chamfer', 'Chamfer Edge by Dragging', 'Chamfer edge', 'chamfer'],
   ['sweepalong', 'Sweep by Dragging', 'Sweep along edges', 'ftSweep'],
@@ -51,6 +56,8 @@ function attach(vp: Viewport3D): void {
   h.register('push', () => new PushTool(h));
   for (const k of ['line', 'rect', 'circle', 'polygon', 'arc', 'freehand'] as ShapeKind[]) h.register(k, () => new DrawTool(h, k));
   h.register('move', () => new MoveTool(h));
+  h.register('rotate', () => new RotateTool(h));
+  h.register('offset', () => new OffsetTool(h));
   h.register('round', () => new RoundTool(h, 'fillet'));
   h.register('chamfer', () => new RoundTool(h, 'chamfer'));
   h.register('sweepalong', () => new SweepTool(h));
@@ -126,6 +133,7 @@ commands.add({ id: 'dx-outliner', label: 'Outliner', group: 'Window', icon: 'vie
 
 const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool); return true; });
 pass(['pushpull', 'offsetface'], 'push');
+pass(['faceoffset'], 'offset');
 pass(['roundedge'], 'round');
 pass(['sweepalong'], 'sweepalong');
 pass(['sectionbox'], 'sectionbox');

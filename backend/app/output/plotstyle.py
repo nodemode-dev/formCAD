@@ -16,6 +16,7 @@ CAPS = ("object", "butt", "square", "round", "diamond")
 JOINS = ("object", "miter", "bevel", "round", "diamond")
 FILLS = ("object", "solid", "checkerboard", "crosshatch", "diamonds", "horizontal", "slant_left", "slant_right", "dots", "vertical")
 NONE_NAMES = ("", "none")
+FOREIGN_EXT = (".ctb", ".stb")
 
 
 class StyleError(Exception):
@@ -227,7 +228,13 @@ def find(d, name):
     key = str(name or "").strip().casefold()
     if key in NONE_NAMES:
         return None
-    return all_tables(d).get(key)
+    tables = all_tables(d)
+    stem, ext = os.path.splitext(key)
+    if key in tables or ext not in FOREIGN_EXT:
+        return tables.get(key)
+    stem = {"acad": "default"}.get(stem, stem)
+    got = tables.get(stem + " (named)") if ext == ".stb" else None
+    return got or next((t for t in (tables.get(stem),) if t and (t["kind"] == "named") == (ext == ".stb")), None)
 
 
 def summary(t):

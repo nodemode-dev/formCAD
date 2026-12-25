@@ -6,6 +6,8 @@ import { button, buttons, emptyWord, keyedList, note, numberCtl, reportBox, sect
 import { toolButtons } from './review-tools';
 import { ropts } from './review-view';
 import { bim, type Json } from './store';
+import { topts } from './takeoff-draw';
+import { issueWords } from './takeoff-more';
 import { money, options, table, type Part } from './takeoff-sets';
 
 const enc = encodeURIComponent;
@@ -29,8 +31,8 @@ export function itemPart(changed: () => void): Part {
   const cost = numberCtl('Unit cost', 0, () => void patch({ unit_cost: cost.get() ?? 0 }));
   const work = numberCtl('Labour per unit', 0, () => void patch({ labour: work.get() ?? 0 }));
   const waste = numberCtl('Waste %', 0, () => void patch({ waste: waste.get() ?? 0 }));
-  const depth = numberCtl('Depth or height (mm)', 0, () => void patch({ depth: depth.get() ?? 0 }));
-  const slope = numberCtl('Slope (%)', 0, () => void patch({ slope: slope.get() ?? 0 }));
+  const depth = textField('Depth or height', '0', (v) => void patch({ depth: v || '0' }));
+  const slope = textField('Slope (25%, 30° or 4:12)', '0', (v) => void patch({ slope: v || '0' }));
   const row = el('<div class="bim-toolrow"></div>');
   const paintHole = toolButtons(row, [['hole', 'Cut a hole out of the area']]);
   const pick = stacked(selectCtl('Recipe', []));
@@ -61,7 +63,7 @@ export function itemPart(changed: () => void): Part {
   const gone = button('Remove it', () => { const it = chosen(); if (it) { bim.select(null); void bim.reviewCall('DELETE', `takeoff/items/${enc(String(it.id))}`); } else toast(t('Pick an item first.'), 'info'); });
   s.body.append(state.el, name.el, group.el, cost.el, work.el, waste.el, buttons(gone), depth.el, slope.el, row, pick.el, buttons(button('Use the recipe', () => { const f = recipeOf(pick.get()); if (f) void patch({ formulas: f }); }, 'primary'),
     button('Add a line', () => void patch({ formulas: [...lines(), { name: t('Material'), expr: 'q', unit: String(chosen()?.unit ?? ''), unit_cost: 0, labour: 0 }] }))),
-  tip(t('A formula turns the measurement into a material: q is the quantity, a the area, p the outline length, h the length around cut-outs, d the depth in metres. Example: ceil(a*1.1/11.52).')), tb.el, save.el,
+  tip(t('A formula turns the measurement into a material: q is the quantity, a the area, p the outline length, h the length around cut-outs, d the depth in metres, l the length, v the volume, t the width, o the openings, w the waste as a factor, and lf, sf and cy the length, area and volume in feet and yards. Repeats are multiplied after it. Example: ceil(a*1.1/11.52).')), tb.el, save.el,
   buttons(button('Save as my recipe', () => {
     const it = chosen();
     if (!it || !lines().length || !save.get()) { rep.set([t('Pick an item that has a recipe, and type a name for it.')], true); return; }
@@ -72,15 +74,15 @@ export function itemPart(changed: () => void): Part {
     root: s.root,
     paint() {
       const it = chosen();
-      const free = it && it.source !== 'model';
-      state.set(!it ? t('Click an item in the list or on the sheet. Drag its corners to change it; double-click a corner to remove it.') : it.flag ? `${t(it.flag === 'check' ? 'Check this one' : 'Followed the drawing')}: ${it.flag_note ?? ''}` : `${it.id} · ${t('drag its corners on the sheet to change it')}`, it?.flag === 'check');
+      const free = !!it;
+      state.set(!it ? t('Click an item in the list or on the sheet. Drag its corners to change it; double-click a corner to remove it.') : ((it.issue ?? []) as string[]).length ? issueWords(it) : it.flag ? `${t(it.flag === 'check' ? 'Check this one' : 'Followed the drawing')}: ${it.flag_note ?? ''}` : `${it.id} · ${t('drag its corners on the sheet to change it')}`, it?.flag === 'check' || !!((it?.issue ?? []) as string[]).length);
       setValue(name.input as HTMLInputElement, String(it?.name ?? ''));
       setValue(group.input as HTMLInputElement, String(it?.assembly ?? ''));
-      setValue(cost.input as HTMLInputElement, String(it?.unit_cost ?? 0));
-      setValue(work.input as HTMLInputElement, String(it?.labour ?? 0));
+      setValue(cost.input as HTMLInputElement, String(Number(Number(it?.unit_cost ?? 0).toFixed(4))));
+      setValue(work.input as HTMLInputElement, String(Number(Number(it?.labour ?? 0).toFixed(4))));
       setValue(waste.input as HTMLInputElement, String(it?.waste ?? 0));
       setValue(depth.input as HTMLInputElement, String(it?.depth ?? 0));
-      setValue(slope.input as HTMLInputElement, String(it?.slope ?? 0));
+      setValue(slope.input as HTMLInputElement, it?.slope ? `${Number(Number(it.slope).toFixed(3))}%` : '0');
       options(pick.input as HTMLSelectElement, recipeRows('Choose a recipe'));
       const mats = (it?.materials ?? []) as Json[];
       render(free ? ((it.formulas ?? []) as Json[]).map((f, i) => ({ ...f, i, item: it.id, m: mats[i] })) : []);
@@ -122,9 +124,11 @@ export function bidPart(): Part {
 
 export function measureExtras(body: HTMLElement): () => void {
   const group = textField('Assembly for the bid', '', (v) => { ropts.assembly = v; });
-  const depth = numberCtl('Depth or height (mm, 0 for none)', 0, () => { ropts.depth = Number(depth.get() ?? 0); });
-  const slope = numberCtl('Slope (%, for a pitched roof)', 0, () => { ropts.slope = Number(slope.get() ?? 0); });
+  const gives = stacked(selectCtl('What to work out', [['', 'What I draw'], ['area', 'Area: a wall from its length and height'], ['volume', 'Volume: with the depth or width'], ['perimeter', 'Perimeter of an area']], () => { topts.gives = gives.get(); }));
+  const depth = textField('Depth or height', '', (v) => { topts.depth = v; });
+  const slope = textField('Slope (25%, 30° or 4:12)', '', (v) => { topts.slope = v; });
+  const times = numberCtl('Times (repeats)', 1, () => { topts.times = Number(times.get() ?? 1); });
   const pick = selectCtl('Recipe for new items', [], () => { ropts.recipe = recipeOf(pick.get()); });
-  body.append(group.el, depth.el, slope.el, pick.el);
+  body.append(gives.el, depth.el, slope.el, times.el, group.el, pick.el);
   return () => options(pick.input as HTMLSelectElement, recipeRows('No recipe'));
 }

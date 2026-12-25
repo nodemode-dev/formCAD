@@ -1,0 +1,78 @@
+import math
+
+import pytest
+
+from tests.review import pdfs
+from tests.review.pdfs import MM
+
+
+def plan(path, walls, words, shift=(0.0, 0.0), turn=0.0, scale=1.0, page=b""):
+    a = math.radians(turn)
+    m = "%.6f %.6f %.6f %.6f %.4f %.4f" % (scale * math.cos(a), scale * math.sin(a), -scale * math.sin(a), scale * math.cos(a), shift[0] * MM, shift[1] * MM)
+    ops = ["%.2f %.2f m %.2f %.2f l S" % tuple(v * MM for v in w) for w in walls] + ["BT /F1 10 Tf %.2f %.2f Td (%s) Tj ET" % (x * MM, y * MM, t) for x, y, t in words]
+    path.write_bytes(pdfs.build([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                                 b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> %s >>" % (420 * MM, 297 * MM, page),
+                                 pdfs.stream(("q %s cm 0.6 w %s Q" % (m, " ".join(ops))).encode()), b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]))
+    return path
+
+
+def house():
+    walls = [(x, 40, x, 250) for x in range(40, 380, 42)] + [(40, y, 376, y) for y in (40, 110, 125, 250)]
+    walls += [(45 + 37 * i % 310, 45 + 53 * i % 190, 52 + 37 * i % 310 + i % 5, 47 + 53 * i % 190 + i % 7) for i in range(50)]
+    words = [(48 + 42 * (i % 7), 60 + 30 * (i // 7), "R%03d" % i) for i in range(28)]
+    return walls, words
+
+
+def test_the_real_changes_are_found_in_their_place_on_a_moved_and_turned_sheet_and_markups_are_none(doc, tmp_path):
+    walls, words = house()
+    a = plan(tmp_path / "a.pdf", walls, words)
+    new = [w for i, w in enumerate(walls) if i != 3] + [(200, 60, 230, 95)]
+    b = plan(tmp_path / "b.pdf", new, [(x, y, "R107" if t == "R007" else t) for x, y, t in words], shift=(6.3, -4.1), turn=2.0)
+    sa, sb = pdfs.add_set(doc, a), pdfs.add_set(doc, b)
+    pdfs.mark(doc, sb, "cloud", [[300, 50], [350, 80]])
+    doc.post("/review/sets/%s/annotated" % sb, {"path": str(b)})
+    got = doc.post("/review/compare", {"a_set": sa, "a_page": 1, "b_set": sb, "b_page": 1})
+    by = {r["what"]: r["box"] for r in got["regions"] if not r.get("was")}
+    assert len(got["regions"]) == len(by) + sum(1 for r in got["regions"] if r.get("was"))
+    assert by["removed"] == pytest.approx([166, 47, 166, 257], abs=4.0)
+    assert by["added"] == pytest.approx([200, 202, 230, 237], abs=4.5)
+    words = [r for r in got["regions"] if r.get("was")]
+    assert {(r["was"], r["text"]) for r in words} == {("R007", "R107")}
+    for r in words:
+        assert 47 < r["box"][0] < 58 and 202 < r["box"][3] < 210
+
+
+def test_search_goes_over_all_sheets_of_all_sets(doc, tmp_path):
+    many, one = tmp_path / "many.pdf", tmp_path / "one.pdf"
+    many.write_bytes(pdfs.sheets(40, words=lambda i: "SHEET A-%03d Room %d office with door D%02d" % (i + 1, i, i)))
+    one.write_bytes(pdfs.sheets(1, page=b"/Rotate 90", words=lambda i: "SHEET B-001 plant room with door D07"))
+    m, o = pdfs.add_set(doc, many), pdfs.add_set(doc, one)
+    got = doc.get("/review/search", q="door d07")
+    assert [(h["set"], h["page"], h["sheet"]) for h in got["hits"]] == [(m, 8, "A-008"), (o, 1, "B-001")]
+    turned = got["hits"][1]["box"]
+    assert turned[3] - turned[1] > turned[2] - turned[0] and turned[0] == pytest.approx(60 / MM, abs=1.5)
+    assert doc.get("/review/search", q="nothing like this")["hits"] == []
+
+
+SEVEN = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "5": "afgcd", "6": "afgedc", "8": "abcdefg", "9": "abcdfg"}
+BAR = {"a": (0, 2, 1, 2), "b": (1, 1, 1, 2), "c": (1, 0, 1, 1), "d": (0, 0, 1, 0), "e": (0, 0, 0, 1), "f": (0, 1, 0, 2), "g": (0, 1, 1, 1)}
+
+
+def drawn(x, y, said, h=2.5):
+    k = h / 2
+    return [(x + (i * 1.7 + u0) * k, y + v0 * k, x + (i * 1.7 + u1) * k, y + v1 * k) for i, c in enumerate(said) for u0, v0, u1, v1 in (BAR[s] for s in SEVEN[c])]
+
+
+def test_one_other_digit_in_small_drawn_lettering_is_found_on_a_busy_sheet_and_nothing_else(doc, tmp_path):
+    walls, _words = house()
+    spots = [(50 + 41 * (i % 8), 55 + 23 * (i // 8)) for i in range(64)]
+    olds = ["8%d5" % (i % 4) for i in range(64)]
+    others = {i: "835" if s != "835" else "805" for i, s in enumerate(olds) if i % 8 == 3}
+    was = walls + [w for (x, y), s in zip(spots, olds) for w in drawn(x, y, s)]
+    now = walls + [w for i, ((x, y), s) in enumerate(zip(spots, olds)) for w in drawn(x, y, others.get(i, s))]
+    sa = pdfs.add_set(doc, plan(tmp_path / "a.pdf", was, []))
+    sb = pdfs.add_set(doc, plan(tmp_path / "b.pdf", now, [], scale=0.5, shift=(100, 60), page=b"/Rotate 90"))
+    got = doc.post("/review/compare", {"a_set": sa, "a_page": 1, "b_set": sb, "b_page": 1})["regions"]
+    found = {i for i, (x, y) in enumerate(spots) for r in got if r["box"][0] < x + 7 and r["box"][2] > x - 1 and r["box"][1] < 298 - y and r["box"][3] > 293.5 - y}
+    assert found == set(others)
+    assert len(got) <= 2 * len(others)

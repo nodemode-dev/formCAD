@@ -1,0 +1,227 @@
+import { useTool } from '../../p16/review-kit';
+import { reviewView } from '../../p16/review-view';
+import { bimStage } from '../../p16/stage';
+import { bim, type Json } from '../../p16/store';
+import { tools } from '../../p16/tools';
+import { docUrl, req } from '../../u8/net';
+import { commands, type Command } from '../commands';
+import { el, q, setClass, setHidden, setText, setTitle } from '../dom';
+import { pickPath } from '../file-dialogs';
+import { onLanguage, t } from '../i18n';
+import { icon } from '../icons';
+import { toast } from '../toast';
+import { toolIcon } from '../tool-icons';
+import { ScalePop } from './pops';
+import { addPapers, bringSurface, bringSurvey, inProject, pickPapers } from './trades';
+
+interface Group { name: string; tools: string[] }
+
+const inArea = (...areas: string[]) => (): boolean => inProject() && areas.includes(bim.area);
+const sheet = (): boolean => inArea('review', 'takeoff')() && !!bim.reviewPage() && bim.reviewSet()?.here !== false;
+const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
+
+const pop = new ScalePop();
+
+const paperTool = (id: string, tool: string, label: string, ic: string): Command => ({ id, label, icon: ic, group: 'Review', enabled: sheet, checked: () => bim.rtool === tool, run: () => { if (tool.startsWith('mark:')) void useTool(tool); else bim.setTool(tool); } });
+
+function turn(by: number): void {
+  const n = ((bim.reviewSet()?.pages ?? []) as Json[]).length;
+  bim.setPage(bim.rset, Math.min(n, Math.max(1, bim.rpage + by)));
+}
+
+const canTurn = (by: number) => (): boolean => sheet() && bim.rpage + by >= 1 && bim.rpage + by <= ((bim.reviewSet()?.pages ?? []) as Json[]).length;
+
+async function save(kind: 'pdf' | 'takeoff'): Promise<void> {
+  const pdf = kind === 'pdf';
+  const path = await pickPath('save', pdf ? 'Save Annotated PDF' : 'Export Takeoff', pdf ? 'reviewed.pdf' : 'takeoff.xlsx',
+    pdf ? [{ name: 'PDF document', extensions: ['pdf'] }] : [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }], pdf ? 'Save' : 'Export');
+  if (!path) return;
+  try {
+    const r = await req<Json>('POST', docUrl(bim.docId, pdf ? `review/sets/${encodeURIComponent(bim.rset)}/annotated` : 'review/takeoff/export'), { path });
+    toast(pdf ? `${r.path} · ${r.annotations} ${t('markups written')}` : `${r.path} · ${r.items} ${t('items')}`);
+  } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+}
+
+function member(kind: 'column' | 'beam'): void {
+  const types = (bim.building?.types ?? []) as Json[];
+  const chosen = (tools.options.types ?? {}) as Record<string, string>;
+  const steel = types.find((x) => x.kind === kind && /^steel/i.test(String(x.material ?? x.name)));
+  if (!chosen[kind] && steel) tools.options.types = { ...chosen, [kind]: String(steel.id) };
+  tools.set(kind);
+}
+
+const drawing = (id: string, tool: string, label: string, ic: string, run = (): void => tools.set(tool)): Command =>
+  ({ id, label, icon: ic, group: 'Steel', enabled: inArea('steel'), checked: () => !!tools.tool && tools.tool === tool, run });
+
+function panelTab(panel: string, at: string): void {
+  reveal(panel);
+  document.querySelector<HTMLElement>(`.cv-group[data-panel="${panel}"] ${at}`)?.click();
+}
+
+const steelTab = (id: string, tab: string, label: string, ic: string): Command => ({ id, label, icon: ic, group: 'Steel', enabled: inArea('steel'), run: () => panelTab('bimsteel', `[role="tab"][data-tab="${tab}"]`) });
+const siteTab = (id: string, n: number, label: string, ic: string): Command => ({ id, label, icon: ic, group: 'Civil', enabled: inArea('site'), run: () => panelTab('bimsite', `.site-tabs > :nth-child(${n})`) });
+
+commands.add(
+  { id: 'tr-add', label: 'Add a PDF...', icon: 'newFile', group: 'Review', enabled: inArea('review', 'takeoff'), run: () => { void pickPapers().then((p) => { if (p) void addPapers([p]); }); } },
+  { id: 'tr-prev', label: 'Previous Sheet', icon: 'chevronLeft', group: 'Review', enabled: canTurn(-1), run: () => turn(-1) },
+  { id: 'tr-next', label: 'Next Sheet', icon: 'chevronRight', group: 'Review', enabled: canTurn(1), run: () => turn(1) },
+  { id: 'tr-whole', label: 'Whole Sheet', icon: 'fitView', group: 'Review', enabled: sheet, run: () => reviewView.zoom.fit() },
+  paperTool('tr-cloud', 'mark:cloud', 'Cloud', 'revcloud'),
+  paperTool('tr-arrow', 'mark:arrow', 'Arrow', 'leader'),
+  paperTool('tr-text', 'mark:text', 'Text', 'text'),
+  paperTool('tr-callout', 'mark:callout', 'Callout', 'mleader'),
+  paperTool('tr-highlight', 'mark:highlight', 'Highlight', 'hatch'),
+  paperTool('tr-box', 'mark:rect', 'Box', 'rectangle'),
+  paperTool('tr-ink', 'mark:ink', 'Ink', 'spline'),
+  paperTool('tr-stamp', 'mark:stamp', 'Stamp', 'standards'),
+  paperTool('tr-dimension', 'mark:dimension', 'Dimension', 'dimAligned'),
+  paperTool('tr-area', 'mark:area', 'Area', 'boundary'),
+  { id: 'tr-scale', label: 'Set Scale...', icon: 'scale', group: 'Review', enabled: sheet, checked: () => bim.rtool === 'known' || bim.rtool === 'calibrate', run: () => pop.open() },
+  paperTool('tr-length', 'length', 'Length', 'measure'),
+  paperTool('tr-surface', 'area', 'Area', 'boundary'),
+  paperTool('tr-count', 'count', 'Count', 'gcPoint'),
+  paperTool('tr-hole', 'hole', 'Cut Out', 'dxPush'),
+  paperTool('tr-symbols', 'symbol', 'Find Symbols', 'search'),
+  { id: 'tr-save-pdf', label: 'Save Marked PDF...', icon: 'exportFile', group: 'Review', enabled: sheet, run: () => { void save('pdf'); } },
+  { id: 'tr-export-takeoff', label: 'Export Takeoff...', icon: 'exportFile', group: 'Review', enabled: () => inArea('review', 'takeoff')() && ((bim.review?.takeoff?.items ?? []) as Json[]).length > 0, run: () => { void save('takeoff'); } },
+  { id: 'tr-to-takeoff', label: 'Takeoff', icon: 'measure', group: 'Review', enabled: inProject, run: () => { void bimStage.setArea('takeoff'); } },
+  { id: 'tr-to-review', label: 'Markup', icon: 'revcloud', group: 'Review', enabled: inProject, run: () => { void bimStage.setArea('review'); } },
+  { id: 'tr-survey', label: 'Survey Points...', icon: 'gcPoint', group: 'Civil', enabled: inArea('site'), run: () => { void bringSurvey(surveyUnit.get()); } },
+  { id: 'tr-landxml', label: 'LandXML...', icon: 'surface', group: 'Civil', enabled: inArea('site'), run: () => { void bringSurface(); } },
+  siteTab('tr-ground', 1, 'Ground', 'csNetwork'), siteTab('tr-roads', 2, 'Roads', 'gcCurve'), siteTab('tr-land', 3, 'Land', 'boundary'),
+  siteTab('tr-water', 4, 'Water', 'pipe'), siteTab('tr-map', 5, 'Map', 'pfPlace'), siteTab('tr-plans', 6, 'Sheets', 'sheet'),
+  drawing('tr-gridline', 'gridline', 'Grid Line', 'grid'),
+  drawing('tr-column', 'column', 'Column', 'bmColumn', () => member('column')),
+  drawing('tr-beam', 'beam', 'Beam', 'line', () => member('beam')),
+  drawing('tr-slab', 'slab', 'Slab', 'bmSlab'),
+  { id: 'tr-levels', label: 'Grid and Levels', icon: 'sliders', group: 'Steel', enabled: inArea('steel'), run: () => reveal('bimbuild') },
+  steelTab('tr-members', 'members', 'Members', 'bmColumn'), steelTab('tr-joints', 'joints', 'Connections', 'joint'), steelTab('tr-bars', 'bars', 'Bars', 'array'),
+  steelTab('tr-shop', 'shop', 'Shop and Site', 'fab'), steelTab('tr-analysis', 'analysis', 'Analysis', 'simulate'),
+);
+
+const UNIT_KEY = 'formCAD.surveyUnit';
+export const surveyUnit = {
+  get: (): string => { try { return localStorage.getItem(UNIT_KEY) ?? 'Metres'; } catch { return 'Metres'; } },
+  set: (v: string): void => { try { localStorage.setItem(UNIT_KEY, v); } catch { return; } },
+};
+
+const VIEW: Group = { name: 'View', tools: ['zoom-fit', 'v3-home', 'v3-section'] };
+const OUTPUT: Group = { name: 'Output', tools: ['x:export', 'x:plot'] };
+
+const BARS: Readonly<Record<string, readonly Group[]>> = {
+  review: [
+    { name: 'Drawings', tools: ['tr-add', 'tr-prev', 'tr-next', 'tr-whole'] },
+    { name: 'Markup', tools: ['tr-cloud', 'tr-arrow', 'tr-text', 'tr-callout', 'tr-highlight', 'tr-box', 'tr-ink', 'tr-stamp'] },
+    { name: 'Measure', tools: ['tr-scale', 'tr-dimension', 'tr-area'] },
+    { name: 'Finish', tools: ['tr-save-pdf', 'tr-to-takeoff'] },
+  ],
+  takeoff: [
+    { name: 'Drawings', tools: ['tr-add', 'tr-prev', 'tr-next', 'tr-whole'] },
+    { name: 'Scale', tools: ['tr-scale'] },
+    { name: 'Measure', tools: ['tr-length', 'tr-surface', 'tr-hole', 'tr-count', 'tr-symbols'] },
+    { name: 'Finish', tools: ['tr-export-takeoff', 'tr-to-review'] },
+  ],
+  site: [
+    { name: 'Bring In', tools: ['tr-survey', 'tr-landxml'] },
+    { name: 'Work On', tools: ['tr-ground', 'tr-roads', 'tr-land', 'tr-water', 'tr-map', 'tr-plans'] },
+    VIEW, OUTPUT,
+  ],
+  steel: [
+    { name: 'Draw', tools: ['tr-gridline', 'tr-column', 'tr-beam', 'tr-slab'] },
+    { name: 'Steel and Rebar', tools: ['tr-members', 'tr-joints', 'tr-bars', 'tr-shop', 'tr-analysis', 'tr-levels'] },
+    VIEW, OUTPUT,
+  ],
+};
+
+const plain = (s: string): string => s.replace(/\.\.\.$/, '');
+
+export class TradeBar {
+  private readonly sets = new Map<string, { root: HTMLElement; nodes: Array<{ cmd: Command; node: HTMLButtonElement }>; names: Array<[HTMLElement, string]> }>();
+  private shown = '';
+  private raf = 0;
+
+  constructor(private readonly host: HTMLElement, private readonly root: HTMLElement) {
+    bim.onChange(() => this.queue());
+    tools.onChange(() => this.queue());
+    new MutationObserver(() => this.paint()).observe(root, { attributes: true, attributeFilter: ['data-workspace'] });
+    new ResizeObserver(() => this.fit()).observe(host);
+    onLanguage(() => { for (const s of this.sets.values()) this.label(s); this.fit(); });
+    this.paint();
+  }
+
+  sync(): void { this.paint(); }
+
+  private queue(): void {
+    if (this.area() !== this.shown) { this.paint(); return; }
+    if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.state(); });
+  }
+
+  private area(): string {
+    return this.root.dataset.workspace === 'bim' && bim.isBim() && bim.area in BARS ? bim.area : '';
+  }
+
+  private paint(): void {
+    const next = this.area();
+    if (next !== this.shown) {
+      const old = this.sets.get(this.shown);
+      if (old) setHidden(old.root, true);
+      this.shown = next;
+      if (next) setHidden((this.sets.get(next) ?? this.build(next)).root, false);
+      setClass(this.host, 'has-trade', !!next);
+      pop.close();
+      this.fit();
+    }
+    this.state();
+  }
+
+  private build(area: string): NonNullable<ReturnType<typeof this.sets.get>> {
+    const root = el('<div class="cv-ts tr-ts" role="toolbar" hidden></div>');
+    const set = { root, nodes: [] as Array<{ cmd: Command; node: HTMLButtonElement }>, names: [] as Array<[HTMLElement, string]> };
+    for (const g of BARS[area]) {
+      const box = el('<div class="cv-ts-group" role="group"><div class="cv-ts-tools"></div><span class="cv-ts-head tr-ts-name"></span></div>');
+      set.names.push([q(box, '.tr-ts-name'), g.name]);
+      const row = q(box, '.cv-ts-tools');
+      for (const id of g.tools) {
+        const cmd = commands.get(id);
+        if (!cmd) continue;
+        const node = el<HTMLButtonElement>(`<button class="cv-ts-tool" type="button">${icon(toolIcon(commands, id), 20)}<span class="cv-ts-label"></span></button>`);
+        node.dataset.tool = id;
+        node.addEventListener('click', () => { commands.run(id); this.queue(); });
+        row.append(node);
+        set.nodes.push({ cmd, node });
+      }
+      root.append(box);
+    }
+    root.addEventListener('wheel', (e) => { if (root.classList.contains('is-long') && !e.deltaX) root.scrollLeft += e.deltaY; }, { passive: true });
+    this.label(set);
+    this.host.append(root);
+    this.sets.set(area, set);
+    return set;
+  }
+
+  private label(set: { root: HTMLElement; nodes: Array<{ cmd: Command; node: HTMLButtonElement }>; names: Array<[HTMLElement, string]> }): void {
+    set.root.setAttribute('aria-label', t('Tools'));
+    for (const [n, name] of set.names) { setText(n, t(name)); n.closest('.cv-ts-group')?.setAttribute('aria-label', t(name)); }
+    for (const { cmd, node } of set.nodes) {
+      const text = plain(t(commands.label(cmd)));
+      setText(q(node, '.cv-ts-label'), text);
+      setTitle(node, text);
+    }
+  }
+
+  private fit(): void {
+    const r = this.sets.get(this.shown)?.root;
+    if (r && r.clientWidth) setClass(r, 'is-long', r.scrollWidth > r.clientWidth + 1);
+  }
+
+  private state(): void {
+    for (const { cmd, node } of this.sets.get(this.shown)?.nodes ?? []) {
+      const off = !commands.enabled(cmd);
+      if ((node.getAttribute('aria-disabled') === 'true') !== off) node.setAttribute('aria-disabled', String(off));
+      if (!cmd.checked) continue;
+      const on = !off && commands.checked(cmd);
+      setClass(node, 'is-on', on);
+      if (node.getAttribute('aria-pressed') !== String(on)) node.setAttribute('aria-pressed', String(on));
+    }
+  }
+}

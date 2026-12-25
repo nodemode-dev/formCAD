@@ -5,7 +5,7 @@ import numpy as np
 from app.core import guard
 from app.part import rebuild, store
 from app.part.registry import PartError
-from app.plastic import job, records, rule
+from app.plastic import job, records, rule, thickness
 from app.solid import work
 
 DEFAULT_SAMPLES = 1000
@@ -55,7 +55,7 @@ def wall_section(rl, wall, findings, nominal, skip, minor):
     faces = np.asarray(wall["faces"], dtype=np.int64)
     pts = np.asarray(wall["points"], dtype=np.float64).reshape(-1, 3)
     good = np.isfinite(th) & ~skip
-    out = {"method": wall["method"], "samples": int(len(th)), "used": int(np.count_nonzero(good)), "skipped": int(np.count_nonzero(skip)), "misses": int(np.count_nonzero(~np.isfinite(th))), "nominal": nominal, "min": None, "max": None, "median": None, "below_min_area_pct": None, "above_max_area_pct": None, "variation_pct": None}
+    out = {"method": wall["method"], "samples": int(len(th)), "used": int(np.count_nonzero(good)), "skipped": int(np.count_nonzero(skip)), "misses": int(np.count_nonzero(~np.isfinite(th))) - int(wall.get("left_out", 0)), "left_out": int(wall.get("left_out", 0)), "nominal": nominal, "min": None, "max": None, "median": None, "below_min_area_pct": None, "above_max_area_pct": None, "variation_pct": None}
     if not good.any():
         return out, {}
     v = th[good]
@@ -206,9 +206,9 @@ def run(doc, opts: dict | None = None) -> dict:
         entry = last_entry(doc)
         if entry is None:
             raise PartError("The part has no body to check.")
-        method = str(opts.get("method") or "sphere")
-        if method not in ("ray", "sphere"):
-            raise PartError("The wall thickness method is ray or sphere.")
+        method = str(opts.get("method") or "auto")
+        if method not in thickness.METHODS:
+            raise PartError("The wall thickness method is %s." % ", ".join(thickness.METHODS))
         samples = limits(opts.get("samples"))
         if method == "sphere":
             samples = min(samples, SPHERE_CAP)
@@ -223,7 +223,12 @@ def run(doc, opts: dict | None = None) -> dict:
         ins = job.interruptible(act, work.kcall, "pl_inspect", {"id": wid, "pull": pull, "grid": 7}, work.LONG)
         t1 = time.perf_counter()
         act.step("Measuring the wall thickness", 0.2)
-        wall = job.interruptible(act, work.kcall, "pl_wall", {"id": wid, "method": method, "samples": samples, "margin": margin}, work.LONG)
+        if method == "auto":
+            wall = job.interruptible(act, thickness.measure, work.kcall, wid, samples, ins["faces"])
+        elif method == "sphere":
+            wall = job.interruptible(act, thickness.spheres, work.kcall, wid, samples, margin)
+        else:
+            wall = job.interruptible(act, work.kcall, "pl_wall", {"id": wid, "method": method, "samples": samples, "margin": margin}, work.LONG)
         t2 = time.perf_counter()
         act.step("Writing the report", 0.95)
     findings: list = []

@@ -106,6 +106,20 @@ def _material_name(e) -> str:
     return getattr(mat, "Name", "") or ""
 
 
+def material_words(e) -> str:
+    mat = uel.get_material(e, should_skip_usage=True)
+    if mat is None:
+        return ""
+    if mat.is_a("IfcMaterialLayerSet"):
+        return " + ".join("%s %g" % (l.Material.Name if l.Material else "air", l.LayerThickness) for l in mat.MaterialLayers)
+    if mat.is_a("IfcMaterialList"):
+        return ", ".join(m.Name or "" for m in mat.Materials)
+    parts = getattr(mat, "MaterialProfiles", None) or getattr(mat, "MaterialConstituents", None)
+    if parts:
+        return ", ".join((p.Material.Name if p.Material else p.Name) or "" for p in parts)
+    return getattr(mat, "Name", "") or ""
+
+
 def _wall(e, k: float, z0: dict) -> dict | None:
     m = _matrix(e, k)
     ex = _extrusion(e)
@@ -361,9 +375,9 @@ def native(f) -> dict:
     for e in f.by_type("IfcCovering"):
         if e.PredefinedType == "CEILING":
             keep(e, _slab(e, k, z0, "ceiling"))
-    for cls in ("IfcStair", "IfcRailing", "IfcCurtainWall", "IfcMember", "IfcPlate", "IfcFooting", "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcBuildingElementProxy"):
+    for cls in ("IfcStair", "IfcRailing", "IfcCurtainWall", "IfcMember", "IfcPlate", "IfcFooting", "IfcFurnishingElement", "IfcFlowTerminal" if f.schema == "IFC2X3" else "IfcSanitaryTerminal", "IfcBuildingElementProxy"):
         for e in f.by_type(cls):
-            if e.Representation is not None and not any(r["guid"] == e.GlobalId for r in rest):
+            if e.Representation is not None:
                 keep(e, None)
     for e in f.by_type("IfcSpace"):
         keep(e, _slab(e, k, z0, "space"))

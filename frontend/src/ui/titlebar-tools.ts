@@ -137,7 +137,10 @@ export class TitleTools {
 
   private fill(needle: string): void {
     const c = this.d.commands, text = needle.trim().toLowerCase();
-    const found = c.all().filter((cmd) => c.enabled(cmd) && c.label(cmd) && (!text || t(c.label(cmd)).toLowerCase().includes(text))).slice(0, this.slots.length);
+    const rank = (name: string): number => (name === text ? 0 : name.startsWith(text) ? 1 : name.includes(` ${text}`) ? 2 : 3);
+    const all = c.all().filter((cmd) => c.enabled(cmd) && c.label(cmd)).map((cmd) => ({ cmd, name: t(c.label(cmd)).toLowerCase() }));
+    const met = text ? all.filter((r) => r.name.includes(text)).sort((a, b) => rank(a.name) - rank(b.name)) : all;
+    const found = met.slice(0, this.slots.length).map((r) => r.cmd);
     this.slots.forEach((b, i) => {
       const cmd = found[i];
       this.slotIds[i] = cmd ? cmd.id : null;

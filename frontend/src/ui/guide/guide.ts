@@ -11,6 +11,8 @@ import { icon } from '../icons';
 import { labelledTools } from '../shell-part1';
 import { sysvars } from '../sysvar-store';
 import { toast } from '../toast';
+import '../trade/register';
+import { kernelOffer } from './kernel-offer';
 import { DONE_KEY, finishedGuides, nextStep, sessionOf, SESSIONS, type GuideEntity, type GuideLook, type GuideSession } from './sessions';
 
 const LIVE_KEY = 'formCAD.guide';
@@ -23,7 +25,7 @@ class Guide {
     '<section class="cv-guide" role="complementary" hidden>' +
     `<header class="cv-guide-head"><span class="cv-guide-name"></span><span class="cv-guide-count"></span><button class="cv-icon-btn cv-guide-fold" type="button" aria-expanded="true">${icon('chevronDown', 14)}</button><button class="cv-icon-btn cv-guide-leave" type="button">${icon('close', 14)}</button></header>` +
     '<div class="cv-guide-bar" role="progressbar" aria-valuemin="0"><i></i></div>' +
-    '<div class="cv-guide-body"><div class="cv-guide-now" aria-live="polite"><h2 class="cv-guide-title"></h2><p class="cv-guide-text"></p></div><div class="cv-guide-keys"></div>' +
+    '<div class="cv-guide-body"><div class="cv-guide-now" aria-live="polite"><h2 class="cv-guide-title"></h2><p class="cv-guide-text"></p></div><div class="cv-guide-need" role="status" hidden><span></span><button class="cv-btn cv-btn-primary" type="button"></button></div><div class="cv-guide-keys"></div>' +
     '<footer class="cv-guide-foot"><span class="cv-guide-was" role="status"></span><button class="cv-btn cv-btn-ghost cv-guide-skip" type="button"></button><button class="cv-btn cv-guide-show" type="button"></button></footer></div></section>');
   private readonly keys: HTMLElement[] = [];
   private live: Live | null = null;
@@ -33,6 +35,7 @@ class Guide {
   private pulse: HTMLElement | null = null;
   private pulseTimer = 0;
   private folded = false;
+  private needed = -1;
 
   constructor(stage: HTMLElement) {
     const list = q(this.root, '.cv-guide-keys');
@@ -51,6 +54,24 @@ class Guide {
     });
     docStore.onChange(() => this.follow());
     onLanguage(() => this.paint());
+    this.on('.cv-guide-need button', () => kernelOffer.install());
+    kernelOffer.onChange(() => { this.need(); if (!kernelOffer.missing) this.look(); });
+  }
+
+  /** The line on the missing geometry kernel stays through the step it was installed in, so that the card keeps its place. */
+  private need(): void {
+    const live = this.live, k = kernelOffer;
+    const asks = !!live?.session.kernel && !this.away() && !this.over();
+    if (asks && k.missing) this.needed = live.step;
+    const on = asks && (k.missing || this.needed === live.step);
+    const box = q(this.root, '.cv-guide-need');
+    setHidden(box, !on);
+    setClass(this.root, 'is-needing', on);
+    if (!on) return;
+    const button = q<HTMLButtonElement>(box, 'button');
+    setText(q(box, 'span'), !k.missing ? t('The geometry kernel is installed. Carry on.') : k.installing ? `${t('Installing kernel')} ${Math.round(k.progress * 100)}%` : k.said ? t(k.said) : t('Solid shapes need the geometry kernel, a one-time download.'));
+    setText(button, t('Install kernel'));
+    button.style.visibility = k.missing && !k.installing ? '' : 'hidden';
   }
 
   get running(): string | null { return this.live?.session.id ?? null; }
@@ -194,6 +215,7 @@ class Guide {
   private paint(): void {
     const live = this.live;
     setHidden(this.root, !live);
+    this.need();
     if (!live) return;
     const { session, step } = live;
     const total = session.steps.length;
