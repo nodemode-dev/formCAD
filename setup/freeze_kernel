@@ -11,7 +11,7 @@ src="$(fc_native_path "$FORMCAD_ROOT")"
 rm -rf build dist
 pyinstaller --noconfirm --clean --onedir --name formcad-kernel \
   --distpath dist --workpath build --specpath build \
-  --collect-all OCP --collect-all build123d --hidden-import scipy.spatial \
+  --collect-all OCP --collect-all build123d --hidden-import scipy.spatial --exclude-module tkinter \
   "${FC_LEFT_OUT[@]}" "$src/kernel/formcad_kernel.py"
 fc_check_frozen dist/formcad-kernel
 bin="dist/formcad-kernel/formcad-kernel${ext}"

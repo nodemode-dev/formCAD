@@ -105,6 +105,12 @@ def test_the_windows_scripts_leave_out_the_same_modules_and_run_the_check(area):
     assert WORKERS[area] in lines[checks[0]] and lines[checks[0]].endswith("|| exit /b 1")
 
 
+@pytest.mark.parametrize("area", ["kernel", "mesher", "bim"])
+def test_every_worker_freeze_leaves_tk_out(area):
+    for script in (f"freeze_{area}", f"freeze_{area}.bat"):
+        assert "--exclude-module tkinter" in (SETUP / script).read_text(encoding="utf-8"), script
+
+
 @pytest.mark.parametrize("name", [
     "libreadline.so.8", "libreadline-1a2b3c4d.so.8.2", "libreadline.8.dylib", "libreadline8.dll", "libhistory.so.8",
     "readline.cpython-312-darwin.so", "readline.pyd", "_gdbm.cpython-312-x86_64-linux-gnu.so", "libgdbm.6.dylib",

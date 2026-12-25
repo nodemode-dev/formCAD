@@ -17,7 +17,9 @@ LIBRARIES = (
     ("libffi", "3", "MIT", "https://github.com/libffi/libffi", "Used by Python for ctypes.", ("libffi*",)),
     ("libuuid", "2", "BSD-3-Clause", "https://github.com/util-linux/util-linux",
      "Part of util-linux, used by Python for uuid. Copyright (C) 1996, 1997, 1998, 1999 Theodore Ts'o.", ("libuuid*",)),
-    ("microsoft-runtime", "14", "Microsoft Distributable Code terms", "https://github.com/python/cpython/blob/v3.12.13/PC/crtlicense.txt",
+    ("libuv", "1", "MIT AND BSD-2-Clause AND ISC", "https://github.com/libuv/libuv",
+     "Compiled into uvloop, which the engine includes or not depending on the system: on macOS and Linux, not on Windows.", ("libuv.*",)),
+    ("microsoft-runtime","14", "Microsoft Distributable Code terms", "https://github.com/python/cpython/blob/v3.12.13/PC/crtlicense.txt",
      "Windows only: the Visual C++ and Universal C runtime files that come with Python for Windows. The text is the one Python ships for them.",
      ("msvcp140*", "vcruntime140*", "concrt140*", "vcomp140*", "ucrtbase.dll", "api-ms-win-*")),
     ("mpdecimal", "any", "BSD-2-Clause", "https://www.bytereef.org/mpdecimal/", "Used by Python for decimal.", ("libmpdec*",)),
@@ -55,7 +57,7 @@ def texts(name: str) -> List[Tuple[str, str]]:
 
 
 def rows() -> List[Tuple[str, str, str, str, List[Tuple[str, str]], str]]:
-    return [(name, version, licence, source, texts(name), f"{MAY} {note}") for name, version, licence, source, note, _files in LIBRARIES]
+    return [(name, version, licence, source, texts(name), note if note.startswith("Compiled into") else f"{MAY} {note}") for name, version, licence, source, note, _files in LIBRARIES]
 
 
 def keys() -> set:
