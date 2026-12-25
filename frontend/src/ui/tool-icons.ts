@@ -25,7 +25,7 @@ const OWN: Record<string, string> = {
   'p13-study-panel': 'simulate', 'p13-mesh': 'meshTools', 'p13-solve': 'gcRun', 'p13-cancel': 'gcStop', 'p13-result-panel': 'history', 'p13-show-result': 'eye', 'p13-calc-panel': 'calculator',
   'rn-toggle': 'rnRender', 'rn-panel': 'sliders', 'rn-image': 'fileImage', 'rn-turntable': 'refresh', 'an1-panel': 'storyboard', 'an1-play': 'playTri', 'an1-close': 'close',
   'p14b-tab-sch': 'schematic', 'p14b-tab-pcb': 'pcb', 'p14b-tab-3d': 'cube', 'p14b-sch-panel': 'schematic', 'p14b-pcb-panel': 'pcb', 'p14b-out-panel': 'fab', 'p14b-drc': 'checklist', 'p14b-route': 'gcRun', 'p14b-route-cancel': 'gcStop',
-  'p16-new-project': 'newFile', 'p16-add-model': 'bim', 'p16-models-panel': 'layers', 'p16-tree-panel': 'viewList', 'p16-props-panel': 'properties', 'p16-issues-panel': 'issue', 'p16-clear-pick': 'close',
+  'p16-new-project': 'newFile', 'p16-add-model': 'bim', 'p16-models-panel': 'layers', 'p16-tree-panel': 'viewList', 'p16-props-panel': 'properties', 'p16-issues-panel': 'issue', 'p16-coord-panel': 'csBool','p16-clear-pick': 'close',
   'p16-draw-wall': 'bmWall', 'p16-draw-slab': 'bmSlab', 'p16-draw-roof': 'bmRoof', 'p16-draw-door': 'bmDoor', 'p16-draw-window': 'bmWindow', 'p16-draw-column': 'bmColumn',
 };
 

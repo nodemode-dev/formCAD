@@ -67,6 +67,7 @@ commands.add(
   { id: 'p16-tree-panel', label: 'Model Tree Panel', group: 'Window', run: () => reveal('bimtree'), enabled: isB },
   { id: 'p16-props-panel', label: 'IFC Properties Panel', group: 'Window', run: () => reveal('bimprops'), enabled: isB },
   { id: 'p16-issues-panel', label: 'Issues and Checks Panel', group: 'Window', run: () => reveal('bimissues'), enabled: isB },
+  { id: 'p16-coord-panel', label: 'Coordination Panel', group: 'Window', run: () => reveal('bimcoord'), enabled: isB },
   { id: 'p16-install-worker', label: 'Install BIM Worker', group: 'BIM', run: () => { void bim.installWorker(); } },
   { id: 'p16-clear-pick', label: 'Clear BIM Selection', group: 'BIM', run: () => bim.setPick(null), enabled: () => isB() && !!bim.pick },
   ...[...TOOLS.map(([id, label]) => [id, label, 'model'] as const), ...draws().map((d) => [d.id, d.label, d.area] as const)].map(([id, label, area]) => ({

@@ -394,7 +394,7 @@ export const TOOL_MENUS: Readonly<Record<ToolMenu, () => MenuItem[]>> = {
   render: () => under(view(), 'Render'),
   storyboard: () => ['an1-panel', 'an1-play', 'an1-close'],
   electronics,
-  bim: () => ['p16-new-project', 'p16-add-model', SEP, 'p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column', 'p16-draw-railing', 'p16-draw-space', 'p16-draw-object', 'p16-draw-tape', SEP, 'p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel', SEP, 'p16-clear-pick', 'p16-install-worker'],
+  bim: () => ['p16-new-project', 'p16-add-model', SEP, 'p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column', 'p16-draw-railing', 'p16-draw-space', 'p16-draw-object', 'p16-draw-tape', SEP, 'p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel', 'p16-coord-panel', SEP, 'p16-clear-pick', 'p16-install-worker'],
 };
 
 export function registerEngineCatalogue(): void {
