@@ -20,7 +20,7 @@
 .rvw-ink i { width: 12px; height: 12px; border-radius: 50%; background: var(--rv-ink); box-shadow: 0 0 0 1px var(--line-3); }
 .rvw-ink:hover { background: var(--bg-hover); }
 .rvw-ink.is-on { border-color: var(--accent-line); background: var(--accent-soft); }
-.bim-page[data-area="takeoff"] :is(.rvw-tools, .rvw-list) { display: none; }
+.bim-page[data-area="takeoff"] :is(.rvw-tools, .rvw-list, .rvw-inks, .rvw-opt) { display: none; }
 
 .rvw-main { flex: 1 1 auto; min-height: 0; display: flex; }
 .rvw-sheets { flex: 1 1 auto; min-width: 0; display: flex; }
@@ -67,7 +67,7 @@
 .rvw-list-head .cv-input { width: 150px; height: var(--ctl-sm); }
 .rvw-list-head .bim-tab { height: var(--ctl-sm); }
 .rvw-table { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.rvw-row { display: grid; grid-template-columns: 90px 44px 110px minmax(90px, 1fr) 110px 132px 180px; align-items: center; height: 26px; }
+.rvw-row { display: grid; grid-template-columns: 90px 60px 110px minmax(90px, 1fr) 110px 132px 180px; align-items: center; height: 26px; }
 .rvw-row > * { min-width: 0; padding: 0 var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rvw-heads { flex: none; height: 24px; border-block: 1px solid var(--line-1); background: var(--surface-2); scrollbar-gutter: stable; }
 .rvw-heads button { display: flex; align-items: center; gap: var(--space-1); height: 100%; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-11); cursor: pointer; }

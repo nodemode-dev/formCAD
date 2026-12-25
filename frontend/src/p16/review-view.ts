@@ -19,7 +19,7 @@ import { bim, type Json } from './store';
 export { MARK_COLOURS } from './review-draw';
 
 const SNAPS = new Set(['calibrate', 'known', 'length', 'area', 'hole', 'verify', 'pair', 'region', 'mark:dimension', 'mark:area', 'mark:perimeter', 'mark:volume', 'mark:angle', 'mark:line', 'mark:polyline', 'mark:polygon']);
-const TWO = new Set(['calibrate', 'known', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
+const TWO = new Set(['known', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
 const ONE = new Set(['mark:text', 'mark:stamp', 'punch', 'voice']);
 const BOXES = new Set(['symbol', 'region', 'mark:rect', 'mark:cloud', 'mark:highlight', 'mark:ellipse', 'mark:textbox', 'mark:image', 'mark:link']);
 const RINGS = new Set(['area', 'hole', 'mark:area', 'mark:polygon', 'mark:volume']);
@@ -545,7 +545,7 @@ class ReviewView {
     if (made.set === bim.rset && made.page === bim.rpage) picks.set([String(made.id)]);
   }
 
-  private async askScale(pts: number[][], tool: 'calibrate' | 'region'): Promise<number | null> {
+  private async askScale(pts: number[][], tool: 'known' | 'region'): Promise<number | null> {
     const mid = [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2], region = tool === 'region';
     const said = await typeOn(this.frame, { at: mid, page: this.size, one: true, hint: t(region ? 'Scale, for example 1:50' : 'Real length, for example 5000 or 5 m') });
     this.focus();
@@ -567,11 +567,11 @@ class ReviewView {
     this.paintDraft();
     if (!tool || !pts.length) return;
     const base = { set: bim.rset, page: bim.rpage };
-    if (tool === 'calibrate' || tool === 'known') {
+    if (tool === 'known') {
       if (pts.length < 2) return;
-      const here = tool === 'known', real = here ? await this.askScale(pts, 'calibrate') : ropts.distance;
+      const real = await this.askScale(pts, 'known');
       if (!real) return;
-      await bim.reviewCall('POST', `sets/${encodeURIComponent(base.set)}/pages/${base.page}/calibrate`, { points: pts.slice(0, 2), distance: real, all_pages: here ? false : ropts.all });
+      await bim.reviewCall('POST', `sets/${encodeURIComponent(base.set)}/pages/${base.page}/calibrate`, { points: pts.slice(0, 2), distance: real, all_pages: false });
       bim.setTool('');
     } else if (tool === 'length' || tool === 'area' || tool === 'count') {
       if ((tool === 'length' && pts.length < 2) || (tool === 'area' && pts.length < 3)) { toast(t(tool === 'area' ? 'An area needs three points or more.' : 'A length needs two points or more.'), 'info'); return; }

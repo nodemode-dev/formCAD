@@ -46,9 +46,9 @@ export function searchSection(): Part {
     } catch (e) { rep.set([text(e)], true); }
   };
   ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void go(); });
-  s.body.append(tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Number the sheets also reads clear print on scanned sheets, which takes a while for each.')),
-    buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })),
-    ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, bar.el, rep.el);
+  s.body.append(ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), rep.el, list,
+    tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Number the sheets also reads clear print on scanned sheets, which takes a while for each.')),
+    buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })), bar.el);
   return { root: s.root, paint: () => undefined };
 }
 
