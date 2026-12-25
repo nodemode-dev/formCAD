@@ -142,10 +142,13 @@ def reference_text(adef, value, m, att=None, ref_layer: str | None = None) -> Te
     sx = math.hypot(m[0], m[1])
     sy = math.hypot(m[2], m[3])
     det = m[0] * m[3] - m[1] * m[2]
-    rot = math.atan2(m[1], m[0])
-    if det < 0 and m[0] < 0:
-        rot = math.atan2(-m[1], -m[0])
-    t = Text(position=[pos[0], pos[1], 0.0], align_point=([ap[0], ap[1], 0.0] if ap is not None else None), height=float(adef.height) * sy, text=str(value), rotation=float(adef.rotation) + rot, width_factor=float(adef.width_factor) * (sx / sy if sy > 1e-300 else 1.0), oblique=float(adef.oblique), style=adef.style, halign=int(adef.halign), valign=int(adef.valign))
+    rot = float(adef.rotation) + math.atan2(m[1], m[0])
+    if det < 0:
+        c, s = math.cos(adef.rotation), math.sin(adef.rotation)
+        rot = math.atan2(m[1] * c + m[3] * s, m[0] * c + m[2] * s)
+        if blockxf.upright(rot) != blockxf.upright(adef.rotation):
+            rot += math.pi if rot <= 0 else -math.pi
+    t = Text(position=[pos[0], pos[1], 0.0], align_point=([ap[0], ap[1], 0.0] if ap is not None else None), height=float(adef.height) * sy, text=str(value), rotation=rot, width_factor=float(adef.width_factor) * (sx / sy if sy > 1e-300 else 1.0), oblique=float(adef.oblique), style=adef.style, halign=int(adef.halign), valign=int(adef.valign))
     t.layer = (att or {}).get("layer") or adef.layer
     col = (att or {}).get("color")
     t.color = adef.color if col is None else col

@@ -142,7 +142,7 @@ def _frame(m, rot):
     return u, v, math.hypot(u[0], u[1]), u[0] * v[1] - u[1] * v[0]
 
 
-def _upright(a):
+def upright(a):
     c = math.cos(a)
     return c > 1e-9 or (c > -1e-9 and math.sin(a) > 0)
 
@@ -170,7 +170,7 @@ def _text_through(e, m):
     if det > 0:
         e.rotation = turned
         return e
-    same = _upright(rot) == _upright(turned)
+    same = upright(rot) == upright(turned)
     e.rotation = turned if same else turned + math.pi
     if flat:
         row, col = divmod(e.attachment - 1, 3)
