@@ -44,7 +44,7 @@ export function steelPanel(): DockPanel {
       const showFamily = (want: string): void => {
         const f = fam.get(), sel = prof.input as HTMLSelectElement;
         const list = f ? profiles.filter((p) => (p.own ? 'My sizes' : String(p.family)) === f) : profiles;
-        sel.replaceChildren(...list.map((p) => new Option(`${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`, String(p.name))));
+        sel.replaceChildren(...list.map((p) => new Option(`${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`, String(p.name), p.name === 'HEA200')));
         if (list.some((p) => p.name === want)) sel.value = want;
       };
       const fam = selectCtl('Section table', [['', 'All section tables']], () => showFamily(prof.get()));

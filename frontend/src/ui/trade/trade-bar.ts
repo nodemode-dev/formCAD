@@ -1,3 +1,4 @@
+import { useTool } from '../../p16/review-kit';
 import { reviewView } from '../../p16/review-view';
 import { bimStage } from '../../p16/stage';
 import { bim, type Json } from '../../p16/store';
@@ -10,7 +11,7 @@ import { onLanguage, t } from '../i18n';
 import { icon } from '../icons';
 import { toast } from '../toast';
 import { toolIcon } from '../tool-icons';
-import { ScalePop, TextPop } from './pops';
+import { ScalePop } from './pops';
 import { addPapers, bringSurface, bringSurvey, inProject, pickPapers } from './trades';
 
 interface Group { name: string; tools: string[] }
@@ -20,10 +21,8 @@ const sheet = (): boolean => inArea('review', 'takeoff')() && !!bim.reviewPage()
 const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
 
 const pop = new ScalePop();
-const words = new TextPop();
 
-const paperTool = (id: string, tool: string, label: string, ic: string): Command => ({ id, label, icon: ic, group: 'Review', enabled: sheet, checked: () => bim.rtool === tool, run: () => { words.drop(); bim.setTool(tool); } });
-const wordTool = (id: string, tool: string, label: string, ic: string): Command => ({ ...paperTool(id, tool, label, ic), run: () => words.ask(id, tool) });
+const paperTool = (id: string, tool: string, label: string, ic: string): Command => ({ id, label, icon: ic, group: 'Review', enabled: sheet, checked: () => bim.rtool === tool, run: () => { if (tool.startsWith('mark:')) void useTool(tool); else bim.setTool(tool); } });
 
 function turn(by: number): void {
   const n = ((bim.reviewSet()?.pages ?? []) as Json[]).length;
@@ -69,8 +68,8 @@ commands.add(
   { id: 'tr-whole', label: 'Whole Sheet', icon: 'fitView', group: 'Review', enabled: sheet, run: () => reviewView.zoom.fit() },
   paperTool('tr-cloud', 'mark:cloud', 'Cloud', 'revcloud'),
   paperTool('tr-arrow', 'mark:arrow', 'Arrow', 'leader'),
-  wordTool('tr-text', 'mark:text', 'Text', 'text'),
-  wordTool('tr-callout', 'mark:callout', 'Callout', 'mleader'),
+  paperTool('tr-text', 'mark:text', 'Text', 'text'),
+  paperTool('tr-callout', 'mark:callout', 'Callout', 'mleader'),
   paperTool('tr-highlight', 'mark:highlight', 'Highlight', 'hatch'),
   paperTool('tr-box', 'mark:rect', 'Box', 'rectangle'),
   paperTool('tr-ink', 'mark:ink', 'Ink', 'spline'),
@@ -170,7 +169,6 @@ export class TradeBar {
       if (next) setHidden((this.sets.get(next) ?? this.build(next)).root, false);
       setClass(this.host, 'has-trade', !!next);
       pop.close();
-      words.close();
       this.fit();
     }
     this.state();

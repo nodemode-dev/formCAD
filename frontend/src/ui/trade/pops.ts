@@ -91,35 +91,3 @@ export class ScalePop extends Pop {
     this.show(this.ratio);
   }
 }
-
-export class TextPop extends Pop {
-  private readonly input: HTMLInputElement;
-  private mark = '';
-  private last = '';
-
-  constructor() {
-    super('<form><label><span data-t="Text of the markup"></span><input class="cv-input" type="text" autocomplete="off" maxlength="400"></label><button class="cv-btn cv-btn-primary" type="submit" data-t="Place it"></button></form>', 'tr-text');
-    this.input = q(this.root, 'input');
-    const words = (): void => { for (const n of this.root.querySelectorAll<HTMLElement>('[data-t]')) setText(n, t(n.dataset.t ?? '')); this.root.setAttribute('aria-label', t('Text of the markup')); };
-    words();
-    onLanguage(words);
-    q(this.root, 'form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!this.input.value.trim()) { this.input.focus(); return; }
-      ropts.text = this.last = this.input.value.trim();
-      this.close();
-      if (bim.rtool !== this.mark) bim.setTool(this.mark);
-    });
-  }
-
-  /** Words typed here belong to the text or callout they were typed for, not to the next cloud. */
-  drop(): void { if (this.last && ropts.text === this.last) ropts.text = ''; }
-
-  ask(tool: string, mark: string): void {
-    if (bim.rtool === mark) { bim.setTool(''); return; }
-    this.at = tool;
-    this.mark = mark;
-    this.input.value = ropts.text;
-    this.show(this.input);
-  }
-}
