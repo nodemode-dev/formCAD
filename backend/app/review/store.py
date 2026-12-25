@@ -7,6 +7,7 @@ from datetime import datetime
 
 from app.core import reach
 from app.core.eastern import EASTERN
+from app.review import kept
 from app.review import pages as P
 
 SCHEMA = 1
@@ -427,15 +428,7 @@ def punch_topics(R: dict, items: list | None = None) -> list:
     return out
 
 
-def voice_dir(doc_id: str) -> str:
-    from app.core import config
-
-    d = os.path.join(str(config.data_dir()), "voice", doc_id[:40])
-    os.makedirs(d, exist_ok=True)
-    return d
-
-
-def add_voice(R: dict, doc_id: str, raw: dict, data: bytes, author: str) -> dict:
+def add_voice(R: dict, d, raw: dict, data: bytes, author: str) -> dict:
     if not data or len(data) > 20 * 1024 * 1024:
         raise ReviewError("A voice note is 1 byte to 20 MB of recorded audio.")
     mime = str(raw.get("mime") or "audio/webm")
@@ -444,10 +437,7 @@ def add_voice(R: dict, doc_id: str, raw: dict, data: bytes, author: str) -> dict
         raise ReviewError("A voice note is webm, ogg, wav or mp4 audio.")
     page_of(R, str(raw.get("set") or ""), int(raw.get("page") or 1))
     vid = new_id(R, "V")
-    path = os.path.join(voice_dir(doc_id), vid + ext)
-    with open(path, "wb") as fh:
-        fh.write(data)
-    v = {"id": vid, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "at": _pts([raw.get("at") or [0, 0]], 1)[0], "file": os.path.basename(path), "mime": mime.split(";")[0],
+    v = {"id": vid, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "at": _pts([raw.get("at") or [0, 0]], 1)[0], "file": vid + ext, "kept": kept.put(d, data, ext), "mime": mime.split(";")[0],
          "seconds": float(raw.get("seconds") or 0.0), "author": author, "when": now()}
     R["voice"].append(v)
     return v

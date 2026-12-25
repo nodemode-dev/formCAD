@@ -548,6 +548,8 @@ def _pic(m: dict) -> str:
         st = os.stat(m.get("image") or "")
     except OSError:
         return ""
+    if m.get("kept"):
+        return str(m["kept"])[7:23]
     return hashlib.sha1(("%s|%d|%d" % (m["image"], st.st_mtime_ns, st.st_size)).encode("utf-8", "replace")).hexdigest()[:16]
 
 

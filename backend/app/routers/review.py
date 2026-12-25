@@ -15,6 +15,7 @@ from app.core.outputs import OutputRefused, checked
 from app.core.pdfwork import PdfLocked
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service as docs
+from app.review import kept
 from app.review import marks as M
 from app.review import pages as P
 from app.review import plansets as PS
@@ -138,6 +139,7 @@ def edit(doc_id: str, label: str, fn, undoable: bool = True):
                     bstore.ensure(doc.drawing)
                 R = S.header(doc.drawing)
                 out = fn(R, doc)
+                kept.stow(R, doc.drawing)
                 S.save(doc.drawing, R)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
@@ -177,7 +179,11 @@ def _source(path: str) -> str:
 
 def calc(doc_id: str, fn):
     """Work on a copy of the review, outside the drawing's lock: Save and every other window go on meanwhile."""
-    R = read(doc_id, lambda R, d: R)
+    def copy(R, d):
+        kept.lay_out(R, d.drawing)
+        return R
+
+    R = read(doc_id, copy)
     try:
         with reach.host(_doc(doc_id)):
             return fn(R)
@@ -428,8 +434,12 @@ def page_snap(doc_id: str, sid: str, n: int, x: float, y: float, r: float = 2.0)
 def mark_image(doc_id: str, mid: str) -> Response:
     from app.doc import underlays
 
-    m = read(doc_id, lambda R, d: next((x for x in R["marks"] if x["id"] == mid and x["kind"] == "image"), None))
-    if m is None or reach.linked(m.get("image"), _doc(doc_id).path) or not os.path.isfile(m.get("image") or ""):
+    def run(R, d):
+        m = next((x for x in R["marks"] if x["id"] == mid and x["kind"] == "image"), None)
+        return m and {"image": kept.path_of(d.drawing, m)}
+
+    m = read(doc_id, run)
+    if m is None or reach.linked(m["image"], _doc(doc_id).path) or not os.path.isfile(m["image"] or ""):
         raise HTTPException(404, "The picture of that markup was not found.")
     kind = underlays.kind_of(m["image"])
     if kind not in ("png", "jpeg"):
@@ -561,6 +571,8 @@ def _file_mark(doc_id: str, mid: str) -> tuple:
         m = next((x for x in R["marks"] if x["id"] == mid), None)
         if m is None:
             raise KeyError("No markup %s." % mid)
+        if m.get("kept") and m["kind"] == "attachment":
+            return {**m, "file": kept.path_of(d.drawing, m), "src": None}, ""
         return m, S.file_of(R, m["set"]) if m.get("src") else ""
 
     return read(doc_id, run)
@@ -744,7 +756,7 @@ def add_voice(doc_id: str, body: VoiceBody) -> dict:
         data = base64.b64decode(body.data, validate=True)
     except ValueError:
         raise HTTPException(400, "The recording is not valid base64.")
-    return edit(doc_id, "VOICENOTE", lambda R, d: S.add_voice(R, d.id, body.model_dump(exclude={"data"}), data, _author(doc_id)))
+    return edit(doc_id, "VOICENOTE", lambda R, d: S.add_voice(R, d.drawing, body.model_dump(exclude={"data"}), data, _author(doc_id)))
 
 
 @router.get("/docs/{doc_id}/review/voice/{vid}")
@@ -753,9 +765,10 @@ def get_voice(doc_id: str, vid: str) -> Response:
         v = next((x for x in R["voice"] if x["id"] == vid), None)
         if v is None:
             raise KeyError("No voice note %s." % vid)
-        path = os.path.join(S.voice_dir(d.id), os.path.basename(v["file"]))
-        with open(path, "rb") as fh:
-            return fh.read(), v["mime"]
+        data = d.drawing.blobs.get(v.get("kept") or "") or kept.old_voice(v)
+        if data is None:
+            raise KeyError("The recording of voice note %s is not on this computer. It was made with an earlier version, which did not keep it in the project." % vid)
+        return data, v["mime"]
 
     data, mime = read(doc_id, run)
     return Response(data, media_type=mime, headers={"Cache-Control": "no-store"})

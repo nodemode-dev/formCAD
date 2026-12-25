@@ -180,7 +180,7 @@ def batch(R: dict, ops: list, author: str) -> dict:
 
 
 def print_of(m: dict) -> str:
-    kept = {k: v for k, v in m.items() if k not in ("src", "id", "set", "page", "look", "pic")}
+    kept = {k: v for k, v in m.items() if k not in ("src", "id", "set", "page", "look", "pic", "kept", "linked", "image", "file")}
     return hashlib.sha1(json.dumps(kept, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
@@ -271,7 +271,7 @@ def sync(R: dict, sid: str, found: dict, when: str) -> dict:
                 m["src"] = {**new["src"], "here": ""}
                 count["conflicts"] += 1
             else:
-                keep = {k: m[k] for k in ("id", "image", "file", "link") if k in m}
+                keep = {k: m[k] for k in ("id", "image", "file", "link", "kept", "linked") if k in m}
                 m.clear()
                 m.update({**new, **keep})
                 m["src"]["here"] = print_of(m)
