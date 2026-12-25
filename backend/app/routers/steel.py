@@ -77,9 +77,9 @@ class ExportBody(BaseModel):
 
 
 def _guard(path: str) -> None:
-    from app.cmd import barred
+    from app.core import reach
 
-    why = barred.path_refusal(path)
+    why = reach.refusal(path)
     if why:
         raise HTTPException(403, why)
 
@@ -194,9 +194,9 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
 @router.post("/docs/{doc_id}/building/steel/nc1")
 def nc1(doc_id: str, body: Nc1Body) -> dict:
     folder = os.path.abspath(os.path.expanduser(body.folder.strip()))
+    _guard(folder)
     if not body.folder.strip() or not os.path.isdir(os.path.dirname(folder) or "/"):
         raise HTTPException(400, "Give a folder whose parent exists.")
-    _guard(folder)
 
     def run(h, d):
         os.makedirs(folder, exist_ok=True)
@@ -471,9 +471,9 @@ def nc1_view(doc_id: str, body: ViewBody) -> dict:
 @router.post("/docs/{doc_id}/building/steel/plates/dxf")
 def plates_dxf(doc_id: str, body: Nc1Body) -> dict:
     folder = os.path.abspath(os.path.expanduser(body.folder.strip()))
+    _guard(folder)
     if not body.folder.strip() or not os.path.isdir(os.path.dirname(folder) or "/"):
         raise HTTPException(400, "Give a folder whose parent exists.")
-    _guard(folder)
 
     def run(h, d):
         os.makedirs(folder, exist_ok=True)

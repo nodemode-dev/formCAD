@@ -8,8 +8,10 @@ Where the source of every LGPL part of a binary release lives. The pin of each u
 | --- | --- | --- | --- |
 | OpenCascade Technology 8.0.1 | LGPL-2.1-only with the Open CASCADE exception 1.0 | `https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V8_0_1.tar.gz` | built by the OCP project into the `cadquery-ocp-novtk` wheel; UNVERIFIED that the wheel is built from this tag without patches, check against the OCP build recipe before the first publication and record any patch |
 | cadquery-ocp-novtk 8.0.1.1.0, build123d 0.13.0 | Apache-2.0 | PyPI sdist and wheel pages pinned in `requirements.lock` | not LGPL, listed for completeness |
-| libquadmath (inside numpy.libs and scipy.libs) | LGPL-2.1 | GCC source of the version named in the wheel | separate shared file in `_internal` |
-| libraw, libfreeimage, libjasper (inside the OpenCascade wheel libs) | LGPL-2.1 or CDDL (LibRaw), GPL-2.0 or GPL-3.0 or FIPL (FreeImage), JasPer 2.0 | upstream releases of the versions the wheel names | flagged in the record's `licence_gates.needs_review`; the owner decides before publication whether these stay, see `docs/RELEASE.md` |
+| libquadmath, libgfortran, libgomp (inside the wheels, Linux) | LGPL-2.1-or-later (libquadmath), GPL-3.0-or-later with the GCC Runtime Library Exception | `https://vault.almalinux.org/8.10/BaseOS/Source/Packages/gcc-8.5.0-28.el8_10.alma.1.src.rpm`, `https://vault.almalinux.org/8.10/BaseOS/Source/Packages/gcc-8.5.0-29.el8_10.alma.1.src.rpm` | packed; the wheels put the first 8 digits of the original file's SHA-256 into the file name, and they match the files of these packages; `libquadmath-96973f99*` and `libgfortran-040039e1*` of scipy match none that was found |
+| FreeImage 3.17.0 (Linux), 3.18.0 (macOS; the Windows file states no version), inside the OpenCascade wheel | FreeImage Public License 1.0 | Linux: `https://kojipkgs.fedoraproject.org/packages/freeimage/3.17.0/5.el8/src/freeimage-3.17.0-5.el8.src.rpm`; macOS and Windows: `https://downloads.sourceforge.net/project/freeimage/Source%20Distribution/3.18.0/FreeImage3180.zip` | packed; the owner chose the FreeImage Public License on 2026-12-24 out of the three licences FreeImage is offered under (GPL-2.0 and GPL-3.0 are the others); section 3.6 of it asks for the notice in `THIRD-PARTY-NOTICES.txt` and for the source, and both are there |
+| LibRaw 0.19.5 (Linux), 0.22.2 (macOS, Windows), loaded by FreeImage | LGPL-2.1 or CDDL-1.0 | Linux: `https://vault.almalinux.org/8.10/AppStream/Source/Packages/LibRaw-0.19.5-6.el8_10.src.rpm`; macOS and Windows: `https://www.libraw.org/data/LibRaw-0.22.2.tar.gz` | packed; the Linux package matches the file as above |
+| JasPer 2.0.14 (Linux), loaded by LibRaw | JasPer 2.0 | `https://github.com/jasper-software/jasper` at tag `version-2.0.14` | permissive, not packed |
 | formcad-kernel worker | Apache-2.0 | `kernel/` of the FormCAD repository at the release commit, packed into the source asset under `worker/` | |
 
 ## formcad-mesher (tag `mesher-<release>`)
@@ -18,6 +20,7 @@ Where the source of every LGPL part of a binary release lives. The pin of each u
 | --- | --- | --- | --- |
 | Netgen 6.2.2608 | LGPL-2.1-only | `https://github.com/NGSolve/netgen/archive/refs/tags/v6.2.2608.tar.gz` | wheel `netgen-mesher`; the freeze script excludes the GUI modules |
 | OpenCascade Technology 7.8.1 (build inside `netgen-occt`) | LGPL-2.1-only with the Open CASCADE exception 1.0 | `https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/V7_8_1.tar.gz` | wheel `netgen-occt` ships `LICENSE_LGPL_21.txt` |
+| libquadmath, libgfortran (inside the numpy wheel, Linux) | as for the kernel | GCC source package 8.5.0-28.el8_10.alma.1, the address above | packed |
 | formcad-mesher worker | Apache-2.0 | `mesher/` of the FormCAD repository at the release commit | |
 
 ## formcad-bim (tag `bim-<release>`)
@@ -32,7 +35,8 @@ Where the source of every LGPL part of a binary release lives. The pin of each u
 | GMP 6.3.0, MPFR 3.1.6 | LGPL-3.0-or-later | `https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz`, `https://ftp.gnu.org/gnu/mpfr/mpfr-3.1.6.tar.xz` | separate files on Linux and macOS |
 | GEOS 3.14.1 (inside the shapely wheel) | LGPL-2.1-or-later | `https://github.com/libgeos/geos/archive/refs/tags/3.14.1.tar.gz` | |
 | OpenCOLLADA, libxml2 2.13.8, RocksDB, Boost 1.86.0 and 1.92.0 | permissive | addresses in the record's `source.upstream` | compiled into, or linked by, the plugins with CGAL; the OpenCOLLADA version is UNVERIFIED |
-| PCRE, Manifold, PROJ, Zstandard, Eigen, JSON for Modern C++, SVG++, the GCC runtime with libquadmath, Python and system libraries | permissive, the GCC runtime exception, or LGPL-2.1 (libquadmath) | addresses in `templates/libraries-bim.json` | not packed |
+| libquadmath, libgfortran (inside the numpy wheel, Linux) | as for the kernel | GCC source package 8.5.0-28.el8_10.alma.1, the address above | packed |
+| PCRE, Manifold, PROJ, Zstandard, Eigen, JSON for Modern C++, SVG++, libgcc_s and libstdc++, Python and system libraries | permissive, MPL-2.0 (Eigen), or the GCC runtime exception | addresses in `templates/libraries-bim.json` | not packed |
 | formcad-bim worker | Apache-2.0 | `bim/` of the FormCAD repository at the release commit, in the source asset under `worker/`, with the scripts that build it under `build/` | |
 
 ## formcad-dwg-tools (tag `dwg-<release>`)

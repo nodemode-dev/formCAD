@@ -4,6 +4,7 @@ import os
 import threading
 import time
 
+from app.core import guard, reach
 from app.sheetset import store
 
 FORCED = contextvars.ContextVar("sheetset", default=None)
@@ -51,8 +52,10 @@ def _search(full: str):
             break
         folder = up
     for p in paths + [p for p in store.recent() if p not in paths]:
+        if reach.linked(p, full):
+            continue
         try:
-            st = store.load(p)
+            st = store.load(p, True)
         except store.SheetSetError:
             continue
         if holds(st, full):
@@ -68,16 +71,17 @@ def set_for(doc):
         return None
     full = os.path.realpath(doc.path)
     now = time.monotonic()
+    key = (full, bool(guard.CALLER.get()))
     with _lock:
-        hit = _found.get(full)
+        hit = _found.get(key)
     if hit is None or now - hit[0] > LOOK_AGAIN:
         hit = (now, _search(full))
         with _lock:
-            _found[full] = hit
+            _found[key] = hit
     if not hit[1]:
         return None
     try:
-        return store.load(hit[1])
+        return store.load(hit[1], True)
     except store.SheetSetError:
         return None
 

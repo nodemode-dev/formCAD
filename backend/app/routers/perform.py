@@ -29,9 +29,9 @@ class RunBody(BaseModel):
 
 
 def _guard(path: str) -> None:
-    from app.cmd import barred
+    from app.core import reach
 
-    why = barred.path_refusal(path)
+    why = reach.refusal(path)
     if why:
         raise HTTPException(403, why)
 
@@ -248,7 +248,7 @@ def run_energy(doc_id: str, body: RunBody) -> dict:
         s = settings(d.drawing)
         ep = energy.find(s.get("energyplus") or "")
         if not ep.get("path"):
-            raise thermal.PerformError("EnergyPlus is not installed where FormCAD can find it. Install it from the Perform panel, or give the path of your own installation there.")
+            raise thermal.PerformError(ep.get("failed") or "EnergyPlus is not installed where FormCAD can find it. Install it from the Perform panel, or give the path of your own installation there.")
         if not ep["supported"]:
             raise thermal.PerformError("EnergyPlus %s is older than 9.6, which this export needs." % ep["version"])
         weather = body.weather or s.get("weather") or ""

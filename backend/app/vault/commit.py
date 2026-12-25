@@ -17,6 +17,9 @@ def read_container(path: str, agent: bool) -> tuple:
     full = os.path.realpath(os.path.expanduser(str(path or "")))
     if not str(path or "").strip() or "\x00" in str(path):
         raise VaultError("A file name is required.")
+    from app.core import reach
+
+    reach.need(path, VaultError)
     if not os.path.isfile(full):
         raise VaultError("The file %s does not exist." % os.path.basename(full))
     if os.path.splitext(full)[1].lower() != ".fcad":

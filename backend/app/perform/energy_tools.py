@@ -75,6 +75,7 @@ def status() -> dict:
         published = bool(rec.get("release")) and bool(kernel.expected_files(rec, target))
         own = installed()
         found = energy.find("")
+        failed = "" if _install["installing"] else found.get("failed", "")
         return {
             "found": bool(found.get("path")),
             "version": found.get("version"),
@@ -87,7 +88,7 @@ def status() -> dict:
             "name": "EnergyPlus version %s" % (own["release"] if own else rec.get("release") or "").split("-")[0],
             "installing": _install["installing"],
             "progress": _install["progress"],
-            "message": _install["message"] or (config.DESKTOP_ONLY.format(name="EnergyPlus") if config.is_android() else ""),
+            "message": " ".join(filter(None, (_install["message"], failed))) or (config.DESKTOP_ONLY.format(name="EnergyPlus") if config.is_android() else ""),
         }
 
 

@@ -1,5 +1,6 @@
 import json
 import re
+from urllib.parse import parse_qsl, urlsplit
 
 import anyio
 import httpx
@@ -60,12 +61,11 @@ def permitted(method: str, path: str, params: dict | None = None) -> bool:
 
 def call(method: str, path: str, params: dict | None = None, body=None) -> httpx.Response:
     if AGENT_FILES.match(path) and isinstance(body, dict) and body.get("path"):
-        from app.cmd import barred
+        from app.core import reach
 
-        why = barred.path_refusal(str(body["path"]))
-        if why:
-            raise OpError(why)
-    if not permitted(method, path, None) or not permitted(method, path, params):
+        reach.need(str(body["path"]), OpError)
+    asked = {**dict(parse_qsl(urlsplit(path).query, keep_blank_values=True)), **(params or {})}
+    if not permitted(method, path, None) or not permitted(method, path, asked):
         if permitted(method, path, None):
             raise OpError("A query parameter that names a file or folder is not open to agents or macros.")
         raise OpError("%s names files or folders, so it is not open to agents or macros; a person can read it in the window." % path.split("/", 4)[-1])

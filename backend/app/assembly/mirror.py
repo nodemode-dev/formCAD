@@ -5,6 +5,7 @@ import numpy as np
 
 from app.assembly import model, parts, props, refs, store, walk, xform
 from app.assembly.store import AssemblyError
+from app.core import reach
 from app.doc.service import DocumentFault, service
 from app.param.units import mm_per_unit
 from app.solid import work
@@ -156,7 +157,7 @@ def refresh(path: str) -> bool:
         return False
     folder = os.path.dirname(os.path.realpath(path))
     source = os.path.realpath(os.path.join(folder, held.get("path", "")))
-    if not os.path.isfile(source):
+    if reach.linked(source, path) or not os.path.isfile(source):
         return False
     src = parts.load(source)
     if refs.same_sig(held.get("sig") or {}, src.sig):

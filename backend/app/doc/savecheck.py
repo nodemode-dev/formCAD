@@ -1,9 +1,12 @@
+import copy
 import os
 import tempfile
 
 from app.doc import refedit
 
 LOSSY = (".dxf", ".dwg", ".dwt")
+HELD = {"line", "point", "circle", "arc", "text", "solid", "lwpolyline", "polyline2d", "polyline3d", "insert", "attdef", "dimension"}
+HELD_SINCE_2000 = {"ellipse", "ray", "xline", "spline", "helix", "mtext", "hatch", "leader", "mleader", "mline", "wipeout", "table"}
 MAX_TYPES = 8
 MAX_NAME = 40
 
@@ -14,23 +17,52 @@ def guard(doc) -> str:
     return ""
 
 
-def loss(doc, path: str = "") -> dict:
+def write_key(doc, path: str, version: str = "") -> tuple:
+    """What decides which objects a save to `path` leaves out."""
+    from app.interchange import files
+
+    full = os.path.realpath(os.path.expanduser(path))
+    ext = os.path.splitext(full)[1].lower()
+    return full, files.save_version(doc, ext, version) or "R2018", doc.state_id
+
+
+def _uncertain(drawing, old: bool):
+    """The drawing without the objects that every file of that version holds, so that a trial of a large drawing takes no time."""
+    kept = HELD if old else HELD | HELD_SINCE_2000
+    x = copy.copy(drawing)
+    x.recorder = None
+    x.spaces = {s: handles if s.startswith("sketch:") else [h for h in handles if (e := drawing.ents.get(h)) is None or e.kind not in kept] for s, handles in drawing.spaces.items()}
+    return x
+
+
+def loss(doc, path: str = "", version: str = "") -> dict:
     target = (path or doc.path or "").strip()
     ext = os.path.splitext(target)[1].lower()
     if ext not in LOSSY:
         return {"dropped": {}, "types": [], "more": 0, "backup": backup_note(doc, target)}
-    from app.interchange import dxf_write, dxfcommon
+    from app.assembly import store
+    from app.interchange import dwg, dxf_write, dxfcommon, faults, files
     from app.interchange.errors import InterchangeError, Report
 
-    fx = (doc.drawing.foreign or {}).get("dxf", {})
-    ver = dxfcommon.default_version(fx["acadver"]) if fx.get("acadver") else "R2018"
-    report = Report()
-    with tempfile.TemporaryDirectory(prefix="fcsv_") as tmp:
+    key = write_key(doc, target, version)
+    known = getattr(doc, "save_lost", None)
+    if known and known[0] == key and not store.is_assembly(doc.drawing):
+        dropped = dict(known[1])
+    else:
+        report = Report()
         try:
-            dxf_write.write_file(doc.drawing, os.path.join(tmp, "check.dxf"), ver or "R2018", report, 6)
-        except InterchangeError:
+            ver = dxfcommon.parse_version(key[1]) or "R2018"
+            if ext == ".dwg":
+                ver = dwg.mid_version(ver)
+            files.drop_unwritten(doc.drawing, report, doc)
+            trial = _uncertain(doc.drawing, dxfcommon.version_rank(ver) < dxfcommon.version_rank("R2000"))
+            with tempfile.TemporaryDirectory(prefix="fcsv_") as tmp:
+                dxf_write.write_file(trial, os.path.join(tmp, "check.dxf"), ver, report, 6)
+        except Exception as err:
+            if not isinstance(err, InterchangeError):
+                faults.log("the check before a save stopped", err)
             return {"dropped": {}, "types": [], "more": 0, "backup": backup_note(doc, target)}
-    dropped = dict(report.dropped)
+        dropped = dict(report.dropped)
     names = [(k[:MAX_NAME], n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0]))]
     return {"dropped": dropped, "types": [{"name": k, "count": n} for k, n in names[:MAX_TYPES]], "more": max(0, len(names) - MAX_TYPES), "backup": backup_note(doc, target)}
 

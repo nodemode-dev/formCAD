@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import threading
@@ -105,11 +106,12 @@ class AutoSaver:
         with doc.lock:
             if doc.in_tx():
                 return False
-            target = doc.autosave_file or self.file_for(doc)
             try:
+                target = doc.autosave_file or self.file_for(doc)
                 data = container.encode(doc.drawing, doc.name, doc.created, doc.kind, True)
                 container.atomic_write(target, data, 0o600)
-            except (container.ContainerError, OSError):
+            except Exception:
+                logging.getLogger("formcad.autosave").exception("a drawing could not be autosaved")
                 doc.dirty_since = time.time()
                 return False
             doc.autosave_file = target

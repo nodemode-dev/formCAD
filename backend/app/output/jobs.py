@@ -1,3 +1,4 @@
+import contextvars
 import threading
 import time
 import uuid
@@ -69,7 +70,7 @@ def submit(doc, doc_id, kind, raw, wait=True, timeout=600.0):
         JOBS[job.id] = job
         ORDER.append(job.id)
         _evict()
-    job.future = _pool.submit(_run, job, doc)
+    job.future = _pool.submit(contextvars.copy_context().run, _run, job, doc)
     if wait:
         job.future.result(timeout=timeout)
     return job

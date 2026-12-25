@@ -31,12 +31,19 @@ files of this archive, one by one, are in SHARED-LIBRARIES.txt.
 
 Written offer of source code
 
-The complete corresponding source of every part above, the pinned package list
-(requirements.lock) and the source of the worker are on the release page that hosts this
-archive:
+The source of the GPL and LGPL parts above, the pinned package list (requirements.lock) and
+the source of the worker are on the release page that hosts this archive:
 
   https://github.com/nodemode-dev/formai-binaries/releases/tag/bim-{release}
   asset: bim-source-{release}.tar.gz
+
+What the files do not say, so that this archive cannot promise an exact match:
+  The files inside the wheels do not say if their builder changed the source. The unchanged
+  upstream releases are packed.
+  On Linux, libgcc_s.so.1 and libstdc++.so.6 of the build system do not say which GCC build
+  they come from. The source of every GCC release is at https://ftp.gnu.org/gnu/gcc/.
+If you need the source of one of these files, or of a part under another licence, write to the
+address below; the offer covers them.
 
 If that page is not reachable, write to https://github.com/nodemode-dev/formai-binaries/issues
 and the source will be sent for no more than the cost of distribution. The offer is valid for

@@ -39,6 +39,9 @@ def reads_a_file(fn):
 
 @reads_a_file
 def read_points(path: str) -> np.ndarray:
+    from app.core import reach
+
+    reach.need(path, SiteError)
     ext = os.path.splitext(path)[1].lower()
     if ext in (".csv", ".txt", ".xyz", ".pts"):
         p = _read_text(path)

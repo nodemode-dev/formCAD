@@ -93,7 +93,7 @@ def finish(step, res):
     records.write(step.d, step.feat["id"], rows)
 
 
-register(FeatureType("weld_frame", "Weld Frame", group="weldment", needs_body=False, plan=plan, finish=finish, params=[
+register(FeatureType("weld_frame", "Weld Frame", group="weldment", needs_body=False, own_body=True, plan=plan, finish=finish, params=[
     Param("members", "json", None, label="Members"),
     Param("corner", "enum", "miter", choices=list(joints.TREATMENTS), label="Corner treatment"),
     Param("junctions", "json", None, label="Junction overrides"),

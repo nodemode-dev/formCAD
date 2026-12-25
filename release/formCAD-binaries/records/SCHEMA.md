@@ -10,13 +10,13 @@ The EnergyPlus set has the same layout in `../energyplus/energyplus-licence.json
 | `program` | `formcad-kernel` or `formcad-mesher` |
 | `release` | the release number, which is also the tag suffix (`occt-8.0.1`, `occt-8.0.1-2`, `mesher-6.2.2608`) |
 | `licence` | SPDX expression of the program's LGPL core |
-| `documents` | notice file name to its sha256 (`LGPL-2.1.txt`, `OCCT-EXCEPTION.txt` or `NETGEN-LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`) |
+| `documents` | notice file name to its sha256 (`LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, the program's `*-LIBRARIES-LICENCES.txt`, `THIRD-PARTY-NOTICES.txt`) |
 | `source.upstream` | list of `{name, version, licence, url, sha256}`; the sha256 is filled and pinned by `pack --fetch-sources` and a later mismatch stops the pack |
 | `source.asset` | name of the source asset on the same release page |
 | `source.lock` | `{path, sha256}` of `requirements.lock` |
 | `targets[triple]` | one entry per triple below |
 | `web` | `formcad-bim` only: the browser part, `{asset, folder, sha256, bytes, licence, wheels}`; `wheels` lists `{path, file, url, sha256, licence, source}` of each unchanged wheel |
-| `licence_gates` | name patterns that must not appear (`forbidden_names`) and patterns that need a person's review (`needs_review`) |
+| `licence_gates` | name patterns that must not appear (`forbidden_names`; `update_record.py` and `preflight.py` stop when a file or a needed system library matches one) and patterns that need a person's review (`needs_review`) |
 
 Triples: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`.
 

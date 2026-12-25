@@ -51,9 +51,9 @@ class BsddBody(BaseModel):
 
 
 def _guard(path: str) -> None:
-    from app.cmd import barred
+    from app.core import reach
 
-    why = barred.path_refusal(path)
+    why = reach.refusal(path)
     if why:
         raise HTTPException(403, why)
 

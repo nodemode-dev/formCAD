@@ -359,7 +359,7 @@ def expand_block(d, name: str, matrix, owner: str = "model", ref=None, limit: in
         return []
     out = []
     for child in children(d, rec["name"]):
-        c = blockxf.clone_through(child, matrix)
+        c = blockxf.clone_through(child, matrix, d)
         if c is None:
             continue
         c.handle = 0

@@ -69,6 +69,9 @@ def set_template(ctx, ref: str):
         ctx.say("New drawings start blank.")
         return {"template": ""}
     if templates.lookup(r) is None:
+        why = templates.refusal(r)
+        if why:
+            raise CommandError(why)
         path = templates.file_for(r)
         if path is None:
             raise CommandError('Cannot find the template "%s".' % r)
@@ -105,9 +108,19 @@ def target_doc(ctx, ref):
     raise CommandError("no such drawing")
 
 
+def left_out(doc) -> str:
+    """Why saving to its own file is not enough to close the drawing, empty when it is."""
+    res = savecheck.loss(doc, doc.path)
+    if not res["dropped"] or savecheck.agreed(doc, doc.path, res):
+        return ""
+    return "The file of %s cannot hold: %s. The drawing stays open; save it as .fcad to keep them." % (doc.name, files.in_words(res["dropped"]))
+
+
 def save_before_close(doc):
     if not doc.path:
         raise CommandError("%s was not saved; it stays open." % doc.name)
+    if why := left_out(doc):
+        raise CommandError(why)
     fault(service.save, doc)
 
 
@@ -154,6 +167,9 @@ def close_cmd(ctx):
             if not doc.path:
                 ctx.say("%s was not saved; it stays open." % doc.name)
                 return
+            if why := left_out(doc):
+                ctx.say(why)
+                return
             save = True
     close_later(ctx, doc, save)
 
@@ -176,6 +192,9 @@ def closeall_cmd(ctx):
             if ans == "Yes":
                 if not doc.path:
                     ctx.say("%s was not saved; it stays open." % doc.name)
+                    continue
+                if why := left_out(doc):
+                    ctx.say(why)
                     continue
                 save = True
         plan.append((doc, save))
@@ -203,11 +222,13 @@ def do_save(ctx, path: str = "") -> dict:
         raise CommandError("drawing has no file name yet; use saveas {path}")
     if savecheck.guard(doc):
         raise CommandError(savecheck.guard(doc))
-    res = savecheck.loss(doc, target)
+    res = savecheck.loss(doc, target, getattr(doc, "save_version", ""))
     out = {"path": target}
     if res["dropped"]:
         out["dropped"] = res["dropped"]
-        ctx.say("Not saved in the file: " + ", ".join("%d %s" % (n, k) for k, n in sorted(res["dropped"].items())))
+        ctx.say("Not saved in the file: %s." % files.in_words(res["dropped"]))
+        if not savecheck.agreed(doc, target, res):
+            ctx.say("The drawing stays marked as unsaved until it is saved as .fcad.")
     if os.path.splitext(target)[1].lower() in (".dxf", ".dwg"):
         fault(service.save_foreign, doc, target, getattr(doc, "save_version", ""), bool(getattr(doc, "save_binary", False)))
     else:
@@ -222,13 +243,10 @@ def save_cmd(ctx):
     doc = ctx.doc
     if not doc.path:
         raise CommandError("drawing has no file name yet; use saveas {path}")
-    res = savecheck.loss(doc, doc.path)
+    res = savecheck.loss(doc, doc.path, getattr(doc, "save_version", ""))
     if res["dropped"] and not savecheck.agreed(doc, doc.path, res):
-        names = ", ".join("%d %s" % (c["count"], c["name"]) for c in res["types"])
-        if res["more"]:
-            names += " and %d more types" % res["more"]
-        ctx.say("Saving %s will remove content: %s" % (doc.name, names))
-        ctx.say("DXF keeps them. Use Save As to keep them in the drawing.")
+        ctx.say("This file cannot hold: %s." % files.in_words(res["dropped"]))
+        ctx.say("The FormCAD format (.fcad) keeps them. Use Save As with a name that ends in .fcad.")
         r = yield ctx.keyword("Save anyway", ["Save As", "Cancel", "Save Anyway"], "Cancel")
         if r.kind != "keyword" or r.value != "Save Anyway":
             ctx.say("Save cancelled: %s was not changed." % doc.path)
@@ -273,6 +291,11 @@ def audit_exec(ctx, args):
 
 
 def do_recover(ctx, path: str, copy: bool = False) -> dict:
+    from app.cmd import barred
+
+    why = barred.open_refusal(os.path.expanduser(str(path or "")), ctx.runner)
+    if why:
+        raise CommandError(why)
     full = os.path.realpath(os.path.expanduser(str(path or "")))
     if not os.path.isfile(full):
         raise CommandError('Cannot find the file "%s".' % path)

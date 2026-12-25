@@ -46,6 +46,11 @@ def _p2(p):
     return (float(p[0]), float(p[1]))
 
 
+def _down(n) -> bool:
+    """FormCAD draws such an object at its stored coordinates, so it is written with the normal pointing up."""
+    return bool(n) and abs(n[0]) <= 1e-12 and abs(n[1]) <= 1e-12 and n[2] < 0
+
+
 class Writer:
     def __init__(self, drawing, version: str = "", report: Report | None = None, precision: int = 16):
         self.d = drawing
@@ -170,12 +175,7 @@ class Writer:
             self.write_dimstyle(rec)
         for rec in d.tables["mlinestyles"].values():
             try:
-                st = doc.mline_styles.new(rec["name"]) if rec["name"] not in doc.mline_styles else doc.mline_styles.get(rec["name"])
-                st.elements.elements.clear()
-                for el in rec.get("elements", []):
-                    col = el.get("color", 256)
-                    st.elements.append(float(el.get("offset", 0.0)), color=int(col) if isinstance(col, int) else 256, linetype=str(el.get("linetype", "BYLAYER")))
-                st.dxf.description = rec.get("description", "")
+                self.write_mline_style(SimpleNamespace(style=rec["name"], style_def=rec))
             except Exception:
                 self.r.warn('Multiline style "%s" could not be written natively.' % rec["name"])
         for rec in d.tables["mleaderstyles"].values():
@@ -186,7 +186,7 @@ class Writer:
                     st.dxf.char_height = float(rec.get("text_height", 2.5))
                     st.dxf.arrow_head_size = float(rec.get("arrow_size", 2.5))
                     st.dxf.landing_gap_size = float(rec.get("landing_gap", 0.0))
-                    st.dxf.landing_distance = float(rec.get("dogleg", 0.0))
+                    st.dxf.dogleg_length = float(rec.get("dogleg", 0.0))
             except Exception:
                 pass
 
@@ -488,7 +488,10 @@ class Writer:
         if abs(float(e.thickness)) > 0:
             a["thickness"] = float(e.thickness)
         n = e.normal
-        if n and (abs(n[0]) > 1e-12 or abs(n[1]) > 1e-12 or abs(n[2] - 1.0) > 1e-12):
+        if _down(n):
+            if e.kind in ("line", "point") and "thickness" in a:
+                a["thickness"] = -a["thickness"]
+        elif n and (abs(n[0]) > 1e-12 or abs(n[1]) > 1e-12 or abs(n[2] - 1.0) > 1e-12):
             a["extrusion"] = _p3(n)
         return a
 
@@ -522,6 +525,8 @@ class Writer:
                 except Exception as err:
                     self.r.drop(e.kind)
                     self.r.warn("A %s (handle %X) was not saved: %s" % (e.kind, e.handle, err))
+        if sketches := sum(1 for s, handles in d.spaces.items() if s.startswith("sketch:") and handles):
+            self.r.drop("sketch", sketches)
 
     def fix_handle(self, ent, handle: int) -> None:
         if not handle or ent is None:
@@ -548,6 +553,8 @@ class Writer:
         if kind in C.FULL_KINDS:
             payload = {"kind": kind, "ent": e.to_dict()}
             payload["ent"]["extra"] = dxfobjs.strip(payload["ent"].get("extra"))
+            if _down(e.normal):
+                payload["ent"]["normal"] = [0.0, 0.0, 1.0]
             sig = C.sig_of(C.sig_values(e))
         else:
             extras = {k: copy.deepcopy(dxfobjs.strip(getattr(e, k)) if k == "extra" else getattr(e, k)) for k in C.BASE_EXTRAS if (dxfobjs.strip(getattr(e, k, None)) if k == "extra" else getattr(e, k, None)) not in (None, [], {}, "ByLayer")}
@@ -720,8 +727,17 @@ class Writer:
         ent.knots = [float(k) for k in e.knots]
         return ent
 
+    def lettering(self, e) -> dict:
+        """Other programs look at the text itself, not at its style, for letters that run backwards (2) or upside down (4). A text
+        fitted between two points is left to its style: there they mean something else by backwards."""
+        rec = self.d.tables["textstyles"].get(e.style or "Standard") or {}
+        if rec.get("backwards") and e.halign in (3, 5) and e.align_point is not None:
+            return {}
+        flags = (2 if rec.get("backwards") else 0) | (4 if rec.get("upside_down") else 0)
+        return {"text_generation_flag": flags} if flags else {}
+
     def w_text(self, e, lay):
-        a = {"insert": _p3(e.position), "height": float(e.height), "text": C.esc_line(e.text), "rotation": math.degrees(e.rotation), "style": e.style or "Standard"}
+        a = {"insert": _p3(e.position), "height": float(e.height), "text": C.esc_line(e.text), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", **self.lettering(e)}
         if abs(e.width_factor - 1.0) > 1e-12:
             a["width"] = float(e.width_factor)
         if e.oblique:
@@ -748,7 +764,7 @@ class Writer:
     def w_attdef(self, e, lay):
         m = e.modes or {}
         flags = (1 if m.get("invisible") else 0) | (2 if m.get("constant") else 0) | (4 if m.get("verify") else 0) | (8 if m.get("preset") else 0)
-        a = {"insert": _p3(e.position), "tag": e.tag.replace(" ", "_"), "prompt": C.esc_line(e.prompt), "text": C.esc_line(e.default), "height": float(e.height), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", "flags": flags}
+        a = {"insert": _p3(e.position), "tag": e.tag.replace(" ", "_"), "prompt": C.esc_line(e.prompt), "text": C.esc_line(e.default), "height": float(e.height), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", "flags": flags, **self.lettering(e)}
         if abs(e.width_factor - 1.0) > 1e-12:
             a["width"] = float(e.width_factor)
         if e.oblique:
@@ -789,10 +805,10 @@ class Writer:
                 tag = str(att.get("tag", ""))
                 adef = defs.get(tag.casefold())
                 if adef is not None and m is not None:
-                    t = AT.reference_text(adef, att.get("value", ""), m, att)
+                    t = AT.reference_text(adef, att.get("value", ""), m, att, self.d)
                     pos = _p3(t.position)
                     height, rot, style = t.height, t.rotation, t.style
-                    attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": pos, "height": height, "rotation": math.degrees(rot), "style": style}
+                    attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": pos, "height": height, "rotation": math.degrees(rot), "style": style, **self.lettering(t)}
                     if t.halign:
                         attrs["halign"] = int(t.halign)
                     if t.valign:
@@ -801,8 +817,8 @@ class Writer:
                         attrs["align_point"] = _p3(t.align_point)
                     if abs(t.width_factor - 1.0) > 1e-12:
                         attrs["width"] = t.width_factor
-                    if adef.oblique:
-                        attrs["oblique"] = math.degrees(adef.oblique)
+                    if t.oblique:
+                        attrs["oblique"] = math.degrees(t.oblique)
                     own = att.get("hidden")
                     fl = (1 if (AT.mode_of(adef, "invisible") if own is None else own) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
                     attrs["flags"] = fl
@@ -816,6 +832,8 @@ class Writer:
                         attrs["linetype"] = att["linetype"]
                 else:
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": _p3(e.position), "height": 2.5, "layer": e.layer or "0"}
+                if ent.dxf.hasattr("extrusion"):
+                    attrs["extrusion"] = ent.dxf.extrusion
                 att_ent = ent.add_attrib(tag, attrs["text"], insert=attrs["insert"], dxfattribs={k: v for k, v in attrs.items() if k not in ("tag", "text", "insert")})
                 if att.get("off"):
                     att_ent.dxf.invisible = 1
@@ -1009,7 +1027,7 @@ class Writer:
     def w_mline(self, e, lay):
         if e.style not in self.doc.mline_styles:
             self.write_mline_style(e)
-        ent = self.new(lay, "MLINE", {"style_name": e.style, "scale_factor": float(e.scale), "justification": int(e.justification), "flags": (2 if e.closed else 0) | (4 if e.no_start_cap else 0) | (8 if e.no_end_cap else 0)}, e)
+        ent = self.new(lay, "MLINE", {"style_name": e.style, "style_handle": self.doc.mline_styles.get(e.style).dxf.handle, "scale_factor": float(e.scale), "justification": int(e.justification), "flags": (2 if e.closed else 0) | (4 if e.no_start_cap else 0) | (8 if e.no_end_cap else 0)}, e)
         try:
             ent.extend([Vec3(v["p"][0], v["p"][1], 0) for v in e.vertices])
         except Exception as err:
@@ -1017,11 +1035,27 @@ class Writer:
         return ent
 
     def write_mline_style(self, e) -> None:
-        st = self.doc.mline_styles.new(e.style)
+        styles = self.doc.mline_styles
+        st = styles.get(e.style) if e.style in styles else styles.new(e.style)
         st.elements.elements.clear()
-        for el in (e.style_def or {}).get("elements", []):
-            col = el.get("color", 256)
-            st.elements.append(float(el.get("offset", 0.0)), color=int(col) if isinstance(col, int) else 256, linetype=str(el.get("linetype", "BYLAYER")))
+        rec = e.style_def or {}
+        shared = self.d.tables["mlinestyles"].get(e.style) or rec
+
+        def aci(col):
+            return int(col) if isinstance(col, int) else TB.nearest_aci(col) if str(col).startswith("#") else 256
+
+        for el in rec.get("elements", []):
+            st.elements.append(float(el.get("offset", 0.0)), color=aci(el.get("color", 256)), linetype=str(el.get("linetype", "BYLAYER")))
+        fill = rec.get("fill")
+        flags = (0 if fill in (None, "") else 1) | (2 if rec.get("joints") else 0)
+        for key, k in (("start", 1), ("end", 16)):
+            cap = rec.get(key + "_cap") or {}
+            flags |= k * ((16 if cap.get("line") else 0) | (32 if cap.get("inner_arcs") else 0) | (64 if cap.get("outer_arc") else 0))
+            # A mirrored multiline holds its own turned angle; the style is shared, so it keeps the angle of the table.
+            st.dxf.set(key + "_angle", float((shared.get(key + "_cap") or cap).get("angle", 90.0)))
+        st.dxf.description = str(rec.get("description", "") or "")
+        st.dxf.fill_color = aci(fill) if flags & 1 else 256
+        st.dxf.flags = flags
 
     def w_wipeout(self, e, lay):
         ent = lay.add_wipeout([(float(p[0]), float(p[1])) for p in e.points], dxfattribs=self.props(e))
@@ -1196,6 +1230,7 @@ class Writer:
                 out.extend(got)
             elif got is not None:
                 out.append(got)
+        self.r.convert("drawing view to simple geometry")
         return out or None
 
     def w_assoc_array(self, e, lay):

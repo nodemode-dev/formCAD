@@ -4,6 +4,7 @@ import numpy as np
 
 from app.assembly import model, xform
 from app.assembly.store import AssemblyError
+from app.core import reach
 from app.mates import ops as mate_ops
 from app.mates import pick
 from app.mates import store as mate_store
@@ -30,6 +31,7 @@ def folder_for(doc, folder) -> str:
         if not getattr(doc, "path", ""):
             raise PartFileError("Save the assembly first, or give a folder for the toolbox part files.")
         full = os.path.join(os.path.dirname(os.path.realpath(doc.path)), "toolbox")
+    reach.need(full, PartFileError)
     if not os.path.isdir(full):
         parent = os.path.dirname(full)
         if not os.path.isdir(parent):

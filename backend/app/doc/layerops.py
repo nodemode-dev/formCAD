@@ -896,6 +896,11 @@ def export_states(d, names=None, path: str = "") -> dict:
 def _read_states(data=None, path: str = "") -> list:
     if data is None:
         target = os.path.expanduser(str(path))
+        from app.cmd import barred
+
+        why = barred.open_refusal(target)
+        if why:
+            raise LayerError(why)
         if not os.path.isfile(target):
             raise LayerError("Cannot find the file.")
         if target.lower().endswith(".fcad"):

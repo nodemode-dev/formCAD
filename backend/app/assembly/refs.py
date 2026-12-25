@@ -3,6 +3,7 @@ import os
 import re
 
 from app.assembly import store
+from app.core import reach
 from app.doc import xref
 
 HASH_LIMIT = 64 * 1024 * 1024
@@ -65,7 +66,11 @@ def _inside(real: str, bases) -> bool:
     return any(real == b or real.startswith(b.rstrip(os.sep) + os.sep) for b in bases)
 
 
-def _try(log: list, step: str, path: str, bases=None) -> str:
+def _try(log: list, step: str, path: str, bases=None, host: str = "") -> str:
+    why = reach.linked(path, host) if path else ""
+    if why:
+        log.append({"step": step, "path": path, "found": False, "note": why})
+        return ""
     ok = bool(path) and os.path.isfile(path) and os.path.splitext(path)[1].lower() == EXT
     if ok and bases is not None and os.path.islink(path) and not _inside(os.path.realpath(path), bases):
         ok = False
@@ -73,10 +78,10 @@ def _try(log: list, step: str, path: str, bases=None) -> str:
     return os.path.realpath(path) if ok else ""
 
 
-def _deep(roots: list, name: str, log: list) -> str:
+def _deep(roots: list, name: str, log: list, host: str = "") -> str:
     seen = 0
     for root in roots:
-        if not root or not os.path.isdir(root):
+        if not root or reach.linked(root, host) or not os.path.isdir(root):
             continue
         base = os.path.realpath(root)
         for cur, dirs, files in os.walk(base):
@@ -88,7 +93,7 @@ def _deep(roots: list, name: str, log: list) -> str:
             if seen > DEEP_DIRS:
                 log.append({"step": "deep", "path": base, "found": False, "note": "stopped after %d folders" % DEEP_DIRS})
                 return ""
-            if name in files:
+            if name in files and not reach.linked(os.path.join(cur, name), host):
                 hit = os.path.join(cur, name)
                 log.append({"step": "deep", "path": hit, "found": True})
                 return os.path.realpath(hit)
@@ -114,6 +119,8 @@ def search(host_path: str, ref: dict, head: dict, folders=(), deep: bool = False
     if not name:
         return "", "", [{"step": "relative", "path": "", "found": False, "note": "no path stored"}]
     extra = [os.path.expanduser(str(f)) for f in folders if str(f).strip()]
+    for f in extra:
+        reach.need(os.path.join(hostdir, f), store.AssemblyError)
     roots = []
     for f in extra + [str(f) for f in head.get("search_folders") or []]:
         f = os.path.expanduser(_norm(f))
@@ -128,7 +135,7 @@ def search(host_path: str, ref: dict, head: dict, folders=(), deep: bool = False
                 if bad:
                     log.append({"step": step, "path": stored, "found": False, "note": bad})
                 elif hostdir:
-                    hit = _try(log, step, os.path.join(hostdir, stored), bases)
+                    hit = _try(log, step, os.path.join(hostdir, stored), bases, host_path)
                     if hit:
                         return hit, step, log
                 else:
@@ -141,23 +148,23 @@ def search(host_path: str, ref: dict, head: dict, folders=(), deep: bool = False
                 if bad:
                     log.append({"step": step, "path": cand, "found": False, "note": bad})
                     continue
-                hit = _try(log, step, cand, bases)
+                hit = _try(log, step, cand, bases, host_path)
                 if hit:
                     return hit, step, log
             if not stored and not hint:
                 log.append({"step": step, "path": "", "found": False})
         elif step == "same_folder":
             if hostdir:
-                hit = _try(log, step, os.path.join(hostdir, name), bases)
+                hit = _try(log, step, os.path.join(hostdir, name), bases, host_path)
                 if hit:
                     return hit, step, log
         elif step == "search_folders":
             for root in roots:
-                hit = _try(log, step, os.path.join(root, name), bases)
+                hit = _try(log, step, os.path.join(root, name), bases, host_path)
                 if hit:
                     return hit, step, log
         elif step == "deep":
-            hit = _deep(([hostdir] if hostdir else []) + roots, name, log)
+            hit = _deep(([hostdir] if hostdir else []) + roots, name, log, host_path)
             if hit:
                 return hit, step, log
     return "", "", log

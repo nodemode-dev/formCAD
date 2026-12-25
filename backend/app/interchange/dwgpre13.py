@@ -368,7 +368,7 @@ class Reader:
             e["height"] = c.rd()
             e["text"] = c.counted(cp)
             self._text_opts(c, e, opts, ("rotation", 1), ("width", 2), ("oblique", 4), ("style", 8), ("gen", 16), ("halign", 32), ("align", 64),
-                            ("valign", 256 if lv >= 11 else 0))
+                            ("extrusion", 128 if lv >= 10 else 0), ("valign", 256 if lv >= 11 else 0))
         elif t in (15, 16):
             e["insert"] = c.p2()
             e["height"] = c.rd()

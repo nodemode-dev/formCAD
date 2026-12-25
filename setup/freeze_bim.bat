@@ -9,7 +9,8 @@ if exist dist rmdir /s /q dist
 set "notes="
 setlocal enabledelayedexpansion
 for /f "eol=# tokens=1 delims==" %%p in (requirements_bim.lock) do set "notes=!notes! --copy-metadata %%p"
-pyinstaller --noconfirm --clean --onedir --name formcad-bim --distpath dist --workpath build --specpath build --paths . --collect-all ifcopenshell --collect-all ifctester --collect-all bcf --collect-all ifcdiff --collect-all ifcclash --collect-all ifccsv --hidden-import bim_methods --hidden-import bim_exchange --hidden-import bim_build --hidden-import bim_coord --hidden-import bim_site --exclude-module tkinter --exclude-module ifctester.web --exclude-module ifctester.webapp !notes! formcad_bim.py || exit /b 1
+pyinstaller --noconfirm --clean --onedir --name formcad-bim --distpath dist --workpath build --specpath build --paths . --collect-all ifcopenshell --collect-all ifctester --collect-all bcf --collect-all ifcdiff --collect-all ifcclash --collect-all ifccsv --hidden-import bim_methods --hidden-import bim_exchange --hidden-import bim_build --hidden-import bim_coord --hidden-import bim_site --exclude-module tkinter --exclude-module ifctester.web --exclude-module ifctester.webapp --exclude-module readline --exclude-module _gdbm --exclude-module _dbm --exclude-module dbm.gnu --exclude-module dbm.ndbm !notes! formcad_bim.py || exit /b 1
+python -I ..\setup\check_frozen.py dist\formcad-bim || exit /b 1
 if exist dist\formcad-bim\_internal\ifctester\webapp rmdir /s /q dist\formcad-bim\_internal\ifctester\webapp
 del /q dist\formcad-bim\_internal\ifcopenshell\*wgpu_native* >nul 2>nul
 del /q dist\formcad-bim\_internal\ifcopenshell\ifcopenshell_geometry_kernel_cgal*.dll dist\formcad-bim\_internal\ifcopenshell\ifcopenshell_geometry_svgfill*.dll >nul 2>nul

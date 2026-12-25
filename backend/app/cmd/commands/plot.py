@@ -372,6 +372,7 @@ def stylesmanager(ctx):
             elif k == "Load":
                 p = yield ctx.text("Enter plot style file name")
                 if p.kind == "text":
+                    need_style_file(ctx, p.value)
                     styleops.apply(ctx.doc, "load", {"path": p.value})
             elif k == "Save":
                 n = yield ctx.text("Enter plot style table name")
@@ -387,10 +388,18 @@ def stylesmanager(ctx):
             ctx.say(str(err))
 
 
+def need_style_file(ctx, path):
+    why = barred.open_refusal(os.path.expanduser(str(path)), ctx.runner)
+    if why:
+        raise CommandError(why)
+
+
 @executes("stylesmanager")
 def stylesmanager_exec(ctx, args):
     a = dict(args)
     action = a.pop("action", "list")
+    if a.get("path"):
+        need_style_file(ctx, a["path"])
     try:
         return styleops.apply(ctx.doc, action, a)
     except (plotstyle.StyleError, L.LayoutError, OSError, ValueError) as err:

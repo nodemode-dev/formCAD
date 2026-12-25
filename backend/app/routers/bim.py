@@ -14,7 +14,7 @@ from app.building import model as bmodel
 from app.building import service as bservice
 from app.bim.federation import FederationError
 from app.bim.store import BimStoreError
-from app.core import guard
+from app.core import guard, reach
 from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
 from app.doc.fastcopy import no_collect
@@ -130,11 +130,9 @@ def _read(doc_id: str, fn):
 
 
 def _guard(*paths: str) -> None:
-    from app.cmd import barred
-
     for p in paths:
         if p:
-            why = barred.path_refusal(p)
+            why = reach.refusal(p)
             if why:
                 raise HTTPException(403, why)
 
@@ -583,6 +581,7 @@ def ids_check(doc_id: str, body: CheckBody) -> dict:
             rec = store.model(h, mid)
             cur = federation.live(doc.id, rec)
             out = (bcf_out[:-4] + "-" + mid + bcf_out[-4:]) if bcf_out and len(mids) > 1 else bcf_out
+            _guard(out)
             rep = bim.call("ids_check", {"model": cur["handle"], "ids_path": ids_path, "bcf_out": out, "author": _author(doc_id)}, timeout=900.0)
             reports.append({**rep, "model": mid, "name": rec["name"]})
         stamp = {"path": ids_path, "when": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "passed": all(r["passed"] for r in reports), "models": [{"model": r["model"], "passed": r["passed"], "failed_elements": r["failed_elements"]} for r in reports]}

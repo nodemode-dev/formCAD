@@ -290,6 +290,8 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if after and after not in t["order"]:
         raise PartError("There is no feature %s to insert after." % after)
     pos = t["order"].index(after) + 1 if after else 0
+    if lane is None and ft.own_body:
+        lane = "new" if any(r["type"] != "sketch" for r in store.ordered(d, t)) else ""
     fresh = lane == "new"
     if lane is None:
         lane = infer_lane(doc, ft, refs, after or None)

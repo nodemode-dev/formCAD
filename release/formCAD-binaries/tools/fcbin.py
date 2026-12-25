@@ -24,7 +24,8 @@ KINDS = {
         "readme": "README-occt.md",
         "source_asset": "occt-source-{release}.tar.gz",
         "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-        "documents": ["LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "THIRD-PARTY-NOTICES.txt"],
+        "documents": ["LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "KERNEL-LIBRARIES-LICENCES.txt", "THIRD-PARTY-NOTICES.txt"],
+        "libraries": "libraries-kernel.json",
         "protocol": 2,
     },
     "mesher": {
@@ -36,7 +37,8 @@ KINDS = {
         "readme": "README-mesher.md",
         "source_asset": "mesher-source-{release}.tar.gz",
         "licence": "LGPL-2.1-only",
-        "documents": ["LGPL-2.1.txt", "NETGEN-LICENSE.txt", "THIRD-PARTY-NOTICES.txt"],
+        "documents": ["LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "NETGEN-LICENSE.txt", "MESHER-LIBRARIES-LICENCES.txt", "THIRD-PARTY-NOTICES.txt"],
+        "libraries": "libraries-mesher.json",
         "protocol": 1,
     },
     "bim": {
@@ -143,6 +145,8 @@ TRIPLES = (
     "x86_64-unknown-linux-gnu",
     "x86_64-pc-windows-msvc",
 )
+
+SOURCE_FILES = (".tar.gz", ".tar.xz", ".src.rpm", ".zip")
 
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "315532800"))
 
@@ -360,7 +364,7 @@ def all_paths(root):
     return sorted(out)
 
 
-LIBRARY = re.compile(r"\.(so|dylib|dll|pyd)(\.[0-9.]+)?$", re.IGNORECASE)
+LIBRARY = re.compile(r"\.(so|dylib|dll|pyd|a|lib)(\.[0-9.]+)?$", re.IGNORECASE)
 
 
 def is_library(rel):
@@ -443,6 +447,11 @@ def load(path):
 
 def dump(path, data):
     Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def forbidden_files(target, patterns):
+    names = [e["path"] for e in target.get("files", [])] + list(target.get("system_libraries_needed") or [])
+    return [n for n in names if any(fnmatch.fnmatchcase(n.rsplit("/", 1)[-1].lower(), p.lower()) for p in patterns)]
 
 
 def extract_checked(archive, destination):

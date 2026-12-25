@@ -36,12 +36,14 @@ def check_record(kind_name, path, problems):
         for key in ("protocol", "archive", "folder", "library_dir", "system_libraries_needed"):
             if key not in target:
                 problems.append(f"{path.name}/{triple}: missing {key}")
+        for name in fcbin.forbidden_files(target, (record.get("licence_gates") or {}).get("forbidden_names", [])):
+            problems.append(f"{path.name}/{triple}: {name} must not be in this release")
         names = {e["path"] for e in files}
         for doc in record.get("documents", {}):
             if doc not in names:
                 problems.append(f"{path.name}/{triple}: notice {doc} is not in the file list")
     for item in record.get("source", {}).get("upstream", []):
-        if record.get("targets") and (item.get("url", "").endswith((".tar.gz", ".tar.xz")) or item.get("role") == "binary") and not item.get("sha256"):
+        if record.get("targets") and (item.get("url", "").endswith(fcbin.SOURCE_FILES) or item.get("role") == "binary") and not item.get("sha256"):
             problems.append(f"{path.name}: upstream {item['name']} has no pinned sha256")
     if "keep" in kind:
         for triple, target in record.get("targets", {}).items():

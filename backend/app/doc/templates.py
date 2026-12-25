@@ -74,18 +74,18 @@ def refusal(ref: str) -> str:
     root = os.path.realpath(folder())
     if path.startswith(root.rstrip(os.sep) + os.sep):
         return ""
-    return barred.path_refusal(path)
+    return barred.path_refusal(path) and (barred.path_refusal(r) or barred.path_refusal(path))
 
 
 def load_file(ref: str):
     import os
 
+    why = refusal(ref)
+    if why:
+        raise ValueError(why)
     path = file_for(ref)
     if path is None:
         return None
-    why = refusal(path)
-    if why:
-        raise ValueError(why)
     ext = os.path.splitext(path)[1].lower()
     if ext == ".fcad":
         from app.doc import container

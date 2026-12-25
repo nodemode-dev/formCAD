@@ -192,6 +192,9 @@ def generate(ctx):
     if locus_region.empty():
         raise CamError("The tool is too large for this region.")
     locus = locus_region.rings
+    missed = geom.offset(geom.difference(region.offset(-stl).rings if stl else region.rings, geom.offset(locus, t.radius)), -0.2 * t.radius)
+    if missed:
+        ctx.warn("The cutter is too wide for part of this pocket, so material is left there. Use a thinner cutter for the rest.")
     bottom = ctx.bottom() + p["stock_to_leave_z"]
     zs = common.levels(ctx.h.top, bottom, stepdown_of(ctx))
     layers = build_layers(ctx, locus, stepover)

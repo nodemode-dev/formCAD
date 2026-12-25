@@ -213,7 +213,7 @@ def resolve_target(ctx):
                 continue
         elif blockdefs.lookup(ctx.d, raw) is not None:
             name = blockdefs.lookup(ctx.d, raw)["name"]
-        elif blockio.looks_like_file(raw) or blockio.resolve_input(raw):
+        elif blockio.names_file(raw):
             path = raw
         else:
             ctx.say('Block "%s" not found.' % raw)
@@ -426,7 +426,7 @@ def insert_exec(ctx, args):
     raw = raw.lstrip("*") if raw.startswith("*") else raw
     name = None
     file_arg = args.get("file")
-    if file_arg or (blockdefs.lookup(ctx.d, raw) is None and (blockio.looks_like_file(raw) or blockio.resolve_input(raw))):
+    if file_arg or (blockdefs.lookup(ctx.d, raw) is None and blockio.names_file(raw)):
         path = str(file_arg or raw)
         full = blockio.resolve_input(path)
         if full is None:

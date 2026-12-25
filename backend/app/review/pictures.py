@@ -4,6 +4,7 @@ import zlib
 
 import numpy as np
 
+from app.core import reach
 from app.doc import underlays as U
 
 MAX_PIXELS = 60_000_000
@@ -126,6 +127,9 @@ def _turn(data: bytes) -> int:
 
 
 def load(path: str) -> dict:
+    why = reach.linked(path, reach.HOST.get())
+    if why:
+        raise PictureError(why)
     try:
         if os.path.getsize(path) > MAX_BYTES:
             raise PictureError("A picture is at most %d MB." % (MAX_BYTES // 1024 // 1024))

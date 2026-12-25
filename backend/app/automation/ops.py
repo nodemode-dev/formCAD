@@ -281,6 +281,8 @@ def body_counts(doc, space: str = "model") -> dict:
 
 def checked_output(path: str, allowed: tuple) -> str:
     full = os.path.abspath(os.path.expanduser(str(path or "").strip()))
+    if path:
+        granted(full)
     if not path or os.path.isdir(full):
         raise OpError("An output file name is required.")
     ext = os.path.splitext(full)[1].lower()
@@ -365,11 +367,9 @@ def render_b64(doc, window=None, size: int = 1600) -> dict:
 
 
 def granted(path: str) -> None:
-    from app.cmd import barred
+    from app.core import reach
 
-    why = barred.path_refusal(path)
-    if why:
-        raise OpError(why)
+    reach.need(path, OpError)
 
 
 def open_path(path: str) -> dict:

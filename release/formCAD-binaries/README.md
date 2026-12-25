@@ -25,8 +25,8 @@ The paths below are relative to `formcad/`.
 | Path | What it is |
 | --- | --- |
 | `records/` | `occt-licence.json`, `mesher-licence.json`, `bim-licence.json`, `dwg-licence.json` (schema 2, empty until a release is recorded) and `SCHEMA.md` |
-| `licences/` | `LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`, copied unedited from the upstream files, and `BIM-LIBRARIES-LICENCES.txt`, the permissive licences of the libraries in the BIM archives, joined |
-| `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts; `libraries-bim.json`, every compiled file of the BIM archives with licence and source; `web-bim.json`, the pinned wheels of the browser part |
+| `licences/` | `LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`, copied unedited from the upstream files, and `KERNEL-LIBRARIES-LICENCES.txt`, `MESHER-LIBRARIES-LICENCES.txt` and `BIM-LIBRARIES-LICENCES.txt`, the licences of the libraries in the archives, joined |
+| `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts; `libraries-kernel.json`, `libraries-mesher.json` and `libraries-bim.json`, every compiled file of the archives with licence and source (`stage_notices.py` reports a file that has no row); `web-bim.json`, the pinned wheels of the browser part |
 | `energyplus/` | the EnergyPlus set: its record `energyplus-licence.json` (filled in) and its `THIRD-PARTY-NOTICES` and `README` templates |
 | `licences/EnergyPlus-LICENSE.txt` | the EnergyPlus licence, copied unedited from `LICENSE.txt` of the EnergyPlus repository at tag `v26.2.0` |
 | `LGPL-OFFER.txt`, `GPL-OFFER.txt`, `SOURCES.md` | the written offers of source, and where each source lives |
@@ -42,6 +42,7 @@ occt-lgpl-<release>-<triple>/
   formcad-kernel[.exe]      the program, first in the record
   _internal/                the frozen Python runtime and the shared libraries, replaceable
   LGPL-2.1.txt  OCCT-EXCEPTION.txt  THIRD-PARTY-NOTICES.txt  LGPL-OFFER.txt  README.md
+  KERNEL-LIBRARIES-LICENCES.txt  SHARED-LIBRARIES.txt
 ```
 
 The schema 2 record is published as a release asset beside the archives, not inside them, because the app refuses any file that is not in its shipped record and a file cannot hold its own hash. A release carries: the archives, `occt-licence.json`, `requirements.lock`, `occt-source-<release>.tar.gz`, `SHA256SUMS`, `RELEASE_NOTES.md`, and the CycloneDX file of the program.

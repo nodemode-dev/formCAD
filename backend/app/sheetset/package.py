@@ -18,7 +18,7 @@ def gather(st) -> tuple:
     sheets = {}
     for s in st["sheets"]:
         full = store.file_of(st, s)
-        if os.path.isfile(full):
+        if store.there(st, full):
             sheets.setdefault(full, s)
         elif s["file"] not in [m["path"] for m in missing]:
             missing.append({"what": "drawing", "path": s["file"], "used_by": s["number"]})

@@ -94,7 +94,7 @@ def block_world(ctx, ins):
     space = "block:" + rec["name"]
     for m in blockxf.insert_matrices(ins, rec):
         for child in list(ctx.d.entities(space)):
-            c = blockxf.clone_through(child, m)
+            c = blockxf.clone_through(child, m, ctx.d)
             if c is None:
                 continue
             c.handle = 0

@@ -1,0 +1,17 @@
+Upstream licence files of the system libraries a frozen engine can hold, unedited, fetched 2026-12-25.
+Files:
+  bzip2/LICENSE: https://sourceware.org/git/bzip2.git at tag bzip2-1.0.8
+  expat/COPYING: https://github.com/libexpat/libexpat/blob/R_2_6_4/expat/COPYING
+  libedit/COPYING: https://www.thrysoee.dk/editline/libedit-20230828-3.1.tar.gz, sha256 4ee8182b6e569290e7d1f44f0f78dac8716b35f656b76528f699c69c98814dad
+  libffi/LICENSE: https://github.com/libffi/libffi/blob/v3.4.6/LICENSE
+  libuuid/COPYING.BSD-3-Clause: https://github.com/util-linux/util-linux/blob/v2.39.3/Documentation/licenses/COPYING.BSD-3-Clause
+  libuv/LICENSE: https://github.com/libuv/libuv/blob/v1.52.1/LICENSE
+  libuv/LICENSE-extra: https://github.com/libuv/libuv/blob/v1.52.1/LICENSE-extra
+  libuv/notice-of-inet.c: https://github.com/libuv/libuv/blob/v1.52.1/src/inet.c, its opening comment
+  libuv/notice-of-tree.h: https://github.com/libuv/libuv/blob/v1.52.1/include/uv/tree.h, its opening comment
+  microsoft-runtime/crtlicense.txt: https://github.com/python/cpython/blob/v3.12.13/PC/crtlicense.txt
+  mpdecimal/COPYRIGHT.txt: https://www.bytereef.org/software/mpdecimal/releases/mpdecimal-4.0.0.tar.gz, sha256 942445c3245b22730fd41a67a7c5c231d11cb1b9936b9c0f76334fb7d0b4468c
+  ncurses/COPYING: https://github.com/ThomasDickey/ncurses-snapshots/blob/v6_4/COPYING
+  sqlite/LICENSE.md: https://github.com/sqlite/sqlite/blob/version-3.45.1/LICENSE.md
+  xz/COPYING.0BSD: https://github.com/tukaani-project/xz/blob/v5.6.4/COPYING.0BSD
+  zlib/LICENSE: https://github.com/madler/zlib/blob/v1.3.1/LICENSE

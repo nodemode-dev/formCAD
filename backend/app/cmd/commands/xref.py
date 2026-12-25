@@ -56,7 +56,7 @@ def _attach_flow(ctx, overlay):
 
     resolved, st, why = xref.resolve(path, ctx.doc.path, True)
     if resolved is None:
-        ctx.say('Cannot find file "%s".' % path if st == "notfound" else "%s: %s" % (path, why))
+        ctx.say('Cannot find file "%s".' % path if st == "notfound" else why if st == "refused" else "%s: %s" % (path, why))
         return
     stem = os.path.splitext(os.path.basename(resolved))[0]
     n = yield ctx.text("Enter xref name", stem)
@@ -196,7 +196,8 @@ def xref_exec(ctx, args):
         if action == "reload_all":
             out = []
             for nm in xref.match(d, "*"):
-                out.append(xref.reload(ctx.doc, nm))
+                why = xref.held_by_person(d, nm)
+                out.append({"name": nm, "status": "loaded", "notes": [why]} if why else xref.reload(ctx.doc, nm))
             for res in out:
                 for line in res["notes"]:
                     ctx.say(line)
@@ -275,6 +276,15 @@ def xbind_exec(ctx, args):
 def _open(ctx, name):
     rec = xref.find(ctx.d, name)
     path = rec["xref"].get("resolved") or ""
+    from app.cmd import barred
+
+    if path:
+        why = barred.open_refusal(path)
+    else:
+        _found, st, why = xref.resolve(rec["xref"].get("path", ""), ctx.doc.path, bool(rec["xref"].get("typed")))
+        why = why if st == "refused" else ""
+    if why:
+        raise EditError(why)
     if not path:
         raise EditError('The file of xref "%s" was not found.' % rec["name"])
     doc = service.open(path)

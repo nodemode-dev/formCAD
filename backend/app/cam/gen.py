@@ -1,8 +1,9 @@
 import copy
 import threading
+import types
 
 from app.cam import ctx as ctx_mod
-from app.cam import model, registry, store, toolpath as T
+from app.cam import model, partcheck, registry, store, toolpath as T
 from app.cam.limits import CamError, Cancelled
 from app.cam import limits
 
@@ -42,8 +43,22 @@ def prepare(doc, oid: str):
             c._points_cache = c.points()
         else:
             c.region()
+    if partcheck.wanted(op):
+        try:
+            c.triangles()
+        except CamError:
+            pass
     sig = store.signature_of(doc, setup, op, tool_row)
     return c, typ, sig
+
+
+def compare_with_part(c, path) -> None:
+    if not partcheck.wanted(c.op):
+        return
+    text = partcheck.warning(c._tris, path.moves, types.SimpleNamespace(**c.tool.rec), c.limit["moves"], c.job.check if c.job else None)
+    if text:
+        c.warnings.insert(0, text)
+        path.meta["part_warning"] = text
 
 
 def run_prepared(c, typ, job=None):
@@ -55,6 +70,7 @@ def run_prepared(c, typ, job=None):
     if isinstance(out, list):
         out = T.Toolpath(out, getattr(c, "meta", {}))
     limits.need(len(out.moves), "moves", "Toolpath")
+    compare_with_part(c, out)
     return out
 
 

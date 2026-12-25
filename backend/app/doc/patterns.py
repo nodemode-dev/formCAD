@@ -239,7 +239,14 @@ def parse_text(text):
 
 def load(source):
     text = source
-    if "\n" not in source and "*" not in source[:2] and os.path.isfile(source):
+    named = "\n" not in source and "*" not in source[:2]
+    if named:
+        from app.cmd import barred
+
+        why = barred.open_refusal(source)
+        if why:
+            raise PatternError(why)
+    if named and os.path.isfile(source):
         try:
             with open(source, "r", encoding="utf-8", errors="replace") as handle:
                 text = handle.read()

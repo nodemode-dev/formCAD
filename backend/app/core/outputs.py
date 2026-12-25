@@ -1,6 +1,6 @@
 import os
 
-from app.core import guard
+from app.core import guard, reach
 
 
 class OutputRefused(Exception):
@@ -29,12 +29,14 @@ def checked(path: str, allowed: tuple, default: str = "") -> str:
     if not raw or "\x00" in raw:
         raise OutputRefused("An output file name is required.")
     full = os.path.abspath(raw)
+    reach.need(full, OutputRefused)
     if os.path.isdir(full):
         raise OutputRefused("An output file name is required.")
     ext = os.path.splitext(full)[1].lower()
     if not ext and default:
         full += default
         ext = default
+        reach.need(full, OutputRefused)
     if ext not in allowed:
         raise OutputRefused("That file type is not written here. Use one of: %s." % ", ".join(allowed))
     if not os.path.isdir(os.path.dirname(full)):

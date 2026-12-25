@@ -1,7 +1,7 @@
 import math
 
 from app.doc import geom
-from app.doc.entities import Arc, Circle, Ellipse, Insert, Line, LwPolyline, MText, Point, Polyline3d, Solid, Spline, Text
+from app.doc.entities import Arc, AttDef, Circle, Ellipse, Hatch, Insert, Line, LwPolyline, MText, Point, Polyline3d, Solid, Spline, Text
 from app.text.model import affine, compose
 
 ARC_STEP = math.pi / 18.0
@@ -92,7 +92,7 @@ def _poly_points(verts, closed, m):
     return pts
 
 
-def apply_loose(e, m):
+def apply_loose(e, m, d=None):
     k = e.kind
     if isinstance(e, Line):
         e.start, e.end = _pt(m, e.start), _pt(m, e.end)
@@ -133,17 +133,134 @@ def apply_loose(e, m):
         e.fit_points = [_pt(m, p) for p in e.fit_points]
         return e
     if isinstance(e, (Text, MText)):
-        e.position = _pt(m, e.position)
-        e.height *= math.hypot(m[2], m[3])
-        e.rotation += math.atan2(m[1], m[0])
-        return e
-    if isinstance(e, Insert):
-        e.position = _pt(m, e.position)
-        e.rotation += math.atan2(m[1], m[0])
-        sx, sy = math.hypot(m[0], m[1]), math.hypot(m[2], m[3])
-        e.scale = [e.scale[0] * sx, e.scale[1] * sy, e.scale[2] if len(e.scale) > 2 else sx]
-        return e
+        return text_through(e, m, d)
     return None
+
+
+def _frame(m, rot):
+    u, v = _vec(m, [math.cos(rot), math.sin(rot)]), _vec(m, [-math.sin(rot), math.cos(rot)])
+    return u, v, math.hypot(u[0], u[1]), u[0] * v[1] - u[1] * v[0]
+
+
+def upright(a):
+    c = math.cos(a)
+    return c > 1e-9 or (c > -1e-9 and math.sin(a) > 0)
+
+
+def _rise(e, d=None) -> float:
+    """How far the anchor of a text goes up when the same box is measured from its other side. The fonts of the drawing `d` are only
+    needed for bottom justified and aligned text; without them the usual proportions are taken."""
+    fitted = e.align_point is not None and e.halign in (3, 5)
+    if e.halign == 4 or (e.valign == 2 and not fitted):
+        return 0.0
+    tall, drop, sign = e.height, 1.0 / 3.0, 1.0
+    if d is not None:
+        rec = d.table_get("textstyles", e.style) or {}
+        sign = -1.0 if rec.get("upside_down") else 1.0
+        if fitted and e.halign == 3 or e.valign == 1:
+            from types import SimpleNamespace
+
+            from app.display import shapes
+
+            ctx = SimpleNamespace(textstyle=lambda _n: rec, textfill=0)
+            drop = shapes.fontset(ctx, e.style)[1].desc
+            if fitted and e.halign == 3:
+                tall = shapes.text(e if isinstance(e, Text) else Text(position=e.position, align_point=e.align_point, height=e.height, text=e.tag, style=e.style, halign=3), ctx)[0]["height"]
+    if fitted or e.valign == 0:
+        return -tall * sign
+    return tall * sign if e.valign == 3 else -(1.0 + 2.0 * drop) * tall * sign
+
+
+def _raise(e, d=None) -> None:
+    k = _rise(e, d)
+    for name in ("position", "align_point"):
+        p = getattr(e, name)
+        if p is not None:
+            setattr(e, name, [p[0] - math.sin(e.rotation) * k, p[1] + math.cos(e.rotation) * k, p[2]])
+
+
+def _swap_ends(e) -> None:
+    if e.align_point is not None and e.halign in (3, 5):
+        e.position, e.align_point = e.align_point, e.position
+    elif e.halign == 0:
+        e.halign = 2
+        if not e.valign or e.align_point is None:
+            e.align_point = list(e.position)
+    elif e.halign == 2:
+        e.halign = 0
+        if not e.valign and e.align_point is not None:
+            e.position, e.align_point = e.align_point, None
+
+
+def turn_over(e, d=None):
+    """The same box with the letters the other way up."""
+    if e.align_point is not None and e.halign in (3, 5):
+        e.rotation = geom.angle_of(e.position, e.align_point)
+    _swap_ends(e)
+    e.rotation += math.pi
+    _raise(e, d)
+    return e
+
+
+def text_through(e, m, d=None):
+    """Text cannot be drawn mirrored on its own, so through a mirrored block it stays readable and covers the place of its mirror
+    image. Going back through the inverse gives the first text again."""
+    flat = isinstance(e, MText)
+    anchor = None if flat else e.align_point
+    fitted = anchor is not None and e.halign in (3, 5)
+    rot = geom.angle_of(e.position, anchor) if fitted else e.rotation
+    u, _v, ku, det = _frame(m, rot)
+    if ku < geom.EPS or abs(det) < geom.EPS ** 2:
+        return None
+    turned = math.atan2(u[1], u[0])
+    tall = abs(det) / ku
+    e.position = _pt(m, e.position)
+    e.height *= tall
+    if flat:
+        e.width *= ku
+    else:
+        e.width_factor *= ku / tall
+        if anchor is not None:
+            e.align_point = _pt(m, anchor)
+    if det > 0:
+        e.rotation = turned
+        return e
+    same = upright(rot) == upright(turned)
+    e.rotation = turned if same else turned + math.pi
+    if flat:
+        row, col = divmod(e.attachment - 1, 3)
+        e.attachment = (2 - row) * 3 + col + 1 if same else row * 3 + (2 - col) + 1
+    elif same:
+        _raise(e, d)
+    else:
+        _swap_ends(e)
+    return e
+
+
+def _insert_through(e, m, similar):
+    u, v, kx, det = _frame(m, e.rotation)
+    ky = math.copysign(math.hypot(v[0], v[1]), det)
+    e.position = _pt(m, e.position)
+    e.rotation = math.atan2(u[1], u[0])
+    sy = e.scale[1] if len(e.scale) > 1 else e.scale[0]
+    sz = e.scale[2] if len(e.scale) > 2 else e.scale[0]
+    e.scale = [e.scale[0] * kx, sy * ky, sz * kx if similar else sz]
+    if e.array:
+        k = {"col_spacing": kx, "column_spacing": kx, "row_spacing": ky}
+        e.array = {n: float(a or 0.0) * k[n] if n in k else a for n, a in e.array.items()}
+    box = e.extra.get("box")
+    if box:
+        pts = [_pt(m, p)[:2] for p in ([box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]])]
+        e.extra = {**e.extra, "box": list(geom.bounds_of_points(pts))}
+    return e
+
+
+def _mirror_pattern(e):
+    from app.doc import patterns
+
+    fams = [{**f, "angle": -float(f.get("angle", 0.0)), "origin": [f["origin"][0], -f["origin"][1]], "offset": [f["offset"][0], -f["offset"][1]]}
+            for f in patterns.families_of(e)]
+    e.pattern_lines = [] if fams == patterns.lookup(e.pattern)[1] else fams
 
 
 def _carry(src, out):
@@ -154,15 +271,21 @@ def _carry(src, out):
     return out
 
 
-def clone_through(e, m):
+def clone_through(e, m, d=None):
     from app.cmd import grips
 
     c = type(e).from_dict(e.to_dict())
     similar, mirror, sx, sy, theta = classify(m)
+    if isinstance(c, Insert):
+        return _insert_through(c, m, similar)
     if not similar:
-        return apply_loose(c, m)
+        return apply_loose(c, m, d)
+    if mirror and isinstance(c, (Text, MText, AttDef)):
+        return text_through(c, m, d)
     origin = [0.0, 0.0]
     try:
+        if mirror and isinstance(c, Hatch) and not c.solid and not c.gradient:
+            _mirror_pattern(c)
         if abs(sx - 1.0) > 1e-12:
             grips.transform(c, grips.Xf("scale", origin, k=sx))
         if mirror:

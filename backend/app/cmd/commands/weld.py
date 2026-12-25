@@ -174,8 +174,8 @@ def weldmember_exec(ctx, args):
         raise CommandError("The action is add, edit or remove.")
 
     def change(p):
-        mem = list(p.get("members") or [])
-        pos = next((i for i, m in enumerate(mem) if str(m.get("id")) == str(spec.get("id"))), None)
+        mem = [{**m, "id": m.get("id") or "M%d" % (i + 1)} for i, m in enumerate(p.get("members") or [])]
+        pos = next((i for i, m in enumerate(mem) if str(m["id"]) == str(spec.get("id"))), None)
         if action == "add":
             if pos is not None:
                 raise CommandError("Member %s already exists." % spec.get("id"))

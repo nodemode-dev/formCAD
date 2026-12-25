@@ -84,7 +84,10 @@ def put(d, update: dict) -> dict:
 
 
 def read_csv(path: str) -> dict:
+    from app.core import reach
+
     full = os.path.abspath(os.path.expanduser(str(path or "")))
+    reach.need(full, EmissionError)
     if not os.path.isfile(full) or os.path.splitext(full)[1].lower() != ".csv":
         raise EmissionError("Give the path of an existing .csv file.")
     if os.path.getsize(full) > MAX_FILE:

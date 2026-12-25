@@ -139,24 +139,64 @@ def shrink(step, face, sig, n, d):
     if len(keep) == len(pieces) or not keep:
         free(*[p["id"] for p in pieces])
         raise PartError("The face cannot move that far.")
+    if any(holds_more(step, face, p, sig["c"], n) for p in pieces if p not in keep):
+        free(*[p["id"] for p in pieces])
+        return carved(step, face, n, d)
     free(*[p["id"] for p in pieces if p not in keep])
+    return moved_face(rejoined(step.base, keep), along(sig["c"], n, d), n)
+
+
+def rejoined(base, keep):
     first = keep[0]
     if len(keep) == 1:
-        res = {"id": first["id"], "summary": first["summary"], "history": {"inputs": [{"id": step.base, "faces": first["faces"], "edges": first["edges"]}]}}
-    else:
-        ids = [p["id"] for p in keep]
-        res = kcall("boolean", {"op": "fuse", "base": ids[0], "tools": ids[1:]})
-        merged = {"faces": {}, "edges": {}}
-        for p in keep:
-            part = compose(p, rows_of(res, p["id"]))
-            for tag in merged:
-                for old, row in part[tag].items():
-                    have = merged[tag].setdefault(old, {"to": [], "deleted": True})
-                    have["to"] += [v for v in row["to"] if v not in have["to"]]
-                    have["deleted"] = not have["to"]
-        res = {"id": res["id"], "summary": res["summary"], "history": {"inputs": [{"id": step.base, **merged}]}}
-        free(*ids)
-    return moved_face(res, along(sig["c"], n, d), n)
+        return {"id": first["id"], "summary": first["summary"], "history": {"inputs": [{"id": base, "faces": first["faces"], "edges": first["edges"]}]}}
+    ids = [p["id"] for p in keep]
+    res = kcall("boolean", {"op": "fuse", "base": ids[0], "tools": ids[1:]})
+    merged = {"faces": {}, "edges": {}}
+    for p in keep:
+        part = compose(p, rows_of(res, p["id"]))
+        for tag in merged:
+            for old, row in part[tag].items():
+                have = merged[tag].setdefault(old, {"to": [], "deleted": True})
+                have["to"] += [v for v in row["to"] if v not in have["to"]]
+                have["deleted"] = not have["to"]
+    free(*ids)
+    return {"id": res["id"], "summary": res["summary"], "history": {"inputs": [{"id": base, **merged}]}}
+
+
+def holds_more(step, face, piece, c, n):
+    """Whether a piece about to be dropped holds more of the body than what lies under the pushed face."""
+    sigs = step.signatures("faces")
+    for i, row in (piece.get("faces") or {}).items():
+        s = sigs.get(i) or {}
+        if int(i) != face and row.get("to") and s.get("k") == PLANE_KIND and dot(s["n"], n) > 1 - SQUARE:
+            return True
+    try:
+        got = kcall("split", {"body": piece["id"], "planes": [{"origin": c, "normal": n}], "tools": [], "fuzzy": 1e-6})
+    except SolidError as err:
+        return "does not pass through" not in str(err)
+    free(*[p["id"] for p in got["pieces"]])
+    return True
+
+
+def carved(step, face, n, d):
+    far = "The face cannot move that far without cutting into other parts of the body."
+    ring = flat_ring(step, face, n, d)
+    if ring is None:
+        raise PartError(far)
+    low = flat_loop([a for a, _b in ring], ring[0][0], n)
+    high = flat_loop([b for _a, b in ring], ring[0][1], n)
+    res = refused(kcall("feat_loft", {"id": step.base, "op": "cut", "sections": [low, high], "ruled": True, "smoothing": False, "check_compatibility": False}))
+    free(res.pop("tool", None))
+    now = kcall("feat_signatures", {"id": res["id"], "faces": "all"}, work.SHORT)["faces"]
+    rows = rows_of(res, step.base)["faces"]
+    own = {face} | {f for _e, f in neighbours(step, face)}
+    for i, s in step.signatures("faces").items():
+        left = sum(now[str(j)]["a"] for j in (rows.get(i) or {}).get("to") or [])
+        if int(i) not in own and left < s["a"] * (1 - 1e-6):
+            free(res["id"])
+            raise PartError(far)
+    return moved_face(res, ring[0][1], n)
 
 
 def moved_face(res, at, n):
@@ -186,14 +226,37 @@ def grow(step, face, n, d):
         raise PartError("The neighbouring faces cannot be stretched to that place; use Push Pull, which adds straight material instead.")
     sig = step.signatures("faces")[str(face)]
     got = kcall("split", {"body": healed["id"], "planes": [{"origin": along(sig["c"], n, d), "normal": n}], "tools": [], "fuzzy": 1e-6})
-    below = [p for p in got["pieces"] if dot(sub(middle(p["summary"]), along(sig["c"], n, d)), n) < 0]
-    free(*[p["id"] for p in got["pieces"] if p not in below])
-    if len(below) != 1:
-        free(*[p["id"] for p in below], healed["id"])
+    keep, mixed = [], False
+    for p in got["pieces"]:
+        old = 1.0 if dot(sub(middle(p["summary"]), along(sig["c"], n, d)), n) < 0 else share(p["id"], step.base)
+        mixed = mixed or 1e-6 < old < 1 - 1e-6
+        if old > 1e-6:
+            keep.append(p)
+    free(*[p["id"] for p in got["pieces"] if p not in keep])
+    if mixed or not keep:
+        free(*[p["id"] for p in keep], healed["id"])
         raise PartError("The face cannot move that far.")
-    rows = compose(rows_of(healed, step.base), below[0])
+    whole = rejoined(healed["id"], keep)
+    rows = compose(rows_of(healed, step.base), rows_of(whole, healed["id"]))
     free(healed["id"])
-    return moved_face({"id": below[0]["id"], "summary": below[0]["summary"], "history": {"inputs": [{"id": step.base, **rows}]}}, along(sig["c"], n, d), n)
+    res = moved_face({"id": whole["id"], "summary": whole["summary"], "history": {"inputs": [{"id": step.base, **rows}]}}, along(sig["c"], n, d), n)
+    if not res["created"]["faces"]:
+        free(res["id"])
+        raise PartError("The face cannot move that far.")
+    return res
+
+
+def share(wid, base) -> float:
+    """How much of a piece was part of the body before, from 0 to 1."""
+    try:
+        both = kcall("boolean", {"op": "common", "base": wid, "tools": [base]})
+    except SolidError as err:
+        if "result is empty" in str(err):
+            return 0.0
+        raise PartError("The face cannot move that far.")
+    part = kcall("body_props", {"id": both["id"], "eps": 1e-6}, work.SHORT).get("volume") or 0.0
+    free(both["id"])
+    return part / (kcall("body_props", {"id": wid, "eps": 1e-6}, work.SHORT).get("volume") or 1.0)
 
 
 def round_tip(step, face, n, d):
@@ -558,7 +621,7 @@ register(FeatureType("move_face", "Move Face", group="direct", needs_body=True, 
     Param("rotate", "json", None, label="Rotate"),
 ], refs=[RefSlot("faces", "face", multi=True, label="Faces")], roles=("moved",)))
 
-register(FeatureType("base_body", "Body", group="direct", needs_body=False, plan=base_plan, params=[
+register(FeatureType("base_body", "Body", group="direct", needs_body=False, own_body=True, plan=base_plan, params=[
     Param("blob", "text", "", label="Stored shape"),
     Param("offset", "vector", None, label="Offset"),
     Param("side", "json", None, label="Made by"),

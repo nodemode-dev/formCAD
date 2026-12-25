@@ -454,7 +454,9 @@ def build(info: dict):
         imp.imported, imp.replace, imp.merged, imp.owners = [], {}, {}, set()
     class_entities = {c["dxf"] for c in info.get("classes", {}).values() if c.get("entity")}
     undecoded = 0
-    for h, o in sorted(objs.items()):
+    ctx["source"] = {}
+    place = lambda o: spaces.get(model_h if o.entmode == 2 else paper_h if o.entmode == 1 else o.owner)
+    for h, o in _followed(objs, spaces, place, ctx["source"]):
         if o.name.startswith("TYPE_") and recs.get(h, {}).get("_name") in TAGGED and recs[h].get("_entity"):
             _from_rec(o, recs[h])
         if o.name in TAGGED and h in recs and not o.fields.get("broken"):
@@ -526,6 +528,20 @@ def build(info: dict):
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines,
                  "classes": ([dxfobjs.CARRY_CLASS] if imp.carry_rows else []) + ([dwgkept.CLASS] if undecoded else [])}
+
+
+def _followed(objs: dict, spaces: dict, place, source: dict):
+    """The objects by handle. `source` receives, for every entity made from one of them, the handle that object has in the file."""
+    seen = {id(s): len(s.entity_space.entities) for s in spaces.values()}
+    for h, o in sorted(objs.items()):
+        yield h, o
+        space = place(o)
+        if space is None:
+            continue
+        made = space.entity_space.entities
+        for e in made[seen[id(space)]:]:
+            source[e.dxf.handle] = h
+        seen[id(space)] = len(made)
 
 
 def _from_rec(o, r: dict) -> None:
@@ -714,7 +730,7 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
         name = names.get(f.get("block"))
         if not name:
             return False
-        space.add_blockref(name, (0, 0, 0), dxfattribs=a)
+        space.add_blockref(name, (0, 0, 0), dxfattribs={**a, "extrusion": _dimension_normal(o)})
     elif n in ("REGION", "3DSOLID", "BODY"):
         return _acis(space, o, a, layers)
     elif n in UNDERLAY_DEFS:
@@ -724,6 +740,21 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     else:
         return False
     return True
+
+
+def _dimension_normal(o) -> tuple:
+    """The extrusion direction, the first value of a dimension after its class version. The reader of the objects stops before it."""
+    r = o.data
+    at = r.p
+    try:
+        if r.ver >= 2010:
+            r.rc()
+        n = tuple(r.b3d())
+    except (IndexError, struct.error, OverflowError, ValueError):
+        return 0.0, 0.0, 1.0
+    finally:
+        r.p = at
+    return n if all(map(math.isfinite, n)) and any(n) else (0.0, 0.0, 1.0)
 
 
 def _proxy(space, o, doc, layers: dict) -> bool:
@@ -2126,11 +2157,14 @@ class _Importer:
         return t
 
     def o_sortentstable(self, r: dict) -> list:
-        t = [(100, "AcDbSortentsTable"), (330, self.hx(r.get("block")))]
-        for en in r.get("entries") or []:
-            x = self.x(en.get("ent"))
-            if x:
-                t += [(331, x), (5, "%X" % _ref(en.get("sort")))]
+        block = self.hx(r.get("block"))
+        t = [(100, "AcDbSortentsTable"), (330, block)]
+        given = {_ref(en.get("ent")): _ref(en.get("sort")) for en in r.get("entries") or []}
+        source = self.ctx["source"]
+        for e in next((s for s in self.doc.blocks if s.block_record_handle == block), ()):
+            h = source.get(e.dxf.handle)
+            if h is not None and given.get(h, h) != int(e.dxf.handle, 16):
+                t += [(331, e.dxf.handle), (5, "%X" % given.get(h, h))]
         return t
 
     def o_rastervariables(self, r: dict) -> list:

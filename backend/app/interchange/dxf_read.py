@@ -11,7 +11,7 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfobjs, dxftext
+from app.interchange import draworder, dwgkept, dxfobjs, dxftext, ocs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -47,6 +47,8 @@ class Reader:
         self.block_names = {}
         self.next_aux = 0
         self.objs = None
+        self.down_pictures = set()
+        self.tilted = {}
 
     def run(self):
         from app.doc.model import Drawing
@@ -261,22 +263,23 @@ class Reader:
                     pass
             rec["name"] = n
             d.tables["dimstyles"].put(rec)
-        for name, st in list(self.doc.mline_styles.items()) if hasattr(self.doc.mline_styles, "items") else []:
-            pass
-        snap = fc.get("mlinestyles")
-        try:
-            for st in self.doc.mline_styles:
-                els = []
-                for el in st.elements.elements:
-                    els.append({"offset": float(el.offset), "color": int(el.color), "linetype": str(el.linetype)})
-                d.tables["mlinestyles"].put({"name": st.dxf.name, "description": st.dxf.get("description", "") or "", "elements": els, "start_cap": {"line": False, "outer_arc": False, "inner_arcs": False, "angle": 90.0}, "end_cap": {"line": False, "outer_arc": False, "inner_arcs": False, "angle": 90.0}, "joints": False, "fill": None})
-        except Exception:
-            pass
-        try:
-            for st in self.doc.mleader_styles:
-                d.tables["mleaderstyles"].put({"name": st.dxf.name, "arrow_size": float(st.dxf.get("arrow_head_size", 2.5)), "text_height": float(st.dxf.get("char_height", 2.5)), "landing_gap": float(st.dxf.get("landing_gap_size", 0.0)), "dogleg": float(st.dxf.get("landing_distance", 0.0)), "text_style": "Standard", "annotative": False})
-        except Exception:
-            pass
+        for name, st in self.doc.mline_styles:
+            try:
+                fl = int(st.dxf.get("flags", 0) or 0)
+                els = [{"offset": float(el.offset), "color": int(el.color), "linetype": str(el.linetype)} for el in st.elements.elements]
+                caps = [{"line": bool(fl & 16 * k), "outer_arc": bool(fl & 64 * k), "inner_arcs": bool(fl & 32 * k), "angle": float(st.dxf.get(key, 90.0))} for k, key in ((1, "start_angle"), (16, "end_angle"))]
+                d.tables["mlinestyles"].put({"name": name, "description": st.dxf.get("description", "") or "", "elements": els, "start_cap": caps[0], "end_cap": caps[1], "joints": bool(fl & 2), "fill": int(st.dxf.get("fill_color", 256)) if fl & 1 else None})
+            except Exception as err:
+                self.r.warn("The multiline style %s could not be read: %s" % (name, err))
+        for name, st in self.doc.mleader_styles:
+            try:
+                rec = T.new_mleaderstyle(d.metric, name)
+                for key, dxf in (("arrow_size", "arrow_head_size"), ("text_height", "char_height"), ("landing_gap", "landing_gap_size"), ("dogleg", "dogleg_length")):
+                    if st.dxf.hasattr(dxf):
+                        rec[key] = float(st.dxf.get(dxf))
+                d.tables["mleaderstyles"].put(rec)
+            except Exception as err:
+                self.r.warn("The multileader style %s could not be read: %s" % (name, err))
         for tname, payload in fc.items():
             if tname.startswith("_") or not isinstance(payload, list):
                 continue
@@ -449,6 +452,11 @@ class Reader:
 
     def read_entities(self) -> None:
         d = self.d
+        faces = {True: set(), False: set()}
+        for e in self.doc.entitydb.values():
+            if e.dxftype() == "DIMENSION":
+                faces[ocs.faces_down(e)].add(str(e.dxf.get("geometry", "") or "").casefold())
+        self.down_pictures = {"block:" + name for name in faces[True] - faces[False]}
         for lay in self.doc.layouts:
             space = self.space_of_record.get(lay.layout_key, "model")
             self.read_space(lay, space)
@@ -521,8 +529,29 @@ class Reader:
         if first.kind != "unknown":
             self.common(e, first)
             first = self.apply_snapshot(e, first)
-            ents[0] = first
+            ents[0] = self.to_world(e, first, space.casefold() in self.down_pictures)
         return self.linked(e, ents)
+
+    def to_world(self, e, ent, picture: bool = False):
+        x = e.dxf
+        if ent.kind in ("text", "attdef"):
+            ocs.lettering(self.d, ent, int(x.get("text_generation_flag", 0) or 0))
+        face = -1 if picture else ocs.facing(ent.normal)
+        if face < 0:
+            turn = None
+            if ent.kind == "mtext" and (x.hasattr("text_direction") or not x.hasattr("rotation")):
+                way = x.get("text_direction", (1, 0, 0))
+                turn = math.atan2(way[1], way[0])
+                turn = math.pi - turn if picture else turn
+            ocs.flip(self.d, ent, picture, turn)
+        elif face == 0:
+            flat = ocs.untilted(ent, ent.normal)
+            if flat is not None:
+                self.r.convert("flat polyline in a tilted plane to 3D polyline")
+                return flat
+            if ent.kind not in ocs.HELD_TILTED:
+                self.tilted[ent.kind] = self.tilted.get(ent.kind, 0) + 1
+        return ent
 
     def linked(self, e, ents: list) -> list:
         first = ents[0] if ents else None
@@ -715,7 +744,7 @@ class Reader:
                     rec["linetype"] = lt
             atts.append(rec)
         ins.attributes = atts
-        self.shift_jobs.append((ins, [(float(a.dxf.insert[0]), float(a.dxf.insert[1])) for a in e.attribs]))
+        self.shift_jobs.append((ins, [(self.r_text(a), int(a.dxf.get("text_generation_flag", 0) or 0), ocs.faces_down(a)) for a in e.attribs]))
         return ins
 
     def r_acad_table(self, e):
@@ -733,9 +762,9 @@ class Reader:
             self.r.warn("A table has neither cells FormCAD reads nor a picture in the file; it is left out.")
             return None
         self.r.convert("table to block reference")
-        return Insert(block=name, position=_v3(e.dxf.insert))
+        return Insert(block=name, position=_v3(e.dxf.insert), normal=ocs.table_normal(e))
 
-    def attrib_shifts(self, ins, pts) -> None:
+    def attrib_shifts(self, ins, texts) -> None:
         try:
             from app.doc import attribs as AT
             from app.doc import blockdefs, blockxf
@@ -748,16 +777,10 @@ class Reader:
             det = m[0] * m[3] - m[1] * m[2]
             if abs(det) < 1e-18:
                 return
-            for row, got in zip(ins.attributes, pts):
+            for row, (text, flags, down) in zip(ins.attributes, texts):
                 adef = defs.get(str(row["tag"]).casefold())
-                if adef is None:
-                    continue
-                want = blockdefs.insert_point(m, [adef.position[0], adef.position[1]])
-                dx, dy = float(got[0]) - want[0], float(got[1]) - want[1]
-                sx = (m[3] * dx - m[2] * dy) / det
-                sy = (-m[1] * dx + m[0] * dy) / det
-                if abs(sx) > 1e-6 or abs(sy) > 1e-6:
-                    row["shift"] = [sx, sy]
+                if adef is not None:
+                    AT.place_like(self.d, adef, m, row, text, flags, down)
         except Exception:
             return
 
@@ -1036,6 +1059,8 @@ class Reader:
             self.r.note('A PDF underlay names its page "%s"; page 1 is used.' % udef.dxf.get("name", ""))
         full = U.resolve(path, getattr(self, "folder", ""))
         try:
+            if not os.path.isfile(full):
+                raise U.UnderlayError("The file was not found.")
             info = U.pdf_info(full, page)
             wp, hp = info["w"], info["h"]
         except U.UnderlayError as err:
@@ -1087,7 +1112,8 @@ class Reader:
         if h and (fl & 65536 or True):
             poly = self.doc.entitydb.get(h)
             if poly is not None and poly.dxftype() == "LWPOLYLINE":
-                vp.clip = [{"p": [float(p[0]), float(p[1])], "bulge": float(p[4])} for p in poly.get_points("xyseb")]
+                side = -1.0 if ocs.faces_down(poly) else 1.0
+                vp.clip = [{"p": [side * float(p[0]), float(p[1])], "bulge": side * float(p[4])} for p in poly.get_points("xyseb")]
         return vp
 
     def unknown(self, e):
@@ -1217,8 +1243,11 @@ class Reader:
 
     def finish(self, fc: dict) -> None:
         d = self.d
-        for ins, pts in self.shift_jobs:
-            self.attrib_shifts(ins, pts)
+        for ins, texts in self.shift_jobs:
+            self.attrib_shifts(ins, texts)
+        if self.tilted:
+            n = sum(self.tilted.values())
+            self.r.note("%d object%s in a tilted plane (%s) %s drawn flat, so the place can be wrong. The direction of the plane is kept when the drawing is saved." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.tilted.items())), "is" if n == 1 else "are"))
         for h in list(self.restored.keys()):
             for ph in self.parts.get(h, []):
                 if ph in d.ents:

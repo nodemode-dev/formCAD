@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Faults an outside test found · v0.85.3
+
+**Files an agent names** (app/cmd/barred.py `open_refusal`). The granted folder was checked by the name of an argument, and `insert` takes a path in `name`. The check now stands where a file is opened, on the real path, and is asked before anything looks whether the file exists, so a refusal does not tell. The check by name stays as a first line. `container.load` is the last guard for drawings that a drawing or assembly names itself.
+
+**What a DXF or DWG leaves out** (app/doc/savecheck.py). The writer has no form for solids, meshes, 3D curves and building elements. The interface never asked the check that knew it. The check now writes only the kinds that may be left out, which takes 0.03 s instead of 14 s on 100,000 lines, and the document stays unsaved until the loss is agreed to.
+
+**Writing beside the file** (app/interchange/faults.py `writing`). Every format is written into a folder beside the target and moved into place when it is whole.
+
+**Draw order of a reopened DWG** (app/interchange/draworder.py). ezdxf keeps a sort table that was carried over from the source only as tags. It is replaced by ezdxf's own kind before it is read or changed.
+
+**Mirrored objects of other programs** (app/interchange/ocs.py). Objects whose plane faces down are turned into world coordinates while reading, after a FormCAD snapshot was compared with the raw values. An object that still faces down in an older .fcad file is shown at its stored coordinates and written as shown.
+
+**A feature with a body of its own** (app/part/registry.py `own_body`). The kernel's weld frame holds only the frame, so in the lane of another body it replaced that body. Such a feature gets its own lane; `lanes.part_off` does the same for older drawings when they are rebuilt.
+
+**Boss or hole** (app/cam/recognize.py `hollow`). A point on the axis is in air for both. What counts is on which side of the wall the material is.
+
+**Programs the packaged engine starts** (app/core/child_programs.py). PyInstaller's starter puts the engine's folder on the library path and every child inherited it. The environment is cleaned once, at engine start; the running engine does not read those variables again. PyInstaller's own `_PYI_` variables go too, else the engine started again by itself would find no library path.
+
 ## BIM worker 0.9.0 on record · v0.85.0
 
 `app/data/bim-licence.json` now lists the files of the published release for four systems. Checked with the frozen engine on Linux, an empty data folder and no checkout beside it: the worker downloads, passes the file check, starts, opens IFC files up to 44 MB and saves one. `setup/notices.py` writes the licence text of the Python it runs on, so its output was taken over for the worker's entry only; the app ships Python 3.12.

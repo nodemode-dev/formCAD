@@ -3,6 +3,7 @@ import json
 import os
 
 from app.assembly import props
+from app.core import reach
 from app.core.outputs import OutputRefused, checked
 from app.doc.service import DocumentFault, service
 from app.solid import work
@@ -39,6 +40,7 @@ def properties(kind: str, p: dict, extra: dict | None = None) -> dict:
 def make(kind: str, raw: dict | None, folder: str, extra: dict | None = None, stem: str = "") -> dict:
     p = gens.clean(kind, raw)
     full_folder = os.path.abspath(os.path.expanduser(str(folder or "")))
+    reach.need(full_folder, PartFileError)
     if not folder or not os.path.isdir(full_folder):
         raise PartFileError("The folder %s does not exist." % folder)
     name = os.path.basename(str(stem or "").replace("\\", "/")).strip(". ") or file_stem(kind, p)

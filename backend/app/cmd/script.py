@@ -51,6 +51,11 @@ def read_file(path: str) -> tuple:
         raw += ".scr"
     if os.path.splitext(raw)[1].lower() != ".scr":
         raise ScriptError("Script files end in .scr.")
+    from app.cmd import barred
+
+    why = barred.open_refusal(raw)
+    if why:
+        raise ScriptError(why)
     full = os.path.realpath(raw)
     if not os.path.isfile(full):
         raise ScriptError('Cannot find the script file "%s".' % path)
@@ -180,6 +185,9 @@ def drain(runner) -> None:
     from app.core import guard
 
     mark = guard.WRITES.set(sc.writes)
+    theirs = bool(sc.caller) and not guard.CALLER.get()
+    who = guard.CALLER.set(sc.caller) if theirs else None
+    held = guard.FILES.set(sc.files) if theirs else None
     try:
         while runner.script is sc and sc.state == "running":
             if sc.wait_until > time.monotonic():
@@ -209,6 +217,9 @@ def drain(runner) -> None:
                 runner.log("Script %s stopped at line %d. Type RESUME to continue with the next line." % (sc.name, line_no))
                 return
     finally:
+        if theirs:
+            guard.FILES.reset(held)
+            guard.CALLER.reset(who)
         guard.WRITES.reset(mark)
         sc.executing = False
 

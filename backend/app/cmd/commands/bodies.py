@@ -252,9 +252,18 @@ def designtable_cmd(ctx):
     refused = barred.args_refusal(ctx.runner, COMMANDS["designtable"], {"path": str(t.value)})
     if refused:
         raise CommandError(refused)
-    res = run(configs.export_file if action == "export" else configs.import_file, ctx.d, str(t.value))
+    res = table_file(ctx, action, str(t.value))
     ctx.say("DESIGNTABLE: %s done." % action)
     return res
+
+
+def table_file(ctx, action, path):
+    from os.path import expanduser
+
+    why = barred.open_refusal(expanduser(path), ctx.runner)
+    if why:
+        raise CommandError(why)
+    return run(configs.export_file if action == "export" else configs.import_file, ctx.d, path)
 
 
 @executes("designtable")
@@ -269,7 +278,7 @@ def designtable_exec(ctx, args):
     path = args.get("path")
     if not path:
         raise CommandError("Give path.")
-    return run(configs.export_file if action == "export" else configs.import_file, ctx.d, str(path))
+    return table_file(ctx, action, str(path))
 
 
 @command("material", aliases=("setmaterial",), group="solids", label="Apply Material", description="Give solid bodies a material from the library.", menu="Edit > Appearance > Material")

@@ -1,8 +1,10 @@
+import copy
 import math
 import re
 
 from app.doc import blockdefs, blockxf, geom
 from app.doc.entities import AttDef, Text
+from app.text.model import compose
 
 MAX_VALUE = 2048
 MAX_TAG = 255
@@ -132,20 +134,23 @@ def _inverse_linear(m):
     return (m[3] / det, -m[1] / det, -m[2] / det, m[0] / det)
 
 
-def reference_text(adef, value, m, att=None, ref_layer: str | None = None) -> Text:
+PLACE = ("height", "rotation", "width_factor", "oblique", "halign", "valign")
+
+
+def _local_text(adef, value, att) -> Text:
+    """The text in the coordinates of the block: like its definition, or as the drawing it came from has it (`own`)."""
+    own = (att or {}).get("own") or {}
     shift = (att or {}).get("shift") or [0.0, 0.0]
-    p = [adef.position[0] + shift[0], adef.position[1] + shift[1]]
-    pos = blockdefs.insert_point(m, p)
-    ap = None
-    if adef.align_point is not None:
-        ap = blockdefs.insert_point(m, [adef.align_point[0] + shift[0], adef.align_point[1] + shift[1]])
-    sx = math.hypot(m[0], m[1])
-    sy = math.hypot(m[2], m[3])
-    det = m[0] * m[3] - m[1] * m[2]
-    rot = math.atan2(m[1], m[0])
-    if det < 0 and m[0] < 0:
-        rot = math.atan2(-m[1], -m[0])
-    t = Text(position=[pos[0], pos[1], 0.0], align_point=([ap[0], ap[1], 0.0] if ap is not None else None), height=float(adef.height) * sy, text=str(value), rotation=float(adef.rotation) + rot, width_factor=float(adef.width_factor) * (sx / sy if sy > 1e-300 else 1.0), oblique=float(adef.oblique), style=adef.style, halign=int(adef.halign), valign=int(adef.valign))
+    t = Text(text=str(value), style=adef.style, **{k: own.get(k, getattr(adef, k)) for k in PLACE})
+    p, ap = own.get("position", adef.position), own.get("align_point", adef.align_point)
+    t.position = [p[0] + shift[0], p[1] + shift[1], 0.0]
+    t.align_point = [ap[0] + shift[0], ap[1] + shift[1], 0.0] if ap is not None else None
+    return t
+
+
+def reference_text(adef, value, m, att=None, d=None) -> Text:
+    t = _local_text(adef, value, att)
+    t = blockxf.text_through(t, m, d) or t
     t.layer = (att or {}).get("layer") or adef.layer
     col = (att or {}).get("color")
     t.color = adef.color if col is None else col
@@ -156,6 +161,61 @@ def reference_text(adef, value, m, att=None, ref_layer: str | None = None) -> Te
     t.ltscale = adef.ltscale
     t.transparency = adef.transparency
     return t
+
+
+def _anchor(t):
+    return t.align_point if t.align_point is not None and (t.halign or t.valign) else t.position
+
+
+def _shift_to(adef, t):
+    """How far the text lies from its definition when that is all that differs, else None."""
+    fitted = adef.halign in (3, 5) and adef.align_point is not None
+    if (t.halign, t.valign, t.align_point is None) != (int(adef.halign), int(adef.valign), not (adef.halign or adef.valign) or adef.align_point is None):
+        return None
+    if abs(t.height - adef.height) > 1e-6 * adef.height or abs(t.oblique - adef.oblique) > 1e-6:
+        return None
+    if not fitted and (abs(math.remainder(t.rotation - adef.rotation, math.tau)) > 1e-6 or abs(t.width_factor - adef.width_factor) > 1e-6):
+        return None
+    a, b = _anchor(adef), _anchor(t)
+    if fitted and math.dist([t.position[i] - adef.position[i] for i in (0, 1)], [b[i] - a[i] for i in (0, 1)]) > 1e-6:
+        return None
+    return [b[0] - a[0], b[1] - a[1]]
+
+
+def place_like(d, adef, m, att: dict, text, flags: int = 0, down: bool = False) -> None:
+    """Gives the attribute the place a file has for it. `text` is the attribute as stored, `flags` its letters that run backwards (2)
+    or upside down (4), and `down` says that its plane faces down. It covers the same box in letters that can be read."""
+    styles = d.tables["textstyles"]
+    drawn, rec = styles.get(adef.style) or {}, styles.get(text.style) or {}
+    letters = [bool(flags & bit) if flags & 6 else bool(rec.get(k)) for bit, k in ((2, "backwards"), (4, "upside_down"))]
+    kx, ky = (-1.0 if a != bool(drawn.get(k)) else 1.0 for a, k in zip(letters, ("backwards", "upside_down")))
+    rot, at = text.rotation, _anchor(text)
+    if text.halign in (3, 5) and text.align_point is not None:
+        rot, at = geom.angle_of(text.position, text.align_point), [(p + q) / 2.0 for p, q in zip(text.position, text.align_point)]
+    c, s = math.cos(rot), math.sin(rot)
+    a, b, e = kx * c * c + ky * s * s, (kx - ky) * c * s, kx * s * s + ky * c * c
+    look = (a, b, b, e, at[0] - a * at[0] - b * at[1], at[1] - b * at[0] - e * at[1])
+    if down:
+        look = compose((-1.0, 0.0, 0.0, 1.0, 0.0, 0.0), look)
+    text.style = adef.style
+    linear = _inverse_linear(m)
+    text = blockxf.text_through(text, look, d) if text.height > 0 else None
+    if text is None or linear is None:
+        return
+    mirrored = (kx * ky < 0) != down
+    if mirrored and not blockxf.upright(text.rotation):
+        blockxf.turn_over(text, d)
+    back = (*linear, -(linear[0] * m[4] + linear[2] * m[5]), -(linear[1] * m[4] + linear[3] * m[5]))
+    ways = [blockxf.text_through(copy.deepcopy(text), back, d)]
+    if mirrored:
+        ways.append(blockxf.text_through(blockxf.turn_over(copy.deepcopy(text), d), back, d))
+    shifts = [_shift_to(adef, t) for t in ways]
+    shift = next((x for x in shifts if x is not None), None)
+    if shift is None:
+        t = ways[0]
+        att["own"] = {**{k: getattr(t, k) for k in PLACE}, "position": t.position[:2], "align_point": t.align_point[:2] if t.align_point is not None else None}
+    elif math.hypot(*shift) > 1e-6:
+        att["shift"] = shift
 
 
 def constant_defs(d, block: str) -> list:
@@ -176,10 +236,10 @@ def shown_texts(d, ins, attmode: int | None = None, m=None) -> list:
         adef = defs.get(str(att.get("tag", "")).casefold())
         if adef is None or not is_shown(adef, attmode, att):
             continue
-        out.append((att, reference_text(adef, att.get("value", ""), m, att)))
+        out.append((att, reference_text(adef, att.get("value", ""), m, att, d)))
     for adef in constant_defs(d, rec["name"]):
         if is_shown(adef, attmode):
-            out.append((None, reference_text(adef, adef.default, m)))
+            out.append((None, reference_text(adef, adef.default, m, None, d)))
     return out
 
 
@@ -195,7 +255,7 @@ def cache_rows(d, ins) -> list:
         if adef is None:
             rows.append({"at": None, "vis": False, "lock_position": bool(att.get("lock_position", False))})
             continue
-        t = reference_text(adef, att.get("value", ""), m, att)
+        t = reference_text(adef, att.get("value", ""), m, att, d)
         anchor = t.align_point if t.align_point is not None else t.position
         rows.append({"at": [float(anchor[0]), float(anchor[1])], "vis": not is_hidden(adef, att), "lock_position": bool(att.get("lock_position", False)) or mode_of(adef, "lock_position")})
     return rows

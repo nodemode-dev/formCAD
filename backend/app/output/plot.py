@@ -17,6 +17,35 @@ def _target(path, ext: str) -> str:
         raise R.PlotError(str(err))
 
 
+def _put(path, ext: str, data: bytes) -> str:
+    from app.interchange import faults
+    from app.interchange.errors import InterchangeError
+
+    full = _target(path, ext)
+    try:
+        with faults.writing(full) as tmp:
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+    except InterchangeError as err:
+        raise R.PlotError(str(err))
+    return full
+
+
+def _told(path, ext: str, fn):
+    from app.interchange import faults
+
+    try:
+        return fn()
+    except Exception as err:
+        if faults.own(err):
+            raise
+        faults.log("a plot stopped", err)
+        if not path:
+            raise
+        name = str(path) if os.path.splitext(str(path))[1] else str(path) + ext
+        raise R.PlotError(faults.not_written(name, err)) from err
+
+
 def requests_of(raw):
     if not isinstance(raw, dict):
         raise R.PlotError("A plot request must be an object.")
@@ -54,6 +83,9 @@ def source_doc(doc, path):
     for d in list(service.docs.values()):
         if d.path and os.path.realpath(d.path) == full:
             return d
+    from app.core import reach
+
+    reach.need(path, R.PlotError)
     if not os.path.isfile(full):
         raise R.PlotError('The drawing "%s" was not found.' % path)
     try:
@@ -152,6 +184,10 @@ def run(doc, raw, output=None):
     reqs = requests_of(raw)
     asked = output or output_of(reqs, raw)
     out = "pdf" if asked == printers.OUTPUT else asked
+    return _told("" if asked == printers.OUTPUT else reqs[0].get("path"), "." + out, lambda: _run(doc, reqs, asked, out))
+
+
+def _run(doc, reqs, asked, out):
     sheets, dev = [], None
     for src, group in by_source(doc, reqs):
         with src.lock:
@@ -175,11 +211,7 @@ def run(doc, raw, output=None):
         return result
     path = reqs[0].get("path")
     if path:
-        full = _target(path, "." + out)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "wb") as fh:
-            fh.write(data)
-        result["path"] = full
+        result["path"] = _put(path, "." + out, data)
     return result
 
 
@@ -198,6 +230,10 @@ def preview(doc, raw, long_side=1600):
 
 def export_svg(doc, raw):
     r = R.clean(raw)
+    return _told(r.get("path"), ".svg", lambda: _svg(doc, r))
+
+
+def _svg(doc, r):
     name = r["layouts"][0]
     d = doc.drawing
     out = "svg"
@@ -243,9 +279,5 @@ def export_svg(doc, raw):
     result = {"output": out, "mime": MIMES[out], "size": len(data), "data": data, "pages": info_of([sb.sheet])}
     path = r.get("path")
     if path:
-        full = _target(path, ".svg")
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "wb") as fh:
-            fh.write(data)
-        result["path"] = full
+        result["path"] = _put(path, ".svg", data)
     return result

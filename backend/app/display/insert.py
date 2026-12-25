@@ -19,6 +19,11 @@ def _vec(m, v):
     return [m[0] * v[0] + m[2] * v[1], m[1] * v[0] + m[3] * v[1]]
 
 
+def _turned(m, a):
+    v = _vec(m, (math.cos(a), math.sin(a)))
+    return math.atan2(v[1], v[0])
+
+
 def _kind(m):
     sx = math.hypot(m[0], m[1])
     sy = math.hypot(m[2], m[3])
@@ -54,8 +59,9 @@ def xf_geom(g, m):
         sweep = flatten.ccw(g["a0"], g["a1"]) or 2 * math.pi
         return _sample(flatten.arc_pts(g["c"][0], g["c"][1], g["r"], g["a0"], sweep), False, m)
     if t == "ellipse":
-        if similar and not mirror:
-            return {"type": "ellipse", "c": _pt(m, g["c"]), "major": _vec(m, g["major"]), "ratio": g["ratio"], "a0": g["a0"], "a1": g["a1"]}
+        if similar:
+            a0, a1 = (-g["a1"], -g["a0"]) if mirror else (g["a0"], g["a1"])
+            return {"type": "ellipse", "c": _pt(m, g["c"]), "major": _vec(m, g["major"]), "ratio": g["ratio"], "a0": a0, "a1": a1}
         return _sample(flatten.ellipse_pts(g["c"], g["major"], g["ratio"], g["a0"], g["a1"]), False, m)
     if t == "poly":
         if similar:
@@ -74,10 +80,10 @@ def xf_geom(g, m):
         out = dict(g)
         out["p"] = _pt(m, g["p"])
         out["size"] = g["size"] * k
-        out["rot"] = g.get("rot", 0.0) + theta
+        out["rot"] = _turned(m, g.get("rot", 0.0))
         return out
     if t == "text":
-        return {"type": "text", "insert": _pt(m, g["insert"]), "height": g["height"] * k, "rot": g["rot"] + (-theta if mirror else theta), "box": [_pt(m, p) for p in g["box"]]}
+        return {"type": "text", "insert": _pt(m, g["insert"]), "height": g["height"] * k, "rot": _turned(m, g["rot"]), "box": [_pt(m, p) for p in g["box"]]}
     if t in ("ray", "xline"):
         d = _vec(m, g["dir"])
         n = math.hypot(d[0], d[1]) or 1.0
@@ -155,7 +161,7 @@ def expand(rec, m, ctx, pp, depth, state):
             if sub is not None and cms and depth < MAX_DEPTH:
                 from app.display import attribs as attribs_d
 
-                attribs_d.add_attributes(ctx, child, compose(m, cms[0]), cp, state)
+                attribs_d.add_attributes(ctx, child, cms[0], cp, state, m)
             continue
         res = ctx.shape_cache.get(child.handle)
         if res is None:

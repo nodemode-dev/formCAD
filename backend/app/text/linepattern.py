@@ -229,12 +229,14 @@ def shape_strokes(el, folder: str) -> list:
 
 
 def find_file(font: str, folder: str) -> str:
-    if os.path.isabs(font) and os.path.isfile(font):
+    from app.core import reach
+
+    if os.path.isabs(font) and not reach.refusal(font) and os.path.isfile(font):
         return font
     leaf = font.replace("\\", "/").rsplit("/", 1)[-1].lower()
     if folder and os.path.isdir(folder):
         for name in os.listdir(folder):
-            if name.lower() == leaf:
+            if name.lower() == leaf and not reach.linked(os.path.join(folder, name), folder):
                 return os.path.join(folder, name)
     return ""
 

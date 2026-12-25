@@ -3,6 +3,7 @@ import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app.core import reach
 from app.doc.service import DocumentFault, service
 from app.interchange import threedm
 from app.interchange.errors import InterchangeError
@@ -131,6 +132,9 @@ def mesh_selfx(doc_id: str, handle: int, body: SelfBody) -> dict:
 
 @router.post("/3dm/info")
 def info_3dm(body: InfoBody) -> dict:
+    why = reach.refusal(body.path)
+    if why:
+        raise HTTPException(403, why)
     full = os.path.realpath(os.path.expanduser(body.path))
     if not os.path.isfile(full) or os.path.splitext(full)[1].lower() != ".3dm":
         raise HTTPException(400, "Give the path of an existing .3dm file.")

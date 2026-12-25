@@ -155,6 +155,8 @@ def camgenerate(ctx):
     res = generate_inline(ctx.doc, ids)
     for oid, r in res.items():
         ctx.say("%s: %s%s" % (oid, r["status"], " (%s)" % r["message"] if r.get("message") else ""))
+        for text in r.get("warnings") or []:
+            ctx.say("%s: %s" % (oid, text))
 
 
 def gen_ids(doc, setup, ops):

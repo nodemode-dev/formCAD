@@ -236,8 +236,30 @@ def repair(d: Drawing) -> None:
         d.header["CLAYER"] = "0"
 
 
-def load(path: str):
+SEEN: set = set()
+
+
+def _refusal(src: str) -> str:
+    """For files a drawing or assembly names rather than the caller: what a person has loaded in this session is in memory already, and the app's own folder holds its own files."""
+    from app.cmd import barred
+    from app.core import config
+
+    if src in SEEN or src.startswith(os.path.realpath(str(config.data_dir())).rstrip(os.sep) + os.sep):
+        return ""
+    return barred.open_refusal(src)
+
+
+def load(path: str, checked: bool = False):
+    from app.core import guard
+
     try:
+        src = os.path.realpath(os.path.expanduser(path))
+        if guard.CALLER.get():
+            why = "" if checked else _refusal(src)
+            if why:
+                raise ContainerError(why, "refused")
+        else:
+            SEEN.add(src)
         with no_collect():
             return _load(path)
     except (zipfile.BadZipFile, zlib.error, struct.error, OSError, EOFError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, IndexError) as err:

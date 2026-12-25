@@ -7,6 +7,7 @@ import zlib
 
 import numpy as np
 
+from app.core import reach
 from app.site import geodesy as Z
 from app.site.tin import SiteError
 
@@ -82,6 +83,13 @@ def _wind(r, ccw: bool) -> list:
     return r if r[0] == r[-1] else r + [r[0]]
 
 
+def _beside(stem: str, kinds: tuple) -> str | None:
+    path = next((stem + e for e in kinds if os.path.isfile(stem + e)), None)
+    if path is not None:
+        reach.need(path, SiteError)
+    return path
+
+
 def read_shp(path: str) -> dict:
     with open(path, "rb") as fh:
         b = fh.read(600 * 1024 * 1024)
@@ -105,8 +113,8 @@ def read_shp(path: str) -> dict:
             raise SiteError("Shape %d of the shapefile is damaged." % n)
         if len(out) > MAX_FEATURES:
             raise SiteError("A map file holds at most %d shapes." % MAX_FEATURES)
-    prj = os.path.splitext(path)[0]
-    crs = next((_wkt(open(prj + e, encoding="utf-8", errors="replace").read()) for e in (".prj", ".PRJ") if os.path.isfile(prj + e)), None)
+    prj = _beside(os.path.splitext(path)[0], (".prj", ".PRJ"))
+    crs = _wkt(open(prj, encoding="utf-8", errors="replace").read()) if prj else None
     return {"crs": crs, "features": out}
 
 
@@ -152,7 +160,7 @@ def _shape(rec: bytes, p: dict, out: list) -> None:
 
 
 def _dbf(stem: str) -> list:
-    path = next((stem + e for e in (".dbf", ".DBF") if os.path.isfile(stem + e)), None)
+    path = _beside(stem, (".dbf", ".DBF"))
     if path is None:
         return []
     with open(path, "rb") as fh:
@@ -160,7 +168,7 @@ def _dbf(stem: str) -> list:
     if len(b) < 33:
         return []
     enc = "utf-8"
-    cpg = next((stem + e for e in (".cpg", ".CPG") if os.path.isfile(stem + e)), None)
+    cpg = _beside(stem, (".cpg", ".CPG"))
     if cpg:
         w = open(cpg, encoding="ascii", errors="replace").read().strip().lower()
         enc = "cp" + w if w.isdigit() else w or "utf-8"

@@ -469,6 +469,9 @@ def transform(e, xf) -> None:
         elif xf.flip:
             e.rotation = xf.ang(e.rotation)
             e.scale[1] = -e.scale[1]
+        if e.array:
+            k = {"col_spacing": xf.k, "column_spacing": xf.k, "row_spacing": -xf.k if xf.flip else xf.k}
+            e.array = {n: float(a or 0.0) * k[n] if n in k else a for n, a in e.array.items()}
     elif isinstance(e, Hatch):
         for loop in e.loops:
             for v in loop.get("vertices", []):

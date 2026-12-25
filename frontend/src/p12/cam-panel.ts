@@ -213,10 +213,10 @@ export function camPanel(): DockPanel {
         const doc = docStore.activeId;
         if (!s || !doc) { toast(t('Add a setup first.'), 'info'); return; }
         try {
-          const r = await req<{ features: Json[]; holes: number; pockets: number }>('GET', `/api/docs/${encodeURIComponent(doc)}/cam/features?setup=${encodeURIComponent(s.id)}`);
+          const r = await req<{ features: Json[]; holes: number; pockets: number; notes: string[] }>('GET', `/api/docs/${encodeURIComponent(doc)}/cam/features?setup=${encodeURIComponent(s.id)}`);
           found = r.features;
           wanted.clear();
-          fMsg.set([`${r.holes} ${t('holes')}, ${r.pockets} ${t('pockets')}.`, t('Click rows to choose some of them; with none chosen all are used.')]);
+          fMsg.set([`${r.holes} ${t('holes')}, ${r.pockets} ${t('pockets')}.`, ...r.notes, t('Click rows to choose some of them; with none chosen all are used.')]);
         } catch (e) { found = []; fMsg.set([text(e)], true); }
         paintFeat();
       };

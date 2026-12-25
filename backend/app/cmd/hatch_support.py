@@ -164,7 +164,14 @@ def resolve_pattern(name_or_source, pattern_name=None) -> str:
         return "ANSI31"
     text = str(name_or_source)
     looks_inline = "\n" in text or text.lstrip().startswith("*")
-    if looks_inline or (os.sep in text or text.lower().endswith(".pat")) and os.path.isfile(text):
+    names_file = not looks_inline and (os.sep in text or text.lower().endswith(".pat"))
+    if names_file:
+        from app.cmd import barred
+
+        why = barred.open_refusal(text)
+        if why:
+            raise CommandError(why)
+    if looks_inline or names_file and os.path.isfile(text):
         try:
             res = patterns.load(text)
         except patterns.PatternError as err:

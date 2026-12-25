@@ -4,7 +4,7 @@ import re
 import tempfile
 import zipfile
 
-from app.core import guard, outputs
+from app.core import guard, outputs, reach
 from app.ecadout import excellon, fromboard, gerber, idf
 from app.ecadout import view as V
 from app.pcb import store as PS
@@ -59,6 +59,7 @@ def prefix_of(out: str, view: dict) -> str:
     if not raw or "\x00" in raw:
         raise V.OutputError("An output name is required.")
     full = os.path.abspath(raw)
+    reach.need(full, V.OutputError)
     if os.path.isdir(full):
         return os.path.join(full, gerber.file_stem(view["name"]))
     root, ext = os.path.splitext(full)
@@ -124,6 +125,7 @@ def export_idf(doc, out: str, options=None) -> dict:
     if not raw:
         raise V.OutputError("An output name is required.")
     full = os.path.abspath(raw)
+    reach.need(full, V.OutputError)
     base = os.path.join(full, gerber.file_stem(view["name"])) if os.path.isdir(full) else os.path.splitext(full)[0]
     try:
         emn = outputs.checked(base + ".emn", idf.EXTENSIONS)
