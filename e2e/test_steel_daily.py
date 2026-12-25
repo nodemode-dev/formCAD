@@ -58,7 +58,8 @@ def test_members_a_connection_marks_and_bars_from_the_panel(page, api):
     until(lambda: any(e["kind"] == "connection" for e in elements()), what="connections")
     held = lambda i: api.get(base + "/steel/connections/" + i)
     fin = next(e for e in elements() if e["kind"] == "connection" and held(e["id"])["type"] == "fin")
-    page.evaluate("(id) => { const p = window.formcadP16; p.bim.clicked(p.layer.pickOf(id), false); }", fin["id"])
+    pick = "(id) => { const p = window.formcadP16, x = p.layer.pickOf(id); if (x) p.bim.clicked(x, false); return p.bim.pick?.guid === id; }"
+    until(lambda: page.evaluate(pick, fin["id"]), what="the connection in the view")
     until(lambda: field(page, "Bolt rows").input_value() == str(held(fin["id"])["set"]["bolts"]["rows"]) and field(page, "Bolt columns").input_value() == "1", what="the fields of the picked connection")
     field(page, "Bolt rows").fill("2")
     field(page, "Plate thickness").fill("12")
@@ -66,6 +67,11 @@ def test_members_a_connection_marks_and_bars_from_the_panel(page, api):
     until(lambda: held(fin["id"])["set"]["bolts"]["rows"] == 2, what="the changed connection")
     assert held(fin["id"])["holes"] == {beam["id"]: 2} and held(fin["id"])["plates"][0]["size"].startswith("PL12")
     shot(page, "joints")
+
+    given = held(fin["id"])["set"]
+    for e in elements():
+        if e["kind"] == "connection" and held(e["id"])["type"] == "fin":
+            api.call("PATCH", base + "/elements/" + e["id"], {k: given[k] for k in ("bolts", "plate")})
 
     tab(page, "Shop and site")
     press(page, "Number the parts")
