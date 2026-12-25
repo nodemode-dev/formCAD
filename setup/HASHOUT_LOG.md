@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Package names on Windows · after v0.85.3 (lib.sh `fc_lock_notes`, .github/workflows/ci.yml)
+
+The first kernel and mesher builds with licence files stopped on Windows: a line ending of Python's output stayed on the package name, and PyInstaller wrote a spec file with a broken string. Cutting one carriage return off each line did not help in the bash of Git for Windows. Everything that cannot be part of a package name is a separator now. The old test compared words after `split()`, which hides line endings; it compares bytes now, with three kinds of line ending, and the macOS and Windows jobs run the function itself.
+
 ## Libraries that must stay out of a frozen folder · v0.85.3 (check_frozen.py, notices_system.py, lib.sh)
 
 `pdb`, `code` and `cmd` of the standard library try to import `readline`, so PyInstaller packed it with GNU Readline (GPL-3.0) wherever the Python in use links it, as in the Linux builds. `readline`, GNU dbm and, in the kernel, Tk are left out by name, and `check_frozen.py` looks through every frozen folder and stops the build when such a library is there, also when it is compiled into another file. `notices_system.py` holds the system libraries a Python runtime can bring; which of them are in a build depends on the system it was built on.

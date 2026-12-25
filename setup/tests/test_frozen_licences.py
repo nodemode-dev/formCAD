@@ -16,6 +16,7 @@ PYTHON = """#!/usr/bin/env bash
 case "$*" in
   *"import PyInstaller"*) exit 0 ;;
   *netgen-occt*) echo "$STAND_IN_OCCT" ;;
+  *locked_packages.py*) set -o pipefail; "$REAL_PYTHON" "$@" | "$REAL_PYTHON" -c 'import os, sys; sys.stdout.buffer.write(sys.stdin.buffer.read().replace(b"\\n", os.environ["LINE_END"].encode()))' ;;
   *) exec "$REAL_PYTHON" "$@" ;;
 esac
 """
@@ -30,7 +31,7 @@ left_out = [args[i + 1] for i, a in enumerate(args) if a == "--exclude-module"]
 root = Path(dist) / name
 modules = root / "_internal" / "python3.12" / "lib-dynload"
 modules.mkdir(parents=True)
-(root / "copied.txt").write_text(" ".join(args[i + 1] for i, a in enumerate(args) if a == "--copy-metadata"))
+(root / "copied.txt").write_bytes("|".join(args[i + 1] for i, a in enumerate(args) if a == "--copy-metadata").encode())
 elf = b"\\x7fELF" + bytes(60)
 (root / "_internal" / "libgcc_s.so.1").write_bytes(elf)
 if "readline" not in left_out:
@@ -51,7 +52,7 @@ def check(folder):
     return subprocess.run([sys.executable, "-I", str(CHECK), str(folder)], capture_output=True, text=True, timeout=60)
 
 
-def freeze(tmp_path, area, stray=""):
+def freeze(tmp_path, area, stray="", line_end="\n"):
     repo = tmp_path / "repo"
     for folder in ("setup", "apps", "src-tauri", "frontend/dist", "occt", f"{area}/venv/bin"):
         (repo / folder).mkdir(parents=True)
@@ -70,7 +71,7 @@ def freeze(tmp_path, area, stray=""):
     for name, text in (("python", PYTHON), ("pyinstaller", PYINSTALLER.replace("/usr/bin/env python3", sys.executable)), ("uname", uname)):
         (tools / name).write_text(text, encoding="utf-8")
         (tools / name).chmod(0o755)
-    env = {**os.environ, "REAL_PYTHON": sys.executable, "STAND_IN_OCCT": str(repo / "occt"), "STRAY": stray}
+    env = {**os.environ, "REAL_PYTHON": sys.executable, "STAND_IN_OCCT": str(repo / "occt"), "STRAY": stray, "LINE_END": line_end}
     done = subprocess.run(["bash", str(repo / "setup" / f"freeze_{area}")], capture_output=True, text=True, env=env, timeout=60)
     return done, repo
 
@@ -111,14 +112,15 @@ def test_the_windows_scripts_leave_out_the_same_modules_and_run_the_check(area):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the .bat scripts are checked below")
+@pytest.mark.parametrize("line_end", ["\n", "\r\n", "\r"], ids=["unix", "windows", "return only"])
 @pytest.mark.parametrize("area", ["kernel", "mesher"])
-def test_a_worker_freeze_copies_the_licence_files_of_every_locked_package(tmp_path, area):
-    done, repo = freeze(tmp_path, area)
+def test_a_worker_freeze_copies_the_licence_files_of_every_locked_package(tmp_path, area, line_end):
+    done, repo = freeze(tmp_path, area, line_end=line_end)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert (repo / area / "dist" / WORKERS[area] / "copied.txt").read_text(encoding="utf-8").split() == ["pytest", "pluggy"]
+    assert (repo / area / "dist" / WORKERS[area] / "copied.txt").read_bytes() == b"pytest|pluggy"
     assert "not-installed-here is in the lock file but not installed here" in done.stderr
     (repo / area / f"requirements_{area}.lock").unlink()
-    env = {**os.environ, "REAL_PYTHON": sys.executable, "STAND_IN_OCCT": str(repo / "occt")}
+    env = {**os.environ, "REAL_PYTHON": sys.executable, "STAND_IN_OCCT": str(repo / "occt"), "LINE_END": line_end}
     again = subprocess.run(["bash", str(repo / "setup" / f"freeze_{area}")], capture_output=True, text=True, env=env, timeout=60)
     assert again.returncode != 0 and f"the packages of requirements_{area}.lock could not be listed" in again.stderr
 

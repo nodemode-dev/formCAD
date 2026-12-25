@@ -209,6 +209,14 @@ jobs:
           source setup/lib.sh
           fc_venv
           pip install -r backend/requirements-test.txt
+      - name: A worker freeze reads clean package names here
+        run: |
+          source setup/lib.sh
+          fc_venv
+          fc_lock_notes backend/requirements.lock
+          for word in "${FC_NOTES[@]}"; do case "$word" in *[!A-Za-z0-9._-]*) printf '::error::not a clean package name: %q\n' "$word"; exit 1 ;; esac; done
+          printf '%s words for PyInstaller\n' "${#FC_NOTES[@]}"
+          [ "${#FC_NOTES[@]}" -gt 20 ]
       - name: Engine, core and automation
         timeout-minutes: 7
         run: |
