@@ -21,6 +21,9 @@ export function takeNames(): string[] {
 
 export const takeColour = (name: string, names = takeNames()): string => `var(--take-${(Math.max(0, names.indexOf(name)) % TAKE_COLOURS) + 1})`;
 
+/** An item's own colour, 1 to 8; without one its name gives the colour. */
+export const itemColour = (it: Json, names?: string[]): string => (/^[1-8]$/.test(String(it.colour ?? '')) ? `var(--take-${it.colour})` : takeColour(String(it.name), names));
+
 const rect = (b: number[], cls: string, pad: number): SVGRectElement => svg('rect', { x: b[0] - pad, y: b[1] - pad, width: b[2] - b[0] + 2 * pad, height: b[3] - b[1] + 2 * pad, class: cls });
 
 export function overNodes(): SVGElement[] {
@@ -55,11 +58,11 @@ export class Legend {
 
   paint(): void {
     const names = takeNames();
-    const rows = new Map<string, { q: number; unit: string }>();
+    const rows = new Map<string, { q: number; unit: string; ink: string }>();
     if (bim.area === 'takeoff' && !bim.rcompare) for (const it of (bim.review?.takeoff?.items ?? []) as Json[]) {
       if (it.set !== bim.rset || Number(it.page) !== bim.rpage) continue;
       const k = `${it.name}|${it.unit}`;
-      const r = rows.get(k) ?? { q: 0, unit: String(it.unit) };
+      const r = rows.get(k) ?? { q: 0, unit: String(it.unit), ink: itemColour(it, names) };
       r.q += Number(it.quantity ?? 0);
       rows.set(k, r);
     }
@@ -70,7 +73,7 @@ export class Legend {
     this.el.replaceChildren(...[...rows.entries()].slice(0, 14).map(([k, r]) => {
       const name = k.slice(0, k.lastIndexOf('|'));
       const row = el('<div class="rv-legend-row"><i></i><span></span><b></b></div>');
-      (row.firstElementChild as HTMLElement).style.setProperty('--rv-ink', takeColour(name, names));
+      (row.firstElementChild as HTMLElement).style.setProperty('--rv-ink', r.ink);
       setText(row.children[1], name);
       setText(row.children[2], `${r.q.toFixed(r.unit === 'each' ? 0 : 2)} ${unitWord(r.unit)}`);
       return row;

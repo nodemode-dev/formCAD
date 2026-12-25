@@ -14,7 +14,7 @@ const sets = (): Json[] => (bim.review?.sets ?? []) as Json[];
 class Twin {
   on = false;
   readonly root = el('<div class="rvw-twin is-off"><div class="rvw-twin-head"><select class="bim-select" data-s="set"></select><select class="bim-select" data-s="page"></select><button class="bim-mini" type="button" data-a="link"></button><button class="bim-mini" type="button" data-a="swap"></button><button class="bim-mini" type="button" data-a="off"></button></div>' +
-    '<div class="rvw-view"><div class="bim-page-frame"><img class="rvw-twin-img is-off" alt=""><svg class="bim-page-svg is-idle" xmlns="http://www.w3.org/2000/svg"><g></g></svg></div><span class="bim-sheet-note"></span></div></div>');
+    '<div class="rvw-view"><div class="bim-page-frame"><img class="rvw-twin-img is-off" alt=""><svg class="rvw-twin-art" xmlns="http://www.w3.org/2000/svg"><g></g></svg></div><span class="bim-sheet-note"></span></div></div>');
   private readonly view = q(this.root, '.rvw-view');
   private readonly frame = q(this.root, '.bim-page-frame');
   private readonly img = q<HTMLImageElement>(this.root, 'img');

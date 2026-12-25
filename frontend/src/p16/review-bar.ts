@@ -48,7 +48,7 @@ function restyle(change: Partial<Style>): void {
 }
 
 async function setScale(said: string): Promise<void> {
-  if (said === 'cal') { void useTool('calibrate'); return; }
+  if (said === 'cal') { void useTool('known'); return; }
   if (said === 'region') { void useTool('region'); return; }
   const pg = bim.reviewPage(), every = said === 'all', scale = every ? Number(pg?.scale ?? 0) : scaleOf(said);
   if (!scale) { toast(t('Set the scale of this sheet first.'), 'info'); bim.emit(); return; }

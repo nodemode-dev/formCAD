@@ -12,6 +12,7 @@ const inField = (e: KeyboardEvent): boolean => e.target instanceof Element && !!
 export function reviewKey(e: KeyboardEvent, own: { chest(n: number): boolean; find(): void }): (() => void) | null {
   const key = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && !e.altKey) {
+    if (key === 'z' && !e.shiftKey && bim.rdraft.length) return () => { reviewView.stepBack(); };
     if (key === 'f' && !e.shiftKey) return () => own.find();
     if (key === 'a') return pickSheet;
     if (key === 'c' && picks.ids().length) return () => { copyPicked(); };

@@ -18,8 +18,8 @@ import { bim, type Json } from './store';
 
 export { MARK_COLOURS } from './review-draw';
 
-const SNAPS = new Set(['calibrate', 'length', 'area', 'hole', 'verify', 'pair', 'region', 'mark:dimension', 'mark:area', 'mark:perimeter', 'mark:volume', 'mark:angle', 'mark:line', 'mark:polyline', 'mark:polygon']);
-const TWO = new Set(['calibrate', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
+const SNAPS = new Set(['calibrate', 'known', 'length', 'area', 'hole', 'verify', 'pair', 'region', 'mark:dimension', 'mark:area', 'mark:perimeter', 'mark:volume', 'mark:angle', 'mark:line', 'mark:polyline', 'mark:polygon']);
+const TWO = new Set(['calibrate', 'known', 'symbol', 'verify', 'region', 'pair','mark:cloud', 'mark:rect', 'mark:highlight', 'mark:line', 'mark:arrow', 'mark:callout', 'mark:ellipse', 'mark:dimension', 'mark:textbox', 'mark:link', 'mark:image']);
 const ONE = new Set(['mark:text', 'mark:stamp', 'punch', 'voice']);
 const BOXES = new Set(['symbol', 'region', 'mark:rect', 'mark:cloud', 'mark:highlight', 'mark:ellipse', 'mark:textbox', 'mark:image', 'mark:link']);
 const RINGS = new Set(['area', 'hole', 'mark:area', 'mark:polygon', 'mark:volume']);
@@ -567,9 +567,9 @@ class ReviewView {
     this.paintDraft();
     if (!tool || !pts.length) return;
     const base = { set: bim.rset, page: bim.rpage };
-    if (tool === 'calibrate') {
+    if (tool === 'calibrate' || tool === 'known') {
       if (pts.length < 2) return;
-      const here = bim.area === 'review', real = here ? await this.askScale(pts, 'calibrate') : ropts.distance;
+      const here = tool === 'known', real = here ? await this.askScale(pts, 'calibrate') : ropts.distance;
       if (!real) return;
       await bim.reviewCall('POST', `sets/${encodeURIComponent(base.set)}/pages/${base.page}/calibrate`, { points: pts.slice(0, 2), distance: real, all_pages: here ? false : ropts.all });
       bim.setTool('');

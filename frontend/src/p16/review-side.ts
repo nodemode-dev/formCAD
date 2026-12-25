@@ -6,6 +6,7 @@ import { pagesOf } from './review-kit';
 import { allMarks, keep, kept } from './review-marks';
 import { windowed } from './review-math';
 import { shots } from './review-pages';
+import { sheetMenu } from './review-sheets';
 import { reviewView } from './review-view';
 import { bim, type Json } from './store';
 
@@ -44,6 +45,7 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
   const renderThumbs = keyedList<Json>(inner, (p) => {
     const b = el('<button class="rvw-thumb" type="button"><span class="rvw-thumb-pic"><img class="is-off" alt=""></span><span class="rvw-thumb-name"></span><span class="rvw-thumb-count"></span></button>');
     b.addEventListener('click', () => { bim.setPage(bim.rset, Number(b.dataset.n)); reviewView.focus(); });
+    b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); sheetMenu(e, Number(b.dataset.n)); });
     const k = Math.min(148 / Number(p.w), 104 / Number(p.h)), pic = b.firstElementChild as HTMLElement;
     pic.style.width = `${Math.round(Number(p.w) * k)}px`;
     pic.style.height = `${Math.round(Number(p.h) * k)}px`;
@@ -57,7 +59,7 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
     setText(b.children[2], c ? String(c) : '');
     setClass(b, 'is-on', Number(p.n) === bim.rpage);
     fill(b, p);
-  }, (p) => `${bim.docId}|${bim.rset}|${p.n}|${p.w}x${p.h}`);
+  }, (p) => `${bim.docId}|${bim.rset}|${bim.reviewSet()?.path}|${bim.reviewSet()?.stamp ?? ''}|${p.n}|${p.w}x${p.h}`);
   const window_ = (): void => {
     if (!thumbs.offsetHeight) return;
     const pages = pagesOf(), [a, b] = windowed(pages.length, HIGH, thumbs.scrollTop, thumbs.clientHeight, 2), h = `${pages.length * HIGH}px`;

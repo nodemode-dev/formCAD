@@ -124,9 +124,9 @@ class PrintSheets extends Dialog {
     if (!this.set) return;
     if (!this.to.value) { toast(t('Choose a printer first.'), 'info'); return; }
     try {
-      await req('POST', tail(this.set, 'print'), { printer: this.to.value, pages: this.pages.value.trim(), copies: Math.max(1, Math.round(Number(this.copies.value) || 1)), markups: this.marks.checked });
+      const r = await req<Json>('POST', tail(this.set, 'print'), { printer: this.to.value, pages: this.pages.value.trim(), copies: Math.max(1, Math.round(Number(this.copies.value) || 1)), markups: this.marks.checked });
       this.close();
-      toast(t('Sent to the printer.'), 'info');
+      toast(`${t('Sent to the printer.')} ${r.pages} ${t('sheets')}`, 'info');
     } catch (e) { toast(text(e), 'error'); }
   }
 }

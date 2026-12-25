@@ -1,6 +1,6 @@
 import { buffer, docUrl } from '../u8/net';
 import { boxOf, wrapWords } from './review-math';
-import { svg, takeColour, unitWord } from './review-over';
+import { itemColour, svg, unitWord } from './review-over';
 import { bim, type Json } from './store';
 
 const DONE = new Set(['Completed', 'Cancelled', 'Rejected']);
@@ -135,7 +135,7 @@ export function itemNode(it: Json): SVGElement {
   const p = (it.pts ?? []) as number[][];
   const g = svg('g', { class: `rv-item rv-${it.kind}${it.flag === 'check' ? ' is-check' : ''}${it.superseded ? ' is-old' : ''}` });
   g.dataset.item = String(it.id);
-  g.style.setProperty('--rv-ink', takeColour(String(it.name)));
+  g.style.setProperty('--rv-ink', itemColour(it));
   if (it.kind === 'length') g.append(svg('polyline', { points: p.map((q) => q.join(',')).join(' '), class: 'rv-take' }));
   else if (it.kind === 'area') {
     const d = [p, ...((it.holes ?? []) as number[][][])].map((r) => `M ${r.map((q) => q.join(' ')).join(' L ')} Z`).join(' ');
@@ -183,7 +183,7 @@ export class SheetInk {
       next.set(key, { sig, node });
     };
     for (const m of (R?.marks ?? []) as Json[]) if (here(m)) put(`m${m.id}`, m, markNode);
-    for (const it of (R?.takeoff?.items ?? []) as Json[]) if (here(it)) put(`i${it.id}`, it, itemNode, takeColour(String(it.name)));
+    for (const it of (R?.takeoff?.items ?? []) as Json[]) if (here(it)) put(`i${it.id}`, it, itemNode, itemColour(it));
     for (const p of (R?.punch ?? []) as Json[]) if (here(p) && p.at) put(`p${p.id}`, p, pinNode);
     for (const v of (R?.voice ?? []) as Json[]) if (here(v)) put(`v${v.id}`, v, voiceNode);
     const order = [...next.keys()].join('|'), changed = fresh.length > 0 || order !== this.order;

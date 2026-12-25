@@ -7,6 +7,7 @@ export class PageZoom {
   private y = 0;
   private hold: { id: number; x: number; y: number; px: number; py: number; moved: boolean } | null = null;
   private changed = 0;
+  private laid: { w: number; h: number; left: number; top: number } | null = null;
   panned = false;
   least = 1;
   mode: 'page' | 'width' | 'free' = 'page';
@@ -29,7 +30,8 @@ export class PageZoom {
 
   pixel(): number { const b = this.base(); return b ? 1 / (b * this.k) : 1; }
 
-  apply(): void {
+  /** While the view is moving only a transform changes; at rest the sheet is laid out at its size, so lines and text are sharp. */
+  apply(still = false): void {
     const r = this.box.getBoundingClientRect();
     const b = this.base();
     if (!b) return;
@@ -39,13 +41,17 @@ export class PageZoom {
     if (this.k <= 1.0001) { this.x = 0; this.y = 0; }
     this.x = Math.max(-spanX, Math.min(spanX, this.x));
     this.y = Math.max(-spanY, Math.min(spanY, this.y));
-    const s = this.frame.style;
-    const put = (key: 'width' | 'height' | 'left' | 'top', v: number): void => { const t = `${v.toFixed(2)}px`; if (s[key] !== t) s[key] = t; };
-    put('width', fw); put('height', fh);
-    put('left', (r.width - fw) / 2 + this.x); put('top', (r.height - fh) / 2 + this.y);
-    s.setProperty('--rv-px', String(this.pixel()));
+    const s = this.frame.style, left = (r.width - fw) / 2 + this.x, top = (r.height - fh) / 2 + this.y, was = this.laid;
+    if (!still && was && Math.abs(fw / fh - was.w / was.h) < 1e-6) s.transform = `translate(${(left - was.left).toFixed(2)}px, ${(top - was.top).toFixed(2)}px) scale(${fw / was.w})`;
+    else {
+      const put = (key: 'width' | 'height' | 'left' | 'top', v: number): void => { const t = `${v.toFixed(2)}px`; if (s[key] !== t) s[key] = t; };
+      put('width', fw); put('height', fh); put('left', left); put('top', top);
+      if (s.transform) s.transform = '';
+      s.setProperty('--rv-px', String(this.pixel()));
+      this.laid = { w: fw, h: fh, left, top };
+    }
     window.clearTimeout(this.changed);
-    this.changed = window.setTimeout(this.after, 160);
+    this.changed = window.setTimeout(() => { if (this.frame.style.transform) this.apply(true); window.clearTimeout(this.changed); this.after(); }, 160);
     this.moved?.();
   }
 
@@ -73,7 +79,7 @@ export class PageZoom {
   }
 
   refit(): void {
-    if (this.mode === 'page') this.fit(); else if (this.mode === 'width') this.fitWidth(); else this.apply();
+    if (this.mode === 'page') this.fit(); else if (this.mode === 'width') this.fitWidth(); else this.apply(true);
   }
 
   fitWidth(): void {
@@ -83,7 +89,7 @@ export class PageZoom {
     this.k = Math.max(1, Math.min(MOST, (r.width - 2 * PAD) / (w * b)));
     this.x = 0;
     this.y = Math.max(0, (h * b * this.k - r.height) / 2 + PAD);
-    this.apply();
+    this.apply(true);
   }
 
   by(f: number, cx?: number, cy?: number): void {
@@ -98,7 +104,7 @@ export class PageZoom {
     this.apply();
   }
 
-  fit(): void { this.mode = 'page'; this.k = 1; this.x = 0; this.y = 0; this.apply(); }
+  fit(): void { this.mode = 'page'; this.k = 1; this.x = 0; this.y = 0; this.apply(true); }
 
   show(box: number[]): void {
     const r = this.box.getBoundingClientRect();
@@ -110,7 +116,7 @@ export class PageZoom {
     this.k = Math.max(1, Math.min(14,Math.min(r.width / (bw * b), r.height / (bh * b))));
     this.x = (w / 2 - (box[0] + box[2]) / 2) * b * this.k;
     this.y = (h / 2 - (box[1] + box[3]) / 2) * b * this.k;
-    this.apply();
+    this.apply(true);
   }
 
   private wheel(e: WheelEvent): void {

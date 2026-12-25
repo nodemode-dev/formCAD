@@ -24,7 +24,7 @@ export const TOOLS: readonly MarkTool[] = [
   { id: 'mark:stamp', label: 'Stamp', icon: 'success', key: 'S', group: 'more' },
   { id: 'mark:image', label: 'Image', icon: 'fileImage', key: 'I', group: 'more' },
   { id: 'mark:link', label: 'Hyperlink', icon: 'link', key: 'K', group: 'more' },
-  { id: 'calibrate', label: 'Calibrate by a known length', icon: 'measure', key: 'Z', group: 'measure' },
+  { id: 'known', label: 'Calibrate by a known length', icon: 'measure', key: 'Z', group: 'measure' },
   { id: 'mark:dimension', label: 'Length', icon: 'dimLinear', key: 'D', group: 'measure' },
   { id: 'mark:area', label: 'Area', icon: 'solid2d', key: 'X', group: 'measure' },
   { id: 'mark:perimeter', label: 'Perimeter', icon: 'poly3d', key: 'M', group: 'measure' },
@@ -60,7 +60,7 @@ export async function useTool(id: string): Promise<void> {
   }
   if (NEEDS_SCALE.has(id) && !scaleAt(bim.reviewPage(), [])) {
     toast(t('This sheet has no scale yet. Click both ends of a length you know, then type how long it is.'), 'info');
-    if (bim.rtool !== 'calibrate') bim.setTool('calibrate');
+    if (bim.rtool !== 'known') bim.setTool('known');
     return;
   }
   bim.setTool(id);

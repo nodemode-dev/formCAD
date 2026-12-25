@@ -70,7 +70,8 @@ def test_paging_zooming_and_panning_with_the_keys_and_the_mouse(desk):
     until(lambda: desk.label() == "A-112", what="the last sheet")
     page.locator(".rvw-go").fill("A-103")
     page.locator(".rvw-go").press("Enter")
-    until(lambda: desk.label() == "A-103", what="the sheet asked for by its number")
+    until(lambda: page.evaluate("() => window.formcadP16.bim.rpage") == 3, what="the sheet asked for by its number")
+    page.wait_for_timeout(100)
     page.keyboard.press("Home")
     until(lambda: desk.label() == "A-101", what="the first sheet")
     page.wait_for_timeout(300)
@@ -214,7 +215,7 @@ def test_two_sheets_move_together_and_a_sheet_change_keeps_the_nodes(desk):
     desk.click(300, 200)
     page.mouse.wheel(0, -500)
     page.wait_for_timeout(200)
-    twin = page.locator(".rvw-twin .bim-page-svg")
+    twin = page.locator(".rvw-twin-art")
     size = [float(v) for v in twin.get_attribute("viewBox").split()]
     a, b = desk.sheet.bounding_box(), twin.bounding_box()
     assert abs(a["width"] - b["width"] * 841 / size[2]) < 2
@@ -223,6 +224,20 @@ def test_two_sheets_move_together_and_a_sheet_change_keeps_the_nodes(desk):
     assert abs(off[0] - off[1]) < 0.01, "both show the same part of the sheet"
     desk.go(3)
     assert page.evaluate("() => window.__kept.every((n) => n.isConnected)")
+
+
+def test_turning_a_sheet_from_its_thumbnail_takes_its_markups_along(desk, data_dir):
+    page = desk.page
+    desk.api.post("/api/docs/%s/review/marks/batch" % desk.doc, {"ops": [{"op": "add", "set": desk.sid, "page": 2, "kind": "rect", "pts": [[50, 40], [150, 90]]}]})
+    desk.wait(1)
+    page.locator(".rvw-thumb").nth(1).click(button="right")
+    page.locator(".cv-menu:not([hidden]) .cv-menu-item", has_text="Turn to the Right").click()
+    page.locator(".cv-scrim:not([hidden]) .cv-dialog input[type=text]").last.fill(str(data_dir / "turned.pdf"))
+    page.keyboard.press("Enter")
+    size = lambda: [round(desk.api.get("/api/docs/%s/review" % desk.doc)["sets"][0]["pages"][1][k]) for k in ("w", "h")]
+    until(lambda: size() == [594, 841], what="the sheet on its side")
+    (x0, y0), (x1, y1) = desk.marks()[0]["pts"]
+    assert sorted(round(v) for v in (x0, x1)) == [594 - 90, 594 - 40] and sorted(round(v) for v in (y0, y1)) == [50, 150]
 
 
 def test_deep_zoom_is_drawn_sharp_and_a_known_sheet_shows_at_once(desk):
