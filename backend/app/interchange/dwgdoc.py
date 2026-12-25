@@ -730,7 +730,7 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
         name = names.get(f.get("block"))
         if not name:
             return False
-        space.add_blockref(name, (0, 0, 0), dxfattribs=a)
+        space.add_blockref(name, (0, 0, 0), dxfattribs={**a, "extrusion": _dimension_normal(o)})
     elif n in ("REGION", "3DSOLID", "BODY"):
         return _acis(space, o, a, layers)
     elif n in UNDERLAY_DEFS:
@@ -740,6 +740,21 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     else:
         return False
     return True
+
+
+def _dimension_normal(o) -> tuple:
+    """The extrusion direction, the first value of a dimension after its class version. The reader of the objects stops before it."""
+    r = o.data
+    at = r.p
+    try:
+        if r.ver >= 2010:
+            r.rc()
+        n = tuple(r.b3d())
+    except (IndexError, struct.error, OverflowError, ValueError):
+        return 0.0, 0.0, 1.0
+    finally:
+        r.p = at
+    return n if all(map(math.isfinite, n)) and any(n) else (0.0, 0.0, 1.0)
 
 
 def _proxy(space, o, doc, layers: dict) -> bool:
