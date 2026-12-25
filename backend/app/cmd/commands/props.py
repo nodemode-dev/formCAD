@@ -445,7 +445,7 @@ def matchprop(ctx):
     if src is None:
         return
     while True:
-        p = ctx.select("Select destination object(s) or [Settings]")
+        p = ctx.select("Select destination object(s) or [Settings]", pick_one=True)
         p.options = ["Settings"]
         r = yield p
         if r.kind == "keyword":

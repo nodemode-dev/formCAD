@@ -69,10 +69,30 @@ def _arc_from_bulge(ctx, p0, p1, bulge):
 def line(ctx):
     while True:
         first = yield ctx.point("Specify first point")
-        if first.kind != "point":
-            return
-        pts = [first.value]
         made = []
+        if first.kind == "enter":
+            prev = _last_curve(ctx)
+            if prev is None:
+                ctx.say("No line or arc to continue.")
+                return
+            start, phi = _tail_point(prev)
+            if isinstance(prev, Arc) and geom.dist(ctx.last_point(), geom.polar(prev.center, prev.radius, prev.start_angle)) <= ctx.d.tolerances["absolute"]:
+                start, phi = geom.polar(prev.center, prev.radius, prev.start_angle), prev.start_angle - math.pi / 2.0
+            pts = [start]
+            ctx.set_last(start)
+            if isinstance(prev, Arc):
+                size = yield ctx.distance("Length of line", base=start, positive=True, jig=lambda p: jig.rubber(start, geom.polar(start, geom.dist(start, p), phi)))
+                v = dnum(size, start)
+                if v is None or not v > ctx.d.tolerances["absolute"]:
+                    return
+                end = geom.polar(start, v, phi)
+                made.append(ctx.add(Line(start=list(start), end=list(end))))
+                pts.append(end)
+                ctx.set_last(end)
+        elif first.kind != "point":
+            return
+        else:
+            pts = [first.value]
         restart = False
         while True:
             opts = ["Undo"]
@@ -231,11 +251,8 @@ def _tail_point(e):
 
 
 def _last_curve(ctx):
-    found = None
-    for e in ctx.d.entities(ctx.doc.current_space):
-        if isinstance(e, (Line, Arc)):
-            found = e
-    return found
+    found = [e for e in ctx.d.entities(ctx.doc.current_space) if isinstance(e, (Line, Arc))]
+    return max(found, key=lambda e: e.handle) if found else None
 
 
 def _arc_from_start_end_tangent(ctx, s, e, phi):

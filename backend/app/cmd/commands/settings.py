@@ -7,6 +7,7 @@ from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
 from app.doc import geom
 from app.doc import layerops as LO
+from app.doc import viewports
 from app.doc.tables import LINEWEIGHTS, new_layer
 from app.sysvars import registry as sv
 
@@ -400,7 +401,8 @@ def units_exec(ctx, args):
 def _view_box_fit(doc, box, margin):
     w = box[2] - box[0]
     h = box[3] - box[1]
-    aspect = getattr(doc, "aspect", 1.6)
+    vp = viewports.active(doc)
+    aspect = vp.width / vp.height if vp is not None and not vp.locked else getattr(doc, "aspect", 1.6)
     height = max(h, w / aspect, 1e-6) * (1.0 + 2.0 * margin)
     return [(box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0], height
 
@@ -411,7 +413,55 @@ def _limits_box(d):
     return (lo[0], lo[1], hi[0], hi[1])
 
 
-def _apply_view(ctx, mode, center, height, **extra):
+def _edit_viewport(ctx, vp, fn, label="ZOOM") -> None:
+    doc = ctx.doc
+    ctx.mem.setdefault("viewport_views", {}).setdefault(vp.handle, []).append((list(vp.view_center), vp.view_height))
+    if doc.in_tx():
+        fn(ctx.d.modify(vp.handle))
+        return
+    with doc.transaction(label):
+        fn(ctx.d.modify(vp.handle))
+
+
+def _open_viewport(ctx):
+    vp = viewports.active(ctx.doc)
+    return vp if vp is not None and not vp.locked else None
+
+
+def _view_now(ctx):
+    vp = _open_viewport(ctx)
+    if vp is not None:
+        return list(vp.view_center), vp.view_height
+    return ctx.doc.view["center"], ctx.doc.view["height"]
+
+
+def _zoom_previous(ctx) -> bool:
+    vp = _open_viewport(ctx)
+    if vp is not None:
+        past = ctx.mem.get("viewport_views", {}).get(vp.handle)
+        if not past:
+            return False
+        center, height = past.pop()
+        _edit_viewport(ctx, vp, lambda e: viewports.set_view(e, center, height))
+        past.pop()
+        return True
+    hist = ctx.doc.view_history
+    if not hist:
+        return False
+    v = hist.pop()
+    ctx.doc.view = dict(v)
+    ctx.doc.request_view("previous", center=list(v["center"]), height=v["height"])
+    return True
+
+
+def _apply_view(ctx, mode, center, height, sheet=False, **extra):
+    vp = viewports.active(ctx.doc)
+    if vp is not None and not vp.locked:
+        _edit_viewport(ctx, vp, lambda e: viewports.set_view(e, center, height))
+        ctx.say("Zoom %s" % mode.lower())
+        return
+    if vp is not None and not sheet:
+        center, height, mode = vp.to_paper(center)[:2], height / vp.scale, "window"
     ctx.doc.set_view(center, height)
     ctx.doc.request_view(mode, center=list(center), height=height, **extra)
     ctx.say("Zoom %s" % mode.lower())
@@ -436,11 +486,21 @@ def _zoom_scale(ctx, text):
     if not m or float(m.group(1)) <= 0:
         raise CommandError("Requires a scale factor (n, nX or nXP).")
     n = float(m.group(1))
+    if m.group(2) == "xp":
+        vp = viewports.active(ctx.doc)
+        if vp is None:
+            raise CommandError("A factor with XP sets the scale of a layout viewport. Double-click inside the viewport first.")
+        if vp.locked:
+            raise CommandError("The viewport is locked.")
+        _edit_viewport(ctx, vp, lambda e: viewports.set_scale(e, 1.0 / n, ctx.d))
+        ctx.say("Viewport scale %s" % viewports.scale_name(ctx.d, vp.scale))
+        return
+    center, height = _view_now(ctx)
     if m.group(2):
-        _apply_view(ctx, "scale", ctx.doc.view["center"], ctx.doc.view["height"] / n, factor=n, times=n)
+        _apply_view(ctx, "scale", center, height / n, sheet=True, factor=n, times=n)
         return
     lim = _limits_box(ctx.d)
-    _apply_view(ctx, "scale", ctx.doc.view["center"], (lim[3] - lim[1]) / n, factor=n)
+    _apply_view(ctx, "scale", center, (lim[3] - lim[1]) / n, sheet=True, factor=n)
 
 
 def _zoom_by_hand(ctx):
@@ -482,18 +542,14 @@ def zoom(ctx):
         if b.kind == "point":
             yield from _zoom_window(ctx, a.value, b.value)
     elif k == "Previous":
-        hist = ctx.doc.view_history
-        if not hist:
+        if not _zoom_previous(ctx):
             ctx.say("No previous view saved.")
-            return
-        v = hist.pop()
-        ctx.doc.view = dict(v)
-        ctx.doc.request_view("previous", center=list(v["center"]), height=v["height"])
     elif k == "Center":
         c = yield ctx.point("Specify center point")
         if c.kind != "point":
             return
-        cur = ctx.doc.view["height"]
+        vp = viewports.active(ctx.doc)
+        cur = _view_now(ctx)[1] * (vp.scale if vp is not None and vp.locked else 1.0)
         hgt = yield ctx.distance("Enter magnification or height", default=cur, positive=True)
         if hgt.kind == "number":
             _apply_view(ctx, "center", c.value, hgt.value)
@@ -545,12 +601,8 @@ def zoom_exec(ctx, args):
     elif mode == "scale":
         _zoom_scale(ctx, str(args.get("factor", "1")))
     elif mode == "previous":
-        hist = ctx.doc.view_history
-        if not hist:
+        if not _zoom_previous(ctx):
             raise CommandError("No previous view saved.")
-        v = hist.pop()
-        ctx.doc.view = dict(v)
-        ctx.doc.request_view("previous", center=list(v["center"]), height=v["height"])
     else:
         raise CommandError("Unknown zoom mode.")
     return {"view": dict(ctx.doc.view), "request": ctx.doc.view_requests[-1] if ctx.doc.view_requests else None}

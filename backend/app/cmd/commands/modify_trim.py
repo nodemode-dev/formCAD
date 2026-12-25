@@ -357,13 +357,23 @@ def _read_mode(ctx):
     return int(ctx.d.header.get("TRIMEXTENDMODE", 1)) == 1
 
 
+def _along_fence(ctx, log, pts, edge_handles, ext_mode, quick, trimming):
+    kinds = TRIMMABLE if trimming else EXTENDABLE
+    edges = edge_entities(ctx, edge_handles)
+    total = 0
+    for e in [x for x in ctx.visible_entities() if x.kind in kinds and not ctx.locked(x)]:
+        points = fence_points(ctx, e, pts)
+        if points:
+            total += repeat_at(ctx, log, e.handle, points, edges, ext_mode, quick if trimming else False, trimming)
+    if not total:
+        ctx.say("No objects found.")
+
+
 def _trim_extend(ctx, is_trim):
     log = EditLog(ctx)
     quick = _read_mode(ctx)
     edge_handles = None
-    if is_trim and not quick:
-        edge_handles = yield from sel_edges(ctx, "Select objects or <select all>")
-    if not is_trim:
+    if not quick:
         edge_handles = yield from sel_edges(ctx, "Select objects or <select all>")
     msg = "Select object to trim or shift-select to extend" if is_trim else "Select object to extend or shift-select to trim"
     kinds = TRIMMABLE if is_trim else EXTENDABLE
@@ -376,8 +386,19 @@ def _trim_extend(ctx, is_trim):
         if is_trim:
             opts += ["eRase"]
         opts += ["Undo"]
-        r = yield ctx.entity(msg, opts)
+        p = ctx.entity(msg, opts)
+        p.hint = "fence"
+        r = yield p
         ext_mode = int(ctx.d.header.get("EDGEMODE", 0)) == 1
+        if r.kind == "fence":
+            pts = list(r.value)
+            if len(pts) < 2:
+                end = yield ctx.point("Specify next fence point", base=pts[0], jig=lambda q: [jig.poly([[pts[0][0], pts[0][1]], [q[0], q[1]]])])
+                if end.kind != "point":
+                    continue
+                pts.append(end.value)
+            _along_fence(ctx, log, pts, edge_handles, ext_mode, quick, is_trim != (r.text == "shift"))
+            continue
         if r.kind == "entity":
             h, pt, shift = unpack(r.value)
             ent = ctx.d.get(h)
@@ -401,9 +422,9 @@ def _trim_extend(ctx, is_trim):
             m = yield kw(ctx, "Enter a trimming mode option" if is_trim else "Enter an extension mode option", ["Quick", "Standard"], "Quick" if quick else "Standard")
             if m.kind == "keyword":
                 ctx.d.set_header("TRIMEXTENDMODE", 1 if m.value == "Quick" else 0)
-                if m.value == "Standard" and is_trim:
+                if m.value == "Standard":
                     edge_handles = yield from sel_edges(ctx, "Select objects or <select all>")
-                elif m.value == "Quick" and is_trim:
+                else:
                     edge_handles = None
         elif word == "Project":
             cur = ["None", "Ucs", "View"][max(0, min(2, int(ctx.d.header.get("PROJMODE", 1))))]
@@ -442,14 +463,7 @@ def _trim_extend(ctx, is_trim):
                 pts.append(nxt.value)
             if len(pts) < 2:
                 continue
-            edges = edge_entities(ctx, edge_handles)
-            total = 0
-            for e in [x for x in ctx.visible_entities() if x.kind in kinds and not ctx.locked(x)]:
-                points = fence_points(ctx, e, pts)
-                if points:
-                    total += repeat_at(ctx, log, e.handle, points, edges, ext_mode, quick if is_trim else False, is_trim)
-            if not total:
-                ctx.say("No objects found.")
+            _along_fence(ctx, log, pts, edge_handles, ext_mode, quick, is_trim)
         elif word == "Crossing":
             a = yield ctx.point("Specify first corner")
             if a.kind != "point":

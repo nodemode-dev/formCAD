@@ -3,6 +3,7 @@ from app.cmd.registry import COMMANDS, command, executes
 from app.doc import geom
 from app.doc import layerops as LO
 from app.doc import viewops as VO
+from app.doc import viewports
 
 VIEW_OPTS = ["?", "Delete", "Orthographic", "Restore", "Save", "sEttings", "Window"]
 VPORT_OPTS = ["Save", "Restore", "Delete", "Join", "SIngle", "?", "1", "2", "3", "4"]
@@ -132,6 +133,20 @@ def _by_hand(ctx) -> None:
     ctx.say("Drag to pan the view. Esc, Enter or a right click ends it.")
 
 
+def _pan_by(ctx, dx: float, dy: float) -> None:
+    from app.cmd.commands.settings import _edit_viewport
+
+    vp = viewports.active(ctx.doc)
+    if vp is None:
+        VO.pan_by(ctx.doc, dx, dy)
+    elif vp.locked:
+        VO.pan_by(ctx.doc, dx / vp.scale, dy / vp.scale)
+    else:
+        center = [vp.view_center[0] - dx, vp.view_center[1] - dy]
+        VO.check_size(center, vp.view_height)
+        _edit_viewport(ctx, vp, lambda e: viewports.pan_view(e, center), "PAN")
+
+
 @command("pan", aliases=("p",), group="view", label="Pan", description="Pan the view by a displacement or in a direction.", menu="View > Pan", transparent=True, undoable=False, repeatable=False)
 def pan(ctx):
     p = ctx.point("Specify base point or displacement", ["Left", "Right", "Up", "Down"], default_text="real time")
@@ -145,9 +160,9 @@ def pan(ctx):
         elif r.kind == "point":
             s = yield ctx.point("Specify second point", base=r.value, default_text="use first point as displacement")
             if s.kind == "point":
-                VO.pan_by(doc, s.value[0] - r.value[0], s.value[1] - r.value[1])
+                _pan_by(ctx, s.value[0] - r.value[0], s.value[1] - r.value[1])
             elif s.kind == "enter":
-                VO.pan_by(doc, r.value[0], r.value[1])
+                _pan_by(ctx, r.value[0], r.value[1])
     except VO.ViewError as err:
         ctx.say(str(err))
 
@@ -165,9 +180,9 @@ def pan_exec(ctx, args):
         VO.pan_step(doc, way)
     elif "p1" in args and "p2" in args:
         a, b = geom.as_pt(args["p1"]), geom.as_pt(args["p2"])
-        VO.pan_by(doc, b[0] - a[0], b[1] - a[1])
+        _pan_by(ctx, b[0] - a[0], b[1] - a[1])
     elif "dx" in args or "dy" in args:
-        VO.pan_by(doc, float(args.get("dx", 0.0)), float(args.get("dy", 0.0)))
+        _pan_by(ctx, float(args.get("dx", 0.0)), float(args.get("dy", 0.0)))
     else:
         raise VO.ViewError("Give a direction, p1 and p2, or dx and dy.")
     return {"view": dict(doc.view)}

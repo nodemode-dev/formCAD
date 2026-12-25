@@ -445,6 +445,12 @@ class CommandRunner:
             return
         p = self.current_prompt()
         if "entity" in p.accepts and "point" not in p.accepts and not run.frames:
+            if ent is None and p.hint == "fence":
+                pts = [self._clean(q) for q in (pick.get("path") or [])[:MAX_POLY_POINTS]] or [pt]
+                self.log("%s %.10g,%.10g" % (format_prompt(p), pt[0], pt[1]))
+                self.rec("pick", pt, pick)
+                self._deliver(Input("fence", pts, text="shift" if pick.get("shift") else ""))
+                return
             if ent is None or ent.handle not in self._visible_handles():
                 raise InputError("No object found there.")
             self.log("%s %.10g,%.10g" % (format_prompt(p), pt[0], pt[1]))
@@ -946,16 +952,19 @@ class CommandRunner:
                 return self.state()
             args = args or {}
             self.rec("command", spec, args)
-            if self.run is not None:
+            if self.outer is not None and spec.transparent:
+                self._finish(self.run, "cancel")
+            within = self.run is not None and spec.transparent
+            if self.run is not None and not within:
                 self.cancel_run(quiet=True)
             if "inputs" in args and isinstance(args["inputs"], list):
-                self._launch(spec.name, [str(x) for x in args["inputs"]], False)
+                self._launch(spec.name, [str(x) for x in args["inputs"]], within)
             else:
-                self._programmatic(spec, args)
+                self._programmatic(spec, args, within)
             self.doc.live_touch()
         return self.state()
 
-    def _programmatic(self, spec, args: dict) -> None:
+    def _programmatic(self, spec, args: dict, within: bool = False) -> None:
         if self._barred(spec):
             return
         from app.cmd import barred
@@ -964,12 +973,13 @@ class CommandRunner:
         if why:
             self._fail(why)
             return
-        if self.run is not None:
+        if self.run is not None and not within:
             self.cancel_run(quiet=True)
         if spec.execute is None:
-            self._launch(spec.name, [], False)
+            self._launch(spec.name, [], within)
             return
         doc = self.doc
+        undoable = spec.undoable and not within
         from app.doc import editstate
 
         why = editstate.command_refusal(doc, spec.name)
@@ -977,25 +987,25 @@ class CommandRunner:
             self._fail(why)
             return
         ctx = Context(self, doc)
-        self.log("Command: %s" % spec.name.upper())
+        self.log((">>%s" if within else "Command: %s") % spec.name.upper())
         try:
-            if spec.undoable:
+            if undoable:
                 doc.begin(spec.name.upper())
             try:
                 self.result = spec.execute(ctx, args)
             except CommandUndone as err:
-                if spec.undoable:
+                if undoable:
                     doc.rollback()
                 self._fail(str(err))
                 return
             except CommandError as err:
                 self._fail(str(err))
             except Exception as err:
-                if spec.undoable:
+                if undoable:
                     doc.rollback()
                 self._fail(self._words(spec, err))
                 return
-            if spec.undoable:
+            if undoable:
                 from app.doc import groups
 
                 groups.purge(doc.drawing)
@@ -1005,8 +1015,37 @@ class CommandRunner:
                     doc.announce("edit")
         except CommandFailed as err:
             self._fail(str(err))
-        if spec.repeatable:
+        if spec.repeatable and not within:
             self.last_cmd = spec.name
+
+    def _spot(self, p, tok: str):
+        """The point typed where a pick is asked, or None when the text is something else."""
+        if not (tok.startswith("@") or "," in tok or "<" in tok) or (p.options and match_keyword(p.options, tok)):
+            return None
+        try:
+            return parse_point(tok.strip(), self.env())
+        except InputError:
+            return None
+
+    def _touched(self, pt):
+        reach = self._aperture(None) * 0.5
+        box = (pt[0] - reach, pt[1] - reach, pt[0] + reach, pt[1] + reach)
+        rect = [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]]
+        best = None
+        for e in self._candidates():
+            b = e.bounds()
+            if b is not None and not geom.boxes_overlap(b, box):
+                continue
+            path = curveops.path_of_safe(e)
+            if path is not None:
+                d = path.closest(pt)[2]
+            elif curveops.hit_by_polygon(e, rect, "cross"):
+                d = reach
+            else:
+                continue
+            if d <= reach and (best is None or d <= best[0]):
+                best = (d, e)
+        return best[1] if best else None
 
     def _feed(self, tok: str) -> None:
         run = self.run
@@ -1036,6 +1075,20 @@ class CommandRunner:
         p = run.prompt
         if p is not None and self._refuse_prompt(p, tok):
             return
+        if p is not None and p.hint == "fence" and tok.startswith("#") and p.options:
+            self._feed(p.options[0])
+            if self.run is run and run.sel is not None:
+                self._feed(tok)
+            return
+        if p is not None and p.kind() == "entity" and p.parse is None:
+            spot = self._spot(p, tok)
+            if spot is not None:
+                ent = self._touched(spot)
+                try:
+                    self._canvas_pick({"point": spot, "handle": ent.handle if ent is not None else None})
+                except InputError as err:
+                    self._fail(str(err))
+                return
         try:
             res = resolve(p, tok, self.env())
         except InputError as err:
@@ -1200,6 +1253,16 @@ class CommandRunner:
             run.sel = None
             self._advance(Input("keyword", extra, text=t))
             return
+        spot = self._spot(prompt, t)
+        if spot is not None:
+            ent = self._touched(spot)
+            if ent is None:
+                sel.window = ("auto", [spot])
+                return
+            self._apply_selection(sel, [ent.handle])
+            if prompt.pick_one and sel.selected:
+                self._finish_selection()
+            return
         word = match_keyword(list(SEL_WORDS) + ["Single", "Multiple", "Auto"], t)
         low = t.lower()
         if low in ("p", "previous"):
@@ -1238,7 +1301,7 @@ class CommandRunner:
             if word == "All":
                 found = [e.handle for e in cands]
             elif word == "Last":
-                found = [cands[-1].handle] if cands else []
+                found = [max(e.handle for e in cands)] if cands else []
             else:
                 found = [h for h in self.doc.prev_selection if h in self.doc.drawing.ents]
             self._apply_selection(sel, found)
@@ -1286,6 +1349,11 @@ class CommandRunner:
         sel.areas.append({"kind": kind, "pts": [list(p) for p in pts], "handles": list(found)})
         self._apply_selection(sel, found)
 
+    @staticmethod
+    def _fence_meets(b, pts) -> bool:
+        frame = curveops.polyline_path([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], True)
+        return any(b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3] for p in pts) or curveops.crosses_line_chain(frame, pts, False)
+
     def _select_poly(self, sel: SelState, kind: str, pts: list) -> None:
         need = 2 if kind == "fence" else 3
         if len(pts) < need:
@@ -1296,7 +1364,7 @@ class CommandRunner:
         for e in self._candidates():
             b = e.bounds()
             if kind == "fence":
-                if curveops.hit_by_fence(e, poly):
+                if curveops.hit_by_fence(e, poly) or (b is not None and curveops.path_of_safe(e) is None and self._fence_meets(b, poly)):
                     found.append(e.handle)
             elif kind == "wp":
                 if b is not None and curveops.hit_by_polygon(e, poly, "window"):
