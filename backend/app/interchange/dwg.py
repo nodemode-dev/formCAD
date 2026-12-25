@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import shutil
@@ -312,6 +313,7 @@ def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = No
         dwgplain.put_back(doc, held or {})
         info = writer.write_dwg(doc, dest, ver)
     except Exception as err:
+        logging.getLogger("formcad.interchange").exception("the DWG writer stopped")
         _last_native_error[0] = "%s: %s" % (err.__class__.__name__, str(err)[:160])
         return None
     notes = ["Saved with the built-in DWG writer (DWG %d)." % ver]
