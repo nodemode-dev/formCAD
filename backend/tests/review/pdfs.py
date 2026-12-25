@@ -20,14 +20,14 @@ def stream(body: bytes, head: bytes = b"") -> bytes:
     return b"<< %s /Length %d >>\nstream\n%s\nendstream" % (head, len(body), body)
 
 
-def sheets(n=1, w=420.0, h=297.0, page=b"", catalog=b"", more=(), words=None, **kw) -> bytes:
+def sheets(n=1, w=420.0, h=297.0, page=b"", catalog=b"", more=(), words=None, pages=None, **kw) -> bytes:
     """n pages of w by h mm, each with a frame, a line across and a line of text. Objects given in more start at number 3 + 2 * n + 1."""
     font = 3 + 2 * n
     objs = [b"<< /Type /Catalog /Pages 2 0 R %s >>" % catalog, b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % (3 + 2 * i) for i in range(n)), n)]
     for i in range(n):
         said = (words(i) if words else "SHEET A-%03d SCALE 1:100 GROUND FLOOR" % (i + 1)).encode("latin-1")
         body = b"0.5 w 28 28 %.2f %.2f re S 40 40 m 300 200 l S BT /F1 12 Tf 60 60 Td (%s) Tj ET" % (w * MM - 56, h * MM - 56, said)
-        objs += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R >> >> %s >>" % (w * MM, h * MM, 4 + 2 * i, font, page), stream(body)]
+        objs += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.3f %.3f] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R >> >> %s >>" % (w * MM, h * MM, 4 + 2 * i, font, (pages or {}).get(i, page)), stream(body)]
     objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     return build([*objs, *more], **kw)
 

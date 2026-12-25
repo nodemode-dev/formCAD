@@ -38,9 +38,13 @@ def _pdfium():
 
 def apart(task: str, path: str, *args, **kw):
     """Runs a PDF function in a helper process with a time limit, never inside a lock of the engine."""
+    return apart_many(task, pdfwork.source(path), *args, **kw)
+
+
+def apart_many(task: str, *args, **kw):
     _pdfium()
     try:
-        return pdfwork.call(task, pdfwork.source(path), *args, **kw)
+        return pdfwork.call(task, *args, **kw)
     except pdfwork.PdfLocked:
         raise
     except pdfwork.PdfError as err:

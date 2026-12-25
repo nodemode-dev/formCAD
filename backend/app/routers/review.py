@@ -21,6 +21,7 @@ from app.review import pages as P
 from app.review import plansets as PS
 from app.review import registration as RG
 from app.review import revisions as RV
+from app.review import sheets as SH
 from app.review import sheettext as ST
 from app.review import snapping as SN
 from app.review import store as S
@@ -44,6 +45,7 @@ class SetBody(BaseModel):
 
 
 class PathBody(BaseModel):
+    model_config = {"extra": "allow"}
     path: str
     filter: dict[str, Any] = {}
     view: str = ""
@@ -473,9 +475,11 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
     except OutputRefused as err:
         raise HTTPException(400, str(err))
     _guard(target)
+    if (body.model_extra or {}).get("flatten"):
+        return calc(doc_id, lambda R: _flat(R, sid, target))
 
     def run(R):
-        own = os.path.realpath(S.file_of(R, sid)) == os.path.realpath(target)
+        own =os.path.realpath(S.file_of(R, sid)) == os.path.realpath(target)
         out = PS.annotate_pdf(R, sid, target)
         if not own:
             return out, None, ""
@@ -497,6 +501,117 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
         except HTTPException:
             pass
     return out
+
+
+def _not_own(R: dict, target: str, why: str) -> None:
+    for sid, st in R["sets"].items():
+        if S.here(st) and os.path.realpath(st["path"]) == os.path.realpath(target):
+            raise S.ReviewError("%s is the file of the set %s. %s" % (os.path.basename(target), st["name"], why))
+
+
+def _flat(R: dict, sid: str, target: str) -> dict:
+    _not_own(R, target, "Choose another file name: markups that are drawn into the page cannot be changed any more.")
+    return {"path": target, "flattened": True, **SH.printed(R, sid, [], True, target)}
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/print")
+def print_set(doc_id: str, sid: str, body: Body) -> dict:
+    from app.output import printers
+
+    v = body.model_extra or {}
+    target = printers.find(v.get("printer"))
+    if not target:
+        raise HTTPException(400, "That printer is no longer on this computer.")
+
+    def run(R):
+        import tempfile
+
+        st = S.get_set(R, sid)
+        with tempfile.TemporaryDirectory(prefix="formcad-sheets-") as tmp:
+            path = os.path.join(tmp, "sheets.pdf")
+            SH.printed(R, sid, SH.ranges(v.get("pages"), len(st["pages"])), v.get("markups") is not False, path)
+            count = len(P.describe(path)["pages"])
+            with open(path, "rb") as fh:
+                data = fh.read()
+            try:
+                said = printers.send(target, data, lambda: (P.png(P.render(path, n, 300.0, True)) for n in range(1, count + 1)), st["name"], v.get("copies") or 1)
+            except printers.PrintError as err:
+                raise S.ReviewError(str(err))
+        return {"printed": target["name"][len(printers.PREFIX):], "message": said, "pages": count}
+
+    return calc(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/arrange")
+def arrange_set(doc_id: str, sid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    target = _pdf_target(v)
+    use = bool(v.get("use"))
+
+    def run(R):
+        _not_own(R, target, "Choose another file name, so the old order can come back with Undo.")
+        rows = v.get("pages")
+        if use:
+            count = len(S.get_set(R, sid)["pages"])
+            left = set(range(1, count + 1))
+            for r in rows or []:
+                r = {"page": r} if isinstance(r, int) else r
+                if isinstance(r, dict) and not r.get("file") and not r.get("blank") and str(r.get("set") or sid) == sid:
+                    left -= {int(r["page"])} if r.get("page") is not None else set(SH.ranges(r.get("pages"), count))
+            n = SH.on_pages(R, sid, left)
+            if n and not v.get("drop"):
+                raise S.ReviewError("%d markups, notes or measurements lie on pages that would be left out. Say drop to leave them out too." % n)
+        made = SH.arrange(R, sid, rows, target, _source)
+        return (made, *(_opened(target) if use else (None, None, "", "")))
+
+    own_uid(doc_id, sid)
+    made, info, found, _why, when = calc(doc_id, run)
+    if use:
+        edit(doc_id, "REVIEWPAGES", lambda R, d: SH.take_over(R, sid, made, info, found, when))
+    return {k: made[k] for k in ("path", "pages", "unprotected")}
+
+
+@router.post("/docs/{doc_id}/review/combine")
+def combine_sets(doc_id: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    target = _pdf_target(v)
+
+    def run(R):
+        _not_own(R, target, "Choose another file name.")
+        made = SH.arrange(R, "", v.get("items"), target, _source)
+        return {k: made[k] for k in ("path", "pages", "unprotected")}
+
+    return calc(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/split")
+def split_set(doc_id: str, sid: str, body: Body) -> dict:
+    v = body.model_extra or {}
+    folder = os.path.abspath(os.path.expanduser(str(v.get("folder") or "").strip()))
+    _guard(folder)
+    if not v.get("folder") or not os.path.isdir(folder):
+        raise HTTPException(400, "Choose a folder that exists for the new files.")
+
+    def run(R):
+        import tempfile
+
+        tree = P.apart("app.review.pdfread:names", S.file_of(R, sid))[2] if v.get("by") == "bookmark" else []
+        cut = SH.parts(R, sid, v.get("by"), tree)
+        paths = [checked(p, (".pdf",), ".pdf") for p in SH.file_names(folder, str(v.get("name") or R["sets"][sid]["name"]), cut)]
+        with tempfile.TemporaryDirectory(prefix="formcad-split-") as tmp:
+            P.apart("app.review.pdfpages:split", SH.with_marks(R, sid, tmp), [[p, pages] for p, (_t, pages) in zip(paths, cut)], limit=pdfwork.LONG, doing="Splitting the PDF", heavy=True)
+        return {"files": [{"path": p, "pages": pages} for p, (_t, pages) in zip(paths, cut)]}
+
+    return calc(doc_id, run)
+
+
+def _pdf_target(v: dict) -> str:
+    try:
+        target = checked(str(v.get("path") or ""), (".pdf",), ".pdf")
+    except OutputRefused as err:
+        raise HTTPException(400, str(err))
+    _guard(target)
+    return target
 
 
 def own_uid(doc_id: str, sid: str) -> str:

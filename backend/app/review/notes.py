@@ -113,7 +113,7 @@ def _private(a) -> dict:
         good = isinstance(m.get("kind"), str) and all(math.isfinite(float(v)) for q in m["pts"] for v in q[:2]) and min(len(q) for q in m["pts"]) >= 2
     except (KeyError, TypeError, ValueError):
         good = False
-    return {"set": said(raw(p, "/Set")), "at": numbers(raw(p, "/At")), "mark": m if good else {}}
+    return {"set": said(raw(p, "/Set")), "at": numbers(raw(p, "/At")), "page": numbers(raw(p, "/Page")), "mark": m if good else {}}
 
 
 def _style(a, m: dict) -> None:
@@ -277,6 +277,8 @@ def read(a, key: str, frame: tuple, turn: int, under: list = (), leader: str = "
         m.update({k: v for k, v in kept.items() if k in ("kind", "pts", "url", "link", "stamped", "value", "unit", "scale", "depth", "group", "name", "pic", *LOOKS)})
         if raw(a, "/C") is not None and L.rgb(shown) != L.rgb(m["colour"]):
             m["colour"] = shown
+        if len(own["page"]) == 5 and max(abs(p - q) for p, q in zip(own["page"], (*frame, turn))) > 0.01:
+            m["pts"] = [at(pdf_point(q, tuple(own["page"][:4]), int(own["page"][4]))) for q in m["pts"]]
         m["pts"] = [(q[0] + by[0], q[1] + by[1]) for q in m["pts"]]
         if m["kind"] == "image":
             m["look"] = True
@@ -651,7 +653,7 @@ def _build(book, a, m: dict, frame: tuple, turn: int, uid: str) -> None:
         keep["pic"] = _pic(m)
     if kind == "stamp":
         keep["text"] = m.get("text") or ""
-    a[name("FormCAD")] = dic(V=NumberObject(1), Set=text(uid), Mark=text(json.dumps(keep, separators=(",", ":"))), At=nums(rect))
+    a[name("FormCAD")] = dic(V=NumberObject(1), Set=text(uid), Mark=text(json.dumps(keep, separators=(",", ":"))), At=nums(rect), Page=nums((*frame, turn)))
 
 
 def _yes():
@@ -773,7 +775,7 @@ def apply(book, n: int, marks: list, gone: set, uid: str) -> dict:
                 own = got(a, "/FormCAD", DictionaryObject)
                 if own is not None:
                     keep = {**_private(a)["mark"], "pts": m["pts"]}
-                    a[name("FormCAD")] = dic(V=NumberObject(1), Set=text(said(raw(own, "/Set"))), Mark=text(json.dumps(keep, separators=(",", ":"))), At=raw(a, "/Rect"))
+                    a[name("FormCAD")] = dic(V=NumberObject(1), Set=text(said(raw(own, "/Set"))), Mark=text(json.dumps(keep, separators=(",", ":"))), At=raw(a, "/Rect"), Page=nums((*frame, turn)))
             if redraw or moved or words:
                 _words(a, m)
                 a[name("M")] = _date(m.get("changed") or "")
