@@ -26,6 +26,7 @@ export class Inference3d {
   private rest: { p: Vec3; t: number } | null = null;
   private edgeDir: Vec3 | null = null;
   private held: Way | null = null;
+  private crossed: { rows: unknown; at: Vec3[] } = { rows: null, at: [] };
 
   constructor(private readonly vp: Viewport3D) {}
 
@@ -54,6 +55,7 @@ export class Inference3d {
     const s = direct.state;
     if (s) {
       for (const g of s.guides) out.push({ p: g.from, kind: 'guide' }, { p: g.to, kind: 'guide' });
+      for (const p of this.crossings()) out.push({ p, kind: 'guide' });
       for (const d of s.drawings) for (const c of d.curves) {
         const n = c.points.length;
         if (c.kind === 'circle') continue;
@@ -63,6 +65,34 @@ export class Inference3d {
       }
     }
     return out;
+  }
+
+  private crossings(): Vec3[] {
+    const rows = direct.state?.guides ?? [];
+    if (rows === this.crossed.rows) return this.crossed.at;
+    const at: Vec3[] = [];
+    const some = rows.slice(-60);
+    for (let i = 0; i < some.length; i++) for (let j = i + 1; j < some.length; j++) {
+      const u = sub(some[i].to, some[i].from), v = sub(some[j].to, some[j].from), w = sub(some[j].from, some[i].from);
+      const n = cross(u, v), size = dot(n, n);
+      if (size < 1e-12 * dot(u, u) * dot(v, v) || Math.abs(dot(w, n)) / Math.sqrt(size) > 1e-6 * Math.max(1, len(w))) continue;
+      const k = dot(cross(w, v), n) / size, m = dot(cross(w, u), n) / size;
+      if (k > -1e-9 && k < 1 + 1e-9 && m > -1e-9 && m < 1 + 1e-9) at.push(add(some[i].from, mul(u, k)));
+    }
+    this.crossed = { rows, at };
+    return at;
+  }
+
+  private onGuide(px: number, py: number, ray: Ray, plane: Plane | null): Vec3 | null {
+    let best: Vec3 | null = null, near = NEAR;
+    for (const g of direct.state?.guides ?? []) {
+      const way = sub(g.to, g.from);
+      const k = lineParam(ray, g.from, way);
+      if (k === null || k < 0 || k > 1) continue;
+      const p = add(g.from, mul(way, k)), d = this.gap(px, py, p);
+      if (d < near && (!plane || Math.abs(dot(sub(p, plane.origin), plane.n)) < 1e-6 * Math.max(1, len(p)))) { near = d; best = p; }
+    }
+    return best;
   }
 
   planeUnder(px: number, py: number, fallback: Plane): { plane: Plane; body: number | null; face: number | null } {
@@ -165,6 +195,8 @@ export class Inference3d {
         }
       }
     }
+    const beside = this.onGuide(px, py, ray, plane);
+    if (beside) return { p: beside, label: 'Guide', guides, mark: 'line', free: false };
     if (seen.edge) {
       const e = seen.edge.point;
       if (!plane || Math.abs(dot(sub(e, plane.origin), plane.n)) < 1e-4 * Math.max(1, len(e))) return { p: e, label: 'On edge', guides, mark: 'edge', free: false };

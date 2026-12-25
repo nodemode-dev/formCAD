@@ -30,3 +30,28 @@ def test_a_drawn_circle_offsets_to_a_ring_and_an_offset_that_eats_the_outline_is
     assert sorted(areas) == pytest.approx([math.pi * (100 - 64), math.pi * 64], **CLOSE)
     out = doc.command("faceoffset", sketch=drawn["id"], at=[10, 5, 0], distance=-9)
     assert "too small" in out["error"]
+
+
+def test_a_copy_around_a_point_repeats_by_its_own_step(doc):
+    h = block(doc, 10, 0, 4, 4, 4)
+    ok(doc, "patterncirc", handles=[h], count=3, center=[0, 0, 0], axis=[0, 0, 1], step=30)
+    centres = [doc.get("/solids/%d/massprops" % k)["centroid"] for k in volumes(doc)]
+    angles = sorted(math.degrees(math.atan2(c[1], c[0])) for c in centres)
+    first = math.degrees(math.atan2(2, 12))
+    assert angles == pytest.approx([first, first + 30, first + 60])
+
+
+def test_the_areas_drawn_on_a_face_follow_every_edit_of_the_lines_and_of_the_face(doc):
+    h = block(doc, 0, 0, 40, 30, 20)
+    ok(doc, "facedraw", body=h, face=face(doc, h, [0, 0, 1]), shapes=[{"type": "line", "a": [12, 0, 20], "b": [12, 30, 20]}])
+
+    def areas():
+        return sorted(r["area"] for r in doc.get("/direct")["drawings"][0]["regions"])
+
+    assert areas() == areas() == pytest.approx([12 * 30, 28 * 30], **CLOSE)
+    ok(doc, "facedraw", body=h, face=face(doc, h, [0, 0, 1]), shapes=[{"type": "line", "a": [30, 0, 20], "b": [30, 30, 20]}])
+    assert areas() == pytest.approx([10 * 30, 12 * 30, 18 * 30], **CLOSE)
+    doc.undo()
+    assert areas() == pytest.approx([12 * 30, 28 * 30], **CLOSE)
+    ok(doc, "pushpull", body=h, faces=[face(doc, h, [0, 0, 1])], distance=5)
+    assert {round(p[2], 6) for r in doc.get("/direct")["drawings"][0]["regions"] for p in r["ring"]} <= {20.0, 25.0}

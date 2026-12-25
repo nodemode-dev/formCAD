@@ -10,7 +10,8 @@ import { direct, type Area, type Args, type Drawing } from './api';
 import { flatFace } from './infer3d';
 import { Trial, type DirectTools, type Tool } from './manager';
 import { Lift, patchOfArea, patchOfFace, Ring } from './shapes';
-import { add, at, cross, dist, dot, fmt, len, mul, neat, niceStep, parse, planeAt, STORED, sub, unit, uv } from './vec';
+import { length as parse } from './units';
+import { add, at, cross, dist, dot, fmt, len, mul, neat, niceStep, planeAt, STORED, sub, unit, uv } from './vec';
 
 type Mode = 'same' | 'add' | 'new' | 'follow';
 
@@ -22,6 +23,7 @@ type Target = AreaTarget | FaceTarget | TubeTarget;
 interface Live { target: Target; d: number; x0: number; y0: number; start: number; steep: boolean; perPx: number; moved: boolean; sticky: boolean; typed: boolean; shape: Lift | Ring; label: string }
 
 const FAR = 4;
+const TWICE = 450;
 const UNITS: Record<number, string> = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm', 14: 'dm' };
 
 export const unitName = (): string => {
@@ -74,6 +76,10 @@ export class PushTool implements Tool {
   private ready: Target | null = null;
   private rest: [number, number] | null = null;
   private spot: [number, number] = [0, 0];
+  private pressed = 0;
+  private static kept: { doc: string; d: number } | null = null;
+
+  private get before(): number | null { return PushTool.kept?.doc === docStore.activeId ? PushTool.kept.d : null; }
 
   constructor(private readonly host: DirectTools) {
     this.trial = new Trial(host, (bodies, changed) => {
@@ -99,7 +105,7 @@ export class PushTool implements Tool {
     const s = this.host.strip;
     const l = this.live;
     const tube = l?.target.kind === 'tube';
-    s.say(l ? (l.typed ? 'Press Enter to accept the distance.' : l.sticky ? 'Move and click to finish, or type a distance.' : 'Let go to finish. Ctrl changes the result, arrows set the direction.') : 'Drag a flat face or a drawn area. Drag a round face to change its radius.');
+    s.say(l ? (l.typed ? 'Press Enter to accept the distance.' : l.sticky ? 'Move and click to finish, or type a distance.' : 'Let go to finish. Ctrl changes the result, arrows set the direction.') : this.before !== null ? 'Drag a face or a drawn area. Double click repeats the last distance.' : 'Drag a flat face or a drawn area. Drag a round face to change its radius.');
     s.value(tube ? 'Radius' : 'Distance', l ? this.shown(l) : this.last ? fmt(this.last.d) : '', unitName());
     const area = l?.target.kind === 'area' || (!l && this.ready?.kind === 'area');
     s.set([
@@ -153,6 +159,7 @@ export class PushTool implements Tool {
     if (this.live) return true;
     const t = this.find(px, py);
     if (!t) return false;
+    this.pressed = performance.now();
     this.begin(t, px, py);
     return true;
   }
@@ -194,7 +201,7 @@ export class PushTool implements Tool {
     const snap = vp.look(px, py).snap;
     const up = snap && (t.kind === 'area' || snap.body !== t.body || t.kind === 'face') ? dot(sub(snap.p, t.point), t.dir) : null;
     if (t.kind !== 'tube' && up !== null && Math.abs(up) > step / 100) { d = neat(up, STORED, Math.max(Math.abs(up), ...(snap as { p: Vec3 }).p.map(Math.abs))); l.label = 'Up to the point'; }
-    else if (this.last && Math.abs(d - this.last.d) < l.perPx * 5) { d = this.last.d; l.label = 'Same as before'; }
+    else if (this.before !== null && Math.abs(d - this.before) < l.perPx * 5) { d = this.before; l.label = 'Same as before'; }
     else if (t.kind === 'tube') { const r = Math.max(step, Math.round(this.radius(t, d) / step) * step); d = t.hole ? t.radius - r : r - t.radius; }
     else d = Math.round(d / step) * step;
     this.show(d);
@@ -228,7 +235,13 @@ export class PushTool implements Tool {
   release(px: number, py: number): void {
     const l = this.live;
     if (!l) return;
-    if (l.sticky) { if (!l.typed) this.track(px, py); void this.commit(); return; }
+    if (l.sticky) {
+      if (l.typed) { void this.commit(); return; }
+      const twice = this.before !== null && performance.now() - this.pressed < TWICE && Math.hypot(px - l.x0, py - l.y0) < FAR;
+      if (twice) this.show(this.before as number); else this.track(px, py);
+      void this.commit();
+      return;
+    }
     if (l.moved) { void this.commit(); return; }
     l.sticky = true;
     l.moved = true;
@@ -253,7 +266,7 @@ export class PushTool implements Tool {
     const d = l.d;
     const made = await this.host.run(act.command, act.args(d));
     this.drop();
-    if (made) { const t = l.target; this.last = { d, of: (v) => this.from(t, v), run: async (v) => !!(await this.host.run(act.command, act.args(v))) }; this.rest = this.spot; }
+    if (made) { PushTool.kept = { doc: docStore.activeId ?? '', d }; const t = l.target; this.last = { d, of: (v) => this.from(t, v), run: async (v) => !!(await this.host.run(act.command, act.args(v))) }; this.rest = this.spot; }
     this.words();
   }
 
@@ -307,7 +320,7 @@ export class PushTool implements Tool {
     if (!id || !last) return;
     this.host.busy = true;
     try { await api.undo(id); await Promise.all([view3d()?.refresh(), direct.load()]); } catch { return; } finally { this.host.busy = false; }
-    if (await last.run(last.of(v))) last.d = last.of(v);
+    if (await last.run(last.of(v))) { last.d = last.of(v); PushTool.kept = { doc: id, d: last.d }; }
     this.rest = this.spot;
     this.words();
   }

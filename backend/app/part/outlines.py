@@ -66,7 +66,7 @@ def one_loop(ent) -> bool:
 
 def preview(doc, distance, **where) -> dict:
     fr, m, ent = loop_at(doc, **where)
-    return {"points": [direct.move_point(m, regions.world_of(p, fr)) for p in regions.polyline(moved(ent, distance))]}
+    return {"points": [direct.move_point(m, regions.world_of(p, fr)) for p in regions.polyline(moved(ent, distance) if distance else ent)]}
 
 
 def offset(doc, distance, **where) -> dict:

@@ -337,7 +337,7 @@ def patterncirc_exec(ctx, args):
         raise CommandError("A pattern has at least two.")
     total = float(args.get("angle") or 360.0)
     c = [float(v) for v in args.get("center") or [0, 0, 0]] + [0.0, 0.0, 0.0]
-    step = total / count if abs(total) >= 360.0 else total / (count - 1)
+    step = float(args.get("step") or 0.0) or (total / count if abs(total) >= 360.0 else total / (count - 1))
     return copies(ctx, args, {"rotate": {"origin": c[:3], "axis": args.get("axis") or [0, 0, 1], "degrees": step}}, count - 1)
 
 

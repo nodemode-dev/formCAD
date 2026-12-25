@@ -117,7 +117,7 @@ export class Viewport3D {
     this.probe.setAttribute('aria-hidden', 'true');
     host.append(this.canvas, this.overlay.canvas, this.probe);
     this.pal = readPalette(host);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     this.renderer.setClearColor(this.pal.bg, 1);
     this.renderer.localClippingEnabled = true;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1045,6 +1045,24 @@ export class Viewport3D {
 
   snapshot(): HTMLCanvasElement {
     this.renderNow(true);
+    return this.canvas;
+  }
+
+  bodiesFrom(cam: THREE.OrthographicCamera): HTMLCanvasElement {
+    const away = [this.grid.mesh, this.refGeo.group, this.hoverHL.group, this.selHL.group, this.previewGroup, ...this.layers.map((l) => l.group)].filter((o) => o.visible);
+    for (const o of away) o.visible = false;
+    this.setSharpness(this.dpr);
+    cam.updateMatrixWorld();
+    const d = (cam.top - cam.bottom) || 1;
+    this.key.position.copy(cam.position).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), d * 0.5).addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), -d * 0.35);
+    this.key.target.position.copy(cam.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), d);
+    this.renderer.setViewport(0, 0, this.w, this.h);
+    this.batch.frame(cam, this.h, false);
+    this.renderer.setClearAlpha(0);
+    this.renderer.render(this.scene, cam);
+    this.renderer.setClearAlpha(1);
+    for (const o of away) o.visible = true;
+    this.stale = true;
     return this.canvas;
   }
 
