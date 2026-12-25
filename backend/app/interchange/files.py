@@ -2,7 +2,7 @@ import copy
 import os
 
 from app.core import plaintext
-from app.interchange import dwg, dxfcommon, foreign, whatis
+from app.interchange import dwg, dxfcommon, faults, foreign, whatis
 from app.interchange.errors import InterchangeError, Report, in_plain_words
 from app.interchange.steady import steady
 
@@ -148,7 +148,18 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
 
 
 @steady
-def write_any(drawing, path: str, version: str = "", binary: bool = False, precision: int = 16, options=None, doc=None) -> Report:
+def write_any(drawing, path: str, version: str = "", binary: bool = False, precision: int = 16, options=None, doc=None, before=None) -> Report:
+    if ext_of(path) not in WRITE_EXT or ext_of(path) in PLOT_EXT:
+        raise InterchangeError('Files of type "%s" cannot be written here.' % (ext_of(path) or "this"), "unsupported")
+    with faults.writing(path, before) as tmp:
+        report = _write(drawing, tmp, version, binary, precision, options, doc)
+    for part in ("mesh", "threedm"):
+        if part in report.extra:
+            report.extra[part]["path"] = path
+    return report
+
+
+def _write(drawing, path: str, version: str, binary: bool, precision: int, options, doc) -> Report:
     report = Report()
     kind = ext_of(path)
     from app.assembly import flat
@@ -229,12 +240,25 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
         report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
         if res["beside"]:
             report.note("Written beside it: %s." % ", ".join(res["beside"]))
-        return report
-    raise InterchangeError('Files of type "%s" cannot be written here.' % (kind or "this"), "unsupported")
+    return report
 
 
 def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, unit: str = "", options=None) -> dict:
     src, report, kind = read_any(path, recover, None, unit, doc.drawing, options)
+    try:
+        added = _merge(doc, src, kind, label)
+    except Exception as err:
+        if faults.own(err):
+            raise InterchangeError(str(err)) from err
+        faults.log("%s could not be imported" % path, err)
+        raise InterchangeError(faults.not_imported(path, err), faults.FAULT) from err
+    from app.doc.kinds import blockcache
+
+    blockcache.refresh_all(doc.drawing)
+    return {"added": added, "report": report.to_dict(), "summary": report.summary()}
+
+
+def _merge(doc, src, kind: str, label: str) -> dict:
     d = doc.drawing
     added = {"objects": 0, "layers": 0, "blocks": 0}
     handle_map, pid_map = {}, {}
@@ -313,13 +337,10 @@ def merge_into(doc, path: str, label: str = "IMPORT", recover: bool = False, uni
             from app.pmi import store as pmi_store
 
             added["pmi"] = pmi_store.merge(d, src, handle_map, pid_map)
-    from app.doc.kinds import blockcache
-
-    blockcache.refresh_all(d)
-    return {"added": added, "report": report.to_dict(), "summary": report.summary()}
+    return added
 
 
-def save_document(doc, path: str, version: str = "", binary: bool = False) -> Report:
+def save_document(doc, path: str, version: str = "", binary: bool = False, before=None) -> Report:
     ext = ext_of(path)
     if ext in PLOT_EXT:
         raise InterchangeError("Use the plot export for %s files." % ext[1:].upper(), "plot")
@@ -331,5 +352,5 @@ def save_document(doc, path: str, version: str = "", binary: bool = False) -> Re
         from app.sysvars import registry as sv
 
         version = dxfcommon.parse_version(sv.session_value("SAVEASVERSION"))
-    rep = write_any(doc.drawing, target, version, binary, doc=doc)
+    rep = write_any(doc.drawing, target, version, binary, doc=doc, before=before)
     return rep

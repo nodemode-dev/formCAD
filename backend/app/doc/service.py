@@ -1,4 +1,5 @@
 import atexit
+import functools
 import json
 import os
 import threading
@@ -23,6 +24,24 @@ class DocumentFault(Exception):
         super().__init__(message)
         self.message = message
         self.status = status
+
+
+def _opens(fn):
+    @functools.wraps(fn)
+    def run(self, path, *args, **kwargs):
+        try:
+            return fn(self, path, *args, **kwargs)
+        except DocumentFault:
+            raise
+        except Exception as err:
+            from app.interchange import faults
+
+            if faults.own(err):
+                raise DocumentFault(str(err)) from err
+            faults.log("%s could not be opened" % path, err)
+            raise DocumentFault(faults.not_opened(str(path), err), 500) from err
+
+    return run
 
 
 def _kind(manifest: dict) -> str:
@@ -119,6 +138,7 @@ class Service:
             doc = Document(drawing, title, "", spec["kind"], metric)
             return self._register(doc)
 
+    @_opens
     def open(self, path: str) -> Document:
         if not path:
             raise DocumentFault("A path is required.")
@@ -148,7 +168,8 @@ class Service:
             self.add_recent(full)
         return doc
 
-    def open_foreign(self, full: str, recover: bool = False, unit: str = "", options=None) -> Document:
+    @_opens
+    def open_foreign(self, full: str,recover: bool = False, unit: str = "", options=None) -> Document:
         from app.interchange import files
         from app.interchange.errors import InterchangeError
 
@@ -185,21 +206,24 @@ class Service:
             if savecheck.guard(doc):
                 raise DocumentFault(savecheck.guard(doc), 409)
             doc.undo.end_group()
-            if int(sv.session_value("ISAVEBAK")):
-                try:
-                    container.keep_backup(os.path.realpath(os.path.expanduser(target)))
-                except OSError as err:
-                    raise DocumentFault("Could not keep a backup of the file: " + str(err))
+
+            def backup(old: str) -> None:
+                if int(sv.session_value("ISAVEBAK")):
+                    try:
+                        container.keep_backup(old)
+                    except OSError as err:
+                        raise DocumentFault("Could not keep a backup of the file: " + str(err))
+
             try:
-                report = files.save_document(doc, target, version, binary)
+                report = files.save_document(doc, target, version, binary, backup)
             except InterchangeError as err:
-                raise DocumentFault(str(err))
+                raise DocumentFault(str(err), 500 if err.code == "fault" else 400)
             dest = os.path.realpath(os.path.expanduser(target))
             if os.path.splitext(dest)[1].lower() != ".dwt":
                 doc.mark_saved(dest)
                 doc.name = os.path.splitext(os.path.basename(dest))[0]
+                self.saver.discard(doc)
             doc.import_notes = report.to_dict()
-            self.saver.discard(doc)
         self.add_recent(dest)
         events.publish({"type": "docs", "reason": "save", "id": doc.id})
         doc.announce("save")
@@ -234,6 +258,11 @@ class Service:
                 dest = container.save(target, doc.drawing, doc.name, doc.created, bool(sv.session_value("ISAVEBAK")), doc.kind)
             except container.ContainerError as err:
                 raise DocumentFault(err.message)
+            except Exception as err:
+                from app.interchange import faults
+
+                faults.log("%s could not be saved" % target, err)
+                raise DocumentFault(faults.not_written(target, err), 500) from err
             doc.mark_saved(dest)
             doc.name = os.path.splitext(os.path.basename(dest))[0]
             self.saver.discard(doc)
@@ -280,6 +309,7 @@ class Service:
     def recovery_list(self) -> list:
         return self.saver.listing()
 
+    @_opens
     def recovery_open(self, name: str) -> Document:
         path = self.saver.resolve(name)
         if path is None:

@@ -5,8 +5,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core import outputs
+from app.core.refusals import NO_FILE
 from app.doc.service import DocumentFault, service
-from app.interchange import dwg, fileunits, files, hooks
+from app.interchange import dwg, faults, fileunits, files, hooks
 from app.interchange.errors import InterchangeError
 
 hooks.install()
@@ -66,7 +67,14 @@ def _wrap(fn):
     except DocumentFault as err:
         raise HTTPException(err.status, err.message)
     except InterchangeError as err:
-        raise HTTPException(400, str(err))
+        raise HTTPException(500 if err.code == faults.FAULT else 400, str(err))
+    except (HTTPException, *NO_FILE):
+        raise
+    except Exception as err:
+        if faults.own(err):
+            raise HTTPException(400, str(err))
+        faults.log("a file request stopped", err)
+        raise HTTPException(500, faults.not_finished(err))
 
 
 @router.get("/interchange/formats")

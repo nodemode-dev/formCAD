@@ -3,8 +3,10 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
+from app.core.refusals import NO_FILE
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
+from app.interchange import faults
 
 router = APIRouter(tags=["docs"])
 
@@ -57,6 +59,13 @@ def _wrap(fn):
         raise HTTPException(err.status, err.message)
     except CommandFailed as err:
         raise HTTPException(409, str(err))
+    except (HTTPException, *NO_FILE):
+        raise
+    except Exception as err:
+        if faults.own(err):
+            raise HTTPException(400, str(err))
+        faults.log("a document request stopped", err)
+        raise HTTPException(500, faults.not_finished(err))
 
 
 @router.get("")
@@ -75,7 +84,7 @@ def open_doc(body: PathBody) -> dict:
     if (body.path or "").strip().lower().endswith((".ifc", ".ifczip", ".ifcxml")):
         from app.routers import bim
 
-        return bim.open_as_project(body.path or "")
+        return _wrap(lambda: bim.open_as_project(body.path or ""))
     return _wrap(lambda: service.open(body.path or "").summary())
 
 
@@ -96,7 +105,7 @@ def recovery_discard(body: FileBody) -> dict:
 
 @router.post("/autosave/now")
 def autosave_now() -> dict:
-    return {"saved": service.saver.save_now()}
+    return _wrap(lambda: {"saved": service.saver.save_now()})
 
 
 @router.get("/{doc_id}")

@@ -1,12 +1,12 @@
 import os
 
 from app.assembly import flat
-from app.cmd.context import CommandError
+from app.cmd.context import CommandError, CommandUndone
 from app.cmd import barred
 from app.cmd.registry import COMMANDS, command, executes
 from app.core import outputs
 from app.doc.service import DocumentFault, service
-from app.interchange import files
+from app.interchange import faults, files
 from app.interchange.errors import InterchangeError
 
 OTHERS = ".sat, .sab, .x_t, .x_b, .jt, .sldprt, .sldasm, .slddrw, .skp, .rvt, .rfa, .rte, .gh, .ghx"
@@ -99,8 +99,13 @@ def do_export(ctx, path, version="", binary=False, unit="", options=None):
     if ext in files.PLOT_EXT:
         from app.cmd.commands import plot as P
 
-        raw = {"layout": P.current_name(ctx), "path": path}
-        res = P.run_plot(ctx, raw, None if ext != ".png" else "png", svg=ext == ".svg") if ext != ".pdf" else P.run_plot(ctx, raw, "pdf")
+        try:
+            with faults.writing(path) as tmp:
+                raw = {"layout": P.current_name(ctx), "path": tmp}
+                res = P.run_plot(ctx, raw, None if ext != ".png" else "png", svg=ext == ".svg") if ext != ".pdf" else P.run_plot(ctx, raw, "pdf")
+        except InterchangeError as err:
+            raise CommandError(str(err))
+        res["path"] = path
         P.echo(ctx, res)
         return P.pack(res)
     try:
@@ -117,28 +122,30 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
     d = ctx.doc.drawing
     report = Report()
     chosen = [e for e in (d.get(h) for h in ctx.doc.selection) if e is not None]
-    if not chosen:
-        d = flat.drawing(ctx.doc, report)[0]
     try:
-        if ext in files.THREEDM_EXT:
-            from app.interchange import threedm
+        with faults.writing(path) as tmp:
+            if not chosen:
+                d = flat.drawing(ctx.doc, report)[0]
+            if ext in files.THREEDM_EXT:
+                from app.interchange import threedm
 
-            try:
-                number = int(version) if version else 0
-            except ValueError:
-                raise CommandError('The 3DM archive version "%s" is not a number. Use 0 for the latest or a number from 2 up.' % version)
-            threedm.write(d, path, report, number, unit, chosen or None)
-        else:
-            from app.meshes import files as mesh_files
+                try:
+                    number = int(version) if version else 0
+                except ValueError:
+                    raise CommandError('The 3DM archive version "%s" is not a number. Use 0 for the latest or a number from 2 up.' % version)
+                threedm.write(d, tmp, report, number, unit, chosen or None)["path"] = path
+            else:
+                from app.meshes import files as mesh_files
 
-            bodies = [e for e in (chosen or d.entities("model")) if e.kind in ("meshbody", "solidbody")]
-            res = mesh_files.write_file(d, path, bodies, str(version).lower() != "ascii", unit)
-            report.lost(res["lost"])
-            report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
-            if res["beside"]:
-                report.note("Written beside it: %s." % ", ".join(res["beside"]))
-            report.warn("%s carries no unit; one unit in this file is %g mm, so say so to whoever opens it." % (ext[1:].upper(), res["unit_mm"]))
-            report.extra["mesh"] = res
+                bodies = [e for e in (chosen or d.entities("model")) if e.kind in ("meshbody", "solidbody")]
+                res = mesh_files.write_file(d, tmp, bodies, str(version).lower() != "ascii", unit)
+                res["path"] = path
+                report.lost(res["lost"])
+                report.note("%d triangles written as %s." % (res["triangles"], res["form"]))
+                if res["beside"]:
+                    report.note("Written beside it: %s." % ", ".join(res["beside"]))
+                report.warn("%s carries no unit; one unit in this file is %g mm, so say so to whoever opens it." % (ext[1:].upper(), res["unit_mm"]))
+                report.extra["mesh"] = res
     except InterchangeError as err:
         raise CommandError(str(err))
     ctx.say("Exported %s." % path)
@@ -151,7 +158,7 @@ def do_import(ctx, path, recover=False, unit="", options=None):
     try:
         out = files.merge_into(ctx.doc, path, "IMPORT", recover, unit, options)
     except InterchangeError as err:
-        raise CommandError(str(err))
+        raise CommandUndone(str(err))
     ctx.say("Imported %s." % path)
     return out
 
