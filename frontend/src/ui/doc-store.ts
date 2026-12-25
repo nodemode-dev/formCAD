@@ -8,6 +8,7 @@ import { t } from './i18n';
 import { tellNotes } from './output/notes';
 import { out as outputApi } from './output/output-api';
 import { trackWork } from './output/job-feed';
+import { askConflict } from './save-conflict';
 import { askLoss, holdsLess } from './save-loss';
 import { toast } from './toast';
 
@@ -113,6 +114,8 @@ export class DocStore {
     this.emit();
   }
 
+  take(doc: DocSummary): void { this.upsert(doc); }
+
   switchTo(id: string): void {
     if (this.activeId === id || !this.docs.some((d) => d.id === id)) return;
     this.activeId = id;
@@ -176,16 +179,31 @@ export class DocStore {
       }
       return true;
     } catch (e) {
-      toast(failure(e), 'error');
-      return false;
+      return this.settle(e, doc.id, doc.path, () => this.save(doc.id));
     }
+  }
+
+  private async settle(e: unknown, id: string, path: string, again: () => Promise<boolean>): Promise<boolean> {
+    try {
+      const choice = await askConflict(e, id, path);
+      if (choice === 'replace') return await again();
+      if (choice === 'saveas') return await this.saveAs(id);
+      if (choice === 'cancel') return false;
+    } catch (err) {
+      e = err;
+    }
+    toast(failure(e), 'error');
+    return false;
   }
 
   async saveAs(id: string | null = this.activeId, suggested = ''): Promise<boolean> {
     const doc = this.docs.find((d) => d.id === id);
     if (!doc) return false;
     const path = await pickSavePath(suggested || (doc.path ?? `${doc.name.replace(/\.fcad$/i, '')}.fcad`));
-    if (!path) return false;
+    return path ? this.writeAs(doc, path) : false;
+  }
+
+  private async writeAs(doc: DocSummary, path: string): Promise<boolean> {
     const choice = await askLoss(doc.id, path);
     if (choice === 'cancel') return false;
     if (choice === 'fcad') return this.saveAs(doc.id, asFcad(path));
@@ -197,8 +215,7 @@ export class DocStore {
       if (foreign) tellNotes(`Saved ${path.split(/[\\/]/).pop() ?? path}.`, (saved as { notes?: Parameters<typeof tellNotes>[1] }).notes);
       return true;
     } catch (e) {
-      toast(failure(e), 'error');
-      return false;
+      return this.settle(e, doc.id, path, () => this.writeAs(doc, path));
     }
   }
 

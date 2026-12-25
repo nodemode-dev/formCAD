@@ -11,7 +11,7 @@ import zipfile
 from datetime import datetime, timezone
 
 from app.core import runtime
-from app.doc import container, events
+from app.doc import container, events, ondisk
 from app.sysvars.defs import BY_NAME
 
 PATTERN = re.compile(r"^(?P<title>.+)_(?P<inst>\d{1,10}-[0-9a-f]{1,32})_(?P<uid>\d+)\.sv\$$")
@@ -41,16 +41,8 @@ def sanitize_title(title: str) -> str:
     return out or "Drawing"
 
 
-def stamp(path: str) -> list | None:
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    return [st.st_mtime_ns, st.st_size]
-
-
 def about(doc) -> dict:
-    return {"title": doc.name, "path": doc.path, "file": stamp(doc.path) if doc.path else None, "kind": doc.kind, "objects": len(doc.drawing.ents)}
+    return {"title": doc.name, "path": doc.path, "file": getattr(doc, "disk", None) if doc.path else None, "kind": doc.kind, "objects": len(doc.drawing.ents)}
 
 
 def read_about(path: str) -> dict:
@@ -72,8 +64,10 @@ def read_about(path: str) -> dict:
 
 def moved_on(told: dict) -> bool:
     """The drawing's own file is no longer the one the copy was made beside: saved again, or changed from outside."""
-    now = stamp(told["path"]) if told.get("path") else None
-    return now is not None and now != told.get("file")
+    if not told.get("path") or not os.path.exists(told["path"]):
+        return False
+    known, path = told.get("file"), os.path.realpath(told["path"])
+    return not isinstance(known, dict) or not known.get("stamp") or ondisk.same({**known, "path": path}, path) == "changed"
 
 
 def settled(doc):

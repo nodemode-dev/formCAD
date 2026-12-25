@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from app.core.refusals import NO_FILE
+from app.doc import ondisk
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 from app.interchange import faults
@@ -121,6 +122,20 @@ def get_doc(doc_id: str) -> dict:
 def save_doc(doc_id: str, body: Optional[PathBody] = None) -> dict:
     doc = _doc(doc_id)
     return _wrap(lambda: service.save(doc, (body.path if body else "") or "").summary())
+
+
+@router.get("/{doc_id}/save/disk")
+def save_disk(doc_id: str, path: str = "") -> dict:
+    doc = _doc(doc_id)
+    with doc.lock:
+        return ondisk.look(doc, path)
+
+
+@router.post("/{doc_id}/save/replace")
+def save_replace(doc_id: str, body: Optional[PathBody] = None) -> dict:
+    doc = _doc(doc_id)
+    with doc.lock:
+        return ondisk.agree(doc, (body.path if body else "") or "")
 
 
 @router.post("/{doc_id}/close")

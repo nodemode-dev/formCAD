@@ -8,7 +8,7 @@ import time
 
 from app.building import identity
 from app.core import dropped
-from app.doc import container, events, templates
+from app.doc import container, events, ondisk, templates
 from app.doc.autosave import AutoSaver
 from app.doc.document import Document
 from app.doc.fastcopy import release_heap
@@ -156,6 +156,7 @@ class Service:
                 if d.path and os.path.realpath(d.path) == full:
                     self.active_id = d.id
                     return d
+            before = ondisk.stamp(full)
             try:
                 drawing, manifest = container.load(full)
             except container.ContainerError as err:
@@ -166,6 +167,7 @@ class Service:
             keep = "" if dropped.inside(full) else full
             doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
             doc.created = str(manifest.get("created") or doc.created)
+            ondisk.note(doc, before)
             from app.doc import xref
 
             doc.xref_notes = xref.resolve_all(drawing, full)
@@ -184,6 +186,7 @@ class Service:
                 if d.path and os.path.realpath(d.path) == full:
                     self.active_id = d.id
                     return d
+            before = ondisk.stamp(full)
             try:
                 drawing, report, kind = files.read_any(full, recover, None, unit, None, options)
             except InterchangeError as err:
@@ -192,6 +195,7 @@ class Service:
             keep = full if kind in (".dxf", ".dwg") and not dropped.inside(full) else ""
             doc = Document(drawing, name, keep, _kind({"kind": report.extra.pop("document", "drawing")}), drawing.metric)
             doc.import_notes = report.to_dict()
+            ondisk.note(doc, before)
             from app.doc import xref
 
             doc.xref_notes = xref.resolve_all(drawing, full)
@@ -211,6 +215,8 @@ class Service:
                 raise DocumentFault("A command is still recording; finish it before saving.", 409)
             if savecheck.guard(doc):
                 raise DocumentFault(savecheck.guard(doc), 409)
+            if why := ondisk.refusal(doc, target):
+                raise DocumentFault(why, 409)
             doc.undo.end_group()
 
             def backup(old: str) -> None:
@@ -228,6 +234,7 @@ class Service:
             doc.save_lost = (savecheck.write_key(doc, dest, version), dict(report.dropped))
             if os.path.splitext(dest)[1].lower() != ".dwt":
                 doc.mark_saved(dest)
+                ondisk.note(doc)
                 doc.name = os.path.splitext(os.path.basename(dest))[0]
                 if report.dropped and not savecheck.agreed(doc, dest, {"dropped": report.dropped}):
                     doc.saved_state = doc.autosaved_state = -1
@@ -264,6 +271,8 @@ class Service:
                 raise DocumentFault("A command is still recording; finish it before saving.", 409)
             if savecheck.guard(doc):
                 raise DocumentFault(savecheck.guard(doc), 409)
+            if why := ondisk.refusal(doc, target):
+                raise DocumentFault(why, 409)
             doc.undo.end_group()
             try:
                 dest = container.save(target, doc.drawing, doc.name, doc.created, bool(sv.session_value("ISAVEBAK")), doc.kind)
@@ -275,6 +284,7 @@ class Service:
                 faults.log("%s could not be saved" % target, err)
                 raise DocumentFault(faults.not_written(target, err), 500) from err
             doc.mark_saved(dest)
+            ondisk.note(doc)
             doc.name = os.path.splitext(os.path.basename(dest))[0]
             self.saver.discard(doc)
         self.add_recent(dest)
@@ -360,6 +370,8 @@ class Service:
             doc.xref_notes = xref.resolve_all(drawing, home)
             doc.saved_state = -1
             doc.recovery_notes = notes
+            if place:
+                doc.disk = {**(told.get("file") or {}), "path": os.path.realpath(place)}
             self.counter = max(self.counter, *[int(n) for n in re.findall(r"^\D+(\d{1,6})$", title)], 0)
             self._register(doc)
             if mended or not self.saver.adopt(doc, path):

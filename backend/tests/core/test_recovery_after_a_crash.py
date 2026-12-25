@@ -225,7 +225,7 @@ def test_a_copy_older_than_its_file_or_of_an_open_drawing_gets_no_place_to_overw
     doc.type("LINE", "0,0", "30,40", "")
     path = tmp_path / "Site.fcad"
     doc.save(path)
-    beside, after = written_by(dead_pid, doc, "one"), written_by(dead_pid, doc, "two", {"file": [1, 1]})
+    beside, after = written_by(dead_pid, doc, "one"), written_by(dead_pid, doc, "two", {"file": {"stamp": [1, 1], "hash": "x"}})
     listed = offered(engine)
     assert not listed[beside]["changed"] and listed[after]["changed"]
     for name, why in ((beside, "is open already"), (after, "was changed after")):
