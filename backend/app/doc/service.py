@@ -219,10 +219,15 @@ class Service:
             except InterchangeError as err:
                 raise DocumentFault(str(err), 500 if err.code == "fault" else 400)
             dest = os.path.realpath(os.path.expanduser(target))
+            doc.save_lost = (savecheck.write_key(doc, dest, version), dict(report.dropped))
             if os.path.splitext(dest)[1].lower() != ".dwt":
                 doc.mark_saved(dest)
                 doc.name = os.path.splitext(os.path.basename(dest))[0]
-                self.saver.discard(doc)
+                if report.dropped and not savecheck.agreed(doc, dest, {"dropped": report.dropped}):
+                    doc.saved_state = doc.autosaved_state = -1
+                    doc.dirty_since = time.time()
+                else:
+                    self.saver.discard(doc)
             doc.import_notes = report.to_dict()
         self.add_recent(dest)
         events.publish({"type": "docs", "reason": "save", "id": doc.id})

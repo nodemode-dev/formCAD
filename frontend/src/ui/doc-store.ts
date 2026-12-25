@@ -4,9 +4,11 @@ import { events } from '../io/events';
 import { askSaveChanges } from './dialogs';
 import { stored, store } from './dom';
 import { pickOpenPath, pickSavePath } from './file-dialogs';
+import { t } from './i18n';
 import { tellNotes } from './output/notes';
 import { out as outputApi } from './output/output-api';
 import { trackWork } from './output/job-feed';
+import { askLoss, holdsLess } from './save-loss';
 import { toast } from './toast';
 
 const HOME_KEY = 'formCAD.home';
@@ -39,6 +41,8 @@ export function filterRecent(items: FileItem[]): FileItem[] {
 }
 
 export const openHooks: { ask?: (path: string) => Promise<object | null | false> } = {};
+
+const asFcad = (path: string): string => `${path.trim().replace(/\.[^./\\]+$/, '')}.fcad`;
 
 const failure = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : 'The engine did not answer');
 
@@ -155,9 +159,17 @@ export class DocStore {
     const doc = this.docs.find((d) => d.id === id);
     if (!doc) return false;
     if (!doc.path) return this.saveAs(doc.id);
+    const choice = await askLoss(doc.id, doc.path);
+    if (choice === 'cancel') return false;
+    if (choice === 'fcad') return this.saveAs(doc.id, asFcad(doc.path));
     try {
-      this.upsert(await api.saveDoc(doc.id), false);
+      const saved = await api.saveDoc(doc.id);
+      this.upsert(saved, false);
       void this.refreshRecent();
+      if (saved.dirty && holdsLess(doc.path)) {
+        toast(t('Some objects are not in the file, so the drawing stays marked as unsaved.'), 'error');
+        return false;
+      }
       return true;
     } catch (e) {
       toast(failure(e), 'error');
@@ -165,11 +177,14 @@ export class DocStore {
     }
   }
 
-  async saveAs(id: string | null = this.activeId): Promise<boolean> {
+  async saveAs(id: string | null = this.activeId, suggested = ''): Promise<boolean> {
     const doc = this.docs.find((d) => d.id === id);
     if (!doc) return false;
-    const path = await pickSavePath(doc.path ?? `${doc.name.replace(/\.fcad$/i, '')}.fcad`);
+    const path = await pickSavePath(suggested || (doc.path ?? `${doc.name.replace(/\.fcad$/i, '')}.fcad`));
     if (!path) return false;
+    const choice = await askLoss(doc.id, path);
+    if (choice === 'cancel') return false;
+    if (choice === 'fcad') return this.saveAs(doc.id, asFcad(path));
     try {
       const foreign = /\.(dxf|dwg|dwt|3dm)$/i.test(path.trim());
       const saved = foreign ? await trackWork(`Save ${path.split(/[\\/]/).pop() ?? path}`, () => outputApi.saveAs(doc.id, path)) : await api.saveDoc(doc.id, path);

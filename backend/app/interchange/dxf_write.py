@@ -525,6 +525,8 @@ class Writer:
                 except Exception as err:
                     self.r.drop(e.kind)
                     self.r.warn("A %s (handle %X) was not saved: %s" % (e.kind, e.handle, err))
+        if sketches := sum(1 for s, handles in d.spaces.items() if s.startswith("sketch:") and handles):
+            self.r.drop("sketch", sketches)
 
     def fix_handle(self, ent, handle: int) -> None:
         if not handle or ent is None:
@@ -1228,6 +1230,7 @@ class Writer:
                 out.extend(got)
             elif got is not None:
                 out.append(got)
+        self.r.convert("drawing view to simple geometry")
         return out or None
 
     def w_assoc_array(self, e, lay):

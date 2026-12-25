@@ -12,6 +12,11 @@ NEW_MESH_EXT = (".3mf", ".glb", ".gltf", ".ply")
 MESH_EXT = (".stl", ".obj") + NEW_MESH_EXT
 READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT + foreign.EXT
 SOLID_EXT = (".x_t",)
+DRAWING_EXT = (".dxf", ".dwt", ".dwg")
+DROPPED_WORDS = {"solidbody": "solids and surfaces", "meshbody": "meshes", "nurbscurve": "3D curves", "subdbody": "subdivision bodies", "sketch": "sketches",
+                 "building": "building elements", "underlay": "attached sheets", "IMAGE": "pictures", "layouts": "layouts", "hatch": "hatches", "ray": "rays",
+                 "xline": "construction lines", "leader": "leaders", "mleader": "multileaders", "mline": "multilines", "wipeout": "wipeouts", "table": "tables",
+                 "assoc_array": "arrays", "region": "regions"}
 WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + SOLID_EXT + THREEDM_EXT + MESH_EXT
 PLOT_EXT = (".svg", ".png", ".pdf")
 NATIVE = ".fcad"
@@ -159,6 +164,29 @@ def write_any(drawing, path: str, version: str = "", binary: bool = False, preci
     return report
 
 
+def drop_unwritten(drawing, report: Report, doc) -> int:
+    """Counts what a DXF or DWG file leaves out before the drawing itself is written. Returns the number of solids in components."""
+    from app.assembly import flat
+
+    parts = len(flat.shown(doc)[0])
+    if parts:
+        report.drop("solidbody", parts)
+    if elements := len((drawing.header.get("BUILDING") or {}).get("elements") or ()):
+        report.drop("building", elements)
+    return parts
+
+
+def in_words(dropped: dict) -> str:
+    return ", ".join("%s (%d)" % (DROPPED_WORDS.get(k) or str(k).replace("_", " "), n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0])) if n > 0)
+
+
+def tell_dropped(report: Report, parts: int) -> Report:
+    left = {k: n - (parts if k == "solidbody" else 0) for k, n in report.dropped.items() if k != "building"}
+    if words := in_words(left):
+        report.warnings.insert(0, "Not in the file: %s. Save the drawing as .fcad to keep them." % words)
+    return report
+
+
 def _write(drawing, path: str, version: str, binary: bool, precision: int, options, doc) -> Report:
     report = Report()
     kind = ext_of(path)
@@ -194,8 +222,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
         return report
     if version and not ver and kind not in THREEDM_EXT + MESH_EXT:
         raise InterchangeError('Unknown DXF version "%s". Use one of %s.' % (version, ", ".join(dxfcommon.VERSION_ORDER)), "badversion")
-    if kind in (".dxf", ".dwt", ".dwg") and (parts := len(flat.shown(doc)[0])):
-        report.drop("solidbody", parts)
+    if kind in DRAWING_EXT and (parts := drop_unwritten(drawing, report, doc)):
         report.warn("%d solid%s of the components %s not in the file: DXF and DWG are written without solids. Choose STEP, 3DM or a mesh format for them." % (parts, "" if parts == 1 else "s", "is" if parts == 1 else "are"))
     if kind in (".dxf", ".dwt", ".dwg") and drawing.header.get("BUILDING"):
         from app.building import planfile
@@ -208,7 +235,8 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             report.warn("DXF and DWG hold no building elements; the building is not in the file. Choose IFC to keep it.")
         drawing = drawn or drawing
     if kind in (".dxf", ".dwt"):
-        return dxf_write.write_file(drawing, path, ver, report, precision, binary)
+        dxf_write.write_file(drawing, path, ver, report, precision, binary)
+        return tell_dropped(report, parts)
     if kind == ".dwg":
         import tempfile
 
@@ -219,7 +247,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=year, held=held)
             for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held):
                 report.note(n)
-        return report
+        return tell_dropped(report, parts)
     if kind in THREEDM_EXT:
         from app.interchange import threedm
 
@@ -340,11 +368,8 @@ def _merge(doc, src, kind: str, label: str) -> dict:
     return added
 
 
-def save_document(doc, path: str, version: str = "", binary: bool = False, before=None) -> Report:
-    ext = ext_of(path)
-    if ext in PLOT_EXT:
-        raise InterchangeError("Use the plot export for %s files." % ext[1:].upper(), "plot")
-    target = os.path.realpath(os.path.expanduser(path))
+def save_version(doc, ext: str, version: str = "") -> str:
+    """The version a save writes when none, or an empty one, is given."""
     fx = (doc.drawing.foreign or {}).get("dxf", {}) if hasattr(doc.drawing, "foreign") else {}
     if not version and fx.get("acadver"):
         version = dxfcommon.default_version(fx["acadver"])
@@ -352,5 +377,14 @@ def save_document(doc, path: str, version: str = "", binary: bool = False, befor
         from app.sysvars import registry as sv
 
         version = dxfcommon.parse_version(sv.session_value("SAVEASVERSION"))
+    return version
+
+
+def save_document(doc, path: str, version: str = "", binary: bool = False, before=None) -> Report:
+    ext = ext_of(path)
+    if ext in PLOT_EXT:
+        raise InterchangeError("Use the plot export for %s files." % ext[1:].upper(), "plot")
+    target = os.path.realpath(os.path.expanduser(path))
+    version = save_version(doc, ext, version)
     rep = write_any(doc.drawing, target, version, binary, doc=doc, before=before)
     return rep
