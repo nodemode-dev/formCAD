@@ -138,3 +138,31 @@ def test_hot_grips_take_the_touching_end_of_another_selected_object_along(doc):
     doc.put("/selection", {"handles": [a, b, c]})
     doc.post("/grip", {"handle": a, "grip": [{"handle": a, "grip": "end"}, {"handle": c, "grip": "end"}], "to": [15, 0]})
     assert ends(ent(doc, a))[1][:2] == (15, 0) and ends(ent(doc, b))[0][:2] == (15, 0) and ends(ent(doc, c))[1][:2] == (15, 20)
+
+
+def door_block(doc) -> None:
+    doc.type("RECTANG", "3,-2", "7,2")
+    doc.type("-BLOCK", "D1", "3,-2", "L", "")
+    doc.type("-INSERT", "D1", "3,-2", "1", "1", "0")
+
+
+def test_a_wall_line_is_trimmed_at_the_edges_of_a_block(doc):
+    door_block(doc)
+    a = line(doc, "0,0", "10,0")
+    doc.type("TRIM", "5,0", "")
+    assert lines_matching(doc, [((0, 0), (3, 0)), ((7, 0), (10, 0))]) and ent(doc, a)
+
+
+def test_a_line_is_extended_to_the_edge_of_a_block(doc):
+    door_block(doc)
+    a = line(doc, "0,0", "2,0")
+    doc.type("EXTEND", "1.9,0", "")
+    assert geometry.same_point(ends(ent(doc, a))[1], (3, 0))
+
+
+def test_joining_many_polylines_at_once_needs_no_second_selection(doc):
+    for a, b in (("0,0", "10,0"), ("10,0", "10,5"), ("10,5", "0,5")):
+        line(doc, a, b)
+    doc.type("PEDIT", "M", "ALL", "", "Y", "J", "0", "")
+    [e] = doc.entities()
+    assert [tuple(v["p"]) for v in e["vertices"]] in ([(0, 0), (10, 0), (10, 5), (0, 5)], [(0, 5), (10, 5), (10, 0), (0, 0)])

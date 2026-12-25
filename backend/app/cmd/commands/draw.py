@@ -188,23 +188,50 @@ def flow_circle_radius(ctx, center, diameter=False):
         return
 
 
+def _on_circle(ctx, msg, base=None, shape=None):
+    p = ctx.point(msg, base=base, jig=shape)
+    p.hint = "tangent"
+    r = yield p
+    return r if r.kind in ("point", "tangent") else None
+
+
+def _where(r) -> list:
+    return list(r.value) if r.kind == "point" else list(r.value["point"])
+
+
 def flow_circle_3p(ctx):
-    a = yield ctx.point("Specify first point on circle")
-    if a.kind != "point":
+    a = yield from _on_circle(ctx, "Specify first point on circle")
+    if a is None:
         return
-    b = yield ctx.point("Specify second point on circle", base=a.value, jig=lambda p: jig.rubber(a.value, p))
-    if b.kind != "point":
+    b = yield from _on_circle(ctx, "Specify second point on circle", _where(a), lambda p: jig.rubber(_where(a), p))
+    if b is None:
         return
     while True:
-        c = yield ctx.point("Specify third point on circle", base=b.value, jig=lambda p: jig.circle_3p(a.value, b.value, p))
-        if c.kind != "point":
+        c = yield from _on_circle(ctx, "Specify third point on circle", _where(b), lambda p: jig.circle_3p(_where(a), _where(b), p))
+        if c is None:
             return
-        res = geom.circle_from_3pts(a.value, b.value, c.value)
+        res = _circle_touching(ctx, (a, b, c))
         if res is None:
             ctx.say("Circle does not exist.")
             continue
         _finish_circle(ctx, res[0], res[1])
         return
+
+
+def _circle_touching(ctx, picks):
+    if all(r.kind == "point" for r in picks):
+        return geom.circle_from_3pts(*(r.value for r in picks))
+    from app.cmd.commands import draw_curves
+
+    prims = []
+    for r in picks:
+        at = _where(r)
+        prim = {"t": "C", "c": at[:2], "r": 0.0, "pick": at} if r.kind == "point" else draw_curves._prim_of(ctx, r.value)
+        if prim is None:
+            return None
+        prims.append(prim)
+    best = draw_curves._best(prims, draw_curves.solve_ttt(prims))
+    return ([best[1][0], best[1][1], 0.0], best[2]) if best else None
 
 
 def flow_circle_2p(ctx):

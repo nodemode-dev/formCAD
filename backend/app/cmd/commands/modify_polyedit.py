@@ -352,13 +352,15 @@ def _edit_loop(ctx, handles, multi):
                         continue
                     fuzz = float(f.value)
                     ctx.mem["pedit_fuzz"] = fuzz
-                s = yield ctx.select("Select objects to join")
-                if s.kind != "selection" or not s.value:
-                    continue
+                    cands = [e for e in ents if not e.closed]
+                else:
+                    s = yield ctx.select("Select objects to join")
+                    if s.kind != "selection" or not s.value:
+                        continue
+                    cands = [ctx.d.get(x) for x in s.value if ctx.d.get(x) is not None]
                 total = 0
-                cands = [ctx.d.get(x) for x in s.value if ctx.d.get(x) is not None]
                 for e in ents:
-                    if e.handle in ctx.d.ents:
+                    if e.handle in ctx.d.ents and not (multi and e.closed):
                         total += op_join(ctx, led, e, [c for c in cands if c.handle in ctx.d.ents], fuzz)
                 ctx.say("%d segment%s added to polyline" % (total, "" if total == 1 else "s"))
             elif w == "Edit vertex":

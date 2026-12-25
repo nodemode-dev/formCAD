@@ -15,6 +15,8 @@ BREAKABLE = ("line", "arc", "circle", "ellipse", "lwpolyline", "polyline3d", "sp
 NO_INTERSECT_TRIM = "Object does not intersect a cutting edge."
 NO_INTERSECT_EXTEND = "Object does not intersect an edge."
 MAX_FENCE_POINTS = 10000
+COMPOUND = ("insert", "mline", "region")
+MAX_NESTING = 8
 
 
 def big_of(ctx) -> float:
@@ -97,7 +99,35 @@ def edge_entities(ctx, handles=None):
             e = ctx.d.get(h)
             if e is not None and ctx.d.visible(e):
                 ents.append(e)
-    return [e for e in ents if e.kind in co.CURVE_KINDS]
+    return [e for e in ents if e.kind in co.CURVE_KINDS or e.kind in COMPOUND]
+
+
+def _parts(ctx, e, depth=0):
+    from app.cmd.commands import modify_misc
+
+    if e.kind == "mline":
+        return modify_misc._mline_parts(e)
+    if e.kind == "region":
+        return modify_misc._region_parts(e)
+    out = []
+    for _child, c in modify_misc.block_world(ctx, e) or []:
+        if c.kind in co.CURVE_KINDS:
+            if ctx.d.layer_visible(c.layer):
+                out.append(c)
+        elif c.kind in COMPOUND and depth < MAX_NESTING:
+            out += _parts(ctx, c, depth + 1)
+    return out
+
+
+def edges_meeting(ctx, edge_ents, box, tol):
+    """The edges as plain curves, with blocks, multilines and regions near the box taken apart."""
+    for e in edge_ents:
+        if e.kind not in COMPOUND:
+            yield e
+            continue
+        b = e.bounds()
+        if b is None or not co.boxes_apart(b, box, tol + 1e-9):
+            yield from _parts(ctx, e)
 
 
 def _cut_list(path, hits, tol):
@@ -120,7 +150,7 @@ def collect_cuts(ctx, ent, path, edge_ents, ext_mode):
     big = big_of(ctx)
     box = path.bbox()
     hits = []
-    for e in edge_ents:
+    for e in edges_meeting(ctx, edge_ents, box, tol):
         if e.handle == ent.handle:
             continue
         if not ext_mode:
@@ -201,7 +231,7 @@ def extend_entity(ctx, ent, pick, edge_ents, ext_mode):
     extp = co.CurvePath([ext], False)
     ext_len = ext.length()
     best = None
-    for e in edge_ents:
+    for e in edges_meeting(ctx, edge_ents, extp.bbox(), tol):
         if e.handle == ent.handle:
             continue
         q = co.path_of_safe(e) if e.kind not in ("ray", "xline") else co.path_of(e, big)

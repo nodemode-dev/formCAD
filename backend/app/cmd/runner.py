@@ -411,6 +411,8 @@ class CommandRunner:
             raise InputError("Select an object.")
         if p.free_text or not any(a in p.accepts for a in ("point", "distance", "angle")):
             raise InputError("A point is not accepted here.")
+        if self._tangent_to(p, pt, snap):
+            return
         eff, defer = self._effective(pt, snap, self.base_point(), not run.frames)
         self._echo(p, eff)
         if run.frames:
@@ -1018,6 +1020,21 @@ class CommandRunner:
         if spec.repeatable and not within:
             self.last_cmd = spec.name
 
+    def _tangent_to(self, p, pt, snap) -> bool:
+        """Hands a tangent pick to a command that solves for it by itself, such as a circle through three points."""
+        mode = self.snap_override or (str(snap["mode"]).lower() if snap and snap.get("mode") else None)
+        if p.hint != "tangent" or mode != "tan" or self.run.frames:
+            return False
+        near = self._clean(snap["at"]) if snap and snap.get("at") else pt
+        ent = self._ent(snap.get("handle")) if snap else None
+        ent = ent or snaps.nearest_curve(list(self.run.ctx.visible_entities()), near, self._aperture(snap))
+        if ent is None:
+            raise snaps.SnapError("%s needs a curve there." % snaps.LABELS["tan"])
+        self.log("%s %.10g,%.10g" % (format_prompt(p), near[0], near[1]))
+        self.rec("point", near)
+        self._deliver(Input("tangent", {"handle": ent.handle, "point": near}))
+        return True
+
     def _spot(self, p, tok: str):
         """The point typed where a pick is asked, or None when the text is something else."""
         if not (tok.startswith("@") or "," in tok or "<" in tok) or (p.options and match_keyword(p.options, tok)):
@@ -1099,6 +1116,12 @@ class CommandRunner:
         kind = res[0]
         if kind == "input":
             self._deliver(res[1])
+        elif kind == "point" and self.snap_override not in (None, "none"):
+            try:
+                if not self._tangent_to(p, res[1], None):
+                    self._deliver_point(*self._effective(res[1], None, self.base_point(), True))
+            except snaps.SnapError as err:
+                self._fail(str(err))
         elif kind == "point":
             self._deliver_point(res[1])
         else:
