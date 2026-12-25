@@ -1,5 +1,8 @@
+import io
 import math
 import re
+import struct
+import zlib
 
 import ezdxf
 import pytest
@@ -392,3 +395,58 @@ def test_one_part_that_cannot_be_read_does_not_stop_a_dwg(tmp_path):
     assert len(back.layouts) == 4
     assert len(back.modelspace().query("LINE")) == 2
     assert stats["notes"]
+
+
+def test_a_ctb_file_beside_the_drawing_gives_the_colours_and_lineweights(docs, tmp_path):
+    from ezdxf.addons import acadctb
+
+    ctb = acadctb.new_ctb()
+    ctb[1].color = (0, 0, 255)
+    ctb[1].set_lineweight(0.5)
+    text = io.StringIO()
+    ctb.write_content(text)
+    body = zlib.compress(text.getvalue().encode() + b"\0")
+    (tmp_path / "OFFICE.CTB").write_bytes(b"PIAFILEVERSION_2.0,CTBVER1,compress\r\npmzlibcodec" + struct.pack("<LLL", zlib.adler32(body), len(text.getvalue()), len(body)) + body)
+    doc = foreign()
+    doc.layouts.get("Strip").add_line((2, 3), (6, 3), {"color": 1})
+    d = docs.open(written(tmp_path, "dxf", doc))
+    got = ok(d, "plot", layout="Strip", path=str(tmp_path / "strip.svg"), output="svg")
+    text = (tmp_path / "strip.svg").read_text().lower()
+    assert "#0000ff" in text and "#ff0000" not in text and 'stroke-width="0.5"' in text
+    assert not any("was not found" in line for line in d.output()) and got["pages"]
+
+
+def test_layer_changes_in_one_window_survive_saves_and_reach_other_programs(tmp_path):
+    from app.doc import viewports
+    from app.interchange import files
+
+    doc = foreign()
+    vp = doc.layouts.get("A-101").query("VIEWPORT")[1]
+    over = doc.layers.get("WALLS").get_vp_overrides()
+    over.set_color(vp.dxf.handle, 5)
+    over.set_lineweight(vp.dxf.handle, 30)
+    over.commit()
+    path = written(tmp_path, "R2018", doc)
+    for i, ext in enumerate(("dwg", "dxf", "dwg")):
+        d, _report, _fmt = files.read_any(str(path))
+        assert [v.overrides for v in viewports.of_layout(d, "A-101")] == [{"walls": {"name": "WALLS", "color": 5, "lineweight": 30}}]
+        path = tmp_path / ("over-%d.%s" % (i, ext))
+        files.write_any(d, str(path))
+        if ext == "dxf":
+            back = ezdxf.readfile(path)
+            got = back.layers.get("WALLS").get_vp_overrides()
+            assert got.get_color(back.layouts.get("A-101").query("VIEWPORT")[1].dxf.handle) == 5
+
+
+@pytest.mark.parametrize("ext", ["dxf", "dwg"])
+def test_a_sheet_renamed_in_capitals_only_keeps_its_objects_in_every_save(docs, tmp_path, ext):
+    d = docs()
+    d.post("/layouts", {"action": "rename", "name": "Layout1", "to": "layout1"})
+    d.post("/space", {"tab": "layout1"})
+    ok(d, "circle", center=[50, 50], radius=7)
+    for i in range(3):
+        path = tmp_path / ("caps-%d.%s" % (i, ext))
+        ok(d, "export", path=str(path))
+        d = docs.open(path)
+        assert "layout1" in [r["name"] for r in d.get("/layouts")["layouts"]]
+        assert [(e["radius"], e["owner"]) for e in d.entities("circle")] == [(7, "layout:layout1")]

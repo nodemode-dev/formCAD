@@ -41,6 +41,13 @@ def plan(vp) -> tuple:
     return m if abs(m[0] * m[3] - m[1] * m[2]) > SIDE else (1.0, 0.0, 0.0, 1.0)
 
 
+def back(vp) -> tuple:
+    """From view x, y to model x, y."""
+    a, b, c, d = plan(vp)
+    det = a * d - b * c
+    return (d / det, -b / det, -c / det, a / det)
+
+
 def from_file(target, direction, twist: float, centre) -> tuple:
     """The model point in the middle of the view, and what to keep with the viewport."""
     x, y = axes(direction)

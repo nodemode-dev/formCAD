@@ -318,6 +318,8 @@ def apply_changes(d, ps: dict, changes: dict) -> dict:
             out[key] = _bool(ch[key], label)
     for key in ("device", "style_table"):
         if key in ch:
+            if key == "style_table" and str(ch[key]).strip() != out[key]:
+                out.pop("use_styles", None)
             out[key] = str(ch[key]).strip()
             if len(out[key]) > 255:
                 raise LayoutError("The name is too long.")

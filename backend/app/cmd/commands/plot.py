@@ -174,7 +174,7 @@ def plot_line(ctx):
     st = yield ctx.text("Enter plot style table name or None", "None" if model else (ps["style_table"] or "None"))
     if st.kind == "text" and not (ps and st.from_default):
         raw["style_table"] = "" if str(st.value).strip().casefold() == "none" else str(st.value).strip()
-        if raw["style_table"] and plotstyle.find(d, raw["style_table"]) is None:
+        if raw["style_table"] and R.style_table(d, raw, ctx.doc.path) is None:
             ctx.say('Plot style table "%s" is not known.' % raw["style_table"])
             return
     lw = yield ctx.yesno("Plot with lineweights", "No" if ps and not ps["plot_lineweights"] else "Yes")

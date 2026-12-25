@@ -145,7 +145,7 @@ def make_sheets(doc, reqs, output):
     for r, name in names:
         dev = R.device_for(r, output)
         spec = R.resolve_sheet(d, r, name, dev)
-        table = R.style_table(d, spec)
+        table = R.style_table(d, spec, doc.path)
         spec["transparency"] = override_transparency(doc, spec["transparency"])
         sheets.append(build.SheetBuilder(doc, r, spec, table, cache, output).build())
         if table is None and str(spec["style_table"] or "").strip().casefold() not in plotstyle.NONE_NAMES:
@@ -253,7 +253,7 @@ def _svg(doc, r):
             spec["style_table"] = ps.get("style_table", "")
         if r.get("style_table") is not None:
             spec["style_table"] = r["style_table"]
-        table = R.style_table(d, spec)
+        table = R.style_table(d, spec, doc.path)
         sb = build.SheetBuilder(doc, r, spec, table, cache, out)
         key = "model" if is_model else "layout:" + spec["name"]
         src = cache.get(key)

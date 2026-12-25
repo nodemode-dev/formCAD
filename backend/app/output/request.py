@@ -2,7 +2,7 @@ import math
 
 from app.doc import layouts as L
 from app.doc import papers
-from app.output import devices, plotstyle
+from app.output import ctbfile, devices, plotstyle
 
 LIMIT = 1e12
 AREAS = ("extents", "display", "limits", "window", "layout")
@@ -262,7 +262,7 @@ def resolve_sheet(d, req, name, dev):
     spec["lineweights"] = req.get("lineweights", ps["plot_lineweights"] if ps else True)
     spec["transparency"] = req.get("transparency", ps["transparency"] if ps else False)
     spec["display_styles"] = req.get("display_styles", ps["display_styles"] if ps else True)
-    style_name = req["style_table"] if "style_table" in req else (ps["style_table"] if ps else "")
+    style_name = req["style_table"] if "style_table" in req else (ps["style_table"] if ps and ps.get("use_styles", True) else "")
     spec["style_table"] = style_name
     return spec
 
@@ -281,8 +281,9 @@ def placement(spec, area):
     return L.placed(area, (px0, py0, px1, py1), s, spec["center"], spec["offset"])
 
 
-def style_table(d, spec):
+def style_table(d, spec, path=""):
+    """`path`: the file of the drawing; a table of that name beside it comes first."""
     name = spec.get("style_table")
     if str(name or "").strip().casefold() in plotstyle.NONE_NAMES:
         return None
-    return plotstyle.find(d, name)
+    return ctbfile.beside(path, name) or plotstyle.find(d, name)
