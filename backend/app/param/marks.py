@@ -118,8 +118,9 @@ def compute(doc) -> dict:
             else:
                 if not visible(cfg, "bars", "bar_except", h):
                     continue
-                n = slots.get(h, 0)
-                slots[h] = n + 1
+                spot = (h, round(p[0], 6), round(p[1], 6))
+                n = slots.get(spot, 0)
+                slots[spot] = n + 1
                 out["glyphs"].setdefault(h, []).append({"id": r["id"], "k": "equal" if r["kind"] == "regular" else r["kind"], "p": p, "slot": n, "dangling": bool(r.get("dangling"))})
     return out
 

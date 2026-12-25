@@ -19,6 +19,11 @@ def mend(doc, tx) -> None:
         say(doc, text)
 
 
+def tx_recut(tx, key, ent) -> bool:
+    was = tx.before.trait(key, "vertices") if ent.kind == "lwpolyline" else None
+    return was is not None and len(was) != len(ent.vertices)
+
+
 def relate(doc, tx) -> None:
     from app.param import intent
     from app.param import store as S
@@ -28,6 +33,13 @@ def relate(doc, tx) -> None:
     label = str(tx.label or "").upper()
     d = doc.drawing
     started = label == "PARTSKETCH"
+    if not space.startswith("sketch:") and not started and S.has_constraints(d):
+        from app.param import mend as M
+
+        count = M.joins(doc, tx)
+        if count:
+            say(doc, "%d relation(s) added." % count)
+        return
     if not (space.startswith("sketch:") or started) or not S.sketches(d):
         return
     fresh, changed = [], []
@@ -37,7 +49,7 @@ def relate(doc, tx) -> None:
             continue
         if was is None or started and tx.before.trait(key, "owner") != ent.owner:
             fresh.append(key[1])
-        elif label.startswith(RESHAPES):
+        elif label.startswith(RESHAPES) or tx_recut(tx, key, ent):
             changed.append(key[1])
     if not fresh and not changed:
         return

@@ -1,3 +1,4 @@
+import copy
 import math
 import random
 
@@ -377,3 +378,62 @@ def test_undo_takes_back_the_object_with_its_relations(doc):
     doc.type("RECTANG", "10,20", "60,50")
     doc.undo()
     assert doc.handles() == [] and relations(doc) == []
+
+
+def test_a_slot_and_a_rectangle_by_three_points_can_be_drawn_and_sized(doc):
+    start(doc)
+    doc.type("SLOT", "10,10", "50,40", "6")
+    h = doc.handles()[-1]
+    assert smooth(ent(doc, h)) and kinds(doc) == {"tangent": 4, "equal": 1}
+    apart = size(doc, (h, "c1"), (h, "c3"))
+    size(doc, (h, "s1"), kind="radius", value=5)
+    put(doc, apart, 80)
+    e = ent(doc, h)
+    arcs = [round_side(*s) for s in segments(e) if s[2]]
+    assert smooth(e) and math.dist(arcs[0][0], arcs[1][0]) == pytest.approx(80, abs=1e-8) and arcs[0][1] == pytest.approx(5, abs=1e-8)
+    drag(doc, h, "v0", [-20, 30])
+    e = ent(doc, h)
+    assert smooth(e) and math.dist(*(round_side(*s)[0] for s in segments(e) if s[2])) == pytest.approx(80, abs=1e-7)
+    doc.type("RECTANG.3P", "100,0", "130,40", "90,60")
+    h = doc.handles()[-1]
+    assert square(corners(doc, h)) and kinds(doc)["perpendicular"] == 3
+    drag(doc, h, "v3", [60, 45])
+    assert square(corners(doc, h))
+
+
+def test_copies_offsets_and_patterns_in_a_sketch_hold_their_own_shape(doc):
+    start(doc)
+    doc.type("RECTANG", "10,20", "60,50")
+    h = doc.handles()[0]
+    doc.command("offset", distance=5, handle=h, side=[0, 0])
+    doc.command("mirror", handles=[h], p1=[0, 0], p2=[0, 10])
+    doc.command("copy", handles=[h], delta=[200, 0])
+    made = [e for e in doc.entities("lwpolyline")]
+    assert len(made) == 4, doc.last["error"]
+    for e in made:
+        before = {k["handle"]: corners(doc, k["handle"]) for k in made}
+        c = corners(doc, e["handle"])
+        drag(doc, e["handle"], "v2", [c[2][0] + 7, c[2][1] + 9])
+        assert square(corners(doc, e["handle"])) and corners(doc, e["handle"])[2] == pytest.approx([c[2][0] + 7, c[2][1] + 9], abs=1e-7)
+        assert all(corners(doc, k) == v for k, v in before.items() if k != e["handle"])
+
+
+def test_the_shape_shown_while_dragging_is_the_one_the_drag_ends_with(doc):
+    from app.doc.service import service
+    from app.param import live
+
+    start(doc)
+    doc.type("RECTANG", "10,20", "60,50")
+    doc.type("LINE", "60,50", "90,50", "")
+    h, tail = doc.handles()
+    d = service.get(doc.id).drawing
+    moved = copy.deepcopy(d.get(h))
+    moved.handle = 0
+    moved.vertices[2]["p"] = [80.0, 75.0]
+    seen = {e.handle: e for e in live.followed(d, {h: moved})}
+    assert corners(doc, h)[2] == [60, 50]
+    drag(doc, h, "v2", [80, 75])
+    assert [v["p"][:2] for v in seen[h].vertices] == [pytest.approx(p, abs=1e-8) for p in corners(doc, h)]
+    assert seen[tail].start[:2] == pytest.approx(ent(doc, tail)["start"][:2], abs=1e-8)
+    glyphs = [g for rows in doc.get("/constraintbar")["glyphs"].values() for g in rows if g["k"] in ("horizontal", "vertical")]
+    assert all(g["slot"] == 0 for g in glyphs)

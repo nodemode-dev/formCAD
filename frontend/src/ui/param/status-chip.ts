@@ -33,11 +33,16 @@ export class ConstraintChip {
 
   private async pull(): Promise<void> {
     const id = docStore.activeId;
-    if (!id || this.canvas.marked() === 0) { this.paint(null); return; }
+    const space = docStore.current()?.space ?? docStore.current()?.tab ?? '';
+    const sketch = space.startsWith('sketch:') ? space.slice(7) : '';
+    const tell = (s: ConstraintStatus | null): void => { document.dispatchEvent(new CustomEvent('formcad:sketch-state', { detail: s })); };
+    if (!id || this.canvas.marked() === 0) { this.seq++; this.paint(null); if (sketch) tell(null); return; }
     const mine = ++this.seq;
     try {
-      const s = await param.status(id);
-      if (mine === this.seq) this.paint(s);
+      const s = await param.status(id, sketch);
+      if (mine !== this.seq) return;
+      this.paint(s);
+      if (sketch) tell(s);
     } catch {
       if (mine === this.seq) this.paint(null);
     }

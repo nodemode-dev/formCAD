@@ -5,7 +5,10 @@ import { icon } from '../ui/icons';
 import { layoutState } from '../ui/layout-state';
 import { toast } from '../ui/toast';
 import { view3d } from '../view3d/mount';
+import type { ConstraintStatus } from '../io/api-param';
+import '../styles/sketch-bar.css';
 import { part, type RefGeoItem } from './api';
+import { sketchRelations } from './relations-api';
 import { messageOf, partStore } from './store';
 
 const WORLD: Array<[string, string]> = [['XZ', 'Front plane'], ['XY', 'Top plane'], ['YZ', 'Right plane']];
@@ -14,14 +17,20 @@ export class SketchEntry {
   private readonly bar: HTMLElement;
   private readonly menu: HTMLElement;
   private busy = false;
+  private opened = '';
 
   constructor(stage: HTMLElement) {
     this.bar = el<HTMLElement>(
-      `<div class="pt-sketchbar" aria-hidden="true"><span class="pt-sk-ico">${icon('sketch', 16)}</span><span class="pt-sk-name"></span><span class="pt-sk-plane"></span>` +
-      '<button class="cv-btn cv-btn-primary pt-sk-done" type="button"></button></div>');
+      `<div class="pt-sketchbar" aria-hidden="true"><span class="pt-sk-ico">${icon('sketch', 16)}</span><span class="pt-sk-name"></span><span class="pt-sk-plane"></span><span class="pt-sk-state" aria-live="polite"></span>` +
+      '<button class="cv-btn pt-sk-rel" type="button"></button><button class="cv-btn cv-btn-primary pt-sk-done" type="button"></button></div>');
     stage.appendChild(this.bar);
     setText(q(this.bar, '.pt-sk-done'), t('Finish Sketch'));
     q(this.bar, '.pt-sk-done').addEventListener('click', () => { void this.finish(); });
+    const rel = q(this.bar, '.pt-sk-rel');
+    setText(rel, t('Relations'));
+    rel.title = t('New sketch geometry keeps what it is drawn with: level, upright, joined, tangent. Click to turn this on or off.');
+    rel.addEventListener('click', () => { void this.toggleRelations(); });
+    document.addEventListener('formcad:sketch-state', (e) => this.showState((e as CustomEvent<ConstraintStatus | null>).detail));
     this.menu = el<HTMLElement>('<div class="pt-menu pt-planes" role="menu" hidden></div>');
     (document.getElementById('overlay-root') ?? document.body).appendChild(this.menu);
     document.addEventListener('pointerdown', (e) => { if (!this.menu.hidden && !this.menu.contains(e.target as Node)) this.menu.hidden = true; }, true);
@@ -46,6 +55,32 @@ export class SketchEntry {
     const f = partStore.features.find((x) => x.type === 'sketch' && x.params.sketch === name);
     const plane = f ? (f.params.plane === 'face' ? t('on a face') : f.params.plane === 'source' ? t('on a reference plane') : `${t('on plane')} ${String(f.params.plane)}`) : '';
     setText(q(this.bar, '.pt-sk-plane'), plane);
+    const key = `${docStore.activeId}:${name}`;
+    if (key !== this.opened) { this.opened = key; this.showState(null); void this.relations(); }
+  }
+
+  private showState(s: ConstraintStatus | null): void {
+    const box = q(this.bar, '.pt-sk-state');
+    const mine = s && s.sketch === this.name ? s : null;
+    for (const k of ['fully', 'over']) setClass(box, `is-${k}`, mine?.status === k);
+    setText(box, !mine ? '' : mine.status === 'fully' ? t('Fully constrained') : mine.status === 'over' ? t('Over-constrained') : `${t('Degrees of freedom')}: ${mine.dof}`);
+  }
+
+  private async relations(want?: boolean): Promise<void> {
+    const id = docStore.activeId;
+    if (!id) return;
+    try {
+      const on = await sketchRelations(id, want);
+      const rel = q(this.bar, '.pt-sk-rel');
+      setClass(rel, 'is-on', on);
+      rel.setAttribute('aria-pressed', String(on));
+    } catch (e) {
+      toast(messageOf(e), 'error');
+    }
+  }
+
+  private toggleRelations(): Promise<void> {
+    return this.relations(!q(this.bar, '.pt-sk-rel').classList.contains('is-on'));
   }
 
   async start(anchor?: HTMLElement): Promise<void> {

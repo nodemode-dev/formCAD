@@ -19,6 +19,7 @@ KIND_NAMES = {"line": "line", "point": "point", "circle": "circle", "arc": "arc"
 SEG_RE = re.compile(r"^([vsc])(\d+)$")
 MOVE_TOL = 1e-12
 FIRM = 1e3
+STIFF = 1e7
 
 
 def _spot(ent, name):
@@ -133,6 +134,9 @@ class Network:
                 self.implicit(self.seg_end(b, i, 1), self.seg_end(b, i + 1, 0))
             if closed:
                 self.implicit(self.seg_end(b, count - 1, 1), self.seg_end(b, 0, 0))
+        for eid in b.ids:
+            if sk.ents[eid].kind in ("arc", "circle"):
+                sk.set_param_weight(eid, 2, STIFF)
         self.bind[handle] = b
         return b
 

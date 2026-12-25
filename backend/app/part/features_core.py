@@ -63,6 +63,10 @@ def sketch_plan(step):
     if not name:
         raise PartError("The sketch feature has no sketch.")
     frame = sketch_frame(step)
+    if step.refs("links"):
+        from app.part import edgelink
+
+        edgelink.follow(step, frame)
     segs = {}
     prof = profile.build(step.d, name, frame, known=step.feat.get("segs") or {}, out=segs)
     return {"profile": prof, "segs": segs}
@@ -193,7 +197,7 @@ register(FeatureType("sketch", "Sketch", group="sketch", needs_body=False, sketc
     Param("origin", "vector", None, label="Origin on face"),
     Param("xdir", "vector", None, label="X direction on face"),
     Param("normal", "vector", None, label="Direction of a free plane"),
-], refs=[RefSlot("face", "face", required=False, label="Face"), RefSlot("plane", "plane", required=False, label="Plane")]))
+], refs=[RefSlot("face", "face", required=False, label="Face"), RefSlot("plane", "plane", required=False, label="Plane"), RefSlot("links", "edge", multi=True, required=False, label="Linked edges")]))
 
 EXTRUDE_PARAMS = [
     Param("end1", "enum", "blind", choices=["blind", "through", "face", "next", "mid"], label="End condition"),

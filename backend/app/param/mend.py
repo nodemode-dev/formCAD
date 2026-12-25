@@ -10,6 +10,7 @@ from app.param import store as S
 from app.param import units as U
 
 RESHAPES = ("TRIM", "EXTEND", "BREAK", "BREAKATPOINT", "FILLET", "CHAMFER", "BLEND", "LENGTHEN", "EXPLODE", "JOIN", "PEDIT", "ROTATE", "SCALE", "MIRROR", "ALIGN", "REVERSE", "OVERKILL", "GRIP ROTATE", "GRIP SCALE", "GRIP MIRROR")
+REORDERS = ("REVERSE", "PEDIT", "JOIN", "OVERKILL")
 HOLDS = 1e-7
 
 
@@ -38,7 +39,9 @@ class Change:
                 self.gone.add(h)
             elif now.kind != ent.kind or adapt.params_of(now) != adapt.params_of(ent) or bends(now) != bends(ent):
                 self.changed.add(h)
-        self.recut = {h for h in self.changed if d.get(h).kind == "lwpolyline" and (len(d.get(h).vertices), bool(d.get(h).closed)) != (len(self.old[h].vertices), bool(self.old[h].closed))}
+        self.recut = {h for h in self.changed if layout(d.get(h)) != layout(self.old[h])}
+        if self.label.startswith(REORDERS):
+            self.recut |= self.changed
         self.reshaped = self.label.startswith(RESHAPES) or bool(self.recut)
         self.new_pieces = None
 
@@ -46,11 +49,15 @@ class Change:
         return self.old.get(h) or self.d.get(h)
 
     def successors(self, h) -> list:
-        if h not in self.gone:
-            return [self.d.get(h)]
+        mine = [] if h in self.gone else [self.d.get(h)]
         if self.new_pieces is None:
             self.new_pieces = [e for e in (self.d.get(k) for k in list(self.made) + sorted(self.changed)) if e is not None and adapt.constrainable(e)]
-        return [e for e in self.new_pieces if e.owner == self.old[h].owner]
+        return mine + [e for e in self.new_pieces if e.handle != h and e.owner == self.old[h].owner and (not mine or e.handle in self.made)]
+
+    def stretches(self, h, part) -> list:
+        """Every piece that a side or an arc of the old object became."""
+        src = next((p for p in intent.pieces(self.old[h]) if p.part in (part, "s" + part[1:])), None)
+        return [] if src is None else [q for e in self.successors(h) for q in intent.pieces(e) if same_curve(src, q)]
 
     def renamed(self, h, part):
         """What a reference is called now: the same stretch of the same line, or the same corner. None when it is gone."""
@@ -59,8 +66,7 @@ class Change:
         was = self.old[h]
         part = adapt.sanitize_part(part)
         if part[:1] in ("s", "c") and part[1:].isdigit() or part == "whole" and was.kind in ("line", "arc", "circle"):
-            src = next((p for p in intent.pieces(was) if p.part in (part, "s" + part[1:])), None)
-            hits = [] if src is None else [q for e in self.successors(h) for q in intent.pieces(e) if same_curve(src, q)]
+            hits = self.stretches(h, part)
             if not hits:
                 return None
             q = max(hits, key=lambda k: k.r * ((k.a1 - k.a0) % math.tau) if k.kind == "arc" else math.dist(k.a, k.b) if k.kind == "line" else 0.0)
@@ -74,6 +80,10 @@ class Change:
                 if intent.close(p, at, tol):
                     return [e.handle, name]
         return None
+
+
+def layout(ent):
+    return (ent.kind, len(ent.vertices), bool(ent.closed)) if ent.kind == "lwpolyline" else (ent.kind,)
 
 
 def bends(ent):
@@ -234,6 +244,31 @@ def cornerlike(part) -> bool:
     return part in ("start", "end") or part[:1] == "v" and part[1:].isdigit()
 
 
+def by_ends(ch, rec):
+    """A level or a size of a side that is no longer straight, held between its two corners instead; None when a corner is gone too."""
+    refs = [[int(h), adapt.sanitize_part(p)] for h, p in rec["refs"]]
+    if len(refs) != 1 or rec["kind"] not in ("distance", "hdistance", "vdistance", "horizontal", "vertical"):
+        return None
+    src = next((p for p in intent.pieces(ch.was(refs[0][0])) if p.part == refs[0][1] and p.kind == "line"), None)
+    if src is None:
+        return None
+    got = [ch.renamed(src.h, e) for e in src.ends]
+    return got if None not in got and got[0] != got[1] else None
+
+
+def split_sides(ch, rec) -> None:
+    """A level side that was cut in two stays level in both parts."""
+    if rec["kind"] not in ("horizontal", "vertical") or len(rec["refs"]) != 1:
+        return
+    h, part = int(rec["refs"][0][0]), adapt.sanitize_part(rec["refs"][0][1])
+    if h not in ch.recut | ch.gone or not (part == "whole" or part[:1] == "s"):
+        return
+    d = ch.d
+    for q in ch.stretches(h, part):
+        if not any(r["kind"] == rec["kind"] and [[int(a), b] for a, b in r["refs"]] == [q.ref()] for r in S.constraints(d)):
+            S.put_con(d, {**rec, "id": S.next_id(d), "refs": [q.ref()], "ctx": {}, "auto": True})
+
+
 def stretched(ch, rec):
     """The references of a relation, with the length of one side written as the distance between its two ends."""
     refs = [[int(h), adapt.sanitize_part(p)] for h, p in rec["refs"]]
@@ -277,6 +312,9 @@ def mend(doc, tx) -> list:
         else:
             refs = [ch.renamed(int(h), p) for h, p in r["refs"]]
         whole = None not in refs
+        if whole and r["kind"] == "coincident" and refs[0] == refs[1]:
+            S.drop_con(d, r["id"])
+            continue
         if whole:
             q["refs"] = refs
             if refs != [[int(h), adapt.sanitize_part(p)] for h, p in r["refs"]] and r["kind"] != "fix":
@@ -285,6 +323,13 @@ def mend(doc, tx) -> list:
             if q != r:
                 q["ctx"] = fresh_ctx(d, q)
                 S.put_con(d, q)
+            split_sides(ch, r)
+            continue
+        ends = by_ends(ch, r) if not whole else None
+        if ends is not None and holds(d, {**q, "refs": ends, "ctx": {}}):
+            q.update(refs=ends, ctx={})
+            q["ctx"] = fresh_ctx(d, q)
+            S.put_con(d, q)
             continue
         if not r.get("label"):
             if r.get("auto") or not mine & ch.gone:
@@ -381,3 +426,31 @@ def give_sizes(doc, tx) -> list:
                     end = side.ends[0] if math.dist(side.a, pt.position[:2]) < math.dist(side.b, pt.position[:2]) else side.ends[1]
                     add("distance", [[h, "whole"], [side.h, end]])
     return out
+
+
+def joins(doc, tx) -> int:
+    """Outside a sketch only what the edit itself made is tied: a new arc to the two sides it rounds, when those had relations."""
+    d = doc.drawing
+    ch = Change(d, tx)
+    tied = {h for r in S.constraints(d) if not r.get("dangling") for h in adapt.handles_of(r)}
+    if not ch.reshaped or not tied & (ch.changed | ch.gone | {h for h in ch.made}):
+        return 0
+    mine = [h for h in list(ch.made) + sorted(ch.changed) if d.get(h) is not None and not str(d.get(h).owner).startswith("sketch:")]
+    old = [p for h in ch.old for p in intent.pieces(ch.old[h]) if p.kind == "arc"]
+    arcs = {(p.h, p.part) for h in mine if adapt.constrainable(d.get(h)) for p in intent.pieces(d.get(h)) if p.kind == "arc" and not any(same_curve(p, q) for q in old)}
+    if not arcs:
+        return 0
+    rows = []
+    for kind, refs in intent.found(d, mine, ch.label, origin=False):
+        near = {(int(h), p) for h, p in refs}
+        if kind == "tangent" and near & arcs or kind == "coincident" and {h for h, _p in near} & {h for h, _p in arcs if d.get(h).kind == "arc"}:
+            if tied & {h for h, _p in near}:
+                rows.append((kind, refs))
+    made = ops_add(d, rows) if rows else None
+    return len(made or ())
+
+
+def ops_add(d, rows):
+    from app.param import ops
+
+    return ops.add_relations(d, rows, auto=True)

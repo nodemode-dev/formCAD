@@ -1,0 +1,5 @@
+.pt-sketchbar .pt-sk-state { min-width: 132px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pt-sketchbar .pt-sk-state.is-fully { color: var(--ok); }
+.pt-sketchbar .pt-sk-state.is-over { color: var(--danger); }
+.pt-sketchbar .cv-btn.pt-sk-rel { border-color: var(--line-3); background: transparent; color: var(--text-secondary); }
+.pt-sketchbar .cv-btn.pt-sk-rel.is-on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
