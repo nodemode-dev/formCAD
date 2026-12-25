@@ -3,11 +3,13 @@ import json
 import math
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from app.building import model as M
+from app.building import steelsections
 
 DENSITY = 7850.0
 STOCK = 12000.0
@@ -39,7 +41,8 @@ def _user_path() -> str:
     return os.path.join(str(config.data_dir()), "profiles.json")
 
 
-def catalogue() -> dict:
+@lru_cache(maxsize=1)
+def _builtin() -> dict:
     out = {}
     for fam, rows in _I.items():
         for r in rows:
@@ -57,6 +60,20 @@ def catalogue() -> dict:
         out["UPN%d" % size] = {"kind": "channel", "d": float(size), "w": float(b), "tw": tw, "tf": tf, "r": tf, "r2": tf / 2.0, "slope": 0.08, "code": "U"}
     for a, t, rr in _ANGLES:
         out["L%dX%d" % (a, t)] = {"kind": "angle", "d": float(a), "w": float(a), "t": float(t), "r": float(rr), "r2": rr / 2.0, "code": "L"}
+    old = set(out)
+    for k, v in steelsections.sections().items():
+        if k not in out:
+            out[k] = v
+    for k, v in out.items():
+        v["area"] = area(v)
+        v["mass"] = v.pop("listed", None) or round(v["area"] * 1e-6 * DENSITY, 2)
+        v["late"] = k not in old
+    return out
+
+
+def catalogue() -> dict:
+    out = {k: dict(v) for k, v in _builtin().items()}
+    built = set(out)
     try:
         with open(_user_path(), encoding="utf-8") as fh:
             extra = json.load(fh)
@@ -68,16 +85,40 @@ def catalogue() -> dict:
     from app.sizes import store
 
     for k, v in store.steel_profiles().items():
-        out.setdefault(k, v)
-    for v in out.values():
-        v["area"] = area(v)
-        v["mass"] = round(v["area"] * 1e-6 * DENSITY, 2)
+        if k not in out or out[k].get("late"):
+            out[k] = v
+    for k, v in out.items():
+        v.pop("late", None)
+        if k not in built or "mass" not in v or v.get("own"):
+            v["area"] = area(v)
+            v["mass"] = round(v["area"] * 1e-6 * DENSITY, 2)
     return out
 
 
+def record(name) -> dict:
+    """What the catalogue holds of one profile; the user's own sizes are read only for a name that is not built in."""
+    k = str(name or "").upper()
+    hit = _builtin().get(k)
+    return hit if hit is not None and not hit["late"] else catalogue().get(k) or {}
+
+
 def full(p: dict) -> dict:
-    rec = catalogue().get(str(p.get("name") or "").upper()) or {}
+    rec = record(p.get("name"))
     return {**{k: rec[k] for k in ROUNDS if k in rec}, **p}
+
+
+def girth(p: dict) -> float:
+    """The outline of the section that is painted, in mm; the inside of a hollow section is not."""
+    r, curve = p.get("r", 0.0), 8.0 - 2.0 * math.pi
+    if p["kind"] == "i":
+        return 4.0 * p["w"] + 2.0 * p["d"] - 2.0 * p["tw"] - curve * r
+    if p["kind"] == "channel":
+        return 4.0 * p["w"] + 2.0 * p["d"] - 2.0 * p["tw"] - curve / 2.0 * (r + p.get("r2", 0.0))
+    if p["kind"] == "circle":
+        return math.pi * p["w"]
+    if p["kind"] == "angle":
+        return 2.0 * (p["w"] + p["d"]) - curve / 4.0 * (r + 2.0 * p.get("r2", 0.0))
+    return 2.0 * (p["w"] + p["d"]) - curve * p.get("ro", 0.0)
 
 
 def area(p: dict) -> float:
@@ -234,7 +275,9 @@ def local_hole(h: dict, e: dict, hole: dict) -> tuple:
 
 
 def norm_rebar(h: dict, raw: dict, e: dict) -> dict:
-    bars = raw.get("bars") or []
+    from app.building import rebarfollow
+
+    bars = rebarfollow.refresh(h, raw).get("bars") or []
     if not isinstance(bars, list) or not bars or len(bars) > 5000:
         raise M.BuildingError("A rebar set holds 1 to 5000 bars, each a list of points [x, y, z].")
     clean = []
@@ -304,10 +347,12 @@ def shape_class(bar: list) -> str:
         return "one_right_angle"
     if right and len(turns) == 2:
         return "two_right_angles"
+    if len(turns) == 1 and 5.0 < turns[0] < 87.0:
+        return "one_open_angle"
     return "other"
 
 
-SHAPE_CLASSES = ("straight", "one_right_angle", "two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "link_right_angles", "hooked_one_end",
+SHAPE_CLASSES = ("straight", "one_right_angle", "one_open_angle","two_right_angles_same_side", "two_right_angles_opposite", "two_right_angles", "closed_rectangle", "link_hooked", "link_right_angles", "hooked_one_end",
                  "hooked_both_ends", "crank", "spiral", "other")
 DEFAULT_TABLE = "formcad"
 
@@ -428,7 +473,7 @@ def _by_size(rows: list) -> list:
 
 def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
     from app.building import rebar as RB
-    from app.building import shapecodes
+    from app.building import rebarfollow, shapecodes
 
     t = table_for(h, table)
     by_rule = shapecodes.RULES.get(str(t.get("rule") or ""))
@@ -455,14 +500,14 @@ def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
         for (mark, code, L, _dims), g in sorted(groups.items()):
             each = L / 1000.0
             kg_m = e["diameter"] ** 2 / 162.0
-            rows.append({"member": e["host"] or e["id"], "mark": mark, "type": "H", "size": e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
+            rows.append({"member": e["host"] or e["id"], "mark": mark, "type": "H", "size": e["diameter"], "size_name": (shapecodes.us_size(e["diameter"]) if t.get("rule") == "aci318" else "") or "H%g" % e["diameter"], "number": g["n"], "length_m": round(each, 3), "shape": code,
                          "total_m": round(each * g["n"], 3), "mass_kg": round(each * g["n"] * kg_m, 2), "long": g["long"], "element": e["id"], "dims": g["dims"]})
             total += rows[-1]["total_m"]
             mass += rows[-1]["mass_kg"]
     sleeves: dict = {}
     for c in RB.couplers(shown):
         sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
-    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long,
+    return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long, "stale": [e["id"] for e in shown if rebarfollow.stale(h, e)],
             "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"],
             "shape_note": t.get("note") or "", "letters": list(shapecodes.LETTERS) if by_rule else []}
 
@@ -477,7 +522,7 @@ def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12
         raise M.BuildingError("A mesh goes in a slab; give its id.")
     if not 50.0 <= spacing <= 1000.0:
         raise M.BuildingError("Bar spacing is 50 to 1000 mm.")
-    from app.building import rebar, rebarvoids
+    from app.building import rebar, rebarfollow, rebarvoids
 
     top = M.base_z(h, s)
     sg = 1.0 if layer == "bottom" else -1.0
@@ -506,7 +551,7 @@ def mesh_for(h: dict, slab_id: str, spacing: float = 200.0, diameter: float = 12
             made.append(rebar.keep(h, {"kind": "rebar", "storey": s["storey"], "bars": bars, "diameter": diameter, "host": slab_id, "cover": cover, "mark": "%s-%s%s" % (slab_id, layer[0].upper(), direction.upper())}))
     if trim:
         made += rebarvoids.trim_slab(h, s, {"cover": cover, "bar_d": diameter, "spacing": spacing, "layers": (layer,), "trim_bars": trim_bars})
-    return made
+    return rebarfollow.noted(h, slab_id, "mesh", {"spacing": spacing, "diameter": diameter, "cover": cover, "layer": layer, "trim": trim, "trim_bars": trim_bars}, made)
 
 
 def _chords(poly: list, c: float, direction: str) -> list:

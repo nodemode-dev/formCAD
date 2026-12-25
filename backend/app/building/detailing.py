@@ -149,9 +149,11 @@ def _shared_end(h: dict, b0: dict, b1: dict) -> str:
 
 def _i(p: dict) -> dict:
     if p["kind"] == "i":
-        return {"d": p["d"], "w": p["w"], "tw": p["tw"], "tf": p["tf"], "r": S.catalogue().get(p.get("name", ""), {}).get("r", 0.0)}
+        return {"d": p["d"], "w": p["w"], "tw": p["tw"], "tf": p["tf"], "r": S.record(p.get("name")).get("r", 0.0), "off": 0.0}
+    if p["kind"] == "channel":
+        return {"d": p["d"], "w": p["w"], "tw": p["tw"], "tf": p["tf"], "r": S.record(p.get("name")).get("r", p["tf"]), "off": (p["tw"] - p["w"]) / 2.0}
     t = min(p["w"], p["d"]) / 10.0
-    return {"d": p["d"], "w": p["w"], "tw": p["w"] if p["kind"] == "rect" else t, "tf": t, "r": 0.0}
+    return {"d": p["d"], "w": p["w"], "tw": p["w"] if p["kind"] == "rect" else t, "tf": t, "r": 0.0, "off": 0.0}
 
 
 def _seat(h: dict, cn: dict) -> dict:
@@ -177,7 +179,7 @@ def _seat(h: dict, cn: dict) -> dict:
     else:
         a2, t2, side2, up2 = S.frame(h, sup)
         n = side2 if float(np.dot(side2, toward)) >= 0 else -side2
-        half, drill, face = sp["tw"] / 2.0, sp["tw"], "web"
+        half, drill, face = sp["tw"] / 2.0 + sp["off"] * float(np.dot(side2, n)), sp["tw"], "web"
         s = float(np.dot(p - a2, t2))
         base = a2 + t2 * s
         base[2] = p[2]
@@ -185,8 +187,9 @@ def _seat(h: dict, cn: dict) -> dict:
     face_pt = base + n * half
     u = _unit(np.cross(Z, n))
     _, bt, bside, bup = S.frame(h, bm)
+    bp = _i(bm["profile"])
     return {"support": sup, "beam": bm, "p": p, "along": along, "toward": toward, "n": n, "face": face_pt, "drill": drill, "face_kind": face, "u": u, "v": Z.copy(),
-            "clear": clear, "bp": _i(bm["profile"]), "bside": bside, "bup": bup, "kind": sup["kind"]}
+            "clear": clear, "bp": bp, "web": bside * bp["off"], "bside": bside, "bup": bup, "kind": sup["kind"]}
 
 
 def _trim(p: np.ndarray, along: np.ndarray, plane_pt: np.ndarray, n: np.ndarray) -> float:
@@ -302,9 +305,9 @@ def _fin(h: dict, cn: dict, P: dict) -> None:
     t, e, gap = pl["t"], cn["edge"], cn["gap"]
     W = pl["w"] or gap + 2.0 * e + (bo["cols"] - 1) * bo["gauge"] + cn["slot"]
     H = pl["h"] or (bo["rows"] - 1) * bo["pitch"] + 2.0 * e
-    side = s["bside"] if float(np.dot(s["bside"], s["u"])) >= 0 else -s["bside"]
+    side = -s["bside"] if bp["off"] else s["bside"] if float(np.dot(s["bside"], s["u"])) >= 0 else -s["bside"]
     off = bp["tw"] / 2.0 + t / 2.0
-    c = s["face"] + s["toward"] * (W / 2.0) + side * off
+    c = s["face"] + s["web"] + s["toward"] * (W / 2.0) + side * off
     xs = [gap + e + cn["slot"] / 2.0 + i * bo["gauge"] - W / 2.0 for i in range(bo["cols"])]
     ys = [(j - (bo["rows"] - 1) / 2.0) * bo["pitch"] for j in range(bo["rows"])]
     plate = _plate(P, cn, c, s["toward"], Z, side, W, H, t, [{"x": x, "y": y, "d": d0(bo["d"]), "slot": cn["slot"], "dir": "u"} for x in xs for y in ys], on=s["support"]["id"])
@@ -331,7 +334,7 @@ def _clip(h: dict, cn: dict, P: dict) -> None:
     for k, sg in enumerate((1.0, -1.0)):
         sd = side * sg
         name = "%s-A%d" % (cn["id"], k + 1)
-        heel = s["face"] + sd * (bp["tw"] / 2.0)
+        heel = s["face"] + s["web"] + sd * (bp["tw"] / 2.0)
         P["angles"].append({"name": name, "heel": heel, "a": s["n"], "b": sd, "up": Z.copy(), "la": la, "lb": lb, "t": t, "L": H, "grade": cn["plate"]["grade"],
                             "holes_a": [(y + H / 2.0, ya) for y in ys], "holes_b": [(y + H / 2.0, yb) for y in ys], "d": d0(bo["d"])})
         pb = [heel + sd * yb + Z * y + s["n"] * t for y in ys]
@@ -943,6 +946,12 @@ def cutters(h: dict, e: dict):
             z0 = p["d"] / 2.0 - c["depth"] if c["flange"] == "top" else -p["d"] / 2.0 - 10.0
             box = mf.Manifold.cube([c["length"] + 10.0, p["w"] + 20.0, c["depth"] + 10.0], False).translate([-10.0 if sg > 0 else -c["length"], -p["w"] / 2.0 - 10.0, z0])
             m = box.translate([x0, 0.0, 0.0])
+            r = min(c.get("radius", 0.0), c["length"] - 0.5, c["depth"] - 0.5)
+            if r > 0.0:
+                zs = 1.0 if c["flange"] == "top" else -1.0
+                zc = zs * (p["d"] / 2.0 - c["depth"])
+                fill = mf.Manifold.cube([2.0 * r, p["w"] + 30.0, 2.0 * r], True).translate([x0 + sg * c["length"], 0.0, zc])
+                m = m - (fill - mf.Manifold.cylinder(p["w"] + 40.0, r, r, 32, True).rotate([90.0, 0.0, 0.0]).translate([x0 + sg * (c["length"] - r), 0.0, zc + zs * r]))
         elif c["type"] == "notch":
             z0 = p["d"] / 2.0 - p["tf"] if c["flange"] == "top" else -p["d"] / 2.0 - 10.0
             ow = (p["w"] - p["tw"]) / 2.0 + 10.0
@@ -950,8 +959,12 @@ def cutters(h: dict, e: dict):
                 box = mf.Manifold.cube([c["length"] + 10.0, ow, p["tf"] + 10.0], False).translate([x0 + (-10.0 if sg > 0 else -c["length"]), ys, z0])
                 m = box if m is None else m + box
         elif c["type"] == "angle":
-            half = mf.Manifold.cube([big, big, big], True).translate([-big / 2.0 * sg, 0.0, 0.0])
-            m = half.rotate([0.0, -c["web"] * sg, c["flange_angle"] * sg]).translate([x0, 0.0, 0.0])
+            ku, ks = math.tan(math.radians(c["web"])), math.tan(math.radians(c["flange_angle"]))
+            n = _unit([sg, ks, ku])
+            v = _unit(np.cross(n, [0.0, 1.0, 0.0]) if abs(n[1]) < 0.9 else np.cross(n, [0.0, 0.0, 1.0]))
+            H = np.column_stack([n, v, np.cross(n, v), [x0 + sg * (abs(ku) * p["d"] + abs(ks) * p["w"]) / 2.0, 0.0, 0.0]])
+            wide = big * (1.0 + abs(ku) + abs(ks))
+            m = mf.Manifold.cube([wide, 2.0 * wide, 2.0 * wide], True).translate([-wide / 2.0, 0.0, 0.0]).transform(H)
         elif c["type"] == "bevel":
             run = (p["tf"] - c["root"]) * math.tan(math.radians(c["angle"]))
             for fl in (("top", "bottom") if c["flange"] == "both" else (c["flange"],)):

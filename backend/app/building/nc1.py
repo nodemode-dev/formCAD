@@ -1,4 +1,5 @@
 import math
+import re
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -21,15 +22,17 @@ def _f(v: float) -> str:
     return "%.2f" % (0.0 if abs(v) < 0.005 else v)
 
 
-def _header(order: str, drawing: str, piece: str, grade: str, profile: str, code: str, L: float, hgt: float, wid: float, tf: float, tw: float, r: float, mass_m: float, cuts=(0.0, 0.0, 0.0, 0.0)) -> list:
-    return ["ST", "  %s" % order[:30], "  %s" % drawing[:30], "  1", "  %s" % piece[:30], "  %s" % (grade or "S355")[:20], "  1", "  %s" % profile[:30], "  %s" % code,
-            "  %s" % _f(L), "  %s" % _f(hgt), "  %s" % _f(wid), "  %s" % _f(tf), "  %s" % _f(tw), "  %s" % _f(r), "  %.3f" % mass_m, "  %.3f" % 0.0] + ["  %.3f" % c for c in cuts] + ["  -", "  -", "  -", "  -"]
+def _header(order: str, drawing: str, piece: str, grade: str, profile: str, code: str, L: float, hgt: float, wid: float, tf: float, tw: float, r: float, mass_m: float, cuts=(0.0, 0.0, 0.0, 0.0), count: int = 1, paint: float = 0.0) -> list:
+    return ["ST", "  %s" % order[:30], "  %s" % drawing[:30], "  1", "  %s" % piece[:30], "  %s" % (grade or "S355")[:20], "  %d" % count, "  %s" % profile[:30], "  %s" % code,
+            "  %s" % _f(L), "  %s" % _f(hgt), "  %s" % _f(wid), "  %s" % _f(tf), "  %s" % _f(tw), "  %s" % _f(r), "  %.3f" % mass_m, "  %.3f" % paint] + ["  %.3f" % (c + 0.0) for c in cuts] + ["  -", "  -", "  -", "  -"]
 
 
-def _hole_line(face: str, x: float, y: float, d: float, depth: float, slot: float = 0.0, angle: float = 0.0) -> str:
+def _hole_line(face: str, x: float, y: float, d: float, slot: float = 0.0, angle: float = 0.0) -> str:
+    """A hole through the whole thickness has depth 0; a slot is given by the centre of its first round end, the way to the second one and its angle."""
     if slot > 0:
-        return "  %s %10.2fs %9.2f %9.2f %9.2fl %9.2f %9.2f %9.2f" % (face, x, y, d, 0.0, slot, 0.0, angle)
-    return "  %s %10.2fs %9.2f %9.2f %9.2f" % (face, x, y, d, depth)
+        a = math.radians(angle)
+        return "  %s %10.2fs %9.2f %9.2f %9.2fl %9.2f %9.2f %9.2f" % (face, x - slot / 2.0 * math.cos(a), y - slot / 2.0 * math.sin(a), d, 0.0, slot, 0.0, angle)
+    return "  %s %10.2fs %9.2f %9.2f %9.2f" % (face, x, y, d, 0.0)
 
 
 def _contour(face: str, pts: list, bevels: dict | None = None) -> list:
@@ -108,29 +111,102 @@ def _sign(face: str, x: float, y: float, text: str) -> str:
     return "  %s %10.2fu %9.2f %8.2f %8.2fr %s" % (face, x, y, 0.0, 10.0, text[:40])
 
 
-def member_local(h: dict, e: dict, pt, trim0: float) -> tuple:
+AXES = {"channel": (0.0, -1.0, 1.0, 0.0), "angle": (1.0, 0.0, 0.0, 1.0), "tee": (-1.0, 0.0, 0.0, -1.0)}
+
+
+def axes(p: dict) -> tuple:
+    """The Y and Z axes of the standard's piece as (side, up) of the member, with the size along each. X, Y and Z are right-handed and the front looks along -Z."""
+    ys, yu, zs, zu = AXES.get(p["kind"], (0.0, 1.0, -1.0, 0.0))
+    return (ys, yu), (zs, zu), p["w"] if ys else p["d"], p["d"] if ys else p["w"]
+
+
+def member_local(h: dict, e: dict, pt, trim0: float, normal=None) -> tuple:
     a, t, side, up = S.frame(h, e)
-    p = DT._i(e["profile"])
+    p = e["profile"]
+    Y, Z, hy, hz = axes(p)
     rel = np.asarray(pt, float) - a
     x = float(np.dot(rel, t)) - trim0
-    cu, cs = float(np.dot(rel, up)), float(np.dot(rel, side))
-    if abs(cu) >= p["d"] / 2.0 - 1.0:
-        return x, cs + p["w"] / 2.0, "o" if cu > 0 else "u"
-    return x, cu + p["d"] / 2.0, "v" if cs > 0 else "h"
+    cs, cu = float(np.dot(rel, side)), float(np.dot(rel, up))
+    y, z = cs * Y[0] + cu * Y[1] + hy / 2.0, cs * Z[0] + cu * Z[1] + hz / 2.0
+    if normal is None:
+        flat = min(y, hy - y) > 1.0
+    else:
+        n = np.asarray(normal, float)
+        ns, nu = float(np.dot(n, side)), float(np.dot(n, up))
+        flat = abs(ns * Z[0] + nu * Z[1]) >= abs(ns * Y[0] + nu * Y[1])
+    if not flat:
+        return x, z, "o" if y > hy / 2.0 else "u"
+    return x, y, "h" if z < hz / 2.0 and (normal is None or p.get("t") and p["kind"] != "angle") else "v"
+
+
+def skew(p: dict, cuts: list) -> tuple:
+    """Where the angled start and end lie from the square ones: x = c + ky * Y + kz * Z in the axes of the piece."""
+    out = []
+    for end in ("start", "end"):
+        c = next((c for c in cuts if c["type"] == "angle" and c["end"] == end), None)
+        if c is None:
+            out.append((0.0, 0.0, 0.0))
+            continue
+        sg = 1.0 if end == "start" else -1.0
+        ku, ks = -sg * math.tan(math.radians(c["web"])), -sg * math.tan(math.radians(c["flange_angle"]))
+        Y, Z, hy, hz = axes(p)
+        ky, kz = ks * Y[0] + ku * Y[1], ks * Z[0] + ku * Z[1]
+        out.append((sg * (hy / 2.0 * abs(ky) + hz / 2.0 * abs(kz)) - ky * hy / 2.0 - kz * hz / 2.0, ky, kz))
+    return tuple(out)
+
+
+def _slanted(loop: list, L: float, ends: tuple, face_y: float | None = None, face_z: float = 0.0) -> list:
+    if not any(any(e) for e in ends):
+        return loop
+    out = [(*q[:2], q[2] if len(q) > 2 else 0.0) for q in loop[:-1]]
+    for (c, ky, kz), x0, sg in ((ends[0], 0.0, 1.0), (ends[1], L, -1.0)):
+        c, k = (c + kz * face_z, ky) if face_y is None else (c + ky * face_y, kz)
+        if not (c or k):
+            continue
+        off = [sg * (q[0] - x0 - c - k * q[1]) for q in out]
+        kept: list = []
+        for i, q in enumerate(out):
+            j = (i + 1) % len(out)
+            p, d0, d1 = out[j], off[i], off[j]
+            crosses = (d0 > 1e-7 and d1 < -1e-7) or (d0 < -1e-7 and d1 > 1e-7)
+            if d0 >= -1e-7:
+                kept.append((q[0], q[1], 0.0 if crosses else q[2]))
+            if crosses:
+                f = d0 / (d0 - d1)
+                kept.append((q[0] + (p[0] - q[0]) * f, q[1] + (p[1] - q[1]) * f, 0.0))
+        out = [q for i, q in enumerate(kept) if math.dist(q[:2], kept[i - 1][:2]) > 1e-6]
+    return out + [out[0]]
 
 
 def _web_loop(L: float, d: float, cuts: list) -> list:
+    """The web seen from the front, counter-clockwise; the radius of a cope stands at the point where its arc begins."""
     cope = {(c["end"], c["flange"]): c for c in cuts if c["type"] == "cope"}
-    pts = []
-    c = cope.get(("start", "bottom"))
-    pts += [(0.0, c["depth"]), (c["length"], c["depth"]), (c["length"], 0.0)] if c else [(0.0, 0.0)]
-    c = cope.get(("end", "bottom"))
-    pts += [(L - c["length"], 0.0), (L - c["length"], c["depth"]), (L, c["depth"])] if c else [(L, 0.0)]
-    c = cope.get(("end", "top"))
-    pts += [(L, d - c["depth"]), (L - c["length"], d - c["depth"]), (L - c["length"], d)] if c else [(L, d)]
-    c = cope.get(("start", "top"))
-    pts += [(c["length"], d), (c["length"], d - c["depth"]), (0.0, d - c["depth"])] if c else [(0.0, d)]
+
+    def corner(end: str, flange: str) -> list:
+        c = cope.get((end, flange))
+        xs = (lambda v: v) if end == "start" else (lambda v: L - v)
+        ys = (lambda v: v) if flange == "bottom" else (lambda v: d - v)
+        if not c:
+            return [(xs(0.0), ys(0.0))]
+        n, k = c["length"], c["depth"]
+        r = min(c.get("radius", 0.0), n - 0.5, k - 0.5)
+        edge = [(xs(0.0), ys(k))]
+        rest = [(xs(n - r), ys(k)), (xs(n), ys(k - r))] if r > 0.0 else [(xs(n), ys(k))]
+        pts = edge + rest + [(xs(n), ys(0.0))]
+        if (end == "start") != (flange == "bottom"):
+            pts = pts[::-1]
+        if r > 0.0:
+            pts[1] = (*pts[1], -r)
+        return pts
+    pts = corner("start", "bottom") + corner("end", "bottom") + corner("end", "top") + corner("start", "top")
     return pts + [pts[0]]
+
+
+def traced(loop: list) -> list:
+    out = [tuple(loop[0][:2])]
+    for a, b in zip(loop, loop[1:]):
+        out += _arc(a[:2], b[:2], a[2] if len(a) > 2 else 0.0)
+    return out
 
 
 def _flange_loop(L: float, w: float, tw: float, cuts: list, flange: str) -> tuple:
@@ -159,10 +235,11 @@ def _flange_loop(L: float, w: float, tw: float, cuts: list, flange: str) -> tupl
     return pts
 
 
-def member(h: dict, e: dict, order: str = "FormCAD") -> str:
+def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int = 1) -> str:
     if e["kind"] not in ("column", "beam"):
         raise Nc1Error("NC1 files are written for straight members.")
     p = e["profile"]
+    piece = piece or e["id"]
     a, b = S.axis(h, e)
     ca, cb = DT.cut_axis(h, e)
     trim0 = float(np.linalg.norm(ca - a))
@@ -170,25 +247,33 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
     code = {"i": "I", "circle": "RO", "channel": "U", "angle": "L", "tee": "T"}.get(p["kind"], "M")
     ip = DT._i(p)
     tw, tf = (ip["tw"], ip["tf"]) if p["kind"] == "i" else (p["tw"], p["tf"]) if p["kind"] in ("channel", "tee") else (p["t"], p["t"]) if p.get("t") else (0.0, 0.0)
-    hgt, wid = p["d"], p["w"]
+    Y, _Z, hgt, wid = axes(p)
+    r = S.record(p.get("name")).get("r", 0.0)
+    mass, paint = round(S.area(S.full(p)) * 1e-6 * S.DENSITY, 3), round(S.girth(S.full(p)) / 1000.0, 3)
+    flat = p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not e.get("cuts")
     if p["kind"] == "circle" and not p.get("t"):
         code = "RU"
-    elif p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not e.get("cuts"):
-        code, hgt, wid = "B", max(p["d"], p["w"]), min(p["d"], p["w"])
-        tw = tf = wid
-    r = S.catalogue().get(p.get("name", ""), {}).get("r", 0.0)
-    mass = round(S.area(S.full(p)) * 1e-6 * S.DENSITY, 3)
+    elif flat:
+        code, hgt, tw = "B", max(p["d"], p["w"]), min(p["d"], p["w"])
+        wid = tf = 0.0
+        mass, paint = round(tw * 1e-3 * S.DENSITY, 3), 2.0
     cuts = e.get("cuts") or []
-    ang = {c["end"]: c for c in cuts if c["type"] == "angle"}
-    angles = (ang["start"]["web"] if "start" in ang else 0.0, ang["end"]["web"] if "end" in ang else 0.0, ang["start"]["flange_angle"] if "start" in ang else 0.0, ang["end"]["flange_angle"] if "end" in ang else 0.0)
-    lines = _header(order, e["id"], e["id"], e.get("grade") or "S355", p.get("name") or code, code, L, hgt, wid, tf, tw, r, mass, angles)
+    ends = skew(p, cuts)
+    angles = tuple(round(-math.degrees(math.atan(ends[i][k])), 3) for k in (1, 2) for i in (0, 1))
+    lines = _header(order, piece, piece, e.get("grade") or "S355", p.get("name") or code, code, L, hgt, wid, tf, tw, r, mass, angles, count, paint)
     f = fab_of(h, e)
     lines += _extras(f, L)
     shaped = [c for c in cuts if c["type"] in ("cope", "notch", "bevel")]
+    if shaped and p["kind"] == "channel":
+        turned = [{**c, "flange": {"top": "bottom", "bottom": "top"}.get(c.get("flange"), c.get("flange"))} for c in cuts]
+        lines.append("AK")
+        for fl, face in (("top", "o"), ("bottom", "u")):
+            lines += _contour(face, _slanted(_channel_flange(L, p["w"], tw, turned, fl), L, ends, p["d"] if fl == "top" else 0.0))
+        lines += _contour("v", _slanted(_web_loop(L, p["d"], turned), L, ends, face_z=0.0))
     if shaped and p["kind"] == "i":
         lines.append("AK")
         for fl, face in (("top", "o"), ("bottom", "u")):
-            loop = _flange_loop(L, p["w"], tw, cuts, fl)
+            loop = _slanted(_flange_loop(L, p["w"], tw, cuts, fl), L, ends, p["d"] if fl == "top" else 0.0)
             bev = {}
             for c in cuts:
                 if c["type"] == "bevel" and c["flange"] in (fl, "both"):
@@ -198,13 +283,15 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
                         if abs(q[0] - xe) < 1e-6 and abs(q[1] - ye) < 1e-6:
                             bev[i] = (c["angle"], c["root"])
             lines += _contour(face, loop, bev)
-        lines += _contour("v", _web_loop(L, p["d"], cuts))
+        lines += _contour("v", _slanted(_web_loop(L, p["d"], cuts), L, ends, face_z=p["w"] / 2.0))
     hl = DT.holes(h).get(e["id"], [])
     if hl:
         lines.append("BO")
         for hole in hl:
-            x, y, face = S.local_hole(h, e, hole)
-            lines.append(_hole_line(face, x - trim0, y, hole["d"], hole["depth"], hole.get("slot", 0.0)))
+            x, y, face = member_local(h, e, hole["at"], trim0, hole["normal"])
+            if flat and Y[1] and p["w"] > p["d"]:
+                y = p["w"] / 2.0 + float(np.dot(np.asarray(hole["at"], float) - a, S.frame(h, e)[2]))
+            lines.append(_hole_line(face, x, y, hole["d"], hole.get("slot", 0.0)))
     marks = []
     for P in DT.all_parts(h).values():
         marks += P["marks"].get(e["id"], [])
@@ -213,54 +300,80 @@ def member(h: dict, e: dict, order: str = "FormCAD") -> str:
         loc = [member_local(h, e, q, trim0) for q in poly]
         loops.append((loc[0][2], [(x, y) for x, y, _ in loc]))
     lines += _marked(f, loops)
-    lines += ["SI", _sign("v", min(100.0, L / 4.0), p["d"] / 2.0, e.get("mark") or e["id"])]
+    lines += ["SI", _sign("v", min(100.0, L / 4.0), hgt / 2.0, piece)]
     lines.append("EN")
     return "\n".join(lines) + "\n"
 
 
-def plate(pl: dict, order: str = "FormCAD", fab: dict | None = None) -> str:
+def _channel_flange(L: float, w: float, tw: float, cuts: list, flange: str) -> list:
+    cope = {c["end"]: c["length"] for c in cuts if c["type"] == "cope" and c["flange"] == flange}
+    notch = {c["end"]: c["length"] for c in cuts if c["type"] == "notch" and c["flange"] == flange and c["end"] not in cope}
+    x0, x1 = cope.get("start", 0.0), L - cope.get("end", 0.0)
+    pts = [(x0, 0.0), (x1, 0.0)]
+    pts += [(x1, tw), (x1 - notch["end"], tw), (x1 - notch["end"], w)] if "end" in notch else [(x1, w)]
+    pts += [(x0 + notch["start"], w), (x0 + notch["start"], tw), (x0, tw)] if "start" in notch else [(x0, w)]
+    return pts + [pts[0]]
+
+
+def plate(pl: dict, order: str = "FormCAD", fab: dict | None = None, piece: str = "", count: int = 1) -> str:
     w, hh, t = pl["w"], pl["h"], pl["t"]
-    mass_m = hh * t * 1e-6 * S.DENSITY
-    lines = _header(order, pl["name"], pl["name"], pl["grade"], "PL%g" % t, "B", w, hh, t, t, t, 0.0, round(mass_m, 3))
+    piece = piece or pl["name"]
+    lines = _header(order, piece, piece, pl["grade"], "PL%g" % t, "B", w, hh, 0.0, 0.0, t, 0.0, round(t * 1e-3 * S.DENSITY, 3), count=count, paint=2.0)
     lines += _extras({**FAB, **(fab or {}), "camber": 0.0}, w)
     if pl["outline"]:
         lines.append("AK")
         lines += _contour("v", [(x + w / 2.0, y + hh / 2.0) for x, y in pl["outline"]])
     if pl.get("fold"):
         b = pl["fold"]
-        lines += ["KA", "  %10.2f %9.2f %10.2f %9.2f %8.2f %8.2f" % (b["x"], 0.0, b["x"], hh, b["angle"], b["r"])]
+        toward = 1.0 if float(np.dot(np.cross(pl["u"], pl["v"]), pl["n"])) > 0.0 else -1.0
+        lines += ["KA", "  %10.2f %9.2f %10.2f %9.2f %8.2f %8.2f" % (b["x"], 0.0, b["x"], hh, b["angle"] * toward, b["r"])]
     if pl["holes"]:
         lines.append("BO")
         for q in pl["holes"]:
-            lines.append(_hole_line("v", q["x"] + w / 2.0, q["y"] + hh / 2.0, q["d"], t, q.get("slot", 0.0), 0.0 if q.get("dir", "u") == "u" else 90.0))
+            lines.append(_hole_line("v", q["x"] + w / 2.0, q["y"] + hh / 2.0, q["d"], q.get("slot", 0.0), 0.0 if q.get("dir", "u") == "u" else 90.0))
     if pl.get("grout"):
         R = pl["grout"] / 2.0
         cx, cy = w / 2.0, hh / 2.0
         lines.append("IK")
-        lines += _contour("v", [(cx + R, cy, 0.0), (cx - R, cy, -R), (cx + R, cy, -R)])
-    lines += ["SI", _sign("v", min(20.0, w / 4.0), min(20.0, hh / 4.0), pl["name"])]
+        lines += _contour("v", [(cx + R, cy, -R), (cx - R, cy, -R), (cx + R, cy, 0.0)])
+    lines += ["SI", _sign("v", min(20.0, w / 4.0), min(20.0, hh / 4.0), piece)]
     lines.append("EN")
     return "\n".join(lines) + "\n"
 
 
-def angle(an: dict, order: str = "FormCAD", fab: dict | None = None) -> str:
+def angle(an: dict, order: str = "FormCAD", fab: dict | None = None, piece: str = "", count: int = 1) -> str:
     prof = "L%gx%gx%g" % (an["la"], an["lb"], an["t"])
+    piece = piece or an["name"]
     area = (an["la"] + an["lb"] - an["t"]) * an["t"]
-    lines = _header(order, an["name"], an["name"], an["grade"], prof, "L", an["L"], an["la"], an["lb"], an["t"], an["t"], 0.0, round(area * 1e-6 * S.DENSITY, 3))
+    lines = _header(order, piece, piece, an["grade"], prof, "L", an["L"], an["la"], an["lb"], an["t"], an["t"], 0.0, round(area * 1e-6 * S.DENSITY, 3), count=count, paint=2.0 * (an["la"] + an["lb"]) / 1000.0)
     lines += _extras({**FAB, **(fab or {}), "camber": 0.0}, an["L"])
+    right = float(np.dot(np.cross(an["up"], an["a"]), an["b"])) > 0.0
     lines.append("BO")
-    for z, y in an["holes_a"]:
-        lines.append(_hole_line("v", z, y, an["d"], an["t"]))
-    for z, y in an["holes_b"]:
-        lines.append(_hole_line("u", z, y, an["d"], an["t"]))
-    lines += ["SI", _sign("v", 10.0, an["la"] / 2.0, an["name"])]
+    for face, rows in (("v", an["holes_a"]), ("u", an["holes_b"])):
+        for z, y in rows:
+            lines.append(_hole_line(face, z if right else an["L"] - z, y, an["d"]))
+    lines += ["SI", _sign("v", 10.0, an["la"] / 2.0, piece)]
     lines.append("EN")
     return "\n".join(lines) + "\n"
 
 
 def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
+    """The files of a shop: one for every piece mark with the number of pieces, or one for every piece while the parts have no marks."""
+    from app.building import steelmarks
+
+    N = steelmarks.numbers(h)
     out = []
     want = set(ids or [])
+    if N:
+        for g in N["parts"]:
+            if want and not any(w["owner"] in want for w in g["where"]):
+                continue
+            f, made = fab_of(h, h["elements"].get(g["where"][0]["owner"])), (order, g["mark"], g["count"])
+            if g["what"] == "member":
+                out.append((g["mark"], member(h, h["elements"][g["where"][0]["owner"]], *made)))
+            else:
+                out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, f, g["mark"], g["count"])))
+        return out
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         if want and e["id"] not in want:
             continue
@@ -276,6 +389,11 @@ def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
             for an in P["angles"]:
                 out.append((an["name"], angle(an, order, f)))
     return out
+
+
+_N = r"[+-]?\d+(?:\.\d*)?"
+HOLE = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)\s*(?P<ref>[ous])?\s*(?P<y>%s)\s*(?P<code>[glms])?\s*(?P<d>%s)(?:\s+(?P<t>%s)\s*(?P<long>l)?(?P<more>(?:\s+%s)*))?\s*" % (_N, _N, _N, _N, _N))
+POINT = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)\s*(?P<ref>[ous])?\s*(?P<y>%s)\s*(?P<tool>[tw])?(?P<more>(?:\s+%s)*)\s*" % (_N, _N, _N))
 
 
 def _num(tok: str) -> tuple:
@@ -303,33 +421,29 @@ def parse(text: str) -> dict:
             if block == "ST":
                 st.append(s)
             elif block == "BO":
-                t = s.split()
-                face = t[0] if t[0].isalpha() else "v"
-                k = 1 if t[0].isalpha() else 0
-                x, xs = _num(t[k])
-                y, _ = _num(t[k + 1])
-                d = float(t[k + 2])
-                depth, code = _num(t[k + 3]) if len(t) > k + 3 else (0.0, "")
-                hole = {"face": face, "x": x, "y": y, "d": d, "depth": depth, "code": code, "ref": xs}
-                if code == "l" and len(t) >= k + 7:
-                    hole["slot"], hole["slot_w"], hole["slot_angle"] = float(t[k + 4]), float(t[k + 5]), float(t[k + 6])
+                m = HOLE.fullmatch(s)
+                if m is None:
+                    raise ValueError(s)
+                last = out["holes"][-1] if out["holes"] else {}
+                hole = {"face": m["face"] or last.get("face", "v"), "x": float(m["x"]), "y": float(m["y"]), "d": float(m["d"]), "depth": float(m["t"] or 0.0), "code": m["long"] or m["code"] or "", "ref": m["ref"] or last.get("ref", "")}
+                more = [float(v) for v in m["more"].split()]
+                if m["long"] and more:
+                    hole["slot"], hole["slot_w"], hole["slot_angle"] = (more + [0.0, 0.0])[:3]
                 out["holes"].append(hole)
             elif block in CONTOURS:
-                t = s.split()
-                if t[0].isalpha():
-                    face, t = t[0], t[1:]
-                    if cur is None or _closed(cur) or face != cur["face"]:
-                        cur = {"block": block, "face": face, "pts": []}
-                        out["contours"].append(cur)
-                elif cur is None:
-                    cur = {"block": block, "face": "v", "pts": []}
+                m = POINT.fullmatch(s)
+                if m is None:
+                    raise ValueError(s)
+                if m["tool"]:
+                    continue
+                face = m["face"] or (cur["face"] if cur else "v")
+                if cur is None or m["face"] and (_closed(cur) or face != cur["face"]):
+                    cur = {"block": block, "face": face, "pts": []}
                     out["contours"].append(cur)
-                x, _ = _num(t[0])
-                y, _ = _num(t[1])
-                rr = float(t[2]) if len(t) > 2 else 0.0
-                pt = {"x": x, "y": y, "r": rr}
-                if len(t) >= 5:
-                    pt["bevel"] = [float(t[3]), float(t[4])]
+                more = [float(v) for v in m["more"].split()]
+                pt = {"x": float(m["x"]), "y": float(m["y"]), "r": more[0] if more else 0.0}
+                if len(more) >= 3:
+                    pt["bevel"] = more[1:3]
                 cur["pts"].append(pt)
             elif block == "SI":
                 t = s.split(None, 5)
@@ -394,13 +508,20 @@ def _arc(p0: tuple, p1: tuple, r: float, steps: int = 16) -> list:
     hgt = math.sqrt(max(R * R - (c / 2.0) ** 2, 0.0))
     nx, ny = -(y1 - y0) / (c or 1.0), (x1 - x0) / (c or 1.0)
     sg = 1.0 if r > 0 else -1.0
-    cx, cy = mx - nx * hgt * sg, my - ny * hgt * sg
+    cx, cy = mx + nx * hgt * sg, my + ny * hgt * sg
     a0, a1 = math.atan2(y0 - cy, x0 - cx), math.atan2(y1 - cy, x1 - cx)
     if sg > 0 and a1 <= a0:
         a1 += 2 * math.pi
     if sg < 0 and a1 >= a0:
         a1 -= 2 * math.pi
     return [(cx + R * math.cos(a0 + (a1 - a0) * k / steps), cy + R * math.sin(a0 + (a1 - a0) * k / steps)) for k in range(1, steps + 1)]
+
+
+def slot_ring(hole: dict) -> list:
+    a, r = math.radians(hole.get("slot_angle", 0.0)), hole["d"] / 2.0
+    c, s = math.cos(a), math.sin(a)
+    b, k = hole["slot"], hole.get("slot_w", 0.0)
+    return DT._hull([(hole["x"] + c * u - s * v + r * math.cos(q * math.pi / 8.0), hole["y"] + s * u + c * v + r * math.sin(q * math.pi / 8.0)) for u in (0.0, b) for v in (0.0, k) for q in range(16)])
 
 
 def svg(parsed: dict, width: float = 600.0, strip: float = 60.0) -> str:
@@ -434,12 +555,7 @@ def svg(parsed: dict, width: float = 600.0, strip: float = 60.0) -> str:
         for c in parsed["contours"]:
             if c["face"] != f and not (f == "v" and c["face"] == "h" and c["block"] != "AK"):
                 continue
-            pts = []
-            prev = None
-            for p in c["pts"]:
-                q = (p["x"], p["y"])
-                pts += [q] if prev is None else _arc(prev, q, p["r"])
-                prev = q
+            pts = traced([(p["x"], p["y"], p["r"]) for p in c["pts"]])
             cls = {"AK": "nc-out", "IK": "nc-in", "KO": "nc-mark", "PU": "nc-mark"}[c["block"]]
             out.append('<polyline points="%s" class="%s"/>' % (" ".join("%.2f,%.2f" % (X(a), Y(f, b)) for a, b in pts), cls))
         for hole in parsed["holes"]:
@@ -448,8 +564,7 @@ def svg(parsed: dict, width: float = 600.0, strip: float = 60.0) -> str:
             rx, ry = max(hole["d"] / 2.0 * s, 0.8), max(hole["d"] / 2.0 * sv, 0.8)
             cx, cy = X(hole["x"]), Y(f, hole["y"])
             if hole.get("slot"):
-                ln = hole["slot"] * s
-                out.append('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="%.2f" ry="%.2f" class="nc-hole"/>' % (cx - ln / 2.0 - rx, cy - ry, ln + 2 * rx, 2 * ry, rx, ry))
+                out.append('<polygon points="%s" class="nc-hole"/>' % " ".join("%.2f,%.2f" % (X(a), Y(f, b)) for a, b in slot_ring(hole)))
             else:
                 out.append('<ellipse cx="%.2f" cy="%.2f" rx="%.2f" ry="%.2f" class="nc-hole"/>' % (cx, cy, rx, ry))
         for b in parsed["bends"] if f == "v" else []:

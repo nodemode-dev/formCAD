@@ -86,8 +86,10 @@ def _guard(path: str) -> None:
 
 @router.get("/steel/profiles")
 def profiles() -> dict:
+    from app.building import steelsections
+
     cat = S.catalogue()
-    return {"profiles": [{"name": k, **{x: v[x] for x in ("kind", "d", "w", "mass", "own") if x in v}} for k, v in sorted(cat.items())]}
+    return {"profiles": [{"name": k, "family": steelsections.family(k), **{x: v[x] for x in ("kind", "d", "w", "mass", "own") if x in v}} for k, v in sorted(cat.items())]}
 
 
 @router.post("/docs/{doc_id}/building/steel/connections")
@@ -125,6 +127,13 @@ def rebar_cut_openings(doc_id: str) -> dict:
     from app.building import rebarvoids
 
     return edit(doc_id, "BREBAR", lambda h, d: rebarvoids.recut(h))
+
+
+@router.post("/docs/{doc_id}/building/steel/rebar/follow")
+def rebar_follow(doc_id: str) -> dict:
+    from app.building import rebarfollow
+
+    return edit(doc_id, "BREBAR", lambda h, d: rebarfollow.follow(h))
 
 
 @router.get("/rebar/shape-tables")
@@ -181,7 +190,7 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
 
         s = S.bending_schedule(h, body.table)
         head = ["Member", "Bar mark", "Type and size", "Number", "Length m", "Shape code", "Total m", "Mass kg", "Longer than stock"] + ["%s mm" % k for k in s["letters"]]
-        rows = [head] + [[r["member"], r["mark"], "%s%d" % (r["type"], r["size"]), r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else "", *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
+        rows = [head] + [[r["member"], r["mark"], r["size_name"], r["number"], r["length_m"], r["shape"], r["total_m"], r["mass_kg"], "yes" if r["long"] else "", *(r["dims"].get(k, "") for k in s["letters"])] for r in s["rows"]]
         rows.append(["", "Total", "", sum(r["number"] for r in s["rows"]), "", "", s["total_m"], s["mass_kg"], ""])
         rows += [["", "Size H%d" % g["size"], "", g["number"], "", "", g["total_m"], g["mass_kg"], ""] for g in s["by_size"]]
         rows += [["", "Couplers H%d" % c["size"], "", c["number"], "", "", "", "", ""] for c in s["couplers"]]
@@ -403,6 +412,38 @@ def steel_lists_export(doc_id: str, body: PathBody) -> dict:
         return {"path": target, "totals": fabrication.lists(h)["totals"]}
 
     return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/marks")
+def number_parts(doc_id: str, body: Body) -> dict:
+    from app.building import steelmarks
+
+    v = body.model_extra or {}
+    if v.get("remove"):
+        return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.forget(h))
+    return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.number(h, bool(v.get("again"))))
+
+
+@router.get("/docs/{doc_id}/building/steel/marks")
+def part_marks(doc_id: str) -> dict:
+    from app.building import steelmarks
+
+    def run(h, d):
+        N = steelmarks.numbers(h)
+        if N is None:
+            return {"numbered": False, "parts": [], "assemblies": [], "changed": 0}
+        return {"numbered": True, "changed": N["changed"], "parts": [{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
+                "assemblies": [{k: g[k] for k in ("mark", "main", "parts", "count", "ids")} for g in N["assemblies"]]}
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/cut-list")
+def cut_list(doc_id: str, body: Body) -> dict:
+    from app.building import fabrication
+
+    v = body.model_extra or {}
+    return read(doc_id, lambda h, d: fabrication.cutting(h, v.get("stock"), v.get("saw", 5.0)))
 
 
 @router.post("/docs/{doc_id}/building/steel/part-sheets")

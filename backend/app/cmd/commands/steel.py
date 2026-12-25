@@ -75,18 +75,14 @@ def bnc1_exec(ctx, args):
     why = barred.path_refusal(folder, ctx.runner)
     if why:
         raise CommandError(why)
+    from app.building import nc1
+
     h = M.header(ctx.d)
     os.makedirs(folder, exist_ok=True)
     files = []
-    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if e["kind"] in ("column", "beam") and e["profile"].get("name"):
-            txt = S.nc1(h, e)
-        elif e["kind"] == "connection":
-            txt = S.nc1_plate(h, e)
-        else:
-            continue
+    for name, txt in nc1.pieces(h, None, (h.get("project") or {}).get("name") or "FormCAD"):
         try:
-            path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", e["id"]) + ".nc1"), (".nc1",))
+            path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".nc1"), (".nc1",))
         except OutputRefused as err:
             raise CommandError(str(err))
         with open(path, "w", encoding="ascii", errors="replace") as fh:

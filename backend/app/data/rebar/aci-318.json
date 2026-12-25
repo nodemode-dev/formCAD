@@ -1,0 +1,23 @@
+{
+ "id": "aci-318",
+ "name": "ACI 318 bends, open shape names",
+ "status": "partial",
+ "note": "Bend diameters of ACI 318: four bar diameters for ties and stirrups up to No. 5, otherwise six up to No. 8, eight up to No. 11 and ten for No. 14 and No. 18. The cutting length runs along the centre line of the bent bar and is rounded up to the inch; sizes are outside to outside in millimetres. Shapes carry formCAD's open names; the bend type numbers of the fabricator's chart can be imported as a table of your own. An engineer checks the schedule before it is used.",
+ "source": "ACI 318, minimum inside bend diameters and standard hooks",
+ "rule": "aci318",
+ "classes": {
+  "straight": "S",
+  "one_right_angle": "L",
+  "two_right_angles_same_side": "U",
+  "two_right_angles_opposite": "Z",
+  "two_right_angles": "U",
+  "closed_rectangle": "LINK",
+  "link_hooked": "LINKH",
+  "link_right_angles": "LINK",
+  "hooked_one_end": "H1",
+  "hooked_both_ends": "H2",
+  "crank": "CR",
+  "spiral": "SP",
+  "other": "X"
+ }
+}

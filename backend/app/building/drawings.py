@@ -721,7 +721,7 @@ def member(h: dict, eid: str, scale: float) -> list:
     gap = 25.0 * scale
     from app.building import nc1
 
-    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [list(q) for q in nc1._web_loop(L, d, e.get("cuts") or [])[:-1]]})
+    prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [list(q) for q in nc1.traced(nc1._web_loop(L, d, e.get("cuts") or []))[:-1]]})
     if p["kind"] == "i":
         for y in (p["tf"], d - p["tf"]):
             prims.append({"k": "pl", "L": "A-BEYOND", "e": eid, "pts": [[0, y], [L, y]]})
