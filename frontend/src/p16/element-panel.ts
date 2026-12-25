@@ -130,7 +130,20 @@ export function elementPanel(): DockPanel {
       const st = section('Stair');
       const sshape = selectCtl('Stair shape', [['straight', 'Straight'], ['l', 'Quarter turn'], ['u', 'Half turn'], ['winder', 'Quarter turn with winders'], ['uwinder', 'Half turn with winders'], ['spiral', 'Spiral']], () => patch({ shape: sshape.get() }));
       const head = numberCtl('Headroom (mm)', 2000);
-      st.body.append(sshape.el, head.el, buttons(button('Cut the slab above', () => { if (id()) void bim.build('POST', 'stair-opening', { stair: id(), headroom: head.get() ?? 2000 }); }, 'primary'), button('Railings on both sides', () => { if (id()) void bim.build('POST', 'elements/batch', { elements: ['left', 'right'].map((side) => ({ kind: 'railing', host: id(), side })) }); })));
+      const swarn = note('');
+      const srule = selectCtl('Check against', [['usual', 'Usual limits']], () => { void change('PATCH', 'project', { stair_rule: srule.get() }).then(() => stairs()); });
+      let ruleSig = '';
+      const stairs = async (): Promise<void> => {
+        const sid = id();
+        const v = await req<Json>('GET', docUrl(bim.docId, `building/stairs/${enc(sid)}/check`)).catch(() => null);
+        if (!v || v.id !== id()) return;
+        const rules = v.rules as string[][], sig = rules.map((x) => x[0]).join();
+        if (sig !== ruleSig) { ruleSig = sig; (srule.input as HTMLSelectElement).replaceChildren(...rules.map(([k, n]) => new Option(t(n), k))); }
+        srule.set(String(v.rule));
+        const bad = v.warnings as string[];
+        swarn.set(bad.length ? bad.map((x) => t(x)).join(' ') : fill('Riser {r} mm, going {g} mm: inside the limits.', { r: v.riser, g: v.going }), bad.length > 0);
+      };
+      st.body.append(swarn.el, srule.el, sshape.el, head.el, buttons(button('Cut the slab above', () => { if (id()) void bim.build('POST', 'stair-opening', { stair: id(), headroom: head.get() ?? 2000 }); }, 'primary'), button('Railings on both sides', () => { if (id()) void bim.build('POST', 'elements/batch', { elements: ['left', 'right'].map((side) => ({ kind: 'railing', host: id(), side })) }); })));
 
       const dr = section('Door');
       dr.body.append(buttons(button('Flip hinge side', () => patch({ swing: props('swing') === 'right' ? 'left' : 'right' })), button('Flip opening side', () => patch({ side: props('side') === 'right' ? 'left' : 'right' }))));
@@ -144,6 +157,7 @@ export function elementPanel(): DockPanel {
         const e = row(), key = `${bim.docId}|${id()}|${bim.sum?.rev}`;
         if (!e || key === art0) return;
         art0 = key;
+        if (e.kind === 'stair') void stairs();
         if (e.kind === 'wall') { const v = await req<Json>('GET', docUrl(bim.docId, `building/walls/${enc(id())}/profile`)).catch(() => null); if (v && v.id === id()) { view = v; ring = (v.shape as number[][]).map((p) => [...p]); drawWall(); } }
         if (e.kind === 'roof') { const v = await req<Json>('GET', docUrl(bim.docId, `building/roofs/${enc(id())}/edges`)).catch(() => null); if (v) { edges = v.edges as Json[]; edge = Math.min(edge, edges.length - 1); drawRoof(); } }
       };

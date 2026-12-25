@@ -59,6 +59,11 @@ def _add(ctx, raw: dict) -> dict:
 
     e = _run(ctx, go)
     ctx.say("%s %s added on %s." % (e["kind"].capitalize(), e["id"], e["storey"]))
+    if e["kind"] == "stair":
+        from app.building import stairrules
+
+        for line in stairrules.steps(_h(ctx), e):
+            ctx.say(line)
     return e
 
 

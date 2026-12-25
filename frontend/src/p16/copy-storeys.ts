@@ -1,7 +1,9 @@
-import { el } from '../ui/dom';
+import { el, q, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { docUrl, req } from '../u8/net';
 import { change } from './draw';
-import { button, buttons, checkCtl, keyedList, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
+import { bimStage } from './stage';
+import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
 import { bim, type Json } from './store';
 import { fill } from './structure-words';
 
@@ -55,8 +57,33 @@ export function copyStoreys(): HTMLElement {
     buttons(button('Tick all', () => { for (const c of boxes.values()) c.set(!(c.input as HTMLInputElement).disabled); }), button('Copy', run, 'primary')), line.el);
   paint();
   const both = el('<div class="bim-panel"></div>');
-  both.append(changeStorey(), s.root);
+  both.append(changeStorey(), s.root, checkBuilding());
   return both;
+}
+
+function checkBuilding(): HTMLElement {
+  const s = section('Check the building');
+  const line = note('');
+  const list = el('<div class="bim-list" role="list"></div>');
+  const rows = keyedList<Json>(list, () => {
+    const row = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span></div>');
+    row.addEventListener('click', () => { const p = bimStage.layer?.pickOf(row.dataset.id ?? ''); if (p) { bim.setPick(p); bimStage.layer?.focus(p); } });
+    return row;
+  }, (row, x) => {
+    row.dataset.id = String(x.id);
+    setText(q(row, '.bim-name'), String(x.id));
+    setText(q(row, '.bim-meta'), t(String(x.problem)));
+  }, (x) => `${x.id}|${x.problem}`);
+  const run = async (): Promise<void> => {
+    const r = await req<Json>('GET', docUrl(bim.docId, 'building/check')).catch(() => null);
+    if (!r) return;
+    const found = r.problems as Json[];
+    line.set(found.length ? fill('{n} found. Click one to see it.', { n: found.length }) : t('Nothing found.'), found.length > 0);
+    rows(found);
+  };
+  bim.onSwitch(() => rows([]));
+  s.body.append(tip(t('Looks for stairs outside the chosen limits, rooms that do not close and elements that lost their place.')), buttons(button('Check', () => void run(), 'primary')), line.el, list);
+  return s.root;
 }
 
 function changeStorey(): HTMLElement {

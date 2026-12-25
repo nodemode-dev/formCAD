@@ -138,3 +138,20 @@ def test_a_storey_gets_another_height_in_the_panel(house, page):
     page.locator(".cv-group[data-panel=bimbuild] button.is-primary", has_text="Change").click()
     wall = house.rows("wall")[0]["id"]
     until(lambda: house.api.post(house.url("/bim/models/B/props"), {"ids": [wall]})["elements"][0]["qtos"]["FormCAD_Volume"]["Volume_m3"] == pytest.approx(3.6), 8, what="the higher wall")
+
+
+def test_a_steep_stair_is_named_in_its_panel_and_in_the_check(house, page):
+    steep = house.api.post(house.url("/building/elements"), {"kind": "stair", "storey": "L0", "start": [0, 0], "direction": 0, "risers": 13})
+    assert "230.8 mm" in steep["notes"][0]
+    ident = steep["result"]["id"]
+    until(lambda: page.evaluate("(g) => !!window.formcadP16.layer.pickOf(g)", ident), 8, what="the stair in the view")
+    house.pick(ident)
+    house.panel("bimpick")
+    warn = page.locator(".cv-group[data-panel=bimpick] .bim-note.is-bad", has_text="The risers are 230.8 mm, more than 190 mm.")
+    warn.wait_for(timeout=6000)
+    page.evaluate("() => window.formcadP16.bim.setPick(null)")
+    house.button("bimbuild", "Check")
+    row = page.locator(".cv-group[data-panel=bimbuild] .bim-row", has_text="230.8 mm")
+    row.wait_for(timeout=6000)
+    row.click()
+    assert page.evaluate("() => window.formcadP16.bim.pick.guid") == ident

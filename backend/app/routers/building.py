@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import annotate, cutting, edges, export, identity, massing, objects, placing, rooms, service, walls
+from app.building import annotate, cutting, edges, export, holding, identity, massing, objects, placing, rooms, service, solids, stairrules, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -146,7 +146,14 @@ def remove_grid(doc_id: str, gid: str) -> dict:
 
 @router.post("/docs/{doc_id}/building/elements")
 def add_element(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "BELEMENT", lambda h, d: M.add(h, placing.resolve(h, dict(body.model_extra or {}))))
+    return edit(doc_id, "BELEMENT", lambda h, d: _stair_told(h, M.add(h, placing.resolve(h, dict(body.model_extra or {})))))
+
+
+def _stair_told(h: dict, e: dict) -> dict:
+    if e["kind"] == "stair":
+        for line in stairrules.steps(h, e):
+            holding.say(h, "Stair %s: %s" % (e["id"], line))
+    return e
 
 
 @router.post("/docs/{doc_id}/building/elements/batch")
@@ -159,7 +166,7 @@ def add_batch(doc_id: str, body: Body) -> dict:
 
 @router.patch("/docs/{doc_id}/building/elements/{eid}")
 def edit_element(doc_id: str, eid: str, body: Body) -> dict:
-    return edit(doc_id, "BEDIT", lambda h, d: M.edit(h, eid, body.model_extra or {}))
+    return edit(doc_id, "BEDIT", lambda h, d: _stair_told(h, M.edit(h, eid, body.model_extra or {})))
 
 
 @router.post("/docs/{doc_id}/building/from-walls")
@@ -270,6 +277,8 @@ def set_project(doc_id: str, body: Body) -> dict:
                 h["project"][k] = str(v[k] or "")[:120]
         if "visible" in v:
             h["visible"] = bool(v["visible"])
+        if "stair_rule" in v:
+            stairrules.choose(h, str(v["stair_rule"]))
         return h["project"]
 
     return edit(doc_id, "BPROJECT", run)
@@ -370,9 +379,20 @@ def check(doc_id: str) -> dict:
                 problems.append({"id": e["id"], "problem": "host wall missing"})
             if e["kind"] not in ("space", "mass") and not any(s["id"] == e.get("storey") for s in h["storeys"]):
                 problems.append({"id": e["id"], "problem": "not on a storey"})
-        return {"problems": problems, "elements": len(h["elements"])}
+            if e["kind"] == "space" and e.get("loose"):
+                problems.append({"id": e["id"], "problem": "the walls around this room do not close, or another room has them"})
+        stairs = [e for e in h["elements"].values() if e["kind"] == "stair" and M.visible(h, e)]
+        sh = solids.Shapes(h) if stairs else None
+        for e in stairs:
+            problems += [{"id": e["id"], "problem": line, "stair": True} for line in stairrules.warnings(h, e, sh)]
+        return {"problems": problems, "elements": len(h["elements"]), "stair_rule": stairrules.rule_of(h), "stair_rules": stairrules.rows()}
 
     return read(doc_id, run)
+
+
+@router.get("/docs/{doc_id}/building/stairs/{sid}/check")
+def check_stair(doc_id: str, sid: str) -> dict:
+    return read(doc_id, lambda h, d: {**stairrules.report(h, sid), "rules": stairrules.rows()})
 
 
 @router.get("/docs/{doc_id}/building/snap")
