@@ -2,10 +2,11 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { ask, gridTable, pair, placeCtl, rows, section, site, thingList, type Section } from './site-forms';
+import { saveTable } from './site-land';
 import { siteView } from './site-view';
 import { bim, type Json } from './store';
 
-const SURVEY: FileKind[] = [{ name: 'Survey points', extensions: ['csv', 'txt', 'asc', 'pnt', 'xyz', 'dxf', 'dwg'] }];
+const SURVEY: FileKind[] = [{ name: 'Survey points', extensions: ['csv', 'txt', 'asc', 'pnt', 'xyz', 'xml', 'dxf', 'dwg'] }];
 const TXT: FileKind[] = [{ name: 'Text report', extensions: ['txt'] }];
 
 function points(): Section {
@@ -13,17 +14,23 @@ function points(): Section {
   const order = selectCtl('Columns of the file', [['auto', 'Find out from the file'], ['pnezd', 'Number, north, east, level, code'], ['penzd', 'Number, east, north, level, code'], ['nezd', 'North, east, level, code'], ['enzd', 'East, north, level, code']]);
   const surf = checkCtl('Make a surface from them', true);
   const rep = reportBox(4);
-  const help = note(t('Text files in metres, and DXF or DWG drawings.'));
+  const unit = selectCtl('Unit of the file', [['', 'What the file or the project says'], ['m', 'Metres'], ['ft', 'International feet'], ['us-ft', 'US survey feet'], ['mm', 'Millimetres']]);
+  const read = (r: Json): string => {
+    const col = ({ pnezd: 'Number, north, east, level, code', penzd: 'Number, east, north, level, code', nezd: 'North, east, level, code', enzd: 'East, north, level, code', xyz: 'East, north, level, code' } as Record<string, string>)[String(r.order)];
+    const k = Number(r.unit_m), u = k === 1 ? 'Metres' : k === 0.3048 ? 'International feet' : Math.abs(k - 0.3048) < 1e-5 ? 'US survey feet' : k === 0.001 ? 'Millimetres' : '';
+    return [col ? `${t('Read as')}: ${t(col)}` : '', u ? t(u) : ''].filter(Boolean).join(' · ');
+  };
+  const help = note(t('Text files, LandXML, and DXF or DWG drawings. A text file that names no unit is read in metres.'));
   const codes = note('');
-  s.body.append(help.el, order.el, surf.el, buttons(button('Import survey points...', () => void pickPath('open', 'Import Survey Points', '', SURVEY, 'Import').then(async (p) => {
+  s.body.append(help.el, order.el, unit.el, surf.el, buttons(button('Import survey points...', () => void pickPath('open', 'Import Survey Points', '', SURVEY, 'Import').then(async (p) => {
     if (!p) return;
     const v = siteView();
     if (v) v.fitNext = true;
-    const r = await site('survey_import', { path: p, order: order.get(), surface: surf.get() });
+    const r = await site('survey_import', { path: p, order: order.get(), unit: unit.get(), surface: surf.get() });
     if (!r) return;
     const f = r.surface as Json | undefined, g = r.geo as Json;
-    rep.set([`${Number(r.made).toLocaleString()} ${t('points')}${Number(r.skipped) ? ` · ${r.skipped} ${t('lines left out')}` : ''}`, f ? `${f.id} ${f.name}: ${Number(f.triangles).toLocaleString()} ${t('triangles')}, ${f.breaklines} ${t('breaklines')}` : '', (r.odd as string[]).length ? `${t('Left out of the surface, the level looks wrong')}: ${(r.odd as string[]).slice(0, 5).join(', ')}` : '', g?.origin ?`${t('Project zero is at')} ${(g.origin as number[]).slice(0, 2).join(', ')}` : '']);
-  }), 'primary'), button('Remove all points', () => void site('points_clear'))), rep.el, codes.el);
+    rep.set([`${Number(r.made).toLocaleString()} ${t('points')}${Number(r.skipped) ? ` · ${r.skipped} ${t('lines left out')}` : ''}`, read(r), f ? `${f.id} ${f.name}: ${Number(f.triangles).toLocaleString()} ${t('triangles')}, ${f.breaklines} ${t('breaklines')}` : '', (r.odd as string[]).length ? `${t('Left out of the surface, the level looks wrong')}: ${(r.odd as string[]).slice(0, 5).join(', ')}` : '', g?.origin ?`${t('Project zero is at')} ${(g.origin as number[]).slice(0, 2).join(', ')}` : '']);
+  }), 'primary'), button('Save the points...', () => void saveTable('points', 'points.csv').then((v) => { if (v) rep.set([v]); })), button('Remove all points', () => void site('points_clear'))), rep.el, codes.el);
   return { root: s.root, body: s.body, paint: () => { const n = Number(bim.site?.point_count ?? 0); codes.set(n ? `${n.toLocaleString()} ${t('points in the project')}` : ''); } };
 }
 

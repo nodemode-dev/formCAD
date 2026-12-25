@@ -129,6 +129,7 @@ def parcel(St: dict, raw: dict) -> dict:
             far.append(run)
         ring = [(x - w["ex"] * s / run, y - w["ey"] * s / run) for (x, y), s in zip(ring, far)]
     rec = L.make(St, ring[:-1] if math.dist(ring[0], ring[-1]) < 10.0 else ring, str(raw.get("name") or ""))
+    rec["begin"] = [round(c, 3) for c in ring[0]]
     return {**out, **{n: v for n, v in L.describe(rec).items() if n not in ("courses", "area_m2")}, "parcel_area_m2": round(L.true_area(rec), 2)}
 
 
@@ -140,7 +141,10 @@ def legal(St: dict, raw: dict) -> dict:
     many = WORDS[u][1]
     cs = [dict(c) for c in L.courses(rec)]
     back = [{**c, "from": c["to"], "to": c["from"]} for c in reversed(cs)]
-    num = lambda v, d=2: format(v, ",.%df" % d)
+    if rec.get("begin"):
+        i = next((i for i, c in enumerate(back) if math.dist(c["from"][:2], rec["begin"]) < 1.0), 0)
+        back = back[i:] + back[:i]
+    num = lambda v, d=2: format(round(v, d) + 0.0, ",.%df" % d)
     turn = math.radians((St.get("geo") or {}).get("rotation") or 0.0)
     lines, again = [], []
     for c in back:

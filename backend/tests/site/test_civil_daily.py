@@ -123,6 +123,7 @@ def test_a_deed_typed_as_bearings_and_distances_makes_the_parcel_and_reads_back_
     true = 100 * 100 - (50 ** 2 - math.pi * 50 ** 2 / 4)
     assert made["parcel_area_m2"] == pytest.approx(true, abs=0.01) and made["misclosure"] < 0.001
     got = site("parcel_legal", id=made["id"])
+    assert "Beginning at the point North 0.000, East 0.000;" in got["text"]
     assert "a radius of 50.00 metres, through a central angle of 90°00'00\", an arc distance of 78.54 metres" in got["text"]
     assert re.findall(r"thence ([NS] .*?), a distance of ([\d.]+)", got["text"]) == [("N 0°00'00\" E", "100.00"), ("N 90°00'00\" E", "50.00"), ("S 0°00'00\" E", "50.00"), ("S 90°00'00\" W", "100.00")]
     assert got["closure"]["area_m2"] == pytest.approx(true, abs=0.5)

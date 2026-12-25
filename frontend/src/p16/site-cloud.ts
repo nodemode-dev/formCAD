@@ -27,7 +27,7 @@ export class SiteClouds {
 
   sync(rows: Json[]): void {
     const at = ((bim.sum?.origin ?? []) as number[]).join(',');
-    const want = new Set(rows.filter((c) => c.lod).map((c) => `${bim.docId} ${at}:${c.id}`));
+    const want = new Set(rows.filter((c) => c.lod && !c.missing).map((c) => `${bim.docId} ${at}:${c.id}`));
     for (const [k, c] of this.list) if (!want.has(k)) { this.drop(c); this.list.delete(k); this.view = ''; }
     for (const k of want) if (!this.list.has(k)) void this.open(k);
   }

@@ -1,7 +1,7 @@
 import { setClass } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { button, buttons, note, numberCtl, reportBox, selectCtl, stacked, starts, textField } from './kit';
-import { ask, chart, choice, gridTable, numbers, pair, pick, rows, section, shapeCtl, site, thingList, type Section } from './site-forms';
+import { ask, chart, choice, gridTable, m, numbers, pair, pick, rows, section, shapeCtl, site, thingList, type Section } from './site-forms';
 import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 
@@ -70,6 +70,7 @@ function pipes(): Section {
   const fill = (): void => {
     const r = rows('structures').find((x) => x.id === st.get());
     const k = r?.catchment as Json | undefined, i = r?.inlet as Json | undefined;
+    base.set(Number(k?.flow_l_s ?? 0));
     if (k) { area.set(Number(k.area_ha)); c.set(Number(k.c)); if (k.tc_min) tc.set(Number(k.tc_min)); }
     kind.set(String(i?.type ?? ''));
     if (i) { place.set(String(i.place)); L.set(Number(i.length_m)); W.set(Number(i.width_m)); sx.set(Number(i.sx_percent)); sl.set(Number(i.sl_percent)); n.set(Number(i.n)); dep.set(Number(i.depression_mm ?? 0)); next.paint(); next.set(String(i.bypass_to ?? '')); }
@@ -80,24 +81,27 @@ function pipes(): Section {
   const rep = reportBox(3);
   const inl = gridTable([{ key: 's', label: 'Inlet' }, { key: 'q', label: 'Flow l/s' }, { key: 'c', label: 'Caught l/s' }, { key: 'p', label: 'Passed l/s' }, { key: 'w', label: 'Spread m' }], undefined, true);
   const pip = gridTable([{ key: 's', label: 'Pipe' }, { key: 't', label: 'Time min' }, { key: 'q', label: 'Flow l/s' }, { key: 'd', label: 'Size mm' }, { key: 'v', label: 'm/s' }], undefined, true);
+  const lay = gridTable([{ key: 's', label: 'Pipe', width: '44px' }, { key: 'f', label: 'Full %', width: '34px' }, { key: 'g', label: 'Slope %', width: '36px' }, { key: 'a', label: 'Upper m' }, { key: 'b', label: 'Lower m' }, { key: 'h', label: 'Water m' }], undefined, true);
+  const base = numberCtl('Steady flow, such as sewage (l/s)', 0), tail = numberCtl('Water level at the outfall (m)', 0);
+  starts(tail);
+  const told = (x: Json[]): void => {
+    pip.set(x.map((v) => ({ s: v.pipe, t: v.tc_min, q: v.flow_l_s, d: v.diameter, v: v.flow_velocity_m_s })));
+    lay.set(x.map((v) => ({ s: v.pipe, f: v.depth_percent, g: v.slope_percent, a: m(v.invert_out), b: m(v.invert_in), h: m(v.hgl_up) })));
+    const bad = x.flatMap((v) => (v.notes as string[]).map((k) => `${v.pipe}: ${k}`));
+    rep.set(bad.length ? bad.slice(0, 3) : [t('Every pipe carries its flow.')], bad.length > 0);
+  };
   const storm = (): Json => (year.get() ? { years: year.get(), intensity: null } : { intensity: i.get() ?? 50 });
   const named = (id: unknown): string => String(rows('structures').find((x) => x.id === id)?.name ?? id);
-  s.body.append(st.el, pair(area.el, c.el), tc.el, buttons(button('Use the time worked out above', () => { if (lastTc) tc.set(lastTc); })), kind.el, ...box, buttons(button('Save for this structure', () => {
+  s.body.append(st.el, pair(area.el, c.el), pair(tc.el, base.el), buttons(button('Use the time worked out above', () => { if (lastTc) tc.set(lastTc); })), kind.el, ...box, buttons(button('Save for this structure', () => {
     if (!st.get()) { rep.set([t('Add a structure first.')], true); return; }
-    void site('catchment', { structure: st.get(), area_ha: area.get() ?? 0, c: c.get() ?? 0.7, tc_min: tc.get(), inlet: kind.get() ? { type: kind.get(), place: place.get(), length_m: L.get(), width_m: W.get(), sx_percent: sx.get(), sl_percent: sl.get(), n: n.get(), depression_mm: dep.get() ?? 0, bypass_to: next.get() } : {} }).then((r) => { if (r) rep.set([`${r.name}: ${t('saved')}`]); });
-  }, 'primary')), year.el, pair(i.el, net.el), buttons(button('Check the inlets', () => void ask('inlets', storm()).then((r) => {
+    void site('catchment', { structure: st.get(), area_ha: area.get() ?? 0, c: c.get() ?? 0.7, tc_min: tc.get(), flow_l_s: base.get() ?? 0, inlet: kind.get() ? { type: kind.get(), place: place.get(), length_m: L.get(), width_m: W.get(), sx_percent: sx.get(), sl_percent: sl.get(), n: n.get(), depression_mm: dep.get() ?? 0, bypass_to: next.get() } : {} }).then((r) => { if (r) rep.set([`${r.name}: ${t('saved')}`]); });
+  }, 'primary')), year.el, pair(i.el, net.el), tail.el, buttons(button('Check the inlets', () => void ask('inlets', storm()).then((r) => {
     if (!r) return;
     const x = r.inlets as Json[];
     inl.set(x.map((v) => ({ s: named(v.structure), q: v.flow_l_s, c: v.caught_l_s, p: v.passed_l_s, w: v.spread_m })));
     const bad = x.flatMap((v) => (v.notes as string[]).map((k) => `${named(v.structure)}: ${t(k)}`));
     rep.set(bad.length ? bad.slice(0, 3) : [t('Every inlet takes its water or passes it on.')], bad.length > 0);
-  })), button('Design the pipes', () => void bim.siteCall<Json>('POST', 'network/design', { ...storm(), network: net.get() }).then((r) => {
-    if (!r) return;
-    const x = (r.result as Json).pipes as Json[];
-    pip.set(x.map((v) => ({ s: v.pipe, t: v.tc_min, q: v.flow_l_s, d: v.diameter, v: v.velocity_m_s })));
-    const bad = x.flatMap((v) => (v.notes as string[]).map((k) => `${v.pipe}: ${k}`));
-    rep.set(bad.length ? bad.slice(0, 3) : [t('Every pipe carries its flow.')], bad.length > 0);
-  }), 'primary')), rep.el, inl.el, pip.el, sendReview('Drainage and inlets', () => [s.root]));
+  })), button('Check the pipes as laid', () => void ask('network_flow', { ...storm(), network: net.get(), tail_m: tail.get() }).then((r) => { if (r) told(r.pipes as Json[]); })), button('Design the pipes', () => void bim.siteCall<Json>('POST', 'network/design', { ...storm(), network: net.get(), tail_m: tail.get() }).then((r) => { if (r) told((r.result as Json).pipes as Json[]); }), 'primary')), rep.el, inl.el, pip.el, lay.el, sendReview('Drainage and inlets', () => [s.root]));
   show();
   return { root: s.root, body: s.body, paint: () => { st.paint(); next.paint(); year.paint(); } };
 }
