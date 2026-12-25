@@ -92,7 +92,7 @@ def _poly_points(verts, closed, m):
     return pts
 
 
-def apply_loose(e, m):
+def apply_loose(e, m, d=None):
     k = e.kind
     if isinstance(e, Line):
         e.start, e.end = _pt(m, e.start), _pt(m, e.end)
@@ -133,7 +133,7 @@ def apply_loose(e, m):
         e.fit_points = [_pt(m, p) for p in e.fit_points]
         return e
     if isinstance(e, (Text, MText)):
-        return _text_through(e, m)
+        return text_through(e, m, d)
     return None
 
 
@@ -147,7 +147,62 @@ def upright(a):
     return c > 1e-9 or (c > -1e-9 and math.sin(a) > 0)
 
 
-def _text_through(e, m):
+def _rise(e, d=None) -> float:
+    """How far the anchor of a text goes up when the same box is measured from its other side. The fonts of the drawing `d` are only
+    needed for bottom justified and aligned text; without them the usual proportions are taken."""
+    fitted = e.align_point is not None and e.halign in (3, 5)
+    if e.halign == 4 or (e.valign == 2 and not fitted):
+        return 0.0
+    tall, drop, sign = e.height, 1.0 / 3.0, 1.0
+    if d is not None:
+        rec = d.table_get("textstyles", e.style) or {}
+        sign = -1.0 if rec.get("upside_down") else 1.0
+        if fitted and e.halign == 3 or e.valign == 1:
+            from types import SimpleNamespace
+
+            from app.display import shapes
+
+            ctx = SimpleNamespace(textstyle=lambda _n: rec, textfill=0)
+            drop = shapes.fontset(ctx, e.style)[1].desc
+            if fitted and e.halign == 3:
+                tall = shapes.text(e if isinstance(e, Text) else Text(position=e.position, align_point=e.align_point, height=e.height, text=e.tag, style=e.style, halign=3), ctx)[0]["height"]
+    if fitted or e.valign == 0:
+        return -tall * sign
+    return tall * sign if e.valign == 3 else -(1.0 + 2.0 * drop) * tall * sign
+
+
+def _raise(e, d=None) -> None:
+    k = _rise(e, d)
+    for name in ("position", "align_point"):
+        p = getattr(e, name)
+        if p is not None:
+            setattr(e, name, [p[0] - math.sin(e.rotation) * k, p[1] + math.cos(e.rotation) * k, p[2]])
+
+
+def _swap_ends(e) -> None:
+    if e.align_point is not None and e.halign in (3, 5):
+        e.position, e.align_point = e.align_point, e.position
+    elif e.halign == 0:
+        e.halign = 2
+        if not e.valign or e.align_point is None:
+            e.align_point = list(e.position)
+    elif e.halign == 2:
+        e.halign = 0
+        if not e.valign and e.align_point is not None:
+            e.position, e.align_point = e.align_point, None
+
+
+def turn_over(e, d=None):
+    """The same box with the letters the other way up."""
+    if e.align_point is not None and e.halign in (3, 5):
+        e.rotation = geom.angle_of(e.position, e.align_point)
+    _swap_ends(e)
+    e.rotation += math.pi
+    _raise(e, d)
+    return e
+
+
+def text_through(e, m, d=None):
     """Text cannot be drawn mirrored on its own, so through a mirrored block it stays readable and covers the place of its mirror
     image. Going back through the inverse gives the first text again."""
     flat = isinstance(e, MText)
@@ -176,22 +231,9 @@ def _text_through(e, m):
         row, col = divmod(e.attachment - 1, 3)
         e.attachment = (2 - row) * 3 + col + 1 if same else row * 3 + (2 - col) + 1
     elif same:
-        k = 0.0 if e.halign == 4 or (e.valign == 2 and not fitted) else e.height * (1.0 if e.valign == 3 and not fitted else -1.0)
-        d = [-math.sin(turned) * k, math.cos(turned) * k, 0.0]
-        for name in ("position", "align_point"):
-            p = getattr(e, name)
-            if p is not None:
-                setattr(e, name, [p[0] + d[0], p[1] + d[1], p[2]])
-    elif fitted:
-        e.position, e.align_point = e.align_point, e.position
-    elif e.halign == 0:
-        e.halign = 2
-        if not e.valign or e.align_point is None:
-            e.align_point = list(e.position)
-    elif e.halign == 2:
-        e.halign = 0
-        if not e.valign and e.align_point is not None:
-            e.position, e.align_point = e.align_point, None
+        _raise(e, d)
+    else:
+        _swap_ends(e)
     return e
 
 
@@ -229,7 +271,7 @@ def _carry(src, out):
     return out
 
 
-def clone_through(e, m):
+def clone_through(e, m, d=None):
     from app.cmd import grips
 
     c = type(e).from_dict(e.to_dict())
@@ -237,9 +279,9 @@ def clone_through(e, m):
     if isinstance(c, Insert):
         return _insert_through(c, m, similar)
     if not similar:
-        return apply_loose(c, m)
+        return apply_loose(c, m, d)
     if mirror and isinstance(c, (Text, MText, AttDef)):
-        return _text_through(c, m)
+        return text_through(c, m, d)
     origin = [0.0, 0.0]
     try:
         if mirror and isinstance(c, Hatch) and not c.solid and not c.gradient:

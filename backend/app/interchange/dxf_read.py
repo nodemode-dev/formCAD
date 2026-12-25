@@ -744,7 +744,7 @@ class Reader:
                     rec["linetype"] = lt
             atts.append(rec)
         ins.attributes = atts
-        self.shift_jobs.append((ins, [ocs.world(a.dxf.insert)[:2] if ocs.faces_down(a) else (float(a.dxf.insert[0]), float(a.dxf.insert[1])) for a in e.attribs]))
+        self.shift_jobs.append((ins, [(self.r_text(a), int(a.dxf.get("text_generation_flag", 0) or 0), ocs.faces_down(a)) for a in e.attribs]))
         return ins
 
     def r_acad_table(self, e):
@@ -764,7 +764,7 @@ class Reader:
         self.r.convert("table to block reference")
         return Insert(block=name, position=_v3(e.dxf.insert), normal=ocs.table_normal(e))
 
-    def attrib_shifts(self, ins, pts) -> None:
+    def attrib_shifts(self, ins, texts) -> None:
         try:
             from app.doc import attribs as AT
             from app.doc import blockdefs, blockxf
@@ -777,16 +777,10 @@ class Reader:
             det = m[0] * m[3] - m[1] * m[2]
             if abs(det) < 1e-18:
                 return
-            for row, got in zip(ins.attributes, pts):
+            for row, (text, flags, down) in zip(ins.attributes, texts):
                 adef = defs.get(str(row["tag"]).casefold())
-                if adef is None:
-                    continue
-                want = blockdefs.insert_point(m, [adef.position[0], adef.position[1]])
-                dx, dy = float(got[0]) - want[0], float(got[1]) - want[1]
-                sx = (m[3] * dx - m[2] * dy) / det
-                sy = (-m[1] * dx + m[0] * dy) / det
-                if abs(sx) > 1e-6 or abs(sy) > 1e-6:
-                    row["shift"] = [sx, sy]
+                if adef is not None:
+                    AT.place_like(self.d, adef, m, row, text, flags, down)
         except Exception:
             return
 
@@ -1249,8 +1243,8 @@ class Reader:
 
     def finish(self, fc: dict) -> None:
         d = self.d
-        for ins, pts in self.shift_jobs:
-            self.attrib_shifts(ins, pts)
+        for ins, texts in self.shift_jobs:
+            self.attrib_shifts(ins, texts)
         if self.tilted:
             n = sum(self.tilted.values())
             self.r.note("%d object%s in a tilted plane (%s) %s drawn flat, so the place can be wrong. The direction of the plane is kept when the drawing is saved." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.tilted.items())), "is" if n == 1 else "are"))

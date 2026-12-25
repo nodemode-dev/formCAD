@@ -725,8 +725,17 @@ class Writer:
         ent.knots = [float(k) for k in e.knots]
         return ent
 
+    def lettering(self, e) -> dict:
+        """Other programs look at the text itself, not at its style, for letters that run backwards (2) or upside down (4). A text
+        fitted between two points is left to its style: there they mean something else by backwards."""
+        rec = self.d.tables["textstyles"].get(e.style or "Standard") or {}
+        if rec.get("backwards") and e.halign in (3, 5) and e.align_point is not None:
+            return {}
+        flags = (2 if rec.get("backwards") else 0) | (4 if rec.get("upside_down") else 0)
+        return {"text_generation_flag": flags} if flags else {}
+
     def w_text(self, e, lay):
-        a = {"insert": _p3(e.position), "height": float(e.height), "text": C.esc_line(e.text), "rotation": math.degrees(e.rotation), "style": e.style or "Standard"}
+        a = {"insert": _p3(e.position), "height": float(e.height), "text": C.esc_line(e.text), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", **self.lettering(e)}
         if abs(e.width_factor - 1.0) > 1e-12:
             a["width"] = float(e.width_factor)
         if e.oblique:
@@ -753,7 +762,7 @@ class Writer:
     def w_attdef(self, e, lay):
         m = e.modes or {}
         flags = (1 if m.get("invisible") else 0) | (2 if m.get("constant") else 0) | (4 if m.get("verify") else 0) | (8 if m.get("preset") else 0)
-        a = {"insert": _p3(e.position), "tag": e.tag.replace(" ", "_"), "prompt": C.esc_line(e.prompt), "text": C.esc_line(e.default), "height": float(e.height), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", "flags": flags}
+        a = {"insert": _p3(e.position), "tag": e.tag.replace(" ", "_"), "prompt": C.esc_line(e.prompt), "text": C.esc_line(e.default), "height": float(e.height), "rotation": math.degrees(e.rotation), "style": e.style or "Standard", "flags": flags, **self.lettering(e)}
         if abs(e.width_factor - 1.0) > 1e-12:
             a["width"] = float(e.width_factor)
         if e.oblique:
@@ -794,10 +803,10 @@ class Writer:
                 tag = str(att.get("tag", ""))
                 adef = defs.get(tag.casefold())
                 if adef is not None and m is not None:
-                    t = AT.reference_text(adef, att.get("value", ""), m, att)
+                    t = AT.reference_text(adef, att.get("value", ""), m, att, self.d)
                     pos = _p3(t.position)
                     height, rot, style = t.height, t.rotation, t.style
-                    attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": pos, "height": height, "rotation": math.degrees(rot), "style": style}
+                    attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": pos, "height": height, "rotation": math.degrees(rot), "style": style, **self.lettering(t)}
                     if t.halign:
                         attrs["halign"] = int(t.halign)
                     if t.valign:
@@ -806,8 +815,8 @@ class Writer:
                         attrs["align_point"] = _p3(t.align_point)
                     if abs(t.width_factor - 1.0) > 1e-12:
                         attrs["width"] = t.width_factor
-                    if adef.oblique:
-                        attrs["oblique"] = math.degrees(adef.oblique)
+                    if t.oblique:
+                        attrs["oblique"] = math.degrees(t.oblique)
                     own = att.get("hidden")
                     fl = (1 if (AT.mode_of(adef, "invisible") if own is None else own) else 0) | (4 if AT.mode_of(adef, "verify") else 0) | (8 if AT.mode_of(adef, "preset") else 0)
                     attrs["flags"] = fl

@@ -324,7 +324,8 @@ def test_the_attribute_of_a_mirrored_block_is_written_where_formcad_shows_it(sca
     (att,) = doc.modelspace().query("INSERT").first.attribs
     along = np.subtract(text[1], text[0])
     assert att.dxf.get("extrusion", Vec3(0, 0, 1)) == Vec3(0, 0, 1)
-    assert np.hypot(*np.subtract((att.dxf.insert.x, att.dxf.insert.y), text[0])) < 0.5 * att.dxf.height
+    at = att.dxf.align_point if att.dxf.halign else att.dxf.insert
+    assert np.hypot(*np.subtract((at.x, at.y), text[1 if att.dxf.halign == 2 else 0])) < 0.5 * att.dxf.height
     assert math.isclose(math.cos(math.radians(att.dxf.rotation) - math.atan2(along[1], along[0])), 1.0, abs_tol=1e-9)
 
 
