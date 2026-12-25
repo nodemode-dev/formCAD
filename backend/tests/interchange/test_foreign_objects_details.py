@@ -33,7 +33,9 @@ def rich(tmp_path):
     b = d.blocks.new("DET")
     b.add_circle((0, 0), 5)
     b.block.dxf.description, b.units = "a detail", 4
-    m.add_blockref("DET", (80, -255))
+    b.add_attdef("NO", (1, 1), "x", height=1)
+    m.add_blockref("DET", (80, -255)).add_attrib("NO", "7", (81, -254), {"height": 1}).set_xdata("ACAD", [(1000, "tag")])
+    m.add_wipeout([(100, -300), (120, -300), (110, -280)], dxfattribs={}).dxf.layer = "MASKS"
     m.add_text("BACK", height=3, dxfattribs={"insert": (90, -180), "text_generation_flag": 2})
     m.add_text("FIT", height=3).set_placement((0, -180), (20, -180), align=TextEntityAlignment.FIT)
     m.add_polyline2d([(30, -200), (40, -190), (50, -200)], dxfattribs={"default_start_width": 1, "default_end_width": 2})
@@ -66,6 +68,7 @@ def check(path):
     assert (one("LEADER").dxf.annotation_type, one("LEADER").dxf.annotation_handle) == (0, note.dxf.handle)
     det = d.blocks.get("DET")
     assert det.block.dxf.description == "a detail" and det.units == 4
+    assert one("INSERT").attribs[0].get_xdata("ACAD")[0].value == "tag" and one("WIPEOUT").dxf.layer == "MASKS"
     pl = one("POLYLINE")
     assert [(v.dxf.start_width, v.dxf.end_width) for v in pl.vertices] == [(1, 2)] * 3
     assert (one("IMAGE").dxf.brightness, one("IMAGE").dxf.contrast, one("IMAGE").dxf.fade) == (70, 30, 20)

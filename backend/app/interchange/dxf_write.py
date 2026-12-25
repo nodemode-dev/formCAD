@@ -515,9 +515,10 @@ class Writer:
         if not self.doc.entitydb.reset_handle(ent, hx):
             self.r.warn("Handle %X was already taken in the output." % handle)
 
-    def put_xdata(self, ent, e) -> None:
-        if e.xdata:
-            for app, items in e.xdata.items():
+    def put_xdata(self, ent, e, xdata=None) -> None:
+        xdata = e.xdata if xdata is None else xdata
+        if xdata:
+            for app, items in xdata.items():
                 try:
                     self.appid(app)
                     ent.set_xdata(app, [(int(c), v) for c, v in items])
@@ -840,6 +841,7 @@ class Writer:
                 att_ent = ent.add_attrib(tag, attrs["text"], insert=attrs["insert"], dxfattribs={k: v for k, v in attrs.items() if k not in ("tag", "text", "insert")})
                 if adef is not None and m is not None:
                     self.several(att_ent, t, AT.several(adef, att))
+                self.put_xdata(att_ent, e, att.get("xdata") or {})
                 if att.get("off"):
                     att_ent.dxf.invisible = 1
                 if att.get("lock_position") and self.rank >= R2007:
@@ -1088,6 +1090,7 @@ class Writer:
 
     def w_wipeout(self, e, lay):
         ent = lay.add_wipeout([(float(p[0]), float(p[1])) for p in e.points], dxfattribs=self.props(e))
+        ent.dxf.layer = e.layer or "0"
         return ent
 
     def w_underlay(self, e, lay):

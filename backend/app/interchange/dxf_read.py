@@ -727,6 +727,8 @@ class Reader:
         def look(at) -> dict:
             own = type(ins)()
             self.common(at, own)
+            if own.xdata and at.dxftype() == "ATTRIB":
+                rec["xdata"] = own.xdata
             return {"layer": own.layer, "color": own.color, "linetype": own.linetype, "lineweight": own.lineweight}
 
         for a in e.attribs:
