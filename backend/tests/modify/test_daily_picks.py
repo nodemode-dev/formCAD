@@ -7,7 +7,7 @@ from tests.support import geometry
 
 
 def kinds(doc) -> list:
-    return sorted(e["kind"] for e in doc.entities())
+    return sorted(e["kind"] for e in doc.entities() if e["owner"] == "model")
 
 
 def test_erase_last_after_a_hatch_takes_the_hatch_and_leaves_its_outline(doc):
@@ -50,10 +50,12 @@ def test_a_corner_is_rounded_by_typing_both_pick_points(doc):
 
 
 def test_a_fence_selects_text_and_blocks_it_crosses(doc):
-    doc.type("-TEXT", "10,0", "2", "0", "Hall")
+    doc.type("TEXT", "10,0", "2", "0", "Hall", "")
+    door_block(doc)
+    assert kinds(doc) == ["insert", "text"]
     keep = line(doc, "0,9", "30,9")
     doc.type("ERASE", "F", "0,1", "30,1", "", "")
-    assert doc.handles() == [keep]
+    assert kinds(doc) == ["line"] and ent(doc, keep)
 
 
 def ladder(doc) -> int:

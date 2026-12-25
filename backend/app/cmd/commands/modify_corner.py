@@ -88,6 +88,32 @@ def _chamfer_dists(w1, w2, p):
     return p["d1"], p["d2"]
 
 
+def _round_end(e1, q1, e2, q2, trim):
+    """Two parallel lines get a half circle at the picked ends, as wide as they are apart, whatever the radius is."""
+    a, b = e1.start[:2], e1.end[:2]
+    u, v = K.unit(K.sub(b, a)), K.unit(K.sub(e2.end[:2], e2.start[:2]))
+    if u is None or v is None or abs(K.cross(u, v)) >= K.PARALLEL:
+        return None
+    if math.dist(q1, a) < math.dist(q1, b):
+        a, b, u = b, a, [-u[0], -u[1]]
+    foot = K.add_scaled(e2.start[:2], v, K.dot(K.sub(b, e2.start[:2]), v))
+    if math.dist(b, foot) <= EPS:
+        return None
+    bulge = 1.0 if K.cross(u, K.sub(foot, b)) > 0 else -1.0
+    out = {"set": {}, "new": [_connector("fillet", b, foot, bulge)], "drop": [], "src": e1}
+    if trim:
+        c = _clone(e2)
+        end = [foot[0], foot[1], 0.0]
+        if math.dist(q2, e2.start[:2]) < math.dist(q2, e2.end[:2]):
+            c.start = end
+        else:
+            c.end = end
+        if math.dist(c.start[:2], c.end[:2]) <= EPS:
+            return None
+        out["set"][e2.handle] = c
+    return out
+
+
 def _pair(kind, e1, q1, e2, q2, p, trim):
     verb = _verb(kind)
     if kind == "chamfer" and not (isinstance(e1, Line) and isinstance(e2, Line)):
@@ -97,6 +123,10 @@ def _pair(kind, e1, q1, e2, q2, p, trim):
         raise CommandError("Cannot %s that object." % verb)
     if e1.handle == e2.handle:
         raise CommandError("Cannot %s an object to itself." % verb)
+    if kind == "fillet" and isinstance(e1, Line) and isinstance(e2, Line):
+        round_end = _round_end(e1, q1, e2, q2, trim)
+        if round_end is not None:
+            return round_end
     try:
         if kind == "fillet":
             res = K.solve(p1, p2, q1, q2, p["r"])
@@ -278,7 +308,14 @@ def _with_line(kind, poly, qp, line, ql, p, trim, poly_first):
     pl = K.piece_of(line)
     verts = polyedit.clone_verts(poly.vertices)
     flipped = False
-    if i == 0 and n > 2 or (n == 2 and math.dist(qp, verts[0]["p"]) < math.dist(qp, verts[1]["p"])):
+    if n == 2:
+        ends = [v["p"][:2] for v in verts]
+        meet = K.intersections({"t": "line", "a": ends[0], "b": ends[1]}, pl, qp)
+        side = K._dir_from({"t": "line", "a": ends[0], "b": ends[1]}, meet[0], qp[:2]) if meet else [0.0, 0.0]
+        near = K.dot(K.sub(ends[1], ends[0]), side) > 0
+    else:
+        near = i == 0
+    if near:
         verts = polyedit.reverse_vertices(verts, False)
         flipped = True
     if abs(verts[-2].get("bulge", 0.0) or 0.0) > geom.TINY_BULGE:

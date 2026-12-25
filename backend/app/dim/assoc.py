@@ -70,6 +70,32 @@ def _shift_point(ent, name, dx, dy):
         setattr(ent, name, [cur[0] + dx, cur[1] + dy, cur[2] if len(cur) > 2 else 0.0])
 
 
+def _recounted(doc, handle, now) -> bool:
+    """True when the edit added or took away vertices, so that a vertex number names another corner than before."""
+    tx = getattr(doc, "_tx", None)
+    old = tx.before.get(("e", handle)) if tx is not None else None
+    if old is None or now.kind != "lwpolyline":
+        return False
+    rows = old.get("vertices") if isinstance(old, dict) else getattr(old, "vertices", None)
+    return rows is not None and len(rows) != len(now.vertices)
+
+
+def _again(d, dim, handles, p, tol):
+    """A link to the same place on what the edit left there, best kind of feature first."""
+    best = None
+    for h in handles:
+        e = d.ents.get(h)
+        if e is None or e.kind == "dimension" or e.owner != dim.owner or not d.visible(e) or viewsrc.is_view(e):
+            continue
+        for link in features.features_of(e):
+            fp = features.feature_point(e, link)
+            if fp is not None and _same(fp, p, tol):
+                rank = features.RANK.get(link["t"], 3)
+                if best is None or rank < best[0]:
+                    best = (rank, dict(link, h=h))
+    return best[1] if best else None
+
+
 def follow(doc, changed):
     d = doc.drawing
     tol = d.tolerances["absolute"] * 10.0
@@ -92,6 +118,12 @@ def follow(doc, changed):
             obj = d.ents.get(link.get("h"))
             fp = (viewsrc.point(d, link) if viewsrc.is_view(obj) else features.feature_point(obj, link)) if obj is not None else None
             cur = _pt(dim, name)
+            if cur is not None and not dim_changed and (obj is None or _recounted(doc, link.get("h"), obj)):
+                found = _again(d, dim, changed if obj is None else (link["h"],), cur, tol)
+                if found:
+                    keep[name] = found
+                dropped = True
+                continue
             if fp is None or cur is None:
                 dropped = True
                 continue
