@@ -38,6 +38,17 @@ def point_of(ent, part: str):
         q = nurbs.point_at(c, u)
         return [q[0], q[1]]
     if k == "lwpolyline" and ent.vertices:
+        if part in ("center", "ring"):
+            n = len(ent.vertices)
+            return [sum(v["p"][0] for v in ent.vertices) / n, sum(v["p"][1] for v in ent.vertices) / n]
+        arc = None
+        if part[:1] in ("s", "c") and part[1:].isdigit() and int(part[1:]) < len(ent.vertices):
+            i = int(part[1:])
+            arc = adapt.seg_arc(ent.vertices[i]["p"], ent.vertices[(i + 1) % len(ent.vertices)]["p"], ent.vertices[i].get("bulge"))
+        if arc is not None:
+            c, r, a0, a1 = arc[:4]
+            a = a0 + ((a1 - a0) % math.tau) / 2.0
+            return [c[0], c[1]] if part[0] == "c" else [c[0] + r * math.cos(a), c[1] + r * math.sin(a)]
         if part[:1] == "v" and part[1:].isdigit() and int(part[1:]) < len(ent.vertices):
             p = ent.vertices[int(part[1:])]["p"]
             return [p[0], p[1]]
@@ -109,7 +120,7 @@ def compute(doc) -> dict:
                     continue
                 n = slots.get(h, 0)
                 slots[h] = n + 1
-                out["glyphs"].setdefault(h, []).append({"id": r["id"], "k": r["kind"], "p": p, "slot": n, "dangling": bool(r.get("dangling"))})
+                out["glyphs"].setdefault(h, []).append({"id": r["id"], "k": "equal" if r["kind"] == "regular" else r["kind"], "p": p, "slot": n, "dangling": bool(r.get("dangling"))})
     return out
 
 

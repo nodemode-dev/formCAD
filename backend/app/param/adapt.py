@@ -1,7 +1,7 @@
 import math
 import re
 
-from app.doc import curvepath
+from app.doc import curvepath, geom
 from app.param import store as S
 from app.solve import Sketch
 from app.solve.errors import SolverFault
@@ -16,12 +16,28 @@ POINT_PARTS = {
     "spline": ("whole", "start", "end"),
 }
 KIND_NAMES = {"line": "line", "point": "point", "circle": "circle", "arc": "arc", "ellipse": "ellipse", "lwpolyline": "polyline", "spline": "spline"}
-SEG_RE = re.compile(r"^([vs])(\d+)$")
+SEG_RE = re.compile(r"^([vsc])(\d+)$")
 MOVE_TOL = 1e-12
+FIRM = 1e3
+
+
+def _spot(ent, name):
+    if ent.kind == "lwpolyline":
+        return ent.vertices[int(name[1:])]["p"]
+    if ent.kind == "line":
+        return ent.start if name == "start" else ent.end
+    a = ent.start_angle if name == "start" else ent.end_angle
+    return [ent.center[0] + ent.radius * math.cos(a), ent.center[1] + ent.radius * math.sin(a)]
+
+
+def seg_arc(a, b, bulge):
+    return geom.bulge_to_arc(a, b, float(bulge or 0.0))
 
 
 class Binding:
     def __init__(self, handle, kind, ids, closed=False, nv=0, arc=False):
+        self.turns = []
+        self.middle = None
         self.handle = handle
         self.kind = kind
         self.ids = ids
@@ -105,22 +121,41 @@ class Network:
                 raise S.ParamError("A polyline needs two vertices to be constrained.")
             closed = bool(ent.closed) and nv >= 3
             count = nv if closed else nv - 1
-            ids = []
+            ids, turns = [], []
             for i in range(count):
                 a, c = verts[i]["p"], verts[(i + 1) % nv]["p"]
-                ids.append(sk.add_line(a[0], a[1], c[0], c[1]))
+                arc = seg_arc(a, c, verts[i].get("bulge"))
+                turns.append(0 if arc is None else 1 if arc[4] else -1)
+                ids.append(sk.add_line(a[0], a[1], c[0], c[1]) if arc is None else sk.add_arc(arc[0][0], arc[0][1], arc[1], arc[2], arc[3]))
             b = Binding(handle, k, ids, closed, nv)
+            b.turns = turns
             for i in range(count - 1):
-                self.implicit(ids[i], ids[i + 1])
+                self.implicit(self.seg_end(b, i, 1), self.seg_end(b, i + 1, 0))
             if closed:
-                self.implicit(ids[-1], ids[0])
+                self.implicit(self.seg_end(b, count - 1, 1), self.seg_end(b, 0, 0))
         self.bind[handle] = b
         return b
 
     def implicit(self, a, b) -> None:
+        self.unseen("coincident", [a, b])
+
+    def unseen(self, kind, refs) -> None:
         cid = self.next_implicit
         self.next_implicit += 1
-        self.sk.restore(cid, "coincident", [(a, "end"), (b, "start")])
+        self.sk.restore(cid, kind, refs)
+
+    def seg_end(self, b, i, far):
+        """The solver's reference for the start (far 0) or the end (far 1) of a polyline segment, whichever way its arc turns."""
+        return (b.ids[i], "end" if bool(far) != (b.turns[i] < 0) else "start")
+
+    def centre_of(self, b):
+        if b.middle is None:
+            if not b.closed:
+                raise S.ParamError("Only a closed polyline has a centre.")
+            pts = [v["p"] for v in self.d.get(b.handle).vertices]
+            b.middle = self.sk.add_point(sum(p[0] for p in pts) / b.nv, sum(p[1] for p in pts) / b.nv)
+            self.unseen("centre", [(b.middle, "whole")] + [self.seg_end(b, i, 0) for i in range(len(b.ids))])
+        return (b.middle, "whole")
 
     def ref(self, handle, part):
         b = self.binding(handle)
@@ -137,21 +172,32 @@ class Network:
             part = "v0"
         elif part == "end" and not b.closed:
             part = "v%d" % (n - 1)
+        if part == "center":
+            return self.centre_of(b)
         m = SEG_RE.match(part)
         if m is None:
-            raise S.ParamError("A polyline reference is v<n> for a vertex or s<n> for a segment (counting from 0).")
+            raise S.ParamError("A polyline reference is v<n> for a vertex, s<n> for a segment or c<n> for the centre of an arc segment (counting from 0), or center.")
         i = int(m.group(2))
         if m.group(1) == "v":
             if i >= n:
                 raise S.ParamError("The polyline has no vertex %d." % i)
             if b.closed or i < n - 1:
-                return (b.ids[i], "start")
-            return (b.ids[-1], "end")
+                return self.seg_end(b, i, 0)
+            return self.seg_end(b, len(b.ids) - 1, 1)
         if i >= len(b.ids):
             raise S.ParamError("The polyline has no segment %d." % i)
+        if m.group(1) == "c":
+            if not b.turns[i]:
+                raise S.ParamError("Segment %d of the polyline is straight and has no centre." % i)
+            return (b.ids[i], "center")
         return (b.ids[i], "whole")
 
     def refs(self, raw) -> list:
+        if len(raw) == 1 and sanitize_part(raw[0][1]) == "ring":
+            b = self.binding(int(raw[0][0]))
+            if not b.closed or any(b.turns) or b.nv < 3:
+                raise S.ParamError("Only a closed polyline of straight sides can be regular.")
+            return [(i, "whole") for i in b.ids]
         return [self.ref(int(h), p) for h, p in raw]
 
     def add_record(self, rec: dict, value=None, record_ctx=True):
@@ -160,8 +206,11 @@ class Network:
             value = self.scope.lookup(rec["label"]) if rec.get("driving", True) else rec.get("value")
         elif value is None:
             value = rec.get("value")
+        ctx = dict(rec.get("ctx") or {})
+        if rec["kind"] == "fix" and rec.get("at") and not ctx:
+            ctx = {"pt": list(rec["at"])}
         try:
-            self.sk.restore(rec["id"], rec["kind"], refs, value, rec.get("label") or None, dict(rec.get("ctx") or {}))
+            self.sk.restore(rec["id"], rec["kind"], refs, value, rec.get("label") or None, ctx)
         except SolverFault as err:
             raise S.ParamError(str(err))
         self.recs[rec["id"]] = rec
@@ -187,6 +236,10 @@ class Network:
         if before is None or after is None or len(before) != len(after):
             self.hold([handle], weight)
             return
+        weight *= FIRM
+        if not turned(old, ent) and all(len(pa) == len(pb) for pa, pb in zip(before, after)) and b.kind in ("line", "point", "circle", "arc", "lwpolyline") and any(c.kind in ("tangent", "smooth") for c in self.sk.cons.values()):
+            self.lead(b, old, ent, before, after, weight)
+            return
         for eid, pa, pb in zip(b.ids, before, after):
             if len(pa) != len(pb):
                 self.sk.set_weight(eid, weight)
@@ -195,6 +248,32 @@ class Network:
                 same = _angle_close(x, y) if (b.kind == "arc" and j >= 3) else abs(x - y) <= MOVE_TOL
                 if not same:
                     self.sk.set_param_weight(eid, j, weight)
+
+    def lead(self, b, old, ent, before, after, weight: float) -> None:
+        """Put the object back where it was and pull the dragged points to their goal, so curves joined to it follow without turning over."""
+        sk = self.sk
+        for eid, was in zip(b.ids, before):
+            sk.set_values(eid, was)
+        if b.kind in ("point", "circle"):
+            off = sk.ents[b.ids[0]].off
+            for j, (x, y) in enumerate(zip(before[0], after[0])):
+                if abs(x - y) > MOVE_TOL:
+                    sk.set_param_weight(b.ids[0], j, weight)
+                    sk.path.append((off + j, x, y))
+            return
+        names = ["v%d" % i for i in range(b.nv)] if b.kind == "lwpolyline" else ["start", "end"]
+        spots = [(n, _spot(old, n), _spot(ent, n)) for n in names]
+        moved = [s for s in spots if math.hypot(s[1][0] - s[2][0], s[1][1] - s[2][1]) > 1e-9 * max(1.0, abs(s[1][0]), abs(s[1][1]))]
+        for name, p, q in moved:
+            pin = sk.add_point(p[0], p[1])
+            sk.set_weight(pin, weight)
+            self.implicit((pin, "whole"), self.ref(b.handle, name))
+            off = sk.ents[pin].off
+            sk.path += [(off, p[0], q[0]), (off + 1, p[1], q[1])]
+        for eid, was, now in zip(b.ids, before, after):
+            if len(was) == 5 and not moved and abs(was[2] - now[2]) > MOVE_TOL:
+                sk.set_param_weight(eid, 2, weight)
+                sk.path.append((sk.ents[eid].off + 2, was[2], now[2]))
 
     def measure(self, rec: dict) -> float:
         refs = self.refs(rec["refs"])
@@ -216,14 +295,24 @@ class Network:
         b = self.bind[handle]
         sk = self.sk
         if b.kind == "lwpolyline":
-            pts = []
-            for i, eid in enumerate(b.ids):
+            ends, bulges = [], []
+            for eid, turn in zip(b.ids, b.turns):
                 v = sk.values(eid)
-                pts.append([v[0], v[1]])
+                if not turn:
+                    ends.append(([v[0], v[1]], [v[2], v[3]]))
+                    bulges.append(0.0)
+                    continue
+                pair = [[v[0] + v[2] * math.cos(a), v[1] + v[2] * math.sin(a)] for a in v[3:5]]
+                ends.append((pair[0], pair[1]) if turn > 0 else (pair[1], pair[0]))
+                bulges.append(turn * math.tan(((v[4] - v[3]) % TAU) / 4.0))
+            pts = []
+            n = len(b.ids)
+            for i in range(n):
+                before = i - 1 if i or b.closed else i
+                pts.append(ends[before][1] if b.turns[i] and not b.turns[before] and before != i else ends[i][0])
             if not b.closed:
-                v = sk.values(b.ids[-1])
-                pts.append([v[2], v[3]])
-            return {"points": pts}
+                pts.append(ends[-1][1])
+            return {"points": pts, "bulges": bulges}
         return {"v": sk.values(b.ids[0])}
 
     def write_back(self) -> list:
@@ -240,12 +329,16 @@ class Network:
         vals = self.entity_values(ent.handle)
         k = b.kind
         if k == "lwpolyline":
-            pts = vals["points"]
-            if all(abs(pts[i][0] - v["p"][0]) <= MOVE_TOL and abs(pts[i][1] - v["p"][1]) <= MOVE_TOL for i, v in enumerate(ent.vertices)):
+            pts, bulges = vals["points"], vals["bulges"]
+            tol = 1e-10 * max([1.0] + [abs(c) for p in pts for c in p]) if any(b.turns) else MOVE_TOL
+            same = all(abs(pts[i][0] - v["p"][0]) <= tol and abs(pts[i][1] - v["p"][1]) <= tol for i, v in enumerate(ent.vertices))
+            if same and all(not turn or abs(k - float(v.get("bulge") or 0.0)) <= 1e-10 * max(1.0, abs(k)) for k, turn, v in zip(bulges, b.turns, ent.vertices)):
                 return False
             ent = self.d.modify(ent.handle)
             for i, v in enumerate(ent.vertices):
                 v["p"] = [pts[i][0], pts[i][1]] + list(v["p"][2:])
+                if i < len(bulges) and b.turns[i]:
+                    v["bulge"] = bulges[i]
             return True
         v = vals["v"]
         if k == "line":
@@ -344,8 +437,17 @@ def params_of(ent):
         n = len(ent.vertices)
         closed = bool(ent.closed) and n >= 3
         count = n if closed else n - 1
-        return [[ent.vertices[i]["p"][0], ent.vertices[i]["p"][1], ent.vertices[(i + 1) % n]["p"][0], ent.vertices[(i + 1) % n]["p"][1]] for i in range(count)]
+        out = []
+        for i in range(count):
+            p, q = ent.vertices[i]["p"], ent.vertices[(i + 1) % n]["p"]
+            arc = seg_arc(p, q, ent.vertices[i].get("bulge"))
+            out.append([p[0], p[1], q[0], q[1]] if arc is None else [arc[0][0], arc[0][1], arc[1], arc[2], arc[3]])
+        return out
     return None
+
+
+def turned(a, b) -> bool:
+    return a.kind == "lwpolyline" and any(float(x.get("bulge") or 0.0) * float(y.get("bulge") or 0.0) < 0 for x, y in zip(a.vertices, b.vertices))
 
 
 def _close(a, b) -> bool:
@@ -388,8 +490,7 @@ def load(d, seeds=None, sketch=None, scope=None, everything=False):
     for h in sorted(seen):
         if d.get(h) is not None:
             net.binding(h)
-    for cid in sorted(chosen):
-        r = chosen[cid]
+    for r in sorted(chosen.values(), key=lambda q: (q["kind"] != "coincident", q["id"])):
         if r.get("label") and not r.get("driving", True):
             net.load_driven(r)
         else:

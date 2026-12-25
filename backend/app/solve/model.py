@@ -10,6 +10,7 @@ from .errors import SolverFault
 
 PARAMS = {"point": 2, "line": 4, "circle": 3, "arc": 5, "ellipse": 5, "param": 1}
 ELLIPSE_ARC = 7
+STEP_LEAST = 1.0 / 256.0
 
 
 class Ent:
@@ -56,6 +57,37 @@ class Sketch:
         self.aux = {}
         self._reuse = []
         self._taken = []
+        self.joints = {}
+        self.path = []
+
+    def _keep(self, c):
+        self.cons[c.id] = c
+        if c.kind == "coincident":
+            self._join(c)
+
+    def _join(self, c):
+        (ea, pa), (eb, pb) = (K.split_ref(self, r) for r in c.refs)
+        if not {ea.kind, eb.kind} & {"arc", "circle"} or not {pa, pb} <= {"start", "end", "whole"} or pa == pb == "whole":
+            return
+        if "point" in (ea.kind, eb.kind) or (ea.id, eb.id) in self.joints or (eb.id, ea.id) in self.joints:
+            return
+        self.joints[(ea.id, eb.id)] = (pa, pb)
+        self._retouch(ea.id, eb.id)
+
+    def _retouch(self, a, b):
+        for t in [t for t in self.cons.values() if t.kind in ("tangent", "smooth") and set(t.ents) == {a, b}]:
+            self.cons[t.id] = self._make(t.kind, t.refs, t.value, t.name, t.ctx, t.id)
+
+    def _forget(self, cid):
+        c = self.cons.pop(cid)
+        if c.kind != "coincident":
+            return
+        ends = [K.split_ref(self, r)[0].id for r in c.refs]
+        gone = [k for k in (tuple(ends), tuple(ends[::-1])) if self.joints.pop(k, None) is not None]
+        if gone:
+            for k in [k for k in self.cons.values() if k.kind == "coincident" and set(k.ents) == set(ends)]:
+                self._join(k)
+            self._retouch(*ends)
 
     def xarray(self):
         return np.array(self._x, dtype=float)
@@ -166,7 +198,11 @@ class Sketch:
             pre = K.PREFIX[kind]
             self._count[pre] = self._count.get(pre, 0) + 1
             name = "%s%d" % (pre, self._count[pre])
-        tpl = template(lambda r: K.split_ref(self, r), kind, refs, value, ctx)
+        met = None
+        if kind in ("tangent", "smooth"):
+            a, b = (K.split_ref(self, r)[0] for r in refs)
+            met = K._met(self, b, a) if b.kind == "line" and a.kind != "line" else K._met(self, a, b)
+        tpl = template(lambda r: K.split_ref(self, r), kind, refs, value, ctx, met)
         return N.Cons(cid, kind, group, refs, value, name, rows, np.array(vars_, dtype=int), fn, ctx, ents, tpl)
 
     def _label(self, c):
@@ -174,7 +210,7 @@ class Sketch:
 
     def restore(self, cid, kind, refs, value=None, name=None, ctx=None):
         c = self._make(kind, refs, value, name, dict(ctx or {}), cid)
-        self.cons[cid] = c
+        self._keep(c)
         self._cid = max(self._cid, cid + 1)
         return c
 
@@ -193,7 +229,7 @@ class Sketch:
         cid = self._cid if cid is None else cid
         c = self._make(kind, refs, value, name, dict(ctx or {}), cid)
         self._cid = max(self._cid, cid) + 1
-        self.cons[cid] = c
+        self._keep(c)
         before = list(self._x)
         rep = self.solve()
         rep.constraint = self._label(c)
@@ -202,7 +238,7 @@ class Sketch:
         if force and rep.ok:
             return rep
         self._x = before
-        del self.cons[cid]
+        self._forget(cid)
         self._drop_aux(cid)
         if c.name and c.group == "dimensional":
             pre = K.PREFIX[kind]
@@ -217,7 +253,7 @@ class Sketch:
     def remove(self, cid):
         if cid not in self.cons:
             raise SolverFault("unknown constraint")
-        del self.cons[cid]
+        self._forget(cid)
         self._drop_aux(cid)
 
     def set_value(self, cid, value, analyse=True):
@@ -365,7 +401,71 @@ class Sketch:
                 return []
         return out
 
+    def sound(self, was, every=False) -> bool:
+        """False when an arc, or a line beside one (with `every`, any line), turned over on the way from `was` to the present values."""
+        x = self._x
+        beside = {i for c in self.cons.values() for i in c.ents} if every else set()
+        for e in self.ents.values():
+            o = e.off
+            if e.kind in ("circle", "arc") and x[o + 2] <= 1e-9 * max(1.0, abs(was[o + 2])):
+                return False
+            if e.kind == "arc" and x[o:o + 5] != was[o:o + 5]:
+                before = was[o + 4] - was[o + 3]
+                now = before % K.TAU + (x[o + 4] - x[o + 3]) - before
+                if not 1e-9 < now < K.TAU - 1e-9:
+                    return False
+        for c in self.cons.values():
+            if c.kind in ("tangent", "smooth"):
+                beside.update(c.ents)
+        for i in beside:
+            e = self.ents[i]
+            o = e.off
+            if e.kind == "line" and (x[o + 2] - x[o]) * (was[o + 2] - was[o]) + (x[o + 3] - x[o + 1]) * (was[o + 3] - was[o + 1]) < (0.0 if every else 1e-18):
+                return False
+        return True
+
+    def reach(self, goals, steps=8) -> bool:
+        """Take dimensions from their present size to a new one in small steps, so the shape cannot jump to its mirror image."""
+        for k in range(1, steps + 1):
+            was = list(self._x)
+            for cid, a, b in goals:
+                try:
+                    rep = self.set_value(cid, a + (b - a) * k / steps, analyse=False)
+                except SolverFault:
+                    return False
+                if not rep.ok:
+                    return False
+            if not self.sound(was, every=True):
+                return False
+        return True
+
+    def _travel(self, analyse):
+        """Move the dragged values to their goal in steps, and stop where the shape would turn over."""
+        path, self.path = self.path, []
+        good = list(self._x)
+        t, step = 0.0, 1.0
+        rep = Report()
+        bad = None
+        while t < 1.0 and step >= STEP_LEAST:
+            goal = min(1.0, t + step)
+            for i, a, b in path:
+                self._x[i] = b if goal == 1.0 else a + (b - a) * goal
+            got = self._solve(False)
+            if got.ok and self.sound(good):
+                rep, t, good = got, goal, list(self._x)
+                step *= 2.0
+                continue
+            bad = bad or (None if got.ok else got)
+            self._x = list(good)
+            step /= 2.0
+        if t == 0.0 and bad is not None:
+            return bad
+        return self._solve(True) if analyse else rep
+
     def solve(self, analyse=True):
+        return self._travel(analyse) if self.path else self._solve(analyse)
+
+    def _solve(self, analyse=True):
         t0 = time.perf_counter()
         rep = Report()
         x0 = self.xarray()

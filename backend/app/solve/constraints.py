@@ -8,7 +8,7 @@ TAU = 2.0 * math.pi
 
 GEOMETRIC = (
     "coincident", "collinear", "concentric", "fix", "parallel", "perpendicular",
-    "horizontal", "vertical", "tangent", "smooth", "symmetric", "equal", "midpoint", "block",
+    "horizontal", "vertical", "tangent", "smooth", "symmetric", "equal", "midpoint", "block", "regular", "centre",
 )
 
 
@@ -243,6 +243,44 @@ def _expand_line(sk, refs):
     return refs
 
 
+def _met(sk, ea, eb):
+    """The end (of ea, of eb) where the two are held together, or None. A tangency there is a right angle to the radius."""
+    pair = sk.joints.get((ea.id, eb.id))
+    if pair is not None:
+        return pair
+    pair = sk.joints.get((eb.id, ea.id))
+    return None if pair is None else (pair[1], pair[0])
+
+
+def _joint_tangent(ea, eb, met, touch):
+    pa, pb = met
+    if ea.kind == "line":
+        lo, c = ea.off, eb.off
+        touch(ea, [lo, lo + 1, lo + 2, lo + 3])
+        touch(eb, [c, c + 1])
+        if pa != "whole":
+            at = lo if pa == "start" else lo + 2
+
+            def fn(x):
+                dx, dy, L = _dir(x, lo)
+                return np.array([(dx * (x[at] - x[c]) + dy * (x[at + 1] - x[c + 1])) / L])
+            return fn
+        k = c + (3 if pb == "start" else 4)
+        touch(eb, [c + 2, k])
+
+        def fn(x):
+            dx, dy, L = _dir(x, lo)
+            return np.array([x[c + 2] * (dx * math.cos(x[k]) + dy * math.sin(x[k])) / L])
+        return fn
+    if pa == "whole":
+        ea, eb, pa = eb, ea, pb
+    a, b = ea.off, eb.off
+    k = a + (3 if pa == "start" else 4)
+    touch(ea, [a, a + 1, k])
+    touch(eb, [b, b + 1])
+    return lambda x: np.array([math.cos(x[k]) * (x[a + 1] - x[b + 1]) - math.sin(x[k]) * (x[a] - x[b])])
+
+
 def _block(sk, refs, x0, ctx, touch):
     pts, scal, angs, vecs = [], [], [], []
     for ref in refs:
@@ -462,7 +500,10 @@ def build(sk, kind, refs, value, ctx):
         eb, _ = split_ref(sk, refs[1])
         if eb.kind == "line" and ea.kind != "line":
             ea, eb = eb, ea
-        if ea.kind == "line" and eb.kind in ("circle", "arc"):
+        met = _met(sk, ea, eb) if ea.kind in ("line", "arc", "circle") and eb.kind in ("circle", "arc") else None
+        if met is not None:
+            fn = _joint_tangent(ea, eb, met, touch)
+        elif ea.kind == "line" and eb.kind in ("circle", "arc"):
             lo = lin((ea.id, "whole"))
             ce = crv((eb.id, "whole"))
             c = ce.off
@@ -508,6 +549,33 @@ def build(sk, kind, refs, value, ctx):
         else:
             raise SolverFault("tangent is defined for line with circle, arc or ellipse, and for circle or arc pairs")
         rows = 1
+    elif kind == "regular":
+        n = len(refs)
+        if n < 3:
+            raise SolverFault("regular needs a closed shape of three or more straight sides")
+        off = [lin(r) for r in refs]
+        if "turn" not in ctx:
+            a, b = off[0], off[1]
+            ctx["turn"] = _sign((x0[a + 2] - x0[a]) * (x0[b + 3] - x0[b + 1]) - (x0[a + 3] - x0[a + 1]) * (x0[b + 2] - x0[b]))
+        cos, sin = math.cos(TAU / n), math.sin(TAU / n) * ctx["turn"]
+
+        def fn(x):
+            out = []
+            for a, b, c in zip(off, off[1:], off[2:]):
+                ux, uy = x[b] - x[a], x[b + 1] - x[a + 1]
+                out += [x[c] - x[b] - cos * ux + sin * uy, x[c + 1] - x[b + 1] - sin * ux - cos * uy]
+            return np.array(out)
+        rows = 2 * (n - 2)
+    elif kind == "centre":
+        if len(refs) < 3:
+            raise SolverFault("a centre needs a point and the corners around it")
+        fp, corners = pt(refs[0]), [pt(r) for r in refs[1:]]
+
+        def fn(x):
+            got = [f(x) for f in corners]
+            px, py = fp(x)
+            return np.array([px - sum(g[0] for g in got) / len(got), py - sum(g[1] for g in got) / len(got)])
+        rows = 2
     elif kind == "symmetric":
         _need(refs, 3, kind)
         axis = lin(refs[2])

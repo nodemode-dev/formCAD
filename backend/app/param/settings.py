@@ -15,8 +15,8 @@ def number(value, name, low, high, integer=False):
 def update(d, changes: dict) -> dict:
     cfg = S.settings(d)
     for key, value in changes.items():
-        if key == "infer":
-            cfg["infer"] = number(value, "infer", 0, 1, True)
+        if key in ("infer", "sketch_infer"):
+            cfg[key] = number(value, key, 0, 1, True)
         elif key == "distance_tol":
             cfg[key] = number(value, "Distance tolerance", 1e-12, 1e6)
         elif key == "angle_tol":

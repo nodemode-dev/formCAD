@@ -3,7 +3,8 @@ from app.cmd.context import CommandError
 from app.cmd.commands.constraints_geom import pick
 from app.cmd.prompts import Prompt
 from app.cmd.registry import command, executes
-from app.param import adapt, marks, ops
+from app.param import adapt, intent, marks, ops
+from app.param import sketch as K
 from app.param import store as S
 from app.param import units as U
 from app.solve.errors import SolverFault
@@ -92,9 +93,21 @@ def split_entry(text):
     return None, text.strip()
 
 
-def finish(ctx, kind, refs, text=None, driving=True, name=None, sketch=None, value=None, force=False):
+def finish(ctx, kind, refs, text=None, driving=True, name=None, sketch=None, value=None, force=False, strict=False):
     label, expr = split_entry(text) if text else (None, "")
-    res = F.run_add(ctx, kind, refs, expr=expr or None, value=value, driving=driving, label=name or label, sketch=sketch, force=force)
+    more = {"label": name or label, "sketch": sketch}
+    try:
+        K.adopt(ctx.d)
+        res = ops.add_constraint(ctx.d, kind, refs, expr=expr or None, value=value, driving=driving, force=force, **more)
+    except ops.Refused as err:
+        why = err.explanation or {}
+        if not driving or not why or strict and why["kind"] == "conflict":
+            F.fail(ctx, err)
+        res = ops.add_constraint(ctx.d, kind, refs, driving=False, **more)
+        res["driven_because"] = [c["text"] for c in why["constraints"] if not c.get("new")]
+        ctx.say("%s was added as a driven dimension: it shows the size but does not set it, because the size already follows from %s." % (res["label"], ", ".join(res["driven_because"][:4]) or "the other relations"))
+    except (S.ParamError, ValueError) as err:
+        F.fail(ctx, err)
     shown = res.get("expr") or U.format_value(res.get("value") or 0.0)
     ctx.say("%s = %s" % (res["label"], shown))
     return res
@@ -105,22 +118,83 @@ def make(word):
         refs = yield from gather(ctx, word)
         if refs is None:
             return
-        kind = resolve_kind(ctx.d, word, refs)
+        yield from ask_size(ctx, resolve_kind(ctx.d, word, refs), refs)
+
+    return run
+
+
+def ask_size(ctx, kind, refs, turns=False):
+    ask = "Enter dimension value or name=expression (Reference for a driven dimension%s)" % (", Horizontal, Vertical or Aligned to turn it" if turns else "")
+    while True:
         meas = measured(ctx, kind, refs)
         shown = U.format_value(meas, 4)
-        r = yield Prompt("Enter dimension value or name=expression (Reference for a driven dimension)", ("text",), [], shown, shown, free_text=True)
+        r = yield Prompt(ask, ("text",), [], shown, shown, free_text=True)
         if r.kind not in ("text", "number"):
             return
         text = str(r.value)
-        if text.strip().lower() in ("r", "reference"):
+        word = text.strip().lower()
+        turned = {"h": "hdistance", "horizontal": "hdistance", "v": "vdistance", "vertical": "vdistance", "a": "distance", "aligned": "distance"}.get(word) if turns else None
+        if turned:
+            kind = turned
+            continue
+        if word in ("r", "reference"):
             finish(ctx, kind, refs, driving=False)
-            return
-        if r.from_default:
+        elif r.from_default:
             finish(ctx, kind, refs, value=float(U.format_value(meas)))
-            return
-        finish(ctx, kind, refs, text=text)
+        else:
+            finish(ctx, kind, refs, text=text)
+        return
 
-    return run
+
+def side_of(d, ref):
+    ent = d.get(ref[0])
+    return next((p for p in intent.pieces(ent) if p.part == ref[1]), None)
+
+
+def smart(d, a, b=None):
+    """What a size between the picked things is: (kind, references, whether it can be turned)."""
+    alone = b is None or a[0] == b[0] and d.get(a[0]).kind != "lwpolyline"
+    if d.get(a[0]).kind in ("line", "arc") and (a[1] == "mid" or alone):
+        a = [a[0], "whole"]
+    if b and d.get(b[0]).kind in ("line", "arc") and b[1] == "mid":
+        b = [b[0], "whole"]
+    p, q = side_of(d, a), side_of(d, b) if b else None
+    if alone or a == b:
+        if p is None:
+            raise CommandError("Pick a second object to measure a point to.")
+        return {"line": "distance", "arc": "radius", "circle": "diameter"}[p.kind], [a], False
+    ends = []
+    for ref, side in ((a, p), (b, q)):
+        if side is not None and side.kind != "line":
+            ref = [ref[0], "center" if ref[1] == "whole" else "c" + ref[1][1:]]
+        ends.append((ref, side if side is not None and side.kind == "line" else None))
+    (ra, la), (rb, lb) = ends
+    if la is not None and lb is not None:
+        u, v = intent.unit(la.a, la.b), intent.unit(lb.a, lb.b)
+        if abs(u[0] * v[1] - u[1] * v[0]) > 1e-9:
+            return "angle", [ra, rb], False
+        return "distance", [ra, [rb[0], lb.ends[0]]], False
+    return "distance", [ra, rb], la is None and lb is None
+
+
+@command("sketchdim", aliases=("smartdim",), group="constraints", label="Sketch dimension", description="Pick a line, arc, circle or two things and give the size: it drives the geometry.", menu="Parametric > Sketch Dimension")
+def sketchdim(ctx):
+    _, a = yield from pick(ctx, "Select a line, arc, circle or point", "either")
+    if a is None:
+        return
+    _, b = yield from pick(ctx, "Select a second object, or press Enter to size the first", "either")
+    kind, refs, turns = smart(ctx.d, a, b)
+    yield from ask_size(ctx, kind, refs, turns)
+
+
+@executes("sketchdim")
+def sketchdim_exec(ctx, args):
+    refs = F.refs_from_args(args)
+    if not refs or len(refs) > 2:
+        raise CommandError("Name one or two objects to dimension in refs.")
+    kind, refs, _turns = smart(ctx.d, *refs)
+    text, value = args.get("expr"), args.get("value")
+    return finish(ctx, kind, refs, text=str(text) if text not in (None, "") else None, driving=bool(args.get("driving", True)), name=args.get("name"), sketch=args.get("sketch"), value=value, strict=True)
 
 
 def make_exec(word):
@@ -134,7 +208,7 @@ def make_exec(word):
         kind = resolve_kind(ctx.d, w, refs)
         text = args.get("expr")
         value = args.get("value")
-        return finish(ctx, kind, refs, text=str(text) if text not in (None, "") else None, driving=bool(args.get("driving", True)), name=args.get("name"), sketch=args.get("sketch"), value=value, force=bool(args.get("force")))
+        return finish(ctx, kind, refs, text=str(text) if text not in (None, "") else None, driving=bool(args.get("driving", True)), name=args.get("name"), sketch=args.get("sketch"), value=value, force=bool(args.get("force")), strict=True)
 
     return exe
 

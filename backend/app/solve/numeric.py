@@ -329,7 +329,12 @@ def solve_system(cons, x0, weights, tol_rel=1e-10, max_it=200, doubt=None):
     scale = max(1.0, float(np.max(np.abs(x[cols]))))
     tol = tol_rel * scale
     winv = 1.0 / weights[cols]
-    F, J = assemble(cons, x, cmap, n)
+    s = System(cons, cmap, n)
+
+    def slopes():
+        return s.residual(x[cols], x), s.jacobian(x[cols], x, local_jacobian, True).toarray()
+
+    F, J = slopes()
     nf = float(np.max(np.abs(F)))
     lam = 1e-8
     it = 0
@@ -360,7 +365,7 @@ def solve_system(cons, x0, weights, tol_rel=1e-10, max_it=200, doubt=None):
             lam *= 10.0
         if not accepted:
             break
-        F, J = assemble(cons, x, cmap, n)
+        F, J = slopes()
         nn = float(np.max(np.abs(F)))
         stall = stall + 1 if nn > 0.999 * nf else 0
         nf = nn

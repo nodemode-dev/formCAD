@@ -254,7 +254,11 @@ def fresh_candidates(d, new_handles):
 
 
 def infer_new(d, new_handles) -> int:
-    n = 0
+    from app.param import intent
+
+    if S.settings(d).get("sketch_infer", 1):
+        new_handles = [h for h in new_handles if not ops.sketch_of(d, h)]
+    n = intent.relate(d, [h for h in new_handles if d.get(h).kind == "lwpolyline"], origin=False)
     for kind, refs in fresh_candidates(d, new_handles):
         try:
             ops.add_constraint(d, kind, refs)

@@ -8,6 +8,7 @@ from app.solve.errors import SolverFault
 
 TOL = 1e-12
 STEPS = 8
+TURNS_OVER = "Refused: with %s = %s the shape would turn over or collapse. The drawing was not changed."
 
 
 class Refused(S.ParamError):
@@ -37,7 +38,9 @@ def sketch_of(d, handle) -> str:
     for s in S.sketches(d):
         if handle in s["entities"]:
             return s["name"]
-    return ""
+    ent = d.get(handle)
+    owner = str(ent.owner) if ent is not None else ""
+    return owner[7:] if owner.startswith("sketch:") and S.get_sketch(d, owner[7:]) is not None else ""
 
 
 def settle_sketch(d, handles, sketch):
@@ -89,7 +92,14 @@ def attempt(d, net, rec, value, force=False):
         raise S.ParamError(str(err))
     before = list(sk._x)
     net.recs[rec["id"]] = rec
+    size = sk.measure(rec["kind"], refs, rec.get("ctx")) if value is not None else None
     rep = sk.solve()
+    if rep.ok and size is not None and abs(size - value) > TOL and not sk.sound(before, every=True):
+        sk._x = list(before)
+        if not sk.reach([(rec["id"], size, value)], STEPS):
+            sk._x = before
+            raise Refused(TURNS_OVER % (rec.get("label") or rec["kind"], U.format_value(value)))
+        rep = sk.solve()
     ours = any(r["id"] == rec["id"] for r in rep.redundant)
     if (not rep.ok) or (ours and not force):
         info = explain.explain(d, net, rep, rec["id"], before)
@@ -115,6 +125,14 @@ def refresh_driven(d, net) -> None:
             S.put_con(d, rec)
 
 
+def same_relation(d, kind, refs):
+    want = (kind, sorted((int(h), str(p)) for h, p in refs))
+    for r in S.constraints(d):
+        if r["kind"] == kind and not r.get("dangling") and (kind, sorted((int(h), str(p)) for h, p in r["refs"])) == want:
+            return r
+    return None
+
+
 def add_constraint(d, kind, raw_refs, expr=None, value=None, driving=True, label=None, sketch=None, force=False, hold=()) -> dict:
     if kind not in S.GEOMETRIC_WORDS and kind not in S.DIM_KINDS:
         raise S.ParamError("Unknown constraint type '%s'." % kind)
@@ -123,6 +141,12 @@ def add_constraint(d, kind, raw_refs, expr=None, value=None, driving=True, label
         raise S.ParamError("A constraint needs at least one object.")
     handles = sorted({h for h, _ in refs})
     scope_name = settle_sketch(d, handles, sketch)
+    have = None if force or kind in S.DIM_KINDS else same_relation(d, kind, refs)
+    if have is not None:
+        if have.get("auto"):
+            S.put_con(d, {k: v for k, v in have.items() if k != "auto"})
+            mark(d)
+        return {"id": have["id"], "label": "", "kind": kind, "moved": [], "existing": True}
     net = adapt.load(d, seeds=handles, sketch=scope_name or None)
     for h in handles:
         net.binding(h)
@@ -178,19 +202,24 @@ def add_constraint(d, kind, raw_refs, expr=None, value=None, driving=True, label
     return out
 
 
-def add_relations(d, pairs) -> list | None:
+def add_relations(d, pairs, auto=False, half=None) -> list | None:
+    """Add many relations in one solve and leave out those the others already give. `half` collects the coincidences of which only one direction was free."""
     rows = [(kind, norm_refs(refs)) for kind, refs in pairs]
     handles = sorted({h for _, refs in rows for h, _ in refs})
     try:
         scope_name = settle_sketch(d, handles, None)
     except S.ParamError:
         return None
-    net = adapt.load(d, seeds=handles, sketch=scope_name or None)
+    net = adapt.load(d, seeds=handles, sketch=(scope_name or None) if not auto else None)
     sk = net.sk
     first = S.next_id(d)
     waiting = {}
     for k, (kind, refs) in enumerate(rows):
         rec = {"id": first + k, "kind": kind, "refs": refs, "sketch": scope_name, "label": "", "expr": "", "value": None, "driving": True, "ctx": {}}
+        if auto:
+            rec["auto"] = True
+            if kind == "fix" and refs[0][1] == "center" and d.get(refs[0][0]).kind == "lwpolyline":
+                rec["at"] = [0.0, 0.0]
         waiting[rec["id"]] = rec
     kept = {}
     while waiting:
@@ -208,6 +237,8 @@ def add_relations(d, pairs) -> list | None:
         for cid in extra:
             sk.remove(cid)
             net.recs.pop(cid, None)
+        if half is not None:
+            half.extend(waiting[cid]["refs"] for cid, r in extra.items() if waiting[cid]["kind"] == "coincident" and r["rows"] == 1 and all(p != "whole" or d.get(h).kind == "point" for h, p in waiting[cid]["refs"]))
         fresh = {cid: rec for cid, rec in waiting.items() if cid not in extra}
         kept.update(fresh)
         waiting = {cid: waiting[cid] for cid, r in extra.items() if fresh and any(c["id"] in extra for c in r["duplicates"])}
@@ -290,30 +321,18 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
         return []
     seeds = sorted({h for r in changed for h in adapt.handles_of(r)})
     net = adapt.load(d, seeds=seeds, scope=scope)
+    start = list(net.sk._x)
     rep = net.sk.solve(analyse=False)
-    if not rep.ok:
+    if not rep.ok or not net.sk.sound(start, every=True):
         net = adapt.load(d, seeds=seeds, scope=S.Scope(d))
-        stored = {r["id"]: float(r.get("value") or 0.0) for r in changed}
-        sk = net.sk
-        ok = True
-        for step in range(1, STEPS + 1):
-            t = step / STEPS
-            for r in changed:
-                v = stored[r["id"]] + (values[r["id"]] - stored[r["id"]]) * t
-                try:
-                    srep = sk.set_value(r["id"], v, analyse=False)
-                except SolverFault:
-                    ok = False
-                    break
-                if not srep.ok:
-                    ok = False
-                    break
-            if not ok:
-                break
-        if not ok:
+        for r in changed:
+            net.add_record(r, value=float(r.get("value") or 0.0))
+        if not net.sk.reach([(r["id"], float(r.get("value") or 0.0), values[r["id"]]) for r in changed], STEPS):
             net = adapt.load(d, seeds=seeds, scope=scope)
             before = list(net.sk._x)
             bad = net.sk.solve(analyse=False)
+            if bad.ok:
+                raise Refused(TURNS_OVER % (changed[0]["label"], U.format_value(values[changed[0]["id"]])))
             info = explain.explain(d, net, bad, changed[0]["id"], before)
             raise Refused("Refused: the new values cannot all be met. " + info["message"] + " The drawing was not changed.", info)
     out = []
