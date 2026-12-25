@@ -358,36 +358,21 @@ def angle(an: dict, order: str = "FormCAD", fab: dict | None = None, piece: str 
 
 
 def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
-    """The files of a shop: one for every piece mark with the number of pieces, or one for every piece while the parts have no marks."""
+    """The files of a shop: one for every kind of piece, with the number of pieces."""
     from app.building import steelmarks
 
     N = steelmarks.numbers(h)
     out = []
     want = set(ids or [])
-    if N:
-        for g in N["parts"]:
-            if want and not any(w["owner"] in want for w in g["where"]):
-                continue
-            f, made = fab_of(h, h["elements"].get(g["where"][0]["owner"])), (order, g["mark"], g["count"])
-            if g["what"] == "member":
-                out.append((g["mark"], member(h, h["elements"][g["where"][0]["owner"]], *made)))
-            else:
-                out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, f, g["mark"], g["count"])))
-        return out
-    for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
-        if want and e["id"] not in want:
+    for g in N["parts"]:
+        if want and not any(w["owner"] in want for w in g["where"]):
             continue
-        if e["kind"] in ("column", "beam") and e["profile"].get("name"):
-            out.append((e["id"], member(h, e, order)))
-        elif e["kind"] == "connection":
-            P = DT.all_parts(h).get(e["id"])
-            if P is None:
-                continue
-            f = fab_of(h, e)
-            for pl in P["plates"]:
-                out.append((pl["name"], plate(pl, order, f)))
-            for an in P["angles"]:
-                out.append((an["name"], angle(an, order, f)))
+        first = h["elements"][g["where"][0]["owner"]]
+        made = (order, g["mark"], g["count"])
+        if g["what"] == "member":
+            out.append((g["mark"], member(h, first, *made)))
+        else:
+            out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, fab_of(h, first), g["mark"], g["count"])))
     return out
 
 

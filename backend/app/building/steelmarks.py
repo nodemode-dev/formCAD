@@ -39,8 +39,10 @@ def _cuts(cuts: list, turn: tuple) -> tuple:
     return tuple(sorted(out, key=repr))
 
 
-def member_signature(h: dict, e: dict, holes: list) -> tuple:
-    """What the shop makes of a member. Two members with one signature are the same piece, also when one of them stands turned round."""
+def member_signature(h: dict, e: dict, holes: list, outlines: list | None = None) -> tuple:
+    """What the shop makes of a member, with the outlines punched on it. Two members with one signature are the same piece, also when one of them stands turned round."""
+    from app.building import nc1
+
     a, t, side, up = S.frame(h, e)
     ca, cb = DT.cut_axis(h, e)
     L, p = float(np.linalg.norm(cb - ca)), e["profile"]
@@ -50,12 +52,19 @@ def member_signature(h: dict, e: dict, holes: list) -> tuple:
         web = abs(float(np.dot(n, side))) > abs(float(np.dot(n, up)))
         s, u = float(np.dot(rel, side)), float(np.dot(rel, up))
         spots.append((web, float(np.dot(rel, t)), 0.0 if web and p["kind"] in ("i", "channel", "tee") else s, u if web or p["kind"] not in ("i", "channel", "tee") else math.copysign(p["d"] / 2.0, u), q["d"], q.get("slot", 0.0)))
-    camber = float((e.get("fab") or {}).get("camber") or 0.0)
+    fab = nc1.fab_of(h, e)
+    camber = float(fab["camber"] or 0.0)
+    lines = [[(float(np.dot(q - ca, t)), float(np.dot(q - ca, side)), float(np.dot(q - ca, up))) for q in poly] for poly in outlines or []] if fab["mark"] != "none" else []
     ways = []
     for name in FITS.get(p["kind"], ("same",)):
         x, sg, zu = turn = TURNS[name]
-        ways.append((tuple(sorted((w, _r(at if x > 0 else L - at), _r(s * sg), _r(u * zu), _r(d), _r(k)) for w, at, s, u, d, k in spots)), _cuts(e.get("cuts") or [], turn), _r(camber * zu)))
-    return ("member", p["name"], e.get("grade") or "S355", _r(L), min(ways, key=repr))
+        ways.append((tuple(sorted((w, _r(at if x > 0 else L - at), _r(s * sg), _r(u * zu), _r(d), _r(k)) for w, at, s, u, d, k in spots)), _cuts(e.get("cuts") or [], turn), _r(camber * zu),
+                     tuple(sorted(tuple(sorted({(_r(at if x > 0 else L - at), _r(s * sg), _r(u * zu)) for at, s, u in poly})) for poly in lines))))
+    return ("member", p["name"], e.get("grade") or "S355", _r(L), _shop(fab), min(ways, key=repr))
+
+
+def _shop(fab: dict) -> tuple:
+    return (_r(fab["tol_minus"]), _r(fab["tol_plus"]), fab["mark"])
 
 
 def plate_signature(pl: dict) -> tuple:
@@ -96,6 +105,8 @@ def _assembly_signature(h: dict, e: dict, part: str, on: list) -> tuple:
 
 
 def survey(h: dict) -> tuple:
+    from app.building import nc1
+
     parts: dict = {}
     drilled, all_parts = DT.holes(h), DT.all_parts(h)
     of: dict = {}
@@ -107,17 +118,22 @@ def survey(h: dict) -> tuple:
         of[name] = k
         return k
     members = steel(h)
+    outlines: dict = {}
+    for P in all_parts.values():
+        for mid, polys in P["marks"].items():
+            outlines.setdefault(mid, []).extend(polys)
     for e in members:
         ca, cb = DT.cut_axis(h, e)
-        put(member_signature(h, e, drilled.get(e["id"], [])), "member", e["id"], e["id"], e, "%s x %d" % (e["profile"]["name"], round(float(np.linalg.norm(cb - ca)))))
+        put(member_signature(h, e, drilled.get(e["id"], []), outlines.get(e["id"])), "member", e["id"], e["id"], e, "%s x %d" % (e["profile"]["name"], round(float(np.linalg.norm(cb - ca)))))
     on: dict = {}
     for cid, P in sorted(all_parts.items(), key=lambda q: (len(q[0]), q[0])):
+        shop = _shop(nc1.fab_of(h, h["elements"][cid]))
         for pl in P["plates"]:
-            k = put(plate_signature(pl), "plate", cid, pl["name"], pl, "PL%g x %d x %d" % (pl["t"], round(pl["w"]), round(pl["h"])))
+            k = put((plate_signature(pl), shop), "plate", cid, pl["name"], pl, "PL%g x %d x %d" % (pl["t"], round(pl["w"]), round(pl["h"])))
             if pl["on"] and not h["elements"][cid]["field"]:
                 on.setdefault(pl["on"], []).append((k, pl))
         for an in P["angles"]:
-            put(angle_signature(an), "angle", cid, an["name"], an, "L%gx%gx%g x %d" % (an["la"], an["lb"], an["t"], round(an["L"])))
+            put((angle_signature(an), shop), "angle", cid, an["name"], an, "L%gx%gx%g x %d" % (an["la"], an["lb"], an["t"], round(an["L"])))
     whole: dict = {}
     for e in members:
         k = _key(_assembly_signature(h, e, of[e["id"]], on.get(e["id"], [])))
@@ -149,12 +165,10 @@ def forget(h: dict) -> dict:
     return {"parts": 0}
 
 
-def numbers(h: dict) -> dict | None:
-    """The marks as the model stands now, or None before the first numbering. A piece without a mark has changed since."""
-    held = (h.get("project") or {}).get("steel_marks")
-    if not held:
-        return None
-    given = held["marks"]
+def numbers(h: dict) -> dict:
+    """The marks as the model stands now. A piece without a given mark goes by the name of the first one like it."""
+    held = (h.get("project") or {}).get("steel_marks") or {}
+    given = held.get("marks") or {}
     parts, whole = survey(h)
     for g in parts:
         g["mark"], g["count"] = given.get(g["key"]) or g["where"][0]["name"], len(g["where"])
@@ -163,5 +177,5 @@ def numbers(h: dict) -> dict | None:
         g["mark"], g["count"] = given.get(g["key"]) or g["ids"][0], len(g["ids"])
         g["main"], g["parts"] = of[g["main"]], sorted(of[k] for k in g["parts"])
     order = lambda g: (g["mark"][:1], len(g["mark"]), g["mark"])
-    return {"parts": sorted(parts, key=order), "assemblies": sorted(whole, key=order), "changed": sum(1 for g in parts + whole if g["key"] not in given),
+    return {"parts": sorted(parts, key=order), "assemblies": sorted(whole, key=order), "numbered": bool(held), "changed": sum(1 for g in parts + whole if g["key"] not in given) if held else 0,
             "of": {w["name"]: g["mark"] for g in parts for w in g["where"]}, "assembly_of": {i: g["mark"] for g in whole for i in g["ids"]}}

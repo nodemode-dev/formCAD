@@ -434,9 +434,7 @@ def part_marks(doc_id: str) -> dict:
 
     def run(h, d):
         N = steelmarks.numbers(h)
-        if N is None:
-            return {"numbered": False, "parts": [], "assemblies": [], "changed": 0}
-        return {"numbered": True, "changed": N["changed"], "parts": [{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
+        return {"numbered": N["numbered"], "changed": N["changed"], "parts": [{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
                 "assemblies": [{k: g[k] for k in ("mark", "main", "parts", "count", "ids")} for g in N["assemblies"]]}
 
     return read(doc_id, run)
@@ -504,7 +502,10 @@ def nc1_view(doc_id: str, body: ViewBody) -> dict:
         return {"svg": NC.svg(parsed), "summary": NC.summary(parsed), "source": p}
 
     def run(h, d):
-        got = [t for n, t in NC.pieces(h, [body.id] if body.id else None, h["project"].get("name") or "FormCAD") if not body.piece or n == body.piece]
+        from app.building import steelmarks
+
+        piece = steelmarks.numbers(h)["of"].get(body.piece, body.piece)
+        got = [t for n, t in NC.pieces(h, [body.id] if body.id else None, h["project"].get("name") or "FormCAD") if not piece or n == piece]
         if not got:
             raise S.SteelError("No NC1 piece for %s." % (body.piece or body.id or "the model"))
         parsed = NC.parse(got[0])

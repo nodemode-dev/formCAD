@@ -185,26 +185,54 @@ def test_the_holes_of_a_channel_are_through_its_web_and_right_handed_in_the_file
         assert not filled(body, at) and filled(body, at + t * 13.0)
 
 
-def test_equal_parts_get_equal_marks_and_a_changed_one_a_new_mark():
+def frame_of_three():
     h, c1, c2, c3 = house(*(column((x, 0), "UC254X254X89") for x in (0, 6000, 12000)))
     b1 = M.add(h, beam((0, 0), (6000, 0), "UB305X165X40"))["id"]
     b2 = M.add(h, beam((12000, 0), (6000, 0), "UB305X165X40"))["id"]
     DT.autopilot(h, {"caps": False})
-    assert K.numbers(h) is None and [n for n, _t in NC.pieces(h)][:2] == [b1, b2]
+    return h, (c1, c2, c3), (b1, b2)
+
+
+def test_equal_parts_share_one_mark_with_a_quantity_before_they_are_numbered():
+    h, (c1, c2, c3), (b1, b2) = frame_of_three()
+    files = dict(NC.pieces(h))
+    assert b2 not in files and read(files[b1])[0][5] == "2" and read(files[c1])[0][5] == "2" and c3 not in files and read(files[c2])[0][5] == "1"
+    L = F.lists(h)
+    rows = {r["mark"]: r for r in L["members"]}
+    assert rows[b1]["ids"] == [b1, b2] and rows[b1]["count"] == 2 and rows[b1]["mass_kg"] == pytest.approx(2 * rows[b1]["each_kg"], abs=0.01) and L["totals"]["members"] == 5
+    assert {tuple(a["ids"]) for a in L["assemblies"]} == {(b1, b2), (c1, c3), (c2,)}
+
+
+def test_a_member_turned_end_for_end_is_the_same_piece_and_a_mirrored_one_is_not():
+    cope = {"type": "cope", "flange": "top", "length": 100, "depth": 40}
+    h, a, b, c, d, e = house(beam((0, 0), (3000, 0), "UB305X165X40", cuts=[{**cope, "end": "start"}]), beam((0, 1000), (3000, 1000), "UB305X165X40", cuts=[{**cope, "end": "end"}]),
+                             beam((0, 2000), (3000, 2000), "UB305X165X40", cuts=[{**cope, "end": "start", "flange": "bottom"}]), beam((0, 3000), (3000, 3000), "PFC200X75X23", cuts=[{**cope, "end": "start"}]),
+                             beam((0, 4000), (3000, 4000), "PFC200X75X23", cuts=[{**cope, "end": "end"}]))
+    of = K.numbers(h)["of"]
+    assert of[a] == of[b] == of[c] and of[d] != of[e]
+    turned = M.add(h, beam((0, 5000), (3000, 5000), "PFC200X75X23", cuts=[{**cope, "end": "end", "flange": "bottom"}]))["id"]
+    assert K.numbers(h)["of"][turned] == K.numbers(h)["of"][d]
+    M.edit(h, b, {"grade": "S275"})
+    assert K.numbers(h)["of"][b] != K.numbers(h)["of"][a]
+
+
+def test_marks_stay_when_something_else_changes():
+    h, (c1, c2, c3), (b1, b2) = frame_of_three()
     K.number(h)
     N = K.numbers(h)
     of, whole = N["of"], N["assembly_of"]
-    assert of[b1] == of[b2] and of[c1] == of[c2] == of[c3] and whole[b1] == whole[b2]
-    assert whole[c1] == whole[c3] != whole[c2]
+    assert of[b1] == of[b2] and of[c1] == of[c3] != of[c2] and whole[b1] == whole[b2] and whole[c1] == whole[c3] != whole[c2]
     files = dict(NC.pieces(h))
     assert read(files[of[b1]])[0][3:6] == [of[b1], "S355", "2"] and len(files) == len(N["parts"])
     assert sum(int(read(t)[0][5]) for t in files.values()) == 5 + sum(len(P["plates"]) for P in DT.all_parts(h).values())
-    before = of[b1]
     M.edit(h, b2, {"cuts": [{"type": "notch", "end": "start", "flange": "top", "length": 90}]})
-    assert K.numbers(h)["changed"] == 2
+    M.add(h, beam((0, 9000), (4000, 9000), "HEA200"))
+    assert K.numbers(h)["changed"] == 4
     K.number(h)
     after = K.numbers(h)
-    assert after["changed"] == 0 and after["of"][b1] == before != after["of"][b2]
+    assert after["changed"] == 0 and after["of"][b2] != of[b1]
+    assert {k: v for k, v in after["of"].items() if k in of and k != b2} == {k: v for k, v in of.items() if k != b2}
+    assert {k: v for k, v in after["assembly_of"].items() if k in whole and k != b2} == {k: v for k, v in whole.items() if k != b2}
 
 
 def test_the_lists_state_gross_and_net_and_the_bars_are_cut_from_stock():

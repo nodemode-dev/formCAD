@@ -777,8 +777,8 @@ def member(h: dict, eid: str, scale: float) -> list:
     prims += _dim([L, -gap - w], [L, -gap], [1, 0], 8.0 * scale, scale, text="%g" % round(w, 1)) if not both else []
     mass = round((steel.record(p.get("name")).get("mass") or steel.area(steel.full(p)) * 1e-6 * steel.DENSITY) * L / 1000.0, 1)
     N = steelmarks.numbers(h)
-    many = next((g["count"] for g in N["parts"] if any(q["name"] == eid for q in g["where"])), 1) if N else 1
-    name = "%s, %d off (%s)" % (N["of"].get(eid, eid), many, eid) if N else eid
+    like = next(([q["name"] for q in g["where"]] for g in N["parts"] if any(q["name"] == eid for q in g["where"])), [eid])
+    name = "%s, %d off (%s)" % (N["of"].get(eid, eid), len(like), ", ".join(like[:6]) + (", ..." if len(like) > 6 else "")) if N["numbered"] or len(like) > 1 else eid
     count: dict = {}
     for where in ("web", "top", "bottom"):
         for _x, _y, q in drilled[where]:
@@ -820,7 +820,7 @@ def assembly(h: dict, eid: str, scale: float) -> list:
     from app.building import steelmarks, strength
 
     N = steelmarks.numbers(h)
-    called = lambda pl: "%s (%s)" % (N["of"][pl["name"]], pl["name"]) if N and pl["name"] in N["of"] else pl["name"]
+    called = lambda pl: "%s (%s)" % (N["of"][pl["name"]], pl["name"]) if N["of"].get(pl["name"], pl["name"]) != pl["name"] else pl["name"]
     parts_list, ratios, welded = [], [], []
     bolts: dict = {}
     for cid, P in sorted(detailing.all_parts(h).items()):
@@ -847,7 +847,7 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             xs_, ys_ = [q[0] for q in pts], [q[1] for q in pts]
             for vs in (ys_, top):
                 prims.append({"k": "pg", "L": "A-BEYOND", "e": cid, "pts": [[min(xs_), min(vs)], [max(xs_), min(vs)], [max(xs_), max(vs)], [min(xs_), max(vs)]]})
-            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, min(ys_) - 1.0 * scale], "s": N["of"].get(pl["name"], pl["name"]) if N else pl["name"], "h": 2.5, "al": "tl"})
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, min(ys_) - 1.0 * scale], "s": N["of"].get(pl["name"], pl["name"]), "h": 2.5, "al": "tl"})
             welded.append(float(np.dot(pl["c"] - ca, t)))
             if not pl.get("fold"):
                 parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (called(pl), pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
@@ -865,7 +865,7 @@ def assembly(h: dict, eid: str, scale: float) -> list:
         prims += _dim([p0, 0.0], [p1, 0.0], [0, -1], 16.0 * scale, scale)
     low = min([q[1] for r in prims for q in r.get("pts") or []] + [0.0])
     y = min(low - 6.0 * scale, -(e["profile"]["w"] + 60.0 * scale))
-    whole = next((g for g in N["assemblies"] if eid in g["ids"]), None) if N else None
+    whole = next((g for g in N["assemblies"] if eid in g["ids"]), None)
     lines = (["Assembly %s, %d off" % (whole["mark"], whole["count"])] if whole else []) + (["Parts"] + parts_list if parts_list else []) + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
     if ratios:
         lines += ["Connection checks"] + ratios
@@ -878,7 +878,7 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
     from app.building import detailing, steel, steelmarks, strength
 
     M.storey(h, storey)
-    called = (steelmarks.numbers(h) or {}).get("assembly_of", {})
+    called = steelmarks.numbers(h)["assembly_of"]
     prims = []
     built: dict = {}
     abbrev = {"bent": "BE", "endplate": "EP", "baseplate": "BP", "fin": "FP", "moment": "MP", "clip": "CA", "cap": "CP", "splice": "SP", "gusset": "GP"}
