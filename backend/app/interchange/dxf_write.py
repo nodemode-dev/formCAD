@@ -175,12 +175,7 @@ class Writer:
             self.write_dimstyle(rec)
         for rec in d.tables["mlinestyles"].values():
             try:
-                st = doc.mline_styles.new(rec["name"]) if rec["name"] not in doc.mline_styles else doc.mline_styles.get(rec["name"])
-                st.elements.elements.clear()
-                for el in rec.get("elements", []):
-                    col = el.get("color", 256)
-                    st.elements.append(float(el.get("offset", 0.0)), color=int(col) if isinstance(col, int) else 256, linetype=str(el.get("linetype", "BYLAYER")))
-                st.dxf.description = rec.get("description", "")
+                self.write_mline_style(SimpleNamespace(style=rec["name"], style_def=rec))
             except Exception:
                 self.r.warn('Multiline style "%s" could not be written natively.' % rec["name"])
         for rec in d.tables["mleaderstyles"].values():
@@ -191,7 +186,7 @@ class Writer:
                     st.dxf.char_height = float(rec.get("text_height", 2.5))
                     st.dxf.arrow_head_size = float(rec.get("arrow_size", 2.5))
                     st.dxf.landing_gap_size = float(rec.get("landing_gap", 0.0))
-                    st.dxf.landing_distance = float(rec.get("dogleg", 0.0))
+                    st.dxf.dogleg_length = float(rec.get("dogleg", 0.0))
             except Exception:
                 pass
 
@@ -1021,7 +1016,7 @@ class Writer:
     def w_mline(self, e, lay):
         if e.style not in self.doc.mline_styles:
             self.write_mline_style(e)
-        ent = self.new(lay, "MLINE", {"style_name": e.style, "scale_factor": float(e.scale), "justification": int(e.justification), "flags": (2 if e.closed else 0) | (4 if e.no_start_cap else 0) | (8 if e.no_end_cap else 0)}, e)
+        ent = self.new(lay, "MLINE", {"style_name": e.style, "style_handle": self.doc.mline_styles.get(e.style).dxf.handle, "scale_factor": float(e.scale), "justification": int(e.justification), "flags": (2 if e.closed else 0) | (4 if e.no_start_cap else 0) | (8 if e.no_end_cap else 0)}, e)
         try:
             ent.extend([Vec3(v["p"][0], v["p"][1], 0) for v in e.vertices])
         except Exception as err:
@@ -1029,11 +1024,27 @@ class Writer:
         return ent
 
     def write_mline_style(self, e) -> None:
-        st = self.doc.mline_styles.new(e.style)
+        styles = self.doc.mline_styles
+        st = styles.get(e.style) if e.style in styles else styles.new(e.style)
         st.elements.elements.clear()
-        for el in (e.style_def or {}).get("elements", []):
-            col = el.get("color", 256)
-            st.elements.append(float(el.get("offset", 0.0)), color=int(col) if isinstance(col, int) else 256, linetype=str(el.get("linetype", "BYLAYER")))
+        rec = e.style_def or {}
+        shared = self.d.tables["mlinestyles"].get(e.style) or rec
+
+        def aci(col):
+            return int(col) if isinstance(col, int) else TB.nearest_aci(col) if str(col).startswith("#") else 256
+
+        for el in rec.get("elements", []):
+            st.elements.append(float(el.get("offset", 0.0)), color=aci(el.get("color", 256)), linetype=str(el.get("linetype", "BYLAYER")))
+        fill = rec.get("fill")
+        flags = (0 if fill in (None, "") else 1) | (2 if rec.get("joints") else 0)
+        for key, k in (("start", 1), ("end", 16)):
+            cap = rec.get(key + "_cap") or {}
+            flags |= k * ((16 if cap.get("line") else 0) | (32 if cap.get("inner_arcs") else 0) | (64 if cap.get("outer_arc") else 0))
+            # A mirrored multiline holds its own turned angle; the style is shared, so it keeps the angle of the table.
+            st.dxf.set(key + "_angle", float((shared.get(key + "_cap") or cap).get("angle", 90.0)))
+        st.dxf.description = str(rec.get("description", "") or "")
+        st.dxf.fill_color = aci(fill) if flags & 1 else 256
+        st.dxf.flags = flags
 
     def w_wipeout(self, e, lay):
         ent = lay.add_wipeout([(float(p[0]), float(p[1])) for p in e.points], dxfattribs=self.props(e))
