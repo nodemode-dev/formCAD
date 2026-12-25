@@ -19,7 +19,7 @@ describe('work that keeps a drawing busy', () => {
     const { toast } = await import('../../src/ui/toast');
     const said = 'Fillet is still running in Part1 (12 s). Wait for it or stop it, then try again.';
     const refused = new Response(JSON.stringify({ detail: said }), { status: 423, headers: { 'X-FormCAD-Busy': 'D7' } });
-    const res = await whileOpen('/api/docs/D7/save', {}, async () => refused);
+    const res = await whileOpen('/api/docs/D7/save', { method: 'POST' }, async () => refused);
     expect(await res.json()).toEqual({ detail: said });
     const sent = engine(() => jsonResponse(200, { stopping: true }));
     toast('Something else', 'error');
@@ -28,6 +28,24 @@ describe('work that keeps a drawing busy', () => {
     expect([...buttons].map((b) => b.textContent)).toEqual(['Stop']);
     buttons[0].click();
     expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual(['POST /api/busy/D7/stop']);
+  });
+
+  it('a read of a busy drawing gives its connection back and asks again until the drawing is free', async () => {
+    vi.useFakeTimers();
+    const { whileOpen } = await import('../../src/io/closing');
+    let asked = 0;
+    const marks: Array<string | null> = [];
+    const send = async (init: RequestInit | undefined): Promise<Response> => {
+      marks.push(new Headers(init?.headers).get('X-FormCAD-Comes-Back'));
+      return ++asked < 4 ? new Response('{"detail":"busy"}', { status: 423 }) : jsonResponse(200, { rev: 3 });
+    };
+    const got = whileOpen('/api/docs/D7/snapshot', { headers: { a: 'b' } }, send);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(await (await got).json()).toEqual({ rev: 3 });
+    expect(marks).toEqual(['1', '1', '1', '1']);
+    asked = 0;
+    expect((await whileOpen('/api/docs/D7/command', { method: 'POST' }, send)).status).toBe(423);
+    expect(marks[4]).toBeNull();
   });
 
   it('the list of jobs shows the busy drawing with a Stop and drops it at the end', async () => {

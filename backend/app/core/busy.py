@@ -16,6 +16,7 @@ from fastapi import HTTPException
 
 PATIENCE = 25.0
 SAVE_PATIENCE = 0.8
+READ_PATIENCE = 0.4
 CROWD = 12
 SHOWN_AFTER = 1.0
 SLICE = 0.25
@@ -24,6 +25,8 @@ POOL = "AnyIO worker"
 STOPPED = "The work was stopped. The drawing is as it was before."
 
 ROUTE = contextvars.ContextVar("formcad_route", default="")
+# The window asks again by itself for what it only reads, so such a request gives its connection back soon.
+RETURNS = contextvars.ContextVar("formcad_returns", default=False)
 ROUTES = {"plot": "Plot", "plots": "Plot", "export": "Export", "import": "Import", "scene": "3D view", "display": "Drawing view", "snapshot": "Reading the drawing", "views": "Drawing views",
           "interchange": "File exchange", "bim": "BIM work", "coord": "Clash check", "cam": "Machining", "sim": "Simulation", "part": "Part rebuild", "assembly": "Assembly", "xrefs": "Loading references", "mates": "Mates"}
 
@@ -135,7 +138,7 @@ class DocLock:
     def _in_the_queue(self) -> bool:
         global _crowd
         _watch()
-        end = time.monotonic() + (SAVE_PATIENCE if ROUTE.get().endswith("/save") else PATIENCE)
+        end = time.monotonic() + (SAVE_PATIENCE if ROUTE.get().endswith("/save") else READ_PATIENCE if RETURNS.get() else PATIENCE)
         soon = time.monotonic() + SAVE_PATIENCE
         with _guard:
             _crowd += 1

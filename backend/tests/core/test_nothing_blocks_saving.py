@@ -258,3 +258,11 @@ def test_a_change_from_a_panel_while_a_command_waits_reaches_the_window(docs):
     doc.put("/properties", {"handles": [circle], "changes": {"color": 3}})
     news = doc.snapshot(rev)["entities"]
     assert (circle, 3) in [(e["handle"], e["color"]) for e in news]
+
+
+def test_a_read_of_the_window_gives_its_connection_back_while_the_drawing_is_busy(engine, docs):
+    doc = docs("ReadAgain")
+    with service.docs[doc.id].lock:
+        reply = quick(lambda: engine.raw("GET", doc.url("/snapshot"), headers={"X-FormCAD-Comes-Back": "1"}))
+        assert reply.status_code == 423
+    assert engine.raw("GET", doc.url("/snapshot"), headers={"X-FormCAD-Comes-Back": "1"}).status_code == 200

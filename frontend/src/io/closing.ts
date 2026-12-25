@@ -29,6 +29,17 @@ async function noteBusy(res: Response): Promise<Response> {
   return res;
 }
 
+const AGAIN_MS = 500;
+
+/** The browser holds few connections to the engine. A read of a busy drawing gives its connection back and asks again, so that Save and Stop get through. */
+const reads = (url: string, init: RequestInit | undefined): boolean => (init?.method ?? 'GET').toUpperCase() === 'GET' || /\/read(\?|$)/.test(url);
+
+const pause = (signal: AbortSignal): Promise<void> => new Promise((done, fail) => {
+  const off = (): void => { window.clearTimeout(timer); fail(signal.reason instanceof Error ? signal.reason : new DOMException('aborted', 'AbortError')); };
+  const timer = window.setTimeout(() => { signal.removeEventListener('abort', off); done(); }, AGAIN_MS);
+  if (signal.aborted) off(); else signal.addEventListener('abort', off, { once: true });
+});
+
 export async function whileOpen(url: string, init: RequestInit | undefined, send: (init: RequestInit | undefined) => Promise<Response>): Promise<Response> {
   const hit = DOC.exec(url);
   if (!hit || hit[2] === 'close') return send(init);
@@ -42,7 +53,14 @@ export async function whileOpen(url: string, init: RequestInit | undefined, send
   waiting.set(id, mine);
   mine.add(stop);
   try {
-    return await noteBusy(await send({ ...init, signal: stop.signal }));
+    if (!reads(url, init)) return await noteBusy(await send({ ...init, signal: stop.signal }));
+    const headers = new Headers(init?.headers);
+    headers.set('X-FormCAD-Comes-Back', '1');
+    for (;;) {
+      const res = await send({ ...init, headers, signal: stop.signal });
+      if (res.status !== 423) return res;
+      await pause(stop.signal);
+    }
   } catch (e) {
     if (closed.has(id) && !outer?.aborted) return noDocument();
     throw e;

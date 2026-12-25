@@ -188,6 +188,7 @@ class Guard:
         mark = CALLER.set(scope.get("formcad_caller", ""))
         held = FILES.set(scope.get("formcad_files", ()))
         busy.ROUTE.set(scope.get("path", ""))
+        busy.RETURNS.set("x-formcad-comes-back" in headers)
         try:
             await self.app(scope, receive, send)
         finally:
