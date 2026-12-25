@@ -51,8 +51,10 @@ def test_a_survey_file_gives_the_ground_its_true_size_in_every_unit(engine, tmp_
     out = tmp_path / "ground.xml"
     doc.post("/site/landxml/export", {"path": str(out)})
     root = ElementTree.parse(out).getroot()
+    said = next(p.get("linearUnit") for p in root.iter() if p.get("linearUnit"))
+    assert said == {"Metres": "meter", "Feet": "foot", "Survey": "USSurveyFoot"}[unit]
     pts = [[float(v) for v in p.text.split()] for p in root.iter() if p.tag.endswith("}P")]
-    assert len(pts) == 30 and [max(c) - min(c) for c in zip(*pts)] == pytest.approx([80.0 * k, 100.0 * k, 10.0 * k], abs=0.001)
+    assert len(pts) == 30 and [max(c) - min(c) for c in zip(*pts)] == pytest.approx([80.0, 100.0, 10.0], abs=0.001)
     doc.post("/undo")
     assert not doc.get("/site")["surfaces"]
 

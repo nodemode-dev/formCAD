@@ -96,7 +96,19 @@ def listing(folder: Path, kinds: set[str] | None = None, limit: int = MAX_ITEMS)
 
 @router.get("/recent")
 def recent() -> dict:
-    return {"items": listing(config.projects_dir(), {"project"}, 24)}
+    from app.doc.service import service
+
+    items = listing(config.projects_dir(), {"project"}, 24)
+    known = {item["path"] for item in items}
+    for path in map(Path, service.recent()):
+        kind = KINDS.get(path.suffix.lower())
+        if kind in ("project", "dxf", "dwg") and str(path) not in known:
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            items.append({"name": path.name, "path": str(path), "size": info.st_size, "modified": info.st_mtime, "kind": kind})
+    return {"items": sorted(items, key=lambda item: item["modified"], reverse=True)[:24]}
 
 
 @router.get("/library")

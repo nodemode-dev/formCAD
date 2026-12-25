@@ -131,6 +131,10 @@ export class DocStore {
   }
 
   async openPath(path: string): Promise<DocSummary | null> {
+    if (/\.pdf$/i.test(path.trim())) {
+      await (await import('./trade/trades')).openPapers([path.trim()], 'review', false);
+      return this.current();
+    }
     try {
       const foreign = !/\.(fcad|ifc|ifczip|ifcxml)$/i.test(path.trim());
       let options: object | undefined;
