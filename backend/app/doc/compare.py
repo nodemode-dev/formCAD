@@ -76,18 +76,27 @@ def load_other(spec: str, data: str = "", name: str = ""):
             path = os.path.join(tmp, "inline" + suffix)
             with open(path, "wb") as fh:
                 fh.write(raw)
-            return read_file(path), name or "inline"
+            return _read(path), name or "inline"
     return read_file(spec), os.path.basename(spec)
 
 
 def read_file(path: str):
+    from app.cmd import barred
+
+    why = barred.open_refusal(os.path.expanduser(path))
+    if why:
+        raise CompareError(why)
     full = os.path.realpath(os.path.expanduser(path))
     if not os.path.isfile(full):
         raise CompareError('Cannot find the drawing "%s".' % path)
+    return _read(full)
+
+
+def _read(full: str):
     ext = os.path.splitext(full)[1].lower()
     try:
         if ext == ".fcad":
-            return container.load(full)[0]
+            return container.load(full, True)[0]
         from app.interchange import files
 
         return files.read_any(full)[0]

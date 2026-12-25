@@ -110,6 +110,11 @@ def read_file(path: str) -> str:
     raw = os.path.expanduser(str(path or "").strip())
     if not raw:
         raise AliasError("An alias file name is required.")
+    from app.cmd import barred
+
+    why = barred.open_refusal(raw)
+    if why:
+        raise AliasError(why)
     full = os.path.realpath(raw)
     if os.path.splitext(full)[1].lower() not in READ_EXT:
         raise AliasError("Alias files end in %s or .pgp." % EXT)

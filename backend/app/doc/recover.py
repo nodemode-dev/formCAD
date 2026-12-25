@@ -16,6 +16,11 @@ def _lenient(name):
 
 
 def tolerant(path: str):
+    from app.cmd import barred
+
+    why = barred.open_refusal(os.path.expanduser(path))
+    if why:
+        raise RecoverError(why)
     full = os.path.realpath(os.path.expanduser(path))
     notes = []
     try:

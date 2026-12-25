@@ -80,12 +80,12 @@ def refusal(ref: str) -> str:
 def load_file(ref: str):
     import os
 
+    why = refusal(ref)
+    if why:
+        raise ValueError(why)
     path = file_for(ref)
     if path is None:
         return None
-    why = refusal(path)
-    if why:
-        raise ValueError(why)
     ext = os.path.splitext(path)[1].lower()
     if ext == ".fcad":
         from app.doc import container

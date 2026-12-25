@@ -69,6 +69,9 @@ def set_template(ctx, ref: str):
         ctx.say("New drawings start blank.")
         return {"template": ""}
     if templates.lookup(r) is None:
+        why = templates.refusal(r)
+        if why:
+            raise CommandError(why)
         path = templates.file_for(r)
         if path is None:
             raise CommandError('Cannot find the template "%s".' % r)
@@ -273,6 +276,11 @@ def audit_exec(ctx, args):
 
 
 def do_recover(ctx, path: str, copy: bool = False) -> dict:
+    from app.cmd import barred
+
+    why = barred.open_refusal(os.path.expanduser(str(path or "")), ctx.runner)
+    if why:
+        raise CommandError(why)
     full = os.path.realpath(os.path.expanduser(str(path or "")))
     if not os.path.isfile(full):
         raise CommandError('Cannot find the file "%s".' % path)

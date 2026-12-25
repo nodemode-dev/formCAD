@@ -96,6 +96,9 @@ def graphimport_exec(ctx, args):
     if not raw:
         raise CommandError("Give path.")
     full = os.path.abspath(os.path.expanduser(raw))
+    why = barred.open_refusal(full, ctx.runner)
+    if why:
+        raise CommandError(why)
     if os.path.splitext(full)[1].lower() not in READ_EXT:
         raise CommandError("A graph file ends in .graph.")
     rec = run(store.import_file, ctx.d, full, str(args.get("name") or ""))

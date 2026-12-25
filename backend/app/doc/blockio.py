@@ -48,13 +48,22 @@ def resolve_input(text: str):
     raw = os.path.expanduser(str(text).strip().strip('"'))
     if not raw:
         return None
-    if os.path.isfile(raw):
-        return raw
-    if not os.path.splitext(raw)[1]:
-        for ext in (NATIVE_EXT, ".dwg", ".dxf"):
-            if os.path.isfile(raw + ext):
-                return raw + ext
+    from app.cmd import barred
+
+    for full in [raw] + ([] if os.path.splitext(raw)[1] else [raw + ext for ext in (NATIVE_EXT, ".dwg", ".dxf")]):
+        why = barred.open_refusal(full)
+        if why:
+            raise BlockIOError(why)
+        if os.path.isfile(full):
+            return full
     return None
+
+
+def names_file(text: str) -> bool:
+    try:
+        return looks_like_file(text) or bool(resolve_input(text))
+    except BlockIOError:
+        return False
 
 
 def looks_like_file(text: str) -> bool:
@@ -69,6 +78,11 @@ def stem_name(path: str) -> str:
 
 
 def read_drawing(path: str) -> Drawing:
+    from app.cmd import barred
+
+    why = barred.open_refusal(path)
+    if why:
+        raise BlockIOError(why)
     ext = os.path.splitext(path)[1].lower()
     if ext == NATIVE_EXT or not ext:
         try:

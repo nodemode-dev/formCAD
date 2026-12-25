@@ -33,21 +33,37 @@ def folder_of(doc) -> str:
     return os.path.dirname(os.path.abspath(doc.path)) if getattr(doc, "path", "") else ""
 
 
+def refusal(full: str) -> str:
+    from app.cmd import barred
+
+    return barred.open_refusal(full)
+
+
+def need(full: str) -> None:
+    why = refusal(full)
+    if why:
+        raise UnderlayError(why)
+
+
+def is_there(full: str) -> bool:
+    return not refusal(full) and os.path.isfile(full)
+
+
 def resolve(path: str, folder: str) -> str:
     p = os.path.expanduser(str(path or "").replace("\\", "/"))
     if not p:
         return ""
     if os.path.isabs(p):
-        if os.path.isfile(p) or not folder:
+        if is_there(p) or not folder:
             return os.path.abspath(p)
         beside = os.path.join(folder, os.path.basename(p))
-        return beside if os.path.isfile(beside) else os.path.abspath(p)
+        return beside if is_there(beside) else os.path.abspath(p)
     if folder:
         full = os.path.abspath(os.path.join(folder, p))
-        if os.path.isfile(full):
+        if is_there(full):
             return full
         beside = os.path.join(folder, os.path.basename(p))
-        return beside if os.path.isfile(beside) else full
+        return beside if is_there(beside) else full
     return os.path.abspath(p)
 
 
@@ -60,6 +76,8 @@ def stored(full: str, folder: str) -> str:
 
 
 def stamp(full: str) -> str:
+    if refusal(full):
+        return "0"
     try:
         st = os.stat(full)
     except OSError:
@@ -68,6 +86,10 @@ def stamp(full: str) -> str:
 
 
 def kind_of(full: str) -> str:
+    """The kind of picture in the file. For a file the caller may not open it goes by the name alone, so the display list a person's window shares still has its picture; reading the picture itself is refused."""
+    if refusal(full):
+        named = EXT_KIND.get(os.path.splitext(str(full))[1].lower(), "")
+        return "tiff" if named in IMAGE_KINDS else named
     try:
         with open(full, "rb") as fh:
             head = fh.read(8)
@@ -85,6 +107,7 @@ def kind_of(full: str) -> str:
 
 
 def _read(full: str) -> bytes:
+    need(full)
     size = os.path.getsize(full)
     if size > MAX_FILE:
         raise UnderlayError("The file is larger than 512 MB.")
@@ -135,6 +158,7 @@ def _pdfium():
 
 
 def pdf_info(full: str, page: int) -> dict:
+    need(full)
     pdfium = _pdfium()
     with _pdfium_lock:
         try:
@@ -152,6 +176,7 @@ def pdf_info(full: str, page: int) -> dict:
 
 
 def probe(full: str, page: int = 1) -> dict:
+    need(full)
     if not os.path.isfile(full):
         raise UnderlayError("The file %s was not found." % os.path.basename(full))
     kind = kind_of(full)
@@ -382,6 +407,7 @@ def render_pdf(full: str, page: int, side: int) -> np.ndarray:
 
 
 def pixels(full: str, page: int = 1, side: int = PLOT_SIDE) -> np.ndarray:
+    need(full)
     kind = kind_of(full)
     key = ("px", full, stamp(full), page, side if kind == "pdf" else 0)
 
@@ -402,6 +428,7 @@ def pixels(full: str, page: int = 1, side: int = PLOT_SIDE) -> np.ndarray:
 
 
 def screen_bytes(full: str, page: int = 1) -> tuple:
+    need(full)
     kind = kind_of(full)
     if kind in ("png", "jpeg"):
         return _read(full), "image/png" if kind == "png" else "image/jpeg"

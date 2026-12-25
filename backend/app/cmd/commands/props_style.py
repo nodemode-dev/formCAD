@@ -194,6 +194,11 @@ def load_linetypes(ctx, spec, contents=None, path=None, reload=False, ask=None) 
         records = parse_lin(contents)
         source = "inline"
     elif path:
+        from app.cmd import barred
+
+        why = barred.open_refusal(path, ctx.runner)
+        if why:
+            raise CommandError(why)
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as fh:
                 records = parse_lin(fh.read())

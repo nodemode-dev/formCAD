@@ -240,9 +240,11 @@ def drawing_folder(ctx) -> str:
 
 
 def resolve_link(path: str, folder: str) -> str:
+    from app.cmd import barred
+
     p = os.path.expanduser(path)
     if os.path.isabs(p):
-        if os.path.isfile(p) or not folder:
+        if not folder or not barred.open_refusal(p) and os.path.isfile(p):
             return os.path.abspath(p)
         beside = os.path.join(folder, os.path.basename(p.replace("\\", "/")))
         return beside if os.path.isfile(beside) else os.path.abspath(p)
@@ -260,7 +262,12 @@ def stored_link(full: str, folder: str) -> str:
 
 
 def read_link(path: str, folder: str = "", sheet: str = ""):
+    from app.cmd import barred
+
     full = resolve_link(path, folder)
+    why = barred.open_refusal(full)
+    if why:
+        raise CommandError(why)
     if not os.path.isfile(full):
         raise CommandError("The file %s was not found." % path)
     if os.path.getsize(full) > MAX_LINK_BYTES:

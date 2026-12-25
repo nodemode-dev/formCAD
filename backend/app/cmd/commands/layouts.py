@@ -91,6 +91,11 @@ def load_template(path: str):
     full = os.path.realpath(os.path.expanduser(str(path).strip()))
     if not str(path).strip():
         raise CommandError("A file name is required.")
+    from app.cmd import barred
+
+    why = barred.open_refusal(os.path.expanduser(str(path).strip()))
+    if why:
+        raise CommandError(why)
     ext = os.path.splitext(full)[1].lower()
     if ext not in TEMPLATE_READ:
         raise CommandError("A layout template is a .fcad, .dxf or .dwt file.")

@@ -89,9 +89,17 @@ def resolve(stored: str, host_path: str, typed: bool = False):
         return None, "notfound", "the host drawing has no folder yet, so the relative path cannot be followed"
     if hostdir:
         cands.append(os.path.join(hostdir, os.path.basename(s2)))
+    from app.cmd import barred
+
+    refused = ""
     for c in cands:
-        if os.path.isfile(c):
+        why = barred.open_refusal(c)
+        if why:
+            refused = refused or why
+        elif os.path.isfile(c):
             return os.path.realpath(c), "", ""
+    if refused:
+        return None, "refused", refused
     return None, "notfound", "file not found"
 
 
@@ -111,6 +119,11 @@ def stored_path(resolved: str, host_path: str) -> str:
 def read_drawing(path: str, budget: Budget):
     if budget.files >= MAX_FILES:
         raise XrefError("too many referenced files")
+    from app.cmd import barred
+
+    refused = barred.open_refusal(path)
+    if refused:
+        raise XrefError(refused)
     try:
         size = os.path.getsize(path)
     except OSError as err:
@@ -266,7 +279,7 @@ def load_one(d, name, host_path, stack, depth, budget, notes, nested=False):
         return
     path, st, why = resolve(x["path"], host_path, bool(x.get("typed")))
     if path is None:
-        x.update(status=st, reason=why)
+        x.update(status="unresolved" if st == "refused" else st, reason=why)
         notes.append("%s not loaded: %s" % (label, why))
         return
     x["resolved"] = path
@@ -344,7 +357,7 @@ def attach(doc, path: str, name: str = "", overlay: bool = False) -> dict:
     d = doc.drawing
     resolved, st, why = resolve(path, doc.path, True)
     if resolved is None:
-        raise XrefError('Cannot find file "%s".' % path if st == "notfound" else "%s: %s" % (path, why))
+        raise XrefError('Cannot find file "%s".' % path if st == "notfound" else why if st == "refused" else "%s: %s" % (path, why))
     for r in tops(d):
         if r["xref"].get("resolved") and os.path.realpath(r["xref"]["resolved"]) == resolved:
             return {"name": r["name"], "reused": True, "status": r["xref"]["status"], "notes": []}
@@ -366,9 +379,31 @@ def attach(doc, path: str, name: str = "", overlay: bool = False) -> dict:
     return {"name": nm, "reused": False, "status": d.table_get("blocks", nm)["xref"]["status"], "notes": notes}
 
 
+def held_by_person(d, name: str) -> str:
+    """Why a caller may not read this loaded reference again: what a person loaded from outside the caller's folders would be lost."""
+    from app.cmd import barred
+
+    low = name.casefold()
+    for r in d.tables["blocks"].values():
+        n = r["name"].casefold()
+        if is_xref(r) and (n == low or n.startswith(low + "|")) and r["xref"].get("status") == "loaded":
+            why = barred.open_refusal(r["xref"].get("resolved"))
+            if why:
+                return '%s The reference "%s" was left as it is.' % (why, name)
+    return ""
+
+
 def reload(doc, name: str) -> dict:
     d = doc.drawing
     rec = find(d, name)
+    why = held_by_person(d, rec["name"])
+    if why:
+        raise XrefError(why)
+    return _load_again(doc, rec)
+
+
+def _load_again(doc, rec) -> dict:
+    d = doc.drawing
     clear(d, rec["name"])
     rec = d.modify_record("blocks", rec["name"])
     rec["xref"]["unloaded"] = False
@@ -411,13 +446,15 @@ def set_path(doc, name: str, path: str) -> dict:
     new = str(path or "").strip()
     if not new:
         raise XrefError("A path is required.")
-    resolved, _st, _why = resolve(new, doc.path, True)
+    resolved, st, why = resolve(new, doc.path, True)
+    if st == "refused":
+        raise XrefError(why)
     rec = d.modify_record("blocks", rec["name"])
     rec["xref"]["path"] = stored_path(resolved, doc.path) if resolved else new
     rec["xref"]["typed"] = False if resolved else True
     if rec["xref"].get("unloaded"):
         return {"name": rec["name"], "status": "unloaded", "notes": []}
-    return reload(doc, rec["name"])
+    return _load_again(doc, rec)
 
 
 def set_type(doc, name: str, overlay: bool) -> dict:
