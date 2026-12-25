@@ -17,39 +17,22 @@ _cache: "OrderedDict[tuple, list]" = OrderedDict()
 _plain: dict = {}
 
 
-def _live(path: str, page: int) -> list:
-    pdfium = P._pdfium()
-    out = []
-    with P._lock:
-        pdf = pdfium.PdfDocument(path)
-        try:
-            pg = pdf[page - 1]
-            tp = pg.get_textpage()
-            n = tp.count_chars()
-            if n <= 0:
-                return []
-            turn = pg.get_rotation()
-            left, bottom, right, top = pg.get_cropbox()
-            k = P.PT_MM
-            for i in range(tp.count_rects()):
-                l, b, r, t = tp.get_rect(i)
-                s = (tp.get_text_bounded(l, b, r, t) or "").strip()
-                if not s:
-                    continue
-                if turn == 0:
-                    box = [l - left, top - t, r - left, top - b]
-                elif turn == 90:
-                    box = [b - bottom, l - left, t - bottom, r - left]
-                elif turn == 180:
-                    box = [right - r, b - bottom, right - l, t - bottom]
-                else:
-                    box = [top - t, right - r, top - b, right - l]
-                box = [round(v * k, 2) for v in box]
-                w, h = box[2] - box[0], box[3] - box[1]
-                out.append({"text": " ".join(s.split()), "box": box, "h": round(min(w, h) if len(s) > 1 else h, 2), "source": "text"})
-        finally:
-            pdf.close()
-    return out
+def read_ahead(path: str, pages: list) -> None:
+    """Reads the text of many pages of a PDF in one go, so a search does not open the file once per page."""
+    if P.kind_of(path) != "pdf":
+        return
+    when = P._mtime(path)
+    left = [n for n in pages if (path, when, n) not in _plain]
+    while left:
+        got = P.apart("app.review.pdfread:words", path, left[:100])
+        _keep({(path, when, n): rows for n, rows in got.items()})
+        left = [n for n in left if n not in got]
+
+
+def _keep(rows: dict) -> None:
+    if len(_plain) + len(rows) > 4000:
+        _plain.clear()
+    _plain.update(rows)
 
 
 def _entities(path: str) -> list:
@@ -74,11 +57,11 @@ def _entities(path: str) -> list:
 
 def live(path: str, page: int) -> list:
     key = (path, P._mtime(path), page)
-    if key not in _plain:
-        if len(_plain) > 1500:
-            _plain.clear()
-        _plain[key] = _live(path, page) if P.kind_of(path) == "pdf" else _entities(path)
-    return _plain[key]
+    got = _plain.get(key)
+    if got is None:
+        got = P.apart("app.review.pdfread:words", path, [page]).get(page, []) if P.kind_of(path) == "pdf" else _entities(path)
+        _keep({key: got})
+    return got
 
 
 def _picture(path: str, page: int, got: list) -> bool:
@@ -113,7 +96,7 @@ def lines(path: str, page: int, scans: bool = True) -> list:
 
         v = vectors.of(path, page)
         w, h = v.width, v.height
-        out +=[{"text": r["text"], "box": r["box"], "h": r["h"], "source": "scan" if r["sure"] else "likely"} for r in scantext.read(path, page, w, h)]
+        out +=[{"text": r["text"], "box": r["box"], "h": r["h"], "source": "scan" if r["sure"] else "likely"} for r in scantext.read(path, page, w, h) if not any(linetext._overlap(r["box"], b) > 0.4 for b in seen)]
     with _lock:
         _cache[key] = out
         while len(_cache) > 1500:

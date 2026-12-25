@@ -72,32 +72,27 @@ def _mul(m, n) -> tuple:
     return (a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, e * A + f * C + E, e * B + f * D + F)
 
 
-def _pdf(path: str, page: int) -> Vectors:
+def _pdf(src, page: int) -> Vectors:
     import pypdfium2.raw as raw
 
-    pdfium = P._pdfium()
-    with P._lock:
-        pdf = pdfium.PdfDocument(path)
-        try:
-            if not 1 <= page <= len(pdf):
-                raise P.PageError("The set has no page %d." % page)
-            pg = pdf[page - 1]
-            w, h = pg.get_size()
-            out = Vectors(w * P.PT_MM, h * P.PT_MM)
-            corner = []
-            big = 1_000_000
-            for dx, dy in ((0, 0), (big, 0), (0, big)):
-                x, y = ctypes.c_double(), ctypes.c_double()
-                raw.FPDF_DeviceToPage(pg.raw, 0, 0, big, big, 0, dx, dy, ctypes.byref(x), ctypes.byref(y))
-                corner.append((x.value, y.value))
-            o, ex, ey = (np.array(c) for c in corner)
-            J = np.linalg.inv(np.column_stack([ex - o, ey - o]))
-            J = np.diag([out.width, out.height]) @ J
-            base = (J[0, 0], J[1, 0], J[0, 1], J[1, 1], *(-J @ o))
-            count = [0, 0]
-            _walk(raw, pg.raw, raw.FPDFPage_CountObjects(pg.raw), raw.FPDFPage_GetObject, base, out, count, 0)
-        finally:
-            pdf.close()
+    from app.review import pdfread
+
+    with pdfread.opened(src) as pdf:
+        pg = pdfread._page(pdf, page)
+        w, h = pg.get_size()
+        out = Vectors(w * P.PT_MM, h * P.PT_MM)
+        corner = []
+        big = 1_000_000
+        for dx, dy in ((0, 0), (big, 0), (0, big)):
+            x, y = ctypes.c_double(), ctypes.c_double()
+            raw.FPDF_DeviceToPage(pg.raw, 0, 0, big, big, 0, dx, dy, ctypes.byref(x), ctypes.byref(y))
+            corner.append((x.value, y.value))
+        o, ex, ey = (np.array(c) for c in corner)
+        J = np.linalg.inv(np.column_stack([ex - o, ey - o]))
+        J = np.diag([out.width, out.height]) @ J
+        base = (J[0, 0], J[1, 0], J[0, 1], J[1, 1], *(-J @ o))
+        count = [0, 0]
+        _walk(raw, pg.raw, raw.FPDFPage_CountObjects(pg.raw), raw.FPDFPage_GetObject, base, out, count, 0)
     return out
 
 
@@ -183,7 +178,7 @@ def of(path: str, page: int) -> Vectors:
         if hit is not None:
             _cache.move_to_end(key)
             return hit
-    v = _pdf(path, page) if P.kind_of(path) == "pdf" else _drawing(path)
+    v = P.apart("app.review.vectors:_pdf", path, page) if P.kind_of(path) == "pdf" else _drawing(path)
     with _lock:
         _cache[key] = v
         while len(_cache) > 12 or (len(_cache) > 1 and sum(sum(len(p) for p in x.paths) for x in _cache.values()) > 3_000_000):

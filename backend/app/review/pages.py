@@ -8,8 +8,12 @@ from collections import OrderedDict
 
 import numpy as np
 
+from app.core import pdfwork
+
 PT_MM = 25.4 / 72.0
-MAX_PAGES = 500
+MAX_PAGES = 2000
+CACHE_BYTES = 400_000_000
+REGION_SIDE = 4096
 SET_EXT = (".pdf", ".dxf", ".dwg")
 SHEET_SIDE = 1200.0
 SHEET_RATIOS = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000, 10000, 25000, 50000, 100000)
@@ -30,6 +34,17 @@ def _pdfium():
     except ImportError:
         raise PageError("Reading PDF sets needs pypdfium2, which is not installed in this engine.")
     return pdfium
+
+
+def apart(task: str, path: str, *args, **kw):
+    """Runs a PDF function in a helper process with a time limit, never inside a lock of the engine."""
+    _pdfium()
+    try:
+        return pdfwork.call(task, pdfwork.source(path), *args, **kw)
+    except pdfwork.PdfLocked:
+        raise
+    except pdfwork.PdfError as err:
+        raise PageError(str(err))
 
 
 def kind_of(path: str) -> str:
@@ -68,29 +83,8 @@ def _placed(doc) -> tuple:
 def describe(path: str) -> dict:
     kind = kind_of(path)
     if kind == "pdf":
-        pdfium = _pdfium()
-        with _lock:
-            try:
-                pdf = pdfium.PdfDocument(path)
-            except pdfium.PdfiumError as err:
-                raise PageError("The PDF cannot be read: %s" % err)
-            try:
-                n = len(pdf)
-                if n > MAX_PAGES:
-                    raise PageError("A set holds at most %d pages." % MAX_PAGES)
-                pages = []
-                for i in range(n):
-                    pg = pdf[i]
-                    w, h = pg.get_size()
-                    text = ""
-                    try:
-                        text = pg.get_textpage().get_text_range() or ""
-                    except Exception:
-                        text = ""
-                    pages.append({"n": i + 1, "w": w * PT_MM, "h": h * PT_MM, "label": _label(text, i + 1), "scale_hint": _scale_hint(text)})
-            finally:
-                pdf.close()
-        return {"kind": "pdf", "pages": pages}
+        rows = apart("app.review.pdfread:info", path, MAX_PAGES, limit=60.0)
+        return {"kind": "pdf", "pages": [{"n": i, "w": w * PT_MM, "h": h * PT_MM, "label": _label(text, i), "scale_hint": _scale_hint(text)} for i, (w, h, text) in enumerate(rows, 1)]}
     doc = _drawing(path)
     win, real, n = _placed(doc)
     unit = real / n
@@ -140,8 +134,9 @@ def sheet_of(path: str):
     return sb.sheet
 
 
-def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
-    key = hashlib.sha1(("%s|%s|%d|%.1f" % (path, _mtime(path), page, dpi)).encode()).hexdigest()
+def render(path: str, page: int, dpi: float = 100.0, marks: bool = False) -> np.ndarray:
+    """The sheet as pixels. Markups that are stored in a PDF are left out unless marks is set."""
+    key = hashlib.sha1(("%s|%s|%d|%.1f|%d" % (path, _mtime(path), page, dpi, marks)).encode()).hexdigest()
     with _lock:
         hit = _cache.get(key)
         if hit is not None:
@@ -149,16 +144,7 @@ def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
             return hit[0]
     kind = kind_of(path)
     if kind == "pdf":
-        pdfium = _pdfium()
-        with _lock:
-            pdf = pdfium.PdfDocument(path)
-            try:
-                if not 1 <= page <= len(pdf):
-                    raise PageError("The set has no page %d." % page)
-                bm = pdf[page - 1].render(scale=dpi / 72.0, rev_byteorder=True, fill_color=(255, 255, 255, 255))
-                arr = np.asarray(bm.to_numpy())[:, :, :3].copy()
-            finally:
-                pdf.close()
+        arr = apart("app.review.pdfread:picture", path, page, dpi, marks, doing="Drawing the page")
     else:
         from app.output import raster
 
@@ -166,9 +152,26 @@ def render(path: str, page: int, dpi: float = 100.0) -> np.ndarray:
         arr = np.asarray(img)[:, :, :3].copy()
     with _lock:
         _cache[key] = (arr,)
-        while len(_cache) > 24:
+        while len(_cache) > 24 or len(_cache) > 1 and sum(v[0].nbytes for v in _cache.values()) > CACHE_BYTES:
             _cache.popitem(last=False)
     return arr
+
+
+def region(path: str, page: int, box: list, dpi: float, marks: bool = False) -> np.ndarray:
+    """A part of the sheet, box in sheet millimetres, for a sharp picture when zoomed in."""
+    side = max(box[2] - box[0], box[3] - box[1]) / 25.4 * dpi
+    dpi = min(dpi, dpi * REGION_SIDE / max(side, 1.0))
+    if kind_of(path) == "pdf":
+        return apart("app.review.pdfread:picture", path, page, dpi, marks, box, doing="Drawing the page")
+    dpi = min(dpi, 300.0)
+    arr = render(path, page, dpi)
+    k = dpi / 25.4
+    h, w = arr.shape[:2]
+    x0, y0, x1, y1 = (int(round(v * k)) for v in box)
+    out = arr[max(0, y0):min(h, y1), max(0, x0):min(w, x1)]
+    if not out.size:
+        raise PageError("That box is not on the sheet.")
+    return out
 
 
 def png(arr: np.ndarray) -> bytes:
@@ -313,12 +316,7 @@ def describe_changes(regions: list, text_a: str, text_b: str, w: float, h: float
 def page_text(path: str, page: int) -> str:
     if kind_of(path) != "pdf":
         return ""
-    pdfium = _pdfium()
-    with _lock:
-        pdf = pdfium.PdfDocument(path)
-        try:
-            return pdf[page - 1].get_textpage().get_text_range() or ""
-        except Exception:
-            return ""
-        finally:
-            pdf.close()
+    try:
+        return "\n".join(r["text"] for r in apart("app.review.pdfread:words", path, [page]).get(page, []))
+    except (PageError, pdfwork.PdfLocked):
+        return ""

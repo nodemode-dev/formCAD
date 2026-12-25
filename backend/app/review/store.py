@@ -11,14 +11,14 @@ from app.review import pages as P
 
 SCHEMA = 1
 HEADER = "REVIEW"
-MARKS = ("cloud", "line", "arrow", "rect", "text", "stamp", "callout", "highlight", "ellipse", "polygon", "polyline", "ink", "dimension", "area", "textbox", "image", "link")
-MARK_NEEDS = {"dimension": 2, "area": 3, "polygon": 3, "polyline": 2, "ink": 2, "ellipse": 2, "textbox": 2, "image": 2, "link": 2}
+MARKS = ("cloud", "line", "arrow", "rect", "text", "stamp", "callout", "highlight", "ellipse", "polygon", "polyline", "ink", "dimension", "area", "textbox", "image", "link", "underline", "strikeout", "squiggly", "note", "attachment", "perimeter", "angle", "volume", "count")
+MARK_NEEDS = {"dimension": 2, "area": 3, "polygon": 3, "polyline": 2, "ink": 2, "ellipse": 2, "textbox": 2, "image": 2, "link": 2, "underline": 2, "strikeout": 2, "squiggly": 2, "perimeter": 2, "angle": 3, "volume": 3}
 MARK_STATUS = ("Open", "Accepted", "Rejected", "Completed", "Cancelled")
 STAMPS = ("Approved", "Approved as noted", "Revise and resubmit", "Rejected", "For information", "Reviewed")
 PUNCH_STATUS = ("Open", "In progress", "Ready to check", "Closed")
 TAKE = ("length", "area", "count")
 MAX_SETS = 40
-MAX_MARKS = 5000
+MAX_MARKS = 20000
 MAX_PUNCH = 2000
 MAX_ITEMS = 5000
 MAX_POINTS = 2000
@@ -73,10 +73,10 @@ def _pts(v, need: int = 1) -> list:
     return out
 
 
-def add_set(R: dict, path: str, name: str = "") -> dict:
+def add_set(R: dict, path: str, name: str = "", info: dict | None = None) -> dict:
     if len(R["sets"]) >= MAX_SETS:
         raise ReviewError("A project holds at most %d sets." % MAX_SETS)
-    info = P.describe(path)
+    info = info or P.describe(path)
     sid = new_id(R, "R")
     rec = {"id": sid, "name": (name or os.path.splitext(os.path.basename(path))[0])[:120], "path": path, "file": os.path.basename(path)[:200], "kind": info["kind"], "pages": info["pages"], "added": now()}
     for pg in rec["pages"]:
@@ -155,6 +155,7 @@ def calibrate(R: dict, sid: str, n: int, raw: dict) -> dict:
     if raw.get("all_pages"):
         for p in get_set(R, sid)["pages"]:
             p["scale"], p["calibrated"] = pg["scale"], pg["calibrated"] + " (copied)"
+    M.measured_again(R, sid, [p["n"] for p in get_set(R, sid)["pages"]] if raw.get("all_pages") else [pg["n"]])
     return pg
 
 
@@ -167,7 +168,8 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
     pg = page_of(R, str(raw.get("set") or ""), int(raw.get("page") or 1))
     need = MARK_NEEDS.get(kind, 1)
     m = {"id": new_id(R, "K"), "kind": kind, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "pts": _pts(raw.get("pts"), need), "text": str(raw.get("text") or "")[:2000],
-         "colour": str(raw.get("colour") or "red")[:20], "author": author, "when": now(), "status": "Open", "replies": [], "subject": str(raw.get("subject") or "")[:120]}
+         "colour": str(raw.get("colour") or "red")[:20], "author": author, "when": now(), "status": "Open", "replies": [], "subject": str(raw.get("subject") or "")[:120], "nm": M.new_nm()}
+    M.style(m, raw)
     if kind == "stamp":
         if m["text"] not in STAMPS and not raw.get("custom"):
             raise ReviewError("A stamp says one of: %s, or give custom true for your own wording." % "; ".join(STAMPS))
@@ -187,56 +189,48 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
         if not os.path.isfile(img) or not img.lower().endswith((".png", ".jpg", ".jpeg")):
             raise ReviewError("An image markup takes a .png or .jpg file that exists.")
         m["image"] = img
-    if kind in ("dimension", "area"):
-        _measure(pg, m)
-        m["text"] = m["text"] or _reading(m)
+    if kind == "attachment":
+        f = str(raw.get("file") or "")
+        reach.need(f, ReviewError)
+        if not os.path.isfile(f):
+            raise ReviewError("An attachment takes a file that exists.")
+        m["file"], m["name"] = f, os.path.basename(f)[:200]
+    if kind in M.MEASURED:
+        M.depth(m, raw)
+        M.measure(pg, m)
+        m["text"] = m["text"] or M.reading(m)
     R["marks"].append(m)
     return m
-
-
-def _measure(pg: dict, m: dict) -> None:
-    from app.review import plansets as PS
-
-    scale = PS.scale_at(pg, m["pts"])
-    if not scale:
-        raise ReviewError("Calibrate the sheet (or the region) before measuring on it.")
-    if m["kind"] == "dimension":
-        m["value"] = round(sum(math.dist(a, b) for a, b in zip(m["pts"], m["pts"][1:])) * scale, 1)
-        m["unit"] = "mm"
-        return
-    ring = m["pts"]
-    a = abs(sum(ring[i][0] * ring[(i + 1) % len(ring)][1] - ring[(i + 1) % len(ring)][0] * ring[i][1] for i in range(len(ring)))) / 2.0
-    m["value"] = round(a * scale * scale / 1e6, 3)
-    m["unit"] = "m2"
-
-
-def _reading(m: dict) -> str:
-    return "%.0f mm" % m.get("value", 0.0) if m["kind"] == "dimension" else "%.2f m²" % m.get("value", 0.0)
 
 
 def edit_mark(R: dict, mid: str, raw: dict, author: str) -> dict:
     m = next((x for x in R["marks"] if x["id"] == mid), None)
     if m is None:
         raise KeyError("No markup %s." % mid)
+    M.edit_locked(m, raw)
     if raw.get("status") is not None:
         if raw["status"] not in MARK_STATUS:
             raise ReviewError("A markup's status is %s." % ", ".join(MARK_STATUS))
         m["status"] = raw["status"]
-        m.setdefault("replies", []).append({"author": author, "when": now(), "text": "Status set to %s." % raw["status"], "status": raw["status"]})
+        m.setdefault("replies", []).append({"author": author, "when": now(), "text": "Status set to %s." % raw["status"], "status": raw["status"], "nm": M.new_nm()})
     if raw.get("pts") is not None:
         m["pts"] = _pts(raw["pts"], MARK_NEEDS.get(m["kind"], 1))
-        if m["kind"] in ("dimension", "area"):
-            was = m.get("text") == _reading(m)
-            _measure(page_of(R, m["set"], m["page"]), m)
-            if was:
-                m["text"] = _reading(m)
+    if m["kind"] in M.MEASURED and (raw.get("pts") is not None or raw.get("depth") is not None):
+        was = m.get("value") is not None and m.get("text") == M.reading(m)
+        M.depth(m, raw)
+        M.measure(page_of(R, m["set"], m["page"]), m)
+        if was:
+            m["text"] = M.reading(m)
     for k, n in (("text", 2000), ("colour", 20), ("subject", 120)):
         if raw.get(k) is not None:
             m[k] = str(raw[k])[:n]
+    M.style(m, raw)
+    if m.get("look") and m["kind"] not in ("stamp", "note", "attachment") and set(raw) & {"text", "colour", "fill", "width", "font_size"}:
+        m.pop("look")
     if raw.get("reply"):
         if len(m.setdefault("replies", [])) >= 200:
             raise ReviewError("A markup holds at most 200 replies.")
-        m["replies"].append({"author": author, "when": now(), "text": str(raw["reply"])[:4000]})
+        m["replies"].append({"author": author, "when": now(), "text": str(raw["reply"])[:4000], "nm": M.new_nm()})
     m["changed"] = now()
     return m
 
@@ -481,3 +475,6 @@ def remember_price(name: str, unit_cost: float, labour: float, waste: float) -> 
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(dict(list(p.items())[-2000:]), fh, indent=1)
     os.replace(tmp, prices_path())
+
+
+from app.review import marks as M  # noqa: E402

@@ -10,10 +10,12 @@ from pydantic import BaseModel
 
 from app.bim import store as bstore
 from app.building import model as bmodel
-from app.core import reach
+from app.core import pdfwork, reach
 from app.core.outputs import OutputRefused, checked
+from app.core.pdfwork import PdfLocked
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service as docs
+from app.review import marks as M
 from app.review import pages as P
 from app.review import plansets as PS
 from app.review import registration as RG
@@ -37,6 +39,7 @@ class Body(BaseModel):
 class SetBody(BaseModel):
     path: str
     name: str = ""
+    password: str = ""
 
 
 class PathBody(BaseModel):
@@ -107,6 +110,8 @@ def _doc(doc_id: str):
 
 
 def _fail(err):
+    if isinstance(err, PdfLocked):
+        raise HTTPException(423, str(err))
     if isinstance(err, bim.BimError):
         raise HTTPException(503, str(err))
     if isinstance(err, CommandFailed):
@@ -150,14 +155,28 @@ def read(doc_id: str, fn):
 
 
 def _page_path(doc_id: str, sid: str, n: int) -> str:
+    return _page_file(doc_id, sid, n)[0]
+
+
+def _page_file(doc_id: str, sid: str, n: int) -> tuple:
+    """The file of a sheet, and whether its own markups are drawn with it because the review did not read them."""
     def run(R, d):
         S.page_of(R, sid, n)
-        return S.file_of(R, sid)
+        return S.file_of(R, sid), not R["sets"][sid].get("marks_read") or n > R["sets"][sid].get("marks_to", 0)
 
     return read(doc_id, run)
 
 
+def _source(path: str) -> str:
+    full = os.path.abspath(os.path.expanduser(path.strip()))
+    _guard(full)
+    if not os.path.isfile(full):
+        raise HTTPException(400, "The file was not found.")
+    return full
+
+
 def calc(doc_id: str, fn):
+    """Work on a copy of the review, outside the drawing's lock: Save and every other window go on meanwhile."""
     R = read(doc_id, lambda R, d: R)
     try:
         with reach.host(_doc(doc_id)):
@@ -169,7 +188,7 @@ def calc(doc_id: str, fn):
 @router.get("/docs/{doc_id}/review")
 def summary(doc_id: str) -> dict:
     def run(R, d):
-        sets = [{**s, "here": S.here(s), "file": S.file_name(s)} for s in (R["sets"][sid] for sid in R["order"] if sid in R["sets"])]
+        sets = [{**s, "here": S.here(s), "file": S.file_name(s), "stale": bool(s.get("stamp")) and S.here(s) and M.stamp(s["path"]) != s["stamp"]} for s in (R["sets"][sid] for sid in R["order"] if sid in R["sets"])]
         return {"rev": d.rev, "sets": sets, "marks": R["marks"], "punch": R["punch"], "voice": R["voice"], "takeoff": T.table(R), "assemblies": R["assemblies"],
                 "stamps": list(S.STAMPS), "marks_kinds": list(S.MARKS), "punch_status": list(S.PUNCH_STATUS), "mark_status": list(S.MARK_STATUS), "priorities": list(S.PRIORITY),
                 "punch_views": R.get("punch_views") or {}, "binders": R.get("binders") or []}
@@ -179,23 +198,70 @@ def summary(doc_id: str) -> dict:
 
 @router.post("/docs/{doc_id}/review/sets")
 def add_set(doc_id: str, body: SetBody) -> dict:
-    full = os.path.abspath(os.path.expanduser(body.path.strip()))
-    _guard(full)
-    if not os.path.isfile(full):
-        raise HTTPException(400, "The file was not found.")
-    return edit(doc_id, "REVIEWSET", lambda R, d: S.add_set(R, full, body.name))
+    full = _source(body.path)
+    if body.password:
+        pdfwork.unlock(full, body.password)
+    info, found, why, when = calc(doc_id, lambda R: _opened(full))
+
+    def run(R, d):
+        st = S.add_set(R, full, body.name, info)
+        if found is not None:
+            st["marks_found"] = M.sync(R, st["id"], found, when)["added"]
+        if why:
+            st["marks_note"] = why
+        return R["sets"][st["id"]]
+
+    return edit(doc_id, "REVIEWSET", run)
+
+
+def _opened(full: str) -> tuple:
+    """What a file holds. Markups that cannot be read stay in the picture of the page and do not keep the file from opening."""
+    info, when = P.describe(full), M.stamp(full)
+    if info["kind"] != "pdf":
+        return info, None, "", when
+    try:
+        return info, P.apart("app.review.notes:read_all", full, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True), "", when
+    except P.PageError as err:
+        return info, None, str(err), when
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/unlock")
+def unlock_set(doc_id: str, sid: str, body: Body) -> dict:
+    path = read(doc_id, lambda R, d: S.file_of(R, sid))
+    old = pdfwork.source(path)[1]
+    pdfwork.unlock(path, str((body.model_extra or {}).get("password") or ""))
+    try:
+        P.apart("app.review.pdfread:size", path, 1)
+    except (P.PageError, PdfLocked) as err:
+        pdfwork.unlock(path, old)
+        _fail(err)
+    return {"id": sid}
+
+
+@router.post("/docs/{doc_id}/review/sets/{sid}/sync")
+def sync_set(doc_id: str, sid: str) -> dict:
+    def look(R):
+        path = S.file_of(R, sid)
+        info, found, why, when = _opened(path)
+        if found is None:
+            raise S.ReviewError(why or "Only a PDF holds markups of its own.")
+        if len(info["pages"]) != len(R["sets"][sid]["pages"]):
+            raise S.ReviewError("The file has %d sheets now and had %d when it was added. Add it as a new set and compare the two." % (len(info["pages"]), len(R["sets"][sid]["pages"])))
+        return found, when
+
+    found, when = calc(doc_id, look)
+    return edit(doc_id, "REVIEWSYNC", lambda R, d: M.sync(R, sid, found, when))
 
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/relink")
 def relink_set(doc_id: str, sid: str, body: SetBody) -> dict:
-    full = os.path.abspath(os.path.expanduser(body.path.strip()))
-    _guard(full)
-    if not os.path.isfile(full):
-        raise HTTPException(400, "The file was not found.")
+    full = _source(body.path)
+    if body.password:
+        pdfwork.unlock(full, body.password)
+    info = calc(doc_id, lambda R: P.describe(full))
 
     def run(R, d):
         s = S.get_set(R, sid)
-        info = P.describe(full)
         if info["kind"] != s["kind"] or len(info["pages"]) != len(s["pages"]):
             raise S.ReviewError("That file is not the same set: it has %d %s sheets, the set has %d %s sheets." % (len(info["pages"]), info["kind"].upper(), len(s["pages"]), s["kind"].upper()))
         s["path"] = full
@@ -256,12 +322,36 @@ def remove_set(doc_id: str, sid: str) -> dict:
 def page_png(doc_id: str, sid: str, n: int, dpi: float = 100.0) -> Response:
     if not 20.0 <= dpi <= 300.0:
         raise HTTPException(400, "dpi is 20 to 300.")
-    path = _page_path(doc_id, sid, n)
+    path, marks = _page_file(doc_id, sid, n)
     try:
-        data = P.png(P.render(path, n, dpi))
-    except P.PageError as err:
-        raise HTTPException(400, str(err))
+        data = P.png(P.render(path, n, dpi, marks))
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
     return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/docs/{doc_id}/review/sets/{sid}/pages/{n}/region.png")
+def region_png(doc_id: str, sid: str, n: int, x0: float, y0: float, x1: float, y1: float, dpi: float = 200.0) -> Response:
+    box = [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+    if not all(math.isfinite(v) for v in box) or not 10.0 <= dpi <= 2400.0:
+        raise HTTPException(400, "Give a box in sheet millimetres and a dpi of 10 to 2400.")
+    path, marks = _page_file(doc_id, sid, n)
+    try:
+        data = P.png(P.region(path, n, box, dpi, marks))
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/docs/{doc_id}/review/sets/{sid}/outline")
+def outline(doc_id: str, sid: str) -> dict:
+    return calc(doc_id, lambda R: {"items": P.apart("app.review.pdfread:names", S.file_of(R, sid))[2] if S.get_set(R, sid)["kind"] == "pdf" else []})
+
+
+@router.get("/docs/{doc_id}/review/sets/{sid}/pages/{n}/links")
+def page_links(doc_id: str, sid: str, n: int) -> dict:
+    path = _page_path(doc_id, sid, n)
+    return calc(doc_id, lambda R: {"links": P.apart("app.review.pdfread:links", path, n) if P.kind_of(path) == "pdf" else []})
 
 
 @router.get("/docs/{doc_id}/review/sets/{sid}/find")
@@ -271,8 +361,17 @@ def find_page(doc_id: str, sid: str, label: str) -> dict:
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/index")
 def index_set(doc_id: str, sid: str) -> dict:
-    calc(doc_id, lambda R: PS.index_set(R, sid))
-    return edit(doc_id, "REVIEWINDEX", lambda R, d: PS.index_set(R, sid))
+    def look(R):
+        out = PS.index_set(R, sid)
+        return out, {pg["n"]: {k: pg[k] for k in PS.INDEXED if pg.get(k) is not None} for pg in R["sets"][sid]["pages"]}
+
+    out, sheets = calc(doc_id, look)
+
+    def run(R, d):
+        PS.take_index(R, sid, sheets)
+        return out
+
+    return edit(doc_id, "REVIEWINDEX", run)
 
 
 @router.get("/docs/{doc_id}/review/search")
@@ -310,8 +409,8 @@ def page_words(doc_id: str, sid: str, n: int) -> dict:
     path = _page_path(doc_id, sid, n)
     try:
         return {"lines": ST.lines(path, n), "text": ST.nature(path, n)}
-    except P.PageError as err:
-        raise HTTPException(400, str(err))
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
 
 
 @router.get("/docs/{doc_id}/review/sets/{sid}/pages/{n}/snap")
@@ -321,8 +420,8 @@ def page_snap(doc_id: str, sid: str, n: int, x: float, y: float, r: float = 2.0)
         raise HTTPException(400, "r is 0.01 to 50 sheet millimetres.")
     try:
         return {"snap": SN.nearest(path, n, x, y, r)}
-    except P.PageError as err:
-        raise HTTPException(400, str(err))
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
 
 
 @router.get("/docs/{doc_id}/review/marks/{mid}/image")
@@ -364,7 +463,42 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
     except OutputRefused as err:
         raise HTTPException(400, str(err))
     _guard(target)
-    return read(doc_id, lambda R, d: PS.annotate_pdf(R, sid, target))
+
+    def run(R):
+        own = os.path.realpath(S.file_of(R, sid)) == os.path.realpath(target)
+        out = PS.annotate_pdf(R, sid, target)
+        if not own:
+            return out, None, ""
+        when = M.stamp(target)
+        try:
+            return out, P.apart("app.review.notes:read_all", target, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True), when
+        except P.PageError:
+            return out, None, ""
+
+    own_uid(doc_id, sid)
+    out, found, when = calc(doc_id, run)
+    if found is not None:
+        def note(R, d):
+            M.saved(R, sid, found, when)
+            M.sync(R, sid, found, when)
+
+        try:
+            edit(doc_id, "MARKUPSAVE", note, undoable=False)
+        except HTTPException:
+            pass
+    return out
+
+
+def own_uid(doc_id: str, sid: str) -> str:
+    """The mark that tells this set's own markups in a file from those of others."""
+    uid = read(doc_id, lambda R, d: S.get_set(R, sid).get("uid"))
+    if uid:
+        return uid
+
+    def run(R, d):
+        return S.get_set(R, sid).setdefault("uid", os.urandom(16).hex())
+
+    return edit(doc_id, "REVIEWSET", run, undoable=False)["result"]
 
 
 @router.get("/docs/{doc_id}/review/takeoff/bid")
@@ -395,14 +529,74 @@ def list_marks(doc_id: str, set: str = "", page: int = 0, kind: str = "", status
 
 @router.delete("/docs/{doc_id}/review/marks/{mid}")
 def remove_mark(doc_id: str, mid: str) -> dict:
-    def run(R, d):
-        before = len(R["marks"])
-        R["marks"] = [m for m in R["marks"] if m["id"] != mid]
-        if len(R["marks"]) == before:
-            raise KeyError("No markup %s." % mid)
-        return {"id": mid}
+    return edit(doc_id, "MARKUP", lambda R, d: M.remove(R, mid))
 
-    return edit(doc_id, "MARKUP", run)
+
+@router.post("/docs/{doc_id}/review/marks/batch")
+def batch_marks(doc_id: str, body: Body) -> dict:
+    return edit(doc_id, "MARKUP", lambda R, d: M.batch(R, (body.model_extra or {}).get("ops"), _author(doc_id)))
+
+
+@router.post("/docs/{doc_id}/review/marks/export")
+def export_marks(doc_id: str, body: PathBody) -> dict:
+    try:
+        target = checked(body.path, (".csv", ".xlsx", ".pdf"), ".csv")
+    except OutputRefused as err:
+        raise HTTPException(400, str(err))
+    _guard(target)
+
+    def run(R):
+        items = S.mark_filter(R, body.filter)
+        if target.lower().endswith(".pdf"):
+            return PS.marks_report(R, items, target, body.title or "Markup list", body.filter)
+        rows = M.rows(R, items)
+        S.write_rows(target, M.plain(rows) if target.lower().endswith(".csv") else rows, "Markups")
+        return {"path": target, "markups": len(items)}
+
+    return calc(doc_id, run)
+
+
+def _file_mark(doc_id: str, mid: str) -> tuple:
+    def run(R, d):
+        m = next((x for x in R["marks"] if x["id"] == mid), None)
+        if m is None:
+            raise KeyError("No markup %s." % mid)
+        return m, S.file_of(R, m["set"]) if m.get("src") else ""
+
+    return read(doc_id, run)
+
+
+@router.get("/docs/{doc_id}/review/marks/{mid}/look.png")
+def mark_look(doc_id: str, mid: str, dpi: float = 150.0) -> Response:
+    m, path = _file_mark(doc_id, mid)
+    if not m.get("look") or not path:
+        raise HTTPException(404, "That markup has no picture of its own.")
+    try:
+        px = P.apart("app.review.notes:look", path, m["page"], m["src"]["key"], min(600.0, max(20.0, dpi)))
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
+    from app.output import pngwrite
+
+    return Response(pngwrite.encode(px, level=4), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/docs/{doc_id}/review/marks/{mid}/attachment")
+def mark_file(doc_id: str, mid: str) -> Response:
+    m, path = _file_mark(doc_id, mid)
+    if m["kind"] != "attachment":
+        raise HTTPException(404, "That markup holds no file.")
+    try:
+        if m.get("src"):
+            told, data = P.apart("app.review.notes:attached", path, m["page"], m["src"]["key"])
+        else:
+            _guard(m["file"])
+            with open(m["file"], "rb") as fh:
+                told, data = m["name"], fh.read()
+    except (P.PageError, PdfLocked, OSError) as err:
+        _fail(err)
+    from urllib.parse import quote
+
+    return Response(data, media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment; filename*=UTF-8''%s" % quote(told)})
 
 
 @router.post("/docs/{doc_id}/review/punch")
@@ -484,7 +678,7 @@ def export_punch(doc_id: str, body: PathBody) -> dict:
         S.write_rows(target, rows, "Punch list")
         return {"path": target, "items": len(rows) - 1}
 
-    return read(doc_id, run)
+    return calc(doc_id, lambda R: run(R, None))
 
 
 @router.post("/docs/{doc_id}/review/punch/bcf")
@@ -622,13 +816,20 @@ def remove_item(doc_id: str, iid: str) -> dict:
 
 @router.post("/docs/{doc_id}/review/takeoff/count")
 def count_symbol(doc_id: str, body: CountBody) -> dict:
-    def run(R, d):
+    scales = _scales(body)
+
+    def look(R):
         s = S.get_set(R, body.set)
         S.page_of(R, body.set, body.page)
         pages = body.pages or [p["n"] for p in s["pages"]]
-        scales = _scales(body)
-        if body.finds is None:
-            got = SY.find(S.file_of(R, body.set), pages, body.page, body.box, body.any_rotation, scales, max(0.5, min(body.threshold, 0.99)))
+        return pages, SY.find(S.file_of(R, body.set), pages, body.page, body.box, body.any_rotation, scales, max(0.5, min(body.threshold, 0.99)))
+
+    ready = calc(doc_id, look) if body.finds is None else None
+
+    def run(R, d):
+        S.page_of(R, body.set, body.page)
+        if ready is not None:
+            pages, got = ready
             hits, checked = [f for f in got["finds"] if f["sure"]], got["check"]
         else:
             hits, checked = [{"page": int(f["page"]), "at": f["at"]} for f in body.finds], 0
@@ -692,7 +893,7 @@ def set_bid(doc_id: str, body: Body) -> dict:
 
 @router.get("/docs/{doc_id}/review/takeoff/revision/pairs")
 def revision_pairs(doc_id: str, a_set: str, b_set: str) -> dict:
-    return read(doc_id, lambda R, d: RV.pairs(R, a_set, b_set))
+    return calc(doc_id, lambda R: RV.pairs(R, a_set, b_set))
 
 
 @router.post("/docs/{doc_id}/review/takeoff/revision")
