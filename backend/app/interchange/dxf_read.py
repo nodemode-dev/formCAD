@@ -11,7 +11,7 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfobjs, dxftext
+from app.interchange import draworder, dwgkept, dxfobjs, dxftext, ocs
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -47,6 +47,8 @@ class Reader:
         self.block_names = {}
         self.next_aux = 0
         self.objs = None
+        self.down_pictures = set()
+        self.tilted = {}
 
     def run(self):
         from app.doc.model import Drawing
@@ -449,6 +451,11 @@ class Reader:
 
     def read_entities(self) -> None:
         d = self.d
+        faces = {True: set(), False: set()}
+        for e in self.doc.entitydb.values():
+            if e.dxftype() == "DIMENSION":
+                faces[ocs.faces_down(e)].add(str(e.dxf.get("geometry", "") or "").casefold())
+        self.down_pictures = {"block:" + name for name in faces[True] - faces[False]}
         for lay in self.doc.layouts:
             space = self.space_of_record.get(lay.layout_key, "model")
             self.read_space(lay, space)
@@ -521,8 +528,29 @@ class Reader:
         if first.kind != "unknown":
             self.common(e, first)
             first = self.apply_snapshot(e, first)
-            ents[0] = first
+            ents[0] = self.to_world(e, first, space.casefold() in self.down_pictures)
         return self.linked(e, ents)
+
+    def to_world(self, e, ent, picture: bool = False):
+        x = e.dxf
+        if ent.kind in ("text", "attdef"):
+            ocs.lettering(self.d, ent, int(x.get("text_generation_flag", 0) or 0))
+        face = -1 if picture else ocs.facing(ent.normal)
+        if face < 0:
+            turn = None
+            if ent.kind == "mtext" and (x.hasattr("text_direction") or not x.hasattr("rotation")):
+                way = x.get("text_direction", (1, 0, 0))
+                turn = math.atan2(way[1], way[0])
+                turn = math.pi - turn if picture else turn
+            ocs.flip(self.d, ent, picture, turn)
+        elif face == 0:
+            flat = ocs.untilted(ent, ent.normal)
+            if flat is not None:
+                self.r.convert("flat polyline in a tilted plane to 3D polyline")
+                return flat
+            if ent.kind not in ocs.HELD_TILTED:
+                self.tilted[ent.kind] = self.tilted.get(ent.kind, 0) + 1
+        return ent
 
     def linked(self, e, ents: list) -> list:
         first = ents[0] if ents else None
@@ -715,7 +743,7 @@ class Reader:
                     rec["linetype"] = lt
             atts.append(rec)
         ins.attributes = atts
-        self.shift_jobs.append((ins, [(float(a.dxf.insert[0]), float(a.dxf.insert[1])) for a in e.attribs]))
+        self.shift_jobs.append((ins, [ocs.world(a.dxf.insert)[:2] if ocs.faces_down(a) else (float(a.dxf.insert[0]), float(a.dxf.insert[1])) for a in e.attribs]))
         return ins
 
     def r_acad_table(self, e):
@@ -733,7 +761,7 @@ class Reader:
             self.r.warn("A table has neither cells FormCAD reads nor a picture in the file; it is left out.")
             return None
         self.r.convert("table to block reference")
-        return Insert(block=name, position=_v3(e.dxf.insert))
+        return Insert(block=name, position=_v3(e.dxf.insert), normal=ocs.table_normal(e))
 
     def attrib_shifts(self, ins, pts) -> None:
         try:
@@ -1087,7 +1115,8 @@ class Reader:
         if h and (fl & 65536 or True):
             poly = self.doc.entitydb.get(h)
             if poly is not None and poly.dxftype() == "LWPOLYLINE":
-                vp.clip = [{"p": [float(p[0]), float(p[1])], "bulge": float(p[4])} for p in poly.get_points("xyseb")]
+                side = -1.0 if ocs.faces_down(poly) else 1.0
+                vp.clip = [{"p": [side * float(p[0]), float(p[1])], "bulge": side * float(p[4])} for p in poly.get_points("xyseb")]
         return vp
 
     def unknown(self, e):
@@ -1219,6 +1248,9 @@ class Reader:
         d = self.d
         for ins, pts in self.shift_jobs:
             self.attrib_shifts(ins, pts)
+        if self.tilted:
+            n = sum(self.tilted.values())
+            self.r.note("%d object%s in a tilted plane (%s) %s drawn flat, so the place can be wrong. The direction of the plane is kept when the drawing is saved." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.tilted.items())), "is" if n == 1 else "are"))
         for h in list(self.restored.keys()):
             for ph in self.parts.get(h, []):
                 if ph in d.ents:
