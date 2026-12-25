@@ -1,4 +1,5 @@
 """New PDF files from pages of others, read back with another library."""
+import os
 
 import numpy as np
 import pypdfium2 as pdfium
@@ -108,7 +109,7 @@ def test_a_set_is_cut_at_its_bookmarks_and_the_parts_hold_nothing_of_the_others(
     sid = pdfs.add_set(doc, rich(tmp_path / "a.pdf", "A"))
     (tmp_path / "out").mkdir()
     got = doc.post("/review/sets/%s/split" % sid, {"folder": str(tmp_path / "out"), "by": "bookmark"})["files"]
-    assert [f["path"].rsplit("/", 1)[1] for f in got] == ["a - A 1.pdf", "a - A 2.pdf", "a - A 3.pdf"]
+    assert [os.path.basename(f["path"]) for f in got] == ["a - A 1.pdf", "a - A 2.pdf", "a - A 3.pdf"]
     second = PdfReader(got[1]["path"], strict=True)
     assert [s.split(" with")[0] for s in texts(got[1]["path"])] == ["A sheet 2"] and outline(second) == [("A 2", 0)]
     assert not second.get_fields() and "/Annots" not in second.pages[0]
