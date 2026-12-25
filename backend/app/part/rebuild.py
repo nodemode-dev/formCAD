@@ -379,6 +379,7 @@ class Rebuilder:
         self.healed = False
         self.settle = False
         self.fitting = False
+        self.parted = False
         self.planned = {}
         self.framed = {}
         self.wait = 0
@@ -434,6 +435,9 @@ class Rebuilder:
             ft = registry.TYPES.get(rec["type"])
             lane = store.lane_of(rec)
             prev, prev_hash = tips.get(lane, (None, ""))
+            if ft is not None and ft.own_body and lane != fid and not rec.get("suppressed") and prev is not None and prev.wid is not None:
+                lanes.part_off(self, t, recs, order, fid)
+                lane, prev, prev_hash = fid, None, ""
             takes = [r.get("id") or "" for _s, r in flat_refs(rec) if r.get("kind") == "body"]
             if self.start == fid or dirty & set(takes):
                 dirty.add(lane)
@@ -799,7 +803,7 @@ class Rebuilder:
         fids, flin = names.assign_pids(d, t, last.faces, "faces")
         eids, elin = names.assign_pids(d, t, last.edges, "edges")
         if body is None:
-            body = SolidBody(name=getattr(self.doc, "name", "") or "Part", source={"op": "part"}, version=0)
+            body = SolidBody(name=lanes.next_name(d) if self.parted else getattr(self.doc, "name", "") or "Part", source={"op": "part"}, version=0)
             body.blob = blob
             body.face_ids, body.edge_ids = fids, eids
             body.lineage = {**flin, **elin}

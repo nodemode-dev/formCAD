@@ -51,6 +51,7 @@ class FeatureType:
     label: str
     group: str = ""
     needs_body: bool = True
+    own_body: bool = False
     sketch: bool = False
     params: list = field(default_factory=list)
     refs: list = field(default_factory=list)

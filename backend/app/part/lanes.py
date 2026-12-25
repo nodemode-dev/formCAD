@@ -128,6 +128,60 @@ def fill(d, body, blob, fids, eids, lineage, summary, lane, path) -> None:
     body.extent = work.extent_of(d, summary.get("bbox"))
 
 
+def shows(d, t, handle, fids) -> bool:
+    from app.part.rebuild import FEATURE_ID
+
+    e = d.get(int(handle or 0))
+    if e is None or e.kind != "solidbody":
+        return False
+    pids = set(e.face_ids)
+    return any(pid in pids and set(FEATURE_ID.findall(key)) & fids for key, pid in t["names"].items())
+
+
+def part_off(rb, t, recs, order, fid) -> None:
+    from app.part.rebuild import flat_refs, parents_of
+
+    d = rb.d
+    lane = store.lane_of(recs[fid])
+    at = order.index(fid)
+    stay = {f for f in order[:at] if store.lane_of(recs[f]) == lane and recs[f]["type"] != "sketch"}
+    gone = {fid}
+    for f in order[at + 1:]:
+        rec = recs[f]
+        newer = int(f[1:]) > int(fid[1:])
+        if store.lane_of(rec) != lane:
+            for _slot, ref in flat_refs(rec) if newer else ():
+                if ref.get("kind") == "body" and (ref.get("id") or "") == lane:
+                    ref["id"] = fid
+            continue
+        if rec["type"] == "sketch" and not rec.get("refs"):
+            continue
+        ties = set(parents_of({**rec, "lane": ""}, recs))
+        (gone if ties & gone or (newer and not ties & stay) else stay).add(f)
+    for f in gone:
+        recs[f]["lane"] = fid
+    table = store.records(d)
+    for f in order[at:]:
+        if recs[f].get("lane") != table[f].get("lane") or recs[f].get("refs") != table[f].get("refs"):
+            store.put(d, {**table[f], "lane": recs[f].get("lane") or "", "refs": recs[f].get("refs") or {}})
+    C = CO.header(d)
+    if lane in CO.owned(C):
+        for df in C["defs"].values():
+            if lane in df["lanes"]:
+                df["lanes"].append(fid)
+        CO.save(d, C)
+    if not lane:
+        if shows(d, t, t.get("body"), gone) and not shows(d, t, t.get("body"), stay):
+            t.setdefault("lanes", {})[fid] = t["body"]
+            t["body"] = 0
+            rb.parted = True
+        return
+    held = t.get("lanes") or {}
+    for path in [p for p in held if p.rpartition(":")[2] == lane]:
+        if shows(d, t, held[path], gone) and not shows(d, t, held[path], stay):
+            held[path[: len(path) - len(lane)] + fid] = held.pop(path)
+
+
 def forget(doc, gone) -> None:
     d = doc.drawing
     t = store.tree(d)
