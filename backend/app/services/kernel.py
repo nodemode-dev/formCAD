@@ -12,9 +12,10 @@ import tarfile
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 
-from app.core import config
+from app.core import busy, config
 from app.routers.events import hub
 from app.services import fetch
 
@@ -25,6 +26,11 @@ RETRY_AFTER = 30.0
 HELLO_TIMEOUT = 60.0
 MAX_DOWNLOAD = 800 << 20
 TOO_BIG = "The file needs more memory than this computer can give. It is very large or damaged."
+TOO_MUCH = "This needs more memory than this computer can give and was stopped. The 3D kernel starts again by itself."
+STARTING = "The 3D kernel is starting."
+OTHER = "The 3D kernel is still busy with other work. Wait for it or stop it, then try again."
+PIPE_HOLDS = 4096
+STATUS_WAITS = 5.0
 FILE_READS = ("threedm_info", "threedm_read", "xde_read", "shape_load", "open")
 
 
@@ -142,10 +148,14 @@ def resolve() -> tuple[list[str], str, str] | None:
 
 
 class Worker:
-    def __init__(self, command: list[str]) -> None:
+    running: weakref.WeakSet = weakref.WeakSet()
+
+    def __init__(self, command: list[str], name: str = "The kernel worker") -> None:
+        self.name = name
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
         self.lines: queue.Queue = queue.Queue()
         self.ids = itertools.count(1)
+        Worker.running.add(self)
         threading.Thread(target=self.read, name="formcad-kernel-reader", daemon=True).start()
 
     def read(self) -> None:
@@ -159,33 +169,47 @@ class Worker:
     def alive(self) -> bool:
         return self.process.poll() is None
 
+    def kill(self) -> None:
+        self.process.kill()
+        try:
+            self.process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            pass
+
     def call(self, method: str, params: dict | None = None, timeout: float = 30.0):
         ident = next(self.ids)
+        deadline = time.monotonic() + timeout
+        text = json.dumps({"id": ident, "method": method, "params": params or {}}) + "\n"
+        # A worker that reads nothing fills the pipe, and a write to a full pipe has no time limit of its own.
+        limit = threading.Timer(timeout, self.process.kill) if len(text) > PIPE_HOLDS else None
+        if limit is not None:
+            limit.daemon = True
+            limit.start()
         try:
-            self.process.stdin.write(json.dumps({"id": ident, "method": method, "params": params or {}}) + "\n")
+            self.process.stdin.write(text)
             self.process.stdin.flush()
         except (OSError, ValueError) as err:
-            raise KernelError(f"The kernel worker is not answering ({err}).") from err
-        deadline = time.monotonic() + timeout
-        most = memory_limit() if method in FILE_READS else 0
+            late = time.monotonic() >= deadline
+            raise KernelError(f"{self.name} did not answer {method} within {timeout:.0f} seconds. It was stopped and starts again by itself." if late else f"{self.name} is not answering ({err}).") from err
+        finally:
+            if limit is not None:
+                limit.cancel()
+        most = memory_limit()
+        ceiling = most if method in FILE_READS or not most else max(most, resident(self.process.pid) * 1.2)
         while True:
             left = max(0.0, deadline - time.monotonic())
             try:
                 line = self.lines.get(timeout=min(left, 0.25) if most else left)
             except queue.Empty as err:
                 if most and time.monotonic() < deadline:
-                    if resident(self.process.pid) < most:
+                    if resident(self.process.pid) < ceiling:
                         continue
-                    self.process.kill()
-                    raise KernelError(TOO_BIG) from err
-                self.process.kill()
-                try:
-                    self.process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    pass
-                raise KernelError(f"The kernel worker did not answer {method} in time.") from err
+                    self.kill()
+                    raise KernelError(TOO_BIG if method in FILE_READS else TOO_MUCH) from err
+                self.kill()
+                raise KernelError(f"{self.name} did not answer {method} in time ({timeout:.0f} seconds). It was stopped and starts again by itself.") from err
             if line is None:
-                raise KernelError("The kernel worker exited.")
+                raise KernelError(f"{self.name} exited.")
             try:
                 reply = json.loads(line)
             except ValueError:
@@ -213,7 +237,11 @@ class Worker:
                 pass
 
 
+# _turn: one starts, uses or drops the worker at a time and may take long. _lock: the few values below, always short.
+_turn = threading.RLock()
 _lock = threading.RLock()
+_serving = None
+_starter: threading.Thread | None = None
 _worker: Worker | None = None
 _info: dict | None = None
 _found: tuple[list[str], str, str] | None = None
@@ -224,9 +252,8 @@ _serial = 0
 
 
 def serial() -> int:
-    with _lock:
-        probe()
-        return _serial if _worker is not None else 0
+    probe()
+    return _serial if _worker is not None else 0
 
 
 def _publish() -> None:
@@ -242,7 +269,10 @@ def _drop() -> None:
 
 def probe(force: bool = False) -> dict | None:
     global _worker, _info, _found, _message, _failed_at, _serial
-    with _lock:
+    worker, info = _worker, _info
+    if worker is not None and info is not None and worker.alive() and not force:
+        return info
+    with _turn:
         if _worker is not None and _info is not None and _worker.alive() and not force:
             return _info
         died = _worker is not None
@@ -254,6 +284,7 @@ def probe(force: bool = False) -> dict | None:
             _message = config.DESKTOP_ONLY.format(name="The modeling kernel") if config.is_android() else "No kernel is installed."
             _failed_at = time.monotonic()
             return None
+        _message = STARTING
         worker = None
         info = None
         for attempt in range(2 if died else 1):
@@ -280,11 +311,57 @@ def probe(force: bool = False) -> dict | None:
         return _info
 
 
-def call(method: str, params: dict | None = None, timeout: float = 30.0):
+def soon(patience: float = STATUS_WAITS) -> dict | None:
+    """What probe() finds, or nothing when the worker needs longer than a question about the state may take. The start goes
+    on by itself and the window hears of its end."""
+    global _starter
+    if _worker is not None and _info is not None and _worker.alive():
+        return _info
+    if sys.platform == "emscripten":
+        return probe()
     with _lock:
-        if probe() is None or _worker is None:
-            raise KernelError(_message)
-        return _worker.call(method, params, timeout)
+        if _starter is None or not _starter.is_alive():
+            _starter = threading.Thread(target=_start, name="formcad-kernel-start", daemon=True)
+            _starter.start()
+        starter = _starter
+    starter.join(patience)
+    return None if starter.is_alive() else _info
+
+
+def _start() -> None:
+    began = time.monotonic()
+    if probe() is not None and time.monotonic() - began >= 1.0:
+        _publish()
+
+
+def abort(ticket) -> None:
+    """Ends the call that holds this ticket, and no other. The next call starts a fresh worker."""
+    with _lock:
+        if _serving is ticket and isinstance(_worker, Worker):
+            _worker.process.kill()
+
+
+def call(method: str, params: dict | None = None, timeout: float = 30.0):
+    global _serving
+    ticket = object()
+    with busy.lent(lambda: abort(ticket)):
+        busy.check(KernelError)
+        if not busy.in_turn(_turn, timeout, KernelError):
+            raise KernelError(OTHER)
+        try:
+            if probe() is None or _worker is None:
+                raise KernelError(_message)
+            with _lock:
+                _serving = ticket
+            busy.check(KernelError)
+            return _worker.call(method, params, timeout)
+        except KernelError:
+            busy.check(KernelError)
+            raise
+        finally:
+            with _lock:
+                _serving = None
+            _turn.release()
 
 
 def does(what: str) -> bool:
@@ -292,7 +369,7 @@ def does(what: str) -> bool:
 
 
 def describe() -> dict:
-    info = probe()
+    info = soon()
     with _lock:
         return {
             "available": info is not None,
@@ -320,9 +397,25 @@ def refresh() -> dict:
     return status()
 
 
+def stop_worker(name: str, starting, calling, drop) -> None:
+    """Lets a resting worker leave by itself. One that is in a call is ended, so that the engine can always close."""
+    if calling.acquire(timeout=0.5):
+        try:
+            if starting.acquire(timeout=0.5):
+                try:
+                    drop()
+                finally:
+                    starting.release()
+                return
+        finally:
+            calling.release()
+    for worker in list(Worker.running):
+        if worker.name == name:
+            worker.kill()
+
+
 def stop() -> None:
-    with _lock:
-        _drop()
+    stop_worker("The kernel worker", _turn, _turn, _drop)
 
 
 def expected_files(rec: dict, target: str) -> dict[str, str]:

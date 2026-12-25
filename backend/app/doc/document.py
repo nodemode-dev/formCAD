@@ -1,6 +1,5 @@
 import copy
 import itertools
-import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -8,13 +7,16 @@ from datetime import datetime, timezone
 
 import pydantic_core
 
+from app.core import busy
 from app.doc import commit_hooks, events
 from app.doc.fastcopy import no_collect
 from app.doc.model import Drawing
+from app.doc.spaces import Spaces
 from app.doc.undo import Step, Tx, UndoManager, changes
 
 MAX_VIEW_HISTORY = 50
 LARGE = 1e300
+AT_WORK = {"REBUILD": "Part rebuild", "PREVIEW": "Preview", "SCENEAT": "3D view"}
 
 
 class CommandFailed(Exception):
@@ -37,7 +39,7 @@ class Document:
         self.rev = 0
         self.undo = UndoManager()
         self.live = None
-        self.lock = threading.RLock()
+        self.lock = busy.DocLock(self)
         self._tx = None
         self._tx_depth = 0
         self._states = itertools.count(1)
@@ -96,6 +98,8 @@ class Document:
         if self._tx is not None:
             self._tx_depth += 1
             return self._tx
+        if self.lock.stopping:
+            raise CommandFailed(busy.STOPPED)
         self._tx = Tx(label)
         self._tx_depth = 1
         self.drawing.recorder = self._tx
@@ -113,11 +117,49 @@ class Document:
             return
         self._tx = None
         self.drawing.recorder = None
+        self._put_back(tx)
+
+    def _put_back(self, tx: Tx) -> None:
         self.drawing.restore(tx.before)
         if tx.live:
             self.rev += 1
             self._touch(tx.before.keys(), self.rev)
             self.announce("rollback")
+
+    def at_work(self) -> str:
+        """The command that holds the drawing, in the words of the menu."""
+        from app.cmd import registry
+
+        run = self.runner.run if self.runner is not None else None
+        if run is not None:
+            return run.spec.label or run.spec.name.title()
+        if self._tx is None:
+            return ""
+        label = self._tx.label
+        spec = registry.resolve(label)
+        return AT_WORK.get(label) or (spec.label if spec is not None else "") or label.capitalize()
+
+    @contextmanager
+    def settled(self, patience: float = busy.SAVE_PATIENCE):
+        """The drawing without the command that is still running, for Save and autosave. It is there at once while the
+        command only waits for another program; otherwise `Busy` says what the drawing is busy with."""
+        with self.lock.reading(patience):
+            tx = self._tx
+            yield self.drawing if tx is None or not tx.before else self._before(tx.before)
+
+    def _before(self, before: dict) -> Drawing:
+        d = self.drawing
+        rest = copy.copy(d)
+        rest.recorder = None
+        rest.ents = dict(d.ents)
+        rest.spaces = Spaces({name: d.spaces[name] for name in list(d.spaces)})
+        rest.header = dict(d.header)
+        rest.tables = {name: copy.copy(table) for name, table in d.tables.items()}
+        for table in rest.tables.values():
+            table._items = dict(table._items)
+            table._free = {}
+        rest.restore(before)
+        return rest
 
     def live_touch(self) -> bool:
         tx = self._tx
@@ -147,11 +189,11 @@ class Document:
         if not tx.before:
             return None
         deltas = changes(tx.before, self.drawing.ents)
-        bad = self._check_changed(tx.before, deltas)
+        bad = busy.STOPPED if self.lock.stopping else self._check_changed(tx.before, deltas)
         if not bad and self.live is not None:
             bad = self.live.stage(tx, deltas)
         if bad:
-            self.drawing.restore(tx.before)
+            self._put_back(tx)
             raise CommandFailed(bad)
         self.rev += 1
         self._touch(tx.before.keys(), self.rev)
@@ -283,7 +325,8 @@ class Document:
         self.view = {"center": [center[0], center[1]], "height": height}
 
     def mark_saved(self, path: str | None = None) -> None:
-        self.undo.end_group()
+        if self._tx is None:
+            self.undo.end_group()
         self.saved_state = self.state_id
         self.autosaved_state = self.state_id
         self.dirty_since = 0.0

@@ -6,7 +6,7 @@ import secrets
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from app.core import window_key
+from app.core import busy, window_key
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 HEADER = "x-formcad-token"
@@ -187,6 +187,7 @@ class Guard:
             return
         mark = CALLER.set(scope.get("formcad_caller", ""))
         held = FILES.set(scope.get("formcad_files", ()))
+        busy.ROUTE.set(scope.get("path", ""))
         try:
             await self.app(scope, receive, send)
         finally:

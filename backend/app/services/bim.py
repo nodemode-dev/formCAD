@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from app.core import config
+from app.core import busy, config
 from app.routers.events import hub
 from app.services import fetch, kernel
 
@@ -68,7 +68,9 @@ def resolve() -> tuple[list[str], str, str] | None:
 
 
 _lock = threading.RLock()
+_starting = threading.RLock()
 _call_lock = threading.Lock()
+_serving = None
 _worker = None
 _info: dict | None = None
 _found = None
@@ -92,7 +94,10 @@ def generation() -> int:
 
 def probe(force: bool = False):
     global _worker, _info, _found, _message, _failed_at
-    with _lock:
+    worker, info = _worker, _info
+    if worker is not None and info is not None and worker.alive() and not force:
+        return info
+    with _starting:
         if _worker is not None and _info is not None and _worker.alive() and not force:
             return _info
         _drop()
@@ -103,9 +108,10 @@ def probe(force: bool = False):
             _message = config.DESKTOP_ONLY.format(name="The BIM worker") if config.is_android() else "No BIM worker is installed."
             _failed_at = time.monotonic()
             return None
+        _message = "The BIM worker is starting."
         worker = None
         try:
-            worker = kernel.Worker(_found[0])
+            worker = kernel.Worker(_found[0], "The BIM worker")
             info = worker.call("hello", timeout=HELLO_TIMEOUT)
         except (OSError, kernel.KernelError) as err:
             if worker is not None:
@@ -125,19 +131,32 @@ def probe(force: bool = False):
 
 
 def call(method: str, params: dict | None = None, timeout: float = 300.0):
-    if not _call_lock.acquire(timeout=timeout):
-        raise BimError("The BIM worker is busy with another model.")
-    try:
-        with _lock:
+    global _serving
+    ticket = object()
+    with busy.lent(lambda: abort(ticket)):
+        if not busy.in_turn(_call_lock, timeout, BimError):
+            raise BimError("The BIM worker is busy with another model.")
+        try:
             if probe() is None or _worker is None:
                 raise BimError(_message)
-            worker = _worker
-        try:
-            return worker.call(method, params or {}, timeout)
-        except kernel.KernelError as err:
-            raise BimError(str(err))
-    finally:
-        _call_lock.release()
+            with _lock:
+                worker = _worker
+                _serving = ticket
+            busy.check(BimError)
+            try:
+                return worker.call(method, params or {}, timeout)
+            except kernel.KernelError as err:
+                busy.check(BimError)
+                raise BimError(str(err))
+        finally:
+            _serving = None
+            _call_lock.release()
+
+
+def abort(ticket) -> None:
+    with _lock:
+        if _serving is ticket and _worker is not None:
+            _worker.process.kill()
 
 
 def status() -> dict:
@@ -172,8 +191,7 @@ def refresh() -> dict:
 
 
 def stop() -> None:
-    with _lock:
-        _drop()
+    kernel.stop_worker("The BIM worker",_starting, _call_lock, _drop)
 
 
 def _set(message: str, progress: float | None = None, installing: bool | None = None) -> None:
