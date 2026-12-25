@@ -29,6 +29,7 @@ class Body:
             for f in faces:
                 self.rim.setdefault(f, []).append(e)
         self.inside = {}
+        self.left = set()
         self.mids = np.array([s["c"] for s in self.edges.values()], dtype=float).reshape(-1, 3)
 
     def moved(self, s):
@@ -164,7 +165,10 @@ def holes_in(b) -> list:
             r = float(s["r"])
             lo, hi = b.span(f)
             full = abs(float(s["a"]) - 2.0 * math.pi * r * (hi - lo)) <= 1e-3 * float(s["a"]) + 1e-6
-            if not full or not b.clear(s["c"][0], s["c"][1], r, lo) or not b.hollow(f, lo, hi):
+            if not full or not b.hollow(f, lo, hi):
+                continue
+            if not b.clear(s["c"][0], s["c"][1], r, lo):
+                b.left.add(f)
                 continue
             stack_at(s["c"][0], s["c"][1])["walls"].append({"face": f, "r": r, "lo": lo, "hi": hi})
         else:
@@ -180,6 +184,8 @@ def holes_in(b) -> list:
         aside = 0.37 * walls[0]["r"]
         down = b.ray((s["x"] + aside * math.cos(0.3347), s["y"] + aside * math.sin(0.3347), 0.0), (0.0, 0.0, 1.0))
         solid, floor = down[-1] if down else (-math.inf, None)
+        b.left |= {w["face"] for w in walls if w["hi"] <= solid + EPS}
+        b.left |= {c["face"] for c in s["cones"] if c["ends"][0][1] > c["ends"][1][1] > 1e-6}
         walls = [w for w in walls if w["hi"] > solid + EPS]
         if not walls:
             continue
@@ -291,10 +297,12 @@ def pockets_in(b, taken) -> list:
                     pts = max(geom.offset([pts], bow(pts)), key=lambda r: abs(geom.area(r)), default=pts)
                 islands.append(pts if not geom.is_ccw(pts) else pts[::-1])
         if any(not geom.inside(p, islands) and min([edge_gap(i, p) for i in islands] or [1.0]) > 0.02 for p in b.above(z, ring)):
+            b.left.add(f)
             continue
         p = b.edges[up[0]]["c"]
         out_x, out_y = outward(ring, p)
         if any(t > EPS for t, _g in b.ray((p[0] - 0.01 * out_x, p[1] - 0.01 * out_y, z), (0.0, 0.0, 1.0))):
+            b.left.add(f)
             continue
         ends = [b.crest(g, f) for g in walls]
         top, shut = max(ends), min(ends)
@@ -360,13 +368,16 @@ def guess(hole) -> str:
 
 
 def find(doc, setup) -> dict:
-    holes, pockets = [], []
+    holes, pockets, notes = [], [], []
     for b in bodies_of(doc, setup):
         limits.need(len(b.faces), "triangles", "Faces")
         mine = holes_in(b)
         taken = {f for h in mine for f in h["faces"]}
         holes += mine
-        pockets += pockets_in(b, taken)
+        mine = pockets_in(b, taken)
+        pockets += mine
+        if not notes and any(not any(b.beside(f, g) for p in mine for g in p["faces"]) for f in b.left):
+            notes.append("Some holes or pockets cannot be reached from this side and were left out.")
     if len(holes) + len(pockets) > MAX_FEATURES:
         raise CamError("The model has more than %d holes and pockets." % MAX_FEATURES)
     groups = {}
@@ -379,7 +390,7 @@ def find(doc, setup) -> dict:
         rows.append({"id": "H%d" % (i + 1), **{k: first[k] for k in ("kind", "diameter", "top", "bottom", "wall_top", "through", "tip_angle", "steps", "sinks")}, "points": [[round(h["x"], 6), round(h["y"], 6)] for h in hs], "count": len(hs), "guess": guess(first)})
     for i, p in enumerate(sorted(pockets, key=lambda p: (-p["bottom"], -p["area"]))):
         rows.append({"id": "P%d" % (i + 1), **p, "count": 1})
-    return {"setup": setup["id"], "features": rows, "holes": len(holes), "pockets": len(pockets)}
+    return {"setup": setup["id"], "features": rows, "holes": len(holes), "pockets": len(pockets), "notes": notes}
 
 
 def tool_number(d) -> int:
@@ -424,16 +435,79 @@ def opened(p, reach) -> list:
     return rings
 
 
+def standing(p, tris, reach) -> list:
+    """What rises above the floor of an open pocket where the cutter would run out of it."""
+    z = p["bottom"] + 0.02
+    x0, y0, x1, y1 = geom.bounds(p["outline"])
+    lo, hi = tris.min(axis=1), tris.max(axis=1)
+    near = tris[(hi[:, 2] > z) & (hi[:, 0] >= x0 - reach) & (lo[:, 0] <= x1 + reach) & (hi[:, 1] >= y0 - reach) & (lo[:, 1] <= y1 + reach)]
+    shadow = []
+    for t in near.tolist():
+        ring = []
+        for (ax, ay, az), (bx, by, bz) in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            if az >= z:
+                ring.append((ax, ay))
+            if (az >= z) != (bz >= z):
+                k = (z - az) / (bz - az)
+                ring.append((ax + k * (bx - ax), ay + k * (by - ay)))
+        if len(ring) >= 3 and geom.area(ring) > 1e-9:
+            shadow.append(ring)
+    if not shadow:
+        return []
+    shadow = geom.offset(geom.boolean("union", shadow, [], geom.pyclipper.PFT_NONZERO), 0.002)
+    slack = 0.02 + min(0.0008 * float(np.linalg.norm(np.ptp(tris.reshape(-1, 3), axis=0))), 0.1 * reach)
+    return geom.union(shadow, geom.difference(geom.offset(shadow, slack), geom.offset(p["outline"], 2.0 * slack)))
+
+
+def shape_of(p, reach, blocked) -> list:
+    rings = [list(r) for r in p["outline"]]
+    if p["open"] and reach > 0.0:
+        rings = geom.union(rings, geom.difference(opened(p, reach), blocked))
+    return geom.difference(rings, p["islands"]) if p["islands"] else rings
+
+
+def sweep_of(shape, size) -> list:
+    """What a cutter that stays inside the shape can cut of it."""
+    fine = min(0.002, 0.01 * size)
+    return geom.offset(geom.offset(shape, -0.5 * size, arc_tol=fine), 0.5 * size, arc_tol=fine)
+
+
+def passing(p, floor, blocked, limit) -> float:
+    """The widest cutter up to the limit that leaves no more of the floor than its corners."""
+
+    def missed(size) -> tuple:
+        cut = sweep_of(shape_of(p, 0.6 * size, blocked), size)
+        return cut, geom.offset(geom.difference(floor, cut), -0.005 * size)
+
+    least = 0.03 * limit
+    cut, rest = missed(least)
+    corner = 1.1 * max([geom.area(r) for r in rest] or [0.0]) / least**2 + 0.01
+    away = 1.1 * max([min(edge_gap(c, q) for c in cut) for r in rest for q in r] or [0.0]) / least + 0.02
+    size = limit
+    while size > max(least, CUTTERS[-1]):
+        cut, rest = missed(size)
+        if cut and max([geom.area(r) for r in rest] or [0.0]) <= corner * size**2 and not geom.difference(rest, geom.offset(cut, away * size)):
+            return size
+        size *= 0.96
+    return limit
+
+
 def plan(doc, setup, ids=None) -> dict:
     """Operations for the features found: drills, bores for stepped holes, pockets."""
     d = doc.drawing
-    found = find(doc, setup)["features"]
+    seen = find(doc, setup)
+    found = seen["features"]
     if ids:
         unknown = set(ids) - {f["id"] for f in found}
         if unknown:
             raise CamError("There is no feature %s here." % ", ".join(sorted(unknown)))
         found = [f for f in found if f["id"] in ids]
-    made, ops, notes = [], [], []
+    made, ops, notes = [], [], [] if ids else list(seen["notes"])
+    tris = None
+    if any(f["kind"] != "hole" and f["open"] for f in found):
+        tris = model.setup_triangles(doc, setup)
+        clamps = model.fixture_triangles(doc, setup)
+        tris = tris if clamps is None else np.concatenate([tris, clamps])
 
     def feeds_for(tool) -> dict:
         used = next((o["feeds"] for o in model.ops(d) if o["tool"] == tool and any((o.get("feeds") or {}).values())), None)
@@ -465,17 +539,30 @@ def plan(doc, setup, ids=None) -> dict:
                 if size <= 32.0 and not flat:
                     t = tool_for(d, "drill", lambda v: abs(v - size) <= TIP_MIN, round(size, 3), made)
                     deep = size > 0 and (f["wall_top"] - f["bottom"]) > 3.0 * size
-                    add("drill", "%s drill %g" % (f["id"], round(size, 3)), t, spots, {"cycle": "peck", "peck": size, "through": f["through"]} if deep else {"through": f["through"]}, f["wall_top"], f["bottom"])
+                    past, end = f["through"], f["bottom"]
+                    if f["tip_angle"]:
+                        point = 0.5 * size / math.tan(math.radians(f["tip_angle"] / 2.0))
+                        past = float(model.get_tool(d, t)["tip_angle"]) >= f["tip_angle"] - 0.1
+                        end -= 0.0 if past else point
+                    add("drill", "%s drill %g" % (f["id"], round(size, 3)), t, spots, {"cycle": "peck", "peck": size, "through": past} if deep else {"through": past}, f["wall_top"], end)
                 else:
                     add("bore", "%s bore %g" % (f["id"], round(size, 3)), cutter(d, 0.6 * size, made), spots, {"diameter": size}, f["wall_top"], f["bottom"])
                 for s in f["sinks"]:
                     notes.append("%s has a countersink of %g mm and %g degrees; add a chamfer tool for it." % (f["id"], round(s["diameter"], 3), round(s["angle"], 2)))
                 continue
             limit = min(0.9 * f["width"], 2.0 * f["corner_radius"] if f["corner_radius"] else 0.5 * f["width"])
-            t = cutter(d, limit, made)
+            blocked = standing(f, tris, 0.6 * limit) if f["open"] else []
+            floor = shape_of(f, 0.0, [])
+            neck = passing(f, floor, blocked, limit)
+            t = cutter(d, neck if neck >= 0.35 * limit else limit, made)
             size = float(model.get_tool(d, t)["diameter"])
-            shape = geom.difference(opened(f, 0.6 * size), [r[::-1] for r in f["islands"]]) if f["islands"] else opened(f, 0.6 * size)
-            add("pocket", "%s %s" % (f["id"], "open pocket" if f["open"] else "pocket"), t, {"kind": "polygons", "frame": "wcs", "paths": [[[round(x, 5), round(y, 5)] for x, y in r] for r in shape]}, {}, f["top"], f["bottom"])
+            shape = shape_of(f, 0.6 * size, blocked)
+            if blocked:
+                shape = geom.union(floor, sweep_of(shape, size))
+            paths = {"kind": "polygons", "frame": "wcs", "paths": [[[round(x, 5), round(y, 5)] for x, y in r] for r in shape]}
+            add("pocket", "%s %s" % (f["id"], "open pocket" if f["open"] else "pocket"), t, paths, {}, f["top"], f["bottom"])
+            if neck < 0.35 * limit:
+                add("rest", "%s narrow places" % f["id"], cutter(d, neck, made), paths, {"previous_diameter": size}, f["top"], f["bottom"])
             if f["sharp"] and not f["open"]:
                 notes.append("%s has sharp corners; a round cutter leaves material there." % f["id"])
             if f["floor_radius"]:

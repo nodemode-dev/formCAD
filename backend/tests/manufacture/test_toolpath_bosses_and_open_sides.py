@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from tests.manufacture.test_toolpath_found_features import X, assert_right, assert_told_apart, block, disc, drill_hole, machined, part, run, shrunk, warned  # noqa: F401, F811
+from tests.manufacture.test_toolpath_found_features import X, Y, assert_right, assert_told_apart, block, disc, drill_hole, machined, part, run, shrunk, tool_library, warned  # noqa: F401, F811
 from tests.solids import kit
 
 pytestmark = pytest.mark.kernel
@@ -102,3 +102,83 @@ def test_an_open_side_carried_into_what_stands_beyond_a_channel_is_warned_of(par
     finished = np.where(X < 10, 20.0, np.where(X < 35, 14.0, beyond))
     done = machined(part, 20)
     assert_told_apart(done, finished)
+
+
+def boxed_tools(part, *rows):
+    tool_library(part.engine, *rows)
+    return part
+
+
+@pytest.mark.parametrize("gap", [1.5, 3.0, 8.0])
+@pytest.mark.parametrize("thing", ["boss", "wall"])
+def test_the_run_out_of_an_open_side_stops_at_what_stands_beyond(part, gap, thing):
+    pocket(part, 6, ("RECTANG", "10,-5", "35,55"))
+    if thing == "wall":
+        pocket(part, 15, ("RECTANG", "35,-5", "%g,55" % (35 + gap)))
+        beyond = np.where(X < 35 + gap, 5.0, 20.0)
+    else:
+        pocket(part, 15, ("RECTANG", "35,-5", "65,55"), ("CIRCLE", "%g,25" % (43 + gap), "8"))
+        beyond = np.where(disc(43 + gap, 25, 16), 20.0, 5.0)
+    finished = np.where(X < 10, 20.0, np.where(X < 35, 14.0, beyond))
+    done = machined(part, 20)
+    assert_untouched(done, finished)
+    floor = X < 34.75
+    assert float((done["left"] - finished)[(X > 10.25) & floor].max()) <= 0.05
+    for op in done["ops"].values():
+        assert op["heights"]["bottom"] < 14 or not any("too wide" in w for w in op["state"]["warnings"])
+
+
+@pytest.mark.parametrize("off", [6.0, 12.0])
+def test_the_cutter_of_a_pocket_passes_between_a_pin_and_the_wall(part, off):
+    pocket(part, 8, ("CIRCLE", "30,25", "20"), ("CIRCLE", "%g,25" % (30 + off), "3"))
+    done = machined(part, 20)
+    finished = np.where(disc(30, 25, 40) & ~disc(30 + off, 25, 6), 12.0, 20.0)
+    assert_right(done, finished, corners=4.0)
+
+
+def test_a_wide_pocket_with_a_narrow_arm_gets_a_second_thinner_cutter(part):
+    boxed_tools(part, (1, "flat", 16), (2, "flat", 4))
+    pocket(part, 6, ("CIRCLE", "38,25", "19"))
+    pocket(part, 6, ("RECTANG", "4,22.4", "30,27.6"))
+    done = machined(part, 20)
+    assert [o["type"] for o in done["ops"].values()] == ["pocket", "rest"]
+    finished = np.where(disc(38, 25, 38) | block(0, 4, 22.4, 30, 27.6), 14.0, 20.0)
+    assert_right(done, finished, corners=6.0)
+
+
+def test_sharp_corners_alone_do_not_bring_a_thinner_cutter(part):
+    boxed_tools(part, (1, "flat", 16), (2, "flat", 4))
+    pocket(part, 6, ("RECTANG", "10,10", "50,40"))
+    assert [(o["type"], o["tool"]) for o in machined(part, 20)["ops"].values()] == [("pocket", 1)]
+
+
+@pytest.mark.parametrize("tip", [90, 118, 140])
+@pytest.mark.parametrize("deep", [4, 10])
+def test_a_drilled_blind_hole_reaches_its_depth_and_never_leaves_its_cone(part, tip, deep):
+    drill_hole(part, 30, 25, 20, kind="simple", diameter=6, depth=deep, end="blind", tip_angle=tip)
+    done = machined(part, 20)
+    assert [o["type"] for o in done["ops"].values()] == ["drill"]
+    away = np.hypot(X - 30, Y - 25)
+    finished = np.where(away <= 3, 20.0 - deep - (3 - away) / np.tan(np.radians(tip / 2)), 20.0)
+    assert_untouched(done, finished)
+    high = (done["left"] - finished)[away <= 2.7]
+    assert float(high.max()) <= 0.05 + 3 * abs(1 / np.tan(np.radians(59)) - 1 / np.tan(np.radians(tip / 2)))
+    if tip == 118:
+        assert_right(done, finished)
+
+
+def test_a_thin_flat_blind_hole_is_not_drilled_through_its_floor(part):
+    boxed_tools(part, (1, "flat", 1), (3, "drill", 2))
+    drill_hole(part, 30, 25, 20, kind="simple", diameter=2, depth=5, end="blind")
+    assert_untouched(machined(part, 20), np.where(disc(30, 25, 2), 15.0, 20.0))
+
+
+def test_what_cannot_be_reached_from_this_side_is_mentioned_once(part):
+    setup = part.post("/cam/setups", {"label": "Top", "wcs": {"origin_on": "custom", "origin": [0, 0, 0]}})["id"]
+    told = lambda: [n for n in part.post("/cam/features", {"setup": setup})["notes"] if "cannot be reached" in n]
+    pocket(part, 8, ("CIRCLE", "15,25", "10"), ("CIRCLE", "15,25", "3"))
+    assert told() == []
+    drill_hole(part, 40, 25, 20, kind="simple", diameter=6, end="through")
+    assert told() == []
+    kit.cut(part, kit.sketch(part, "XY", ("CIRCLE", "40,25", "7"), offset=0), 6)
+    assert len(told()) == 1
