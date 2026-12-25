@@ -18,6 +18,10 @@ TEMPLATES = {
     "graph": {"label": "Graph", "kind": "graph", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Graph"},
     "ecad": {"label": "Electronics design", "kind": "ecad", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Board"},
     "bim": {"label": "BIM project", "kind": "bim", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Project"},
+    "review": {"label": "PDF review", "kind": "bim", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Review", "area": "review"},
+    "takeoff": {"label": "Takeoff", "kind": "bim", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Takeoff", "area": "takeoff"},
+    "civil": {"label": "Civil site", "kind": "bim", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Site", "area": "site"},
+    "steel": {"label": "Steel and rebar", "kind": "bim", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Structure", "area": "steel", "frame": True},
     "metric": {"label": "Millimetres", "kind": "drawing", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Drawing"},
     "iso": {"label": "Millimetres", "kind": "drawing", "metric": True, "limits": (420.0, 297.0), "sheet": A3, "prefix": "Drawing"},
     "imperial": {"label": "Inches", "kind": "drawing", "metric": False, "limits": (12.0, 9.0), "sheet": (279.4, 215.9), "prefix": "Drawing"},
@@ -128,3 +132,28 @@ def apply(drawing: Drawing, spec: dict) -> None:
         rec["page_setup"]["width"] = float(width)
         rec["page_setup"]["height"] = float(height)
         drawing.tables["layouts"].put(rec)
+    if spec.get("area"):
+        from app.bim import store
+
+        h = store.header(drawing)
+        store.set_area(h, spec["area"])
+        store.save(drawing, h)
+    if spec.get("frame"):
+        _frame(drawing)
+
+
+def _frame(drawing: Drawing) -> None:
+    """Two levels, a grid of three bays by two at 6 m, and a steel column and beam to draw with."""
+    from app.building import model as M
+    from app.building import types
+
+    h = M.header(drawing)
+    M.edit_storey(h, "L0", {"height": 4000.0})
+    M.add_storey(h, "Level 1", height=4000.0)
+    for i in range(4):
+        M.add_grid(h, str(i + 1), "x", i * 6000.0, -2000.0, 14000.0)
+    for i, name in enumerate("ABC"):
+        M.add_grid(h, name, "y", i * 6000.0, -2000.0, 20000.0)
+    types.add(h, {"kind": "column", "name": "Steel column HEB200", "profile": "HEB200", "material": "Steel"})
+    types.add(h, {"kind": "beam", "name": "Steel beam IPE300", "profile": "IPE300", "material": "Steel"})
+    M.save(drawing, h)
