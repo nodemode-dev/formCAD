@@ -3,6 +3,7 @@ import math
 import pytest
 
 from tests.automation.mcp_client import outside_agents, tool
+from tests.manufacture.helpers import Mill
 from tests.solids import kit
 from tests.support.engine import Doc
 
@@ -162,3 +163,17 @@ def test_a_boss_with_a_hole_is_not_called_a_counterbore_on_the_drawing(block, en
     d.command("holetable", view=view["name"], point=[250, 250])
     sizes = sorted(row[-1]["text"] for row in d.only("table")["cells"][2:])
     assert sizes == ["⌀10.00 THRU", "⌀6.00 THRU, CBORE ⌀11.00 x 7.00 DEEP"]
+
+
+def test_a_collision_in_the_simulation_names_its_operation_and_move(docs):
+    doc = docs()
+    kit.metric(doc)
+    kit.box(doc, 60, 50, 20)
+    mill = Mill(doc)
+    mill.tool(1, "flat", 6, stickout=8, flute_length=8, holder={"profile": [[20, 0], [20, 40]]})
+    op = mill.op("pocket", 1, {"kind": "rect", "min": [20, 15], "max": [40, 35]}, {"stepdown": 5}, heights={"bottom": 5, "top": 20})
+    doc.engine.call("PUT", doc.url("/cam/ops/%s" % op), json={"label": "Deep pocket"})
+    done = doc.post("/cam/simulate", {"wait": True, "cell": 0.5})
+    hits = done["result"]["collisions"]
+    assert hits and {h["kind"] for h in hits} >= {"holder_stock"}
+    assert all(h["op"] == op and h["name"] == "Deep pocket" and h["move"] >= 1 for h in hits)

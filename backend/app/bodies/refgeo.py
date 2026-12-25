@@ -78,6 +78,17 @@ class Resolver:
         self.s = work.mm(d)
         self.cache = {}
 
+    def amount(self, value, what):
+        """A number, or text with a unit or a parameter in it, such as 20 mm or height / 2."""
+        if not isinstance(value, str):
+            return num(value, what)
+        from app.param import expr, store
+
+        try:
+            return num(store.Scope(self.d).evaluate_text(value), what)
+        except (expr.ExprError, store.ParamError) as err:
+            raise RefError("Give %s: %s" % (what, err))
+
     def record(self, name):
         t = self.d.tables.get(TABLE)
         rec = t.get(name) if t is not None else None
@@ -241,7 +252,7 @@ def make_plane(r: Resolver, method, p):
         return r.plane(refof(p, "face"))
     if method == "offset":
         pl = r.plane(need(p, "plane"))
-        k = num(need(p, "distance"), "a distance")
+        k = r.amount(need(p, "distance"), "a distance")
         return P.make("Offset", add(pl["origin"], scale(pl["z"], k)), pl["x"], pl["y"], pl["z"])
     if method == "parallel_point":
         pl = r.plane(need(p, "plane"))
@@ -266,7 +277,7 @@ def make_plane(r: Resolver, method, p):
         o, dr = r.line(need(p, "axis"))
         if abs(P.dot(dr, pl["z"])) > 1e-6:
             raise RefError("The axis must lie in, or be parallel to, the starting plane.")
-        deg = num(need(p, "degrees"), "an angle in degrees")
+        deg = r.amount(need(p, "degrees"), "an angle in degrees")
         x, z = rotate_about(pl["x"], dr, deg), rotate_about(pl["z"], dr, deg)
         return P.make("Angle", o, unit3(x), unit3(P.cross(z, x)), unit3(z))
     if method == "midplane":

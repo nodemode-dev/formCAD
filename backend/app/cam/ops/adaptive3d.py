@@ -71,6 +71,7 @@ def generate(ctx):
     top = h.top
     bottom = opkit.clamp_bottom(ctx, surf) + p["stock_to_leave_floor"]
     zs = common.levels(top, bottom, p["stepdown"] if p["stepdown"] is not None else t.diameter)
+    zs = opkit.with_flats(zs, opkit.flats(surf, 0.25 * t.diameter ** 2), stl + p["stock_to_leave_floor"], top, bottom, stl)
     ae = p["optimal_load"] if p["optimal_load"] is not None else 0.1 * t.diameter
     if ae <= 0 or ae >= t.diameter / 2.0:
         raise CamError("The optimal load must be between zero and half the tool diameter.")
@@ -92,30 +93,37 @@ def generate(ctx):
     H = paths3d.heightfield(surf, paths3d.POINT, gx, gy, ctx.check)
     moves = common.start_moves(ctx, f)
     pen = common.Pen(ctx, moves)
-    stats = {"levels": 0, "chains": 0, "engagement_max": 0.0, "skipped_levels": 0}
+    stats = {"levels": 0, "chains": 0, "engagement_max": 0.0}
+    skipped = []
     tol = p["tolerance"]
     prev_z = None
     for li, z in enumerate(zs):
         ctx.check()
-        sil = contours.field_loops(np.where(np.isfinite(H), H, -1e30), z + 1e-6, gx, gy)
+        sil = contours.field_loops(np.where(np.isfinite(H), H, -1e30), max(z - stl, float(surf.bmin[2])) + 1e-6, gx, gy)
         sil_rings = loops_to_rings(sil)
         sil_g = geom.offset(sil_rings, stl) if sil_rings and stl > 1e-9 else sil_rings
         region_rings = geom.difference(stock_rings, sil_g) if sil_g else stock_rings
         bar = paths3d.waterline(surf, cu, [z], wb, grid, tol, stl, ctx.check, None, True)[0][1]
         barrier = loops_to_rings(bar)
         cen = geom.difference(stock_rings, barrier) if barrier else stock_rings
-        if not region_rings or not cen:
-            stats["skipped_levels"] += 1
+        if not region_rings or sum(geom.area(r) for r in region_rings) <0.05 * t.diameter ** 2:
+            continue
+        worth = bool(geom.offset(region_rings, -grid))
+        if not cen:
+            if worth:
+                skipped.append((z, "the tool does not fit"))
             continue
         pl = ad.Planner(ctx, geom.Region(region_rings), cen, 0.0, phi_t, max(hr, 0.0), step, math.radians(70.0), cs)
         pl.initial = float(pl.U.sum())
         if pl.initial < 1.0:
-            stats["skipped_levels"] += 1
+            if worth:
+                skipped.append((z, "the tool reaches nothing there"))
             continue
         try:
             pl.plan()
-        except CamError:
-            stats["skipped_levels"] += 1
+        except CamError as err:
+            if worth:
+                skipped.append((z, str(err).rstrip(".")))
             continue
         stats["levels"] += 1
         stats["chains"] += len(pl.chains)
@@ -146,8 +154,10 @@ def generate(ctx):
         ctx.progress((li + 1) / len(zs))
     pen.finish()
     if stats["levels"] == 0:
-        raise CamError("There is no material to clear at any level.")
-    ctx.meta = {"levels": stats["levels"], "skipped_levels": stats["skipped_levels"], "chains": stats["chains"], "optimal_load": ae, "engagement_target_deg": round(math.degrees(phi_t), 2), "engagement_max_deg": round(math.degrees(stats["engagement_max"]), 2), "stock_to_leave": stl, "cell": round(cs, 4)}
+        raise CamError("There is no material to clear at any level.%s" % (" At Z %.3f: %s." % skipped[0] if skipped else ""))
+    if skipped:
+        ctx.warn("%d of %d levels were not cut, so material stays there: %s." % (len(skipped), len(zs), "; ".join("Z %.3f, %s" % s for s in skipped[:4])))
+    ctx.meta = {"levels": stats["levels"], "skipped_levels": len(skipped), "chains": stats["chains"], "optimal_load": ae, "engagement_target_deg": round(math.degrees(phi_t), 2), "engagement_max_deg": round(math.degrees(stats["engagement_max"]), 2), "stock_to_leave": stl, "cell": round(cs, 4)}
     return T.Toolpath(moves, ctx.meta)
 
 

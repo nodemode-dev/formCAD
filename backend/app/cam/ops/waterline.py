@@ -27,7 +27,7 @@ def generate(ctx):
     bottom = opkit.clamp_bottom(ctx, surf)
     if top - bottom <= 1e-6:
         raise CamError("The bottom must be below the top of the cut.")
-    zs = levels_of(top - p["first_offset"], bottom, p["stepdown"])
+    zs = opkit.off_flats(levels_of(top - p["first_offset"], bottom, p["stepdown"]), opkit.flats(surf), stl)
     grid = p["sampling"] if p["sampling"] is not None else max(min(t.radius * 0.25, 1.0), 0.05)
     bounds = opkit.model_bounds(surf, cu.R + stl + 3.0 * grid)
     nx = (bounds[2] - bounds[0]) / grid
@@ -59,6 +59,9 @@ def generate(ctx):
     pen.finish()
     if count == 0:
         raise CamError("No waterline loops were found; check the levels and the model.")
+    bare = [z for z, loops in res if not any(c and len(q) >= 3 for q, c in loops) and z - stl < float(surf.bmax[2]) - 1e-6]
+    if bare:
+        ctx.warn("%d of %d levels have no closed contour and were not cut: Z %s." % (len(bare), len(zs), ", ".join("%.3f" % z for z in bare[:6])))
     ctx.meta = {"levels": len(zs), "loops": count, "grid": round(grid, 4), "stepdown": p["stepdown"], "stock_to_leave": stl}
     return T.Toolpath(moves, ctx.meta)
 

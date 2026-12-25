@@ -67,6 +67,15 @@ class SimJob:
         return out
 
 
+def name_collisions(rows, ops) -> None:
+    """Each collision names its operation and the number of the move in it, counted from 1."""
+    for row in rows or []:
+        tag = int(row.get("op_move") or 0)
+        at = tag >> 32
+        if 0 <= at < len(ops):
+            row.update(op=ops[at]["id"], name=ops[at].get("name") or ops[at]["id"], move=(tag & 0xFFFFFFFF) + 1)
+
+
 def vertical(moves) -> bool:
     for m in moves:
         o = T.opts_of(m) if m and m[0] in ("rapid", "feed", "arc") else {}
@@ -108,7 +117,7 @@ def gather(doc, setup_id, op_ids, cell, tol, machine_id):
         if not vertical(mv):
             multi = True
         dmin = min(dmin, float(rec.get("diameter") or 6.0))
-        ops.append({"id": oid, "moves": mv, "tool": rec, "machine": setup.get("machine_profile") or {}})
+        ops.append({"id": oid, "name": op.get("label") or op.get("name") or oid, "moves": mv, "tool": rec, "machine": setup.get("machine_profile") or {}})
     if not cell or cell <= 0:
         cell = max(tol, dmin / 12.0, 0.05)
     stock = {"min": sb["min"], "max": sb["max"], "polygon": poly, "kind": sb.get("kind")}
@@ -156,6 +165,7 @@ def start(doc, body: dict, wait=False) -> SimJob:
             out = fn(inp, job.check, job.report, job.set_phase)
             job.result = out["result"]
             job.result["setup"] = sid
+            name_collisions(job.result.get("collisions"), inp["ops"])
             job.state_data = out["state"]
             job.state_data["tools"] = [o["tool"] for o in inp["ops"]]
             job.state = "done"

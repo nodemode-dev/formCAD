@@ -61,7 +61,7 @@ def follow_planes(doc, tx) -> None:
     from app.bodies import refgeo
 
     d = doc.drawing
-    if not any(k[0] == "e" or (k[0] == "t" and k[1] in ("features", refgeo.TABLE)) for k in list(tx.before)) or not refgeo.records(d):
+    if not any(k[0] == "e" or (k[0] == "t" and k[1] in ("features", "parameters", refgeo.TABLE)) for k in list(tx.before)) or not refgeo.records(d):
         return
     moved = any(k[0] == "t" and k[1] == refgeo.TABLE for k in list(tx.before))
     used = refgeo.feature_users(d) if store.has_part(d) else {}

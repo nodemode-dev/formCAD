@@ -108,6 +108,15 @@ def test_a_boss_is_mirrored_about_a_named_plane_and_a_hole_repeated_about_an_axi
     assert kit.centroid(part)[0] == pytest.approx((48000 * 30 - math.pi * 180 * (10 + 40)) / (48000 - 2 * math.pi * 180), **NEAR)
 
 
+def test_a_plane_distance_may_be_a_parameter_and_follows_it(part):
+    kit.box(part, 60, 40, 20)
+    part.post("/parameters", {"name": "shelf", "expr": "15 mm"})
+    assert plane(part, "offset", plane="XY", distance="shelf + 1")["geometry"]["origin"][2] == pytest.approx(16)
+    boxed_cut(part, "Plane1", 10, 10, 20, 20, 5)
+    part.put("/parameters/shelf", {"expr": "9 mm"})
+    assert kit.centroid(part)[2] == pytest.approx((48000 * 10 - 500 * 7.5) / 47500, **NEAR)
+
+
 def test_an_unknown_plane_is_refused_with_the_planes_there_are(part):
     plane(part, "offset", plane="XY", distance=5)
     said = part.command("partsketch", plane="Plane9")["error"]
