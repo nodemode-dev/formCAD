@@ -5,16 +5,23 @@ package). It makes use of, and is based on, facilities provided by the Open CASC
 Technology software (Open CASCADE Exception 1.0 to the GNU LGPL 2.1).
 
 Licence texts in this archive
-  LGPL-2.1.txt         GNU Lesser General Public License, version 2.1
-  NETGEN-LICENSE.txt   licence text shipped with the netgen-mesher wheel (LGPL 2.1)
+  LGPL-2.1.txt                   GNU Lesser General Public License, version 2.1
+  OCCT-EXCEPTION.txt             Open CASCADE exception, version 1.0
+  NETGEN-LICENSE.txt             licence text shipped with the netgen-mesher wheel (LGPL 2.1)
+  MESHER-LIBRARIES-LICENCES.txt  the licences of the shared libraries listed below
 
 Parts and their licences
   Netgen 6.2.2608                     LGPL-2.1-only
   OpenCascade Technology 7.8.1        LGPL-2.1-only with the Open CASCADE exception 1.0
   numpy 2.5.4                         BSD-3-Clause
 
-The Netgen wheel carries GUI and MPI pieces (libnggui, libtogl, ng_mpich, ng_openmpi, X11
-helper libraries); the mesher never starts them. Their licences are named in SOURCES.md.
+Shared libraries
+
+Every work whose compiled files can be in an archive of this release, on any platform. The
+files of this archive, one by one, are in SHARED-LIBRARIES.txt. The mesher never starts the
+GUI and MPI pieces of the Netgen wheel.
+
+{libraries}
 
 All LGPL libraries are shipped as separate shared files in the library folder next to the
 program and may be replaced by your own build of the same libraries.

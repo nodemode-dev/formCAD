@@ -5,8 +5,9 @@ provided by the Open CASCADE Technology software (Open CASCADE Exception 1.0 to 
 LGPL 2.1, see OCCT-EXCEPTION.txt).
 
 Licence texts in this archive
-  LGPL-2.1.txt         GNU Lesser General Public License, version 2.1
-  OCCT-EXCEPTION.txt   Open CASCADE exception, version 1.0
+  LGPL-2.1.txt                   GNU Lesser General Public License, version 2.1
+  OCCT-EXCEPTION.txt             Open CASCADE exception, version 1.0
+  KERNEL-LIBRARIES-LICENCES.txt  the licences of the shared libraries listed below
 
 Parts and their licences
   OpenCascade Technology 8.0.1        LGPL-2.1-only with the Open CASCADE exception 1.0
@@ -19,9 +20,12 @@ Parts and their licences
   Python runtime and the other Python packages named in requirements.lock keep their own
   licences; the full list with licences is in the CycloneDX file of this release.
 
-The OpenCascade wheel also bundles image libraries (among them libraw, libfreeimage, libjasper,
-libjpeg, libpng, libtiff, libwebp, freetype). Their licences and source are listed in
-SOURCES.md of the release; the worker uses none of them for FormCAD files.
+Shared libraries
+
+Every work whose compiled files can be in an archive of this release, on any platform. The
+files of this archive, one by one, are in SHARED-LIBRARIES.txt.
+
+{libraries}
 
 All LGPL libraries are shipped as separate shared files in the library folder next to the
 program and may be replaced by your own build of the same libraries.

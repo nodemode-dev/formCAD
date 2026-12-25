@@ -24,7 +24,8 @@ KINDS = {
         "readme": "README-occt.md",
         "source_asset": "occt-source-{release}.tar.gz",
         "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
-        "documents": ["LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "THIRD-PARTY-NOTICES.txt"],
+        "documents": ["LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "KERNEL-LIBRARIES-LICENCES.txt", "THIRD-PARTY-NOTICES.txt"],
+        "libraries": "libraries-kernel.json",
         "protocol": 2,
     },
     "mesher": {
@@ -36,7 +37,8 @@ KINDS = {
         "readme": "README-mesher.md",
         "source_asset": "mesher-source-{release}.tar.gz",
         "licence": "LGPL-2.1-only",
-        "documents": ["LGPL-2.1.txt", "NETGEN-LICENSE.txt", "THIRD-PARTY-NOTICES.txt"],
+        "documents": ["LGPL-2.1.txt", "OCCT-EXCEPTION.txt", "NETGEN-LICENSE.txt", "MESHER-LIBRARIES-LICENCES.txt", "THIRD-PARTY-NOTICES.txt"],
+        "libraries": "libraries-mesher.json",
         "protocol": 1,
     },
     "bim": {
@@ -360,7 +362,7 @@ def all_paths(root):
     return sorted(out)
 
 
-LIBRARY = re.compile(r"\.(so|dylib|dll|pyd)(\.[0-9.]+)?$", re.IGNORECASE)
+LIBRARY = re.compile(r"\.(so|dylib|dll|pyd|a|lib)(\.[0-9.]+)?$", re.IGNORECASE)
 
 
 def is_library(rel):

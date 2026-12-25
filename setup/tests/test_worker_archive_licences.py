@@ -38,3 +38,23 @@ def test_a_worker_with_gnu_readline_is_refused_and_one_without_it_is_recorded(tm
     assert done.returncode == 0, done.stderr
     made = json.loads(record.read_text(encoding="utf-8"))
     assert made["release"] == release and not [e for e in made["targets"][LINUX]["files"] if "readline" in e["path"] and e["path"].endswith(".so")]
+
+
+@pytest.mark.parametrize("kind", ("kernel", "mesher"))
+def test_a_worker_archive_names_the_licence_and_source_of_every_library(tmp_path, kind):
+    record = json.loads((HOME / "records" / WORKERS[kind][0]).read_text(encoding="utf-8"))
+    left_out = {"libreadline.so.8", "libtk8.6.so", "libtcl8.6.so", "libXft.so.2", "libXss.so.1", "libXrender.so.1", "libXext.so.6"}
+    for triple, target in record["targets"].items():
+        stage, libraries = tmp_path / triple, []
+        for entry in target["files"]:
+            name = entry["path"].rsplit("/", 1)[-1]
+            if name.endswith((".dll", ".dylib", ".pyd", ".so")) or ".so." in name:
+                if name not in left_out or (kind == "mesher" and name == "libXext.so.6"):
+                    libraries.append(entry["path"])
+                    (stage / entry["path"]).parent.mkdir(parents=True, exist_ok=True)
+                    (stage / entry["path"]).touch()
+        said = tool("stage_notices.py", "--strict", "--kind", kind, "--stage", stage, "--release", WORKERS[kind][1], "--triple", triple)
+        assert said.returncode == 0, said.stderr
+        listed = (stage / "SHARED-LIBRARIES.txt").read_text(encoding="utf-8").splitlines()
+        assert len(libraries) > 100 and not {"  " + path for path in libraries} - set(listed)
+        assert (stage / f"{kind.upper()}-LIBRARIES-LICENCES.txt").stat().st_size > 100000
