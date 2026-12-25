@@ -6,7 +6,7 @@ from app.cam import geom, limits, model, store, tools
 from app.cam.limits import CamError
 from app.solid import work
 
-PLANE, CYLINDER, CONE = 0, 1, 2
+PLANE, CYLINDER, CONE, TORUS = 0, 1, 2, 4
 ALONG = 0.9999
 EPS = 1e-4
 TIP_MIN = 0.02
@@ -29,6 +29,7 @@ class Body:
             for f in faces:
                 self.rim.setdefault(f, []).append(e)
         self.inside = {}
+        self.mids = np.array([s["c"] for s in self.edges.values()], dtype=float).reshape(-1, 3)
 
     def moved(self, s):
         out = dict(s, c=[float(v) for v in model.apply_m(self.m, np.array(s["c"], dtype=float))])
@@ -36,17 +37,68 @@ class Body:
             out["n"] = [float(v) for v in self.m[:3, :3] @ np.array(s["n"], dtype=float)]
         return out
 
-    def hollow(self, f) -> bool:
-        """Whether the axis of a round face runs through air next to that face."""
+    def ray(self, p, d) -> list:
+        """The faces a line meets, as (distance from p, face); a shared edge counts once."""
+        origin = [float(v) for v in model.apply_m(self.back, np.array(p, dtype=float))]
+        way = [float(v) for v in self.back[:3, :3] @ np.array(d, dtype=float)]
+        out = []
+        for h in work.kcall("feat_rays", {"id": self.wid, "origin": origin, "dir": way}, work.SHORT).get("hits") or []:
+            if not out or float(h["t"]) - out[-1][0] > 1e-6:
+                out.append((float(h["t"]), int(h["face"])))
+        return out
+
+    def hollow(self, f, lo, hi) -> bool:
+        """Whether a round face is the wall of a hole: material outside it, not inside as on a boss."""
         if f not in self.inside:
-            c = np.array(self.faces[f]["c"])
-            d = np.array([0.3713, 0.1291, 0.0173])
-            d /= np.linalg.norm(d)
-            origin = [float(v) for v in model.apply_m(self.back, c)]
-            way = [float(v) for v in self.back[:3, :3] @ d]
-            hits = work.kcall("feat_rays", {"id": self.wid, "origin": origin, "dir": way}, work.SHORT).get("hits") or []
-            self.inside[f] = sum(1 for h in hits if float(h["t"]) > 1e-7) % 2 == 0
+            self.inside[f] = False
+            x, y, _ = self.faces[f]["c"]
+            for part, turn in ((0.4371, 0.3347), (0.6183, 2.1193), (0.2917, 4.0719), (0.7129, 5.3311)):
+                hits = self.ray((x, y, lo + part * (hi - lo)), (math.cos(turn), math.sin(turn), 0.0))
+                at = next((t for t, g in hits if g == f and t > 0.0), None)
+                if at is not None and len(hits) % 2 == 0:
+                    self.inside[f] = sum(1 for t, _g in hits if t > at) % 2 == 1
+                    break
         return self.inside[f]
+
+    def clear(self, x, y, r, z) -> bool:
+        """Whether no edge of the body lies above the height z inside the circle."""
+        m = self.mids
+        return not bool(np.any((m[:, 2] > z + EPS) & (np.hypot(m[:, 0] - x, m[:, 1] - y) < r - 2e-3)))
+
+    def above(self, z, ring) -> list:
+        """Edge middles higher than z that lie inside the ring and not on it."""
+        a = np.asarray(ring, dtype=float)
+        m = self.mids
+        near = m[(m[:, 2] > z + EPS) & np.all((m[:, :2] > a.min(axis=0)) & (m[:, :2] < a.max(axis=0)), axis=1)]
+        return [(p[0], p[1]) for p in near.tolist() if geom.inside((p[0], p[1]), [ring]) and edge_gap(ring, p) > 0.02]
+
+    def rises(self, e, g, z, ring, inner) -> bool:
+        """Whether the face g goes up from the edge e of a floor at height z."""
+        lo, hi = self.span(g)
+        c = self.faces[g]["c"][2]
+        if max(hi, c) <= z + EPS:
+            return False
+        if min(lo, c) >= z - EPS:
+            return True
+        p = self.edges[e]["c"]
+        out = outward(ring, p)
+        if inner:
+            out = (-out[0], -out[1])
+        s = self.faces[g]
+        if s.get("k") == PLANE:
+            return s["n"][0] * out[0] + s["n"][1] * out[1] < 0.0
+        hits = self.ray((p[0] + 0.01 * out[0], p[1] + 0.01 * out[1], z + 1e-3), (0.0, 0.0, 1.0))
+        return sum(1 for t, _g in hits if t > 0.0) % 2 == 1
+
+    def crest(self, g, f) -> float:
+        """Where the wall above a floor f ends; the rounding between floor and wall is not the wall."""
+        s = self.faces[g]
+        if s.get("k") == TORUS or s.get("k") == CYLINDER and abs(s["n"][2]) < 1.0 - ALONG:
+            return max(self.span(n)[1] for e in self.rim[g] for n in self.touch[e] if n != f)
+        return self.span(g)[1]
+
+    def beside(self, f, g) -> bool:
+        return f == g or any(g in self.touch[e] for e in self.rim.get(f, []))
 
     def other(self, edge, face):
         return next((g for g in self.touch[edge] if g != face), None)
@@ -112,17 +164,23 @@ def holes_in(b) -> list:
             r = float(s["r"])
             lo, hi = b.span(f)
             full = abs(float(s["a"]) - 2.0 * math.pi * r * (hi - lo)) <= 1e-3 * float(s["a"]) + 1e-6
-            if not full or not b.hollow(f):
+            if not full or not b.clear(s["c"][0], s["c"][1], r, lo) or not b.hollow(f, lo, hi):
                 continue
             stack_at(s["c"][0], s["c"][1])["walls"].append({"face": f, "r": r, "lo": lo, "hi": hi})
         else:
             ends = cone_of(b, f)
-            if ends is None or not b.hollow(f):
+            if ends is None or not b.hollow(f, *sorted(z for z, _r in ends)):
                 continue
             stack_at(s["c"][0], s["c"][1])["cones"].append({"face": f, "ends": ends})
     out = []
     for s in stacks:
         walls = sorted(s["walls"], key=lambda w: (w["r"], w["lo"]))
+        if not walls:
+            continue
+        aside = 0.37 * walls[0]["r"]
+        down = b.ray((s["x"] + aside * math.cos(0.3347), s["y"] + aside * math.sin(0.3347), 0.0), (0.0, 0.0, 1.0))
+        solid, floor = down[-1] if down else (-math.inf, None)
+        walls = [w for w in walls if w["hi"] > solid + EPS]
         if not walls:
             continue
         r = walls[0]["r"]
@@ -132,16 +190,18 @@ def holes_in(b) -> list:
         for c in s["cones"]:
             (z0, r0), (z1, r1) = c["ends"]
             if min(r0, r1) <= 1e-6:
-                if max(z0, z1) <= lo + EPS:
+                base, apex = (z0, z1) if r0 > r1 else (z1, z0)
+                if abs(base - lo) <= EPS and apex < base:
                     through = False
-                    tip = 2.0 * math.degrees(math.atan2(max(r0, r1), abs(z1 - z0)))
-            elif r1 > r0:
+                    tip = 2.0 * math.degrees(math.atan2(max(r0, r1), base - apex))
+            elif r1 > r0 > r - EPS and z1 > solid + EPS and b.clear(s["x"], s["y"], r0, z0):
                 sinks.append({"diameter": 2.0 * r1, "top": z1, "bottom": z0, "angle": 2.0 * math.degrees(math.atan2(r1 - r0, z1 - z0))})
         for w in core:
             for e in b.rim.get(w["face"], []):
                 if abs(b.edges[e]["c"][2] - lo) <= EPS:
-                    g = b.faces.get(b.other(e, w["face"]))
-                    if g and g.get("k") == PLANE and g["n"][2] > ALONG:
+                    i = b.other(e, w["face"])
+                    g = b.faces.get(i)
+                    if g and (g["n"][2] > ALONG if g.get("k") == PLANE else floor is not None and b.beside(i, floor)):
                         through = False
         steps = [{"diameter": 2.0 * w["r"], "top": w["hi"], "bottom": w["lo"]} for w in walls if w["r"] > r + EPS]
         top = max([hi] + [q["top"] for q in steps + sinks])
@@ -207,14 +267,17 @@ def pockets_in(b, taken) -> list:
         near = geom.normalize([ring])
         if not near:
             continue
+        inner = [ring_points(lp["verts"], got["frame"], b.m) for lp in got["loops"] if not lp["outer"]]
+        loops = [[] for _ in range(len(inner) + 1)]
         for e in rims:
             g = b.other(e, f)
             if g is None:
                 continue
-            c = b.edges[e]["c"]
-            on_outer = min(abs(geom.nearest_vertex_distance([ring], (c[0], c[1]))), edge_gap(ring, (c[0], c[1]))) <= 0.02
-            rises = b.faces[g]["c"][2] > z + EPS
-            if on_outer:
+            gaps = [edge_gap(r, b.edges[e]["c"]) for r in [ring] + inner]
+            at = gaps.index(min(gaps))
+            rises = b.rises(e, g, z, ([ring] + inner)[at], at > 0)
+            loops[at].append(rises)
+            if at == 0:
                 (up if rises else open_edges).append(e)
                 if rises:
                     walls.append(g)
@@ -222,15 +285,19 @@ def pockets_in(b, taken) -> list:
             continue
         rings = [ring if geom.is_ccw(ring) else ring[::-1]]
         islands = []
-        for lp in got["loops"]:
-            if lp["outer"]:
-                continue
-            pts = ring_points(lp["verts"], got["frame"], b.m)
-            edges = [e for e in rims if edge_gap(pts, (b.edges[e]["c"][0], b.edges[e]["c"][1])) <= 0.02]
-            if any(b.faces[b.other(e, f)]["c"][2] > z + EPS for e in edges if b.other(e, f) is not None):
+        for pts, rises in zip(inner, loops[1:]):
+            if any(rises) or b.above(z, pts):
+                if got.get("approximated"):
+                    pts = max(geom.offset([pts], bow(pts)), key=lambda r: abs(geom.area(r)), default=pts)
                 islands.append(pts if not geom.is_ccw(pts) else pts[::-1])
-        top = max(b.span(g)[1] for g in walls)
-        shut = min(b.span(g)[1] for g in walls)
+        if any(not geom.inside(p, islands) and min([edge_gap(i, p) for i in islands] or [1.0]) > 0.02 for p in b.above(z, ring)):
+            continue
+        p = b.edges[up[0]]["c"]
+        out_x, out_y = outward(ring, p)
+        if any(t > EPS for t, _g in b.ray((p[0] - 0.01 * out_x, p[1] - 0.01 * out_y, z), (0.0, 0.0, 1.0))):
+            continue
+        ends = [b.crest(g, f) for g in walls]
+        top, shut = max(ends), min(ends)
         radii = [r for bulge, r in loop_radius(outer["verts"]) if (bulge > 0) == geom.is_ccw([(v[0], v[1]) for v in outer["verts"]] if len(outer["verts"]) > 2 else ring)]
         floor_radius = min([float(b.faces[g]["r"]) for g in walls if b.faces[g].get("k") == CYLINDER and b.faces[g].get("r") and abs(b.faces[g]["n"][2]) < 1.0 - ALONG] or [0.0])
         reach = []
@@ -247,6 +314,26 @@ def pockets_in(b, taken) -> list:
         shape = geom.normalize(rings + islands)
         out.append({"kind": "pocket" if not open_edges else "open_pocket", "outline": rings, "islands": islands, "top": shut if not open_edges else top, "bottom": z, "corner_radius": round(min(radii), 6) if radii else 0.0, "floor_radius": floor_radius, "width": round(widest(shape), 4), "area": round(sum(geom.area(r) for r in shape), 4), "open": reach, "faces": [f] + sorted(set(walls)), "sharp": not radii})
     return out
+
+
+def outward(ring, p) -> tuple:
+    """The direction square to the ring at its side nearest to p, away from its inside."""
+    i = min(range(len(ring)), key=lambda k: edge_gap([ring[k - 1], ring[k]], p))
+    (ax, ay), (bx, by) = ring[i - 1], ring[i]
+    size = math.hypot(bx - ax, by - ay) or 1.0
+    s = 1.0 if geom.is_ccw(ring) else -1.0
+    return s * (by - ay) / size, -s * (bx - ax) / size
+
+
+def bow(ring) -> float:
+    """How far a smooth curve can stand out from the chords that replace it."""
+    worst = 0.0
+    for i in range(len(ring)):
+        (ax, ay), (bx, by), (cx, cy) = ring[i - 2], ring[i - 1], ring[i]
+        turn = abs(math.remainder(math.atan2(cy - by, cx - bx) - math.atan2(by - ay, bx - ax), 2.0 * math.pi))
+        if turn < 0.8:
+            worst = max(worst, max(math.hypot(bx - ax, by - ay), math.hypot(cx - bx, cy - by)) * turn / 8.0)
+    return 1.1 * worst + 0.002
 
 
 def edge_gap(ring, p) -> float:
