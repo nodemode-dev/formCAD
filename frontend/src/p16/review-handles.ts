@@ -1,9 +1,11 @@
+import { picks, send } from './review-marks';
 import { svg } from './review-over';
 import { bim, type Json } from './store';
 
 const BOXED = new Set(['cloud', 'rect', 'highlight', 'ellipse', 'textbox', 'image', 'link']);
-const OPEN = new Set(['length', 'polyline']);
-const CLOSED = new Set(['area', 'polygon']);
+const OPEN = new Set(['length', 'polyline', 'dimension', 'perimeter']);
+const CLOSED = new Set(['area', 'polygon', 'volume']);
+const STILL = new Set(['ink', 'stamp', 'text', 'note', 'attachment']);
 
 export type Snapper = (p: number[]) => Promise<number[]>;
 
@@ -22,8 +24,8 @@ export class Handles {
   }
 
   paint(px: number): void {
-    const x = bim.rcompare ? undefined : bim.selected();
-    if (!x || x.set !== bim.rset || Number(x.page) !== bim.rpage) { if (this.group.childNodes.length) this.group.replaceChildren(); this.live = null; return; }
+    const x = bim.rcompare || picks.ids().length > 1 ? undefined : bim.selected();
+    if (!x || x.locked || (bim.rsel?.kind === 'mark' && STILL.has(String(x.kind))) ||x.set !== bim.rset || Number(x.page) !== bim.rpage) { if (this.group.childNodes.length) this.group.replaceChildren(); this.live = null; return; }
     if (!this.drag) { this.live = ((x.pts ?? []) as number[][]).map((p) => [...p]); this.holes = ((x.holes ?? []) as number[][][]).map((h) => h.map((p) => [...p])); }
     const kind = String(x.kind);
     const kids: SVGElement[] = [];
@@ -118,7 +120,8 @@ export class Handles {
     if (!x || !this.live) return;
     const body: Json = { pts: this.live };
     if (this.holes?.length) body.holes = this.holes;
-    await bim.reviewCall('PATCH', bim.rsel?.kind === 'mark' ? `marks/${encodeURIComponent(String(x.id))}` : `takeoff/items/${encodeURIComponent(String(x.id))}`, body);
+    if (bim.rsel?.kind === 'mark') await send([{ op: 'edit', id: String(x.id), ...body }]);
+    else await bim.reviewCall('PATCH', `takeoff/items/${encodeURIComponent(String(x.id))}`, body);
   }
 }
 

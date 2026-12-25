@@ -1,5 +1,4 @@
 import { el, q, setText } from '../ui/dom';
-import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
@@ -9,7 +8,6 @@ import { bim, type Json, type Lit } from './store';
 import { numberResult, numberSheets, options, setRows, sheetName, type Part } from './takeoff-sets';
 
 const enc = encodeURIComponent;
-const PDF: FileKind[] = [{ name: 'PDF', extensions: ['pdf'] }];
 const HOW: Record<string, string> = { text: '', drawn: 'read from lines', scan: 'read from a scan', likely: 'not sure' };
 
 export function searchSection(): Part {
@@ -50,11 +48,7 @@ export function searchSection(): Part {
   ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void go(); });
   s.body.append(tip(t('Numbers and titles come from the PDF, from its text, or from lettering drawn as lines. Number the sheets also reads clear print on scanned sheets, which takes a while for each.')),
     buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })),
-    ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, bar.el, rep.el,
-    buttons(button('Save PDF with the markups...', () => void pickPath('save', 'Save Annotated PDF', 'reviewed.pdf', PDF, 'Save').then(async (p) => {
-      if (!p) return;
-      try { const r = await req<Json>('POST', docUrl(bim.docId, `review/sets/${enc(bim.rset)}/annotated`), { path: p }); rep.set([`${r.path}`, `${r.annotations} ${t('markups written')}`]); } catch (e) { rep.set([text(e)], true); }
-    }))));
+    ask.el, all.el, buttons(button('Find', () => void go(), 'primary'), button('Clear', () => { hits = []; rep.set([]); show(); })), list, bar.el, rep.el);
   return { root: s.root, paint: () => undefined };
 }
 

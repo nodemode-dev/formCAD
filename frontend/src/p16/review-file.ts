@@ -3,8 +3,9 @@ import { el, q, setClass, setText } from '../ui/dom';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
-import { docUrl, req, text } from '../u8/net';
+import { docUrl, EngineError, req, text } from '../u8/net';
 import { button } from './kit';
+import { askPassword } from './review-out';
 import { bim, type Json } from './store';
 
 const MOST = 32;
@@ -28,8 +29,19 @@ export async function sendSet(s: Json): Promise<boolean> {
   } catch (e) { toast(text(e), 'error'); return false; }
 }
 
+async function putSet(path: string, password = ''): Promise<Json | null> {
+  try {
+    return await req<Json>('POST', docUrl(bim.docId, 'review/sets'), { path, ...(password ? { password } : {}) });
+  } catch (e) {
+    if (password || !(e instanceof EngineError) || e.status !== 423) { toast(text(e), 'error'); return null; }
+    const word = await askPassword();
+    return word ? putSet(path, word) : null;
+  }
+}
+
 export async function addSet(path: string): Promise<Json | null> {
-  const r = await bim.reviewCall<Json>('POST', 'sets', { path });
+  const r = await putSet(path);
+  if (r) bim.schedule(0);
   const s = r?.result as Json | undefined;
   if (s && live.linked && live.status.role !== 'viewer' && s.kind === 'pdf') void sendSet(s);
   return r;
