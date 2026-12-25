@@ -64,9 +64,9 @@ export class ScalePop extends Pop {
       const n = this.read(this.length);
       if (!n) return;
       try { localStorage.setItem(UNIT_KEY, this.unit.value); } catch { void 0; }
-      ropts.distance = n * (MM[this.unit.value] ?? 1);
+      ropts.told = n * (MM[this.unit.value] ?? 1);
       ropts.all = this.all.checked;
-      if (bim.rtool !== 'calibrate') bim.setTool('calibrate');
+      if (bim.rtool !== 'known') bim.setTool('known');
       this.close();
     });
   }
@@ -83,7 +83,7 @@ export class ScalePop extends Pop {
 
   open(): void {
     if (!this.root.hidden) { this.close(); return; }
-    if (bim.rtool === 'calibrate') { bim.setTool(''); return; }
+    if (bim.rtool === 'known' || bim.rtool === 'calibrate') { bim.setTool(''); return; }
     const pg = bim.reviewPage() as Json | undefined;
     const n = Number(pg?.scale ?? 0);
     if (n) this.ratio.value = String(Math.round(n * 1000) / 1000);

@@ -79,6 +79,15 @@ def test_a_pdf_dropped_on_the_start_page_opens_for_review_and_takeoff_measures_i
     page.keyboard.press("Enter")
     items = until(lambda: api.get("/api/docs/%s/review" % doc)["takeoff"]["items"], 8, what="the length")
     assert items[0]["quantity"] == pytest.approx(0.2 * page_of()["w"] * 50 / 1000.0, rel=0.03)
+    _tool(page, "tr-scale").click()
+    known = page.locator(".tr-pop:not([hidden]) [data-f=known]")
+    known.locator("select").select_option("m")
+    known.locator("input").fill("5")
+    known.locator("input").press("Enter")
+    page.mouse.click(sheet["x"] + 0.5 * sheet["width"], sheet["y"] + 0.70 * sheet["height"])
+    page.mouse.click(sheet["x"] + 0.9 * sheet["width"], sheet["y"] + 0.70 * sheet["height"])
+    until(lambda: page_of().get("scale") != 50, 8, what="the scale from a known length")
+    assert page_of()["scale"] == pytest.approx(5000 / (0.4 * page_of()["w"]), rel=0.03)
 
 
 def test_civil_offers_the_ground_first_and_reads_points_in_feet(page, api, tmp_path):

@@ -76,7 +76,7 @@ commands.add(
   paperTool('tr-stamp', 'mark:stamp', 'Stamp', 'standards'),
   paperTool('tr-dimension', 'mark:dimension', 'Dimension', 'dimAligned'),
   paperTool('tr-area', 'mark:area', 'Area', 'boundary'),
-  { id: 'tr-scale', label: 'Set Scale...', icon: 'scale', group: 'Review', enabled: sheet, checked: () => bim.rtool === 'calibrate', run: () => pop.open() },
+  { id: 'tr-scale', label: 'Set Scale...', icon: 'scale', group: 'Review', enabled: sheet, checked: () => bim.rtool === 'known' || bim.rtool === 'calibrate', run: () => pop.open() },
   paperTool('tr-length', 'length', 'Length', 'measure'),
   paperTool('tr-surface', 'area', 'Area', 'boundary'),
   paperTool('tr-count', 'count', 'Count', 'gcPoint'),
