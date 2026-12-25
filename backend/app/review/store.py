@@ -5,6 +5,7 @@ import math
 import os
 from datetime import datetime
 
+from app.core import reach
 from app.core.eastern import EASTERN
 from app.review import pages as P
 
@@ -98,7 +99,7 @@ def get_set(R: dict, sid: str) -> dict:
 
 
 def here(s: dict) -> bool:
-    return bool(s.get("path")) and os.path.isfile(s["path"])
+    return bool(s.get("path")) and not reach.linked(s["path"], reach.HOST.get()) and os.path.isfile(s["path"])
 
 
 def file_name(s: dict) -> str:
@@ -107,6 +108,9 @@ def file_name(s: dict) -> str:
 
 def file_of(R: dict, sid: str) -> str:
     s = get_set(R, sid)
+    why = reach.linked(s.get("path"), reach.HOST.get())
+    if why:
+        raise ReviewError(why)
     if not here(s):
         raise ReviewError("%s is not on this computer. Choose your own copy of it, or fetch it from the team server if somebody sent it." % file_name(s))
     return s["path"]
@@ -179,6 +183,7 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
         m["url"] = url[:2000]
     if kind == "image":
         img = str(raw.get("image") or "")
+        reach.need(img, ReviewError)
         if not os.path.isfile(img) or not img.lower().endswith((".png", ".jpg", ".jpeg")):
             raise ReviewError("An image markup takes a .png or .jpg file that exists.")
         m["image"] = img
@@ -285,12 +290,14 @@ def _priority(v) -> str:
     return v
 
 
-def _photos(rows: list) -> list:
+def _photos(rows: list, had=()) -> list:
     out = []
     for ph in rows:
         ph = str(ph or "").strip()
         if not ph:
             continue
+        if ph not in had:
+            reach.need(ph, ReviewError)
         if not os.path.isfile(ph) or not ph.lower().endswith((".jpg", ".jpeg", ".png")):
             raise ReviewError("A photo is a .jpg or .png file that exists: %s" % os.path.basename(ph))
         if ph not in out:
@@ -325,7 +332,7 @@ def edit_punch(R: dict, pid: str, raw: dict) -> dict:
     if raw.get("priority") is not None:
         p["priority"] = _priority(raw["priority"])
     if raw.get("photos") is not None:
-        p["photos"] = _photos(raw["photos"])
+        p["photos"] = _photos(raw["photos"], p.get("photos") or [p.get("photo")])
         p["photo"] = p["photos"][0] if p["photos"] else ""
     if "model" in raw:
         p["model"] = _model_pin(raw["model"])

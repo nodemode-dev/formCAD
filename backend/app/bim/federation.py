@@ -8,6 +8,8 @@ import zipfile
 import numpy as np
 
 from app.bim import store
+from app.core import reach
+from app.doc.service import service
 from app.services import bim, kernel
 
 MAGIC = 0x4D494246
@@ -110,6 +112,10 @@ def live(doc_id: str, rec: dict) -> dict:
                     bim.call("close", {"model": cur["handle"]})
                 except bim.BimError:
                     pass
+            held = service.docs.get(doc_id)
+            why = reach.linked(rec["path"], held.path if held is not None else "")
+            if why:
+                raise FederationError(why)
             cur = _open(rec)
             _live[key] = cur
         cur.pop("saved", None)

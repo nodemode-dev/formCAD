@@ -150,7 +150,7 @@ def run(st, path, refs=None, index=True, options=None) -> dict:
     with fields.using(st):
         for s in sheets:
             src = store.file_of(st, s)
-            if not os.path.isfile(src):
+            if not store.there(st, src):
                 notes.append("%s was left out: %s is missing." % (label(s), s["file"]))
                 continue
             was_open = src in held

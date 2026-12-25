@@ -8,6 +8,8 @@ import time
 import zipfile
 from pathlib import Path
 
+from app.core import reach
+
 TEXT_EXT = (".md", ".txt", ".rst", ".csv", ".json", ".html", ".htm", ".xml")
 DOC_EXT = (".pdf", ".docx", ".dxf")
 MAX_FILES = 5000
@@ -59,13 +61,9 @@ def _check_name(name: str) -> str:
 def add_space(name: str, folder: str) -> dict:
     n = _check_name(name)
     full = os.path.realpath(os.path.expanduser(str(folder or "")))
+    reach.need(os.path.expanduser(str(folder or "")), KnowledgeError)
     if not os.path.isdir(full):
         raise KnowledgeError("%s is not a folder on this computer." % folder)
-    from app.cmd import barred
-
-    why = barred.path_refusal(full)
-    if why:
-        raise KnowledgeError(why)
     with _lock:
         items = [s for s in spaces() if s["name"] != n]
         if len(items) >= MAX_SPACES:
@@ -174,7 +172,7 @@ def index(name: str = "") -> dict:
                         except OSError:
                             continue
                         seen.add(p)
-                        if st.st_size > MAX_BYTES:
+                        if st.st_size > MAX_BYTES or reach.refusal(p):
                             done["skipped"] += 1
                             continue
                         row = c.execute("SELECT mtime, size FROM files WHERE path = ?", (p,)).fetchone()

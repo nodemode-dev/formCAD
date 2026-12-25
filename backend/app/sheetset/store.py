@@ -4,7 +4,7 @@ import os
 import threading
 import uuid
 
-from app.core import config
+from app.core import config, reach
 from app.doc import container
 
 EXT = ".fcset"
@@ -37,6 +37,11 @@ def full_path(path: str) -> str:
     if not raw.lower().endswith(EXT):
         raw += EXT
     return os.path.realpath(raw)
+
+
+def needed(path: str) -> None:
+    raw = os.path.expanduser(str(path).strip().strip('"'))
+    reach.need(raw if raw.lower().endswith(EXT) else raw + EXT, SheetSetError)
 
 
 def stamp(full: str) -> str:
@@ -85,8 +90,10 @@ def arranged(st: dict) -> list:
     return sorted(st["sheets"], key=lambda s: order.get(s["group"], -1))
 
 
-def load(path: str) -> dict:
+def load(path: str, own: bool = False) -> dict:
     full = full_path(path)
+    if not own:
+        needed(path)
     mark = stamp(full)
     if not mark:
         raise SheetSetError("The sheet set %s was not found." % os.path.basename(full))
@@ -122,6 +129,7 @@ def save(st: dict, full: str) -> dict:
 
 def create(path: str, name: str = "") -> dict:
     full = full_path(path)
+    needed(path)
     with lock:
         if os.path.lexists(full):
             raise SheetSetError("%s already exists; open it instead." % os.path.basename(full))
@@ -134,6 +142,10 @@ def change(path: str, fn):
         full = st["path"]
         got = fn(st)
         return save(st, full), got
+
+
+def there(st: dict, full: str) -> bool:
+    return not reach.linked(full, st["path"]) and os.path.isfile(full)
 
 
 def file_of(st: dict, sheet: dict) -> str:

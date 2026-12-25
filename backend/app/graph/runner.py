@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+from app.core import reach
 from app.graph import model, registry, sdk, solver
 from app.graph import tree as T
 from app.graph import values as gv
@@ -121,6 +122,7 @@ def read_graph_file(path: str) -> dict:
     full = os.path.abspath(os.path.expanduser(str(path or "")))
     if os.path.splitext(full)[1].lower() != ".graph":
         raise RunError("A graph file ends in .graph.", "usage")
+    reach.need(full, RunError)
     if not os.path.isfile(full):
         raise RunError("Cannot find the graph file %s." % full, "usage")
     if os.path.getsize(full) > MAX_FILE:
@@ -196,6 +198,7 @@ def parse_text(entry: dict, text: str):
     s = str(text).strip()
     if s.startswith("@"):
         path = os.path.abspath(os.path.expanduser(s[1:]))
+        reach.need(path, RunError)
         if not os.path.isfile(path) or os.path.getsize(path) > MAX_FILE:
             raise RunError("Cannot read the input file %s." % path, "usage")
         try:
@@ -343,7 +346,9 @@ def open_private(path: str):
     from app.doc.document import Document
     from app.doc.service import _kind
 
-    full = os.path.realpath(os.path.expanduser(str(path or "")))
+    raw = os.path.expanduser(str(path or ""))
+    reach.need(raw, RunError)
+    full = os.path.realpath(raw)
     if os.path.splitext(full)[1].lower() != ".fcad":
         raise RunError("A document for a run is a .fcad file.", "usage")
     if not os.path.isfile(full):

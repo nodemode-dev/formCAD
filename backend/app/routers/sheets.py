@@ -240,6 +240,7 @@ def preview(doc_id: str, sid: str, progress: bool = False) -> Response:
 @router.post("/docs/{doc_id}/sheets/publish")
 def publish(doc_id: str, body: PublishBody) -> dict:
     from app.cmd import barred
+    from app.core import reach
 
     fmt = body.format.lower()
     try:
@@ -247,6 +248,7 @@ def publish(doc_id: str, body: PublishBody) -> dict:
             target = checked(body.path, (".pdf",), ".pdf")
         else:
             target = os.path.abspath(os.path.expanduser(body.path.strip()))
+            reach.need(target, OutputRefused)
             if not body.path.strip() or not os.path.isdir(os.path.dirname(target) or "/"):
                 raise OutputRefused("Publish %s files into a folder whose parent exists." % fmt.upper())
     except OutputRefused as err:

@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.cmd import aliasfile, macro
+from app.core import reach
 from app.doc import compare as C
 from app.doc import queries as Q
 from app.doc import savecheck, templates
@@ -211,9 +212,16 @@ def recover(body: Free) -> dict:
     return _run(host.id, "recover", dict(body.model_extra or {}))
 
 
+def _guard(path) -> None:
+    why = reach.refusal(path) if path else ""
+    if why:
+        raise HTTPException(403, why)
+
+
 @router.get("/docs/{doc_id}/save-check")
 def save_check(doc_id: str, path: str = "") -> dict:
     doc = _doc(doc_id)
+    _guard(path)
     with doc.lock:
         res = savecheck.loss(doc, path)
         res["blocked"] = savecheck.guard(doc)
@@ -228,6 +236,7 @@ def save_check(doc_id: str, path: str = "") -> dict:
 def save_agree(doc_id: str, body: Optional[Free] = None) -> dict:
     doc = _doc(doc_id)
     path = (body.model_extra or {}).get("path", "") if body else ""
+    _guard(path)
     with doc.lock:
         res = savecheck.loss(doc, path)
         savecheck.agree(doc, path, res)

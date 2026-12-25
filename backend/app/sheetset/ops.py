@@ -288,7 +288,7 @@ def check(st, deep=True) -> list:
             say("number", 'The number %s is used by "%s" and "%s".' % (s["number"], seen[key]["title"], s["title"]), s)
         seen.setdefault(key, s)
         full = store.file_of(st, s)
-        if not os.path.isfile(full):
+        if not store.there(st, full):
             say("file", "%s: the drawing %s is missing." % (name.strip(), s["file"]), s, s["file"])
             continue
         if not deep:
@@ -342,5 +342,5 @@ def view(st, check_files=True) -> dict:
     for i, s in enumerate(st["sheets"]):
         full = store.file_of(st, s)
         d = docs.get(full)
-        out["sheets"].append({**s, "index": i + 1, "found": os.path.isfile(full) if check_files else True, "full": full, "doc": d.id if d is not None else ""})
+        out["sheets"].append({**s, "index": i + 1, "found": store.there(st, full) if check_files else True, "full": full, "doc": d.id if d is not None else ""})
     return out

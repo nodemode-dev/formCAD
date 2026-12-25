@@ -374,6 +374,11 @@ def edit_in_context(doc_id: str, cid: str) -> dict:
         real = inst.status.get("resolved") or getattr(inst.part, "path", "") or ""
     if not real or getattr(inst.part, "source", "") == "embedded":
         raise HTTPException(400, "%s is stored inside this assembly, so it has no file to open." % rec["label"])
+    from app.core import reach
+
+    why = reach.refusal(real)
+    if why:
+        raise HTTPException(403, why)
     try:
         part = service.open(real)
     except DocumentFault as err:

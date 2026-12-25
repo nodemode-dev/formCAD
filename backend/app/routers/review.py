@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.bim import store as bstore
 from app.building import model as bmodel
+from app.core import reach
 from app.core.outputs import OutputRefused, checked
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service as docs
@@ -116,9 +117,7 @@ def _fail(err):
 
 
 def _guard(path: str) -> None:
-    from app.cmd import barred
-
-    why = barred.path_refusal(path)
+    why = reach.refusal(path)
     if why:
         raise HTTPException(403, why)
 
@@ -129,7 +128,7 @@ def edit(doc_id: str, label: str, fn, undoable: bool = True):
         if doc.get_runner().run is not None:
             raise HTTPException(409, "A command is running; finish it first.")
         try:
-            with doc.transaction(label, undoable):
+            with reach.host(doc), doc.transaction(label, undoable):
                 if not bstore.is_bim(doc.drawing):
                     bstore.ensure(doc.drawing)
                 R = S.header(doc.drawing)
@@ -144,7 +143,8 @@ def read(doc_id: str, fn):
     doc = _doc(doc_id)
     with doc.lock:
         try:
-            return fn(S.header(doc.drawing), doc)
+            with reach.host(doc):
+                return fn(S.header(doc.drawing), doc)
         except (*FAILURES, bim.BimError) as err:
             _fail(err)
 
@@ -160,7 +160,8 @@ def _page_path(doc_id: str, sid: str, n: int) -> str:
 def calc(doc_id: str, fn):
     R = read(doc_id, lambda R, d: R)
     try:
-        return fn(R)
+        with reach.host(_doc(doc_id)):
+            return fn(R)
     except (*FAILURES, bim.BimError) as err:
         _fail(err)
 
@@ -329,7 +330,7 @@ def mark_image(doc_id: str, mid: str) -> Response:
     from app.doc import underlays
 
     m = read(doc_id, lambda R, d: next((x for x in R["marks"] if x["id"] == mid and x["kind"] == "image"), None))
-    if m is None or not os.path.isfile(m.get("image") or ""):
+    if m is None or reach.linked(m.get("image"), _doc(doc_id).path) or not os.path.isfile(m.get("image") or ""):
         raise HTTPException(404, "The picture of that markup was not found.")
     kind = underlays.kind_of(m["image"])
     if kind not in ("png", "jpeg"):
@@ -787,6 +788,8 @@ def _library_dirs() -> list:
 
 
 def _read_set(path: str) -> list:
+    if reach.linked(path, os.path.dirname(path)):
+        raise HTTPException(403, reach.refusal(path))
     with open(path, encoding="utf-8") as fh:
         raw = json.load(fh)
     rows = raw.get("tools") if isinstance(raw, dict) else raw
@@ -824,9 +827,9 @@ def tool_set_action(action: str, body: ToolSetBody) -> dict:
     dirs = dict(_library_dirs())
     if action == "library":
         p = body.path.strip()
+        _guard(p)
         if p and not os.path.isdir(p):
             raise HTTPException(400, "The shared tool library is a folder that exists.")
-        _guard(p)
         with open(os.path.join(str(config.data_dir()), "markup-tool-library.txt"), "w", encoding="utf-8") as fh:
             fh.write(p)
         return {"shared_folder": p}

@@ -41,6 +41,9 @@ def size_of(path: str) -> tuple:
 
 
 def keep(path: str) -> dict:
+    from app.core import reach
+
+    reach.need(path, ConceptError)
     ext = os.path.splitext(path)[1].lower()
     if ext not in KINDS:
         raise ConceptError("A site photo is a PNG or JPEG file.")

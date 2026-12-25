@@ -7,7 +7,7 @@ from urllib.parse import unquote
 
 import numpy as np
 
-from app.core import guard
+from app.core import guard, reach
 from app.meshes import dress
 from app.meshes.core import Mesh, MeshError
 
@@ -202,6 +202,7 @@ def load_buffers(doc, glb_bin, base_dir):
             if base_dir is None or "/" in uri.replace("\\", "/") or uri.startswith(".") or os.path.isabs(uri):
                 raise MeshError("A buffer file must sit in the same folder as the glTF file; \"%s\" is refused." % uri)
             full = os.path.join(base_dir, uri)
+            reach.need(full, MeshError)
             if not os.path.isfile(full) or os.path.getsize(full) > MAX_BUFFER:
                 raise MeshError("The buffer file \"%s\" is missing or too large." % uri)
             with open(full, "rb") as fh:

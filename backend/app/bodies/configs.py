@@ -456,7 +456,10 @@ def from_csv(d, text) -> dict:
 
 
 def read_text(path: str, suffixes) -> str:
+    from app.core import reach
+
     full = os.path.abspath(os.path.expanduser(str(path or "").strip()))
+    reach.need(full, ConfigError)
     if os.path.splitext(full)[1].lower() not in suffixes:
         raise ConfigError("That file type is not read here. Use one of: %s." % ", ".join(suffixes))
     if not os.path.isfile(full):

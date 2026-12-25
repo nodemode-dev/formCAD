@@ -171,7 +171,11 @@ def do_checks(doc, plate: dict, prof: dict, min_wall=None) -> list:
 def import_gcode(path: str, runner=None) -> dict:
     import os
 
-    real = os.path.realpath(os.path.expanduser(str(path or "").strip()))
+    from app.core import reach
+
+    raw = os.path.expanduser(str(path or "").strip())
+    reach.need(raw, AdditiveError)
+    real = os.path.realpath(raw)
     ext = os.path.splitext(real)[1].lower()
     if ext not in (".gcode", ".gco", ".g", ".txt", ".nc") or not os.path.isfile(real):
         raise AdditiveError("Give the path of an existing .gcode file.")

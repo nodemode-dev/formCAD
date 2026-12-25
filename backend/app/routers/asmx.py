@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.assembly import links, mirror, model
 from app.assembly.store import AssemblyError
 from app.bodies.refgeo import RefError
+from app.core import reach
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 from app.mates import store as MS
@@ -170,6 +171,7 @@ def update_linked_parts(doc_id: str) -> dict:
     for row in _read(host, links.outdated):
         before = set(service.docs)
         try:
+            reach.need(row["path"], DocumentFault)
             part = service.open(row["path"])
         except DocumentFault as err:
             out.append({**row, "message": err.message, "moved": []})

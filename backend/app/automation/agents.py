@@ -33,6 +33,10 @@ MAX_GRANTS = 200
 MAX_SESSIONS = 500
 LEVELS = ("draw", "files")
 PATHLIKE = re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
+FILE_KEY = re.compile(r"(^|_)(paths?|files?|filename|folders?)$")
+MAYBE_PATHS = frozenset({"template", "value", "photo", "photos", "image", "weather", "dir", "out", "csv", "bcf_out"})
+NAMED_PATHS = {"insert": ("name",), "-insert": ("name",), "compare": ("other",), "hatch.patterns": ("text",),"standards": ("standard",), "standardsbatch": ("standard",),
+               "new": ("template",), "newfromtemplate": ("template",), "qnewtemplate": ("template",)}
 RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
 
 BLOCKED = "The person has blocked outside agents in FormCAD's settings. Do not retry unless they ask you to."
@@ -415,7 +419,25 @@ def choose_profile(asked: str, tab: bool) -> str:
 
 def _path_schema(tool: dict) -> bool:
     props = (tool.get("inputSchema") or {}).get("properties") or {}
-    return any(PATHLIKE.search(str(k)) for k in props if str(k) != "document")
+    if any(PATHLIKE.search(str(k)) for k in props if str(k) != "document"):
+        return True
+    if not tool["name"].startswith("cmd_"):
+        return False
+    from app.automation import forms
+
+    return any(k in props for k in NAMED_PATHS.get(forms.command_of(tool["name"]), ()))
+
+
+def _names_file(value, key: str = "", depth: int = 0) -> bool:
+    if isinstance(value, dict):
+        return depth < 8 and any(_names_file(v, str(k).lower(), depth + 1) for k, v in value.items())
+    if isinstance(value, list):
+        return depth < 8 and any(_names_file(v, key, depth + 1) for v in value)
+    if not isinstance(value, str) or not value.strip():
+        return False
+    from app.cmd import barred
+
+    return bool(FILE_KEY.search(key)) or (key in MAYBE_PATHS and barred.looks_like_path(value))
 
 
 def offered(tool: dict, profile: str) -> bool:
@@ -435,6 +457,8 @@ def path_refusal(tool: dict, args: dict, profile: str) -> str | None:
     if profile != "restricted":
         return None
     if any(PATHLIKE.search(str(k)) and v not in (None, "") for k, v in args.items() if str(k) != "document"):
+        return RESTRICTED % tool["name"]
+    if _names_file({k: v for k, v in args.items() if str(k) != "document"}):
         return RESTRICTED % tool["name"]
     return None
 

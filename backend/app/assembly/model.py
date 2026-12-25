@@ -7,6 +7,7 @@ import numpy as np
 from app.assembly import cfg, parts, patterns, refs, store, walk, xform
 from app.assembly import props as P
 from app.assembly.store import AssemblyError
+from app.core import reach
 from app.doc.model import SPACE_MODEL
 from app.param.units import mm_per_unit
 
@@ -72,6 +73,7 @@ def _checked_file(path) -> str:
         raise AssemblyError("That file name is not valid.")
     if os.path.splitext(raw)[1].lower() != refs.EXT:
         raise AssemblyError("Components come from %s files." % refs.EXT)
+    reach.need(raw, AssemblyError)
     real = os.path.realpath(raw)
     if not os.path.isfile(real):
         raise AssemblyError("The file %s is not there." % raw)
@@ -429,6 +431,8 @@ def settings(doc, search_folders=None, search_order=None, embed_cache=None, ligh
             s = os.path.expanduser(str(f).strip())
             if not s or "\x00" in s:
                 continue
+            if s not in (h.get("search_folders") or []):
+                reach.need(os.path.join(os.path.dirname(host_real(doc)), s), AssemblyError)
             if s not in out:
                 out.append(s)
         if len(out) > 32:

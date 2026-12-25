@@ -74,7 +74,7 @@ def refusal(ref: str) -> str:
     root = os.path.realpath(folder())
     if path.startswith(root.rstrip(os.sep) + os.sep):
         return ""
-    return barred.path_refusal(path)
+    return barred.path_refusal(path) and (barred.path_refusal(r) or barred.path_refusal(path))
 
 
 def load_file(ref: str):

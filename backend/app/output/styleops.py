@@ -63,7 +63,10 @@ def apply(doc, action, args):
     if a == "load":
         path = args.get("path")
         if path:
+            from app.core import reach
+
             full = os.path.abspath(os.path.expanduser(str(path)))
+            reach.need(full, P.StyleError)
             try:
                 if os.path.getsize(full) > P.MAX_FILE:
                     raise P.StyleError("The plot style file is larger than 4 MiB.")

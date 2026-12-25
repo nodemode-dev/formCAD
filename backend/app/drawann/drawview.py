@@ -201,8 +201,12 @@ class DrawViewProvider:
         if not path:
             return d
         from app.assembly import parts
+        from app.core import reach
 
         full = path if os.path.isabs(path) else os.path.join(os.path.dirname(base or ""), path)
+        why = reach.linked(full, base)
+        if why:
+            raise parts.PartLoadError(why)
         return parts.load(os.path.normpath(full)).drawing
 
 

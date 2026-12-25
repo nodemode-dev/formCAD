@@ -83,6 +83,9 @@ def source_doc(doc, path):
     for d in list(service.docs.values()):
         if d.path and os.path.realpath(d.path) == full:
             return d
+    from app.core import reach
+
+    reach.need(path, R.PlotError)
     if not os.path.isfile(full):
         raise R.PlotError('The drawing "%s" was not found.' % path)
     try:

@@ -1,7 +1,7 @@
 import math
 import os
 
-from app.core import outputs
+from app.core import outputs, reach
 from app.ecadout import files, kicad
 from app.ecadout import view as V
 from app.pcb import store as PS
@@ -43,6 +43,7 @@ def import_board(doc, path: str) -> dict:
     if not enabled(d):
         raise V.OutputError(OFF)
     raw = os.path.abspath(os.path.expanduser(str(path or "").strip()))
+    reach.need(raw, V.OutputError)
     if not raw.lower().endswith(".kicad_pcb") or not os.path.isfile(raw):
         raise V.OutputError("Choose an existing .kicad_pcb file.")
     if os.path.getsize(raw) > kicad.MAX_BYTES:

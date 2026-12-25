@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 
+from app.core import reach
 from app.graph import model
 
 TABLE = "graphs"
@@ -129,6 +130,7 @@ def dumps(defn: dict) -> str:
 
 def read_file(path: str) -> dict:
     full = os.path.abspath(os.path.expanduser(str(path or "")))
+    reach.need(full, StoreError)
     if not os.path.isfile(full):
         raise StoreError("The file %s does not exist." % full)
     if os.path.getsize(full) > MAX_FILE:
