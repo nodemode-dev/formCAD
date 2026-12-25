@@ -109,3 +109,9 @@ def test_zoom_with_xp_outside_a_viewport_says_what_to_do(doc):
     before = doc.snapshot()["view"]
     assert "viewport" in doc.type("ZOOM", "0.5XP")["error"]
     assert doc.snapshot()["view"] == before
+
+
+@pytest.mark.parametrize("short, name", [("LE", "LEADER"), ("QLEADER", "LEADER"), ("MO", "PROPERTIES"), ("-AR", "-ARRAY")])
+def test_short_names_a_drafter_knows_start_their_command(doc, short, name):
+    assert doc.type(short)["command"] == name
+    doc.cancel()
