@@ -223,3 +223,28 @@ def test_measured_markups_follow_a_corrected_scale(doc, tmp_path):
     doc.post("/review/sets/%s/pages/1/calibrate" % sid, {"scale": 50})
     d, a = pdfs.marks(doc)
     assert (d["value"], d["text"]) == (5000.0, "5000 mm") and a["text"] == "Hall"
+
+
+def test_a_sheet_with_another_scale_up_than_across_measures_each_way_on_its_own(doc, tmp_path):
+    src, out = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    src.write_bytes(pdfs.sheets())
+    sid = pdfs.add_set(doc, src)
+    doc.post("/review/takeoff/scale", {"set": sid, "pages": [1], "scale": 100, "up": 50})
+    assert pdfs.mark(doc, sid, "dimension", [[50, 50], [80, 130]])["value"] == 5000.0
+    assert pdfs.mark(doc, sid, "area", [[0, 0], [100, 0], [100, 100], [0, 100]])["value"] == 50.0
+    assert doc.post("/review/sets/%s/pages/1/verify-scale" % sid, {"points": [[50, 50], [80, 130]], "distance": 5000})["ok"]
+    doc.post("/review/sets/%s/pages/1/scale-region" % sid, {"box": [[200, 100], [300, 200]], "scale": 20})
+    r = doc.engine.raw("POST", doc.url("/review/marks"), json={"set": sid, "page": 1, "kind": "dimension", "pts": [[150, 150], [250, 150]]})
+    assert r.status_code == 400 and "another scale" in r.json()["detail"]
+    doc.post("/review/sets/%s/annotated" % sid, {"path": str(out)})
+    me = annots(out)[0]["/Measure"]
+    assert float(me["/X"][0]["/C"]) == pytest.approx(2 * float(me["/Y"][0]["/C"]), rel=1e-6)
+
+
+def test_the_takeoff_goes_out_as_coloured_sheets_also_through_the_old_route(doc, tmp_path):
+    src, out = tmp_path / "a.pdf", tmp_path / "take.pdf"
+    src.write_bytes(pdfs.sheets())
+    sid = add_calibrated(doc, src)
+    doc.post("/review/takeoff/items", {"kind": "area", "name": "Floor", "set": sid, "page": 1, "pts": [[50, 50], [150, 50], [150, 150], [50, 150]]})
+    assert doc.post("/review/takeoff/export", {"path": str(out)})["sheets"] == 1
+    assert "Floor" in " ".join(p.extract_text() for p in PdfReader(str(out)).pages)

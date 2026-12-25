@@ -156,7 +156,6 @@ def calibrate(R: dict, sid: str, n: int, raw: dict) -> dict:
     if raw.get("all_pages"):
         for p in get_set(R, sid)["pages"]:
             p["scale"], p["calibrated"] = pg["scale"], pg["calibrated"] + " (copied)"
-    M.measured_again(R, sid, [p["n"] for p in get_set(R, sid)["pages"]] if raw.get("all_pages") else [pg["n"]])
     return pg
 
 

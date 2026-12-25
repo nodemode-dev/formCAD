@@ -141,6 +141,7 @@ def edit(doc_id: str, label: str, fn, undoable: bool = True):
                     bstore.ensure(doc.drawing)
                 R = S.header(doc.drawing)
                 out = fn(R, doc)
+                M.measured_again(R)
                 kept.stow(R, doc.drawing)
                 S.save(doc.drawing, R)
         except (*FAILURES, bim.BimError) as err:
@@ -385,7 +386,7 @@ def index_set(doc_id: str, sid: str) -> dict:
 @router.get("/docs/{doc_id}/review/search")
 def search_sets(doc_id: str, q: str, sets: str = "") -> dict:
     only = [s for s in sets.split(",") if s]
-    return calc(doc_id, lambda R: {"hits": PS.search(R, q, only), "unread": PS.unread(R, only)})
+    return calc(doc_id, lambda R: {"hits": PS.search(R, q, only), "unread": PS.unread(R, only), "partly": PS.partly(R, only)})
 
 
 @router.post("/docs/{doc_id}/review/binders")
@@ -896,6 +897,7 @@ def compare(doc_id: str, body: CompareBody) -> dict:
         a, b = S.file_of(R, body.a_set), S.file_of(R, body.b_set)
         fit = RV._matrix(R, (body.a_set, body.a_page), (body.b_set, body.b_page), body.model_dump())
         _img, regions = P.compare(a, body.a_page, b, body.b_page, m=tuple(fit["matrix"]))
+        regions = P.with_words(regions, ST.lines(a, body.a_page, False), ST.lines(b, body.b_page, False), tuple(fit["matrix"]))
         words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
         return {"regions": regions[:60], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed"), "fit": fit}
 
@@ -1047,23 +1049,20 @@ def from_model(doc_id: str) -> dict:
 @router.post("/docs/{doc_id}/review/takeoff/export")
 def export_takeoff(doc_id: str, body: PathBody) -> dict:
     try:
-        target = checked(body.path, (".csv", ".xlsx"), ".xlsx")
+        target = checked(body.path, (".csv", ".xlsx", ".pdf"), ".xlsx")
     except OutputRefused as err:
         raise HTTPException(400, str(err))
     _guard(target)
+    from app.review import takeoffbook
 
-    def run(R, d):
-        rows = T.export_rows(R)
-        if target.lower().endswith(".xlsx"):
-            from app.doc import xlsxwrite
+    def run(R):
+        if not target.lower().endswith(".pdf"):
+            return takeoffbook.export(R, target)
+        for sid in {x["set"] for x in R["items"] if x.get("set") in R["sets"]}:
+            S.file_of(R, sid)
+        return P.apart_many("app.review.takeoffsheets:write", R, target, limit=pdfwork.LONG, doing="Drawing the takeoff sheets", heavy=True)
 
-            xlsxwrite.write(target, [("Takeoff", rows), ("Bid", T.bid_rows(R))])
-        else:
-            S.write_rows(target, rows, "Takeoff")
-        t = T.table(R)
-        return {"path": target, "items": len(t["items"]) - t["superseded"], "total": t["total"]}
-
-    return read(doc_id, run)
+    return calc(doc_id, run)
 
 
 def _tools_path() -> str:

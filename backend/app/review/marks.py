@@ -90,29 +90,46 @@ def edit_locked(m: dict, raw: dict) -> None:
 
 
 def measure(pg: dict, m: dict) -> None:
-    from app.review import plansets as PS
+    from app.review import takeoff
 
     kind, p = m["kind"], m["pts"]
     if kind == "count":
         m["value"], m["unit"] = len(p), "each"
         return
+    x, y, odd = takeoff.scales(pg, p)
+    if not x:
+        x = y = m.get("scale")
+        odd = False
     if kind == "angle":
+        x, y = (x, y) if x and not odd else (1.0, 1.0)
         a, v, b = p[:3]
-        t = math.degrees(math.atan2(b[1] - v[1], b[0] - v[0]) - math.atan2(a[1] - v[1], a[0] - v[0])) % 360.0
+        t = math.degrees(math.atan2((b[1] - v[1]) * y, (b[0] - v[0]) * x) - math.atan2((a[1] - v[1]) * y, (a[0] - v[0]) * x)) % 360.0
         m["value"], m["unit"] = round(min(t, 360.0 - t), 2), "deg"
         return
-    k = PS.scale_at(pg, p) or m.get("scale")
-    if not k:
+    if not x:
         raise S.ReviewError("Calibrate the sheet (or the region) before measuring on it.")
-    m["scale"] = k
+    if odd:
+        raise S.ReviewError(CROSSES)
+    m["scale"] = x
+    if y != x:
+        m["scale_up"] = y
+    else:
+        m.pop("scale_up", None)
     if kind in ("dimension", "perimeter"):
-        m["value"], m["unit"] = round(sum(math.dist(a, b) for a, b in zip(p, p[1:])) * k, 1), "mm"
+        m["value"], m["unit"] = round(length(p, x, y), 1), "mm"
         return
-    area = abs(sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))) / 2.0 * k * k / 1e6
+    area = abs(sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))) / 2.0 * x * y / 1e6
     if kind == "volume":
         m["value"], m["unit"] = round(area * float(m.get("depth") or 0.0) / 1000.0, 3), "m3"
     else:
         m["value"], m["unit"] = round(area, 3), "m2"
+
+
+CROSSES = "The points cross into a part of the sheet that has another scale. Measure each part on its own."
+
+
+def length(p: list, x: float, y: float) -> float:
+    return sum(math.hypot((b[0] - a[0]) * x, (b[1] - a[1]) * y) for a, b in zip(p, p[1:]))
 
 
 def reading(m: dict) -> str:
@@ -127,16 +144,20 @@ def depth(m: dict, raw: dict) -> None:
         raise S.ReviewError("A volume needs a depth in mm.")
 
 
-def measured_again(R: dict, sid: str, pages: list) -> int:
+def measured_again(R: dict) -> None:
     """After a sheet got another scale: the measured markups on it follow, unless somebody wrote their own text on them."""
-    n = 0
+    pages = {(sid, p["n"]): p for sid, st in R["sets"].items() for p in st["pages"]}
     for m in R["marks"]:
-        if m["set"] != sid or m["page"] not in pages or m["kind"] not in MEASURED or m["kind"] in ("angle", "count") or m.get("value") is None or m["text"] != reading(m):
+        pg = pages.get((m["set"], m["page"]))
+        if m["kind"] not in MEASURED or m["kind"] == "count" or m.get("value") is None or pg is None or m.get("text") != reading(m):
             continue
-        measure(S.page_of(R, sid, m["page"]), m)
-        m["text"] = reading(m)
-        n += 1
-    return n
+        was = (m["value"], m["unit"], m.get("scale"), m.get("scale_up"))
+        try:
+            measure(pg, m)
+        except S.ReviewError:
+            continue
+        if (m["value"], m["unit"], m.get("scale"), m.get("scale_up")) != was:
+            m["text"] = reading(m)
 
 
 def remove(R: dict, mid: str) -> dict:
@@ -207,7 +228,7 @@ def _taken(R: dict, st: dict, page: int, f: dict) -> dict:
                 style(m, {k: f[k]})
             except (S.ReviewError, TypeError, ValueError):
                 pass
-    for k in ("value", "scale", "depth"):
+    for k in ("value", "scale", "scale_up", "depth"):
         if isinstance(f.get(k), (int, float)) and math.isfinite(f[k]):
             m[k] = f[k]
     for k in ("look", "thinned"):

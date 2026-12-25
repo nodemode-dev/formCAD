@@ -116,6 +116,10 @@ def take_over(R: dict, sid: str, made: dict, info: dict, found: dict | None, whe
         if w is not None and w[0] in R["sets"]:
             was = {p["n"]: p for p in R["sets"][w[0]]["pages"]}[w[1]]
             pg = {**{k: v for k, v in was.items() if k not in ("superseded",)}, "n": i, "w": fresh["w"], "h": fresh["h"]}
+            xy = was.get("scale_xy")
+            if xy and w[2] in (90, 270):
+                pg["scale"] = xy["y"]
+                pg["scale_xy"] = {**xy, "x": xy["y"], "y": xy["x"], "base": xy["y"]}
             if was.get("regions"):
                 pg["regions"] = [{**g, "box": _box(g["box"], w[2], was["w"], was["h"])} for g in was["regions"]]
             pages.append(pg)

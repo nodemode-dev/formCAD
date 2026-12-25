@@ -97,7 +97,8 @@ def describe(path: str) -> dict:
 
 def _label(text: str, n: int) -> str:
     found = NUMBER_RE.findall(text or "")
-    return found[-1] if found else "Page %d" % n
+    whole = [f for f in found if "-" in f or "." in f]
+    return (whole or found)[-1] if found else "Page %d" % n
 
 
 def _scale_hint(text: str):
@@ -283,6 +284,45 @@ def _regions(only_a: np.ndarray, only_b: np.ndarray, dpi: float) -> list:
                 out.append({"what": what, "box": [x0 * mm, y0 * mm, x1 * mm, y1 * mm], "ink": n_ink})
     out.sort(key=lambda r: -r["ink"])
     return out[:200]
+
+
+def with_words(regions: list, was: list, now: list, m: tuple) -> list:
+    """Adds words that read otherwise: one digit of a mark or a dimension has too little ink to be found in the picture alone."""
+    a, b, c, d, e, f = m
+
+    def there(box: list) -> list:
+        p = [(x * a + y * c + e, x * b + y * d + f) for x in (box[0], box[2]) for y in (box[1], box[3])]
+        return [min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p)]
+
+    def near(p: list, q: list) -> bool:
+        return abs(p[0] + p[2] - q[0] - q[2]) < 5.0 + 0.5 * (p[2] - p[0]) and abs(p[1] + p[3] - q[1] - q[3]) < 5.0
+
+    olds = [(r["text"], r["box"]) for r in was if r["source"] in ("text", "drawn")]
+    news = [(r["text"], there(r["box"])) for r in now if r["source"] in ("text", "drawn")]
+    places: dict = {}
+    for i, (said, _box) in enumerate(news):
+        places.setdefault(said, []).append(i)
+    same: set = set()
+    gone = []
+    for said, box in olds:
+        i = next((i for i in places.get(said, ()) if i not in same and near(box, news[i][1])), None)
+        if i is None:
+            gone.append((said, box))
+        else:
+            same.add(i)
+    fresh = [n for i, n in enumerate(news) if i not in same]
+    out = [dict(r) for r in regions]
+    for said, box in gone:
+        i = next((i for i, n in enumerate(fresh) if near(box, n[1])), None)
+        if i is None:
+            continue
+        new = fresh.pop(i)
+        hit = next((r for r in out if min(r["box"][2], new[1][2]) > max(r["box"][0], new[1][0]) and min(r["box"][3], new[1][3]) > max(r["box"][1], new[1][1])), None)
+        if hit is None:
+            out.append({"what": "added", "box": [round(v, 2) for v in new[1]], "ink": 0, "text": new[0], "was": said})
+        elif "text" not in hit:
+            hit.update(text=new[0], was=said)
+    return sorted(out, key=lambda r: ("was" not in r, -r["ink"]))
 
 
 def describe_changes(regions: list, text_a: str, text_b: str, w: float, h: float) -> list:

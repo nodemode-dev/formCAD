@@ -172,15 +172,23 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
     return best[1], title[1] if title else ""
 
 
+def partly(path: str, page: int) -> bool:
+    """A page with real text on which lettering that is drawn as lines was not looked for yet."""
+    with _lock:
+        if (path, P._mtime(path), page) in _cache:
+            return False
+    return sum(len(r["text"]) for r in live(path, page)) >= FEW
+
+
 def _fold(s: str) -> str:
     return s.lower().translate(str.maketrans("oil|", "0111"))
 
 
-def find(path: str, page: int, query: str, limit: int = 200) -> list:
+def find(path: str, page: int, query: str, limit: int = 200, quick: bool = False) -> list:
     out = []
     q = query.lower()
     qf = _fold(query)
-    for r in lines(path, page, False):
+    for r in live(path, page) if quick and partly(path, page) else lines(path, page, False):
         t = r["text"]
         low = t.lower()
         i = low.find(q)

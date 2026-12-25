@@ -274,7 +274,7 @@ def read(a, key: str, frame: tuple, turn: int, under: list = (), leader: str = "
         shown = m["colour"]
         if sub == "/FreeText":
             shown = _ink(a) or shown
-        m.update({k: v for k, v in kept.items() if k in ("kind", "pts", "url", "link", "stamped", "value", "unit", "scale", "depth", "group", "name", "pic", *LOOKS)})
+        m.update({k: v for k, v in kept.items() if k in ("kind", "pts", "url", "link", "stamped", "value", "unit", "scale", "scale_up", "depth", "group", "name", "pic", *LOOKS)})
         if raw(a, "/C") is not None and L.rgb(shown) != L.rgb(m["colour"]):
             m["colour"] = shown
         if len(own["page"]) == 5 and max(abs(p - q) for p, q in zip(own["page"], (*frame, turn))) > 0.01:
@@ -519,7 +519,11 @@ def _measure(m: dict) -> DictionaryObject | None:
         v[name("C")] = _fine(c)
         return ArrayObject([v])
 
-    return dic(Type=name("Measure"), Subtype=name("RL"), R=text("1:%g" % k), X=fmt("mm", k / L.MM, 10), D=fmt("mm", 1.0, 1), A=fmt("m\u00b2", 1e-6, 100))
+    up = float(m.get("scale_up") or 0.0)
+    out = dic(Type=name("Measure"), Subtype=name("RL"), R=text("1:%g" % k if not up else "1:%g across, 1:%g up" % (k, up)), X=fmt("mm", k / L.MM, 10), D=fmt("mm", 1.0, 1), A=fmt("m\u00b2", 1e-6, 100))
+    if up:
+        out[name("Y")], out[name("CYX")] = fmt("mm", up / L.MM, 10), _fine(1.0)
+    return out
 
 
 def _fine(v: float):
@@ -542,7 +546,7 @@ def _move(a, dx: float, dy: float) -> None:
         a[name("InkList")] = ArrayObject([nums([x + (dy if i % 2 else dx) for i, x in enumerate(numbers(q))]) for q in lines])
 
 
-KEPT = ("kind", "pts", "url", "link", "stamped", "value", "unit", "scale", "depth", "group", "name", "pic", *LOOKS)
+KEPT = ("kind", "pts", "url", "link", "stamped", "value", "unit", "scale", "scale_up", "depth", "group", "name", "pic", *LOOKS)
 
 
 def _pic(m: dict) -> str:

@@ -51,6 +51,13 @@ def index_set(R: dict, sid: str) -> dict:
     return {"set": sid, "sheets": out, "scans": sum(1 for p in out if p["text"] == "scan"), "unread": sum(1 for p in out if p["text"] == "lines")}
 
 
+SLOW_PAGES = 12
+
+
+def partly(R: dict, sets: list | None = None) -> int:
+    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if T.partly(st["path"], pg["n"]))
+
+
 def search(R: dict, query: str, sets: list | None = None) -> list:
     q = (query or "").strip().lower()
     if len(q) < 2:
@@ -60,16 +67,17 @@ def search(R: dict, query: str, sets: list | None = None) -> list:
         if sets and st["id"] not in sets or not S.here(st):
             continue
         T.read_ahead(st["path"], [pg["n"] for pg in st["pages"]])
+        quick = sum(1 for pg in st["pages"] if T.partly(st["path"], pg["n"])) > SLOW_PAGES
         for pg in st["pages"]:
             if len(hits) >= 500:
                 return hits
-            for f in T.find(st["path"], pg["n"], q, 500 - len(hits)):
+            for f in T.find(st["path"], pg["n"], q, 500 - len(hits), quick):
                 hits.append({"set": st["id"], "page": pg["n"], "sheet": pg.get("number") or pg.get("label") or str(pg["n"]), **f})
     return hits
 
 
 def unread(R: dict, sets: list | None = None) -> int:
-    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if T.unread(st["path"], pg["n"]))
+    return sum(1 for st in R["sets"].values() if (not sets or st["id"] in sets) and S.here(st) and st["kind"] == "pdf" for pg in st["pages"] if not T.partly(st["path"], pg["n"]) and T.unread(st["path"], pg["n"]))
 
 
 def add_binder(R: dict, name: str, sets: list) -> dict:
@@ -100,17 +108,20 @@ def calibrate_region(R: dict, sid: str, n: int, box: list, raw: dict) -> dict:
         raise S.ReviewError("A scale is a number such as 50 for 1:50.")
     reg = {"box": [x0, y0, x1, y1], "scale": s, "name": str(raw.get("name") or "")[:40]}
     pg.setdefault("regions", []).append(reg)
-    M.measured_again(R, sid, [n])
     return reg
 
 
 def verify_scale(R: dict, sid: str, n: int, points: list, distance: float) -> dict:
+    from app.review import takeoff
+
     pg = S.page_of(R, sid, n)
     a, b = S._pts(points, 2)[:2]
-    k = scale_at(pg, [a, b])
-    if not k:
+    x, y, odd = takeoff.scales(pg, [a, b])
+    if not x:
         raise S.ReviewError("Calibrate the sheet first.")
-    measured = math.dist(a, b) * k
+    if odd:
+        raise S.ReviewError(M.CROSSES)
+    measured = M.length([a, b], x, y)
     err = (measured - float(distance)) / max(float(distance), 1e-9) * 100.0
     return {"measured_mm": round(measured, 1), "expected_mm": float(distance), "error_percent": round(err, 2), "ok": abs(err) <= 1.0}
 

@@ -80,7 +80,11 @@ def _bound_memory() -> None:
         resource.setrlimit(resource.RLIMIT_AS, (most, most))
 
 
+_here: list = []
+
+
 def _serve(pipe) -> None:
+    _here.append(True)
     with contextlib.suppress(Exception):
         signal.signal(signal.SIGINT, signal.SIG_IGN)
     with contextlib.suppress(Exception):
@@ -214,6 +218,8 @@ def _slow(limit: float, doing: str) -> PdfSlow:
 
 def call(task: str, *args, limit: float = QUICK, doing: str = "Reading the PDF", heavy: bool = False, **kw):
     """Run `module:function` on a PDF outside the engine's process and give back what it returns."""
+    if _here:
+        return run(task, *args, **kw)
     limit = limit_of(limit)
     if not _own_process():
         return _inside(task, args, kw, limit, doing)
