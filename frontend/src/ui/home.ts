@@ -117,10 +117,10 @@ export class HomeScreen {
     <div class="cv-home-main">
       <div class="cv-home-narrow">${narrow}</div>
       <div class="cv-home-page" data-page="start">
-        <div class="cv-home-head"><div><h1 class="cv-home-title"></h1><p class="cv-home-sub">What do you want to work on?</p></div><div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="open" title="${mod}+O">${icon('folderOpen', 14)}Open file</button><button class="cv-btn" type="button" data-cmd="x:import">${icon('importFile', 14)}Import</button></div></div>
+        <div class="cv-home-head"><div><h1 class="cv-home-title"></h1><p class="cv-home-sub">Start a drawing or open a model</p></div><div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="open" title="${mod}+O">${icon('folderOpen', 14)}Open file</button><button class="cv-btn" type="button" data-cmd="x:import">${icon('importFile', 14)}Import</button><button class="cv-btn" type="button" data-cmd="new" title="${mod}+N">${icon('newFile', 14)}Blank drawing</button></div></div>
         <div class="cv-home-hero" data-section="ways">
           <div class="cv-ways">${ways}</div>
-          <div class="cv-home-drop"><span>Or drop files anywhere in the window</span><div class="cv-home-formats">${formats}</div></div>
+          <div class="cv-home-drop"><span>Drop one or more files anywhere in the window to open them.</span><div class="cv-home-formats">${formats}</div></div>
         </div>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Recent</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="recent">See all</button></div><div class="cv-home-slot" data-slot="start"></div>${recentAux}</section>
         <section class="cv-home-section" data-section="guides"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Learn by doing</h2><span class="cv-home-section-note">A guided session on a real document, at your own pace</span></div><div class="cv-card-grid">${guides}</div></section>

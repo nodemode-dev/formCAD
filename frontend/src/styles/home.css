@@ -136,6 +136,7 @@ html[dir='rtl'] :is(.cv-home-nav-hide, .cv-home-nav-show, .cv-home-resizer) { sc
 
 @media (max-width: 1240px) { .cv-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 719px) {
+  .cv-home-head { flex-wrap: wrap; }
   .cv-ways { gap: var(--space-1); }
   .cv-way { min-height: 60px; padding: var(--space-2); }
   .cv-home { grid-template-columns: minmax(0, 1fr); }
