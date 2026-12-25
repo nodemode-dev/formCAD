@@ -3,7 +3,8 @@ import { api } from '../../io/api';
 import { events } from '../../io/events';
 import { commands } from '../commands';
 import { docStore } from '../doc-store';
-import { t } from '../i18n';
+import { el, setText } from '../dom';
+import { onLanguage, t } from '../i18n';
 import { noticeHistory, onNoticeHistory, toast } from '../toast';
 
 const NEEDS = /No kernel is installed|geometry kernel is not installed/i;
@@ -17,6 +18,7 @@ class KernelOffer {
   said = '';
   private timer = 0;
   private asked = false;
+  private inPanel: { root: HTMLElement; button: HTMLButtonElement; said: HTMLElement } | null = null;
   private readonly subs = new Set<() => void>();
 
   constructor() {
@@ -54,8 +56,32 @@ class KernelOffer {
     if (typeof k.progress === 'number') this.progress = k.progress > 1 ? k.progress / 100 : k.progress;
     if (!this.missing) this.installing = false;
     this.said = busy && !this.installing && this.missing ? k.message ?? '' : this.installing || !this.missing ? '' : this.said;
+    if (this.missing) this.join();
+    if (was && !this.missing) this.inPanel?.root.querySelector('.pp-host input')?.dispatchEvent(new Event('input', { bubbles: true }));
     if (was && !this.missing && docStore.current()?.kind === 'part') commands.run('pt-rebuild');
     this.tell();
+  }
+
+  /** The panel of a feature says itself that the kernel is missing; the button to install it stands beside its OK. */
+  private join(): void {
+    if (this.inPanel) return;
+    const root = document.querySelector<HTMLElement>('aside.pp'), said = root?.querySelector<HTMLElement>('.pp-msg'), foot = root?.querySelector('.pp-foot');
+    if (!root || !said || !foot) return;
+    const button = el<HTMLButtonElement>('<button class="cv-btn cv-btn-ghost pp-kernel" type="button"></button>');
+    button.addEventListener('click', () => this.install());
+    foot.prepend(button);
+    this.inPanel = { root, button, said };
+    new MutationObserver(() => this.panel()).observe(said, { childList: true, characterData: true, subtree: true });
+    onLanguage(() => this.panel());
+  }
+
+  private panel(): void {
+    const p = this.inPanel;
+    if (!p) return;
+    setText(p.button, this.installing ? `${Math.round(this.progress * 100)}%` : t('Install kernel'));
+    p.button.disabled = this.installing;
+    const show = this.missing && NEEDS.test(p.said.textContent ?? '') ? '' : 'hidden';
+    if (p.button.style.visibility !== show) p.button.style.visibility = show;
   }
 
   private offer(text: string): void {
@@ -64,7 +90,7 @@ class KernelOffer {
     try { toast(text, 'error', { ms: 20000, actions: this.installing ? [] : [{ label: t('Install kernel'), run: () => this.install() }] }); } finally { this.asked = false; }
   }
 
-  private tell(): void { for (const f of this.subs) f(); }
+  private tell(): void { this.panel(); for (const f of this.subs) f(); }
 }
 
 export const kernelOffer = new KernelOffer();

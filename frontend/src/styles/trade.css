@@ -37,7 +37,7 @@
 
 @media (max-width: 1000px) {
   .tr-first.is-note > section { max-width: 100%; }
-  .tr-first.is-note { inset: auto 0 48px 0; }
+  .tr-first.is-note { inset: auto 0 92px 0; }
   .tr-first.is-note > section { flex-direction: column; gap: var(--space-2); text-align: center; }
 }
 
@@ -46,3 +46,4 @@
 .cv-guide-need > span { flex: 1 1 auto; min-width: 0; }
 .cv-guide-need > .cv-btn { flex: none; }
 .cv-guide.is-needing .cv-guide-body { height: 252px; }
+.pp-foot > .cv-btn.pp-kernel { margin-inline-end: auto; }
