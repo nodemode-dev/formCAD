@@ -38,7 +38,7 @@ export const markState: MarkState = { hover: null, key: '', placed: [] };
 
 export const KIND_NAMES: Record<string, string> = {
   coincident: 'Coincident', collinear: 'Collinear', concentric: 'Concentric', fix: 'Fix', parallel: 'Parallel', perpendicular: 'Perpendicular',
-  horizontal: 'Horizontal', vertical: 'Vertical', tangent: 'Tangent', smooth: 'Smooth', symmetric: 'Symmetric', equal: 'Equal', midpoint: 'Midpoint', block: 'Block',
+  horizontal: 'Horizontal', vertical: 'Vertical', tangent: 'Tangent', smooth: 'Smooth', symmetric: 'Symmetric', equal: 'Equal', midpoint: 'Midpoint', block: 'Block', regular: 'Regular',
 };
 
 export function barOf(prims: ReadonlyArray<{ t: string }> | undefined): ConstraintBar | null {

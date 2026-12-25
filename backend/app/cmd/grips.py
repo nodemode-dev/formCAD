@@ -636,7 +636,12 @@ def run(doc, handle, grip, mode, to, base=None, copy_flag=False, preview=False, 
         ops = plan(doc, handle, grip, mode, to, base, copy_flag, ref, option, value, more)
         d = doc.drawing
         if preview:
-            return {"items": jig.entity_items([c for _o, _h, c in ops], d)}
+            shown = [c for _o, _h, c in ops]
+            if mode in ("stretch", "move") and not copy_flag and option is None:
+                from app.param import live
+
+                shown = live.followed(d, {h: c for _o, h, c in ops})
+            return {"items": jig.entity_items(shown, d)}
         changed = []
         label = "Grip %s" % mode
         with doc.transaction(label):
