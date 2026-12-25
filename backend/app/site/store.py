@@ -122,6 +122,20 @@ def cloud_dir(doc_id: str) -> str:
     return d
 
 
+def _near(S: dict, p: np.ndarray) -> np.ndarray:
+    """Points in map coordinates are moved to the project's own zero, which is set from the first file that needs it."""
+    if S.get("geo"):
+        from app.site import geodesy as Z
+
+        if float(np.abs(p[:, :2]).max()) > 1e7 and S["geo"]["origin"][0]:
+            return Z.from_map(S["geo"], p / 1000.0)
+    elif float(np.abs(np.median(p[:, :2], axis=0)).max()) > 1e7:
+        o = (np.round(np.median(p[:, :2], axis=0) / 1e4) * 10.0).tolist()
+        S["geo"] = {"crs": {"code": "", "name": "Grid of the file", "method": "local", "datum": "", "unit": 1.0}, "origin": [*o, 0.0], "rotation": 0.0, "scale": 1.0}
+        return p - [o[0] * 1000.0, o[1] * 1000.0, 0.0]
+    return p
+
+
 def add_cloud(S: dict, doc_id: str, path: str, name: str = "") -> dict:
     if len(S["clouds"]) >= MAX_CLOUDS:
         raise SiteError("A project holds at most %d point clouds." % MAX_CLOUDS)
@@ -129,15 +143,7 @@ def add_cloud(S: dict, doc_id: str, path: str, name: str = "") -> dict:
     cid = new_id(S, "P")
     from app.site import clouds
 
-    if S.get("geo"):
-        from app.site import geodesy as Z
-
-        if float(np.abs(p[:, :2]).max()) > 1e7 and S["geo"]["origin"][0]:
-            p = Z.from_map(S["geo"], p / 1000.0)
-    elif float(np.abs(np.median(p[:, :2], axis=0)).max()) > 1e7:
-        o = (np.round(np.median(p[:, :2], axis=0) / 1e4) * 10.0).tolist()
-        S["geo"] = {"crs": {"code": "", "name": "Grid of the file", "method": "local", "datum": "", "unit": 1.0}, "origin": [*o, 0.0], "rotation": 0.0, "scale": 1.0}
-        p = p - [o[0] * 1000.0, o[1] * 1000.0, 0.0]
+    p = _near(S, p)
     clouds.build(p, os.path.join(cloud_dir(doc_id), cid))
     ground = T.decimate(p, SURF_LIMIT // 2, ground=True)
     np.save(os.path.join(cloud_dir(doc_id), cid + "-ground.npy"), ground.astype(np.float64))
@@ -159,7 +165,7 @@ def add_surface(S: dict, doc_id: str, raw: dict) -> dict:
     if raw.get("cloud"):
         pts = cloud_points(doc_id, str(raw["cloud"]), ground=True)
     elif raw.get("path"):
-        pts = T.read_points(str(raw["path"]))
+        pts = _near(S, T.read_points(str(raw["path"])))
     elif isinstance(raw.get("points"), np.ndarray):
         pts = raw["points"]
     elif raw.get("points"):

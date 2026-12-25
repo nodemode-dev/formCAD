@@ -516,7 +516,8 @@ def courses(rec: dict, style: str = "quadrant") -> list:
             m, c = got
             b, R = pt(m), c[2]
             ang = math.radians(abs(sum(turn[(start + k) % n] for k in range(i + 1, m)))) + math.asin(min(math.dist(a, pt(i + 1)) / 2 / R, 1.0)) + math.asin(min(math.dist(pt(m - 1), b) / 2 / R, 1.0))
-            out.append({"type": "curve", "from": a, "to": b, "mid": pt((i + m) // 2), "radius_m": round(R / 1000.0, 3), "length_m": round(R * ang / 1000.0, 3), "chord_m": round(math.dist(a, b) / 1000.0, 3), "delta": round(math.degrees(ang), 4), "bearing": P.bearing_text(b[0] - a[0], b[1] - a[1], style)})
+            out.append({"type": "curve", "from": a, "to": b, "mid": pt((i + m) // 2), "radius_m": round(R / 1000.0, 3), "length_m": round(R * ang / 1000.0, 3), "chord_m": round(math.dist(a, b) / 1000.0, 3), "delta": round(math.degrees(ang), 4), "bearing": P.bearing_text(b[0] - a[0], b[1] - a[1], style),
+                        "beside_chord_m2": math.copysign(R * R * (ang - math.sin(ang)) / 2e6, turn[(start + i + 1) % n])})
             i = m
             continue
         b = pt(i + 1)
@@ -535,10 +536,16 @@ def _circle(a, b, c):
     return a[0] + x, a[1] + y, math.hypot(x, y)
 
 
+def true_area(rec: dict, cs: list | None = None) -> float:
+    """Square metres inside the lines and arcs of the parcel; the outline kept for drawing cuts every arc a little short."""
+    cs = courses(rec) if cs is None else cs
+    return abs(area([c["from"] for c in cs]) / 1e6 + sum(c.get("beside_chord_m2", 0.0) for c in cs))
+
+
 def describe(rec: dict, style: str = "quadrant") -> dict:
     cs = courses(rec, style)
     ch = _front_chain(rec) if rec.get("front") else []
-    a = abs(area(rec["ring"])) / 1e6
+    a = true_area(rec, cs)
     return {"id": rec["id"], "number": rec["number"], "name": rec["name"], "kind": rec.get("kind", "lot"), "area_m2": round(a, 2), "area_ha": round(a / 1e4, 4), "perimeter_m": round(sum(c["length_m"] for c in cs), 3),
             "frontage_m": round(sum(math.dist(p, q) for p, q in zip(ch, ch[1:])) / 1000.0, 3), "courses": cs}
 

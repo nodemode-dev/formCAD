@@ -91,7 +91,7 @@ def summary_of(St: dict) -> dict:
             "corridors": [{"id": c["id"], "alignment": c["alignment"], "triangles": pack.count(c["mesh_t"]), "volumes": c.get("volumes"), "misses": c.get("misses", 0), "junction": bool(c.get("junction")), "regions": c.get("regions"), "targets": c.get("targets")} for c in St["corridors"].values()],
             "junctions": [{k: j[k] for k in ("id", "name", "main", "side", "radius", "blend", "steepest_percent", "misses")} for j in (St.get("junctions") or {}).values()],
             "offsets": [{k: o[k] for k in ("id", "alignment", "offset", "widen")} for o in (St.get("offsets") or {}).values()],
-            "parcels": [{"id": p["id"], "name": p["name"], "number": p["number"], "kind": p.get("kind", "lot"), "front": bool(p.get("front")), "area_m2": round(abs(civil.L.area(p["ring"])) / 1e6, 2)} for p in (St.get("parcels") or {}).values()],
+            "parcels": [{"id": p["id"], "name": p["name"], "number": p["number"], "kind": p.get("kind", "lot"), "front": bool(p.get("front")), "area_m2": round(civil.L.true_area(p), 2)} for p in (St.get("parcels") or {}).values()],
             "parking": [K.summary(p) for p in (St.get("parking") or {}).values()], "maps": [{k: m[k] for k in ("id", "name", "count")} for m in (St.get("maps") or {}).values()],
             "water": {"nodes": list((water.get("nodes") or {}).values()), "links": list((water.get("links") or {}).values()), "formula": water.get("formula", "hw"), "pattern": water.get("pattern") or []},
             "geo": Z.describe(St), "idf": St.get("idf"), "point_count": len(pts),
@@ -383,7 +383,8 @@ def network_design(doc_id: str, body: RoadBody) -> dict:
     v = body.model_extra or {}
     return _change(doc_id, "SITENET", lambda St, d, h: R.design_network(St, float(v.get("intensity") or 50.0),float(v.get("n", 0.013)), float(v.get("min_cover", 900.0)),
                                                                           float(v.get("min_slope", 0.5)), float(v.get("vmin", 0.6)), float(v.get("vmax", 3.0)), str(v.get("network") or ""),
-                                                                          civil.Dr.curve(St, v["years"], bool(v.get("fitted"))) if v.get("years") else None, float(v.get("inlet_min") or 10.0)))
+                                                                          civil.Dr.curve(St, v["years"], bool(v.get("fitted"))) if v.get("years") else None, float(v.get("inlet_min") or 10.0),
+                                                                          tail=float(v["tail_m"]) * 1000.0 if v.get("tail_m") not in (None, "") else None))
 
 
 @router.post("/docs/{doc_id}/site/pads")

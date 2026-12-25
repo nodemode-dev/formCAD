@@ -44,7 +44,7 @@ def read_points(path: str) -> np.ndarray:
     reach.need(path, SiteError)
     ext = os.path.splitext(path)[1].lower()
     if ext in (".csv", ".txt", ".xyz", ".pts"):
-        p = _read_text(path)
+        p = _read_text(path, ext in (".csv", ".txt"))
     elif ext in (".las", ".laz", ".e57"):
         from app.site import clouds
 
@@ -58,8 +58,11 @@ def read_points(path: str) -> np.ndarray:
     return p
 
 
-def _read_text(path: str) -> np.ndarray:
-    rows = []
+def _read_text(path: str, survey: bool = False) -> np.ndarray:
+    """A numbered survey list gives the northing first unless its first line says otherwise, as the survey import reads it."""
+    from app.site.survey import first_is_north
+
+    rows, looked, said = [], False, None
     with open(path, newline="", encoding="utf-8", errors="replace") as fh:
         sample = fh.read(4096)
         fh.seek(0)
@@ -72,10 +75,13 @@ def _read_text(path: str) -> np.ndarray:
                     nums.append(float(c))
                 except ValueError:
                     pass
-            if len(nums) == 3:
-                rows.append(nums)
-            elif len(nums) >= 4:
-                rows.append(nums[1:4] if float(nums[0]).is_integer() else nums[:3])
+            if survey and not looked and r:
+                looked = True
+                said = None if nums else first_is_north(" ".join(r))
+            if len(nums) >= 4 and nums[0].is_integer():
+                rows.append([nums[2], nums[1], nums[3]] if survey and said is not False else nums[1:4])
+            elif len(nums) >= 3:
+                rows.append([nums[1], nums[0], nums[2]] if said else nums[:3])
             if len(rows) > MAX_POINTS:
                 raise SiteError("A point file holds at most %d points." % MAX_POINTS)
     if len(rows) < 3:

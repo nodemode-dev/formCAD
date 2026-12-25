@@ -8,11 +8,7 @@ SIZES = (225, 300, 375, 450, 525, 600, 675, 750, 900, 1050, 1200, 1350, 1500, 18
 
 
 def station_text(al: dict, sta: float) -> str:
-    s = float(sta)
-    for eq in sorted(al.get("equations") or [], key=lambda e: e["back"]):
-        if sta >= eq["back"]:
-            s += eq["ahead"] - eq["back"]
-    m = s / 1000.0
+    m = A.shown_station(al, sta) / 1000.0
     km = int(math.floor(m / 1000.0))
     return "%d+%07.3f" % (km, m - km * 1000.0)
 
@@ -50,7 +46,20 @@ def design_check(al: dict, speed_kmh: float, e_max: float = 8.0, friction: float
     for g in A.grades(al):
         if abs(g["grade_percent"]) > max_grade:
             issues.append({"element": None, "station": g["from"], "check": "grade", "detail": "grade %.2f percent over %.2f percent" % (g["grade_percent"], max_grade)})
-    return {"speed_kmh": speed_kmh, "min_radius_m": round(r_min, 2), "issues": issues}
+    see = 0.278 * float(speed_kmh) * 2.5 + 0.039 * float(speed_kmh) ** 2 / 3.4
+    pv = sorted(al.get("profile") or [])
+    for a, b, c in zip(pv, pv[1:], pv[2:]):
+        g1, g2 = (b[1] - a[1]) / (b[0] - a[0]) * 100.0, (c[1] - b[1]) / (c[0] - b[0]) * 100.0
+        crest, turn = g1 > g2, abs(g2 - g1)
+        if turn < 1e-6:
+            continue
+        k = 658.0 if crest else 120.0 + 3.5 * see
+        need = turn * see ** 2 / k
+        need = need if need >= see else max(2.0 * see - k / turn, 0.0)
+        have = (b[2] if len(b) > 2 else 0.0) / 1000.0
+        if have < need - 0.05:
+            issues.append({"element": None, "station": round(b[0], 3), "check": "crest" if crest else "sag", "detail": "%s curve %.1f m under the %.1f m needed to see %.0f m ahead at %g km/h" % ("crest" if crest else "sag", have, need, see, speed_kmh)})
+    return {"speed_kmh": speed_kmh, "min_radius_m": round(r_min, 2), "stopping_sight_m": round(see, 1), "min_k_crest": round(see ** 2 / 658.0, 1), "min_k_sag": round(see ** 2 / (120.0 + 3.5 * see), 1), "issues": issues}
 
 
 def offset_alignment(al: dict, offset: float, widen: dict | None = None, step: float = 1000.0) -> list:
@@ -152,12 +161,13 @@ def _order(S: dict) -> list:
     return out
 
 
-def design_network(S: dict, intensity: float, n: float = 0.013, min_cover: float = 900.0, min_slope: float = 0.5, vmin: float = 0.6, vmax: float = 3.0, network: str = "", rain=None, inlet_min: float = 10.0) -> dict:
+def design_network(S: dict, intensity: float, n: float = 0.013, min_cover: float = 900.0, min_slope: float = 0.5, vmin: float = 0.6, vmax: float = 3.0, network: str = "", rain=None, inlet_min: float = 10.0, keep: bool = False, tail=None) -> dict:
+    """Sizes and lays the pipes for their flow, or with keep only works out how the pipes as laid carry it."""
     pipes = [p for p in _order(S) if not network or p["network"] == network]
     if not pipes:
         raise SiteError("The network has no pipes.")
     flows, rows = {}, []
-    ca, arrive = {}, {}
+    ca, arrive, steady = {}, {}, {}
     for p in pipes:
         sa, sb = S["structures"][p["from"]], S["structures"][p["to"]]
         c = sa.get("catchment") or {}
@@ -165,9 +175,20 @@ def design_network(S: dict, intensity: float, n: float = 0.013, min_cover: float
         ca[p["id"]] = float(c.get("c", 0.0)) * float(c.get("area_ha", 0.0)) + sum(ca[q] for q in before)
         tc = max([float(c.get("tc_min") or inlet_min) if c.get("area_ha") else 0.0] + [arrive[q] for q in before]) or inlet_min
         i_mm = float(rain(tc)) if rain else float(intensity)
-        q = ca[p["id"]] * i_mm / 360.0
+        steady[p["id"]] = float(c.get("flow_l_s") or 0.0) / 1000.0 + sum(steady[q] for q in before)
+        q = ca[p["id"]] * i_mm / 360.0 + steady[p["id"]]
         flows[p["id"]] = q
         L = max(math.dist(sa["at"], sb["at"]) / 1000.0, 0.001)
+        if keep:
+            fall = (p["invert_out"] - p["invert_in"]) / (L * 1000.0)
+            cap, v = full_flow(p["diameter"], fall, n)
+            part, speed = part_full(q, p["diameter"], fall, n)
+            arrive[p["id"]] = tc + L / max(speed, 0.05) / 60.0
+            notes = ["does not fall towards its lower end"] if fall <= 0 else ["over capacity"] if cap < q else []
+            if fall > 0 and v > vmax:
+                notes.append("velocity %.2f m/s over %.2f" % (v, vmax))
+            rows.append(_row(p, q, p["diameter"], fall * 100.0, cap, v, part, speed, tc, i_mm, ca[p["id"]], notes))
+            continue
         incoming = [x for x in S["pipes"].values() if x["to"] == p["from"] and x["id"] in flows and x is not p]
         top = sa["rim"] - min_cover
         ground = (sa["rim"] - sb["rim"]) / (L * 1000.0) * 100.0
@@ -198,17 +219,38 @@ def design_network(S: dict, intensity: float, n: float = 0.013, min_cover: float
             notes.append("over capacity at the largest size")
         if v > vmax:
             notes.append("velocity %.2f m/s over %.2f" % (v, vmax))
-        rows.append({"pipe": p["id"], "flow_l_s": round(q * 1000.0, 1), "diameter": pick, "slope_percent": round(slope, 3), "capacity_l_s": round(cap * 1000.0, 1),
-                     "velocity_m_s": round(v, 2), "invert_out": p["invert_out"], "invert_in": p["invert_in"], "tc_min": round(tc, 2), "intensity": round(i_mm, 2), "ca_ha": round(ca[p["id"]], 4), "notes": notes})
-    for sid, s in S["structures"].items():
+        rows.append(_row(p, q, pick, slope, cap, v, *part_full(q, pick, slope / 100.0, n), tc, i_mm, ca[p["id"]], notes))
+    for sid, s in S["structures"].items() if not keep else ():
         lows = [p["invert_out"] for p in pipes if p["from"] == sid] + [p["invert_in"] for p in pipes if p["to"] == sid]
         if lows:
             s["invert"] = round(min(lows), 1)
-    hgl(S, pipes, flows, n, rows)
+    hgl(S, pipes, flows, n, rows, tail)
     return {"pipes": rows, "intensity_mm_h": None if rain else intensity, "n": n}
 
 
-def hgl(S: dict, pipes: list, flows: dict, n: float, rows: list) -> None:
+def _row(p, q, size, slope, cap, v, part, speed, tc, i_mm, ca, notes) -> dict:
+    return {"pipe": p["id"], "flow_l_s": round(q * 1000.0, 1), "diameter": size, "slope_percent": round(slope, 3), "capacity_l_s": round(cap * 1000.0, 1), "velocity_m_s": round(v, 2), "depth_percent": round(part * 100.0, 1), "flow_velocity_m_s": round(speed, 2),
+            "invert_out": p["invert_out"], "invert_in": p["invert_in"], "tc_min": round(tc, 2), "intensity": round(i_mm, 2), "ca_ha": round(ca, 4), "notes": notes}
+
+
+def part_full(q: float, d_mm: float, slope: float, n: float) -> tuple:
+    """Depth over diameter and velocity of a flow in a round pipe, by Manning's formula."""
+    cap, v = full_flow(d_mm, slope, n)
+    area = math.pi * (d_mm / 1000.0) ** 2 / 4.0
+    if q <= 0:
+        return 0.0, 0.0
+    if q >= cap or cap <= 0:
+        return 1.0, q / area
+    lo, hi = 1e-6, 2.0 * math.acos(1.0 - 2.0 * 0.938)
+    share = lambda t: (t - math.sin(t)) ** (5.0 / 3.0) / (2.0 * math.pi * t ** (2.0 / 3.0))
+    for _ in range(60):
+        m = (lo + hi) / 2.0
+        lo, hi = (m, hi) if share(m) < q / cap else (lo, m)
+    return (1.0 - math.cos(hi / 2.0)) / 2.0, q / (area * (hi - math.sin(hi)) / (2.0 * math.pi))
+
+
+def hgl(S: dict, pipes: list, flows: dict, n: float, rows: list, tail=None) -> None:
+    ends = {p["to"] for p in pipes} - {p["from"] for p in pipes}
     by = {r["pipe"]: r for r in rows}
     level = {}
     for p in reversed(pipes):
@@ -216,7 +258,7 @@ def hgl(S: dict, pipes: list, flows: dict, n: float, rows: list) -> None:
         a, r = math.pi * d * d / 4.0, d / 4.0
         q = flows.get(p["id"], 0.0)
         sf = (q * n / (a * r ** (2.0 / 3.0))) ** 2 if a > 0 else 0.0
-        down = level.get(p["to"], p["invert_in"] + p["diameter"])
+        down = max(level.get(p["to"], -1e18), p["invert_in"] + p["diameter"], float(tail) if tail is not None and p["to"] in ends else -1e18)
         L = math.dist(S["structures"][p["from"]]["at"], S["structures"][p["to"]]["at"])
         up = max(down + sf * L, p["invert_out"] + p["diameter"])
         level[p["from"]] = max(level.get(p["from"], -1e18), up)
