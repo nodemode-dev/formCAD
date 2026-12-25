@@ -1,6 +1,7 @@
 import { el } from '../ui/dom';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, keyedList, reportBox, section, selectCtl, tip } from './kit';
+import { change } from './draw';
+import { button, buttons, checkCtl, keyedList, numberCtl, reportBox, section, selectCtl, textField, tip } from './kit';
 import { bim, type Json } from './store';
 import { fill } from './structure-words';
 
@@ -52,6 +53,43 @@ export function copyStoreys(): HTMLElement {
   bim.onChange(paint);
   s.body.append(tip(t('Doors, windows, openings, bars and connections come along. What stands there already is not made twice.')), what.el, list,
     buttons(button('Tick all', () => { for (const c of boxes.values()) c.set(!(c.input as HTMLInputElement).disabled); }), button('Copy', run, 'primary')), line.el);
+  paint();
+  const both = el('<div class="bim-panel"></div>');
+  both.append(changeStorey(), s.root);
+  return both;
+}
+
+function changeStorey(): HTMLElement {
+  const s = section('Change a storey');
+  const storeys = (): Json[] => (bim.building?.storeys ?? []) as Json[];
+  const now = (): Json | undefined => storeys().find((x) => x.id === which.get());
+  const which = selectCtl('Storey', [['', '-']], () => show());
+  const name = textField('Name', '');
+  const height = numberCtl('Height (mm)', 3000);
+  const level = numberCtl('Level (mm)', 0);
+  const along = checkCtl('Walls, columns, stairs and roofs go along', true);
+  const show = (): void => { const x = now(); if (!x) return; name.set(String(x.name)); height.set(Number(x.height)); level.set(Number(x.elevation)); };
+  const run = (): void => {
+    const x = now();
+    if (!x) return;
+    const v: Json = { follow: along.get() };
+    if (name.get() && name.get() !== x.name) v.name = name.get();
+    if (height.get() !== null && height.get() !== Number(x.height)) v.height = height.get();
+    if (level.get() !== null && level.get() !== Number(x.elevation)) v.elevation = level.get();
+    if (Object.keys(v).length > 1) void change('PATCH', `storeys/${encodeURIComponent(String(x.id))}`, v);
+  };
+  s.body.append(tip(t('What is as high as the storey takes its new height, and the storeys above move with it.')), which.el, name.el, height.el, level.el, along.el, buttons(button('Change', run, 'primary')));
+  let sig = '';
+  const paint = (): void => {
+    const next = `${bim.docId}|${storeys().map((x) => `${x.id}|${x.name}|${x.height}|${x.elevation}`).join(',')}`;
+    if (next === sig) return;
+    sig = next;
+    const sel = which.input as HTMLSelectElement, keep = sel.value;
+    sel.replaceChildren(...storeys().map((x) => new Option(String(x.name), String(x.id))));
+    sel.value = storeys().some((x) => x.id === keep) ? keep : String(storeys()[0]?.id ?? '');
+    show();
+  };
+  bim.onChange(paint);
   paint();
   return s.root;
 }

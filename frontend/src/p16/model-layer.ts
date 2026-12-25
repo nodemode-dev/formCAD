@@ -362,7 +362,7 @@ export class ModelLayer implements ViewLayer {
     this.vp.shade.dirty();
     if (this.white) this.applyWhite();
     if (this.tints?.size) this.paintTint(id);
-    for (const x of this.chosen) if (x.model === id) this.paintSelection(x, true);
+    for (const x of this.chosen) if (x.model === id) { if (id === NATIVE) x.id = this.pickOf(x.guid)?.id ?? x.id; this.paintSelection(x, true); }
     if (id === NATIVE && this.barsOn) this.liftBars();
   }
 
@@ -638,7 +638,7 @@ export class ModelLayer implements ViewLayer {
   private paintSelection(p: Pick, on: boolean): void {
     const part = this.parts.get(p.model);
     if (!part) return;
-    const e = part.elements.findIndex((x) => x.id === p.id);
+    const e = part.elements.findIndex((x) => (p.model === NATIVE ? x.guid === p.guid : x.id === p.id));
     if (e < 0) return;
     const col = part.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
     const arr = col.array as Float32Array;
