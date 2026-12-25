@@ -1,5 +1,5 @@
-import { api, ApiError } from '../../io/api';
-import type { BoxMark, Handle, HighlightMark, PointerInfo } from '../types';
+import { api, ApiError, type CanvasInput } from '../../io/api';
+import type { BoxMark, Handle, HighlightMark, PointerInfo, Pt } from '../types';
 import type { Ctx } from './ctx';
 import type { ContextMenu } from './menu';
 
@@ -113,13 +113,28 @@ export class Selector {
     }
   }
 
-  async pickEntity(px: number, py: number): Promise<void> {
-    const id = this.cx.doc();
+  /** Trimming and extending take a fence drawn over empty ground instead of a pick. */
+  fences(): boolean {
+    const s = this.cx.state();
+    return s.active && s.expect === 'entity' && s.options.some((o) => o.key === 'Fence');
+  }
+
+  async pickEntity(px: number, py: number, shift = false): Promise<void> {
     const h = this.topAt(px, py);
-    if (!id || h === null) return;
+    if (h === null && !this.fences()) return;
     const [x, y] = this.cx.canvas.worldFromScreen(px, py);
+    await this.sendPick({ point: [x, y], handle: h, shift });
+  }
+
+  async sweep(path: Pt[], shift: boolean): Promise<void> {
+    await this.sendPick({ point: path[0], handle: null, shift, path });
+  }
+
+  private async sendPick(pick: { point: Pt; handle: Handle | null; shift: boolean; path?: Pt[] }): Promise<void> {
+    const id = this.cx.doc();
+    if (!id) return;
     try {
-      this.cx.publish(id, await api.sendCanvasInput(id, { pick: { point: [x, y], handle: h } }));
+      this.cx.publish(id, await api.sendCanvasInput(id, { pick } as unknown as CanvasInput));
     } catch (e) {
       this.cx.toast(e instanceof ApiError || e instanceof Error ? e.message : 'The engine did not answer');
     }

@@ -622,7 +622,7 @@ def _classic_polar(ctx, ents):
     return arr
 
 
-@command("-array", group="modify", label="Array (command line)", description="Classic array that makes separate copies.", menu="")
+@command("-array", aliases=("-ar",), group="modify", label="Array (command line)", description="Classic array that makes separate copies.", menu="")
 def array_classic(ctx):
     ents = yield from _select(ctx)
     if not ents:

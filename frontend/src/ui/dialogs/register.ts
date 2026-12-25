@@ -9,7 +9,7 @@ import { MTextEditor } from '../panels/mtext-editor';
 import { DimStyleDialog } from './dim-style-dialog';
 import { exec, failure, waitCommandEnd } from './engine';
 import { HatchDialog } from './hatch-dialog';
-import { registerInterceptor } from './intercept';
+import { interceptCommand, registerInterceptor } from './intercept';
 import { MleaderStyleDialog } from './mleader-style-dialog';
 import { TableStyleDialog } from './table-style-dialog';
 import { TextStyleDialog } from './text-style-dialog';
@@ -99,6 +99,10 @@ function onState(doc: string, s: CommandLineState): void {
   }
 }
 
+const showProperties = (): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: 'palette:properties' } })); };
+
+const DOUBLE_EDIT: Record<string, string> = { text: 'textedit', attdef: 'textedit', dimension: 'textedit', table: 'tabledit', lwpolyline: 'pedit', polyline3d: 'pedit', spline: 'splinedit' };
+
 async function onDouble(x: number, y: number, px: number, py: number): Promise<void> {
   const id = docStore.activeId;
   const c = drawingCanvas();
@@ -108,10 +112,14 @@ async function onDouble(x: number, y: number, px: number, py: number): Promise<v
   const kind = c.item(hit.handle)?.kind ?? '';
   if (kind === 'mtext') { await mtextEditorFor(Number(hit.handle)); return; }
   if (kind === 'hatch') { await hatchDialog().openEdit([Number(hit.handle)]); return; }
-  if (kind === 'text') {
+  if (kind === 'insert' && c.item(hit.handle)?.grips?.some((g) => g.kind === 'attribute') && interceptCommand('attedit')) return;
+  const edit = DOUBLE_EDIT[kind];
+  if (!edit) showProperties();
+  else {
     try {
-      const s = await api.sendInput(id, 'textedit');
+      const s = await api.sendInput(id, edit);
       document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state: s } }));
+      if (s.expect !== 'entity' && s.expect !== 'selection') return;
       const p = await api.sendCanvasInput(id, { pick: { point: [x, y], handle: hit.handle } });
       document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc: id, state: p } }));
     } catch (e) {
@@ -135,6 +143,7 @@ registerInterceptor(['hatchedit'], () => {
   void editHatch();
   return true;
 });
+registerInterceptor(['properties'], () => { showProperties(); return true; });
 registerInterceptor(['style'], () => { void (text ??= new TextStyleDialog()).show(); return true; });
 registerInterceptor(['dimstyle', 'dimstyle.dimension'], () => { void (dim ??= new DimStyleDialog()).show(); return true; });
 registerInterceptor(['tablestyle'], () => { void (table ??= new TableStyleDialog()).show(); return true; });

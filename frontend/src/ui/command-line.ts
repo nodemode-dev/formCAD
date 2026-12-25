@@ -15,6 +15,8 @@ const RECENT_MAX = 8;
 const SUGGEST_MAX = 8;
 const KEYWORD_SLOTS = 16;
 const MEANINGS_MAX = 5;
+const ESCAPE_WAIT_MS = 1000;
+const REWRITES = new Set(['textedit', 'tabledit']);
 const CELL = 7.3;
 const cells = (s: string): number => [...s].reduce((n, c) => n + (c > '\u1100' ? 2 : 1), 0);
 const LINE_CHOICES = [0, 1, 3, 5, 8, 12];
@@ -84,6 +86,10 @@ export class CommandLine {
   private acKey = '';
   private busy = false;
   private hint = '';
+  private line: Promise<void> = Promise.resolve();
+  private turn = 0;
+  private stopped = 0;
+  private gripping = false;
 
   constructor(host: HTMLElement, private readonly deps: CommandLineDeps) {
     this.root = el(
@@ -181,6 +187,7 @@ export class CommandLine {
     window.addEventListener('resize', () => { this.closeMenu(); this.placePop(); this.hideSuggestions(); });
     window.addEventListener('keydown', (e) => this.route(e));
     onMessages(() => this.render());
+    document.addEventListener('formcad:gripping', (e) => { this.gripping = (e as CustomEvent<boolean>).detail; });
     deps.onActiveDoc(() => this.switchDoc());
     this.switchDoc();
   }
@@ -355,8 +362,15 @@ export class CommandLine {
   private apply(id: string, s: CommandLineState): void {
     this.cache.set(id, s);
     if (id === this.docId) {
+      const was = this.state;
       this.state = s;
       this.render();
+      const edits = s.active && s.kind === 'text' && REWRITES.has((s.command ?? '').toLowerCase()) && typeof s.defaultValue === 'string';
+      if (edits && !this.input.value && (was.prompt !== s.prompt || !was.active)) {
+        this.input.value = String(s.defaultValue);
+        this.focus();
+        this.input.select();
+      }
     }
     document.dispatchEvent(new CustomEvent('formcad:cmdline-applied', { detail: { doc: id, state: s } }));
   }
@@ -377,7 +391,7 @@ export class CommandLine {
   private async runCommand(name: string): Promise<void> {
     this.remember(name.toUpperCase());
     if (this.docId && !this.state.active && interceptCommand(name)) return;
-    await this.send((id) => api.runCommand(id, name));
+    await this.send((id) => api.runCommand(id, name, { inputs: [] }));
     this.focus();
   }
 
@@ -392,8 +406,15 @@ export class CommandLine {
     return this.aliases.get(w) ?? null;
   }
 
-  private async submit(raw: string, typed = true): Promise<void> {
-    if (!this.docId) return;
+  private submit(raw: string, typed = true): Promise<void> {
+    if (!this.docId) return Promise.resolve();
+    this.clearInput();
+    const turn = ++this.turn;
+    this.line = this.line.then(() => (turn > this.stopped ? this.answer(raw, typed) : undefined)).catch(() => undefined);
+    return this.line;
+  }
+
+  private async answer(raw: string, typed: boolean): Promise<void> {
     let text = raw;
     const idle = !this.state.active;
     const single = !/\s/.test(text.trim());
@@ -412,18 +433,20 @@ export class CommandLine {
       const word = text.trim().split(/[\s{]/)[0].replace(/^'/, '');
       const cmd = this.resolve(word);
       if (cmd) this.remember(cmd.toUpperCase());
-      if (cmd && typed && !/\s/.test(text.trim()) && interceptCommand(cmd)) {
-        this.clearInput();
-        return;
-      }
+      if (cmd && typed && !/\s/.test(text.trim()) && interceptCommand(cmd)) return;
     }
-    this.clearInput();
     await this.send((id) => api.sendInput(id, text));
   }
 
-  private async cancel(): Promise<void> {
+  private cancel(): Promise<void> {
+    const turn = this.turn;
     this.clearInput();
-    await this.send((id) => api.cancelCommand(id));
+    const waited = new Promise<void>((done) => { window.setTimeout(done, ESCAPE_WAIT_MS); });
+    this.line = Promise.race([this.line, waited]).then(() => {
+      this.stopped = turn;
+      return this.send((id) => api.cancelCommand(id));
+    });
+    return this.line;
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -457,7 +480,7 @@ export class CommandLine {
   private spaceSubmits(value: string): boolean {
     if (value.includes('{')) return false;
     if (this.state.active) return this.state.kind !== 'text';
-    return value.trim() !== '' && !/\s/.test(value.trim());
+    return !/\s/.test(value.trim());
   }
 
   private step(dir: number): void {
@@ -510,7 +533,7 @@ export class CommandLine {
     }
     if (k === ' ') {
       if (onButton) return;
-      if (this.input.value ? this.spaceSubmits(this.input.value) : this.state.active && this.state.kind !== 'text') {
+      if (this.input.value || this.state.active ? this.spaceSubmits(this.input.value) : onCanvas) {
         e.preventDefault();
         void this.submit(this.input.value);
       } else if (this.input.value) {
@@ -573,7 +596,7 @@ export class CommandLine {
 
   private refreshSuggestions(): void {
     const value = this.input.value;
-    this.sugs = this.state.active || !this.docId ? [] : this.suggestFor(value);
+    this.sugs = this.state.active || this.gripping || !this.docId ? [] : this.suggestFor(value);
     if (!this.sugs.length) { this.hideSuggestions(); return; }
     this.acRows.forEach((row, i) => {
       const s = this.sugs[i];

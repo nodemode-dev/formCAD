@@ -24,7 +24,7 @@ def _fail(err):
     raise CommandError(str(err))
 
 
-@command("properties", aliases=("pr", "props", "ch"), group="modify", label="Properties", description="Report the properties of the selection.", menu="Modify > Properties", undoable=False, repeatable=False)
+@command("properties", aliases=("pr", "props", "ch", "mo"), group="modify", label="Properties", description="Report the properties of the selection.", menu="Modify > Properties", undoable=False, repeatable=False)
 def properties(ctx):
     s = yield ctx.select("Select objects")
     if s.kind != "selection" or not s.value:
