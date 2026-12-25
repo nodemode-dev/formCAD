@@ -1,0 +1,8 @@
+.bim-panel .bim-clashes { grid-template-columns: minmax(0, 1fr); height: 220px; resize: vertical; }
+.bim-panel .bim-clashes > .bim-row:not(.site-row) > .bim-name:first-child ~ .bim-acts { flex: 1 1 100%; max-width: 100%; flex-wrap: wrap; gap: var(--space-1); }
+.bim-clashes > .coord-head { cursor: default; background: var(--surface-1); color: var(--text-secondary); font-size: var(--fs-11); position: sticky; top: 0; z-index: var(--z-local-2); }
+.bim-clashes > .coord-head:hover { background: var(--surface-1); }
+.coord-told { flex: 1 0 100%; color: var(--text-secondary); font-size: var(--fs-11); line-height: 1.4; overflow-wrap: anywhere; }
+.bim-panel .coord-who { flex: 1 1 80px; width: 0; min-width: 0; }
+.bim-panel .bim-clashes .bim-select { flex: 0 1 auto; min-width: 0; }
+.bim-panel .coord-note { flex: 1 0 100%; min-width: 0; }

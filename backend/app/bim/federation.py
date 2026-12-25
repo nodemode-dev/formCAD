@@ -193,6 +193,12 @@ def geometry(doc_id: str, rec: dict) -> dict:
     return cur
 
 
+def opened(doc_id: str, mid: str) -> dict | None:
+    with _lock:
+        cur = _live.get((doc_id, mid))
+        return cur if cur is not None and cur["gen"] == bim.generation() else None
+
+
 def mesh_of(handle: str) -> dict | None:
     """The bodies already read for the view of an open model, when no edit has changed them since."""
     with _lock:

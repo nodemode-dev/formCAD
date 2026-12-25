@@ -4,7 +4,9 @@ import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
 import { BCF, button, buttons, checkCtl, IDS, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
+import { ownIds, pickAll, shot } from './coord-parts';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
@@ -17,17 +19,6 @@ function cameraNow(): Json | null {
   const s = vp.rig.getSpec();
   const dir = new THREE.Vector3(...s.target).sub(new THREE.Vector3(...s.position)).normalize();
   return { position: s.position, direction: [dir.x, dir.y, dir.z], up: [0, 0, 1], fov: s.fov };
-}
-
-function shot(): string {
-  const c = bimStage.vp?.snapshot();
-  if (!c || !c.width || !c.height) return '';
-  const k = Math.min(1, 1280 / Math.max(c.width, c.height));
-  const out = document.createElement('canvas');
-  out.width = Math.max(1, Math.round(c.width * k));
-  out.height = Math.max(1, Math.round(c.height * k));
-  out.getContext('2d')?.drawImage(c, 0, 0, out.width, out.height);
-  return out.toDataURL('image/png');
 }
 
 function goTo(cam: Json): void {
@@ -66,7 +57,7 @@ export function issuesPanel(): DockPanel {
       const bver = selectCtl('Save as', [['3.0', 'BCF 3.0'], ['2.1', 'BCF 2.1']]);
       bcf.body.append(filter.el, empty.el, list, title.el, kind.el, tprio.el, tassign.el, tdue.el, comment.el, tsnap.el,
         buttons(button('Add topic at this view', () => void addTopic(), 'primary')),
-        bver.el, buttons(button('Open BCF...', () => void pickPath('open', 'Open BCF', '', BCF, 'Open').then((p) => { if (p) void bim.call('POST', 'bcf/open', { path: p }); })),
+        bver.el, buttons(button('Open BCF...', () => void pickPath('open', 'Open BCF', '', BCF, 'Open').then((p) => { if (p) void bim.call<Json>('POST', 'bcf/open', { path: p }).then((r) => { const x = r?.result as Json | undefined; if (x) toast(`${x.added} ${t('added')}, ${x.updated} ${t('updated')}, ${x.kept} ${t('of your own kept')}`); }); })),
           button('Save BCF...', () => void pickPath('save', 'Save BCF', String(bim.sum?.bcf?.path ?? 'issues.bcf'), BCF, 'Save').then((p) => { if (p) void bim.call('POST', 'bcf/save', { path: p, version: bver.get() }); }))));
 
       const srv = section('BCF server');
@@ -169,12 +160,7 @@ export function issuesPanel(): DockPanel {
         const vp = ((tp?.viewpoints ?? []) as Json[])[0];
         if (vp?.camera) goTo(vp.camera as Json);
         const sel = (vp?.selection ?? []) as string[];
-        if (sel.length) {
-          for (const [mid, part] of bimStage.layer?.parts ?? []) {
-            const hit = part.elements.find((x) => x.guid === sel[0]);
-            if (hit) { bim.setPick({ model: mid, id: hit.id, guid: hit.guid, cls: hit.cls }); break; }
-          }
-        }
+        if (sel.length && !pickAll(sel).length) void ownIds().then(() => pickAll(sel));
       };
 
       async function addTopic(): Promise<void> {

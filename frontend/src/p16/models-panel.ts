@@ -2,6 +2,7 @@ import { el, q, setChecked, setClass, setDisabled, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
 import { req } from '../u8/net';
 import { button, buttons, guard, IFC_SAVE, keyedList, note, numberCtl, pickIfc, readout, section, textField } from './kit';
 import { linksPart } from './links-part';
@@ -12,7 +13,11 @@ export async function addModel(path?: string | null): Promise<void> {
   const p = path ?? await pickIfc();
   if (!p) return;
   const r = await bim.call<Json>('POST', 'models', { path: p });
-  if (r) { await bim.refresh(); bimStage.vp?.fitLayers(); }
+  if (!r) return;
+  await bim.refresh();
+  bimStage.vp?.fitLayers();
+  const far = Number(r.result?.far_m ?? 0);
+  if (far) toast(`${t('This model lies far from the others')}: ${far >= 10000 ? `${Math.round(far / 1000)} km` : `${far} m`}. ${t('Under Where the selected model sits, place it by shared coordinates or by hand.')}`, 'info', { ms: 15000 });
 }
 
 export function modelsPanel(): DockPanel {

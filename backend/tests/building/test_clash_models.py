@@ -124,3 +124,18 @@ def test_states_follow_elements_that_came_back_under_other_ids():
     assert carry(items, [there, here]) == 1
     assert list(items) == ["A2|B2|protrusion"] and items["A2|B2|protrusion"]["status"] == "Approved" and items["A2|B2|protrusion"]["key"] == "A2|B2|protrusion"
     assert carry(items, [here]) == 0
+
+
+def test_the_buildings_own_elements_are_named_by_the_ids_its_clashes_use(project):
+    made = [project.post("/building/elements", {"kind": "column", "at": [x, 100], "height": 3000, "profile": {"kind": "rect", "w": 300, "d": 300}})["result"]["id"] for x in (1000, 4000)]
+    other = project.add([WALL])
+    got = project.post("/bim/clash", {"a": "B", "b": other, "topics": False})["result"]["clashes"]
+    ids = project.get("/bim/own-ids")["ids"]
+    assert sorted(ids[c["a"]] for c in got) == sorted(made)
+
+
+def test_a_model_far_from_the_others_is_pointed_out(project, tmp_path):
+    project.add([WALL])
+    post = lambda name, **how: project.post("/bim/models", {"path": str(write(tmp_path / name, [WALL], **how))})["result"]["far_m"]
+    assert post("near.ifc", origin=(200000, 0, 0)) == 0
+    assert post("far.ifc", origin=(500000000, 0, 0)) == pytest.approx(500000 - 10 - 200, abs=1)
