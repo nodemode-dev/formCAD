@@ -1436,11 +1436,11 @@ def _layer(o, r, hs):
     o.fields["name"] = r.tv()
     _table_flags(r)
     if r.ver < 2000:
-        fr, off, _nv, lk = r.b(), r.b(), r.b(), r.b()
-        v = fr | (2 if off else 0) | (8 if lk else 0)
+        fr, off, nv, lk = r.b(), r.b(), r.b(), r.b()
+        v = fr | (2 if off else 0) | (4 if nv else 0) | (8 if lk else 0) | 16 | 31 << 5
     else:
         v = r.bs()
-    o.fields.update(frozen=bool(v & 1), off=bool(v & 2), locked=bool(v & 8), plot=bool(v & 16), color=r.cmc())
+    o.fields.update(frozen=bool(v & 1), off=bool(v & 2), new_frozen=bool(v & 4), locked=bool(v & 8), plot=bool(v & 16), lineweight=v >> 5 & 31, color=r.cmc())
     _layer_ltype(o, hs)
 
 

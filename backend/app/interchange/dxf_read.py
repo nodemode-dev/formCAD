@@ -11,7 +11,7 @@ from ezdxf.lldxf import const as ZC
 from app.core import plaintext
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfobjs, dxftext, ocs
+from app.interchange import draworder, dwgkept, dxfobjs, dxftext, ocs, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -49,6 +49,7 @@ class Reader:
         self.objs = None
         self.down_pictures = set()
         self.tilted = {}
+        self.windows = {}
 
     def run(self):
         from app.doc.model import Drawing
@@ -222,7 +223,7 @@ class Reader:
             lt = str(ly.dxf.get("linetype", "Continuous") or "Continuous")
             rec["linetype"] = "Continuous" if lt.upper() == "CONTINUOUS" else lt
             rec["lineweight"] = int(ly.dxf.get("lineweight", -3)) if ly.dxf.hasattr("lineweight") else rec.get("lineweight", -3)
-            rec["plot"] = bool(ly.dxf.get("plot", 1))
+            rec["plot"] = bool(ly.dxf.get("plot", 1)) and n.casefold() != "defpoints"
             try:
                 t = ly.transparency
                 rec["transparency"] = int(round(float(t) * 100)) if t else 0
@@ -322,54 +323,26 @@ class Reader:
     def read_layouts(self, fc: dict) -> None:
         d = self.d
         base = {r["name"].casefold(): r for r in (fc.get("layouts") or [])} if isinstance(fc.get("layouts"), list) else {}
+        from app.doc import tables as T
+
+        sheetfile.rescue(self.doc, self.r)
+        used = set()
+        sheets = [lay for lay in self.doc.layouts if not lay.is_modelspace]
         for lay in self.doc.layouts:
             if lay.is_modelspace:
                 self.space_of_record[lay.layout_key] = "model"
-                continue
-            name = lay.name
-            rec = copy.deepcopy(base.get(name.casefold())) or {}
-            from app.doc import tables as T
-
-            dflt = T.new_layout(name, int(lay.dxf.get("taborder", 1) or 1), d.metric)
-            rec = {**dflt, **rec}
-            rec["name"] = name
-            rec["tab_order"] = int(lay.dxf.get("taborder", rec.get("tab_order", 1)) or 1)
-            rec["page_setup"] = self.read_page_setup(lay, dict(rec.get("page_setup") or dflt["page_setup"]))
+        for i, lay in enumerate(sheetfile.tab_order(sheets), 1):
+            name = sheetfile.free_name(lay.name, used)
+            if told := sheetfile.renamed(lay.name, name):
+                self.r.note(told)
+            own = base.get(name.casefold())
+            rec = {**T.new_layout(name, i, d.metric), **(copy.deepcopy(own) if isinstance(own, dict) else {})}
+            rec["name"], rec["tab_order"] = name, i
+            rec["page_setup"] = sheetfile.read_setup(self.doc, lay, dict(rec.get("page_setup") or {}), own is not None, self.r)
             d.tables["layouts"].put(rec)
             d.spaces.setdefault("layout:" + name, [])
             self.space_of_record[lay.layout_key] = "layout:" + name
-
-    def read_page_setup(self, lay, ps: dict) -> dict:
-        x = lay.dxf
-        try:
-            w, h = float(x.get("paper_width", 0) or 0), float(x.get("paper_height", 0) or 0)
-            rot = int(x.get("plot_rotation", 0) or 0)
-            if w > 0 and h > 0:
-                sw, sh = (h, w) if rot % 2 == 1 else (w, h)
-                ps["width"], ps["height"] = max(sw, sh), min(sw, sh) if sw >= sh else (sw if True else sh)
-                ps["landscape"] = sw >= sh
-                if not ps["landscape"]:
-                    ps["width"], ps["height"] = sw, sh
-            ps["margins"] = [float(x.get("left_margin", 0) or 0), float(x.get("bottom_margin", 0) or 0), float(x.get("right_margin", 0) or 0), float(x.get("top_margin", 0) or 0)]
-            ps["paper_mm"] = int(x.get("plot_paper_units", 1) or 0) != 0
-            fl = int(x.get("plot_layout_flags", 0) or 0)
-            ps["display_styles"] = bool(fl & 2)
-            ps["center"] = bool(fl & 4)
-            ps["fit"] = not bool(fl & 16)
-            ps["plot_lineweights"] = bool(fl & 128)
-            area = {0: "display", 1: "extents", 2: "limits", 3: "view", 4: "window", 5: "layout"}.get(int(x.get("plot_type", 5) or 0), "layout")
-            ps["plot_area"] = area
-            ps["window"] = [float(x.get("plot_window_x1", 0) or 0), float(x.get("plot_window_y1", 0) or 0), float(x.get("plot_window_x2", 0) or 0), float(x.get("plot_window_y2", 0) or 0)]
-            num, den = float(x.get("scale_numerator", 1) or 1), float(x.get("scale_denominator", 1) or 1)
-            ps["scale"] = num / den if den else 1.0
-            ps["offset"] = [float(x.get("plot_origin_x_offset", 0) or 0), float(x.get("plot_origin_y_offset", 0) or 0)]
-            ps["style_table"] = str(x.get("current_style_sheet", "") or "")
-            cfg = str(x.get("plot_configuration_file", "") or "")
-            ps["device"] = cfg or "None"
-            ps["paper"] = str(x.get("paper_size", "") or "")
-        except Exception as err:
-            self.r.warn("Page setup of layout %s was read partly: %s" % (lay.name, err))
-        return ps
+        sheetfile.read_scales(self.doc, d)
 
     def read_views(self) -> None:
         d = self.d
@@ -1096,12 +1069,16 @@ class Reader:
         vp.center = _v3(x.center)
         vp.width = float(x.width)
         vp.height = float(x.height)
-        vc = x.get("view_center_point", (0, 0))
-        vp.view_center = [float(vc[0]), float(vc[1]), 0.0]
         vh = float(x.get("view_height", vp.height) or vp.height)
+        if sheetfile.is_sheet_itself(int(x.get("id", 0) or 0), vp.center, vp.width, vp.height, x.get("view_center_point", (0, 0)), vh):
+            return None
+        sheetfile.read_window(vp, x)
+        self.windows[_h(x.handle)] = (vp.extra.get("view"), sheetfile.window_scale_name(self.doc, e))
+        if "direction" in vp.extra.get("view", ()):
+            self.r.note("A viewport on a layout looks at the model from the side; FormCAD draws what lies on the ground plane there and leaves out heights.")
         vp.scale = vh / vp.height if vp.height else 1.0
         fl = int(x.get("flags", 0) or 0)
-        vp.on = int(x.get("status", 1) or 0) > 0 and not (fl & 131072)
+        vp.on = int(x.get("status", 1) or 0) != 0 and not (fl & 131072)
         vp.locked = bool(fl & 16384)
         vp.vp_id = int(x.get("id", 0) or 0)
         try:
@@ -1109,11 +1086,10 @@ class Reader:
         except Exception:
             vp.frozen = []
         h = x.get("clipping_boundary_handle")
-        if h and (fl & 65536 or True):
+        if h:
             poly = self.doc.entitydb.get(h)
-            if poly is not None and poly.dxftype() == "LWPOLYLINE":
-                side = -1.0 if ocs.faces_down(poly) else 1.0
-                vp.clip = [{"p": [side * float(p[0]), float(p[1])], "bulge": side * float(p[4])} for p in poly.get_points("xyseb")]
+            if poly is not None:
+                vp.clip = sheetfile.clip_of(poly) or None
         return vp
 
     def unknown(self, e):
@@ -1243,6 +1219,7 @@ class Reader:
 
     def finish(self, fc: dict) -> None:
         d = self.d
+        sheetfile.finish_windows(self.doc, d, self.windows)
         for ins, texts in self.shift_jobs:
             self.attrib_shifts(ins, texts)
         if self.tilted:

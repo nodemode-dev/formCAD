@@ -4,7 +4,7 @@ import math
 from app.display import insert, palette
 from app.display.resolve import Context
 from app.display.state import make_entry, session_values, state_for
-from app.doc import layouts, viewports
+from app.doc import layouts, viewlook, viewports
 from app.doc.model import layout_space
 
 MAX_ITEMS = 250000
@@ -13,19 +13,19 @@ _encode = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=
 
 def _matrix(vp) -> tuple:
     k = 1.0 / vp.scale
-    return (k, 0.0, 0.0, k, vp.center[0] - vp.view_center[0] * k, vp.center[1] - vp.view_center[1] * k)
+    a, b, c, d = (v * k for v in viewlook.plan(vp))
+    x, y = vp.view_center[0], vp.view_center[1]
+    return (a, b, c, d, vp.center[0] - a * x - c * y, vp.center[1] - b * x - d * y)
 
 
 def _inverse(m) -> tuple:
-    k = 1.0 / m[0]
-    return (k, 0.0, 0.0, k, -m[4] * k, -m[5] * k)
+    det = m[0] * m[3] - m[1] * m[2]
+    a, b, c, d = m[3] / det, -m[1] / det, -m[2] / det, m[0] / det
+    return (a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5]))
 
 
 def _window(vp) -> list:
-    box = vp.bounds()
-    lo = vp.to_model([box[0], box[1]])
-    hi = vp.to_model([box[2], box[3]])
-    return [lo[0], lo[1], hi[0], hi[1]]
+    return insert.xf_bounds(vp.bounds(), _inverse(_matrix(vp)))
 
 
 def _hit(b, w) -> bool:
@@ -190,6 +190,7 @@ def layout_dict(doc, name: str, content: bool = True) -> dict:
         "unit": "mm" if k == 1.0 else "in",
         "unitMm": k,
         "paper": {"name": ps["paper"], "width": w, "height": h, "landscape": ps["landscape"], "widthMm": layouts.sheet_size(ps)[0], "heightMm": layouts.sheet_size(ps)[1]},
+        "sheet": layouts.sheet_rect(d, ps),
         "margins": [m / k for m in ps["margins"]],
         "printable": layouts.printable_units(d, ps),
         "pageSetup": ps,
@@ -202,8 +203,9 @@ def layout_dict(doc, name: str, content: bool = True) -> dict:
 
 
 def build_json(doc, key: str) -> str:
-    name = key.split(":", 1)[1]
-    return _encode(layout_dict(doc, name, True))
+    """The layout, and after it the paper as the `sheet` of the display answer: 0,0 is not its corner in sheets of other programs."""
+    made = layout_dict(doc, key.split(":", 1)[1], True)
+    return _encode(made) + ',"sheet":' + _encode(made["sheet"])
 
 
 def layout_display(doc, name: str, since=None) -> dict:

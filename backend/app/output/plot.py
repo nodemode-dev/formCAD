@@ -2,7 +2,7 @@ import math
 import os
 
 from app.doc import layouts as L
-from app.output import build, devices, pdfwrite, pngwrite, printers, raster, request as R, svgwrite
+from app.output import build, devices, pdfwrite, plotstyle, pngwrite, printers, raster, request as R, svgwrite
 from app.output.sheet import Sheet
 
 MIMES = {"pdf": "application/pdf", "png": "image/png", "svg": "image/svg+xml"}
@@ -148,6 +148,8 @@ def make_sheets(doc, reqs, output):
         table = R.style_table(d, spec)
         spec["transparency"] = override_transparency(doc, spec["transparency"])
         sheets.append(build.SheetBuilder(doc, r, spec, table, cache, output).build())
+        if table is None and str(spec["style_table"] or "").strip().casefold() not in plotstyle.NONE_NAMES:
+            sheets[-1].notes.append('Plot style table "%s" was not found; %s is plotted in the colours and lineweights of its objects.' % (spec["style_table"], spec["name"]))
     return sheets, dev
 
 
@@ -196,7 +198,7 @@ def _run(doc, reqs, asked, out):
     if len(sheets) > R.MAX_SHEETS:
         raise R.PlotError("A file holds at most 256 sheets.")
     data = render_bytes(sheets, out, reqs, dev)
-    result = {"output": out, "mime": MIMES[out], "pages": info_of(sheets), "size": len(data), "device": dev["name"] if dev else "", "data": data}
+    result = {"output": out, "mime": MIMES[out], "pages": info_of(sheets), "size": len(data), "device": dev["name"] if dev else "", "data": data, "notes": list(dict.fromkeys(n for s in sheets for n in s.notes))}
     if asked == printers.OUTPUT:
         target = (dev or {}).get("printer") or printers.find(reqs[0].get("device"))
         if not target:
@@ -264,8 +266,8 @@ def _svg(doc, r):
                     pad = 0.0
                 area = [area[0] - pad, area[1] - pad, area[2] + pad, area[3] + pad]
         else:
-            wl, hl = L.sheet_units(d, ps)
-            area = [0.0, 0.0, wl, hl]
+            unit = L.on_paper(d, ps)[0]
+            area = L.sheet_rect(d, ps)
         w, h = (area[2] - area[0]) * unit, (area[3] - area[1]) * unit
         if w > 100000.0 or h > 100000.0 or not (math.isfinite(w) and math.isfinite(h)):
             raise R.PlotError("The export area is too large.")

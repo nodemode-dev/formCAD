@@ -567,6 +567,12 @@ class SheetBuilder:
     def draw_items(self, key, M):
         src = self.cache.get(key)
         self.spaceKey = key
+        if key != "model":
+            shown = {it["h"] for it in src["items"]}
+            for vp in self.d.entities(key):
+                if vp.kind == "viewport" and vp.visible and vp.handle not in shown:
+                    self.draw_viewport({"h": vp.handle}, M)
+            self.spaceKey = key
         self.draw_list(src["items"], src, M, key != "model")
 
     def draw_list(self, items, src, M, paper=False, vpm=None, vp=None):
@@ -581,11 +587,11 @@ class SheetBuilder:
                 continue
             if not on and not self.include_off:
                 continue
-            if not item.get("plot", True):
-                continue
             if paper and item["kind"] == "viewport":
                 self.draw_viewport(item, M)
                 self.spaceKey = saved
+            if not item.get("plot", True):
+                continue
             pp = ItemProps(self, item, M, vp, rec)
             info = texts.get(item["h"])
             if info is not None and vpm is not None:
@@ -664,13 +670,19 @@ class SheetBuilder:
                 raise R.PlotError("The plot area is empty.")
             return self.sheet
         key = "layout:" + spec["name"]
-        wl, hl = L.sheet_units(d, spec["ps"])
-        area = [0.0, 0.0, wl, hl]
+        src = self.cache.get(key)
+        area = L.sheet_rect(d, spec["ps"])
+        if spec["area"] == "extents" and spec.get("own_area") and not self.plottable(src):
+            spec["area"] = "layout"
         if spec["area"] not in ("layout",):
-            src = self.cache.get(key)
             area = self.area_from(src, spec) or area
         M = R.placement(spec, area)
+        if spec["area"] == "window":
+            s, tx, ty = M
+            self.sheet.push_clip([rect_ring([area[0] * s + tx, area[1] * s + ty, area[2] * s + tx, area[3] * s + ty])], False)
         self.draw_items(key, M)
+        if spec["area"] == "window":
+            self.sheet.pop_clip()
         return self.sheet
 
     def plottable(self, src):

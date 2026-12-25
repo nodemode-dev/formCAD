@@ -18,6 +18,7 @@ class Sheet:
         self.ops = []
         self.layers = {}
         self.links = []
+        self.notes = []
         self.empty = True
 
     def layer(self, name, on=True):

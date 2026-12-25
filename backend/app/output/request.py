@@ -191,6 +191,8 @@ def resolve_sheet(d, req, name, dev):
         lo, hi = sorted(req["custom_paper"])
         pw, ph, paper_name = lo, hi, papers.custom_name(lo, hi)
         margins = None
+        if ps is not None and abs(lo - min(ps["width"], ps["height"])) < 0.01 and abs(hi - max(ps["width"], ps["height"])) < 0.01:
+            margins, paper_name = ps["margins"], ps["paper"]
     elif "paper" in req:
         r = req["paper"]
         pw, ph, paper_name = min(r["width"], r["height"]), max(r["width"], r["height"]), r["name"]
@@ -198,6 +200,8 @@ def resolve_sheet(d, req, name, dev):
         dp = devices.paper_of(dev, paper_name)
         if dp is not None:
             margins = dp["margins"]
+        if ps is not None and paper_name == ps["paper"]:
+            margins = ps["margins"]
     elif ps is not None:
         pw, ph = sorted((ps["width"], ps["height"]))
         paper_name = ps["paper"]
@@ -228,24 +232,33 @@ def resolve_sheet(d, req, name, dev):
     if is_model:
         spec["unit"] = 1.0 if d.metric else 25.4
     else:
-        spec["unit"] = L.unit_mm(d, ps)
+        spec["unit"] = L.base_mm(ps)
+    spec["own_area"] = "area" not in req
     if "area" in req:
         spec["area"] = req["area"] if not is_model or req["area"] != "layout" else "extents"
     else:
-        spec["area"] = "extents" if is_model else "layout"
+        spec["area"] = "extents" if is_model else ps["plot_area"]
     if is_model and spec["area"] == "layout":
         spec["area"] = "extents"
-    spec["window"] = req.get("window") or (ps["window"] if ps and ps["window"] and ps["window"][2] != ps["window"][0] else None)
+    view = d.tables["views"].get(ps.get("plot_view", "")) if spec["area"] == "view" else None
+    spec["window"] = req.get("window") or (L.plot_window(ps) if ps else None)
+    if view is not None:
+        cx, cy, hw, hh = *view["center"][:2], float(view["width"]) / 2.0, float(view["height"]) / 2.0
+        spec["area"], spec["window"] = "window", [cx - hw, cy - hh, cx + hw, cy + hh]
+    if spec["own_area"] and not is_model and (spec["area"] == "view" or spec["area"] == "window" and spec["window"] is None or spec["area"] == "display" and "view" not in req):
+        spec["area"] = "layout"
     if spec["area"] == "window" and spec["window"] is None:
         raise PlotError("A window plot needs its two corners.")
-    fit_default = True if is_model else False
-    spec["fit"] = req.get("fit", fit_default)
+    own = ps is not None and spec["own_area"] and spec["area"] != "layout"
+    spec["fit"] = req.get("fit", True if is_model else own and ps["fit"])
     spec["scale"] = req.get("scale") if "scale" in req else (ps["scale"] if ps else 1.0)
     if "scale" in req:
         spec["fit"] = req.get("fit", False)
     spec["explicit_scale"] = "scale" in req
-    spec["center"] = req.get("center", True if is_model else False)
-    spec["offset"] = req.get("offset", [0.0, 0.0])
+    spec["center"] = req.get("center", True if is_model else own and ps["center"])
+    spec["offset"] = req.get("offset", ps["offset"] if own else [0.0, 0.0])
+    if ps is not None:
+        spec["start"] = L.paper_start({**ps, "offset": spec["offset"]} if "offset" in req else ps)
     spec["lineweights"] = req.get("lineweights", ps["plot_lineweights"] if ps else True)
     spec["transparency"] = req.get("transparency", ps["transparency"] if ps else False)
     spec["display_styles"] = req.get("display_styles", ps["display_styles"] if ps else True)
@@ -258,31 +271,14 @@ def placement(spec, area):
     x0, y0, x1, y1 = area
     w, h = x1 - x0, y1 - y0
     px0, py0, px1, py1 = spec["printable"]
-    pw, ph = px1 - px0, py1 - py0
     if w <= 0 and h <= 0:
         raise PlotError("The plot area is empty.")
-    w, h = max(w, h * 1e-9), max(h, w * 1e-9)
-    if spec["fit"]:
-        s = min(pw / w, ph / h)
-    elif spec["area"] == "layout" and not spec["explicit_scale"]:
-        s = spec["unit"]
-    else:
-        s = float(spec["scale"]) * spec["unit"]
-    if not math.isfinite(s) or s <= 0:
-        s = min(pw / w, ph / h)
-    if spec["model"] or spec["area"] != "layout" or spec["fit"] or spec["explicit_scale"]:
-        if spec["center"]:
-            tx = px0 + (pw - w * s) / 2.0 - x0 * s
-            ty = py0 + (ph - h * s) / 2.0 - y0 * s
-        else:
-            ox, oy = spec["offset"]
-            tx = px0 + ox - x0 * s
-            ty = py0 + oy - y0 * s
-    else:
-        tx, ty = spec["offset"][0], spec["offset"][1]
-        tx -= x0 * s
-        ty -= y0 * s
-    return s, tx, ty
+    if spec["area"] == "layout" and not spec["model"] and not spec["fit"]:
+        s = spec["unit"] * (float(spec["scale"]) if spec["explicit_scale"] else L.print_scale(spec["ps"]))
+        if math.isfinite(s) and s > 0:
+            return s, spec["start"][0], spec["start"][1]
+    s = None if spec["fit"] else float(spec["scale"]) * spec["unit"]
+    return L.placed(area, (px0, py0, px1, py1), s, spec["center"], spec["offset"])
 
 
 def style_table(d, spec):

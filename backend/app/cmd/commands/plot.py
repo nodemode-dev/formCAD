@@ -58,6 +58,8 @@ def echo(ctx, res: dict) -> None:
         ctx.say("Plotted %s to %s." % (names, res["path"]))
     else:
         ctx.say("Plotted %s: %d bytes." % (names, res["size"]))
+    for note in res.get("notes", ()):
+        ctx.say(note)
 
 
 def ask_path(ctx, layout: str, ext: str):
@@ -125,8 +127,9 @@ def plot_line(ctx):
     if raw.get("device") and devices.find(raw["device"]) is None and raw["device"].casefold() != "none":
         ctx.say('Device "%s" is not known.' % raw["device"])
         return
-    p = yield ctx.text("Enter paper name or width,height in millimetres, or ? to list", dev["paper"])
-    if p.kind == "text":
+    ps = None if model else L.page_setup(d, name)
+    p = yield ctx.text("Enter paper name or width,height in millimetres, or ? to list", ps["paper"] if ps else dev["paper"])
+    if p.kind == "text" and not (ps and p.from_default):
         t = str(p.value).strip()
         if t == "?":
             for rec in papers.listing():
@@ -137,8 +140,8 @@ def plot_line(ctx):
             ctx.say('Paper "%s" is not known.' % t)
             return
         raw["paper"] = rec["name"]
-    o = yield ctx.keyword("Enter orientation", ["Landscape", "Portrait"], "Landscape")
-    if o.kind == "keyword":
+    o = yield ctx.keyword("Enter orientation", ["Landscape", "Portrait"], "Portrait" if ps and not ps["landscape"] else "Landscape")
+    if o.kind == "keyword" and not (ps and o.from_default):
         raw["landscape"] = o.value == "Landscape"
     if model:
         a = yield ctx.keyword("Enter plot area", ["Display", "Extents", "Limits", "Window"], "Extents")
@@ -154,8 +157,8 @@ def plot_line(ctx):
                 raw["window"] = [c1.value[0], c1.value[1], c2.value[0], c2.value[1]]
         s = yield ctx.text("Enter plot scale (paper units to drawing units) or Fit", "Fit")
     else:
-        s = yield ctx.text("Enter plot scale (paper units to drawing units) or Fit", "1:1")
-    if s.kind == "text":
+        s = yield ctx.text("Enter plot scale (paper units to drawing units) or Fit", "Fit" if ps["fit"] and ps["plot_area"] != "layout" else L.scale_text_of(L.print_scale(ps)))
+    if s.kind == "text" and not (ps and s.from_default):
         t = str(s.value).strip()
         if t.casefold() == "fit":
             raw["fit"] = True
@@ -168,10 +171,13 @@ def plot_line(ctx):
         c = yield ctx.yesno("Center the plot", "Yes")
         if c.kind == "keyword":
             raw["center"] = c.value == "Yes"
-    st = yield ctx.text("Enter plot style table name or None", "None" if model else (L.page_setup(d, name)["style_table"] or "None"))
-    if st.kind == "text":
+    st = yield ctx.text("Enter plot style table name or None", "None" if model else (ps["style_table"] or "None"))
+    if st.kind == "text" and not (ps and st.from_default):
         raw["style_table"] = "" if str(st.value).strip().casefold() == "none" else str(st.value).strip()
-    lw = yield ctx.yesno("Plot with lineweights", "Yes")
+        if raw["style_table"] and plotstyle.find(d, raw["style_table"]) is None:
+            ctx.say('Plot style table "%s" is not known.' % raw["style_table"])
+            return
+    lw = yield ctx.yesno("Plot with lineweights", "No" if ps and not ps["plot_lineweights"] else "Yes")
     if lw.kind == "keyword":
         raw["lineweights"] = lw.value == "Yes"
     path = yield from ask_path(ctx, name, dev["output"] if not raw.get("device") else (devices.find(raw["device"]) or dev)["output"])

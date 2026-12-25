@@ -8,9 +8,10 @@ import ezdxf
 from ezdxf.document import Drawing as DxfDoc
 from ezdxf.math import Vec2, Vec3
 
+from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfobjs
+from app.interchange import draworder, dwgkept, dxfobjs, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -68,6 +69,7 @@ class Writer:
         self.counter = {"D": 0, "A": 0, "T": 0}
         self.shadow = None
         self.clip_made = {}
+        self.windows = []
         self.region_parts = []
         self.linked = []
 
@@ -354,62 +356,19 @@ class Writer:
             for rec in recs[:1]:
                 self.paper[rec["name"]] = doc.layout("Layout1") if "Layout1" in doc.layouts.names() else None
             return
+        used = set()
         for i, rec in enumerate(recs):
+            name = sheetfile.free_name(rec["name"], used)
             try:
-                if i == 0:
-                    if rec["name"] != "Layout1":
-                        doc.layouts.rename("Layout1", rec["name"])
-                    lay = doc.layouts.get(rec["name"])
-                else:
-                    lay = doc.layouts.new(rec["name"])
+                lay = sheetfile.first_sheet(doc, name) if i == 0 else doc.layouts.new(name)
             except Exception as err:
                 self.r.warn('Layout "%s" was skipped: %s' % (rec["name"], err))
                 continue
+            if told := sheetfile.renamed(rec["name"], name):
+                self.r.note(told)
             self.paper[rec["name"]] = lay
             lay.dxf.taborder = i + 1
-            self.apply_page_setup(lay, rec)
-
-    def apply_page_setup(self, lay, rec: dict) -> None:
-        ps = rec.get("page_setup") or {}
-        x = lay.dxf
-        w, h = float(ps.get("width", 297.0)), float(ps.get("height", 210.0))
-        lo, hi = min(w, h), max(w, h)
-        land = bool(ps.get("landscape", True))
-        try:
-            x.paper_width, x.paper_height = lo, hi
-            x.plot_rotation = 1 if land else 0
-            m = ps.get("margins") or [0, 0, 0, 0]
-            x.left_margin, x.bottom_margin, x.right_margin, x.top_margin = [float(v) for v in m]
-            x.plot_paper_units = 1 if ps.get("paper_mm", True) else 0
-            flags = 0
-            if ps.get("display_styles"):
-                flags |= 2
-            if ps.get("center", True):
-                flags |= 4
-            if not ps.get("fit", True):
-                flags |= 16
-            if ps.get("plot_lineweights", True):
-                flags |= 128
-            if ps.get("style_table"):
-                flags |= 32
-            x.plot_layout_flags = flags
-            area = {"display": 0, "extents": 1, "limits": 2, "view": 3, "window": 4, "layout": 5}.get(str(ps.get("plot_area", "layout")), 5)
-            x.plot_type = area
-            win = ps.get("window") or [0, 0, 0, 0]
-            x.plot_window_x1, x.plot_window_y1, x.plot_window_x2, x.plot_window_y2 = [float(v) for v in win]
-            s = float(ps.get("scale", 1.0) or 1.0)
-            if s >= 1:
-                x.scale_numerator, x.scale_denominator = s, 1.0
-            else:
-                x.scale_numerator, x.scale_denominator = 1.0, 1.0 / s
-            off = ps.get("offset") or [0.0, 0.0]
-            x.plot_origin_x_offset, x.plot_origin_y_offset = float(off[0]), float(off[1])
-            x.current_style_sheet = str(ps.get("style_table") or "")
-            if ps.get("device") and ps["device"] != "None":
-                x.plot_configuration_file = str(ps["device"])
-            x.paper_size = str(ps.get("paper") or "")
-        except Exception as err:
-            self.r.warn('Page setup of layout "%s" was written partly: %s' % (rec["name"], err))
+            sheetfile.write_setup(d, lay, rec, self.r)
 
     def write_views(self) -> None:
         d = self.d
@@ -1119,12 +1078,13 @@ class Writer:
         if not hasattr(lay, "add_viewport"):
             return None
         vid = self.next_vp_id(lay)
-        a = {"center": _p3(e.center), "width": float(e.width), "height": float(e.height), "view_center_point": _p2(e.view_center), "view_height": float(e.height) * float(e.scale), "id": vid, "status": vid if e.on else 0, "layer": e.layer or "0"}
+        a = {"center": _p3(e.center), "width": float(e.width), "height": float(e.height), **sheetfile.window_attribs(e), "view_height": float(e.height) * float(e.scale), "id": vid, "status": vid if e.on else 0, "layer": e.layer or "0"}
         flags = 32768 | (16384 if e.locked else 0) | (131072 if not e.on else 0)
         if e.clip:
             flags |= 65536
         a["flags"] = flags
         ent = lay.new_entity("VIEWPORT", a)
+        self.windows.append((e, ent))
         try:
             names = [n for n in e.frozen]
             if names:
@@ -1152,10 +1112,11 @@ class Writer:
         if not hasattr(lay, "add_viewport") or self.rank < R2000:
             return
         rec = self.d.tables["layouts"].get(name) or {}
-        ps = rec.get("page_setup") or {}
-        w, h = float(ps.get("width", 297.0)), float(ps.get("height", 210.0))
         try:
-            vp = lay.new_entity("VIEWPORT", {"center": (w / 2.0, h / 2.0, 0.0), "width": w, "height": h, "id": 1, "status": 1, "flags": 32768 | 32, "view_center_point": (w / 2.0, h / 2.0), "view_height": h})
+            x0, y0, x1, y1 = L.sheet_rect(self.d, L.normalize(self.d, rec.get("page_setup")))
+            mid = ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+            vp = lay.new_entity("VIEWPORT", {"center": (*mid, 0.0), "width": x1 - x0, "height": y1 - y0, "id": 1, "status": 1, "flags": 32768 | 32, "view_center_point": mid, "view_height": y1 - y0})
+            lay.dxf.viewport_handle = vp.dxf.handle
             self.appid(C.APPID)
             vp.set_xdata(C.APPID, [(1000, "FCSHEETVP")])
         except Exception as err:
@@ -1440,6 +1401,8 @@ class Writer:
         self.write_views()
         self.write_entities()
         self.write_objects()
+        if self.rank >= R2000:
+            sheetfile.write_overrides(self.doc, self.windows, self.r)
         self.write_private()
         try:
             self.doc.header["$HANDSEED"] = "%X" % self.doc.entitydb.handles._handle

@@ -1,4 +1,5 @@
 import collections
+import contextlib
 import math
 import os
 import struct
@@ -8,7 +9,7 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs
+from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs, sheetfile
 from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -45,15 +46,46 @@ def _attrs(o, ctx: dict) -> dict:
 
 
 def _unique(name: str, used: set) -> str:
+    """`used` holds folded names: two names that differ in case only are the same name in a drawing."""
     base = name or "BLOCK"
-    if base not in used:
-        used.add(base)
+    if base.casefold() not in used:
+        used.add(base.casefold())
         return base
     k = 1
-    while "%s%d" % (base, k) in used:
+    while ("%s%d" % (base, k)).casefold() in used:
         k += 1
-    used.add("%s%d" % (base, k))
+    used.add(("%s%d" % (base, k)).casefold())
     return "%s%d" % (base, k)
+
+
+@contextlib.contextmanager
+def _spared(notes, kind: str, name: str):
+    """One part that cannot be read does not stop the file; the notes name it."""
+    try:
+        yield
+    except Exception as err:
+        notes['%s "%s" could not be read and was left out (%s)' % (kind, str(name)[:60], str(err)[:60])] += 1
+
+
+def _layer_look(lay, f: dict, ltypes: dict) -> None:
+    col = f.get("color") or {"aci": 7}
+    aci = col.get("aci", 7)
+    aci = aci if 1 <= aci <= 255 else 7
+    lay.dxf.color = -aci if f.get("off") else aci
+    if "true" in col:
+        lay.dxf.true_color = col["true"]
+    if f.get("frozen"):
+        lay.freeze()
+    if f.get("locked"):
+        lay.lock()
+    if f.get("new_frozen"):
+        lay.dxf.flags = int(lay.dxf.flags) | 2
+    lay.dxf.plot = 1 if f.get("plot", True) else 0
+    lw = f.get("lineweight", 31)
+    lay.dxf.lineweight = LWEIGHTS[lw] if lw < len(LWEIGHTS) else -3
+    lt = ltypes.get(f.get("ltype"))
+    if lt:
+        lay.dxf.linetype = lt
 
 
 def _rehandle(doc, e, h: int, ctx: dict) -> None:
@@ -333,6 +365,7 @@ def _header_units(doc, info: dict, recs: dict) -> None:
 
 def build(info: dict):
     objs = info["objects"]
+    notes = collections.Counter()
     doc = ezdxf.new(DXFVER.get(info["version"], "R2018"), setup=False)
     recs = _records(info)
     if objs:
@@ -343,30 +376,27 @@ def build(info: dict):
         if o.name != "LTYPE" or not o.fields.get("name") or o.fields.get("broken"):
             continue
         name = _name(o.fields["name"])
-        ltypes[h] = name
-        if name.upper() in ("BYLAYER", "BYBLOCK", "CONTINUOUS") or name in doc.linetypes:
-            continue
-        dashes = [d for d, _flag in o.fields.get("dashes", [])]
-        if dashes:
-            lt = doc.linetypes.add(name, [sum(abs(d) for d in dashes)] + dashes, description=o.fields.get("description", ""))
-        else:
-            lt = doc.linetypes.add(name, [0.0], description=o.fields.get("description", ""))
-        _move(doc, lt, h)
+        with _spared(notes, "Linetype", name):
+            if name.upper() not in ("BYLAYER", "BYBLOCK", "CONTINUOUS") and name not in doc.linetypes:
+                dashes = [d for d, _flag in o.fields.get("dashes", [])]
+                _move(doc, doc.linetypes.add(name, [sum(abs(d) for d in dashes)] + dashes if dashes else [0.0], description=o.fields.get("description", "")), h)
+            ltypes[h] = name
     styles = {}
     for h, o in sorted(objs.items()):
         if o.name == "STYLE" and o.fields.get("shapefile") and o.fields.get("font") and not o.fields.get("broken"):
-            if doc.styles.find_shx(o.fields["font"]) is None:
-                _move(doc, doc.styles.add_shx(o.fields["font"]), h)
+            with _spared(notes, "Shape file", o.fields["font"]):
+                if doc.styles.find_shx(o.fields["font"]) is None:
+                    _move(doc, doc.styles.add_shx(o.fields["font"]), h)
             continue
         if o.name != "STYLE" or not o.fields.get("name") or o.fields.get("broken") or o.fields.get("shapefile"):
             continue
         name = _name(o.fields["name"])
-        styles[h] = name
-        if name in doc.styles:
-            continue
-        st = doc.styles.add(name, font=o.fields.get("font") or "txt", dxfattribs={"height": o.fields.get("height", 0.0), "width": o.fields.get("width") or 1.0,
-                                                                                       "oblique": o.fields.get("oblique", 0.0)})
-        _move(doc, st, h)
+        with _spared(notes, "Text style", name):
+            if name not in doc.styles:
+                st = doc.styles.add(name, font=o.fields.get("font") or "txt", dxfattribs={"height": o.fields.get("height", 0.0), "width": o.fields.get("width") or 1.0,
+                                                                                               "oblique": o.fields.get("oblique", 0.0)})
+                _move(doc, st, h)
+            styles[h] = name
     linepattern.dress(doc, recs, ltypes, lambda v: _style_handle(doc, objs.get(_ref(v)), styles.get(_ref(v))), info["version"] >= 2007)
     info["_ltypes"] = ltypes
     info["_styles"] = styles
@@ -375,25 +405,14 @@ def build(info: dict):
         if o.name != "LAYER" or "name" not in o.fields:
             continue
         name = _name(o.fields["name"]) or "0"
-        layers[h] = name
-        col = o.fields.get("color") or {"aci": 7}
-        aci = col.get("aci", 7)
-        aci = aci if 1 <= aci <= 255 else 7
-        if name in doc.layers:
-            lay = doc.layers.get(name)
-        else:
-            lay = doc.layers.add(name)
-            _move(doc, lay, h)
-        lay.dxf.color = -aci if o.fields.get("off") else aci
-        if "true" in col:
-            lay.dxf.true_color = col["true"]
-        if o.fields.get("frozen"):
-            lay.freeze()
-        if o.fields.get("locked"):
-            lay.lock()
-        lt = ltypes.get(o.fields.get("ltype"))
-        if lt:
-            lay.dxf.linetype = lt
+        with _spared(notes, "Layer", name):
+            if name in doc.layers:
+                lay = doc.layers.get(name)
+            else:
+                lay = doc.layers.add(name)
+                _move(doc, lay, h)
+            layers[h] = name
+            _layer_look(lay, o.fields, ltypes)
     ctrl = next((o for o in objs.values() if o.name == "BLOCK_CONTROL" and "model" in o.fields), None)
     model_h = ctrl.fields["model"] if ctrl else 0
     paper_h = ctrl.fields["paper"] if ctrl else 0
@@ -404,44 +423,37 @@ def build(info: dict):
             model_h = h
         if not paper_h and low == "*paper_space":
             paper_h = h
-    used = {"*Model_Space", "*Paper_Space"}
+    used = {"*model_space", "*paper_space"}
     spaces = {model_h: doc.modelspace(), paper_h: doc.paperspace()}
     names = {}
     skipped = collections.Counter()
-    layouts = 0
     defs = {}
-    titles = {o.fields["block"]: _name(o.fields.get("name")) for o in objs.values() if o.name == "LAYOUT" and o.fields.get("block") and o.fields.get("name")}
-    first = titles.get(paper_h)
-    if first and first not in doc.layouts.names():
-        doc.layouts.rename(doc.paperspace().name, first)
+    papers = [paper_h] + [h for h, o in sorted(headers.items()) if h not in spaces and str(o.fields["name"]).lower().startswith("*paper_space")]
+    sheets, wins = sheetfile.of_records(doc, objs, recs, papers, notes)
+    spaces.update(sheets)
     for h, o in sorted(headers.items()):
-        if h in spaces:
+        if h in spaces or h in papers:
             continue
         nm = _name(o.fields["name"]) or "BLOCK"
-        if nm.lower().startswith("*paper_space"):
-            layouts += 1
-            lay = doc.layouts.new(_unique(titles.get(h) or "Layout%d" % (layouts + 1), set(doc.layouts.names())))
-            spaces[h] = lay
-            continue
         if o.fields.get("xref"):
             skipped["external reference " + nm] += 1
         own = _name((recs.get(_ref((recs.get(h) or {}).get("block_entity"))) or {}).get("name") or "")
         if nm.startswith("*") and own[:2].upper() == nm[:2].upper() and own[2:].isdigit():
             nm = own
         safe = _unique(nm if not nm.startswith("*") or nm[2:].isdigit() else "*" + nm[1:2].upper() + str(h), used)
-        names[h] = safe
-        spaces[h] = doc.blocks.new(safe, base_point=o.fields.get("base", (0, 0, 0)))
-        _move_block(doc, spaces[h], recs.get(h))
+        with _spared(notes, "Block", safe):
+            spaces[h] = doc.blocks.new(safe, base_point=o.fields.get("base", (0, 0, 0)))
+            names[h] = safe
+            _move_block(doc, spaces[h], recs.get(h))
     owned = collections.defaultdict(list)
     for h, o in sorted(objs.items()):
         if o.name in DRAWN or o.name in PARTS:
             owned[o.owner].append(o)
     placed = 0
-    notes = collections.Counter()
     kept = set()
     dimstyles = _dimstyles(doc, recs, info["version"], styles, ltypes, names)
     tabled = _tables_extra(doc, recs)
-    ctx = {"dimstyles": dimstyles,"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs, "notes": notes, "source_dir": info.get("source_dir"),
+    ctx = {"windows": wins, "dimstyles": dimstyles,"layers": layers, "ltypes": ltypes, "styles": styles, "objs": objs, "defs": defs, "notes": notes, "source_dir": info.get("source_dir"),
            "kept": kept, "moved": {}, "names": names, "target": _targets(doc, objs, recs, layers, ltypes, styles, names, spaces),
            "free": lambda h: "%X" % h not in doc.entitydb and "%X" % h not in kept}
     ctx["target"].update(tabled)
@@ -717,7 +729,8 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
     elif n == "VIEWPORT":
         if f["width"] <= 0 or f["height"] <= 0 or not hasattr(space, "add_viewport"):
             return False
-        vp = space.add_viewport(f["center"], (f["width"], f["height"]), f["view_center"], f["view_height"] or 1.0, dxfattribs=a)
+        number = layers["windows"].get(o.handle) or max([v.dxf.get("id", 0) for v in space.query("VIEWPORT")] + [1]) + 1
+        vp = space.new_entity("VIEWPORT", {**a, "id": number, "center": f["center"], "width": f["width"], "height": f["height"], "view_center_point": f["view_center"], "view_height": f["view_height"] or 1.0})
         vp.dxf.view_target_point = f["target"]
         vp.dxf.view_direction_vector = f["direction"]
         vp.dxf.view_twist_angle = math.degrees(f["twist"])
@@ -1012,8 +1025,15 @@ def to_dxf(path: str, out: str, held: dict | None = None) -> dict:
         dxfobjs.add_classes(doc, stats.pop("classes", ()))
         if held is not None:
             held.update(dwgplain.lift(doc))
-        doc.saveas(out)
-    except (ValueError, TypeError, KeyError, AssertionError, ezdxf.DXFError) as err:
+        try:
+            doc.saveas(out)
+        except Exception:
+            lost = sheetfile.sift(doc)
+            if not lost:
+                raise
+            stats["notes"] += lost
+            doc.saveas(out)
+    except (ValueError, TypeError, KeyError, AssertionError, AttributeError, IndexError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
     stats["version"] = info["version"]
     stats["units"] = info.get("units_source", "")
@@ -2610,7 +2630,7 @@ class _Importer:
                 v = db.get(self.x(h))
                 if v is not None and v.dxf.is_supported("visual_style_handle"):
                     v.dxf.visual_style_handle = self.x(r.get("visual_style"))
-            if r.get("_name") in ("VPORT", "UCS") and self.target.get(h):
+            if r.get("_name") in ("VPORT", "UCS", "LAYER") and self.target.get(h):
                 v = db.get(self.target[h])
                 if v is None:
                     continue
