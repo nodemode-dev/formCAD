@@ -20,6 +20,7 @@ SHEET_RATIOS = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1250, 2000, 2
 _lock = threading.Lock()
 _cache: "OrderedDict[str, tuple]" = OrderedDict()
 _sheets: dict = {}
+_read: "OrderedDict[tuple, object]" = OrderedDict()
 SCALE_RE = re.compile(r"\b1\s*:\s*(\d{1,5})\b")
 NUMBER_RE = re.compile(r"\b([A-Z]{1,3}[-.]?\d{2,4}(?:\.\d{1,2})?)\b")
 
@@ -59,9 +60,27 @@ def kind_of(path: str) -> str:
 
 
 def _drawing(path: str):
-    from app.doc.service import service
+    """The drawing of a DXF or DWG set, read for the review alone: it is not one of the open documents."""
+    from app.doc import xref
+    from app.doc.document import Document
+    from app.interchange import files
+    from app.interchange.errors import InterchangeError
 
-    doc = service.open_foreign(path)
+    key = (path, _mtime(path))
+    with _lock:
+        if key in _read:
+            _read.move_to_end(key)
+            return _read[key]
+    try:
+        drawing, _report, _kind = files.read_any(path, False, None, "", None, None)
+    except InterchangeError as err:
+        raise PageError(str(err))
+    doc = Document(drawing, os.path.splitext(os.path.basename(path))[0], path, "drawing", drawing.metric)
+    xref.resolve_all(drawing, path)
+    with _lock:
+        _read[key] = doc
+        while len(_read) > 4:
+            _read.popitem(last=False)
     return doc
 
 

@@ -234,6 +234,12 @@ def align(path_a: str, page_a: int, path_b: str, page_b: int) -> dict:
     if fa.sum() < 60 or fb.sum() < 60:
         out = {"matrix": list(IDENTITY), "scale": 1.0, "angle": 0.0, "shift": [0.0, 0.0], "overlap": 0.0, "before": 0.0, "ok": False, "how": "as drawn"}
         return out
+    same = 2.0 * float((fa & fb).sum()) / float(fa.sum() + fb.sum()) if fa.shape == fb.shape else 0.0
+    if same > 0.9:
+        out = {"matrix": list(IDENTITY), "scale": 1.0, "angle": 0.0, "shift": [0.0, 0.0], "overlap": round(same, 3), "before": round(same, 3), "ok": True, "how": "as drawn"}
+        with _lock:
+            _cache[key] = dict(out)
+        return out
     A, B = _points(_inner(fa), P.cell(path_a, page_a, fa.shape), 22000), _points(_inner(fb), P.cell(path_b, page_b, fb.shape), 9000)
     probe = A[:9000] if len(A) <= 9000 else A[np.random.default_rng(3).choice(len(A), 9000, replace=False)]
     tree = cKDTree(A)
