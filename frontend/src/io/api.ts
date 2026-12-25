@@ -143,6 +143,27 @@ export function token(): string {
 }
 
 const TIMEOUT_MS = 30000;
+const ASK_MS = 5000;
+
+export interface BusyDoc { id: string; name: string; what: string; seconds: number; stopping: boolean }
+
+/** A long command is no failure: the engine says whether it still works on this document. */
+async function stillWorking(path: string): Promise<boolean> {
+  const id = /^\/api\/docs\/([^/?#]+)\//.exec(path)?.[1];
+  if (!id) return false;
+  const ctl = new AbortController();
+  const timer = window.setTimeout(() => ctl.abort(), ASK_MS);
+  try {
+    const res = await fetch('/api/busy', { headers: { 'X-FormCAD-Token': token() }, signal: ctl.signal });
+    return res.ok && (await res.json() as { items: BusyDoc[] }).items.some((d) => d.id === decodeURIComponent(id));
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export const stopWork = (id: string): Promise<{ stopping: boolean }> => call('POST', `/api/busy/${encodeURIComponent(id)}/stop`);
 
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
@@ -150,13 +171,16 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   if (tok) headers['X-FormCAD-Token'] = tok;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const ctl = new AbortController();
-  const timer = window.setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  let over = false;
+  const late = (): void => { void stillWorking(path).then((yes) => { if (over) return; if (yes) timer = window.setTimeout(late, TIMEOUT_MS); else ctl.abort(); }); };
+  let timer = window.setTimeout(late, TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal });
   } catch (e) {
     throw new ApiError(0, e instanceof DOMException && e.name === 'AbortError' ? 'The engine did not answer in time' : 'The engine is not reachable');
   } finally {
+    over = true;
     window.clearTimeout(timer);
   }
   if (!res.ok) {

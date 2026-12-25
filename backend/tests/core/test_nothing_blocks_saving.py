@@ -219,3 +219,42 @@ def test_the_window_hears_which_drawing_is_busy_and_when_it_is_free(docs):
         events.unsubscribe(said.append)
     assert row["doc"] == doc.id and row["label"] == "Told: Part rebuild" and row["stop"] is True
     assert json.dumps(row)
+
+
+def test_an_import_and_an_edit_at_the_same_time_stay_two_steps(engine, docs, tmp_path):
+    from app.doc.entities import entity_from_dict
+
+    doc = docs("TwoAtOnce")
+    live = service.docs[doc.id]
+    started, go = threading.Event(), threading.Event()
+
+    def importing():
+        with live.transaction("IMPORT"):
+            live.drawing.add_entity(entity_from_dict({"kind": "circle", "center": [1, 2, 0], "radius": 3.0, "layer": "0"}))
+            started.set()
+            go.wait(20.0)
+
+    job = threading.Thread(target=importing, daemon=True)
+    job.start()
+    started.wait(10.0)
+    typed = threading.Thread(target=lambda: doc.command("line", points=[[0, 0], [5, 0]]), daemon=True)
+    typed.start()
+    typed.join(0.5)
+    go.set()
+    job.join(10.0)
+    typed.join(10.0)
+    assert doc.kinds() == {"circle": 1, "line": 1}
+    doc.undo()
+    assert doc.kinds() == {"circle": 1}
+
+
+def test_a_change_from_a_panel_while_a_command_waits_reaches_the_window(docs):
+    doc = docs("PanelMeanwhile")
+    doc.type("CIRCLE", "0,0", "5")
+    circle = doc.handles()[0]
+    doc.type("TEXT", "10,10", "2.5", "0", "hi")
+    assert doc.state()["active"]
+    rev = doc.rev()
+    doc.put("/properties", {"handles": [circle], "changes": {"color": 3}})
+    news = doc.snapshot(rev)["entities"]
+    assert (circle, 3) in [(e["handle"], e["color"]) for e in news]

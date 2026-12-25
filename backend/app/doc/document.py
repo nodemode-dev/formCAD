@@ -41,6 +41,7 @@ class Document:
         self.live = None
         self.lock = busy.DocLock(self)
         self._tx = None
+        self._tx_turn = 0
         self._tx_depth = 0
         self._states = itertools.count(1)
         self.state_id = next(self._states)
@@ -101,6 +102,7 @@ class Document:
         if self.lock.stopping:
             raise CommandFailed(busy.STOPPED)
         self._tx = Tx(label)
+        self._tx_turn = self.lock.turns
         self._tx_depth = 1
         self.drawing.recorder = self._tx
         return self._tx
@@ -189,12 +191,14 @@ class Document:
         if not tx.before:
             return None
         deltas = changes(tx.before, self.drawing.ents)
-        bad = busy.STOPPED if self.lock.stopping else self._check_changed(tx.before, deltas)
+        bad = busy.STOPPED if self.lock.stopping else self.lock.broken or self._check_changed(tx.before, deltas)
         if not bad and self.live is not None:
             bad = self.live.stage(tx, deltas)
         if bad:
             self._put_back(tx)
             raise CommandFailed(bad)
+        if tx.label != "REBUILD":
+            busy.committed()
         self.rev += 1
         self._touch(tx.before.keys(), self.rev)
         before_state = self.state_id
@@ -228,16 +232,20 @@ class Document:
 
     @contextmanager
     def transaction(self, label: str, undoable: bool = True):
-        self.begin(label)
-        try:
-            yield self._tx
-        except BaseException:
-            self.rollback()
-            raise
-        else:
-            step = self.commit(undoable)
-            if step is not None:
-                self.announce("edit")
+        with self.lock:
+            self.begin(label)
+            try:
+                yield self._tx
+            except BaseException:
+                self.rollback()
+                raise
+            else:
+                step = self.commit(undoable)
+                if step is not None:
+                    self.announce("edit")
+                elif self._tx is not None and self._tx_turn != self.lock.turns:
+                    # A change from a panel while a command waits for input belongs to that command's step. The window has to see it now.
+                    self.live_touch()
 
     def _touch(self, keys, rev: int) -> None:
         d = self.drawing

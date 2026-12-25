@@ -18,6 +18,8 @@ RECORD = Path(__file__).resolve().parents[1] / "data" / "bim-licence.json"
 RETRY_AFTER = 30.0
 HELLO_TIMEOUT = 90.0
 MAX_DOWNLOAD = 700 << 20
+HELD = ("model", "models", "old", "new")
+RESTARTED = "The BIM worker had to start again in the middle of this. Nothing was changed; try the step once more."
 
 
 class BimError(RuntimeError):
@@ -89,7 +91,8 @@ def _drop() -> None:
 
 
 def generation() -> int:
-    return _generation
+    worker = _worker
+    return _generation + (1 if worker is not None and not worker.alive() else 0)
 
 
 def probe(force: bool = False):
@@ -111,8 +114,7 @@ def probe(force: bool = False):
         _message = "The BIM worker is starting."
         worker = None
         try:
-            worker = kernel.Worker(_found[0], "The BIM worker")
-            info = worker.call("hello", timeout=HELLO_TIMEOUT)
+            worker, info = kernel.started(_found[0], "The BIM worker", HELLO_TIMEOUT)
         except (OSError, kernel.KernelError) as err:
             if worker is not None:
                 worker.stop()
@@ -137,17 +139,26 @@ def call(method: str, params: dict | None = None, timeout: float = 300.0):
         if not busy.in_turn(_call_lock, timeout, BimError):
             raise BimError("The BIM worker is busy with another model.")
         try:
-            if probe() is None or _worker is None:
-                raise BimError(_message)
-            with _lock:
-                worker = _worker
-                _serving = ticket
-            busy.check(BimError)
-            try:
-                return worker.call(method, params or {}, timeout)
-            except kernel.KernelError as err:
+            # A call that names no model of the dead worker can be asked again.
+            free = not any(name in (params or {}) for name in HELD)
+            for again in (free, False):
+                if probe() is None or _worker is None:
+                    raise BimError(_message)
+                with _lock:
+                    worker = _worker
+                    _serving = ticket
                 busy.check(BimError)
-                raise BimError(str(err))
+                if not free:
+                    busy.intact("bim", _generation, RESTARTED, BimError)
+                try:
+                    return worker.call(method, params or {}, timeout)
+                except kernel.KernelError as err:
+                    busy.check(BimError)
+                    if not isinstance(err, kernel.WorkerGone):
+                        raise BimError(str(err))
+                    if not again:
+                        busy.lost(str(err))
+                        raise BimError(str(err))
         finally:
             _serving = None
             _call_lock.release()

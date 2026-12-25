@@ -27,15 +27,21 @@ HELLO_TIMEOUT = 60.0
 MAX_DOWNLOAD = 800 << 20
 TOO_BIG = "The file needs more memory than this computer can give. It is very large or damaged."
 TOO_MUCH = "This needs more memory than this computer can give and was stopped. The 3D kernel starts again by itself."
+RESTARTED = "The 3D kernel had to start again in the middle of this. Nothing was changed; try the step once more."
 STARTING = "The 3D kernel is starting."
 OTHER = "The 3D kernel is still busy with other work. Wait for it or stop it, then try again."
 PIPE_HOLDS = 4096
+SHAPE = re.compile(r"s\d+")
 STATUS_WAITS = 5.0
 FILE_READS = ("threedm_info", "threedm_read", "xde_read", "shape_load", "open")
 
 
 class KernelError(RuntimeError):
     pass
+
+
+class WorkerGone(KernelError):
+    """The worker ended by itself, with all it held."""
 
 
 def memory_limit() -> int:
@@ -152,6 +158,8 @@ class Worker:
 
     def __init__(self, command: list[str], name: str = "The kernel worker") -> None:
         self.name = name
+        self.ended = False
+        self.unwanted = False
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1)
         self.lines: queue.Queue = queue.Queue()
         self.ids = itertools.count(1)
@@ -164,10 +172,15 @@ class Worker:
                 self.lines.put(line)
         except (OSError, ValueError):
             pass
+        self.ended = True
         self.lines.put(None)
 
     def alive(self) -> bool:
-        return self.process.poll() is None
+        return not self.ended and self.process.poll() is None
+
+    def gone(self) -> "WorkerGone":
+        self.kill()
+        return WorkerGone(f"{self.name} exited in the middle of this and starts again by itself. Nothing was changed; try the step once more.")
 
     def kill(self) -> None:
         self.process.kill()
@@ -189,8 +202,9 @@ class Worker:
             self.process.stdin.write(text)
             self.process.stdin.flush()
         except (OSError, ValueError) as err:
-            late = time.monotonic() >= deadline
-            raise KernelError(f"{self.name} did not answer {method} within {timeout:.0f} seconds. It was stopped and starts again by itself." if late else f"{self.name} is not answering ({err}).") from err
+            if time.monotonic() < deadline:
+                raise self.gone() from err
+            raise KernelError(f"{self.name} did not answer {method} in time ({timeout:.0f} seconds). It was stopped and starts again by itself.") from err
         finally:
             if limit is not None:
                 limit.cancel()
@@ -199,17 +213,21 @@ class Worker:
         while True:
             left = max(0.0, deadline - time.monotonic())
             try:
-                line = self.lines.get(timeout=min(left, 0.25) if most else left)
+                line = self.lines.get(timeout=min(left, 0.25))
             except queue.Empty as err:
-                if most and time.monotonic() < deadline:
-                    if resident(self.process.pid) < ceiling:
+                if time.monotonic() < deadline:
+                    # The end of the output can stay out when a program the worker started still holds it.
+                    if not self.alive() and self.lines.empty():
+                        raise self.gone() from err
+                    if not most or resident(self.process.pid) < ceiling:
                         continue
                     self.kill()
                     raise KernelError(TOO_BIG if method in FILE_READS else TOO_MUCH) from err
                 self.kill()
                 raise KernelError(f"{self.name} did not answer {method} in time ({timeout:.0f} seconds). It was stopped and starts again by itself.") from err
             if line is None:
-                raise KernelError(f"{self.name} exited.")
+                self.lines.put(None)
+                raise self.gone()
             try:
                 reply = json.loads(line)
             except ValueError:
@@ -235,6 +253,21 @@ class Worker:
                 stream.close()
             except (OSError, ValueError, AttributeError):
                 pass
+
+
+def started(command: list[str], name: str, timeout: float) -> tuple[Worker, dict]:
+    """A worker that has said hello. One that ends before that gets a second start."""
+    for again in (True, False):
+        worker = Worker(command, name)
+        try:
+            return worker, worker.call("hello", timeout=timeout)
+        except WorkerGone:
+            if not again or worker.unwanted:
+                raise
+        except BaseException:
+            worker.stop()
+            raise
+    raise WorkerGone(f"{name} did not start.")
 
 
 # _turn: one starts, uses or drops the worker at a time and may take long. _lock: the few values below, always short.
@@ -293,9 +326,9 @@ def probe(force: bool = False) -> dict | None:
                     from app.web.kernel_inproc import InProcess
 
                     worker = InProcess(_found[0])
+                    info = worker.call("hello", timeout=HELLO_TIMEOUT)
                 else:
-                    worker = Worker(_found[0])
-                info = worker.call("hello", timeout=HELLO_TIMEOUT)
+                    worker, info = started(_found[0], "The kernel worker", HELLO_TIMEOUT)
                 break
             except (OSError, KernelError) as err:
                 if worker is not None:
@@ -334,6 +367,14 @@ def _start() -> None:
         _publish()
 
 
+def names_shapes(value) -> bool:
+    if isinstance(value, str):
+        return SHAPE.fullmatch(value) is not None
+    if isinstance(value, dict):
+        return any(names_shapes(v) for v in value.values())
+    return isinstance(value, (list, tuple)) and any(names_shapes(v) for v in value)
+
+
 def abort(ticket) -> None:
     """Ends the call that holds this ticket, and no other. The next call starts a fresh worker."""
     with _lock:
@@ -349,12 +390,21 @@ def call(method: str, params: dict | None = None, timeout: float = 30.0):
         if not busy.in_turn(_turn, timeout, KernelError):
             raise KernelError(OTHER)
         try:
-            if probe() is None or _worker is None:
-                raise KernelError(_message)
-            with _lock:
-                _serving = ticket
-            busy.check(KernelError)
-            return _worker.call(method, params, timeout)
+            # A call that names no shape of the dead worker can be asked again.
+            for again in (True, False):
+                if probe() is None or _worker is None:
+                    raise KernelError(_message)
+                with _lock:
+                    _serving = ticket
+                busy.check(KernelError)
+                busy.intact("kernel", _serial, RESTARTED, KernelError)
+                try:
+                    return _worker.call(method, params, timeout)
+                except WorkerGone as err:
+                    busy.check(KernelError)
+                    if not again or names_shapes(params):
+                        busy.lost(str(err))
+                        raise
         except KernelError:
             busy.check(KernelError)
             raise
@@ -411,6 +461,7 @@ def stop_worker(name: str, starting, calling, drop) -> None:
             calling.release()
     for worker in list(Worker.running):
         if worker.name == name:
+            worker.unwanted = True
             worker.kill()
 
 

@@ -128,7 +128,7 @@ def is_run_token(given: str | None) -> bool:
 
 class Guard:
     def __init__(self, app, origins: list[str]) -> None:
-        self.app = app
+        self.app = busy.SecondTry(app)
         self.allowed = {key for key in (_origin_key(o) for o in origins) if key is not None}
 
     def origin_ok(self, headers: dict[str, str]) -> bool:

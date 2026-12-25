@@ -1,9 +1,10 @@
+import { stopWork } from '../io/api';
 import { events } from '../io/events';
-import { el, patchList, q, setHidden, setStyleVar, setText, setTitle } from './dom';
+import { el, patchList, q, setDisabled, setHidden, setStyleVar, setText, setTitle } from './dom';
 import { onLanguage, t } from './i18n';
 import { toast } from './toast';
 
-export interface JobInfo { id: string; label: string; progress: number | null; message: string }
+export interface JobInfo { id: string; label: string; progress: number | null; message: string; stop?: string }
 
 const ENDED = /^(done|finished|complete|completed|success|succeeded|error|failed|cancelled|canceled)$/i;
 const FAILED = /^(error|failed)$/i;
@@ -25,7 +26,7 @@ export class JobTracker {
       const prev = this.jobs.get(id);
       const raw = typeof e.progress === 'number' ? e.progress : null;
       const progress = raw === null ? prev?.progress ?? null : Math.min(1, Math.max(0, raw > 1 ? raw / 100 : raw));
-      this.jobs.set(id, { id, label: e.label ?? prev?.label ?? 'Job', progress, message: e.message ?? prev?.message ?? '' });
+      this.jobs.set(id, { id, label: e.label ?? prev?.label ?? 'Job', progress, message: e.message ?? prev?.message ?? '', stop: e.stop && e.doc ? e.doc : undefined });
       this.emit();
     });
     events.onState((s) => { if (s !== 'open' && this.jobs.size) { this.jobs.clear(); this.emit(); } });
@@ -99,6 +100,11 @@ export class JobsList {
       key: (j) => j.id,
       create: (j) => {
         const row = el('<div class="cv-jobs-row" role="listitem"><span class="cv-jobs-name"></span><span class="cv-jobs-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></span><span class="cv-jobs-pct"></span></div>');
+        if (j.stop) {
+          const doc = j.stop, b = el<HTMLButtonElement>('<button class="cv-toast-action" type="button"></button>');
+          b.addEventListener('click', () => { setDisabled(b, true); stopWork(doc).catch((e: unknown) => { setDisabled(b, false); toast(e instanceof Error ? e.message : String(e), 'error'); }); });
+          q(row, '.cv-jobs-pct').append(b);
+        }
         this.fill(row, j);
         return row;
       },
@@ -115,6 +121,7 @@ export class JobsList {
     setTitle(name, j.message ? `${j.label}: ${j.message}` : j.label);
     setStyleVar(bar, '--p', `${pct}%`);
     if (bar.getAttribute('aria-valuenow') !== String(pct)) bar.setAttribute('aria-valuenow', String(pct));
-    setText(q(row, '.cv-jobs-pct'), j.progress === null ? '' : `${pct}%`);
+    if (j.stop) setText(q(row, '.cv-toast-action'), t('Stop'));
+    else setText(q(row, '.cv-jobs-pct'), j.progress === null ? '' : `${pct}%`);
   }
 }

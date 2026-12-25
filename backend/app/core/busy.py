@@ -38,6 +38,19 @@ class Stopped(ValueError):
     pass
 
 
+class Errand:
+    """What one request met on its way: a worker that died under it, and whether it had changed a drawing before that."""
+
+    __slots__ = ("gone", "committed")
+
+    def __init__(self) -> None:
+        self.gone = False
+        self.committed = False
+
+
+ERRAND: contextvars.ContextVar = contextvars.ContextVar("formcad_errand", default=None)
+
+
 class Busy(HTTPException):
     def __init__(self, lock: "DocLock") -> None:
         self.what, self.seconds = lock.what(), int(lock.seconds())
@@ -64,11 +77,14 @@ class DocLock:
         self.owner = 0
         self.depth = 0
         self.since = 0.0
+        self.turns = 0
         self.lends = 0
         self.guest = 0
         self.stopping = False
         self.breaker = None
         self.route = ""
+        self.starts: dict = {}
+        self.broken = ""
 
     def ident(self) -> str:
         return str(getattr(self._doc(), "id", ""))
@@ -91,6 +107,7 @@ class DocLock:
         if self.depth == 1:
             self.owner = threading.get_ident()
             self.since = time.monotonic()
+            self.turns += 1
             self.route = ROUTE.get()
             _held_here().append(self)
             _held[id(self)] = self
@@ -144,6 +161,8 @@ class DocLock:
         self.owner = 0
         self.stopping = False
         self.breaker = None
+        self.starts = {}
+        self.broken = ""
         here = _held_here()
         if self in here:
             here.remove(self)
@@ -238,6 +257,30 @@ def check(error=Stopped) -> None:
         raise error(STOPPED)
 
 
+def lost(why: str) -> None:
+    """A worker died, and with it all shapes or models this piece of work had made there. What follows would mix two starts of
+    the worker, so the whole piece ends here and nothing of it is kept."""
+    for lock in _held_here():
+        lock.broken = lock.broken or why
+    errand = ERRAND.get()
+    if errand is not None:
+        errand.gone = True
+
+
+def intact(worker: str, start: int, why: str, error=Stopped) -> None:
+    """Raises when this piece of work has already met another start of the same worker."""
+    for lock in _held_here():
+        if lock.broken or lock.starts.setdefault(worker, start) != start:
+            lost(why)
+            raise error(lock.broken)
+
+
+def committed() -> None:
+    errand = ERRAND.get()
+    if errand is not None:
+        errand.committed = True
+
+
 @contextlib.contextmanager
 def lent(breaker=None):
     """Around the time a thread only waits for another program. `breaker` ends that wait from outside."""
@@ -305,3 +348,50 @@ def _tell() -> None:
             idle = 0 if now or _held else idle + 1
     finally:
         _watching = False
+
+
+class SecondTry:
+    """A request that lost its worker before it changed anything runs once more with the new worker. The person notices a
+    short pause instead of an error. Lines typed into an open command are left out, because the command has ended."""
+
+    LIMIT = 4 << 20
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        path = scope.get("path", "")
+        length = next((v for k, v in scope.get("headers") or [] if k == b"content-length"), b"0")
+        if scope["type"] != "http" or not path.startswith("/api/") or path.endswith("/input") or not length.isdigit() or int(length) > self.LIMIT:
+            await self.app(scope, receive, send)
+            return
+        read: list = []
+
+        async def reading():
+            message = await receive()
+            if message["type"] == "http.request":
+                read.append(message)
+            return message
+
+        errand = Errand()
+        dropped = False
+
+        async def sending(message) -> None:
+            nonlocal dropped
+            if message["type"] == "http.response.start" and errand.gone and not errand.committed:
+                dropped = True
+            if not dropped:
+                await send(message)
+
+        mark = ERRAND.set(errand)
+        try:
+            await self.app(dict(scope), reading, sending)
+        finally:
+            ERRAND.reset(mark)
+        if dropped:
+            left = iter(read)
+
+            async def again():
+                return next(left, None) or await receive()
+
+            await self.app(scope, again, send)
