@@ -274,3 +274,31 @@ def test_ties_are_kept_in_the_file(doc, engine, tmp_path):
     again = engine.open_doc(path)
     move(again, walls[1], dx=1000)
     assert area(again, slab) == pytest.approx(11.3 * 8.3)
+
+
+def test_dimensions_keep_their_places_on_moved_split_and_turned_walls(doc):
+    from app.building import annotate
+    from app.building import model as M
+    from app.doc.service import service
+
+    walls = ring(doc)
+    window = add(doc, kind="window", host=walls[0], at=7000, width=1000, height=1000, sill=900)
+    refs = [{"t": "corner", "a": [walls[0], -1], "b": [walls[3], -1]}, {"t": "jamb", "e": window, "x": -1, "s": -1}, {"t": "face", "e": walls[0], "s": -1, "end": 1, "d": 1000.0}, {"t": "corner", "a": [walls[0], -1], "b": [walls[1], -1]}]
+    view = doc.post("/sheets/views", {"type": "plan", "storey": "L0", "scale": 50})["result"]["id"]
+    doc.post("/sheets/views/%s/notes" % view, {"type": "dim", "refs": refs, "at": [0, -2000]})
+    d = service.get(doc.id).drawing
+
+    def xs():
+        h, v = M.header(d), d.header["SHEETS"]["views"][view]
+        return [round(annotate.place(h, v, r)[0], 3) for r in v["notes"][0]["refs"]]
+
+    assert xs() == [-150, 6500, 9000, 10150]
+    move(doc, walls[3], dx=-1000)
+    assert xs() == [-1150, 6500, 9000, 10150]
+    doc.post("/building/walls/%s/split" % walls[0], {"at": [4000, 0]})
+    assert xs() == [-1150, 6500, 9000, 10150]
+    new = [e["id"] for e in kinds(doc, "wall")][-1]
+    doc.post("/building/walls/turn", {"elements": [walls[0], new]})
+    assert xs() == [-1150, 6500, 9000, 10150]
+    doc.undo()
+    assert xs() == [-1150, 6500, 9000, 10150]

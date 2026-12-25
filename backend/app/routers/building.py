@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.bim import store as bstore
-from app.building import cutting, edges, export, identity, massing, objects, placing, rooms, service, walls
+from app.building import annotate, cutting, edges, export, identity, massing, objects, placing, rooms, service, walls
 from app.building import model as M
 from app.building.model import BuildingError
 from app.core.outputs import OutputRefused, checked
@@ -184,13 +184,19 @@ def tie_edges(doc_id: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/building/walls/{wid}/split")
 def split_wall(doc_id: str, wid: str, body: Body) -> dict:
-    return edit(doc_id, "BSPLIT", lambda h, d: cutting.split(h, wid, (body.model_extra or {}).get("at")))
+    return edit(doc_id, "BSPLIT", lambda h, d: _split(h, d, wid, (body.model_extra or {}).get("at")))
+
+
+def _split(h: dict, d, wid: str, at) -> dict:
+    out = cutting.split(h, wid, at)
+    annotate.parted(d.drawing, h, *out["walls"])
+    return out
 
 
 @router.post("/docs/{doc_id}/building/walls/split")
 def split_near(doc_id: str, body: Body) -> dict:
     v = body.model_extra or {}
-    return edit(doc_id, "BSPLIT", lambda h, d: cutting.split(h, placing.wall_near(h, str(v.get("storey") or ""), M.pt(v.get("at"), "point"))[0], v.get("at")))
+    return edit(doc_id, "BSPLIT", lambda h, d: _split(h, d, placing.wall_near(h, str(v.get("storey") or ""), M.pt(v.get("at"), "point"))[0], v.get("at")))
 
 
 @router.post("/docs/{doc_id}/building/walls/trim")
@@ -207,7 +213,12 @@ def trim_walls(doc_id: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/building/walls/turn")
 def turn_walls(doc_id: str, body: Body) -> dict:
-    return edit(doc_id, "BTURN", lambda h, d: {"turned": cutting.turn(h, list((body.model_extra or {}).get("elements") or []))})
+    def run(h, d):
+        done = cutting.turn(h, list((body.model_extra or {}).get("elements") or []))
+        annotate.turned(d.drawing, h, done)
+        return {"turned": done}
+
+    return edit(doc_id, "BTURN", run)
 
 
 @router.post("/docs/{doc_id}/building/walls/{wid}/length")

@@ -117,3 +117,19 @@ def test_a_site_without_a_building_keeps_its_ids_too(doc, engine, tmp_path):
     first = read(doc, "a.ifc")
     doc.post("/save", {"path": str(path)})
     assert len(first) >= 3 and read(engine.open_doc(path), "b.ifc") == first
+
+
+def test_pipes_and_ducts_without_a_building_keep_their_ids_too(doc, engine, tmp_path):
+    import re
+
+    system = doc.post("/systems/systems", {"name": "Air", "type": "supply"})["result"]["id"]
+    doc.post("/systems/runs", {"kind": "duct", "system": system, "path": [[0, 0, 2500], [6000, 0, 2500]], "d": 400})
+    path = tmp_path / "air.fcad"
+
+    def read(it, name):
+        it.post("/systems/ifc", {"path": str(tmp_path / name)})
+        return sorted(re.findall(r"=IFC(?!REL|PROP)[A-Z0-9]+\('([0-3][0-9A-Za-z_$]{21})'", (tmp_path / name).read_text(encoding="utf-8")))
+
+    first = read(doc, "a.ifc")
+    doc.post("/save", {"path": str(path)})
+    assert len(first) >= 4 and read(engine.open_doc(path), "b.ifc") == first

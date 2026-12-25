@@ -312,7 +312,9 @@ def export_ifc(doc_id: str, body: IfcBody) -> dict:
             items.append({"id": str(g), "class": str(ea["classes"][i]), "system": on.get(str(g), ""), "name": x.get("name") or str(g), "verts": ea["verts"][used].round(2).tolist(), "tris": inv.reshape(-1, 3).tolist(), "psets": {"FormCAD_Electrical": {k: v for k, v in x.items() if isinstance(v, (int, float))}}})
         if not items:
             raise Y.SystemsError("Add runs or equipment before exporting.")
-        return {"key": d.id, "systems": [*({"id": s["id"], "name": s["name"], "type": s["type"]} for s in S["systems"].values()), *({**c, "type": "electrical"} for c in circuits)], "items": items}
+        from app.building import identity
+
+        return {"key": identity.lasting(d), "systems": [*({"id": s["id"], "name": s["name"], "type": s["type"]} for s in S["systems"].values()), *({**c, "type": "electrical"} for c in circuits)], "items": items}
 
     params = read(doc_id, payload)
     try:
