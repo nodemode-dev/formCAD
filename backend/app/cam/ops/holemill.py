@@ -38,20 +38,27 @@ def gen_bore(ctx):
         if R <= 0.01:
             raise CamError("A %.3g mm hole is not larger than the %.3g mm cutter." % (hole["diameter"], t.diameter))
         cx, cy = hole["x"], hole["y"]
-        pen.over(cx, cy)
-        pen.feed(cx, cy, h.top + 0.5, f["vf_plunge"], "approach")
-        pen.feed(cx + R, cy, h.top + 0.5, f["vf_ramp"], "lead")
         z = h.top + 0.5
         turns = max(1, int(math.ceil((z - bottom) / p["pitch"] - 1e-9)))
-        limits.need(turns, "passes", "Helix turns")
-        for k in range(2 * turns):
-            zn = z - (z - bottom) * (k + 1) / (2 * turns)
-            ang = math.pi * (k + 1) * (1 if sense == "ccw" else -1)
-            pen.arc(sense, cx + R * math.cos(ang), cy + R * math.sin(ang), zn, cx, cy, zn, f["vf_ramp"], "ramp")
-        for k in range(2):
-            ang = math.pi * (2 * turns + k + 1) * (1 if sense == "ccw" else -1)
-            pen.arc(sense, cx + R * math.cos(ang), cy + R * math.sin(ang), bottom, cx, cy, bottom, f["vf_cut"], "cut")
-        pen.feed(cx, cy, bottom, f["vf_cut"], "lead")
+        inner = 0.9 * t.radius
+        rings = max(0, int(math.ceil((R - inner) / (1.6 * t.radius) - 1e-9))) if R > t.radius else 0
+        limits.need(turns * (rings + 1), "passes", "Helix turns")
+        pen.over(cx, cy)
+        pen.feed(cx, cy, z, f["vf_plunge"], "approach")
+        for ring in range(rings + 1):
+            ctx.check()
+            r = inner + (R - inner) * ring / rings if rings else R
+            if ring:
+                pen.rapid(cx, cy, z, k="retract")
+            pen.feed(cx + r, cy, z, f["vf_ramp"], "lead")
+            for k in range(2 * turns):
+                zn = z - (z - bottom) * (k + 1) / (2 * turns)
+                ang = math.pi * (k + 1) * (1 if sense == "ccw" else -1)
+                pen.arc(sense, cx + r * math.cos(ang), cy + r * math.sin(ang), zn, cx, cy, zn, f["vf_ramp"], "ramp")
+            for k in range(2):
+                ang = math.pi * (2 * turns + k + 1) * (1 if sense == "ccw" else -1)
+                pen.arc(sense, cx + r * math.cos(ang), cy + r * math.sin(ang), bottom, cx, cy, bottom, f["vf_cut"], "cut")
+            pen.feed(cx, cy, bottom, f["vf_cut"], "lead")
         pen.rapid(cx, cy, h.retract, k="retract")
         rows.append({"x": cx, "y": cy, "diameter": hole["diameter"], "turns": turns})
         ctx.progress((i + 1) / max(1, len(rows)))

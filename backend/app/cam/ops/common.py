@@ -192,6 +192,8 @@ def arc_run(pts, i, tol, max_radius=1500.0):
         cr = v[:-1, 0] * v[1:, 1] - v[:-1, 1] * v[1:, 0]
         if np.any(cr * turn < -1e-9):
             break
+        if np.any((v[:, 0] * (c[1] - seg[:-1, 1]) - v[:, 1] * (c[0] - seg[:-1, 0])) * turn < 0.0):
+            break
         ln = np.hypot(v[:, 0], v[:, 1])
         if np.any(ln > 2.0 * c[2]) or float((c[2] - np.sqrt(np.maximum(c[2] * c[2] - (ln / 2.0) ** 2, 0.0))).max()) > tol:
             break

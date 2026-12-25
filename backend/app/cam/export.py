@@ -43,6 +43,7 @@ def post_text(doc, post_id: str, setup=None, ops=None, options=None) -> dict:
     elif opt.get("date") in (False, None):
         opt["date"] = ""
     res = post.generate(items, post_id, opt)
+    res["warnings"] = ["%s: %s" % (i["op"]["id"], i["toolpath"].meta["part_warning"]) for i in items if i["toolpath"].meta.get("part_warning")] + list(res["warnings"])
     res["ops"] = [i["op"]["id"] for i in items]
     return res
 
