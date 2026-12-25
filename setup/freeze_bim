@@ -15,7 +15,8 @@ pyinstaller --noconfirm --clean --onedir --name formcad-bim \
   --collect-all ifcopenshell --collect-all ifctester --collect-all bcf --collect-all ifcdiff --collect-all ifcclash --collect-all ifccsv \
   --hidden-import bim_methods --hidden-import bim_exchange --hidden-import bim_build --hidden-import bim_coord --hidden-import bim_site \
   --exclude-module tkinter --exclude-module ifctester.web --exclude-module ifctester.webapp \
-  "${notes[@]}" "$src/bim/formcad_bim.py"
+  "${FC_LEFT_OUT[@]}" "${notes[@]}" "$src/bim/formcad_bim.py"
+fc_check_frozen dist/formcad-bim
 bin="dist/formcad-bim/formcad-bim${ext}"
 rm -rf dist/formcad-bim/_internal/ifctester/webapp dist/formcad-bim/_internal/ifcopenshell/*wgpu_native*
 [ "$(fc_os)" != windows ] || rm -f dist/formcad-bim/_internal/ifcopenshell/ifcopenshell_geometry_kernel_cgal*.dll dist/formcad-bim/_internal/ifcopenshell/ifcopenshell_geometry_svgfill*.dll

@@ -12,7 +12,8 @@ rm -rf build dist
 pyinstaller --noconfirm --clean --onedir --name formcad-kernel \
   --distpath dist --workpath build --specpath build \
   --collect-all OCP --collect-all build123d --hidden-import scipy.spatial \
-  "$src/kernel/formcad_kernel.py"
+  "${FC_LEFT_OUT[@]}" "$src/kernel/formcad_kernel.py"
+fc_check_frozen dist/formcad-kernel
 bin="dist/formcad-kernel/formcad-kernel${ext}"
 [ "$(fc_os)" != macos ] || fc_flatten_frozen "dist/formcad-kernel"
 reply="$(printf '{"id":1,"method":"hello","params":{}}\n{"id":2,"method":"shutdown","params":{}}\n' | "$bin" | head -n 1)"
