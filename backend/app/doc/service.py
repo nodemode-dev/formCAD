@@ -169,7 +169,7 @@ class Service:
         return doc
 
     @_opens
-    def open_foreign(self, full: str,recover: bool = False, unit: str = "", options=None) -> Document:
+    def open_foreign(self, full: str, recover: bool = False, unit: str = "", options=None) -> Document:
         from app.interchange import files
         from app.interchange.errors import InterchangeError
 

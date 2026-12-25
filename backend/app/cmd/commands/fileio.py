@@ -99,13 +99,8 @@ def do_export(ctx, path, version="", binary=False, unit="", options=None):
     if ext in files.PLOT_EXT:
         from app.cmd.commands import plot as P
 
-        try:
-            with faults.writing(path) as tmp:
-                raw = {"layout": P.current_name(ctx), "path": tmp}
-                res = P.run_plot(ctx, raw, None if ext != ".png" else "png", svg=ext == ".svg") if ext != ".pdf" else P.run_plot(ctx, raw, "pdf")
-        except InterchangeError as err:
-            raise CommandError(str(err))
-        res["path"] = path
+        raw = {"layout": P.current_name(ctx), "path": path}
+        res = P.run_plot(ctx, raw, None if ext != ".png" else "png", svg=ext == ".svg") if ext != ".pdf" else P.run_plot(ctx, raw, "pdf")
         P.echo(ctx, res)
         return P.pack(res)
     try:

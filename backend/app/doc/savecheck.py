@@ -19,7 +19,7 @@ def loss(doc, path: str = "") -> dict:
     ext = os.path.splitext(target)[1].lower()
     if ext not in LOSSY:
         return {"dropped": {}, "types": [], "more": 0, "backup": backup_note(doc, target)}
-    from app.interchange import dxf_write, dxfcommon
+    from app.interchange import dxf_write, dxfcommon, faults
     from app.interchange.errors import InterchangeError, Report
 
     fx = (doc.drawing.foreign or {}).get("dxf", {})
@@ -28,7 +28,9 @@ def loss(doc, path: str = "") -> dict:
     with tempfile.TemporaryDirectory(prefix="fcsv_") as tmp:
         try:
             dxf_write.write_file(doc.drawing, os.path.join(tmp, "check.dxf"), ver or "R2018", report, 6)
-        except InterchangeError:
+        except Exception as err:
+            if not isinstance(err, InterchangeError):
+                faults.log("the check before a save stopped", err)
             return {"dropped": {}, "types": [], "more": 0, "backup": backup_note(doc, target)}
     dropped = dict(report.dropped)
     names = [(k[:MAX_NAME], n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0]))]

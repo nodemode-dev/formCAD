@@ -1,5 +1,6 @@
 import inspect
 import json
+import logging
 import math
 import re
 from dataclasses import dataclass, replace
@@ -859,6 +860,7 @@ class CommandRunner:
         """An error the engine defined itself is a refusal with a text for the user; anything else is a fault."""
         if type(err).__module__.startswith("app.") and str(err):
             return str(err)
+        logging.getLogger("formcad.commands").error("%s stopped on a fault", spec.name.upper(), exc_info=err)
         return "Internal error in %s: %s" % (spec.name.upper(), err)
 
     def _finish(self, run: Run, status: str) -> None:

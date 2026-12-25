@@ -173,7 +173,7 @@ def test_a_picture_export_that_fails_halfway_keeps_the_old_file(work, tmp_path, 
     path = tmp_path / ("sheet" + ext)
     path.write_bytes(old_bytes(ext))
     with monkeypatch.context() as m:
-        m.setattr(plot, "export_svg" if ext == ".svg" else "run", lambda doc, raw, output=None: breaks_halfway(0)(raw["path"]))
+        m.setattr(plot, "open", breaks_halfway(0), raising=False)
         check_message(cmd(work, "export", path=str(path))["error"], path.name)
     assert path.read_bytes() == old_bytes(ext) and os.listdir(tmp_path) == [path.name]
     out = ok(work, "export", path=str(path))
