@@ -2,6 +2,15 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.85.2 · 2026-12-24
+
+Licence details of the optional downloads. The app works as in 0.85.1.
+
+Fixed
+
+- The parts lists published with the 3D kernel, the mesher and the BIM worker name the licence of the whole download and of every part in it.
+- The README no longer names DWG tools to install: FormCAD reads and writes DWG itself.
+
 ## 0.85.1 · 2026-12-24
 
 The new build of the 3D kernel, 8.0.1-2.
