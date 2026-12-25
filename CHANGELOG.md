@@ -2,6 +2,35 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.85.3 · 2026-12-24
+
+Fixes for lost work, wrong toolpaths and drawings from other programs.
+
+Fixed
+
+- A DWG of version 2004 or later can be saved any number of times. Before, the second save stopped with "Internal Server Error". The draw order is kept each time.
+- Saving to DXF, DWG or DWT asks first when the file cannot hold everything, such as solids, meshes, 3D curves, sketches or building elements. The drawing stays marked as unsaved until you agree or save it as .fcad.
+- A save, export or plot that fails says why and leaves the file on disk as it was. Before, a failed STEP, IGES, 3DM, PDF, PNG or SVG export could destroy the file it was replacing.
+- A fault in one drawing no longer stops autosave for the others.
+- Adding a weld frame no longer deletes the bodies made before it. A drawing that lost a body this way gets it back at the next edit of the part.
+- Pushing or pulling a face with its sides following no longer removes other parts of the body, and a stored body no longer replaces the one that was there.
+- Find holes and pockets no longer takes a boss with a hole for a counterbore, so the toolpath leaves the boss standing. Bosses and pins on a pocket floor stay, open pockets stop at what stands beyond them, and blind holes reach their full depth.
+- Round pockets with an island no longer run into the wall, and wide bores no longer leave a post in the middle.
+- Mirrored blocks, arcs, polylines, hatches, texts and dimensions in DXF and DWG drawings from other programs appear on the correct side, with their attributes in place. Import such a drawing again if you saved it as .fcad before.
+- Mirroring or scaling an arrayed block moves every copy, and exploding or editing a mirrored block keeps its texts, arrays and hatches in place.
+- Multiline and multileader styles from other programs are read and saved, and a PDF sheet whose file is missing stays in the drawing as a placeholder.
+- On Linux, EnergyPlus and other programs that the installed app starts use the libraries of the system, so energy simulations run. If EnergyPlus cannot start, the Perform panel says why.
+- Agents and macros can no longer read files outside the folders you granted, whichever way a command, tool or drawing names the file.
+- WELDMEMBER works on frames whose members have no ids.
+
+Added
+
+- A toolpath made by Find holes and pockets warns when it would cut into the finished part, and a pocket says when its cutter is too wide to clear all of it.
+
+Changed
+
+- The Linux packages no longer contain GNU Readline, which FormCAD never used. A build stops if a library that must stay out gets in, and the third-party notices name the system libraries the engine can hold.
+
 ## 0.85.2 · 2026-12-24
 
 Licence details of the optional downloads. The app works as in 0.85.1.

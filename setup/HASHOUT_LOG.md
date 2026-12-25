@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Libraries that must stay out of a frozen folder · v0.85.3 (check_frozen.py, notices_system.py, lib.sh)
+
+`pdb`, `code` and `cmd` of the standard library try to import `readline`, so PyInstaller packed it with GNU Readline (GPL-3.0) wherever the Python in use links it, as in the Linux builds. `readline`, GNU dbm and, in the kernel, Tk are left out by name, and `check_frozen.py` looks through every frozen folder and stops the build when such a library is there, also when it is compiled into another file. `notices_system.py` holds the system libraries a Python runtime can bring; which of them are in a build depends on the system it was built on.
+
 ## Engine tests on macOS and Windows, and a frozen engine that is used · v0.83.0 (.github/workflows/ci.yml, smoke_engine.py)
 
 `engine-systems` runs the engine layer on macOS and Windows in two steps of about the same length, each with a limit of 7 minutes; on two Linux cores they take 1:25 and 1:05. The workers' layer stays on Linux, where they are installed.
