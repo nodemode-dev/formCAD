@@ -4,7 +4,7 @@ description: "Operates FormCAD through its MCP server and headless CLI. Use when
 license: Apache-2.0
 metadata:
   product: FormCAD
-  pack-version: "0.85.3"
+  pack-version: "0.86.0"
   audience: operating agent
 ---
 
@@ -38,7 +38,7 @@ FormCAD is a CAD engine with one document model: 2D drafting, parametric parts, 
 
 0. `formcad_status` first: it says whether the 3D kernel, the mesher and the BIM worker are installed and which folders are granted. Plan only what it allows.
 1. Discover: `formcad_list_commands` with a filter gives command ids. With a shell, `formcad-engine commands [text] --compact` also prints each command's `parameters`, and `scripts/list_tools.py --filter [text]` the listed tools with their schemas. Never invent a tool or argument; `references/command-catalogue.md` lists every command by group but the live list wins.
-2. Create or open a document with `formcad_new_document` and an explicit `template` (`metric`, `part`, `assembly`, `drawing-mm-a3`, `surface`, `form`, `graph`, `ecad`, `bim`; a bare call is not metric).
+2. Create or open a document with `formcad_new_document` and an explicit `template` (`metric`, `part`, `assembly`, `drawing-mm-a3`, `surface`, `form`, `graph`, `ecad`, `bim`), or `units` (`mm`, `cm`, `m`, `in`, `ft`); a bare call follows the person's setting, and every answer names the unit.
 3. Act. The standard profile lists `cmd_[id]` tools only for common drafting commands and read-only ones; calling another by its tool name is refused. Run every other command with `formcad_execute`: `{"command": "pushpull", "args": {"body": 257, "face": 6, "distance": 5}}`. Wherever this pack writes `cmd_[id]` and your tool list does not show it, use that form with the same arguments. `formcad_command_line` types like a person (spaces act as Enter). Studies and toolpaths run as jobs: `formcad_sim_start` or `formcad_cam_start`, then poll `formcad_job_status`.
 4. Check every result: `ok`, `error`, `output`; what a command made is in `result` (`result.handle`, `result.created`). A part feature returns a `state` with status ok or error; read it before the next step.
 5. Verify by measurement: `formcad_inspect`, `formcad_query_entities`, `formcad_render`, `cmd_bodymass`, check commands. Edits are undoable with `formcad_undo`.
