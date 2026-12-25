@@ -16,7 +16,7 @@ The EnergyPlus set has the same layout in `../energyplus/energyplus-licence.json
 | `source.lock` | `{path, sha256}` of `requirements.lock` |
 | `targets[triple]` | one entry per triple below |
 | `web` | `formcad-bim` only: the browser part, `{asset, folder, sha256, bytes, licence, wheels}`; `wheels` lists `{path, file, url, sha256, licence, source}` of each unchanged wheel |
-| `licence_gates` | name patterns that must not appear (`forbidden_names`) and patterns that need a person's review (`needs_review`) |
+| `licence_gates` | name patterns that must not appear (`forbidden_names`; `update_record.py` and `preflight.py` stop when a file or a needed system library matches one) and patterns that need a person's review (`needs_review`) |
 
 Triples: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`.
 

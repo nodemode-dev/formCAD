@@ -445,6 +445,11 @@ def dump(path, data):
     Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def forbidden_files(target, patterns):
+    names = [e["path"] for e in target.get("files", [])] + list(target.get("system_libraries_needed") or [])
+    return [n for n in names if any(fnmatch.fnmatchcase(n.rsplit("/", 1)[-1].lower(), p.lower()) for p in patterns)]
+
+
 def extract_checked(archive, destination):
     if destination.exists():
         shutil.rmtree(destination)

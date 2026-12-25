@@ -184,13 +184,6 @@
       "files": ["libffi*"]
     },
     {
-      "name": "GNU Readline",
-      "version": "of the build system",
-      "licence": "GPL-3.0-or-later",
-      "source": "https://ftp.gnu.org/gnu/readline/",
-      "files": ["libreadline*"]
-    },
-    {
       "name": "ncurses",
       "version": "of the build system",
       "licence": "X11-distribute-modifications-variant",

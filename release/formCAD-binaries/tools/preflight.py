@@ -36,6 +36,8 @@ def check_record(kind_name, path, problems):
         for key in ("protocol", "archive", "folder", "library_dir", "system_libraries_needed"):
             if key not in target:
                 problems.append(f"{path.name}/{triple}: missing {key}")
+        for name in fcbin.forbidden_files(target, (record.get("licence_gates") or {}).get("forbidden_names", [])):
+            problems.append(f"{path.name}/{triple}: {name} must not be in this release")
         names = {e["path"] for e in files}
         for doc in record.get("documents", {}):
             if doc not in names:

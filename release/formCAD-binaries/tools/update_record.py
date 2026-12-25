@@ -145,19 +145,21 @@ UPSTREAM = {
     ],
 }
 
+READLINE = ["libreadline*", "libhistory*", "readline*.so", "libgdbm*", "_gdbm*.so"]
+
 GATES = {
     "kernel": {
-        "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "libgpl*"],
+        "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "libgpl*", *READLINE],
         "needs_review": ["libfreeimage*", "libraw*", "libjasper*", "libquadmath*", "libgfortran*", "libgomp*"],
         "note": "review entries are bundled by the OpenCascade wheel or by numpy, scipy and scikit-learn wheels; each needs its licence text and source location in THIRD-PARTY-NOTICES.txt before a release is published",
     },
     "mesher": {
-        "forbidden_names": ["libx264*", "libgpl*"],
+        "forbidden_names": ["libx264*", "libgpl*", *READLINE],
         "needs_review": ["libGLU*", "libXmu*", "libXt*", "ng_mpich*", "ng_openmpi*", "libnggui*", "libtogl*"],
         "note": "Netgen's wheel carries its GUI and MPI pieces; the mesher never uses them and the freeze script excludes the GUI modules",
     },
     "bim": {
-        "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "ifcopenshell_geometry_kernel_cgal*.dll", "ifcopenshell_geometry_svgfill*.dll"],
+        "forbidden_names": ["libx264*", "libx265*", "libavcodec*", "ifcopenshell_geometry_kernel_cgal*.dll", "ifcopenshell_geometry_svgfill*.dll", *READLINE],
         "needs_review": [],
         "note": "the whole archive is GPL-3.0-or-later (bcf-client, and on Linux and macOS the plugins with CGAL compiled in); it is a separate program the app downloads on request and never links; SHARED-LIBRARIES.txt in each archive names the work, licence and source of every library file; the Windows archive leaves the CGAL plugins out, because they hold MPIR and MPFR in versions the wheel does not name",
     },
@@ -282,6 +284,9 @@ def main():
     }
     record["targets"] = dict(sorted(targets.items()))
     record["licence_gates"] = GATES[args.kind] if args.kind in GATES else kind["gates"]
+    forbidden = fcbin.forbidden_files(targets[args.triple], record["licence_gates"]["forbidden_names"])
+    if forbidden:
+        sys.exit(f"{args.triple}: this build holds or needs libraries that must not be in it: {', '.join(forbidden)}. Nothing was recorded.")
     fcbin.dump(path, record)
     print(f"recorded {len(entries)} files for {args.triple} in {path}")
 
