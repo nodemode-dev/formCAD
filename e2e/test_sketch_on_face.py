@@ -114,8 +114,10 @@ def test_a_sketch_snaps_to_the_corners_and_hole_centres_of_the_part_exactly(page
     corner, centre = flat([80.3, 50, 30]), flat([20, 25, 30])
     host = page.locator(".cv-canvas-top").bounding_box()
     box = page.locator(".cv-cmd-input")
-    box.fill("LINE")
-    box.press("Enter")
+    for line in ("SNAPMODE", "0", "OSMODE", "4133", "LINE"):
+        box.fill(line)
+        box.press("Enter")
+        page.wait_for_timeout(120)
     until(lambda: api.state()["active"], what="the line command")
     rim = [centre[0] + 6, centre[1]]
     for aim, near in ((corner, (4, 3)), (centre, (3, -4))):

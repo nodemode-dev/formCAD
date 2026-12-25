@@ -147,6 +147,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install the engine, the frontend, the development workers and the test tools
+        id: tools
         env:
           FORMCAD_LOCKED: 1
         run: |
@@ -164,9 +165,13 @@ jobs:
       - name: Interface logic
         timeout-minutes: 3
         run: ./formCAD test unit
-      - name: Engine
+      - name: Engine, areas a to h
         timeout-minutes: 7
-        run: ./formCAD test engine
+        run: ./formCAD test engine --ignore-glob='tests/[i-z]*'
+      - name: Engine, areas i to z
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test engine --ignore-glob='tests/[a-h]*'
       - name: Kernel, mesher and BIM workers
         timeout-minutes: 7
         env:
@@ -175,9 +180,13 @@ jobs:
       - name: Setup scripts
         timeout-minutes: 3
         run: ./formCAD test scripts
-      - name: The app in a browser
+      - name: The app in a browser, tests a to p
         timeout-minutes: 7
-        run: ./formCAD test browser --reruns 1
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[q-z]*'
+      - name: The app in a browser, tests q to z
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-p]*'
 
   engine-systems:
     needs: [backend]
