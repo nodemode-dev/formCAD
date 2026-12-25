@@ -105,7 +105,9 @@ button.pp-pick { display: inline-flex; align-items: center; justify-self: start;
 .rg-list { position: relative; min-height: 40px; max-height: 160px; overflow-y: auto; }
 .rg-empty { position: absolute; left: 0; right: 0; top: 10px; margin: 0; color: var(--text-muted); font-size: var(--fs-11); text-align: center; visibility: hidden; pointer-events: none; }
 .rg-empty.is-on { visibility: visible; }
-.rg-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-1); font-size: var(--fs-12); color: var(--text-primary); }
+.rg-new { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.rg-add { justify-self: end; }
+.rg-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 22px 22px; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-1); font-size: var(--fs-12); color: var(--text-primary); }
 .rg-row:hover { background: var(--bg-hover); }
 .rg-row.is-hidden .rg-name { color: var(--text-muted); }
 .rg-row.is-error .rg-name { color: var(--danger-text); }

@@ -7,12 +7,13 @@ import { button, buttons, checkCtl } from '../u8/ui';
 import { view3d } from '../view3d/mount';
 import { cam, frac, labelOf } from './cam-store';
 import { fieldForm } from './fields';
-import { b64f32, b64u8, camUrl, docCam, fillSelect, fixed, guard, progressBar, reportBox, req, secs, section, text, type Json } from './kit';
+import type { Wcs } from './toolpath-layer';
+import { b64f32, b64u8, camUrl, docCam, docUrl, fillSelect, fixed, guard, progressBar, reportBox, req, secs, section, text, type Json } from './kit';
 import type { SimLayer } from './sim-layer';
 
 export const simView: { layer: SimLayer | null } = { layer: null };
 
-interface Collision { op: string; move: number; kind: string; at: number[]; abc?: number[] | null; distance_mm?: number }
+interface Collision { op?: string; name?: string; move?: number; kind: string; at: number[]; abc?: number[] | null; distance_mm?: number }
 interface SimResult {
   mode: 'dexel' | 'voxel'; stock_volume_mm3?: number; removed_mm3?: number; final_volume_mm3?: number; min_distance_mm?: number | null;
   gouge?: { cells: number; max_depth_mm: number; area_mm2: number; first?: number[][] };
@@ -22,10 +23,13 @@ interface SimResult {
 interface Snap { nx?: number; ny?: number; cell?: number; origin?: number[]; top?: string; bottom?: string; gouge?: string; mode?: string; points?: string; count?: number }
 interface Pose { tip: number[] | null; axis: number[]; profile?: number[][]; holder?: number[][]; abc?: number[] | null; move?: number; op: number }
 
-const KIND_TEXT: Record<string, string> = { holder_stock: 'Holder hits stock', holder_fixture: 'Holder hits fixture', shank_stock: 'Shank hits stock', travel: 'Out of travel', rapid_in_stock: 'Rapid in stock', flute_length: 'Past the flute length' };
+const KIND_TEXT: Record<string, string> = { holder_stock: 'Holder hits stock', holder_fixture: 'Holder hits fixture', shank_stock: 'Shank hits stock', shank_fixture: 'Shank hits fixture', tool_fixture: 'Tool hits fixture', holder_table: 'Holder hits table', tool_table: 'Tool hits table', axis_limit: 'Past an axis limit', travel: 'Out of travel', rapid_in_stock: 'Rapid in stock', flute_length: 'Past the flute length' };
 
 export const simState: { job: string; result: SimResult | null; frame: number; frames: number; playing: boolean; setup: string; machine: string } = { job: '', result: null, frame: 0, frames: 0, playing: false, setup: '', machine: '' };
 let lastAc = { a: 0, c: 0 };
+interface Kept { job: string; result: SimResult; frame: number; frames: number; setup: string; machine: string; place: Wcs | null; snaps: Map<number, Snap>; poses: Map<number, Pose> }
+const KEEP = 6;
+const kept = new Map<string, Kept>();
 
 export function simPanel(): DockPanel {
   return {
@@ -81,12 +85,41 @@ export function simPanel(): DockPanel {
 
       live.append(sRun.root, sIssues.root, sPlay.root);
 
-      const snaps = new Map<number, Snap>();
-      const poses = new Map<number, Pose>();
+      let snaps = new Map<number, Snap>();
+      let poses = new Map<number, Pose>();
+      let place: Wcs | null = null;
       let timer = 0;
       let seq = 0;
+      let mine = docStore.activeId;
 
-      const jobBase = (): string => docCam(`/simulate/${encodeURIComponent(simState.job)}`);
+      const jobBase = (): string => docUrl(mine ?? '', `cam/simulate/${encodeURIComponent(simState.job)}`);
+
+      function turn(): void {
+        const next = docStore.activeId;
+        if (next === mine) return;
+        stop();
+        seq++;
+        if (mine && simState.result) {
+          kept.delete(mine);
+          kept.set(mine, { job: simState.job, result: simState.result, frame: simState.frame, frames: simState.frames, setup: simState.setup, machine: simState.machine, place, snaps, poses });
+          while (kept.size > KEEP) kept.delete(kept.keys().next().value as string);
+        }
+        mine = next;
+        const back = next ? kept.get(next) : undefined;
+        Object.assign(simState, back ? { job: back.job, result: back.result, frame: back.frame, frames: back.frames, setup: back.setup, machine: back.machine } : { job: '', result: null, frame: 0, frames: 0, setup: '', machine: '' });
+        snaps = back?.snaps ?? new Map();
+        poses = back?.poses ?? new Map();
+        place = back?.place ?? null;
+        lastAc = { a: 0, c: 0 };
+        simView.layer?.reset();
+        bar.set(0, '', false);
+        slider.max = String(Math.max(1, simState.frames));
+        slider.value = String(simState.frame);
+        setText(out, `${simState.frame} / ${simState.frames}`);
+        setText(joints, '-');
+        if (back) { paintReport(back.result); void go(back.frame).then(() => { if (mine === next && !showStock.get()) simView.layer?.setShown(false); }); } else report.set([], false);
+        paintIssues(simState.result);
+      }
 
       async function run(): Promise<void> {
         const s = cam.setup();
@@ -96,24 +129,39 @@ export function simPanel(): DockPanel {
         const o = opts.read();
         const body: Json = { setup: s.id, ops: [], cell: o.cell ?? 0, tolerance: o.tolerance ?? 0.01, gouge_tolerance: o.gouge_tolerance ?? 0.01, snapshots: o.snapshots ?? 40 };
         if (machineSel.value && s.machine === 'mill5') body.machine = machineSel.value;
+        turn();
+        const home = docStore.activeId;
+        const wcs = cam.wcsOf(s.id);
         const first = await guard(() => req<Json>('POST', docCam('/simulate'), body));
-        if (!first) return;
-        simState.job = String(first.job ?? '');
-        simState.setup = s.id;
-        simState.machine = body.machine ? String(body.machine) : '';
-        lastAc = { a: 0, c: 0 };
-        simView.layer?.reset();
-        bar.onCancel(() => { void req('POST', `${jobBase()}/cancel`).catch(() => undefined); });
-        bar.set(0, `${t('Simulating')} · 0 %`, true);
+        if (!first || !home) return;
+        const job = String(first.job ?? '');
+        const machine = body.machine ? String(body.machine) : '';
+        const base = docUrl(home, `cam/simulate/${encodeURIComponent(job)}`);
+        const here = (): boolean => mine === home;
+        if (here()) {
+          Object.assign(simState, { job, result: null, frame: 0, frames: 0, setup: s.id, machine });
+          place = wcs;
+          lastAc = { a: 0, c: 0 };
+          simView.layer?.reset();
+        }
+        bar.onCancel(() => { void req('POST', `${base}/cancel`).catch(() => undefined); });
+        if (here()) bar.set(0, `${t('Simulating')} · 0 %`, true);
         let res: Json | null = null;
         for (let i = 0; i < 12000; i++) {
-          res = await req<Json>('GET', jobBase()).catch(() => null);
+          res = await req<Json>('GET', base).catch(() => null);
           if (!res) break;
           const f = frac(res.progress as number);
-          bar.set(f, `${String(res.phase ?? t('Simulating'))} · ${Math.round(f * 100)} %`, true);
+          if (here()) bar.set(f, `${String(res.phase ?? t('Simulating'))} · ${Math.round(f * 100)} %`, true);
           if (!['running', 'queued'].includes(String(res.state))) break;
           await new Promise((r) => setTimeout(r, 250));
         }
+        if (!here()) {
+          const r = res?.state === 'done' ? res.result as SimResult : null;
+          if (r) kept.set(home, { job, result: r, frame: 0, frames: Number(r.snapshots ?? 0), setup: s.id, machine, place: wcs, snaps: new Map(), poses: new Map() });
+          return;
+        }
+        if (simState.job !== job) Object.assign(simState, { job, result: null, frame: 0, setup: s.id, machine });
+        place = wcs;
         bar.set(1, '', false);
         if (!res) { toast(t('The simulation answer was lost.'), 'error'); return; }
         if (res.state !== 'done') { report.set([`${t('Simulation')} ${String(res.state)}`, String(res.error ?? res.message ?? '')], res.state === 'failed'); return; }
@@ -143,8 +191,8 @@ export function simPanel(): DockPanel {
       function paintIssues(r: SimResult | null): void {
         const rows: Array<{ key: string; label: string; sub: string; at: number[]; abc?: number[] | null }> = [];
         const g = r?.gouge;
-        if (g && g.cells > 0) (g.first ?? []).slice(0, 20).forEach((p, i) => rows.push({ key: `g${i}`, label: t('Gouge'), sub: `${fixed(p[0], 3)} ${fixed(p[1], 3)} ${fixed(p[2], 3)}`, at: p }));
-        (r?.collisions ?? []).slice(0, 60).forEach((c, i) => rows.push({ key: `c${i}`, label: t(KIND_TEXT[c.kind] ?? c.kind), sub: `${c.op} · ${t('move')} ${c.move}`, at: c.at, abc: c.abc }));
+        if (g && g.cells > 0) (g.first ?? []).slice(0, 20).forEach((p, i) => rows.push({ key: `g${i} ${p.join(' ')}`, label: t('Gouge'), sub: `${fixed(p[0], 3)} ${fixed(p[1], 3)} ${fixed(p[2], 3)}`, at: p }));
+        (r?.collisions ?? []).slice(0, 60).forEach((c, i) => rows.push({ key: `c${i} ${c.at.join(' ')}`, label: t(KIND_TEXT[c.kind] ?? c.kind), sub: [c.name ?? c.op, c.move ? `${t('move')} ${c.move}` : ''].filter(Boolean).join(' · '), at: c.at, abc: c.abc }));
         setHidden(issuesEmpty, rows.length > 0 || !!r);
         if (r && !rows.length) setText(issuesEmpty, t('No gouges and no collisions.'));
         setHidden(issuesEmpty, rows.length > 0);
@@ -160,18 +208,20 @@ export function simPanel(): DockPanel {
       }
 
       async function snap(n: number): Promise<Snap | null> {
-        const have = snaps.get(n);
+        const from = snaps;
+        const have = from.get(n);
         if (have) return have;
         const s = await req<Snap>('GET', `${jobBase()}/snapshot/${n}`).catch(() => null);
-        if (s) snaps.set(n, s);
+        if (s) from.set(n, s);
         return s;
       }
 
       async function pose(n: number): Promise<Pose | null> {
-        const have = poses.get(n);
+        const from = poses;
+        const have = from.get(n);
         if (have) return have;
         const p = await req<Pose>('GET', `${jobBase()}/tool/${n}`).catch(() => null);
-        if (p) poses.set(n, p);
+        if (p) from.set(n, p);
         return p;
       }
 
@@ -208,7 +258,7 @@ export function simPanel(): DockPanel {
         const [s, p] = await Promise.all([snap(k), pose(k)]);
         if (my !== seq || !s) return;
         const s0 = k === 0 ? s : snaps.get(0) ?? s;
-        const wcs = cam.wcsOf(simState.setup);
+        const wcs = place;
         if (s.mode === 'voxel' || s.points) {
           layer.showVoxels(b64f32(s.points ?? ''), wcs);
         } else if (s.nx && s.ny && s.cell && s.origin) {
@@ -265,7 +315,7 @@ export function simPanel(): DockPanel {
         setClass(machineRow, 'is-off', !five);
       };
       cam.onChange(paint);
-      docStore.onChange(() => { paintShell(); if (!docStore.current()) { stop(); simView.layer?.reset(); simState.job = ''; simState.result = null; paintIssues(null); } });
+      docStore.onChange(() => { paintShell(); turn(); });
       paintShell();
       paint();
       paintIssues(null);
