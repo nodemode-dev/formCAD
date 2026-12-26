@@ -64,7 +64,7 @@
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-start-dark.webp">
-        <img src="docs/images/formCAD-start-light.webp" alt="The start page with one button for each trade, from a 2D drawing to steel and rebar, and two guided sessions" width="100%">
+        <img src="docs/images/formCAD-start-light.webp" alt="The start page with one button for each trade, from a 2D drawing to steel and rebar, and the lessons below" width="100%">
       </picture>
       <br><sub>The start page: one button for each trade.</sub><h3>A start for each trade</h3>Drafting, parts, buildings, PDF review, takeoff, civil, steel: each opens with its own tools and panels.
       <h3>Feature tree with rollback</h3>Open any feature, change its radius or depth, and the rest of the part rebuilds. A failed feature is marked with its reason and never silently changes the model.</td>
@@ -120,7 +120,7 @@ Open formats such as STEP, IGES and IFC stand under Formats above. Manual chapte
 
 **Work together.** Several people edit one drawing, part or project at the same time over a server of your own, with presence, holds, undo of your own changes, offline work and history. Manual chapter 27 says how; it has been tested on one computer so far, not between computers.
 
-**New to CAD?** Home has two guided sessions: draw a small plan, and make a bracket.
+**New to CAD?** Home has ten courses with 27 short lessons, one course for each trade. FormCAD checks each step, shows the move or does it for you.
 
 ## Built for agents
 
@@ -180,7 +180,7 @@ All FormCAD builds are compiled and released from [FormCompiler](https://github.
 
 ## Android
 
-FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. On Android FormCAD is a 2D drafting app: drafting, editing, annotation, blocks, layouts, DXF and plotting work, while the modeling kernel, the mesher, the BIM worker and EnergyPlus stay on the desktop and say so, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. The installer is the `android-arm64.apk` file of a [FormCAD release](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true); to build it yourself, run `setup/build_android <version>`. Details in [android/README.md](android/README.md).
+FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. On Android FormCAD is first a 2D drafting app: drafting, editing, annotation, blocks, layouts, DXF and plotting work. Parts, push and pull and STEP run through a kernel inside the window; that is new and has not been tried on a real device. The mesher, the BIM worker and EnergyPlus stay on the desktop and say so, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. The installer is the `android-arm64.apk` file of a [FormCAD release](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true); to build it yourself, run `setup/build_android <version>`. Details in [android/README.md](android/README.md).
 
 ## Run it from source
 

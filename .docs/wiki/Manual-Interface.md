@@ -93,6 +93,14 @@ The dock at the side shows the panels that fit the workspace. **More Panels** at
 - **Knowledge**: folders of your own documents the Assistant can search (see [[Manual-Agents-and-Assistant]]).
 - Each workspace adds its own panels (feature tree, mates, studies, CAM setups, boards, the BIM model and more).
 
+## Finding things
+
+Ctrl+K or the magnifier searches commands, typed command names, every setting and the manual. Other words work too: dark mode, delete, lost backup. A grey row says why it is not possible now.
+
+## Touch
+
+One finger moves the drawing or turns the model, two fingers zoom. While a command asks for a point, drag: the point sits above your fingertip and is set when you lift it. Done ends a step, Cancel stops it. Tried with a simulated phone and tablet, not on real devices.
+
 ## Home
 
-Window, Home (or the Home button beside the file tabs) shows recent files, the two guided sessions under Learn by doing, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph. **Team** there opens the Team panel, so you can join a project without a document.
+Window, Home (or the Home button beside the file tabs) shows recent files, ten courses with short lessons under Learn by doing, the sample drawings and the three demos: a dimensioned floor plan, a parametric plate and a node graph. **Team** there opens the Team panel, so you can join a project without a document.

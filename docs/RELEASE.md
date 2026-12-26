@@ -157,6 +157,15 @@ It fails when any part has no licence or version, a package has no hash, a libra
 
 `python3 release/formCAD-binaries/tools/preflight.py --app-data backend/app/data --mirror ../formai-binaries/formcad` compares the records, the app's copies of them and the two copies of the release folder; the workflow of formai-binaries does the same.
 
+## The kernel in a page: browser edition and Android
+
+Both carry one WebAssembly file with OpenCascade 7.9.3 (LGPL-2.1 with the exception) from the OCP.wasm project. `setup/notices_kernel_web.py` puts the licence texts beside it and into the APK's notices. Before an APK or a web build with it is published, the owner decides two things:
+
+- **Law 8 asks for LGPL libraries that are separate, replaceable and unpatched.** This file is separate from FormCAD's code. It is patched by the OCP.wasm project (`setup/licence_texts/kernel-web/opencascade/CHANGES.txt`) and linked into one file with its bindings. On a web server it can be exchanged; in an APK only by building and signing the app again.
+- **The source has to be offered from the same place.** Attach the source of OpenCascade at tag `V7_9_3` and of the OCP.wasm project, with its patches, to the release that carries the APK, and keep them there for three years. No workflow does this yet.
+
+Until that is decided, set `FORMCAD_ANDROID_2D=1` for `setup/build_android`: the kernel stays out and the app is the 2D app it was.
+
 ## Vulnerable packages
 
 `setup/audit_packages.py` looks up the packages of the four lock files (through pip-audit) and the Rust crates in the public advisory databases. `audit.yml` runs it, and `npm audit` for the interface, every Monday and whenever a lock changes. An advisory that does not reach FormCAD gets a row with its reason in `setup/known_advisories.json`; everything else needs a newer package.

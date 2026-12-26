@@ -4,6 +4,14 @@ Living record of decisions and removed context for the `formcad-kernel` worker, 
 
 Entries older than v0.21.0 are in `backend/HASHOUT_LOG.md`, which logged the engine and the kernel together; look there for anything this file does not hold. From v0.21.0 a change to a file in `kernel/` is logged here.
 
+## KW16 v0.87.0 faces with thousands of edges, for worker release 8.0.1-3 (kernel_check.py, kernel_heavy.py, kernel_store.py, kernel_shapes.py)
+
+**The check.** The library's check of a flat face grows with the square of its edges, and it ran up to three times. Flat faces of lines and arcs with over 300 edges are proven sound by sorting; what is not proven goes to the library, so nothing is called invalid here. A comb with 10,002 edges on each side is made in 8 to 18 s in place of 79 s. Pulling a face of it still takes 15 s and more, two thirds of it in the library.
+
+**STEP.** For files with such faces the reader's repair, quadratic too, is left out. A comb of 38 MB opens in 76 s; before it stopped at 300 s.
+
+**Mirror without Merge** gives both bodies on 8.0.1-2. Only 8.0.1 loses one; the note that blamed the published worker was wrong.
+
 ## KW15 v0.82.0 worker release 8.0.1-2: faster history, and four faults (kernel_store.py, kernel_ops.py, kernel_feat.py, kernel_shapes.py, kernel_views.py, formcad_kernel.py)
 
 **`does`.** `hello` returns `does`, a list of names of faults this worker no longer has: `draft-behind`, `quick-origin`, `section-clip`, `tapered-hole`. The released 8.0.1 worker sends no such list, so the engine keeps its workaround there (`services/kernel.py` `does`). A name is only ever added, never reused for something else.

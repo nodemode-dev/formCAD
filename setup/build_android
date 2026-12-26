@@ -60,7 +60,11 @@ say "3 of 5: the engine and the window, staged for Chaquopy"
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' --exclude='tests' -cf - app formcad_android.py | tar -C "$STAGE/python" -xf -
 mkdir -p "$STAGE/python/formcad_dist"
 tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formcad_dist" -xf -
-"$STAGE/venv/bin/python" setup/build_kernel_web.py --out "$STAGE/python/formcad_dist" --cache "$STAGE/kernel-cache"
+if [ "${FORMCAD_ANDROID_2D:-}" = 1 ]; then
+  say "without the 3D kernel, as FORMCAD_ANDROID_2D=1 asks"
+else
+  "$STAGE/venv/bin/python" setup/build_kernel_web.py --out "$STAGE/python/formcad_dist" --cache "$STAGE/kernel-cache"
+fi
 
 say "4 of 5: the notices for what the APK carries"
 "$STAGE/venv/bin/python" -m pip install -q --target "$STAGE/site" --no-compile \

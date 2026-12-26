@@ -2,6 +2,24 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Speed, touch, a plan to draw in and one search · v0.87.0 to v0.91.0 (canvas/packed.ts, touch/, p16/plan-view.ts, ui/command-palette.ts, ui/guide/, canvas/interact/pending.ts)
+
+**Large drawings.** The page keeps views on the numbers the engine sends and makes geometry, grips and boxes only when asked. The other reads of a drawing wait for its scene, 8 seconds at most; some 30 requests at once were refused and repeated while it was made.
+
+**No click is lost.** Clicks, Enter and Space wait while an answer is on its way and then act on the prompt that came. Escape drops what waits.
+
+**Touch.** A drag while a point is asked aims 52 px above the finger, because the finger hides the point. The pen counts as a mouse.
+
+**The browser edition loads one OpenCascade.** The IFC reader and the kernel each carry one, and the first to load broke the other; that is why drawn areas made no solid. The page offers a restart and brings the drawings back.
+
+**The plan of a storey** is drawn from the engine's cut and changed with the same tools as the 3D view. A door goes into the wall whose face was clicked; the point used to be carried through to the floor behind it.
+
+**One search** finds commands, typed names, settings and the manual. The two older ones gave different answers.
+
+**Drafting settings** are kept between starts, and only what somebody chose is written. New drawings take the units of the country, asked once.
+
+**Courses.** The engine owns the lessons: each step has a check that reads the document and an action that carries it out. The window only shows and points.
+
 ## Workspaces for daily work · v0.86.0 (p16/review-*.ts, view3d/sketch-backdrop.ts, ui/trade/*, ui/recovery.ts, ui/save-conflict.ts, ui/titlebar-tools.ts)
 
 **Review.** The sheet is one picture and one ink layer; moving the view only transforms both, and the sharp picture comes when the view rests. Letters pick tools only while a sheet is open and no field has the keyboard. The trade toolbar and the review bar call the same `useTool`, so text is typed on the sheet from both. Set Scale with a known length uses the tool `known`; the tool `calibrate` of takeoff has its own length and gave a wrong scale. A markup change reads only `review` again.

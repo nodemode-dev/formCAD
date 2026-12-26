@@ -10,14 +10,16 @@ Open the **Team** panel with Window, Team, or with **Team** on Home. Joining nee
 
 1. Under **Host on this computer**, give a project name.
 2. For other computers, listen on this computer's network address. The server is then encrypted with its own certificate. With 127.0.0.1 only this computer can join.
-3. Press **Start hosting**. The panel shows an address, a fingerprint and two tokens.
-4. Send each person the address, the fingerprint and one token: the **editor token** to work, the **viewer token** to look only.
+3. Choose who can join and press **Start hosting**.
+4. Copy an invitation and send it to one person: an editor may work, a viewer may only look.
 5. Open a drawing and press **Share this drawing**.
 
 **Everyone else**
 
-1. Under **Team server**, enter the address, your name, the token and the fingerprint, and press **Join**.
+1. Under **Team server**, paste the invitation, give your name and press **Join**.
 2. Open a drawing from the list.
+
+If the host's address changes, join again with the new address or a new invitation; shared drawings go on by themselves.
 
 ## While you work
 
@@ -45,4 +47,4 @@ Markups, replies, punch items and issues carry the name you joined with, also in
 - Files a project only points to (IFC models, point clouds, outside references, plan sets in DXF or DWG) are not sent. Each computer needs its own copy.
 - PDF plan sets of up to 32 MB go through the team server when you add them, or with **Send to the others** in the Review panel. For a larger one, use **Choose my copy...** on the sheet.
 - Joining needs the desktop app; the browser build cannot check a server's own certificate.
-- Tested with several copies on one Linux computer, not yet between computers or on macOS and Windows.
+- Tested with two copies on one Linux computer, joined by a network of their own, with other clocks and a pulled cable; not yet between two real computers or on macOS and Windows.
