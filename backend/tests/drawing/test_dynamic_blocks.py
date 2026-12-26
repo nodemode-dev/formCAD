@@ -160,3 +160,13 @@ def test_the_values_are_kept_in_the_saved_file(desk, tmp_path):
     assert near(length["value"], 140.0)
     grip(again, ref, "Length", [1090, 0])
     assert near(width(again, ref), 90.0)
+
+
+def test_the_length_grip_goes_to_the_other_side_with_the_flipped_desk(desk):
+    mm, h = desk
+    grip(mm, h, "Side", [1050, 0])
+    by = {g["id"]: g for g in grips(mm, h)["grips"]}
+    assert by["dyn:Length"]["p"] == pytest.approx([1000.0, 0.0])
+    grip(mm, h, "Length", [960, 3])
+    xs = [v["p"][0] for e in shown(mm, h) if e["kind"] == "lwpolyline" for v in e["vertices"]]
+    assert (min(xs), max(xs)) == pytest.approx((960.0, 1100.0))

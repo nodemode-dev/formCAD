@@ -7,7 +7,7 @@ from app.doc import blocktools as BT
 from app.doc.blocktools import EditError
 from app.doc.blockxf import clone_through, insert_matrices
 from app.doc.model import block_space
-from app.text.model import affine
+from app.text.model import affine, compose
 
 PARAM_TYPES = ("linear", "rotation", "flip", "visibility", "point", "lookup", "base")
 ACTION_TYPES = ("stretch", "move", "scale", "rotate", "flip", "array")
@@ -520,6 +520,28 @@ def _apply(doc, ins, src, dyn, vals) -> dict:
     return {"handle": ins.handle, "block": ent.block, "values": vals}
 
 
+def _carried(dyn, vals, p):
+    """What later flips and turns of the whole shape do to the grip of a parameter."""
+    actions = dyn.get("actions", [])
+    own = [i for i, a in enumerate(actions) if str(a["param"]).casefold() == p["name"].casefold()]
+    mine = {int(h) for i in own for h in actions[i].get("members", [])}
+    dfl = defaults(dyn)
+    m = affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    for i, a in enumerate(actions):
+        q = _p(dyn, a["param"])
+        if q is p or a["type"] not in ("flip", "rotate") or (own and i < own[-1]):
+            continue
+        members = {int(h) for h in a.get("members", [])}
+        if members and not (mine and mine <= members):
+            continue
+        b0 = a.get("base") or q.get("base") or [0.0, 0.0]
+        if a["type"] == "flip" and int(vals[q["name"]]) != int(dfl[q["name"]]):
+            m = compose(_mat_flip(q.get("axis") or [0.0, 1.0], b0), m)
+        elif a["type"] == "rotate" and q["type"] == "rotation":
+            m = compose(_mat_rotate(math.radians(float(vals[q["name"]]) - float(dfl[q["name"]])), b0), m)
+    return m
+
+
 def custom_grips(d, handle) -> list:
     ins = d.get(int(handle))
     if ins is None or ins.kind != "insert":
@@ -530,7 +552,8 @@ def custom_grips(d, handle) -> list:
     if dyn is None:
         return []
     vals = values_of(d, ins, dyn)
-    m = insert_matrices(ins, d.table_get("blocks", ins.block) or rec)[0]
+    whole = insert_matrices(ins, d.table_get("blocks", ins.block) or rec)[0]
+    m = whole
     out = []
 
     def world(p):
@@ -538,6 +561,7 @@ def custom_grips(d, handle) -> list:
 
     for p in dyn["parameters"]:
         t = p["type"]
+        m = compose(whole, _carried(dyn, vals, p))
         if t == "linear":
             ux, uy = _dir(p)
             v = float(vals[p["name"]])
@@ -572,7 +596,7 @@ def drag_value(d, handle, grip_id, point) -> tuple:
     dyn = definition(d.table_get("blocks", src))
     p = _p(dyn, g["param"])
     rec = d.table_get("blocks", ins.block)
-    inv = BT.inverse(insert_matrices(ins, rec)[0])
+    inv = BT.inverse(compose(insert_matrices(ins, rec)[0], _carried(dyn, values_of(d, ins, dyn), p)))
     bx = inv[0] * point[0] + inv[2] * point[1] + inv[4]
     by = inv[1] * point[0] + inv[3] * point[1] + inv[5]
     if g["kind"] == "distance":
