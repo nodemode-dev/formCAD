@@ -306,6 +306,9 @@ class CommandRunner:
             "picked": list(run.sel.selected) if run is not None and run.sel is not None else [],
             "ucs": ucs.info(doc),
         }
+        shown = getattr(p, "dialog", None) if run is not None else None
+        if shown is not None:
+            out["dialog"] = shown
         if self.result is not None:
             out["result"] = self.result
         if self.script is not None:
