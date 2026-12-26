@@ -98,7 +98,7 @@ def mm(d) -> float:
 def reset_if_restarted() -> int:
     serial = kernel.serial()
     if serial == 0:
-        raise SolidError(kernel.status().get("message") or "No kernel is installed.")
+        raise SolidError(kernel.why() or "No kernel is installed.")
     if serial != _seen[0]:
         _loaded.clear()
         _from.clear()

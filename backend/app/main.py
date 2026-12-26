@@ -133,7 +133,6 @@ async def lifespan(_: FastAPI):
     loop = asyncio.get_running_loop()
     hub.bind(loop)
     terminal.bind(loop)
-    loop.run_in_executor(None, kernel.probe)
     yield
     terminal.close_all()
     kernel.stop()

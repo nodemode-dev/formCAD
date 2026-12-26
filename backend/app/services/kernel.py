@@ -17,7 +17,7 @@ from pathlib import Path
 
 from app.core import busy, config
 from app.routers.events import hub
-from app.services import fetch
+from app.services import fetch, kernel_care
 
 WORKER = "formcad-kernel"
 EXE = WORKER + (".exe" if sys.platform.startswith("win") else "")
@@ -29,6 +29,10 @@ TOO_BIG = "The file needs more memory than this computer can give. It is very la
 TOO_MUCH = "This needs more memory than this computer can give and was stopped. The 3D kernel starts again by itself."
 RESTARTED = "The 3D kernel had to start again in the middle of this. Nothing was changed; try the step once more."
 STARTING = "The 3D kernel is starting."
+WAITING = "The 3D kernel is installed and starts when it is first needed."
+HEAVY = "The 3D kernel did not finish reading this file in %d minutes and was stopped. The file is very heavy. Nothing was changed; saving it in smaller parts in the program it comes from helps."
+READ_BYTES_PER_SECOND = 40000
+MAX_READ = 1800.0
 OTHER = "The 3D kernel is still busy with other work. Wait for it or stop it, then try again."
 PIPE_HOLDS = 4096
 SHAPE = re.compile(r"s\d+")
@@ -224,6 +228,8 @@ class Worker:
                     self.kill()
                     raise KernelError(TOO_BIG if method in FILE_READS else TOO_MUCH) from err
                 self.kill()
+                if method in FILE_READS and timeout >= 60.0:
+                    raise KernelError(HEAVY % round(timeout / 60.0)) from err
                 raise KernelError(f"{self.name} did not answer {method} in time ({timeout:.0f} seconds). It was stopped and starts again by itself.") from err
             if line is None:
                 self.lines.put(None)
@@ -281,6 +287,7 @@ _found: tuple[list[str], str, str] | None = None
 _message = "No kernel is installed."
 _failed_at = 0.0
 _install = {"installing": False, "progress": 0.0, "message": ""}
+_cancel = threading.Event()
 _serial = 0
 
 
@@ -382,9 +389,21 @@ def abort(ticket) -> None:
             _worker.process.kill()
 
 
+def patience_for(method: str, params: dict | None, timeout: float) -> float:
+    """A big file gets more time to be read; a person can stop it."""
+    if method not in FILE_READS or timeout < 60.0:
+        return timeout
+    try:
+        size = os.path.getsize(str((params or {}).get("path")))
+    except OSError:
+        return timeout
+    return max(timeout, min(MAX_READ, size / READ_BYTES_PER_SECOND))
+
+
 def call(method: str, params: dict | None = None, timeout: float = 30.0):
     global _serving
     ticket = object()
+    timeout = patience_for(method, params, timeout)
     with busy.lent(lambda: abort(ticket)):
         busy.check(KernelError)
         if not busy.in_turn(_turn, timeout, KernelError):
@@ -418,28 +437,53 @@ def does(what: str) -> bool:
     return what in ((probe() or {}).get("does") or [])
 
 
+def _here() -> tuple[bool, tuple[list[str], str, str] | None]:
+    """Whether the worker runs, and the build that is used or would be, without starting it. A build that did not start
+    counts as missing until it does."""
+    if _info is not None and _worker is not None and _worker.alive():
+        return True, _found
+    if config.is_android() or (_failed_at and _found is not None and _worker is None):
+        return False, None
+    return False, resolve()
+
+
+def _version(running: bool, found) -> str | None:
+    if running:
+        return str(_info.get("occt"))
+    return ".".join(re.findall(r"\d+", Path(found[1]).parent.name)[:3]) or None if found and found[2] == "installed" else None
+
+
 def describe() -> dict:
-    info = soon()
     with _lock:
+        running, found = _here()
         return {
-            "available": info is not None,
-            "version": str(info.get("occt")) if info else None,
-            "path": _found[1] if (info and _found) else None,
-            "source": _found[2] if (info and _found) else None,
-            "newer": _newer() if info else "",
+            "available": found is not None,
+            "running": running,
+            "version": _version(running, found),
+            "path": found[1] if found else None,
+            "source": found[2] if found else None,
+            "newer": _newer(found),
         }
 
 
-def _newer() -> str:
-    return newer(record(), kernel_root(), _found[2] if _found else None, "FORMCAD_KERNEL_RELEASE")
+def _newer(found) -> str:
+    return newer(record(), kernel_root(), found[2], "FORMCAD_KERNEL_RELEASE") if found else ""
 
 
 def status() -> dict:
     with _lock:
-        ready = _info is not None and _worker is not None and _worker.alive()
-        version = str(_info.get("occt")) if ready else None
-        message = _install["message"] if _install["installing"] or _install["message"] else _message
-        return {"available": ready, "version": version, "installing": _install["installing"], "progress": _install["progress"], "message": message, "newer": _newer() if ready else ""}
+        running, found = _here()
+        message = _install["message"] if _install["installing"] or _install["message"] else WAITING if found and not running and _message != STARTING else _message
+        return {
+            "available": found is not None, "running": running, "version": _version(running, found), "installing": _install["installing"],
+            "progress": _install["progress"], "message": message, "newer": _newer(found), "removable": bool(found and found[2] == "installed"),
+            **kernel_care.sizes(record(), triple()),
+        }
+
+
+def why() -> str:
+    """Why there is no worker, for a person who has just asked for a solid."""
+    return _message
 
 
 def refresh() -> dict:
@@ -508,8 +552,43 @@ def _set(message: str, progress: float | None = None, installing: bool | None = 
     _publish()
 
 
+def go_on() -> None:
+    if _cancel.is_set():
+        raise kernel_care.Cancelled
+
+
+def cancel_install() -> dict:
+    if _install["installing"]:
+        _cancel.set()
+    return status()
+
+
+def remove() -> dict:
+    """Takes the downloaded kernel away. Drawings keep their solids; showing and changing them needs a kernel again."""
+    global _found, _failed_at, _message
+    with _lock:
+        if _install["installing"]:
+            raise KernelError("The kernel is being installed. Cancel that first.")
+        if not status()["removable"]:
+            raise KernelError("There is no downloaded kernel to remove.")
+    if not _turn.acquire(timeout=10.0):
+        raise KernelError(OTHER)
+    try:
+        _drop()
+        try:
+            freed = kernel_care.take_away(kernel_root())
+        except OSError as err:
+            raise KernelError(f"The kernel could not be removed completely ({err}).") from err
+        _found, _failed_at, _message = None, 0.0, "No kernel is installed."
+    finally:
+        _turn.release()
+    _set("The kernel was removed; %d MB are free again." % freed, 0.0, False)
+    return status()
+
+
 def download(url: str, target: Path) -> None:
     def progress(done: int, total: int) -> None:
+        go_on()
         if total:
             _set("Downloading the kernel.", min(0.9, done / total * 0.9))
 
@@ -520,10 +599,12 @@ def run_install(rec: dict, release: str, target: str) -> None:
     try:
         root = kernel_root()
         root.mkdir(parents=True, exist_ok=True)
-        work = Path(tempfile.mkdtemp(prefix=".p-", dir=root))
+        kernel_care.leftovers(root)
+        work =Path(tempfile.mkdtemp(prefix=".p-", dir=root))
         try:
             archive = work / "kernel.tar.gz"
             download(str(rec["url"]).format(release=release, triple=target), archive)
+            go_on()
             _set("Checking every file.", 0.92)
             unpacked = work / "u"
             unpacked.mkdir()
@@ -537,6 +618,7 @@ def run_install(rec: dict, release: str, target: str) -> None:
             if problem:
                 _set(f"{problem} Nothing was installed.", 0.0, False)
                 return
+            go_on()
             destination = root / release
             if destination.exists():
                 shutil.rmtree(destination)
@@ -548,6 +630,10 @@ def run_install(rec: dict, release: str, target: str) -> None:
             shutil.rmtree(work, ignore_errors=True)
         problem = settle(root, release, refresh)
         _set(problem or "Kernel installed.", 1.0, False)
+    except kernel_care.Cancelled:
+        _cancel.clear()
+        fetch.discard(kernel_root() / ".kernel.tar.gz.part")
+        _set("The download was cancelled. Nothing was installed.", 0.0, False)
     except Exception as err:
         _set(f"The kernel could not be installed ({err}). Nothing was installed.", 0.0, False)
 
@@ -568,6 +654,7 @@ def start_install() -> dict:
         if release != rec.get("release"):
             _install["message"] = f"Release {release} is not the one this app ships a record for ({rec.get('release')}). Nothing was installed."
             return status()
+        _cancel.clear()
         _install.update(installing=True, progress=0.0, message="Starting the download.")
     threading.Thread(target=run_install, args=(rec, str(release), target), name="formcad-kernel-install", daemon=True).start()
     return status()
