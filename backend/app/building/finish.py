@@ -3,10 +3,13 @@ It works on the finished file, so that every BIM worker gives the same result.""
 import re
 
 from app.bim.store import lasting_guid
-from app.building.spf import Spf, num, text
+from app.building.spf import REF, Spf, num, text
 
 STAIR = {"straight": "STRAIGHT_RUN_STAIR", "l": "QUARTER_TURN_STAIR", "u": "HALF_TURN_STAIR", "spiral": "SPIRAL_STAIR", "winder": "QUARTER_WINDING_STAIR", "uwinder": "HALF_WINDING_STAIR"}
 ROOF = {"flat": "FLAT_ROOF", "single": "SHED_ROOF", "hip": "HIP_ROOF", "gable": "GABLE_ROOF"}
+# Values behind the first eight, in IFC2X3 and later.
+KEPT = {"IfcStairFlight": (4, 5), "IfcRampFlight": (0, 1), "IfcBuildingElementPart": (0, 1), "IfcDiscreteAccessory": (0, 1), "IfcFlowSegment": (0, 0), "IfcFlowFitting": (0, 0), "IfcFlowTerminal": (0, 0),
+        "IfcFlowController": (0, 0), "IfcFlowMovingDevice": (0, 0), "IfcFlowStorageDevice": (0, 0), "IfcFlowTreatmentDevice": (0, 0), "IfcEnergyConversionDevice": (0, 0), "IfcDistributionElement": (0, 0)}
 MEASURE = (("Area", "AREA"), ("Volume", "VOLUME"), ("Weight", "WEIGHT"), ("Count", "COUNT"))
 PROFILES = ("IFCRECTANGLEPROFILEDEF", "IFCCIRCLEPROFILEDEF", "IFCISHAPEPROFILEDEF")
 
@@ -54,8 +57,10 @@ def _fields(f: _File, elements: list) -> None:
             a[8:10] = ".ELEMENT.", ".INTERNAL."
         elif form and a[8] in ("$", ".NOTDEFINED."):
             a[8] = ".%s." % form
-        elif kind in ("IFCSTAIR", "IFCROOF") and a[8] == "$":
+        elif kind in ("IFCSTAIR", "IFCROOF", "IFCFOOTING", "IFCRAMP") and a[8] == "$":
             a[8] = ".NOTDEFINED."
+        elif kind == "IFCELEMENTASSEMBLY" and a[9] == "$":
+            a[9] = ".NOTDEFINED."
         else:
             continue
         f.set(i, kind, a)
@@ -95,6 +100,65 @@ def _fields(f: _File, elements: list) -> None:
         if a[1] == "$":
             a[1] = f.owner
             f.set(i, f.kind(i), a)
+
+
+def _named(p: dict, old: bool) -> tuple:
+    """The section of a column as IFC names it, with the values behind its position."""
+    w, d, more = num(p["w"]), num(p["d"]), ["$"] if old else []
+    k, t = p["kind"], p.get("t")
+    if k == "circle":
+        return ("IFCCIRCLEHOLLOWPROFILEDEF", [num(p["w"] / 2.0), num(t)]) if t else ("IFCCIRCLEPROFILEDEF", [num(p["w"] / 2.0)])
+    if k == "rect":
+        return ("IFCRECTANGLEHOLLOWPROFILEDEF", [w, d, num(t), "$", "$"]) if t else ("IFCRECTANGLEPROFILEDEF", [w, d])
+    if k == "angle":
+        return "IFCLSHAPEPROFILEDEF", [d, w, num(t), "$", "$", "$", *more, *more]
+    thick = [num(p["tw"]), num(p["tf"])]
+    if k == "i":
+        return "IFCISHAPEPROFILEDEF", [w, d, *thick, "$", *([] if old else ["$", "$"])]
+    if k == "channel":
+        return "IFCUSHAPEPROFILEDEF", [d, w, *thick, "$", "$", "$", *more]
+    return "IFCTSHAPEPROFILEDEF", [d, w, *thick, "$", "$", "$", "$", "$", *more]
+
+
+def _sections(f: _File, elements: list) -> None:
+    """A worker knows round, square and I sections only; every column gets the section it has."""
+    seat, done = "", {}
+    for e in elements:
+        g = e.get("geometry") or {}
+        i = f.of(e["id"]) if g.get("type") == "profile" else None
+        if i is None:
+            continue
+        solid = next(n for n in _under(f, i) if f.kind(n) == "IFCEXTRUDEDAREASOLID")
+        kind, values = _named(g["profile"], f.old)
+        name = text(g["profile"]["name"]) if g["profile"].get("name") else "$"
+        seat = seat or f.add("IFCAXIS2PLACEMENT2D", f.point(0, 0), "$")
+        key = (kind, name, *values)
+        n = int(f.args(solid)[0][1:])
+        if key not in done:
+            f.set(n, kind, [".AREA.", name, seat, *values])
+            done[key] = "#%d" % n
+        elif done[key] != "#%d" % n:
+            f.set(solid, "IFCEXTRUDEDAREASOLID", [done[key], *f.args(solid)[1:]])
+            del f.rows[n]
+
+
+def _under(f: _File, i: int) -> list:
+    """The bodies of an element."""
+    shape = f.args(i)[6]
+    out = []
+    for r in REF.findall(f.args(int(shape[1:]))[2]) if shape.startswith("#") else ():
+        out += [int(b) for b in REF.findall(f.args(int(r))[3])]
+    return out
+
+
+def _classes(f: _File, elements: list) -> None:
+    """An element of another program that the worker only writes as a proxy gets its own class back."""
+    for e in elements:
+        i = f.of(e["id"]) if e.get("as") in KEPT else None
+        if i is None or f.kind(i) != "IFCBUILDINGELEMENTPROXY":
+            continue
+        first, later = KEPT[e["as"]]
+        f.set(i, e["as"].upper(), [*f.args(i)[:8], *["$"] * (first if f.old else later)])
 
 
 def _curtains(f: _File, elements: list) -> None:
@@ -182,6 +246,8 @@ def complete(raw: str, params: dict) -> tuple:
     if params.get("title"):
         f.head = f.head.replace("FILE_NAME('/dev/null'", "FILE_NAME(" + text(params["title"]), 1)
     _units(f)
+    _sections(f, elements)
+    _classes(f, elements)
     _curtains(f, elements)
     _quantities(f, elements)
     bounds = _boundaries(f, params["bounds"]) if params.get("bounds") else 0

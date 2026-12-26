@@ -11,7 +11,7 @@ from app.building import geometry as G
 from app.building import model as M
 from app.building import boundaries, curtainparts, finish, identity, rooms, shapes, solids, walls
 
-OURS = ("bounds", "left_out", "notes", "guid", "quantities", "form", "parts")
+OURS = ("bounds", "left_out", "notes", "guid", "quantities", "form", "parts", "as")
 MAX_REFUSED = 8
 WRITTEN = {"IfcWall", "IfcSlab", "IfcRoof", "IfcColumn", "IfcBeam", "IfcStair", "IfcRailing", "IfcCurtainWall", "IfcDoor", "IfcWindow", "IfcSpace", "IfcBuildingElementProxy",
            "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcCovering", "IfcPlate", "IfcMember", "IfcFooting", "IfcRamp", "IfcChimney", "IfcShadingDevice",
@@ -207,6 +207,8 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
         cls = cls if cls in WRITTEN else "IfcSanitaryTerminal" if cls == "IfcFlowTerminal" else "IfcBuildingElementProxy"
     rec = {"id": e["id"], "kind": k, "class": cls, "name": e.get("name") or e["id"], "storey": e["storey"], "status": e.get("status"), "external": bool(e.get("external", False)), "psets": _tidy(e.get("psets")),
            "classification": e.get("classification"), "material": e.get("material"), "layers": e.get("layers") or [], "colour": list(G.colour(e, "material")) + [1.0]}
+    if cls == "IfcBuildingElementProxy" and e.get("ifc_class"):
+        rec["as"] = e["ifc_class"]
     if e.get("type") and k in M.TYPED:
         rec["type_id"] = e["type"]
         rec["own_layers"] = "layers" in (e.get("own") or [])

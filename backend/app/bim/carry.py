@@ -5,7 +5,7 @@ import uuid
 
 import numpy as np
 
-from app.bim import federation, links
+from app.bim import faithful, federation, links
 from app.building import authoring, spf, zones
 from app.building import model as M
 from app.services import bim
@@ -15,6 +15,7 @@ GUIDS = re.compile(r"#(\d+)\s*=\s*(IFC[A-Z0-9]+)\s*\(\s*'([0-3][0-9A-Za-z_$]{21}
 TIES = ("IFCRELASSOCIATESCLASSIFICATION", "IFCCLASSIFICATIONREFERENCE", "IFCCLASSIFICATION", "IFCRELASSIGNSTOGROUP", "IFCZONE", "IFCSYSTEM", "IFCDISTRIBUTIONSYSTEM", "IFCDISTRIBUTIONCIRCUIT", "IFCBUILDINGSYSTEM",
         "IFCRELAGGREGATES", "IFCRELDEFINESBYTYPE", "IFCRELSERVICESBUILDINGS")
 STATUS = {"NEW": "new", "EXISTING": "existing", "DEMOLISH": "demolish", "TEMPORARY": "temporary"}
+NOT_BUILT = ("IfcSpace", "IfcSite", "IfcOpeningElement", "IfcOpeningStandardCase", "IfcVoidingFeature", "IfcVirtualElement", "IfcGrid", "IfcAnnotation", "IfcBuilding", "IfcBuildingStorey", "IfcProject", "IfcSpatialZone")
 OWN_CURTAIN = "FormCAD_Curtain"
 BATCH = 200
 
@@ -140,13 +141,20 @@ def native(h: dict, doc_id: str, rec: dict, others: bool = True) -> dict:
         if made:
             got["elements"].append(made)
             parts |= {g, *tied["parts"].get(g, ())}
-    rest = {r["guid"]: r for r in got.get("rest") or [] if r["guid"] not in parts}
-    if parts:
-        got["skipped"] = {}
-        for r in rest.values():
-            got["skipped"][r["class"]] = got["skipped"].get(r["class"], 0) + 1
+    arrays = links.moved_arrays(h, doc_id, rec, federation.load_npz(federation.geometry(doc_id, rec)["mesh"]))[0]
+    bodies = faithful.bodies(arrays)
+    changed = faithful.settle(got, bodies)
+    rest = {r["guid"]: r for r in (*(got.get("rest") or []), *changed) if r["guid"] not in parts}
+    known = {*rest, *parts, *(r["guid"] for r in got["elements"] if r.get("guid"))}
+    lost = {str(g): str(c) for g, c in zip(arrays["guids"].tolist(), arrays["classes"].tolist()) if g not in known and c not in NOT_BUILT}
+    for g, p in _props(handle, list(lost)).items():
+        rest[g] = {"guid": g, "class": lost[g], "name": p.get("name") or "", "storey_guid": (p.get("container") or {}).get("guid") or "", "material": p.get("material") or ""}
+    got["skipped"] = {}
+    for r in rest.values():
+        got["skipped"][r["class"]] = got["skipped"].get(r["class"], 0) + 1
+    got["bodies"] = [{"name": r["name"] or r["class"][3:], "reason": r["reason"]} for r in changed if r["reason"]]
     if rest and others:
-        got["meshes"] = federation.meshes(links.moved_arrays(h, doc_id, rec, federation.load_npz(federation.geometry(doc_id, rec)["mesh"]))[0], rest)
+        got["meshes"] = federation.meshes(arrays, rest)
     took = [r["guid"] for r in (*got["elements"], *(got.get("meshes") or [])) if r.get("guid") and r.get("kind") != "opening"]
     found = _props(handle, took)
     kinds = _props(handle, sorted({p["type"]["guid"] for p in found.values() if p.get("type") and p["type"].get("guid")}))
@@ -212,4 +220,8 @@ def adopt(h: dict, data: dict) -> dict:
         kind = z["kind"].lower()
         zones.add(h, {"name": name, "kind": kind if kind in zones.KINDS else "other", "spaces": here})
         made += 1
-    return {**out, "zones": made, "classified": sum(1 for g in mine if (carried.get(g) or {}).get("classification"))}
+    kept = data.get("bodies") or []
+    note = ""
+    if kept:
+        note = "%d elements stay as fixed bodies, because FormCAD's own would have another shape: %s." % (len(kept), "; ".join("%s (%s)" % (r["name"], r["reason"]) for r in kept[:5]) + (" and %d more" % (len(kept) - 5) if len(kept) > 5 else ""))
+    return {**out, "bodies": kept, "note": note, "zones": made, "classified": sum(1 for g in mine if (carried.get(g) or {}).get("classification"))}

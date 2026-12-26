@@ -68,6 +68,7 @@ def test_an_ifc2x3_model_becomes_editable_with_the_published_worker(docs, bim, t
     assert (south["thickness"], south["height"]) == pytest.approx((300, 3000), abs=0.01) and south["external"] is True and E["North"]["external"] is False
     assert south["psets"]["Pset_WallCommon"] == {"FireRating": "REI 90"} and south["psets"]["Site notes"] == {"Crew": "B7"}
     assert south["psets"]["Identity"]["IfcGlobalId"] == F.guid("South")
+    assert E["Post"]["at"] == pytest.approx([3150, 2200], abs=0.1)
     assert (E["Post"]["profile"]["w"], E["Post"]["profile"]["d"]) == pytest.approx((300, 400), abs=0.01)
     assert path.read_bytes() == before
 
