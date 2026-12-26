@@ -96,7 +96,7 @@ def send(R: dict, x: dict, who: str) -> None:
             raise ReviewError("Say who gets %s." % x["number"])
         if not x["links"] and not x["files"]:
             raise ReviewError("Put sheets, papers or files on %s before you send it." % x["number"])
-        Q.put(x, "sent", S.now())
+        Q.put(x, "sent", Q.now())
         Q.status(R, x, "Sent", who, "Sent", "To %s, %s" % (x["to"], x["purpose"].lower()))
         return
     if not x["steps"]:
@@ -105,7 +105,7 @@ def send(R: dict, x: dict, who: str) -> None:
         raise ReviewError("Choose the drawing set or the sheets that %s covers." % x["number"])
     if not x["due"]:
         Q.put(x, "due", Q.after(Q.setup(R)["days"]))
-    Q.put(x, "sent", S.now())
+    Q.put(x, "sent", Q.now())
     Q.status(R, x, "In review", who, "Sent", "To %s, due %s" % (", ".join(s["who"] for s in ordered(x)), x["due"]))
 
 
@@ -145,7 +145,7 @@ def review(R: dict, d, x: dict, raw: dict, who: str) -> dict:
     if stamp in STAMPS[2:] and not note and not raw.get("files"):
         raise ReviewError("Say what has to change.")
     names = [Q.attach(d, x, f if isinstance(f, dict) else {"path": f}, name)["name"] for f in raw.get("files") or []]
-    Q.touch(s, stamp=stamp, note=note, when=S.now(), by=who, **({"files": names} if names else {}))
+    Q.touch(s, stamp=stamp, note=note, when=Q.now(), by=who, **({"files": names} if names else {}))
     Q.told(x, who, "Reviewed", " · ".join(t for t in ("for %s" % s["who"] if not Q.is_me(s["who"], who) else "", stamp, note[:200]) if t))
     if raw.get("on_sheets") and stamp:
         _stamp_sheets(R, x, stamp, s["who"])
@@ -185,7 +185,7 @@ def resubmit(R: dict, d, x: dict, raw: dict, who: str) -> None:
     Q.put(x, "rev", x["rev"] + 1)
     Q.put(x, "verdict", "")
     Q.put(x, "due", Q.day(raw.get("due")) or Q.after(Q.setup(R)["days"]))
-    Q.put(x, "sent", S.now())
+    Q.put(x, "sent", Q.now())
     Q.status(R, x, "In review", who, "Handed in again", ("Revision %d. %s" % (x["rev"], Q.words(raw, "text", 1000))).strip())
 
 
@@ -218,7 +218,7 @@ def close(R: dict, x: dict, raw: dict, who: str) -> None:
         left = counts(R, x)["left"]
         if (missing or left) and not raw.get("anyway"):
             raise ReviewError("%s is not finished: %s. Close it anyway, or start the next round." % (x["number"], " and ".join(t for t in ("%s have not reviewed" % ", ".join(missing) if missing else "", "%d markups are open" % left if left else "") if t)))
-    Q.put(x, "closed", S.now())
+    Q.put(x, "closed", Q.now())
     Q.status(R, x, "Closed", who, "Closed", text)
 
 

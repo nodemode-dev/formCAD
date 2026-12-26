@@ -36,6 +36,11 @@ def ms() -> int:
     return int(time.time() * 1000)
 
 
+def now() -> str:
+    """The time on the clock of this computer, with its distance from universal time: a due day and the day of an answer are days of the same calendar."""
+    return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
 def today() -> str:
     return datetime.date.today().isoformat()
 
@@ -136,7 +141,7 @@ def put(x: dict, field: str, value) -> bool:
         return False
     x[field] = value
     x["at"][field] = max(ms(), int(x["at"].get(field) or 0) + 1)
-    x["changed"] = S.now()
+    x["changed"] = now()
     return True
 
 
@@ -146,7 +151,7 @@ def item(x: dict, where: str, rec: dict) -> dict:
         raise ReviewError("%s holds at most %d %s." % (x["number"], MAX_ITEMS, where))
     rec = {"id": uuid.uuid4().hex[:16], "at": ms(), **rec}
     rows.append(rec)
-    x["changed"] = S.now()
+    x["changed"] = now()
     return rec
 
 
@@ -162,12 +167,12 @@ def drop(x: dict, where: str, key: str) -> dict:
         raise KeyError("%s has no such entry." % x["number"])
     x[where] = [r for r in rows if r is not rec]
     x.setdefault("gone", {})[key] = max(ms(), int(rec.get("at") or 0) + 1)
-    x["changed"] = S.now()
+    x["changed"] = now()
     return rec
 
 
 def told(x: dict, who: str, what: str, text: str = "") -> None:
-    item(x, "log", {"who": who, "when": S.now(), "what": what, "text": text[:2000]})
+    item(x, "log", {"who": who, "when": now(), "what": what, "text": text[:2000]})
 
 
 def index(R: dict) -> None:
@@ -298,7 +303,7 @@ def attach(d, x: dict, raw: dict, who: str) -> dict:
         raise ReviewError("An attached file has 1 byte to %d MB." % (kept.MOST // 1048576))
     if kept._room(d) < len(data):
         raise ReviewError("The files attached to this project have reached %d MB." % (kept.TOTAL // 1048576))
-    return item(x, "files", {"name": name[:200], "size": len(data), "kept": kept.put(d, data, os.path.splitext(name)[1]), "who": who, "when": S.now()})
+    return item(x, "files", {"name": name[:200], "size": len(data), "kept": kept.put(d, data, os.path.splitext(name)[1]), "who": who, "when": now()})
 
 
 def pin(R: dict, x: dict, raw: dict, who: str) -> None:
@@ -392,9 +397,9 @@ def blank(R: dict, kind: str, raw: dict, who: str) -> dict:
     if no and any(x["kind"] == kind and x["number"].casefold() == no.casefold() for x in papers(R)):
         raise ReviewError("The number %s is taken." % no)
     x = {"id": S.new_id(R, "Q"), "uid": uuid.uuid4().hex, "kind": kind, "number": no or next_number(R, kind), "title": "", "status": "Draft", "priority": "Normal", "from": who, "to": "", "cc": [], "due": "", "author": who,
-         "created": S.now(), "changed": S.now(), "links": [], "files": [], "log": [], "at": {}, "gone": {}}
-    now = ms()
-    x["at"] = {k: now for k in ("number", "title", "status", "priority", "from", "to", "cc", "due")}
+         "created": now(), "changed": now(), "links": [], "files": [], "log": [], "at": {}, "gone": {}}
+    start = ms()
+    x["at"] = {k: start for k in ("number", "title", "status", "priority", "from", "to", "cc", "due")}
     return x
 
 
@@ -435,7 +440,7 @@ def send(R: dict, x: dict, who: str) -> None:
         raise ReviewError("Say who answers %s." % x["number"])
     if not x["due"]:
         put(x, "due", after(setup(R)["days"]))
-    put(x, "sent", S.now())
+    put(x, "sent", now())
     status(R, x, "Open", who, "Sent", "To %s, due %s" % (x["to"], x["due"]))
 
 
@@ -449,9 +454,9 @@ def answer(R: dict, d, x: dict, raw: dict, who: str) -> dict:
     official = raw.get("official") is not False
     names = [attach(d, x, f if isinstance(f, dict) else {"path": f}, who)["name"] for f in raw.get("files") or []]
     fields(x, {k: raw[k] for k in ("cost", "time") if raw.get(k) is not None})
-    a = item(x, "answers", {"who": who, "when": S.now(), "text": text, "official": official, **({"files": names} if names else {})})
+    a = item(x, "answers", {"who": who, "when": now(), "text": text, "official": official, **({"files": names} if names else {})})
     if official:
-        put(x, "answered", S.now())
+        put(x, "answered", now())
         status(R, x, "Answered", who, "Answered", text[:200])
     else:
         told(x, who, "Remark", text[:200])
@@ -462,7 +467,7 @@ def answer(R: dict, d, x: dict, raw: dict, who: str) -> dict:
 def close(R: dict, x: dict, who: str, text: str = "") -> None:
     if x["status"] != "Answered":
         raise ReviewError("%s has no answer yet. Set it to void if it is no longer needed." % x["number"])
-    put(x, "closed", S.now())
+    put(x, "closed", now())
     status(R, x, "Closed", who, "Closed", text)
     on_sheet(R, x, who, "Completed")
 
@@ -482,7 +487,7 @@ def reopen(R: dict, x: dict, who: str, text: str = "") -> None:
 def void(R: dict, x: dict, who: str, text: str = "") -> None:
     if x["status"] == "Void":
         raise ReviewError("%s is void already." % x["number"])
-    put(x, "closed", S.now())
+    put(x, "closed", now())
     status(R, x, "Void", who, "Set to void", text)
     on_sheet(R, x, who, "Cancelled")
 
@@ -529,14 +534,14 @@ def is_me(name: str, me: str) -> bool:
 
 
 def view(R: dict, x: dict, me: str = "") -> dict:
-    now = today()
+    day_ = today()
     who = turn(x)
     out = {k: v for k, v in x.items() if k not in ("at", "gone")}
     out["links"] = [{**k, "place": place(R, k)} for k in x["links"]]
     out["turn"] = who
     out["mine"] = bool(who) and any(is_me(w, me) for w in who["who"])
-    out["late"] = bool(who and x["due"] and x["due"] < now and x["status"] != "Draft")
-    out["days_left"] = (datetime.date.fromisoformat(x["due"]) - datetime.date.fromisoformat(now)).days if x["due"] else None
+    out["late"] = bool(who and x["due"] and x["due"] < day_ and x["status"] != "Draft")
+    out["days_left"] = (datetime.date.fromisoformat(x["due"]) - datetime.date.fromisoformat(day_)).days if x["due"] else None
     if x["kind"] == "round":
         from app.review import submittal
 

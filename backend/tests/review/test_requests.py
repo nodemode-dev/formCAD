@@ -96,6 +96,7 @@ def test_a_request_goes_from_the_question_to_the_answer_and_is_closed(job):
     assert (mark["kind"], mark["subject"], mark["text"]) == ("cloud", "RFI-001", "Beam clashes with duct")
     mine = job.get("/requests", me="anna berg")
     assert mine["items"][0]["mine"] and mine["summary"]["mine"] == 1
+    assert x["sent"][:10] == datetime.date.today().isoformat() or datetime.datetime.now().hour == 0
     x = do(job, x, "answer", who="Anna Berg", text="Yes, below the middle third.", time={"days": 2})
     assert (x["status"], x["turn"]["what"], x["turn"]["who"], x["time"]) == ("Answered", "close", ["Tom Hill"], {"effect": "Yes", "days": 2.0})
     x = do(job, x, "close", who="Tom Hill")
@@ -265,3 +266,27 @@ def test_the_same_by_command(job):
     assert out["ok"] and "Slab edge" in words(job.folder / "cmd.pdf")
     out = run("reviewshare", path=str(job.folder / "cmd.fcreview"))
     assert out["ok"] and (job.folder / "cmd.fcreview").is_file(), out
+
+
+def test_a_thousand_requests_are_listed_and_written_quickly(job):
+    import time
+
+    from app.doc.service import service
+    from app.review import rfi as Q
+    from app.review import store as S
+
+    d = service.get(job.id)
+    with d.transaction("MANY"):
+        R = S.header(d.drawing)
+        for i in range(1000):
+            Q.add(R, d.drawing, {"title": "Question %d" % i, "question": "Where?", "to": "Anna", "due": "2030-01-02", "links": [{"kind": "sheet", "set": job.sid, "page": 1 + i % 3}], "send": True}, "Tom")
+        S.save(d.drawing, R)
+    t = time.perf_counter()
+    assert len(job.get("/requests")["items"]) == 1000
+    shown = time.perf_counter() - t
+    do(job, {"number": "RFI-500"}, "answer", text="Yes")
+    changed = time.perf_counter() - t - shown
+    assert job.post("/requests/export", {"path": str(job.folder / "all.pdf")})["items"] == 1000
+    whole = time.perf_counter() - t
+    assert shown < 3 and changed < 3 and whole < 40, (shown, changed, whole)
+    print("list %.2f s, answer %.2f s, all with the PDF %.2f s" % (shown, changed, whole))

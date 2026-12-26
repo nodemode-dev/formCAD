@@ -7,6 +7,7 @@ import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { BCF, button, buttons, checkCtl, IDS, keyedList, note, reportBox, section, selectCtl, textField } from './kit';
 import { ownIds, pickAll, shot } from './coord-parts';
+import './rfi-panel';
 import { bimStage } from './stage';
 import { bim, type Json } from './store';
 
