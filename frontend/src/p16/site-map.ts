@@ -15,20 +15,31 @@ const SCALES: ReadonlyArray<readonly [string, string]> = [['500', '1:500'], ['20
 
 function place(): Section {
   const s = section('Place on the map');
-  let all: Json[] = [], ell: string[] = [], sig = '';
-  const now = reportBox(3);
+  let all: Json[] = [], sig = '', asked = 0, wait = 0, held: Json | null = null, loaded = '';
+  const now = reportBox(5);
   const find = textField('Search map grids', '');
+  find.input.placeholder = t('Country, state, name or EPSG number');
   const sel = selectCtl('Map grid', [['', 'Own numbers']], () => show());
   const list = sel.input as HTMLSelectElement;
-  const fillGrids = (): void => {
-    const w = find.input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const keep = list.value;
-    const hit = all.filter((c) => c.method !== 'geographic' && w.every((x) => `${c.code} ${c.name}`.toLowerCase().includes(x))).slice(0, 200);
-    list.replaceChildren(new Option(t('Own numbers'), ''), ...hit.map((c) => new Option(`${c.name} (${c.code})`, String(c.code))));
-    list.value = hit.some((c) => String(c.code) === keep) ? keep : w.length && hit.length ? String(hit[0].code) : '';
+  const found = note('');
+  const fillGrids = (r: Json, want: string): void => {
+    all = r.systems as Json[];
+    const more = held && !all.some((c) => c.code === held?.code) ? [held, ...all] : all;
+    list.replaceChildren(new Option(t('Own numbers'), ''), ...more.map((c) => { const o = new Option(`${c.name} (${c.code})`, String(c.code)); o.title = String(c.area ?? ''); return o; }));
+    list.value = more.some((c) => String(c.code) === want) ? want : find.input.value.trim() && all.length ? String(all[0].code) : '';
+    found.set(`${Number(r.found).toLocaleString()} ${t('of')} ${Number(r.held).toLocaleString()} ${t('grids')}`);
     show();
   };
-  find.input.addEventListener('input', fillGrids);
+  const seek = async (want = list.value): Promise<void> => {
+    const n = ++asked, g = numbers(ll.get());
+    const r = await ask('geo_list', { search: find.input.value, ...(g.length >= 2 ? { lat: g[0], lon: g[1] } : {}) });
+    if (r && n === asked) {
+      if (!el.input.childElementCount) (el.input as HTMLSelectElement).replaceChildren(...(r.ellipsoids as string[]).map((x) => new Option(x, x, x === 'GRS 1980', x === 'GRS 1980')));
+      fillGrids(r, want);
+    }
+  };
+  const later = (): void => { window.clearTimeout(wait); wait = window.setTimeout(() => void seek(), 180); };
+  find.input.addEventListener('input', later);
   const kind = selectCtl('Projection', [['tm', 'Transverse Mercator'], ['lcc2', 'Lambert conic, two parallels'], ['lcc1', 'Lambert conic, one parallel'], ['local', 'Local grid']], () => show());
   const el = selectCtl('Ellipsoid', []);
   const lat0 = numberCtl('Latitude of origin (degrees)', 0), lon0 = numberCtl('Central meridian (degrees)', 3), k0 = numberCtl('Scale at the origin', 0.9996), fe = numberCtl('False easting', 500000), fn = numberCtl('False northing', 0), sp1 = numberCtl('First parallel (degrees)', 49), sp2 = numberCtl('Second parallel (degrees)', 44);
@@ -36,40 +47,39 @@ function place(): Section {
   const show = (): void => {
     const o = !list.value, k = kind.get();
     own.forEach((e, i) => setClass(e, 'is-gone', !o || (i > 0 && k === 'local') || (i === 4 && k === 'lcc2') || (i === 5 && k !== 'lcc2')));
+    const c = [...all, ...(held ? [held] : [])].find((x) => String(x.code) === list.value);
+    const a = String(c?.area ?? '');
+    area.set(a);
   };
   const e = numberCtl('East of project zero (m)', 0), n = numberCtl('North of project zero (m)', 0), h = numberCtl('Level of project zero (m)', 0), rot = numberCtl('Turn of the project (degrees)', 0);
+  const area = note('');
+  area.el.classList.add('site-area');
   const ll = textField('or its latitude, longitude', '');
+  ll.input.addEventListener('input', later);
   const spot = placeCtl('Place in the project', 'Click the place to look up.', () => look());
   const rep = reportBox(2);
   const look = (): void => { const p = spot.get(); if (p) void ask('geo_find', { x: p[0], y: p[1] }).then((r) => { if (r) rep.set([`${t('East')} ${Number(r.east).toFixed(3)} · ${t('North')} ${Number(r.north).toFixed(3)}`, `${Number(r.lat).toFixed(7)}, ${Number(r.lon).toFixed(7)}`]); }); };
-  s.body.append(now.el, find.el, sel.el, ...own, pair(e.el, n.el), pair(h.el, rot.el), ll.el, buttons(button('Set the place', () => {
+  s.body.append(now.el, find.el, found.el, sel.el, area.el, ...own, pair(e.el, n.el), pair(h.el, rot.el), ll.el, buttons(button('Set the place', () => {
     const crs = list.value ? list.value : { method: kind.get(), ellipsoid: el.get(), lat0: lat0.get(), lon0: lon0.get(), k0: k0.get(), fe: fe.get(), fn: fn.get(), sp1: sp1.get(), sp2: sp2.get(), name: t('Own map grid') };
     const g = numbers(ll.get());
     void site('geo', { crs, rotation: rot.get() ?? 0, ...(g.length >= 2 ? { lat: g[0], lon: g[1], height: h.get() ?? 0 } : { origin: [e.get() ?? 0, n.get() ?? 0, h.get() ?? 0] }) }).then((r) => { if (r) { sig = ''; ll.input.value = ''; } });
   }, 'primary'), button('Take it off the map', () => void site('geo', { clear: true }))), spot.el, rep.el);
-  const load = async (): Promise<void> => {
-    if (all.length) return;
-    const r = await ask('geo_list');
-    if (!r) return;
-    all = r.systems as Json[]; ell = r.ellipsoids as string[];
-    (el.input as HTMLSelectElement).replaceChildren(...ell.map((x) => new Option(x, x)));
-    fillGrids();
-    sig = '';
-    paint();
-  };
   const paint = (): void => {
     const g = (bim.site?.geo ?? {}) as Json, k = JSON.stringify(g);
-    if (!all.length && bim.docId) void load();
-    if (k === sig) return;
+    if (loaded === bim.docId && k === sig || !bim.docId) return;
+    loaded = bim.docId;
     sig = k;
     const c = g.crs as Json | undefined;
-    now.set(c ? [String(c.name), `${t('Project zero is at')} ${(g.origin as number[]).join(', ')}`, g.lonlat ? `${(g.lonlat as number[])[1]}, ${(g.lonlat as number[])[0]}` : ''] : [t('The project has no place on the map yet.')]);
-    if (!c) return;
-    const o = g.origin as number[];
-    e.set(o[0]); n.set(o[1]); h.set(o[2]); rot.set(Number(g.rotation));
-    const code = String(c.code ?? '').replace('EPSG:', '');
-    if (code && all.some((x) => x.code === code)) { find.input.value = ''; fillGrids(); list.value = code; } else if (all.length) list.value = '';
-    show();
+    const notes = (g.notes ?? []) as string[];
+    now.set(c ? [String(c.name), `${t('Project zero is at')} ${(g.origin as number[]).join(', ')}`, g.lonlat ? `${(g.lonlat as number[])[1]}, ${(g.lonlat as number[])[0]}` : '', ...notes.map((x) => t(x))] : [t('The project has no place on the map yet.')], notes.some((x) => x.includes('outside the area')));
+    const code = String(c?.code ?? '').replace('EPSG:', '');
+    held = c && code ? { code, name: c.name, area: c.area } : null;
+    if (c) {
+      const o = g.origin as number[];
+      e.set(o[0]); n.set(o[1]); h.set(o[2]); rot.set(Number(g.rotation));
+      find.input.value = '';
+    }
+    void seek(code);
   };
   show();
   return { root: s.root, body: s.body, paint };

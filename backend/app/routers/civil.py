@@ -349,6 +349,15 @@ def geo_find(St, v, d):
     return {"x": float(v.get("x") or 0.0), "y": float(v.get("y") or 0.0), "east": float(m[0]), "north": float(m[1]), "lon": float(lon), "lat": float(lat)}
 
 
+def geo_list(St, v, d):
+    lon, lat = v.get("lon"), v.get("lat")
+    at = [float(lon), float(lat)] if lon not in (None, "") and lat not in (None, "") else None
+    words = str(v.get("search") or "")
+    if at is None and not words.strip():
+        at = Z.describe(St).get("lonlat")
+    return {**Z.CT.search(words, *(at or (None, None)), limit=min(int(v.get("limit") or 200), 1000)), "ellipsoids": list({**Z.ELL, **Z.CT.ellipsoids()}), "place": at}
+
+
 def map_import(St, v, d):
     _guard(_need(v, "path", "a map file"))
     if not os.path.isfile(str(v["path"])):
@@ -464,7 +473,7 @@ READS = {
     "corners": corners, "section": section, "parcel_table": lambda St, v, d: L.table(St, str(v.get("style") or "quadrant")), "parking_try": lambda St, v, d: {k: x for k, x in K.layout(v).items() if k not in ("stalls", "accessible", "access_aisles", "islands", "outline", "keep_out")},
     "tc": tc, "intensity": lambda St, v, d: {"mm_h": round(_rain(St, v)(float(v.get("minutes") or 10.0)), 3)}, "inlets": lambda St, v, d: Dr.inlets(St, _rain(St, v), float(v.get("inlet_min") or 10.0)), "inlet_try": lambda St, v, d: Dr.inlet(float(v.get("flow_l_s") or 0.0) / 1000.0, v),
     "water_day": lambda St, v, d: W.day(W.net_of(St), float(v.get("hours") or 24.0), float(v.get("step") or 1.0), float(v.get("least_m") or 0.0)), "survey": lambda St, v, d: V.overview(St), "traverse": lambda St, v, d: V.traverse(v), "traverse_report": traverse_report,
-    "geo_list": lambda St, v, d: {"systems": Z.catalogue(), "ellipsoids": list(Z.ELL)}, "geo_find": geo_find, "map_export": map_export, "table": lambda St, v, d: PS.table(St, {"table": str(v.get("table") or "parcels"), "of": str(v.get("of") or "")}), "table_export": table_export,
+    "geo_list": geo_list, "geo_find": geo_find, "map_export": map_export, "table": lambda St, v, d: PS.table(St, {"table": str(v.get("table") or "parcels"), "of": str(v.get("of") or "")}), "table_export": table_export,
     "storm_loss": lambda St, v, d: {k: round(x, 3) for k, x in runoff.excess(v).items()},
 }
 EDITS = {
