@@ -1,5 +1,7 @@
 import { el, q, setChecked, setClass, setText, setValue } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
+import { req } from '../u8/net';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 
@@ -30,8 +32,20 @@ export function toolOptions(): { el: HTMLElement; paint(): void } {
   const root = el('<div class="bim-opts is-off"></div>');
   const type = el('<label><span></span><select class="bim-select"></select></label>'), sel = q<HTMLSelectElement>(type, 'select');
   setText(q(type, 'span'), t('Type'));
-  sel.addEventListener('change', () => { tools.options.types = { ...(tools.options.types as Json), [TYPES[tools.tool]]: sel.value }; tools.refresh(); });
+  sel.addEventListener('change', () => { tools.options.types = { ...(tools.options.types as Json), [TYPES[tools.tool]]: sel.value }; if (tools.tool === 'beam' || tools.tool === 'column') tools.options.profile = ''; tools.refresh(); });
   root.append(type);
+  const steel = el('<label><span></span><input class="cv-input is-text" type="text" list="bim-profiles" spellcheck="false" autocomplete="off"><datalist id="bim-profiles"></datalist></label>'), size = q<HTMLInputElement>(steel, 'input');
+  setText(q(steel, 'span'), t('Profile'));
+  size.placeholder = t('From the type');
+  let names: string[] = [], asked = false;
+  size.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); size.blur(); } });
+  size.addEventListener('change', () => {
+    const want = size.value.trim().toUpperCase().replace(/\s/g, ''), hit = names.find((n) => n.toUpperCase().replace(/\s/g, '') === want);
+    if (want && !hit) { toast(t('There is no steel section of that name.'), 'error'); size.value = String(tools.options.profile ?? ''); return; }
+    tools.options.profile = hit ?? '';
+    tools.refresh();
+  });
+  root.append(steel);
   const rows = FIELDS.map((f) => {
     const node = el(f.pick ? '<label><span></span><select class="bim-select"></select></label>' : f.tick ? '<label><input type="checkbox"><span></span></label>' : `<label><span></span><input class="cv-input${f.text ? ' is-text' : ''}" type="text" spellcheck="false" autocomplete="off"></label>`);
     setText(q(node, 'span'), t(f.label));
@@ -56,7 +70,16 @@ export function toolOptions(): { el: HTMLElement; paint(): void } {
     const has = types.some((x) => x.id === chosen);
     if (sel.value !== (has ? chosen : '')) sel.value = has ? chosen : '';
     setClass(type, 'is-gone', !types.length);
-    let any = types.length > 0;
+    const member = bim.area === 'steel' && (tools.tool === 'beam' || tools.tool === 'column');
+    setClass(steel, 'is-gone', !member);
+    if (member) {
+      setValue(size, String(tools.options.profile ?? ''));
+      if (!asked) {
+        asked = true;
+        void req<Json>('GET', '/api/steel/profiles').then((r) => { names = ((r.profiles ?? []) as Json[]).map((p) => String(p.name)); q(steel, 'datalist').replaceChildren(...names.map((n) => new Option(n))); }).catch(() => { asked = false; });
+      }
+    }
+    let any = types.length > 0 || member;
     for (const { f, node, input } of rows) {
       const on = f.tools.includes(tools.tool) && !(f.untyped && has);
       setClass(node, 'is-gone', !on);

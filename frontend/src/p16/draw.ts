@@ -22,6 +22,7 @@ export const drawOf = (id: string): Draw | undefined => list.find((d) => d.id ==
 export function addDraw(...d: Draw[]): void { list.push(...d); }
 
 export const typeFor = (kind: string, options: Json): Json => {
+  if ((kind === 'beam' || kind === 'column') && options.profile && bim.area === 'steel') return { profile: options.profile, ...(options.grade ? { grade: options.grade } : {}) };
   const id = (options.types as Record<string, string> | undefined)?.[kind];
   return id && ((bim.building?.types ?? []) as Json[]).some((x) => x.id === id) ? { type: id } : {};
 };

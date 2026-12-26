@@ -89,7 +89,8 @@ class Tools {
     this.chain = [];
     infer.reset();
     infer.lock = null;
-    if (this.tool) void infer.refresh(this.origin(), this.activeStorey());
+    const held = this.tool === 'move' || this.tool === 'copy' ? ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === bim.pick?.guid)?.storey : '';
+    if (this.tool) void infer.refresh(this.origin(), String(held || this.activeStorey()));
     this.paint();
     for (const [face, flat] of [[bimStage.layer, false], [plan, true]] as const) {
       if (!face) continue;
@@ -149,7 +150,20 @@ class Tools {
     this.paint();
   }
 
-  private typedPoint(p: Vec3): Vec3 {
+  /** Where a move goes: a wall that others meet only goes square to itself, and a typed distance runs along the axis the pointer is near. */
+  private steered(p: Vec3): Vec3 {
+    const last = this.pts[this.pts.length - 1];
+    if (!last || (this.tool !== 'move' && this.tool !== 'copy')) return p;
+    const dx = p[0] - last[0], dy = p[1] - last[1], ids = bim.picked();
+    const n = this.tool === 'move' && this.options.joined !== false && ids.length === 1 ? infer.square(ids[0]) : null;
+    if (n) { const k = dx * n[0] + dy * n[1]; return Math.abs(k) < 0.5 ? p : [last[0] + n[0] * k, last[1] + n[1] * k, p[2]]; }
+    const near = Math.tan(Math.PI / 12);
+    if (!this.typed) return p;
+    return Math.abs(dy) < Math.abs(dx) * near ? [p[0], last[1], p[2]] : Math.abs(dx) < Math.abs(dy) * near ? [last[0], p[1], p[2]] : p;
+  }
+
+  private typedPoint(at: Vec3): Vec3 {
+    const p = this.steered(at);
     const d = Number(this.typed);
     const last = this.pts[this.pts.length - 1];
     if (!this.typed || !Number.isFinite(d) || d <= 0 || !last) return p;

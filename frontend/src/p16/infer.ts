@@ -7,7 +7,7 @@ export interface Guide { a: Vec3; b: Vec3; kind: GuideKind }
 export interface Inferred { p: Vec3; guides: Guide[]; label: string; snap: string }
 
 type P2 = [number, number];
-interface Seg { a: P2; b: P2; kind: string; t?: number }
+interface Seg { a: P2; b: P2; kind: string; t?: number; id?: string }
 
 const ANGLE = (3 * Math.PI) / 180;
 const SNAP_WORDS: Record<string, string> = { end: 'endpoint', corner: 'corner', column: 'column', grid: 'grid crossing', mid: 'midpoint', guide: 'guide', element: 'element corner', on: 'on edge', track: 'tracking' };
@@ -52,7 +52,16 @@ class Inference {
     if (!r) return;
     const o = this.org;
     this.points = ((r.points ?? []) as Json[]).map((q) => ({ at: [Number(q.at[0]) - o[0], Number(q.at[1]) - o[1]] as P2, kind: String(q.kind) }));
-    this.segs = ((r.segments ?? []) as Json[]).map((s) => ({ a: [Number(s.a[0]) - o[0], Number(s.a[1]) - o[1]] as P2, b: [Number(s.b[0]) - o[0], Number(s.b[1]) - o[1]] as P2, kind: String(s.kind), t: s.t ? Number(s.t) : undefined }));
+    this.segs = ((r.segments ?? []) as Json[]).map((s) => ({ a: [Number(s.a[0]) - o[0], Number(s.a[1]) - o[1]] as P2, b: [Number(s.b[0]) - o[0], Number(s.b[1]) - o[1]] as P2, kind: String(s.kind), t: s.t ? Number(s.t) : undefined, id: String(s.id ?? '') }));
+  }
+
+  /** The way a straight wall can go when other walls meet it: square to itself. Null for anything that is free. */
+  square(id: string): P2 | null {
+    const own = this.segs.filter((s) => s.t && s.id === id), w = own.length === 1 ? own[0] : null;
+    if (!w) return null;
+    const met = this.segs.some((s) => s.t && s.id !== id && ([[w.a, s], [w.b, s], [s.a, w], [s.b, w]] as Array<[P2, Seg]>).some(([p, o]) => nearestOn(p, o).d <= Math.max(w.t ?? 0, s.t ?? 0) * 0.51));
+    const u = unit(sub(w.b, w.a));
+    return met ? [-u[1], u[0]] : null;
   }
 
   addGuide(a: Vec3, b: Vec3): void { this.guides.push({ a: [a[0], a[1]], b: [b[0], b[1]], kind: 'guide' }); }

@@ -146,3 +146,76 @@ def test_a_click_on_the_face_of_a_wall_in_3d_puts_the_door_into_that_wall(plan, 
     assert door["host"] == ident
     got = plan.item(door["id"])
     assert (got["a"][0] + got["b"][0]) / 2 == pytest.approx(min(max(x, 0), 9000), abs=60) and (got["a"][1] + got["b"][1]) / 2 == pytest.approx(min(max(y, 0), 6000), abs=60)
+
+
+def test_a_typed_move_goes_square_to_a_joined_wall_and_along_the_axis_for_a_free_column(plan, page):
+    south, east, *_ = plan.walls()
+    column = plan.batch([{"kind": "column", "storey": "L0", "at": [3000, 3000]}])[0]
+    for ident, start, aim, axis, was in ((east, (5000, 2000), (6000, 2200), 0, 9000), (column, (3000, 3000), (3200, 4000), 1, 3000)):
+        plan.settled()
+        plan.pick(ident)
+        plan.tool("move")
+        page.wait_for_timeout(250)
+        plan.tap(*start)
+        plan.to(*aim)
+        page.keyboard.type("1000")
+        page.keyboard.press("Enter")
+        place = lambda: plan.item(ident).get("a") or plan.item(ident)["at"]  # noqa: B023, E731
+        until(lambda: place()[axis] == pytest.approx(was + 1000, abs=0.01), 8, what="exactly one metre")  # noqa: B023
+        assert plan.item(ident).get("at", [0, 0])[0] in (0, pytest.approx(3000))
+        page.keyboard.press("Escape")
+        plan.shown()
+
+
+def test_a_steel_member_drawn_from_the_bar_has_the_profile_that_was_chosen(plan, page):
+    page.locator(".bim-tab[data-area=steel]").click()
+    page.get_by_role("button", name="Beam", exact=True).filter(visible=True).first.click()
+    size = page.locator(".bim-opts input[list=bim-profiles]")
+    size.wait_for(state="visible", timeout=8000)
+    page.wait_for_function("() => document.querySelectorAll('#bim-profiles option').length > 50", timeout=8000)
+    size.fill("ipe 200")
+    size.press("Enter")
+    plan.click(0, 0)
+    plan.click(5000, 0)
+    until(lambda: plan.rows("beam"), 8, what="the beam")
+    ident = plan.rows("beam")[0]["id"]
+    got = plan.api.post(plan.url("/bim/models/B/props"), {"ids": [ident]})["elements"][0]
+    a, b = (plan.item(ident)[k] for k in "ab")
+    length = ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+    flanges_and_web = 2 * 100 * 8.5 + (200 - 2 * 8.5) * 5.6
+    assert got["qtos"]["FormCAD_Volume"]["Volume_m3"] == pytest.approx(flanges_and_web * length / 1e9, rel=0.02)
+
+
+def test_a_sheet_page_does_not_stay_over_the_next_drawing(plan, page, api):
+    for area, page_of in (("review", ".bim-page"), ("sheets", ".bim-sheet"), ("takeoff", ".bim-page")):
+        page.locator(".bim-tab[data-area=%s]" % area).click()
+        page.locator(page_of).first.wait_for(state="visible", timeout=6000)
+        other = api.post("/api/docs", {"name": "Next"})["id"]
+        until(lambda: api.active() == other and not page.locator(".cv-stage.is-bim").count(), 10, what="the next drawing")
+        for cover in (".bim-page", ".bim-sheet", ".bim-plan", ".bim-root"):
+            assert not page.locator(cover).first.is_visible(), (area, cover)
+        page.locator(".cv-tab", has_text="Plan").first.click()
+        page.locator(".cv-stage.is-bim").wait_for(timeout=10000)
+
+
+def test_two_fingers_zoom_the_plan_and_one_moves_it(plan, page):
+    plan.walls()
+    cdp = page.context.new_cdp_session(page)
+    send = lambda kind, *pts: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(pts)]})  # noqa: E731
+    x, y = plan.at(4500, 3000)
+    before = plan.at(9000, 3000)[0] - plan.at(0, 3000)[0]
+    send("touchStart", (x - 40, y))
+    send("touchStart", (x - 40, y), (x + 40, y))
+    for d in (50, 60, 70, 80):
+        send("touchMove", (x - d, y), (x + d, y))
+    send("touchEnd")
+    page.wait_for_timeout(100)
+    assert plan.at(9000, 3000)[0] - plan.at(0, 3000)[0] == pytest.approx(before * 160 / 80, rel=0.3)
+    was = plan.at(4500, 3000)
+    send("touchStart", (x, y))
+    for d in (20, 40, 60):
+        send("touchMove", (x + d, y))
+    send("touchEnd")
+    page.wait_for_timeout(100)
+    now = plan.at(4500, 3000)
+    assert 25 < now[0] - was[0] < 70 and abs(now[1] - was[1]) < 2

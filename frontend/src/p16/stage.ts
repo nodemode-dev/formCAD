@@ -238,7 +238,7 @@ class BimStage {
     if (this.turned3d && this.stage.classList.contains('is-3d')) commands.run('v3-toggle');
     this.turned3d = false;
     this.fitted = '';
-    this.arrange();
+    this.paint();
     this.vp?.setTopInset(0);
     setClass(this.stage, 'is-bim', false);
   }
