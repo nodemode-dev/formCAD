@@ -32,7 +32,7 @@ DETAILS = ("auto", "coarse", "medium", "fine")
 SCALES = (1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
 SHEET_KEYS = ("number", "name", "paper", "revision", "every", "revision_remove", "cloud", "cloud_remove", "arrange")
 SHEET_SCALES = (50, 100, 200, 500, 1000)
-SEEN = 4000
+SEEN = 1500
 MAX_VIEWS = 500
 MAX_SHEETS = 256
 BORDER = (20.0, 10.0, 10.0, 10.0)
@@ -899,10 +899,14 @@ def _default_set(h: dict, S: dict, paper_name: str) -> list:
             S["views"].pop(v["id"], None)
     cx, cy = (box[0] + box[3]) / 2.0, (box[1] + box[4]) / 2.0
     s = _scale_for([(w, t), (d, t)], area, s)
-    for side in ("south", "east", "north", "west"):
+    ways = [k for k in SHEET_SCALES if k >= s][:3]
+    s = next((k for k in ways if _pack([(x / k + 65.0, y / k + 30.0) for x, y in ((w, t), (d, t)) * 3 + (((w + d) * 0.75, (w + d) * 0.36 + t),)], area)), ways[-1])
+    few = len(h["elements"]) > 2 * SEEN
+    for side in ("south", "east") if few else ("south", "east", "north", "west"):
         cuts.append(add_view(h, S, {"type": "elevation", "side": side, "scale": s})["id"])
     cuts.append(add_view(h, S, {"type": "section", "p0": [box[0] - 2500.0, cy], "p1": [box[3] + 2500.0, cy], "depth": d + 2000.0, "scale": s})["id"])
-    cuts.append(add_view(h, S, {"type": "section", "p0": [cx, box[1] - 2500.0], "p1": [cx, box[4] + 2500.0], "depth": w + 2000.0, "scale": s})["id"])
+    if not few:
+        cuts.append(add_view(h, S, {"type": "section", "p0": [cx, box[1] - 2500.0], "p1": [cx, box[4] + 2500.0], "depth": w + 2000.0, "scale": s})["id"])
     if len(h["elements"]) <= SEEN:
         cuts.append(add_view(h, S, {"type": "axon", "scale": s})["id"])
     has = {e["kind"] for e in h["elements"].values()}
