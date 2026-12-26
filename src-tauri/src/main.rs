@@ -276,12 +276,28 @@ fn confirm_exit(app: tauri::AppHandle, cancel: Option<bool>, ask: Option<bool>) 
     app.exit(0);
 }
 
+fn program_folder() -> Option<std::path::PathBuf> {
+    let running = std::env::current_exe().ok()?;
+    let mounted = std::env::var_os("APPDIR").is_some_and(|dir| !dir.is_empty() && running.starts_with(dir));
+    let image = std::env::var_os("APPIMAGE").filter(|_| mounted).map(std::path::PathBuf::from);
+    let program = image.unwrap_or(running);
+    program.parent().map(std::path::PathBuf::from)
+}
+
+fn portable_folder(args: &[String], asked: bool, beside: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    let beside = beside?;
+    let marked = ["portable", "portable.txt"].iter().any(|name| beside.join(name).is_file());
+    (asked || marked || args.iter().any(|a| a == "--portable")).then(|| beside.join("FormCADData"))
+}
+
+fn portable_data() -> Option<std::path::PathBuf> {
+    portable_folder(&launch_args(), std::env::var("FORMCAD_PORTABLE").as_deref() == Ok("1"), program_folder())
+}
+
 #[cfg(windows)]
 fn portable_web_view_data() {
-    let Ok(exe) = std::env::current_exe() else { return };
-    let Some(dir) = exe.parent() else { return };
-    if dir.join("portable").is_file() || dir.join("portable.txt").is_file() {
-        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir.join("FormCADData").join("WebView2"));
+    if let Some(folder) = portable_data() {
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", folder.join("WebView2"));
     }
 }
 
@@ -302,17 +318,13 @@ fn data_folder() -> std::path::PathBuf {
     let var =|name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let home = || var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default();
     let explicit = user_data_dir_arg(&args).or_else(|| var("FORMCAD_DATA_DIR"));
-    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)).unwrap_or_default();
-    let portable = args.iter().any(|a| a == "--portable")
-        || var("FORMCAD_PORTABLE").as_deref() == Some("1")
-        || ["portable", "portable.txt"].iter().any(|name| beside.join(name).is_file());
     let folder = if let Some(dir) = explicit {
         match dir.strip_prefix("~/") {
             Some(rest) => home().join(rest),
             None => PathBuf::from(dir),
         }
-    } else if portable {
-        beside.join("FormCADData")
+    } else if let Some(portable) = portable_data() {
+        portable
     } else if cfg!(target_os = "macos") {
         home().join("Library").join("Application Support").join("FormCAD")
     } else if cfg!(windows) {
@@ -418,9 +430,8 @@ fn main() {
                 .env("FORMCAD_SHELL_PID", std::process::id().to_string());
             if let Some(dir) = user_data_dir_arg(&launch_args) {
                 engine = engine.env("FORMCAD_DATA_DIR", dir);
-            }
-            if launch_args.iter().any(|a| a == "--portable") {
-                engine = engine.env("FORMCAD_PORTABLE", "1");
+            } else if portable_data().is_some() {
+                engine = engine.env("FORMCAD_DATA_DIR", data_folder());
             }
             let (mut rx, child) = match engine.spawn() {
                 Ok(pair) => pair,
@@ -597,4 +608,23 @@ fn main() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portable_data_lies_beside_the_program_when_it_is_asked_for() {
+        let beside = std::env::temp_dir().join(format!("formcad-portable-{}", std::process::id()));
+        std::fs::create_dir_all(&beside).unwrap();
+        let folder = |args: &[&str], asked| portable_folder(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), asked, Some(beside.clone()));
+        let data = Some(beside.join("FormCADData"));
+        assert_eq!(folder(&["plan.dxf"], false), None);
+        assert_eq!(folder(&["--portable"], false), data);
+        assert_eq!(folder(&[], true), data);
+        std::fs::write(beside.join("portable.txt"), "").unwrap();
+        assert_eq!(folder(&[], false), data);
+        std::fs::remove_dir_all(&beside).unwrap();
+    }
 }

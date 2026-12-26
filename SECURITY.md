@@ -7,7 +7,7 @@ check whether the problem is still there.
 
 | Version | Supported |
 | --- | --- |
-| 0.26.x (latest release) | Yes |
+| The newest release | Yes |
 | Anything older | No |
 
 ## Reporting a vulnerability
@@ -42,8 +42,8 @@ something outside it could get in:
 - **Files**: opening or importing a drawing or model (`.fcad`, DXF, SVG, STEP, IGES,
   3DM, STL, OBJ, PLY, 3MF, GLB), a node graph or a template in a way that crashes
   the engine, exhausts memory or writes outside the folder it was asked to write to.
-- **The downloaded workers**: the geometry kernel and the mesher are separate
-  programs the app downloads from
+- **The downloaded workers**: the geometry kernel, the mesher, the BIM worker and
+  EnergyPlus are separate programs the app downloads from
   [formai-binaries](https://github.com/nodemode-dev/formai-binaries) and checks
   file by file against a record shipped inside the app. Installing a file that does
   not match that record, a file the record does not list, or anything from another
@@ -57,10 +57,11 @@ of FormCAD, are ordinary bugs: please open an issue for those.
 ## What FormCAD sends over the network
 
 FormCAD collects nothing about you and has no account, no telemetry and no update
-check. It makes a request outside your computer in three cases only, each one
+check. It makes a request outside your computer only in these cases, each one
 started by you:
 
-- **The kernel and mesher downloads**: one archive each from the
+- **The downloads of the kernel, the mesher, the BIM worker and EnergyPlus**: one
+  archive each from the
   [formai-binaries](https://github.com/nodemode-dev/formai-binaries) releases on
   GitHub, checked file by file with SHA-256 against the record the app ships.
 - **Render environments**: a larger copy of an environment is one HDR file from Poly
@@ -71,9 +72,14 @@ started by you:
   FormCAD runs that line only when you press Install (or choose an Install command),
   in a terminal tab that shows it; the maker's own installer then contacts its maker.
   A program you start in a tab talks to its own service as it does anywhere.
+- **Services you turn on yourself**: the Assistant's language model, the AI
+  visualizer, a BCF server, the buildingSMART dictionary lookup and an IPP print
+  server. Each is off until you name it or tick it.
+- **A team server you join** receives the documents you share on it. It runs on a
+  computer of yours or of your office.
 
 Nothing else is sent. A request from FormCAD to any other address is a
-vulnerability, and so is any of the three happening without you asking for it.
+vulnerability, and so is any of these happening without you asking for it.
 
 ## Who holds the session key and the window key
 

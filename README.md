@@ -172,6 +172,8 @@ FormCAD collects nothing about you and has no account, no telemetry and no updat
 | Windows | [Download FormCAD for Windows](https://formai.tools/get/formcad/windows) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
 | Linux | [Download FormCAD for Linux](https://formai.tools/get/formcad/linux) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
 
+**Portable (Windows and Linux):** put an empty file named `portable.txt` beside the FormCAD program or AppImage, or start it with `--portable`, and settings, sessions, autosaves and downloaded programs stay in the folder `FormCADData` beside it. The folder must be one you may write to.
+
 **Another data folder:** start FormCAD with `--user-data-dir=FOLDER` and settings, sessions, autosaves and downloaded programs stay in that folder, on a drive you carry for example. Documents stay where you save them.
 
 All FormCAD builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
