@@ -20,11 +20,9 @@ Tap where you would click. With a hardware keyboard the command line and the sho
 
 2D drafting and editing, dimensions, text, hatches, blocks, layers, layouts, DXF open and save, .fcad files, plotting to a file, the command line, Preferences, the Assistant panel and every panel that needs only the engine.
 
-**New, and not tried on a real device:** parts, solids, push and pull and STEP, through a kernel that runs inside the window. It loads at the first solid, which takes a while. If it cannot start, FormCAD stays a 2D app and says so.
-
 ## What does not
 
-- **Desktop only:** the mesher and simulation studies, the BIM worker, DWG converters and EnergyPlus. Their buttons and commands say so instead of downloading.
+- **Desktop only:** the modeling kernel (parts, solids, push and pull, surfaces, STEP and IGES), the mesher and simulation studies, the BIM worker, DWG converters and EnergyPlus. Their buttons and commands say so instead of downloading.
 - **Not available on Android:** the agent dock's terminals, and features whose Python packages have no Android build; each says "Not available on Android".
 - The 3D view needs WebGL2; without it the 2D drawing canvas still works.
 

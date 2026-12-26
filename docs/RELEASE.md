@@ -159,12 +159,12 @@ It fails when any part has no licence or version, a package has no hash, a libra
 
 ## The kernel in a page: browser edition and Android
 
-Both carry one WebAssembly file with OpenCascade 7.9.3 (LGPL-2.1 with the exception) from the OCP.wasm project. `setup/notices_kernel_web.py` puts the licence texts beside it and into the APK's notices. Before an APK or a web build with it is published, the owner decides two things:
+The browser edition, and an Android test build made with `FORMCAD_ANDROID_3D=1`, carry one WebAssembly file with OpenCascade 7.9.3 (LGPL-2.1 with the exception) from the OCP.wasm project. `setup/notices_kernel_web.py` puts the licence texts beside it and into the APK's notices. Before an APK or a web build with it is published, the owner decides two things:
 
 - **Law 8 asks for LGPL libraries that are separate, replaceable and unpatched.** This file is separate from FormCAD's code. It is patched by the OCP.wasm project (`setup/licence_texts/kernel-web/opencascade/CHANGES.txt`) and linked into one file with its bindings. On a web server it can be exchanged; in an APK only by building and signing the app again.
 - **The source has to be offered from the same place.** Attach the source of OpenCascade at tag `V7_9_3` and of the OCP.wasm project, with its patches, to the release that carries the APK, and keep them there for three years. No workflow does this yet.
 
-Until that is decided, set `FORMCAD_ANDROID_2D=1` for `setup/build_android`: the kernel stays out and the app is the 2D app it was.
+For Android this is decided: the package leaves the kernel out, and the app draws in 2D. `FORMCAD_ANDROID_3D=1 setup/build_android` packs it for tests on your own devices; never publish that APK while the two points above are open. The browser edition carries the same file and still waits for the decision.
 
 ## Vulnerable packages
 

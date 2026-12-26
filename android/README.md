@@ -10,15 +10,14 @@ FormCAD on Android tablets, Samsung DeX, Chromebooks and other large-screen Andr
 | Window | `frontend/dist`, served by the engine and shown in an Android WebView. |
 | Keys | The engine hands its window key and session token to the app, which gives them only to pages from the engine's own address (a document-start script limited to that origin). |
 | Shell | `app/src/main/java/ai/nodemode/formcad/`: `MainActivity` (the WebView, opening files, and the `save` and `share` bridge behind File, Save a Copy to the Device and Share), `Engine` (starts Python once per process), `Files`, and `Termux` (the family's shared Termux bridge, copied unchanged but for its package line). |
-| Kernel | The WebAssembly build of OCCT, run by the window itself in a worker of the page (`frontend/src/web/kernel-worker.ts`) and asked by the engine over one socket (`backend/app/web/kernel_page.py`). Its files are the folder `kernel-web` beside the window: Pyodide, numpy, scipy, the OCP wheel (LGPL-2.1, a separate file that can be replaced) and the Python files of `kernel/`. It starts when 3D is first used, which takes about half a minute on a slow device. |
-| Other workers | None. The desktop kernel, the mesher and the BIM worker are frozen Python programs that cannot run on Android, and the DWG tools are GPL programs that Form APKs do not carry; on Android each says it runs on the desktop only. |
+| Workers | None. The modeling kernel (OCCT), the mesher and the BIM worker are frozen Python programs that cannot run on Android, and the DWG tools are GPL programs that Form APKs do not carry; on Android each says it runs on the desktop only. |
 | Packages | `backend/requirements_android.txt`: numpy, cryptography and cffi from Chaquopy's index, pypdfium2 from PyPI, pydantic-core and blake3 built by `setup/android_wheels.py`, the rest pure Python. |
 
 ## What works and what does not
 
 - Works: 2D drafting and editing, dimensions, text, hatches, blocks, layers, layouts, DXF open and save, the native `.fcad` file, plotting, the command line, Preferences, the Assistant panel and every panel that needs only the engine.
-- Works through the kernel in the page: parts, solids, push and pull, STEP. The kernel keeps its shapes in the page's memory, so very large models need the desktop app. This path is tested with a desktop browser that plays the phone; it has not been tried on a device yet.
-- Desktop only: the mesher (meshing and the simulation studies), the BIM worker, the DWG tools and EnergyPlus. Their install buttons and commands say so instead of downloading.
+- Sketches with their relations also work; what is made from them needs the kernel.
+- Desktop only: the modeling kernel (parts, solids, push and pull, surfaces, STEP and IGES), the mesher (meshing and the simulation studies), the BIM worker, the DWG tools and EnergyPlus. Their install buttons and commands say so instead of downloading.
 - Not available on Android: the agent dock's terminals, and features that need scipy, scikit-fem, pyclipper, manifold3d, uharfbuzz, fast-simplification or mujoco, which have no Android build for Python 3.13. Each says "Not available on Android" instead of failing.
 - Rendering: the 3D view uses WebGL2. The window records whether the device offers WebGPU, WebGL2 or neither (`data-render` on the page); with neither, the 2D drawing canvas still works.
 
@@ -39,6 +38,12 @@ setup/build_android 0.67.0
 ```
 
 It needs Java 17, the Android SDK (`ANDROID_SDK_ROOT`), Node 22, Python 3.13 as `python3.13` and Rust with the `aarch64-linux-android` target; it installs NDK 28.2 unless `NDK_HOME` names one. It fetches no programs from formai-binaries. The result is `release-dist/formCAD-<version>-android-arm64.apk`, signed with the family's release key when `FORMAI_ANDROID_KEYSTORE`, `FORMAI_ANDROID_KEYSTORE_PASSWORD`, `FORMAI_ANDROID_KEY_ALIAS` and `FORMAI_ANDROID_KEY_PASSWORD` are set, and with Android's debug key otherwise.
+
+### A test build with solids
+
+`FORMCAD_ANDROID_3D=1 setup/build_android 0.67.0` also packs a WebAssembly build of OCCT, about 56 MB with Pyodide, numpy and scipy, as the folder `kernel-web` beside the window. The window runs it in a worker of the page (`frontend/src/web/kernel-worker.ts`) and the engine asks it over one socket (`backend/app/web/kernel_page.py`). It loads at the first sketch or solid of a part, never before; if it cannot start, the app says so and goes on in 2D. Without the folder all of this stays off.
+
+This build is for tests only and off by default: the OCP.wasm project patches OCCT, and FormCAD ships LGPL libraries only unpatched. `docs/RELEASE.md` says what has to be settled first. It has been tested with a desktop browser that plays the phone, not on a device.
 
 ## Requirements
 

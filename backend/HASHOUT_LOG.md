@@ -28,7 +28,7 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 **Agents** (automation/). The first list has 15 tools and at most 15,000 characters; a test holds both. Everything else is found by `formcad_search` and run by `formcad_execute`. `dry_run` works on a private copy. A long answer stays whole JSON and says `shortened`; it used to be cut in the middle.
 
-**The kernel in a page on Android** (app/web/kernel_page.py, solve/lite.py). Python on Android has no OpenCascade, so the page runs it in WebAssembly and the engine talks to the page. `lite.py` replaces the few SciPy steps of the sketch solver.
+**The kernel in a page on Android** (app/web/kernel_page.py, solve/lite.py). Python on Android has no OpenCascade, so the page runs it in WebAssembly and the engine talks to the page. Only a test build carries that kernel (`FORMCAD_ANDROID_3D=1`); `install` does nothing when its folder is missing, and the kernel then says it is desktop only. `lite.py` replaces the few SciPy steps of the sketch solver and is used in every Android build.
 
 ## Daily work in each trade · v0.86.0
 

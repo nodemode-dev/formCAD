@@ -16,6 +16,9 @@
 # FORMAI_ANDROID_KEYSTORE_PASSWORD, FORMAI_ANDROID_KEY_ALIAS and FORMAI_ANDROID_KEY_PASSWORD are set (the
 # FORMPDF_ANDROID_* names still work when a FORMAI_ one is unset), and with Android's debug key otherwise. It
 # installs on Android 14 (API 34) and newer.
+#
+# The app draws in 2D. FORMCAD_ANDROID_3D=1 also packs the WebAssembly kernel for parts and solids, for tests
+# only: that build of OpenCascade is patched, which law 8 of CLAUDE.md does not allow (docs/RELEASE.md).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,10 +63,11 @@ say "3 of 5: the engine and the window, staged for Chaquopy"
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' --exclude='tests' -cf - app formcad_android.py | tar -C "$STAGE/python" -xf -
 mkdir -p "$STAGE/python/formcad_dist"
 tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formcad_dist" -xf -
-if [ "${FORMCAD_ANDROID_2D:-}" = 1 ]; then
-  say "without the 3D kernel, as FORMCAD_ANDROID_2D=1 asks"
-else
+if [ "${FORMCAD_ANDROID_3D:-}" = 1 ]; then
+  say "with the 3D kernel, as FORMCAD_ANDROID_3D=1 asks: docs/RELEASE.md says what must be settled before this APK is given to anyone"
   "$STAGE/venv/bin/python" setup/build_kernel_web.py --out "$STAGE/python/formcad_dist" --cache "$STAGE/kernel-cache"
+else
+  rm -rf "$STAGE/python/formcad_dist/kernel-web"
 fi
 
 say "4 of 5: the notices for what the APK carries"

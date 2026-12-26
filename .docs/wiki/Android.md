@@ -34,7 +34,9 @@ The APK is signed with the family's release key when `FORMAI_ANDROID_KEYSTORE`, 
 
 | Works | Desktop only | Not available on Android |
 | --- | --- | --- |
-| 2D drafting and editing, dimensions, text, hatches, blocks, layers, layouts, DXF open and save, .fcad files, plotting, the command line, Preferences, the Assistant panel; parts, solids and STEP through the kernel in the page (`backend/app/web/kernel_page.py`, `setup/build_kernel_web.py`), tested with a desktop browser that plays the phone and not on a device | the mesher and simulation studies, the BIM worker, the DWG tools, EnergyPlus; their buttons and commands say so | the agent dock's terminals; features that need scipy, scikit-fem, pyclipper, manifold3d, uharfbuzz, fast-simplification or mujoco, which have no Android build for Python 3.13 |
+| 2D drafting and editing, dimensions, text, hatches, blocks, layers, layouts, DXF open and save, .fcad files, plotting, the command line, Preferences, the Assistant panel | the modeling kernel (parts, solids, surfaces, STEP, IGES), the mesher and simulation studies, the BIM worker, the DWG tools, EnergyPlus; their buttons and commands say so | the agent dock's terminals; features that need scipy, scikit-fem, pyclipper, manifold3d, uharfbuzz, fast-simplification or mujoco, which have no Android build for Python 3.13 |
+
+`FORMCAD_ANDROID_3D=1 setup/build_android` makes a build for tests that also carries a WebAssembly kernel run by the window (`backend/app/web/kernel_page.py`, `setup/build_kernel_web.py`). It is off by default and must not be published yet; `docs/RELEASE.md` says why.
 
 Wide windows with a mouse or touchpad (at least 1024 dp) get the desktop layout, tablets (at least 600 dp) touch-sized controls, phones one column. The 3D view needs WebGL2; with neither WebGPU nor WebGL2 the 2D canvas still works.
 
