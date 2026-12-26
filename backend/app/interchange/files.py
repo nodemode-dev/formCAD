@@ -2,7 +2,7 @@ import copy
 import os
 
 from app.core import plaintext
-from app.interchange import dwg, dwgfast, dxfcommon, faults, foreign, whatis
+from app.interchange import dwg, dwgfast, dwgstraight, dxfcommon, faults, foreign, whatis
 from app.interchange.errors import InterchangeError, Report, in_plain_words
 from app.interchange.steady import steady
 
@@ -16,7 +16,7 @@ DRAWING_EXT = (".dxf", ".dwt", ".dwg")
 DROPPED_WORDS = {"solidbody": "solids and surfaces", "meshbody": "meshes", "nurbscurve": "3D curves", "subdbody": "subdivision bodies", "sketch": "sketches",
                  "building": "building elements", "underlay": "attached sheets", "IMAGE": "pictures", "layouts": "layouts", "hatch": "hatches", "ray": "rays",
                  "xline": "construction lines", "leader": "leaders", "mleader": "multileaders", "mline": "multilines", "wipeout": "wipeouts", "table": "tables",
-                 "assoc_array": "arrays", "region": "regions"}
+                 "assoc_array": "arrays", "region": "regions", "part of a dynamic block": "parts of dynamic blocks", "object of another program": "objects of other programs"}
 WRITE_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".png", ".pdf") + MODEL_EXT + SOLID_EXT + THREEDM_EXT + MESH_EXT
 PLOT_EXT = (".svg", ".png", ".pdf")
 NATIVE = ".fcad"
@@ -177,6 +177,19 @@ def drop_unwritten(drawing, report: Report, doc) -> int:
     return parts
 
 
+def tell_older(drawing, version: str, report: Report) -> None:
+    """Version 2000 and older files have no true colours and no transparency."""
+    if not version or dxfcommon.version_rank(version) > dxfcommon.version_rank("R2000"):
+        return
+    ents, layers = drawing.ents.values(), drawing.tables["layers"].values()
+    true = sum(type(e.color) is str for e in ents) + sum(type(r.get("color")) is str for r in layers)
+    glass = sum(type(e.transparency) in (int, float) and e.transparency > 0 for e in ents) + sum(bool(r.get("transparency")) for r in layers)
+    if true:
+        report.convert("true colour to the nearest of 255 colours", true)
+    if glass:
+        report.convert("transparent object or layer to a solid one", glass)
+
+
 def in_words(dropped: dict) -> str:
     return ", ".join("%s (%d)" % (DROPPED_WORDS.get(k) or str(k).replace("_", " "), n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0])) if n > 0)
 
@@ -235,6 +248,8 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
         if drawn is None:
             report.warn("DXF and DWG hold no building elements; the building is not in the file. Choose IFC to keep it.")
         drawing = drawn or drawing
+    if kind in DRAWING_EXT:
+        tell_older(drawing, ver, report)
     if kind in (".dxf", ".dwt"):
         dxf_write.write_file(drawing, path, ver, report, precision, binary)
         return tell_dropped(report, parts)
@@ -245,8 +260,12 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             mid = os.path.join(tmp, "tmp.dxf")
             year = dwg.year_of(ver or "R2018")
             held = {} if year else None
-            dxf_write.write_file(drawing, mid, dwg.mid_version(ver or "R2018"), report, precision, dwg_year=year, held=held)
-            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held, report=report):
+            middle = dwg.mid_version(ver or "R2018")
+            stands = None
+            if year and not dwg.load_settings()["dwgEnabled"]:
+                drawing, stands = dwgstraight.split(drawing, middle, report)
+            dxf_write.write_file(drawing, mid, middle, report, precision, dwg_year=year, held=held)
+            for n in dwg.dxf_to_dwg(mid, path, ver or "R2018", held=held, report=report, stands=stands):
                 report.note(n)
         return tell_dropped(report, parts)
     if kind in THREEDM_EXT:

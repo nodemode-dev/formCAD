@@ -9,7 +9,8 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgfast, dwgkept, dwgplain, dwgread, dxfobjs, mtextcolumns, sheetfile
+from app.interchange import dwgfast, dwgfit, dwgkept, dwgplain, dwgraw, dwgread, dxfobjs, mtextcolumns, sheetfile
+from app.interchange.dxfcommon import _u_escapes
 from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -1222,7 +1223,8 @@ def _eed_tags(data: bytes, ver: int, layer_name) -> list:
                 p += 2 + 2 * m
             else:
                 m = data[p]
-                s = data[p + 3:p + 3 + m].decode("cp1252", "replace")
+                page = data[p + 1] or data[p + 2]
+                s = _u_escapes(data[p + 3:p + 3 + m].decode(dwgread.text_codec(page), "replace"))
                 p += 3 + m
             out.append((1000, s))
         elif k == 2:
@@ -1294,6 +1296,9 @@ class _Importer:
         return self.ctx["layers"].get(h, "0")
 
     def xdata(self, rec: dict) -> list:
+        return [(app, rows) for app, rows in self.all_xdata(rec) if not dwgfit.is_mark(app, rows)]
+
+    def all_xdata(self, rec: dict) -> list:
         out = []
         for item in rec.get("eed") or []:
             app = self.appnames.get(_ref(item.get("app")))
@@ -1817,7 +1822,9 @@ class _Importer:
     def common(self, name: str, rec: dict, handle: str) -> list:
         fn = getattr(self, "o_" + name.lower(), None)
         if fn is None:
-            if not self.carried(name) or not dxfobjs.carriable(rec):
+            if self.carried(name) and not dxfobjs.carriable(rec):
+                rec = dwgraw.opened(rec)
+            if rec is None or not self.carried(name):
                 return None
             self.carry_rows[name] = self.cpp.get(name) or ""
             return self.head(dxfobjs.CARRY_TYPE, rec, handle) + dxfobjs.pack(rec, self.carry_rows[name], self.hx, self.ver, name) + self.tail(rec)
@@ -2476,7 +2483,7 @@ class _Importer:
     def carried(self, name: str) -> bool:
         from ezdxf.entities import factory
 
-        return bool(name) and name in self.cpp and name not in factory.ENTITY_CLASSES and name not in DXF_NAMES and not name.startswith("TYPE_")
+        return bool(name) and name in self.cpp and (name in dwgraw.ALSO or name not in factory.ENTITY_CLASSES) and name not in DXF_NAMES and not name.startswith("TYPE_")
 
     def native(self, name: str, r: dict, handle: str):
         from ezdxf.entities import factory
@@ -2629,8 +2636,12 @@ class _Importer:
                 e.setup_columns(cols)
         elif n == "IMAGE" and e.dxftype() == "IMAGE":
             d.brightness, d.contrast, d.fade = (max(0, min(100, int(r.get(k, v)))) for k, v in (("brightness", 50), ("contrast", 50), ("fade", 0)))
-        elif n == "SPLINE" and e.dxftype() == "SPLINE" and float(r.get("fit_tol") or 0.0) > 1e-9:
-            d.fit_tolerance = float(r["fit_tol"])
+        elif n == "SPLINE" and e.dxftype() == "SPLINE":
+            if float(r.get("fit_tol") or 0.0) > 1e-9:
+                d.fit_tolerance = float(r["fit_tol"])
+            for app, rows in self.all_xdata(r) if r.get("eed") else ():
+                if dwgfit.is_mark(app, rows):
+                    dwgfit.given_back(e, rows)
         elif n == "POINT" and r.get("x_angle") and e.dxftype() == "POINT":
             d.angle = math.degrees(float(r["x_angle"]))
         elif n == "LEADER" and e.dxftype() == "LEADER":

@@ -5,10 +5,10 @@ import math
 from ezdxf.math import OCS, Vec3
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, mtextcolumns
+from app.interchange import dwgfit, dwgkept, dwgraw, mtextcolumns
 from app.interchange.dwgcodec import header as HD
 from app.interchange.dwgcodec import tables as TB
-from app.interchange.dwgcodec.bits import BitWriter
+from app.interchange.dwgcodec.bits import BitWriter, _text_encode
 from app.interchange.dwgcodec.dual import FIXED_TYPES
 
 VERSIONS = (2000, 2004, 2007, 2010, 2013, 2018)
@@ -786,9 +786,10 @@ class Builder:
             if code == 1000:
                 s = str(v)
                 if self.ver >= 2007:
-                    out += struct.pack("<H", len(s)) + s.encode("utf-16-le")
+                    b = s.encode("utf-16-le", "surrogatepass")
+                    out += struct.pack("<H", len(b) // 2) + b
                 else:
-                    b = s.encode("cp1252", "replace")[:255]
+                    b = _text_encode(s)[:255]
                     out += bytes([len(b)]) + struct.pack("<H", 30) + b
             elif code == 1002:
                 out.append(1 if str(v).strip() == "}" else 0)
@@ -964,6 +965,9 @@ class Builder:
         self.objects()
         self.link_inserts()
         self.prune()
+        for rec in self.recs.values():
+            if "raw_refs" in rec:
+                dwgraw.seal(rec)
         self.relocate_root()
         self.header()
         self.class_section()
@@ -1491,6 +1495,9 @@ class Builder:
             if w:
                 r["weights"] = w
             r["fit_points"] = []
+            app = self.names["appids"].get(dwgfit.APP)
+            if fit and app and (rows := dwgfit.tags(e, ctrl)):
+                r["eed"] = [*r["eed"], {"app": {"code": 5, "ref": app}, "data": self.eed_bytes(rows)}]
         elif len(fit) >= 2:
             r["scenario"] = 1 if self.ver >= 2013 else 2
             r["spline_flags"] = ((flags >> 7) & 0xFF) | 9 | (4 if flags & 1 else 0)
@@ -2374,8 +2381,12 @@ class Builder:
         if got is None:
             return None
         rec, cpp, src, name = got
-        if name in CARRY_SAME_ERA and _era(src or 2010) != _era(self.ver):
-            return None
+        bits = "raw_refs" in rec
+        if name in CARRY_SAME_ERA and _era(src or 2010) != _era(self.ver) or bits and src != self.ver:
+            self.g.skipped["%s, which only a DWG file of version %s can hold," % (name, src or 2010)] += 1
+            self.g.lost["part of a dynamic block" if name.startswith("BLOCK") else "object of another program"] += 1
+            return False
+        rec = dwgraw.closed(rec)
         self.carry_cpp[name] = cpp
         r = self.obj(name, o)
         for k, v in rec.items():
@@ -2384,7 +2395,9 @@ class Builder:
         from app.interchange.dwgcodec import common
 
         try:
-            common.encode_object(dict(r), self.ver, {r["type"]: {"dxf": name, "cpp": cpp, "entity": False}})
+            tried = dict(r)
+            dwgraw.seal(tried)
+            common.encode_object(tried, self.ver, {r["type"]: {"dxf": name, "cpp": cpp, "entity": False}})
         except Exception:
             self.ccount[name] -= 1
             return None
@@ -3771,7 +3784,7 @@ class Builder:
 PREVIEW_W, PREVIEW_H = 256, 192
 
 
-def _preview_paths(doc, limit=20000):
+def _preview_paths(doc, limit=6000):
     from ezdxf import path as P
 
     out = []
@@ -3790,6 +3803,10 @@ def _preview_paths(doc, limit=20000):
             if len(out) >= limit:
                 return
             t = e.dxftype()
+            if t in ("TEXT", "MTEXT", "POINT", "RAY", "XLINE"):
+                continue
+            if hasattr(e, "real"):
+                e = e.real(doc)
             try:
                 if t in ("INSERT", "DIMENSION", "MLINE", "ACAD_TABLE") and depth < 4:
                     walk(list(e.virtual_entities()), depth + 1, color(e, inherited))

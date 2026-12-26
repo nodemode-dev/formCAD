@@ -299,18 +299,21 @@ def year_of(version: str) -> int:
     return NATIVE_WRITE.get(str(version or "R2018").upper(), 0)
 
 
-def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = None, report=None) -> list | None:
+def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = None, report=None, stands: dict | None = None) -> list | None:
     ver = NATIVE_WRITE.get(str(version or "R2018").upper())
     if ver is None:
         return None
     try:
         import ezdxf
 
-        from app.interchange import dwgplain
+        from app.interchange import dwgfit, dwgplain, dwgstraight
         from app.interchange.dwgcodec import writer
 
         doc = ezdxf.readfile(dxf_path)
+        dwgstraight.as_spelled(doc, held or {}, stands or {})
         dwgplain.put_back(doc, held or {})
+        dwgfit.prepare(doc)
+        dwgstraight.join(doc, stands or {})
         info = writer.write_dwg(doc, dest, ver)
     except Exception as err:
         logging.getLogger("formcad.interchange").exception("the DWG writer stopped")
@@ -324,15 +327,15 @@ def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = No
     return notes
 
 
-def dxf_to_dwg(dxf_path: str, dest: str, version: str = "R2018", timeout: int = TIMEOUT, held: dict | None = None, report=None) -> list:
-    """`held` holds entities that are not in the DXF; only the built-in writer can add them. `report` hears of objects it leaves out."""
+def dxf_to_dwg(dxf_path: str, dest: str, version: str = "R2018", timeout: int = TIMEOUT, held: dict | None = None, report=None, stands: dict | None = None) -> list:
+    """`held` and `stands` hold entities that are not in the DXF; only the built-in writer can add them. `report` hears of objects it leaves out."""
     _last_native_error[0] = ""
     s = load_settings()
-    own = not held and s["dwgEnabled"] and (s["dwgConverter"] or find_tool(ODA_NAMES) or find_tool(LIBRE_WRITE))
-    native = None if own else _native_write(dxf_path, dest, version, held, report)
+    own = not held and not stands and s["dwgEnabled"] and (s["dwgConverter"] or find_tool(ODA_NAMES) or find_tool(LIBRE_WRITE))
+    native = None if own else _native_write(dxf_path, dest, version, held, report, stands)
     if native is not None:
         return native
-    if held:
+    if held or stands:
         raise InterchangeError("The built-in DWG writer could not write this drawing (%s)." % _last_native_error[0], "nodwg")
     try:
         exe, kind = _need(True)

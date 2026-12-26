@@ -128,7 +128,8 @@ def _text_encode(s: str) -> bytes:
             try:
                 out += ch.encode(TEXT_CODEC, "surrogateescape")
             except UnicodeEncodeError:
-                out += ("\\U+%04X" % ord(ch)).encode("ascii")
+                units = ch.encode("utf-16-be", "surrogatepass")
+                out += "".join("\\U+%02X%02X" % (units[i], units[i + 1]) for i in range(0, len(units), 2)).encode("ascii")
         return bytes(out)
 
 
