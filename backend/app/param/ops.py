@@ -1,6 +1,6 @@
 import copy
 
-from app.param import adapt, explain
+from app.param import adapt, explain, proof
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
@@ -98,18 +98,25 @@ def attempt(d, net, rec, value, force=False):
     if size is not None and abs(size - value) > TOL and (rep.ok or not rep.cores) and not any(r["id"] == rec["id"] for r in rep.redundant):
         if shift.settle(sk, [(rec["kind"], refs, value)], before) is not None:
             rep = sk.solve()
-    if rep.ok and size is not None and abs(size - value) > TOL and not sk.sound(before, every=True):
-        sk._x = list(before)
-        if not sk.reach([(rec["id"], size, value)], STEPS):
-            sk._x = before
-            raise Refused(TURNS_OVER % (rec.get("label") or rec["kind"], U.format_value(value)))
-        rep = sk.solve()
+        elif rep.ok:
+            if not sk.reach([(rec["id"], size, value)], STEPS):
+                sk._x = before
+                raise Refused(TURNS_OVER % (rec.get("label") or rec["kind"], U.format_value(value)))
+            rep = sk.solve()
     ours = any(r["id"] == rec["id"] for r in rep.redundant)
     if (not rep.ok) or (ours and not force):
         info = explain.explain(d, net, rep, rec["id"], before)
         sk._x = before
         raise Refused("Refused: " + info["message"] + " The drawing was not changed.", info)
+    insist(d, net)
     return rep
+
+
+def insist(d, net) -> None:
+    """Nothing is stored unless the shape has every size it is said to have."""
+    wrong = proof.failing(d, net)
+    if wrong:
+        raise Refused("Refused: the shape could not take %s = %s, it came out as %s. The drawing was not changed." % wrong[0])
 
 
 def commit_net(d, net, extra_driven=True) -> list:
@@ -247,7 +254,7 @@ def add_relations(d, pairs, auto=False, half=None) -> list | None:
         kept.update(fresh)
         waiting = {cid: waiting[cid] for cid, r in extra.items() if fresh and any(c["id"] in extra for c in r["duplicates"])}
     rep = sk.solve()
-    if not rep.ok:
+    if not rep.ok or proof.failing(d, net):
         return None
     made = []
     for k, rec in enumerate(sorted(kept.values(), key=lambda r: r["id"])):
@@ -338,6 +345,7 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
                 raise Refused(TURNS_OVER % (changed[0]["label"], U.format_value(values[changed[0]["id"]])))
             info = explain.explain(d, net, bad, changed[0]["id"], before)
             raise Refused("Refused: the new values cannot all be met. " + info["message"] + " The drawing was not changed.", info)
+    insist(d, net)
     out = []
     for r in changed:
         nr = copy.deepcopy(r)
@@ -388,7 +396,11 @@ def set_dimension(d, label, expr) -> dict:
     values = reevaluate(d, scope)
     nr["value"] = float(rec.get("value") or 0.0)
     S.put_con(d, nr)
-    moved = apply_values(d, S.Scope(d), values)
+    try:
+        moved = apply_values(d, S.Scope(d), values)
+    except S.ParamError:
+        S.put_con(d, rec)
+        raise
     mark(d)
     return {"name": rec["label"], "value": values[rec["id"]], "changed": moved}
 

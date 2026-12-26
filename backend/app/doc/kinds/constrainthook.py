@@ -88,7 +88,7 @@ def drop_dangling(doc, d, gone) -> None:
 
 
 def resolve(doc, d, tx, edited) -> None:
-    from app.param import adapt, ops
+    from app.param import adapt, ops, proof
     from app.param import store as S
 
     recs = [r for r in S.constraints(d) if not r.get("dangling")]
@@ -110,6 +110,9 @@ def resolve(doc, d, tx, edited) -> None:
         for h in hit:
             net.hold_changed(h, entity_from_dict(tx.before[("e", h)]), 1e8)
         rep = net.sk.solve(analyse=False)
+        wrong = proof.failing(d, net) if rep.ok else []
+        if wrong:
+            rep.ok, rep.message = False, "the shape could not keep %s = %s" % wrong[0][:2]
     except S.ParamError as err:
         undo_fix(d, saved)
         say(doc, "Constraints could not be satisfied: %s" % err)

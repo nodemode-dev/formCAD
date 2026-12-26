@@ -133,6 +133,7 @@ class Definer:
     def store(self) -> list:
         d = self.d
         names = []
+        ops.insist(d, self.net)
         for rec in self.recs:
             if rec["kind"] in S.DIM_KINDS:
                 rec["label"] = S.next_label(d, rec["kind"])

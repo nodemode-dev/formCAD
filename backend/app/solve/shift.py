@@ -4,6 +4,9 @@ import math
 
 NEAR = 1e-7
 SETTLED = 1e-6
+ROUNDS = 6
+HELD = 0.5
+BRACE = 2_000_000_000
 
 
 def spots(sk, e) -> list:
@@ -139,19 +142,125 @@ def strain(sk, was) -> float:
 
 def settle(sk, goals, start):
     """Solve for new sizes, given as (kind, references, value), with the shape that keeps the most lengths. Returns the values, or None when none is sound."""
-    best = None
     sk._x = list(start)
     before = ties(sk, goals)
-    for way, pairs in ((None, ()), (False, ()), (True, ()), (False, before), (True, before)):
-        if pairs and best is not None:
-            break
-        sk._x = list(start)
-        if way is not None and not any([push(sk, kind, refs, value, way, pairs) for kind, refs, value in goals]):
-            break
-        if not sk.solve(analyse=False).ok or not sk.sound(start, every=True) or turned(sk, before):
-            continue
-        cost = strain(sk, start)
-        if best is None or cost < best[0] - SETTLED * max(1.0, best[0]):
-            best = (cost, list(sk._x))
-    sk._x = list(start) if best is None else best[1]
-    return None if best is None else best[1]
+    pinned = anchor(sk)
+    plain = [(None, ()), (False, ()), (True, ())]
+    for ways, held in ((plain, False), ([(False, before), (True, before)], False), (plain + [("even", ())], True)):
+        best = None
+        for way, pairs in ways:
+            sk._x = list(start)
+            if way == "even":
+                moved = any([spread(sk, kind, refs, value) for kind, refs, value in goals])
+            else:
+                moved = way is None or any([push(sk, kind, refs, value, way, pairs) for kind, refs, value in goals])
+            if not moved:
+                continue
+            bring_back(sk, pinned)
+            if not (braced(sk, start, goals) if held else sk.solve(analyse=False).ok) or not sk.sound(start, every=True) or turned(sk, before):
+                continue
+            cost = strain(sk, start)
+            if best is None or cost < best[0] - SETTLED * max(1.0, best[0]):
+                best = (cost, list(sk._x))
+        if best is not None:
+            sk._x = best[1]
+            return best[1]
+    sk._x = list(start)
+    return None
+
+
+def anchor(sk):
+    """A fixed point and where it stands, or None."""
+    for c in sk.cons.values():
+        if c.kind == "fix":
+            at = place(sk, c.refs[0])
+            if at is not None:
+                return c.refs[0], at
+    return None
+
+
+def place(sk, ref):
+    eid, part = ref
+    e = sk.ents[eid]
+    pts = spots(sk, e)
+    if part == "whole" and e.kind == "point" or part == "center":
+        return pts[0]
+    if part in ("start", "end") and e.kind in ("line", "arc"):
+        return pts[-2 if part == "start" else -1]
+    return None
+
+
+def bring_back(sk, pinned) -> None:
+    """Shift everything so that the fixed point is where it was."""
+    at = place(sk, pinned[0]) if pinned is not None else None
+    if at is None:
+        return
+    dx, dy = pinned[1][0] - at[0], pinned[1][1] - at[1]
+    if dx or dy:
+        for e in sk.ents.values():
+            for k in range(1 if e.kind == "arc" else len(spots(sk, e))):
+                sk._x[e.off + 2 * k] += dx
+                sk._x[e.off + 2 * k + 1] += dy
+
+
+def spread(sk, kind, refs, value) -> bool:
+    """Share the change among all that lies between the two ends, in proportion."""
+    got = axis(sk, kind, refs) if kind in ("distance", "hdistance", "vdistance") else None
+    if got is None:
+        return False
+    a, b, u = got
+    have = (b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1]
+    if have <= 0.0:
+        return False
+    for e in sk.ents.values():
+        pts = spots(sk, e)
+        for k, p in enumerate(pts[:1] if e.kind == "arc" else pts):
+            t = (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]
+            by = min(max(t, 0.0), have) * (value / have - 1.0)
+            sk._x[e.off + 2 * k] += u[0] * by
+            sk._x[e.off + 2 * k + 1] += u[1] * by
+    return True
+
+
+def folded(sk, was) -> list:
+    """The lines that turned over or shrank to nothing."""
+    x = sk._x
+    out = []
+    for eid in {i for c in sk.cons.values() for i in c.ents}:
+        e = sk.ents[eid]
+        o = e.off
+        if e.kind == "line":
+            u, v = (was[o + 2] - was[o], was[o + 3] - was[o + 1]), (x[o + 2] - x[o], x[o + 3] - x[o + 1])
+            if u[0] * v[0] + u[1] * v[1] < 1e-6 * (u[0] ** 2 + u[1] ** 2):
+                out.append((eid, math.hypot(*u)))
+    return out
+
+
+def braced(sk, start, goals) -> bool:
+    """Solve, and hold every side that would turn over at a short length of its own until the others have made room."""
+    first = list(sk._x)
+    shrink = min([1.0] + [value / size for value, size in ((v, reach_of(sk, k, r, start)) for k, r, v in goals) if size > 0.0])
+    braces = {}
+    try:
+        for _ in range(ROUNDS):
+            sk._x = list(first)
+            if not sk.solve(analyse=False).ok:
+                return False
+            bad = [(eid, size) for eid, size in folded(sk, start) if eid not in braces]
+            if not bad:
+                return True
+            for eid, size in bad:
+                braces[eid] = BRACE + eid
+                sk.restore(BRACE + eid, "distance", [(eid, "whole")], size * min(HELD, max(shrink, 1e-3)))
+        return False
+    finally:
+        for cid in braces.values():
+            sk.remove(cid)
+
+
+def reach_of(sk, kind, refs, start) -> float:
+    now = sk._x
+    sk._x = list(start)
+    got = axis(sk, kind, refs) if kind in ("distance", "hdistance", "vdistance") else None
+    sk._x = now
+    return 0.0 if got is None else abs((got[1][0] - got[0][0]) * got[2][0] + (got[1][1] - got[0][1]) * got[2][1])
