@@ -92,10 +92,15 @@ def norm(h: dict, raw: dict, e: dict) -> dict:
 def norm_cuts(raw) -> list:
     if raw in (None, ""):
         return []
-    if not isinstance(raw, list) or len(raw) > 8:
+    if not isinstance(raw, list) or len([c for c in raw if not (isinstance(c, dict) and c.get("type") == "drill")]) > 8:
         raise M.BuildingError("A member holds up to 8 cuts.")
     out = []
     for c in raw:
+        if isinstance(c, dict) and c.get("type") == "drill":
+            from app.building import ncread
+
+            out.append(ncread.norm_drill(c))
+            continue
         if not isinstance(c, dict) or c.get("type") not in CUTS:
             raise M.BuildingError("A cut is a cope, a notch, an angle or a bevel.")
         end = str(c.get("end") or "start")
@@ -612,6 +617,12 @@ def _holes(h: dict) -> dict:
     for P in all_parts(h).values():
         for mid, hl in P["holes"].items():
             out.setdefault(mid, []).extend(hl)
+    own = [e for e in h["elements"].values() if e["kind"] in ("column", "beam") and any(c["type"] == "drill" for c in e.get("cuts") or [])]
+    if own:
+        from app.building import ncread
+
+        for e in own:
+            out.setdefault(e["id"], []).extend(ncread.drilled(h, e))
     return out
 
 
@@ -984,7 +995,17 @@ def _row(cid: str, part: str, check: str, value: float, need: float, shown: floa
     return {"connection": cid, "part": part, "check": check, "check_id": "_".join("".join(c if c.isalnum() else " " for c in check.lower()).split()), "value_mm": round(shown if shown is not None else value, 1), "need_mm": round(limit if limit is not None else need, 1), "ok": bool(ok), "margin": round(value - need, 1)}
 
 
-def cutters(h: dict, e: dict):
+def cutters(h: dict, e: dict, holes: bool = True):
+    out = _shape_cutters(h, e)
+    if holes and any(c["type"] == "drill" for c in e.get("cuts") or []):
+        from app.building import ncread
+
+        own = S.hole_cutters(h, e, ncread.drilled(h, e))
+        out = own if out is None else out + own
+    return out
+
+
+def _shape_cutters(h: dict, e: dict):
     import manifold3d as mf
 
     cuts = e.get("cuts") or []

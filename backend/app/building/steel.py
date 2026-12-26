@@ -247,7 +247,12 @@ def hole_cutters(h: dict, e: dict, hl: list):
         y = np.cross(z, x)
         m = np.eye(4)
         m[0:3, 0], m[0:3, 1], m[0:3, 2], m[0:3, 3] = x, y, z, np.asarray(hole["at"], float) - z * 2.0
-        c = mf.Manifold.cylinder(hole["depth"] + 4.0, hole["d"] / 2.0, hole["d"] / 2.0, 24, False).transform(m[0:3, :])
+        c = mf.Manifold.cylinder(hole["depth"] + 4.0, hole["d"] / 2.0, hole["d"] / 2.0, 24, False)
+        if hole.get("slot") and hole.get("slot_dir"):
+            way = np.asarray(hole["slot_dir"], float)
+            u, v = float(np.dot(way, x)) * hole["slot"] / 2.0, float(np.dot(way, y)) * hole["slot"] / 2.0
+            c = mf.Manifold.hull(c.translate([u, v, 0.0]) + c.translate([-u, -v, 0.0]))
+        c = c.transform(m[0:3, :])
         cut = c if cut is None else cut + c
     return cut
 
@@ -521,7 +526,7 @@ def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
         sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
     return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long, "stale": [e["id"] for e in shown if rebarfollow.stale(h, e)],
             "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"],
-            "shape_note": t.get("note") or "", "letters": list(shapecodes.LETTERS) if by_rule else []}
+            "shape_note": t.get("note") or "", "length_rule": shapecodes.LENGTHS[str(t.get("rule") or "") if by_rule else ""], "length_rule_id": str(t.get("rule") or "") if by_rule else "corners", "letters": list(shapecodes.LETTERS) if by_rule else []}
 
 
 def model_rebar_length(h: dict) -> float:

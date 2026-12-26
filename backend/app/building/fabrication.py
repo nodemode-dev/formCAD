@@ -119,7 +119,7 @@ def member_weights(h: dict, e: dict, holes: list) -> tuple:
         _o, t, side, up = S.frame(h, e)
         m[:, 0], m[:, 1], m[:, 2], m[:, 3] = side, up, t, a
         solid = whole.transform(m)
-        cut = DT.cutters(h, e)
+        cut = DT.cutters(h, e, holes=False)
         if cut is not None:
             off += (solid.volume() - (solid - cut).volume()) * 1e-9 * S.DENSITY
     return L, gross, max(gross - off, 0.0)

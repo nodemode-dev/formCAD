@@ -72,3 +72,20 @@ def test_the_joints_of_a_frame_are_worked_out_once_for_a_list(monkeypatch):
     beam = next(e for e in h["elements"].values() if e["kind"] == "beam")
     beam["profile"] = S.profile("IPE330")
     assert F.lists(h)["totals"]["members_kg"] == pytest.approx(first["totals"]["members_kg"] + (49.1 - 42.2) * (6.0 - 2 * (0.005 + 0.010)), abs=0.1)
+
+
+def test_the_schedule_says_by_which_rule_a_link_is_measured():
+    h = M.blank()
+    b = concrete_beam(h)
+    A, B, tail, d = 232, 432, 80, 8
+    y, z = A / 2, B / 2
+    link = [[0, -y, 2750 - z + tail], [0, -y, 2750 - z], [0, y, 2750 - z], [0, y, 2750 + z], [0, -y, 2750 + z], [0, -y, 2750 - z], [0, -y + tail, 2750 - z]]
+    M.add(h, {"kind": "rebar", "host": b, "diameter": d, "cover": 30, "bars": [link]})
+    plain = S.bending_schedule(h)
+    assert plain["length_rule_id"] == "corners" and "nothing is taken off" in plain["length_rule"]
+    assert plain["rows"][0]["length_m"] * 1000 == pytest.approx(2 * (A + B) + 2 * tail, abs=1)
+    bs = S.bending_schedule(h, "bs-8666")
+    out_a, out_b, c = 440, 240, 85
+    exact = 2 * (out_a + out_b + c) - 2.5 * 16 - 5 * d
+    assert bs["rows"][0]["shape"] == "51" and bs["length_rule_id"] == "bs8666"
+    assert bs["rows"][0]["length_m"] * 1000 == pytest.approx(math.ceil(exact / 25) * 25, abs=1)

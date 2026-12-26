@@ -32,6 +32,8 @@ def _cuts(cuts: list, turn: tuple) -> tuple:
     fl = {"top": "bottom", "bottom": "top"} if up < 0 else {}
     out = []
     for c in cuts:
+        if c["type"] == "drill":
+            continue
         at = end.get(c["end"], c["end"])
         if c["type"] == "angle":
             out.append(("angle", at, _r(c["flange_angle"] * side), _r(c["web"] * up)))

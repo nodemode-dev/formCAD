@@ -198,6 +198,7 @@ def schedule_export(doc_id: str, body: ExportBody) -> dict:
         rows.append(["", "Total", "", sum(r["number"] for r in s["rows"]), "", "", s["total_m"], s["mass_kg"], ""])
         rows += [["", "Size H%d" % g["size"], "", g["number"], "", "", g["total_m"], g["mass_kg"], ""] for g in s["by_size"]]
         rows += [["", "Couplers H%d" % c["size"], "", c["number"], "", "", "", "", ""] for c in s["couplers"]]
+        rows[len(s["rows"]) + 1].append(s["length_rule"])
         RS.write_rows(target, rows, "Bending schedule")
         return {"path": target, "rows": len(s["rows"]), "total_m": s["total_m"]}
 
@@ -302,7 +303,9 @@ def member_cuts(doc_id: str, body: Body) -> dict:
         e = M.get(h, str(v.get("member") or ""))
         if e["kind"] not in ("column", "beam"):
             raise S.SteelError("Cuts go on a column or a beam.")
-        cur = [] if v.get("clear") else list(e.get("cuts") or [])
+        cur = list(e.get("cuts") or [])
+        if v.get("clear"):
+            cur = [c for c in cur if c["type"] == "drill" and v["clear"] != "all"]
         if isinstance(v.get("cuts"), list):
             cur = v["cuts"]
         if isinstance(v.get("add"), dict):
@@ -544,6 +547,21 @@ def connection_parts(doc_id: str, cid: str) -> dict:
                 "holes": {k: len(v) for k, v in P["holes"].items()}, "trims": P["trims"]}
 
     return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/nc1/import")
+def nc1_import(doc_id: str, body: Body) -> dict:
+    from app.building import ncread
+
+    v = body.model_extra or {}
+    paths = v.get("paths") or ([v["path"]] if v.get("path") else [])
+    if not isinstance(paths, list) or not paths:
+        raise HTTPException(400, "Name the NC1 files, or a folder that holds them.")
+    try:
+        files = ncread.read_files(paths, _guard)
+    except (NC.Nc1Error, OSError) as err:
+        raise HTTPException(400, str(err))
+    return edit(doc_id, "BNC1IN", lambda h, d: ncread.bring(h, files, str(v.get("storey") or ""), v.get("at"), bool(v.get("copies", True))))
 
 
 @router.post("/docs/{doc_id}/building/steel/nc1/view")

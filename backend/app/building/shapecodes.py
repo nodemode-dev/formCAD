@@ -100,3 +100,6 @@ def aci318(code: str, bar: list, d: float) -> dict:
 
 
 RULES = {"bs8666": bs8666, "aci318": aci318}
+LENGTHS = {"bs8666": "Cutting length by the formula of BS 8666 for each shape, from outside sizes, bends taken off, rounded up to 25 mm.",
+           "aci318": "Cutting length along the centre line of the bent bar with the ACI 318 bend diameters, rounded up to the inch.",
+           "": "Length along the centre line from corner to corner; nothing is taken off for the bends. Pick BS 8666 or ACI 318 for cutting lengths."}

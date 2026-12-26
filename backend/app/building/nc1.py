@@ -251,7 +251,7 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
     Y, _Z, hgt, wid = axes(p)
     r = S.record(p.get("name")).get("r", 0.0)
     mass, paint = round(S.area(S.full(p)) * 1e-6 * S.DENSITY, 3), round(S.girth(S.full(p)) / 1000.0, 3)
-    flat = p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not e.get("cuts")
+    flat = p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not any(c["type"] != "drill" for c in e.get("cuts") or [])
     if p["kind"] == "circle" and not p.get("t"):
         code = "RU"
     elif flat:
@@ -292,7 +292,11 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
             x, y, face = member_local(h, e, hole["at"], trim0, hole["normal"])
             if flat and Y[1] and p["w"] > p["d"]:
                 y = p["w"] / 2.0 + float(np.dot(np.asarray(hole["at"], float) - a, S.frame(h, e)[2]))
-            lines.append(_hole_line(face, x, y, hole["d"], hole.get("slot", 0.0)))
+            turn = 0.0
+            if hole.get("slot") and hole.get("slot_dir"):
+                x2, y2, _f2 = member_local(h, e, np.asarray(hole["at"], float) + 10.0 * np.asarray(hole["slot_dir"], float), trim0, hole["normal"])
+                turn = round(math.degrees(math.atan2(y2 - y, x2 - x)), 3) + 0.0 if not flat else 0.0
+            lines.append(_hole_line(face, x, y, hole["d"], hole.get("slot", 0.0), turn))
     marks = []
     for P in DT.all_parts(h).values():
         marks += P["marks"].get(e["id"], [])
