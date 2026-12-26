@@ -190,7 +190,7 @@ def solve(W: dict, levels: dict | None = None, factor: float = 1.0, shut: set | 
             dq = w * (hf - h)
         step = 1.0 if it < 40 else 0.5
         q = q + dq * step
-        err = float(np.abs(dq).sum() / max(np.abs(q).sum(), 1e-12))
+        err = float(np.abs(dq).sum() / max(np.abs(q).sum(), 1e-4 * m))
         if err < 1e-9:
             break
     if not np.isfinite(H).all() or err > 1e-5:

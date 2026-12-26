@@ -6,6 +6,7 @@ import re
 import numpy as np
 
 from app.doc import ids
+from app.site import fieldbook
 from app.site.tin import SiteError, reads_a_file
 
 MARKS = ("cross", "circle", "square", "triangle", "tree", "dot", "none")
@@ -52,6 +53,8 @@ def read_file(path: str, order: str = "auto", unit: str = "", else_m: float = 1.
         raise SiteError("The unit of a survey file is %s." % ", ".join(UNITS))
     if ext in (".dxf", ".dwg"):
         return read_dxf(path, UNITS[unit] if unit else 0.0, else_m)
+    if ext in fieldbook.KINDS:
+        return fieldbook.read(path)
     size = UNITS[unit] if unit else else_m
     mm = size * 1000.0
     if order not in ORDERS:
