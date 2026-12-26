@@ -4,6 +4,7 @@ import pytest
 from conftest import open_app
 from helpers import until
 from review_set import write_set
+from test_nothing_cut import CUT
 
 BOX = """
 (s) => { const e = [...document.querySelectorAll(s)].find((x) => { const r = x.getBoundingClientRect(); return r.width && r.height && getComputedStyle(x).visibility !== 'hidden'; });
@@ -83,6 +84,8 @@ def test_the_way_home_other_documents_and_every_step_fit_the_screen(screen, api,
     page.wait_for_function("() => document.querySelector('.bim-tool[data-tool=wall]').classList.contains('is-on')")
     assert page.evaluate(LINES, ".bim-start") <= 3
 
+    assert page.evaluate(CUT, ".bim-modelbar, .bim-head, .bim-plan-bar") == []
+
     area(page, "site")
     page.wait_for_timeout(500)
     skip = page.locator(".tr-first-skip")
@@ -100,6 +103,7 @@ def test_a_drawing_under_review_gets_the_screen(screen, api, tmp_path):
     page.wait_for_timeout(500)
     wide, high, room, tall = page.evaluate(SHEET)
     assert wide >= room * 0.85 or high >= tall * 0.85
+    assert page.evaluate(CUT, ".rvw-bar, .bim-head") == []
     phone = min(width, height) < 480
     if phone:
         assert room == width and wide * high >= 0.12 * width * height

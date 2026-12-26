@@ -25,6 +25,7 @@ export class RowMore {
   private readonly items: Item[];
   private out: Item[] = [];
   private key = '';
+  private readonly came: MutationObserver;
 
   constructor(private readonly row: HTMLElement, private readonly o: RowOptions) {
     this.items = o.items.map((node) => { const mark = document.createComment(''); node.before(mark); return { node, mark }; });
@@ -36,7 +37,11 @@ export class RowMore {
       if (!this.panel.hidden && !this.panel.contains(at) && !this.button.contains(at) && !at.closest?.('.cv-dd-pop')) this.close();
     }, true);
     this.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); this.button.focus(); } });
-    new ResizeObserver(() => this.fit()).observe(row);
+    const sizes = new ResizeObserver(() => this.fit());
+    const watch = (): void => { sizes.observe(row); for (const n of Array.from(row.children)) if (n !== this.button) sizes.observe(n); };
+    watch();
+    this.came = new MutationObserver(() => { watch(); this.fit(); });
+    this.came.observe(row, { childList: true });
     void document.fonts?.ready.then(() => this.fit());
   }
 
@@ -66,6 +71,7 @@ export class RowMore {
     }
     if (!this.out.length) this.close();
     this.key = this.sign();
+    this.came.takeRecords();
     const say = t('More tools');
     if (this.button.title !== say) { this.button.title = say; for (const n of [this.button, this.panel]) n.setAttribute('aria-label', say); }
     if (held instanceof HTMLElement && document.activeElement !== held && held.isConnected && held.offsetParent) held.focus({ preventScroll: true });

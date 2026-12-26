@@ -87,7 +87,8 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
   const pair = iconButton('dwViews', 'Two sheets side by side', () => twin.toggle());
   const list = iconButton('viewList', 'Markup list', () => { keep({ list: !kept.list }); bim.emit(); });
   const into = iconButton('save', 'Save the markups into the PDF', () => void saveInto()), save = iconButton('saveAs', 'Save a PDF with the markups as...', () => void saveSet(false)), flat = iconButton('smFlat', 'Save flattened PDF...', () => void saveSet(true)), print = iconButton('print', 'Print the sheets...', () => void printSet());
-  top.append(side, sep(), prev, go, of, next, sep(), iconButton('zoomOut', 'Zoom out', () => z().by(1 / 1.4), '-'), pct, iconButton('zoomIn', 'Zoom in', () => z().by(1.4), '+'), fitPage, fitWide, sep(), pointer, hand, sep(), pair, list, el('<span class="rvw-grow"></span>'));
+  const away = iconButton('zoomOut', 'Zoom out', () => z().by(1 / 1.4), '-'), near1 = iconButton('zoomIn', 'Zoom in', () => z().by(1.4), '+');
+  top.append(side, sep(), prev, go, of, next, sep(), away, pct, near1, fitPage, fitWide, sep(), pointer, hand, sep(), pair, list, el('<span class="rvw-grow"></span>'));
 
   const btns = new Map<string, HTMLButtonElement>();
   let group = '';
@@ -124,7 +125,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
     ropts.stamp = v; if (picks.marks().every((m) => m.kind === 'stamp') && picks.ids().length) void changePicked({ text: v, custom: true }); }, top);
   top.append(sep(), into, save, flat, print);
   const room = (s: HTMLSelectElement): HTMLElement => s.closest<HTMLElement>('.rvw-opt') ?? s;
-  const upper = new RowMore(top, { items: [room(seen), room(fill), room(width), room(size), room(stamp), print, flat, save, pair, inks, list, fitWide, hand, pointer, into], lines: '.rvw-sep' });
+  const upper = new RowMore(top, { items: [room(seen), room(fill), room(width), room(size), room(stamp), print, flat, save, pair, inks, list, fitWide, hand, pointer, into, near1, pct, away, fitPage], lines: '.rvw-sep' });
   const lower = new RowMore(tools, { items: [stay, ...[...btns.values()].reverse()], lines: '.rvw-sep', stays: (n) => n.classList.contains('is-on') });
 
   const near = (s: HTMLSelectElement, v: number): void => { const rows = [...s.options].map((o) => Number(o.value)), best = rows.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), rows[0]); setValue(s, String(best)); };

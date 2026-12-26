@@ -63,7 +63,7 @@ class BimStage {
       '<button class="bim-btn" type="button" data-a="fit"></button>' +
       '<button class="bim-btn" type="button" data-a="clear"></button>' +
       '<span class="bim-grow"></span><span class="bim-stat"></span></div>' +
-      '<div class="bim-modelbar"><span class="bim-looks" role="group"></span><select class="bim-select bim-storey" aria-label="Storey"></select>' +
+      '<div class="bim-modelbar"><span class="bim-looks" role="group"></span><span class="row-more-pair"><select class="bim-select bim-storey" aria-label="Storey"></select></span>' +
       '<span class="row-more-pair"><select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select></span>' +
       '<span class="bim-sep"></span><span class="bim-tools"></span><button class="bim-btn" type="button" data-a="all" aria-expanded="false"></button><button class="bim-btn" type="button" data-a="finish"></button></div>' +
       '<p class="bim-start is-off" role="status"></p></section>',
@@ -131,10 +131,11 @@ class BimStage {
     }
     const lit = (n: HTMLElement): boolean => n.classList.contains('is-on');
     const made = [...this.toolBtns.values()], tool = (n: HTMLElement): boolean => n.classList.contains('bim-tool');
+    const [storeys, colours] = Array.from(root.querySelectorAll<HTMLElement>('.row-more-pair'));
     const first = made.filter((b) => made.filter((x) => x.dataset.area === b.dataset.area).indexOf(b) < 2);
     this.rows = [
       new RowMore(q(root, '.bim-head'), { items: [q(root, '[data-a="clear"]'), q(root, '[data-a="fit"]'), q(root, '[data-a="open"]'), ...[...this.tabBtns.values()].reverse()], lines: '.bim-sep', stays: lit }),
-      new RowMore(q(root, '.bim-modelbar'), { items: [...made.filter((b) => !first.includes(b)).reverse(), q(root, '.row-more-pair'), q(root, '[data-a="finish"]'), ...first.reverse(), q(root, '[data-a="all"]')], lines: '.bim-sep', stays: lit, instead: (out) => bim.area === 'model' && out.every(tool) }),
+      new RowMore(q(root, '.bim-modelbar'), { items: [...made.filter((b) => !first.includes(b)).reverse(), colours, q(root, '[data-a="finish"]'), ...first.reverse(), q(root, '[data-a="all"]'), storeys], lines: '.bim-sep', stays: lit, instead: (out) => bim.area === 'model' && out.every(tool) }),
     ];
     tools.onChange(() => { if (plan.measuring && !plan.on) this.setLook('both'); this.paint(); });
     root.addEventListener('click', (e) => {
