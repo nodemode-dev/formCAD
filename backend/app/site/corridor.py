@@ -272,7 +272,9 @@ def _earth(tin, p, nx, ny, O, Z, sta, rows) -> tuple:
     af, ac = area(diff), area(-diff)
     for k in range(n):
         g = ok[k]
-        rows[k]["ground"] = np.c_[np.round(o[k][g][::10], 1), np.round(zg[k][g][::10], 1)].tolist()
+        i = np.nonzero(g)[0]
+        i = np.unique(np.r_[i[::10], i[-1:]])
+        rows[k]["ground"] = np.c_[np.round(o[k][i], 1), np.round(zg[k][i], 1)].tolist()
         rows[k]["cut_m2"], rows[k]["fill_m2"] = round(float(ac[k]), 3), round(float(af[k]), 3)
     L = np.diff(sta) / 1000.0
     return float(((ac[:-1] + ac[1:]) / 2.0 * L).sum()), float(((af[:-1] + af[1:]) / 2.0 * L).sum())

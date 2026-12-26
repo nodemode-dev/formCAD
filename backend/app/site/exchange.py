@@ -252,7 +252,7 @@ def read_landxml(St: dict, text: str, source: str) -> dict:
         except S.SiteError:
             continue
     feats = [{"name": x["name"], "points": [p3(p) for p in x["points"]]} for x in extra["features"]]
-    return {"made": made, "features": feats, "geo": Z.describe(St)}
+    return {"made": made, "features": feats, "geo": Z.describe(St), "left_out": data["left_out"]}
 
 
 def ifc(St: dict) -> dict:

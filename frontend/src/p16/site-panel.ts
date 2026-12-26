@@ -228,7 +228,9 @@ export function sitePanel(): DockPanel {
       xb.body.append(buttons(button('Import LandXML...', () => void pickPath('open', 'Import LandXML', '', LANDXML, 'Import').then(async (p) => {
         if (!p) return;
         const r = await bim.siteCall<Json>('POST', 'landxml/import', { path: p });
-        if (r) xrep.set([`${((r.result as Json).made as string[]).join(', ')} ${t('added')}`]);
+        if (!r) return;
+        const made = (r.result as Json).made as string[], left = ((r.result as Json).left_out ?? []) as Json[];
+        xrep.set([made.length ? `${made.join(', ')} ${t('added')}` : t('The file holds no surface and no road.'), ...left.map((x) => `${t('Left out')}: ${x.name}. ${x.why}`)], !made.length || left.length > 0);
       })), button('Export LandXML...', () => void pickPath('save', 'Export LandXML', 'site.xml', LANDXML, 'Export').then(async (p) => {
         if (!p) return;
         const r = await bim.siteCall<Json>('POST', 'landxml/export', { path: p });

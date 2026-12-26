@@ -188,7 +188,46 @@ def _tangents_meet(p0: dict, p1: dict) -> tuple:
     return p0["x"] + t * math.cos(a), p0["y"] + t * math.sin(a)
 
 
-def _curve_from_points(el, ns: str, L: float) -> tuple:
+def _angle_of(el, root, ns: str) -> float:
+    """The turn of a curve in radians as the file gives it, or 0."""
+    v = float(el.get("delta") or 0.0)
+    u = root.find(ns + "Units")
+    kind = (u[0].get("angularUnit") or "radians") if u is not None and len(u) else "decimal degrees"
+    if "dd.mm.ss" in kind:
+        d = math.floor(abs(v) + 1e-9)
+        m = (abs(v) - d) * 100.0
+        s = (m - math.floor(m + 1e-7)) * 100.0
+        v, kind = d + math.floor(m + 1e-7) / 60.0 + s / 3600.0, "decimal degrees"
+    return abs(v) * {"radians": 1.0, "grads": math.pi / 200.0}.get(kind, math.pi / 180.0)
+
+
+def _sweep(el, ns: str, at: dict, R: float, near: tuple, said: float) -> float:
+    """The turn from both ends and the radius. The long way round is taken when the file's angle or the line before or after asks for it."""
+    (n0, e0), (n1, e1) = at["Start"], at["End"]
+    chord = math.hypot(n1 - n0, e1 - e0)
+    if chord > 2.0 * R * 1.0005 or chord < 1.0:
+        raise SiteError("A curve of radius %.3f does not reach from its start to its end, %.3f away." % (R / 1000.0, chord / 1000.0))
+    short = 2.0 * math.asin(min(chord / 2.0 / R, 1.0))
+    both = (short, 2.0 * math.pi - short)
+    if said:
+        return min(both, key=lambda d: abs(d - said))
+    side = 1.0 if el.get("rot") == "ccw" else -1.0
+    for line, part in zip(near, (-0.5, 0.5)):
+        ends = [_point(line, ns, n) for n in ("Start", "End")] if line is not None and line.tag == ns + "Line" else [None]
+        if None in ends or math.dist(*ends) < 1.0:
+            continue
+        (a, b), (c, d) = ends
+        want = math.atan2(c - a, d - b)
+        return min(both, key=lambda t: abs(math.remainder(math.atan2(n1 - n0, e1 - e0) + side * part * t - want, 2.0 * math.pi)))
+    return short
+
+
+def _point(el, ns: str, name: str):
+    x = el.find(ns + name)
+    return [float(v) * 1000.0 for v in x.text.split()[:2]] if x is not None and x.text and len(x.text.split()) >= 2 else None
+
+
+def _curve_from_points(el, ns: str, L: float, near: tuple = (None, None), said: float = 0.0) -> tuple:
     at = {}
     for n in ("Start", "Center", "End"):
         x = el.find(ns + n)
@@ -201,6 +240,24 @@ def _curve_from_points(el, ns: str, L: float) -> tuple:
         (n0, e0), (nc, ec), (n1, e1) = at["Start"], at["Center"], at["End"]
         turn = math.atan2(n1 - nc, e1 - ec) - math.atan2(n0 - nc, e0 - ec)
         L = R * ((turn if el.get("rot") == "ccw" else -turn) % (2.0 * math.pi))
+    if not R and L and said:
+        R = L / said
+    if not R and "Start" in at and "End" in at:
+        chord = math.dist(at["Start"], at["End"])
+        if not said and L > chord > 0:
+            lo, hi = 1e-6, 2.0 * math.pi - 1e-9
+            for _ in range(80):
+                mid = (lo + hi) / 2.0
+                lo, hi = (mid, hi) if 2.0 * math.sin(mid / 2.0) / mid > chord / L else (lo, mid)
+            said = lo
+        if said and math.sin(said / 2.0) > 1e-9:
+            R = chord / 2.0 / math.sin(said / 2.0)
+    if R and not L and "Start" in at and "End" in at:
+        L = R * _sweep(el, ns, at, R, near, said)
+    if R and not L and said:
+        L = R * said
+    if not R or not L:
+        raise SiteError("A curve gives neither its radius nor what it follows from.")
     return R, L
 
 
@@ -275,70 +332,15 @@ def from_landxml(text: str) -> dict:
     except ET.ParseError as err:
         raise SiteError("The LandXML file cannot be read: %s" % err)
     ns = root.tag.split("}")[0] + "}" if root.tag.startswith("{") else ""
-    out = {"alignments": [], "surfaces": []}
+    out = {"alignments": [], "surfaces": [], "left_out": []}
     for a in root.iter(ns + "Alignment"):
-        cg = a.find(ns + "CoordGeom")
-        if cg is None:
+        try:
+            al = _road(a, root, ns)
+        except (SiteError, ValueError, TypeError, IndexError, ZeroDivisionError) as err:
+            out["left_out"].append({"name": a.get("name") or "Alignment", "why": str(err) if isinstance(err, SiteError) else "A number in it is missing or cannot be read."})
             continue
-        els = []
-        first = None
-        for el in cg:
-            tag = el.tag[len(ns):]
-            L = float(el.get("length") or 0.0) * 1000.0
-            st = el.find(ns + "Start")
-            en = el.find(ns + "End")
-            if first is None and st is not None and st.text:
-                n, e = (float(v) for v in st.text.split()[:2])
-                first = (e * 1000.0, n * 1000.0, en)
-            if tag == "Line":
-                if not L and st is not None and en is not None:
-                    n0, e0 = (float(v) for v in st.text.split()[:2])
-                    n1, e1 = (float(v) for v in en.text.split()[:2])
-                    L = math.hypot(n1 - n0, e1 - e0) * 1000.0
-                els.append({"type": "line", "length": L})
-            elif tag == "Curve":
-                R, L = _curve_from_points(el, ns, L)
-                els.append({"type": "arc", "length": L, "radius": R, "turn": "left" if el.get("rot") == "ccw" else "right"})
-            elif tag == "Spiral":
-                rs, re_ = el.get("radiusStart", "INF"), el.get("radiusEnd", "INF")
-                els.append({"type": "spiral", "length": L, "turn": "left" if el.get("rot") == "ccw" else "right", "r_start": None if rs.upper() == "INF" else float(rs) * 1000.0, "r_end": None if re_.upper() == "INF" else float(re_) * 1000.0})
-        if not els or first is None:
-            continue
-        bearing = 90.0
-        st_el = cg[0]
-        en = st_el.find(ns + "End")
-        if st_el.tag.endswith("Line") and en is not None:
-            n1, e1 = (float(v) for v in en.text.split()[:2])
-            bearing = math.degrees(math.atan2(e1 * 1000.0 - first[0], n1 * 1000.0 - first[1])) % 360.0
-        else:
-            c, pi = st_el.find(ns + "Center"), st_el.find(ns + "PI")
-            if c is not None and c.text:
-                nc, ec = (float(v) * 1000.0 for v in c.text.split()[:2])
-                turn = 1.0 if st_el.get("rot") == "ccw" else -1.0
-                bearing = math.degrees(math.atan2((nc - first[1]) * turn, -(ec - first[0]) * turn)) % 360.0
-            elif pi is not None and pi.text and els[0].get("r_start") is None:
-                np_, ep = (float(v) * 1000.0 for v in pi.text.split()[:2])
-                bearing = math.degrees(math.atan2(ep - first[0], np_ - first[1])) % 360.0
-            elif en is not None and en.text:
-                ne, ee = (float(v) * 1000.0 for v in en.text.split()[:2])
-                probe = walk({"start": [0.0, 0.0], "bearing": 0.0, "station": 0.0, "elements": els[:1]}, 1000.0)[-1]
-                bearing = (math.degrees(math.atan2(ee - first[0], ne - first[1])) - math.degrees(math.atan2(probe["x"], probe["y"]))) % 360.0
-        prof = []
-        pa = next(a.iter(ns + "ProfAlign"), None)
-        for pvi in pa if pa is not None else ():
-            tag = pvi.tag[len(ns):]
-            if tag not in ("PVI", "ParaCurve", "UnsymParaCurve", "CircCurve") or not pvi.text:
-                continue
-            s, z = (float(v) for v in pvi.text.split()[:2])
-            if tag == "UnsymParaCurve":
-                prof.append([s * 1000.0, z * 1000.0, float(pvi.get("lengthIn") or 0.0) * 1000.0, float(pvi.get("lengthOut") or 0.0) * 1000.0])
-            else:
-                prof.append([s * 1000.0, z * 1000.0, float(pvi.get("length") or 0.0) * 1000.0 if tag != "PVI" else 0.0])
-        al = norm({"name": a.get("name") or "Alignment", "start": [first[0], first[1]], "bearing": bearing, "station": float(a.get("staStart") or 0.0) * 1000.0, "elements": els, "profile": _split_unequal(sorted(prof))})
-        eqs = [{"back": float(q.get("staInternal")) * 1000.0, "ahead": float(q.get("staAhead")) * 1000.0} for q in a.iter(ns + "StaEquation") if q.get("staInternal") and q.get("staAhead")]
-        if eqs:
-            al["equations"] = sorted(eqs, key=lambda q: q["back"])
-        out["alignments"].append(al)
+        if al is not None:
+            out["alignments"].append(al)
     for nth, s in enumerate(root.iter(ns + "Surface")):
         pts = {}
         for p in s.iter(ns + "P"):
@@ -357,3 +359,71 @@ def from_landxml(text: str) -> dict:
         if pts and faces:
             out["surfaces"].append({"name": s.get("name") or "Surface", "nth": nth, "verts": [pts[k] for k in ids], "tris": faces})
     return out
+
+
+def _road(a, root, ns: str) -> dict | None:
+    cg = a.find(ns + "CoordGeom")
+    if cg is None:
+        return None
+    parts = [el for el in cg if isinstance(el.tag, str) and el.tag[len(ns):] in ("Line", "Curve", "Spiral", "IrregularLine", "Chain")]
+    els = []
+    first = None
+    for i, el in enumerate(parts):
+        tag = el.tag[len(ns):]
+        if tag in ("IrregularLine", "Chain"):
+            raise SiteError("It holds a line through many points, which an alignment here cannot follow.")
+        L = float(el.get("length") or 0.0) * 1000.0
+        st = el.find(ns + "Start")
+        en = el.find(ns + "End")
+        if first is None and st is not None and st.text:
+            n, e = (float(v) for v in st.text.split()[:2])
+            first = (e * 1000.0, n * 1000.0, en)
+        if tag == "Line":
+            if not L and st is not None and en is not None:
+                n0, e0 = (float(v) for v in st.text.split()[:2])
+                n1, e1 = (float(v) for v in en.text.split()[:2])
+                L = math.hypot(n1 - n0, e1 - e0) * 1000.0
+            els.append({"type": "line", "length": L})
+        elif tag == "Curve":
+            R, L = _curve_from_points(el, ns, L, (parts[i - 1] if i else None, parts[i + 1] if i + 1 < len(parts) else None), _angle_of(el, root, ns))
+            els.append({"type": "arc", "length": L, "radius": R, "turn": "left" if el.get("rot") == "ccw" else "right"})
+        else:
+            rs, re_ = el.get("radiusStart", "INF"), el.get("radiusEnd", "INF")
+            els.append({"type": "spiral", "length": L, "turn": "left" if el.get("rot") == "ccw" else "right", "r_start": None if rs.upper() == "INF" else float(rs) * 1000.0, "r_end": None if re_.upper() == "INF" else float(re_) * 1000.0})
+    if not els or first is None:
+        return None
+    bearing = 90.0
+    st_el = parts[0]
+    en = st_el.find(ns + "End")
+    if st_el.tag.endswith("Line") and en is not None:
+        n1, e1 = (float(v) for v in en.text.split()[:2])
+        bearing = math.degrees(math.atan2(e1 * 1000.0 - first[0], n1 * 1000.0 - first[1])) % 360.0
+    else:
+        c, pi = st_el.find(ns + "Center"), st_el.find(ns + "PI")
+        if c is not None and c.text:
+            nc, ec = (float(v) * 1000.0 for v in c.text.split()[:2])
+            turn = 1.0 if st_el.get("rot") == "ccw" else -1.0
+            bearing = math.degrees(math.atan2((nc - first[1]) * turn, -(ec - first[0]) * turn)) % 360.0
+        elif pi is not None and pi.text and els[0].get("r_start") is None:
+            np_, ep = (float(v) * 1000.0 for v in pi.text.split()[:2])
+            bearing = math.degrees(math.atan2(ep - first[0], np_ - first[1])) % 360.0
+        elif en is not None and en.text:
+            ne, ee = (float(v) * 1000.0 for v in en.text.split()[:2])
+            probe = walk({"start": [0.0, 0.0], "bearing": 0.0, "station": 0.0, "elements": els[:1]}, 1000.0)[-1]
+            bearing = (math.degrees(math.atan2(ee - first[0], ne - first[1])) - math.degrees(math.atan2(probe["x"], probe["y"]))) % 360.0
+    prof = []
+    pa = next(a.iter(ns + "ProfAlign"), None)
+    for pvi in pa if pa is not None else ():
+        tag = pvi.tag[len(ns):]
+        if tag not in ("PVI", "ParaCurve", "UnsymParaCurve", "CircCurve") or not pvi.text:
+            continue
+        s, z = (float(v) for v in pvi.text.split()[:2])
+        if tag == "UnsymParaCurve":
+            prof.append([s * 1000.0, z * 1000.0, float(pvi.get("lengthIn") or 0.0) * 1000.0, float(pvi.get("lengthOut") or 0.0) * 1000.0])
+        else:
+            prof.append([s * 1000.0, z * 1000.0, float(pvi.get("length") or 0.0) * 1000.0 if tag != "PVI" else 0.0])
+    al = norm({"name": a.get("name") or "Alignment", "start": [first[0], first[1]], "bearing": bearing, "station": float(a.get("staStart") or 0.0) * 1000.0, "elements": els, "profile": _split_unequal(sorted(prof))})
+    eqs = [{"back": float(q.get("staInternal")) * 1000.0, "ahead": float(q.get("staAhead")) * 1000.0} for q in a.iter(ns + "StaEquation") if q.get("staInternal") and q.get("staAhead")]
+    if eqs:
+        al["equations"] = sorted(eqs, key=lambda q: q["back"])
+    return al

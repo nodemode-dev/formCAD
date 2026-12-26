@@ -450,12 +450,17 @@ def profile_view(St: dict, v: dict) -> list:
     return out
 
 
+def _datum(z) -> float:
+    """The whole metre a cross section is measured from."""
+    return math.floor(min(z) / 1000.0) * 1000.0
+
+
 def _cell(rows: list, scale: float, vx: float) -> tuple:
     w = max(max(abs(p[0]) for p in r["design"]) for r in rows) + 2000.0
     h = 0.0
     for r in rows:
         z = [p[1] for p in r["design"]] + [p[1] for p in r.get("ground") or []]
-        h = max(h, (max(z) - min(z)) * vx)
+        h = max(h, (max(z) - _datum(z)) * vx)
     return 2 * w + 16.0 * scale, h + 26.0 * scale
 
 
@@ -483,7 +488,7 @@ def section_view(St: dict, v: dict) -> list:
         d = np.array(s["design"], float)
         g = np.array(s.get("ground") or [], float).reshape(-1, 2)
         z = np.r_[d[:, 1], g[:, 1]]
-        base = math.floor(z.min() / 1000.0) * 1000.0
+        base = _datum(z)
         fy = lambda q: cy + 14.0 * k + (q - base) * vx
         half = W / 2.0 - 8.0 * k
         out.append(_pl("C-ANNO-TEXT", [[cx - half, cy + 12.0 * k], [cx + half, cy + 12.0 * k]]))
