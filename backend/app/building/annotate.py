@@ -307,7 +307,10 @@ def place(h: dict, v: dict, ref: dict) -> tuple | None:
     return None if q is None else projector(h, v)(q)
 
 
-def _reanchor(d, change) -> None:
+def _reanchor(d, h: dict, change) -> None:
+    from app.building import plandims
+
+    plandims.turned(h, change)
     raw = d.header.get("SHEETS")
     if not isinstance(raw, dict) or not any(v.get("notes") for v in (raw.get("views") or {}).values()):
         return
@@ -334,7 +337,7 @@ def turned(d, h: dict, ids: list) -> None:
             return {**r, **{k: [r[k][0], -r[k][1]] for k in ("a", "b") if r[k][0] in ids}}
         return r
 
-    _reanchor(d, change)
+    _reanchor(d, h, change)
 
 
 def parted(d, h: dict, one: str, two: str) -> None:
@@ -355,7 +358,7 @@ def parted(d, h: dict, one: str, two: str) -> None:
                 return {**r, **{k: [two, r[k][1]] for k in ("a", "b") if r[k][0] == one}}
         return r
 
-    _reanchor(d, change)
+    _reanchor(d, h, change)
 
 
 def _ref(raw) -> dict:
@@ -475,8 +478,26 @@ def label(h: dict, S: dict, e: dict, what: str) -> str:
     return e.get("number") or e["id"]
 
 
+def pieces(h: dict, v: dict, n: dict) -> list:
+    """What draws one dimension of a plan."""
+    got = [place(h, v, r) for r in n["refs"]]
+    last = n.get("last") or []
+    pts = [q if q is not None else tuple(last[i]) if i < len(last) else None for i, q in enumerate(got)]
+    if any(q is None for q in pts):
+        return []
+    return _chain(pts, n, float(v["scale"]), "A-ANNO-LOST" if any(q is None for q in got) else "A-DIMS")
+
+
+def _from_plan(h: dict, v: dict) -> list:
+    """The dimensions drawn in the plan of a storey show on every sheet view of it, unless the view leaves dimensions out."""
+    if v["type"] not in FLAT or not v.get("dims", True):
+        return []
+    out = [p for n in ((h.get("plan") or {}).get("notes") or {}).get(v.get("storey")) or [] for p in pieces(h, v, n)]
+    return clip(out, v["crop"], float(v["scale"]), False) if out and v.get("crop") else out
+
+
 def prims(h: dict, S: dict, v: dict) -> list:
-    out = []
+    out = _from_plan(h, v)
     s = float(v["scale"])
     for n in v.get("notes") or []:
         if n["type"] in ("dim", "angle", "line"):
