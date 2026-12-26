@@ -2,6 +2,32 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.89.0 · 2026-12-26
+
+Buildings: a plan to draw in, elements that follow their type, and complete IFC files with the BIM worker you already have.
+
+Added
+
+- Each storey has a flat plan to draw in, with the 3D view beside it: filled walls, door swings, and rooms with their areas. Walls, doors and windows can be dragged or moved by a typed distance, and dimensions can be locked. Walls around makes four walls and the room in them with two clicks.
+- Project phases of your own, worksets, room types that make and keep floors and ceilings, room separators, ramps with landings, and walls that lean.
+- Building sheets place themselves: the scale is found for the paper, and four elevations, two sections and a 3D view get their place. Long schedules go on over more sheets. Sheets carry revisions with a table and clouds, and the text of a published sheet can be searched.
+- IFC files carry quantities, room boundaries, curtain walls in their separate parts, outside doors and windows marked as such, and the ids that elements brought from other programs.
+- A building can be checked against an IDS file before you send it.
+
+Fixed
+
+- Columns and beams of every section have their true body in IFC2X3, IFC4 and IFC4X3 files.
+- An element that cannot be written to IFC is named and left out instead of stopping the export.
+- IFC2X3 models can be made editable. Stair flights, sloping walls, property sets, classes, phases and zones come along, and what cannot be edited stays as a fixed body of the right size.
+- A door or window clicked onto a wall in 3D goes into that wall and not into the one behind it. A typed move of a wall is exact.
+- An empty sheet page no longer covers the next drawing. Beam and Column use the steel profile you chose.
+- Walls attach to every roof that lies over a part of them. A room around another room keeps its shape.
+
+Changed
+
+- A picked wall, door or column shows its type, sizes, rooms, layers and quantities at once, and IFC export is one click. The panels stay quick with very large models.
+- A misspelt value of a building element is refused with the name that was meant. Scripts that sent unknown names now get an error.
+
 ## 0.88.0 · 2026-12-26
 
 Drafting, sketching, parts, push and pull, printing and machining, with ten courses and a layout for phones and tablets.
