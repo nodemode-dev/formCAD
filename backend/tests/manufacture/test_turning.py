@@ -41,7 +41,7 @@ def points(program, step=0.25):
 
 @pytest.mark.parametrize("post", ["lathe_linuxcnc", "millturn_linuxcnc"])
 def test_rough_turning_a_stepped_profile_never_goes_inside_the_finished_radius_and_leaves_only_the_allowance(lathe, post):
-    oid = lathe.op("turn_rough", 1, None, dict(CUT, profile=json.dumps(PROFILE), doc=2.0, allowance=0.3, z_front=0.0))
+    oid = lathe.op("turn_rough", 1, None, dict(CUT, tool_point="centre", profile=json.dumps(PROFILE), doc=2.0, allowance=0.3, z_front=0.0))
     program, text = lathe.post(post, ops=[oid])
     assert program.unknown == [] and program.ended and "G7" in text
     for x, _, z in points(program):
@@ -63,7 +63,7 @@ def test_rough_turning_removes_the_stock_in_radial_steps_no_deeper_than_the_dept
 
 
 def test_facing_steps_down_by_the_depth_of_cut_to_the_finished_face_and_across_the_axis(lathe):
-    oid = lathe.op("turn_face", 1, None, dict(CUT, z_target=0.0, z_front=1.5, doc=0.5))
+    oid = lathe.op("turn_face", 1, None, dict(CUT, tool_point="centre", z_target=0.0, z_front=1.5, doc=0.5))
     program, _ = lathe.post("lathe_linuxcnc", ops=[oid])
     passes = [m for m in program.cutting() if abs(m.start[2] - m.end[2]) < 1e-9]
     zs = sorted({round(m.end[2] - NOSE, 4) for m in passes}, reverse=True)

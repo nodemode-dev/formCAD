@@ -4,7 +4,7 @@ import math
 import os
 import re
 
-from app.cam import limits
+from app.cam import lathe_words, limits
 from app.cam import toolpath as T
 from app.cam.limits import CamError
 from app.core import config
@@ -149,6 +149,12 @@ def validate(spec: dict) -> dict:
         raise PostError("The compensation words are short codes for off, left and right.")
     out["comp_words"] = {**COMP_WORDS, **words}
     out["templates"] = ot
+    if spec.get("lathe"):
+        if spec["lathe"] != "system-a":
+            raise PostError("The only lathe dialect besides the LinuxCNC one is system-a.")
+        out["lathe"] = "system-a"
+    if spec.get("proof"):
+        out["proof"] = str(spec["proof"])[:300]
     for extra in ("laser_power",):
         if extra in spec:
             out[extra] = spec[extra]
@@ -177,7 +183,7 @@ def list_posts() -> list:
                 continue
             if spec["id"] in out and source == "user":
                 continue
-            out[spec["id"]] = {"id": spec["id"], "name": spec["name"], "extension": spec["extension"], "description": spec["description"], "source": source, "caps": spec["caps"]}
+            out[spec["id"]] = {"id": spec["id"], "name": spec["name"], "extension": spec["extension"], "description": spec["description"], "source": source, "caps": spec["caps"], "proof": spec.get("proof", "")}
     return list(out.values())
 
 
@@ -515,6 +521,7 @@ def generate(items: list, post_id: str, options=None) -> dict:
         if not caps["arcs"]:
             moves = expand_arcs(moves, arc_tol)
         moves = expand_cycles(moves, caps["cycles"])
+        moves = lathe_words.expand(moves, spec, opt) or moves
         for name, fn in EXPANDERS.items():
             moves = fn(moves, spec, opt) or moves
         if cur_setup != setup["id"]:
