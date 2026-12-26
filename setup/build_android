@@ -68,7 +68,8 @@ say "4 of 5: the notices for what the APK carries"
   --python-version 3.13 --implementation cp --abi cp313 --only-binary=:all: \
   --find-links "$STAGE/wheels" --extra-index-url https://chaquo.com/pypi-13.1 \
   -r backend/requirements_android.txt
-"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --python "$CHAQUOPY_PYTHON" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt"
+"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --python "$CHAQUOPY_PYTHON" \
+  --kernel-web "$STAGE/python/formcad_dist/kernel-web" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt"
 cp LICENSE NOTICE.md "$STAGE/python/"
 
 say "5 of 5: the APK"

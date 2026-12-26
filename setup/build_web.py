@@ -12,7 +12,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import notices_kernel_web  # noqa: E402
+
+ROOT =Path(__file__).resolve().parent.parent
 FRONT = ROOT / "frontend"
 OUT = FRONT / "web-public"
 CDN = "https://cdn.jsdelivr.net/pyodide/v%s/full/"
@@ -139,6 +142,7 @@ def main() -> None:
     files = engine_zip(OUT / "engine.zip", bim)
     manifest = {"pyodide": version, "packages": pkgs, "wheels": sorted(p.name for p in wheels.glob("*.whl")), "ifc": sorted(p.name for p in ifc.glob("*.whl"))}
     (OUT / "web-manifest.json").write_text(json.dumps(manifest, indent=1))
+    notices_kernel_web.write(OUT, OUT / notices_kernel_web.NAME)
     (OUT / "app.webmanifest").write_text(json.dumps(HOME_SCREEN, indent=1))
     print("web-public ready: Pyodide %s, %d packages, %d wheels, engine %d files, BIM part from %s" % (version, len(pkgs), len(manifest["wheels"]), files, origin))
 

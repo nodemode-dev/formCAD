@@ -1,0 +1,13 @@
+Fetched 26 December 2026, unedited:
+pyodide/LICENSE-Pyodide.txt        https://github.com/pyodide/pyodide at 0.29.5, LICENSE
+pyodide/LICENSE-Emscripten.txt     https://github.com/emscripten-core/emscripten at 4.0.9, LICENSE
+pyodide/COPYRIGHT-musl.txt         the same, system/lib/libc/musl/COPYRIGHT
+ocp-wasm/LICENSE-OCP.wasm.txt      https://github.com/yeicor/OCP.wasm at 858b656d, LICENSE
+ocp-wasm/LICENSE-OCP.txt           https://github.com/CadQuery/OCP, LICENSE
+ocp-wasm/LICENSE-FreeType.txt      https://github.com/freetype/freetype at VER-2-13-3, docs/FTL.TXT
+ocp-wasm/LICENSE-RapidJSON.txt     https://github.com/Tencent/rapidjson, license.txt
+ocp-wasm/LICENSE-pybind11.txt      https://github.com/pybind/pybind11 at v3.0.1, LICENSE
+ocp-wasm/LICENSE-fmt.txt           https://github.com/fmtlib/fmt at 12.1.0, LICENSE
+pyodide/LICENSE-CPython.txt         https://github.com/python/cpython, LICENSE.txt of Python 3.13
+openblas/LICENSE-OpenBLAS.txt      https://github.com/OpenMathLib/OpenBLAS at v0.3.26, LICENSE
+opencascade/                       copies of release/formCAD-binaries/licences; CHANGES.txt is FormCAD's
