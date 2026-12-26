@@ -175,7 +175,7 @@ export function modelPanel(): DockPanel {
         if (!p) return;
         rep.set([t('Writing...')]);
         const r = await bim.docCall<Json>('POST', shared.get() ? 'bim/shared-export' : 'building/export', { path: p, schema_name: schema.get(), mvd: mvd.get(), mapping: mapping.get() });
-        rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
+        rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd), ...(r.note ? [String(r.note)] : []), ...((r.notes ?? []) as string[])] : [t('The export did not run. See the message above.')], !r || !!r.note);
         if (r) toast(`${t('Saved')} ${r.path}`);
       });
       ex.body.append(note(t('Export IFC... at the top of this panel writes the file with these settings.')).el, schema.el, mvd.el, mapping.el, shared.el, rep.el);

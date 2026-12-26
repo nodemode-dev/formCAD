@@ -41,7 +41,7 @@ export function steelPanel(): DockPanel {
     build(body) {
       body.classList.add('bim-panel');
       const mb = section('Members');
-      const prof = selectCtl('Profile', [], () => drawWith());
+      const prof = selectCtl('Profile', [], () => choose());
       let profiles: Json[] = [];
       const showFamily = (want: string): void => {
         const f = fam.get(), sel = prof.input as HTMLSelectElement;
@@ -51,17 +51,25 @@ export function steelPanel(): DockPanel {
         const list = hits.length ? hits.sort((a, b) => Number(plain(String(b.name)).startsWith(q)) - Number(plain(String(a.name)).startsWith(q))) : f ? profiles.filter((p) => (p.own ? 'My sizes' : String(p.family)) === f) : profiles;
         sel.replaceChildren(...list.map((p) => new Option(`${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`, String(p.name), p.name === 'HEA200')));
         if (list.some((p) => p.name === want)) sel.value = want;
-        drawWith();
       };
-      const drawWith = (): void => {
-        if (prof.get()) tools.options.member = { profile: prof.get(), grade: grade.get() };
-        using.set(prof.get() ? fill('Beam and Column in the bar draw with {p}, {g}.', { p: prof.get(), g: grade.get() }) : ' ');
+      const chosen = (): string => String(tools.options.profile ?? '');
+      /** The profile Beam and Column draw with is one choice, shown here and beside the tool. */
+      const choose = (): void => {
+        if (!prof.get()) return;
+        tools.options.profile = prof.get();
+        tools.options.grade = grade.get();
+        tools.refresh();
+      };
+      const showChoice = (): void => {
+        if (chosen() && chosen() !== prof.get() && profiles.some((p) => p.name === chosen())) { find.set(''); fam.set(''); showFamily(chosen()); }
+        using.set(chosen() ? fill('Beam and Column in the bar draw with {p}, {g}.', { p: chosen(), g: String(tools.options.grade ?? grade.get()) }) : t('Beam and Column in the bar draw with their type until you choose a profile.'));
       };
       const using = note(' ');
       const find = textField('Find a size (W12, IPE 300, L4X4)', '');
-      find.input.addEventListener('input', () => showFamily(prof.get()));
-      const fam = selectCtl('Section table', [['', 'All section tables']], () => { find.set(''); showFamily(prof.get()); });
-      const grade = selectCtl('Steel grade', ['S355', 'S235', 'S275', 'S420', 'S460', 'A992', 'A36', 'A572-50', 'A500-C'].map((g) => [g, g] as [string, string]), () => drawWith());
+      find.input.addEventListener('input', () => { showFamily(prof.get()); choose(); });
+      const fam = selectCtl('Section table', [['', 'All section tables']], () => { find.set(''); showFamily(prof.get()); choose(); });
+      tools.onChange(showChoice);
+      const grade = selectCtl('Steel grade', ['S355', 'S235', 'S275', 'S420', 'S460', 'A992', 'A36', 'A572-50', 'A500-C'].map((g) => [g, g] as [string, string]), () => { tools.options.grade = grade.get(); tools.refresh(); });
       const kind = selectCtl('Member', [['column', 'Column'], ['beam', 'Beam or rafter']]);
       const p0 = textField('At or start (x, y)', '0, 0');
       const p1 = textField('End (x, y) for a beam', '6000, 0');
@@ -512,6 +520,7 @@ export function steelPanel(): DockPanel {
         showFamily(now);
         starts(prof, 'HEA200');
         if (!first && list.some((p) => p.name === now)) showFamily(now);
+        showChoice();
       }).catch(() => undefined);
       loadProfiles();
       onOwnSizes(loadProfiles);

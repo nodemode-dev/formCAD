@@ -117,6 +117,13 @@ export class Renderer implements CanvasApi {
     this.loadChromeState();
     this.store.setOptions(this.cfg.opts);
     this.store.onChange(() => { this.dirtyScene = true; this.dirtyBg = true; this.dirtyTop = true; this.schedule(); this.emit('display', this.store.rev); });
+    for (const name of ['formcad:command-state', 'formcad:cmdline-applied']) document.addEventListener(name, (e) => {
+      const u = (e as CustomEvent<{ state?: { ucs?: { angle: number; world: boolean } } }>).detail?.state?.ucs, turn = !u || u.world ? 0 : u.angle * Math.PI / 180;
+      if (!u || turn === this.chrome.turn) return;
+      this.chrome.turn = turn;
+      this.dirtyTop = true;
+      this.schedule();
+    });
 
     const ro = new ResizeObserver((entries) => {
       const r = entries[entries.length - 1].contentRect;

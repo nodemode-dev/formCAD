@@ -86,7 +86,7 @@ def test_units_somebody_chose_are_left_alone(fresh, api):
 
 MEANT = [
     ("undo", "Undo"), ("export ifc", "Export IFC"), ("line", "Line"), ("save as pdf", "Export to PDF"), ("dark mode", "Dark"), ("print", "Print"), ("measure distance", "Distance"),
-    ("delete", "Erase"), ("manual", "Manual"), ("lost backup", "Drawing Recovery Manager"), ("crosshair size", "Crosshair size (%)"), ("OPTIONS", "Preferences"), ("3d print", "Print Preparation"), ("cut and fill", None), ("estimate", "Takeoff from a PDF"), ("parcel", None), ("shop drawing", None), ("rounded corner", "Fillet"), ("bevel", "Chamfer"), ("smart dimension", "Sketch Dimension"),
+    ("delete", "Erase"), ("manual", "Manual"), ("lost backup", "Drawing Recovery Manager"), ("crosshair size", "Crosshair size (%)"), ("OPTIONS", "Preferences"), ("3d print", "3D printing"), ("cut and fill", None), ("estimate", "Takeoff from a PDF"), ("parcel", None), ("shop drawing", None), ("rounded corner", "Fillet"), ("bevel", "Chamfer"), ("smart dimension", "Sketch Dimension"),
 ]
 
 
@@ -198,6 +198,7 @@ def test_a_failed_kernel_download_says_so_and_offers_another_try(fresh, api):
     page.route("**/api/kernel/install", lambda r: r.fulfill(json={"available": False, "version": None, "installing": False, "progress": 0, "message": why}))
     new_drawing(page, api)
     page.locator(".cv-st-kernel").click()
+    page.locator(".cv-dialog:visible").get_by_role("button", name="Download", exact=True).click()
     toast = page.locator(".cv-toast.is-error", has_text="404")
     toast.wait_for(state="visible", timeout=5000)
     assert toast.get_by_role("button", name="Try again").count() == 1
@@ -239,6 +240,7 @@ def test_the_status_bar_ends_an_install_even_when_no_message_comes(fresh, api):
     page.locator(".cv-home").wait_for(state="visible")
     new_drawing(page, api)
     page.locator(".cv-st-kernel").click()
+    page.locator(".cv-dialog:visible").get_by_role("button", name="Download", exact=True).click()
     until(lambda: page.locator(".cv-st-kernel-text").inner_text() == "Kernel 8.0.1", 8, what="the installed kernel in the status bar")
     assert page.locator(".cv-toast.is-error").count() == 0
 

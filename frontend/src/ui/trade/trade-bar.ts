@@ -2,6 +2,8 @@ import { useTool } from '../../p16/review-kit';
 import { reviewView } from '../../p16/review-view';
 import { bimStage } from '../../p16/stage';
 import { bim, type Json } from '../../p16/store';
+import { openLetter } from '../../p16/takeoff-bid';
+import { openPrices } from '../../p16/takeoff-prices';
 import { tools } from '../../p16/tools';
 import { docUrl, req } from '../../u8/net';
 import { commands, type Command } from '../commands';
@@ -86,6 +88,8 @@ commands.add(
   paperTool('tr-symbols', 'symbol', 'Find Symbols', 'search'),
   { id: 'tr-save-pdf', label: 'Save Marked PDF...', icon: 'exportFile', group: 'Review', enabled: sheet, run: () => { void save('pdf'); } },
   { id: 'tr-export-takeoff', label: 'Export Takeoff...', icon: 'exportFile', group: 'Review', enabled: () => inArea('review', 'takeoff')() && ((bim.review?.takeoff?.items ?? []) as Json[]).length > 0, run: () => { void save('takeoff'); } },
+  { id: 'tr-prices', label: 'Price List...', icon: 'checklist', group: 'Review', enabled: inArea('takeoff'), run: () => openPrices() },
+  { id: 'tr-letter', label: 'Bid Letter...', icon: 'newFile', group: 'Review', enabled: inArea('takeoff'), run: () => openLetter() },
   { id: 'tr-to-takeoff', label: 'Takeoff', icon: 'measure', group: 'Review', enabled: inProject, run: () => { void bimStage.setArea('takeoff'); } },
   { id: 'tr-to-review', label: 'Markup', icon: 'revcloud', group: 'Review', enabled: inProject, run: () => { void bimStage.setArea('review'); } },
   { id: 'tr-survey', label: 'Survey Points...', icon: 'gcPoint', group: 'Civil', enabled: inArea('site'), run: () => { void bringSurvey(surveyUnit.get()); } },
@@ -121,7 +125,7 @@ const BARS: Readonly<Record<string, readonly Group[]>> = {
     { name: 'Drawings', tools: ['tr-add', 'tr-prev', 'tr-next', 'tr-whole'] },
     { name: 'Scale', tools: ['tr-scale'] },
     { name: 'Measure', tools: ['tr-length', 'tr-surface', 'tr-hole', 'tr-count', 'tr-symbols'] },
-    { name: 'Finish', tools: ['tr-export-takeoff', 'tr-to-review'] },
+    { name: 'Finish', tools: ['tr-export-takeoff', 'tr-prices', 'tr-letter', 'tr-to-review'] },
   ],
   site: [
     { name: 'Bring In', tools: ['tr-survey', 'tr-landxml'] },

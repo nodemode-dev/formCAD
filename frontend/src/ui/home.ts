@@ -125,7 +125,7 @@ export class HomeScreen {
           <div class="cv-home-drop"><span>Drop one or more files anywhere in the window to open them.</span><div class="cv-home-formats">${formats}</div></div>
         </div>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Recent</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="recent">See all</button></div><div class="cv-home-slot" data-slot="start"></div>${recentAux}</section>
-        <section class="cv-home-section" data-section="guides"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Learn by doing</h2><span class="cv-home-section-note">A guided session on a real document, at your own pace</span></div><div class="cv-card-grid">${guides}</div></section>
+        <section class="cv-home-section" data-section="guides"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Learn by doing</h2><span class="cv-home-section-note">Courses for each trade. FormCAD checks each step, shows it or does it for you</span></div><div class="cv-card-grid">${guides}</div></section>
         <section class="cv-home-section" data-section="demos"><div class="cv-home-section-head"><h2 class="cv-home-section-title">Demos</h2><span class="cv-home-section-note">Each opens as a new untitled copy</span></div><div class="cv-card-grid cv-demo-grid">${demos}</div></section>
         <section class="cv-home-section"><div class="cv-home-section-head"><h2 class="cv-home-section-title">More templates</h2><button class="cv-btn cv-btn-ghost" type="button" data-v="templates">See all</button></div><div class="cv-card-grid">${more}</div></section>
       </div>

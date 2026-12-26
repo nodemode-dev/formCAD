@@ -12,6 +12,7 @@ export interface Capabilities {
   kernel: KernelInfo;
   ifc: 'ready' | 'install' | 'none';
   desktop: boolean;
+  newDrawings?: { chosen: boolean; metric: boolean };
 }
 
 export interface CommandMeta { name: string; aliases: string[]; group: string; label: string; description: string; menu: string }
@@ -41,6 +42,7 @@ export interface CommandLineState {
   snapOverride?: string | null;
   selection?: Array<string | number>;
   suspended?: string | null;
+  ucs?: { origin: number[]; angle: number; world: boolean; name: string };
 }
 
 export interface SnapPayload { mode: string; handle: string | number | null; at: [number, number]; aperture?: number }
@@ -98,7 +100,7 @@ export interface CalcRequest { expression?: string; variables?: Record<string, u
 export interface CalcResult { ok: boolean; kind?: string; value?: unknown; text?: string; error?: string; needsPick?: string; units?: Record<string, Record<string, number>> }
 
 export interface FileItem { name: string; path: string; size: number; modified: number | string; kind: string }
-export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string; newer?: string }
+export interface KernelStatus { available: boolean; version: string | null; installing: boolean; progress: number; message: string; newer?: string; running?: boolean; removable?: boolean; downloadMb?: number; diskMb?: number }
 export interface UndoResult { rev: number; label: string }
 
 export class ApiError extends Error {

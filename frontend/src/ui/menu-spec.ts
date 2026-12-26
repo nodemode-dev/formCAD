@@ -50,9 +50,9 @@ const file = (recentCount: () => number): MenuItem[] => section('File', () => [
   S('Default Save Format', 'save-kind-dxf', 'save-kind-dwg', SEP,
     E('Version 2018', 'defaultsaveformat', '2018'), E('Version 2013', 'defaultsaveformat', '2013'), E('Version 2010', 'defaultsaveformat', '2010'),
     E('Version 2007', 'defaultsaveformat', '2007'), E('Version 2004', 'defaultsaveformat', '2004'), E('Version 2000', 'defaultsaveformat', '2000')),
-  SEP, E('Import...', 'import'), E('Export...', 'export'), 'export-ifc', 'sm-flat-export', E('Export to PDF...', 'exportpdf'),
+  SEP, E('Import...', 'import'), E('Export...', 'export'), E('What a File Leaves Out...', 'filelosses'), 'export-ifc', 'sm-flat-export', E('Export to PDF...', 'exportpdf'),
   E('Print...', 'plot', undefined, ['Mod+P']), E('Plot Preview', 'plotpreview'), E('Batch Publish...', 'publish'), E('Sheet Books to PDF...', 'sheetbooks'),
-  E('Sheet Set Manager', 'sheetset'),
+  E('Sheet Set Manager', 'sheetset'), E('Package Drawing...', 'etransmit'),
   SEP, E('Page Setup Manager...', 'pagesetup'), E('Plotter Manager...', 'plottermanager'), E('Plot Style Manager...', 'stylesmanager'),
   SEP, S('Drawing Utilities', E('Audit', 'audit'), E('Recover...', 'recover'), E('Drawing Recovery Manager...', 'drawingrecovery')),
 ]);
@@ -69,11 +69,12 @@ const view = (): MenuItem[] => section('View', () => [
     E('All', 'zoom', 'all'), E('Extents', 'zoom', 'extents'), E('Object', 'zoom', 'object')),
   S('Pan', E('Realtime', 'pan', 'realtime'), E('Left', 'pan', 'left'), E('Right', 'pan', 'right'), E('Up', 'pan', 'up'), E('Down', 'pan', 'down')),
   E('Named Views...', 'view'),
+  S('Coordinate System', E('Set Coordinate System', 'ucs'), E('Named Coordinate Systems', 'ucsman'), E('Plan View', 'plan')),
   S('Viewports', E('1 Viewport', 'vports', '1'), E('2 Viewports', 'vports', '2'), E('3 Viewports', 'vports', '3'), E('4 Viewports', 'vports', '4'), SEP,
     E('New Viewports...', 'vports'), E('Named Viewports...', 'vports', 'named'), E('Polygonal Viewport', 'mview', 'polygonal')),
   S('Attribute Display', E('Normal', 'attdisp', 'normal'), E('On', 'attdisp', 'on'), E('Off', 'attdisp', 'off')),
   S('Show Annotative Objects', E('All Scales', 'annoallvisible', 'all'), E('Current Scale Only', 'annoallvisible', 'current')),
-  SEP, S('3D View', ...V3_MENU), S('Mouse Navigation', ...NAV_PRESETS.map((p) => `nav-${p.id}`), SEP, 'nav-zoom-reversed', 'nav-zoom-cursor', SEP, 'prefs-navigation'), S('Render', 'rn-toggle', 'rn-panel', SEP, 'rn-image', 'rn-turntable'), SEP, 'toggle-viewcube', 'toggle-ucs-icon', SEP,
+  SEP, S('3D View', ...V3_MENU, SEP, 'v3-snap-vertex', 'v3-snap-midpoint', 'v3-snap-center'), S('Mouse Navigation', ...NAV_PRESETS.map((p) => `nav-${p.id}`), SEP, 'nav-zoom-reversed', 'nav-zoom-cursor', SEP, 'prefs-navigation'), S('Render', 'rn-toggle', 'rn-panel', SEP, 'rn-image', 'rn-turntable'), SEP, 'toggle-viewcube', 'toggle-ucs-icon', SEP,
   S('Interface Theme', 'theme-system', 'theme-light', 'theme-dark'),
   S('Interface Size', 'ui-zoom-in', 'ui-zoom-out', 'ui-zoom-reset'),
   S('Accessibility', 'system-cursor', S('Animation Effects', 'anim-system', 'anim-on', 'anim-off')),
@@ -126,7 +127,7 @@ const dimension = (): MenuItem[] => section('Dimension', () => [
 ]);
 
 const modify = (): MenuItem[] => section('Modify', () => [
-  'open-properties', E('Match Properties', 'matchprop'), SEP,
+  'open-properties', E('Match Properties', 'matchprop'), E('Set to ByLayer', 'setbylayer'), SEP,
   E('Erase', 'erase'), E('Copy', 'copy'), E('Mirror', 'mirror'), E('Offset', 'offset'),
   S('Array', E('Rectangular Array', 'arrayrect'), E('Polar Array', 'arraypolar'), E('Path Array', 'arraypath')),
   E('Move', 'move'), E('Rotate', 'rotate'), E('Scale', 'scale'), E('Stretch', 'stretch'), E('Lengthen', 'lengthen'),
@@ -135,8 +136,8 @@ const modify = (): MenuItem[] => section('Modify', () => [
   E('Delete Duplicate Objects', 'overkill'), E('Flatten Objects', 'flatten'), E('Copy Nested Objects', 'ncopy'), E('Change Space', 'chspace'),
   SEP,
   S('Object', E('Polyline', 'pedit'), E('Spline', 'splinedit'), E('Hatch...', 'hatchedit'), E('Edit Text...', 'textedit'), E('Multiline...', 'mledit'),
-    E('Edit Array', 'arrayedit'), E('Block Description...', 'blockdesc'),
-    S('Text', E('Scale Text', 'scaletext'), E('Justify Text', 'justifytext'), E('Number Text', 'tcount')),
+    E('Edit Array', 'arrayedit'), E('Block Description...', 'blockdesc'), E('Reset Block', 'resetblock'),
+    S('Text', E('Scale Text', 'scaletext'), E('Justify Text', 'justifytext'), E('Number Text', 'tcount'), E('Change Case', 'tcase'), E('Align Text', 'textalign')),
     S('Attribute', E('Single...', 'attedit'), E('Global', '-attedit'), E('Block Attribute Manager...', 'battman'), E('Synchronize Attributes', 'attsync')),
     S('External Reference', E('Bind...', 'xbind')),
     S('Image', E('Adjust...', 'imageadjust')), S('PDF Underlay', E('Adjust...', 'pdfadjust')),
@@ -157,7 +158,7 @@ const parametric = (): MenuItem[] => section('Parametric', () => [
     E('Angular', 'dcangular'), E('Radius', 'dcradius'), E('Diameter', 'dcdiameter')),
   S('Constraint Bars', E('Select Objects', 'constraintbar'), E('Show All', 'constraintbar', 'show'), E('Hide All', 'constraintbar', 'hide')),
   S('Dynamic Dimensions', E('Select Objects', 'dcdisplay'), E('Show All', 'dcdisplay', 'show'), E('Hide All', 'dcdisplay', 'hide')),
-  SEP, E('AutoConstrain', 'autoconstrain'), E('Delete Constraints', 'delconstraint'), E('Constraint Settings...', 'constraintsettings'),
+  SEP, E('AutoConstrain', 'autoconstrain'), E('Size the Rest', 'sketchdefine'), E('Delete Constraints', 'delconstraint'), E('Constraint Settings...', 'constraintsettings'),
   E('Parameters Manager', 'parameters'),
 ]);
 
@@ -176,13 +177,13 @@ const partMenu = (): MenuItem[] => section('Part', () => [
     'sm-flat', 'sm-flat-export', SEP, 'sm-rule', 'sm-tables', 'sm-cutlist'),
   S('Plastic', 'pl-boss', 'pl-rib', 'pl-snap', 'pl-lip', 'pl-groove', SEP, 'pl-panel', E('Plastic Checks', 'plasticcheck'), E('Wall Thickness Map', 'wallthickness')), SEP,
   'pt-edit', 'pt-rebuild', 'pt-force-rebuild', 'pt-roll-end', SEP,
-  'pt-design-table', 'pt-materials', 'pt-mass',
+  'pt-design-table', 'pt-materials', 'pt-mass', 'pt-drawing',
 ]);
 
 const directMenu = (): MenuItem[] => section('Model', () => [
   'dx-push', SEP, 'dx-line', 'dx-rect', 'dx-circle', 'dx-polygon', 'dx-arc', 'dx-freehand', SEP,
-  'dx-move', 'dx-rotate', 'dx-offset', 'dx-round', 'dx-chamfer', 'dx-sweepalong', SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
-  E('Make Component', 'component'), E('Group Bodies', 'bodygroup'), E('Edit in Place', 'compedit'), E('Close Group', 'compclose'), E('Make Unique', 'compunique'), E('Ungroup Bodies', 'compexplode'), 'dx-outliner', SEP,
+  'dx-move', 'dx-rotate', 'dx-offset', 'dx-round', 'dx-chamfer', 'dx-sweepalong', E('Move Edge', 'moveedge'), SEP, 'dx-paint', 'dx-erase', 'dx-tape', SEP,
+  E('Make Component', 'component'), E('Group Bodies', 'bodygroup'), E('Edit in Place', 'compedit'), E('Close Group', 'compclose'), E('Make Unique', 'compunique'), E('Ungroup Bodies', 'compexplode'), E('Cut an Opening', 'compopening'), 'dx-outliner', SEP,
   E('Make Building from Bodies', 'bbodies'), SEP,
   'dx-sectionbox', 'dx-photo', 'dx-walk',
 ]);
@@ -194,7 +195,7 @@ const model = (): MenuItem[] => section('Model', () => [
   S('Combine', E('Union', 'solidunion'), E('Subtract', 'solidsubtract'), E('Intersect', 'solidintersect')),
   S('Primitives', E('Box', 'box'), E('Cylinder', 'cylinder'), E('Sphere', 'sphere'), E('Cone', 'cone'), E('Torus', 'torus')),
   SEP, E('Move Face', 'moveface'), E('Offset Face', 'offsetface'), E('Delete Face', 'deleteface'), SEP,
-  E('Region/Mass Properties', 'massprop'), E('Section Analysis', 'sectionanalysis'), 'p10-pmi-panel', 'install-kernel',
+  E('Region/Mass Properties', 'massprop'), E('Section Analysis', 'sectionanalysis'), 'p10-pmi-panel', 'install-kernel', 'update-kernel', 'cancel-kernel-install', 'remove-kernel',
 ]);
 
 const curve = (): MenuItem[] => section('Curve', () => [
@@ -245,6 +246,7 @@ const assembly = (): MenuItem[] => section('Assembly', () => [
 
 const manufacture = (): MenuItem[] => section('Manufacture', () => [
   'p12-cam-panel', 'p12-tool-panel', 'p12-sim-panel', 'p12-nest-panel', 'p12-turn-panel', 'p12-print-panel', SEP,
+  E('Check for Printing', 'printcheck'), E('Best Position for Printing', 'printplace'), E('Split for the Bed', 'printsplit'), E('Printed Thread', 'printthread'), E('Fit with a Gap', 'printfit'), E('Send to Slicer', 'sendtoslicer'), SEP,
   'p12-toolpaths', 'p12-sim-stock', 'p12-layers',
 ]);
 
@@ -301,7 +303,7 @@ const tools = (): MenuItem[] => section('Tools', () => [
     E('Send Under Objects', 'draworderunder'), E('Send Hatches to Back', 'hatchtoback'),
     S('Bring Annotations to Front', E('All Annotation Objects', 'draworder', 'annoall'), E('Text Objects Only', 'draworder', 'annotext'),
       E('Dimension Objects Only', 'draworder', 'annodim'), E('Leaders Only', 'draworder', 'annoleader'))),
-  E('Group', 'group'), E('Ungroup', 'ungroup'), E('Drawing Standards...', 'standards'),
+  E('Group', 'group'), E('Ungroup', 'ungroup'), E('Drawing Standards...', 'standards'), E('Translate Layers', 'laytrans'), E('Check Spelling', 'spell'), E('Selection Filter', 'filter'),
   S('Isolate', E('Isolate Objects', 'isolateobjects'), E('Hide Objects', 'hideobjects'), E('End Object Isolation', 'unisolateobjects')),
   SEP, E('Block Editor', 'bedit'), E('Open Xref', 'xopen'),
   S('Xref and Block In-place Editing', E('Edit Reference In-Place', 'refedit'), E('Add to Working Set', 'refset', 'add'), E('Save Reference Edits', 'refclose', 'save')),
@@ -322,7 +324,7 @@ const windowMenu = (): MenuItem[] => section('Window', () => [
 ]);
 
 const help = (): MenuItem[] => section('Help', () => [
-  'manual', 'help', 'command-palette', SEP, S('Learn by Doing', 'guide-plan', 'guide-bracket', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'report-issue', 'about',
+  'manual', 'help', 'command-palette', SEP, S('Learn by Doing', 'guide-plan', 'guide-bracket', 'guide-pushpull', 'guide-print', 'guide-building', 'guide-review', 'guide-takeoff', 'guide-civil', 'guide-steel', 'guide-agents', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'report-issue', 'about',
 ]);
 
 const annotateMenu = (): MenuItem[] => [
@@ -337,7 +339,16 @@ const modelMenu = (): MenuItem[] => [
   S('Graph', ...graph()),
 ];
 
+const bimMenu = (): MenuItem[] => section('Building', () => [
+  'p16-new-project', 'p16-add-model', SEP, 'p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column', 'p16-draw-railing', 'p16-draw-space',
+  'p16-draw-separator', 'p16-draw-ramp', 'p16-draw-object', 'p16-draw-tape', SEP,
+  S('Steel', E('Steel Drawing Set', 'bsteelset'), E('Issue Steel Sheets', 'bsteelissue'), E('NC1 Into The Model', 'bnc1in')),
+  S('Requests and Rounds', 'p16-requests-panel', SEP, 'p16-new-rfi', 'p16-new-submittal', 'p16-new-round', 'p16-new-transmittal'), SEP,
+  'p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel', 'p16-coord-panel', SEP, 'p16-clear-pick', 'p16-install-worker',
+]);
+
 const engineerMenu = (): MenuItem[] => [
+  S('Building', ...bimMenu()), SEP,
   S('Simulate', ...simulate()), S('Generate', ...generate()), SEP,
   S('Manufacture', ...manufacture()), S('Produce', ...produce()), SEP,
   S('Routing', ...routing()), S('Electronics', ...electronics()),
@@ -394,7 +405,7 @@ export const TOOL_MENUS: Readonly<Record<ToolMenu, () => MenuItem[]>> = {
   render: () => under(view(), 'Render'),
   storyboard: () => ['an1-panel', 'an1-play', 'an1-close'],
   electronics,
-  bim: () => ['p16-new-project', 'p16-add-model', SEP, 'p16-draw-wall', 'p16-draw-slab', 'p16-draw-roof', 'p16-draw-door', 'p16-draw-window', 'p16-draw-column', 'p16-draw-railing', 'p16-draw-space', 'p16-draw-object', 'p16-draw-tape', SEP, 'p16-models-panel', 'p16-tree-panel', 'p16-props-panel', 'p16-issues-panel', 'p16-coord-panel', SEP, 'p16-clear-pick', 'p16-install-worker'],
+  bim: bimMenu,
 };
 
 export function registerEngineCatalogue(): void {

@@ -428,7 +428,7 @@ export class CommandLine {
     let text = raw;
     const idle = !this.state.active;
     const single = !/\s/.test(text.trim());
-    if (typed && idle && text.trim() && single && !this.resolve(text.trim())) {
+    if (typed && idle && text.trim().length > 2 && single && !this.resolve(text.trim())) {
       const first = this.suggestFor(text)[0];
       if (first) text = first.name;
     }

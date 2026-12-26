@@ -347,6 +347,7 @@ export class SettingsDialog extends Dialog {
     const kVersion = infoRow('Version');
     const kPath = infoRow('Location');
     const install = buttonRow('Kernel', 'Install the modeling kernel', () => { void this.installKernel(); });
+    const remove = buttonRow('Free the disk space', 'Remove the 3D kernel', () => { deps.commands.run('remove-kernel'); }, 'ghost');
     this.syncs.push(() => {
       const k = this.kernel ?? this.deps.capabilities()?.kernel ?? null;
       const live = this.kernel;
@@ -357,8 +358,9 @@ export class SettingsDialog extends Dialog {
       setText(this.kernelNote, newer && !live?.installing ? t('A newer kernel can be downloaded. The one you have keeps working until the new one is checked and running.') : live?.message || (k?.available ? 'Solid modeling is ready.' : 'Drawing and editing in 2D work without the kernel.'));
       setText(install.button, newer ? `${t('Download the newer kernel')} (${newer})` : t('Install the modeling kernel'));
       install.button.disabled = !!((k?.available && !newer) || live?.installing);
+      remove.button.disabled = !live?.removable || live.installing;
     });
-    add('Modeling', grp('Kernel', kStatus.el, kVersion.el, kPath.el, install.el, this.kernelNote));
+    add('Modeling', grp('Kernel', kStatus.el, kVersion.el, kPath.el, install.el, remove.el, this.kernelNote));
 
     add('Graph', grp('Graph editor', nt('Options for the node graph editor appear here when a graph is open.')));
 
@@ -445,7 +447,7 @@ export class SettingsDialog extends Dialog {
     document.addEventListener('formcad:prefs-changed', () => { if (this.isOpen) { this.prefs = loadPrefs(); this.queueSync(); } });
     sysvars.onChange(() => { if (this.isOpen) this.queueSync(); });
     events.on('kernel', (e) => {
-      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '', newer: e.newer };
+      this.kernel = { available: !!e.available, version: e.version ?? null, installing: !!e.installing, progress: e.progress ?? 0, message: e.message ?? '', newer: e.newer, removable: e.removable ?? this.kernel?.removable };
       if (this.isOpen) this.queueSync();
     });
     this.showSection('General');

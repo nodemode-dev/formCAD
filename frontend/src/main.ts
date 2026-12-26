@@ -16,6 +16,7 @@ import './ui/u3-register';
 import './ui/output/register';
 import './ui/param/register';
 import './ui/auto/register';
+import './ui/typed/register';
 import './view3d/mount';
 import './view3d/nav-prefs';
 import './ui/guide/guide';

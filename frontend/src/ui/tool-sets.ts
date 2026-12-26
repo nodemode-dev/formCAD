@@ -29,7 +29,7 @@ export const TOOL_SETS: Readonly<Record<string, readonly ToolGroup[]>> = {
     { id: 'finish', name: 'Finish', menu: 'part', first: ['pt-fillet', 'pt-chamfer', 'pt-shell', 'pt-draft'] },
     { id: 'repeat', name: 'Repeat', menu: 'part', first: ['pt-pattern', 'pt-mirror'] },
     { id: 'sheet', name: 'Sheet Metal', menu: 'sheetmetal', whole: true, first: ['sm-base', 'sm-edge', 'sm-flat'] },
-    { id: 'inspect', name: 'Inspect', menu: 'part', first: ['pt-mass', 'pt-materials'] },
+    { id: 'inspect', name: 'Inspect', menu: 'part', first: ['pt-mass', 'pt-materials', 'pt-drawing'] },
     VIEW, OUTPUT,
   ],
   assembly: [
