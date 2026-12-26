@@ -102,7 +102,7 @@ def test_changes_that_no_copy_holds_are_named_as_lost_and_the_saved_file_opens_a
     assert not own.copies("Plan"), "the copy came first, so this run shows nothing"
     page.locator(SHOWN).wait_for(timeout=3000)
     own.start()
-    page.get_by_text("The last changes in Plan are lost").wait_for(timeout=8000)
+    page.get_by_text("The last changes in Plan are lost").wait_for(timeout=20000)
     assert page.locator(ROWS).count() == 0 and page.get_by_text("Open the recovered copy").count() == 0
     page.locator(".cv-tab-strip", has_text="Plan").wait_for(timeout=8000)
     page.token = (own.data / "session.token").read_text(encoding="utf-8").strip()

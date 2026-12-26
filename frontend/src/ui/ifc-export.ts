@@ -12,7 +12,10 @@ export const isProject = (): boolean => docStore.current()?.kind === 'bim';
 export async function hasBuilding(): Promise<boolean> {
   if (!isProject()) return false;
   const { bim } = await import('../p16/store');
-  return ((bim.building?.elements ?? []) as unknown[]).length > 0;
+  bim.switchDoc();
+  const some = (): boolean => ((bim.building?.elements ?? []) as unknown[]).length > 0;
+  if (!some()) await bim.refresh().catch(() => undefined);
+  return some();
 }
 
 export async function exportIfc(path: string): Promise<void> {

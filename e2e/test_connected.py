@@ -35,11 +35,11 @@ def test_the_steel_profile_is_one_choice_beside_the_tool_and_in_the_panel(page, 
     panel = _panel(page, "bimsteel")
     chosen = panel.locator(".cv-field:visible", has=page.locator("span", has_text="Profile")).locator("select").first
     until(lambda: chosen.locator("option").count() > 500, 10, what="the section table")
-    panel.get_by_text("draw with their type until you choose").wait_for(timeout=4000)
+    panel.get_by_text("draw with HEA200").wait_for(timeout=4000)
     page.evaluate("() => window.formcadShell.commands.run('tr-column')")
     beside = page.locator(".bim-opts input[list=bim-profiles]")
     beside.wait_for(state="visible", timeout=5000)
-    assert beside.input_value() == ""
+    assert beside.input_value() == chosen.input_value() == "HEA200"
     chosen.select_option("HEB260")
     until(lambda: beside.input_value() == "HEB260", 4, what="the choice of the panel beside the tool")
     page.wait_for_timeout(800)

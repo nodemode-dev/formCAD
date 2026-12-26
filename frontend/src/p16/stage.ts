@@ -19,8 +19,8 @@ type Look = 'plan' | 'both' | 'model';
 const LOOKS: ReadonlyArray<readonly [Look, string, string]> = [['plan', 'Plan', 'The floor plan of one storey to draw in'], ['both', 'Plan and 3D', 'The plan with the 3D view beside it'], ['model', '3D', 'The 3D view alone']];
 const LOOK_KEY = 'formCAD.buildingView', SPLIT_KEY = 'formCAD.buildingSplit', ROOM = 760;
 const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['Draw', ['wall', 'wallbox', 'arcwall', 'door', 'window', 'wallhole', 'column', 'beam', 'stair', 'stairrail', 'railing', 'curtain', 'object']],
-  ['Rooms, floors and roofs', ['room', 'space', 'wallfloor', 'slab', 'wallceiling', 'ceiling', 'roof', 'dormer', 'hole']],
+  ['Draw', ['wall', 'wallbox', 'arcwall', 'door', 'window', 'wallhole', 'column', 'beam', 'stair', 'stairrail', 'ramp', 'railing', 'curtain', 'object']],
+  ['Rooms, floors and roofs', ['room', 'space', 'separator', 'wallfloor', 'slab', 'wallceiling', 'ceiling', 'roof', 'dormer', 'hole']],
   ['Change', ['move', 'copy', 'splitwall', 'trimwalls', 'extendwall']],
   ['Measure and grid', ['plandim', 'planrow', 'tape', 'gridline']],
 ];
