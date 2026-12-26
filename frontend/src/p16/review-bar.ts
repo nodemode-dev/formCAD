@@ -10,6 +10,8 @@ import { scaleOf } from './review-type';
 import { reviewView, ropts } from './review-view';
 import { twin } from './review-twin';
 import { printSet, saveInto, saveSet } from './review-out';
+import { OWN, ownStamp } from './review-stamp';
+import { grabWords } from './review-words';
 import { bim, type Json } from './store';
 
 const PAPER = 96 / 25.4;
@@ -114,7 +116,9 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
   const size = chooser('Text height', SIZES.map((w) => [String(w), `${w} mm`]), (v) => restyle({ font_size: Number(v) }), top);
   const seen = chooser('Opacity', SEEN.map((w) => [String(w), `${Math.round(w * 100)}%`]), (v) => restyle({ opacity: Number(v) }), top);
   const fill = chooser('Fill', [['', t('No fill')], ...MARK_COLOURS.map((c) => [c, t(COLOUR_NAME[c])] as const)], (v) => restyle({ fill: v }), top);
-  const stamp = chooser('Stamp', [], (v) => { ropts.stamp = v; if (picks.marks().every((m) => m.kind === 'stamp') && picks.ids().length) void changePicked({ text: v, custom: true }); }, top);
+  const stamp = chooser('Stamp', [], (v) => {
+    if (v === OWN) { void ownStamp().then((made) => { if (made) ropts.stamp = made; bim.emit(); }); return; }
+    ropts.stamp = v; if (picks.marks().every((m) => m.kind === 'stamp') && picks.ids().length) void changePicked({ text: v, custom: true }); }, top);
   top.append(sep(), into, save, flat, print);
 
   const near = (s: HTMLSelectElement, v: number): void => { const rows = [...s.options].map((o) => Number(o.value)), best = rows.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), rows[0]); setValue(s, String(best)); };
@@ -159,8 +163,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
       near(size, Number(s.now.font_size ?? 5));
       near(seen, Number(s.now.opacity ?? 1));
       setValue(fill, String(s.now.fill ?? ''));
-      const stamps = (bim.review?.stamps ?? []) as string[];
-      if (stamp.options.length !== stamps.length) { stamp.replaceChildren(...stamps.map((x) => new Option(t(x), x))); stamp.value = ropts.stamp; }
+      grabWords(stamp, [...((bim.review?.stamps ?? []) as string[]).map((x) => [x, t(x)] as const), ...(kept.stamps ?? []).map((x) => [x, x.split('\n')[0]] as const), [OWN, t('Own stamp...')]], ropts.stamp);
       hide(stamp, s.kind !== 'stamp');
       hide(fill, !['rect', 'cloud', 'ellipse', 'polygon', 'textbox'].includes(s.kind));
       hide(size, !['text', 'textbox', 'callout', 'dimension', 'area', 'perimeter', 'angle', 'volume'].includes(s.kind));

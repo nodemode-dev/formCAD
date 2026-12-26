@@ -1,5 +1,5 @@
 import { confirmAction, Dialog } from '../ui/dialogs';
-import { el } from '../ui/dom';
+import { el, setText } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
@@ -12,10 +12,12 @@ const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { n
 const enc = encodeURIComponent;
 const tail = (s: Json, what: string): string => docUrl(bim.docId, `review/sets/${enc(String(s.id))}/${what}`);
 
-async function write(s: Json, path: string, flat: boolean): Promise<void> {
+async function write(s: Json, path: string, flat: boolean, signed = false): Promise<void> {
   try {
-    const r = await req<Json>('POST', tail(s, 'annotated'), { path, ...(flat ? { flatten: true } : {}) });
-    toast(`${r.path} · ${r.annotations} ${t('markups written')}`, 'info');
+    const r = await req<Json>('POST', tail(s, 'annotated'), { path, ...(flat ? { flatten: true } : {}), ...(signed ? { signed: true } : {}) });
+    toast(`${r.path} · ${r.annotations} ${t('markups written')}${r.signed_original ? ` · ${t('The signed file stays as it was.')}` : ''}`, 'info');
+    const x = r.taken_over as Json | undefined, n = x ? Number(x.added) + Number(x.changed) + Number(x.removed) : 0;
+    if (x) toast([`${s.file} ${t('was changed outside FormCAD.')}`, n ? `${n} ${t('changes of others were kept')}` : '', Number(x.conflicts) ? `${x.conflicts} ${t('markups were changed on both sides; both versions are there now')}` : ''].filter(Boolean).join(' · '), 'info');
     bim.schedule(0);
   } catch (e) { toast(text(e), 'error'); }
 }
@@ -34,10 +36,53 @@ export async function saveInto(): Promise<void> {
   const s = bim.reviewSet();
   if (!s) return;
   const key = `${bim.docId}|${s.id}`;
+  if (!agreed.has(key)) {
+    const got = await req<Json>('GET', tail(s, 'signatures')).catch(() => null), rows = (got?.signatures ?? []) as Json[];
+    if (rows.length) {
+      const how = await (sealed ??= new Sealed()).ask(rows, String(got?.saving?.markups ?? ''));
+      if (how === 'copy') await saveSet(false);
+      if (how !== 'here') return;
+      agreed.add(key);
+      await write(s, String(s.path), false, true);
+      return;
+    }
+  }
   if (!agreed.has(key) && !(await confirmAction(t('Save the markups into the PDF?'), `${s.file} ${t('is changed. Its sheets stay as they are, and other PDF programs then show the markups too.')}`, t('Save')))) return;
   agreed.add(key);
   await write(s, String(s.path), false);
 }
+
+/** Asks before a signed file is changed. The copy is the first choice: it leaves the signed file alone. */
+class Sealed extends Dialog {
+  private readonly who = el('<p class="rvw-sealed"></p>');
+  private readonly what = el('<p class="rvw-sealed"></p>');
+  private done: ((v: string) => void) | null = null;
+
+  constructor() {
+    super('This PDF is signed', 480);
+    this.body.append(this.who, this.what);
+    this.button('Cancel', 'ghost', () => this.finish(''));
+    this.button('Write into this file', '', () => this.finish('here'));
+    this.button('Save a copy...', 'primary', () => this.finish('copy'));
+    this.onClose = () => this.finish('');
+  }
+
+  ask(rows: Json[], how: string): Promise<string> {
+    setText(this.who, `${t('Signed by')} ${rows.map((r) => `${r.name || r.field}${r.when ? `, ${String(r.when).slice(0, 10)}` : ''}`).join(' · ')}`);
+    setText(this.what, t(how === 'breaks' ? 'The signature does not allow markups. When they are written into this file, other programs show the signature as invalid.' : 'When markups are written into this file, other programs say that it was changed after signing. The signed version stays inside it.'));
+    this.open();
+    return new Promise((r) => { this.done = r; });
+  }
+
+  private finish(v: string): void {
+    const done = this.done;
+    this.done = null;
+    if (this.isOpen) this.close();
+    done?.(v);
+  }
+}
+
+let sealed: Sealed | null = null;
 
 export async function exportList(filter: Json): Promise<void> {
   const path = await pickPath('save', 'Export Markup List', 'markups.xlsx', TABLE, 'Export');
@@ -53,7 +98,7 @@ export async function takeOver(): Promise<void> {
   if (!s) return;
   try {
     const r = (await req<{ result: Json }>('POST', tail(s, 'sync'))).result;
-    toast(`${r.added} ${t('added')} · ${r.changed} ${t('changed')} · ${r.removed} ${t('removed')}`, 'info');
+    toast(`${r.added} ${t('added')} · ${r.changed} ${t('changed')} · ${r.removed} ${t('removed')}${Number(r.conflicts) ? ` · ${r.conflicts} ${t('markups were changed on both sides; both versions are there now')}` : ''}`, 'info');
     bim.schedule(0);
   } catch (e) { toast(text(e), 'error'); }
 }

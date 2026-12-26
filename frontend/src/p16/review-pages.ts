@@ -6,7 +6,9 @@ export interface Shot { url: string; dpi: number }
 const MOST = 48;
 const enc = encodeURIComponent;
 
-const stamp = (set: string): string => { const s = ((bim.review?.sets ?? []) as Json[]).find((x) => x.id === set); return s ? `${s.path ?? ''}|${s.added ?? ''}|${s.stamp ?? ''}` : ''; };
+/** Tells one picture of a sheet from another: the file, its layers and its form. */
+export const looks = (s: Json | undefined): string => (s ? `${s.path ?? ''}|${s.stamp ?? ''}|${JSON.stringify([s.layers ?? null, s.form ?? null])}` : '');
+const stamp = (set: string): string => { const s = ((bim.review?.sets ?? []) as Json[]).find((x) => x.id === set); return s ? `${s.added ?? ''}|${looks(s)}` : ''; };
 
 async function decoded(tail: string, doc: string): Promise<string | null> {
   const data = await buffer(docUrl(doc, tail));

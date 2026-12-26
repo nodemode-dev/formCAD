@@ -5,12 +5,13 @@ import { emptyWord, keyedList } from './kit';
 import { pagesOf } from './review-kit';
 import { allMarks, keep, kept } from './review-marks';
 import { windowed } from './review-math';
-import { shots } from './review-pages';
+import { looks, shots } from './review-pages';
+import { formPart, layersPart } from './review-parts';
 import { sheetMenu } from './review-sheets';
 import { reviewView } from './review-view';
 import { bim, type Json } from './store';
 
-const TABS = [['thumbs', 'Sheets'], ['marks', 'Bookmarks'], ['find', 'Find']] as const;
+const TABS = [['thumbs', 'Sheets'], ['marks', 'Bookmarks'], ['find', 'Find'], ['layers', 'Layers'], ['form', 'Form']] as const;
 const HIGH = 142, THUMB = 24;
 
 export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): void; open(tab: string): void } {
@@ -18,6 +19,8 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
   const [tabs, thumbs, outline, find] = [...root.children] as HTMLElement[];
   const inner = thumbs.firstElementChild as HTMLElement;
   find.append(search);
+  const layers = layersPart(), fields = formPart((page, box) => reviewView.goTo(bim.rset, page, [box[0] - 40, box[1] - 30, box[2] + 40, box[3] + 30]));
+  root.append(layers.root, fields.root);
   const btns = TABS.map(([id, label]) => {
     const b = el<HTMLButtonElement>('<button class="bim-tab" type="button" role="tab"></button>');
     setText(b, t(label));
@@ -37,9 +40,10 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
   };
   const fill = (b: HTMLElement, p: Json): void => {
     const img = b.querySelector('img') as HTMLImageElement, set = bim.rset, n = Number(p.n), doc = bim.docId, key = `${doc}|${set}|${n}`;
-    if (img.src || waiting.has(key)) return;
-    const put = (url: string): void => { img.src = url; setClass(img, 'is-off', false); }, have = shots.best(set, n);
-    if (have) put(have.url); else waiting.set(key, async () => { if (!b.isConnected || doc !== bim.docId || img.src) return; const s = await shots.get(set, n, THUMB); if (s) put(s.url); });
+    const look = looks(bim.reviewSet());
+    if (img.dataset.look === look || waiting.has(key)) return;
+    const put = (url: string): void => { img.src = url; img.dataset.look = look; setClass(img, 'is-off', false); }, have = shots.best(set, n);
+    if (have) put(have.url); else waiting.set(key, async () => { if (!b.isConnected || doc !== bim.docId || img.dataset.look === look) return; const s = await shots.get(set, n, THUMB); if (s) put(s.url); });
   };
   let counts = new Map<string, number>();
   const renderThumbs = keyedList<Json>(inner, (p) => {
@@ -100,8 +104,12 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
       setClass(thumbs, 'is-gone', kept.side !== 'thumbs');
       setClass(outline, 'is-gone', kept.side !== 'marks');
       setClass(find, 'is-gone', kept.side !== 'find');
+      setClass(layers.root, 'is-gone', kept.side !== 'layers');
+      setClass(fields.root, 'is-gone', kept.side !== 'form');
       if (!kept.sideOpen) return;
       if (kept.side === 'marks') { void loadOutline(); return; }
+      if (kept.side === 'layers') { layers.paint(); return; }
+      if (kept.side === 'form') { fields.paint(); return; }
       if (kept.side !== 'thumbs') return;
       counts = new Map();
       for (const m of allMarks()) { const k = `${m.set}|${m.page}`; counts.set(k, (counts.get(k) ?? 0) + 1); }

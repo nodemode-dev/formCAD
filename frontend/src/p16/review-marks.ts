@@ -11,7 +11,7 @@ const KEY = 'formCAD.review';
 const first = (): Style => { const k = [1, 1.4, 2, 2.8][[450, 650, 950].filter((v) => Math.max(...sheetSize()) > v).length]; return { colour: 'red', width: 0.5 * k, opacity: 1, fill: '', font_size: 3.5 * k }; };
 const START: Record<string, Partial<Style>> = { highlight: { colour: 'yellow', opacity: 0.35 }, text: { colour: 'blue' }, textbox: { colour: 'blue' }, stamp: { colour: 'green' }, dimension: { colour: 'blue' }, area: { colour: 'blue' } };
 
-interface Kept { looks: Record<string, Partial<Style>>; keep: boolean; side: string; sideOpen: boolean; list: boolean; listHigh: number; linked: boolean }
+interface Kept { looks: Record<string, Partial<Style>>; keep: boolean; side: string; sideOpen: boolean; list: boolean; listHigh: number; linked: boolean; stamps?: string[] }
 
 function load(): Kept {
   const first: Kept = { looks: {}, keep: false, side: 'thumbs', sideOpen: true, list: false, listHigh: 168, linked: true };
