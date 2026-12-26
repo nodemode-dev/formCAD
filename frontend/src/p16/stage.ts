@@ -168,12 +168,19 @@ class BimStage {
     if (!stage || !this.root) return;
     const on = this.open && bim.area === 'model' && this.look !== 'model';
     const split = on && this.look === 'both' && stage.clientWidth >= ROOM;
-    const top = this.open ? q(this.root, '.bim-head').offsetHeight + q(this.root, '.bim-modelbar').offsetHeight : 0;
+    const top = this.rowsHigh();
     setStyleVar(stage, '--bim-top', `${top}px`);
     setClass(stage, 'is-split', split);
     setClass(stage, 'is-planned', on);
     plan.show(on);
     for (const [k, b] of this.lookBtns) { const now = k === this.look; setClass(b, 'is-on', now); b.setAttribute('aria-pressed', String(now)); setClass(b, 'is-gone', bim.area !== 'model'); }
+  }
+
+  /** The two rows stand below each other, and side by side on a phone that lies on its side. */
+  private rowsHigh(): number {
+    if (!this.open || !this.root) return 0;
+    const [head, bar] = ['.bim-head', '.bim-modelbar'].map((s) => q(this.root as HTMLElement, s));
+    return Math.max(head.offsetTop + head.offsetHeight, bar.offsetHeight ? bar.offsetTop + bar.offsetHeight : 0);
   }
 
   private splitter(stage: HTMLElement): void {
@@ -347,7 +354,7 @@ class BimStage {
     setClass(q(root, '[data-a="all"]'), 'is-gone', bim.area !== 'model');
     this.opts.paint();
     this.arrange();
-    this.vp?.setTopInset(this.open ? q(root, '.bim-head').offsetHeight + q(root, '.bim-modelbar').offsetHeight : 0);
+    this.vp?.setTopInset(this.rowsHigh());
     const start = q(root, '.bim-start');
     setClass(start, 'is-off', !tools.tool && (bim.area !== 'model' || !this.empty()));
     setText(start, tools.tool ? t(tools.hint()) : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));

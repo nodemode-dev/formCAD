@@ -8,6 +8,7 @@ import { windowed } from './review-math';
 import { looks, shots } from './review-pages';
 import { formPart, layersPart } from './review-parts';
 import { sheetMenu } from './review-sheets';
+import { leaveSide, showSide, sideShown } from './review-side-shown';
 import { reviewView } from './review-view';
 import { bim, type Json } from './store';
 
@@ -28,7 +29,7 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
     tabs.append(b);
     return [id, b] as const;
   });
-  const open = (id: string): void => { keep({ side: id, sideOpen: true }); bim.emit(); if (id === 'find') find.querySelector<HTMLInputElement>('input[type="text"]')?.focus(); };
+  const open = (id: string): void => { keep({ side: id }); showSide(true); bim.emit(); if (id === 'find') find.querySelector<HTMLInputElement>('input[type="text"]')?.focus(); };
 
   const waiting = new Map<string, () => Promise<unknown>>();
   let busy = false;
@@ -48,7 +49,7 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
   let counts = new Map<string, number>();
   const renderThumbs = keyedList<Json>(inner, (p) => {
     const b = el('<button class="rvw-thumb" type="button"><span class="rvw-thumb-pic"><img class="is-off" alt=""></span><span class="rvw-thumb-name"></span><span class="rvw-thumb-count"></span></button>');
-    b.addEventListener('click', () => { bim.setPage(bim.rset, Number(b.dataset.n)); reviewView.focus(); });
+    b.addEventListener('click', () => { bim.setPage(bim.rset, Number(b.dataset.n)); leaveSide(); reviewView.focus(); });
     b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); sheetMenu(e, Number(b.dataset.n)); });
     const k = Math.min(148 / Number(p.w), 104 / Number(p.h)), pic = b.firstElementChild as HTMLElement;
     pic.style.width = `${Math.round(Number(p.w) * k)}px`;
@@ -78,7 +79,7 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
   outline.classList.add('bim-list');
   const renderMarks = keyedList<Json>(outline, () => {
     const b = el<HTMLButtonElement>('<button class="rvw-bookmark" type="button"></button>');
-    b.addEventListener('click', () => { if (b.dataset.page) bim.setPage(bim.rset, Number(b.dataset.page)); reviewView.focus(); });
+    b.addEventListener('click', () => { if (b.dataset.page) bim.setPage(bim.rset, Number(b.dataset.page)); leaveSide(); reviewView.focus(); });
     return b;
   }, (b, m) => { setText(b, String(m.title)); b.title = String(m.title); b.dataset.page = m.page ? String(m.page) : ''; b.style.setProperty('--rvw-level', String(m.level ?? 0)); setClass(b, 'is-on', Number(m.page) === bim.rpage); }, (m) => String(m.i));
   let asked = '', rows: Json[] = [];
@@ -99,14 +100,14 @@ export function reviewSide(search: HTMLElement): { root: HTMLElement; paint(): v
   return {
     root, open,
     paint() {
-      setClass(root, 'is-gone', !kept.sideOpen);
+      setClass(root, 'is-gone', !sideShown());
       for (const [id, b] of btns) { setClass(b, 'is-on', kept.side === id); b.setAttribute('aria-selected', String(kept.side === id)); }
       setClass(thumbs, 'is-gone', kept.side !== 'thumbs');
       setClass(outline, 'is-gone', kept.side !== 'marks');
       setClass(find, 'is-gone', kept.side !== 'find');
       setClass(layers.root, 'is-gone', kept.side !== 'layers');
       setClass(fields.root, 'is-gone', kept.side !== 'form');
-      if (!kept.sideOpen) return;
+      if (!sideShown()) return;
       if (kept.side === 'marks') { void loadOutline(); return; }
       if (kept.side === 'layers') { layers.paint(); return; }
       if (kept.side === 'form') { fields.paint(); return; }

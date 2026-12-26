@@ -43,10 +43,35 @@
 :root.cv-form-phone .cv-tt-btn:has(> .cv-tt-sun) { display: none; }
 :root.cv-form-phone .pt-tools3d { left: var(--space-1); right: 56px; top: 52px; width: auto; max-width: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
 :root.cv-form-phone .cv-app .pt-tools3d .v3-btn { flex: none; min-width: 44px; height: 40px; }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-home { top: calc(var(--cv-titlebar-h) + var(--cv-tabs-h)); }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-stage .bim-start { max-width: calc(100% - var(--space-6)); }
+:root.cv-form-tablet .dx-strip { right: 60px; width: auto; margin: 0; max-width: none; flex-wrap: wrap; justify-content: flex-start; }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip { gap: var(--space-1) var(--space-3); }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip .dx-hint { flex: 1 1 100%; white-space: normal; }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip .dx-chips { flex: 0 1 auto; flex-wrap: wrap; }
+:root:is(.cv-form-tablet, .cv-form-phone) .tr-first { grid-template-columns: minmax(0, 1fr); }
+:root.cv-form-phone .rvw-main { position: relative; }
+:root.cv-form-phone .rvw-side { position: absolute; inset: 0 auto 0 0; z-index: var(--z-raised); width: min(280px, 80%); box-shadow: var(--shadow-lg); }
 @media (max-height: 480px) {
+  :root.cv-form-phone .cv-stage { --ctl-lg: 36px; --ctl-md: 32px; }
+  :root.cv-form-phone .cv-main > .cv-doc-tabs { position: fixed; top: 0; inset-inline-start: env(safe-area-inset-left, 0px); z-index: var(--z-chrome); width: 44vw; height: var(--cv-titlebar-h); padding: 0; }
+  :root.cv-form-phone .cv-doc-tabs .cv-brand { height: var(--cv-titlebar-h); }
+  :root.cv-form-phone .cv-app:not(.is-tabs-hidden) > .cv-titlebar { padding-inline-start: calc(44vw + env(safe-area-inset-left, 0px)); }
+  :root.cv-form-phone .bim-head:has(~ .bim-modelbar:not(.is-off)) { width: 44%; }
+  :root.cv-form-phone .bim-modelbar { width: 56%; margin: calc(-1 * var(--ctl-lg)) 0 0 44%; border-inline-start: 1px solid var(--line-2); }
+  :root.cv-form-phone .cv-stage.is-bim > .cv-layoutbar { display: none; }
+  :root.cv-form-phone .cv-stage.is-bim > :is(.bim-plan, .bim-split, .cv-view3d) { bottom: 0; }
+  :root.cv-form-phone .bim-page:not([data-area='takeoff']) > .rvw-bar:not(.rvw-tools) { width: 50%; }
+  :root.cv-form-phone .bim-page > .rvw-tools { width: 50%; margin: calc(-1 * var(--ctl-lg)) 0 0 50%; border-inline-start: 1px solid var(--line-2); }
+  :root.cv-form-phone .cv-app:has(.cv-stage.is-bim > .bim-page:not(.is-off)) { --cv-cmdline-h: 0px !important; }
+  :root.cv-form-phone .cv-app:has(.cv-stage.is-bim > .bim-page:not(.is-off)) .cv-cmdline { visibility: hidden; overflow: hidden; }
+  :root.cv-form-phone .v3-bar { max-width: 236px; overflow-x: auto; scrollbar-width: none; }
+  :root.cv-form-phone .dx-bar { top: var(--space-1); right: 120px; flex-direction: row; max-width: calc(100% - 370px); max-height: none; overflow: auto hidden; touch-action: pan-x; }
+  :root.cv-form-phone .tr-first { padding: var(--space-1); align-items: start; }
+  :root.cv-form-phone .tr-first > section { width: 640px; gap: var(--space-1); padding: var(--space-2); }
+  :root.cv-form-phone .tr-first:not(.is-note) :is(.tr-first-icon, p) { display: none; }
   :root.cv-form-phone .cv-app { --cv-tabs-h: 0px; --cv-titlebar-h: 36px; --cv-cmdline-h: 40px !important; --tc-bar-h: 44px; }
   :root.cv-form-phone .cv-app.is-labelled:not(.is-chrome-hidden, .is-rail-hidden) { --cv-tools-h: 44px; }
-  :root.cv-form-phone .cv-doc-tabs { visibility: hidden; }
   :root.cv-form-phone :is(.tc-name, .cv-ts-head, .cv-ts-label) { display: none; }
   :root.cv-form-phone .cv-ts { padding: 2px; }
   :root.cv-form-phone .tc-bar { padding-top: 0; }

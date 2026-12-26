@@ -1,5 +1,6 @@
 import { onCapabilities, onShellMounted, type AppContext } from '../app';
-import { api, ApiError, type Capabilities, type CommandLineState } from '../io/api';
+import { byTouch, onForm } from '../touch/form';
+import { api,ApiError, type Capabilities, type CommandLineState } from '../io/api';
 import { CaptionButtons, movesOldTitleBarChoice, onLinuxShell, setDesktopTitleBar, usesDesktopTitleBar } from './caption-buttons';
 import { commands, type Command } from './commands';
 import { DEMOS, openDemo, type DemoId } from './demos';
@@ -284,8 +285,10 @@ function mount(ctx: AppContext): void {
     tabs.setHome(shown);
     setDockHome(shown);
     setClass(document.body, 'cv-home-open', shown);
-    for (const n of covered()) if (n.inert !== shown) n.inert = shown;
+    for (const n of covered()) { const off = shown && !(n === hosts.docTabs && byTouch()); if (n.inert !== off) n.inert = off; }
   };
+  hosts.docTabs.addEventListener('click', (e) => { if (home?.isShown && (e.target as Element).closest('.cv-tab') && !(e.target as Element).closest('.cv-tab-close')) home.hide(); });
+  onForm(() => cover(!!home?.isShown));
   home.onVisibility(cover);
   cover(home.isShown);
   requestAnimationFrame(() => cover(!!home?.isShown));

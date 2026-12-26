@@ -6,6 +6,7 @@ import { docUrl, req, text } from '../u8/net';
 import { inkOf, MARK_COLOURS } from './review-draw';
 import { iconButton, labelOf, pagesOf, pickHand, step, TOOLS, useTool } from './review-kit';
 import { changePicked, keep, kept, lookOf, picks, rememberLook } from './review-marks';
+import { showSide, sideShown } from './review-side-shown';
 import type { Style } from './review-math';
 import { scaleOf } from './review-type';
 import { reviewView, ropts } from './review-view';
@@ -65,7 +66,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
   tools.setAttribute('aria-label', t('Markup tools'));
   const z = (): typeof reviewView.zoom => reviewView.zoom;
 
-  const side = iconButton('panelProps', 'Thumbnails, bookmarks and search', () => { keep({ sideOpen: !kept.sideOpen }); bim.emit(); });
+  const side = iconButton('panelProps', 'Thumbnails, bookmarks and search', () => { showSide(!sideShown()); bim.emit(); });
   const prev = iconButton('chevronLeft', 'Previous sheet', () => step(-1), 'Page Up'), next = iconButton('chevronRight', 'Next sheet', () => step(1), 'Page Down');
   const go = el<HTMLInputElement>('<input class="cv-input rvw-go" type="text" spellcheck="false" autocomplete="off">');
   go.setAttribute('aria-label', t('Go to sheet number'));
@@ -152,7 +153,7 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
       setText(of, on ? `${at + 1} / ${pages.length}` : '');
       setDisabled(prev, at <= 0);
       setDisabled(next, at < 0 || at >= pages.length - 1);
-      setClass(side, 'is-on', kept.sideOpen);
+      setClass(side, 'is-on', sideShown());
       setClass(list, 'is-on', kept.list);
       setClass(pair, 'is-on', twin.on);
       setClass(hand, 'is-on', reviewView.hand && !bim.rtool);
