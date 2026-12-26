@@ -1,3 +1,4 @@
+import { inputPending } from '../canvas/interact/pending';
 import { api, ApiError, type CommandLineState, type CommandMeta } from '../io/api';
 import { anyDialogOpen } from './dialogs';
 import { interceptCommand } from './dialogs/intercept';
@@ -187,7 +188,16 @@ export class CommandLine {
     window.addEventListener('resize', () => { this.closeMenu(); this.placePop(); this.hideSuggestions(); });
     window.addEventListener('keydown', (e) => this.route(e));
     onMessages(() => this.render());
-    document.addEventListener('formcad:gripping', (e) => { this.gripping = (e as CustomEvent<boolean>).detail; });
+    document.addEventListener('formcad:cmdline-enter', (e) => {
+      const { key, text, later } = (e as CustomEvent<{ key: string; text: string; later: string }>).detail;
+      if (key === ' ' && !this.spaceSubmits(text)) this.input.value = `${text} ${later}`;
+      else {
+        void this.submit(text);
+        this.input.value = later;
+      }
+      if (this.input.value) this.afterEdit();
+    });
+    document.addEventListener('formcad:gripping',(e) => { this.gripping = (e as CustomEvent<boolean>).detail; });
     deps.onActiveDoc(() => this.switchDoc());
     this.switchDoc();
   }
@@ -516,7 +526,7 @@ export class CommandLine {
     const onButton = !!target?.closest('button, a, summary, [role="menuitem"], [role="tab"]');
     const k = e.key;
     if (k === 'Escape') {
-      if (this.state.active || this.input.value) { e.preventDefault(); void this.cancel(); }
+      if (this.state.active || this.input.value || (this.docId && inputPending(this.docId))) { e.preventDefault(); void this.cancel(); }
       return;
     }
     if (k === 'Enter') {

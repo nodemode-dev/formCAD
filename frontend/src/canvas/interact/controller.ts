@@ -9,6 +9,7 @@ import { Gripper, type GripRef } from './gripper';
 import { ConstraintLayer, markMenu } from './constraint-layer';
 import { ContextMenu } from './menu';
 import { MenuBuilder, type MenuHost } from './menus';
+import { inputPending, onInputSettled, watchInput } from './pending';
 import { Selector } from './select';
 import { readSettings, type Settings, type SysApi } from './settings';
 import { Tracker, type Path, type Resolved } from './track';
@@ -44,6 +45,8 @@ function lineItem(p1: Pt, p2: Pt): DisplayItem {
 function plain(v: number): string {
   return String(Number(v.toFixed(8)));
 }
+
+type KeyLike = Pick<KeyboardEvent, 'key' | 'preventDefault' | 'stopImmediatePropagation'>;
 
 interface Typed { parts: string[]; ok: boolean; sep: boolean }
 
@@ -94,6 +97,7 @@ export class Interaction implements Ctx {
   private viewStack: Array<[number, number, number]> = [];
   private readonly off: Array<() => void> = [];
   private cursorModeKey = '';
+  private held: Array<() => void> = [];
 
   constructor(readonly canvas: CanvasApi, readonly host: HTMLElement, private readonly deps: InteractDeps) {
     this.settings = readSettings(deps.sys);
@@ -109,8 +113,10 @@ export class Interaction implements Ctx {
     this.dyn.onRowHover = (i) => { this.optIdx = i; this.schedule(); };
 
     this.off.push(canvas.on('cursor', (c) => this.onCursor(c)));
-    this.off.push(canvas.on('click', (e) => this.onClick(e)));
-    this.off.push(canvas.on('drag', (e) => this.onDrag(e)));
+    this.off.push(canvas.on('click', (e) => this.inTurnClick(e)));
+    this.off.push(canvas.on('drag', (e) => this.inTurnDrag(e)));
+    watchInput();
+    this.off.push(onInputSettled((doc) => { if (doc === this.deps.docId()) this.takeHeld(); }));
     this.off.push(canvas.on('dblclick', () => {
       if (this.grips.session && !this.grips.session.copies.length) this.grips.cancel();
       if (this.sel.cancelWindow()) this.schedule();
@@ -235,6 +241,7 @@ export class Interaction implements Ctx {
   private switchDoc(): void {
     const id = this.deps.docId();
     this.st = (id ? this.states.get(id) : undefined) ?? IDLE_STATE;
+    this.held = [];
     this.sel.reset();
     this.grips.cancel();
     this.tracker.clear();
@@ -737,6 +744,55 @@ export class Interaction implements Ctx {
     void this.post(snap ? { point: [p[0], p[1]], snap } : { point: [p[0], p[1]] });
   }
 
+  /** A press or an Enter waits while an answer is on its way: only the prompt that comes says what it means. */
+  private waits(): boolean {
+    const id = this.deps.docId();
+    return this.held.length > 0 || (!!id && inputPending(id));
+  }
+
+  private inTurnClick(e: PointerInfo): void {
+    if (!this.waits() || this.menu.isOpen || this.menuWasOpen) {
+      this.onClick(e);
+      return;
+    }
+    const right = e.button === 2 && this.rightDown ? performance.now() - this.rightDown.t : null;
+    this.held.push(() => {
+      if (right !== null) this.rightDown = { t: performance.now() - right };
+      this.onClick(e);
+    });
+  }
+
+  private inTurnDrag(e: DragInfo): void {
+    if (this.waits()) this.held.push(() => this.onDrag(e));
+    else this.onDrag(e);
+  }
+
+  private holdEnter(key: string, text: string): void {
+    const at = this.ptrNow;
+    this.setTyped('');
+    this.held.push(() => {
+      const later = this.typedStr();
+      let taken = false;
+      const take = (): void => { taken = true; };
+      this.res = at && pointLike(this.st) ? this.compute([at.x, at.y], false) : null;
+      this.setTyped(text);
+      this.onEnter({ key, preventDefault: take, stopImmediatePropagation: take }, text);
+      const value = this.typedStr();
+      this.setTyped(later);
+      if (!taken) document.dispatchEvent(new CustomEvent('formcad:cmdline-enter', { detail: { key, text: value, later } }));
+    });
+  }
+
+  private takeHeld(): void {
+    const next = this.held[0];
+    const id = this.deps.docId();
+    if (!next || !id || inputPending(id)) return;
+    this.held.shift();
+    next();
+    this.schedule();
+    if (this.held.length) window.setTimeout(() => this.takeHeld(), 0);
+  }
+
   private onClick(e: PointerInfo): void {
     if (e.button === 2) {
       this.onRightClick(e);
@@ -900,7 +956,7 @@ export class Interaction implements Ctx {
     if (e.key === 'Control' || e.key === 'Meta') this.ctrlDown = false;
   };
 
-  private stop(e: KeyboardEvent): void {
+  private stop(e: KeyLike): void {
     e.preventDefault();
     e.stopImmediatePropagation();
   }
@@ -947,10 +1003,17 @@ export class Interaction implements Ctx {
       this.onTab(e, typed);
       return;
     }
-    if (e.key === 'Enter' || e.key === ' ') this.onEnter(e, typed);
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const button = e.target instanceof HTMLElement && e.target.closest('button, a, summary, [role="menuitem"], [role="tab"]');
+    if (this.waits() && !button && !e.shiftKey) {
+      this.stop(e);
+      this.holdEnter(e.key, typed);
+    } else this.onEnter(e, typed);
   };
 
   private onEscape(e: KeyboardEvent): void {
+    this.held = [];
+    this.dragMode = null;
     if (this.menu.isOpen) {
       this.menu.close();
       this.stop(e);
@@ -1002,7 +1065,7 @@ export class Interaction implements Ctx {
     } else if (this.st.active && typed === '' && this.res === null && this.st.expect === 'point') this.cycle = 0;
   }
 
-  private onEnter(e: KeyboardEvent, typed: string): void {
+  private onEnter(e: KeyLike, typed: string): void {
     const gs = this.grips.session;
     if (gs) {
       if (typed === '') {
