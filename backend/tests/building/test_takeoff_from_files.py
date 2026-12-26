@@ -90,3 +90,23 @@ def test_two_files_of_one_name_are_kept_apart_and_the_building_leaves_them_alone
     doc.post("/review/takeoff/model")
     got = {(r["file"], r["name"]): r["quantity"] for r in doc.get("/review")["takeoff"]["items"]}
     assert got["house.ifc", "Wall: Brick 200"] == 20 and got["house.ifc (2)", "Wall: Brick 200"] == 40
+
+
+def test_an_agent_does_the_bid_with_one_command(engine, doc, tmp_path):
+    path = ifc(tmp_path / "house.ifc")
+
+    def job(what, **values):
+        got = doc.command("takeoffjob", what=what, values=values)
+        assert "result" in got, got.get("error")
+        return got["result"]
+
+    assert {g["what"] for g in job("file", path=path, look=True)["groups"]} == {"Wall", "Door"}
+    ids = job("file", path=path)["items"]
+    doc.patch("/review/takeoff/items", {"ids": ids, "values": {"unit_cost": 10, "trade": "Shell"}})
+    assert job("bid")["direct"] == 24 * 10 + 1 * 10
+    job("markups", lines=[{"id": "overhead", "percent": 0}, {"id": "profit", "percent": 20}, {"id": "tax", "percent": 0}])
+    assert job("bid")["total"] == 300
+    assert job("letter_write", path=str(tmp_path / "bid.docx"))["total"] == 300
+    doc.undo()
+    assert job("bid")["total"] == 250 * 1.1 * 1.08
+    assert "what is one of" in doc.command("takeoffjob", what="dance")["error"]
