@@ -334,3 +334,9 @@ def carry_marks(doc_id: str, body: Body) -> dict:
     a, b = str(v.get("a_set") or ""), str(v.get("b_set") or "")
     got = _r().calc(doc_id, lambda R: CM.fits(R, a, b, str(v.get("by") or "number")))
     return _r().edit(doc_id, "MARKUPCARRY", lambda R, d: CM.carry(R, a, b, got, bool(v.get("only_open")), v.get("pins") is not False))
+
+
+@router.post("/review/ready")
+def get_ready() -> dict:
+    """Starts the helper that reads PDF files, so that the first set does not wait for it."""
+    return {"started": pdfwork.warm()}

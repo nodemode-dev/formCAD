@@ -202,3 +202,13 @@ def test_a_tool_of_ones_own_keeps_its_look(engine):
         assert engine.get("/api/review/tools")["tools"] == [tool]
     finally:
         engine.put("/api/review/tools", {"tools": was})
+
+
+def test_a_sheet_that_only_mentions_another_one_does_not_take_its_number(doc, tmp_path):
+    src = tmp_path / "a.pdf"
+    src.write_bytes(pdfs.sheets(3, words=lambda i: "SEE DETAIL 3 ON SHEET A-501"))
+    pdfs.add_set(doc, src)
+    assert [p["label"] for p in doc.get("/review")["sets"][0]["pages"]] == ["Page 1", "Page 2", "Page 3"]
+    src.write_bytes(pdfs.sheets(3, words=lambda i: "SEE DETAIL 3 ON SHEET A-501", catalog=b"/PageLabels << /Nums [0 << /P (A-) /S /D /St 101 >>] >>"))
+    pdfs.add_set(doc, src)
+    assert [p["number"] for p in doc.get("/review")["sets"][1]["pages"]] == ["A-101", "A-102", "A-103"]

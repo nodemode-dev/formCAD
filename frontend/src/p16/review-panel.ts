@@ -47,7 +47,7 @@ export function reviewPanel(): DockPanel {
         e.preventDefault();
         void req<Json>('GET', `/api/docs/${encodeURIComponent(bim.docId)}/review/sets/${encodeURIComponent(bim.rset)}/find?label=${encodeURIComponent(goto.get())}`).then((p) => bim.setPage(bim.rset, Number(p.n))).catch((err) => toast(text(err), 'error'));
       });
-      st.body.append(slist, buttons(button('Add a set...', () => void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then(async (p) => { const r = p ? await addSet(p) : null; if (r) { await bim.refresh(); bim.setPage(String((r.result as Json).id), 1); reviewView.focus(); } }), 'primary')), page.el, goto.el);
+      st.body.append(slist, buttons(button('Add a set...', () => { void req('POST', '/api/review/ready').catch(() => undefined); void pickPath('open', 'Add Drawing Set', '', SETS, 'Add').then(async (p) => { const r = p ? await addSet(p) : null; if (r) { await bim.refresh(); bim.setPage(String((r.result as Json).id), 1); reviewView.focus(); } }); }, 'primary')), page.el, goto.el);
       const renderSets = keyedList<Json>(slist, () => {
         const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span><span class="bim-acts"><button class="bim-mini" type="button" data-a="send"></button><button class="bim-mini" type="button" data-a="own"></button><button class="bim-mini" type="button" data-a="del"></button></span></div>');
         setText(q(r, '[data-a="del"]'), t('Remove'));

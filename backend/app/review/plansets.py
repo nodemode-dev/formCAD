@@ -74,6 +74,13 @@ def name_pages(path: str, info: dict) -> None:
                 pg["number"] = pg["label"] = number
                 mark = toc.get(n) if toc.get(n) not in (number, "Model") else ""
                 pg["title"] = (mark or title if _each(toc, info["pages"]) else title or mark) or ""
+        same: dict = {}
+        for pg in info["pages"]:
+            same.setdefault(pg["label"], []).append(pg)
+        for rows in same.values():
+            for pg in rows if len(rows) > 1 else ():
+                if not pg.get("number"):
+                    pg["label"] = labels.get(pg["n"]) or "Page %d" % pg["n"]
     except (P.PageError, pdfwork.PdfError):
         return
 

@@ -76,3 +76,33 @@ def test_one_other_digit_in_small_drawn_lettering_is_found_on_a_busy_sheet_and_n
     found = {i for i, (x, y) in enumerate(spots) for r in got if r["box"][0] < x + 7 and r["box"][2] > x - 1 and r["box"][1] < 298 - y and r["box"][3] > 293.5 - y}
     assert found == set(others)
     assert len(got) <= 2 * len(others)
+
+
+def test_a_scan_against_the_file_it_was_printed_from_shows_only_what_changed(engine, tmp_path, monkeypatch):
+    import zlib
+
+    import numpy as np
+    from scipy import ndimage
+
+    from app.review import pages as P
+
+    def drawn(path, wall):
+        rows = b" ".join(b"%d %d m %d %d l S BT /F1 7 Tf %d %d Td (Room 1.%02d) Tj ET" % (60, y, 1000, y, 80 + y, y + 6, y // 30) for y in range(90, 780, 30))
+        path.write_bytes(pdfs.build([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1190 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+                                     pdfs.stream(b"0.5 w %s 2 w %d 200 m %d 500 l S" % (rows, wall, wall)), b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]))
+        return str(path)
+
+    def scanned(source, path):
+        g = ndimage.gaussian_filter(P.render(source, 1, 150)[:, :, :3].mean(axis=2), 1.1)
+        g = np.clip((255 - (255 - g) * 1.7) * 0.94 + np.random.default_rng(1).normal(0, 4, g.shape), 0, 255).astype(np.uint8)
+        path.write_bytes(pdfs.build([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1190 842] /Contents 4 0 R /Resources << /XObject << /I 5 0 R >> >> >>",
+                                     pdfs.stream(b"q 1190 0 0 842 0 0 cm /I Do Q"), pdfs.stream(zlib.compress(g.tobytes()), b"/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode" % g.shape[::-1])]))
+        return str(path)
+
+    old, new = drawn(tmp_path / "a.pdf", 600), drawn(tmp_path / "b.pdf", 640)
+    same, other = scanned(old, tmp_path / "sa.pdf"), scanned(new, tmp_path / "sb.pdf")
+    assert P.compare(old, 1, same, 1)[1] == []
+    got = P.compare(old, 1, other, 1)[1]
+    assert {r["what"] for r in got} == {"added", "removed"} and all(600 / pdfs.MM - 3 < r["box"][0] < 640 / pdfs.MM + 3 for r in got)
+    monkeypatch.setattr(P, "_scanned", lambda *_a: False)
+    assert len(P.compare(old, 1, same, 1)[1]) > 10, "without it the edges of the scan count as changes"

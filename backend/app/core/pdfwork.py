@@ -212,6 +212,27 @@ def _give(helper: _Helper, heavy: bool, fit: bool) -> None:
         _turn.notify_all()
 
 
+def loaded() -> None:
+    for module in ("pypdfium2", "app.review.pdfread", "app.review.notes"):
+        importlib.import_module(module)
+
+
+def warm() -> bool:
+    """Starts a helper in the background when none is there."""
+    if not _own_process() or _here:
+        return False
+    with _turn:
+        if _count["all"]:
+            return False
+
+    def work() -> None:
+        with contextlib.suppress(PdfError):
+            call("app.core.pdfwork:loaded")
+
+    threading.Thread(target=work, name="formcad-pdf-warm", daemon=True).start()
+    return True
+
+
 def _slow(limit: float, doing: str) -> PdfSlow:
     return PdfSlow("%s took longer than %g seconds and was stopped. The PDF may be damaged or very large. Nothing was changed." % (doing, round(limit, 1)))
 

@@ -155,6 +155,7 @@ class ReviewView {
     setClass(this.box, 'is-off', !on);
     if (!on) { stopTyping(false); return; }
     this.onShow?.();
+    void req('POST', '/api/review/ready').catch(() => undefined);
     this.zoom.refit();
     if (!document.activeElement?.closest('.bim-panel, .cv-dialog')) this.focus();
   }
@@ -528,6 +529,7 @@ class ReviewView {
       if (!said) return;
       body.text = said;
     }
+    else if (ropts.text) body.text = ropts.text;
     if (kind === 'stamp') {
       const said: Json = {};
       for (const [, ask] of ropts.stamp.matchAll(/\{\?([^{}\n]{1,60})\}/g)) {
