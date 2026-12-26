@@ -304,6 +304,8 @@ def _svg(doc, r):
         table = R.style_table(d, spec, doc.path)
         sb = build.SheetBuilder(doc, r, spec, table, cache, out)
         key = "model" if is_model else "layout:" + spec["name"]
+        if is_model:
+            cache.show_solids()
         src = cache.get(key)
         if is_model or spec["area"] != "layout":
             area = sb.area_model(src) if is_model else sb.area_from(src, spec)

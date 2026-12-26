@@ -73,10 +73,39 @@ class _Parser:
     def parse(self):
         if not self.t:
             raise ExprError("The expression is empty.")
-        node = self.compared()
+        node = self.logical()
         if self.peek() is not None:
             raise ExprError("Unexpected '%s'." % self.peek()[1])
         return node
+
+    def word(self, text):
+        tok = self.peek()
+        return tok is not None and tok[0] == "name" and tok[1].lower() == text
+
+    def logical(self):
+        """Conditions joined by and, or and not, as in a > 1 and b < 2. and binds closer than or."""
+        node = self.joined()
+        while self.word("or"):
+            self.take()
+            node = ("call", "or", [node, self.joined()])
+        return node
+
+    def joined(self):
+        node = self.negated()
+        while self.word("and"):
+            self.take()
+            node = ("call", "and", [node, self.negated()])
+        return node
+
+    def negated(self):
+        after = self.t[self.i + 1] if self.i + 1 < len(self.t) else None
+        if self.word("not") and after is not None and not (after[0] == "op" and after[1] in ("(", ")", ",")):
+            self.enter()
+            self.take()
+            node = ("call", "not", [self.negated()])
+            self.depth -= 1
+            return node
+        return self.compared()
 
     def compared(self):
         node = self.sum()
@@ -138,7 +167,7 @@ class _Parser:
             return ("num", float(text), unit)
         if kind == "op" and text == "(":
             self.enter()
-            node = self.compared()
+            node = self.logical()
             self.depth -= 1
             if not self.op(")"):
                 raise ExprError("A closing parenthesis is missing.")
@@ -158,7 +187,7 @@ class _Parser:
                 if not self.op(")"):
                     while True:
                         self.enter()
-                        args.append(self.compared())
+                        args.append(self.logical())
                         self.depth -= 1
                         if self.op(","):
                             self.take()

@@ -341,10 +341,12 @@ def titleblock_exec(ctx, args):
         for a in ent.attributes:
             if a["tag"] in vals:
                 a["value"] = vals[a["tag"]]
+        titleblock.fit(ctx.doc, ent)
         return {"handle": ent.handle, "filled": sorted(vals), "updated": True}
     at = ops.pt(args.get("point", [0.0, 0.0]))
     rec = blockdefs.lookup(d, titleblock.BLOCK)
     ins = blockdefs.new_insert(d, rec["name"], at, attributes=vals)
+    titleblock.fit(ctx.doc, ins)
     h = ctx.add(ins)
     return {"handle": h, "filled": sorted(vals), "updated": False}
 

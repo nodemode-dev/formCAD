@@ -91,6 +91,45 @@ def build_block(d, name=BLOCK, width=180.0, height=40.0):
     return blockdefs.lookup(d, name)
 
 
+NARROW = 0.6
+
+
+def _room(ents, adef) -> float:
+    """How wide the field of an attribute is: from its place to the next upright line of the block."""
+    x, y = adef.position[0], adef.position[1]
+    walls = []
+    for e in ents:
+        pts = [e.start, e.end] if e.kind == "line" else [v["p"] for v in e.vertices] + ([e.vertices[0]["p"]] if e.closed else []) if e.kind == "lwpolyline" else []
+        for a, b in zip(pts, pts[1:]):
+            if abs(a[0] - b[0]) < 1e-6 and min(a[1], b[1]) <= y <= max(a[1], b[1]) and a[0] > x:
+                walls.append(a[0])
+    return min(walls) - x - 1.0 if walls else 0.0
+
+
+def fit(doc, ins) -> None:
+    """Letters that would run over the edge of their field are set narrower, and smaller when that is not enough."""
+    from app.dim import textmeasure
+    from app.display.resolve import Context
+    from app.display.state import session_values
+
+    ents = blockdefs.children(doc.drawing, ins.block)
+    ctx = Context(doc, session_values())
+    for adef in (e for e in ents if e.kind == "attdef"):
+        a = next((a for a in ins.attributes or [] if str(a.get("tag", "")).upper() == adef.tag.upper()), None)
+        if a is None or adef.halign or adef.valign or adef.rotation or not adef.height:
+            continue
+        own = {k: v for k, v in (a.get("own") or {}).items() if k not in ("height", "width_factor")}
+        room = _room(ents, adef)
+        wide = textmeasure.measurer(ctx, a.get("style") or adef.style)[0](str(a.get("value") or ""), adef.height) * adef.width_factor
+        if room > 0 and wide > room:
+            k = room / wide
+            own["width_factor"] = adef.width_factor * max(k, NARROW)
+            own["height"] = adef.height * min(1.0, k / NARROW)
+        a["own"] = own
+        if not own:
+            del a["own"]
+
+
 def tags_of(d, name=BLOCK) -> list:
     return [c.tag for c in blockdefs.children(d, name) if c.kind == "attdef"]
 

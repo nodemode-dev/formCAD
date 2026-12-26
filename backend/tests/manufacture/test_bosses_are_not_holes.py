@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from app.cam import geom, recognize
+from tests.manufacture.controls import Block, rapids_through_material, read
 
 pytestmark = pytest.mark.kernel
 
@@ -354,9 +355,28 @@ def test_the_planned_operations_leave_the_boss_standing(docs, kernel, unit, k):
     doc.command("subtract", **{"from": [block], "subtract": [pin]})
     setup = doc.post("/cam/setups", {"label": "Top", "wcs": {"origin_on": "custom", "origin": [0, 0, 0]}})["id"]
     found = doc.get("/cam/features", setup=setup)["features"]
+    assert [r["kind"] for r in found if r["kind"] != "hole"] == ["around"]
+    found = [r for r in found if r["kind"] == "hole"]
     assert [(r["kind"], r["steps"], r["through"]) for r in found] == [("hole", [], True)]
     mm = f * k
     assert (found[0]["diameter"], found[0]["top"], found[0]["bottom"]) == (pytest.approx(6 * mm), pytest.approx(25 * mm), pytest.approx(0, abs=1e-6))
     assert found[0]["points"] == [[pytest.approx(40 * mm), pytest.approx(40 * mm)]]
     plan = doc.post("/cam/features", {"setup": setup})
-    assert [o["type"] for o in (plan.get("result") or plan)["ops"]] == ["drill"]
+    ops = (plan.get("result") or plan)["ops"]
+    assert [o["type"] for o in ops if o["label"].startswith("H")] == ["drill"]
+    for op in ops:
+        doc.put("/cam/ops/%s" % op["id"], {"feeds": {"rpm": 3000, "vf_cut": 300, "vf_plunge": 100, "vf_ramp": 200}})
+    radii = {t["number"]: t["diameter"] / 2.0 for t in doc.get("/cam")["tools"]}
+    walk = read(doc.post("/cam/preview", {"post": "fanuc", "setup": setup})["text"], "fanuc")
+    top = 25 * mm
+    assert walk.faults == [] and rapids_through_material(walk.steps, (0, 0, 0), (80 * mm, 80 * mm, top), radii) == []
+    stock = Block((0, 0, 0), (80 * mm, 80 * mm, top), 0.5)
+    for s in walk.steps:
+        if s.kind in (1, 2, 3):
+            stock.pass_over(s.points(0.05), radii[s.tool] - 0.01, True)
+    far = np.hypot(*(np.meshgrid(stock.x - 40 * mm, stock.y - 40 * mm, indexing="ij")))
+    boss_left = stock.z[(far > 3 * mm + 0.8) & (far < 10 * mm - 0.8)]
+    assert boss_left.min() == pytest.approx(top, abs=0.001)
+    assert stock.z[far < 3 * mm - 0.8].max() <= 0.001
+    plate_left = stock.z[far > 10 * mm + 0.8]
+    assert plate_left.min() >= 10 * mm - 0.001 and plate_left.max() <= 10 * mm + 0.001

@@ -1,4 +1,5 @@
 import base64
+import difflib
 import os
 import time
 
@@ -80,6 +81,9 @@ def judged(doc, out: dict, before: dict) -> dict:
     return out
 
 
+PLOTS = frozenset({"plot", "-plot", "exportpdf", "pngout", "svgout", "publish"})
+
+
 def execute(doc, name: str, args: dict | None = None) -> dict:
     from app.cmd import registry
 
@@ -90,6 +94,11 @@ def execute(doc, name: str, args: dict | None = None) -> dict:
         text = " ".join("%s does not know %s; did you mean %s?" % (spec.name.upper(), k, near) for k, near in wrong)
         return dict(command_state(doc), ok=False, error="%s It takes %s. Nothing was changed." % (text, ", ".join(params.shown(spec))))
     wrong = takeoffwords.refusal(args or {}) if spec is not None and spec.name == "takeoffjob" else ""
+    if spec is not None and spec.name in PLOTS and "inputs" not in (args or {}):
+        known = params.shown(spec) + ["all"]
+        odd = [str(k) for k in args or {} if k not in known]
+        near = [params.PLOT_WORDS.get(k) or next(iter(difflib.get_close_matches(k, known, 1, 0.6)), "") for k in odd]
+        wrong = " ".join("%s does not know %s%s" % (spec.name.upper(), k, "; did you mean %s?" % n if n else ".") for k, n in zip(odd, near)) + " It takes %s. Nothing was written." % ", ".join(known) if odd else ""
     if wrong:
         return dict(command_state(doc), ok=False, error=wrong)
     lost, any_left = missing(doc, args or {}) if spec is not None and spec.execute is not None else ([], True)
@@ -103,7 +112,7 @@ def execute(doc, name: str, args: dict | None = None) -> dict:
             out["error"] = honest.wrong_kind(out["error"], spec, args or {}) or honest.plain_error(out["error"], spec)
         elif spec is not None and spec.execute is not None and not isinstance(dict(args or {}).get("inputs"), list):
             unread = [k for k in dict(args or {}) if k not in given.read]
-            known = honest.takes(spec) if unread else []
+            known = params.shown(spec) if unread else []
             odd = [k for k in unread if k not in known]
             if odd:
                 return left_out(doc, spec, out, odd, params.shown(spec),(doc.undo.steps or [None])[-1] is not last)

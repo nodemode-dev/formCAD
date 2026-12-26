@@ -194,6 +194,8 @@ OVERRIDES = {
 }
 EXTRA = {"plot": ("layout", "path", "paper", "scale", "area", "window", "landscape", "dpi", "style_table")}
 EXTRA["mleader"] = ("content_type",)
+EXTRA["revedit"] = ("description", "date", "approved")
+PLOT_WORDS = {"style": "style_table", "ctb": "style_table", "file": "path", "orientation": "landscape", "size": "paper", "resolution": "dpi", "plot_style": "style_table", "format": "output"}
 EXACT = {"bstatus": ("ids", "status")}
 ELEMENTS = {
     "bview": ("type", "scale", "detail", "renovation", "phase", "phase_filter", "cut", "dims", "grids", "p0", "p1", "depth", "label", "side", "element", "piece", "azimuth", "altitude", "of", "schedule",
@@ -409,7 +411,7 @@ def names_of(spec) -> list:
         kind = feature_type(spec)
         found |= {n for n in forms._args_of(spec.execute) if n != spec.name and n not in _shapes()}
         if kind is not None:
-            found -= {kind.type, "kind", "cut", "path", "sections", "type", "angle", "depth"}
+            found -= {kind.type, "kind", "cut", "path", "sections", "type", "angle", "depth", "sketch"}
             found |= {p.name for p in kind.params} | {s.name for s in kind.refs}
         wide = set(found)
         element = ELEMENTS.get(spec.name)
@@ -420,7 +422,7 @@ def names_of(spec) -> list:
         found = set() if extra and spec.name.startswith("layer.") else found
         found |=extra | set(curated[0] if curated else ())
         if fn is not None and fn.__module__.endswith(".direct"):
-            found |= {n + "s" for n in ("face", "edge") if n in found}
+            found |= {n + "s" for n in ("face", "edge") if n in found and n not in read.sure and "picked" in fn.__code__.co_names}
         found -= {"document", "inputs"}
         hit = _cache[spec.name] = (spec.execute, sorted(found), wide | found | {n[:-1] for n in found if n.endswith("1")} | {"document", "inputs"}, read.hints, read.sure | extra)
     return hit[1]

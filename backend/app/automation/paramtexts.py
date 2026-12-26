@@ -2335,7 +2335,15 @@ keep_mesh|y||Whether the mesh stays.
 merge_cylinders|y||Whether round places become true cylinders.
 angle|n|D|How far neighbours may be turned and still count as one round place.
 
+[shell]
+normal|x||
+origin|x||
+pull|x||
+value|n|L|The thickness of the walls.
+
 [mleader]
+handle|x||
+leaders|x||
 straight|x||
 angle1|x||
 angle2|x||
@@ -2499,6 +2507,8 @@ mate|t||The other part: printed or metal.
 hand|t||right or left.
 
 [revedit]
+revision|x||
+description|t||The new words.
 revisions|x||
 tables|x||
 

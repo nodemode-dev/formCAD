@@ -9,7 +9,7 @@ from app.doc import geom
 from app.doc import rename as R
 
 MENU = "Tools > Coordinate System > "
-OPTIONS = ["Face", "NAmed", "OBject", "Previous", "View", "World", "X", "Y", "Z", "ZAxis", "Save", "Restore", "Delete", "?"]
+OPTIONS = ["Origin", "Face", "NAmed", "OBject","Previous", "View", "World", "X", "Y", "Z", "ZAxis", "Save", "Restore", "Delete", "?"]
 TILTED = "The drawing plane is always level here, so a coordinate system turns about Z only. To draw on a sloping face, pick the face with SKETCHPLANE."
 KEEP = 10
 
@@ -160,7 +160,11 @@ def ucs_cmd(ctx):
     if r.kind != "keyword":
         return
     k = r.value
-    if k == "Previous":
+    if k == "Origin":
+        o = yield ctx.point("Specify new origin point")
+        if o.kind == "point":
+            _set(ctx, ucs.Plane(o.value[0], o.value[1], old.z + (o.value[2] if len(o.value) > 2 else 0.0), old.angle))
+    elif k == "Previous":
         previous(ctx)
     elif k == "View":
         _set(ctx, ucs.Plane(old.x, old.y, old.z, 0.0))

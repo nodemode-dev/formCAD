@@ -52,6 +52,7 @@ class Entry:
         self.error = False
         self.message = ""
         self.warnings = []
+        self.notes = []
         self.failed = {}
         self.ms = 0.0
         self.status = "ok"
@@ -696,7 +697,10 @@ class Rebuilder:
             step.entry = e
             if ft.finish is not None:
                 ft.finish(step, res)
-            e.warnings = list(step.warnings) + [w.get("message", str(w)) if isinstance(w, dict) else str(w) for w in res.get("warnings") or []]
+            told = res.get("warnings") or []
+            usual = [w for w in told if isinstance(w, dict) and w.get("code") == "tangent_propagation"]
+            e.notes = [w["message"] for w in usual]
+            e.warnings = list(step.warnings) + [w.get("message", str(w)) if isinstance(w, dict) else str(w) for w in told if w not in usual]
             e.ms = round((time.perf_counter() - t0) * 1000.0, 2)
             self.refresh_refs(rec, step)
             self.report["rebuilt"].append(fid)
@@ -837,6 +841,9 @@ class Rebuilder:
             rec = recs[fid]
             status, message, warnings, failed, ms, hsh = states.get(fid, ("stale", "", [], {}, 0.0, ""))
             new_state = {"status": status, "message": message, "warnings": warnings, "ms": ms, "failed": failed, "hash": hsh}
+            said = self.cache.entries.get(fid)
+            if status == "ok" and said is not None and said.notes:
+                new_state["notes"] = list(said.notes)
             old_state = rec.get("state") or {}
             if {k: v for k, v in old_state.items() if k != "ms"} != {k: v for k, v in new_state.items() if k != "ms"} or (ms and not self.settle and old_state.get("ms") != ms):
                 q = copy.deepcopy(self.d.tables[store.TABLE].get(fid))
