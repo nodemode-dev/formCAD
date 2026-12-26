@@ -8,7 +8,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
-from app.part import advice, batch, lanes, losses, names, profile, registry, store
+from app.part import advice, batch, fits, lanes, losses, names, profile, registry, store
 from app.part.registry import PartError, RefLost
 from app.services import kernel
 from app.solid import work
@@ -93,6 +93,8 @@ class Cache:
         self.serial = 0
         self.trash: list = []
         self.sides: dict = {}
+        self.posed: dict = {}
+        self.applied = None
 
 
 def cache_of(doc) -> Cache:
@@ -113,6 +115,8 @@ def sync_cache(doc, need_kernel=True) -> Cache:
         c.entries.clear()
         c.trash.clear()
         c.sides = {}
+        c.posed = {}
+        c.applied = None
         c.serial = serial
     return c
 
@@ -784,8 +788,10 @@ class Rebuilder:
         d = self.d
         if any(self.tips):
             last_hash = hashlib.sha1(json.dumps(sorted((k, h) for k, (_e, h) in self.tips.items())).encode()).hexdigest()[:20]
-        self.fitting = self.settle and bool(self.tips) and t["built"] == last_hash
-        t["built"] = last_hash if self.tips else ""
+        was, _dot, mark = t["built"].partition(".")
+        agreed = self.settle and bool(self.tips) and was == last_hash
+        self.fitting = agreed and fits.holds(self, t, mark, last)
+        self.report["mended"] = agreed and not self.fitting
         for fid in order:
             rec = recs[fid]
             status, message, warnings, failed, ms, hsh = states.get(fid, ("stale", "", [], {}, 0.0, ""))
@@ -798,8 +804,12 @@ class Rebuilder:
         self.apply_body(t, last)
         self.apply_sides(t, recs, active)
         lanes.apply(self, t, recs)
+        if not self.fitting:
+            t["built"] = "%s.%s" % (last_hash, fits.mark(d, t)) if self.tips else ""
         if t != store.tree(d):
             store.save_tree(d, t)
+        if self.report["mended"]:
+            fits.tell(self.doc)
 
     def apply_sides(self, t, recs, active):
         d = self.d
@@ -824,10 +834,8 @@ class Rebuilder:
             body = d.get(held[key]) if key in held else None
             if body is not None and body.kind != "solidbody":
                 body = None
-            if body is not None and self.cache.sides.get(key) == (x["wid"], body.handle) and body.blob:
-                continue
-            if self.fitting and body is not None and body.blob:
-                self.cache.sides[key] = (x["wid"], body.handle)
+            if body is not None and body.blob and (self.fitting or self.cache.sides.get(key) == (x["wid"], body.handle, body.blob)):
+                self.cache.sides[key] = (x["wid"], body.handle, body.blob)
                 continue
             source = {"op": "part-" + x["role"], "feature": fid, "piece": x["piece"]}
             name = "%s (%d)" % (base, x["piece"]) if x["role"] == "piece" else "%s copy %d" % (base, x["piece"])
@@ -839,7 +847,7 @@ class Rebuilder:
             else:
                 body = d.modify(body.handle)
                 work.apply_result(d, body, x["wid"], x["summary"], source)
-            self.cache.sides[key] = (x["wid"], held[key])
+            self.cache.sides[key] = (x["wid"], held[key], d.get(held[key]).blob)
         if held:
             t["sides"] = held
         else:
@@ -854,10 +862,8 @@ class Rebuilder:
                 d.erase_entity(handle)
             t["body"] = 0
             return
-        if body is not None and getattr(self.cache, "applied", None) == (last.wid, handle) and body.blob:
-            return
-        if self.fitting and body is not None and body.blob:
-            self.cache.applied = (last.wid, handle)
+        if body is not None and body.blob and (self.fitting or self.cache.applied == (last.wid, handle, body.blob)):
+            self.cache.applied = (last.wid, handle, body.blob)
             return
         blob = work.save_shape(d, last.wid)
         fids, flin = names.assign_pids(d, t, last.faces, "faces")
@@ -881,7 +887,7 @@ class Rebuilder:
                 body.source = {"op": "part"}
                 body.offset = [0.0, 0.0, 0.0]
                 body.extent = work.extent_of(d, last.summary.get("bbox"))
-        self.cache.applied = (last.wid, t["body"])
+        self.cache.applied = (last.wid, t["body"], blob)
 
 
 def reserve_kernel():
