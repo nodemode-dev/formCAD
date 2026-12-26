@@ -70,7 +70,7 @@ def fillet(d: Desk, radius: float, edges: list) -> None:
 
 
 def round_edge(d: Desk) -> None:
-    e = max(S.edges(d, body(d), S.upright), key=lambda e: e["mid"][0] + e["mid"][1])
+    e = min(S.edges(d, body(d), S.upright), key=lambda e: e["mid"][0] + e["mid"][1])
     fillet(d, 8, [e])
 
 
@@ -118,8 +118,8 @@ BRACKET = Lesson(
         Step("Finish the sketch", "Choose Finish Sketch again.", lambda d: not drawing(d) and sketches(d) > 1, finish, (), "pt-finish-sketch"),
         Step("Drill the hole", "Choose Hole Builder. Type 10 for Diameter, set End condition to Through and press OK.",
              drilled, drill, ("10",), "pt-hole"),
-        Step("Round an edge", "Click one of the upright edges at a corner, choose Fillet, type 8 for Radius and press OK.",
-             lambda d: bool(d.good("fillet")), round_edge, ("8",), "pt-fillet", ((80, 50, 6),)),
+        Step("Round an edge", "Click the upright edge at the left corner so that it lights up, choose Fillet, type 8 for Radius and press OK.",
+             lambda d: bool(d.good("fillet")), round_edge, ("8",), "pt-fillet", ((0, 0, 6),)),
         Step("Change a size", "Double-click the extrude in the Features list, type another Depth and press OK. The hole and the rounded edge follow.",
              changed, deeper, ("20",), "panel:features", mark=depths),
         Step("Export it", "Choose Export and give the file a name ending in .step for another CAD program or .stl for a 3D printer.",
@@ -178,8 +178,8 @@ HOUSING = Lesson(
     "housing", "Hollow out a housing", "Round the corners of a block and make it a shell with an even wall.",
     template="part", name="Housing", kernel=True, setup=housing,
     steps=(
-        Step("Round the four corners", "Click the four upright edges with Shift held, choose Fillet, type 6 for Radius and press OK.",
-             lambda d: bool(d.good("fillet")), round_corners, ("6",), "pt-fillet", ((0, 0, 15), (90, 0, 15), (90, 60, 15), (0, 60, 15))),
+        Step("Round the four corners", "Hold Shift and click the three upright edges you can see; turn the view with the middle mouse button to add the one behind. Then choose Fillet, type 6 for Radius and press OK.",
+             lambda d: bool(d.good("fillet")), round_corners, ("6",), "pt-fillet", ((0, 0, 15), (90, 0, 15), (90, 60, 15))),
         Step("Make it hollow", "Click the top face, choose Shell, type 2.5 for Thickness and press OK. The clicked face stays open.",
              lambda d: bool(d.good("shell")), hollow, ("2.5",), "pt-shell", ((45, 30, 30),)),
         Step("Make the wall thicker", "Double-click the shell in the Features list, type 3 for Thickness and press OK.",

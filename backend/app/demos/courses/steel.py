@@ -105,8 +105,8 @@ BARS = Lesson(
     steps=(
         Step("Place the bars", "Click the beam, choose Bars and press Place bars in the host. Main bars and links come with their cover.",
              lambda d: bool(d.building("rebar")), bars, (), "panel:bimsteel#Place bars in the host", ((2500, 0, 3000),)),
-        Step("Make the beam longer", "Click the beam and change its end or its length in the properties, for example to 6500. The bars follow.",
-             lambda d: metres(d) > (d.mark.get("was") or 0) + 0.1, longer, ("6500",), "panel:bimprops", ((5000, 0, 3000),), mark=metres),
+        Step("Make the beam longer", "Choose the tab Model, then Plan. Click the beam and drag the square at its right end further to the right. The bars follow.",
+             lambda d: metres(d) > (d.mark.get("was") or 0) + 0.1, longer, (), "area:model", ((5000, 0, 3000), (6500, 0, 3000)), mark=metres),
         Step("Export the bending schedule", "Under Bars press Export schedule. It lists every shape with its length, number and weight.",
              lambda d: bool(d.files(".xlsx", ".csv")), bar_list, (), "panel:bimsteel#Export schedule...", writes=True),
     ))

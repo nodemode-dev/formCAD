@@ -104,7 +104,7 @@ THIN = Lesson(
     template="part", name="Tray", kernel=True, setup=thin_box,
     steps=(
         Step("Round the upright corners", "Choose Round edge, click an upright edge, add the others with Shift, type 4 and press Enter. Round corners print faster and do not lift from the bed.",
-             rounded, round_uprights, ("4",), "dx-round", ((0, 0, 12), (60, 0, 12), (60, 40, 12), (0, 40, 12))),
+             rounded, round_uprights, ("4",), "dx-round", ((0, 0, 12), (60, 0, 12), (60, 40, 12))),
         Step("Give it an even wall", "Click the top face, choose Shell and type 1.6. That is four lines of a 0.4 nozzle.",
              hollow, shell_it, ("1.6",), "pt-shell", ((30, 20, 25),)),
         Step("Bevel the foot", "Choose Chamfer edge, click a bottom edge, type 0.6 and press Enter. The first layer is pressed wide; the bevel hides it.",
