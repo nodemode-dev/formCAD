@@ -36,11 +36,22 @@ def _shape(p: dict):
     r, r2 = float(p.get("r") or 0.0), float(p.get("r2") or 0.0)
     if k == "channel" and (r or p.get("slope")):
         tw, tf, s = float(p["tw"]), float(p["tf"]), float(p.get("slope") or 0.0)
-        tip, foot = tf - s * w / 2.0, tf + s * (w / 2.0 - tw)
+        at = (w + tw) / 2.0 if p.get("mean") else w / 2.0
+        tip, foot = tf - s * (w - at), tf + s * (at - tw)
         ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + tip), (-w / 2 + tw, -d / 2 + foot), (-w / 2 + tw, d / 2 - foot), (w / 2, d / 2 - tip), (w / 2, d / 2), (-w / 2, d / 2)]
         return mf.CrossSection([_round(ring, [0, 0, r2, r, r, r2, 0, 0])])
+    if k == "i" and p.get("slope"):
+        tw, tf = float(p["tw"]), float(p["tf"])
+        out = (w - tw) / 2.0
+        tip, foot = tf - float(p["slope"]) * out / 2.0, tf + float(p["slope"]) * out / 2.0
+        half = [(w / 2, d / 2), (-w / 2, d / 2), (-w / 2, d / 2 - tip), (-tw / 2, d / 2 - foot)]
+        return mf.CrossSection([half + [(x, -y) for x, y in half[::-1]] + [(-x, -y) for x, y in half[2:]] + [(-x, y) for x, y in half[:1:-1]]])
+    if k == "tee" and r:
+        tw, tf = float(p["tw"]), float(p["tf"])
+        ring = [(-tw / 2, -d / 2), (tw / 2, -d / 2), (tw / 2, d / 2 - tf), (w / 2, d / 2 - tf), (w / 2, d / 2), (-w / 2, d / 2), (-w / 2, d / 2 - tf), (-tw / 2, d / 2 - tf)]
+        return mf.CrossSection([_round(ring, [0, 0, r, 0, 0, 0, 0, r])])
     if k == "angle" and r:
-        t = float(p["t"])
+        t =float(p["t"])
         ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, -d / 2 + t), (-w / 2 + t, -d / 2 + t), (-w / 2 + t, d / 2), (-w / 2, d / 2)]
         return mf.CrossSection([_round(ring, [0, 0, r2, r, r2, 0])])
     if k == "rect" and p.get("t") and p.get("ro"):
@@ -100,6 +111,8 @@ def props(p: dict) -> dict:
     from app.building import steel as ST
 
     p = ST.full(p)
+    if p.get("td"):
+        p = {**p, "t": p["td"], "ro": 2.0 * p["td"], "ri": p["td"]}
     k = p["kind"]
     w, d = float(p["w"]), float(p["d"])
     t = p.get("t")

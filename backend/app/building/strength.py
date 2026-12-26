@@ -27,10 +27,25 @@ def _area(d: float) -> float:
     return STRESS_AREA.get(int(round(d)), 0.78 * math.pi * d * d / 4.0)
 
 
+CLAUSES = (("bolt bearing on the", "3.6.1, Table 3.4"), ("bolt shear and tension combined", "3.6.1, Table 3.4"), ("bolt shear", "3.6.1, Table 3.4"), ("bolt tension", "3.6.1, Table 3.4"), ("flange bolts in shear", "3.6.1, Table 3.4"),
+           ("web bolts in shear", "3.6.1, Table 3.4 and 3.12"), ("block tearing", "3.10.2"), ("beam web torn out", "3.10.2"), ("brace at the bolts (one leg)", "3.10.3"), ("fillet welds", "4.5.3.3"), ("welds of the", "4.5.3.3"),
+           ("plate in bending at the bolts", "6.2.4, Table 6.2"), ("angles in bending", "6.2.4, Table 6.2"), ("column flange in bending", "6.2.6.4"), ("moment on the bolt rows", "6.2.7.2"), ("beam flange and web in compression", "6.2.6.7"),
+           ("column web panel in shear", "6.2.6.1"), ("column web in compression", "6.2.6.2"), ("beam web in tension", "6.2.6.8"), ("concrete", "6.2.5"), ("base shear", "6.2.2"), ("anchors in shear and tension", "6.2.2"), ("anchors in tension", "6.2.6.12"),
+           ("base plate in bending", "6.2.6.11"), ("plate shear", "EN 1993-1-1, 6.2.6"), ("beam web in shear", "EN 1993-1-1, 6.2.6"), ("plate in bending", "EN 1993-1-1, 6.2.5"), ("plate opening at the fold", "EN 1993-1-1, 6.2.5"),
+           ("plate in tension", "EN 1993-1-1, 6.2.3"), ("flange plate in tension", "EN 1993-1-1, 6.2.3"), ("member flange at the holes", "EN 1993-1-1, 6.2.3"), ("brace at the bolts (web only)", "EN 1993-1-1, 6.2.3"),
+           ("gusset in tension", "EN 1993-1-1, 6.2.3"), ("column section under the plate", "EN 1993-1-1, 6.2.4"), ("flange plate in compression", "EN 1993-1-1, 6.3.1"), ("gusset in compression", "EN 1993-1-1, 6.3.1"))
+
+
+def clause(check: str) -> str:
+    """Where the rule of a check stands; a number alone is one of EN 1993-1-8."""
+    at = next((c for name, c in CLAUSES if check.startswith(name)), "")
+    return at if at.startswith("EN") or not at else "EN 1993-1-8, " + at
+
+
 def _row(cid: str, check: str, demand: float, resist: float, unit: str, detail: str = "") -> dict:
     u =abs(demand) / resist if resist > 1e-9 else (0.0 if abs(demand) < 1e-9 else float("inf"))
     return {"connection": cid, "check": check, "check_id": "_".join("".join(c if c.isalnum() else " " for c in check.lower()).split()), "demand": round(abs(demand), 2), "resistance": round(resist, 2), "unit": unit,
-            "utilisation": round(u, 3) if math.isfinite(u) else None, "ok": bool(u <= 1.0), "detail": detail}
+            "utilisation": round(u, 3) if math.isfinite(u) else None, "ok": bool(u <= 1.0), "detail": detail, "clause": clause(check)}
 
 
 FACTORS = {"gM0": 1.0, "gM1": 1.0, "gM2": 1.25, "gC": 1.5, "acc": 1.0, "fck": 30.0, "bj": 2.0 / 3.0, "spread": 1.5, "friction": 0.2}

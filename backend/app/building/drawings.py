@@ -793,16 +793,38 @@ def member(h: dict, eid: str, scale: float) -> list:
     return prims
 
 
-def _weld_symbol(at: list, a: float, both: bool, scale: float, eid: str) -> list:
+def _weld_symbol(at: list, a: float, both: bool, scale: float, eid: str, level: float, back: bool, times: int) -> list:
+    """An arrow to the weld and its symbol on a line at the given height, to the left when there is no room on the right."""
     x, y = at
     k = 7.0 * scale
-    ref = [x + k, y + k]
-    out = [{"k": "pl", "L": "A-DIMS", "e": eid, "pts": [[x, y], ref, [ref[0] + 2.2 * k, ref[1]]]}]
-    tri = [[ref[0] + 0.5 * k, ref[1]], [ref[0] + 1.0 * k, ref[1]], [ref[0] + 0.5 * k, ref[1] - 0.5 * k]]
-    out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": tri})
+    x0 = x - 3.2 * k if back else x + k
+    line = [[x, y], [x0 + 2.4 * k, level], [x0, level]] if back else [[x, y], [x0, level], [x0 + 2.4 * k, level]]
+    out = [{"k": "pl", "L": "A-DIMS", "e": eid, "pts": line}]
+    m = x0 + 1.3 * k
+    out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": [[m, level], [m + 0.45 * k, level], [m, level - 0.45 * k]]})
     if both:
-        out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": [[ref[0] + 0.5 * k, ref[1]], [ref[0] + 1.0 * k, ref[1]], [ref[0] + 0.5 * k, ref[1] + 0.5 * k]]})
-    out.append({"k": "t", "L": "A-DIMS", "e": eid, "p": [ref[0] - 0.1 * k, ref[1] - 0.15 * k], "s": "z%g" % a, "h": 2.5, "al": "tr"})
+        out.append({"k": "pg", "L": "A-DIMS", "e": eid, "pts": [[m, level], [m + 0.45 * k, level], [m, level + 0.45 * k]]})
+    out.append({"k": "t", "L": "A-DIMS", "e": eid, "p": [m - 0.1 * k, level + 0.08 * k], "s": "z%g%s" % (a, " (%dx)" % times if times > 1 else ""), "h": 2.0, "al": "br"})
+    return out
+
+
+def _weld_symbols(rows: list, L: float, d: float, scale: float) -> list:
+    """Welds that sit at one place and are alike share a symbol; the next one that would stand on it goes a line higher."""
+    groups: list = []
+    for at, a, both, eid in sorted(rows, key=lambda q: q[0][0]):
+        g = next((g for g in groups if g["a"] == a and g["both"] == both and abs(g["at"][0] - at[0]) < 8.0 * scale), None)
+        if g:
+            g["n"] += 1
+        else:
+            groups.append({"at": at, "a": a, "both": both, "e": eid, "n": 1})
+    out, taken = [], []
+    for g in groups:
+        x = g["at"][0]
+        back = x + 25.0 * scale > L
+        span = (x - 23.0 * scale, x) if back else (x, x + 24.0 * scale)
+        row = next(k for k in range(len(groups) + 1) if not any(t == k and lo < span[1] and span[0] < hi for t, lo, hi in taken))
+        taken.append((row, *span))
+        out += _weld_symbol(g["at"], g["a"], g["both"], scale, g["e"], d + (4.0 + 5.5 * row) * scale, back, g["n"])
     return out
 
 
@@ -825,8 +847,9 @@ def assembly(h: dict, eid: str, scale: float) -> list:
 
     N = steelmarks.numbers(h)
     called = lambda pl: "%s (%s)" % (N["of"][pl["name"]], pl["name"]) if N["of"].get(pl["name"], pl["name"]) != pl["name"] else pl["name"]
-    parts_list, ratios, welded = [], [], []
+    parts_list, ratios, welded, welds, tags = [], [], [], [], []
     bolts: dict = {}
+    length = float(np.linalg.norm(detailing.cut_axis(h, e)[1] - ca))
     for cid, P in sorted(detailing.all_parts(h).items()):
         cn = h["elements"][cid]
         if eid not in cn["members"]:
@@ -851,22 +874,27 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             xs_, ys_ = [q[0] for q in pts], [q[1] for q in pts]
             for vs in (ys_, top):
                 prims.append({"k": "pg", "L": "A-BEYOND", "e": cid, "pts": [[min(xs_), min(vs)], [max(xs_), min(vs)], [max(xs_), max(vs)], [min(xs_), max(vs)]]})
-            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": [max(xs_) + 2.0 * scale, min(ys_) - 1.0 * scale], "s": N["of"].get(pl["name"], pl["name"]), "h": 2.5, "al": "tl"})
+            far = max(xs_) + 14.0 * scale > length
+            spot, name = [min(xs_) - 1.5 * scale if far else max(xs_) + 1.5 * scale, min(ys_) - 1.0 * scale], N["of"].get(pl["name"], pl["name"])
+            if (name, round(spot[0], -1), round(spot[1], -1)) not in tags:
+                while any(abs(spot[0] - x) < 12.0 * scale and abs(spot[1] - y) < 3.0 * scale for _n, x, y in tags):
+                    spot[1] -= 3.5 * scale
+                tags.append((name, round(spot[0], -1), round(spot[1], -1)))
+                prims.append({"k": "t", "L": "A-AREA-IDEN", "e": cid, "p": spot, "s": name, "h": 2.5, "al": "tr" if far else "tl"})
             welded.append(float(np.dot(pl["c"] - ca, t)))
             if not pl.get("fold"):
                 parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (called(pl), pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
         for wd in P["welds"]:
             if wd["on"] != eid:
                 continue
-            mid = wd["pts"][len(wd["pts"]) // 2]
-            prims += _weld_symbol(proj(mid), wd["a"], wd["both"], scale, cid)
+            welds.append((proj(wd["pts"][len(wd["pts"]) // 2]), wd["a"], wd["both"], cid))
         for b in detailing.bolt_list(h, cn):
             k = (b["size"], b["grade"], b["length"], b["anchor"])
             bolts[k] = bolts.get(k, 0) + b["count"]
-    length = float(np.linalg.norm(detailing.cut_axis(h, e)[1] - ca))
-    places = [0.0] + sorted({round(x, 1) for x in welded if 1.0 < x < length - 1.0})
-    for p0, p1 in zip(places, places[1:]):
-        prims += _dim([p0, 0.0], [p1, 0.0], [0, -1], 16.0 * scale, scale)
+    prims += _weld_symbols(welds, length, d, scale)
+    foot = min([q[1] for r in prims for q in r.get("pts") or []] + [0.0])
+    for i, x in enumerate(sorted({round(x, 1) for x in welded if 1.0 < x < length - 1.0})):
+        prims += _dim([0.0, foot], [x, foot], [0, -1], (4.0 + 5.0 * i) * scale, scale)
     low = min([q[1] for r in prims for q in r.get("pts") or []] + [0.0])
     y = min(low - 6.0 * scale, -(e["profile"]["w"] + 60.0 * scale))
     whole = next((g for g in N["assemblies"] if eid in g["ids"]), None)
@@ -880,8 +908,7 @@ def assembly(h: dict, eid: str, scale: float) -> list:
 
 def _steel_lines(h: dict, posts: list, box: list, scale: float) -> list:
     """The grid with its bubbles and the distances between its lines; a frame without a grid is measured between its columns."""
-    grids = _grid_prims(h, box, scale)
-    out = list(grids)
+    out = list(_grid_prims(h, [box[0] - 6.0 * scale, box[1], box[2], box[3] + 6.0 * scale], scale))
     for k, name in ((0, "x"), (1, "y")):
         at = sorted({g["offset"] for g in h["grids"] if g["axis"] == name}) or sorted({round(p[k], 1) for p in posts})
         spots = [at[0]] if at else []
@@ -923,7 +950,7 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
             if group:
                 continue
             posts.append(e["at"])
-            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + np.array([p["w"], p["d"]]) * 0.6).tolist(), "s": "%s %s" % (called.get(e["id"], e["id"]), p["name"]), "h": 2.5, "al": "bl"})
+            prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + 4.8 * scale).tolist(), "s": "%s %s" % (called.get(e["id"], e["id"]), p["name"]), "h": 2.5, "al": "bl"})
             continue
         ca, cb = detailing.cut_axis(h, e)
         hs = side[:2] * p["w"] / 2.0

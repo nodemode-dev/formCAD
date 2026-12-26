@@ -28,7 +28,7 @@ _I = {
 _UPN = [(80, 45, 6.0, 8.0), (100, 50, 6.0, 8.5), (120, 55, 7.0, 9.0), (140, 60, 7.0, 10.0), (160, 65, 7.5, 10.5), (180, 70, 8.0, 11.0), (200, 75, 8.5, 11.5),
         (220, 80, 9.0, 12.5), (240, 85, 9.5, 13.0), (260, 90, 10.0, 14.0), (300, 100, 10.0, 16.0)]
 _ANGLES = [(50, 5, 7), (60, 6, 8), (70, 7, 9), (80, 8, 10), (90, 9, 11), (100, 10, 12), (120, 12, 13), (150, 15, 16)]
-ROUNDS = ("r", "r2", "ro", "ri", "slope")
+ROUNDS = ("r", "r2", "ro", "ri", "slope", "mean", "td")
 
 
 class SteelError(ValueError):
@@ -135,9 +135,9 @@ def area(p: dict) -> float:
         k = p.get("slope", 0.0)
         a = math.pi / 2.0 + math.atan(k)
         corner = 1.0 / math.tan(a / 2.0) - (math.pi - a) / 2.0
-        return p["d"] * p["tw"] + 2.0 * (p["w"] - p["tw"]) * (p["tf"] - k * p["tw"] / 2.0) + 2.0 * corner * (p.get("r", 0.0) ** 2 - p.get("r2", 0.0) ** 2)
+        return p["d"] * p["tw"] + 2.0 * (p["w"] - p["tw"]) * (p["tf"] - (0.0 if p.get("mean") else k * p["tw"] / 2.0)) + 2.0 * corner * (p.get("r", 0.0) ** 2 - p.get("r2", 0.0) ** 2)
     if p["kind"] == "tee":
-        return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"]
+        return p["w"] * p["tf"] + (p["d"] - p["tf"]) * p["tw"] + (2.0 - math.pi / 2.0) * p.get("r", 0.0) ** 2
     if p["kind"] == "angle":
         return p["t"] * (p["w"] + p["d"] - p["t"]) + (1.0 - math.pi / 4.0) * (p.get("r", 0.0) ** 2 - 2.0 * p.get("r2", 0.0) ** 2)
     if p["kind"] == "circle":

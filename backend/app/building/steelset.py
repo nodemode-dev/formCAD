@@ -13,7 +13,7 @@ from app.core.eastern import EASTERN
 KEY = "steel_set"
 KINDS = ("arrangement", "assembly", "member", "part", "bending", "bars")
 FIRST = {"arrangement": 1, "assembly": 101, "part": 501}
-PAPERS = ("A3", "A2", "A1", "A0")
+PAPERS = ("A3", "A2", "A1")
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 TEXTS = 600
 
@@ -87,7 +87,7 @@ def _make(h: dict, S: dict, paper: str, parts: bool) -> dict:
         made.append(sheet["id"])
 
     drawn = {v["storey"] for s in S["sheets"] if s["id"] in held for v in _views(S, s) if v["type"] == "arrangement"}
-    big = (paper,) if paper else ("A1", "A0")
+    big = (paper,) if paper else PAPERS
     for st in h["storeys"]:
         if st["id"] in drawn or not any(e["storey"] == st["id"] for e in steelmarks.steel(h)):
             continue
