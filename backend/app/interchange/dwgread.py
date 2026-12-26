@@ -1,6 +1,7 @@
 import math
 import struct
 
+from app.interchange.dxfcommon import _u_escapes
 from app.interchange.errors import InterchangeError
 
 VERSIONS = {b"AC1012": 13, b"AC1014": 14, b"AC1015": 2000, b"AC1018": 2004, b"AC1021": 2007, b"AC1024": 2010, b"AC1027": 2013, b"AC1032": 2018}
@@ -14,6 +15,8 @@ class DwgUnsupported(InterchangeError):
 
 
 class Bits:
+    codec = "cp1252"
+
     def __init__(self, data, bit: int = 0, end: int | None = None, ver: int = 2000):
         self.d = data
         self.p = bit
@@ -157,7 +160,7 @@ class Bits:
         if self.text is not None:
             return self.text.tu()
         n = self.bs()
-        return self.raw(max(0, n)).split(b"\0", 1)[0].decode("cp1252", "replace") if n > 0 else ""
+        return self.raw(max(0, n)).split(b"\0", 1)[0].decode(self.codec, "replace") if n > 0 else ""
 
     def tu(self) -> str:
         n = self.bs()
@@ -346,6 +349,7 @@ class Container:
             raise DwgUnsupported("DWG 2007 files are not opened by the built-in reader yet.")
         self.maint = raw[0x0B]
         self.codepage = struct.unpack_from("<H", raw, 0x13)[0]
+        self.codec = text_codec(self.codepage)
         if self.ver <= 2000:
             self._r2000()
         elif self.ver == 2007:
@@ -652,6 +656,7 @@ def parse_object(c: Container, loc: int, classes: dict) -> Obj | None:
         hbits, pos = modular_char(buf, pos, False)
     data = buf[pos:pos + size]
     r = Bits(data, 0, size * 8, ver)
+    r.codec = c.codec
     o = Obj()
     o.type = r.ot()
     if 2000 <= ver < 2010:
@@ -1595,7 +1600,18 @@ DECODE = {"TEXT": _text, "ATTRIB": _attrib, "ATTDEF": _attrib, "BLOCK": _block, 
           "DWFDEFINITION": _underlay_def, "DGNDEFINITION": _underlay_def, "SHAPE": _shape}
 
 
-def read(path: str) -> dict:
+def text_codec(number: int) -> str:
+    """The Python name of the code page that the texts of a file before 2007 are written in."""
+    from app.interchange.dwgpre13 import CODEPAGES
+
+    name = CODEPAGES.get(number, "cp1252")
+    return {"ascii": "cp1252", "iso8859_1": "cp1252", "gb2312": "gbk"}.get(name, name)
+
+
+def read(path: str, simple: dict | None = None) -> dict:
+    """`simple` receives the objects that need no document around them; the others are in the result, each decoded once."""
+    from app.interchange import dwgfast, dwgobjs
+
     with open(path, "rb") as fh:
         raw = fh.read()
     try:
@@ -1608,19 +1624,57 @@ def read(path: str) -> dict:
         raise DwgUnsupported("The DWG file is damaged: the list of its objects is empty.")
     if len(omap) > OBJECTS_MAX:
         raise DwgUnsupported("The DWG has more objects than the built-in reader opens.")
-    objs = {}
+    where = dict(omap)
+    if simple is not None:
+        simple.update(dwgfast.take(c, where.items()))
+    objs, recs = {}, {}
     bad = 0
-    for h, loc in omap:
+
+    def full(h: int) -> int:
+        at = where[h] + c.base
+        rec = record(c, at, classes)
+        if rec is not None:
+            recs[h] = rec
         try:
-            o = parse_object(c, loc + c.base, classes)
+            o = dwgobjs.of_record(rec, c.ver, classes) if rec is not None else None
+        except (KeyError, IndexError, TypeError, ValueError):
+            o = None
+        try:
+            o = o or parse_object(c, at, classes)
         except (IndexError, struct.error, ValueError):
-            bad += 1
-            continue
+            return 1
         if o is not None:
             objs[h] = o
+        return 0
+
+    for h in where:
+        if not simple or h not in simple:
+            bad += full(h)
+    for h in sorted(dwgfast.spoken_of(recs, simple)) if simple else ():
+        del simple[h]
+        bad += full(h)
     attach_acis(c, objs)
-    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "unreadable": bad, "measurement": c.measurement(), "header": read_header(c),
-            "vars": header_vars(c), "codec": (c, classes, omap)}
+    return {"version": c.ver, "maint": c.maint, "classes": classes, "objects": objs, "records": recs, "last": max(where), "unreadable": bad, "measurement": c.measurement(),
+            "header": read_header(c), "vars": header_vars(c), "codec": (c, classes, omap)}
+
+
+def record(c: Container, at: int, classes: dict) -> dict | None:
+    """Every field of one object, or None when its frame cannot be read."""
+    import app.interchange.dwgcodec  # noqa: F401
+    from app.interchange.dwgcodec import common
+
+    if at < 0:
+        return None
+    try:
+        rec = common.decode_object(c.objects, c.ver, classes, at, c.codec)
+    except Exception:
+        return None
+    if c.ver < 2007:
+        for part in (rec, *(x for x in rec.get("entries") or () if isinstance(x, dict))):
+            for key in ("name", "tag"):
+                if "\\U+" in str(part.get(key) or ""):
+                    part[key] = _u_escapes(str(part[key]))
+    return rec
 
 
 def header_vars(c: Container) -> dict:

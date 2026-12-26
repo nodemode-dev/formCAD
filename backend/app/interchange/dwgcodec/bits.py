@@ -105,14 +105,11 @@ def _keep(s: str, raw: bytes) -> str:
     return out
 
 
-def _text_decode(raw: bytes) -> str:
-    return raw.decode(TEXT_CODEC, "surrogateescape")
-
-
-def _t_read(raw: bytes) -> str:
+def _t_read(raw: bytes, codec: str) -> str:
     if raw[-1:] == b"\0" and len(raw) > 1 and raw[-2:-1] != b"\0":
-        return _text_decode(raw[:-1])
-    return _keep(_text_decode(raw).rstrip("\0"), raw)
+        return raw[:-1].decode(codec, "surrogateescape")
+    s = raw.decode(codec, "surrogateescape").rstrip("\0")
+    return _keep(s, raw) if codec == TEXT_CODEC else s
 
 
 def _tu_read(raw: bytes) -> str:
@@ -136,6 +133,8 @@ def _text_encode(s: str) -> bytes:
 
 
 class BitReader:
+    codec = TEXT_CODEC
+
     def __init__(self, data, bit: int = 0, end: int | None = None):
         self.d = data
         self.pos = bit
@@ -284,7 +283,7 @@ class BitReader:
 
     def t(self) -> str:
         n = self.bs()
-        return _t_read(self.raw(n)) if n > 0 else ""
+        return _t_read(self.raw(n), self.codec) if n > 0 else ""
 
     def tu(self) -> str:
         n = self.bs()

@@ -9,7 +9,7 @@ from ezdxf.entities import MText
 from ezdxf.proxygraphic import ProxyGraphic
 
 from app.doc import scene_objs
-from app.interchange import dwgkept, dwgplain, dwgread, dxfobjs, mtextcolumns, sheetfile
+from app.interchange import dwgfast, dwgkept, dwgplain, dwgread, dxfobjs, mtextcolumns, sheetfile
 from app.text import linepattern
 
 DRAWN = {"LINE", "CIRCLE", "ARC", "POINT", "TEXT", "MTEXT", "INSERT", "MINSERT", "LWPOLYLINE", "ELLIPSE", "SOLID", "TRACE", "3DFACE", "RAY", "XLINE",
@@ -263,20 +263,7 @@ def _tables_extra(doc, recs: dict) -> dict:
 
 
 def _records(info: dict) -> dict:
-    cod = info.get("codec")
-    if not cod:
-        return {}
-    import app.interchange.dwgcodec  # noqa: F401
-    from app.interchange.dwgcodec import common
-
-    c, classes, omap = cod
-    out = {}
-    for h, loc in omap:
-        try:
-            out[h] = common.decode_object(c.objects, c.ver, classes, loc + c.base)
-        except Exception:
-            continue
-    return out
+    return info.get("records") or {}
 
 
 def _targets(doc, objs: dict, recs: dict, layers: dict, ltypes: dict, styles: dict, names: dict, spaces: dict) -> dict:
@@ -393,7 +380,7 @@ def build(info: dict):
     doc = ezdxf.new(DXFVER.get(info["version"], "R2018"), setup=False)
     recs = _records(info)
     if objs:
-        doc.entitydb.handles.reset("%X" % (max(objs) + 1))
+        doc.entitydb.handles.reset("%X" % (max(max(objs), info.get("last", 0)) + 1))
     _header_units(doc, info, recs)
     _alignment(objs, recs)
     ltypes = {}
@@ -568,6 +555,7 @@ def build(info: dict):
     skipped.update(imp.skipped)
     lines = [msg if n == 1 else "%s (%d times)" % (msg, n) for msg, n in notes.items()]
     return doc, {"placed": placed, "skipped": dict(skipped), "layers": len(layers), "blocks": len(names), "notes": lines,
+                 "maps": {"layers": layers, "ltypes": ltypes, "styles": styles, "names": names, "source": ctx["source"], "last": max(info.get("last", 0), max(objs, default=0))},
                  "classes": ([dxfobjs.CARRY_CLASS] if imp.carry_rows else []) + ([dwgkept.CLASS] if undecoded else [])}
 
 
@@ -786,7 +774,10 @@ def _add(space, o, layers: dict, names: dict, owned: dict) -> bool:
 
 
 def _dimension_normal(o) -> tuple:
-    """The extrusion direction, the first value of a dimension after its class version. The reader of the objects stops before it."""
+    """The extrusion direction, the first value of a dimension after its class version. The older reader of the objects stops before it."""
+    if "extrusion" in o.fields:
+        n = o.fields["extrusion"]
+        return n if all(map(math.isfinite, n)) and any(n) else (0.0, 0.0, 1.0)
     r = o.data
     at = r.p
     try:
@@ -1048,21 +1039,26 @@ def _text_attrs(f: dict) -> dict:
 
 def to_dxf(path: str, out: str, held: dict | None = None) -> dict:
     """`held` receives the entities that skip the text; the reader of the DXF puts them back."""
-    info = dwgread.read(path)
+    simple = {} if hasattr(held, "spaces") else None
+    info = dwgread.read(path, simple)
     info["source_dir"] = os.path.dirname(os.path.abspath(path))
     try:
         doc, stats = build(info)
+        maps = stats.pop("maps")
         dxfobjs.add_classes(doc, stats.pop("classes", ()))
         if held is not None:
             held.update(dwgplain.lift(doc))
+        marked = "utf-8-sig" if doc.dxfversion < "AC1021" and simple is not None else None
         try:
-            doc.saveas(out)
+            doc.saveas(out, encoding=marked)
         except Exception:
             lost = sheetfile.sift(doc)
             if not lost:
                 raise
             stats["notes"] += lost
-            doc.saveas(out)
+            doc.saveas(out, encoding=marked)
+        if simple:
+            dwgfast.fill(held, simple, doc, info["records"], maps)
     except (ValueError, TypeError, KeyError, AssertionError, AttributeError, IndexError, ezdxf.DXFError) as err:
         raise dwgread.DwgUnsupported("The DWG could not be turned into a drawing (%s)." % str(err)[:60])
     stats["version"] = info["version"]

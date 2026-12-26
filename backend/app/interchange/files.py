@@ -2,7 +2,7 @@ import copy
 import os
 
 from app.core import plaintext
-from app.interchange import dwg, dxfcommon, faults, foreign, whatis
+from app.interchange import dwg, dwgfast, dxfcommon, faults, foreign, whatis
 from app.interchange.errors import InterchangeError, Report, in_plain_words
 from app.interchange.steady import steady
 
@@ -116,10 +116,11 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
     if kind in (".dxf", ".dwt"):
         d, _ = dxf_read.read_file(full, recover, report)
     elif kind == ".dwg":
-        held: dict = {}
+        held = dwgfast.Held()
         produced, work = dwg.dwg_to_dxf(full, report=report, held=held)
         try:
             d, _ = dxf_read.read_file(produced, recover, report, held)
+            dwgfast.merge(d, held, report)
         finally:
             import shutil
 
