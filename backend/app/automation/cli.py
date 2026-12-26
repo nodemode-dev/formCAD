@@ -21,8 +21,12 @@ HELP = """usage: formcad-engine <command> [options]
         --python-macro F [--grant-files DIR] [--grant-network] [--grant-subprocess]
         --command "id {json}"  --save PATH  --export PATH  --window ...  --view ...  --in-place
   commands [FILTER] [--compact]       print the command catalogue as JSON
-  mcp [--connect HOST:PORT|auto] [--tools all|core]
-                                      MCP server on standard input and output
+  mcp [--connect HOST:PORT|auto] [--tools core|more|all] [--read-only]
+                                      MCP server on standard input and output; core is the short list, more adds
+                                      every studio's tools, all adds one tool for each command
+  tool NAME ['{json}'] [--dry-run] [--read-only] [--connect HOST:PORT|auto]
+                                      call one agent tool or command and print its answer; with --connect in the
+                                      FormCAD that is running
   perf [N|FILE] [--no-part] [--json]  time the engine on N objects or a drawing, and on a part of 40 holes
   standards STANDARD FILE|DIR|SET ... [--fix] [--out REPORT] [--json]
                                       check drawings against a standards file or drawing
@@ -133,7 +137,9 @@ def settings_dir(opts: dict) -> None:
 
 def headless() -> None:
     from app.doc.service import service
+    from app.interchange import hooks
 
+    hooks.install()
     service._started = True
     for name in ("FORMCAD_DESKTOP",):
         os.environ.pop(name, None)
@@ -469,6 +475,13 @@ def cmd_run(argv: list) -> int:
                             handle = found
                 if not r.get("ok", True):
                     raise Failed(r.get("error") or "The step failed.")
+                if name in ("--script", "--script-file") and r.get("active"):
+                    last = ops.press(doc, "enter")
+                    if last.get("active"):
+                        ops.press(doc, "escape")
+                        raise Failed("The script ended in the middle of %s, which still asks: %s" % (str(r.get("command") or "a command").upper(), last.get("prompt", "")))
+                    if last.get("error"):
+                        raise Failed(last["error"])
         except Failed as exc:
             err("step %s failed: %s" % (name, exc))
             failed = True
@@ -493,30 +506,98 @@ def cmd_run(argv: list) -> int:
 
 
 def cmd_mcp(argv: list) -> int:
-    pos, opts = parse(argv, {"--connect": (1, False), "--lazy": (0, False), "--launch": (0, False), "--tools": (1, False), "--settings-dir": (1, False)})
+    pos, opts = parse(argv, {"--connect": (1, False), "--lazy": (0, False), "--launch": (0, False), "--tools": (1, False), "--read-only": (0, False), "--settings-dir": (1, False)})
     settings_dir(opts)
     if pos:
         raise Usage("mcp takes no positional arguments.")
     if opts.get("--launch"):
         raise Usage("--launch is not supported; start FormCAD, then connect.")
     tools = opts.get("--tools", "core")
-    if tools not in ("all", "core"):
-        raise Usage("--tools is all or core.")
+    if tools not in ("all", "more", "core"):
+        raise Usage("--tools is core, more or all.")
     from app.automation import stdio
 
+    profile = "readonly" if opts.get("--read-only") else ""
     if "--connect" in opts:
-        if not opts["--connect"]:
-            raise Usage("--connect needs HOST:PORT or auto; it never falls back to a headless drawing.")
-        if opts["--connect"] != "auto":
-            import urllib.parse
-
-            given = opts["--connect"]
-            host = (urllib.parse.urlsplit(given if "://" in given else "//" + given).hostname or "").lower()
-            if host not in ("127.0.0.1", "localhost", "::1"):
-                raise Usage("--connect accepts only 127.0.0.1, localhost or ::1; the session token is never sent to another computer.")
-        return stdio.serve_bridge(opts["--connect"])
+        return stdio.serve_bridge(address(opts["--connect"]), profile, tools)
     headless()
-    return stdio.serve_headless(tools)
+    return stdio.serve_headless(tools, profile or None)
+
+
+def address(given: str) -> str:
+    if not given:
+        raise Usage("--connect needs HOST:PORT or auto; it never falls back to a headless drawing.")
+    if given != "auto":
+        import urllib.parse
+
+        host = (urllib.parse.urlsplit(given if "://" in given else "//" + given).hostname or "").lower()
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            raise Usage("--connect accepts only 127.0.0.1, localhost or ::1; the session token is never sent to another computer.")
+    return given
+
+
+def whole_paths(value, key: str = ""):
+    """File names as this shell means them, for an engine that runs in another folder."""
+    from app.cmd import barred
+
+    if isinstance(value, dict):
+        return {k: whole_paths(v, str(k).lower()) for k, v in value.items()}
+    if isinstance(value, list):
+        return [whole_paths(v, key) for v in value]
+    if isinstance(value, str) and value and (key in barred.PATH_NAMES or key.endswith(("_path", "_file"))) and "://" not in value and not value.startswith("$"):
+        return os.path.abspath(os.path.expanduser(value))
+    return value
+
+
+def cmd_tool(argv: list) -> int:
+    pos, opts = parse(argv, {"--connect": (1, False), "--dry-run": (0, False), "--read-only": (0, False), "--compact": (0, False), "--settings-dir": (1, False)})
+    settings_dir(opts)
+    if not 1 <= len(pos) <= 2:
+        raise Usage("tool takes a tool or command name and its arguments as JSON.")
+    try:
+        args = json.loads(pos[1]) if len(pos) == 2 else {}
+    except ValueError:
+        raise Usage("The arguments are not valid JSON.")
+    if not isinstance(args, dict):
+        raise Usage("The arguments are a JSON object.")
+    from app.automation import stdio
+
+    name, args = pos[0], whole_paths(args)
+    profile = "readonly" if opts.get("--read-only") else ""
+    if opts.get("--dry-run") or not name.startswith("formcad_"):
+        if name in ("formcad_steps", "formcad_execute"):
+            args["dry_run"] = True
+        else:
+            inner = {k: v for k, v in args.items() if k != "document"}
+            args = {"command": name, "args": inner, **({"document": args["document"]} if "document" in args else {}), **({"dry_run": True} if opts.get("--dry-run") else {})}
+            name = "formcad_execute"
+    ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})
+    if "--connect" in opts:
+        try:
+            url, token = stdio.discover_engine(address(opts["--connect"]))
+        except RuntimeError as exc:
+            raise Failed(str(exc))
+        body, ok = stdio.forward(url, token, ask, "2025-06-18", "formcad-engine tool", profile)
+        if not ok or not body:
+            raise Failed("FormCAD is not accepting connections at %s." % url if body == "refused" else body or "FormCAD gave no answer.")
+        reply = json.loads(body)
+    else:
+        headless()
+        from app.automation import agents
+        from app.automation.mcp import Server
+
+        agents.HEADLESS["on"] = True
+        server = Server("core", profile or None, "formcad-engine tool")
+        server.legacy = True
+        reply = json.loads(server.handle_text(ask))
+    if "error" in reply:
+        raise Failed(reply["error"].get("message", "The call failed."))
+    result = reply["result"]
+    out(result.get("structuredContent") or {}, bool(opts.get("--compact")))
+    if result.get("isError"):
+        err("formcad-engine tool: %s" % ((result.get("structuredContent") or {}).get("error") or "The call failed."))
+        return EXIT_FAILED
+    return EXIT_OK
 
 
 def cmd_perf(argv: list) -> int:
@@ -705,13 +786,18 @@ def host_macro(argv: list) -> int:
     return int(ns["main"]() or 0)
 
 
-COMMANDS = {"info": cmd_info, "convert": cmd_convert, "run": cmd_run, "commands": cmd_commands, "mcp": cmd_mcp, "perf": cmd_perf, "standards": cmd_standards,"sample": cmd_sample, "plugin": cmd_plugin, "macro": cmd_macro, "graph": cmd_graph}
+COMMANDS = {"info": cmd_info, "convert": cmd_convert, "run": cmd_run, "commands": cmd_commands, "mcp": cmd_mcp, "tool": cmd_tool, "perf": cmd_perf, "standards": cmd_standards,"sample": cmd_sample, "plugin": cmd_plugin, "macro": cmd_macro, "graph": cmd_graph}
 
 
 def main(argv: list) -> int:
     if not argv or argv[0] in ("--help", "-h", "help"):
         sys.stdout.write(HELP)
         return EXIT_OK if argv else EXIT_USAGE
+    if argv[0] in ("--version", "version"):
+        from app import __version__
+
+        sys.stdout.write("FormCAD %s\n" % __version__)
+        return EXIT_OK
     handler = COMMANDS.get(argv[0])
     if handler is None:
         err("Unknown command %s. Run formcad-engine --help." % argv[0])
@@ -728,3 +814,6 @@ def main(argv: list) -> int:
         return EXIT_FAILED
     except KeyboardInterrupt:
         return 130
+    except Exception as exc:
+        err("formcad-engine %s: %s: %s" % (argv[0], type(exc).__name__, exc))
+        return EXIT_FAILED

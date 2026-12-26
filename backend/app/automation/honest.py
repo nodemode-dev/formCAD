@@ -73,11 +73,9 @@ class Given(dict):
 
 
 def takes(spec) -> list:
-    from app.automation import forms
+    from app.automation import params
 
-    curated = forms.CURATED.get(spec.name)
-    names = set(curated[0]) if curated else set()
-    return sorted(names | (forms._args_of(spec.execute) if spec.execute else set()))
+    return params.names_of(spec)
 
 
 def broken(doc) -> dict:
@@ -153,7 +151,7 @@ def plain_error(text: str, spec) -> str:
         from app.cmd import registry
 
         near = difflib.get_close_matches(text.split(": ", 1)[1].lower(), list(registry.COMMANDS), 5, 0.6)
-        return "%s.%s formcad_list_commands finds a command by word." % (text, " Close to it: %s." % ", ".join(near) if near else "")
+        return "%s.%s formcad_search finds a command by plain words." % (text, " Close to it: %s." % ", ".join(near) if near else "")
     hit = MISSING_KEY.match(text or "")
     if not hit or spec is None:
         return text

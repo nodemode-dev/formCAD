@@ -1,13 +1,16 @@
 import json
 import os
+import queue
 import secrets
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 
 TOKEN_FILE = "session.token"
 PORT_FILE = "engine.port"
+USUAL_PORT = 8290
 TIMEOUT = 300.0
 KEY_ENV = "FORMCAD_AGENT_KEY"
 CONNECTION = secrets.token_urlsafe(24)
@@ -18,26 +21,99 @@ def _emit(out, text: str) -> None:
     out.flush()
 
 
-def serve_headless(mode: str = "all") -> int:
+class Incoming:
+    """The lines of the client in order. A cancellation does not wait its turn: it is handed on while an earlier call still works."""
+
+    def __init__(self, source, cancel):
+        self.source = source
+        self.cancel = cancel
+        self.lines: queue.Queue = queue.Queue()
+        self.dropped: set = set()
+        threading.Thread(target=self._read, name="formcad-stdin", daemon=True).start()
+
+    def _read(self) -> None:
+        try:
+            for line in self.source:
+                line = line.strip()
+                if not line:
+                    continue
+                if "notifications/cancelled" in line:
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        msg = None
+                    if isinstance(msg, dict) and msg.get("method") == "notifications/cancelled":
+                        self.dropped.add(str((msg.get("params") or {}).get("requestId")))
+                        self.cancel(line)
+                        continue
+                self.lines.put(line)
+        finally:
+            self.lines.put(None)
+
+    def __iter__(self):
+        while True:
+            line = self.lines.get()
+            if line is None:
+                return
+            yield line
+
+    def off(self, rid) -> bool:
+        return rid is not None and str(rid) in self.dropped
+
+
+def serve_headless(mode: str = "all", profile: str | None = None) -> int:
     from app.automation import agents
     from app.automation.mcp import Server
+    from app.interchange import hooks
 
+    hooks.install()
     out = sys.stdout
     sys.stdout = sys.stderr
     agents.HEADLESS["on"] = True
-    server = Server(mode)
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
+    server = Server(mode, profile)
+    lines = Incoming(sys.stdin, server.handle_text)
+    for line in lines:
+        rid = None
         try:
-            server.client = client_name(json.loads(line)) or server.client
+            msg = json.loads(line)
+            server.client = client_name(msg) or server.client
+            rid = msg.get("id") if isinstance(msg, dict) else None
         except ValueError:
             pass
+        if lines.off(rid):
+            continue
         reply = server.handle_text(line)
-        if reply is not None:
+        if reply is not None and not lines.off(rid):
             _emit(out, reply)
     return 0
+
+
+def is_engine(url: str) -> bool:
+    """Whether a FormCAD engine answers at this address; asked without the token."""
+    try:
+        with urllib.request.urlopen(url + "/api/health", timeout=2) as res:
+            seen = json.loads(res.read(4096).decode("utf-8"))
+        return isinstance(seen, dict) and seen.get("ok") is True and "version" in seen
+    except (OSError, ValueError):
+        return False
+
+
+def running_engine(data) -> str:
+    """The address of the engine that uses this data folder: the one that wrote its port, or one started from a checkout on its usual port."""
+    ports = []
+    try:
+        ports.append(int(json.loads((data / PORT_FILE).read_text(encoding="utf-8"))["port"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if ports and is_engine("http://127.0.0.1:%d" % ports[0]):
+        return "http://127.0.0.1:%d" % ports[0]
+    given = os.environ.get("FORMCAD_PORT", "").strip()
+    for port in [int(given)] if given.isdigit() and int(given) else [USUAL_PORT]:
+        if port not in ports and is_engine("http://127.0.0.1:%d" % port):
+            return "http://127.0.0.1:%d" % port
+    if ports:
+        return "http://127.0.0.1:%d" % ports[0]
+    raise RuntimeError("FormCAD is not running: there is no engine.port file in %s, and no engine answers on port %d. If it runs on another port, use --connect 127.0.0.1:PORT." % (data, USUAL_PORT))
 
 
 def discover_engine(connect: str = "") -> tuple[str, str]:
@@ -50,11 +126,7 @@ def discover_engine(connect: str = "") -> tuple[str, str]:
 
         data = config.data_dir()
         if not url:
-            try:
-                port = json.loads((data / PORT_FILE).read_text(encoding="utf-8"))["port"]
-            except (OSError, ValueError, KeyError):
-                raise RuntimeError("FormCAD is not running: no engine.port file in %s." % data)
-            url = "http://127.0.0.1:%d" % int(port)
+            url = running_engine(data)
         if not token:
             try:
                 token = (data / TOKEN_FILE).read_text(encoding="utf-8").strip()
@@ -78,8 +150,8 @@ def client_name(msg) -> str:
     return "".join(c for c in name if c.isprintable())[:80].strip() if isinstance(name, str) else ""
 
 
-def forward(url: str, token: str, text: str, version: str = "", agent: str = "") -> tuple[str | None, bool]:
-    req = urllib.request.Request(url + "/mcp", data=text.encode("utf-8"), method="POST")
+def forward(url: str, token: str, text: str, version: str = "", agent: str = "", profile: str = "", tools: str = "core") -> tuple[str | None, bool]:
+    req = urllib.request.Request(url + "/mcp" + ("?tools=" + tools if tools != "core" else ""),data=text.encode("utf-8"), method="POST")
     req.add_header("Content-Type", "application/json")
     req.add_header("Accept", "application/json")
     req.add_header("X-FormCAD-Token", token)
@@ -87,6 +159,8 @@ def forward(url: str, token: str, text: str, version: str = "", agent: str = "")
         req.add_header("MCP-Protocol-Version", version)
     if agent and agent.isascii():
         req.add_header("X-FormCAD-Agent", agent)
+    if profile:
+        req.add_header("X-FormCAD-MCP-Profile", profile)
     req.add_header("X-FormCAD-Agent-Connection", CONNECTION)
     key = os.environ.get(KEY_ENV, "").strip()
     if key and key.isascii() and key.isprintable():
@@ -108,15 +182,21 @@ def forward(url: str, token: str, text: str, version: str = "", agent: str = "")
         return "lost: %s" % err, False
 
 
-def serve_bridge(connect: str = "") -> int:
+def serve_bridge(connect: str = "", profile: str = "", tools: str = "core") -> int:
     out = sys.stdout
     sys.stdout = sys.stderr
     version = ""
     agent = ""
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
+
+    def cancel(line: str) -> None:
+        try:
+            url, token = discover_engine(connect)
+        except RuntimeError:
+            return
+        forward(url, token, line, version, agent, profile)
+
+    lines = Incoming(sys.stdin, cancel)
+    for line in lines:
         try:
             msg = json.loads(line)
         except ValueError:
@@ -124,6 +204,8 @@ def serve_bridge(connect: str = "") -> int:
             continue
         rid = msg.get("id") if isinstance(msg, dict) else None
         method = msg.get("method") if isinstance(msg, dict) else None
+        if lines.off(rid):
+            continue
         try:
             url, token = discover_engine(connect)
         except RuntimeError as err:
@@ -133,8 +215,8 @@ def serve_bridge(connect: str = "") -> int:
         if method == "initialize" and isinstance(msg.get("params"), dict):
             version = str(msg["params"].get("protocolVersion", ""))
             agent = client_name(msg) or agent
-        body, ok = forward(url, token, line, version, agent)
-        if rid is None:
+        body, ok = forward(url, token, line, version, agent, profile, tools)
+        if rid is None or lines.off(rid):
             continue
         if ok:
             if body:

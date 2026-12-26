@@ -1,6 +1,6 @@
 from app.automation import ops
 from app.automation.ops import OpError
-from app.automation.views import local
+from app.automation.views import local, names
 
 
 def _doc(a) -> object:
@@ -79,7 +79,7 @@ def tools() -> list:
     def t_structure(a):
         doc = _doc(a)
         what = str(a.get("what") or "list")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/structure" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -116,7 +116,7 @@ def tools() -> list:
     def t_bcf_edit(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         g = str(vals.pop("guid", "") or "")
         if what == "edit":
             return _result(local.json_of("PATCH", _path(doc, "/bcf/topics/%s" % g), body=vals))
@@ -141,12 +141,12 @@ def tools() -> list:
                 "free_grid": "grids/free", "grid_bind": "grids/bind", "storey_insert": "storeys/insert", "copy_to_storeys": "copy-to-storeys", "pushpull": "pushpull",
                 "from_walls": "from-walls", "follow_walls": "edges", "wall_split": "walls/split", "wall_trim": "walls/trim", "wall_turn": "walls/turn"}.get(what)
         if what == "wall_length":
-            vals = dict(a.get("values") or {})
+            vals = names.values(a)
             return _result(local.json_of("POST", "/api/docs/%s/building/walls/%s/length" % (doc.id, str(vals.pop("wall", ""))), body=vals))
         if what == "mass_to_building":
             return _result(local.json_of("POST", "/api/docs/%s/building/mass/%s/convert" % (doc.id, str(a.get("mass") or "")), body=dict(a.get("values") or {})))
         if what == "grid_move":
-            vals = dict(a.get("values") or {})
+            vals = names.values(a)
             return _result(local.json_of("POST", "/api/docs/%s/building/grids/%s/move" % (doc.id, str(vals.pop("grid", ""))), body=vals))
         if what == "adopt_ifc":
             return _result(local.json_of("POST", "/api/docs/%s/bim/models/%s/to-building" % (doc.id, str((a.get("values") or {}).get("model") or ""))))
@@ -170,7 +170,7 @@ def tools() -> list:
         doc = _doc(a)
         what = str(a.get("what") or "list")
         base = "/api/docs/%s/sheets" % doc.id
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         if what == "list":
             return _result(local.json_of("GET", base))
         if what == "make_set":
@@ -209,7 +209,7 @@ def tools() -> list:
     def t_coord(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/bim/" % doc.id
         if what == "clash":
             return _result(local.json_of("POST", base + "clash", body=vals))
@@ -241,7 +241,7 @@ def tools() -> list:
     def t_data(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/building/" % doc.id
         kind = str(vals.get("kind") or "door")
         if what == "schedule":
@@ -280,7 +280,7 @@ def tools() -> list:
     def t_review(a):
         doc = _doc(a)
         what = str(a.get("what") or "list")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/review" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -351,7 +351,7 @@ def tools() -> list:
     def t_takeoff(a):
         doc = _doc(a)
         what = str(a.get("what") or "list")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/review/takeoff" % doc.id
         if what == "list":
             return _result(local.json_of("GET", "/api/docs/%s/review" % doc.id)["takeoff"])
@@ -389,7 +389,7 @@ def tools() -> list:
     def t_steel(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/building/steel/" % doc.id
         if what == "profiles":
             return _result(local.json_of("GET", "/api/steel/profiles"))
@@ -480,7 +480,7 @@ def tools() -> list:
     def t_site(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/site" % doc.id
         posts = {"cloud": "/clouds", "surface": "/surfaces", "alignment": "/alignments", "corridor": "/corridors", "pad": "/pads", "structure": "/structures", "pipe": "/pipes",
                  "rain": "/rain", "route": "/routes", "show": "/show", "landxml_import": "/landxml/import", "landxml_export": "/landxml/export", "ifc_export": "/ifc"}
@@ -521,7 +521,7 @@ def tools() -> list:
     def t_concept(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/concept" % doc.id
         posts = {"pushpull": "/pushpull", "make_building": "/make-building", "sun": "/sun", "study": "/sun/study", "style": "/style", "scene": "/scenes",
                  "entourage": "/entourage", "guide": "/guides", "sketch": "/sketch", "material": "/materials", "dae": "/dae"}
@@ -536,7 +536,7 @@ def tools() -> list:
     def t_systems(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/systems" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))
@@ -553,7 +553,7 @@ def tools() -> list:
     def t_perform(a):
         doc = _doc(a)
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         base = "/api/docs/%s/perform" % doc.id
         if what == "list":
             return _result(local.json_of("GET", base))

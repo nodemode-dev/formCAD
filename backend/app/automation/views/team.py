@@ -1,5 +1,5 @@
 from app.automation import ops
-from app.automation.views import local
+from app.automation.views import local, names
 
 WHATS = ("status", "join", "drawings", "open", "share", "history", "version", "compare", "restore", "reserve", "release", "leave")
 
@@ -9,7 +9,7 @@ def tools() -> list:
 
     def handler(a):
         what = str(a.get("what") or "")
-        vals = dict(a.get("values") or {})
+        vals = names.values(a)
         if what == "join":
             return _result(local.json_of("POST", "/api/team/join", body={k: str(vals.get(k) or "") for k in ("url", "token", "user", "fingerprint")}))
         if what == "drawings":

@@ -66,8 +66,8 @@ def test_every_listed_tool_has_a_name_a_description_and_an_object_input_schema(e
         assert t["inputSchema"]["type"] == "object", t["name"]
 
 
-def test_the_default_tool_list_holds_the_fixed_tools_and_the_common_drafting_commands_only(engine, repo):
-    names = {t["name"] for t in tools(engine)}
+def test_the_wider_tool_list_holds_the_fixed_tools_and_the_common_drafting_commands_only(engine, repo):
+    names = {t["name"] for t in tools(engine, "/mcp?tools=more")}
     for fixed in ("formcad_status", "formcad_execute", "formcad_command_line", "formcad_list_commands", "formcad_inspect", "formcad_query_entities", "formcad_undo", "formcad_redo", "formcad_graph_run", "formcad_sim_start", "formcad_cam_start", "formcad_job_status"):
         assert fixed in names
     for drafting in ("line", "circle", "arc", "pline", "rectang", "move", "copy", "erase", "rotate", "scale", "mirror", "offset"):

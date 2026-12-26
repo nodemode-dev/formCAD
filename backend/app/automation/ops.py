@@ -2,7 +2,7 @@ import base64
 import os
 import time
 
-from app.automation import honest
+from app.automation import calls, honest, params
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 
@@ -85,7 +85,12 @@ def execute(doc, name: str, args: dict | None = None) -> dict:
 
     given = honest.Given(args or {})
     spec = registry.resolve(str(name).lstrip("'"))
+    wrong = params.misspelt(spec, args or {}) if spec is not None and spec.execute is not None else []
+    if wrong:
+        text = " ".join("%s does not know %s; did you mean %s?" % (spec.name.upper(), k, near) for k, near in wrong)
+        return dict(command_state(doc), ok=False, error="%s It takes %s. Nothing was changed." % (text, ", ".join(params.names_of(spec))))
     with doc.lock:
+        calls.check()
         before, last = honest.broken(doc), (doc.undo.steps or [None])[-1]
         out = shape(doc.get_runner().run_command(str(name), given))
         if not out["ok"]:

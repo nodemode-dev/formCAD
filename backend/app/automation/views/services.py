@@ -1,7 +1,7 @@
 from urllib.parse import quote, urlencode
 
 from app.automation.ops import OpError
-from app.automation.views import local
+from app.automation.views import local, names
 from app.automation.views.bim import _doc
 
 TABLES = {
@@ -54,7 +54,7 @@ def tools() -> list:
             if what not in table:
                 raise OpError("what is %s." % ", ".join(table))
             method, tail = table[what]
-            vals = dict(a.get("values") or {})
+            vals = names.values(a)
             path = "/api/docs/%s/%s%s" % (doc.id, base, _fill(tail, vals))
             return _result(local.json_of(method, path) if method in ("GET", "DELETE") else local.json_of(method, path, body=vals))
 

@@ -117,12 +117,11 @@ def tools() -> list:
     def t_interference(a):
         return _result(interference(ops.document(str(a.get("document") or "")), a.get("handles"), a.get("clearance")))
 
-    handles = {"type": "array", "items": {"type": "integer"}}
+    handles = {"type": "array", "items": {"type": "integer"}, "description": "Only these bodies; all when left out."}
     bodies_desc = (
-        "List the 3D bodies (solid, mesh and subdivision) as data: handle, name, layer, visible, and for solids whether the shape is "
-        "valid and closed, its topology counts, bounding box in drawing units, offset, material and the operation that made it. "
-        "mass=true adds volume, area, mass, centroid and inertia per solid (needs the kernel): the mass in kilograms from the body's material, or volume times the density you give. "
-        "Use it to check an import or a modelling step. Example: {mass:true, handles:[42]}."
+        "List the 3D bodies as data: handle, name, layer, visible, and for solids whether the shape is valid and closed, its faces and edges counted, "
+        "bounding box, material and the operation that made it. mass true adds volume, area, mass in kilograms, centroid and inertia (needs the kernel). "
+        "Use it to check an import or a modelling step."
     )
     interf_desc = (
         "Check where solid bodies overlap: pairs that interfere with the overlap volume and its centre, and with clearance set, pairs "
@@ -130,6 +129,6 @@ def tools() -> list:
         "body, or the ones in handles. Needs the kernel. Example: {clearance:0.5}."
     )
     return [
-        ("formcad_bodies", bodies_desc, _obj({"handles": handles, "mass": {"type": "boolean"}, "density": {"type": "number", "exclusiveMinimum": 0}, "document": DOC}), _ann("Read the 3D bodies", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bodies),
+        ("formcad_bodies", bodies_desc, _obj({"handles": handles, "mass": {"type": "boolean", "description": "true: volume, area, mass and centroid too."}, "density": {"type": "number", "exclusiveMinimum": 0, "description": "Mass is volume times this number; the body's own material when left out."}, "document": DOC}), _ann("Read the 3D bodies", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_bodies),
         ("formcad_interference", interf_desc, _obj({"handles": handles, "clearance": {"type": "number", "minimum": 0}, "document": DOC}), _ann("Check bodies for interference", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_interference),
     ]

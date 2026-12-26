@@ -63,7 +63,8 @@ async def post(request: Request) -> Response:
         return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": protocol.INVALID_PARAMS, "message": str(err)}}, status_code=400)
     said, opens = _said_name(text)
     who = agents.caller(request.headers, said)
-    mode = "all" if request.query_params.get("tools") == "all" else "core"
+    wanted = request.query_params.get("tools")
+    mode = wanted if wanted in ("all", "more") else "core"
     reply = await run_in_threadpool(_process, text, version, mode, profile, who, tab)
     if reply is None:
         return Response(status_code=202)

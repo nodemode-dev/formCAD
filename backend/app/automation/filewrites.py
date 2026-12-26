@@ -13,6 +13,8 @@ READ_COMMANDS = frozenset({"open", "import", "recover", "drawingrecovery", "info
                            "asminsert", "asmfind", "asmreload", "asmreplace", "toolboximport", "linetype", "-linetype", "hatch.patterns", "script", "rscript", "compare", "layout.template"})
 READ_WHATS = frozenset({"cloud", "surface", "survey_import", "map_import", "shape_import", "import", "compare", "add_set", "relink", "open", "material", "lifecycle", "settings", "view"})
 SAVERS = frozenset({"save", "qsave"})
+DRY = ("dry run",)
+DRY_WRITE = "A dry run writes no files."
 NOT_GRANTED = ("%s is outside the folders granted to agents, so nothing was written. A person grants a folder in Settings, Agents; then retry.")
 UNASKED = ("Writing files in %s was not allowed for this call. Name the file in the call itself (formcad_export, or formcad_execute with its path) so that the person can be asked.")
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
@@ -72,13 +74,13 @@ def _document_folder(args: dict) -> str:
     return os.path.dirname(_full(path)) if path else ""
 
 
-def targets(tool: dict, args: dict) -> tuple:
-    """The folders a call would write in as far as its arguments say, and whether writing files is all it does."""
+def _asked(tool: dict, args: dict) -> tuple:
+    """The files a call names to write, whether it saves the document in place, and whether writing files is all it does."""
     from app.cmd import barred
 
     name = tool["name"]
     if name in READ_TOOLS or (tool.get("annotations") or {}).get("readOnlyHint"):
-        return [], False
+        return [], False, False
     command = _command(tool, args)
     rest = {k: v for k, v in args.items() if k != "document"}
     only = name in FILE_TOOLS or command in FILE_COMMANDS
@@ -89,7 +91,7 @@ def targets(tool: dict, args: dict) -> tuple:
     elif name == "formcad_graph_run":
         paths = [args["bake_path"]] if args.get("bake_path") else []
     elif command in READ_COMMANDS or str(args.get("what") or args.get("action") or "") in READ_WHATS:
-        return [], False
+        return [], False, False
     else:
         paths = [v for _, v in barred._path_values(rest) if isinstance(v, str)]
         values = rest.get("args") if name == "formcad_execute" else rest
@@ -97,19 +99,81 @@ def targets(tool: dict, args: dict) -> tuple:
         if isinstance(typed, list):
             paths += [str(t) for t in typed if barred.looks_like_path(t)]
         in_place = in_place or (command in SAVERS and not paths)
-    folders = []
-    for value in paths:
-        if value and "\x00" not in value:
-            folders.append(_folder_of(value))
+    return [str(p) for p in paths if p and "\x00" not in str(p)], in_place, only
+
+
+def targets(tool: dict, args: dict) -> tuple:
+    """The folders a call would write in as far as its arguments say, and whether writing files is all it does."""
+    if tool["name"] == "formcad_steps":
+        from app.automation import forms
+
+        found = [targets(t, a) for t, a in forms.inner_calls(args)]
+        folders = [f for fs, _only in found for f in fs]
+        return list(dict.fromkeys(folders)), bool(found) and all(only for _fs, only in found)
+    paths, in_place, only = _asked(tool, args)
+    folders = [_folder_of(value) for value in paths]
     if in_place:
         folders.append(_document_folder(args))
     return [f for f in dict.fromkeys(folders) if f], only
 
 
-def granted(folder: str) -> bool:
+def named(tool: dict, args: dict) -> list:
+    """The files a call would write, as whole paths."""
+    from app.automation import ops
+
+    if tool["name"] == "formcad_steps":
+        from app.automation import forms
+
+        return list(dict.fromkeys(p for t, a in forms.inner_calls(args) for p in named(t, a)))
+    paths, in_place, _only = _asked(tool, args)
+    out = [_full(p) for p in paths]
+    if in_place:
+        try:
+            own = ops.document(str(args.get("document") or "")).path
+        except ops.OpError:
+            own = ""
+        out += [_full(own)] if own else []
+    return list(dict.fromkeys(out))
+
+
+def stamps(files: list) -> dict:
+    out = {}
+    for path in files:
+        try:
+            if os.path.isfile(path):
+                st = os.stat(path)
+                out[path] = (st.st_mtime_ns, st.st_size, st.st_ino)
+        except OSError:
+            pass
+    return out
+
+
+def written(files: list, before: dict) -> list:
+    """What became of the files a call named: new, or in the place of an older one."""
+    rows = []
+    for path, now in stamps(files).items():
+        old = before.get(path)
+        if old == now:
+            continue
+        row = {"path": path, "bytes": now[1], "replaced": old is not None}
+        if old is not None:
+            row["bytes_before"] = old[1]
+            for kept in (path + ".bak", os.path.splitext(path)[0] + ".bak"):
+                if os.path.isfile(kept):
+                    row["earlier_version"] = kept
+                    break
+        rows.append(row)
+    return rows
+
+
+def _folders() -> list:
     from app.cmd import barred
 
-    return any(inside(folder, r) for r in barred._granted(None, "agent"))
+    return barred._granted(None, "agent")
+
+
+def granted(folder: str) -> bool:
+    return any(inside(folder, r) for r in _folders())
 
 
 def refusal(path) -> str:
@@ -128,6 +192,12 @@ def _judge(path, allowed) -> str:
         full = _full(path)
     except (TypeError, ValueError):
         return "That is not a file name."
+    if allowed is DRY:
+        free = [os.path.realpath(os.path.join(tempfile.gettempdir())), os.path.realpath(os.devnull)]
+        homes = [os.path.realpath(str(config.data_dir()))] + _folders()
+        if any(inside(full, f) for f in free) and not any(inside(full, f) for f in homes) or any(part in ("cache", "Cache") for part in full.split(os.sep)):
+            return ""
+        return DRY_WRITE
     if any(inside(full, f) for f in allowed) and granted(os.path.dirname(full)):
         return ""
     if granted(full):
