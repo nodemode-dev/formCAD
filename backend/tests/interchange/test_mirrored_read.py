@@ -448,10 +448,12 @@ def test_tilted_planes_are_kept_and_named_in_the_report(tmp_path):
     want = [tuple(poly.ocs().to_wcs((x, y, 3))) for x, y in ((1, 2), (5, 2), (5, 9))]
     d, report = read(doc, tmp_path)
     circle, line = model(d)
-    assert circle.normal == [0, -1, 0] and circle.center == [5, 6, 7]
+    middle = poly.ocs().to_wcs((5, 6, 7))
+    assert circle.kind == "spline" and all(math.isclose(Vec3(p).distance(middle), 2) for p in circle.control_points[::2])
     assert line.kind == "polyline3d" and all(Vec3(a).isclose(b) for a, b in zip(line.points, want))
-    assert any("1 object in a tilted plane (1 circle)" in n for n in report.notes)
+    assert any("2 objects in a tilted plane (1 circle, 1 lwpolyline)" in n for n in report.notes)
     out = written(d, tmp_path).modelspace()
+    assert [e.dxftype() for e in out] == ["CIRCLE", "LWPOLYLINE"] and out[0].dxf.radius == 2
     assert out[0].ocs().to_wcs(out[0].dxf.center).isclose(poly.ocs().to_wcs((5, 6, 7)))
 
 

@@ -12,7 +12,7 @@ from ezdxf.math import Vec2, Vec3
 from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxflean, dxfobjs, mtextcolumns, multiattrib, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxflean, dxfobjs, mtextcolumns, multiattrib, sheetfile, tilted
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -580,6 +580,8 @@ class Writer:
                 pass
 
     def write_entity(self, e, lay) -> None:
+        if tilted.KEY in e.extra:
+            e = tilted.back(e)
         fn = getattr(self, "w_" + e.kind, None)
         if fn is None:
             if e.kind == "unknown":

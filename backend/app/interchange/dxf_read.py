@@ -13,7 +13,7 @@ from app.core import plaintext
 from app.doc import scene_objs
 from app.doc.entities import Entity
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxfquick, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxfquick, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile, tilted
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -53,6 +53,7 @@ class Reader:
         self.objs = None
         self.down_pictures = set()
         self.tilted = {}
+        self.stood = {}
         self.windows = {}
         self.unusable = {}
         self.quick = quick
@@ -610,11 +611,12 @@ class Reader:
                 turn = math.pi - turn if picture else turn
             ocs.flip(self.d, ent, picture, turn)
         elif face == 0:
-            flat = ocs.untilted(ent, ent.normal)
-            if flat is not None:
-                self.r.convert("flat polyline in a tilted plane to 3D polyline")
-                return flat
-            if ent.kind not in ocs.HELD_TILTED:
+            stood = tilted.stand(ent)
+            if stood is not None:
+                if not tilted.nearly_up(ent.normal):
+                    self.stood[ent.kind] = self.stood.get(ent.kind, 0) + 1
+                return stood
+            if ent.kind not in ocs.HELD_TILTED and not tilted.nearly_up(ent.normal):
                 self.tilted[ent.kind] = self.tilted.get(ent.kind, 0) + 1
         return ent
 
@@ -1357,6 +1359,9 @@ class Reader:
         sheetfile.finish_windows(self.doc, d, self.windows)
         for ins, texts in self.shift_jobs:
             self.attrib_shifts(ins, texts)
+        if self.stood:
+            n = sum(self.stood.values())
+            self.r.note("%d object%s in a tilted plane (%s) %s shown as seen from above, at the right place. Saved as DXF or DWG without a change of shape, %s back in %s plane." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.stood.items())), "is" if n == 1 else "are", "it goes" if n == 1 else "they go", "its" if n == 1 else "their"))
         if self.tilted:
             n = sum(self.tilted.values())
             self.r.note("%d object%s in a tilted plane (%s) %s drawn flat, so the place can be wrong. The direction of the plane is kept when the drawing is saved." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.tilted.items())), "is" if n == 1 else "are"))
