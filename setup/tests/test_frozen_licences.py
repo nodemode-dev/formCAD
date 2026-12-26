@@ -56,7 +56,7 @@ def freeze(tmp_path, area, stray="", line_end="\n"):
     repo = tmp_path / "repo"
     for folder in ("setup", "apps", "src-tauri", "frontend/dist", "occt", f"{area}/venv/bin"):
         (repo / folder).mkdir(parents=True)
-    for source in (SETUP / "lib.sh", CHECK, SETUP / "notices_system.py", SETUP / "locked_packages.py", SETUP / f"freeze_{area}"):
+    for source in (SETUP / "lib.sh", CHECK, SETUP / "notices_system.py", SETUP / "locked_packages.py", SETUP / "single_files.py", SETUP / f"freeze_{area}"):
         if source.exists():
             shutil.copy(source, repo / "setup" / source.name)
     (repo / "frontend" / "dist" / "index.html").write_text("x", encoding="utf-8")
