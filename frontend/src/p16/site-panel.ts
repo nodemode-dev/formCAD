@@ -115,10 +115,12 @@ export function sitePanel(): DockPanel {
         const cells = [(Number(r.sta) / 1000).toFixed(3), g === null ? '' : (g / 1000).toFixed(3), d === null ? '' : (d / 1000).toFixed(3), g === null || d === null ? '' : ((d - g) / 1000).toFixed(3)];
         cells.forEach((v, i) => setText(tr.children[i] as HTMLElement, v));
       }, (r) => String(r.sta));
+      let asked = 0;
       const loadAlign = async (id: string): Promise<void> => {
-        if (!id) { render([]); return; }
+        if (!id) { asked++; render([]); arep.set([]); return; }
+        const me = ++asked;
         const r = await bim.siteGet<Json>(`alignments/${encodeURIComponent(id)}?step=10000`);
-        if (!r) return;
+        if (!r || me !== asked) return;
         render((r.profile ?? []) as Json[]);
         const g = (r.grades ?? []) as Json[];
         arep.set([`${t('Stations')}: ${(r.stations as number[]).map((s) => (s / 1000).toFixed(3)).join(', ')}`, g.length ? `${t('Grades')}: ${g.map((x) => `${x.grade_percent}%`).join(', ')}` : t('No vertical profile yet.')]);
@@ -138,14 +140,22 @@ export function sitePanel(): DockPanel {
       };
       let pending = '';
       ab.body.append(aSel.el, aName.el, aStart.el, aBear.el, aSta.el, aEls.el, aProf.el, buttons(button('Save alignment', saveAlign, 'primary')), wrap, arep.el);
-      aSel.input.addEventListener('change', () => {
-        const a = ((bim.site?.alignments ?? []) as Json[]).find((x) => x.id === aSel.get());
-        if (a) {
-          aName.set(String(a.name)); aStart.set((a.start as number[]).join(', ')); aBear.set(Number(a.bearing)); aSta.set(Number((a.stations as number[])[0]));
-          aEls.set(elementText(a.elements as Json[])); aProf.set(((a.profile ?? []) as number[][]).map((p) => p.join(', ')).join('\n'));
-        }
-        void loadAlign(aSel.get());
-      });
+      const picked = (): Json | undefined => ((bim.site?.alignments ?? []) as Json[]).find((x) => x.id === aSel.get());
+      const fillAlign = (a: Json | undefined): void => {
+        if (!a) return;
+        aName.set(String(a.name)); aStart.set((a.start as number[]).join(', ')); aBear.set(Number(a.bearing)); aSta.set(Number((a.stations as number[])[0]));
+        aEls.set(elementText(a.elements as Json[])); aProf.set(((a.profile ?? []) as number[][]).map((p) => p.join(', ')).join('\n'));
+      };
+      let shape = '', ground = '';
+      const followAlign = (): void => {
+        const a = picked(), was = shape, stood = ground;
+        shape = a ? JSON.stringify(a) : '';
+        ground = JSON.stringify([bim.docId, ((bim.site?.surfaces ?? []) as Json[]).map((x) => [x.id, x.points, x.z, x.visible]), bim.site?.stamp ?? '']);
+        if (!a) { if (was) void loadAlign(''); return; }
+        if (shape !== was) fillAlign(a);
+        if (shape !== was || ground !== stood) void loadAlign(String(a.id));
+      };
+      aSel.input.addEventListener('change', () => { shape = ''; followAlign(); if (!aSel.get()) void loadAlign(''); });
 
       const gb = section('Grading');
       const gType = selectCtl('Object', [['pad', 'Building pad'], ['pond', 'Pond'], ['swale', 'Swale']]);
@@ -340,7 +350,7 @@ export function sitePanel(): DockPanel {
         setClass(lostActs, 'is-gone', !gone.length);
         const als = (s.alignments ?? []) as Json[];
         const next = JSON.stringify([clouds().map((c) => [c.id, c.name]), als.map((a) => [a.id, a.name]), s.show, s.contour]);
-        if (next === sig) return;
+        if (next === sig) { followAlign(); return; }
         sig = next;
         const csel = cloudSel.input as HTMLSelectElement;
         const keepC = csel.value;
@@ -351,6 +361,7 @@ export function sitePanel(): DockPanel {
         pending = '';
         asel.replaceChildren(new Option(t('New alignment'), ''), ...als.map((a) => new Option(`${a.id} ${a.name}`, String(a.id))));
         asel.value = als.some((a) => a.id === keepA) ? keepA : '';
+        followAlign();
         const show = (s.show ?? {}) as Json;
         contours.set(show.contours !== false); bands.set(show.bands !== false); arrows.set(!!show.slopes);
         if (document.activeElement !== interval.input) interval.set(Number(s.contour ?? 1000));

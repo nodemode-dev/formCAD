@@ -118,14 +118,14 @@ function files(): Section {
 function sheets(): Section {
   const s = section('Plan and profile sheets');
   const al = choice('Alignment', alignmentsOf, 'Draw an alignment first'), paper = selectCtl('Paper', PAPERS), scale = selectCtl('Scale', SCALES), vex = selectCtl('Stretch levels', [['', 'What fits'], ['10', '10 times'], ['5', '5 times'], ['2', '2 times'], ['1', 'Not at all']]);
-  const every = numberCtl('Cross section every (m)', 20), sc = selectCtl('Cross section scale', [['200', '1:200'], ['100', '1:100'], ['250', '1:250'], ['500', '1:500']]);
+  const every = numberCtl('Cross section every (m)', 20), sc = selectCtl('Cross section scale', [['', 'What fits'], ['50', '1:50'], ['200', '1:200'], ['100', '1:100'], ['250', '1:250'], ['500', '1:500']]);
   const cor = choice('Road', () => rows('corridors').map((c) => [String(c.id), `${c.id} · ${rows('alignments').find((a) => a.id === c.alignment)?.name ?? ''}`]), 'Make a road first');
   const rep = reportBox(3);
   const told = (r: Json | null): void => { if (r) rep.set([((r.sheets ?? []) as Json[]).map((x) => x.number).join(', '), r.vexag ? `${t('Levels stretched')} ${r.vexag} ${t('times')}` : '']); };
   const run = (op: string, v: Json): void => void bim.siteCall<Json>('POST', `do/${op}`, v).then((r) => told((r?.result as Json) ?? null));
   const fmt = selectCtl('Format', [['pdf', 'PDF, one file'], ['dwg', 'DWG, one file per sheet'], ['dxf', 'DXF, one file per sheet']]);
   s.body.append(al.el, pair(paper.el, scale.el), vex.el, buttons(button('Make plan and profile sheets', () => run('sheets_along', { alignment: al.get(), paper: paper.get(), scale: Number(scale.get()), vexag: vex.get() }), 'primary')), cor.el, pair(every.el, sc.el),
-    buttons(button('Make cross section sheets', () => run('sheets_across', { corridor: cor.get(), paper: paper.get(), every: (every.get() ?? 20) * 1000, scale: Number(sc.get()) })), button('Make table sheets', () => run('sheets_tables', { paper: paper.get() }))),
+    buttons(button('Make cross section sheets', () => run('sheets_across', { corridor: cor.get(), paper: paper.get(), every: (every.get() ?? 20) * 1000, ...(sc.get() ? { scale: Number(sc.get()) } : {}) })), button('Make table sheets', () => run('sheets_tables', { paper: paper.get() }))),
     buttons(button('Show the sheets', () => void bimStage.setArea('sheets'))), fmt.el, buttons(button('Publish...', () => void (async () => {
       const p = fmt.get() === 'pdf' ? await pickPath('save', 'Publish Sheets', 'site.pdf', PDF, 'Publish') : await pickPath('save', 'Publish Sheets into a Folder', 'sheets', [], 'Publish');
       if (!p) return;

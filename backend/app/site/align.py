@@ -146,7 +146,7 @@ def curves(al: dict) -> list:
             continue
         g1, g2 = (b[1] - a[1]) / (b[0] - a[0]), (c[1] - b[1]) / (c[0] - b[0])
         rec = {"pvi": b[0], "pvi_z": b[1], "from": b[0] - L / 2.0, "to": b[0] + L / 2.0, "length": L, "g1": g1, "g2": g2, "z": b[1] - g1 * L / 2.0,
-               "kind": "crest" if g1 > g2 else "sag", "k_m": round(L / 1000.0 / max(abs(g2 - g1) * 100.0, 1e-9), 3), "turn": None}
+               "kind": "crest" if g1 > g2 else "sag", "k_m": round(L / 1000.0 / (abs(g2 - g1) * 100.0), 3) if abs(g2 - g1) > 1e-6 else None, "turn": None}
         if g1 * g2 < 0:
             x = -g1 * L / (g2 - g1)
             rec["turn"] = [rec["from"] + x, rec["z"] + g1 * x / 2.0]

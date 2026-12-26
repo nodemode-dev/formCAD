@@ -97,3 +97,32 @@ def test_fire_flow_and_a_storm_are_read_in_the_window(page, api, civil):
     s.get_by_role("button", name="Follow the storm").click()
     until(lambda: "MH1: peak" in s.inner_text(), what="the outfall")
     shot(page, "storm")
+
+
+def test_the_station_table_follows_a_profile_changed_elsewhere_and_one_part_is_open(page, api, civil, data_dir):
+    save = lambda **v: api.post("/api/docs/%s/site/do/alignment_save" % civil, v)["result"]
+    road = save(name="Main", corners=[{"x": 0, "y": 0}, {"x": 100000, "y": 0}], profile=[[0, 3000], [100000, 3000]])["id"]
+    tab(page, "Roads")
+    s = opened(page, "Alignments")
+    until(lambda: page.locator(".site-sec:not(.is-gone):not(.is-folded)").count() == 1, what="one open part")
+    until(lambda: s.locator("select option", has_text="Main").count() == 1 or "New alignment" in s.inner_text(), what="the road to pick")
+    choose(page, s.get_by_role("button", name="Alignment", exact=True), "%s Main" % road)
+    last = s.locator(".bim-table tbody tr").last
+    until(lambda: "3.000" in last.inner_text(), what="the first level")
+    save(id=road, profile=[[0, 3000], [100000, 8000]])
+    until(lambda: "8.000" in last.inner_text(), what="the new level")
+    assert "100000, 8000" in s.locator("textarea").last.input_value()
+
+
+@pytest.mark.parametrize("look", ["dark", "light"])
+def test_survey_labels_stand_out_on_the_ground(page, api, civil, look):
+    api.post("/api/docs/%s/site/surfaces" % civil, {"name": "Ground", "points": [[x * 1000, y * 1000, x * 40] for x in range(-40, 41, 20) for y in range(-40, 41, 20)]})
+    api.post("/api/docs/%s/site/points" % civil, {"points": [[x * 1000, y * 1000, x * 40] for x in range(-30, 31, 20) for y in range(-30, 31, 20)]})
+    page.evaluate("v => document.documentElement.setAttribute('data-theme', v)", look) if False else None
+    if look == "light":
+        page.locator("button[aria-label*='heme'], button[title*='heme'], button[aria-label*='ight'], button[title*='ight']").first.click()
+    page.wait_for_timeout(800)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Zoom to Fit").first.click()
+    page.wait_for_timeout(1200)
+    shot(page, "labels-" + look)

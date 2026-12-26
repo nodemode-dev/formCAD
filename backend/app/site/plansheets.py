@@ -398,7 +398,7 @@ def profile_view(St: dict, v: dict) -> list:
             z = float(A.profile_zs(al, [m])[0])
             out.append(_tx("C-ANNO-TEXT", [X(m), Y(z) + 2.5 * k], "%+.2f%%" % (gr * 100.0), 2.2, "bc", math.degrees(math.atan(gr * vx))))
         for c in A.curves(al):
-            if not s0 <= c["pvi"] <= s1:
+            if not s0 <= c["pvi"] <= s1 or c["k_m"] is None:
                 continue
             x = X(c["pvi"])
             up = c["kind"] == "crest"
@@ -535,7 +535,7 @@ def table(St: dict, v: dict) -> dict:
         from app.site.roads import station_text
 
         if k == "profile":
-            cv = {c["pvi"]: c for c in A.curves(al)}
+            cv = {c["pvi"]: c for c in A.curves(al) if c["k_m"] is not None}
             g = {x["from"]: x["grade_percent"] for x in A.grades(al)}
             return {"columns": ["Station", "Level m", "Grade out %", "Curve m", "K"], "widths": [28, 24, 26, 22, 18], "rows": [[station_text(al, p[0]), "%.3f" % (p[1] / 1000.0), "%+.3f" % g[p[0]] if p[0] in g else "", "%.1f" % (cv[p[0]]["length"] / 1000.0) if p[0] in cv else "", "%.1f" % cv[p[0]]["k_m"] if p[0] in cv else ""] for p in sorted(al["profile"])]}
         rows = []
@@ -694,18 +694,30 @@ def _pages(St: dict, raw: dict) -> dict:
     use = sorted({int(np.argmin(np.abs(sta - x))) for x in want} | {0, len(sta) - 1})
     rows = [allr[i] for i in use]
     paper = SH._paper(raw.get("paper") or "A1")
-    scale, vx = int(float(raw.get("scale") or 200)), float(raw.get("vexag") or 1.0)
+    vx = float(raw.get("vexag") or 1.0)
     _, _, area = SH.sheet_area(paper)
     W, H = area[2] - area[0] - 12.0, area[3] - area[1] - SH.TITLE_BAND - 14.0
-    cw, ch = _cell(rows, scale, vx)
-    nc, nr = int(W * scale // cw), int(H * scale // ch)
+
+    def fit(scale):
+        cw, ch = _cell(rows, scale, vx)
+        return int(W * scale // cw), int(H * scale // ch), cw, ch
+
+    scale = int(float(raw.get("scale") or 0))
+    if not scale:
+        need = {q: math.ceil(len(rows) / (fit(q)[0] * fit(q)[1])) for q in (20, 25, 50, 100, 125, 150, 200, 250, 500, 1000) if fit(q)[0] and fit(q)[1]}
+        most = need.get(200) or min(need.values(), default=1)
+        scale = min((q for q, n in need.items() if n <= most), default=1000)
+    nc, nr, cw, ch = fit(scale)
     if nc < 1 or nr < 1:
         raise SiteError("A cross section does not fit on %s at 1:%d; use a larger sheet or a smaller scale." % (paper["name"].split(" (")[0], scale))
     per = nc * nr
     pages = [rows[i:i + per] for i in range(0, len(rows), per)]
     if len(pages) > 60:
         raise SiteError("That makes %d sheets; space the sections further apart." % len(pages))
-    views = [{"type": "sitesections", "corridor": cid, "stations": [r["sta"] for r in pg], "columns": min(nc, math.ceil(len(pg) / min(nr, max(math.ceil(len(pg) / nc), 1)))), "vexag": vx, "cell": [cw, ch], "every": every, "scale": scale} for pg in pages]
+    lay = lambda n: min(nc, math.ceil(n / min(nr, max(math.ceil(n / nc), 1))))
+    n = len(pages[0])
+    cw, ch = min(W * scale / lay(n), 2.0 * cw), min(H * scale / math.ceil(n / lay(n)), 2.0 * ch)
+    views = [{"type": "sitesections", "corridor": cid, "stations": [r["sta"] for r in pg], "columns": lay(len(pg)),"vexag": vx, "cell": [cw, ch], "every": every, "scale": scale} for pg in pages]
     return {"corridor": cid, "alignment": c["alignment"], "views": views, "paper": paper["name"], "area": area, "scale": scale, "sections": len(rows)}
 
 
