@@ -17,7 +17,7 @@ from pathlib import Path
 
 from app.core import busy, config
 from app.routers.events import hub
-from app.services import fetch, kernel_care
+from app.services import fetch, kernel_care, kernel_side
 
 WORKER = "formcad-kernel"
 EXE = WORKER + (".exe" if sys.platform.startswith("win") else "")
@@ -404,6 +404,10 @@ def call(method: str, params: dict | None = None, timeout: float = 30.0):
     global _serving
     ticket = object()
     timeout = patience_for(method, params, timeout)
+    if kernel_side.wanted(method, params):
+        found = _here()[1]
+        if found and found[2] != "browser":
+            return kernel_side.read(sys.modules[__name__], found[0], method, params, timeout)
     with busy.lent(lambda: abort(ticket)):
         busy.check(KernelError)
         if not busy.in_turn(_turn, timeout, KernelError):
