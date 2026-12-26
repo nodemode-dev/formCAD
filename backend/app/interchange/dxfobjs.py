@@ -430,7 +430,7 @@ class Merge:
                 continue
             och = _hx(oc.dxf.handle)
             self.M[c] = och
-            if self.items[c][0] in REPLACE and oc.dxftype() == self.items[c][0]:
+            if self.items[c][0] in REPLACE and oc.dxftype() == self.items[c][0] and "\nformCAD" not in self.items[c][2]:
                 if self.claim(c, _hx(odict.dxf.handle), (odict, key)):
                     self.replaced[c] = oc
             else:

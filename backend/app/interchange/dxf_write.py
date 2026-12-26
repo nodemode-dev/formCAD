@@ -182,6 +182,10 @@ class Writer:
             self.write_layer(rec)
         for rec in d.tables["dimstyles"].values():
             self.write_dimstyle(rec)
+        if self.rank >= R2007 and any(e.kind == "table" for e in d.ents.values()):
+            from app.interchange import dxf_tablewrite
+
+            dxf_tablewrite.write_styles(self)
         for rec in d.tables["mlinestyles"].values():
             try:
                 self.write_mline_style(SimpleNamespace(style=rec["name"], style_def=rec))
@@ -643,8 +647,10 @@ class Writer:
                 self.copy_common(e, t)
                 out.append(t)
             return out
-        if e.kind in ("ray", "xline"):
-            return None
+        if e.kind == "table":
+            from app.interchange import dxf_tablewrite
+
+            return dxf_tablewrite.plain(e, self.d)
         return None
 
     def copy_common(self, src, dst) -> None:
@@ -1215,39 +1221,27 @@ class Writer:
             self.r.warn("The sheet viewport of layout %s was not written: %s" % (name, err))
 
     def w_table(self, e, lay):
-        self.counter["T"] += 1
-        name = "*T%d" % self.counter["T"]
+        from app.interchange import dxf_tablewrite
+
+        name = self.free_block("T")
         blk = self.doc.blocks.new(name)
         self.blocks[name] = blk
-        from app.doc.entities import Line, Text
-
-        x, y = float(e.position[0]), float(e.position[1])
-        widths, heights = [float(v) for v in e.col_widths], [float(v) for v in e.row_heights]
-        tw, th = sum(widths), sum(heights)
-        props = {"layer": e.layer or "0"}
-        yy = y
-        edges_y = [y]
-        for h in heights:
-            yy -= h
-            edges_y.append(yy)
-        xx = x
-        edges_x = [x]
-        for w in widths:
-            xx += w
-            edges_x.append(xx)
-        for ey in edges_y:
-            blk.new_entity("LINE", {**props, "start": (x, ey, 0), "end": (x + tw, ey, 0)})
-        for ex in edges_x:
-            blk.new_entity("LINE", {**props, "start": (ex, y, 0), "end": (ex, y - th, 0)})
-        for ri, row in enumerate(e.cells):
-            for ci, cell in enumerate(row):
-                txt = str(cell.get("text", "") or "")
-                if not txt:
-                    continue
-                hh = float(cell.get("height") or e.text_height or 2.5)
-                blk.new_entity("TEXT", {**props, "insert": (edges_x[ci] + 1.0, edges_y[ri] - heights[ri] / 2.0 - hh / 2.0, 0), "height": hh, "text": C.esc_line(txt)})
-        ent = self.new(lay, "INSERT", {"name": name, "insert": (0.0, 0.0, 0.0)}, e)
+        for part in dxf_tablewrite.picture(e, self.d):
+            getattr(self, "w_" + part.kind)(part, blk)
+        if self.dwg_year or self.rank < R2007:
+            return self.new(lay, "INSERT", {"name": name, "insert": _p3(e.position)}, e)
+        ent = dxf_tablewrite.entity(self, e, name, lay.layout_key)
+        self.doc.entitydb.add(ent)
+        lay.add_entity(ent)
         return ent
+
+    def free_block(self, letter: str) -> str:
+        """The next name of a block without a name of its own that neither the drawing nor the file has taken."""
+        while True:
+            self.counter[letter] = self.counter.get(letter, 0) + 1
+            name = "*%s%d" % (letter, self.counter[letter])
+            if not self.d.tables["blocks"].has(name) and name not in self.blocks:
+                return name
 
     def w_drawann(self, e, lay):
         from app.drawann import explode
@@ -1287,8 +1281,7 @@ class Writer:
         return out or None
 
     def w_assoc_array(self, e, lay):
-        self.counter["A"] += 1
-        name = "*A%d" % self.counter["A"]
+        name = self.free_block("A")
         blk = self.doc.blocks.new(name)
         self.blocks[name] = blk
         try:

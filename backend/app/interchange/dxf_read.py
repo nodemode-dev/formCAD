@@ -292,6 +292,15 @@ class Reader:
                 continue
             if tname in d.tables:
                 d.tables[tname].load_list(payload)
+        from app.interchange import dxf_table
+
+        self.table_styles = dxf_table.styles(doc, d.metric)
+        for rec in self.table_styles.values() if not len(d.tables["tablestyles"]) else ():
+            d.tables["tablestyles"].put(rec)
+        if not d.tables["tablestyles"].has("Standard"):
+            d.tables["tablestyles"].put(T.new_tablestyle(d.metric))
+        if not d.tables["tablestyles"].has(str(d.header.get("CTABLESTYLE", "Standard"))):
+            d.header["CTABLESTYLE"] = "Standard"
 
     def read_blocks(self, fc: dict) -> None:
         d = self.d
@@ -633,7 +642,13 @@ class Reader:
                 snap = entity_from_dict(copy.deepcopy(payload["ent"]))
             except Exception:
                 return ent
-            if sig and C.sig_of(C.sig_values(ent)) != sig and ent.kind == kind:
+            if kind == "table" and ent.kind in ("table", "insert"):
+                from app.interchange import dxf_table
+
+                if not dxf_table.adopted(ent, snap):
+                    self.r.note("A table was changed by another program; it is read as it is now in the file.")
+                    return ent
+            elif sig and C.sig_of(C.sig_values(ent)) != sig and ent.kind == kind:
                 self.r.note("A %s was edited by another program; its extra FormCAD data was ignored." % kind)
                 return ent
             if ent.kind not in (kind, "insert", "lwpolyline", "spline", "leader", "mleader", "mline", "dimension", "hatch"):
@@ -827,6 +842,9 @@ class Reader:
         if own is not None:
             if name:
                 self.drop_blocks.add(name)
+            style = self.table_styles.get(str(e.xtags.get_subclass("AcDbTable").get_first_value(342, "")).upper())
+            if style is not None and self.d.tables["tablestyles"].has(style["name"]):
+                own.style = style["name"]
             return own
         if blk is None:
             self.r.warn("A table has neither cells FormCAD reads nor a picture in the file; it is left out.")
