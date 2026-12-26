@@ -21,7 +21,7 @@ def get(h: dict, tid: str) -> dict:
 
 
 def _part(h: dict, what: str, raw) -> dict | None:
-    if not raw:
+    if raw is None or raw is False or raw == "":
         return None
     if not isinstance(raw, dict):
         raise M.BuildingError("The %s of a room type is {type} or {thickness, material%s}." % (what, ", height" if what == "ceiling" else ""))

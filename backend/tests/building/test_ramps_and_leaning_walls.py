@@ -121,3 +121,15 @@ def test_walls_attached_to_a_roof_reach_it_and_share_no_space_with_it(doc, roof,
     for w in walls:
         assert (body(doc, w) ^ top).volume() < 1000
         assert (body(doc, w).translate([0, 0, 1.0]) ^ top).volume() > 5e5
+
+
+def test_a_plan_marks_each_flight_with_an_arrow_and_the_slope_once(doc):
+    from app.building import model as M
+    from app.building import ramps
+    from app.doc.service import service
+
+    r = add(doc, kind="ramp", start=[0, 0], width=1200, rise=1500, slope=100 / 12)
+    h = M.header(service.get(doc.id).drawing)
+    got = ramps.plan(h, h["elements"][r], 50)
+    assert [p["pts"] for p in got if p.get("arrow")] == [[[0, 0], [pytest.approx(9000), 0]], [[pytest.approx(10525), 0], [pytest.approx(19525), 0]]]
+    assert [p["s"] for p in got if p["k"] == "t"] == ["1:12"]

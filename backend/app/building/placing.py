@@ -70,8 +70,8 @@ def _spots(w: dict) -> list:
     """Points along the middle and just inside both faces of a wall: a roof drawn to the axis of a wall lies over half of it."""
     L, o = walls.length(w), max(w["thickness"] / 2.0 - 2.0, 0.0)
     out = []
-    for k in range(1, 10):
-        c, _, n = walls.at(w, L * k / 10.0)
+    for k in (0.015, 0.03, *(i / 10.0 for i in range(1, 10)), 0.97, 0.985):
+        c, _, n = walls.at(w, L * k)
         out += [(c[0] + n[0] * s, c[1] + n[1] * s) for s in (0.0, o, -o)]
     return out
 
