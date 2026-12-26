@@ -20,6 +20,9 @@ import type { CanvasApi, CanvasDeps, CanvasEvents, ConstraintBar, CursorMode, Di
 
 const VIEW_KEY = 'formCAD.canvasView';
 const WORK_MS = 10;
+const WORK_STILL_MS = 24;
+const MOVING_MS = 150;
+const SHOW_MS = 200;
 const KEEP_ITEMS = 2000;
 
 interface Cfg {
@@ -76,6 +79,9 @@ export class Renderer implements CanvasApi {
   private underKey = '';
   private exact = false;
   private exactTimer = 0;
+  private settleTimer = 0;
+  private movedAt = -Infinity;
+  private shownAt = -Infinity;
   private picsMgr: Pictures | null = null;
 
   private get pictures(): Pictures {
@@ -281,12 +287,19 @@ export class Renderer implements CanvasApi {
     const cam = this.cam;
     const band = cam.band();
     const vb = { cx: cam.cx, cy: cam.cy, height: cam.height, wpp: 1 / cam.scale };
-    this.store.refreshStale(vb, band, cam.visible());
+    const t0 = performance.now();
+    const moving = t0 - this.movedAt < MOVING_MS;
+    const waits = this.store.refreshStale(vb, band, cam.visible(), moving);
     let more = false;
     if (this.store.pending()) {
-      more = this.store.work(WORK_MS, vb, band, cam.visible());
-      this.dirtyScene = true;
+      more = this.store.work(moving ? WORK_MS : WORK_STILL_MS, vb, band, cam.visible());
+      if (!more || t0 - this.shownAt > SHOW_MS) this.dirtyScene = true;
     }
+    if (waits && !more) {
+      window.clearTimeout(this.settleTimer);
+      this.settleTimer = window.setTimeout(() => this.schedule(), MOVING_MS);
+    }
+    if (this.dirtyScene) this.shownAt = performance.now();
     if (this.dirtyBg) this.paintBg();
     if (this.dirtyScene) this.paintScene(band);
     if (this.dirtyTop) this.paintTop();
@@ -453,6 +466,7 @@ export class Renderer implements CanvasApi {
   }
 
   private viewChanged(): void {
+    this.movedAt = performance.now();
     this.dirtyBg = true;
     this.dirtyScene = true;
     this.dirtyTop = true;
@@ -524,6 +538,7 @@ export class Renderer implements CanvasApi {
     }
     this.cam.fit(box);
     this.viewChanged();
+    this.movedAt = -Infinity;
   }
 
   setDocument(id: string | null): void {

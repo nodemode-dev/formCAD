@@ -1,3 +1,4 @@
+import { SCENE_MEDIA, unpackScene } from '../canvas/packed';
 import type { DisplayItem, DisplayPayload } from '../canvas/types';
 
 export interface Health { ok: boolean; version: string }
@@ -165,8 +166,8 @@ async function stillWorking(path: string): Promise<boolean> {
 
 export const stopWork = (id: string): Promise<{ stopping: boolean }> => call('POST', `/api/busy/${encodeURIComponent(id)}/stop`);
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+export async function call<T>(method: string, path: string, body?: unknown, accept?: string): Promise<T> {
+  const headers: Record<string, string> = accept ? { Accept: accept } : {};
   const tok = token();
   if (tok) headers['X-FormCAD-Token'] = tok;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -195,6 +196,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     throw new ApiError(res.status, message);
   }
   if (res.status === 204) return undefined as T;
+  if (accept && res.headers.get('Content-Type') === SCENE_MEDIA) return unpackScene(await res.arrayBuffer()) as T;
   return await res.json() as T;
 }
 
@@ -220,7 +222,7 @@ export const api = {
 
   display: (id: string, since?: number, space?: string): Promise<DisplayPayload> => {
     const q = [since === undefined ? '' : `since=${since}`, space ? `space=${encodeURIComponent(space)}` : ''].filter(Boolean).join('&');
-    return call('GET', `/api/docs/${enc(id)}/display${q ? `?${q}` : ''}`);
+    return call('GET', `/api/docs/${enc(id)}/display${q ? `?${q}` : ''}`, undefined, `${SCENE_MEDIA}, application/json`);
   },
 
   underlay: async (id: string, handle: string | number): Promise<Blob> => {

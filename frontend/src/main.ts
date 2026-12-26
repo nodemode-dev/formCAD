@@ -44,9 +44,10 @@ import './agent-dock';
 import './agent-window';
 import './ui/desktop-entry';
 import { startPlatform } from './ui/platform';
+import { sceneFirst } from './io/scene-first';
 import './io/android';
 
-if (!WEB) hideBrowserMenu();
+if (!WEB) { hideBrowserMenu(); window.fetch = sceneFirst(window.fetch.bind(window)); }
 if (import.meta.env.DEV) void import('./dev-hooks');
 startPlatform();
 startScale();
