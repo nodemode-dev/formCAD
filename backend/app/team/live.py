@@ -36,7 +36,20 @@ def link_of(d) -> dict | None:
         return None
     if t.get("cert"):
         wire.know(t["url"], t["cert"])
-    return t
+    now = wire.current(t["url"])
+    return t if now == t["url"] else {**t, "url": now}
+
+
+def rejoined(url: str) -> None:
+    """After joining again: drawings shared under the server's old address go on at the new one, and those it had refused try again."""
+    for s in list(sessions.values()):
+        now = wire.current(s.url)
+        if now != s.url:
+            s.url = now
+            with s.doc.lock:
+                s.doc.drawing.header[shared.LINK] = s.plain()
+        if s.url == url and s.state == "refused" and not s.stopped.is_set():
+            s.again()
 
 
 def _places_file() -> str:
@@ -144,9 +157,17 @@ class Session:
         return {**self.plain(), "slot": co.slot, "origin": co.origin, "rev": co.rev, "seq": co.seq, "queue": [c.row() for c in co.pending]}
 
     def start(self) -> None:
-        self.threads = [threading.Thread(target=self._reader, name="team-live-in", daemon=True), threading.Thread(target=self._writer, name="team-live-out", daemon=True)]
+        self.threads = [threading.Thread(target=self._reader, name="team-live-in", daemon=True), threading.Thread(target=self._writer, name="team-live-out", daemon=True), threading.Thread(target=self._beat, name="team-live-beat", daemon=True)]
         for t in self.threads:
             t.start()
+
+    def again(self) -> None:
+        if self.threads[0].is_alive():
+            return
+        self.replaced = []
+        self._set("connecting")
+        self.threads[0] = threading.Thread(target=self._reader, name="team-live-in", daemon=True)
+        self.threads[0].start()
 
     def stop(self) -> None:
         self.stopped.set()
@@ -210,7 +231,13 @@ class Session:
                 if err.status in (401, 403):
                     self._set("refused", str(err))
                     return
-            except (InvalidHandshake, *SOCKET_ERRORS):
+            except InvalidHandshake:
+                said = self._turned_away()
+                if said:
+                    self._offline()
+                    self._set("refused", said + " Your changes stay in this copy. Join the team server again to go on.")
+                    return
+            except SOCKET_ERRORS:
                 pass
             except Exception as err:
                 self.fails += 1
@@ -479,7 +506,6 @@ class Session:
 
     def _writer(self) -> None:
         co = self.co
-        pinged = 0.0
         while not self.stopped.is_set():
             co.wake.wait(0.05 if self.peers and self.live else 0.4)
             co.wake.clear()
@@ -491,20 +517,34 @@ class Session:
                 if self.peers:
                     self._send_presence(ws)
                     self._send_holds(ws)
-                now = time.monotonic()
-                if now - pinged > PING_EVERY:
-                    pinged = now
-                    ws.send('{"t":"ping"}')
                 if not co.pending:
                     if co.mixed:
                         co.settle()
-                    self._send_check(ws, now)
+                    self._send_check(ws, time.monotonic())
             except TeamError as err:
                 if err.status not in (409, 503):
                     self.note(str(err), "warn")
                 self._drop(ws)
             except Exception:
                 self._drop(ws)
+
+    def _beat(self) -> None:
+        """Goes on while a large change is on its way, so the host does not take this computer for gone."""
+        while not self.stopped.wait(PING_EVERY):
+            ws = self.ws
+            if self.live and ws is not None:
+                try:
+                    ws.send('{"t":"ping"}')
+                except Exception:
+                    self._drop(ws)
+
+    def _turned_away(self) -> str:
+        """Why the host does not open the connection; nothing where it only cannot be reached."""
+        try:
+            rows = wire.request(self.url, "GET", "/live/docs")["docs"]
+        except TeamError as err:
+            return str(err) if err.status in (401, 403) else ""
+        return "" if any(r["id"] == self.remote for r in rows) else "The host does not share this drawing any more."
 
     def _drop(self, ws) -> None:
         self.live = False

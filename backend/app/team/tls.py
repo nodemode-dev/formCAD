@@ -15,17 +15,16 @@ def fingerprint(pem: str) -> str:
     return hashlib.sha256(der).hexdigest()
 
 
-def _covers(pem: str, hosts: list) -> bool:
+def _usable(pem: str, key: Path) -> bool:
+    """The certificate stays the same at every address, because people know it by its fingerprint."""
     from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
 
-    cert = x509.load_pem_x509_certificate(pem.encode())
     try:
-        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    except x509.ExtensionNotFound:
+        public = x509.load_pem_x509_certificate(pem.encode()).public_key()
+        return serialization.load_pem_private_key(key.read_bytes(), None).public_key() == public
+    except (ValueError, TypeError, OSError):
         return False
-    have = {str(a) for a in san.get_values_for_type(x509.IPAddress)}
-    left = cert.not_valid_after_utc - datetime.datetime.now(datetime.timezone.utc)
-    return all(h in have for h in hosts) and left.days > 30
 
 
 def ensure(folder: Path, host: str) -> dict:
@@ -45,7 +44,7 @@ def ensure(folder: Path, host: str) -> dict:
     hosts = sorted(h.split("%")[0] for h in hosts - {"0.0.0.0", "::"})
     if cert_p.exists() and key_p.exists():
         pem = cert_p.read_text()
-        if _covers(pem, hosts):
+        if _usable(pem, key_p):
             return {"cert": str(cert_p), "key": str(key_p), "pem": pem, "fingerprint": fingerprint(pem)}
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "formCAD team server")])

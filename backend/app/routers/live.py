@@ -127,6 +127,7 @@ def servers() -> dict:
 @router.post("/team/join")
 def join(body: JoinBody) -> dict:
     got = _run(wire.enter, body.url, body.token, body.user, body.fingerprint)
+    live.rejoined(got["url"])
     return {k: v for k, v in got.items() if k != "cert"} | _run(wire.request, got["url"], "GET", "/live/docs")
 
 

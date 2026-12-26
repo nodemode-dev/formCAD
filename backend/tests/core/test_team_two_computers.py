@@ -1,5 +1,3 @@
-import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -141,3 +139,84 @@ def test_a_version_and_a_release_are_never_older_than_what_they_follow(docs, eng
     rows = engine.get("%s/docs/%s/log" % (vault, first["doc"]))
     rows = rows.get("versions") or rows.get("log") or rows
     assert [r["message"] for r in rows] == ["two", "one"]
+
+
+def test_the_first_mark_of_two_people_at_the_same_moment_keeps_both(team, docs, tmp_path):
+    from tests.review import pdfs
+
+    doc = docs()
+    (tmp_path / "p.pdf").write_bytes(pdfs.sheets(1))
+    sid = pdfs.add_set(doc, tmp_path / "p.pdf")
+    share(doc, team, "marks")
+    ben = Other(team, doc)
+    pdfs.mark(doc, sid, "rect", [[10, 10], [50, 50]])
+    theirs = ben.wait("b", lambda m: "marks" in str(m["b"]["ops"]))["b"]["ops"]
+    row = next(op for op in theirs if op[1] == "REVIEW")[2][1]["marks"]
+    assert row[0] == "#", "the whole list was sent, which would take away what someone else adds at the same time"
+    ben.change(["h", "REVIEW", ["{", {"marks": ["#", "id", [], [], [[2, None, ["K100001"]]], [{**row[5][0], "id": "K100001"}]]}]])
+    until(lambda: len(pdfs.marks(doc)) == 2)
+
+
+def test_an_invitation_is_all_that_is_needed_and_a_cut_one_says_so(engine):
+    from app.team import invite
+
+    from tests.core.test_teamwork import free_port
+
+    info = engine.post("/api/team/host", {"project": "invited", "port": free_port(), "tls": True})
+    try:
+        assert engine.post("/api/team/host", {"project": "invited"})["invite"] == info["invite"]
+        got = engine.post("/api/team/join", {"url": " %s \n%s" % (info["viewer_invite"][:40], info["viewer_invite"][40:]), "user": "Vera"})
+        assert (got["url"], got["role"], got["name"]) == (info["url"], "viewer", "Vera")
+        assert invite.read(info["invite"])["token"] == info["token"]
+        answer = engine.raw("POST", "/api/team/join", json={"url": info["invite"][:-9], "user": "Vera"})
+        assert answer.status_code == 400 and "not complete" in answer.text
+        state = engine.get("/api/team/host")
+        assert state["hosting"] and state["last"]["project"] == "invited" and "token" not in str(state)
+    finally:
+        engine.delete("/api/team/host")
+    assert not engine.get("/api/team/host")["hosting"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux answers on every 127.x address")
+def test_a_host_at_another_address_is_known_by_its_certificate_and_work_goes_on(engine, docs):
+    from tests.core.test_teamwork import free_port
+
+    port = free_port()
+    place = lambda ip, **kw: engine.post("/api/team/host", {"project": "moving", "host": ip, "port": port, "tls": True, **kw})
+    first = place("127.0.0.2")
+    try:
+        engine.post("/api/team/join", {"url": first["invite"], "user": "Ana"})
+        doc = docs()
+        share(doc, first, "moving")
+        engine.delete("/api/team/host")
+        second = place("127.0.0.3")
+        assert second["fingerprint"] == first["fingerprint"]
+        doc.command("circle", center=[5, 5], radius=4)
+        engine.post("/api/team/join", {"url": second["url"], "user": "Ana"})
+        until(lambda: sent(doc), 15)
+        assert doc.get("/team")["url"] == second["url"]
+        assert [s["url"] for s in engine.get("/api/team/servers")["servers"] if s["url"] in (first["url"], second["url"])] == [second["url"]]
+        engine.delete("/api/team/host")
+        third = place("127.0.0.3", renew=True)
+        until(lambda: doc.get("/team")["state"] == "refused", 15)
+        assert "token" in doc.get("/team")["why"]
+        doc.command("circle", center=[5, 5], radius=6)
+        engine.post("/api/team/join", {"url": third["invite"], "user": "Ana"})
+        until(lambda: sent(doc), 15)
+    finally:
+        engine.delete("/api/team/host")
+
+
+def test_someone_whose_computer_went_silent_is_let_go_and_an_older_version_is_not(monkeypatch):
+    import types
+
+    from app.team import livehost
+
+    d = livehost.LiveDoc(Path("."), {"id": "x", "holds": {}})
+    loop = types.SimpleNamespace(call_soon_threadsafe=lambda fn: fn())
+    for cid, beats in (("a", True), ("b", True), ("c", False)):
+        p = d.peers[cid] = livehost.Peer({"uid": cid, "name": cid, "color": 0}, "editor", cid, loop)
+        p.beats = beats
+        p.heard -= 60 if cid != "b" else 0
+    d.sweep()
+    assert sorted(d.peers) == ["b", "c"]
