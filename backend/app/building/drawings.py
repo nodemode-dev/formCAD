@@ -276,18 +276,18 @@ def _dim(p0, p1, off_dir, dist, scale, layer="A-DIMS", text=None) -> list:
     for q, base in ((a, p0), (b, p1)):
         out.append({"k": "pl", "L": layer, "e": "", "pts": [(base + od * 2.0 * scale).tolist(), (q + od * 1.5 * scale).tolist()]})
         out.append({"k": "pl", "L": layer, "e": "", "pts": [(q - tick).tolist(), (q + tick).tolist()]})
-    mid = (a + b) / 2.0 + od * 1.2 * scale
     ang = math.degrees(math.atan2(u[1], u[0]))
     if ang > 90.5 or ang < -89.5:
         ang = ang - 180.0 if ang > 0 else ang + 180.0
+    mid = (a + b) / 2.0 + np.array([-math.sin(math.radians(ang)), math.cos(math.radians(ang))]) * 0.9 * scale
     out.append({"k": "t", "L": layer, "e": "", "p": mid.tolist(), "s": text or "%d" % round(L), "h": 2.0, "al": "bc", "rot": ang})
     return out
 
 
-def _grid_prims(h: dict, box: list, scale: float) -> list:
+def _grid_prims(h: dict, box: list, scale: float, past: float = 12.0) -> list:
     out = []
     r = 4.0 * scale
-    ext = 12.0 * scale
+    ext = past * scale
     for g in h["grids"]:
         if g["axis"] == "free":
             from app.building import authoring
@@ -444,10 +444,10 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
         if h["grids"]:
             prims += _grid_dims(h, box, scale)
         x0, y0, x1, y1 = _overall(solidly) or box
-        prims += _dim([x0, y0], [x1, y0], [0, -1], 10.0 * scale + y0 - min(box[1], y0), scale)
-        prims += _dim([x0, y0], [x0, y1], [-1, 0], 18.0 * scale + x0 - min(box[0], x0), scale)
+        prims += _dim([x0, y0], [x1, y0], [0, -1], 13.0 * scale + y0 - min(box[1], y0), scale)
+        prims += _dim([x0, y0], [x0, y1], [-1, 0], (16.0 if h["grids"] else 10.0) * scale + x0 - min(box[0], x0), scale)
     if h["grids"] and opts.get("grids", True):
-        prims += _grid_prims(h, box, scale)
+        prims += _grid_prims(h, box, scale, 24.0 if opts.get("dims", True) else 12.0)
     for mk in spread(markers or [], box, scale):
         prims += _marker(mk, scale)
     return prims
@@ -641,7 +641,7 @@ def mark_spot(mk: dict, box: list, scale: float) -> list:
     if mk.get("mark"):
         return list(mk["mark"])
     mid = [(mk["p0"][i] + mk["p1"][i]) / 2.0 for i in (0, 1)]
-    return [min(max(mid[0], box[0] - 60.0 * scale), box[2] + 60.0 * scale), min(max(mid[1], box[1] - 60.0 * scale), box[3] + 60.0 * scale)]
+    return [min(max(mid[0], box[0] - 14.0 * scale), box[2] + 14.0 * scale), min(max(mid[1], box[1] - 14.0 * scale), box[3] + 14.0 * scale)]
 
 
 def _mark_axes(mk: dict) -> tuple:
@@ -669,7 +669,7 @@ def spread(marks: list, box: list, scale: float) -> list:
             spot = lambda k: q + u * s * (4.0 * scale + r + 2.4 * r * k)
             k = next((k for k in range(12) if free(spot(k) + d * 0.55 * r) and clear(spot(k))), 0)
             reach.append(4.0 * scale + 2.4 * r * k)
-            taken.append(q + u * s * (reach[-1] + r) + d * 0.55 * r)
+            taken += [q + u * s * (reach[-1] + r) + d * 0.55 * r, *(q + u * s * k for k in np.arange(-10.0 * scale, reach[-1], r))]
         out.append({**mk, "reach": reach})
     for mk in sorted((m for m in marks if m["type"] != "section"), key=lambda m: not m.get("mark")):
         _p0, _p1, u, d = _mark_axes(mk)
@@ -687,7 +687,8 @@ def _marker(mk: dict, scale: float) -> list:
     p0, p1, u, d = _mark_axes(mk)
     if mk["type"] == "section":
         a, b = p0 - u * mk["reach"][0], p1 + u * mk["reach"][1]
-        out.append({"k": "pl", "L": "A-SECT-MARK", "e": "", "pts": [a.tolist(), b.tolist()]})
+        stub = min(10.0 * scale, float(np.linalg.norm(p1 - p0)) / 2.0)
+        out += [{"k": "pl", "L": "A-SECT-MARK", "e": "", "pts": [a.tolist(), (p0 + u * stub).tolist()]}, {"k": "pl", "L": "A-SECT-MARK", "e": "", "pts": [(p1 - u * stub).tolist(), b.tolist()]}]
         for q, s in ((a, -1.0), (b, 1.0)):
             c = q + u * s * r
             out.append({"k": "c", "L": "A-SECT-MARK", "e": "", "c": c.tolist(), "r": r})
