@@ -10,8 +10,8 @@ from app.cam.limits import CamError
 from app.core import config
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-VARS = {"program", "date", "units", "units_code", "tool", "name", "h", "d", "rpm", "code", "f", "x", "y", "z", "a", "b", "c", "i", "j", "k", "r", "q", "p", "seconds", "text", "pos", "line", "slot", "n", "setup", "op", "cx", "cy", "cz", "xy", "comp", "ipa", "iz", "top", "clear", "depth", "first", "cf", "ms", "pname", "tol", "zw", "abc", "home", "second", "chip"}
-TEMPLATE_KEYS = ("cycle_at", "helix_cw", "helix_ccw", "header", "footer", "tool_change", "spindle_cw", "spindle_ccw", "spindle_off", "coolant_flood", "coolant_mist", "coolant_off", "rapid", "feed", "arc_cw", "arc_ccw", "dwell", "cycle_start", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_cancel", "wcs", "comp_left", "comp_right", "comp_off", "comment", "stop_optional", "stop_hard", "plane_xy", "plane_zx", "plane_yz", "setup_start", "op_start", "approach", "approach_tilted", "retract")
+VARS = {"program", "date", "units", "units_code", "tool", "name", "h", "d", "rpm", "code", "f", "x", "y", "z", "a", "b", "c", "i", "j", "k", "r", "q", "p", "seconds", "text", "pos", "line", "slot", "n", "setup", "op", "cx", "cy", "cz", "xy", "comp", "ipa", "iz", "top", "clear", "depth", "first", "cf", "ms", "pname", "tol", "zw", "abc", "home", "second", "chip", "vec", "xyz"}
+TEMPLATE_KEYS = ("cycle_at", "helix_cw", "helix_ccw", "header", "footer", "tool_change", "spindle_cw", "spindle_ccw", "spindle_off", "coolant_flood", "coolant_mist", "coolant_off", "rapid", "feed", "arc_cw", "arc_ccw", "dwell", "cycle_start", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_cancel", "wcs", "comp_left", "comp_right", "comp_off", "comment", "stop_optional", "stop_hard", "plane_xy", "plane_zx", "plane_yz", "setup_start", "op_start", "approach", "approach_tilted", "retract", "rapid_tilted", "feed_tilted")
 LIST_KEYS = ("approach", "approach_tilted", "retract","header", "footer", "tool_change", "setup_start", "op_start", "arc_cw", "arc_ccw", "spindle_cw", "spindle_ccw", "dwell", "wcs", "helix_cw", "helix_ccw", "cycle_drill", "cycle_dwell", "cycle_peck", "cycle_chip", "cycle_at")
 COMP_WORDS = {"off": "", "left": "", "right": ""}
 CAP_KEYS = {"arcs": bool, "helix": bool, "cycles": list, "cycle_modal": bool, "cutter_comp": bool, "tool_length": bool, "tool_change": bool, "wcs": list, "rotary": bool, "planes": bool, "line_numbers": bool, "feed_modal": bool, "laser": bool}
@@ -153,6 +153,12 @@ def validate(spec: dict) -> dict:
         if spec["lathe"] != "system-a":
             raise PostError("The only lathe dialect besides the LinuxCNC one is system-a.")
         out["lathe"] = "system-a"
+    vec = spec.get("vector")
+    if vec:
+        words = vec.get("words") if isinstance(vec, dict) else None
+        if not isinstance(words, list) or len(words) != 3 or not all(re.fullmatch(r"[A-Z]{1,2}(3=)?", str(q)) for q in words) or not {"rapid_tilted", "feed_tilted", "approach_tilted"} <= set(ot):
+            raise PostError("A post with a tool direction needs three words for it and the templates rapid_tilted, feed_tilted and approach_tilted.")
+        out["vector"] = {"words": words, "scale": float(vec.get("scale", 1.0)), "decimals": min(max(int(vec.get("decimals", 6)), 3), 8)}
     if spec.get("proof"):
         out["proof"] = str(spec["proof"])[:300]
     for extra in ("laser_power",):
@@ -280,6 +286,7 @@ class Writer:
         program = clean_text(str(options.get("program") or "FORMCAD"))[:60]
         self.base = {"program": program, "pname": re.sub(r"[^A-Za-z0-9_-]+", "_", program).strip("_") or "FORMCAD", "date": clean_text(str(options.get("date") or ""))[:40], "units": self.units, "units_code": spec["units_codes"][self.units], "tol": "0.01" if self.units == "mm" else "0.0004"}
         self.fresh = False
+        self.code = ""
         self.spin = None
         self.coolant = "off"
         self.coolant_due = None
@@ -321,6 +328,19 @@ class Writer:
         text = self.tpl.get(key) or []
         return any(word in t for t in (text if isinstance(text, list) else [text]))
 
+    def vector(self, opts: dict) -> str:
+        """The tool direction in the part, for controls that turn their own axes to it."""
+        v = self.spec.get("vector")
+        if not v:
+            return ""
+        plus = self.spec["number"].get("plus")
+        return " ".join(w + ("%+.*f" if plus else "%.*f") % (v["decimals"], q * v["scale"] + 0.0) for w, q in zip(v["words"], opts.get("ax") or (0.0, 0.0, 1.0)))
+
+    def all_words(self, target: dict) -> str:
+        for k in "xyz":
+            self.last[k] = self.fmt(target[k])
+        return " ".join(self.spec["axes"][k] + self.last[k] for k in "xyz")
+
     def quiet(self) -> None:
         if self.coolant != "off":
             self.put("coolant_off")
@@ -331,7 +351,7 @@ class Writer:
         words = {"x": self.fmt(m[1]), "y": self.fmt(m[2]), "z": self.fmt(m[3])}
         ax = self.spec["axes"]
         v = {k + "w": ax[k] + s for k, s in words.items()}
-        v = {"xy": "%s %s" % (v["xw"], v["yw"]), "zw": v["zw"], "h": self.length.get("h", ""), "abc": ""}
+        v = {"xy": "%s %s" % (v["xw"], v["yw"]), "zw": v["zw"], "h": self.length.get("h", ""), "abc": "", "vec": self.vector(opts), "code": self.code}
         if abc is not None:
             v["abc"] = " ".join(ax[k] + self.angle(q) for k, q in zip("abc", abc) if k != "b" or abs(q) > 1e-9)
             self.last.update({k: self.angle(q) for k, q in zip("abc", abc)})
@@ -545,12 +565,13 @@ def generate(items: list, post_id: str, options=None) -> dict:
                 else:
                     w.warnings.append("%s does not know a safe machine height: check the way from setup %s to setup %s." % (spec["name"], before["id"], setup["id"]))
             before = setup
-            w.fresh = "approach" in w.tpl
+            w.fresh = "approach" in w.tpl and bool(w.length)
             if comments:
                 w.put("comment", {"text": clean_text("Setup %s %s" % (setup["id"], setup.get("label") or ""))})
             w.put("setup_start", {"setup": setup["id"], "slot": slot})
             if caps["wcs"]:
-                w.put("wcs", {"code": spec["wcs_codes"][slot - 1], "slot": slot})
+                w.code = spec["wcs_codes"][slot - 1]
+                w.put("wcs", {"code": w.code, "slot": slot})
             w.reset_modal()
             cur_setup = setup["id"]
         w.put("op_start", {"op": op["id"]})
@@ -583,6 +604,18 @@ def generate(items: list, post_id: str, options=None) -> dict:
                     w.in_cycle = False
                 tgt = {"x": m[1], "y": m[2], "z": m[3]}
                 opts = T.opts_of(m)
+                if opts.get("abc") and spec.get("vector"):
+                    w.abc = turn_of(m)
+                    line = {"xyz": w.all_words(tgt), "vec": w.vector(opts), "f": ""}
+                    if line["xyz"] + line["vec"] == w.last.get("line"):
+                        continue
+                    if kind == "feed" and w.last_f != m[4]:
+                        line["f"] = w.rate(m[4])
+                        w.last_f = m[4]
+                    w.put(kind + "_tilted", line)
+                    w.last["line"] = line["xyz"] + line["vec"]
+                    pos = tuple(m[1:4])
+                    continue
                 if opts.get("abc") and caps["rotary"]:
                     tgt.update({"a": opts["abc"][0], "b": opts["abc"][1], "c": opts["abc"][2]})
                     w.abc = turn_of(m)
