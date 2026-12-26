@@ -18,6 +18,8 @@ HISTORY_DROP = 1000
 STATE_HISTORY = 200
 MAX_FRAMES = 32
 SEL_WORDS = ("All", "Last", "Previous", "Window", "Crossing", "BOX", "Fence", "WPolygon", "CPolygon", "Add", "Remove", "Undo")
+QUOTED = re.compile(r'(?:^|[ \t])"[^"]+"(?=$|[ \t])')
+TOKEN = re.compile(r'(?:(?<=^)|(?<=[ \t]))(?:"([^"]+)"|([^ \t]*))(?=$|[ \t])')
 POLY_KINDS = ("fence", "wp", "cp")
 MAX_POLY_POINTS = 10000
 FILTER_AXES = {".x": "x", ".y": "y", ".z": "z", ".xy": "xy", ".xz": "xz", ".yz": "yz"}
@@ -38,6 +40,11 @@ class Context(PlainContext):
         """An angle between two directions, which no base direction changes."""
         h = self.d.header
         return units.format_angle(rad, int(h.get("AUNITS", 0)), int(h.get("AUPREC", 0)))
+
+    def complain(self, msg: str) -> None:
+        """A mistake that does not end the command; a running script says on which line it happened."""
+        sc = self.runner.script
+        self.say("Script %s, line %d: %s" % (sc.name, min(sc.index, len(sc.lines)), msg) if sc is not None and sc.executing else msg)
 
     def local(self, p) -> list:
         return ucs.current(self.doc).from_world(p)
@@ -669,6 +676,8 @@ class CommandRunner:
             from app.lisp import hooks
 
             return hooks.split_tokens(text)
+        if QUOTED.search(text):
+            return [m.group(1) if m.group(1) is not None else m.group(2) for m in TOKEN.finditer(text)]
         return re.split(r"[ \t]", text)
 
     def _idle(self, text: str) -> None:

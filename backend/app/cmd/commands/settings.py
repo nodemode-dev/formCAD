@@ -110,12 +110,12 @@ def _pick_layers(ctx, spec: str) -> list:
         if any(c in nm for c in "*?"):
             hits = [r["name"] for r in table.values() if fnmatch.fnmatchcase(r["name"].casefold(), nm.casefold())]
             if not hits:
-                ctx.say('Cannot find layer "%s".' % nm)
+                ctx.complain('Cannot find layer "%s".' % nm)
             out.extend(h for h in hits if h not in out)
         else:
             rec = table.get(nm)
             if rec is None:
-                ctx.say('Cannot find layer "%s".' % nm)
+                ctx.complain('Cannot find layer "%s".' % nm)
             elif rec["name"] not in out:
                 out.append(rec["name"])
     return out
@@ -176,7 +176,7 @@ def layer(ctx):
             rec = d.layer(name)
             if rec is None:
                 if not _valid_layer_name(name):
-                    ctx.say("Invalid layer name.")
+                    ctx.complain("Invalid layer name.")
                     continue
                 d.table_set("layers", new_layer(name))
                 rec = d.layer(name)
@@ -187,7 +187,7 @@ def layer(ctx):
                 continue
             rec = d.layer(n.value.strip())
             if rec is None:
-                ctx.say('Cannot find layer "%s".' % n.value.strip())
+                ctx.complain('Cannot find layer "%s".' % n.value.strip())
                 continue
             d.set_header("CLAYER", rec["name"])
         elif k == "New":
@@ -196,7 +196,7 @@ def layer(ctx):
                 continue
             for nm in [x.strip() for x in n.value.split(",") if x.strip()]:
                 if not _valid_layer_name(nm):
-                    ctx.say('Invalid layer name "%s".' % nm)
+                    ctx.complain('Invalid layer name "%s".' % nm)
                 elif d.layer(nm) is not None:
                     ctx.say('Layer "%s" already exists.' % nm)
                 else:
@@ -207,20 +207,20 @@ def layer(ctx):
                 continue
             rec = d.layer(o.value.strip())
             if rec is None:
-                ctx.say('Cannot find layer "%s".' % o.value.strip())
+                ctx.complain('Cannot find layer "%s".' % o.value.strip())
                 continue
             if rec["name"].casefold() in ("0", "defpoints") or "|" in rec["name"]:
-                ctx.say('Layer "%s" cannot be renamed.' % rec["name"])
+                ctx.complain('Layer "%s" cannot be renamed.' % rec["name"])
                 continue
             n = yield ctx.text("Enter new layer name")
             if n.kind != "text":
                 continue
             new = n.value.strip()
             if not _valid_layer_name(new):
-                ctx.say("Invalid layer name.")
+                ctx.complain("Invalid layer name.")
                 continue
             if d.layer(new) is not None and new.casefold() != rec["name"].casefold():
-                ctx.say('Layer "%s" already exists.' % new)
+                ctx.complain('Layer "%s" already exists.' % new)
                 continue
             try:
                 LO.rename_layer(d, rec["name"], new)
@@ -239,7 +239,7 @@ def layer(ctx):
                         if y.kind != "keyword" or y.value != "Yes":
                             continue
                     elif k == "Freeze":
-                        ctx.say('Cannot freeze layer "%s". It is the CURRENT layer.' % nm)
+                        ctx.complain('Cannot freeze layer "%s". It is the CURRENT layer.' % nm)
                         continue
                 field, val = {"ON": ("on", True), "OFF": ("on", False), "Freeze": ("frozen", True), "Thaw": ("frozen", False), "LOck": ("locked", True), "Unlock": ("locked", False)}[k]
                 d.modify_record("layers", nm)[field] = val
@@ -258,7 +258,7 @@ def layer(ctx):
                 if color in (0, 256):
                     raise sv.SysvarError("bad")
             except sv.SysvarError:
-                ctx.say("Invalid color.")
+                ctx.complain("Invalid color.")
                 continue
             n = yield ctx.text("Enter name list of layer(s) for color %s" % sv.color_text(color), cur)
             if n.kind in ("text", "enter"):
@@ -274,7 +274,7 @@ def layer(ctx):
                 continue
             rec = d.tables["linetypes"].get(name.strip())
             if rec is None or rec["name"].casefold() in ("bylayer", "byblock"):
-                ctx.say('Linetype "%s" is not loaded. Load it with the LINETYPE command.' % name.strip())
+                ctx.complain('Linetype "%s" is not loaded. Load it with the LINETYPE command.' % name.strip())
                 continue
             n = yield ctx.text("Enter name list of layer(s) for linetype %s" % rec["name"], cur)
             if n.kind in ("text", "enter"):
@@ -314,8 +314,18 @@ def layer(ctx):
                 _apply(ctx, _pick_layers(ctx, n.value if n.kind == "text" else cur), lambda x: x.__setitem__("description", desc))
         elif k == "stAte":
             yield from layer_flow.state_loop(ctx)
-        else:
-            ctx.say("%s is not available yet." % k)
+        elif k == "rEconcile":
+            n = yield ctx.text("Enter layer name(s) to reconcile", "*")
+            if n.kind in ("text", "enter"):
+                names = _pick_layers(ctx, n.value if n.kind == "text" else "*")
+                ctx.say("%d layer(s) reconciled. FormCAD does not hold new layers back for review." % len(names))
+        elif k == "MAterial":
+            m = yield ctx.text("Enter material name or [?]", "Global")
+            if m.kind not in ("text", "enter"):
+                continue
+            n = yield ctx.text("Enter layer name(s) for the material", cur)
+            if n.kind in ("text", "enter") and _pick_layers(ctx, n.value if n.kind == "text" else cur) and str(m.value or "Global").strip().lower() not in ("global", "bylayer"):
+                ctx.complain("Layers carry no material here. Give bodies a material with MATERIAL.")
 
 
 @executes("layer")
