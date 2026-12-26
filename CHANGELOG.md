@@ -2,6 +2,42 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.88.0 · 2026-12-26
+
+Drafting, sketching, parts, push and pull, printing and machining, with ten courses and a layout for phones and tablets.
+
+Added
+
+- Ten courses with 27 short lessons, one for each trade. FormCAD checks each step in the drawing, shows the move, can do a step for you, and goes on where you stopped.
+- Typing: a coordinate system of your own (UCS) for points, angles and reports, and FILTER, SPELL, LAYTRANS, HELP, OPTIONS and about 220 more names an experienced drafter types. Typed lengths take parameter names. Scripts reach every option of -LAYER, and a mistake names its line. LISP routines can open dialogs.
+- The Plot window shows the sheet large while you change it. CTB and STB plot style files are listed, edited and saved. Batch Publish takes sheets of other drawings, puts them in order and can write one file for each sheet. ETRANSMIT packs a drawing with everything it uses into one zip.
+- In a part sketch the sizes you type while drawing stay as dimensions, drawn with dimension lines beside the shape. Size the Rest adds the ones that are still missing. Parameters may hold text, and expressions know conditions such as `if(screw = "M8", 9, 11)`.
+- Make Drawing turns a part into a finished sheet in one step, with views at a fitting scale, all sizes, hole notes and a title block with material and mass. 79 everyday materials are found by name, grade or number.
+- Edges, corners and lines drawn across a face can be dragged in Push or Pull. Ridge turns a flat roof into a gable, and Hollow opens a block into a box. A picked face shows one arrow and takes a typed distance, and size and volume of what is picked stay in view. A component can cut its own opening, and every copy does the same.
+- The Print panel prepares a plate with one button: it turns each part to its best side, arranges the parts and shows what needs support and which walls are thin. Large parts are split into pieces with pins. Screws, nuts and fits get a gap that you set, and the plate opens in your slicer.
+- New machine programs: a Fanuc-style lathe, and five-axis work for three control families. Routers cut a sheet in steps. 60 more simulation materials.
+- Phones and tablets have a layout and a button bar of their own. You draw, select, turn and pull with your fingers.
+- Dynamic blocks are changed with grips and in Properties.
+
+Fixed
+
+- The cutter no longer moves at rapid speed into standing stock. Operations for found holes and pockets start at the top of what still stands. The simulation tests rapid moves before the cut that follows them, and generating, previewing and exporting say when a rapid would hit metal. **Create and check programs again that were made with Find holes and pockets.**
+- After the 3D worker ended or was stopped, the first change to a part could leave the solid and the saved file at the old size while FormCAD said ok. Files saved this way are put right when they are opened, with a message.
+- A fillet or chamfer keeps every piece of its edge, however often the edge is cut.
+- Dimensions stay tied when a corner is rounded, cut off, trimmed, exploded or joined, and FormCAD says when a tie is lost. Radius and diameter dimensions follow rounded polyline corners.
+- A size in a stepped outline changes only its own side and the one opposite. It is no longer refused, and no side shrinks to nothing. Sketch Dimension takes small circles and short sides, and a polygon with round corners stays regular.
+- Clicks made before a prompt appears are no longer lost. A typed length follows the pointer.
+- Chinese, Japanese and Korean text plots without black blocks and is real text in PDF files. Colours inside a text stay beside Hebrew and Arabic. The scale in a title block follows the viewport.
+- Programs for Fanuc-style and Haas-style mills write every number with its decimal point, and tool changes, coolant and approach moves are right. Inch feeds are right on Sinumerik-style and conversational controls. Tilted operations cut where the stock is. Stress at a point is right on the surface.
+- Midpoints, corners and centres snap in 3D from the start. A number typed in the 3D view keeps its first digit.
+- "Use this orientation" works, and plates written as 3MF keep their colours and say when a body is open.
+- In the browser edition, drawn areas become solids again, and IFC files open after a restart of the page that keeps your drawings.
+
+Changed
+
+- A cut or hole goes into the part, whichever side its sketch lies on. Holes, copies and areas that miss the part are counted in a warning.
+- New turning operations are set by the tip of the insert.
+
 ## 0.87.0 · 2026-12-26
 
 Large files open faster, and FormCAD needs less memory.
