@@ -6,7 +6,7 @@ import numpy as np
 from app import display
 from app.display import palette
 from app.display.resolve import Context
-from app.display.state import make_entry, session_values, space_key, state_for
+from app.display.state import fix_prims, make_entry, session_values, space_key, state_for
 from app.doc import annotation, layouts as L, nurbs
 from app.doc.model import layout_space
 from app.output import pdfwrite, plotstyle, request as R, textrun
@@ -211,7 +211,7 @@ class Cache:
                         break
                     glyphs.append((emb, gid, m, ckey))
                 if ok:
-                    out[it["h"]] = {"geom": res[0], "prims": res[1], "glyphs": glyphs}
+                    out[it["h"]] = {"geom": res[0], "prims": fix_prims(res[1]), "glyphs": glyphs}
         return out
 
 

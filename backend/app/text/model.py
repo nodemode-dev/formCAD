@@ -4,10 +4,11 @@ import numpy as np
 
 
 class Glyph:
-    __slots__ = ("adv", "trail", "strokes", "contours", "tris", "box", "build_tris", "src")
+    __slots__ = ("adv", "trail", "strokes", "contours", "tris", "box", "build_tris", "src", "size")
 
     def __init__(self, adv, trail=0.0, strokes=None, contours=None, tris=None, box=None, build_tris=None):
         self.src = None
+        self.size = 1.0
         self.adv = adv
         self.trail = trail
         self.strokes = strokes
