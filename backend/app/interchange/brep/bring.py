@@ -139,7 +139,7 @@ def through_step(root, stem, tmp, report, target, options, unit, tol):
     if not n:
         return None
     inner = Report()
-    d = stepio.read_into(mid, ".step", inner, target, {**(options or {}), "pmi": False})
+    d = stepio.read_into(mid, ".step", inner, target, {**(options or {}), "pmi": False, "check": False})
     for note in inner.notes:
         if not note.startswith(("File schema", "Assembly structure read")):
             report.note(note)
