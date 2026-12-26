@@ -11,6 +11,7 @@ import { button, buttons, checkCtl, selectCtl } from '../u8/ui';
 import { view3d } from '../view3d/mount';
 import { fieldForm, prettify, type FieldForm, type FieldSpec } from './fields';
 import { docAdd, fillSelect, fixed, guard, mini, progressBar, reportBox, req, secs, section, text, type Json } from './kit';
+import { printSections } from './print-part';
 import { FEATURE_NAMES, LayerPreview, parsePack, type PreviewMode } from './layer-preview';
 
 export const previewView: { layer: LayerPreview | null } = { layer: null };
@@ -171,7 +172,14 @@ export function additivePanel(): DockPanel {
       playBtn.classList.add('cm-playbtn');
       sPrev.body.append(showPrev.el, modeSel.el, lo.row, hi.row, info.el, buttons(playBtn, button('Load preview', () => { void loadPreview(); })), showTravel.el, showSupport.el, hideModel.el, legend);
 
-      live.append(sPlates.root, sProf.root, sOrient.root, sSlice.root, sPrev.root);
+      const ready = printSections({
+        plate,
+        height: () => Number(state.profiles.find((x) => x.id === plate()?.profile)?.settings.max_height ?? 0),
+        refresh: async () => { await refresh(); while (busy) await new Promise((go) => { setTimeout(go, 20); }); },
+        onChange: (fn) => { subs.add(fn); fn(); },
+      });
+
+      live.append(...ready, sPlates.root, sProf.root, sOrient.root, sSlice.root, sPrev.root);
 
       function applyRange(): void {
         const l = lp();
@@ -340,8 +348,8 @@ export function additivePanel(): DockPanel {
         const psel = plateForm.rowOf('profile')?.querySelector('select');
         if (psel) fillSelect(psel, state.profiles.map((p) => [p.id, p.name] as [string, string]));
         if (pl) plateForm.set({ name: pl.name, profile: pl.profile, bed: pl.bed, spacing: pl.spacing, metal: pl.metal });
-        patchList(ilist, pl?.items ?? [], {
-          key: (it) => String(it.body),
+        patchList(ilist, (pl?.items ?? []).map((it, at) => ({ ...it, at })), {
+          key: (it) => `${it.at}:${it.body}`,
           create: (it) => { const r = el('<div class="u8-row cm-row-i"><span class="u8-row-sub"></span><span class="u8-row-name"></span><span class="u8-badge"></span></div>'); void it; return r; },
           update: (r, it) => { setText(q(r, '.u8-row-sub'), `#${it.body}`); setText(q(r, '.u8-row-name'), `x ${fixed(it.x, 4)}  y ${fixed(it.y, 4)}  rz ${fixed(it.rot_z ?? 0, 4)}`); const b = q(r, '.u8-badge'); setText(b, it.state ?? 'ok'); b.dataset.s = !it.state || it.state === 'ok' ? 'fully' : 'conflict'; },
         });
