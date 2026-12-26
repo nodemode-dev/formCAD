@@ -1,5 +1,6 @@
 import { docStore } from '../ui/doc-store';
-import { el, q, setClass, setText } from '../ui/dom';
+import { el, q, setClass, setDisabled, setText } from '../ui/dom';
+import { runEngineText } from '../ui/panels/engine-run';
 import { t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { layoutState } from '../ui/layout-state';
@@ -22,7 +23,7 @@ export class SketchEntry {
   constructor(stage: HTMLElement) {
     this.bar = el<HTMLElement>(
       `<div class="pt-sketchbar" aria-hidden="true"><span class="pt-sk-ico">${icon('sketch', 16)}</span><span class="pt-sk-name"></span><span class="pt-sk-plane"></span><span class="pt-sk-state" aria-live="polite"></span>` +
-      '<button class="cv-btn pt-sk-rel" type="button"></button><button class="cv-btn cv-btn-primary pt-sk-done" type="button"></button></div>');
+      '<button class="cv-btn pt-sk-rel" type="button"></button><button class="cv-btn pt-sk-rest" type="button" disabled></button><button class="cv-btn cv-btn-primary pt-sk-done" type="button"></button></div>');
     stage.appendChild(this.bar);
     setText(q(this.bar, '.pt-sk-done'), t('Finish Sketch'));
     q(this.bar, '.pt-sk-done').addEventListener('click', () => { void this.finish(); });
@@ -30,6 +31,10 @@ export class SketchEntry {
     setText(rel, t('Relations'));
     rel.title = t('New sketch geometry keeps what it is drawn with: level, upright, joined, tangent. Click to turn this on or off.');
     rel.addEventListener('click', () => { void this.toggleRelations(); });
+    const rest = q(this.bar, '.pt-sk-rest');
+    setText(rest, t('Size the Rest'));
+    rest.title = t('Add the dimensions this sketch still lacks, so that nothing in it can move.');
+    rest.addEventListener('click', () => { void runEngineText('SKETCHDEFINE'); });
     document.addEventListener('formcad:sketch-state', (e) => this.showState((e as CustomEvent<ConstraintStatus | null>).detail));
     this.menu = el<HTMLElement>('<div class="pt-menu pt-planes" role="menu" hidden></div>');
     (document.getElementById('overlay-root') ?? document.body).appendChild(this.menu);
@@ -62,8 +67,13 @@ export class SketchEntry {
   private showState(s: ConstraintStatus | null): void {
     const box = q(this.bar, '.pt-sk-state');
     const mine = s && s.sketch === this.name ? s : null;
+    setDisabled(q<HTMLButtonElement>(this.bar, '.pt-sk-rest'), !this.canSize(mine));
     for (const k of ['fully', 'over']) setClass(box, `is-${k}`, mine?.status === k);
     setText(box, !mine ? '' : mine.status === 'fully' ? t('Fully constrained') : mine.status === 'over' ? t('Over-constrained') : `${t('Degrees of freedom')}: ${mine.dof}`);
+  }
+
+  private canSize(s: ConstraintStatus | null): boolean {
+    return s !== null && s.status === 'under';
   }
 
   private async relations(want?: boolean): Promise<void> {

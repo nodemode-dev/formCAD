@@ -188,3 +188,45 @@ def test_a_new_size_for_a_sized_circle_changes_its_dimension_and_one_too_many_is
     assert rec["driving"] is False and rec["value"] == pytest.approx(20)
     set_to(doc, "d2", 28)
     assert doc.get("/parameters")["dimensional"][-1]["value"] == pytest.approx(28)
+
+
+def test_the_labels_stand_beside_the_shape_with_the_points_they_measure(doc):
+    start(doc)
+    doc.type("RECTANG", "0,0", "@120,80")
+    doc.type("CIRCLE", "30,20", "5")
+    doc.command("sketchdefine")
+    dims = [d for rows in doc.get("/constraintbar")["dims"].values() for d in rows]
+    by = {d["name"]: d for d in dims}
+    wide = by["d1"]
+    assert wide["a"] == [0, 0] and wide["b"] == [120, 0] and wide["p"][1] < 0
+    assert by["d2"]["p"][0] > 120 or by["d2"]["p"][0] < 0
+    assert by["rad1"]["c"][:2] == [30, 20] and math.dist(by["rad1"]["a"], [30, 20]) == pytest.approx(5)
+    for d in dims:
+        if "u" in d:
+            assert abs(sum((d["b"][k] - d["a"][k]) * d["u"][k] for k in (0, 1))) == pytest.approx(d["value"], abs=1e-6)
+    below = sorted(d["p"][1] for d in dims if "u" in d and d["u"][1] == 0)
+    assert len(set(below)) == len(below)
+
+
+def test_dragging_a_sized_plate_moves_nothing_and_a_free_one_keeps_its_shape_and_answers_quickly(doc):
+    start(doc)
+    doc.type("RECTANG", "0,0", "@120,80")
+    plate = doc.handles()[0]
+    doc.type("FILLET", "R", "10", "P")
+    doc.pick(handle=plate, point=[60, 0])
+    for k in range(12):
+        doc.type("CIRCLE", "%d,%d" % (20 + 7 * k, 40), "2")
+    doc.post("/grip", {"handle": plate, "grip": "v2", "to": [150, 120]})
+    assert box(doc.entities("lwpolyline")[0]) == pytest.approx([0, 0, 120, 80], abs=1e-6)
+    doc.put("/parameters/d1", {"driving": False})
+    doc.put("/parameters/d2", {"driving": False})
+    began = time.perf_counter()
+    for x, y in ((140, 90), (90, 60), (30, 25), (200, 150)):
+        grip = min(range(8), key=lambda i: -sum(doc.entities("lwpolyline")[0]["vertices"][i]["p"][:2]))
+        doc.post("/grip", {"handle": plate, "grip": "v%d" % grip, "to": [x, y]})
+        e = doc.entities("lwpolyline")[0]
+        assert [abs(v["bulge"]) for v in e["vertices"]].count(0) == 4
+        assert sorted(abs(v["bulge"]) for v in e["vertices"])[4:] == pytest.approx([math.tan(math.pi / 8)] * 4, abs=1e-7)
+        assert box(e)[:2] == pytest.approx([0, 0], abs=1e-6)
+    assert time.perf_counter() - began < 4
+    assert box(doc.entities("lwpolyline")[0])[2] > 150

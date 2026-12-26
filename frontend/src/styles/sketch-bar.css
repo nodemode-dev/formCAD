@@ -1,3 +1,8 @@
+.pt-sketchbar { width: max-content; max-width: calc(100% - var(--space-4)); }
+.pt-sketchbar > :is(span, button) { flex: none; white-space: nowrap; }
+.pt-sketchbar > .pt-sk-plane { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pt-sketchbar .cv-btn.pt-sk-rest { border-color: var(--line-3); background: transparent; color: var(--text-primary); }
+.pt-sketchbar .cv-btn.pt-sk-rest:disabled { color: var(--text-muted); cursor: default; }
 .pt-sketchbar .pt-sk-state { min-width: 132px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .pt-sketchbar .pt-sk-state.is-fully { color: var(--ok); }
 .pt-sketchbar .pt-sk-state.is-over { color: var(--danger); }
