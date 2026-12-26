@@ -248,6 +248,12 @@ def test_a_tablet_keeps_its_panels_and_gets_the_touch_bar(browser, api):
         assert page.evaluate("() => document.documentElement.classList.contains('cv-form-tablet')")
         assert page.locator(".cv-dock").is_visible() and page.locator(".tc-bar").is_visible() and page.locator(".cv-status").is_visible()
         assert page.locator(".tc-bar").bounding_box()["y"] >= page.locator(".cv-status").bounding_box()["y"] + 20
+        width = "() => document.querySelector('.cv-canvas-host').getBoundingClientRect().width"
+        before = page.evaluate(width)
+        page.locator('[data-tc="panels"]').tap()
+        page.wait_for_function("(w) => document.querySelector('.cv-canvas-host').getBoundingClientRect().width > w + 200", arg=before)
+        page.locator('[data-tc="panels"]').tap()
+        page.wait_for_function("(w) => document.querySelector('.cv-canvas-host').getBoundingClientRect().width === w", arg=before)
         assert not page.errors
     finally:
         ctx.close()

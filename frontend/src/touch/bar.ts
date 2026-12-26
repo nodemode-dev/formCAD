@@ -6,7 +6,7 @@ import { el, q, setClass, setText, setTitle } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { icon } from '../ui/icons';
 import { onView3d, view3d } from '../view3d/mount';
-import { byTouch, onForm } from './form';
+import { byTouch, form, onForm } from './form';
 import { lookOnly, onLookOnly, setLookOnly } from './pointers';
 
 const BUTTONS: Array<[id: string, glyph: string, label: string, title: string]> = [
@@ -49,8 +49,14 @@ onShellMounted((ctx) => {
     setClass(root, 'is-sheet-open', on);
     mark('panels', on);
   };
+  const panels = (): void => {
+    if (form() === 'tablet') commands.run('toggle-dock');
+    else sheet(!root.classList.contains('is-sheet-open'));
+    paint();
+  };
   const paint = (): void => {
     words();
+    mark('panels', form() === 'tablet' ? !root.classList.contains('is-dock-hidden') : root.classList.contains('is-sheet-open'));
     mark('look', lookOnly());
     mark('view', !!view3d()?.on);
   };
@@ -62,7 +68,7 @@ onShellMounted((ctx) => {
     else if (id === 'fit') commands.run('zoom-fit');
     else if (id === 'view') { commands.run('v3-toggle'); }
     else if (id === 'look') setLookOnly(!lookOnly());
-    else if (id === 'panels') sheet(!root.classList.contains('is-sheet-open'));
+    else if (id === 'panels') panels();
     else if (id === 'cancel') press('Escape');
     else if (id === 'done') press('Enter');
   });
@@ -71,7 +77,7 @@ onShellMounted((ctx) => {
     const d = (e as CustomEvent<{ doc: string; state: CommandLineState }>).detail;
     if (d.doc !== docStore.activeId) return;
     setClass(bar, 'is-asking', d.state.active);
-    if (d.state.active) sheet(false);
+    if (d.state.active && root.classList.contains('is-sheet-open')) sheet(false);
     const input = line.querySelector<HTMLInputElement>('.cv-cmd-input');
     if (!input || !byTouch()) return;
     const mode = d.state.active && (d.state.expect === 'distance' || d.state.expect === 'angle') ? 'decimal' : 'text';
@@ -82,7 +88,7 @@ onShellMounted((ctx) => {
   document.addEventListener('formcad:cmdline-applied', expects);
   document.addEventListener('formcad:ui', (e) => {
     const action = String((e as CustomEvent<{ action?: string }>).detail?.action ?? '');
-    if (byTouch() && /^(palette|panel):/.test(action)) sheet(true);
+    if (form() === 'phone' && /^(palette|panel):/.test(action)) sheet(true);
   });
 
   const host = ctx.hosts.stage;
@@ -90,7 +96,7 @@ onShellMounted((ctx) => {
   onView3d(paint);
   onLookOnly(paint);
   onLanguage(paint);
-  onForm(() => { if (!byTouch()) { sheet(false); setLookOnly(false); } });
+  onForm(() => { setClass(root, 'is-sheet-open', false); if (!byTouch()) setLookOnly(false); paint(); });
   paint();
 
   const vv = window.visualViewport;

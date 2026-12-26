@@ -32,8 +32,7 @@
 :root.cv-form-phone .v3-bar { left: var(--space-1); top: var(--space-1); height: 44px; }
 :root.cv-form-phone .v3-bar .v3-seg { height: 40px; min-width: 44px; }
 :root:is(.cv-form-tablet, .cv-form-phone) .cv-app .dx-bar .v3-btn { width: 44px; height: 44px; justify-content: center; padding: 0; }
-:root.cv-form-tablet .cv-app.is-labelled .dx-bar .v3-btn { width: auto; justify-content: flex-start; padding: 0 var(--space-2); height: 36px; }
-:root.cv-form-phone .cv-app .dx-bar .v3-btn .v3-name { display: none; }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-app .dx-bar .v3-btn .v3-name { display: none; }
 :root.cv-form-phone .dx-bar { --dx-top: 108px; right: var(--space-1); overscroll-behavior: contain; touch-action: pan-y; }
 :root.cv-form-phone .dx-strip { left: var(--space-1); right: 56px; width: auto; margin: 0; max-width: none; flex-wrap: wrap; justify-content: flex-start; }
 :root.cv-form-phone .dx-strip .dx-hint { flex: 1 1 100%; white-space: normal; }
@@ -42,3 +41,16 @@
 :root.cv-form-phone #toast-root { left: var(--space-2); right: var(--space-2); bottom: auto; top: calc(var(--cv-titlebar-h) + var(--space-2)); align-items: stretch; }
 :root.cv-form-phone .cv-cmd-pre { min-width: 0; }
 :root.cv-form-phone .cv-tt-btn:has(> .cv-tt-sun) { display: none; }
+:root.cv-form-phone .pt-tools3d { left: var(--space-1); right: 56px; top: 52px; width: auto; max-width: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+:root.cv-form-phone .cv-app .pt-tools3d .v3-btn { flex: none; min-width: 44px; height: 40px; }
+@media (max-height: 480px) {
+  :root.cv-form-phone .cv-app { --cv-tabs-h: 0px; --cv-titlebar-h: 36px; --cv-cmdline-h: 40px !important; --tc-bar-h: 44px; }
+  :root.cv-form-phone .cv-app.is-labelled:not(.is-chrome-hidden, .is-rail-hidden) { --cv-tools-h: 44px; }
+  :root.cv-form-phone .cv-doc-tabs { visibility: hidden; }
+  :root.cv-form-phone :is(.tc-name, .cv-ts-head, .cv-ts-label) { display: none; }
+  :root.cv-form-phone .cv-ts { padding: 2px; }
+  :root.cv-form-phone .tc-bar { padding-top: 0; }
+  :root.cv-form-phone .tc-btn { height: 43px; }
+  :root.cv-form-phone .cv-cmd-bar { height: 34px; }
+  :root.cv-form-phone .cv-main > .cv-dock { left: auto; width: min(360px, 60vw); height: calc(100dvh - 88px); }
+}
