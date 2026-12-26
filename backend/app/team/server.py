@@ -88,6 +88,13 @@ def main() -> int:
     else:
         print("Editor token (give it only to people who may change things): %s" % both["editor"], flush=True)
         print("Viewer token (for people who may only look): %s" % both["viewer"], flush=True)
+        from app.team import invite
+
+        reached = next(iter(invite.addresses()), "127.0.0.1") if a.host in ("0.0.0.0", "::") else a.host
+        url, fp = "%s://%s:%d" % (scheme, "[%s]" % reached if ":" in reached else reached, a.port), got["fingerprint"] if extra else ""
+        if extra or a.host in ("127.0.0.1", "::1"):
+            for label, key in (("edit", "editor"), ("look", "viewer")):
+                print("Invitation to %s: %s" % (label, invite.make(url, fp, both[key], a.project)), flush=True)
     import uvicorn
 
     uvicorn.run(make_app(folder, a.project, both["editor"], both["viewer"]), host=a.host, port=a.port, log_level="warning", access_log=False, **WS, **extra)
