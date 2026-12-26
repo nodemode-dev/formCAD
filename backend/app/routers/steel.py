@@ -496,6 +496,14 @@ def drawing_set(doc_id: str, body: Body) -> dict:
     return edit(doc_id, "BSTEELSET", _set(lambda h, S_: steelset.make(h, S_, str(v.get("paper") or ""), bool(v.get("parts", True)))))
 
 
+@router.post("/docs/{doc_id}/building/steel/sheet")
+def member_sheet(doc_id: str, body: Body) -> dict:
+    from app.building import steelset
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BSTEELSHEET", _set(lambda h, S_: steelset.one(h, S_, str(v.get("member") or ""), str(v.get("type") or "assembly"))))
+
+
 @router.get("/docs/{doc_id}/building/steel/set")
 def drawing_set_status(doc_id: str) -> dict:
     from app.building import designer, steelset

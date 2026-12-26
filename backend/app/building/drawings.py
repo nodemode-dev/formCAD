@@ -11,7 +11,7 @@ from app.building import hlr
 from app.building import model as M
 from app.building import rooms, walls
 from app.building import solids as S
-from app.building import steelhold
+from app.building import shopview, steelhold
 from app.building.hlr import hide
 
 CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", "stair", "railing", "beam", "dormer", "ceiling")
@@ -707,6 +707,11 @@ def _marker(mk: dict, scale: float) -> list:
 
 @steelhold.steady
 def member(h: dict, eid: str, scale: float) -> list:
+    prims, spots, L, bands = _member(h, eid, scale)
+    return shopview.squeeze(prims, spots, L, scale, bands)
+
+
+def _member(h: dict, eid: str, scale: float) -> tuple:
     from app.building import steel
 
     e = h["elements"].get(eid)
@@ -744,7 +749,7 @@ def member(h: dict, eid: str, scale: float) -> list:
     y0 = -gap - w
     views = [("web", 0.0, d)]
     for fl in ("top", "bottom") if both else ("top",):
-        loop = nc1._flange_loop(L, w, p["tw"], cuts, fl) if p["kind"] == "i" else [(0.0, 0.0), (L, 0.0), (L, w), (0.0, w), (0.0, 0.0)]
+        loop = nc1._flange_loop(L, w, p.get("t") or p["tw"], cuts, fl) if p["kind"] == "i" or p["kind"] == "rect" and p.get("t") else [(0.0, 0.0), (L, 0.0), (L, w), (0.0, w), (0.0, 0.0)]
         loop = nc1._slanted(loop, L, ends, d if fl == "top" else 0.0)
         prims.append({"k": "pg", "L": "A-CUT", "e": eid, "pts": [[q[0], y0 + w - q[1]] for q in loop[:-1]]})
         if p["kind"] == "i":
@@ -760,10 +765,7 @@ def member(h: dict, eid: str, scale: float) -> list:
         spots = drilled[name]
         prims += [{"k": "c", "L": "A-DOOR", "e": eid, "c": [x, base + y], "r": q / 2.0} for x, y, q in spots]
         for vals, size, at, way in ((sorted({round(q[0], 1) for q in spots}), L, lambda v, b=base: [v, b], [0, -1]), (sorted({round(q[1], 1) for q in spots}), high, lambda v, b=base: [0.0, b + v], [-1, 0])):
-            chain = [0.0] + vals + [size]
-            for u, v in zip(chain, chain[1:]):
-                if vals and v - u > 0.5:
-                    prims += _dim(at(u), at(v), way, 8.0 * scale, scale)
+            prims += shopview.chain(_dim, vals, size, at, way, 8.0, scale)
     for c in cuts:
         if c["type"] != "cope":
             continue
@@ -790,7 +792,9 @@ def member(h: dict, eid: str, scale: float) -> list:
     prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 26.0 * scale], "s": "%s  %s  L=%d  %s  %.1f kg  %d holes" % (name, p.get("name") or p["kind"], round(L), e.get("grade", "S355"), mass, sum(count.values())), "h": 3.5, "al": "bl"})
     if holes:
         prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0, d + 20.0 * scale], "s": "Holes: " + holes, "h": 2.5, "al": "bl"})
-    return prims
+    spots = [q[0] for v in drilled.values() for q in v] + [x for c in cuts if c["type"] in ("cope", "notch") for x in ([c["length"]] if c["end"] == "start" else [L - c["length"]])]
+    spots += [x for i, x0 in ((0, 0.0), (1, L)) for x in (x0 + ends[i][0], x0 + ends[i][0] + ends[i][1] * d, x0 + ends[i][0] + ends[i][2] * w, x0 + ends[i][0] + ends[i][1] * d + ends[i][2] * w)]
+    return prims, spots, L, [(base, base + high) for _n, base, high in views]
 
 
 def _weld_symbol(at: list, a: float, both: bool, scale: float, eid: str, level: float, back: bool, times: int) -> list:
@@ -835,7 +839,7 @@ def assembly(h: dict, eid: str, scale: float) -> list:
     e = h["elements"].get(eid)
     if e is None or e["kind"] not in ("column", "beam"):
         raise DrawingError("An assembly drawing shows a column or a beam with its parts.")
-    prims = member(h, eid, scale)
+    prims, spots, _length, bands = _member(h, eid, scale)
     a, t, side, up = steel.frame(h, e)
     ca, _ = detailing.cut_axis(h, e)
     d = e["profile"]["d"]
@@ -847,7 +851,7 @@ def assembly(h: dict, eid: str, scale: float) -> list:
 
     N = steelmarks.numbers(h)
     called = lambda pl: "%s (%s)" % (N["of"][pl["name"]], pl["name"]) if N["of"].get(pl["name"], pl["name"]) != pl["name"] else pl["name"]
-    parts_list, ratios, welded, welds, tags = [], [], [], [], []
+    parts_list, ratios, welded, welds, tags, heights = [], [], [], [], [], []
     bolts: dict = {}
     length = float(np.linalg.norm(detailing.cut_axis(h, e)[1] - ca))
     for cid, P in sorted(detailing.all_parts(h).items()):
@@ -884,6 +888,14 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             welded.append(float(np.dot(pl["c"] - ca, t)))
             if not pl.get("fold"):
                 parts_list.append("%s  PL%g x %d x %d  %s  %.1f kg" % (called(pl), pl["t"], round(pl["w"]), round(pl["h"]), pl["grade"], detailing.plate_mass(pl)))
+            spots += [min(xs_), max(xs_)]
+            along, foot_at = welded[-1], min(ys_)
+            if 1.0 < along < length - 1.0:
+                parts_list[-1] += "  x %g  y %g" % (round(along, 1), round(foot_at, 1) + 0.0)
+                x = max(xs_) if far else min(xs_)
+                if foot_at > 4.0 * scale and (round(x), round(foot_at)) not in heights:
+                    heights.append((round(x), round(foot_at)))
+                    prims += _dim([x, 0.0], [x, foot_at], [1 if far else -1, 0], 5.0 * scale, scale, text="%g" % round(foot_at, 1))
         for wd in P["welds"]:
             if wd["on"] != eid:
                 continue
@@ -892,18 +904,19 @@ def assembly(h: dict, eid: str, scale: float) -> list:
             k = (b["size"], b["grade"], b["length"], b["anchor"])
             bolts[k] = bolts.get(k, 0) + b["count"]
     prims += _weld_symbols(welds, length, d, scale)
+    spots += [x for at, *_r in welds for x in ((at[0] - 24.0 * scale, at[0]) if at[0] + 25.0 * scale > length else (at[0], at[0] + 24.0 * scale))]
     foot = min([q[1] for r in prims for q in r.get("pts") or []] + [0.0])
     for i, x in enumerate(sorted({round(x, 1) for x in welded if 1.0 < x < length - 1.0})):
         prims += _dim([0.0, foot], [x, foot], [0, -1], (4.0 + 5.0 * i) * scale, scale)
     low = min([q[1] for r in prims for q in r.get("pts") or []] + [0.0])
     y = min(low - 6.0 * scale, -(e["profile"]["w"] + 60.0 * scale))
     whole = next((g for g in N["assemblies"] if eid in g["ids"]), None)
-    lines = (["Assembly %s, %d off" % (whole["mark"], whole["count"])] if whole else []) + (["Parts"] + parts_list if parts_list else []) + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
+    lines = (["Assembly %s, %d off" % (whole["mark"], whole["count"])] if whole else []) + (["Parts (x to the middle of the part, y to its lower edge)"] + parts_list if parts_list else []) + ["Bolts"] + ["%d x %s x %g %s%s" % (n, k[0], k[2], k[1], " anchor" if k[3] else "") for k, n in sorted(bolts.items())]
     if ratios:
         lines += ["Connection checks"] + ratios
     for i, s in enumerate(lines):
         prims.append({"k": "t", "L": "A-AREA-IDEN", "e": eid, "p": [0.0, y - i * 6.0 * scale], "s": s, "h": 2.8 if i and s not in ("Bolts", "Connection checks") else 3.2, "al": "tl"})
-    return prims
+    return shopview.squeeze(prims, spots, length, scale, bands)
 
 
 def _steel_lines(h: dict, posts: list, box: list, scale: float) -> list:

@@ -5,7 +5,7 @@ import numpy as np
 from app.building import detailing as DT
 from app.building import model as M
 from app.building import steel as S
-from app.building import steelhold, steelmarks
+from app.building import shopview, steelhold, steelmarks
 
 
 def piece(h: dict, cid: str, name: str) -> tuple:
@@ -240,7 +240,7 @@ def part_sheets(h: dict, sheets: dict, paper: str = "A3", members: bool = True) 
             ids = m["ids"]
             if not shop & set(ids):
                 name = "Shop drawing %s%s" % (m["mark"], " (%d alike)" % len(ids) if len(ids) > 1 else "")
-                singles.append((name, SH.add_view(h, sheets, {"type": "member", "element": ids[0]})["id"]))
+                singles.append((name, SH.add_view(h, sheets, {"type": "member", "element": ids[0], "scale": shopview.fitting(h["elements"][ids[0]]["profile"])})["id"]))
     made = []
     if vids:
         made += SH.layout_views(h, sheets, vids, paper, "Plates and angles")

@@ -5,7 +5,7 @@ import re
 from datetime import datetime
 
 from app.building import detailing as DT
-from app.building import fabrication, steelhold, steelmarks
+from app.building import fabrication, shopview, steelhold, steelmarks
 from app.building import model as M
 from app.building import sheets as SH
 from app.core.eastern import EASTERN
@@ -39,6 +39,19 @@ def _fit(h: dict, S: dict, vid: str, papers: tuple, name: str) -> dict:
             if w <= area[2] - area[0] and hgt + SH.TITLE_BAND <= area[3] - area[1]:
                 return SH.layout_views(h, S, [vid], paper, name)[0]
     raise SH.SheetError("%s fits on no sheet." % name)
+
+
+@steelhold.steady
+def one(h: dict, S: dict, eid: str, kind: str = "assembly") -> dict:
+    """A sheet of its own for one member, at a scale that shows its section and its holes."""
+    e = M.get(h, eid)
+    if kind not in ("member", "assembly") or e["kind"] not in ("column", "beam"):
+        raise M.BuildingError("A shop drawing shows a column or a beam, alone or with its plates.")
+    N = steelmarks.numbers(h)
+    mark = N["assembly_of"].get(eid, eid) if kind == "assembly" else N["of"].get(eid, eid)
+    name = "%s %s %s" % ("Assembly" if kind == "assembly" else "Part", mark, e["profile"].get("name") or "")
+    vid = SH.add_view(h, S, {"type": kind, "element": eid, "name": name.strip(), "scale": shopview.fitting(e["profile"])})["id"]
+    return _fit(h, S, vid, PAPERS, name.strip())
 
 
 def _views(S: dict, sheet: dict) -> list:
@@ -113,7 +126,7 @@ def _make(h: dict, S: dict, paper: str, parts: bool) -> dict:
         if g["mark"] in shown:
             continue
         name = "Assembly %s %s" % (g["mark"], h["elements"][g["ids"][0]]["profile"]["name"])
-        vid = SH.add_view(h, S, {"type": "assembly", "element": g["ids"][0], "name": name})["id"]
+        vid = SH.add_view(h, S, {"type": "assembly", "element": g["ids"][0], "name": name, "scale": shopview.fitting(h["elements"][g["ids"][0]]["profile"])})["id"]
         try:
             keep("assembly", _fit(h, S, vid, PAPERS, name), name)
         except SH.SheetError as err:
