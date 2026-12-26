@@ -1,0 +1,6 @@
+.mt-find { flex: 0 1 220px; }
+.mt-family { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-soft); background: var(--group-head); color: var(--text-secondary); font-size: var(--fs-11); font-weight: 600; }
+.mt-none { padding: var(--space-2); color: var(--text-muted); font-size: var(--fs-12); }
+.mt-lab { flex: 1 1 auto; }
+.mt-bar { display: flex; align-items: center; gap: var(--space-2); }
+.mt-row .mt-prov { max-height: 28px; }

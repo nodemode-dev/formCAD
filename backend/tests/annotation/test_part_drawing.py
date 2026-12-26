@@ -119,3 +119,16 @@ def test_ordinates_of_a_rounded_plate_start_at_its_true_edges(doc):
     made = doc.command("viewordinate", view=view["handle"], what="holes")["result"]["created"]
     have = {e["handle"]: e for e in doc.entities("dimension")}
     assert sorted(round(abs(have[h]["measurement"]), 3) for h in made if have[h]["marks"]["ordinate"] == "x") == [0, 15, 60, 105]
+
+
+def test_an_angle_bracket_names_its_countersink_only_in_the_hole_note(doc):
+    kit.metric(doc)
+    base = kit.extrude(doc, kit.sketch(doc, "XZ", ("PLINE", "0,0", "80,0", "80,8", "8,8", "8,60", "0,60", "C")), 50)
+    assert kit.status(doc, base) == "ok"
+    kit.sketch(doc, "YZ", ("POINT", "-25,40"), offset=8)
+    kit.add(doc, "hole", {"kind": "countersink", "size": "M8", "end": "through"}, {"sketch": {"id": kit.tree(doc)["features"][-1]["id"]}})
+    out = draw(doc)
+    rows, _rest = written(doc, out)
+    values = sorted({v for row in rows.values() for v in row})
+    assert values == [0, 8, 25, 40, 50, 60, 80]
+    assert ["CSK" in e["text_override"] for e in doc.entities("dimension") if e["handle"] in out["callouts"]] == [True]

@@ -68,7 +68,7 @@ def cover(ctx, view, known, rounds, holes) -> None:
                 if not partsheet.straight_at(ctx.d, view, axis, at):
                     known.places.add(known.key(view, axis, [at, at], k))
         for h in holes:
-            r = max(s["d"] for s in h["steps"]) / 2.0 * k
+            r = max([s["d"] for s in h["steps"]] + [c["d"] for c in h.get("sinks") or []]) / 2.0 * k
             known.sunk.append(sorted(known.key(view, axis, [at, at], k) for at in (h["center"][axis] - r, h["center"][axis] + r)))
 
 

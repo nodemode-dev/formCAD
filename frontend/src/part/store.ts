@@ -7,6 +7,8 @@ import { part, type Feature, type PartTree, type TypeSchema } from './api';
 
 export const messageOf = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : 'The engine did not answer');
 
+const RETRIES = 6;
+
 class PartStore {
   tree: PartTree | null = null;
   types = new Map<string, TypeSchema>();
@@ -18,6 +20,7 @@ class PartStore {
   private seq = 0;
   private typesDoc = '';
   private asked: string | null = null;
+  private tries = 0;
   private readonly panel = gate(['features'], null, () => this.refresh(0));
 
   constructor() {
@@ -28,6 +31,7 @@ class PartStore {
       last = docStore.activeId;
       this.tree = null;
       this.selected = null;
+      this.tries = 0;
       this.hover = null;
       this.emit();
       this.refresh(0);
@@ -80,9 +84,12 @@ class PartStore {
       if (this.tree && this.tree.rev === tree.rev && JSON.stringify(this.tree.features) === JSON.stringify(tree.features) && this.tree.rollback === tree.rollback) return;
       this.tree = tree;
       if (this.selected && !tree.features.some((f) => f.id === this.selected)) this.selected = null;
+      this.tries = 0;
       this.emit();
     } catch {
-      return;
+      if (n !== this.seq || id !== docStore.activeId || this.tries >= RETRIES) return;
+      this.tries += 1;
+      window.setTimeout(() => { if (id === docStore.activeId) void this.load(); }, 400 * this.tries);
     }
   }
 

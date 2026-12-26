@@ -55,6 +55,7 @@ export class FeatureEditor {
   private prevLevel: string | null = null;
   private busy = false;
   private lastBad = false;
+  private turned = false;
 
   constructor(parent: HTMLElement) {
     this.panel = el<HTMLElement>(
@@ -144,6 +145,7 @@ export class FeatureEditor {
       const f = bendList ? bendField(p, change, p.name === 'corners') : makeField(p, change);
       form.fields.set(p.name, f);
       props.appendChild(f.row);
+      if (schema.type === 'extrude_cut' && p.name === 'flip') f.row.addEventListener('change', () => { this.turned = true; });
     }
     this.forms.set(schema.type, form);
     return form;
@@ -192,6 +194,7 @@ export class FeatureEditor {
     const form = this.build(schema);
     this.mode = { kind: 'new', type, after };
     this.form = form;
+    this.turned = false;
     for (const f of schema.params.map((p) => ({ p, v: form.fields.get(p.name) }))) f.v?.set(f.p.default);
     this.presetSketches(form);
     await this.fillHole(form);
@@ -449,6 +452,7 @@ export class FeatureEditor {
     for (const [k, f] of form.fields) {
       if (f.bad()) out.bad = k;
       const v = vals[k];
+      if (isNew && k === 'flip' && form.type === 'extrude_cut' && !this.turned) continue;
       if (isNew) { if (v !== null && v !== undefined) out.params[k] = v; } else out.params[k] = v;
     }
     for (const [k, s] of form.slots) {
@@ -486,6 +490,7 @@ export class FeatureEditor {
     try {
       const res = await previewFeature(id, ask, ctl.signal);
       if (n !== this.seq || this.mode !== mode) return;
+      if (res.info.flip !== undefined && !this.turned) this.form.fields.get('flip')?.set(res.info.flip);
       if (res.info.status === 'error') {
         this.clearPreview();
         this.say(res.info.message || t('The feature could not be built.'), true);
