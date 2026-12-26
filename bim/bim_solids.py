@@ -387,3 +387,49 @@ def beneath(V, T, at, n, mm: float):
     if not closed(T):
         raise Unfit("a cut that did not close")
     return V, T
+
+
+def prism_of(V, T, mm: float) -> Prism:
+    """A closed skin of flat faces as a straight extrusion, when it is one."""
+    near = SNAP / mm
+    a, b, c = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+    n = np.cross(b - a, c - a)
+    size = np.linalg.norm(n, axis=1)
+    if not len(T) or size.min() <= 0 or not closed(T):
+        raise Unfit("an opening that is no extrusion")
+    n = n / size[:, None]
+    seen: list = []
+    for u in n:
+        if any(abs(abs(float(u @ s)) - 1.0) < 1e-9 for s in seen):
+            continue
+        seen.append(u)
+        if len(seen) > 12:
+            break
+        h = V @ u
+        lo, hi = float(h.min()), float(h.max())
+        low = h < (lo + hi) / 2.0
+        if hi - lo < near or np.where(low, h - lo, hi - h).max() > near:
+            continue
+        lean = np.abs(n @ u)
+        if not ((lean < 1e-6) | (lean > 1.0 - 1e-9)).all():
+            continue
+        cap = T[low[T].all(axis=1)]
+        edges = {(p, q) for t in cap.tolist() for p, q in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))}
+        rim = {q: p for p, q in edges if (q, p) not in edges}
+        start = next(iter(rim))
+        ring, at = [start], rim[start]
+        while at != start and len(ring) <= len(rim):
+            ring.append(at)
+            at = rim[at]
+        if len(ring) != len(rim):
+            continue
+        B = _frame(u)
+        p = (V[ring] @ B.T)[:, :2]
+        d, e = p - np.roll(p, 1, axis=0), np.roll(p, -1, axis=0) - p
+        p = p[np.abs(d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]) > 1e-9 * np.linalg.norm(d, axis=1) * np.linalg.norm(e, axis=1)]
+        frame = np.eye(4)
+        frame[:3, :3], frame[:3, 3] = B.T, u * lo
+        body = Prism([p], frame, np.array([0.0, 0.0, hi - lo]))
+        if abs(Polygon(p).area * (hi - lo) - abs(_volume(V, T))) <= 1e-6 * Polygon(p).area * (hi - lo):
+            return body
+    raise Unfit("an opening that is no extrusion")

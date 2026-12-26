@@ -62,7 +62,7 @@ def summary(mid: str) -> dict:
     for p in products:
         counts[p.is_a()] = counts.get(p.is_a(), 0) + 1
     project = (f.by_type("IfcProject") or [None])[0]
-    return {"model": mid, "path": m["path"], "schema": f.schema, "project": brief(project) if project else None, "products": len(products), "counts": dict(sorted(counts.items())), "dirty": m["dirty"], "storeys": [brief(s) for s in f.by_type("IfcBuildingStorey")]}
+    return {"model": mid, "path": m["path"], "schema": f.schema, "project": brief(project) if project else None, "products": len(products), "counts": dict(sorted(counts.items())), "dirty": m["dirty"], "damage": m.get("damage") or "", "storeys": [brief(s) for s in f.by_type("IfcBuildingStorey")]}
 
 
 def open_model(params: dict) -> dict:
@@ -71,13 +71,31 @@ def open_model(params: dict) -> dict:
         raise ValueError("The IFC file was not found.")
     if not path.lower().endswith((".ifc", ".ifczip", ".ifcxml")):
         raise ValueError("FormCAD opens .ifc, .ifczip and .ifcxml files.")
+    ifcopenshell.get_log()
     f = ifcopenshell.open(path)
+    damage = _damage(f, ifcopenshell.get_log())
     _owner(f)
     if len(f.by_type("IfcProduct")) > MAX_ELEMENTS:
         raise ValueError("The model has more than %d products, more than FormCAD opens at once." % MAX_ELEMENTS)
     mid = "m%d" % next(NEXT)
-    MODELS[mid] = {"file": f, "path": path, "dirty": False}
+    MODELS[mid] = {"file": f, "path": path, "dirty": False, "damage": damage, "source": path}
     return summary(mid)
+
+
+def _damage(f, log: str) -> str:
+    """What of a file was not read, in words; empty for a sound one."""
+    bad = sum(1 for line in log.splitlines() if line.startswith("[error]"))
+    units = [u for a in f.by_type("IfcUnitAssignment") for u in (a.Units if isinstance(a.Units, tuple) else (a.Units,)) if u is not None]
+    said = []
+    if not any(getattr(u, "UnitType", None) == "LENGTHUNIT" for u in units):
+        said.append("The file names no readable length unit, so its sizes were taken as metres.")
+    if bad:
+        said.append("%d %s of the file could not be read." % (bad, "value" if bad == 1 else "values"))
+    return " ".join(said)
+
+
+def _same(a: str, b: str) -> bool:
+    return bool(a and b) and os.path.realpath(a) == os.path.realpath(b)
 
 
 def _owner(f) -> None:
@@ -248,6 +266,9 @@ def save(params: dict) -> dict:
         raise ValueError("Give a path to save the model to.")
     if not path.lower().endswith((".ifc", ".ifczip")):
         raise ValueError("FormCAD saves .ifc and .ifczip files.")
+    damage = m.get("damage") or ""
+    if damage and _same(path, m.get("source") or ""):
+        raise ValueError("%s Saving over it would lose them for good. Save the model under a new name and compare the two." % damage)
     stem, ext = os.path.splitext(path)
     tmp = stem + ".part" + ext
     if ext.lower() == ".ifczip":
@@ -257,7 +278,7 @@ def save(params: dict) -> dict:
     os.replace(tmp, path)
     m["path"] = path
     m["dirty"] = False
-    return {"model": params.get("model"), "path": path, "bytes": os.path.getsize(path)}
+    return {"model": params.get("model"), "path": path, "bytes": os.path.getsize(path), "warning": damage}
 
 
 def _colour(geo, index: int) -> list:

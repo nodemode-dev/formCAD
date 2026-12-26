@@ -57,6 +57,27 @@ def test_openings_are_taken_off_walls_of_every_outline(drawn, schema):
     assert got[straight][2] == pytest.approx([1000 - 80, 2000 - 60, 0, 1000 + 3000 + 80, 2000 + 4000 + 60, 3000], abs=0.01)
 
 
+def test_openings_given_as_skins_are_taken_off_without_the_kernel(bim, tmp_path):
+    f = Ifc()
+    here = f.at((500, 0, 0))
+    wall = f.wall("W", [f.push(f.rectangle(5000, 200, 2500), 3000)], here)
+    spots = [f.point(x, y, z) for z in (900, 2400) for x, y in ((1000, -300), (2200, -300), (2200, 300), (1000, 300))]
+    faces = tuple(f.add("IfcFace", (f.add("IfcFaceOuterBound", f.add("IfcPolyLoop", tuple(spots[i] for i in ring)), True),)) for ring in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)))
+    f.opening(wall, [f.add("IfcFacetedBrep", f.add("IfcClosedShell", faces))], f.at((0, 0, 0), here))
+    model = bim.call("open", {"path": f.write(tmp_path / "s.ifc")})["model"]
+    out = str(tmp_path / "s.npz")
+    if "geometry_part" in bim.probe()["methods"]:
+        first = bim.call("geometry_part", {"model": model, "out": out})
+        assert first["done"] == first["total"] == 2
+    else:
+        bim.call("geometry", {"model": model, "out": out})
+    from app.bim import bodies, federation
+
+    got = {b.ident: b for b in bodies.read(federation.load_npz(out))}[wall]
+    assert got.solid.volume() / 1e9 == pytest.approx(5 * 0.2 * 3 - 1.2 * 1.5 * 0.2, abs=1e-6)
+    bim.call("close", {"model": model})
+
+
 def test_a_wall_under_a_roof_ends_at_the_plane_and_keeps_its_window(drawn):
     f = Ifc()
     here = f.at()

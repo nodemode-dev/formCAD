@@ -17,8 +17,10 @@ from bim_solids import Prism, Unfit, arc, through
 MAX_CORNERS = 400
 EAR_CORNERS = 12
 MAX_CUTS = 20000
+SQUARE = np.array([[0, 1, 2], [0, 2, 3]], np.int64)
 UNSTYLED = ("IfcMaterialList", "IfcMaterialProfileSetUsageTapering")
 FACETED = ("IfcFacetedBrep", "IfcShellBasedSurfaceModel", "IfcFaceBasedSurfaceModel")
+SKINS = ("IfcFacetedBrep", "IfcTriangulatedFaceSet", "IfcPolygonalFaceSet")
 
 
 class Kernel(Exception):
@@ -207,6 +209,7 @@ class Reader:
         self.styles: dict = {}
         self.solids: dict = {}
         self.cuts: dict = {}
+        self.maps: dict = {}
         self.shapes: dict = {}
         self.materials: dict = {}
         self.angle = float(ifcopenshell.util.unit.calculate_unit_scale(f, "PLANEANGLEUNIT"))
@@ -273,9 +276,13 @@ class Reader:
             if item.is_a("IfcMappedItem"):
                 if depth > 4 or item.StyledByItem:
                     raise Kernel("a styled or deep mapping")
-                M = up.get_mappeditem_transformation(item)
-                if M is None or not np.isfinite(M).all():
-                    raise Kernel("a flat mapping")
+                key = item.MappingSource.id(), item.MappingTarget.id()
+                M = self.maps.get(key)
+                if M is None:
+                    M = up.get_mappeditem_transformation(item)
+                    if M is None or not np.isfinite(M).all():
+                        raise Kernel("a flat mapping")
+                    self.maps[key] = M
                 for sub, m in self.leaves(item.MappingSource.MappedRepresentation.Items, depth + 1):
                     yield sub, M @ m
             else:
@@ -592,14 +599,19 @@ class Reader:
             self.solids[key] = Prism(rings, self.axes(item.Position) if item.Position is not None else np.eye(4), d, bends)
         return self.solids[key]
 
+    @staticmethod
+    def _convex(p) -> bool:
+        a, b, c, d = p.tolist()
+        return min(_cross(a, b, c), _cross(b, c, d), _cross(c, d, a), _cross(d, a, b)) > 0
+
     def _extrusion(self, body: Prism):
         rings, d, M = body.rings, body.push, body.frame
         p = np.concatenate(rings)
         n = len(p)
         if len(rings) == 1 and n <= EAR_CORNERS:
-            caps = np.asarray(polygon(p, [list(range(n))]), np.int64)
+            caps = SQUARE if n == 4 and self._convex(p) else np.asarray(polygon(p, [list(range(n))]), np.int64)
         else:
-            flat = Polygon(rings[0], rings[1:])
+            flat =Polygon(rings[0], rings[1:])
             if not flat.is_valid:
                 raise Kernel("an outline that crosses itself")
             number = {c: i for i, c in enumerate(map(tuple, p.tolist()))}
@@ -689,9 +701,15 @@ class Reader:
                 back = np.linalg.inv(P)
             M = back @ self.place(o.ObjectPlacement)
             for item, m in self.leaves(self.body(o).Items):
-                if not item.is_a("IfcExtrudedAreaSolid"):
+                if item.is_a() in SKINS:
+                    key = item.id()
+                    if key not in self.solids:
+                        self.solids[key] = bim_solids.prism_of(*self.mesh(item), self.scale)
+                    out.append(self.solids[key].moved(M @ m))
+                elif item.is_a("IfcExtrudedAreaSolid"):
+                    out.append(self.solid(item).moved(M @ m))
+                else:
                     raise Kernel("an opening that is no extrusion")
-                out.append(self.solid(item).moved(M @ m))
         return out
 
     def style(self, item):
