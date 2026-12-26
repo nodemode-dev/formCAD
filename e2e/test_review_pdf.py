@@ -142,7 +142,8 @@ def test_two_issues_compared_whole_with_markups_taken_over_and_an_own_stamp(desk
     page.wait_for_timeout(1500)
     shoot(page, "issues")
     if os.environ.get("REVIEW_SHOTS"):
-        page.evaluate("() => document.body.classList.add('theme-light')")
+        page.mouse.click(1140, 20)
+        page.wait_for_timeout(400)
         shoot(page, "issues-light")
     part.locator("button", has_text="Take the markups over").click()
     until(lambda: [m["page"] for m in desk.marks() if m["set"] == later] == [1], 30, what="the markup on the new issue")

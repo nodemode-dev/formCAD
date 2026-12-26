@@ -128,3 +128,9 @@ def test_a_file_that_got_other_pages_is_not_written_over(doc, shared):
     with pytest.raises(Refused, match="has 2 sheets now and had 1"):
         doc.post("/review/sets/%s/annotated" % sid, {"path": str(src)})
     assert src.read_bytes() == data
+
+
+def test_files_of_requests_stay_in_the_project():
+    from app.review import kept
+
+    assert kept.in_use({"REVIEW": {"marks": [{"kept": "review/a"}], "request_files": [{"kept": "review/b"}, {}]}}) == {"review/a", "review/b"}
