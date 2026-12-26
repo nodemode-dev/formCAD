@@ -721,12 +721,6 @@ def _say_id(ctx, pt) -> list:
     return p
 
 
-@executes("id")
-def id_exec(ctx, args):
-    pt = geom.as_pt(args["point"])
-    ctx.set_last(pt)
-    return {"point": _say_id(ctx, pt)}
-
 
 @command("dist", aliases=("di",), group="inquiry", label="Distance", description="Distance and angles between points.", menu="Tools > Inquiry > Distance", transparent=True, undoable=False, repeatable=False)
 def dist_cmd(ctx):
@@ -747,8 +741,3 @@ def _say_distance(ctx, a, b) -> dict:
     ctx.say("Delta X = %s,  Delta Y = %s,  Delta Z = %s" % (ctx.fd(dx), ctx.fd(dy), ctx.fd(0.0)))
     ctx.setvar("DISTANCE", math.hypot(dx, dy))
     return {"distance": math.hypot(dx, dy), "angle": math.degrees(ang) % 360.0, "dx": dx, "dy": dy}
-
-
-@executes("dist")
-def dist_exec(ctx, args):
-    return _say_distance(ctx, geom.as_pt(args["p1"]), geom.as_pt(args["p2"]))

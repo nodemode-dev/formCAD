@@ -67,7 +67,7 @@ def opener(name, window, label, description, aliases=(), text="", on=None, menu=
 
 
 opener("options", "settings", "Settings", "Open the settings of FormCAD.", ("op", "preferences", "-options", "ddgrips", "gr", "ddselect", "cui", "quickcui", "customize", "traysettings"))
-opener("quit", "exit", "Leave FormCAD", "Close FormCAD, asking about unsaved drawings.", ("exit",))
+opener("quit", "close-all", "Leave FormCAD", "Close every drawing, asking about unsaved ones. Then close the window to leave.", ("exit",), text="Every drawing is closed, with a question about unsaved ones. Then close the window.")
 opener("saveall", "save-all", "Save All", "Save every open drawing.")
 opener("closeallother", "close-others", "Close All Other Drawings", "Close every drawing but this one.")
 opener("about", "about", "About FormCAD", "Show the version of FormCAD.")
@@ -81,8 +81,8 @@ opener("filetabclose", "win-filetabs", "Hide the File Tab", "Hide the tabs of th
 opener("toolpalettes", "win-toolsets", "Tool Sets", "Show the tool sets.", ("tp", "toolbar", "to", "-toolbar", "ribbon", "workspace", "workspaces", "wscurrent"), on=True)
 opener("toolpalettesclose", "win-toolsets", "Hide Tool Sets", "Hide the tool sets.", ("ribbonclose",), on=False)
 opener("propertiesclose", "win-properties", "Hide Properties", "Hide the properties.", ("prclose",), on=False)
-opener("hidepalettes", "win-hide-palettes", "Hide Palettes", "Hide the panels beside the drawing.", ("poff", "cleanscreenon"), on=True)
-opener("showpalettes", "win-hide-palettes", "Show Palettes", "Bring the panels beside the drawing back.", ("pon", "cleanscreenoff"), on=False)
+opener("hidepalettes", "win-hide-palettes", "Hide Palettes", "Hide the panels beside the drawing.", ("poff", "cleanscreenon"))
+opener("showpalettes", "win-reset-palettes", "Show Palettes", "Bring the panels beside the drawing back.", ("pon", "cleanscreenoff"))
 opener("3dorbit", "v3-toggle", "3D View", "Show the model in 3D, where a drag turns it.", ("3do", "orbit", "3dforbit", "3dcorbit", "3dfly", "3dwalk", "navswheel"), on=True)
 opener("2dview", "v3-toggle", "Drawing View", "Go back from 3D to the flat drawing.", on=False)
 opener("hide", "v3-mode-hiddenLine", "Hidden Lines", "Show the 3D model with its hidden edges left out.", ("hi",))

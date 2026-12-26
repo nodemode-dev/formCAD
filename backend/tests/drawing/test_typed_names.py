@@ -62,7 +62,12 @@ def test_filter_typed_makes_the_selection_for_the_next_command(two):
     assert two.kinds() == {"line": 1, "circle": 1}
 
 
-def test_spelling_finds_offers_and_corrects_words(doc):
+@pytest.mark.parametrize("found", [True, False])
+def test_spelling_finds_offers_and_corrects_words(doc, monkeypatch, found):
+    from app.doc import spelling
+
+    if not found:
+        monkeypatch.setattr(spelling, "available", dict)
     doc.type("TEXT", "0,0", "2", "0", "CONCERTE wall 12mm TYP", "")
     doc.command("mtext", contents="{\\fArial|b0;Seperate} the \\H2x;foundtion", point=[0, 10], width=50)
     doc.command("spell")
