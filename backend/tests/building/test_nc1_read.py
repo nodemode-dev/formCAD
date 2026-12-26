@@ -125,3 +125,16 @@ def test_what_cannot_be_taken_over_is_said():
 def test_the_usual_spellings_of_a_profile_are_known(said, name, code, high, wide):
     assert ncread.profile_of({"profile": said, "code": code, "height": high, "width": wide, "web": 0.0, "flange": 0.0})["name"] == name
     assert name in S.catalogue()
+
+
+def test_the_same_steps_are_commands_and_each_is_undone_at_once(doc, tmp_path):
+    (tmp_path / "a.nc1").write_text(FILE)
+    assert doc.command("bnc1in", paths=[str(tmp_path)])["result"]["members"] == 3
+    doc.post("/building/elements", {"kind": "column", "at": [9000, 0], "height": 3000, "profile": "HEB200"})
+    made = doc.command("bsteelset")["result"]
+    assert made["assemblies"] == 2 and len(doc.get("/sheets")["sheets"]) == made["sheets"]
+    assert {r["revision"] for r in doc.command("bsteelissue", text="First")["result"]["issued"]} == {"A"}
+    doc.post("/undo")
+    assert {s["state"] for s in doc.get("/building/steel/set")["sheets"]} == {"new"}
+    doc.post("/undo")
+    assert doc.get("/sheets")["sheets"] == []

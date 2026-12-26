@@ -62,6 +62,75 @@ def brebarmesh_exec(ctx, args):
     return _run(ctx, lambda h: [e["id"] for e in S.mesh_for(h, str(args.get("slab") or ""), float(args.get("spacing", 200)), float(args.get("diameter", 12)), float(args.get("cover", 30)), str(args.get("layer") or "bottom"))])
 
 
+def _with_sheets(ctx, fn):
+    from app.building import designer
+    from app.building import sheets as SH
+
+    def run(h):
+        S_ = SH.header(ctx.d)
+        designer.DOC.set(ctx.doc)
+        out = fn(h, S_)
+        SH.save(ctx.d, S_)
+        return out
+
+    return _run(ctx, run)
+
+
+@command("bsteelset", group=GROUP, label="Steel Drawing Set", description="Make every drawing of the steel frame in one step: arrangement, assemblies and plates. A second run adds what is new.", menu="BIM > Steel > Drawing Set")
+def bsteelset(ctx):
+    out = bsteelset_exec(ctx, {})
+    ctx.say("%d sheets made, %d in the set." % (len(out["made"]), out["sheets"]))
+
+
+@executes("bsteelset")
+def bsteelset_exec(ctx, args):
+    from app.building import steelset
+
+    return _with_sheets(ctx, lambda h, S_: steelset.make(h, S_, str(args.get("paper") or ""), bool(args.get("parts", True))))
+
+
+@command("bsteelissue", group=GROUP, label="Issue Steel Sheets", description="Give the next revision letter to every steel sheet that is new or changed since it was issued.", menu="BIM > Steel > Issue Sheets")
+def bsteelissue(ctx):
+    t = yield ctx.text("Reason for the issue", default="First issue")
+    out = bsteelissue_exec(ctx, {"text": t.value if t.kind == "text" else ""})
+    ctx.say("Issued: %s." % ", ".join("%s %s" % (r["number"], r["revision"]) for r in out["issued"]))
+
+
+@executes("bsteelissue")
+def bsteelissue_exec(ctx, args):
+    from app.building import steelset
+
+    return _with_sheets(ctx, lambda h, S_: steelset.issue(h, S_, *(str(args.get(k) or "") for k in ("text", "by", "date"))))
+
+
+@command("bnc1in", group=GROUP, label="NC1 Into The Model", description="Read an NC1 file, or every NC1 file of a folder, as steel members with their holes, copes and angled ends.", menu="BIM > Steel > Read NC1")
+def bnc1in(ctx):
+    t = yield ctx.text("NC1 file or a folder of them")
+    if t.kind != "text":
+        return
+    out = bnc1in_exec(ctx, {"paths": [t.value.strip()]})
+    ctx.say("%d members from %d files.%s" % (out["members"], len(out["made"]), "".join(" %s: %s" % (x["file"], x["why"]) for x in out["left"][:3])))
+
+
+@executes("bnc1in")
+def bnc1in_exec(ctx, args):
+    from app.building import ncread
+    from app.building.nc1 import Nc1Error
+    from app.cmd import barred
+
+    def guard(path):
+        why = barred.path_refusal(path, ctx.runner)
+        if why:
+            raise CommandError(why)
+
+    paths = args.get("paths") or [args.get("path")]
+    try:
+        files = ncread.read_files([p for p in paths if p], guard)
+        return _run(ctx, lambda h: ncread.bring(h, files, str(args.get("storey") or ""), args.get("at"), bool(args.get("copies", True))))
+    except (Nc1Error, OSError) as err:
+        raise CommandError(str(err))
+
+
 @command("bnc1", group=GROUP, label="Export NC1", description="Write one DSTV NC1 file per steel member and plate into a folder.", menu="BIM > Steel > Export NC1", undoable=False)
 def bnc1(ctx):
     t = yield ctx.text("Folder to write the NC1 files into")

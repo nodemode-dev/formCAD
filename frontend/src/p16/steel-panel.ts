@@ -9,6 +9,7 @@ import { onOwnSizes, showSizeTables } from '../ui/size-tables';
 import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
+import { drawingSet, readNc1 } from './steel-set';
 import { analysisKind } from './structure-analysis';
 import { areaLoad } from './structure-loads';
 import { memberDesign } from './structure-design';
@@ -43,11 +44,16 @@ export function steelPanel(): DockPanel {
       let profiles: Json[] = [];
       const showFamily = (want: string): void => {
         const f = fam.get(), sel = prof.input as HTMLSelectElement;
-        const list = f ? profiles.filter((p) => (p.own ? 'My sizes' : String(p.family)) === f) : profiles;
+        const plain = (s: string): string => s.toUpperCase().replace(/[\s*]/g, (c) => (c === '*' ? 'X' : ''));
+        const q = plain(find.get());
+        const hits = q ? profiles.filter((p) => plain(String(p.name)).includes(q)) : [];
+        const list = hits.length ? hits.sort((a, b) => Number(plain(String(b.name)).startsWith(q)) - Number(plain(String(a.name)).startsWith(q))) : f ? profiles.filter((p) => (p.own ? 'My sizes' : String(p.family)) === f) : profiles;
         sel.replaceChildren(...list.map((p) => new Option(`${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`, String(p.name), p.name === 'HEA200')));
         if (list.some((p) => p.name === want)) sel.value = want;
       };
-      const fam = selectCtl('Section table', [['', 'All section tables']], () => showFamily(prof.get()));
+      const find = textField('Find a size (W12, IPE 300, L4X4)', '');
+      find.input.addEventListener('input', () => showFamily(prof.get()));
+      const fam = selectCtl('Section table', [['', 'All section tables']], () => { find.set(''); showFamily(prof.get()); });
       const grade = selectCtl('Steel grade', ['S355', 'S235', 'S275', 'S420', 'S460', 'A992', 'A36', 'A572-50', 'A500-C'].map((g) => [g, g] as [string, string]));
       const kind = selectCtl('Member', [['column', 'Column'], ['beam', 'Beam or rafter']]);
       const p0 = textField('At or start (x, y)', '0, 0');
@@ -56,7 +62,7 @@ export function steelPanel(): DockPanel {
       const z1 = numberCtl('Top at end (mm)', 3000);
       const rot = numberCtl('Column rotation (deg)', 0);
       const mrep = reportBox(1);
-      mb.body.append(fam.el, prof.el, grade.el, kind.el, p0.el, p1.el, z0.el, z1.el, rot.el, buttons(button('Add member', () => {
+      mb.body.append(find.el, fam.el, prof.el, grade.el, kind.el, p0.el, p1.el, z0.el, z1.el, rot.el, buttons(button('Add member', () => {
         const a = xy(p0.get()), b = xy(p1.get());
         if (!a || (kind.get() === 'beam' && !b)) { mrep.set([t('Give the points as x, y.')], true); return; }
         const storey = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0');
@@ -160,7 +166,9 @@ export function steelPanel(): DockPanel {
       const srep = reportBox(2);
       const stab = cardTable(['Connection', 'Checks', 'Demand', 'Resistance', 'Utilisation']), swrap = stab.el;
       const srows = keyedList<Json>(stab.body, stab.row, (tr, r) => {
-        [r.connection, said('conn', r.check_id, r.check), `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
+        const where = [r.clause, r.detail].filter(Boolean).join(' · ');
+        if (tr.title !== where) tr.title = where;
+        [r.connection, `${said('conn', r.check_id, r.check)} · ${String(r.clause ?? '')}`, `${r.demand} ${r.unit}`, `${r.resistance} ${r.unit}`, r.utilisation === null ? '-' : `${Math.round(Number(r.utilisation) * 100)}%`].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
       }, (r) => `${r.connection}|${r.check}`);
       const leftBox = el('<div class="steel-left"></div>');
@@ -276,13 +284,16 @@ export function steelPanel(): DockPanel {
           const cover = (sched.cover ?? []) as Json[];
           const lap = sched.lap_d === undefined ? String(sched.lap) : fill('{n} x diameter', { n: sched.lap_d });
           rrep.set([fill('Total {m} m · {kg} kg (model {mm} m)', { m: sched.total_m, kg: sched.mass_kg, mm: sched.model_total_m }), cover.length ? `${fill('{n} sets break the cover', { n: new Set(cover.map((c) => c.element)).size })}: ${[...new Set(cover.map((c) => c.element))].join(', ')}` : t('Cover is kept everywhere.'),
-            [fill('Stock length {m} m, laps {lap}', { m: sched.stock_m, lap }), ...((sched.couplers ?? []) as Json[]).map((c) => fill('{n} couplers H{d}', { n: c.number, d: c.size })), ...(Number(sched.too_long) ? [fill('{n} bars longer than the stock length', { n: sched.too_long })] : []), ...(((sched.stale ?? []) as string[]).length ? [fill('{n} sets no longer fit their concrete', { n: (sched.stale as string[]).length })] : [])].join(' · '), `${t('Shape codes')}: ${t(String(sched.shape_codes))} (${t(String(sched.shape_codes_status))})`], cover.length > 0);
+            [fill('Stock length {m} m, laps {lap}', { m: sched.stock_m, lap }), ...((sched.couplers ?? []) as Json[]).map((c) => fill('{n} couplers H{d}', { n: c.number, d: c.size })), ...(Number(sched.too_long) ? [fill('{n} bars longer than the stock length', { n: sched.too_long })] : []), ...(((sched.stale ?? []) as string[]).length ? [fill('{n} sets no longer fit their concrete', { n: (sched.stale as string[]).length })] : [])].join(' · '), `${t('Shape codes')}: ${t(String(sched.shape_codes))} (${t(String(sched.shape_codes_status))}). ${t(String(sched.length_rule ?? ''))}`], cover.length > 0);
         } catch (e) { rrep.set([text(e)], true); }
       };
       const congest = (): void => {
         const c = (sched?.congestion ?? {}) as Json;
         bim.found = Object.entries(c).filter(([, v]) => (v as Json).level !== 'low').map(([k]) => k);
         bim.setTint('find');
+        const by = new Map(Object.values(c).map((v) => [String((v as Json).host), v as Json]));
+        const worst = [...by].sort((a, b) => Number(b[1].ratio_percent) - Number(a[1].ratio_percent)).slice(0, 3);
+        told.set(worst.length ? [`${t('Steel in the concrete section')}: ${worst.map(([id, v]) => `${id} ${Number(v.ratio_percent).toFixed(2)}%`).join(', ')}`] : [t('No member holds bars yet.')], worst.some(([, v]) => v.level === 'high'));
       };
       const rhost = idField('Host beam, column, wall or footing', ['beam', 'column', 'wall', 'slab']);
       const placeIn = (): void => {
@@ -371,7 +382,7 @@ export function steelPanel(): DockPanel {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/plates/dxf`, { folder: p }).catch((e) => { frep.set([text(e)], true); return null; });
           if (r) frep.set([fill('{n} DXF files in {folder}', { n: (r.files as string[]).length, folder: r.folder })]);
-        }))), ncBox, ncNote.el,
+        }))), ncBox, ncNote.el, ...readNc1(),
         buttons(button('Assembly drawing of the picked member', () => { const id = pickedPiece(); if (!id || id.startsWith('CN')) { frep.set([t('Pick a column or a beam first.')], true); return; } sheetOf('assembly', { element: id }, `Assembly ${id}`); }),
           button('Steel arrangement of this storey', () => { const st = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0'); sheetOf('arrangement', { storey: st }, `Steel arrangement ${st}`); })), ...projectLists(), ...shopSettings());
 
@@ -442,8 +453,9 @@ export function steelPanel(): DockPanel {
       });
 
       const picked = barSet();
+      const dset = drawingSet();
       const areas: [string, string, HTMLElement[]][] = [['members', 'Members', [mb.root, cu.root, flights.root]], ['joints', 'Connections', [cn.root, st.root]], ['bars', 'Bars', [picked, rb.root, bars.section.root, sc.root]],
-        ['shop', 'Shop and site', [fb.root]], ['analysis', 'Analysis', [an.root, design.root, shells.root]]];
+        ['shop', 'Shop and site', [dset.root, fb.root]], ['analysis', 'Analysis', [an.root, design.root, shells.root]]];
       const tabs = el('<div class="bim-subtabs" role="tablist"></div>');
       const open = (id: string): void => {
         const now = areas.some(([x]) => x === id) ? id : 'members';
@@ -451,6 +463,7 @@ export function steelPanel(): DockPanel {
         for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === now; setClass(b as HTMLElement, 'is-on', on); b.setAttribute('aria-selected', String(on)); }
         for (const [x, , list] of areas) for (const n of list) setClass(n, 'is-gone', x !== now);
         bim.setBars(now === 'bars');
+        if (now === 'shop') void dset.load();
       };
       for (const [id, label] of areas) {
         const b = el<HTMLButtonElement>('<button class="bim-tab" type="button" role="tab"></button>');
@@ -486,7 +499,7 @@ export function steelPanel(): DockPanel {
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;
         if (step.max !== String(steps)) step.max = String(steps);
         const r = `${bim.docId}|${bim.building?.rev ?? ''}`;
-        if (r !== rev && bim.building) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); void sets.load(); void bars.load(); }
+        if (r !== rev && bim.building) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); void sets.load(); void bars.load(); if (!dset.root.classList.contains('is-gone')) void dset.load(); }
       };
       bim.onPick(() => {
         const g = bim.pick?.model === 'B' ? bim.pick.guid : '';
