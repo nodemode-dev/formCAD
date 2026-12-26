@@ -53,7 +53,7 @@ def desk(monkeypatch, tmp_path):
     (dist / "kernel-web" / "kernel-manifest.json").write_text("{}")
     monkeypatch.setattr(kernel_page, "DESK", kernel_page.Desk())
     monkeypatch.setattr(kernel_page, "ATTACH_WAIT", 5.0)
-    for name in ("config", "resolve", "started", "_worker", "_info", "_failed_at", "_message", "_found"):
+    for name in ("config", "resolve", "started", "start_install", "triple","_worker", "_info", "_failed_at", "_message", "_found"):
         monkeypatch.setattr(kernel, name, getattr(kernel, name))
     kernel._worker, kernel._info, kernel._failed_at = None, None, 0.0
     assert kernel_page.install(dist)
@@ -68,6 +68,9 @@ def desk(monkeypatch, tmp_path):
     kernel_page.DESK.leave(kernel_page.DESK.page)
     server.should_exit = True
     thread.join(10)
+    for left in threading.enumerate():
+        if left.name == "formcad-kernel-page":
+            left.join(10)
 
 
 def hello(job, files, more=lambda job, files: {"error": "Unknown"}):
@@ -122,6 +125,41 @@ def test_a_call_that_takes_too_long_ends(desk):
         kernel_page.started([], "", 5)[0].call("slow", {}, 0.4)
     assert kernel_page.DESK.page is None
     release.set()
+
+
+def test_a_window_that_is_lost_while_it_loads_does_not_try_for_ever(desk, monkeypatch):
+    told = []
+
+    def ask():
+        try:
+            kernel_page.started([], "", 5)
+        except kernel.KernelError as err:
+            told.append(str(err))
+
+    monkeypatch.setattr(kernel_page, "ATTACH_WAIT", 20.0)
+    assert kernel_page.begin() == {"go": False}
+    asking = threading.Thread(target=ask, daemon=True)
+    asking.start()
+    while not kernel_page.DESK.asked:
+        time.sleep(0.01)
+    assert [kernel_page.begin()["go"] for _ in range(4)] == [True, True, True, False]
+    asking.join(5)
+    assert "ran out of memory" in told[0] and "2D works" in told[0]
+
+
+def test_asking_to_install_tries_the_start_again_and_downloads_nothing(desk, monkeypatch):
+    monkeypatch.setattr(kernel_page, "ATTACH_WAIT", 0.2)
+    monkeypatch.setattr(kernel, "run_install", lambda *a: pytest.fail("a download was started"))
+    assert kernel.probe() is None and not kernel.status()["available"]
+    monkeypatch.setattr(kernel_page, "ATTACH_WAIT", 10.0)
+    assert not kernel.start_install()["installing"]
+    while not kernel_page.DESK.asked:
+        time.sleep(0.01)
+    Window(desk, hello)
+    until = time.monotonic() + 10
+    while not kernel.status()["running"] and time.monotonic() < until:
+        time.sleep(0.02)
+    assert kernel.status()["running"] and kernel.status()["available"]
 
 
 def test_without_the_files_of_the_kernel_nothing_changes(tmp_path):

@@ -15,6 +15,8 @@ FOLDER = "kernel-web"
 MANIFEST = "kernel-manifest.json"
 ATTACH_WAIT = 90.0
 FRESH = 10.0
+BEGINS = 3
+OFF = "3D modeling could not start on this device and stays off for now. Drawing in 2D works as before. The reason: %s."
 PIECE = 1 << 20
 CLOSED = "The 3D kernel of this window was closed. It starts again by itself."
 
@@ -87,6 +89,7 @@ class Desk:
         self.page: Page | None = None
         self.wanted = False
         self.asked = False
+        self.begun = 0
         self.trouble = ""
         self.told = 0.0
 
@@ -148,19 +151,22 @@ class PageWorker:
 
 def started(_command: list, _name: str, timeout: float) -> tuple[PageWorker, dict]:
     from app.routers.events import hub
+    from app.services import kernel
     from app.services.kernel import KernelError
 
-    DESK.asked = True
-    hub.publish({"type": "kernel", "available": False, "installing": False, "progress": 0.0, "message": "The 3D kernel starts.", "newer": ""})
     ends = time.monotonic() + ATTACH_WAIT
     with DESK.turn:
         if DESK.trouble and time.monotonic() - DESK.told > FRESH:
             DESK.trouble = ""
+        DESK.asked, DESK.begun = True, 0
+    hub.publish({"type": "kernel", **kernel.status()})
+    with DESK.turn:
         while DESK.page is None and not DESK.trouble and time.monotonic() < ends:
             DESK.turn.wait(1.0)
+        DESK.asked = False
         page, trouble = DESK.page, DESK.trouble
     if page is None:
-        raise KernelError(trouble or "The 3D kernel of this window has not started yet. Try again in a moment.")
+        raise KernelError(OFF % (trouble or "the window did not answer").rstrip("."))
     worker = PageWorker(page)
     return worker, worker.call("hello", timeout=max(timeout, 60.0))
 
@@ -181,13 +187,39 @@ def install(dist: str | os.PathLike) -> bool:
     kernel.config = Stand(config, is_android=lambda: False)
     kernel.resolve = lambda: (["page:" + where], where, "page")
     kernel.started = started
+    kernel.start_install = again
+    kernel.triple = lambda: "aarch64-linux-android"
     DESK.wanted = True
     return True
+
+
+def again() -> dict:
+    """The kernel came with the app, so there is nothing to download: asking for it tries the start once more."""
+    from app.services import kernel
+
+    if kernel._failed_at:
+        kernel._failed_at = 0.0
+        DESK.trouble = ""
+        threading.Thread(target=kernel._start, name="formcad-kernel-page", daemon=True).start()
+    return kernel.status()
 
 
 @router.get("/state")
 def state() -> dict:
     return {"wanted": DESK.wanted, "asked": DESK.asked, "attached": DESK.page is not None, "folder": FOLDER}
+
+
+@router.post("/begin")
+def begin() -> dict:
+    """The page asks before it loads the kernel. A page that was lost while loading it does not try for ever."""
+    with DESK.turn:
+        if not DESK.asked or DESK.page is not None or DESK.trouble:
+            return {"go": False}
+        DESK.begun += 1
+        if DESK.begun <= BEGINS:
+            return {"go": True}
+    DESK.leave(None, "the window ran out of memory while it loaded the kernel")
+    return {"go": False}
 
 
 async def _send(ws: WebSocket, job: Job) -> None:

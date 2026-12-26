@@ -119,6 +119,12 @@ def start(home: str, dist: str, notices: str, native: str = "") -> str:
 
     from app.core import guard, window_key
     from app.main import app
+    from app.solve import lite
+    from app.web import kernel_page
+
+    if not available("scipy"):
+        lite.install()
+    kernel_page.install(os.environ.get("FORMCAD_DIST", ""))
 
     async def refused(_request, err: NotOnAndroid):
         return JSONResponse({"detail": str(err)}, status_code=501)

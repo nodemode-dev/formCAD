@@ -2,9 +2,10 @@ import { onCapabilities } from '../app';
 import { token } from '../io/api';
 import { events } from '../io/events';
 import { socketUrl, windowKey, windowKeyReady } from '../io/window-key';
+import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
 
 let worker: Worker | null = null;
-let tries = 0;
 let running = false;
 
 const headers = (): Record<string, string> => ({ 'X-FormCAD-Token': token(), 'X-FormCAD-Window-Key': windowKey() });
@@ -19,11 +20,11 @@ function start(folder: string): void {
   if (worker) return;
   worker = new Worker(new URL('./kernel-worker.ts', import.meta.url), { type: 'module' });
   worker.onmessage = (e: MessageEvent<{ t: string }>): void => {
-    if (e.data.t === 'ready') { tries = 0; running = true; return; }
+    if (e.data.t === 'ready') { running = true; return; }
     stop();
-    if (++tries < 3) window.setTimeout(() => { void look(); }, 1000 * tries);
+    window.setTimeout(() => { void look(); }, 1000);
   };
-  worker.onerror = () => { stop(); };
+  worker.onerror = () => { stop(); window.setTimeout(() => { void look(); }, 1000); };
   worker.postMessage({ base: new URL(`/${folder}/`, location.href).href, socket: socketUrl(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/kernel/page/socket?token=${encodeURIComponent(token())}`) });
 }
 
@@ -34,6 +35,10 @@ async function look(): Promise<void> {
   const s = await r.json() as { wanted: boolean; asked: boolean; attached: boolean; folder: string };
   if (!s.wanted || !s.asked) return;
   if (running && !s.attached) stop();
+  if (worker) return;
+  const go = await fetch('/api/kernel/page/begin', { method: 'POST', headers: headers() }).then((b) => b.json() as Promise<{ go: boolean }>).catch(() => ({ go: false }));
+  if (!go.go) return;
+  toast(t('3D modeling starts on this device. That can take half a minute.'));
   start(s.folder);
 }
 

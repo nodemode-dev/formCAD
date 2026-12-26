@@ -41,6 +41,8 @@ async function got(url: string): Promise<ArrayBuffer> {
 
 async function boot(base: string): Promise<(method: string, params: string) => string> {
   const man = JSON.parse(new TextDecoder().decode(await got(`${base}kernel-manifest.json`))) as Manifest;
+  if (typeof WebAssembly !== 'object') throw new Error('This device has no WebAssembly.');
+  for (const f of ['pyodide.asm.wasm', 'python_stdlib.zip']) await got(`${base}pyodide/${f}`);
   const mod = await import(/* @vite-ignore */ `${base}pyodide/pyodide.mjs`);
   py = await mod.loadPyodide({ indexURL: `${base}pyodide/`, stdout: () => undefined, stderr: () => undefined }) as Py;
   await py.loadPackage(man.packages, { messageCallback: () => undefined, errorCallback: () => undefined });
@@ -125,7 +127,7 @@ self.onmessage = async (ev: MessageEvent): Promise<void> => {
   } catch (e) {
     const said = String((e as Error).message ?? e);
     if (line) line.ws.close();
-    else await open(m.socket).then((l) => { l.send(JSON.stringify({ trouble: `The 3D kernel could not start in this window: ${said}` })); }).catch(() => undefined);
+    else await open(m.socket).then((l) => { l.send(JSON.stringify({ trouble: said })); return Promise.race([l.next(), new Promise((ok) => { setTimeout(ok, 5000); })]); }).catch(() => undefined);
     postMessage({ t: 'broken', error: said });
   }
 };
