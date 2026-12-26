@@ -57,6 +57,7 @@ export class Viewport3D {
   frames = 0;
   lastCpuMs = 0;
   onPick: ((s: SelectionState) => void) | null = null;
+  onHit: ((hit: SelectionState) => boolean) | null = null;
   tool: ViewTool | null = null;
   ignore: ReadonlySet<number> = new Set();
   batchFrom = 24;
@@ -216,7 +217,7 @@ export class Viewport3D {
     if (this.tool?.key?.(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') {
       if (this.job) { this.cancelPlaneJob(); e.preventDefault(); return; }
-      if (this.commandRuns) return;
+      if (this.commandRuns || this.onHit) return;
       if (this.sel.bodies.length || this.sel.faces.length || this.sel.edges.length) { this.setSelection(EMPTY, true); e.preventDefault(); }
     } else if (e.key === 'Tab' && this.snapOn && this.hover.snap && !e.shiftKey) {
       this.cycle++;
@@ -437,6 +438,7 @@ export class Viewport3D {
       if (pt) this.ls.onPoint?.(pt, null);
     }
     if (this.commandRuns && !this.onPick) return;
+    if (this.onHit?.(hit)) return;
     if (!additive) { this.setSelection(hit, true); return; }
     const next: SelectionState = { bodies: [...this.sel.bodies], faces: [...this.sel.faces], edges: [...this.sel.edges] };
     for (const b of hit.bodies) toggle(next.bodies, b, (x, y) => x === y);
@@ -711,6 +713,7 @@ export class Viewport3D {
   openPage(page: ViewPage | null): void {
     this.job = null;
     this.onPick = null;
+    this.onHit = null;
     this.pointer = null;
     this.cycle = 0;
     this.setPhoto(null);

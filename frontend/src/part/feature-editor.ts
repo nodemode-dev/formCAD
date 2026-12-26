@@ -55,6 +55,9 @@ export class FeatureEditor {
   private ctl: AbortController | null = null;
   private picking: RefSlotView | null = null;
   private prevLevel: string | null = null;
+  private doc: string | null = null;
+  private level = '';
+  private hint = '';
   private busy = false;
   private lastBad = false;
   private turned = false;
@@ -87,6 +90,7 @@ export class FeatureEditor {
       else if (e.key === 'Enter' && this.form?.type !== 'sketch' && e.target instanceof HTMLInputElement && !e.defaultPrevented) { e.preventDefault(); void this.commit(); }
     });
     partStore.onChange(() => { if (this.mode && this.form) this.refreshCandidates(); });
+    docStore.onChange(() => { if (this.mode && docStore.activeId !== this.doc) this.close(); });
   }
 
   get isOpen(): boolean { return this.mode !== null; }
@@ -106,7 +110,7 @@ export class FeatureEditor {
     for (const r of schema.refs) {
       if (r.kind === 'plane') continue;
       const view = new RefSlotView(r, {
-        change,
+        change: () => { change(); this.highlightRefs(); },
         togglePick: (v) => this.togglePick(v),
         candidates: (slot) => this.candidates(slot),
       });
@@ -182,6 +186,7 @@ export class FeatureEditor {
     const v = this.values();
     for (const [k, f] of form.fields) f.show(showWhen(form.type, k, v));
     for (const [k, s] of form.slots) s.show(slotShown(form.type, k, v));
+    this.arm();
   }
 
   async openNew(type: string): Promise<void> {
@@ -201,7 +206,7 @@ export class FeatureEditor {
     this.presetSketches(form);
     await this.fillHole(form);
     this.show(schema.label, iconFor(type), partStore.types.get(type)?.label ?? type, '');
-    this.takeSelection(form);
+    this.takeSelection();
     this.afterOpen(form);
   }
 
@@ -246,6 +251,7 @@ export class FeatureEditor {
     const c = this.ctrl();
     if (c && !c.on) await c.enter();
     if (partStore.types.size === 0) await partStore.load();
+    this.doc = docStore.activeId;
   }
 
   private async leaveEdit(): Promise<void> {
@@ -385,47 +391,80 @@ export class FeatureEditor {
   }
 
   private togglePick(view: RefSlotView): void {
-    const was = this.picking;
-    this.stopPick();
-    if (was === view) return;
-    const c = this.ctrl();
-    const vp = c?.vp;
-    if (!vp) return;
-    this.picking = view;
-    this.prevLevel = vp.level;
-    vp.setLevel(view.kind === 'edge' ? 'edge' : 'face');
-    view.setPicking(true);
-    vp.onPick = (sel) => this.picked(view, sel);
-    document.dispatchEvent(new CustomEvent('formcad:hint', { detail: t(view.kind === 'edge' ? 'Click edges in the view to add or remove them.' : 'Click faces in the view to add or remove them.') }));
-    vp.canvas.focus({ preventScroll: true });
+    this.picking = this.picking === view ? null : view;
+    this.arm();
+    this.ctrl()?.vp?.canvas.focus({ preventScroll: true });
   }
 
-  private stopPick(): void {
+  private slotsOf(kind: string): RefSlotView[] {
+    return [...(this.form?.slots.values() ?? [])].filter((s) => s.kind === kind && !s.row.hidden);
+  }
+
+  /** The field that takes the next click: the one whose button was pressed, else the first one that must be filled and is empty, else the one that can take more. */
+  private waiting(kind: string): RefSlotView | null {
+    if (this.picking) return this.picking.kind === kind ? this.picking : null;
+    const all = this.slotsOf(kind);
+    const lists = all.filter((s) => s.slot.multi);
+    return all.find((s) => s.slot.required && !s.has()) ?? lists.filter((s) => s.slot.required).pop() ?? lists[0] ?? all[0] ?? null;
+  }
+
+  private arm(): void {
     const vp = this.ctrl()?.vp;
-    if (this.picking) this.picking.setPicking(false);
-    this.picking = null;
+    if (this.picking?.row.hidden) this.picking = null;
+    const edge = this.waiting('edge');
+    const face = this.waiting('face');
+    for (const s of this.form?.slots.values() ?? []) s.setPicking(s === edge || s === face);
+    if (!vp) return;
+    if (!edge && !face) { this.disarm(); return; }
+    const level = edge && face ? 'any' : edge ? 'edge' : 'face';
+    if (this.prevLevel === null) this.prevLevel = vp.level;
+    if (this.level !== level) { this.level = level; vp.setLevel(level); }
+    vp.onHit = this.hit;
+    vp.onPick = this.picking ? this.relight : vp.onPick === this.relight ? null : vp.onPick;
+    const hint = level === 'any' ? 'Click edges or faces in the view to add or remove them.' : level === 'edge' ? 'Click edges in the view to add or remove them.' : 'Click faces in the view to add or remove them.';
+    if (this.hint !== hint) { this.hint = hint; document.dispatchEvent(new CustomEvent('formcad:hint', { detail: t(hint) })); }
+  }
+
+  private disarm(): void {
+    const vp = this.ctrl()?.vp;
     if (vp) {
-      vp.onPick = null;
+      if (vp.onHit === this.hit) vp.onHit = null;
+      if (vp.onPick === this.relight) vp.onPick = null;
       if (this.prevLevel) vp.setLevel(this.prevLevel as 'any' | 'body' | 'face' | 'edge');
     }
     this.prevLevel = null;
-    document.dispatchEvent(new CustomEvent('formcad:hint', { detail: '' }));
+    this.level = '';
+    if (this.hint) document.dispatchEvent(new CustomEvent('formcad:hint', { detail: '' }));
+    this.hint = '';
   }
 
-  private picked(view: RefSlotView, sel: SelectionState): void {
-    const hits = view.kind === 'edge' ? sel.edges.map((e) => e.edge) : sel.faces.map((f) => f.face);
-    for (const pid of hits) view.add({ send: { pid }, text: `${view.kind === 'edge' ? 'Edge' : 'Face'} ${pid}`, pid });
+  private stopPick(): void {
+    this.picking = null;
+    for (const s of this.form?.slots.values() ?? []) s.setPicking(false);
+    this.disarm();
+  }
+
+  private readonly relight = (): void => this.highlightRefs();
+
+  private readonly hit = (sel: SelectionState): boolean => {
+    const vp = this.ctrl()?.vp;
+    if (!this.form || !vp || (vp.onPick && vp.onPick !== this.relight)) return false;
+    this.take(sel);
+    return true;
+  };
+
+  private take(sel: SelectionState): void {
+    const hits = [...sel.edges.map((e) => ({ kind: 'edge', pid: e.edge })), ...sel.faces.map((f) => ({ kind: 'face', pid: f.face }))];
+    for (const { kind, pid } of hits) {
+      const held = (this.picking ? [this.picking] : this.slotsOf(kind)).find((s) => s.kind === kind && s.drop(pid));
+      if (!held) this.waiting(kind)?.add({ send: { pid }, text: `${t(kind === 'edge' ? 'Edge' : 'Face')} ${pid}`, pid });
+    }
     this.highlightRefs();
   }
 
-  private takeSelection(form: Form): void {
+  private takeSelection(): void {
     const now = this.ctrl()?.vp?.sel;
-    if (!now) return;
-    const sel: SelectionState = { bodies: [], faces: [...now.faces], edges: [...now.edges] };
-    for (const kind of ['edge', 'face']) {
-      const slots = [...form.slots.values()].filter((s) => s.kind === kind && !s.row.hidden);
-      if (slots.length === 1) this.picked(slots[0], sel);
-    }
+    if (now) this.take({ bodies: [], faces: [...now.faces], edges: [...now.edges] });
   }
 
   private highlightRefs(): void {

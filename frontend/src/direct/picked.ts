@@ -123,7 +123,7 @@ export class Picked implements ViewLayer {
 
   private arrow(): { body: number; face: number; at: Vec3; dir: Vec3 } | null {
     const vp = this.vp, s = vp.sel;
-    if (this.tools.tool || this.tools.busy || vp.onPick || vp.commandRuns || vp.previewing || s.faces.length !== 1 || s.bodies.length || s.edges.length) return null;
+    if (this.tools.tool || this.tools.busy || vp.onPick || vp.onHit || vp.commandRuns || vp.previewing || s.faces.length !== 1 || s.bodies.length || s.edges.length) return null;
     if (vp.host.querySelector('.u8-gb-bar.is-live') || docStore.current()?.kind === 'assembly') return null;
     const { body, face } = s.faces[0];
     const v = vp.bodyViews.get(body), n = flatFace(vp, body, face);
