@@ -25,6 +25,31 @@ function apiPath(input: RequestInfo | URL): URL | null {
   return u.origin === location.origin && (u.pathname === '/api' || u.pathname.startsWith('/api/')) ? u : null;
 }
 
+const VISIT = 'formcad.visit';
+const READER = 'The IFC reader did not start in this visit.';
+const visit = (): string => { try { return sessionStorage.getItem(VISIT) ?? ''; } catch { return ''; } };
+let offered = false;
+
+function wantsReader(method: string, r: { status: number; body: ArrayBuffer }): boolean {
+  if (visit() === 'ifc' || (method === 'GET' && r.status < 400) || r.body.byteLength > 100000) return false;
+  return new TextDecoder().decode(r.body).includes(READER);
+}
+
+function offerVisit(ifc: boolean): void {
+  if (offered) return;
+  offered = true;
+  window.setTimeout(() => { offered = false; }, 20000);
+  void say(ifc ? 'IFC files need the IFC reader, and it cannot run beside the solid modeler in one browser page. Your open drawings are kept.' : 'This visit reads IFC files. Solids from sketches and drawn areas need the solid modeler. Your open drawings are kept.', 'info', {
+    label: ifc ? 'Restart with the IFC reader' : 'Restart with the solid modeler',
+    run: () => {
+      void call({ t: 'save-now' }).then(() => {
+        try { sessionStorage.setItem(VISIT, ifc ? 'ifc' : ''); } catch { return; }
+        location.reload();
+      });
+    },
+  });
+}
+
 async function engineFetch(u: URL, init: RequestInit | undefined, req: Request | null): Promise<Response> {
   await ready;
   const method = (init?.method ?? req?.method ?? 'GET').toUpperCase();
@@ -35,6 +60,7 @@ async function engineFetch(u: URL, init: RequestInit | undefined, req: Request |
   else if (req && method !== 'GET' && method !== 'HEAD') body = await req.arrayBuffer();
   const r = await call<{ status: number; headers: string; body: ArrayBuffer }>({ t: 'req', method, path: u.pathname, query: u.search.slice(1), headers, body }, body ? [body] : []);
   void flushSaves();
+  if (wantsReader(method, r)) offerVisit(true);
   return new Response(r.status === 204 || r.status === 304 ? null : r.body, { status: r.status, headers: JSON.parse(r.headers) as [string, string][] });
 }
 
@@ -174,7 +200,15 @@ async function keepOffline(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine) void reg.update().catch(() => undefined); });
 }
 
+function homeScreen(): void {
+  const link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = `${import.meta.env.BASE_URL}app.webmanifest`;
+  document.head.appendChild(link);
+}
+
 async function start(): Promise<void> {
+  homeScreen();
   install();
   const screen = bootScreen();
   await onlyTab(screen);
@@ -182,9 +216,10 @@ async function start(): Promise<void> {
   document.addEventListener('visibilitychange', () => { if (document.hidden) worker?.postMessage({ t: 'save-now', id: 0 }); });
   void ready.then(async () => {
     await recover().catch(() => undefined);
+    if (visit() === 'ifc') offerVisit(false);
     await keepOffline().catch(() => undefined);
   });
-  worker = new Worker(new URL('./engine-worker.ts', import.meta.url), { type: 'module', name: new URL(import.meta.env.BASE_URL, location.href).href });
+  worker = new Worker(new URL('./engine-worker.ts', import.meta.url), { type: 'module', name: `${new URL(import.meta.env.BASE_URL, location.href).href}#${visit()}` });
   worker.onmessage = (ev: MessageEvent): void => {
     const m = ev.data;
     if (m.t === 'res' || m.t === 'done') {

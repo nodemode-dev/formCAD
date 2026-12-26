@@ -24,6 +24,8 @@ KERNEL_WHEEL = ("https://yeicor.github.io/OCP.wasm/cadquery-ocp-novtk/cadquery_o
 BIM_RECORD = ROOT / "backend" / "app" / "data" / "bim-licence.json"
 BIM_PINS = ROOT / "release" / "formCAD-binaries" / "templates" / "web-bim.json"
 SKIP = {"__pycache__", "tests"}
+HOME_SCREEN = {"name": "FormCAD", "short_name": "FormCAD", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any",
+               "background_color": "#0a0a0a", "theme_color": "#0a0a0a", "icons": [{"src": "favicon.png", "sizes": "256x256", "type": "image/png", "purpose": "any"}]}
 
 
 def fetch(url: str, dest: Path, sha: str = "") -> None:
@@ -137,6 +139,7 @@ def main() -> None:
     files = engine_zip(OUT / "engine.zip", bim)
     manifest = {"pyodide": version, "packages": pkgs, "wheels": sorted(p.name for p in wheels.glob("*.whl")), "ifc": sorted(p.name for p in ifc.glob("*.whl"))}
     (OUT / "web-manifest.json").write_text(json.dumps(manifest, indent=1))
+    (OUT / "app.webmanifest").write_text(json.dumps(HOME_SCREEN, indent=1))
     print("web-public ready: Pyodide %s, %d packages, %d wheels, engine %d files, BIM part from %s" % (version, len(pkgs), len(manifest["wheels"]), files, origin))
 
 
