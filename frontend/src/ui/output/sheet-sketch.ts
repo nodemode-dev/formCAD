@@ -1,4 +1,4 @@
-import { el, q, setText } from '../dom';
+import { el, q, setClass, setText } from '../dom';
 import { t } from '../i18n';
 import type { PreviewImage } from './output-api';
 
@@ -44,5 +44,17 @@ export class SheetSketch {
       setText(this.size, `${Number(w.toFixed(2))} x ${Number(h.toFixed(2))} mm`);
     }
     if (this.img.getAttribute('src') !== p.url) this.img.setAttribute('src', p.url);
+    this.late(false);
+  }
+
+  late(on: boolean): void { setClass(this.el, 'is-late', on); }
+
+  onOpen(run: () => void): void {
+    const slot = q(this.el, '.op-sketch-slot');
+    slot.tabIndex = 0;
+    slot.setAttribute('role', 'button');
+    slot.setAttribute('aria-label', t('Preview'));
+    slot.addEventListener('click', run);
+    slot.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } });
   }
 }
