@@ -1,9 +1,11 @@
-import { el, q, setChecked, setText } from '../ui/dom';
+import { commands } from '../ui/commands';
+import { el, q, setChecked, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { copyStoreys } from './copy-storeys';
-import { button, buttons, checkCtl, idField, IFC_SAVE, keyedList, lasts, note, numberCtl, readout, reportBox, section, selectCtl, textField } from './kit';
+import { button, buttons, checkCtl, idField, IFC_SAVE, keyedList, lasts, note, numberCtl, readout, reportBox, section, selectCtl, subTabs, textField } from './kit';
+import { toast } from '../ui/toast';
 import { currentCamera, type FlyKey, play, record } from './flythrough';
 import { libraryPart } from './library-part';
 import { bimStage } from './stage';
@@ -45,9 +47,22 @@ export function modelPanel(): DockPanel {
       const kindOf: Record<string, string> = { arcwall: 'wall', stairrail: 'railing' };
       tools.onChange(() => { const k = kindOf[tools.tool] ?? tools.tool; if (TYPED.some(([x]) => x === k)) dkind.set(k); paintType(); });
       bim.onChange(paintType);
+      tl.body.classList.add('bim-toolopts');
+      tip.el.classList.add('is-long');
       tl.body.append(tip.el, dkind.el, dtype.el, thick.el, ext.el, roof.el, slope.el, roofAt.el, sShape.el, sTurn.el, through.el, form.el, spaceName.el);
       const lib = libraryPart();
       bim.onChange(lib.paint);
+      const needs: ReadonlyArray<readonly [HTMLElement, readonly string[]]> = [[thick.el, ['wall', 'arcwall']], [ext.el, ['wall', 'arcwall']], [roof.el, ['roof']], [slope.el, ['roof']], [roofAt.el, ['roof']], [sShape.el, ['stair']], [sTurn.el, ['stair']], [through.el, ['hole']], [form.el, ['wallhole']], [spaceName.el, ['space', 'room']]];
+      const paintNeeds = (): void => {
+        const now = tools.tool, k = kindOf[now] ?? now;
+        for (const [n, list] of needs) setClass(n, 'is-gone', !list.includes(now));
+        setClass(dkind.el, 'is-gone', !!now);
+        setClass(dtype.el, 'is-gone', !!now && !TYPED.some(([x]) => x === k));
+        setClass(lib.root, 'is-gone', !!now && now !== 'object');
+        tip.set(now ? t(tools.hint()) : t('Pick a tool above the view. What it needs shows here.'));
+      };
+      tools.onChange(paintNeeds);
+      paintNeeds();
 
       const st = section('Storeys');
       const slist = el('<div class="bim-list bim-storeys" role="list"></div>');
@@ -156,12 +171,15 @@ export function modelPanel(): DockPanel {
       const mapping = textField('Exchange mapping (optional)', '');
       const shared = checkCtl('Write the shared coordinates', true);
       const rep = reportBox(3);
-      ex.body.append(schema.el, mvd.el, mapping.el, shared.el, buttons(button('Export IFC...', () => void pickPath('save', 'Export Building IFC', 'building.ifc', IFC_SAVE, 'Export').then(async (p) => {
+      const exportIfc = (): void => void pickPath('save', 'Export Building IFC', 'building.ifc', IFC_SAVE, 'Export').then(async (p) => {
         if (!p) return;
         rep.set([t('Writing...')]);
         const r = await bim.docCall<Json>('POST', shared.get() ? 'bim/shared-export' : 'building/export', { path: p, schema_name: schema.get(), mvd: mvd.get(), mapping: mapping.get() });
         rep.set(r ? [String(r.path), `${r.elements} ${t('elements')}, ${r.openings} ${t('openings')}`, String(r.mvd)] : [t('The export did not run. See the message above.')], !r);
-      }), 'primary')), rep.el);
+        if (r) toast(`${t('Saved')} ${r.path}`);
+      });
+      ex.body.append(note(t('Export IFC... at the top of this panel writes the file with these settings.')).el, schema.el, mvd.el, mapping.el, shared.el, rep.el);
+      commands.add({ id: 'p16-export-ifc', label: 'Export IFC...', icon: 'bim', group: 'BIM', run: exportIfc, enabled: () => bim.isBim() });
 
       const maps = section('Exchange mappings');
       const mapName = textField('Mapping name', '');
@@ -277,7 +295,10 @@ export function modelPanel(): DockPanel {
       loadAi();
       }
 
-      body.append(tl.root, lib.root, st.root, copies, gr.root, au.root, more.root, mass.root, vis.root, fly.root, ai.root, ex.root);
+      body.append(buttons(button('Export IFC...', exportIfc)));
+      const openTab = subTabs(body, [['draw', 'Draw', [tl.root, lib.root]], ['storeys', 'Storeys and grids', [st.root, copies, gr.root, au.root]], ['more', 'More elements', [more.root, mass.root]], ['show', 'Show', [vis.root, fly.root, ai.root]], ['ifc', 'IFC settings', [ex.root, maps.root]]], 'formCAD.p16.modelTab');
+      let wasTool = '';
+      tools.onChange(() => { if (tools.tool && tools.tool !== wasTool) openTab('draw'); wasTool = tools.tool; });
       const paint = (): void => {
         const b = bim.building;
         renderStoreys((b?.storeys ?? []) as Json[]);

@@ -108,6 +108,13 @@ class BimStore {
 
   isBim(): boolean { return docStore.current()?.kind === 'bim'; }
   url(tail = ''): string { return docUrl(this.docId, tail ? `bim/${tail}` : 'bim'); }
+  private byId = new Map<string, Json>();
+  private byIdOf: unknown = null;
+  element(id: string): Json | undefined {
+    const all = this.building?.elements as Json[] | undefined;
+    if (this.byIdOf !== all) { this.byIdOf = all; this.byId = new Map((all ?? []).map((e) => [String(e.id), e])); }
+    return this.byId.get(id);
+  }
   models(): Json[] { return (this.sum?.models ?? []) as Json[]; }
   model(id: string): Json | undefined { return this.models().find((m) => m.id === id); }
 

@@ -157,6 +157,10 @@ def test_revisions_and_clouds_are_on_the_sheet_in_the_list_and_in_the_files(doc,
 
     doc.undo(1)
     assert [r["code"] for r in doc.get("/sheets")["sheets"][0]["revisions"]] == ["A"]
-    doc.patch("/sheets/sheets/%s" % first["id"], {"revision_remove": "A"})
+    doc.post("/sheets/auto", {"paper": "A1", "replace": True})
+    again = doc.get("/sheets")["sheets"][0]
+    assert again["number"] == first["number"] and [r["text"] for r in again["revisions"]] == ["Issued for tender"]
+    doc.patch("/sheets/sheets/%s" % again["id"], {"cloud": {"box": [100, 100, 160, 140]}})
+    doc.patch("/sheets/sheets/%s" % again["id"], {"revision_remove": "A"})
     left = doc.get("/sheets")["sheets"][0]
     assert left["revisions"] == [] and left["clouds"] == []

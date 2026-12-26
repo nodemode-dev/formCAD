@@ -837,6 +837,7 @@ def clear_set(S: dict) -> None:
         sheets = {s["id"] for s in S["sheets"] if all(p["view"] in views for p in s["views"])}
     else:
         views = sheets = set(made)
+    S["issued"] = {s["number"]: s["revisions"] for s in S["sheets"] if s["id"] in sheets and s.get("revisions")}
     S["sheets"] = [s for s in S["sheets"] if s["id"] not in sheets]
     for vid in [k for k in S["views"] if k in views]:
         remove_view(S, vid)
@@ -846,6 +847,10 @@ def clear_set(S: dict) -> None:
 def default_set(h: dict, S: dict, paper_name: str = "A1") -> list:
     had = {*S["views"], *(s["id"] for s in S["sheets"])}
     made = _default_set(h, S, paper_name)
+    issued = S.pop("issued", {})
+    for s in made:
+        if s["number"] in issued:
+            s["revisions"] = issued[s["number"]]
     S["made"] = [i for i in [*S["views"], *(s["id"] for s in S["sheets"])] if i not in had]
     return made
 

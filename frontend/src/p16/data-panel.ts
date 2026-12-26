@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, emptyWord, keyedList, lasts, note, reportBox, section, selectCtl, stacked, textField } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, lasts, note, portions, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { lines } from './site-panel';
 import { bimStage } from './stage';
 import { roomsPart } from './rooms-part';
@@ -31,7 +31,7 @@ export function dataPanel(): DockPanel {
       };
       ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void find(); } });
       fd.body.append(ask.el, buttons(button('Find and light up', () => void find(), 'primary'), button('Clear', () => { said.set(''); bim.setTint('', []); })), said.el, flist);
-      const renderFound = keyedList<string>(flist, () => {
+      const renderFound = portions<string>(flist, keyedList<string>(flist, () => {
         const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span></div>');
         r.addEventListener('click', () => {
           const id = r.dataset.id ?? '';
@@ -41,11 +41,11 @@ export function dataPanel(): DockPanel {
         return r;
       }, (r, id) => {
         r.dataset.id = id;
-        const e = ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === id);
+        const e = bim.element(id);
         setText(q(r, '.bim-name'), id);
         setText(q(r, '.bim-meta'), e ? `${e.kind} · ${e.name ?? ''}` : '');
         setClass(r, 'is-on', bim.pick?.guid === id);
-      }, (id) => id);
+      }, (id) => id));
 
       const sc = section('Schedules');
       const kind = selectCtl('Schedule', [['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['wall', 'Walls'], ['element', 'All elements']]);
@@ -54,7 +54,7 @@ export function dataPanel(): DockPanel {
       const tbody = q(wrap, 'tbody');
       let cols: Json[] = [];
       let colSig = '';
-      const renderRows = keyedList<Json>(tbody, () => el('<tr></tr>'), (tr, row) => {
+      const renderRows = portions<Json>(wrap, keyedList<Json>(tbody, () => el('<tr></tr>'), (tr, row) => {
         tr.dataset.id = String(row.id);
         while (tr.children.length < cols.length) tr.appendChild(el('<td></td>'));
         while (tr.children.length > cols.length) tr.lastElementChild?.remove();
@@ -81,7 +81,7 @@ export function dataPanel(): DockPanel {
             setText(td, v === null || v === undefined ? '' : String(v));
           }
         });
-      }, (row) => String(row.id));
+      }, (row) => String(row.id)));
       bim.onSwitch(() => renderRows([]));
       let schedSeq = 0;
       const loadSchedule = async (): Promise<void> => {
