@@ -98,6 +98,7 @@ def test_changes_that_no_copy_holds_are_named_as_lost_and_the_saved_file_opens_a
     ask(page, "POST", "/api/docs/%s/save" % active, {"path": str(tmp_path / "Plan.fcad")})
     until(lambda: not own.copies("Plan"), 10, what="no copy left of saved work")
     type_in(page, "CIRCLE", "5,5", "2")
+    page.wait_for_function("() => window.formcadShell.docStore.docs[0].dirty", timeout=4000, polling=20)
     own.kill()
     assert not own.copies("Plan"), "the copy came first, so this run shows nothing"
     page.locator(SHOWN).wait_for(timeout=3000)

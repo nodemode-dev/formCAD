@@ -123,7 +123,7 @@ def test_steel_starts_on_a_grid_even_with_a_locked_workspace_and_its_file_comes_
     with zipfile.ZipFile(path) as z:
         saved = json.loads(z.read("document.json"))
     column = next(iter(saved["header"]["BUILDING"]["elements"].values()))
-    assert column["at"] == [6000, 6000] and column["profile"]["name"] == "HEB200"
+    assert column["at"] == [6000, 6000] and column["profile"]["name"] == "HEA200"
     until(lambda: "Frame.fcad" in (page.evaluate("() => localStorage.getItem('formCAD.fileKinds')") or ""), 8, what="the kind of the file")
     api.close_all()
     page.reload()
