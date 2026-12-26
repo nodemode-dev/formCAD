@@ -12,6 +12,7 @@ from app.interchange import dxfcommon as C
 
 STYLE = {8, 6, 62, 370, 48, 60, 420, 430, 440}
 IGNORED = {67, 410, 284, 380, 390}
+XTEXT, XREAL, XWHOLE, XPOINT = {1000, 1002, 1003, 1005}, {1040, 1041, 1042}, {1070, 1071}, {1010, 1011, 1012, 1013}
 LINKED = {"VERTEX", "ATTRIB", "SEQEND"}
 HUGE = 1e99
 SPEC = {
@@ -391,11 +392,48 @@ class _Reader:
         if c[b - 1] < 1000:
             return READ[kind](self, a, b)
         x = c.index(1001, a, b)
-        if v[x] != C.APPID or not v[x + 1].startswith(C.SNAP_MAGIC) or c[x + 1:b] != [1000] * (b - x - 1):
-            raise _Leave
+        beside, foreign, i = None, {}, x
+        while i < b:
+            app, end = v[i], i + 1
+            while end < b and c[end] != 1001:
+                end += 1
+            if app in foreign or app == C.APPID and beside:
+                raise _Leave
+            if app == C.APPID:
+                if end == i + 1 or not v[i + 1].startswith(C.SNAP_MAGIC) or c[i + 1:end] != [1000] * (end - i - 1):
+                    raise _Leave
+                beside = [(1000, s) for s in v[i + 1:end]]
+            elif kind == "MTEXT" or app == "ACAD" and kind in C.OWN_XDATA:
+                raise _Leave
+            else:
+                foreign[app] = self.notes(i + 1, end)
+            i = end
         got = READ[kind](self, a, x)
+        if foreign:
+            (got[0] if type(got) is tuple else got).xdata = foreign
+        if beside is None:
+            return got
         ent, paths, lines = got if type(got) is tuple else (got, None, None)
-        return ent, paths, lines, [(1000, s) for s in v[x + 1:b]]
+        return ent, paths, lines, beside
+
+    def notes(self, i, end) -> list:
+        """What another program wrote behind an object, value by value."""
+        c, v, out = self.codes, self.vals, []
+        while i < end:
+            n = c[i]
+            if n in XTEXT:
+                out.append([n, v[i]])
+            elif n in XREAL:
+                out.append([n, float(v[i])])
+            elif n in XWHOLE:
+                out.append([n, int(v[i])])
+            elif n in XPOINT and c[i + 1:i + 3] == [n + 10, n + 20] and i + 2 < end:
+                out.append([n, (float(v[i]), float(v[i + 1]), float(v[i + 2]))])
+                i += 2
+            else:
+                raise _Leave
+            i += 1
+        return out
 
 
 READ = {"LINE": _Reader.line, "POINT": _Reader.point_, "CIRCLE": _Reader.circle, "ARC": _Reader.arc, "TEXT": _Reader.text, "MTEXT": _Reader.mtext,

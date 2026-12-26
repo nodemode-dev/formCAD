@@ -43,7 +43,7 @@ def drawing(version):
     m.add_circle((3, 4), 2, {"extrusion": (1, 0, 1)})
     m.add_solid([(0, 0), (1, 0), (0, 1), (1, 1)])
     doc.appids.add("OTHER")
-    m.add_line((0, 0), (9, 9)).set_xdata("OTHER", [(1000, "note"), (1040, 2.5)])
+    m.add_line((0, 0), (9, 9)).set_xdata("OTHER", [(1000, "note"), (1002, "{"), (1040, 2.5), (1070, 7), (1071, -9), (1010, (1.0, 2.0, 3.5)), (1002, "}")])
     doc.layout("Layout1").add_line((1, 1), (2, 2)) if new else None
     if new:
         m.add_mtext("two\\Plines \\fArial;x", {"insert": (1, 1), "char_height": 2, "width": 30, "rotation": 15, "attachment_point": 5})

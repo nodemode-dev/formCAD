@@ -54,6 +54,7 @@ class Reader:
         self.down_pictures = set()
         self.tilted = {}
         self.stood = {}
+        self.block_tags = {}
         self.windows = {}
         self.unusable = {}
         self.quick = quick
@@ -786,6 +787,16 @@ class Reader:
             return AttDef(tag=str(x.get("tag", "")), prompt=C.unesc_line(x.get("prompt", "")), default=value, modes={**modes, "multiline": True}, extra={"mtext": kept}, **{k: getattr(t, k) for k in ("position", "align_point", "style", "height", "rotation", "halign", "valign", "width_factor")})
         return AttDef(position=_v3(x.insert), tag=str(x.get("tag", "")), prompt=C.unesc_line(x.get("prompt", "")), default=C.unesc_line(x.get("text", "")), height=float(x.get("height", 2.5)), rotation=math.radians(float(x.get("rotation", 0.0) or 0.0)), style=str(x.get("style", "Standard")), modes=modes, align_point=_v3(ap) if ap is not None and (int(x.get("halign", 0) or 0) or int(x.get("valign", 0) or 0)) else None, halign=int(x.get("halign", 0) or 0), valign=int(x.get("valign", 0) or 0), width_factor=float(x.get("width", 1.0) or 1.0), oblique=math.radians(float(x.get("oblique", 0.0) or 0.0)))
 
+    def tags_of(self, name: str) -> dict:
+        key = name.casefold()
+        if key not in self.block_tags:
+            try:
+                blk = self.doc.blocks.get(name)
+            except Exception:
+                blk = None
+            self.block_tags[key] = {str(a.dxf.tag).casefold(): a for a in blk or () if a.dxftype() == "ATTDEF"}
+        return self.block_tags[key]
+
     def r_insert(self, e):
         from app.doc.entities import Insert
 
@@ -794,15 +805,7 @@ class Reader:
         rows, cols = int(x.get("row_count", 1) or 1), int(x.get("column_count", 1) or 1)
         if rows > 1 or cols > 1:
             ins.array = {"rows": rows, "cols": cols, "row_spacing": float(x.get("row_spacing", 0.0) or 0.0), "col_spacing": float(x.get("column_spacing", 0.0) or 0.0)}
-        blk = None
-        try:
-            blk = self.doc.blocks.get(ins.block)
-        except Exception:
-            blk = None
-        defs = {}
-        if blk is not None:
-            for a in blk.query("ATTDEF"):
-                defs[str(a.dxf.tag).casefold()] = a
+        defs = self.tags_of(ins.block) if e.attribs else {}
         atts, texts = [], []
 
         def look(at) -> dict:

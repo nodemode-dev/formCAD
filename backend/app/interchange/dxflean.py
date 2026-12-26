@@ -11,6 +11,7 @@ from ezdxf.tools.text import split_mtext_string
 
 from app.doc import patterns
 from app.interchange import dxfcommon as C
+from app.interchange.dxfquick import XPOINT, XREAL, XTEXT, XWHOLE
 from app.interchange.errors import Report
 
 LOOK = ("layer", "color", "linetype", "lineweight", "ltscale", "transparency", "visible")
@@ -90,7 +91,7 @@ class Writer:
     def write(self, e, lay, fn) -> bool:
         """False when the object has to go through the full writer."""
         make = self.makers.get(getattr(fn, "__qualname__", ""))
-        if make is None or e.handle <= 0 or e.handle in self.whole or e.xdata or e.reactors or e.annotation_scales or e.plot_style != "ByLayer" or e.normal != UP or not plain_extra(e):
+        if make is None or e.handle <= 0 or e.handle in self.whole or e.reactors or e.annotation_scales or e.plot_style != "ByLayer" or e.normal != UP or not plain_extra(e):
             return False
         space = self.spaces.get(id(lay))
         if space is None:
@@ -101,10 +102,13 @@ class Writer:
             return False
         head = self.look(e)
         body = make(e) if head else None
-        if not body:
+        notes = self.notes(e.xdata) if body and e.xdata else ""
+        if not body or notes is None:
             return False
         self.db.handles._handle += 3 if e.kind == "insert" else 1
-        lean = Lean(handle, space[0], "LWPOLYLINE" if e.kind == "lwpolyline" else e.kind.upper(), head + body)
+        for app in e.xdata:
+            self.w.appid(app)
+        lean = Lean(handle, space[0], "LWPOLYLINE" if e.kind == "lwpolyline" else e.kind.upper(), head + body + notes)
         self.db._database[handle] = lean
         space[1].append(lean)
         return True
@@ -122,6 +126,24 @@ class Writer:
                 text = ""
             self.looks[key] = text
         return text
+
+    def notes(self, xdata: dict) -> str | None:
+        """What another program wrote behind the object."""
+        out = []
+        for app, items in xdata.items():
+            if app == C.APPID or not app:
+                return None
+            out.append("1001\n%s\n" % app)
+            for code, v in items[1:] if items and list(items[0]) == [1001, app] else items:
+                if code in XTEXT and type(v) is str and "\n" not in v and "\r" not in v:
+                    out.append("%d\n%s\n" % (code, v))
+                elif code in XREAL and type(v) is float or code in XWHOLE and type(v) is int:
+                    out.append("%d\n%s\n" % (code, v))
+                elif code in XPOINT and len(v) == 3:
+                    out.append(_p(code, v))
+                else:
+                    return None
+        return "".join(out)
 
     def name(self, value: str) -> bool:
         ok = self.names.get(value)
