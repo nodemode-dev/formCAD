@@ -92,6 +92,8 @@ def feature_point(e, link):
                 return _p(geom.polar(arc[0], arc[1], arc[2] + arc[3] / 2.0))
             a, b = e.vertices[i]["p"], e.vertices[(i + 1) % n]["p"]
             return ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+        if t == "corner":
+            return corner_point(e, i)
         if t in ("segcenter", "segarc"):
             arc = segment_arc(e, i)
             if arc is None:
@@ -157,6 +159,41 @@ def find_link(d, p, space, tol):
                     if rank == 0:
                         return best[1]
     return best[1] if best else None
+
+
+def _meet(a, b, c, d):
+    """Where the endless lines through a, b and through c, d meet, or None."""
+    ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]
+    den = ux * vy - uy * vx
+    if abs(den) <= 1e-9 * math.hypot(ux, uy) * math.hypot(vx, vy) or not den:
+        return None
+    k = ((c[0] - a[0]) * vy - (c[1] - a[1]) * vx) / den
+    return a[0] + ux * k, a[1] + uy * k
+
+
+def corner_point(e, i):
+    """The sharp corner that segment i of a polyline rounds or cuts off."""
+    n = len(e.vertices)
+    if n < 4 or not (0 <= i < n) or not (e.closed or 1 <= i <= n - 3):
+        return None
+    at = [e.vertices[(i + k) % n] for k in (-1, 0, 1, 2)]
+    if abs(at[0].get("bulge") or 0.0) >= geom.TINY_BULGE or abs(at[2].get("bulge") or 0.0) >= geom.TINY_BULGE:
+        return None
+    return _meet(*(v["p"] for v in at))
+
+
+def corner_link(e, p, tol):
+    """A link to a sharp corner at p that is rounded or cut off now."""
+    if isinstance(e, LwPolyline):
+        for i in range(len(e.vertices)):
+            q = corner_point(e, i)
+            if q and abs(q[0] - p[0]) <= tol and abs(q[1] - p[1]) <= tol:
+                return {"h": e.handle, "t": "corner", "i": i}
+    return None
+
+
+def cross_point(e, other):
+    return _meet(e.start, e.end, other.start, other.end) if isinstance(e, Line) and isinstance(other, Line) else None
 
 
 def rim_link(e, p, tol):
