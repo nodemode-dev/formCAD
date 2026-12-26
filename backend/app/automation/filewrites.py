@@ -7,11 +7,11 @@ from app.core import config, guard
 FILE_TOOLS = frozenset({"formcad_export", "formcad_save_document", "sheets_publish", "building_export", "bim_save"})
 FILE_COMMANDS = frozenset({"export", "save", "saveas", "qsave", "plot", "tableexport", "graphexport", "bexport", "bcobie", "bdae", "bgbxml", "blandxml", "bnc1", "bpublish",
                            "camexport", "camnestexport", "flatexport", "pipeexport", "additiveexport", "harnessexport", "inspectionexport", "simreport", "sheetpublish",
-                           "sheetpackage", "dataextraction", "wblock"})
+                           "sheetpackage", "etransmit", "dataextraction", "wblock"})
 READ_TOOLS = frozenset({"formcad_open_document", "bim_open"})
 READ_COMMANDS = frozenset({"open", "import", "recover", "drawingrecovery", "info3dm", "graphimport", "insert", "-insert", "xattach", "-xref", "imageattach", "pdfattach", "pdfimport",
                            "asminsert", "asmfind", "asmreload", "asmreplace", "toolboximport", "linetype", "-linetype", "hatch.patterns", "script", "rscript", "compare", "layout.template"})
-READ_WHATS = frozenset({"cloud", "surface", "survey_import", "map_import", "shape_import", "import", "compare", "add_set", "relink", "open", "material", "lifecycle", "settings", "view"})
+READ_WHATS = frozenset({"cloud", "surface", "survey_import", "map_import", "shape_import", "import", "compare", "add_set", "relink", "open", "material", "lifecycle", "settings", "view", "file", "file_again", "price_import", "job_prices"})
 SAVERS = frozenset({"save", "qsave"})
 MOST_IN_FOLDER = 5000
 DRY = ("dry run",)

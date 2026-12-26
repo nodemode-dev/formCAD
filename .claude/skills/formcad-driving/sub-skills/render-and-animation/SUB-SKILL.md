@@ -28,5 +28,5 @@ Be exact about the boundary: the path-traced render mode, appearances, environme
 ## Preparing the model so their render is one click
 
 1. Name the bodies and layers that should read as different materials; appearances are assigned by body.
-2. Save named views with the view commands (find them with `formcad_list_commands` filter `view`), so the person renders from a view you chose.
+2. Save named views with the view commands (find them with `formcad_search`), so the person renders from a view you chose.
 3. For an assembly, build the exploded view with `cmd_explodeview` and tell them its id.

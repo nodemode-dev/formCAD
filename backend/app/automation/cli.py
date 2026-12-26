@@ -261,6 +261,11 @@ def cmd_convert(argv: list) -> int:
     headless()
     doc = open_any(src)
     result = do_convert(doc, dst, opts)
+    lost = list((getattr(doc, "import_notes", None) or {}).get("warnings") or [])
+    if lost:
+        result["warnings"] = lost
+        for line in lost:
+            err("warning: %s" % line)
     err("wrote %s" % result["path"])
     out(result, True)
     return EXIT_OK

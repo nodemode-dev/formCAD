@@ -7,4 +7,4 @@ def tools() -> list:
     out = []
     for name in MODULES:
         out += importlib.import_module("app.automation.views." + name).tools()
-    return out
+    return importlib.import_module("app.automation.views.more").extend(out)

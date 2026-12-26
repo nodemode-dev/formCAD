@@ -37,7 +37,7 @@ FILE_KEY = re.compile(r"(^|_)(paths?|files?|filename|folders?)$")
 MAYBE_PATHS = frozenset({"template", "value", "photo", "photos", "image", "weather", "dir", "out", "csv", "bcf_out"})
 NAMED_PATHS = {"insert": ("name",), "-insert": ("name",), "compare": ("other",), "hatch.patterns": ("text",),"standards": ("standard",), "standardsbatch": ("standard",),
                "new": ("template",), "newfromtemplate": ("template",), "qnewtemplate": ("template",)}
-RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
+RESTRICTED_OUT = frozenset({"formcad_execute", "formcad_steps","formcad_command_line", "formcad_script", "formcad_export", "formcad_graph_run", "formcad_open_document"})
 
 BLOCKED = "The person has blocked outside agents in FormCAD's settings. Do not retry unless they ask you to."
 NO_WINDOW = "The FormCAD window is not open, so nobody can approve this change. Ask the person to open FormCAD and allow agents there, then retry."
