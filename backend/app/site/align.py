@@ -10,9 +10,14 @@ KINDS = ("line", "arc", "spiral")
 NS = "http://www.landxml.org/schema/LandXML-1.2"
 
 
+MOST = 20000
+
+
 def _pvis(raw) -> list:
     out = []
-    for p in (raw or [])[:500]:
+    if len(raw or []) > MOST:
+        raise SiteError("A vertical profile holds at most %s points; this one has %s." % (format(MOST, ","), format(len(raw), ",")))
+    for p in raw or []:
         L = float(p[2]) if len(p) > 2 and p[2] not in (None, "") else 0.0
         if L < 0:
             raise SiteError("A vertical curve has a length of zero or more.")
@@ -35,7 +40,9 @@ def norm(raw: dict) -> dict:
         corners = from_corners(raw["corners"])
         raw = {**raw, **{k: corners[k] for k in ("start", "bearing", "elements")}}
     els = []
-    for e in (raw.get("elements") or [])[:500]:
+    if len(raw.get("elements") or []) > MOST:
+        raise SiteError("An alignment holds at most %s elements; this one has %s." % (format(MOST, ","), format(len(raw["elements"]), ",")))
+    for e in raw.get("elements") or []:
         k = str(e.get("type") or "")
         if k not in KINDS:
             raise SiteError("An alignment element is a line, an arc or a spiral.")

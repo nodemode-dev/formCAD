@@ -295,10 +295,10 @@ def _survey_landxml(St, v, d, path):
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
     had, grounds = set(St.get("points") or {}), len(St["surfaces"])
-    exchange.read_landxml(St, text, path)
-    new = [i for i in St.get("points") or {} if i not in had]
+    left = exchange.read_landxml(St, text, path)["left_out"]
+    new =[i for i in St.get("points") or {} if i not in had]
     odd = V.odd(St, new)
-    out = {"made": len(new), "first": new[0] if new else "", "points": len(St.get("points") or {}), "order": "landxml", "skipped": 0, "lines": 0, "geo": Z.describe(St), "odd": odd[:50]}
+    out = {"made": len(new), "first": new[0] if new else "", "points": len(St.get("points") or {}), "order": "landxml", "skipped": 0, "lines": 0, "geo": Z.describe(St), "odd": odd[:50], "left_out": left}
     if v.get("surface") and len(St["surfaces"]) == grounds and len(new) >= 3:
         out["surface"] = V.surface(St, d.id, {"leave_out": odd})
     return out
