@@ -44,3 +44,34 @@ def test_a_plate_with_round_corners_and_holes_is_fully_sized_in_under_a_minute(p
     page.locator(".pm-table").wait_for()
     row = page.locator(".pm-row", has=page.locator("input.pm-name")).filter(has_text=d1["type"]).first
     assert row.is_visible()
+
+
+def test_a_small_circle_is_sized_after_zooming_with_the_wheel_and_the_status_bar_shows_the_number(page, api):
+    open_sketch(page)
+    view = zoom_to(page, api, 0, 0, 297)
+    page.mouse.move(*view.screen(0, 0))
+    for _ in range(4):
+        page.mouse.wheel(0, -240)
+        page.wait_for_timeout(80)
+    page.wait_for_timeout(500)
+    x, y = view.screen(0, 0)
+    type_in(page, "CIRCLE")
+    page.mouse.click(x, y)
+    page.wait_for_timeout(300)
+    page.mouse.move(x + 40, y + 9, steps=3)
+    page.mouse.click(x + 40, y + 9)
+    idle(api)
+    assert api.entities("circle")[0]["radius"] < 12
+    page.keyboard.press("Escape")
+    type_in(page, "SKETCHDIM")
+    page.mouse.click(x, y - 41)
+    page.wait_for_timeout(300)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    type_in(page, "3")
+    idle(api)
+    assert api.entities("circle")[0]["radius"] == pytest.approx(1.5)
+    page.keyboard.press("Escape")
+    chip = page.locator(".cv-st-cons-text")
+    page.wait_for_function("() => /: \\d+$/.test(document.querySelector('.cv-st-cons-text').textContent)")
+    assert chip.evaluate("(n) => n.scrollWidth <= n.clientWidth")
