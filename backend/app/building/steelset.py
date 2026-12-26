@@ -197,6 +197,7 @@ def after(code: str) -> str:
     return out
 
 
+@steelhold.steady
 def issue(h: dict, S: dict, text: str = "", by: str = "", date: str = "") -> dict:
     """Gives every new or changed sheet its next letter; a sheet that is as it was issued keeps the letter it has."""
     date = str(date or datetime.now(EASTERN).strftime("%Y-%m-%d")).strip()
@@ -218,6 +219,7 @@ def issue(h: dict, S: dict, text: str = "", by: str = "", date: str = "") -> dic
     return {"issued": out, "date": date}
 
 
+@steelhold.steady
 def package(h: dict, S: dict, folder: str) -> dict:
     """What a workshop is sent, in one folder: the drawings as a PDF, a file for every piece, the plates as DXF and the lists."""
     from app.building import nc1 as NC
