@@ -200,7 +200,7 @@ def evaluate(d, source, values) -> list:
     for p in dyn["parameters"]:
         if p["type"] == "visibility":
             want = str(values.get(p["name"], dfl[p["name"]])).casefold()
-            union = set()
+            union = {int(h) for h in p.get("all", [])}
             keep = set()
             for st in p["states"]:
                 mem = {int(h) for h in st.get("members", [])}
@@ -208,6 +208,8 @@ def evaluate(d, source, values) -> list:
                 if st["name"].casefold() == want:
                     keep = mem
             hidden |= union - keep
+            for h in keep & set(clones):
+                clones[h].visible = True
     for h in hidden:
         clones.pop(h, None)
         if h in order:
