@@ -14,7 +14,7 @@ Living record of decisions and removed context for the install, build and check 
 
 **`ruff` finds faults, not taste.** The rules in `ruff.toml` are few on purpose.
 
-**The kernel in a page** (browser edition, Android) carries OpenCascade that the OCP.wasm project patched and linked statically into one file with its bindings. FormCAD changes nothing in it, but law 8 asks for unpatched libraries, and in an APK the file cannot be exchanged without building and signing again. So `build_android` leaves it out unless `FORMCAD_ANDROID_3D=1` asks for a test build, and the app draws in 2D. The browser edition still carries it; the notices say so, and shipping it is the owner's decision.
+**The kernel in a page** (browser edition, Android) carries OpenCascade that the OCP.wasm project patched and linked statically into one file with its bindings. FormCAD changes nothing in it, but law 8 asks for unpatched libraries, and in an APK the file cannot be exchanged without building and signing again. So `build_android` leaves it out unless `FORMCAD_ANDROID_3D=1` asks for a test build, and the app draws in 2D. The browser edition keeps it: the owner decided so on 26 December 2026, as the one named exception, because without it the page has no 3D. The notices name the patches and where the source is.
 
 **Pictures** are taken with a fresh engine each: a second window of the same engine did not follow the document that was opened.
 

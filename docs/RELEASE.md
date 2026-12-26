@@ -164,7 +164,7 @@ The browser edition, and an Android test build made with `FORMCAD_ANDROID_3D=1`,
 - **Law 8 asks for LGPL libraries that are separate, replaceable and unpatched.** This file is separate from FormCAD's code. It is patched by the OCP.wasm project (`setup/licence_texts/kernel-web/opencascade/CHANGES.txt`) and linked into one file with its bindings. On a web server it can be exchanged; in an APK only by building and signing the app again.
 - **The source has to be offered from the same place.** Attach the source of OpenCascade at tag `V7_9_3` and of the OCP.wasm project, with its patches, to the release that carries the APK, and keep them there for three years. No workflow does this yet.
 
-For Android this is decided: the package leaves the kernel out, and the app draws in 2D. `FORMCAD_ANDROID_3D=1 setup/build_android` packs it for tests on your own devices; never publish that APK while the two points above are open. The browser edition carries the same file and still waits for the decision.
+For Android this is decided: the package leaves the kernel out, and the app draws in 2D. `FORMCAD_ANDROID_3D=1 setup/build_android` packs it for tests on your own devices; never publish that APK while the two points above are open. For the browser edition the owner decided on 26 December 2026 to keep the file, named in `NOTICE.md` as the one exception to law 8. The second point stays: attach that source to the release that carries the web build.
 
 ## Vulnerable packages
 
