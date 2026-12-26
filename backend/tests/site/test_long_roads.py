@@ -27,7 +27,9 @@ def test_a_road_of_many_elements_and_profile_points_keeps_them_all(engine, tmp_p
     doc = engine.new_doc(template="bim")
     assert doc.post("/site/landxml/import", {"path": str(path)})["result"]["left_out"] == []
     a = doc.get("/site")["alignments"][0]
-    assert len(a["elements"]) == n and len(a["profile"]) == n + 1
+    assert sum(e["type"] == "line" for e in a["elements"]) == n and len(a["profile"]) == n + 1
+    end = doc.get("/site/alignments/" + a["id"], step=10000)["axis"][-1]
+    assert (end[1] / M, end[2] / M) == pytest.approx(at[-1], abs=0.005)
     assert (a["stations"][-1] - a["stations"][0]) / M == pytest.approx(run, abs=0.01)
 
 

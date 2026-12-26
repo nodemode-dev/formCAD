@@ -306,11 +306,11 @@ def to_landxml(alignments: list, surfaces: list) -> str:
             cg = ET.SubElement(a, "{%s}CoordGeom" % NS)
             sta = al["station"]
             for e, (p0, p1) in zip(al["elements"], ends(al)):
-                attrs = {"staStart": "%.6f" % (sta / 1000.0), "length": "%.6f" % (e["length"] / 1000.0)}
+                attrs = {"staStart": "%.6f" % (sta / 1000.0), "length": "%.9f" % (e["length"] / 1000.0)}
                 if e["type"] == "line":
                     el = ET.SubElement(cg, "{%s}Line" % NS, attrs)
                 elif e["type"] == "arc":
-                    attrs.update(rot="ccw" if e["turn"] == "left" else "cw", radius="%.6f" % (e["radius"] / 1000.0))
+                    attrs.update(rot="ccw" if e["turn"] == "left" else "cw", radius="%.9f" % (e["radius"] / 1000.0))
                     el = ET.SubElement(cg, "{%s}Curve" % NS, attrs)
                 else:
                     attrs.update(rot="ccw" if e["turn"] == "left" else "cw", spiType="clothoid", radiusStart="INF" if e["r_start"] is None else "%.6f" % (e["r_start"] / 1000.0), radiusEnd="INF" if e["r_end"] is None else "%.6f" % (e["r_end"] / 1000.0))
@@ -366,6 +366,48 @@ def from_landxml(text: str) -> dict:
         if pts and faces:
             out["surfaces"].append({"name": s.get("name") or "Surface", "nth": nth, "verts": [pts[k] for k in ids], "tris": faces})
     return out
+
+
+def _in_place(al: dict, given: list) -> dict:
+    """The road if every part ends where the file says. A road of lines alone gets its corners; any other that lies elsewhere is refused."""
+    from app.site.plan import from_corners, poses
+
+    ends = {i: (p[1][1], p[1][0]) for i, p in enumerate(given) if p[1]}
+    if not ends:
+        return al
+
+    def astray(road):
+        at = poses({**road, "elements": [*road["elements"], {"type": "line", "length": 1.0}]})[1:]
+        room = lambda i: 50.0 + 2.0 * i + 1e-5 * (at[i][0] - road["station"])
+        return next((i for i in ends if math.dist(at[i][1:3], ends[i]) > room(i)), None), at
+
+    i, at = astray(al)
+    if i is None:
+        return al
+    last, (x0, y0) = max(ends), al["start"]
+    lean = math.degrees(math.atan2(ends[last][0] - x0, ends[last][1] - y0) - math.atan2(at[last][1] - x0, at[last][2] - y0))
+    turned = {**al, "bearing": (al["bearing"] + lean) % 360.0}
+    if astray(turned)[0] is None:
+        return turned
+    if all(e["type"] == "line" for e in al["elements"]) and all(a and b for a, b in given):
+        gap = next((k for k in range(1, len(given)) if math.dist(given[k - 1][1], given[k][0]) > 50.0), None)
+        if gap is not None:
+            raise SiteError("Its parts %d and %d do not join: there are %.3f between them." % (gap, gap + 1, math.dist(given[gap - 1][1], given[gap][0]) / 1000.0))
+        c = from_corners(_sharp([(p[1], p[0]) for p in (given[0][0], *(b for _, b in given))]))
+        return {**al, **{k: c[k] for k in ("start", "bearing", "elements")}}
+    raise SiteError("Its part %d would end %.3f from the place in the file. A part here goes on in the direction of the one before, so a corner between lines and curves cannot be kept." % (i + 1, math.dist(at[i][1:3], ends[i]) / 1000.0))
+
+
+def _sharp(pts: list) -> list:
+    """Corners without a curve as the smallest curve an alignment can hold, a few thousandths of the file's unit across."""
+    out = [[*pts[0], 0.0]]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        turn = abs(math.remainder(math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0]), 2.0 * math.pi))
+        if turn < 1e-6:
+            continue
+        half = math.tan(min(turn / 2.0, 1.57))
+        out.append([*b, max(10.0, 6.0 * half / turn) / half])
+    return [*out, [*pts[-1], 0.0]]
 
 
 def _road(a, root, ns: str) -> dict | None:
@@ -430,7 +472,8 @@ def _road(a, root, ns: str) -> dict | None:
         else:
             prof.append([s * 1000.0, z * 1000.0, float(pvi.get("length") or 0.0) * 1000.0 if tag != "PVI" else 0.0])
     al = norm({"name": a.get("name") or "Alignment", "start": [first[0], first[1]], "bearing": bearing, "station": float(a.get("staStart") or 0.0) * 1000.0, "elements": els, "profile": _split_unequal(sorted(prof))})
-    eqs = [{"back": float(q.get("staInternal")) * 1000.0, "ahead": float(q.get("staAhead")) * 1000.0} for q in a.iter(ns + "StaEquation") if q.get("staInternal") and q.get("staAhead")]
+    al = _in_place(al, [(_point(el, ns, "Start"), _point(el, ns, "End")) for el in parts])
+    eqs =[{"back": float(q.get("staInternal")) * 1000.0, "ahead": float(q.get("staAhead")) * 1000.0} for q in a.iter(ns + "StaEquation") if q.get("staInternal") and q.get("staAhead")]
     if eqs:
         al["equations"] = sorted(eqs, key=lambda q: q["back"])
     return al
