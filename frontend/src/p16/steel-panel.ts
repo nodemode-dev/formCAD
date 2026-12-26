@@ -7,6 +7,7 @@ import { button, buttons, cardTable, checkCtl, idField, keyedList, note, numberC
 import { bimStage } from './stage';
 import { onOwnSizes, showSizeTables } from '../ui/size-tables';
 import { sendReview } from './review-button';
+import { lengthOf } from './lengths';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
 import { drawingSet, markList, memberSheet, readNc1 } from './steel-set';
@@ -31,7 +32,7 @@ const LABEL: Record<string, string> = Object.fromEntries(TYPES);
 const NC1F: FileKind[] = [{ name: 'DSTV NC1 file', extensions: ['nc1', 'nc'] }];
 
 function xy(s: string): number[] | null {
-  const v = s.split(',').map((x) => Number(x.trim()));
+  const v = s.split(',').map((x) => lengthOf(x) ?? NaN);
   return v.length >= 2 && v.every((n) => Number.isFinite(n)) ? v.slice(0, 2) : null;
 }
 

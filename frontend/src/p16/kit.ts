@@ -3,6 +3,7 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, checkCtl as plainCheck, numberCtl as plainNumber, readout as baseReadout, reportBox as baseReport, selectCtl as plainSelect, textField as baseField, type ReportBox } from '../p14b/kit';
 import { again, starts } from './fresh';
+import { lengthOf, rounded, unitOf } from './lengths';
 import { bim, NATIVE, type Json } from './store';
 
 export { button, buttons, guard, dirOf } from '../p14b/kit';
@@ -32,7 +33,16 @@ export function textField(label: string, value = '', onChange?: (v: string) => v
   return f;
 }
 
-export const numberCtl = (...a: Parameters<typeof plainNumber>): ReturnType<typeof plainNumber> => starts(plainNumber(...a), String(a[1]));
+/** A number field. One that asks for millimetres or metres also takes feet and inches and other units, and shows the number it took. */
+export function numberCtl(...a: Parameters<typeof plainNumber>): ReturnType<typeof plainNumber> {
+  const unit = unitOf(a[0]);
+  if (!unit) return starts(plainNumber(...a), String(a[1]));
+  let told: (() => void) | undefined;
+  const c = plainNumber(a[0], a[1], () => told?.(), a[3]), plain = c.get, input = c.input as HTMLInputElement;
+  c.get = () => { const v = plain() ?? lengthOf(input.value, unit); return v === null ? null : rounded(v); };
+  told = () => { if (plain() === null) { const v = c.get(); if (v !== null) input.value = String(v); } a[2]?.(); };
+  return starts(c, String(a[1]));
+}
 
 export function checkCtl(...a: Parameters<typeof plainCheck>): ReturnType<typeof plainCheck> {
   const c = plainCheck(...a);

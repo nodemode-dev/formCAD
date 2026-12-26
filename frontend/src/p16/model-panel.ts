@@ -9,6 +9,7 @@ import { toast } from '../ui/toast';
 import { currentCamera, type FlyKey, play, record } from './flythrough';
 import { libraryPart } from './library-part';
 import { bimStage } from './stage';
+import { lengthOf } from './lengths';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 import { fillTypes, KINDS as TYPED } from './types-panel';
@@ -20,7 +21,7 @@ const VIDEO: FileKind[] = [{ name: 'Video', extensions: ['mp4', 'webm'] }];
 const KIND_LABEL: Record<string, string> = { wall: 'Walls', slab: 'Slabs', roof: 'Roofs', column: 'Columns', beam: 'Beams', stair: 'Stairs', railing: 'Railings', curtain: 'Curtain walls', door: 'Doors', window: 'Windows', space: 'Spaces', mass: 'Masses', object: 'Objects', freeform: 'Freeform', ceiling: 'Ceilings', dormer: 'Dormers', opening: 'Openings', connection: 'Connections', rebar: 'Reinforcement' };
 
 function pts(text: string): number[][] {
-  return text.split(';').map((p) => p.split(',').map((v) => Number(v.trim()))).filter((p) => p.length >= 2 && p.every((v) => Number.isFinite(v)));
+  return text.split(';').map((p) => p.split(',').map((v) => lengthOf(v) ?? NaN)).filter((p) => p.length >= 2 && p.every((v) => Number.isFinite(v)));
 }
 
 export function modelPanel(): DockPanel {

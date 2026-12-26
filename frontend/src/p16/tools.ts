@@ -3,7 +3,10 @@ import { bimStage } from './stage';
 import { bim, NATIVE, type Json } from './store';
 import { infer, type Inferred } from './infer';
 import { box, change, doorPreview, drawOf, sizesFor, typeFor, wallBand, wallRaw, windowPreview, type Draw } from './draw';
+import { isLengthKey, lengthOf, typedLabel } from './lengths';
 import { plan } from './plan-view';
+import { t } from '../ui/i18n';
+import { toast } from '../ui/toast';
 
 export type Tool = '' | 'wall' | 'slab' | 'space' | 'roof' | 'column' | 'door' | 'window' | 'object' | 'railing' | 'tape' | (string & {});
 
@@ -41,7 +44,7 @@ class Tools {
   typed = '';
 
   constructor() {
-    bim.onChange(() => { if (this.tool) void infer.refresh(this.origin(), this.activeStorey(), true); });
+    bim.onChange(() => { if (this.tool) void infer.refresh(this.origin(), this.activeStorey(), true); if (this.tool === 'beam') void infer.members(this.origin()); });
     bim.onSwitch(() => {
       if (this.tool) this.set(this.tool);
       infer.clearGuides();
@@ -91,6 +94,7 @@ class Tools {
     infer.lock = null;
     const held = this.tool === 'move' || this.tool === 'copy' ? ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === bim.pick?.guid)?.storey : '';
     if (this.tool) void infer.refresh(this.origin(), String(held || this.activeStorey()));
+    if (this.tool === 'beam') void infer.members(this.origin());
     this.paint();
     for (const [face, flat] of [[bimStage.layer, false], [plan, true]] as const) {
       if (!face) continue;
@@ -116,7 +120,9 @@ class Tools {
   private isRing(): boolean { return RING.has(this.tool) || this.extra()?.mode === 'ring'; }
 
   private infer(px: number, py: number): Inferred | null {
-    if (this.level) { this.level = ''; if (this.inPlan) void infer.refresh(this.origin(), this.activeStorey()); }
+    if (this.level && !(this.tool === 'beam' && this.pts.length)) { this.level = ''; if (this.inPlan) void infer.refresh(this.origin(), this.activeStorey()); }
+    const member = this.tool === 'beam' && !this.inPlan ? this.onMember(px, py) : null;
+    if (member) return member;
     const on = IN_WALL.has(this.tool) && !this.inPlan ? this.onWall(px, py) : null;
     if (on) return { p: on, guides: [], label: '', snap: '' };
     const raw = this.face?.groundAt(px, py, this.storeyZ());
@@ -128,6 +134,35 @@ class Tools {
     const corners = hit ? hit.corners.filter((c) => { const s = this.face?.screenOf(c); return !!s && Math.hypot(s.x - px, s.y - py) < 12; }).map((c): Vec3 => [c[0], c[1], raw[2]]) : [];
     const last = this.pts.length ? this.pts[this.pts.length - 1] : null;
     return this.whole(infer.solve(raw, last, tol, this.ghost(), corners), last);
+  }
+
+  /** The axis of the column or beam under the pointer, or of the column whose foot or head is near it. A new beam starts on the storey of the first and stays on it. */
+  private onMember(px: number, py: number): Inferred | null {
+    const layer = bimStage.layer;
+    if (!layer) return null;
+    const rows = (bim.building?.elements ?? []) as Json[], over = layer.pickAt(px, py), last = this.pts[this.pts.length - 1] ?? null;
+    let e = over?.model === NATIVE ? rows.find((x) => x.id === over.guid) : undefined, at: number[] | null = null;
+    if (e?.kind === 'beam') {
+      const hit = layer.surfaceAt(px, py), side = hit && layer.groundAt(px + 12, py, hit.point[2]), here = hit && layer.groundAt(px, py, hit.point[2]);
+      at = hit && infer.onBeam(String(e.id), hit.point, last, side && here ? Math.hypot(side[0] - here[0], side[1] - here[1]) : 100);
+    } else if (e?.kind === 'column') at = infer.columns.get(String(e.id)) ?? null;
+    if (!at) {
+      let best = 12;
+      const tall = new Map(((bim.building?.storeys ?? []) as Json[]).map((s) => [s.id, [Number(s.elevation), Number(s.elevation) + Number(s.height)]]));
+      for (const x of rows) {
+        const p = x.kind === 'column' && (!bim.storey || x.storey === bim.storey) ? infer.columns.get(String(x.id)) : null;
+        for (const z of p ? tall.get(x.storey) ?? [] : []) {
+          const s = layer.screenOf([p![0], p![1], z - this.origin()[2]]), d = s ? Math.hypot(s.x - px, s.y - py) : best;
+          if (p && d < best) { best = d; at = p; e = x; }
+        }
+      }
+    }
+    if (!at || !e) return null;
+    if (!last) this.level = String(e.storey);
+    const word = e.kind === 'beam' ? 'beam axis' : 'column axis', d = last ? [at[0] - last[0], at[1] - last[1]] : null;
+    const label = d ? `${Math.round(Math.hypot(d[0], d[1]))} mm · ${(((Math.atan2(d[1], d[0]) * 180) / Math.PI + 360) % 360).toFixed(1)}° · ${word}` : word;
+    const top = Number(((bim.building?.storeys ?? []) as Json[]).find((x) => x.id === this.activeStorey())?.height ?? 0);
+    return { p: [at[0], at[1], this.storeyZ() + top], guides: [], label, snap: word };
   }
 
   /** The place on the wall whose face is under the pointer, so that an opening goes into the wall that is seen and not into one behind it. */
@@ -164,9 +199,9 @@ class Tools {
 
   private typedPoint(at: Vec3): Vec3 {
     const p = this.steered(at);
-    const d = Number(this.typed);
+    const d = this.typed ? lengthOf(this.typed) : null;
     const last = this.pts[this.pts.length - 1];
-    if (!this.typed || !Number.isFinite(d) || d <= 0 || !last) return p;
+    if (d === null || d <= 0 || !last) return p;
     const dx = p[0] - last[0], dy = p[1] - last[1];
     const l = Math.hypot(dx, dy) || 1;
     return [last[0] + (dx / l) * d, last[1] + (dy / l) * d, p[2]];
@@ -210,7 +245,7 @@ class Tools {
     plan.setPreview(shape);
     const z = this.storeyZ();
     const r = this.tool ? this.seen : null;
-    const label = r ? (this.typed ? `${this.typed} mm typed · Enter to place` : r.label) : '';
+    const label = r ? (this.typed ? typedLabel(this.typed) : r.label) : '';
     const ghost = this.ghost();
     const extra = ghost && this.hover ? [{ a: this.hover, b: ghost, kind: 'ghost' as const }] : [];
     const lines = this.tool ? [...infer.guideLines(z), ...(r?.guides ?? []), ...extra] : [];
@@ -219,7 +254,14 @@ class Tools {
     plan.setGuides(lines, plan.measuring ? null : cursor);
   }
 
+  private unread(): boolean {
+    const bad = !!this.typed && !((lengthOf(this.typed) ?? 0) > 0);
+    if (bad) toast(t('This length cannot be read. Type it as 6250, 6.25 m or 20\'6".'), 'error');
+    return bad;
+  }
+
   place(): void {
+    if (this.unread()) return;
     if (this.hover) this.put(this.hover);
     this.typed = '';
     this.paint();
@@ -245,7 +287,7 @@ class Tools {
   private click(px: number, py: number): boolean {
     if (!this.face || !this.tool) return false;
     const r = this.infer(px, py);
-    if (!r || plan.measuring) return true;
+    if (!r || plan.measuring || this.unread()) return true;
     this.put(this.pts.length ? this.typedPoint(r.p) : r.p);
     this.typed = '';
     this.paint();
@@ -331,11 +373,14 @@ document.addEventListener('keydown', (e) => {
   if (!tools.tool || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
   if (e.key === 'Enter') { e.preventDefault(); if (tools.typed) tools.place(); else tools.finish(); }
   else if (e.key === 'Escape') { e.preventDefault(); if (tools.typed) { tools.typed = ''; tools.retype(); } else if (tools.pts.length) tools.finish(); else tools.cancel(); }
+  else if (tools.pts.length && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && (tools.typed || isLengthKey(e.key, ''))) {
+    e.preventDefault();
+    if (isLengthKey(e.key, tools.typed)) { tools.typed += e.key === ',' ? '.' : e.key; tools.retype(); }
+  }
   else if (e.key === ' ' && (tools.tool === 'door' || tools.tool === 'wall')) { e.preventDefault(); tools.flip(); }
   else if (e.key === 'Tab' && tools.ghost()) { e.preventDefault(); tools.acceptGhost(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); tools.axis('x'); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); tools.axis('y'); }
-  else if (tools.pts.length && /^[0-9.,]$/.test(e.key)) { e.preventDefault(); tools.typed += e.key === ',' ? '.' : e.key; tools.retype(); }
   else if (e.key === 'Backspace' && tools.typed) { e.preventDefault(); tools.typed = tools.typed.slice(0, -1); tools.retype(); }
   else if (e.key.toLowerCase() === 'g' && tools.tool === 'tape' && e.shiftKey) { e.preventDefault(); tools.clearGuides(); }
   if (e.defaultPrevented) e.stopPropagation();

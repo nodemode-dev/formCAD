@@ -2,6 +2,7 @@ import { el, q, setChecked, setClass, setText, setValue } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { req } from '../u8/net';
+import { lengthOf, rounded } from './lengths';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 
@@ -55,7 +56,11 @@ export function toolOptions(): { el: HTMLElement; paint(): void } {
     input.addEventListener('change', () => {
       if (f.tick) tools.options[f.key] = (input as HTMLInputElement).checked;
       else if (f.pick || f.text) tools.options[f.key] = input.value;
-      else { const n = Number(input.value.replace(',', '.')); if (Number.isFinite(n) && (n > 0 || f.key === 'windowSill')) tools.options[f.key] = n; else input.value = String(tools.options[f.key] ?? ''); }
+      else {
+        const n = lengthOf(input.value);
+        if (n !== null && (n > 0 || f.key === 'windowSill')) tools.options[f.key] = rounded(n);
+        input.value = String(tools.options[f.key] ?? '');
+      }
       tools.refresh();
     });
     root.append(node);

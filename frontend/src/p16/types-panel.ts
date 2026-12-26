@@ -2,6 +2,7 @@ import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, keyedList, note, numberCtl, readout, section, selectCtl, textField } from './kit';
+import { lengthOf } from './lengths';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 
@@ -90,7 +91,7 @@ export function typesPanel(): DockPanel {
         r.addEventListener('change', (e) => {
           const f = e.target as HTMLInputElement;
           const k = f.dataset.k ?? '';
-          change((ls, i) => { const v = k === 'thickness' || k === 'k' ? (f.value.trim() === '' ? null : Number(f.value.replace(',', '.'))) : f.value; ls[i] = { ...ls[i], [k]: v }; if (k === 'material') { delete ls[i].k; delete ls[i].rho; delete ls[i].cp; } return ls; });
+          change((ls, i) => { const v = k === 'thickness' || k === 'k' ? (f.value.trim() === '' ? null : k === 'thickness' ? lengthOf(f.value) ?? NaN : Number(f.value.replace(',', '.'))) : f.value; ls[i] = { ...ls[i], [k]: v }; if (k === 'material') { delete ls[i].k; delete ls[i].rho; delete ls[i].cp; } return ls; });
         });
         r.addEventListener('click', (e) => {
           const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;

@@ -7,6 +7,7 @@ import { toast } from '../ui/toast';
 import type { Vec3 } from '../view3d/types';
 import { change } from './draw';
 import { infer, type Guide } from './infer';
+import { lengthOf } from './lengths';
 import { areaOf, drawPrims, hitAt, pill, px, ringPath, world, type Eye, type Inks, type P2 } from './plan-ink';
 import { bim, NATIVE, type Json } from './store';
 
@@ -544,8 +545,8 @@ export class PlanView {
     const mine = bim.pick?.guid ?? '';
     this.chosen = String(note?.id ?? '');
     this.open([s.rect[0] + s.rect[2] / 2, s.rect[1] + s.rect[3] / 2], String(Math.round(s.value * 10) / 10), t('Length in millimetres. Enter moves the wall or opening.'), (raw) => {
-      const v = Number(raw.replace(',', '.').replace(/\s*mm$/i, ''));
-      if (!raw.trim() || !Number.isFinite(v) || v <= 0) { toast(t('Type a length in millimetres.'), 'error'); return; }
+      const v = lengthOf(raw);
+      if (v === null || v <= 0) { toast(t('Type a length in millimetres.'), 'error'); return; }
       if (Math.abs(v - s.value) < 0.05) return;
       void (note ? change('POST', `plan/dims/${enc(String(note.id))}/size`, { value: v, part: s.part, move: mine }) : change('POST', 'plan/size', { a: s.a, b: s.b, value: v, move: s.owner ?? '' }));
     }, note);

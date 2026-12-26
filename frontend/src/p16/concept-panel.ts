@@ -7,13 +7,14 @@ import { t } from '../ui/i18n';
 import type { CameraSpec } from '../view3d/types';
 import { button, buttons, checkCtl, keyedList, note, numberCtl, reportBox, section, selectCtl, starts, textField } from './kit';
 import { bimStage } from './stage';
+import { lengthOf } from './lengths';
 import { bim, type Json } from './store';
 
 const PHOTO: FileKind[] = [{ name: 'Photo', extensions: ['png', 'jpg', 'jpeg'] }];
 const DAE: FileKind[] = [{ name: 'COLLADA', extensions: ['dae'] }];
 
 function xy(s: string): number[] | null {
-  const v = s.split(',').map((x) => Number(x.trim()));
+  const v = s.split(',').map((x) => lengthOf(x) ?? NaN);
   return v.length >= 2 && v.every((n) => Number.isFinite(n)) ? v.slice(0, 3) : null;
 }
 

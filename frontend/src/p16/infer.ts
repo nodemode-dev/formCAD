@@ -42,6 +42,9 @@ class Inference {
   private lastEdge: Seg | null = null;
   private sig = '';
   private org: P2 = [0, 0];
+  private asked = 0;
+  columns = new Map<string, P2>();
+  private beams = new Map<string, [P2, P2]>();
 
   async refresh(origin: Vec3, storey: string, force = false): Promise<void> {
     const sig = `${bim.docId}|${storey}|${origin[0]}|${origin[1]}`;
@@ -49,10 +52,29 @@ class Inference {
     this.sig = sig;
     this.org = [origin[0], origin[1]];
     const r = await req<Json>('GET', `${docUrl(bim.docId, 'building/snap')}?storey=${encodeURIComponent(storey)}`).catch(() => null);
-    if (!r) return;
+    if (!r || sig !== this.sig) return;
     const o = this.org;
     this.points = ((r.points ?? []) as Json[]).map((q) => ({ at: [Number(q.at[0]) - o[0], Number(q.at[1]) - o[1]] as P2, kind: String(q.kind) }));
     this.segs = ((r.segments ?? []) as Json[]).map((s) => ({ a: [Number(s.a[0]) - o[0], Number(s.a[1]) - o[1]] as P2, b: [Number(s.b[0]) - o[0], Number(s.b[1]) - o[1]] as P2, kind: String(s.kind), t: s.t ? Number(s.t) : undefined, id: String(s.id ?? '') }));
+  }
+
+  /** Reads the axes of the columns and beams of every storey, for members that are drawn from one to the other. */
+  async members(origin: Vec3): Promise<void> {
+    const id = bim.docId, seq = ++this.asked;
+    const r = await req<Json>('GET', docUrl(id, 'building/snap')).catch(() => null);
+    if (!r || id !== bim.docId || seq !== this.asked) return;
+    const at = (p: Json): P2 => [Number(p[0]) - origin[0], Number(p[1]) - origin[1]];
+    this.columns = new Map(((r.points ?? []) as Json[]).filter((p) => p.kind === 'column').map((p) => [String(p.id), at(p.at as Json)]));
+    this.beams = new Map(((r.segments ?? []) as Json[]).filter((s) => s.kind === 'beam').map((s) => [String(s.id), [at(s.a as Json), at(s.b as Json)]]));
+  }
+
+  /** The place on the axis of a beam nearest to a point: an end or the foot of the square from `prev` when it is that near. */
+  onBeam(id: string, p: Vec3, prev: Vec3 | null, tol: number): P2 | null {
+    const ends = this.beams.get(id);
+    if (!ends) return null;
+    const s: Seg = { a: ends[0], b: ends[1], kind: 'beam' }, q = nearestOn([p[0], p[1]], s).q, foot = prev && nearestOn([prev[0], prev[1]], s);
+    const near = [ends[0], ends[1], ...(foot && foot.t > 0 && foot.t < 1 && foot.d > 1 ? [foot.q] : [])].map((x) => ({ x, d: len(sub(x, q)) })).filter((x) => x.d < tol).sort((a, b) => a.d - b.d)[0];
+    return near ? near.x : q;
   }
 
   /** The way a straight wall can go when other walls meet it: square to itself. Null for anything that is free. */
