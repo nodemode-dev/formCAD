@@ -228,7 +228,8 @@ def test_a_face_is_pulled_with_a_finger_and_with_a_typed_distance(phone, api):
 
 
 def test_a_rectangle_becomes_a_solid_with_the_finger_alone(phone, api):
-    phone.evaluate("async () => { await window.formcadShell.docStore.create('part'); await window.formcadShell.view3d().with3d(() => {}); }")
+    made = phone.evaluate("async () => (await window.formcadShell.docStore.create('part')).id")
+    phone.wait_for_function("(id) => window.formcadShell.docStore.activeId === id && window.formcadShell.view3d().on", arg=made)
     phone.evaluate("() => window.formcadShell.commands.run('dx-rect')")
     phone.wait_for_function("() => window.formcadDirect.tools.current === 'rect'")
     phone.wait_for_timeout(800)
