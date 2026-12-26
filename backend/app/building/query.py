@@ -59,12 +59,7 @@ def parse(text: str) -> dict:
 
 def _outside(h: dict, e: dict, edge) -> bool | None:
     """Whether a wall, door, window or curtain wall is an outside one, as the IFC export says it; None for all else."""
-    if e["kind"] == "wall":
-        return bool(e.get("external"))
-    if e["kind"] == "curtain":
-        return bool(e.get("external")) or edge.open_air(e)
-    host = h["elements"].get(e.get("host") or "") if e["kind"] in M.HOSTED else None
-    return None if host is None else bool(host.get("external")) or edge.open_air(host, float(e["at"]))
+    return edge.outside(e) if e["kind"] in ("wall", "curtain", *M.HOSTED) else None
 
 
 def run(h: dict, text: str) -> dict:

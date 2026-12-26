@@ -9,9 +9,9 @@ import pyclipper
 from app.building import data
 from app.building import geometry as G
 from app.building import model as M
-from app.building import boundaries, curtainparts, finish, identity, rooms, shapes, solids, walls
+from app.building import boundaries, curtainparts, finish, identity, ifcshapes, rooms, shapes, solids, steelhold, walls
 
-OURS = ("bounds", "left_out", "notes", "guid", "quantities", "form", "parts", "as")
+OURS = ("bounds", "left_out", "notes", "guid", "quantities", "form", "parts", "as", "shape")
 MAX_REFUSED = 8
 WRITTEN = {"IfcWall", "IfcSlab", "IfcRoof", "IfcColumn", "IfcBeam", "IfcStair", "IfcRailing", "IfcCurtainWall", "IfcDoor", "IfcWindow", "IfcSpace", "IfcBuildingElementProxy",
            "IfcFurniture", "IfcFurnishingElement", "IfcSanitaryTerminal", "IfcCovering", "IfcPlate", "IfcMember", "IfcFooting", "IfcRamp", "IfcChimney", "IfcShadingDevice",
@@ -197,6 +197,29 @@ class Edge:
         inside = [any(pyclipper.PointInPolygon((int((c[0] + s * n[0] * reach) * rooms.SCALE), int((c[1] + s * n[1] * reach) * rooms.SCALE)), p) for p in rings) for s in (1.0, -1.0)]
         return inside[0] != inside[1]
 
+    def enclosed(self, w: dict, at: float | None = None) -> bool:
+        """Both sides of a wall lie inside the storey's outline, over its whole length or at one place."""
+        rings = self.rings(w["storey"])
+        if not rings:
+            return False
+        L, reach = walls.length(w), float(w["thickness"]) / 2.0 + 50.0
+        for s in [at] if at is not None else [L * k for k in (0.1, 0.3, 0.5, 0.7, 0.9)]:
+            c, _d, n = walls.at(w, s)
+            if not all(any(pyclipper.PointInPolygon((int((c[0] + q * n[0] * reach) * rooms.SCALE), int((c[1] + q * n[1] * reach) * rooms.SCALE)), p) for p in rings) for q in (1.0, -1.0)):
+                return False
+        return True
+
+    def outside(self, e: dict) -> bool:
+        """Whether a wall, curtain wall, door or window is an outer one. A wall inside a closed outline is not, unless its type is made for outside."""
+        if e["kind"] == "curtain":
+            return bool(e.get("external")) or self.open_air(e)
+        at = None if e["kind"] == "wall" else float(e["at"])
+        w = e if at is None else self.h["elements"][e["host"]]
+        if at is not None and self.open_air(w, at):
+            return True
+        kind = (self.h.get("types") or {}).get(w.get("type") or "") or {}
+        return bool(w.get("external")) and (bool(kind.get("external")) or not self.enclosed(w, at))
+
 
 def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
     """What goes into the file for one element; parts of their own follow it."""
@@ -216,10 +239,11 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
         rings = sh.joins[e["id"]]["rings"]
         rec["axis"] = [[round(p[0], 4), round(p[1], 4)] for p in walls.axis(e)]
         rec["bulge"] = float(e.get("bulge") or 0.0)
+        rec["external"] = edge.outside(e)
         if sh.plain_wall(e) and len(rings) == 1:
             rec["geometry"] = {"type": "extrude", "outline": [[p[0], p[1]] for p in rings[0]], "z": z, "depth": M.top_z(h, e, e["height"]) - z}
         else:
-            rec["geometry"] = {"type": "mesh", **_mesh(sh.wall_body(e))}
+            rec["shape"] = ifcshapes.body(sh.wall_body(e), loose=bool(sh.hosted.get(e["id"])))
     elif k == "slab":
         rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z - e["thickness"], "depth": e["thickness"]}
     elif k == "ceiling":
@@ -227,7 +251,7 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
     elif k == "space" and not e.get("holes"):
         rec["geometry"] = {"type": "extrude", "outline": e["outline"], "z": z, "depth": e["height"]}
     elif k == "space":
-        rec["geometry"] = {"type": "mesh", **_mesh(shapes.prism(e["outline"], z, z + e["height"]) - shapes.prism([q if M.area(q) > 0 else q[::-1] for q in e["holes"]], z - 1.0, z + e["height"] + 1.0))}
+        rec["shape"] = ifcshapes.body(shapes.prism(e["outline"], z, z + e["height"]) - shapes.prism([q if M.area(q) > 0 else q[::-1] for q in e["holes"]], z - 1.0, z + e["height"] + 1.0))
     elif k == "rebar":
         from app.building import rebar as RB
 
@@ -236,21 +260,26 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
     elif k == "connection":
         from app.building import detailing
 
-        rec["geometry"] = {"type": "mesh", **_mesh(detailing.solid(h, e, bolts=False))}
         P = detailing.all_parts(h).get(e["id"]) or detailing.parts(h, e)
+        rec["shape"] = ifcshapes.joint(h, e, P)
         for gi, g in enumerate(P["bolts"]):
             fid = "%s-F%d" % (e["id"], gi + 1)
             more.append({"id": fid, "kind": "fastener", "class": "IfcMechanicalFastener", "name": "%d x M%g x %g %s" % (len(g["pts"]), g["d"], g["length"], g["grade"]), "storey": e["storey"],
                          "status": e.get("status"), "external": False, "psets": {"FormCAD_Fastener": {"Count": len(g["pts"]), "Grade": g["grade"], "Connection": e["id"]}}, "classification": None,
                          "material": "Steel", "layers": [], "colour": [0.55, 0.57, 0.6, 1.0], "fastener": {"diameter": g["d"], "length": g["length"], "anchor": bool(g.get("anchor"))},
-                         "geometry": {"type": "mesh", **_mesh(detailing.solid(h, e, plates=False, group=gi))}})
-    elif k == "column" and abs(e.get("rotation", 0.0)) < 360 and not sh.drilled.get(e["id"]):
-        rec["geometry"] = {"type": "profile", "profile": e["profile"], "at": e["at"], "z": z, "depth": M.top_z(h, e, e["height"]) - z, "rotation": e.get("rotation", 0.0)}
+                         "shape": ifcshapes.bolts(g)})
+    elif k in ("column", "beam"):
+        rec["shape"] = ifcshapes.member(h, e, sh)
     else:
         body = sh.solid(e)
         if body is None or (not isinstance(body, tuple) and body.is_empty()):
             return []
-        rec["geometry"] = {"type": "mesh", **_mesh(body)}
+        at = ifcshapes.ONE
+        if k in M.HOSTED:
+            host = h["elements"][e["host"]]
+            c, u, _, _ = walls.frame_at(host, e["at"], e["width"])
+            at = ifcshapes.matrix((u[0], u[1], 0.0), (-u[1], u[0], 0.0), (0.0, 0.0, 1.0), (c[0] - u[0] * e["width"] / 2.0, c[1] - u[1] * e["width"] / 2.0, M.base_z(h, host) + e["sill"]))
+        rec["shape"] = ifcshapes.body(body, at)
     if k == "space":
         rec["number"] = e.get("number")
         q = rooms.measure(h, e)
@@ -259,14 +288,16 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
         if f:
             rec["psets"]["Pset_SpaceCoveringRequirements"] = {{"floor": "FloorCovering", "base": "SkirtingBoard", "wall": "WallCovering", "ceiling": "CeilingCovering"}[x]: v for x, v in f.items()}
     if k == "curtain":
-        rec["external"] = rec["external"] or edge.open_air(e)
+        rec["external"] = edge.outside(e)
+        L = math.dist(e["start"], e["end"])
+        u = [(q - p) / L for p, q in zip(e["start"][:2], e["end"][:2])]
         rec["psets"]["FormCAD_Curtain"] = {"Rows": e["rows"], "Columns": e["cols"], "Mullion": e["mullion"], "Height": e["height"], "Offset": float(e.get("offset") or 0.0), "Axis": "%.3f %.3f %.3f %.3f" % (*e["start"][:2], *e["end"][:2])}
         for p in curtainparts.parts(h, e):
             w, tall, deep = p["size"]
             glass = p["kind"] == "panel"
             more.append({"id": p["id"], "kind": p["kind"], "class": "IfcPlate" if glass else "IfcMember", "name": "%s %s" % (rec["name"], p["id"].split(":")[1]), "storey": "", "status": e.get("status"), "external": rec["external"],
                          "psets": {}, "classification": None, "material": "Glass" if glass else e.get("material") or "Aluminium", "layers": [], "colour": [0.55, 0.72, 0.86, 0.4] if glass else [0.55, 0.57, 0.6, 1.0],
-                         "geometry": {"type": "mesh", "verts": p["verts"], "tris": p["tris"]},
+                         "shape": ifcshapes.body(("", p["verts"], p["tris"]), ifcshapes.matrix((u[0], u[1], 0.0), (-u[1], u[0], 0.0), (0.0, 0.0, 1.0), p["verts"][0])),
                          "quantities": {"Qto_PlateBaseQuantities": {"Width": deep, "Perimeter": 2.0 * (w + tall), "GrossArea": w * tall / 1e6, "NetArea": w * tall / 1e6, "GrossVolume": w * tall * deep / 1e9, "NetVolume": w * tall * deep / 1e9}} if glass
                          else {"Qto_MemberBaseQuantities": {"Length": max(w, tall), "GrossVolume": w * tall * deep / 1e9, "NetVolume": w * tall * deep / 1e9}}})
         rec["parts"] = [p["id"] for p in more]
@@ -276,19 +307,19 @@ def _row(h: dict, sh: solids.Shapes, e: dict, edge: Edge) -> list:
         rec["voids"] = _voids(h, sh, e, rec["geometry"])
     if k in M.HOSTED:
         rec["fills"] = e["id"]
-        host = h["elements"][e["host"]]
-        c, u, _, _ = walls.frame_at(host, e["at"], e["width"])
-        rec["frame"] = {"at": [c[0] - u[0] * e["width"] / 2.0, c[1] - u[1] * e["width"] / 2.0, M.base_z(h, host) + e["sill"]], "angle": math.atan2(u[1], u[0])}
         rec["size"] = [e["width"], e["height"]]
-        rec["external"] = bool(host.get("external")) or edge.open_air(host, float(e["at"]))
+        rec["external"] = edge.outside(e)
     if k in ("stair", "roof"):
         rec["form"] = e.get("shape") if k == "stair" else e.get("roof")
     rec["quantities"] = data.qto(h, e, sh)
     for r in (rec, *more):
+        if r.get("shape"):
+            r["geometry"] = ifcshapes.STUB
         _sound(r["geometry"])
     return [rec, *more]
 
 
+@steelhold.steady
 def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map_name: str = "", key: str = "") -> dict:
     sh = solids.Shapes(h)
     edge = Edge(h)
@@ -311,13 +342,16 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
         elements += rows[:1]
         extra += rows[1:]
         if e["kind"] == "space":
-            base[e["id"]] = M.base_z(h, e) if rows[0]["geometry"]["type"] == "extrude" else 0.0
+            base[e["id"]] = M.base_z(h, e) if not rows[0].get("shape") else 0.0
     came = identity.own(h)
     for rec in elements:
         if rec["id"] in came:
             rec["guid"] = came[rec["id"]]
     plain = [e["name"] for e in elements if e["kind"] == "wall" and not e["external"] and edge.open_air(h["elements"][e["id"]])]
     notes = ["%s on the outside of the building but %s not marked external: %s." % (*(("One wall stands", "is") if len(plain) == 1 else ("%d walls stand" % len(plain), "are")),", ".join(plain[:4]) + (" and more" if len(plain) > 4 else ""))] if plain else []
+    inner = [e["name"] for e in elements if e["kind"] == "wall" and not e["external"] and h["elements"][e["id"]].get("external")]
+    if inner:
+        notes.append("%s inside the building but %s marked external. The file calls %s internal: %s." % (*(("One wall lies", "is", "it") if len(inner) == 1 else ("%d walls lie" % len(inner), "are", "them")), ", ".join(inner[:4]) + (" and more" if len(inner) > 4 else "")))
     elements += extra
     storeys = [{"id": s["id"], "name": s["name"], "elevation": s["elevation"]} for s in h["storeys"]]
     proj = dict(h.get("project") or {})

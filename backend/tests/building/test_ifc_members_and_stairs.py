@@ -160,7 +160,13 @@ def test_the_worker_of_this_repository_writes_sections_and_ifc2x3_right_by_itsel
     doc.post("/building/steel/mesh", {"slab": ids["floor"], "spacing": 1000, "diameter": 12, "cover": 30})
     path = tmp_path / "worker.ifc"
     p = export.payload(M.header(service.get(doc.id).drawing), str(path), schema)
-    see = lambda e: {**e, "colour": [*e["colour"][:3], 1.0]}
+    raw = {e["id"]: e for e in M.header(service.get(doc.id).drawing)["elements"].values()}
+
+    def see(e):
+        c = raw.get(e["id"]) or {}
+        own = {"geometry": {"type": "profile", "profile": c["profile"], "at": c["at"], "z": 0.0, "depth": c["height"], "rotation": c["rotation"]}} if c.get("kind") == "column" else {}
+        return {**{k: v for k, v in e.items() if k not in export.OURS}, **own, "colour": [*e["colour"][:3], 1.0]}
+
     bim.call("build_ifc", {**{k: v for k, v in p.items() if k not in export.OURS}, "elements": [see(e) for e in p["elements"]]})
     got = read(bim, path)
     assert got["faults"] == []

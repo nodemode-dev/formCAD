@@ -120,7 +120,7 @@ def find(h: dict, sh, outside=None) -> tuple:
                         run["face"]["line"].append([q[0], q[1]])
                         at = run
                     else:
-                        at = {"space": s["id"], "element": w["id"], "outside": bool(w.get("external")), "face": _upright((p, q), lo, hi), "name": "%s-%s" % (s["id"], w["id"])}
+                        at = {"space": s["id"], "element": w["id"], "outside": bool(outside(w) if outside else w.get("external")), "face": _upright((p, q), lo, hi), "name": "%s-%s" % (s["id"], w["id"])}
                         rows.append(at)
                     run = at
                     for o in sh.hosted.get(w["id"], []) if w["kind"] == "wall" else []:

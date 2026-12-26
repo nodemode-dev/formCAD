@@ -113,9 +113,10 @@ class Spf:
             if i not in self.rows:
                 continue
             left = [u for u in users.get(i, ()) if u in self.rows]
-            if i not in first and any(self.kind(u) != "IFCSTYLEDITEM" for u in left):
+            paint = [u for u in left if self.kind(u) == "IFCSTYLEDITEM" and self.args(u)[0] == "#%d" % i]
+            if i not in first and len(paint) < len(left):
                 continue
-            for u in (i, *left):
+            for u in (i, *paint):
                 todo += [int(r) for r in REF.findall(self.args_text(self.rows.pop(u))) if int(r) != i]
 
     @staticmethod

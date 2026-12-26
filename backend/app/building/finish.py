@@ -3,7 +3,8 @@ It works on the finished file, so that every BIM worker gives the same result.""
 import re
 
 from app.bim.store import lasting_guid
-from app.building.spf import REF, Spf, num, text
+from app.building import ifcshapes
+from app.building.spf import Spf, num, text
 
 STAIR = {"straight": "STRAIGHT_RUN_STAIR", "l": "QUARTER_TURN_STAIR", "u": "HALF_TURN_STAIR", "spiral": "SPIRAL_STAIR", "winder": "QUARTER_WINDING_STAIR", "uwinder": "HALF_WINDING_STAIR"}
 ROOF = {"flat": "FLAT_ROOF", "single": "SHED_ROOF", "hip": "HIP_ROOF", "gable": "GABLE_ROOF"}
@@ -120,37 +121,6 @@ def _named(p: dict, old: bool) -> tuple:
     return "IFCTSHAPEPROFILEDEF", [d, w, *thick, "$", "$", "$", "$", "$", *more]
 
 
-def _sections(f: _File, elements: list) -> None:
-    """A worker knows round, square and I sections only; every column gets the section it has."""
-    seat, done = "", {}
-    for e in elements:
-        g = e.get("geometry") or {}
-        i = f.of(e["id"]) if g.get("type") == "profile" else None
-        if i is None:
-            continue
-        solid = next(n for n in _under(f, i) if f.kind(n) == "IFCEXTRUDEDAREASOLID")
-        kind, values = _named(g["profile"], f.old)
-        name = text(g["profile"]["name"]) if g["profile"].get("name") else "$"
-        seat = seat or f.add("IFCAXIS2PLACEMENT2D", f.point(0, 0), "$")
-        key = (kind, name, *values)
-        n = int(f.args(solid)[0][1:])
-        if key not in done:
-            f.set(n, kind, [".AREA.", name, seat, *values])
-            done[key] = "#%d" % n
-        elif done[key] != "#%d" % n:
-            f.set(solid, "IFCEXTRUDEDAREASOLID", [done[key], *f.args(solid)[1:]])
-            del f.rows[n]
-
-
-def _under(f: _File, i: int) -> list:
-    """The bodies of an element."""
-    shape = f.args(i)[6]
-    out = []
-    for r in REF.findall(f.args(int(shape[1:]))[2]) if shape.startswith("#") else ():
-        out += [int(b) for b in REF.findall(f.args(int(r))[3])]
-    return out
-
-
 def _classes(f: _File, elements: list) -> None:
     """An element of another program that the worker only writes as a proxy gets its own class back."""
     for e in elements:
@@ -246,7 +216,7 @@ def complete(raw: str, params: dict) -> tuple:
     if params.get("title"):
         f.head = f.head.replace("FILE_NAME('/dev/null'", "FILE_NAME(" + text(params["title"]), 1)
     _units(f)
-    _sections(f, elements)
+    ifcshapes.write(f, elements, _named)
     _classes(f, elements)
     _curtains(f, elements)
     _quantities(f, elements)

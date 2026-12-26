@@ -15,6 +15,7 @@ MAX_EXPR = 24
 MAX_DEFS = 400
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
 TYPES = ("text", "number", "bool")
+MEASURED = ("wall", "slab", "roof", "ceiling", "beam", "column", "door", "window", "space", "curtain", "stair", "railing")
 SCHEDULES = {
     "door": (("id", "Mark", False), ("storey", "Storey", False), ("host", "Wall", False), ("width", "Width", True), ("height", "Height", True), ("swing", "Swing", True), ("status", "Status", True), ("name", "Name", True)),
     "window": (("id", "Mark", False), ("storey", "Storey", False), ("host", "Wall", False), ("width", "Width", True), ("height", "Height", True), ("sill", "Sill", True), ("status", "Status", True), ("name", "Name", True)),
@@ -110,6 +111,8 @@ def bill(h: dict) -> list:
 def qto(h: dict, e: dict, made=None) -> dict:
     """The standard IFC quantity set of an element, by set name: lengths in mm, areas in m2, volumes in m3, weights in kg."""
     k = e["kind"]
+    if k not in MEASURED:
+        return {}
     m = measure(h, e, made)
     a = {q: m[q] / 1e6 for q in ("area", "gross_area", "plan_area") if q in m}
     v, long, thick, kg = m.get("volume", 0.0) / 1e9, m.get("length", 0.0), float(e.get("thickness") or 0.0), m.get("weight")
