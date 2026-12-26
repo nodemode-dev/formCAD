@@ -1,11 +1,12 @@
 import type { Vec3 } from '../view3d/types';
 import { planeHit, worldPerPixel } from '../u8/geo';
 import { direct, type Args, type Area, type Drawing } from './api';
-import type { Found } from './infer3d';
+import { flatFace, type Found } from './infer3d';
 import type { DirectTools, Tool } from './manager';
+import { onFace } from './picked';
 import { PushTool, unitName } from './push';
 import { length as parse, two as sizes } from './units';
-import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, sub, unit, uv, type Plane } from './vec';
+import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, planeAt, sub, unit, uv, type Plane } from './vec';
 
 export type ShapeKind = 'line' | 'rect' | 'circle' | 'polygon' | 'arc' | 'freehand';
 
@@ -99,7 +100,29 @@ export class DrawTool implements Tool {
     return f && f.free ? { ...f, p: this.round(f.p, this.plane) } : f;
   }
 
+  /** Two corners of a body off the plane so far: draw in the face that holds both, or over its opening. */
+  private reach(px: number, py: number): boolean {
+    const vp = this.host.vp, a = this.pts[0], snap = vp.look(px, py).snap, pl = this.plane as Plane;
+    const v = snap ? vp.bodyViews.get(snap.body) : undefined;
+    if (!snap || !v) return false;
+    const near = 1e-5 * Math.max(1, len(a), len(snap.p));
+    if (Math.abs(dot(sub(snap.p, pl.origin), pl.n)) <= near) return false;
+    let best: { n: Vec3; face: number } | null = null;
+    for (const face of v.faceIds) {
+      const n = flatFace(vp, snap.body, face);
+      if (!n || Math.abs(dot(sub(a, v.faceCentroid(face)), n)) > near || Math.abs(dot(sub(snap.p, a), n)) > near) continue;
+      if (!best || Math.abs(n[2]) > Math.abs(best.n[2])) best = { n, face };
+    }
+    if (!best) return false;
+    const over = !onFace(v, best.face, mul(add(a, snap.p), 0.5), best.n);
+    this.plane = planeAt(a, best.n);
+    this.body = over ? null : snap.body;
+    this.face = over ? null : best.face;
+    return true;
+  }
+
   private settle(px: number, py: number, more: Vec3[] = []): void {
+    if (!more.length && this.reach(px, py)) return;
     const under = this.host.infer.planeUnder(px, py, this.ground());
     if (under.face === null || (under.face === this.face && under.body === this.body)) return;
     const pl = under.plane;

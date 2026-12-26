@@ -100,3 +100,21 @@ def test_a_box_is_hollowed_from_its_open_side_and_gets_a_lid(page, api, part):
     enter(page, "3")
     volume_is(api, part, walls + 40 * 30 * 3)
     assert len(solids(api, part)) == 2
+
+
+def test_a_guide_beside_an_edge_is_as_long_as_the_edge_however_the_pointer_leaves_it(page, api, part):
+    tool(page, "tape")
+    near(page, (20, 0, 20), 2, 1)
+    move(page, 31, 7, 20)
+    enter(page, "5")
+    ready(page)
+    [guide] = api.get("/api/docs/%s/direct" % part)["guides"]
+    ends = sorted([guide["from"], guide["to"]])
+    assert ends[0] == pytest.approx([0, 5, 20], abs=1e-6) and ends[1] == pytest.approx([40, 5, 20], abs=1e-6)
+
+
+def test_a_line_from_the_middle_of_an_edge_starts_exactly_there_in_a_new_part(page, api, part):
+    tool(page, "line")
+    page.mouse.move(*(v + d for v, d in zip(page.evaluate(AT, [20, 0, 20]), (3, 3))), steps=2)
+    page.wait_for_function("() => window.formcadDirect.tools.layer.found?.label === 'Midpoint'")
+    assert page.evaluate("() => window.formcadDirect.tools.layer.found.p") == pytest.approx([20, 0, 20], abs=1e-6)

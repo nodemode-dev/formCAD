@@ -3,6 +3,7 @@ import { docStore } from '../ui/doc-store';
 import { el, q, setClass, setText } from '../ui/dom';
 import { onLanguage, t } from '../ui/i18n';
 import { docUrl, req } from '../u8/net';
+import type { BodyView } from '../view3d/body-view';
 import type { Palette } from '../view3d/kit';
 import type { Projector, ViewLayer } from '../view3d/layer';
 import type { InkColors } from '../view3d/overlay';
@@ -231,8 +232,13 @@ function middle(vp: Viewport3D, body: number, face: number, n: Vec3): Vec3 {
     if (s > big) { big = s; pick = tri; }
   }
   const mid = area ? mul(c, 1 / area) : v.faceCentroid(face);
-  const on = rows.some((tri) => holds([0, 1, 2].map((k): Vec3 => { const i = ix[tri * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }), mid, n));
-  return on ? mid : mids.get(pick) ?? mid;
+  return onFace(v, face, mid, n) ? mid : mids.get(pick) ?? mid;
+}
+
+/** Whether a point in the plane of a flat face lies on the face and not over an opening in it. */
+export function onFace(v: BodyView, face: number, at: Vec3, n: Vec3): boolean {
+  const p = v.data.positions, ix = v.data.indices;
+  return v.trianglesOf(face).some((tri) => holds([0, 1, 2].map((k): Vec3 => { const i = ix[tri * 3 + k] * 3; return [p[i], p[i + 1], p[i + 2]]; }), at, n));
 }
 
 function holds(t3: Vec3[], q3: Vec3, n: Vec3): boolean {

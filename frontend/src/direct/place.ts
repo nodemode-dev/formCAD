@@ -206,7 +206,7 @@ export class TapeTool implements Tool {
   }
 
   hover(px: number, py: number): boolean {
-    const f = this.host.infer.solve(px, py, null, this.from);
+    const f = this.host.infer.solve(px, py, null, this.edge ? null : this.from);
     this.host.layer.found = f;
     if (this.from && f) {
       this.to = f.p;
@@ -222,10 +222,10 @@ export class TapeTool implements Tool {
   }
 
   press(px: number, py: number): boolean {
-    const f = this.host.infer.solve(px, py, null, this.from);
+    const f = this.host.infer.solve(px, py, null, this.edge ? null : this.from);
     if (!f) return false;
     this.pressAt = [px, py];
-    if (this.from) { void this.finish(f.p); this.pressAt = null; } else { this.edge = f.mark === 'edge' ? this.edgeAt(px, py) : null; this.from = f.p; this.kept = null; this.words(); }
+    if (this.from) { void this.finish(f.p); this.pressAt = null; } else { this.edge = f.mark === 'edge' || f.mark === 'mid' ? this.edgeAt(px, py) : null; this.from = f.p; this.kept = null; this.words(); }
     return true;
   }
 
@@ -255,6 +255,7 @@ export class TapeTool implements Tool {
     const v = parse(text);
     if (v === null || !this.from) return;
     const e = this.edge && this.to ? this.beside(this.to) : null;
+    if (this.edge && !e) return;
     const d = e && this.edge ? unit(sub(e.a, this.edge.a)) : this.to && dist(this.to, this.from) > 1e-9 ? unit(sub(this.to, this.from)) : [1, 0, 0] as Vec3;
     void this.finish(add(this.from, mul(d, v)));
   }
