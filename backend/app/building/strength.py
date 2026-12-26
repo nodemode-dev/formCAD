@@ -226,7 +226,7 @@ def _fin(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     _sup, bm, _s = _sides(h, cn)
     rows, cols, t, d0 = b["rows"], b["cols"], cn["plate"]["t"], bo["d0"]
     fy, fu, beta = _steel(cn["plate"]["grade"])
-    first = cn["gap"] + e + cn["slot"] / 2.0
+    first = sum(DT.fin_start(cn, _s, DT.fin_side(_s))) + cn["slot"] / 2.0
     z = first + (cols - 1) * b["gauge"] / 2.0
     pts = [((i - (cols - 1) / 2.0) * b["gauge"], (j - (rows - 1) / 2.0) * b["pitch"]) for i in range(cols) for j in range(rows)]
     m = Mo * 1000.0 + V * z
@@ -316,6 +316,11 @@ def _endplate(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list
     pw = cn["plate"]["w"] or max(bm["w"] + 50.0, b["gauge"] * (cols - 1) + 2.0 * cn["edge"])
     ph = cn["plate"]["h"] or max(bm["d"] + 60.0, b["pitch"] * (rows - 1) + 2.0 * cn["edge"])
     e1, e2 = (ph - (rows - 1) * b["pitch"]) / 2.0, (pw - (cols - 1) * b["gauge"]) / 2.0
+    lost, room = DT.over_top(h, s, ph)
+    if lost > 0.5:
+        rows = len([j for j in range(rows) if (j - (b["rows"] - 1) / 2.0) * b["pitch"] <= room - 1.2 * d0]) or 1
+        n, ph = rows * cols, ph - lost
+        e1 = min(e1, ph - e1 - (rows - 1) * b["pitch"])
     p1, p2 = b["pitch"] if rows > 1 else math.inf, b["gauge"] if cols > 1 else math.inf
     lever = max((rows - 1) * b["pitch"], b["pitch"])
     tension = max(N, 0.0) / n + Mo * 1000.0 / lever / cols
@@ -354,6 +359,11 @@ def _moment(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     pw = cn["plate"]["w"] or max(bm["w"] + 50.0, gx + 2.0 * e)
     yo, yi = bm["d"] / 2.0 + ext / 2.0, bm["d"] / 2.0 - bm["tf"] - e
     rows = [yo, yi] + [yi - (k + 1) * 2.0 * yi / (max(0, b["rows"] - 4) + 1) for k in range(max(0, b["rows"] - 4))]
+    lost, room = DT.over_top(h, s, ph)
+    if lost > 0.5:
+        rows = [y for y in rows if y <= room - 1.2 * bo["d0"]]
+        if not rows:
+            raise DT.DetailError("The column ends too low for this end plate.")
     a = cn["weld"] / math.sqrt(2.0)
     pair = 2.0 * bo["ft"] * 1000.0
     e2 = (pw - gx) / 2.0
@@ -382,8 +392,8 @@ def _moment(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
         found = [("bolts in tension", pair), ("plate in bending", plate)]
         if column:
             mc, ec = (gx - sup["tw"]) / 2.0 - 0.8 * sup["r"], (sup["w"] - gx) / 2.0
-            near = min(abs(y - o) for o in rows if o != y)
-            leff = min(J.cone_or_yield(mc, ec), J.cone_or_yield(mc, ec) / 2.0 + near / 2.0)
+            near = min((abs(y - o) for o in rows if o != y), default=math.inf)
+            leff = min(J.cone_or_yield(mc, ec), J.cone_or_yield(mc, ec) / 2.0 + min(near / 2.0, room - y))
             found.append(("column flange in bending", J.tstub(leff, sup["tf"], sup["fy"], mc, min(ec, e2), pair, bo["d"], g["gM0"])[0]))
             found.append(("column web in tension", leff * sup["tw"] * sup["fy"] / g["gM0"] * 1.0 / math.sqrt(1.0 + 1.3 * (leff * sup["tw"] / sup["av"]) ** 2)))
         name, best = min(found, key=lambda q: q[1])
@@ -403,7 +413,7 @@ def _moment(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     fc = Mo / arm + max(-N, 0.0) / 2.0
     for name, v in limits:
         out.append(_row(cid, name, fc, v / 1000.0, "kN"))
-    n = 2 * b["rows"]
+    n = min(2 * b["rows"], 6) if lost > 0.5 else 2 * b["rows"]
     low = [y for y in rows if y - centre >= 0.1 * bm["d"]]
     carry = (n - 2 * len(low)) * bo["fv"] + 2 * len(low) * bo["fv"] * 0.4 / 1.4
     out.append(_row(cid, "bolt shear", V, carry if Mo else n * bo["fv"], "kN"))

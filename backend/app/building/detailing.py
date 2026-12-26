@@ -194,6 +194,9 @@ def _seat(h: dict, cn: dict) -> dict:
         base[2] = p[2]
         clear = sp["d"] - 2.0 * sp["tf"] - 2.0 * sp["r"]
     face_pt = base + n * half
+    square = float(np.dot(toward, n))
+    if square > 0.2:
+        face_pt = np.array([*(p + toward * (float(np.dot(face_pt - p, n)) / square))[:2], face_pt[2]])
     u = _unit(np.cross(Z, n))
     _, bt, bside, bup = S.frame(h, bm)
     bp = _i(bm["profile"])
@@ -204,6 +207,50 @@ def _seat(h: dict, cn: dict) -> dict:
 def _trim(p: np.ndarray, along: np.ndarray, plane_pt: np.ndarray, n: np.ndarray) -> float:
     c = float(np.dot(along, n))
     return max(0.0, float(np.dot(plane_pt - p, n)) / c) if abs(c) > 1e-9 else 0.0
+
+
+def _slant(s: dict) -> float:
+    """How far the face of the support turns away from square to the beam: the step along the beam for one step to its side."""
+    c = float(np.dot(s["along"], s["n"]))
+    return float(np.dot(s["bside"], s["n"])) / c if abs(c) > 1e-9 else 0.0
+
+
+def _slant_cut(h: dict, cn: dict) -> dict | None:
+    """The cut that makes the end of a beam run along the face it meets, or nothing where the two are square or too flat to join."""
+    turn = _slant_cut_of(_seat(h, cn))
+    if turn is None:
+        return None
+    return {"type": "angle", "end": cn["end"], "web": 0.0, "flange_angle": round(turn, 3)}
+
+
+def _seat_trim(cn: dict, s: dict, plane_pt: np.ndarray) -> dict:
+    """Where the beam ends. An end cut along its support begins at its tip, which lies before the axis reaches the face."""
+    c = float(np.dot(s["along"], s["n"]))
+    if abs(c) < 1e-9:
+        return {cn["end"]: 0.0}
+    want = _slant_cut_of(s)
+    own = next((q for q in s["beam"].get("cuts") or [] if q["type"] == "angle" and q["end"] == cn["end"]), None)
+    if want is None or own is None or abs(own["flange_angle"] - want) > 2.0:
+        return {cn["end"]: _trim(s["p"], s["along"], plane_pt, s["n"])}
+    return {cn["end"]: float(np.dot(plane_pt - s["p"], s["n"])) / c - s["beam"]["profile"]["w"] / 2.0 * abs(math.tan(math.radians(own["flange_angle"])))}
+
+
+def _slant_cut_of(s: dict) -> float | None:
+    turn = math.degrees(math.atan(_slant(s)))
+    return turn if 3.0 < abs(turn) <= 60.0 else None
+
+
+def over_top(h: dict, s: dict, ph: float) -> tuple:
+    """What an end plate loses at its top because the column ends there, and the highest a bolt may sit from the middle of the beam."""
+    col = s["support"]
+    if s["kind"] != "column":
+        return 0.0, math.inf
+    top = S.axis(h, col)[1]
+    for e in h["elements"].values():
+        if e["kind"] == "column" and e is not col and math.dist(e["at"], col["at"]) <= 60.0 and abs(float(S.axis(h, e)[0][2] - top[2])) <= 60.0:
+            return 0.0, math.inf
+    room = float(top[2] - s["p"][2])
+    return max(0.0, ph / 2.0 - room), room
 
 
 def _blank() -> dict:
@@ -283,14 +330,22 @@ def _endplate(h: dict, cn: dict, P: dict, moment: bool) -> None:
         pw = pl["w"] or max(bp["w"] + 50.0, bo["gauge"] * (bo["cols"] - 1) + 2.0 * e)
         ph = pl["h"] or max(bp["d"] + 60.0, bo["pitch"] * (bo["rows"] - 1) + 2.0 * e)
         grid = _grid(bo["cols"], bo["rows"], bo["gauge"], bo["pitch"])
-    c = s["face"] + s["n"] * (t / 2.0)
+    lost, room = over_top(h, s, ph)
+    if lost > 0.5:
+        ph -= lost
+        grid = [(x, y + lost / 2.0) for x, y in grid if y <= room - 1.2 * d0(bo["d"])]
+        if not grid or ph < bp["d"] / 2.0:
+            raise DetailError("The column ends too low for this end plate.")
+    else:
+        lost = 0.0
+    c = s["face"] + s["n"] * (t / 2.0) - s["v"] * (lost / 2.0)
     plate = _plate(P, cn, c, s["u"], s["v"], s["n"], pw, ph, t, [{"x": x, "y": y, "d": d0(bo["d"]), "slot": 0.0} for x, y in grid], on=s["beam"]["id"])
     _bolts(P, cn, [_world(plate, x, y, t / 2.0) for x, y in grid], -s["n"], t + s["drill"])
     for x, y in grid:
         _hole(P, s["support"]["id"], cn, _world(plate, x, y, -t / 2.0), -s["n"], s["drill"])
     beam_c = s["face"] + s["n"] * t
     _weld(P, cn, _profile_loop(bp, beam_c, s["u"], s["v"], s["beam"]["profile"]["kind"]), cn["weld"], s["beam"]["id"], plate["name"], both=False)
-    P["trims"][s["beam"]["id"]] = {cn["end"]: _trim(s["p"], s["along"], beam_c, s["n"])}
+    P["trims"][s["beam"]["id"]] = _seat_trim(cn, s, beam_c)
     if moment and cn["stiffeners"] and s["kind"] == "column" and s["face_kind"] == "flange" and s["support"]["profile"]["kind"] == "i":
         col = s["support"]
         cp = _i(col["profile"])
@@ -308,16 +363,30 @@ def _endplate(h: dict, cn: dict, P: dict, moment: bool) -> None:
                 _weld(P, cn, [_world(sp_, -ln / 2.0, -ow / 2.0), _world(sp_, -ln / 2.0, ow / 2.0), _world(sp_, ln / 2.0, ow / 2.0), _world(sp_, ln / 2.0, -ow / 2.0)], cn["weld"], col["id"], sp_["name"])
 
 
+def fin_side(s: dict) -> np.ndarray:
+    return -s["bside"] if s["bp"]["off"] else s["bside"] if float(np.dot(s["bside"], s["u"])) >= 0 else -s["bside"]
+
+
+def fin_start(cn: dict, s: dict, side: np.ndarray) -> tuple:
+    """Where along the beam a fin plate begins, so that its corner touches the support it meets at a slant, and how far behind that its first bolts lie, to be clear of the end of the web."""
+    c, near, tw, t = float(np.dot(s["toward"], s["n"])), cn["gap"] + cn["edge"], s["bp"]["tw"], cn["plate"]["t"]
+    if c < 0.2 or c > 0.9999:
+        return 0.0, near
+    start = max(-float(np.dot(s["web"] + side * k, s["n"])) / c for k in (tw / 2.0, tw / 2.0 + t))
+    return start, max(near, math.ceil((cn["gap"] / c + tw / 2.0 * math.sqrt(1.0 / (c * c) - 1.0) + cn["edge"] - start) / 5.0 - 1e-6) * 5.0)
+
+
 def _fin(h: dict, cn: dict, P: dict) -> None:
     s = _seat(h, cn)
     bo, pl, bp = cn["bolts"], cn["plate"], s["bp"]
     t, e, gap = pl["t"], cn["edge"], cn["gap"]
-    W = pl["w"] or gap + 2.0 * e + (bo["cols"] - 1) * bo["gauge"] + cn["slot"]
     H = pl["h"] or (bo["rows"] - 1) * bo["pitch"] + 2.0 * e
-    side = -s["bside"] if bp["off"] else s["bside"] if float(np.dot(s["bside"], s["u"])) >= 0 else -s["bside"]
+    side = fin_side(s)
     off = bp["tw"] / 2.0 + t / 2.0
-    c = s["face"] + s["web"] + s["toward"] * (W / 2.0) + side * off
-    xs = [gap + e + cn["slot"] / 2.0 + i * bo["gauge"] - W / 2.0 for i in range(bo["cols"])]
+    start, first = fin_start(cn, s, side)
+    W = pl["w"] or first + e + (bo["cols"] - 1) * bo["gauge"] + cn["slot"]
+    c = s["face"] + s["web"] + s["toward"] * (W / 2.0 + start) + side * off
+    xs = [first + cn["slot"] / 2.0 + i * bo["gauge"] - W / 2.0 for i in range(bo["cols"])]
     ys = [(j - (bo["rows"] - 1) / 2.0) * bo["pitch"] for j in range(bo["rows"])]
     plate = _plate(P, cn, c, s["toward"], Z, side, W, H, t, [{"x": x, "y": y, "d": d0(bo["d"]), "slot": cn["slot"], "dir": "u"} for x in xs for y in ys], on=s["support"]["id"])
     _bolts(P, cn, [_world(plate, x, y, t / 2.0) for x in xs for y in ys], -side, t + bp["tw"])
@@ -327,7 +396,7 @@ def _fin(h: dict, cn: dict, P: dict) -> None:
     a0, a1 = _world(plate, -W / 2.0, -H / 2.0), _world(plate, -W / 2.0, H / 2.0)
     _weld(P, cn, [a0, a1], cn["weld"], s["support"]["id"], plate["name"])
     _mark(P, s["support"]["id"], [a0 - side * t / 2.0, a1 - side * t / 2.0, a1 + side * t / 2.0, a0 + side * t / 2.0, a0 - side * t / 2.0])
-    P["trims"][s["beam"]["id"]] = {cn["end"]: _trim(s["p"], s["along"], s["face"] + s["n"] * gap, s["n"])}
+    P["trims"][s["beam"]["id"]] = _seat_trim(cn, s, s["face"] + s["n"] * gap)
 
 
 def _clip(h: dict, cn: dict, P: dict) -> None:
@@ -631,13 +700,12 @@ def trims(h: dict) -> dict:
 
 
 def _trims(h: dict) -> dict:
-    out: dict = {}
+    found: dict = {}
     for P in all_parts(h).values():
         for mid, ends in P["trims"].items():
             for end, v in ends.items():
-                cur = out.setdefault(mid, {"start": 0.0, "end": 0.0})
-                cur[end] = max(cur[end], v)
-    return out
+                found.setdefault(mid, {}).setdefault(end, []).append(v)
+    return {mid: {end: max(ends.get(end) or [0.0]) for end in ("start", "end")} for mid, ends in found.items()}
 
 
 def cut_axis(h: dict, e: dict) -> tuple:
@@ -747,10 +815,11 @@ def beam_joints(h: dict, tol: float = 60.0) -> list:
         for end, p in (("start", a), ("end", b)):
             s = np.einsum("ij,ij->i", p - from_, way)
             off = from_ + way * s[:, None] - p
-            near = (tol < s) & (s < long - tol) & (np.hypot(off[:, 0], off[:, 1]) <= wide + tol) & (np.abs(off[:, 2]) <= deep) & (np.abs(way @ way[k]) < 0.5)
+            near = (tol < s) & (s < long - tol) & (np.hypot(off[:, 0], off[:, 1]) <= wide + tol) & (np.abs(off[:, 2]) <= deep) & (np.abs(way @ way[k]) < 0.98)
             near[k] = False
             for i in np.nonzero(near)[0]:
-                out.append({"primary": beams[i]["id"], "beam": sec["id"], "end": end, "at": p.tolist()})
+                lean = abs(float(way[i] @ way[k]))
+                out.append({"primary": beams[i]["id"], "beam": sec["id"], "end": end, "at": p.tolist(), "turn": round(math.degrees(math.asin(min(lean, 1.0))), 1)})
     return out
 
 
@@ -801,6 +870,7 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
             return
         have.add(("any", tuple(sorted(e["members"])), e.get("end", "")))
         made[e["type"]] = made.get(e["type"], 0) + 1
+        cut_slant(h, e)
     stacks = column_stacks(h)
     uppers = {s["upper"] for s in stacks}
     lowers = {s["lower"] for s in stacks}
@@ -826,6 +896,8 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
         web = seat["face_kind"] == "web" and col["profile"]["kind"] == "i"
         if web and kind == "moment":
             kind = "endplate"
+        if kind == "clip" and _slant_cut_of(seat) is not None:
+            kind = "fin"
         if web and kind in ("endplate", "clip") and (seat["bp"]["w"] + 20.0 > seat["clear"] or 2.0 * 90.0 + seat["bp"]["tw"] > seat["clear"]):
             kind = "fin"
         place({"type": kind, "members": [col["id"], bm["id"]], "end": j["end"], "bolts": _bolts_for(bm, kind)}, None)
@@ -833,7 +905,11 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
             copes += _notch_for(h, col, bm, j["end"], seat)
     for j in beam_joints(h):
         pri, sec = els[j["primary"]], els[j["beam"]]
-        place({"type": r["beam_beam"], "members": [pri["id"], sec["id"]], "end": j["end"], "bolts": _bolts_for(sec, r["beam_beam"], _i(pri["profile"])["d"] - 2.0 * _i(pri["profile"])["tf"] - 2.0 * _i(pri["profile"])["r"])}, None)
+        if j["turn"] > 60.0:
+            skipped.append({"members": [pri["id"], sec["id"]], "why": "The beams meet at %g degrees, too flat for a plate; join them by hand." % round(90.0 - j["turn"], 1)})
+            continue
+        kind = "fin" if j["turn"] > 3.0 else r["beam_beam"]
+        place({"type": kind, "members": [pri["id"], sec["id"]], "end": j["end"], "bolts": _bolts_for(sec, kind, _i(pri["profile"])["d"] - 2.0 * _i(pri["profile"])["tf"] - 2.0 * _i(pri["profile"])["r"])}, None)
         copes += _cope_for(h, pri, sec, j["end"])
     if r["caps"]:
         for c in [c for c in els.values() if c["kind"] == "column" and S.framing(h, c) and c["id"] not in lowers and c["profile"].get("name")]:
@@ -857,8 +933,25 @@ def _bolts_for(bm: dict, kind: str, room: float | None = None) -> dict:
 
 def cut_for(h: dict, cn: dict) -> int:
     """Copes or notches the beam of a connection where it would run into its support; an end that is cut already stays as it is."""
+    turned = cut_slant(h, cn)
     if cn["type"] not in ("fin", "clip", "endplate"):
+        return turned
+    return turned + _cope_or_notch(h, cn)
+
+
+def cut_slant(h: dict, cn: dict) -> int:
+    """Cuts the end of a beam along a support that it does not meet square; an end with an angle of its own stays."""
+    if cn["type"] not in SEATED:
         return 0
+    bm = h["elements"][cn["members"][1]]
+    cut = _slant_cut(h, cn)
+    if cut is None or bm["profile"]["kind"] == "circle" or any(c["type"] == "angle" and c["end"] == cn["end"] for c in bm.get("cuts") or []):
+        return 0
+    bm["cuts"] = norm_cuts([*(bm.get("cuts") or []), cut])
+    return 1
+
+
+def _cope_or_notch(h: dict, cn: dict) -> int:
     sup, bm = (h["elements"][m] for m in cn["members"])
     if any(c["type"] in ("cope", "notch") and c["end"] == cn["end"] for c in bm.get("cuts") or []) or bm["profile"]["kind"] not in ("i", "channel"):
         return 0
@@ -888,7 +981,9 @@ def _cope_for(h: dict, pri: dict, sec: dict, end: str) -> int:
     top_s, bot_s = p[2] + sp["d"] / 2.0, p[2] - sp["d"] / 2.0
     cuts = [c for c in (sec.get("cuts") or []) if not (c["type"] == "cope" and c["end"] == end)]
     n = 0
-    length = math.ceil(((pp["w"] - pp["tw"]) / 2.0 + 15.0) / 5.0) * 5.0
+    lean = abs(float(np.dot(_unit((b - a)[:2]), _unit((S.axis(h, pri)[1] - pa)[:2]))))
+    turn = math.asin(min(lean, 0.95))
+    length = math.ceil((((pp["w"] - pp["tw"]) / 2.0 + 15.0) / math.cos(turn) + sp["w"] * math.tan(turn)) / 5.0) * 5.0
     if top_s > top_p - pp["tf"] - pp["r"]:
         depth = math.ceil((top_s - (top_p - pp["tf"] - pp["r"]) + 10.0) / 5.0) * 5.0
         cuts.append({"type": "cope", "end": end, "flange": "top", "length": length, "depth": depth, "radius": 10.0})
@@ -900,6 +995,22 @@ def _cope_for(h: dict, pri: dict, sec: dict, end: str) -> int:
     if n:
         sec["cuts"] = norm_cuts(cuts)
     return n
+
+
+def overlap(h: dict, cn: dict) -> float | None:
+    """The steel that a beam and its support share, in mm3, for joints where that can happen: on another beam, at a slant, or in a column web."""
+    from app.building import geometry
+
+    s = _seat(h, cn)
+    if s["kind"] == "column" and s["face_kind"] != "web" and _slant_cut_of(s) is None:
+        return None
+    held = steelhold.kept(h, "solids", dict)
+    drilled, body = holes(h), []
+    for e in (s["support"], s["beam"]):
+        if e["id"] not in held:
+            held[e["id"]] = geometry.other_solid(h, e, drilled)
+        body.append(held[e["id"]])
+    return float((body[0] ^ body[1]).volume())
 
 
 @steelhold.steady
@@ -936,6 +1047,20 @@ def checks(h: dict) -> list:
                     y = abs(float(np.dot(rel, side)))
                     out.append(_row(cid, mid, "hole in the flange clear of the edge", mp["w"] / 2.0 - y, 1.2 * d))
                     out.append(_row(cid, mid, "hole in the flange clear of the root", y - mp["tw"] / 2.0 - mp["r"], hh["d"] / 2.0))
+        for mid, hl in P["holes"].items():
+            m = h["elements"].get(mid)
+            if m is None:
+                continue
+            ca, cb = cut_axis(h, m)
+            L, t = float(np.linalg.norm(cb - ca)), _unit(cb - ca)
+            back = {c["end"]: m["profile"]["w"] / 2.0 * abs(math.tan(math.radians(c["flange_angle"]))) for c in m.get("cuts") or [] if c["type"] == "angle"}
+            xs = [float(np.dot(np.asarray(q["at"], float) - ca, t)) for q in hl]
+            out.append(_row(cid, mid, "hole clear of the end of the member", min(min(xs) - back.get("start", 0.0), L - max(xs) - back.get("end", 0.0)), 1.2 * d))
+        if cn["type"] in SEATED:
+            over = overlap(h, cn)
+            if over is not None:
+                row = _row(cid, cn["members"][1], "beam clear of its support", -round(over ** (1.0 / 3.0), 1), 0.0)
+                out.append({**row, "ok": over < 50.0, "overlap_mm3": round(over)})
         if cn["type"] == "splice":
             deep = [h["elements"][m]["profile"]["d"] for m in cn["members"]]
             out.append(_row(cid, cn["members"][1], "both members as deep as each other", -abs(deep[0] - deep[1]), -1.0, shown=abs(deep[0] - deep[1]), limit=1.0))
