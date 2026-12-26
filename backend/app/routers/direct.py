@@ -9,7 +9,7 @@ from app.concept import photomatch
 from app.concept import store as CS
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
-from app.part import backdrop, direct, lanes, outlines, preview, store
+from app.part import backdrop, direct, edgemove, lanes, outlines, preview, store
 from app.part.registry import PartError
 from app.solid import scene, work
 from app.solid.work import SolidError
@@ -110,6 +110,22 @@ def direct_edges(doc_id: str, body: EdgeBody) -> dict:
     return _run(doc_id, run)
 
 
+@router.get("/{doc_id}/direct/topology/{handle}")
+def direct_topology(doc_id: str, handle: int) -> dict:
+    def run(doc):
+        d = doc.drawing
+        e = d.get(handle)
+        if e is None or e.kind != "solidbody":
+            raise HTTPException(404, "No such solid body.")
+        s = work.mm(d)
+        got = work.kcall("feat_signatures", {"id": work.worker_id(d, e), "faces": "all", "edges": "all"}, work.SHORT)
+        faces = [{"pid": e.face_ids[int(i)], "k": f.get("k"), "center": [v / s for v in f["c"]], "normal": f.get("n"), "area": f["a"] / s / s} for i, f in got["faces"].items()]
+        edges = [{"pid": e.edge_ids[int(i)], "k": g.get("k"), "mid": [v / s for v in g["c"]], "way": g.get("n"), "length": g["l"] / s} for i, g in got["edges"].items()]
+        return {"handle": handle, "faces": faces, "edges": edges}
+
+    return _run(doc_id, run)
+
+
 @router.post("/{doc_id}/direct/preview")
 def direct_preview(doc_id: str, body: PreviewBody) -> Response:
     a = body.args
@@ -127,6 +143,8 @@ def direct_preview(doc_id: str, body: PreviewBody) -> Response:
             return direct.sweep(doc, a.get("body"), a.get("edges") or [], a.get("sketch"), a.get("at"), str(a.get("shape") or "round"), a.get("size", 5.0), a.get("height"), str(a.get("op") or "add"), a.get("path"))
         if body.what == "moveface":
             return direct.move_faces(doc, a["body"], a["faces"], a.get("translate"), a.get("rotate"))
+        if body.what == "moveedge":
+            return edgemove.move(doc, a.get("body"), a.get("edges") or (), a.get("corners") or (), a.get("line"), a.get("face"), a.get("middle"), a.get("vector"), a.get("distance"))
         raise PartError("There is no preview for %s." % body.what)
 
     def run(doc):
