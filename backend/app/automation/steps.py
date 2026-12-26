@@ -66,7 +66,7 @@ def _back(doc, first: int) -> int:
 def brief(n: int, name: str, out: dict) -> dict:
     said = out.get("structuredContent") or {}
     row = {"step": n, "command": name, "ok": not out.get("isError")}
-    for key in ("result", "output", "warnings", "body", "error", "files"):
+    for key in ("result", "output", "warnings", "body", "error"):
         if said.get(key):
             row[key] = said[key]
     if "result" not in row and "ok" not in said:

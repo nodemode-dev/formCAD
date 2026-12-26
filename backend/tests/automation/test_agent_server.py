@@ -203,13 +203,13 @@ def test_a_replaced_file_is_announced_before_and_after(engine, doc, folder):
     doc.type("LINE", "0,0", "5,5", "")
     path = folder / "a.dxf"
     first = said(tool(engine, "formcad_export", {"path": str(path), "document": doc.id}))
-    assert first["files"] == [{"path": str(path), "bytes": path.stat().st_size, "replaced": False}] and "replaced" not in first
+    assert first["written"] == [{"path": str(path), "bytes": path.stat().st_size, "replaced": False}] and "replaced" not in first
     old = path.read_bytes()
     dry = run(engine, "formcad_export", {"path": str(path)}, doc, dry_run=True)["would"]["writes"]
     assert dry[0]["replaces_a_file"] is True and path.read_bytes() == old
     doc.type("LINE", "0,0", "9,5", "")
     again = said(tool(engine, "formcad_export", {"path": str(path), "document": doc.id}))
-    assert again["files"][0]["replaced"] is True and again["files"][0]["bytes_before"] == len(old) and str(path) in again["replaced"]
+    assert again["written"][0]["replaced"] is True and again["written"][0]["bytes_before"] == len(old) and str(path) in again["replaced"]
 
 
 def test_the_person_is_told_that_a_file_will_be_replaced(engine, doc, folder, monkeypatch):

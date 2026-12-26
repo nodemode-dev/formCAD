@@ -59,6 +59,7 @@ GLOSSARY = {
     "axis": ("axis", "", "The axis, as x, y, z or a direction."),
     "xdir": ("[x, y, z]", "", "The direction of the sketch's x axis."),
     "radius": ("number", LENGTH, "The radius."),
+    "size": ("number", LENGTH, "The size."),
     "radius2": ("number", LENGTH, "The second radius."),
     "radii": ("list of numbers", LENGTH, "The radii."),
     "diameter": ("number", LENGTH, "The diameter."),
@@ -121,10 +122,10 @@ GLOSSARY = {
     "feature": ("text", "", "The feature's id or name."),
     "body": (HANDLE, "", "The body, by its handle."),
     "bodies": (HANDLES, "", "The bodies, by their handles."),
-    "face": ("whole number", "", "The face: its index or pid, as formcad_topology lists them."),
-    "faces": ("list of whole numbers", "", "The faces, as formcad_topology lists them."),
-    "edge": ("whole number", "", "The edge: its index or pid, as formcad_topology lists them."),
-    "edges": ("list of whole numbers", "", "The edges, as formcad_topology lists them."),
+    "face": ("whole number", "", "The face, by the pid that formcad_topology gives it."),
+    "faces": ("list of whole numbers", "", "The faces, by the pids that formcad_topology gives them."),
+    "edge": ("whole number", "", "The edge, by the pid that formcad_topology gives it."),
+    "edges": ("list of whole numbers", "", "The edges, by the pids that formcad_topology gives them."),
     "plane": ("XY, XZ, YZ or a plane's name", "", "The plane to draw on."),
     "params": ("object", "", "The feature's parameters by name; they may also be given beside it."),
     "refs": ("object", "", "The faces, edges and sketches the feature uses."),
@@ -366,6 +367,8 @@ def names_of(spec) -> list:
         if element:
             found = set(element) | {"storey", "name"}
         found |= set(EXTRA.get(spec.name, ())) | set(curated[0] if curated else ())
+        if fn is not None and fn.__module__.endswith(".direct"):
+            found |= {n + "s" for n in ("face", "edge") if n in found}
         found -= {"document", "inputs"}
         hit = _cache[spec.name] = (spec.execute, sorted(found), wide | found | {n[:-1] for n in found if n.endswith("1")} | {"document", "inputs"})
     return hit[1]
@@ -380,7 +383,8 @@ def misspelt(spec, given) -> list:
     out = []
     for key in given:
         near = difflib.get_close_matches(str(key).lower(), names, 1, 0.78) if key not in wide and len(str(key)) > 3 else []
-        if near:
+        short, long = sorted((str(key).lower(), near[0]), key=len) if near else ("", "")
+        if near and not (long == short + "s" and not short.endswith("s")):
             out.append((str(key), near[0]))
     return out
 

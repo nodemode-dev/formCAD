@@ -10,15 +10,16 @@ SYNONYMS = {
     "delete": ("erase", "remove"), "remove": ("erase", "delete"), "box": ("rectang", "extrude"), "cube": ("box",), "rectangle": ("rectang",), "polyline": ("pline",), "round": ("fillet",),
     "bevel": ("chamfer",), "drill": ("hole",), "bore": ("hole",), "resize": ("scale",), "duplicate": ("copy",), "label": ("text", "leader"), "annotate": ("dim", "text", "leader"),
     "measure": ("dist", "area", "bodies", "mass"), "weight": ("mass", "bodies"), "mass": ("bodies", "mass"), "volume": ("mass", "bodies"), "dimension": ("dim", "dimlinear", "dimradius", "dimdiameter", "dimaligned"), "print": ("plot", "additive", "export"),
-    "picture": ("picture", "render"), "image": ("picture", "render"), "screenshot": ("picture", "capture"), "pdf": ("export", "plot", "publish"), "ifc": ("building_export", "bim"), "step": ("export",),
+    "picture": ("picture", "render", "imageattach"), "image": ("picture", "render", "imageattach"), "screenshot": ("picture", "capture"), "pdf": ("export", "plot", "publish"), "ifc": ("building_export", "bim"), "step": ("export",),
     "door": ("building_add", "bdoor"), "window": ("building_add", "bwindow"), "wall": ("building_add", "bwall"), "room": ("building_add", "spaces", "building_query", "building_data"), "house": ("building_add",), "storey": ("building_add",),
     "floor": ("building_add", "bslab"), "toolpath": ("cam", "formcad_cam_start"), "mill": ("cam",), "gcode": ("cam", "camexport"), "simulate": ("sim", "formcad_sim_start"), "stress": ("sim",),
     "estimate": ("takeoff", "costing"), "quantity": ("takeoff", "building_data"), "schedule": ("building_data",), "road": ("site_edit",), "terrain": ("site_edit",), "rebar": ("steel_edit",),
     "beam": ("building_add", "bbeam", "steel_edit"), "issue": ("bcf", "review_edit"), "comment": ("review_edit", "bcf_add"), "markup": ("review_edit",), "join": ("join", "union", "boolean"),
-    "subtract": ("subtract", "boolean", "cut"), "group": ("group", "block"), "symbol": ("block", "insert"), "array": ("array", "pattern"), "slice": ("section", "additive"), "tag": ("sheets_edit", "leader"),
+    "subtract": ("subtract", "boolean", "cut"), "group": ("group", "block"), "symbol": ("block", "insert"), "array": ("array", "pattern"), "pocket": ("cam", "camop"), "support": ("additive",), "supports": ("additive",), "slice": ("section", "additive"), "tag": ("sheets_edit", "leader"),
     "sheet": ("sheets_edit", "layout"), "variable": ("setvar", "variable"), "setting": ("setvar",), "translate": ("move",), "save": ("saveas", "formcad_save_document"),
 }
-STOP = frozenset("list a an the to of in on for with and or my this that into from is are as by at it be do how i want make create add new draw put set get show".split())
+STOP = frozenset("list a an the to of in on for with and or my this that into from is are as by at it be do how i want make create add new draw put set get show between two one all each out off up some any its their can like as new".split())
+WEAK = frozenset({"object", "objects", "point", "points", "part", "drawing", "shape", "model", "thing"})
 FULL = 6
 
 
@@ -54,15 +55,15 @@ def _score(words: list, name: str, names: list, label: str, text: str) -> float:
         elif len(s) > 3 and s in low:
             best = 4.0
         elif w in body or s in body:
-            best = 2.5
+            best = 1.5
         for other in SYNONYMS.get(w, ()) + SYNONYMS.get(s, ()):
             if other == low or other in names:
-                best = max(best, 6.0)
+                best = max(best, 8.5)
             elif other in parts:
                 best = max(best, 4.0)
-        total += best
+        total += best * (0.4 if w in WEAK and len(words) > 1 else 1.0)
         hits += best > 0
-    return total + 4.0 * (hits - 1) if hits else 0.0
+    return total + 2.0 * (hits - 1) if hits else 0.0
 
 
 def command_view(spec, unit: str = "", full: bool = True) -> dict:

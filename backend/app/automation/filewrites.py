@@ -13,6 +13,7 @@ READ_COMMANDS = frozenset({"open", "import", "recover", "drawingrecovery", "info
                            "asminsert", "asmfind", "asmreload", "asmreplace", "toolboximport", "linetype", "-linetype", "hatch.patterns", "script", "rscript", "compare", "layout.template"})
 READ_WHATS = frozenset({"cloud", "surface", "survey_import", "map_import", "shape_import", "import", "compare", "add_set", "relink", "open", "material", "lifecycle", "settings", "view"})
 SAVERS = frozenset({"save", "qsave"})
+MOST_IN_FOLDER = 5000
 DRY = ("dry run",)
 DRY_WRITE = "A dry run writes no files."
 NOT_GRANTED = ("%s is outside the folders granted to agents, so nothing was written. A person grants a folder in Settings, Agents; then retry.")
@@ -140,9 +141,10 @@ def stamps(files: list) -> dict:
     out = {}
     for path in files:
         try:
-            if os.path.isfile(path):
-                st = os.stat(path)
-                out[path] = (st.st_mtime_ns, st.st_size, st.st_ino)
+            for one in sorted(os.path.join(path, n) for n in os.listdir(path)[:MOST_IN_FOLDER]) if os.path.isdir(path) else [path]:
+                if os.path.isfile(one):
+                    st = os.stat(one)
+                    out[one] = (st.st_mtime_ns, st.st_size, st.st_ino)
         except OSError:
             pass
     return out

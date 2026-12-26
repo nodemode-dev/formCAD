@@ -140,8 +140,8 @@ def differences(doc, twin) -> dict:
             if rows:
                 out["building_" + table] = rows
         out["tables"] = sorted(k for k, r in twin.table_rev.items() if r > since)
-        heads = sorted(k for k in set(old.header) | set(new.header) if old.header.get(k) != new.header.get(k) and not str(k).startswith("$"))
-        out["settings"] = [k for k in heads if k != "HANDSEED"]
+        heads = sorted(k for k in set(old.header) | set(new.header) if old.header.get(k) != new.header.get(k))
+        out["settings"] = [k for k in heads if k != "HANDSEED" and isinstance(new.header.get(k, old.header.get(k)), (int, float, str, list)) and len(str(new.header.get(k))) < 200]
     counts = {k: len(v) for k, v in out.items() if v}
     cut = {k: v[:MAX_ROWS] for k, v in out.items() if v}
     if any(len(v) > MAX_ROWS for v in out.values()):
