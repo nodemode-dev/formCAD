@@ -9,6 +9,7 @@ import { landSections } from './site-land';
 import { mapSections, sheetSections } from './site-map';
 import { deedSection, measureSection } from './site-measure';
 import { roadSections } from './site-roads';
+import { fireFlow, stormNetwork } from './site-storm';
 import { surveySections } from './site-survey';
 import { attachSiteView, siteView } from './site-view';
 import { waterSections } from './site-water';
@@ -291,16 +292,16 @@ export function sitePanel(): DockPanel {
       });
       tg.body.append(tgSurf.el, tgOp.el, tgPts.el, tgBy.el, buttons(button('Draw in the view', drawEdit), button('Edit surface', editSurface)), tgFeat.el, tgClosed.el, tgLevel.el, buttons(button('Draw the feature line', drawFeature)), tgCut.el, tgFill.el,
         buttons(button('Grade to daylight', grade, 'primary')), tgId.el, buttons(button('Balance cut and fill', balance), button('Make finished ground', paste), button('Mass haul', haul)), tgRep.el);
-      const survey = surveySections(), roads = roadSections(), land = landSections(), water = waterSections(), maps = mapSections(), sheets = sheetSections(), measure = measureSection(), deed = deedSection();
+      const survey = surveySections(), roads = roadSections(), land = landSections(), water = waterSections(), maps = mapSections(), sheets = sheetSections(), measure = measureSection(), deed = deedSection(), storm = stormNetwork(), fire = fireFlow();
       const sets: Record<string, HTMLElement[]> = {
         ground: [survey[0].root, sb.root, survey[1].root, measure.root, survey[2].root, tg.root, gb.root, survey[3].root],
         roads: [...roads.slice(0, 5).map((x) => x.root), ab.root, roads[5].root],
         land: [land[0].root, deed.root, ...land.slice(1).map((x) => x.root)],
-        water: [water[0].root, water[1].root, nb.root, ...water.slice(2).map((x) => x.root), rb.root],
+        water: [water[0].root, water[1].root, nb.root, water[2].root, storm.root, ...water.slice(3).map((x) => x.root), fire.root, rb.root],
         map: [...maps.map((x) => x.root), xb.root],
         sheets: sheets.map((x) => x.root),
       };
-      const all: Section[] = [...survey, measure, deed, ...roads, ...land, ...water, ...maps, ...sheets];
+      const all: Section[] = [...survey, measure, deed, storm, fire, ...roads, ...land, ...water, ...maps, ...sheets];
       const nav = el('<div class="bim-tabs site-tabs" role="tablist"></div>');
       const tabs = new Map<string, HTMLElement>();
       let tab = stored(TAB_KEY) ?? 'ground';

@@ -116,7 +116,7 @@ def slopes(al: dict, sta: float, crossfall: float, e_max: float | None, runoff: 
     return full or normal
 
 
-PARTS = ("lane", "shoulder", "curb", "sidewalk", "ditch", "daylight")
+PARTS = ("lane", "shoulder", "curb", "sidewalk", "median", "verge", "ditch", "daylight")
 
 
 def check_assembly(asm: dict) -> dict:
@@ -127,7 +127,7 @@ def check_assembly(asm: dict) -> dict:
         for c in comps:
             k = str(c.get("type") or "")
             if k not in PARTS:
-                raise SiteError("A subassembly is a lane, shoulder, curb, sidewalk, ditch or daylight.")
+                raise SiteError("A subassembly is a lane, shoulder, curb, sidewalk, median, verge, ditch or daylight.")
             clean.append({**c, "type": k})
         if not clean:
             raise SiteError("Each side of an assembly needs at least one subassembly.")

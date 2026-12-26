@@ -6,7 +6,7 @@ import { saveTable } from './site-land';
 import { siteView } from './site-view';
 import { bim, type Json } from './store';
 
-const SURVEY: FileKind[] = [{ name: 'Survey points', extensions: ['csv', 'txt', 'asc', 'pnt', 'xyz', 'xml', 'dxf', 'dwg'] }];
+const SURVEY: FileKind[] = [{ name: 'Survey points', extensions: ['csv', 'txt', 'asc', 'pnt', 'xyz', 'xml', 'dxf', 'dwg', 'rw5', 'fbk', 'sdr', 'gsi', 'jxl'] }];
 const TXT: FileKind[] = [{ name: 'Text report', extensions: ['txt'] }];
 
 function points(): Section {
@@ -20,7 +20,7 @@ function points(): Section {
     const k = Number(r.unit_m), u = k === 1 ? 'Metres' : k === 0.3048 ? 'International feet' : Math.abs(k - 0.3048) < 1e-5 ? 'US survey feet' : k === 0.001 ? 'Millimetres' : '';
     return [col ? `${t('Read as')}: ${t(col)}` : '', u ? t(u) : ''].filter(Boolean).join(' · ');
   };
-  const help = note(t('Text files, LandXML, and DXF or DWG drawings. A text file that names no unit is read in metres.'));
+  const help = note(t('Text files, LandXML, DXF or DWG drawings, and field books with angles and distances (RW5, FBK, SDR, GSI, JobXML). A text file that names no unit is read in metres.'));
   const codes = note('');
   s.body.append(help.el, order.el, unit.el, surf.el, buttons(button('Import survey points...', () => void pickPath('open', 'Import Survey Points', '', SURVEY, 'Import').then(async (p) => {
     if (!p) return;
@@ -28,8 +28,8 @@ function points(): Section {
     if (v) v.fitNext = true;
     const r = await site('survey_import', { path: p, order: order.get(), unit: unit.get(), surface: surf.get() });
     if (!r) return;
-    const f = r.surface as Json | undefined, g = r.geo as Json;
-    rep.set([`${Number(r.made).toLocaleString()} ${t('points')}${Number(r.skipped) ? ` · ${r.skipped} ${t('lines left out')}` : ''}`, read(r), f ? `${f.id} ${f.name}: ${Number(f.triangles).toLocaleString()} ${t('triangles')}, ${f.breaklines} ${t('breaklines')}` : '', (r.odd as string[]).length ? `${t('Left out of the surface, the level looks wrong')}: ${(r.odd as string[]).slice(0, 5).join(', ')}` : '', g?.origin ?`${t('Project zero is at')} ${(g.origin as number[]).slice(0, 2).join(', ')}` : '']);
+    const f = r.surface as Json | undefined, g = r.geo as Json, b = r.book as Json | undefined;
+    rep.set([...(b ? [`${b.stations} ${t('stations')} · ${b.shots} ${t('measurements')}`, ...(b.notes as string[])] : []), ...(f?.thinned_from ? [`${t('The surface uses')} ${Number(f.points).toLocaleString()} ${t('of')} ${Number(f.thinned_from).toLocaleString()} ${t('points, the lowest in each cell')}`] : []),`${Number(r.made).toLocaleString()} ${t('points')}${Number(r.skipped) ? ` · ${r.skipped} ${t('lines left out')}` : ''}`, read(r), f ? `${f.id} ${f.name}: ${Number(f.triangles).toLocaleString()} ${t('triangles')}, ${f.breaklines} ${t('breaklines')}` : '', (r.odd as string[]).length ? `${t('Left out of the surface, the level looks wrong')}: ${(r.odd as string[]).slice(0, 5).join(', ')}` : '', g?.origin ?`${t('Project zero is at')} ${(g.origin as number[]).slice(0, 2).join(', ')}` : '']);
   }), 'primary'), button('Save the points...', () => void saveTable('points', 'points.csv').then((v) => { if (v) rep.set([v]); })), button('Remove all points', () => void site('points_clear'))), rep.el, codes.el);
   return { root: s.root, body: s.body, paint: () => { const n = Number(bim.site?.point_count ?? 0); codes.set(n ? `${n.toLocaleString()} ${t('points in the project')}` : ''); } };
 }

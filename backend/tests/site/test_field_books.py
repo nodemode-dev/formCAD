@@ -106,3 +106,13 @@ def test_points_of_a_job_xml_file_come_in_with_their_codes(site, tmp_path):
     site("survey_import", path=str(path))
     p = {p["name"]: p for p in site.doc.get("/site")["points"]}["4"]
     assert (p["x"], p["y"], p["z"], p["code"]) == (930000, 2010000, 57250, "TREE")
+
+
+def test_the_closure_follows_what_is_typed_and_names_the_line_it_cannot_read(site):
+    square = "N 0 E 100\nN 90 E 80\nS 0 E 100"
+    r = site("closure_live", courses=square + "\nN 4")
+    assert r["courses"] == 3 and [b["line"] for b in r["bad"]] == [4]
+    assert r["closure"]["misclosure"] == pytest.approx(80) and r["back"].endswith("80.000") and "W" in r["back"]
+    r = site("closure_live", courses=square + "\nS 90 W 80")
+    assert r["bad"] == [] and r["back"] == "" and r["closure"]["area"] == pytest.approx(8000)
+    assert r["points"][2] == pytest.approx([80, 100])

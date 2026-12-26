@@ -7,10 +7,10 @@ import { bim, type Json } from './store';
 
 const CSV: FileKind[] = [{ name: 'Table', extensions: ['csv'] }];
 
-export async function saveTable(kind: string, name: string): Promise<string> {
+export async function saveTable(kind: string, name: string, of = ''): Promise<string> {
   const p = await pickPath('save', 'Save the Table', name, CSV, 'Save');
   if (!p) return '';
-  const r = await ask('table_export', { table: kind, path: p });
+  const r = await ask('table_export', { table: kind, path: p, of });
   return r ? `${r.path} · ${r.rows} ${t('rows')}` : '';
 }
 

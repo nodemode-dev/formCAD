@@ -9,7 +9,7 @@ from app.site import roads as R
 from app.site import tin as T
 from app.site.tin import SiteError
 
-PAINT = {"lane": (0.30, 0.30, 0.32), "shoulder": (0.44, 0.42, 0.40), "curb": (0.72, 0.72, 0.70), "sidewalk": (0.62, 0.61, 0.58), "ditch": (0.46, 0.42, 0.30), "daylight": (0.52, 0.58, 0.36)}
+PAINT = {"lane": (0.30, 0.30, 0.32), "shoulder": (0.44, 0.42, 0.40), "curb": (0.72, 0.72, 0.70), "sidewalk": (0.62, 0.61, 0.58), "median": (0.45, 0.56, 0.36), "verge": (0.45, 0.56, 0.36), "ditch": (0.46, 0.42, 0.30), "daylight": (0.52, 0.58, 0.36)}
 SECTION_SAMPLES = 200
 
 
@@ -121,9 +121,9 @@ def _side(parts: list, sta: np.ndarray, zc: np.ndarray, lane_slope: np.ndarray, 
             if level is not None:
                 z = np.where(level[0], level[1], z)
             put("lane")
-        elif k in ("shoulder", "sidewalk"):
+        elif k in ("shoulder", "sidewalk", "median", "verge"):
             w = float(c.get("width", 1500.0))
-            o, z = o + w, z + float(c.get("slope", -4.0 if k == "shoulder" else 2.0)) / 100.0 * w
+            o, z = o + w, z + float(c.get("slope", -4.0 if k == "shoulder" else 0.0 if k == "median" else 2.0)) / 100.0 * w
             put(k)
         elif k == "curb":
             h, w = float(c.get("height", 150.0)), float(c.get("width", 150.0))
