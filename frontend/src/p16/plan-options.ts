@@ -33,7 +33,7 @@ export function toolOptions(): { el: HTMLElement; paint(): void } {
   const root = el('<div class="bim-opts is-off"></div>');
   const type = el('<label><span></span><select class="bim-select"></select></label>'), sel = q<HTMLSelectElement>(type, 'select');
   setText(q(type, 'span'), t('Type'));
-  sel.addEventListener('change', () => { tools.options.types = { ...(tools.options.types as Json), [TYPES[tools.tool]]: sel.value }; if (tools.tool === 'beam' || tools.tool === 'column') tools.options.profile = ''; tools.refresh(); });
+  sel.addEventListener('change', () => tools.useType(TYPES[tools.tool], sel.value));
   root.append(type);
   const steel = el('<label><span></span><input class="cv-input is-text" type="text" list="bim-profiles" spellcheck="false" autocomplete="off"><datalist id="bim-profiles"></datalist></label>'), size = q<HTMLInputElement>(steel, 'input');
   setText(q(steel, 'span'), t('Profile'));

@@ -29,7 +29,7 @@ interface Face {
 class Tools {
   tool: Tool = '';
   pts: Vec3[] = [];
-  options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0, joined: true, wallSide: 'outer', overhang: 500, wallLine: 'centre', boxLine: 'outer', boxRoom: true, doorSwing: 'left', doorWidth: 900, doorHeight: 2100, windowWidth: 1200, windowHeight: 1200, windowSill: 900 };
+  options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0, joined: true, wallSide: 'outer', overhang: 500, wallLine: 'centre', boxLine: 'outer', boxRoom: true, doorSwing: 'left', doorWidth: 900, doorHeight: 2100, windowWidth: 1200, windowHeight: 1200, windowSill: 900, profile: 'HEA200', grade: 'S355' };
   private first: Json = { ...this.options };
   private subs = new Set<() => void>();
   private hover: Vec3 | null = null;
@@ -51,6 +51,13 @@ class Tools {
       for (const k of Object.keys(this.options)) delete this.options[k];
       Object.assign(this.options, this.first, { types: {} });
     });
+  }
+
+  /** New elements of a kind are drawn with this type. For a column or beam it takes the place of the chosen steel profile. */
+  useType(kind: string, id: string): void {
+    this.options.types = { ...(this.options.types as Json), [kind]: id };
+    if (id && (kind === 'column' || kind === 'beam')) this.options.profile = '';
+    this.refresh();
   }
 
   usual(more: Json): void { Object.assign(this.options, more); Object.assign(this.first, more); }

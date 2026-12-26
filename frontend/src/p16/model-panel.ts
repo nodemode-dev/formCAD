@@ -42,7 +42,7 @@ export function modelPanel(): DockPanel {
       const spaceName = textField('Space name', 'Room', (v) => { tools.options.name = v; });
       const tip = note(t('Pick a tool in the stage bar, click in the view on the active storey, Enter or Finish to close an outline.'));
       const dkind = selectCtl('Draw with the type of', TYPED);
-      const dtype = selectCtl('Type', [['', 'No type']], () => { tools.options.types = { ...(tools.options.types as Json), [dkind.get()]: dtype.get() }; });
+      const dtype = selectCtl('Type', [['', 'No type']], () => tools.useType(dkind.get(), dtype.get()));
       const paintType = (): void => { fillTypes(dtype.input as HTMLSelectElement, dkind.get(), 'No type'); dtype.set(String((tools.options.types as Json)[dkind.get()] ?? '')); };
       dkind.input.addEventListener('change', paintType);
       const kindOf: Record<string, string> = { arcwall: 'wall', stairrail: 'railing' };

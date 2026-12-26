@@ -45,7 +45,7 @@ export function typesPanel(): DockPanel {
       top.body.append(kind.el, list, done.el, buttons(
         button('New type', () => void bim.build<Json>('POST', 'types', { kind: kind.get(), name: free('New type') }).then((r) => { if (r) { current = String((r.result as Json).id); paint(); } }), 'primary'),
         button('Duplicate', () => { if (current) void bim.build<Json>('POST', `types/${enc(current)}/duplicate`, {}).then((r) => { if (r) current = String((r.result as Json).id); }); }),
-        button('Use for drawing', () => { if (current) { tools.options.types = { ...(tools.options.types as Json), [kind.get()]: current }; done.set(`${t('New ones are drawn as')} ${cur()?.name ?? ''}`); tools.refresh(); } }),
+        button('Use for drawing', () => { if (current) { tools.useType(kind.get(), current); done.set(`${t('New ones are drawn as')} ${cur()?.name ?? ''}`); } }),
       ), buttons(
         button('Give to picked', () => { const p = bim.pick; if (current && p?.model === 'B') void bim.build('POST', 'types/assign', { elements: [p.guid], type: current }); }),
         button('Show its elements', () => { if (current) bim.setTint('find', ((bim.building?.elements ?? []) as Json[]).filter((x) => x.type === current).map((x) => String(x.id))); }),

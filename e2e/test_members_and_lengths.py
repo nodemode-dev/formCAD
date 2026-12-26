@@ -111,3 +111,23 @@ def test_feet_and_inches_are_read_in_the_plan_the_tool_strip_and_the_panel(plan,
     until(lambda: plan.rows("door"), 8, what="the door")
     door = plan.item(plan.rows("door")[0]["id"])
     assert door["width"] == pytest.approx(914.4) and door["host"] == south
+
+
+def test_column_and_beam_draw_the_profile_the_panel_shows_before_anything_is_chosen(steel, page):
+    shown = page.locator('.cv-group[data-panel="bimsteel"] .cv-field', has_text="Profile").locator("select")
+    until(lambda: shown.count() and shown.first.input_value(), 8, what="the profile in the panel")
+    name = shown.first.input_value()
+    for tool, spots in (("Column", ((0, 0),)), ("Beam", ((-2000, -1500), (2000, -1500)))):
+        page.get_by_role("button", name=tool, exact=True).filter(visible=True).first.click()
+        page.wait_for_timeout(300)
+        for x, y in spots:
+            steel.click(x, y)
+        until(lambda: steel.rows(tool.lower()), 8, what="the %s" % tool)  # noqa: B023
+        steel.settled()
+    assert name == "HEA200"
+    members = [steel.api.post(steel.url("/bim/models/B/props"), {"ids": [steel.rows(k)[0]["id"]]})["elements"][0]["qtos"]["FormCAD_Volume"]["Volume_m3"] for k in ("column", "beam")]
+    area = 2 * 200 * 10 + (190 - 2 * 10) * 6.5
+    a, b = beams(steel)[0]
+    assert members == pytest.approx([area * 3000 / 1e9, area * abs(b[0] - a[0]) / 1e9], rel=0.02)
+    listed = steel.api.get(steel.url("/building/steel/lists"))["members"]
+    assert [(r["profile"], r["grade"]) for r in listed] == [("HEA200", "S355")] * len(listed) and len(listed) == 2
