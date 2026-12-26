@@ -143,6 +143,8 @@ def direct_preview(doc_id: str, body: PreviewBody) -> Response:
             return direct.sweep(doc, a.get("body"), a.get("edges") or [], a.get("sketch"), a.get("at"), str(a.get("shape") or "round"), a.get("size", 5.0), a.get("height"), str(a.get("op") or "add"), a.get("path"))
         if body.what == "moveface":
             return direct.move_faces(doc, a["body"], a["faces"], a.get("translate"), a.get("rotate"))
+        if body.what == "hollow":
+            return direct.dress(doc, a["body"], "shell", {"thickness": a["thickness"]}, {"faces": [{"pid": int(f)} for f in a["faces"]]})
         if body.what == "moveedge":
             return edgemove.move(doc, a.get("body"), a.get("edges") or (), a.get("corners") or (), a.get("line"), a.get("face"), a.get("middle"), a.get("vector"), a.get("distance"))
         raise PartError("There is no preview for %s." % body.what)

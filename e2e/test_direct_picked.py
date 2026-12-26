@@ -82,3 +82,21 @@ def test_the_ridge_button_raises_the_middle_of_a_flat_roof_with_one_number(page,
     move(page, 28, 12, 20)
     enter(page, "10")
     volume_is(api, part, BOX + 40 * 30 * 10 / 2)
+
+
+def test_a_box_is_hollowed_from_its_open_side_and_gets_a_lid(page, api, part):
+    tool(page, "push")
+    page.locator('.dx-strip [data-chip="hollow"]').click()
+    move(page, 28, 12, 20)
+    enter(page, "2")
+    walls = BOX - 36 * 26 * 18
+    volume_is(api, part, walls)
+    ready(page)
+    tool(page, "rect")
+    near(page, (0, 0, 20), 3, 2)
+    near(page, (40, 30, 20), -3, 2)
+    page.wait_for_function("() => window.formcadDirect.tools.current === 'push'")
+    page.locator('.dx-strip [data-chip="new"]').click()
+    enter(page, "3")
+    volume_is(api, part, walls + 40 * 30 * 3)
+    assert len(solids(api, part)) == 2

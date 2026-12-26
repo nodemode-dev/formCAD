@@ -134,7 +134,7 @@ registerInterceptor(['photomatch'], () => { if (!has()) return false; void match
 commands.add({ id: 'dx-outliner', label: 'Outliner', group: 'Window', icon: 'viewList', run: () => document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: 'panel:reveal:direct' } })), enabled: has });
 
 const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool); return true; });
-pass(['pushpull', 'offsetface'], 'push');
+pass(['pushpull', 'offsetface', 'moveedge'], 'push');
 pass(['faceoffset'], 'offset');
 pass(['roundedge'], 'round');
 pass(['sweepalong'], 'sweepalong');

@@ -1,7 +1,7 @@
-from app.cmd.commands.direct import GROUP, many, picked, run, tell
+from app.cmd.commands.direct import GROUP, ask_bodies, instance_of, many, picked, run, tell
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
-from app.part import edgemove
+from app.part import components, edgemove, openings
 
 
 def three(v, what) -> list:
@@ -54,3 +54,29 @@ def moveedge_exec(ctx, args):
     return tell(ctx, run(edgemove.move, ctx.doc, None if body is None else int(body), edges, [three(p, "a corner") for p in corners], [three(p, "a point of the line") for p in line] if line else None,
                          None if face is None else int(face), str(args["middle"]).lower() if args.get("middle") else None, three(args["vector"], "the way") if args.get("vector") is not None else None,
                          args.get("distance"), args.get("sketch"), args.get("drawn")))
+
+
+@command("compopening", group=GROUP, label="Component Cuts an Opening", description="Let a component, such as a window or a door, cut its own opening into the solid it stands on. The opening goes with every copy that is moved, placed, changed or deleted.", menu="Modify > Components > Cut an Opening")
+def compopening(ctx):
+    got = yield from ask_bodies(ctx, "Select the component")
+    if not got:
+        return
+    r = yield ctx.keyword("Cuts its own opening", ["Yes", "No"], default="Yes")
+    out = compopening_exec(ctx, {"handles": got, "on": r.kind != "keyword" or r.value == "Yes"})
+    ctx.say("%s %s." % (out["name"], "cuts its own opening now" if out["opening"] else "no longer cuts an opening"))
+
+
+@executes("compopening")
+def compopening_exec(ctx, args):
+    odd = sorted(set(args) - {"component", "handles", "bodies", "instance", "on", "normal"})
+    if odd:
+        raise CommandError("compopening does not know %s. It takes component or handles, on and normal." % ", ".join(odd))
+    C = components.header(ctx.d)
+    name = args.get("component")
+    if name is not None:
+        key = next((k for k, df in C["defs"].items() if k == str(name) or df["name"].casefold() == str(name).casefold()), None)
+        if key is None:
+            raise CommandError("There is no component %s." % name)
+    else:
+        key = run(components.find, C, instance_of(ctx, args).split("/"))[0]["def"]
+    return run(openings.mark, ctx.doc, key, args.get("on", True) is not False, three(args["normal"], "the direction out of the wall") if args.get("normal") is not None else None)

@@ -5,10 +5,11 @@ import { bim } from '../p16/store';
 import { hex, lineParam, worldPerPixel } from '../u8/geo';
 import { bodiesOf, direct, ownerOf, type Args } from './api';
 import { brush } from './brush';
+import { flatFace } from './infer3d';
 import type { DirectTools, Tool } from './manager';
 import { unitName } from './push';
 import { length as parse } from './units';
-import { add, clean, dist, dot, fmt, mul, planeAt, STORED, sub, unit } from './vec';
+import { add, clean, cross, dist, dot, fmt, mul, planeAt, STORED, sub, unit } from './vec';
 
 export function bodiesUnder(vp: DirectTools['vp'], px: number, py: number): { handles: number[]; at: Vec3 } | null {
   const seen = vp.look(px, py);
@@ -538,18 +539,31 @@ export class PlaceTool implements Tool {
 
   private words(): void {
     const c = direct.state?.library.find((x) => x.id === PlaceTool.component);
-    this.host.strip.say(c ? 'Click where the component stands. It stays on the pointer for more copies.' : 'Choose a component in the Outliner first.');
+    this.host.strip.say(c?.opening ? 'Click the wall where the foot of the component goes. It cuts its own opening.' : c ? 'Click where the component stands. It stays on the pointer for more copies.' : 'Choose a component in the Outliner first.');
     this.host.strip.value('Turn', fmt(this.degrees), '°');
     this.host.strip.set([{ id: 'turn', label: 'Turn 90°', on: false }]);
   }
 
+  private wall: Vec3 | null = null;
+
   private spot(px: number, py: number): Vec3 | null {
-    const f = this.host.infer.solve(px, py, this.host.vp.look(px, py).face ? null : planeAt([0, 0, 0], [0, 0, 1]), null);
+    const face = this.host.vp.look(px, py).face;
+    const f = this.host.infer.solve(px, py, face ? null : planeAt([0, 0, 0], [0, 0, 1]), null);
     this.host.layer.found = f;
+    this.wall = face && this.opening() ? flatFace(this.host.vp, face.body.data.id, face.face) : null;
     return f?.p ?? null;
   }
 
+  private opening(): [number, number] | null { return direct.state?.library.find((x) => x.id === PlaceTool.component)?.opening ?? null; }
+
   private outline(): Vec3[] {
+    const size = this.opening();
+    if (size && this.wall) {
+      const n = this.wall, ref: Vec3 = Math.abs(n[2]) < 0.99 ? [0, 0, 1] : [0, 1, 0];
+      const up = unit(sub(ref, mul(n, dot(ref, n)))), side = cross(up, n);
+      const a = (this.degrees * Math.PI) / 180;
+      return [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]].map(([u, v]) => { const x = u * size[0], y = v * size[1]; return add(mul(side, x * Math.cos(a) - y * Math.sin(a)), mul(up, x * Math.sin(a) + y * Math.cos(a))); });
+    }
     let found: number[] = [];
     let origin: Vec3 | null = null;
     const look = (rows: import('./api').Node[]): void => {
@@ -578,7 +592,7 @@ export class PlaceTool implements Tool {
   press(px: number, py: number): boolean {
     const p = this.spot(px, py);
     if (!p || !PlaceTool.component) return false;
-    void this.host.run('compplace', { component: PlaceTool.component, at: p, degrees: this.degrees });
+    void this.host.run('compplace', { component: PlaceTool.component, at: p, degrees: this.degrees, ...(this.wall ? { normal: this.wall } : {}) });
     return true;
   }
 

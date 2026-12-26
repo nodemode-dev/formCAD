@@ -8,7 +8,7 @@ import { icon } from '../ui/icons';
 import { toast } from '../ui/toast';
 import { button, buttons, checkCtl, numberCtl, section } from '../u8/ui';
 import { view3d } from '../view3d/mount';
-import { bodiesOf, direct, type Node } from './api';
+import { bodiesOf, direct, walk, type Node } from './api';
 import { brush, brushButtons, materialRow, pictureRows } from './brush';
 import type { DirectLive } from './live';
 import type { DirectTools } from './manager';
@@ -98,7 +98,20 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
       const libList = el('<div class="dx-list is-short"></div>');
       const libNone = el('<p class="u8-note"></p>');
       setText(libNone, t('Select bodies and choose Component. Every copy follows when one is edited.'));
-      lib.body.append(libList, libNone);
+      const cuts = button('Cut an opening', () => {
+        const one = definition();
+        if (one) run('compopening', { component: one.id, on: !one.opening });
+        else toast(t('Select a component, such as a window, first.'));
+      });
+      setTitle(cuts, t('The component cuts its own opening into the solid it stands on, and so does every copy'));
+      const definition = (): { id: string; opening?: unknown } | undefined => {
+        const sel = new Set(view3d()?.vp?.sel.bodies ?? []);
+        let id = chosen().find((n) => n.kind === 'component')?.definition;
+        if (!id && sel.size) walk(direct.state?.items ?? [], (n) => { if (!id && n.kind === 'component' && bodiesOf(n).some((h) => sel.has(h))) id = n.definition; });
+        const rows = direct.state?.library ?? [];
+        return rows.find((d) => d.id === (id || PlaceTool.component)) ?? (rows.length === 1 ? rows[0] : undefined);
+      };
+      lib.body.append(libList, libNone, buttons(cuts));
 
       const scenes = section('Scenes');
       const sceneList = el('<div class="dx-list is-short"></div>');
@@ -180,7 +193,10 @@ export function directPanel(tools: () => DirectTools | null, live: () => DirectL
         patchList(list, rows, { key: (r) => r.n.id, create: make, update: fill });
         setHidden(none, rows.length > 0);
         setHidden(libNone, !!s?.library.length);
-        simple(libList, (s?.library ?? []).map((d) => ({ id: d.id, name: d.name, on: PlaceTool.component === d.id && tools()?.current === 'place', note: `x${d.uses}` })), (id) => {
+        const cut = !!definition()?.opening;
+        setClass(cuts, 'is-on', cut);
+        if (cuts.getAttribute('aria-pressed') !== String(cut)) cuts.setAttribute('aria-pressed', String(cut));
+        simple(libList, (s?.library ?? []).map((d) => ({ id: d.id, name: d.name, on: PlaceTool.component === d.id && tools()?.current === 'place', note: `${d.opening ? `${t('opening')} · ` : ''}x${d.uses}` })), (id) => {
           PlaceTool.component = id;
           const h = tools();
           if (h?.current === 'place') h.set(null);

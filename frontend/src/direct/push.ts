@@ -14,7 +14,7 @@ import { Lift, patchOfArea, patchOfFace, Ring } from './shapes';
 import { length as parse } from './units';
 import { add, at, cross, dist, dot, fmt, len, mul, neat, niceStep, planeAt, STORED, sub, unit, uv } from './vec';
 
-type Mode = 'same' | 'add' | 'new' | 'follow' | 'ridge';
+type Mode = 'same' | 'add' | 'new' | 'follow' | 'ridge' | 'hollow';
 
 interface AreaTarget { kind: 'area'; drawing: Drawing; area: Area; point: Vec3; dir: Vec3 }
 interface FaceTarget { kind: 'face'; body: number; face: number; point: Vec3; dir: Vec3 }
@@ -92,13 +92,15 @@ export class PushTool implements Tool {
       l.shape.group.visible = bodies.length === 0;
     }, () => {
       const l = this.live;
-      if (!l || (l.target.kind !== 'edge' && this.mode !== 'ridge')) return;
+      if (!l || (l.target.kind !== 'edge' && !this.shaping)) return;
       host.layer.exact(null);
       host.vp.setProxyBody(null);
       host.layer.tag = `${this.shown(l)} ${unitName()} · ${t('Not possible here')}`;
       host.vp.invalidate();
     });
   }
+
+  private get shaping(): boolean { return this.mode === 'ridge' || this.mode === 'hollow'; }
 
   private shone = '';
   private done: ((d: number) => void) | null = null;
@@ -129,6 +131,7 @@ export class PushTool implements Tool {
       { id: 'same', label: area ? 'Join or cut' : 'Move face', title: area ? 'Pull out to add, push in to cut' : 'Stretch the solid in one feature', on: this.mode === 'same' },
       ...(area ? [] : [{ id: 'follow', label: 'Follow sides', title: 'The faces beside it stretch in their own direction', on: this.mode === 'follow' },
         { id: 'ridge', label: 'Ridge', title: 'Raise the middle of the face, so a flat roof becomes a gable', on: this.mode === 'ridge' },
+        { id: 'hollow', label: 'Hollow', title: 'Open this face and leave walls as thick as you drag or type', on: this.mode === 'hollow' },
         { id: 'add', label: 'New step', title: 'Start a new extrusion from this face (Ctrl)', on: this.mode === 'add' }]),
       { id: 'new', label: 'New body', title: 'Keep the result as its own body (Ctrl)', on: this.mode === 'new' },
     ]);
@@ -254,7 +257,7 @@ export class PushTool implements Tool {
     if (line) this.host.layer.chain = line.ends.map((p) => add(p, mul(line.dir, d)));
     if (line) this.host.layer.extraGuides = [{ a: line.point, b: add(line.point, mul(line.dir, d)), kind: Math.abs(line.dir[2]) > 0.999 ? 'z' : Math.abs(line.dir[0]) > 0.999 ? 'x' : Math.abs(line.dir[1]) > 0.999 ? 'y' : 'from' }];
     l.shape.set(l.target.kind === 'tube' && l.target.hole ? -d : d);
-    if (!l.shape.group.visible && !this.exacting && this.mode !== 'ridge') l.shape.group.visible = true;
+    if (!l.shape.group.visible && !this.exacting && !this.shaping) l.shape.group.visible = true;
     this.host.layer.tag = `${this.shown(l)} ${unitName()}`.trim();
     this.host.layer.tagAt = add(l.target.point, mul(l.target.dir, d));
     this.host.layer.found = null;
@@ -270,6 +273,7 @@ export class PushTool implements Tool {
   private exact(l: Live, d: number): { what: string; args: Args } | null {
     const t = l.target;
     if (t.kind === 'edge') return { what: 'moveedge', args: { ...t.held, vector: mul(t.dir, d) } };
+    if (t.kind === 'face' && this.mode === 'hollow') return { what: 'hollow', args: { body: t.body, faces: [t.face], thickness: Math.abs(d) } };
     if (t.kind === 'face' && this.mode === 'ridge') return { what: 'moveedge', args: { body: t.body, face: t.face, middle: 'long', distance: d } };
     if (t.kind === 'tube') return this.radius(t, d) > 0 ? { what: 'radius', args: { body: t.body, faces: [t.face], radius: this.radius(t, d) } } : null;
     if (t.kind === 'face' && (this.mode === 'same' && d < 0 || this.mode === 'follow')) return { what: 'push', args: { body: t.body, faces: [t.face], distance: d, follow: this.mode === 'follow' } };
@@ -297,6 +301,7 @@ export class PushTool implements Tool {
 
   private action(t: Target, mode: Mode): { command: string; args: (d: number) => Args } {
     if (t.kind === 'edge') return { command: 'moveedge', args: (d) => ({ ...t.held, ...t.spent, vector: mul(t.dir, d) }) };
+    if (t.kind === 'face' && mode === 'hollow') return { command: 'shell', args: (d) => ({ body: t.body, faces: [t.face], value: Math.abs(d) }) };
     if (t.kind === 'face' && mode === 'ridge') return { command: 'moveedge', args: (d) => ({ body: t.body, face: t.face, middle: 'long', distance: d }) };
     if (t.kind === 'area') return { command: 'facepull', args: (d) => ({ sketch: t.drawing.id, at: t.area.at, distance: d, result: mode === 'new' ? 'new' : 'auto' }) };
     if (t.kind === 'tube') return { command: 'pushpull', args: (d) => ({ body: t.body, faces: [t.face], radius: this.radius(t, d) }) };
@@ -315,7 +320,7 @@ export class PushTool implements Tool {
     const made = await this.host.run(act.command, act.args(d));
     this.drop();
     if (made) { PushTool.kept = { doc: docStore.activeId ?? '', d }; const t = l.target; this.last = { d, of: (v) => this.from(t, v), run: async (v) => !!(await this.host.run(act.command, act.args(v))) }; this.rest = this.spot; }
-    if (made && this.mode === 'ridge') this.mode = 'same';
+    if (made && this.shaping) this.mode = 'same';
     this.words();
     done?.(made && l.target.kind === 'face' ? d : 0);
   }
@@ -409,7 +414,7 @@ export class PushTool implements Tool {
       this.trial.stop();
       this.host.layer.exact(null);
       this.host.vp.setProxyBody(null);
-      l.shape.group.visible = this.mode !== 'ridge';
+      l.shape.group.visible = !this.shaping;
       this.show(l.d);
     }
     this.words();

@@ -1066,7 +1066,7 @@ def make_unique(doc, instance) -> dict:
     for k in old["kids"].values():
         n = CO.new_id(C, "I")
         kids[n] = {**copy.deepcopy(k), "id": n}
-    C["defs"][did] = {"id": did, "name": CO.fresh_name(C, old["name"]), "kind": old["kind"], "lanes": [copies[l] for l in old["lanes"]], "kids": kids}
+    C["defs"][did] = {"id": did, "name": CO.fresh_name(C, old["name"]), "kind": old["kind"], "lanes": [copies[l] for l in old["lanes"]], "kids": kids, **({"opening": copy.deepcopy(old["opening"])} if old.get("opening") else {})}
     CO.box_of(C, ids[:-1])[ids[-1]]["def"] = did
     t = store.tree(d)
     held, stem = dict(t.get("lanes") or {}), "/".join(ids)
@@ -1429,7 +1429,7 @@ def outline(doc) -> dict:
             top.append(body(e.handle, None))
     paints = {str(e.handle): e.paint for e in d.ents.values() if e.kind == "solidbody" and getattr(e, "paint", None)}
     return {"inside": "/".join(inside_of(doc)), "items": [x for x in top if x], "paint": paints, "looks": {str(h): r for h, r in (AD.dressed(doc) if doc.kind == "assembly" else LK.dressed(d)).items()},
-            "library": [{"id": df["id"], "name": df["name"], "kind": df["kind"], "uses": CO.uses(C, df["id"]), "bodies": len(df["lanes"])} for df in C["defs"].values()]}
+            "library": [{"id": df["id"], "name": df["name"], "kind": df["kind"], "uses": CO.uses(C, df["id"]), "bodies": len(df["lanes"]), "opening": (df.get("opening") or {}).get("size")} for df in C["defs"].values()]}
 
 
 def section(doc, plane, handles=None) -> dict:
