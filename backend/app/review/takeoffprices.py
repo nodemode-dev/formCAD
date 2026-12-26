@@ -82,8 +82,24 @@ def _write(path: str, data) -> None:
     os.replace(tmp, path)
 
 
+_held: dict = {"stamp": None, "rows": {}}
+
+
+def _rows() -> dict:
+    """The price list as it is in the file, read again only when the file changed."""
+    try:
+        st = os.stat(S.prices_path())
+        stamp = (S.prices_path(), st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return {}
+    if _held["stamp"] != stamp:
+        _held.update(rows={str(k): v for k, v in S.prices().items() if isinstance(v, dict)}, stamp=stamp)
+    return _held["rows"]
+
+
 def book() -> dict:
-    return {str(k): v for k, v in S.prices().items() if isinstance(v, dict)}
+    """The price list to change and write back."""
+    return {k: dict(v) for k, v in _rows().items()}
 
 
 def _per(u: str) -> float:
@@ -108,10 +124,10 @@ def row(name: str, rec: dict) -> dict:
 
 def rows(q: str = "", most: int = 0) -> dict:
     words = q.casefold().split()
-    got = [row(k, v) for k, v in book().items()]
+    got = [row(k, v) for k, v in _rows().items()]
     got = [r for r in got if all(any(w in str(r[k]).casefold() for k in ("name", "code", "trade", "supplier", "note")) for w in words)]
     got.sort(key=lambda r: (r["trade"].casefold(), r["name"].casefold()))
-    return {"rows": got[:most] if most else got, "found": len(got), "all": len(book()), "units": list(C.DIMENSION)}
+    return {"rows": got[:most] if most else got, "found": len(got), "all": len(_rows()), "units": list(C.DIMENSION)}
 
 
 def _record(raw: dict, had: dict | None = None) -> dict:
@@ -168,10 +184,10 @@ def drop(names: list) -> int:
 
 def remember(R: dict, it: dict, f: float, base: str) -> None:
     """A price typed in a job goes into the list by itself, unless the list holds one that a person put there."""
-    b = book()
-    had = b.get(it["name"]) or {}
+    had = _rows().get(it["name"]) or {}
     if had.get("own"):
         return
+    b = book()
     rec = {"unit_cost": it.get("unit_cost", 0.0) * f, "labour": it.get("labour", 0.0) * f, "waste": it.get("waste", 0.0), "when": S.now(), "currency": R.get("currency", "USD"),
            "unit": it.get("show") if C.DIMENSION.get(it.get("show") or "") == base else C.IMPERIAL[base] if R.get("take_units") == "imperial" else base}
     rec.update({k: it[k] * f for k in ("plant", "sub") if it.get(k)})
@@ -193,7 +209,7 @@ def exchange(R: dict, cur: str) -> float | None:
 
 def known(R: dict, name: str, base: str) -> tuple:
     """The remembered price of an item per base unit in the money of the job, and why there is none when it does not fit."""
-    rec = book().get(name)
+    rec = _rows().get(name)
     if rec is None:
         return {}, ""
     u = str(rec.get("unit") or "")
