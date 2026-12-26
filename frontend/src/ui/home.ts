@@ -1,10 +1,12 @@
 import type { DocSummary } from '../io/api';
 import { commands } from './commands';
 import { DEMOS, isDemo, openDemo, type DemoId } from './demos';
+import { anyDialogOpen } from './dialogs';
 import type { DocStore } from './doc-store';
 import { el, escapeHtml, isMac, patchList, pendingClass, q, setClass, setHidden, setText, setTitle } from './dom';
 import { finishedGuides, SESSIONS } from './guide/sessions';
 import { HomeFiles, type FilesTab } from './home-files';
+import { unitChoice } from './home-units';
 import { icon } from './icons';
 import { toast } from './toast';
 import { fileKinds, tradeOf, TRADES } from './trade/trade-list';
@@ -109,7 +111,7 @@ export class HomeScreen {
       <div class="cv-home-nav-sep"></div>
       <div class="cv-home-nav-title">Create</div>
       ${cmdItem('new', 'newFile', 'New drawing')}${cmdItem('open', 'folderOpen', 'Open')}${cmdItem('x:import', 'importFile', 'Import')}${cmdItem('live-panel', 'people', 'Team')}
-      <div class="cv-home-nav-foot"><button class="cv-home-nav-item cv-home-back" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to drawing</span></button>${cmdItem('settings', 'settings', 'Preferences')}${cmdItem('help', 'info', 'Help')}</div>
+      <div class="cv-home-nav-foot"><button class="cv-home-nav-item cv-home-back" type="button" data-back hidden>${icon('chevronLeft', 16)}<span>Back to drawing</span></button>${cmdItem('settings', 'settings', 'Preferences')}${cmdItem('manual', 'help', 'Manual')}</div>
     </nav>
     <div class="cv-home-resizer" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabindex="0" aria-valuemin="180" aria-valuemax="420"></div>
     <button class="cv-home-nav-hide" type="button" title="Hide the side panel" aria-label="Hide the side panel">${icon('chevronLeft', 14)}</button>
@@ -131,6 +133,7 @@ export class HomeScreen {
       <div class="cv-home-page" data-page="templates" hidden><div class="cv-home-head"><div><h1 class="cv-home-title">Templates</h1><p class="cv-home-sub">Start a new drawing or model from one of ${TEMPLATES.length} templates.</p></div><div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="new">${icon('newFile', 14)}Blank drawing</button></div></div><div class="cv-home-section-head">${filters}</div>${tplGrid}</div>${filesPage('projects', `<div class="cv-home-head-actions"><button class="cv-btn" type="button" data-cmd="settings">${icon('folder', 14)}Library folder...</button></div>`)}${filesPage('outputs')}
     </div>`;
     this.back = q(this.root, '[data-back]');
+    q(this.root, '.cv-home-drop').append(unitChoice());
     const files = { openPath: (path: string): void => { fileKinds.expect(path); d.openPath(path); } };
     const count = (v: FilesTab) => (n: number): void => {
       for (const c of Array.from(this.root.querySelectorAll(`[data-v="${v}"] .cv-home-count`))) setText(c, String(n));
@@ -170,6 +173,12 @@ export class HomeScreen {
     });
     host.appendChild(this.root);
     d.docs.onChange(() => this.sync());
+    window.addEventListener('keydown', (e) => {
+      const at = e.target;
+      if (this.root.hidden || anyDialogOpen() || e.ctrlKey || e.metaKey || e.altKey || (at instanceof HTMLElement && at.matches('input, textarea, select, [contenteditable]'))) return;
+      const letter = e.key.length === 1 && e.key !== ' ' || e.key === 'Backspace' || e.key === 'Delete';
+      if (letter || ((e.key === 'Enter' || e.key === ' ') && at === document.body)) e.stopImmediatePropagation();
+    }, true);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.forced && d.docs.docs.length && !e.defaultPrevented) { this.forced = false; this.sync(); }
     });

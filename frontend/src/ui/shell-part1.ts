@@ -9,7 +9,9 @@ import { interceptCommand } from './dialogs/intercept';
 import { watchExitRequests } from './exit-guard';
 import { setClass, stored, store } from './dom';
 import { openDropped } from './drop-files';
-import { onOpenPaths } from './file-dialogs';
+import { onOpenPaths, pickPath } from './file-dialogs';
+import { exportIfc, IFC_OUT, isProject } from './ifc-export';
+import { restoreSession } from './restore-session';
 import { HomeScreen, DropOverlay } from './home';
 import { showAbout, showCommandReference } from './info-dialogs';
 import { MenuBar, PopupMenu } from './menu';
@@ -93,6 +95,7 @@ function report(label: string, state: CommandLineState, doc: string): void {
 async function runEngine(label: string, name: string, option?: string): Promise<void> {
   let doc = docStore.current();
   if (!doc) doc = await docStore.create();
+  else if (home?.isShown && !NO_DOC.has(name)) home.hide();
   if (!doc) return;
   if (!option && interceptCommand(name)) return;
   try {
@@ -114,6 +117,14 @@ async function stepHistory(kind: 'undo' | 'redo'): Promise<void> {
   }
 }
 
+const listedRecent = (): typeof docStore.recent => docStore.recent.slice(0, loadPrefs().recentFileCount);
+
+async function sendIfc(): Promise<void> {
+  const name = (docStore.current()?.name ?? 'Building').replace(/\.[^.]+$/, '');
+  const path = await pickPath('save', 'Export IFC', `${name}.ifc`, IFC_OUT, 'Export');
+  if (path) await exportIfc(path);
+}
+
 async function sample(id: DemoId): Promise<void> {
   try {
     const doc = await openDemo(id);
@@ -126,10 +137,11 @@ async function sample(id: DemoId): Promise<void> {
 
 function registerCommands(): void {
   const doc = (): boolean => hasDoc();
-  const edit = (id: string) => (): boolean => hasDoc() && !textFieldTakes(id);
-  const recentAt = (i: number) => docStore.recent[i];
+  const onScreen = (): boolean => hasDoc() && !home?.isShown;
+  const edit = (id: string) => (): boolean => onScreen() && !textFieldTakes(id);
+  const recentAt = (i: number) => listedRecent()[i];
   const list: Command[] = [
-    { id: 'new', label: 'New Drawing...', keys: ['Mod+N'], icon: 'newFile', group: 'File', run: () => void docStore.create() },
+    { id: 'new', label: 'New Drawing...', keys: ['Mod+N'], icon: 'newFile', group: 'File', run: () => void docStore.create(sysvars.text('QNEWTEMPLATE') || undefined) },
     { id: 'new-from-template', label: 'New from Template...', icon: 'sheet', group: 'File', run: () => home?.show('templates') },
     { id: 'save-kind-dxf', label: 'DXF', group: 'File', checked: () => loadPrefs().saveFormat !== 'dwg', run: () => { updatePrefs({ saveFormat: 'dxf' }); } },
     { id: 'save-kind-dwg', label: 'DWG', group: 'File', checked: () => loadPrefs().saveFormat === 'dwg', run: () => { updatePrefs({ saveFormat: 'dwg' }); } },
@@ -139,7 +151,8 @@ function registerCommands(): void {
     { id: 'save', label: 'Save', keys: ['Mod+S'], icon: 'save', group: 'File', enabled: doc, run: () => void docStore.save() },
     { id: 'save-as', label: 'Save As...', keys: ['Shift+Mod+S'], icon: 'saveAs', group: 'File', enabled: doc, run: () => void docStore.saveAs() },
     { id: 'save-all', label: 'Save All', group: 'File', enabled: () => docStore.docs.some((d) => d.dirty), run: () => { void (async () => { for (const d of docStore.docs) if (d.dirty) await docStore.save(d.id); })(); } },
-    { id: 'close', label: 'Close', keys: ['Mod+W'], group: 'File', enabled: doc, run: () => void docStore.close() },
+    { id: 'export-ifc', label: 'Export IFC...', icon: 'exportFile', group: 'File', enabled: () => isProject(), description: 'Write the building of this project as an IFC file', run: () => void sendIfc() },
+    { id: 'close', label: 'Close', keys: ['Mod+W'], group: 'File', enabled: onScreen, run: () => void docStore.close() },
     { id: 'close-all', label: 'Close All', group: 'File', enabled: doc, run: () => void docStore.closeAll() },
     { id: 'close-others', label: 'Close All Other Drawings', group: 'File', enabled: () => docStore.docs.length > 1, run: () => void docStore.closeAll(docStore.activeId ?? undefined) },
     { id: 'copy-path', label: 'Copy Full File Path', group: 'File', enabled: () => !!docStore.current()?.path, run: () => { void navigator.clipboard?.writeText(docStore.current()?.path ?? '').catch(() => undefined); } },
@@ -152,6 +165,7 @@ function registerCommands(): void {
     { id: 'select-all', label: 'Select All', keys: ['Mod+A'], group: 'Edit', enabled: edit('select-all'), run: () => void runEngine('Select All', 'selectall') },
     { id: 'language', label: 'Interface Language...', group: 'Edit', run: () => { if (!commands.run('settings', { section: 'language' })) toast('Preferences are not available yet', 'error'); } },
     { id: 'home', label: 'Start', icon: 'home', group: 'Window', run: () => { if (home?.isShown && docStore.docs.length) home.hide(); else home?.show(); } },
+    { id: 'manual', label: 'Manual', icon: 'help', group: 'Help', description: 'The whole manual, with a search. It opens without a network too.', run: (p) => { void import('./manual').then((m) => m.showManual(typeof p?.words === 'string' ? p.words : '')); } },
     { id: 'help', label: 'Command Reference', keys: ['F1'], icon: 'help', group: 'Help', run: () => showCommandReference(commands) },
     { id: 'size-tables', label: 'Your Own Size Tables...', icon: 'info', group: 'Tools', description: 'Import sheet metal gauges and beam, channel, tee, tube, angle and hollow section sizes from a CSV or Excel file of your own.', run: () => { void import('./size-tables').then((m) => m.showSizeTables()); } },
     { id: 'report-issue', label: 'Report or Review...', icon: 'info', group: 'Help', description: 'Write a fault or a review of an engineering result, and open it as a new issue on GitHub in your browser. FormCAD sends nothing itself.', run: () => { void import('./report-issue').then((m) => m.showIssue()); } },
@@ -211,7 +225,7 @@ function mount(ctx: AppContext): void {
   applyChrome();
   document.addEventListener('formcad:prefs-changed', applyChrome);
 
-  const menus = buildMenus(() => docStore.recent.length);
+  const menus = buildMenus(() => listedRecent().length);
   new MenuBar(hosts.menubar, commands, menus);
   if (wantsNativeMenus()) {
     const native = new NativeMenus(commands, () => menus);
@@ -263,10 +277,17 @@ function mount(ctx: AppContext): void {
     newFromTemplate: (template) => void docStore.create(template),
     openPath: (path) => void docStore.openPath(path),
   });
-  home.onVisibility((shown) => { tabs.setHome(shown); setDockHome(shown); setClass(document.body, 'cv-home-open', shown); });
-  setDockHome(home.isShown);
-  tabs.setHome(home.isShown);
-  setClass(document.body, 'cv-home-open', home.isShown);
+  const start = home.root;
+  const covered = (): HTMLElement[] => [hosts.docTabs, hosts.toolbar, hosts.rail, hosts.dock, hosts.cmdline, hosts.status, ...(Array.from(hosts.stage.children) as HTMLElement[]).filter((n) => n !== start)];
+  const cover = (shown: boolean): void => {
+    tabs.setHome(shown);
+    setDockHome(shown);
+    setClass(document.body, 'cv-home-open', shown);
+    for (const n of covered()) if (n.inert !== shown) n.inert = shown;
+  };
+  home.onVisibility(cover);
+  cover(home.isShown);
+  requestAnimationFrame(() => cover(!!home?.isShown));
   new DropOverlay(hosts.stage, openDropped);
 
   status = new StatusBar(hosts.status, { commands, sysvars, docs: docStore, jobs });
@@ -282,7 +303,6 @@ onCapabilities((c) => {
     home?.offerIfc(c.ifc !== 'none');
     void docStore.refresh();
     void docStore.refreshRecent();
-    void sysvars.load();
-    void watchExitRequests().then(() => onOpenPaths((paths) => { void (async () => { for (const p of paths) await docStore.openPath(p); })(); }));
+    void sysvars.load();    void Promise.all([watchExitRequests(), restoreSession()]).then(() => onOpenPaths((paths) => { void (async () => { for (const p of paths) await docStore.openPath(p); })(); }));
   }
 });

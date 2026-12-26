@@ -51,6 +51,7 @@ export class StatusBar {
   private checked = false;
   private readonly host: HTMLElement;
   private kernelState: Pick<KernelStatus, 'available' | 'version' | 'installing' | 'progress' | 'newer'> | null = null;
+  private kernelFault = '';
   private hintText = '';
   private errText = '';
   private errTimer = 0;
@@ -102,6 +103,8 @@ export class StatusBar {
         progress: typeof e.progress === 'number' ? e.progress : base.progress,
         newer: e.newer ?? base.newer,
       };
+      if (this.kernelState.installing) this.kernelFault = '';
+      else if (base.installing) this.installEnded(e.message ?? '');
       this.syncKernel();
     });
     events.onState((s) => {
@@ -222,6 +225,7 @@ export class StatusBar {
     if (!k) text = '';
     else if (installing) { text = `${t('Installing kernel')} ${Math.round(Math.min(1, Math.max(0, k.progress > 1 ? k.progress / 100 : k.progress)) * 100)}%`; title = t('Downloading the kernel'); }
     else if (k.available) { text = `${t('Kernel')} ${k.version ?? ''}`.trim(); title = k.newer ? `${t('A newer geometry kernel can be downloaded')}: ${k.newer}` : t('The geometry kernel is installed'); }
+    else if (this.kernelFault) { text = t('Kernel not installed: try again'); title = this.kernelFault; }
     else { text = t('Install kernel'); title = t('Download the geometry kernel for 3D modeling'); }
     setText(q(this.kernel, '.cv-st-kernel-text'), text);
     setTitle(this.kernel, title);
@@ -240,17 +244,31 @@ export class StatusBar {
     if (await confirmAction(`${t('Kernel')} ${k.newer}`, t('Download the newer geometry kernel? The one you have keeps working until the new one is checked and running. Your drawings do not change.'), 'Download')) this.installKernel();
   }
 
+  /** An install that ended without a kernel says so on screen: the reason is on the button and in a notice that offers another try. */
+  private installEnded(message: string): void {
+    const k = this.kernelState;
+    this.kernelFault = !k || (k.available && !k.newer) ? '' : message || t('The kernel could not be installed');
+    if (this.kernelFault) toast(this.kernelFault, 'error', { actions: [{ label: t('Try again'), run: () => this.installKernel() }] });
+  }
+
   installKernel(): void {
     const before = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
+    if (navigator.onLine === false) {
+      this.installEnded(t('This computer is offline. The kernel is a download and needs a network once; 2D drawing works without it.'));
+      this.syncKernel();
+      return;
+    }
+    this.kernelFault = '';
     this.kernelState = { ...before, installing: true, progress: 0 };
     this.syncKernel();
     api.kernelInstall().then((s) => {
       this.kernelState = { available: s.available, version: s.version, installing: s.installing, progress: s.progress, newer: s.newer };
+      if (!s.installing && !this.kernelFault) this.installEnded(s.message ?? '');
       this.syncKernel();
     }).catch((e: unknown) => {
       this.kernelState = before;
+      this.installEnded(e instanceof Error ? e.message : '');
       this.syncKernel();
-      toast(e instanceof Error ? e.message : 'The kernel could not be installed', 'error');
     });
   }
 

@@ -280,7 +280,17 @@ body.theme-light {
   --v3d-grid: #3a4350;
   --sm-bend-up: #0f9d6e;
   --sm-bend-down: #b45309;
+  --text-muted: color-mix(in srgb, var(--text-secondary) 90%, var(--bg-primary));
+  --accent-ink: color-mix(in srgb, var(--accent-color) calc(52% * var(--accent-intensity)), var(--text-primary));
+  --ok: #166534;
+  --ok-soft: #166534;
+  --warn: #7c4a03;
+  --danger: #b91c1c;
+  --danger-soft: #a81717;
+  --danger-text: #a81717;
 }
+
+:root:not([data-oled]) body:not(.theme-light) { --text-muted: color-mix(in srgb, var(--text-secondary) 93%, var(--bg-primary)); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {

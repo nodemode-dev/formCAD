@@ -8,8 +8,10 @@ import { icon } from './icons';
 import { languages, onLanguage, setLanguage, t } from './i18n';
 import { checkRow, colorRow, numberRow, selectRow, sliderRow, toggleRow, type Row } from './panels/controls';
 import { aciRow, buttonRow, colorDefaultRow, enable, infoRow, pathRow, radioRow, segRow, textRow } from './panels/pref-rows';
+import type { SettingHit } from './command-palette';
+import { inchesHere } from './home-units';
 import {
-  ANGLE_UNITS, ANIMATION_MODES, DEFAULT_PREFS, DRAW_UNITS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
+  ANIMATION_MODES, DEFAULT_PREFS, SAVE_VERSIONS, loadPrefs, systemLang, updatePrefs, type Prefs,
 } from './prefs';
 import { prefExtras } from './pref-extras';
 import { dwgRows } from './output/dwg-prefs';
@@ -68,7 +70,7 @@ const DEFAULTS: Record<string, VarValue> = {
   GRIPS: 1, GRIPOBJLIMIT: 100, GRIPSIZE: 5, SELECTIONAREA: 1, WINDOWAREACOLOR: 150, CROSSINGAREACOLOR: 100, SELECTIONAREAOPACITY: 25,
   QPMODE: 0, CURSORSIZE: 5, ZOOMFACTOR: 60, LWDISPLAY: 0, TRANSPARENCYDISPLAY: 1, FILLMODE: 1,
   PLOTTRANSPARENCYOVERRIDE: 1, TEXTFILL: 1, PSLTSCALE: 1,
-  MEASUREINIT: 0, MAXARRAY: 100000, SAVETIME: 10, ISAVEBAK: 1, SAVEFILEPATH: '',
+  MEASUREINIT: inchesHere() ? 0 : 1, LUPRECINIT: 4, AUNITSINIT: 0, MAXARRAY: 100000, SAVETIME: 1, ISAVEBAK: 1, SAVEFILEPATH: '',
   LUNITS: 2, LUPREC: 4, AUNITS: 0, AUPREC: 0, ANGBASE: 0, ANGDIR: 0,
 };
 
@@ -289,11 +291,11 @@ export class SettingsDialog extends Dialog {
       grp('Ortho', this.vCheck('Ortho on', 'ORTHOMODE'), nt('Holding Shift flips Ortho while it is held.')));
 
     add('Units and Precision',
-      grp('Display units',
-        this.pSelect('Length unit', 'units', DRAW_UNITS),
-        this.pSlider('Decimal places', 'precision', 0, 8, 1, DEFAULT_PREFS.precision),
-        this.pSelect('Angle unit', 'angleUnit', ANGLE_UNITS),
-        nt('Used by the status bar and readouts.')),
+      grp('New drawings',
+        this.newUnitsRow(),
+        this.vSlider('Decimal places', 'LUPRECINIT', 0, 8, 1),
+        this.vSelect('Angle unit', 'AUNITSINIT', ANGULAR_UNITS),
+        nt('New drawings start with these. A drawing opened from a file keeps its own.')),
       grp('Current drawing',
         this.vSelect('Linear format', 'LUNITS', LINEAR_UNITS),
         this.vSlider('Linear precision', 'LUPREC', 0, 8, 1),
@@ -307,7 +309,7 @@ export class SettingsDialog extends Dialog {
       grp('New drawings',
         this.bindP(segRow('Save new drawings as', [['dxf', 'DXF'], ['dwg', 'DWG']], (v) => this.change({ saveFormat: v === 'dwg' ? 'dwg' : 'dxf' })), (p) => p.saveFormat),
         this.pSelect('Default save version', 'saveVersion', SAVE_VERSIONS),
-        this.bindV(radioRow('Units of new drawings', [['0', 'Imperial (inches)'], ['1', 'Metric (millimetres)']], (v) => this.setVar('MEASUREINIT', Number(v))), () => String(this.num('MEASUREINIT'))),
+        this.newUnitsRow(),
         nt('New drawings and the first drawing at startup use these units unless a default template is set. A drawing opened from a file keeps that file’s format, and drawings with no file yet are saved in the default version.')),
       grp('Autosave and backup',
         this.vNumber('Automatic save every (minutes, 0 is off)', 'SAVETIME', 0, 600, 1),
@@ -686,6 +688,33 @@ export class SettingsDialog extends Dialog {
     return this.bindV(row, () => {
       const cur = String(this.num(name));
       return options.some(([k]) => k === cur) ? cur : (options[0]?.[0] ?? '');
+    });
+  }
+
+  private newUnitsRow(): HTMLElement {
+    return this.bindV(radioRow('Units of new drawings', [['0', 'Imperial (inches)'], ['1', 'Metric (millimetres)']], (v) => this.setVar('MEASUREINIT', Number(v))), () => String(this.num('MEASUREINIT')));
+  }
+
+  /** Every setting by name, for the search. */
+  hits(): SettingHit[] {
+    const out: SettingHit[] = [];
+    for (const [name, card] of this.sections) {
+      card.querySelectorAll<HTMLElement>('.cv-field > span:first-child').forEach((s, i) => {
+        const label = (s.textContent ?? '').trim(), row = s.parentElement;
+        if (label && row && !row.hidden) out.push({ key: `${name}:${i}`, label, section: t(name), open: () => this.showRow(name, row) });
+      });
+    }
+    return out;
+  }
+
+  private showRow(section: string, row: HTMLElement): void {
+    this.show(section);
+    requestAnimationFrame(() => {
+      this.spyMuted = performance.now() + 1500;
+      row.scrollIntoView({ block: 'center' });
+      row.querySelector<HTMLElement>('input, select, button:not([tabindex="-1"])')?.focus({ preventScroll: true });
+      setClass(row, 'is-looked-for', true);
+      window.setTimeout(() => setClass(row, 'is-looked-for', false), 2400);
     });
   }
 

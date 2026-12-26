@@ -50,7 +50,7 @@ const file = (recentCount: () => number): MenuItem[] => section('File', () => [
   S('Default Save Format', 'save-kind-dxf', 'save-kind-dwg', SEP,
     E('Version 2018', 'defaultsaveformat', '2018'), E('Version 2013', 'defaultsaveformat', '2013'), E('Version 2010', 'defaultsaveformat', '2010'),
     E('Version 2007', 'defaultsaveformat', '2007'), E('Version 2004', 'defaultsaveformat', '2004'), E('Version 2000', 'defaultsaveformat', '2000')),
-  SEP, E('Import...', 'import'), E('Export...', 'export'), 'sm-flat-export', E('Export to PDF...', 'exportpdf'),
+  SEP, E('Import...', 'import'), E('Export...', 'export'), 'export-ifc', 'sm-flat-export', E('Export to PDF...', 'exportpdf'),
   E('Print...', 'plot', undefined, ['Mod+P']), E('Plot Preview', 'plotpreview'), E('Batch Publish...', 'publish'), E('Sheet Books to PDF...', 'sheetbooks'),
   E('Sheet Set Manager', 'sheetset'),
   SEP, E('Page Setup Manager...', 'pagesetup'), E('Plotter Manager...', 'plottermanager'), E('Plot Style Manager...', 'stylesmanager'),
@@ -322,7 +322,7 @@ const windowMenu = (): MenuItem[] => section('Window', () => [
 ]);
 
 const help = (): MenuItem[] => section('Help', () => [
-  'help', S('Learn by Doing', 'guide-plan', 'guide-bracket', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'report-issue', 'about',
+  'manual', 'help', 'command-palette', SEP, S('Learn by Doing', 'guide-plan', 'guide-bracket', SEP, 'guide-leave'), S('Open Sample', 'sample-drafting', 'sample-part', 'sample-graph'), SEP, 'report-issue', 'about',
 ]);
 
 const annotateMenu = (): MenuItem[] => [

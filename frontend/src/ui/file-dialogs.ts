@@ -1,5 +1,6 @@
 import { PathDialog, type FileKind } from './output/path-dialog';
 import { WEB, openLocal, saveLocal } from '../web/host';
+import { exportIfc, hasBuilding, IFC_OUT, isIfc, isProject } from './ifc-export';
 
 export type { FileKind } from './output/path-dialog';
 
@@ -72,7 +73,16 @@ export const pickOpenPath = (): Promise<string | null> => pickPath('open', 'Open
 export const pickSavePath = (suggested: string): Promise<string | null> => pickPath('save', 'Save As', suggested, SAVE_KINDS, 'Save');
 export const pickImportPath = (): Promise<string | null> => pickPath('open', 'Import', '', IMPORT_KINDS, 'Import');
 export const pickLayoutTemplatePath = (): Promise<string | null> => pickPath('open', 'Layout From Template', '', [{ name: 'Layout templates', extensions: ['fcad', 'dxf', 'dwt'] }, FCAD, DXF, DWT], 'Import');
-export const pickExportPath =(suggested: string): Promise<string | null> => pickPath('save', 'Export', suggested, EXPORT_KINDS, 'Export');
+
+/** Null also when the file is a building model, which goes its own way from here. */
+export async function pickExportPath(suggested: string): Promise<string | null> {
+  if (!isProject()) return pickPath('save', 'Export', suggested, EXPORT_KINDS, 'Export');
+  const first = await hasBuilding();
+  const path = await pickPath('save', 'Export', first ? suggested.replace(/(\.[^.\\/]+)?$/, '.ifc') : suggested, first ? [...IFC_OUT, ...EXPORT_KINDS] : [...EXPORT_KINDS, ...IFC_OUT], 'Export');
+  if (!path || !isIfc(path)) return path;
+  await exportIfc(path);
+  return null;
+}
 export const pickPlotPath = (suggested: string, output: string): Promise<string | null> => pickPath('save', 'Plot to File', suggested, [PLOT_KINDS[output] ?? PDF], 'Plot');
 
 export async function onOpenPaths(handler: (paths: string[]) => void): Promise<void> {

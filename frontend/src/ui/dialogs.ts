@@ -51,6 +51,7 @@ export class Dialog {
     this.scrim.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); this.close(); return; }
+      if (e.key === 'Tab') { this.keepFocus(e); return; }
       const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0;
       if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !(document.activeElement instanceof HTMLButtonElement) || document.activeElement.parentElement !== this.foot) return;
       const row = Array.from(this.foot.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
@@ -59,9 +60,10 @@ export class Dialog {
       if (at >= 0 && next) { e.preventDefault(); next.focus(); }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || this.scrim.hidden || e.defaultPrevented || this.scrim.contains(document.activeElement)) return;
+      if ((e.key !== 'Escape' && e.key !== 'Tab') || this.scrim.hidden || e.defaultPrevented || this.scrim.contains(document.activeElement)) return;
       const open = document.querySelectorAll('.cv-scrim:not([hidden])');
       if (open[open.length - 1] !== this.scrim) return;
+      if (e.key === 'Tab') { if (document.activeElement === document.body) this.keepFocus(e); return; }
       e.preventDefault();
       this.close();
     });
@@ -69,6 +71,19 @@ export class Dialog {
   }
 
   get isOpen(): boolean { return !this.scrim.hidden; }
+
+  /** Tab goes round inside the window instead of on to what lies behind it. */
+  private keepFocus(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const stops = Array.from(this.scrim.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [tabindex], [contenteditable="true"]'))
+      .filter((n) => n.tabIndex >= 0 && !(n as HTMLButtonElement).disabled && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden');
+    const at = document.activeElement, first = stops[0], last = stops[stops.length - 1];
+    if (!first || !last) { e.preventDefault(); return; }
+    const inside = at instanceof HTMLElement && this.scrim.contains(at) && at !== q(this.scrim, '.cv-dialog');
+    if (inside && at !== (e.shiftKey ? first : last)) return;
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
 
   setTitle(title: string): void {
     this.english = title;
