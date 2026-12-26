@@ -83,11 +83,11 @@ def phone(handset, api):
 
 def drawing(page, api):
     made = page.evaluate("async () => { const d = await window.formcadShell.docStore.create(); return d ? d.id : document.querySelector('#toast-root').innerText; }")
-    assert made == api.active(), made
+    until(lambda: made == api.active(), what="the new drawing %s in front" % made)
     page.wait_for_timeout(700)
     page.evaluate("() => window.formcadCanvas.setView(0, 0, 100)")
     page.wait_for_timeout(100)
-    return api.active()
+    return made
 
 
 def view(page):
@@ -95,8 +95,8 @@ def view(page):
 
 
 def solid(page, api):
-    page.evaluate("async () => { await window.formcadShell.docStore.create('part'); await window.formcadShell.view3d().with3d(() => {}); }")
-    doc = api.active()
+    doc = page.evaluate("async () => { const d = await window.formcadShell.docStore.create('part'); await window.formcadShell.view3d().with3d(() => {}); return d.id; }")
+    until(lambda: doc == api.active(), what="the new part in front")
     handle = api.post("/api/docs/%s/command" % doc, {"command": "box", "args": {"corner": [0, 0, 0], "size": [40, 30, 20]}})["result"]["handle"]
     page.wait_for_function("() => window.formcadView3d.vp.bodyViews.size === 1")
     page.evaluate("() => window.formcadView3d.vp.zoomExtents(false)")
@@ -231,6 +231,7 @@ def test_a_rectangle_becomes_a_solid_with_the_finger_alone(phone, api):
     phone.evaluate("async () => { await window.formcadShell.docStore.create('part'); await window.formcadShell.view3d().with3d(() => {}); }")
     phone.evaluate("() => window.formcadShell.commands.run('dx-rect')")
     phone.wait_for_function("() => window.formcadDirect.tools.current === 'rect'")
+    phone.wait_for_timeout(800)
     phone.evaluate("() => { const vp = window.formcadView3d.vp; vp.rig.lookFrom([1, -1.4, 0.9], false); vp.zoomExtents(false); }")
     phone.hand.drag(phone.evaluate(SCREEN, [-40, -30, 0]), phone.evaluate(SCREEN, [40, 30, 0]))
     phone.wait_for_function("() => window.formcadDirect.tools.current === 'push' && window.formcadDirect.store.state.drawings.length === 1")
