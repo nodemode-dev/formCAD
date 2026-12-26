@@ -491,20 +491,25 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
         own = os.path.realpath(path) == os.path.realpath(target)
         rows = review_pdf.signed_guard(R, sid, target, bool((body.model_extra or {}).get("signed"))) if R["sets"][sid]["kind"] == "pdf" else []
         before = review_pdf.signed_part(rows, path)
+        others = PS.current(R, sid)
         out = PS.annotate_pdf(R, sid, target)
         out.update(review_pdf.signed_after(rows, path, target, before))
+        if others and any(others[0].values()):
+            out["taken_over"] = others[0]
         if not own:
-            return out, None, ""
+            return out, None, "", None
         when = M.stamp(target)
         try:
-            return out, P.apart("app.review.notes:read_all", target, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True), when
+            return out, P.apart("app.review.notes:read_all", target, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True), when, others
         except P.PageError:
-            return out, None, ""
+            return out, None, "", None
 
     own_uid(doc_id, sid)
-    out, found, when = calc(doc_id, run)
+    out, found, when, others = calc(doc_id, run)
     if found is not None:
         def note(R, d):
+            if others:
+                M.sync(R, sid, *others[1:])
             M.saved(R, sid, found, when)
             M.sync(R, sid, found, when)
             S.get_set(R, sid).pop("form", None)
@@ -563,7 +568,7 @@ def arrange_set(doc_id: str, sid: str, body: Body) -> dict:
 
     def run(R):
         _not_own(R, target, "Choose another file name, so the old order can come back with Undo.")
-        rows = v.get("pages")
+        rows, others = v.get("pages"), PS.current(R, sid)
         if use:
             count = len(S.get_set(R, sid)["pages"])
             left = set(range(1, count + 1))
@@ -575,12 +580,17 @@ def arrange_set(doc_id: str, sid: str, body: Body) -> dict:
             if n and not v.get("drop"):
                 raise S.ReviewError("%d markups, notes or measurements lie on pages that would be left out. Say drop to leave them out too." % n)
         made = SH.arrange(R, sid, rows, target, _source)
-        return (made, *(_opened(target) if use else (None, None, "", "")))
+        return (made, others, *(_opened(target) if use else (None, None, "", "")))
+
+    def take(R, d):
+        if others:
+            M.sync(R, sid, *others[1:])
+        return SH.take_over(R, sid, made, info, found, when)
 
     own_uid(doc_id, sid)
-    made, info, found, _why, when = calc(doc_id, run)
+    made, others, info, found, _why, when = calc(doc_id, run)
     if use:
-        edit(doc_id, "REVIEWPAGES", lambda R, d: SH.take_over(R, sid, made, info, found, when))
+        edit(doc_id, "REVIEWPAGES", take)
     return _told(made)
 
 

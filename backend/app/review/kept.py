@@ -27,7 +27,7 @@ def in_use(header) -> set:
     R = header.get("REVIEW") if hasattr(header, "get") else None
     if not isinstance(R, dict):
         return set()
-    return {str(x["kept"]) for key in ("voice", "marks") for x in R.get(key) or [] if isinstance(x, dict) and x.get("kept")}
+    return {str(x["kept"]) for key in ("voice", "marks", "request_files") for x in R.get(key) or [] if isinstance(x, dict) and x.get("kept")}
 
 
 def _room(d) -> int:

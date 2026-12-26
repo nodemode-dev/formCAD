@@ -203,4 +203,5 @@ def file_names(folder: str, base: str, cut: list) -> list:
 
 def printed(R: dict, sid: str, pages: list, markups: bool, target: str) -> dict:
     st = _pdf_set(R, sid)
+    PS.current(R, sid)
     return P.apart("app.review.pdfpages:flat", shown.to_write(R, sid), target, PS.to_write(R, sid) if markups else [], st.get("gone") or {}, st.get("uid") or "", pages, markups, limit=pdfwork.LONG, doing="Preparing the pages", heavy=True)

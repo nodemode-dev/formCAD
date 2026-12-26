@@ -27,7 +27,7 @@ def index_set(R: dict, sid: str) -> dict:
     if P.kind_of(path) == "pdf":
         labels, toc, _tree = P.apart("app.review.pdfread:names", path)
         T.read_ahead(path, [pg["n"] for pg in st["pages"]])
-    out = []
+    out, each = [], _each(toc, st["pages"])
     for pg in st["pages"]:
         n = pg["n"]
         number = labels.get(n) or ""
@@ -35,14 +35,14 @@ def index_set(R: dict, sid: str) -> dict:
         plain = not any(c.isdigit() for c in number) or number.isdigit()
         if toc.get(n) in (number, "Model"):
             toc.pop(n)
-        if plain or not toc.get(n):
+        if plain or not each or not toc.get(n):
             read, title = T.number_of(path, n, pg["w"], pg["h"])
         if plain and read:
             number = read
         pg["number"] = number or pg.get("label") or str(n)
         if number:
             pg["label"] = number
-        pg["title"] = toc.get(n) or title or pg.get("title") or ""
+        pg["title"] = (toc.get(n) or title if each else title or toc.get(n)) or pg.get("title") or ""
         pg["text"] = "text" if T.partly(path, n) else T.nature(path, n)
         if not pg.get("scale"):
             hint = P._scale_hint("\n".join(r["text"] for r in T.quick(path, n)))
@@ -50,6 +50,11 @@ def index_set(R: dict, sid: str) -> dict:
                 pg["scale_hint"], pg["scale"], pg["calibrated"] = hint, float(hint), "from the title block (1:%d)" % hint
         out.append({"page": n, "number": pg["number"], "title": pg["title"], "text": pg["text"]})
     return {"set": sid, "sheets": out, "scans": sum(1 for p in out if p["text"] == "scan"), "unread": sum(1 for p in out if p["text"] == "lines")}
+
+
+def _each(toc: dict, pages: list) -> bool:
+    """Whether the bookmarks name single sheets. A few of them only name the parts of a set, such as Plans or Details."""
+    return len(toc) >= 0.6 * len(pages)
 
 
 def name_pages(path: str, info: dict) -> None:
@@ -67,7 +72,8 @@ def name_pages(path: str, info: dict) -> None:
                 number = read
             if number:
                 pg["number"] = pg["label"] = number
-                pg["title"] = (toc.get(n) if toc.get(n) not in (number, "Model") else "") or title
+                mark = toc.get(n) if toc.get(n) not in (number, "Model") else ""
+                pg["title"] = (mark or title if _each(toc, info["pages"]) else title or mark) or ""
     except (P.PageError, pdfwork.PdfError):
         return
 
@@ -204,13 +210,32 @@ def formula(expr: str, names: dict) -> float:
     return ev(tree)
 
 
+def current(R: dict, sid: str) -> tuple | None:
+    """Before a set is written: takes over what somebody else did to its file since it was read, so that nothing of theirs is undone."""
+    st = S.get_set(R, sid)
+    if st["kind"] != "pdf" or not st.get("marks_read"):
+        return None
+    path = S.file_of(R, sid)
+    when = M.stamp(path)
+    if when in (st.get("stamp"), M.as_left(st)[0]):
+        return None
+    found = P.apart("app.review.notes:read_all", path, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True)
+    if found["size"] != len(st["pages"]):
+        raise S.ReviewError("%s has %d sheets now and had %d when it was added, so the markups cannot be written into it. Add it as a new set and take the markups over." % (S.file_name(st), found["size"], len(st["pages"])))
+    return M.sync(R, sid, found, when), found, when
+
+
 def annotate_pdf(R: dict, sid: str, target: str) -> dict:
     """Writes the markups of a set into its PDF, outside the drawing's lock. The target may be the set's own file."""
     st = S.get_set(R, sid)
     if st["kind"] != "pdf":
         raise S.ReviewError("Only a PDF set can take its markups back as PDF annotations.")
-    path = shown.to_write(R, sid)
-    marks = to_write(R, sid)
+    for _ in range(3):
+        current(R, sid)
+        path = shown.to_write(R, sid)
+        marks = to_write(R, sid)
+        if not st.get("stamp") or M.stamp(S.file_of(R, sid)) in (st["stamp"], M.as_left(st)[0]):
+            break
     done = P.apart("app.review.notes:write", path, target, marks, st.get("gone") or {}, st.get("uid") or "", limit=pdfwork.LONG, doing="Writing the markups", heavy=True)
     return {"path": target, "annotations": len(marks), **{k: done[k] for k in ("added", "changed", "removed", "kept", "repaired")}}
 

@@ -92,10 +92,10 @@ def test_changes_another_program_made_to_the_file_are_taken_over(doc, tmp_path):
     got = doc.post("/review/sets/%s/sync" % sid)["result"]
     assert got == {"added": 1, "changed": 1, "removed": 1, "conflicts": 1}
     now = {m["text"]: m for m in pdfs.marks(doc, sid)}
-    assert set(now) == {"keep", "moved", "mine", "theirs"}
+    assert set(now) == {"keep", "moved", "mine", "theirs", "both"} and now["both"]["pts"][0] == pytest.approx([160, 40], abs=0.02), "what both changed is kept twice"
     assert now["moved"]["pts"][0] == pytest.approx([110, 40], abs=0.02) and now["moved"]["id"] == ids["moved"] and now["mine"]["pts"][0] == pytest.approx([150, 50], abs=0.02)
     save(doc, sid, src)
-    assert sorted(str(a["/Contents"]) for a in annots(src)) == ["keep", "mine", "moved", "theirs"]
+    assert sorted(str(a["/Contents"]) for a in annots(src) if "/IRT" not in a) == ["both", "keep", "mine", "moved", "theirs"]
 
 
 def test_the_markup_list_goes_out_as_a_table_and_as_a_report(doc, tmp_path):

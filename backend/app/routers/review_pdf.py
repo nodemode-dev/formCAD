@@ -242,16 +242,19 @@ def redact_set(doc_id: str, sid: str, body: Body) -> dict:
     def run(R):
         _r()._not_own(R, target, "Choose another file name: what is removed does not come back.")
         st = _pdf(R, sid)
+        others = PS.current(R, sid)
         boxes, ids = _boxes(R, sid, v.get("places"))
         marks = [m for m in PS.to_write(R, sid) if not is_removal(m)]
         done = P.apart("app.review.redact:remove", shown.to_write(R, sid), target, boxes, marks, st.get("gone") or {}, st.get("uid") or "", bool(v.get("pictures")), limit=max(pdfwork.LONG, 4.0 * len(boxes)), doing="Removing the marked places", heavy=True)
         made = {"path": target, "pages": done["pages"], "where": [(sid, p["n"], 0) for p in st["pages"]]}
-        return done, made, ids, (_r()._opened(target) if use else (None, None, "", ""))
+        return done, made, ids, others, (_r()._opened(target) if use else (None, None, "", ""))
 
     _r().own_uid(doc_id, sid)
-    done, made, ids, (info, found, _why, when) = _r().calc(doc_id, run)
+    done, made, ids, others, (info, found, _why, when) = _r().calc(doc_id, run)
     if use:
         def take(R, d):
+            if others:
+                M.sync(R, sid, *others[1:])
             live = {f["nm"] for rows in (found or {"pages": {}})["pages"].values() for f in rows}
             R["marks"] = [m for m in R["marks"] if m["set"] != sid or m["id"] not in ids and M.name_of(m) in live]
             return SH.take_over(R, sid, made, info, found, when)
