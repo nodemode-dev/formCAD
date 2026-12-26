@@ -677,8 +677,20 @@ _make_toggle("lwdisplay", "Lwdisplay", _g, _p, description="Show lineweights on 
 def id_point(ctx):
     r = yield ctx.point("Specify point")
     if r.kind == "point":
-        p = r.value
-        ctx.say("X = %s  Y = %s  Z = %s" % (ctx.fd(p[0]), ctx.fd(p[1]), ctx.fd(0.0)))
+        _say_id(ctx, r.value)
+
+
+def _say_id(ctx, pt) -> list:
+    p = ctx.local(pt)
+    ctx.say("X = %s  Y = %s  Z = %s" % (ctx.fd(p[0]), ctx.fd(p[1]), ctx.fd(p[2])))
+    return p
+
+
+@executes("id")
+def id_exec(ctx, args):
+    pt = geom.as_pt(args["point"])
+    ctx.set_last(pt)
+    return {"point": _say_id(ctx, pt)}
 
 
 @command("dist", aliases=("di",), group="inquiry", label="Distance", description="Distance and angles between points.", menu="Tools > Inquiry > Distance", transparent=True, undoable=False, repeatable=False)
@@ -689,7 +701,19 @@ def dist_cmd(ctx):
     b = yield ctx.point("Specify second point", base=a.value)
     if b.kind != "point":
         return
-    dx, dy = b.value[0] - a.value[0], b.value[1] - a.value[1]
+    _say_distance(ctx, a.value, b.value)
+
+
+def _say_distance(ctx, a, b) -> dict:
+    p, q = ctx.local(a), ctx.local(b)
+    dx, dy = q[0] - p[0], q[1] - p[1]
     ang = math.atan2(dy, dx)
-    ctx.say("Distance = %s,  Angle in XY Plane = %s,  Angle from XY Plane = %s" % (ctx.fd(math.hypot(dx, dy)), ctx.fa(ang), ctx.fa(0.0)))
+    ctx.say("Distance = %s,  Angle in XY Plane = %s,  Angle from XY Plane = %s" % (ctx.fd(math.hypot(dx, dy)), ctx.fa(ang), ctx.fsweep(0.0)))
     ctx.say("Delta X = %s,  Delta Y = %s,  Delta Z = %s" % (ctx.fd(dx), ctx.fd(dy), ctx.fd(0.0)))
+    ctx.setvar("DISTANCE", math.hypot(dx, dy))
+    return {"distance": math.hypot(dx, dy), "angle": math.degrees(ang) % 360.0, "dx": dx, "dy": dy}
+
+
+@executes("dist")
+def dist_exec(ctx, args):
+    return _say_distance(ctx, geom.as_pt(args["p1"]), geom.as_pt(args["p2"]))

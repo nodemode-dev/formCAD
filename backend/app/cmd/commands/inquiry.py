@@ -164,11 +164,11 @@ def area_flow(ctx, volume=False):
 
 
 def _report_distance(ctx, a, b) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    dz = (b[2] if len(b) > 2 else 0.0) - (a[2] if len(a) > 2 else 0.0)
+    p, q = ctx.local(a), ctx.local(b)
+    dx, dy, dz = (q[i] - p[i] for i in range(3))
     dist = math.sqrt(dx * dx + dy * dy + dz * dz)
     ang = math.atan2(dy, dx)
-    ctx.say("Distance = %s,  Angle in XY Plane = %s,  Angle from XY Plane = %s" % (ctx.fd(dist), ctx.fa(ang), ctx.fa(math.atan2(dz, math.hypot(dx, dy)))))
+    ctx.say("Distance = %s,  Angle in XY Plane = %s,  Angle from XY Plane = %s" % (ctx.fd(dist), ctx.fa(ang), ctx.fsweep(math.atan2(dz, math.hypot(dx, dy)))))
     ctx.say("Delta X = %s,  Delta Y = %s,  Delta Z = %s" % (ctx.fd(dx), ctx.fd(dy), ctx.fd(dz)))
     _store(ctx, "DISTANCE", dist)
     ctx.set_last(b)
@@ -224,7 +224,7 @@ def radius_flow(ctx):
 
 
 def _say_angle(ctx, a) -> None:
-    ctx.say("Angle = %s" % ctx.fa(a))
+    ctx.say("Angle = %s" % ctx.fsweep(a))
 
 
 def _between_dirs(c, p, q):
@@ -297,14 +297,14 @@ def _quick_report(ctx, e, pt) -> dict:
     k = e.kind
     if k == "line":
         out.update(length=geom.dist(e.start, e.end), angle=geom.angle_of(e.start, e.end))
-        ctx.say("Length = %s,  Angle = %s" % (ctx.fd(out["length"]), ctx.fa(out["angle"])))
+        ctx.say("Length = %s,  Angle = %s" % (ctx.fd(out["length"]), ctx.fdir(out["angle"])))
     elif k == "circle":
         out.update(radius=e.radius, diameter=2 * e.radius, circumference=2 * math.pi * e.radius, area=math.pi * e.radius**2)
         ctx.say("Radius = %s,  Diameter = %s,  Circumference = %s,  Area = %s" % (ctx.fd(e.radius), ctx.fd(2 * e.radius), ctx.fd(out["circumference"]), _num(ctx, out["area"])))
     elif k == "arc":
         sweep = geom.ccw_sweep(e.start_angle, e.end_angle)
         out.update(radius=e.radius, angle=sweep, length=e.radius * sweep)
-        ctx.say("Radius = %s,  Angle = %s,  Length = %s" % (ctx.fd(e.radius), ctx.fa(sweep), ctx.fd(out["length"])))
+        ctx.say("Radius = %s,  Angle = %s,  Length = %s" % (ctx.fd(e.radius), ctx.fsweep(sweep), ctx.fd(out["length"])))
     else:
         try:
             area, perim = M.entity_measure(e)

@@ -5,9 +5,10 @@ import math
 import re
 from dataclasses import dataclass, replace
 
-from app.cmd import jig, registry, snaps
+from app.cmd import jig, registry, snaps, ucs, units
 from app.doc import curveops
-from app.cmd.context import CommandCancel, CommandError, CommandUndone, Context
+from app.cmd.context import CommandCancel, CommandError, CommandUndone
+from app.cmd.context import Context as PlainContext
 from app.cmd.prompts import Env, Input, InputError, Prompt, format_prompt, match_keyword, parse_point, point_to_input, resolve
 from app.doc import geom
 from app.doc.document import CommandFailed
@@ -22,8 +23,35 @@ MAX_POLY_POINTS = 10000
 FILTER_AXES = {".x": "x", ".y": "y", ".z": "z", ".xy": "xy", ".xz": "xz", ".yz": "yz"}
 
 
+class Context(PlainContext):
+    """Shows points and directions in the coordinate system the user works in. Values stay in world coordinates."""
+
+    def fp(self, p) -> str:
+        q = ucs.current(self.doc).from_world(p)
+        return "%s,%s" % (self.fd(q[0]), self.fd(q[1]))
+
+    def fdir(self, rad: float) -> str:
+        """A direction, read from the X axis the user works in."""
+        return self.fa(rad - ucs.current(self.doc).angle)
+
+    def fsweep(self, rad: float) -> str:
+        """An angle between two directions, which no base direction changes."""
+        h = self.d.header
+        return units.format_angle(rad, int(h.get("AUNITS", 0)), int(h.get("AUPREC", 0)))
+
+    def local(self, p) -> list:
+        return ucs.current(self.doc).from_world(p)
+
+    def angle(self, msg, options=(), default=None, base=None, absolute=True, jig=None):
+        p = super().angle(msg, options, default, base, absolute, jig)
+        if absolute and isinstance(default, (int, float)):
+            p.default_text = self.fdir(default)
+        return p
+
+
 class Frame:
-    def __init__(self, kind: str, base=None, angle=None, label: str = ""):
+    def __init__(self, kind: str, base=None, angle=None, label: str = "", plane=ucs.WORLD):
+        self.plane = plane
         self.kind = kind
         self.pts: list = []
         self.base = base
@@ -63,9 +91,10 @@ class Frame:
             return False, None
         if k in FILTER_AXES:
             if len(self.pts) == 2:
-                a, b = self.pts
+                a, b = (self.plane.from_world(p) for p in self.pts)
                 axes = FILTER_AXES[k]
-                return True, [a[0] if "x" in axes else b[0], a[1] if "y" in axes else b[1], 0.0]
+                got = self.plane.to_world([a[0] if "x" in axes else b[0], a[1] if "y" in axes else b[1]])
+                return True, [got[0], got[1], 0.0]
             return False, None
         if k == "tt":
             return True, None
@@ -168,7 +197,10 @@ class CommandRunner:
         last = list(self.doc.lastpoint)
         if self.run and self.run.frames and self.run.frames[-1].kind == "from" and len(self.run.frames[-1].pts) == 1:
             last = list(self.run.frames[-1].pts[0])
-        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking)
+        plane = ucs.current(self.doc)
+        if angle == 0.0 and not (self.run and self.run.frames and self.run.frames[-1].angle is not None):
+            angle = plane.angle
+        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking, None if plane.world else plane)
 
     def current_prompt(self):
         run = self.run
@@ -264,6 +296,7 @@ class CommandRunner:
             "dirty": doc.dirty,
             "selection": list(doc.selection),
             "picked": list(run.sel.selected) if run is not None and run.sel is not None else [],
+            "ucs": ucs.info(doc),
         }
         if self.result is not None:
             out["result"] = self.result
@@ -1185,8 +1218,6 @@ class CommandRunner:
                 return
             env = self.env()
             try:
-                from app.cmd import units
-
                 a = units.parse_angle(text.strip().lstrip("<"), env.aunits)
             except ValueError as err:
                 self._fail(str(err))
@@ -1194,10 +1225,10 @@ class CommandRunner:
             if a is None:
                 self._fail("Invalid angle.")
                 return
-            ang = units.direction_from_angle(a, env.angbase, env.angdir)
+            ang = units.direction_from_angle(a, env.angbase, env.angdir) + (env.ucs.angle if env.ucs else 0.0)
             run.frames.append(Frame("angle", base, ang, text.strip().lstrip("<")))
             return
-        run.frames.append(Frame(kind, run.prompt.base))
+        run.frames.append(Frame(kind, run.prompt.base, plane=ucs.current(self.doc)))
 
     def _feed_frame(self, tok: str) -> None:
         run = self.run
