@@ -152,8 +152,9 @@ def schema_for(spec) -> dict:
         if curated[1]:
             out["required"] = list(curated[1])
         return out
+    known = set(params.shown(spec))
     for key in sorted(_args_of(spec.execute)):
-        if key != "document":
+        if key in known:
             props[key] = {"description": params.told(*params.about(key, spec.name))}
     props["inputs"] = {"type": "array", "items": {"type": ["string", "number"]}, "description": "Typed prompt answers, run in order, instead of the named parameters."}
     return {"type": "object", "properties": props, "additionalProperties": True}

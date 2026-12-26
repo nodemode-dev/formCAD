@@ -67,6 +67,9 @@ def arrange(R: dict, home: str, rows: list, target: str, source) -> dict:
             r = {"page": r} if isinstance(r, int) else r
             if not isinstance(r, dict):
                 raise S.ReviewError("A page is a number, or an object with page, turn, set, file or blank.")
+            odd = [str(k) for k in r if k not in ("page", "pages", "turn", "set", "file", "blank")]
+            if odd:
+                raise S.ReviewError("%s is not known for a page. It takes page, pages, turn, set, file or blank." % ", ".join(odd))
             turn = int(r.get("turn") or 0) % 360
             if turn not in TURNS:
                 raise S.ReviewError("A page is turned by 90, 180 or 270 degrees.")

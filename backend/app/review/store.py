@@ -159,6 +159,13 @@ def calibrate(R: dict, sid: str, n: int, raw: dict) -> dict:
     return pg
 
 
+def _on_sheet(pg: dict, pts: list) -> None:
+    """A markup may reach over the edge, but one that lies beside the sheet is never seen."""
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    if max(xs) < 0.0 or max(ys) < 0.0 or min(xs) > pg["w"] or min(ys) > pg["h"]:
+        raise ReviewError("The markup lies beside the sheet, which is %.0f by %.0f mm." % (pg["w"], pg["h"]))
+
+
 def add_mark(R: dict, raw: dict, author: str) -> dict:
     if len(R["marks"]) >= MAX_MARKS:
         raise ReviewError("A project holds at most %d markups." % MAX_MARKS)
@@ -169,6 +176,7 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
     need = MARK_NEEDS.get(kind, 1)
     m = {"id": new_id(R, "K"), "kind": kind, "set": str(raw["set"]), "page": int(raw.get("page") or 1), "pts": _pts(raw.get("pts"), need), "text": str(raw.get("text") or "")[:2000],
          "colour": str(raw.get("colour") or "red")[:20], "author": author, "when": now(), "status": "Open", "replies": [], "subject": str(raw.get("subject") or "")[:120], "nm": M.new_nm()}
+    _on_sheet(pg, m["pts"])
     M.style(m, raw)
     if kind == "stamp":
         if m["text"] not in STAMPS and not raw.get("custom"):
@@ -216,7 +224,9 @@ def edit_mark(R: dict, mid: str, raw: dict, author: str) -> dict:
         m["status"] = raw["status"]
         m.setdefault("replies", []).append({"author": author, "when": now(), "text": "Status set to %s." % raw["status"], "status": raw["status"], "nm": M.new_nm()})
     if raw.get("pts") is not None:
-        m["pts"] = _pts(raw["pts"], MARK_NEEDS.get(m["kind"], 1))
+        pts = _pts(raw["pts"], MARK_NEEDS.get(m["kind"], 1))
+        _on_sheet(page_of(R, m["set"], m["page"]), pts)
+        m["pts"] = pts
     if m["kind"] in M.MEASURED and (raw.get("pts") is not None or raw.get("depth") is not None):
         was = m.get("value") is not None and m.get("text") == M.reading(m)
         M.depth(m, raw)

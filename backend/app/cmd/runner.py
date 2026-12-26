@@ -13,6 +13,7 @@ from app.cmd.prompts import Env, Input, InputError, Prompt, format_prompt, match
 from app.doc import geom
 from app.doc.document import CommandFailed
 
+NO_NUMBER = re.compile(r"(?:could not convert string to float|invalid literal for int\(\) with base \d+): (.+)")
 HISTORY_MAX = 5000
 HISTORY_DROP = 1000
 STATE_HISTORY = 200
@@ -941,13 +942,18 @@ class CommandRunner:
         """An error the engine defined itself is a refusal with a text for the user; anything else is a fault."""
         if type(err).__module__.startswith("app.") and str(err):
             return str(err)
-        tb = err.__traceback__
+        tb, asked = err.__traceback__, ""
         while tb is not None and tb.tb_next is not None:
+            asked = asked or repr(tb.tb_frame.f_locals.get("args") or "")
             tb = tb.tb_next
         given = tb.tb_frame.f_locals.get("args") if tb is not None else None
+        asked = asked or repr(given or "")
         if isinstance(err, KeyError) and err.args and isinstance(given, dict) and err.args[0] not in given:
             return "%s needs the value %s." % (spec.name.upper(), err.args[0])
         logging.getLogger("formcad.commands").error("%s stopped on a fault", spec.name.upper(), exc_info=err)
+        no_number = NO_NUMBER.match(str(err)) if isinstance(err, ValueError) else None
+        if no_number and no_number.group(1) in asked:
+            return "%s: %s is not a number. Nothing was changed." % (spec.name.upper(), no_number.group(1))
         return "Internal error in %s: %s" % (spec.name.upper(), err)
 
     def _finish(self, run: Run, status: str) -> None:

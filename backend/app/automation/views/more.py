@@ -3,7 +3,7 @@
 import importlib
 from urllib.parse import urlencode
 
-from app.automation import ops
+from app.automation import ops, takeoffwords
 from app.automation.views import local, names
 from app.automation.views.bim import _doc
 
@@ -85,7 +85,7 @@ def _review(a):
 def _job(a):
     from app.automation.mcp import _result
 
-    r = ops.execute(_doc(a), "takeoffjob", {"what": a["what"], "values": dict(a.get("values") or {})})
+    r = ops.execute(_doc(a), "takeoffjob", {"what": a["what"], "values": a.get("values") or {}})
     return _result(r, not r["ok"])
 
 
@@ -131,6 +131,7 @@ def extend(tools: list) -> list:
         elif entry[0] == "takeoff_edit" and "takeoffjob" in registry.COMMANDS:
             jobs = _jobs(entry[2]["properties"]["what"]["enum"])
             entry = _wider(entry, jobs, " Prices, crews, alternates, quotes, markups, the bid letter and quantities from DXF, DWG or IFC files, as the command takeoffjob does them: %s. With look true, file, price_import and job_prices only show the change." % ", ".join(jobs), _job)
+            entry[2]["properties"]["values"] = {"type": "object", "description": "What each further job takes, prices always without the currency sign: " + takeoffwords.told()}
         elif entry[0] == "steel_edit" and ("POST", "/docs/{doc_id}/building/steel/set") in _paths("steel"):
             entry = _wider(entry, tuple(STEEL), STEEL_TEXT, _steel)
         out.append(entry)

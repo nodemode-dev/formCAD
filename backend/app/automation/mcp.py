@@ -119,7 +119,7 @@ def t_list_commands(a):
     from app.automation import params
     from app.cmd import registry
 
-    names = {i["id"]: params.names_of(registry.COMMANDS[i["id"]]) for i in items} if len(items) <= 60 else {}
+    names = {i["id"]: params.shown(registry.COMMANDS[i["id"]]) for i in items} if len(items) <= 60 else {}
     return _result({"total": len(items), **({} if names else {"note": "Give a filter to see what each command takes, or use formcad_search."}), "commands": [{**({"parameters": names[i["id"]]} if i["id"] in names else {}),"id": i["id"], "label": i["label"], "menu": i["menu"], "aliases": i["aliases"], "programmatic": i["programmatic"], "tool": forms.tool_name(i["id"]) if i["programmatic"] else ""} for i in items]})
 
 

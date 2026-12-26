@@ -4,6 +4,8 @@ import dis
 import re
 import types
 
+from app.automation import paramtexts
+
 DICTISH = ("args", "a", "raw", "vals", "values", "v", "body", "given", "req", "p", "data", "spec", "opts", "kw", "ask", "item", "o", "params", "options")
 DEPTH = 5
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_\-]{0,40}\Z")
@@ -18,8 +20,8 @@ GLOSSARY = {
     "handles": (HANDLES, "", "The objects to work on; the selection when left out."),
     "ids": ("list", "", "The ids to work on."),
     "id": ("text", "", "The id of the thing to work on."),
-    "name": ("text", "", "A name."),
-    "new_name": ("text", "", "The new name."),
+    "name": ("text", "", "What it is called."),
+    "new_name": ("text", "", "What it is called from now on."),
     "label": ("text", "", "The name shown in the tree or list."),
     "path": ("file path", "", "A file in a granted folder."),
     "file": ("file path", "", "A file in a granted folder."),
@@ -53,7 +55,7 @@ GLOSSARY = {
     "delta": ("[dx, dy] or [dx, dy, dz]", LENGTH, "How far to move."),
     "translate": ("[dx, dy, dz]", LENGTH, "How far to move."),
     "window": ("[x1, y1, x2, y2]", LENGTH, "The area, by two corners."),
-    "direction": ("[x, y, z]", "", "The direction."),
+    "direction": ("[x, y, z]", "", "Which way it goes, as a vector."),
     "normal": ("[x, y, z]", "", "The direction the plane faces."),
     "axis": ("axis", "", "The axis, as x, y, z or a direction."),
     "xdir": ("[x, y, z]", "", "The direction of the sketch's x axis."),
@@ -98,8 +100,8 @@ GLOSSARY = {
     "degree": ("whole number", "", "The degree of the curve or surface."),
     "transparency": ("0 to 90", "percent", "How much shows through."),
     "density": ("number", "kg/m3", "The density."),
-    "text": ("text", "", "The text."),
-    "contents": ("text", "", "The text."),
+    "text": ("text", "", "The words to write or to look for."),
+    "contents": ("text", "", "The words, or the lines of a definition."),
     "description": ("text", "", "A few words about it."),
     "message": ("text", "", "A few words about the change."),
     "layer": ("text", "", "The layer's name."),
@@ -148,8 +150,8 @@ GLOSSARY = {
     "explode": (YES, "", "Whether it is broken into its parts."),
     "cascade": (YES, "", "Whether everything that depends on it goes too."),
     "expr": ("number or expression", "", "The value, or an expression with parameter names."),
-    "value": ("value", "", "The value."),
-    "values": ("list or object", "", "The values."),
+    "value": ("value", "", "What it is set to or compared with."),
+    "values": ("list or object", "", "What is set, by name or in order."),
     "tools": (HANDLES, "", "The bodies that cut or join."),
     "targets": (HANDLES, "", "The bodies that are changed."),
     "kind": ("text", "", "Which kind to make."),
@@ -190,22 +192,27 @@ OVERRIDES = {
     "export": {"path": ("file path", "", "The file to write; its extension decides the format.")},
     "fillet": {"radius": ("number", LENGTH, "The radius of the rounding.")},
 }
-LAYER_ROW = ("name", "color", "linetype", "lineweight", "transparency", "description", "on", "frozen", "locked", "plot")
-EXTRA = {
-    "layer.new": LAYER_ROW, "layer.set": LAYER_ROW, "layer.rename": ("name", "to"), "layer.delete": ("name",), "layer.current": ("name",), "layer.merge": ("names", "into"),
-    "plot": ("layout", "path", "paper", "scale", "area", "window", "landscape", "dpi", "style"),
-}
+EXTRA = {"plot": ("layout", "path", "paper", "scale", "area", "window", "landscape", "dpi", "style_table")}
+EXTRA["mleader"] = ("content_type",)
+EXACT = {"bstatus": ("ids", "status")}
 ELEMENTS = {
-    "bwall": ("start", "end", "points", "height", "thickness", "layers", "external", "bulge", "type", "material"),
+    "bview": ("type", "scale", "detail", "renovation", "phase", "phase_filter", "cut", "dims", "grids", "p0", "p1", "depth", "label", "side", "element", "piece", "azimuth", "altitude", "of", "schedule",
+              "hide", "without", "tags", "marks", "mark", "template", "crop", "fill", "look", "parent", "page"),
+    "bwall": ("start", "end", "height", "thickness", "layers", "external", "bulge", "type", "material"),
     "bslab": ("outline", "thickness", "layers", "type", "material", "offset"),
     "broof": ("outline", "roof", "slope", "edge", "thickness", "layers", "type", "material"),
     "bcolumn": ("at", "grid", "profile", "height", "rotation", "material"),
     "bbeam": ("start", "end", "profile", "z", "z2", "material"),
     "bstair": ("start", "direction", "shape", "width", "rise", "risers", "going", "turn"),
-    "brailing": ("points", "height", "host"),
+    "brailing": ("path", "height", "host", "side", "spacing", "infill", "material"),
     "bcurtain": ("start", "end", "height", "cols", "rows", "mullion"),
     "bdoor": ("host", "at", "width", "height", "swing", "type"),
     "bwindow": ("host", "at", "width", "height", "sill", "type"),
+    "bramp": ("start", "direction", "width", "rise", "slope", "shape", "turn", "flight", "landing", "thickness", "material"),
+    "bseparator": ("start", "end"),
+    "bobject": ("definition", "at", "rotation", "params", "ifc_class"),
+    "bspace": ("outline", "number", "height", "finishes", "department", "occupancy", "follow", "room_type", "holes"),
+    "bconnect": ("type", "members", "end", "bolts", "plate", "weld", "forces", "edge", "gap", "slot", "grout", "angle", "stiffeners", "field"),
 }
 GLOSSARY.update({
     "linetype": ("text", "", "The linetype's name, such as CENTER."), "on": (YES, "", "Whether the layer shows."), "frozen": (YES, "", "Whether the layer is frozen."),
@@ -254,6 +261,40 @@ def _target(ins, i: int, env: dict, cells: dict):
     return _function(value)
 
 
+class Found(set):
+    """Names read by a command. sure holds those it asks for by name, hints what each is turned into, such as a number or a point."""
+
+    def __init__(self):
+        super().__init__()
+        self.sure: set = set()
+        self.hints: dict = {}
+
+    def named(self, name: str, family: str) -> None:
+        self.add(name)
+        self.sure.add(name)
+        if family:
+            self.hints.setdefault(name, []).append(family)
+
+
+CASTS = {
+    "bool": "yes", "flag": "yes", "_flag": "yes", "_boolean": "yes", "float": "number", "num": "number", "number": "number", "positive": "number", "_num": "number", "int": "number",
+    "str": "text", "clean_label": "text", "as_pt": "point", "_pt": "point", "pt": "point", "point": "point", "_point": "point", "three": "point", "vec": "point", "mm3": "point",
+    "handles_of": "handles", "clean_handles": "handles", "list": "list", "tuple": "list", "dict": "object",
+}
+
+
+def _family(ins, i: int) -> str:
+    """What the value read at instruction i is turned into, or else what stands for it when it is left out."""
+    before = ins[i - 1] if i else None
+    if before is not None and before.opname in ("LOAD_GLOBAL", "LOAD_ATTR", "LOAD_METHOD") and before.argval in CASTS:
+        return CASTS[before.argval]
+    default = ins[i + 3] if i + 3 < len(ins) and ins[i + 1].opname in ("LOAD_ATTR", "LOAD_METHOD") else None
+    if default is not None and default.opname == "LOAD_CONST" and default.argval not in (None, "", 0):
+        value = default.argval
+        return "yes" if isinstance(value, bool) else "number" if isinstance(value, (int, float)) else "text" if isinstance(value, str) else ""
+    return ""
+
+
 def _read(code, held: set, env: dict, cells: dict, found: set, depth: int, seen: set) -> None:
     ins = [op for op in dis.get_instructions(code) if op.opname not in ("NOP", "CACHE", "RESUME", "PRECALL", "PUSH_NULL", "EXTENDED_ARG")]
     held = set(held)
@@ -274,17 +315,17 @@ def _read(code, held: set, env: dict, cells: dict, found: set, depth: int, seen:
             if a.opname == "LOAD_CONST" and isinstance(a.argval, str) and WORD.match(a.argval):
                 if len(following) > 1 and (following[1].opname.startswith("BINARY_SUBSCR") or following[1].opname.startswith("STORE_SUBSCR") or following[1].opname == "BINARY_OP"):
                     if not following[1].opname.startswith("STORE_SUBSCR"):
-                        found.add(a.argval)
+                        found.named(a.argval, _family(ins, i))
             elif a.opname in ("LOAD_ATTR", "LOAD_METHOD") and a.argval in ("get", "pop", "setdefault") and len(following) > 1:
                 b = following[1]
                 if b.opname == "LOAD_CONST" and isinstance(b.argval, str) and WORD.match(b.argval):
-                    found.add(b.argval)
+                    found.named(b.argval, _family(ins, i))
                 else:
                     by_name = True
             elif a.opname.startswith("LOAD_FAST") and len(following) > 1 and following[1].opname.startswith("BINARY_SUBSCR") or a.opname == "CONTAINS_OP" and i and ins[i - 1].opname.startswith("LOAD_FAST"):
                 by_name = True
         if op.opname == "LOAD_CONST" and isinstance(op.argval, str) and WORD.match(op.argval) and len(following) > 1 and _loads(following[0], held) and following[1].opname == "CONTAINS_OP":
-            found.add(op.argval)
+            found.named(op.argval, "")
         if op.opname == "LOAD_CONST":
             _words(op.argval, tables)
         elif op.opname == "LOAD_GLOBAL" and str(op.argval).isupper():
@@ -333,7 +374,7 @@ def feature_type(spec):
     from app.part import registry
 
     names = set(fn.__code__.co_names)
-    if not names & {"sketch_feature", "add_from"}:
+    if not names & {"sketch_feature", "add_from", "sheet_feature"}:
         return None
     for const in fn.__code__.co_consts:
         if isinstance(const, str) and const in registry.TYPES:
@@ -344,6 +385,14 @@ def feature_type(spec):
 _cache: dict = {}
 
 
+def _extra(command: str) -> tuple:
+    if command.startswith("layer."):
+        from app.cmd.commands import layer_tools
+
+        return layer_tools.TAKES.get(command[6:], ())
+    return EXTRA.get(command, ())
+
+
 def names_of(spec) -> list:
     if spec.execute is None:
         return []
@@ -352,10 +401,11 @@ def names_of(spec) -> list:
         from app.automation import forms
 
         curated = forms.CURATED.get(spec.name)
-        found: set = set()
+        read = Found()
         fn = _function(spec.execute)
         if fn is not None:
-            _enter(fn, {"args"}, found, 0, set())
+            _enter(fn, {"args"}, read, 0, set())
+        found = set(read)
         kind = feature_type(spec)
         found |= {n for n in forms._args_of(spec.execute) if n != spec.name and n not in _shapes()}
         if kind is not None:
@@ -365,12 +415,21 @@ def names_of(spec) -> list:
         element = ELEMENTS.get(spec.name)
         if element:
             found = set(element) | {"storey", "name"}
-        found |= set(EXTRA.get(spec.name, ())) | set(curated[0] if curated else ())
+        found = set(EXACT.get(spec.name, found))
+        extra = set(_extra(spec.name))
+        found = set() if extra and spec.name.startswith("layer.") else found
+        found |=extra | set(curated[0] if curated else ())
         if fn is not None and fn.__module__.endswith(".direct"):
             found |= {n + "s" for n in ("face", "edge") if n in found}
         found -= {"document", "inputs"}
-        hit = _cache[spec.name] = (spec.execute, sorted(found), wide | found | {n[:-1] for n in found if n.endswith("1")} | {"document", "inputs"})
+        hit = _cache[spec.name] = (spec.execute, sorted(found), wide | found | {n[:-1] for n in found if n.endswith("1")} | {"document", "inputs"}, read.hints, read.sure | extra)
     return hit[1]
+
+
+def sure_of(spec) -> set:
+    """The names a command asks for one by one, without those that may only be words of a table."""
+    names = names_of(spec)
+    return _cache[spec.name][4].intersection(names) if names else set()
 
 
 def slip(given: str, names) -> str:
@@ -411,13 +470,17 @@ def _shapes() -> set:
     return {t for t in registry.TYPES if "_" in t}
 
 
+RATIOS = frozenset({"k_factor", "backup_k", "relief_width_ratio", "tip_ratio"})
+REFS = {"sketch": "The sketch's id or name.", "path": "The sketch or edges it runs along.", "guide": "The sketch that steers it.", "sections": "The sketches in order."}
+
+
 def _own(spec) -> dict:
     kind = feature_type(spec)
     if kind is None:
         return {}
     out = {}
     for p in kind.params:
-        unit = {"length": LENGTH, "angle": ANGLE}.get(p.kind, p.unit or "")
+        unit = "times" if p.name in RATIOS or p.unit == "x" else p.unit or {"length": LENGTH, "angle": ANGLE}.get(p.kind, "")
         text = p.label or p.name
         if p.choices:
             text += "; one of %s" % ", ".join(str(c) for c in p.choices)
@@ -425,22 +488,39 @@ def _own(spec) -> dict:
             text += "; %s when left out" % p.default
         out[p.name] = (p.kind, unit, text + ".")
     for s in kind.refs:
-        out[s.name] = ("list of references" if s.multi else "reference", "", "%s%s." % (s.label or s.name, "" if s.required else ", if any"))
+        given = REFS.get(s.name) or ("The %s of the body, as {pid} from formcad_topology." % s.name if s.name.startswith(("face", "edge")) else "")
+        out[s.name] = ("list of references" if s.multi else "reference", "", ("%s%s. %s" % (s.label or s.name, "" if s.required else ", if any", given)).strip())
     return out
 
 
-def plain(name: str) -> str:
-    text = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).replace("_", " ").replace("-", " ").strip().lower()
-    return text[:1].upper() + text[1:] + "."
+SORTS = (("point", ("point", "[dx", "[x, y", "three points", "two points")), ("handles", ("list of handles",)), ("list", ("list", "[", "two or three points")), ("yes", (YES, "bool")), ("object", ("object",)), ("number", ("number", "whole number", "handle", "int", "length", "angle", "0 to")))
+CLOSE = {frozenset(x) for x in (("handles", "list"), ("point", "list"), ("handles", "number"))}
+
+
+def sort_of(kind: str) -> str:
+    """The family of a kind, as the scanner names it: number, text, yes, point, handles, list or object."""
+    return next((family for family, starts in SORTS if kind.startswith(starts)), "text")
+
+
+def fits(kind: str, seen) -> bool:
+    """Whether a kind goes with what the code turns the value into."""
+    mine = sort_of(kind)
+    either = kind in ("value", "colour", "axis", "list or object", "number or text", "name or object", "number or expression")
+    return not seen or either or any(mine == s or frozenset((mine, s)) in CLOSE for s in seen)
 
 
 def about(name: str, command: str = "", own: dict | None = None) -> tuple:
-    """(kind, unit, words) for one parameter; the kind is empty when nothing is known about it."""
-    if own and name in own:
-        return own[name]
+    """(kind, unit, words) for one parameter; all empty when nothing is known about it."""
     if name in OVERRIDES.get(command, {}):
         return OVERRIDES[command][name]
-    return GLOSSARY.get(name) or ("", "", plain(name))
+    found = paramtexts.of(command).get(name)
+    if own and name in own and not (found and found[2]):
+        return own[name]
+    if found:
+        return found
+    hit = _cache.get(command)
+    found = GLOSSARY.get(name) or paramtexts.GENERAL.get(name)
+    return found if found and fits(found[0], hit[3].get(name) if hit else ()) else ("", "", "")
 
 
 def told(kind: str, unit: str, words: str, unit_name: str = "") -> str:
@@ -448,16 +528,29 @@ def told(kind: str, unit: str, words: str, unit_name: str = "") -> str:
         unit = "in %s" % (unit_name or "document units")
     elif unit:
         unit = "in %s" % unit
-    kind = {"bool": YES, "enum": "one word", "length": "number", "angle": "number", "int": "whole number"}.get(kind, kind)
+    kind = {"bool": YES, "enum": "one word", "length": "number", "angle": "number", "int": "whole number", "json": "list or object", "vector": "[x, y, z]"}.get(kind, kind)
     head = ", ".join(x for x in (kind, unit) if x)
-    return "%s. %s" % (head[:1].upper() + head[1:], words) if head else words
+    return ("%s. %s" % (head[:1].upper() + head[1:], words)).strip() if head else words
 
 
 def described(spec, unit_name: str = "") -> dict:
     own = _own(spec)
     if spec.name in ELEMENTS:
         unit_name = "mm"
-    return {name: told(*about(name, spec.name, own), unit_name) for name in names_of(spec)}
+    rows = {name: about(name, spec.name, own) for name in names_of(spec)}
+    return {name: told(*row, unit_name) for name, row in rows.items() if row[2]}
+
+
+def shown(spec) -> list:
+    """The names to tell a reader: those with a text and those the command surely asks for, not every word found in its tables."""
+    own, sure, mine = _own(spec), sure_of(spec), paramtexts.of(spec.name)
+    return [name for name in names_of(spec) if about(name, spec.name, own)[2] or name in sure and name not in mine]
+
+
+def unsaid(spec) -> list:
+    """The names a command takes that have no text yet."""
+    own = _own(spec)
+    return [name for name in names_of(spec) if not about(name, spec.name, own)[2]]
 
 
 def needed(spec) -> list:

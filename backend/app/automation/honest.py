@@ -144,6 +144,46 @@ def body_of(doc, result) -> dict | None:
     return dict(out, units=units(doc)["units"])
 
 
+def _is(kind: str, value) -> bool:
+    """Whether a value can be of a kind, as params names the kinds. In doubt it can."""
+    from app.automation import params
+
+    def number(v):
+        try:
+            return not isinstance(v, bool) and float(v) == float(v)
+        except (TypeError, ValueError):
+            return False
+
+    sort = params.sort_of(kind)
+    if params.fits(kind, ("none",)):
+        return True
+    if kind.endswith("points"):
+        return isinstance(value, (list, tuple)) and all(_is("point", v) for v in value) and len(value) >= (3 if kind == "three points" else 2 if kind.startswith("two") else 1)
+    if sort == "number":
+        return number(value)
+    if sort == "point":
+        return isinstance(value, (list, tuple)) and len(value) in (2, 3) and all(number(v) for v in value)
+    if sort in ("list", "handles"):
+        return isinstance(value, (list, tuple)) and (sort == "list" or all(number(v) for v in value))
+    if sort == "object":
+        return isinstance(value, dict)
+    return True
+
+
+def wrong_kind(text: str, spec, args: dict) -> str:
+    """A fault inside a command that comes from a value of the wrong kind, told as a person would: which one, and what belongs there."""
+    if spec is None or not ((text or "").startswith("Internal error in ") or (text or "").endswith("is not a number. Nothing was changed.")):
+        return ""
+    from app.automation import params
+
+    own = params._own(spec)
+    rows = [(name, params.about(name, spec.name, own), value) for name, value in args.items()]
+    bad = [(name, row, value) for name, row, value in rows if row[2] and not _is({"length": "number", "angle": "number", "int": "number", "bool": params.YES}.get(row[0], row[0]), value)]
+    if bad:
+        return "%s: %s Nothing was changed." % (spec.name.upper(), " ".join("%s does not fit %s. It is: %s" % (repr(value)[:60], name, params.told(*row)) for name, row, value in bad))
+    return ""
+
+
 def plain_error(text: str, spec) -> str:
     if NO_SUCH_SHAPE.search(text or ""):
         return text + " formcad_topology lists the faces and edges with their ids."

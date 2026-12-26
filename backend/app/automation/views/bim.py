@@ -433,6 +433,8 @@ def tools() -> list:
         if what == "cuts":
             return _result(local.json_of("POST", base + "cuts", body=vals))
         if what == "nc1_view":
+            if not any(vals.get(k) for k in ("path", "id", "piece")):
+                raise OpError("Say which piece: id, a member; piece, a mark; or path, an NC1 file.")
             return _result(local.json_of("POST", base + "nc1/view", body={k: str(vals.get(k) or "") for k in ("path", "id", "piece")}))
         if what == "plates_dxf":
             return _result(local.json_of("POST", base + "plates/dxf", body={"folder": str(vals.get("folder") or ""), "ids": [str(x) for x in vals.get("ids") or []]}))

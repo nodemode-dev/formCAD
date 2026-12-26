@@ -58,6 +58,10 @@ HEADLESS = {"on": False}
 RANK = {"readonly": 0, "restricted": 1, "standard": 2, "full": 3}
 READING = ("This agent may only read: the read-only profile is on (Settings, Agents, or --read-only when the server was started). %s changes something, so nothing was done.")
 LOOKING = frozenset({"formcad_open_document", "formcad_execute", "formcad_steps"})
+LOOKS = {
+    "review_edit": ("list", "marks", "find_sheet", "punch_list", "text", "search", "signatures", "layers", "form", "compare_sets"), "takeoff_edit": ("list", "recipes", "prices", "quotes", "summary", "compare"),
+    "sheets_edit": ("list",), "building_phases": ("phases", "worksets", "room_types", "names"), "steel_edit": ("profiles", "checks", "set"),
+}
 MOVES_THE_VIEW = frozenset({"pan", "zoom", "regen", "regenall", "redraw", "preview"})
 
 
@@ -454,7 +458,7 @@ def offered(tool: dict, profile: str) -> bool:
     if profile == "readonly":
         if name == "formcad_open_document":
             return state()["profile"] != "restricted"
-        return name in LOOKING or bool((tool.get("annotations") or {}).get("readOnlyHint")) and name[4:] not in MOVES_THE_VIEW
+        return name in LOOKING or name in LOOKS or bool((tool.get("annotations") or {}).get("readOnlyHint")) and name[4:] not in MOVES_THE_VIEW
     if name.startswith("cmd_") and name[4:] not in forms.CURATED and not (tool.get("annotations") or {}).get("readOnlyHint"):
         return False
     if profile == "standard":
@@ -487,6 +491,9 @@ def reading_refusal(tool: dict, args: dict) -> str | None:
         return READING % spec.name.upper()
     if name == "formcad_open_document" or (tool.get("annotations") or {}).get("readOnlyHint"):
         return None
+    if name in LOOKS:
+        what = str(args.get("what") or "")
+        return None if what in LOOKS[name] else READING % ("%s %s" % (name, what)).strip() + " It may use %s for what." % ", ".join(LOOKS[name])
     return READING % name
 
 

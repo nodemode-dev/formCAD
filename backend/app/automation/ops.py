@@ -2,7 +2,7 @@ import base64
 import os
 import time
 
-from app.automation import calls, honest, params
+from app.automation import calls, honest, params, takeoffwords
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 
@@ -88,7 +88,10 @@ def execute(doc, name: str, args: dict | None = None) -> dict:
     wrong = params.misspelt(spec, args or {}) if spec is not None and spec.execute is not None else []
     if wrong:
         text = " ".join("%s does not know %s; did you mean %s?" % (spec.name.upper(), k, near) for k, near in wrong)
-        return dict(command_state(doc), ok=False, error="%s It takes %s. Nothing was changed." % (text, ", ".join(params.names_of(spec))))
+        return dict(command_state(doc), ok=False, error="%s It takes %s. Nothing was changed." % (text, ", ".join(params.shown(spec))))
+    wrong = takeoffwords.refusal(args or {}) if spec is not None and spec.name == "takeoffjob" else ""
+    if wrong:
+        return dict(command_state(doc), ok=False, error=wrong)
     lost, any_left = missing(doc, args or {}) if spec is not None and spec.execute is not None else ([], True)
     if lost and not any_left:
         return dict(command_state(doc), ok=False, error="There is no object %s in this document, so nothing was changed. formcad_query_entities lists the handles." % ", ".join(map(str, lost[:20])))
@@ -97,13 +100,13 @@ def execute(doc, name: str, args: dict | None = None) -> dict:
         before, last = honest.broken(doc), (doc.undo.steps or [None])[-1]
         out = shape(doc.get_runner().run_command(str(name), given))
         if not out["ok"]:
-            out["error"] = honest.plain_error(out["error"], spec)
+            out["error"] = honest.wrong_kind(out["error"], spec, args or {}) or honest.plain_error(out["error"], spec)
         elif spec is not None and spec.execute is not None and not isinstance(dict(args or {}).get("inputs"), list):
             unread = [k for k in dict(args or {}) if k not in given.read]
             known = honest.takes(spec) if unread else []
             odd = [k for k in unread if k not in known]
             if odd:
-                return left_out(doc, spec, out, odd, known, (doc.undo.steps or [None])[-1] is not last)
+                return left_out(doc, spec, out, odd, params.shown(spec),(doc.undo.steps or [None])[-1] is not last)
         if lost and out["ok"]:
             out["warnings"] = ["There is no object %s; the command worked on the others." % ", ".join(map(str, lost[:20]))]
         made = out.get("result")
