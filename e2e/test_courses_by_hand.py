@@ -50,6 +50,11 @@ def test_the_first_step_on_solids_says_what_the_kernel_is_and_how_large(page, ap
         (body["kernel"] if "kernel" in body else body).update({"available": False, "installing": False, **said})
         route.fulfill(response=got, json=body)
 
+    def quiet(ws):
+        server = ws.connect_to_server()
+        server.on_message(lambda m: None if '"kernel"' in str(m) else ws.send(m))
+
+    page.route_web_socket(re.compile("/api/"), quiet)
     page.route("**/api/capabilities", without)
     page.route("**/api/kernel/status", without)
     page.route("**/api/kernel/install", without)

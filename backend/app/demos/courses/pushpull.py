@@ -92,8 +92,8 @@ BOX = Lesson(
              is_hollow, push_in, ("-47",), "dx-push", ((60, 40, 50), (60, 40, 3))),
         Step("Round the outside corners", "Choose Round edge, click an upright corner, type 5 and press Enter. Shift adds more edges.",
              rounder, soften, ("5",), "dx-round", ((0, 0, 25), (120, 0, 25), (120, 80, 25))),
-        Step("Add the lid beside it", "Draw a second rectangle of 120,80 on the ground beside the box and pull it up by 3.",
-             lambda d: len(solids(d)) > 1, second_box, ("120,80", "3"), "dx-rect", ((140, 0, 0), (260, 80, 0))),
+        Step("Add the lid beside it", "Choose Rectangle and draw a second one of 120,80 on the ground behind the box, clear of its walls. Then click it, type 3 and press Enter.",
+             lambda d: len(solids(d)) > 1, second_box, ("120,80", "3"), "dx-rect", ((0, 200, 0), (120, 280, 0))),
         Step("Send it to a printer", "Choose Export and give the file a name ending in .stl or .3mf.",
              model_file, box_stl, (), "x:export", writes=True),
     ))
@@ -171,8 +171,8 @@ def instances(d: Desk) -> list:
 
 def copies(d: Desk) -> None:
     lib = d.get("/direct")["library"][0]
-    for x in (1550, 3050):
-        d.cmd("compplace", component=lib["id"], at=[x, 50, 0], degrees=0)
+    for y in (1000, 2000):
+        d.cmd("compplace", component=lib["id"], at=[50, y, 0], degrees=0)
 
 
 def trim_all(d: Desk) -> None:
@@ -188,11 +188,11 @@ POSTS = Lesson(
     "copies", "Copies that follow", "Turn a post into a component, place copies and change all of them at once.",
     template="part", name="Posts", kernel=True, setup=one_post,
     steps=(
-        Step("Make it a component", "Click the post, then press Component in the Outliner and name it Post.",
-             lambda d: bool(d.get("/direct")["library"]), component, ("Post",), "panel:direct#Component", ((50, 0, 1200),)),
-        Step("Place two copies", "Press Post under Components in the Outliner, then click the ground where each copy belongs.",
-             lambda d: len(solids(d)) >= 3, copies, (), "panel:direct", ((1550, 50, 0), (3050, 50, 0))),
-        Step("Change one, change all", "Choose Push or pull faces, click the top of one post, type -300 and press Enter. Every copy follows.",
+        Step("Make it a component", "In the Outliner click the post in the list under Model, then press Component.",
+             lambda d: bool(d.get("/direct")["library"]), component, (), "panel:direct#Component"),
+        Step("Place two copies", "In the Outliner press the new component under Components, then click the ground where each copy belongs.",
+             lambda d: len(solids(d)) >= 3, copies, (), "panel:direct", ((50, 1000, 0), (50, 2000, 0))),
+        Step("Change one, change all", "Turn the mouse wheel over the top of one post until you see its top face well. Choose Push or pull faces, click that face, type -300 and press Enter. Every copy follows.",
              lambda d: heights(d) != d.mark.get("was") and len(set(heights(d))) == 1, trim_all, ("-300",), "dx-push", ((50, 50, 2400),), mark=heights),
     ))
 
