@@ -76,17 +76,41 @@ export class DirectTools {
 
   get current(): string { return this.tool?.id ?? ''; }
 
-  async choose(id: string): Promise<void> {
+  async choose(id: string, keep = false): Promise<void> {
     const doc = docStore.activeId;
     if (doc && this.running) {
       const state = await api.cancelCommand(doc).catch(() => null);
       if (state) document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc, state } }));
     }
-    await view3d()?.with3d(() => { this.set(this.current === id ? null : id); });
+    await view3d()?.with3d(() => {
+      const came = this.came;
+      this.came = '';
+      if (this.current !== id) { this.set(id); return; }
+      if (came === 'held') { this.set(null); this.set(id); return; }
+      if (came === 'next' || keep) { this.vp.canvas.focus({ preventScroll: true }); return; }
+      this.set(null);
+    });
+  }
+
+  private came: '' | 'next' | 'held' = '';
+
+  /** A tool hands over to the one that comes after it, unless another one was chosen meanwhile; a press on that one then keeps it. */
+  handOver(from: Tool, id: string): Tool | null {
+    if (this.tool !== from) return this.current === id ? this.tool : null;
+    this.set(id);
+    this.came = 'next';
+    return this.tool;
+  }
+
+  lend(id: string): Tool | null {
+    this.set(id);
+    this.came = 'held';
+    return this.tool;
   }
 
   set(id: string | null): void {
     if ((id ?? '') === this.current) return;
+    this.came = '';
     this.tool?.stop?.();
     this.layer.clear();
     this.infer.reset();

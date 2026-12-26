@@ -257,9 +257,11 @@ export class DrawTool implements Tool {
   private async send(shapes: Args[], chain: boolean): Promise<void> {
     const had = new Set(this.areas().map(({ d, a }) => `${d.id}:${a.at.map((v) => v.toFixed(5)).join()}:${a.area.toFixed(6)}`));
     const made = await this.host.run('facedraw', { ...this.target(), shapes });
-    if (!made) { this.clear(); this.words(); return; }
+    if (!made && this.host.tool === this) { this.clear(); this.words(); }
+    if (!made) return;
     const fresh = this.areas().filter(({ d, a }) => d.id === made.id && !had.has(`${d.id}:${a.at.map((v) => v.toFixed(5)).join()}:${a.area.toFixed(6)}`));
     if (fresh.length) { this.done(fresh); return; }
+    if (this.host.tool !== this) return;
     if (!chain) { this.clear(); this.words(); return; }
     this.pts.push(shapes[0].b as Vec3);
     this.host.infer.lock = null;
@@ -267,11 +269,12 @@ export class DrawTool implements Tool {
   }
 
   private done(fresh: Array<{ d: Drawing; a: Area }>): void {
-    this.clear();
-    if (DrawTool.stay || !fresh.length) { this.words(); return; }
+    const here = this.host.tool === this;
+    if (here) this.clear();
+    if (here && DrawTool.stay) { this.words(); return; }
     const best = fresh.reduce((x, y) => (y.a.area < x.a.area ? y : x));
-    this.host.set('push');
-    if (this.host.tool instanceof PushTool) this.host.tool.aim(best.a, best.d);
+    const push = this.host.handOver(this, 'push');
+    if (push instanceof PushTool) push.aim(best.a, best.d);
   }
 
   private async finishStroke(): Promise<void> {
@@ -283,6 +286,7 @@ export class DrawTool implements Tool {
       const row = this.areas().filter(({ d }) => d.id === made.id).sort((x, y) => dist(x.a.at, spot) - dist(y.a.at, spot));
       if (row.length) { this.done(row.slice(0, 1)); return; }
     }
+    if (this.host.tool !== this) return;
     this.clear();
     this.words();
   }

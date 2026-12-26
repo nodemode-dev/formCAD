@@ -179,10 +179,10 @@ export class Picked implements ViewLayer {
 
   private start(a: { body: number; face: number; at: Vec3; dir: Vec3 }): void {
     this.hot = false;
-    this.tools.set('push');
-    const tool = this.tools.tool;
+    const tool = this.tools.lend('push');
     if (!(tool instanceof PushTool)) return;
     tool.hold(a.body, a.face, a.at, a.dir, (d) => {
+      if (this.tools.tool !== tool) return;
       this.tools.set(null);
       const at = add(a.at, mul(a.dir, d));
       const face = faceLike(this.vp, a.body, at, a.dir);

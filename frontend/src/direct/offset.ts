@@ -155,9 +155,9 @@ export class OffsetTool implements Tool {
     const at = made.at as Vec3 | null;
     const got = (direct.state?.drawings ?? []).filter((x) => x.id === made.id).flatMap((x: Drawing) => x.regions.map((a) => ({ x, a })));
     const next = at ? got.sort((p, q) => dist(p.a.at, at) - dist(q.a.at, at))[0] : undefined;
-    if (!next) { this.words(); return; }
-    this.host.set('push');
-    if (this.host.tool instanceof PushTool) this.host.tool.aim(next.a, next.x);
+    if (!next) { if (this.host.tool === this) this.words(); return; }
+    const push = this.host.handOver(this, 'push');
+    if (push instanceof PushTool) push.aim(next.a, next.x);
   }
 
   private drop(): void {

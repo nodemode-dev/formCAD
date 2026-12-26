@@ -115,9 +115,9 @@ onView3d((c) => { if (c.vp) attach(c.vp); });
 
 registerDockPanel(directPanel(() => tools, () => live));
 
-async function choose(id: string): Promise<void> {
+async function choose(id: string, keep = false): Promise<void> {
   view3d()?.create();
-  await tools?.choose(id);
+  await tools?.choose(id, keep);
 }
 
 for (const [id, label, , ic] of TOOLS) commands.add({ id: `dx-${id}`, label, group: 'Model', icon: ic, run: () => { void choose(id); }, enabled: has, checked: () => tools?.current === id });
@@ -133,7 +133,7 @@ commands.add({ id: 'dx-photo', label: 'Match a Photo...', group: 'Model', icon: 
 registerInterceptor(['photomatch'], () => { if (!has()) return false; void match(); return true; });
 commands.add({ id: 'dx-outliner', label: 'Outliner', group: 'Window', icon: 'viewList', run: () => document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: 'panel:reveal:direct' } })), enabled: has });
 
-const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool); return true; });
+const pass = (names: string[], tool: string): void => registerInterceptor(names, () => { if (!has()) return false; void choose(tool, true); return true; });
 pass(['pushpull', 'offsetface', 'moveedge'], 'push');
 pass(['faceoffset'], 'offset');
 pass(['roundedge'], 'round');
