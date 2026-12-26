@@ -67,3 +67,22 @@ def test_a_dialog_of_a_routine_works_in_the_window(page, api, data_dir):
     until(lambda: not api.state()["active"], what="the routine to stop")
     time.sleep(0.1)
     assert len([e for e in api.snapshot()["entities"] if e["kind"] == "lwpolyline"]) == 1
+
+
+def test_a_late_answer_does_not_take_back_what_was_typed_after_it(page, api, data_dir):
+    _routine(page, api, data_dir)
+    type_in(page, "DOORDLG")
+    box = page.locator(".rd-scrim .cv-dialog")
+    box.wait_for(state="visible", timeout=5000)
+    page.evaluate("""() => { const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (o && o.method === 'POST') await new Promise((ok) => setTimeout(ok, 400)); return r; }; }""")
+    width = box.get_by_label("Width")
+    width.fill("500")
+    box.get_by_label("With frame").check()
+    width.fill("750")
+    page.wait_for_timeout(1000)
+    assert width.input_value() == "750"
+    box.get_by_role("button", name="OK").click()
+    box.wait_for(state="hidden", timeout=8000)
+    until(lambda: not api.state()["active"], what="the routine to end")
+    ents = [e for e in api.snapshot()["entities"] if e["kind"] == "lwpolyline"]
+    assert max(v["p"][0] for v in ents[0]["vertices"]) == 750

@@ -33,6 +33,7 @@ export class RoutineDialog extends Dialog {
   private drawn = '';
   private quiet = false;
   private busy: Promise<void> = Promise.resolve();
+  private waiting = 0;
   private readonly nodes = new Map<number, HTMLElement>();
   private readonly fields = new Map<string, HTMLInputElement | HTMLSelectElement>();
   private readonly sent = new Map<string, string>();
@@ -67,10 +68,10 @@ export class RoutineDialog extends Dialog {
     if (fresh) {
       this.nodes.clear();
       this.fields.clear();
+      this.sent.clear();
       this.drawn = shape(picture.root);
       this.body.replaceChildren(this.make(picture.root));
     }
-    this.sent.clear();
     this.fill(picture.root);
     if (!this.isOpen) { this.quiet = false; this.open(this.fields.get(picture.focus) ?? null); }
   }
@@ -80,18 +81,21 @@ export class RoutineDialog extends Dialog {
     this.quiet = true;
     this.picture = null;
     this.drawn = '';
+    this.sent.clear();
     this.close();
   }
 
   private send(what: { tile: string; value?: string; reason: number } | null): Promise<void> {
     const round = this.picture?.round ?? 0, doc = this.doc;
     const values = what ? this.values() : {};
+    this.waiting++;
     this.busy = this.busy.then(async () => {
       try {
         const now = this.picture?.round ?? round;
         const state: CommandLineState = what ? await api.sendInput(doc, JSON.stringify({ ...what, values, round: now })) : await api.cancelCommand(doc);
         document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc, state } }));
       } catch (e) { toast(e instanceof ApiError || e instanceof Error ? e.message : t('The engine did not answer'), 'error'); }
+      this.waiting--;
     });
     return this.busy;
   }
@@ -197,6 +201,9 @@ export class RoutineDialog extends Dialog {
       setText(node.querySelector('span') as HTMLElement, bare(n.label));
       setClass(node, 'is-off', !n.enabled);
       f.disabled = !n.enabled;
+      const known = this.sent.get(n.key);
+      const newer = known !== undefined && (this.waiting > 1 || (document.activeElement === f && this.read(f) !== known));
+      if (newer) return;
       if (f instanceof HTMLSelectElement) {
         patchList(f, n.list.map((text, i) => ({ text, i })), {
           key: (x) => String(x.i),
