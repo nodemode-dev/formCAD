@@ -1,3 +1,5 @@
+import math
+
 from app.dim import features, regen
 from app.drawann import viewsrc
 
@@ -22,6 +24,7 @@ FOLLOWERS = {
 }
 DEFAULT_FOLLOWERS = ("def_point", "text_point")
 MARK_POINTS = ("jog_center", "jog_point", "jog", "sector_pt")
+RADIAL = ("radius", "diameter", "jogged")
 
 
 def linkable(dim):
@@ -33,9 +36,28 @@ def _pt(dim, name):
     return (float(v[0]), float(v[1])) if v else None
 
 
+def _round_links(d, dim, space, tol):
+    a, b = _pt(dim, "def_point"), _pt(dim, "p15")
+    if a is None or b is None:
+        return {}
+    whole = dim.dim_type == "diameter"
+    c = ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) if whole else a
+    found = features.find_round(d, c, math.hypot(b[0] - c[0], b[1] - c[1]), space, tol)
+    if found is None:
+        return {}
+    e, centre = found
+
+    def rim(p):
+        return features.segment_link(e, centre["i"], p) if "i" in centre else features.circle_link(e, p)
+
+    return {"def_point": rim(a) if whole else centre, "p15": rim(b)}
+
+
 def attach(d, dim, space=None, hints=None):
     links = dict(hints or {})
     tol = d.tolerances["absolute"] * 10.0
+    if dim.dim_type in RADIAL and not links:
+        links = _round_links(d, dim, space or dim.owner, tol)
     for name in linkable(dim):
         if name in links:
             continue
@@ -93,7 +115,36 @@ def _again(d, dim, handles, p, tol):
                 rank = features.RANK.get(link["t"], 3)
                 if best is None or rank < best[0]:
                     best = (rank, dict(link, h=h))
+        if best is None and dim.dim_type in RADIAL:
+            link = features.rim_link(e, p, tol)
+            if link:
+                best = (4, link)
     return best[1] if best else None
+
+
+def _carry(ent, old, new):
+    """Text and jog of a radial dimension keep their place beside the arrow when the round shape changes size or turns."""
+    (c0, p0), (c1, p1) = old, new
+    r0, r1 = math.dist(c0, p0), math.dist(c1, p1)
+    if r0 < 1e-12 or r1 < 1e-12:
+        return
+    a = math.atan2(p1[1] - c1[1], p1[0] - c1[0]) - math.atan2(p0[1] - c0[1], p0[0] - c0[0])
+    cs, sn = math.cos(a), math.sin(a)
+
+    def put(v):
+        inside = math.dist(v[:2], c0) <= r0
+        o0, o1, k = (c0, c1, r1 / r0) if inside else (p0, p1, 1.0)
+        x, y = (v[0] - o0[0]) * k, (v[1] - o0[1]) * k
+        return [o1[0] + cs * x - sn * y, o1[1] + sn * x + cs * y]
+
+    if ent.text_point:
+        ent.text_point = put(ent.text_point) + [0.0]
+    ent.marks = {k: put(v) if k in ("jog_center", "jog_point") and v else v for k, v in ent.marks.items()}
+
+
+def _axis(dim):
+    a, b = _pt(dim, "def_point"), _pt(dim, "p15")
+    return ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0) if dim.dim_type == "diameter" else a, b
 
 
 def follow(doc, changed):
@@ -131,6 +182,9 @@ def follow(doc, changed):
                 keep[name] = link
                 continue
             if dim_changed and link.get("h") not in changed:
+                turned = None if viewsrc.is_view(obj) else features.turned_link(obj, link, cur)
+                if turned:
+                    keep[name] = turned
                 dropped = True
                 continue
             keep[name] = link
@@ -152,8 +206,16 @@ def follow(doc, changed):
                     if v:
                         marks[key] = [v[0] + vx, v[1] + vy]
                 ent.marks = marks
+            before = _axis(ent) if ent.dim_type in RADIAL and not rigid and not dim_changed else None
             for name, (dx, dy) in moves.items():
                 _shift_point(ent, name, dx, dy)
+            if before and before[0] and before[1]:
+                _carry(ent, before, _axis(ent))
+        if ent.dim_type == "center" and "p15" in keep and ent.marks.get("radius") is not None:
+            obj = d.ents.get(keep["p15"].get("h"))
+            found = features.round_of(obj, keep["p15"]) if obj is not None else None
+            if found:
+                ent.marks = {**ent.marks, "radius": found[1]}
         if ctx is None:
             ctx = regen.make_context(doc)
         regen.refresh(doc, ent, ctx, keep_block=False)
