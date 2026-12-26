@@ -4,6 +4,7 @@ from app.param import adapt, explain
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
+from app.solve import shift
 from app.solve.errors import SolverFault
 
 TOL = 1e-12
@@ -94,6 +95,9 @@ def attempt(d, net, rec, value, force=False):
     net.recs[rec["id"]] = rec
     size = sk.measure(rec["kind"], refs, rec.get("ctx")) if value is not None else None
     rep = sk.solve()
+    if size is not None and abs(size - value) > TOL and (rep.ok or not rep.cores) and not any(r["id"] == rec["id"] for r in rep.redundant):
+        if shift.settle(sk, [(rec["kind"], refs, value)], before) is not None:
+            rep = sk.solve()
     if rep.ok and size is not None and abs(size - value) > TOL and not sk.sound(before, every=True):
         sk._x = list(before)
         if not sk.reach([(rec["id"], size, value)], STEPS):
@@ -322,8 +326,7 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
     seeds = sorted({h for r in changed for h in adapt.handles_of(r)})
     net = adapt.load(d, seeds=seeds, scope=scope)
     start = list(net.sk._x)
-    rep = net.sk.solve(analyse=False)
-    if not rep.ok or not net.sk.sound(start, every=True):
+    if shift.settle(net.sk, [(r["kind"], net.refs(r["refs"]), values[r["id"]]) for r in changed], start) is None:
         net = adapt.load(d, seeds=seeds, scope=S.Scope(d))
         for r in changed:
             net.add_record(r, value=float(r.get("value") or 0.0))

@@ -249,7 +249,7 @@ def test_corners_of_a_sized_rectangle_can_be_rounded_and_cut_and_its_size_edited
 
 
 def test_a_fillet_that_cannot_keep_a_relation_says_which(doc):
-    start(doc)
+    doc.command("constraintinfer", value=1)
     doc.type("POLYGON", "6", "100,100", "I", "20")
     h = doc.handles()[0]
     p = corners(doc, h)
