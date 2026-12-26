@@ -3,6 +3,7 @@ import os
 from app.demos.courses.kit import Course, Desk, Lesson, Step
 
 CONCRETE = {"kind": "rect", "w": 300, "d": 500}
+SQUARE = ((0, 0), (6000, 0), (6000, 6000), (0, 6000))
 
 
 def add(d: Desk, **what) -> dict:
@@ -41,8 +42,8 @@ FRAME = Lesson(
     steps=(
         Step("Place four columns", "Choose Column and click four crossings of the grid that make a square. Press Escape when they stand.",
              lambda d: len(d.building("column")) >= 4, columns, (), "tr-column", ((0, 0, 0), (6000, 0, 0), (6000, 6000, 0), (0, 6000, 0))),
-        Step("Join them with beams", "Choose Beam and click from column to column. The beams sit at the top.",
-             lambda d: len(d.building("beam")) >= 3, beams, (), "tr-beam", ((0, 0, 4000), (6000, 0, 4000), (6000, 6000, 4000), (0, 6000, 4000), (0, 0, 4000))),
+        Step("Join them with beams", "Choose Beam. Every beam takes two clicks, on one column and on the next. Go all the way round, so that four beams stand at the top.",
+             lambda d: len(d.building("beam")) >= 4, beams, (), "tr-beam", tuple((x, y, 4000) for a, b in zip(SQUARE, SQUARE[1:] + SQUARE[:1]) for x, y in (a, b))),
         Step("Connect every joint", "Choose Connections and press Connect every joint. Plates, bolts, welds and base plates appear, and the beams are cut to fit.",
              lambda d: bool(d.building("connection")), connect, (), "panel:bimsteel#Connect every joint"),
     ))

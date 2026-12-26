@@ -18,6 +18,7 @@ import { finishLesson, keepPlace, lessonsDone, placeIn, sessionOf, SESSIONS, typ
 
 const LIVE_KEY = 'formCAD.guide';
 const MOST_KEYS = 8;
+const FILE_LOOK = 1500;
 const SOLID = new Set(['part', 'bim', 'civil', 'steel']);
 
 interface Live { course: CourseInfo; lesson: LessonInfo; doc: string; step: number; mark: Mark; waiting: boolean; made: string[]; said: number }
@@ -45,6 +46,7 @@ class Guide {
   private folded = false;
   private needed = -1;
   private resuming = false;
+  private was = '';
 
   constructor(private readonly stage: HTMLElement) {
     this.pointer = new MovePointer(stage);
@@ -72,7 +74,8 @@ class Guide {
     onNoticeHistory(() => { if (this.live && !this.away()) this.look(); });
     docStore.onChange(() => this.follow());
     onLanguage(() => this.paint());
-    kernelOffer.onChange(() => { this.need(); if (!kernelOffer.missing) void this.prepare(); });
+    window.setInterval(() => { const l = this.live; if (l?.lesson.steps[l.step]?.writes && !document.hidden && !this.away()) this.look(); }, FILE_LOOK);
+    kernelOffer.onChange(() => { this.need(); this.last(); if (!kernelOffer.missing) void this.prepare(); });
   }
 
   /** The line on the missing geometry kernel stays through the step it was installed in, so that the card keeps its place. */
@@ -86,9 +89,15 @@ class Guide {
     setClass(this.root, 'is-needing', on);
     if (!on) return;
     const button = q<HTMLButtonElement>(box, 'button');
-    setText(q(box, 'span'), !k.missing ? t('The geometry kernel is installed. Carry on.') : k.installing ? `${t('Installing kernel')} ${Math.round(k.progress * 100)}%` : k.said ? t(k.said) : t('Solid shapes need the geometry kernel: about 180 MB to download once, 700 MB on disk.'));
+    setText(q(box, 'span'), !k.missing ? t('The geometry kernel is installed. Carry on.') : k.installing ? `${t('Installing kernel')} ${Math.round(k.progress * 100)}%` : `${k.said ? `${t(k.said)} ` : ''}${t('Solid shapes need the geometry kernel: about 180 MB to download once, 700 MB on disk.')}`);
     setText(button, t('Install kernel'));
     button.style.visibility = k.missing && !k.installing ? '' : 'hidden';
+  }
+
+  /** The small line of the card: the step that was just done, or what the first step on solids stands on. */
+  private last(): void {
+    const l = this.live, ready = !!l?.lesson.kernel && l.step === 0 && !this.away() && !kernelOffer.missing;
+    setText(q(this.root, '.cv-guide-was'), this.was ? `${t('Done')}: ${t(this.was)}` : ready ? t('The geometry kernel for solids is installed, about 700 MB on disk.') : '');
   }
 
   get running(): string | null { return this.live?.course.id ?? null; }
@@ -126,6 +135,7 @@ class Guide {
       this.folded = false;
       this.listing = false;
       this.needed = -1;
+      this.was = '';
       this.live = { course, lesson, doc: doc.id, step, mark, waiting, made: [], said: lastNotice() };
       this.keep();
       this.paint();
@@ -175,6 +185,7 @@ class Guide {
 
   leave(): void {
     this.live = null;
+    this.was = '';
     this.listing = false;
     this.keep();
     this.unpulse();
@@ -293,7 +304,7 @@ class Guide {
     this.unpulse();
     this.pointer.stop();
     if (this.over()) finishLesson(live.course, live.lesson.id);
-    setText(q(this.root, '.cv-guide-was'), was ? `${t('Done')}: ${t(was)}` : '');
+    this.was = was;
     this.keep();
     this.paint();
     document.dispatchEvent(new CustomEvent('formcad:guide', { detail: { id: live.course.id, lesson: live.lesson.id, step, done: this.over() } }));
@@ -340,6 +351,7 @@ class Guide {
     const live = this.live;
     setHidden(this.root, !live);
     this.need();
+    this.last();
     if (!live) return;
     const { course, lesson, step } = live;
     const total = lesson.steps.length;

@@ -29,6 +29,10 @@ def mark(kind: str, pts, text: str = "", n: int = 0):
     return do
 
 
+def room_checked(d: Desk) -> bool:
+    return any(abs(float(m.get("value") or 0) - 3360) < 60 for m in marks(d, "dimension"))
+
+
 def settle(d: Desk) -> None:
     d.patch("/review/marks/%s" % marks(d)[0]["id"], {"status": "Accepted"})
 
@@ -55,8 +59,8 @@ MARKUP = Lesson(
              lambda d: bool(marks(d, "callout", "text", "note", "textbox")), mark("callout", ((141, 140), (215, 95)), "Move 600 mm to the right"), ("Move 600 mm to the right",), "tr-callout", ((141, 140), (215, 95))),
         Step("Set the scale", "Choose Set Scale and type 50, as the title of the sheet says. Sizes on the sheet are then true sizes.",
              lambda d: abs(float(page(d).get("scale") or 0) - 50) < 0.5, lambda d: set_scale(d), ("50",), "tr-scale"),
-        Step("Check a size", "Choose Dimension and click both ends of a wall. The clear width of the large room is 3360.",
-             lambda d: bool(marks(d, "dimension")), mark("dimension", ((X0, 175), (P.PART, 175))), (), "tr-dimension", ((X0, 175), (P.PART, 175))),
+        Step("Check a size", "Choose Dimension and click across the large room on the left, from the inside of the outer wall to the partition. It is 3360 wide.",
+             room_checked, mark("dimension", ((X0, 175), (P.PART, 175))), (), "tr-dimension", ((X0, 175), (P.PART, 175))),
         Step("Save the marked PDF", "Choose Save Marked PDF. Your notes are real PDF comments that every PDF reader shows.",
              lambda d: bool(d.files(".pdf")), marked_pdf, (), "tr-save-pdf", writes=True),
     ))
@@ -130,9 +134,14 @@ MEASURE = Lesson(
 
 
 def measured(d: Desk) -> None:
+    """Names of their own, so that the lesson leaves the prices of a real floor alone; a price kept from an earlier try is taken off."""
     load(False)(d)
-    for step in MEASURE.steps[:3]:
-        step.do(d)
+    set_scale(d)
+    measure("area", "Studio floor", FLOOR)(d)
+    measure("length", "Studio skirting", FLOOR)(d)
+    for i in items(d):
+        if any(float(i.get(k) or 0) for k in ("unit_cost", "waste")):
+            d.patch("/review/takeoff/items/%s" % i["id"], {"unit_cost": 0, "waste": 0})
 
 
 def price(d: Desk) -> None:

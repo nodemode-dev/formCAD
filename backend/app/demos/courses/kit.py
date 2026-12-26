@@ -9,6 +9,8 @@ from fastapi import HTTPException
 from fastapi.params import Param
 from pydantic import BaseModel
 
+from app.demos.courses import written
+
 FILE = re.compile(r"((?:[A-Za-z]:[\\/]|/)[^\n\"<>|*?]*?\.[A-Za-z0-9]{2,6})(?=$|[\s·,;:)]|\.(?:\s|$))")
 
 
@@ -104,6 +106,7 @@ class Desk:
         self.id = doc.id
         self.said = list(made)
         self.mark = mark or {}
+        written.watch()
 
     def call(self, method: str, tail: str, body=None, **query):
         endpoint, path = route(method, "/api/docs/%s%s" % (self.id, tail))
@@ -161,6 +164,9 @@ class Desk:
         found = {m.group(1) for text in self.said for m in FILE.finditer(str(text))}
         folder = config.outputs_dir()
         found.update(str(p) for p in folder.rglob("*") if p.is_file())
+        own = str(config.data_dir()) + os.sep
+        kept = (str(folder) + os.sep, str(config.projects_dir()) + os.sep)
+        found.update(p for p in written.since(since) if not p.startswith(own) or p.startswith(kept))
         out = [str(t)[5:] for t in self.said if str(t).startswith("done:") and str(t).lower().endswith(tuple(ext))]
         for p in sorted(found):
             try:
