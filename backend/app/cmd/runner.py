@@ -173,6 +173,7 @@ class CommandRunner:
         self.script = None
         self.recorder = None
         self.later: list = []
+        self.repeating = ""
 
     def rec(self, kind: str, *args) -> None:
         r = self.recorder
@@ -703,21 +704,38 @@ class CommandRunner:
         if transparent:
             word = word[1:]
         spec = registry.resolve(word)
+        if spec is not None and not transparent and self._own_routine(word, spec, rest):
+            return
         if spec is None:
             from app.cmd import barred
             from app.lisp import hooks
 
             if not barred.lisp_refusal(self) and not transparent and hooks.lisp_command(self, word, rest):
                 return
+            from app.cmd import morevars
             from app.sysvars import known
 
             bare = word.upper()
-            if known(bare) and not word.startswith(("_", ".", "-")):
+            if (known(bare) or morevars.known(bare)) and not word.startswith(("_", ".", "-")):
                 self._launch("setvar", [bare] + rest, False)
                 return
-            self._fail("Unknown command: %s" % word.upper())
+            from app.cmd import typedhints
+
+            self._fail("Unknown command: %s%s" % (word.upper(), typedhints.hint(word)))
             return
         self._launch(spec.name, rest, transparent)
+
+    def _own_routine(self, word: str, spec, rest: list) -> bool:
+        """A loaded LISP command goes before a short name or one of the small extra commands of the same name."""
+        s = getattr(self.doc, "lisp_session", None)
+        if s is None or word.startswith(("_", ".", "-")) or s.user_command(word) is None:
+            return False
+        if word.lower() == spec.name and spec.fn.__module__.rpartition(".")[2] not in ("typedtools", "zz_typednames"):
+            return False
+        from app.cmd import barred
+        from app.lisp import hooks
+
+        return not barred.lisp_refusal(self) and hooks.lisp_command(self, word, rest)
 
     def _fail(self, msg: str) -> None:
         self.error = msg
@@ -941,6 +959,12 @@ class CommandRunner:
         self.snap_override = None
         if run.spec.repeatable:
             self.last_cmd = run.spec.name
+        if self.repeating:
+            if status == "cancel" or (run.spec.name != self.repeating and run.spec.name != "multiple"):
+                self.repeating = ""
+            elif run.spec.name == self.repeating and run.prompt is not None:
+                again = self.repeating
+                self.later.append(lambda: self._launch(again, [], False))
         if step is not None:
             doc.selection = []
             doc.announce("edit")

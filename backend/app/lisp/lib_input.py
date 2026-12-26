@@ -2,7 +2,7 @@ import math
 import re
 from dataclasses import replace
 
-from app.cmd import jig, prompts, units
+from app.cmd import jig, prompts, ucs, units
 from app.cmd.prompts import Input, InputError, Prompt
 from app.lisp.registry import bad_type, fn, string
 from app.lisp.types import EName, MISSING, from_list, mkpoint, point_of
@@ -177,13 +177,17 @@ def _msg(p):
     return p
 
 
-def _base(b):
+def _plane(L):
+    return ucs.current(L.ctx.runner.doc)
+
+
+def _base(L, b):
     if b is None:
         return None
     p = point_of(b)
     if p is None:
         raise bad_type("2D/3D point", b)
-    return p
+    return _plane(L).to_world(p)[:len(p)]
 
 
 def _checks(bits, v, L) -> bool:
@@ -215,7 +219,7 @@ def _gp(L, prompt: Prompt, bits, kws):
     if inp is None:
         return None
     if inp.kind == "point":
-        return mkpoint([inp.value[0], inp.value[1], inp.value[2] if len(inp.value) > 2 else 0.0])
+        return mkpoint(_plane(L).from_world(inp.value))
     if inp.kind in ("keyword", "text"):
         return inp.value
     if inp.kind == "number":
@@ -230,7 +234,7 @@ def f_getpoint(L, a=None, b=None):
     if type(a) is str or a is None:
         msg = _msg(a)
     else:
-        base = _base(a)
+        base = _base(L, a)
         msg = _msg(b)
     bits, kws = take_init(L)
     p = _prompt(msg, ("point",) + (("text",) if bits & BIT_TEXT else ()), kws, point_parser(kws, bits), base)
@@ -241,7 +245,7 @@ def f_getpoint(L, a=None, b=None):
 
 @fn("getcorner", 1, 2)
 def f_getcorner(L, base, msg=None):
-    b = _base(base)
+    b = _base(L, base)
     bits, kws = take_init(L)
     p = _prompt(_msg(msg), ("point",), kws, point_parser(kws, bits), b, rect_corner=True)
     p.jig = lambda cur, b0=b: [jig.poly([[b0[0], b0[1]], [cur[0], b0[1]], [cur[0], cur[1]], [b0[0], cur[1]]], True)]
@@ -263,7 +267,7 @@ def f_getdist(L, a=None, b=None):
     if type(a) is str or a is None:
         msg = _msg(a)
     else:
-        base = _base(a)
+        base = _base(L, a)
         msg = _msg(b)
     bits, kws = take_init(L)
     while True:
@@ -302,7 +306,7 @@ def _angle(L, a, b, absolute: bool):
     if type(a) is str or a is None:
         msg = _msg(a)
     else:
-        base = _base(a)
+        base = _base(L, a)
         msg = _msg(b)
     bits, kws = take_init(L)
     h = L.ctx.runner.doc.drawing.header
@@ -330,6 +334,9 @@ def _angle(L, a, b, absolute: bool):
             direction = math.atan2(second.value[1] - first[1], second.value[0] - first[0]) % (2 * math.pi)
         if direction is None:
             return None
+        turned = _plane(L).angle
+        if turned:
+            direction = (direction - turned) % math.tau
         val = direction if absolute else units.angle_for_display(direction, angbase, angdir)
         if _checks(bits, val, L):
             return val
@@ -431,7 +438,7 @@ def f_entsel(L, msg=None):
         if inp.kind == "entity":
             v = inp.value
             pt = v.get("point") or [0.0, 0.0]
-            return from_list([EName(int(v["handle"])), mkpoint([pt[0], pt[1], pt[2] if len(pt) > 2 else 0.0])])
+            return from_list([EName(int(v["handle"])), mkpoint(_plane(L).from_world(pt))])
         return None
 
 

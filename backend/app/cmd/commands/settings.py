@@ -2,7 +2,7 @@ import fnmatch
 import math
 import re
 
-from app.cmd import layer_flow, units
+from app.cmd import layer_flow, morevars, units
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
 from app.doc import geom
@@ -24,6 +24,9 @@ def setvar(ctx):
     if r.kind != "text":
         return
     name = r.value.strip().upper()
+    if not sv.known(name) and morevars.known(name):
+        yield from _more_var(ctx, name)
+        return
     if not sv.known(name) and name not in ctx.d.header:
         ctx.say("Unknown variable %s. Type SETVAR ? to list variables." % name)
         return
@@ -43,8 +46,27 @@ def setvar(ctx):
             ctx.say(str(err))
 
 
+def _more_var(ctx, name):
+    cur = sv.format_value(morevars.get(ctx.doc, name))
+    if name in morevars.WORKED:
+        ctx.say("%s = %s (read only)" % (name, cur))
+        return
+    v = yield ctx.text("Enter new value for %s" % name, cur)
+    if v.kind == "text":
+        try:
+            morevars.put(ctx.doc, name, v.value)
+        except ValueError as err:
+            raise CommandError(str(err))
+
+
 @executes("setvar")
 def setvar_exec(ctx, args):
+    given = str(args.get("name", "")).strip().upper()
+    if not sv.known(given) and morevars.known(given):
+        try:
+            return {"name": given, "value": morevars.put(ctx.doc, given, args.get("value"))}
+        except ValueError as err:
+            raise CommandError(str(err))
     try:
         val = sv.set_var(ctx.doc, str(args.get("name", "")), args.get("value"))
     except sv.SysvarError as err:
@@ -56,6 +78,9 @@ def setvar_exec(ctx, args):
 def getvar(ctx):
     r = yield ctx.word("Enter variable name")
     if r.kind != "text":
+        return
+    if not sv.known(r.value.strip().upper()) and morevars.known(r.value):
+        ctx.say("%s = %s" % (r.value.strip().upper(), sv.format_value(morevars.get(ctx.doc, r.value))))
         return
     try:
         val = sv.get_var(ctx.doc, r.value)
