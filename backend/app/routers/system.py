@@ -7,6 +7,7 @@ from fastapi.responses import PlainTextResponse
 from app.core import config
 from app.interchange import foreign
 from app.services import bim, kernel
+from app.sysvars import registry as sysvars
 
 router = APIRouter(tags=["system"])
 
@@ -25,11 +26,18 @@ KINDS = {
     ".obj": "obj",
     ".svg": "svg",
     ".pdf": "pdf",
+    ".ifc": "ifc",
+    ".ifczip": "ifc",
+    ".glb": "gltf",
+    ".gltf": "gltf",
+    ".ply": "ply",
+    ".dwt": "dwt",
     ".png": "image",
     ".jpg": "image",
     ".jpeg": "image",
 }
 MAX_ITEMS = 500
+MAX_RECENT = 100
 MAX_DEPTH = 4
 NOTICES_CAP = 16 * 1024 * 1024
 
@@ -61,6 +69,7 @@ def capabilities() -> dict:
         "kernel": kernel.describe(),
         "ifc": bim.offer(),
         "desktop": config.is_desktop(),
+        "newDrawings": {"chosen": sysvars.chosen("MEASUREINIT"), "metric": bool(sysvars.session_value("MEASUREINIT"))},
     }
 
 
@@ -98,17 +107,19 @@ def listing(folder: Path, kinds: set[str] | None = None, limit: int = MAX_ITEMS)
 def recent() -> dict:
     from app.doc.service import service
 
-    items = listing(config.projects_dir(), {"project"}, 24)
-    known = {item["path"] for item in items}
+    items: list[dict] = []
     for path in map(Path, service.recent()):
         kind = KINDS.get(path.suffix.lower())
-        if kind in ("project", "dxf", "dwg") and str(path) not in known:
-            try:
-                info = path.stat()
-            except OSError:
-                continue
-            items.append({"name": path.name, "path": str(path), "size": info.st_size, "modified": info.st_mtime, "kind": kind})
-    return {"items": sorted(items, key=lambda item: item["modified"], reverse=True)[:24]}
+        if kind is None or kind == "image":
+            continue
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        items.append({"name": path.name, "path": str(path), "size": info.st_size, "modified": info.st_mtime, "kind": kind})
+    known = {item["path"] for item in items}
+    rest = [item for item in listing(config.projects_dir(), {"project"}, MAX_RECENT) if item["path"] not in known]
+    return {"items": (items + rest)[:MAX_RECENT]}
 
 
 @router.get("/library")
