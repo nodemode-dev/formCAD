@@ -513,7 +513,7 @@ def status(d, sketch=None, handles=None) -> dict:
         st = v["status"]
         if st == "unconstrained":
             st = "under" if h in mine else "none"
-        ents[h] = {"status": st, "dof": v["dof"]}
+        ents[h] = {"status": st, "dof": min(v["dof"], rep.dof) if h in mine else v["dof"]}
     for h in (S.members(d, sk_rec) if sk_rec else []):
         ents.setdefault(h, {"status": "under", "dof": 0})
     dangling = [r["id"] for r in S.constraints(d) if r.get("dangling") and (not sketch or r.get("sketch") == sketch)]
