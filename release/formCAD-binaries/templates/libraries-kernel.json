@@ -342,7 +342,7 @@
       "version": "3, of the Python the archive was built with",
       "licence": "Apache-2.0",
       "source": "https://github.com/openssl/openssl",
-      "files": ["libssl*", "libcrypto*"]
+      "files": ["libssl*", "libcrypto*", "libpyssl.*", "libpycrypto.*", "libpyerrors.*"]
     },
     {
       "name": "SQLite",

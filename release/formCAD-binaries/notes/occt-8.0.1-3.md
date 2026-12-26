@@ -1,0 +1,2 @@
+- GNU Readline, Tcl and Tk are no longer in the Linux archive.
+- jedi and parso, two Python tools for editors that FormCAD never uses, are left out on every system. That is 5,500 files fewer to unpack and check.

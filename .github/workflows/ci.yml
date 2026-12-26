@@ -65,6 +65,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python faults (ruff, rules in ruff.toml)
+        run: |
+          pip install ruff==0.16.9
+          ruff check --output-format github
       - name: Shell syntax and executable bits
         run: |
           status=0

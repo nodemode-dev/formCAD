@@ -197,7 +197,7 @@ def release_notes(kind, record, assets):
     lines = [
         f"# {kind.get('title', kind['program'])} {record['release']}",
         "",
-        f"A separate program that FormCAD downloads when you ask for it and checks file by file. You need nothing from this page unless you install it by hand or want the source.",
+        "A separate program that FormCAD downloads when you ask for it and checks file by file. You need nothing from this page unless you install it by hand or want the source.",
         "",
         f"Tag `{tag}`. Licence: {record['licence']}.",
         "",
