@@ -7,7 +7,7 @@ import { DynamicInput, EMPTY_DYN, type InputField, type DynView } from './dyn';
 import { angleOf, dist, polar } from './geom';
 import { Gripper, type GripRef } from './gripper';
 import { ConstraintLayer, markMenu } from './constraint-layer';
-import { ContextMenu } from './menu';
+import { ContextMenu, type MenuEntry } from './menu';
 import { MenuBuilder, type MenuHost } from './menus';
 import { inputPending, onInputSettled, watchInput } from './pending';
 import { Selector } from './select';
@@ -33,6 +33,7 @@ export interface InteractDeps {
 const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)?$/;
 const SIZE = /^[\d.][\d.\-/]*(['"][\d.\-/]*"?)?$|^[\d.]+e[-+]?\d+$/i;
 const DEG = Math.PI / 180;
+const BOX_PROMPT = /\b(other|opposite) corner\b/i;
 
 function lineItem(p1: Pt, p2: Pt): DisplayItem {
   return {
@@ -340,8 +341,17 @@ export class Interaction implements Ctx {
     return { parts, ok, sep: parts.length > 1 };
   }
 
+  /** The second corner of a rectangle takes a width and a height, to the side where the pointer is. */
+  private boxCorner(): boolean {
+    return !!this.st.base && this.relative() && BOX_PROMPT.test(this.st.prompt);
+  }
+
+  private towards(typed: string, live: number): string {
+    return this.boxCorner() && live < 0 && /^[\d.]/.test(typed) ? `-${typed}` : typed;
+  }
+
   private polarFormat(): boolean {
-    return this.st.base !== null && this.st.base !== undefined && !this.settings.dynpiformat;
+    return !this.boxCorner() &&this.st.base !== null && this.st.base !== undefined && !this.settings.dynpiformat;
   }
 
   private relative(): boolean {
@@ -371,7 +381,8 @@ export class Interaction implements Ctx {
     const gripOn = this.grips.session !== null;
     if (gripOn) {
       const text = this.typedStr();
-      const to = text && !this.grips.session?.ask ? this.grips.typed(text, r.p) : null;
+      if (!text && this.grips.session) this.grips.session.value = null;
+      const to =text && !this.grips.session?.ask ? this.grips.typed(text, r.p) : null;
       if (to) return { ...r, p: to, snap: null, slide: null, cross: null, engaged: [], tip: '' };
     }
     if (!s.dynmode || !(gripOn || (this.st.active && this.st.expect === 'point')) || r.snap) return r;
@@ -391,8 +402,8 @@ export class Interaction implements Ctx {
     const rel = this.relative() && base !== null;
     let x = r.p[0];
     let y = r.p[1];
-    if (v0 !== null && t.sep) x = rel && base ? base[0] + v0 : v0;
-    if (v1 !== null) y = rel && base ? base[1] + v1 : v1;
+    if (v0 !== null && t.sep) x = rel && base ? base[0] + Number(this.towards(t.parts[0], x - base[0])) : v0;
+    if (v1 !== null) y = rel && base ? base[1] + Number(this.towards(t.parts[1], y - base[1])) : v1;
     return { ...r, p: [x, y] };
   }
 
@@ -587,6 +598,11 @@ export class Interaction implements Ctx {
       const turned = angleOf(o, p) - (gs.ref ?? (arm > 1e-10 ? angleOf(o, at) : 0));
       const live = gs.mode === 'rotate' ? round1((((turned / DEG) % 360) + 360) % 360) : fmtLinear(dist(o, p) / (gs.ref ?? (arm > 1e-10 ? arm : 1)), 2, 4);
       return [{ label: gs.mode === 'rotate' ? '<' : '', text: typed ? text : live, live: !typed, active: true, locked: false }];
+    }
+    if (gs && this.grips.drivesValue()) {
+      const turn = gs.grips[0].kind === 'rotation';
+      const v = gs.shown ?? Number(this.grips.property(gs.grips[0])?.value ?? 0);
+      return [{ label: turn ? '<' : '', text: text || (turn ? round1(v) : lin(v)), live: !text, active: true, locked: false }];
     }
     if (gs) {
       const a = this.grips.anchor() ?? gs.grips[0].p;
@@ -826,11 +842,32 @@ export class Interaction implements Ctx {
     }
     const g = this.grips.hit(e.px, e.py);
     if (g) {
-      if (e.shift) this.grips.toggleHot(g);
-      else this.grips.begin(g, false, e.ctrl);
+      if (this.pressDynamic(g)) return;
+      if (e.shift && !g.dyn) this.grips.toggleHot(g);
+      else this.grips.begin(g, false, e.ctrl && !g.dyn);
       return;
     }
     if (this.settings.pickfirst) this.sel.click(e, false);
+  }
+
+  /** Grips that switch do it at once: a side is flipped, a look or a named size is chosen from a list. */
+  private pressDynamic(g: GripRef): boolean {
+    if (g.kind === 'flip') {
+      void this.grips.setProperty(g, this.grips.property(g)?.value ? 0 : 1);
+      return true;
+    }
+    if (g.kind !== 'state') return false;
+    const entries = this.stateEntries(g);
+    const rect = this.host.getBoundingClientRect();
+    const [px, py] = this.canvas.screenFromWorld(g.p[0], g.p[1]);
+    this.menu.onClose = () => this.schedule();
+    this.menu.open(rect.left + px + 10, rect.top + py + 10, entries);
+    return true;
+  }
+
+  private stateEntries(g: GripRef): MenuEntry[] {
+    const p = this.grips.property(g);
+    return (p?.states ?? p?.rows ?? []).map((label) => ({ label, checked: label === p?.value, run: () => { void this.grips.setProperty(g, label); } }));
   }
 
   private onDrag(e: DragInfo): void {
@@ -849,6 +886,7 @@ export class Interaction implements Ctx {
       if (!st.active) {
         const g = this.grips.hit(e.px0, e.py0);
         if (g) {
+          if (this.pressDynamic(g)) return;
           this.grips.begin(g, true, e.ctrl);
           this.dragMode = 'grip';
           return;
@@ -905,7 +943,7 @@ export class Interaction implements Ctx {
       }
       const g = this.grips.hit(e.px, e.py);
       if (g) {
-        this.menu.open(cx, cy, this.builder.grip(g));
+        this.menu.open(cx, cy, g.kind === 'state' ? this.stateEntries(g) : this.builder.grip(g));
         return;
       }
       const kinds = [...this.sel.selected].map((h) => this.canvas.item(h)?.kind ?? '');
@@ -1046,7 +1084,7 @@ export class Interaction implements Ctx {
         this.schedule();
         return;
       }
-      if (this.settings.dynmode && typed !== '') {
+      if (this.settings.dynmode && typed !== '' && !this.grips.drivesValue()) {
         const polarFmt = gs || this.polarFormat();
         const sep = polarFmt ? '<' : ',';
         const t = this.parseTyped(typed, polarFmt);
@@ -1101,6 +1139,10 @@ export class Interaction implements Ctx {
     const origin = r.slide && r.slide.t === 'ray' ? r.slide.origin : st.base ? [st.base[0], st.base[1]] as Pt : null;
     if (plainNum && !acc.includes('number') && !acc.includes('distance') && !acc.includes('angle') && origin && r.dir) {
       const d = Number(typed);
+      if (st.base && origin[0] === st.base[0] && origin[1] === st.base[1]) {
+        this.setTyped(`@${typed}<<${plain(angleOf([0, 0], r.dir) / DEG)}`);
+        return;
+      }
       this.stop(e);
       this.sendPoint({ ...r, snap: null, slide: null, cross: null, tip: '', p: [origin[0] + r.dir[0] * d, origin[1] + r.dir[1] * d] });
       return;
@@ -1123,8 +1165,8 @@ export class Interaction implements Ctx {
       b = t.parts[1] !== '' ? t.parts[1] : plain((((angleOf(base, p) / DEG) % 360) + 360) % 360);
       this.setTyped(`${rel ? '@' : ''}${a}<<${b}`);
     } else {
-      a = t.parts[0] !== '' ? t.parts[0] : plain(rel && base ? p[0] - base[0] : p[0]);
-      b = t.parts[1] !== '' ? t.parts[1] : plain(rel && base ? p[1] - base[1] : p[1]);
+      a = t.parts[0] !== '' ? this.towards(t.parts[0], base ? p[0] - base[0] : 0) : plain(rel && base ? p[0] - base[0] : p[0]);
+      b = t.parts[1] !== '' ? this.towards(t.parts[1], base ? p[1] - base[1] : 0) : plain(rel && base ? p[1] - base[1] : p[1]);
       this.setTyped(`${rel ? '@' : ''}${a},${b}`);
     }
     this.lock2 = false;
