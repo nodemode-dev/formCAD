@@ -30,7 +30,8 @@ export function compareSetsSection(): Part {
     r.dataset.i = String(x.i);
     setText(q(r, '.bim-name'), name(x.b as Json) || name(x.a as Json));
     const c = (x.words?.counts ?? []) as number[], n = (c[0] ?? 0) + (c[1] ?? 0) + (c[2] ?? 0);
-    setText(q(r, '.bim-meta'), x.state === 'changed' ? [x.places ? `${x.places} ${t('places')}` : '', n ? `${n} ${t('texts')}` : ''].filter(Boolean).join(' · ') : t(WHAT[String(x.state)]));
+    const unsure = ((x.words?.unsure ?? []) as Json[]).length;
+    setText(q(r, '.bim-meta'), [...(x.state === 'changed' ? [x.places ? `${x.places} ${t(x.places === 1 ? 'place' : 'places')}` : '', n ? `${n} ${t(n === 1 ? 'text' : 'texts')}` : ''] : [t(WHAT[String(x.state)])]), unsure ? `${unsure} ${t('not sure')}` : ''].filter(Boolean).join(' · '));
     setClass(r, 'is-changed', x.state === 'changed' || x.state === 'a' || x.state === 'b');
     setClass(r, 'is-on', x.i === on);
   }, (x) => String(x.i));
@@ -43,7 +44,7 @@ export function compareSetsSection(): Part {
     if (x.state === 'a' || x.state === 'b') { bim.setPage(String(x.state === 'a' ? ask.a_set : ask.b_set), Number((x.a ?? x.b).page)); say.set([]); return; }
     if (!x.words) return;
     const w = x.words as Json, lit = (what: string, r: Json): Lit => ({ set: String(ask.a_set), page: Number(x.a_page), box: r.box as number[], what, laid: true } as Lit);
-    say.set([...(w.changed as Json[]).map((r) => `${r.was} → ${r.now}`), ...(w.added as Json[]).map((r) => `+ ${r.text}`), ...(w.removed as Json[]).map((r) => `− ${r.text}`)].slice(0, 60));
+    say.set([...(w.note ? [t(String(w.note))] : []), ...((w.unsure ?? []) as Json[]).map((r) => `? ${[r.was, r.now].filter(Boolean).join(' / ')}`), ...(w.changed as Json[]).map((r) => `${r.was} → ${r.now}`), ...(w.added as Json[]).map((r) => `+ ${r.text}`), ...(w.removed as Json[]).map((r) => `− ${r.text}`)].slice(0, 60));
     bim.setPage(String(ask.a_set), Number(x.a_page));
     bim.rcompare = { a_set: String(ask.a_set), a_page: Number(x.a_page), b_set: String(ask.b_set), b_page: Number(x.b_page), m: x.fit.matrix as number[] };
     bim.rlit = [...(w.changed as Json[]).map((r) => lit('added', r)), ...(w.added as Json[]).map((r) => lit('added', r)), ...(w.removed as Json[]).map((r) => lit('removed', r))];

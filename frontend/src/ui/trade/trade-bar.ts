@@ -1,4 +1,5 @@
 import { useTool } from '../../p16/review-kit';
+import { saveSet } from '../../p16/review-out';
 import { reviewView } from '../../p16/review-view';
 import { bimStage } from '../../p16/stage';
 import { bim, type Json } from '../../p16/store';
@@ -36,13 +37,13 @@ function turn(by: number): void {
 const canTurn = (by: number) => (): boolean => sheet() && bim.rpage + by >= 1 && bim.rpage + by <= ((bim.reviewSet()?.pages ?? []) as Json[]).length;
 
 async function save(kind: 'pdf' | 'takeoff'): Promise<void> {
-  const pdf = kind === 'pdf';
-  const path = await pickPath('save', pdf ? 'Save Annotated PDF' : 'Export Takeoff', pdf ? 'reviewed.pdf' : 'takeoff.xlsx',
-    pdf ? [{ name: 'PDF document', extensions: ['pdf'] }] : [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }], pdf ? 'Save' : 'Export');
+  if (kind === 'pdf') { await saveSet(false); return; }
+  const folder = /^.*[\\/]/.exec(String(bim.reviewSet()?.path ?? ''))?.[0] ?? '';
+  const path = await pickPath('save', 'Export Takeoff', `${folder}takeoff.xlsx`, [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }], 'Export');
   if (!path) return;
   try {
-    const r = await req<Json>('POST', docUrl(bim.docId, pdf ? `review/sets/${encodeURIComponent(bim.rset)}/annotated` : 'review/takeoff/export'), { path });
-    toast(pdf ? `${r.path} · ${r.annotations} ${t('markups written')}` : `${r.path} · ${r.items} ${t('items')}`);
+    const r = await req<Json>('POST', docUrl(bim.docId, 'review/takeoff/export'), { path });
+    toast(`${r.path} · ${r.items} ${t('items')}`);
   } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
 }
 

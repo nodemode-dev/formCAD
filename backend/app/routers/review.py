@@ -21,6 +21,7 @@ from app.review import pages as P
 from app.review import plansets as PS
 from app.review import registration as RG
 from app.review import revisions as RV
+from app.review import setcompare as SC
 from app.review import sheets as SH
 from app.review import sheettext as ST
 from app.review import shown
@@ -496,6 +497,9 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
         out.update(review_pdf.signed_after(rows, path, target, before))
         if others and any(others[0].values()):
             out["taken_over"] = others[0]
+        waiting = sum(1 for m in R["marks"] if m["set"] == sid and review_pdf.is_removal(m))
+        if waiting:
+            out["warning"] = "%s only marked for removal. The words there can still be read in this file; redact takes them out." % ("1 place is" if waiting == 1 else "%d places are" % waiting)
         if not own:
             return out, None, "", None
         when = M.stamp(target)
@@ -924,8 +928,15 @@ def compare(doc_id: str, body: CompareBody) -> dict:
         a, b = S.file_of(R, body.a_set), S.file_of(R, body.b_set)
         fit = RV._matrix(R, (body.a_set, body.a_page), (body.b_set, body.b_page), body.model_dump())
         _img, regions = P.compare(a, body.a_page, b, body.b_page, m=tuple(fit["matrix"]))
-        regions = P.with_words(regions, ST.lines(a, body.a_page, False), ST.lines(b, body.b_page, False), tuple(fit["matrix"]))
-        words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
+        if P._scanned(a, body.a_page) or P._scanned(b, body.b_page):
+            told = SC.said(a, body.a_page, b, body.b_page, tuple(fit["matrix"]))
+            regions = SC.without(regions, told)
+            words = [*("%s, was %s." % (r["now"], r["was"]) for r in told["changed"][:12]), *("Text added: %s." % r["text"] for r in told["added"][:12]), *("Text removed: %s." % r["text"] for r in told["removed"][:12]),
+                     *("Not sure: %s." % " / ".join(x for x in (r["was"], r["now"]) if x) for r in told["unsure"][:6]), *(x for x in P.describe_changes(regions, "", "", pa["w"], pa["h"]) if regions or not sum(told["counts"][:3])), told["note"]]
+            regions = [{"what": "added", "box": r["box"], "ink": 0, "text": r["now"], "was": r["was"]} for r in told["changed"]] + regions
+        else:
+            regions = P.with_words(regions, ST.lines(a, body.a_page, False), ST.lines(b, body.b_page, False), tuple(fit["matrix"]))
+            words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
         return {"regions": regions[:200], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed"), "fit": fit}
 
     return calc(doc_id, run)

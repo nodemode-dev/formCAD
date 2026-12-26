@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.core import pdfwork
+from app.core import guard, pdfwork
 from app.review import carrymarks as CM
 from app.review import marks as M
 from app.review import pages as P
@@ -62,7 +62,7 @@ def signed_guard(R: dict, sid: str, target: str, agreed: bool) -> list:
     path = S.file_of(R, sid)
     rows = signatures(path)
     if rows and os.path.realpath(path) == os.path.realpath(target) and not agreed:
-        raise S.ReviewError("%s Save a copy instead, or say signed true to write into this file." % signed.words(rows, signed.verdict(rows)))
+        raise S.ReviewError("%s Save a copy under another name%s." % (signed.words(rows, signed.verdict(rows)), ", or say signed true to write into this file" if guard.CALLER.get() else ""))
     return rows
 
 

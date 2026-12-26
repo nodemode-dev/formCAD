@@ -165,3 +165,33 @@ def test_two_issues_compared_whole_with_markups_taken_over_and_an_own_stamp(desk
     shoot(page, "stamp")
 
 
+
+
+def test_save_marked_pdf_in_the_main_bar_is_the_careful_save(desk):  # noqa: F811
+    page = desk.page
+    page.locator(".rvw-sheets > .rvw-view").focus()
+    page.keyboard.press("y")
+    desk.drag((90, 480), (150, 520))
+    desk.wait(1)
+    page.keyboard.press("Escape")
+    page.locator("button", has_text="Save Marked PDF").first.click()
+    field = desk.dialog().locator("input[type=text]").last
+    assert field.input_value() == str(desk.folder / "daily-reviewed.pdf"), "beside the file it comes from"
+    page.keyboard.press("Enter")
+    desk.dialog().locator("text=only marked for removal").wait_for()
+    desk.dialog().locator("button", has_text="Cancel").click()
+    page.wait_for_timeout(300)
+    assert not (desk.folder / "daily-reviewed.pdf").exists()
+
+    src = desk.folder / "signed.pdf"
+    data = signed_file(src)
+    load(desk, src)
+    page.locator("button", has_text="Save Marked PDF").first.click()
+    desk.path(src)
+    replace = desk.dialog().locator("button", has_text="Replace")
+    page.wait_for_timeout(500)
+    if replace.count():
+        replace.click()
+    page.locator(".rvw-sealed", has_text="Ann Engineer").wait_for()
+    desk.dialog().locator("button", has_text="Cancel").click()
+    assert src.read_bytes() == data

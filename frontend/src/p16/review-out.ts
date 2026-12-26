@@ -4,6 +4,7 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
 import { docUrl, req, text } from '../u8/net';
+import { REMOVAL } from './review-math';
 import { grabWords } from './review-words';
 import { bim, type Json } from './store';
 
@@ -12,7 +13,14 @@ const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { n
 const enc = encodeURIComponent;
 const tail = (s: Json, what: string): string => docUrl(bim.docId, `review/sets/${enc(String(s.id))}/${what}`);
 
+/** Boxes that only mark a place for removal leave the words readable below them. */
+async function uncleared(s: Json): Promise<boolean> {
+  const n = ((bim.review?.marks ?? []) as Json[]).filter((m) => m.set === s.id && m.subject === REMOVAL).length;
+  return !n || confirmAction(t('Marked places are not removed yet'), `${n} ${t(n === 1 ? 'place is only marked for removal. Its words can still be read in the saved file.' : 'places are only marked for removal. Their words can still be read in the saved file.')} ${t('Use Remove the marked places in the Review panel to take them out for good.')}`, t('Save anyway'), true);
+}
+
 async function write(s: Json, path: string, flat: boolean, signed = false): Promise<void> {
+  if (!(await uncleared(s))) return;
   try {
     const r = await req<Json>('POST', tail(s, 'annotated'), { path, ...(flat ? { flatten: true } : {}), ...(signed ? { signed: true } : {}) });
     toast(`${r.path} · ${r.annotations} ${t('markups written')}${r.signed_original ? ` · ${t('The signed file stays as it was.')}` : ''}`, 'info');
@@ -25,11 +33,12 @@ async function write(s: Json, path: string, flat: boolean, signed = false): Prom
 export async function saveSet(flat: boolean): Promise<void> {
   const s = bim.reviewSet();
   if (!s) return;
-  const path = await pickPath('save', flat ? 'Save Flattened PDF' : 'Save Annotated PDF', `${s.name}${flat ? '-flat' : '-reviewed'}.pdf`, PDF, 'Save');
-  if (path) await write(s, path, flat);
+  const from = String(s.path ?? ''), folder = /^.*[\\/]/.exec(from)?.[0] ?? '';
+  const path = await pickPath('save', flat ? 'Save Flattened PDF' : 'Save Annotated PDF', `${folder}${s.name}${flat ? '-flat' : '-reviewed'}.pdf`, PDF, 'Save');
+  if (path && path === from && !flat) await saveInto(); else if (path) await write(s, path, flat);
 }
 
-const agreed = new Set<string>();
+const agreed = new Set<string>(), sealedToo = new Set<string>();
 
 /** Puts the markups into the set's own file, where every PDF program sees them. */
 export async function saveInto(): Promise<void> {
@@ -43,13 +52,14 @@ export async function saveInto(): Promise<void> {
       if (how === 'copy') await saveSet(false);
       if (how !== 'here') return;
       agreed.add(key);
+      sealedToo.add(key);
       await write(s, String(s.path), false, true);
       return;
     }
   }
   if (!agreed.has(key) && !(await confirmAction(t('Save the markups into the PDF?'), `${s.file} ${t('is changed. Its sheets stay as they are, and other PDF programs then show the markups too.')}`, t('Save')))) return;
   agreed.add(key);
-  await write(s, String(s.path), false);
+  await write(s, String(s.path), false, sealedToo.has(key));
 }
 
 /** Asks before a signed file is changed. The copy is the first choice: it leaves the signed file alone. */

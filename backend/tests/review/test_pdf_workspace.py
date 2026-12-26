@@ -212,3 +212,36 @@ def test_a_sheet_that_only_mentions_another_one_does_not_take_its_number(doc, tm
     src.write_bytes(pdfs.sheets(3, words=lambda i: "SEE DETAIL 3 ON SHEET A-501", catalog=b"/PageLabels << /Nums [0 << /P (A-) /S /D /St 101 >>] >>"))
     pdfs.add_set(doc, src)
     assert [p["number"] for p in doc.get("/review")["sets"][1]["pages"]] == ["A-101", "A-102", "A-103"]
+
+
+@pytest.mark.parametrize("head,at", [("Dwg No.", (40, 60)), ("", (40, 60)), ("Drawing number:", (700, 700))])
+def test_a_number_in_a_title_block_at_the_left_or_beside_its_heading_is_found(doc, tmp_path, head, at):
+    def page(i):
+        x, y = at
+        return b"BT /F1 18 Tf %d %d Td (S2.0%d) Tj ET BT /F1 8 Tf %d %d Td (%s) Tj ET BT /F1 8 Tf %d %d Td (LEVEL %d FRAMING) Tj ET BT /F1 10 Tf 500 400 Td (FOR LOADS SEE S1.01) Tj ET BT /F1 10 Tf 500 380 Td (SECTION 5 / S3.02) Tj ET" % (x, y, i, x, y + 25, head.encode(), x, y + 50, i)
+
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"]
+    for i in (1, 2):
+        objs += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1191 842] /Contents %d 0 R /Resources << /Font << /F1 7 0 R >> >> >>" % (2 + 2 * i), pdfs.stream(page(i))]
+    src = tmp_path / "a.pdf"
+    src.write_bytes(pdfs.build([*objs, b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"]))
+    sid = pdfs.add_set(doc, src)
+    assert [(p["number"], p["title"]) for p in doc.post("/review/sets/%s/index" % sid)["result"]["sheets"]] == [("S2.01", "LEVEL 1 FRAMING"), ("S2.02", "LEVEL 2 FRAMING")]
+
+
+def test_a_wrapped_note_or_a_list_of_sheets_does_not_beat_the_title_block(doc, tmp_path):
+    rows = [(1090, 40, 9, "A-101"), (300, 300, 10, "SEE DETAIL 3 ON"), (300, 286, 10, "SHEET A-501"), (80, 700, 8, "Sheet No."), (80, 686, 8, "A-201"), (80, 672, 8, "A-202")]
+    text = b" ".join(b"BT /F1 %d Tf %d %d Td (%s) Tj ET" % (size, x, y, s.encode()) for x, y, size, s in rows)
+    src = tmp_path / "a.pdf"
+    src.write_bytes(pdfs.build([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1191 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>", pdfs.stream(text), b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"]))
+    sid = pdfs.add_set(doc, src)
+    assert [p["number"] for p in doc.post("/review/sets/%s/index" % sid)["result"]["sheets"]] == ["A-101"]
+
+
+def test_saving_says_that_marked_places_were_not_removed(doc, tmp_path):
+    src = tmp_path / "a.pdf"
+    src.write_bytes(pdfs.sheets())
+    sid = pdfs.add_set(doc, src)
+    doc.post("/review/sets/%s/redact/mark" % sid, {"words": ["GROUND FLOOR"]})
+    r = doc.post("/review/sets/%s/annotated" % sid, {"path": str(tmp_path / "b.pdf")})
+    assert r["warning"].startswith("1 place is only marked for removal")
