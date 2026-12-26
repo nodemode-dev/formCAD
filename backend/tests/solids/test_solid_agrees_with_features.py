@@ -158,3 +158,30 @@ def test_a_sound_file_of_an_older_version_is_measured_and_left_as_it_is(doc, eng
         assert again.state()["rev"] == before
     finally:
         engine.raw("POST", again.url("/close"), json={"force": True})
+
+
+def test_a_configuration_and_a_named_size_reach_the_solid_after_the_worker_died(doc, kernel):
+    kit.metric(doc)
+    doc.post("/parameters", {"name": "h", "expr": "20"})
+    kit.extrude(doc, kit.rectangle(doc, 0, 0, 60, 40), "h")
+    doc.post("/configs", {"name": "Tall", "values": {"h": "35"}})
+    kill_worker(kernel)
+    doc.post("/configs/Tall/activate")
+    assert kit.volume(doc) == pytest.approx(84000, rel=1e-9)
+    kill_worker(kernel)
+    doc.put("/parameters/h", {"expr": "50"})
+    assert kit.volume(doc) == pytest.approx(120000, rel=1e-9)
+
+
+def test_a_loose_solid_that_is_pulled_reaches_its_new_size_after_the_worker_died(doc, kernel):
+    kit.metric(doc)
+    doc.type("BOX", "0,0,0", "60,40,0", "20")
+    body = kit.bodies(doc)[0]["handle"]
+    top = next(f for f in range(1, 7) if doc.engine.raw("GET", doc.url("/direct/face/%d/%d" % (body, f))).json().get("normal", [0, 0, 0])[2] > 0.9)
+    doc.command("presspull", body=body, face=top, distance=5)
+    assert not doc.error(), doc.error()
+    was = kit.volume(doc)
+    kill_worker(kernel)
+    fid = kit.tree(doc)["features"][-1]["id"]
+    doc.patch("/part/features/%s" % fid, {"params": {"distance": 15}})
+    assert (was, kit.volume(doc)) == pytest.approx((60000, 84000), rel=1e-9)
