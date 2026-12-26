@@ -12,11 +12,12 @@ from ezdxf.math import Vec2, Vec3
 from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, mtextcolumns, multiattrib, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxflean, dxfobjs, mtextcolumns, multiattrib, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
 
+LEAN = True
 MAX_ARRAY_BLOCK = 20000
 R2000 = 1
 R2004 = 2
@@ -75,6 +76,8 @@ class Writer:
         self.linked = []
         self.grouped = []
         self.bounded = []
+        self.lean = False
+        self.plain = None
 
     def start(self) -> None:
         top = max([e.handle for e in self.d.ents.values()] + [self.d.next_handle, 0x100])
@@ -83,6 +86,7 @@ class Writer:
         doc._setup()
         doc._create_ezdxf_metadata()
         self.doc = doc
+        self.plain = dxflean.Writer(self)
         self.msp = doc.modelspace()
         cp = self.fx.get("codepage")
         if cp and self.rank < R2007:
@@ -543,6 +547,8 @@ class Writer:
         kind = e.kind
         payload = None
         sig = ""
+        if kind == "hatch" and self.plain.told(e) and dxflean.plain_extra(e) and e.plot_style == "ByLayer" and not (e.annotation_scales or e.reactors):
+            return
         if kind in C.FULL_KINDS:
             payload = {"kind": kind, "ent": e.to_dict()}
             payload["ent"]["extra"] = dxfobjs.strip(payload["ent"].get("extra"))
@@ -551,9 +557,14 @@ class Writer:
             sig = C.sig_of(C.sig_values(e))
         else:
             extras = {k: copy.deepcopy(dxfobjs.strip(getattr(e, k)) if k == "extra" else getattr(e, k)) for k in C.BASE_EXTRAS if (dxfobjs.strip(getattr(e, k, None)) if k == "extra" else getattr(e, k, None)) not in (None, [], {}, "ByLayer")}
+            known = {"old_style"} if ent.dxftype() == "POLYLINE" else {"box"} if kind == "insert" and self.d.tables["blocks"].has(e.block) else set()
+            if known & set(extras.get("extra") or ()):
+                extras["extra"] = {k: v for k, v in extras["extra"].items() if k not in known}
+                if not extras["extra"]:
+                    del extras["extra"]
             native = C.NATIVE_FIELDS.get(kind)
             kf = {}
-            if native is not None:
+            if native is not None and not (kind == "mtext" and not e.columns):
                 skip = set(C.COMMON_FIELDS) | set(native) | {"kind"}
                 kf = {k: v for k, v in e.to_dict().items() if k not in skip}
             if extras or kf:
@@ -573,6 +584,9 @@ class Writer:
             return
         if e.kind == "lwpolyline" and (self.rank < R2000 or e.extra.get("old_style")):
             fn = self.w_polyline2d
+        elif self.lean and self.plain.write(e, lay, fn):
+            self.r.count(e.kind)
+            return
         if self.rank < R2000 and e.kind in ("mtext", "spline", "ellipse", "hatch", "leader", "mleader", "mline", "wipeout", "ray", "xline", "table", "assoc_array", "helix", "region"):
             fn = self.r12_fallback(e)
             if fn is None:
@@ -848,6 +862,25 @@ class Writer:
                     att_ent.dxf.lock_position = 1
         return ent
 
+    def pattern_rows(self, e, fams, start) -> list:
+        """The lines a hatch is drawn with: angle, a point, the step to the next one, and the dashes."""
+        from app.doc import patterns
+
+        cs, sn = math.cos(e.pattern_angle), math.sin(e.pattern_angle)
+        k = float(e.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
+        if e.annotative:
+            k *= self.d.scale_value(str(self.d.header.get("CANNOSCALE", "1:1")))
+        lines = []
+        for f in fams:
+            ang = float(f.get("angle", 0.0)) + math.degrees(e.pattern_angle)
+            ox, oy = f.get("origin", [0.0, 0.0])[:2]
+            dx, dy = f.get("offset", [0.0, 0.0])[:2]
+            ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+            base = ((cs * ox - sn * oy) * k + start[0], (sn * ox + cs * oy) * k + start[1])
+            off = ((ca * dx - sa * dy) * k, (sa * dx + ca * dy) * k)
+            lines.append((ang, base, off, [float(v) * k for v in f.get("dashes", [])]))
+        return lines
+
     def w_hatch(self, e, lay):
         from app.doc import patterns
 
@@ -865,21 +898,7 @@ class Writer:
         else:
             from app.doc import hatchfill
 
-            fams = patterns.families_of(e)
-            cs, sn = math.cos(e.pattern_angle), math.sin(e.pattern_angle)
-            k = float(e.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
-            if e.annotative:
-                k *= self.d.scale_value(str(self.d.header.get("CANNOSCALE", "1:1")))
-            start = hatchfill.resolve_origin(e.origin, e.origin_mode, hatchfill.rings_of(e.loops))
-            lines = []
-            for f in fams:
-                ang = float(f.get("angle", 0.0)) + math.degrees(e.pattern_angle)
-                ox, oy = f.get("origin", [0.0, 0.0])[:2]
-                dx, dy = f.get("offset", [0.0, 0.0])[:2]
-                ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
-                base = ((cs * ox - sn * oy) * k + start[0], (sn * ox + cs * oy) * k + start[1])
-                off = ((ca * dx - sa * dy) * k, (sa * dx + ca * dy) * k)
-                lines.append((ang, base, off, [float(v) * k for v in f.get("dashes", [])]))
+            lines = self.pattern_rows(e, patterns.families_of(e), hatchfill.resolve_origin(e.origin, e.origin_mode, hatchfill.rings_of(e.loops)))
             ent.set_pattern_fill(e.pattern or "USER", color=7, definition=lines, pattern_type=1 if patterns.known(e.pattern) else 2)
             ent.dxf.pattern_angle = math.degrees(e.pattern_angle)
             ent.dxf.pattern_scale = float(e.pattern_scale or 1.0)
@@ -1496,9 +1515,10 @@ def _hex_rgb(v):
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
-def build(drawing, version: str = "", report: Report | None = None, precision: int = 16, dwg_year: int = 0):
+def build(drawing, version: str = "", report: Report | None = None, precision: int = 16, dwg_year: int = 0, lean: bool = False):
+    """With `lean` the plain objects of the document are finished text, good for nothing but writing the file."""
     w = Writer(drawing, version, report, precision)
-    w.dwg_year = dwg_year
+    w.dwg_year, w.lean = dwg_year, lean
     doc = w.run()
     return doc, w
 
@@ -1506,7 +1526,7 @@ def build(drawing, version: str = "", report: Report | None = None, precision: i
 def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False, dwg_year: int = 0, held: dict | None = None) -> Report:
     """`dwg_year` is set when the DXF is only the way to a DWG file of that version; `held` then receives the entities that skip the text."""
     report = report or Report()
-    doc, w = build(drawing, version, report, precision, dwg_year)
+    doc, w = build(drawing, version, report, precision, dwg_year, LEAN and not dwg_year and held is None)
     lost = draworder.stamp(doc, dwg_year >= 2004)
     if lost and 0 < dwg_year < 2004:
         report.note("A DWG file of version 2000 does not keep the draw order; objects lie over each other in the order they were made.")
