@@ -2,6 +2,33 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.90.0 · 2026-12-26
+
+Review rounds, estimates, map grids and steel drawing sets.
+
+Added
+
+- Requests for information, submittals with stamps, review rounds and transmittals are in the Review area, with due dates, who is next, a history, and reports as PDF, XLSX, CSV and BCF. Several people can work on them, on the markups and on the sheets through one file in a shared folder, without a server.
+- PDF review: names, prices and details can be taken out of a PDF for good, and the new file is read back and checked. Two whole issues are compared by number or order, with the words that changed, and the markups can be taken over to the new one. PDF layers can be switched, forms filled and stamps can hold fields. Sheets are numbered when a set is added, and sheet numbers in the text lead to their sheets.
+- Takeoff has a price list to edit, import and export, labour from crews, markups and taxes by kind of cost, alternates, quotes side by side, other currencies, and a bid letter or proposal as PDF or Word document. Quantities are read straight from DXF, DWG and IFC files and read again when the file changes. The workbook works out its recipe materials, order list, hours and bid with live formulas.
+- Civil sites know 5,627 map grids of the world, with the US state plane zones, found by country, state, name, number or place. Field books of total stations (RW5, FBK, SDR, GSI, JobXML) become points. Fire flow, hydrant tests, storms followed in time through pipes and ponds, named road cross sections, and a deed that shows its closure while you type.
+- One step makes the drawing set of a steel frame, gives letters to the sheets that changed and fills a folder for the workshop. NC1 files become members. 1,908 sections. The arrangement drawing has the grid and its dimensions.
+
+Fixed
+
+- Saving markups into a PDF that somebody else changed meanwhile keeps their edits, moves and deletions. When both sides changed one markup, both versions are kept and marked.
+- Stirrups with 135 degree hooks were cut too short, 1375 instead of 1575 mm for a 300 x 500 beam. **Check bar schedules made with BS 8666 or ACI 318 lengths and hooked links before this version.**
+- NC1 files whose holes give no depth open again. Notches in hollow sections and angles are in the NC1 file. A member that cannot be made is named while the others are written.
+- Steel beams that meet at a slant are cut along the face and coped far enough. End plates stop at the top of a column. A mark you type is kept. Shop drawings show long members at a readable size, and bar density is right in beams, columns and walls.
+- A signed PDF asks before it is changed and offers a copy. A scan can be compared with the file it was printed from. An outline that crosses itself gives the right area.
+- A recipe no longer counts one piece too many when a length divides evenly. A remembered price is used only when its unit and currency fit.
+- The station table follows a changed profile. A straight grade prints no curve values. Exported contours hold no lines without length. Survey labels can be read on the ground.
+- Map grids on old datums give latitude and longitude with the datum move. A water network at rest can be solved.
+
+Changed
+
+- A set of 200 sheets opens faster. Lists of a 600-member steel frame take about a second.
+
 ## 0.89.0 · 2026-12-26
 
 Buildings: a plan to draw in, elements that follow their type, and complete IFC files with the BIM worker you already have.
