@@ -33,7 +33,8 @@
  "number": {
   "decimals": 3,
   "arc_decimals": 4,
-  "trim": true
+  "trim": true,
+  "point": true
  },
  "axes": {
   "x": "X",
@@ -60,7 +61,7 @@
    "%",
    "O00001 ({program})",
    "[(Generated {date})]",
-   "G00 G17 G40 G49 G80 G90 {units_code}"
+   "G17 G40 G49 G80 G90 G94 {units_code}"
   ],
   "footer": [
    "M05",
@@ -73,8 +74,14 @@
   "tool_change": [
    "M05",
    "G53 G00 Z0.",
-   "T{tool} M06",
-   "G43 H{h}"
+   "T{tool} M06"
+  ],
+  "approach": [
+   "G00 {xy}",
+   "G43 H{h} {zw}"
+  ],
+  "retract": [
+   "G53 G00 Z0."
   ],
   "spindle_cw": "S{rpm} M03",
   "spindle_ccw": "S{rpm} M04",
