@@ -8,7 +8,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
-from app.part import advice, batch, lanes, names, profile, registry, store
+from app.part import advice, batch, lanes, losses, names, profile, registry, store
 from app.part.registry import PartError, RefLost
 from app.services import kernel
 from app.solid import work
@@ -665,6 +665,7 @@ class Rebuilder:
             if left:
                 e.failed = self.failed_keys(prev, {"edges": left})
                 step.warn("%d of the %d edges asked for could not be worked and stay sharp. Try a smaller size, or take those edges out of this feature." % (len(left), of))
+            losses.tell(step, rec["type"], call, res)
             step.entry = e
             if ft.finish is not None:
                 ft.finish(step, res)

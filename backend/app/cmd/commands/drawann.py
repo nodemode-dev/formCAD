@@ -774,11 +774,14 @@ def viewdim_exec(ctx, args):
     if args.get("model_item"):
         e.marks["model_item"] = str(args["model_item"])
     k = viewsrc.provider_for(view).scale(ctx.d, view) if hasattr(viewsrc.provider_for(view), "scale") else 1.0
-    if abs(k - 1.0) > 1e-9:
+    from app.drawann import drawview
+
+    unit = drawview.shown_mm(ctx.d)
+    if abs(k * unit - 1.0) > 1e-9:
         from app.cmd.commands import dim_style
 
-        name = "VIEW_%s" % ("%.6g" % k).replace(".", "_")
-        dim_style.save_style(ctx, name, {"DIMLFAC": 1.0 / k}, source=dim_style.find_style(ctx, e.style))
+        name = "VIEW_%s%s" % (("%.6g" % k).replace(".", "_"), "" if unit == 1.0 else "_IN")
+        dim_style.save_style(ctx, name, {"DIMLFAC": 1.0 / (k * unit)}, source=dim_style.find_style(ctx, e.style))
         e.style = name
     h = DS.commit_dimension(ctx, e, hints)
     return {"created": h, "measurement": ctx.d.get(h).measurement, "linked": sorted(ctx.d.get(h).associativity)}

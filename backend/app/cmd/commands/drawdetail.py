@@ -123,7 +123,7 @@ def holecallouts_exec(ctx, args):
     made = []
     for plan, spot in zip(plans, spots):
         at = [spot[0] + 0.4 * th * len(plan["text"]), spot[1]]
-        r = base.viewdim_exec(ctx, {"view": view.handle, "kind": "diameter", "edge": plan["circle"]["id"], "location": at, "text": plan["text"], "overrides": {"DIMTOH": 1, "DIMTIH": 1}, "marks": {autodims.CALLOUT: True, autodims.VIEW: view.handle}})
+        r = base.viewdim_exec(ctx, {"view": view.handle, "kind": "diameter", "edge": plan["circle"]["id"], "location": at, "text": plan["text"], "overrides": {"DIMTOH": 1, "DIMTIH": 1, **(args.get("overrides") or {})}, "marks": {autodims.CALLOUT: True, autodims.VIEW: view.handle}})
         made.append(r["created"])
     return {"created": made, "sizes": [p["text"] for p in plans]}
 
@@ -221,7 +221,7 @@ def drawdetail_exec(ctx, args):
     out = {"centers": base.centermarks_exec(ctx, {"view": view.handle})["created"], "callouts": [], "dimensions": []}
     if args.get("callouts", True):
         try:
-            out["callouts"] = holecallouts_exec(ctx, {"view": view.handle})["created"]
+            out["callouts"] = holecallouts_exec(ctx, {"view": view.handle, "overrides": args.get("overrides")})["created"]
         except CommandError:
             pass
     if args.get("dimensions", True):

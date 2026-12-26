@@ -1,0 +1,72 @@
+import math
+
+import pytest
+
+from tests.solids import kit
+
+pytestmark = pytest.mark.kernel
+HOLE = math.pi * 9 * 20
+
+
+@pytest.fixture()
+def block(doc):
+    kit.metric(doc)
+    return doc, kit.box(doc, 60, 40, 20)
+
+
+def on_top(doc, base, *drawing):
+    label = kit.sketch(doc, "XY", *drawing, face=kit.face_ref(base, "cap:end"))
+    return label, kit.tree(doc)["features"][-1]["id"]
+
+
+def said(out):
+    return " ".join(out["state"]["warnings"])
+
+
+def test_a_cut_from_a_sketch_on_a_face_goes_into_the_material(block):
+    doc, base = block
+    label, _fid = on_top(doc, base, ("RECTANG", "10,10", "30,30"))
+    fid = kit.cut(doc, label, 5)
+    assert kit.status(doc, fid) == "ok"
+    assert kit.volume(doc) == pytest.approx(48000 - 20 * 20 * 5, rel=1e-9)
+    assert kit.centroid(doc)[2] < 10
+
+
+def test_a_cut_from_a_plane_above_the_part_turns_towards_it(block):
+    doc, _base = block
+    kit.cut(doc, kit.rectangle(doc, 10, 10, 30, 30, offset=20), 5)
+    assert kit.volume(doc) == pytest.approx(46000, rel=1e-9)
+
+
+def test_a_direction_that_was_asked_for_is_kept_even_when_it_misses(block):
+    doc, base = block
+    label, _fid = on_top(doc, base, ("RECTANG", "10,10", "30,30"))
+    assert doc.command("featcut", sketch=label, depth1=5, flip=False)["result"]["state"]["status"] == "error"
+
+
+def test_holes_beside_the_part_are_counted_and_told(block):
+    doc, base = block
+    _label, fid = on_top(doc, base, ("POINT", "10,10"), ("POINT", "30,20"), ("POINT", "200,20"))
+    out = kit.add(doc, "hole", {"diameter": 6, "end": "through"}, {"sketch": {"id": fid}})
+    assert out["state"]["status"] == "warning" and "1 of the 3 points" in said(out)
+    assert kit.volume(doc) == pytest.approx(48000 - 2 * HOLE, rel=1e-6)
+
+
+def test_copies_of_a_pattern_beside_the_part_are_told_and_a_fitting_pattern_is_not(block):
+    doc, base = block
+    _label, fid = on_top(doc, base, ("POINT", "10,10"))
+    hole = kit.add(doc, "hole", {"diameter": 6, "end": "through"}, {"sketch": {"id": fid}})
+    row = kit.add(doc, "pattern", {"directions": [{"vector": [1, 0, 0], "count": 5, "spacing": 20}]}, {"seed": {"id": hole["id"]}})
+    assert row["state"]["status"] == "warning" and "2 of the 4 copies" in said(row)
+    fits = doc.patch("/part/features/%s" % row["id"], {"params": {"directions": [{"vector": [1, 0, 0], "count": 5, "spacing": 10}]}})
+    assert fits["state"]["status"] == "ok"
+    assert kit.volume(doc) == pytest.approx(48000 - 5 * HOLE, rel=1e-6)
+
+
+def test_an_area_beside_the_part_and_a_part_cut_in_two_are_told(block):
+    doc, base = block
+    label, _fid = on_top(doc, base, ("RECTANG", "10,10", "20,20"), ("RECTANG", "100,10", "120,20"))
+    first = doc.command("featcut", sketch=label, depth1=5)["result"]
+    assert first["state"]["status"] == "warning" and "1 of the 2 areas" in said(first)
+    second = doc.command("featcut", sketch=kit.rectangle(doc, 30, -5, 40, 50), depth1=50)["result"]
+    assert "2 separate pieces" in said(second)

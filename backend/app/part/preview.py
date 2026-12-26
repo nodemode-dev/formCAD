@@ -87,6 +87,8 @@ def run(doc, type_name, fid, params, refs, after, detail=1.0, hold=None):
             made = tree.add_feature(doc, type_name, params or {}, refs or {}, None, after, False)
             target = made["id"]
         info = info_of(doc, target)
+        if fid is None and type_name == "extrude_cut":
+            info["flip"] = bool(store.get(doc.drawing, target)["params"].get("flip"))
         if hold:
             tree.need(doc, hold)
             tree.set_rollback(doc, hold)

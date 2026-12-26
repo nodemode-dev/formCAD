@@ -322,6 +322,9 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
         lane = fid
     values = {p.name: copy.deepcopy(p.default) for p in ft.params}
     values.update(copy.deepcopy(params or {}))
+    aim = ft.type == "extrude_cut" and "flip" not in (params or {})
+    if aim:
+        values["flip"] = on_face(d, made)
     name = check_label(d, label) if label else default_label(d, ft)
     rec = {"name": fid, "id": fid, "type": ft.type, "label": name, "params": values, "refs": made, "suppressed": bool(suppressed), "state": store.blank_state()}
     if lane:
@@ -337,8 +340,26 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     store.save_tree(d, t)
     report = after_edit(doc, start=fid)
     out = get_feature(doc, fid)
+    if aim and missed(out):
+        for flip in (not values["flip"], values["flip"]):
+            q = copy.deepcopy(store.get(d, fid))
+            q["params"]["flip"] = flip
+            store.put(d, q)
+            report = after_edit(doc, start=fid)
+            out = get_feature(doc, fid)
+            if not missed(out):
+                break
     out["report"] = report
     return out
+
+
+def on_face(d, refs) -> bool:
+    rec = store.get(d, str((refs.get("sketch") or {}).get("id") or ""))
+    return rec is not None and (rec.get("params") or {}).get("plane") == "face"
+
+
+def missed(row) -> bool:
+    return row["state"].get("status") == "error" and "removes no material" in str(row["state"].get("message"))
 
 
 def carry_equations(d, fid) -> None:
