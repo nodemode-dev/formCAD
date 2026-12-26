@@ -142,5 +142,14 @@
       "files": ["libpython3*", "Python", "python3*.dll", "python3.*/*", "lib-dynload/*", "_*.pyd", "pyexpat.pyd", "select.pyd", "unicodedata.pyd"]
     }
   ],
+  "earlier": [
+    {
+      "name": "GNU Readline (Linux, release 6.2.2608)",
+      "version": "8, of the build system",
+      "licence": "GPL-3.0-or-later",
+      "source": "https://ftp.gnu.org/gnu/readline/",
+      "files": ["libreadline*"]
+    }
+  ],
   "compiled_in": []
 }

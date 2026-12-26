@@ -387,6 +387,29 @@
       "files": ["libpython3*", "Python", "python3*.dll", "python3.*/*", "lib-dynload/*", "_*.pyd", "pyexpat.pyd", "select.pyd", "unicodedata.pyd"]
     }
   ],
+  "earlier": [
+    {
+      "name": "GNU Readline (Linux, releases up to 8.0.1-2)",
+      "version": "8, of the build system",
+      "licence": "GPL-3.0-or-later",
+      "source": "https://ftp.gnu.org/gnu/readline/",
+      "files": ["libreadline*"]
+    },
+    {
+      "name": "Tcl and Tk (Linux, releases up to 8.0.1-2)",
+      "version": "8.6, of the build system",
+      "licence": "TCL",
+      "source": "https://www.tcl-lang.org/software/tcltk/",
+      "files": ["libtcl8*", "libtk8*"]
+    },
+    {
+      "name": "X.Org client libraries of Tk (Linux, releases up to 8.0.1-2)",
+      "version": "of the build system",
+      "licence": "MIT-open-group AND X11",
+      "source": "https://www.x.org/releases/individual/lib/",
+      "files": ["libXext*", "libXft*", "libXrender*", "libXss*"]
+    }
+  ],
   "compiled_in": [
     "On Windows the image libraries of pillow are compiled into its own files; pillow's licence text in KERNEL-LIBRARIES-LICENCES.txt covers them."
   ]

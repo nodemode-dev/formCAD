@@ -1,0 +1,1 @@
+- GNU Readline is no longer in the Linux archive. Meshing is unchanged.

@@ -11,9 +11,10 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 HOME = REPO / "release" / "formCAD-binaries"
 LINUX, MAC = "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"
-sys.path.insert(0, str(REPO / "setup"))
+sys.path[:0] = [str(REPO / "setup"), str(REPO / "release" / "sbom")]
 
 import build_web  # noqa: E402
+import pin_packages  # noqa: E402
 
 
 def tool(name, *args):
@@ -50,31 +51,32 @@ def test_a_rebuild_under_a_new_number_starts_from_an_empty_record_and_names_ever
 
 
 def test_the_parts_list_of_a_worker_has_the_licence_of_its_archive_and_of_every_part(tmp_path):
-    repo = tmp_path / "repo"
-    site = repo / "bim" / "venv" / "lib" / "python3.12" / "site-packages"
-    (repo / "backend" / "app" / "data").mkdir(parents=True)
-    (repo / "backend" / "app" / "data" / "bim-licence.json").write_text('{"licence": "GPL-3.0-or-later"}', encoding="utf-8")
-    parts = {
-        "bcf-client": "Classifier: License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
-        "ifcdiff": "Classifier: License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)",
-        "pystache": "License: Copyright (C) 2012 Somebody\nClassifier: License :: OSI Approved :: MIT License",
-    }
+    lock = REPO / "bim" / "requirements_bim.lock"
 
-    def parts_list(**more):
-        for name, licence in {**parts, **more}.items():
-            folder = site / ("%s-1.0.dist-info" % name)
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / "METADATA").write_text("Name: %s\nVersion: 1.0\n%s\n\n" % (name, licence), encoding="utf-8")
-        (repo / "bim" / "requirements_bim.txt").write_text("".join("%s==1.0\n" % name for name in {**parts, **more}), encoding="utf-8")
-        return subprocess.run([sys.executable, "-I", str(REPO / "release" / "sbom" / "formcad_sbom.py"), "--repo", str(repo), "--out", str(tmp_path), "--version", "1", "--component", "bim"], capture_output=True, text=True, timeout=60)
+    def parts_list(lock):
+        return subprocess.run([sys.executable, "-I", str(REPO / "release" / "sbom" / "formcad_sbom.py"), "--out", str(tmp_path), "--component", "bim", "--lock", str(lock)], capture_output=True, text=True, timeout=60)
 
-    assert parts_list().returncode == 0
-    made = json.loads((tmp_path / "formCAD-v1-bim.cdx.json").read_text(encoding="utf-8"))
+    assert parts_list(lock).returncode == 0
+    made = json.loads(next(tmp_path.glob("formcad-bim-*.cdx.json")).read_text(encoding="utf-8"))
     assert made["metadata"]["component"]["licenses"] == [{"license": {"id": "GPL-3.0-or-later"}}]
     found = {c["name"]: c["licenses"] for c in made["components"]}
-    assert [found[name][0]["license"]["id"] for name in parts] == ["GPL-3.0-or-later", "LGPL-3.0-or-later", "MIT"]
-    silent = parts_list(nobody="Summary: says nothing")
-    assert silent.returncode == 1 and "nobody states no licence" in silent.stdout
+    assert [found[name][0]["license"]["id"] for name in ("bcf-client", "ifcdiff", "pystache")] == ["GPL-3.0-or-later", "LGPL-3.0-or-later", "MIT"]
+    more = tmp_path / "more.lock"
+    more.write_text(lock.read_text(encoding="utf-8") + "nobody==1.0\n", encoding="utf-8")
+    silent = parts_list(more)
+    assert silent.returncode == 1 and "nobody 1.0 states no licence" in silent.stdout
+
+
+def test_a_licence_is_read_from_the_package_page_and_never_guessed():
+    def read(name="something", **info):
+        return pin_packages.licence_of(name, info)
+
+    classifier = "License :: OSI Approved :: "
+    assert read(license="Copyright (C) 2012 Somebody", classifiers=[classifier + "MIT License"]) == "MIT"
+    assert read(classifiers=[classifier + "GNU Lesser General Public License v3 or later (LGPLv3+)"]) == "LGPL-3.0-or-later"
+    assert read(license_expression="Apache-2.0 OR BSD-2-Clause", license="MIT") == "Apache-2.0 OR BSD-2-Clause"
+    assert read(classifiers=[classifier + "BSD License"]) is None and read(license="BSD") is None and read(license="UNKNOWN") is None
+    assert read(classifiers=[classifier + "MIT License", classifier + "Apache Software License"]) is None
 
 
 def test_the_browser_build_takes_its_bim_part_from_the_release_on_record_and_refuses_another_file(tmp_path, monkeypatch):

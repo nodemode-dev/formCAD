@@ -107,7 +107,8 @@ if [ "$repro" = yes ]; then
   rm -rf "$out/release2"
 fi
 
-"$py" -I "$FORMCAD_ROOT/release/sbom/formcad_sbom.py" --out "$out/sbom" --component "$kind" --lock "$out/requirements.lock" >/dev/null || fc_die "SBOM generation failed"
+"$py" -I "$FORMCAD_ROOT/release/sbom/formcad_sbom.py" --out "$out/sbom" --component "$kind" --lock "$out/requirements.lock" --record "$out/records/$record" \
+  || fc_say "the parts list has gaps, named above; a release needs the packages of the committed lock"
 rm -rf "$out/stage"
 fc_say "dry run done in $out"
 cat "$out/release/SHA256SUMS"
