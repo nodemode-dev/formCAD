@@ -61,7 +61,8 @@ def test_a_protected_pdf_asks_for_its_password_and_stays_protected(doc, tmp_path
     r = PdfReader(str(src))
     assert r.is_encrypted and not r.decrypt("nein") and r.decrypt("geheim")
     a = r.pages[0]["/Annots"][0].get_object()
-    assert a["/Contents"] == "Pr\u00fcfen \u4f60" and b"Tf" in a["/AP"]["/N"].get_data() or b" f" in a["/AP"]["/N"].get_data()
+    look = a["/AP"]["/N"].get_data()
+    assert a["/Contents"] == "Pr\u00fcfen \u4f60" and any(paint in look for paint in (b"Tf", b" f", b" l S"))
     assert "SHEET A-001" in r.pages[0].extract_text()
     assert [t["text"] for t in doc.get("/review/sets/%s/pages/1/text" % sid)["lines"]] == ["SHEET A-001 SCALE 1:100 GROUND FLOOR"]
 

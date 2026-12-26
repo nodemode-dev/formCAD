@@ -1,5 +1,6 @@
 """NC1 files that are short of a value are read, and a member that cannot be made does not stop the files of the others."""
 import math
+from pathlib import Path
 
 import pytest
 
@@ -31,7 +32,7 @@ def test_a_member_that_cannot_be_cut_is_named_and_the_others_are_written(doc, tm
     short = doc.post("/building/elements", {"kind": "beam", "start": [0, 900], "end": [12, 900], "z": 3000, "profile": "IPE300", "cuts": [{"type": "angle", "end": "start", "web": 30}, {"type": "angle", "end": "end", "web": -30}, {"type": "cope", "end": "end", "flange": "bottom", "length": 900, "depth": 190}]})["result"]["id"]
     bare = doc.post("/building/elements", {"kind": "beam", "start": [0, 1800], "end": [2000, 1800], "z": 3000, "profile": {"kind": "i", "w": 100, "d": 200, "tw": 6, "tf": 9}})["result"]["id"]
     out = doc.post(STEEL + "nc1", {"folder": str(tmp_path / "nc")})
-    assert [p.split("/")[-1] for p in out["files"]] == [good + ".nc1"]
+    assert [Path(p).name for p in out["files"]] == [good + ".nc1"]
     assert {x["piece"] for x in out["left"]} == {short, bare} and all(x["why"] for x in out["left"])
     with pytest.raises(Refused, match="nothing of its"):
         doc.post(STEEL + "nc1", {"folder": str(tmp_path / "nc"), "ids": [short]})
