@@ -29,7 +29,18 @@ export function measure(text: string, mm: number): number | null {
   return Number.isFinite(sum) ? sign * Number(sum.toPrecision(14)) : null;
 }
 
-export const length = (text: string): number | null => measure(text, direct.state?.mm ?? 1);
+const SCALES: Array<[string, number, boolean]> = [['mm', 1, true], ['cm', 10, true], ['m', 1000, true], ['in', 25.4, false], ['ft', 304.8, false]];
+
+/** An area (2) or a volume (3) of the drawing in the unit that keeps the number short. */
+export function amount(value: number, power: 2 | 3, mm: number): string {
+  const inches = Math.abs(mm - 25.4) < 1e-6 || Math.abs(mm - 304.8) < 1e-6;
+  const real = value * mm ** power;
+  const rows = SCALES.filter(([, , metric]) => metric !== inches);
+  const [name, size] = [...rows].reverse().find(([, k]) => real >= 0.1 * k ** power) ?? rows[0];
+  return `${Number((real / size ** power).toPrecision(5))} ${name}${power === 2 ? '²' : '³'}`;
+}
+
+export const length =(text: string): number | null => measure(text, direct.state?.mm ?? 1);
 
 export function two(text: string): number[] {
   const parts = /[x;*]/i.test(text) ? text.split(/[x;*]/i) : /[a-z"'″′/]/i.test(text) ? [text] : text.trim().split(/\s+|,/);

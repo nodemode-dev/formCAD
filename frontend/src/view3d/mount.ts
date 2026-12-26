@@ -14,7 +14,7 @@ import { toast } from '../ui/toast';
 import { LEVEL_IDS, PLANE_IDS, STD_VIEW_IDS } from './menu-ids';
 import { fetchGrid, fetchPlane } from './plane-api';
 import { parseScene } from './scene-format';
-import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapPoint } from './types';
+import type { AngleConvention, BodyData, DisplayMode, PickLevel, Projection, SceneModel, SelectionState, SnapKind, SnapPoint } from './types';
 import { MODE_LABELS, MODE_ORDER } from './types';
 import { NamedViews3dDialog } from './views-dialog';
 import { Viewport3D, type ViewPage } from './viewport';
@@ -22,8 +22,9 @@ import { Viewport3D, type ViewPage } from './viewport';
 const PREF_KEY = 'formCAD.view3d';
 const enc = encodeURIComponent;
 
-interface Prefs { mode: DisplayMode; projection: Projection; level: PickLevel; grid: boolean; cube: boolean; angle: AngleConvention }
-const DEFAULTS: Prefs = { mode: 'shadedEdges', projection: 'perspective', level: 'any', grid: true, cube: true, angle: 'third' };
+interface Prefs { mode: DisplayMode; projection: Projection; level: PickLevel; grid: boolean; cube: boolean; angle: AngleConvention; nosnap: SnapKind[] }
+const DEFAULTS: Prefs = { mode: 'shadedEdges', projection: 'perspective', level: 'any', grid: true, cube: true, angle: 'third', nosnap: [] };
+const SNAP_IDS: Array<[SnapKind, string]> = [['vertex', 'Snap to Corners in 3D'], ['midpoint', 'Snap to Midpoints in 3D'], ['center', 'Snap to Centres in 3D']];
 
 function loadPrefs(): Prefs {
   try {
@@ -35,6 +36,7 @@ function loadPrefs(): Prefs {
       grid: v.grid !== false,
       cube: v.cube !== false,
       angle: v.angle === 'first' ? 'first' : 'third',
+      nosnap: Array.isArray(v.nosnap) ? v.nosnap : [],
     };
   } catch {
     return { ...DEFAULTS };
@@ -199,7 +201,7 @@ export class View3dController {
     const os = sysvars.num('OSMODE', 4133);
     vp.snapOn = (os & 16384) === 0 && (os & 16383) !== 0;
     vp.gridSnap = sysvars.num('SNAPMODE', 0) === 1;
-    vp.snapAllowed = (k) => (k === 'vertex' ? (os & 1) !== 0 : k === 'midpoint' ? (os & 2) !== 0 : k === 'center' ? (os & 4) !== 0 : true);
+    vp.snapAllowed = (k) => !this.prefs.nosnap.includes(k);
   }
 
   private bindWorld(): void {
@@ -516,6 +518,11 @@ export class View3dController {
       this.save();
       if (v) v.setGrid(this.prefs.grid); else this.sync();
     }, { checked: () => vp()?.gridOn ?? this.prefs.grid });
+    for (const [id, label] of SNAP_IDS) this.add(`v3-snap-${id}`, label, () => {
+      this.prefs.nosnap = this.prefs.nosnap.includes(id) ? this.prefs.nosnap.filter((k) => k !== id) : [...this.prefs.nosnap, id];
+      this.save();
+      this.sync();
+    }, { checked: () => !this.prefs.nosnap.includes(id) });
     this.add('v3-section', 'Section at Plane', () => void this.with3d((v) => { v.setSection(!v.sectionState.on); this.sync(); }), { checked: () => !!vp()?.sectionState.on });
     this.add('v3-section-flip', 'Flip Section Side', () => void this.with3d((v) => v.setSection(v.sectionState.on, !v.sectionState.flip)));
     this.add('v3-views', '3D Views...', () => void this.dialog.show());

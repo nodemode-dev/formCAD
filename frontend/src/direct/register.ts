@@ -19,6 +19,7 @@ import { directPanel } from './panel';
 import { choosePhoto, PhotoTool } from './photo';
 import { BoxTool, EraseTool, FigureTool, MoveTool, PaintTool, PlaceTool, TapeTool } from './place';
 import { OffsetTool } from './offset';
+import { Picked } from './picked';
 import { PushTool } from './push';
 import { RotateTool } from './rotate';
 import { WalkTool } from './walk';
@@ -69,6 +70,7 @@ function attach(vp: Viewport3D): void {
   h.register('place', () => new PlaceTool(h));
   h.register('photo', () => new PhotoTool(h));
   h.register('figure', () => new FigureTool(h));
+  vp.addLayer(new Picked(vp, h));
   live = new DirectLive(vp, h);
   live.onPlay = () => document.dispatchEvent(new CustomEvent('formcad:direct'));
   h.onChange(() => document.dispatchEvent(new CustomEvent('formcad:direct')));

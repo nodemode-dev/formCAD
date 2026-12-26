@@ -35,7 +35,8 @@ export class DirectTools {
   busy = false;
   frames: number[] = [];
   costs: number[] = [];
-  private readonly made = new Map<string, () => Tool>();
+  made: (out: Made) => void = () => undefined;
+  private readonly makers = new Map<string, () => Tool>();
   private readonly listeners = new Set<() => void>();
   private dragging = 0;
   private pending: { x: number; y: number; e: PointerEvent } | null = null;
@@ -70,7 +71,7 @@ export class DirectTools {
     }
   }
 
-  register(id: string, make: () => Tool): void { this.made.set(id, make); }
+  register(id: string, make: () => Tool): void { this.makers.set(id, make); }
   onChange(fn: () => void): void { this.listeners.add(fn); }
 
   get current(): string { return this.tool?.id ?? ''; }
@@ -95,12 +96,12 @@ export class DirectTools {
     if (this.kept) { this.vp.level = this.kept.level; this.vp.snapOn = this.kept.snap; this.kept = null; }
     this.tool = null;
     this.vp.tool = null;
-    const make = id ? this.made.get(id) : undefined;
+    const make = id ? this.makers.get(id) : undefined;
     if (make) {
       this.kept = { level: this.vp.level, snap: this.vp.snapOn };
       this.vp.snapOn = true;
-      this.vp.setSelection({ bodies: [], faces: [], edges: [] }, true);
       this.tool = make();
+      this.vp.setSelection({ bodies: [], faces: [], edges: [] }, true);
       this.vp.tool = {
         hover: (x, y) => (this.dragging ? true : this.tool?.hover(x, y) ?? false),
         click: (x, y, e) => this.tool?.click?.(x, y, e) ?? false,
@@ -129,7 +130,12 @@ export class DirectTools {
     const p = this.rel(e);
     const c = this.vp.cubeRect();
     if (p.x >= c.x && p.x <= c.x + c.size && p.y >= c.y && p.y <= c.y + c.size) return;
-    if (!this.tool.press?.(p.x, p.y, e)) return;
+    this.grab(e);
+  }
+
+  grab(e: PointerEvent): void {
+    const p = this.rel(e);
+    if (!this.tool?.press?.(p.x, p.y, e)) return;
     e.stopPropagation();
     e.preventDefault();
     this.vp.canvas.focus({ preventScroll: true });
@@ -196,7 +202,9 @@ export class DirectTools {
     if (this.busy) return null;
     this.busy = true;
     try {
-      return await fn();
+      const out = await fn();
+      this.made(out);
+      return out;
     } catch (e) {
       tell(e instanceof Error ? t(e.message) : t('The engine did not answer'));
       return null;
