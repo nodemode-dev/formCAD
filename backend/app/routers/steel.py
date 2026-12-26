@@ -84,6 +84,13 @@ def _guard(path: str) -> None:
         raise HTTPException(403, why)
 
 
+def _folder(path: str) -> None:
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError as err:
+        raise S.SteelError("The folder %s cannot be made: %s." % (path, err.strerror or err))
+
+
 @router.get("/steel/profiles")
 def profiles() -> dict:
     from app.building import steelsections
@@ -213,16 +220,16 @@ def nc1(doc_id: str, body: Nc1Body) -> dict:
         raise HTTPException(400, "Give a folder whose parent exists.")
 
     def run(h, d):
-        os.makedirs(folder, exist_ok=True)
-        files = []
-        for name, txt in NC.pieces(h, body.ids, h["project"].get("name") or "FormCAD"):
+        _folder(folder)
+        files, left = [], []
+        for name, txt in NC.pieces(h, body.ids, h["project"].get("name") or "FormCAD", left):
             path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".nc1"), (".nc1",))
             with open(path, "w", encoding="ascii", errors="replace") as fh:
                 fh.write(txt)
             files.append(path)
         if not files:
-            raise S.SteelError("No catalogue steel members or connections to write.")
-        return {"folder": folder, "files": files}
+            raise S.SteelError("; ".join("%s: %s" % (x["piece"], x["why"]) for x in left[:3]) or "No catalogue steel members or connections to write.")
+        return {"folder": folder, "files": files, "left": left}
 
     return read(doc_id, run)
 
@@ -600,7 +607,7 @@ def plates_dxf(doc_id: str, body: Nc1Body) -> dict:
         raise HTTPException(400, "Give a folder whose parent exists.")
 
     def run(h, d):
-        os.makedirs(folder, exist_ok=True)
+        _folder(folder)
         files = []
         for cid, P in sorted(DT.all_parts(h).items()):
             if body.ids and cid not in body.ids:

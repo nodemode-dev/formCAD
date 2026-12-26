@@ -347,7 +347,8 @@ export function steelPanel(): DockPanel {
         buttons(button('Export NC1...', () => void pickPath('save', 'Export NC1 Files into a Folder', 'nc1', [], 'Export').then(async (p) => {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/nc1`, { folder: p }).catch((e) => { frep.set([text(e)], true); return null; });
-          if (r) frep.set([fill('{n} NC1 files in {folder}', { n: (r.files as string[]).length, folder: r.folder })]);
+          const left = ((r?.left ?? []) as Json[]).map((x) => `${t('Not written')}: ${x.piece}, ${x.why}`);
+          if (r) frep.set([fill('{n} NC1 files in {folder}', { n: (r.files as string[]).length, folder: r.folder }), ...left.slice(0, 4)], left.length > 0);
         }), 'primary'), button('Shop drawing of the picked member', () => {
           const id = bim.pick?.model === 'B' ? bim.pick.guid : '';
           if (!id) { frep.set([t('Pick a column or a beam first.')], true); return; }

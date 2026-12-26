@@ -137,7 +137,7 @@ def bnc1(ctx):
     if t.kind != "text":
         return
     out = bnc1_exec(ctx, {"folder": t.value.strip()})
-    ctx.say("Wrote %d NC1 files to %s." % (len(out["files"]), out["folder"]))
+    ctx.say("Wrote %d NC1 files to %s.%s" % (len(out["files"]), out["folder"], "".join(" Not written: %s, %s." % (x["piece"], x["why"].rstrip(".")) for x in out["left"][:5])))
 
 
 @executes("bnc1")
@@ -154,9 +154,12 @@ def bnc1_exec(ctx, args):
     from app.building import nc1
 
     h = M.header(ctx.d)
-    os.makedirs(folder, exist_ok=True)
-    files = []
-    for name, txt in nc1.pieces(h, None, (h.get("project") or {}).get("name") or "FormCAD"):
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as err:
+        raise CommandError("The folder %s cannot be made: %s." % (folder, err.strerror or err))
+    files, left = [], []
+    for name, txt in nc1.pieces(h, None, (h.get("project") or {}).get("name") or "FormCAD", left):
         try:
             path = checked(os.path.join(folder, re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".nc1"), (".nc1",))
         except OutputRefused as err:
@@ -165,5 +168,5 @@ def bnc1_exec(ctx, args):
             fh.write(txt)
         files.append(path)
     if not files:
-        raise CommandError("No catalogue steel members or connections to write.")
-    return {"folder": folder, "files": files}
+        raise CommandError("; ".join("%s: %s" % (x["piece"], x["why"]) for x in left[:3]) or "No catalogue steel members or connections to write.")
+    return {"folder": folder, "files": files, "left": left}

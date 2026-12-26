@@ -225,7 +225,10 @@ def package(h: dict, S: dict, folder: str) -> dict:
     from app.core.outputs import checked
     from app.doc import xlsxwrite
 
-    os.makedirs(folder, exist_ok=True)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as err:
+        raise M.BuildingError("The folder %s cannot be made: %s." % (folder, err.strerror or err))
     name = re.sub(r"[^A-Za-z0-9._-]", "_", (h.get("project") or {}).get("name") or "steel")[:60]
     safe = lambda n: re.sub(r"[^A-Za-z0-9._-]", "_", n)
     files: dict = {"nc1": [], "dxf": []}
@@ -238,7 +241,8 @@ def package(h: dict, S: dict, folder: str) -> dict:
     files["lists"] = [lists]
     for sub in ("nc1", "dxf"):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
-    for piece, text in NC.pieces(h, None, (h.get("project") or {}).get("name") or "FormCAD"):
+    left: list = []
+    for piece, text in NC.pieces(h, None, (h.get("project") or {}).get("name") or "FormCAD", left):
         path = checked(os.path.join(folder, "nc1", safe(piece) + ".nc1"), (".nc1",))
         with open(path, "w", encoding="ascii", errors="replace") as fh:
             fh.write(text)
@@ -246,7 +250,7 @@ def package(h: dict, S: dict, folder: str) -> dict:
     for g in steelmarks.numbers(h)["parts"]:
         if g["what"] == "plate":
             files["dxf"].append(NC.plate_dxf({**g["piece"], "name": g["mark"]}, checked(os.path.join(folder, "dxf", safe(g["mark"]) + ".dxf"), (".dxf",))))
-    return {"folder": folder, "files": files, "count": sum(len(v) for v in files.values())}
+    return {"folder": folder, "files": files, "left": left, "count": sum(len(v) for v in files.values())}
 
 
 def _bars(s: dict) -> tuple:

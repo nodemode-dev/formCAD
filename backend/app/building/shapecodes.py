@@ -55,15 +55,19 @@ def bs8666(code: str, bar: list, d: float) -> dict:
 
 
 def run(bar: list, R: float) -> float:
-    """Length of the centre line with its corners bent round at the radius R."""
+    """Length of the centre line with its corners bent round at the radius R. A hook turns by more than a right angle round the bar in its corner: the bend begins at R from the corner and the tail is the straight part behind it."""
     p = [np.asarray(q, float) for q in bar]
     legs = [b - a for a, b in zip(p, p[1:])]
     cut = sum(float(np.linalg.norm(v)) for v in legs)
     if len(bar) > 40:
         return cut
-    for u, v in zip(legs, legs[1:]):
+    for i, (u, v) in enumerate(zip(legs, legs[1:])):
         c = float(np.dot(u, v)) / ((float(np.linalg.norm(u)) * float(np.linalg.norm(v))) or 1.0)
-        a = min(math.acos(max(-1.0, min(1.0, c))), math.radians(150.0))
+        a = math.acos(max(-1.0, min(1.0, c)))
+        if a > math.radians(100.0) and i in (0, len(legs) - 2):
+            cut -= R * (1.0 - a)
+            continue
+        a = min(a, math.radians(150.0))
         cut -= R * (2.0 * math.tan(a / 2.0) - a)
     return cut
 

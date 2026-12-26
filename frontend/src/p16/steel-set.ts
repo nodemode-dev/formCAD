@@ -45,7 +45,8 @@ export function drawingSet(): { root: HTMLElement; load(): Promise<void> } {
   const pack = (): void => void pickPath('save', 'Folder for the Workshop', 'workshop', [], 'Export').then(async (p) => {
     if (!p) return;
     const r = await req<Json>('POST', url('package'), { folder: p }).catch((e) => { say.set([text(e)], true); return null; });
-    if (r) say.set([fill('{n} files in {folder}', { n: r.count, folder: r.folder }), t('Drawings as PDF, NC1 files, plates as DXF and the lists.')]);
+    const left = ((r?.left ?? []) as Json[]).map((x) => `${t('Not written')}: ${x.piece}, ${x.why}`);
+    if (r) say.set([fill('{n} files in {folder}', { n: r.count, folder: r.folder }), left[0] ?? t('Drawings as PDF, NC1 files, plates as DXF and the lists.')], left.length > 0);
   });
   s.body.append(tip(t('Arrangement drawings, a sheet for every kind of assembly and the plates, in one step. Issue gives a letter to the sheets that changed since the last time.')),
     buttons(button('Make the drawing set', make, 'primary'), button('Folder for the workshop...', pack)), tab.el, by.el, why.el, buttons(button('Issue the changed sheets', issue)), say.el);

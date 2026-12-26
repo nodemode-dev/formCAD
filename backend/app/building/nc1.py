@@ -176,6 +176,8 @@ def _slanted(loop: list, L: float, ends: tuple, face_y: float | None = None, fac
                 f = d0 / (d0 - d1)
                 kept.append((q[0] + (p[0] - q[0]) * f, q[1] + (p[1] - q[1]) * f, 0.0))
         out = [q for i, q in enumerate(kept) if math.dist(q[:2], kept[i - 1][:2]) > 1e-6]
+        if len(out) < 3:
+            raise Nc1Error("The cuts of this member leave nothing of its %s; make it longer or change its cuts." % ("web" if face_y is None else "flange"))
     return out + [out[0]]
 
 
@@ -363,8 +365,8 @@ def angle(an: dict, order: str = "FormCAD", fab: dict | None = None, piece: str 
 
 
 @steelhold.steady
-def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
-    """The files of a shop: one for every kind of piece, with the number of pieces."""
+def pieces(h: dict, ids: list | None = None, order: str = "FormCAD", left: list | None = None) -> list:
+    """The files of a shop: one for every kind of piece, with the number of pieces. A piece that cannot be written goes into `left` by name, and the others are written."""
     from app.building import steelmarks
 
     N = steelmarks.numbers(h)
@@ -375,16 +377,25 @@ def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
             continue
         first = h["elements"][g["where"][0]["owner"]]
         made = (order, g["mark"], g["count"])
-        if g["what"] == "member":
-            out.append((g["mark"], member(h, first, *made)))
-        else:
-            out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, fab_of(h, first), g["mark"], g["count"])))
+        try:
+            if g["what"] == "member":
+                out.append((g["mark"], member(h, first, *made)))
+            else:
+                out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, fab_of(h, first), g["mark"], g["count"])))
+        except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError) as err:
+            if left is None:
+                raise Nc1Error("%s: %s" % (g["mark"], err))
+            left.append({"piece": g["mark"], "members": [w["name"] for w in g["where"]][:20], "why": str(err) if isinstance(err, Nc1Error) else "its shape could not be worked out"})
+    if left is not None:
+        for e in h["elements"].values():
+            if e["kind"] in ("column", "beam") and not e["profile"].get("name") and (e["profile"]["kind"] in ("i", "channel", "angle", "tee") or e["profile"].get("t")) and (not want or e["id"] in want):
+                left.append({"piece": e["id"], "members": [e["id"]], "why": "its profile has no name; pick one from the section tables"})
     return out
 
 
 _N = r"[+-]?\d+(?:\.\d*)?"
-HOLE = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)\s*(?P<ref>[ous])?\s*(?P<y>%s)\s*(?P<code>[glms])?\s*(?P<d>%s)(?:\s+(?P<t>%s)\s*(?P<long>l)?(?P<more>(?:\s+%s)*))?\s*" % (_N, _N, _N, _N, _N))
-POINT = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)\s*(?P<ref>[ous])?\s*(?P<y>%s)\s*(?P<tool>[tw])?(?P<more>(?:\s+%s)*)\s*" % (_N, _N, _N))
+HOLE = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)(?:\s*(?P<ref>[ous])\s*|\s+|(?=[+-]))(?P<y>%s)(?:\s*(?P<code>[glms])\s*|\s+|(?=[+-]))(?P<d>%s)(?:\s+(?P<t>%s)\s*(?P<long>l)?(?P<more>(?:\s+%s)*))?\s*" % (_N, _N, _N, _N, _N))
+POINT = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)(?:\s*(?P<ref>[ous])\s*|\s+|(?=[+-]))(?P<y>%s)\s*(?P<tool>[tw])?(?P<more>(?:\s+%s)*)\s*" % (_N, _N, _N))
 
 
 def _num(tok: str) -> tuple:
@@ -417,7 +428,7 @@ def parse(text: str) -> dict:
                     raise ValueError(s)
                 last = out["holes"][-1] if out["holes"] else {}
                 hole = {"face": m["face"] or last.get("face", "v"), "x": float(m["x"]), "y": float(m["y"]), "d": float(m["d"]), "depth": float(m["t"] or 0.0), "code": m["long"] or m["code"] or "", "ref": m["ref"] or last.get("ref", "")}
-                more = [float(v) for v in m["more"].split()]
+                more = [float(v) for v in (m["more"] or "").split()]
                 if m["long"] and more:
                     hole["slot"], hole["slot_w"], hole["slot_angle"] = (more + [0.0, 0.0])[:3]
                 out["holes"].append(hole)
@@ -464,9 +475,10 @@ def parse(text: str) -> dict:
             out["header"][k] = st[i]
     for k in ("length", "height", "width", "flange", "web", "radius", "web_start", "web_end", "flange_start", "flange_end"):
         try:
-            out["header"][k] = float(out["header"].get(k, 0.0))
+            v = float(out["header"].get(k, 0.0))
         except ValueError:
-            out["header"][k] = 0.0
+            v = 0.0
+        out["header"][k] = v if math.isfinite(v) else 0.0
     return out
 
 
