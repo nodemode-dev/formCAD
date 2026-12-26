@@ -23,7 +23,7 @@ function spacingFor(unit: number, scale: number): number {
 }
 
 function crisp(v: number): number {
-  return Math.round(v) + 0.5;
+  return Math.floor(v + 1e-6) + 0.5;
 }
 
 export function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, cam: Camera, th: Theme, g: GridOptions, sheet: Rect | null, printable: Rect | null): void {
