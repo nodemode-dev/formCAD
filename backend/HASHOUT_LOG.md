@@ -4,15 +4,17 @@ Living record of decisions and removed context for the engine, newest first. Rea
 
 ## Files, shapes and the agent list · v0.87.0 to v0.91.0
 
-**A shape never vouches for a new worker** (app/part/rebuild.py). Shape names start again at s1 in a new kernel, and the note "this body already shows s1" outlived the restart, so a part kept its old size and said ok. Notes are cleared with the worker and carry the content of the body. Files without the new mark are measured once when their features are first read, and put right with a message.
+**A shape never vouches for a new worker** (app/part/rebuild.py). Shape names start again at s1 in a new kernel, and the note "this body already shows s1" outlived the restart, so a part kept its old size and said ok. Notes are cleared with the worker and carry the content of the body. Files without the new mark are measured once while the file is read, so the first export is right too, and put right with a message.
+
+**A size is stored only when the shape has it** (param/proof.py). After every solve the drawn shape is measured against every driving size. The solver once gave up on a stepped outline, put the old shape back and the size was stored all the same.
 
 **The kernel starts at first use** (app/services/kernel*.py, solid/oldkernel.py). `available` means installed and not known to be broken; `running` is new. Heavy STEP files are read by a second worker, so other 3D work goes on and Stop works. Mirror without Merge loses a body on kernel 8.0.1 only, not on 8.0.1-2; the engine keeps both bodies there or refuses.
 
 **Scenes, DXF and DWG** (display/wire.py, flat.py; interchange/dxfquick.py, dxflean.py, dwgfast.py, dwgstraight.py). From 1,000 objects on the window gets numbers, not JSON. Plain objects are read and written straight; whatever is unusual takes the full reader, and if anything does not fit the whole file does, so the quick way may only be faster, never different. A DWG is decoded once. Parts of dynamic blocks nobody has published stay as their bits, and only in the same version.
 
-**A damaged source is not written over** (bim/, review/). An IFC file with lines that cannot be read is refused as a target. A PDF is looked at again before each write and the changes of others are taken over; where both sides changed one markup, both stay. A write in the milliseconds before the swap can still be lost, because the file is not locked.
+**A damaged source is not written over** (bim/, review/). An IFC file with lines that cannot be read is refused as a target. A PDF is looked at again before each write and the changes of others are taken over; where both sides changed one markup, both stay. What was taken over from others is no step of ours: after an Undo past a save it is taken over again (review/marks.py, `heal`). A write in the milliseconds before the swap can still be lost, because the file is not locked.
 
-**IFC with every worker** (building/export.py, bim/carry.py). Quantities, foreign ids, sections and room boundaries are written by the engine after the worker, because the published 0.9.0 cannot. A body the export cannot write is named and left out.
+**IFC with every worker** (building/export.py, bim/carry.py). Quantities, foreign ids, sections and room boundaries are written by the engine after the worker, because the published 0.9.0 cannot. A body the export cannot write is named and left out. Equal bodies share one shape: 214 steel members with 388 joints took 116 MB before and 3.5 MB now.
 
 **Wrong names are refused** (building/params.py, automation/). A misspelt value used to be ignored, and the wall was made without it. Scripts that sent unknown names now get an error on purpose.
 
