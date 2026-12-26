@@ -68,3 +68,22 @@ def test_phases_and_worksets_are_set_in_the_panel(house, page):  # noqa: F811
     field(page, "New workset").fill("Core")
     house.button("bimplanning", "Add workset")
     until(lambda: len(house.api.get(house.url("/building/worksets"))["list"]) == 2, 8, what="the workset")
+
+
+def test_a_view_of_a_sheet_takes_its_own_phase(house, page):  # noqa: F811
+    walls(house)
+    house.api.post(house.url("/building/phases"), {"name": "Later"})
+    page.wait_for_function("() => window.formcadP16.bim.building.phases.list.length === 3")
+    page.locator(".bim-tab[data-area=sheets]").click()
+    house.panel("bimsheets")
+    panel = page.locator(".cv-group[data-panel=bimsheets]")
+    panel.get_by_text("Views", exact=True).first.click()
+    panel.get_by_label("Phase", exact=True).click()
+    page.locator(".cv-dd-pop:not([hidden]) [role=option]", has_text="Later").first.click()
+    panel.locator("button", has_text="Add view to this sheet").click()
+
+    def kept():
+        views = house.api.get(house.url("/sheets"))["views"]
+        return [v.get("phase") for v in (views.values() if isinstance(views, dict) else views)]
+
+    until(lambda: kept() == ["P3"], 10, what="a view of the later phase")
