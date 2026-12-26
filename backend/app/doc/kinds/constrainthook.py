@@ -4,6 +4,8 @@ from app.doc import commit_hooks
 from app.doc.undo import held
 
 PRIORITY = 60
+BEFORE_RELATIONS = 89
+AFTER_RELATIONS = 91
 
 
 def say(doc, text: str) -> None:
@@ -159,4 +161,28 @@ def undo_fix(d, saved) -> None:
         S.put_con(d, rec)
 
 
+def note_skip(doc, tx) -> None:
+    runner = getattr(doc, "runner", None)
+    tx.sketch_free = bool(runner is not None and runner.memory.get("sketch_free"))
+
+
+def typed_sizes(doc, tx) -> None:
+    space = str(doc.current_space or "")
+    if not space.startswith("sketch:") or getattr(tx, "sketch_free", False):
+        return
+    from app.param import store as S
+    from app.param import typed
+
+    d = doc.drawing
+    cfg = S.settings(d)
+    if S.get_sketch(d, space[7:]) is None or not cfg.get("sketch_infer", 1) or not cfg.get("sketch_dims", 1):
+        return
+    fresh = [k[1] for k, was in held(tx.before) if was is None and k[0] == "e" and d.get(k[1]) is not None and d.get(k[1]).owner == space]
+    names = typed.dimension(doc, str(tx.label or "").upper(), sorted(fresh)) if fresh else []
+    if names:
+        say(doc, "Dimensions added: %s." % ", ".join(names))
+
+
 commit_hooks.register(PRIORITY, follow)
+commit_hooks.register(BEFORE_RELATIONS, note_skip)
+commit_hooks.register(AFTER_RELATIONS, typed_sizes)

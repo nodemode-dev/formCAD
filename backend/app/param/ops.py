@@ -188,7 +188,7 @@ def add_constraint(d, kind, raw_refs, expr=None, value=None, driving=True, label
             S.put_con(d, rec)
             mark(d)
             touch(d, handles)
-            return {"id": cid, "label": label, "value": measured, "driving": False, "status": "reference", "moved": []}
+            return {"id": cid, "label": label, "kind": kind, "value": measured, "driving": False, "status": "reference", "moved": []}
         rec["value"] = solver_value
     rep = attempt(d, net, rec, solver_value, force)
     rec["ctx"] = copy.deepcopy(net.sk.cons[cid].ctx)
@@ -490,7 +490,7 @@ def listing(d) -> dict:
         except X.ExprError as err:
             row["value"] = None
             row["error"] = str(err)
-        row["shown"] = "error" if row["value"] is None else "%.4f" % U.from_base(d, row["value"], row["unit"])
+        row["shown"] = "error" if row["value"] is None else row["value"] if isinstance(row["value"], str) else "%.4f" % U.from_base(d, row["value"], row["unit"])
         rows.append(row)
     return {"parameters": rows, "dimensional": [r for r in rows if r["group"] == "dimensional"], "user": [r for r in rows if r["group"] == "user"]}
 
@@ -536,7 +536,7 @@ def status(d, sketch=None, handles=None) -> dict:
         red[-1]["duplicates"] = [explain.item(d, net, x["id"]) for x in r["duplicates"] if x["id"] < S.IMPLICIT_BASE]
     conflicts = [explain.item(d, net, c["id"]) for c in rep.conflicts]
     return {"status": overall, "dof": rep.dof, "entities": {str(h): v for h, v in ents.items()}, "redundant": red, "conflicts": conflicts, "dangling": dangling, "constraints": len(net.recs), "ms": round(rep.ms, 3), "sketch": sketch or "",
-            "fixes": fixes(d, ents, red, conflicts, dangling)}
+            "fixes": fixes(d, ents, red, conflicts, dangling, rep.dof)}
 
 
 FREE_HINTS = {
@@ -550,7 +550,7 @@ FREE_HINTS = {
 }
 
 
-def fixes(d, ents: dict, red: list, conflicts: list, dangling: list) -> list:
+def fixes(d, ents: dict, red: list, conflicts: list, dangling: list, most: int) -> list:
     out = []
     for c in conflicts:
         out.append({"kind": "conflict", "constraint": c["id"], "handles": c["handles"], "text": "Remove or change %s: it cannot hold together with the others." % (c["label"] or c["text"])})
@@ -564,7 +564,8 @@ def fixes(d, ents: dict, red: list, conflicts: list, dangling: list) -> list:
         e = d.get(int(h))
         kind = getattr(e, "kind", "") if e is not None else ""
         hint = FREE_HINTS.get(kind, "add constraints or dimensions to it")
-        out.append({"kind": "under", "handles": [int(h)], "dof": v["dof"], "text": "%s %s can still move in %d way%s: %s." % (kind.capitalize() or "Entity", h, v["dof"], "" if v["dof"] == 1 else "s", hint)})
+        ways = min(v["dof"], most) or v["dof"]
+        out.append({"kind": "under", "handles": [int(h)], "dof": ways, "text": "%s %s can still move in %d way%s: %s." % (adapt.KIND_NAMES.get(kind, kind).capitalize() or "Entity", h, ways, "" if ways == 1 else "s", hint)})
         if len(out) >= 50:
             break
     return out

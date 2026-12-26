@@ -384,9 +384,9 @@ def test_a_slot_and_a_rectangle_by_three_points_can_be_drawn_and_sized(doc):
     start(doc)
     doc.type("SLOT", "10,10", "50,40", "6")
     h = doc.handles()[-1]
-    assert smooth(ent(doc, h)) and kinds(doc) == {"tangent": 4, "equal": 1}
+    assert smooth(ent(doc, h)) and kinds(doc) == {"tangent": 4, "equal": 1, "radius": 1}
     apart = size(doc, (h, "c1"), (h, "c3"))
-    size(doc, (h, "s1"), kind="radius", value=5)
+    put(doc, "rad1", 5)
     put(doc, apart, 80)
     e = ent(doc, h)
     arcs = [round_side(*s) for s in segments(e) if s[2]]
