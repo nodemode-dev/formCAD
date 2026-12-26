@@ -20,4 +20,3 @@ select = [
 "backend/tests/**" = ["F811"]
 "e2e/**" = ["F811"]
 "backend/app/cam3d/multiaxis.py" = ["F821"]  # `last` is set at the end of the loop that reads it
-"backend/app/cmd/commands/drawann.py" = ["F811"]  # imports math again inside two commands

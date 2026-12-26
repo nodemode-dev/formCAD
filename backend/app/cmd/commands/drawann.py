@@ -718,8 +718,6 @@ def viewdim(ctx):
 @executes("viewdim")
 @guarded
 def viewdim_exec(ctx, args):
-    import math
-
     from app.cmd import dim_support as DS
 
     view = exact_view(ctx, args.get("view"))
@@ -801,8 +799,6 @@ def modelitems(ctx):
 @executes("modelitems")
 @guarded
 def modelitems_exec(ctx, args):
-    import math
-
     from app.drawann import modelitems as MI
 
     d = ctx.d

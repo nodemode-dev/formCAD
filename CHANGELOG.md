@@ -2,6 +2,54 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.91.0 · 2026-12-26
+
+An easier start, agents that see what they do, teamwork that holds, and files of other programs that are checked when they come in.
+
+Added
+
+- The first drawing starts in the units of your country, and the start page changes them with one click.
+- One search finds commands, settings and the manual, which opens inside the app without a network. Buildings leave as IFC from the Export dialog.
+- Every imported solid is checked. FormCAD compares its volume with the file where the file allows it, and names a body that came in damaged or in the wrong size.
+- An export says what is not in the file, and What a File Leaves Out says it before you write one. Exported DXF and DWG drawings hold the edges of solids.
+- STEP files keep the colours of single faces and the names of parts. SVG files keep their text, colours, line widths, fillings and repeated symbols.
+- Agents get a short list of 15 tools and find about 1,000 more by search, with every parameter and its unit. Several steps are one undo, a dry run lists what would change, a read-only mode changes nothing, and pictures of parts, buildings, plans, sheets and layouts need no window.
+- Teams join with one line of invitation. Two versions in one drawing are told to both sides.
+- Every download has a complete list of its parts, with licences and hashes.
+
+Fixed
+
+- Object snaps, grips and the other drafting settings are remembered between starts, and the drawings of the last session open again.
+- Damaged drawings give back what is left of them, or the backup copy, and the damaged file is kept.
+- Computers with wrong clocks can work together, a lost connection is noticed in under 20 seconds, and nothing is lost after a crash or when two people add the first mark at once.
+- An agent can no longer read files outside its folders through a project that names them as a template. Misspelt names are refused, replaced files are announced, and a cancelled call is stopped and taken back.
+- A failed or cancelled kernel download says so and offers another try, with the size of the download.
+- A price you type in the takeoff takes nothing from a price remembered under the same name.
+- Portable mode keeps everything in one folder beside the program.
+- When the engine stops, the page says so within seconds and keeps what you are typing. It refuses changes instead of losing them, and goes on with the recovered drawings when the engine runs again.
+- Undo after saving into a PDF no longer takes back what a colleague changed there. Saving warns about places that are only marked for removal, and asks before it replaces another file.
+- A scan is read before it is compared with its PDF. Words the reading is not sure of are listed as such.
+- Words typed straight after drawing a cloud or another shape belong to it.
+- Prices, quotes and crews that cannot be read in an imported list are named and left out, never taken as zero. **Check price lists you imported from CSV files.**
+- LandXML roads keep their sharp corners and all their elements. A road that cannot be placed as the file says is left out and named.
+- A core inside a room gets its own room, and the room around it keeps its name. A floor beside a partition that ends short has no slanting edge.
+- Steel joints that slope and turn are cut to the face they meet, and plates stay clear of flanges. Joints that are left out or fail the check are named before anything is issued.
+- Walls and doors inside a building go out of IFC export as internal.
+- Find Holes and Pockets names the stock on top of the part, around bosses and outside the outline, and offers the operations that take it off.
+- A plain save keeps the DWG or DXF version you chose in Save As.
+- Typed sizes in Push or Pull such as `4in x 2-1/2in` give both sides their size, and a size that cannot be read is refused. A rectangle over the rim of a hollow box becomes a lid.
+- With Fillet or another form open, a clicked edge or face goes into the field that waits for it.
+- Commands typed while a sketch is still opening land in the sketch.
+- Long words in a title block stay in their field, and a solid can be exported as an SVG, PDF or PNG picture.
+
+Changed
+
+- IFC files of steel frames are about 30 times smaller and written about six times faster, because equal bolts, plates and members share one shape.
+- Panels are built when they are first seen, so the window is ready sooner.
+- The tools of review, takeoff, civil and steel fold into menus in narrow windows instead of being cut. Tab stays inside dialogs, and small text is easier to read in every theme.
+- The data folder is closed to other accounts of the computer.
+- The Linux packages are smaller, because no library is stored twice.
+
 ## 0.90.0 · 2026-12-26
 
 Review rounds, estimates, map grids and steel drawing sets.
