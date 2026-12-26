@@ -2,7 +2,7 @@
 import math
 
 from app.building import annotate as N
-from app.building import authoring, moving, ramps, rooms, shapes, walls
+from app.building import authoring, holding, moving, ramps, rooms, shapes, walls
 from app.building import drawings as D
 from app.building import geometry as G
 from app.building import model as M
@@ -235,7 +235,11 @@ def box(h: dict, raw: dict) -> dict:
         made.append(wall(h, {**raw, "start": ring[i], "end": ring[(i + 1) % 4], "line": side, "prev": made[-1] if made else None, "first": made[0] if i == 3 else None})["id"])
     out = {"walls": made}
     if room is not None:
-        out["rooms"] = [e["id"] for e in rooms.make_spaces(h, h["elements"][made[0]]["storey"], at=[(x0 + x1) / 2.0, (y0 + y1) / 2.0], name=str(room or ""))]
+        try:
+            out["rooms"] = [e["id"] for e in rooms.make_spaces(h, h["elements"][made[0]]["storey"], at=[(x0 + x1) / 2.0, (y0 + y1) / 2.0], name=str(room or ""))]
+        except M.BuildingError:
+            out["rooms"] = []
+            holding.say(h, "The walls stand. No room was added, because there is one in their middle already.")
     return out
 
 

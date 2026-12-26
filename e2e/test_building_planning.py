@@ -2,6 +2,7 @@ import pytest
 
 from helpers import until
 from test_building_edit import house  # noqa: F401
+from test_plan_drawing import plan  # noqa: F401
 
 
 def walls(house):
@@ -87,3 +88,17 @@ def test_a_view_of_a_sheet_takes_its_own_phase(house, page):  # noqa: F811
         return [v.get("phase") for v in (views.values() if isinstance(views, dict) else views)]
 
     until(lambda: kept() == ["P3"], 10, what="a view of the later phase")
+
+
+def test_walls_around_inside_a_room_make_a_core_in_the_plan(plan):  # noqa: F811
+    plan.tool("wallbox")
+    plan.tap(0, 0)
+    plan.tap(9000, 7000)
+    until(lambda: len(plan.rows("space")) == 1, 8, what="the room")
+    plan.shown()
+    [hall] = plan.rows("space")
+    plan.tap(3000, 2500)
+    plan.tap(6000, 4500)
+    until(lambda: len(plan.rows("wall")) == 8 and len(plan.rows("space")) == 2, 8, what="the core with its room")
+    kept = {r["id"]: r["area_m2"] for r in plan.rows("space")}
+    assert kept[hall["id"]] == pytest.approx(hall["area_m2"] - 6.0, abs=0.3)

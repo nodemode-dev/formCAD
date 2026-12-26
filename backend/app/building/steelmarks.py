@@ -190,23 +190,37 @@ def typed(h: dict, e: dict) -> str:
 
 
 def _by_hand(h: dict, parts: list, whole: list) -> list:
-    """Puts typed marks on the assemblies, and on the piece too when nothing is welded to it. One mark stands for one kind of assembly."""
+    """Puts typed marks on the assemblies, and on the piece too when nothing is welded to it. One mark stands for one kind of assembly;
+    equal members with different typed marks keep them and are counted apart, those without one go with the first."""
     taken = {g["mark"] for g in parts}
     of, refused = {g["mark"]: g for g in parts}, []
-    for g in whole:
-        said = [t for t in (typed(h, h["elements"][i]) for i in g["ids"]) if t]
-        for mark in dict.fromkeys(said):
+    for g in list(whole):
+        named = {i: typed(h, h["elements"][i]) for i in g["ids"]}
+        good = []
+        for mark in dict.fromkeys(t for t in named.values() if t):
             if mark in taken or any(o is not g and o["mark"] == mark for o in whole):
-                refused.append({"mark": mark, "members": [i for i in g["ids"] if typed(h, h["elements"][i]) == mark], "why": "%s is the mark of another piece" % mark})
-                continue
-            if g.get("typed"):
-                refused.append({"mark": mark, "members": [i for i in g["ids"] if typed(h, h["elements"][i]) == mark], "why": "it is the same piece as %s" % g["mark"]})
-                continue
-            g["mark"], g["typed"] = mark, True
-        if g.get("typed") and not g["parts"] and g["main"] in of and not any(o is not g and o["main"] == g["main"] for o in whole):
-            of[g["main"]]["mark"] = g["main"] = g["mark"]
-        if g.get("typed"):
-            taken.add(g["mark"])
+                refused.append({"mark": mark, "members": [i for i in g["ids"] if named[i] == mark], "why": "%s is the mark of another piece" % mark})
+            else:
+                good.append(mark)
+        if not good:
+            continue
+        family = [g]
+        for mark in good[1:]:
+            ids = [i for i in g["ids"] if named[i] == mark]
+            family.append({**g, "ids": ids, "count": len(ids), "mark": mark, "typed": True})
+            g["ids"] = [i for i in g["ids"] if named[i] != mark]
+        g["mark"], g["typed"], g["count"] = good[0], True, len(g["ids"])
+        whole += family[1:]
+        piece = of.get(g["main"])
+        if piece and not g["parts"] and not any(o["main"] == g["main"] and not any(o is f for f in family) for o in whole):
+            for f in family[1:]:
+                here = [w for w in piece["where"] if w["owner"] in f["ids"]]
+                piece["where"] = [w for w in piece["where"] if w["owner"] not in f["ids"]]
+                parts.append({**piece, "where": here, "count": len(here), "mark": f["mark"], "piece": h["elements"][f["ids"][0]]})
+                f["main"] = f["mark"]
+            piece["count"], piece["piece"] = len(piece["where"]), h["elements"][piece["where"][0]["owner"]]
+            piece["mark"] = g["main"] = g["mark"]
+        taken |= {f["mark"] for f in family}
     return refused
 
 
@@ -219,7 +233,9 @@ def set_mark(h: dict, eid: str, mark: str) -> dict:
         raise M.BuildingError("%s is not a steel member with a section from the tables." % eid)
     if mark and not TYPED.fullmatch(mark):
         raise M.BuildingError("A mark is 1 to 16 letters, digits, dots and dashes, such as GB-12.")
-    if mark in h["elements"] or any(o["mark"] == mark and o["ids"] != g["ids"] for o in numbers(h)["assemblies"]) or any(p["mark"] == mark and p["mark"] != g["main"] for p in numbers(h)["parts"]):
+    N = numbers(h)
+    mine = {o["main"] for o in N["assemblies"] if o["key"] == g["key"]}
+    if mark in h["elements"] or any(o["mark"] == mark and o["key"] != g["key"] for o in N["assemblies"]) or any(p["mark"] == mark and p["mark"] not in mine for p in N["parts"]):
         raise M.BuildingError("%s is the mark of another piece already." % mark)
     for i in g["ids"]:
         h["elements"][i]["name"] = mark or "%s %s" % (h["elements"][i]["kind"].capitalize(), i)

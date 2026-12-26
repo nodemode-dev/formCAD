@@ -66,3 +66,36 @@ def test_a_member_of_another_program_without_a_name_gets_the_section_with_its_si
     files = NC.pieces(h, left=left)
     assert left == [] and NC.parse(files[0][1])["header"]["profile"] == name
     assert S.known_as({"kind": "i", "w": 123, "d": 456, "tw": 7, "tf": 8}) == ""
+
+
+def test_equal_beams_with_different_marks_keep_them_in_the_lists_and_the_files(doc, tmp_path):
+    a, b, c, d = beam(doc, 0, mark="A-1"), beam(doc, 1000, mark="B-1"), beam(doc, 2000, mark="B-1"), beam(doc, 3000)
+    doc.post(STEEL + "marks", {})
+    got = doc.get(STEEL + "marks")
+    assert got["refused"] == [] and got["changed"] == 0
+    assert {g["mark"]: set(g["ids"]) for g in got["assemblies"]} == {"A-1": {a, d}, "B-1": {b, c}}
+    assert {(g["mark"], g["count"]) for g in got["parts"]} == {("A-1", 2), ("B-1", 2)}
+    out = doc.post(STEEL + "nc1", {"folder": str(tmp_path / "nc")})["files"]
+    heads = [NC.parse(open(p).read())["header"] for p in out]
+    assert {(q["piece"], q["quantity"]) for q in heads} == {("A-1", "2"), ("B-1", "2")}
+    assert doc.post(STEEL + "marks", {"member": b, "mark": "A-1"})["result"]["members"] == [b, c]
+    assert {(g["mark"], g["count"]) for g in doc.get(STEEL + "lists")["assemblies"]} == {("A-1", 4)}
+
+
+def test_equal_assemblies_with_different_marks_are_counted_apart_and_share_their_pieces(doc):
+    posts = [doc.post("/building/elements", {"kind": "column", "at": [x, 0], "height": 4000, "profile": "HEB200", "mark": m})["result"]["id"] for x, m in ((0, "C-1"), (6000, "C-2"))]
+    for p in posts:
+        doc.post(STEEL + "connections", {"type": "baseplate", "members": [p]})
+    got = doc.get(STEEL + "marks")
+    assert {(g["mark"], g["count"]) for g in got["assemblies"]} == {("C-1", 1), ("C-2", 1)} and got["refused"] == []
+    assert [g["count"] for g in got["parts"] if g["what"] == "member"] == [2]
+    other = doc.post("/building/elements", {"kind": "column", "at": [0, 9000], "height": 3000, "profile": "HEB200", "mark": "C-2"})["result"]["id"]
+    got = doc.get(STEEL + "marks")
+    assert [r["members"] for r in got["refused"]] == [[other]] and "another piece" in got["refused"][0]["why"]
+
+
+def test_the_drawing_set_has_a_sheet_for_each_typed_mark(doc):
+    beam(doc, 0, mark="A-1"), beam(doc, 1000, mark="B-1")
+    doc.post(STEEL + "set", {})
+    names = [s["name"] for s in doc.get("/sheets")["sheets"]]
+    assert sum("A-1" in n for n in names) == 1 and sum("B-1" in n for n in names) == 1
