@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "Dựng hình 3D đang khởi động trên thiết bị này. Có thể mất nửa phút.",
   mte9vcu: "Thiết bị này không có WebAssembly.",
   m7h2vvs: "Engine không trả lời.",
+  mvj2kha: "Mặt cắt tại mặt phẳng",
+  mxzc6ip: "Nhấp vào một bức tường để đặt.",
 };
 export default T;

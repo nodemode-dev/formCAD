@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "Die 3D-Modellierung startet auf diesem Gerät. Das kann eine halbe Minute dauern.",
   mte9vcu: "Dieses Gerät hat kein WebAssembly.",
   m7h2vvs: "Die Engine hat nicht geantwortet.",
+  mvj2kha: "Schnitt an Ebene",
+  mxzc6ip: "Klicken Sie auf eine Wand, um es zu platzieren.",
 };
 export default T;

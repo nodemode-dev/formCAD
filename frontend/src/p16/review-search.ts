@@ -42,7 +42,7 @@ export function searchSection(): Part {
     try {
       const r = await req<Json>('GET', docUrl(bim.docId, `review/search?q=${enc(word)}&sets=${all.get() ? '' : enc(bim.rset)}`));
       hits = ((r.hits ?? []) as Json[]).map((h, i) => ({ ...h, i }));
-      rep.set([hits.length ? `${hits.length} ${t('places')} · ${new Set(hits.map((h) => `${h.set}|${h.page}`)).size} ${t('sheets')}` : t('Not found on any sheet that has text or lettering.'), Number(r.unread) ? `${r.unread} ${t('scanned sheets are not read yet; choose Number the sheets first')}` : '']);
+      rep.set([hits.length ? `${hits.length} ${t(hits.length === 1 ? 'place' : 'places')} · ${((n) => `${n} ${t(n === 1 ? 'sheet' : 'sheets')}`)(new Set(hits.map((h) => `${h.set}|${h.page}`)).size)}` : t('Not found on any sheet that has text or lettering.'), Number(r.unread) ? `${r.unread} ${t('scanned sheets are not read yet; choose Number the sheets first')}` : '']);
       show();
     } catch (e) { rep.set([text(e)], true); }
   };

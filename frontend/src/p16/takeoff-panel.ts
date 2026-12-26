@@ -45,7 +45,8 @@ export function takeoffPanel(): DockPanel {
         tip(t('Or click two points a known distance apart. Type the distance in mm or with its unit, such as 10m or 32\'6".')), dist.el, axis.el, ctools);
 
       const ms = section('Measure', true);
-      const name = textField('Item', 'Item', (v) => { ropts.name = v; });
+      if (ropts.name === 'Item') ropts.name = t('Item');
+      const name = textField('Item', t('Item'), (v) => { ropts.name = v; });
       const cost = numberCtl('Unit cost', 0, () => { ropts.unit_cost = amountIn(cost, ropts.unit_cost); });
       const lab = numberCtl('Labour per unit', 0, () => { ropts.labour = amountIn(lab, ropts.labour); });
       const waste = numberCtl('Waste %', 0, () => { ropts.waste = amountIn(waste, ropts.waste); });

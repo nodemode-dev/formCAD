@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "3D-modellering startar på den här enheten. Det kan ta en halv minut.",
   mte9vcu: "Den här enheten har inte WebAssembly.",
   m7h2vvs: "Motorn svarade inte.",
+  mvj2kha: "Snitt vid plan",
+  mxzc6ip: "Klicka på en vägg för att placera det.",
 };
 export default T;

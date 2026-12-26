@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "Na tomto zařízení se spouští 3D modelování. Může to trvat půl minuty.",
   mte9vcu: "Toto zařízení nemá WebAssembly.",
   m7h2vvs: "Výpočetní jádro neodpovědělo.",
+  mvj2kha: "Řez v rovině",
+  mxzc6ip: "Kliknutím na stěnu prvek umístíte.",
 };
 export default T;

@@ -60,6 +60,13 @@ export function steelPanel(): DockPanel {
         tools.options.grade = grade.get();
         tools.refresh();
       };
+      /** A project without a steel type draws with the profile that stands here; a type somebody chose beside the tool is kept. */
+      const start = (): void => {
+        if (bim.area !== 'steel' || chosen() || !prof.get() || !bim.building) return;
+        const picked = (tools.options.types ?? {}) as Record<string, string>;
+        const own = ((bim.building.types ?? []) as Json[]).some((x) => (x.kind === 'beam' || x.kind === 'column') && /^steel/i.test(String(x.material ?? x.name)));
+        if (!own && !picked.beam && !picked.column) choose();
+      };
       const showChoice = (): void => {
         if (chosen() && chosen() !== prof.get() && profiles.some((p) => p.name === chosen())) { find.set(''); fam.set(''); showFamily(chosen()); }
         using.set(chosen() ? fill('Beam and Column in the bar draw with {p}, {g}.', { p: chosen(), g: String(tools.options.grade ?? grade.get()) }) : t('Beam and Column in the bar draw with their type until you choose a profile.'));
@@ -523,6 +530,7 @@ export function steelPanel(): DockPanel {
         showFamily(now);
         starts(prof, 'HEA200');
         if (!first && list.some((p) => p.name === now)) showFamily(now);
+        start();
         showChoice();
       }).catch(() => undefined);
       loadProfiles();
@@ -530,6 +538,7 @@ export function steelPanel(): DockPanel {
       bim.onChange(() => { if (bim.docId !== profDoc) { profDoc = bim.docId; loadProfiles(); } });
       let rev = '';
       const paint = (): void => {
+        start();
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;
         if (step.max !== String(steps)) step.max = String(steps);
         const r = `${bim.docId}|${bim.building?.rev ?? ''}`;

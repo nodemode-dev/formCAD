@@ -52,8 +52,9 @@ export function docInfoPanel(deps: DocInfoDeps): DockPanel {
         rows.entities.set(d && d.entities !== undefined ? String(d.entities) : '');
         rows.units.set(d ? (d.metric === undefined ? '' : d.metric ? 'Metric (millimetres)' : 'Imperial (inches)') : '');
         const lunits = deps.num('LUNITS', 2), luprec = deps.num('LUPREC', 4), aunits = deps.num('AUNITS', 0), auprec = deps.num('AUPREC', 0);
-        rows.linear.set(d ? `${LINEAR[lunits] ?? 'Decimal'}, ${luprec} places` : '');
-        rows.angular.set(d ? `${ANGULAR[aunits] ?? 'Decimal degrees'}, ${auprec} places` : '');
+        const places = (n: number): string => `${n} ${n === 1 ? 'place' : 'places'}`;
+        rows.linear.set(d ? `${LINEAR[lunits] ?? 'Decimal'}, ${places(luprec)}` : '');
+        rows.angular.set(d ? `${ANGULAR[aunits] ?? 'Decimal degrees'}, ${places(auprec)}` : '');
         rows.tolerance.set(d ? `±${(0.5 * Math.pow(10, -luprec)).toFixed(Math.min(12, luprec + 1))}` : '');
         rows.created.set(d ? stamp(d.created) : '');
       };

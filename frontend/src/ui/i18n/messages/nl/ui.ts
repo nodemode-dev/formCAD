@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "3D-modelleren start op dit apparaat. Dat kan een halve minuut duren.",
   mte9vcu: "Dit apparaat heeft geen WebAssembly.",
   m7h2vvs: "De engine antwoordde niet.",
+  mvj2kha: "Doorsnede op vlak",
+  mxzc6ip: "Klik op een wand om het te plaatsen.",
 };
 export default T;

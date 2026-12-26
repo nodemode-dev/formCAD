@@ -3,6 +3,7 @@ import { commands } from '../ui/commands';
 import { setDockArea } from '../ui/dock';
 import { el, q, setClass, setStyleVar, setText, store, stored } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { RowMore } from '../ui/row-more';
 import type { Viewport3D } from '../view3d/viewport';
 import { draws } from './draw';
 import { watchFields } from './fresh';
@@ -39,6 +40,7 @@ class BimStage {
   private stat!: HTMLElement;
   private tabBtns = new Map<string, HTMLButtonElement>();
   private toolBtns = new Map<string, HTMLButtonElement>();
+  private rows: RowMore[] = [];
   private storeySel!: HTMLSelectElement;
   private sheetBox!: HTMLElement;
   private sheetImg!: HTMLImageElement;
@@ -62,7 +64,7 @@ class BimStage {
       '<button class="bim-btn" type="button" data-a="clear"></button>' +
       '<span class="bim-grow"></span><span class="bim-stat"></span></div>' +
       '<div class="bim-modelbar"><span class="bim-looks" role="group"></span><select class="bim-select bim-storey" aria-label="Storey"></select>' +
-      '<select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select>' +
+      '<span class="row-more-pair"><select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select></span>' +
       '<span class="bim-sep"></span><span class="bim-tools"></span><button class="bim-btn" type="button" data-a="all" aria-expanded="false"></button><button class="bim-btn" type="button" data-a="finish"></button></div>' +
       '<p class="bim-start is-off" role="status"></p></section>',
     );
@@ -127,6 +129,13 @@ class BimStage {
       host.appendChild(b);
       this.toolBtns.set(id, b);
     }
+    const lit = (n: HTMLElement): boolean => n.classList.contains('is-on');
+    const made = [...this.toolBtns.values()], tool = (n: HTMLElement): boolean => n.classList.contains('bim-tool');
+    const first = made.filter((b) => made.filter((x) => x.dataset.area === b.dataset.area).indexOf(b) < 2);
+    this.rows = [
+      new RowMore(q(root, '.bim-head'), { items: [q(root, '[data-a="clear"]'), q(root, '[data-a="fit"]'), q(root, '[data-a="open"]'), ...[...this.tabBtns.values()].reverse()], lines: '.bim-sep', stays: lit }),
+      new RowMore(q(root, '.bim-modelbar'), { items: [...made.filter((b) => !first.includes(b)).reverse(), q(root, '.row-more-pair'), q(root, '[data-a="finish"]'), ...first.reverse(), q(root, '[data-a="all"]')], lines: '.bim-sep', stays: lit, instead: (out) => bim.area === 'model' && out.every(tool) }),
+    ];
     tools.onChange(() => { if (plan.measuring && !plan.on) this.setLook('both'); this.paint(); });
     root.addEventListener('click', (e) => {
       const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
@@ -366,6 +375,7 @@ class BimStage {
     else if (bim.pick) parts.push(`${bim.pick.cls} #${bim.pick.id}`);
     if (bim.worker && !bim.worker.available) parts.push(t('BIM worker not installed'));
     setText(this.stat, parts.join(' · '));
+    for (const r of this.rows) r.fit();
   }
 }
 

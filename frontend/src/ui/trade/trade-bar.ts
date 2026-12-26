@@ -47,11 +47,15 @@ async function save(kind: 'pdf' | 'takeoff'): Promise<void> {
   } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
 }
 
+/** What the steel panel shows until somebody chooses, for a project that has no steel type of its own. */
+const STEEL_START = { profile: 'HEA200', grade: 'S355' };
+
 function member(kind: 'column' | 'beam'): void {
   const types = (bim.building?.types ?? []) as Json[];
   const chosen = (tools.options.types ?? {}) as Record<string, string>;
   const steel = types.find((x) => x.kind === kind && /^steel/i.test(String(x.material ?? x.name)));
   if (!chosen[kind] && steel) tools.options.types = { ...chosen, [kind]: String(steel.id) };
+  else if (!chosen[kind] && !tools.options.profile) Object.assign(tools.options, STEEL_START);
   tools.set(kind);
 }
 

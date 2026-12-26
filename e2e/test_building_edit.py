@@ -24,8 +24,11 @@ class House:
 
     def tool(self, name):
         b = self.page.locator(".bim-tool[data-tool=%s]" % name)
-        b.scroll_into_view_if_needed()
-        b.click()
+        if b.is_visible():
+            b.click()
+            return
+        self.page.locator(".bim-modelbar [data-a=all]").click()
+        self.page.locator(".bim-all").get_by_role("menuitem", name=b.text_content(), exact=True).first.click()
 
     def spot(self, x, y, z=0.0):
         s = self.page.evaluate("""([x, y, z]) => { const p = window.formcadP16, o = p.bim.sum?.origin ?? [0, 0, 0], s = p.layer.screenOf([x - o[0], y - o[1], z - o[2]]), r = p.vp.canvas.getBoundingClientRect(); return [s.x + r.left, s.y + r.top]; }""", [x, y, z])

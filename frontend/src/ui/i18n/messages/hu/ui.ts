@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "A 3D modellezés elindul ezen az eszközön. Ez fél percig is tarthat.",
   mte9vcu: "Ezen az eszközön nincs WebAssembly.",
   m7h2vvs: "A motor nem válaszolt.",
+  mvj2kha: "Metszet síkon",
+  mxzc6ip: "Kattintson egy falra az elhelyezéshez.",
 };
 export default T;

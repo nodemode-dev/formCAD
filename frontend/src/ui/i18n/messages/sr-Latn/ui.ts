@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "3D modelovanje se pokreće na ovom uređaju. To može da potraje pola minuta.",
   mte9vcu: "Ovaj uređaj nema WebAssembly.",
   m7h2vvs: "Programsko jezgro nije odgovorilo.",
+  mvj2kha: "Presek u ravni",
+  mxzc6ip: "Kliknite na zid da biste ga postavili.",
 };
 export default T;

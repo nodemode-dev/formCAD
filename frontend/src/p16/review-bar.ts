@@ -1,5 +1,6 @@
 import { el, setClass, setDisabled, setText, setValue } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { RowMore } from '../ui/row-more';
 import { toast } from '../ui/toast';
 import { docUrl, req, text } from '../u8/net';
 import { inkOf, MARK_COLOURS } from './review-draw';
@@ -29,6 +30,7 @@ function chooser(label: string, rows: Array<readonly [string, string]>, run: (v:
   s.setAttribute('aria-label', t(label));
   s.addEventListener('change', () => { run(s.value); reviewView.focus(); });
   const room = el('<span class="rvw-opt"></span>');
+  room.dataset.label = t(label);
   room.append(s);
   host.append(room);
   return s;
@@ -120,6 +122,9 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
     if (v === OWN) { void ownStamp().then((made) => { if (made) ropts.stamp = made; bim.emit(); }); return; }
     ropts.stamp = v; if (picks.marks().every((m) => m.kind === 'stamp') && picks.ids().length) void changePicked({ text: v, custom: true }); }, top);
   top.append(sep(), into, save, flat, print);
+  const room = (s: HTMLSelectElement): HTMLElement => s.closest<HTMLElement>('.rvw-opt') ?? s;
+  const upper = new RowMore(top, { items: [room(seen), room(fill), room(width), room(size), room(stamp), print, flat, save, pair, inks, list, fitWide, hand, pointer, into], lines: '.rvw-sep' });
+  const lower = new RowMore(tools, { items: [stay, ...[...btns.values()].reverse()], lines: '.rvw-sep', stays: (n) => n.classList.contains('is-on') });
 
   const near = (s: HTMLSelectElement, v: number): void => { const rows = [...s.options].map((o) => Number(o.value)), best = rows.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), rows[0]); setValue(s, String(best)); };
   const hide = (s: HTMLSelectElement, gone: boolean): void => setClass(s.closest('.rvw-opt'), 'is-gone', gone);
@@ -171,6 +176,8 @@ export function reviewBars(): { top: HTMLElement; tools: HTMLElement; paint(): v
       paintScale();
       zoomed();
       reviewView.zoom.moved = () => { zoomed(); twin.follow(); };
+      upper.fit();
+      lower.fit();
     },
   };
 }

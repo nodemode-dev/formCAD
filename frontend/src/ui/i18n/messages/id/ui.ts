@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "Pemodelan 3D dimulai di perangkat ini. Bisa memakan waktu setengah menit.",
   mte9vcu: "Perangkat ini tidak memiliki WebAssembly.",
   m7h2vvs: "Engine tidak menjawab.",
+  mvj2kha: "Potongan pada bidang",
+  mxzc6ip: "Klik dinding untuk menempatkannya.",
 };
 export default T;

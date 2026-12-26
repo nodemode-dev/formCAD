@@ -1,5 +1,8 @@
 import { PathDialog, type FileKind } from './output/path-dialog';
 import { WEB, openLocal, saveLocal } from '../web/host';
+import { call } from '../io/api';
+import { confirmAction } from './dialogs';
+import { t } from './i18n';
 import { exportIfc, hasBuilding, IFC_OUT, isIfc, isProject } from './ifc-export';
 
 export type { FileKind } from './output/path-dialog';
@@ -53,6 +56,9 @@ export async function pickPath(mode: 'open' | 'save', title: string, suggested: 
     const exts = [...new Set(kinds.flatMap((k) => k.extensions))];
     return mode === 'open' ? openLocal(exts) : saveLocal(suggested, exts);
   }
+  const { inFolder, workFolder } = await import('./file-place');
+  const folder = await workFolder();
+  suggested = suggested && inFolder(suggested, folder);
   if (native()) {
     try {
       const dlg = await import('@tauri-apps/plugin-dialog');
@@ -66,7 +72,15 @@ export async function pickPath(mode: 'open' | 'save', title: string, suggested: 
     }
   }
   pathDialog ??= new PathDialog();
-  return pathDialog.ask(title, suggested, kinds, mode === 'save', okLabel);
+  for (;;) {
+    const said = await pathDialog.ask(title, suggested, kinds, mode === 'save', okLabel);
+    if (!said) return null;
+    const path = inFolder(said, folder);
+    if (mode === 'open') return path;
+    const there = await call<{ there: boolean }>('GET', `/api/files/there?path=${encodeURIComponent(path)}`).catch(() => ({ there: false }));
+    if (!there.there || await confirmAction(t('Replace the file?'), `${path}: ${t('A file of this name is there already. Replacing it cannot be undone.')}`, t('Replace'), true)) return path;
+    suggested = path;
+  }
 }
 
 export const pickOpenPath = (): Promise<string | null> => pickPath('open', 'Open', '', OPEN_KINDS, 'Open');

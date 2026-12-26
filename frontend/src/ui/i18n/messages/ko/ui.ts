@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "이 기기에서 3D 모델링을 시작합니다. 30초 정도 걸릴 수 있습니다.",
   mte9vcu: "이 기기에는 WebAssembly가 없습니다.",
   m7h2vvs: "엔진이 응답하지 않았습니다.",
+  mvj2kha: "평면에서 단면",
+  mxzc6ip: "배치하려면 벽을 클릭하세요.",
 };
 export default T;

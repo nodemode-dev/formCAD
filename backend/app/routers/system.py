@@ -1,9 +1,11 @@
+import os
 import sys
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 
+from app.cmd import barred
 from app.core import config
 from app.interchange import foreign
 from app.services import bim, kernel
@@ -69,6 +71,7 @@ def capabilities() -> dict:
         "kernel": kernel.describe(),
         "ifc": bim.offer(),
         "desktop": config.is_desktop(),
+        "projectsDir": str(config.projects_dir()),
         "newDrawings": {"chosen": sysvars.chosen("MEASUREINIT"), "metric": bool(sysvars.session_value("MEASUREINIT"))},
     }
 
@@ -101,6 +104,17 @@ def listing(folder: Path, kinds: set[str] | None = None, limit: int = MAX_ITEMS)
     walk(base, 0)
     items.sort(key=lambda item: item["modified"], reverse=True)
     return items[:limit]
+
+
+@router.get("/files/there")
+def file_there(path: str) -> dict:
+    """Whether a full path names something already, for the question before it is replaced."""
+    if "\x00" in path or not os.path.isabs(os.path.expanduser(path)):
+        raise HTTPException(400, detail="Give the full path of the file.")
+    why = barred.path_refusal(os.path.expanduser(path))
+    if why:
+        raise HTTPException(403, detail=why)
+    return {"there": os.path.lexists(os.path.expanduser(path))}
 
 
 @router.get("/recent")

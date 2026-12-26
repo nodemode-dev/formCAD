@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "3D-mallinnus käynnistyy tällä laitteella. Se voi kestää puoli minuuttia.",
   mte9vcu: "Tässä laitteessa ei ole WebAssemblyä.",
   m7h2vvs: "Moottori ei vastannut.",
+  mvj2kha: "Leikkaus tasossa",
+  mxzc6ip: "Sijoita napsauttamalla seinää.",
 };
 export default T;

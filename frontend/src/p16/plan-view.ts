@@ -3,6 +3,7 @@ import { MEDIA } from '../canvas/media';
 import { docUrl, req, text } from '../u8/net';
 import { el, q, setClass, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
+import { RowMore } from '../ui/row-more';
 import { toast } from '../ui/toast';
 import type { Vec3 } from '../view3d/types';
 import { change } from './draw';
@@ -96,6 +97,7 @@ export class PlanView {
     setText(rooms, t('Find rooms'));
     rooms.title = t('Makes a room with its name and area in every space that walls enclose.');
     rooms.addEventListener('click', () => { void change('POST', 'spaces', { storey: this.floor() }).then((r) => { if (r && !((r.result ?? []) as unknown[]).length) toast(t('No new room is enclosed by walls here.')); }); });
+    new RowMore(q(this.root, '.bim-plan-bar'), { items: [rooms, q(this.root, '.bim-plan-tick'), fit] });
     new ResizeObserver(() => this.resize()).observe(this.root);
     onThemeChange(() => { this.ink = null; this.draw(true); });
     const c = this.top;

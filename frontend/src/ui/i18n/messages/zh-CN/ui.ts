@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "此设备上正在启动三维建模。可能需要半分钟。",
   mte9vcu: "此设备不支持 WebAssembly。",
   m7h2vvs: "引擎没有响应。",
+  mvj2kha: "平面处剖切",
+  mxzc6ip: "单击墙以放置。",
 };
 export default T;

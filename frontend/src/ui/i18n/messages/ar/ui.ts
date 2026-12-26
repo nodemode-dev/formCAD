@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "تبدأ النمذجة ثلاثية الأبعاد على هذا الجهاز. قد يستغرق ذلك نصف دقيقة.",
   mte9vcu: "لا يدعم هذا الجهاز WebAssembly.",
   m7h2vvs: "لم يستجب المحرك.",
+  mvj2kha: "مقطع عند مستوى",
+  mxzc6ip: "انقر على جدار لوضعه.",
 };
 export default T;

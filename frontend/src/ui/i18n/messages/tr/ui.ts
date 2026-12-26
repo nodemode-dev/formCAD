@@ -5443,5 +5443,7 @@ const T: Record<string, string> = {
   m5e4hmu: "3D modelleme bu cihazda başlıyor. Bu yarım dakika sürebilir.",
   mte9vcu: "Bu cihazda WebAssembly yok.",
   m7h2vvs: "Motor yanıt vermedi.",
+  mvj2kha: "Düzlemde kesit",
+  mxzc6ip: "Yerleştirmek için bir duvara tıklayın.",
 };
 export default T;

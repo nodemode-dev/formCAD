@@ -12,6 +12,7 @@ export interface Capabilities {
   kernel: KernelInfo;
   ifc: 'ready' | 'install' | 'none';
   desktop: boolean;
+  projectsDir?: string;
   newDrawings?: { chosen: boolean; metric: boolean };
 }
 
