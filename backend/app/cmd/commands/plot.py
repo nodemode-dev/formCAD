@@ -30,6 +30,10 @@ def default_path(ctx, layout: str, ext: str) -> str:
 
 def pack(res: dict) -> dict:
     out = {"output": res["output"], "size": res["size"], "pages": res["pages"], "device": res.get("device", "")}
+    if res.get("files"):
+        out["files"] = res["files"]
+    if res.get("notes"):
+        out["notes"] = res["notes"]
     if res.get("path"):
         out["path"] = res["path"]
     else:
