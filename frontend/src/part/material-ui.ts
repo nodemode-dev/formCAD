@@ -91,7 +91,7 @@ export class MaterialDialog extends Dialog {
         setText(cells[1] as HTMLElement, sig(m.density, 6));
         setText(cells[2] as HTMLElement, sig(m.youngs_modulus, 6));
         setText(cells[3] as HTMLElement, sig(m.poissons_ratio, 4));
-        const src = `${m.origin === 'shipped' ? '' : `${t('Your row')}. `}${flagged ? `${t('Single source')}${m.single_source ? '' : ` (${(m.single_source_fields ?? []).join(', ')})`}. ` : ''}${m.provenance}`;
+        const src = `${m.origin === 'shipped' ? '' : `${t('Your row')}. `}${m.single_source ? `${t('Single source')}. ` : ''}${m.provenance}`;
         setText(cells[4] as HTMLElement, src);
         n.title = src;
         setClass(n, 'is-picked', m.name === this.picked);
