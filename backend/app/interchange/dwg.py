@@ -316,6 +316,8 @@ def _native_write(dxf_path: str, dest: str, version: str, held: dict | None = No
         dwgstraight.join(doc, stands or {})
         info = writer.write_dwg(doc, dest, ver)
     except Exception as err:
+        if isinstance(err, OSError) and err.errno:
+            raise InterchangeError("The DWG file could not be written: %s" % err.strerror, "io") from err
         logging.getLogger("formcad.interchange").exception("the DWG writer stopped")
         _last_native_error[0] = "%s: %s" % (err.__class__.__name__, str(err)[:160])
         return None

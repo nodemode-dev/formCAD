@@ -2,7 +2,7 @@ import copy
 import os
 
 from app.core import plaintext
-from app.interchange import dwg, dwgfast, dwgstraight, dxfcommon, faults, foreign, whatis
+from app.interchange import dwg, dwgfast, dwgkept, dwgstraight, dxfcommon, faults, foreign, whatis
 from app.interchange.errors import InterchangeError, Report, in_plain_words
 from app.interchange.steady import steady
 
@@ -99,6 +99,24 @@ def model_drawing(path: str, kind: str, report: Report, target=None, options=Non
     return stepio.read_into(path, kind, report, target, options)
 
 
+def keep_version(d, path: str, report: Report) -> None:
+    """A DWG file is saved again in the version it has. The text it passes through on its way in is of another one."""
+    with open(path, "rb") as fh:
+        tag = fh.read(6).decode("ascii", "replace")
+    d.foreign["dxf"] = {**(d.foreign.get("dxf") or {}), "acadver": tag}
+    if tag < "AC1015":
+        report.note("This drawing is older than DWG 2000. FormCAD saves it as DWG 2000, the oldest version it writes.")
+
+
+CUT = "%s was cut off before its end, and the drawing holds only the part that could be read. Saving it here would replace the rest for good. Save it under another name."
+
+
+def refuse_cut(drawing, target: str) -> None:
+    """A file that came in cut off is not replaced by what is left of it."""
+    if getattr(drawing, "cut_from", "") == target and os.path.lexists(target):
+        raise InterchangeError(CUT % os.path.basename(target), "cutoff")
+
+
 @steady
 @in_plain_words
 def read_any(path: str, recover: bool = False, report: Report | None = None, unit: str = "", target=None, options=None):
@@ -115,12 +133,16 @@ def read_any(path: str, recover: bool = False, report: Report | None = None, uni
 
     if kind in (".dxf", ".dwt"):
         d, _ = dxf_read.read_file(full, recover, report)
+        if "end of the file" in report.dropped:
+            d.cut_from = full
     elif kind == ".dwg":
         held = dwgfast.Held()
         produced, work = dwg.dwg_to_dxf(full, report=report, held=held)
         try:
             d, _ = dxf_read.read_file(produced, recover, report, held)
             dwgfast.merge(d, held, report)
+            dwgkept.dress(d)
+            keep_version(d, full, report)
         finally:
             import shutil
 
@@ -450,6 +472,7 @@ def save_document(doc, path: str, version: str = "", binary: bool = False, befor
     if ext in PLOT_EXT:
         raise InterchangeError("Use the plot export for %s files." % ext[1:].upper(), "plot")
     target = os.path.realpath(os.path.expanduser(path))
+    refuse_cut(doc.drawing, target)
     version = save_version(doc, ext, version)
     rep = write_any(doc.drawing, target, version, binary, doc=doc, before=before)
     return rep

@@ -1434,7 +1434,7 @@ def _block_header(o, r, hs):
     o.fields["overlaid"] = bool(r.b())
     if o.data.ver >= 2000:
         r.b()
-    if o.data.ver >= 2004:
+    if o.data.ver >= 2004 and not o.fields["xref"] and not o.fields["overlaid"]:
         r.bl()
     o.fields["base"] = r.b3d()
 

@@ -232,9 +232,12 @@ def from_record(lay, r: dict) -> None:
 
 
 def is_sheet_itself(number: int, centre, width: float, height: float, view, view_height: float) -> bool:
-    """Whether a window is paper space itself, the first one of every sheet: it shows the paper at its own place and size."""
+    """Whether a window is paper space itself, the first one of every sheet: it shows the paper at its own place and size,
+    or lies about the corner of the paper as it does on a sheet that was never opened."""
     if number != 1:
         return False
+    if abs(centre[0]) <= 1e-9 and abs(centre[1]) <= 1e-9:
+        return True
     slack = 1e-3 * max(abs(width), abs(height), 1e-9)
     return abs(view_height - height) <= slack and abs(view[0] - centre[0]) <= slack and abs(view[1] - centre[1]) <= slack
 

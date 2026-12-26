@@ -1383,6 +1383,7 @@ class Builder:
         if name not in CLASSES and name not in NUM:
             self.kept_classes[name] = (str(c.get("cpp") or "AcDbEntity"), str(c.get("app") or ODBX), int(c.get("flags") or 0), True, 25, 0)
         r = self.entity(e, "PROXY_ENTITY" if proxy else name, owner)
+        r.update(self.look(dwgkept.stated(e)))
         dwgkept.fill(r, data, self.tnum(name) if proxy else 0)
         if data.get("sab"):
             self.g.acis[r["handle"]] = base64.b64decode(data["sab"])
