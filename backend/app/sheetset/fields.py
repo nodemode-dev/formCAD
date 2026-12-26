@@ -12,6 +12,7 @@ SPACE = contextvars.ContextVar("sheetspace", default="")
 LOOK_AGAIN = 2.0
 UP = 3
 SHEET_KEYS = ("number", "title", "group", "index", "count", "layout")
+OWN_KEYS = ("scale", "paper")
 _found: dict = {}
 _lock = threading.Lock()
 
@@ -94,8 +95,12 @@ def forget() -> None:
 def stamp(doc) -> str:
     if not getattr(doc, "sheet_fields", False):
         return ""
-    st = set_for(doc)
-    return "%s %d" % (st["id"], st["rev"]) if st else ""
+    from app.doc import layouts
+    from app.doc.kinds import scalefollow
+
+    d, st = doc.drawing, set_for(doc)
+    own = [(n, layouts.page_setup(d, n).get("paper"), scalefollow.main_scale(d, "layout:" + n)) for n in layouts.names(d)]
+    return "%s %s" % ("%s %d" % (st["id"], st["rev"]) if st else "", own)
 
 
 def sheet_here(st, doc):
@@ -111,13 +116,35 @@ def group_name(st, sheet) -> str:
     return next((g["name"] for g in st["groups"] if g["id"] == sheet["group"]), "")
 
 
+def own_value(doc, key: str):
+    """What a layout knows of itself, also when its drawing is in no sheet set."""
+    from app.doc import layouts
+    from app.doc.kinds import scalefollow
+
+    space = SPACE.get()
+    if not space.startswith("layout:"):
+        return None
+    d, here = doc.drawing, space.split(":", 1)[1]
+    names = layouts.names(d)
+    at = next((i for i, n in enumerate(names) if n.casefold() == here.casefold()), None)
+    if at is None:
+        return None
+    if key == "scale":
+        return scalefollow.main_scale(d, space) or None
+    if key == "paper":
+        return str(layouts.page_setup(d, here).get("paper", "")).split(" (")[0] or None
+    return {"layout": names[at], "title": names[at], "number": str(at + 1), "index": str(at + 1), "count": str(len(names))}.get(key)
+
+
 def value(doc, name: str, arg: str):
     doc.sheet_fields = True
     st = set_for(doc)
-    if st is None:
-        return None
     key = (arg or ("number" if name == "sheet" else "name")).strip()
     low = key.casefold()
+    if name == "sheet" and (low in OWN_KEYS or st is None or sheet_here(st, doc) is None):
+        return own_value(doc, low)
+    if st is None:
+        return None
     if name == "set":
         if low in ("name", "description"):
             return st[low] or None
