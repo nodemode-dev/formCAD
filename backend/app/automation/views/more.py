@@ -91,7 +91,7 @@ def extend(tools: list) -> list:
 
     registry.load_modules()
     out = []
-    review = _paths("review")
+    review = _paths("review") | _paths("review_pdf")
     works = [w for w, (m, tail) in REVIEW.items() if (m, "/docs/{doc_id}/review" + tail) in review]
     for entry in tools:
         if entry[0] == "sheets_edit":

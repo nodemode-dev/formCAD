@@ -184,7 +184,7 @@ def draw(doc, a: dict) -> tuple:
     elif what == "page":
         sid, _, page = str(a.get("name") or "").partition("/")
         if not sid:
-            raise OpError("Give name as the plan set's id and the page, such as 'P1/3'; review_edit {what: 'list'} names the sets.")
+            raise OpError("Give name as the plan set's id and the page, such as 'R1/3'; review_edit {what: 'list'} names the sets.")
         res = local.call("GET", "/api/docs/%s/review/sets/%s/pages/%d.png" % (doc.id, sid, int(page or 1)))
         if res.status_code >= 400:
             raise OpError(local.detail(res))
@@ -212,7 +212,7 @@ def tools() -> list:
     )
     schema = _obj({
         "of": {"type": "string", "enum": list(OF), "description": "What to show; auto when left out."},
-        "name": {"type": "string", "description": "Which layout, storey, sheet or PDF page ('P1/3')."},
+        "name": {"type": "string", "description": "Which layout, storey, sheet or PDF page ('R1/3')."},
         "view": {"type": "string", "enum": list(render3d.VIEWS), "description": "The side to look from in 3D."},
         "direction": dict(vec, description="Instead of view: [x, y, z] from the model to the eye."),
         "section": {"type": "object", "properties": {"origin": dict(vec, description="A point on it, in document units."), "normal": dict(vec, description="The side that is cut away.")}, "additionalProperties": False, "description": "Cuts a 3D picture open."},

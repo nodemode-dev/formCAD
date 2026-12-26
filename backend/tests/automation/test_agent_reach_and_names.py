@@ -157,7 +157,7 @@ def test_an_ifc_model_outside_is_not_read_through_a_template_either(engine, agen
     try:
         did = agent("formcad_new_document", {"template": str(inside / "project.fcad")})["id"]
         models = agent("bim_query", {"what": "summary"}, did)["models"]
-        out = agent("bim_query", {"what": "tree", "model": models[0]["id"]}, did)
-        assert out["ok"] is False and "outside the folders" in out["error"]
+        out = agent("bim_query", {"what": "tree", "model": next(m["id"] for m in models if m["name"] == "Outside")}, did)
+        assert out.get("ok") is False and "outside the folders" in out["error"]
     finally:
         agents.set_folder(str(inside), False)
