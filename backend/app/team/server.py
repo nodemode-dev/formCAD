@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 
 from app.team import livehost, vaulthost
 
-WS = {"ws_max_size": livehost.MAX_MESSAGE, "ws_ping_interval": 15.0, "ws_ping_timeout": 20.0}
+WS = {"ws_max_size": livehost.MAX_MESSAGE, "ws_ping_interval": 5.0, "ws_ping_timeout": 10.0}
 MOVED = "This team server runs a newer FormCAD. Install the same version on this computer, then join again."
 
 

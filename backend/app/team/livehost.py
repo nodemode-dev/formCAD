@@ -17,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from starlette.requests import ClientDisconnect
 
+from app import __version__
 from app.core.plaintext import clean_deep
 from app.doc.model import Drawing
 from app.doc.undo import Tx
@@ -390,7 +391,7 @@ class LiveDoc:
             self.left.pop(peer.cid, None)
             self.peers[peer.cid] = peer
             rows = self.since(hello["since"]) if type(hello.get("since")) is int else None
-            peer.send(json.dumps({"t": "welcome", "proto": PROTO, "rev": self.rev, "slot": seat["slot"], "origin": self.meta["origin"], "acked": seat["seq"], "role": peer.role, "resync": rows is None,
+            peer.send(json.dumps({"t": "welcome", "proto": PROTO, "app": __version__, "rev": self.rev, "slot": seat["slot"], "origin": self.meta["origin"], "acked": seat["seq"], "role": peer.role, "resync": rows is None,
                                   "name": self.meta["name"], "me": peer.info(), "peers": [p for p in self.roster() if p["cid"] != peer.cid], "holds": self.holds}, ensure_ascii=False))
             for text in rows or []:
                 peer.send('{"t":"b","b":' + text + "}" if len(text) <= BIG else '{"t":"more","rev":%d}' % self.rev)

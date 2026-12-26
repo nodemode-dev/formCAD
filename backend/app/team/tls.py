@@ -7,6 +7,7 @@ import ssl
 from pathlib import Path
 
 LOOPBACK = ("127.0.0.1", "::1")
+NO_CHECK_TIME = 0x200000
 
 
 def fingerprint(pem: str) -> str:
@@ -50,7 +51,7 @@ def ensure(folder: Path, host: str) -> dict:
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "formCAD team server")])
     now = datetime.datetime.now(datetime.timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=730))
+            .not_valid_before(now - datetime.timedelta(days=400)).not_valid_after(now + datetime.timedelta(days=3650))
             .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(h)) for h in hosts]), critical=False)
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
             .sign(key, hashes.SHA256()))
@@ -73,6 +74,9 @@ def fetch(host: str, port: int, timeout: float = 6.0) -> str:
 
 
 def context(pem: str) -> ssl.SSLContext:
-    ctx = ssl.create_default_context(cadata=pem)
-    ctx.check_hostname = True
+    """Trusts this one certificate and no other. Its dates and address are left out: the fingerprint was compared, the clocks of two computers differ and an address changes."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.load_verify_locations(cadata=pem)
+    ctx.check_hostname = False
+    ctx.verify_flags = ssl.VerifyFlags((ctx.verify_flags & ~getattr(ssl, "VERIFY_X509_STRICT", 0)) | NO_CHECK_TIME)
     return ctx

@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 
+from app import __version__
 from app.doc import events
 from app.doc.service import DocumentFault, service
 from app.doc.undo import UndoManager
@@ -20,6 +21,9 @@ CHECK_EVERY = 3.0
 CHECK_MAX = 20000
 PING_EVERY = 5.0
 MAX_NOTES = 50
+REOPENED = 256
+VERSIONS = "The host runs FormCAD %s and this computer %s. Install the same version on both, so that nothing one of them does not know is refused."
+SILENT = {"ping_interval": 5, "ping_timeout": 10}
 MAX_SHOWN = 200
 SOCKET_ERRORS = (OSError, TimeoutError, EOFError)
 sessions: dict = {}
@@ -117,6 +121,10 @@ class Session:
         self.sizes: collections.deque = collections.deque(maxlen=500)
         self.threads: list = []
         self.replaced: list = []
+        self.reopened = not link.get("fresh") and bool(link.get("origin") and "queue" in link)
+        self.heard: dict = {}
+        self.host_app = __version__
+        self.acked = 0
 
     def attach(self) -> None:
         d = self.doc.drawing
@@ -125,6 +133,8 @@ class Session:
         self.doc.live = self.co
         self.doc.undo = UndoManager()
         shared.seat(d, self.co.slot, self.co.origin)
+        if self.reopened:
+            d.next_handle += REOPENED
 
     def plain(self) -> dict:
         return {"url": self.url, "doc": self.remote, "name": self.name, "user": self.user, "uid": self.uid, "cid": self.cid, "role": self.role, **({"cert": self.cert} if self.cert else {})}
@@ -169,7 +179,7 @@ class Session:
 
         ssl = wire.verify(self.url) if self.url.startswith("https://") else None
         address = "ws" + self.url[4:] + "/live/docs/" + self.remote + "/socket"
-        kw = {"ssl": ssl} if ssl is not None else {}
+        kw = {**SILENT, **({"ssl": ssl} if ssl is not None else {})}
         return connect(address, additional_headers=wire.headers(self.url), open_timeout=8, close_timeout=2, max_size=8 * 1024 * 1024, proxy=None, **kw)
 
     def _reader(self) -> None:
@@ -180,7 +190,7 @@ class Session:
             try:
                 ws = self._connect()
                 self.ws = ws
-                ws.send(json.dumps({"t": "hello", "proto": PROTO, "cid": self.cid, "since": self.co.rev}))
+                ws.send(json.dumps({"t": "hello", "proto": PROTO, "app": __version__, "cid": self.cid, "since": self.co.rev}))
                 self._listen(ws)
             except ConnectionClosed as err:
                 code = err.rcvd.code if err.rcvd is not None else 0
@@ -283,13 +293,32 @@ class Session:
                 self._fetch_log()
                 return
             at = r["rev"]
-            if r.get("own") or r.get("cid") == self.cid:
+            if r.get("own") or r.get("cid") == self.cid and self._still_waits(r):
                 items.append({"own": True, "rev": r["rev"], "seq": r["seq"]})
             else:
                 items.append({"rev": r["rev"], "who": r["who"] + ("'s agent" if r.get("agent") else ""), "ops": r["ops"]})
                 if r.get("blobs"):
                     self._fetch_blobs(r["blobs"])
         self._receive(items, refused)
+
+    def _still_waits(self, row: dict) -> bool:
+        """Whether this copy still holds the change the host has from it. A file saved before the change was made, and opened after a crash, does not: it takes the change like anyone else's."""
+        if not self.reopened:
+            return True
+        c = next((c for c in list(self.co.pending) if c.seq == row["seq"]), None)
+        return c is not None and json.loads(shared.outward(c.text)) == row["ops"]
+
+    def _renumber(self, acked: int) -> None:
+        """Changes made in a reopened file count on from the last one the host has, also where that one is missing in the file."""
+        co = self.co
+        with self.doc.lock:
+            top = max([co.seq, acked, *(c.seq for c in co.pending)])
+            if any(c.seq <= acked for c in co.pending):
+                for c in co.pending:
+                    top += 1
+                    c.seq = top
+            co.seq = top
+        self.reopened = False
 
     def _receive(self, items: list, refused: list) -> None:
         if not items and not refused:
@@ -323,6 +352,11 @@ class Session:
         if kind == "welcome":
             if m.get("proto") != PROTO:
                 raise TeamError("The host runs another version of FormCAD.", 403)
+            self.acked = int(m.get("acked") or 0)
+            theirs = str(m.get("app") or "")[:20]
+            if theirs != self.host_app and theirs != __version__:
+                self.note(VERSIONS % (theirs or "another version", __version__), "warn")
+            self.host_app = theirs
             self.role = m["role"]
             co.viewer = m["role"] != "editor"
             self.name = m["name"]
@@ -339,14 +373,19 @@ class Session:
             self.live = True
             co.online = True
             self.sent_at.clear()
-            with self.doc.lock:
-                co.seq = max(co.seq, *(c.seq for c in co.pending), 0) if co.pending else co.seq
+            self._renumber(self.acked)
             self._set("live")
             self.shown = None
             co.wake.set()
         elif kind == "peers":
             self._peers([p for p in m["peers"] if p["cid"] != self.cid])
         elif kind == "p":
+            a = m["p"].get("agent")
+            if a:
+                was = self.heard.get(m["cid"])
+                if was is None or was[0] != a["t"]:
+                    was = self.heard[m["cid"]] = (a["t"], round(time.time(), 1))
+                a["t"] = was[1]
             self.seen[m["cid"]] = m["p"]
             self.tell("p", cid=m["cid"], p=m["p"])
         elif kind == "holds":
@@ -392,6 +431,10 @@ class Session:
         rev, acked = int(r.headers["X-Rev"]), int(r.headers["X-Acked"])
         d.blobs.update(self.doc.drawing.blobs)
         self._fetch_blobs(blob_names(d), d)
+        if self.reopened:
+            unsure = [c for c in self.co.pending if c.seq <= acked]
+            if unsure:
+                self.note("The host may have %d of your older changes already, so they are not sent again.%s" % (len(unsure), self.rescue([])), "warn")
         with self.doc.lock:
             self.co.pending = [c for c in self.co.pending if c.seq > acked]
             self.co.seq = max(self.co.seq, acked)
