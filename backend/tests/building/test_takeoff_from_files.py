@@ -109,4 +109,7 @@ def test_an_agent_does_the_bid_with_one_command(engine, doc, tmp_path):
     assert job("letter_write", path=str(tmp_path / "bid.docx"))["total"] == 300
     doc.undo()
     assert job("bid")["total"] == 250 * 1.1 * 1.08
+    assert job("summary", by="trade")["groups"][0]["name"] == "Shell" and job("units", units="imperial")["units"] == "imperial"
+    assert {r["name"] for r in job("compare")["rows"]} == {"Wall: Brick 200", "Door: T\u00fcr"}
+    assert job("export", path=str(tmp_path / "all.pdf"))["pages"] == 1 and (tmp_path / "all.pdf").read_bytes()[:5] == b"%PDF-"
     assert "what is one of" in doc.command("takeoffjob", what="dance")["error"]

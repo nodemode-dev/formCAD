@@ -6,12 +6,14 @@ from app.review import store as S
 from app.review import takeoff as T
 from app.review import takeoffbid as B
 from app.review import takeofffiles as TF
+from app.review import takeoffgroups as G
 from app.review import takeoffletter as L
+from app.review import takeoffmodel as TM
 from app.review import takeoffprices as P
 
 GROUP = "building"
 FAULTS = (S.ReviewError, KeyError, ValueError, TypeError)
-WHAT = ("list", "bid", "file", "file_again", "prices", "price", "price_remove", "price_import", "price_export", "job_prices", "crew", "exchange", "currency", "markups", "alternate", "quote", "quote_edit", "quotes", "ask", "letter", "letter_write", "seen")
+WHAT = ("list", "bid", "file", "file_again", "prices", "price", "price_remove", "price_import", "price_export", "job_prices", "crew", "exchange", "currency", "markups", "alternate", "quote", "quote_edit", "quotes", "ask", "letter", "letter_write", "seen", "summary", "units", "compare", "copy", "export")
 
 
 def _in(ctx, path) -> str:
@@ -71,11 +73,31 @@ def takeoffjob_exec(ctx, args):
     return out
 
 
+def _export(ctx, R: dict, path: str) -> dict:
+    from app.core import pdfwork, reach
+    from app.review import pages, takeoffbook
+
+    if not path.lower().endswith(".pdf"):
+        return takeoffbook.export(R, path)
+    with reach.host(ctx.runner.doc):
+        for sid in {x["set"] for x in R["items"] if x.get("set") in R["sets"]}:
+            S.file_of(R, sid)
+    return pages.apart_many("app.review.takeoffsheets:write", R, path, limit=pdfwork.LONG, doing="Drawing the takeoff sheets", heavy=True)
+
+
 def _do(ctx, R: dict, what: str, v: dict) -> tuple:
     if what == "list":
         return T.table(R), False
     if what == "bid":
         return T.bid(R), False
+    if what == "summary":
+        return G.summary(R, str(v.get("by") or "trade")), False
+    if what == "compare":
+        return TM.compare(T.table(R)["items"]), False
+    if what == "copy":
+        return T.copy_items(R, v.get("ids") or [], v.get("to") or [], v.get("values")), True
+    if what == "export":
+        return _export(ctx, R, _out(ctx, v.get("path"), (".xlsx", ".csv", ".pdf"))), False
     if what == "file":
         path = _in(ctx, v.get("path"))
         got = TF.read(path)
@@ -109,7 +131,7 @@ def _do(ctx, R: dict, what: str, v: dict) -> tuple:
         return T.put_crew(R, v), True
     if what == "exchange":
         return P.set_exchange(R, v.get("rates") or {}), True
-    if what == "currency":
+    if what in ("currency", "units"):
         return T.set_units(R, str(v.get("units") or R.get("take_units") or "metric"), v.get("currency"), v.get("rate")), True
     if what == "markups":
         return {"lines": B.set_lines(R, v.get("lines") or []), "bid": T.bid(R)}, True
