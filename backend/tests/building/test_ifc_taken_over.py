@@ -105,7 +105,7 @@ def test_classes_zones_status_and_curtain_walls_come_back(docs, bim, tmp_path, s
     wall = E["W0"]
     assert wall["classification"] == {"system": "Uniclass 2015", "code": "EF_25_10", "title": "Größe / 壁"}
     assert wall["psets"]["Client data"] == {"Asset": "A-17", "Life": 60, "Checked": True}
-    assert wall["external"] is True and wall["status"] == ("new" if schema == "IFC2X3" else "existing")
+    assert wall["external"] is True and wall["status"] == "existing"
     front = E["Front"]
     assert (front["kind"], front["rows"], front["cols"], front["mullion"], front["height"], front["offset"]) == ("curtain", 2, 3, 50, 2800, 100)
     assert front["start"] == [9000, 0] and front["end"] == [13000, 3000]

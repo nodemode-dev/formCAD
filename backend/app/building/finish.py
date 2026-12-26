@@ -1,5 +1,7 @@
 """What an exported building needs beyond the bodies the BIM worker writes: quantities, ids of other programs, curtain wall parts, room boundaries and the fields IFC2X3 insists on.
 It works on the finished file, so that every BIM worker gives the same result."""
+import re
+
 from app.bim.store import lasting_guid
 from app.building.spf import Spf, num, text
 
@@ -65,6 +67,22 @@ def _fields(f: _File, elements: list) -> None:
             n = int(a[2][2:-1])
             if f.kind(n) == "IFCSURFACESTYLESHADING":
                 f.set(n, "IFCSURFACESTYLERENDERING", [f.args(n)[0], "0.6", "$", "$", "$", "$", "$", "$", ".NOTDEFINED."])
+    for i in f.every("IFCCLASSIFICATION"):
+        a = f.args(i)
+        year = re.search(r"\b(?:19|20)\d\d\b", a[3])
+        a[0] = a[3] if a[0] == "$" else a[0]
+        a[1] = ("'%s'" % year.group() if year else "'Not stated'") if a[1] == "$" else a[1]
+        f.set(i, "IFCCLASSIFICATION", a)
+    for i in f.every("IFCRELASSOCIATESCLASSIFICATION"):
+        if f.kind(int(f.args(i)[5][1:])) == "IFCCLASSIFICATION":
+            del f.rows[i]
+            f.roots = {g: r for g, r in f.roots.items() if r != i}
+    for i in f.every("IFCSWEPTDISKSOLID"):
+        a = f.args(i)
+        line = int(a[0][1:])
+        if a[3] == "$" and f.kind(line) == "IFCPOLYLINE":
+            a[3:5] = "0.", num(f.args(line)[0].count("#") - 1)
+            f.set(i, "IFCSWEPTDISKSOLID", a)
     seat = ""
     for i in f.every(*PROFILES):
         a = f.args(i)

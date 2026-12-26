@@ -304,6 +304,8 @@ def payload(h: dict, out: str, schema: str = "IFC4", mvd: str = "reference", map
             why = "no %s" % err if isinstance(err, KeyError) else str(err) or type(err).__name__
             left.append({"id": e["id"], "name": e.get("name") or e["id"], "reason": why})
             continue
+        if schema == "IFC2X3" and e.get("status") not in (None, "", "new"):
+            rows[0]["psets"]["FormCAD_Phase"] = {"Status": e["status"]}
         elements += rows[:1]
         extra += rows[1:]
         if e["kind"] == "space":

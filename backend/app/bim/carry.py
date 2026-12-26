@@ -159,6 +159,8 @@ def _carried(p: dict, kind: dict | None, tied: dict) -> dict:
     """The sets an element has of its own; what its type says is left to the type."""
     out, given = {"psets": {}}, (kind or {}).get("psets") or {}
     for name, values in (p.get("psets") or {}).items():
+        if name == "FormCAD_Phase" and values.get("Status") in STATUS.values():
+            out["status"] = values["Status"]
         if name.startswith("FormCAD_"):
             continue
         mine = {k: v for k, v in values.items() if v is not None and (given.get(name) or {}).get(k) != v}

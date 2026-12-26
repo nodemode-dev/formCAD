@@ -229,3 +229,33 @@ def test_values_of_a_step_line_are_split_and_words_go_there_and_back():
         assert spf.plain(spf.text(word)) == word and re.fullmatch(r"[ -~]+", spf.text(word))
     assert spf.split("'a,(b',(#1,#2),$,.T.,IFCLABEL('x''),')") == ["'a,(b'", "(#1,#2)", "$", ".T.", "IFCLABEL('x''),')"]
     assert [spf.num(v) for v in (3000, 0.5, 1e-7, 0, -2.25, 1e16)] == ["3000.", "0.5", "1.E-7", "0.", "-2.25", "1.E16"]
+
+
+@pytest.mark.parametrize("schema", ["IFC2X3", "IFC4", "IFC4X3"])
+def test_a_building_of_types_zones_classes_bars_and_joints_is_valid(docs, bim, tmp_path, schema):
+    doc = docs()
+    ids = house(doc)
+    doc.post("/building/types/starters", {})
+    types = doc.get("/building/types")["types"]
+    first = lambda kind: next(t["id"] for t in types if t["kind"] == kind)
+    for k in ("w1", "w2"):
+        doc.post("/building/types/assign", {"elements": [ids[k]], "type": first("wall")})
+        doc.patch("/building/elements/%s" % ids[k], {"classification": {"system": "Uniclass 2015", "code": "EF_25_10", "title": "Walls"}})
+    E = {e["name"]: e["id"] for e in doc.get("/building")["elements"]}
+    doc.post("/building/types/assign", {"elements": [E["Window"]], "type": first("window")})
+    doc.post("/building/types/assign", {"elements": [E["Front door"]], "type": first("door")})
+    doc.post("/building/zones", {"name": "Fire A", "kind": "fire", "spaces": [e["id"] for e in doc.get("/building")["elements"] if e["kind"] == "space"]})
+    doc.post("/building/steel/mesh", {"slab": ids["floor"], "spacing": 1000, "diameter": 12, "cover": 30})
+    i = {"kind": "i", "w": 200, "d": 200, "tw": 9, "tf": 15}
+    post = add(doc, kind="column", at=[20000, 0], height=4000, profile=i, name="Steel post", material="Steel")
+    beam = add(doc, kind="beam", start=[20000, 0], end=[25000, 0], z=3500, z2=3500, profile=i, name="Steel beam", material="Steel")
+    doc.post("/building/steel/connections", {"type": "endplate", "members": [beam, post]})
+    doc.post("/building/grids", {"name": "A", "axis": "x", "offset": 0})
+    doc.post("/building/grids", {"name": "1", "axis": "y", "offset": 0})
+    path = tmp_path / "all.ifc"
+    out = doc.post("/building/export", {"path": str(path), "schema_name": schema})
+    assert out["left_out"] == [] and out["types"] == 3 and out["zones"] == 1 and out["grids"] == 2
+    got = read(bim, path)
+    assert got["faults"] == []
+    assert got["elements"]["Wall 1"]["codes"] == ["EF_25_10"]
+    assert {"IfcReinforcingBar", "IfcPlate", "IfcMechanicalFastener"} <= set(out["counts"])
