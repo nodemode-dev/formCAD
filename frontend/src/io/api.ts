@@ -1,5 +1,6 @@
 import { SCENE_MEDIA, unpackScene } from '../canvas/packed';
 import type { DisplayItem, DisplayPayload } from '../canvas/types';
+import { entered } from './entering';
 
 export interface Health { ok: boolean; version: string }
 
@@ -248,8 +249,8 @@ export const api = {
     return await res.text();
   },
 
-  sendInput: (id: string, text: string): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/input`, { text }),
-  runCommand: (id: string, command: string, args?: Record<string, unknown>): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/command`, args === undefined ? { command } : { command, args }),
+  sendInput: async (id: string, text: string): Promise<CommandLineState> => (await entered(), call('POST', `/api/docs/${enc(id)}/input`, { text })),
+  runCommand: async (id: string, command: string, args?: Record<string, unknown>): Promise<CommandLineState> => (await entered(), call('POST', `/api/docs/${enc(id)}/command`, args === undefined ? { command } : { command, args })),
   cancelCommand: (id: string): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/cancel`),
   sendCanvasInput: (id: string, body: CanvasInput): Promise<CommandLineState> => call('POST', `/api/docs/${enc(id)}/input`, body),
   preview: (id: string, point: [number, number], snap?: SnapPayload): Promise<{ items: DisplayItem[] }> => call('POST', `/api/docs/${enc(id)}/preview`, snap ? { point, snap } : { point }),

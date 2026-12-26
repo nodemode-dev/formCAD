@@ -6,7 +6,7 @@ import { direct, type Area, type Args, type Drawing } from './api';
 import { flatFace } from './infer3d';
 import type { DirectTools, Tool } from './manager';
 import { PushTool, unitName } from './push';
-import { length } from './units';
+import { length, typed } from './units';
 import { dist, fmt, niceStep, planeAt, uv, type Plane } from './vec';
 
 type Target = { where: Args; plane: Plane; area: Area | null };
@@ -175,7 +175,7 @@ export class OffsetTool implements Tool {
   }
 
   value(text: string): void {
-    const l = this.live, v = length(text);
+    const l = this.live, v = typed(text);
     if (!l) return;
     if (v === null) { l.typed = false; return; }
     l.d = text.trim().startsWith('-') ? v : (l.d > 0 ? 1 : -1) * Math.abs(v);

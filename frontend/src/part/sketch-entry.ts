@@ -7,6 +7,7 @@ import { layoutState } from '../ui/layout-state';
 import { toast } from '../ui/toast';
 import { view3d } from '../view3d/mount';
 import type { ConstraintStatus } from '../io/api-param';
+import { entering } from '../io/entering';
 import '../styles/sketch-bar.css';
 import { part, type RefGeoItem } from './api';
 import { sketchRelations } from './relations-api';
@@ -139,10 +140,15 @@ export class SketchEntry {
     if (!id || this.busy) return;
     this.busy = true;
     try {
-      const f = await part.sketch(id, body as Parameters<typeof part.sketch>[1]);
-      await this.edit(f.id);
-    } catch (e) {
-      toast(messageOf(e), 'error');
+      await entering(async () => {
+        try {
+          const f = await part.sketch(id, body as Parameters<typeof part.sketch>[1]);
+          return await this.go(id, f.id);
+        } catch (e) {
+          toast(messageOf(e), 'error');
+          return false;
+        }
+      });
     } finally {
       this.busy = false;
     }
@@ -150,21 +156,30 @@ export class SketchEntry {
 
   async edit(fid: string): Promise<void> {
     const id = docStore.activeId;
-    if (!id) return;
+    if (id) await entering(() => this.go(id, fid));
+  }
+
+  private async go(id: string, fid: string): Promise<boolean> {
     try {
       await part.enter(id, fid);
       await view3d()?.leave();
       await docStore.refresh();
       layoutState.schedule();
       partStore.refresh(0);
+      return true;
     } catch (e) {
       toast(messageOf(e), 'error');
+      return false;
     }
   }
 
   async finish(): Promise<void> {
+    await entering(() => this.out());
+  }
+
+  private async out(): Promise<boolean> {
     const id = docStore.activeId;
-    if (!id || this.busy) return;
+    if (!id || this.busy) return true;
     this.busy = true;
     try {
       await part.exit(id);
@@ -174,8 +189,10 @@ export class SketchEntry {
       partStore.refresh(0);
       await view3d()?.enter();
       await view3d()?.refresh();
+      return true;
     } catch (e) {
       toast(messageOf(e), 'error');
+      return false;
     } finally {
       this.busy = false;
     }

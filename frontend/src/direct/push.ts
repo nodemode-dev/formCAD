@@ -11,7 +11,7 @@ import { edgeTarget, NoShape, wayFor, wayNamed, type EdgeTarget } from './edge-g
 import { flatFace } from './infer3d';
 import { Trial, type DirectTools, type Tool } from './manager';
 import { Lift, patchOfArea, patchOfFace, Ring } from './shapes';
-import { length as parse } from './units';
+import { length as parse, typed } from './units';
 import { add, at, cross, dist, dot, fmt, len, mul, neat, niceStep, planeAt, STORED, sub, unit, uv } from './vec';
 
 type Mode = 'same' | 'add' | 'new' | 'follow' | 'ridge' | 'hollow';
@@ -359,7 +359,7 @@ export class PushTool implements Tool {
   private from(t: Target, v: number): number { return t.kind === 'tube' ? (t.hole ? t.radius - v : v - t.radius) : v; }
 
   value(text: string): void {
-    const v = parse(text);
+    const v = typed(text);
     const l = this.live;
     if (l) {
       if (v === null) { l.typed = false; this.words(); return; }

@@ -1,5 +1,6 @@
 import { inputPending } from '../canvas/interact/pending';
 import { api, ApiError, type CommandLineState, type CommandMeta } from '../io/api';
+import { entered } from '../io/entering';
 import { anyDialogOpen } from './dialogs';
 import { interceptCommand } from './dialogs/intercept';
 import { el, patchList, q, setClass, setHidden, setText, setTitle, store, stored } from './dom';
@@ -425,6 +426,7 @@ export class CommandLine {
   }
 
   private async answer(raw: string, typed: boolean): Promise<void> {
+    if (!(await entered())) return;
     let text = raw;
     const idle = !this.state.active;
     const single = !/\s/.test(text.trim());

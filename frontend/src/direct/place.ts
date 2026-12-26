@@ -8,7 +8,7 @@ import { brush } from './brush';
 import { flatFace } from './infer3d';
 import type { DirectTools, Tool } from './manager';
 import { unitName } from './push';
-import { length as parse } from './units';
+import { typed as parse } from './units';
 import { add, clean, cross, dist, dot, fmt, mul, planeAt, STORED, sub, unit } from './vec';
 
 export function bodiesUnder(vp: DirectTools['vp'], px: number, py: number): { handles: number[]; at: Vec3 } | null {

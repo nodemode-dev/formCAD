@@ -5,7 +5,7 @@ import { flatFace, type Found } from './infer3d';
 import type { DirectTools, Tool } from './manager';
 import { onFace } from './picked';
 import { PushTool, unitName } from './push';
-import { length as parse, two as sizes } from './units';
+import { typed as parse, typedSizes as sizes } from './units';
 import { add, AIMED, at, clean, cross, dist, dot, flatten, fmt, len, mul, niceStep, planeAt, sub, unit, uv, type Plane } from './vec';
 
 export type ShapeKind = 'line' | 'rect' | 'circle' | 'polygon' | 'arc' | 'freehand';
@@ -308,7 +308,7 @@ export class DrawTool implements Tool {
     if (this.kind === 'rect') {
       const two = sizes(text);
       const u0 = b ? Math.sign(this.spans(a, b, pl)[0]) || 1 : 1, v0 = b ? Math.sign(this.spans(a, b, pl)[1]) || 1 : 1;
-      if (!two.length) return;
+      if (!two) return;
       void this.take(add(a, add(mul(pl.x, two[0] * u0), mul(pl.y, (two[1] ?? two[0]) * v0))));
       return;
     }

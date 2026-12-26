@@ -416,8 +416,8 @@ def surface_of(args) -> dict:
 @executes("facedraw")
 def facedraw_exec(ctx, args):
     target = surface_of(args)
-    out = run(direct.draw, ctx.doc, target, many(args.get("shapes")))
     pull = args.get("pull")
+    out = run(direct.draw, ctx.doc, target, many(args.get("shapes")), bool(pull))
     if pull:
         shape = many(args.get("shapes"))[-1]
         at = args.get("at") or centre_of(shape)
