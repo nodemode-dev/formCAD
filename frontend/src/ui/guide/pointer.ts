@@ -44,7 +44,7 @@ export function fitBeside(card: HTMLElement): void {
 
 /** A pointer that walks over the places a step is about, with the words that are typed there. */
 export class MovePointer {
-  private readonly root = el(`<div class="cv-guide-pointer" aria-hidden="true" hidden><i></i>${icon('cursor', 22)}<span></span></div>`);
+  private readonly root = el(`<div class="cv-guide-pointer" aria-hidden="true" hidden><i></i>${icon('cursor', 22)}<b></b></div>`);
   private timers: number[] = [];
 
   constructor(private readonly stage: HTMLElement) { stage.append(this.root); }
@@ -57,7 +57,7 @@ export class MovePointer {
     const seen = (s: Spot | null): s is Spot => !!s && Number.isFinite(s.x) && Number.isFinite(s.y) && s.x >= box.left && s.x <= box.right && s.y >= box.top && s.y <= box.bottom;
     const spots = path.map(onScreen).filter(seen);
     if (!spots.length) return false;
-    const label = q(this.root, 'span');
+    const label = q(this.root, 'b');
     const go = (s: Spot, press: boolean, word: string): void => {
       this.root.style.transform = `translate(${Math.round(s.x - box.left)}px, ${Math.round(s.y - box.top)}px)`;
       setText(label, word);

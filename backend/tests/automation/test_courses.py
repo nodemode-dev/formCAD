@@ -201,3 +201,13 @@ def test_the_start_page_names_the_courses_as_the_engine_does(engine, repo):
     text = (repo / "frontend/src/ui/guide/sessions/index.ts").read_text(encoding="utf-8")
     for c in courses(engine):
         assert "id: '%s', title: '%s', line: '%s'" % (c["id"], c["title"], c["line"]) in text
+
+
+def test_a_lesson_opens_on_its_place_clear_of_the_card(engine):
+    got = engine.post(BASE + "/plan/plan/start", {"beside": 0.25})
+    d = Doc(engine, got["doc"])
+    try:
+        view = d.snapshot()["view"]
+        assert view["height"] == pytest.approx(6400) and view["center"][:2] == pytest.approx([3000 + 0.25 * 6400, 2000])
+    finally:
+        engine.raw("POST", d.url("/close"), json={"force": True})

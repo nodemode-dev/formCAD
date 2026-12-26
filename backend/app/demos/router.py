@@ -49,6 +49,7 @@ def open_demo(demo_id: str) -> dict:
 class Place(BaseModel):
     doc: str = ""
     step: int = 0
+    beside: float = 0.0
     mark: dict[str, Any] | None = None
     made: list[str] = []
 
@@ -71,7 +72,7 @@ def list_courses() -> dict:
 
 @router.post("/courses/{course}/{lesson}/start")
 def start_lesson(course: str, lesson: str, body: Place) -> dict:
-    return _taught(lambda: lessons.start(course, lesson, body.step))
+    return _taught(lambda: lessons.start(course, lesson, body.step, body.beside))
 
 
 @router.post("/courses/{course}/{lesson}/prepare")

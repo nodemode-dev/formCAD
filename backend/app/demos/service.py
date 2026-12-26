@@ -65,8 +65,9 @@ def _settle(doc) -> None:
         doc.undo.marks = []
 
 
-def start(cid: str, lid: str, step: int = 0) -> dict:
-    """A new document for a lesson, built up to a step; one that needs the kernel waits for it."""
+def start(cid: str, lid: str, step: int = 0, beside: float = 0.0) -> dict:
+    """A new document for a lesson, built up to a step; one that needs the kernel waits for it.
+    beside is how far to the right of the middle the lesson card reaches, as a part of the height of the view."""
     l = find(cid, lid)
     step = _at(l, step)
     for s in l.steps:
@@ -78,6 +79,8 @@ def start(cid: str, lid: str, step: int = 0) -> dict:
         d = Desk(doc)
         for name, value in l.vars.items():
             d.cmd("setvar", name=name, value=value)
+        if l.view:
+            d.run("zoom", "C", "%g,%g" % (l.view["x"] + max(0.0, min(beside, 1.0)) * l.view["height"], l.view["y"]), "%g" % l.view["height"])
         waits = l.kernel and (l.setup is not None or step > 0) and not _kernel()
         if not waits:
             _build(l, doc, step)

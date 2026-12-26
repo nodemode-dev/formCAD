@@ -1,6 +1,6 @@
 import { onShellMounted } from '../../../app';
-import { drawingCanvas } from '../../../canvas/mount';
 import { events } from '../../../io/events';
+import { view3d } from '../../../view3d/mount';
 import { commands } from '../../commands';
 import { docStore } from '../../doc-store';
 import { el, patchList, q, setClass, setHidden, setText, setTitle } from '../../dom';
@@ -45,7 +45,7 @@ class Guide {
   private needed = -1;
   private resuming = false;
 
-  constructor(stage: HTMLElement) {
+  constructor(private readonly stage: HTMLElement) {
     this.pointer = new MovePointer(stage);
     const list = q(this.root, '.cv-guide-keys');
     for (let i = 0; i < MOST_KEYS; i++) {
@@ -115,7 +115,7 @@ class Guide {
       if (doc) docStore.switchTo(doc.id);
       else {
         if (lesson.area) awaitArea(lesson.area);
-        const made = await lessonsApi.start(course.id, lesson.id, step);
+        const made = await lessonsApi.start(course.id, lesson.id, step, this.beside());
         ({ step, mark, waiting } = made);
         doc = made.doc;
         docStore.take(doc);
@@ -127,7 +127,7 @@ class Guide {
       this.live = { course, lesson, doc: doc.id, step, mark, waiting, made: [], said: lastNotice() };
       this.keep();
       this.paint();
-      this.frame();
+      this.fit();
       if (waiting && !kernelOffer.missing) void this.prepare();
       this.look();
     } catch (e) { toast(why(e), 'error'); } finally { this.setBusy(false); }
@@ -141,22 +141,15 @@ class Guide {
       if (this.live !== live) return;
       live.waiting = got.waiting;
       live.mark = got.mark;
-      this.frame();
+      this.fit();
       this.look();
     } catch (e) { toast(why(e), 'error'); }
   }
 
-  /** The place of the lesson comes into view, clear of the card. */
-  private frame(): void {
-    const v = this.live?.lesson.view;
-    if (!v) { this.fit(); return; }
-    requestAnimationFrame(() => {
-      const c = drawingCanvas();
-      if (!c || this.away()) return;
-      c.setView(v.x, v.y, v.height);
-      const w = this.root.offsetWidth;
-      if (c.view.width > 2 * w) c.setView(v.x + w / 2 / c.view.scale, v.y, v.height);
-    });
+  /** Half of what the card covers, in heights of the drawing area, where there is room beside it. */
+  private beside(): number {
+    const box = this.stage.getBoundingClientRect();
+    return box.width > 640 && box.height > 0 ? 160 / box.height : 0;
   }
 
   private fit(): void {
@@ -223,7 +216,7 @@ class Guide {
 
   private follow(): void {
     if (!this.live) { void this.resume(); return; }
-    if (docStore.docs.length && !docStore.docs.some((d) => d.id === this.live?.doc)) { if (!this.busy) this.leave(); return; }
+    if (!docStore.docs.some((d) => d.id === this.live?.doc)) { if (!this.busy) this.leave(); return; }
     if (this.away()) this.pointer.stop();
     this.keep();
     this.paint();
@@ -268,13 +261,13 @@ class Guide {
     this.setBusy(true);
     this.pointer.stop();
     try {
-      const step = live.step;
+      const step = live.step, empty = !view3d()?.vp?.bodyViews.size;
       const got = await lessonsApi.act(live.course.id, live.lesson.id, live.doc, step, live.mark);
       if (this.live !== live || live.step !== step) return;
       if (got.files?.length) toast(`${t('Saved')}: ${got.files[0]}`);
       if (got.step === step) toast(t('That did not finish the step. Undo it, or start the lesson again.'), 'error');
       this.take(live, got);
-      if (step < 2) this.fit();
+      if (step < 2 || empty) this.fit();
     } catch (e) { toast(why(e), 'error'); } finally {
       this.setBusy(false);
       if (this.again) this.look();

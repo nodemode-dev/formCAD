@@ -14,7 +14,7 @@ export const lessonsApi = {
     known ??= call<{ courses: CourseInfo[] }>('GET', '/api/demos/courses').then((r) => r.courses).catch((e: unknown) => { known = null; throw e; });
     return known;
   },
-  start: (course: string, lesson: string, step: number): Promise<Started> => call('POST', url(course, lesson, 'start'), { step }),
+  start: (course: string, lesson: string, step: number, beside: number): Promise<Started> => call('POST', url(course, lesson, 'start'), { step, beside }),
   prepare: (course: string, lesson: string, doc: string, step: number): Promise<{ step: number; waiting: boolean; mark: Mark }> => call('POST', url(course, lesson, 'prepare'), { doc, step }),
   look: (course: string, lesson: string, doc: string, step: number, mark: Mark, made: readonly string[]): Promise<Looked> => call('POST', url(course, lesson, 'look'), { doc, step, mark, made }),
   act: (course: string, lesson: string, doc: string, step: number, mark: Mark): Promise<Looked> => call('POST', url(course, lesson, 'do'), { doc, step, mark }),
