@@ -4,6 +4,8 @@ Esc
 fx
 Refusal
 Error
+Unidentified
+Compose
 AbortedRender
 SceneFormatError
 ag-msg is-bad
