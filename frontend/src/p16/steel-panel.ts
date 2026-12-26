@@ -9,7 +9,8 @@ import { onOwnSizes, showSizeTables } from '../ui/size-tables';
 import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
-import { drawingSet, readNc1 } from './steel-set';
+import { drawingSet, markList, memberSheet, readNc1 } from './steel-set';
+import { tools } from './tools';
 import { analysisKind } from './structure-analysis';
 import { areaLoad } from './structure-loads';
 import { memberDesign } from './structure-design';
@@ -40,7 +41,7 @@ export function steelPanel(): DockPanel {
     build(body) {
       body.classList.add('bim-panel');
       const mb = section('Members');
-      const prof = selectCtl('Profile', []);
+      const prof = selectCtl('Profile', [], () => drawWith());
       let profiles: Json[] = [];
       const showFamily = (want: string): void => {
         const f = fam.get(), sel = prof.input as HTMLSelectElement;
@@ -50,11 +51,17 @@ export function steelPanel(): DockPanel {
         const list = hits.length ? hits.sort((a, b) => Number(plain(String(b.name)).startsWith(q)) - Number(plain(String(a.name)).startsWith(q))) : f ? profiles.filter((p) => (p.own ? 'My sizes' : String(p.family)) === f) : profiles;
         sel.replaceChildren(...list.map((p) => new Option(`${p.name} · ${p.mass} kg/m${p.own ? ` · ${t('my size')}` : ''}`, String(p.name), p.name === 'HEA200')));
         if (list.some((p) => p.name === want)) sel.value = want;
+        drawWith();
       };
+      const drawWith = (): void => {
+        if (prof.get()) tools.options.member = { profile: prof.get(), grade: grade.get() };
+        using.set(prof.get() ? fill('Beam and Column in the bar draw with {p}, {g}.', { p: prof.get(), g: grade.get() }) : ' ');
+      };
+      const using = note(' ');
       const find = textField('Find a size (W12, IPE 300, L4X4)', '');
       find.input.addEventListener('input', () => showFamily(prof.get()));
       const fam = selectCtl('Section table', [['', 'All section tables']], () => { find.set(''); showFamily(prof.get()); });
-      const grade = selectCtl('Steel grade', ['S355', 'S235', 'S275', 'S420', 'S460', 'A992', 'A36', 'A572-50', 'A500-C'].map((g) => [g, g] as [string, string]));
+      const grade = selectCtl('Steel grade', ['S355', 'S235', 'S275', 'S420', 'S460', 'A992', 'A36', 'A572-50', 'A500-C'].map((g) => [g, g] as [string, string]), () => drawWith());
       const kind = selectCtl('Member', [['column', 'Column'], ['beam', 'Beam or rafter']]);
       const p0 = textField('At or start (x, y)', '0, 0');
       const p1 = textField('End (x, y) for a beam', '6000, 0');
@@ -62,7 +69,7 @@ export function steelPanel(): DockPanel {
       const z1 = numberCtl('Top at end (mm)', 3000);
       const rot = numberCtl('Column rotation (deg)', 0);
       const mrep = reportBox(1);
-      mb.body.append(find.el, fam.el, prof.el, grade.el, kind.el, p0.el, p1.el, z0.el, z1.el, rot.el, buttons(button('Add member', () => {
+      mb.body.append(find.el, fam.el, prof.el, grade.el, using.el, kind.el, p0.el, p1.el, z0.el, z1.el, rot.el, buttons(button('Add member', () => {
         const a = xy(p0.get()), b = xy(p1.get());
         if (!a || (kind.get() === 'beam' && !b)) { mrep.set([t('Give the points as x, y.')], true); return; }
         const storey = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0');
@@ -296,11 +303,24 @@ export function steelPanel(): DockPanel {
         told.set(worst.length ? [`${t('Steel in the concrete section')}: ${worst.map(([id, v]) => `${id} ${Number(v.ratio_percent).toFixed(2)}%`).join(', ')}`] : [t('No member holds bars yet.')], worst.some(([, v]) => v.level === 'high'));
       };
       const rhost = idField('Host beam, column, wall or footing', ['beam', 'column', 'wall', 'slab']);
+      const below = numberCtl('Beam: number of bars at the bottom', 3);
+      const above = numberCtl('Beam: number of bars at the top', 2);
+      const inCol = numberCtl('Column: number of bars, 0 for three on a side', 0);
+      const ld = numberCtl('Link diameter (mm)', 8);
+      const forHost = (): void => {
+        const id = rhost.get().trim(), beam = /^B\d/.test(id), col = /^C\d/.test(id);
+        for (const c of [below, above]) setClass(c.el, 'is-gone', !beam);
+        setClass(inCol.el, 'is-gone', !col);
+        setClass(ld.el, 'is-gone', !beam && !col);
+      };
+      rhost.input.addEventListener('input', forHost);
+      rhost.input.addEventListener('change', forHost);
       const placeIn = (): void => {
         const id = rhost.get().trim();
         const opts: Json = { host: id, cover: cov.get(), spacing: sp.get() };
-        if (id.startsWith('B')) Object.assign(opts, { bottom_d: bd.get(), top_d: Math.max(10, (bd.get() ?? 12) - 4) });
-        else if (id.startsWith('C') || id.startsWith('S')) opts.bar_d = bd.get();
+        if (id.startsWith('B')) Object.assign(opts, { bottom_d: bd.get(), top_d: Math.max(10, (bd.get() ?? 12) - 4), bottom: below.get() ?? 3, top: above.get() ?? 2, link_d: ld.get() ?? 8 });
+        else if (id.startsWith('C')) Object.assign(opts, { bar_d: bd.get(), link_d: ld.get() ?? 8, ...(inCol.get() ? { count: inCol.get(), bars: inCol.get() } : {}) });
+        else if (id.startsWith('S')) opts.bar_d = bd.get();
         else if (id.startsWith('W')) Object.assign(opts, { vertical_d: bd.get(), vertical_spacing: sp.get(), horizontal_spacing: sp.get() });
         void bim.build<Json>('POST', 'steel/rebar/place', opts).then((r) => { if (r) { placed.set([fill('{n} bar sets placed in {host}', { n: (r.result as string[]).length, host: id })]); void loadSchedule(); } });
       };
@@ -321,7 +341,7 @@ export function steelPanel(): DockPanel {
         if (r) placed.set([fill('The bars of {host} are on sheet {n} in the Sheets area.', { host: rhost.get(), n: (r.result as Json).number })]);
       });
       rb.body.append(slab.el, sp.el, bd.el, cov.el, lay.el, trim.el, buttons(button('Add mesh', () => void bim.build('POST', 'steel/mesh', { slab: slab.get(), spacing: sp.get(), diameter: bd.get(), cover: cov.get(), layer: lay.get(), trim: trim.get() }).then(() => void loadSchedule()), 'primary')),
-        rhost.el, buttons(button('Place bars in the host', placeIn, 'primary'), button('Drawing of its bars', drawing)), placed.el);
+        rhost.el, below.el, above.el, inCol.el, ld.el, buttons(button('Place bars in the host', placeIn, 'primary'), button('Drawing of its bars', drawing)), placed.el);
       const follow = (): void => void bim.build<Json>('POST', 'steel/rebar/follow').then(async (r) => {
         if (!r) return;
         const x = r.result as { sets: string[]; left: string[] };
@@ -339,6 +359,7 @@ export function steelPanel(): DockPanel {
       const bars = moreBars(() => void loadSchedule());
       const flights = steelStairs();
       const fb = section('Fabrication and erection');
+      const marked = markList();
       const step = el<HTMLInputElement>('<input class="bim-range" type="range" min="0" max="0" step="1" value="0" aria-label="Erection step">');
       const stepNote = note('');
       step.addEventListener('input', () => { bim.upto = Number(step.value); stepNote.set(bim.upto ? fill('Showing erection steps 1 to {n}', { n: bim.upto }) : t('Showing everything')); bim.emit(); });
@@ -352,7 +373,7 @@ export function steelPanel(): DockPanel {
         }), 'primary'), button('Shop drawing of the picked member', () => {
           const id = bim.pick?.model === 'B' ? bim.pick.guid : '';
           if (!id) { frep.set([t('Pick a column or a beam first.')], true); return; }
-          void bim.sheetCall<Json>('POST', 'views', { type: 'member', element: id }).then((v) => { if (v) void bim.sheetCall('POST', 'layout', { views: [(v.result as Json).id], paper: 'A3', name: `Shop drawing ${id}` }).then(() => frep.set([t('Added to the Sheets area.')])); });
+          memberSheet(id, 'member', (s) => frep.set([s]));
         }), button('Analytical model...', () => void pickPath('save', 'Export Analytical Model', 'analytical.json', JSONF, 'Export').then(async (p) => {
           if (!p) return;
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/analytical/export`, { path: p }).catch((e) => { frep.set([text(e)], true); return null; });
@@ -384,8 +405,8 @@ export function steelPanel(): DockPanel {
           const r = await req<Json>('POST', `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/plates/dxf`, { folder: p }).catch((e) => { frep.set([text(e)], true); return null; });
           if (r) frep.set([fill('{n} DXF files in {folder}', { n: (r.files as string[]).length, folder: r.folder })]);
         }))), ncBox, ncNote.el, ...readNc1(),
-        buttons(button('Assembly drawing of the picked member', () => { const id = pickedPiece(); if (!id || id.startsWith('CN')) { frep.set([t('Pick a column or a beam first.')], true); return; } sheetOf('assembly', { element: id }, `Assembly ${id}`); }),
-          button('Steel arrangement of this storey', () => { const st = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0'); sheetOf('arrangement', { storey: st }, `Steel arrangement ${st}`); })), ...projectLists(), ...shopSettings());
+        buttons(button('Assembly drawing of the picked member', () => { const id = pickedPiece(); if (!id || id.startsWith('CN')) { frep.set([t('Pick a column or a beam first.')], true); return; } memberSheet(id, 'assembly', (s) => frep.set([s])); }),
+          button('Steel arrangement of this storey', () => { const st = bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0'); sheetOf('arrangement', { storey: st }, `Steel arrangement ${st}`); })), ...marked.els, ...projectLists(), ...shopSettings());
 
       const an = section('Structural analysis');
       const arep = reportBox(3);
@@ -464,7 +485,7 @@ export function steelPanel(): DockPanel {
         for (const b of tabs.children) { const on = (b as HTMLElement).dataset.tab === now; setClass(b as HTMLElement, 'is-on', on); b.setAttribute('aria-selected', String(on)); }
         for (const [x, , list] of areas) for (const n of list) setClass(n, 'is-gone', x !== now);
         bim.setBars(now === 'bars');
-        if (now === 'shop') void dset.load();
+        if (now === 'shop') { void dset.load(); void marked.load(); }
       };
       for (const [id, label] of areas) {
         const b = el<HTMLButtonElement>('<button class="bim-tab" type="button" role="tab"></button>');
@@ -500,7 +521,7 @@ export function steelPanel(): DockPanel {
         const steps = ((bim.building?.elements ?? []) as Json[]).filter((e) => e.seq).length;
         if (step.max !== String(steps)) step.max = String(steps);
         const r = `${bim.docId}|${bim.building?.rev ?? ''}`;
-        if (r !== rev && bim.building) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); void sets.load(); void bars.load(); if (!dset.root.classList.contains('is-gone')) void dset.load(); }
+        if (r !== rev && bim.building) { rev = r; cq.paint(); void loadTables().then(() => loadSchedule()); void sets.load(); void bars.load(); if (!dset.root.classList.contains('is-gone')) { void dset.load(); void marked.load(); } }
       };
       bim.onPick(() => {
         const g = bim.pick?.model === 'B' ? bim.pick.guid : '';
@@ -509,11 +530,12 @@ export function steelPanel(): DockPanel {
         else if (g.startsWith('B') && document.activeElement !== cbeam.input) cbeam.set(g);
         else if (g.startsWith('S') && !g.startsWith('SP') && !g.startsWith('ST') && document.activeElement !== slab.input) slab.set(g);
         if (/^(B|C)\d/.test(g) && document.activeElement !== cmem.input) cmem.set(g);
-        if (/^(B|C|W|S)\d/.test(g) && document.activeElement !== rhost.input) rhost.set(g);
+        if (/^(B|C|W|S)\d/.test(g) && document.activeElement !== rhost.input) { rhost.set(g); forHost(); }
         if (/^(C|W|S|ST|D|WN)\d/.test(g)) bars.pick(g);
       });
       bim.onChange(paint);
       paint();
+      forHost();
       return { show: paint };
     },
   };

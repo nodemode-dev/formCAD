@@ -53,6 +53,40 @@ export function drawingSet(): { root: HTMLElement; load(): Promise<void> } {
   return { root: s.root, load };
 }
 
+export function memberSheet(id: string, type: 'member' | 'assembly', say: (s: string) => void): void {
+  void bim.build<Json>('POST', 'steel/sheet', { member: id, type }).then((r) => {
+    if (!r) return;
+    bim.schedule(0);
+    say(fill('{n} {name} is in the Sheets area.', { n: (r.result as Json).number, name: (r.result as Json).name }));
+  });
+}
+
+export function markList(): { els: HTMLElement[]; load(): Promise<void> } {
+  const say = reportBox(1);
+  const mark = textField('Mark of the picked member', '');
+  const tab = cardTable(['Mark', 'Section', 'Number', 'Members']);
+  const rows = keyedList<Json>(tab.body, tab.row, (tr, r) => {
+    [r.mark, r.size, r.count, (r.ids as string[]).slice(0, 4).join(', ') + ((r.ids as string[]).length > 4 ? ', ...' : '')].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
+  }, (r) => (r.ids as string[])[0]);
+  const load = async (): Promise<void> => {
+    if (!bim.docId || !bim.isBim()) return;
+    const id = bim.docId;
+    const r = await req<Json>('GET', url('lists')).catch(() => null);
+    if (r && id === bim.docId) rows(r.assemblies as Json[]);
+  };
+  const give = (): void => {
+    const id = bim.pick?.model === 'B' ? bim.pick.guid : '';
+    if (!/^[BC]\d/.test(id)) { say.set([t('Pick a column or a beam first.')], true); return; }
+    void bim.build<Json>('POST', 'steel/marks', { member: id, mark: mark.get().trim() }).then(async (r) => {
+      if (!r) return;
+      const x = r.result as { mark: string; members: string[] };
+      await load();
+      say.set([x.mark ? fill('{m} is the mark of {ids}', { m: x.mark, ids: x.members.join(', ') }) : t('The mark is given by the app again.')]);
+    });
+  };
+  return { els: [tab.el, mark.el, buttons(button('Give this mark', give)), say.el], load };
+}
+
 export function readNc1(): HTMLElement[] {
   const say = reportBox(3);
   const all = checkCtl('Every NC1 file of its folder', false);

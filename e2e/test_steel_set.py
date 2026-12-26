@@ -43,3 +43,30 @@ def test_the_set_is_made_issued_and_a_change_is_seen(page, api):
     press(page, "Issue the changed sheets")
     until(lambda: "B" in rows.first.locator("td").nth(2).inner_text(), what="letter B")
     shot(page, "set-again")
+
+
+def test_a_mark_the_bars_and_the_profile_for_drawing_from_the_panel(page, api):
+    doc = api.post("/api/docs", {"template": "bim", "name": "Detail"})["id"]
+    base = "/api/docs/%s/building" % doc
+    page.wait_for_function("() => !!window.formcadP16?.bimStage?.layer && !!window.formcadP16.bim.building", timeout=20000)
+    api.post(base + "/elements", {"kind": "beam", "start": [0, 0], "end": [6000, 0], "z": 3000, "profile": "IPE300"})
+    api.post(base + "/elements", {"kind": "beam", "start": [0, 3000], "end": [6000, 3000], "z": 3000, "profile": {"kind": "rect", "w": 300, "d": 500}, "material": "Concrete"})
+    page.evaluate("() => window.formcadP16.bimStage.setArea('steel')")
+    field = lambda label: page.locator(PANEL + " .cv-field:visible", has=page.locator("span", has_text=label)).locator("input, select").first
+    page.locator(PANEL + " .bim-tab", has_text="Members").click()
+    until(lambda: field("Section table").locator("option").count() > 10, what="section tables")
+    field("Section table").select_option("HEB columns")
+    field("Profile").select_option("HEB260")
+    page.locator(PANEL, has_text="draw with HEB260, S355").wait_for(timeout=3000)
+    page.locator(PANEL + " .bim-tab", has_text="Shop and site").click()
+    page.evaluate("() => { const p = window.formcadP16; p.bim.setPick(p.layer.pickOf('B1')); }")
+    field("Mark of the picked member").fill("GB-7")
+    press(page, "Give this mark")
+    until(lambda: api.get(base + "/steel/lists")["assemblies"][0]["mark"] == "GB-7", what="the typed mark")
+    page.locator(PANEL + " .bim-tab", has_text="Bars").click()
+    field("Host beam").fill("B2")
+    field("number of bars at the bottom").fill("5")
+    field("number of bars at the top").fill("3")
+    press(page, "Place bars in the host")
+    until(lambda: sum(r["number"] for r in api.get(base + "/steel/schedule")["rows"] if r["size"] != 8) == 8, what="five bars below and three above")
+    shot(page, "bars-count")
