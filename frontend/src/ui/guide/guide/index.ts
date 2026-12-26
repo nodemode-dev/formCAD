@@ -1,4 +1,5 @@
 import { onShellMounted } from '../../../app';
+import { drawingCanvas } from '../../../canvas/mount';
 import { events } from '../../../io/events';
 import { view3d } from '../../../view3d/mount';
 import { commands } from '../../commands';
@@ -118,6 +119,7 @@ class Guide {
         const made = await lessonsApi.start(course.id, lesson.id, step, this.beside());
         ({ step, mark, waiting } = made);
         doc = made.doc;
+        this.place(lesson);
         docStore.take(doc);
         if (lesson.template === 'bim' || lesson.area) commands.run('workspace-bim');
       }
@@ -150,6 +152,13 @@ class Guide {
   private beside(): number {
     const box = this.stage.getBoundingClientRect();
     return box.width > 640 && box.height > 0 ? 160 / box.height : 0;
+  }
+
+  /** A new drawing is fitted to its limits when it has arrived; the place of the lesson takes over before that is painted. */
+  private place(lesson: LessonInfo): void {
+    const v = lesson.view, c = drawingCanvas();
+    if (!v || !c) return;
+    const stop = c.on('view', () => { stop(); queueMicrotask(() => c.setView(v.x + this.beside() * v.height, v.y, v.height)); });
   }
 
   private fit(): void {

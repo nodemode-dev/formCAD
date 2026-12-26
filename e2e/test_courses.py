@@ -35,6 +35,9 @@ def test_a_course_is_done_by_hand_and_with_help_and_goes_on_where_it_was_left(pa
     begin(page, "plan", "Draw the outside")
     page.wait_for_function("() => { const i = document.querySelector('.cv-cmd-input'); return i && i.placeholder === 'Type a command'; }", timeout=15000)
     size = card(page).bounding_box()
+    until(lambda: abs(page.evaluate("() => window.formcadCanvas.view.scale * 6400 / document.querySelector('.cv-canvas-scene').getBoundingClientRect().height") - 1) < 0.01, 5, what="the view of the lesson")
+    right = page.evaluate("() => document.querySelector('.cv-canvas-scene').getBoundingClientRect().left + window.formcadCanvas.screenFromWorld(6000, 0)[0]")
+    assert right < size["x"], "the card covers the plan"
     type_in(page, "RECTANG", "0,0", "6000,4000")
     until(lambda: title(page).startswith("Give the walls"), 8, what="the second step")
     help_me(page)
