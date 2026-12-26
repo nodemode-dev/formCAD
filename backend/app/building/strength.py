@@ -189,12 +189,12 @@ def check(h: dict, cn: dict) -> list:
     return {"fin": _fin, "clip": _clip, "bent": _bent, "endplate": _endplate, "moment": _moment, "cap": _cap, "splice": _splice, "gusset": _gusset, "baseplate": _base}[cn["type"]](h, cn, V, N, Mo, g)
 
 
-def _beam_web(cid: str, bm: dict, cn: dict, V: float, N: float, loads: list, bo: dict, g: dict, share: float = 1.0) -> list:
+def _beam_web(cid: str, bm: dict, cn: dict, V: float, N: float, loads: list, bo: dict, g: dict, share: float = 1.0, shift: float = 0.0) -> list:
     b, e = cn["bolts"], cn["edge"]
     rows, cols = b["rows"], b["cols"]
     span = (rows - 1) * b["pitch"]
     cuts = [c for c in _cuts(cn, bm) if c["type"] == "cope"]
-    top = bm["d"] / 2.0 - span / 2.0 - sum(c["depth"] for c in cuts if c["flange"] == "top")
+    top = bm["d"] / 2.0 - span / 2.0 - sum(c["depth"] for c in cuts if c["flange"] == "top") - shift
     p1 = b["pitch"] if rows > 1 else math.inf
     p2 = b["gauge"] if cols > 1 else math.inf
     tw, d0 = bm["tw"], bo["d0"]
@@ -245,7 +245,7 @@ def _fin(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     out.append(_row(cid, "plate in bending", m / 1000.0, resist / 1e6, "kNm"))
     if N > 0:
         out.append(_row(cid, "plate in tension (gross, net and block)", N, min(J.plate_tension(hgt, t, rows, d0, fy, fu, g["gM0"], g["gM2"]), J.block_tension(t, (rows - 1) * b["pitch"], (cols - 1) * b["gauge"] + e, rows, cols, d0, fy, fu, g["gM0"], g["gM2"])) / 1000.0, "kN"))
-    out += _beam_web(cid, bm, cn, V, N, loads, bo, g)
+    out += _beam_web(cid, bm, cn, V, N, loads, bo, g, shift=DT.plate_shift(_s, cn["end"], hgt, first + e + (cols - 1) * b["gauge"]))
     if cn["weld"] > 0:
         out.append(_weld_row(cid, cn, 2.0 * hgt, hgt, V, N, m, fu, beta, g))
     return out

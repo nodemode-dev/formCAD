@@ -3,7 +3,7 @@ import os
 import re
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.building import detailing as DT
@@ -14,7 +14,39 @@ from app.building import steel as S
 from app.core.outputs import OutputRefused, checked
 from app.routers.building import FAILURES, _fail, edit, read
 
-router = APIRouter(tags=["steel"])
+WORK = {
+    "connections": "connection", "rule": "rule", "mesh": "mesh", "schedule/export": "schedule_export", "shape-codes": "shape_codes", "nc1": "nc1", "nc1/view": "nc1_view", "nc1/import": "nc1_import", "plates/dxf": "plates_dxf", "rebar/place": "rebar_place",
+    "rebar/drawing": "rebar_drawing", "rebar/sets/{eid}/drag": "rebar_drag", "rebar/sets/{eid}": "rebar_change", "rebar/design": "rebar_design", "rebar/marks": "rebar_marks", "rebar/rules": "rebar_rules", "cuts": "cuts", "factors": "factors",
+    "fabrication": "fabrication", "lists/export": "lists", "marks": "number", "cut-list": "cut_list", "part-sheets": "part_sheets", "set": "set_make", "set/issue": "set_issue", "sheet": "member_sheet", "package": "package", "assemblies": "assembly",
+}
+
+
+async def _named_right(request: Request) -> None:
+    """Every value that is sent to a steel route has a name the route takes; a wrong one is refused before anything is done."""
+    from app.building import steelnames
+
+    if request.method not in ("POST", "PUT", "PATCH"):
+        return
+    tail = getattr(request.scope.get("route"), "path", "").partition("/building/steel/")[2]
+    if tail not in WORK and tail != "autopilot":
+        return
+    try:
+        v = json.loads(await request.body() or b"{}")
+    except ValueError:
+        return
+    if not isinstance(v, dict):
+        return
+    try:
+        if tail == "autopilot":
+            steelnames.params.names(v, ("rules",), "the joints")
+            steelnames.check("autopilot", v.get("rules") or {})
+        else:
+            steelnames.check(WORK[tail], v)
+    except M.BuildingError as err:
+        raise HTTPException(400, str(err))
+
+
+router = APIRouter(tags=["steel"], dependencies=[Depends(_named_right)])
 
 
 class Body(BaseModel):
@@ -60,6 +92,11 @@ class PartsBody(BaseModel):
 class Nc1Body(BaseModel):
     folder: str
     ids: list[str] = []
+
+
+class PackageBody(BaseModel):
+    folder: str
+    anyway: bool = False
 
 
 class AutoBody(BaseModel):
@@ -234,7 +271,7 @@ def nc1(doc_id: str, body: Nc1Body) -> dict:
             files.append(path)
         if not files:
             raise S.SteelError("; ".join("%s: %s" % (x["piece"], x["why"]) for x in left[:3]) or "No catalogue steel members or connections to write.")
-        return {"folder": folder, "files": files, "left": left}
+        return {"folder": folder, "files": files, "left": left, "problems": DT.problems(h)[:20]}
 
     return read(doc_id, run)
 
@@ -521,11 +558,11 @@ def drawing_set_issue(doc_id: str, body: Body) -> dict:
     from app.building import steelset
 
     v = body.model_extra or {}
-    return edit(doc_id, "BSTEELISSUE", _set(lambda h, S_: steelset.issue(h, S_, str(v.get("text") or ""), str(v.get("by") or ""), str(v.get("date") or ""))))
+    return edit(doc_id, "BSTEELISSUE", _set(lambda h, S_: steelset.issue(h, S_, str(v.get("text") or ""), str(v.get("by") or ""), str(v.get("date") or ""), bool(v.get("anyway")))))
 
 
 @router.post("/docs/{doc_id}/building/steel/package")
-def shop_package(doc_id: str, body: Nc1Body) -> dict:
+def shop_package(doc_id: str, body: PackageBody) -> dict:
     from app.building import designer, steelset
     from app.building import sheets as SH
 
@@ -536,7 +573,7 @@ def shop_package(doc_id: str, body: Nc1Body) -> dict:
 
     def run(h, d):
         designer.DOC.set(d)
-        return steelset.package(h, SH.header(d.drawing), folder)
+        return steelset.package(h, SH.header(d.drawing), folder, body.anyway)
 
     return read(doc_id, run)
 

@@ -44,7 +44,7 @@ def _fit(h: dict, S: dict, vid: str, papers: tuple, name: str) -> dict:
 @steelhold.steady
 def one(h: dict, S: dict, eid: str, kind: str = "assembly") -> dict:
     """A sheet of its own for one member, at a scale that shows its section and its holes."""
-    e = M.get(h, eid)
+    e, kind = M.get(h, eid), "member" if kind == "part" else kind
     if kind not in ("member", "assembly") or e["kind"] not in ("column", "beam"):
         raise M.BuildingError("A shop drawing shows a column or a beam, alone or with its plates.")
     N = steelmarks.numbers(h)
@@ -139,7 +139,21 @@ def _make(h: dict, S: dict, paper: str, parts: bool) -> dict:
         skipped += got["skipped"]
         for sid in got["sheets"]:
             keep("part", SH.sheet_of(S, sid), "Plates and angles")
-    return {"sheets": len(held), "made": [SH.sheet_of(S, i)["number"] for i in made], "removed": gone, "assemblies": len(N["assemblies"]), "skipped": skipped}
+    return {"sheets": len(held), "made": [SH.sheet_of(S, i)["number"] for i in made], "removed": gone, "assemblies": len(N["assemblies"]), "skipped": skipped, **_found(h)}
+
+
+def _found(h: dict) -> dict:
+    bad = DT.problems(h)
+    return {"failing": len(bad), "problems": bad[:20]}
+
+
+def _stop(h: dict, anyway: bool, what: str) -> dict:
+    """The workshop gets nothing with a joint that cannot be built, unless somebody says so."""
+    got = _found(h)
+    if got["failing"] and not anyway:
+        raise M.BuildingError("Not %s: the check finds %d faults in the joints. %s. Repair them, or say anyway." % (
+            what, got["failing"], "; ".join("%s (%s): %s" % (r["connection"], " to ".join(r["members"]), r["check"]) for r in got["problems"][:3])))
+    return got
 
 
 def _content(h: dict, S: dict, sheet: dict) -> tuple:
@@ -190,7 +204,7 @@ def status(h: dict, S: dict) -> dict:
         stamp, texts = _content(h, S, s)
         state = "new" if was is None else "issued" if was["stamp"] == stamp else "changed"
         rows.append({"id": s["id"], "number": s["number"], "name": s["name"], "revision": (was or {}).get("code", ""), "date": (was or {}).get("date", ""), "state": state, "what": _differ(was["texts"], texts) if state == "changed" else ""})
-    return {"sheets": rows, **{k: sum(1 for r in rows if r["state"] == k) for k in ("new", "changed", "issued")}}
+    return {"sheets": rows, **{k: sum(1 for r in rows if r["state"] == k) for k in ("new", "changed", "issued")}, **_found(h)}
 
 
 def after(code: str) -> str:
@@ -211,7 +225,7 @@ def after(code: str) -> str:
 
 
 @steelhold.steady
-def issue(h: dict, S: dict, text: str = "", by: str = "", date: str = "") -> dict:
+def issue(h: dict, S: dict, text: str = "", by: str = "", date: str = "", anyway: bool = False) -> dict:
     """Gives every new or changed sheet its next letter; a sheet that is as it was issued keeps the letter it has."""
     date = str(date or datetime.now(EASTERN).strftime("%Y-%m-%d")).strip()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
@@ -220,6 +234,7 @@ def issue(h: dict, S: dict, text: str = "", by: str = "", date: str = "") -> dic
     rows = [r for r in status(h, S)["sheets"] if r["state"] != "issued"]
     if not rows:
         raise M.BuildingError("No steel sheet changed since it was issued." if held["issued"] else "There are no steel sheets to issue; make the drawing set first.")
+    got = _stop(h, anyway, "issued")
     out = []
     for r in rows:
         s = SH.sheet_of(S, r["id"])
@@ -229,17 +244,20 @@ def issue(h: dict, S: dict, text: str = "", by: str = "", date: str = "") -> dic
         stamp, texts = _content(h, S, s)
         held["issued"][r["id"]] = {"code": code, "date": date, "stamp": stamp, "texts": texts}
         out.append({"number": s["number"], "name": s["name"], "revision": code, "state": r["state"], "what": r["what"]})
-    return {"issued": out, "date": date}
+    return {"issued": out, "date": date, **got}
 
 
 @steelhold.steady
-def package(h: dict, S: dict, folder: str) -> dict:
+def package(h: dict, S: dict, folder: str, anyway: bool = False) -> dict:
     """What a workshop is sent, in one folder: the drawings as a PDF, a file for every piece, the plates as DXF and the lists."""
     from app.building import nc1 as NC
     from app.building import steel
     from app.core.outputs import checked
     from app.doc import xlsxwrite
 
+    if not _steel_sheets(S):
+        raise M.BuildingError("There are no steel sheets yet; make the drawing set first.")
+    got = _stop(h, anyway, "written")
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as err:
@@ -248,8 +266,6 @@ def package(h: dict, S: dict, folder: str) -> dict:
     safe = lambda n: re.sub(r"[^A-Za-z0-9._-]", "_", n)
     files: dict = {"nc1": [], "dxf": []}
     ids = [s["id"] for s in _steel_sheets(S)]
-    if not ids:
-        raise M.BuildingError("There are no steel sheets yet; make the drawing set first.")
     files["pdf"] = SH.publish(h, S, "pdf", checked(os.path.join(folder, name + "-drawings.pdf"), (".pdf",)), ids)["files"]
     lists = checked(os.path.join(folder, name + "-lists.xlsx"), (".xlsx",))
     xlsxwrite.write(lists, fabrication.tables(h) + ([_bars(steel.bending_schedule(h))] if any(e["kind"] == "rebar" for e in h["elements"].values()) else []))
@@ -265,7 +281,7 @@ def package(h: dict, S: dict, folder: str) -> dict:
     for g in steelmarks.numbers(h)["parts"]:
         if g["what"] == "plate":
             files["dxf"].append(NC.plate_dxf({**g["piece"], "name": g["mark"]}, checked(os.path.join(folder, "dxf", safe(g["mark"]) + ".dxf"), (".dxf",))))
-    return {"folder": folder, "files": files, "left": left, "count": sum(len(v) for v in files.values())}
+    return {"folder": folder, "files": files, "left": left, "count": sum(len(v) for v in files.values()), **got}
 
 
 def _bars(s: dict) -> tuple:

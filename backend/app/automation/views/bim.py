@@ -391,6 +391,12 @@ def tools() -> list:
         what = str(a.get("what") or "")
         vals = names.values(a)
         base = "/api/docs/%s/building/steel/" % doc.id
+        from app.building import steelnames
+
+        try:
+            steelnames.check(what, vals)
+        except ValueError as err:
+            raise OpError(str(err))
         if what == "profiles":
             return _result(local.json_of("GET", "/api/steel/profiles"))
         if what == "connection":
@@ -424,7 +430,7 @@ def tools() -> list:
         if what == "parts":
             return _result(local.json_of("GET", base + "connections/%s" % str(vals.get("id") or "")))
         if what == "cuts":
-            return _result(local.json_of("PATCH", "/api/docs/%s/building/elements/%s" % (doc.id, str(vals.get("member") or "")), body={"cuts": vals.get("cuts") or []}))
+            return _result(local.json_of("POST", base + "cuts", body=vals))
         if what == "nc1_view":
             return _result(local.json_of("POST", base + "nc1/view", body={k: str(vals.get(k) or "") for k in ("path", "id", "piece")}))
         if what == "plates_dxf":
@@ -458,7 +464,7 @@ def tools() -> list:
         if what == "fabrication":
             return _result(local.json_of("POST", base + "fabrication", body=vals) if vals else local.json_of("GET", base + "fabrication"))
         if what == "lists":
-            return _result(local.json_of("POST", base + "lists/export", body={"path": str(vals["path"])}) if vals.get("path") else local.json_of("GET", base + "lists"))
+            return _result(local.json_of("POST", base + "lists/export", body=vals) if vals.get("path") else local.json_of("GET", base + "lists"))
         if what == "part_sheets":
             return _result(local.json_of("POST", base + "part-sheets", body=vals))
         if what == "assembly":
@@ -470,7 +476,7 @@ def tools() -> list:
         if what == "marks":
             return _result(local.json_of("GET", base + "marks"))
         if what == "number":
-            return _result(local.json_of("POST", base + "marks", body={k: bool(vals[k]) for k in ("again", "remove") if k in vals}))
+            return _result(local.json_of("POST", base + "marks", body=vals))
         if what == "cut_list":
             return _result(local.json_of("POST", base + "cut-list", body={k: vals[k] for k in ("stock", "saw") if k in vals}))
         if what == "rebar_follow":

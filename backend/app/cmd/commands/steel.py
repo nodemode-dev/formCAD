@@ -76,10 +76,16 @@ def _with_sheets(ctx, fn):
     return _run(ctx, run)
 
 
+def _faults(out: dict) -> str:
+    if not out["failing"]:
+        return ""
+    return " The check finds %d faults in the joints: %s." % (out["failing"], "; ".join("%s %s" % (r["connection"], r["check"]) for r in out["problems"][:5]))
+
+
 @command("bsteelset", group=GROUP, label="Steel Drawing Set", description="Make every drawing of the steel frame in one step: arrangement, assemblies and plates. A second run adds what is new.", menu="BIM > Steel > Drawing Set")
 def bsteelset(ctx):
     out = bsteelset_exec(ctx, {})
-    ctx.say("%d sheets made, %d in the set." % (len(out["made"]), out["sheets"]))
+    ctx.say("%d sheets made, %d in the set.%s" % (len(out["made"]), out["sheets"], _faults(out)))
 
 
 @executes("bsteelset")
@@ -100,7 +106,7 @@ def bsteelissue(ctx):
 def bsteelissue_exec(ctx, args):
     from app.building import steelset
 
-    return _with_sheets(ctx, lambda h, S_: steelset.issue(h, S_, *(str(args.get(k) or "") for k in ("text", "by", "date"))))
+    return _with_sheets(ctx, lambda h, S_: steelset.issue(h, S_, *(str(args.get(k) or "") for k in ("text", "by", "date")), bool(args.get("anyway"))))
 
 
 @command("bnc1in", group=GROUP, label="NC1 Into The Model", description="Read an NC1 file, or every NC1 file of a folder, as steel members with their holes, copes and angled ends.", menu="BIM > Steel > Read NC1")
