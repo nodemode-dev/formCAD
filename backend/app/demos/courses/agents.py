@@ -43,7 +43,7 @@ LINES = Lesson(
     steps=(
         Step("Type a whole command", "Click the command line and type the line below, then press Enter. A space stands for Enter.",
              lambda d: any(near(e.radius, 12, 0.01) for e in circles(d)), one_line, ("CIRCLE 50,30 12",), "", ((50, 30), (62, 30))),
-        Step("Run a file of commands", "Choose Run Script and open the file below. It draws a plate with four holes; any text editor can change it.",
+        Step("Run a file of commands", "In the Tools menu choose Run Script, give it the file below and press Run. It draws a plate with four holes; any text editor can change it.",
              lambda d: bool(plates(d)) and len(circles(d)) >= 5, run_script, ("file:script",), "x:script", ((0, 0), (100, 60))),
     ))
 

@@ -60,8 +60,9 @@ def test_the_first_step_on_solids_says_what_the_kernel_is_and_how_large(page, ap
     assert title(page) == "Start a sketch" and "180 MB" in need.inner_text() and "700 MB" in need.inner_text()
     said["message"] = "This computer is offline. Connect it to the internet and try again."
     need.get_by_role("button", name="Install kernel").click()
-    until(lambda: "offline" in need.inner_text(), 10, what="why it did not come")
+    until(lambda: "offline" in page.locator(".cv-guide-was").inner_text(), 10, what="why it did not come")
     shot(page, "kernel-offline")
     assert "180 MB" in need.inner_text() and "700 MB" in need.inner_text() and need.get_by_role("button", name="Install kernel").is_visible()
+    assert page.locator(".cv-guide-text").evaluate("n => n.clientHeight >= 30 && n.getBoundingClientRect().bottom <= n.parentElement.getBoundingClientRect().bottom + 1")
     box, line = card(page).bounding_box(), need.bounding_box()
     assert line["y"] + line["height"] <= box["y"] + box["height"]

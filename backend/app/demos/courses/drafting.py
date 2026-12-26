@@ -133,10 +133,10 @@ PLATE = Lesson(
     steps=(
         Step("Round all corners at once", "Choose Fillet and type the lines below: R and 10 set the radius, P rounds a whole outline. Then click the plate.",
              rounded, round_corners, ("R", "10", "P"), "x:fillet", ((60, 0),)),
-        Step("Mirror the hole across", "Choose Mirror, click the hole and press Enter. Type the two points of the middle line, then press Enter to keep the first hole.",
-             lambda d: len(holes(d)) >= 2, across, ("60,0", "60,80"), "x:mirror", ((20, 20), (60, 0), (60, 80))),
+        Step("Mirror the hole across", "Choose Mirror, click the edge of the hole and press Enter. Type the two points of the middle line, then press Enter to keep the first hole.",
+             lambda d: len(holes(d)) >= 2, across, ("60,0", "60,80"), "x:mirror", ((26, 20), (60, 0), (60, 80))),
         Step("Mirror both holes up", "The same again: Mirror, click both holes, Enter, the two points below and Enter once more.",
-             lambda d: len(holes(d)) >= 4, upwards, ("0,40", "120,40"), "x:mirror", ((20, 20), (100, 20), (0, 40), (120, 40))),
+             lambda d: len(holes(d)) >= 4, upwards, ("0,40", "120,40"), "x:mirror", ((26, 20), (106, 20), (0, 40), (120, 40))),
         Step("Make the plate 40 longer", "Choose Stretch. Drag a window from the upper right to the lower left over the right half, press Enter, then type the two points below. The holes go along.",
              stretched, longer, ("0,0", "40,0"), "x:stretch", ((130, 95), (70, -15), (0, 0), (40, 0))),
         Step("Write the size of the hole", "Choose Diameter Dimension, click a hole and place the number outside the plate.",
@@ -196,11 +196,11 @@ LAYERS = Lesson(
              has_layer, make_layer, ("Walls",), "x:layer"),
         Step("Put the walls on it", "Click both outlines of the walls, then choose Walls as their layer in the Properties panel.",
              lambda d: walls(d)[0] is not None and all(e.layer.lower() == "walls" for e in walls(d)), to_layer, (), "panel:properties", ((3000, 0), (3000, 200))),
-        Step("Fill the walls", "Choose Hatch, click between the two outlines and press Enter.",
-             lambda d: len(d.ents("hatch")) > 0, fill_walls, (), "x:hatch", ((3000, 100),)),
-        Step("Turn the door into a block", "Choose Create Block and name it Door. Its base point is the hinge below; its objects are the line and the arc on the right.",
+        Step("Fill the walls", "Choose Hatch and type 50 for Scale. Press Add: Pick points, click between the two outlines and press Enter, then press OK.",
+             lambda d: len(d.ents("hatch")) > 0, fill_walls, ("50",), "x:hatch", ((3000, 100),)),
+        Step("Turn the door into a block", "In the Draw menu choose Block, Make and name it Door. Its base point is the hinge below; its objects are the line and the arc on the right.",
              lambda d: len(doors(d)) > 0 or any(b["name"].lower() == "door" for b in d.get("/blocks")["blocks"]), block_from_door, ("Door", "7000,0"), "x:block", ((7000, 0), (7900, 0))),
-        Step("Place the door twice", "Choose Insert Block, pick Door and place it at the two points below. Change the block later and every door follows.",
+        Step("Place the door twice", "In the Insert menu choose Block, pick Door, press Insert and give the first point below. Do it again for the second. Change the block later and every door follows.",
              lambda d: len(doors(d)) >= 2, put_doors, ("1000,200", "3500,200"), "x:insert", ((1000, 200), (3500, 200))),
     ))
 
@@ -236,7 +236,7 @@ def scaled(d: Desk) -> bool:
 
 
 def sheet_title(d: Desk) -> None:
-    d.cmd("text", point=[250, 40], height=5, text="Studio plan, 1:50")
+    d.cmd("text", point=[250, 260], height=5, text="Studio plan, 1:50")
 
 
 def sheet_pdf(d: Desk) -> None:
@@ -249,12 +249,12 @@ SHEET = Lesson(
     steps=(
         Step("Go to the sheet", "Click the tab Layout1 below the drawing. The model is what you drew at full size; a layout is the paper it is shown on.",
              lambda d: d.space.startswith("layout:"), go_sheet, (), "tab:Layout1"),
-        Step("Open a window onto the plan", "Choose New Viewport, or type MVIEW, and give the two corners below.",
-             lambda d: len(ports(d)) > 0, cut_window, ("MVIEW", "30,60", "230,240"), "x:mview", ((30, 60), (230, 240))),
-        Step("Set its scale to 1:50", "Click the edge of the window and choose 1:50 as its scale in the Properties panel. One millimetre on paper is then 50 in the building.",
-             scaled, scale_window, ("1:50",), "panel:properties", ((30, 150),)),
-        Step("Write the title", "Choose Multiline Text and write the name of the plan at the lower right of the sheet.",
-             lambda d: len(d.ents("mtext", "text", space=sheet(d))) > 0, sheet_title, (), "x:mtext", ((250, 50), (380, 30))),
+        Step("Open a window onto the plan", "Type MVIEW in the command line and give the two corners below, each followed by Enter.",
+             lambda d: len(ports(d)) > 0, cut_window, ("MVIEW", "30,60", "230,240"), "", ((30, 60), (230, 240))),
+        Step("Set its scale to 1:50", "Click the edge of the window. Its scale stands below the sheet at the right, beside the word PAPER: click it and choose 1:50. One millimetre on paper is then 50 in the building.",
+             scaled, scale_window, ("1:50",), "layout:scale", ((30, 150),)),
+        Step("Write the title", "Choose Multiline Text, click two corners of a box at the upper right of the sheet, type the name of the plan and press OK.",
+             lambda d: len(d.ents("mtext", "text", space=sheet(d))) > 0, sheet_title, (), "x:mtext", ((250, 270), (380, 250))),
         Step("Make the PDF", "Choose Plot or Export and save the sheet as a PDF. A ruler on the print shows the true size.",
              lambda d: bool(d.files(".pdf")), sheet_pdf, (), "x:plot", writes=True),
     ))

@@ -41,6 +41,7 @@ function inPanel(id: string, words: string): HTMLElement | null {
 export function findTool(tool: string): HTMLElement | null {
   if (!tool) return document.querySelector<HTMLElement>('.cv-cmd');
   if (tool.startsWith('panel:')) { const [id, words] = tool.slice(6).split('#'); return inPanel(id, words ?? ''); }
+  if (tool === 'layout:scale') return document.querySelector<HTMLElement>('.cv-vpc-scale');
   if (tool.startsWith('tab:')) return Array.from(document.querySelectorAll<HTMLElement>('[data-tab]')).find((n) => (n.textContent ?? '').trim() === tool.slice(4) && seen(n)) ?? null;
   const name = tool.startsWith('tool:') ? tool.slice(5) : tool;
   const visible = (): HTMLElement | null => labelledTools()?.toolFor(name) ?? Array.from(document.querySelectorAll<HTMLElement>(`[data-cmd="${name}"], [data-tool="${name}"], [data-holds~="${name}"]`)).find((n) => seen(n) && !n.closest('.cv-home, .cv-guide')) ?? null;

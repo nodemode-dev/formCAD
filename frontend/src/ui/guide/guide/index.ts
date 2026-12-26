@@ -89,15 +89,18 @@ class Guide {
     setClass(this.root, 'is-needing', on);
     if (!on) return;
     const button = q<HTMLButtonElement>(box, 'button');
-    setText(q(box, 'span'), !k.missing ? t('The geometry kernel is installed. Carry on.') : k.installing ? `${t('Installing kernel')} ${Math.round(k.progress * 100)}%` : `${k.said ? `${t(k.said)} ` : ''}${t('Solid shapes need the geometry kernel: about 180 MB to download once, 700 MB on disk.')}`);
+    setText(q(box, 'span'), !k.missing ? t('The geometry kernel is installed. Carry on.') : k.installing ? `${t('Installing kernel')} ${Math.round(k.progress * 100)}%` : t('Solid shapes need the geometry kernel: about 180 MB to download once, 700 MB on disk.'));
     setText(button, t('Install kernel'));
     button.style.visibility = k.missing && !k.installing ? '' : 'hidden';
   }
 
   /** The small line of the card: the step that was just done, or what the first step on solids stands on. */
   private last(): void {
-    const l = this.live, ready = !!l?.lesson.kernel && l.step === 0 && !this.away() && !kernelOffer.missing;
-    setText(q(this.root, '.cv-guide-was'), this.was ? `${t('Done')}: ${t(this.was)}` : ready ? t('The geometry kernel for solids is installed, about 700 MB on disk.') : '');
+    const l = this.live, k = kernelOffer, solid = !!l?.lesson.kernel && !this.away() && !this.over();
+    const kernel = solid && k.missing && k.said ? t(k.said) : solid && !k.missing && l.step === 0 ? t('Geometry kernel installed, 700 MB on disk') : '';
+    const line = q(this.root, '.cv-guide-was');
+    setText(line, kernel || (this.was ? `${t('Done')}: ${t(this.was)}` : ''));
+    setTitle(line, kernel);
   }
 
   get running(): string | null { return this.live?.course.id ?? null; }
