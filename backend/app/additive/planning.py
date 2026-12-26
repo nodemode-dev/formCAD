@@ -2,12 +2,27 @@
 
 import json
 import os
+import time
 
 from app.additive import advice, bodies, handoff, jobs, orient, service, store
 from app.additive.jobs import QUIET, AdditiveError
 
 PLAY = {"parts": 0.2, "thread": 0.2}
 MAX_PLAY = 2.0
+
+
+class Limit(jobs.Quiet):
+    """Looking changes nothing, so it does not stand in the way of a job; it only has an end."""
+
+    def __init__(self, seconds: float):
+        self.end = time.monotonic() + seconds
+
+    def check(self) -> None:
+        if time.monotonic() > self.end:
+            raise AdditiveError("Checking the plate took too long and was stopped.")
+
+    def step(self, phase: str, progress=None) -> None:
+        self.check()
 
 
 def play(d) -> dict:
@@ -43,9 +58,8 @@ def loaded(doc, tid: str) -> tuple:
 
 def look(doc, tid: str, wall: float = 0.0, runner=None, view: bool = False) -> dict:
     plate, prof = loaded(doc, tid)
-    with jobs.activity(doc.id, "look", runner) as act:
-        parts, items = service.plate_parts(doc, plate, runner)
-        rep = advice.report(parts, items, prof["settings"], plate["bed"], wall, act, view)
+    parts, items = service.plate_parts(doc, plate, runner)
+    rep = advice.report(parts, items, prof["settings"], plate["bed"], wall, Limit(jobs.cap("seconds", runner)), view)
     rep["plate"] = plate["id"]
     rep["bed"] = plate["bed"]
     return rep

@@ -374,3 +374,12 @@ def test_a_round_solid_is_written_closed_and_true_to_size(docs, kernel, data_dir
     item, = read_3mf(data_dir / "round.3mf")
     assert closed(item["t"])
     assert volume(item["v"], item["t"]) == pytest.approx(math.pi * 400 * 10, rel=2e-3)
+
+
+def test_looking_at_a_plate_does_not_wait_for_another_job(docs, tmp_path):
+    from app.additive import jobs
+
+    doc = open_mesh(docs, tmp_path, tee(), "tee")
+    result(doc, "printcheck")
+    with jobs.activity(doc.id, "slice"):
+        assert result(doc, "printcheck")["overhang_area_mm2"] == pytest.approx(240, rel=1e-6)

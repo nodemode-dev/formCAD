@@ -4,6 +4,7 @@ import math
 import struct
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from app.additive import arrange, orient, placement, slicing
 from app.additive import regions as rg
@@ -52,7 +53,7 @@ def thickness(v: np.ndarray, t: np.ndarray, tri: np.ndarray, n: np.ndarray, area
         return None, None
     ask = np.flatnonzero(area > 1e-9)
     if len(ask) > RAYS:
-        ask = ask[np.argsort(-area[ask])[:RAYS]]
+        ask = np.random.default_rng(12).choice(ask, RAYS, replace=False)
     out = np.full(len(tri), np.inf)
     mid = tri.mean(axis=1)
     for at, k in enumerate(ask.tolist()):
@@ -63,6 +64,12 @@ def thickness(v: np.ndarray, t: np.ndarray, tri: np.ndarray, n: np.ndarray, area
             if float(np.dot(hit.normal, d)) > 0.5:
                 out[k] = START + float(hit.distance) * (reach - START) if hit.distance <= 1.0 + 1e-9 else float(hit.distance)
                 break
+    left = np.setdiff1d(np.flatnonzero(area > 1e-9), ask)
+    if len(left):
+        # The rest take the wall of the nearest measured neighbour that faces the same way.
+        reachy = float(np.linalg.norm(np.ptp(v, axis=0))) * 0.05
+        near = cKDTree(np.hstack([mid[ask], n[ask] * reachy])).query(np.hstack([mid[left], n[left] * reachy]), workers=-1)[1]
+        out[left] = out[ask[near]]
     return out, ask
 
 
