@@ -8,6 +8,7 @@ from app.solid import work
 from app.solid.work import SolidError
 
 KINDS = ("solidbody", "meshbody", "subdbody")
+PRINT_DETAIL = 2.0
 
 
 class Body:
@@ -58,7 +59,7 @@ def fetch(doc, handles, limit_triangles: int) -> list:
                 m = mesh_store.load(d, e)
                 v, t = np.array(m.v, dtype=np.float64), np.array(m.t, dtype=np.int64)
             else:
-                raw = work.mesh_for(d, e, 1.0) if e.kind == "solidbody" else _subd_raw(d, e)
+                raw = work.mesh_for(d, e, PRINT_DETAIL) if e.kind == "solidbody" else _subd_raw(d, e)
                 parsed = solid_scene.parse(raw)
                 v = np.array(parsed["pos"], dtype=np.float64)
                 t = np.array(parsed["idx"], dtype=np.int64).reshape(-1, 3)

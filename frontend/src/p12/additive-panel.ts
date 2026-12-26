@@ -111,6 +111,7 @@ export function additivePanel(): DockPanel {
       setText(cempty, t('Run the study to rank orientations of the first item.'));
       const orientMsg = reportBox(2);
       let cands: Candidate[] = [];
+      let studied = 0;
       sOrient.body.append(orientPreset.el, buttons(button('Rank orientations', () => { void orient(); }, 'primary')), clist, cempty, orientMsg.el);
 
       const sSlice = section('Slice and export');
@@ -230,6 +231,7 @@ export function additivePanel(): DockPanel {
         if (!p?.items.length) { toast(t('Add bodies to the plate first.'), 'info'); return; }
         const r = await guard(() => req<{ candidates: Candidate[]; evaluated: number }>('POST', docAdd('/orient'), { bodies: [p.items[0].body], preset: orientPreset.get(), profile: p.profile }));
         if (!r) return;
+        studied = p.items[0].body;
         cands = r.candidates ?? [];
         orientMsg.set([`${t('Evaluated')} ${r.evaluated}`, cands[0] ? `${t('Best')}: ${cands[0].label}` : '']);
         paintCands();
@@ -292,7 +294,7 @@ export function additivePanel(): DockPanel {
           key: (c) => String(c.rank),
           create: (c) => {
             const r = el('<div class="u8-row cm-row-c" role="option"><span class="u8-row-sub"></span><span class="u8-row-name"></span><span class="u8-acts"></span></div>');
-            q(r, '.u8-acts').append(mini('Use', 'Use this orientation', () => { const p = plate(); if (p?.items[0]) void act('POST', turl('/orient'), { body: p.items[0].body, rotation: c.rotation }); }));
+            q(r, '.u8-acts').append(mini('Use', 'Use this orientation', () => { const body = studied, now = cands.find((x) => x.rank === c.rank); if (now && plate()?.items.some((it) => it.body === body)) void act('POST', turl('/orient'), { bodies: [body], rotation: now.rotation }); }));
             return r;
           },
           update: (r, c) => {
