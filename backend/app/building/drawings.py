@@ -9,13 +9,13 @@ import pyclipper
 
 from app.building import hlr
 from app.building import model as M
-from app.building import rooms, walls
+from app.building import ramps, rooms, walls
 from app.building import solids as S
 from app.building import shopview, steelhold
 from app.building.hlr import hide
 
-CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", "stair", "railing", "beam", "dormer", "ceiling")
-SKIP = ("space", "mass", "opening")
+CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", "stair", "railing", "beam", "dormer", "ceiling", "ramp")
+SKIP =("space", "mass", "opening")
 RENOVATION = ("all", "existing", "proposed")
 _CACHE: "OrderedDict[str, dict]" = OrderedDict()
 _GUARD = threading.RLock()
@@ -384,7 +384,7 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
             solidly.append((e["kind"], b))
         raw = isinstance(s, tuple)
         layer_tag = "A-DEMO" if e.get("status") == "demolish" and reno == "all" else None
-        look = layer_tag or ("A-STAIR" if e["kind"] == "stair" else "A-FURN" if e["kind"] == "object" else "A-BEYOND")
+        look = layer_tag or ("A-STAIR" if e["kind"] in ("stair", "ramp") else "A-FURN" if e["kind"] == "object" else "A-BEYOND")
         if lo < zc < hi and e["kind"] in CUT_KINDS and not raw:
             polys = _polys(s.slice(zc))
             if layer_tag:
@@ -427,6 +427,10 @@ def plan(h: dict, storey: str, scale: float, opts: dict, markers: list | None = 
         if e["kind"] in M.HOSTED and e["storey"] == storey and M.visible(h, e) and shown(e, reno):
             got = _opening_symbols(h, e, scale, zc)
             prims += got if tags else [p for p in got if p["L"] != "A-TAGS"]
+        if e["kind"] == "ramp" and e["storey"] == storey and M.visible(h, e) and shown(e, reno) and not up:
+            prims += ramps.plan(h, e, scale)
+        if e["kind"] == "separator" and e["storey"] == storey and M.visible(h, e) and shown(e, reno):
+            prims.append({"k": "pl", "L": "A-OVHD", "e": e["id"], "pts": [e["start"], e["end"]]})
         if e["kind"] == "stair" and e["storey"] == storey and M.visible(h, e) and not up:
             a = math.radians(e["direction"])
             p0 = np.asarray(e["start"], float)

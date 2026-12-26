@@ -8,6 +8,7 @@ from app.building import annotate as N
 from app.building import drawer
 from app.building import drawings as D
 from app.building import model as M
+from app.building import phases
 from app.building import sheetwork as W
 from app.core.eastern import EASTERN
 from app.core.outputs import checked
@@ -25,7 +26,7 @@ TYPES = ("plan", "section", "elevation", "axon", "schedule", "drawlist", "member
 DRAWN = ("plan", "section", "elevation", "axon")
 TABLES = ("schedule", "drawlist", "bending", "legend", "sitetable")
 PAGED = ("schedule", "drawlist", "bending")
-TEMPLATE = ("scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "marks", "fill", "look")
+TEMPLATE = ("scale", "detail", "renovation", "cut", "dims", "grids", "hide", "tags", "marks", "fill", "look", "phase", "phase_filter")
 LEGENDS = ("wall", "slab", "roof", "ceiling", "door", "window", "column", "beam", "stair", "keynote", "room", "department", "occupancy", "floor", "zone")
 SIDES = ("north", "south", "east", "west")
 DETAILS = ("auto", "coarse", "medium", "fine")
@@ -137,6 +138,9 @@ def norm_view(h: dict, S: dict, raw: dict, old: dict | None = None) -> dict:
     out["renovation"] = str(v.get("renovation") or "all")
     if out["renovation"] not in D.RENOVATION:
         raise SheetError("A renovation filter is all, existing or proposed.")
+    if t in DRAWN:
+        known = {x["id"] for x in phases.of(h)["list"]}
+        out.update(phases.wanted(h, {**v, "phase": v.get("phase") if v.get("phase") in known or "phase" in raw else None}))
     if t in SITE.TYPES:
         return SITE.norm(site_of(S), v, out)
     if t == "plan":
@@ -400,7 +404,7 @@ def sheets_of(S: dict) -> dict:
 
 def effective(S: dict, v: dict) -> dict:
     t = (S.get("templates") or {}).get(v.get("template") or "")
-    return {**v, **{k: x for k, x in t["fields"].items() if k in TEMPLATE and (k in v or k in ("hide", "tags", "marks", "fill", "look"))}} if t else v
+    return {**v, **{k: x for k, x in t["fields"].items() if k in TEMPLATE and (k in v or k in ("hide", "tags", "marks", "fill", "look", "phase", "phase_filter"))}} if t else v
 
 
 def _key(state: str, v: dict) -> tuple:
@@ -422,6 +426,7 @@ def _made(h: dict, v: dict) -> tuple:
 
 
 def _body(h: dict, v: dict) -> tuple:
+    h = phases.view(h, v)
     return drawer.body(_key(D.signature(h), v), lambda: _made(h, v))
 
 
@@ -433,8 +438,9 @@ def to_draw(h: dict, S: dict, sheets: list) -> tuple:
             v = S["views"].get(p["view"])
             if v is not None and v["type"] in DRAWN:
                 v = effective(S, v)
-                rows[_key(state, v)] = v
-    return state, len(rows), [(k, lambda v=v: _made(h, v)) for k, v in rows.items() if not drawer.known(k)]
+                seen = phases.view(h, v)
+                rows[_key(state if seen is h else D.signature(seen), v)] = (seen, v)
+    return state, len(rows), [(k, lambda seen=seen, v=v: _made(seen, v)) for k, (seen, v) in rows.items() if not drawer.known(k)]
 
 
 def _callouts(S: dict, v: dict, s: float) -> list:
@@ -622,6 +628,7 @@ def view_prims(h: dict, S: dict, v: dict) -> list:
     s = v["scale"]
     if v["type"] in DRAWN:
         body, box = _body(h, v)
+        h = phases.view(h, v)
         out = list(body)
         if v["type"] == "plan":
             out = N.area_fill(h, v) + out
@@ -1179,7 +1186,7 @@ def compose(h: dict, S: dict, sheet_ids: list | None = None, fmt: str = "pdf") -
 
 def _layout_name(sheet: dict) -> str:
     raw = ("%s %s" % (sheet["number"], sheet["name"])).strip()
-    return re.sub(r"[<>/\\\":;?*|=`]", " ", raw)[:200].strip() or sheet["id"]
+    return re.sub(r"[<>/\\\":;?*|=`,]", " ", raw)[:200].strip() or sheet["id"]
 
 
 def sheet_map(h: dict, S: dict, sid: str) -> dict:

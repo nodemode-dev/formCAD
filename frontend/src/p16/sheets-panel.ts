@@ -5,6 +5,7 @@ import { t } from '../ui/i18n';
 import { docUrl, req } from '../u8/net';
 import { button, buttons, keyedList, lasts, note, reportBox, section, selectCtl, starts, subTabs, textField, tip } from './kit';
 import { bim, type Json } from './store';
+import { choices } from './systems-parts';
 import { FILLS, LEGENDS, viewSections } from './views-more';
 
 const PLANS = new Set(['plan', 'rcp', 'area']);
@@ -105,6 +106,12 @@ export function sheetsPanel(): DockPanel {
       starts(vscale, '100');
       const vdetail = selectCtl('Detail', [['auto', 'By scale'], ['coarse', 'Coarse'], ['medium', 'Medium'], ['fine', 'Fine']]);
       const vreno = selectCtl('Renovation', [['all', 'All, demolished dashed'], ['existing', 'Existing state'], ['proposed', 'Proposed state']]);
+      const vphase = selectCtl('Phase', [['', 'The one worked in']]);
+      const vkeep = selectCtl('Show of the phase', [['', 'As in the model'], ['all', 'Everything'], ['complete', 'The finished state'], ['before', 'The state before'], ['changes', 'Only what changes']]);
+      const paintPhases = (): void => choices(vphase.input as HTMLSelectElement, [['', t('The one worked in')], ...(((bim.building?.phases as Json | undefined)?.list ?? []) as Json[]).map((x) => [String(x.id), String(x.name)] as const)]);
+      bim.onChange(paintPhases);
+      paintPhases();
+      const DRAWN = new Set([...PLANS, 'section', 'elevation', 'axon']);
       const showFields = (): void => {
         const k = vtype.get();
         setClass(vstorey.el, 'is-gone', !PLANS.has(k));
@@ -113,11 +120,12 @@ export function sheetsPanel(): DockPanel {
         setClass(vside.el, 'is-gone', k !== 'elevation');
         setClass(vsched.el, 'is-gone', k !== 'schedule');
         setClass(vline.el, 'is-gone', k !== 'section');
+        for (const c of [vphase, vkeep]) setClass(c.el, 'is-gone', !DRAWN.has(k));
       };
       vtype.input.addEventListener('change', showFields);
       const addView = (): void => {
         const k = vtype.get();
-        const b: Json = { type: k, scale: Number(vscale.get()), detail: vdetail.get(), renovation: vreno.get() };
+        const b: Json = { type: k, scale: Number(vscale.get()), detail: vdetail.get(), renovation: vreno.get(), ...(DRAWN.has(k) ? { phase: vphase.get(), phase_filter: vkeep.get() } : {}) };
         if (PLANS.has(k)) { b.type = 'plan'; b.storey = vstorey.get(); }
         if (k === 'rcp') { b.look = 'up'; b.cut = 1500; b.dims = false; }
         if (k === 'area') { b.fill = vfill.get(); b.dims = false; }
@@ -151,7 +159,7 @@ export function sheetsPanel(): DockPanel {
       const slot = el('<div class="bim-slot"></div>');
       slot.append(vstorey.el, vfill.el, vof.el, vside.el, vsched.el, vline.el);
       slot.classList.add('is-tall');
-      vw.body.append(vlist, vtype.el, slot, vscale.el, vdetail.el, vreno.el, buttons(button('Add view to this sheet', addView, 'primary')), rep.el);
+      vw.body.append(vlist, vtype.el, slot, vscale.el, vdetail.el, vreno.el, vphase.el, vkeep.el, buttons(button('Add view to this sheet', addView, 'primary')), rep.el);
       const renderViews = keyedList<Json>(vlist, () => {
         const r = row();
         q(r, '.bim-acts').append(mini('Place', 'place'), mini('Take off', 'off'), mini('Remove', 'del'));

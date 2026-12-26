@@ -56,6 +56,10 @@ def save(d, h: dict) -> list:
     before = d.header.get(HEADER)
     before = before if isinstance(before, dict) else {}
     worksets.guard(before, h)
+    if (h.get("plan") or {}).get("notes"):
+        from app.building import plandims
+
+        plandims.hold(before, h)
     edges.follow(before, h)
     rooms.follow(before, h)
     roomtypes.follow(before, h)
@@ -257,6 +261,15 @@ def normalise(h: dict, raw: dict) -> dict:
         from app.building import types
 
         raw = types.fill(h, raw)
+    if kind in ("column", "beam") and raw.get("mark"):
+        from app.building import steelmarks
+
+        mark = str(raw["mark"]).strip()
+        if not steelmarks.TYPED.fullmatch(mark) or mark in h["elements"]:
+            raise BuildingError("A mark has 1 to 16 letters, digits, dots, hyphens or underscores and is not the id of an element.")
+        if raw.get("name") and raw["name"] != mark:
+            raise BuildingError("The name of a member is its mark. Give mark or name, not both.")
+        raw = {**raw, "name": mark}
     e = _common(h, raw, {"kind": kind})
     if kind == "wall":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
@@ -512,6 +525,8 @@ def edit(h: dict, eid: str, values: dict, back: bool = False) -> dict:
     if "status" in values and not ("phase" in values or "demolished" in values):
         merged.pop("phase", None)
         merged.pop("demolished", None)
+    if "mark" in values and "name" not in values:
+        merged["name"] = "" if values["mark"] else "%s %s" % (old["kind"].capitalize(), eid)
     if "height" in values and old["kind"] in ("wall", "column", "opening"):
         if "shape" not in values and old.get("shape"):
             raise BuildingError("The profile of this wall gives its height. Drag the corners of the profile, or make it a plain wall again first.")

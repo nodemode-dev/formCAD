@@ -19,6 +19,9 @@ def move(h: dict, ids: list, dx, dy, copy: bool = False, stretch: bool = True) -
             if e.get("bound"):
                 raw["bound"] = [{**r, "w": mapping[r["w"]]} if r and r["w"] in mapping else None for r in e["bound"]]
             n = M.add(h, _shifted(h, identity.fresh(raw), dx, dy, e.get("host") in mapping))
+            fab = {k: v for k, v in (raw.get("fab") or {}).items() if k not in ("set", "assembly")}
+            if fab and e["kind"] in ("column", "beam"):
+                n["fab"] = fab
             mapping[e["id"]] = n["id"]
             made.append(n["id"])
         for e in [x for x in list(h["elements"].values()) if x.get("host") in mapping and x["id"] not in mapping and x["id"] not in made]:

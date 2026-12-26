@@ -411,6 +411,9 @@ def bexport(ctx):
         return
     out = bexport_exec(ctx, {"path": t.value.strip()})
     ctx.say("Wrote %s: %d elements, %d openings, %s." % (out["path"], out["elements"], out["openings"], out["mvd"]))
+    for line in [out.get("note"), *(out.get("notes") or [])]:
+        if line:
+            ctx.say(line)
 
 
 @executes("bexport")

@@ -51,11 +51,12 @@ class Shapes:
                 if e.get("status") == "demolish":
                     self.joins[e["id"]] = joins[e["id"]]
                     self.lean.update({k: v for k, v in lean.items() if k == e["id"]})
-        self.drilled = {}
+        self.drilled, self.trimmed = {}, {}
         if joints:
-            from app.building import steel
+            from app.building import detailing, steel
 
             self.drilled = steel.holes(h)
+            self.trimmed = detailing.trims(h)
 
     def _tops(self, e: dict) -> tuple:
         z = M.base_z(self.h, e)
@@ -83,8 +84,8 @@ class Shapes:
             host = h["elements"].get(e["host"])
             deps = (self.form(host), M.base_z(h, host)) if host else ()
         elif k in ("column", "beam"):
-            hl = self.drilled.get(e["id"])
-            deps = (repr(hl),) if hl else ()
+            hl, cut = self.drilled.get(e["id"]), self.trimmed.get(e["id"])
+            deps = (repr(hl), repr(cut)) if hl or cut else ()
         elif k == "connection":
             deps = tuple((self.form(h["elements"][m]),M.base_z(h, h["elements"][m])) for m in e.get("members") or [] if m in h["elements"])
         elif k == "object":

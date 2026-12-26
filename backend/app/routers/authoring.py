@@ -66,20 +66,11 @@ def copy_to_storeys(doc_id: str, body: Body) -> dict:
 
 @router.post("/docs/{doc_id}/bim/models/{mid}/to-building")
 def to_building(doc_id: str, mid: str, others: bool = True) -> dict:
-    from app.bim import federation, links, store
+    from app.bim import carry, store
     from app.routers.bim import _read
-    from app.services import bim
 
-    def fetch(h, doc):
-        rec = store.model(h, mid)
-        got = bim.call("native", {"model": links.handle(h, doc.id, rec)}, timeout=600.0)
-        rest = {r["guid"]: r for r in got.get("rest") or []}
-        if rest and others:
-            got["meshes"] = federation.meshes(links.moved_arrays(h, doc.id, rec, federation.load_npz(federation.geometry(doc.id, rec)["mesh"]))[0], rest)
-        return got
-
-    data = _read(doc_id, fetch)
-    return edit(doc_id, "BIMPORT", lambda h, d: A.adopt(h, data))
+    data = _read(doc_id, lambda h, doc: carry.native(h, doc.id, store.model(h, mid), others))
+    return edit(doc_id, "BIMPORT", lambda h, d: carry.adopt(h, data))
 
 
 @router.post("/docs/{doc_id}/building/pushpull")

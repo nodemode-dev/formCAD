@@ -119,7 +119,7 @@ def live(doc_id: str, rec: dict) -> dict:
                 except bim.BimError:
                     pass
             held = service.docs.get(doc_id)
-            why = reach.linked(rec["path"], held.path if held is not None else "")
+            why = reach.linked(rec["path"], reach.home(held))
             if why:
                 raise FederationError(why)
             cur = _open(rec)

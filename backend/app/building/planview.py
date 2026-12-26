@@ -2,7 +2,7 @@
 import math
 
 from app.building import annotate as N
-from app.building import authoring, moving, rooms, shapes, walls
+from app.building import authoring, moving, ramps, rooms, shapes, walls
 from app.building import drawings as D
 from app.building import geometry as G
 from app.building import model as M
@@ -35,7 +35,10 @@ def _pick(h: dict, sh, e: dict) -> dict | None:
         c, d, n, _ = walls.frame_at(host, e["at"], e["width"])
         a, b = ([c[i] + d[i] * e["width"] / 2.0 * s for i in (0, 1)] for s in (-1.0, 1.0))
         out.update(rings=[_strip(a, b, max(host["thickness"], 100.0))], a=a, b=b, host=host["id"], width=e["width"], swing=e.get("swing"), side=e.get("side"))
-    elif k in ("beam", "curtain"):
+    elif k == "ramp":
+        lay = ramps.layout(e, 0.0)
+        out.update(rings=[_strip(p, p + u * run, e["width"]) for p, u, run, _, _ in lay["flights"]] + [[[float(c) for c in p] for p in ring] for ring, _ in lay["landings"]], at=e["start"])
+    elif k in ("beam", "curtain", "separator"):
         out.update(rings=[_strip(e["start"], e["end"], 200.0)], a=e["start"], b=e["end"])
     elif k == "stair":
         out.update(rings=[[[float(p[0]), float(p[1])] for p in ring] for ring, _ in shapes.stair_layout(e, 0.0)["treads"]], at=e["start"])

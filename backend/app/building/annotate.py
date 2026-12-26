@@ -51,7 +51,7 @@ def _span(h: dict, e: dict) -> tuple:
         return z - e["thickness"], z
     if k == "ceiling":
         return z + e["height"], z + e["height"] + e["thickness"]
-    if k == "stair":
+    if k in ("stair", "ramp"):
         return z, z + e["rise"]
     return z, z
 
@@ -154,7 +154,7 @@ def middle(h: dict, e: dict) -> tuple:
         c, _, _, _ = walls.frame_at(host, e["at"], e["width"])
         return c[0], c[1], M.base_z(h, host) + e["sill"] + e["height"] / 2.0
     if e.get("outline"):
-        c = rooms.seed(e["outline"])
+        c = rooms.seed(e["outline"], e.get("holes"))
         return c[0], c[1], z
     if isinstance(e.get("at"), (list, tuple)):
         return e["at"][0], e["at"][1], z

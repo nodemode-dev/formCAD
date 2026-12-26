@@ -176,12 +176,24 @@ def give(h: dict, ids: list, phase=None, demolished=None) -> list:
     return list(dict.fromkeys(done))
 
 
+def wanted(h: dict, v: dict) -> dict:
+    """The phase and filter that a view of a sheet keeps, checked; nothing when it shows what the building shows."""
+    p, out = of(h), {}
+    if v.get("phase"):
+        out["phase"] = p["list"][_rank(p, str(v["phase"]))]["id"]
+    if v.get("phase_filter"):
+        if v["phase_filter"] not in FILTERS:
+            raise M.BuildingError("Show one of %s." % ", ".join(FILTERS))
+        out["phase_filter"] = str(v["phase_filter"])
+    return out
+
+
 def view(h: dict, opts: dict) -> dict:
-    """The same building as a view with its own phase and filter sees it; the building itself stays as it is."""
+    """The same building as a view with its own phase and filter sees it; the building itself stays as it is. A phase that is gone counts as the present one."""
     if not opts.get("phase") and not opts.get("phase_filter"):
         return h
     p = of(h)
-    own = {**p, "now": p["list"][_rank(p, opts["phase"])]["id"] if opts.get("phase") else p["now"], "filter": opts.get("phase_filter") or p["filter"]}
+    own = {**p, "now": opts["phase"] if any(x["id"] == opts.get("phase") for x in p["list"]) else p["now"], "filter": opts.get("phase_filter") or p["filter"]}
     if own["filter"] not in FILTERS:
         raise M.BuildingError("Show one of %s." % ", ".join(FILTERS))
     out = {**h, "options": {**h["options"], "phases": own}, "elements": {}}
