@@ -1,5 +1,6 @@
 import itertools
 import os
+import time
 
 import numpy as np
 
@@ -274,62 +275,120 @@ def _colour(geo, index: int) -> list:
         return [0.78, 0.78, 0.8, 1.0]
 
 
-def geometry(params: dict) -> dict:
-    m = model(params)
-    out = str(params.get("out") or "")
-    if not out.endswith(".npz"):
-        raise ValueError("The geometry goes to an .npz file.")
+class Rows:
+    """The bodies of a geometry file while they are gathered."""
+
+    def __init__(self) -> None:
+        self.verts, self.tris, self.vstart, self.tstart, self.ids, self.guids, self.classes, self.colours = [], [], [], [], [], [], [], []
+        self.nv = self.nt = 0
+
+    def put(self, v, t, ident, guid, cls, colour) -> None:
+        self.vstart.append(self.nv)
+        self.tstart.append(self.nt)
+        self.verts.append(v)
+        self.tris.append((t + self.nv).astype(np.uint32))
+        self.nv += len(v)
+        self.nt += len(t)
+        self.ids.append(int(ident))
+        self.guids.append(str(guid))
+        self.classes.append(str(cls))
+        self.colours.append(colour)
+
+    def write(self, params: dict, out: str) -> dict:
+        V = np.concatenate(self.verts) if self.verts else np.zeros((0, 3), np.float64)
+        T = np.concatenate(self.tris) if self.tris else np.zeros((0, 3), np.uint32)
+        np.savez(out[:-4], verts=V, tris=T, vstart=np.asarray(self.vstart, np.int64), tstart=np.asarray(self.tstart, np.int64), ids=np.asarray(self.ids, np.int64), guids=np.asarray(self.guids, dtype=str), classes=np.asarray(self.classes, dtype=str), colours=np.asarray(self.colours, np.float32).reshape(-1, 4))
+        lo = V.min(axis=0).tolist() if len(V) else [0, 0, 0]
+        hi = V.max(axis=0).tolist() if len(V) else [0, 0, 0]
+        return {"model": params.get("model"), "out": out, "elements": len(self.ids), "vertices": int(self.nv), "triangles": int(self.nt), "bbox": [lo, hi], "empty": not self.ids}
+
+
+def _shapes(f, products: list, openings: bool = True):
+    """Products through the geometry kernel: (id, GlobalId, class, corners, triangles, colour)."""
+    if not products:
+        return
     s = ifcopenshell.geom.settings()
     s.set("use-world-coords", True)
     s.set("apply-default-materials", True)
-    chosen = [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]] if params.get("ids") else None
-    read, include, samples = bim_direct.split(m["file"], chosen if chosen is not None else m["file"].by_type("IfcElement"))
-    if chosen is None:
-        done = {e.id() for e, _v, _t, _c in read} - samples
-        include = [p for p in m["file"].by_type("IfcProduct") if p.id() not in done and p.Representation] if done else None
-    verts, tris, vstart, tstart, ids, guids, classes, colours = [], [], [], [], [], [], [], []
-    nv = nt = 0
-    failed = 0
+    if not openings:
+        s.set("disable-opening-subtractions", True)
+    it = ifcopenshell.geom.iterator(s, f, max(1, min(os.cpu_count() or 1, 8)), include=products, geometry_library="opencascade")
+    if not it.initialize():
+        return
+    while True:
+        shape = it.get()
+        g = shape.geometry
+        v = np.asarray(g.verts, dtype=np.float64).reshape(-1, 3) * 1000.0
+        t = np.asarray(g.faces, dtype=np.int64).reshape(-1, 3)
+        yield int(shape.id), shape.guid, shape.type, v, t, _colour(g, g.material_ids[0] if len(g.material_ids) else 0)
+        if not it.next():
+            return
 
-    def put(v, t, ident, guid, cls, colour) -> None:
-        nonlocal nv, nt
-        vstart.append(nv)
-        tstart.append(nt)
-        verts.append(v)
-        tris.append((t + nv).astype(np.uint32))
-        nv += len(v)
-        nt += len(t)
-        ids.append(int(ident))
-        guids.append(str(guid))
-        classes.append(str(cls))
-        colours.append(colour)
 
-    usual: dict = {}
-    it = ifcopenshell.geom.iterator(s, m["file"], max(1, min(os.cpu_count() or 1, 8)), include=include, geometry_library="opencascade") if include or include is None else None
-    if it is not None and it.initialize():
-        while True:
-            shape = it.get()
-            g = shape.geometry
-            v = np.asarray(g.verts, dtype=np.float64).reshape(-1, 3) * 1000.0
-            t = np.asarray(g.faces, dtype=np.int64).reshape(-1, 3)
-            ms = list(g.material_ids) if len(g.material_ids) else [0]
-            colour = _colour(g, ms[0])
-            if int(shape.id) in samples:
-                usual[str(shape.type)] = colour
-            elif len(v) and len(t):
-                put(v, t, shape.id, shape.guid, shape.type, colour)
-            if not it.next():
-                break
-    elif not read:
-        failed = 1
+def _out(params: dict) -> str:
+    out = str(params.get("out") or "")
+    if not out.endswith(".npz"):
+        raise ValueError("The geometry goes to an .npz file.")
+    return out
+
+
+def _plain_bodies(f, products: list, rows: Rows) -> list:
+    """Puts what is read without the kernel into the rows and returns the products that need it."""
+    read, rest, samples = bim_direct.split(f, products)
+    usual = {str(cls): colour for _i, _g, cls, _v, _t, colour in _shapes(f, samples, False)}
     for e, v, t, colour in read:
-        put(v, t, e.id(), e.GlobalId, e.is_a(), colour or usual.get(e.is_a(), PLAIN))
-    V = np.concatenate(verts) if verts else np.zeros((0, 3), np.float64)
-    T = np.concatenate(tris) if tris else np.zeros((0, 3), np.uint32)
-    np.savez_compressed(out[:-4], verts=V, tris=T, vstart=np.asarray(vstart, np.int64), tstart=np.asarray(tstart, np.int64), ids=np.asarray(ids, np.int64), guids=np.asarray(guids), classes=np.asarray(classes), colours=np.asarray(colours, np.float32).reshape(-1, 4))
-    lo = V.min(axis=0).tolist() if len(V) else [0, 0, 0]
-    hi = V.max(axis=0).tolist() if len(V) else [0, 0, 0]
-    return {"model": params.get("model"), "out": out, "elements": len(ids), "vertices": int(nv), "triangles": int(nt), "bbox": [lo, hi], "empty": failed == 1 or not ids}
+        rows.put(v, t, e.id(), e.GlobalId, e.is_a(), colour or usual.get(e.is_a(), PLAIN))
+    return rest
+
+
+def _kernel_bodies(f, products: list, rows: Rows) -> None:
+    for ident, guid, cls, v, t, colour in _shapes(f, products):
+        if len(v) and len(t):
+            rows.put(v, t, ident, guid, cls, colour)
+
+
+def geometry(params: dict) -> dict:
+    m = model(params)
+    out = _out(params)
+    f = m["file"]
+    rows = Rows()
+    _kernel_bodies(f, _plain_bodies(f, [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]] if params.get("ids") else _drawn(f), rows), rows)
+    return rows.write(params, out)
+
+
+def _drawn(f) -> list:
+    return [p for p in f.by_type("IfcProduct") if p.Representation]
+
+
+def geometry_part(params: dict) -> dict:
+    """The bodies of a model in steps. The first step gives all that is read without the kernel; each later one names the
+    number of products already done (`at`) and works through the rest for about `seconds`."""
+    m = model(params)
+    out = _out(params)
+    f = m["file"]
+    rows = Rows()
+    if params.get("at") is None:
+        drawn = _drawn(f)
+        rest = [p.id() for p in _plain_bodies(f, drawn, rows)]
+        m["rest"] = {"ids": rest, "total": len(drawn), "size": 40}
+    held = m.get("rest")
+    if held is None:
+        raise ValueError("Start with the first step.")
+    done = held["total"] - len(held["ids"])
+    if params.get("at") is not None:
+        at = max(0, int(params["at"]) - done)
+        end = time.monotonic() + max(0.1, min(float(params.get("seconds") or 2.0), 60.0))
+        while at < len(held["ids"]):
+            began = time.monotonic()
+            part = held["ids"][at:at + held["size"]]
+            _kernel_bodies(f, [f.by_id(i) for i in part], rows)
+            at += len(part)
+            took = time.monotonic() - began
+            held["size"] = int(max(10, min(held["size"] * (2 if took < 0.5 else 0.5 if took > 1.5 else 1), 4000)))
+            if time.monotonic() >= end:
+                break
+        done += at
+    return {**rows.write(params, out), "done": done, "total": held["total"]}
 
 
 def add_proxy(params: dict) -> dict:
@@ -396,7 +455,7 @@ def moved(params: dict) -> dict:
 METHODS = {
     "moved": moved, "open": open_model, "create": create, "close": close, "summary": lambda p: model(p) and summary(str(p.get("model"))),
     "tree": tree, "props": props, "set_props": set_props, "set_attr": set_attr, "delete": delete, "copy": copy, "save": save,
-    "geometry": geometry, "add_proxy": add_proxy, "placement": placement, "build_ifc": bim_build.build_ifc,
+    "geometry": geometry, "geometry_part": geometry_part, "add_proxy": add_proxy, "placement": placement, "build_ifc": bim_build.build_ifc,
     "georef_read": lambda p: bim_exchange.georef_read(model(p)["file"]), "georef_write": lambda p: bim_exchange.georef_write(model(p), p),
     "ids_check": lambda p: bim_exchange.ids_check(model(p), p), "bcf_read": bim_exchange.bcf_read, "bcf_write": bim_exchange.bcf_write,
     "clash": lambda p: bim_coord.clash([model({"model": m}) for m in (p.get("models") or [])], p), "diff": lambda p: bim_coord.diff(str(p.get("old") or ""), str(p.get("new") or "")),

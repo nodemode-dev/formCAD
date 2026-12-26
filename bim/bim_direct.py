@@ -1,6 +1,6 @@
 """Reads the plain bodies of a model without a geometry kernel: triangle and polygon sets, faceted solids, and extruded
-rectangles and polygons, placed directly or through a type. The kernel takes every element with anything else in it
-(openings, clipping, arcs, sweeps, unusual placements or styles), so a doubt here costs time and no shape."""
+outlines with their openings and flat cuts, placed directly or through a type. The kernel takes every element with anything
+else in it (sweeps, curved surfaces, unusual placements or styles), so a doubt here costs time and no shape."""
 
 import math
 
@@ -8,8 +8,16 @@ import numpy as np
 
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit
+from shapely.errors import ShapelyError
+from shapely.geometry import MultiPoint, Polygon
+
+import bim_solids
+from bim_solids import Prism, Unfit, arc, through
 
 MAX_CORNERS = 400
+EAR_CORNERS = 12
+MAX_CUTS = 20000
+UNSTYLED = ("IfcMaterialList", "IfcMaterialProfileSetUsageTapering")
 FACETED = ("IfcFacetedBrep", "IfcShellBasedSurfaceModel", "IfcFaceBasedSurfaceModel")
 
 
@@ -197,7 +205,11 @@ class Reader:
         self.items: dict = {}
         self.places: dict = {}
         self.styles: dict = {}
-        self.contexts: dict = {}
+        self.solids: dict = {}
+        self.cuts: dict = {}
+        self.shapes: dict = {}
+        self.materials: dict = {}
+        self.angle = float(ifcopenshell.util.unit.calculate_unit_scale(f, "PLANEANGLEUNIT"))
         self.usable = all(self._plain_context(c) for c in f.by_type("IfcGeometricRepresentationContext", include_subtypes=False))
 
     def _plain_context(self, c) -> bool:
@@ -211,8 +223,31 @@ class Reader:
         if key not in self.places:
             if not p.is_a("IfcLocalPlacement") or p.RelativePlacement.is_a() != "IfcAxis2Placement3D":
                 raise Kernel("a placement on a grid or an alignment")
-            self.places[key] = self.place(p.PlacementRelTo) @ up.get_axis2placement(p.RelativePlacement)
+            self.places[key] = self.place(p.PlacementRelTo) @ self.axes(p.RelativePlacement)
         return self.places[key]
+
+    @staticmethod
+    def axes(a):
+        """The matrix of an IfcAxis2Placement3D."""
+        M = np.eye(4)
+        M[:3, 3] = a.Location.Coordinates
+        axis, ref = a.Axis, a.RefDirection
+        if axis is None and ref is None:
+            return M
+        zx, zy, zz = axis.DirectionRatios if axis is not None else (0.0, 0.0, 1.0)
+        xx, xy, xz = ref.DirectionRatios if ref is not None else (1.0, 0.0, 0.0)
+        size = math.sqrt(zx * zx + zy * zy + zz * zz)
+        zx, zy, zz = zx / size, zy / size, zz / size
+        d = xx * zx + xy * zy + xz * zz
+        xx, xy, xz = xx - d * zx, xy - d * zy, xz - d * zz
+        size = math.sqrt(xx * xx + xy * xy + xz * xz)
+        if size < 1e-9:
+            raise Kernel("a placement without a direction")
+        xx, xy, xz = xx / size, xy / size, xz / size
+        M[:3, 0] = xx, xy, xz
+        M[:3, 1] = zy * xz - zz * xy, zz * xx - zx * xz, zx * xy - zy * xx
+        M[:3, 2] = zx, zy, zz
+        return M
 
     def body(self, product):
         shape = product.Representation
@@ -253,7 +288,7 @@ class Reader:
                 self.items[key] = self._mesh(item)
             except Kernel as err:
                 self.items[key] = str(err)
-            except (ArithmeticError, AttributeError, IndexError, TypeError, ValueError):
+            except WRONG:
                 self.items[key] = "not read"
         found = self.items[key]
         if isinstance(found, str):
@@ -269,7 +304,9 @@ class Reader:
         elif kind == "IfcPolygonalFaceSet":
             V, T = self._polygons(item)
         elif kind == "IfcExtrudedAreaSolid":
-            return self._extrusion(item)
+            return self._extrusion(self.solid(item))
+        elif kind in ("IfcBooleanClippingResult", "IfcBooleanResult"):
+            return self._cut(item, [], np.eye(4))
         else:
             raise Kernel(kind)
         if not len(T) or not np.isfinite(V).all():
@@ -349,54 +386,313 @@ class Reader:
         return V, np.asarray(out, np.int64).reshape(-1, 3)
 
     def _outline(self, profile):
-        kind = profile.is_a()
-        if kind == "IfcRectangleProfileDef":
-            x, y = float(profile.XDim) / 2.0, float(profile.YDim) / 2.0
-            if x <= 0 or y <= 0:
-                raise Kernel("an empty profile")
-            p = np.array([[-x, -y], [x, -y], [x, y], [-x, y]])
-            if profile.Position is not None:
-                M = up.get_axis2placement(profile.Position)
-                p = p @ M[:2, :2].T + M[:2, 3]
-            return p
-        if kind != "IfcArbitraryClosedProfileDef":
-            raise Kernel(kind)
-        curve = profile.OuterCurve
-        if curve.is_a("IfcPolyline"):
-            p = np.asarray([q.Coordinates[:2] for q in curve.Points], np.float64)
-        elif curve.is_a("IfcIndexedPolyCurve") and not curve.Segments:
-            p = np.asarray(curve.Points.CoordList, np.float64)[:, :2]
-        else:
-            raise Kernel("a curved profile")
+        """The rings of a profile, the outer one first and turning left, and the arcs among their corners."""
+        key = profile.id()
+        if key not in self.shapes:
+            try:
+                rings, bends = self._profile(profile)
+                rings = [self._tidy(r) for r in rings]
+                rings = [r if (_area2(r) > 0) == (i == 0) else r[::-1] for i, r in enumerate(rings)]
+                self.shapes[key] = rings, bends
+            except Kernel as err:
+                self.shapes[key] = str(err)
+            except Unfit as err:
+                self.shapes[key] = str(err)
+        found = self.shapes[key]
+        if isinstance(found, str):
+            raise Kernel(found)
+        return found
+
+    @staticmethod
+    def _tidy(p):
         step = np.linalg.norm(p - np.roll(p, 1, axis=0), axis=1)
         p = p[step > 1e-9 * max(1e-9, float(np.abs(p).max()))]
         if len(p) < 3:
             raise Kernel("an empty profile")
         return p
 
-    def _extrusion(self, item):
-        p = self._outline(item.SweptArea)
+    def _profile(self, profile):
+        kind = profile.is_a()
+        if kind in ("IfcArbitraryClosedProfileDef", "IfcArbitraryProfileDefWithVoids"):
+            made = [self._curve(c) for c in (profile.OuterCurve, *(profile.InnerCurves if kind.endswith("Voids") else ()))]
+            return [p for p, _b in made], [b for _p, bends in made for b in bends]
+        if kind not in SECTIONS:
+            raise Kernel(kind)
+        rings, bends = SECTIONS[kind](self, profile)
+        if profile.Position is not None:
+            M = up.get_axis2placement(profile.Position)
+            rings, bends = ([p @ M[:2, :2].T + M[:2, 3] for p in part] for part in (rings, bends))
+        return rings, bends
+
+    def _curve(self, curve):
+        kind = curve.is_a()
+        if kind == "IfcPolyline":
+            return np.asarray([q.Coordinates[:2] for q in curve.Points], np.float64), []
+        if kind == "IfcCircle":
+            return self._round(curve)
+        if kind == "IfcIndexedPolyCurve":
+            points = np.asarray(curve.Points.CoordList, np.float64)[:, :2]
+            if not curve.Segments:
+                return points, []
+            parts, bends = [], []
+            for s in curve.Segments:
+                at = points[np.asarray(s.wrappedValue, np.int64) - 1]
+                if s.is_a("IfcArcIndex"):
+                    at = through(*at, self.scale)
+                    bends.append(at)
+                parts.append(at)
+            return self._joined(parts), bends
+        if kind == "IfcCompositeCurve":
+            parts, bends = [], []
+            for s in curve.Segments:
+                if not s.is_a("IfcCompositeCurveSegment"):
+                    raise Kernel("a curved profile")
+                part = s.ParentCurve
+                if part.is_a("IfcPolyline"):
+                    at = np.asarray([q.Coordinates[:2] for q in part.Points], np.float64)
+                elif part.is_a("IfcTrimmedCurve"):
+                    at = self._trimmed(part)
+                    bends.append(at)
+                else:
+                    raise Kernel("a curved profile")
+                parts.append(at if s.SameSense else at[::-1])
+            return self._joined(parts), bends
+        raise Kernel("a curved profile")
+
+    @staticmethod
+    def _joined(parts):
+        size = max(float(np.abs(p).max()) for p in parts)
+        for a, b in zip(parts, [*parts[1:], parts[0]]):
+            if np.abs(a[-1] - b[0]).max() > 1e-6 * size:
+                raise Kernel("an outline with a gap")
+        return np.concatenate([p[:-1] for p in parts])
+
+    def _round(self, circle):
+        if not circle.is_a("IfcCircle"):
+            raise Kernel("a curved profile")
+        M = up.get_axis2placement(circle.Position)
+        ring = arc(float(circle.Radius), 0.0, 2.0 * math.pi, self.scale) @ M[:2, :2].T + M[:2, 3]
+        return ring[:-1], [ring]
+
+    def _trimmed(self, curve):
+        circle = curve.BasisCurve
+        if not circle.is_a("IfcCircle"):
+            raise Kernel("a curved profile")
+        M = up.get_axis2placement(circle.Position)
+        r = float(circle.Radius)
+
+        def angle(trims) -> float:
+            for t in trims:
+                if t.is_a("IfcCartesianPoint") and curve.MasterRepresentation != "PARAMETER":
+                    q = (np.asarray(t.Coordinates[:2], np.float64) - M[:2, 3]) @ M[:2, :2]
+                    if abs(math.hypot(*q) - r) > 1e-4 * r:
+                        raise Kernel("an arc off its circle")
+                    return math.atan2(q[1], q[0])
+            for t in trims:
+                if t.is_a("IfcParameterValue"):
+                    return float(t.wrappedValue) * self.angle
+            raise Kernel("an arc without its ends")
+
+        a, b = angle(curve.Trim1), angle(curve.Trim2)
+        sweep = (b - a) % (2.0 * math.pi) if curve.SenseAgreement else -((a - b) % (2.0 * math.pi))
+        if abs(sweep) < 1e-9:
+            raise Kernel("an empty arc")
+        return arc(r, a, sweep, self.scale) @ M[:2, :2].T + M[:2, 3]
+
+    def _corners(self, corners):
+        """A ring from corners given as (x, y) or, for a rounded one, (x, y, radius)."""
+        ring, bends = [], []
+        n = len(corners)
+        for i, c in enumerate(corners):
+            p = np.asarray(c[:2], np.float64)
+            r = float(c[2]) if len(c) > 2 and c[2] else 0.0
+            if r <= 0:
+                ring.append(p[None])
+                continue
+            a, b = (np.asarray(corners[k][:2], np.float64) - p for k in ((i - 1) % n, (i + 1) % n))
+            a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+            mid = p + r * (a + b)
+            first, last = p + r * a - mid, p + r * b - mid
+            turn = math.copysign(math.pi / 2.0, first[0] * last[1] - first[1] * last[0])
+            at = arc(r, math.atan2(first[1], first[0]), turn, self.scale) + mid
+            ring.append(at)
+            bends.append(at)
+        return np.concatenate(ring), bends
+
+    def _rectangle(self, s):
+        x, y = float(s.XDim) / 2.0, float(s.YDim) / 2.0
+        if x <= 0 or y <= 0:
+            raise Kernel("an empty profile")
+        return [np.array([[-x, -y], [x, -y], [x, y], [-x, y]])], []
+
+    def _tube(self, s):
+        x, y, t = float(s.XDim) / 2.0, float(s.YDim) / 2.0, float(s.WallThickness)
+        if not 0 < t < min(x, y):
+            raise Kernel("an empty profile")
+        made = [self._corners([(-a, -b, r), (a, -b, r), (a, b, r), (-a, b, r)]) for a, b, r in ((x, y, s.OuterFilletRadius or 0.0), (x - t, y - t, s.InnerFilletRadius or 0.0))]
+        return [p for p, _b in made], [b for _p, bends in made for b in bends]
+
+    def _disc(self, s):
+        ring = arc(float(s.Radius), 0.0, 2.0 * math.pi, self.scale)
+        return [ring[:-1]], [ring]
+
+    def _pipe(self, s):
+        r, t = float(s.Radius), float(s.WallThickness)
+        if not 0 < t < r:
+            raise Kernel("an empty profile")
+        made = [arc(q, 0.0, 2.0 * math.pi, self.scale) for q in (r, r - t)]
+        return [m[:-1] for m in made], made
+
+    @staticmethod
+    def _plain(s, *names) -> None:
+        if any(getattr(s, n, None) for n in names):
+            raise Kernel("a rolled section with slopes")
+
+    def _i(self, s):
+        self._plain(s, "FlangeEdgeRadius", "FlangeSlope")
+        x, y, w, t, r = float(s.OverallWidth) / 2.0, float(s.OverallDepth) / 2.0, float(s.WebThickness) / 2.0, float(s.FlangeThickness), float(s.FilletRadius or 0.0)
+        if not (0 < w < x and 0 < t < y and w + r <= x and t + r <= y):
+            raise Kernel("an empty profile")
+        ring, bends = self._corners([(-x, -y), (x, -y), (x, t - y), (w, t - y, r), (w, y - t, r), (x, y - t), (x, y), (-x, y), (-x, y - t), (-w, y - t, r), (-w, t - y, r), (-x, t - y)])
+        return [ring], bends
+
+    def _u(self, s):
+        self._plain(s, "FilletRadius", "EdgeRadius", "FlangeSlope", "CentreOfGravityInX")
+        x, y, w, t = float(s.FlangeWidth) / 2.0, float(s.Depth) / 2.0, float(s.WebThickness), float(s.FlangeThickness)
+        if not (0 < w < 2 * x and 0 < t < y):
+            raise Kernel("an empty profile")
+        return [np.array([[-x, -y], [x, -y], [x, t - y], [w - x, t - y], [w - x, y - t], [x, y - t], [x, y], [-x, y]])], []
+
+    def _l(self, s):
+        self._plain(s, "FilletRadius", "EdgeRadius", "LegSlope", "CentreOfGravityInX", "CentreOfGravityInY")
+        y, t = float(s.Depth) / 2.0, float(s.Thickness)
+        x = float(s.Width) / 2.0 if s.Width else y
+        if not 0 < t < 2 * min(x, y):
+            raise Kernel("an empty profile")
+        return [np.array([[-x, -y], [x, -y], [x, t - y], [t - x, t - y], [t - x, y], [-x, y]])], []
+
+    def _t(self, s):
+        self._plain(s, "FilletRadius", "FlangeEdgeRadius", "WebEdgeRadius", "WebSlope", "FlangeSlope", "CentreOfGravityInY")
+        x, y, w, t = float(s.FlangeWidth) / 2.0, float(s.Depth) / 2.0, float(s.WebThickness) / 2.0, float(s.FlangeThickness)
+        if not (0 < w < x and 0 < t < 2 * y):
+            raise Kernel("an empty profile")
+        return [np.array([[-w, -y], [w, -y], [w, y - t], [x, y - t], [x, y], [-x, y], [-x, y - t], [-w, y - t]])], []
+
+    def solid(self, item) -> Prism:
+        """An IfcExtrudedAreaSolid as an outline and the way it is pushed."""
+        key = item.id()
+        if key not in self.solids:
+            if item.is_a() != "IfcExtrudedAreaSolid":
+                raise Kernel(item.is_a())
+            rings, bends = self._outline(item.SweptArea)
+            d = np.asarray(item.ExtrudedDirection.DirectionRatios, np.float64)
+            d = d / np.linalg.norm(d) * float(item.Depth)
+            if abs(d[2]) < 1e-12:
+                raise Kernel("a flat extrusion")
+            self.solids[key] = Prism(rings, self.axes(item.Position) if item.Position is not None else np.eye(4), d, bends)
+        return self.solids[key]
+
+    def _extrusion(self, body: Prism):
+        rings, d, M = body.rings, body.push, body.frame
+        p = np.concatenate(rings)
         n = len(p)
-        if n > MAX_CORNERS:
-            raise Kernel("a profile with many corners")
-        if _area2(p) < 0:
-            p = p[::-1]
-        d = np.asarray(item.ExtrudedDirection.DirectionRatios, np.float64)
-        d = d / np.linalg.norm(d) * float(item.Depth)
-        if abs(d[2]) < 1e-12:
-            raise Kernel("a flat extrusion")
-        caps = np.asarray(polygon(p, [list(range(n))]), np.int64)
+        if len(rings) == 1 and n <= EAR_CORNERS:
+            caps = np.asarray(polygon(p, [list(range(n))]), np.int64)
+        else:
+            flat = Polygon(rings[0], rings[1:])
+            if not flat.is_valid:
+                raise Kernel("an outline that crosses itself")
+            number = {c: i for i, c in enumerate(map(tuple, p.tolist()))}
+            caps = np.asarray([[number[tuple(c)] for c in t] for t in bim_solids.triangles(flat).tolist()], np.int64)
+        i = np.arange(n)
+        j = np.concatenate([np.roll(np.arange(len(r)), -1) + at for r, at in zip(rings, np.cumsum([0, *(len(r) for r in rings[:-1])]))])
         base = np.concatenate([p, np.zeros((n, 1))], axis=1)
         V = np.concatenate([base, base + d])
-        i = np.arange(n)
-        j = (i + 1) % n
         T = np.concatenate([caps[:, ::-1], caps + n, np.stack([i, j, j + n], axis=1), np.stack([i, j + n, i + n], axis=1)])
         if d[2] < 0:
             T = T[:, ::-1]
-        if item.Position is not None:
-            M = up.get_axis2placement(item.Position)
-            V = V @ M[:3, :3].T + M[:3, 3]
+        return V @ M[:3, :3].T + M[:3, 3], T
+
+    def _operands(self, item):
+        """A body with cuts as its extrusion, the extrusions taken off, and the planes that end it as (point, way off)."""
+        tools, planes = [], []
+        while item.is_a("IfcBooleanResult"):
+            if item.Operator != "DIFFERENCE":
+                raise Kernel("a joined body")
+            tool = item.SecondOperand
+            if tool.is_a("IfcExtrudedAreaSolid"):
+                tools.append(self.solid(tool))
+            elif tool.is_a() in ("IfcHalfSpaceSolid", "IfcPolygonalBoundedHalfSpace") and tool.BaseSurface.is_a("IfcPlane"):
+                P = self.axes(tool.BaseSurface.Position)
+                edge = None
+                if tool.is_a("IfcPolygonalBoundedHalfSpace"):
+                    edge = Polygon(self._curve(tool.PolygonalBoundary)[0]), self.axes(tool.Position)
+                planes.append((P[:3, 3], P[:3, 2] * (-1.0 if tool.AgreementFlag else 1.0), edge))
+            else:
+                raise Kernel("an unusual cut")
+            item = item.FirstOperand
+        if not item.is_a("IfcExtrudedAreaSolid"):
+            raise Kernel(item.is_a())
+        return self.solid(item), tools, planes
+
+    def _cut(self, item, openings: list, m):
+        """The corners and triangles of an item, placed in its product, less the openings of the product."""
+        body, tools, planes = self._operands(item)
+        body = body.moved(m)
+        tools = [*(t.moved(m) for t in tools), *openings]
+        key = (body.key(self.scale), *sorted(t.key(self.scale) for t in tools), *((m @ [*at, 1.0]).tobytes() + (m[:3, :3] @ n).tobytes() for at, n, _e in planes), *(id(e) for _a, _n, e in planes if e))
+        found = self.cuts.get(key)
+        if found is None:
+            if len(self.cuts) > MAX_CUTS:
+                self.cuts.clear()
+            try:
+                found = self._worked(body, tools, planes, m)
+            except Unfit as err:
+                found = str(err)
+            self.cuts[key] = found
+        if isinstance(found, str):
+            raise Kernel(found)
+        return found
+
+    def _worked(self, body, tools, planes, m):
+        V, T = (bim_solids.cut(body, tools, self.scale) if tools else None) or self._extrusion(body)
+        if planes and np.abs(m[:3, :3].T @ m[:3, :3] - np.eye(3)).max() > 1e-6:
+            raise Unfit("a stretched cut")
+        for at, n, edge in planes:
+            if edge is not None:
+                limit, B = edge[0], m @ edge[1]
+                spread = MultiPoint((V - B[:3, 3]) @ B[:3, :2]).convex_hull
+                if not limit.is_valid or not limit.buffer(bim_solids.TOUCH / self.scale).covers(spread):
+                    raise Unfit("a cut that ends inside the body")
+            at, n = (m @ [*at, 1.0])[:3], m[:3, :3] @ n
+            for part in (body, *tools):
+                for b in part.bends:
+                    ends = np.concatenate([b, np.zeros((len(b), 1))], axis=1)
+                    h = (np.concatenate([ends, ends + part.push]) @ part.frame[:3, :3].T + part.frame[:3, 3] - at) @ n
+                    if h.min() < 0 < h.max():
+                        raise Unfit("a cut across an arc")
+            got = bim_solids.beneath(V, T, at, n, self.scale)
+            if got is None:
+                raise Unfit("nothing is left")
+            V, T = got
         return V, T
+
+    def openings(self, product, P) -> list:
+        """What the openings of a product take off it, placed in the product."""
+        out = []
+        back = None
+        for rel in product.HasOpenings:
+            o = rel.RelatedOpeningElement
+            if o is None or o.Representation is None:
+                continue
+            if back is None:
+                back = np.linalg.inv(P)
+            M = back @ self.place(o.ObjectPlacement)
+            for item, m in self.leaves(self.body(o).Items):
+                if not item.is_a("IfcExtrudedAreaSolid"):
+                    raise Kernel("an opening that is no extrusion")
+                out.append(self.solid(item).moved(M @ m))
+        return out
 
     def style(self, item):
         """The colour the item names itself, or None. A style that says more than one plain colour is for the kernel."""
@@ -429,21 +725,67 @@ class Reader:
         alpha = 1.0 - float(getattr(look, "Transparency", None) or 0.0)
         return [*rgb, max(0.05, min(alpha, 1.0))]
 
+    def material(self, product):
+        """The colour of the one material of an element, its own or that of its type, or None when that says nothing."""
+        for owner in (product, self._type(product)):
+            if owner is None:
+                continue
+            found = [r.RelatingMaterial for r in owner.HasAssociations if r.is_a("IfcRelAssociatesMaterial")]
+            if len(found) > 1:
+                raise Kernel("several materials")
+            if found:
+                key = found[0].id()
+                if key not in self.materials:
+                    self.materials[key] = self._material(found[0])
+                if self.materials[key] == "":
+                    raise Kernel("an unusual material")
+                return self.materials[key]
+        return None
+
+    @staticmethod
+    def _type(product):
+        for rel in getattr(product, "IsTypedBy", None) or product.IsDefinedBy or ():
+            if rel.is_a("IfcRelDefinesByType"):
+                return rel.RelatingType
+        return None
+
+    def _material(self, m):
+        kind = m.is_a()
+        if kind in UNSTYLED:
+            return None
+        if kind.endswith("Usage"):
+            m = m.ForLayerSet if kind == "IfcMaterialLayerSetUsage" else m.ForProfileSet
+            kind = m.is_a()
+        parts = {"IfcMaterialLayerSet": "MaterialLayers", "IfcMaterialProfileSet": "MaterialProfiles", "IfcMaterialConstituentSet": "MaterialConstituents"}.get(kind)
+        if parts:
+            held = getattr(m, parts) or ()
+            if len(held) != 1:
+                return None
+            m = held[0].Material
+            if m is None:
+                return None
+        if not m.is_a("IfcMaterial"):
+            return ""
+        looks = [i for d in m.HasRepresentation for r in d.Representations for i in r.Items]
+        if not looks:
+            return None
+        return (self._style(looks) if looks[0].is_a("IfcStyledItem") else None) or ""
+
     def element(self, product):
         """Corners in millimetres, triangles, and the colour of an element, or None for the colour of its class."""
-        if product.is_a("IfcFeatureElement") or not product.is_a("IfcElement") or product.HasOpenings:
-            raise Kernel("openings")
         body = self.body(product)
         P = self.place(product.ObjectPlacement)
+        openings = self.openings(product, P) if getattr(product, "HasOpenings", None) else []
         verts, tris, at, colour, first = [], [], 0, None, True
         for item, m in self.leaves(body.Items):
-            V, T = self.mesh(item)
-            look = self.style(item)
             if first:
-                colour, first = look, False
-            elif (look is None) != (colour is None):
-                raise Kernel("a style on some shapes only")
-            M = P @ m
+                colour, first = self.style(item), False
+            if openings:
+                V, T = self._cut(item, openings, m)
+                M = P
+            else:
+                V, T = self.mesh(item)
+                M = P @ m
             det = float(np.linalg.det(M[:3, :3]))
             if not math.isfinite(det) or abs(det) < 1e-12:
                 raise Kernel("a flat placement")
@@ -452,14 +794,19 @@ class Reader:
             at += len(V)
         if first:
             raise Kernel("an empty body")
-        if colour is None and any(r.is_a("IfcRelAssociatesMaterial") for r in product.HasAssociations):
-            raise Kernel("the colour of a material")
-        return np.concatenate(verts), np.concatenate(tris), colour
+        if colour is None and hasattr(product, "HasAssociations"):
+            colour = self.material(product)
+        return (np.concatenate(verts), np.concatenate(tris), colour) if len(verts) > 1 else (verts[0], tris[0], colour)
+
+
+SECTIONS = {"IfcRectangleProfileDef": Reader._rectangle, "IfcRectangleHollowProfileDef": Reader._tube, "IfcCircleProfileDef": Reader._disc, "IfcCircleHollowProfileDef": Reader._pipe,
+            "IfcIShapeProfileDef": Reader._i, "IfcUShapeProfileDef": Reader._u, "IfcLShapeProfileDef": Reader._l, "IfcTShapeProfileDef": Reader._t}
+WRONG = (Kernel, Unfit, ShapelyError,ArithmeticError, AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError)
 
 
 def split(f, products) -> tuple:
-    """What this module read, as (product, corners, triangles, colour), the products left for the kernel, and the ids of
-    those the kernel gets for the colour of their class only: the plainest element of a class without a colour."""
+    """What this module read, as (product, corners, triangles, colour), the products left for the kernel, and those the
+    kernel gets for the colour of their class only: the plainest element of a class without a colour."""
     reader = Reader(f)
     read, rest, plainest = [], [], {}
     for p in products:
@@ -467,14 +814,10 @@ def split(f, products) -> tuple:
             if not reader.usable:
                 raise Kernel("a moved origin")
             V, T, colour = reader.element(p)
-        except Kernel:
-            rest.append(p)
-            continue
-        except (ArithmeticError, AttributeError, IndexError, TypeError, ValueError):
+        except WRONG:
             rest.append(p)
             continue
         if colour is None and len(T) < plainest.get(p.is_a(), (math.inf, None))[0]:
             plainest[p.is_a()] = (len(T), p)
         read.append((p, V, T, colour))
-    samples = [p for _n, p in plainest.values()]
-    return read, rest + samples, {p.id() for p in samples}
+    return read, rest, [p for _n, p in plainest.values()]
