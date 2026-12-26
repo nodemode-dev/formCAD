@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "목록에서 파일 이름 입력",
   m6ws6if: "발견된 오류를 수정할까요?",
   mtw8e54: "복구 작업",
-  m4bq6hf: "그래도 저장",
   mweesdp: "그룹 이름 입력",
   mo1hwsy: "그룹 옵션 입력",
   m9ij6xh: "그룹의 새 이름 입력",

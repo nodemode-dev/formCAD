@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Unesite naziv datoteke sa spiska",
   m6ws6if: "Ispraviti otkrivene greške?",
   mtw8e54: "Radnja oporavka",
-  m4bq6hf: "Ipak sačuvaj",
   mweesdp: "Unesite naziv grupe",
   mo1hwsy: "Unesite opciju grupe",
   m9ij6xh: "Unesite nov naziv grupe",

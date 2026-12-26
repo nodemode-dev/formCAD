@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Voer de bestandsnaam uit de lijst in",
   m6ws6if: "Gevonden fouten herstellen?",
   mtw8e54: "Herstelactie",
-  m4bq6hf: "Toch opslaan",
   mweesdp: "Voer een groepsnaam in",
   mo1hwsy: "Voer een groepsoptie in",
   m9ij6xh: "Voer een nieuwe naam voor de groep in",

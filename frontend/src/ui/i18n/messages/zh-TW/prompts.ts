@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "輸入清單中的檔名",
   m6ws6if: "是否修正偵測到的錯誤？",
   mtw8e54: "復原動作",
-  m4bq6hf: "仍要儲存",
   mweesdp: "輸入群組名稱",
   mo1hwsy: "輸入群組選項",
   m9ij6xh: "輸入群組的新名稱",

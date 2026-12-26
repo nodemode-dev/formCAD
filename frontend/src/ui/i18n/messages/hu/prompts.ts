@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Add meg a fájl nevét a listából",
   m6ws6if: "Kijavítod a talált hibákat?",
   mtw8e54: "Helyreállítási művelet",
-  m4bq6hf: "Mentés mindenképp",
   mweesdp: "Adj meg egy csoportnevet",
   mo1hwsy: "Adj meg egy csoportbeállítást",
   m9ij6xh: "Adj új nevet a csoportnak",

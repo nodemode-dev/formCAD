@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Anna tiedoston nimi luettelosta",
   m6ws6if: "Korjataanko löydetyt virheet?",
   mtw8e54: "Palautustoiminto",
-  m4bq6hf: "Tallenna silti",
   mweesdp: "Anna ryhmän nimi",
   mo1hwsy: "Anna ryhmän valinta",
   m9ij6xh: "Anna ryhmälle uusi nimi",

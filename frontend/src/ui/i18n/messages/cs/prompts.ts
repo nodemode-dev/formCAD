@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Zadejte název souboru ze seznamu",
   m6ws6if: "Opravit zjištěné chyby?",
   mtw8e54: "Akce obnovení",
-  m4bq6hf: "Přesto uložit",
   mweesdp: "Zadejte název skupiny",
   mo1hwsy: "Zadejte možnost skupiny",
   m9ij6xh: "Zadejte nový název skupiny",

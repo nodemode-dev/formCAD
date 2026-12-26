@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Listeden dosya adını girin",
   m6ws6if: "Algılanan hatalar düzeltilsin mi?",
   mtw8e54: "Kurtarma işlemi",
-  m4bq6hf: "Yine de kaydet",
   mweesdp: "Bir grup adı girin",
   mo1hwsy: "Bir grup seçeneği girin",
   m9ij6xh: "Grup için yeni bir ad girin",

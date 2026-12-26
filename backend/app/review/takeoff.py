@@ -262,8 +262,9 @@ PRICED = ("unit_cost", "labour", "waste", "plant", "sub")
 
 
 def _prices(R: dict, it: dict, raw: dict, per: float | None = None) -> str:
-    """Prices as given, or as the price list has them for the name when per says how many units go into a base unit. Says why a price there does not fit."""
-    known, why = P.known(R, it["name"], quantity(R, it)["base"]) if per else ({}, "")
+    """Prices as given. When none is given, and per says how many units go into a base unit, the price list is asked for the name; the two are never mixed.
+    Says why a price there does not fit."""
+    known, why = P.known(R, it["name"], quantity(R, it)["base"]) if per and all(raw.get(k) is None for k in PRICED) else ({}, "")
     known.update({k: known[k] / per for k in P.COSTS if k in known})
     for k in PRICED:
         v = P.amount(raw.get(k, known.get(k, it.get(k, 0.0))) or 0.0, k, 500.0 if k == "waste" else 1e9)

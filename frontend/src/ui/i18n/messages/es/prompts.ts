@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Introduce el nombre de archivo de la lista",
   m6ws6if: "¿Corregir los errores detectados?",
   mtw8e54: "Acción de recuperación",
-  m4bq6hf: "Guardar de todos modos",
   mweesdp: "Introduce un nombre de grupo",
   mo1hwsy: "Introduce una opción de grupo",
   m9ij6xh: "Introduce un nuevo nombre para el grupo",

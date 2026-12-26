@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Podaj nazwę pliku z listy",
   m6ws6if: "Naprawić wykryte błędy?",
   mtw8e54: "Działanie odzyskiwania",
-  m4bq6hf: "Zapisz mimo to",
   mweesdp: "Podaj nazwę grupy",
   mo1hwsy: "Podaj opcję grupy",
   m9ij6xh: "Podaj nową nazwę grupy",

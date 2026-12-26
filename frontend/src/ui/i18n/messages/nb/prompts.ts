@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Angi filnavnet fra listen",
   m6ws6if: "Rette feil som er funnet?",
   mtw8e54: "Gjenopprettingshandling",
-  m4bq6hf: "Lagre likevel",
   mweesdp: "Angi et gruppenavn",
   mo1hwsy: "Angi et gruppealternativ",
   m9ij6xh: "Angi et nytt navn på gruppen",

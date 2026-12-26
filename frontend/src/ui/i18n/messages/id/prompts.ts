@@ -355,7 +355,6 @@ const T: Record<string, string> = {
   mwwlmip: "Masukkan nama file dari daftar",
   m6ws6if: "Perbaiki kesalahan yang terdeteksi?",
   mtw8e54: "Tindakan pemulihan",
-  m4bq6hf: "Tetap simpan",
   mweesdp: "Masukkan sebuah nama grup",
   mo1hwsy: "Masukkan opsi grup",
   m9ij6xh: "Masukkan nama baru untuk grup",
