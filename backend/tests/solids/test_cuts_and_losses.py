@@ -78,3 +78,26 @@ def test_a_hole_from_a_sketch_under_the_part_turns_towards_it(block):
     out = kit.add(doc, "hole", {"diameter": 6, "end": "blind", "depth": 5}, {"sketch": {"id": kit.tree(doc)["features"][-1]["id"]}})
     assert out["state"]["status"] == "ok" and out["params"]["flip"] is True
     assert kit.volume(doc) == pytest.approx(48000 - math.pi * 9 * 5, rel=1e-6)
+
+
+TUBE = {"shape": "rect_tube", "w": 40, "h": 40, "t": 3}
+MEMBER = (1600 - 34 * 34) * 500
+
+
+@pytest.mark.parametrize("given", [{}, {"flip": False}])
+def test_a_cut_beside_the_first_body_reaches_the_member_it_lies_on(block, given):
+    doc, _base = block
+    doc.command("weldframe", lines=[[[200, 0, 0], [200, 0, 500]]], profile=dict(TUBE))
+    label = kit.rectangle(doc, 190, -30, 210, 30, offset=100)
+    out = doc.command("featcut", sketch=label, depth1=10, **given)["result"]
+    assert out["state"]["status"] == "ok", out["state"]
+    volumes = sorted(b["volume"] for b in kit.mass(doc)["bodies"])
+    assert volumes == pytest.approx(sorted([48000, MEMBER - 2 * 20 * 3 * 10]), rel=1e-6)
+
+
+def test_a_cut_that_meets_no_body_says_so_and_changes_nothing(block):
+    doc, _base = block
+    doc.command("weldframe", lines=[[[200, 0, 0], [200, 0, 500]]], profile=dict(TUBE))
+    out = doc.command("featcut", sketch=kit.rectangle(doc, 400, 400, 410, 410), depth1=10)["result"]
+    assert out["state"]["status"] == "error" and "removes no material" in out["state"]["message"]
+    assert sum(b["volume"] for b in kit.mass(doc)["bodies"]) == pytest.approx(48000 + MEMBER, rel=1e-6)

@@ -9,6 +9,7 @@ from app.solid import work
 METHODS = ("auto", "ray", "sphere")
 SLACK = 1.1
 BATCH = 1500
+NARROW = 40
 
 
 @contextmanager
@@ -46,6 +47,16 @@ def across_faces(call, wid, skin, count: int) -> np.ndarray:
     return out
 
 
+def behind_narrow(call, skin, wall, owner, most) -> None:
+    """Faces too narrow for the coarse grid, such as the end of a profile, take the largest ball at their own points."""
+    at = np.concatenate([np.nonzero(owner == f)[0][:: max(1, int(np.count_nonzero(owner == f)) // NARROW)] for f in np.unique(owner) if np.isnan(most[f])] or [np.zeros(0, dtype=np.int64)])
+    if len(at):
+        got = balls_at(call, skin, np.asarray(wall["points"], dtype=float)[at], np.asarray(wall["normals"], dtype=float)[at])
+        for f, v in zip(owner[at], got):
+            if np.isfinite(v) and not v <= most[f]:
+                most[f] = v
+
+
 def spheres(call, wid, samples: int, margin: float) -> dict:
     wall = call("pl_wall", {"id": wid, "method": "ray", "samples": samples, "margin": margin}, work.LONG)
     with skin_of(call, wid) as skin:
@@ -71,7 +82,9 @@ def _measure(call, wid, skin, samples: int, faces: list) -> dict:
     out = ray.copy()
     left = 0
     if len(ray):
-        ball = across_faces(call, wid, skin, len(faces))[owner]
+        most = across_faces(call, wid, skin, len(faces))
+        behind_narrow(call, skin, wall, owner, most)
+        ball = most[owner]
         along = np.isfinite(ray) & np.isfinite(ball) & (ray > SLACK * ball)
         at = np.nonzero(along)[0]
         out[at] = np.nan
