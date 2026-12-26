@@ -6,6 +6,7 @@ import { button, buttons, emptyWord, keyedList, note, numberCtl, reportBox, sect
 import { toolButtons } from './review-tools';
 import { ropts } from './review-view';
 import { bim, type Json } from './store';
+import { keepBid, markups, openLetter, openQuotes } from './takeoff-bid';
 import { topts } from './takeoff-draw';
 import { issueWords } from './takeoff-more';
 import { money, options, table, type Part } from './takeoff-sets';
@@ -50,7 +51,7 @@ export function itemPart(changed: () => void): Part {
     tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
       inp.setAttribute('aria-label', t(inp.dataset.k === 'expr' ? 'Formula' : inp.dataset.k === 'name' ? 'Material' : inp.dataset.k === 'unit' ? 'Unit' : inp.dataset.k === 'labour' ? 'Labour' : 'Unit cost'));
       inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
-      inp.addEventListener('change', () => { const all = lines(); const k = inp.dataset.k ?? ''; all[i][k] = k === 'unit_cost' || k === 'labour' ? Number(inp.value.replace(',', '.')) || 0 : inp.value; void patch({ formulas: all }).then((r) => { if (!r) bim.emit(); }); });
+      inp.addEventListener('change', () => { const all = lines(); const k = inp.dataset.k ?? ''; all[i][k] = k === 'unit_cost' || k === 'labour' ? Number(inp.value.replace(',', '.')) || 0 : inp.value; if (k === 'labour') { delete all[i].crew; delete all[i].output; } void patch({ formulas: all }).then((r) => { if (!r) bim.emit(); }); });
     });
     q(tr, 'button').addEventListener('click', () => void patch({ formulas: lines().filter((_x, k) => k !== i) }));
     return tr;
@@ -91,7 +92,7 @@ export function itemPart(changed: () => void): Part {
   };
 }
 
-export function bidPart(): Part {
+export function bidPart(alts: Part): Part {
   const s = section('Bid');
   const set = (k: string, v: number | null): void => void bim.reviewCall('PUT', 'takeoff/bid', { [k]: v ?? 0 });
   const over = numberCtl('Overhead (%)', 10, () => set('overhead', over.get()));
@@ -103,20 +104,27 @@ export function bidPart(): Part {
     [r.name, r.material === '' ? '' : money(r.material), r.labour === '' ? '' : money(r.labour), money(r.total)].forEach((v, i) => setText(tr.children[i], String(v)));
   }, (r) => String(r.key));
   let sig = '';
-  s.body.append(over.el, prof.el, tax.el, tb.el, rep.el);
+  const more = markups();
+  s.body.append(over.el, prof.el, tax.el, more.el, tb.el, rep.el, buttons(button('Bid letter...', () => openLetter(), 'primary'), button('Compare quotes...', () => openQuotes())));
   return {
     root: s.root,
     paint() {
       const tk = (bim.review?.takeoff ?? {}) as Json;
       const use = (tk.bid ?? {}) as Json;
       over.set(Number(use.overhead ?? 10)); prof.set(Number(use.profit ?? 8)); tax.set(Number(use.tax ?? 0));
-      const now = `${bim.docId}|${tk.total}|${JSON.stringify(use)}|${((tk.items ?? []) as Json[]).map((i) => `${i.name}${i.assembly}${i.line_total}${i.superseded}`).join()}`;
+      more.paint();
+      const now = `${bim.docId}|${bim.review?.rev}|${tk.total}|${JSON.stringify([use, tk.alternates, tk.exchange, tk.quotes])}|${((tk.items ?? []) as Json[]).map((i) => `${i.name}${i.assembly}${i.line_total}${i.superseded}${i.state}`).join()}`;
       if (now === sig || !bim.docId) return;
       sig = now;
-      void req<Json>('GET', docUrl(bim.docId, 'review/takeoff/bid')).then((b) => {
-        render([...((b.groups ?? []) as Json[]).map((g) => ({ ...g, key: `g${g.name}` })), { key: 'direct', name: t('Direct cost'), material: '', labour: '', total: b.direct }, { key: 'over', name: t('Overhead'), material: '', labour: '', total: b.overhead },
-          { key: 'prof', name: t('Profit'), material: '', labour: '', total: b.profit }, { key: 'tax', name: t('Tax'), material: '', labour: '', total: b.tax }]);
-        rep.set([`${t('Bid')} ${money(b.total)} ${b.currency}`]);
+      const asked = bim.docId;
+      void req<Json>('GET', docUrl(asked, 'review/takeoff/bid')).then((b) => {
+        if (asked !== bim.docId) return;
+        keepBid(b);
+        const own = new Set(['overhead', 'profit', 'tax']);
+        render([...((b.groups ?? []) as Json[]).map((g) => ({ ...g, key: `g${g.name}` })), { key: 'direct', name: t('Direct cost'), material: '', labour: '', total: b.direct },
+          ...((b.lines ?? []) as Json[]).map((x) => ({ key: x.id, name: own.has(String(x.id)) ? t(String(x.name)) : x.name, material: '', labour: '', total: x.value }))]);
+        rep.set([`${t('Bid')} ${money(b.total)} ${b.currency}`, ((b.exchange ?? []) as Json[]).map((x) => `${money(x.total)} ${x.currency}`).join(' · ')]);
+        alts.paint();
       }).catch((e) => { sig = ''; rep.set([text(e)], true); });
     },
   };

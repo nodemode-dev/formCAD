@@ -8,8 +8,11 @@ import { reviewView, ropts } from './review-view';
 import { sendReview } from './review-button';
 import { bim, type Json } from './store';
 import { inkOf, paintInks, takeDraw, topts } from './takeoff-draw';
+import { alternatesPart } from './takeoff-bid';
+import { quantitiesFromFile, readFilesAgain } from './takeoff-files';
 import { bidPart, itemPart, loadRecipes, measureExtras } from './takeoff-money';
 import { comparePart, detailsPart, issueWords, morePart, summaryPart } from './takeoff-more';
+import { pricesPart } from './takeoff-prices';
 import { revisionPart } from './takeoff-revision';
 import { findsPart, scaleExtras, setsPart } from './takeoff-sets';
 
@@ -52,7 +55,7 @@ export function takeoffPanel(): DockPanel {
       const paintExtras = measureExtras(ms.body);
       ms.body.append(snap.el, rect.el);
       const paintScale = scaleExtras(cal.body);
-      const ps = setsPart(), fs = findsPart(() => name.get() || t('Symbol')), ip = itemPart(() => bim.emit()), bp = bidPart(), rv = revisionPart(), dp = detailsPart(), mp = morePart(), sp = summaryPart(), cp = comparePart();
+      const ps = setsPart(), fs = findsPart(() => name.get() || t('Symbol')), ip = itemPart(() => bim.emit()), ap = alternatesPart(), bp = bidPart(ap), lp = pricesPart(), rv = revisionPart(), dp = detailsPart(), mp = morePart(), sp = summaryPart(), cp = comparePart();
       void loadRecipes().then(() => bim.emit());
 
       const it = section('Items');
@@ -84,7 +87,7 @@ export function takeoffPanel(): DockPanel {
         if (!first.firstElementChild) first.append(el('<i class="take-swatch"></i>'), el('<span></span>'));
         (first.firstElementChild as HTMLElement).style.setProperty('--rv-ink', r.source === 'model' ? 'transparent' : inkOf(r, names));
         const odd = !!((r.issue ?? []) as string[]).length && !r.superseded;
-        setText(first.lastElementChild, `${r.name}${Number(r.times ?? 1) === 1 ? '' : ` x${r.times}`}${r.source === 'model' ? ` (${t('model')}${r.storey ? `, ${r.storey}` : ''})` : r.superseded ? ` (${t('earlier issue')})` : r.flag === 'check' || odd ? ` (${t('check')})` : ''}`);
+        setText(first.lastElementChild, `${r.name}${Number(r.times ?? 1) === 1 ? '' : ` x${r.times}`}${r.source === 'model' ? ` (${r.file || t('model')}${r.storey ? `, ${r.storey}` : ''})` : r.superseded ? ` (${t('earlier issue')})` : r.flag === 'check' || odd ? ` (${t('check')})` : ''}${r.state === 'alternate' ? ` (${r.alternate})` : r.state ? ` (${t(r.state === 'omitted' ? 'left out' : 'quoted')})` : ''}${r.unseen ? ` · ${t('not looked at')}` : ''}`);
         setTitle(tr, odd ? issueWords(r) : '');
         setClass(tr, 'is-old', !!r.superseded); setClass(tr, 'is-flag', r.flag === 'check' || odd); setClass(tr, 'is-on', bim.rsel?.kind === 'item' && bim.rsel.id === r.id);
         setText(tr.children[1] as HTMLElement, r.quantity === null || r.quantity === undefined ? t(((r.issue ?? []) as string[]).includes('scale') ? 'no scale' : 'size missing') : Number(r.quantity).toFixed(r.unit === 'each' && Number.isInteger(r.quantity) ? 0 : 3));
@@ -92,20 +95,35 @@ export function takeoffPanel(): DockPanel {
         ([[3, 'unit_cost'], [4, 'labour'], [5, 'waste']] as Array<[number, string]>).forEach(([i, k]) => { const inp = editCell(tr, i, k); const s = String(Number(Number(r[k] ?? 0).toFixed(4))); if (document.activeElement !== inp && inp.value !== s) inp.value = s; });
         setText(tr.children[6] as HTMLElement, money(r.line_total));
       }, (r) => String(r.id));
-      it.body.append(wrap, total.el, buttons(button('Quantities from the building', () => void bim.reviewCall('POST', 'takeoff/model'))), sendReview('Takeoff', () => [it.root, bp.root]));
+      const fromFiles = reportBox(2), looked = note('');
+      const rows = (): Json[] => (bim.review?.takeoff?.items ?? []) as Json[];
+      const nextUnseen = (after: string): void => {
+        const all = rows(), at = all.findIndex((x) => x.id === after), next = [...all.slice(at + 1), ...all.slice(0, at + 1)].find((x) => x.unseen && x.id !== after);
+        if (!next) return;
+        const p = (next.pts ?? []) as number[][];
+        bim.select({ kind: 'item', id: String(next.id) });
+        if (next.set && p.length) reviewView.goTo(String(next.set), Number(next.page), [Math.min(...p.map((v) => v[0])), Math.min(...p.map((v) => v[1])), Math.max(...p.map((v) => v[0])), Math.max(...p.map((v) => v[1]))]);
+      };
+      const here = (): string => (bim.rsel?.kind === 'item' ? String(bim.rsel.id) : '');
+      const look = buttons(button('Next not looked at', () => nextUnseen(here())), button('This one is right', () => { const id = here(); if (id) void bim.reviewCall('PATCH', 'takeoff/items', { ids: [id], values: { seen: true, flag: '' } }).then((r) => { if (r) nextUnseen(id); }); }),
+        button('All are right', () => { const ids = rows().filter((x) => x.unseen).map((x) => x.id); if (ids.length) void bim.reviewCall('PATCH', 'takeoff/items', { ids, values: { seen: true, flag: '' } }); }));
+      it.body.append(wrap, total.el, looked.el, look, buttons(button('Quantities from the building', () => void bim.reviewCall('POST', 'takeoff/model')), button('Quantities from a file...', () => void quantitiesFromFile()), button('Read the files again', () => void readFilesAgain((l, bad) => fromFiles.set(l, bad)))), fromFiles.el, sendReview('Takeoff', () => [it.root, bp.root]));
 
       let names: string[] = [];
-      body.append(ps.root, cal.root, ms.root, dp.root, fs.root, it.root, ip.root, mp.root, sp.root, bp.root, rv.root, cp.root);
+      body.append(ps.root, cal.root, ms.root, dp.root, fs.root, it.root, ip.root, mp.root, lp.root, sp.root, bp.root, ap.root, rv.root, cp.root);
       bim.onSwitch(() => { ropts.all = false; });
       const paint = (): void => {
         names = takeNames();
-        for (const p of [ps, fs, ip, mp, sp, bp, rv, cp]) p.paint();
+        for (const p of [ps, fs, ip, mp, sp, bp, ap, rv, cp]) p.paint();
         paintScale(); paintExtras(); paintInks(); takeDraw.sync();
         rect.set(topts.rect);
         const pg = bim.reviewPage();
         state.set(pg ? (pg.scale ? `${t('Scale')} 1:${Number(Number(pg.scale).toFixed(Number(pg.scale) < 10 ? 3 : 1))} ·${pg.calibrated}` : t('This sheet is not calibrated yet.')) : t('Add a drawing set first.'), !!pg && !pg.scale);
         const tk = (bim.review?.takeoff ?? {}) as Json;
         renderItems((tk.items ?? []) as Json[]);
+        const fresh = Number(tk.unseen ?? 0);
+        looked.set(fresh ? `${fresh} ${t('made by the program and not looked at yet')}` : '', fresh > 0);
+        look.hidden = !fresh;
         const bare = Number(tk.uncounted ?? 0);
         total.set([`${t('Total')} ${money(tk.total)} ${tk.currency ?? ''}`, bare ? `${bare} ${t('not counted: no scale or a size is missing')}` : ''], bare > 0);
         paintCal(); paintMeasure();

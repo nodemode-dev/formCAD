@@ -1,0 +1,29 @@
+.tk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tk-tools .cv-input { width: auto; flex: 1 1 180px; min-width: 140px; }
+.tk-tools select.cv-input { flex: 0 1 200px; }
+.tk-grid.bim-table-wrap { height: min(52vh, 460px); }
+.tk-grid.is-short { height: min(28vh, 240px); }
+.tk-grid .bim-table td { padding: 1px var(--space-1); }
+.tk-grid .bim-table th { padding-inline: var(--space-2); }
+.tk-grid .bim-cell { width: 100%; min-width: var(--tk-w, 80px); border-color: var(--line-1); }
+.tk-grid .bim-cell[data-num] { text-align: right; font-variant-numeric: tabular-nums; }
+.tk-grid td.take-num { padding-inline: var(--space-2); text-align: right; font-variant-numeric: tabular-nums; }
+.tk-grid th.take-num, .tk-panel th.take-num { text-align: right; }
+.tk-grid tr.is-best td.take-num { font-weight: 600; }
+.tk-grid input[type="checkbox"] { display: block; margin-inline: auto; accent-color: var(--accent); }
+.tk-panel.bim-table-wrap { height: 150px; }
+.tk-panel .bim-cell { width: 100%; min-width: var(--tk-w, 56px); border-color: var(--line-1); }
+.tk-say { min-height: calc(var(--fs-12) * 3); color: var(--text-secondary); font-size: var(--fs-12); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.tk-say.is-bad { color: var(--bim-clash); }
+.tk-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); align-items: start; }
+.tk-form .cv-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.tk-form .is-wide { grid-column: 1 / -1; }
+.tk-form textarea.cv-input { height: auto; min-height: 54px; padding-block: var(--space-1); resize: vertical; line-height: 1.4; }
+@media (max-width: 700px) { .tk-form { grid-template-columns: minmax(0, 1fr); } }
+.tk-lines.bim-table-wrap { height: 220px; }
+.tk-lines thead { display: none; }
+.tk-lines .bim-table, .tk-lines tbody { display: block; }
+.tk-lines tr { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 2px var(--space-1); padding: var(--space-1); border-bottom: 1px solid var(--line-1); }
+.tk-lines .bim-table td, .tk-lines .bim-table td:first-child { display: grid; align-content: end; height: auto; min-width: 0; padding: 0; border: 0; }
+.tk-lines td[data-h]::before { content: attr(data-h); color: var(--text-secondary); font-size: var(--fs-11); }
+.tk-lines .bim-cell { min-width: 0; }
