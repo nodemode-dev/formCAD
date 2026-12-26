@@ -216,6 +216,7 @@ def ports(d: Desk) -> list:
 def finished_plan(d: Desk) -> None:
     for step in PLAN.steps[:-1]:
         step.do(d)
+    d.cmd("setvar", name="TEXTSIZE", value=5)
 
 
 def go_sheet(d: Desk) -> None:
@@ -235,7 +236,7 @@ def scaled(d: Desk) -> bool:
 
 
 def sheet_title(d: Desk) -> None:
-    d.cmd("mtext", point=[250, 40], contents="Studio plan, 1:50")
+    d.cmd("text", point=[250, 40], height=5, text="Studio plan, 1:50")
 
 
 def sheet_pdf(d: Desk) -> None:

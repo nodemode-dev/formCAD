@@ -47,7 +47,7 @@ def plan_pdf(moved: bool = False) -> str:
         for step in drafting.SHEET.steps[:3]:
             step.do(d)
         d.cmd("viewport.set", handle=drafting.ports(d)[0].handle, viewCenter=[3000, 2000], scaleText="1:50")
-        d.cmd("mtext", point=[250, 40], contents="Studio plan, 1:50, issue %s" % ("B" if moved else "A"))
+        d.cmd("text", point=[250, 40], height=5, text="Studio plan, 1:50, issue %s" % ("B" if moved else "A"))
         d.cmd("export", path=path)
 
     return _keep("Studio plan, issue %s.pdf" % ("B" if moved else "A"), make)

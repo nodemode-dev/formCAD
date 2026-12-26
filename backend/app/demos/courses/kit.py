@@ -161,7 +161,7 @@ class Desk:
         found = {m.group(1) for text in self.said for m in FILE.finditer(str(text))}
         folder = config.outputs_dir()
         found.update(str(p) for p in folder.rglob("*") if p.is_file())
-        out = []
+        out = [str(t)[5:] for t in self.said if str(t).startswith("done:") and str(t).lower().endswith(tuple(ext))]
         for p in sorted(found):
             try:
                 if p.lower().endswith(tuple(ext)) and os.path.getmtime(p) >= since and os.path.getsize(p) > 0:

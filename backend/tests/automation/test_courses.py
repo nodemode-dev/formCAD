@@ -195,3 +195,9 @@ def test_an_unknown_lesson_and_a_finished_one_are_refused_in_plain_words(engine,
     assert p.ask("look")["over"]
     with pytest.raises(Refused, match="finished"):
         p.ask("do")
+
+
+def test_the_start_page_names_the_courses_as_the_engine_does(engine, repo):
+    text = (repo / "frontend/src/ui/guide/sessions/index.ts").read_text(encoding="utf-8")
+    for c in courses(engine):
+        assert "id: '%s', title: '%s', line: '%s'" % (c["id"], c["title"], c["line"]) in text
