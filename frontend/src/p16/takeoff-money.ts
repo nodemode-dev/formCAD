@@ -31,9 +31,10 @@ export function itemPart(changed: () => void): Part {
   const state = note('');
   const name = textField('Name', '', (v) => void patch({ name: v }));
   const group = textField('Assembly for the bid', '', (v) => void patch({ assembly: v }));
-  const cost = numberCtl('Unit cost', 0, () => void patch({ unit_cost: cost.get() ?? 0 }));
-  const work = numberCtl('Labour per unit', 0, () => void patch({ labour: work.get() ?? 0 }));
-  const waste = numberCtl('Waste %', 0, () => void patch({ waste: waste.get() ?? 0 }));
+  const priced = (b: Json): void => void patch(b).then((r) => { if (!r) bim.emit(); });
+  const cost = numberCtl('Unit cost', 0, () => priced({ unit_cost: cost.input.value.trim() || 0 }));
+  const work = numberCtl('Labour per unit', 0, () => priced({ labour: work.input.value.trim() || 0 }));
+  const waste = numberCtl('Waste %', 0, () => priced({ waste: waste.input.value.trim() || 0 }));
   const depth = textField('Depth or height', '0', (v) => void patch({ depth: v || '0' }));
   const slope = textField('Slope (25%, 30° or 4:12)', '0', (v) => void patch({ slope: v || '0' }));
   const row = el('<div class="bim-toolrow"></div>');
@@ -53,7 +54,7 @@ export function itemPart(changed: () => void): Part {
     tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
       inp.setAttribute('aria-label', t(inp.dataset.k === 'expr' ? 'Formula' : inp.dataset.k === 'name' ? 'Material' : inp.dataset.k === 'unit' ? 'Unit' : inp.dataset.k === 'labour' ? 'Labour' : 'Unit cost'));
       inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
-      inp.addEventListener('change', () => { const all = lines(); const k = inp.dataset.k ?? ''; all[i][k] = k === 'unit_cost' || k === 'labour' ? Number(inp.value.replace(',', '.')) || 0 : inp.value; if (k === 'labour') { delete all[i].crew; delete all[i].output; } void patch({ formulas: all }).then((r) => { if (!r) bim.emit(); }); });
+      inp.addEventListener('change', () => { const all = lines(); const k = inp.dataset.k ?? ''; all[i][k] = inp.value.trim(); if (k === 'labour') { delete all[i].crew; delete all[i].output; } void patch({ formulas: all }).then((r) => { if (!r) bim.emit(); }); });
     });
     q(tr, 'button').addEventListener('click', () => void patch({ formulas: lines().filter((_x, k) => k !== i) }));
     return tr;

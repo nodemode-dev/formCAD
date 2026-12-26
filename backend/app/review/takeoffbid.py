@@ -329,16 +329,27 @@ def ask(R: dict, trade: str, path: str) -> dict:
     return {"path": path, "items": len(want)}
 
 
-def read_quote(path: str) -> list:
-    got = P.table_rows(path)
+def read_quote(path: str, given: str = "") -> dict:
+    """The prices of a bidder's file and their currency. Words such as 'on request' are no price, and the comparison names that item; a number that cannot be read stops the file."""
+    got, sep = P._table(path)
     top, cols = P.find_head(got, ("name", "unit_cost"))
     if not cols:
         raise S.ReviewError("No heading row was found. The file needs a row with at least Item and Price.")
-    out = []
-    for cells in got[top + 1:]:
+    read = P.Reader(path, sep, [c for r in got[top + 1:] for i, c in enumerate(r) if cols.get(i) == "unit_cost"])
+    out, seen, given = [], {}, P.currency(given) if given else ""
+    for n, cells in enumerate(got[top + 1:], top + 2):
         raw = {k: str(cells[i]).strip() for i, k in cols.items() if i < len(cells)}
-        if raw.get("name") and raw.get("unit_cost"):
-            out.append({"name": raw["name"], "unit": P.unit(raw.get("unit"), False) or raw.get("unit", ""), "price": P.amount(raw["unit_cost"], "unit_cost")})
+        text = raw.get("unit_cost") or ""
+        if not raw.get("name") or not any(c.isdigit() for c in text) and text[:1] != "#":
+            continue
+        try:
+            given = P.money_of([text], given)
+            price, unit = read(text, "unit_cost")[0], P.unit(raw.get("unit"), False) or raw.get("unit", "")
+            if seen.setdefault((raw["name"].casefold(), unit), price) != price:
+                raise S.ReviewError("it is priced twice, and not alike")
+        except S.ReviewError as err:
+            raise S.ReviewError("Line %d, %s: %s" % (n, raw["name"][:120], err))
+        out.append({"name": raw["name"], "unit": unit, "price": price})
     if not out:
         raise S.ReviewError("No line of the file has a price.")
-    return out
+    return {"lines": out, **({"currency": given} if given else {})}

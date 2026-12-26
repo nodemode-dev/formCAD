@@ -108,7 +108,7 @@ def import_prices(body: FileBody) -> dict:
         if body.dry:
             got = P.read_file(path, cur)
             return {**got, "rows": got["rows"][:200], "read": len(got["rows"])}
-        return {**P.import_file(path, cur, body.replace), **P.import_kits(path)}
+        return P.import_file(path, cur, body.replace)
 
     return _try(run)
 
@@ -170,7 +170,7 @@ def add_quote(doc_id: str, body: ValuesBody) -> dict:
     vals = dict(body.values)
     if vals.get("path"):
         path = _open(str(vals.pop("path")))
-        vals["lines"] = _try(lambda: B.read_quote(path))
+        vals = {**_try(lambda: B.read_quote(path, str(vals.get("currency") or ""))), **vals}
     return edit(doc_id, "TAKEOFFQUOTE", lambda R, d: B.add_quote(R, vals))
 
 

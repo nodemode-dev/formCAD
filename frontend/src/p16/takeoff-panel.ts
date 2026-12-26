@@ -13,6 +13,7 @@ import { alternatesPart } from './takeoff-bid';
 import { quantitiesFromFile, readFilesAgain } from './takeoff-files';
 import { bidPart, itemPart, loadRecipes, measureExtras } from './takeoff-money';
 import { comparePart, detailsPart, issueWords, morePart, summaryPart } from './takeoff-more';
+import { amountIn } from './takeoff-number';
 import { pricesPart } from './takeoff-prices';
 import { revisionPart } from './takeoff-revision';
 import { findsPart, scaleExtras, setsPart } from './takeoff-sets';
@@ -45,9 +46,9 @@ export function takeoffPanel(): DockPanel {
 
       const ms = section('Measure', true);
       const name = textField('Item', 'Item', (v) => { ropts.name = v; });
-      const cost = numberCtl('Unit cost', 0, () => { ropts.unit_cost = Number(cost.get() ?? 0); });
-      const lab = numberCtl('Labour per unit', 0, () => { ropts.labour = Number(lab.get() ?? 0); });
-      const waste = numberCtl('Waste %', 0, () => { ropts.waste = Number(waste.get() ?? 0); });
+      const cost = numberCtl('Unit cost', 0, () => { ropts.unit_cost = amountIn(cost, ropts.unit_cost); });
+      const lab = numberCtl('Labour per unit', 0, () => { ropts.labour = amountIn(lab, ropts.labour); });
+      const waste = numberCtl('Waste %', 0, () => { ropts.waste = amountIn(waste, ropts.waste); });
       const mtools = el('<div class="bim-toolrow"></div>');
       const paintMeasure = toolButtons(mtools, [['length', 'Length'], ['area', 'Area'], ['count', 'Count']]);
       const snap = checkCtl('Snap to the lines of the drawing', ropts.snap, () => { ropts.snap = snap.get(); });
@@ -70,7 +71,7 @@ export function takeoffPanel(): DockPanel {
         if (!inp) {
           inp = el<HTMLInputElement>('<input class="bim-cell" type="text" inputmode="decimal" spellcheck="false" autocomplete="off">');
           inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); inp?.blur(); } });
-          inp.addEventListener('change', () => void bim.reviewCall('PATCH', `takeoff/items/${encodeURIComponent(tr.dataset.id ?? '')}`, { [key]: Number(inp?.value) }));
+          inp.addEventListener('change', () => void bim.reviewCall('PATCH', `takeoff/items/${encodeURIComponent(tr.dataset.id ?? '')}`, { [key]: inp?.value.trim() || 0 }).then((r) => { if (!r) bim.emit(); }));
           tr.children[i].appendChild(inp);
         }
         return inp;

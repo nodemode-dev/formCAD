@@ -1,6 +1,7 @@
 """The price list, the crews and their files: kept on this computer for every job, with a copy of the crews inside the job."""
 
 import csv
+import io
 import json
 import math
 import os
@@ -26,7 +27,8 @@ UNITS = {"sf": "ft2", "sqft": "ft2", "squarefeet": "ft2", "squarefoot": "ft2", "
 
 
 def currency(v) -> str:
-    cur = str(v or "").strip().upper()
+    cur = str(v or "").strip()
+    cur = SIGNS.get(cur.lower()) or cur.upper()
     if not (len(cur) == 3 and cur.isascii() and cur.isalpha()):
         raise S.ReviewError("A currency is its three letters, such as EUR.")
     return cur
@@ -37,39 +39,77 @@ def unit(v, strict: bool = True) -> str:
     s = raw.lower().replace("²", "2").replace("³", "3")
     s = re.sub(r"[^a-z0-9]", "", s)
     s = UNITS.get(s, s)
-    if s in C.DIMENSION or not s:
+    if s in C.DIMENSION or not raw or raw in NOTHING:
         return s
     if strict:
         raise S.ReviewError("%s is not a unit FormCAD knows. Use one of %s." % (raw, ", ".join(C.DIMENSION)))
     return ""
 
 
-def number(v) -> float:
-    """A number as people write it: 1,234.50 or 1.234,50 or 12,5, with or without a currency sign."""
+SIGNS = {"€": "EUR", "£": "GBP", "¥": "", "$": "", "₹": "INR", "₺": "TRY", "₽": "RUB", "₩": "KRW", "₪": "ILS", "₴": "UAH", "zł": "PLN", "kč": "CZK", "us$": "USD", "a$": "AUD", "c$": "CAD", "nz$": "NZD"}
+MARK = r"(?:[A-Z]{3}|(?:[A-Za-z]{1,2})?\$|[€£¥₹₺₽₩₪₴]|(?i:zł|kč|kr\.?|fr\.?|rs\.?))"
+MONEY = re.compile(r"(?P<a>%s)?\s*(?P<n>[-+]?\s*[\d.,'’ ]+(?:[eE][-+]?\d+)?)\s*(?P<b>%s)?\s*%%?" % (MARK, MARK))
+SHAPE = re.compile(r"(?P<int>\d{1,3}(?:(?P<g>[.,_])\d{3})(?:(?P=g)\d{3})*|\d{1,2}(?:,\d{2})+,\d{3}|\d*)(?:(?P<d>[.,])(?P<dec>\d*))?(?P<e>[eE][-+]?\d+)?")
+NOTHING = ("-", "--", "\u2013", "\u2014")
+
+
+def _parts(v) -> dict:
+    """A written number taken apart. `sure` is the sign that surely parts its decimals; `open` is set when 1,234 or 1.234 could be either."""
+    raw = re.sub("[\u00a0\u202f\u2009\u2007]", " ", str(v)).strip().replace("\u2212", "-")
+    s = raw[1:-1].strip() if raw[:1] == "(" and raw[-1:] == ")" else raw
+    m = MONEY.fullmatch(re.sub(r"(?<=\d)[.,][-\u2013\u2014]+(?=\s|$|[^\d])", "", s))
+    if m is None or m["a"] and m["b"]:
+        raise S.ReviewError("%s is not a number." % raw[:40])
+    n = m["n"].strip()
+    sign = "-" if n[:1] == "-" or s != raw else ""
+    n = re.sub(r"[ '’]", "_", n.lstrip("+-").strip())
+    p = SHAPE.fullmatch(n)
+    if p is None or not re.search(r"\d", n) or p["d"] and p["d"] == p["g"]:
+        raise S.ReviewError("%s is not a number." % raw[:40])
+    whole, dec, group, point = p["int"], p["dec"] or "", p["g"], p["d"]
+    alone = group in (".", ",") and not point and n.count(group) == 1
+    if alone and n[0] == "0":
+        whole, dec = n.split(group)
+        group, point, alone = None, group, False
+    mark = (m["a"] or m["b"] or "").strip()
+    sure = "" if alone else point or {",": ".", ".": ","}.get(group or "", "." if "," in whole else "")
+    return {"sign": sign, "int": re.sub(r"\D", "", whole), "dec": dec, "exp": p["e"] or "", "open": group if alone else "", "sure": sure, "money": SIGNS.get(mark.lower(), mark if re.fullmatch("[A-Z]{3}", mark) else "")}
+
+
+def number(v, decimal: str = "") -> float:
+    """A number as people write it: 1,234.50 or 1.234,50 or 1 234,50 or 12,5, with or without a currency sign. Other words are refused, never taken as zero.
+    `decimal` is the sign that parts the decimals where the number alone does not show it."""
+    if v is None or isinstance(v, str) and not v.strip():
+        return 0.0
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         x = float(v)
     else:
-        s = re.sub(r"[^\d.,\-+eE%]", "", str(v or "").replace("\u2212", "-")).rstrip("%")
-        if not s:
-            return 0.0
-        dot, comma = s.rfind("."), s.rfind(",")
-        if dot >= 0 and comma >= 0:
-            s = s.replace(",", "") if dot > comma else s.replace(".", "").replace(",", ".")
-        elif comma >= 0:
-            s = s.replace(",", "") if s.count(",") > 1 or re.fullmatch(r"[-+]?[1-9]\d{0,2},\d{3}", s) else s.replace(",", ".")
-        elif s.count(".") > 1:
-            s = s.replace(".", "")
-        try:
-            x = float(s)
-        except ValueError:
-            raise S.ReviewError("%s is not a number." % v)
+        p = _parts(v)
+        whole, dec = p["int"], p["dec"]
+        if p["open"] and p["open"] == (decimal or "."):
+            whole, dec = whole[:-3], whole[-3:]
+        x = float("%s%s.%s%s" % (p["sign"], whole or "0", dec or "0", p["exp"]))
     if not math.isfinite(x):
         raise S.ReviewError("%s is not a number." % v)
     return x
 
 
-def amount(v, key: str, hi: float = 1e9) -> float:
-    x = number(v)
+def decimal_of(cells: list) -> str:
+    """The sign that parts the decimals all through a table, or nothing when its numbers do not say or do not agree."""
+    seen = set()
+    for c in cells:
+        try:
+            seen.add(_parts(c)["sure"])
+        except S.ReviewError:
+            continue
+    seen.discard("")
+    return seen.pop() if len(seen) == 1 else ""
+
+
+def amount(v, key: str, hi: float = 1e9, decimal: str = "") -> float:
+    x = number(v, decimal)
+    if key != "waste" and isinstance(v, str) and "%" in v:
+        raise S.ReviewError("%s cannot be a percentage." % SAID.get(key, key))
     if x < 0 or x > hi:
         raise S.ReviewError("%s is 0 to %g." % (SAID.get(key, key), hi))
     return x
@@ -344,6 +384,11 @@ def _head(cells: list) -> dict:
 
 def table_rows(path: str, sheet: str = "") -> list:
     """The cells of a CSV or XLSX file, whichever sign parts its columns."""
+    return _table(path, sheet)[0]
+
+
+def _table(path: str, sheet: str = "") -> tuple:
+    """The cells of a file, and the sign between the columns of a CSV file."""
     if path.lower().endswith(".csv"):
         with open(path, "rb") as fh:
             raw = fh.read(32 * 1024 * 1024 + 1)
@@ -357,14 +402,21 @@ def table_rows(path: str, sheet: str = "") -> list:
                 continue
         else:
             text = raw.decode("latin-1")
-        first = next((x for x in text.splitlines() if x.strip()), "")
-        sep = max(";\t,", key=first.count)
-        return [[c[1:] if c[:2] in ("'=", "'+", "'-", "'@") else c for c in r] for r in csv.reader(text.splitlines(), delimiter=sep)]
+        best: tuple = (-1, [], ",")
+        for sep in ";\t,":
+            try:
+                got = list(csv.reader(io.StringIO(text, newline=""), delimiter=sep))
+            except csv.Error:
+                continue
+            fits = len(find_head(got, ("name",))[1]) * 1000 + min(999, max((len(r) for r in got[:30]), default=0))
+            if fits > best[0]:
+                best = (fits, got, sep)
+        return [[c[1:] if c[:2] in ("'=", "'+", "'-", "'@") else c for c in r] for r in best[1]], best[2]
     if path.lower().endswith(".xlsx"):
         from app.doc import xlsxread
 
         try:
-            return xlsxread.read_rows(path, sheet)
+            return xlsxread.read_rows(path, sheet), ""
         except xlsxread.XlsxError as err:
             raise S.ReviewError(str(err))
     raise S.ReviewError("A price list is read from a .csv or .xlsx file.")
@@ -379,26 +431,72 @@ def find_head(got: list, need: tuple) -> tuple:
     return best
 
 
+class Reader:
+    """Reads the numbers of one file: the file as a whole says whether 1.234 is a thousand and more, or a little over one."""
+
+    def __init__(self, path: str, sep: str, cells: list):
+        self.book = path.lower().endswith(".xlsx")
+        self.decimal = decimal_of([str(c) for c in cells if str(c).strip() and not (self.book and "," not in str(c))])
+        self.said = bool(self.decimal)
+        if not self.decimal and sep == ";":
+            self.decimal = ","
+
+    def __call__(self, text: str, key: str) -> tuple:
+        """The number, and in words how it was read when it could be meant otherwise. A workbook holds true numbers with a point, which stays one."""
+        decimal = "." if self.book and "," not in text else self.decimal
+        try:
+            x = amount(text, key, 500.0 if key == "waste" else 1e9, decimal)
+        except S.ReviewError as err:
+            raise S.ReviewError("%s: %s" % (HEADS[key], err))
+        if self.said or self.book and "," not in text:
+            return x, ""
+        return x, "%s was read as %.10g" % (text, x) if _parts(text)["open"] else ""
+
+
+NUMBERS = (*COSTS, "waste", "pack", "output")
+
+
+def money_of(cells: list, given: str = "") -> str:
+    """The currency that the signs in the cells name; it must be one, and that of the currency column."""
+    said = {given} | {_parts(c)["money"] for c in cells}
+    said.discard("")
+    if len(said) > 1:
+        raise S.ReviewError("it names more than one currency: %s" % ", ".join(sorted(said)))
+    return said.pop() if said else ""
+
+
 def read_file(path: str, cur: str = "") -> dict:
     """The prices in a file, line by line, with what could not be read. Nothing is kept yet."""
-    got = table_rows(path)
+    got, sep = _table(path)
     top, cols = find_head(got, ("name",))
     if not cols or not set(cols.values()) & set(COSTS):
         raise S.ReviewError("No heading row was found. The file needs a row with at least Item and Price; Unit, Labour, Waste, Code, Trade, Supplier and Currency are read too.")
-    found, wrong, seen = [], [], set()
-    names = {c["name"] for c in library()}
+    found, wrong, unsure, seen = [], [], [], set()
+    names = {c["name"] for c in (*library(), *_kits(path)[0])}
+    read = Reader(path, sep, [c for r in got[top + 1:] for i, c in enumerate(r) if cols.get(i) in NUMBERS])
     for n, cells in enumerate(got[top + 1:], top + 2):
         raw = {k: str(cells[i]).strip() for i, k in cols.items() if i < len(cells) and str(cells[i]).strip()}
+        raw = {k: x for k, x in raw.items() if x not in NOTHING or k in ("name", *WORDS)}
         if not raw.get("name") or not any(raw.get(k) for k in COSTS):
             if raw.get("name") and len(raw) > 1:
                 wrong.append({"line": n, "name": raw["name"][:120], "why": "it has no price"})
+            elif any(raw.get(k) for k in COSTS):
+                wrong.append({"line": n, "name": "", "why": "it has a price but no name"})
             continue
         name = raw.pop("name")[:120]
         try:
-            v = {**{k: x for k, x in raw.items() if k in (*WORDS, "currency")}, **{k: amount(raw[k], k) for k in (*COSTS, "waste", "pack", "output") if k in raw}, "unit": unit(raw.get("unit"))}
-            v["currency"] = currency(raw.get("currency") or cur) if raw.get("currency") or cur else ""
+            v, doubts = {k: x for k, x in raw.items() if k in WORDS}, []
+            for k in NUMBERS:
+                if k in raw:
+                    v[k], doubt = read(raw[k], k)
+                    doubts += ["%s: %s" % (HEADS[k], doubt)] if doubt else []
+            v["unit"] = unit(raw.get("unit"))
+            given = currency(raw["currency"]) if raw.get("currency") else ""
+            v["currency"] = money_of([raw[k] for k in COSTS if k in raw], given) or cur
             if raw.get("crew") in names:
                 v["crew"] = raw["crew"]
+            elif raw.get("crew"):
+                doubts.append("there is no crew called %s; the labour price of the file is used" % raw["crew"][:80])
         except S.ReviewError as err:
             wrong.append({"line": n, "name": name, "why": str(err)})
             continue
@@ -407,16 +505,19 @@ def read_file(path: str, cur: str = "") -> dict:
             continue
         seen.add(name)
         found.append({"name": name, **v})
+        unsure += [{"line": n, "name": name, "why": x} for x in doubts]
     b = book()
     new = sum(r["name"] not in b for r in found)
     changed = sum(r["name"] in b and any(abs(row("", b[r["name"]]).get(k, 0.0) - r.get(k, 0.0)) > 1e-6 for k in COSTS if k in r) for r in found)
-    return {"rows": found, "wrong": wrong[:200], "bad": len(wrong), "new": new, "changed": changed, "columns": [HEADS[k] for k in cols.values()], "currency": cur}
+    return {"rows": found, "wrong": wrong[:200], "bad": len(wrong), "unsure": unsure[:200], "new": new, "changed": changed, "columns": [HEADS[k] for k in cols.values()], "currency": cur}
 
 
 def import_file(path: str, cur: str = "", replace: bool = False) -> dict:
     got = read_file(path, cur)
     if not got["rows"]:
-        raise S.ReviewError("No price could be read from the file.")
+        first = got["wrong"][0] if got["wrong"] else None
+        raise S.ReviewError("No price could be read from the file." + (" Line %d, %s: %s" % (first["line"], first["name"], first["why"]) if first else ""))
+    kits = import_kits(path)
     b = {} if replace else book()
     for r in got["rows"]:
         v = dict(r)
@@ -425,7 +526,7 @@ def import_file(path: str, cur: str = "", replace: bool = False) -> dict:
     if len(b) > MOST:
         raise S.ReviewError("The price list holds at most %d items." % MOST)
     _write(S.prices_path(), b)
-    return {"read": len(got["rows"]), "new": got["new"], "changed": got["changed"], "wrong": got["wrong"], "bad": got["bad"], "all": len(b)}
+    return {"read": len(got["rows"]), "new": got["new"], "changed": got["changed"], "wrong": got["wrong"], "bad": got["bad"], "unsure": got["unsure"], "all": len(b), **kits}
 
 
 def export_file(path: str) -> dict:
@@ -452,35 +553,44 @@ def export_file(path: str) -> dict:
     return {"path": path, "prices": len(got), "assemblies": len({x[0] for x in lines}), "crews": len({x[0] for x in people})}
 
 
-def import_kits(path: str) -> dict:
-    """The assemblies and crews of a workbook that export_file wrote, or one filled in the same way."""
+def _kits(path: str) -> tuple:
+    """The crews and assemblies of a workbook that export_file wrote, or one filled in the same way. Nothing is kept yet."""
     from app.doc import xlsxread
-    from app.review import takeoff as T
 
     if not path.lower().endswith(".xlsx"):
-        return {"assemblies": 0, "crews": 0}
-    made = {"assemblies": 0, "crews": 0}
+        return [], {}
     try:
         names = xlsxread.sheet_names(path)
     except (xlsxread.XlsxError, OSError, ValueError) as err:
         raise S.ReviewError(str(err) or "The file is not an Excel workbook.")
-    if "Crews" in names:
-        people: dict = {}
-        for c in table_rows(path, "Crews")[1:]:
-            c = [*c, "", "", "", ""]
-            if c[0].strip() and c[1].strip():
-                people.setdefault(c[0].strip(), []).append({"role": c[1], "count": number(c[2] or 1), "rate": number(c[3])})
-        for name, members in people.items():
-            save_crew({"name": name, "members": members})
-            made["crews"] += 1
-    if "Assemblies" in names:
-        kits: dict = {}
-        for c in table_rows(path, "Assemblies")[1:]:
-            c = [*c, *[""] * 11]
-            if c[0].strip() and c[2].strip():
-                kits.setdefault((c[0].strip(), c[1].strip() or "area"), []).append(
-                    {"name": c[2], "expr": c[3] or "q", "unit": c[4], "unit_cost": number(c[5]), "labour": number(c[6]), "plant": number(c[7]), "pack": number(c[8]), "crew": c[9].strip(), "output": number(c[10])})
-        for (name, kind), lines in kits.items():
-            T.save_recipe(name, kind, lines)
-            made["assemblies"] += 1
-    return made
+
+    def read(sheet: str, n: int, cells: list, i: int, usual: float = 0.0) -> float:
+        text = cells[i].strip()
+        try:
+            return usual if not text or text in NOTHING else number(text, "" if "," in text else ".")
+        except S.ReviewError as err:
+            raise S.ReviewError("%s, line %d, %s: %s" % (sheet, n, cells[0].strip(), err))
+
+    people: dict = {}
+    for n, c in enumerate(table_rows(path, "Crews")[1:], 2) if "Crews" in names else []:
+        c = [*c, "", "", "", ""]
+        if c[0].strip() and c[1].strip():
+            people.setdefault(c[0].strip(), []).append({"role": c[1], "count": read("Crews", n, c, 2, 1.0), "rate": read("Crews", n, c, 3)})
+    kits: dict = {}
+    for n, c in enumerate(table_rows(path, "Assemblies")[1:], 2) if "Assemblies" in names else []:
+        c = [*c, *[""] * 11]
+        if c[0].strip() and c[2].strip():
+            kits.setdefault((c[0].strip(), c[1].strip() or "area"), []).append(
+                {"name": c[2], "expr": c[3] or "q", "unit": c[4], "crew": c[9].strip(), **{k: read("Assemblies", n, c, i) for k, i in (("unit_cost", 5), ("labour", 6), ("plant", 7), ("pack", 8), ("output", 10))}})
+    return [clean_crew({"name": k, "members": v}) for k, v in people.items()], kits
+
+
+def import_kits(path: str) -> dict:
+    from app.review import takeoff as T
+
+    people, kits = _kits(path)
+    for c in people:
+        save_crew(c)
+    for (name, kind), lines in kits.items():
+        T.save_recipe(name, kind, lines)
+    return {"assemblies": len(kits), "crews": len(people)}

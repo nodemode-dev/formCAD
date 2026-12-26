@@ -102,8 +102,10 @@ export class PriceList extends Dialog {
     const body = { path, currency: String(bim.review?.takeoff?.currency ?? '') };
     try {
       const look = await req<Json>('POST', `${URL}/prices/import`, { ...body, dry: true });
-      const wrong = (look.wrong as Json[]).slice(0, 5).map((w) => `${t('Line')} ${w.line}: ${w.name}, ${t(String(w.why))}`);
-      const ok = Number(look.read) > 0 && await confirmAction(t('Import Prices'), `${look.read} ${t('prices read')}: ${look.new} ${t('new')}, ${look.changed} ${t('changed')}, ${look.bad} ${t('left out')}. ${(look.columns as string[]).map((c) => t(c)).join(', ')}.`, 'Import');
+      const said = (w: Json): string => `${t('Line')} ${w.line}: ${w.name}${w.name ? ', ' : ''}${t(String(w.why))}`;
+      const left = look.wrong as Json[], open = (look.unsure ?? []) as Json[];
+      const wrong = [...left.slice(0, 6).map((w) => `${t('Left out')}, ${said(w)}`), Number(look.bad) > 6 ? `${Number(look.bad) - 6} ${t('more left out')}` : '', ...open.slice(0, 6).map((w) => `${t('Please check')}, ${said(w)}`), open.length > 6 ? `${open.length - 6} ${t('more to check')}` : ''].filter(Boolean);
+      const ok = Number(look.read) > 0 && await confirmAction(t('Import Prices'), `${look.read} ${t('prices read')}: ${look.new} ${t('new')}, ${look.changed} ${t('changed')}, ${look.bad} ${t('left out')}. ${(look.columns as string[]).map((c) => t(c)).join(', ')}.${wrong.length ? ` ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? '; ...' : '.'}` : ''}`, 'Import');
       if (!ok) { this.rep.set(wrong, wrong.length > 0); return; }
       const r = await req<Json>('POST', `${URL}/prices/import`, body);
       await Promise.all([loadCrews(), loadRecipes()]);

@@ -164,11 +164,9 @@ def _shape(it: dict, raw: dict, R: dict | None) -> None:
                 formula.value(str(f.get("expr") or "q"), dict.fromkeys(NAMES, 1.0))
             except ArithmeticError:
                 pass
-            pack = float(f.get("pack") or 0.0)
-            if not 0.0 <= pack <= 1e6:
-                raise S.ReviewError("A pack size is 0 to 1000000.")
+            pack = P.amount(f.get("pack"), "pack", 1e6)
             line = {"name": str(f.get("name") or "Material")[:80], "expr": str(f.get("expr") or "q")[:200], "unit": str(f.get("unit") or "")[:12],
-                    "unit_cost": float(f.get("unit_cost") or 0.0), "labour": float(f.get("labour") or 0.0), **({"pack": pack} if pack else {}), **{k: P.amount(f[k], k) for k in ("plant", "sub") if f.get(k)}}
+                    "unit_cost": P.amount(f.get("unit_cost"), "unit_cost"), "labour": P.amount(f.get("labour"), "labour"), **({"pack": pack} if pack else {}), **{k: P.amount(f[k], k) for k in ("plant", "sub") if f.get(k)}}
             if f.get("crew"):
                 _crew(R, line, {"crew": f["crew"], "output": f.get("output") or 0.0})
             out.append(line)

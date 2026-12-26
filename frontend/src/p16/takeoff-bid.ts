@@ -15,7 +15,6 @@ const QUOTE: FileKind[] = [{ name: 'Priced list', extensions: ['xlsx', 'csv'] }]
 const XLSX: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }];
 const LETTER: FileKind[] = [{ name: 'PDF document', extensions: ['pdf'] }, { name: 'Word document', extensions: ['docx'] }];
 const take = (): Json => (bim.review?.takeoff ?? {}) as Json;
-const number = (v: string | boolean): number => { const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 
 /** Every markup and tax of the bid in its order; Overhead, Profit and Tax cannot be removed. */
 export function markups(): { el: HTMLElement; paint(): void } {
@@ -26,7 +25,7 @@ export function markups(): { el: HTMLElement; paint(): void } {
   const grid: Grid = editGrid([
     { key: 'name', head: 'Markup or tax', kind: 'text', width: 92, off: fixed }, { key: 'percent', head: '%', kind: 'num', width: 40 }, { key: 'fixed', head: 'Amount', kind: 'num', width: 52, off: fixed },
     { key: 'on', head: 'Worked out on', kind: 'pick', width: 84, picks: () => BASES.map(([k, v]) => [k, t(v)]) }, { key: 'up', head: 'Up', kind: 'act' }, { key: 'drop', head: 'Remove', kind: 'act', off: fixed },
-  ], (r, k, v) => put(lines().map((x) => (x.id === r.id ? { ...x, [k]: k === 'percent' || k === 'fixed' ? number(v) : v } : x))), (r, k) => {
+  ], (r, k, v) => put(lines().map((x) => (x.id === r.id ? { ...x, [k]: v } : x))), (r, k) => {
     const all = lines(), i = all.findIndex((x) => x.id === r.id);
     if (k === 'drop') { if (!fixed(r)) put(all.filter((x) => x.id !== r.id)); return; }
     if (i > 0) { all.splice(i - 1, 0, ...all.splice(i, 1)); put(all); }
