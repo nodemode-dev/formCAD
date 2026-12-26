@@ -261,7 +261,8 @@ class SheetBuilder:
         pat = None
         if pstyle is not None and pstyle["linetype"]:
             _nm, p = self.cache.get(self.spaceKey)["ctx"].lt_pattern(pstyle["linetype"])
-            pat = (p, ltscale) if p else None
+            own = plotstyle.PATTERNS.get(pstyle["linetype"].casefold())
+            pat = (p, ltscale) if p else (own, 1.0 / s) if own else None
         elif lt is not None and lt.get("pattern"):
             pat = (lt["pattern"], lt.get("scale", 1.0))
         dash = None

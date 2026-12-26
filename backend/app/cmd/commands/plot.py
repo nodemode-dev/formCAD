@@ -324,7 +324,7 @@ def report_table(ctx, t):
 
 @command("stylesmanager", aliases=("stylesmgr",), group="output", label="Plot Style Manager", description="List, create, copy, edit, load and save plot style tables.", menu="File > Plot Style Manager...", repeatable=False)
 def stylesmanager(ctx):
-    for t in plotstyle.listing(ctx.d):
+    for t in styleops.apply(ctx.doc, "list", {})["tables"]:
         report_table(ctx, t)
     while True:
         o = yield ctx.keyword("Enter an option", ["List", "Get", "New", "Copy", "Delete", "Style", "Add", "Remove", "Load", "Save", "Use", "eXit"], "eXit")
@@ -333,7 +333,7 @@ def stylesmanager(ctx):
         k = o.value
         try:
             if k == "List":
-                for t in plotstyle.listing(ctx.d):
+                for t in styleops.apply(ctx.doc, "list", {})["tables"]:
                     report_table(ctx, t)
             elif k == "Get":
                 n = yield ctx.text("Enter plot style table name")
@@ -383,8 +383,13 @@ def stylesmanager(ctx):
             elif k == "Save":
                 n = yield ctx.text("Enter plot style table name")
                 if n.kind == "text":
-                    r = styleops.apply(ctx.doc, "save", {"name": n.value})
+                    p = yield ctx.text("Enter file name (.ctb, .stb, .fcpsc or .fcpsn), or press Enter for FormCAD's own folder")
+                    if p.kind == "text":
+                        need_style_file(ctx, p.value)
+                    r = styleops.apply(ctx.doc, "save", {"name": n.value, "path": str(p.value).strip() if p.kind == "text" else None})
                     ctx.say("Saved to %s." % r["path"])
+                    for line in r["notes"]:
+                        ctx.say(line)
             elif k == "Use":
                 lay = yield ctx.text("Enter layout name", current_name(ctx))
                 n = yield ctx.text("Enter plot style table name or None")
