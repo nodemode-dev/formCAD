@@ -51,7 +51,7 @@ const WAYS: readonly Way[] = [
   { template: 'bim', name: 'Building', line: 'Walls, floors, sheets and lists', icon: 'bim' },
   ...TRADES.map((x) => ({ cmd: `trade-${x.id}`, name: x.name, line: x.line, icon: x.icon })),
 ];
-const COVERED = new Set<string>(['drawing-mm-a3', 'part', 'assembly', 'bim', ...TRADES.map((x) => x.id)]);
+const COVERED = new Set<string>(['part', 'assembly', 'bim', ...TRADES.map((x) => x.id)]);
 
 const CATEGORIES: readonly ('All' | Category)[] = ['All', 'Drawing', 'Model', 'Graph'];
 

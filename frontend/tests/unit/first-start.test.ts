@@ -8,7 +8,8 @@ import { inchPlace } from '../../src/ui/home-units';
 import { manualPage } from '../../src/ui/manual-text';
 import { readSession, sessionOf } from '../../src/ui/restore-session';
 import { wordScore } from '../../src/ui/search-words';
-import { THEMES } from '../../src/ui/themes';
+import { accentInk, contrast, readableAccent, THEMES } from '../../src/ui/themes';
+import { fitTools } from '../../src/ui/tool-sets';
 
 const doc = (id: string, path: string | null): DocSummary => ({ id, name: id, path, modified: '', rev: 0, kind: 'drawing', dirty: false });
 
@@ -117,5 +118,35 @@ describe('Tab in a dialog', () => {
     expect(d.scrim.contains(document.activeElement)).toBe(true);
     d.close();
     expect(document.activeElement?.id).toBe('behind');
+  });
+});
+
+describe('words in the accent colour can be read', () => {
+  it.each(Object.entries(THEMES))('%s', (_id, theme) => {
+    for (const accent of ['#9a7bd8', '#f97316', '#ffe14d', '#1d4ed8', '#7c7c7c']) {
+      const c = readableAccent(accent, theme);
+      for (const k of ['--bg-primary', '--bg-secondary', '--bg-tertiary', '--bg-node']) if (theme.vars[k]) expect(contrast(c, theme.vars[k])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(c, accentInk(c))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('an accent that can be read already stays as chosen', () => {
+    expect(readableAccent('#9a7bd8', THEMES['form-dark'])).toBe('#9a7bd8');
+    expect(readableAccent('#9a7bd8', THEMES['light'])).not.toBe('#9a7bd8');
+  });
+});
+
+describe('folding tools', () => {
+  const widths = [[60, 60, 60, 60], [60, 60, 60, 60, 60, 60, 60, 60], [60, 60, 60], [120, 60]], heads = [60, 60, 60, 60];
+  const total = (counts: number[]): number => counts.reduce((sum, n, g) => sum + Math.max(heads[g], widths[g].slice(0, n).reduce((a, b) => a + b, 0)) + 17, 0);
+
+  it('fits every width down to one tool for each group and shows all when there is room', () => {
+    expect(fitTools(widths, heads, 2000, 17)).toEqual([4, 8, 3, 2]);
+    for (let room = 370; room < 1200; room += 10) {
+      const counts = fitTools(widths, heads, room, 17);
+      expect(total(counts)).toBeLessThanOrEqual(room);
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(1);
+    }
+    expect(Math.min(...fitTools(widths, heads, 640, 17))).toBe(2);
   });
 });

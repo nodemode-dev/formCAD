@@ -460,6 +460,11 @@ export class SettingsDialog extends Dialog {
       this.open();
       this.openers(true);
     }
+    if (section === 'language') {
+      const row = this.sections.get('User Preferences')?.querySelector<HTMLElement>('.cv-field');
+      if (row) this.showRow('User Preferences', row);
+      return;
+    }
     if (section && this.sections.has(section)) {
       this.showSection(section);
       this.scrollToSection(section, 'auto');

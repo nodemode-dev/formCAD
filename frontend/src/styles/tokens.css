@@ -281,7 +281,6 @@ body.theme-light {
   --sm-bend-up: #0f9d6e;
   --sm-bend-down: #b45309;
   --text-muted: color-mix(in srgb, var(--text-secondary) 90%, var(--bg-primary));
-  --accent-ink: color-mix(in srgb, var(--accent-color) calc(52% * var(--accent-intensity)), var(--text-primary));
   --ok: #166534;
   --ok-soft: #166534;
   --warn: #7c4a03;
@@ -291,6 +290,8 @@ body.theme-light {
 }
 
 :root:not([data-oled]) body:not(.theme-light) { --text-muted: color-mix(in srgb, var(--text-secondary) 93%, var(--bg-primary)); }
+
+html[dir='rtl'] :is(input, textarea, output, td, dd, code, pre, .cv-hf-size, .cv-hf-when, .cv-status span, .cv-dock :is(span, p)) { unicode-bidi: plaintext; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {

@@ -44,7 +44,7 @@ export const WORDS: Readonly<Record<string, string>> = {
   'x:rectang': 'rectangle square box',
   'x:pline': 'polyline path',
   'x:hatch': 'fill pattern shade',
-  'x:fillet': 'round corner radius',
+  'x:fillet': 'round rounded corner radius',
   'x:chamfer': 'bevel corner',
   'x:explode': 'break apart split ungroup',
   'x:insert': 'block symbol place',
@@ -60,11 +60,24 @@ export const WORDS: Readonly<Record<string, string>> = {
   'p12-cam-panel': 'cnc gcode toolpath milling machining',
   'p12-turn-panel': 'lathe turning',
   'p13-study-panel': 'fea stress simulation load strength',
-  'trade-review': 'pdf markup redline comment',
-  'trade-takeoff': 'quantities measure estimate count area pdf',
-  'trade-civil': 'survey points terrain contour road site land',
-  'trade-steel': 'beam column connection rebar reinforcement structure',
-  'p16-new-project': 'building bim house architecture',
+  'trade-review': 'pdf markup redline comment punch list',
+  'trade-takeoff': 'estimate estimating quantities quantity measure count area pdf price cost bid',
+  'trade-civil': 'survey points terrain contour road site land cut fill earthworks grading parcel lot boundary drainage pipe alignment corridor',
+  'trade-steel': 'beam column connection rebar reinforcement structure shop drawing fabrication nc1 bolt weld',
+  'p16-new-project': 'building bim house architecture door window wall schedule room floor roof stair',
+  'p16-draw-door': 'opening',
+  'p16-issues-panel': 'punch list defect clash bcf topic snag',
+  'tr-ground': 'cut fill earthworks volume surface contour grading terrain',
+  'tr-roads': 'alignment corridor profile street',
+  'tr-land': 'parcel lot boundary property plot',
+  'tr-water': 'drainage storm sewer pipe',
+  'tr-survey': 'points import coordinates total station field book',
+  'tr-shop': 'shop drawing fabrication nc1 cutting list',
+  'tr-export-takeoff': 'estimate workbook excel price cost quantities',
+  'tr-symbols': 'count symbol',
+  'pt-fillet': 'rounded round corner radius edge',
+  'pt-chamfer': 'bevel edge corner',
+  'x:sketchdim': 'smart dimension size sketch',
   'live-panel': 'team share together collaborate',
   'agent-dock': 'ai assistant claude chat robot',
   'x:script': 'automation batch run',
@@ -74,12 +87,14 @@ export const WORDS: Readonly<Record<string, string>> = {
 
 const plain = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+const SMALL = new Set(['a', 'an', 'and', 'the', 'to', 'of', 'in', 'on', 'for', 'with', 'how', 'do', 'i', 'my']);
+
 /** How well what was typed fits by whole words or their beginnings. Nothing when a typed word is found nowhere. */
 export function wordScore(query: string, label: string, more = ''): number | null {
   const want = plain(query), name = plain(label);
   if (!want) return 0;
   if (name === want) return 1000;
-  const typed = want.split(' '), own = name.split(' '), all = [...own, ...plain(more).split(' ')];
+  const every = want.split(' '), named = every.filter((w) => !SMALL.has(w)), typed = named.length ? named : every, own = name.split(' '), all = [...own, ...plain(more).split(' ')];
   const fits = (words: string[]): boolean => typed.every((w) => words.some((x) => x.startsWith(w)));
   if (name.startsWith(want)) return 900 - Math.min(90, name.length);
   if (fits(own)) return 800 - Math.min(90, name.length);

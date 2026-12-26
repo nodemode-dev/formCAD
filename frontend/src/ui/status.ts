@@ -30,6 +30,8 @@ const UNIT_NAMES: Record<number, [string, string]> = {
 };
 const LINEAR_NAMES: Record<number, string> = { 1: 'Scientific', 2: 'Decimal', 3: 'Engineering', 4: 'Architectural', 5: 'Fractional' };
 
+const KERNEL_ASK = 2000;
+
 interface MemoryProbe { usedJSHeapSize?: number }
 
 export class StatusBar {
@@ -52,6 +54,7 @@ export class StatusBar {
   private readonly host: HTMLElement;
   private kernelState: Pick<KernelStatus, 'available' | 'version' | 'installing' | 'progress' | 'newer'> | null = null;
   private kernelFault = '';
+  private kernelAsk = 0;
   private hintText = '';
   private errText = '';
   private errTimer = 0;
@@ -94,19 +97,7 @@ export class StatusBar {
     d.jobs.onChange(() => this.syncJobs());
     d.sysvars.onChange(() => this.syncToggles());
     d.docs.onChange(() => this.syncToggles());
-    events.on('kernel', (e) => {
-      const base = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
-      this.kernelState = {
-        available: typeof e.available === 'boolean' ? e.available : base.available,
-        version: e.version !== undefined ? e.version : base.version,
-        installing: typeof e.installing === 'boolean' ? e.installing : base.installing,
-        progress: typeof e.progress === 'number' ? e.progress : base.progress,
-        newer: e.newer ?? base.newer,
-      };
-      if (this.kernelState.installing) this.kernelFault = '';
-      else if (base.installing) this.installEnded(e.message ?? '');
-      this.syncKernel();
-    });
+    events.on('kernel', (e) => this.takeKernel(e));
     events.onState((s) => {
       const gone = s === 'closed';
       if (gone !== this.offline) { this.offline = gone; this.showEngine(); }
@@ -244,6 +235,30 @@ export class StatusBar {
     if (await confirmAction(`${t('Kernel')} ${k.newer}`, t('Download the newer geometry kernel? The one you have keeps working until the new one is checked and running. Your drawings do not change.'), 'Download')) this.installKernel();
   }
 
+  private takeKernel(e: Partial<KernelStatus>): void {
+    const base = this.kernelState ?? { available: false, version: null, installing: false, progress: 0 };
+    this.kernelState = {
+      available: typeof e.available === 'boolean' ? e.available : base.available,
+      version: e.version !== undefined ? e.version : base.version,
+      installing: typeof e.installing === 'boolean' ? e.installing : base.installing,
+      progress: typeof e.progress === 'number' ? e.progress : base.progress,
+      newer: e.newer ?? base.newer,
+    };
+    if (this.kernelState.installing) { this.kernelFault = ''; this.askKernel(); }
+    else if (base.installing) this.installEnded(e.message ?? '');
+    this.syncKernel();
+  }
+
+  /** While an install runs the engine is asked too, so that a lost message cannot leave the button at some percent. */
+  private askKernel(): void {
+    if (this.kernelAsk) return;
+    this.kernelAsk = window.setTimeout(() => {
+      this.kernelAsk = 0;
+      if (!this.kernelState?.installing) return;
+      api.kernelStatus().then((s) => this.takeKernel(s), () => this.askKernel());
+    }, KERNEL_ASK);
+  }
+
   /** An install that ended without a kernel says so on screen: the reason is on the button and in a notice that offers another try. */
   private installEnded(message: string): void {
     const k = this.kernelState;
@@ -263,7 +278,8 @@ export class StatusBar {
     this.syncKernel();
     api.kernelInstall().then((s) => {
       this.kernelState = { available: s.available, version: s.version, installing: s.installing, progress: s.progress, newer: s.newer };
-      if (!s.installing && !this.kernelFault) this.installEnded(s.message ?? '');
+      if (s.installing) this.askKernel();
+      else if (!this.kernelFault) this.installEnded(s.message ?? '');
       this.syncKernel();
     }).catch((e: unknown) => {
       this.kernelState = before;
