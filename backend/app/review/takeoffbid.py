@@ -251,7 +251,7 @@ def edit_quote(R: dict, qid: str, raw: dict) -> dict:
     new = _quote(R, raw, q)
     use = raw.get("chosen") if raw.get("chosen") is not None else chosen.get(was) == qid
     if use and level(R, new)["level"] is None:
-        raise S.ReviewError(level(R, new)["note"] or "The quote has no amount yet.")
+        raise S.ReviewError(level(R, new)["why"] or "The quote has no amount yet.")
     q.update(new)
     if chosen.get(was) == qid:
         del chosen[was]
@@ -289,7 +289,7 @@ def level(R: dict, q: dict, want: list | None = None) -> dict:
     amount = q["amount"] if q["amount"] is not None else round(sum(x["total"] or 0.0 for x in lines), 2) if any(x["total"] is not None for x in lines) else None
     extra = round(sum(a["amount"] for a in q["adjust"]), 2)
     note = "Type an exchange rate for %s." % q["currency"] if k is None else "The quote has no amount yet." if amount is None else ""
-    return {"amount": amount, "adjusted": extra, "level": None if note else C.cents(amount * k + extra), "lines": lines, "missing": missing, "note": note}
+    return {"amount": amount, "adjusted": extra, "level": None if note else C.cents(amount * k + extra), "lines": lines, "missing": missing, "why": note}
 
 
 def compare(R: dict) -> dict:
@@ -306,7 +306,7 @@ def compare(R: dict) -> dict:
         for q in R["quotes"]:
             if q["trade"].casefold() == key:
                 v = level(R, q, want)
-                rows.append({**q, **v, "against": None if v["level"] is None else round(v["level"] - own, 2), "chosen": chosen.get(key) == q["id"]})
+                rows.append({**q, **v, "amount": q["amount"], "worked": v["amount"], "against": None if v["level"] is None else round(v["level"] - own, 2), "chosen": chosen.get(key) == q["id"]})
         have = [r["level"] for r in rows if r["level"] is not None]
         for r in rows:
             r["lowest"] = bool(have) and r["level"] == min(have)

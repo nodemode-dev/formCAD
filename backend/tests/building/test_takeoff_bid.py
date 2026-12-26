@@ -187,7 +187,7 @@ def test_quotes_are_compared_on_one_footing_and_one_takes_the_place_of_the_own_c
     t = doc.get("/review/takeoff/quotes")["trades"][0]
     by = {q["id"]: q for q in t["quotes"]}
     assert t["own"] == 2200 and by[a]["level"] == 2350 and by[b]["level"] == 1800
-    assert by[b]["missing"] == ["Grilles"] and by[b]["lowest"] and by[c]["level"] is None and "EUR" in by[c]["note"]
+    assert by[b]["missing"] == ["Grilles"] and by[b]["lowest"] and by[c]["level"] is None and "EUR" in by[c]["why"]
     with pytest.raises(Refused, match="exchange rate"):
         doc.patch("/review/takeoff/quotes/%s" % c, {"values": {"chosen": True}})
     doc.patch("/review/takeoff/quotes/%s" % a, {"values": {"chosen": True}})
