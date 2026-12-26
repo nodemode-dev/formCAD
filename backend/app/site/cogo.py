@@ -112,6 +112,32 @@ def closure(raw: dict) -> dict:
             "misclosure_bearing": P.bearing_text(w["ex"], w["ey"]) if miss > 0.05 else "", "precision": round(w["run"] / miss) if miss > 0.05 else None, "area_m2": round(abs(w["area"]) / 1e6, 3), "area": round(abs(w["area"]) / k / k, 3)}
 
 
+def live(raw: dict) -> dict:
+    """The closure of what is typed so far: lines that cannot be read yet are named, the others are followed."""
+    u = unit_of(raw.get("unit"))
+    k = UNITS[u] * 1000.0
+    good, bad = [], []
+    for i, line in enumerate(str(raw.get("courses") or "").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            good.append(read(line + "\nN 0 E 1")[0])
+        except SiteError as err:
+            bad.append({"line": i, "why": str(err)})
+    out = {"unit": u, "courses": len(good), "bad": bad, "points": [], "closure": None, "back": ""}
+    try:
+        w = walk(good, [0.0, 0.0], k)
+        out["points"] = [[round(x / k, 4), round(y / k, 4)] for x, y in w["ring"]]
+        miss = math.hypot(w["ex"], w["ey"])
+        if miss > 0.05:
+            out["back"] = "%s %.3f" % (P.bearing_text(-w["ex"], -w["ey"]), miss / k)
+        if len(good) > 1:
+            out["closure"] = closure({"courses": good, "unit": u})
+    except SiteError as err:
+        bad.append({"line": 0, "why": str(err)})
+    return out
+
+
 def parcel(St: dict, raw: dict) -> dict:
     """A parcel from the courses of a deed; what the courses miss by is spread over them by their lengths when asked."""
     out = closure(raw)

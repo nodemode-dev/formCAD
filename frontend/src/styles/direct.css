@@ -12,6 +12,8 @@
 
 .cv-view3d.dx-live.is-empty .v3-note { visibility: hidden; opacity: 0; }
 .dx-strip { position: absolute; left: var(--space-2); right: 160px; bottom: 46px; width: max-content; margin: 0 auto; z-index: var(--z-selected); display: flex; align-items: center; gap: var(--space-3); min-height: 34px; max-width: calc(100% - 168px); padding: 3px var(--space-3); border: 1px solid var(--glass-border); border-radius: var(--radius-md); background: var(--surface-1); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: var(--fs-12); visibility: hidden; pointer-events: none; }
+.dx-read { position: absolute; right: var(--space-2); bottom: 12px; z-index: var(--z-raised); max-width: 45%; overflow: hidden; padding: 3px var(--space-2); border: 1px solid var(--glass-border); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-primary); font-size: var(--fs-12); text-overflow: ellipsis; white-space: nowrap; visibility: hidden; pointer-events: none; }
+.dx-read.is-on { visibility: visible; }
 .dx-strip.is-on { visibility: visible; pointer-events: auto; }
 .dx-hint { min-width: 0; color: var(--text-secondary); }
 .dx-field { flex: none; display: flex; align-items: center; gap: var(--space-1); }
@@ -55,7 +57,7 @@
 .dx-mat .cv-input { flex: 1 1 auto; min-width: 0; }
 .dx-brush .u8-btn { min-width: 76px; }
 .dx-brush .u8-btn.is-primary { min-width: 104px; }
-.dx-brush .u8-btn.is-on { border-color: var(--accent-color); }
+.dx-panel .u8-btn.is-on { border-color: var(--accent-color); }
 .dx-pic { display: grid; gap: var(--space-2); min-width: 0; }
 .dx-picname { min-height: 32px; margin: 0; overflow: hidden; }
 .dx-own { width: 26px; height: 26px; padding: 0; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: transparent; cursor: pointer; }

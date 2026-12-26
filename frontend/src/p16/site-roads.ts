@@ -2,7 +2,10 @@ import { setClass } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
 import { alignmentsOf, ask, chart, choice, gridTable, m, mm, pair, pick, rows, section, site, thingList, type Section } from './site-forms';
+import { saveTable } from './site-land';
+import { sectionPicker } from './site-template';
 import { bim, type Json } from './store';
+import { text } from '../u8/net';
 
 function drawRoad(): Section {
   const s = section('Draw an alignment');
@@ -134,20 +137,26 @@ function road(): Section {
     if (!sel.get()) { rep.set([t('Draw an alignment first.')], true); return; }
     const f = follow.get();
     const targets = f ? [{ side: side.get(), kind: what.get(), follow: f.startsWith('o:') ? { offset: f.slice(2) } : { alignment: f.slice(2) } }] : [];
-    const r = await site('corridor_make', { alignment: sel.get(), regions: [{ assembly: assembly() }], crossfall: fall.get() ?? 2.5, superelevation: sup.get() || null, step: mm(step.get(), 5), targets, finish: carve.get() });
+    let regions: Json[];
+    try { regions = form.regions() ?? [{ assembly: assembly() }]; } catch (e) { rep.set([text(e)], true); return; }
+    const r = await site('corridor_make', { alignment: sel.get(), regions,crossfall: fall.get() ?? 2.5, superelevation: sup.get() || null, step: mm(step.get(), 5), targets, finish: carve.get() });
     if (!r) return;
     const v = r.volumes as Json | null;
     rep.set([`${r.id} · ${r.sections} ${t('sections')}`, v ? `${t('Cut')} ${v.cut_m3} m³ · ${t('Fill')} ${v.fill_m3} m³ · ${t('Net')} ${v.net_m3} m³` : t('Add a surface to get earthworks.'), Number(r.misses) ? `${r.misses} ${t('slopes did not reach the ground')}` : ''], false);
     void view(at);
   };
-  s.body.append(sel.el, kind.el, pair(lane.el, n.el), pair(edge.el, fall.el), pair(cut.el, fill.el), pair(sup.el, step.el), side.el, follow.el, what.el, carve.el,
+  const plain = [kind.el, pair(lane.el, n.el), edge.el];
+  const shape = (): void => { for (const e of plain) setClass(e, 'is-gone', form.on()); for (const e of form.more) setClass(e, 'is-gone', !form.on()); };
+  const form = sectionPicker(cut, fill, () => shape());
+  shape();
+  s.body.append(sel.el, form.top, ...plain, ...form.more, fall.el, pair(cut.el, fill.el), pair(sup.el, step.el), side.el, follow.el, what.el, carve.el,
     buttons(button('Make road', () => void make(), 'primary'), button('Make a separate finished ground',() => void site('corridor_finish', { ids: [] }).then((r) => { if (r) rep.set([`${r.id} ${r.name}`, `${Number(r.triangles).toLocaleString()} ${t('triangles')}`]); }))), rep.el, fig.el,
     pair(slide.el), buttons(button('Previous section', () => void view(at - 1)), button('Next section', () => void view(at + 1)), button('Mass haul', () => {
       const c = corr();
       if (c) void bim.siteGet<Json>(`corridors/${encodeURIComponent(String(c.id))}/masshaul`).then((r) => { if (r) { fig.set([{ pts: ((r.rows ?? []) as Json[]).map((x) => [Number(x.sta) / 1000, Number(x.ordinate_m3)]), cls: 'sc-design' }], { unitX: t('station m'), unitY: 'm³' }); rep.set([`${t('Final ordinate')} ${r.final_m3} m³ · ${t(String(r.balance))}`, `${t('Peak')} ${r.peak_m3} m³ · ${t('Trough')} ${r.trough_m3} m³`]); } });
-    })));
+    }), button('Save the volumes by station...', () => { const c = corr(); if (c) void saveTable('earthwork', 'volumes.csv', String(c.id)).then((v) => { if (v) rep.set([v]); }); else rep.set([t('Make a road first')], true); })));
   let sig = '';
-  return { root: s.root, body: s.body, paint: () => { sel.paint(); follow.paint(); const c = corr(); const k = JSON.stringify([c?.id, c?.volumes, c?.triangles]); if (k !== sig) { sig = k; void view(at); } } };
+  return { root: s.root, body: s.body, paint: () => { sel.paint(); follow.paint(); form.paint(); const c = corr(); const k = JSON.stringify([c?.id, c?.volumes, c?.triangles]); if (k !== sig) { sig = k; void view(at); } } };
 }
 
 function junction(): Section {

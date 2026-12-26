@@ -6,6 +6,7 @@ import numpy as np
 
 from app.building import detailing as DT
 from app.building import steel as S
+from app.building import steelhold
 
 HEAD = ("order", "drawing", "phase", "piece", "grade", "quantity", "profile", "code", "length", "height", "width", "flange", "web", "radius", "mass_m", "paint_m",
         "web_start", "web_end", "flange_start", "flange_end", "text1", "text2", "text3", "text4")
@@ -175,6 +176,8 @@ def _slanted(loop: list, L: float, ends: tuple, face_y: float | None = None, fac
                 f = d0 / (d0 - d1)
                 kept.append((q[0] + (p[0] - q[0]) * f, q[1] + (p[1] - q[1]) * f, 0.0))
         out = [q for i, q in enumerate(kept) if math.dist(q[:2], kept[i - 1][:2]) > 1e-6]
+        if len(out) < 3:
+            raise Nc1Error("The cuts of this member leave nothing of its %s; make it longer or change its cuts." % ("web" if face_y is None else "flange"))
     return out + [out[0]]
 
 
@@ -242,15 +245,15 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
     piece = piece or e["id"]
     a, b = S.axis(h, e)
     ca, cb = DT.cut_axis(h, e)
-    trim0 = float(np.linalg.norm(ca - a))
-    L = float(np.linalg.norm(cb - ca))
+    trim0 = float(np.dot(ca - a, S.frame(h, e)[1]))
+    L =float(np.linalg.norm(cb - ca))
     code = {"i": "I", "circle": "RO", "channel": "U", "angle": "L", "tee": "T"}.get(p["kind"], "M")
     ip = DT._i(p)
     tw, tf = (ip["tw"], ip["tf"]) if p["kind"] == "i" else (p["tw"], p["tf"]) if p["kind"] in ("channel", "tee") else (p["t"], p["t"]) if p.get("t") else (0.0, 0.0)
     Y, _Z, hgt, wid = axes(p)
     r = S.record(p.get("name")).get("r", 0.0)
     mass, paint = round(S.area(S.full(p)) * 1e-6 * S.DENSITY, 3), round(S.girth(S.full(p)) / 1000.0, 3)
-    flat = p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not e.get("cuts")
+    flat = p["kind"] == "rect" and not p.get("t") and str(p.get("name") or "").startswith("FL") and not any(c["type"] != "drill" for c in e.get("cuts") or [])
     if p["kind"] == "circle" and not p.get("t"):
         code = "RU"
     elif flat:
@@ -284,6 +287,8 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
                             bev[i] = (c["angle"], c["root"])
             lines += _contour(face, loop, bev)
         lines += _contour("v", _slanted(_web_loop(L, p["d"], cuts), L, ends, face_z=p["w"] / 2.0))
+    if shaped and p["kind"] not in ("i", "channel"):
+        lines += _tube_or_angle(p, L, cuts, ends, shaped)
     hl = DT.holes(h).get(e["id"], [])
     if hl:
         lines.append("BO")
@@ -291,7 +296,11 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
             x, y, face = member_local(h, e, hole["at"], trim0, hole["normal"])
             if flat and Y[1] and p["w"] > p["d"]:
                 y = p["w"] / 2.0 + float(np.dot(np.asarray(hole["at"], float) - a, S.frame(h, e)[2]))
-            lines.append(_hole_line(face, x, y, hole["d"], hole.get("slot", 0.0)))
+            turn = 0.0
+            if hole.get("slot") and hole.get("slot_dir"):
+                x2, y2, _f2 = member_local(h, e, np.asarray(hole["at"], float) + 10.0 * np.asarray(hole["slot_dir"], float), trim0, hole["normal"])
+                turn = round(math.degrees(math.atan2(y2 - y, x2 - x)), 3) + 0.0 if not flat else 0.0
+            lines.append(_hole_line(face, x, y, hole["d"], hole.get("slot", 0.0), turn))
     marks = []
     for P in DT.all_parts(h).values():
         marks += P["marks"].get(e["id"], [])
@@ -303,6 +312,26 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
     lines += ["SI", _sign("v", min(100.0, L / 4.0), hgt / 2.0, piece)]
     lines.append("EN")
     return "\n".join(lines) + "\n"
+
+
+def _tube_or_angle(p: dict, L: float, cuts: list, ends: tuple, shaped: list) -> list:
+    """Copes of a hollow section and of an angle on every side they reach; any other cut is refused and not left out."""
+    t = p.get("t")
+    if p["kind"] not in ("rect", "angle") or not t or any(c["type"] != "cope" for c in shaped):
+        raise Nc1Error("A %s on %s cannot be written into an NC1 file. Cope it, cut its end at an angle or leave its end square." % (shaped[0]["type"], p.get("name") or "this section"))
+    for c in shaped:
+        far = c["flange"] == "bottom" or p["kind"] == "rect"
+        if far and c["depth"] <= t or c["depth"] >= p["d"] - t:
+            raise Nc1Error("A cope %g mm deep ends inside a wall of %s; make it deeper than %g mm and less than %g mm." % (c["depth"], p.get("name") or "the section", t if far else 0.0, p["d"] - t))
+    side = _web_loop(L, p["d"], cuts)
+    if p["kind"] == "angle":
+        return ["AK"] + _contour("v", _slanted(_flange_loop(L, p["w"], t, cuts, "bottom"), L, ends, face_z=0.0)) + _contour("u", _slanted(side, L, ends, face_y=0.0))
+    out = ["AK"]
+    for face, z in (("v", p["w"]), ("h", 0.0)):
+        out += _contour(face, _slanted(side, L, ends, face_z=z))
+    for face, fl, y in (("o", "top", p["d"]), ("u", "bottom", 0.0)):
+        out += _contour(face, _slanted(_flange_loop(L, p["w"], t, cuts, fl), L, ends, y))
+    return out
 
 
 def _channel_flange(L: float, w: float, tw: float, cuts: list, flange: str) -> list:
@@ -357,8 +386,9 @@ def angle(an: dict, order: str = "FormCAD", fab: dict | None = None, piece: str 
     return "\n".join(lines) + "\n"
 
 
-def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
-    """The files of a shop: one for every kind of piece, with the number of pieces."""
+@steelhold.steady
+def pieces(h: dict, ids: list | None = None, order: str = "FormCAD", left: list | None = None) -> list:
+    """The files of a shop: one for every kind of piece, with the number of pieces. A piece that cannot be written goes into `left` by name, and the others are written."""
     from app.building import steelmarks
 
     N = steelmarks.numbers(h)
@@ -369,16 +399,25 @@ def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
             continue
         first = h["elements"][g["where"][0]["owner"]]
         made = (order, g["mark"], g["count"])
-        if g["what"] == "member":
-            out.append((g["mark"], member(h, first, *made)))
-        else:
-            out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, fab_of(h, first), g["mark"], g["count"])))
+        try:
+            if g["what"] == "member":
+                out.append((g["mark"], member(h, first, *made)))
+            else:
+                out.append((g["mark"], (plate if g["what"] == "plate" else angle)(g["piece"], order, fab_of(h, first), g["mark"], g["count"])))
+        except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError) as err:
+            if left is None:
+                raise Nc1Error("%s: %s" % (g["mark"], err))
+            left.append({"piece": g["mark"], "members": [w["name"] for w in g["where"]][:20], "why": str(err) if isinstance(err, Nc1Error) else "its shape could not be worked out"})
+    if left is not None:
+        for e in h["elements"].values():
+            if e["kind"] in ("column", "beam") and not e["profile"].get("name") and (e["profile"]["kind"] in ("i", "channel", "angle", "tee") or e["profile"].get("t")) and (not want or e["id"] in want):
+                left.append({"piece": e["id"], "members": [e["id"]], "why": "its profile has no name; pick one from the section tables"})
     return out
 
 
 _N = r"[+-]?\d+(?:\.\d*)?"
-HOLE = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)\s*(?P<ref>[ous])?\s*(?P<y>%s)\s*(?P<code>[glms])?\s*(?P<d>%s)(?:\s+(?P<t>%s)\s*(?P<long>l)?(?P<more>(?:\s+%s)*))?\s*" % (_N, _N, _N, _N, _N))
-POINT = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)\s*(?P<ref>[ous])?\s*(?P<y>%s)\s*(?P<tool>[tw])?(?P<more>(?:\s+%s)*)\s*" % (_N, _N, _N))
+HOLE = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)(?:\s*(?P<ref>[ous])\s*|\s+|(?=[+-]))(?P<y>%s)(?:\s*(?P<code>[glms])\s*|\s+|(?=[+-]))(?P<d>%s)(?:\s+(?P<t>%s)\s*(?P<long>l)?(?P<more>(?:\s+%s)*))?\s*" % (_N, _N, _N, _N, _N))
+POINT = re.compile(r"(?P<face>[ovuh])?\s*(?P<x>%s)(?:\s*(?P<ref>[ous])\s*|\s+|(?=[+-]))(?P<y>%s)\s*(?P<tool>[tw])?(?P<more>(?:\s+%s)*)\s*" % (_N, _N, _N))
 
 
 def _num(tok: str) -> tuple:
@@ -388,6 +427,30 @@ def _num(tok: str) -> tuple:
     return float(tok[:j]), tok[j:]
 
 
+CODES = ("I", "U", "L", "M", "R", "T", "B", "C", "RO", "RU", "SO")
+
+
+def _aligned(st: list) -> list:
+    """The header by its place: some programs leave lines empty and mean them, others put empty lines between, others leave out a name. The letter of the profile, followed by a length, says which."""
+    at = HEAD.index("code")
+    full = [s for s in st if s]
+    for rows in (st, full):
+        if len(rows) > at + 1 and rows[at] in CODES:
+            return rows
+    for k, s in enumerate(full[:-1]):
+        if s in CODES and k >= 2 and re.match(r"\d", full[k + 1]):
+            return [""] * (at - k) + full if k < at else full[k - at:]
+    return full
+
+
+def _size(s: str) -> float:
+    """A number of the header; a length can carry the length for the saw behind a comma, and some files write the decimals with one."""
+    s = str(s).strip()
+    if re.fullmatch(r"[+-]?\d+,\d+", s):
+        return float(s.replace(",", "."))
+    return float(re.split(r"[,;\s]", s)[0])
+
+
 def parse(text: str) -> dict:
     out: dict = {"header": {}, "holes": [], "contours": [], "signs": [], "cuts": [], "other": {}, "blocks": [], "tolerance": None, "camber": [], "bends": []}
     block = ""
@@ -395,6 +458,8 @@ def parse(text: str) -> dict:
     cur = None
     for raw in text.splitlines():
         s = raw.strip()
+        if not s and block == "ST":
+            st.append("")
         if not s or s.startswith("**"):
             continue
         if not raw[:1].isspace() and (s in BLOCKS or (len(s) == 2 and s[0] in "BSAIPK" and s[1].isdigit())):
@@ -411,7 +476,7 @@ def parse(text: str) -> dict:
                     raise ValueError(s)
                 last = out["holes"][-1] if out["holes"] else {}
                 hole = {"face": m["face"] or last.get("face", "v"), "x": float(m["x"]), "y": float(m["y"]), "d": float(m["d"]), "depth": float(m["t"] or 0.0), "code": m["long"] or m["code"] or "", "ref": m["ref"] or last.get("ref", "")}
-                more = [float(v) for v in m["more"].split()]
+                more = [float(v) for v in (m["more"] or "").split()]
                 if m["long"] and more:
                     hole["slot"], hole["slot_w"], hole["slot_angle"] = (more + [0.0, 0.0])[:3]
                 out["holes"].append(hole)
@@ -445,22 +510,27 @@ def parse(text: str) -> dict:
                 face = t.pop(0) if t[0].isalpha() else "v"
                 out["camber"].append({"face": face, "x": _num(t[0])[0], "y": _num(t[1])[0]})
             elif block == "KA":
-                v = [float(q) for q in s.split()]
-                out["bends"].append({"from": v[0:2], "to": v[2:4], "angle": v[4], "radius": v[5] if len(v) > 5 else 0.0})
+                v = [_num(q)[0] for q in s.split() if q[-1:].isdigit() or q[:1] in "+-." or q[:1].isdigit()]
+                if len(v) >= 5 and s[0] not in FACES:
+                    out["bends"].append({"from": v[0:2], "to": v[2:4], "angle": v[4], "radius": v[5] if len(v) > 5 else 0.0})
+                else:
+                    out["other"].setdefault(block, []).append(s)
             elif block not in ("EN", ""):
                 out["other"].setdefault(block, []).append(s)
         except (ValueError, IndexError):
             raise Nc1Error("Line %r in block %s could not be read." % (s[:60], block))
     if "ST" not in out["blocks"]:
         raise Nc1Error("That is not a DSTV file: it has no ST block.")
+    st = _aligned(st)
     for i, k in enumerate(HEAD):
         if i < len(st):
             out["header"][k] = st[i]
     for k in ("length", "height", "width", "flange", "web", "radius", "web_start", "web_end", "flange_start", "flange_end"):
         try:
-            out["header"][k] = float(out["header"].get(k, 0.0))
+            v = _size(out["header"].get(k, "0"))
         except ValueError:
-            out["header"][k] = 0.0
+            v = 0.0
+        out["header"][k] = v if math.isfinite(v) else 0.0
     return out
 
 

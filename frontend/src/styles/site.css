@@ -2,6 +2,7 @@
 .site-tabs > .bim-tab { padding: 0 var(--space-1); font-size: var(--fs-11); }
 .site-panel .is-gone { display: none; }
 .site-panel .bim-note { height: auto; min-height: 1.4em; white-space: normal; }
+.site-panel .bim-note.site-area { height: 4.5em; overflow-y: auto; }
 .site-sec { padding-top: var(--space-1); border-top: 1px solid var(--line-1); }
 .site-sec > .u8-sec-title { display: flex; align-items: center; min-height: var(--ctl-sm); margin: 0; color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; }
 .site-sec > .u8-sec-title::before { content: ""; width: 5px; height: 5px; margin: 0 var(--space-2) 0 2px; border-right: 1.5px solid var(--text-secondary); border-bottom: 1.5px solid var(--text-secondary); transform: rotate(45deg); }

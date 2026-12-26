@@ -3,7 +3,9 @@ import { docStore } from '../ui/doc-store';
 import { el, patchList, q, setClass, setDisabled, setHidden, setText } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
+import '../styles/part-more.css';
 import { part, type BodyRow, type MassResult, type MaterialRow } from './api';
+import { materialItems, type MaterialItem } from './material-list';
 import { messageOf } from './store';
 
 const sig = (v: number | null | undefined, digits = 9): string => {
@@ -21,17 +23,27 @@ export class MaterialDialog extends Dialog {
   private readonly list: HTMLElement;
   private readonly msg: HTMLElement;
   private readonly assign: HTMLButtonElement;
+  private readonly find: HTMLInputElement;
+  private readonly none: HTMLElement;
   private picked = '';
 
   constructor() {
     super('Materials', 820);
     this.body.appendChild(el(
-      '<div class="mt"><div class="mt-bar"><label class="mt-lab"><span></span><select class="cv-input mt-body"></select></label></div>' +
+      '<div class="mt"><div class="mt-bar"><label class="mt-lab"><span></span><select class="cv-input mt-body"></select></label><input class="cv-input mt-find" type="search" spellcheck="false" autocomplete="off"></div>' +
       '<div class="mt-table"><div class="mt-row mt-head"><span>Material</span><span>Density kg/m3</span><span>Young GPa</span><span>Poisson</span><span>Where the numbers come from</span></div><div class="mt-list"></div></div>' +
       '<p class="mt-msg" role="alert"></p></div>'));
     this.bodySel = q<HTMLSelectElement>(this.body, '.mt-body');
     this.list = q(this.body, '.mt-list');
     this.msg = q(this.body, '.mt-msg');
+    this.find = q<HTMLInputElement>(this.body, '.mt-find');
+    this.find.placeholder = t('Find a material, grade or number');
+    this.find.setAttribute('aria-label', t('Find a material, grade or number'));
+    this.find.addEventListener('input', () => { this.list.scrollTop = 0; this.paint(); });
+    this.none = el<HTMLElement>('<p class="mt-none" hidden></p>');
+    setText(this.none, t('No material in the list has these words.'));
+    this.list.appendChild(this.none);
+    this.list.addEventListener('dblclick', () => { if (!this.assign.disabled) void this.apply(); });
     setText(q(this.body, '.mt-lab span'), t('Body'));
     const heads = this.body.querySelectorAll('.mt-head span');
     ['Material', 'Density kg/m3', 'Young GPa', 'Poisson', 'Where the numbers come from'].forEach((w, i) => setText(heads[i] as HTMLElement, t(w)));
@@ -65,21 +77,21 @@ export class MaterialDialog extends Dialog {
       update: (n, b) => setText(n, `${b.name}${b.material ? ` (${b.material})` : ''}`),
     });
     if (this.bodySel.value !== String(this.current)) this.bodySel.value = String(this.current);
-    patchList<MaterialRow>(this.list, this.mats, {
-      key: (m) => m.name,
-      create: (m) => {
-        const n = el<HTMLElement>('<div class="mt-row" role="button" tabindex="0"><span class="mt-n"></span><span></span><span></span><span></span><span class="mt-prov"></span></div>');
-        n.title = m.provenance;
-        return n;
-      },
-      update: (n, m) => {
+    const items = materialItems(this.mats, this.find.value, t);
+    setHidden(this.none, items.length > 0);
+    patchList<MaterialItem>(this.list, items, {
+      key: (i) => (i.kind === 'head' ? `:${i.name}` : i.row.name),
+      create: (i) => el<HTMLElement>(i.kind === 'head' ? '<div class="mt-family"></div>' : '<div class="mt-row" role="button" tabindex="0"><span class="mt-n"></span><span></span><span></span><span></span><span class="mt-prov"></span></div>'),
+      update: (n, i) => {
+        if (i.kind === 'head') { setText(n, t(i.name)); return; }
+        const m = i.row;
         const cells = n.children;
         const flagged = (m.single_source_fields ?? []).length > 0 || m.single_source;
-        setText(cells[0] as HTMLElement, m.name + (m.grade && !m.name.includes(m.grade) ? ` ${m.grade}` : ''));
+        setText(cells[0] as HTMLElement, m.name + (m.grade && !m.name.includes(m.grade) ? ` · ${m.grade}` : ''));
         setText(cells[1] as HTMLElement, sig(m.density, 6));
         setText(cells[2] as HTMLElement, sig(m.youngs_modulus, 6));
         setText(cells[3] as HTMLElement, sig(m.poissons_ratio, 4));
-        const src = `${m.origin === 'shipped' ? '' : `${t('Your row')}. `}${flagged ? `${t('Single source')}${m.single_source ? '' : ` (${(m.single_source_fields ?? []).join(', ')})`}. ` : ''}${m.provenance}`;
+        const src = `${m.origin === 'shipped' ? '' : `${t('Your row')}. `}${m.single_source ? `${t('Single source')}. ` : ''}${m.provenance}`;
         setText(cells[4] as HTMLElement, src);
         n.title = src;
         setClass(n, 'is-picked', m.name === this.picked);

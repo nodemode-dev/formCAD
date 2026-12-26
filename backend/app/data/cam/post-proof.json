@@ -1,0 +1,19 @@
+{
+ "fanuc": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "haas": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "linuxcnc": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "mach3": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "grbl": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "sinumerik": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "conversational": "Read back block by block by an independent strict control reader in millimetres and inches: codes, planes, units, offsets, lengths, arcs, cycles, coolant and safe heights, and compared move by move with the toolpath. Not yet run on a machine.",
+ "linuxcnc_5axis": "Tip positions and tool directions were read back and compared with the toolpath, and tip control is only switched at the change height. Not yet run on a machine.",
+ "fanuc_5axis": "Tip positions and tool directions were read back and compared with the toolpath, and tip control is only switched at the change height. Not yet run on a machine.",
+ "sinumerik_5axis": "Tip positions and tool directions were read back and compared with the toolpath, and tip control is only switched at the change height. Not yet run on a machine.",
+ "conversational_5axis": "Tip positions and tool directions were read back and compared with the toolpath, and tip control is only switched at the change height. Not yet run on a machine.",
+ "lathe_linuxcnc": "A stepped and tapered bar was turned from the written program and measured. Threads, grooves and parting were read back. Not yet run on a machine.",
+ "fanuc_lathe": "A stepped and tapered bar was turned from the written program and measured. Threads, grooves and parting were read back. Not yet run on a machine.",
+ "cut_grbl_laser": "Outlines, kerf, order of the cuts and pierces were read back. Not yet run on a machine.",
+ "cut_linuxcnc_plasma": "Outlines, kerf, order of the cuts and pierces were read back. Not yet run on a machine.",
+ "cut_linuxcnc_waterjet": "Outlines, kerf, order of the cuts and pierces were read back. Not yet run on a machine.",
+ "millturn_linuxcnc": "Turning passes were read back as for the lathe. Live tool and C axis blocks were not checked against a control. Not yet run on a machine."
+}

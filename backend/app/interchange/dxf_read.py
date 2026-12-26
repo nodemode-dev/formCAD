@@ -3,6 +3,7 @@ import io
 import logging
 import math
 import os
+from types import SimpleNamespace
 
 import ezdxf
 from ezdxf import recover as ezrecover
@@ -10,12 +11,14 @@ from ezdxf.lldxf import const as ZC
 
 from app.core import plaintext
 from app.doc import scene_objs
+from app.doc.entities import Entity
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxfquick, dxftext, facewire, fieldtext, mtextcolumns, multiattrib, ocs, sheetfile, tilted
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
 
+QUICK = True
 MAX_FILE = 512 * 1024 * 1024
 CUT_OFF = "This file is cut off before its end, so objects are missing from the drawing. Use another copy of the file if you have one, and do not save over this one."
 ACIS_SURFACES = {"SURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE"}
@@ -34,7 +37,7 @@ def _h(handle) -> int:
 
 
 class Reader:
-    def __init__(self, doc, report: Report, auditor=None):
+    def __init__(self, doc, report: Report, auditor=None, quick=None):
         self.doc = doc
         self.r = report
         self.auditor = auditor
@@ -50,7 +53,12 @@ class Reader:
         self.objs = None
         self.down_pictures = set()
         self.tilted = {}
+        self.stood = {}
+        self.block_tags = {}
+        self.twins = []
         self.windows = {}
+        self.unusable = {}
+        self.quick = quick
 
     def run(self):
         from app.doc.model import Drawing
@@ -77,10 +85,22 @@ class Reader:
         self.read_views()
         self.read_entities()
         self.finish(fc)
+        self.looks_of_blocks()
         if self.objs:
             d.foreign[dxfobjs.KEY] = self.objs
             d.next_handle = max(d.next_handle, dxfobjs.max_handle(self.objs) + 1)
         return d
+
+    def looks_of_blocks(self) -> None:
+        try:
+            from app.interchange import dynread
+        except ImportError:
+            return
+        try:
+            dynread.attach(self.doc, self.d)
+        except Exception as err:
+            logging.getLogger("formcad.interchange").exception("the looks of dynamic blocks could not be read")
+            self.r.warn("The choices of dynamic blocks could not be read; the blocks stay as they are drawn: %s" % (str(err) or type(err).__name__))
 
     def private(self) -> dict:
         out = {}
@@ -238,9 +258,8 @@ class Reader:
             d.tables["layers"].put(rec)
         for ds in doc.dimstyles:
             n = ds.dxf.name
-            rec = self.snap_rec(ds)
-            if rec is None:
-                rec = T.new_dimstyle(n)
+            own = self.snap_rec(ds)
+            rec = own or T.new_dimstyle(n)
             vars_ = rec.setdefault("vars", {})
             for name, (code, kind) in TB.DIM_CODES.items():
                 key = name.lower()
@@ -263,6 +282,8 @@ class Reader:
                         vars_[name] = str(v)
                 except Exception:
                     pass
+            if own is None and not int(ds.dxf.get("dimsah", 0) or 0):
+                vars_["DIMBLK1"] = vars_["DIMBLK2"] = ""
             rec["name"] = n
             d.tables["dimstyles"].put(rec)
         for name, st in self.doc.mline_styles:
@@ -287,6 +308,15 @@ class Reader:
                 continue
             if tname in d.tables:
                 d.tables[tname].load_list(payload)
+        from app.interchange import dxf_table
+
+        self.table_styles = dxf_table.styles(doc, d.metric)
+        for rec in self.table_styles.values() if not len(d.tables["tablestyles"]) else ():
+            d.tables["tablestyles"].put(rec)
+        if not d.tables["tablestyles"].has("Standard"):
+            d.tables["tablestyles"].put(T.new_tablestyle(d.metric))
+        if not d.tables["tablestyles"].has(str(d.header.get("CTABLESTYLE", "Standard"))):
+            d.header["CTABLESTYLE"] = "Standard"
 
     def read_blocks(self, fc: dict) -> None:
         d = self.d
@@ -444,12 +474,66 @@ class Reader:
             if blk.is_any_layout:
                 continue
             self.read_space(blk, "block:" + blk.name)
+        if self.quick is not None and not dxfquick.all_used(self.quick):
+            raise dxfquick.Reread
+        if self.unusable:
+            n = sum(self.unusable.values())
+            self.r.warn("%d object%s with a place or size that is no usable number %s left out: %s." % (n, "" if n == 1 else "s", "was" if n == 1 else "were", ", ".join("%d %s" % (c, k) for k, c in sorted(self.unusable.items()))))
+
+    def in_order(self, lay) -> list:
+        if self.quick is None:
+            return draworder.ordered(lay)
+        rows, table, given = dxfquick.merged(self.quick, self.doc, lay), draworder._table(lay), {}
+        for h, s in table or ():
+            try:
+                given[int(h, 16)] = int(s, 16)
+            except (TypeError, ValueError):
+                continue
+        if not given:
+            return rows
+
+        def place(row) -> int:
+            h = row.handle if isinstance(row, Entity) else row[0].handle if type(row) is tuple else int(row.dxf.handle, 16)
+            return given.get(h, h) or 1 << 128
+
+        return sorted(rows, key=place)
+
+    def taken(self, row, down: bool):
+        """An object that did not need the full reader, with what is still to do for it."""
+        ent, tags = row, None
+        if type(row) is tuple:
+            ent, paths, lines, tags = (*row, None)[:4]
+            if paths is not None:
+                ent.loops = dxfquick.loops(paths, lambda edges: self.path_vertices(SimpleNamespace(edges=edges)))
+            if lines and not ent.solid:
+                self.pattern_drawn(SimpleNamespace(pattern=SimpleNamespace(lines=lines)), ent)
+        if tags:
+            kept = ent.extra.get(C.KEEP)
+            ent = self.apply_payload(*C.unpack_snapshot(tags), ent)
+            ent.extra.pop(C.KEEP, None)
+            if kept:
+                ent.extra[C.KEEP] = kept
+        if down:
+            ocs.flip(self.d, ent, True, math.pi - ent.rotation if ent.kind == "mtext" else None)
+        if isinstance(ent.extra, dict):
+            ent.extra.pop(dxfobjs.LINK, None)
+        return ent
 
     def read_space(self, lay, space: str) -> None:
         d = self.d
-        for e in draworder.ordered(lay):
+        down, held = space.casefold() in self.down_pictures, d.spaces.setdefault(space, [])
+        for e in self.in_order(lay):
+            if isinstance(e, Entity) or type(e) is tuple:
+                ent = self.taken(e, down) if down or type(e) is tuple else e
+                ent.owner = space
+                if not ent.handle or ent.handle in d.ents:
+                    self.next_aux += 1
+                    ent.handle = -self.next_aux
+                d.ents[ent.handle] = ent
+                held.append(ent.handle)
+                self.r.count(ent.kind)
+                continue
             try:
-                self.skip_handles.discard(0)
                 if self.is_marker(e):
                     continue
                 ents = self.convert(e, space)
@@ -460,9 +544,12 @@ class Reader:
             for ent in ents:
                 if ent is None:
                     continue
+                if not dxfquick.usable(ent):
+                    self.unusable[ent.kind] = self.unusable.get(ent.kind, 0) + 1
+                    self.r.drop(ent.kind)
+                    continue
                 ent.owner = space
                 if not ent.handle or ent.handle in d.ents:
-                    ent.handle = 0
                     self.next_aux += 1
                     ent.handle = -self.next_aux
                 d.ents[ent.handle] = ent
@@ -539,11 +626,14 @@ class Reader:
                 turn = math.pi - turn if picture else turn
             ocs.flip(self.d, ent, picture, turn)
         elif face == 0:
-            flat = ocs.untilted(ent, ent.normal)
-            if flat is not None:
-                self.r.convert("flat polyline in a tilted plane to 3D polyline")
-                return flat
-            if ent.kind not in ocs.HELD_TILTED:
+            stood = tilted.stand(ent)
+            if stood is not None:
+                if not tilted.nearly_up(ent.normal):
+                    self.stood[ent.kind] = self.stood.get(ent.kind, 0) + 1
+                if ent.kind == "insert" and ent.attributes:
+                    self.twins.append((ent, stood))
+                return stood
+            if ent.kind not in ocs.HELD_TILTED and not tilted.nearly_up(ent.normal):
                 self.tilted[ent.kind] = self.tilted.get(ent.kind, 0) + 1
         return ent
 
@@ -558,7 +648,9 @@ class Reader:
         return ents
 
     def apply_snapshot(self, e, ent):
-        payload, sig = self.snapshot(e)
+        return self.apply_payload(*self.snapshot(e), ent)
+
+    def apply_payload(self, payload, sig, ent):
         if not payload:
             return ent
         from app.doc.entities import entity_from_dict
@@ -569,7 +661,13 @@ class Reader:
                 snap = entity_from_dict(copy.deepcopy(payload["ent"]))
             except Exception:
                 return ent
-            if sig and C.sig_of(C.sig_values(ent)) != sig and ent.kind == kind:
+            if kind == "table" and ent.kind in ("table", "insert"):
+                from app.interchange import dxf_table
+
+                if not dxf_table.adopted(ent, snap):
+                    self.r.note("A table was changed by another program; it is read as it is now in the file.")
+                    return ent
+            elif sig and C.sig_of(C.sig_values(ent)) != sig and ent.kind == kind:
                 self.r.note("A %s was edited by another program; its extra FormCAD data was ignored." % kind)
                 return ent
             if ent.kind not in (kind, "insert", "lwpolyline", "spline", "leader", "mleader", "mline", "dimension", "hatch"):
@@ -595,6 +693,7 @@ class Reader:
         for k, v in (payload.get("kfields") or {}).items():
             if hasattr(ent, k):
                 setattr(ent, k, copy.deepcopy(v))
+        fieldtext.back(ent)
         return ent
 
     def r_line(self, e):
@@ -705,6 +804,16 @@ class Reader:
             return AttDef(tag=str(x.get("tag", "")), prompt=C.unesc_line(x.get("prompt", "")), default=value, modes={**modes, "multiline": True}, extra={"mtext": kept}, **{k: getattr(t, k) for k in ("position", "align_point", "style", "height", "rotation", "halign", "valign", "width_factor")})
         return AttDef(position=_v3(x.insert), tag=str(x.get("tag", "")), prompt=C.unesc_line(x.get("prompt", "")), default=C.unesc_line(x.get("text", "")), height=float(x.get("height", 2.5)), rotation=math.radians(float(x.get("rotation", 0.0) or 0.0)), style=str(x.get("style", "Standard")), modes=modes, align_point=_v3(ap) if ap is not None and (int(x.get("halign", 0) or 0) or int(x.get("valign", 0) or 0)) else None, halign=int(x.get("halign", 0) or 0), valign=int(x.get("valign", 0) or 0), width_factor=float(x.get("width", 1.0) or 1.0), oblique=math.radians(float(x.get("oblique", 0.0) or 0.0)))
 
+    def tags_of(self, name: str) -> dict:
+        key = name.casefold()
+        if key not in self.block_tags:
+            try:
+                blk = self.doc.blocks.get(name)
+            except Exception:
+                blk = None
+            self.block_tags[key] = {str(a.dxf.tag).casefold(): a for a in blk or () if a.dxftype() == "ATTDEF"}
+        return self.block_tags[key]
+
     def r_insert(self, e):
         from app.doc.entities import Insert
 
@@ -713,15 +822,7 @@ class Reader:
         rows, cols = int(x.get("row_count", 1) or 1), int(x.get("column_count", 1) or 1)
         if rows > 1 or cols > 1:
             ins.array = {"rows": rows, "cols": cols, "row_spacing": float(x.get("row_spacing", 0.0) or 0.0), "col_spacing": float(x.get("column_spacing", 0.0) or 0.0)}
-        blk = None
-        try:
-            blk = self.doc.blocks.get(ins.block)
-        except Exception:
-            blk = None
-        defs = {}
-        if blk is not None:
-            for a in blk.query("ATTDEF"):
-                defs[str(a.dxf.tag).casefold()] = a
+        defs = self.tags_of(ins.block) if e.attribs else {}
         atts, texts = [], []
 
         def look(at) -> dict:
@@ -763,6 +864,9 @@ class Reader:
         if own is not None:
             if name:
                 self.drop_blocks.add(name)
+            style = self.table_styles.get(str(e.xtags.get_subclass("AcDbTable").get_first_value(342, "")).upper())
+            if style is not None and self.d.tables["tablestyles"].has(style["name"]):
+                own.style = style["name"]
             return own
         if blk is None:
             self.r.warn("A table has neither cells FormCAD reads nor a picture in the file; it is left out.")
@@ -788,7 +892,11 @@ class Reader:
                 if adef is None:
                     row["stray"] = AT.as_stray(text)
                     adef = AT.stray(row)
+                own = text.style
                 AT.place_like(self.d, adef, m, row, text, flags, down)
+                if own.casefold() != adef.style.casefold():
+                    drawn = self.d.tables["textstyles"].get(adef.style) or {}
+                    row["style"] = ocs.style_like(self.d, own, bool(drawn.get("backwards")), bool(drawn.get("upside_down")))
         except Exception:
             return
 
@@ -1275,6 +1383,11 @@ class Reader:
         sheetfile.finish_windows(self.doc, d, self.windows)
         for ins, texts in self.shift_jobs:
             self.attrib_shifts(ins, texts)
+        for stored, shown in self.twins:
+            shown.attributes = copy.deepcopy(stored.attributes)
+        if self.stood:
+            n = sum(self.stood.values())
+            self.r.note("%d object%s in a tilted plane (%s) %s shown as seen from above, at the right place. Saved as DXF or DWG without a change of shape, %s back in %s plane." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.stood.items())), "is" if n == 1 else "are", "it goes" if n == 1 else "they go", "its" if n == 1 else "their"))
         if self.tilted:
             n = sum(self.tilted.values())
             self.r.note("%d object%s in a tilted plane (%s) %s drawn flat, so the place can be wrong. The direction of the plane is kept when the drawing is saved." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.tilted.items())), "is" if n == 1 else "are"))
@@ -1383,19 +1496,56 @@ class _Heard(logging.Handler):
             self.lines.append(text)
 
 
+def _quick_text(path: str, report: Report):
+    """The plain objects of the file and the document of all the rest, or nothing where the full reader has to look at every object."""
+    words = dxftext.load(path)
+    text = words.text if words.text is not None else words.ascii
+    if text is None or dxftext.cut_off(path):
+        return None, None
+    encoding, note = words.encoding, words.note
+    del words
+    found = dxfquick.split(text, lambda e, dst: Reader(None, report).common(e, dst))
+    del text
+    if found is None:
+        return None, None
+    try:
+        doc = ezdxf.read(io.StringIO(found.rest))
+    except (ZC.DXFError, UnicodeDecodeError, ValueError, KeyError, IndexError):
+        return None, None
+    found.rest = ""
+    if encoding:
+        doc.encoding = encoding
+    else:
+        doc.filename = path
+    if note:
+        report.note(note)
+    return doc, found
+
+
+def load_quick(path: str, report: Report):
+    return _heard(report, lambda: _quick_text(path, report), lambda got: got[0] is not None)
+
+
 def load_ezdxf(path: str, recover: bool, report: Report):
+    return _heard(report, lambda: _load_ezdxf(path, recover, report))
+
+
+def _heard(report: Report, load, counts=lambda got: True):
     log = logging.getLogger("ezdxf")
     heard, level, spread = _Heard(), log.level, log.propagate
     log.addHandler(heard)
     log.setLevel(logging.DEBUG)
     log.propagate = False
+    told = True
     try:
-        return _load_ezdxf(path, recover, report)
+        got = load()
+        told = counts(got)
+        return got
     finally:
         log.removeHandler(heard)
         log.setLevel(level)
         log.propagate = spread
-        for text in heard.lines[:40]:
+        for text in heard.lines[:40] if told else ():
             if "xdata" in text.lower():
                 report.drop("extended data")
             report.warn("Left out or repaired while reading: %s" % text)
@@ -1480,16 +1630,34 @@ def read_file(path: str, recover: bool = False, report: Report | None = None, he
         raise InterchangeError("Cannot open the file: %s" % err, "io")
     if size > MAX_FILE:
         raise InterchangeError("The file is larger than the 512 MB limit.", "toolarge")
-    doc, auditor = load_ezdxf(src, recover, report)
+    doc = found = auditor = None
+    before = copy.deepcopy(report.__dict__)
+    if QUICK and not recover and not held:
+        try:
+            doc, found = load_quick(src, report)
+        except OSError as err:
+            raise InterchangeError("Cannot open the file: %s" % err, "io")
+    if doc is None:
+        doc, auditor = load_ezdxf(src, recover, report)
     if held:
         from app.interchange import dwgplain
 
         dwgplain.put_back(doc, held)
-    rd = Reader(doc, report, auditor)
-    rd.folder = os.path.dirname(src)
-    rd.path = src
+
+    def drawing(doc, auditor, found):
+        rd = Reader(doc, report, auditor, found)
+        rd.folder = os.path.dirname(src)
+        rd.path = src
+        return rd.run()
+
     try:
-        d = rd.run()
+        try:
+            d = drawing(doc, auditor, found)
+        except dxfquick.Reread:
+            report.__dict__.update(before)
+            doc = found = None
+            doc, auditor = load_ezdxf(src, recover, report)
+            d = drawing(doc, auditor, None)
     except InterchangeError:
         raise
     except Exception as err:

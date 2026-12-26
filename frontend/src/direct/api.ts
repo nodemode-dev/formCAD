@@ -36,7 +36,7 @@ export interface DirectState {
   items: Node[];
   paint: Record<string, Record<string, number[]>>;
   looks?: Record<string, FaceLook[]>;
-  library: Array<{ id: string; name: string; kind: string; uses: number; bodies: number }>;
+  library: Array<{ id: string; name: string; kind: string; uses: number; bodies: number; opening?: [number, number] | null }>;
   drawings: Drawing[];
   sun: SunState;
   scenes: SceneRow[];

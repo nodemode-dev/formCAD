@@ -7,6 +7,7 @@ import ssl
 from pathlib import Path
 
 LOOPBACK = ("127.0.0.1", "::1")
+NO_CHECK_TIME = 0x200000
 
 
 def fingerprint(pem: str) -> str:
@@ -14,17 +15,16 @@ def fingerprint(pem: str) -> str:
     return hashlib.sha256(der).hexdigest()
 
 
-def _covers(pem: str, hosts: list) -> bool:
+def _usable(pem: str, key: Path) -> bool:
+    """The certificate stays the same at every address, because people know it by its fingerprint."""
     from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
 
-    cert = x509.load_pem_x509_certificate(pem.encode())
     try:
-        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    except x509.ExtensionNotFound:
+        public = x509.load_pem_x509_certificate(pem.encode()).public_key()
+        return serialization.load_pem_private_key(key.read_bytes(), None).public_key() == public
+    except (ValueError, TypeError, OSError):
         return False
-    have = {str(a) for a in san.get_values_for_type(x509.IPAddress)}
-    left = cert.not_valid_after_utc - datetime.datetime.now(datetime.timezone.utc)
-    return all(h in have for h in hosts) and left.days > 30
 
 
 def ensure(folder: Path, host: str) -> dict:
@@ -44,13 +44,13 @@ def ensure(folder: Path, host: str) -> dict:
     hosts = sorted(h.split("%")[0] for h in hosts - {"0.0.0.0", "::"})
     if cert_p.exists() and key_p.exists():
         pem = cert_p.read_text()
-        if _covers(pem, hosts):
+        if _usable(pem, key_p):
             return {"cert": str(cert_p), "key": str(key_p), "pem": pem, "fingerprint": fingerprint(pem)}
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "formCAD team server")])
     now = datetime.datetime.now(datetime.timezone.utc)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=730))
+            .not_valid_before(now - datetime.timedelta(days=400)).not_valid_after(now + datetime.timedelta(days=3650))
             .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(h)) for h in hosts]), critical=False)
             .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
             .sign(key, hashes.SHA256()))
@@ -73,6 +73,9 @@ def fetch(host: str, port: int, timeout: float = 6.0) -> str:
 
 
 def context(pem: str) -> ssl.SSLContext:
-    ctx = ssl.create_default_context(cadata=pem)
-    ctx.check_hostname = True
+    """Trusts this one certificate and no other. Its dates and address are left out: the fingerprint was compared, the clocks of two computers differ and an address changes."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.load_verify_locations(cadata=pem)
+    ctx.check_hostname = False
+    ctx.verify_flags = ssl.VerifyFlags((ctx.verify_flags & ~getattr(ssl, "VERIFY_X509_STRICT", 0)) | NO_CHECK_TIME)
     return ctx

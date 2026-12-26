@@ -2,6 +2,16 @@
 
 Living record of decisions and removed context for the `formcad-bim` worker, newest first. Read before editing.
 
+## BW15 v0.89.0 more bodies without the kernel, in steps, and damaged sources (bim_solids.py, bim_direct.py, bim_methods.py `geometry_part`, bim_build.py, bim_native.py)
+
+**What is read directly now.** Openings, walls with slanted ends, cuts by half spaces, rolled and round sections, arcs in outlines, the colour of a single material. A high-rise of 11,760 elements took 182 s with 0.9.0 and takes 5 to 8 s, with the same class, box, volume and colour for every element. Cuts across an arc differed by 2 in 100,000 and go to the kernel; so does everything unusual.
+
+**In steps.** `geometry_part` gives what is read after about 3 seconds, so the window shows the first part early and can stop. In total it takes a third longer.
+
+**Damaged sources.** A wrong character in the unit line was read without an error, products were lost, and saving wrote that over the original. The worker now reports lines it could not read.
+
+**Release.** All of this needs 0.9.0-2. With 0.9.0 the engine asks for `geometry_part`, gets no such method and reads in one go.
+
 ## BW14 v0.86.0 needs a new release (bim_build.py, bim_native.py, bim_coord.py, bim_methods.py)
 
 The source holds four things that release 0.9.0 does not: quantities taken from the engine's solids, the GlobalIds of elements that came from another program's file, IFC2X3 models made editable, and changed materials named in a comparison. The engine says so in plain words when it meets the old worker. Clash checks and comparisons moved to the engine; the worker's own remain for older engines.

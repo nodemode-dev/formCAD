@@ -86,7 +86,7 @@ def open_doc(body: PathBody) -> dict:
         from app.routers import bim
 
         return _wrap(lambda: bim.open_as_project(body.path or ""))
-    return _wrap(lambda: service.open(body.path or "").summary())
+    return _wrap(lambda: service.open(body.path or "").opened())
 
 
 @router.get("/recovery")

@@ -46,6 +46,7 @@ export function pmiPanel(): DockPanel {
     label: 'Model Notes',
     icon: 'pmiDim',
     order: 43,
+    eager: true,
     build(body) {
       body.classList.add('u8-panel', 'xw-panel');
       let items: Item[] = [];

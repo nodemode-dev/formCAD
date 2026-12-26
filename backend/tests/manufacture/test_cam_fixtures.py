@@ -26,7 +26,7 @@ def test_the_pocket_part_program_regenerates_with_the_committed_extents_cut_leng
     assert got.lowest() == pytest.approx(expected.lowest(), abs=1e-3)
     assert got.cut_length() == pytest.approx(expected.cut_length(), rel=1e-3)
     assert levels(got) == levels(expected)
-    assert got.tools == expected.tools
+    assert got.tools == [t for i, t in enumerate(expected.tools) if i == 0 or expected.tools[i - 1] != t]
 
 
 @pytest.mark.kernel

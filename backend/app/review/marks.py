@@ -118,7 +118,13 @@ def measure(pg: dict, m: dict) -> None:
     if kind in ("dimension", "perimeter"):
         m["value"], m["unit"] = round(length(p, x, y), 1), "mm"
         return
-    area = abs(sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))) / 2.0 * x * y / 1e6
+    from app.review import takeoffcalc
+
+    area, odd = takeoffcalc.region(takeoffcalc.flat(p, x, y))
+    if "crossed" in odd:
+        m["crossed"] = True
+    else:
+        m.pop("crossed", None)
     if kind == "volume":
         m["value"], m["unit"] = round(area * float(m.get("depth") or 0.0) / 1000.0, 3), "m3"
     else:
@@ -174,7 +180,9 @@ def remove(R: dict, mid: str) -> dict:
 def forget(R: dict, m: dict) -> None:
     """Remembers that a markup of the file is gone, so the next save takes it out of the PDF."""
     if m.get("src") and m["set"] in R["sets"]:
-        R["sets"][m["set"]].setdefault("gone", {}).setdefault(str(m["page"]), []).append(m["nm"])
+        st = R["sets"][m["set"]]
+        st.setdefault("gone", {}).setdefault(str(m["page"]), []).append(m["nm"])
+        st.setdefault("gone_was", {})[m["nm"]] = m["src"].get("was") or ""
 
 
 def batch(R: dict, ops: list, author: str) -> dict:
@@ -242,18 +250,99 @@ def _taken(R: dict, st: dict, page: int, f: dict) -> dict:
         except (S.ReviewError, KeyError, ValueError):
             pass
     m["src"] = {"key": str(f["src"]["key"]), "is": str(f["src"]["is"]), "was": str(f["src"]["was"]), **({"set": f["src"]["set"]} if f["src"].get("set") else {})}
-    m["src"]["here"] = print_of(m)
+    _based(m, f)
     return m
 
 
-def sync(R: dict, sid: str, found: dict, when: str) -> dict:
-    """Takes over what the file says now. A markup changed on both sides keeps the version of the review."""
+TALK = ("src", "id", "set", "page", "replies", "status", "changed", "nm", "look", "pic", "kept", "linked", "image", "file", "check", "from")
+NONE: frozenset = frozenset()
+STEPS = 24
+
+
+def _log(R: dict, st: dict) -> list:
+    return getattr(R, "log", {}).get(st.get("path")) or []
+
+
+def _keep(R: dict, st: dict, step: tuple) -> None:
+    if hasattr(R, "log"):
+        rows = R.log.setdefault(st.get("path"), [])
+        rows.append(step)
+        del rows[:-STEPS]
+
+
+def as_left(R: dict, st: dict, rows: list | None = None) -> tuple:
+    """How this project left the file of a set when it last wrote it in this session: its stamp and the names of its markups. After an undo the review knows less than the file."""
+    for how, when, data in reversed(_log(R, st) if rows is None else rows):
+        if how == "write":
+            return when, frozenset(data) | {""}
+    return "", NONE
+
+
+def take(R: dict, sid: str, found: dict, when: str) -> dict:
+    """Takes the file over for good: what others did is no step of this project, so no Undo of ours takes it back."""
+    out = sync(R, sid, found, when)
+    _keep(R, S.get_set(R, sid), ("read", when, found))
+    return out
+
+
+def heal(R: dict) -> None:
+    """After an Undo past a save the review is older than the file. Our own steps stay undone; what others did to the file until our last save is taken over again."""
+    for sid, st in R["sets"].items():
+        rows = _log(R, st)
+        last = next((i for i in range(len(rows) - 1, -1, -1) if rows[i][0] == "write"), -1)
+        if last < 0 or not st.get("marks_read"):
+            continue
+        at = next((i for i in range(len(rows) - 1, -1, -1) if rows[i][1] == st.get("stamp")), -1)
+        for i in range(at + 1, last + 1):
+            how, when, data = rows[i]
+            if how == "read":
+                sync(R, sid, data, when, as_left(R, st, rows[:i])[1])
+                continue
+            for m in R["marks"]:
+                if m["set"] == sid and m.get("nm") in data:
+                    m["src"] = dict(data[m["nm"]])
+            st["stamp"] = when
+
+
+def _body(m: dict) -> str:
+    """A markup without what is said about it."""
+    return hashlib.sha1(json.dumps({k: v for k, v in m.items() if k not in TALK}, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def _based(m: dict, f: dict) -> None:
+    """Remembers how a markup is here and in the file while both agree, so that later changes can be told apart."""
+    m["src"].update(here=print_of(m), mine=_body(m), theirs=_body(f))
+
+
+def _talk(m: dict, new: dict) -> None:
+    have = {r.get("nm") for r in m.get("replies") or []}
+    more = [r for r in new["replies"] if r.get("nm") not in have]
+    m["replies"] = sorted((m.get("replies") or []) + more, key=lambda r: r.get("when") or "")
+    if any(r.get("status") for r in more):
+        m["status"] = [r["status"] for r in m["replies"] if r.get("status")][-1]
+
+
+def _apart(R: dict, m: dict, new: dict, was: str) -> None:
+    """Both sides changed the same markup: ours becomes one of its own, and theirs stays the one in the file."""
+    mark = hashlib.sha1(("%s|%s" % (m["nm"], was)).encode()).hexdigest()
+    new["id"] = S.new_id(R, "K")
+    new["replies"] = [*new["replies"], {"author": new.get("author") or "", "when": new.get("changed") or new.get("when") or "", "text": "This markup was changed here and in the file at the same time. Both versions were kept; this is the one from the file.", "nm": "fc-%s" % mark[24:40]}]
+    if m["kind"] == "attachment" and not m.get("file"):
+        m["kind"] = "note"
+    for k in ("src", "look", "pic"):
+        m.pop(k, None)
+    m["nm"] = "fc-" + mark[:24]
+    R["marks"].append(new)
+
+
+def sync(R: dict, sid: str, found: dict, when: str, left: frozenset | None = None) -> dict:
+    """Takes over what the file says now. When a markup was changed on both sides, both versions are kept."""
     st = S.get_set(R, sid)
     uid = st.setdefault("uid", uuid.uuid4().hex)
     mine = [m for m in R["marks"] if m["set"] == sid]
     by_nm = {m["nm"]: m for m in mine if m.get("nm")}
     count = {"added": 0, "changed": 0, "removed": 0, "conflicts": 0}
-    seen = set()
+    seen, left = set(), as_left(R, st)[1] if left is None else left
     for page, rows in found["pages"].items():
         page = int(page)
         if not any(p["n"] == page for p in st["pages"]):
@@ -262,7 +351,8 @@ def sync(R: dict, sid: str, found: dict, when: str) -> dict:
         for f in rows:
             m = by_nm.get(f["nm"])
             if m is None:
-                if f["nm"] in gone or f["src"].get("set") == uid:
+                back = f["nm"] in gone and (st.get("gone_was") or {}).get(f["nm"], f["src"]["was"]) != f["src"]["was"]
+                if not back and (f["nm"] in gone or f["src"].get("set") == uid and f["nm"] in left):
                     continue
                 if len(R["marks"]) >= S.MAX_MARKS:
                     raise S.ReviewError("A project holds at most %d markups, and this file has more." % S.MAX_MARKS)
@@ -273,37 +363,55 @@ def sync(R: dict, sid: str, found: dict, when: str) -> dict:
                 m["id"] = S.new_id(R, "K")
                 R["marks"].append(m)
                 seen.add(m["id"])
-                count["added"] += 1
+                count["conflicts" if back else "added"] += 1
+                if back:
+                    st["gone"][str(page)] = [x for x in st["gone"][str(page)] if x != f["nm"]]
+                    m["replies"].append({"author": m.get("author") or "", "when": m.get("changed") or m.get("when") or "", "text": "This markup was removed here and changed in the file at the same time. It was kept.", "nm": "fc-%s" % hashlib.sha1((m["nm"] + f["src"]["was"]).encode()).hexdigest()[:16]})
                 continue
             seen.add(m["id"])
             src = m.get("src") or {}
             if src.get("was") == f["src"]["was"]:
-                src.update(key=f["src"]["key"])
+                src.update(key=f["src"]["key"], theirs=_body(f))
+                if src.get("here") == print_of(m):
+                    src["mine"] = _body(m)
                 continue
             touched = not src or print_of(m) != src.get("here")
             try:
                 new = _taken(R, st, page, f)
             except S.ReviewError:
                 continue
-            if touched:
-                have = {r.get("nm") for r in m.get("replies") or []}
-                more = [r for r in new["replies"] if r.get("nm") not in have]
-                m["replies"] = sorted((m.get("replies") or []) + more, key=lambda r: r.get("when") or "")
-                m["src"] = {**new["src"], "here": ""}
+            if touched and _body(f) != src.get("theirs") and _body(m) != src.get("mine") and _body(m) != _body(new):
+                _apart(R, m, new, f["src"]["was"])
+                seen.add(new["id"])
                 count["conflicts"] += 1
+            elif touched and _body(m) != src.get("mine"):
+                _talk(m, new)
+                m["src"] = {**new["src"], "here": ""}
+                count["changed"] += 1
             else:
-                keep = {k: m[k] for k in ("id", "image", "file", "link", "kept", "linked") if k in m}
+                keep = {k: m[k] for k in ("id", "image", "file", "link", "kept", "linked", "from", "check") if k in m}
+                ours = {"replies": m.get("replies") or [], "status": m.get("status", "Open")}
                 m.clear()
                 m.update({**new, **keep})
-                m["src"]["here"] = print_of(m)
+                if touched:
+                    m.update(ours)
+                    _talk(m, new)
+                _based(m, f)
+                if touched:
+                    m["src"]["here"] = ""
                 count["changed"] += 1
     out = []
     for m in R["marks"]:
         if m["set"] == sid and m["id"] not in seen and m.get("src") and m["page"] <= found["to"]:
+            if left is not NONE and m["nm"] not in left:
+                m.pop("src")
+                out.append(m)
+                continue
             if print_of(m) == m["src"].get("here"):
                 count["removed"] += 1
                 continue
             m.pop("src")
+            count["conflicts"] += 1
         out.append(m)
     R["marks"] = out
     st["stamp"], st["marks_read"], st["marks_to"] = when, True, found["to"]
@@ -319,8 +427,10 @@ def saved(R: dict, sid: str, found: dict, when: str) -> None:
         if f is not None:
             m["nm"], m["replies"] = name_of(m), answers(m)
             m["src"] = {**f["src"]}
-            m["src"]["here"] = print_of(m)
+            _based(m, f)
     st.pop("gone", None)
+    st.pop("gone_was", None)
+    _keep(R, st, ("write", when, {m["nm"]: dict(m["src"]) for m in R["marks"] if m["set"] == sid and m.get("nm") in by}))
     st["stamp"], st["marks_read"], st["marks_to"] = when, True, found["to"]
 
 

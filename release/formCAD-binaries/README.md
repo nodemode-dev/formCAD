@@ -1,13 +1,13 @@
 # formCAD binaries
 
-Binary releases of the worker programs that FormCAD downloads on first use: two LGPL workers and two GPL program sets that run as separate processes. Git holds text only; every binary lives on a GitHub Release of `nodemode-dev/formai-binaries`, a repository shared by the form apps (it was formcut-binaries and is being renamed). This folder, `formcad/`, holds formCAD's files and nothing else in the repository depends on it. `release/formCAD-binaries/` in the FormCAD repository mirrors this folder; it is prepared there and pushed here by the owner.
+Binary releases of the worker programs that FormCAD downloads on first use: the geometry kernel and the mesher (LGPL), the BIM worker (GPL) and EnergyPlus. Each runs as a separate process. A fifth set, the DWG tools (GPL), is prepared here and has never been released; FormCAD reads and writes DWG itself. Git holds text only; every binary lives on a GitHub Release of `nodemode-dev/formai-binaries`, a repository shared by the form apps. This folder, `formcad/`, holds formCAD's files and nothing else in the repository depends on it. `release/formCAD-binaries/` in the FormCAD repository mirrors this folder; it is prepared there and pushed here by the owner.
 
 | Program | Contains | Tag | Asset per platform |
 | --- | --- | --- | --- |
 | `formcad-kernel` | OpenCascade Technology 8.0.1 (LGPL-2.1 with the Open CASCADE exception), build123d, rhino3dm | `occt-<release>` | `occt-lgpl-<release>-<triple>.tar.gz` |
 | `formcad-mesher` | Netgen 6.2.2608 and the OpenCascade build in netgen-occt (LGPL-2.1) | `mesher-<release>` | `mesher-lgpl-<release>-<triple>.tar.gz` |
 | `formcad-bim` | IfcOpenShell 0.9.0 with ifctester, bcf-client, ifcdiff, ifcclash and ifccsv (GPL-3.0-or-later as a whole) | `bim-<release>` | `bim-gpl-<release>-<triple>.tar.gz` |
-| `formcad-dwg-tools` | GNU LibreDWG 0.14, `dwg2dxf` and `dxf2dwg` (GPL-3.0-or-later) | `dwg-<release>` | `dwg-gpl-<release>-<triple>.tar.gz` |
+| `formcad-dwg-tools` | GNU LibreDWG 0.14, `dwg2dxf` and `dxf2dwg` (GPL-3.0-or-later); not released | `dwg-<release>` | `dwg-gpl-<release>-<triple>.tar.gz` |
 | `energyplus` | EnergyPlus version 26.2.0, unmodified files of its official release archives (EnergyPlus licence, BSD-3-Clause terms with a name clause); see [EnergyPlus](#energyplus) | `energyplus-<release>` | `energyplus-<release>-<triple>.tar.gz` |
 
 The GPL programs are never linked by FormCAD: the app starts them as separate processes and talks to them over standard input and output, the same way it talks to the LGPL workers. Their archives carry `GPL-OFFER.txt` in place of `LGPL-OFFER.txt`.
@@ -24,14 +24,16 @@ The paths below are relative to `formcad/`.
 
 | Path | What it is |
 | --- | --- |
-| `records/` | `occt-licence.json`, `mesher-licence.json`, `bim-licence.json`, `dwg-licence.json` (schema 2, empty until a release is recorded) and `SCHEMA.md` |
+| `records/` | `occt-licence.json`, `mesher-licence.json`, `bim-licence.json`, `dwg-licence.json` (schema 2; each describes the newest published release, and `dwg-licence.json` names no files because there is none) and `SCHEMA.md` |
+| `notes/` | `<tag>.md`: what changed in a release, printed at the top of its release text |
 | `licences/` | `LGPL-2.1.txt`, `OCCT-EXCEPTION.txt`, `NETGEN-LICENSE.txt`, `GPL-3.0.txt`, `LGPL-3.0.txt`, copied unedited from the upstream files, and `KERNEL-LIBRARIES-LICENCES.txt`, `MESHER-LIBRARIES-LICENCES.txt` and `BIM-LIBRARIES-LICENCES.txt`, the licences of the libraries in the archives, joined |
-| `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts; `libraries-kernel.json`, `libraries-mesher.json` and `libraries-bim.json`, every compiled file of the archives with licence and source (`stage_notices.py` reports a file that has no row); `web-bim.json`, the pinned wheels of the browser part |
+| `templates/` | the per-archive `THIRD-PARTY-NOTICES` and `README` texts; `libraries-kernel.json`, `libraries-mesher.json` and `libraries-bim.json`, every compiled file of the archives with licence and source (`stage_notices.py` reports a file that has no row; the rows under `earlier` are works that published archives hold and new ones must not, such as GNU Readline); `web-bim.json`, the pinned wheels of the browser part |
 | `energyplus/` | the EnergyPlus set: its record `energyplus-licence.json` (filled in) and its `THIRD-PARTY-NOTICES` and `README` templates |
 | `licences/EnergyPlus-LICENSE.txt` | the EnergyPlus licence, copied unedited from `LICENSE.txt` of the EnergyPlus repository at tag `v26.2.0` |
 | `LGPL-OFFER.txt`, `GPL-OFFER.txt`, `SOURCES.md` | the written offers of source, and where each source lives |
-| `tools/` | `stage_notices.py`, `update_record.py`, `pack_release.py`, `merge_records.py`, `preflight.py` (standard library only, Python 3.12) |
-| `../.github/workflows/formcad-preflight.yml` | record checks, including equality with the copies inside the app; it runs only when `formcad/**` or the workflow itself changes, and it checks out `nodemode-dev/formCAD` to compare, which needs read access to that repository; the FormCAD mirror keeps it at `release/formCAD-binaries/.github/workflows/preflight.yml` |
+| `tools/` | `stage_notices.py`, `update_record.py`, `pack_release.py`, `merge_records.py`, `component_list.py`, `preflight.py` (standard library only, Python 3.12) |
+| `../.github/workflows/formcad-preflight.yml` | record checks, including equality with the copies inside the app; it runs only when `formcad/**` or the workflow itself changes, and it checks out `nodemode-dev/formCAD` to compare, which needs read access to that repository |
+| `../.github/workflows/formcad-sign.yml` | started by hand for a tag: downloads the release, checks every file against `SHA256SUMS` and the record, and signs the list (see [Hashes and signatures](#hashes-and-signatures)) |
 
 The build workflow lives in formcompiler (`.github/workflows/binaries.yml` there), where the family's signing values are; it checks the FormCAD repository out and freezes the programs from FormCAD's own source with FormCAD's own scripts. It builds one archive per triple on native runners (ubuntu-22.04 for a glibc 2.35 floor), signs, records, merges the records, writes `SHA256SUMS`, the source asset and `RELEASE_NOTES.md`, and creates a draft release in `nodemode-dev/formai-binaries`.
 
@@ -45,7 +47,19 @@ occt-lgpl-<release>-<triple>/
   KERNEL-LIBRARIES-LICENCES.txt  SHARED-LIBRARIES.txt
 ```
 
-The schema 2 record is published as a release asset beside the archives, not inside them, because the app refuses any file that is not in its shipped record and a file cannot hold its own hash. A release carries: the archives, `occt-licence.json`, `requirements.lock`, `occt-source-<release>.tar.gz`, `SHA256SUMS`, `RELEASE_NOTES.md`, and the CycloneDX file of the program.
+The schema 2 record is published as a release asset beside the archives, not inside them, because the app refuses any file that is not in its shipped record and a file cannot hold its own hash. A release carries: the archives, `occt-licence.json`, `app-occt-licence.json`, `requirements.lock`, `occt-source-<release>.tar.gz`, the CycloneDX parts list `formcad-kernel-<release>.cdx.json` and `SHA256SUMS`; `RELEASE_NOTES.md` is the text of the release page and no file of its own. `SOURCES.md` is inside the source asset. Releases made before 26 December 2026 have shorter hash lists, without the parts list and the `app-` record, and some have no parts list; `release/sbom/formcad_sbom.py` in the FormCAD repository writes one for them from their record.
+
+## Hashes and signatures
+
+`SHA256SUMS` names every file of a release, and `pack_release.py check` fails when one is missing from it, when a hash differs or when the parts list leaves a licence, a version or a hash open. The workflow `formcad-sign` signs that list with GitHub's keyless attestations, so no key is kept anywhere. It says that this repository checked the files of the tag; it does not say that it built them, because formcompiler does. After it has run, anyone can check a download by hand:
+
+```
+gh release download occt-<release> --repo nodemode-dev/formai-binaries --pattern SHA256SUMS --pattern 'occt-lgpl-*-x86_64-unknown-linux-gnu.tar.gz'
+gh attestation verify SHA256SUMS --repo nodemode-dev/formai-binaries --predicate-type https://github.com/nodemode-dev/formai-binaries/formcad/checked-release/v1
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+FormCAD does not need any of this: it carries the hash of every file and checks each one before it places anything.
 
 ## Local check
 
@@ -55,8 +69,11 @@ The schema 2 record is published as a release asset beside the archives, not ins
 
 ```
 python3 formcad/tools/preflight.py --records formcad/records
-python3 formcad/tools/preflight.py --records formcad/records --app-data path/to/formCAD/backend/app/data
+python3 formcad/tools/preflight.py --records formcad/records --app-data path/to/formCAD/backend/app/data \
+  --mirror path/to/formCAD/release/formCAD-binaries
 ```
+
+`--mirror` compares this whole folder with its copy in FormCAD, file by file.
 
 The tools find the licences, templates and records beside themselves, so they work from any directory.
 
@@ -87,7 +104,7 @@ python3 formcad/tools/pack_release.py pack --kind energyplus --record formcad/en
 python3 formcad/tools/pack_release.py check --kind energyplus --record formcad/energyplus/energyplus-licence.json --out dist
 python3 formcad/tools/pack_release.py app-record --kind energyplus --record formcad/energyplus/energyplus-licence.json \
   --out path/to/formCAD/backend/app/data/energyplus-licence.json
-gh release create energyplus-26.2.0 dist/* --title "EnergyPlus version 26.2.0 for FormCAD" --notes-file dist/RELEASE_NOTES.md
+(cd dist && gh release create energyplus-26.2.0 SHA256SUMS $(cut -c67- SHA256SUMS) --title "EnergyPlus version 26.2.0 for FormCAD" --notes-file RELEASE_NOTES.md)
 ```
 
 `update_record.py` refuses an official archive whose size or SHA-256 differs from its pin, and fills a pin that is still empty. The stage folders must be empty or absent. The files of the archives are pinned, not the archives, so packing again gives archives FormCAD accepts. A newer EnergyPlus gets new pins in `REPACKS` and a new tag; a published tag is never replaced.

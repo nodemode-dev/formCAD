@@ -11,8 +11,10 @@ from app.site import clouds as CL
 from app.site import cogo as G
 from app.site import corridor as C
 from app.site import drainage as Dr
+from app.site import fireflow as FF
 from app.site import follow as F
 from app.site import geodesy as Z
+from app.site import hydrograph as HY
 from app.site import junction as J
 from app.site import mapio
 from app.site import measure as M
@@ -25,6 +27,7 @@ from app.site import pressure as W
 from app.site import runoff
 from app.site import store as S
 from app.site import survey as V
+from app.site import templates as RT
 from app.site.tin import SiteError
 
 router = APIRouter(tags=["civil"])
@@ -133,6 +136,10 @@ def refresh(St, aid):
 
 def corridor_make(St, v, d):
     aid = _need(v, "alignment", "an alignment")
+    if v.get("template") and not v.get("regions"):
+        v = {**v, "regions": [{"template": v["template"]}]}
+    if v.get("regions"):
+        v = {**v, "regions": RT.regions(St, v["regions"])}
     if any(aid in (j["main"], j["side"]) for j in (St.get("junctions") or {}).values()):
         J._take_road(St, aid, {**v, "assembly": (v.get("regions") or [{}])[0].get("assembly") or C.simple_assembly(v.get("assembly") or {})})
         St["roads"][aid]["targets"] = v.get("targets") or []
@@ -185,7 +192,10 @@ def catch(St, v, d):
         flow = float(v.get("flow_l_s") or 0.0)
         if flow < 0:
             raise SiteError("A steady flow is zero or more.")
-        s["catchment"] = {"area_ha": a, "c": c, **({"tc_min": float(v["tc_min"])} if v.get("tc_min") not in (None, "") else {}), **({"flow_l_s": flow} if flow else {})}
+        cn = v.get("cn")
+        if cn not in (None, "") and not 1 <= float(cn) <= 100:
+            raise SiteError("A curve number is from 1 to 100.")
+        s["catchment"] = {"area_ha": a, "c": c, **({"cn": float(cn)} if cn not in (None, "") else {}),**({"tc_min": float(v["tc_min"])} if v.get("tc_min") not in (None, "") else {}), **({"flow_l_s": flow} if flow else {})}
     return s
 
 
@@ -236,6 +246,22 @@ def water_solve(St, v, d):
     return r
 
 
+def structure_pond(St, v, d):
+    s = St["structures"].get(_need(v, "structure", "a structure"))
+    if s is None:
+        raise KeyError("No structure %s." % v["structure"])
+    if v.get("clear"):
+        s.pop("pond", None)
+        return s
+    spec = {k: v[k] for k in ("stages", "outline", "depth_m", "side_slope", "length_m", "width_m", "outlets") if v.get(k) not in (None, "")}
+    Dr.stage_storage(spec)
+    if not spec.get("outlets"):
+        raise SiteError("Give the pond one outlet or more.")
+    Dr.outflow(spec["outlets"], 1.0)
+    s["pond"] = spec
+    return s
+
+
 def water_set(St, v, d):
     w = W.net_of(St)
     if v.get("formula") in ("hw", "dw"):
@@ -269,10 +295,10 @@ def _survey_landxml(St, v, d, path):
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
     had, grounds = set(St.get("points") or {}), len(St["surfaces"])
-    exchange.read_landxml(St, text, path)
-    new = [i for i in St.get("points") or {} if i not in had]
+    left = exchange.read_landxml(St, text, path)["left_out"]
+    new =[i for i in St.get("points") or {} if i not in had]
     odd = V.odd(St, new)
-    out = {"made": len(new), "first": new[0] if new else "", "points": len(St.get("points") or {}), "order": "landxml", "skipped": 0, "lines": 0, "geo": Z.describe(St), "odd": odd[:50]}
+    out = {"made": len(new), "first": new[0] if new else "", "points": len(St.get("points") or {}), "order": "landxml", "skipped": 0, "lines": 0, "geo": Z.describe(St), "odd": odd[:50], "left_out": left}
     if v.get("surface") and len(St["surfaces"]) == grounds and len(new) >= 3:
         out["surface"] = V.surface(St, d.id, {"leave_out": odd})
     return out
@@ -306,7 +332,9 @@ def survey_import(St, v, d):
     r = V.add(St, pts)
     odd = V.odd(St, [i for i in St["points"] if i not in had])
     out = {**r, "order": f["order"], "unit_m": f["unit"], "skipped": f["skipped"], "lines": len(lines), "geo": Z.describe(St), "odd": odd[:50]}
-    if v.get("surface"):
+    if f.get("book"):
+        out["book"] = f["book"]
+    if v.get("surface") and not (f.get("book") and len(St["points"]) < 3):
         out["surface"] = V.surface(St, d.id, {"breaklines": lines, "leave_out": odd})
     return out
 
@@ -347,6 +375,15 @@ def geo_find(St, v, d):
     m = Z.to_map(g, [[float(v.get("x") or 0.0), float(v.get("y") or 0.0)]])[0]
     lon, lat = Z.convert(g["crs"], w, m[0], m[1])
     return {"x": float(v.get("x") or 0.0), "y": float(v.get("y") or 0.0), "east": float(m[0]), "north": float(m[1]), "lon": float(lon), "lat": float(lat)}
+
+
+def geo_list(St, v, d):
+    lon, lat = v.get("lon"), v.get("lat")
+    at = [float(lon), float(lat)] if lon not in (None, "") and lat not in (None, "") else None
+    words = str(v.get("search") or "")
+    if at is None and not words.strip():
+        at = Z.describe(St).get("lonlat")
+    return {**Z.CT.search(words, *(at or (None, None)), limit=min(int(v.get("limit") or 200), 1000)), "ellipsoids": list({**Z.ELL, **Z.CT.ellipsoids()}), "place": at}
 
 
 def map_import(St, v, d):
@@ -464,7 +501,8 @@ READS = {
     "corners": corners, "section": section, "parcel_table": lambda St, v, d: L.table(St, str(v.get("style") or "quadrant")), "parking_try": lambda St, v, d: {k: x for k, x in K.layout(v).items() if k not in ("stalls", "accessible", "access_aisles", "islands", "outline", "keep_out")},
     "tc": tc, "intensity": lambda St, v, d: {"mm_h": round(_rain(St, v)(float(v.get("minutes") or 10.0)), 3)}, "inlets": lambda St, v, d: Dr.inlets(St, _rain(St, v), float(v.get("inlet_min") or 10.0)), "inlet_try": lambda St, v, d: Dr.inlet(float(v.get("flow_l_s") or 0.0) / 1000.0, v),
     "water_day": lambda St, v, d: W.day(W.net_of(St), float(v.get("hours") or 24.0), float(v.get("step") or 1.0), float(v.get("least_m") or 0.0)), "survey": lambda St, v, d: V.overview(St), "traverse": lambda St, v, d: V.traverse(v), "traverse_report": traverse_report,
-    "geo_list": lambda St, v, d: {"systems": Z.catalogue(), "ellipsoids": list(Z.ELL)}, "geo_find": geo_find, "map_export": map_export, "table": lambda St, v, d: PS.table(St, {"table": str(v.get("table") or "parcels"), "of": str(v.get("of") or "")}), "table_export": table_export,
+    "water_fire": lambda St, v, d: FF.fire(W.net_of(St), v), "hydrant_test": lambda St, v, d: FF.hydrant(v), "storm_route": lambda St, v, d: HY.route(St, v),
+    "closure_live": lambda St, v, d: G.live(v), "road_templates": lambda St, v, d: {"templates": RT.listed(St)}, "geo_list": geo_list, "geo_find": geo_find, "map_export": map_export, "table": lambda St, v, d: PS.table(St, {"table": str(v.get("table") or "parcels"), "of": str(v.get("of") or "")}), "table_export": table_export,
     "storm_loss": lambda St, v, d: {k: round(x, 3) for k, x in runoff.excess(v).items()},
 }
 EDITS = {
@@ -474,6 +512,7 @@ EDITS = {
     "parcel_add": ("SITEPARCEL", lambda St, v, d: L.describe(L.make(St, v.get("outline") or [], str(v.get("name") or "")))), "parcel_lines": ("SITEPARCEL", lambda St, v, d: L.from_lines(St, v)), "parcel_front": ("SITEPARCEL", lambda St, v, d: L.set_front(St, _need(v, "id", "a parcel"), v.get("at") or [0, 0])),
     "parcel_subdivide": ("SITEPARCEL", lambda St, v, d: L.subdivide(St, _need(v, "id", "a parcel"), v)), "parcel_split": ("SITEPARCEL", lambda St, v, d: L.split(St, _need(v, "id", "a parcel"), v)), "parcel_edit": ("SITEPARCEL", parcel_edit),
     "parking": ("SITEPARKING", lambda St, v, d: K.edit(St, str(v["id"]), {k: x for k, x in v.items() if k != "id"}) if v.get("id") else K.add(St, v)),
+    "structure_pond": ("SITEPOND", structure_pond), "road_template_save": ("SITECORR", lambda St, v, d: RT.keep(St, v)), "road_template_remove": ("SITECORR", lambda St, v, d: RT.drop(St, _need(v, "id", "a template"))),
     "idf": ("SITERAINFALL", lambda St, v, d: Dr.set_idf(St, v)), "catchment": ("SITENET", catch), "pond": ("SITEPOND", pond), "storm": ("SITERAIN", storm),
     "water_node": ("SITEWATER", _wet(W.add_node)), "water_link": ("SITEWATER", _wet(W.add_link)), "water_remove": ("SITEWATER", _wet(lambda St, v: W.remove(St, _need(v, "id", "a node or pipe")))), "water_set": ("SITEWATER", water_set), "water_solve": ("SITEWATER", water_solve),
     "survey_import": ("SITESURVEY", survey_import), "group": ("SITESURVEY", lambda St, v, d: V.set_group(St, v)), "group_remove": ("SITESURVEY", group_remove), "points_clear": ("SITESURVEY", points_clear), "styles": ("SITESURVEY", lambda St, v, d: {"styles": V.set_styles(St, v.get("rows") or [])}),

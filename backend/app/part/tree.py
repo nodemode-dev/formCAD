@@ -13,6 +13,8 @@ from app.weld import features as weld_features
 
 MAX_FEATURES = 5000
 LABEL_MAX = 80
+AIMED = ("extrude_cut", "hole")
+SEEKING = AIMED + ("revolve_cut", "sweep_cut", "loft_cut")
 REF_HELP = {
     "face": "Name a face by its persistent id, as in {pid: 12}, or by its key.",
     "edge": "Name an edge by its persistent id, as in {pid: 12}, or by its key.",
@@ -313,6 +315,7 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     if lane is None and ft.own_body:
         lane = "new" if any(r["type"] != "sketch" for r in store.ordered(d, t)) else ""
     fresh = lane == "new"
+    seek = lane is None and ft.type in SEEKING
     if lane is None:
         lane = infer_lane(doc, ft, refs, after or None)
     made = normalize_refs(doc, ft, refs, after or None, lane)
@@ -322,6 +325,9 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
         lane = fid
     values = {p.name: copy.deepcopy(p.default) for p in ft.params}
     values.update(copy.deepcopy(params or {}))
+    aim = ft.type in AIMED and "flip" not in (params or {})
+    if aim:
+        values["flip"] = ft.type == "extrude_cut" and on_face(d, made)
     name = check_label(d, label) if label else default_label(d, ft)
     rec = {"name": fid, "id": fid, "type": ft.type, "label": name, "params": values, "refs": made, "suppressed": bool(suppressed), "state": store.blank_state()}
     if lane:
@@ -337,8 +343,33 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
     store.save_tree(d, t)
     report = after_edit(doc, start=fid)
     out = get_feature(doc, fid)
+    if (aim or seek) and missed(out):
+        ways = [not values["flip"], values["flip"]] if aim else [None]
+        others = [k for k in context_tips(doc, after or None) if k != lane] if seek else []
+        tries = [(lane, way) for way in ways if way is not None and way != values["flip"]] + [(k, way) for k in others for way in reversed(ways)]
+        for where, way in tries + [(lane, values.get("flip") if aim else None)]:
+            q = copy.deepcopy(store.get(d, fid))
+            if way is not None:
+                q["params"]["flip"] = way
+            q["lane"] = where
+            if not where:
+                q.pop("lane")
+            store.put(d, q)
+            report = after_edit(doc, start=fid)
+            out = get_feature(doc, fid)
+            if not missed(out):
+                break
     out["report"] = report
     return out
+
+
+def on_face(d, refs) -> bool:
+    rec = store.get(d, str((refs.get("sketch") or {}).get("id") or ""))
+    return rec is not None and (rec.get("params") or {}).get("plane") == "face"
+
+
+def missed(row) -> bool:
+    return row["state"].get("status") == "error" and "removes no material" in str(row["state"].get("message"))
 
 
 def carry_equations(d, fid) -> None:

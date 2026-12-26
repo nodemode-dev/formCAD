@@ -148,14 +148,14 @@ def _world(g: dict, loc: tuple) -> list:
     return [o[0] + loc[1] * u[0] + loc[2] * n[0], o[1] + loc[1] * u[1] + loc[2] * n[1]]
 
 
-POINT_KEYS = {"column": ("at",), "object": ("at",), "wall": ("start", "end"), "beam": ("start", "end"), "curtain": ("start", "end"), "stair": ("start",)}
+POINT_KEYS = {"column": ("at",), "object": ("at",), "wall": ("start", "end"), "beam": ("start", "end"), "curtain": ("start", "end"), "stair": ("start",), "ramp": ("start",)}
 
 
 def bind(h: dict, eid: str, grids: list) -> dict:
     e = M.get(h, eid)
     keys = POINT_KEYS.get(e["kind"])
     if not keys:
-        raise M.BuildingError("Only columns, objects, walls, beams, curtain walls and stairs follow grid lines.")
+        raise M.BuildingError("Only columns, objects, walls, beams, curtain walls, stairs and ramps follow grid lines.")
     names = [str(n) for n in grids if str(n)]
     if not names or len(names) > 2:
         raise M.BuildingError("Name one or two grid lines.")
@@ -247,7 +247,7 @@ def _family(h: dict, ids: list) -> list:
 
 
 def _leans(e: dict) -> list:
-    return [i for i in [e.get("host"), *(e.get("members") or []), *(e.get("attach") or {}).values(), *(r["w"] for r in e.get("bound") or [] if r)] if i]
+    return [i for i in [e.get("host"), e.get("room"), *(e.get("members") or []), *(e.get("attach") or {}).values(), *(r["w"] for r in e.get("bound") or [] if r)] if i]
 
 
 def _twin(e: dict) -> str:
@@ -294,6 +294,10 @@ def copy_to_storeys(h: dict, ids: list, targets: list, source: str = "") -> dict
                     raise M.BuildingError("%s reaches a storey that does not exist above %s." % (e["id"], M.storey(h, dest)["name"]))
             if e.get("host") in mapping:
                 raw["host"] = mapping[e["host"]]
+            if e.get("room"):
+                raw["room"] = mapping.get(e["room"])
+            if e.get("host") in mapping:
+                pass
             elif e.get("host") and e["host"] in h["elements"]:
                 continue
             if e.get("members"):

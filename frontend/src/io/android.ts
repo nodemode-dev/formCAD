@@ -3,6 +3,7 @@ import { commands } from '../ui/commands';
 import { docStore } from '../ui/doc-store';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
+import '../web/kernel-page';
 
 interface Host {
   save(token: string, path: string, name: string, mime: string): void;

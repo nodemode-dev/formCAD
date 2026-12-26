@@ -1,3 +1,4 @@
+import difflib
 import dis
 import re
 import types
@@ -30,7 +31,7 @@ CURATED = {
     "setvar": ({"name": STR, "value": {}}, ["name"]),
 }
 
-READ_ONLY_NAMES = {"id", "dist", "area", "list", "measuregeom", "cal", "find", "status", "time", "dimstyle.list", "hatch.patterns", "groups.list", "blocks.list", "layer.list", "layout.list", "style.list", "viewport.list", "dynblock.read", "pan", "zoom", "regen", "regenall", "redraw", "preview", "vaultlog", "vaultdiff", "vaultwhereused", "vaultverify"}
+READ_ONLY_NAMES = {"id", "dist", "area", "list", "measuregeom", "cal", "status", "time", "dimstyle.list", "hatch.patterns", "groups.list", "blocks.list", "layer.list", "layout.list", "style.list", "viewport.list", "dynblock.read", "pan", "zoom", "regen", "regenall", "redraw", "preview", "vaultlog", "vaultdiff", "vaultwhereused", "vaultverify"}
 ADDITIVE_GROUPS = {"draw", "view", "text", "inquiry", "settings", "script", "macro", "file"}
 DESTRUCTIVE_NAMES = {"erase", "purge", "-purge", "wblock", "-wblock", "saveas", "export", "explode", "laydel", "layer.delete", "layer.merge", "laymrg", "break", "trim", "extend", "oops", "undo", "redo", "layout.delete", "style.delete"}
 
@@ -106,18 +107,55 @@ def command_of(tool: str) -> str:
     return ""
 
 
+def only_reads(command: str) -> bool:
+    spec = registry.resolve(str(command).lstrip("'")) if command else None
+    return spec is not None and _kind_of(spec) == "read"
+
+
+def meant(name: str, args: dict) -> tuple:
+    """The tool that does what an agent names, which may be a tool or a command: (tool, name, its arguments)."""
+    from app.automation import mcp
+
+    by_name = {t["name"]: t for t in mcp.tool_list("all")}
+    word = str(name).strip()
+    if word in by_name and not word.startswith("cmd_") and word != "formcad_execute":
+        return by_name[word], word, args
+    command = command_of(word) or word
+    inner = {"command": command, "args": {k: v for k, v in args.items() if k != "document"}}
+    if "document" in args:
+        inner["document"] = args["document"]
+    return by_name["formcad_execute"], command, inner
+
+
+def inner_calls(args: dict) -> list:
+    """The calls in a formcad_steps call, each as a tool with its arguments."""
+    out = []
+    for item in args.get("steps") or []:
+        if isinstance(item, dict):
+            given = item.get("args") if isinstance(item.get("args"), dict) else {}
+            tool, _name, inner = meant(str(item.get("command") or ""), dict(given, **({"document": args["document"]} if args.get("document") else {})))
+            if tool["name"] == "formcad_execute" and only_reads(inner["command"]):
+                tool = dict(tool, annotations=dict(tool["annotations"], readOnlyHint=True, destructiveHint=False))
+            out.append((tool, inner))
+    return out
+
+
 def schema_for(spec) -> dict:
+    from app.automation import params
+
     curated = CURATED.get(spec.name)
     props: dict = {"document": {"type": "string", "description": "Document id; the active document when omitted."}}
     if curated is not None:
-        props.update(curated[0])
+        for key, part in curated[0].items():
+            props[key] = part if part.get("description") and part is not POINT else dict(part, description=params.told(*params.about(key, spec.name)))
         out = {"type": "object", "properties": props, "additionalProperties": False}
         if curated[1]:
             out["required"] = list(curated[1])
         return out
+    known = set(params.shown(spec))
     for key in sorted(_args_of(spec.execute)):
-        if key != "document":
-            props[key] = {}
+        if key in known:
+            props[key] = {"description": params.told(*params.about(key, spec.name))}
     props["inputs"] = {"type": "array", "items": {"type": ["string", "number"]}, "description": "Typed prompt answers, run in order, instead of the named parameters."}
     return {"type": "object", "properties": props, "additionalProperties": True}
 
@@ -162,7 +200,8 @@ def validate(value, schema, path="arguments") -> str:
                 if bad:
                     return bad
             elif schema.get("additionalProperties") is False:
-                return "%s has the unknown field %s." % (path, key)
+                near = difflib.get_close_matches(str(key), list(props), 1, 0.6)
+                return "%s has the unknown field %s.%s It takes %s." % (path, key, " Did you mean %s?" % near[0] if near else "", ", ".join(props) or "nothing")
     if isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             return "%s needs at least %d items." % (path, schema["minItems"])

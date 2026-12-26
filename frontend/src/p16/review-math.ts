@@ -3,12 +3,16 @@ import type { Json } from './store';
 export type Box = [number, number, number, number];
 export type Align = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom' | 'spread-x' | 'spread-y';
 export type SortKey = 'page' | 'id' | 'kind' | 'text' | 'author' | 'status' | 'when' | 'colour';
-export interface Reading { length: number; perimeter: number; area: number; angle: number | null }
+export interface Reading { length: number; perimeter: number; area: number; angle: number | null; crossed: boolean }
 export interface Style { colour: string; width: number; opacity: number; fill: string; font_size: number }
 
 export const FRAMED = new Set(['cloud', 'rect', 'highlight', 'ellipse', 'textbox', 'image', 'link', 'underline', 'strikeout', 'squiggly']);
 export const CLOSED = new Set(['polygon', 'area', 'volume']);
+/** The subject of a box whose contents are to be taken out of the file. The engine knows it by the same words. */
+export const REMOVAL = 'Remove for good';
 export const WORDY = new Set(['text', 'textbox', 'callout']);
+/** Shapes that can carry words and are whole without them. */
+export const SPOKEN = new Set(['cloud', 'rect', 'ellipse', 'polygon', 'line', 'arrow', 'polyline', 'ink', 'highlight', 'image']);
 
 export function boxOf(pts: number[][]): Box {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -71,17 +75,43 @@ export function caught(m: Json, r: Box, touching: boolean): boolean {
   return ring.slice(1).some((p, i) => crosses(ring[i], p, r));
 }
 
+/** The area inside an outline. Where it crosses itself, every part counts once. */
+export function covered(pts: number[][]): { area: number; crossed: boolean } {
+  const n = pts.length, edge = pts.map((p, i) => [p, pts[(i + 1) % n]]), plain = Math.abs(edge.reduce((s, [p, q]) => s + p[0] * q[1] - q[0] * p[1], 0)) / 2;
+  if (n < 4 || n > 300) return { area: plain, crossed: false };
+  const ys = pts.map((p) => p[1]);
+  let hits = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (!i && j === n - 1) continue;
+    const [a, b] = edge[i], [c, d] = edge[j], r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
+    if (Math.abs(den) < 1e-12) continue;
+    const u = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, v = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) { ys.push(a[1] + r[1] * u); hits++; }
+  }
+  if (!hits) return { area: plain, crossed: false };
+  ys.sort((a, b) => a - b);
+  let area = 0;
+  for (let k = 1; k < ys.length; k++) {
+    const high = ys[k] - ys[k - 1], y = (ys[k] + ys[k - 1]) / 2;
+    if (high < 1e-9) continue;
+    const cut = edge.filter(([p, q]) => (p[1] > y) !== (q[1] > y)).map(([p, q]) => [p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]), q[1] > p[1] ? 1 : -1]).sort((a, b) => a[0] - b[0]);
+    let wind = 0;
+    for (let i = 0; i + 1 < cut.length; i++) { wind += cut[i][1]; if (wind) area += (cut[i + 1][0] - cut[i][0]) * high; }
+  }
+  return { area, crossed: Math.abs(area - plain) > 1e-6 * Math.max(area, 1) };
+}
+
 export function read(pts: number[][], scale: number): Reading {
   const seg = (a: number[], b: number[]): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const length = pts.slice(1).reduce((n, p, i) => n + seg(pts[i], p), 0) * scale;
   const perimeter = pts.length > 2 ? length + seg(pts[pts.length - 1], pts[0]) * scale : length;
-  const area = Math.abs(pts.reduce((n, p, i) => { const q = pts[(i + 1) % pts.length]; return n + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2 * scale * scale / 1e6;
+  const inside = covered(pts), area = inside.area * scale * scale / 1e6;
   let angle: number | null = null;
   if (pts.length > 2) {
     const [a, o, b] = pts.slice(-3), u = [a[0] - o[0], a[1] - o[1]], v = [b[0] - o[0], b[1] - o[1]];
     if (Math.hypot(u[0], u[1]) && Math.hypot(v[0], v[1])) angle = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) * 180 / Math.PI;
   }
-  return { length, perimeter, area, angle };
+  return { length, perimeter, area, angle, crossed: inside.crossed };
 }
 
 const RANK: Record<string, number> = { Open: 0, Accepted: 1, Rejected: 2, Completed: 3, Cancelled: 4 };

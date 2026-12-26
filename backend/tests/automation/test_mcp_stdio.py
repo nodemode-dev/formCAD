@@ -29,8 +29,8 @@ def test_the_stdio_server_answers_initialize_and_tools_list_and_exits_cleanly_wh
     assert all(r["jsonrpc"] == "2.0" for r in replies)
     assert replies[0]["result"]["protocolVersion"] == VERSION
     names = {t["name"] for t in replies[1]["result"]["tools"]}
-    assert {"formcad_execute", "formcad_status", "cmd_line"} <= names
-    assert "cmd_vaultlog" not in names
+    assert {"formcad_execute", "formcad_status", "formcad_search", "formcad_steps"} <= names
+    assert len(names) <= 15 and not [n for n in names if n.startswith("cmd_")]
 
 
 def test_the_stdio_server_draws_in_its_own_document_and_reports_it_back(repo, tmp_path):

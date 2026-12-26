@@ -26,6 +26,7 @@
   "header": ["({program})", "{units_code} G90 G17 G94 G40"],
   "footer": ["M5", "M9", "M30"],
   "tool_change": ["M5", "(Change to tool {tool} {name})", "M0"],
+  "approach": ["G0 {zw}", "G0 {xy}"],
   "spindle_cw": "M3 S{rpm}",
   "spindle_ccw": "M4 S{rpm}",
   "spindle_off": "M5",

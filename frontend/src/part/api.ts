@@ -49,13 +49,14 @@ export interface PartTree {
   built: string;
   features: Feature[];
   rev: number;
+  notice?: string;
 }
 
 export interface ParamSchema { name: string; kind: string; default: unknown; min: number | null; max: number | null; choices: unknown[] | null; label: string; unit: string }
 export interface RefSchema { name: string; kind: string; multi: boolean; required: boolean; label: string }
 export interface TypeSchema { type: string; label: string; group: string; needs_body: boolean; sketch: boolean; params: ParamSchema[]; refs: RefSchema[]; roles: string[] }
 
-export interface PreviewInfo { id: string; status: FeatureStatus; message: string; warnings: string[]; failed: Record<string, unknown> }
+export interface PreviewInfo { id: string; status: FeatureStatus; message: string; warnings: string[]; failed: Record<string, unknown>; flip?: boolean }
 export interface PreviewResult { model: SceneModel; info: PreviewInfo }
 
 export interface PreviewAsk {
@@ -79,6 +80,8 @@ export interface DesignTable { active: string; columns: TableColumn[]; rows: Tab
 
 export interface MaterialRow {
   name: string;
+  id?: string;
+  category?: string;
   grade?: string;
   density: number;
   youngs_modulus: number;

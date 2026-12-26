@@ -256,6 +256,15 @@ def cell(path: str, page: int, shape: tuple) -> tuple:
 COMPARE_DPI = 200.0
 COMPARE_PIXELS = 36_000_000
 LEAST_INK = 0.075
+SCAN_SLACK = 0.45
+SCAN_INK = 0.4
+
+
+def _scanned(path: str, page: int) -> bool:
+    """A sheet that is a picture. Its lines are a little thicker and a little beside those of the file it was printed from."""
+    from app.review import vectors
+
+    return kind_of(path) == "pdf" and not vectors.has_drawing(path, page, 4)
 
 
 def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 0.0, m=None) -> tuple:
@@ -267,9 +276,15 @@ def compare(path_a: str, page_a: int, path_b: str, page_b: int, dpi: float = 0.0
         dpi = max(110.0, min(COMPARE_DPI, 25.4 * math.sqrt(COMPARE_PIXELS / max(w * h, 1.0))))
     ink_a, ink_b = inks(path_a, page_a, path_b, page_b, dpi, m)
     slack = np.ones((3, 3), bool)
-    only_a = ink_a & ~ndimage.binary_dilation(ink_b, slack)
-    only_b = ink_b & ~ndimage.binary_dilation(ink_a, slack)
-    regions = _regions(only_a, only_b, dpi, max(4, math.ceil(LEAST_INK * (dpi / 25.4) ** 2)))
+
+    def differ(steps: int, least: float) -> tuple:
+        a = ink_a & ~ndimage.binary_dilation(ink_b, slack, iterations=steps)
+        b = ink_b & ~ndimage.binary_dilation(ink_a, slack, iterations=steps)
+        return a, b, _regions(a, b, dpi, max(4, math.ceil(least * (dpi / 25.4) ** 2)))
+
+    only_a, only_b, regions = differ(1, LEAST_INK)
+    if len(regions) > 2 and _scanned(path_a, page_a) != _scanned(path_b, page_b):
+        only_a, only_b, regions = differ(max(2, round(SCAN_SLACK * dpi / 25.4)), SCAN_INK)
     n = 2 if dpi > 150.0 else 1
     ink, only_a, only_b = (_pooled(v, n) for v in (ink_a | ink_b, only_a, only_b))
     out = np.full(ink.shape + (3,), 255, np.uint8)

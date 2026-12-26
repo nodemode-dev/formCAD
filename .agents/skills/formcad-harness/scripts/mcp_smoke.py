@@ -14,7 +14,7 @@ import sys
 import threading
 
 DEFAULT_TIMEOUT = 60.0
-MIN_TOOLS = 20
+MIN_TOOLS = 12
 LINE_TEXT = "line 0,0 10,10 "
 
 

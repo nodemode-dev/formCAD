@@ -1,4 +1,5 @@
 import math
+import re
 
 import numpy as np
 
@@ -468,9 +469,51 @@ def auto_marks(h: dict, prefix: str = "") -> dict:
                 order.append(k)
                 groups[k] = "%s%02d" % (prefix[:6], len(order))
             e["bar_marks"].append(groups[k])
-        uniq = sorted(set(e["bar_marks"]))
-        e["mark"] = uniq[0] if len(uniq) == 1 else "%s-%s" % (uniq[0], uniq[-1])
+        _title(e)
+    h.setdefault("project", {})["bar_numbers"] = {"prefix": prefix[:6], "last": len(order)}
     return {"marks": len(order), "sets": len(sets)}
+
+
+def _title(e: dict) -> None:
+    uniq = sorted(set(e["bar_marks"]))
+    e["mark"] = uniq[0] if len(uniq) == 1 else "%s-%s" % (uniq[0], uniq[-1])
+
+
+def remark(h: dict) -> int:
+    """After a change, bars of a numbered set that became others get the number of a bar like them, or the next free one."""
+    given = (h.get("project") or {}).get("bar_numbers")
+    if not given:
+        return 0
+    sets = [e for e in sorted(h["elements"].values(), key=lambda x: (len(x["id"]), x["id"])) if e["kind"] == "rebar"]
+    form = r"%s\d{2,}" % re.escape(given["prefix"])
+    lost = [e for e in sets if not e.get("bar_marks") and re.fullmatch("%s(-%s)?" % (form, form), e.get("mark") or "")]
+    if not lost:
+        return 0
+    known = {signature(b, e["diameter"]): m for e in sets for b, m in zip(e["bars"], e.get("bar_marks") or [])}
+    for e in lost:
+        for bar in e["bars"]:
+            k = signature(bar, e["diameter"])
+            if k not in known:
+                given["last"] += 1
+                known[k] = "%s%02d" % (given["prefix"], given["last"])
+            e["bar_marks"].append(known[k])
+        _title(e)
+    return len(lost)
+
+
+def bar_names(e: dict) -> list:
+    """The mark of every bar of a set. Bars of one set that are not alike get a letter behind its mark until they are numbered."""
+    given = e.get("bar_marks") or []
+    if given:
+        return list(given)
+    name, kinds = e.get("mark") or e["id"], {}
+    keys = [signature(b, e["diameter"]) for b in e["bars"]]
+    for k in keys:
+        kinds.setdefault(k, len(kinds))
+    if len(kinds) == 1:
+        return [name] * len(keys)
+    letter = lambda n: chr(97 + n) if n < 26 else str(n + 1)
+    return [name + letter(kinds[k]) for k in keys]
 
 
 def rule_check(h: dict) -> list:

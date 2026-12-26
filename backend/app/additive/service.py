@@ -1,14 +1,21 @@
+import copy
 import hashlib
 import json
+import os
 import threading
 import time
 from collections import OrderedDict
 
 import numpy as np
 
-from app.additive import arrange, bodies, checks, jobs, orient, pack, placement, plate3mf, slicer, store
+from app.additive import advice, arrange, bodies, checks, jobs, orient, pack, placement, plate3mf, slicer, store
 from app.additive.jobs import AdditiveError
 from app.core import outputs
+from app.interchange.errors import InterchangeError, Report
+from app.meshes import core, exchange
+from app.meshes.core import MeshError
+
+FINE_LINEAR, FINE_ANGULAR = 0.02, 0.12
 
 RESULTS: OrderedDict = OrderedDict()
 PREVIEWS: OrderedDict = OrderedDict()
@@ -125,13 +132,43 @@ def export_gcode(res, path: str) -> dict:
     return {"path": full, "bytes": len(text.encode("utf-8")), "summary": res.summary}
 
 
-def export_3mf(doc, plate: dict, path: str) -> dict:
+def fine_parts(doc, items: list, runner=None) -> tuple:
+    """The bodies of a plate as rows of the 3MF writer: finer than on the screen, with names and colours, and what is wrong with them."""
+    d = doc.drawing
+    report = Report()
+    rows, open_ones = [], []
+    with doc.lock:
+        ents = {int(it["body"]): copy.copy(d.get(int(it["body"]))) for it in items}
+    plain = [e for e in ents.values() if e.kind in ("solidbody", "meshbody")]
+    try:
+        rows = exchange.gather(d, plain, {"linear": FINE_LINEAR, "angular": FINE_ANGULAR}, report) if plain else []
+    except InterchangeError as err:
+        raise AdditiveError(str(err))
+    for b in bodies.fetch(doc, [h for h, e in ents.items() if e.kind == "subdbody"], jobs.cap("triangles", runner)):
+        rows.append(plate3mf.loose(b))
+    for p in rows:
+        r = core.report(p["mesh"])
+        if not r["closed"] or r["inconsistent_edges"]:
+            open_ones.append(p["name"])
+    return rows, open_ones
+
+
+def export_3mf(doc, plate: dict, path: str, unit: str = "") -> dict:
     full = outputs.checked(path, (".3mf",), ".3mf")
-    parts, items = plate_parts(doc, plate)
-    data = plate3mf.write_plate(parts, items, plate["bed"], plate["name"], plate["id"])
-    with open(full, "wb") as fh:
+    key = str(unit or "mm").strip().lower()
+    if key not in exchange.THREEMF_UNIT:
+        raise AdditiveError("A 3MF file takes the units %s." % ", ".join(exchange.THREEMF_UNIT))
+    _parts, items = plate_parts(doc, plate)
+    rows, open_ones = fine_parts(doc, items)
+    try:
+        data = plate3mf.write_plate(rows, items, plate["bed"], plate["name"], plate["id"], exchange.THREEMF_UNIT[key])
+    except MeshError as err:
+        raise AdditiveError(str(err))
+    with open(full + ".part", "wb") as fh:
         fh.write(data)
-    return {"path": full, "bytes": len(data), "items": len(items)}
+    os.replace(full + ".part", full)
+    warnings = ["%s is not a closed body; a slicer may fill it wrongly. Repair the mesh first." % n for n in open_ones]
+    return {"path": full, "bytes": len(data), "items": len(items), "unit": key, "warnings": warnings}
 
 
 def do_orient(doc, handles, preset: str, angle: float, top: int, layer_h: float, runner=None) -> dict:

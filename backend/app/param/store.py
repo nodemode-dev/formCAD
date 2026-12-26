@@ -9,7 +9,7 @@ CONS = "constraints"
 SKETCHES = "sketches"
 
 DEFAULT_SETTINGS = {
-    "infer": 0, "sketch_infer": 1, "distance_tol": 1e-6, "angle_tol": 1e-4, "auto_types": ["coincident", "midpoint", "concentric", "tangent", "horizontal", "vertical", "collinear", "perpendicular", "parallel", "equal"],
+    "infer": 0, "sketch_infer": 1, "sketch_dims": 1, "distance_tol": 1e-6, "angle_tol": 1e-4, "auto_types": ["coincident", "midpoint", "concentric", "tangent", "horizontal", "vertical", "collinear", "perpendicular", "parallel", "equal"],
     "bars": "all", "bar_except": [], "dims": "all", "dim_except": [], "bar_transparency": 0,
 }
 SETTINGS_KEY = "CONSTRAINTSETTINGS"
@@ -204,11 +204,11 @@ class Scope:
         self.memo[key] = val
         return val
 
-    def user_value(self, prm) -> float:
+    def user_value(self, prm):
         src = prm.get("expr") or "0"
-        val = X.evaluate(src, self.d, self.lookup)
+        val = X.evaluate(src, self.d, self.lookup, text=True)
         unit = prm.get("unit") or ""
-        if unit and X.pure_number(src):
+        if unit and X.pure_number(src) and not isinstance(val, str):
             val = U.to_base(self.d, val, unit)
         return val
 

@@ -1,0 +1,81 @@
+.cv-app { --tc-bar-h: 0px; --tc-keys: 0px; }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-app {
+  --tc-bar-h: 56px;
+  height: calc(100% - var(--tc-keys));
+  grid-template-rows: var(--cv-titlebar-h) minmax(0, 1fr) var(--cv-agent-h) var(--cv-status-h) calc(var(--tc-bar-h) + env(safe-area-inset-bottom, 0px));
+}
+.tc-bar { display: none; }
+:root:is(.cv-form-tablet, .cv-form-phone) .tc-bar { grid-area: 5 / 1 / 6 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(44px, 96px); justify-content: center; align-items: start; gap: 2px; padding: var(--space-1) var(--space-1) 0; overflow: hidden; background: var(--bg-secondary); border-top: 1px solid var(--border-color); touch-action: manipulation; }
+:root.cv-form-phone .tc-bar { grid-auto-columns: minmax(0, 1fr); }
+.tc-btn { display: grid; justify-items: center; align-content: center; gap: 2px; height: 48px; min-width: 0; padding: 0 2px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-11); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tc-btn:active { background: var(--bg-hover); color: var(--text-primary); }
+.tc-btn.is-on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.tc-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.tc-bar.is-asking [data-tc='done'] { background: var(--accent-color); color: var(--accent-contrast); }
+.tc-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root.cv-form-phone .cv-app { --cv-status-h: 0px; --cv-tabs-h: 40px; --cv-cmdline-h: 48px !important; }
+:root.cv-form-phone .cv-app > .cv-status { display: none; }
+:root.cv-form-phone .cv-cmd-history { display: none; }
+:root.cv-form-phone .cv-cmd { justify-content: center; }
+:root.cv-form-phone .cv-cmd-bar { height: 40px; margin: 0 var(--space-2); }
+:root.cv-form-phone .cv-cmd-input { font-size: 16px; }
+:root.cv-form-phone .cv-cmd-name { display: none; }
+:root.cv-form-phone .cv-cmd-opts { overflow-x: auto; scrollbar-width: none; }
+:root.cv-form-phone .cv-cmd-kw-btn { min-height: 36px; padding: 0 var(--space-2); }
+:root.cv-form-phone .cv-main > .cv-dock { position: fixed; left: 0; right: 0; bottom: calc(var(--tc-bar-h) + env(safe-area-inset-bottom, 0px)); z-index: var(--z-chrome); display: flex; visibility: hidden; height: min(56dvh, 520px); border: 1px solid var(--border-color); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-lg); translate: 0 100%; transition: translate 160ms ease, visibility 0s 160ms; }
+:root.cv-form-phone .cv-app.is-sheet-open .cv-main > .cv-dock { visibility: visible; translate: 0 0; transition: translate 160ms ease; }
+:root.cv-form-phone .cv-dock-grip { display: none; }
+:root:is(.cv-form-tablet, .cv-form-phone) :is(.cv-menu, .cv-submenu, .cv-ctx) :is([role^='menuitem']) { min-height: 40px; }
+:root.cv-form-phone .cv-dialog { max-width: calc(100vw - var(--space-4)) !important; max-height: calc(100dvh - var(--space-4)) !important; }
+@media (prefers-reduced-motion: reduce) { :root.cv-form-phone .cv-main > .cv-dock { transition: none !important; } }
+:root.cv-form-phone .v3-bar > :is(.v3-btn, .v3-sep) { display: none; }
+:root.cv-form-phone .v3-bar { left: var(--space-1); top: var(--space-1); height: 44px; }
+:root.cv-form-phone .v3-bar .v3-seg { height: 40px; min-width: 44px; }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-app .dx-bar .v3-btn { width: 44px; height: 44px; justify-content: center; padding: 0; }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-app .dx-bar .v3-btn .v3-name { display: none; }
+:root.cv-form-phone .dx-bar { --dx-top: 108px; right: var(--space-1); overscroll-behavior: contain; touch-action: pan-y; }
+:root.cv-form-phone .dx-strip { left: var(--space-1); right: 56px; width: auto; margin: 0; max-width: none; flex-wrap: wrap; justify-content: flex-start; }
+:root.cv-form-phone .dx-strip .dx-hint { flex: 1 1 100%; white-space: normal; }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip :is(.dx-input, .v3-seg) { height: 40px; min-width: 44px; font-size: 16px; }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip .v3-seg { font-size: var(--fs-12); }
+:root.cv-form-phone #toast-root { left: var(--space-2); right: var(--space-2); bottom: auto; top: calc(var(--cv-titlebar-h) + var(--space-2)); align-items: stretch; }
+:root.cv-form-phone .cv-cmd-pre { min-width: 0; }
+:root.cv-form-phone .cv-tt-btn:has(> .cv-tt-sun) { display: none; }
+:root.cv-form-phone .pt-tools3d { left: var(--space-1); right: 56px; top: 52px; width: auto; max-width: none; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+:root.cv-form-phone .cv-app .pt-tools3d .v3-btn { flex: none; min-width: 44px; height: 40px; }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-home { top: calc(var(--cv-titlebar-h) + var(--cv-tabs-h)); }
+:root:is(.cv-form-tablet, .cv-form-phone) .cv-stage .bim-start { max-width: calc(100% - var(--space-6)); }
+:root.cv-form-tablet .dx-strip { right: 60px; width: auto; margin: 0; max-width: none; flex-wrap: wrap; justify-content: flex-start; }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip { gap: var(--space-1) var(--space-3); }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip .dx-hint { flex: 1 1 100%; white-space: normal; }
+:root:is(.cv-form-tablet, .cv-form-phone) .dx-strip .dx-chips { flex: 0 1 auto; flex-wrap: wrap; }
+:root:is(.cv-form-tablet, .cv-form-phone) .tr-first { grid-template-columns: minmax(0, 1fr); }
+:root.cv-form-phone .rvw-main { position: relative; }
+:root.cv-form-phone .rvw-side { position: absolute; inset: 0 auto 0 0; z-index: var(--z-raised); width: min(280px, 80%); box-shadow: var(--shadow-lg); }
+@media (max-height: 480px) {
+  :root.cv-form-phone .cv-stage { --ctl-lg: 36px; --ctl-md: 32px; }
+  :root.cv-form-phone .cv-main > .cv-doc-tabs { position: fixed; top: 0; inset-inline-start: env(safe-area-inset-left, 0px); z-index: var(--z-chrome); width: 44vw; height: var(--cv-titlebar-h); padding: 0; }
+  :root.cv-form-phone .cv-doc-tabs .cv-brand { height: var(--cv-titlebar-h); }
+  :root.cv-form-phone .cv-app:not(.is-tabs-hidden) > .cv-titlebar { padding-inline-start: calc(44vw + env(safe-area-inset-left, 0px)); }
+  :root.cv-form-phone .bim-head:has(~ .bim-modelbar:not(.is-off)) { width: 44%; }
+  :root.cv-form-phone .bim-modelbar { width: 56%; margin: calc(-1 * var(--ctl-lg)) 0 0 44%; border-inline-start: 1px solid var(--line-2); }
+  :root.cv-form-phone .cv-stage.is-bim > .cv-layoutbar { display: none; }
+  :root.cv-form-phone .cv-stage.is-bim > :is(.bim-plan, .bim-split, .cv-view3d) { bottom: 0; }
+  :root.cv-form-phone .bim-page:not([data-area='takeoff']) > .rvw-bar:not(.rvw-tools) { width: 50%; }
+  :root.cv-form-phone .bim-page > .rvw-tools { width: 50%; margin: calc(-1 * var(--ctl-lg)) 0 0 50%; border-inline-start: 1px solid var(--line-2); }
+  :root.cv-form-phone .cv-app:has(.cv-stage.is-bim > .bim-page:not(.is-off)) { --cv-cmdline-h: 0px !important; }
+  :root.cv-form-phone .cv-app:has(.cv-stage.is-bim > .bim-page:not(.is-off)) .cv-cmdline { visibility: hidden; overflow: hidden; }
+  :root.cv-form-phone .v3-bar { max-width: 236px; overflow-x: auto; scrollbar-width: none; }
+  :root.cv-form-phone .dx-bar { top: var(--space-1); right: 120px; flex-direction: row; max-width: calc(100% - 370px); max-height: none; overflow: auto hidden; touch-action: pan-x; }
+  :root.cv-form-phone .tr-first { padding: var(--space-1); align-items: start; }
+  :root.cv-form-phone .tr-first > section { width: 640px; gap: var(--space-1); padding: var(--space-2); }
+  :root.cv-form-phone .tr-first:not(.is-note) :is(.tr-first-icon, p) { display: none; }
+  :root.cv-form-phone .cv-app { --cv-tabs-h: 0px; --cv-titlebar-h: 36px; --cv-cmdline-h: 40px !important; --tc-bar-h: 44px; }
+  :root.cv-form-phone .cv-app.is-labelled:not(.is-chrome-hidden, .is-rail-hidden) { --cv-tools-h: 44px; }
+  :root.cv-form-phone :is(.tc-name, .cv-ts-head, .cv-ts-label) { display: none; }
+  :root.cv-form-phone .cv-ts { padding: 2px; }
+  :root.cv-form-phone .tc-bar { padding-top: 0; }
+  :root.cv-form-phone .tc-btn { height: 43px; }
+  :root.cv-form-phone .cv-cmd-bar { height: 34px; }
+  :root.cv-form-phone .cv-main > .cv-dock { left: auto; width: min(360px, 60vw); height: calc(100dvh - 88px); }
+}

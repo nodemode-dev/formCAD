@@ -28,8 +28,29 @@ def _first(tags: list, code: int, default=None):
 
 def _text(tags: list) -> str:
     value = _first(tags, 302)
-    raw = str(value) if value is not None else "".join(str(v) for c, v in tags if 1 <= c <= 3)
+    raw = "".join(str(v) for c, v in tags if c == 303) + str(value) if value is not None else "".join(str(v) for c, v in tags if 1 <= c <= 3)
     return plain_mtext(raw).rstrip("\n") if raw else ""
+
+
+def adopted(found, own) -> bool:
+    """`own` is the copy FormCAD wrote beside a table, `found` what the file says now: the table, or a block reference that stands for it.
+    The copy takes over where the table is now. False when another program changed what is in it."""
+    if found.kind == "table":
+        if any(len(a) != len(b) or any(abs(x - y) > 1e-6 * max(1.0, abs(y)) for x, y in zip(a, b)) for a, b in ((found.col_widths, own.col_widths), (found.row_heights, own.row_heights))):
+            return False
+        hidden = own.cover()
+        for r, row in enumerate(found.cells):
+            for c, cell in enumerate(row):
+                if (r, c) not in hidden and _plain(cell["text"]) != _plain(plain_mtext(str(own.cells[r][c].get("text", "") or "").replace("\n", "\\P"))):
+                    return False
+        own.position, own.rotation = list(found.position), found.rotation if abs(math.remainder(found.rotation - own.rotation, math.tau)) > 1e-9 else own.rotation
+        return True
+    sx, sy = float(found.scale[0]), float(found.scale[1])
+    if any(abs(v) > 1e-12 for v in found.position) and sx > 0 and sy > 0:
+        own.position, own.rotation = list(found.position), own.rotation + found.rotation
+        if sx != 1.0 or sy != 1.0:
+            own.col_widths, own.row_heights, own.text_scale = [w * sx for w in own.col_widths], [h * sy for h in own.row_heights], own.text_scale * sy
+    return True
 
 
 def _drawn(block) -> dict:
@@ -92,3 +113,32 @@ def table(e, block) -> TableObject | None:
     at = e.dxf.insert
     return TableObject(position=[float(at[0]), float(at[1]), float(at[2])], col_widths=widths, row_heights=heights, cells=cells, row_styles=[""] * rows,
                        title=title, header=title and rows > 1, rotation=math.atan2(float(way[1]), float(way[0])) + math.radians(float(_first(placed, 50, 0.0) or 0.0)))
+
+
+def styles(doc, metric: bool) -> dict:
+    """The table styles of a file as FormCAD's own, by their handles."""
+    from app.doc import tables as T
+
+    out = {}
+    shelf = doc.rootdict.get("ACAD_TABLESTYLE")
+    for name, obj in list(shelf.items()) if hasattr(shelf, "items") else ():
+        try:
+            tags = [(t.code, t.value) for t in obj.xtags.get_subclass("AcDbTableStyle")]
+            rec = T.new_tablestyle(metric, str(name))
+            starts = [i for i, (c, _v) in enumerate(tags) if c == 7]
+            head = tags[:starts[0]]
+            quiet = [v for c, v in head if c in (280, 281)][-2:]
+            rec["title_row"], rec["header_row"] = (not int(v) for v in quiet)
+            margins = (float(_first(head, 40, rec["margin"])), float(_first(head, 41, rec["margin"])))
+            kinds = {c["name"]: c for c in rec["cell_styles"]}
+            for kind, a, b in zip(("Data", "Title", "Header"), starts, starts[1:] + [len(tags)]):
+                row, cell = tags[a:b], kinds[kind]
+                cell.update(text_style=str(row[0][1]) or "Standard", text_height=float(_first(row, 140, cell["text_height"])), alignment=min(9, max(1, int(_first(row, 170, 5)))),
+                            text_color=int(_first(row, 62, 0)), fill=int(_first(row, 63, 7)) if int(_first(row, 283, 0)) else None, margin_h=margins[0], margin_v=margins[1])
+                for k, edge in enumerate(("top", "inside_h", "bottom", "left", "inside_v", "right")):
+                    cell["borders"][edge] = {"visible": bool(int(_first(row, 284 + k, 1))), "color": int(_first(row, 64 + k, 0)), "lineweight": int(_first(row, 274 + k, -2))}
+            rec["margin"], rec["text_height"] = margins[0], kinds["Data"]["text_height"]
+            out[str(obj.dxf.handle).upper()] = rec
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+            continue
+    return out

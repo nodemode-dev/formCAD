@@ -81,8 +81,8 @@ export class ConstraintChip {
         text = t('Over-constrained');
         title = t('Some constraints repeat or contradict each other. Open the Parameters Manager.');
       } else {
-        text = `${t('Degrees of freedom')}: ${s.dof}`;
-        title = s.status === 'fully' ? t('Fully constrained') : t('Under-constrained: the shape can still move');
+        text = `${t('DOF')}: ${s.dof}`;
+        title = `${t('Degrees of freedom')}: ${s.dof} · ${s.status === 'fully' ? t('Fully constrained') : t('Under-constrained: the shape can still move')}`;
       }
       if (s.dangling.length) title += ` · ${s.dangling.length} ${t('constraints lost their objects')}`;
     }

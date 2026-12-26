@@ -11,6 +11,7 @@ import { button, buttons, checkCtl, selectCtl } from '../u8/ui';
 import { view3d } from '../view3d/mount';
 import { fieldForm, prettify, type FieldForm, type FieldSpec } from './fields';
 import { docAdd, fillSelect, fixed, guard, mini, progressBar, reportBox, req, secs, section, text, type Json } from './kit';
+import { printSections } from './print-part';
 import { FEATURE_NAMES, LayerPreview, parsePack, type PreviewMode } from './layer-preview';
 
 export const previewView: { layer: LayerPreview | null } = { layer: null };
@@ -111,6 +112,7 @@ export function additivePanel(): DockPanel {
       setText(cempty, t('Run the study to rank orientations of the first item.'));
       const orientMsg = reportBox(2);
       let cands: Candidate[] = [];
+      let studied = 0;
       sOrient.body.append(orientPreset.el, buttons(button('Rank orientations', () => { void orient(); }, 'primary')), clist, cempty, orientMsg.el);
 
       const sSlice = section('Slice and export');
@@ -170,7 +172,14 @@ export function additivePanel(): DockPanel {
       playBtn.classList.add('cm-playbtn');
       sPrev.body.append(showPrev.el, modeSel.el, lo.row, hi.row, info.el, buttons(playBtn, button('Load preview', () => { void loadPreview(); })), showTravel.el, showSupport.el, hideModel.el, legend);
 
-      live.append(sPlates.root, sProf.root, sOrient.root, sSlice.root, sPrev.root);
+      const ready = printSections({
+        plate,
+        height: () => Number(state.profiles.find((x) => x.id === plate()?.profile)?.settings.max_height ?? 0),
+        refresh: async () => { await refresh(); while (busy) await new Promise((go) => { setTimeout(go, 20); }); },
+        onChange: (fn) => { subs.add(fn); fn(); },
+      });
+
+      live.append(...ready, sPlates.root, sProf.root, sOrient.root, sSlice.root, sPrev.root);
 
       function applyRange(): void {
         const l = lp();
@@ -230,6 +239,7 @@ export function additivePanel(): DockPanel {
         if (!p?.items.length) { toast(t('Add bodies to the plate first.'), 'info'); return; }
         const r = await guard(() => req<{ candidates: Candidate[]; evaluated: number }>('POST', docAdd('/orient'), { bodies: [p.items[0].body], preset: orientPreset.get(), profile: p.profile }));
         if (!r) return;
+        studied = p.items[0].body;
         cands = r.candidates ?? [];
         orientMsg.set([`${t('Evaluated')} ${r.evaluated}`, cands[0] ? `${t('Best')}: ${cands[0].label}` : '']);
         paintCands();
@@ -292,7 +302,7 @@ export function additivePanel(): DockPanel {
           key: (c) => String(c.rank),
           create: (c) => {
             const r = el('<div class="u8-row cm-row-c" role="option"><span class="u8-row-sub"></span><span class="u8-row-name"></span><span class="u8-acts"></span></div>');
-            q(r, '.u8-acts').append(mini('Use', 'Use this orientation', () => { const p = plate(); if (p?.items[0]) void act('POST', turl('/orient'), { body: p.items[0].body, rotation: c.rotation }); }));
+            q(r, '.u8-acts').append(mini('Use', 'Use this orientation', () => { const body = studied, now = cands.find((x) => x.rank === c.rank); if (now && plate()?.items.some((it) => it.body === body)) void act('POST', turl('/orient'), { bodies: [body], rotation: now.rotation }); }));
             return r;
           },
           update: (r, c) => {
@@ -338,8 +348,8 @@ export function additivePanel(): DockPanel {
         const psel = plateForm.rowOf('profile')?.querySelector('select');
         if (psel) fillSelect(psel, state.profiles.map((p) => [p.id, p.name] as [string, string]));
         if (pl) plateForm.set({ name: pl.name, profile: pl.profile, bed: pl.bed, spacing: pl.spacing, metal: pl.metal });
-        patchList(ilist, pl?.items ?? [], {
-          key: (it) => String(it.body),
+        patchList(ilist, (pl?.items ?? []).map((it, at) => ({ ...it, at })), {
+          key: (it) => `${it.at}:${it.body}`,
           create: (it) => { const r = el('<div class="u8-row cm-row-i"><span class="u8-row-sub"></span><span class="u8-row-name"></span><span class="u8-badge"></span></div>'); void it; return r; },
           update: (r, it) => { setText(q(r, '.u8-row-sub'), `#${it.body}`); setText(q(r, '.u8-row-name'), `x ${fixed(it.x, 4)}  y ${fixed(it.y, 4)}  rz ${fixed(it.rot_z ?? 0, 4)}`); const b = q(r, '.u8-badge'); setText(b, it.state ?? 'ok'); b.dataset.s = !it.state || it.state === 'ok' ? 'fully' : 'conflict'; },
         });

@@ -168,7 +168,7 @@ def diff(a, b, name: str = ""):
         if (a or b) and _seq_like(a, b, name):
             p = sequence(a, b)
             return ["[", p[0], p[1]] if p else None
-        key = _key_of(a, b) if a else None
+        key = _key_of(a, b) if a or b else None
         if key:
             olds = {x[key]: x for x in a}
             news = {x[key]: x for x in b}

@@ -403,8 +403,14 @@ def _trim_extend(ctx, is_trim):
     log = EditLog(ctx)
     quick = _read_mode(ctx)
     edge_handles = None
+    waiting: list = []
     if not quick:
         edge_handles = yield from sel_edges(ctx, "Select objects or <select all>")
+    elif ctx.doc.selection and ctx.var("PICKFIRST"):
+        edge_handles = [h for h in ctx.doc.selection if ctx.d.get(h) is not None] or None
+        ctx.doc.selection = []
+        if edge_handles:
+            ctx.say("%d %s used." % (len(edge_handles), "cutting edge(s)" if is_trim else "boundary edge(s)"))
     msg = "Select object to trim or shift-select to extend" if is_trim else "Select object to extend or shift-select to trim"
     kinds = TRIMMABLE if is_trim else EXTENDABLE
     while True:
@@ -436,9 +442,19 @@ def _trim_extend(ctx, is_trim):
                 continue
             edges = edge_entities(ctx, edge_handles)
             try:
-                run_edit(ctx, log, ent, pt, edges, ext_mode, quick if is_trim else False, is_trim != shift)
+                _c, _e, did = run_edit(ctx, log, ent, pt, edges, ext_mode, quick if is_trim else False, is_trim != shift)
             except CommandError as err:
                 ctx.say(str(err))
+                did = False
+            if did:
+                waiting = None
+            elif waiting is not None and not is_trim and quick and edge_handles is None and h not in waiting:
+                waiting.append(h)
+                ctx.say("Press Enter to use it as the boundary, or select an object to extend.")
+            continue
+        if r.kind == "enter" and waiting:
+            edge_handles, waiting = waiting, None
+            ctx.say("%d boundary edge(s) used." % len(edge_handles))
             continue
         if r.kind != "keyword":
             return

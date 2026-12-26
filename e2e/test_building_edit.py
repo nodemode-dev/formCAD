@@ -24,8 +24,11 @@ class House:
 
     def tool(self, name):
         b = self.page.locator(".bim-tool[data-tool=%s]" % name)
-        b.scroll_into_view_if_needed()
-        b.click()
+        if b.is_visible():
+            b.click()
+            return
+        self.page.locator(".bim-modelbar [data-a=all]").click()
+        self.page.locator(".bim-all").get_by_role("menuitem", name=b.text_content(), exact=True).first.click()
 
     def spot(self, x, y, z=0.0):
         s = self.page.evaluate("""([x, y, z]) => { const p = window.formcadP16, o = p.bim.sum?.origin ?? [0, 0, 0], s = p.layer.screenOf([x - o[0], y - o[1], z - o[2]]), r = p.vp.canvas.getBoundingClientRect(); return [s.x + r.left, s.y + r.top]; }""", [x, y, z])
@@ -129,7 +132,7 @@ def test_the_panel_splits_turns_and_lengthens_walls_and_lets_a_floor_go(house, p
 def test_a_storey_gets_another_height_in_the_panel(house, page):
     house.api.post(house.url("/building/elements"), {"kind": "wall", "storey": "L0", "start": [0, 0], "end": [5000, 0], "thickness": 200})
     house.settled()
-    house.panel("bimbuild")
+    house.button("bimbuild", "Storeys and grids")
     field = page.locator(".cv-group[data-panel=bimbuild] .cv-field", has_text="Walls, columns, stairs and roofs go along")
     field.scroll_into_view_if_needed()
     height = field.locator("xpath=preceding-sibling::*[contains(@class,'cv-field')][2]").locator("input")
@@ -150,6 +153,7 @@ def test_a_steep_stair_is_named_in_its_panel_and_in_the_check(house, page):
     warn = page.locator(".cv-group[data-panel=bimpick] .bim-note.is-bad", has_text="The risers are 230.8 mm, more than 190 mm.")
     warn.wait_for(timeout=6000)
     page.evaluate("() => window.formcadP16.bim.setPick(null)")
+    house.button("bimbuild", "Storeys and grids")
     house.button("bimbuild", "Check")
     row = page.locator(".cv-group[data-panel=bimbuild] .bim-row", has_text="230.8 mm")
     row.wait_for(timeout=6000)

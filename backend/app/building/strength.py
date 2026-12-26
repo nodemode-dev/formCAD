@@ -6,6 +6,7 @@ from app.building import detailing as DT
 from app.building import joints as J
 from app.building import model as M
 from app.building import steel as S
+from app.building import steelhold
 
 BOLT_FUB = {"4.6": 400.0, "4.8": 400.0, "5.6": 500.0, "5.8": 500.0, "6.8": 600.0, "8.8": 800.0, "10.9": 1000.0}
 BOLT_ALPHA_V = {"4.6": 0.6, "5.6": 0.6, "8.8": 0.6}
@@ -26,10 +27,25 @@ def _area(d: float) -> float:
     return STRESS_AREA.get(int(round(d)), 0.78 * math.pi * d * d / 4.0)
 
 
+CLAUSES = (("bolt bearing on the", "3.6.1, Table 3.4"), ("bolt shear and tension combined", "3.6.1, Table 3.4"), ("bolt shear", "3.6.1, Table 3.4"), ("bolt tension", "3.6.1, Table 3.4"), ("flange bolts in shear", "3.6.1, Table 3.4"),
+           ("web bolts in shear", "3.6.1, Table 3.4 and 3.12"), ("block tearing", "3.10.2"), ("beam web torn out", "3.10.2"), ("brace at the bolts (one leg)", "3.10.3"), ("fillet welds", "4.5.3.3"), ("welds of the", "4.5.3.3"),
+           ("plate in bending at the bolts", "6.2.4, Table 6.2"), ("angles in bending", "6.2.4, Table 6.2"), ("column flange in bending", "6.2.6.4"), ("moment on the bolt rows", "6.2.7.2"), ("beam flange and web in compression", "6.2.6.7"),
+           ("column web panel in shear", "6.2.6.1"), ("column web in compression", "6.2.6.2"), ("beam web in tension", "6.2.6.8"), ("concrete", "6.2.5"), ("base shear", "6.2.2"), ("anchors in shear and tension", "6.2.2"), ("anchors in tension", "6.2.6.12"),
+           ("base plate in bending", "6.2.6.11"), ("plate shear", "EN 1993-1-1, 6.2.6"), ("beam web in shear", "EN 1993-1-1, 6.2.6"), ("plate in bending", "EN 1993-1-1, 6.2.5"), ("plate opening at the fold", "EN 1993-1-1, 6.2.5"),
+           ("plate in tension", "EN 1993-1-1, 6.2.3"), ("flange plate in tension", "EN 1993-1-1, 6.2.3"), ("member flange at the holes", "EN 1993-1-1, 6.2.3"), ("brace at the bolts (web only)", "EN 1993-1-1, 6.2.3"),
+           ("gusset in tension", "EN 1993-1-1, 6.2.3"), ("column section under the plate", "EN 1993-1-1, 6.2.4"), ("flange plate in compression", "EN 1993-1-1, 6.3.1"), ("gusset in compression", "EN 1993-1-1, 6.3.1"))
+
+
+def clause(check: str) -> str:
+    """Where the rule of a check stands; a number alone is one of EN 1993-1-8."""
+    at = next((c for name, c in CLAUSES if check.startswith(name)), "")
+    return at if at.startswith("EN") or not at else "EN 1993-1-8, " + at
+
+
 def _row(cid: str, check: str, demand: float, resist: float, unit: str, detail: str = "") -> dict:
     u =abs(demand) / resist if resist > 1e-9 else (0.0 if abs(demand) < 1e-9 else float("inf"))
     return {"connection": cid, "check": check, "check_id": "_".join("".join(c if c.isalnum() else " " for c in check.lower()).split()), "demand": round(abs(demand), 2), "resistance": round(resist, 2), "unit": unit,
-            "utilisation": round(u, 3) if math.isfinite(u) else None, "ok": bool(u <= 1.0), "detail": detail}
+            "utilisation": round(u, 3) if math.isfinite(u) else None, "ok": bool(u <= 1.0), "detail": detail, "clause": clause(check)}
 
 
 FACTORS = {"gM0": 1.0, "gM1": 1.0, "gM2": 1.25, "gC": 1.5, "acc": 1.0, "fck": 30.0, "bj": 2.0 / 3.0, "spread": 1.5, "friction": 0.2}
@@ -173,12 +189,12 @@ def check(h: dict, cn: dict) -> list:
     return {"fin": _fin, "clip": _clip, "bent": _bent, "endplate": _endplate, "moment": _moment, "cap": _cap, "splice": _splice, "gusset": _gusset, "baseplate": _base}[cn["type"]](h, cn, V, N, Mo, g)
 
 
-def _beam_web(cid: str, bm: dict, cn: dict, V: float, N: float, loads: list, bo: dict, g: dict, share: float = 1.0) -> list:
+def _beam_web(cid: str, bm: dict, cn: dict, V: float, N: float, loads: list, bo: dict, g: dict, share: float = 1.0, shift: float = 0.0) -> list:
     b, e = cn["bolts"], cn["edge"]
     rows, cols = b["rows"], b["cols"]
     span = (rows - 1) * b["pitch"]
     cuts = [c for c in _cuts(cn, bm) if c["type"] == "cope"]
-    top = bm["d"] / 2.0 - span / 2.0 - sum(c["depth"] for c in cuts if c["flange"] == "top")
+    top = bm["d"] / 2.0 - span / 2.0 - sum(c["depth"] for c in cuts if c["flange"] == "top") - shift
     p1 = b["pitch"] if rows > 1 else math.inf
     p2 = b["gauge"] if cols > 1 else math.inf
     tw, d0 = bm["tw"], bo["d0"]
@@ -210,7 +226,7 @@ def _fin(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     _sup, bm, _s = _sides(h, cn)
     rows, cols, t, d0 = b["rows"], b["cols"], cn["plate"]["t"], bo["d0"]
     fy, fu, beta = _steel(cn["plate"]["grade"])
-    first = cn["gap"] + e + cn["slot"] / 2.0
+    first = sum(DT.fin_start(cn, _s, DT.fin_side(_s))) + cn["slot"] / 2.0
     z = first + (cols - 1) * b["gauge"] / 2.0
     pts = [((i - (cols - 1) / 2.0) * b["gauge"], (j - (rows - 1) / 2.0) * b["pitch"]) for i in range(cols) for j in range(rows)]
     m = Mo * 1000.0 + V * z
@@ -229,7 +245,7 @@ def _fin(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     out.append(_row(cid, "plate in bending", m / 1000.0, resist / 1e6, "kNm"))
     if N > 0:
         out.append(_row(cid, "plate in tension (gross, net and block)", N, min(J.plate_tension(hgt, t, rows, d0, fy, fu, g["gM0"], g["gM2"]), J.block_tension(t, (rows - 1) * b["pitch"], (cols - 1) * b["gauge"] + e, rows, cols, d0, fy, fu, g["gM0"], g["gM2"])) / 1000.0, "kN"))
-    out += _beam_web(cid, bm, cn, V, N, loads, bo, g)
+    out += _beam_web(cid, bm, cn, V, N, loads, bo, g, shift=DT.plate_shift(_s, cn["end"], hgt, first + e + (cols - 1) * b["gauge"]))
     if cn["weld"] > 0:
         out.append(_weld_row(cid, cn, 2.0 * hgt, hgt, V, N, m, fu, beta, g))
     return out
@@ -300,6 +316,11 @@ def _endplate(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list
     pw = cn["plate"]["w"] or max(bm["w"] + 50.0, b["gauge"] * (cols - 1) + 2.0 * cn["edge"])
     ph = cn["plate"]["h"] or max(bm["d"] + 60.0, b["pitch"] * (rows - 1) + 2.0 * cn["edge"])
     e1, e2 = (ph - (rows - 1) * b["pitch"]) / 2.0, (pw - (cols - 1) * b["gauge"]) / 2.0
+    lost, room = DT.over_top(h, s, ph)
+    if lost > 0.5:
+        rows = len([j for j in range(rows) if (j - (b["rows"] - 1) / 2.0) * b["pitch"] <= room - 1.2 * d0]) or 1
+        n, ph = rows * cols, ph - lost
+        e1 = min(e1, ph - e1 - (rows - 1) * b["pitch"])
     p1, p2 = b["pitch"] if rows > 1 else math.inf, b["gauge"] if cols > 1 else math.inf
     lever = max((rows - 1) * b["pitch"], b["pitch"])
     tension = max(N, 0.0) / n + Mo * 1000.0 / lever / cols
@@ -338,6 +359,11 @@ def _moment(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     pw = cn["plate"]["w"] or max(bm["w"] + 50.0, gx + 2.0 * e)
     yo, yi = bm["d"] / 2.0 + ext / 2.0, bm["d"] / 2.0 - bm["tf"] - e
     rows = [yo, yi] + [yi - (k + 1) * 2.0 * yi / (max(0, b["rows"] - 4) + 1) for k in range(max(0, b["rows"] - 4))]
+    lost, room = DT.over_top(h, s, ph)
+    if lost > 0.5:
+        rows = [y for y in rows if y <= room - 1.2 * bo["d0"]]
+        if not rows:
+            raise DT.DetailError("The column ends too low for this end plate.")
     a = cn["weld"] / math.sqrt(2.0)
     pair = 2.0 * bo["ft"] * 1000.0
     e2 = (pw - gx) / 2.0
@@ -366,8 +392,8 @@ def _moment(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
         found = [("bolts in tension", pair), ("plate in bending", plate)]
         if column:
             mc, ec = (gx - sup["tw"]) / 2.0 - 0.8 * sup["r"], (sup["w"] - gx) / 2.0
-            near = min(abs(y - o) for o in rows if o != y)
-            leff = min(J.cone_or_yield(mc, ec), J.cone_or_yield(mc, ec) / 2.0 + near / 2.0)
+            near = min((abs(y - o) for o in rows if o != y), default=math.inf)
+            leff = min(J.cone_or_yield(mc, ec), J.cone_or_yield(mc, ec) / 2.0 + min(near / 2.0, room - y))
             found.append(("column flange in bending", J.tstub(leff, sup["tf"], sup["fy"], mc, min(ec, e2), pair, bo["d"], g["gM0"])[0]))
             found.append(("column web in tension", leff * sup["tw"] * sup["fy"] / g["gM0"] * 1.0 / math.sqrt(1.0 + 1.3 * (leff * sup["tw"] / sup["av"]) ** 2)))
         name, best = min(found, key=lambda q: q[1])
@@ -387,7 +413,7 @@ def _moment(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     fc = Mo / arm + max(-N, 0.0) / 2.0
     for name, v in limits:
         out.append(_row(cid, name, fc, v / 1000.0, "kN"))
-    n = 2 * b["rows"]
+    n = min(2 * b["rows"], 6) if lost > 0.5 else 2 * b["rows"]
     low = [y for y in rows if y - centre >= 0.1 * bm["d"]]
     carry = (n - 2 * len(low)) * bo["fv"] + 2 * len(low) * bo["fv"] * 0.4 / 1.4
     out.append(_row(cid, "bolt shear", V, carry if Mo else n * bo["fv"], "kN"))
@@ -478,9 +504,9 @@ def _gusset(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     bo = _bolt(cn, g)
     br = _member(h, cn["members"][1])
     one_leg = br["kind"] == "angle"
-    rows, cols, t, d0 = b["rows"], 1 if one_leg else min(max(b["cols"], 1), 2), cn["plate"]["t"], bo["d0"]
+    cols, gx = DT.gusset_grid(h["elements"][cn["members"][1]]["profile"], cn)
+    rows, t, d0 = b["rows"], cn["plate"]["t"], bo["d0"]
     fy, fu, beta = _steel(cn["plate"]["grade"])
-    gx = b["gauge"] if cols == 2 else 0.0
     toe = br["d"] - DT.back_mark(br["d"]) if one_leg else math.inf
     pts = [((k - (cols - 1) / 2.0) * gx, (r - (rows - 1) / 2.0) * b["pitch"]) for r in range(rows) for k in range(cols)]
     loads = _group(pts, N, V, Mo * 1000.0)
@@ -565,6 +591,7 @@ def _base(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     return out
 
 
+@steelhold.steady
 def all_rows(h: dict) -> list:
     out = []
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):

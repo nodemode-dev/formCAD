@@ -6,8 +6,8 @@ from app.cmd import barred
 from app.cmd.registry import COMMANDS, command, executes
 from app.core import outputs
 from app.doc.service import DocumentFault, service
-from app.interchange import faults, files
-from app.interchange.errors import InterchangeError
+from app.interchange import faults, files, losses, solidlines
+from app.interchange.errors import InterchangeError, Report
 
 OTHERS = ".sat, .sab, .x_t, .x_b, .jt, .sldprt, .sldasm, .slddrw, .skp, .rvt, .rfa, .rte, .gh, .ghx"
 HINT = {"open": ".dxf, .dwg, .dwt, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s or .fcad" % OTHERS, "saveas": ".fcad, .dxf, .dwg, .dwt or .3dm", "export": ".dxf, .dwg, .dwt, .svg, .png, .pdf, .step, .iges, .x_t, .3dm, .stl, .obj, .3mf, .glb or .ply", "import": ".dxf, .dwg, .svg, .svgz, .step, .iges, .3dm, .stl, .obj, .3mf, .glb, .gltf, .ply, %s" % OTHERS}
@@ -50,7 +50,10 @@ def do_open(ctx, path):
     except DocumentFault as err:
         raise CommandError(err.message)
     ctx.say("Opened %s." % full)
-    return {"path": full, "doc": doc.id}
+    said = getattr(doc, "notice", "")
+    if said:
+        ctx.say(said)
+    return {"path": full, "doc": doc.id, **({"notice": said} if said else {})}
 
 
 def do_saveas(ctx, path, version="", binary=False):
@@ -87,6 +90,8 @@ def export_interchange(ctx, path, version, binary, unit, options):
         report = files.write_any(ctx.d, path, version, binary, 16, opts, ctx.doc)
     except InterchangeError as err:
         raise CommandError(str(err))
+    if files.ext_of(path) in files.NEW_MESH_EXT:
+        losses.tell(report, ctx.d, ctx.doc, losses.kind_of(files.ext_of(path)), opts.get("bodies"))
     ctx.say("Exported %s." % path)
     for w in report.warnings[:6]:
         ctx.say(w)
@@ -110,11 +115,22 @@ def do_export(ctx, path, version="", binary=False, unit="", options=None):
         res = P.run_plot(ctx, raw, None if ext != ".png" else "png", svg=ext == ".svg") if ext != ".pdf" else P.run_plot(ctx, raw, "pdf")
         P.echo(ctx, res)
         return P.pack(res)
+    how = str((options or {}).get("solids") or "edges").lower()
+    if how not in ("edges", "leave"):
+        raise CommandError("The solids option is edges or leave.")
+    first = Report()
     try:
-        report = files.write_any(ctx.doc.drawing, path, version, binary, doc=ctx.doc)
+        drawing = solidlines.with_edges(ctx.d, first, ctx.doc) if how == "edges" else ctx.d
+        report = files.write_any(drawing, path, version, binary, doc=ctx.doc if drawing is ctx.d else None)
     except InterchangeError as err:
         raise CommandError(str(err))
+    for text in first.warnings:
+        report.warn(text)
+    for k, n in first.converted.items():
+        report.convert(k, n)
     ctx.say("Exported %s." % path)
+    for w in report.warnings[:6]:
+        ctx.say(w)
     return {"path": path, "notes": report.to_dict()}
 
 
@@ -148,6 +164,7 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
                     report.note("Written beside it: %s." % ", ".join(res["beside"]))
                 report.warn("%s carries no unit; one unit in this file is %g mm, so say so to whoever opens it." % (ext[1:].upper(), res["unit_mm"]))
                 report.extra["mesh"] = res
+                losses.tell(report, ctx.doc.drawing, ctx.doc, losses.kind_of(ext), ctx.doc.selection if chosen else None)
     except InterchangeError as err:
         raise CommandError(str(err))
     ctx.say("Exported %s." % path)
@@ -163,6 +180,8 @@ def do_import(ctx, path, recover=False, unit="", options=None):
     except InterchangeError as err:
         raise CommandUndone(str(err))
     ctx.say("Imported %s." % path)
+    for w in out["report"]["warnings"][:6]:
+        ctx.say(w)
     return out
 
 

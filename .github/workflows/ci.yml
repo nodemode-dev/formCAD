@@ -65,6 +65,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python faults (ruff, rules in ruff.toml)
+        run: |
+          pip install ruff==0.16.9
+          ruff check --output-format github
       - name: Shell syntax and executable bits
         run: |
           status=0
@@ -123,7 +130,7 @@ jobs:
 
   test:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Linux packages
@@ -165,28 +172,55 @@ jobs:
       - name: Interface logic
         timeout-minutes: 3
         run: ./formCAD test unit
-      - name: Engine, areas a to h
+      - name: Engine, automation
         timeout-minutes: 7
-        run: ./formCAD test engine --ignore-glob='tests/[i-z]*'
-      - name: Engine, areas i to z
+        run: ./formCAD test engine --ignore-glob='tests/a[!u]*' --ignore-glob='tests/[b-z]*'
+      - name: Engine, other areas a to c
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 7
-        run: ./formCAD test engine --ignore-glob='tests/[a-h]*'
-      - name: Kernel, mesher and BIM workers
+        run: ./formCAD test engine --ignore-glob='tests/au*' --ignore-glob='tests/[d-z]*'
+      - name: Engine, areas d to l
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test engine --ignore-glob='tests/[a-c]*' --ignore-glob='tests/[m-z]*'
+      - name: Engine, areas m to z
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test engine --ignore-glob='tests/[a-l]*'
+      - name: Kernel, mesher and BIM workers, areas a to m
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 7
         env:
           FORMCAD_TEST_WORKERS: required
-        run: ./formCAD test workers
+        run: ./formCAD test workers --ignore-glob='tests/[n-z]*'
+      - name: Kernel, mesher and BIM workers, areas n to z
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        env:
+          FORMCAD_TEST_WORKERS: required
+        run: ./formCAD test workers --ignore-glob='tests/[a-m]*'
       - name: Setup scripts
         timeout-minutes: 3
         run: ./formCAD test scripts
-      - name: The app in a browser, tests a to p
+      - name: The app in a browser, tests a to c
         timeout-minutes: 7
-        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[q-z]*'
-      - name: The app in a browser, tests q to z
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[d-z]*'
+      - name: The app in a browser, tests d to e
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 7
-        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-p]*'
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-c]*' --ignore-glob='e2e/test_[f-z]*'
+      - name: The app in a browser, tests f to m
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-e]*' --ignore-glob='e2e/test_[n-z]*'
+      - name: The app in a browser, tests n to r
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-m]*' --ignore-glob='e2e/test_[s-z]*'
+      - name: The app in a browser, tests s to z
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 7
+        run: ./formCAD test browser --reruns 1 --ignore-glob='e2e/test_[a-r]*'
 
   engine-systems:
     needs: [backend]
@@ -195,7 +229,7 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -226,25 +260,41 @@ jobs:
           for word in "${FC_NOTES[@]}"; do case "$word" in *[!A-Za-z0-9._-]*) printf '::error::not a clean package name: %q\n' "$word"; exit 1 ;; esac; done
           printf '%s words for PyInstaller\n' "${#FC_NOTES[@]}"
           [ "${#FC_NOTES[@]}" -gt 20 ]
-      - name: Engine, core and automation
+      - name: Engine, automation
         timeout-minutes: 7
         run: |
           source setup/lib.sh
           fc_venv
           cd backend
-          python -m pytest tests/core tests/automation -m "$LAYER" $STUCK
-      - name: What the sandbox of macOS refused
-        if: ${{ failure() && runner.os == 'macOS' }}
-        timeout-minutes: 3
-        run: sudo log show --last 8m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' | grep -i python | tail -80 || true
-      - name: Engine, everything else
+          python -m pytest tests/automation -m "$LAYER" $STUCK
+      - name: Engine, core
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 7
         run: |
           source setup/lib.sh
           fc_venv
           cd backend
-          python -m pytest tests --ignore=tests/core --ignore=tests/automation -m "$LAYER" $STUCK
+          python -m pytest tests/core -m "$LAYER" $STUCK
+      - name: What the sandbox of macOS refused
+        if: ${{ failure() && runner.os == 'macOS' }}
+        timeout-minutes: 3
+        run: sudo log show --last 8m --style compact --predicate 'eventMessage CONTAINS "deny(1)"' | grep -i python | tail -80 || true
+      - name: Engine, other areas a to l
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 7
+        run: |
+          source setup/lib.sh
+          fc_venv
+          cd backend
+          python -m pytest tests --ignore=tests/core --ignore=tests/automation --ignore-glob='tests/[m-z]*' -m "$LAYER" $STUCK
+      - name: Engine, areas m to z
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 7
+        run: |
+          source setup/lib.sh
+          fc_venv
+          cd backend
+          python -m pytest tests --ignore-glob='tests/[a-l]*' -m "$LAYER" $STUCK
 
   engine-freeze:
     needs: [frontend, backend]

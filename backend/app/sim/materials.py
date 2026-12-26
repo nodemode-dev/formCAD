@@ -3,13 +3,20 @@ import json
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "sim-materials.json"
+USUAL = DATA.with_name("sim-materials-usual.json")
+PART_IDS = {"al6061": "al6061-t6", "al7075": "al7075-t6", "ti6al4v": "ti6al4v-annealed"}
 SCALE = {"rho": 1.0, "E": 1e9, "nu": 1.0, "sigma_y": 1e6, "sigma_u": 1e6, "k": 1.0, "alpha": 1e-6, "cp": 1.0}
 _cache: dict = {}
 
 
 def raw() -> dict:
     if not _cache:
-        _cache.update(json.loads(DATA.read_text(encoding="utf-8")))
+        data = json.loads(DATA.read_text(encoding="utf-8"))
+        more = json.loads(USUAL.read_text(encoding="utf-8"))
+        data["sources"].update(more["sources"])
+        data["materials"].extend(more["materials"])
+        data["note"] = "%s %s" % (data["note"], more["note"])
+        _cache.update(data)
     return _cache
 
 
@@ -35,6 +42,7 @@ def library() -> dict:
 
 
 def find(lib_id: str):
+    lib_id = PART_IDS.get(lib_id, lib_id)
     for r in raw()["materials"]:
         if r["id"] == lib_id:
             return entry(r)

@@ -1,4 +1,5 @@
 import copy
+import functools
 import json
 import math
 import os
@@ -11,6 +12,8 @@ from app.core import config
 
 TABLE = "materials"
 SHIPPED = Path(__file__).resolve().parents[1] / "data" / "materials.json"
+COMMON = SHIPPED.with_name("materials-common.json")
+OWN = "Your materials"
 USER_NAME = "materials-user.json"
 MAX_ROWS = 2000
 MAX_TEXT = 2000
@@ -63,35 +66,56 @@ def clean_row(row: dict) -> dict:
     return out
 
 
+@functools.lru_cache(maxsize=1)
+def shipped() -> tuple:
+    return tuple(dict(clean_row(r), origin="shipped", id=str(r.get("id") or ""), category=str(r.get("category") or "")) for path in (COMMON, SHIPPED) for r in read_rows(path))
+
+
 def shipped_rows() -> list:
-    return [dict(clean_row(r), origin="shipped") for r in read_rows(SHIPPED)]
+    return copy.deepcopy(list(shipped()))
 
 
 def user_rows() -> list:
     out = []
     for r in read_rows(user_path()):
         try:
-            out.append(dict(clean_row(r), origin="user"))
+            out.append(dict(clean_row(r), origin="user", id="", category=OWN))
         except MaterialError:
             continue
     return out
 
 
 def library() -> dict:
-    rows = shipped_rows()
-    taken = {r["name"].casefold() for r in rows}
-    for r in user_rows():
-        if r["name"].casefold() not in taken:
-            rows.append(r)
-            taken.add(r["name"].casefold())
-    return {"units": dict(UNITS), "materials": rows}
+    own = {r["name"].casefold(): r for r in reversed(user_rows())}
+    rows = [r for r in shipped_rows() if r["name"].casefold() not in own]
+    order = {c: i for i, c in enumerate(dict.fromkeys(r["category"] for r in rows))}
+    rows.sort(key=lambda r: order[r["category"]])
+    return {"units": dict(UNITS), "materials": rows + list(reversed(own.values()))}
+
+
+def names_of(row: dict) -> list:
+    found = [row["name"], row.get("id") or ""] + re.sub(r"\(.*?\)", "", row["grade"]).split(",")
+    found += [re.sub(r"^\s*(AISI|ASTM|EN|EN AC|UNS)[ -]", "", t) for t in found]
+    return [t.strip().casefold() for t in found if t.strip()]
+
+
+def named(name: str):
+    want = str(name).strip().casefold()
+    return next((r for r in library()["materials"] if r["name"].casefold() == want), None)
 
 
 def find(name: str):
-    for r in library()["materials"]:
-        if r["name"].casefold() == str(name).casefold():
-            return r
-    return None
+    """The material of this name, or the only one with this id, grade or number, as in S235, 1.4301 or C45."""
+    want = str(name).strip().casefold()
+    hits = [r for r in library()["materials"] if want in names_of(r)] if want else []
+    return named(name) or (hits[0] if len(hits) == 1 else None)
+
+
+def close_to(name: str) -> list:
+    words = [w.casefold() for w in re.findall(r"\w{2,}", str(name))]
+    rows = [(sum(w in ("%s %s %s" % (r["name"], r["grade"], r["category"])).casefold() for w in words), r["name"]) for r in library()["materials"]]
+    best = max((n for n, _name in rows), default=0)
+    return [name for n, name in rows if n == best and best]
 
 
 def write_user(rows: list) -> None:
@@ -113,7 +137,7 @@ def write_user(rows: list) -> None:
 def add_user(row: dict) -> dict:
     clean = clean_row(row)
     with _lock:
-        if find(clean["name"]) is not None:
+        if named(clean["name"]) is not None:
             raise MaterialError("A material called %s already exists." % clean["name"])
         rows = [dict(r) for r in user_rows()]
         if len(rows) >= MAX_ROWS:
@@ -132,7 +156,7 @@ def update_user(name: str, row: dict) -> dict:
         merged = dict(rows[at])
         merged.update({k: v for k, v in row.items() if k in FIELDS})
         clean = clean_row(merged)
-        if clean["name"].casefold() != name.casefold() and find(clean["name"]) is not None:
+        if clean["name"].casefold() != name.casefold() and named(clean["name"]) is not None:
             raise MaterialError("A material called %s already exists." % clean["name"])
         rows[at] = clean
         write_user(rows)
@@ -167,9 +191,11 @@ def bring_in(d, name: str, refresh: bool = False) -> dict:
     if src is None:
         if have is not None:
             return have
-        names = [r["name"] for r in library()["materials"]]
-        near = [n for n in names if any(w.casefold() in n.casefold() for w in re.findall(r"\w{3,}", name))]
-        raise MaterialError("There is no material called %s in the library. %s %s." % (name, "Close to it:" if near else "It has", ", ".join((near or names)[:12])))
+        near = close_to(name)
+        raise MaterialError("There is no material called %s in the library. %s" % (name, "Close to it: %s." % ", ".join(near[:12]) if near else "MATERIALLIB lists all of them."))
+    held = doc_row(d, src["name"])
+    if held is not None and not refresh:
+        return held
     rec = {k: copy.deepcopy(src[k]) for k in FIELDS if k in src}
     d.table_set(TABLE, rec)
     return rec

@@ -59,6 +59,8 @@ def dstyle_xdata(overrides: dict, handle_of=None) -> list:
             pairs.append((1070, ord(str(val)[0]) if val else 46))
         else:
             pairs.append((1070, int(val)))
+    if any(p in pairs for p in ((1070, NAME_VARS["DIMBLK1"]), (1070, NAME_VARS["DIMBLK2"]))):
+        pairs += [(1070, 173), (1070, 1)]
     if not pairs:
         return []
     return [(1000, "DSTYLE"), (1002, "{")] + pairs + [(1002, "}")]

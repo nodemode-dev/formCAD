@@ -15,6 +15,18 @@ EXT = {"color": ".fcpsc", "named": ".fcpsn"}
 CAPS = ("object", "butt", "square", "round", "diamond")
 JOINS = ("object", "miter", "bevel", "round", "diamond")
 FILLS = ("object", "solid", "checkerboard", "crosshatch", "diamonds", "horizontal", "slant_left", "slant_right", "dots", "vertical")
+LINETYPES = (
+    ("Solid", ()), ("Dashed", (3.0, -1.5)), ("Dotted", (0.0, -1.0)), ("Dash Dot", (3.0, -1.0, 0.0, -1.0)), ("Short Dash", (1.5, -1.0)), ("Medium Dash", (3.0, -1.5)),
+    ("Long Dash", (6.0, -2.0)), ("Short Dash X2", (3.0, -2.0)), ("Medium Dash X2", (6.0, -3.0)), ("Long Dash X2", (12.0, -4.0)), ("Medium Long Dash", (4.5, -1.5)),
+    ("Medium Dash Short Dash Short Dash", (3.0, -1.0, 1.5, -1.0, 1.5, -1.0)), ("Long Dash Short Dash", (6.0, -1.5, 1.5, -1.5)), ("Long Dash Dot Dot", (6.0, -1.5, 0.0, -1.5, 0.0, -1.5)),
+    ("Long Dash Dot", (6.0, -1.5, 0.0, -1.5)), ("Medium Dash Dot Short Dash Dot", (3.0, -1.0, 0.0, -1.0, 1.5, -1.0, 0.0, -1.0)), ("Sparse Dot", (0.0, -2.0)),
+    ("ISO Dash", (6.0, -1.5)), ("ISO Dash Space", (6.0, -9.0)), ("ISO Long Dash Dot", (12.0, -1.5, 0.0, -1.5)), ("ISO Long Dash Double Dot", (12.0, -1.5, 0.0, -1.5, 0.0, -1.5)),
+    ("ISO Long Dash Triple Dot", (12.0, -1.5, 0.0, -1.5, 0.0, -1.5, 0.0, -1.5)), ("ISO Dot", (0.0, -1.5)), ("ISO Long Dash Short Dash", (12.0, -1.5, 3.0, -1.5)),
+    ("ISO Long Dash Double Short Dash", (12.0, -1.5, 3.0, -1.5, 3.0, -1.5)), ("ISO Dash Dot", (6.0, -1.5, 0.0, -1.5)), ("ISO Double Dash Dot", (6.0, -1.5, 6.0, -1.5, 0.0, -1.5)),
+    ("ISO Dash Double Dot", (6.0, -1.5, 0.0, -1.5, 0.0, -1.5)), ("ISO Double Dash Double Dot", (6.0, -1.5, 6.0, -1.5, 0.0, -1.5, 0.0, -1.5)),
+    ("ISO Dash Triple Dot", (6.0, -1.5, 0.0, -1.5, 0.0, -1.5, 0.0, -1.5)), ("ISO Double Dash Triple Dot", (6.0, -1.5, 6.0, -1.5, 0.0, -1.5, 0.0, -1.5, 0.0, -1.5)),
+)
+PATTERNS = {n.casefold(): p for n, p in LINETYPES}
 NONE_NAMES = ("", "none")
 FOREIGN_EXT = (".ctb", ".stb")
 

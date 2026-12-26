@@ -35,13 +35,13 @@ Each tree has a living decision log, newest first, read before editing and writt
 | --- | --- |
 | `frontend` | `npm ci`, `tsc --noEmit`, `npm run build` on Node 22 |
 | `backend` | install from the hashed `backend/requirements.lock`, compile, `formcad_engine.py --selfcheck`, boot the engine and probe `/api/health` |
-| `scripts` | `bash -n` and the executable bit on every shell script; no em dash in tracked markdown and no emoji in tracked text |
+| `scripts` | `ruff check` with the rules in `ruff.toml` (faults only, no style); `bash -n` and the executable bit on every shell script; no em dash in tracked markdown and no emoji in tracked text |
 | `shell` | `cargo check --locked` for the Tauri shell on macOS and Windows |
 | `test` | `setup/notices.py --check`, then `./formCAD test unit`, `engine`, `workers` (workers required), `scripts` and `browser` |
 | `engine-systems` | the engine tests on macOS and Windows |
 | `engine-freeze` | on macOS (arm and Intel), Windows and Linux: `./formCAD agents check`, `setup/hole_tables.py --check`, freeze the engine and run its selfcheck, start it with `setup/smoke_engine.py` to draw, save, reopen and export, then a licence scan of the frozen engine for GPL and AGPL files |
 
-`.github/workflows/sbom.yml` writes one CycloneDX file per component on demand. `.github/workflows/wiki.yml` publishes `.docs/wiki/` (see [[Home]]).
+`.github/workflows/sbom.yml` writes one CycloneDX file per component on demand. `.github/workflows/audit.yml` looks up vulnerable packages every Monday and when a lock changes (`setup/audit_packages.py`, `npm audit`). `.github/workflows/wiki.yml` publishes `.docs/wiki/` (see [[Home]]).
 
 ## Commits and pull requests
 

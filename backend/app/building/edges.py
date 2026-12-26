@@ -9,6 +9,7 @@ from app.building import holding, rooms, walls
 KINDS = ("slab", "ceiling", "roof", "opening")
 SIDES = ("outer", "middle", "inner")
 CURTAIN = 150.0
+SHORT = 500.0
 Q = 1000.0
 
 
@@ -309,6 +310,39 @@ def _around(h: dict, found: list) -> list:
     return out
 
 
+def _standing(h: dict, rows: list) -> list:
+    """Walls that end inside a room, so that the room lies on both of their faces."""
+    sides: dict = {}
+    for _p, _q, r in rows:
+        if r and r.get("f"):
+            sides.setdefault(r["w"], set()).add(r["f"])
+    return [h["elements"][w] for w, s in sides.items() if len(s) == 2]
+
+
+def _smoothed(ring: list, width: float) -> list:
+    """The outline of a room without the slits that walls ending inside it leave."""
+    way = 1.0 if M.area(ring) > 0 else -1.0
+    path = [(int(round(p[0] * Q)), int(round(p[1] * Q))) for p in (ring if way > 0 else ring[::-1])]
+    big = max(rooms.grow(rooms.grow([path], width / 2.0 + 1.0), -width / 2.0 - 1.0) or [[]], key=lambda p: abs(pyclipper.Area(p)) if p else 0.0)
+    out = [[x / Q, y / Q] for x, y in pyclipper.CleanPolygon(big, 1.0 * Q)] if big else []
+    if len(out) < 3:
+        return ring
+    return out if (M.area(out) > 0) == (way > 0) else out[::-1]
+
+
+def _told(h: dict, standing: list, found: list) -> None:
+    """Says which wall ends shortly before another one, so that a room runs on where a corner was meant."""
+    for w in standing:
+        if _curved(w):
+            continue
+        for end, other in (("start", "end"), ("end", "start")):
+            u = walls._unit(w[other], w[end])
+            tip = (w[end][0] + u[0], w[end][1] + u[1])
+            gap = min((walls.nearest(o, tip)[0] - thick(o) / 2.0 + 1.0 for o in found if o["id"] != w["id"]), default=0.0)
+            if 2.0 < gap < SHORT:
+                holding.say(h, "%s ends %d mm before the next wall. The outline runs on through the gap; make the wall longer to close the room." % (w["id"], round(gap)))
+
+
 def from_walls(h: dict, raw: dict) -> list:
     """Floors, ceilings or roofs from walls: one room around a point, the walls named, or every closed ring of the storey."""
     raw = dict(raw)
@@ -343,8 +377,14 @@ def from_walls(h: dict, raw: dict) -> list:
     for ring in rings:
         rows = tie(ring, found)
         native = "inner" if at is not None else "outer"
+        if native == "inner":
+            standing = _standing(h, rows)
+            _told(h, standing, found)
+            if standing and (side != native or over):
+                ring = _smoothed(ring, max(thick(w) for w in standing))
+                rows = tie(ring, found)
         got = rebuild(h, _place(rows, "native" if side == native else side, over))
-        if got is None:
+        if got is None or (native == "inner" and side != native and over >= 0 and rooms._shared(rooms._paths({"outline": ring}), rooms._paths({"outline": got[0]})) < 0.995 * abs(M.area(ring))):
             raise M.BuildingError("No outline can be made from these walls.")
         e = M.add(h, {**raw, "outline": got[0], "bound": got[1]})
         made.append(e["id"])

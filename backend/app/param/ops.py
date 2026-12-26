@@ -1,9 +1,10 @@
 import copy
 
-from app.param import adapt, explain
+from app.param import adapt, explain, proof
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
+from app.solve import shift
 from app.solve.errors import SolverFault
 
 TOL = 1e-12
@@ -94,18 +95,28 @@ def attempt(d, net, rec, value, force=False):
     net.recs[rec["id"]] = rec
     size = sk.measure(rec["kind"], refs, rec.get("ctx")) if value is not None else None
     rep = sk.solve()
-    if rep.ok and size is not None and abs(size - value) > TOL and not sk.sound(before, every=True):
-        sk._x = list(before)
-        if not sk.reach([(rec["id"], size, value)], STEPS):
-            sk._x = before
-            raise Refused(TURNS_OVER % (rec.get("label") or rec["kind"], U.format_value(value)))
-        rep = sk.solve()
+    if size is not None and abs(size - value) > TOL and (rep.ok or not rep.cores) and not any(r["id"] == rec["id"] for r in rep.redundant):
+        if shift.settle(sk, [(rec["kind"], refs, value)], before) is not None:
+            rep = sk.solve()
+        elif rep.ok:
+            if not sk.reach([(rec["id"], size, value)], STEPS):
+                sk._x = before
+                raise Refused(TURNS_OVER % (rec.get("label") or rec["kind"], U.format_value(value)))
+            rep = sk.solve()
     ours = any(r["id"] == rec["id"] for r in rep.redundant)
     if (not rep.ok) or (ours and not force):
         info = explain.explain(d, net, rep, rec["id"], before)
         sk._x = before
         raise Refused("Refused: " + info["message"] + " The drawing was not changed.", info)
+    insist(d, net)
     return rep
+
+
+def insist(d, net) -> None:
+    """Nothing is stored unless the shape has every size it is said to have."""
+    wrong = proof.failing(d, net)
+    if wrong:
+        raise Refused("Refused: the shape could not take %s = %s, it came out as %s. The drawing was not changed." % wrong[0])
 
 
 def commit_net(d, net, extra_driven=True) -> list:
@@ -188,7 +199,7 @@ def add_constraint(d, kind, raw_refs, expr=None, value=None, driving=True, label
             S.put_con(d, rec)
             mark(d)
             touch(d, handles)
-            return {"id": cid, "label": label, "value": measured, "driving": False, "status": "reference", "moved": []}
+            return {"id": cid, "label": label, "kind": kind, "value": measured, "driving": False, "status": "reference", "moved": []}
         rec["value"] = solver_value
     rep = attempt(d, net, rec, solver_value, force)
     rec["ctx"] = copy.deepcopy(net.sk.cons[cid].ctx)
@@ -243,7 +254,7 @@ def add_relations(d, pairs, auto=False, half=None) -> list | None:
         kept.update(fresh)
         waiting = {cid: waiting[cid] for cid, r in extra.items() if fresh and any(c["id"] in extra for c in r["duplicates"])}
     rep = sk.solve()
-    if not rep.ok:
+    if not rep.ok or proof.failing(d, net):
         return None
     made = []
     for k, rec in enumerate(sorted(kept.values(), key=lambda r: r["id"])):
@@ -322,8 +333,7 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
     seeds = sorted({h for r in changed for h in adapt.handles_of(r)})
     net = adapt.load(d, seeds=seeds, scope=scope)
     start = list(net.sk._x)
-    rep = net.sk.solve(analyse=False)
-    if not rep.ok or not net.sk.sound(start, every=True):
+    if shift.settle(net.sk, [(r["kind"], net.refs(r["refs"]), values[r["id"]]) for r in changed], start) is None:
         net = adapt.load(d, seeds=seeds, scope=S.Scope(d))
         for r in changed:
             net.add_record(r, value=float(r.get("value") or 0.0))
@@ -335,6 +345,7 @@ def apply_values(d, scope, values: dict, extra_records=()) -> list:
                 raise Refused(TURNS_OVER % (changed[0]["label"], U.format_value(values[changed[0]["id"]])))
             info = explain.explain(d, net, bad, changed[0]["id"], before)
             raise Refused("Refused: the new values cannot all be met. " + info["message"] + " The drawing was not changed.", info)
+    insist(d, net)
     out = []
     for r in changed:
         nr = copy.deepcopy(r)
@@ -385,7 +396,11 @@ def set_dimension(d, label, expr) -> dict:
     values = reevaluate(d, scope)
     nr["value"] = float(rec.get("value") or 0.0)
     S.put_con(d, nr)
-    moved = apply_values(d, S.Scope(d), values)
+    try:
+        moved = apply_values(d, S.Scope(d), values)
+    except S.ParamError:
+        S.put_con(d, rec)
+        raise
     mark(d)
     return {"name": rec["label"], "value": values[rec["id"]], "changed": moved}
 
@@ -490,7 +505,7 @@ def listing(d) -> dict:
         except X.ExprError as err:
             row["value"] = None
             row["error"] = str(err)
-        row["shown"] = "error" if row["value"] is None else "%.4f" % U.from_base(d, row["value"], row["unit"])
+        row["shown"] = "error" if row["value"] is None else row["value"] if isinstance(row["value"], str) else "%.4f" % U.from_base(d, row["value"], row["unit"])
         rows.append(row)
     return {"parameters": rows, "dimensional": [r for r in rows if r["group"] == "dimensional"], "user": [r for r in rows if r["group"] == "user"]}
 
@@ -513,7 +528,7 @@ def status(d, sketch=None, handles=None) -> dict:
         st = v["status"]
         if st == "unconstrained":
             st = "under" if h in mine else "none"
-        ents[h] = {"status": st, "dof": v["dof"]}
+        ents[h] = {"status": st, "dof": min(v["dof"], rep.dof) if h in mine else v["dof"]}
     for h in (S.members(d, sk_rec) if sk_rec else []):
         ents.setdefault(h, {"status": "under", "dof": 0})
     dangling = [r["id"] for r in S.constraints(d) if r.get("dangling") and (not sketch or r.get("sketch") == sketch)]
@@ -536,7 +551,7 @@ def status(d, sketch=None, handles=None) -> dict:
         red[-1]["duplicates"] = [explain.item(d, net, x["id"]) for x in r["duplicates"] if x["id"] < S.IMPLICIT_BASE]
     conflicts = [explain.item(d, net, c["id"]) for c in rep.conflicts]
     return {"status": overall, "dof": rep.dof, "entities": {str(h): v for h, v in ents.items()}, "redundant": red, "conflicts": conflicts, "dangling": dangling, "constraints": len(net.recs), "ms": round(rep.ms, 3), "sketch": sketch or "",
-            "fixes": fixes(d, ents, red, conflicts, dangling)}
+            "fixes": fixes(d, ents, red, conflicts, dangling, rep.dof)}
 
 
 FREE_HINTS = {
@@ -550,7 +565,7 @@ FREE_HINTS = {
 }
 
 
-def fixes(d, ents: dict, red: list, conflicts: list, dangling: list) -> list:
+def fixes(d, ents: dict, red: list, conflicts: list, dangling: list, most: int) -> list:
     out = []
     for c in conflicts:
         out.append({"kind": "conflict", "constraint": c["id"], "handles": c["handles"], "text": "Remove or change %s: it cannot hold together with the others." % (c["label"] or c["text"])})
@@ -564,7 +579,8 @@ def fixes(d, ents: dict, red: list, conflicts: list, dangling: list) -> list:
         e = d.get(int(h))
         kind = getattr(e, "kind", "") if e is not None else ""
         hint = FREE_HINTS.get(kind, "add constraints or dimensions to it")
-        out.append({"kind": "under", "handles": [int(h)], "dof": v["dof"], "text": "%s %s can still move in %d way%s: %s." % (kind.capitalize() or "Entity", h, v["dof"], "" if v["dof"] == 1 else "s", hint)})
+        ways = min(v["dof"], most) or v["dof"]
+        out.append({"kind": "under", "handles": [int(h)], "dof": ways, "text": "%s %s can still move in %d way%s: %s." % (adapt.KIND_NAMES.get(kind, kind).capitalize() or "Entity", h, ways, "" if ways == 1 else "s", hint)})
         if len(out) >= 50:
             break
     return out

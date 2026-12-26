@@ -1,3 +1,4 @@
+import '../../styles/plotting.css';
 import { drawingCanvas } from '../../canvas/mount';
 import { Dialog, promptName } from '../dialogs';
 import { docStore } from '../doc-store';
@@ -32,9 +33,10 @@ export class PlotDialog extends Dialog {
   private pickOff: (() => void) | null = null;
 
   constructor() {
-    super('Plot', 700);
+    super('Plot', 940);
     this.body.appendChild(this.layout.el);
-    const cols = el('<div class="op-plot"></div>');
+    const cols = el('<div class="op-plot op-plot-live"></div>');
+    this.sketch.onOpen(() => void this.preview());
     const side = el('<div class="op-plot-side"></div>');
     side.appendChild(this.sketch.el);
     cols.append(this.form.el, side);
@@ -100,11 +102,12 @@ export class PlotDialog extends Dialog {
 
   private queueSketch(): void {
     window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.refreshSketch(), 350);
+    this.timer = window.setTimeout(() => void this.refreshSketch(), 250);
   }
 
   private async refreshSketch(): Promise<void> {
     if (!this.isOpen) return;
+    this.sketch.late(true);
     try {
       const shot = await previews.get(this.doc, this.request());
       this.sketch.showing(shot);

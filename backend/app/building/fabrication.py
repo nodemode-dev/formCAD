@@ -5,7 +5,7 @@ import numpy as np
 from app.building import detailing as DT
 from app.building import model as M
 from app.building import steel as S
-from app.building import steelmarks
+from app.building import shopview, steelhold, steelmarks
 
 
 def piece(h: dict, cid: str, name: str) -> tuple:
@@ -34,6 +34,7 @@ def _chain(D, vals: list, size: float, at, side, off: float, scale: float) -> li
     return out
 
 
+@steelhold.steady
 def drawing(h: dict, cid: str, name: str, scale: float) -> list:
     from app.building import drawings as D
 
@@ -118,7 +119,7 @@ def member_weights(h: dict, e: dict, holes: list) -> tuple:
         _o, t, side, up = S.frame(h, e)
         m[:, 0], m[:, 1], m[:, 2], m[:, 3] = side, up, t, a
         solid = whole.transform(m)
-        cut = DT.cutters(h, e)
+        cut = DT.cutters(h, e, holes=False)
         if cut is not None:
             off += (solid.volume() - (solid - cut).volume()) * 1e-9 * S.DENSITY
     return L, gross, max(gross - off, 0.0)
@@ -127,6 +128,7 @@ def member_weights(h: dict, e: dict, holes: list) -> tuple:
 STOCKS = (6000.0, 12000.0)
 
 
+@steelhold.steady
 def cutting(h: dict, stock=None, saw: float = 5.0) -> dict:
     """Cuts the members from stock bars, the longest piece first and into the fullest bar it still fits; the last bar of a run is the shortest that will do."""
     lengths = sorted({M.num(v, "stock length", 500, 30000) for v in (stock or [STOCKS[-1]])})
@@ -162,7 +164,12 @@ def cutting(h: dict, stock=None, saw: float = 5.0) -> dict:
     return {"stock_mm": lengths, "saw_mm": saw, "bars": bars, "profiles": rows, "too_long": long}
 
 
+@steelhold.steady
 def lists(h: dict) -> dict:
+    return steelhold.kept(h, "lists", lambda: _lists(h))
+
+
+def _lists(h: dict) -> dict:
     alike, bolts, welds, groups = {}, {}, {}, {}
     marks, drilled = steelmarks.numbers(h), DT.holes(h)
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
@@ -200,19 +207,21 @@ def lists(h: dict) -> dict:
                        "net_kg": round(sum(m["net_kg"] for m in members) + sum(p["net_kg"] for p in pieces), 2), "paint_m2": round(sum(m["paint_m2"] for m in members), 2)}}
 
 
-def tables(h: dict) -> list:
+@steelhold.steady
+def tables(h: dict, stock=None, saw: float = 5.0) -> list:
     t = lists(h)
     s = t["totals"]
-    c = cutting(h)
+    c = cutting(h, stock, saw)
     net = lambda rows: round(sum(r["net_kg"] for r in rows), 2)
     whole = [("Assemblies", [["Mark", "Main part", "Size", "Welded parts", "Number", "Each net kg", "Net kg", "Members"]] + [[a["mark"], a["main"], a["size"], ", ".join(a["parts"]), a["count"], a["net_each_kg"], a["net_kg"], ", ".join(a["ids"])] for a in t["assemblies"]] + [["Total", "", "", "", sum(a["count"] for a in t["assemblies"]), "", net(t["assemblies"]), ""]])]
     return whole + [("Members", [["Mark", "Profile", "Grade", "Length mm", "Number", "Each kg", "Mass kg", "Net kg", "Paint m2", "Members"]] + [[m["mark"], m["profile"], m["grade"], m["length_mm"], m["count"], m["each_kg"], m["mass_kg"], m["net_kg"], m["paint_m2"], ", ".join(m["ids"])] for m in t["members"]] + [["Total", "", "", "", s["members"], "", s["members_kg"], net(t["members"]), s["paint_m2"], ""], [t["weights"]]]),
             ("Plates and angles", [["Size", "Grade", "Number", "Each kg", "Mass kg", "Marks", "Net kg", "Part"]] + [[p["size"], p["grade"], p["count"], p["each_kg"], p["mass_kg"], ", ".join(p["marks"]), p["net_kg"], p["part"]] for p in t["pieces"]] + [["Total", "", s["pieces"], "", s["pieces_kg"], "", net(t["pieces"]), ""]]),
-            ("Cut list", [["Profile", "Grade", "Stock mm", "Pieces", "Rest mm"]] + [[b["profile"], b["grade"], b["stock_mm"], ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in b["pieces"]), b["rest_mm"]] for b in c["bars"]] + [["Longer than the stock", "", "", ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in c["too_long"]), ""]] * bool(c["too_long"])),
+            ("Cut list", [["Profile", "Grade", "Stock mm", "Pieces", "Rest mm", "Saw cut %g mm, stock %s mm" % (c["saw_mm"], ", ".join("%g" % v for v in c["stock_mm"]))]] + [[b["profile"], b["grade"], b["stock_mm"], ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in b["pieces"]), b["rest_mm"]] for b in c["bars"]] + [["Longer than the stock", "", "", ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in c["too_long"]), ""]] * bool(c["too_long"])),
             ("Bolts", [["Size", "Length mm", "Grade", "Kind", "Number"]] + [[b["size"], b["length"], b["grade"], "anchor" if b["anchor"] else "bolt", b["count"]] for b in t["bolts"]] + [["Total", "", "", "", s["bolts"]]]),
             ("Welds", [["Kind", "Leg mm", "Made in", "Length m"]] + [[w["kind"], w["size"], w["where"], w["length_m"]] for w in t["welds"]] + [["Total", "", "", round(sum(w["length_m"] for w in t["welds"]), 2)]])]
 
 
+@steelhold.steady
 def part_sheets(h: dict, sheets: dict, paper: str = "A3", members: bool = True) -> dict:
     from app.building import sheets as SH
 
@@ -230,8 +239,8 @@ def part_sheets(h: dict, sheets: dict, paper: str = "A3", members: bool = True) 
         for m in lists(h)["members"]:
             ids = m["ids"]
             if not shop & set(ids):
-                name = "Shop drawing %s%s" % (m["mark"], ", %d alike" % len(ids) if len(ids) > 1 else "")
-                singles.append((name, SH.add_view(h, sheets, {"type": "member", "element": ids[0]})["id"]))
+                name = "Shop drawing %s%s" % (m["mark"], " (%d alike)" % len(ids) if len(ids) > 1 else "")
+                singles.append((name, SH.add_view(h, sheets, {"type": "member", "element": ids[0], "scale": shopview.fitting(h["elements"][ids[0]]["profile"])})["id"]))
     made = []
     if vids:
         made += SH.layout_views(h, sheets, vids, paper, "Plates and angles")

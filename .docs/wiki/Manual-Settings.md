@@ -10,7 +10,7 @@ Preferences opens with Tools, Preferences... or Mod+, (on a Mac also from the Fo
 | **Display** | **Interface** (theme mode, animations, interface size) and **Drawing area** (Model background, Layout paper, Crosshair size (%), Keep the system cursor visible over the drawing area, for screen magnifiers and readers) |
 | **Drafting** | **Object snap** and **Snap, grid, polar tracking and Dynamic Input**, the quick versions of the drafting aids |
 | **Selection** | **Selection modes**, **Grips and preview**, **Visual Effect Settings** (selection effect colour, selection area opacity) |
-| **Snaps and Tracking** | **Snap and Grid**, **Polar Tracking**, **Object Snap**, **Dynamic Input**, **Ortho**: the full drafting settings (also Tools, Drafting Settings...) |
+| **Snaps and Tracking** | **Snap and Grid**, **Polar Tracking**, **Object Snap**, **Dynamic Input**, **Typed coordinates** (whether `160,100` is a point or a size, for rectangles and for everything else), **Ortho**: the full drafting settings (also Tools, Drafting Settings...) |
 | **Units and Precision** | **Display units** (Length unit, Angle unit, precision) and the **Current drawing**'s units |
 | **Open and Save** | **New drawings** (Default save version), **Autosave and backup**, **DWG files** (Use a DWG converter: one you installed, or the DWG tools; FormCAD reads and writes DWG without it) |
 | **Plot and Publish** | **Plotting** defaults, plot transparency |

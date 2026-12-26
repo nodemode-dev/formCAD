@@ -8,7 +8,7 @@ from app.doc.kinds.solidbody import SolidBody
 from app.param import expr as X
 from app.param import store as S
 from app.param import units as U
-from app.part import advice, batch, lanes, names, profile, registry, store
+from app.part import advice, batch, fits, lanes, losses, names, profile, registry, store
 from app.part.registry import PartError, RefLost
 from app.services import kernel
 from app.solid import work
@@ -52,6 +52,7 @@ class Entry:
         self.error = False
         self.message = ""
         self.warnings = []
+        self.notes = []
         self.failed = {}
         self.ms = 0.0
         self.status = "ok"
@@ -93,6 +94,8 @@ class Cache:
         self.serial = 0
         self.trash: list = []
         self.sides: dict = {}
+        self.posed: dict = {}
+        self.applied = None
 
 
 def cache_of(doc) -> Cache:
@@ -113,6 +116,8 @@ def sync_cache(doc, need_kernel=True) -> Cache:
         c.entries.clear()
         c.trash.clear()
         c.sides = {}
+        c.posed = {}
+        c.applied = None
         c.serial = serial
     return c
 
@@ -287,11 +292,12 @@ class Step:
             raise RefLost("Choose the %s for %s." % (slot, self.ft.label), slot)
         spec = self.ft.slot(slot)
         many = spec is not None and spec.multi
-        asked = {r.get("key") for r in refs}
         self.spread[slot] = []
         for at, ref in enumerate(refs):
             key = ref.get("key") or ""
             idx = self.key_index(tag).get(key)
+            if idx is not None and ref.get("apart"):
+                idx = self.not_apart(tag, ref, idx)
             if idx is not None and ref.get("sig") and not ref.get("more"):
                 idx = self.sibling(tag, ref, idx, out)
             if idx is None:
@@ -309,7 +315,7 @@ class Step:
                 newkey = (self.base_faces if tag == "faces" else self.base_edges)[idx]
                 ref["key"] = newkey
                 self.rb.healed = True
-            for i in [idx] + (self.pieces(tag, ref, idx, asked) if many else []):
+            for i in [idx] + (self.pieces(tag, ref, idx, {r.get("key") for r in refs if r is not ref}) if many else []):
                 if i in out:
                     continue
                 out.append(i)
@@ -317,21 +323,43 @@ class Step:
                 self.touched[tag][(slot, len(out) - 1)] = i
         return out
 
+    def not_apart(self, tag, ref, idx):
+        """A cut can hand the name of the picked piece to a piece beside it that was left out; then the one in its place is taken."""
+        cand = self.signatures(tag)
+        mine = ref.get("spans") or [ref["sig"]]
+
+        def inside(sigs, i):
+            return any(names.within(s, cand.get(str(i)) or {}) for s in sigs)
+
+        if not inside(ref["apart"], idx) or inside(mine, idx):
+            return idx
+        keys = self.base_faces if tag == "faces" else self.base_edges
+        size = "a" if tag == "faces" else "l"
+        rows = [i for span in mine for i in sorted(names.family(keys, idx), key=lambda i: -(cand[str(i)].get(size) or 0.0)) if inside([span], i)]
+        if not rows:
+            return idx
+        ref["key"] = keys[rows[0]]
+        self.rb.healed = True
+        return rows[0]
+
     def pieces(self, tag, ref, idx, asked):
         """What later cuts in earlier features made of the picked edge or face besides the piece that kept its name."""
         keys = self.base_faces if tag == "faces" else self.base_edges
         kin = [i for i in names.family(keys, idx) if keys[i] not in asked]
         held = ref.get("more") or []
-        out = [i for i in kin if keys[i] in held]
-        rest = [i for i in kin if keys[i] not in held]
-        sig, peers = ref.get("sig"), ref.get("peers")
-        if rest and sig and (tag == "edges" or peers is not None):
-            cand = self.signatures(tag)
-            if names.part_of(sig, cand.get(str(idx)) or {}):
-                new = [i for i in rest if keys[i] not in (peers or []) and names.part_of(sig, cand[str(i)])]
-                size = "a" if tag == "faces" else "l"
-                if sum(cand[str(i)][size] for i in [idx] + new) <= sig[size] * 1.000001:
-                    out += new
+        sig, peers, apart = ref.get("sig"), ref.get("peers"), ref.get("apart")
+        spans = ref.get("spans") or ([sig] if sig else [])
+        cand = self.signatures(tag) if kin and spans else {}
+        other = {i for i in kin if any(names.within(s, cand.get(str(i)) or {}) for s in apart or [])}
+        out = [i for i in kin if keys[i] in held and i not in other]
+        rest = [i for i in kin if i not in out and i not in other and (apart is not None or keys[i] not in (peers or []))]
+        if rest and spans and (tag == "edges" or peers is not None):
+            size = "a" if tag == "faces" else "l"
+            for span in spans:
+                inside = [i for i in [idx] + out + rest if names.within(span, cand.get(str(i)) or {})]
+                if sum(cand[str(i)][size] for i in inside) <= span[size] * 1.000001:
+                    out += [i for i in inside if i != idx and i not in out]
+            out.sort()
         more = [keys[i] for i in out]
         fresh = [keys[i] for i in kin if i not in out]
         if more != held or fresh != (peers or []) or (peers is None and not self.rb.settle):
@@ -665,10 +693,14 @@ class Rebuilder:
             if left:
                 e.failed = self.failed_keys(prev, {"edges": left})
                 step.warn("%d of the %d edges asked for could not be worked and stay sharp. Try a smaller size, or take those edges out of this feature." % (len(left), of))
+            losses.tell(step, rec["type"], call, res)
             step.entry = e
             if ft.finish is not None:
                 ft.finish(step, res)
-            e.warnings = list(step.warnings) + [w.get("message", str(w)) if isinstance(w, dict) else str(w) for w in res.get("warnings") or []]
+            told = res.get("warnings") or []
+            usual = [w for w in told if isinstance(w, dict) and w.get("code") == "tangent_propagation"]
+            e.notes = [w["message"] for w in usual]
+            e.warnings = list(step.warnings) + [w.get("message", str(w)) if isinstance(w, dict) else str(w) for w in told if w not in usual]
             e.ms = round((time.perf_counter() - t0) * 1000.0, 2)
             self.refresh_refs(rec, step)
             self.report["rebuilt"].append(fid)
@@ -756,12 +788,16 @@ class Rebuilder:
         return e
 
     def refresh_refs(self, rec, step):
-        want = {"faces": sorted(set(step.touched["faces"].values())), "edges": sorted(set(step.touched["edges"].values()))}
+        want = {"faces": set(step.touched["faces"].values()), "edges": set(step.touched["edges"].values())}
         if step.base is None or not (want["faces"] or want["edges"]):
             return
-        got = kcall("feat_signatures", {"id": step.base, "faces": want["faces"], "edges": want["edges"]}, work.SHORT)
-        changed = False
         new = copy.deepcopy(rec)
+        for _slot, ref in flat_refs(new):
+            if ref.get("kind") in ("face", "edge") and (ref.get("more") or ref.get("peers")):
+                tag = ref["kind"] + "s"
+                want[tag].update(i for i in (step.key_index(tag).get(k) for k in (ref.get("more") or []) + (ref.get("peers") or [])) if i is not None)
+        got = kcall("feat_signatures", {"id": step.base, "faces": sorted(want["faces"]), "edges": sorted(want["edges"])}, work.SHORT)
+        changed = False
         for slot, ref in flat_refs(new):
             tag = "faces" if ref.get("kind") == "face" else "edges" if ref.get("kind") == "edge" else None
             if tag is None:
@@ -775,20 +811,39 @@ class Rebuilder:
             if sig and sig != ref.get("sig"):
                 ref["sig"] = sig
                 changed = True
+            changed = self.remember(ref, sig, step.key_index(tag), got.get(tag) or {}) or changed
         if changed or self.healed:
             store.put(self.d, new)
             self.healed = False
+
+    def remember(self, ref, sig, index, got) -> bool:
+        """Keep the shape of every followed piece, and of the pieces beside them, so that a later cut through any of them is understood."""
+        def shapes(names_of):
+            return [s for s in (got.get(str(index.get(k))) for k in names_of or []) if s]
+
+        want = {"spans": [sig] + shapes(ref["more"]) if sig and ref.get("more") else None, "apart": shapes(ref["peers"]) if ref.get("peers") else None}
+        hit = False
+        for name, val in want.items():
+            if val != ref.get(name):
+                hit = True
+                ref.pop(name, None) if val is None else ref.__setitem__(name, val)
+        return hit
 
     def finish(self, t, recs, order, active, last, last_hash, states):
         d = self.d
         if any(self.tips):
             last_hash = hashlib.sha1(json.dumps(sorted((k, h) for k, (_e, h) in self.tips.items())).encode()).hexdigest()[:20]
-        self.fitting = self.settle and bool(self.tips) and t["built"] == last_hash
-        t["built"] = last_hash if self.tips else ""
+        was, _dot, mark = t["built"].partition(".")
+        agreed = self.settle and bool(self.tips) and was == last_hash
+        self.fitting = agreed and fits.holds(self, t, mark, last)
+        self.report["mended"] = agreed and not self.fitting
         for fid in order:
             rec = recs[fid]
             status, message, warnings, failed, ms, hsh = states.get(fid, ("stale", "", [], {}, 0.0, ""))
             new_state = {"status": status, "message": message, "warnings": warnings, "ms": ms, "failed": failed, "hash": hsh}
+            said = self.cache.entries.get(fid)
+            if status == "ok" and said is not None and said.notes:
+                new_state["notes"] = list(said.notes)
             old_state = rec.get("state") or {}
             if {k: v for k, v in old_state.items() if k != "ms"} != {k: v for k, v in new_state.items() if k != "ms"} or (ms and not self.settle and old_state.get("ms") != ms):
                 q = copy.deepcopy(self.d.tables[store.TABLE].get(fid))
@@ -797,8 +852,12 @@ class Rebuilder:
         self.apply_body(t, last)
         self.apply_sides(t, recs, active)
         lanes.apply(self, t, recs)
+        if not self.fitting:
+            t["built"] = "%s.%s" % (last_hash, fits.mark(d, t)) if self.tips else ""
         if t != store.tree(d):
             store.save_tree(d, t)
+        if self.report["mended"]:
+            fits.tell(self.doc)
 
     def apply_sides(self, t, recs, active):
         d = self.d
@@ -823,10 +882,8 @@ class Rebuilder:
             body = d.get(held[key]) if key in held else None
             if body is not None and body.kind != "solidbody":
                 body = None
-            if body is not None and self.cache.sides.get(key) == (x["wid"], body.handle) and body.blob:
-                continue
-            if self.fitting and body is not None and body.blob:
-                self.cache.sides[key] = (x["wid"], body.handle)
+            if body is not None and body.blob and (self.fitting or self.cache.sides.get(key) == (x["wid"], body.handle, body.blob)):
+                self.cache.sides[key] = (x["wid"], body.handle, body.blob)
                 continue
             source = {"op": "part-" + x["role"], "feature": fid, "piece": x["piece"]}
             name = "%s (%d)" % (base, x["piece"]) if x["role"] == "piece" else "%s copy %d" % (base, x["piece"])
@@ -838,7 +895,7 @@ class Rebuilder:
             else:
                 body = d.modify(body.handle)
                 work.apply_result(d, body, x["wid"], x["summary"], source)
-            self.cache.sides[key] = (x["wid"], held[key])
+            self.cache.sides[key] = (x["wid"], held[key], d.get(held[key]).blob)
         if held:
             t["sides"] = held
         else:
@@ -853,10 +910,8 @@ class Rebuilder:
                 d.erase_entity(handle)
             t["body"] = 0
             return
-        if body is not None and getattr(self.cache, "applied", None) == (last.wid, handle) and body.blob:
-            return
-        if self.fitting and body is not None and body.blob:
-            self.cache.applied = (last.wid, handle)
+        if body is not None and body.blob and (self.fitting or self.cache.applied == (last.wid, handle, body.blob)):
+            self.cache.applied = (last.wid, handle, body.blob)
             return
         blob = work.save_shape(d, last.wid)
         fids, flin = names.assign_pids(d, t, last.faces, "faces")
@@ -880,7 +935,7 @@ class Rebuilder:
                 body.source = {"op": "part"}
                 body.offset = [0.0, 0.0, 0.0]
                 body.extent = work.extent_of(d, last.summary.get("bbox"))
-        self.cache.applied = (last.wid, t["body"])
+        self.cache.applied = (last.wid, t["body"], blob)
 
 
 def reserve_kernel():

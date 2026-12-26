@@ -15,7 +15,7 @@ type Manifest = { pyodide: string; packages: string[]; wheels: string[]; ifc?: s
 const QUIET = 2000;
 const LONGEST = 12000;
 
-const base = (self as unknown as { name: string }).name || '/';
+const [base, wants] = ((self as unknown as { name: string }).name || '/').split('#');
 const post = (m: unknown, t: Transferable[] = []): void => (self as unknown as Worker).postMessage(m, t);
 let py: Py;
 let bridge: any;
@@ -85,7 +85,7 @@ async function boot(): Promise<void> {
   await py.loadPackage(man.packages, { messageCallback: () => undefined, errorCallback: () => undefined });
   py.unpackArchive(await (await fetch(`${base}engine.zip`)).arrayBuffer(), 'zip', { extractDir: '/engine' });
   py.runPython('import sys; sys.path.insert(0, "/engine")');
-  await loadIfc(man.ifc ?? []);
+  if (wants === 'ifc') await loadIfc(man.ifc ?? []);
   const mp = py.pyimport('micropip');
   await mp.install(man.wheels.map((w) => `${base}wheels/${w}`), { deps: false });
   for (const dir of ['/data', '/files']) {
@@ -96,6 +96,7 @@ async function boot(): Promise<void> {
   post({ t: 'progress', text: 'Starting the engine' });
   bridge = py.pyimport('app.web.bridge').BRIDGE;
   const info = (await bridge.start('/data')).toJs({ dict_converter: Object.fromEntries });
+  py.pyimport('app.web.reader').install();
   post({ t: 'ready', version: info.version });
 }
 
@@ -107,6 +108,7 @@ async function request(m: { id: number; method: string; path: string; query: str
     const copy = body.slice();
     post({ t: 'res', id: m.id, status, headers, body: copy.buffer }, [copy.buffer]);
   } catch (e) {
+    if (e instanceof WebAssembly.RuntimeError || /fatally failed/.test(String(e))) { post({ t: 'gone' }); return; }
     const body = new TextEncoder().encode(JSON.stringify({ detail: String(e) }));
     post({ t: 'res', id: m.id, status: 500, headers: '[["content-type","application/json"]]', body: body.buffer }, [body.buffer]);
   }

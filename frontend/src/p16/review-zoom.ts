@@ -25,7 +25,8 @@ export class PageZoom {
   base(): number {
     const r = this.box.getBoundingClientRect();
     const [w, h] = this.size();
-    return r.width && r.height ? Math.max(0.01, Math.min((r.width - 2 * PAD) / w, (r.height - 2 * PAD) / h)) : 0;
+    const pad = Math.min(PAD, r.width * 0.04, r.height * 0.04);
+    return r.width && r.height ? Math.max(0.01, Math.min((r.width - 2 * pad) / w, (r.height - 2 * pad) / h)) : 0;
   }
 
   pixel(): number { const b = this.base(); return b ? 1 / (b * this.k) : 1; }

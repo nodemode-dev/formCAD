@@ -119,6 +119,37 @@ def generate_one(doc, oid: str, job=None) -> dict:
     return st
 
 
+def compare_with_stock(doc, ids: list, job=None) -> dict:
+    """Adds a warning to each operation whose rapid moves reach metal the operations before it leave standing. A setup with an earlier operation that has no toolpath yet waits for the export."""
+    from app.cam import standing
+
+    items = []
+    with doc.lock:
+        d = doc.drawing
+        for s in model.setups(d):
+            wanted = [k for k, o in enumerate(s["ops"]) if o in ids]
+            rows = []
+            for oid in s["ops"][: max(wanted) + 1] if wanted else []:
+                op = model.get_op(d, oid)
+                if not op.get("enabled", True) and oid not in ids:
+                    continue
+                try:
+                    path = toolpath_of(doc, oid, False)
+                except CamError:
+                    rows = []
+                    break
+                rows.append({"setup": copy.deepcopy(s), "op": {"id": oid}, "toolpath": path, "tool": store.tool_record(copy.deepcopy(model.get_tool(d, op["tool"])))})
+            items += rows
+    found = {o: t for o, t in standing.warnings_for(doc, items, job.check if job else None).items() if o in ids} if items else {}
+    with doc.lock:
+        for oid, text in found.items():
+            rec = copy.deepcopy(model.get_op(doc.drawing, oid))
+            rec["state"]["warnings"] = [text] + list(rec["state"].get("warnings") or [])
+            with doc.transaction("CAM GENERATE", undoable=False):
+                doc.drawing.table_set(model.TABLE, rec)
+    return found
+
+
 def toolpath_of(doc, oid: str, regenerate: bool = True):
     hit = cached(doc.id, oid)
     with doc.lock:

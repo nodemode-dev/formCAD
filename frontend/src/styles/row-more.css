@@ -1,0 +1,10 @@
+.row-more { flex: none; display: grid; place-items: center; width: var(--ctl-md); height: var(--ctl-md); margin-inline-start: var(--space-1); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.row-more[hidden], .row-more-panel[hidden], .is-parted { display: none; }
+.row-more:hover, .row-more[aria-expanded='true'] { background: var(--bg-hover); color: var(--text-primary); }
+.row-more:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.row-more-panel { position: fixed; z-index: var(--z-menu); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); max-width: min(300px, calc(100vw - var(--space-4))); max-height: calc(100dvh - var(--row-top, 0px) - var(--space-2)); overflow-y: auto; padding: var(--space-2); border: 1px solid var(--line-3); border-radius: var(--radius-lg); background: var(--surface-2); box-shadow: var(--shadow-lg); color: var(--text-primary); font-size: var(--fs-12); white-space: nowrap; pointer-events: auto; }
+.row-more-panel .rvw-opt { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; }
+.row-more-panel .rvw-opt.is-gone, .row-more-panel .is-gone { display: none; }
+.row-more-panel .rvw-opt::before { content: attr(data-label); color: var(--text-secondary); }
+.bim-modelbar > .bim-tools { flex: none; overflow: visible; }
+.row-more-pair { flex: none; display: inline-flex; align-items: center; }

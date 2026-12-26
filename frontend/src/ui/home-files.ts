@@ -2,6 +2,7 @@ import { api, type FileItem } from '../io/api';
 import { filterRecent, readHome, toMillis, writeHome } from './doc-store';
 import { el, patchList, q, setClass, setHidden, setHtml, setText, setTitle } from './dom';
 import { icon } from './icons';
+import { loadPrefs } from './prefs';
 import { fileKinds } from './trade/trade-list';
 
 export interface HomeFilesDeps {
@@ -107,7 +108,7 @@ export class HomeFiles {
     let list: FileItem[] = [];
     try {
       const res = this.tab === 'projects' ? await api.library() : this.tab === 'outputs' ? await api.outputs() : await api.recent();
-      list = this.tab === 'recent' ? filterRecent(res.items) : res.items;
+      list = this.tab === 'recent' ? filterRecent(res.items).slice(0, loadPrefs().recentFileCount) : res.items;
     } catch {
       list = [];
     }
@@ -124,7 +125,7 @@ export class HomeFiles {
     if (sort === 'name') shown.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     else if (sort === 'size') shown.sort((a, b) => b.size - a.size);
     else if (sort === 'kind') shown.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-    else shown.sort((a, b) => b.when - a.when);
+    else if (this.tab !== 'recent') shown.sort((a, b) => b.when - a.when);
     if (this.opts.limit) shown.splice(this.opts.limit);
     patchList(this.items, shown, { key: (i) => i.key, create: (i) => this.row(i), update: (n, i) => this.fillRow(n, i) });
     setText(this.empty, this.all.length === 0 ? EMPTY[this.tab] : 'No files match the filter.');

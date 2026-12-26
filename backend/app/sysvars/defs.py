@@ -80,6 +80,8 @@ S("DYNMODE", 1, TOGGLE, "Dynamic input on")
 S("DYNPROMPT", 1, TOGGLE, "Dynamic input prompt beside cursor")
 S("DYNPIFORMAT", 0, TOGGLE, "Second points shown Cartesian (1) or polar (0)")
 S("DYNPICOORDS", 0, TOGGLE, "Second points absolute (1) or relative (0)")
+S("TYPEDCOORDS", 0, TOGGLE, "X,Y typed in the window for a second point: a point in the drawing (0) or a size from the first point (1)")
+S("TYPEDRECT", 1, TOGGLE, "X,Y typed for a rectangle with the pointer on the drawing: a point in the drawing (0) or its size (1)")
 S("DYNDIGRIP", 31, ("range", 0, 31), "Grip dimensions shown (bits)")
 S("DYNDIVIS", 1, ("range", 0, 2), "How many grip dimensions show")
 D("ANGBASE", 0.0, ("any",), "Direction of angle zero in degrees", "real", angle=True)
@@ -135,6 +137,8 @@ S("PERIMETER", 0.0, ("any",), "Last perimeter measured", "real")
 S("DISTANCE", 0.0, ("any",), "Last distance measured", "real")
 S("VOLUME", 0.0, ("any",), "Last volume measured", "real")
 S("MEASUREINIT", 0, TOGGLE, "Units of a new drawing without a template")
+P("AUNITSINIT", 0, ("range", 0, 4), "Angular units of a new drawing: 0 degrees, 1 DMS, 2 grads, 3 radians, 4 surveyor")
+P("LUPRECINIT", 4, ("range", 0, 8), "Linear precision of a new drawing")
 P("QNEWTEMPLATE", "", ("text",), "Template file NEW starts from", "string")
 P("SAVEASVERSION", "", ("text",), "Version of DXF and DWG files saved without choosing one", "string")
 S("AUDITCTL", 0, TOGGLE, "AUDIT also writes a report file")
@@ -348,6 +352,14 @@ for _line in _DIM_TEXT.split("\n"):
     VARS.append(VarDef(_n, _t, _val, "drawing", _rule, _d, dim=True, angle=(_n == "DIMJOGANG")))
 
 BY_NAME: dict = {v.name: v for v in VARS}
+
+KEPT = """OSMODE OSNAPHATCH ORTHOMODE POLARMODE POLARANG POLARADDANG POLARDIST SNAPTYPE AUTOSNAP GRIDMODE SNAPMODE SNAPSTYL GRIDMAJOR
+DYNMODE DYNPROMPT DYNPIFORMAT DYNPICOORDS TYPEDCOORDS TYPEDRECT PICKBOX APERTURE PICKFIRST PICKADD PICKDRAG PICKSTYLE SELECTIONCYCLING SELECTIONPREVIEW PREVIEWFILTER
+GRIPS GRIPOBJLIMIT GRIPSIZE SELECTIONAREA WINDOWAREACOLOR CROSSINGAREACOLOR SELECTIONAREAOPACITY CURSORSIZE QPMODE ZOOMFACTOR TRANSPARENCYDISPLAY
+PLOTTRANSPARENCYOVERRIDE MAXARRAY MEASUREINIT"""
+for _n in KEPT.split():
+    BY_NAME[_n].profile = True
+
 LW_SET = frozenset(LINEWEIGHTS)
 
 

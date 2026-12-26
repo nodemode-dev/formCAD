@@ -18,7 +18,6 @@ KNOWN = {
     ".psm": ("a Solid Edge sheet metal part", STEP),
     ".catpart": ("a CATIA part", STEP),
     ".catproduct": ("a CATIA assembly", STEP),
-    ".brep": ("a BREP model", STEP),
     ".fcstd": ("an FCStd model", STEP),
     ".scad": ("an SCAD script", MESH),
     ".pln": ("an Archicad project", IFC),

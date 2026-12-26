@@ -52,12 +52,13 @@ def loss(doc, path: str = "", version: str = "") -> dict:
         report = Report()
         try:
             ver = dxfcommon.parse_version(key[1]) or "R2018"
+            year = files.foretell(doc.drawing, ext, ver, report)
             if ext == ".dwg":
                 ver = dwg.mid_version(ver)
             files.drop_unwritten(doc.drawing, report, doc)
             trial = _uncertain(doc.drawing, dxfcommon.version_rank(ver) < dxfcommon.version_rank("R2000"))
             with tempfile.TemporaryDirectory(prefix="fcsv_") as tmp:
-                dxf_write.write_file(trial, os.path.join(tmp, "check.dxf"), ver, report, 6)
+                dxf_write.write_file(trial, os.path.join(tmp, "check.dxf"), ver, report, 6, dwg_year=year)
         except Exception as err:
             if not isinstance(err, InterchangeError):
                 faults.log("the check before a save stopped", err)

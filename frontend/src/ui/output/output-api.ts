@@ -74,7 +74,7 @@ export const out = {
   layouts: (id: string): Promise<LayoutList> => call('GET', `/api/docs/${enc(id)}/layouts`),
   pageSetup: (id: string, layout: string): Promise<PageSetupRecord> => call('GET', `/api/docs/${enc(id)}/layouts/${enc(layout)}/pagesetup`),
   setPageSetup: (id: string, layout: string, changes: Record<string, unknown>): Promise<PageSetupRecord> => call('PUT', `/api/docs/${enc(id)}/layouts/${enc(layout)}/pagesetup`, changes),
-  styles: (id: string): Promise<{ tables: StyleTableInfo[] }> => call('GET', `/api/docs/${enc(id)}/plot/styles`),
+  styles: (id: string): Promise<{ tables: StyleTableInfo[]; linetypes: string[] }> => call('GET', `/api/docs/${enc(id)}/plot/styles`),
   style: (id: string, name: string): Promise<StyleTable> => call('GET', `/api/docs/${enc(id)}/plot/styles/${enc(name)}`),
   styleAction: <T = Record<string, unknown>>(id: string, action: string, args: Record<string, unknown>): Promise<T> => call('POST', `/api/docs/${enc(id)}/plot/styles`, { action, args }),
   formats: (): Promise<FormatList> => call('GET', '/api/interchange/formats'),

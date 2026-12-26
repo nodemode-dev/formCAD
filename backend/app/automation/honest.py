@@ -73,11 +73,9 @@ class Given(dict):
 
 
 def takes(spec) -> list:
-    from app.automation import forms
+    from app.automation import params
 
-    curated = forms.CURATED.get(spec.name)
-    names = set(curated[0]) if curated else set()
-    return sorted(names | (forms._args_of(spec.execute) if spec.execute else set()))
+    return params.names_of(spec)
 
 
 def broken(doc) -> dict:
@@ -146,6 +144,46 @@ def body_of(doc, result) -> dict | None:
     return dict(out, units=units(doc)["units"])
 
 
+def _is(kind: str, value) -> bool:
+    """Whether a value can be of a kind, as params names the kinds. In doubt it can."""
+    from app.automation import params
+
+    def number(v):
+        try:
+            return not isinstance(v, bool) and float(v) == float(v)
+        except (TypeError, ValueError):
+            return False
+
+    sort = params.sort_of(kind)
+    if params.fits(kind, ("none",)):
+        return True
+    if kind.endswith("points"):
+        return isinstance(value, (list, tuple)) and all(_is("point", v) for v in value) and len(value) >= (3 if kind == "three points" else 2 if kind.startswith("two") else 1)
+    if sort == "number":
+        return number(value)
+    if sort == "point":
+        return isinstance(value, (list, tuple)) and len(value) in (2, 3) and all(number(v) for v in value)
+    if sort in ("list", "handles"):
+        return isinstance(value, (list, tuple)) and (sort == "list" or all(number(v) for v in value))
+    if sort == "object":
+        return isinstance(value, dict)
+    return True
+
+
+def wrong_kind(text: str, spec, args: dict) -> str:
+    """A fault inside a command that comes from a value of the wrong kind, told as a person would: which one, and what belongs there."""
+    if spec is None or not ((text or "").startswith("Internal error in ") or (text or "").endswith("is not a number. Nothing was changed.")):
+        return ""
+    from app.automation import params
+
+    own = params._own(spec)
+    rows = [(name, params.about(name, spec.name, own), value) for name, value in args.items()]
+    bad = [(name, row, value) for name, row, value in rows if row[2] and not _is({"length": "number", "angle": "number", "int": "number", "bool": params.YES}.get(row[0], row[0]), value)]
+    if bad:
+        return "%s: %s Nothing was changed." % (spec.name.upper(), " ".join("%s does not fit %s. It is: %s" % (repr(value)[:60], name, params.told(*row)) for name, row, value in bad))
+    return ""
+
+
 def plain_error(text: str, spec) -> str:
     if NO_SUCH_SHAPE.search(text or ""):
         return text + " formcad_topology lists the faces and edges with their ids."
@@ -153,7 +191,7 @@ def plain_error(text: str, spec) -> str:
         from app.cmd import registry
 
         near = difflib.get_close_matches(text.split(": ", 1)[1].lower(), list(registry.COMMANDS), 5, 0.6)
-        return "%s.%s formcad_list_commands finds a command by word." % (text, " Close to it: %s." % ", ".join(near) if near else "")
+        return "%s.%s formcad_search finds a command by plain words." % (text, " Close to it: %s." % ", ".join(near) if near else "")
     hit = MISSING_KEY.match(text or "")
     if not hit or spec is None:
         return text

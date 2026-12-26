@@ -2,7 +2,8 @@ import re
 
 from app.building import geometry as G
 from app.building import model as M
-from app.building import rooms, shapes, walls
+from app.bim.store import lasting_guid
+from app.building import identity, rooms, shapes, walls
 
 EXT = ["ExtSystem", "ExtObject", "ExtIdentifier"]
 HEAD = {
@@ -72,8 +73,17 @@ def write(h: dict, path: str, author: str = "", drawing=None, when: str = "") ->
         rec = {"Name": name, "Email": name, "CreatedBy": who, "CreatedOn": when, **v}
         out[sheet].append([rec.get(c, "n/a" if c == "Category" else "") for c in HEAD[sheet]])
 
+    key = identity.of(drawing) if drawing is not None else ""
+    came = identity.own(h)
+
     def ext(obj: str, ident: str) -> dict:
-        return {"ExtSystem": "FormCAD", "ExtObject": obj, "ExtIdentifier": ident}
+        """The same GlobalId as in the IFC files of the building and its services; a name of our own only where IFC has no object."""
+        kind = {"IfcBuildingStorey": "storey:", "IfcZone": "zone:", "IfcDistributionSystem": "system:", "IfcDistributionCircuit": "system:"}.get(obj)
+        if kind is None:
+            kind = "type:" if ident in (h.get("types") or {}) else "" if ident in h["elements"] else "item:"
+        if not key or not ident or (obj.endswith("Type") and kind != "type:"):
+            return {"ExtSystem": "FormCAD", "ExtObject": obj, "ExtIdentifier": ident}
+        return {"ExtSystem": "FormCAD", "ExtObject": obj, "ExtIdentifier": came.get(ident) if kind == "" and ident in came else lasting_guid(key, kind + ident)}
 
     def attributes(sheet: str, name: str, psets: dict) -> None:
         for ps, vals in (psets or {}).items():

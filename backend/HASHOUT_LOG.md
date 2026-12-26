@@ -2,6 +2,36 @@
 
 Living record of decisions and removed context for the engine, newest first. Read before editing. From v0.21.0 the kernel and the mesher have their own logs, `kernel/HASHOUT_LOG.md` and `mesher/HASHOUT_LOG.md`.
 
+## Files, shapes and the agent list · v0.87.0 to v0.91.0
+
+**A shape never vouches for a new worker** (app/part/rebuild.py). Shape names start again at s1 in a new kernel, and the note "this body already shows s1" outlived the restart, so a part kept its old size and said ok. Notes are cleared with the worker and carry the content of the body. Files without the new mark are measured once while the file is read, so the first export is right too, and put right with a message.
+
+**A size is stored only when the shape has it** (param/proof.py). After every solve the drawn shape is measured against every driving size. The solver once gave up on a stepped outline, put the old shape back and the size was stored all the same.
+
+**The kernel starts at first use** (app/services/kernel*.py, solid/oldkernel.py). `available` means installed and not known to be broken; `running` is new. Heavy STEP files are read by a second worker, so other 3D work goes on and Stop works. Mirror without Merge loses a body on kernel 8.0.1 only, not on 8.0.1-2; the engine keeps both bodies there or refuses.
+
+**Scenes, DXF and DWG** (display/wire.py, flat.py; interchange/dxfquick.py, dxflean.py, dwgfast.py, dwgstraight.py). From 1,000 objects on the window gets numbers, not JSON. Plain objects are read and written straight; whatever is unusual takes the full reader, and if anything does not fit the whole file does, so the quick way may only be faster, never different. A DWG is decoded once. Parts of dynamic blocks nobody has published stay as their bits, and only in the same version.
+
+**A damaged source is not written over** (bim/, review/). An IFC file with lines that cannot be read is refused as a target. A PDF is looked at again before each write and the changes of others are taken over; where both sides changed one markup, both stay. What was taken over from others is no step of ours: after an Undo past a save it is taken over again (review/marks.py, `heal`). A write in the milliseconds before the swap can still be lost, because the file is not locked.
+
+**IFC with every worker** (building/export.py, bim/carry.py). Quantities, foreign ids, sections and room boundaries are written by the engine after the worker, because the published 0.9.0 cannot. A body the export cannot write is named and left out. Equal bodies share one shape: 214 steel members with 388 joints took 116 MB before and 3.5 MB now.
+
+**Wrong names are refused** (building/params.py, automation/). A misspelt value used to be ignored, and the wall was made without it. Scripts that sent unknown names now get an error on purpose.
+
+**Bars and steel** (building/rebar*.py, nc1.py, steeltables.py). A link with 135 degree hooks is the sum of its straight parts, bends and tails; the old rule took the hook for a mitre and cut 200 mm too little, and its test repeated the error. Section tables hold nominal sizes and take area and weight from the outline.
+
+**Toolpaths** (cam/, cam3d/). Operations start at the top of what still stands. The simulation tests a rapid before the cut that follows it; in the old order the cut had cleared the place. Generating, previewing and exporting say when a rapid would hit metal.
+
+**Prices** (costing/, review/takeoff*.py). A remembered price counts only when unit and currency fit. Rounding up takes off the noise of the numbers first; 1.8 / 0.6 gave one stud too many.
+
+**Map grids** (site/crstable.py, data/map-grids.json). 5,627 grids from the EPSG dataset, computed by our own formulas and compared with PROJ. Values are converted, so they are FormCAD's and not EPSG's.
+
+**Teams and recovery** (team/tls.py, patch.py, doc/recover.py). A host is trusted by its fingerprint alone, because clocks differ. A damaged file is kept as `.damaged` beside what came back.
+
+**Agents** (automation/). The first list has 15 tools and at most 15,000 characters; a test holds both. Everything else is found by `formcad_search` and run by `formcad_execute`. `dry_run` works on a private copy. A long answer stays whole JSON and says `shortened`; it used to be cut in the middle.
+
+**The kernel in a page on Android** (app/web/kernel_page.py, solve/lite.py). Python on Android has no OpenCascade, so the page runs it in WebAssembly and the engine talks to the page. Only a test build carries that kernel (`FORMCAD_ANDROID_3D=1`); `install` does nothing when its folder is missing, and the kernel then says it is desktop only. `lite.py` replaces the few SciPy steps of the sketch solver and is used in every Android build.
+
 ## Daily work in each trade · v0.86.0
 
 **A slow worker holds nobody** (app/core/busy.py, app/doc/document.py). While a command only waits for a worker it lends its lock, and Save, autosave and open read the drawing as it was before that command. What cannot wait answers 423 with the name of the work, and Stop puts the drawing back. A request that lost its worker before changing anything runs once more; work that spans two worker starts is never kept, because shape names start again at s1 and could mean another shape. Work inside the engine itself, such as a DXF of 100,000 lines, still holds the lock.

@@ -91,7 +91,10 @@ def test_links_and_bars_are_cut_to_the_length_of_the_bent_bar():
     wide, deep, tail = 300 - 60 - 10, 500 - 60 - 10, 100
     rows = {(r["size"], r["mark"][-1]): r for r in S.bending_schedule(h, "bs-8666")["rows"]}
     link = rows[(10, "L")]
-    want = arcs([wide, deep, wide, deep, tail, tail], [90, 90, 90, 135, 135], 20 + 5)
+    R = 20 + 5
+    straight = 2 * (wide - 2 * R) + 2 * (deep - 2 * R) + 2 * tail
+    want = straight + R * math.radians(3 * 90 + 2 * 135)
+    assert want == pytest.approx(1555.6, abs=0.1)
     assert link["shape"] == "99" and link["length_m"] * 1000 == math.ceil((want + 0.1) / 25) * 25
     assert (link["dims"]["A"], link["dims"]["B"]) == (440, 240)
 

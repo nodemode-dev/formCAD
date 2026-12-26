@@ -87,8 +87,10 @@ def from_moves(seg: Segments, moves: list, op_index: int, arc_tol: float = 0.01,
         elif kind == "cycle":
             _, ck, x, y, zb, zr, q, p, f = m[:9]
             top = (float(x), float(y), float(zr))
-            if pos is not None and math.dist(pos, top) > 1e-12:
-                seg.add(pos, top, True, 0.0, cur_tool, op_index, mi)
+            over = (top[0], top[1], max(top[2], pos[2] if pos is not None else top[2]))
+            for a, b in ((pos, over), (over, top)):
+                if a is not None and math.dist(a, b) > 1e-12:
+                    seg.add(a, b, True, 0.0, cur_tool, op_index, mi)
             peck = float(q) if q else 0.0
             if ck in ("peck", "chip") and peck > 0:
                 z = float(zr)
@@ -104,7 +106,9 @@ def from_moves(seg: Segments, moves: list, op_index: int, arc_tol: float = 0.01,
             else:
                 seg.add(top, (float(x), float(y), float(zb)), False, float(f), cur_tool, op_index, mi)
                 seg.add((float(x), float(y), float(zb)), top, True, 0.0, cur_tool, op_index, mi)
-            pos = top
+            if math.dist(top, over) > 1e-12:
+                seg.add(top, over, True, 0.0, cur_tool, op_index, mi)
+            pos = over
         elif kind == "tool":
             cur_tool = int(m[1])
     return pos, cur_tool

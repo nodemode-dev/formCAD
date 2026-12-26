@@ -1,7 +1,5 @@
 .cv-toolbar { position: relative; }
 .cv-toolbar.has-trade > .cv-ts:not(.tr-ts) { position: absolute; inset: 0; visibility: hidden; }
-.cv-ts-head.tr-ts-name { cursor: default; }
-.cv-ts-head.tr-ts-name:hover { background: transparent; color: var(--text-muted); }
 
 .bim-root:is([data-area='review'], [data-area='takeoff']) .bim-head > :is(.bim-sep, .bim-btn, .bim-stat) { display: none; }
 .cv-stage.is-no-sheet > .bim-page > :not(.rv-away) { visibility: hidden; }

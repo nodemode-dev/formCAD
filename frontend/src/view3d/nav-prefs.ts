@@ -13,6 +13,7 @@ import { toast } from '../ui/toast';
 import { onView3d, view3d } from './mount';
 import { NAV_PRESETS, navPreset } from './nav';
 import { hidOf, padsOffered, Puck } from './puck';
+import '../touch/register';
 
 const listeners = new Set<() => void>();
 

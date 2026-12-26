@@ -32,12 +32,12 @@ def test_the_file_menu_greys_out_save_and_close_on_the_start_screen_and_enables_
 def test_command_search_finds_line_and_running_it_starts_the_line_command(page, api):
     new_drawing(page, api)
     page.get_by_role("button", name="Search commands").click()
-    page.locator(".cv-search-input").press_sequentially("line", delay=20)
-    item = page.locator(".cv-search-item:not([hidden])").filter(has=page.locator(".cv-search-label", has_text=re.compile(r"^Line$"))).first
+    page.locator(".cv-palette-input").press_sequentially("line", delay=20)
+    item = page.locator(".cv-palette-row:not([hidden])").filter(has=page.locator(".cv-list-name", has_text=re.compile(r"^Line$"))).first
     item.click()
     state = until(lambda: (lambda s: s if s["active"] else None)(api.state()), 5, what="command running")
     assert state["command"] == "LINE"
-    assert page.locator(".cv-search-pop").is_hidden()
+    assert page.locator(".cv-palette-input").is_hidden()
 
 
 def _dismiss_guide(page) -> None:

@@ -1,6 +1,7 @@
 import { BatchData } from './batch';
 import { Emitter, type BuildCtx } from './build';
 import { barOf } from './cmarks';
+import { Flat } from './packed';
 import { RTree } from './spatial';
 import type { ConstraintBar, DisplayItem, DisplayPayload, Handle, LayerState, LayoutPayload, Rect } from './types';
 
@@ -67,8 +68,6 @@ export class DisplayStore {
   private span = CHUNK_SPAN;
   private tree: RTree | null = null;
   private list: DisplayItem[] = [];
-  private seq = 0;
-  private readonly seqOf = new Map<Handle, number>();
   private listeners = new Set<() => void>();
 
   onChange(fn: () => void): () => void {
@@ -93,7 +92,6 @@ export class DisplayStore {
     this.pics.clear();
     this.dropChunks();
     this.infinite.clear();
-    this.seqOf.clear();
     this.tree = null;
     this.list = [];
     this.layers = {};
@@ -125,7 +123,7 @@ export class DisplayStore {
   }
 
   private isInfinite(item: DisplayItem): boolean {
-    return !!item.geom && (item.geom.type === 'xline' || item.geom.type === 'ray');
+    return !(item instanceof Flat) && !!item.geom && (item.geom.type === 'xline' || item.geom.type === 'ray');
   }
 
   private detach(h: Handle): void {
@@ -144,7 +142,6 @@ export class DisplayStore {
     this.items.delete(h);
     this.bars.delete(h);
     this.pics.delete(h);
-    this.seqOf.delete(h);
   }
 
   hiddenLayer(name: string): boolean {
@@ -159,12 +156,21 @@ export class DisplayStore {
       this.pics.clear();
       this.dropChunks();
       this.infinite.clear();
-      this.seqOf.clear();
       this.span = CHUNK_SPAN;
     }
     if (p.layers) this.setLayers(p.layers, false);
     for (const h of p.removed ?? []) this.detach(h);
+    if (p.full) this.widen(p.items ?? []);
     for (const it of p.items ?? []) {
+      if (it instanceof Flat) {
+        const h = it.h;
+        if (!p.full) this.detach(h);
+        this.items.set(h, it);
+        const ch = this.chunk(this.keyOf(it));
+        ch.ids.add(h);
+        ch.dirty = true;
+        continue;
+      }
       if (it.h === null || it.h === undefined || !it.geom && !it.prims) continue;
       if (!finite(it.bounds) && !this.isInfinite(it)) it.bounds = [0, 0, 0, 0];
       this.detach(it.h);
@@ -172,7 +178,6 @@ export class DisplayStore {
       const bar = barOf(it.prims);
       if (bar) this.bars.set(it.h, bar);
       if (it.prims?.some((q) => q.t === 'img')) this.pics.set(it.h, it);
-      this.seqOf.set(it.h, this.seq++);
       if (this.isInfinite(it)) this.infinite.set(it.h, it);
       else {
         const ch = this.chunk(this.keyOf(it));
@@ -192,14 +197,19 @@ export class DisplayStore {
     this.fire();
   }
 
-  private recut(): void {
+  private widen(items: Iterable<DisplayItem>): void {
     let lo = Infinity;
     let hi = -Infinity;
-    for (const it of this.items.values()) {
-      if (it.order < lo) lo = it.order;
-      if (it.order > hi) hi = it.order;
+    for (const it of items) {
+      const k = it.order;
+      if (k < lo) lo = k;
+      if (k > hi) hi = k;
     }
     while ((hi - lo) / this.span + 1 > MAX_CHUNKS) this.span *= 2;
+  }
+
+  private recut(): void {
+    this.widen(this.items.values());
     this.dropChunks();
     for (const it of this.items.values()) if (!this.isInfinite(it)) this.chunk(this.keyOf(it)).ids.add(it.h as Handle);
   }
@@ -290,7 +300,7 @@ export class DisplayStore {
     c.area = area;
     c.refH = visible[3] - visible[1];
     const { ctx, deep } = this.ctxFor(c, v, band);
-    list.sort((a, b) => a.order - b.order || (this.seqOf.get(a.h as Handle) ?? 0) - (this.seqOf.get(b.h as Handle) ?? 0));
+    list.sort((a, b) => a.order - b.order);
     const data = new BatchData();
     const em = new Emitter(ctx);
     let sensitive = false;
@@ -309,7 +319,9 @@ export class DisplayStore {
     this.builds++;
   }
 
-  refreshStale(v: ViewForBuild, band: number, visible: Rect): void {
+  /** Marks what no longer fits the view. While the view moves, curves one step too coarse or too fine wait: true when some do. */
+  refreshStale(v: ViewForBuild, band: number, visible: Rect, moving = false): boolean {
+    let waits = false;
     for (const c of this.chunks.values()) {
       if (!c.built || c.dirty) continue;
       const a = c.area;
@@ -323,13 +335,17 @@ export class DisplayStore {
         continue;
       }
       if (!c.bounds) continue;
-      if (c.sensitive && c.band !== band) c.stale = true;
+      if (c.sensitive && c.band !== band) {
+        if (moving && !c.stale && Math.abs(c.band - band) < 3) waits = true;
+        else c.stale = true;
+      }
       const w = Math.max(c.bounds[2] - c.bounds[0], c.bounds[3] - c.bounds[1]);
       if (w > 0 && v.height * 2000 < w) {
         const want = v.height * 64;
         if (!c.deep || Math.abs(v.cx - c.ox) > want * 24 || Math.abs(v.cy - c.oy) > want * 24) c.stale = true;
       }
     }
+    return waits;
   }
 
   pending(): boolean {

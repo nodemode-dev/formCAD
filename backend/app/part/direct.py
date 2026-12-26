@@ -423,7 +423,7 @@ def add_entities(doc, fid, ents) -> list:
     return made
 
 
-def draw(doc, target, shapes) -> dict:
+def draw(doc, target, shapes, pulled=False) -> dict:
     if not shapes:
         raise PartError("There is nothing to draw.")
     if len(shapes) > regions.MAX_SHAPES:
@@ -434,8 +434,38 @@ def draw(doc, target, shapes) -> dict:
     fr = frame_units(doc, fid)
     back = np.linalg.inv(tg["m"])
     ents = [regions.entity(local_shape(s, back), fr) for s in shapes]
+    closed = all(e.kind == "circle" or e.kind == "lwpolyline" and e.closed for e in ents)
+    had = areas_of(doc, fid) if closed and rec is not None else set()
     made = add_entities(doc, fid, ents)
+    now = areas_of(doc, fid) if closed and had is not None else None
+    if now is not None and now <= had:
+        if tg.get("face") and over_opening(doc, tg, fr, ents):
+            rub_out(doc, fid, made)
+            m = tg["m"]
+            return draw(doc, {"origin": move_point(m, fr["origin"]), "normal": turn_vector(m, fr["normal"]), "x": turn_vector(m, fr["x"])}, shapes, pulled)
+        if pulled:
+            return {"id": fid, "handles": made}
+        raise PartError("This outline makes no new area, because its lines lie on edges or lines that are there already. Pull that face or area itself.")
     return {"id": fid, "handles": made}
+
+
+def areas_of(doc, fid) -> set | None:
+    """The drawn areas of a sketch, or None when there are too many lines to tell."""
+    try:
+        rows = rows_of(doc, store.get(doc.drawing, fid))[1]
+    except PartError:
+        return None
+    return {(round(r["area"], 6), *(round(v, 5) for v in r["point"])) for r in rows if r["drawn"]}
+
+
+def over_opening(doc, tg, fr, ents) -> bool:
+    """Whether the outline goes over a hole of the face, as a lid does over the rim of a box."""
+    rims = [h for r in regions.find([], outline_of(doc, tg["lane"], tg["key"], fr, U.mm_per_unit(doc.drawing))) for h in r["hole_rings"]]
+    for h in rims:
+        p = regions.inner_point({"ring": h, "hole_rings": []})
+        if any(regions.P.point_in_ring(p[0], p[1], regions.polyline(e)) for e in ents):
+            return True
+    return False
 
 
 def stroke(doc, target, points, tolerance=0.0) -> dict:
@@ -1066,7 +1096,7 @@ def make_unique(doc, instance) -> dict:
     for k in old["kids"].values():
         n = CO.new_id(C, "I")
         kids[n] = {**copy.deepcopy(k), "id": n}
-    C["defs"][did] = {"id": did, "name": CO.fresh_name(C, old["name"]), "kind": old["kind"], "lanes": [copies[l] for l in old["lanes"]], "kids": kids}
+    C["defs"][did] = {"id": did, "name": CO.fresh_name(C, old["name"]), "kind": old["kind"], "lanes": [copies[l] for l in old["lanes"]], "kids": kids, **({"opening": copy.deepcopy(old["opening"])} if old.get("opening") else {})}
     CO.box_of(C, ids[:-1])[ids[-1]]["def"] = did
     t = store.tree(d)
     held, stem = dict(t.get("lanes") or {}), "/".join(ids)
@@ -1429,7 +1459,7 @@ def outline(doc) -> dict:
             top.append(body(e.handle, None))
     paints = {str(e.handle): e.paint for e in d.ents.values() if e.kind == "solidbody" and getattr(e, "paint", None)}
     return {"inside": "/".join(inside_of(doc)), "items": [x for x in top if x], "paint": paints, "looks": {str(h): r for h, r in (AD.dressed(doc) if doc.kind == "assembly" else LK.dressed(d)).items()},
-            "library": [{"id": df["id"], "name": df["name"], "kind": df["kind"], "uses": CO.uses(C, df["id"]), "bodies": len(df["lanes"])} for df in C["defs"].values()]}
+            "library": [{"id": df["id"], "name": df["name"], "kind": df["kind"], "uses": CO.uses(C, df["id"]), "bodies": len(df["lanes"]), "opening": (df.get("opening") or {}).get("size")} for df in C["defs"].values()]}
 
 
 def section(doc, plane, handles=None) -> dict:

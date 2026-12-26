@@ -1,0 +1,3 @@
+- GNU Readline is no longer in the Linux archive.
+- The window and MPI libraries of Netgen, which FormCAD never uses, are left out of the Linux archive.
+- Meshing is unchanged.

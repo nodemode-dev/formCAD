@@ -1,4 +1,5 @@
 import { onShellMounted } from '../app';
+import './quick-dynblock';
 import { noteRailTools } from './tool-icons';
 import { ToolRail,type RailGroupSpec, type RailTool as Tool } from './tool-rail';
 

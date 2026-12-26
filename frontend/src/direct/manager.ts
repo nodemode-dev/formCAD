@@ -35,7 +35,8 @@ export class DirectTools {
   busy = false;
   frames: number[] = [];
   costs: number[] = [];
-  private readonly made = new Map<string, () => Tool>();
+  made: (out: Made) => void = () => undefined;
+  private readonly makers = new Map<string, () => Tool>();
   private readonly listeners = new Set<() => void>();
   private dragging = 0;
   private pending: { x: number; y: number; e: PointerEvent } | null = null;
@@ -70,22 +71,46 @@ export class DirectTools {
     }
   }
 
-  register(id: string, make: () => Tool): void { this.made.set(id, make); }
+  register(id: string, make: () => Tool): void { this.makers.set(id, make); }
   onChange(fn: () => void): void { this.listeners.add(fn); }
 
   get current(): string { return this.tool?.id ?? ''; }
 
-  async choose(id: string): Promise<void> {
+  async choose(id: string, keep = false): Promise<void> {
     const doc = docStore.activeId;
     if (doc && this.running) {
       const state = await api.cancelCommand(doc).catch(() => null);
       if (state) document.dispatchEvent(new CustomEvent('formcad:command-state', { detail: { doc, state } }));
     }
-    await view3d()?.with3d(() => { this.set(this.current === id ? null : id); });
+    await view3d()?.with3d(() => {
+      const came = this.came;
+      this.came = '';
+      if (this.current !== id) { this.set(id); return; }
+      if (came === 'held') { this.set(null); this.set(id); return; }
+      if (came === 'next' || keep) { this.vp.canvas.focus({ preventScroll: true }); return; }
+      this.set(null);
+    });
+  }
+
+  private came: '' | 'next' | 'held' = '';
+
+  /** A tool hands over to the one that comes after it, unless another one was chosen meanwhile; a press on that one then keeps it. */
+  handOver(from: Tool, id: string): Tool | null {
+    if (this.tool !== from) return this.current === id ? this.tool : null;
+    this.set(id);
+    this.came = 'next';
+    return this.tool;
+  }
+
+  lend(id: string): Tool | null {
+    this.set(id);
+    this.came = 'held';
+    return this.tool;
   }
 
   set(id: string | null): void {
     if ((id ?? '') === this.current) return;
+    this.came = '';
     this.tool?.stop?.();
     this.layer.clear();
     this.infer.reset();
@@ -95,12 +120,12 @@ export class DirectTools {
     if (this.kept) { this.vp.level = this.kept.level; this.vp.snapOn = this.kept.snap; this.kept = null; }
     this.tool = null;
     this.vp.tool = null;
-    const make = id ? this.made.get(id) : undefined;
+    const make = id ? this.makers.get(id) : undefined;
     if (make) {
       this.kept = { level: this.vp.level, snap: this.vp.snapOn };
       this.vp.snapOn = true;
-      this.vp.setSelection({ bodies: [], faces: [], edges: [] }, true);
       this.tool = make();
+      this.vp.setSelection({ bodies: [], faces: [], edges: [] }, true);
       this.vp.tool = {
         hover: (x, y) => (this.dragging ? true : this.tool?.hover(x, y) ?? false),
         click: (x, y, e) => this.tool?.click?.(x, y, e) ?? false,
@@ -129,7 +154,12 @@ export class DirectTools {
     const p = this.rel(e);
     const c = this.vp.cubeRect();
     if (p.x >= c.x && p.x <= c.x + c.size && p.y >= c.y && p.y <= c.y + c.size) return;
-    if (!this.tool.press?.(p.x, p.y, e)) return;
+    this.grab(e);
+  }
+
+  grab(e: PointerEvent): void {
+    const p = this.rel(e);
+    if (!this.tool?.press?.(p.x, p.y, e)) return;
     e.stopPropagation();
     e.preventDefault();
     this.vp.canvas.focus({ preventScroll: true });
@@ -196,7 +226,9 @@ export class DirectTools {
     if (this.busy) return null;
     this.busy = true;
     try {
-      return await fn();
+      const out = await fn();
+      this.made(out);
+      return out;
     } catch (e) {
       tell(e instanceof Error ? t(e.message) : t('The engine did not answer'));
       return null;

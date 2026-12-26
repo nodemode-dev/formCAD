@@ -1,0 +1,1793 @@
+{
+ "engine": {
+  "absl-py": {
+   "name": "absl-py",
+   "version": "2.5.1",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "absl_py-2.5.1-py3-none-any.whl": "721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8"
+   }
+  },
+  "annotated-doc": {
+   "name": "annotated-doc",
+   "version": "0.0.7",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "annotated_doc-0.0.7-py3-none-any.whl": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6"
+   }
+  },
+  "annotated-types": {
+   "name": "annotated-types",
+   "version": "0.8.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "annotated_types-0.8.0-py3-none-any.whl": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+   }
+  },
+  "anyio": {
+   "name": "anyio",
+   "version": "4.16.0",
+   "licence": "MIT",
+   "needs": [
+    "exceptiongroup",
+    "idna",
+    "typing-extensions"
+   ],
+   "files": {
+    "anyio-4.16.0-py3-none-any.whl": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+   }
+  },
+  "blake3": {
+   "name": "blake3",
+   "version": "1.0.11",
+   "licence": "CC0-1.0 OR Apache-2.0",
+   "needs": [
+    "typing-extensions"
+   ],
+   "files": {
+    "blake3-1.0.11-cp312-cp312-macosx_10_12_x86_64.whl": "c65b122659fde35a05cf8d5cc3dfee2747b4d04d8c316074a878950a4374f0ce",
+    "blake3-1.0.11-cp312-cp312-macosx_11_0_arm64.whl": "418410e4ebbc9f9d67e8a70651734341a61342a9a319c44fc8781fb9a7710dbc",
+    "blake3-1.0.11-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "33424c686b291c7682b5816fe9320466dbc0a457ef7e15c273c804a2d70fea70",
+    "blake3-1.0.11-cp312-cp312-win_amd64.whl": "52c15cdb0f1ecbd4b91f8df767bed9a38bc32a6ffe5cb7148a534feb48b88a88"
+   }
+  },
+  "certifi": {
+   "name": "certifi",
+   "version": "2026.11.20",
+   "licence": "MPL-2.0",
+   "needs": [],
+   "files": {
+    "certifi-2026.11.20-py3-none-any.whl": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"
+   }
+  },
+  "cffi": {
+   "name": "cffi",
+   "version": "2.1.1",
+   "licence": "MIT-0",
+   "needs": [
+    "pycparser"
+   ],
+   "files": {
+    "cffi-2.1.1-cp312-cp312-macosx_10_15_x86_64.whl": "c8c69575568085ba0b1b10c0249d779a214aea6f6522e949a0fc9fb0fcb449d0",
+    "cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl": "f81b3b8f3d4e343550fa4baa0e479bba9f2d29ce9c2e9b51d1ce1718d7442fcf",
+    "cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf",
+    "cffi-2.1.1-cp312-cp312-win_amd64.whl": "f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a"
+   }
+  },
+  "click": {
+   "name": "click",
+   "version": "8.5.1",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "click-8.5.1-py3-none-any.whl": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+   }
+  },
+  "cryptography": {
+   "name": "cryptography",
+   "version": "50.0.2",
+   "licence": "Apache-2.0 OR BSD-3-Clause",
+   "needs": [
+    "cffi",
+    "typing-extensions"
+   ],
+   "files": {
+    "cryptography-50.0.2-cp311-abi3-macosx_11_0_arm64.whl": "fa8f5efb344d6908a1ce62f4a24e2e5780f825d6f53f5f50ec5ffacac72936cb",
+    "cryptography-50.0.2-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "630ebfea3bf689d075f82316324ff7433dc447fe6bc1bfc76524b74b4a9567d2",
+    "cryptography-50.0.2-cp311-abi3-manylinux_2_28_x86_64.whl": "4061c0079120205fb760c58acab6443e217307dcf05e3702cf970e0689972856",
+    "cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl": "9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079",
+    "cryptography-50.0.2-cp311-abi3-win_amd64.whl": "7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c",
+    "cryptography-50.0.2-cp39-abi3-macosx_11_0_arm64.whl": "0ec5f09541743261e66e291b4a0cbf0fb2997aeaab6d9e9c740b9dba1b58d1c2",
+    "cryptography-50.0.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "ee247f5c245c9a2fe7c8e2214e295918838e44e00a45a6718451e4004219e767",
+    "cryptography-50.0.2-cp39-abi3-manylinux_2_28_x86_64.whl": "f21e8a22c8605750c7af886bab299a363721264061b4ac0a30efb73cfd58efc5",
+    "cryptography-50.0.2-cp39-abi3-manylinux_2_34_x86_64.whl": "1981f1db4630889b9ef7803fadef12b056f428cb6b85c27ba57b774793b6093c",
+    "cryptography-50.0.2-cp39-abi3-win_amd64.whl": "4e81d95e5bafc2d6e34e4bed780e53e4d5b9a2f928573428aa4d35fbec1eb0de"
+   }
+  },
+  "etils": {
+   "name": "etils",
+   "version": "1.15.0",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "etils-1.15.0-py3-none-any.whl": "b9e7f3d7ab980c564245cd54e2b928e6abcb0521d6042ad3fdb13eea725309f0"
+   }
+  },
+  "ezdxf": {
+   "name": "ezdxf",
+   "version": "1.4.5",
+   "licence": "MIT",
+   "needs": [
+    "fonttools",
+    "numpy",
+    "pyparsing",
+    "typing-extensions"
+   ],
+   "files": {
+    "ezdxf-1.4.5-cp312-cp312-macosx_10_13_universal2.whl": "e9953e6fdcac99dfa516a2ae95bc40382f2bf577658c7c0dff89d07def807969",
+    "ezdxf-1.4.5-cp312-cp312-macosx_10_13_x86_64.whl": "1536621f04ce1b631ff03c3a17b0693f8e5a947390cf0a6ec2b591abb395ef7b",
+    "ezdxf-1.4.5-cp312-cp312-macosx_11_0_arm64.whl": "e78a6b6aaac31f915026694f669cb3172636380caad9ec41007636f034013106",
+    "ezdxf-1.4.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "0b2b1bd330a4919433434585a363dc981e0d62833f3bde3582b40bedc0b31425",
+    "ezdxf-1.4.5-cp312-cp312-win_amd64.whl": "ff7e9fe0e7367e6f07c99b894d03e362c5e3b94dea0760f1f1ecb5bfd8cccb5d",
+    "ezdxf-1.4.5-py3-none-any.whl": "70a79ec7d40990f60453e3c87ffe9f668907ee061cf6f4c0a3794d032ec2b40e"
+   }
+  },
+  "fast-simplification": {
+   "name": "fast-simplification",
+   "version": "0.2.0",
+   "licence": "MIT",
+   "needs": [
+    "numpy"
+   ],
+   "files": {
+    "fast_simplification-0.2.0-cp312-cp312-macosx_10_14_x86_64.whl": "5315899a8ee1d6fdf959997e55711a866ed0996ef1be09e905d7917272ba7fc3",
+    "fast_simplification-0.2.0-cp312-cp312-macosx_11_0_arm64.whl": "e394a1cca801a3aa00d54a79206e32f22afe44099fbf9f7b52f2937c19464bf1",
+    "fast_simplification-0.2.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl": "fd0d9657902a47c04c9a837257de9cc8020b002e894c5ce26e7b424857af4f76",
+    "fast_simplification-0.2.0-cp312-cp312-win_amd64.whl": "ce22a6f015707eb1d6d431c4896a18eb15c5f3cbaf32533d90371ea1b06875ad"
+   }
+  },
+  "fastapi": {
+   "name": "fastapi",
+   "version": "0.141.1",
+   "licence": "MIT",
+   "needs": [
+    "annotated-doc",
+    "pydantic",
+    "starlette",
+    "typing-extensions",
+    "typing-inspection"
+   ],
+   "files": {
+    "fastapi-0.141.1-py3-none-any.whl": "bfb91aa2d334c61cb35ba9a116fc123b3d3df31640b801cf57a7a78ec3f603b3"
+   }
+  },
+  "fonttools": {
+   "name": "fonttools",
+   "version": "4.68.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "fonttools-4.68.0-cp312-cp312-macosx_10_13_universal2.whl": "f265c85432c398d86f26add143423924a4747879b2dce001a3ffe0a5fed30638",
+    "fonttools-4.68.0-cp312-cp312-macosx_10_13_x86_64.whl": "d225096687fc3bac0ebe3357e95b2dd8b0a49d191f016db0771d537ccdd6f47e",
+    "fonttools-4.68.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "3edce69ecdefa73ab1041901ca22eefed6ebb93a77bc77e889d940479f25bf7d",
+    "fonttools-4.68.0-cp312-cp312-win_amd64.whl": "fedc183bdbc3fdbfbdca26e0e04566d089cbb404712509a4e824608e9304cc77",
+    "fonttools-4.68.0-py3-none-any.whl": "d76f8fdcb6936f5e1045a0c9dd721a4bf11112e60d1e243bfa1d39f06a8b3104"
+   }
+  },
+  "fsspec": {
+   "name": "fsspec",
+   "version": "2026.9.0",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "fsspec-2026.9.0-py3-none-any.whl": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+   }
+  },
+  "glfw": {
+   "name": "glfw",
+   "version": "2.11.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "glfw-2.11.0-py2.py3-none-macosx_11_0_arm64.whl": "7405d3e3041add442e40a15ef5a880178ff90f486d576a82e112240c66f59555",
+    "glfw-2.11.0-py2.py3-none-manylinux2014_x86_64.whl": "a08e1135d02c9408d7622db3d391e3e33e4187754ec45633e9a482c775f4846c",
+    "glfw-2.11.0-py2.py3-none-manylinux_2_28_x86_64.whl": "76484fae4a4ef0f778a05e02422ecbe6960ae23039087fe2e0ad9742ab8c7bbe",
+    "glfw-2.11.0-py2.py3-none-win_amd64.whl": "bd39c1adb57b7273813e33b9768bed88d1ea656abfc914b4a6424ec0c5d62674"
+   }
+  },
+  "h11": {
+   "name": "h11",
+   "version": "0.16.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "h11-0.16.0-py3-none-any.whl": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+   }
+  },
+  "httpcore": {
+   "name": "httpcore",
+   "version": "1.0.9",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "certifi",
+    "h11"
+   ],
+   "files": {
+    "httpcore-1.0.9-py3-none-any.whl": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55"
+   }
+  },
+  "httptools": {
+   "name": "httptools",
+   "version": "0.9.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "httptools-0.9.0-cp312-cp312-macosx_11_0_arm64.whl": "f9ccc9884241efceb4547a92955d128574c864681f11b7ea3ecbde295fafbe8b",
+    "httptools-0.9.0-cp312-cp312-macosx_11_0_x86_64.whl": "45b3002392948dcf578029c89f6318e1289a993a1a5ec38a4161560fab60f811",
+    "httptools-0.9.0-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl": "3e3201fe4d46e0d15d7ff9fafc94a605da9eb82d2c5b9837f0368acb325481f1",
+    "httptools-0.9.0-cp312-cp312-win_amd64.whl": "7e32b83bd8c2f8b6fa726ef34e63e21c4d7eddc277d40d4ef7245ea3ed28e5b6"
+   }
+  },
+  "httpx": {
+   "name": "httpx",
+   "version": "0.28.1",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "anyio",
+    "certifi",
+    "httpcore",
+    "idna"
+   ],
+   "files": {
+    "httpx-0.28.1-py3-none-any.whl": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad"
+   }
+  },
+  "idna": {
+   "name": "idna",
+   "version": "3.20",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "idna-3.20-py3-none-any.whl": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+   }
+  },
+  "jaraco-classes": {
+   "name": "jaraco.classes",
+   "version": "3.4.0",
+   "licence": "MIT",
+   "needs": [
+    "more-itertools"
+   ],
+   "files": {
+    "jaraco.classes-3.4.0-py3-none-any.whl": "f662826b6bed8cace05e7ff873ce0f9283b5c924470fe664fff1c2f00f581790"
+   }
+  },
+  "jaraco-context": {
+   "name": "jaraco.context",
+   "version": "6.1.2",
+   "licence": "MIT",
+   "needs": [
+    "backports-tarfile"
+   ],
+   "files": {
+    "jaraco_context-6.1.2-py3-none-any.whl": "bf8150b79a2d5d91ae48629d8b427a8f7ba0e1097dd6202a9059f29a36379535"
+   }
+  },
+  "jaraco-functools": {
+   "name": "jaraco.functools",
+   "version": "4.6.0",
+   "licence": "MIT",
+   "needs": [
+    "more-itertools"
+   ],
+   "files": {
+    "jaraco_functools-4.6.0-py3-none-any.whl": "99e3dc0060c5cbe8fcd1cdb36258e2a65ca40f1566b2033b12abb1bb44dd3c30"
+   }
+  },
+  "jeepney": {
+   "name": "jeepney",
+   "version": "0.9.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "jeepney-0.9.0-py3-none-any.whl": "97e5714520c16fc0a45695e5365a2e11b81ea79bba796e26f9f1d178cb182683"
+   }
+  },
+  "keyring": {
+   "name": "keyring",
+   "version": "25.7.0",
+   "licence": "MIT",
+   "needs": [
+    "importlib-metadata",
+    "jaraco-classes",
+    "jaraco-context",
+    "jaraco-functools",
+    "jeepney",
+    "pywin32-ctypes",
+    "secretstorage"
+   ],
+   "files": {
+    "keyring-25.7.0-py3-none-any.whl": "be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f"
+   }
+  },
+  "lazrs": {
+   "name": "lazrs",
+   "version": "0.9.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "lazrs-0.9.0-cp312-cp312-macosx_10_12_x86_64.whl": "9f3e7b32600abc9b334ce901f6ae053d66512f8bce50aa42addcee7e457d339a",
+    "lazrs-0.9.0-cp312-cp312-macosx_11_0_arm64.whl": "810b7cf726ac8b7b931388a4911ecbd249873d07a3d8b3063ae2c8369cfd5614",
+    "lazrs-0.9.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "53a3ed2424a226d47bf6e940d83f89abbbc1f53b2b5e4348b0fb76c93f97feba",
+    "lazrs-0.9.0-cp312-cp312-win_amd64.whl": "3ffe965d20be49b31a439b8a0a6439ba1810746c23922f2bc72c4a8a77fba5d2"
+   }
+  },
+  "manifold3d": {
+   "name": "manifold3d",
+   "version": "3.5.4",
+   "licence": "Apache-2.0",
+   "needs": [
+    "numpy"
+   ],
+   "files": {
+    "manifold3d-3.5.4-cp312-cp312-macosx_10_14_universal2.whl": "d4b47d7b0aba1ba1b575e7d549be8c9ba2d552b03e4043e3022454fdaad13447",
+    "manifold3d-3.5.4-cp312-cp312-macosx_10_14_x86_64.whl": "b1ae587cf7cfa489fb50bba84a0e048d9daadd105b6a047a312e45a7602163fa",
+    "manifold3d-3.5.4-cp312-cp312-macosx_11_0_arm64.whl": "d440e37d1e9888f90f42c70b4b3da98655be54105616e7739d84692bf7bda671",
+    "manifold3d-3.5.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "4a985892699268bbf07192b78b5e5569034c41ce74bf8183495123e8095af4fe",
+    "manifold3d-3.5.4-cp312-cp312-win_amd64.whl": "5be1025860df8a83ed3c4fd585d87376b075e23ea45e833578fe77eacc49bee1"
+   }
+  },
+  "more-itertools": {
+   "name": "more-itertools",
+   "version": "11.2.1",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "more_itertools-11.2.1-py3-none-any.whl": "35a7377edd1dd6608dcb2cdf534ded55ea32d49448875ad042cd3f879fb1ded0"
+   }
+  },
+  "mujoco": {
+   "name": "mujoco",
+   "version": "3.17.0",
+   "licence": "Apache-2.0",
+   "needs": [
+    "absl-py",
+    "etils",
+    "glfw",
+    "numpy",
+    "pyopengl",
+    "websockets"
+   ],
+   "files": {
+    "mujoco-3.17.0-cp312-cp312-macosx_11_0_arm64.whl": "c677ab789299db70ca3fffe96b44a424bdad516cc87cc2a83898140923c2e91e",
+    "mujoco-3.17.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "42371356efe53a5f5f73ed03fcb967bdf04048017f80e2fca01e71a360e42da2",
+    "mujoco-3.17.0-cp312-cp312-win_amd64.whl": "17ab707e86b0a5da13582a5335d3ea585a5ac4cce2e814e15b203530d1bf16e3"
+   }
+  },
+  "numpy": {
+   "name": "numpy",
+   "version": "2.5.4",
+   "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+   "needs": [],
+   "files": {
+    "numpy-2.5.4-cp312-cp312-macosx_10_13_x86_64.whl": "c6342f54c67093cae5c0227eb0eb772fdb79f2a2c37a6eb278b9909ee06aa356",
+    "numpy-2.5.4-cp312-cp312-macosx_11_0_arm64.whl": "b11e8fda06a7d69f15ebf542660b74466c2e51094800c1fb794f47ad4faeef17",
+    "numpy-2.5.4-cp312-cp312-macosx_14_0_arm64.whl": "9cb18a327b49c5c337f972b03682f6a49855525faaf3c0d3e9c96cd0fd8880a8",
+    "numpy-2.5.4-cp312-cp312-macosx_14_0_x86_64.whl": "aec3fc4b32ff82421274f5d205c559c51c840c8df66a78efd7f3612dd005a26a",
+    "numpy-2.5.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "fbde6962867ee75b48b0ee29b2b9372ec5d617799dbaf38e82dc0596f2f7738a",
+    "numpy-2.5.4-cp312-cp312-win_amd64.whl": "a7b1b6353e36a7e50de2973a38d705c88ee93adcf120673cee7f45a4a3fa223a"
+   }
+  },
+  "ptyprocess": {
+   "name": "ptyprocess",
+   "version": "0.7.0",
+   "licence": "ISC",
+   "needs": [],
+   "files": {
+    "ptyprocess-0.7.0-py2.py3-none-any.whl": "4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35"
+   }
+  },
+  "pyclipper": {
+   "name": "pyclipper",
+   "version": "1.4.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pyclipper-1.4.0-cp312-cp312-macosx_10_13_universal2.whl": "222ac96c8b8281b53d695b9c4fedc674f56d6d4320ad23f1bdbd168f4e316140",
+    "pyclipper-1.4.0-cp312-cp312-macosx_10_13_x86_64.whl": "f3672dbafbb458f1b96e1ee3e610d174acb5ace5bd2ed5d1252603bb797f2fc6",
+    "pyclipper-1.4.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "d1f807e2b4760a8e5c6d6b4e8c1d71ef52b7fe1946ff088f4fa41e16a881a5ca",
+    "pyclipper-1.4.0-cp312-cp312-win_amd64.whl": "d1e5498d883b706a4ce636247f0d830c6eb34a25b843a1b78e2c969754ca9037"
+   }
+  },
+  "pycparser": {
+   "name": "pycparser",
+   "version": "3.12",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "pycparser-3.12-py3-none-any.whl": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"
+   }
+  },
+  "pydantic": {
+   "name": "pydantic",
+   "version": "2.14.4",
+   "licence": "MIT",
+   "needs": [
+    "annotated-types",
+    "pydantic-core",
+    "typing-extensions",
+    "typing-inspection"
+   ],
+   "files": {
+    "pydantic-2.14.4-py3-none-any.whl": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc"
+   }
+  },
+  "pydantic-core": {
+   "name": "pydantic_core",
+   "version": "2.50.5",
+   "licence": "MIT",
+   "needs": [
+    "typing-extensions"
+   ],
+   "files": {
+    "pydantic_core-2.50.5-cp312-cp312-macosx_10_12_x86_64.whl": "24d23de96195ff9637e5940a7fbde3bea6a355b26fb5f491737dd803aa5d5a93",
+    "pydantic_core-2.50.5-cp312-cp312-macosx_11_0_arm64.whl": "a9bcf23628860d5a90cacdc188ee3b7d0547a38eb985214f03e7002a6ca0e558",
+    "pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d",
+    "pydantic_core-2.50.5-cp312-cp312-win_amd64.whl": "baa107902f8e38011a5f79836d905eb6bfaac1d4b0bd09fc86509b711d0b09c8"
+   }
+  },
+  "pyopengl": {
+   "name": "PyOpenGL",
+   "version": "3.1.10",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "pyopengl-3.1.10-py3-none-any.whl": "794a943daced39300879e4e47bd94525280685f42dbb5a998d336cfff151d74f"
+   }
+  },
+  "pyparsing": {
+   "name": "pyparsing",
+   "version": "3.3.3",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pyparsing-3.3.3-py3-none-any.whl": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4"
+   }
+  },
+  "pypdf": {
+   "name": "pypdf",
+   "version": "7.4.2",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "typing-extensions"
+   ],
+   "files": {
+    "pypdf-7.4.2-py3-none-any.whl": "50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7"
+   }
+  },
+  "pypdfium2": {
+   "name": "pypdfium2",
+   "version": "5.15.2",
+   "licence": "BSD-3-Clause OR Apache-2.0",
+   "needs": [],
+   "files": {
+    "pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl": "e71fe832e94421ac3c28d6a6ed4a9e61f22417089652d339f391c4ffc2a44c35",
+    "pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl": "7f296a298074d76fb7c3d1ecb80d7097a96778bf0ad9c5c48a0170e56e2c6821",
+    "pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37",
+    "pypdfium2-5.15.2-py3-none-win_amd64.whl": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd"
+   }
+  },
+  "python-dotenv": {
+   "name": "python-dotenv",
+   "version": "1.2.4",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "python_dotenv-1.2.4-py3-none-any.whl": "42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc"
+   }
+  },
+  "pywin32-ctypes": {
+   "name": "pywin32-ctypes",
+   "version": "0.2.3",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "pywin32_ctypes-0.2.3-py3-none-any.whl": "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8"
+   }
+  },
+  "pywinpty": {
+   "name": "pywinpty",
+   "version": "3.0.5",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pywinpty-3.0.5-cp312-cp312-win_amd64.whl": "d62946adf14b15b54c0b8d785f93fe18b04da23f4ad59e2e8c4612646e9abd23"
+   }
+  },
+  "pyyaml": {
+   "name": "PyYAML",
+   "version": "6.0.4",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pyyaml-6.0.4-cp312-cp312-macosx_10_15_x86_64.whl": "1088ad740f50c13178dad16fbc2fa1f634c791d42c7009fdb390e38e5b90b788",
+    "pyyaml-6.0.4-cp312-cp312-macosx_11_0_arm64.whl": "4d30c2f186612bd2f9f07c08a4c96721af59cfc8da3ec7cb27dfa2834e8bb019",
+    "pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl": "93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
+    "pyyaml-6.0.4-cp312-cp312-win_amd64.whl": "131d11bd9b60d705a6388366d77ed67850995a4d2be85fe149785a257c17e531"
+   }
+  },
+  "scikit-fem": {
+   "name": "scikit-fem",
+   "version": "12.0.2",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "numpy",
+    "scipy"
+   ],
+   "files": {
+    "scikit_fem-12.0.2-py3-none-any.whl": "34cd891f80072c0c1eb759a2371e82f0eeec91ff7c08acab96d27b6edbbe1b05"
+   }
+  },
+  "scipy": {
+   "name": "scipy",
+   "version": "1.18.1",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "numpy"
+   ],
+   "files": {
+    "scipy-1.18.1-cp312-cp312-macosx_10_15_x86_64.whl": "457fd7a2a8edeb044ab6ffbc0aa03ff6cd18491356e5e0c834d76ce621b916d1",
+    "scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl": "e708533e8b2ae2497d65346538a7dcc92814410b25b81432eac66de0f2af8265",
+    "scipy-1.18.1-cp312-cp312-macosx_14_0_arm64.whl": "7bbf207c4453ce1ad2e00b17313852b33310b83090c2311bdaf97f93c0380d12",
+    "scipy-1.18.1-cp312-cp312-macosx_14_0_x86_64.whl": "78c0665edead396b1abb4897c41a5c1d9bf090c8a637a4c20a61678e0a264e66",
+    "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218",
+    "scipy-1.18.1-cp312-cp312-win_amd64.whl": "5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2"
+   }
+  },
+  "secretstorage": {
+   "name": "SecretStorage",
+   "version": "3.5.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "cryptography",
+    "jeepney"
+   ],
+   "files": {
+    "secretstorage-3.5.0-py3-none-any.whl": "0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137"
+   }
+  },
+  "starlette": {
+   "name": "starlette",
+   "version": "1.10.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "anyio",
+    "typing-extensions"
+   ],
+   "files": {
+    "starlette-1.10.0-py3-none-any.whl": "478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4"
+   }
+  },
+  "typing-extensions": {
+   "name": "typing-extensions",
+   "version": "4.16.0",
+   "licence": "PSF-2.0",
+   "needs": [],
+   "files": {
+    "typing_extensions-4.16.0-py3-none-any.whl": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+   }
+  },
+  "typing-inspection": {
+   "name": "typing-inspection",
+   "version": "0.4.5",
+   "licence": "MIT",
+   "needs": [
+    "typing-extensions"
+   ],
+   "files": {
+    "typing_inspection-0.4.5-py3-none-any.whl": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
+   }
+  },
+  "uharfbuzz": {
+   "name": "uharfbuzz",
+   "version": "0.57.0",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "uharfbuzz-0.57.0-cp311-abi3-macosx_10_9_universal2.whl": "e3901acbed68995516ba272bb3ff3777adb07d832b328941da7915dd6cd145fd",
+    "uharfbuzz-0.57.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl": "72b5251e81fbde5e398ecd5d618c521be8cfde42f281d569e47ab9c9a5e669fe",
+    "uharfbuzz-0.57.0-cp311-abi3-win_amd64.whl": "0448bc4ab92a9c65a8526fa743452c2313314d1d9675d308cf989da99ace8e04"
+   }
+  },
+  "uvicorn": {
+   "name": "uvicorn",
+   "version": "0.53.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "click",
+    "h11",
+    "typing-extensions"
+   ],
+   "files": {
+    "uvicorn-0.53.0-py3-none-any.whl": "e8dca71ec86dce5f04e333f0d56cdedf942446e6643b9cea1af0d6d3a02cb03e"
+   }
+  },
+  "uvloop": {
+   "name": "uvloop",
+   "version": "0.23.0",
+   "licence": "MIT OR Apache-2.0",
+   "needs": [],
+   "files": {
+    "uvloop-0.23.0-cp312-cp312-macosx_10_13_universal2.whl": "93935ab27b6eaef4c3e5489aebc84284f0644592f7ab516df60ee1b27eaf5eb3",
+    "uvloop-0.23.0-cp312-cp312-macosx_10_13_x86_64.whl": "4448e9124537620f9c25d004c227bb5104440b58955c19bbd312d910af919a63",
+    "uvloop-0.23.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl": "090865d8ce7a03986755a3ce711b7dd0d4b44eb14ab74368b717f3fad1180208"
+   }
+  },
+  "watchfiles": {
+   "name": "watchfiles",
+   "version": "1.3.0",
+   "licence": "MIT",
+   "needs": [
+    "anyio"
+   ],
+   "files": {
+    "watchfiles-1.3.0-cp310-abi3-macosx_10_12_x86_64.whl": "000b9688fc8133037a8b075c8ebf98f32844ff8964dda61e85c1db547dafc441",
+    "watchfiles-1.3.0-cp310-abi3-macosx_11_0_arm64.whl": "bbc1198edfdc90fda0600f825aa94150f428dfcbf8138746f55998e0e660d64c",
+    "watchfiles-1.3.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "b5768b49e426fd5b550b012c866db347cdf15c398ef98dc557b6e6b72fa74cd1",
+    "watchfiles-1.3.0-cp310-abi3-win_amd64.whl": "1acabde19b67e673274e89a04d613b7fb1f122e2c4b8ec9a581e59c149264b61"
+   }
+  },
+  "websockets": {
+   "name": "websockets",
+   "version": "17.4",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "websockets-17.4-cp312-cp312-macosx_10_13_universal2.whl": "3d512e3a6c528c42ce220ed9c3caff83c6fdcd98a1b98249f08ccfc66ad111b1",
+    "websockets-17.4-cp312-cp312-macosx_10_13_x86_64.whl": "7390e060f830b3d132f484b21ac2783a2d227b682ef62bb8146e1c1b4ca0e45a",
+    "websockets-17.4-cp312-cp312-macosx_11_0_arm64.whl": "bcad49104711f88b2b7c3ba166de172857d837248205e541b044a552558fecc3",
+    "websockets-17.4-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl": "9ae1429ee9e52b139167ed0169757806a27ed7307e942e8c62037a9184e9843b",
+    "websockets-17.4-cp312-cp312-win_amd64.whl": "dde9cd67f18803949ebf96de8aba12b8ec5ee3115e34c75a2db85a3b0a6c20d5",
+    "websockets-17.4-py3-none-any.whl": "c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9"
+   }
+  },
+  "zipp": {
+   "name": "zipp",
+   "version": "4.1.2",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "zipp-4.1.2-py3-none-any.whl": "b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d"
+   }
+  }
+ },
+ "kernel": {
+  "anytree": {
+   "name": "anytree",
+   "version": "2.13.0",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "anytree-2.13.0-py3-none-any.whl": "4cbcf10df36b1f1cba131b7e487ff3edafc9d6e932a3c70071b5b768bab901ff"
+   }
+  },
+  "asttokens": {
+   "name": "asttokens",
+   "version": "3.0.2",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "asttokens-3.0.2-py3-none-any.whl": "9da13157f5b28becde0bd374fc677dcd3c290614264eff096f167c469cd9f933"
+   }
+  },
+  "bd-materials": {
+   "name": "bd-materials",
+   "version": "0.2.6",
+   "licence": "Apache-2.0",
+   "needs": [
+    "threejs-materials",
+    "webcolors"
+   ],
+   "files": {
+    "bd_materials-0.2.6-py3-none-any.whl": "1eee8785e0b767dcba39714be32694bc570cef0cd77888063525e207a8012d1a"
+   }
+  },
+  "build123d": {
+   "name": "build123d",
+   "version": "0.13.0",
+   "licence": "Apache-2.0",
+   "needs": [
+    "anytree",
+    "bd-materials",
+    "cadquery-ocp-novtk",
+    "ezdxf",
+    "fonttools",
+    "ipython",
+    "lib3mf",
+    "numpy",
+    "ocp-gordon",
+    "ocpsvg",
+    "py-lib3mf",
+    "requests",
+    "scikit-learn",
+    "scipy",
+    "svgpathtools",
+    "sympy",
+    "threejs-materials",
+    "trianglesolver",
+    "typing-extensions",
+    "webcolors"
+   ],
+   "files": {
+    "build123d-0.13.0-py3-none-any.whl": "177f114e5f0514054189134346d386c7004048f8e58430b9b84b74a04fbc94fe"
+   }
+  },
+  "cadquery-ocp-novtk": {
+   "name": "cadquery-ocp-novtk",
+   "version": "8.0.1.1.0",
+   "licence": "Apache-2.0",
+   "needs": [
+    "cadquery-ocp-proxy"
+   ],
+   "files": {
+    "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-macosx_11_0_arm64.whl": "b76212dcda2ea19a501b26225f5d36ae1a5eed35e594c2af948a534e7f82a908",
+    "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-macosx_11_0_x86_64.whl": "a8fe4d9d67eebec876eb213a03ff2b267060f7fe0661736555e6e71874331c56",
+    "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-manylinux_2_28_x86_64.whl": "9df1e3700016bee819c0a8627880f37de47540eef63e8adb368f659a0fdeff78",
+    "cadquery_ocp_novtk-8.0.1.1.0-cp312-cp312-win_amd64.whl": "af3ecbeaf28ee4df17a07c8a3b88e3009bb820c7f4c7d7d1732745d064c96781"
+   }
+  },
+  "cadquery-ocp-proxy": {
+   "name": "cadquery-ocp-proxy",
+   "version": "8.0.1.1.0",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "cadquery_ocp_proxy-8.0.1.1.0-py3-none-any.whl": "98c71bb60cfb651afe179b134ab88580fd75384fce0cc6d633f727002cd18abd"
+   }
+  },
+  "certifi": {
+   "name": "certifi",
+   "version": "2026.10.23",
+   "licence": "MPL-2.0",
+   "needs": [],
+   "files": {
+    "certifi-2026.10.23-py3-none-any.whl": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1"
+   }
+  },
+  "charset-normalizer": {
+   "name": "charset-normalizer",
+   "version": "3.5.2",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "charset_normalizer-3.5.2-cp312-cp312-macosx_10_13_universal2.whl": "ed2a239c0ea213acc1908150a3037257083c7c083128f1a4cec2ec4b97dca491",
+    "charset_normalizer-3.5.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl": "3d31298449090ab8d47b7b1b2a555ff73cac7ed438a08b7ac160980c7ebed649",
+    "charset_normalizer-3.5.2-cp312-cp312-win_amd64.whl": "780fbe7cab297b81dad9fb8dc5eb003c0468ffb0d9e5f65068c53a34661a96bc",
+    "charset_normalizer-3.5.2-cp37-abi3-macosx_10_9_universal2.whl": "4275811936e2f06feff5e598fb42a1b7ae852da8e39605211892b56b81a34efd",
+    "charset_normalizer-3.5.2-cp37-abi3-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl": "1c50fe28bbc2ced33386f298650d91218076c05420e6cbd790b913adc41659e7",
+    "charset_normalizer-3.5.2-cp37-abi3-win_amd64.whl": "9f56f72050826f63dcee7a7f55b0a77168cb3bfc553fd405e7f8f9ece75a4036",
+    "charset_normalizer-3.5.2-py3-none-any.whl": "b6b751274acb69d77b3323d6b7dbaa3c7fdfc1eb829b7eb61d262f32e1af9685"
+   }
+  },
+  "cloudpickle": {
+   "name": "cloudpickle",
+   "version": "3.1.3",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "cloudpickle-3.1.3-py3-none-any.whl": "1654f4f18e416447210a63c5c25a135d65a292156aa5fa519dfa4baf7726dddb"
+   }
+  },
+  "colorama": {
+   "name": "colorama",
+   "version": "0.4.6",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "colorama-0.4.6-py2.py3-none-any.whl": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+   }
+  },
+  "dataclasses-json": {
+   "name": "dataclasses-json",
+   "version": "0.6.7",
+   "licence": "MIT",
+   "needs": [
+    "marshmallow",
+    "typing-inspect"
+   ],
+   "files": {
+    "dataclasses_json-0.6.7-py3-none-any.whl": "0dbf33f26c8d5305befd61b39d2b3414e8a407bedc2834dea9b8d642666fb40a"
+   }
+  },
+  "deprecated": {
+   "name": "Deprecated",
+   "version": "3.0.1",
+   "licence": "MIT",
+   "needs": [
+    "wrapt"
+   ],
+   "files": {
+    "deprecated-3.0.1-py3-none-any.whl": "eda314c115e8bc0fe52b90a6869e19240ac3cedb7449adfdba5981cf9ef693e1"
+   }
+  },
+  "executing": {
+   "name": "executing",
+   "version": "2.3.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "executing-2.3.0-py3-none-any.whl": "736e859c9f8701f11fcf516856f26f562e04776387824b43a35a1dfe21c84122"
+   }
+  },
+  "ezdxf": {
+   "name": "ezdxf",
+   "version": "1.4.5",
+   "licence": "MIT",
+   "needs": [
+    "fonttools",
+    "numpy",
+    "pyparsing",
+    "typing-extensions"
+   ],
+   "files": {
+    "ezdxf-1.4.5-cp312-cp312-macosx_10_13_universal2.whl": "e9953e6fdcac99dfa516a2ae95bc40382f2bf577658c7c0dff89d07def807969",
+    "ezdxf-1.4.5-cp312-cp312-macosx_10_13_x86_64.whl": "1536621f04ce1b631ff03c3a17b0693f8e5a947390cf0a6ec2b591abb395ef7b",
+    "ezdxf-1.4.5-cp312-cp312-macosx_11_0_arm64.whl": "e78a6b6aaac31f915026694f669cb3172636380caad9ec41007636f034013106",
+    "ezdxf-1.4.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "0b2b1bd330a4919433434585a363dc981e0d62833f3bde3582b40bedc0b31425",
+    "ezdxf-1.4.5-cp312-cp312-win_amd64.whl": "ff7e9fe0e7367e6f07c99b894d03e362c5e3b94dea0760f1f1ecb5bfd8cccb5d",
+    "ezdxf-1.4.5-py3-none-any.whl": "70a79ec7d40990f60453e3c87ffe9f668907ee061cf6f4c0a3794d032ec2b40e"
+   }
+  },
+  "fonttools": {
+   "name": "fonttools",
+   "version": "4.68.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "fonttools-4.68.0-cp312-cp312-macosx_10_13_universal2.whl": "f265c85432c398d86f26add143423924a4747879b2dce001a3ffe0a5fed30638",
+    "fonttools-4.68.0-cp312-cp312-macosx_10_13_x86_64.whl": "d225096687fc3bac0ebe3357e95b2dd8b0a49d191f016db0771d537ccdd6f47e",
+    "fonttools-4.68.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "3edce69ecdefa73ab1041901ca22eefed6ebb93a77bc77e889d940479f25bf7d",
+    "fonttools-4.68.0-cp312-cp312-win_amd64.whl": "fedc183bdbc3fdbfbdca26e0e04566d089cbb404712509a4e824608e9304cc77",
+    "fonttools-4.68.0-py3-none-any.whl": "d76f8fdcb6936f5e1045a0c9dd721a4bf11112e60d1e243bfa1d39f06a8b3104"
+   }
+  },
+  "idna": {
+   "name": "idna",
+   "version": "3.20",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "idna-3.20-py3-none-any.whl": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+   }
+  },
+  "ipython": {
+   "name": "ipython",
+   "version": "9.18.1",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "colorama",
+    "ipython-pygments-lexers",
+    "jedi",
+    "matplotlib-inline",
+    "pexpect",
+    "prompt-toolkit",
+    "psutil",
+    "pygments",
+    "stack-data",
+    "traitlets",
+    "typing-extensions"
+   ],
+   "files": {
+    "ipython-9.18.1-py3-none-any.whl": "997ce9140d374531a61069c70c0f9ef299d6dd3559ea0f94b8af589726e3c1d5"
+   }
+  },
+  "ipython-pygments-lexers": {
+   "name": "ipython-pygments-lexers",
+   "version": "1.1.1",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "pygments"
+   ],
+   "files": {
+    "ipython_pygments_lexers-1.1.1-py3-none-any.whl": "a9462224a505ade19a605f71f8fa63c2048833ce50abc86768a0d81d876dc81c"
+   }
+  },
+  "jedi": {
+   "name": "jedi",
+   "version": "0.20.1",
+   "licence": "MIT",
+   "needs": [
+    "parso"
+   ],
+   "files": {
+    "jedi-0.20.1-py2.py3-none-any.whl": "0fb16d86c4a4c73c37ba518c77419975e30fcc620658a8d14fbb5720cdd34142"
+   }
+  },
+  "joblib": {
+   "name": "joblib",
+   "version": "1.6.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "cloudpickle"
+   ],
+   "files": {
+    "joblib-1.6.0-py3-none-any.whl": "3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba"
+   }
+  },
+  "lib3mf": {
+   "name": "lib3mf",
+   "version": "2.5.0",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "lib3mf-2.5.0-py3-none-macosx_10_9_universal2.whl": "f7dc57ea22214fa92dac728ba66e58c4b24b775d467888262a820338d7d84145",
+    "lib3mf-2.5.0-py3-none-manylinux2014_x86_64.whl": "b4c00033c47cfeac93b7daa069fb46e8dea4391d5522b79cd6e9f6af75e33013",
+    "lib3mf-2.5.0-py3-none-win_amd64.whl": "e378470855d634708c6ae7f2f2c6fcd89e4996350de86020849e7b2d51ffe6ac"
+   }
+  },
+  "marshmallow": {
+   "name": "marshmallow",
+   "version": "3.26.2",
+   "licence": "MIT",
+   "needs": [
+    "packaging"
+   ],
+   "files": {
+    "marshmallow-3.26.2-py3-none-any.whl": "013fa8a3c4c276c24d26d84ce934dc964e2aa794345a0f8c7e5a7191482c8a73"
+   }
+  },
+  "matplotlib-inline": {
+   "name": "matplotlib-inline",
+   "version": "0.2.2",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "traitlets"
+   ],
+   "files": {
+    "matplotlib_inline-0.2.2-py3-none-any.whl": "3c821cf1c209f59fb2d2d64abbf5b23b67bcb2210d663f9918dd851c6da1fcf6"
+   }
+  },
+  "mpmath": {
+   "name": "mpmath",
+   "version": "1.3.0",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "mpmath-1.3.0-py3-none-any.whl": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c"
+   }
+  },
+  "mypy-extensions": {
+   "name": "mypy-extensions",
+   "version": "1.2.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "mypy_extensions-1.2.0-py3-none-any.whl": "993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768"
+   }
+  },
+  "narwhals": {
+   "name": "narwhals",
+   "version": "2.29.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "narwhals-2.29.0-py3-none-any.whl": "1c69b3dc30240f6e848c5a673cafc86affa44184ecce721e25b7194663ad10dc"
+   }
+  },
+  "numpy": {
+   "name": "numpy",
+   "version": "2.5.5",
+   "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+   "needs": [],
+   "files": {
+    "numpy-2.5.5-cp312-cp312-macosx_10_13_x86_64.whl": "7da9a248f149cfbb220c6da964a59c8d051d516704f7758acfb81eb382a05d97",
+    "numpy-2.5.5-cp312-cp312-macosx_11_0_arm64.whl": "b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4",
+    "numpy-2.5.5-cp312-cp312-macosx_14_0_arm64.whl": "a3856a97e48ed8371c680fb04120b99fbcc29f2076ebe6dc3deb34f77947c5ca",
+    "numpy-2.5.5-cp312-cp312-macosx_14_0_x86_64.whl": "f5e8603f0892d1b848e12124863b5b29af72383ee9b25ddc6fe4967d4c1ee6ef",
+    "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507",
+    "numpy-2.5.5-cp312-cp312-win_amd64.whl": "919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30"
+   }
+  },
+  "ocp-gordon": {
+   "name": "ocp-gordon",
+   "version": "0.3.1",
+   "licence": "Apache-2.0",
+   "needs": [
+    "cadquery-ocp-proxy",
+    "numpy",
+    "scipy"
+   ],
+   "files": {
+    "ocp_gordon-0.3.1-py3-none-any.whl": "5df14c38032dcca582ba788e53f8d2e8b39a646a5ea786a0309e8494b3061a81"
+   }
+  },
+  "ocpsvg": {
+   "name": "ocpsvg",
+   "version": "0.7.0",
+   "licence": "Apache-2.0",
+   "needs": [
+    "cadquery-ocp-proxy",
+    "svgelements"
+   ],
+   "files": {
+    "ocpsvg-0.7.0-py3-none-any.whl": "a476bb48b6b2e2d9f1f3a6356fde579373d681618b39a6ad9c99a808a0113997"
+   }
+  },
+  "packaging": {
+   "name": "packaging",
+   "version": "26.3",
+   "licence": "Apache-2.0 OR BSD-2-Clause",
+   "needs": [],
+   "files": {
+    "packaging-26.3-py3-none-any.whl": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+   }
+  },
+  "parso": {
+   "name": "parso",
+   "version": "0.8.7",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "parso-0.8.7-py2.py3-none-any.whl": "a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c"
+   }
+  },
+  "pexpect": {
+   "name": "pexpect",
+   "version": "4.9.0",
+   "licence": "ISC",
+   "needs": [
+    "ptyprocess"
+   ],
+   "files": {
+    "pexpect-4.9.0-py2.py3-none-any.whl": "7236d1e080e4936be2dc3e326cec0af72acf9212a7e1d060210e70a47e253523"
+   }
+  },
+  "pillow": {
+   "name": "pillow",
+   "version": "13.0.0",
+   "licence": "MIT-CMU",
+   "needs": [],
+   "files": {
+    "pillow-13.0.0-cp312-cp312-macosx_10_13_x86_64.whl": "67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79",
+    "pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl": "fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52",
+    "pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca",
+    "pillow-13.0.0-cp312-cp312-win_amd64.whl": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b"
+   }
+  },
+  "platformdirs": {
+   "name": "platformdirs",
+   "version": "4.14.7",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "platformdirs-4.14.7-py3-none-any.whl": "391513b74707c42335fff3ea17eaac657a7ee9ffcadd809634d34ea594d0122c"
+   }
+  },
+  "prompt-toolkit": {
+   "name": "prompt_toolkit",
+   "version": "3.0.53",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "wcwidth"
+   ],
+   "files": {
+    "prompt_toolkit-3.0.53-py3-none-any.whl": "01c0891d7f9237d5e339f7d3e42cdae80b7534abb1c7c0e3352efba6231492f2"
+   }
+  },
+  "psutil": {
+   "name": "psutil",
+   "version": "7.2.2",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "psutil-7.2.2-cp36-abi3-macosx_10_9_x86_64.whl": "ed0cace939114f62738d808fdcecd4c869222507e266e574799e9c0faa17d486",
+    "psutil-7.2.2-cp36-abi3-macosx_11_0_arm64.whl": "1a7b04c10f32cc88ab39cbf606e117fd74721c831c98a27dc04578deb0c16979",
+    "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl": "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
+    "psutil-7.2.2-cp37-abi3-win_amd64.whl": "eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988"
+   }
+  },
+  "ptyprocess": {
+   "name": "ptyprocess",
+   "version": "0.7.0",
+   "licence": "ISC",
+   "needs": [],
+   "files": {
+    "ptyprocess-0.7.0-py2.py3-none-any.whl": "4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35"
+   }
+  },
+  "pure-eval": {
+   "name": "pure-eval",
+   "version": "0.2.4",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pure_eval-0.2.4-py3-none-any.whl": "96cae060a313cfaad51bb761278bfb0e62dc0248d9315a81173752dc546cd37a"
+   }
+  },
+  "pygltflib": {
+   "name": "pygltflib",
+   "version": "1.16.5",
+   "licence": "MIT",
+   "needs": [
+    "dataclasses",
+    "dataclasses-json",
+    "deprecated"
+   ],
+   "files": {
+    "pygltflib-1.16.5-py3-none-any.whl": "41d3349c59dcf1586faeaee29c967be07ac2bf7cecdb8ae2b527da1f25afdaac"
+   }
+  },
+  "pygments": {
+   "name": "Pygments",
+   "version": "2.21.0",
+   "licence": "BSD-2-Clause",
+   "needs": [],
+   "files": {
+    "pygments-2.21.0-py3-none-any.whl": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+   }
+  },
+  "pyparsing": {
+   "name": "pyparsing",
+   "version": "3.3.3",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pyparsing-3.3.3-py3-none-any.whl": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4"
+   }
+  },
+  "requests": {
+   "name": "requests",
+   "version": "2.34.2",
+   "licence": "Apache-2.0",
+   "needs": [
+    "certifi",
+    "charset-normalizer",
+    "idna",
+    "urllib3"
+   ],
+   "files": {
+    "requests-2.34.2-py3-none-any.whl": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+   }
+  },
+  "rhino3dm": {
+   "name": "rhino3dm",
+   "version": "8.35.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "rhino3dm-8.35.0-cp312-cp312-macosx_14_0_universal2.whl": "b94beb50307693d28d958c02373d71610680bdc39e1a70f0c982df95597109db",
+    "rhino3dm-8.35.0-cp312-cp312-macosx_15_0_universal2.whl": "713b8ae15f01ad18ab38b94dc66e4f7c6cddba4ee49a68a5d27ccf951d2adfde",
+    "rhino3dm-8.35.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "498cc0e12ff2f521591e3e2b8e481daa3d131b768a1d00059ae72ecbc4615f02",
+    "rhino3dm-8.35.0-cp312-cp312-win_amd64.whl": "11357b4fa8ec5c992c1c0ec4a15683eece475a4bd7b4b9d703462f2352ed4eba"
+   }
+  },
+  "scikit-learn": {
+   "name": "scikit-learn",
+   "version": "1.9.1",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "joblib",
+    "narwhals",
+    "numpy",
+    "scipy",
+    "threadpoolctl"
+   ],
+   "files": {
+    "scikit_learn-1.9.1-cp312-cp312-macosx_10_13_x86_64.whl": "0c0f8b5d09b44101cea2767f300680bada1ea27f976fe4b48b83950a4f55a49a",
+    "scikit_learn-1.9.1-cp312-cp312-macosx_12_0_arm64.whl": "8c14ce41d561f7749f990b41d6703fe02c4669fbc485e598e069e0a1967b488e",
+    "scikit_learn-1.9.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "e5d7b18a5b9dca241a74695f3275fa4c895a9dadc72b3d8df5fa9d1083c9b83e",
+    "scikit_learn-1.9.1-cp312-cp312-win_amd64.whl": "4b59abb30618121cc46b45972d6bf53a7128b4df4cd346c6ca6f4d5f9031e49c"
+   }
+  },
+  "scipy": {
+   "name": "scipy",
+   "version": "1.18.1",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "numpy"
+   ],
+   "files": {
+    "scipy-1.18.1-cp312-cp312-macosx_10_15_x86_64.whl": "457fd7a2a8edeb044ab6ffbc0aa03ff6cd18491356e5e0c834d76ce621b916d1",
+    "scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl": "e708533e8b2ae2497d65346538a7dcc92814410b25b81432eac66de0f2af8265",
+    "scipy-1.18.1-cp312-cp312-macosx_14_0_arm64.whl": "7bbf207c4453ce1ad2e00b17313852b33310b83090c2311bdaf97f93c0380d12",
+    "scipy-1.18.1-cp312-cp312-macosx_14_0_x86_64.whl": "78c0665edead396b1abb4897c41a5c1d9bf090c8a637a4c20a61678e0a264e66",
+    "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218",
+    "scipy-1.18.1-cp312-cp312-win_amd64.whl": "5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2"
+   }
+  },
+  "stack-data": {
+   "name": "stack-data",
+   "version": "0.6.3",
+   "licence": "MIT",
+   "needs": [
+    "asttokens",
+    "executing",
+    "pure-eval"
+   ],
+   "files": {
+    "stack_data-0.6.3-py3-none-any.whl": "d5558e0c25a4cb0853cddad3d77da9891a08cb85dd9f9f91b9f8cd66e511e695"
+   }
+  },
+  "svgelements": {
+   "name": "svgelements",
+   "version": "1.9.6",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "svgelements-1.9.6-py2.py3-none-any.whl": "8a5cf2cc066d98e713d5b875b1d6e5eeb9b92e855e835ebd7caab2713ae1dcad"
+   }
+  },
+  "svgpathtools": {
+   "name": "svgpathtools",
+   "version": "1.8.0",
+   "licence": "MIT",
+   "needs": [
+    "numpy",
+    "scipy",
+    "svgwrite"
+   ],
+   "files": {
+    "svgpathtools-1.8.0-py2.py3-none-any.whl": "783f6d32b37e1d6090fb31d56e6925909682b24ed50c361119a732d1a2c646f2"
+   }
+  },
+  "svgwrite": {
+   "name": "svgwrite",
+   "version": "1.4.3",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "svgwrite-1.4.3-py3-none-any.whl": "bb6b2b5450f1edbfa597d924f9ac2dd099e625562e492021d7dd614f65f8a22d"
+   }
+  },
+  "sympy": {
+   "name": "sympy",
+   "version": "1.14.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "mpmath"
+   ],
+   "files": {
+    "sympy-1.14.0-py3-none-any.whl": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5"
+   }
+  },
+  "threadpoolctl": {
+   "name": "threadpoolctl",
+   "version": "3.8.0",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "threadpoolctl-3.8.0-py3-none-any.whl": "f1b49c82704d50f13ffae019c727b0fa4f6791a58f48f06a09c45face1be66da"
+   }
+  },
+  "threejs-materials": {
+   "name": "threejs-materials",
+   "version": "1.2.5",
+   "licence": "Apache-2.0",
+   "needs": [
+    "numpy",
+    "pillow",
+    "platformdirs",
+    "pygltflib",
+    "requests"
+   ],
+   "files": {
+    "threejs_materials-1.2.5-py3-none-any.whl": "e622264388045fa35612b514ddaedecb213831c98aa0b140a101bbf3fdd527a6"
+   }
+  },
+  "traitlets": {
+   "name": "traitlets",
+   "version": "5.16.1",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "traitlets-5.16.1-py3-none-any.whl": "f775618166caa0396c8e337099240f2bd3e5e917d203b2e6fbe21a58d3cb1f6b"
+   }
+  },
+  "trianglesolver": {
+   "name": "trianglesolver",
+   "version": "1.2",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "trianglesolver-1.2-py3-none-any.whl": "aa0903c3708b4e2b496f06d490cae72c6ff6274b00d1edce420fcfa3b2b76682"
+   }
+  },
+  "typing-extensions": {
+   "name": "typing-extensions",
+   "version": "4.16.0",
+   "licence": "PSF-2.0",
+   "needs": [],
+   "files": {
+    "typing_extensions-4.16.0-py3-none-any.whl": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+   }
+  },
+  "typing-inspect": {
+   "name": "typing-inspect",
+   "version": "0.9.0",
+   "licence": "MIT",
+   "needs": [
+    "mypy-extensions",
+    "typing",
+    "typing-extensions"
+   ],
+   "files": {
+    "typing_inspect-0.9.0-py3-none-any.whl": "9ee6fc59062311ef8547596ab6b955e1b8aa46242d854bfc78f4f6b0eff35f9f"
+   }
+  },
+  "urllib3": {
+   "name": "urllib3",
+   "version": "2.8.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "urllib3-2.8.0-py3-none-any.whl": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+   }
+  },
+  "wcwidth": {
+   "name": "wcwidth",
+   "version": "0.9.4",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "wcwidth-0.9.4-cp310-abi3-macosx_10_9_x86_64.whl": "b7969c9aa258d536df54c8ac8af5cad0c74a6268c9972e1fb60a5f29feffb66d",
+    "wcwidth-0.9.4-cp310-abi3-macosx_11_0_arm64.whl": "f279f32c8e206a9092fa350e53ca0c2bd8072e45b1c9fd31bb6d476b59b591c4",
+    "wcwidth-0.9.4-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl": "b185c8b927b23af2721be1783499d1cfa5c028b098b0858951b4ae224477f1c2",
+    "wcwidth-0.9.4-cp310-abi3-win_amd64.whl": "f28d77153303450ee13ebbe888297e75cf532c754555b6cabafc9bdda16c421c",
+    "wcwidth-0.9.4-py3-none-any.whl": "901eace6d2dd25ebb917d0ce5db18e5c537e1504c905cf32f0d006c12098b05d"
+   }
+  },
+  "webcolors": {
+   "name": "webcolors",
+   "version": "24.8.0",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "webcolors-24.8.0-py3-none-any.whl": "fc4c3b59358ada164552084a8ebee637c221e4059267d0f8325b3b560f6c7f0a"
+   }
+  },
+  "wrapt": {
+   "name": "wrapt",
+   "version": "2.5.2",
+   "licence": "BSD-2-Clause",
+   "needs": [],
+   "files": {
+    "wrapt-2.5.2-cp312-cp312-macosx_10_13_x86_64.whl": "bec3b6b1ae2f7ed763fb0ba1776b9b5f11283e6ff40c9cbe3a855ea652c326cf",
+    "wrapt-2.5.2-cp312-cp312-macosx_11_0_arm64.whl": "e57d79e3338b3cecee1dd80d6ef8f945f8ea7b92f0d8d5591f840ffa0afc14dc",
+    "wrapt-2.5.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl": "092472b7b1494deef40dac5e9f6295013a9d51b112b5fbc4350f64dc2574e46a",
+    "wrapt-2.5.2-cp312-cp312-win_amd64.whl": "36021ef761856bdbc10d5f3da9a95af93ef60d6acf9c72c8f849937ba2b902aa",
+    "wrapt-2.5.2-py3-none-any.whl": "61eb54e9540ea522c2c4752a57549a83d3c67e6704ed708403d28e067aaf90f0"
+   }
+  }
+ },
+ "mesher": {
+  "netgen-mesher": {
+   "name": "netgen-mesher",
+   "version": "6.2.2608",
+   "licence": "LGPL-2.1-only",
+   "needs": [
+    "netgen-occt",
+    "numpy"
+   ],
+   "files": {
+    "netgen_mesher-6.2.2608-cp312-cp312-macosx_10_15_universal2.whl": "6d92c6e60adb138e971b90b5257c9b03ac38602363f0f53b42e2973c6c2fbdfe",
+    "netgen_mesher-6.2.2608-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "d610911dd5a28263d49527cf6376352761534a8d1bfaaab0681fc29e8e81c2f5",
+    "netgen_mesher-6.2.2608-cp312-cp312-win_amd64.whl": "a2ceb102155999e41095218b6d939044279318d597f958ed138565f2412a18db"
+   }
+  },
+  "netgen-occt": {
+   "name": "netgen-occt",
+   "version": "7.8.1",
+   "licence": "LGPL-2.1-only WITH OCCT-exception-1.0",
+   "needs": [],
+   "files": {
+    "netgen_occt-7.8.1-py3-none-macosx_10_15_x86_64.whl": "fd2883ae5ce119cb0ff3467f6fc6d2e1540d6622662bdb2327c341ea302ada07",
+    "netgen_occt-7.8.1-py3-none-macosx_11_0_arm64.whl": "c93a22f7459866f3eba3e93d24bd184dcc93c4352817dac0520ca30f2edf50a9",
+    "netgen_occt-7.8.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": "db71d77f56f79c0768489e76dde8febdeb25b95777986587a5d09575fa112f94",
+    "netgen_occt-7.8.1-py3-none-win_amd64.whl": "f701705183832cf2497c6c9339886d95dede7be63187f06be89fa146f6463d09"
+   }
+  },
+  "numpy": {
+   "name": "numpy",
+   "version": "2.5.4",
+   "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+   "needs": [],
+   "files": {
+    "numpy-2.5.4-cp312-cp312-macosx_10_13_x86_64.whl": "c6342f54c67093cae5c0227eb0eb772fdb79f2a2c37a6eb278b9909ee06aa356",
+    "numpy-2.5.4-cp312-cp312-macosx_11_0_arm64.whl": "b11e8fda06a7d69f15ebf542660b74466c2e51094800c1fb794f47ad4faeef17",
+    "numpy-2.5.4-cp312-cp312-macosx_14_0_arm64.whl": "9cb18a327b49c5c337f972b03682f6a49855525faaf3c0d3e9c96cd0fd8880a8",
+    "numpy-2.5.4-cp312-cp312-macosx_14_0_x86_64.whl": "aec3fc4b32ff82421274f5d205c559c51c840c8df66a78efd7f3612dd005a26a",
+    "numpy-2.5.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "fbde6962867ee75b48b0ee29b2b9372ec5d617799dbaf38e82dc0596f2f7738a",
+    "numpy-2.5.4-cp312-cp312-win_amd64.whl": "a7b1b6353e36a7e50de2973a38d705c88ee93adcf120673cee7f45a4a3fa223a"
+   }
+  }
+ },
+ "bim": {
+  "bcf-client": {
+   "name": "bcf-client",
+   "version": "0.9.0",
+   "licence": "GPL-3.0-or-later",
+   "needs": [
+    "ifcopenshell",
+    "numpy",
+    "requests",
+    "xsdata"
+   ],
+   "files": {
+    "bcf_client-0.9.0-py3-none-any.whl": "68915ee2633e9b683ed122a90a7f3fbeca1e4af8a0bf3e0623499d16c616c3f5"
+   }
+  },
+  "blinker": {
+   "name": "blinker",
+   "version": "1.9.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "blinker-1.9.0-py3-none-any.whl": "ba0efaa9080b619ff2f3459d1d500c57bddea4a6b424b60a91141db6fd2f08bc"
+   }
+  },
+  "certifi": {
+   "name": "certifi",
+   "version": "2026.11.20",
+   "licence": "MPL-2.0",
+   "needs": [],
+   "files": {
+    "certifi-2026.11.20-py3-none-any.whl": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"
+   }
+  },
+  "charset-normalizer": {
+   "name": "charset-normalizer",
+   "version": "3.5.3",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "charset_normalizer-3.5.3-cp312-cp312-macosx_10_13_universal2.whl": "92bf85ecec3ad6374ae50d870bd1deb34de12bc1158b5fd09036d4c435c6f58c",
+    "charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl": "e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6",
+    "charset_normalizer-3.5.3-cp312-cp312-win_amd64.whl": "40b2ba91f0851aa864994b3c7022e4d96d09026717e6a72e44410d6fb3a74a13",
+    "charset_normalizer-3.5.3-cp37-abi3-macosx_10_9_universal2.whl": "84356c7b7ddf090e3e4692cb99fc820e6189b5f6662ca7e8589f41095cc8efca",
+    "charset_normalizer-3.5.3-cp37-abi3-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl": "26c6ad87bb79628954b52f8f7b9e18ab5cd9667546712ded9689fb7677e630d6",
+    "charset_normalizer-3.5.3-cp37-abi3-win_amd64.whl": "a5a7e0326566759f9a7bc44f4b9a179cc40a297e09e759b0bc7c848c06347527",
+    "charset_normalizer-3.5.3-py3-none-any.whl": "96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132"
+   }
+  },
+  "click": {
+   "name": "click",
+   "version": "8.5.1",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "click-8.5.1-py3-none-any.whl": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+   }
+  },
+  "deepdiff": {
+   "name": "deepdiff",
+   "version": "9.3.0",
+   "licence": "MIT",
+   "needs": [
+    "orderly-set"
+   ],
+   "files": {
+    "deepdiff-9.3.0-py3-none-any.whl": "076ad16c55adeb15b37daa7d6091733d9311a6c857dcdedec5d9d4f019860fce"
+   }
+  },
+  "defusedxml": {
+   "name": "defusedxml",
+   "version": "0.7.1",
+   "licence": "PSF-2.0",
+   "needs": [],
+   "files": {
+    "defusedxml-0.7.1-py2.py3-none-any.whl": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61"
+   }
+  },
+  "elementpath": {
+   "name": "elementpath",
+   "version": "5.1.4",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "elementpath-5.1.4-py3-none-any.whl": "5ec8d7bb44b16c98414a6a95e20cb150f3cbfc3cac65edc14773288c7a937376"
+   }
+  },
+  "flask": {
+   "name": "Flask",
+   "version": "3.1.3",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "blinker",
+    "click",
+    "importlib-metadata",
+    "itsdangerous",
+    "jinja2",
+    "markupsafe",
+    "werkzeug"
+   ],
+   "files": {
+    "flask-3.1.3-py3-none-any.whl": "f4bcbefc124291925f1a26446da31a5178f9483862233b23c0c96a20701f670c"
+   }
+  },
+  "idna": {
+   "name": "idna",
+   "version": "3.22",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "idna-3.22-py3-none-any.whl": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+   }
+  },
+  "ifcclash": {
+   "name": "ifcclash",
+   "version": "0.9.0",
+   "licence": "LGPL-3.0-or-later",
+   "needs": [
+    "ifcopenshell"
+   ],
+   "files": {
+    "ifcclash-0.9.0-py3-none-any.whl": "ebfaae128605521f198bdd3f8b94059560f464ec9a7f5a03038666da322be96d"
+   }
+  },
+  "ifccsv": {
+   "name": "ifccsv",
+   "version": "0.9.0",
+   "licence": "LGPL-3.0-or-later",
+   "needs": [
+    "ifcopenshell"
+   ],
+   "files": {
+    "ifccsv-0.9.0-py3-none-any.whl": "3faccbf6eb7c6789f11cfddd64359870d167af5fa988c46a3cf4a3d3df488019"
+   }
+  },
+  "ifcdiff": {
+   "name": "ifcdiff",
+   "version": "0.9.0",
+   "licence": "LGPL-3.0-or-later",
+   "needs": [
+    "deepdiff",
+    "ifcopenshell"
+   ],
+   "files": {
+    "ifcdiff-0.9.0-py3-none-any.whl": "07826e9e2736ee7ce8c5045300d406fe72e2bb5ce44bdf3851ddbf21c8059a64"
+   }
+  },
+  "ifcopenshell": {
+   "name": "ifcopenshell",
+   "version": "0.9.0.post1",
+   "licence": "LGPL-3.0-or-later",
+   "needs": [
+    "isodate",
+    "lark",
+    "numpy",
+    "pyparsing",
+    "python-dateutil",
+    "shapely",
+    "typing-extensions"
+   ],
+   "files": {
+    "ifcopenshell-0.9.0.post1-py312-none-macosx_10_15_x86_64.whl": "7d5f91b09653c39e9f56e630a480aee5545f35403ba9a21ae7e8a0a975f0b523",
+    "ifcopenshell-0.9.0.post1-py312-none-macosx_11_0_arm64.whl": "78ab477ab7addc6c53112d8b716bf9fd8228f879e268acd69733cd541244eadc",
+    "ifcopenshell-0.9.0.post1-py312-none-manylinux_2_31_x86_64.whl": "39fb69217fca787264ada575e10b46b2c038c96f85810bc5275b6b505fa91f7e",
+    "ifcopenshell-0.9.0.post1-py312-none-win_amd64.whl": "290acc68c564b5393785deb67818191481181eda8c409c141fd37081fb3361f0"
+   }
+  },
+  "ifctester": {
+   "name": "ifctester",
+   "version": "0.9.0",
+   "licence": "LGPL-3.0-or-later",
+   "needs": [
+    "bcf-client",
+    "elementpath",
+    "flask",
+    "ifcopenshell",
+    "numpy",
+    "odfpy",
+    "pystache",
+    "python-dateutil",
+    "typing-extensions",
+    "xmlschema"
+   ],
+   "files": {
+    "ifctester-0.9.0-py3-none-any.whl": "f7e57615d9c07b616510e55d8adf3cb05df872956ce0e0d46a907101a9968004"
+   }
+  },
+  "isodate": {
+   "name": "isodate",
+   "version": "0.7.2",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "isodate-0.7.2-py3-none-any.whl": "28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15"
+   }
+  },
+  "itsdangerous": {
+   "name": "itsdangerous",
+   "version": "2.2.0",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "itsdangerous-2.2.0-py3-none-any.whl": "c6242fc49e35958c8b15141343aa660db5fc54d4f13a1db01a3f5891b98700ef"
+   }
+  },
+  "jinja2": {
+   "name": "Jinja2",
+   "version": "3.1.6",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "markupsafe"
+   ],
+   "files": {
+    "jinja2-3.1.6-py3-none-any.whl": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+   }
+  },
+  "lark": {
+   "name": "lark",
+   "version": "1.3.1",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "lark-1.3.1-py3-none-any.whl": "c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12"
+   }
+  },
+  "markupsafe": {
+   "name": "MarkupSafe",
+   "version": "3.0.4",
+   "licence": "BSD-3-Clause",
+   "needs": [],
+   "files": {
+    "markupsafe-3.0.4-cp312-cp312-macosx_10_13_x86_64.whl": "61631e08084be9e21a8967ec3139c7616ed7c5e9368e05c86d1b39562c8a57b6",
+    "markupsafe-3.0.4-cp312-cp312-macosx_11_0_arm64.whl": "0930db9bdc62d22944e10b066448bb65dc9abe9112880c7cab8da54db4284d5f",
+    "markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl": "8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581",
+    "markupsafe-3.0.4-cp312-cp312-win_amd64.whl": "11935df9bf455ed0c04eb87bcd720f02b1fe5e02128a9430f23aed6f93336fc7"
+   }
+  },
+  "numpy": {
+   "name": "numpy",
+   "version": "2.5.4",
+   "licence": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+   "needs": [],
+   "files": {
+    "numpy-2.5.4-cp312-cp312-macosx_10_13_x86_64.whl": "c6342f54c67093cae5c0227eb0eb772fdb79f2a2c37a6eb278b9909ee06aa356",
+    "numpy-2.5.4-cp312-cp312-macosx_11_0_arm64.whl": "b11e8fda06a7d69f15ebf542660b74466c2e51094800c1fb794f47ad4faeef17",
+    "numpy-2.5.4-cp312-cp312-macosx_14_0_arm64.whl": "9cb18a327b49c5c337f972b03682f6a49855525faaf3c0d3e9c96cd0fd8880a8",
+    "numpy-2.5.4-cp312-cp312-macosx_14_0_x86_64.whl": "aec3fc4b32ff82421274f5d205c559c51c840c8df66a78efd7f3612dd005a26a",
+    "numpy-2.5.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "fbde6962867ee75b48b0ee29b2b9372ec5d617799dbaf38e82dc0596f2f7738a",
+    "numpy-2.5.4-cp312-cp312-win_amd64.whl": "a7b1b6353e36a7e50de2973a38d705c88ee93adcf120673cee7f45a4a3fa223a"
+   }
+  },
+  "odfpy": {
+   "name": "odfpy",
+   "version": "1.4.1",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "odfpy-1.4.1.tar.gz": "db766a6e59c5103212f3cc92ec8dd50a0f3a02790233ed0b52148b70d3c438ec"
+   }
+  },
+  "orderly-set": {
+   "name": "orderly-set",
+   "version": "5.5.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "orderly_set-5.5.0-py3-none-any.whl": "46f0b801948e98f427b412fcabb831677194c05c3b699b80de260374baa0b1e7"
+   }
+  },
+  "pyparsing": {
+   "name": "pyparsing",
+   "version": "3.3.3",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "pyparsing-3.3.3-py3-none-any.whl": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4"
+   }
+  },
+  "pystache": {
+   "name": "pystache",
+   "version": "0.6.8",
+   "licence": "MIT",
+   "needs": [
+    "importlib-metadata"
+   ],
+   "files": {
+    "pystache-0.6.8-py3-none-any.whl": "7211e000974a6e06bce2d4d5cad8df03bcfffefd367209117376e4527a1c3cb8"
+   }
+  },
+  "python-dateutil": {
+   "name": "python-dateutil",
+   "version": "4.0.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "tzdata"
+   ],
+   "files": {
+    "python_dateutil-4.0.0-py3-none-any.whl": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c"
+   }
+  },
+  "requests": {
+   "name": "requests",
+   "version": "2.34.2",
+   "licence": "Apache-2.0",
+   "needs": [
+    "certifi",
+    "charset-normalizer",
+    "idna",
+    "urllib3"
+   ],
+   "files": {
+    "requests-2.34.2-py3-none-any.whl": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0"
+   }
+  },
+  "shapely": {
+   "name": "shapely",
+   "version": "2.2.0",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "numpy"
+   ],
+   "files": {
+    "shapely-2.2.0-cp312-cp312-macosx_10_13_x86_64.whl": "626fe4c0d32860a98e75ecffabf5a62254c6168eac96b633ad313cd62a38bb2b",
+    "shapely-2.2.0-cp312-cp312-macosx_11_0_arm64.whl": "c36ccbff5c3374c349c370bfdac22c7676b268b4a707c98e9031f498965aa02d",
+    "shapely-2.2.0-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl": "650a5f4d8a8e3c96982079d8c99b6ddbe6602bbd1e34c75c2b95dbc0d28ac997",
+    "shapely-2.2.0-cp312-cp312-win_amd64.whl": "90895df6542ae039fc6557dec6194e3509e883fbd6f5788e3c3e7a38fe46b257"
+   }
+  },
+  "typing-extensions": {
+   "name": "typing-extensions",
+   "version": "4.16.0",
+   "licence": "PSF-2.0",
+   "needs": [],
+   "files": {
+    "typing_extensions-4.16.0-py3-none-any.whl": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+   }
+  },
+  "tzdata": {
+   "name": "tzdata",
+   "version": "2026.6",
+   "licence": "Apache-2.0",
+   "needs": [],
+   "files": {
+    "tzdata-2026.6-py2.py3-none-any.whl": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
+   }
+  },
+  "urllib3": {
+   "name": "urllib3",
+   "version": "2.8.0",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "urllib3-2.8.0-py3-none-any.whl": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3"
+   }
+  },
+  "werkzeug": {
+   "name": "Werkzeug",
+   "version": "3.1.9",
+   "licence": "BSD-3-Clause",
+   "needs": [
+    "markupsafe"
+   ],
+   "files": {
+    "werkzeug-3.1.9-py3-none-any.whl": "6392e50c78460ba618e5b21f08a71f59c99ce99cdc6cf6e3dd7e6ccca8754fab"
+   }
+  },
+  "xmlschema": {
+   "name": "xmlschema",
+   "version": "4.3.2",
+   "licence": "MIT",
+   "needs": [
+    "elementpath"
+   ],
+   "files": {
+    "xmlschema-4.3.2-py3-none-any.whl": "cf5c970a30f6ebcb3da35260e694704cc0b6794d8ace46125bb2a95e38ed9307"
+   }
+  },
+  "xsdata": {
+   "name": "xsdata",
+   "version": "26.11.1",
+   "licence": "MIT",
+   "needs": [],
+   "files": {
+    "xsdata-26.11.1-py3-none-any.whl": "8e007d2eac8d7ebafc52221651d0a17e17c4bcccd8819306f5ee5c8ec0bdd7f0"
+   }
+  }
+ }
+}

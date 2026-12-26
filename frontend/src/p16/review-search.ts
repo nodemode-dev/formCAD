@@ -42,7 +42,7 @@ export function searchSection(): Part {
     try {
       const r = await req<Json>('GET', docUrl(bim.docId, `review/search?q=${enc(word)}&sets=${all.get() ? '' : enc(bim.rset)}`));
       hits = ((r.hits ?? []) as Json[]).map((h, i) => ({ ...h, i }));
-      rep.set([hits.length ? `${hits.length} ${t('places')} · ${new Set(hits.map((h) => `${h.set}|${h.page}`)).size} ${t('sheets')}` : t('Not found on any sheet that has text or lettering.'), Number(r.unread) ? `${r.unread} ${t('scanned sheets are not read yet; choose Number the sheets first')}` : '']);
+      rep.set([hits.length ? `${hits.length} ${t(hits.length === 1 ? 'place' : 'places')} · ${((n) => `${n} ${t(n === 1 ? 'sheet' : 'sheets')}`)(new Set(hits.map((h) => `${h.set}|${h.page}`)).size)}` : t('Not found on any sheet that has text or lettering.'), Number(r.unread) ? `${r.unread} ${t('scanned sheets are not read yet; choose Number the sheets first')}` : '']);
       show();
     } catch (e) { rep.set([text(e)], true); }
   };
@@ -110,7 +110,8 @@ export function compareSection(): Part {
   }, (r, p) => {
     r.dataset.i = String(p.i);
     const b = p.box as number[];
-    setText(q(r, '.bim-name'), t(p.what === 'added' ? 'Only in the second' : 'Only in the first'));
+    setText(q(r, '.bim-name'), p.was && p.text ? `${p.was} → ${p.text}` : t(p.what === 'added' ? 'Only in the later one' : 'Only in the earlier one'));
+    r.title = p.was && p.text ? `${t('Was')} ${p.was}, ${t('now')} ${p.text}` : '';
     setText(q(r, '.bim-meta'), `${(b[2] - b[0]).toFixed(0)} x ${(b[3] - b[1]).toFixed(0)} mm`);
   }, (p) => `${asked}|${p.i}`);
   bim.onSwitch(() => { places = []; render(places); });
@@ -131,7 +132,10 @@ export function compareSection(): Part {
   const picker = pairPicker((m, bad) => { if (m) rep.set([m], bad); });
   const go = (): void => {
     if (!bim.rset) return;
-    const body: Json = { a_set: bim.rset, a_page: bim.rpage, b_set: set.get() || bim.rset, b_page: Number(page.get() || 1), align: how.get() === 'none' ? 'none' : 'auto' };
+    const here = { set: bim.rset, page: bim.rpage }, there = { set: set.get() || bim.rset, page: Number(page.get() || 1) }, order = setRows().map(([id]) => id);
+    const [a, b] = order.indexOf(there.set) < order.indexOf(here.set) ? [there, here] : [here, there];
+    bim.setPage(a.set, a.page);
+    const body: Json = { a_set: a.set, a_page: a.page, b_set: b.set, b_page: b.page, align: how.get() === 'none' ? 'none' : 'auto' };
     if (how.get() === 'pair') picker.start({ set: String(body.a_set), page: Number(body.a_page) }, { set: String(body.b_set), page: Number(body.b_page) }, (a, b) => void run({ ...body, a_points: a, b_points: b }));
     else void run(body);
   };

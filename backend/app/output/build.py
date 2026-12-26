@@ -6,7 +6,7 @@ import numpy as np
 from app import display
 from app.display import palette
 from app.display.resolve import Context
-from app.display.state import make_entry, session_values, space_key, state_for
+from app.display.state import fix_prims, make_entry, session_values, space_key, state_for
 from app.doc import annotation, layouts as L, nurbs
 from app.doc.model import layout_space
 from app.output import pdfwrite, plotstyle, request as R, textrun
@@ -141,6 +141,32 @@ class Cache:
         with sheet_fields.at(key):
             return self.build_at(key)
 
+    def show_solids(self):
+        """For model space on a sheet of its own: its solids stand there as their edges, seen from above."""
+        src = self.get("model")
+        if "solids" in src:
+            return
+        src["solids"] = True
+        from app.interchange import solidlines
+        from app.solid.work import SolidError
+
+        d, ctx, got = self.doc.drawing, src["ctx"], []
+        try:
+            for e in [x for x in d.entities("model") if x.kind == "solidbody" and ctx.visible(x) and x.handle not in d.session_hidden]:
+                for k, line in enumerate(solidlines.entities(d, e)):
+                    flat = [line.start, line.end] if line.kind == "line" else getattr(line, "points", None)
+                    if flat and max(math.dist(p[:2], flat[0][:2]) for p in flat) < 1e-9:
+                        continue
+                    line.handle = e.handle
+                    made = make_entry(line, ctx, k * 1024, self.doc.rev)
+                    if made is not None:
+                        got.append(json.loads(made.js))
+        except SolidError as err:
+            if not src["items"]:
+                raise R.PlotError("The solids could not be drawn. %s" % err)
+            return
+        src["items"] = [*src["items"], *got]
+
     def build_at(self, key):
         doc = self.doc
         ctx = Context(doc, session_values())
@@ -211,7 +237,7 @@ class Cache:
                         break
                     glyphs.append((emb, gid, m, ckey))
                 if ok:
-                    out[it["h"]] = {"geom": res[0], "prims": res[1], "glyphs": glyphs}
+                    out[it["h"]] = {"geom": res[0], "prims": fix_prims(res[1]), "glyphs": glyphs}
         return out
 
 
@@ -261,7 +287,8 @@ class SheetBuilder:
         pat = None
         if pstyle is not None and pstyle["linetype"]:
             _nm, p = self.cache.get(self.spaceKey)["ctx"].lt_pattern(pstyle["linetype"])
-            pat = (p, ltscale) if p else None
+            own = plotstyle.PATTERNS.get(pstyle["linetype"].casefold())
+            pat = (p, ltscale) if p else (own, 1.0 / s) if own else None
         elif lt is not None and lt.get("pattern"):
             pat = (lt["pattern"], lt.get("scale", 1.0))
         dash = None
@@ -654,6 +681,7 @@ class SheetBuilder:
         d = self.d
         if spec["model"]:
             key = "model"
+            self.cache.show_solids()
             src = self.cache.get(key)
             area = self.area_model(src)
             M = R.placement(spec, area)

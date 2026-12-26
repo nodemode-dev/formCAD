@@ -41,14 +41,14 @@ export function viewSections(): { roots: HTMLElement[]; pick(id: string): void; 
       const v = cur();
       if (!v || !tname.get()) return;
       const fields: Json = {};
-      for (const k of ['scale', 'detail', 'renovation', 'cut', 'dims', 'grids', 'hide', 'tags', 'marks', 'fill', 'look']) if (v[k] !== undefined) fields[k] = v[k];
+      for (const k of ['scale', 'detail', 'renovation', 'phase', 'phase_filter', 'cut', 'dims', 'grids', 'hide', 'tags', 'marks', 'fill', 'look']) if (v[k] !== undefined) fields[k] = v[k];
       void bim.sheetCall('POST', 'templates', { name: tname.get(), fields }).then((r) => { if (r) tname.set(''); });
     }, 'primary'),
     button('Update the one in use', () => {
       const v = cur();
       if (!v?.template) return;
       const fields: Json = {};
-      for (const k of ['scale', 'detail', 'renovation', 'cut', 'dims', 'grids', 'hide', 'tags', 'marks', 'fill', 'look']) if (v[k] !== undefined) fields[k] = v[k];
+      for (const k of ['scale', 'detail', 'renovation', 'phase', 'phase_filter', 'cut', 'dims', 'grids', 'hide', 'tags', 'marks', 'fill', 'look']) if (v[k] !== undefined) fields[k] = v[k];
       void bim.sheetCall('PATCH', `templates/${enc(String(v.template))}`, { fields });
     }),
     button('Remove the one in use', () => { const v = cur(); if (v?.template) void bim.sheetCall('DELETE', `templates/${enc(String(v.template))}`); }, 'danger')));

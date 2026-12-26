@@ -21,6 +21,7 @@ mimetypes.add_type("text/css", ".css")
 ROUTERS = [
     ("app.routers.system", "/api"),
     ("app.routers.kernel", "/api/kernel"),
+    ("app.web.kernel_page", ""),
     ("app.routers.events", "/api"),
     ("app.routers.window", "/api"),
     ("app.routers.docs", "/api/docs"),
@@ -62,6 +63,7 @@ ROUTERS = [
     ("app.routers.bim", "/api"),
     ("app.routers.building", "/api"),
     ("app.routers.authoring", "/api"),
+    ("app.routers.planview", "/api"),
     ("app.routers.buildingtypes", "/api"),
     ("app.routers.sheets", "/api"),
     ("app.routers.sheetnotes", "/api"),
@@ -71,6 +73,7 @@ ROUTERS = [
     ("app.routers.standards", "/api/docs"),    ("app.routers.coord", "/api"),
     ("app.routers.bimdata", "/api"),
     ("app.routers.review", "/api"),
+    ("app.routers.requests", "/api"),
     ("app.routers.takeoff", "/api"),
     ("app.routers.steel", "/api"),
     ("app.routers.sizes", "/api"),
@@ -133,7 +136,6 @@ async def lifespan(_: FastAPI):
     loop = asyncio.get_running_loop()
     hub.bind(loop)
     terminal.bind(loop)
-    loop.run_in_executor(None, kernel.probe)
     yield
     terminal.close_all()
     kernel.stop()

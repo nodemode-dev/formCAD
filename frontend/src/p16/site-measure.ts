@@ -1,7 +1,8 @@
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, note, reportBox, selectCtl, stacked, textField } from './kit';
-import { ask, choice, gridTable, lines, m, pick, placeCtl, rows, section, site, type Section } from './site-forms';
+import { q } from '../ui/dom';
+import { ask, chart, choice, gridTable, lines, m, pick, placeCtl, rows, section, site, type Section } from './site-forms';
 import { siteView } from './site-view';
 import { bim, type Json } from './store';
 
@@ -56,6 +57,24 @@ export function deedSection(): Section {
   const out = stacked(lines('Description', '', 7));
   const rep = reportBox(3);
   const said = (r: Json): void => rep.set([`${t('Misses by')} ${r.misclosure} ${r.unit} ${t('over')} ${r.length} ${r.unit}`, r.precision ? `${t('Precision')} 1 : ${Number(r.precision).toLocaleString()}` : t('It closes exactly.'), `${t('Area')} ${big(r.area, 2)} ${r.unit}²`]);
+  const so = reportBox(4);
+  const fig = chart('Courses as typed', 130);
+  let wait = 0, turn = 0;
+  const follow = (): void => {
+    window.clearTimeout(wait);
+    wait = window.setTimeout(() => {
+      const n = ++turn;
+      if (!text.get().trim()) { so.set([]); fig.set([]); return; }
+      void ask('closure_live', { courses: text.get(), unit: unit.get() }).then((r) => {
+        if (!r || n !== turn) return;
+        const c = r.closure as Json | null, bad = r.bad as Json[];
+        fig.set([{ cls: 'sc-design', pts: r.points as number[][] }], { equal: true, unitX: `${r.courses} ${t('courses')}` });
+        so.set([c ? `${t('Misses by')} ${c.misclosure} ${r.unit} ${t('over')} ${c.length} ${r.unit}${c.precision ? ` · 1 : ${Number(c.precision).toLocaleString()}` : ''}` : '', r.back ? `${t('Back to the start')}: ${r.back} ${r.unit}` : c ? t('It closes exactly.') : '', c ? `${t('Area')} ${big(c.area, 2)} ${r.unit}²` : '', bad.length ? `${bad[0].line ? `${t('Line')} ${bad[0].line}: ` : ''}${bad[0].why}` : ''], bad.length > 0);
+      });
+    }, 200);
+  };
+  q<HTMLTextAreaElement>(text.el, 'textarea').addEventListener('input', follow);
+  unit.input.addEventListener('change', follow);
   const input = (): Json => ({ courses: text.get(), unit: unit.get(), at: start.get() ?? [0, 0], name: name.get(), balance: even.get() });
   const describe = (path = ''): void => {
     if (!lot.get()) { rep.set([t('Pick a parcel first.')], true); return; }
@@ -65,12 +84,12 @@ export function deedSection(): Section {
       rep.set([String(r.seal), path ? String(r.path) : '']);
     });
   };
-  s.body.append(help.el, text.el, unit.el, start.el, name.el, even.el, buttons(button('Check the closure', () => void ask('closure', input()).then((r) => { if (r) said(r); })), button('Make the parcel', () => { const v = siteView(); if (v && !lots().length) v.fitNext = true; void site('parcel_courses', input()).then((r) => {
+  s.body.append(help.el, unit.el, text.el, so.el, fig.el, start.el, name.el, even.el, buttons(button('Check the closure', () => void ask('closure', input()).then((r) => { if (r) said(r); })), button('Make the parcel', () => { const v = siteView(); if (v && !lots().length) v.fitNext = true; void site('parcel_courses', input()).then((r) => {
     if (!r) return;
     said(r);
     lot.paint();
     lot.set(String(r.id));
   }); }, 'primary')), lot.el, buttons(button('Write the description', () => describe()), button('Save the description...', () => void pickPath('save', 'Save the Description', 'parcel.txt', TXT, 'Save').then((p) => { if (p) describe(p); }))), rep.el, out.el);
-  bim.onSwitch(() => { text.set(''); out.set(''); });
+  bim.onSwitch(() => { text.set(''); out.set(''); turn++; so.set([]); fig.set([]); });
   return { root: s.root, body: s.body, paint: () => lot.paint() };
 }

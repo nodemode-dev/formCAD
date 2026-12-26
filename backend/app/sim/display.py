@@ -151,8 +151,16 @@ def probe(doc, study_id: str, points: list, mode: int = 0) -> dict:
             if vb is not None and "f_u_modes" in data:
                 u = at_point(sb, vb, data["f_u_modes"][mode], cell, ref)
                 item["mode_shape"] = [float(v) for v in u]
-            if "f_vm_element" in data:
+            share = np.array([1.0 - ref[:, 0].sum(), *ref[:, 0]])
+            if "f_sigma" in data:
+                six = share @ data["f_sigma"][model.tets[cell]]
+                item["von_mises_pa"] = float(fem.von_mises(fem.full_tensor(six)))
+                item["principal_pa"] = [float(v) for v in np.linalg.eigvalsh(fem.full_tensor(six))[::-1]]
+                item["stress_pa"] = dict(zip(("xx", "yy", "zz", "xy", "yz", "xz"), (float(v) for v in six)))
+            elif "f_vm_element" in data:
                 item["von_mises_pa"] = float(data["f_vm_element"][cell])
+            elif "f_vm" in data and data["f_vm"].shape == (len(model.nodes_mm),):
+                item["von_mises_pa"] = float(share @ data["f_vm"][model.tets[cell]])
             if "f_T" in data:
                 item["temperature_k"] = float(scalar_at(sb, data["f_T"], cell, ref))
         out.append(item)

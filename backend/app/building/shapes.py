@@ -4,7 +4,7 @@ import manifold3d as mf
 import numpy as np
 
 from app.building import model as M
-from app.building import skeleton, walls
+from app.building import skeleton, slant, walls
 
 STEP_LIP = 25.0
 
@@ -286,16 +286,22 @@ def opening(h: dict, host: dict, o: dict, extra: float = 2.0):
     c, d, n, sag = walls.frame_at(host, o["at"], o["width"])
     z0 = M.base_z(h, host) + o["sill"]
     deep = host["thickness"] + 2.0 * (sag + extra)
+    deep /= math.cos(math.radians(host.get("slant") or 0.0))
+
+    def lean(s):
+        return slant.along(host, M.base_z(h, host), s)
+
     if o.get("form", "rect") == "rect":
-        return box(c[0], c[1], z0 + o["height"] / 2.0, o["width"], deep, o["height"], math.atan2(d[1], d[0]))
+        return lean(box(c[0], c[1], z0 + o["height"] / 2.0, o["width"], deep, o["height"], math.atan2(d[1], d[0])))
     m = np.array([[d[0], 0.0, d[1], c[0] - d[1] * deep / 2.0], [d[1], 0.0, -d[0], c[1] + d[0] * deep / 2.0], [0.0, 1.0, 0.0, z0]])
-    return mf.CrossSection([_ccw(opening_ring(o))]).extrude(deep).transform(m)
+    return lean(mf.CrossSection([_ccw(opening_ring(o))]).extrude(deep).transform(m))
 
 
 def in_opening(h: dict, host: dict, o: dict) -> list:
     """The frame of an opening: along the wall, to its left, up, from the middle of the sill in the wall's own middle."""
     c, d, n, _ = walls.frame_at(host, o["at"], o["width"])
-    return [d[0], n[0], 0.0, c[0], d[1], n[1], 0.0, c[1], 0.0, 0.0, 1.0, M.base_z(h, host) + o["sill"]]
+    k, up = slant.of(host), o["sill"]
+    return [d[0], n[0], n[0] * k, c[0] + n[0] * k * up, d[1], n[1], n[1] * k, c[1] + n[1] * k * up, 0.0, 0.0, 1.0, M.base_z(h, host) + up]
 
 
 def filler(h: dict, host: dict, o: dict):
@@ -328,7 +334,7 @@ def filler(h: dict, host: dict, o: dict):
         if not bars.is_empty():
             parts += (bars ^ inner).extrude(depth * 0.6).translate([0.0, 0.0, -depth * 0.3])
     m = np.array([[d[0], 0.0, d[1], c[0]], [d[1], 0.0, -d[0], c[1]], [0.0, 1.0, 0.0, z0]])
-    return parts.transform(m)
+    return slant.along(host, M.base_z(h, host), parts.transform(m))
 
 
 def stair_layout(e: dict, z: float) -> dict:
@@ -463,8 +469,10 @@ def stair(e: dict, z: float):
 
 def rail_path(h: dict, e: dict) -> list:
     host = h["elements"].get(e.get("host") or "")
-    if host is not None and host["kind"] == "stair":
-        lay = stair_layout(host, M.base_z(h, host))
+    if host is not None and host["kind"] in ("stair", "ramp"):
+        from app.building import ramps
+
+        lay = (ramps.layout if host["kind"] == "ramp" else stair_layout)(host, M.base_z(h, host))
         side = e.get("side", "left")
         got = lay["rails"].get(side) or next((v for v in lay["rails"].values() if v), [])
         out = []
@@ -511,8 +519,15 @@ def railing(h: dict, e: dict):
 
 def stair_well(h: dict, e: dict, slab_z: float, headroom: float = 2000.0, gap: float = 0.0) -> list:
     z = M.base_z(h, e)
-    lay = stair_layout(e, z)
     cs = mf.CrossSection()
+    if e["kind"] == "ramp":
+        from app.building import ramps
+
+        for ring in ramps.well(e, z, slab_z, headroom):
+            cs += mf.CrossSection([_ccw(ring)])
+        lay = {"treads": [], "landings": []}
+    else:
+        lay = stair_layout(e, z)
     for ring, top in lay["treads"]:
         if top + headroom > slab_z:
             cs += mf.CrossSection([_ccw(ring)])
@@ -520,7 +535,7 @@ def stair_well(h: dict, e: dict, slab_z: float, headroom: float = 2000.0, gap: f
         if zl + headroom > slab_z:
             cs += mf.CrossSection.square(list(size), True).rotate(float(e["direction"])).translate([float(c[0]), float(c[1])])
     if cs.is_empty():
-        raise M.BuildingError("The stair stays clear of that slab; no opening is needed.")
+        raise M.BuildingError("The %s stays clear of that slab; no opening is needed." % e["kind"])
     cs = cs.offset(0.5, mf.JoinType.Miter, 2.0).offset(gap - 0.5, mf.JoinType.Miter, 2.0).simplify(1.0)
     ring = max(cs.to_polygons(), key=lambda q: abs(M.area([list(x) for x in q])))
     return [[round(float(p[0]), 3), round(float(p[1]), 3)] for p in ring]

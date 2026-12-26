@@ -49,8 +49,8 @@
   "G57"
  ],
  "units_codes": {
-  "mm": "G71",
-  "in": "G70"
+  "mm": "G710",
+  "in": "G700"
  },
  "templates": {
   "header": [
@@ -70,6 +70,13 @@
    "T{tool} M6",
    "D1"
   ],
+  "approach": [
+   "G0 {xy}",
+   "G0 {zw}"
+  ],
+  "retract": [
+   "G0 SUPA Z0"
+  ],
   "spindle_cw": "S{rpm} M3",
   "spindle_ccw": "S{rpm} M4",
   "spindle_off": "M5",
@@ -83,19 +90,19 @@
   "dwell": "G4 F{seconds}",
   "cycle_drill": [
    "F{cf}",
-   "MCALL CYCLE81({r},{top},{clear},{z})"
+   "MCALL CYCLE81({home},{top},{clear},{z})"
   ],
   "cycle_dwell": [
    "F{cf}",
-   "MCALL CYCLE82({r},{top},{clear},{z},,{p})"
+   "MCALL CYCLE82({home},{top},{clear},{z},,{p})"
   ],
   "cycle_peck": [
    "F{cf}",
-   "MCALL CYCLE83({r},{top},{clear},{z},,{first},,0,0,0,1,1)"
+   "MCALL CYCLE83({home},{top},{clear},{z},,{first},,0,0,0,1,1)"
   ],
   "cycle_chip": [
    "F{cf}",
-   "MCALL CYCLE83({r},{top},{clear},{z},,{first},,0,0,0,1,0)"
+   "MCALL CYCLE83({home},{top},{clear},{z},,{first},,0,0,0,1,0)"
   ],
   "cycle_at": "G0 X{x} Y{y}",
   "cycle_cancel": "MCALL",

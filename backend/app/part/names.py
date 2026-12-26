@@ -49,6 +49,18 @@ def part_of(whole, piece) -> bool:
     return aside <= 1e-4 * max(big, 1.0) and abs(along) + small / 2.0 <= big / 2.0 + 1e-4 * max(big, 1.0)
 
 
+def alike(one, two) -> bool:
+    """Whether two signatures describe the same edge or face."""
+    size = "l" if one.get("l") is not None else "a"
+    a, b = one.get(size) or 0.0, two.get(size) or 0.0
+    tol = 1e-6 * max(a, 1.0)
+    return bool(b) and one.get("k") == two.get("k") and abs(a - b) <= tol and distance(one["c"], two["c"]) <= 1e-5 * max(a, 1.0)
+
+
+def within(whole, piece) -> bool:
+    return bool(piece) and (alike(whole, piece) or part_of(whole, piece))
+
+
 def creator(key: str) -> str:
     return key.split(":", 1)[0] if ":" in key else ""
 

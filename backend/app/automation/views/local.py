@@ -41,7 +41,7 @@ async def _send(method: str, path: str, params: dict | None, body) -> httpx.Resp
 
 
 AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video", "export", "import", "link", "materiallib", "save", "saveas", "save-check", "plot", "3dm"})
-AGENT_FILES = re.compile(r"^/api/(?:docs/[^/]+/(?:building/export|building/(?:schedules|designer)/[^/]+/export|building/steel/(?:schedule|lists)/export|bim/models/[^/]+/save|bim/bcf/(?:open|save)|review/(?:punch|takeoff|marks)/export|site/landxml/(?:import|export))|rebar/shape-tables/import)\Z")
+AGENT_FILES = re.compile(r"^/api/(?:docs/[^/]+/(?:building/export|building/(?:schedules|designer)/[^/]+/export|building/steel/(?:(?:schedule|lists)/export|nc1/import)|bim/models/[^/]+/save|bim/bcf/(?:open|save)|review/(?:punch|takeoff|marks|compare-sets)/export|site/landxml/(?:import|export))|rebar/shape-tables/import)\Z")
 PATHLIKE =re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
 
 
@@ -69,7 +69,27 @@ def call(method: str, path: str, params: dict | None = None, body=None) -> httpx
         if permitted(method, path, None):
             raise OpError("A query parameter that names a file or folder is not open to agents or macros.")
         raise OpError("%s names files or folders, so it is not open to agents or macros; a person can read it in the window." % path.split("/", 4)[-1])
-    return anyio.run(_send, method, path, params, body)
+    from app.automation import calls
+    from app.automation.views import names
+
+    why = names.refusal(_app(), method, path, body) if guarded_names() else ""
+    if why:
+        raise OpError(why)
+    call = calls.CURRENT.get()
+    if call is None:
+        return anyio.run(_send, method, path, params, body)
+    calls.check()
+    call.path = path.split("?", 1)[0]
+    try:
+        return anyio.run(_send, method, path, params, body)
+    finally:
+        call.path = ""
+
+
+def guarded_names() -> bool:
+    from app.core import guard
+
+    return guard.CALLER.get() == "agent"
 
 
 def detail(res: httpx.Response) -> str:

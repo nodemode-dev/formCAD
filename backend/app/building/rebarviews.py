@@ -3,6 +3,7 @@ import math
 import numpy as np
 
 from app.building import model as M
+from app.building import rebar as RB
 from app.building import steel
 from app.building.drawings import DrawingError, _dim
 
@@ -36,7 +37,7 @@ def _text(x, y, s, scale, h=2.5, al="bl", rot=0.0, layer="S-REBAR-TAG", e="") ->
 
 def _bars_of(e: dict) -> list:
     """The bars of a set by mark, each with its projected points still in the building."""
-    marks = e.get("bar_marks") or []
+    marks = RB.bar_names(e)
     out: dict = {}
     for i, b in enumerate(e["bars"]):
         out.setdefault(marks[i] if i < len(marks) else e.get("mark") or e["id"], []).append(np.asarray(b, float))

@@ -2,6 +2,7 @@ import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { t } from '../ui/i18n';
 import { button, buttons, checkCtl, keyedList, note, numberCtl, readout, section, selectCtl, textField } from './kit';
+import { lengthOf } from './lengths';
 import { bim, type Json } from './store';
 import { tools } from './tools';
 
@@ -44,7 +45,7 @@ export function typesPanel(): DockPanel {
       top.body.append(kind.el, list, done.el, buttons(
         button('New type', () => void bim.build<Json>('POST', 'types', { kind: kind.get(), name: free('New type') }).then((r) => { if (r) { current = String((r.result as Json).id); paint(); } }), 'primary'),
         button('Duplicate', () => { if (current) void bim.build<Json>('POST', `types/${enc(current)}/duplicate`, {}).then((r) => { if (r) current = String((r.result as Json).id); }); }),
-        button('Use for drawing', () => { if (current) { tools.options.types = { ...(tools.options.types as Json), [kind.get()]: current }; done.set(`${t('New ones are drawn as')} ${cur()?.name ?? ''}`); tools.refresh(); } }),
+        button('Use for drawing', () => { if (current) { tools.useType(kind.get(), current); done.set(`${t('New ones are drawn as')} ${cur()?.name ?? ''}`); } }),
       ), buttons(
         button('Give to picked', () => { const p = bim.pick; if (current && p?.model === 'B') void bim.build('POST', 'types/assign', { elements: [p.guid], type: current }); }),
         button('Show its elements', () => { if (current) bim.setTint('find', ((bim.building?.elements ?? []) as Json[]).filter((x) => x.type === current).map((x) => String(x.id))); }),
@@ -90,7 +91,7 @@ export function typesPanel(): DockPanel {
         r.addEventListener('change', (e) => {
           const f = e.target as HTMLInputElement;
           const k = f.dataset.k ?? '';
-          change((ls, i) => { const v = k === 'thickness' || k === 'k' ? (f.value.trim() === '' ? null : Number(f.value.replace(',', '.'))) : f.value; ls[i] = { ...ls[i], [k]: v }; if (k === 'material') { delete ls[i].k; delete ls[i].rho; delete ls[i].cp; } return ls; });
+          change((ls, i) => { const v = k === 'thickness' || k === 'k' ? (f.value.trim() === '' ? null : k === 'thickness' ? lengthOf(f.value) ?? NaN : Number(f.value.replace(',', '.'))) : f.value; ls[i] = { ...ls[i], [k]: v }; if (k === 'material') { delete ls[i].k; delete ls[i].rho; delete ls[i].cp; } return ls; });
         });
         r.addEventListener('click', (e) => {
           const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;

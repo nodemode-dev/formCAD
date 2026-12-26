@@ -1,0 +1,22 @@
+# Python checks of CI: only rules that point at a fault, no matter of taste. Run them with `ruff check`; ci.yml pins the version.
+target-version = "py312"
+line-length = 320
+include = ["backend/app/**/*.py", "backend/*.py", "backend/tests/**/*.py", "bim/*.py", "kernel/*.py", "mesher/*.py", "e2e/**/*.py", "setup/**/*.py", "release/**/*.py"]
+extend-exclude = ["**/venv", "**/build", "**/dist", "backend/dist-engine", "src-tauri"]
+
+[lint]
+select = [
+  "E9",      # does not parse
+  "F402", "F404", "F5", "F6", "F7", "F82",  # wrong formats, comparisons, jumps and unknown names
+  "F811",    # a second definition hides the first
+  "PLE",     # certain errors
+  "B002", "B003", "B005", "B012", "B013", "B014", "B015", "B016", "B020", "B021", "B022", "B025", "B029", "B030", "B031", "B032", "B033", "B035",
+  "S113",    # a request without a time limit
+  "S306", "S501", "S506",  # unsafe temporary names, TLS without checks, unsafe YAML
+  "S602", "S605",  # a shell started with text
+]
+
+[lint.per-file-ignores]
+"backend/tests/**" = ["F811"]
+"e2e/**" = ["F811"]
+"backend/app/cam3d/multiaxis.py" = ["F821"]  # `last` is set at the end of the loop that reads it

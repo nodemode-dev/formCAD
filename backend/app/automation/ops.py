@@ -1,8 +1,9 @@
 import base64
+import difflib
 import os
 import time
 
-from app.automation import honest
+from app.automation import calls, honest, params, takeoffwords
 from app.doc.document import CommandFailed
 from app.doc.service import DocumentFault, service
 
@@ -80,23 +81,64 @@ def judged(doc, out: dict, before: dict) -> dict:
     return out
 
 
+PLOTS = frozenset({"plot", "-plot", "exportpdf", "pngout", "svgout", "publish"})
+
+
 def execute(doc, name: str, args: dict | None = None) -> dict:
     from app.cmd import registry
 
     given = honest.Given(args or {})
     spec = registry.resolve(str(name).lstrip("'"))
+    wrong = params.misspelt(spec, args or {}) if spec is not None and spec.execute is not None else []
+    if wrong:
+        text = " ".join("%s does not know %s; did you mean %s?" % (spec.name.upper(), k, near) for k, near in wrong)
+        return dict(command_state(doc), ok=False, error="%s It takes %s. Nothing was changed." % (text, ", ".join(params.shown(spec))))
+    wrong = takeoffwords.refusal(args or {}) if spec is not None and spec.name == "takeoffjob" else ""
+    if spec is not None and spec.name in PLOTS and "inputs" not in (args or {}):
+        known = params.shown(spec) + ["all"]
+        odd = [str(k) for k in args or {} if k not in known]
+        near = [params.PLOT_WORDS.get(k) or next(iter(difflib.get_close_matches(k, known, 1, 0.6)), "") for k in odd]
+        wrong = " ".join("%s does not know %s%s" % (spec.name.upper(), k, "; did you mean %s?" % n if n else ".") for k, n in zip(odd, near)) + " It takes %s. Nothing was written." % ", ".join(known) if odd else ""
+    if wrong:
+        return dict(command_state(doc), ok=False, error=wrong)
+    lost, any_left = missing(doc, args or {}) if spec is not None and spec.execute is not None else ([], True)
+    if lost and not any_left:
+        return dict(command_state(doc), ok=False, error="There is no object %s in this document, so nothing was changed. formcad_query_entities lists the handles." % ", ".join(map(str, lost[:20])))
     with doc.lock:
+        calls.check()
         before, last = honest.broken(doc), (doc.undo.steps or [None])[-1]
         out = shape(doc.get_runner().run_command(str(name), given))
         if not out["ok"]:
-            out["error"] = honest.plain_error(out["error"], spec)
+            out["error"] = honest.wrong_kind(out["error"], spec, args or {}) or honest.plain_error(out["error"], spec)
         elif spec is not None and spec.execute is not None and not isinstance(dict(args or {}).get("inputs"), list):
             unread = [k for k in dict(args or {}) if k not in given.read]
-            known = honest.takes(spec) if unread else []
+            known = params.shown(spec) if unread else []
             odd = [k for k in unread if k not in known]
             if odd:
-                return left_out(doc, spec, out, odd, known, (doc.undo.steps or [None])[-1] is not last)
+                return left_out(doc, spec, out, odd, params.shown(spec),(doc.undo.steps or [None])[-1] is not last)
+        if lost and out["ok"]:
+            out["warnings"] = ["There is no object %s; the command worked on the others." % ", ".join(map(str, lost[:20]))]
+        made = out.get("result")
+        if spec is not None and spec.name in STARTERS and out["ok"] and isinstance(made, dict) and made.get("doc") in service.docs:
+            out["result"] = dict(made, **unit_words(service.docs[made["doc"]]))
         return judged(doc, out, before)
+
+
+STARTERS = frozenset({"new", "qnew", "newfromtemplate"})
+
+
+def unit_words(doc) -> dict:
+    found = honest.units(doc)
+    return dict(found, units_note="Lengths in this document are in %s. formcad_new_document takes units (%s) to choose others." % (found["units"], ", ".join(honest.UNIT_CODES)))
+
+
+def missing(doc, args: dict) -> tuple:
+    """The handles in handle and handles that no object has, and whether one of them is there."""
+    asked = [args.get("handle"), *(args["handles"] if isinstance(args.get("handles"), list) else [])]
+    asked = [int(h) for h in asked if isinstance(h, (int, float)) and not isinstance(h, bool) or isinstance(h, str) and h.isdigit()]
+    with doc.lock:
+        lost = [h for h in dict.fromkeys(asked) if h not in doc.drawing.ents]
+    return lost, len(lost) < len(dict.fromkeys(asked))
 
 
 def left_out(doc, spec, out: dict, odd: list, known: list, changed: bool) -> dict:
@@ -453,7 +495,7 @@ def open_path(path: str) -> dict:
 
 
 def described(doc) -> dict:
-    return dict(doc.summary(), **honest.units(doc))
+    return dict(doc.opened(), **honest.units(doc))
 
 
 def new_doc(name: str = "", template: str = "", units: str = "") -> dict:
@@ -465,6 +507,8 @@ def new_doc(name: str = "", template: str = "", units: str = "") -> dict:
     if unit and unit not in honest.UNIT_CODES:
         raise OpError("Unknown unit %s. Use %s." % (units, ", ".join(honest.UNIT_CODES)))
     chosen = str(template or "").strip()
+    if chosen.lower() == "bim" and unit not in ("", "mm"):
+        raise OpError("A building project is always in millimetres, so units %s would be wrong here. Leave units out and give lengths in mm. Nothing was made." % unit)
     usual = "" if chosen or unit else str(sv.session_value("QNEWTEMPLATE") or "").strip()
     start = chosen or usual or ({"mm": "metric", "cm": "metric", "m": "metric"}.get(unit, "imperial") if unit else "")
     doc = guarded(lambda: service.new(name or "", start))

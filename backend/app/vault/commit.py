@@ -67,6 +67,11 @@ def new_doc_id(c, name: str) -> str:
     return "D-" + base
 
 
+def later_than(c, parents: list) -> int:
+    """Now, but never before the version this one is built on: that one may come from a computer whose clock is ahead."""
+    return max([now(), *(r["ts"] for x in parents if (r := c.execute("SELECT ts FROM version WHERE hash=?", (x,)).fetchone()))])
+
+
 def store_version(v: Vault, c, doc: str, p: Prepared, parents: list, message: str, who: str) -> bytes:
     entries = []
     for m in p.members:
@@ -85,7 +90,7 @@ def store_version(v: Vault, c, doc: str, p: Prepared, parents: list, message: st
             start = end
         listing = json.dumps({"chunker": cdc.NAME, "size": len(p.data), "chunks": ids}, separators=(",", ":")).encode()
         raw = v.put(c, listing, "chunks")
-    ts = now()
+    ts = later_than(c, parents)
     ident = json.dumps({"doc": doc, "root": root.hex(), "parents": [x.hex() for x in parents], "author": who, "ts": ts, "message": message, "container": p.container.hex(), "recipe": recipe_id.hex(), "raw": raw.hex() if raw else "", "format": FORMAT, "nonce": os.urandom(4).hex()}, sort_keys=True).encode()
     h = digest(ident)
     if c.execute("SELECT COUNT(*) FROM version").fetchone()[0] >= MAX_VERSIONS:

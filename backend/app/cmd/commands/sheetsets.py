@@ -199,7 +199,47 @@ def sheetpublish_exec(ctx, args):
     return out_run(ctx, args, "pdf")
 
 
-@command("sheetpackage", group=GROUP, label="Package Sheet Set", description="Pack a sheet set, its drawings and every file they need into one zip. Args: set_path, path.", menu="File > Package Sheet Set...", undoable=False)
+def pack_drawing(ctx, target) -> dict:
+    try:
+        ops.allowed(os.path.realpath(os.path.expanduser(str(target))))
+        return package.drawing(ctx.doc, target)
+    except SheetSetError as err:
+        raise CommandError(str(err))
+
+
+@command("etransmit", aliases=("packdrawing",), group=GROUP, label="Package Drawing", description="Pack the drawing with its outside drawings, pictures, PDF files, data files, plot style files and shape fonts into one zip, with a list of what is inside and what is missing. Args: path.", menu="File > Package Drawing...", undoable=False)
+def etransmit(ctx):
+    if not ctx.doc.path:
+        raise CommandError("Save the drawing first, so that the files beside it can be found.")
+    std = os.path.splitext(ctx.doc.path)[0] + ".zip"
+    o = yield ctx.text("Enter path of the ZIP file to write", std)
+    if o.kind not in ("text", "enter"):
+        return
+    told(ctx, pack_drawing(ctx, o.value if o.kind == "text" else std))
+
+
+def told(ctx, got) -> None:
+    for m in got["missing"]:
+        ctx.say("Missing: %s %s" % (m["what"], m["path"]))
+    for c in got["clashes"]:
+        ctx.say(c)
+    if got["unsaved"]:
+        ctx.say("The package holds the drawing as it was last saved. Save it and pack again to send the latest changes.")
+    if got["fonts"]:
+        ctx.say("Fonts that the other computer needs itself: %s." % ", ".join(got["fonts"]))
+    ctx.say("%d file(s) packed into %s." % (got["files"], got["path"]))
+
+
+@executes("etransmit")
+def etransmit_exec(ctx, args):
+    if not ctx.doc.path:
+        raise CommandError("Save the drawing first, so that the files beside it can be found.")
+    got = pack_drawing(ctx, args.get("path") or os.path.splitext(ctx.doc.path)[0] + ".zip")
+    told(ctx, got)
+    return got
+
+
+@command("sheetpackage",group=GROUP, label="Package Sheet Set", description="Pack a sheet set, its drawings and every file they need into one zip. Args: set_path, path.", menu="File > Package Sheet Set...", undoable=False)
 def sheetpackage(ctx):
     yield from ask_out(ctx, "zip")
 

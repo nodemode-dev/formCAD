@@ -5,10 +5,12 @@ import tempfile
 import numpy as np
 
 from app.interchange import stepio
-from app.interchange.brep import shapetext, stepout
+from app.interchange.brep import check, shapetext, stepout
 from app.interchange.brep.model import BrepError, Node
 from app.interchange.errors import InterchangeError, Report
 from app.solid import work
+
+AGAIN = 20
 
 
 def split(node, M=None, trail=(), out=None):
@@ -58,9 +60,9 @@ def drawing(root, path, fmt, report, target=None, options=None, unit="mm", tol=1
                 light = None
         if len(done) < len(heavy):
             light, done = root, []
-        d = None
+        d = found = None
         if light is not None:
-            d = through_step(light, stem, tmp, report, target, options, unit, tol)
+            d, found = best(light, stem, tmp, report, target, options, unit, tol)
         if d is None:
             if not done:
                 raise InterchangeError("The file holds no solids or surfaces that can be read.", "empty")
@@ -74,16 +76,58 @@ def drawing(root, path, fmt, report, target=None, options=None, unit="mm", tol=1
     row = dict(report.extra.get("interchange") or {})
     row.update(kind=fmt, schema="")
     report.extra["interchange"] = row
-    broken = []
-    for e in d.entities("model"):
-        if e.kind == "solidbody":
-            e.source = {**e.source, "format": fmt, "file": stem}
-            s = e.summary or {}
-            if not s.get("valid") or (s.get("solids") and not s.get("closed")):
-                broken.append(e.name)
-    if broken:
-        report.warn("%d bod%s did not pass the kernel's check: %s." % (len(broken), "y" if len(broken) == 1 else "ies", ", ".join(broken[:8])))
+    solids = [e for e in d.entities("model") if e.kind == "solidbody"]
+    for e in solids:
+        e.source = {**e.source, "format": fmt, "file": stem}
+    if done or found is None:
+        found = check.compare(d, (check.bodies_of(light) if light is not None else []) + [r[1] for r in done], solids, kept_numbers(options))
+    check.said(d, found, report)
     return d
+
+
+def kept_numbers(options) -> bool:
+    return str((options or {}).get("unit_choice") or "").lower() == "keep"
+
+
+def best(root, stem, tmp, report, target, options, unit, tol):
+    """The drawing the kernel makes of a tree, and how it compares with the file. A tree that comes back wrong is tried again
+    with more room between its edges and faces, and the better result is kept."""
+    bodies = check.bodies_of(root)
+    kept = None
+    for n, room in enumerate((tol, tol, 1e-3, 1e-2) if len(bodies) <= AGAIN else (tol,)):
+        if n == 1:
+            turned = [f for b in bodies for f in b.extra.get("turned") or ()]
+            for f in {id(f): f for f in turned}.values():
+                f.same = not f.same
+            if not turned:
+                continue
+        said = Report()
+        try:
+            d = through_step(root, stem, tmp, said, target, options, unit, room)
+        except InterchangeError:
+            if kept is None:
+                raise
+            continue
+        if d is None:
+            break
+        res = check.compare(d, bodies, [e for e in d.entities("model") if e.kind == "solidbody"], kept_numbers(options))
+        if kept is None or len(res["bad"]) < len(kept[1]["bad"]):
+            kept = (d, res, said)
+        if not any(r["why"] in ("damaged", "volume") for r in res["bad"]):
+            break
+    if kept is None:
+        return None, None
+    d, res, said = kept
+    for text in said.notes:
+        report.note(text)
+    for text in said.warnings:
+        report.warn(text)
+    for k, v in said.dropped.items():
+        report.drop(k, v)
+    for k, v in said.counts.items():
+        report.count(k, v)
+    report.extra.update(said.extra)
+    return d, res
 
 
 def through_step(root, stem, tmp, report, target, options, unit, tol):
@@ -95,7 +139,7 @@ def through_step(root, stem, tmp, report, target, options, unit, tol):
     if not n:
         return None
     inner = Report()
-    d = stepio.read_into(mid, ".step", inner, target, {**(options or {}), "pmi": False})
+    d = stepio.read_into(mid, ".step", inner, target, {**(options or {}), "pmi": False, "check": False})
     for note in inner.notes:
         if not note.startswith(("File schema", "Assembly structure read")):
             report.note(note)

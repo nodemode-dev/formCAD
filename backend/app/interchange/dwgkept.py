@@ -167,3 +167,41 @@ def _strokes(graphics: bytes) -> list:
                 out.append(pts)
                 left -= len(pts)
     return out
+
+
+def dress(d) -> None:
+    """Gives the kept entities of a drawing the layer, colour, linetype and lineweight that the file states for them."""
+    for e in d.ents.values():
+        if e.kind != "unknown":
+            continue
+        tags = (e.raw or {}).get("dxf_tags")
+        if not tags or str(tags[0][1]) != TYPE:
+            continue
+        got = {}
+        for c, v in tags:
+            if int(c) == 100 and str(v) == MARK:
+                break
+            got.setdefault(int(c), v)
+        e.layer = str(got.get(8) or e.layer or "0")
+        if 420 in got:
+            e.color = "#%06X" % (int(got[420]) & 0xFFFFFF)
+        elif 62 in got:
+            e.color = int(got[62])
+        if 6 in got:
+            e.linetype = {"BYLAYER": "ByLayer", "BYBLOCK": "ByBlock"}.get(str(got[6]).upper(), str(got[6]))
+        if 60 in got:
+            e.visible = not int(got[60])
+
+
+NAMES = {8: "layer", 6: "linetype", 62: "color", 420: "true_color", 60: "invisible", 48: "ltscale", 370: "lineweight", 440: "transparency"}
+
+
+def stated(e):
+    """The common values of a kept entity. The DXF library does not name them for a type it does not know."""
+    from app.interchange.dwgstraight import Stand
+
+    try:
+        tags = e.xtags.get_subclass("AcDbEntity")
+    except Exception:
+        tags = ()
+    return Stand(TYPE, {NAMES[t.code]: t.value for t in tags if t.code in NAMES})

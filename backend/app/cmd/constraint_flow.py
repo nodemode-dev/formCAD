@@ -32,6 +32,19 @@ def aperture(ctx) -> float:
     return float(ctx.doc.view.get("height", 100.0)) * 0.02
 
 
+def catch(ctx, ent, pt) -> float:
+    """How near a pick must be to a corner or a centre to mean that point and not the side or the curve it lies on."""
+    limit = aperture(ctx)
+    if ent.kind in ("circle", "arc"):
+        return min(limit, ent.radius * min(0.5, ((ent.end_angle - ent.start_angle) % math.tau or math.tau) / 4.0 if ent.kind == "arc" else 0.5))
+    if ent.kind == "line":
+        return min(limit, math.dist(ent.start[:2], ent.end[:2]) / 4.0)
+    if ent.kind == "lwpolyline":
+        i = int(segment_at(ent, pt)[1:])
+        return min(limit, math.dist(ent.vertices[i]["p"][:2], ent.vertices[(i + 1) % len(ent.vertices)]["p"][:2]) / 4.0)
+    return limit
+
+
 def near_part(ent, pt, limit):
     best = None
     if ent.kind == "lwpolyline":
@@ -105,12 +118,12 @@ def decode(ctx, r, mode: str):
         return [h, nearest_part(ent, pt) if pt else DEFAULT_PART.get(ent.kind, "whole")]
     if ent.kind == "lwpolyline":
         if mode == "either" and pt:
-            part = near_part(ent, pt, aperture(ctx))
+            part = near_part(ent, pt, catch(ctx, ent, pt))
             if part:
                 return [h, part]
         return [h, segment_at(ent, pt) if pt else "s0"]
     if mode == "either" and pt:
-        part = near_part(ent, pt, aperture(ctx))
+        part = near_part(ent, pt, catch(ctx, ent, pt))
         if part:
             return [h, part]
     return [h, "whole"]

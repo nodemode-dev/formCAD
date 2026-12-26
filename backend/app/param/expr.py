@@ -10,12 +10,13 @@ FUNCTIONS = {
     "sqrt": (1, math.sqrt), "abs": (1, abs), "floor": (1, math.floor), "ceil": (1, math.ceil), "round": (1, lambda v: float(round(v))),
     "sin": (1, lambda v: math.sin(math.radians(v))), "cos": (1, lambda v: math.cos(math.radians(v))), "tan": (1, lambda v: math.tan(math.radians(v))),
     "asin": (1, lambda v: math.degrees(math.asin(v))), "acos": (1, lambda v: math.degrees(math.acos(v))), "atan": (1, lambda v: math.degrees(math.atan(v))),
-    "atan2": (2, lambda a, b: math.degrees(math.atan2(a, b))), "min": (2, min), "max": (2, max), "pow": (2, math.pow), "hypot": (2, math.hypot),
+    "atan2": (2, lambda a, b: math.degrees(math.atan2(a, b))), "min": (0, min), "max": (0, max), "mod": (2, lambda a, b: a - b * math.floor(a / b)), "roundto": (2, lambda v, s: s * math.floor(v / s + 0.5)), "if": (3, None), "and": (0, lambda *a: float(all(a))), "or": (0, lambda *a: float(any(a))), "not": (1, lambda v: float(not v)), "pow": (2, math.pow), "hypot": (2, math.hypot),
     "ln": (1, math.log), "log": (1, math.log10), "exp": (1, math.exp), "sign": (1, lambda v: (v > 0) - (v < 0)),
 }
 RESERVED = set(CONSTANTS) | set(FUNCTIONS) | U.unit_names()
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-TOKEN_RE = re.compile(r"\s*(?:(?P<num>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)|'(?P<quoted>[^']+)'|(?P<op>[-+*/^(),@]))")
+TOKEN_RE = re.compile(r"\s*(?:(?P<num>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|(?P<name>[A-Za-z_][A-Za-z0-9_]*)|'(?P<quoted>[^']+)'|(?P<op><=|>=|==|!=|<>|[-+*/^(),@<>=])|" r'"(?P<text>[^"]*)")')
+COMPARE = {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b, "=": lambda a, b: a == b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<>": lambda a, b: a != b}
 
 
 class ExprError(ValueError):
@@ -45,7 +46,8 @@ def tokenize(src: str) -> list:
         if m is None:
             raise ExprError("Unexpected character '%s'." % src[pos:].lstrip()[:1])
         kind = m.lastgroup
-        out.append((kind, m.group(kind), m.start(kind) if kind != "quoted" else m.start(kind) - 1, m.end(kind) if kind != "quoted" else m.end(kind) + 1))
+        mark = 1 if kind in ("quoted", "text") else 0
+        out.append((kind, m.group(kind), m.start(kind) - mark, m.end(kind) + mark))
         pos = m.end()
     return out
 
@@ -71,9 +73,46 @@ class _Parser:
     def parse(self):
         if not self.t:
             raise ExprError("The expression is empty.")
-        node = self.sum()
+        node = self.logical()
         if self.peek() is not None:
             raise ExprError("Unexpected '%s'." % self.peek()[1])
+        return node
+
+    def word(self, text):
+        tok = self.peek()
+        return tok is not None and tok[0] == "name" and tok[1].lower() == text
+
+    def logical(self):
+        """Conditions joined by and, or and not, as in a > 1 and b < 2. and binds closer than or."""
+        node = self.joined()
+        while self.word("or"):
+            self.take()
+            node = ("call", "or", [node, self.joined()])
+        return node
+
+    def joined(self):
+        node = self.negated()
+        while self.word("and"):
+            self.take()
+            node = ("call", "and", [node, self.negated()])
+        return node
+
+    def negated(self):
+        after = self.t[self.i + 1] if self.i + 1 < len(self.t) else None
+        if self.word("not") and after is not None and not (after[0] == "op" and after[1] in ("(", ")", ",")):
+            self.enter()
+            self.take()
+            node = ("call", "not", [self.negated()])
+            self.depth -= 1
+            return node
+        return self.compared()
+
+    def compared(self):
+        node = self.sum()
+        tok = self.peek()
+        if tok is not None and tok[0] == "op" and tok[1] in COMPARE:
+            self.take()
+            return ("bin", tok[1], node, self.sum())
         return node
 
     def enter(self):
@@ -128,12 +167,14 @@ class _Parser:
             return ("num", float(text), unit)
         if kind == "op" and text == "(":
             self.enter()
-            node = self.sum()
+            node = self.logical()
             self.depth -= 1
             if not self.op(")"):
                 raise ExprError("A closing parenthesis is missing.")
             self.take()
             return node
+        if kind == "text":
+            return ("text", text)
         if kind == "quoted":
             name, _, sk = text.partition("@")
             return ("name", name.strip(), sk.strip() or None)
@@ -146,7 +187,7 @@ class _Parser:
                 if not self.op(")"):
                     while True:
                         self.enter()
-                        args.append(self.sum())
+                        args.append(self.logical())
                         self.depth -= 1
                         if self.op(","):
                             self.take()
@@ -156,7 +197,9 @@ class _Parser:
                     raise ExprError("A closing parenthesis is missing.")
                 self.take()
                 want = FUNCTIONS[text.lower()][0]
-                if len(args) != want:
+                if want == 0 and not args:
+                    raise ExprError("%s needs at least one argument." % text)
+                if want and len(args) != want:
                     raise ExprError("%s takes %d argument%s." % (text, want, "" if want == 1 else "s"))
                 return ("call", text.lower(), args)
             sk = None
@@ -220,21 +263,43 @@ def has_units(src: str) -> bool:
 
 
 def pure_number(src: str) -> bool:
-    return not references(src) and not has_units(src)
+    return not references(src) and not has_units(src) and not any(n[0] == "text" for n in walk(parse(src)))
 
 
-def evaluate(src: str, d, lookup):
+def number(v) -> float:
+    if isinstance(v, str):
+        raise ExprError('"%s" is text; a number is needed here.' % v)
+    return v
+
+
+def evaluate(src: str, d, lookup, text=False):
+    """The value of an expression. Text such as "M8" may be compared and passed on, and is a result only where `text` allows it."""
     def ev(n):
+        v = walked(n)
+        return v if n[0] in ("text", "name", "call") else number(v)
+
+    def walked(n):
         k = n[0]
+        if k == "text":
+            return n[1]
         if k == "num":
             return n[1] * U.factor(d, n[2]) if n[2] else n[1]
         if k == "name":
             return lookup(n[1], n[2])
         if k == "neg":
-            return -ev(n[1])
+            return -number(ev(n[1]))
         if k == "bin":
             a, b = ev(n[2]), ev(n[3])
             o = n[1]
+            if o in COMPARE:
+                if isinstance(a, str) and isinstance(b, str):
+                    a, b = a.strip().casefold(), b.strip().casefold()
+                elif isinstance(a, str) or isinstance(b, str):
+                    number(a), number(b)
+                elif o in ("=", "==", "!=", "<>") and abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b)):
+                    b = a
+                return float(COMPARE[o](a, b))
+            a, b = number(a), number(b)
             if o == "+":
                 return a + b
             if o == "-":
@@ -250,13 +315,19 @@ def evaluate(src: str, d, lookup):
             except (ValueError, OverflowError):
                 raise ExprError("The power is not defined.")
             return r
+        if n[1] == "if":
+            return ev(n[2][1] if number(ev(n[2][0])) else n[2][2])
         fn = FUNCTIONS[n[1]][1]
+        args = [number(ev(a)) for a in n[2]]
         try:
-            return float(fn(*[ev(a) for a in n[2]]))
+            return float(fn(*args))
         except (ValueError, OverflowError, ZeroDivisionError):
             raise ExprError("%s is not defined for that value." % n[1])
 
-    v = float(ev(parse(src)))
+    v = ev(parse(src))
+    if isinstance(v, str):
+        return v if text else number(v)
+    v = float(v)
     if not math.isfinite(v):
         raise ExprError("The result is not a finite number.")
     return v

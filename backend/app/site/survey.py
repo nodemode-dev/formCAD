@@ -6,7 +6,8 @@ import re
 import numpy as np
 
 from app.doc import ids
-from app.site.tin import SiteError, reads_a_file
+from app.site import fieldbook
+from app.site.tin import MAX_TIN, SiteError, decimate, reads_a_file
 
 MARKS = ("cross", "circle", "square", "triangle", "tree", "dot", "none")
 ORDERS = ("auto", "pnezd", "penzd", "nezd", "enzd", "xyz")
@@ -52,6 +53,8 @@ def read_file(path: str, order: str = "auto", unit: str = "", else_m: float = 1.
         raise SiteError("The unit of a survey file is %s." % ", ".join(UNITS))
     if ext in (".dxf", ".dwg"):
         return read_dxf(path, UNITS[unit] if unit else 0.0, else_m)
+    if ext in fieldbook.KINDS:
+        return fieldbook.read(path)
     size = UNITS[unit] if unit else else_m
     mm = size * 1000.0
     if order not in ORDERS:
@@ -383,7 +386,7 @@ def surface(St: dict, doc_id: str, raw: dict) -> dict:
         raise SiteError("That group holds fewer than three points.")
     keep = set(ids)
     brk = [l["points"] for l in linework(St) if l["breakline"] and any(i in keep for i in l["ids"])] if raw.get("lines", True) else []
-    out = add_surface(St, doc_id, {"points": pts, "breaklines": brk + (raw.get("breaklines") or []), "max_edge": raw.get("max_edge") or 0, "name": raw.get("name") or "Survey ground"})
+    out = add_surface(St, doc_id, {"points": decimate(np.asarray(pts, float), MAX_TIN // 2), "given": len(pts), "breaklines": brk + (raw.get("breaklines") or []), "max_edge": raw.get("max_edge") or 0, "name": raw.get("name") or "Survey ground"})
     return {**out, "breaklines": len(brk) + len(raw.get("breaklines") or [])}
 
 

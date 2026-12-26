@@ -20,7 +20,7 @@ def callout_text(size: str, count: int) -> str:
 def callouts(doc, view) -> list:
     """One callout for each size of hole: the text and the circle it is hung on."""
     d = doc.drawing
-    unit = drawview.unit_mm(d, view)
+    unit = drawview.shown_mm(d)
     groups = {}
     for hole in holetable.find(doc, view):
         if hole.get("circle"):
@@ -54,30 +54,76 @@ def features(doc, view, what: str) -> list:
             if ed["type"] == "circle" and ed.get("style") in SEEN:
                 out.append({"p": [float(ed["c"][0]), float(ed["c"][1])], "link": {"e": ed["id"], "t": "center"}})
     if what in ("corners", "all"):
+        round_ends = tangent_ends(viewsrc.edges(d, view))
+        pts = []
         for ed in viewsrc.edges(d, view):
             if ed["type"] == "line" and ed.get("style") in SEEN:
                 for k, t in ((0, "start"), (1, "end")):
-                    out.append({"p": [float(ed["p"][k][0]), float(ed["p"][k][1])], "link": {"e": ed["id"], "t": t}})
+                    if (ed["id"], t) not in round_ends:
+                        pts.append({"p": [float(ed["p"][k][0]), float(ed["p"][k][1])], "link": {"e": ed["id"], "t": t}})
+        out += pts + extremes(d, view, pts)
+    return out
+
+
+def tangent_ends(edges) -> set:
+    """Ends of straight edges that run smoothly into a rounded corner; nobody measures to those."""
+    arcs = [(ed, viewsrc.edge_point(ed, {"t": t})) for ed in edges if ed["type"] == "arc" and ed.get("style") in SEEN for t in ("start", "end")]
+    out = set()
+    lines = [ed for ed in edges if ed["type"] == "line" and ed.get("style") in SEEN]
+    ends = {}
+    for ed in lines:
+        (ax, ay), (bx, by) = ed["p"][0][:2], ed["p"][1][:2]
+        size = math.hypot(bx - ax, by - ay)
+        if size > 1e-9:
+            ends.setdefault((round(ax, 4), round(ay, 4)), []).append((ed["id"], "start", (bx - ax) / size, (by - ay) / size))
+            ends.setdefault((round(bx, 4), round(by, 4)), []).append((ed["id"], "end", (ax - bx) / size, (ay - by) / size))
+    soft = {(round(p[0], 4), round(p[1], 4)) for ed in edges if ed["type"] == "line" and ed.get("style") == "tangent" for p in ed["p"]}
+    for spot, met in ends.items():
+        if (spot in soft or any(m[2] * met[0][2] + m[3] * met[0][3] < 0.0 for m in met)) and all(abs(m[2] * met[0][3] - m[3] * met[0][2]) < 1e-6 for m in met):
+            out.update((m[0], m[1]) for m in met)
+    for ed in lines:
+        (ax, ay), (bx, by) = ed["p"][0][:2], ed["p"][1][:2]
+        size = math.hypot(bx - ax, by - ay)
+        for t, (x, y) in (("start", (ax, ay)), ("end", (bx, by))):
+            for arc, q in arcs:
+                r = float(arc["r"])
+                if size > 1e-9 and math.hypot(q[0] - x, q[1] - y) <= 1e-5 * max(1.0, r) and abs((x - arc["c"][0]) * (bx - ax) + (y - arc["c"][1]) * (by - ay)) <= 1e-4 * r * size:
+                    out.add((ed["id"], t))
+    return out
+
+
+def extremes(d, view, pts) -> list:
+    """The outer edges of the view that no corner reaches, as with a plate with rounded corners."""
+    box = viewsrc.outline(d, view)
+    if box is None:
+        return []
+    tol = 1e-5 * max(1.0, box[2] - box[0], box[3] - box[1])
+    out = []
+    for name in ("ll", "lr", "ul", "ur"):
+        p = [box[i] for i in viewsrc.CORNERS[name]]
+        if not all(any(abs(q["p"][axis] - p[axis]) <= tol for q in pts) for axis in (0, 1)):
+            out.append({"p": p, "link": {"e": viewsrc.OUTLINE, "t": name}})
     return out
 
 
 def corner(doc, view) -> dict:
+    """Where dimensions start: the lower left corner, or the place where the left and the lower edge would meet."""
     d = doc.drawing
-    box = viewops.view_box(d, view)
-    pts = features(doc, view, "corners")
-    if not pts:
-        return {"p": [box[0], box[1]], "link": None}
-    best = min(pts, key=lambda q: (math.hypot(q["p"][0] - box[0], q["p"][1] - box[1]), q["link"]["e"]))
-    return best
+    box = viewsrc.outline(d, view) or viewops.view_box(d, view)
+    tol = 1e-5 * max(1.0, box[2] - box[0], box[3] - box[1])
+    for q in features(doc, view, "corners"):
+        if abs(q["p"][0] - box[0]) <= tol and abs(q["p"][1] - box[1]) <= tol:
+            return q
+    return {"p": [box[0], box[1]], "link": {"e": viewsrc.OUTLINE, "t": "ll"}}
 
 
 def steps(points, axis: int, datum) -> list:
     """The points sorted along one axis, one for each distance from the datum."""
     out = []
     for q in sorted(points, key=lambda q: (q["p"][axis], q["p"][1 - axis], q["link"]["e"])):
-        if abs(q["p"][axis] - datum["p"][axis]) <= 1e-6:
+        if abs(q["p"][axis] - datum["p"][axis]) <= 1e-4:
             continue
-        if not out or abs(q["p"][axis] - out[-1]["p"][axis]) > 1e-6:
+        if not out or abs(q["p"][axis] - out[-1]["p"][axis]) > 1e-4:
             out.append(q)
     return out
 

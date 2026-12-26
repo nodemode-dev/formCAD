@@ -21,12 +21,15 @@ from app.review import pages as P
 from app.review import plansets as PS
 from app.review import registration as RG
 from app.review import revisions as RV
+from app.review import setcompare as SC
 from app.review import sheets as SH
 from app.review import sheettext as ST
+from app.review import shown
 from app.review import snapping as SN
 from app.review import store as S
 from app.review import symbols as SY
 from app.review import takeoff as T
+from app.routers import review_pdf
 from app.routers.bim import _author
 from app.services import bim
 
@@ -167,9 +170,13 @@ def _page_file(doc_id: str, sid: str, n: int) -> tuple:
     """The file of a sheet, and whether its own markups are drawn with it because the review did not read them."""
     def run(R, d):
         S.page_of(R, sid, n)
-        return S.file_of(R, sid), not R["sets"][sid].get("marks_read") or n > R["sets"][sid].get("marks_to", 0)
+        return S.file_of(R, sid), not R["sets"][sid].get("marks_read") or n > R["sets"][sid].get("marks_to", 0), shown.wants(R, sid)
 
-    return read(doc_id, run)
+    path, marks, wants = read(doc_id, run)
+    try:
+        return shown.copy(path, *wants), marks
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
 
 
 def _source(path: str) -> str:
@@ -211,6 +218,7 @@ def add_set(doc_id: str, body: SetBody) -> dict:
     if body.password:
         pdfwork.unlock(full, body.password)
     info, found, why, when = calc(doc_id, lambda R: _opened(full))
+    PS.name_pages(full, info)
 
     def run(R, d):
         st = S.add_set(R, full, body.name, info)
@@ -259,7 +267,7 @@ def sync_set(doc_id: str, sid: str) -> dict:
         return found, when
 
     found, when = calc(doc_id, look)
-    return edit(doc_id, "REVIEWSYNC", lambda R, d: M.sync(R, sid, found, when))
+    return edit(doc_id, "REVIEWSYNC", lambda R, d: M.take(R, sid, found, when))
 
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/relink")
@@ -442,7 +450,7 @@ def mark_image(doc_id: str, mid: str) -> Response:
         return m and {"image": kept.path_of(d.drawing, m)}
 
     m = read(doc_id, run)
-    if m is None or reach.linked(m["image"], _doc(doc_id).path) or not os.path.isfile(m["image"] or ""):
+    if m is None or reach.linked(m["image"], reach.home(_doc(doc_id))) or not os.path.isfile(m["image"] or ""):
         raise HTTPException(404, "The picture of that markup was not found.")
     kind = underlays.kind_of(m["image"])
     if kind not in ("png", "jpeg"):
@@ -480,22 +488,35 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
         return calc(doc_id, lambda R: _flat(R, sid, target))
 
     def run(R):
-        own =os.path.realpath(S.file_of(R, sid)) == os.path.realpath(target)
+        path = S.file_of(R, sid)
+        own = os.path.realpath(path) == os.path.realpath(target)
+        rows = review_pdf.signed_guard(R, sid, target, bool((body.model_extra or {}).get("signed"))) if R["sets"][sid]["kind"] == "pdf" else []
+        before = review_pdf.signed_part(rows, path)
+        others = PS.current(R, sid)
         out = PS.annotate_pdf(R, sid, target)
+        out.update(review_pdf.signed_after(rows, path, target, before))
+        if others and any(others[0].values()):
+            out["taken_over"] = others[0]
+        waiting = sum(1 for m in R["marks"] if m["set"] == sid and review_pdf.is_removal(m))
+        if waiting:
+            out["warning"] = "%s only marked for removal. The words there can still be read in this file; redact takes them out." % ("1 place is" if waiting == 1 else "%d places are" % waiting)
         if not own:
-            return out, None, ""
+            return out, None, "", None
         when = M.stamp(target)
         try:
-            return out, P.apart("app.review.notes:read_all", target, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True), when
+            return out, P.apart("app.review.notes:read_all", target, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True), when, others
         except P.PageError:
-            return out, None, ""
+            return out, None, "", None
 
     own_uid(doc_id, sid)
-    out, found, when = calc(doc_id, run)
+    out, found, when, others = calc(doc_id, run)
     if found is not None:
         def note(R, d):
+            if others:
+                M.take(R, sid, *others[1:])
             M.saved(R, sid, found, when)
             M.sync(R, sid, found, when)
+            S.get_set(R, sid).pop("form", None)
 
         try:
             edit(doc_id, "MARKUPSAVE", note, undoable=False)
@@ -551,7 +572,7 @@ def arrange_set(doc_id: str, sid: str, body: Body) -> dict:
 
     def run(R):
         _not_own(R, target, "Choose another file name, so the old order can come back with Undo.")
-        rows = v.get("pages")
+        rows, others = v.get("pages"), PS.current(R, sid)
         if use:
             count = len(S.get_set(R, sid)["pages"])
             left = set(range(1, count + 1))
@@ -563,13 +584,23 @@ def arrange_set(doc_id: str, sid: str, body: Body) -> dict:
             if n and not v.get("drop"):
                 raise S.ReviewError("%d markups, notes or measurements lie on pages that would be left out. Say drop to leave them out too." % n)
         made = SH.arrange(R, sid, rows, target, _source)
-        return (made, *(_opened(target) if use else (None, None, "", "")))
+        return (made, others, *(_opened(target) if use else (None, None, "", "")))
+
+    def take(R, d):
+        if others:
+            M.sync(R, sid, *others[1:])
+        return SH.take_over(R, sid, made, info, found, when)
 
     own_uid(doc_id, sid)
-    made, info, found, _why, when = calc(doc_id, run)
+    made, others, info, found, _why, when = calc(doc_id, run)
     if use:
-        edit(doc_id, "REVIEWPAGES", lambda R, d: SH.take_over(R, sid, made, info, found, when))
-    return {k: made[k] for k in ("path", "pages", "unprotected")}
+        edit(doc_id, "REVIEWPAGES", take)
+    return _told(made)
+
+
+def _told(made: dict) -> dict:
+    """What a new file is; signatures counts those that a file made of other pages cannot keep."""
+    return {**{k: made[k] for k in ("path", "pages", "unprotected")}, **({"signatures_lost": made["signatures"]} if made["signatures"] else {})}
 
 
 @router.post("/docs/{doc_id}/review/combine")
@@ -580,7 +611,7 @@ def combine_sets(doc_id: str, body: Body) -> dict:
     def run(R):
         _not_own(R, target, "Choose another file name.")
         made = SH.arrange(R, "", v.get("items"), target, _source)
-        return {k: made[k] for k in ("path", "pages", "unprotected")}
+        return _told(made)
 
     return calc(doc_id, run)
 
@@ -897,8 +928,15 @@ def compare(doc_id: str, body: CompareBody) -> dict:
         a, b = S.file_of(R, body.a_set), S.file_of(R, body.b_set)
         fit = RV._matrix(R, (body.a_set, body.a_page), (body.b_set, body.b_page), body.model_dump())
         _img, regions = P.compare(a, body.a_page, b, body.b_page, m=tuple(fit["matrix"]))
-        regions = P.with_words(regions, ST.lines(a, body.a_page, False), ST.lines(b, body.b_page, False), tuple(fit["matrix"]))
-        words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
+        if P._scanned(a, body.a_page) or P._scanned(b, body.b_page):
+            told = SC.said(a, body.a_page, b, body.b_page, tuple(fit["matrix"]))
+            regions = SC.without(regions, told)
+            words = [*("%s, was %s." % (r["now"], r["was"]) for r in told["changed"][:12]), *("Text added: %s." % r["text"] for r in told["added"][:12]), *("Text removed: %s." % r["text"] for r in told["removed"][:12]),
+                     *("Not sure: %s." % " / ".join(x for x in (r["was"], r["now"]) if x) for r in told["unsure"][:6]), *(x for x in P.describe_changes(regions, "", "", pa["w"], pa["h"]) if regions or not sum(told["counts"][:3])), told["note"]]
+            regions = [{"what": "added", "box": r["box"], "ink": 0, "text": r["now"], "was": r["was"]} for r in told["changed"]] + regions
+        else:
+            regions = P.with_words(regions, ST.lines(a, body.a_page, False), ST.lines(b, body.b_page, False), tuple(fit["matrix"]))
+            words = P.describe_changes(regions, ST.text(a, body.a_page), ST.text(b, body.b_page), pa["w"], pa["h"])
         return {"regions": regions[:200], "description": words, "added": sum(1 for r in regions if r["what"] == "added"), "removed": sum(1 for r in regions if r["what"] == "removed"), "fit": fit}
 
     return calc(doc_id, run)
@@ -1095,7 +1133,12 @@ def _clean_tools(rows: list) -> list:
         kind = str(t.get("kind") or "")
         if kind not in S.MARKS:
             raise HTTPException(400, "A tool's kind is one of %s." % ", ".join(S.MARKS))
-        out.append({"name": str(t.get("name") or kind)[:60], "kind": kind, "colour": str(t.get("colour") or "red")[:20], "text": str(t.get("text") or "")[:200], "subject": str(t.get("subject") or "")[:120]})
+        look: dict = {}
+        try:
+            M.style(look, {k: t[k] for k in ("width", "opacity", "fill", "font_size", "dash") if t.get(k) not in (None, "")})
+        except S.ReviewError as err:
+            raise HTTPException(400, str(err))
+        out.append({"name": str(t.get("name") or kind)[:60], "kind": kind, "colour": str(t.get("colour") or "red")[:20], "text": str(t.get("text") or "")[:500], "subject": str(t.get("subject") or "")[:120], **look})
     return out
 
 
@@ -1203,3 +1246,6 @@ def tool_set_action(action: str, body: ToolSetBody) -> dict:
         merged = cur + [t for t in rows if (t["name"], t["kind"]) not in have]
         return put_tools(ToolsBody(tools=merged[:100]))
     raise HTTPException(404, "A tool set action is save, use, delete, export, import or library.")
+
+
+router.include_router(review_pdf.router)

@@ -5,9 +5,9 @@ import { PageZoom } from './review-zoom';
 import { bim, type Json } from './store';
 
 type P = [number, number];
-type DeskTool = '' | 'dim' | 'row' | 'angle' | 'text' | 'tag' | 'level' | 'line' | 'section' | 'elevation' | 'callout';
+type DeskTool = '' | 'dim' | 'row' | 'angle' | 'text' | 'tag' | 'level' | 'line' | 'section' | 'elevation' | 'callout' | 'cloud';
 interface Pt { view: P; paper: P; ref: Json | null; label: string }
-interface Hot { kind: 'note' | 'mark' | 'call' | 'view'; view: string; id: string; part?: string }
+interface Hot { kind: 'note' | 'mark' | 'call' | 'view' | 'cloud'; view: string; id: string; part?: string }
 
 const TOOLS: ReadonlyArray<readonly [DeskTool, string, string]> = [
   ['dim', 'Dimension', 'Click two points or more, then Enter or a click beside them places the line.'],
@@ -20,8 +20,9 @@ const TOOLS: ReadonlyArray<readonly [DeskTool, string, string]> = [
   ['section', 'Section', 'On a plan, click where the section line starts and ends; it looks to the left.'],
   ['elevation', 'Elevation', 'On a plan, click where you stand, then what you look at.'],
   ['callout', 'Callout', 'Click two corners of the part to enlarge.'],
+  ['cloud', 'Revision cloud', 'Click two corners round what changed. The cloud belongs to the newest revision of the sheet.'],
 ];
-const NEED: Record<DeskTool, number> = { '': 0, dim: 99, row: 2, angle: 3, text: 2, tag: 2, level: 2, line: 99, section: 2, elevation: 2, callout: 2 };
+const NEED: Record<DeskTool, number> = { '': 0, dim: 99, row: 2, angle: 3, text: 2, tag: 2, level: 2, line: 99, section: 2, elevation: 2, callout: 2, cloud: 2 };
 const NS = 'http://www.w3.org/2000/svg';
 const enc = encodeURIComponent;
 const make = (tag: string, a: Record<string, string>): SVGElement => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); return n; };
@@ -138,6 +139,7 @@ class SheetDesk {
 
   private y(v: number): number { return this.size[1] - v; }
   private rec(id: string): Json | undefined { return ((this.map?.views ?? []) as Json[]).find((v) => v.view === id); }
+  private clouds(): Json[] { return (this.map?.clouds ?? []) as Json[]; }
   private under(p: P): Json | undefined {
     let best: Json | undefined, bd = 60;
     for (const v of (this.map?.views ?? []) as Json[]) {
@@ -151,7 +153,16 @@ class SheetDesk {
   private toView(v: Json, p: P): P { return [(p[0] - v.base[0]) * v.scale + v.origin[0], (p[1] - v.base[1]) * v.scale + v.origin[1]]; }
   private toPaper(v: Json, p: number[]): P { return [(p[0] - v.origin[0]) / v.scale + v.base[0], (p[1] - v.origin[1]) / v.scale + v.base[1]]; }
 
+  private async cloud(a: P, b: P): Promise<void> {
+    const box = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+    const v = ((this.map?.views ?? []) as Json[]).find((x) => { const r = x.rect as number[]; return box[0] >= r[0] && box[1] >= r[1] && box[2] <= r[2] && box[3] <= r[3]; });
+    const cloud = v ? { view: v.view, box: [...this.toView(v, [box[0], box[1]]), ...this.toView(v, [box[2], box[3]])] } : { box };
+    const r = await bim.sheetCall('PATCH', `sheets/${enc(bim.sheet)}`, { cloud });
+    if (!r) this.say(bim.refused, true);
+  }
+
   private async point(p: P): Promise<Pt | null> {
+    if (this.tool === 'cloud') return { view: p, paper: p, ref: null, label: '' };
     const v = this.view ? this.rec(this.view) : this.under(p);
     if (!v || !['plan', 'section', 'elevation', 'axon'].includes(String(v.type))) return null;
     const w = this.toView(v, p);
@@ -202,6 +213,13 @@ class SheetDesk {
 
   private async drop(h: Hot, dx: number, dy: number): Promise<void> {
     const v = this.rec(h.view);
+    if (h.kind === 'cloud') {
+      const c = this.clouds().find((x) => x.id === h.id);
+      if (!c) return;
+      const b = (c.box as number[]).map((x, i) => x + (i % 2 ? dy : dx));
+      await bim.sheetCall('PATCH', `sheets/${enc(bim.sheet)}`, { cloud: { id: h.id, box: v ? [...this.toView(v, [b[0], b[1]]), ...this.toView(v, [b[2], b[3]])] : b } });
+      return;
+    }
     if (!v) return;
     if (h.kind === 'view') { await bim.sheetCall('POST', `sheets/${enc(bim.sheet)}/place`, { view: h.view, at: [v.at[0] + dx, v.at[1] + dy] }); return; }
     if (h.kind === 'note') {
@@ -254,6 +272,7 @@ class SheetDesk {
   async finish(): Promise<void> {
     const v = this.rec(this.view), p = this.pts, k = this.tool;
     if (k === 'text') { await this.placeNote(v, p); return; }
+    if (k === 'cloud') { this.pts = []; this.view = ''; this.paintDraft(); if (p.length > 1) await this.cloud(p[0].paper, p[1].paper); return; }
     if (!v || !p.length) { this.pts = []; this.view = ''; this.paintDraft(); return; }
     const at = this.hover?.view ?? p[p.length - 1].view;
     const refs = p.map((x) => x.ref);
@@ -313,7 +332,8 @@ class SheetDesk {
     const h = this.picked;
     if (!h) return;
     this.picked = null;
-    if (h.kind === 'note') await bim.sheetCall('DELETE', `views/${enc(h.view)}/notes/${enc(h.id)}`);
+    if (h.kind === 'cloud') await bim.sheetCall('PATCH', `sheets/${enc(bim.sheet)}`, { cloud_remove: h.id });
+    else if (h.kind === 'note') await bim.sheetCall('DELETE', `views/${enc(h.view)}/notes/${enc(h.id)}`);
     else if (h.kind === 'view') await bim.sheetCall('POST', `sheets/${enc(bim.sheet)}/unplace`, { view: h.view });
     else await bim.sheetCall('DELETE', `views/${enc(h.id)}`);
   }
@@ -354,6 +374,7 @@ class SheetDesk {
         }
       }
     }
+    for (const c of this.clouds()) out.push(rect(c.box as number[], `bim-desk-call${same('cloud', String(c.view ?? ''), String(c.id)) ? ' is-on' : ''}`, { 'data-kind': 'cloud', 'data-view': String(c.view ?? ''), 'data-id': String(c.id) }));
     this.marks.replaceChildren(...out);
     this.paintDraft();
   }
@@ -367,14 +388,14 @@ class SheetDesk {
       const dx = d.now[0] - d.from[0], dy = d.now[1] - d.from[1];
       const v = this.rec(d.hot.view);
       const n = d.hot.kind === 'note' ? ((v?.notes ?? []) as Json[]).find((x) => x.id === d.hot.id) : undefined;
-      const b = (d.hot.kind === 'view' ? v?.rect : n?.box) as number[] | undefined;
+      const b = (d.hot.kind === 'view' ? v?.rect : d.hot.kind === 'cloud' ? this.clouds().find((x) => x.id === d.hot.id)?.box : n?.box) as number[] | undefined;
       if (b) out.push(make('rect', { class: 'bim-desk-ghost', x: String(b[0] + dx), y: String(this.y(b[3] + dy)), width: String(b[2] - b[0]), height: String(b[3] - b[1]), 'vector-effect': px }));
       else out.push(line(d.from, d.now));
     }
     if (this.tool) {
       const h = this.hover;
       const path = [...this.pts.map((p) => p.paper), ...(h ? [h.paper] : [])];
-      if (this.tool === 'callout' && this.pts.length && h) { const a = this.pts[0].paper; out.push(make('rect', { class: 'bim-desk-ghost', x: String(Math.min(a[0], h.paper[0])), y: String(this.y(Math.max(a[1], h.paper[1]))), width: String(Math.abs(a[0] - h.paper[0])), height: String(Math.abs(a[1] - h.paper[1])), 'vector-effect': px })); }
+      if ((this.tool === 'callout' || this.tool === 'cloud') && this.pts.length && h) { const a = this.pts[0].paper; out.push(make('rect', { class: 'bim-desk-ghost', x: String(Math.min(a[0], h.paper[0])), y: String(this.y(Math.max(a[1], h.paper[1]))), width: String(Math.abs(a[0] - h.paper[0])), height: String(Math.abs(a[1] - h.paper[1])), 'vector-effect': px })); }
       else if (this.tool === 'dim' && this.pts.length >= 2 && h) {
         const a = this.pts[0].paper, z = this.pts[this.pts.length - 1].paper;
         const flat = Math.abs(a[1] - z[1]) < 0.02, up = Math.abs(a[0] - z[0]) < 0.02;

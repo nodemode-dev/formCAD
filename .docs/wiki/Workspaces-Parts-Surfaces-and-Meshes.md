@@ -2,6 +2,8 @@
 
 **Parts.** A feature tree with rollback on the kernel: `partsketch`, `featextrude`, `featrevolve`, `featcut`, configurations (`config`), design tables (`designtable`), materials (`material`), mass (`bodymass`). A part can hold several bodies. Face fillets, full rounds, fillets that change along the edge, lofts with guides or closed into a ring, layout patterns and wraps are feature types too (Model, Part, or `featadd`).
 
+**Drawing and materials.** Make Drawing (`partdrawing`) turns a part into a finished sheet with views, sizes, hole notes and title block. 79 everyday materials say where their values come from.
+
 **Direct modelling.** Drag faces, edges and bodies in the 3D view, also on imported solids; every action is a feature you can edit later. Push or Pull (`pushpull`), draw on a face or the ground (`facedraw`), round an edge (`roundedge`), sweep along edges (`sweepalong`), move or copy by a corner. Paint (`paintface`) puts a colour, a material or a picture on a face or a whole body. Model, Direct holds the tools.
 
 **Groups and components.** The Outliner lists bodies, groups (`bodygroup`) and components (`component`). Place copies, edit one in place and every copy follows; Make Unique (`compunique`) cuts the tie. It also holds scenes, sun and shadows, section boxes and Walk.

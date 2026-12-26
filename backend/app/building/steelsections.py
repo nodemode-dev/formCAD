@@ -115,10 +115,23 @@ def sections() -> dict:
     for name, r, kg in _rows(_L):
         v = [float(x) for x in name.split("X")]
         out["L" + name] = {"kind": "angle", "d": v[0], "w": v[-2], "t": v[-1], "r": float(r), "r2": float(r) / 2.0, "code": "L", "listed": float(kg)}
+    from app.building import steeltables
+
+    for name, v in steeltables.sections().items():
+        out.setdefault(name, v)
+    for name, v in steeltables.tees(out).items():
+        out.setdefault(name, v)
+    for name, v in out.items():
+        if name[0] == "C" and name[1].isdigit():
+            v["mean"] = True
+        elif name[0] == "S" and name[1].isdigit():
+            v["slope"] = 1.0 / 6.0
+        elif name.startswith(("HSS", "PIPE")):
+            v["td"] = round(0.93 * v["t"], 4)
     return out
 
 
-FAMILIES = (("IPE", "IPE beams"), ("HEA", "HEA columns"), ("HEB", "HEB columns"), ("HEM", "HEM columns"), ("UPE", "UPE channels"), ("UPN", "UPN channels"), ("UB", "UB beams (UK)"), ("UC", "UC columns (UK)"), ("PFC", "PFC channels (UK)"),
+FAMILIES = (("IPE", "IPE beams"), ("IPEA", "IPE A beams"), ("IPEO", "IPE O beams"), ("HEAA", "HEAA columns"), ("S", "S shapes (US)"), ("HP", "HP piles (US)"), ("MC", "MC channels (US)"), ("WT", "WT tees (US)"), ("PIPE", "Pipes (US)"), ("HEA", "HEA columns"), ("HEB", "HEB columns"), ("HEM", "HEM columns"), ("UPE", "UPE channels"), ("UPN", "UPN channels"), ("UB", "UB beams (UK)"), ("UC", "UC columns (UK)"), ("PFC", "PFC channels (UK)"),
             ("W", "W shapes (US)"), ("C", "C channels (US)"), ("HSS", "Hollow sections (US)"), ("SHS", "Square hollow sections"), ("RHS", "Rectangular hollow sections"), ("CHS", "Round hollow sections"), ("L", "Angles"))
 
 

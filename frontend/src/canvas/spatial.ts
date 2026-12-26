@@ -15,13 +15,18 @@ export class RTree {
     t.size = n;
     if (n === 0) return t;
     const order = Array.from({ length: n }, (_, i) => i);
-    const cx = (i: number): number => bounds[i][0] + bounds[i][2];
-    const cy = (i: number): number => bounds[i][1] + bounds[i][3];
-    order.sort((a, b) => cx(a) - cx(b));
+    const cx = new Float64Array(n);
+    const cy = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const b = bounds[i];
+      cx[i] = b[0] + b[2];
+      cy[i] = b[1] + b[3];
+    }
+    order.sort((a, b) => cx[a] - cx[b]);
     const slices = Math.ceil(Math.sqrt(Math.ceil(n / FANOUT)));
     const per = Math.ceil(n / slices);
     for (let s = 0; s < n; s += per) {
-      const part = order.slice(s, s + per).sort((a, b) => cy(a) - cy(b));
+      const part = order.slice(s, s + per).sort((a, b) => cy[a] - cy[b]);
       for (let k = 0; k < part.length; k++) order[s + k] = part[k];
     }
     t.ids = Int32Array.from(order);

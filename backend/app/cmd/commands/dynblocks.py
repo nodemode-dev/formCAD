@@ -54,7 +54,27 @@ def dyn_set(ctx):
 
 @executes("dynblock.set")
 def dyn_set_exec(ctx, args):
-    return _guard(lambda: DB.set_property(ctx.doc, args.get("handle", 0), str(args.get("name", "")), args.get("value")))
+    name, value = str(args.get("name", "")), args.get("value")
+    if args.get("handles"):
+        return {"changed": [_guard(lambda: DB.set_property(ctx.doc, h, name, value)) for h in args["handles"]]}
+    return _guard(lambda: DB.set_property(ctx.doc, args.get("handle", 0), name, value))
+
+
+def _reset(ctx, handles):
+    return sum(1 for h in handles if ctx.d.get(int(h)) is not None and ctx.d.get(int(h)).kind == "insert" and _guard(lambda: DB.reset(ctx.doc, h)))
+
+
+@command("resetblock", group="block", label="Reset Block", description="Put dynamic block references back to the way the block was drawn.", menu="Modify > Object > Reset Block")
+def reset_block(ctx):
+    s = yield ctx.select("Select block references")
+    if s.kind != "selection" or not s.value:
+        return
+    ctx.say("%d block reference(s) reset." % _reset(ctx, s.value))
+
+
+@executes("resetblock")
+def reset_block_exec(ctx, args):
+    return {"reset": _reset(ctx, args.get("handles", []))}
 
 
 @command("dynblock.grips", group="block", label="Dynamic Block Grips", description="List the custom grips of a dynamic block reference.", menu="", undoable=False)

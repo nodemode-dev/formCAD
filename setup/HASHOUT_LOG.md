@@ -2,6 +2,22 @@
 
 Living record of decisions and removed context for the install, build and check scripts, newest first. Read before editing.
 
+## Parts lists, smaller packages, pictures · v0.91.0 (../release/sbom/, single_files.py, audit_packages.py, make_pictures.py, notices_kernel_web.py)
+
+**Parts lists need no installed packages.** Licences and hashes of the Python packages stand in `python-packages.json`, made from PyPI by `pin_packages.py`; "BSD License" alone names no licence, so those were read in the package and stand in `READ`. Compiled libraries come from the release record. A gap fails the script. The rows under `earlier` in the library tables are works that published archives hold and new ones must not, such as GNU Readline.
+
+**Links in the Linux engine.** PyInstaller puts a link beside the Python libraries for every file in a package folder, and the deb, rpm and AppImage bundlers copy what a link points to. `single_files.py` removes the links nobody needs: 80 MB less installed.
+
+**Left out of the workers:** jedi and parso (5,500 files IPython asks for and does without), and on Linux Netgen's window and MPI libraries.
+
+**Known advisories** may stand in `known_advisories.json` with a reason why they do not reach FormCAD. The audit is not part of `ci.yml`, so a new advisory never stops a pull request that has nothing to do with it.
+
+**`ruff` finds faults, not taste.** The rules in `ruff.toml` are few on purpose.
+
+**The kernel in a page** (browser edition, Android) carries OpenCascade that the OCP.wasm project patched and linked statically into one file with its bindings. FormCAD changes nothing in it, but law 8 asks for unpatched libraries, and in an APK the file cannot be exchanged without building and signing again. So `build_android` leaves it out unless `FORMCAD_ANDROID_3D=1` asks for a test build, and the app draws in 2D. The browser edition keeps it: the owner decided so on 26 December 2026, as the one named exception, because without it the page has no 3D. The notices name the patches and where the source is.
+
+**Pictures** are taken with a fresh engine each: a second window of the same engine did not follow the document that was opened.
+
 ## Package names on Windows · after v0.85.3 (lib.sh `fc_lock_notes`, .github/workflows/ci.yml)
 
 The first kernel and mesher builds with licence files stopped on Windows: a line ending of Python's output stayed on the package name, and PyInstaller wrote a spec file with a broken string. Cutting one carriage return off each line did not help in the bash of Git for Windows. Everything that cannot be part of a package name is a separator now. The old test compared words after `split()`, which hides line endings; it compares bytes now, with three kinds of line ending, and the macOS and Windows jobs run the function itself.

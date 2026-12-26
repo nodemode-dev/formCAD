@@ -12,11 +12,12 @@ from ezdxf.math import Vec2, Vec3
 from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, mtextcolumns, multiattrib, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxflean, dxfobjs, fieldtext, mtextcolumns, multiattrib, sheetfile, tilted
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
 
+LEAN = True
 MAX_ARRAY_BLOCK = 20000
 R2000 = 1
 R2004 = 2
@@ -75,6 +76,9 @@ class Writer:
         self.linked = []
         self.grouped = []
         self.bounded = []
+        self.said = fieldtext.Shown(drawing)
+        self.lean = False
+        self.plain = None
 
     def start(self) -> None:
         top = max([e.handle for e in self.d.ents.values()] + [self.d.next_handle, 0x100])
@@ -83,6 +87,7 @@ class Writer:
         doc._setup()
         doc._create_ezdxf_metadata()
         self.doc = doc
+        self.plain = dxflean.Writer(self)
         self.msp = doc.modelspace()
         cp = self.fx.get("codepage")
         if cp and self.rank < R2007:
@@ -178,6 +183,10 @@ class Writer:
             self.write_layer(rec)
         for rec in d.tables["dimstyles"].values():
             self.write_dimstyle(rec)
+        if self.rank >= R2007 and any(e.kind == "table" for e in d.ents.values()):
+            from app.interchange import dxf_tablewrite
+
+            dxf_tablewrite.write_styles(self)
         for rec in d.tables["mlinestyles"].values():
             try:
                 self.write_mline_style(SimpleNamespace(style=rec["name"], style_def=rec))
@@ -284,6 +293,8 @@ class Writer:
                         st.dxf.set(key, str(v))
                     except Exception:
                         pass
+            if vars_.get("DIMBLK1") or vars_.get("DIMBLK2"):
+                st.dxf.dimsah = 1
             self.snap_table(st, rec)
         except Exception as err:
             self.r.warn('Dimension style "%s" was written partly: %s' % (n, err))
@@ -503,6 +514,8 @@ class Writer:
             ent = self.doc.entitydb.get(source)
             if ent is not None and hatch in self.doc.entitydb:
                 ent.append_reactor_handle(hatch)
+        for name in sorted(self.said.unsettled):
+            self.r.note("Block %s holds a field that says something else on every sheet; other programs see its code." % name)
         if sketches := sum(1 for s, handles in d.spaces.items() if s.startswith("sketch:") and handles):
             self.r.drop("sketch", sketches)
 
@@ -543,6 +556,8 @@ class Writer:
         kind = e.kind
         payload = None
         sig = ""
+        if kind == "hatch" and self.plain.told(e) and dxflean.plain_extra(e) and e.plot_style == "ByLayer" and not (e.annotation_scales or e.reactors):
+            return
         if kind in C.FULL_KINDS:
             payload = {"kind": kind, "ent": e.to_dict()}
             payload["ent"]["extra"] = dxfobjs.strip(payload["ent"].get("extra"))
@@ -551,9 +566,14 @@ class Writer:
             sig = C.sig_of(C.sig_values(e))
         else:
             extras = {k: copy.deepcopy(dxfobjs.strip(getattr(e, k)) if k == "extra" else getattr(e, k)) for k in C.BASE_EXTRAS if (dxfobjs.strip(getattr(e, k, None)) if k == "extra" else getattr(e, k, None)) not in (None, [], {}, "ByLayer")}
+            known = {"old_style"} if ent.dxftype() == "POLYLINE" else {"box"} if kind == "insert" and self.d.tables["blocks"].has(e.block) else set()
+            if known & set(extras.get("extra") or ()):
+                extras["extra"] = {k: v for k, v in extras["extra"].items() if k not in known}
+                if not extras["extra"]:
+                    del extras["extra"]
             native = C.NATIVE_FIELDS.get(kind)
             kf = {}
-            if native is not None:
+            if native is not None and not (kind == "mtext" and not e.columns):
                 skip = set(C.COMMON_FIELDS) | set(native) | {"kind"}
                 kf = {k: v for k, v in e.to_dict().items() if k not in skip}
             if extras or kf:
@@ -565,7 +585,10 @@ class Writer:
                 pass
 
     def write_entity(self, e, lay) -> None:
-        fn = getattr(self, "w_" + e.kind, None)
+        if tilted.KEY in e.extra:
+            e = tilted.back(e)
+        e = self.said.of(e)
+        fn =getattr(self, "w_" + e.kind, None)
         if fn is None:
             if e.kind == "unknown":
                 return self.w_unknown(e, lay)
@@ -573,6 +596,9 @@ class Writer:
             return
         if e.kind == "lwpolyline" and (self.rank < R2000 or e.extra.get("old_style")):
             fn = self.w_polyline2d
+        elif self.lean and self.plain.write(e, lay, fn):
+            self.r.count(e.kind)
+            return
         if self.rank < R2000 and e.kind in ("mtext", "spline", "ellipse", "hatch", "leader", "mleader", "mline", "wipeout", "ray", "xline", "table", "assoc_array", "helix", "region"):
             fn = self.r12_fallback(e)
             if fn is None:
@@ -629,8 +655,10 @@ class Writer:
                 self.copy_common(e, t)
                 out.append(t)
             return out
-        if e.kind in ("ray", "xline"):
-            return None
+        if e.kind == "table":
+            from app.interchange import dxf_tablewrite
+
+            return dxf_tablewrite.plain(e, self.d)
         return None
 
     def copy_common(self, src, dst) -> None:
@@ -817,6 +845,8 @@ class Writer:
                 adef = defs.get(tag.casefold()) or AT.stray(att)
                 if adef is not None and m is not None:
                     t = AT.reference_text(adef, att.get("value", ""), m, att, self.d)
+                    t.style = att.get("style") or t.style
+                    t.position, t.align_point = ([p[0], p[1], a["insert"][2]] if p is not None else None for p in (t.position, t.align_point))
                     pos = _p3(t.position)
                     height, rot, style = t.height, t.rotation, t.style
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": pos, "height": height, "rotation": math.degrees(rot), "style": style, **self.lettering(t)}
@@ -848,6 +878,25 @@ class Writer:
                     att_ent.dxf.lock_position = 1
         return ent
 
+    def pattern_rows(self, e, fams, start) -> list:
+        """The lines a hatch is drawn with: angle, a point, the step to the next one, and the dashes."""
+        from app.doc import patterns
+
+        cs, sn = math.cos(e.pattern_angle), math.sin(e.pattern_angle)
+        k = float(e.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
+        if e.annotative:
+            k *= self.d.scale_value(str(self.d.header.get("CANNOSCALE", "1:1")))
+        lines = []
+        for f in fams:
+            ang = float(f.get("angle", 0.0)) + math.degrees(e.pattern_angle)
+            ox, oy = f.get("origin", [0.0, 0.0])[:2]
+            dx, dy = f.get("offset", [0.0, 0.0])[:2]
+            ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+            base = ((cs * ox - sn * oy) * k + start[0], (sn * ox + cs * oy) * k + start[1])
+            off = ((ca * dx - sa * dy) * k, (sa * dx + ca * dy) * k)
+            lines.append((ang, base, off, [float(v) * k for v in f.get("dashes", [])]))
+        return lines
+
     def w_hatch(self, e, lay):
         from app.doc import patterns
 
@@ -865,21 +914,7 @@ class Writer:
         else:
             from app.doc import hatchfill
 
-            fams = patterns.families_of(e)
-            cs, sn = math.cos(e.pattern_angle), math.sin(e.pattern_angle)
-            k = float(e.pattern_scale or 1.0) * patterns.scale_unit(self.d.metric)
-            if e.annotative:
-                k *= self.d.scale_value(str(self.d.header.get("CANNOSCALE", "1:1")))
-            start = hatchfill.resolve_origin(e.origin, e.origin_mode, hatchfill.rings_of(e.loops))
-            lines = []
-            for f in fams:
-                ang = float(f.get("angle", 0.0)) + math.degrees(e.pattern_angle)
-                ox, oy = f.get("origin", [0.0, 0.0])[:2]
-                dx, dy = f.get("offset", [0.0, 0.0])[:2]
-                ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
-                base = ((cs * ox - sn * oy) * k + start[0], (sn * ox + cs * oy) * k + start[1])
-                off = ((ca * dx - sa * dy) * k, (sa * dx + ca * dy) * k)
-                lines.append((ang, base, off, [float(v) * k for v in f.get("dashes", [])]))
+            lines = self.pattern_rows(e, patterns.families_of(e), hatchfill.resolve_origin(e.origin, e.origin_mode, hatchfill.rings_of(e.loops)))
             ent.set_pattern_fill(e.pattern or "USER", color=7, definition=lines, pattern_type=1 if patterns.known(e.pattern) else 2)
             ent.dxf.pattern_angle = math.degrees(e.pattern_angle)
             ent.dxf.pattern_scale = float(e.pattern_scale or 1.0)
@@ -1196,39 +1231,27 @@ class Writer:
             self.r.warn("The sheet viewport of layout %s was not written: %s" % (name, err))
 
     def w_table(self, e, lay):
-        self.counter["T"] += 1
-        name = "*T%d" % self.counter["T"]
+        from app.interchange import dxf_tablewrite
+
+        name = self.free_block("T")
         blk = self.doc.blocks.new(name)
         self.blocks[name] = blk
-        from app.doc.entities import Line, Text
-
-        x, y = float(e.position[0]), float(e.position[1])
-        widths, heights = [float(v) for v in e.col_widths], [float(v) for v in e.row_heights]
-        tw, th = sum(widths), sum(heights)
-        props = {"layer": e.layer or "0"}
-        yy = y
-        edges_y = [y]
-        for h in heights:
-            yy -= h
-            edges_y.append(yy)
-        xx = x
-        edges_x = [x]
-        for w in widths:
-            xx += w
-            edges_x.append(xx)
-        for ey in edges_y:
-            blk.new_entity("LINE", {**props, "start": (x, ey, 0), "end": (x + tw, ey, 0)})
-        for ex in edges_x:
-            blk.new_entity("LINE", {**props, "start": (ex, y, 0), "end": (ex, y - th, 0)})
-        for ri, row in enumerate(e.cells):
-            for ci, cell in enumerate(row):
-                txt = str(cell.get("text", "") or "")
-                if not txt:
-                    continue
-                hh = float(cell.get("height") or e.text_height or 2.5)
-                blk.new_entity("TEXT", {**props, "insert": (edges_x[ci] + 1.0, edges_y[ri] - heights[ri] / 2.0 - hh / 2.0, 0), "height": hh, "text": C.esc_line(txt)})
-        ent = self.new(lay, "INSERT", {"name": name, "insert": (0.0, 0.0, 0.0)}, e)
+        for part in dxf_tablewrite.picture(e, self.d):
+            getattr(self, "w_" + part.kind)(part, blk)
+        if self.dwg_year >= 2010 or not self.dwg_year and self.rank < R2007:
+            return self.new(lay, "INSERT", {"name": name, "insert": _p3(e.position)}, e)
+        ent = dxf_tablewrite.entity(self, e, name, lay.layout_key)
+        self.doc.entitydb.add(ent)
+        lay.add_entity(ent)
         return ent
+
+    def free_block(self, letter: str) -> str:
+        """The next name of a block without a name of its own that neither the drawing nor the file has taken."""
+        while True:
+            self.counter[letter] = self.counter.get(letter, 0) + 1
+            name = "*%s%d" % (letter, self.counter[letter])
+            if not self.d.tables["blocks"].has(name) and name not in self.blocks:
+                return name
 
     def w_drawann(self, e, lay):
         from app.drawann import explode
@@ -1268,8 +1291,7 @@ class Writer:
         return out or None
 
     def w_assoc_array(self, e, lay):
-        self.counter["A"] += 1
-        name = "*A%d" % self.counter["A"]
+        name = self.free_block("A")
         blk = self.doc.blocks.new(name)
         self.blocks[name] = blk
         try:
@@ -1496,9 +1518,10 @@ def _hex_rgb(v):
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
-def build(drawing, version: str = "", report: Report | None = None, precision: int = 16, dwg_year: int = 0):
+def build(drawing, version: str = "", report: Report | None = None, precision: int = 16, dwg_year: int = 0, lean: bool = False):
+    """With `lean` the plain objects of the document are finished text, good for nothing but writing the file."""
     w = Writer(drawing, version, report, precision)
-    w.dwg_year = dwg_year
+    w.dwg_year, w.lean = dwg_year, lean
     doc = w.run()
     return doc, w
 
@@ -1506,7 +1529,7 @@ def build(drawing, version: str = "", report: Report | None = None, precision: i
 def write_file(drawing, path: str, version: str = "", report: Report | None = None, precision: int = 16, binary: bool = False, dwg_year: int = 0, held: dict | None = None) -> Report:
     """`dwg_year` is set when the DXF is only the way to a DWG file of that version; `held` then receives the entities that skip the text."""
     report = report or Report()
-    doc, w = build(drawing, version, report, precision, dwg_year)
+    doc, w = build(drawing, version, report, precision, dwg_year, LEAN and not dwg_year and held is None)
     lost = draworder.stamp(doc, dwg_year >= 2004)
     if lost and 0 < dwg_year < 2004:
         report.note("A DWG file of version 2000 does not keep the draw order; objects lie over each other in the order they were made.")

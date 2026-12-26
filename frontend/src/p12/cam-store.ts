@@ -11,7 +11,7 @@ export interface Setup { id: string; label?: string; name?: string; machine: str
 export interface Op { id: string; label?: string; name?: string; type: string; setup: string; tool: number; enabled: boolean; geometry: Json; params: Json; feeds: Json; heights: Json; state: OpState }
 export interface OpType { kind: string; label: string; group: string; tool_kinds?: string[]; fields: FieldSpec[]; geometry?: string[] }
 export interface LibTool { id?: string; number: number; name: string; kind: string; diameter: number; flutes?: number; flute_length?: number; overall_length?: number; shank_diameter?: number; corner_radius?: number; tip_angle?: number; taper_angle?: number; stickout?: number; length_offset?: number; diameter_offset?: number; rpm_max?: number; coolant?: string; holder?: { name?: string; profile?: number[][]; collet_length?: number; gauge_length?: number }; cutting?: Record<string, { vc?: number; fz?: number; plunge_factor?: number; ramp_factor?: number }>; notes?: string; [k: string]: unknown }
-export interface PostInfo { id: string; name: string; extension?: string; description?: string; shipped?: boolean; caps?: Json }
+export interface PostInfo { id: string; name: string; extension?: string; description?: string; shipped?: boolean; caps?: Json; proof?: string }
 export interface MachineInfo { id: string; name: string; kind: string; shipped?: boolean }
 export interface CamJob { id?: string; job?: string; state: string; progress?: number | { fraction?: number }; phase?: string; message?: string; result?: Json; error?: string }
 

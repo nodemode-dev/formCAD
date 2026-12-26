@@ -1,6 +1,6 @@
 import math
 
-from app.building import kinds, shapes, solids, walls
+from app.building import kinds, ramps, shapes, solids, walls
 from app.building import model as M
 
 FAR = 1000.0
@@ -50,9 +50,9 @@ def resolve(h: dict, raw: dict) -> dict:
     elif kind == "railing":
         best = None
         for s in h["elements"].values():
-            if s["kind"] != "stair" or (storey and s["storey"] != storey):
+            if s["kind"] not in ("stair", "ramp") or (storey and s["storey"] != storey):
                 continue
-            lay = shapes.stair_layout(s, 0.0)
+            lay = (ramps.layout if s["kind"] == "ramp" else shapes.stair_layout)(s, 0.0)
             for side, line in lay["rails"].items():
                 for a, b in zip(line, line[1:]):
                     L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 or 1.0
@@ -61,9 +61,19 @@ def resolve(h: dict, raw: dict) -> dict:
                     if best is None or d < best[0]:
                         best = (d, s["id"], side)
         if best is None or best[0] > FAR * 1.5:
-            raise M.BuildingError("Click near the side of a stair to place its railing.")
+            raise M.BuildingError("Click near the side of a stair or a ramp to place its railing.")
         raw["host"], raw["side"] = best[1], best[2]
     return raw
+
+
+def _spots(w: dict) -> list:
+    """Points along the middle and just inside both faces of a wall: a roof drawn to the axis of a wall lies over half of it."""
+    L, o = walls.length(w), max(w["thickness"] / 2.0 - 2.0, 0.0)
+    out = []
+    for k in (0.015, 0.03, *(i / 10.0 for i in range(1, 10)), 0.97, 0.985):
+        c, _, n = walls.at(w, L * k)
+        out += [(c[0] + n[0] * s, c[1] + n[1] * s) for s in (0.0, o, -o)]
+    return out
 
 
 def attach(h: dict, ids: list, target: str = "", end: str = "top") -> dict:
@@ -76,18 +86,19 @@ def attach(h: dict, ids: list, target: str = "", end: str = "top") -> dict:
             continue
         t = target
         if not t:
-            c, _, _ = walls.at(w, walls.length(w) / 2.0)
+            spots = _spots(w)
             z = M.base_z(h, w)
             found = []
             for e in h["elements"].values():
-                if e["kind"] in kinds.SPANNING and e["kind"] != "ceiling" and M.visible(h, e) and shapes.inside(c, e["outline"]):
+                if e["kind"] in kinds.SPANNING and e["kind"] != "ceiling" and M.visible(h, e):
                     ze = M.base_z(h, e)
-                    if (ze > z + 500.0) if end == "top" else (ze <= z + 1.0):
-                        found.append((abs(ze - z), 0 if e["kind"] == "roof" else 1, e["id"]))
+                    over = sum(shapes.inside(p, e["outline"]) for p in spots) if ((ze > z + 500.0) if end == "top" else (ze <= z + 1.0)) else 0
+                    if over:
+                        found.append((over < len(spots) // 4, abs(ze - z), 0 if e["kind"] == "roof" else 1, e["id"]))
             if not found:
                 missed.append(w["id"])
                 continue
-            t = min(found)[2]
+            t = min(found)[3]
         M.edit(h, w["id"], {"attach": {**(w.get("attach") or {}), end: t}})
         done.append(w["id"])
     if not done:
@@ -106,8 +117,9 @@ def detach(h: dict, ids: list) -> list:
 
 def stair_opening(h: dict, sid: str, headroom=2000.0, gap=0.0) -> dict:
     e = M.get(h, sid)
-    if e["kind"] != "stair":
-        raise M.BuildingError("%s is not a stair." % sid)
+    if e["kind"] not in ("stair", "ramp"):
+        raise M.BuildingError("%s is not a stair or a ramp." % sid)
+    label = "%s %s" % (e["kind"].capitalize(), sid)
     z0 = M.base_z(h, e)
     top = z0 + e["rise"]
     made = []
@@ -123,13 +135,13 @@ def stair_opening(h: dict, sid: str, headroom=2000.0, gap=0.0) -> dict:
             continue
         if not any(shapes.inside(p, s["outline"]) for p in ring):
             continue
-        old = next((o for o in h["elements"].values() if o["kind"] == "opening" and o.get("host") == s["id"] and o["name"] == "Stair %s" % sid), None)
+        old = next((o for o in h["elements"].values() if o["kind"] == "opening" and o.get("host") == s["id"] and o["name"] == label), None)
         if old:
             made.append(M.edit(h, old["id"], {"outline": ring})["id"])
         else:
-            made.append(M.add(h, {"kind": "opening", "host": s["id"], "outline": ring, "name": "Stair %s" % sid})["id"])
+            made.append(M.add(h, {"kind": "opening", "host": s["id"], "outline": ring, "name": label})["id"])
     if not made:
-        raise M.BuildingError("No slab lies between the foot and the top of this stair.")
+        raise M.BuildingError("No slab lies between the foot and the top of this %s." % e["kind"])
     return {"openings": made}
 
 

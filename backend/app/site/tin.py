@@ -305,6 +305,9 @@ def contours(tin: dict, interval: float, packed: bool = False) -> list:
             j = 2 - on[::-1, two].argmax(axis=0)
             seg = np.full((len(two), 2, 3), float(lv))
             seg[:, 0, :2], seg[:, 1, :2] = at[i, two], at[j, two]
+            seg = seg[np.abs(seg[:, 0, :2] - seg[:, 1, :2]).max(axis=1) > 0.01]
+            if not len(seg):
+                continue
             out.append({"z": float(lv), "segments": seg if packed else seg.tolist()})
     return out
 

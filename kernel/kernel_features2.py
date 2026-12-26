@@ -142,7 +142,7 @@ def surface_problem(face):
 
 def valid_solid(shape):
     try:
-        return bool(BRepCheck_Analyzer(shape).IsValid()) and store.count_of(shape, TopAbs_SOLID) > 0
+        return store.count_of(shape, TopAbs_SOLID) > 0 and store.is_valid(shape)
     except Exception:
         return False
 

@@ -3,7 +3,7 @@ import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
-import { button, buttons, checkCtl, emptyWord, keyedList, lasts, note, reportBox, section, selectCtl, stacked, textField } from './kit';
+import { button, buttons, checkCtl, emptyWord, IDS, keyedList, lasts, note, portions, reportBox, section, selectCtl, stacked, textField } from './kit';
 import { lines } from './site-panel';
 import { bimStage } from './stage';
 import { roomsPart } from './rooms-part';
@@ -31,7 +31,7 @@ export function dataPanel(): DockPanel {
       };
       ask.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void find(); } });
       fd.body.append(ask.el, buttons(button('Find and light up', () => void find(), 'primary'), button('Clear', () => { said.set(''); bim.setTint('', []); })), said.el, flist);
-      const renderFound = keyedList<string>(flist, () => {
+      const renderFound = portions<string>(flist, keyedList<string>(flist, () => {
         const r = el('<div class="bim-row" role="listitem"><span class="bim-name"></span><span class="bim-meta"></span></div>');
         r.addEventListener('click', () => {
           const id = r.dataset.id ?? '';
@@ -41,11 +41,11 @@ export function dataPanel(): DockPanel {
         return r;
       }, (r, id) => {
         r.dataset.id = id;
-        const e = ((bim.building?.elements ?? []) as Json[]).find((x) => x.id === id);
+        const e = bim.element(id);
         setText(q(r, '.bim-name'), id);
         setText(q(r, '.bim-meta'), e ? `${e.kind} · ${e.name ?? ''}` : '');
         setClass(r, 'is-on', bim.pick?.guid === id);
-      }, (id) => id);
+      }, (id) => id));
 
       const sc = section('Schedules');
       const kind = selectCtl('Schedule', [['door', 'Doors'], ['window', 'Windows'], ['space', 'Spaces'], ['wall', 'Walls'], ['element', 'All elements']]);
@@ -54,7 +54,7 @@ export function dataPanel(): DockPanel {
       const tbody = q(wrap, 'tbody');
       let cols: Json[] = [];
       let colSig = '';
-      const renderRows = keyedList<Json>(tbody, () => el('<tr></tr>'), (tr, row) => {
+      const renderRows = portions<Json>(wrap, keyedList<Json>(tbody, () => el('<tr></tr>'), (tr, row) => {
         tr.dataset.id = String(row.id);
         while (tr.children.length < cols.length) tr.appendChild(el('<td></td>'));
         while (tr.children.length > cols.length) tr.lastElementChild?.remove();
@@ -81,7 +81,7 @@ export function dataPanel(): DockPanel {
             setText(td, v === null || v === undefined ? '' : String(v));
           }
         });
-      }, (row) => String(row.id));
+      }, (row) => String(row.id)));
       bim.onSwitch(() => renderRows([]));
       let schedSeq = 0;
       const loadSchedule = async (): Promise<void> => {
@@ -192,6 +192,19 @@ export function dataPanel(): DockPanel {
 
       const hd = section('Handover');
       const hrep = reportBox(2);
+      const checkIds = async (): Promise<void> => {
+        const p = await pickPath('open', 'Choose IDS', '', IDS, 'Choose');
+        if (!p) return;
+        hrep.set([t('Checking...')]);
+        const r = await bim.docCall<Json>('POST', 'building/ids-check', { ids_path: p });
+        if (!r) { hrep.set([t('The check did not run. See the message above.')], true); return; }
+        const failed = new Set<string>(), said: string[] = [];
+        for (const s of (r.specifications ?? []) as Json[]) {
+          if (s.status === false) said.push(`${t('fail')} · ${s.name}: ${s.passed}/${s.applicable}`);
+          for (const n of (s.requirements ?? []) as Json[]) for (const row of (n.failed ?? []) as Json[]) if (row.element) failed.add(String(row.element));
+        }
+        hrep.set(said.length ? [...said, ...(failed.size ? [`${t('Elements that fail')}: ${[...failed].slice(0, 20).join(', ')}${failed.size > 20 ? ` +${failed.size - 20}` : ''}`] : [])] : [t('The building meets the IDS file.')], said.length > 0);
+      };
       const bsddOn = lasts(checkCtl('Look up bSDD classes online', false, () => void req('PUT', '/api/bsdd', { enabled: bsddOn.get() }).catch((e) => hrep.set([text(e)], true))));
       const bq = textField('bSDD search', '');
       const blist = reportBox(5);
@@ -199,7 +212,7 @@ export function dataPanel(): DockPanel {
         if (!p) return;
         const r = await bim.build<Json>('POST', 'cobie', { path: p });
         if (r) hrep.set([String(r.path), `${r.floors} ${t('floors')} · ${r.spaces} ${t('spaces')} · ${r.zones} ${t('zones')} · ${r.components} ${t('components')} · ${r.systems} ${t('systems')}`]);
-      }), 'primary')), hrep.el, note(t('bSDD lookups send the search text to buildingSMART; they are off until you turn them on.')).el, bsddOn.el, bq.el,
+      }), 'primary'), button('Check IDS...', () => void checkIds())), hrep.el, note(t('bSDD lookups send the search text to buildingSMART; they are off until you turn them on.')).el, bsddOn.el, bq.el,
       buttons(button('Search bSDD', () => void (async () => {
         try {
           const ifc = bim.pick ? bim.pick.cls : '';
