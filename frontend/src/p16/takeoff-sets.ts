@@ -3,7 +3,8 @@ import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
 import { progressBar } from '../p14b/kit';
-import { button, buttons, checkCtl, emptyWord, keyedList, numberCtl, reportBox, section, selectCtl, stacked, textField, tip } from './kit';
+import { button, buttons, checkCtl, emptyWord, keyedList, numberCtl, reportBox, selectCtl, stacked, textField, tip } from './kit';
+import { section } from './takeoff-fold';
 import { addSet } from './review-file';
 import { toolButtons } from './review-tools';
 import { reviewView, ropts } from './review-view';
@@ -13,7 +14,7 @@ import { topts } from './takeoff-draw';
 export const SETS: FileKind[] = [{ name: 'Drawing set', extensions: ['pdf', 'dxf', 'dwg'] }];
 const enc = encodeURIComponent;
 
-export interface Part { root: HTMLElement; paint(): void }
+export interface Part { root: HTMLElement; paint(): void; first?(open: boolean): void }
 
 export const money = (v: unknown): string => (v === null || v === undefined ? '' : Number(v).toFixed(2));
 
@@ -73,6 +74,7 @@ export function setsPart(): Part {
   buttons(button('Number the sheets', () => { stop = false; void numberSheets(bar, () => stop).then((r) => { if (r) rep.set(numberResult(r)); }); })), bar.el, rep.el);
   return {
     root: s.root,
+    first: s.first,
     paint() {
       options(set.input as HTMLSelectElement, setRows());
       if (set.get() !== bim.rset) set.set(bim.rset);

@@ -3,9 +3,10 @@ import { Dialog } from '../ui/dialogs';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
 import { docUrl, req, text } from '../u8/net';
-import { button, buttons, reportBox, section, selectCtl, tip } from './kit';
+import { button, buttons, reportBox, selectCtl, tip } from './kit';
 import { bim, type Json } from './store';
 import { editGrid, said, type Grid } from './takeoff-grid';
+import { section } from './takeoff-fold';
 import { money, type Part } from './takeoff-sets';
 
 const enc = encodeURIComponent;

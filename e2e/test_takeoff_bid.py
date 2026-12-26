@@ -147,3 +147,24 @@ def test_two_quotes_side_by_side_and_one_is_used(desk):  # noqa: F811
     box.locator("tbody tr.is-best").get_by_label("In the bid").check()
     until(lambda: bid(desk)["direct"] == 1100 or None, what="the quote in the bid")
     shot(page, "quotes")
+
+
+def test_the_price_of_a_picked_item_is_in_view_and_the_panel_is_short(desk, page):  # noqa: F811
+    sid = desk.api.get("/api/docs/%s/review" % desk.doc)["sets"][0]["id"]
+    desk.api.post("/api/docs/%s/review/takeoff/scale" % desk.doc, {"set": sid, "pages": [1], "scale": 100})
+    for i in range(12):
+        desk.api.post("/api/docs/%s/review/takeoff/items" % desk.doc, {"set": sid, "page": 1, "kind": "count", "pts": [[100 + 5 * i, 100]], "name": "Lamp %d" % i})
+    row = desk.panel.locator(".take-items tbody tr", has_text="Lamp 3")
+    row.click()
+    cost = desk.panel.locator(".take-sec", has=page.locator(".u8-sec-title", has_text="Picked item")).get_by_label("Unit cost", exact=True).first
+
+    def seen():
+        a, b = cost.bounding_box(), page.viewport_size
+        return bool(a and 0 < a["y"] < b["height"] - 60) and cost.evaluate("(n) => { const r = n.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return h === n; }")
+
+    until(lambda: seen() or None, what="the price field in view")
+    shot(page, "picked")
+    cost.fill("25")
+    cost.press("Enter")
+    until(lambda: takeoff(desk)["total"] == 25 or None, what="the price")
+    assert desk.panel.evaluate("(n) => { const s = [...n.querySelectorAll('.take-sec')]; return s.at(-1).getBoundingClientRect().bottom - s[0].getBoundingClientRect().top; }") < 2600

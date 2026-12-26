@@ -27,3 +27,8 @@
 .tk-lines .bim-table td, .tk-lines .bim-table td:first-child { display: grid; align-content: end; height: auto; min-width: 0; padding: 0; border: 0; }
 .tk-lines td[data-h]::before { content: attr(data-h); color: var(--text-secondary); font-size: var(--fs-11); }
 .tk-lines .bim-cell { min-width: 0; }
+.take-sec > .u8-sec-title { display: flex; align-items: center; min-height: var(--ctl-sm); margin: 0; color: var(--text-primary); font-size: var(--fs-12); cursor: pointer; user-select: none; }
+.take-sec > .u8-sec-title::before { content: ""; width: 5px; height: 5px; margin: 0 var(--space-2) 0 2px; border-right: 1.5px solid var(--text-secondary); border-bottom: 1.5px solid var(--text-secondary); transform: rotate(45deg); }
+.take-sec.is-folded > .u8-sec-title::before { transform: rotate(-45deg); }
+.take-sec > .u8-sec-title:hover { color: var(--accent-color); }
+.take-sec.is-folded > .u8-sec-body { display: none; }
