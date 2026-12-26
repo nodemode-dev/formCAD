@@ -8,7 +8,7 @@ from app.core import outputs
 from app.core.refusals import NO_FILE
 from app.doc.service import DocumentFault, service
 from app.interchange import dwg, faults, fileunits, files, hooks
-from app.interchange.errors import InterchangeError
+from app.interchange.errors import InterchangeError, Report
 
 hooks.install()
 
@@ -189,7 +189,13 @@ def export_file(doc_id: str, body: SaveBody) -> dict:
             except outputs.OutputRefused as err:
                 raise InterchangeError(str(err), "refused")
         with doc.lock:
-            report = files.write_any(doc.drawing, target, body.version or "", body.binary, 16, body.options, doc)
+            first = Report()
+            drawing, whole = files.for_export(doc, target, body.options, first)
+            report = files.write_any(drawing, target, body.version or "", body.binary, 16, body.options, whole)
+        for text in first.warnings:
+            report.warn(text)
+        for kind, n in first.converted.items():
+            report.convert(kind, n)
         remember(doc, "write", report.extra.get("pmi"))
         return {"path": target, "notes": report.to_dict()}
 

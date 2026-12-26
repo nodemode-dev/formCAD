@@ -11,7 +11,7 @@ THREEDM_EXT = (".3dm",)
 NEW_MESH_EXT = (".3mf", ".glb", ".gltf", ".ply")
 MESH_EXT = (".stl", ".obj") + NEW_MESH_EXT
 READ_EXT = (".dxf", ".dwg", ".dwt", ".svg", ".svgz") + MODEL_EXT + THREEDM_EXT + MESH_EXT + foreign.EXT
-SOLID_EXT = (".x_t",)
+SOLID_EXT = (".x_t", ".brep")
 DRAWING_EXT = (".dxf", ".dwt", ".dwg")
 DROPPED_WORDS = {"solidbody": "solids and surfaces", "meshbody": "meshes", "nurbscurve": "3D curves", "subdbody": "subdivision bodies", "sketch": "sketches",
                  "building": "building elements", "underlay": "attached sheets", "IMAGE": "pictures", "layouts": "layouts", "hatch": "hatches", "ray": "rays",
@@ -69,7 +69,7 @@ MODEL_OPTIONS = {
 
 def formats() -> dict:
     read = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".svgz", "SVGZ", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".gltf", "glTF", "glb"), (".ply", "PLY mesh", "ply")] + foreign.FORMATS
-    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".x_t", "Parasolid text (needs the kernel)", "xt"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
+    write = [(".dxf", "DXF", "drawing"), (".dwg", "DWG", "drawing"), (".dwt", "Drawing template", "drawing"), (".svg", "SVG", "drawing"), (".png", "PNG", "drawing"), (".pdf", "PDF", "drawing"), (".step", "STEP (needs the kernel)", "step"), (".stp", "STEP (needs the kernel)", "step"), (".iges", "IGES (needs the kernel)", "iges"), (".igs", "IGES (needs the kernel)", "iges"), (".x_t", "Parasolid text (needs the kernel)", "xt"), (".brep", "Kernel shape text (needs the kernel)", "brep"), (".3dm", "3DM (needs the kernel)", "3dm"), (".stl", "STL mesh", "mesh"), (".obj", "OBJ mesh", "mesh"), (".3mf", "3MF mesh", "3mf"), (".glb", "glTF binary", "glb"), (".ply", "PLY mesh", "ply")]
     return {
         "read": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in read],
         "write": [{"ext": e, "name": n, "kind": k, "options": MODEL_OPTIONS.get(k, [])} for e, n, k in write],
@@ -202,6 +202,28 @@ def foretell(drawing, ext: str, version: str, report: Report) -> int:
     return year
 
 
+def tell_left_out(report: Report, drawing, doc, kind: str, chosen=None) -> None:
+    from importlib.util import find_spec
+
+    if find_spec("app.interchange.losses") is None:
+        return
+    from app.interchange import losses
+
+    losses.tell(report, drawing, doc, losses.kind_of(kind), chosen)
+
+
+def for_export(doc, path: str, options=None, report: Report | None = None) -> tuple:
+    """What an export writes: the drawing with the edges of its solids in their place for DXF and DWG, the document itself otherwise."""
+    from importlib.util import find_spec
+
+    if ext_of(path) not in DRAWING_EXT or (options or {}).get("solids") == "leave" or find_spec("app.interchange.solidlines") is None:
+        return doc.drawing, doc
+    from app.interchange import solidlines
+
+    drawing = solidlines.with_edges(doc.drawing, report or Report(), doc)
+    return drawing, doc if drawing is doc.drawing else None
+
+
 def in_words(dropped: dict) -> str:
     return ", ".join("%s (%d)" % (DROPPED_WORDS.get(k) or str(k).replace("_", " "), n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0])) if n > 0)
 
@@ -228,6 +250,11 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
             opts["schema"] = str(version).lower()
         stepio.write_file(drawing, path, report, opts, doc)
         return report
+    if kind == ".brep":
+        from app.interchange.brep import shapefile
+
+        shapefile.write_file(drawing, path, report, options, doc)
+        return report
     if kind in SOLID_EXT:
         from app.interchange.xt import export
 
@@ -239,6 +266,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
         opts = dict(options or {})
         opts.setdefault("binary", bool(binary) or str(version).lower() != "ascii")
         chosen = opts.get("bodies")
+        tell_left_out(report, drawing, doc, kind, chosen)
         if doc is not None:
             drawing, chosen = flat.drawing(doc, report, chosen)
         ents = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody") and (not chosen or e.handle in {int(h) for h in chosen})]
@@ -292,6 +320,7 @@ def _write(drawing, path: str, version: str, binary: bool, precision: int, optio
     if kind in MESH_EXT:
         from app.meshes import files as mesh_files
 
+        tell_left_out(report, drawing, doc, kind, (options or {}).get("bodies"))
         if doc is not None:
             drawing = flat.drawing(doc, report)[0]
         bodies = [e for e in drawing.entities("model") if e.kind in ("meshbody", "solidbody")]
