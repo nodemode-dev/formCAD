@@ -297,6 +297,9 @@ class Service:
                 raise DocumentFault(why, 409)
             if doc.lock.mine():
                 doc.undo.end_group()
+            from app.doc import recover
+
+            recover.keep_damaged(os.path.realpath(os.path.expanduser(target)))
             try:
                 dest = container.save(target, drawing, doc.name, doc.created, bool(sv.session_value("ISAVEBAK")), doc.kind)
             except container.ContainerError as err:
