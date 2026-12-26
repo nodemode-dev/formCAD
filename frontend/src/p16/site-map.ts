@@ -1,7 +1,7 @@
 import { setClass } from '../ui/dom';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
 import { t } from '../ui/i18n';
-import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, starts, textField } from './kit';
+import { button, buttons, checkCtl, note, numberCtl, reportBox, selectCtl, stacked, starts, textField } from './kit';
 import { alignmentsOf, ask, choice, numbers, pair, placeCtl, rows, section, site, thingList, type Section } from './site-forms';
 import { siteView } from './site-view';
 import { bimStage } from './stage';
@@ -13,6 +13,8 @@ const PDF: FileKind[] = [{ name: 'PDF sheet set', extensions: ['pdf'] }];
 const PAPERS: ReadonlyArray<readonly [string, string]> = [['A1', 'A1'], ['A0', 'A0'], ['A2', 'A2'], ['A3', 'A3'], ['ARCH D', 'ARCH D'], ['ANSI D', 'ANSI D']];
 const SCALES: ReadonlyArray<readonly [string, string]> = [['500', '1:500'], ['200', '1:200'], ['250', '1:250'], ['1000', '1:1000'], ['2000', '1:2000']];
 
+const near = (v: number): number => Math.round(v * 1e4) / 1e4;
+
 function place(): Section {
   const s = section('Place on the map');
   let all: Json[] = [], sig = '', asked = 0, wait = 0, held: Json | null = null, loaded = '';
@@ -21,6 +23,8 @@ function place(): Section {
   find.input.placeholder = t('Country, state, name or EPSG number');
   const sel = selectCtl('Map grid', [['', 'Own numbers']], () => show());
   const list = sel.input as HTMLSelectElement;
+  stacked(find);
+  stacked(sel);
   const found = note('');
   const fillGrids = (r: Json, want: string): void => {
     all = r.systems as Json[];
@@ -51,7 +55,7 @@ function place(): Section {
     const a = String(c?.area ?? '');
     area.set(a);
   };
-  const e = numberCtl('East of project zero (m)', 0), n = numberCtl('North of project zero (m)', 0), h = numberCtl('Level of project zero (m)', 0), rot = numberCtl('Turn of the project (degrees)', 0);
+  const e = numberCtl('East of project zero (unit of the grid)', 0), n = numberCtl('North of project zero (unit of the grid)', 0), h = numberCtl('Level of project zero (m)', 0), rot = numberCtl('Turn of the project (degrees)', 0);
   const area = note('');
   area.el.classList.add('site-area');
   const ll = textField('or its latitude, longitude', '');
@@ -71,12 +75,12 @@ function place(): Section {
     sig = k;
     const c = g.crs as Json | undefined;
     const notes = (g.notes ?? []) as string[];
-    now.set(c ? [String(c.name), `${t('Project zero is at')} ${(g.origin as number[]).join(', ')}`, g.lonlat ? `${(g.lonlat as number[])[1]}, ${(g.lonlat as number[])[0]}` : '', ...notes.map((x) => t(x))] : [t('The project has no place on the map yet.')], notes.some((x) => x.includes('outside the area')));
+    now.set(c ? [String(c.name), `${t('Project zero is at')} ${(g.origin as number[]).map(near).join(', ')}`, g.lonlat ? `${(g.lonlat as number[])[1]}, ${(g.lonlat as number[])[0]}` : '', ...notes.map((x) => t(x))] : [t('The project has no place on the map yet.')], notes.some((x) => x.includes('outside the area')));
     const code = String(c?.code ?? '').replace('EPSG:', '');
     held = c && code ? { code, name: c.name, area: c.area } : null;
     if (c) {
       const o = g.origin as number[];
-      e.set(o[0]); n.set(o[1]); h.set(o[2]); rot.set(Number(g.rotation));
+      e.set(near(o[0])); n.set(near(o[1])); h.set(near(o[2])); rot.set(Number(g.rotation));
       find.input.value = '';
     }
     void seek(code);
