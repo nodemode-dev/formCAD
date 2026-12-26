@@ -464,7 +464,7 @@ export class SiteView implements ViewLayer {
       else { settle(); this.place(g, ink, grid, l.c === 'alignment' && this.editing ? { x: s.x + g.measureText(l.t).width / 2 + 9, y: s.y } : s, l.t, l.c === 'alignment' || l.c === 'contour' ? STACK.slice(0, 1) : l.c === 'course' ? STACK.slice(0, 3) : PLACES, false); }
     }
     settle();
-    for (const v of told) this.place(g, ink, grid, v.s, v.t, PLACES, false);
+    for (const v of told) this.place(g, ink, grid, { x: v.s.x + g.measureText(v.t).width / 2 + 8, y: v.s.y }, v.t, STACK.slice(0, 3), false);
     if (this.editing && bim.area === 'site') {
       const [n, f] = CLASS.alignment;
       for (const k of this.handles) k.corners.forEach((c, i) => {

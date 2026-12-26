@@ -1,7 +1,9 @@
+import io
 import math
 import os
 
 import pytest
+from PIL import Image
 
 from helpers import choose, path_dialog, until
 
@@ -67,6 +69,7 @@ def test_a_named_cross_section_makes_a_road_with_volumes_by_station(page, api, c
     s.get_by_role("button", name="Make road").click()
     c = until(lambda: api.get("/api/docs/%s/site" % civil)["corridors"] or None, 20, what="the road")[0]
     assert c["volumes"]["fill_m3"] > 200 * 3 * 24
+    until(lambda: "0+000.000" in s.inner_text(), 20, what="the section of the new road in the window")
     s.get_by_role("button", name="Save the volumes by station...").click()
     d = path_dialog(page)
     d.get_by_label("File path").fill(str(data_dir / "volumes.csv"))
@@ -118,7 +121,6 @@ def test_the_station_table_follows_a_profile_changed_elsewhere_and_one_part_is_o
 def test_survey_labels_stand_out_on_the_ground(page, api, civil, look):
     api.post("/api/docs/%s/site/surfaces" % civil, {"name": "Ground", "points": [[x * 1000, y * 1000, x * 40] for x in range(-40, 41, 20) for y in range(-40, 41, 20)]})
     api.post("/api/docs/%s/site/points" % civil, {"points": [[x * 1000, y * 1000, x * 40] for x in range(-30, 31, 20) for y in range(-30, 31, 20)]})
-    page.evaluate("v => document.documentElement.setAttribute('data-theme', v)", look) if False else None
     if look == "light":
         page.locator("button[aria-label*='heme'], button[title*='heme'], button[aria-label*='ight'], button[title*='ight']").first.click()
     page.wait_for_timeout(800)
@@ -126,3 +128,6 @@ def test_survey_labels_stand_out_on_the_ground(page, api, civil, look):
     page.get_by_role("button", name="Zoom to Fit").first.click()
     page.wait_for_timeout(1200)
     shot(page, "labels-" + look)
+    ground = Image.open(io.BytesIO(page.screenshot())).convert("L").crop((420, 440, 760, 560))
+    seen = ground.histogram()
+    assert sum(seen[225:]) > 40 and sum(seen[:45]) > 40, "a light letter with a dark edge, or the other way round, on every ground"
