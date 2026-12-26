@@ -194,11 +194,11 @@ def read_landxml(St: dict, text: str, source: str) -> dict:
             St["geo"] = g = {"crs": c, "origin": [round(float(mid[0]), -1), round(float(mid[1]), -1), 0.0], "rotation": 0.0, "scale": 1.0}
     if g:
         w = g["crs"].get("unit") or 1.0
-        r = 1.0 if abs(unit / w - 1.0) < 1e-5 else unit / w
-        if mids and float(np.hypot(*(mid * r - g["origin"][:2]))) >= float(np.hypot(*(mid * r))):
+        per = 1.0 if abs(unit / w - 1.0) < 1e-5 else unit / w
+        if mids and float(np.hypot(*(mid * per - g["origin"][:2]))) >= float(np.hypot(*(mid * per))):
             g = None
     if g:
-        f = {"k": w * r / g["scale"], "kz": unit, "z0": -g["origin"][2] * 1000.0, "turn": -g["rotation"], "xy": lambda q: Z.from_map(g, np.asarray(q, float) * r / 1000.0)}
+        f = {"k": w * per / g["scale"], "kz": unit, "z0": -g["origin"][2] * 1000.0, "turn": -g["rotation"], "xy": lambda q: Z.from_map(g, np.asarray(q, float) * per / 1000.0)}
     else:
         f = {"k": unit, "kz": unit, "z0": 0.0, "turn": 0.0, "xy": lambda q: np.asarray(q, float) * unit}
     z = lambda v: v * f["kz"] + f["z0"]
