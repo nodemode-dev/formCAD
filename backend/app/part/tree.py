@@ -13,6 +13,7 @@ from app.weld import features as weld_features
 
 MAX_FEATURES = 5000
 LABEL_MAX = 80
+AIMED = ("extrude_cut", "hole")
 REF_HELP = {
     "face": "Name a face by its persistent id, as in {pid: 12}, or by its key.",
     "edge": "Name an edge by its persistent id, as in {pid: 12}, or by its key.",
@@ -322,9 +323,9 @@ def add_feature(doc, type_name, params=None, refs=None, label=None, after=None, 
         lane = fid
     values = {p.name: copy.deepcopy(p.default) for p in ft.params}
     values.update(copy.deepcopy(params or {}))
-    aim = ft.type == "extrude_cut" and "flip" not in (params or {})
+    aim = ft.type in AIMED and "flip" not in (params or {})
     if aim:
-        values["flip"] = on_face(d, made)
+        values["flip"] = ft.type == "extrude_cut" and on_face(d, made)
     name = check_label(d, label) if label else default_label(d, ft)
     rec = {"name": fid, "id": fid, "type": ft.type, "label": name, "params": values, "refs": made, "suppressed": bool(suppressed), "state": store.blank_state()}
     if lane:

@@ -34,6 +34,8 @@ const STATUS_WORDS: Record<string, string> = {
   illegible_in_source: 'Not legible in the source. Type the pitch yourself.',
 };
 
+const AIMED = new Set(['extrude_cut', 'hole']);
+
 let holeCache: HoleTable | null = null;
 
 export class FeatureEditor {
@@ -145,7 +147,7 @@ export class FeatureEditor {
       const f = bendList ? bendField(p, change, p.name === 'corners') : makeField(p, change);
       form.fields.set(p.name, f);
       props.appendChild(f.row);
-      if (schema.type === 'extrude_cut' && p.name === 'flip') f.row.addEventListener('change', () => { this.turned = true; });
+      if (AIMED.has(schema.type) && p.name === 'flip') f.row.addEventListener('change', () => { this.turned = true; });
     }
     this.forms.set(schema.type, form);
     return form;
@@ -452,7 +454,7 @@ export class FeatureEditor {
     for (const [k, f] of form.fields) {
       if (f.bad()) out.bad = k;
       const v = vals[k];
-      if (isNew && k === 'flip' && form.type === 'extrude_cut' && !this.turned) continue;
+      if (isNew && k === 'flip' && AIMED.has(form.type) && !this.turned) continue;
       if (isNew) { if (v !== null && v !== undefined) out.params[k] = v; } else out.params[k] = v;
     }
     for (const [k, s] of form.slots) {

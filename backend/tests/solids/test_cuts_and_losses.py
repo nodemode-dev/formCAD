@@ -70,3 +70,11 @@ def test_an_area_beside_the_part_and_a_part_cut_in_two_are_told(block):
     assert first["state"]["status"] == "warning" and "1 of the 2 areas" in said(first)
     second = doc.command("featcut", sketch=kit.rectangle(doc, 30, -5, 40, 50), depth1=50)["result"]
     assert "2 separate pieces" in said(second)
+
+
+def test_a_hole_from_a_sketch_under_the_part_turns_towards_it(block):
+    doc, _base = block
+    kit.sketch(doc, "XY", ("POINT", "10,10"))
+    out = kit.add(doc, "hole", {"diameter": 6, "end": "blind", "depth": 5}, {"sketch": {"id": kit.tree(doc)["features"][-1]["id"]}})
+    assert out["state"]["status"] == "ok" and out["params"]["flip"] is True
+    assert kit.volume(doc) == pytest.approx(48000 - math.pi * 9 * 5, rel=1e-6)
