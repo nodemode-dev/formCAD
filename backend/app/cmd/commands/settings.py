@@ -517,11 +517,12 @@ def _zoom_all(ctx):
 
 
 def _zoom_scale(ctx, text):
-    m = re.fullmatch(r"(\d*\.?\d+)(x|xp)?", text.strip().lower())
-    if not m or float(m.group(1)) <= 0:
+    m = re.fullmatch(r"(\d+(?:\.\d*)?|\.\d+)(?:[/:](\d+(?:\.\d*)?|\.\d+))?(x|xp)?", text.strip().lower())
+    if not m or float(m.group(1)) <= 0 or (m.group(2) and float(m.group(2)) <= 0):
         raise CommandError("Requires a scale factor (n, nX or nXP).")
-    n = float(m.group(1))
-    if m.group(2) == "xp":
+    n = float(m.group(1)) / float(m.group(2) or 1.0)
+    unit = m.group(3)
+    if unit == "xp":
         vp = viewports.active(ctx.doc)
         if vp is None:
             raise CommandError("A factor with XP sets the scale of a layout viewport. Double-click inside the viewport first.")
@@ -531,7 +532,7 @@ def _zoom_scale(ctx, text):
         ctx.say("Viewport scale %s" % viewports.scale_name(ctx.d, vp.scale))
         return
     center, height = _view_now(ctx)
-    if m.group(2):
+    if unit:
         _apply_view(ctx, "scale", center, height / n, sheet=True, factor=n, times=n)
         return
     lim = _limits_box(ctx.d)
