@@ -24,6 +24,7 @@ class DxfText:
     text: str | None = None
     encoding: str = ""
     note: str = ""
+    ascii: str | None = None
 
     def stream(self) -> io.StringIO:
         return io.StringIO(self.text, newline=None)
@@ -116,9 +117,9 @@ def load(path: str) -> DxfText:
     for mark, name in ((b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16")):
         if raw.startswith(mark):
             return DxfText(raw.decode(name, "replace"), "utf-8")
-    escapes = ESCAPES.search(raw) is not None
+    escapes = b"\\" in raw and ESCAPES.search(raw) is not None
     if raw.isascii() and not escapes:
-        return DxfText()
+        return DxfText(ascii=raw.decode("ascii"))
     head = raw[:HEAD]
     found = VERSION.search(head)
     version = found.group(1).decode("ascii") if found else "AC1009"

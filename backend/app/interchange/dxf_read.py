@@ -3,6 +3,7 @@ import io
 import logging
 import math
 import os
+from types import SimpleNamespace
 
 import ezdxf
 from ezdxf import recover as ezrecover
@@ -10,12 +11,14 @@ from ezdxf.lldxf import const as ZC
 
 from app.core import plaintext
 from app.doc import scene_objs
+from app.doc.entities import Entity
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxfquick, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
 
+QUICK = True
 MAX_FILE = 512 * 1024 * 1024
 CUT_OFF = "This file is cut off before its end, so objects are missing from the drawing. Use another copy of the file if you have one, and do not save over this one."
 ACIS_SURFACES = {"SURFACE", "EXTRUDEDSURFACE", "LOFTEDSURFACE", "REVOLVEDSURFACE", "SWEPTSURFACE"}
@@ -34,7 +37,7 @@ def _h(handle) -> int:
 
 
 class Reader:
-    def __init__(self, doc, report: Report, auditor=None):
+    def __init__(self, doc, report: Report, auditor=None, quick=None):
         self.doc = doc
         self.r = report
         self.auditor = auditor
@@ -51,6 +54,8 @@ class Reader:
         self.down_pictures = set()
         self.tilted = {}
         self.windows = {}
+        self.unusable = {}
+        self.quick = quick
 
     def run(self):
         from app.doc.model import Drawing
@@ -444,12 +449,66 @@ class Reader:
             if blk.is_any_layout:
                 continue
             self.read_space(blk, "block:" + blk.name)
+        if self.quick is not None and not dxfquick.all_used(self.quick):
+            raise dxfquick.Reread
+        if self.unusable:
+            n = sum(self.unusable.values())
+            self.r.warn("%d object%s with a place or size that is no usable number %s left out: %s." % (n, "" if n == 1 else "s", "was" if n == 1 else "were", ", ".join("%d %s" % (c, k) for k, c in sorted(self.unusable.items()))))
+
+    def in_order(self, lay) -> list:
+        if self.quick is None:
+            return draworder.ordered(lay)
+        rows, table, given = dxfquick.merged(self.quick, self.doc, lay), draworder._table(lay), {}
+        for h, s in table or ():
+            try:
+                given[int(h, 16)] = int(s, 16)
+            except (TypeError, ValueError):
+                continue
+        if not given:
+            return rows
+
+        def place(row) -> int:
+            h = row.handle if isinstance(row, Entity) else row[0].handle if type(row) is tuple else int(row.dxf.handle, 16)
+            return given.get(h, h) or 1 << 128
+
+        return sorted(rows, key=place)
+
+    def taken(self, row, down: bool):
+        """An object that did not need the full reader, with what is still to do for it."""
+        ent, tags = row, None
+        if type(row) is tuple:
+            ent, paths, lines, tags = (*row, None)[:4]
+            if paths is not None:
+                ent.loops = dxfquick.loops(paths, lambda edges: self.path_vertices(SimpleNamespace(edges=edges)))
+            if lines and not ent.solid:
+                self.pattern_drawn(SimpleNamespace(pattern=SimpleNamespace(lines=lines)), ent)
+        if tags:
+            kept = ent.extra.get(C.KEEP)
+            ent = self.apply_payload(*C.unpack_snapshot(tags), ent)
+            ent.extra.pop(C.KEEP, None)
+            if kept:
+                ent.extra[C.KEEP] = kept
+        if down:
+            ocs.flip(self.d, ent, True, math.pi - ent.rotation if ent.kind == "mtext" else None)
+        if isinstance(ent.extra, dict):
+            ent.extra.pop(dxfobjs.LINK, None)
+        return ent
 
     def read_space(self, lay, space: str) -> None:
         d = self.d
-        for e in draworder.ordered(lay):
+        down, held = space.casefold() in self.down_pictures, d.spaces.setdefault(space, [])
+        for e in self.in_order(lay):
+            if isinstance(e, Entity) or type(e) is tuple:
+                ent = self.taken(e, down) if down or type(e) is tuple else e
+                ent.owner = space
+                if not ent.handle or ent.handle in d.ents:
+                    self.next_aux += 1
+                    ent.handle = -self.next_aux
+                d.ents[ent.handle] = ent
+                held.append(ent.handle)
+                self.r.count(ent.kind)
+                continue
             try:
-                self.skip_handles.discard(0)
                 if self.is_marker(e):
                     continue
                 ents = self.convert(e, space)
@@ -460,9 +519,12 @@ class Reader:
             for ent in ents:
                 if ent is None:
                     continue
+                if not dxfquick.usable(ent):
+                    self.unusable[ent.kind] = self.unusable.get(ent.kind, 0) + 1
+                    self.r.drop(ent.kind)
+                    continue
                 ent.owner = space
                 if not ent.handle or ent.handle in d.ents:
-                    ent.handle = 0
                     self.next_aux += 1
                     ent.handle = -self.next_aux
                 d.ents[ent.handle] = ent
@@ -558,7 +620,9 @@ class Reader:
         return ents
 
     def apply_snapshot(self, e, ent):
-        payload, sig = self.snapshot(e)
+        return self.apply_payload(*self.snapshot(e), ent)
+
+    def apply_payload(self, payload, sig, ent):
         if not payload:
             return ent
         from app.doc.entities import entity_from_dict
@@ -1383,19 +1447,56 @@ class _Heard(logging.Handler):
             self.lines.append(text)
 
 
+def _quick_text(path: str, report: Report):
+    """The plain objects of the file and the document of all the rest, or nothing where the full reader has to look at every object."""
+    words = dxftext.load(path)
+    text = words.text if words.text is not None else words.ascii
+    if text is None or dxftext.cut_off(path):
+        return None, None
+    encoding, note = words.encoding, words.note
+    del words
+    found = dxfquick.split(text, lambda e, dst: Reader(None, report).common(e, dst))
+    del text
+    if found is None:
+        return None, None
+    try:
+        doc = ezdxf.read(io.StringIO(found.rest))
+    except (ZC.DXFError, UnicodeDecodeError, ValueError, KeyError, IndexError):
+        return None, None
+    found.rest = ""
+    if encoding:
+        doc.encoding = encoding
+    else:
+        doc.filename = path
+    if note:
+        report.note(note)
+    return doc, found
+
+
+def load_quick(path: str, report: Report):
+    return _heard(report, lambda: _quick_text(path, report), lambda got: got[0] is not None)
+
+
 def load_ezdxf(path: str, recover: bool, report: Report):
+    return _heard(report, lambda: _load_ezdxf(path, recover, report))
+
+
+def _heard(report: Report, load, counts=lambda got: True):
     log = logging.getLogger("ezdxf")
     heard, level, spread = _Heard(), log.level, log.propagate
     log.addHandler(heard)
     log.setLevel(logging.DEBUG)
     log.propagate = False
+    told = True
     try:
-        return _load_ezdxf(path, recover, report)
+        got = load()
+        told = counts(got)
+        return got
     finally:
         log.removeHandler(heard)
         log.setLevel(level)
         log.propagate = spread
-        for text in heard.lines[:40]:
+        for text in heard.lines[:40] if told else ():
             if "xdata" in text.lower():
                 report.drop("extended data")
             report.warn("Left out or repaired while reading: %s" % text)
@@ -1480,16 +1581,34 @@ def read_file(path: str, recover: bool = False, report: Report | None = None, he
         raise InterchangeError("Cannot open the file: %s" % err, "io")
     if size > MAX_FILE:
         raise InterchangeError("The file is larger than the 512 MB limit.", "toolarge")
-    doc, auditor = load_ezdxf(src, recover, report)
+    doc = found = auditor = None
+    before = copy.deepcopy(report.__dict__)
+    if QUICK and not recover and not held:
+        try:
+            doc, found = load_quick(src, report)
+        except OSError as err:
+            raise InterchangeError("Cannot open the file: %s" % err, "io")
+    if doc is None:
+        doc, auditor = load_ezdxf(src, recover, report)
     if held:
         from app.interchange import dwgplain
 
         dwgplain.put_back(doc, held)
-    rd = Reader(doc, report, auditor)
-    rd.folder = os.path.dirname(src)
-    rd.path = src
+
+    def drawing(doc, auditor, found):
+        rd = Reader(doc, report, auditor, found)
+        rd.folder = os.path.dirname(src)
+        rd.path = src
+        return rd.run()
+
     try:
-        d = rd.run()
+        try:
+            d = drawing(doc, auditor, found)
+        except dxfquick.Reread:
+            report.__dict__.update(before)
+            doc = found = None
+            doc, auditor = load_ezdxf(src, recover, report)
+            d = drawing(doc, auditor, None)
     except InterchangeError:
         raise
     except Exception as err:
