@@ -55,7 +55,7 @@ HOUSE = Lesson(
         Step("Put in a window", "Choose Window and click the same wall further along.",
              lambda d: bool(d.building("window")), window, (), "p16-draw-window", ((5500, 0, 1000),)),
         Step("Cover it with a roof", "Click a wall. In the Picked element panel, under Floor, ceiling or roof from walls, set Make to Roof and press From all walls. Roof shape is set in the Building model panel.",
-             lambda d: bool(d.building("roof")), over_walls("roof", roof="gable"), (), "panel:bimpick#From all walls", ((4000, 3000, 3000),)),
+             lambda d: bool(d.building("roof")), over_walls("roof", roof="gable"), (), "panel:bimpick#From all walls", ((4000, 0, 2500),)),
     ))
 
 

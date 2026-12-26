@@ -17,6 +17,8 @@ function onScreen(p: number[]): Spot | null {
   if (sheet && page?.width) return { x: page.left + p[0] / Number(sheet.w) * page.width, y: page.top + p[1] / Number(sheet.h) * page.height };
   if (bim.isBim() && bimStage.isOpen() && bimStage.vp) {
     const o = (bim.sum?.origin as number[] | undefined) ?? [0, 0, 0];
+    const flat = bimStage.plan.on ? document.querySelector('.bim-plan-host')?.getBoundingClientRect() : undefined;
+    if (flat?.width) return at(flat, bimStage.plan.screenOf([p[0] - o[0], p[1] - o[1], 0]));
     return at(bimStage.vp.canvas.getBoundingClientRect(), bimStage.vp.project([p[0] - o[0], p[1] - o[1], (p[2] ?? 0) - o[2]]));
   }
   const v = view3d();

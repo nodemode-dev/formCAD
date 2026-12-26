@@ -5,14 +5,14 @@ const seen = (n: Element | null | undefined): n is HTMLElement => n instanceof H
 const reveal = (id: string): void => { document.dispatchEvent(new CustomEvent('formcad:ui', { detail: { action: `panel:reveal:${id}` } })); };
 const panelOf = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`.cv-group[data-panel="${id}"]`);
 
-/** A button of a panel by its words; the tab and the section it lies in are opened first. */
+/** A button, a field or a table of a panel by its words; the tab and the section it lies in are opened first. */
 function inPanel(id: string, words: string): HTMLElement | null {
   reveal(id);
   const panel = panelOf(id);
   if (!panel) return null;
   if (!words) return panel;
   const named = [words, t(words)];
-  const find = (): HTMLElement[] => Array.from(panel.querySelectorAll<HTMLElement>('button')).filter((b) => named.includes((b.textContent ?? '').trim()));
+  const find = (): HTMLElement[] => Array.from(panel.querySelectorAll<HTMLElement>('button, .cv-field > span, th')).filter((b) => named.includes((b.textContent ?? '').trim())).map((b) => b.closest<HTMLElement>('.cv-field, thead') ?? b);
   const open = (): HTMLElement | null => {
     for (const b of find()) {
       for (let s = b.parentElement; s && s !== panel; s = s.parentElement) {

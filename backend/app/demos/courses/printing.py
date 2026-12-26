@@ -59,7 +59,7 @@ HOOK = Lesson(
     steps=(
         Step("Put it on a plate", "Open the Print panel, press New profile and then New plate. The plate shows where the part will lie.",
              lambda d: bool(plates(d)), new_plate, (), "panel:additive#New plate"),
-        Step("Turn it the best way", "Press Rank orientations. The list shows support volume and height for each side; choose one that lays the hook on its side and press Use this orientation.",
+        Step("Turn it the best way", "Press Rank orientations. The list shows support volume and height for each side; choose one that lays the hook on its side and press Use.",
              turned, lay_down, (), "panel:additive#Rank orientations"),
         Step("Slice it", "Press Slice. You see the printing time, the filament and the layers.",
              sliced, slice_it, (), "panel:additive#Slice"),

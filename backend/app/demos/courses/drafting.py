@@ -200,7 +200,7 @@ LAYERS = Lesson(
              lambda d: len(d.ents("hatch")) > 0, fill_walls, ("50",), "x:hatch", ((3000, 100),)),
         Step("Turn the door into a block", "In the Draw menu choose Block, Make and name it Door. Its base point is the hinge below; its objects are the line and the arc on the right.",
              lambda d: len(doors(d)) > 0 or any(b["name"].lower() == "door" for b in d.get("/blocks")["blocks"]), block_from_door, ("Door", "7000,0"), "x:block", ((7000, 0), (7900, 0))),
-        Step("Place the door twice", "In the Insert menu choose Block, pick Door, press Insert and give the first point below. Do it again for the second. Change the block later and every door follows.",
+        Step("Place the door twice", "In the Insert menu choose Block, pick Door, press Insert and give the first point below. Enter, pressed three times, keeps its size and angle. Do the same for the second. Change the block later and every door follows.",
              lambda d: len(doors(d)) >= 2, put_doors, ("1000,200", "3500,200"), "x:insert", ((1000, 200), (3500, 200))),
     ))
 

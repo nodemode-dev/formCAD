@@ -170,8 +170,8 @@ BID = Lesson(
              lambda d: any(float(i.get("unit_cost") or 0) > 0 for i in items(d)), price, ("42", "5", "9.5"), "panel:bimtakeoff"),
         Step("Take a shaft out of the floor", "Click the floor, choose Cut Out and draw the shaft inside it. The area and the price go down.",
              lambda d: any(i.get("holes") for i in items(d, "area")), cut_hole, (), "tr-hole", ((90, 130), (100, 130), (100, 140), (90, 140))),
-        Step("Add overhead, profit and tax", "At the end of the Takeoff panel type 12 for Overhead, 6 for Profit and 20 for Tax.",
-             lambda d: rates(d) != d.mark.get("was"), set_rates, ("12", "6", "20"), "panel:bimtakeoff", mark=rates),
+        Step("Add overhead, profit and tax", "In the Takeoff panel open Bid. In the list of markups type 12 for Overhead, 6 for Profit and 20 for Tax, each in the column %.",
+             lambda d: rates(d) != d.mark.get("was"), set_rates, ("12", "6", "20"), "panel:bimtakeoff#Markup or tax", mark=rates),
         Step("Export the estimate", "Choose Export Takeoff. The workbook holds quantities, prices and the bid.",
              lambda d: bool(d.files(".xlsx", ".csv")), book, (), "tr-export-takeoff", writes=True),
     ))

@@ -31,8 +31,13 @@ def balance(d: Desk) -> None:
     d.post("/site/pads/%s/balance" % site(d)["pads"][0]["id"], {})
 
 
-def pad_level(d: Desk) -> list:
-    return [p["z"] for p in site(d)["pads"]]
+def pad_level(d: Desk) -> dict:
+    return {p["id"]: p["z"] for p in site(d)["pads"]}
+
+
+def moved_pad(d: Desk) -> bool:
+    was = d.mark.get("was") or {}
+    return any(k in was and was[k] != z for k, z in pad_level(d).items())
 
 
 def land_file(d: Desk) -> None:
@@ -45,12 +50,12 @@ GROUND = Lesson(
     steps=(
         Step("Bring in the points", "Choose Survey Points and open the file below. It has a number, east, north and level in metres for each point.",
              lambda d: bool(site(d)["surfaces"]), bring_points, ("file:ground",), "tr-survey"),
-        Step("Show finer contours", "In the Site panel, under Surfaces, type 500 as Contour interval and press Show or hide.",
-             lambda d: site(d)["contour"] != d.mark.get("was"), finer, ("500",), "panel:bimsite#Show or hide", mark=lambda d: site(d)["contour"]),
+        Step("Show finer contours", "In the Site panel open Ground, type 500 as Contour interval and press Enter.",
+             lambda d: site(d)["contour"] != d.mark.get("was"), finer, ("500",), "panel:bimsite#Contour interval (mm)", mark=lambda d: site(d)["contour"]),
         Step("Place a building pad", "Under Grading give the outline below, type 52000 as Level and press Add and measure. You see the cut and the fill.",
              lambda d: bool(site(d)["pads"]), report_volume, ("60000,50000", "80000,50000", "80000,65000", "60000,65000", "52000"), "panel:bimsite#Add and measure", ((60 * M, 50 * M, 52 * M), (80 * M, 50 * M, 52 * M), (80 * M, 65 * M, 52 * M), (60 * M, 65 * M, 52 * M))),
         Step("Balance cut and fill", "Press Balance cut and fill. The pad moves to the level where the soil dug out fills the low side.",
-             lambda d: pad_level(d) != d.mark.get("was"), balance, (), "panel:bimsite#Balance cut and fill", mark=pad_level),
+             moved_pad, balance, (), "panel:bimsite#Balance cut and fill", mark=pad_level),
         Step("Export the site", "Choose Map and press Export LandXML. Other civil programs read the ground from it.",
              lambda d: bool(d.files(".xml", ".dxf", ".ifc")), land_file, (), "panel:bimsite#Export LandXML...", writes=True),
     ))
@@ -79,8 +84,8 @@ def corridor(d: Desk) -> None:
     d.post("/site/do/corridor_make", {"alignment": line(d)["id"], "assembly": {"lane": 3000, "lanes": 2, "shoulder": 500, "side_slope": 2}, "step": 5000})
 
 
-def finished(d: Desk) -> None:
-    d.post("/site/do/corridor_finish", {"ids": []})
+def earthworks(d: Desk) -> None:
+    d.post("/site/do/table_export", {"table": "earthwork", "path": d.target("Earthworks.csv"), "of": site(d)["corridors"][0]["id"]})
 
 
 ROAD = Lesson(
@@ -91,10 +96,10 @@ ROAD = Lesson(
              lambda d: bool(site(d)["alignments"]), road, (), "panel:bimsite#Draw alignment", ((5 * M, 10 * M, 51 * M), (60 * M, 30 * M, 53 * M), (115 * M, 75 * M, 56 * M))),
         Step("Give it levels", "Under Corners and profile press Follow the ground, or type stations and levels, then press Save.",
              lambda d: any(a["profile"] for a in site(d)["alignments"]), grade, (), "panel:bimsite#Follow the ground"),
-        Step("Build the road", "Under Road along an alignment type the lane width and press Make road. The side slopes run out to the ground.",
-             lambda d: bool(site(d)["corridors"]), corridor, ("3000",), "panel:bimsite#Make road"),
-        Step("Make the finished ground", "Press Make a separate finished ground. The road and the ground become one surface that you can measure.",
-             lambda d: len(site(d)["surfaces"]) > (d.mark.get("was") or 0), finished, (), "panel:bimsite#Make a separate finished ground", mark=lambda d: len(site(d)["surfaces"])),
+        Step("Build the road", "Under Road along an alignment type the lane width in metres and press Make road. The side slopes run out to the ground.",
+             lambda d: bool(site(d)["corridors"]), corridor, ("3",), "panel:bimsite#Make road"),
+        Step("Save the earthworks", "Press Save the volumes by station. The table lists the cut and the fill along the road.",
+             lambda d: bool(d.files(".csv")), earthworks, (), "panel:bimsite#Save the volumes by station...", writes=True),
     ))
 
 
