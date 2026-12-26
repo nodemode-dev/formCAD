@@ -78,7 +78,8 @@ class PartStore {
         this.types = new Map(list.map((t) => [t.type, t]));
         this.typesDoc = id;
       }
-      const tree = await part.tree(id);
+      const { notice, ...tree } = await part.tree(id);
+      if (notice) toast(notice);
       if (n !== this.seq || id !== docStore.activeId) return;
       this.doc = id;
       if (this.tree && this.tree.rev === tree.rev && JSON.stringify(this.tree.features) === JSON.stringify(tree.features) && this.tree.rollback === tree.rollback) return;

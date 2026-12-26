@@ -261,7 +261,7 @@ def cmd_convert(argv: list) -> int:
     headless()
     doc = open_any(src)
     result = do_convert(doc, dst, opts)
-    lost = list((getattr(doc, "import_notes", None) or {}).get("warnings") or [])
+    lost = list((getattr(doc, "import_notes", None) or {}).get("warnings") or []) + [n for n in [getattr(doc, "notice", "")] if n]
     if lost:
         result["warnings"] = lost
         for line in lost:

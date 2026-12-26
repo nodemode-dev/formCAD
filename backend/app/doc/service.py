@@ -206,6 +206,10 @@ class Service:
         doc = Document(drawing, name, keep, _kind(manifest), drawing.metric)
         doc.created = str(manifest.get("created") or doc.created)
         ondisk.note(doc, before)
+        doc.notice = getattr(drawing, "mended", "") or getattr(drawing, "unmeasured", "")
+        if getattr(drawing, "mended", ""):
+            doc.saved_state = doc.autosaved_state = -1
+            doc.dirty_since = time.time()
         from app.doc import xref
 
         doc.xref_notes = xref.resolve_all(drawing, full)
@@ -426,6 +430,8 @@ class Service:
             elif home and any(d.path and os.path.realpath(d.path) == os.path.realpath(home) for d in self.docs.values()):
                 place = ""
                 notes.append("%s is open already. The copy has no file of its own yet, so saving it asks for a name." % os.path.basename(home))
+            if getattr(drawing, "mended", ""):
+                notes.append(drawing.mended)
             if home and not place:
                 title += " (recovered)"
             doc = Document(drawing, title, place, _kind(manifest), drawing.metric)

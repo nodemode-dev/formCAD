@@ -261,11 +261,17 @@ def load(path: str, checked: bool = False):
         else:
             SEEN.add(src)
         with no_collect():
-            return _load(path)
+            drawing, manifest = _load(path)
     except (zipfile.BadZipFile, zlib.error, struct.error, OSError, EOFError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, IndexError) as err:
         raise ContainerError("The drawing is damaged and cannot be opened. File, Recover may bring back what is left of it.", "corrupt") from err
     except MemoryError as err:
         raise ContainerError("The drawing needs more memory than this computer can give.", "toolarge") from err
+    tree = drawing.header.get("PARTTREE")
+    if isinstance(tree, dict) and tree.get("order") and "." not in str(tree.get("built") or "."):
+        from app.part import fits
+
+        fits.put_right(drawing, str(manifest.get("kind") or "part"))
+    return drawing, manifest
 
 
 def _load(path: str):

@@ -150,7 +150,7 @@ def open_file(body: OpenBody) -> dict:
 
     full = os.path.realpath(os.path.expanduser(body.path))
     if files.ext_of(full) in (".fcad",):
-        return _wrap(lambda: service.open(full).summary())
+        return _wrap(lambda: service.open(full).opened())
     doc = _wrap(lambda: service.open_foreign(full, body.recover, body.unit or "", body.options))
     out = doc.summary()
     out["notes"] = getattr(doc, "import_notes", {})

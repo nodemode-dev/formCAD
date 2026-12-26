@@ -126,7 +126,7 @@ def _read(doc_id: str, fn):
 def part_tree(doc_id: str) -> dict:
     def run(doc):
         fits.check_once(doc)
-        return tree.listing(doc)
+        return {**tree.listing(doc), **fits.notice(doc)}
 
     return _read(doc_id, run)
 

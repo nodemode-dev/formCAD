@@ -486,7 +486,7 @@ def open_path(path: str) -> dict:
 
 
 def described(doc) -> dict:
-    return dict(doc.summary(), **honest.units(doc))
+    return dict(doc.opened(), **honest.units(doc))
 
 
 def new_doc(name: str = "", template: str = "", units: str = "") -> dict:

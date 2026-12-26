@@ -49,6 +49,7 @@ export interface PartTree {
   built: string;
   features: Feature[];
   rev: number;
+  notice?: string;
 }
 
 export interface ParamSchema { name: string; kind: string; default: unknown; min: number | null; max: number | null; choices: unknown[] | null; label: string; unit: string }

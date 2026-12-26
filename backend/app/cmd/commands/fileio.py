@@ -50,7 +50,10 @@ def do_open(ctx, path):
     except DocumentFault as err:
         raise CommandError(err.message)
     ctx.say("Opened %s." % full)
-    return {"path": full, "doc": doc.id}
+    said = getattr(doc, "notice", "")
+    if said:
+        ctx.say(said)
+    return {"path": full, "doc": doc.id, **({"notice": said} if said else {})}
 
 
 def do_saveas(ctx, path, version="", binary=False):

@@ -1,14 +1,17 @@
 """Whether the solids in a file are the ones its features make."""
 import hashlib
+import importlib
 
 import numpy as np
 
-from app.part import store
+from app.interchange import faults
+from app.part import registry, store
 from app.solid import work
 from app.solid.work import SolidError
 
 CLOSE = 1e-6
 SAID = "The solid in this file did not have the size its features give. It was built again from them; save the file to keep that."
+UNSURE = "The solid in this older file could not be compared with its features just now. Open the feature list and check the size before you export."
 
 
 def made(d, t) -> dict:
@@ -69,19 +72,80 @@ def same(d, body, wid, k) -> bool:
 
 
 def tell(doc) -> None:
+    doc.notice = SAID
     runner = getattr(doc, "runner", None)
     if runner is not None:
         runner.log(SAID)
 
 
+def notice(doc) -> dict:
+    """What the person has to hear about this document, once."""
+    said = getattr(doc, "notice", "")
+    doc.notice = ""
+    return {"notice": said} if said else {}
+
+
+NEEDED = ("part.features_core", "part.features_modify", "part.features_form", "part.features_direct", "part.features_shapes", "part.features_reshape", "part.features_bodies", "part.openings",
+          "bodies.planesource", "plastic.features", "sheetmetal.features", "weld.features", "views.hook", "cam.hook")
+
+
+class Sound(Exception):
+    pass
+
+
+def put_right(drawing, kind: str) -> None:
+    """A file without a mark is measured while it is read, so that whoever reads it, in whatever way, gets the solid its
+    features make. A solid that agrees, and a file whose features cannot be built here, stay as they are."""
+    from app.doc.document import Document
+    from app.part import rebuild
+    from app.services import kernel
+
+    if kernel.resolve() is None:
+        return
+    for name in NEEDED:
+        importlib.import_module("app." + name)
+    if any(rec["type"] not in registry.TYPES for rec in store.records(drawing).values()):
+        drawing.unmeasured = UNSURE
+        return
+    doc = Document(drawing, "Part", "", kind, drawing.metric)
+    try:
+        with doc.transaction("REBUILD"):
+            report = rebuild.rebuild(doc, settle=True)
+            if report["errors"] or not report.get("mended"):
+                raise Sound
+        drawing.mended = SAID
+        drawing.part_looked = True
+    except Sound:
+        drawing.part_looked = True
+    except Exception as err:
+        drawing.unmeasured = UNSURE
+        faults.log("the solid of a file could not be compared with its features", err)
+    finally:
+        free(doc)
+
+
+def free(doc) -> None:
+    from app.part import rebuild
+    from app.services import kernel
+
+    cache = rebuild.cache_of(doc)
+    ids = {w for e in cache.entries.values() for w in e.owned()} | {got[0] for got in cache.posed.values()} | {w for w in cache.trash if w}
+    cache.entries.clear()
+    if ids:
+        try:
+            kernel.call("shape_free", {"ids": sorted(ids)}, 10.0)
+        except kernel.KernelError:
+            return
+
+
 def check_once(doc) -> None:
-    """Files saved before the mark existed are looked at when their features are first asked for."""
+    """A document that was read before a kernel was there is looked at when its features are first asked for."""
     from app.part import rebuild
     from app.part.registry import PartError
     from app.services import kernel
 
     d = doc.drawing
-    if getattr(doc, "part_checked", False) or not store.has_part(d):
+    if getattr(doc, "part_checked", False) or getattr(d, "part_looked", False) or not store.has_part(d):
         return
     if doc.get_runner().run is not None:
         return
