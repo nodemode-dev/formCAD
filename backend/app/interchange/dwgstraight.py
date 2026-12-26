@@ -116,7 +116,7 @@ def split(d, version: str, report) -> tuple:
     """The drawing without its simple objects, and those as stand-ins by the space they are in."""
     from app.interchange import dxf_write
 
-    if len(d.ents) < FEW:
+    if len(d.ents) < FEW or any("%{" in (getattr(e, "text", "") or getattr(e, "contents", "")) for e in d.ents.values() if e.kind in ("text", "mtext")):
         return d, {}
     taken, spaces, known = {}, dict(d.spaces.items()), None
     w = dxf_write.Writer(d, version, report)

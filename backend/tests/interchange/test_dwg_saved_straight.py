@@ -125,3 +125,12 @@ def test_objects_that_are_not_in_the_order_of_their_handles_keep_their_order(tmp
     files.write_any(d, str(tmp_path / "o.dwg"), "R2018")
     back, _report, _kind = files.read_any(str(tmp_path / "o.dwg"))
     assert [round(back.ents[h].start[0]) for h in back.spaces["model"]] == list(range(150, 300)) + list(range(150))
+
+
+def test_a_drawing_with_field_codes_is_left_to_the_dxf_writer_that_works_them_out():
+    d = Drawing(True)
+    for i in range(300):
+        d.add_entity(E.Line(start=[i, 0, 0], end=[i, 5, 0]))
+    assert dwgstraight.split(d, "R2018", files.Report())[1]
+    d.add_entity(E.Text(text="Scale %{sheet:scale}"))
+    assert dwgstraight.split(d, "R2018", files.Report()) == (d, {})
