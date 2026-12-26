@@ -5,7 +5,7 @@ import zipfile
 import pytest
 
 from conftest import READY, throttle
-from helpers import until
+from helpers import ONLINE, until
 
 DROP = """([name, data]) => {
   const files = new DataTransfer();
@@ -154,6 +154,7 @@ def test_the_bracket_lesson_offers_the_missing_kernel_and_carries_on(page, api):
     page.route("**/api/kernel/install", install)
     page.reload()
     page.wait_for_selector(READY, timeout=60000)
+    page.evaluate(ONLINE)
     page.locator("[data-cmd=guide-bracket]").click()
     need = page.locator(".cv-guide-need")
     need.wait_for(state="visible", timeout=15000)

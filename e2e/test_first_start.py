@@ -3,7 +3,7 @@ import re
 
 import pytest
 from conftest import open_app
-from helpers import new_drawing, open_menu, path_dialog, until
+from helpers import ONLINE, new_drawing, open_menu, path_dialog, until
 
 TRADE = ("New Civil Site", "Ground", "Land", "New Steel Structure", "Shop and Site")
 ROW = ".cv-palette-row:not([hidden])"
@@ -198,6 +198,7 @@ def test_a_failed_kernel_download_says_so_and_offers_another_try(fresh, api):
     page = fresh("UTC", lambda body: body["kernel"].update(available=False, version=None, newer=""), quiet=True)
     why = "The kernel could not be installed (the server answered 404). Nothing was installed."
     page.route("**/api/kernel/install", lambda r: r.fulfill(json={"available": False, "version": None, "installing": False, "progress": 0, "message": why}))
+    page.evaluate(ONLINE)
     new_drawing(page, api)
     page.locator(".cv-st-kernel").click()
     page.locator(".cv-dialog:visible").get_by_role("button", name="Download", exact=True).click()
@@ -205,6 +206,7 @@ def test_a_failed_kernel_download_says_so_and_offers_another_try(fresh, api):
     toast.wait_for(state="visible", timeout=5000)
     assert toast.get_by_role("button", name="Try again").count() == 1
     assert page.locator(".cv-st-kernel-text").inner_text() == "Kernel not installed: try again"
+    page.evaluate("() => { delete navigator.onLine; }")
     page.context.set_offline(True)
     page.locator(".cv-st-kernel").click()
     page.locator(".cv-toast.is-error", has_text="offline").wait_for(state="visible", timeout=5000)
@@ -240,6 +242,7 @@ def test_the_status_bar_ends_an_install_even_when_no_message_comes(fresh, api):
     page.route("**/api/kernel/install", lambda r: r.fulfill(json={"available": False, "version": None, "installing": True, "progress": 0.92, "message": "Checking every file."}))
     page.route("**/api/kernel/status", lambda r: r.fulfill(json={"available": True, "version": "8.0.1", "installing": False, "progress": 1, "message": "Kernel installed.", "newer": ""}))
     page.locator(".cv-home").wait_for(state="visible")
+    page.evaluate(ONLINE)
     new_drawing(page, api)
     page.locator(".cv-st-kernel").click()
     page.locator(".cv-dialog:visible").get_by_role("button", name="Download", exact=True).click()
