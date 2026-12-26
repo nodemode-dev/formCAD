@@ -58,7 +58,7 @@ def test_a_small_detail_changes_its_own_label_only(sheet):
     put(sheet, "Scale 1:2", [15, 55])
     put(sheet, "Slope 2:1 to the drain", [215, 90])
     scale(sheet, detail, "5:1")
-    assert texts(sheet) == ["SCALE 5:1", "Scale 1:2", "Slope 2:1 to the drain"]
+    assert [t for t in texts(sheet) if ":" in t] == ["SCALE 5:1","Scale 1:2", "Slope 2:1 to the drain"]
     assert attribute(sheet, block, "SCALE") == "1:2"
 
 

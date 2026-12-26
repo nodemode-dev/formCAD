@@ -1,6 +1,7 @@
 import json
 import struct
 
+import ezdxf
 import pytest
 
 from tests.interchange import meshfiles
@@ -38,6 +39,8 @@ def test_the_shown_parts_of_an_assembly_go_out_in_place_with_their_pictures_or_t
         uv = struct.unpack("<%df" % (2 * at["count"]), body[start:start + 8 * at["count"]])
         assert max(uv[0::2]) - min(uv[0::2]) == pytest.approx(60 / 30) and max(uv[1::2]) - min(uv[1::2]) == pytest.approx(40 / 15)
         notes = a.post("/interchange/export", {"path": str(tmp_path / "a.dxf")})["notes"]
-        assert notes["dropped"] == {"solidbody": 1} and "1 solid" in notes["warnings"][0]
+        assert notes["dropped"] == {} and any("1 solid is in the file as its edges only" in w for w in notes["warnings"])
+        lines = ezdxf.readfile(tmp_path / "a.dxf").modelspace().query("LINE")
+        assert len(lines) == 12 and max(max(e.dxf.start.x, e.dxf.end.x) for e in lines) == pytest.approx(500) and min(min(e.dxf.start.z, e.dxf.end.z) for e in lines) == pytest.approx(30)
     finally:
         engine.raw("POST", a.url("/close"), json={"force": True})
