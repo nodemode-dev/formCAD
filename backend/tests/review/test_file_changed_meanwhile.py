@@ -134,3 +134,60 @@ def test_files_of_requests_stay_in_the_project():
     from app.review import kept
 
     assert kept.in_use({"REVIEW": {"marks": [{"kept": "review/a"}], "request_files": [{"kept": "review/b"}, {}]}}) == {"review/a", "review/b"}
+
+
+@pytest.mark.parametrize("removed", [False, True])
+def test_undo_after_a_save_takes_back_our_step_and_nothing_of_a_colleague(doc, shared, removed):
+    sid, src, _ids = shared
+    save = lambda: doc.post("/review/sets/%s/annotated" % sid, {"path": str(src)})
+    want = sorted([*(n for n in NAMES if n != "edited"), "new", *([] if removed else ["edited by Ann"])])
+    theirs(src, (lambda by: ("edited",)) if removed else (lambda by: say(by["edited"], "edited by Ann")))
+    pdfs.mark(doc, sid, "rect", [[40, 200], [70, 230]], text="ours")
+    save()
+    assert said(src) == sorted([*want, "ours"])
+    doc.undo()
+    assert sorted(m["text"] for m in pdfs.marks(doc, sid)) == want, "the window shows it at once"
+    assert not doc.get("/review")["sets"][0]["stale"]
+    save()
+    assert said(src) == want
+    save()
+    assert said(src) == want
+
+
+def test_undo_of_an_edit_and_redo_work_past_a_save_with_changes_of_others(doc, shared):
+    sid, src, ids = shared
+    save = lambda: doc.post("/review/sets/%s/annotated" % sid, {"path": str(src)})
+    texts = lambda: sorted(m["text"] for m in pdfs.marks(doc, sid))
+    doc.patch("/review/marks/%s" % ids["mine"], {"text": "mine, changed"})
+    theirs(src, colleague)
+    save()
+    after = said(src)
+    doc.patch("/review/marks/%s" % ids["same"], {"text": "second step"})
+    save()
+    doc.undo()
+    assert texts() == after
+    doc.undo()
+    assert texts() == sorted(["mine" if t == "mine, changed" else t for t in after])
+    save()
+    assert said(src) == texts()
+    theirs(src, lambda by: say(by["moved"], "moved, said Ann"))
+    save()
+    assert "moved, said Ann" in said(src) and "mine" in said(src) and "edited by Ann" in said(src)
+    doc.undo()
+    save()
+    assert "moved, said Ann" in said(src) and "edited by Ann" in said(src)
+
+
+def test_undo_and_redo_of_a_new_mark_with_a_colleague_in_between(doc, shared):
+    sid, src, _ids = shared
+    save = lambda: doc.post("/review/sets/%s/annotated" % sid, {"path": str(src)})
+    theirs(src, colleague)
+    pdfs.mark(doc, sid, "rect", [[40, 200], [70, 230]], text="ours")
+    save()
+    full = said(src)
+    doc.undo()
+    save()
+    assert said(src) == [t for t in full if t != "ours"]
+    doc.redo()
+    save()
+    assert said(src) == full

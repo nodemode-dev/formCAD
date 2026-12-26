@@ -37,20 +37,29 @@ def blank() -> dict:
     return {"schema": SCHEMA, "next": 1, "sets": {}, "order": [], "marks": [], "punch": [], "voice": [], "items": [], "assemblies": {}, "currency": "USD"}
 
 
+class Review(dict):
+    """The review of a project. log is what happened to its PDF files in this session; it is never saved and no Undo takes it back."""
+
+    log: dict = {}
+
+
 def header(d) -> dict:
     raw = d.header.get(HEADER)
-    base = blank()
+    base = Review(blank())
     base["next"] += d.id_base or 0
     if isinstance(raw, dict):
         for k, v in copy.deepcopy(raw).items():
             base[k] = v
     if int(base.get("schema", 1)) > SCHEMA:
         raise ReviewError("This review was written with schema %s by a newer FormCAD; this version reads schema %d." % (base["schema"], SCHEMA))
+    base.log = d.__dict__.setdefault("review_log", {})
+    if base.log:
+        M.heal(base)
     return base
 
 
 def save(d, R: dict) -> None:
-    d.set_header(HEADER, copy.deepcopy(R))
+    d.set_header(HEADER, copy.deepcopy(dict(R)))
 
 
 def new_id(R: dict, prefix: str) -> str:

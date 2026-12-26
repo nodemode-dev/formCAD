@@ -266,7 +266,7 @@ def sync_set(doc_id: str, sid: str) -> dict:
         return found, when
 
     found, when = calc(doc_id, look)
-    return edit(doc_id, "REVIEWSYNC", lambda R, d: M.sync(R, sid, found, when))
+    return edit(doc_id, "REVIEWSYNC", lambda R, d: M.take(R, sid, found, when))
 
 
 @router.post("/docs/{doc_id}/review/sets/{sid}/relink")
@@ -509,7 +509,7 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
     if found is not None:
         def note(R, d):
             if others:
-                M.sync(R, sid, *others[1:])
+                M.take(R, sid, *others[1:])
             M.saved(R, sid, found, when)
             M.sync(R, sid, found, when)
             S.get_set(R, sid).pop("form", None)

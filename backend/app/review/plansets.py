@@ -224,7 +224,7 @@ def current(R: dict, sid: str) -> tuple | None:
         return None
     path = S.file_of(R, sid)
     when = M.stamp(path)
-    if when in (st.get("stamp"), M.as_left(st)[0]):
+    if when in (st.get("stamp"), M.as_left(R, st)[0]):
         return None
     found = P.apart("app.review.notes:read_all", path, S.MAX_MARKS, limit=60.0, doing="Reading the markups", heavy=True)
     if found["size"] != len(st["pages"]):
@@ -241,7 +241,7 @@ def annotate_pdf(R: dict, sid: str, target: str) -> dict:
         current(R, sid)
         path = shown.to_write(R, sid)
         marks = to_write(R, sid)
-        if not st.get("stamp") or M.stamp(S.file_of(R, sid)) in (st["stamp"], M.as_left(st)[0]):
+        if not st.get("stamp") or M.stamp(S.file_of(R, sid)) in (st["stamp"], M.as_left(R, st)[0]):
             break
     done = P.apart("app.review.notes:write", path, target, marks, st.get("gone") or {}, st.get("uid") or "", limit=pdfwork.LONG, doing="Writing the markups", heavy=True)
     return {"path": target, "annotations": len(marks), **{k: done[k] for k in ("added", "changed", "removed", "kept", "repaired")}}

@@ -7,7 +7,6 @@ import os
 import re
 import uuid
 
-from app.core import reach
 from app.review import store as S
 
 STYLE = ("width", "opacity", "fill", "font_size", "dash", "group", "locked", "ends", "cuts")
@@ -257,12 +256,52 @@ def _taken(R: dict, st: dict, page: int, f: dict) -> dict:
 
 TALK = ("src", "id", "set", "page", "replies", "status", "changed", "nm", "look", "pic", "kept", "linked", "image", "file", "check", "from")
 NONE: frozenset = frozenset()
-_left: dict = {}
+STEPS = 24
 
 
-def as_left(st: dict) -> tuple:
+def _log(R: dict, st: dict) -> list:
+    return getattr(R, "log", {}).get(st.get("path")) or []
+
+
+def _keep(R: dict, st: dict, step: tuple) -> None:
+    if hasattr(R, "log"):
+        rows = R.log.setdefault(st.get("path"), [])
+        rows.append(step)
+        del rows[:-STEPS]
+
+
+def as_left(R: dict, st: dict, rows: list | None = None) -> tuple:
     """How this project left the file of a set when it last wrote it in this session: its stamp and the names of its markups. After an undo the review knows less than the file."""
-    return _left.get((reach.HOST.get(), st.get("path")), ("", NONE))
+    for how, when, data in reversed(_log(R, st) if rows is None else rows):
+        if how == "write":
+            return when, frozenset(data) | {""}
+    return "", NONE
+
+
+def take(R: dict, sid: str, found: dict, when: str) -> dict:
+    """Takes the file over for good: what others did is no step of this project, so no Undo of ours takes it back."""
+    out = sync(R, sid, found, when)
+    _keep(R, S.get_set(R, sid), ("read", when, found))
+    return out
+
+
+def heal(R: dict) -> None:
+    """After an Undo past a save the review is older than the file. Our own steps stay undone; what others did to the file until our last save is taken over again."""
+    for sid, st in R["sets"].items():
+        rows = _log(R, st)
+        last = next((i for i in range(len(rows) - 1, -1, -1) if rows[i][0] == "write"), -1)
+        if last < 0 or not st.get("marks_read"):
+            continue
+        at = next((i for i in range(len(rows) - 1, -1, -1) if rows[i][1] == st.get("stamp")), -1)
+        for i in range(at + 1, last + 1):
+            how, when, data = rows[i]
+            if how == "read":
+                sync(R, sid, data, when, as_left(R, st, rows[:i])[1])
+                continue
+            for m in R["marks"]:
+                if m["set"] == sid and m.get("nm") in data:
+                    m["src"] = dict(data[m["nm"]])
+            st["stamp"] = when
 
 
 def _body(m: dict) -> str:
@@ -296,14 +335,14 @@ def _apart(R: dict, m: dict, new: dict, was: str) -> None:
     R["marks"].append(new)
 
 
-def sync(R: dict, sid: str, found: dict, when: str) -> dict:
+def sync(R: dict, sid: str, found: dict, when: str, left: frozenset | None = None) -> dict:
     """Takes over what the file says now. When a markup was changed on both sides, both versions are kept."""
     st = S.get_set(R, sid)
     uid = st.setdefault("uid", uuid.uuid4().hex)
     mine = [m for m in R["marks"] if m["set"] == sid]
     by_nm = {m["nm"]: m for m in mine if m.get("nm")}
     count = {"added": 0, "changed": 0, "removed": 0, "conflicts": 0}
-    seen, left = set(), as_left(st)[1]
+    seen, left = set(), as_left(R, st)[1] if left is None else left
     for page, rows in found["pages"].items():
         page = int(page)
         if not any(p["n"] == page for p in st["pages"]):
@@ -391,7 +430,7 @@ def saved(R: dict, sid: str, found: dict, when: str) -> None:
             _based(m, f)
     st.pop("gone", None)
     st.pop("gone_was", None)
-    _left[(reach.HOST.get(), st.get("path"))] = (when, frozenset(by) | {""})
+    _keep(R, st, ("write", when, {m["nm"]: dict(m["src"]) for m in R["marks"] if m["set"] == sid and m.get("nm") in by}))
     st["stamp"], st["marks_read"], st["marks_to"] = when, True, found["to"]
 
 
