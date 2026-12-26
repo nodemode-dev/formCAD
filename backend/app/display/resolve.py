@@ -7,11 +7,12 @@ LW_DEFAULT = -3
 
 
 class Props:
-    __slots__ = ("layer", "rgb", "c7", "lw", "lt", "tr", "plot", "ltmul", "head")
+    __slots__ = ("layer", "layer_key", "rgb", "c7", "lw", "lt", "tr", "plot", "ltmul", "head")
 
     def __init__(self, layer, rgb, c7, lw, lt, tr, plot, ltmul):
         self.head = None
         self.layer = layer
+        self.layer_key = layer.casefold()
         self.rgb = rgb
         self.c7 = c7
         self.lw = lw
@@ -66,6 +67,7 @@ class Context:
         self.session = session or {}
         self.textfill = int(self.session.get("TEXTFILL", 1))
         self.layers = d.tables["layers"]
+        self.marked = bool(d.tables.get("constraints") or d.tables.get("sketches"))
         self.lt_cache = {}
         self.layer_cache = {}
         self.style_cache = {}
