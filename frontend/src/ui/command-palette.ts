@@ -138,7 +138,7 @@ export class CommandPalette extends Dialog {
     for (const c of commands.all()) {
       known.add(c.id);
       const label = t(commands.label(c)).replace(/\.\.\.$/, '');
-      if (!label) continue;
+      if (!label || c.id === 'p16-export-ifc') continue;
       const enabled = commands.enabled(c);
       const other = WORDS[c.id] ?? '', renamed = !!query && other.split(' ')[0] === query.toLowerCase();
       const word = wordScore(query, label, `${c.group ?? ''} ${t(c.group ?? '')} ${other}`);

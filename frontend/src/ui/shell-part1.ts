@@ -120,6 +120,7 @@ async function stepHistory(kind: 'undo' | 'redo'): Promise<void> {
 const listedRecent = (): typeof docStore.recent => docStore.recent.slice(0, loadPrefs().recentFileCount);
 
 async function sendIfc(): Promise<void> {
+  if (commands.run('p16-export-ifc')) return;
   const name = (docStore.current()?.name ?? 'Building').replace(/\.[^.]+$/, '');
   const path = await pickPath('save', 'Export IFC', `${name}.ifc`, IFC_OUT, 'Export');
   if (path) await exportIfc(path);
