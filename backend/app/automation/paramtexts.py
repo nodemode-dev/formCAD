@@ -1347,6 +1347,9 @@ spacing|n|mm|The distance between bars.
 [bsteelset]
 parts|y||Whether every part gets a sheet.
 
+[bsteelissue]
+anyway|y||Issue the sheets although the check of the joints finds faults.
+
 [bnc1in]
 copies|y||Whether the quantity in a file is placed as often.
 paths|l||The NC1 files, or a folder.
