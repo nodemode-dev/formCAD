@@ -158,6 +158,7 @@ def run(inp: dict, cancel=None, progress=None, phase=None) -> dict:
                 deep = dx.rapids_into(Pr, at, P[feed], np.nonzero(feed)[0] + 1, cu) if len(Pr) else np.zeros(0)
                 if (deep > 0.02).any():
                     kk = np.nonzero(deep > 0.02)[0]
+                    kk = kk[np.argsort(-deep[kk])]
                     ev.record("rapid_in_stock", kk, -deep[kk], Pr, idr)
                 if feed.any():
                     Pf = P[feed]

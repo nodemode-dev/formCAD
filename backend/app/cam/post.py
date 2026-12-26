@@ -159,8 +159,6 @@ def validate(spec: dict) -> dict:
         if not isinstance(words, list) or len(words) != 3 or not all(re.fullmatch(r"[A-Z]{1,2}(3=)?", str(q)) for q in words) or not {"rapid_tilted", "feed_tilted", "approach_tilted"} <= set(ot):
             raise PostError("A post with a tool direction needs three words for it and the templates rapid_tilted, feed_tilted and approach_tilted.")
         out["vector"] = {"words": words, "scale": float(vec.get("scale", 1.0)), "decimals": min(max(int(vec.get("decimals", 6)), 3), 8)}
-    if spec.get("proof"):
-        out["proof"] = str(spec["proof"])[:300]
     for extra in ("laser_power",):
         if extra in spec:
             out[extra] = spec[extra]
@@ -173,6 +171,12 @@ def _read(path: str) -> dict:
             return validate(json.load(fh))
     except (OSError, ValueError) as err:
         raise PostError("The post file %s cannot be read: %s" % (os.path.basename(path), err))
+
+
+def proof_of(pid: str) -> str:
+    """What has been checked of a shipped post, and what has not."""
+    with open(os.path.join(os.path.dirname(shipped_dir()), "post-proof.json"), "r", encoding="utf-8") as fh:
+        return json.load(fh).get(pid, "")
 
 
 def list_posts() -> list:
@@ -189,7 +193,7 @@ def list_posts() -> list:
                 continue
             if spec["id"] in out and source == "user":
                 continue
-            out[spec["id"]] = {"id": spec["id"], "name": spec["name"], "extension": spec["extension"], "description": spec["description"], "source": source, "caps": spec["caps"], "proof": spec.get("proof", "")}
+            out[spec["id"]] = {"id": spec["id"], "name": spec["name"], "extension": spec["extension"], "description": spec["description"], "source": source, "caps": spec["caps"], "proof": proof_of(spec["id"]) if source == "shipped" else "Your own post. Check its programs before you machine."}
     return list(out.values())
 
 

@@ -11,6 +11,31 @@ SAYS = "goes %.3g mm deep in rapid into material that still stands, near X%.3f Y
 UNKNOWN = "The rapid moves could not be compared with the stock. Simulate the setup before you machine."
 
 
+SIMULATED: dict = {}
+
+
+def remember(doc, ops, collisions) -> None:
+    """Keeps which toolpaths a simulation saw go in rapid into the stock, tilted ones too, so that an export can say it."""
+    from app.cam import gen
+
+    for op in ops:
+        rows = [r for r in collisions or [] if r.get("kind") == "rapid_in_stock" and r.get("op") == op["id"]]
+        have = gen.cached(doc.id, op["id"])
+        if rows and have:
+            SIMULATED[(doc.id, op["id"])] = (have[0], rows[0]["at"])
+        else:
+            SIMULATED.pop((doc.id, op["id"]), None)
+
+
+def simulated(doc, oid) -> str:
+    from app.cam import gen
+
+    seen, have = SIMULATED.get((doc.id, oid)), gen.cached(doc.id, oid)
+    if not seen or not have or seen[0] != have[0]:
+        return ""
+    return "%s went in rapid into material in the last simulation, near X%.3f Y%.3f Z%.3f. Look at its collisions before you machine." % (oid, *seen[1])
+
+
 def swept(rings, size) -> list:
     """What a cutter that stays inside the rings reaches of them."""
     fine = min(0.002, 0.01 * size)

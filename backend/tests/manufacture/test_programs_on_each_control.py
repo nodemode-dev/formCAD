@@ -121,14 +121,16 @@ def test_a_tiny_arc_never_becomes_a_full_circle():
 
 
 def test_a_part_that_has_to_be_turned_over_stops_the_program_with_the_spindle_off(docs, tmp_path):
-    m, _ = everyday_job(docs, tmp_path, compensation=False)
+    m, ops = everyday_job(docs, tmp_path, compensation=False)
+    for name in ("pocket", "adaptive", "face"):
+        m.doc.put("/cam/ops/%s" % ops[name], {"enabled": False})
     second = m.doc.post("/cam/setups", {"machine": "mill3", "wcs": {"origin_on": "custom", "origin": [0, 100, -20], "slot": 1, "z": [0, 0, -1], "x": [1, 0, 0]}, "stock": {"kind": "from_model"}, "safe": {"clearance": 15, "retract": 5, "feed": 2}})["id"]
     m.setup = second
     m.op("contour", 1, {"kind": "rect", "min": [10, 10], "max": [90, 90]}, {"side": "outside"}, heights={"bottom": -3.0})
     for post in POSTS:
-        c = read(m.post(post)[1], post)
-        assert c.faults == []
+        text = m.post(post)[1]
+        c = read(text, post)
+        assert c.faults == [] and "again" in text
         stops = [s for s in c.stops if s[1] == "M0"]
         assert len(stops) == (5 if post == "grbl" else 1)
         assert not any(s[3] for s in stops)
-        assert "again" in m.post(post)[1]

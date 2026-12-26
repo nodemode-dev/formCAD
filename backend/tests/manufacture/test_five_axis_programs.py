@@ -146,6 +146,8 @@ def test_the_side_of_a_block_is_faced_from_the_side_and_the_table_turns_back_for
     cuts = [m for m in moves if m[0] == "feed"]
     assert all(np.allclose(m[-1]["ax"], [0, -1, 0], atol=1e-6) for m in cuts)
     assert max(m[2] for m in cuts) == pytest.approx(1.0, abs=1e-6)
+    assert -26.0 < min(m[3] for m in cuts) <= -15.0 and -5.0 <= max(m[3] for m in cuts) < 6.0
+    assert min(m[1] for m in cuts) <= 0.0 and max(m[1] for m in cuts) >= 100.0
     assert all(m[2] < 0.0 for m in moves if m[0] == "rapid")
     for post in POSTS:
         program = read(mill.post(post, ops=[side, top])[1], post)

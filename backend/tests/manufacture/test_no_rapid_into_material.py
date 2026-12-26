@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from tests.manufacture.controls import rapids_through_material, read
+from tests.manufacture.controls import Block, rapids_through_material, read
 from tests.manufacture.helpers import Mill, box_triangles, open_mesh
 from tests.manufacture.test_toolpath_bosses_and_open_sides import pocket
 from tests.manufacture.test_toolpath_found_features import drill_hole, part  # noqa: F401
@@ -59,12 +59,12 @@ def planned(p, above=0.0, only=None):
     return setup, [o["id"] for o in made["ops"]]
 
 
-def crashes(p, setup, top, post="fanuc", ops=None):
+def crashes(p, setup, top, post="fanuc", ops=None, size=(60, 50)):
     radii = {t["number"]: t["diameter"] / 2.0 for t in p.get("/cam")["tools"]}
     res = p.post("/cam/preview", {"post": post, "setup": setup, "ops": ops})
     c = read(res["text"], post)
     assert c.faults == []
-    return rapids_through_material(c.steps, (0, 0, 0), (60, 50, top), radii), res["warnings"]
+    return rapids_through_material(c.steps, (0, 0, 0), (*size, top), radii), res["warnings"]
 
 
 @pytest.mark.kernel
@@ -110,12 +110,47 @@ def test_leaving_out_the_first_pocket_is_told_when_generating_and_when_writing_t
     assert rows and rows[0]["op"] == ops[1]
 
 
+STEPPED = {
+    "terraces": ((150, 90, 50), [(30, -1, 151, 91, 38), (75, -1, 151, 91, 22), (115, -1, 151, 91, 9)]),
+    "corner steps": ((100, 100, 36), [(35, 35, 101, 101, 24), (65, 65, 101, 101, 8)]),
+    "pocket in a step": ((140, 80, 45), [(50, -1, 141, 81, 30), (80, 20, 120, 60, 12)]),
+    "steps to both sides": ((130, 60, 40), [(-1, -1, 40, 61, 22), (90, -1, 131, 61, 14), (105, -1, 131, 61, 5)]),
+    "slot in a step": ((120, 70, 40), [(45, -1, 121, 71, 26), (45, 25, 121, 45, 10)]),
+}
+
+
+@pytest.mark.kernel
+@pytest.mark.parametrize("name", STEPPED)
+def test_blocks_with_steps_are_cut_from_what_stands_and_come_out_right(docs, kernel, name):
+    size, cuts = STEPPED[name]
+    p = kit.metric(docs())
+    kit.box(p, *size)
+    for x0, y0, x1, y1, z in cuts:
+        kit.cut(p, kit.sketch(p, "XY", ("RECTANG", "%g,%g" % (x0, y0), "%g,%g" % (x1, y1)), offset=size[2]), size[2] - z, flip=True)
+    setup, _ = planned(p)
+    hits, warnings = crashes(p, setup, float(size[2]), size=size[:2])
+    assert hits == [] and warnings == []
+    text = p.post("/cam/preview", {"post": "fanuc", "setup": setup})["text"]
+    radii = {t["number"]: t["diameter"] / 2.0 for t in p.get("/cam")["tools"]}
+    block = Block((0, 0, 0), size, 1.0)
+    for s in read(text, "fanuc").steps:
+        if s.kind in (1, 2, 3):
+            block.pass_over(s.points(0.05), radii[s.tool] - 0.02, True)
+    for x0, y0, x1, y1, z in cuts:
+        i, j = (block.x > x0) & (block.x < x1), (block.y > y0) & (block.y < y1)
+        assert block.z[np.ix_(i, j)].min() >= min(c[4] for c in cuts) - 0.01
+    x0, y0, x1, y1, z = cuts[-1]
+    floor = block.z[np.ix_((block.x > x0 + 5) & (block.x < x1 - 5), (block.y > y0 + 5) & (block.y < y1 - 5))]
+    assert np.abs(floor - z).max() < 0.01
+
+
 KINDS = {
     "face": (1, None, {"depth": 1.0, "stepdown": 0.5}, {}),
     "contour": (1, {"kind": "rect", "min": [10, 10], "max": [90, 90]}, {"radial_passes": 3, "radial_step": 2.0, "stepdown": 3.0}, {"bottom": -9.0}),
     "contour inside": (1, {"kind": "rect", "min": [10, 10], "max": [90, 90]}, {"side": "inside", "lead_in": "line", "stepdown": 3.0}, {"bottom": -9.0}),
     "pocket": (1, {"kind": "rect", "min": [10, 10], "max": [60, 60]}, {"stepdown": 3.0, "finish_walls": True, "entry": "ramp"}, {"bottom": -9.0}),
     "adaptive": (1, {"kind": "rect", "min": [10, 10], "max": [60, 60]}, {"stepdown": 5.0, "optimal_load": 3.0}, {"bottom": -10.0}),
+    "rest": (1, {"kind": "rect", "min": [10, 10], "max": [40, 40]}, {"previous_diameter": 20.0, "stepdown": 3.0}, {"bottom": -9.0}),
     "bore": (1, {"kind": "points", "points": [[30, 30], [70, 70]]}, {"diameter": 16.0}, {"bottom": -9.0}),
     "thread_mill": (2, {"kind": "points", "points": [[30, 30]]}, {"diameter": 16.0, "pitch": 2.0}, {"bottom": -9.0}),
     "chamfer": (4, {"kind": "rect", "min": [10, 10], "max": [90, 90]}, {"width": 1.0}, {}),
@@ -135,7 +170,7 @@ def test_no_operation_on_a_fresh_block_goes_in_rapid_into_it_and_none_is_accused
     for post in ("linuxcnc", "grbl"):
         res = m.doc.post("/cam/preview", {"post": post})
         assert not any(SAYS in w for w in res["warnings"]), res["warnings"]
-        if name != "thread_mill":
+        if post == "linuxcnc" or name != "thread_mill":
             assert rapids_through_material(read(res["text"], post).steps, (0, 0, -20), (100, 100, 0), {1: 4.0, 2: 5.0, 3: 2.5, 4: 0.2, None: 0.2 if tool == 4 else 2.5}) == []
 
 
@@ -181,3 +216,14 @@ def test_roughing_and_finishing_in_three_dimensions_are_not_accused_and_finishin
             part.put("/cam/ops/%s" % other, {"enabled": other == oid})
         hits, warnings = crashes(part, setup, 20.0)
         assert bool([h for h in hits if h[1] > 1.0]) <= any(SAYS in w and oid in w for w in warnings)
+
+
+@pytest.mark.parametrize("top,told", [(10.0, False), (-3.0, True)])
+def test_a_tilted_operation_that_the_simulation_saw_in_the_metal_is_named_when_the_program_is_written(docs, tmp_path, top, told):
+    """From the side the stock begins at 10, so a pocket that starts at -3 has 13 mm standing over it."""
+    m = Mill(open_mesh(docs, tmp_path, box_triangles((0, 0, -20), (30, 30, 0)), "block"), machine="mill5", stock={"kind": "from_model", "offsets": {"ymin": 10.0}})
+    m.tool(1, "flat", 8.0, flute_length=30.0, stickout=60.0)
+    oid = m.op("indexed", 1, {"kind": "stock"}, {"base": "pocket", "base_params": '{"stepdown": 4.0}', "a": -90.0, "c": 0.0}, heights={"top": top, "bottom": -5.0})
+    m.doc.post("/cam/simulate", {"wait": True, "cell": 1.0})
+    res = m.doc.post("/cam/preview", {"post": "fanuc_5axis"})
+    assert any("in the last simulation" in w and oid in w for w in res["warnings"]) == told, res["warnings"]

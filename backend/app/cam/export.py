@@ -50,6 +50,7 @@ def standing_in_the_way(doc, items) -> list:
             except CamError:
                 continue
     found = standing.warnings_for(doc, every)
+    found.update({o: standing.simulated(doc, o) for o in asked if o not in found and standing.simulated(doc, o)})
     first = model.setups(doc.drawing)[0]["id"]
     late = {i["op"]["id"] for i in items if i["setup"]["id"] != first}
     return [text + (" Cuts of other setups are not counted." if oid in late else "") for oid, text in found.items() if oid in asked or not oid]

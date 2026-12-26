@@ -50,7 +50,7 @@ class OrientedCtx(GenCtx):
                 raise CamError("A 3+2 operation can take its region from the model or the stock, not from sketch outlines, which are not turned with the tool axis.")
             sz = None if self.h.bottom is None else self.h.bottom + 0.05
             tris = self.triangles() if g.get("kind") in ("section", "removal") else None
-            self._region = geom.Region(model.build_region(self.doc, self.setup, g, self.tool.radius, sz, tris))
+            self._region = geom.Region(model.build_region(self.doc, self.setup, g, self.tool.radius, sz, tris, self.stock_polygon()))
             limits.need(geom.vertex_count(self._region.rings), "region_vertices", "Region")
         return self._region
 
