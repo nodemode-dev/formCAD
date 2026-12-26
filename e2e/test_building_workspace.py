@@ -124,3 +124,15 @@ def test_a_cloud_is_drawn_on_the_sheet_and_its_revision_stands_in_the_list(house
         page.evaluate("() => { document.querySelector('.cv-app [title*=ight], .cv-app [aria-label*=ight]').click(); }")
         page.wait_for_timeout(400)
         shot(page, "sheet-light")
+
+
+def test_one_click_and_a_name_export_the_building_as_ifc(house, page, data_dir):
+    made = walls(house)
+    page.locator(".cv-group[data-panel=bimbuild] button", has_text="Export IFC...").filter(visible=True).first.click()
+    target = data_dir / "one-click.ifc"
+    field = page.locator(".cv-dialog input[type=text]").filter(visible=True).last
+    field.fill(str(target))
+    field.press("Enter")
+    until(lambda: target.is_file() and target.stat().st_size > 1000, 60, what="the IFC file")
+    text = target.read_text(encoding="utf-8", errors="replace").upper()
+    assert text.count("=IFCWALL(") + text.count("=IFCWALLSTANDARDCASE(") == len(made) and text.rstrip().endswith("END-ISO-10303-21;")

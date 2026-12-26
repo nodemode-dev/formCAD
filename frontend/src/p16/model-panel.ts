@@ -58,7 +58,7 @@ export function modelPanel(): DockPanel {
         for (const [n, list] of needs) setClass(n, 'is-gone', !list.includes(now));
         setClass(dkind.el, 'is-gone', !!now);
         setClass(dtype.el, 'is-gone', !!now && !TYPED.some(([x]) => x === k));
-        setClass(lib.root, 'is-gone', !!now && now !== 'object');
+        setClass(lib.root, 'is-gone', now !== 'object');
         tip.set(now ? t(tools.hint()) : t('Pick a tool above the view. What it needs shows here.'));
       };
       tools.onChange(paintNeeds);
