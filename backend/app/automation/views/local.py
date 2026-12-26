@@ -41,7 +41,7 @@ async def _send(method: str, path: str, params: dict | None, body) -> httpx.Resp
 
 
 AGENT_DENIED = frozenset({"open", "recovery", "autosave", "vault", "xrefs", "library-profile", "renderjobs", "macro", "video", "export", "import", "link", "materiallib", "save", "saveas", "save-check", "plot", "3dm"})
-AGENT_FILES = re.compile(r"^/api/(?:docs/[^/]+/(?:building/export|building/(?:schedules|designer)/[^/]+/export|building/steel/(?:schedule|lists)/export|bim/models/[^/]+/save|bim/bcf/(?:open|save)|review/(?:punch|takeoff|marks|compare-sets)/export|site/landxml/(?:import|export))|rebar/shape-tables/import)\Z")
+AGENT_FILES = re.compile(r"^/api/(?:docs/[^/]+/(?:building/export|building/(?:schedules|designer)/[^/]+/export|building/steel/(?:(?:schedule|lists)/export|nc1/import)|bim/models/[^/]+/save|bim/bcf/(?:open|save)|review/(?:punch|takeoff|marks|compare-sets)/export|site/landxml/(?:import|export))|rebar/shape-tables/import)\Z")
 PATHLIKE =re.compile(r"(^|_)(path|file|folder|dir|out|dest|target)s?($|_)", re.IGNORECASE)
 
 

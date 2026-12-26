@@ -449,7 +449,7 @@ def mark_image(doc_id: str, mid: str) -> Response:
         return m and {"image": kept.path_of(d.drawing, m)}
 
     m = read(doc_id, run)
-    if m is None or reach.linked(m["image"], _doc(doc_id).path) or not os.path.isfile(m["image"] or ""):
+    if m is None or reach.linked(m["image"], reach.home(_doc(doc_id))) or not os.path.isfile(m["image"] or ""):
         raise HTTPException(404, "The picture of that markup was not found.")
     kind = underlays.kind_of(m["image"])
     if kind not in ("png", "jpeg"):

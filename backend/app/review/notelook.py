@@ -370,8 +370,9 @@ def _laid(m: dict, pts: list, size: float, turn: int, said: str) -> tuple:
     x0, y0, x1, y1 = bounds(pts)
     if kind == "stamp":
         who = "%s, %s" % (m.get("author", ""), str(m.get("stamped") or m.get("when") or "")[:16].replace("T", " "))
-        rows = [said.split("\n")[0].upper(), who]
-        return rows, pts[0], max(wide(rows[0], size * 1.4, True), wide(who, size * 0.8)) + 12.0, size * 3.0 + 8.0, None
+        first, *more = said.split("\n")
+        rows = [first.upper(), *more[:12], who]
+        return rows, pts[0], max(wide(rows[0], size * 1.4, True), *(wide(r, size * 0.8) for r in rows[1:])) + 12.0, size * (1.96 + 1.04 * (len(rows) - 1)) + 8.0, None
     if kind == "textbox":
         across, high = (x1 - x0, y1 - y0) if turn in (0, 180) else (y1 - y0, x1 - x0)
         across = max(across, 20.0)

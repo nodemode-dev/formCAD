@@ -41,6 +41,7 @@ def tools() -> list:
         "'drawings' ({url}) lists what the project shares; 'open' ({url, doc}) opens one; 'share' ({url, name}) shares the current document; 'history' ({before, limit}) lists changes with their author and time; "
         "'version' ({name, note}) names the present state; 'compare' ({older, newer}) lists what differs between two revisions, or between one and now when newer is left out; 'restore' ({rev}) brings a revision back as one change that can be undone; "
         "'reserve' and 'release' ({ids}: an object's handle, or a building element's id) hold things so nobody else can change them; 'leave' stops sharing. "
+        "For 'join' url may also be an invitation (formcad-team:...) that the person gave you; it needs no token or fingerprint and is as secret as a token. "
         "A change to something another person is editing is refused with their name: tell the person, do not work around it."
     )
     schema = _obj({"what": {"type": "string", "enum": list(WHATS)}, "values": {"type": "object"}, "document": DOC}, ["what"])

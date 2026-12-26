@@ -31,7 +31,21 @@ REVIEW_TEXT = (
     "'compare_sets', 'compare_sets_sheet', 'compare_sets_export' ({a_set, b_set, by, a_page, b_page, path}) compare two issues; 'carry_marks' ({a_set, b_set, by, only_open, pins}) takes marks over."
 )
 ROUNDS = ("rfi", "submittal", "reviewround", "transmittal", "requeststep", "requestedit", "requestlist", "requestexport", "reviewshare")
-JOBS = ("file", "file_again", "prices", "price", "price_remove", "price_import", "price_export", "job_prices", "crew", "exchange", "currency", "markups", "alternate", "quote", "quote_edit", "quotes", "ask", "letter", "letter_write", "seen")
+STEEL = {
+    "set": ("GET", "set"), "set_make": ("POST", "set"), "set_issue": ("POST", "set/issue"), "member_sheet": ("POST", "sheet"), "package": ("POST", "package"), "nc1_import": ("POST", "nc1/import"),
+}
+STEEL_TEXT = (
+    " Also: 'set' shows the state of the shop drawing set; 'set_make' ({paper, parts}) draws all of it, arrangement, assemblies and parts; 'member_sheet' ({member, type assembly|part}) one sheet; "
+    "'set_issue' ({text, by, date}) gives the changed sheets the next revision letter; 'package' ({folder}) writes drawings, NC1 files and lists; "
+    "'nc1_import' ({paths of files or a folder, storey, at, copies}) brings NC1 pieces into the model."
+)
+
+
+def _jobs(have) -> list:
+    """What the takeoff command does beyond the tool's own words."""
+    from app.cmd.commands import takeoffjob
+
+    return [w for w in takeoffjob.WHAT if w not in have]
 
 
 def _paths(router: str) -> set:
@@ -75,6 +89,15 @@ def _job(a):
     return _result(r, not r["ok"])
 
 
+def _steel(a):
+    from app.automation.mcp import _result
+
+    doc, vals = _doc(a), names.values(a)
+    method, tail = STEEL[a["what"]]
+    path = "/api/docs/%s/building/steel/%s" % (doc.id, tail)
+    return _result(local.json_of("GET", path) if method == "GET" else local.json_of(method, path, body=vals))
+
+
 def _phases(a):
     from app.automation.mcp import _result
     from app.automation.views.services import _fill
@@ -106,7 +129,10 @@ def extend(tools: list) -> list:
             if rounds:
                 entry = (entry[0], entry[1] + " Requests for information, submittals, review rounds and transmittals are the commands %s; formcad_search tells what each takes." % ", ".join(rounds), *entry[2:])
         elif entry[0] == "takeoff_edit" and "takeoffjob" in registry.COMMANDS:
-            entry = _wider(entry, JOBS, " Prices, crews, alternates, quotes, markups, the bid letter and quantities from DXF, DWG or IFC files: %s." % ", ".join(JOBS), _job)
+            jobs = _jobs(entry[2]["properties"]["what"]["enum"])
+            entry = _wider(entry, jobs, " Prices, crews, alternates, quotes, markups, the bid letter and quantities from DXF, DWG or IFC files, as the command takeoffjob does them: %s. With look true, file, price_import and job_prices only show the change." % ", ".join(jobs), _job)
+        elif entry[0] == "steel_edit" and ("POST", "/docs/{doc_id}/building/steel/set") in _paths("steel"):
+            entry = _wider(entry, tuple(STEEL), STEEL_TEXT, _steel)
         out.append(entry)
     if ("GET", "/docs/{doc_id}/building/phases") in _paths("buildingtypes"):
         schema = _obj({"what": {"type": "string", "enum": list(PHASES), "description": "What to do."}, "values": {"type": "object", "description": "The values of what, by name."}, "document": DOC}, ["what"])
