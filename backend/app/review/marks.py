@@ -118,7 +118,13 @@ def measure(pg: dict, m: dict) -> None:
     if kind in ("dimension", "perimeter"):
         m["value"], m["unit"] = round(length(p, x, y), 1), "mm"
         return
-    area = abs(sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p)))) / 2.0 * x * y / 1e6
+    from app.review import takeoffcalc
+
+    area, odd = takeoffcalc.region(takeoffcalc.flat(p, x, y))
+    if "crossed" in odd:
+        m["crossed"] = True
+    else:
+        m.pop("crossed", None)
     if kind == "volume":
         m["value"], m["unit"] = round(area * float(m.get("depth") or 0.0) / 1000.0, 3), "m3"
     else:

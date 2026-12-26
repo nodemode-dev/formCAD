@@ -7,6 +7,7 @@ from app.core import pdfwork, reach
 from app.review import marks as M
 from app.review import pages as P
 from app.review import sheettext as T
+from app.review import shown
 from app.review import store as S
 
 
@@ -42,9 +43,9 @@ def index_set(R: dict, sid: str) -> dict:
         if number:
             pg["label"] = number
         pg["title"] = toc.get(n) or title or pg.get("title") or ""
-        pg["text"] = T.nature(path, n)
+        pg["text"] = "text" if T.partly(path, n) else T.nature(path, n)
         if not pg.get("scale"):
-            hint = P._scale_hint(T.text(path, n))
+            hint = P._scale_hint("\n".join(r["text"] for r in T.quick(path, n)))
             if hint:
                 pg["scale_hint"], pg["scale"], pg["calibrated"] = hint, float(hint), "from the title block (1:%d)" % hint
         out.append({"page": n, "number": pg["number"], "title": pg["title"], "text": pg["text"]})
@@ -188,7 +189,7 @@ def annotate_pdf(R: dict, sid: str, target: str) -> dict:
     st = S.get_set(R, sid)
     if st["kind"] != "pdf":
         raise S.ReviewError("Only a PDF set can take its markups back as PDF annotations.")
-    path = S.file_of(R, sid)
+    path = shown.to_write(R, sid)
     marks = to_write(R, sid)
     done = P.apart("app.review.notes:write", path, target, marks, st.get("gone") or {}, st.get("uid") or "", limit=pdfwork.LONG, doing="Writing the markups", heavy=True)
     return {"path": target, "annotations": len(marks), **{k: done[k] for k in ("added", "changed", "removed", "kept", "repaired")}}

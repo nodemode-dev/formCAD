@@ -23,10 +23,12 @@ from app.review import registration as RG
 from app.review import revisions as RV
 from app.review import sheets as SH
 from app.review import sheettext as ST
+from app.review import shown
 from app.review import snapping as SN
 from app.review import store as S
 from app.review import symbols as SY
 from app.review import takeoff as T
+from app.routers import review_pdf
 from app.routers.bim import _author
 from app.services import bim
 
@@ -167,9 +169,13 @@ def _page_file(doc_id: str, sid: str, n: int) -> tuple:
     """The file of a sheet, and whether its own markups are drawn with it because the review did not read them."""
     def run(R, d):
         S.page_of(R, sid, n)
-        return S.file_of(R, sid), not R["sets"][sid].get("marks_read") or n > R["sets"][sid].get("marks_to", 0)
+        return S.file_of(R, sid), not R["sets"][sid].get("marks_read") or n > R["sets"][sid].get("marks_to", 0), shown.wants(R, sid)
 
-    return read(doc_id, run)
+    path, marks, wants = read(doc_id, run)
+    try:
+        return shown.copy(path, *wants), marks
+    except (P.PageError, PdfLocked) as err:
+        _fail(err)
 
 
 def _source(path: str) -> str:
@@ -480,8 +486,12 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
         return calc(doc_id, lambda R: _flat(R, sid, target))
 
     def run(R):
-        own =os.path.realpath(S.file_of(R, sid)) == os.path.realpath(target)
+        path = S.file_of(R, sid)
+        own = os.path.realpath(path) == os.path.realpath(target)
+        rows = review_pdf.signed_guard(R, sid, target, bool((body.model_extra or {}).get("signed"))) if R["sets"][sid]["kind"] == "pdf" else []
+        before = review_pdf.signed_part(rows, path)
         out = PS.annotate_pdf(R, sid, target)
+        out.update(review_pdf.signed_after(rows, path, target, before))
         if not own:
             return out, None, ""
         when = M.stamp(target)
@@ -496,6 +506,7 @@ def annotated(doc_id: str, sid: str, body: PathBody) -> dict:
         def note(R, d):
             M.saved(R, sid, found, when)
             M.sync(R, sid, found, when)
+            S.get_set(R, sid).pop("form", None)
 
         try:
             edit(doc_id, "MARKUPSAVE", note, undoable=False)
@@ -569,7 +580,12 @@ def arrange_set(doc_id: str, sid: str, body: Body) -> dict:
     made, info, found, _why, when = calc(doc_id, run)
     if use:
         edit(doc_id, "REVIEWPAGES", lambda R, d: SH.take_over(R, sid, made, info, found, when))
-    return {k: made[k] for k in ("path", "pages", "unprotected")}
+    return _told(made)
+
+
+def _told(made: dict) -> dict:
+    """What a new file is; signatures counts those that a file made of other pages cannot keep."""
+    return {**{k: made[k] for k in ("path", "pages", "unprotected")}, **({"signatures_lost": made["signatures"]} if made["signatures"] else {})}
 
 
 @router.post("/docs/{doc_id}/review/combine")
@@ -580,7 +596,7 @@ def combine_sets(doc_id: str, body: Body) -> dict:
     def run(R):
         _not_own(R, target, "Choose another file name.")
         made = SH.arrange(R, "", v.get("items"), target, _source)
-        return {k: made[k] for k in ("path", "pages", "unprotected")}
+        return _told(made)
 
     return calc(doc_id, run)
 
@@ -1095,7 +1111,12 @@ def _clean_tools(rows: list) -> list:
         kind = str(t.get("kind") or "")
         if kind not in S.MARKS:
             raise HTTPException(400, "A tool's kind is one of %s." % ", ".join(S.MARKS))
-        out.append({"name": str(t.get("name") or kind)[:60], "kind": kind, "colour": str(t.get("colour") or "red")[:20], "text": str(t.get("text") or "")[:200], "subject": str(t.get("subject") or "")[:120]})
+        look: dict = {}
+        try:
+            M.style(look, {k: t[k] for k in ("width", "opacity", "fill", "font_size", "dash") if t.get(k) not in (None, "")})
+        except S.ReviewError as err:
+            raise HTTPException(400, str(err))
+        out.append({"name": str(t.get("name") or kind)[:60], "kind": kind, "colour": str(t.get("colour") or "red")[:20], "text": str(t.get("text") or "")[:500], "subject": str(t.get("subject") or "")[:120], **look})
     return out
 
 
@@ -1203,3 +1224,6 @@ def tool_set_action(action: str, body: ToolSetBody) -> dict:
         merged = cur + [t for t in rows if (t["name"], t["kind"]) not in have]
         return put_tools(ToolsBody(tools=merged[:100]))
     raise HTTPException(404, "A tool set action is save, use, delete, export, import or library.")
+
+
+router.include_router(review_pdf.router)

@@ -8,6 +8,7 @@ from app.core import pdfwork
 from app.review import marks as M
 from app.review import pages as P
 from app.review import plansets as PS
+from app.review import shown
 from app.review import store as S
 
 TURNS = (0, 90, 180, 270)
@@ -88,7 +89,7 @@ def arrange(R: dict, home: str, rows: list, target: str, source) -> dict:
                 plan.append({"src": pdfwork.source(path), "page": n, "turn": turn})
                 where.append((sid, n, turn))
         done = P.apart_many("app.review.pdfpages:assemble", plan, target, limit=pdfwork.LONG, doing="Writing the new PDF", heavy=True)
-    return {"path": target, "pages": done["pages"], "unprotected": done["unprotected"], "where": where}
+    return {"path": target, "pages": done["pages"], "unprotected": done["unprotected"], "signatures": done["signatures"], "where": where}
 
 
 def on_pages(R: dict, sid: str, pages: set) -> int:
@@ -158,7 +159,7 @@ def take_over(R: dict, sid: str, made: dict, info: dict, found: dict | None, whe
             kept.append(x)
         R[key] = kept
     st.update(path=made["path"], file=os.path.basename(made["path"])[:200], pages=pages)
-    for k in ("sent", "gone"):
+    for k in ("sent", "gone", "layers", "form"):
         st.pop(k, None)
     if found is not None:
         M.saved(R, sid, found, when)
@@ -202,4 +203,4 @@ def file_names(folder: str, base: str, cut: list) -> list:
 
 def printed(R: dict, sid: str, pages: list, markups: bool, target: str) -> dict:
     st = _pdf_set(R, sid)
-    return P.apart("app.review.pdfpages:flat", S.file_of(R, sid), target, PS.to_write(R, sid) if markups else [], st.get("gone") or {}, st.get("uid") or "", pages, markups, limit=pdfwork.LONG, doing="Preparing the pages", heavy=True)
+    return P.apart("app.review.pdfpages:flat", shown.to_write(R, sid), target, PS.to_write(R, sid) if markups else [], st.get("gone") or {}, st.get("uid") or "", pages, markups, limit=pdfwork.LONG, doing="Preparing the pages", heavy=True)

@@ -131,8 +131,21 @@ def _under(q: list, b: list) -> bool:
     return b[0] < q[2] and b[2] > q[0] and -1.0 <= b[1] - q[3] <= 12.0
 
 
+def quick(path: str, page: int) -> list:
+    """The text of a page as far as it can be had at once."""
+    return live(path, page) if partly(path, page) else lines(path, page, False)
+
+
 def number_of(path: str, page: int, w: float, h: float) -> tuple:
-    got = lines(path, page)
+    """Number and title of a sheet. Lettering drawn as lines is only read when the real text of the title block does not say both."""
+    if partly(path, page):
+        got = _number_in(live(path, page), w, h, 0.85)
+        if all(got):
+            return got
+    return _number_in(lines(path, page), w, h, 0.6)
+
+
+def _number_in(got: list, w: float, h: float, close: float) -> tuple:
     if not got:
         return "", ""
     best = None
@@ -146,7 +159,7 @@ def number_of(path: str, page: int, w: float, h: float) -> tuple:
             b = r["box"]
             near = 1.0 - math.hypot(w - b[2], h - b[3]) / diag
             s = 1.5 * near + 0.8 * min(r["h"] / 5.0, 1.5) + (0.8 if r["text"].strip() == code else 0.0) + (0.25 if "-" in code or "." in code else 0.0)
-            if near > 0.6 and (best is None or s > best[0]):
+            if near > close and (best is None or s > best[0]):
                 best = (s, code, r)
     if best is None:
         return "", ""

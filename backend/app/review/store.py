@@ -174,6 +174,8 @@ def add_mark(R: dict, raw: dict, author: str) -> dict:
         if m["text"] not in STAMPS and not raw.get("custom"):
             raise ReviewError("A stamp says one of: %s, or give custom true for your own wording." % "; ".join(STAMPS))
         m["stamped"] = now()
+        said = raw.get("said") if isinstance(raw.get("said"), dict) else {}
+        m["text"] = stampwords.filled(m["text"], stampwords.values(R, m["set"], m["page"], author, str(raw.get("project") or "")), said)[:2000]
     if kind == "callout":
         link = raw.get("link") or {}
         page_of(R, str(link.get("set") or m["set"]), int(link.get("page") or 1))
@@ -225,6 +227,8 @@ def edit_mark(R: dict, mid: str, raw: dict, author: str) -> dict:
         if raw.get(k) is not None:
             m[k] = str(raw[k])[:n]
     M.style(m, raw)
+    if raw.get("check") is False or raw.get("pts") is not None:
+        m.pop("check", None)
     if m.get("look") and m["kind"] not in ("stamp", "note", "attachment") and set(raw) & {"text", "colour", "fill", "width", "font_size"}:
         m.pop("look")
     if raw.get("reply"):
@@ -466,4 +470,4 @@ def remember_price(name: str, unit_cost: float, labour: float, waste: float) -> 
     os.replace(tmp, prices_path())
 
 
-from app.review import marks as M  # noqa: E402
+from app.review import marks as M, stampwords  # noqa: E402
