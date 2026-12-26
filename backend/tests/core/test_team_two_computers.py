@@ -80,7 +80,7 @@ def test_a_copy_saved_before_the_last_change_takes_that_change_back_after_a_cras
     assert seen["b"]["who"] == "Ana"
     time.sleep(1.2)
     status = again.get("/team")
-    assert status["resyncs"] == 0 and not status["notes"]
+    assert status["resyncs"] == 0 and not any("read again" in n["text"] or "taken back" in n["text"] for n in status["notes"])
     assert len({e["handle"] for e in again.entities()}) == 5
 
 
@@ -114,6 +114,15 @@ def test_an_agent_on_a_computer_with_another_clock_is_shown_when_it_works(team, 
     ben.ws.send(json.dumps({"t": "p", "p": {"space": "model", "agent": {"label": "LINE", "t": time.time() - 11000, "at": [1, 2]}}}))
     row = until(lambda: next((p for p in doc.get("/team")["people"] if p["p"]), None))
     assert abs(row["p"]["agent"]["t"] - time.time()) < 5
+
+
+def test_a_colleague_with_another_version_is_told_once(team, doc):
+    share(doc, team, "versions")
+    Other(team, doc)
+    until(lambda: any("Ben runs an older FormCAD" in n["text"] for n in doc.get("/team")["notes"]))
+    Other(team, doc, "Cem")
+    until(lambda: any("Cem runs" in n["text"] for n in doc.get("/team")["notes"]))
+    assert sum("Ben runs" in n["text"] for n in doc.get("/team")["notes"]) == 1
 
 
 def test_versions_are_taken_parents_first_whatever_the_clocks_said():

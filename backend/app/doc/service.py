@@ -82,6 +82,9 @@ class Service:
             if self._started:
                 return
             self._started = True
+        from app.core import config, private
+
+        private.close(config.data_dir(), config.data_dir_source() == "default")
         self.saver.start()
         atexit.register(self.stop)
         from app.core import runtime

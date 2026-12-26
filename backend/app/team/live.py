@@ -22,7 +22,7 @@ CHECK_MAX = 20000
 PING_EVERY = 5.0
 MAX_NOTES = 50
 REOPENED = 256
-VERSIONS = "The host runs FormCAD %s and this computer %s. Install the same version on both, so that nothing one of them does not know is refused."
+VERSIONS = "%s runs %s and this computer FormCAD %s. Install the same version on both, or one of them may not know what the other draws."
 SILENT = {"ping_interval": 5, "ping_timeout": 10}
 MAX_SHOWN = 200
 SOCKET_ERRORS = (OSError, TimeoutError, EOFError)
@@ -136,6 +136,7 @@ class Session:
         self.replaced: list = []
         self.reopened = not link.get("fresh") and bool(link.get("origin") and "queue" in link)
         self.heard: dict = {}
+        self.met: set = set()
         self.host_app = __version__
         self.acked = 0
 
@@ -382,7 +383,7 @@ class Session:
             self.acked = int(m.get("acked") or 0)
             theirs = str(m.get("app") or "")[:20]
             if theirs != self.host_app and theirs != __version__:
-                self.note(VERSIONS % (theirs or "another version", __version__), "warn")
+                self.note(VERSIONS % ("The host", "FormCAD " + theirs if theirs else "an older FormCAD", __version__), "warn")
             self.host_app = theirs
             self.role = m["role"]
             co.viewer = m["role"] != "editor"
@@ -440,6 +441,11 @@ class Session:
             self.tell("versions")
 
     def _peers(self, rows: list) -> None:
+        for p in rows if self.host_app == __version__ else ():
+            if p["cid"] not in self.met:
+                self.met.add(p["cid"])
+                if p.get("app") != __version__:
+                    self.note(VERSIONS % (p["name"], "FormCAD " + p["app"] if p.get("app") else "an older FormCAD", __version__), "warn")
         self.peers = {p["cid"]: p for p in rows}
         self.seen = {k: v for k, v in self.seen.items() if k in self.peers}
         self.shown = None

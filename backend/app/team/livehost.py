@@ -109,9 +109,10 @@ class Peer:
         self.agent = 0.0
         self.heard = time.monotonic()
         self.beats = False
+        self.app = ""
 
     def info(self) -> dict:
-        return {"cid": self.cid, "uid": self.uid, "name": self.name, "color": self.color, "role": self.role, "agent": self.agent}
+        return {"cid": self.cid, "uid": self.uid, "name": self.name, "color": self.color, "role": self.role, "agent": self.agent, "app": self.app}
 
     def send(self, text: str) -> None:
         if self.dead:
@@ -848,6 +849,7 @@ def mount(app: FastAPI, project: LiveProject, editor: str, viewer: str) -> tuple
                 return
             peer = Peer(person, who, hello["cid"], asyncio.get_running_loop())
             peer.beats = type(hello.get("app")) is str
+            peer.app = hello["app"][:20] if peer.beats else ""
             writer_task = asyncio.create_task(_pump(ws, peer))
             try:
                 await run_in_threadpool(doc.arrive, peer, hello)
