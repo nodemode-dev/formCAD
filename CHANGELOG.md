@@ -2,6 +2,35 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.87.0 · 2026-12-26
+
+Large files open faster, and FormCAD needs less memory.
+
+Added
+
+- A large IFC model shows its first part within seconds. The BIM models panel shows how far it is and can stop and go on.
+- Reading a big STEP or IGES file can be stopped, and other 3D work goes on meanwhile.
+- FormCAD shows a newer 3D kernel with its size. A download can be cancelled and says how it ended, and the kernel can be removed.
+- FormCAD opens and exports the kernel's shape text (.brep).
+
+Fixed
+
+- LandXML files in map coordinates open again when they hold two or more manholes, or survey points and a manhole.
+- External references keep their paths in every DWG version. Saving keeps the DWG version a drawing came in, from 2000 to 2018.
+- A drawing file that was cut off is not replaced by the part that could be read.
+- Objects in tilted planes stand at their right place and go back into their plane when saved. One object with an impossible size is left out and named, and the rest of the drawing opens.
+- Tables are saved as tables in DXF of version 2007 and later. Tables and arrays are no longer lost when a block has the same internal name.
+- Attributes keep a text style of their own, fields are saved for other programs as what they say, and dimension styles with two different arrows come through DXF.
+- Names and texts in Cyrillic, Chinese, Japanese and other scripts are right in DWG files of every version. Splines keep their fit points, and dynamic blocks of other programs keep their parameters and grips when saved in the same version.
+- Mirror without Merge no longer loses the original body on kernel 8.0.1.
+- An IFC file with lines that cannot be read is no longer written over. This needs the next BIM worker.
+
+Changed
+
+- DXF drawings open about 3 to 7 times faster and save about 5 to 18 times faster, depending on what they hold. DWG drawings open up to three times faster. Large drawings appear on the screen in about half the time after the file is read.
+- The 3D kernel and the BIM worker start when they are first needed. FormCAD uses about 300 MB less memory while you draw in 2D.
+- With the next BIM worker, large IFC models are read many times faster. With the next 3D kernel, solids and STEP files with thousands of edges on one face are made and opened several times faster.
+
 ## 0.86.0 · 2026-12-25
 
 Daily work in each trade: drafting, sketching, PDF review, takeoff, buildings, steel and civil sites. Your work also survives a crash.
@@ -48,7 +77,7 @@ Changed
 - Recovery copies are written a few seconds after your last change, and within about a minute while you keep working, instead of every 10 minutes. An interval you set yourself is kept, unless it is 10.
 - In schedule formulas, the area of a wall is now the area without its openings.
 - A numbered survey list without a title line is read as number, north, east, level, code.
-- Making IFC2X3 models editable, keeping the ids of other programs' elements in exported IFC files and naming changed materials need the next BIM worker. Everything else works with the present one.
+- Making IFC2X3 models editable, keeping the ids of other programs' elements in exported IFC files, writing quantities of walls, slabs, roofs and beams into them and naming changed materials need the next BIM worker. Everything else works with the present one.
 
 ## 0.85.3 · 2026-12-24
 
