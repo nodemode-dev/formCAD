@@ -1,6 +1,5 @@
 """What each command takes: the names of its parameters, found by reading its code, with the kind, the unit and a few words for each."""
 
-import difflib
 import dis
 import re
 import types
@@ -374,6 +373,24 @@ def names_of(spec) -> list:
     return hit[1]
 
 
+def slip(given: str, names) -> str:
+    """The name that was meant when a word is one slip of the keyboard away from it: a letter missing, added, wrong or swapped. Singular and plural are not slips."""
+
+    def one_off(a: str, b: str) -> bool:
+        if a == b or abs(len(a) - len(b)) > 1:
+            return False
+        i = 0
+        while i < min(len(a), len(b)) and a[i] == b[i]:
+            i += 1
+        if len(a) == len(b):
+            return a[i + 1 :] == b[i + 1 :] or a[i : i + 2] == b[i : i + 2][::-1] and a[i + 2 :] == b[i + 2 :]
+        short, long = (a, b) if len(a) < len(b) else (b, a)
+        return short[i:] == long[i + 1 :] and not (long == short + "s" and not short.endswith("s"))
+
+    word = str(given).lower()
+    return next((n for n in names if len(n) > 3 and one_off(word, n.lower())), "") if len(word) > 3 else ""
+
+
 def misspelt(spec, given) -> list:
     """The names that are no parameter of the command but close to one: (given, meant)."""
     names = names_of(spec)
@@ -382,10 +399,9 @@ def misspelt(spec, given) -> list:
     wide = _cache[spec.name][2]
     out = []
     for key in given:
-        near = difflib.get_close_matches(str(key).lower(), names, 1, 0.78) if key not in wide and len(str(key)) > 3 else []
-        short, long = sorted((str(key).lower(), near[0]), key=len) if near else ("", "")
-        if near and not (long == short + "s" and not short.endswith("s")):
-            out.append((str(key), near[0]))
+        near = slip(key, names) if key not in wide else ""
+        if near:
+            out.append((str(key), near))
     return out
 
 

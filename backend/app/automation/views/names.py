@@ -5,7 +5,7 @@ import difflib
 import re
 import types
 
-from app.automation import honest
+from app.automation import honest, params
 
 VALUES: contextvars.ContextVar = contextvars.ContextVar("formcad_agent_values", default=None)
 FREE = frozenset({"psets", "params", "values", "fields", "rows", "settings", "k", "demand", "properties", "attributes", "members", "graph", "inputs"})
@@ -114,9 +114,9 @@ def _odd(body: dict, names: set, full: bool) -> list:
                     if isinstance(row, dict) and not full:
                         out += _odd(row, names, False)
             continue
-        near = difflib.get_close_matches(key, [n for n in names if len(n) > 2], 1, 0.6 if full else 0.8)
-        if full or near and len(key) > 3:
-            out.append((key, near[0] if near else ""))
+        near = next(iter(difflib.get_close_matches(key, list(names), 1, 0.6)), "") if full else params.slip(key, sorted(names))
+        if full or near:
+            out.append((key, near))
     return list(dict.fromkeys(out))
 
 
