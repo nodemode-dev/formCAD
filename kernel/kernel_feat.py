@@ -23,6 +23,7 @@ from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Face
 from OCP.collections import IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as AncestorMap
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Lin, gp_Pln, gp_Pnt, gp_Trsf, gp_Vec
 
+import kernel_check
 import kernel_ops as ops
 import kernel_store as store
 
@@ -112,6 +113,13 @@ def seg_edge(ax, s, flip=False):
         circ = gp_Circ(gp_Ax2(to3(ax, float(c[0]), float(c[1])), ax.Direction(), ax.XDirection()), r)
         edge = BRepBuilderAPI_MakeEdge(circ).Edge()
         return TopoDS.Edge(edge.Reversed()) if flip else edge
+    got = seg_curve(ax, s)
+    if got is None:
+        return None
+    return (BRepBuilderAPI_MakeEdge(got[0], got[1]) if got[2] is None else BRepBuilderAPI_MakeEdge(got[2])).Edge()
+
+
+def seg_curve(ax, s):
     a, b = s["a"], s["b"]
     pa = to3(ax, float(a[0]), float(a[1]))
     pb = to3(ax, float(b[0]), float(b[1]))
@@ -129,8 +137,8 @@ def seg_edge(ax, s, flip=False):
         arc = GC_MakeArcOfCircle(pa, mid, pb)
         if not arc.IsDone():
             raise RuntimeError("An arc segment of the profile is degenerate.")
-        return BRepBuilderAPI_MakeEdge(arc.Value()).Edge()
-    return BRepBuilderAPI_MakeEdge(pa, pb).Edge()
+        return pa, pb, arc.Value()
+    return pa, pb, None
 
 
 def seg_mid_uv(s):
@@ -174,6 +182,10 @@ def build_wire(ax, loop, want_ccw):
         if (area > 0) != want_ccw:
             segs = reverse_segs(segs)
             flip = len(segs) == 1 and segs[0]["t"] == "circle"
+    if len(segs) > kernel_check.MANY and all(s["t"] != "circle" for s in segs):
+        whole = kernel_check.chain([c for c in (seg_curve(ax, s) for s in segs) if c is not None], loop.get("closed", True))
+        if whole is not None:
+            return whole, {"segs": segs, "closed": loop.get("closed", True)}
     mk = BRepBuilderAPI_MakeWire()
     count = 0
     for s in segs:
@@ -188,6 +200,8 @@ def build_wire(ax, loop, want_ccw):
 
 
 def fix_face(face):
+    if kernel_check.face_is_good(face):
+        return face
     fixer = ShapeFix_Face(face)
     fixer.FixOrientation()
     fixer.Perform()
@@ -318,11 +332,17 @@ def edge_roles_for(ax, face, labels, suffix_side):
     mp = store.ShapeMap()
     TopExp.MapShapes_s(face, TopAbs_EDGE, mp)
     out = []
+    # With very many edges only the labels at the same place are compared; a line or an arc keeps its middle.
+    place = lambda p: (round(p[0], 4), round(p[1], 4))
+    near = {}
+    if len(labels) > kernel_check.MANY:
+        for lab in labels:
+            near.setdefault(place(lab["uv"]), []).append(lab)
     for i in range(1, mp.Extent() + 1):
         e = TopoDS.Edge(mp.FindKey(i))
         mid = uv_of(ax, curve_mid(e))
         best, bd = None, None
-        for lab in labels[:MAX_ROLE_SEARCH * 50]:
+        for lab in near.get(place(mid)) or labels:
             if "circ" in lab:
                 cx, cy, cr = lab["circ"]
                 off = abs(math.hypot(mid[0] - cx, mid[1] - cy) - cr)

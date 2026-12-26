@@ -3,12 +3,13 @@ import os
 import threading
 
 from OCP.BRep import BRep_Tool
-from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepBndLib import BRepBndLib
 from OCP.Bnd import Bnd_Box
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX
 from OCP.TopExp import TopExp
 from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as ShapeMap
+
+from kernel_check import is_valid
 
 MAX_SHAPES = 4096
 MAX_FILE = 512 * 1024 * 1024
@@ -109,7 +110,7 @@ def summarize(shape) -> dict:
     edges = count_of(shape, TopAbs_EDGE)
     verts = count_of(shape, TopAbs_VERTEX)
     try:
-        valid = bool(BRepCheck_Analyzer(shape).IsValid())
+        valid = is_valid(shape)
     except Exception:
         valid = False
     closed = False

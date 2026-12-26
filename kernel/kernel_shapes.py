@@ -296,7 +296,7 @@ def finish_solid(shape, what):
 
 
 def clean_check(shape, what):
-    if not BRepCheck_Analyzer(shape).IsValid():
+    if not store.is_valid(shape):
         raise RuntimeError("The %s produced an invalid shape; adjust the profile, path or sections." % what)
 
 

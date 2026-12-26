@@ -18,6 +18,7 @@ from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import XCAFDoc_ColorType, XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 from OCP.collections import Sequence_TDF_Label as LabelSeq
 
+import kernel_heavy
 import kernel_store as store
 
 IO_LOCK = threading.Lock()
@@ -90,6 +91,7 @@ def open_step(p):
         reader.SetLayerMode(True)
         if reader.ReadFile(path) != IFSelect_RetDone:
             raise RuntimeError("The STEP file could not be read.")
+        kernel_heavy.ease(reader, path)
         if not reader.Transfer(doc):
             raise RuntimeError("The STEP file holds nothing the kernel could translate.")
         shape_tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
