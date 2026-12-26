@@ -1,8 +1,9 @@
 import type { Vec3 } from '../view3d/types';
 import { bimStage } from './stage';
-import { bim, type Json } from './store';
+import { bim, NATIVE, type Json } from './store';
 import { infer, type Inferred } from './infer';
-import { box, change, doorPreview, drawOf, typeFor, windowPreview, type Draw } from './draw';
+import { box, change, doorPreview, drawOf, sizesFor, typeFor, wallBand, wallRaw, windowPreview, type Draw } from './draw';
+import { plan } from './plan-view';
 
 export type Tool = '' | 'wall' | 'slab' | 'space' | 'roof' | 'column' | 'door' | 'window' | 'object' | 'railing' | 'tape' | (string & {});
 
@@ -14,10 +15,18 @@ const RING = new Set<Tool>(['slab', 'space', 'roof']);
 
 const MULTI = new Set<Tool>(['wall', 'slab', 'space', 'roof', 'railing']);
 
+const IN_WALL = new Set<Tool>(['door', 'window', 'wallhole']);
+
+interface Face {
+  groundAt(x: number, y: number, z: number): Vec3 | null;
+  surfaceAt(x: number, y: number): { point: Vec3; corners: Vec3[] } | null;
+  screenOf(p: Vec3): { x: number; y: number } | null;
+}
+
 class Tools {
   tool: Tool = '';
   pts: Vec3[] = [];
-  options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0, joined: true, wallSide: 'outer', overhang: 500 };
+  options: Json = { thickness: 200, external: true, object: 'table', roof: 'hip', slope: 30, name: 'Room', types: {}, roofAt: 'top', through: 'slab', stairShape: 'straight', stairTurn: 'left', stairWidth: 1000, stairWaist: 150, rotation: 0, joined: true, wallSide: 'outer', overhang: 500, wallLine: 'centre', boxLine: 'outer', boxRoom: true, doorSwing: 'left', doorWidth: 900, doorHeight: 2100, windowWidth: 1200, windowHeight: 1200, windowSill: 900 };
   private first: Json = { ...this.options };
   private subs = new Set<() => void>();
   private hover: Vec3 | null = null;
@@ -25,6 +34,10 @@ class Tools {
   private hit: { point: Vec3; corners: Vec3[] } | null = null;
   private hitAt = 0;
   private screen: [number, number] = [0, 0];
+  private inPlan = false;
+  private level = '';
+  private chain: string[] = [];
+  private queue: Promise<unknown> = Promise.resolve();
   typed = '';
 
   constructor() {
@@ -51,8 +64,10 @@ class Tools {
   }
 
   activeStorey(): string {
-    return bim.storey || String(((bim.building?.storeys ?? []) as Json[])[0]?.id ?? 'L0');
+    return this.level || plan.floor();
   }
+
+  private get face(): Face | null { return this.inPlan ? plan : bimStage.layer; }
 
   private world(p: Vec3): [number, number] { const o = this.origin(); return [Math.round((p[0] + o[0]) * 1000) / 1000, Math.round((p[1] + o[1]) * 1000) / 1000]; }
 
@@ -70,20 +85,23 @@ class Tools {
     this.hover = null;
     this.seen = null;
     this.typed = '';
+    this.level = '';
+    this.chain = [];
     infer.reset();
     infer.lock = null;
     if (this.tool) void infer.refresh(this.origin(), this.activeStorey());
     this.paint();
-    const layer = bimStage.layer;
-    if (layer) {
-      layer.clickHook = this.tool ? (x, y) => this.click(x, y) : null;
-      layer.moveHook = this.tool ? (x, y) => this.move(x, y) : null;
+    for (const [face, flat] of [[bimStage.layer, false], [plan, true]] as const) {
+      if (!face) continue;
+      face.clickHook = this.tool ? (x, y) => { this.inPlan = flat; return this.click(x, y); } : null;
+      face.moveHook = this.tool ? (x, y) => { this.inPlan = flat; this.move(x, y); } : null;
     }
+    plan.measureWith(this.tool === 'plandim' ? 'plandim' : this.tool === 'planrow' ? 'planrow' : '');
     this.emit();
   }
 
   private tolerance(px: number, py: number, at: Vec3): number {
-    const q = bimStage.layer?.groundAt(px + 12, py, this.storeyZ());
+    const q = this.face?.groundAt(px + 12, py, this.storeyZ());
     return q ? Math.max(1, Math.hypot(q[0] - at[0], q[1] - at[1])) : 100;
   }
 
@@ -97,15 +115,29 @@ class Tools {
   private isRing(): boolean { return RING.has(this.tool) || this.extra()?.mode === 'ring'; }
 
   private infer(px: number, py: number): Inferred | null {
-    const raw = bimStage.layer?.groundAt(px, py, this.storeyZ());
+    if (this.level) { this.level = ''; if (this.inPlan) void infer.refresh(this.origin(), this.activeStorey()); }
+    const on = IN_WALL.has(this.tool) && !this.inPlan ? this.onWall(px, py) : null;
+    if (on) return { p: on, guides: [], label: '', snap: '' };
+    const raw = this.face?.groundAt(px, py, this.storeyZ());
     if (!raw) return null;
     const tol = this.tolerance(px, py, raw);
     const now = performance.now();
-    if (now - this.hitAt > 60) { this.hitAt = now; this.hit = bimStage.layer?.surfaceAt(px, py) ?? null; }
+    if (now - this.hitAt > 60) { this.hitAt = now; this.hit = this.face?.surfaceAt(px, py) ?? null; }
     const hit = this.hit;
-    const corners = hit ? hit.corners.filter((c) => { const s = bimStage.layer?.screenOf(c); return !!s && Math.hypot(s.x - px, s.y - py) < 12; }).map((c): Vec3 => [c[0], c[1], raw[2]]) : [];
+    const corners = hit ? hit.corners.filter((c) => { const s = this.face?.screenOf(c); return !!s && Math.hypot(s.x - px, s.y - py) < 12; }).map((c): Vec3 => [c[0], c[1], raw[2]]) : [];
     const last = this.pts.length ? this.pts[this.pts.length - 1] : null;
     return this.whole(infer.solve(raw, last, tol, this.ghost(), corners), last);
+  }
+
+  /** The place on the wall whose face is under the pointer, so that an opening goes into the wall that is seen and not into one behind it. */
+  private onWall(px: number, py: number): Vec3 | null {
+    const layer = bimStage.layer, hit = layer?.surfaceAt(px, py), over = hit && layer?.pickAt(px, py);
+    if (!hit || !over || over.model !== NATIVE) return null;
+    const rows = (bim.building?.elements ?? []) as Json[], e = rows.find((x) => x.id === over.guid), w = e?.host ? rows.find((x) => x.id === e.host) : e;
+    if (w?.kind !== 'wall') return null;
+    this.level = String(w.storey);
+    void infer.refresh(this.origin(), this.level);
+    return [hit.point[0], hit.point[1], this.storeyZ()];
   }
 
   private move(px: number, py: number): void {
@@ -143,7 +175,8 @@ class Tools {
 
   private shape(): Vec3[] | null {
     const h = this.seen?.p ?? null;
-    const s = { pts: this.pts, hover: this.hover ?? h, wall: h ? infer.wallAt(h) : null, options: this.options };
+    const s = { pts: this.pts, hover: this.hover ?? h, wall: h ? infer.wallAt(h) : null, options: this.options, storey: this.activeStorey() };
+    if (this.tool === 'wall' && this.pts.length && s.hover) return wallBand(this.pts[this.pts.length - 1], s.hover, this.options);
     if (this.tool === 'door') return doorPreview(s);
     if (this.tool === 'window') return windowPreview(s);
     if (this.tool === 'column' && h) return box(h, [1, 0], 300, 300);
@@ -158,13 +191,18 @@ class Tools {
   private paint(): void {
     const pts = this.hover ? [...this.pts, this.hover] : [...this.pts];
     if (this.isRing() && pts.length > 2) pts.push(pts[0]);
-    bimStage.layer?.setPreview(this.shape() ?? pts);
+    const shape = this.shape() ?? pts;
+    bimStage.layer?.setPreview(shape);
+    plan.setPreview(shape);
     const z = this.storeyZ();
     const r = this.tool ? this.seen : null;
     const label = r ? (this.typed ? `${this.typed} mm typed · Enter to place` : r.label) : '';
     const ghost = this.ghost();
     const extra = ghost && this.hover ? [{ a: this.hover, b: ghost, kind: 'ghost' as const }] : [];
-    bimStage.layer?.setGuides(this.tool ? [...infer.guideLines(z), ...(r?.guides ?? []), ...extra] : [], r ? { p: this.hover ?? r.p, label: ghost && !this.typed ? `${label}${label ? ' · ' : ''}Tab to close` : label, snap: r.snap } : null);
+    const lines = this.tool ? [...infer.guideLines(z), ...(r?.guides ?? []), ...extra] : [];
+    const cursor = r ? { p: this.hover ?? r.p, label: ghost && !this.typed ? `${label}${label ? ' · ' : ''}Tab to close` : label, snap: r.snap } : null;
+    bimStage.layer?.setGuides(lines, cursor);
+    plan.setGuides(lines, plan.measuring ? null : cursor);
   }
 
   place(): void {
@@ -191,10 +229,9 @@ class Tools {
   retype(): void { this.move(this.screen[0], this.screen[1]); }
 
   private click(px: number, py: number): boolean {
-    const layer = bimStage.layer;
-    if (!layer || !this.tool) return false;
+    if (!this.face || !this.tool) return false;
     const r = this.infer(px, py);
-    if (!r) return true;
+    if (!r || plan.measuring) return true;
     this.put(this.pts.length ? this.typedPoint(r.p) : r.p);
     this.typed = '';
     this.paint();
@@ -212,11 +249,8 @@ class Tools {
     }
     if (this.tool === 'column') { void bim.build('POST', 'elements', { kind: 'column', storey, at: this.world(p), ...typeFor('column', this.options) }); return; }
     if (this.tool === 'object') { void bim.build('POST', 'elements', { kind: 'object', storey, definition: this.options.object, at: this.world(p), rotation: Number(this.options.rotation) || 0, params: this.options.objectParams ?? {} }); return; }
-    if (this.tool === 'door' || this.tool === 'window') { void bim.build('POST', 'elements', { kind: this.tool, storey, near: this.world(p), ...typeFor(this.tool, this.options) }); return; }
-    if (this.tool === 'wall' && this.pts.length) {
-      const a = this.world(this.pts[this.pts.length - 1]);
-      void bim.build('POST', 'elements', { kind: 'wall', storey, start: a, end: this.world(p), thickness: Number(this.options.thickness) || 200, external: !!this.options.external, ...typeFor('wall', this.options) });
-    }
+    if (this.tool === 'door' || this.tool === 'window') { void bim.build('POST', 'elements', { kind: this.tool, storey, near: this.world(p), ...sizesFor(this.tool, this.options), ...(this.tool === 'door' ? { swing: this.options.doorSwing } : {}), ...typeFor(this.tool, this.options) }); return; }
+    if (this.tool === 'wall' && this.pts.length) this.wall(this.pts[this.pts.length - 1], p, storey);
     const x = this.extra();
     const need = x?.mode === 'point' ? 1 : x?.mode === 'two' ? 2 : x?.mode === 'three' ? 3 : 0;
     this.pts.push(p);
@@ -228,7 +262,26 @@ class Tools {
     }
   }
 
+  private wall(a: Vec3, b: Vec3, storey: string): void {
+    const chain = this.chain, first = this.pts[0], line = String(this.options.wallLine), closes = this.pts.length > 2 && Math.hypot(b[0] - first[0], b[1] - first[1]) < 0.5;
+    const raw = { kind: 'wall', storey, start: this.world(a), end: this.world(b), ...wallRaw(this.options) };
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1) return;
+    this.queue = this.queue.then(async () => {
+      const r = line === 'centre' ? await bim.build<Json>('POST', 'elements', raw) : await change('POST', 'plan/wall', { ...raw, line, prev: chain[chain.length - 1], first: closes ? chain[0] : undefined });
+      if (r) chain.push(String((r.result as Json).id));
+    });
+  }
+
+  flip(): void {
+    if (this.tool === 'door') this.options.doorSwing = this.options.doorSwing === 'right' ? 'left' : 'right';
+    else if (this.tool === 'wall' && this.options.wallLine !== 'centre') this.options.wallLine = this.options.wallLine === 'left' ? 'right' : 'left';
+    else return;
+    this.retype();
+    this.emit();
+  }
+
   finish(): void {
+    this.chain = [];
     const storey = this.activeStorey();
     const ring = this.pts.map((p) => this.world(p));
     if (this.tool === 'slab' && ring.length >= 3) void bim.build('POST', 'elements', { kind: 'slab', storey, outline: ring, ...typeFor('slab', this.options) });
@@ -249,6 +302,12 @@ class Tools {
 export const tools = new Tools();
 
 document.addEventListener('keydown', (e) => {
+  const typing = !!(e.target as HTMLElement)?.closest?.('input, textarea, select');
+  if (!typing && bimStage.isOpen() && bim.area === 'model') {
+    const turns = e.key === ' ' && !tools.tool && !(e.target as HTMLElement)?.closest?.('button, [role="button"]') && bim.pick?.model === NATIVE && /^Ifc(Door|Wall)$/.test(bim.pick.cls);
+    if (turns) void change('POST', 'plan/flip', { ids: bim.picked() });
+    if (turns || plan.keyed(e)) { e.preventDefault(); e.stopPropagation(); return; }
+  }
   if (!tools.tool && e.key === 'Delete' && bimStage.isOpen() && bim.area === 'model' && bim.pick?.model === 'B' && !(e.target as HTMLElement)?.closest?.('input, textarea, select')) {
     e.preventDefault();
     e.stopPropagation();
@@ -258,6 +317,7 @@ document.addEventListener('keydown', (e) => {
   if (!tools.tool || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
   if (e.key === 'Enter') { e.preventDefault(); if (tools.typed) tools.place(); else tools.finish(); }
   else if (e.key === 'Escape') { e.preventDefault(); if (tools.typed) { tools.typed = ''; tools.retype(); } else if (tools.pts.length) tools.finish(); else tools.cancel(); }
+  else if (e.key === ' ' && (tools.tool === 'door' || tools.tool === 'wall')) { e.preventDefault(); tools.flip(); }
   else if (e.key === 'Tab' && tools.ghost()) { e.preventDefault(); tools.acceptGhost(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); tools.axis('x'); }
   else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); tools.axis('y'); }

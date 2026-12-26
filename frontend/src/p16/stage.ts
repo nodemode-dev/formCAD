@@ -1,18 +1,36 @@
 import { docUrl, whenDrawn } from '../u8/net';
 import { commands } from '../ui/commands';
 import { setDockArea } from '../ui/dock';
-import { el, q, setClass, setText } from '../ui/dom';
+import { el, q, setClass, setStyleVar, setText, store, stored } from '../ui/dom';
 import { t } from '../ui/i18n';
 import type { Viewport3D } from '../view3d/viewport';
 import { draws } from './draw';
 import { watchFields } from './fresh';
 import { desk } from './sheet-desk';
+import { plan } from './plan-view';
+import { toolOptions } from './plan-options';
 import type { ModelLayer } from './model-layer';
 import { reviewView } from './review-view';
 import { AREAS, bim, type Json } from './store';
 import { TOOLS, tools } from './tools';
 
+type Look = 'plan' | 'both' | 'model';
+const LOOKS: ReadonlyArray<readonly [Look, string, string]> = [['plan', 'Plan', 'The floor plan of one storey to draw in'], ['both', 'Plan and 3D', 'The plan with the 3D view beside it'], ['model', '3D', 'The 3D view alone']];
+const LOOK_KEY = 'formCAD.buildingView', SPLIT_KEY = 'formCAD.buildingSplit', ROOM = 760;
+const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['Draw', ['wall', 'wallbox', 'arcwall', 'door', 'window', 'wallhole', 'column', 'beam', 'stair', 'stairrail', 'railing', 'curtain', 'object']],
+  ['Rooms, floors and roofs', ['room', 'space', 'wallfloor', 'slab', 'wallceiling', 'ceiling', 'roof', 'dormer', 'hole']],
+  ['Change', ['move', 'copy', 'splitwall', 'trimwalls', 'extendwall']],
+  ['Measure and grid', ['plandim', 'planrow', 'tape', 'gridline']],
+];
+const ORDER = GROUPS.flatMap(([, x]) => x);
+
 class BimStage {
+  readonly plan = plan;
+  look: Look = 'both';
+  private lookBtns = new Map<Look, HTMLButtonElement>();
+  private opts!: { el: HTMLElement; paint(): void };
+  private all!: HTMLElement;
   layer: ModelLayer | null = null;
   vp: Viewport3D | null = null;
   stage: HTMLElement | null = null;
@@ -43,9 +61,9 @@ class BimStage {
       '<button class="bim-btn" type="button" data-a="fit"></button>' +
       '<button class="bim-btn" type="button" data-a="clear"></button>' +
       '<span class="bim-grow"></span><span class="bim-stat"></span></div>' +
-      '<div class="bim-modelbar"><select class="bim-select bim-storey" aria-label="Storey"></select>' +
+      '<div class="bim-modelbar"><span class="bim-looks" role="group"></span><select class="bim-select bim-storey" aria-label="Storey"></select>' +
       '<select class="bim-select bim-colour" aria-label="Colour by"><option value="material"></option><option value="renovation"></option></select>' +
-      '<span class="bim-sep"></span><span class="bim-tools"></span><button class="bim-btn" type="button" data-a="finish"></button></div>' +
+      '<span class="bim-sep"></span><span class="bim-tools"></span><button class="bim-btn" type="button" data-a="all" aria-expanded="false"></button><button class="bim-btn" type="button" data-a="finish"></button></div>' +
       '<p class="bim-start is-off" role="status"></p></section>',
     );
     this.root = root;
@@ -77,8 +95,30 @@ class BimStage {
     colour.addEventListener('change', () => bim.setView({ colour: colour.value === 'renovation' ? 'renovation' : 'material' }));
     this.storeySel = q<HTMLSelectElement>(root, '.bim-storey');
     this.storeySel.addEventListener('change', () => bim.setView({ storey: this.storeySel.value }));
+    plan.mount(stage);
+    this.opts = toolOptions();
+    root.appendChild(this.opts.el);
+    const looks = q(root, '.bim-looks');
+    looks.setAttribute('aria-label', t('View'));
+    const kept = stored(LOOK_KEY) as Look | null;
+    if (kept && LOOKS.some(([x]) => x === kept)) this.look = kept;
+    for (const [id, label, title] of LOOKS) {
+      const b = el<HTMLButtonElement>('<button class="bim-tab bim-look" type="button"></button>');
+      b.dataset.look = id;
+      b.title = t(title);
+      setText(b, t(label));
+      b.addEventListener('click', () => this.setLook(id));
+      looks.append(b);
+      this.lookBtns.set(id, b);
+    }
+    this.splitter(stage);
+    new ResizeObserver(() => { if (this.open) this.arrange(); }).observe(stage);
     const host = q(root, '.bim-tools');
-    for (const [id, label, area] of [...TOOLS.map(([i, l]) => [i, l, 'model'] as const), ...draws().map((d) => [d.id, d.label, d.area] as const)]) {
+    const rank = (id: string): number => { const i = ORDER.indexOf(id); return i < 0 ? ORDER.length : i; };
+    const known = [...TOOLS.map(([i, l]) => [i, l, 'model'] as const), ...draws().map((d) => [d.id, d.label, d.area] as const)].sort((a, b) => rank(a[0]) - rank(b[0]));
+    this.palette(known);
+    setText(q(root, '[data-a="all"]'), t('All tools'));
+    for (const [id, label, area] of known) {
       const b = el<HTMLButtonElement>('<button class="bim-tab bim-tool" type="button"></button>');
       b.dataset.tool = id;
       b.dataset.area = area;
@@ -87,18 +127,88 @@ class BimStage {
       host.appendChild(b);
       this.toolBtns.set(id, b);
     }
-    tools.onChange(() => this.paint());
+    tools.onChange(() => { if (plan.measuring && !plan.on) this.setLook('both'); this.paint(); });
     root.addEventListener('click', (e) => {
       const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
+      if (a === 'all') { this.showAll(this.all.classList.contains('is-off')); return; }
       if (a === 'open') commands.run('p16-add-model');
-      else if (a === 'fit') this.vp?.fitLayers();
+      else if (a === 'fit') { this.vp?.fitLayers(); if (plan.on) plan.fit(); }
       else if (a === 'clear') bim.setPick(null);
       else if (a === 'finish') tools.finish();
     });
-    bim.onChange(() => { this.paint(); this.layer?.showBars(bim.area === 'steel' && bim.bars); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
+    bim.onChange(() => { this.paint(); void plan.load(); this.layer?.showBars(bim.area === 'steel' && bim.bars); void this.sync(); void this.loadSheet(); this.applyTint(); void reviewView.sync(); });
     bim.onPick(() => { this.layer?.select(bim.pick, bim.more); this.paint(); });
-    bim.lead = async () => { if (this.open) await this.layer?.hurry(); };
+    bim.lead = async () => {
+      if (!this.open) return;
+      const drawn = plan.on ? plan.load(true) : null;
+      await (plan.on && this.look === 'plan' ? drawn : this.layer?.hurry());
+    };
     this.paint();
+  }
+
+  setLook(id: Look): void {
+    this.look = id;
+    store(LOOK_KEY, id);
+    this.paint();
+    if (id !== 'plan') void this.layer?.hurry();
+  }
+
+  /** Lays the plan and the 3D view out side by side, or the plan alone where there is no room for both. */
+  private arrange(): void {
+    const stage = this.stage;
+    if (!stage || !this.root) return;
+    const on = this.open && bim.area === 'model' && this.look !== 'model';
+    const split = on && this.look === 'both' && stage.clientWidth >= ROOM;
+    const top = this.open ? q(this.root, '.bim-head').offsetHeight + q(this.root, '.bim-modelbar').offsetHeight : 0;
+    setStyleVar(stage, '--bim-top', `${top}px`);
+    setClass(stage, 'is-split', split);
+    setClass(stage, 'is-planned', on);
+    plan.show(on);
+    for (const [k, b] of this.lookBtns) { const now = k === this.look; setClass(b, 'is-on', now); b.setAttribute('aria-pressed', String(now)); setClass(b, 'is-gone', bim.area !== 'model'); }
+  }
+
+  private splitter(stage: HTMLElement): void {
+    const bar = el('<div class="bim-split" role="separator" aria-orientation="vertical" tabindex="0"></div>');
+    bar.setAttribute('aria-label', t('Width of the plan'));
+    const put = (v: number): void => { const p = Math.max(20, Math.min(80, v)); setStyleVar(stage, '--bim-split', `${p.toFixed(1)}%`); bar.setAttribute('aria-valuenow', String(Math.round(p))); store(SPLIT_KEY, p.toFixed(1)); };
+    put(Number(stored(SPLIT_KEY)) || 50);
+    let id = -1;
+    bar.addEventListener('pointerdown', (e) => { id = e.pointerId; bar.setPointerCapture(id); });
+    bar.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const r = stage.getBoundingClientRect(); put(((e.clientX - r.left) / r.width) * 100); });
+    const end = (): void => { id = -1; };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+    bar.addEventListener('dblclick', () => put(50));
+    bar.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); put(Number(bar.getAttribute('aria-valuenow')) + (e.key === 'ArrowLeft' ? -2 : 2)); });
+    stage.appendChild(bar);
+  }
+
+  private palette(known: ReadonlyArray<readonly [string, string, string]>): void {
+    this.all = el('<div class="bim-all is-off" role="menu"></div>');
+    this.all.setAttribute('aria-label', t('All tools'));
+    for (const [name, ids] of GROUPS) {
+      const box = el('<div class="bim-all-group"><h4></h4></div>');
+      setText(q(box, 'h4'), t(name));
+      for (const id of ids) {
+        const row = known.find((k) => k[0] === id);
+        if (!row) continue;
+        const b = el<HTMLButtonElement>('<button class="bim-tab" type="button" role="menuitem"></button>');
+        setText(b, t(row[1]));
+        b.addEventListener('click', () => { this.showAll(false); if (tools.tool !== id) tools.set(id); });
+        box.append(b);
+      }
+      this.all.append(box);
+    }
+    this.root?.appendChild(this.all);
+    document.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.bim-all, [data-a="all"]')) this.showAll(false); }, true);
+    this.all.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.showAll(false); q<HTMLElement>(this.root as HTMLElement, '[data-a="all"]').focus(); } });
+  }
+
+  private showAll(on: boolean): void {
+    if (this.all.classList.contains('is-off') === !on) return;
+    setClass(this.all, 'is-off', !on);
+    q(this.root as HTMLElement, '[data-a="all"]').setAttribute('aria-expanded', String(on));
+    if (on) q<HTMLElement>(this.all, 'button').focus({ preventScroll: true });
   }
 
   isOpen(): boolean { return this.open; }
@@ -128,6 +238,7 @@ class BimStage {
     if (this.turned3d && this.stage.classList.contains('is-3d')) commands.run('v3-toggle');
     this.turned3d = false;
     this.fitted = '';
+    this.arrange();
     this.vp?.setTopInset(0);
     setClass(this.stage, 'is-bim', false);
   }
@@ -224,6 +335,9 @@ class BimStage {
     const hasTools = bim.area === 'model' || draws().some((d) => d.area === bim.area);
     setClass(q(root, '.bim-modelbar'), 'is-off', !hasTools);
     for (const b of this.toolBtns.values()) setClass(b, 'is-gone', b.dataset.area !== bim.area);
+    setClass(q(root, '[data-a="all"]'), 'is-gone', bim.area !== 'model');
+    this.opts.paint();
+    this.arrange();
     this.vp?.setTopInset(this.open ? q(root, '.bim-head').offsetHeight + q(root, '.bim-modelbar').offsetHeight : 0);
     const start = q(root, '.bim-start');
     setClass(start, 'is-off', !tools.tool && (bim.area !== 'model' || !this.empty()));

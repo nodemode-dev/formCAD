@@ -4,7 +4,7 @@ import type { Vec3 } from '../view3d/types';
 import { bim, type Json } from './store';
 
 export type Mode = 'point' | 'two' | 'three' | 'path' | 'ring';
-export interface Sketch { pts: Vec3[]; hover: Vec3 | null; wall: { a: number[]; b: number[]; t: number } | null; options: Json }
+export interface Sketch { pts: Vec3[]; hover: Vec3 | null; wall: { a: number[]; b: number[]; t: number } | null; options: Json; storey?: string }
 export interface Draw {
   id: string;
   label: string;
@@ -62,11 +62,28 @@ function onWall(kind: string, width: number) {
     const w = s.wall, h = s.hover;
     if (!w || !h) return null;
     const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, u = [(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L];
-    const wide = Number(typeOf(kind, s.options)?.width ?? width);
+    const wide = Number(typeOf(kind, s.options)?.width ?? s.options[`${kind}Width`] ?? width);
     const k = Math.max(Math.min(wide / 2, L / 2), Math.min(L - Math.min(wide / 2, L / 2), (h[0] - w.a[0]) * u[0] + (h[1] - w.a[1]) * u[1]));
-    return box([w.a[0] + u[0] * k, w.a[1] + u[1] * k, h[2]], u, wide, w.t);
+    const at: Vec3 = [w.a[0] + u[0] * k, w.a[1] + u[1] * k, h[2]], ring = box(at, u, wide, w.t);
+    if (kind !== 'door') return ring;
+    const side = (h[0] - w.a[0]) * -u[1] + (h[1] - w.a[1]) * u[0] < 0 ? -1 : 1, way = s.options.doorSwing === 'right' ? -1 : 1;
+    const c = (x: number, y: number): Vec3 => [at[0] + u[0] * x - u[1] * y * side, at[1] + u[1] * x + u[0] * y * side, at[2]];
+    const swing = Array.from({ length: 13 }, (_, i) => { const a = (Math.PI / 2) * (1 - i / 12); return c(way * (wide * Math.cos(a) - wide / 2), w.t / 2 + wide * Math.sin(a)); });
+    return [...ring, c((-way * wide) / 2, -w.t / 2), c((-way * wide) / 2, w.t / 2), ...swing, c((-way * wide) / 2, w.t / 2)];
   };
 }
+
+/** The band a wall fills when it is drawn from one point to the next along its middle or a face. */
+export function wallBand(a: Vec3, b: Vec3, o: Json): Vec3[] {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (L < 1) return [a, b];
+  const d = Number(typeOf('wall', o)?.thickness ?? o.thickness) || 200, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], k = o.wallLine === 'left' ? -d / 2 : o.wallLine === 'right' ? d / 2 : 0;
+  return box([(a[0] + b[0]) / 2 - u[1] * k, (a[1] + b[1]) / 2 + u[0] * k, a[2]], u, L, d);
+}
+
+export const wallRaw = (o: Json): Json => ({ thickness: Number(o.thickness) || 200, external: !!o.external, ...typeFor('wall', o) });
+
+export const sizesFor = (kind: string, o: Json): Json => (typeFor(kind, o).type ? {} : kind === 'door' ? { width: Number(o.doorWidth) || 900, height: Number(o.doorHeight) || 2100 } : { width: Number(o.windowWidth) || 1200, height: Number(o.windowHeight) || 1200, sill: Number(o.windowSill ?? 900) });
 
 export async function change(method: string, tail: string, body?: unknown): Promise<Json | null> {
   const r = await bim.build<Json>(method, tail, body);
@@ -91,7 +108,7 @@ function stairPreview(s: Sketch): Vec3[] | null {
   if (!p || !h) return null;
   const o = s.options, ty = typeOf('stair', o);
   const w = Number(ty?.width ?? o.stairWidth ?? 1000), g = Number(ty?.going ?? 250);
-  const st = ((bim.building?.storeys ?? []) as Json[]).find((x) => x.id === bim.storey) ?? ((bim.building?.storeys ?? []) as Json[])[0];
+  const st = ((bim.building?.storeys ?? []) as Json[]).find((x) => x.id === s.storey) ?? ((bim.building?.storeys ?? []) as Json[])[0];
   const n = Math.max(2, Math.round(Number(st?.height ?? 3000) / 175));
   const a = Math.atan2(h[1] - p[1], h[0] - p[0]), u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]];
   const side = o.stairTurn === 'right' ? -1 : 1;
@@ -112,6 +129,11 @@ const shift = (copy: boolean) => (w: number[][], _storey: string, o: Json): void
 const cut = (both: boolean) => (w: number[][], storey: string): void => { void change('POST', 'walls/trim', { storey, near: w[0], near2: w[1], both }); };
 
 addDraw(
+  { id: 'wallbox', label: 'Walls around', area: 'model', mode: 'two', hint: 'Click two opposite corners. Four walls and the room in them are made in one step.',
+    preview: (s) => (s.pts[0] && s.hover ? [s.pts[0], [s.hover[0], s.pts[0][1], s.pts[0][2]], [s.hover[0], s.hover[1], s.pts[0][2]], [s.pts[0][0], s.hover[1], s.pts[0][2]], s.pts[0]] : null),
+    run: (w, storey, o) => void change('POST', 'plan/box', { storey, a: w[0], b: w[1], line: o.boxLine, ...wallRaw(o), ...(o.boxRoom ? { room: o.name === 'Room' ? '' : o.name } : {}) }) },
+  { id: 'plandim', label: 'Dimension', area: 'model', mode: 'path', hint: 'In the plan, click two wall faces, corners, openings or grid lines or more, then click beside them to place the line.', run: () => undefined },
+  { id: 'planrow', label: 'Dimension a row', area: 'model', mode: 'path', hint: 'In the plan, click twice to draw a line across walls. Every wall face it crosses is dimensioned.', run: () => undefined },
   { id: 'move', label: 'Move', area: 'model', mode: 'two', hint: 'Pick an element first, then click where to take hold and where it goes.', run: shift(false) },
   { id: 'copy', label: 'Copy', area: 'model', mode: 'two', hint: 'Pick an element first, then click where to take hold and where the copy goes.', run: shift(true) },
   { id: 'arcwall', label: 'Curved wall', area: 'model', mode: 'three', hint: 'Click the start, the end, then a point the wall bends through.',
