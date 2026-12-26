@@ -208,15 +208,15 @@ def _lists(h: dict) -> dict:
 
 
 @steelhold.steady
-def tables(h: dict) -> list:
+def tables(h: dict, stock=None, saw: float = 5.0) -> list:
     t = lists(h)
     s = t["totals"]
-    c = cutting(h)
+    c = cutting(h, stock, saw)
     net = lambda rows: round(sum(r["net_kg"] for r in rows), 2)
     whole = [("Assemblies", [["Mark", "Main part", "Size", "Welded parts", "Number", "Each net kg", "Net kg", "Members"]] + [[a["mark"], a["main"], a["size"], ", ".join(a["parts"]), a["count"], a["net_each_kg"], a["net_kg"], ", ".join(a["ids"])] for a in t["assemblies"]] + [["Total", "", "", "", sum(a["count"] for a in t["assemblies"]), "", net(t["assemblies"]), ""]])]
     return whole + [("Members", [["Mark", "Profile", "Grade", "Length mm", "Number", "Each kg", "Mass kg", "Net kg", "Paint m2", "Members"]] + [[m["mark"], m["profile"], m["grade"], m["length_mm"], m["count"], m["each_kg"], m["mass_kg"], m["net_kg"], m["paint_m2"], ", ".join(m["ids"])] for m in t["members"]] + [["Total", "", "", "", s["members"], "", s["members_kg"], net(t["members"]), s["paint_m2"], ""], [t["weights"]]]),
             ("Plates and angles", [["Size", "Grade", "Number", "Each kg", "Mass kg", "Marks", "Net kg", "Part"]] + [[p["size"], p["grade"], p["count"], p["each_kg"], p["mass_kg"], ", ".join(p["marks"]), p["net_kg"], p["part"]] for p in t["pieces"]] + [["Total", "", s["pieces"], "", s["pieces_kg"], "", net(t["pieces"]), ""]]),
-            ("Cut list", [["Profile", "Grade", "Stock mm", "Pieces", "Rest mm"]] + [[b["profile"], b["grade"], b["stock_mm"], ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in b["pieces"]), b["rest_mm"]] for b in c["bars"]] + [["Longer than the stock", "", "", ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in c["too_long"]), ""]] * bool(c["too_long"])),
+            ("Cut list", [["Profile", "Grade", "Stock mm", "Pieces", "Rest mm", "Saw cut %g mm, stock %s mm" % (c["saw_mm"], ", ".join("%g" % v for v in c["stock_mm"]))]] + [[b["profile"], b["grade"], b["stock_mm"], ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in b["pieces"]), b["rest_mm"]] for b in c["bars"]] + [["Longer than the stock", "", "", ", ".join("%s %g" % (q["mark"], q["length_mm"]) for q in c["too_long"]), ""]] * bool(c["too_long"])),
             ("Bolts", [["Size", "Length mm", "Grade", "Kind", "Number"]] + [[b["size"], b["length"], b["grade"], "anchor" if b["anchor"] else "bolt", b["count"]] for b in t["bolts"]] + [["Total", "", "", "", s["bolts"]]]),
             ("Welds", [["Kind", "Leg mm", "Made in", "Length m"]] + [[w["kind"], w["size"], w["where"], w["length_m"]] for w in t["welds"]] + [["Total", "", "", round(sum(w["length_m"] for w in t["welds"]), 2)]])]
 

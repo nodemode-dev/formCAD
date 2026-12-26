@@ -717,7 +717,7 @@ def member(h: dict, eid: str, scale: float) -> list:
     p = e["profile"]
     a, b = steel.axis(h, e)
     ca, cb = detailing.cut_axis(h, e)
-    trim0 = float(np.linalg.norm(ca - a))
+    trim0 = float(np.dot(ca - a, steel.frame(h, e)[1]))
     L = float(np.linalg.norm(cb - ca))
     d, w = p["d"], p["w"]
     prims = []

@@ -112,6 +112,9 @@ def follow(h: dict) -> dict:
     for e in [x for x in h["elements"].values() if x["kind"] == "rebar" and stale(h, x)]:
         refresh(h, e)
         (left if stale(h, e) else done).append(e["id"])
+    from app.building import rebar
+
+    rebar.remark(h)
     return {"sets": done, "left": left}
 
 

@@ -117,7 +117,7 @@ def test_designed_bars_are_placed_scheduled_by_the_standard_and_stay_in_the_cove
     got = doc.get(STEEL + "schedule")
     low = next(r for r in got["rows"] if r["dims"].get("B") == 7940)
     assert low["shape"] == "21" and low["length_m"] == math.ceil((250 + 7940 + 250 - 70 - 2 * 20) / 25) * 0.025
-    assert sum(r["number"] for r in got["rows"] if r["mark"].endswith("-B")) == placed["bottom"] and got["cover"] == []
+    assert sum(r["number"] for r in got["rows"] if r["mark"].split("-")[-1].rstrip("abc") == "B") == placed["bottom"] and got["cover"] == []
 
     top = next(s for s in placed["sets"] if doc.get(STEEL + "rebar/sets/" + s)["mark"].endswith("-T"))
     doc.post(STEEL + "rebar/sets/%s/drag" % top, {"grip": "tail", "by": [-500, 0, 0]})
@@ -135,6 +135,19 @@ def bar_sets(node):
     return []
 
 
+def bent_length(bar, d):
+    """The drawn corners bent round on the smallest former: what each corner takes off the sum of the legs."""
+    legs = [[q - p for p, q in zip(a, b)] for a, b in zip(bar, bar[1:])]
+    size = [math.hypot(*v) for v in legs]
+    R = math.floor((2.0 if d <= 16 else 3.5) * d) + d / 2.0
+    total = sum(size)
+    for i, (u, v) in enumerate(zip(legs, legs[1:])):
+        turn = math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(u, v)) / size[i] / size[i + 1])))
+        hook = i in (0, len(legs) - 2) and turn > math.radians(100)
+        total -= R * ((1.0 if hook else 2.0 * math.tan(turn / 2.0)) - turn)
+    return total
+
+
 def test_the_bar_list_adds_up_to_the_bars_that_are_drawn(doc, tmp_path):
     long = add(doc, kind="slab", outline=[[0, 0], [30000, 0], [30000, 3000], [0, 3000]], thickness=250)
     doc.post(STEEL + "mesh", {"slab": long, "spacing": 200, "diameter": 12, "cover": 30})
@@ -149,7 +162,7 @@ def test_the_bar_list_adds_up_to_the_bars_that_are_drawn(doc, tmp_path):
     drawn, by_size = 0.0, {}
     for e in bar_sets(json.loads(zipfile.ZipFile(tmp_path / "saved.fcad").read("document.json"))):
         for bar in e["bars"]:
-            run = sum(math.dist(p, q) for p, q in zip(bar, bar[1:]))
+            run = bent_length(bar, e["diameter"])
             assert run <= 12000.5
             by_size[e["diameter"]] = by_size.get(e["diameter"], 0.0) + run
             drawn += run

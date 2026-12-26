@@ -1,5 +1,6 @@
 import hashlib
 import math
+import re
 
 import numpy as np
 
@@ -23,6 +24,11 @@ def _key(sig) -> str:
 
 
 def steel(h: dict) -> list:
+    for e in h["elements"].values():
+        if e["kind"] in ("column", "beam") and not e["profile"].get("name"):
+            name = S.known_as(e["profile"])
+            if name:
+                e["profile"] = {**e["profile"], "name": name}
     return [e for e in sorted(h["elements"].values(), key=lambda x: (len(x["id"]), x["id"])) if e["kind"] in ("column", "beam") and e["profile"].get("name") and M.visible(h, e)]
 
 
@@ -174,6 +180,52 @@ def numbers(h: dict) -> dict:
     return steelhold.kept(h, "numbers", lambda: _numbers(h))
 
 
+TYPED = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,15}")
+
+
+def typed(h: dict, e: dict) -> str:
+    """The mark a person gave a member as its name; a name with spaces, or one that is the id of another element, is only a name."""
+    name = str(e.get("name") or "").strip()
+    return name if TYPED.fullmatch(name) and name != e["id"] and name not in h["elements"] else ""
+
+
+def _by_hand(h: dict, parts: list, whole: list) -> list:
+    """Puts typed marks on the assemblies, and on the piece too when nothing is welded to it. One mark stands for one kind of assembly."""
+    taken = {g["mark"] for g in parts}
+    of, refused = {g["mark"]: g for g in parts}, []
+    for g in whole:
+        said = [t for t in (typed(h, h["elements"][i]) for i in g["ids"]) if t]
+        for mark in dict.fromkeys(said):
+            if mark in taken or any(o is not g and o["mark"] == mark for o in whole):
+                refused.append({"mark": mark, "members": [i for i in g["ids"] if typed(h, h["elements"][i]) == mark], "why": "%s is the mark of another piece" % mark})
+                continue
+            if g.get("typed"):
+                refused.append({"mark": mark, "members": [i for i in g["ids"] if typed(h, h["elements"][i]) == mark], "why": "it is the same piece as %s" % g["mark"]})
+                continue
+            g["mark"], g["typed"] = mark, True
+        if g.get("typed") and not g["parts"] and g["main"] in of and not any(o is not g and o["main"] == g["main"] for o in whole):
+            of[g["main"]]["mark"] = g["main"] = g["mark"]
+        if g.get("typed"):
+            taken.add(g["mark"])
+    return refused
+
+
+def set_mark(h: dict, eid: str, mark: str) -> dict:
+    """Gives a member, and every member that is the same assembly, a mark of your own; an empty one takes it away."""
+    M.get(h, eid)
+    mark = str(mark or "").strip()
+    g = next((g for g in numbers(h)["assemblies"] if eid in g["ids"]), None)
+    if g is None:
+        raise M.BuildingError("%s is not a steel member with a section from the tables." % eid)
+    if mark and not TYPED.fullmatch(mark):
+        raise M.BuildingError("A mark is 1 to 16 letters, digits, dots and dashes, such as GB-12.")
+    if mark in h["elements"] or any(o["mark"] == mark and o["ids"] != g["ids"] for o in numbers(h)["assemblies"]) or any(p["mark"] == mark and p["mark"] != g["main"] for p in numbers(h)["parts"]):
+        raise M.BuildingError("%s is the mark of another piece already." % mark)
+    for i in g["ids"]:
+        h["elements"][i]["name"] = mark or "%s %s" % (h["elements"][i]["kind"].capitalize(), i)
+    return {"mark": mark, "members": g["ids"]}
+
+
 def _numbers(h: dict) -> dict:
     held = (h.get("project") or {}).get("steel_marks") or {}
     given = held.get("marks") or {}
@@ -184,6 +236,7 @@ def _numbers(h: dict) -> dict:
     for g in whole:
         g["mark"], g["count"] = given.get(g["key"]) or g["ids"][0], len(g["ids"])
         g["main"], g["parts"] = of[g["main"]], sorted(of[k] for k in g["parts"])
+    refused = _by_hand(h, parts, whole)
     order = lambda g: (g["mark"][:1], len(g["mark"]), g["mark"])
-    return {"parts": sorted(parts, key=order), "assemblies": sorted(whole, key=order), "numbered": bool(held), "changed": sum(1 for g in parts + whole if g["key"] not in given) if held else 0,
+    return {"refused": refused,"parts": sorted(parts, key=order), "assemblies": sorted(whole, key=order), "numbered": bool(held), "changed": sum(1 for g in parts + whole if g["key"] not in given) if held else 0,
             "of": {w["name"]: g["mark"] for g in parts for w in g["where"]}, "assembly_of": {i: g["mark"] for g in whole for i in g["ids"]}}

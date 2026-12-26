@@ -42,6 +42,11 @@ class PathBody(BaseModel):
     path: str
 
 
+class ListsBody(PathBody):
+    stock: Optional[list[float]] = None
+    saw: float = 5.0
+
+
 class FactorBody(BaseModel):
     name: str = ""
     values: Optional[dict[str, Any]] = None
@@ -411,7 +416,7 @@ def steel_lists(doc_id: str) -> dict:
 
 
 @router.post("/docs/{doc_id}/building/steel/lists/export")
-def steel_lists_export(doc_id: str, body: PathBody) -> dict:
+def steel_lists_export(doc_id: str, body: ListsBody) -> dict:
     from app.building import fabrication
     from app.doc import xlsxwrite
 
@@ -422,7 +427,7 @@ def steel_lists_export(doc_id: str, body: PathBody) -> dict:
     _guard(target)
 
     def run(h, d):
-        xlsxwrite.write(target, fabrication.tables(h))
+        xlsxwrite.write(target, fabrication.tables(h, body.stock, body.saw))
         return {"path": target, "totals": fabrication.lists(h)["totals"]}
 
     return read(doc_id, run)
@@ -433,6 +438,8 @@ def number_parts(doc_id: str, body: Body) -> dict:
     from app.building import steelmarks
 
     v = body.model_extra or {}
+    if v.get("member"):
+        return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.set_mark(h, str(v["member"]), str(v.get("mark") or "")))
     if v.get("remove"):
         return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.forget(h))
     return edit(doc_id, "BSTEELMARK", lambda h, d: steelmarks.number(h, bool(v.get("again"))))
@@ -444,7 +451,7 @@ def part_marks(doc_id: str) -> dict:
 
     def run(h, d):
         N = steelmarks.numbers(h)
-        return {"numbered": N["numbered"], "changed": N["changed"], "parts": [{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
+        return {"numbered": N["numbered"], "changed": N["changed"], "refused": N["refused"], "parts":[{"mark": g["mark"], "what": g["what"], "size": g["size"], "count": g["count"], "names": [w["name"] for w in g["where"]]} for g in N["parts"]],
                 "assemblies": [{k: g[k] for k in ("mark", "main", "parts", "count", "ids")} for g in N["assemblies"]]}
 
     return read(doc_id, run)

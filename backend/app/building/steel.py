@@ -109,6 +109,21 @@ def record(name) -> dict:
     return held["catalogue"].get(k) or {}
 
 
+@lru_cache(maxsize=512)
+def _named(kind: str, sizes: tuple) -> str:
+    keys = ("d", "w") + (("tw", "tf") if kind in ("i", "channel", "tee") else ("t",))
+    near = [(sum(abs(v[k] - s) for k, s in zip(keys, sizes)), v["late"], name) for name, v in _builtin().items() if v["kind"] == kind and all(abs(v[k] - s) <= 0.3 for k, s in zip(keys, sizes))]
+    return min(near)[2] if near else ""
+
+
+def known_as(p: dict) -> str:
+    """The section of the tables that has these sizes, for members of other programs that come without a name."""
+    kind = p.get("kind")
+    if kind in ("i", "channel", "tee"):
+        return _named(kind, (p["d"], p["w"], p["tw"], p["tf"]))
+    return _named(kind, (p["d"], p["w"], p["t"])) if p.get("t") else ""
+
+
 def full(p: dict) -> dict:
     rec = record(p.get("name"))
     return {**{k: rec[k] for k in ROUNDS if k in rec}, **p}
@@ -504,12 +519,12 @@ def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
         if e["kind"] != "rebar" or not M.visible(h, e) or (host and e.get("host") != host):
             continue
         groups: dict = {}
-        bm = e.get("bar_marks") or []
+        bm = RB.bar_names(e)
         for i, bar in enumerate(e["bars"]):
             L = bar_length(bar)
             code = shape_code(bar, t=t)
             std = by_rule(code, bar, e["diameter"]) if by_rule else {"dims": {}, "cut": L}
-            key = (bm[i] if i < len(bm) else e["mark"] or e["id"], code, round(std["cut"]), tuple(std["dims"].items()))
+            key = (bm[i], code, round(std["cut"]), tuple(std["dims"].items()))
             g = groups.setdefault(key, {"n": 0, "dims": std["dims"], "long": bool(L > R["stock"] + 0.5 and shape_class(bar) != "spiral")})
             g["n"] += 1
             too_long += g["long"]
@@ -526,7 +541,7 @@ def bending_schedule(h: dict, table: str = "", host: str = "") -> dict:
         sleeves[c["diameter"]] = sleeves.get(c["diameter"], 0) + 1
     return {"rows": rows, "total_m": round(total, 3), "mass_kg": round(mass, 2), "stock_m": R["stock"] / 1000.0, "lap": "%g x diameter" % R["lap"], "lap_d": R["lap"], "splice": R["splice"], "too_long": too_long, "stale": [e["id"] for e in shown if rebarfollow.stale(h, e)],
             "couplers": [{"size": k, "number": n} for k, n in sorted(sleeves.items())], "by_size": _by_size(rows), "shape_table": t["id"], "shape_codes": t["name"], "shape_codes_status": t["status"],
-            "shape_note": t.get("note") or "", "length_rule": shapecodes.LENGTHS[str(t.get("rule") or "") if by_rule else ""], "length_rule_id": str(t.get("rule") or "") if by_rule else "corners", "letters": list(shapecodes.LETTERS) if by_rule else []}
+            "shape_note": t.get("note") or "", "length_rule": shapecodes.LENGTHS[str(t.get("rule") or "") if by_rule else ""], "length_rule_id": str(t.get("rule") or "") if by_rule else "corners", "letters": list(shapecodes.LETTERS) if by_rule and t.get("rule") != "bent" else []}
 
 
 def model_rebar_length(h: dict) -> float:

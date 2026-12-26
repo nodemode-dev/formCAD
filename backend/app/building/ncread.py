@@ -38,11 +38,15 @@ def profile_of(hd: dict) -> dict:
     kind = KINDS.get(str(hd.get("code") or ""), "")
     for name in tries:
         hit = cat.get(name)
+        if hit and kind == hit["kind"] == "angle" and all(abs(a - b) <= 1.0 for a, b in zip(sorted((hit["d"], hit["w"])), sorted((hd["height"], hd["width"] or hd["height"])))):
+            return {**S.profile(name), "w": hd["height"], "d": hd["width"] or hd["height"]}
         if hit and hit["kind"] == kind and abs(hit["d"] - hd["height"]) <= 0.02 * hit["d"] + 1.0:
             return S.profile(name)
     if not kind or not hd["height"]:
         raise NC.Nc1Error("Profile %s (type %s) is not a shape that can be built." % (hd.get("profile"), hd.get("code")))
     out = {"kind": kind, "w": hd["width"] or hd["height"], "d": hd["height"], "tw": hd["web"], "tf": hd["flange"], "name": said[:40]}
+    if kind == "angle":
+        out["w"], out["d"] = out["d"], out["w"]
     if kind in ("rect", "angle") or kind == "circle" and hd["web"]:
         out["t"] = hd["web"] or hd["flange"]
     return out
@@ -82,6 +86,9 @@ def _corners(ring: list, L: float, high: float) -> list:
 
 
 def _cuts(p: dict, hd: dict, contours: list) -> list:
+    if p["kind"] in ("rect", "angle") and p.get("t"):
+        ring = next((c["pts"] for c in contours if c["block"] == "AK" and c["face"] == ("v" if p["kind"] == "rect" else "u")), None)
+        return [{"type": "cope", "end": end, "flange": side, "length": long, "depth": deep, "radius": min(r, 50.0)} for end, side, long, deep, r in _corners(ring, hd["length"], p["d"])] if ring else []
     if p["kind"] not in ("i", "channel"):
         return []
     L, out, coped = hd["length"], [], set()
@@ -186,7 +193,7 @@ def _compare(was: dict, now: dict) -> list:
                 out.append("the outline of side %s is not the same (%.2f against %.2f m2)" % (c["face"], want * 1e-6, got * 1e-6))
     if any(c["block"] == "IK" for c in was["contours"]):
         out.append("inner openings are left out")
-    if was["bends"]:
+    if was["bends"] or was["other"].get("KA"):
         out.append("the folds are left out")
     return out
 

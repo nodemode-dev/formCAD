@@ -74,18 +74,41 @@ def test_the_joints_of_a_frame_are_worked_out_once_for_a_list(monkeypatch):
     assert F.lists(h)["totals"]["members_kg"] == pytest.approx(first["totals"]["members_kg"] + (49.1 - 42.2) * (6.0 - 2 * (0.005 + 0.010)), abs=0.1)
 
 
-def test_the_schedule_says_by_which_rule_a_link_is_measured():
+@pytest.mark.parametrize("hook,shape,ordered", [(135, "99", 1575), (90, "51", 1525)])
+def test_a_link_is_cut_long_enough_for_ten_diameters_of_straight_tail(hook, shape, ordered):
+    """H10 in 300 x 500 with 30 cover: sides 230 and 430 on the centre line, bends at 25, tails of 100 behind the bend."""
     h = M.blank()
     b = concrete_beam(h)
-    A, B, tail, d = 232, 432, 80, 8
-    y, z = A / 2, B / 2
-    link = [[0, -y, 2750 - z + tail], [0, -y, 2750 - z], [0, y, 2750 - z], [0, y, 2750 + z], [0, -y, 2750 + z], [0, -y, 2750 - z], [0, -y + tail, 2750 - z]]
-    M.add(h, {"kind": "rebar", "host": b, "diameter": d, "cover": 30, "bars": [link]})
-    plain = S.bending_schedule(h)
-    assert plain["length_rule_id"] == "corners" and "nothing is taken off" in plain["length_rule"]
-    assert plain["rows"][0]["length_m"] * 1000 == pytest.approx(2 * (A + B) + 2 * tail, abs=1)
-    bs = S.bending_schedule(h, "bs-8666")
-    out_a, out_b, c = 440, 240, 85
-    exact = 2 * (out_a + out_b + c) - 2.5 * 16 - 5 * d
-    assert bs["rows"][0]["shape"] == "51" and bs["length_rule_id"] == "bs8666"
-    assert bs["rows"][0]["length_m"] * 1000 == pytest.approx(math.ceil(exact / 25) * 25, abs=1)
+    RB.set_rules(h, {"hook": hook, "hook_ext": 10})
+    RB.place(h, b, {"link_d": 10, "cover": 30})
+    link = lambda table: next(r for r in S.bending_schedule(h, table)["rows"] if r["size"] == 10)
+    centre = 2 * (230 - 50) + 2 * (430 - 50) + 2 * 100 + 25 * math.radians(3 * 90 + 2 * hook)
+    plain = link("formcad")
+    assert plain["length_m"] * 1000 == pytest.approx(centre, abs=1.0)
+    assert S.bending_schedule(h)["length_rule_id"] == "bent" and "straight behind the bend" in S.bending_schedule(h)["length_rule"]
+    bs = link("bs-8666")
+    assert (bs["shape"], bs["length_m"] * 1000) == (shape, pytest.approx(ordered))
+    assert (bs["dims"]["A"], bs["dims"]["B"], bs["dims"]["C"]) == (440, 240, 130)
+
+
+def test_the_twelve_metre_bar_and_the_short_one_beside_it_have_their_own_marks():
+    h = M.blank()
+    b = concrete_beam(h)
+    RB.place(h, b, {"cover": 30})
+    rows = S.bending_schedule(h)["rows"]
+    assert len({r["mark"] for r in rows}) == len(rows)
+    RB.auto_marks(h)
+    other = M.add(h, {"kind": "beam", "start": [0, 5000], "end": [6000, 5000], "z": 3000, "profile": {"kind": "rect", "w": 300, "d": 500}, "material": "Concrete"})["id"]
+    RB.place(h, other, {"cover": 30})
+    RB.auto_marks(h)
+    was = {r["mark"]: r["length_m"] for r in S.bending_schedule(h)["rows"]}
+    M.edit(h, b, {"end": [14000, 0]})
+    from app.building import rebarfollow
+
+    rebarfollow.follow(h)
+    now: dict = {}
+    for r in S.bending_schedule(h)["rows"]:
+        now.setdefault(r["mark"], set()).add((r["size"], r["length_m"], r["shape"]))
+    assert all(len(v) == 1 for v in now.values())
+    assert max(v for q in now.values() for _d, v, _s in q) <= 12.0
+    assert all(next(iter(now[m]))[1] == L for m, L in was.items() if m in now)

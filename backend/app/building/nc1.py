@@ -245,8 +245,8 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
     piece = piece or e["id"]
     a, b = S.axis(h, e)
     ca, cb = DT.cut_axis(h, e)
-    trim0 = float(np.linalg.norm(ca - a))
-    L = float(np.linalg.norm(cb - ca))
+    trim0 = float(np.dot(ca - a, S.frame(h, e)[1]))
+    L =float(np.linalg.norm(cb - ca))
     code = {"i": "I", "circle": "RO", "channel": "U", "angle": "L", "tee": "T"}.get(p["kind"], "M")
     ip = DT._i(p)
     tw, tf = (ip["tw"], ip["tf"]) if p["kind"] == "i" else (p["tw"], p["tf"]) if p["kind"] in ("channel", "tee") else (p["t"], p["t"]) if p.get("t") else (0.0, 0.0)
@@ -287,6 +287,8 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
                             bev[i] = (c["angle"], c["root"])
             lines += _contour(face, loop, bev)
         lines += _contour("v", _slanted(_web_loop(L, p["d"], cuts), L, ends, face_z=p["w"] / 2.0))
+    if shaped and p["kind"] not in ("i", "channel"):
+        lines += _tube_or_angle(p, L, cuts, ends, shaped)
     hl = DT.holes(h).get(e["id"], [])
     if hl:
         lines.append("BO")
@@ -310,6 +312,26 @@ def member(h: dict, e: dict, order: str = "FormCAD", piece: str = "", count: int
     lines += ["SI", _sign("v", min(100.0, L / 4.0), hgt / 2.0, piece)]
     lines.append("EN")
     return "\n".join(lines) + "\n"
+
+
+def _tube_or_angle(p: dict, L: float, cuts: list, ends: tuple, shaped: list) -> list:
+    """Copes of a hollow section and of an angle on every side they reach; any other cut is refused and not left out."""
+    t = p.get("t")
+    if p["kind"] not in ("rect", "angle") or not t or any(c["type"] != "cope" for c in shaped):
+        raise Nc1Error("A %s on %s cannot be written into an NC1 file. Cope it, cut its end at an angle or leave its end square." % (shaped[0]["type"], p.get("name") or "this section"))
+    for c in shaped:
+        far = c["flange"] == "bottom" or p["kind"] == "rect"
+        if far and c["depth"] <= t or c["depth"] >= p["d"] - t:
+            raise Nc1Error("A cope %g mm deep ends inside a wall of %s; make it deeper than %g mm and less than %g mm." % (c["depth"], p.get("name") or "the section", t if far else 0.0, p["d"] - t))
+    side = _web_loop(L, p["d"], cuts)
+    if p["kind"] == "angle":
+        return ["AK"] + _contour("v", _slanted(_flange_loop(L, p["w"], t, cuts, "bottom"), L, ends, face_z=0.0)) + _contour("u", _slanted(side, L, ends, face_y=0.0))
+    out = ["AK"]
+    for face, z in (("v", p["w"]), ("h", 0.0)):
+        out += _contour(face, _slanted(side, L, ends, face_z=z))
+    for face, fl, y in (("o", "top", p["d"]), ("u", "bottom", 0.0)):
+        out += _contour(face, _slanted(_flange_loop(L, p["w"], t, cuts, fl), L, ends, y))
+    return out
 
 
 def _channel_flange(L: float, w: float, tw: float, cuts: list, flange: str) -> list:
@@ -405,6 +427,30 @@ def _num(tok: str) -> tuple:
     return float(tok[:j]), tok[j:]
 
 
+CODES = ("I", "U", "L", "M", "R", "T", "B", "C", "RO", "RU", "SO")
+
+
+def _aligned(st: list) -> list:
+    """The header by its place: some programs leave lines empty and mean them, others put empty lines between, others leave out a name. The letter of the profile, followed by a length, says which."""
+    at = HEAD.index("code")
+    full = [s for s in st if s]
+    for rows in (st, full):
+        if len(rows) > at + 1 and rows[at] in CODES:
+            return rows
+    for k, s in enumerate(full[:-1]):
+        if s in CODES and k >= 2 and re.match(r"\d", full[k + 1]):
+            return [""] * (at - k) + full if k < at else full[k - at:]
+    return full
+
+
+def _size(s: str) -> float:
+    """A number of the header; a length can carry the length for the saw behind a comma, and some files write the decimals with one."""
+    s = str(s).strip()
+    if re.fullmatch(r"[+-]?\d+,\d+", s):
+        return float(s.replace(",", "."))
+    return float(re.split(r"[,;\s]", s)[0])
+
+
 def parse(text: str) -> dict:
     out: dict = {"header": {}, "holes": [], "contours": [], "signs": [], "cuts": [], "other": {}, "blocks": [], "tolerance": None, "camber": [], "bends": []}
     block = ""
@@ -412,6 +458,8 @@ def parse(text: str) -> dict:
     cur = None
     for raw in text.splitlines():
         s = raw.strip()
+        if not s and block == "ST":
+            st.append("")
         if not s or s.startswith("**"):
             continue
         if not raw[:1].isspace() and (s in BLOCKS or (len(s) == 2 and s[0] in "BSAIPK" and s[1].isdigit())):
@@ -462,20 +510,24 @@ def parse(text: str) -> dict:
                 face = t.pop(0) if t[0].isalpha() else "v"
                 out["camber"].append({"face": face, "x": _num(t[0])[0], "y": _num(t[1])[0]})
             elif block == "KA":
-                v = [float(q) for q in s.split()]
-                out["bends"].append({"from": v[0:2], "to": v[2:4], "angle": v[4], "radius": v[5] if len(v) > 5 else 0.0})
+                v = [_num(q)[0] for q in s.split() if q[-1:].isdigit() or q[:1] in "+-." or q[:1].isdigit()]
+                if len(v) >= 5 and s[0] not in FACES:
+                    out["bends"].append({"from": v[0:2], "to": v[2:4], "angle": v[4], "radius": v[5] if len(v) > 5 else 0.0})
+                else:
+                    out["other"].setdefault(block, []).append(s)
             elif block not in ("EN", ""):
                 out["other"].setdefault(block, []).append(s)
         except (ValueError, IndexError):
             raise Nc1Error("Line %r in block %s could not be read." % (s[:60], block))
     if "ST" not in out["blocks"]:
         raise Nc1Error("That is not a DSTV file: it has no ST block.")
+    st = _aligned(st)
     for i, k in enumerate(HEAD):
         if i < len(st):
             out["header"][k] = st[i]
     for k in ("length", "height", "width", "flange", "web", "radius", "web_start", "web_end", "flange_start", "flange_end"):
         try:
-            v = float(out["header"].get(k, 0.0))
+            v = _size(out["header"].get(k, "0"))
         except ValueError:
             v = 0.0
         out["header"][k] = v if math.isfinite(v) else 0.0
