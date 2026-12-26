@@ -18,5 +18,7 @@ def test_the_panel_says_what_is_proven_of_a_post_and_warns_of_a_rapid_into_metal
     assert "bar was turned" in note.inner_text()
     panel.locator("select", has=page.locator("option", has_text="Fanuc-style lathe")).select_option("fanuc")
     panel.locator("button", has_text="Preview code").click()
-    panel.locator("text=in rapid into material that still stands").first.wait_for(timeout=20000)
+    told = panel.locator(".cm-postwarn", has_text="in rapid into material that still stands")
+    told.wait_for(timeout=20000)
+    assert told.evaluate("(e) => e.scrollWidth <= e.clientWidth + 1 && getComputedStyle(e).whiteSpace !== 'nowrap'")
     assert "G43 H1" in panel.locator(".cm-pre").inner_text()

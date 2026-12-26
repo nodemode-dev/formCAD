@@ -247,11 +247,12 @@ export function camPanel(): DockPanel {
       const pre = el('<pre class="cm-pre" tabindex="0" aria-label="Post output"></pre>');
       const postMsg = reportBox(4);
       const postNote = el('<p class="u8-note cm-postnote"></p>');
+      const postWarn = el('<p class="u8-note cm-postwarn" role="alert"></p>');
       const paintPost = (): void => setText(postNote, t(cam.posts.find((p) => p.id === postSel.get())?.proof ?? ''));
       postSel.input.addEventListener('change', paintPost);
       const outName = el<HTMLInputElement>('<input class="cv-input cm-path" type="text" spellcheck="false" aria-label="Output file">');
       outName.placeholder = t('Output file (blank asks)');
-      sPost.body.append(postSel.el, postNote, buttons(button('Preview code', () => { void preview(); }), button('Export code...', () => { void exportCode(); }, 'primary')), outName, postMsg.el, pre);
+      sPost.body.append(postSel.el, postNote, buttons(button('Preview code', () => { void preview(); }), button('Export code...', () => { void exportCode(); }, 'primary')), outName, postMsg.el, postWarn, pre);
 
       live.append(sSetups.root, sFeat.root, sOps.root, sPath.root, sPost.root);
 
@@ -396,6 +397,7 @@ export function camPanel(): DockPanel {
         if (pre.textContent !== shown) pre.textContent = shown;
         const w = (r.warnings as string[] | undefined) ?? [];
         postMsg.set([`${typeof r.lines === 'number' ? r.lines : lines.length} ${t('lines')} · ${String(r.extension ?? '')}`, ...w.slice(0, 3)], w.length > 0);
+        setText(postWarn, w.join(' '));
       }
 
       async function exportCode(): Promise<void> {
@@ -407,6 +409,7 @@ export function camPanel(): DockPanel {
         if (!r) return;
         const w = (r.warnings as string[] | undefined) ?? [];
         postMsg.set([`${t('Wrote')} ${String(r.path ?? name)}, ${String(r.lines ?? '')} ${t('lines')}`, ...w.slice(0, 3)], w.length > 0);
+        setText(postWarn, w.join(' '));
         if (w.length) toast(`${t('Machine code written, but do not run it before you have read this:')} ${w[0]}`, 'error');
         else toast(t('Machine code written.'), 'info');
       }
