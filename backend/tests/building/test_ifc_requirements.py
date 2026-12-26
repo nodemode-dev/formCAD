@@ -46,3 +46,12 @@ def test_the_parts_of_a_curtain_wall_do_not_clash_with_each_other(docs, bim):
     add(doc, kind="curtain", start=[0, 0], end=[6000, 2000], height=3000, rows=3, cols=4, mullion=60, name="Front")
     got = doc.post("/bim/clash", {"a": "B", "b": "B", "mode": "intersection", "tolerance": 2, "topics": False})
     assert got["result"]["clashes"] == [] if "result" in got else got["clashes"] == []
+
+
+def test_outside_doors_and_windows_are_found_by_a_sentence(docs, bim):
+    doc = docs()
+    house(doc)
+    names = {e["id"]: e["name"] for e in doc.get("/building")["elements"]}
+    ask = lambda text: sorted(names[i] for i in doc.post("/building/find", {"text": text})["ids"])
+    assert ask("external doors") == ["Front door"] and ask("internal doors") == ["Inner door"]
+    assert ask("external windows") == ["Window"] and ask("external walls") == ["Wall 1", "Wall 2", "Wall 3"]

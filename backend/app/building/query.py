@@ -57,6 +57,16 @@ def parse(text: str) -> dict:
     return out
 
 
+def _outside(h: dict, e: dict, edge) -> bool | None:
+    """Whether a wall, door, window or curtain wall is an outside one, as the IFC export says it; None for all else."""
+    if e["kind"] == "wall":
+        return bool(e.get("external"))
+    if e["kind"] == "curtain":
+        return bool(e.get("external")) or edge.open_air(e)
+    host = h["elements"].get(e.get("host") or "") if e["kind"] in M.HOSTED else None
+    return None if host is None else bool(host.get("external")) or edge.open_air(host, float(e["at"]))
+
+
 def run(h: dict, text: str) -> dict:
     q = parse(text)
     if not (q["kinds"] or q["status"] or q["tests"] or q["external"] is not None or q["storey"] or q["name"]):
@@ -72,6 +82,9 @@ def run(h: dict, text: str) -> dict:
         if not sid:
             raise data.DataError("No storey matches %s." % q["storey"])
     hits = []
+    from app.building import export
+
+    edge = export.Edge(h)
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         if not M.visible(h, e):
             continue
@@ -79,7 +92,7 @@ def run(h: dict, text: str) -> dict:
             continue
         if q["status"] and e.get("status", "new") not in q["status"]:
             continue
-        if q["external"] is not None and (e["kind"] != "wall" or bool(e.get("external")) != q["external"]):
+        if q["external"] is not None and _outside(h, e, edge) is not q["external"]:
             continue
         if sid and e["storey"] != sid:
             continue

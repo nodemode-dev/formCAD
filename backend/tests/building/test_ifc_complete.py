@@ -1,6 +1,7 @@
 """What an exported building holds, read back by IfcOpenShell in a process of its own and measured against figures worked out by hand."""
 import json
 import math
+import os
 import re
 import subprocess
 import zipfile
@@ -51,6 +52,9 @@ print("@@" + json.dumps(out, default=str))
 
 def read(bim, path) -> dict:
     command = bim.resolve()[0]
+    apart = os.environ.get("FORMCAD_TEST_IFC_PYTHON")
+    if apart:
+        command = [apart, ""]
     if len(command) < 2:
         pytest.skip("the worker is a finished program; the file is read by another one only beside its source")
     got = subprocess.run([command[0], "-c", READER, str(path)], capture_output=True, text=True, timeout=120)
