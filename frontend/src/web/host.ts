@@ -50,8 +50,21 @@ function offerVisit(ifc: boolean): void {
   });
 }
 
+let gone = false;
+
+export const webEngineGone = (): boolean => gone;
+
+/** The engine of this page stopped for good, mostly for want of memory. Whoever waits for it is told, and only a new visit starts it again. */
+function engineGone(): void {
+  if (gone) return;
+  gone = true;
+  for (const [id, p] of [...waiting]) { waiting.delete(id); p.ok({ status: 0 }); }
+  for (const s of [...sockets.values()]) s.closed(1006);
+}
+
 async function engineFetch(u: URL, init: RequestInit | undefined, req: Request | null): Promise<Response> {
   await ready;
+  if (gone) throw new TypeError('The engine is not reachable');
   const method = (init?.method ?? req?.method ?? 'GET').toUpperCase();
   const h = new Headers(init?.headers ?? req?.headers);
   const headers = JSON.stringify(Object.fromEntries(h.entries()));
@@ -59,6 +72,7 @@ async function engineFetch(u: URL, init: RequestInit | undefined, req: Request |
   if (init?.body !== undefined && init.body !== null) body = await new Response(init.body as BodyInit).arrayBuffer();
   else if (req && method !== 'GET' && method !== 'HEAD') body = await req.arrayBuffer();
   const r = await call<{ status: number; headers: string; body: ArrayBuffer }>({ t: 'req', method, path: u.pathname, query: u.search.slice(1), headers, body }, body ? [body] : []);
+  if (!r.status) throw new TypeError('The engine is not reachable');
   void flushSaves();
   if (wantsReader(method, r)) offerVisit(true);
   return new Response(r.status === 204 || r.status === 304 ? null : r.body, { status: r.status, headers: JSON.parse(r.headers) as [string, string][] });
@@ -220,6 +234,7 @@ async function start(): Promise<void> {
     await keepOffline().catch(() => undefined);
   });
   worker = new Worker(new URL('./engine-worker.ts', import.meta.url), { type: 'module', name: `${new URL(import.meta.env.BASE_URL, location.href).href}#${visit()}` });
+  void ready.then(() => worker?.addEventListener('error', (e) => { if (/RuntimeError|memory|unreachable|fatal/i.test(e.message)) engineGone(); }));
   worker.onmessage = (ev: MessageEvent): void => {
     const m = ev.data;
     if (m.t === 'res' || m.t === 'done') {
@@ -231,6 +246,7 @@ async function start(): Promise<void> {
     else if (m.t === 'progress') screen.set(m.text);
     else if (m.t === 'ready') { screen.done(); readyResolve(); }
     else if (m.t === 'failed') screen.fail(m.error);
+    else if (m.t === 'gone') engineGone();
     else if (m.t === 'storage' && m.error) void say('The browser could not store your work; its space for this site may be full. Save your drawings as files now.', 'error');
   };
 }

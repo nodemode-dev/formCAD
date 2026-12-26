@@ -108,6 +108,7 @@ async function request(m: { id: number; method: string; path: string; query: str
     const copy = body.slice();
     post({ t: 'res', id: m.id, status, headers, body: copy.buffer }, [copy.buffer]);
   } catch (e) {
+    if (e instanceof WebAssembly.RuntimeError || /fatally failed/.test(String(e))) { post({ t: 'gone' }); return; }
     const body = new TextEncoder().encode(JSON.stringify({ detail: String(e) }));
     post({ t: 'res', id: m.id, status: 500, headers: '[["content-type","application/json"]]', body: body.buffer }, [body.buffer]);
   }

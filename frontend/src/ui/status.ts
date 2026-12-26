@@ -109,7 +109,7 @@ export class StatusBar {
     d.docs.onChange(() => this.syncToggles());
     events.on('kernel', (e) => this.takeKernel(e));
     events.onState((s) => {
-      const gone = s === 'closed';
+      const gone = s === 'closed' || s === 'connecting' && this.offline;
       if (gone !== this.offline) { this.offline = gone; this.showEngine(); }
     });
     document.addEventListener('formcad:cursor', (e) => this.setCursor((e as CustomEvent<CursorDetail | null>).detail));
