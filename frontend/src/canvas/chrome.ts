@@ -58,7 +58,10 @@ export class Chrome {
     return [cx - PILL_W / 2, cy + PILL_DY - PILL_H / 2, PILL_W, PILL_H];
   }
 
-  private ucsOrigin(): [number, number] { return [UCS_LEFT, this.height - UCS_BOTTOM]; }
+  private ucsOrigin(): [number, number] {
+    const c = Math.cos(this.turn) * UCS_ARM, s = Math.sin(this.turn) * UCS_ARM;
+    return [UCS_LEFT - Math.min(0, c, -s), this.height - UCS_BOTTOM + Math.min(0, s, c)];
+  }
 
   hit(px: number, py: number): ChromePart {
     if (this.menu) {

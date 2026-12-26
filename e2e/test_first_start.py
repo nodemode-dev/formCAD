@@ -41,12 +41,14 @@ def _speak(page, api, lang: str) -> None:
 def fresh(browser, api):
     made = []
 
-    def start(zone: str, change=lambda body: None):
+    def start(zone: str, change=lambda body: None, quiet: bool = False):
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}, timezone_id=zone, locale="en-US")
         ctx.add_init_script("window.__FORMCAD_WINDOW_KEY = %s;" % json.dumps(api.window))
         made.append(ctx)
         pg = ctx.new_page()
         _answer(pg, "**/api/capabilities", change)
+        if quiet:
+            pg.route_web_socket("**/api/events*", lambda ws: None)
         assert open_app(pg) == []
         return pg
 
@@ -193,7 +195,7 @@ def test_the_last_session_comes_back_and_the_switch_turns_it_off(page, api, data
 
 
 def test_a_failed_kernel_download_says_so_and_offers_another_try(fresh, api):
-    page = fresh("UTC", lambda body: body["kernel"].update(available=False, version=None, newer=""))
+    page = fresh("UTC", lambda body: body["kernel"].update(available=False, version=None, newer=""), quiet=True)
     why = "The kernel could not be installed (the server answered 404). Nothing was installed."
     page.route("**/api/kernel/install", lambda r: r.fulfill(json={"available": False, "version": None, "installing": False, "progress": 0, "message": why}))
     new_drawing(page, api)
@@ -234,7 +236,7 @@ def test_the_tools_of_a_trade_fold_into_their_groups_instead_of_being_cut(page, 
 
 
 def test_the_status_bar_ends_an_install_even_when_no_message_comes(fresh, api):
-    page = fresh("UTC", lambda body: body["kernel"].update(available=False, version=None, newer=""))
+    page = fresh("UTC", lambda body: body["kernel"].update(available=False, version=None, newer=""), quiet=True)
     page.route("**/api/kernel/install", lambda r: r.fulfill(json={"available": False, "version": None, "installing": True, "progress": 0.92, "message": "Checking every file."}))
     page.route("**/api/kernel/status", lambda r: r.fulfill(json={"available": True, "version": "8.0.1", "installing": False, "progress": 1, "message": "Kernel installed.", "newer": ""}))
     page.locator(".cv-home").wait_for(state="visible")

@@ -83,7 +83,7 @@ export function printSections(host: Host): HTMLElement[] {
   let looking = false;
   let stale = false;
   let timer = 0;
-  let seen = '';
+  let seen = docStore.activeId ?? '';
   const layer = (): PrintLayer | null => printView.layer;
   const url = (tail: string): string => docAdd(`/plates/${encodeURIComponent(host.plate()?.id ?? '')}${tail}`);
 
@@ -251,12 +251,13 @@ export function printSections(host: Host): HTMLElement[] {
       report = null;
       paintReport();
       void setup();
-    }
+    } else if (on && !report && !looking && p?.items.length) void look();
   });
   events.on('doc', (e) => {
     if (!on || e.id !== docStore.activeId || timer) return;
     timer = window.setTimeout(() => { timer = 0; void look(); }, 400);
   });
   paintReport();
+  void setup();
   return [main.root, gaps.root];
 }

@@ -8,6 +8,7 @@ import { inchPlace } from '../../src/ui/home-units';
 import { manualPage } from '../../src/ui/manual-text';
 import { readSession, sessionOf } from '../../src/ui/restore-session';
 import { wordScore } from '../../src/ui/search-words';
+import { inPlane } from '../../src/ui/status';
 import { accentInk, contrast, readableAccent, THEMES } from '../../src/ui/themes';
 import { fitTools } from '../../src/ui/tool-sets';
 
@@ -148,5 +149,13 @@ describe('folding tools', () => {
       expect(Math.min(...counts)).toBeGreaterThanOrEqual(1);
     }
     expect(Math.min(...fitTools(widths, heads, 640, 17))).toBe(2);
+  });
+});
+
+describe('the pointer in a coordinate system of your own', () => {
+  it('is counted from its origin and along its axes', () => {
+    const p = inPlane({ x: 10, y: 60, z: 3 }, { origin: [10, 20, 1], angle: 90 });
+    expect([p.x, p.y, p.z].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([40, 0, 2]);
+    expect(inPlane({ x: 1, y: 2 }, null)).toEqual({ x: 1, y: 2, z: 0 });
   });
 });
