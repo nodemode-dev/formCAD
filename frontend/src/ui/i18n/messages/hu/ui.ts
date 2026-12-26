@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Az Út a nyomvonal mentén alatt írd be a sávszélességet méterben, és nyomd meg az Út létrehozása gombot. Az oldalrézsűk kifutnak a terepre.",
   mjzzbqd: "Ha a Lapok benyomása vagy kihúzása eszköz világít, kattints a peremen belüli területre, írd be: -47, és nyomj Entert. Egy 3 vastag fenék marad.",
   mfzi4f9: "Ha a Lapok benyomása vagy kihúzása eszköz világít, kattints az ajtóra, írd be: -300, és nyomj Entert.",
+  mbzsenm: "Egy pont a rajzon",
+  mw1lnbb: "Méret az első ponttól",
+  m0klrxp: "Parancssor és minden más parancs",
+  m5vz5ue: "Téglalap, ha a mutató a rajzon van",
+  mo2jpht: "Ez a második és minden további pontra vonatkozik. A számok elé írt # mindig pontot, a @ mindig méretet jelent, bármi van itt beállítva. A szkriptek, rutinok és ügynökök mindig pontot olvasnak. Az első választáshoz dinamikus bevitel kell.",
+  mnb0gyc: "Beírt koordináták, például 160,100",
 };
 export default T;

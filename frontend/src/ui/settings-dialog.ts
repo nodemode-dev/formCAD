@@ -62,10 +62,33 @@ const RAIL_ICONS: Record<string, string> = {
 
 type VarValue = number | string | number[];
 
+const TYPED_AS: ReadonlyArray<readonly [string, string]> = [['0', 'A point in the drawing'], ['1', 'A size from the first point']];
+
+/** A picture with its choices to the right of it, or under it where there is no room. */
+function beside(picture: HTMLElement, ...rows: HTMLElement[]): HTMLElement {
+  const box = el('<div class="cv-prefs-beside"><div class="cv-prefs-rows"></div></div>');
+  q(box, '.cv-prefs-rows').append(...rows);
+  box.prepend(picture);
+  return box;
+}
+
+/** The same 160,100 after a first point at 50,50, once as a point and once as a size. */
+function typedPicture(): HTMLElement {
+  const box = el('<div class="cv-typed-pic"></div>');
+  for (const [label, w, h, end] of [[TYPED_AS[0][1], 55, 25, '160,100'], [TYPED_AS[1][1], 80, 50, '210,150']] as const) {
+    const f = el(`<figure><svg viewBox="0 0 132 104" aria-hidden="true" fill="none" stroke="currentColor"><path class="axis" d="M6 10v82h120"/><rect x="31" y="${67 - h}" width="${w}" height="${h}"/><circle cx="31" cy="67" r="2.5" fill="currentColor"/><circle cx="${31 + w}" cy="${67 - h}" r="2.5" fill="currentColor"/><text x="31" y="80" text-anchor="middle">50,50</text><text x="${31 + w}" y="${60 - h}" text-anchor="middle">${end}</text><text class="size" x="${31 + w / 2}" y="${70.5 - h / 2}" text-anchor="middle">${w * 2} x ${h * 2}</text></svg><figcaption></figcaption></figure>`);
+    const cap = q(f, 'figcaption');
+    setText(cap, t(label));
+    onLanguage(() => setText(cap, t(label)));
+    box.append(f);
+  }
+  return box;
+}
+
 const DEFAULTS: Record<string, VarValue> = {
   OSMODE: 4133, OSNAPHATCH: 0, ORTHOMODE: 0, POLARMODE: 0, POLARANG: 90, POLARADDANG: '', POLARDIST: 0, SNAPTYPE: 0, AUTOSNAP: 61,
   GRIDMODE: 1, SNAPMODE: 0, SNAPSTYL: 0, SNAPUNIT: [0.5, 0.5], GRIDUNIT: [0.5, 0.5], GRIDMAJOR: 5,
-  DYNMODE: 1, DYNPROMPT: 1, DYNPIFORMAT: 0, DYNPICOORDS: 0,
+  DYNMODE: 1, DYNPROMPT: 1, DYNPIFORMAT: 0, DYNPICOORDS: 0, TYPEDCOORDS: 0, TYPEDRECT: 1,
   PICKBOX: 3, APERTURE: 10, PICKFIRST: 1, PICKADD: 1, PICKDRAG: 2, PICKSTYLE: 1, SELECTIONPREVIEW: 3, PREVIEWFILTER: 3,
   GRIPS: 1, GRIPOBJLIMIT: 100, GRIPSIZE: 5, SELECTIONAREA: 1, WINDOWAREACOLOR: 150, CROSSINGAREACOLOR: 100, SELECTIONAREAOPACITY: 25,
   QPMODE: 0, CURSORSIZE: 5, ZOOMFACTOR: 60, LWDISPLAY: 0, TRANSPARENCYDISPLAY: 1, FILLMODE: 1,
@@ -288,6 +311,11 @@ export class SettingsDialog extends Dialog {
         this.vBit('Show snap tooltip', 'AUTOSNAP', 4),
         this.vBit('Show tracking tooltip', 'AUTOSNAP', 32)),
       grp('Dynamic Input', dynOn, ...dynRows),
+      grp('Typed coordinates such as 160,100',
+        beside(typedPicture(),
+          this.vSelect('Rectangle, with the pointer on the drawing', 'TYPEDRECT', TYPED_AS),
+          this.vSelect('Command line and all other commands', 'TYPEDCOORDS', TYPED_AS)),
+        nt('This is about the second and every next point. Type # before the numbers for a point and @ for a size, whatever is set here. Scripts, routines and agents always read a point. The first choice needs Dynamic Input.')),
       grp('Ortho', this.vCheck('Ortho on', 'ORTHOMODE'), nt('Holding Shift flips Ortho while it is held.')));
 
     add('Units and Precision',

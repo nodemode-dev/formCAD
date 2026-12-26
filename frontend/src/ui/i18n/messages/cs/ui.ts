@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Pod Silnice podél trasy zadejte šířku jízdního pruhu v metrech a stiskněte Vytvořit silnici. Boční svahy doběhnou k terénu.",
   mjzzbqd: "Když svítí Zatlačit nebo vytáhnout stěny, klikněte na plochu uvnitř okraje, zadejte -47 a stiskněte Enter. Zůstane dno o tloušťce 3.",
   mfzi4f9: "Když svítí Zatlačit nebo vytáhnout stěny, klikněte na dveře, zadejte -300 a stiskněte Enter.",
+  mbzsenm: "Bod ve výkresu",
+  mw1lnbb: "Rozměr od prvního bodu",
+  m0klrxp: "Příkazový řádek a všechny ostatní příkazy",
+  m5vz5ue: "Obdélník, s ukazatelem na výkresu",
+  mo2jpht: "Týká se druhého a každého dalšího bodu. Před čísla napište # pro bod a @ pro rozměr, ať je zde nastaveno cokoli. Skripty, rutiny a agenti vždy čtou bod. První volba potřebuje dynamické zadávání.",
+  mnb0gyc: "Napsané souřadnice jako 160,100",
 };
 export default T;

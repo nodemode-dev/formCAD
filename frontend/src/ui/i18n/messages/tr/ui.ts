@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Güzergâh boyunca yol altında şerit genişliğini metre olarak yazın ve Yol oluştur'a basın. Yan şevler zemine kadar uzanır.",
   mjzzbqd: "Yüzleri it veya çek vurguluyken ağız kenarının içindeki alana tıklayın, -47 yazın ve Enter'a basın. 3 kalınlığında bir taban kalır.",
   mfzi4f9: "Yüzleri it veya çek vurguluyken kapıya tıklayın, -300 yazın ve Enter'a basın.",
+  mbzsenm: "Çizimde bir nokta",
+  mw1lnbb: "İlk noktadan bir ölçü",
+  m0klrxp: "Komut satırı ve diğer tüm komutlar",
+  m5vz5ue: "Dikdörtgen, işaretçi çizimin üzerindeyken",
+  mo2jpht: "Bu, ikinci ve sonraki her nokta içindir. Burada ne seçili olursa olsun, sayıların önüne nokta için #, ölçü için @ yazın. Betikler, yordamlar ve aracılar her zaman nokta okur. İlk seçenek dinamik giriş gerektirir.",
+  mnb0gyc: "160,100 gibi yazılan koordinatlar",
 };
 export default T;

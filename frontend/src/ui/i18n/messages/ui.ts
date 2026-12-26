@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Under Road along an alignment type the lane width in metres and press Make road. The side slopes run out to the ground.",
   mjzzbqd: "With Push or pull faces lit, click the area inside the rim, type -47 and press Enter. A floor of 3 stays.",
   mfzi4f9: "With Push or pull faces lit, click the door, type -300 and press Enter.",
+  mbzsenm: "A point in the drawing",
+  mw1lnbb: "A size from the first point",
+  m0klrxp: "Command line and all other commands",
+  m5vz5ue: "Rectangle, with the pointer on the drawing",
+  mo2jpht: "This is about the second and every next point. Type # before the numbers for a point and @ for a size, whatever is set here. Scripts, routines and agents always read a point. The first choice needs Dynamic Input.",
+  mnb0gyc: "Typed coordinates such as 160,100",
 };
 export default T;

@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Pada Jalan mengikuti alinyemen ketik lebar lajur dalam meter dan tekan Buat jalan. Lereng samping diteruskan sampai ke tanah.",
   mjzzbqd: "Selagi Dorong atau tarik face menyala, klik area di dalam bibir, ketik -47 dan tekan Enter. Alas setebal 3 tersisa.",
   mfzi4f9: "Selagi Dorong atau tarik face menyala, klik pintu, ketik -300 dan tekan Enter.",
+  mbzsenm: "Sebuah titik di gambar",
+  mw1lnbb: "Ukuran dari titik pertama",
+  m0klrxp: "Baris perintah dan semua perintah lain",
+  m5vz5ue: "Persegi panjang, dengan penunjuk di atas gambar",
+  mo2jpht: "Ini berlaku untuk titik kedua dan setiap titik berikutnya. Ketik # sebelum angka untuk titik dan @ untuk ukuran, apa pun yang diatur di sini. Skrip, rutin, dan agen selalu membaca titik. Pilihan pertama memerlukan input dinamis.",
+  mnb0gyc: "Koordinat yang diketik seperti 160,100",
 };
 export default T;

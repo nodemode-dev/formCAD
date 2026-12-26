@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Sotto Strada lungo un asse digita la larghezza della corsia in metri e premi Crea strada. Le scarpate arrivano fino al terreno.",
   mjzzbqd: "Con Spingi o tira facce illuminato, fai clic sull'area dentro il bordo, digita -47 e premi Enter. Resta un fondo di 3.",
   mfzi4f9: "Con Spingi o tira facce illuminato, fai clic sulla porta, digita -300 e premi Enter.",
+  mbzsenm: "Un punto nel disegno",
+  mw1lnbb: "Una dimensione dal primo punto",
+  m0klrxp: "Riga di comando e tutti gli altri comandi",
+  m5vz5ue: "Rettangolo, con il puntatore sul disegno",
+  mo2jpht: "Riguarda il secondo punto e tutti i successivi. Digitare # prima dei numeri per un punto e @ per una dimensione, qualunque sia l'impostazione. Script, routine e agenti leggono sempre un punto. La prima scelta richiede l'input dinamico.",
+  mnb0gyc: "Coordinate digitate come 160,100",
 };
 export default T;

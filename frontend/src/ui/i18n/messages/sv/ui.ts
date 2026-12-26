@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Under Väg längs en väglinje skriver du körfältsbredden i meter och trycker på Skapa väg. Sidoslänterna går ut till marken.",
   mjzzbqd: "När Tryck eller dra i ytor lyser klickar du på området innanför kanten, skriver -47 och trycker på Enter. En botten på 3 blir kvar.",
   mfzi4f9: "När Tryck eller dra i ytor lyser klickar du på dörren, skriver -300 och trycker på Enter.",
+  mbzsenm: "En punkt i ritningen",
+  mw1lnbb: "En storlek från den första punkten",
+  m0klrxp: "Kommandoraden och alla andra kommandon",
+  m5vz5ue: "Rektangel, med pekaren på ritningen",
+  mo2jpht: "Det gäller den andra och varje följande punkt. Skriv # före talen för en punkt och @ för en storlek, oavsett vad som är valt här. Skript, rutiner och agenter läser alltid en punkt. Det första valet kräver dynamisk inmatning.",
+  mnb0gyc: "Skrivna koordinater som 160,100",
 };
 export default T;

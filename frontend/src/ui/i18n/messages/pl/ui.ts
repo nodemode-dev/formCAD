@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "W sekcji „Droga wzdłuż trasy” wpisz szerokość pasa w metrach i naciśnij „Utwórz drogę”. Skarpy boczne dochodzą do terenu.",
   mjzzbqd: "Gdy „Wciśnij lub wyciągnij ściany” jest podświetlone, kliknij obszar wewnątrz obrzeża, wpisz -47 i naciśnij Enter. Zostanie dno o grubości 3.",
   mfzi4f9: "Gdy „Wciśnij lub wyciągnij ściany” jest podświetlone, kliknij drzwi, wpisz -300 i naciśnij Enter.",
+  mbzsenm: "Punkt na rysunku",
+  mw1lnbb: "Rozmiar od pierwszego punktu",
+  m0klrxp: "Wiersz poleceń i wszystkie inne polecenia",
+  m5vz5ue: "Prostokąt, ze wskaźnikiem na rysunku",
+  mo2jpht: "Dotyczy drugiego i każdego następnego punktu. Wpisz # przed liczbami, aby podać punkt, lub @, aby podać rozmiar, bez względu na to ustawienie. Skrypty, procedury i agenci zawsze odczytują punkt. Pierwszy wybór wymaga wprowadzania dynamicznego.",
+  mnb0gyc: "Wpisane współrzędne, np. 160,100",
 };
 export default T;

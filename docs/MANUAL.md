@@ -94,6 +94,8 @@ A FormCAD project is one `.fcad` file. It holds the drawing database, the part f
 
 **How to start.** Open a new drawing (`new`, `qnew`) and type `line`. Object snaps, tracking, polar, ortho, isometric drafting and dynamic input are toggled from the status bar (`dsettings`, `isodraft`, `isoplane`).
 
+**Typed coordinates.** After a first point, `160,100` is a point in the drawing and `@160,100` a size from the first point. A rectangle drawn with the pointer on the drawing reads `160,100` as its size. Settings, Snaps and Tracking, Typed coordinates changes both; `#160,100` is always a point. Scripts, routines and agents always read a point (`typedcoords`, `typedrect`).
+
 **Main commands.**
 
 - Draw: `line`, `circle`, `arc`, `rectang`, `pline`, `polygon`, `ellipse`, `xline`, `ray`, `spline`, `helix`, `donut`, `point`, `divide`, `measure`, `mline`, `revcloud`, `wipeout`.

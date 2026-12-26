@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Pod Put duž trase ukucajte širinu trake u metrima i pritisnite Napravi put. Bočne kosine se spuštaju do terena.",
   mjzzbqd: "Dok Utisni ili izvuci strane svetli, kliknite na površinu unutar oboda, ukucajte -47 i pritisnite Enter. Ostaje dno debljine 3.",
   mfzi4f9: "Dok Utisni ili izvuci strane svetli, kliknite na vrata, ukucajte -300 i pritisnite Enter.",
+  mbzsenm: "Tačka na crtežu",
+  mw1lnbb: "Veličina od prve tačke",
+  m0klrxp: "Komandna linija i sve ostale komande",
+  m5vz5ue: "Pravougaonik, sa pokazivačem na crtežu",
+  mo2jpht: "Ovo važi za drugu i svaku sledeću tačku. Upišite # ispred brojeva za tačku i @ za veličinu, bez obzira na ovo podešavanje. Skripte, rutine i agenti uvek čitaju tačku. Prvi izbor zahteva dinamički unos.",
+  mnb0gyc: "Upisane koordinate, na primer 160,100",
 };
 export default T;

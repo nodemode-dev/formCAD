@@ -2,6 +2,15 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.91.3 · 2026-12-26
+
+You choose what typed coordinates mean.
+
+Added
+
+- Settings, Snaps and Tracking, Typed coordinates: whether `160,100` after a first point is a point in the drawing or a size from the first point. One choice is for rectangles with the pointer on the drawing, the other for the command line and all other commands. Until you change them, both read as before.
+- `#160,100` is always a point and `@160,100` always a size. Scripts, routines and agents always read plain coordinates as a point.
+
 ## 0.91.0 · 2026-12-26
 
 An easier start, agents that see what they do, teamwork that holds, and files of other programs that are checked when they come in.

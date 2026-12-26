@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Typed coordinates: a point or a size · v0.91.3 (canvas/interact/controller.ts, `plainCoords`)
+
+Two settings, one for each reading that existed, both with the old behaviour as default: a rectangle with the pointer on the drawing (TYPEDRECT, a size) and everything else (TYPEDCOORDS, a point). Not one per workspace: the same numbers would draw different shapes depending on the area that is open. The window writes `@` before the text it sends, so the engine, scripts, routines and agents know nothing of it and always read a point.
+
 ## Speed, touch, a plan to draw in and one search · v0.87.0 to v0.91.0 (canvas/packed.ts, touch/, p16/plan-view.ts, ui/command-palette.ts, ui/guide/, canvas/interact/pending.ts)
 
 **Large drawings.** The page keeps views on the numbers the engine sends and makes geometry, grips and boxes only when asked. The other reads of a drawing wait for its scene, 8 seconds at most; some 30 requests at once were refused and repeated while it was made.

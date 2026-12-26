@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Sous Route le long d'un axe en plan, tapez la largeur de voie en mètres et appuyez sur Créer une route. Les talus rejoignent le terrain.",
   mjzzbqd: "Avec Pousser ou tirer des faces allumé, cliquez sur la zone à l'intérieur du rebord, tapez -47 et appuyez sur Enter. Il reste un fond de 3.",
   mfzi4f9: "Avec Pousser ou tirer des faces allumé, cliquez sur la porte, tapez -300 et appuyez sur Enter.",
+  mbzsenm: "Un point dans le dessin",
+  mw1lnbb: "Une taille à partir du premier point",
+  m0klrxp: "Ligne de commande et toutes les autres commandes",
+  m5vz5ue: "Rectangle, avec le pointeur sur le dessin",
+  mo2jpht: "Cela concerne le deuxième point et tous les suivants. Tapez # devant les nombres pour un point et @ pour une taille, quel que soit ce réglage. Les scripts, les routines et les agents lisent toujours un point. Le premier choix nécessite la saisie dynamique.",
+  mnb0gyc: "Coordonnées saisies comme 160,100",
 };
 export default T;

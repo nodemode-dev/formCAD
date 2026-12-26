@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "En Vía a lo largo de una alineación escribe el ancho de carril en metros y pulsa Crear vía. Los taludes llegan hasta el terreno.",
   mjzzbqd: "Con Empujar o tirar de caras iluminado, haz clic en la zona dentro del borde, escribe -47 y pulsa Enter. Queda un fondo de 3.",
   mfzi4f9: "Con Empujar o tirar de caras iluminado, haz clic en la puerta, escribe -300 y pulsa Enter.",
+  mbzsenm: "Un punto en el dibujo",
+  mw1lnbb: "Un tamaño desde el primer punto",
+  m0klrxp: "Línea de comandos y todos los demás comandos",
+  m5vz5ue: "Rectángulo, con el puntero sobre el dibujo",
+  mo2jpht: "Se refiere al segundo punto y a todos los siguientes. Escriba # delante de los números para un punto y @ para un tamaño, sea cual sea este ajuste. Los scripts, las rutinas y los agentes siempre leen un punto. La primera opción necesita la entrada dinámica.",
+  mnb0gyc: "Coordenadas escritas como 160,100",
 };
 export default T;

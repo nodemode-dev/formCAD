@@ -34,6 +34,7 @@ const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)?$/;
 const SIZE = /^[\d.][\d.\-/]*(['"][\d.\-/]*"?)?$|^[\d.]+e[-+]?\d+$/i;
 const DEG = Math.PI / 180;
 const BOX_PROMPT = /\b(other|opposite) corner\b/i;
+const COORDS = /^[-+.\d][^,<]*(,[-+.\d][^,<]*){1,2}$|^[-+.\d][^,<]*<{1,3}[-+.\d][^,<]*$/;
 
 function lineItem(p1: Pt, p2: Pt): DisplayItem {
   return {
@@ -343,7 +344,14 @@ export class Interaction implements Ctx {
 
   /** The second corner of a rectangle takes a width and a height, to the side where the pointer is. */
   private boxCorner(): boolean {
-    return !!this.st.base && this.relative() && BOX_PROMPT.test(this.st.prompt);
+    return !!this.st.base && this.relative() && this.settings.typedRect && BOX_PROMPT.test(this.st.prompt);
+  }
+
+  /** Coordinates the pointer did not read: the settings say whether they are a point or a size. `#` keeps a point, `@` a size. */
+  private plainCoords(typed: string, pointing: boolean): void {
+    if (!this.st.base || !COORDS.test(typed)) return;
+    const size = pointing && BOX_PROMPT.test(this.st.prompt) ? this.boxCorner() : this.settings.typedSize;
+    if (size) this.setTyped(`@${typed}`);
   }
 
   private towards(typed: string, live: number): string {
@@ -1131,9 +1139,12 @@ export class Interaction implements Ctx {
       return;
     }
     const st = this.st;
-    if (!st.active || st.expect !== 'point' || typed === '' || !this.ptrNow) return;
-    const r = this.res;
-    if (!r) return;
+    if (!st.active || st.expect !== 'point' || typed === '') return;
+    const r = this.ptrNow ? this.res : null;
+    if (!r) {
+      this.plainCoords(typed, false);
+      return;
+    }
     const acc = st.accepts ?? [];
     const plainNum = NUM.test(typed) && typed !== '';
     const origin = r.slide && r.slide.t === 'ray' ? r.slide.origin : st.base ? [st.base[0], st.base[1]] as Pt : null;
@@ -1151,10 +1162,13 @@ export class Interaction implements Ctx {
       this.setTyped(`@${typed}<<${plain(angleOf([0, 0], r.dir) / DEG)}`);
       return;
     }
-    if (!this.settings.dynmode || /^[@#*]/.test(typed)) return;
+    if (/^[@#*]/.test(typed)) return;
     const polarFmt = this.polarFormat();
     const t = this.parseTyped(typed, polarFmt);
-    if (!t.ok || !t.sep) return;
+    if (!this.settings.dynmode || !t.ok || !t.sep) {
+      this.plainCoords(typed, this.settings.dynmode);
+      return;
+    }
     const base = st.base ? ([st.base[0], st.base[1]] as Pt) : null;
     const rel = this.relative() && base !== null;
     const p = r.p;

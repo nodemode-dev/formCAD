@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Tippen Sie unter Straße entlang einer Achse die Fahrstreifenbreite in Metern und drücken Sie Straße erstellen. Die Böschungen laufen bis ins Gelände aus.",
   mjzzbqd: "Während Flächen drücken oder ziehen leuchtet, klicken Sie auf den Bereich innerhalb des Rands, tippen Sie -47 und drücken Sie Enter. Ein Boden von 3 bleibt stehen.",
   mfzi4f9: "Während Flächen drücken oder ziehen leuchtet, klicken Sie auf die Tür, tippen Sie -300 und drücken Sie Enter.",
+  mbzsenm: "Ein Punkt in der Zeichnung",
+  mw1lnbb: "Eine Größe ab dem ersten Punkt",
+  m0klrxp: "Befehlszeile und alle anderen Befehle",
+  m5vz5ue: "Rechteck, mit dem Zeiger auf der Zeichnung",
+  mo2jpht: "Das gilt für den zweiten und jeden weiteren Punkt. Mit # vor den Zahlen ist es immer ein Punkt, mit @ immer eine Größe, egal was hier eingestellt ist. Skripte, Routinen und Agenten lesen immer einen Punkt. Die erste Auswahl braucht die dynamische Eingabe.",
+  mnb0gyc: "Eingegebene Koordinaten wie 160,100",
 };
 export default T;

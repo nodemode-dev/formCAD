@@ -57,6 +57,16 @@
 .cv-prefs-dlg .cv-field.cv-toggle-row, .cv-prefs-dlg .cv-field.cv-check { grid-template-columns: minmax(0, 1fr) auto; cursor: pointer; }
 .cv-prefs-dlg .cv-check input { justify-self: end; }
 .cv-prefs-dlg .cv-note { font-size: var(--fs-11); line-height: 1.45; }
+.cv-prefs-beside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 24px; padding-bottom: var(--space-1); }
+.cv-prefs-rows { display: flex; flex: 1 1 240px; flex-direction: column; gap: 12px; min-width: 0; }
+.cv-prefs-dlg .cv-prefs-rows .cv-field { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+.cv-typed-pic { display: flex; flex-wrap: wrap; gap: var(--space-2) 16px; color: var(--accent-color); direction: ltr; }
+.cv-typed-pic figure { width: 150px; margin: 0; }
+.cv-typed-pic svg { display: block; width: 100%; height: auto; }
+.cv-typed-pic .axis { color: var(--text-muted); }
+.cv-typed-pic text { fill: var(--text-secondary); stroke: none; font-size: 9px; }
+.cv-typed-pic .size { fill: var(--text-primary); font-weight: 600; }
+.cv-typed-pic figcaption { color: var(--text-secondary); font-size: var(--fs-11); text-align: center; }
 .cv-prefs-dlg select.cv-input, .cv-prefs-dlg input.cv-input[type="text"], .cv-prefs-dlg input.cv-input[type="number"], .cv-prefs-dlg input.cv-input[type="search"] { height: var(--ctl-md); padding: 0 var(--space-2); background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: var(--radius); color: var(--text-primary); font-size: var(--fs-12); }
 .cv-prefs-dlg .cv-input:focus { border-color: var(--accent-color); }
 .cv-prefs-dlg input.cv-input[type="color"], .cv-prefs-dlg .cv-color { width: 30px; height: var(--ctl-md); padding: 2px; }

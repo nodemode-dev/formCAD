@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Ở mục Đường theo tuyến nhập bề rộng làn theo mét rồi nhấn Tạo đường. Mái dốc hai bên chạy ra đến mặt đất.",
   mjzzbqd: "Khi Đẩy hoặc kéo mặt đang sáng, nhấp vùng bên trong miệng, nhập -47 rồi nhấn Enter. Đáy dày 3 được giữ lại.",
   mfzi4f9: "Khi Đẩy hoặc kéo mặt đang sáng, nhấp cửa, nhập -300 rồi nhấn Enter.",
+  mbzsenm: "Một điểm trong bản vẽ",
+  mw1lnbb: "Kích thước tính từ điểm đầu",
+  m0klrxp: "Dòng lệnh và mọi lệnh khác",
+  m5vz5ue: "Hình chữ nhật, khi con trỏ ở trên bản vẽ",
+  mo2jpht: "Áp dụng cho điểm thứ hai và mọi điểm tiếp theo. Gõ # trước các số để chỉ một điểm và @ để chỉ kích thước, bất kể thiết lập ở đây. Tập lệnh, thủ tục và tác nhân luôn đọc là một điểm. Lựa chọn đầu cần nhập liệu động.",
+  mnb0gyc: "Tọa độ gõ vào như 160,100",
 };
 export default T;

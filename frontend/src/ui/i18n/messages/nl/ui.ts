@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Typ onder Weg langs een alignement de rijstrookbreedte in meters en druk op Weg maken. De taluds lopen door tot op het maaiveld.",
   mjzzbqd: "Klik, terwijl Vlakken duwen of trekken oplicht, op het gebied binnen de rand, typ -47 en druk op Enter. Er blijft een bodem van 3 over.",
   mfzi4f9: "Klik, terwijl Vlakken duwen of trekken oplicht, op de deur, typ -300 en druk op Enter.",
+  mbzsenm: "Een punt in de tekening",
+  mw1lnbb: "Een maat vanaf het eerste punt",
+  m0klrxp: "Opdrachtregel en alle andere opdrachten",
+  m5vz5ue: "Rechthoek, met de aanwijzer op de tekening",
+  mo2jpht: "Dit gaat over het tweede en elk volgend punt. Typ # voor de getallen voor een punt en @ voor een maat, wat hier ook is ingesteld. Scripts, routines en agents lezen altijd een punt. De eerste keuze heeft dynamische invoer nodig.",
+  mnb0gyc: "Getypte coördinaten zoals 160,100",
 };
 export default T;

@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Kirjoita kohdassa Tie linjausta pitkin kaistan leveys metreinä ja paina Tee tie. Sivuluiskat jatkuvat maanpintaan asti.",
   mjzzbqd: "Kun Työnnä tai vedä tahkoja on korostettuna, napsauta reunuksen sisäpuolista aluetta, kirjoita -47 ja paina Enter. Pohjaan jää 3.",
   mfzi4f9: "Kun Työnnä tai vedä tahkoja on korostettuna, napsauta ovea, kirjoita -300 ja paina Enter.",
+  mbzsenm: "Piste piirustuksessa",
+  mw1lnbb: "Koko ensimmäisestä pisteestä",
+  m0klrxp: "Komentorivi ja kaikki muut komennot",
+  m5vz5ue: "Suorakulmio, kun osoitin on piirustuksen päällä",
+  mo2jpht: "Tämä koskee toista ja jokaista seuraavaa pistettä. Kirjoita lukujen eteen # pistettä varten ja @ kokoa varten, oli asetus mikä tahansa. Skriptit, rutiinit ja agentit lukevat aina pisteen. Ensimmäinen valinta vaatii dynaamisen syötön.",
+  mnb0gyc: "Kirjoitetut koordinaatit, esimerkiksi 160,100",
 };
 export default T;

@@ -5505,5 +5505,11 @@ const T: Record<string, string> = {
   manqh7l: "Under Vej langs en vejlinje skriv vognbanebredden i meter, og tryk på Opret vej. Sideskråningerne føres ud til terrænet.",
   mjzzbqd: "Mens Skub eller træk flader lyser, klik på området inden for randen, skriv -47, og tryk på Enter. Der bliver en bund på 3 tilbage.",
   mfzi4f9: "Mens Skub eller træk flader lyser, klik på døren, skriv -300, og tryk på Enter.",
+  mbzsenm: "Et punkt i tegningen",
+  mw1lnbb: "En størrelse fra det første punkt",
+  m0klrxp: "Kommandolinjen og alle andre kommandoer",
+  m5vz5ue: "Rektangel, med markøren på tegningen",
+  mo2jpht: "Det gælder det andet og hvert næste punkt. Skriv # foran tallene for et punkt og @ for en størrelse, uanset hvad der er valgt her. Scripts, rutiner og agenter læser altid et punkt. Det første valg kræver dynamisk input.",
+  mnb0gyc: "Indtastede koordinater som 160,100",
 };
 export default T;
