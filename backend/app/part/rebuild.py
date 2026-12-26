@@ -291,11 +291,12 @@ class Step:
             raise RefLost("Choose the %s for %s." % (slot, self.ft.label), slot)
         spec = self.ft.slot(slot)
         many = spec is not None and spec.multi
-        asked = {r.get("key") for r in refs}
         self.spread[slot] = []
         for at, ref in enumerate(refs):
             key = ref.get("key") or ""
             idx = self.key_index(tag).get(key)
+            if idx is not None and ref.get("apart"):
+                idx = self.not_apart(tag, ref, idx)
             if idx is not None and ref.get("sig") and not ref.get("more"):
                 idx = self.sibling(tag, ref, idx, out)
             if idx is None:
@@ -313,7 +314,7 @@ class Step:
                 newkey = (self.base_faces if tag == "faces" else self.base_edges)[idx]
                 ref["key"] = newkey
                 self.rb.healed = True
-            for i in [idx] + (self.pieces(tag, ref, idx, asked) if many else []):
+            for i in [idx] + (self.pieces(tag, ref, idx, {r.get("key") for r in refs if r is not ref}) if many else []):
                 if i in out:
                     continue
                 out.append(i)
@@ -321,21 +322,43 @@ class Step:
                 self.touched[tag][(slot, len(out) - 1)] = i
         return out
 
+    def not_apart(self, tag, ref, idx):
+        """A cut can hand the name of the picked piece to a piece beside it that was left out; then the one in its place is taken."""
+        cand = self.signatures(tag)
+        mine = ref.get("spans") or [ref["sig"]]
+
+        def inside(sigs, i):
+            return any(names.within(s, cand.get(str(i)) or {}) for s in sigs)
+
+        if not inside(ref["apart"], idx) or inside(mine, idx):
+            return idx
+        keys = self.base_faces if tag == "faces" else self.base_edges
+        size = "a" if tag == "faces" else "l"
+        rows = [i for span in mine for i in sorted(names.family(keys, idx), key=lambda i: -(cand[str(i)].get(size) or 0.0)) if inside([span], i)]
+        if not rows:
+            return idx
+        ref["key"] = keys[rows[0]]
+        self.rb.healed = True
+        return rows[0]
+
     def pieces(self, tag, ref, idx, asked):
         """What later cuts in earlier features made of the picked edge or face besides the piece that kept its name."""
         keys = self.base_faces if tag == "faces" else self.base_edges
         kin = [i for i in names.family(keys, idx) if keys[i] not in asked]
         held = ref.get("more") or []
-        out = [i for i in kin if keys[i] in held]
-        rest = [i for i in kin if keys[i] not in held]
-        sig, peers = ref.get("sig"), ref.get("peers")
-        if rest and sig and (tag == "edges" or peers is not None):
-            cand = self.signatures(tag)
-            if names.part_of(sig, cand.get(str(idx)) or {}):
-                new = [i for i in rest if keys[i] not in (peers or []) and names.part_of(sig, cand[str(i)])]
-                size = "a" if tag == "faces" else "l"
-                if sum(cand[str(i)][size] for i in [idx] + new) <= sig[size] * 1.000001:
-                    out += new
+        sig, peers, apart = ref.get("sig"), ref.get("peers"), ref.get("apart")
+        spans = ref.get("spans") or ([sig] if sig else [])
+        cand = self.signatures(tag) if kin and spans else {}
+        other = {i for i in kin if any(names.within(s, cand.get(str(i)) or {}) for s in apart or [])}
+        out = [i for i in kin if keys[i] in held and i not in other]
+        rest = [i for i in kin if i not in out and i not in other and (apart is not None or keys[i] not in (peers or []))]
+        if rest and spans and (tag == "edges" or peers is not None):
+            size = "a" if tag == "faces" else "l"
+            for span in spans:
+                inside = [i for i in [idx] + out + rest if names.within(span, cand.get(str(i)) or {})]
+                if sum(cand[str(i)][size] for i in inside) <= span[size] * 1.000001:
+                    out += [i for i in inside if i != idx and i not in out]
+            out.sort()
         more = [keys[i] for i in out]
         fresh = [keys[i] for i in kin if i not in out]
         if more != held or fresh != (peers or []) or (peers is None and not self.rb.settle):
@@ -761,12 +784,16 @@ class Rebuilder:
         return e
 
     def refresh_refs(self, rec, step):
-        want = {"faces": sorted(set(step.touched["faces"].values())), "edges": sorted(set(step.touched["edges"].values()))}
+        want = {"faces": set(step.touched["faces"].values()), "edges": set(step.touched["edges"].values())}
         if step.base is None or not (want["faces"] or want["edges"]):
             return
-        got = kcall("feat_signatures", {"id": step.base, "faces": want["faces"], "edges": want["edges"]}, work.SHORT)
-        changed = False
         new = copy.deepcopy(rec)
+        for _slot, ref in flat_refs(new):
+            if ref.get("kind") in ("face", "edge") and (ref.get("more") or ref.get("peers")):
+                tag = ref["kind"] + "s"
+                want[tag].update(i for i in (step.key_index(tag).get(k) for k in (ref.get("more") or []) + (ref.get("peers") or [])) if i is not None)
+        got = kcall("feat_signatures", {"id": step.base, "faces": sorted(want["faces"]), "edges": sorted(want["edges"])}, work.SHORT)
+        changed = False
         for slot, ref in flat_refs(new):
             tag = "faces" if ref.get("kind") == "face" else "edges" if ref.get("kind") == "edge" else None
             if tag is None:
@@ -780,9 +807,23 @@ class Rebuilder:
             if sig and sig != ref.get("sig"):
                 ref["sig"] = sig
                 changed = True
+            changed = self.remember(ref, sig, step.key_index(tag), got.get(tag) or {}) or changed
         if changed or self.healed:
             store.put(self.d, new)
             self.healed = False
+
+    def remember(self, ref, sig, index, got) -> bool:
+        """Keep the shape of every followed piece, and of the pieces beside them, so that a later cut through any of them is understood."""
+        def shapes(names_of):
+            return [s for s in (got.get(str(index.get(k))) for k in names_of or []) if s]
+
+        want = {"spans": [sig] + shapes(ref["more"]) if sig and ref.get("more") else None, "apart": shapes(ref["peers"]) if ref.get("peers") else None}
+        hit = False
+        for name, val in want.items():
+            if val != ref.get(name):
+                hit = True
+                ref.pop(name, None) if val is None else ref.__setitem__(name, val)
+        return hit
 
     def finish(self, t, recs, order, active, last, last_hash, states):
         d = self.d

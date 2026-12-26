@@ -40,11 +40,23 @@ def reference(d, raw) -> dict:
     return out
 
 
+def held(step, name) -> dict:
+    """Where a plane lies for this feature: on the part as it is before it."""
+    from app.bodies import planehistory
+
+    try:
+        rec = planehistory.seen_by(step).record(str(name))
+    except refgeo.RefError:
+        rec = record(step.d, name)
+    if rec["kind"] not in FLAT:
+        raise PartError("%s is not a plane." % rec["name"])
+    return rec["geometry"]
+
+
 def refgeo_plane(step, spec):
     if not name_in(spec):
         raise PartError("Name the reference plane.")
-    rec = record(step.d, name_in(spec))
-    g = rec["geometry"]
+    g = held(step, name_in(spec))
     s = step.mm
     return {"origin": [c * s for c in g["origin"]], "x": list(g["x"]), "y": list(g["y"]), "z": list(g["z"])}
 
