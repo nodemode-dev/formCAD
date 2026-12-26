@@ -1,7 +1,7 @@
 import copy
 import datetime
 
-from app.cam import gen, model, post, store, toolpath as T
+from app.cam import gen, model, post, standing, store, toolpath as T
 from app.cam.limits import CamError
 from app.core import outputs
 
@@ -34,6 +34,27 @@ def items_for(doc, setup=None, ops=None) -> list:
     return out
 
 
+def standing_in_the_way(doc, items) -> list:
+    """Rapid moves of these operations that reach metal, with the operations before them in the same setups taken as done."""
+    asked = [i["op"]["id"] for i in items]
+    every = []
+    for sid in dict.fromkeys(i["setup"]["id"] for i in items):
+        with doc.lock:
+            setup = model.get_setup(doc.drawing, sid)
+            order = [o for o in setup["ops"] if o in asked or model.get_op(doc.drawing, o).get("enabled", True)]
+        last = max(k for k, o in enumerate(order) if o in asked)
+        for oid in order[: last + 1]:
+            have = next((i for i in items if i["op"]["id"] == oid), None)
+            try:
+                every.append(have or items_for(doc, None, [oid])[0])
+            except CamError:
+                continue
+    found = standing.warnings_for(doc, every)
+    first = model.setups(doc.drawing)[0]["id"]
+    late = {i["op"]["id"] for i in items if i["setup"]["id"] != first}
+    return [text + (" Cuts of other setups are not counted." if oid in late else "") for oid, text in found.items() if oid in asked or not oid]
+
+
 def post_text(doc, post_id: str, setup=None, ops=None, options=None) -> dict:
     items = items_for(doc, setup, ops)
     opt = dict(options or {})
@@ -43,7 +64,7 @@ def post_text(doc, post_id: str, setup=None, ops=None, options=None) -> dict:
     elif opt.get("date") in (False, None):
         opt["date"] = ""
     res = post.generate(items, post_id, opt)
-    res["warnings"] = ["%s: %s" % (i["op"]["id"], i["toolpath"].meta["part_warning"]) for i in items if i["toolpath"].meta.get("part_warning")] + list(res["warnings"])
+    res["warnings"] = standing_in_the_way(doc, items) + ["%s: %s" % (i["op"]["id"], i["toolpath"].meta["part_warning"]) for i in items if i["toolpath"].meta.get("part_warning")] + list(res["warnings"])
     res["ops"] = [i["op"]["id"] for i in items]
     return res
 

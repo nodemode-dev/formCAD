@@ -8,7 +8,7 @@ def test_the_library_holds_sound_values_for_everyday_materials():
         if m["E"] is None:
             continue
         assert 1e8 <= m["E"] <= 2.2e11 and 0.2 <= m["nu"] < 0.5 and 300 <= m["rho"] <= 9000, m["id"]
-        assert 0.1 <= m["k"] <= 400 and 4e-6 <= m["alpha"] <= 2e-4 or m["id"] == "mdf", m["id"]
+        assert 0.1 <= m["k"] <= 400 and (m["id"] == "mdf" or 4e-6 <= m["alpha"] <= 2e-4), m["id"]
         assert 350 <= m["cp"] <= 2000, m["id"]
         assert m["sigma_y"] is None or m["sigma_u"] is None or m["sigma_y"] <= m["sigma_u"], m["id"]
         assert m["sources"], m["id"]

@@ -134,11 +134,12 @@ def run(inp: dict, cancel=None, progress=None, phase=None) -> dict:
                 raise CamError("%s needs %d simulation samples, more than the limit of %d; use a larger cell." % (op["id"], int(ns.sum()), inp["limits"]["sim_samples"]))
             cs = np.cumsum(ns)
             s0 = 0
+            chunk = min(CHUNK_SAMPLES, max(3000, int(1.0e7 / (2 * dx.window(cu.R) + 1) ** 2)))
             nseg = seg.count
             while s0 < nseg:
                 if cancel:
                     cancel()
-                s1 = int(np.searchsorted(cs, (cs[s0 - 1] if s0 else 0) + CHUNK_SAMPLES, side="right"))
+                s1 = int(np.searchsorted(cs, (cs[s0 - 1] if s0 else 0) + chunk, side="right"))
                 s1 = max(s1, s0 + 1)
                 s1 = min(s1, nseg)
                 cnt = ns[s0:s1]
@@ -151,6 +152,13 @@ def run(inp: dict, cancel=None, progress=None, phase=None) -> dict:
                 ids = (np.int64(oi) << 32) | a["move"][sid]
                 rap = a["rapid"][sid]
                 feed = ~rap
+                Pr, idr, at = P[rap], ids[rap], np.nonzero(rap)[0] + 1
+                if s0 == 0:
+                    Pr, idr, at = np.concatenate([a["p0"][:1], Pr]), np.concatenate([ids[:1], idr]), np.concatenate([[0], at])
+                deep = dx.rapids_into(Pr, at, P[feed], np.nonzero(feed)[0] + 1, cu) if len(Pr) else np.zeros(0)
+                if (deep > 0.02).any():
+                    kk = np.nonzero(deep > 0.02)[0]
+                    ev.record("rapid_in_stock", kk, -deep[kk], Pr, idr)
                 if feed.any():
                     Pf = P[feed]
                     idf = ids[feed]
@@ -160,11 +168,7 @@ def run(inp: dict, cancel=None, progress=None, phase=None) -> dict:
                         dx.clearance_body(Pf, h_under, h_under.rmax, idf, "holder", ev.record, max(1, int(round(h_under.rmax / 8.0 / cell))))
                     dx.cut(Pf, cu, inp["gouge_tol"], idf, True)
                 if rap.any():
-                    Pr = P[rap]
-                    hit = dx.cut(Pr, cu, inp["gouge_tol"], ids[rap], False)
-                    if hit.any():
-                        kk = np.nonzero(hit)[0]
-                        ev.record("rapid_in_stock", kk, np.full(len(kk), -1.0), Pr, ids[rap])
+                    dx.cut(P[rap], cu, inp["gouge_tol"], ids[rap], False)
                 last_pose = (P[-1].tolist(), oi, int(a["move"][s1 - 1]))
                 done_moves += int(cnt.sum() / max(1, 1))
                 s0 = s1

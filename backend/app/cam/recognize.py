@@ -4,6 +4,7 @@ import numpy as np
 
 from app.cam import geom, limits, model, store, tools
 from app.cam.limits import CamError
+from app.cam.standing import Standing, disc
 from app.solid import work
 
 PLANE, CYLINDER, CONE, TORUS = 0, 1, 2, 4
@@ -522,8 +523,13 @@ def plan(doc, setup, ids=None) -> dict:
 
     slow = set()
 
+    left = Standing(doc, setup)
+
     def add(kind, label, tool, geometry, params, top, bottom):
+        area = geometry["paths"] if kind in ("pocket", "rest") else geom.union([disc(q[0], q[1], params.get("diameter") or 0.1) for q in geometry["points"]], [])
+        top = left.start(area, float(top))
         rec = store.add_op(d, {"type": kind, "label": label, "setup": setup["id"], "tool": tool, "geometry": geometry, "params": params, "feeds": feeds_for(tool), "heights": {"top": round(top, 6), "bottom": round(bottom, 6)}})
+        left.took(rec)
         ops.append({"id": rec["id"], "type": kind, "label": label, "tool": tool})
 
     order = sorted(found, key=lambda f: (0 if f["kind"] != "hole" else 1, -f["bottom"]))
