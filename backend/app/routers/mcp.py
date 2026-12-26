@@ -6,6 +6,9 @@ from fastapi.responses import JSONResponse, Response
 
 from app.automation import agents
 from app.automation import mcp as protocol
+from app.core import shelf
+
+shelf.install()
 
 router = APIRouter(tags=["mcp"])
 MAX_BODY = 8 * 1024 * 1024

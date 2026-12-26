@@ -1,15 +1,14 @@
 """What a call would do, without doing it: it runs on a private copy of the document, and the differences are listed."""
 
 import contextlib
-import contextvars
 import copy
 import os
 
 from app.automation import filewrites, forms, ops
-from app.core import guard
+from app.core import guard, shelf
+from app.core.shelf import TWIN
 from app.doc.document import Document
 
-TWIN: contextvars.ContextVar = contextvars.ContextVar("formcad_twin", default=None)
 MAX_ROWS = 200
 TOOLS = frozenset({
     "formcad_command_line", "formcad_script", "formcad_execute", "formcad_steps", "formcad_set_variable", "formcad_select", "building_add", "building_edit", "building_data", "building_types",
@@ -18,18 +17,6 @@ TOOLS = frozenset({
 WRITERS = frozenset({"formcad_export", "formcad_save_document", "building_export", "sheets_publish", "bim_save"})
 OUTSIDE = frozenset({"vault", "macro", "script", "toolbox", "additive", "harness"})
 NO_DRY = "%s has no dry run, because what it does is not kept in the document. Nothing was done."
-
-
-class Shelf(dict):
-    """The open documents. While a dry run is going its own thread of work finds the copy under the document's id; nobody else does."""
-
-    def get(self, key, default=None):
-        twin = TWIN.get()
-        return twin if twin is not None and key == twin.id else super().get(key, default)
-
-    def __getitem__(self, key):
-        twin = TWIN.get()
-        return twin if twin is not None and key == twin.id else super().__getitem__(key)
 
 
 def refusal(tool: dict, args: dict) -> str:
@@ -59,6 +46,8 @@ def twin_of(doc) -> Document:
         twin = Document(copy.deepcopy(doc.drawing, memo), doc.name, doc.path, doc.kind, doc.drawing.metric)
         for key in ("id", "rev", "created", "number", "tab", "active_vp", "vp_max", "aspect"):
             setattr(twin, key, getattr(doc, key))
+        if getattr(doc, "made_by", ""):
+            twin.made_by = doc.made_by
         for key in ("selection", "subselection", "lastpoint", "view", "space_views", "prev_selection"):
             setattr(twin, key, copy.deepcopy(getattr(doc, key)))
     twin.announce = lambda reason: None
@@ -69,11 +58,7 @@ def twin_of(doc) -> Document:
 
 @contextlib.contextmanager
 def on_copy(doc):
-    from app.doc.service import service
-
-    with service.lock:
-        if not isinstance(service.docs, Shelf):
-            service.docs = Shelf(service.docs)
+    shelf.install()
     from app.sysvars import registry as sv
 
     twin = twin_of(doc)

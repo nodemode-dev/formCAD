@@ -5,7 +5,7 @@ import time
 
 from app import __version__
 from app.automation import agents, calls, dryrun, filewrites, forms, honest, ops, shorten, steps
-from app.core import guard
+from app.core import guard, reach, shelf
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -20,6 +20,7 @@ READS_TEXT = frozenset({
     "formcad_open_document", "formcad_display_list", "bim_open", "bim_query", "bcf_list", "bcf_edit", "building_query", "building_find", "building_data", "sheets_edit", "review_edit", "takeoff_edit",
     "coord_run", "ids_check", "knowledge_read", "knowledge_search", "team_edit",
 })
+MAKERS = ("building_", "steel_", "site_", "systems_", "structure_", "electrical_", "sheets_", "takeoff_", "concept_")
 SHORT = ("formcad_status", "formcad_search", "formcad_execute", "formcad_steps", "formcad_command_line", "formcad_new_document", "formcad_open_document", "formcad_save_document",
          "formcad_export", "formcad_inspect", "formcad_query_entities", "formcad_picture", "formcad_changes", "formcad_bodies", "formcad_undo")
 SERVER_INFO = {"name": "formcad", "title": "FormCAD", "version": __version__}
@@ -115,7 +116,11 @@ def t_list_commands(a):
     items = ops.catalogue(a.get("filter", ""))
     if a.get("programmatic_only"):
         items = [i for i in items if i["programmatic"]]
-    return _result({"total": len(items), "commands": [{"id": i["id"], "label": i["label"], "menu": i["menu"], "aliases": i["aliases"], "programmatic": i["programmatic"], "tool": forms.tool_name(i["id"]) if i["programmatic"] else ""} for i in items]})
+    from app.automation import params
+    from app.cmd import registry
+
+    names = {i["id"]: params.names_of(registry.COMMANDS[i["id"]]) for i in items} if len(items) <= 60 else {}
+    return _result({"total": len(items), **({} if names else {"note": "Give a filter to see what each command takes, or use formcad_search."}), "commands": [{**({"parameters": names[i["id"]]} if i["id"] in names else {}),"id": i["id"], "label": i["label"], "menu": i["menu"], "aliases": i["aliases"], "programmatic": i["programmatic"], "tool": forms.tool_name(i["id"]) if i["programmatic"] else ""} for i in items]})
 
 
 def t_list_documents(a):
@@ -441,6 +446,7 @@ class Server:
         self.tab = tab
         self.who = who
         filewrites.watch()
+        shelf.install()
 
     def tools(self, mode: str) -> list:
         return [t for t in tool_list(mode) if agents.offered(t, self.profile)]
@@ -573,6 +579,12 @@ class Server:
                 more["replaced"] = "%s replaced a file that was there." % ", ".join(replaced[:10])
         if name in READS_TEXT or name == "formcad_execute" and (tool.get("annotations") or {}).get("readOnlyHint"):
             more["from_the_document"] = FROM_DOCUMENT
+        if name.startswith(MAKERS) and str(args.get("what") or "") not in ("edit", "element_edit") and not out.get("isError"):
+            from app.automation.views import names
+
+            unseen = names.not_seen(args.get("values"), data)
+            if unseen:
+                more["check"] = "What was made does not carry %s. If that was meant to be set, look for the right name with formcad_search." % ", ".join(unseen)
         if not more:
             return out
         extra = [c for c in out["content"] if c.get("type") != "text"]
@@ -604,6 +616,14 @@ class Server:
         agents.traffic("tab" if self.tab else "outside", self.client or ("agent tab" if self.tab else ""), tool, name, ok, int((time.monotonic() - started) * 1000), note)
 
     def run_tool(self, tool: dict, name: str, args: dict) -> dict:
+        try:
+            doc = _doc(args)
+        except ops.OpError:
+            doc = None
+        with reach.host(doc):
+            return self.run_in(tool, name, args)
+
+    def run_in(self, tool: dict, name: str, args: dict) -> dict:
         from app.automation.views import names
 
         names.VALUES.set(None)
