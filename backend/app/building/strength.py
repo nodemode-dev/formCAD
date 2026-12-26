@@ -504,9 +504,9 @@ def _gusset(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     bo = _bolt(cn, g)
     br = _member(h, cn["members"][1])
     one_leg = br["kind"] == "angle"
-    rows, cols, t, d0 = b["rows"], 1 if one_leg else min(max(b["cols"], 1), 2), cn["plate"]["t"], bo["d0"]
+    cols, gx = DT.gusset_grid(h["elements"][cn["members"][1]]["profile"], cn)
+    rows, t, d0 = b["rows"], cn["plate"]["t"], bo["d0"]
     fy, fu, beta = _steel(cn["plate"]["grade"])
-    gx = b["gauge"] if cols == 2 else 0.0
     toe = br["d"] - DT.back_mark(br["d"]) if one_leg else math.inf
     pts = [((k - (cols - 1) / 2.0) * gx, (r - (rows - 1) / 2.0) * b["pitch"]) for r in range(rows) for k in range(cols)]
     loads = _group(pts, N, V, Mo * 1000.0)

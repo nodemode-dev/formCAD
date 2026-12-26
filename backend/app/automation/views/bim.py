@@ -394,9 +394,10 @@ def tools() -> list:
         from app.building import steelnames
 
         try:
-            steelnames.check(what, vals)
+            if what != "connection":
+                steelnames.check(what, vals)
         except ValueError as err:
-            raise OpError(str(err))
+            raise OpError("%s Nothing was changed." % err)
         if what == "profiles":
             return _result(local.json_of("GET", "/api/steel/profiles"))
         if what == "connection":

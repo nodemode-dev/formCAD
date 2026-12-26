@@ -50,6 +50,38 @@ def test_a_beam_that_slopes_and_turns_is_cut_along_the_face_it_meets(turn, rise,
     NC.parse(NC.member(h, h["elements"][s]))
 
 
+def on_column(profile, turn, rise, rotation):
+    h = M.blank()
+    c = M.add(h, {"kind": "column", "at": [0, 0], "height": 6000, "profile": "HEB240", "rotation": rotation})["id"]
+    b = M.add(h, {"kind": "beam", "start": [0, 0], "end": [4000 * math.sin(math.radians(turn)), 4000 * math.cos(math.radians(turn))], "z": 4000, "z2": 4000 + rise, "profile": profile})["id"]
+    out = DT.autopilot(h)
+    return h, c, b, next(e["id"] for e in h["elements"].values() if e["kind"] == "connection" and e["type"] in ("fin", "gusset")), out
+
+
+@pytest.mark.parametrize("profile,turn,rise,rotation", [("IPE300", 0, 2300, 0), ("IPE300", 15, -1200, 0), ("IPE300", -35, 2300, 90), ("HEA200", 15, 2300, 90), ("UPE200", -35, -1200, 90), ("L100X10", 15, -1200, 0),
+                                                       ("IPE300", 15, 400, 90), ("HEA200", -35, 0, 90), ("IPE300", 50, 400, 37), ("IPE160", 0, 400, 0)])
+def test_beams_and_braces_that_slope_and_turn_stay_clear_of_their_column(profile, turn, rise, rotation):
+    h, c, b, cn, out = on_column(profile, turn, rise, rotation)
+    assert out["problems"] == [] and h["elements"][cn]["type"] == ("gusset" if abs(rise) > 1000 else "fin")
+    assert shared(h, c, b) < 50 and shared(h, cn, c) < 50 and shared(h, cn, b) < 50
+
+
+def test_a_gusset_that_runs_into_a_column_flange_is_named():
+    h, c, b, cn, out = on_column("IPE300", 50, -1200, 0)
+    assert shared(h, cn, c) > 1000 and [r["check"] for r in out["problems"]] == ["plates clear of the support"]
+
+
+def test_a_beam_on_a_falling_carrier_is_coped_for_the_height_it_meets_and_a_steep_one_is_named():
+    h = M.blank()
+    p = M.add(h, {"kind": "beam", "start": [-4000, 0], "end": [4000, 0], "z": 3700, "z2": 4300, "profile": "IPE400"})["id"]
+    s = M.add(h, {"kind": "beam", "start": [0, 0], "end": [0, 4000], "z": 4000, "profile": "IPE300"})["id"]
+    steep = M.add(h, {"kind": "beam", "start": [2000, 0], "end": [2000, 4000], "z": 4150, "z2": 6000, "profile": "IPE300"})["id"]
+    out = DT.autopilot(h)
+    assert out["problems"] == [] and out["made"] == {"fin": 1} and shared(h, p, s) < 1
+    assert max(q["depth"] for q in h["elements"][s]["cuts"] if q["type"] == "cope") < 80
+    assert [q["members"] for q in out["skipped"]] == [[p, steep]] and "steeper" in out["skipped"][0]["why"]
+
+
 def test_a_plate_through_a_flange_is_named_by_the_check():
     h = M.blank()
     p = M.add(h, {"kind": "beam", "start": [0, 0], "end": [8000, 0], "z": 5000, "profile": "W16X40"})["id"]
@@ -101,3 +133,16 @@ def test_an_agent_that_misspells_a_steel_value_is_told(engine, what, values, wor
     assert answer.get("isError") and word in str(answer)
     assert doc.get("/building")["rev"] == rev
     doc.post("/close", {"force": True})
+
+
+def test_the_command_asks_before_it_issues_a_joint_that_cannot_be_built(doc):
+    for x in (0, 5000):
+        doc.post("/building/elements", {"kind": "column", "at": [x, 0], "height": 4000, "profile": "HEB240"})
+    doc.post("/building/elements", {"kind": "beam", "start": [5, -103], "end": [5005, -103], "z": 4000, "profile": "IPE300"})
+    doc.post(STEEL + "autopilot", {"rules": {}})
+    doc.type("BSTEELSET")
+    assert any("The check finds" in str(x) for x in doc.output())
+    doc.type("BSTEELISSUE", "First", "No")
+    assert doc.idle() and all(r["state"] == "new" for r in doc.get(STEEL + "set")["sheets"])
+    doc.type("BSTEELISSUE", "First", "Yes")
+    assert doc.idle() and all(r["state"] == "issued" for r in doc.get(STEEL + "set")["sheets"])

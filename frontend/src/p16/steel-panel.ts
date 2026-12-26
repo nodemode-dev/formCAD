@@ -10,7 +10,7 @@ import { sendReview } from './review-button';
 import { lengthOf } from './lengths';
 import { bim, type Json } from './store';
 import { barSet, factorSets, moreBars, projectLists, shopSettings, steelStairs, strengthNotes } from './steel-make';
-import { drawingSet, markList, memberSheet, readNc1 } from './steel-set';
+import { drawingSet, faults, markList, memberSheet, readNc1, said } from './steel-set';
 import { tools } from './tools';
 import { analysisKind } from './structure-analysis';
 import { areaLoad } from './structure-loads';
@@ -20,7 +20,6 @@ import { fill, keyed } from './structure-words';
 
 const TAB_KEY = 'formCAD.p16.steel-tab';
 const CUTN: Record<string, string> = { cope: 'Cope', notch: 'Notch the flange', angle: 'Angled end', bevel: 'Weld bevel' };
-const said = (ns: string, id: unknown, english: unknown): string => (id ? keyed(`struct.${ns}.${String(id)}`, String(english ?? '')) : t(String(english ?? '')));
 
 const TABLE: FileKind[] = [{ name: 'Excel workbook', extensions: ['xlsx'] }, { name: 'CSV table', extensions: ['csv'] }];
 const JSONF: FileKind[] = [{ name: 'Analytical model', extensions: ['json'] }];
@@ -96,7 +95,7 @@ export function steelPanel(): DockPanel {
       const gauge = numberCtl('Gauge (mm)', 100);
       const thick = numberCtl('Plate thickness (mm), 0 for the usual one', 0);
       const leg = numberCtl('Weld leg (mm)', 6);
-      const crep = reportBox(4);
+      const crep = reportBox(7);
       const sizes = (): Json => ({ bolts: { rows: rows.get(), cols: cols.get(), d: dia.get(), pitch: pitch.get(), gauge: gauge.get() }, weld: leg.get() ?? 6, ...(thick.get() ? { plate: { t: thick.get() } } : {}) });
       const joint = (): string => (bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '');
       const held = async (id: string): Promise<Json | null> => {
@@ -140,22 +139,25 @@ export function steelPanel(): DockPanel {
         if (!r) return;
         const res = r.result as Json;
         const made = Object.entries((res.made ?? {}) as Record<string, number>).map(([k, n]) => `${n} ${t(LABEL[k] ?? k)}`);
-        crep.set([`${fill('{n} connections placed', { n: res.total })}${made.length ? `: ${made.join(', ')}` : ''}`, fill('{n} copes and notches cut where beams enter', { n: res.copes }), ...((res.skipped ?? []) as Json[]).slice(0, 2).map((s) => `${(s.members as string[]).join(' ')}: ${s.why}`)]);
-        void loadChecks();
+        const bad = faults(res);
+        const left = ((res.skipped ?? []) as Json[]).map((s) => `${(s.members as string[]).join(' ')}: ${s.why}`);
+        crep.set([`${fill('{n} connections placed', { n: res.total })}${made.length ? `: ${made.join(', ')}` : ''}, ${fill('{n} copes and notches cut where beams enter', { n: res.copes })}`,
+          ...(left.length ? [fill('{n} joints left out:', { n: left.length }), left[0], left.slice(1).join(' · ')] : []), ...bad], left.length + bad.length > 0);
+        void loadChecks(false);
       });
       const ctab = cardTable(['Connection', 'Part', 'Checks', 'mm', 'Need']), cwrap = ctab.el;
       const crows = keyedList<Json>(ctab.body, ctab.row, (tr, r) => {
         [r.connection, r.part, said('conn', r.check_id, r.check), r.value_mm, r.need_mm].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
         tr.classList.toggle('is-over', !r.ok);
       }, (r) => `${r.connection}|${r.part}|${r.check}`);
-      const loadChecks = async (): Promise<void> => {
+      const loadChecks = async (tell = true): Promise<void> => {
         if (!bim.docId || !bim.isBim()) return;
         const id = bim.docId;
         const r = await req<Json>('GET', `/api/docs/${encodeURIComponent(id)}/building/steel/checks`).catch(() => null);
         if (!r || id !== bim.docId) return;
         const all = (r.rows ?? []) as Json[];
         crows(all.filter((x) => !x.ok).concat(all.filter((x) => x.ok).slice(0, Math.max(0, 6 - all.filter((x) => !x.ok).length))));
-        crep.set([r.failing ? fill('{n} connections · {f} checks fail', { n: r.connections, f: r.failing }) : fill('{n} connections · every bolt keeps its edge distance and spacing', { n: r.connections })], Number(r.failing) > 0);
+        if (tell) crep.set([r.failing ? fill('{n} connections · {f} checks fail', { n: r.connections, f: r.failing }) : fill('{n} connections · every bolt keeps its edge distance and spacing', { n: r.connections })], Number(r.failing) > 0);
       };
       const partsOf = (): void => {
         const id = bim.pick?.model === 'B' && bim.pick.guid.startsWith('CN') ? bim.pick.guid : '';

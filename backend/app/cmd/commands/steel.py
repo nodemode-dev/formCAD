@@ -97,8 +97,16 @@ def bsteelset_exec(ctx, args):
 
 @command("bsteelissue", group=GROUP, label="Issue Steel Sheets", description="Give the next revision letter to every steel sheet that is new or changed since it was issued.", menu="BIM > Steel > Issue Sheets")
 def bsteelissue(ctx):
+    from app.building import steelset
+
     t = yield ctx.text("Reason for the issue", default="First issue")
-    out = bsteelissue_exec(ctx, {"text": t.value if t.kind == "text" else ""})
+    found = _run(ctx, steelset._found)
+    if found["failing"]:
+        ctx.say(_faults(found).strip())
+        a = yield ctx.keyword("Issue the sheets with these faults", ["Yes", "No"], "No")
+        if a.value != "Yes":
+            return
+    out = bsteelissue_exec(ctx, {"text": t.value if t.kind == "text" else "", "anyway": bool(found["failing"])})
     ctx.say("Issued: %s." % ", ".join("%s %s" % (r["number"], r["revision"]) for r in out["issued"]))
 
 

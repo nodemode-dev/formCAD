@@ -76,7 +76,7 @@ def norm(h: dict, raw: dict, e: dict) -> dict:
     f = raw.get("forces") or {}
     e["forces"] = {"V": M.num(f.get("V", 0), "design shear", -1e5, 1e5), "N": M.num(f.get("N", 0), "design axial force", -1e5, 1e5), "M": M.num(f.get("M", 0), "design moment", -1e5, 1e5)}
     e["edge"] = M.num(raw.get("edge", 40), "edge distance", 10, 300)
-    e["gap"] = M.num(raw.get("gap", 10), "gap", 0, 100)
+    e["gap"] = M.num(raw.get("gap", 10), "gap", 0, 300)
     e["slot"] = M.num(raw.get("slot", 0), "slot length", 0, 200)
     e["grout"] = M.num(raw.get("grout", 0), "grout hole", 0, 300)
     a = raw.get("angle") or {}
@@ -382,7 +382,8 @@ def web_room(s: dict, end: str, reach: float) -> tuple:
     edge = s["bp"]["tf"] + s["bp"]["r"] if p["kind"] in ("i", "channel") else 0.0
     up, down = (p["d"] / 2.0 - max(edge, cuts[f]["depth"] if f in cuts else 0.0) for f in ("top", "bottom"))
     tilt = math.asin(max(-0.95, min(0.95, float(s["along"][2]))))
-    rises = (0.0, reach * math.tan(tilt))
+    near = float(np.linalg.norm((s["face"] - s["p"])[:2]))
+    rises = (near * math.tan(tilt), (near + reach) * math.tan(tilt))
     lo, hi = max(rises) - down / math.cos(tilt), min(rises) + up / math.cos(tilt)
     if s["kind"] == "beam":
         mid = s["mid"] - float(s["p"][2])
@@ -602,29 +603,40 @@ def _gusset(h: dict, cn: dict, P: dict) -> None:
     c_n = float(np.dot(along, s["n"]))
     if c_n < 0.2:
         raise DetailError("The brace runs along the column face; a gusset needs it to leave the face.")
-    lam_f = float(np.dot(s["face"] - s["p"], s["n"])) / c_n
-    lam0 = lam_f + (bp["d"] / 2.0) * math.sqrt(max(0.0, 1.0 - c_n ** 2)) / c_n + e + 30.0
+    lam_f = (float(np.dot(s["face"] - s["p"], s["n"])) + web_depth(s)) / c_n
+    lam0 = lam_f + (bp["d"] / 2.0 * abs(float(np.dot(s["bup"], s["n"]))) + bp["w"] / 2.0 * abs(float(np.dot(s["bside"], s["n"])))) / c_n + e + 30.0
     side = s["bside"] if float(np.dot(s["bside"], s["u"])) >= 0 else -s["bside"]
     if kind != "i":
         side = -s["bside"]
     face = bp["tw"] / 2.0 + abs(bp["off"])
     off = face + t / 2.0
-    cols = min(max(bo["cols"], 1), 2) if kind != "angle" else 1
-    gx = min(bo["gauge"], bp["d"] - 2.0 * (bp["tf"] + bp["r"]) - 2.0 * d0(bo["d"])) if cols == 2 else 0.0
+    start = max(-float(np.dot(side * k, s["n"])) / float(np.dot(s["toward"], s["n"])) for k in (face, face + t))
+    cols, gx = gusset_grid(br["profile"], cn)
     line = back_mark(bp["d"]) - bp["d"] / 2.0 if kind == "angle" else 0.0
     pts = []
     for r in range(bo["rows"]):
         for k in range(cols):
             pts.append(s["p"] + along * (lam0 + r * bo["pitch"]) + s["bup"] * (line + (k - (cols - 1) / 2.0) * gx))
     origin = s["face"] + side * off
-    u = s["n"]
-    loc = [(float(np.dot(p - s["face"], u)), float(np.dot(p - s["face"], Z))) for p in pts]
-    ring = []
-    for x, y in loc:
-        for dx, dy in ((e, e), (e, -e), (-e, e), (-e, -e)):
-            ring.append((x + dx, y + dy))
+    u = s["toward"]
+    flat = lambda v: (float(np.dot(v, u)), float(np.dot(v, Z)))
+    loc = [flat(p - s["face"]) for p in pts]
+    ways = [flat(along * e * i + s["bup"] * e * j) if kind == "i" else (e * i, e * j) for i in (1, -1) for j in (1, -1)]
+    ring = [(x + dx, y + dy) for x, y in loc for dx, dy in ways]
     ys = [y for _, y in ring]
-    ring += [(0.0, min(ys) - 20.0), (0.0, max(ys) + 20.0)]
+    if kind == "i":
+        c_, s_ = flat(along)
+        back = min(x * c_ + y * s_ for x, y in ring)
+        ends = sorted(((x, y) for x, y in ring if x * c_ + y * s_ < back + 1e-6), key=lambda q: q[1])
+        low, high = ends[0][1] - 20.0, ends[-1][1] + 20.0
+        if abs(s_) > 0.01:
+            x, y = ends[-1] if s_ > 0 else ends[0]
+            line = y - (x - start) * s_ / c_
+            low, high = (min(low, line - 2.0 * e), line) if s_ > 0 else (line, max(high, line + 2.0 * e))
+        ring += [(start, low), (start, high)]
+    else:
+        ring += [(start, min(ys) - 20.0), (start, max(ys) + 20.0)]
+    feet = [y for _, y in ring[-2:]]
     hull = _hull(ring)
     xs_, ys_ = [p[0] for p in hull], [p[1] for p in hull]
     cx, cy = (min(xs_) + max(xs_)) / 2.0, (min(ys_) + max(ys_)) / 2.0
@@ -635,10 +647,27 @@ def _gusset(h: dict, cn: dict, P: dict) -> None:
     _bolts(P, cn, [_world(plate, hh["x"], hh["y"], t / 2.0) for hh in holes], -side, t + bp["tw"])
     for p in pts:
         _hole(P, br["id"], cn, p + side * face, -side, bp["tw"])
-    a0, a1 = s["face"] + side * off + Z * (min(ys_)), s["face"] + side * off + Z * (max(ys_))
+    a0, a1 = (s["face"] + side * off + u * start + Z * y for y in feet)
     _weld(P, cn, [a0, a1], cn["weld"], col["id"], plate["name"])
     _mark(P, col["id"], [a0 - side * t / 2.0, a1 - side * t / 2.0, a1 + side * t / 2.0, a0 + side * t / 2.0, a0 - side * t / 2.0])
-    P["trims"][br["id"]] = {cn["end"]: max(0.0, lam0 - e - 15.0)}
+    P["trims"][br["id"]] = {cn["end"]: max(0.0, lam0 - e - (0.0 if kind == "i" else 15.0))}
+
+
+def web_depth(s: dict) -> float:
+    """How far a member that comes to the web of a column at a slant, or is too wide for it, stays away from the web: to the tips of the flanges."""
+    c = s["support"]["profile"]
+    if s["kind"] != "column" or s["face_kind"] != "web" or c["kind"] != "i" or (float(np.dot(s["toward"], s["n"])) > 0.9986 and s["bp"]["w"] < s["clear"] - 4.0):
+        return 0.0
+    return (c["w"] - c["tw"]) / 2.0
+
+
+def gusset_grid(p: dict, cn: dict) -> tuple:
+    """Columns of bolts in a gusset and the distance between them that the brace has room for; the plate of an I-section lies between its flanges."""
+    if p["kind"] == "angle" or cn["bolts"]["cols"] < 2:
+        return 1, 0.0
+    bp, d = _i(p), d0(cn["bolts"]["d"])
+    gx = min(cn["bolts"]["gauge"], bp["d"] - 2.0 * (bp["tf"] + bp["r"]) - (2.0 * cn["edge"] + 2.0 if p["kind"] == "i" else 2.0 * d))
+    return (2, gx) if gx >= 2.4 * d else (1, 0.0)
 
 
 def _hull(pts: list) -> list:
@@ -845,8 +874,7 @@ def beam_joints(h: dict, tol: float = 60.0) -> list:
     way = (to - from_) / np.maximum(long, 1e-12)[:, None]
     wide, deep = (np.array([e["profile"][k] / 2.0 for e in beams]) for k in ("w", "d"))
     for k, (sec, (a, b)) in enumerate(zip(beams, lines)):
-        if abs(float(b[2] - a[2])) > 0.25 * float(np.linalg.norm((b - a)[:2])):
-            continue
+        steep = abs(float(b[2] - a[2])) > 0.25 * float(np.linalg.norm((b - a)[:2]))
         for end, p in (("start", a), ("end", b)):
             s = np.einsum("ij,ij->i", p - from_, way)
             off = from_ + way * s[:, None] - p
@@ -854,7 +882,7 @@ def beam_joints(h: dict, tol: float = 60.0) -> list:
             near[k] = False
             for i in np.nonzero(near)[0]:
                 lean = abs(float(way[i] @ way[k]))
-                out.append({"primary": beams[i]["id"], "beam": sec["id"], "end": end, "at": p.tolist(), "turn": round(math.degrees(math.asin(min(lean, 1.0))), 1)})
+                out.append({"primary": beams[i]["id"], "beam": sec["id"], "end": end, "at": p.tolist(), "turn": round(math.degrees(math.asin(min(lean, 1.0))), 1), "steep": steep})
     return out
 
 
@@ -940,11 +968,19 @@ def autopilot(h: dict, rules: dict | None = None) -> dict:
             kind = "fin"
         if web and kind in ("endplate", "clip") and (seat["bp"]["w"] + 20.0 > seat["clear"] or 2.0 * 90.0 + seat["bp"]["tw"] > seat["clear"]):
             kind = "fin"
-        place({"type": kind, "members": [col["id"], bm["id"]], "end": j["end"], "bolts": _bolts_for(bm, kind)}, None)
-        if web and seat["bp"]["w"] > seat["clear"] - 4.0:
+        slant = web and 3.0 < abs(_slants(seat)[0]) <= 65.0
+        if slant:
+            kind = "fin"
+        place({"type": kind, "members": [col["id"], bm["id"]], "end": j["end"], "bolts": _bolts_for(bm, kind), **({"gap": math.ceil(web_depth(seat) + 10.0)} if slant else {})}, None)
+        if web and not slant and seat["bp"]["w"] > seat["clear"] - 4.0:
             copes += _notch_for(h, col, bm, j["end"], seat)
     for j in beam_joints(h):
         pri, sec = els[j["primary"]], els[j["beam"]]
+        if ("any", tuple(sorted([pri["id"], sec["id"]])), j["end"]) in have:
+            continue
+        if j["steep"]:
+            skipped.append({"members": [pri["id"], sec["id"]], "why": "The beam is steeper than 14 degrees where it meets the other beam; join them by hand."})
+            continue
         if j["turn"] > 60.0:
             skipped.append({"members": [pri["id"], sec["id"]], "why": "The beams meet at %g degrees, too flat for a plate; join them by hand." % round(90.0 - j["turn"], 1)})
             continue
@@ -1040,10 +1076,13 @@ def _notch_for(h: dict, col: dict, bm: dict, end: str, seat: dict) -> int:
 
 def _cope_for(h: dict, pri: dict, sec: dict, end: str) -> int:
     pp, sp = _i(pri["profile"]), _i(sec["profile"])
-    pa, _ = S.axis(h, pri)
+    pa, pb = S.axis(h, pri)
     a, b = S.axis(h, sec)
     p, q = (a, b) if end == "start" else (b, a)
-    top_p, bot_p = pa[2] + pp["d"] / 2.0 - pp["tf"] - pp["r"], pa[2] - pp["d"] / 2.0 + pp["tf"] + pp["r"]
+    fall = _unit(pb - pa)
+    mid = float(pa[2] + fall[2] * np.dot(p - pa, fall))
+    high = (pp["d"] / 2.0 - pp["tf"] - pp["r"]) / math.hypot(fall[0], fall[1]) - (pp["w"] + sp["w"]) / 2.0 * abs(fall[2])
+    top_p, bot_p = mid + high, mid - high
     cuts = [c for c in (sec.get("cuts") or []) if not (c["type"] == "cope" and c["end"] == end)]
     n = 0
     lean = abs(float(np.dot(_unit((b - a)[:2]), _unit((S.axis(h, pri)[1] - pa)[:2]))))
@@ -1071,7 +1110,7 @@ def clashes(h: dict, cn: dict, P: dict) -> list:
     from app.building import geometry
 
     s = _seat(h, cn)
-    if s["kind"] == "column" and s["face_kind"] != "web":
+    if s["kind"] == "column" and s["face_kind"] != "web" and cn["type"] != "gusset":
         at = np.asarray(s["support"]["at"], float)
         beside = abs(float(np.dot(s["face"][:2] - at, s["u"][:2])))
         if _slant_cut_of(s) is None and beside + s["beam"]["profile"]["w"] / 2.0 <= max(s["clear"], s["beam"]["profile"]["w"]) / 2.0 + 1.0:
@@ -1142,7 +1181,7 @@ def checks(h: dict) -> list:
                         far = (far - cut_lead(m["profile"], c) + ks * y + ku * z) / math.sqrt(1.0 + ku * ku)
                     left.append(far)
             out.append(_row(cid, mid, "hole clear of the end of the member", min(left), 1.2 * d))
-        for part, check, over in clashes(h, cn, P) if cn["type"] in SEATED else []:
+        for part, check, over in clashes(h, cn, P) if cn["type"] in (*SEATED, "gusset") else []:
             over = max(over, 0.0)
             row = _row(cid, part, check, -round(over ** (1.0 / 3.0), 1), 0.0)
             out.append({**row, "ok": over < 50.0, "overlap_mm3": round(over)})
@@ -1158,14 +1197,14 @@ def checks(h: dict) -> list:
                 beside = abs(float(np.dot(s["face"][:2] - np.asarray(s["support"]["at"], float), s["u"][:2])))
                 out.append(_row(cid, s["beam"]["id"], "beam meets the face of its column", s["clear"] / 2.0 - beside, s["bp"]["tw"] / 2.0 + cn["plate"]["t"]))
             if s["face_kind"] == "web" and s["kind"] == "beam":
-                need =P["plates"][0]["h"] if P["plates"] else (P["angles"][0]["L"] if P["angles"] else 0.0)
+                need = P["plates"][0]["h"] if P["plates"] else (P["angles"][0]["L"] if P["angles"] else 0.0)
                 out.append(_row(cid, s["support"]["id"], "fits between the flanges", s["clear"], need))
             elif s["face_kind"] == "web" and s["support"]["profile"]["kind"] == "i":
                 bp = s["bp"]
                 need = {"fin": cn["plate"]["t"], "clip": 2.0 * cn["angle"]["b"] + bp["tw"]}.get(cn["type"], P["plates"][0]["w"] if P["plates"] else 0.0)
                 out.append(_row(cid, s["support"]["id"], "fits between the flanges", s["clear"], need))
                 notched = any(c["type"] == "notch" and c["end"] == cn["end"] for c in (s["beam"].get("cuts") or []))
-                if not notched and cn["type"] in ("fin", "clip"):
+                if not notched and cn["type"] in ("fin", "clip") and cn["gap"] < (s["support"]["profile"]["w"] - s["support"]["profile"]["tw"]) / 2.0:
                     out.append(_row(cid, s["beam"]["id"], "beam flange clear of the column flanges", s["clear"], bp["w"]))
     worst: dict = {}
     for r in out:

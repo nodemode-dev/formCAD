@@ -4,17 +4,23 @@ import { t } from '../ui/i18n';
 import { req, text } from '../u8/net';
 import { button, buttons, cardTable, checkCtl, keyedList, reportBox, section, textField, tip } from './kit';
 import { bim, type Json } from './store';
-import { fill } from './structure-words';
+import { fill, keyed } from './structure-words';
 
 const NC1: FileKind[] = [{ name: 'DSTV NC1 file', extensions: ['nc1', 'nc'] }];
 const STATE: Record<string, string> = { new: 'Not issued', changed: 'Changed', issued: 'As issued' };
 const url = (tail: string): string => `/api/docs/${encodeURIComponent(bim.docId)}/building/steel/${tail}`;
 
+export const said = (ns: string, id: unknown, english: unknown): string => (id ? keyed(`struct.${ns}.${String(id)}`, String(english ?? '')) : t(String(english ?? '')));
+
+export const faults = (r: Json): string[] => !Number(r.failing) ? [] : [fill('The check finds {n} faults in the joints:', { n: r.failing }),
+  ...((r.problems ?? []) as Json[]).slice(0, 2).map((p) => `${p.connection} ${(p.members as string[] | undefined ?? []).join(' ')}: ${said('conn', p.check_id, p.check)}, ${p.value_mm} mm, ${t('Need')} ${p.need_mm} mm`)];
+
 export function drawingSet(): { root: HTMLElement; load(): Promise<void> } {
   const s = section('Drawing set');
   const by = textField('Issued by', '');
   const why = textField('Reason (empty: what changed)', '');
-  const say = reportBox(2);
+  const say = reportBox(4);
+  const anyway = checkCtl('Issue and write although the check finds faults', false);
   const tab = cardTable(['Sheet', 'Title', 'Letter', 'State']);
   const rows = keyedList<Json>(tab.body, tab.row, (tr, r) => {
     [r.number, r.name, r.revision || '-', t(STATE[String(r.state)] ?? String(r.state))].forEach((v, i) => setText(tr.children[i] as HTMLElement, String(v)));
@@ -33,23 +39,26 @@ export function drawingSet(): { root: HTMLElement; load(): Promise<void> } {
     const x = r.result as { sheets: number; made: string[]; removed: string[]; skipped: string[] };
     await load();
     bim.schedule(0);
-    say.set([x.made.length ? fill('{n} sheets made, {m} in the set. They are in the Sheets area.', { n: x.made.length, m: x.sheets }) : fill('All {m} sheets of the set are there; their drawings follow the model.', { m: x.sheets }), x.skipped[0] ?? (x.removed.length ? `${t('Taken away')}: ${x.removed.join(', ')}` : '')], x.skipped.length > 0);
+    const bad = faults(r.result as Json);
+    say.set([x.made.length ? fill('{n} sheets made, {m} in the set. They are in the Sheets area.', { n: x.made.length, m: x.sheets }) : fill('All {m} sheets of the set are there; their drawings follow the model.', { m: x.sheets }), ...bad, x.skipped[0] ?? (x.removed.length ? `${t('Taken away')}: ${x.removed.join(', ')}` : '')].slice(0, 4), x.skipped.length + bad.length > 0);
   });
-  const issue = (): void => void bim.build<Json>('POST', 'steel/set/issue', { by: by.get().trim(), text: why.get().trim() }).then(async (r) => {
-    if (!r) return;
+  const issue = (): void => void bim.build<Json>('POST', 'steel/set/issue', { by: by.get().trim(), text: why.get().trim(), anyway: anyway.get() }).then(async (r) => {
+    if (!r) { say.set([t('Nothing was issued.')], true); return; }
     const x = (r.result as Json).issued as Json[];
     await load();
     bim.schedule(0);
-    say.set([fill('{n} sheets issued', { n: x.length }), x.slice(0, 4).map((q) => `${q.number} ${q.revision}`).join(', ')]);
+    const bad = faults(r.result as Json);
+    say.set([fill('{n} sheets issued', { n: x.length }), x.slice(0, 4).map((q) => `${q.number} ${q.revision}`).join(', '), ...bad].slice(0, 4), bad.length > 0);
   });
   const pack = (): void => void pickPath('save', 'Folder for the Workshop', 'workshop', [], 'Export').then(async (p) => {
     if (!p) return;
-    const r = await req<Json>('POST', url('package'), { folder: p }).catch((e) => { say.set([text(e)], true); return null; });
+    const r = await req<Json>('POST', url('package'), { folder: p, anyway: anyway.get() }).catch((e) => { say.set([text(e)], true); return null; });
     const left = ((r?.left ?? []) as Json[]).map((x) => `${t('Not written')}: ${x.piece}, ${x.why}`);
-    if (r) say.set([fill('{n} files in {folder}', { n: r.count, folder: r.folder }), left[0] ?? t('Drawings as PDF, NC1 files, plates as DXF and the lists.')], left.length > 0);
+    const bad = r ? faults(r) : [];
+    if (r) say.set([fill('{n} files in {folder}', { n: r.count, folder: r.folder }), left[0] ?? t('Drawings as PDF, NC1 files, plates as DXF and the lists.'), ...bad].slice(0, 4), left.length + bad.length > 0);
   });
   s.body.append(tip(t('Arrangement drawings, a sheet for every kind of assembly and the plates, in one step. Issue gives a letter to the sheets that changed since the last time.')),
-    buttons(button('Make the drawing set', make, 'primary'), button('Folder for the workshop...', pack)), tab.el, by.el, why.el, buttons(button('Issue the changed sheets', issue)), say.el);
+    buttons(button('Make the drawing set', make, 'primary'), button('Folder for the workshop...', pack)), tab.el, by.el, why.el, anyway.el, buttons(button('Issue the changed sheets', issue)), say.el);
   return { root: s.root, load };
 }
 

@@ -43,6 +43,36 @@ def test_the_set_is_made_issued_and_a_change_is_seen(page, api):
     press(page, "Issue the changed sheets")
     until(lambda: "B" in rows.first.locator("td").nth(2).inner_text(), what="letter B")
     shot(page, "set-again")
+    joint = next(e for e in api.get(base)["elements"] if e.get("type") == "fin")
+    api.call("PATCH", base + "/elements/" + joint["id"], {"bolts": {"rows": 2, "cols": 1, "d": 20, "pitch": 30, "gauge": 70, "grade": "8.8"}})
+    until(lambda: "Changed" in page.locator(PANEL + " .bim-table:visible").first.inner_text(), what="the smaller plate on the drawings")
+    press(page, "Issue the changed sheets")
+    page.locator("body", has_text="Not issued: the check finds").wait_for(timeout=8000)
+    shot(page, "set-stopped")
+    assert "Changed" in page.locator(PANEL + " .bim-table:visible").first.inner_text()
+    page.locator(PANEL).get_by_text("Issue and write although the check finds faults").locator("visible=true").first.click()
+    press(page, "Issue the changed sheets")
+    page.locator(PANEL, has_text="The check finds").wait_for(timeout=8000)
+    until(lambda: "Changed" not in page.locator(PANEL + " .bim-table:visible").first.inner_text(), what="the letter although there is a fault")
+    shot(page, "set-anyway")
+
+
+def test_the_joints_that_are_left_out_stay_in_the_report(page, api):
+    doc = api.post("/api/docs", {"template": "bim", "name": "Flat"})["id"]
+    base = "/api/docs/%s/building" % doc
+    page.wait_for_function("() => !!window.formcadP16?.bimStage?.layer && !!window.formcadP16.bim.building", timeout=20000)
+    api.post(base + "/elements", {"kind": "beam", "start": [0, 0], "end": [9000, 0], "z": 4000, "profile": "IPE400"})
+    api.post(base + "/elements", {"kind": "beam", "start": [2000, 0], "end": [6000, 1000], "z": 4000, "profile": "IPE300"})
+    api.post(base + "/elements", {"kind": "beam", "start": [8000, 0], "end": [8000, 4000], "z": 4000, "profile": "IPE300"})
+    page.evaluate("() => window.formcadP16.bimStage.setArea('steel')")
+    page.locator(PANEL + " .bim-tab", has_text="Connections").click()
+    press(page, "Connect every joint")
+    note = page.locator(PANEL + " .xw-report", has_text="too flat for a plate")
+    note.wait_for(timeout=15000)
+    page.wait_for_timeout(2500)
+    note.scroll_into_view_if_needed()
+    shot(page, "left-out")
+    assert "B1 B2" in note.inner_text() and "1 connections placed" in note.inner_text() and "is-bad" in note.get_attribute("class")
 
 
 def test_a_mark_the_bars_and_the_profile_for_drawing_from_the_panel(page, api):
