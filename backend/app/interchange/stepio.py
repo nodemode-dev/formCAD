@@ -3,7 +3,7 @@ import os
 import re
 
 from app.core import guard
-from app.interchange import fileunits, stepedges, stepread, whatis
+from app.interchange import fileunits, losses, stepedges, stepread, whatis
 from app.interchange.errors import InterchangeError, Report
 from app.param.units import LENGTH_MM, mm_per_unit
 from app.pmi import geo, store as pmi_store
@@ -386,6 +386,7 @@ def write_file(doc_or_d, path: str, report: Report, options=None, doc=None):
     if res.get("painted"):
         report.note("%d face%s written with a colour of %s own; of a material that is its base colour." % (res["painted"], " is" if res["painted"] == 1 else "s are", "its" if res["painted"] == 1 else "their"))
     report.lost(looks.loss(worn, "IGES" if iges else "STEP", ("colours",) if paints else ()))
+    losses.tell(report, d, doc, "iges" if iges else "step", options.get("bodies"))
     if res.get("validation"):
         report.note("Volume, area and centroid validation properties were written for %d part%s." % (res["validation"], "" if res["validation"] == 1 else "s"))
     if pmi_report["written"]:

@@ -6,7 +6,7 @@ from app.cmd import barred
 from app.cmd.registry import COMMANDS, command, executes
 from app.core import outputs
 from app.doc.service import DocumentFault, service
-from app.interchange import faults, files
+from app.interchange import faults, files, losses
 from app.interchange.errors import InterchangeError
 
 OTHERS = ".sat, .sab, .x_t, .x_b, .jt, .sldprt, .sldasm, .slddrw, .skp, .rvt, .rfa, .rte, .gh, .ghx"
@@ -87,6 +87,8 @@ def export_interchange(ctx, path, version, binary, unit, options):
         report = files.write_any(ctx.d, path, version, binary, 16, opts, ctx.doc)
     except InterchangeError as err:
         raise CommandError(str(err))
+    if files.ext_of(path) in files.NEW_MESH_EXT:
+        losses.tell(report, ctx.d, ctx.doc, losses.kind_of(files.ext_of(path)), opts.get("bodies"))
     ctx.say("Exported %s." % path)
     for w in report.warnings[:6]:
         ctx.say(w)
@@ -148,6 +150,7 @@ def export_threedm_mesh(ctx, path, ext, version, binary, unit):
                     report.note("Written beside it: %s." % ", ".join(res["beside"]))
                 report.warn("%s carries no unit; one unit in this file is %g mm, so say so to whoever opens it." % (ext[1:].upper(), res["unit_mm"]))
                 report.extra["mesh"] = res
+                losses.tell(report, ctx.doc.drawing, ctx.doc, losses.kind_of(ext), ctx.doc.selection if chosen else None)
     except InterchangeError as err:
         raise CommandError(str(err))
     ctx.say("Exported %s." % path)
@@ -163,6 +166,8 @@ def do_import(ctx, path, recover=False, unit="", options=None):
     except InterchangeError as err:
         raise CommandUndone(str(err))
     ctx.say("Imported %s." % path)
+    for w in out["report"]["warnings"][:6]:
+        ctx.say(w)
     return out
 
 
