@@ -3,6 +3,7 @@ import math
 import numpy as np
 
 from app.interchange.brep import evalgeo as E
+from app.interchange.brep import measure
 from app.interchange.brep import model as B
 from app.interchange.xt.parse import XtError, parse
 
@@ -201,7 +202,7 @@ class Shapes:
             d = n["offset"] * self.sign(n["surface"])
             return B.Geo("offset", surface=g, dist=-d if back else d), back
         if t == BLEND:
-            return self.blend(n), False
+            return self.blend(n), True
         raise B.BrepError("A face lies on a surface of a kind that cannot be written.")
 
     def blend(self, n, tol=5e-8):
@@ -422,6 +423,8 @@ class Bodies(Shapes):
             elif self.part.get(start) is not None:
                 loops.append(B.Loop([], self.vertex(self.node(start)["vertex"])))
         face = B.Face(g, same, loops)
+        if self.node(n["surface"]).type == BLEND and measure.faces_out(face) < 0:
+            face.same = not same
         face.rgb = self.labels(n)[1]
         return face
 
