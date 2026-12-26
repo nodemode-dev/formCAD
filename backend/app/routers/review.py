@@ -217,6 +217,7 @@ def add_set(doc_id: str, body: SetBody) -> dict:
     if body.password:
         pdfwork.unlock(full, body.password)
     info, found, why, when = calc(doc_id, lambda R: _opened(full))
+    PS.name_pages(full, info)
 
     def run(R, d):
         st = S.add_set(R, full, body.name, info)

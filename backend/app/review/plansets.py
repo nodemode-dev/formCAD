@@ -52,6 +52,26 @@ def index_set(R: dict, sid: str) -> dict:
     return {"set": sid, "sheets": out, "scans": sum(1 for p in out if p["text"] == "scan"), "unread": sum(1 for p in out if p["text"] == "lines")}
 
 
+def name_pages(path: str, info: dict) -> None:
+    """Numbers and titles that can be had at once when a set is added: from page labels, bookmarks and the text of the title block. Lettering drawn as lines waits until it is asked for."""
+    if info["kind"] != "pdf":
+        return
+    try:
+        labels, toc, _tree = P.apart("app.review.pdfread:names", path)
+        T.read_ahead(path, [pg["n"] for pg in info["pages"]])
+        for pg in info["pages"]:
+            n = pg["n"]
+            read, title = T.number_at_once(path, n, pg["w"], pg["h"])
+            number = labels.get(n) or ""
+            if not any(c.isdigit() for c in number) or number.isdigit():
+                number = read
+            if number:
+                pg["number"] = pg["label"] = number
+                pg["title"] = (toc.get(n) if toc.get(n) not in (number, "Model") else "") or title
+    except (P.PageError, pdfwork.PdfError):
+        return
+
+
 SLOW_PAGES = 12
 
 

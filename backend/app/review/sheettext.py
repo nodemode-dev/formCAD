@@ -138,11 +138,12 @@ def quick(path: str, page: int) -> list:
 
 def number_of(path: str, page: int, w: float, h: float) -> tuple:
     """Number and title of a sheet. Lettering drawn as lines is only read when the real text of the title block does not say both."""
-    if partly(path, page):
-        got = _number_in(live(path, page), w, h, 0.85)
-        if all(got):
-            return got
-    return _number_in(lines(path, page), w, h, 0.6)
+    got = number_at_once(path, page, w, h)
+    return got if all(got) else _number_in(lines(path, page), w, h, 0.6)
+
+
+def number_at_once(path: str, page: int, w: float, h: float) -> tuple:
+    return _number_in(live(path, page), w, h, 0.85) if partly(path, page) else ("", "")
 
 
 def _number_in(got: list, w: float, h: float, close: float) -> tuple:
