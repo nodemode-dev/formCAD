@@ -1,4 +1,4 @@
-from app.building import massing, rooms
+from app.building import massing, params, placing, rooms
 from app.building import model as M
 from app.cmd.context import CommandError
 from app.cmd.registry import command, executes
@@ -18,9 +18,10 @@ def _run(ctx, fn):
     h = _h(ctx)
     try:
         out = fn(h)
+        said = M.save(ctx.d, h)
     except (M.BuildingError, KeyError) as err:
         raise CommandError(str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err))
-    for line in M.save(ctx.d, h):
+    for line in said:
         ctx.say(line)
     return out
 
@@ -55,7 +56,8 @@ def _points(ctx, first_msg: str, next_msg: str, closed: bool):
 def _add(ctx, raw: dict) -> dict:
     def go(h):
         raw.setdefault("storey", _active(ctx, h))
-        return M.add(h, raw)
+        params.check(raw.get("kind"), raw)
+        return M.add(h, placing.resolve(h, raw))
 
     e = _run(ctx, go)
     ctx.say("%s %s added on %s." % (e["kind"].capitalize(), e["id"], e["storey"]))

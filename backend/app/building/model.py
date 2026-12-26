@@ -9,14 +9,14 @@ HEADER = "BUILDING"
 MAX_ELEMENTS = 20000
 MAX_STOREYS = 120
 MAX_POINTS = 2000
-KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar", "ceiling", "opening", "dormer")
+KINDS = ("wall", "slab", "roof", "column", "beam", "stair", "railing", "curtain", "door", "window", "space", "mass", "object", "freeform", "connection", "rebar", "ceiling", "opening", "dormer", "ramp", "separator")
 STATUS = ("new", "existing", "demolish", "temporary")
 ROOFS = ("flat", "single", "hip", "gable")
 PROFILES = ("rect", "circle", "i", "channel", "angle", "tee")
 STAIRS = ("straight", "l", "u", "spiral", "winder", "uwinder")
 HOSTED = ("door", "window")
 TYPED = ("wall", "slab", "roof", "ceiling", "door", "window", "column", "beam", "stair", "railing", "curtain")
-KEPT = ("expr", "history", "seq", "grid", "fab")
+KEPT = ("expr", "history", "seq", "grid", "fab", "room")
 LIMIT = 1.0e7
 
 
@@ -50,13 +50,15 @@ def clone(v):
 
 
 def save(d, h: dict) -> list:
-    from app.building import edges, identity, rebarfollow, rooms
+    from app.building import edges, identity, rebarfollow, rooms, roomtypes, worksets
 
     identity.keep(d, h)
     before = d.header.get(HEADER)
     before = before if isinstance(before, dict) else {}
+    worksets.guard(before, h)
     edges.follow(before, h)
     rooms.follow(before, h)
+    roomtypes.follow(before, h)
     rebarfollow.follow(h)
     said = h.pop("_said", [])
     d.set_header(HEADER, clone(h))
@@ -188,7 +190,11 @@ def _common(h: dict, raw: dict, out: dict) -> dict:
     if st not in STATUS:
         raise BuildingError("The renovation status is new, existing, demolish or temporary.")
     out["status"] = st
-    cls = raw.get("classification")
+    from app.building import phases, worksets
+
+    phases.take(h, raw, out)
+    worksets.take(h, raw, out)
+    cls =raw.get("classification")
     if cls:
         if not isinstance(cls, dict) or not cls.get("code"):
             raise BuildingError("A classification is {system, code, title}.")
@@ -339,6 +345,14 @@ def normalise(h: dict, raw: dict) -> dict:
 
         kinds.railing_more(h, raw, e)
         e["height"] = num(raw.get("height", 1000), "height", 100, 3000)
+    elif kind == "ramp":
+        from app.building import ramps
+
+        ramps.normal(h, raw, e)
+    elif kind == "separator":
+        e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
+        if math.dist(e["start"], e["end"]) < 1.0:
+            raise BuildingError("A room separator is at least 1 mm long.")
     elif kind == "curtain":
         e["start"], e["end"] = pt(raw.get("start"), "start"), pt(raw.get("end"), "end")
         e["height"] = num(raw.get("height", storey(h, e["storey"])["height"]), "height", 100, 1e5)
@@ -446,13 +460,13 @@ def starter_names() -> tuple:
 
 
 PREFIX = {"wall": "W", "slab": "S", "roof": "R", "column": "C", "beam": "B", "stair": "ST", "railing": "RL", "curtain": "CW", "door": "D", "window": "WN", "space": "SP", "mass": "M", "object": "O", "freeform": "F", "connection": "CN", "rebar": "RB",
-          "ceiling": "CE", "opening": "OP", "dormer": "DM"}
+          "ceiling": "CE", "opening": "OP", "dormer": "DM", "ramp": "RP", "separator": "SL"}
 
 
 def add(h: dict, raw: dict) -> dict:
     if len(h["elements"]) >= MAX_ELEMENTS:
         raise BuildingError("A building holds at most %d elements." % MAX_ELEMENTS)
-    e = normalise(h, raw)
+    e = normalise(h, raw if raw.get("workset") or not h["options"].get("workset") else {**raw, "workset": h["options"]["workset"]})
     e["id"] = "%s%d" % (PREFIX[e["kind"]], h["next"])
     h["next"] += 1
     if not e["name"]:
@@ -495,6 +509,9 @@ def edit(h: dict, eid: str, values: dict, back: bool = False) -> dict:
     old = get(h, eid)
     values = values or {}
     merged = {**clone(old), **values}
+    if "status" in values and not ("phase" in values or "demolished" in values):
+        merged.pop("phase", None)
+        merged.pop("demolished", None)
     if "height" in values and old["kind"] in ("wall", "column", "opening"):
         if "shape" not in values and old.get("shape"):
             raise BuildingError("The profile of this wall gives its height. Drag the corners of the profile, or make it a plain wall again first.")
@@ -563,9 +580,19 @@ def set_pset(h: dict, eid: str, pset: str, values: dict) -> dict:
     return e
 
 
-def visible(h: dict, e: dict) -> bool:
+def chosen(h: dict, e: dict) -> bool:
+    """Whether the element belongs to the design option that is active, in whichever phase."""
     opt = e.get("option")
     return not opt or h["options"]["active"].get(opt["set"]) == opt["name"]
+
+
+def visible(h: dict, e: dict) -> bool:
+    if "phases" in h["options"]:
+        from app.building import phases
+
+        if not phases.shown(h, e):
+            return False
+    return chosen(h, e)
 
 
 def set_option(h: dict, set_name: str, name: str) -> dict:

@@ -65,7 +65,7 @@ def _regrid(h: dict, eid: str) -> None:
             authoring.bind(h, eid, g["names"])
 
 
-LINES = ("wall", "curtain")
+LINES = ("wall", "curtain", "separator")
 
 
 def _by(p, dx: float, dy: float) -> list:

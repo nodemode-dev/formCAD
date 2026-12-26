@@ -12,12 +12,12 @@ KIND_COLOUR = {
     "wall": (0.86, 0.84, 0.80), "slab": (0.62, 0.64, 0.68), "roof": (0.58, 0.30, 0.26), "column": (0.70, 0.66, 0.60), "beam": (0.55, 0.58, 0.64),
     "stair": (0.74, 0.70, 0.64), "railing": (0.40, 0.42, 0.46), "curtain": (0.55, 0.72, 0.86), "door": (0.55, 0.40, 0.28), "window": (0.60, 0.78, 0.92),
     "space": (0.48, 0.70, 0.52), "mass": (0.78, 0.74, 0.92), "object": (0.82, 0.70, 0.52), "freeform": (0.80, 0.80, 0.84),
-    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22),
+    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22), "ramp": (0.74, 0.70, 0.64), "separator": (0.48, 0.70, 0.52),
 }
 STATUS_COLOUR = {"new": (0.86, 0.30, 0.25), "existing": (0.62, 0.62, 0.62), "demolish": (0.95, 0.80, 0.20), "temporary": (0.30, 0.55, 0.90)}
 IFC = {"wall": "IfcWall", "slab": "IfcSlab", "roof": "IfcRoof", "column": "IfcColumn", "beam": "IfcBeam", "stair": "IfcStair", "railing": "IfcRailing",
        "curtain": "IfcCurtainWall", "door": "IfcDoor", "window": "IfcWindow", "space": "IfcSpace", "mass": "IfcBuildingElementProxy", "object": "IfcFurniture", "freeform": "IfcBuildingElementProxy",
-       "connection": "IfcPlate", "rebar": "IfcReinforcingBar", "ceiling": "IfcCovering", "dormer": "IfcRoof", "opening": "IfcOpeningElement"}
+       "connection": "IfcPlate", "rebar": "IfcReinforcingBar", "ceiling": "IfcCovering", "dormer": "IfcRoof", "opening": "IfcOpeningElement", "ramp": "IfcRamp", "separator": "IfcVirtualElement"}
 
 
 def axis_points(e: dict) -> list:
@@ -381,9 +381,12 @@ def colour(e: dict, mode: str) -> tuple:
 
 def build(h: dict, mode: str = "material", storey: str = "", kinds=None, upto: int = 0, forms: dict | None = None) -> list:
     shapes = solids.Shapes(h, forms)
+    from app.building import worksets
+
+    away = worksets.hidden(h)
     out = []
     for e in sorted(h["elements"].values(), key=lambda x: (x["kind"], x["id"])):
-        if not M.visible(h, e) or (storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds) or (upto and e.get("seq") and e["seq"] > upto):
+        if not M.visible(h, e) or (away and worksets.of(h, e) in away) or(storey and e["storey"] != storey) or (kinds and e["kind"] not in kinds) or (upto and e.get("seq") and e["seq"] > upto):
             continue
         mesh = shapes.mesh(e)
         if mesh is None:

@@ -5,11 +5,11 @@ from collections import OrderedDict
 import manifold3d as mf
 import numpy as np
 
-from app.building import forms, shapes, walls
+from app.building import forms, ramps, shapes, slant, walls
 from app.building import model as M
 
 SKIP = {"name", "description", "status", "classification", "psets", "history", "seq", "expr", "option", "grid", "type", "own", "finishes", "department", "material", "external", "number", "keynote", "fire", "thermal", "fab", "follow",
-        "layers", "manufacturer", "article", "acoustic", "cost", "guid", "bound"}
+        "layers", "manufacturer", "article", "acoustic", "cost", "guid", "bound", "phase", "demolished", "workset", "room", "room_type", "without"}
 KEEP = 60000
 _CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
 
@@ -44,7 +44,13 @@ class Shapes:
                 self.shafts.append(e)
             elif k == "connection":
                 joints = True
-        self.joins = walls.network(found)
+        self.joins, self.lean = slant.network(h, [e for e in found if e.get("status") != "demolish"])
+        if any(e.get("status") == "demolish" for e in found):
+            joins, lean = slant.network(h, [e for e in found if e.get("status") in ("demolish", "existing")])
+            for e in found:
+                if e.get("status") == "demolish":
+                    self.joins[e["id"]] = joins[e["id"]]
+                    self.lean.update({k: v for k, v in lean.items() if k == e["id"]})
         self.drilled = {}
         if joints:
             from app.building import steel
@@ -63,7 +69,9 @@ class Shapes:
             a = e.get("attach") or {}
             for t in (h["elements"].get(a.get("top") or ""), h["elements"].get(a.get("base") or "")):
                 deps += (self.form(t), M.base_z(h, t)) if t else ()
-            deps += (j.get("key"), form({x: e.get(x) for x in ("shape", "height")}))
+            deps += (j.get("key"), form({x: e.get(x) for x in ("shape", "height", "slant")}))
+            if e["id"] in self.lean:
+                deps += (pack(self.lean[e["id"]]),)
             deps += tuple(self.form(o) for o in self.hosted.get(e["id"], []))
             return ("wall", e["id"], *self._tops(e), deps)
         if k in M.HOSTED or k == "dormer":
@@ -103,6 +111,12 @@ class Shapes:
         hit = self.entry(e)
         if "mesh" not in hit:
             s = hit["solid"]
+            if e["kind"] == "separator":
+                z = M.base_z(self.h, e)
+                (a, b), (c, d) = e["start"], e["end"]
+                u = walls._unit((a, b), (c, d))
+                x, y = -u[1] * 30.0, u[0] * 30.0
+                s = shapes.prism([(a - x, b - y), (c - x, d - y), (c + x, d + y), (a + x, b + y)], z, z + 10.0)
             if isinstance(s, tuple):
                 hit["mesh"] = (np.asarray(s[1], np.float64), np.asarray(s[2], np.uint32)) if len(s[2]) else None
             elif s.is_empty():
@@ -141,7 +155,7 @@ class Shapes:
         return hit["volume"]
 
     def plain_wall(self, e: dict) -> bool:
-        return not e.get("shape") and not e.get("attach")
+        return not e.get("shape") and not e.get("attach") and e["id"] not in self.lean
 
     def wall_body(self, e: dict):
         h = self.h
@@ -149,30 +163,35 @@ class Shapes:
         if e.get("shape"):
             z1 = max(z1, z0 + max(p[1] for p in e["shape"]))
         rings = self.joins[e["id"]]["rings"] if e["id"] in self.joins else walls.network([e])[e["id"]]["rings"]
-        s = shapes.prism(rings, z0, z1)
+        lean = self.lean.get(e["id"])
+
+        def column(a, b):
+            return slant.body(lean, a, b) if lean else shapes.prism(rings, a, b)
+
+        s = column(z0, z1)
         a = e.get("attach") or {}
         base = h["elements"].get(a.get("base") or "")
         if base is not None:
             zb = M.base_z(h, base)
             if base["kind"] == "roof":
-                low = shapes.prism(rings, zb - 10.0, z1)
+                low = column(zb - 10.0, z1)
                 s = low - shapes.roof_under(base, zb, zb - 20000.0, top=True)
                 z0 = zb - 10.0
             else:
                 if base["kind"] == "ceiling":
                     zb += base["height"] + base["thickness"]
                 on = shapes.prism(base["outline"], zb, max(z0, zb + 1.0))
-                s = (s - shapes.prism(base["outline"], zb - 50000.0, zb)) + (shapes.prism(rings, zb, max(z0, zb + 1.0)) ^ on)
+                s = (s - shapes.prism(base["outline"], zb - 50000.0, zb)) + (column(zb, max(z0, zb + 1.0)) ^ on)
                 z0 = min(z0, zb)
         top = h["elements"].get(a.get("top") or "")
         if top is not None:
-            under, column = shapes.under_of(h, top, z0 - 1.0)
+            under, over = shapes.under_of(h, top, z0 - 1.0)
             high = under.bounding_box()[5]
             if high > z0:
-                tall = shapes.prism(rings, z0, high)
+                tall = column(z0, high)
                 if base is not None:
-                    tall = (tall - (shapes.prism(rings, z0, z1) - s))
-                s = (tall ^ under) + (s - column)
+                    tall = (tall - (column(z0, z1) - s))
+                s = (tall ^ under) + (s - over)
         if e.get("shape"):
             s = s ^ shapes.face_solid(e, [(p[0], p[1] + M.base_z(h, e)) for p in e["shape"]], e["thickness"] + 4.0)
         return s
@@ -216,8 +235,10 @@ class Shapes:
                 return shapes.dormer(host, e, M.base_z(h, host))["solid"]
             except M.BuildingError:
                 return mf.Manifold()
-        if k == "opening":
+        if k in ("opening", "separator"):
             return mf.Manifold()
+        if k == "ramp":
+            return ramps.solid(e, z)
         if k == "stair":
             return shapes.stair(e, z)
         if k == "railing":

@@ -30,6 +30,10 @@ def wall_more(h: dict, raw: dict, e: dict) -> None:
         if any(p[1] < -1e-6 for p in got):
             raise M.BuildingError("The profile starts at the wall's base, at height 0.")
         e["shape"] = got
+    if raw.get("slant"):
+        from app.building import slant
+
+        slant.take(raw, e)
 
 
 def roof_more(h: dict, raw: dict, e: dict) -> None:
@@ -171,6 +175,13 @@ def space_more(h: dict, raw: dict, e: dict) -> None:
             e.pop("follow")
     if raw.get("loose"):
         e["loose"] = True
+    if raw.get("room_type"):
+        from app.building import roomtypes
+
+        e["room_type"] = roomtypes.get(h, raw["room_type"])["id"]
+        gone = [k for k in roomtypes.MADE if k in (raw.get("without") or [])]
+        if gone:
+            e["without"] = gone
     if raw.get("holes"):
         e["holes"] = [M.poly(r, "hole") for r in raw["holes"]][:50]
 
@@ -178,8 +189,8 @@ def space_more(h: dict, raw: dict, e: dict) -> None:
 def railing_more(h: dict, raw: dict, e: dict) -> None:
     host = h["elements"].get(str(raw.get("host") or ""))
     if raw.get("host"):
-        if host is None or host["kind"] != "stair":
-            raise M.BuildingError("A railing is hosted by a stair, or follows its own path.")
+        if host is None or host["kind"] not in ("stair", "ramp"):
+            raise M.BuildingError("A railing is hosted by a stair or a ramp, or follows its own path.")
         e["host"], e["storey"] = host["id"], host["storey"]
         e["side"] = "right" if raw.get("side") == "right" else "left"
         if host.get("shape") == "spiral":

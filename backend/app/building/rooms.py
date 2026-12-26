@@ -2,11 +2,12 @@ import math
 
 import pyclipper
 
-from app.building import holding, walls
+from app.building import holding, phases, slant, walls
 from app.building import model as M
 
 SCALE = 1000.0
 GAP = 2.0
+LINE = 0.05
 
 
 def grow(paths: list, d: float) -> list:
@@ -15,11 +16,17 @@ def grow(paths: list, d: float) -> list:
     return co.Execute(d * SCALE)
 
 
-def bounds(h: dict, storey: str) -> list:
-    found = [w for w in h["elements"].values() if w["storey"] == storey and w["kind"] in ("wall", "curtain") and M.visible(h, w)]
-    plain = [w for w in found if w["kind"] == "wall"]
+def bounds(h: dict, storey: str, room: dict | None = None) -> list:
+    room = room or {"status": "new"}
+    found = [w for w in h["elements"].values() if w["storey"] == storey and w["kind"] in ("wall", "curtain", "separator") and M.chosen(h, w) and phases.together(h, room, w)]
+    plain = [slant.thick(w) for w in found if w["kind"] == "wall"]
     rings = [r for j in walls.network(plain).values() for r in j["rings"]]
     for c in found:
+        if c["kind"] == "separator":
+            u = walls._unit(c["start"], c["end"])
+            a, b = (c["start"][0] - u[0] * GAP, c["start"][1] - u[1] * GAP), (c["end"][0] + u[0] * GAP, c["end"][1] + u[1] * GAP)
+            n = (-u[1] * LINE, u[0] * LINE)
+            rings.append([(a[0] - n[0], a[1] - n[1]), (b[0] - n[0], b[1] - n[1]), (b[0] + n[0], b[1] + n[1]), (a[0] + n[0], a[1] + n[1])])
         if c["kind"] == "curtain":
             L = math.dist(c["start"], c["end"])
             u = ((c["end"][0] - c["start"][0]) / L, (c["end"][1] - c["start"][1]) / L)
@@ -35,8 +42,9 @@ def closed(rings: list) -> list:
     return grow(walls.union([[(int(round(p[0] * SCALE)), int(round(p[1] * SCALE))) for p in r] for r in rings]), GAP)
 
 
-def detect(h: dict, storey: str) -> list:
-    rings = bounds(h, storey)
+def detect(h: dict, storey: str, room: dict | None = None) -> list:
+    """The shapes that walls and separators enclose on a storey, in the phase of a room or in the present one."""
+    rings = bounds(h, storey, room)
     if not rings:
         return []
     out = []
@@ -51,22 +59,27 @@ def detect(h: dict, storey: str) -> list:
         if len(ring) < 3 or abs(M.area(ring)) < 1e4:
             continue
         rec = {"outline": ring}
-        holes = [[[x / SCALE, y / SCALE] for x, y in q] for q in inner if not any(q2 is not q and pyclipper.PointInPolygon(q[0], q2) == 1 for q2 in inner)]
+        inner = [q for q in inner if not any(q2 is not q and pyclipper.PointInPolygon(q[0], q2) == 1 for q2 in inner)]
+        inner = [max(grow([q], -GAP) or [q], key=lambda r: abs(pyclipper.Area(r))) for q in inner]
+        holes = [[[x / SCALE, y / SCALE] for x, y in q] for q in inner]
         if holes:
             rec["holes"] = holes
         out.append(rec)
     return out
 
 
-def seed(ring: list) -> list:
+def seed(ring: list, holes=()) -> list:
+    """A point inside a room: its middle, or the middle of its widest part when the middle lies outside or in a hole."""
+    holes = holes or []
     cx, cy = (sum(p[i] for p in ring) / len(ring) for i in (0, 1))
-    if _inside((cx, cy), ring):
+    if _inside((cx, cy), ring) and not any(_inside((cx, cy), q) for q in holes):
         return [cx, cy]
-    ys = sorted({p[1] for p in ring})
+    edges = [s for r in (ring, *holes) for s in zip(r, r[1:] + r[:1])]
+    ys = sorted({p[1] for p, _ in edges})
     best = None
     for a, b in zip(ys, ys[1:]):
         y = (a + b) / 2.0
-        xs = sorted(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) for p, q in zip(ring, ring[1:] + ring[:1]) if (p[1] > y) != (q[1] > y))
+        xs = sorted(p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1]) for p, q in edges if (p[1] > y) != (q[1] > y))
         for x0, x1 in zip(xs[::2], xs[1::2]):
             score = min(x1 - x0, b - a)
             if best is None or score > best[0]:
@@ -77,8 +90,11 @@ def seed(ring: list) -> list:
 def _line(h: dict, storey: str) -> bytes:
     from app.building import solids
 
-    keys = ("start", "end", "bulge", "thickness", "layers", "priority", "unjoined", "option")
-    return solids.pack([(e["id"], [e.get(k) for k in keys]) for e in (h.get("elements") or {}).values() if e.get("storey") == storey and e["kind"] in ("wall", "curtain")] + [h.get("options", {}).get("active")])
+    keys = ("start", "end", "bulge", "thickness", "layers", "priority", "unjoined", "option", "slant")
+    if not h.get("options"):
+        return b""
+    return solids.pack([(e["id"], [e.get(k) for k in keys], phases.span(h, e)) for e in (h.get("elements") or {}).values() if e.get("storey") == storey and e["kind"] in ("wall", "curtain", "separator")]
+                       + [(e["id"], phases.span(h, e)) for e in (h.get("elements") or {}).values() if e.get("storey") == storey and e["kind"] == "space"] + [h.get("options", {}).get("active")])
 
 
 def _shared(a: list, b: list) -> float:
@@ -94,6 +110,9 @@ def _shared(a: list, b: list) -> float:
 def _matched(here: list, found: list) -> dict:
     """Which enclosed shape each room has now: the one around its middle, else the free one it overlaps most. One shape is one room."""
     out, taken = {}, set()
+    for e in here:
+        if any(_inside(e["follow"], q) for q in e.get("holes") or []):
+            e["follow"] = seed(e["outline"], e["holes"])
     for e in sorted(here, key=lambda x: (bool(x.get("loose")), -abs(M.area(x["outline"])))):
         k = next((i for i, r in enumerate(found) if _inside(e["follow"], r["outline"]) and not any(_inside(e["follow"], q) for q in r.get("holes") or [])), None)
         if k is not None and k not in taken:
@@ -115,11 +134,16 @@ def follow(old: dict, h: dict) -> list:
     for s in storeys:
         if old and _line(old, s) == _line(h, s):
             continue
-        found = detect(h, s)
-        here = [x for x in h["elements"].values() if x["kind"] == "space" and x["storey"] == s and x.get("follow")]
-        got = _matched(here, found)
-        for e in here:
-            hit = got.get(e["id"])
+        times: dict = {}
+        for x in h["elements"].values():
+            if x["kind"] == "space" and x["storey"] == s and x.get("follow"):
+                times.setdefault(phases.span(h, x)[0], []).append(x)
+        rows = []
+        for here in times.values():
+            found = detect(h, s, here[0])
+            got = _matched(here, found)
+            rows += [(e, got.get(e["id"]), found) for e in here]
+        for e, hit, found in rows:
             if hit is None:
                 if not e.get("loose"):
                     twin = any(_inside(e["follow"], r["outline"]) for r in found)
@@ -127,24 +151,24 @@ def follow(old: dict, h: dict) -> list:
                 e["loose"] = True
                 continue
             e.pop("loose", None)
-            e.pop("holes", None)
+            was = e.pop("holes", None)
             if hit.get("holes"):
                 e["holes"] = hit["holes"]
-            if hit["outline"] != e["outline"]:
+            if hit["outline"] != e["outline"] or (was or []) != (hit.get("holes") or []):
                 e["outline"] = hit["outline"]
-                e["follow"] = seed(hit["outline"])
+                e["follow"] = seed(hit["outline"], hit.get("holes"))
                 moved.append(e["id"])
     return moved
 
 
 def make_spaces(h: dict, storey: str, prefix: str = "", at=None, name: str = "") -> list:
     st = M.storey(h, storey)
-    existing = [e for e in h["elements"].values() if e["kind"] == "space" and e["storey"] == storey]
+    existing = [e for e in h["elements"].values() if e["kind"] == "space" and e["storey"] == storey and phases.together(h, {"status": "new"}, e)]
     made = []
     taken = {e.get("number") for e in existing}
     n = 0
     for r in detect(h, storey):
-        c = seed(r["outline"])
+        c = seed(r["outline"], r.get("holes"))
         if at is not None and not _inside(at, r["outline"]):
             continue
         if any(_inside(c, e["outline"]) for e in existing):
