@@ -458,6 +458,9 @@ def _merge(doc, src, kind: str, label: str) -> dict:
 def save_version(doc, ext: str, version: str = "") -> str:
     """The version a save writes when none, or an empty one, is given."""
     fx = (doc.drawing.foreign or {}).get("dxf", {}) if hasattr(doc.drawing, "foreign") else {}
+    chosen, given = getattr(doc, "asked_version", ("", ""))
+    if not version and chosen == ext:
+        version = given
     if not version and fx.get("acadver"):
         version = dxfcommon.default_version(fx["acadver"])
     if not version and ext in (".dxf", ".dwg"):
@@ -473,6 +476,8 @@ def save_document(doc, path: str, version: str = "", binary: bool = False, befor
         raise InterchangeError("Use the plot export for %s files." % ext[1:].upper(), "plot")
     target = os.path.realpath(os.path.expanduser(path))
     refuse_cut(doc.drawing, target)
-    version = save_version(doc, ext, version)
+    asked, version = version, save_version(doc, ext, version)
     rep = write_any(doc.drawing, target, version, binary, doc=doc, before=before)
+    if asked and ext in (".dxf", ".dwg"):
+        doc.asked_version = (ext, dxfcommon.parse_version(asked) or asked)
     return rep
