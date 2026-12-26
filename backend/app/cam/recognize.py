@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from app.cam import geom, limits, model, store, tools
+from app.cam import geom, limits, model, outer, store, tools
 from app.cam.limits import CamError
 from app.cam.standing import Standing, disc
 from app.solid import work
@@ -391,6 +391,12 @@ def find(doc, setup) -> dict:
         rows.append({"id": "H%d" % (i + 1), **{k: first[k] for k in ("kind", "diameter", "top", "bottom", "wall_top", "through", "tip_angle", "steps", "sinks")}, "points": [[round(h["x"], 6), round(h["y"], 6)] for h in hs], "count": len(hs), "guess": guess(first)})
     for i, p in enumerate(sorted(pockets, key=lambda p: (-p["bottom"], -p["area"]))):
         rows.append({"id": "P%d" % (i + 1), **p, "count": 1})
+    more, said = outer.Outer(doc, setup, holes, pockets).rows()
+    for i, r in enumerate(more):
+        letter = {outer.TOP: "T", outer.AROUND: "B", outer.OUTSIDE: "E"}[r["kind"]]
+        rows.append({"id": "%s%d" % (letter, sum(1 for q in more[: i + 1] if q["kind"] == r["kind"])), **r, "count": 1})
+        notes.append("%s: %s" % (rows[-1]["id"], r["note"]))
+    notes += said
     return {"setup": setup["id"], "features": rows, "holes": len(holes), "pockets": len(pockets), "notes": notes}
 
 
@@ -503,9 +509,14 @@ def plan(doc, setup, ids=None) -> dict:
         if unknown:
             raise CamError("There is no feature %s here." % ", ".join(sorted(unknown)))
         found = [f for f in found if f["id"] in ids]
-    made, ops, notes = [], [], [] if ids else list(seen["notes"])
+    else:
+        found = [f for f in found if not f.get("extra")]
+    chosen = {f["id"] for f in found}
+    named = {"%s: %s" % (f["id"], f["note"]) for f in seen["features"] if f.get("note")}
+    made, ops, notes = [], [], [] if ids else [n for n in seen["notes"] if n not in named]
+    notes += ["Not added. %s: %s" % (f["id"], f["note"]) for f in seen["features"] if f.get("note") and f["id"] not in chosen]
     tris = None
-    if any(f["kind"] != "hole" and f["open"] for f in found):
+    if any(f["kind"] == outer.AROUND or f.get("open") for f in found):
         tris = model.setup_triangles(doc, setup)
         clamps = model.fixture_triangles(doc, setup)
         tris = tris if clamps is None else np.concatenate([tris, clamps])
@@ -526,15 +537,54 @@ def plan(doc, setup, ids=None) -> dict:
     left = Standing(doc, setup)
 
     def add(kind, label, tool, geometry, params, top, bottom):
-        area = geometry["paths"] if kind in ("pocket", "rest") else geom.union([disc(q[0], q[1], params.get("diameter") or 0.1) for q in geometry["points"]], [])
+        area = geometry["paths"] if kind in ("pocket", "rest") else left.block if kind in ("face", "contour") else geom.union([disc(q[0], q[1], params.get("diameter") or 0.1) for q in geometry["points"]], [])
         top = left.start(area, float(top))
         rec = store.add_op(d, {"type": kind, "label": label, "setup": setup["id"], "tool": tool, "geometry": geometry, "params": params, "feeds": feeds_for(tool), "heights": {"top": round(top, 6), "bottom": round(bottom, 6)}})
         left.took(rec)
         ops.append({"id": rec["id"], "type": kind, "label": label, "tool": tool})
 
-    order = sorted(found, key=lambda f: (0 if f["kind"] != "hole" else 1, -f["bottom"]))
+    def around(f) -> None:
+        """The stock that is no hole or pocket: faced off, cleared around what rises, or cut away outside the outline."""
+        x0, y0, x1, y1 = geom.bounds(left.block)
+        most = 0.5 * min(x1 - x0, y1 - y0)
+        if f["kind"] == outer.TOP:
+            t = cutter(d, min(CUTTERS[0], max(most, CUTTERS[-1])), made)
+            high = left.top - f["bottom"]
+            add("face", "%s face the top" % f["id"], t, {"kind": "stock"}, {"depth": high, "stepdown": min(high, 0.25 * float(model.get_tool(d, t)["diameter"]))}, left.top, f["bottom"])
+            return
+        if f["kind"] == outer.OUTSIDE:
+            t = cutter(d, min(16.0, max(most, CUTTERS[-1])), made)
+            size = float(model.get_tool(d, t)["diameter"])
+            passes = outer.side_passes(f["width"], size)
+            if passes <= 6:
+                add("contour", "%s outline" % f["id"], t, polygons(f["outline"]), {"side": "outside", "radial_passes": passes}, f["top"], f["bottom"])
+            else:
+                add("pocket", "%s outside the outline" % f["id"], t, polygons(geom.difference(geom.offset(left.block, 1.05 * size), f["outline"])), {}, f["top"], f["bottom"])
+            return
+        solid = outer.shadow(tris, f["bottom"] + 0.02)
+        slack = 0.02 + min(0.0008 * float(np.linalg.norm(np.ptp(tris.reshape(-1, 3), axis=0))), 0.2)
+        size, _ = outer.clearing(f, solid, left.block, slack, [c for c in CUTTERS if 1.0 <= c <= max(min(16.0, most), 1.0)])
+        t = cutter(d, size, made)
+        size = float(model.get_tool(d, t)["diameter"])
+        way = outer.room(f["outline"], solid, left.block, 1.05 * size, slack)
+        add("pocket", "%s around what rises" % f["id"], t, polygons(way), {}, f["top"], f["bottom"])
+        thin, stays = outer.clearing(f, solid, left.block, slack, [size] + [c for c in CUTTERS if 1.0 <= c < size], 0.0005)
+        if thin < size:
+            t = cutter(d, thin, made)
+            add("rest", "%s narrow places" % f["id"], t, polygons(way), {"previous_diameter": size}, f["top"], f["bottom"])
+        if stays > 0.0005 * outer.total(f["outline"]):
+            notes.append("%s has sharp corners or gaps under %g mm between what rises; material stays there." % (f["id"], thin))
+
+    def polygons(rings) -> dict:
+        return {"kind": "polygons", "frame": "wcs", "paths": [[[round(x, 5), round(y, 5)] for x, y in r] for r in rings]}
+
+    rank = {outer.TOP: 0, "hole": 2, outer.OUTSIDE: 3}
+    order = sorted(found, key=lambda f: (rank.get(f["kind"], 1), -f["bottom"]))
     for f in order:
         try:
+            if f["kind"] in (outer.TOP, outer.AROUND, outer.OUTSIDE):
+                around(f)
+                continue
             if f["kind"] == "hole":
                 spots = {"kind": "points", "frame": "wcs", "points": f["points"]}
                 for s in f["steps"]:

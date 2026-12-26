@@ -191,6 +191,9 @@ export function camPanel(): DockPanel {
           const steps = (f.steps as Json[]).map((s) => `, ${t('counterbore')} ${d2(s.diameter)}`).join('') + (f.sinks as Json[]).map((s) => `, ${t('countersink')} ${d2(s.diameter)} x ${d2(s.angle)}°`).join('');
           return `${Number(f.count) > 1 ? `${String(f.count)} x ` : ''}⌀${d2(f.diameter)} ${f.through ? t('through') : `${t('to')} ${d2(f.bottom)}`}${steps}`;
         }
+        if (f.kind === 'top') return `${t('Stock on top')}, ${d2(Number(f.top) - Number(f.bottom))}`;
+        if (f.kind === 'around') return `${t('Stock around what rises')}, ${t('to')} Z${d2(f.bottom)}`;
+        if (f.kind === 'outside') return `${t('Stock outside the outline')}, ${t('width')} ${d2(f.width)}`;
         return `${f.kind === 'pocket' ? t('Pocket') : t('Open pocket')}, ${t('depth')} ${d2(Number(f.top) - Number(f.bottom))}, ${t('width')} ${d2(f.width)}`;
       };
       const paintFeat = (): void => patchList(fList, found, {
@@ -204,7 +207,8 @@ export function camPanel(): DockPanel {
           setText(q(r, '.u8-row-sub'), String(f.id));
           const n = q(r, '.u8-row-name');
           setText(n, describe(f));
-          if (n.title !== String(f.guess ?? '')) n.title = String(f.guess ?? '');
+          const tip = String(f.guess ?? f.note ?? '');
+          if (n.title !== tip) n.title = tip;
           setClass(r, 'is-selected', wanted.has(String(f.id)));
         },
       });
