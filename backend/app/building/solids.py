@@ -115,7 +115,7 @@ class Shapes:
                 z = M.base_z(self.h, e)
                 (a, b), (c, d) = e["start"], e["end"]
                 u = walls._unit((a, b), (c, d))
-                x, y = -u[1] * 30.0, u[0] * 30.0
+                x, y = -u[1] * 50.0, u[0] * 50.0
                 s = shapes.prism([(a - x, b - y), (c - x, d - y), (c + x, d + y), (a + x, b + y)], z, z + 10.0)
             if isinstance(s, tuple):
                 hit["mesh"] = (np.asarray(s[1], np.float64), np.asarray(s[2], np.uint32)) if len(s[2]) else None

@@ -12,7 +12,7 @@ KIND_COLOUR = {
     "wall": (0.86, 0.84, 0.80), "slab": (0.62, 0.64, 0.68), "roof": (0.58, 0.30, 0.26), "column": (0.70, 0.66, 0.60), "beam": (0.55, 0.58, 0.64),
     "stair": (0.74, 0.70, 0.64), "railing": (0.40, 0.42, 0.46), "curtain": (0.55, 0.72, 0.86), "door": (0.55, 0.40, 0.28), "window": (0.60, 0.78, 0.92),
     "space": (0.48, 0.70, 0.52), "mass": (0.78, 0.74, 0.92), "object": (0.82, 0.70, 0.52), "freeform": (0.80, 0.80, 0.84),
-    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22), "ramp": (0.74, 0.70, 0.64), "separator": (0.48, 0.70, 0.52),
+    "connection": (0.36, 0.40, 0.48), "rebar": (0.70, 0.30, 0.22), "ramp": (0.74, 0.70, 0.64), "separator": (0.20, 0.55, 0.35),
 }
 STATUS_COLOUR = {"new": (0.86, 0.30, 0.25), "existing": (0.62, 0.62, 0.62), "demolish": (0.95, 0.80, 0.20), "temporary": (0.30, 0.55, 0.90)}
 IFC = {"wall": "IfcWall", "slab": "IfcSlab", "roof": "IfcRoof", "column": "IfcColumn", "beam": "IfcBeam", "stair": "IfcStair", "railing": "IfcRailing",
