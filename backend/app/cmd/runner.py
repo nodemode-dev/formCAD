@@ -208,7 +208,17 @@ class CommandRunner:
         plane = ucs.current(self.doc)
         if angle == 0.0 and not (self.run and self.run.frames and self.run.frames[-1].angle is not None):
             angle = plane.angle
-        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking, None if plane.world else plane)
+        return Env(last, int(h.get("AUNITS", 0)), float(h.get("ANGBASE", 0.0)), int(h.get("ANGDIR", 0)), int(h.get("LUNITS", 2)), int(h.get("LUPREC", 4)), int(h.get("AUPREC", 0)), angle, self.tracking, None if plane.world else plane, self._expression)
+
+    def _expression(self, text: str):
+        from app.param import store
+
+        if not text.strip() or len(text) > 500:
+            return None
+        try:
+            return float(store.Scope(self.doc.drawing).evaluate_text(text))
+        except ValueError:
+            return None
 
     def current_prompt(self):
         run = self.run
