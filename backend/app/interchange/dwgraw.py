@@ -68,3 +68,28 @@ def seal(rec: dict) -> None:
         for x in refs:
             w.h(int(x["code"]), int(x["ref"]))
         rec["_htail"] = (w.pos, w.getvalue())
+
+
+def kind_of(name: str) -> str:
+    return "part of a dynamic block" if name.startswith("BLOCK") else "object of another program"
+
+
+def bound(items: dict, year: int) -> list:
+    """Of the objects that came with a drawing, one word for each that a DWG file of another year cannot take."""
+    import json
+
+    from app.interchange import dxfobjs
+    from app.interchange.dwgcodec import fromdoc
+
+    out = []
+    for kind, _owner, text in items.values():
+        if kind != dxfobjs.CARRY_TYPE:
+            continue
+        try:
+            data = json.loads("".join(str(v) for c, v in dxfobjs.parse(text) if c == 1))
+            name, came = str(data["type"]), int(data.get("ver") or 2010)
+        except (ValueError, KeyError, TypeError, IndexError):
+            continue
+        if "raw_refs" in (data.get("rec") or {}) and came != year or name in fromdoc.CARRY_SAME_ERA and fromdoc._era(came) != fromdoc._era(year):
+            out.append(kind_of(name))
+    return out

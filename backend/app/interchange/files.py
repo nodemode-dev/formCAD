@@ -190,6 +190,18 @@ def tell_older(drawing, version: str, report: Report) -> None:
         report.convert("transparent object or layer to a solid one", glass)
 
 
+def foretell(drawing, ext: str, version: str, report: Report) -> int:
+    """For the check before a save: counts what a DWG file of `version` will leave out beyond what the DXF writer counts. Returns the
+    year of the DWG file, which that writer needs to know."""
+    from app.interchange import dwgraw, dxfobjs
+
+    year = dwg.year_of(version or "R2018") if ext == ".dwg" else 0
+    kept = drawing.foreign.get(dxfobjs.KEY) if year and isinstance(drawing.foreign, dict) else None
+    for name in dwgraw.bound((kept or {}).get("items") or {}, year):
+        report.drop(name)
+    return year
+
+
 def in_words(dropped: dict) -> str:
     return ", ".join("%s (%d)" % (DROPPED_WORDS.get(k) or str(k).replace("_", " "), n) for k, n in sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0])) if n > 0)
 

@@ -103,6 +103,9 @@ def test_parameters_grips_and_actions_are_still_there_after_two_saves(tmp_path, 
 def test_a_part_that_only_one_version_can_hold_is_named_when_another_is_written(tmp_path):
     d, _report, _kind = files.read_any(written(tmp_path, "R2018"))
     out = str(tmp_path / "older.dwg")
+    for version, lost in (("R2010", {"part of a dynamic block": 1}), ("R2018", {})):
+        ahead = files.Report()
+        assert files.foretell(d, ".dwg", version, ahead) == VERSIONS[version] and ahead.dropped == lost
     saved = files.write_any(d, out, "R2010")
     assert any("BLOCKROTATIONPARAMETER" in n and "2018" in n for n in saved.notes), saved.notes
     assert saved.dropped == {"part of a dynamic block": 1} and "parts of dynamic blocks" in saved.warnings[0]

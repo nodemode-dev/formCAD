@@ -1810,7 +1810,11 @@ class _Importer:
             values = [(code, r[key]) for bit, key, code in ((0x8, "h_margin", 40), (0x10, "v_margin", 41), (0x400000, "data_height", 140),
                                                             (0x100000, "title_height", 140), (0x200000, "header_height", 140))
                       if tflags & bit and key in r]
-            tflags &= 0x8 | 0x10 | 0x100000 | 0x200000 | 0x400000
+            if tflags & 1:
+                values.insert(0, (280, int(r.get("title_suppressed", 1))))
+            if tflags & 2:
+                values.insert(tflags & 1, (281, 1))
+            tflags &= 0x1 | 0x2 | 0x8 | 0x10 | 0x100000 | 0x200000 | 0x400000
         t += [(342, self.hx(style)), (343, self.hx(r.get("block_header"))), (11, r.get("direction", (1, 0, 0))), (90, flags),
               (91, len(heights)), (92, len(widths)), (93, tflags), (94, 0), (95, 0), (96, 0)]
         t += values

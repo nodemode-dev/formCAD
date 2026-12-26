@@ -2384,7 +2384,7 @@ class Builder:
         bits = "raw_refs" in rec
         if name in CARRY_SAME_ERA and _era(src or 2010) != _era(self.ver) or bits and src != self.ver:
             self.g.skipped["%s, which only a DWG file of version %s can hold," % (name, src or 2010)] += 1
-            self.g.lost["part of a dynamic block" if name.startswith("BLOCK") else "object of another program"] += 1
+            self.g.lost[dwgraw.kind_of(name)] += 1
             return False
         rec = dwgraw.closed(rec)
         self.carry_cpp[name] = cpp
@@ -3269,6 +3269,8 @@ class Builder:
             return r
         styles = self.cell_styles(r["handle"])
         if not styles:
+            if desc == "formCAD":
+                return False
             raise ValueError("table style without cell styles")
         cf = {"override_flags": 0, "property_flags": 0, "value_data_type": 512, "value_unit_type": 0, "value_format": "", "rotation": 0.0,
               "block_scale": 1.0, "alignment": 1, "content_color": _tc(0), "text_style": 0, "text_height": rows[2]["text_height"]}
@@ -3302,20 +3304,22 @@ class Builder:
         flags = int(c.get(90, 0))
         nr, nc = int(c.get(91, 0)), int(c.get(92, 0))
         tflags = int(c.get(93, 0))
-        pre = []
+        pre, off = [], {}
         while c.peek() not in (141, None):
             k = c.peek()
             v = c.next()
             if k in (40, 41, 140):
                 pre.append(v)
-        tov = {}
+            elif k in (280, 281):
+                off[k] = int(v)
+        tov = {"title_suppressed": off.get(280, 1)} if tflags & 1 else {}
         vals = list(pre)
         for bit, key in ((0x8, "h_margin"), (0x10, "v_margin"), (0x400000, "data_height"), (0x100000, "title_height"),
                          (0x200000, "header_height")):
             if tflags & bit and vals:
                 tov[key] = float(vals.pop(0))
         keep = sum(b for b, k in ((0x8, "h_margin"), (0x10, "v_margin"), (0x100000, "title_height"), (0x200000, "header_height"),
-                                  (0x400000, "data_height")) if k in tov)
+                                  (0x400000, "data_height"), (0x1, "title_suppressed")) if k in tov) | tflags & 2
         if tflags & ~keep:
             self.g.skipped["ACAD_TABLE table overrides other than margins and heights"] += 1
         first = c.get(141)
@@ -3357,8 +3361,8 @@ class Builder:
         for _ in range(nr * nc):
             cells.append(self.old_cell(c, tt))
         r.update(table_style=style, flags=flags, direction=direction, col_widths=widths, row_heights=heights, cells=cells,
-                 has_table_overrides=1 if tov else 0, has_border_color=0, has_border_lineweight=0, has_border_visibility=0)
-        if tov:
+                 has_table_overrides=1 if keep else 0, has_border_color=0, has_border_lineweight=0, has_border_visibility=0)
+        if keep:
             r["table_override_flags"] = keep
             r.update(tov)
         return r
