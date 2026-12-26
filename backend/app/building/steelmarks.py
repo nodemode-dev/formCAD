@@ -6,6 +6,7 @@ import numpy as np
 from app.building import detailing as DT
 from app.building import model as M
 from app.building import steel as S
+from app.building import steelhold
 
 TURNS = {"same": (1, 1, 1), "along": (1, -1, -1), "upright": (-1, -1, 1), "across": (-1, 1, -1)}
 FITS = {"i": tuple(TURNS), "rect": tuple(TURNS), "circle": tuple(TURNS), "channel": ("same", "across"), "tee": ("same", "upright"), "angle": ("same",)}
@@ -104,6 +105,7 @@ def _assembly_signature(h: dict, e: dict, part: str, on: list) -> tuple:
     return ("assembly", part, min(ways, key=repr))
 
 
+@steelhold.steady
 def survey(h: dict) -> tuple:
     from app.building import nc1
 
@@ -167,6 +169,10 @@ def forget(h: dict) -> dict:
 
 def numbers(h: dict) -> dict:
     """The marks as the model stands now. A piece without a given mark goes by the name of the first one like it."""
+    return steelhold.kept(h, "numbers", lambda: _numbers(h))
+
+
+def _numbers(h: dict) -> dict:
     held = (h.get("project") or {}).get("steel_marks") or {}
     given = held.get("marks") or {}
     parts, whole = survey(h)

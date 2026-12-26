@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from app.building import model as M
-from app.building import steelsections
+from app.building import steelhold, steelsections
 
 DENSITY = 7850.0
 STOCK = 12000.0
@@ -99,7 +99,14 @@ def record(name) -> dict:
     """What the catalogue holds of one profile; the user's own sizes are read only for a name that is not built in."""
     k = str(name or "").upper()
     hit = _builtin().get(k)
-    return hit if hit is not None and not hit["late"] else catalogue().get(k) or {}
+    if hit is not None and not hit["late"]:
+        return hit
+    held = steelhold.shared()
+    if held is None:
+        return catalogue().get(k) or {}
+    if "catalogue" not in held:
+        held["catalogue"] = catalogue()
+    return held["catalogue"].get(k) or {}
 
 
 def full(p: dict) -> dict:
@@ -187,14 +194,17 @@ def joints(h: dict, tol: float = 60.0) -> list:
     cols = [e for e in h["elements"].values() if e["kind"] == "column" and framing(h, e)]
     beams = [e for e in h["elements"].values() if e["kind"] == "beam" and framing(h, e)]
     out = []
+    if not cols:
+        return out
+    feet = [axis(h, c) for c in cols]
+    at = np.array([(a[0], a[1], a[2], b[2], c["profile"]["d"] / 2.0) for c, (a, b) in zip(cols, feet)])
     for bm in beams:
         a, b = axis(h, bm)
+        deep = bm["profile"]["d"] + tol
         for end, p in (("start", a), ("end", b)):
-            for c in cols:
-                ca, cb = axis(h, c)
-                d = math.hypot(p[0] - ca[0], p[1] - ca[1])
-                if d <= c["profile"]["d"] / 2.0 + bm["profile"]["d"] + tol and ca[2] - tol <= p[2] <= cb[2] + bm["profile"]["d"] + tol:
-                    out.append({"column": c["id"], "beam": bm["id"], "end": end, "at": p.tolist()})
+            near = (np.hypot(p[0] - at[:, 0], p[1] - at[:, 1]) <= at[:, 4] + deep) & (at[:, 2] - tol <= p[2]) & (p[2] <= at[:, 3] + deep)
+            for i in np.nonzero(near)[0]:
+                out.append({"column": cols[i]["id"], "beam": bm["id"], "end": end, "at": p.tolist()})
     return out
 
 
@@ -576,27 +586,9 @@ def cover_check(h: dict) -> list:
 
 
 def congestion(h: dict) -> dict:
-    per_host: dict = {}
-    for e in h["elements"].values():
-        if e["kind"] != "rebar" or not M.visible(h, e):
-            continue
-        host = e["host"] or e["id"]
-        area = sum(math.pi * (e["diameter"] / 2.0) ** 2 for _ in e["bars"])
-        per_host.setdefault(host, {"steel_mm2": 0.0, "elements": []})
-        per_host[host]["steel_mm2"] += area
-        per_host[host]["elements"].append(e["id"])
-    out = {}
-    for host, v in per_host.items():
-        hel = h["elements"].get(host)
-        section = 1.0
-        if hel and hel["kind"] == "slab":
-            xs = [p[0] for p in hel["outline"]]
-            section = (max(xs) - min(xs)) * hel["thickness"]
-        ratio = v["steel_mm2"] / max(section, 1.0) * 100.0
-        level = "high" if ratio > 2.0 else "medium" if ratio > 1.0 else "low"
-        for eid in v["elements"]:
-            out[eid] = {"ratio_percent": round(ratio, 3), "level": level}
-    return out
+    from app.building import rebardensity
+
+    return rebardensity.by_set(h)
 
 
 def sequence(h: dict) -> list:

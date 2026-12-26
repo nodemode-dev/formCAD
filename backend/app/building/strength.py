@@ -6,6 +6,7 @@ from app.building import detailing as DT
 from app.building import joints as J
 from app.building import model as M
 from app.building import steel as S
+from app.building import steelhold
 
 BOLT_FUB = {"4.6": 400.0, "4.8": 400.0, "5.6": 500.0, "5.8": 500.0, "6.8": 600.0, "8.8": 800.0, "10.9": 1000.0}
 BOLT_ALPHA_V = {"4.6": 0.6, "5.6": 0.6, "8.8": 0.6}
@@ -565,6 +566,7 @@ def _base(h: dict, cn: dict, V: float, N: float, Mo: float, g: dict) -> list:
     return out
 
 
+@steelhold.steady
 def all_rows(h: dict) -> list:
     out = []
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):

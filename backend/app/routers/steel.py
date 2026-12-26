@@ -456,6 +456,66 @@ def part_sheets(doc_id: str, body: PartsBody) -> dict:
     return sheet_routes.edit(doc_id, "BPARTSHEETS", lambda h, S: fabrication.part_sheets(h, S, body.paper, body.members))
 
 
+def _set(fn):
+    """Runs on the building and its sheets as one step that is undone as one step."""
+    from app.building import designer
+    from app.building import sheets as SH
+
+    def run(h, d):
+        S_ = SH.header(d.drawing)
+        designer.DOC.set(d)
+        out = fn(h, S_)
+        SH.save(d.drawing, S_)
+        return out
+
+    return run
+
+
+@router.post("/docs/{doc_id}/building/steel/set")
+def drawing_set(doc_id: str, body: Body) -> dict:
+    from app.building import steelset
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BSTEELSET", _set(lambda h, S_: steelset.make(h, S_, str(v.get("paper") or ""), bool(v.get("parts", True)))))
+
+
+@router.get("/docs/{doc_id}/building/steel/set")
+def drawing_set_status(doc_id: str) -> dict:
+    from app.building import designer, steelset
+    from app.building import sheets as SH
+
+    def run(h, d):
+        designer.DOC.set(d)
+        return steelset.status(h, SH.header(d.drawing))
+
+    return read(doc_id, run)
+
+
+@router.post("/docs/{doc_id}/building/steel/set/issue")
+def drawing_set_issue(doc_id: str, body: Body) -> dict:
+    from app.building import steelset
+
+    v = body.model_extra or {}
+    return edit(doc_id, "BSTEELISSUE", _set(lambda h, S_: steelset.issue(h, S_, str(v.get("text") or ""), str(v.get("by") or ""), str(v.get("date") or ""))))
+
+
+@router.post("/docs/{doc_id}/building/steel/package")
+def shop_package(doc_id: str, body: Nc1Body) -> dict:
+    from app.building import designer, steelset
+    from app.building import sheets as SH
+
+    folder = os.path.abspath(os.path.expanduser(body.folder.strip()))
+    _guard(folder)
+    if not body.folder.strip() or not os.path.isdir(os.path.dirname(folder) or "/"):
+        raise HTTPException(400, "Give a folder whose parent exists.")
+
+    def run(h, d):
+        designer.DOC.set(d)
+        return steelset.package(h, SH.header(d.drawing), folder)
+
+    return read(doc_id, run)
+
+
 @router.post("/docs/{doc_id}/building/steel/assemblies")
 def add_assembly(doc_id: str, body: Body) -> dict:
     from app.building import steelstairs

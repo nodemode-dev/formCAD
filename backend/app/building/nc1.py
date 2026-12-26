@@ -6,6 +6,7 @@ import numpy as np
 
 from app.building import detailing as DT
 from app.building import steel as S
+from app.building import steelhold
 
 HEAD = ("order", "drawing", "phase", "piece", "grade", "quantity", "profile", "code", "length", "height", "width", "flange", "web", "radius", "mass_m", "paint_m",
         "web_start", "web_end", "flange_start", "flange_end", "text1", "text2", "text3", "text4")
@@ -357,6 +358,7 @@ def angle(an: dict, order: str = "FormCAD", fab: dict | None = None, piece: str 
     return "\n".join(lines) + "\n"
 
 
+@steelhold.steady
 def pieces(h: dict, ids: list | None = None, order: str = "FormCAD") -> list:
     """The files of a shop: one for every kind of piece, with the number of pieces."""
     from app.building import steelmarks

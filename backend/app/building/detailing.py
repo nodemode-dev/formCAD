@@ -1,9 +1,11 @@
+import marshal
 import math
 
 import numpy as np
 
 from app.building import model as M
 from app.building import steel as S
+from app.building import steelhold
 
 TYPES = ("endplate", "baseplate", "fin", "moment", "clip", "bent", "cap", "splice", "gusset")
 LABELS = {"bent": "Bent plate","endplate": "End plate", "baseplate": "Base plate", "fin": "Fin plate", "moment": "Extended end plate", "clip": "Clip angles", "cap": "Cap plate", "splice": "Splice", "gusset": "Bracing gusset"}
@@ -570,11 +572,23 @@ def parts(h: dict, cn: dict) -> dict:
 
 
 def all_parts(h: dict) -> dict:
+    return steelhold.kept(h, "parts", lambda: _all_parts(h))
+
+
+def _stamp(what):
+    """Tells one state of the model from another; the plain values are packed, which is much faster than writing them out."""
+    try:
+        return hash(marshal.dumps(what, 2))
+    except ValueError:
+        return hash(repr(what))
+
+
+def _all_parts(h: dict) -> dict:
     cns = [e for e in h["elements"].values() if e["kind"] == "connection" and M.visible(h, e)]
     if not cns:
         return {}
     ids = sorted({m for c in cns for m in c["members"]})
-    sig = hash(repr((cns, [h["elements"].get(m) for m in ids], h.get("storeys"))))
+    sig = _stamp((cns, [h["elements"].get(m) for m in ids], h.get("storeys")))
     hit = _CACHE.get(id(h))
     if hit and hit[0] == sig:
         return hit[1]
@@ -590,6 +604,10 @@ def all_parts(h: dict) -> dict:
 
 
 def holes(h: dict) -> dict:
+    return steelhold.kept(h, "holes", lambda: _holes(h))
+
+
+def _holes(h: dict) -> dict:
     out: dict = {}
     for P in all_parts(h).values():
         for mid, hl in P["holes"].items():
@@ -598,6 +616,10 @@ def holes(h: dict) -> dict:
 
 
 def trims(h: dict) -> dict:
+    return steelhold.kept(h, "trims", lambda: _trims(h))
+
+
+def _trims(h: dict) -> dict:
     out: dict = {}
     for P in all_parts(h).values():
         for mid, ends in P["trims"].items():
@@ -609,7 +631,7 @@ def trims(h: dict) -> dict:
 
 def cut_axis(h: dict, e: dict) -> tuple:
     a, b = S.axis(h, e)
-    tr = trims(h).get(e["id"]) if any(c["kind"] == "connection" for c in h["elements"].values()) else None
+    tr = trims(h).get(e["id"])
     if not tr:
         return a, b
     t = _unit(b - a)
@@ -701,24 +723,23 @@ def _area(loop: list) -> float:
 def beam_joints(h: dict, tol: float = 60.0) -> list:
     beams = [e for e in h["elements"].values() if e["kind"] == "beam" and S.framing(h, e)]
     out = []
-    for sec in beams:
-        a, b = S.axis(h, sec)
+    if not beams:
+        return out
+    lines = [S.axis(h, e) for e in beams]
+    from_, to = (np.array([q[k] for q in lines]) for k in (0, 1))
+    long = np.linalg.norm(to - from_, axis=1)
+    way = (to - from_) / np.maximum(long, 1e-12)[:, None]
+    wide, deep = (np.array([e["profile"][k] / 2.0 for e in beams]) for k in ("w", "d"))
+    for k, (sec, (a, b)) in enumerate(zip(beams, lines)):
         if abs(float(b[2] - a[2])) > 0.25 * float(np.linalg.norm((b - a)[:2])):
             continue
         for end, p in (("start", a), ("end", b)):
-            for pri in beams:
-                if pri is sec:
-                    continue
-                pa, pb = S.axis(h, pri)
-                L = float(np.linalg.norm(pb - pa))
-                t = _unit(pb - pa)
-                s = float(np.dot(p - pa, t))
-                if not (tol < s < L - tol):
-                    continue
-                foot = pa + t * s
-                if np.linalg.norm((foot - p)[:2]) <= pri["profile"]["w"] / 2.0 + tol and abs(float(foot[2] - p[2])) <= pri["profile"]["d"] / 2.0:
-                    if abs(float(np.dot(t, _unit(b - a)))) < 0.5:
-                        out.append({"primary": pri["id"], "beam": sec["id"], "end": end, "at": p.tolist()})
+            s = np.einsum("ij,ij->i", p - from_, way)
+            off = from_ + way * s[:, None] - p
+            near = (tol < s) & (s < long - tol) & (np.hypot(off[:, 0], off[:, 1]) <= wide + tol) & (np.abs(off[:, 2]) <= deep) & (np.abs(way @ way[k]) < 0.5)
+            near[k] = False
+            for i in np.nonzero(near)[0]:
+                out.append({"primary": beams[i]["id"], "beam": sec["id"], "end": end, "at": p.tolist()})
     return out
 
 
@@ -870,6 +891,7 @@ def _cope_for(h: dict, pri: dict, sec: dict, end: str) -> int:
     return n
 
 
+@steelhold.steady
 def checks(h: dict) -> list:
     out = []
     for cid, P in sorted(all_parts(h).items()):

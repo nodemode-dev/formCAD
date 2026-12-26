@@ -11,6 +11,7 @@ from app.building import hlr
 from app.building import model as M
 from app.building import rooms, walls
 from app.building import solids as S
+from app.building import steelhold
 from app.building.hlr import hide
 
 CUT_KINDS = ("wall", "column", "curtain", "freeform", "object", "roof", "slab", "stair", "railing", "beam", "dormer", "ceiling")
@@ -704,6 +705,7 @@ def _marker(mk: dict, scale: float) -> list:
     return out
 
 
+@steelhold.steady
 def member(h: dict, eid: str, scale: float) -> list:
     from app.building import steel
 
@@ -804,6 +806,7 @@ def _weld_symbol(at: list, a: float, both: bool, scale: float, eid: str) -> list
     return out
 
 
+@steelhold.steady
 def assembly(h: dict, eid: str, scale: float) -> list:
     from app.building import detailing, steel
 
@@ -875,6 +878,27 @@ def assembly(h: dict, eid: str, scale: float) -> list:
     return prims
 
 
+def _steel_lines(h: dict, posts: list, box: list, scale: float) -> list:
+    """The grid with its bubbles and the distances between its lines; a frame without a grid is measured between its columns."""
+    grids = _grid_prims(h, box, scale)
+    out = list(grids)
+    for k, name in ((0, "x"), (1, "y")):
+        at = sorted({g["offset"] for g in h["grids"] if g["axis"] == name}) or sorted({round(p[k], 1) for p in posts})
+        spots = [at[0]] if at else []
+        for v in at[1:]:
+            if v - spots[-1] >= 1.0:
+                spots.append(v)
+        edge = box[3] if k == 0 else box[0]
+        put = (lambda v: [v, edge]) if k == 0 else (lambda v: [edge, v])
+        way = [0, 1] if k == 0 else [-1, 0]
+        for a, b in zip(spots, spots[1:]):
+            out += _dim(put(a), put(b), way, 5.0 * scale, scale)
+        if len(spots) > 2:
+            out += _dim(put(spots[0]), put(spots[-1]), way, 10.0 * scale, scale)
+    return out
+
+
+@steelhold.steady
 def arrangement(h: dict, storey: str, scale: float) -> list:
     from app.building import detailing, steel, steelmarks, strength
 
@@ -882,6 +906,7 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
     called = steelmarks.numbers(h)["assembly_of"]
     prims = []
     built: dict = {}
+    posts: list = []
     abbrev = {"bent": "BE", "endplate": "EP", "baseplate": "BP", "fin": "FP", "moment": "MP", "clip": "CA", "cap": "CP", "splice": "SP", "gusset": "GP"}
     for e in sorted(h["elements"].values(), key=lambda x: x["id"]):
         if e["storey"] != storey or not M.visible(h, e) or e["kind"] not in ("column", "beam") or not e["profile"].get("name"):
@@ -897,6 +922,7 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
             prims.append({"k": "pg", "L": "A-CUT", "e": e["id"], "pts": [(c - s2 - u2).tolist(), (c + s2 - u2).tolist(), (c + s2 + u2).tolist(), (c - s2 + u2).tolist()]})
             if group:
                 continue
+            posts.append(e["at"])
             prims.append({"k": "t", "L": "A-AREA-IDEN", "e": e["id"], "p": (c + np.array([p["w"], p["d"]]) * 0.6).tolist(), "s": "%s %s" % (called.get(e["id"], e["id"]), p["name"]), "h": 2.5, "al": "bl"})
             continue
         ca, cb = detailing.cut_axis(h, e)
@@ -930,7 +956,8 @@ def arrangement(h: dict, storey: str, scale: float) -> list:
         top = strength.worst(h, cn)
         if top:
             prims.append({"k": "t", "L": "A-DIMS", "e": cid, "p": (c[:2] + [0.0, -r - 1.0 * scale]).tolist(), "s": "%d%%%s" % (round(top["utilisation"] * 100.0), "" if top["ok"] else " !"), "h": 2.0, "al": "tc"})
-    return prims
+    box = _bbox(prims)
+    return prims + _steel_lines(h, posts, box, scale) if box else prims
 
 
 SCHEDULES = {
