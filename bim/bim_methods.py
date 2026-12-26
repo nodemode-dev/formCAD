@@ -353,13 +353,14 @@ def _out(params: dict) -> str:
     return out
 
 
-def _plain_bodies(f, products: list, rows: Rows) -> list:
-    """Puts what is read without the kernel into the rows and returns the products that need it."""
-    read, rest, samples = bim_direct.split(f, products)
-    usual = {str(cls): colour for _i, _g, cls, _v, _t, colour in _shapes(f, samples, False)}
+def _plain_bodies(reader, products: list, rows: Rows, usual: dict, until: float = float("inf")) -> tuple:
+    """Puts what is read without the kernel into the rows. Returns the products that need it and how many were looked at.
+    `usual` keeps the colour of each class."""
+    read, rest, samples, seen = bim_direct.split(reader, products, until)
+    usual.update({str(cls): colour for _i, _g, cls, _v, _t, colour in _shapes(reader.f, [p for p in samples if p.is_a() not in usual], False)})
     for e, v, t, colour in read:
         rows.put(v, t, e.id(), e.GlobalId, e.is_a(), colour or usual.get(e.is_a(), PLAIN))
-    return rest
+    return rest, seen
 
 
 def _kernel_bodies(f, products: list, rows: Rows) -> None:
@@ -373,7 +374,8 @@ def geometry(params: dict) -> dict:
     out = _out(params)
     f = m["file"]
     rows = Rows()
-    _kernel_bodies(f, _plain_bodies(f, [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]] if params.get("ids") else _drawn(f), rows), rows)
+    rest, _seen = _plain_bodies(bim_direct.Reader(f), [entity(m, i) for i in params["ids"][:MAX_ELEMENTS]] if params.get("ids") else _drawn(f), rows, {})
+    _kernel_bodies(f, rest, rows)
     return rows.write(params, out)
 
 
@@ -382,33 +384,39 @@ def _drawn(f) -> list:
 
 
 def geometry_part(params: dict) -> dict:
-    """The bodies of a model in steps. The first step gives all that is read without the kernel; each later one names the
-    number of products already done (`at`) and works through the rest for about `seconds`."""
+    """The bodies of a model in steps of about `seconds`: first all that is read without the kernel, then the rest. A step
+    without `at` starts anew; each later one names the number of products already done."""
     m = model(params)
     out = _out(params)
     f = m["file"]
     rows = Rows()
+    end = time.monotonic() + max(0.1, min(float(params.get("seconds") or 2.0), 60.0))
     if params.get("at") is None:
-        drawn = _drawn(f)
-        rest = [p.id() for p in _plain_bodies(f, drawn, rows)]
-        m["rest"] = {"ids": rest, "total": len(drawn), "size": 40}
-    held = m.get("rest")
-    if held is None:
-        raise ValueError("Start with the first step.")
-    done = held["total"] - len(held["ids"])
-    if params.get("at") is not None:
-        at = max(0, int(params["at"]) - done)
-        end = time.monotonic() + max(0.1, min(float(params.get("seconds") or 2.0), 60.0))
-        while at < len(held["ids"]):
+        plain = [p.id() for p in _drawn(f)]
+        m["steps"] = {"plain": plain, "rest": [], "total": len(plain), "done": 0, "size": 40, "reader": bim_direct.Reader(f), "usual": {}}
+    held = m.get("steps")
+    if held is None or params.get("at") is not None and int(params["at"]) != held["done"]:
+        m.pop("steps", None)
+        raise ValueError("The steps do not follow each other; start with the first one.")
+    if held["plain"]:
+        rest, seen = _plain_bodies(held["reader"], [f.by_id(i) for i in held["plain"]], rows, held["usual"], end)
+        held["plain"] = held["plain"][seen:]
+        held["rest"] += [p.id() for p in rest]
+        held["done"] += seen - len(rest)
+    elif held["rest"]:
+        held["reader"] = None
+        while held["rest"]:
             began = time.monotonic()
-            part = held["ids"][at:at + held["size"]]
+            part, held["rest"] = held["rest"][:held["size"]], held["rest"][held["size"]:]
             _kernel_bodies(f, [f.by_id(i) for i in part], rows)
-            at += len(part)
+            held["done"] += len(part)
             took = time.monotonic() - began
             held["size"] = int(max(10, min(held["size"] * (2 if took < 0.5 else 0.5 if took > 1.5 else 1), 4000)))
             if time.monotonic() >= end:
                 break
-        done += at
+    done = held["done"]
+    if done >= held["total"]:
+        m.pop("steps", None)
     return {**rows.write(params, out), "done": done, "total": held["total"]}
 
 

@@ -3,6 +3,7 @@ outlines with their openings and flat cuts, placed directly or through a type. T
 else in it (sweeps, curved surfaces, unusual placements or styles), so a doubt here costs time and no shape."""
 
 import math
+import time
 
 import numpy as np
 
@@ -822,12 +823,15 @@ SECTIONS = {"IfcRectangleProfileDef": Reader._rectangle, "IfcRectangleHollowProf
 WRONG = (Kernel, Unfit, ShapelyError,ArithmeticError, AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError)
 
 
-def split(f, products) -> tuple:
+def split(reader: Reader, products, until: float = math.inf) -> tuple:
     """What this module read, as (product, corners, triangles, colour), the products left for the kernel, and those the
-    kernel gets for the colour of their class only: the plainest element of a class without a colour."""
-    reader = Reader(f)
-    read, rest, plainest = [], [], {}
+    kernel gets for the colour of their class only: the plainest element of a class without a colour. It ends early at
+    the clock time `until`; the last value is the number of products looked at."""
+    read, rest, plainest, seen = [], [], {}, 0
     for p in products:
+        if not seen % 64 and seen and time.monotonic() > until:
+            break
+        seen += 1
         try:
             if not reader.usable:
                 raise Kernel("a moved origin")
@@ -838,4 +842,4 @@ def split(f, products) -> tuple:
         if colour is None and len(T) < plainest.get(p.is_a(), (math.inf, None))[0]:
             plainest[p.is_a()] = (len(T), p)
         read.append((p, V, T, colour))
-    return read, rest, [p for _n, p in plainest.values()]
+    return read, rest, [p for _n, p in plainest.values()], seen

@@ -418,7 +418,7 @@ def elements(doc_id: str, mid: str, mode: str = "material", storey: str = "", ki
 @router.post("/docs/{doc_id}/bim/models/{mid}/read")
 def read_on(doc_id: str, mid: str) -> dict:
     """Works on the shapes that a large model still lacks, for a moment, and says how far it is."""
-    return _read(doc_id, lambda h, doc: {"model": mid, "reading": opening.more(doc.id, store.model(h, mid))["reading"]})
+    return _read(doc_id, lambda h, doc: {"model": mid, "reading": opening.more(doc.id, store.model(h, mid))})
 
 
 @router.get("/docs/{doc_id}/bim/models/{mid}/tree")
