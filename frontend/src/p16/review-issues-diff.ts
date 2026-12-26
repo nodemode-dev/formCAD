@@ -42,7 +42,7 @@ export function compareSetsSection(): Part {
     draw();
     if (x.state === 'a' || x.state === 'b') { bim.setPage(String(x.state === 'a' ? ask.a_set : ask.b_set), Number((x.a ?? x.b).page)); say.set([]); return; }
     if (!x.words) return;
-    const w = x.words as Json, lit = (what: string, r: Json): Lit => ({ set: String(ask.a_set), page: Number(x.a_page), box: r.box as number[], what } as Lit);
+    const w = x.words as Json, lit = (what: string, r: Json): Lit => ({ set: String(ask.a_set), page: Number(x.a_page), box: r.box as number[], what, laid: true } as Lit);
     say.set([...(w.changed as Json[]).map((r) => `${r.was} → ${r.now}`), ...(w.added as Json[]).map((r) => `+ ${r.text}`), ...(w.removed as Json[]).map((r) => `− ${r.text}`)].slice(0, 60));
     bim.setPage(String(ask.a_set), Number(x.a_page));
     bim.rcompare = { a_set: String(ask.a_set), a_page: Number(x.a_page), b_set: String(ask.b_set), b_page: Number(x.b_page), m: x.fit.matrix as number[] };

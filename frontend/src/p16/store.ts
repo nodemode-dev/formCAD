@@ -26,7 +26,7 @@ export const NATIVE = 'B';
 
 export interface Pick { model: string; id: number; guid: string; cls: string }
 export interface Find { page: number; at: number[]; box: number[]; score: number; angle: number; mirrored: boolean; sure: boolean; keep: boolean; reads?: string }
-export interface Lit { set: string; page: number; box: number[]; what: 'added' | 'removed' | 'hit' }
+export interface Lit { set: string; page: number; box: number[]; what: 'added' | 'removed' | 'hit'; laid?: boolean }
 
 class BimStore {
   docId = '';

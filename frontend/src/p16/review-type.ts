@@ -2,12 +2,28 @@ import { el } from '../ui/dom';
 import { t } from '../ui/i18n';
 import { inkOf } from './review-draw';
 
-interface Ask { at: number[]; page: [number, number]; start?: string; width?: number; size?: number; colour?: string; one?: boolean; hint?: string }
+interface Ask { at: number[]; page: [number, number]; start?: string; width?: number; size?: number; colour?: string; one?: boolean; hint?: string;
+  /** Stands over the point. */
+  above?: boolean;
+  /** The words may be left out: a click beside the box works at once, and a key that types nothing goes back to the sheet. */
+  loose?: (key: KeyboardEvent | null) => void }
 
-let open: { box: HTMLTextAreaElement; end: (text: string | null) => void } | null = null;
+const TYPES = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Enter', 'Escape', 'Tab', 'Process', 'Dead', 'Unidentified', 'Compose']);
+const forSheet = (e: KeyboardEvent): boolean => (e.ctrlKey || e.metaKey) && !e.altKey ? e.key.length === 1 && e.key.toLowerCase() !== 'v' : e.key === ' ' || e.key.length > 1 && !TYPES.has(e.key);
+
+let open: { box: HTMLTextAreaElement; end: (text: string | null) => void; loose: Ask['loose'] } | null = null;
 
 export const typing = (): boolean => open !== null;
 export function stopTyping(save: boolean): void { open?.end(save ? open.box.value : null); }
+
+/** A press beside a box that may stay empty. One small letter in it was meant as the key of a tool. */
+export function letGo(at: EventTarget | null): boolean {
+  const now = open;
+  if (!now?.loose || at === now.box) return false;
+  const key = now.box.value;
+  if (/^[a-z]$/.test(key)) { now.end(null); now.loose(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); } else now.end(key);
+  return true;
+}
 
 /** Lets the person type straight on the sheet. Enter keeps the text, Shift+Enter starts a new line, Esc gives null. */
 export function typeOn(frame: HTMLElement, a: Ask): Promise<string | null> {
@@ -33,16 +49,22 @@ export function typeOn(frame: HTMLElement, a: Ask): Promise<string | null> {
       box.remove();
       done(text === null ? null : text.replace(/\s+$/, ''));
     };
-    open = { box, end };
+    open = { box, end, loose: a.loose };
     box.addEventListener('input', grow);
     box.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); end(null); } else if (e.key === 'Enter' && (a.one || !e.shiftKey) && !e.isComposing) { e.preventDefault(); end(box.value); }
+      if (a.loose && !box.value && !e.isComposing && forSheet(e)) { e.preventDefault(); end(null); a.loose(new KeyboardEvent('keydown', e)); return; }
+      if (e.key === 'Escape') { e.preventDefault(); end(null); a.loose?.(null); } else if (e.key === 'Enter' && (a.one || !e.shiftKey) && !e.isComposing) { e.preventDefault(); end(box.value); a.loose?.(null); }
     });
     for (const n of ['pointerdown', 'click', 'dblclick', 'wheel'] as const) box.addEventListener(n, (e) => e.stopPropagation());
     box.addEventListener('blur', () => end(box.value));
     frame.append(box);
     grow();
+    if (a.above) {
+      box.classList.add('is-above');
+      const edge = frame.closest('.rvw-view')?.getBoundingClientRect().top ?? 0;
+      if (box.getBoundingClientRect().top < edge) box.classList.remove('is-above');
+    }
     box.focus({ preventScroll: true });
     box.select();
   });

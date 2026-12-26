@@ -1,4 +1,5 @@
 import { live } from '../live/store';
+import { commands } from '../ui/commands';
 import { el, q, setClass, setText } from '../ui/dom';
 import type { DockPanel } from '../ui/dock';
 import { pickPath, type FileKind } from '../ui/file-dialogs';
@@ -249,7 +250,7 @@ export function reviewPanel(): DockPanel {
       vn.body.append(note(t('Recorded and played on this computer; the file stays in your FormCAD data folder.')).el, buttons(record), vpin, vrep.el);
 
       const cs = compareSetsSection(), rm = removeSection();
-      body.append(st.root, ml.root, mk.root, cp.root, cs.root, rm.root, pu.root, vn.root);
+      body.append(buttons(button('Requests and rounds', () => commands.run('p16-requests-panel')), button('Request', () => commands.run('p16-new-rfi'))), st.root, ml.root, mk.root, cp.root, cs.root, rm.root, pu.root, vn.root);
       const paint = (): void => {
         const R = bim.review;
         const sets = (R?.sets ?? []) as Json[];

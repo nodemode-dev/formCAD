@@ -11,6 +11,8 @@ export const CLOSED = new Set(['polygon', 'area', 'volume']);
 /** The subject of a box whose contents are to be taken out of the file. The engine knows it by the same words. */
 export const REMOVAL = 'Remove for good';
 export const WORDY = new Set(['text', 'textbox', 'callout']);
+/** Shapes that can carry words and are whole without them. */
+export const SPOKEN = new Set(['cloud', 'rect', 'ellipse', 'polygon', 'line', 'arrow', 'polyline', 'ink', 'highlight', 'image']);
 
 export function boxOf(pts: number[][]): Box {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
