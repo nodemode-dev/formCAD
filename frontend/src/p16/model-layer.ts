@@ -6,6 +6,7 @@ import type { Projector, ViewLayer } from '../view3d/layer';
 import type { InkColors } from '../view3d/overlay';
 import type { Palette } from '../view3d/kit';
 import type { Guide } from './infer';
+import { modelReading, type Progress } from './model-reading';
 import type { Vec3 } from '../view3d/types';
 import type { Viewport3D } from '../view3d/viewport';
 import { bim, NATIVE, type Json, type Pick } from './store';
@@ -243,6 +244,7 @@ export class ModelLayer implements ViewLayer {
 
   async sync(models: Json[], force = false): Promise<void> {
     const want = new Set(models.map((m) => String(m.id)));
+    modelReading.only(new Set(models.map((m) => bim.url(`models/${encodeURIComponent(String(m.id))}`))));
     for (const [id, p] of this.parts) {
       if (!want.has(id)) { this.group.remove(p.mesh); p.mesh.geometry.dispose(); (p.mesh.material as THREE.Material).dispose(); this.parts.delete(id); }
     }
@@ -322,10 +324,13 @@ export class ModelLayer implements ViewLayer {
     try {
       const q = bim.meshQuery(id);
       if (id === NATIVE) return await this.loadBuilding(q, force);
-      const els = await req<Json>('GET', bim.url(`models/${encodeURIComponent(id)}/elements${q}`));
+      const url = bim.url(`models/${encodeURIComponent(id)}`), steps = `${q}${q ? '&' : '?'}steps=true`;
+      const els = await req<Json>('GET', `${url}/elements${steps}`);
       const key = String(els.key ?? '');
+      const reload = async (): Promise<void> => { if (this.parts.has(id) && url.startsWith(bim.url()) && await this.load(m, false)) { this.measure(); this.vp.updateBounds(); this.vp.invalidate(); } };
+      window.setTimeout(() => { if (url.startsWith(bim.url())) modelReading.heard(url, String(m.name ?? id), (els.reading ?? null) as Progress | null, reload); }, 0);
       if (cur && !force && cur.key === key) return false;
-      const buf = await buffer(bim.url(`models/${encodeURIComponent(id)}/mesh${q}`));
+      const buf = await buffer(`${url}/mesh${steps}`);
       if (!buf) return false;
       const d = decode(buf);
       const geo = new THREE.BufferGeometry();
