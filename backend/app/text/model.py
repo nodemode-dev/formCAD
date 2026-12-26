@@ -87,15 +87,18 @@ class Sink:
 
     def prims(self, m, digits=6):
         out = []
+        moved = flat(apply(m, np.vstack([arr for arr, _closed, _ckey in self.lines])), digits) if self.lines else []
+        at = 0
         for arr, closed, ckey in self.lines:
-            p = {"t": "pl", "pts": flat(apply(m, arr), digits), "closed": bool(closed)}
+            p = {"t": "pl", "pts": moved[at:at + 2 * len(arr)], "closed": bool(closed)}
+            at += 2 * len(arr)
             tag(p, ckey)
             out.append(p)
         grouped = {}
         for arr, ckey in self.tris:
-            grouped.setdefault(ckey, []).append(apply(m, arr))
+            grouped.setdefault(ckey, []).append(arr)
         for ckey, parts in grouped.items():
-            p = {"t": "tri", "pts": flat(np.vstack(parts), digits)}
+            p = {"t": "tri", "pts": flat(apply(m, np.vstack(parts)), digits)}
             tag(p, ckey)
             out.append(p)
         return out
@@ -103,7 +106,7 @@ class Sink:
     def bounds(self, m):
         if not self.points:
             return None
-        pts = np.vstack([apply(m, p) for p in self.points])
+        pts = apply(m, np.vstack(self.points))
         return (float(pts[:, 0].min()), float(pts[:, 1].min()), float(pts[:, 0].max()), float(pts[:, 1].max()))
 
 

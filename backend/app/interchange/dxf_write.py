@@ -1238,7 +1238,7 @@ class Writer:
         self.blocks[name] = blk
         for part in dxf_tablewrite.picture(e, self.d):
             getattr(self, "w_" + part.kind)(part, blk)
-        if self.dwg_year or self.rank < R2007:
+        if self.dwg_year >= 2010 or not self.dwg_year and self.rank < R2007:
             return self.new(lay, "INSERT", {"name": name, "insert": _p3(e.position)}, e)
         ent = dxf_tablewrite.entity(self, e, name, lay.layout_key)
         self.doc.entitydb.add(ent)

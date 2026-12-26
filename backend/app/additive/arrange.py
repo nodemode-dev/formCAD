@@ -1,7 +1,6 @@
 import math
 
 import numpy as np
-from scipy.signal import fftconvolve
 
 from app.additive import placement
 from app.additive import regions as rg
@@ -43,6 +42,8 @@ def raster(poly: np.ndarray, res: float):
 
 
 def arrange(parts: list, items: list, bed, spacing: float, rotations=None, activity=None) -> tuple:
+    from scipy.signal import fftconvolve
+
     rots = list(rotations) if rotations else list(DEFAULT_ROTATIONS)
     res = 0.5 if max(bed) <= 450 else 1.0
     W = int(round(bed[0] / res))
