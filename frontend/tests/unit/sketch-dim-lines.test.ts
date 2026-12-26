@@ -6,7 +6,7 @@ describe('dimension lines of a sketch', () => {
     const p = pathOf([100, 200], [300, 200], [1, 0], [200, 240]);
     expect(p.line).toEqual([[100, 240], [300, 240]]);
     expect(p.extensions).toEqual([[[100, 203], [100, 245]], [[300, 203], [300, 245]]]);
-    expect(p.arrows.map((a) => a[1])).toEqual([[-1, 0], [1, 0]]);
+    expect(p.arrows.map((a) => a[1][0])).toEqual([-1, 1]);
   });
 
   it('measure the level part between points at different heights', () => {

@@ -230,3 +230,20 @@ def test_dragging_a_sized_plate_moves_nothing_and_a_free_one_keeps_its_shape_and
         assert box(e)[:2] == pytest.approx([0, 0], abs=1e-6)
     assert time.perf_counter() - began < 4
     assert box(doc.entities("lwpolyline")[0])[2] > 150
+
+
+def test_sizes_text_and_conditions_are_still_there_after_saving_and_opening(doc, engine, tmp_path):
+    start(doc)
+    doc.type("RECTANG", "0,0", "@120,80")
+    doc.post("/parameters", {"name": "size", "expr": '"large"'})
+    set_to(doc, "d1", 'if(size = "large", 120, 60)')
+    doc.type("PARTSKETCHDONE")
+    doc.save(tmp_path / "plate.fcad")
+    doc.close()
+    again = engine.open_doc(tmp_path / "plate.fcad")
+    assert [r["value"] for r in again.get("/parameters")["dimensional"]] == [120, 80]
+    again.put("/parameters/size", {"expr": '"small"'})
+    assert [r["value"] for r in again.get("/parameters")["dimensional"]] == [60, 80]
+    wide = next(d for rows in again.get("/constraintbar")["dims"].values() for d in rows if d["name"] == "d1")
+    assert wide["b"][0] - wide["a"][0] == pytest.approx(60, abs=1e-9)
+    again.close()
