@@ -100,7 +100,7 @@ def _shown(e, ocs, near: bool):
         out = e.clone()
         out.corners = [_w(ocs, p) for p in e.corners]
         return out
-    if e.kind in ("text", "attdef") or e.kind == "insert" and not e.attributes and not e.array:
+    if e.kind in ("text", "attdef") or e.kind == "insert":
         out = e.clone()
         for name in POINTS[e.kind]:
             if getattr(e, name) is not None:
@@ -108,6 +108,10 @@ def _shown(e, ocs, near: bool):
         way = ux * math.cos(e.rotation) + uy * math.sin(e.rotation)
         if math.hypot(way.x, way.y) > 1e-6:
             out.rotation = math.atan2(way.y, way.x)
+        if e.kind == "insert" and e.array:
+            up = uy * math.cos(e.rotation) - ux * math.sin(e.rotation)
+            c, s = math.cos(out.rotation), math.sin(out.rotation)
+            out.array = {**e.array, "col_spacing": float(e.array.get("col_spacing", 0.0) or 0.0) * math.hypot(way.x, way.y), "row_spacing": float(e.array.get("row_spacing", 0.0) or 0.0) * (up.y * c - up.x * s)}
         return out
     if e.kind == "hatch":
         rings = []
@@ -195,6 +199,8 @@ def back(e):
     if was.pop("old_style", False):
         plain.extra["old_style"] = True
     out = entity_from_dict({**was, **{k: getattr(plain, k) for k in COMMON}, "extra": plain.extra})
+    if out.kind == "insert":
+        out.attributes = plain.attributes
     move = Vec3(*step) if len(step) == 3 else Vec3(*step, 0.0)
     if move.magnitude <= 1e-12 * size:
         return out

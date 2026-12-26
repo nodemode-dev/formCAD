@@ -12,7 +12,7 @@ from ezdxf.math import Vec2, Vec3
 from app.doc import layouts as L
 from app.doc import scene_objs
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxflean, dxfobjs, mtextcolumns, multiattrib, sheetfile, tilted
+from app.interchange import draworder, dwgkept, dxfgroups, dxflean, dxfobjs, fieldtext, mtextcolumns, multiattrib, sheetfile, tilted
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -76,6 +76,7 @@ class Writer:
         self.linked = []
         self.grouped = []
         self.bounded = []
+        self.said = fieldtext.Shown(drawing)
         self.lean = False
         self.plain = None
 
@@ -292,6 +293,8 @@ class Writer:
                         st.dxf.set(key, str(v))
                     except Exception:
                         pass
+            if vars_.get("DIMBLK1") or vars_.get("DIMBLK2"):
+                st.dxf.dimsah = 1
             self.snap_table(st, rec)
         except Exception as err:
             self.r.warn('Dimension style "%s" was written partly: %s' % (n, err))
@@ -511,6 +514,8 @@ class Writer:
             ent = self.doc.entitydb.get(source)
             if ent is not None and hatch in self.doc.entitydb:
                 ent.append_reactor_handle(hatch)
+        for name in sorted(self.said.unsettled):
+            self.r.note("Block %s holds a field that says something else on every sheet; other programs see its code." % name)
         if sketches := sum(1 for s, handles in d.spaces.items() if s.startswith("sketch:") and handles):
             self.r.drop("sketch", sketches)
 
@@ -582,7 +587,8 @@ class Writer:
     def write_entity(self, e, lay) -> None:
         if tilted.KEY in e.extra:
             e = tilted.back(e)
-        fn = getattr(self, "w_" + e.kind, None)
+        e = self.said.of(e)
+        fn =getattr(self, "w_" + e.kind, None)
         if fn is None:
             if e.kind == "unknown":
                 return self.w_unknown(e, lay)
@@ -839,6 +845,8 @@ class Writer:
                 adef = defs.get(tag.casefold()) or AT.stray(att)
                 if adef is not None and m is not None:
                     t = AT.reference_text(adef, att.get("value", ""), m, att, self.d)
+                    t.style = att.get("style") or t.style
+                    t.position, t.align_point = ([p[0], p[1], a["insert"][2]] if p is not None else None for p in (t.position, t.align_point))
                     pos = _p3(t.position)
                     height, rot, style = t.height, t.rotation, t.style
                     attrs = {"tag": tag, "text": C.esc_line(att.get("value", "")), "insert": pos, "height": height, "rotation": math.degrees(rot), "style": style, **self.lettering(t)}

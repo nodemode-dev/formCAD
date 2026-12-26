@@ -13,7 +13,7 @@ from app.core import plaintext
 from app.doc import scene_objs
 from app.doc.entities import Entity
 from app.interchange import dxfcommon as C
-from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxfquick, dxftext, facewire, mtextcolumns, multiattrib, ocs, sheetfile, tilted
+from app.interchange import draworder, dwgkept, dxfgroups, dxfobjs, dxfquick, dxftext, facewire, fieldtext, mtextcolumns, multiattrib, ocs, sheetfile, tilted
 from app.interchange import dxfw_tables as TB
 from app.interchange.errors import InterchangeError, Report
 from app.text import linepattern
@@ -55,6 +55,7 @@ class Reader:
         self.tilted = {}
         self.stood = {}
         self.block_tags = {}
+        self.twins = []
         self.windows = {}
         self.unusable = {}
         self.quick = quick
@@ -84,10 +85,22 @@ class Reader:
         self.read_views()
         self.read_entities()
         self.finish(fc)
+        self.looks_of_blocks()
         if self.objs:
             d.foreign[dxfobjs.KEY] = self.objs
             d.next_handle = max(d.next_handle, dxfobjs.max_handle(self.objs) + 1)
         return d
+
+    def looks_of_blocks(self) -> None:
+        try:
+            from app.interchange import dynread
+        except ImportError:
+            return
+        try:
+            dynread.attach(self.doc, self.d)
+        except Exception as err:
+            logging.getLogger("formcad.interchange").exception("the looks of dynamic blocks could not be read")
+            self.r.warn("The choices of dynamic blocks could not be read; the blocks stay as they are drawn: %s" % (str(err) or type(err).__name__))
 
     def private(self) -> dict:
         out = {}
@@ -245,9 +258,8 @@ class Reader:
             d.tables["layers"].put(rec)
         for ds in doc.dimstyles:
             n = ds.dxf.name
-            rec = self.snap_rec(ds)
-            if rec is None:
-                rec = T.new_dimstyle(n)
+            own = self.snap_rec(ds)
+            rec = own or T.new_dimstyle(n)
             vars_ = rec.setdefault("vars", {})
             for name, (code, kind) in TB.DIM_CODES.items():
                 key = name.lower()
@@ -270,6 +282,8 @@ class Reader:
                         vars_[name] = str(v)
                 except Exception:
                     pass
+            if own is None and not int(ds.dxf.get("dimsah", 0) or 0):
+                vars_["DIMBLK1"] = vars_["DIMBLK2"] = ""
             rec["name"] = n
             d.tables["dimstyles"].put(rec)
         for name, st in self.doc.mline_styles:
@@ -616,6 +630,8 @@ class Reader:
             if stood is not None:
                 if not tilted.nearly_up(ent.normal):
                     self.stood[ent.kind] = self.stood.get(ent.kind, 0) + 1
+                if ent.kind == "insert" and ent.attributes:
+                    self.twins.append((ent, stood))
                 return stood
             if ent.kind not in ocs.HELD_TILTED and not tilted.nearly_up(ent.normal):
                 self.tilted[ent.kind] = self.tilted.get(ent.kind, 0) + 1
@@ -677,6 +693,7 @@ class Reader:
         for k, v in (payload.get("kfields") or {}).items():
             if hasattr(ent, k):
                 setattr(ent, k, copy.deepcopy(v))
+        fieldtext.back(ent)
         return ent
 
     def r_line(self, e):
@@ -875,7 +892,11 @@ class Reader:
                 if adef is None:
                     row["stray"] = AT.as_stray(text)
                     adef = AT.stray(row)
+                own = text.style
                 AT.place_like(self.d, adef, m, row, text, flags, down)
+                if own.casefold() != adef.style.casefold():
+                    drawn = self.d.tables["textstyles"].get(adef.style) or {}
+                    row["style"] = ocs.style_like(self.d, own, bool(drawn.get("backwards")), bool(drawn.get("upside_down")))
         except Exception:
             return
 
@@ -1362,6 +1383,8 @@ class Reader:
         sheetfile.finish_windows(self.doc, d, self.windows)
         for ins, texts in self.shift_jobs:
             self.attrib_shifts(ins, texts)
+        for stored, shown in self.twins:
+            shown.attributes = copy.deepcopy(stored.attributes)
         if self.stood:
             n = sum(self.stood.values())
             self.r.note("%d object%s in a tilted plane (%s) %s shown as seen from above, at the right place. Saved as DXF or DWG without a change of shape, %s back in %s plane." % (n, "" if n == 1 else "s", ", ".join("%d %s" % (c, k) for k, c in sorted(self.stood.items())), "is" if n == 1 else "are", "it goes" if n == 1 else "they go", "its" if n == 1 else "their"))
