@@ -7,10 +7,10 @@ BOX = [[0, 0], [10000, 0], [10000, 8000], [0, 8000]]
 
 @pytest.fixture(autouse=True, scope="module")
 def _mounted(engine):
-    from app.main import app
+    from app.main import ROUTERS, app
     from app.routers import planview
 
-    if not any(getattr(r, "path", "") == "/api/docs/{doc_id}/building/plan" for r in app.router.routes):
+    if not any(r[0] == "app.routers.planview" for r in ROUTERS):
         app.include_router(planview.router, prefix="/api")
 
 
@@ -96,7 +96,7 @@ def test_a_dimension_in_the_plan_is_saved_shown_on_the_sheet_and_moves_the_far_w
     south, east, north, west = ring(doc)
     doc.post("/sheets/auto", {})
     n = doc.post("/building/plan/dims", {"storey": "L0", "refs": [face(west, 1), face(east, 1)], "at": [0, 9000]})["result"]
-    assert [round(p["value"]) for p in plan(doc)["dims"][0]["parts"]] == [9700]
+    assert [round(p["value"]) for p in plan(doc)["dims"][0]["parts"]] == [9700] and plan(doc)["box"][3] >= 9000
     doc.post("/sheets/publish", {"format": "dxf", "path": str(tmp_path / "set")})
     assert any("\n9700\n" in f.read_text(errors="replace").replace("\r", "") for f in (tmp_path / "set").glob("*.dxf"))
     doc.post("/building/plan/dims/%s/size" % n["id"], {"value": 12000})

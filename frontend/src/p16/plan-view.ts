@@ -17,6 +17,7 @@ interface Hold { id: string; grip: string; from: P2; now: P2; moved: boolean; it
 
 const enc = encodeURIComponent;
 const STEPS = [1, 5, 10, 25, 50, 100, 250, 500];
+const TOP = 96;
 const SCALES = [20, 50, 100, 200, 500];
 
 export class PlanView {
@@ -178,7 +179,8 @@ export class PlanView {
   fit(): void {
     const b = (this.data?.box ?? [-1000, -1000, 11000, 8000]) as number[];
     if (!this.eye.w) return;
-    this.eye = { ...this.eye, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: Math.max(1e-4, Math.min(2, Math.min((this.eye.w - 60) / Math.max(1, b[2] - b[0]), (this.eye.h - 60) / Math.max(1, b[3] - b[1])))) };
+    const k = Math.max(1e-4, Math.min(2, Math.min((this.eye.w - 60) / Math.max(1, b[2] - b[0]), (this.eye.h - TOP - 30) / Math.max(1, b[3] - b[1]))));
+    this.eye = { ...this.eye, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 + (TOP - 30) / 2 / k, k };
     this.draw(true);
   }
 

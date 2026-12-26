@@ -86,6 +86,8 @@ def look(h: dict, storey: str, scale: float = 100.0, detail: str = "fine", cut: 
         rows = plandims.spans(h, n, storey)
         dims.append({"id": n["id"], "locked": bool(n.get("held")), "lost": not rows, "dir": n["dir"], "refs": n["refs"],
                      "parts": [{"p": [round(c, 1) for c in t["p"]], "rot": t.get("rot", 0.0), "value": round(r["value"], 2), "a": r["a"], "b": r["b"]} for t, r in zip(texts, rows)]})
+    if dims:
+        box = D._bbox([p for p in prims if p["k"] != "t"])
     sh = D.shapes_of(h)
     numbers = service.numbers(h)
     picks = []
