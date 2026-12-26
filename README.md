@@ -27,9 +27,12 @@
 <br>
 
 <p align="center">
-  <img src="docs/images/formCAD-hero.png" alt="A gusseted aluminium bracket with fillets and bolt holes shaded in the 3D view, with the feature tree on the right" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-part-dark.webp">
+    <img src="docs/images/formCAD-part-light.webp" alt="A plate with a hollow boss, bolt holes, a pocket and rounded corners in the 3D view, with its feature tree on the right" width="100%">
+  </picture>
   <br>
-  <sub>A gusseted bracket built from sketches, extrudes, fillets and cuts, with its feature tree beside the 3D view.</sub>
+  <sub>A plate built from sketches, a draft, a shell and holes, with its feature tree beside the 3D view.</sub>
 </p>
 
 <p align="center">
@@ -59,19 +62,34 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/formCAD-feature-tree.png" alt="The Fillet feature panel open over the bracket, with the feature tree highlighting the edited feature" width="100%">
-      <br><sub>Editing a fillet in the feature tree.</sub><h3>Feature tree with rollback</h3>Open any feature, change its radius or depth, and the rest of the part rebuilds. A failed feature is marked with its reason and never silently changes the model.</td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-start-dark.webp">
+        <img src="docs/images/formCAD-start-light.webp" alt="The start page with one button for each trade, from a 2D drawing to steel and rebar, and two guided sessions" width="100%">
+      </picture>
+      <br><sub>The start page: one button for each trade.</sub><h3>A start for each trade</h3>Drafting, parts, buildings, PDF review, takeoff, civil, steel: each opens with its own tools and panels.
+      <h3>Feature tree with rollback</h3>Open any feature, change its radius or depth, and the rest of the part rebuilds. A failed feature is marked with its reason and never silently changes the model.</td>
     <td width="50%" valign="top">
-      <img src="docs/images/formCAD-drawing.png" alt="An A3 drawing sheet with front, top, right, isometric and section views of the bracket and a title block" width="100%">
-      <br><sub>An A3 sheet with projected, isometric and section views.</sub><h3>Drawing sheets from the model</h3>Place base, projected, section and detail views in first or third angle on a layout. Views update when the part changes.</td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-drafting-dark.webp">
+        <img src="docs/images/formCAD-drafting-light.webp" alt="A floor plan of three rooms with hatched walls, doors, furniture and dimensions in the drafting view" width="100%">
+      </picture>
+      <br><sub>A dimensioned floor plan in the drafting view.</sub><h3>Drafting by hand and by command</h3>Tools, typed commands, snaps, layers, blocks, hatches and dimensions, saved as DWG or DXF.
+      <h3>Drawing sheets from the model</h3>Place base, projected, section and detail views in first or third angle on a layout. Views update when the part changes.</td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/formCAD-graph.png" alt="The node graph editor with eight wired nodes that build a plate with bolt holes" width="100%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-graph-dark.webp">
+        <img src="docs/images/formCAD-graph-light.webp" alt="The node graph editor with eight wired nodes that build a plate with bolt holes" width="100%">
+      </picture>
       <br><sub>A solved node graph: plate, bolt-hole ring, boolean cut, mass and section.</sub><h3>Node graph</h3>Build geometry from wired nodes with data trees, preview it, bake it into the drawing, or run the graph headless from the command line.</td>
     <td width="50%" valign="top">
-      <img src="docs/images/formCAD-surface.png" alt="Three NURBS surfaces joined by a G2 blend, shown with zebra stripes" width="100%">
-      <br><sub>Zebra stripes across two surfaces and their G2 blend.</sub><h3>NURBS and analysis</h3>Loft, sweep, blend and match surfaces, then read continuity at the seams with zebra, curvature, draft and deviation.</td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/formCAD-building-dark.webp">
+        <img src="docs/images/formCAD-building-light.webp" alt="A small house with a gable roof, windows and a door in the building workspace" width="100%">
+      </picture>
+      <br><sub>A house drawn with walls, doors, windows and a gable roof.</sub><h3>Buildings</h3>Draw walls, openings, floors and roofs of real types; plans, sections, sheets, schedules and quantities come from the same model.
+      <h3>NURBS and analysis</h3>Loft, sweep, blend and match surfaces, then read continuity at the seams with zebra, curvature, draft and deviation.</td>
   </tr>
 </table>
 
@@ -154,11 +172,13 @@ FormCAD collects nothing about you and has no account, no telemetry and no updat
 | Windows | [Download FormCAD for Windows](https://formai.tools/get/formcad/windows) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
 | Linux | [Download FormCAD for Linux](https://formai.tools/get/formcad/linux) | [FormCAD releases on FormCompiler](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true) |
 
+**Another data folder:** start FormCAD with `--user-data-dir=FOLDER` and settings, sessions, autosaves and downloaded programs stay in that folder, on a drive you carry for example. Documents stay where you save them.
+
 All FormCAD builds are compiled and released from [FormCompiler](https://github.com/nodemode-dev/formcompiler); this repo holds the source.
 
 ## Android
 
-FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. On Android FormCAD is a 2D drafting app: drafting, editing, annotation, blocks, layouts, DXF and plotting work, while the modeling kernel, the mesher, the BIM worker, the DWG tools and EnergyPlus stay on the desktop and say so, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. Build it with `setup/build_android <version>`; details in [android/README.md](android/README.md).
+FormCAD runs on Android 14 and newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones, with the desktop layout on a wide window with a mouse, touch-sized controls on a tablet and one column on a phone. The engine runs on the device under Chaquopy and the window is the same one the desktop shows. On Android FormCAD is a 2D drafting app: drafting, editing, annotation, blocks, layouts, DXF and plotting work, while the modeling kernel, the mesher, the BIM worker and EnergyPlus stay on the desktop and say so, and features whose Python packages have no Android build say "Not available on Android". Claude Code, Codex, OpenCode and Grok Build can be started through Termux. The installer is the `android-arm64.apk` file of a [FormCAD release](https://github.com/nodemode-dev/formcompiler/releases?q=formCAD-v&expanded=true); to build it yourself, run `setup/build_android <version>`. Details in [android/README.md](android/README.md).
 
 ## Run it from source
 
@@ -217,6 +237,6 @@ Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS).
 
 FormCAD is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), SPDX `Apache-2.0`). Copyright 2026 NodeAgentc, Inc. Third-party notices: [`NOTICE.md`](NOTICE.md) (the ledger) and [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) (the full licence texts, shipped with the app).
 
-<sub>Screenshot content: a bracket and a node graph made for this README, plus a sample NURBS surface from `fixtures/`.</sub>
+<sub>The pictures are taken from the running app by `setup/make_pictures.py`: the three demo documents, the start page and a house drawn by the script.</sub>
 
 <sub>AutoCAD, DWG, DXF, Revit, SOLIDWORKS, ACIS, SAT, SketchUp, Rhinoceros, Grasshopper, Parasolid and JT are trademarks or registered trademarks of their owners in the United States and/or other countries: Autodesk (AutoCAD, DWG, DXF, Revit), Dassault Systemes SolidWorks (SOLIDWORKS), Spatial (ACIS, SAT), Trimble (SketchUp), Robert McNeel & Associates (Rhinoceros, Grasshopper), Siemens (Parasolid, JT). FormCAD is not affiliated with or endorsed by any of them; the names describe file formats and compatibility only.</sub>

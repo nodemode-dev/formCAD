@@ -143,7 +143,23 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 
 ## SBOMs
 
-`release/sbom/formcad_sbom.py --out DIR` writes one CycloneDX 1.6 file per component (engine, frontend, shell, kernel, mesher) from `backend/requirements.txt`, `frontend/package-lock.json`, `src-tauri/Cargo.lock`, the kernel lock and `mesher/requirements_mesher.txt`. OpenCascade and Netgen are added as named components. Licences come from the installed package metadata when the venvs exist. A worker's file carries the licence of its whole archive, from its record in `backend/app/data/`, and the script stops when a part of a worker states no licence it knows. Cargo.lock carries none, so shell components have no licence field until `cargo metadata` data is merged in. `sbom.yml` validates each file against the official CycloneDX 1.6 JSON schema.
+`release/sbom/formcad_sbom.py --out DIR` writes one CycloneDX 1.6 file per part: engine, frontend and shell with the version of the app, and kernel, mesher, BIM worker and EnergyPlus with the number and licence of their own release (`formcad-kernel-8.0.1-2.cdx.json`). It needs no installed packages and no network:
+
+- Python packages come from the four lock files; their licences, needs and file hashes stand in `release/sbom/python-packages.json`. After a lock changes, run `python3 release/sbom/pin_packages.py`, which reads PyPI and stops when a package names no single licence. Read its files then and add it to `READ`.
+- Rust licences come from `THIRD-PARTY-NOTICES.txt`, hashes from `Cargo.lock`.
+- The compiled libraries of a worker (CGAL, GMP, FreeImage, the Python runtime and so on) come from its release record and `release/formCAD-binaries/templates/libraries-*.json`, each with licence, source and the hash of every file on every system.
+
+It fails when any part has no licence or version, a package has no hash, a library file has no row, or a lock is not the one of the release. `sbom.yml` checks each file against the official CycloneDX 1.6 JSON schema. There is no list for the DWG tools, because they have never been released.
+
+## Hashes and signatures
+
+`SHA256SUMS` of a worker release names every file of it, the parts list included; `pack_release.py check` fails on a file that is missing from it. What a release changes stands in `release/formCAD-binaries/notes/<tag>.md` and is printed at the top of the release text, so write that file before the build. After publishing, run the workflow `formcad-sign` in formai-binaries with the tag: it downloads the release, checks all of it and signs `SHA256SUMS` with a GitHub attestation. formcompiler attests `SHA256SUMS.txt` of the app's installers itself.
+
+`python3 release/formCAD-binaries/tools/preflight.py --app-data backend/app/data --mirror ../formai-binaries/formcad` compares the records, the app's copies of them and the two copies of the release folder; the workflow of formai-binaries does the same.
+
+## Vulnerable packages
+
+`setup/audit_packages.py` looks up the packages of the four lock files (through pip-audit) and the Rust crates in the public advisory databases. `audit.yml` runs it, and `npm audit` for the interface, every Monday and whenever a lock changes. An advisory that does not reach FormCAD gets a row with its reason in `setup/known_advisories.json`; everything else needs a newer package.
 
 ## Registry files
 
@@ -153,8 +169,11 @@ It copies the existing `kernel/dist/formcad-kernel` (or `mesher/dist`, `bim/dist
 
 ## Open decisions
 
-- Whether the libraries flagged in `licence_gates.needs_review` (libfreeimage, libraw, libjasper in the OpenCascade wheel; libquadmath and GCC runtime pieces; Netgen's GUI and MPI libraries) stay in the archives. FreeImage is used under the FreeImage Public License 1.0; its notice and source are in the release.
 - Counsel review of the written offer and of relinking for a frozen onedir (FAM4).
-- Whether the wheel's OpenCascade is unmodified upstream 8.0.1 (the source URL pins tag `V8_0_1`; the tag name and the pins are unchecked until the first fetch).
-- Signing custody for formai-binaries (its own secrets, or a reusable workflow in formcompiler).
+
+Settled: FreeImage, LibRaw and JasPer stay in the kernel archive, FreeImage under the FreeImage Public License 1.0 (the owner's choice of 2026-12-24); their notices and, where the licence asks for it, their sources are in the release. OpenCascade's sources are pinned by hash; the wheel does not say whether its builder changed them, and the notices say so. Netgen's window and MPI libraries leave the Linux archive with release 6.2.2608-2. Signing is formcompiler's; the hash lists are signed without a key.
+
+Still to be done:
+
+- The worker releases on record were made before GNU Readline (GPL-3.0) was kept out: their Linux archives hold it. Kernel 8.0.1-3, mesher 6.2.2608-2 and BIM worker 0.9.0-2 are free of it.
 - BIM worker 0.9.0 is built and self-checked on all four systems by the workflow; installed from its release and used in the app it has been on Linux only.
