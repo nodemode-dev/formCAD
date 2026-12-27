@@ -365,7 +365,7 @@ class BimStage {
     this.vp?.setTopInset(this.rowsHigh());
     const start = q(root, '.bim-start');
     setClass(start, 'is-off', !tools.tool && (bim.area !== 'model' || !this.empty()));
-    setText(start, tools.tool ? t(tools.hint()) : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
+    setText(start, tools.placing ? `${tools.typed} · ${t('Enter to place')}` : tools.tool ? `${t(tools.hint())}${tools.tool === 'wall' ? ` ${t('Or type a length, or a place such as 8000,6000.')}` : ''}` : t('To draw the first wall, choose Wall, then click where it starts and where it ends.'));
     setClass(this.sheetBox, 'is-off', bim.area !== 'sheets' || !this.open);
     const paper = this.open && (bim.area === 'review' || bim.area === 'takeoff');
     if (paper !== !reviewView.box.classList.contains('is-off')) { reviewView.show(paper); void reviewView.sync(); }

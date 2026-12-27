@@ -94,10 +94,8 @@ export async function change(method: string, tail: string, body?: unknown): Prom
 
 const post = (body: Json): void => { void change('POST', 'elements', body); };
 
-const roofLift = (storey: string, o: Json): number => (o.roofAt === 'floor' ? 0 : Number(((bim.building?.storeys ?? []) as Json[]).find((x) => x.id === storey)?.height ?? 0));
-
 export function fromWalls(kind: string, storey: string, o: Json, where: Json): Promise<Json | null> {
-  const more: Record<string, Json> = { slab: {}, ceiling: Number(o.ceiling) ? { height: Number(o.ceiling) } : {}, roof: { roof: o.roof, slope: o.roof === 'flat' ? 0 : Number(o.slope) || 30, offset: roofLift(storey, o), overhang: Number(o.overhang) || 0 } };
+  const more: Record<string, Json> = { slab: {}, ceiling: Number(o.ceiling) ? { height: Number(o.ceiling) } : {}, roof: { roof: o.roof, slope: o.roof === 'flat' ? 0 : Number(o.slope) || 30, ...(o.roofAt === 'floor' ? { offset: 0 } : {}), overhang: Number(o.overhang) || 0 } };
   return change('POST', 'from-walls', { kind, storey, side: kind === 'ceiling' ? 'inner' : o.wallSide ?? 'outer', ...more[kind], ...typeFor(kind, o), ...where });
 }
 

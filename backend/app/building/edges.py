@@ -343,6 +343,16 @@ def _told(h: dict, standing: list, found: list) -> None:
                 holding.say(h, "%s ends %d mm before the next wall. The outline runs on through the gap; make the wall longer to close the room." % (w["id"], round(gap)))
 
 
+def _eaves(h: dict, rows: list, found: list, raw: dict, over: float) -> float:
+    """How high a roof begins so that it lies on the walls under it: at the highest of them, and lower by what the slope falls over the overhang."""
+    ring, tied = [p for p, _q, _r in rows], {r["w"] for _p, _q, r in rows if r}
+    mine = [w for w in found if w["id"] in tied or rooms._inside(walls.at(w, walls.length(w) / 2.0)[0], ring)] or found
+    top = max(M.base_z(h, w) + M.tall(h, w) for w in mine) - M.storey(h, raw["storey"])["elevation"]
+    if str(raw.get("roof") or "flat") == "flat" or over <= 0:
+        return top
+    return top - over * math.tan(math.radians(M.num(raw.get("slope", 30), "slope", 0, 75)))
+
+
 def from_walls(h: dict, raw: dict) -> list:
     """Floors, ceilings or roofs from walls: one room around a point, the walls named, or every closed ring of the storey."""
     raw = dict(raw)
@@ -373,8 +383,7 @@ def from_walls(h: dict, raw: dict) -> list:
         rings = _around(h, found) if found else []
         if not rings:
             raise M.BuildingError("These walls do not close a ring." if ids else "No walls on this storey close a ring.")
-    if kind == "roof" and raw.get("offset") is None:
-        raw["offset"] = max(M.base_z(h, w) + M.tall(h, w) for w in found) - M.storey(h, raw["storey"])["elevation"]
+    free = kind == "roof" and raw.get("offset") is None
     made = []
     for ring in rings:
         rows = tie(ring, found)
@@ -388,7 +397,7 @@ def from_walls(h: dict, raw: dict) -> list:
         got = rebuild(h, _place(rows, "native" if side == native else side, over))
         if got is None or (native == "inner" and side != native and over >= 0 and rooms._shared(rooms._paths({"outline": ring}), rooms._paths({"outline": got[0]})) < 0.995 * abs(M.area(ring))):
             raise M.BuildingError("No outline can be made from these walls.")
-        e = M.add(h, {**raw, "outline": got[0], "bound": got[1]})
+        e = M.add(h, {**raw, **({"offset": _eaves(h, rows, found, raw, over)} if free else {}), "outline": got[0], "bound": got[1]})
         made.append(e["id"])
         for q in holes:
             cut = rebuild(h, tie(q, found))

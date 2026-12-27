@@ -3,7 +3,7 @@ import { bimStage } from './stage';
 import { bim, NATIVE, type Json } from './store';
 import { infer, type Inferred } from './infer';
 import { box, change, doorPreview, drawOf, sizesFor, typeFor, wallBand, wallRaw, windowPreview, type Draw } from './draw';
-import { isLengthKey, lengthOf, typedLabel } from './lengths';
+import { isLengthKey, oneLength, placeOf, sidesOf, typedLabel } from './lengths';
 import { plan } from './plan-view';
 import { t } from '../ui/i18n';
 import { toast } from '../ui/toast';
@@ -13,6 +13,13 @@ export type Tool = '' | 'wall' | 'slab' | 'space' | 'roof' | 'column' | 'door' |
 export const TOOLS: ReadonlyArray<readonly [Tool, string]> = [
   ['wall', 'Wall'], ['slab', 'Slab'], ['roof', 'Roof'], ['space', 'Space'], ['column', 'Column'], ['door', 'Door'], ['window', 'Window'], ['railing', 'Railing'], ['object', 'Object'], ['tape', 'Tape'],
 ];
+
+const HINTS: Readonly<Record<string, string>> = { wall: 'Click where the wall starts, then where it ends. Press Enter to finish.', slab: 'Click the corners of the slab. Enter closes it.', roof: 'Click the corners of the eaves. Enter closes it.',
+  space: 'Click the corners of the room. Enter closes it.', column: 'Click where the column stands.', door: 'Click a wall, on the side the door opens to.', window: 'Click a wall to place the window.', railing: 'Click along the edge. Enter finishes.',
+  object: 'Click where it stands.', tape: 'Click two points to leave a guide line.' };
+
+/** How a drawing tool of the building is used. */
+export const hintOf = (id: string): string => drawOf(id)?.hint ?? HINTS[id] ?? '';
 
 const RING = new Set<Tool>(['slab', 'space', 'roof']);
 
@@ -206,8 +213,10 @@ class Tools {
 
   private typedPoint(at: Vec3): Vec3 {
     const p = this.steered(at);
-    const d = this.typed ? lengthOf(this.typed) : null;
     const last = this.pts[this.pts.length - 1];
+    const two = this.sides ? sidesOf(this.typed) : null;
+    if (two && last) return [last[0] + (p[0] < last[0] ? -two[0] : two[0]), last[1] + (p[1] < last[1] ? -two[1] : two[1]), p[2]];
+    const d = this.typed ? oneLength(this.typed) : null;
     if (d === null || d <= 0 || !last) return p;
     const dx = p[0] - last[0], dy = p[1] - last[1];
     const l = Math.hypot(dx, dy) || 1;
@@ -216,12 +225,7 @@ class Tools {
 
   extra(): Draw | undefined { return this.tool ? drawOf(this.tool) : undefined; }
 
-  hint(): string {
-    const own: Record<string, string> = { wall: 'Click where the wall starts, then where it ends. Press Enter to finish.', slab: 'Click the corners of the slab. Enter closes it.', roof: 'Click the corners of the eaves. Enter closes it.',
-      space: 'Click the corners of the room. Enter closes it.', column: 'Click where the column stands.', door: 'Click a wall, on the side the door opens to.', window: 'Click a wall to place the window.', railing: 'Click along the edge. Enter finishes.',
-      object: 'Click where it stands.', tape: 'Click two points to leave a guide line.' };
-    return this.tool ? this.extra()?.hint ?? own[this.tool] ?? '' : '';
-  }
+  hint(): string { return this.tool ? hintOf(this.tool) : ''; }
 
   private roofLift(): number {
     if (this.options.roofAt === 'floor') return 0;
@@ -252,7 +256,7 @@ class Tools {
     plan.setPreview(shape);
     const z = this.storeyZ();
     const r = this.tool ? this.seen : null;
-    const label = r ? (this.typed ? typedLabel(this.typed) : r.label) : '';
+    const label = r ? (this.placing ? `${this.typed} · Enter to place` : this.typed ? typedLabel(this.typed, this.sides) : r.label) : '';
     const ghost = this.ghost();
     const extra = ghost && this.hover ? [{ a: this.hover, b: ghost, kind: 'ghost' as const }] : [];
     const lines = this.tool ? [...infer.guideLines(z), ...(r?.guides ?? []), ...extra] : [];
@@ -262,12 +266,26 @@ class Tools {
   }
 
   private unread(): boolean {
-    const bad = !!this.typed && !((lengthOf(this.typed) ?? 0) > 0);
+    const bad = !!this.typed && !(this.sides ? sidesOf(this.typed) : (oneLength(this.typed) ?? 0) > 0);
     if (bad) toast(t('This length cannot be read. Type it as 6250, 6.25 m or 20\'6".'), 'error');
     return bad;
   }
 
+  /** Two typed sides of a rectangle of walls. */
+  private get sides(): boolean { return this.tool === 'wallbox' && this.pts.length > 0 && this.typed.includes(',') && !this.typed.startsWith('@'); }
+
+  /** What is typed is a place, not a length: before the first point, after an @, or two plain numbers with a comma between them. */
+  get placing(): boolean { return !!this.typed && (this.typed.startsWith('@') || !this.pts.length || (MULTI.has(this.tool) && /^-?[\d.]+,-?[\d.]*$/.test(this.typed))); }
+
+  private typedPlace(): boolean {
+    const v = placeOf(this.typed), last = this.pts[this.pts.length - 1], o = this.origin();
+    if (!v || (v.by && !last)) { toast(t('This place cannot be read. Type it as 8000,6000, or as @8000,0 from the last point.'), 'error'); return false; }
+    this.put(v.by ? [last[0] + v.x, last[1] + v.y, last[2]] : [v.x - o[0], v.y - o[1], this.storeyZ()]);
+    return true;
+  }
+
   place(): void {
+    if (this.placing) { if (this.typedPlace()) { this.typed = ''; this.retype(); } return; }
     if (this.unread()) return;
     if (this.hover) this.put(this.hover);
     this.typed = '';
@@ -289,11 +307,12 @@ class Tools {
 
   clearGuides(): void { infer.clearGuides(); this.paint(); }
 
-  retype(): void { this.move(this.screen[0], this.screen[1]); }
+  retype(): void { this.move(this.screen[0], this.screen[1]); this.emit(); }
 
   private click(px: number, py: number): boolean {
     if (!this.face || !this.tool) return false;
     const r = this.infer(px, py);
+    if (this.placing) this.typed = '';
     if (!r || plan.measuring || this.unread()) return true;
     this.put(this.pts.length ? this.typedPoint(r.p) : r.p);
     this.typed = '';
@@ -379,10 +398,14 @@ document.addEventListener('keydown', (e) => {
   }
   if (!tools.tool || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
   if (e.key === 'Enter') { e.preventDefault(); if (tools.typed) tools.place(); else tools.finish(); }
+  else if (e.key.length === 1 && (e.key === '@' || (!e.ctrlKey && !e.altKey)) && !e.metaKey && !plan.measuring && (tools.typed ? tools.placing : e.key === '@' ? tools.pts.length > 0 : !tools.pts.length && /^[\d.-]$/.test(e.key))) {
+    e.preventDefault();
+    if (e.key === '@' ? !tools.typed : isLengthKey(e.key, 'x')) { tools.typed += e.key; tools.retype(); }
+  }
   else if (e.key === 'Escape') { e.preventDefault(); if (tools.typed) { tools.typed = ''; tools.retype(); } else if (tools.pts.length) tools.finish(); else tools.cancel(); }
   else if (tools.pts.length && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && (tools.typed || isLengthKey(e.key, ''))) {
     e.preventDefault();
-    if (isLengthKey(e.key, tools.typed)) { tools.typed += e.key === ',' ? '.' : e.key; tools.retype(); }
+    if (isLengthKey(e.key, tools.typed)) { tools.typed += e.key; tools.retype(); }
   }
   else if (e.key === ' ' && (tools.tool === 'door' || tools.tool === 'wall')) { e.preventDefault(); tools.flip(); }
   else if (e.key === 'Tab' && tools.ghost()) { e.preventDefault(); tools.acceptGhost(); }
