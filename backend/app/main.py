@@ -160,12 +160,14 @@ class Frontend(StaticFiles):
         target = getattr(response, "path", None)
         if target and str(target).endswith(".html"):
             html = Path(target).read_text(encoding="utf-8")
-            key = guard.page_token() if os.path.basename(str(target)) == "index.html" else None
+            cookies = "; ".join(v.decode("latin-1") for k, v in scope.get("headers") or [] if k == b"cookie")
+            key = guard.page_token(cookies) if os.path.basename(str(target)) == "index.html" else None
             if key is not None:
                 meta = f'<meta name="formcad-token" content="{key}">'
                 html = html.replace("</head>", meta + "</head>", 1) if "</head>" in html else meta + html
             host = next((v.decode("latin-1") for k, v in scope.get("headers") or [] if k == b"host"), "")
-            return HTMLResponse(html, headers={"Cache-Control": "no-store", "Content-Security-Policy": pagepolicy.policy(html, host)})
+            given = {"Set-Cookie": guard.page_cookie()} if key is not None else {}
+            return HTMLResponse(html, headers={"Cache-Control": "no-store", "Content-Security-Policy": pagepolicy.policy(html, host), **given})
         return response
 
 
