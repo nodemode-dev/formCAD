@@ -1,5 +1,7 @@
 # Drafting and output
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-drafting-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-drafting-light.webp" alt="A dimensioned floor plan in the drafting workspace"></picture>
+
 **Drafting.** The full 2D floor: draw, modify, arrays, hatch, text, dimensions with associativity, leaders and tables. Start with `line`, `circle`, `pline`; edit with `move`, `trim`, `offset`, `fillet`; annotate with `dimlinear`, `mtext`, `table`. Copy and paste between drawings (`copyclip`, `pasteclip`, `pasteblock`), change what lies on top (`draworder`), hide the rest (`isolateobjects`), pick what looks alike (`selectsimilar`), and remove duplicates (`overkill`). A sketch of 3,000 lines with 9,000 constraints changes in about a second.
 
 **Your own axes and filters.** `ucs` moves and turns the coordinate system that typed points use, `filter` picks by several conditions, `spell` checks texts, `laytrans` moves objects to the layers of another standard, `help` explains a command.

@@ -99,6 +99,8 @@ Ctrl+K or the magnifier searches commands, typed command names, every setting an
 
 ## Guided
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-guided-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-guided-light.webp" alt="The Guided card while the Move command runs"></picture>
+
 A small card in the corner of the drawing that helps while you work. It is off until you turn it on in Preferences, Guided, in Help, Guided, or with the Guided button of the start page.
 
 | Choice | What the card shows |

@@ -2,6 +2,10 @@
 
 Living record of decisions and removed context for the interface, newest first. Read before editing.
 
+## Schematics on a light ground · v0.94.0 (styles/tokens.css)
+
+The `--ec-*` colours were one set, chosen for a dark ground; the pale blue of the labels could not be read in light mode. Light mode now overrides the lines and texts. Copper keeps its red and blue in both.
+
 ## Guided · v0.93.0 (ui/guide/guided/, styles/guided.css, agent-window.ts)
 
 **Two readers, one card.** A newcomer needs words and the next step; a person who knows CAD needs the name to type and where it is. The same card shows both, with other parts left out, so nothing has to be written twice.

@@ -2,6 +2,24 @@
 
 Versions follow `v*.*.*`. Dates from 0.35.0 on are US Eastern; earlier ones are UTC.
 
+## 0.94.0 · 2026-12-26
+
+Agents can show you the way, and every picture is new.
+
+Added
+
+- `formcad_guide`, a tool for agents: it finds the button for what you want to do, puts a ring round it, opens its panel and writes the next step beside it. You do the work, and the agent leads. A new skill tells agents how to guide a person.
+- Pictures of 15 parts of the app in light and dark, in the README, the wiki and `docs/images`. `setup/make_pictures.py` takes them all again with one command.
+
+Changed
+
+- The agent skills, the MCP server's own description, the manual, the README and the wiki match this version.
+
+Fixed
+
+- A roof made from walls by an agent, by the API or by a lesson lies on top of the walls. It started at floor level, inside the house, unless a height was given.
+- Schematics and boards have colours of their own in light mode. Labels, wires and symbols were too pale to read.
+
 ## 0.93.0 · 2026-12-26
 
 Guided: a small card that helps you find your way while you work.

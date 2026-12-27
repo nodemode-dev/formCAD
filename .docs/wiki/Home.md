@@ -1,8 +1,10 @@
 # FormCAD wiki
 
-FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer with no account: 2D drafting, parametric parts, NURBS surfaces, assemblies, drawings, manufacture, simulation, electronics, BIM and automation. One Python engine owns every document and command; a vanilla TypeScript window renders it, a Tauri 2 shell wraps it on the desktop, and the same engine runs headless from the command line or through an MCP server for agents. Solid modelling, meshing and BIM run in separate worker programs that the app downloads on request. 994 commands live in one registry, and the MCP server lists 15 tools by default and 1011 with `--tools all`.
+FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer with no account: 2D drafting, parametric parts, NURBS surfaces, assemblies, drawings, manufacture, simulation, electronics, BIM and automation. One Python engine owns every document and command; a vanilla TypeScript window renders it, a Tauri 2 shell wraps it on the desktop, and the same engine runs headless from the command line or through an MCP server for agents. Solid modelling, meshing and BIM run in separate worker programs that the app downloads on request. 994 commands live in one registry, and the MCP server lists 16 tools by default and 1012 with `--tools all`.
 
-**Current version:** v0.86.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-building-dark.webp"><img src="https://raw.githubusercontent.com/nodemode-dev/formCAD/main/docs/images/formCAD-building-light.webp" alt="A house in the building workspace, as a plan and in 3D"></picture>
+
+**Current version:** v0.94.0 · **Stack:** vanilla TypeScript, Vite and three.js (interface), Python and FastAPI (engine), OpenCascade, Netgen and IfcOpenShell workers, Tauri 2 (desktop shell), Kotlin and Chaquopy (Android shell) · **Platforms:** macOS, Windows, Linux, Android (14 or later, arm64, 2D drafting only), web (a static browser build, see manual chapter 26)
 
 ## Status at a glance
 
@@ -16,7 +18,7 @@ FormCAD is the CAD studio of the Form family, Apache-2.0, on your own computer w
 | Several people in one document | **In testing** · checked with several copies on one Linux computer, not yet between computers · see [[Manual-Teamwork]] and [[Live-Editing]] |
 | SolidWorks, SketchUp, Revit, JT, Grasshopper, Parasolid and ACIS files | Working for the kinds listed in manual chapter 4 · see [[Manual-Files-and-Output]] |
 | Browser build | Working · engine, kernel and IFC reader in WebAssembly, starts without a network after the first visit; desktop-only features listed in manual chapter 26 |
-| Agents and MCP | Stable · 15 tools by default, stdio and HTTP · see [[Agents-and-MCP]] |
+| Agents and MCP | Stable · 16 tools by default, stdio and HTTP · see [[Agents-and-MCP]] |
 | Tests | Five layers (unit, engine, workers, browser, scripts) run in CI · see [[Development-Workflow]] |
 
 ## Where to go
