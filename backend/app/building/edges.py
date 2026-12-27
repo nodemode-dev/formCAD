@@ -373,6 +373,8 @@ def from_walls(h: dict, raw: dict) -> list:
         rings = _around(h, found) if found else []
         if not rings:
             raise M.BuildingError("These walls do not close a ring." if ids else "No walls on this storey close a ring.")
+    if kind == "roof" and raw.get("offset") is None:
+        raw["offset"] = max(M.base_z(h, w) + M.tall(h, w) for w in found) - M.storey(h, raw["storey"])["elevation"]
     made = []
     for ring in rings:
         rows = tie(ring, found)

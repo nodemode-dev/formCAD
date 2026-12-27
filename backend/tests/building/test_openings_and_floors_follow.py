@@ -150,6 +150,13 @@ def test_a_roof_from_walls_keeps_its_overhang_and_its_gables(doc):
     assert area(doc, roof) == pytest.approx(12.3 * 12.3)
 
 
+@pytest.mark.parametrize("more, offset", [({}, 3000), ({"offset": 0}, 0), ({"offset": 2800}, 2800)])
+def test_a_roof_without_a_height_lies_on_top_of_its_walls(doc, more, offset):
+    ring(doc)
+    roof, = doc.post("/building/from-walls", {"kind": "roof", "storey": "L0", "roof": "gable", **more})["result"]["made"]
+    assert raw(doc, roof)["offset"] == pytest.approx(offset)
+
+
 def test_a_ceiling_of_one_room_follows_a_partition(doc):
     ring(doc)
     inner = add(doc, kind="wall", start=[4000, 0], end=[4000, 8000], thickness=100, height=3000)
