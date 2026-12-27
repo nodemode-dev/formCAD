@@ -357,7 +357,11 @@ def export_step(d, path: str, bodies_list: list, schema: str = "ap214") -> dict:
     items = []
     for b in bodies_list:
         items.append({"id": worker_id(d, b), "name": b.name, "rgb": [c for c in b.rgb] if len(b.rgb) == 3 else None})
-    return kcall("save_step", {"path": path, "bodies": items, "schema": schema}, LONG)
+    from app.interchange import stepnames
+
+    out = kcall("save_step", {"path": path, "bodies": items, "schema": schema}, LONG)
+    stepnames.mend(path)
+    return out
 
 
 def read_model(path: str, ext: str) -> list:
