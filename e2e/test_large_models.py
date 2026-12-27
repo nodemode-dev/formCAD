@@ -39,8 +39,8 @@ def test_a_large_model_is_seen_at_once_and_its_reading_can_be_stopped_and_taken_
     base = "/api/docs/%s/bim/" % doc
     page.wait_for_selector(".bim-tab[data-area=coordinate]", timeout=15000)
     page.locator(".bim-tab[role=tab][data-area=coordinate]").click()
-    made = api.post(base + "models", {"path": tower(tmp_path / "tower.ifc", 360), "steps": True})["result"]
-    assert made["reading"] == {"done": 24, "total": 384}
+    made = api.post(base + "models", {"path": tower(tmp_path / "tower.ifc", 3000), "steps": True})["result"]
+    assert made["reading"] == {"done": 24, "total": 3024}
     head = page.locator("[data-panel=bimmodels] > .cv-group-head")
     head.wait_for(state="visible", timeout=10000)
     if head.get_attribute("aria-expanded") != "true":
@@ -53,12 +53,12 @@ def test_a_large_model_is_seen_at_once_and_its_reading_can_be_stopped_and_taken_
     until(lambda: stop.inner_text() == "Go on", 5, what="the offer to go on")
     page.wait_for_timeout(1500)
     held = state()
-    assert 24 <= held[0] < held[1] == 384
+    assert held and 24 <= held[0] < held[1] == 3024
     shown(page, "large-held")
     page.wait_for_timeout(1500)
     assert state() == held, "nothing is read while it is stopped"
     stop.click()
     until(lambda: state() is None, 60, what="the whole model")
     assert not stop.is_visible()
-    assert len(api.get(base + "models/%s/elements?steps=true" % made["model"]["id"])["elements"]) == 384
+    assert len(api.get(base + "models/%s/elements?steps=true" % made["model"]["id"])["elements"]) == 3024
     shown(page, "large-done")
