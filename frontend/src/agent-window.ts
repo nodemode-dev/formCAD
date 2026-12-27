@@ -2,6 +2,7 @@ import { drawingCanvas } from './canvas/mount';
 import { call } from './io/api';
 import { events, type WindowEvent } from './io/events';
 import { docStore } from './ui/doc-store';
+import { askGuided, type GuideAsk } from './ui/guide/guided';
 import { view3d } from './view3d/mount';
 
 let commandActive = false;
@@ -60,13 +61,14 @@ function capture(e: WindowEvent): Record<string, unknown> {
   return { png: compose(cv.snapshot(), size), view: '2d', space: docStore.current()?.space ?? null, document: docStore.activeId };
 }
 
-events.on('window', (raw) => {
-  const e = raw as WindowEvent;
+async function answer(e: WindowEvent): Promise<void> {
   let reply: Record<string, unknown>;
   try {
-    reply = e.request === 'capture' ? capture(e) : { state: windowState() };
+    reply = e.request === 'capture' ? capture(e) : e.request === 'guide' ? { guide: await askGuided(e as GuideAsk) } : { state: windowState() };
   } catch (err) {
     reply = { error: err instanceof Error ? err.message : 'The window could not answer.' };
   }
-  void call('POST', `/api/window/replies/${encodeURIComponent(e.rid)}`, reply).catch(() => undefined);
-});
+  await call('POST', `/api/window/replies/${encodeURIComponent(e.rid)}`, reply).catch(() => undefined);
+}
+
+events.on('window', (raw) => { void answer(raw as WindowEvent); });

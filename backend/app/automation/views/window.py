@@ -8,6 +8,7 @@ from app.automation.ops import OpError
 
 WAIT_S = 8.0
 MAX_PNG = 24 << 20
+GUIDE = ("find", "show", "say", "round", "clear")
 _pending: dict = {}
 _lock = threading.Lock()
 NO_WINDOW = "No FormCAD window is connected to this engine, so there is nothing on screen to read. formcad_render_3d and formcad_render draw the model without a window."
@@ -83,6 +84,21 @@ def capture(target: str = "auto", size: int = 1600) -> tuple[bytes, dict]:
     return raw, {k: v for k, v in reply.items() if k != "png"}
 
 
+def guide(args: dict) -> dict:
+    """Finds, points and explains in the person's window; see formcad_guide."""
+    what = str(args.get("what") or "")
+    if what not in GUIDE:
+        raise OpError("what is one of %s." % ", ".join(GUIDE))
+    given = {k: str(args[k])[:400] for k in ("words", "command", "part", "text") if args.get(k)}
+    if what == "find" and "words" not in given:
+        raise OpError("find needs words: what the person wants to do.")
+    if what == "say" and "text" not in given:
+        raise OpError("say needs text.")
+    if what == "show" and not {"command", "words", "part"} & set(given):
+        raise OpError("show needs command, words or part.")
+    return dict(ask("guide", {"what": what, **given}).get("guide") or {})
+
+
 def tools() -> list:
     from app.automation.mcp import _ann, _obj, _result
 
@@ -106,7 +122,20 @@ def tools() -> list:
         "Use it to check your work as a person would see it. Needs a FormCAD window; formcad_render_3d works without one."
     )
     capture_schema = _obj({"target": {"type": "string", "enum": ["auto", "3d", "2d"]}, "size": {"type": "integer", "minimum": 200, "maximum": 4000}})
+    guide_desc = (
+        "Help the person find their way in the FormCAD window: where something is and how to do it themselves. "
+        "'find' ({words}) lists tools for plain words ('round a corner') with their name, menu, typed name and keys. "
+        "'show' ({command, words or part; text}) frames that button, or its menu, and explains it in a card in the corner. "
+        "'say' ({text}) writes the next step in the card, 'round' leads through the parts of the window, 'clear' takes card and frame away. "
+        "Starts no command and changes no drawing or setting. Needs a window with a document open."
+    )
+    guide_schema = _obj({
+        "what": {"type": "string", "enum": list(GUIDE), "description": "the job"}, "words": {"type": "string", "description": "what the person wants to do"},
+        "command": {"type": "string", "description": "from find, or a typed name such as fillet"}, "part": {"type": "string", "description": "Menus, Tools, Drawing area, Command line, Panels or Status bar"},
+        "text": {"type": "string", "maxLength": 400, "description": "one or two short sentences in the person's language"},
+    }, ["what"])
     return [
+        ("formcad_guide", guide_desc, guide_schema, _ann("Show the person where things are", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), lambda a: _result(guide(a))),
         ("formcad_window_state", state_desc, _obj({}), _ann("Read the window's state", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_state),
         ("formcad_window_capture", capture_desc, capture_schema, _ann("Capture the window", readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False), t_capture),
     ]

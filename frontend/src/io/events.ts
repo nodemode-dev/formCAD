@@ -26,7 +26,7 @@ export interface PcbJobEvent { type: 'pcbjob'; id: string; command?: string; sta
 
 export interface BimWorkerEvent { type: 'bimworker'; available?: boolean; installing?: boolean; progress?: number; message?: string; version?: string | null; [key: string]: unknown }
 
-export interface WindowEvent { type: 'window'; request: 'state' | 'capture'; rid: string; target?: 'auto' | '3d' | '2d'; size?: number; [key: string]: unknown }
+export interface WindowEvent { type: 'window'; request: 'state' | 'capture' | 'guide'; rid: string; target?: 'auto' | '3d' | '2d'; size?: number; [key: string]: unknown }
 
 export type ConsentEvent =
   | { type: 'consent'; event: 'asked'; request: AgentQuestion }
